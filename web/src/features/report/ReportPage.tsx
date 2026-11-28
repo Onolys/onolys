@@ -6,7 +6,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { Link, useParams } from "react-router";
-import { pageLoadError } from "../../pageLoadError";
+import { pageLoadError } from "../../app/pageLoadError";
 import { unwrap } from "../../api/client";
 import { describeError, isNotFoundError } from "../../api/errors";
 import type { Report } from "../../api/report";

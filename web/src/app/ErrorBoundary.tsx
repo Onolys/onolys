@@ -1,6 +1,6 @@
 import { Component, type ReactNode } from "react";
 import { ErrorRecovery } from "@onolys/common";
-import { recoveryDetails } from "./api/errors";
+import { recoveryDetails } from "../api/errors";
 
 /** Outside providers and router: their startup, effect and render failures need recovery too. */
 export class ErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean; error?: unknown }> {

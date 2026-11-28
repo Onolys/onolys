@@ -5,7 +5,7 @@ import { unwrap } from "../../api/client";
 import type { components } from "../../api/schema";
 import { getStatusListener, normalizeStatusDoc, type SessionStatusDoc } from "../../api/statusListener";
 import { useApiClient } from "../../auth/useApiClient";
-import { pageLoadError } from "../../pageLoadError";
+import { pageLoadError } from "../../app/pageLoadError";
 import { deriveProgress, isTimedState, isUploadState, type DerivedProgress } from "./progress";
 
 export type StatusView =

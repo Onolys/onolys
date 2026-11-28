@@ -25,7 +25,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Link, useBlocker, useLocation, useNavigate, useParams } from "react-router";
-import { pageLoadError } from "../../pageLoadError";
+import { pageLoadError } from "../../app/pageLoadError";
 import { unwrap } from "../../api/client";
 import { ApiError, describeError } from "../../api/errors";
 import type { Schemas } from "../../api/types";

@@ -1,4 +1,4 @@
-import { ApiError } from "./api/errors";
+import { ApiError } from "../api/errors";
 
 /** Opt in only for essential page reads. Background failures keep usable cached content. */
 export function pageLoadError(error: Error, query: { state: { data: unknown } }): boolean {

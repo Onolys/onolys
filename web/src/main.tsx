@@ -1,11 +1,11 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { App } from "./App";
-import { ErrorBoundary } from "./ErrorBoundary";
+import { App } from "./app/App";
+import { ErrorBoundary } from "./app/ErrorBoundary";
 import { createFirestoreStatusListener } from "./api/firestoreListener";
 import { setStatusListener } from "./api/statusListener";
 import { createAuthService } from "./auth/createAuthService";
-import { renderBootError } from "./bootError";
+import { renderBootError } from "./app/bootError";
 import "./styles/index.css";
 
 async function enableMocking(): Promise<void> {

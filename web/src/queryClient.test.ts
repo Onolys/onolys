@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ApiError } from "./api/errors";
-import { makeQueryClient } from "./queryClient";
+import { makeQueryClient } from "./app/queryClient";
 
 describe("makeQueryClient", () => {
   it("keeps cached data only briefly, in memory (no PHI persisted)", () => {

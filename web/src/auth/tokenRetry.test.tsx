@@ -7,8 +7,8 @@ import { useState } from "react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { describe, expect, it, vi } from "vitest";
 import { server } from "../mocks/server";
-import { makeQueryClient } from "../queryClient";
-import { routes } from "../routes/routes";
+import { makeQueryClient } from "../app/queryClient";
+import { routes } from "../app/routes";
 import { here, renderApp, signInTestUser, testService } from "../test/renderApp";
 import { useApiClient } from "./useApiClient";
 

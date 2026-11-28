@@ -7,8 +7,8 @@ import { createMemoryRouter, RouterProvider, type RouteObject } from "react-rout
 import { afterEach, expect, vi } from "vitest";
 import { clearJobs } from "../features/upload/uploader";
 import { uidFromToken } from "../mocks/handlers";
-import { makeQueryClient } from "../queryClient";
-import { routes } from "../routes/routes";
+import { makeQueryClient } from "../app/queryClient";
+import { routes } from "../app/routes";
 
 export interface RenderOptions {
   /** Defaults to a new emulator-backed service. */

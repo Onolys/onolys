@@ -16,7 +16,7 @@ import {
 } from "@onolys/common";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
-import { pageLoadError } from "../../pageLoadError";
+import { pageLoadError } from "../../app/pageLoadError";
 import { unwrap } from "../../api/client";
 import { describeError } from "../../api/errors";
 import { useApiClient } from "../../auth/useApiClient";

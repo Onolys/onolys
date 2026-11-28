@@ -1,5 +1,5 @@
 import { QueryClient } from "@tanstack/react-query";
-import { ApiError } from "./api/errors";
+import { ApiError } from "../api/errors";
 
 /** One retry for network/5xx failures; a 4xx will not change on retry. */
 function retryTransient(failureCount: number, error: Error): boolean {
