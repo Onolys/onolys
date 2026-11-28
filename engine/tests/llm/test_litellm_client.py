@@ -239,10 +239,12 @@ async def test_no_deadline_uses_the_full_route_timeout(call_log):
 
 async def test_retry_is_allowed_when_a_minimum_attempt_window_is_left(call_log):
     r = route(mock_reply("bad"), **LONG)
+    metrics = MetricsCollector()
     with pytest.raises(LLMBadOutput):
-        await client(one(r)).send(req(deadline=time.monotonic() + 100))
-    await call_log.settle(2)
-    assert len(call_log.calls) == 2
+        await client(one(r)).send(req(deadline=time.monotonic() + 100), metrics)
+    await call_log.settle(3)
+    assert len(call_log.calls) == 3  # initial attempt plus the route's two retries
+    assert metrics.records[0]["attempts"] == 3
     assert all(k["litellm_params"]["timeout"] <= 100 for k in call_log.calls)
     assert all(k["max_retries"] == 2 for k in call_log.calls)
 
