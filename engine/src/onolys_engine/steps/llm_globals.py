@@ -35,6 +35,7 @@ from onolys_engine.steps.prepare import language_of
 from onolys_engine.steps.prompt import (
     fewshot_block,
     globals_block,
+    instruction_variables,
     items_of,
     read,
     render,
@@ -64,7 +65,8 @@ def _prompt_prefixes(state: State, prompt: str, fewshot: str) -> list[str]:
     prefix = render(
         read(folder, prompt),
         globals=globals_block(data),
-        fewshot=fewshot_block(folder, fewshot),
+        fewshot_globals=fewshot_block(data["fewshot"][fewshot]),
+        **instruction_variables(data, "globals"),
     )
     language = language_of(state)
     header = [

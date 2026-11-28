@@ -27,8 +27,10 @@ def snapshot(*paths):
     return {p: (p.read_bytes(), p.stat().st_mtime_ns) for p in paths}
 
 
-def test_no_op_on_the_current_goldens_leaves_bytes_and_mtimes(sandbox):
+def test_no_op_after_pinning_provenance_leaves_bytes_and_mtimes(sandbox):
     gold, report = sandbox
+    # Protocol source moves may change provenance without changing a golden payload.
+    assert set(regen.regenerate()) <= {report}
     before = snapshot(*gold.glob("*.json"), report)
     assert regen.regenerate() == []
     assert before == snapshot(*gold.glob("*.json"), report)

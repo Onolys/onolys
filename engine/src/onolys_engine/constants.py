@@ -8,6 +8,8 @@ PROTOCOLS_DIR = PACKAGE_DIR / "protocols"
 PIPELINE_FILE = "pipeline.yaml"
 PROTOCOL_FILE = "protocol.yaml"
 DEFINITIONS_DIR = "definitions"
+INSTRUCTIONS_DIR = "instructions"
+FEWSHOT_DIR = "fewshot"
 MITI_EVALUATION = "miti"
 
 RUN_FAILED_CODE = "run_failed"

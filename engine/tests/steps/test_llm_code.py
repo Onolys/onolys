@@ -469,6 +469,6 @@ def test_miti_prompt_renders_codes_examples_and_fewshot_context():
         if item["kind"] == "count":
             assert f"- {item['id']} (" in first
     assert "cr" in str(prompt.response_model.model_json_schema())
-    examples = json.loads((folder / "fewshot/code.json").read_text())
+    examples = json.loads(protocol.data["fewshot"]["fewshot/code.json"])
     assert all("context_before" in ex["input"] for ex in examples)
-    assert "previous_other_turn" not in (folder / "fewshot/code.json").read_text()
+    assert "previous_other_turn" not in protocol.data["fewshot"]["fewshot/code.json"]

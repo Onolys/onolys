@@ -49,9 +49,9 @@ def test_role_label_falls_back_to_the_role():
 def test_fewshot_block(tmp_path):
     shots = [{"input": {"a": 1}, "output": {"b": 2}}, {"bad": 1}]
     (tmp_path / "f.json").write_text(json.dumps(shots))
-    plain = prompt.fewshot_block(tmp_path, "f.json")
+    plain = prompt.fewshot_block(prompt.read(tmp_path, "f.json"))
     assert plain.startswith("## Examples\n### Example 1\nInput:\n{") and "Example 2" not in plain
-    wrapped = prompt.fewshot_block(tmp_path, "f.json", wrap_volleys=True)
+    wrapped = prompt.fewshot_block(prompt.read(tmp_path, "f.json"), wrap_volleys=True)
     assert '"volleys"' in wrapped
     (tmp_path / "e.json").write_text("[]")
-    assert prompt.fewshot_block(tmp_path, "e.json") == ""
+    assert prompt.fewshot_block(prompt.read(tmp_path, "e.json")) == ""

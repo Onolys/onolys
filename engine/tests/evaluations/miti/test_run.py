@@ -355,8 +355,9 @@ async def test_usage_survives_a_failed_run_in_the_callers_collector():
 async def test_provenance_lists_the_prompt_files_and_the_route_used():
     out = await go()
     miti_hashes = set(out.output["run_info"]["miti"]["prompt_hashes"])
-    assert {"prompts/code.md", "prompts/globals.md", "fewshot/code.json",
-            "fewshot/globals.json"} <= miti_hashes
+    assert {"prompts/code.md", "prompts/globals.md"} <= miti_hashes
+    # Shared instructions and examples now contribute to the protocol pack hash.
+    assert out.output["run_info"]["miti"]["pack"]["hash"] == Engine.load("miti").protocol().hash
     evaluation = out.output["run_info"]["evaluation"]
     assert "prompts/tips.md" in evaluation["prompt_hashes"] and "report.yaml" in evaluation["prompt_hashes"]
     assert set(evaluation["routes"]) == {"mid"} and evaluation["routes"]["mid"]["litellm_id"]

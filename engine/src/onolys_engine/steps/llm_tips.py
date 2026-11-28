@@ -60,7 +60,7 @@ from onolys_engine.scoring.locate import LOCATE_CFG, locate
 from onolys_engine.scoring.tone import ToneRules
 from onolys_engine.state import State
 from onolys_engine.steps.prepare import language_of, mark_roles
-from onolys_engine.steps.prompt import items_block, read, render
+from onolys_engine.steps.prompt import instruction_variables, items_block, read, render
 
 SYSTEM_MESSAGE = "Propose coaching tips from the rating in the user message."
 
@@ -244,7 +244,16 @@ def _items_of_protocol(state: State) -> list[dict[str, Any]]:
 
 async def _propose(state: State, prompt: str, user: dict[str, Any]) -> list[_Proposal]:
     ctx = state.ctx
-    prefix = render(read(ctx.folder, prompt), items=items_block(ctx.protocol.data))
+    data = ctx.protocol.data
+    prefix = render(
+        read(ctx.folder, prompt),
+        items=items_block(data),
+        **{
+            f"fewshot_{key.removeprefix('fewshot/').removesuffix('.md')}": value
+            for key, value in data.get("fewshot", {}).items() if key.endswith(".md")
+        },
+        **instruction_variables(data, "tips"),
+    )
     language = language_of(state)
     header = f"## Session\nTranscript language: {'unspecified' if language == 'und' else language}"
     res = await send_cached(

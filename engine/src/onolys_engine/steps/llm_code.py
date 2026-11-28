@@ -38,7 +38,14 @@ from onolys_engine.scoring.coverage import coverage
 from onolys_engine.scoring.locate import LOCATE_CFG, locate
 from onolys_engine.state import State
 from onolys_engine.steps.prepare import language_of
-from onolys_engine.steps.prompt import codes_block, fewshot_block, items_of, read, render
+from onolys_engine.steps.prompt import (
+    codes_block,
+    fewshot_block,
+    instruction_variables,
+    items_of,
+    read,
+    render,
+)
 from onolys_engine.text_limits import clip
 from onolys_engine.transcript import TranscriptTurn
 
@@ -72,7 +79,8 @@ def _prompt(state: State, prompt: str, fewshot: str) -> _Prompt:
     prefix = render(
         read(folder, prompt),
         codes=codes_block(data),
-        fewshot=fewshot_block(folder, fewshot, wrap_volleys=True),
+        fewshot_code=fewshot_block(data["fewshot"][fewshot], wrap_volleys=True),
+        **instruction_variables(data, "coding"),
     )
     language = language_of(state)
     header = [

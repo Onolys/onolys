@@ -13,6 +13,7 @@ DEMO_DATA = {
     "id": "demo",
     "version": "1.0.0",
     "speaker_roles": {"subject": "clinician", "other": "client"},
+    "fewshot": {"fewshot/code.json": "[]", "fewshot/globals.json": "[]"},
     "items": [
         {
             "id": "g1", "kind": "global", "label": "Global one", "definition": "d",
@@ -38,11 +39,9 @@ DEMO_DATA = {
 DEMO = ProtocolInfo(id="demo", version="1.0.0", hash="demohash", data=DEMO_DATA)
 
 PROMPTS = {
-    "prompts/code.md": "code system\n\n{{codes}}\n\n{{fewshot}}",
-    "prompts/globals.md": "globals system\n\n{{globals}}\n\n{{fewshot}}",
+    "prompts/code.md": "code system\n\n{{codes}}\n\n{{fewshot_code}}",
+    "prompts/globals.md": "globals system\n\n{{globals}}\n\n{{fewshot_globals}}",
     "prompts/tips.md": "tips system\n\n{{items}}",
-    "fewshot/code.json": "[]",
-    "fewshot/globals.json": "[]",
 }
 
 

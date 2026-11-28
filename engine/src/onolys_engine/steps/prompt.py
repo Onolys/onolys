@@ -22,6 +22,13 @@ def read(folder: Path, name: str) -> str:
     return (folder / name).read_text(encoding="utf-8")
 
 
+def instruction_variables(protocol_data: dict[str, Any], kind: str) -> dict[str, str]:
+    """Shared rules and output wording for a prompt; missing fragments stay undefined."""
+    instructions = protocol_data.get("instructions", {})
+    names = {f"{kind}_rules": f"{kind}_rules", "output_format": f"{kind}_output_format"}
+    return {key: instructions[name] for key, name in names.items() if name in instructions}
+
+
 def items_of(protocol_data: dict[str, Any], kind: str) -> list[dict[str, Any]]:
     return [i for i in protocol_data["items"] if i["kind"] == kind]
 
@@ -53,10 +60,10 @@ def items_block(protocol_data: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
-def fewshot_block(folder: Path, name: str, wrap_volleys: bool = False) -> str:
+def fewshot_block(source: str, wrap_volleys: bool = False) -> str:
     """Few-shot examples from a JSON list of `{input, output}`; `wrap_volleys` puts each side in
     a `{"volleys": [...]}` object, as the code prompt's replies are shaped."""
-    raw = json.loads(read(folder, name))
+    raw = json.loads(source)
     blocks = []
     for n, ex in enumerate(raw, 1):
         if not isinstance(ex, dict) or "input" not in ex or "output" not in ex:

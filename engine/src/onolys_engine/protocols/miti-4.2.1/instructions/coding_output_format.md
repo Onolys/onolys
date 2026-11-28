@@ -1,0 +1,3 @@
+## Output format
+Reply with JSON only: {"volleys": [{"volley_id": "...", "utterances": [{"quote": "...", "code": "<code id or null>", "rationale": "..."}]}]}.
+Return one entry per volley you were given: every volley id appears exactly once, in the order given. A volley with nothing to code still appears, with an empty "utterances" list (an empty list is allowed). Utterances are in text order. `quote` is copied verbatim from one clinician turn and never spans two turns. Use null for an utterance that earns no code.

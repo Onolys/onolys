@@ -90,7 +90,10 @@ def test_hash_is_stable_across_loads(miti):
     assert again.hash == miti.hash and len(miti.hash) == 16
     folder = PROTOCOLS_DIR / "miti-4.2.1"
     assert miti.hash == hash_files(
-        [folder / "protocol.yaml", *sorted((folder / "definitions").glob("*.md"))]
+        [folder / "protocol.yaml", *sorted((folder / "definitions").glob("*.md")),
+         *sorted((folder / "instructions").glob("*.md")),
+         *sorted(p for p in (folder / "fewshot").glob("*")
+                 if p.is_file() and p.suffix in {".json", ".md"})]
     )
 
 
