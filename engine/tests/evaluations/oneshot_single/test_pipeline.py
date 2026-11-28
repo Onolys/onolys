@@ -1,41 +1,110 @@
-"""One-shot keeps the recorded single-call requests and outputs."""
+"""Single-call proposals use shared evidence verification, scoring and reporting."""
 
 import json
+import time
 from pathlib import Path
 
 import pytest
+from helpers.equivalence import masked
+from helpers.litellm_capture import client as mock_client
+from helpers.litellm_capture import mock_reply, route
 
 from onolys_engine import Engine, FixtureClient, RunOptions, RunRequest, Transcript
 from onolys_engine.constants import EVALUATIONS_DIR
+from onolys_engine.errors import AllRunsFailed
+from onolys_engine.llm import LLMBadOutput, MetricsCollector
 
-GOLDENS = Path(__file__).resolve().parents[2] / "golden/oneshot"
-FIXTURES = EVALUATIONS_DIR / "oneshot-single/fixtures"
+GOLDENS = Path(__file__).resolve().parents[2] / "golden/oneshot_single"
+FIXTURES = EVALUATIONS_DIR / "miti/fixtures"
 
 
-@pytest.mark.parametrize("name,mode", [("good_practice", "json_object"), ("short_session", "json_schema")])
-async def test_recorded_request_and_report_match_baseline(name, mode, monkeypatch):
-    monkeypatch.setenv("LLM_RESPONSE_FORMAT", mode)
-    monkeypatch.setenv("DEFAULT_PRESET", "claude")
-    monkeypatch.delenv("ROUTES_FILE", raising=False)
-    baseline = json.loads((GOLDENS / f"{name}.json").read_text())
+def empty_reply(request):
+    return {
+        "volleys": [{"volley_id": v, "utterances": []} for v in dict.fromkeys(
+            t["volley_id"] for t in json.loads(request.messages[-1].content)["turns"]
+            if "volley_id" in t
+        )],
+        "globals": {i: {"score": 3, "reason": "Limited evidence.", "evidence": [],
+                        "poor_practice_cited": []}
+                    for i in ("cct", "sst", "partnership", "empathy")},
+        "tips": [],
+    }
+
+
+async def test_recorded_request_and_report_match_baseline():
+    baseline = json.loads((GOLDENS / "good_practice.json").read_text())
     client = FixtureClient(GOLDENS / "recorded")
     engine = Engine.load("oneshot-single")
-    transcript = Transcript.model_validate_json((FIXTURES / f"{name}.json").read_text())
+    transcript = Transcript.model_validate_json((FIXTURES / "good_practice.json").read_text())
     result = await engine.run(
-        RunRequest(transcript=transcript, change_goal="Walk more regularly", language="en", preset="claude"),
-        RunOptions(llm=client),
+        RunRequest(transcript=transcript, speaker_map={"subject": "A", "other": "B"},
+                   change_goal="walk more during the working week", code_version="fixture-build"),
+        RunOptions(llm=client, request_id="req-oneshot"),
     )
-    assert result.output == baseline["output"]
-    assert len(client.received) == 1
+    assert masked(result.output) == masked(baseline["report"])
+    assert engine.validate(result.output) == []
+    assert len(client.received) == result.run_info.usage.calls == 1
     request = client.received[0]
     assert [[m.role, m.content, m.cache] for m in request.messages] == baseline["messages"]
-    assert request.response_schema == baseline["schema"]
-    assert request.max_tokens == baseline["max_tokens"]
-    info = result.run_info.model_dump()
-    assert info["engine"] == "oneshot-single"
-    assert "config" not in info
-    assert info["usage"]["calls"] == 1
-    assert set(result.output) == {"counts", "globals", "tips"}
+    assert request.response_model.model_json_schema() == baseline["schema"]
+    assert request.max_tokens == 64000 and request.retry_bad_output is False
+    assert list(request.response_model.model_fields) == ["volleys", "globals", "tips"]
+    assert result.run_info.engine == "oneshot-single"
+    assert result.output["behaviours"]
+    assert result.output["tips"]
+    assert result.artifacts["code"]["results"][0]["instances"]
+
+    texts = {t.id: t.text for t in transcript.turns}
+    run = result.artifacts["code"]["results"][0]
+    for instance in run["instances"]:
+        assert texts[instance["turn_id"]][instance["start"]:instance["end"]] == instance["quote"]
+    for rating in run["globals"].values():
+        for evidence in rating["evidence"]:
+            assert texts[evidence["turn_id"]][evidence["start"]:evidence["end"]] == evidence["quote"]
+    for tip in result.output["tips"]:
+        quote = tip["quote"]
+        assert texts[quote["turn_id"]][quote["start"]:quote["end"]] == quote["text"]
+
+
+@pytest.mark.parametrize("mock", [mock_reply('{"counts": {}}'),
+                                  mock_reply('{"volleys": []}', finish_reason="length")])
+async def test_invalid_provider_reply_fails_once_with_usage_and_deadline(mock):
+    metrics = MetricsCollector()
+    llm = mock_client({"mid": route(mock, max_retries=2)})
+    deadline = time.monotonic() + 30
+    with pytest.raises(AllRunsFailed):
+        await Engine.load("oneshot-single").run(
+            RunRequest(transcript=Transcript(turns=[]), change_goal="walk", model="mid",
+                       speaker_map={"subject": "A"}),
+            RunOptions(llm=llm, metrics=metrics, deadline=deadline),
+        )
+    assert len(metrics.records) == 1
+    assert metrics.records[0]["attempts"] == 1
+    assert metrics.records[0]["input_tokens"] == 10
+    assert metrics.records[0]["output_tokens"] == 4
+    assert metrics.records[0]["ok"] is False
+
+
+@pytest.mark.parametrize("failure", ["truncated", "invalid", "missing_volley", "bad_quote"])
+async def test_bad_reply_fails_without_retry_or_halving(failure):
+    def reply(request):
+        if failure in {"truncated", "invalid"}:
+            return LLMBadOutput(failure)
+        result = empty_reply(request)
+        if failure == "missing_volley":
+            result["volleys"] = []
+        else:
+            result["volleys"][0]["utterances"] = [
+                {"quote": "made up quote", "code": "sr", "rationale": "invented"}]
+        return result
+    client = FixtureClient(replies=reply)
+    transcript = Transcript(turns=[{"id": "t1", "speaker": "A", "text": "Hello there."}])
+    with pytest.raises(AllRunsFailed):
+        await Engine.load("oneshot-single").run(
+            RunRequest(transcript=transcript, change_goal="walk", speaker_map={"subject": "A"}),
+            RunOptions(llm=client),
+        )
+    assert len(client.received) == 1
 
 
 @pytest.mark.parametrize("span,words,duration", [
@@ -56,7 +125,7 @@ async def test_oversized_portion_fails_before_model_call(span, words, duration):
     client = FixtureClient()
     with pytest.raises(SessionTooLong, match="narrower coded_span"):
         await Engine.load("oneshot-single").run(
-            RunRequest(transcript=transcript, coded_span=span, change_goal="walk"),
+            RunRequest(transcript=transcript, coded_span=span, change_goal="walk", speaker_map={"subject": "A", "other": "B"}),
             RunOptions(llm=client),
         )
     assert client.received == []
@@ -79,28 +148,14 @@ async def test_boundary_and_narrow_portions_pass(span, timed, duration, words):
         turns[1].update(start_ms=duration - 1, end_ms=duration)
     transcript = Transcript.model_validate({"duration_ms": duration, "turns": turns})
     before = transcript.model_dump()
-    output = json.loads((GOLDENS / "short_session.json").read_text())["output"]
-    client = FixtureClient(replies=lambda request: output)
+    client = FixtureClient(replies=empty_reply)
     await Engine.load("oneshot-single").run(
-        RunRequest(transcript=transcript, coded_span=span, change_goal="walk"),
+        RunRequest(transcript=transcript, coded_span=span, change_goal="walk", speaker_map={"subject": "A", "other": "B"}),
         RunOptions(llm=client),
     )
     assert len(client.received) == 1
     assert transcript.model_dump() == before
 
-
-async def test_schema_feedback_retry_preserves_usage_and_output_shape():
-    output = json.loads((GOLDENS / "short_session.json").read_text())["output"]
-    replies = [{"counts": {}}, output]
-    client = FixtureClient(replies=lambda request: replies.pop(0))
-    result = await Engine.load("oneshot-single").run(
-        RunRequest(transcript=Transcript(turns=[]), change_goal="walk"), RunOptions(llm=client),
-    )
-    assert result.output == output
-    assert result.run_info.usage.calls == 2
-    assert result.run_info.model_dump()["validation"] == {"attempts": 2}
-    assert "Validation feedback:" not in client.received[0].messages[-1].content
-    assert "Validation feedback:" in client.received[1].messages[-1].content
 
 
 async def test_whole_untimed_session_checks_header_duration():
@@ -111,7 +166,7 @@ async def test_whole_untimed_session_checks_header_duration():
     with pytest.raises(SessionTooLong):
         engine.check_input(transcript, None)
     with pytest.raises(SessionTooLong):
-        await engine.run(RunRequest(transcript=transcript, change_goal="walk"))
+        await engine.run(RunRequest(transcript=transcript, change_goal="walk", speaker_map={"subject": "A"}))
 
 
 async def test_missing_change_goal_fails_before_model_call():
@@ -120,20 +175,6 @@ async def test_missing_change_goal_fails_before_model_call():
     client = FixtureClient()
     with pytest.raises(InputError, match="change_goal"):
         await Engine.load("oneshot-single").run(
-            RunRequest(transcript=Transcript(turns=[])), RunOptions(llm=client),
+            RunRequest(transcript=Transcript(turns=[]), speaker_map={"subject": "A"}), RunOptions(llm=client),
         )
     assert client.received == []
-
-
-async def test_two_invalid_replies_exhaust_retry_and_keep_usage():
-    from onolys_engine import OutputInvalid
-
-    client = FixtureClient(replies=lambda request: {"counts": {}})
-    with pytest.raises(OutputInvalid) as error:
-        await Engine.load("oneshot-single").run(
-            RunRequest(transcript=Transcript(turns=[]), change_goal="walk"),
-            RunOptions(llm=client),
-        )
-    assert error.value.attempts == 2
-    assert error.value.usage.calls == 2
-    assert len(client.received) == 2

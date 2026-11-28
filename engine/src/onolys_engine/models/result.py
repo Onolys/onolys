@@ -12,6 +12,7 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    PrivateAttr,
     StringConstraints,
     model_serializer,
     model_validator,
@@ -153,6 +154,8 @@ class Summary(_Model):
 
 
 class RunResult(_Model):
+    # Early tips follow their run through aggregation, without entering the result contract.
+    _tip_proposals: list[dict[str, Any]] = PrivateAttr(default_factory=list)
     run_index: Annotated[int, Field(ge=0)]
     instances: list[Instance]
     counts: dict[str, Annotated[int, Field(ge=0)]]

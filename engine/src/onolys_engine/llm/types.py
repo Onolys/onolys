@@ -34,6 +34,7 @@ class LLMRequest:
     timeout_s: float | None = None  # None: the route's timeout_s; larger is clamped
     deadline: float | None = None  # monotonic; bounds the call
     unit: str | None = None  # section index or claim id, for metrics
+    retry_bad_output: bool = True  # transport retries remain route-controlled
 
     def __post_init__(self) -> None:
         if (self.response_model is None) == (self.response_schema is None):

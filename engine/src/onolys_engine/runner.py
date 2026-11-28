@@ -147,8 +147,10 @@ async def _repeat(entry: Repeat, state: State, progress: ProgressCb | None) -> S
         try:
             run = await run_entries(entry.body, run, progress)
             log_event("pipeline.run", request_id=rid, run_index=i, status="ok")
-            return RunResult(run_index=i, instances=run.instances, counts=run.counts,
+            result = RunResult(run_index=i, instances=run.instances, counts=run.counts,
                              globals=run.scores, summaries=run.summaries, warnings=run.warnings)
+            result._tip_proposals = run.tip_proposals
+            return result
         except _FAILURES as exc:
             failures[i] = exc
             log_event("pipeline.run", logging.WARNING, request_id=rid, run_index=i,

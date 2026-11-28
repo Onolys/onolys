@@ -365,3 +365,18 @@ async def test_semaphores_are_per_route_and_a_slow_route_does_not_block_another(
     res = await c.send(req(model="rb"))
     assert res.parsed.answer == "ok" and time.monotonic() - started < 0.4
     await blocked
+
+
+@pytest.mark.parametrize("mock", [mock_reply('{"wrong": 1}'),
+                                  mock_reply('{"answer": "ok"}', finish_reason="length")])
+async def test_request_can_disable_only_response_parse_retries(call_log, mock):
+    metrics = MetricsCollector()
+    c = client(one(route(mock, max_retries=2, backoff_s=0)))
+    request = req(retry_bad_output=False)
+    with pytest.raises(LLMBadOutput):
+        await c.send(request, metrics)
+    await call_log.settle(1)
+    assert len(call_log.calls) == 1
+    assert call_log.calls[0]["max_retries"] == 2
+    assert metrics.records[0]["attempts"] == 1
+    assert metrics.records[0]["input_tokens"] == 10

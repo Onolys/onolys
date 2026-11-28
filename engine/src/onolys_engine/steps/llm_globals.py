@@ -171,7 +171,13 @@ async def rate_globals(state: State, prompt: str, fewshot: str) -> State:
                 raise StepFailed(
                     "globals: invalid or truncated model output after one retry"
                 ) from exc
+    return apply_globals(state, res.parsed)
+
+
+def apply_globals(state: State, response: Any) -> State:
+    """Locate global evidence and store ratings through the shared scale checks."""
+    items = items_of(state.ctx.protocol.data, "global")
     for item in items:
-        rating = getattr(res.parsed.globals, item["id"])
+        rating = getattr(response.globals, item["id"])
         state.poor_practice[item["id"]] = _rate(item, rating, state)
     return state

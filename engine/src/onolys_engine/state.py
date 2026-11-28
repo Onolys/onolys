@@ -67,5 +67,5 @@ def fresh_run_slots() -> dict[str, Any]:
     """Empty values for the [run] slots, to start each repeated run clean."""
     return {
         "instances": [], "coverage": {}, "scores": {}, "poor_practice": {},
-        "counts": {}, "summaries": {},
+        "counts": {}, "summaries": {}, "tip_proposals": [],
     }

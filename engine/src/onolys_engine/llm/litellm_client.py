@@ -308,7 +308,8 @@ class LiteLLMClient:
                     break
                 except LLMBadOutput as exc:
                     if (
-                        attempts > route.max_retries
+                        not req.retry_bad_output
+                        or attempts > route.max_retries
                         or getattr(exc, "no_retry", False)
                         or not self._can_retry(req, timeout_s)
                     ):

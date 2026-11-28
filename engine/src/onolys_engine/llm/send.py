@@ -17,6 +17,7 @@ async def send_json(
     max_tokens: int | None = None,
     deadline: float | None = None,
     unit: str | None = None,
+    retry_bad_output: bool = True,
 ) -> LLMResult:
     """One call whose reply must match `schema` (a pydantic model class or a JSON schema)."""
     is_model = isinstance(schema, type)
@@ -28,6 +29,7 @@ async def send_json(
         max_tokens=max_tokens,
         deadline=deadline,
         unit=unit,
+        retry_bad_output=retry_bad_output,
     )
     return await client.send(req, metrics)
 

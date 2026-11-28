@@ -82,14 +82,17 @@ def _prompt(state: State, prompt: str, fewshot: str) -> _Prompt:
     return _Prompt([prefix, "\n".join(header)], make_code_response_model(codes))
 
 
-def _render_batch(turns: list[RoleTurn], batch: list[Volley], context_turns: int) -> dict:
+def _render_batch(
+    turns: list[RoleTurn], batch: list[Volley], context_turns: int, *, whole_span: bool = False,
+) -> dict:
     """Show recent read-only turns, then the selected batch in conversation order."""
     owned = {t.id: v.id for v in batch for t in v.turns}
     positions = [i for i, rt in enumerate(turns) if rt.turn.id in owned]
-    first, last = positions[0], positions[-1]
+    first, last = (0, len(turns) - 1) if whole_span else (positions[0], positions[-1])
 
     def text(rt: RoleTurn) -> dict[str, str]:
-        return {"speaker": "clinician" if rt.role == ROLE_SUBJECT else "client",
+        return {**({"turn_id": rt.turn.id} if whole_span else {}),
+                "speaker": "clinician" if rt.role == ROLE_SUBJECT else "client",
                 "text": rt.turn.text}
 
     return {
@@ -166,6 +169,42 @@ def _locate_volley(
     return out, warns
 
 
+def decode_codes(response: Any, batch: list[Volley], context_texts: list[str]) -> _Attempt:
+    """Check volley coverage and locate the proposed quotes, without another call."""
+    by_id = {v.id: v for v in batch}
+    returned = [vo.volley_id for vo in response.volleys]
+    if sorted(returned) != sorted(by_id):  # missing, duplicate or unknown volley ids
+        missing = sorted(set(by_id) - set(returned))
+        extra = sorted({i for i in returned if i not in by_id})
+        dupes = sorted({i for i in returned if returned.count(i) > 1})
+        raise LLMBadOutput(
+            f"incomplete volley coverage: missing={missing} unknown={extra} duplicate={dupes}"
+        )
+    by_volley: dict[str, list[Instance]] = {}
+    warnings: list[ResultWarning] = []
+    total = dropped = 0
+    for vo in response.volleys:
+        total += len(vo.utterances)
+        volley = by_id[vo.volley_id]
+        insts, warns = _locate_volley(volley, vo.utterances, batch, context_texts)
+        by_volley.setdefault(volley.id, []).extend(insts)
+        warnings += warns
+        context_drops = sum(w.code == CONTEXT_QUOTE_CODE for w in warns)
+        total -= context_drops
+        dropped += len(warns) - context_drops
+    truncated = 0
+    for insts in by_volley.values():
+        for inst in insts:
+            inst.rationale, cut = clip(inst.rationale, SENTENCE_MAX)
+            truncated += cut
+    if truncated:  # not a drop: kept out of the drop-rate arithmetic above
+        warnings.append(ResultWarning(
+            code=TEXT_TRUNCATED_CODE, severity="info",
+            detail=f"{truncated} rationale(s) cut to {SENTENCE_MAX} characters",
+        ))
+    return _Attempt(by_volley, warnings, total, dropped)
+
+
 class _Pass:
     def __init__(
         self, client: LLMClient, prompt: _Prompt, model: str, max_drop_rate: float,
@@ -192,38 +231,7 @@ class _Pass:
             deadline=self.deadline,
             unit=f"{batch[0].id}-{batch[-1].id}",
         )
-        by_id = {v.id: v for v in batch}
-        returned = [vo.volley_id for vo in res.parsed.volleys]
-        if sorted(returned) != sorted(by_id):  # missing, duplicate or unknown volley ids
-            missing = sorted(set(by_id) - set(returned))
-            extra = sorted({i for i in returned if i not in by_id})
-            dupes = sorted({i for i in returned if returned.count(i) > 1})
-            raise LLMBadOutput(
-                f"incomplete volley coverage: missing={missing} unknown={extra} duplicate={dupes}"
-            )
-        by_volley: dict[str, list[Instance]] = {}
-        warnings: list[ResultWarning] = []
-        total = dropped = 0
-        for vo in res.parsed.volleys:
-            total += len(vo.utterances)
-            volley = by_id[vo.volley_id]
-            insts, warns = _locate_volley(volley, vo.utterances, batch, context_texts)
-            by_volley.setdefault(volley.id, []).extend(insts)
-            warnings += warns
-            context_drops = sum(w.code == CONTEXT_QUOTE_CODE for w in warns)
-            total -= context_drops
-            dropped += len(warns) - context_drops
-        truncated = 0
-        for insts in by_volley.values():
-            for inst in insts:
-                inst.rationale, cut = clip(inst.rationale, SENTENCE_MAX)
-                truncated += cut
-        if truncated:  # not a drop: kept out of the drop-rate arithmetic above
-            warnings.append(ResultWarning(
-                code=TEXT_TRUNCATED_CODE, severity="info",
-                detail=f"{truncated} rationale(s) cut to {SENTENCE_MAX} characters",
-            ))
-        return _Attempt(by_volley, warnings, total, dropped)
+        return decode_codes(res.parsed, batch, context_texts)
 
     async def _checked(self, batch: list[Volley]) -> _Attempt:
         """One call; over the drop rate -> one more call of the same batch; still over -> fail."""
@@ -281,6 +289,11 @@ async def code_batches(
     )
     attempts = [a for group in [first, *rest] for a in group]
 
+    return apply_codes(state, attempts)
+
+
+def apply_codes(state: State, attempts: list[_Attempt]) -> State:
+    """Store verified instances and their coverage in transcript order."""
     by_volley: dict[str, list[Instance]] = {}
     for a in attempts:
         by_volley.update(a.by_volley)

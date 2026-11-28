@@ -148,12 +148,59 @@ def regenerate(*, responses: Path | None = None) -> list[Path]:
     return changed
 
 
+def regenerate_oneshot() -> list[Path]:
+    """Record the single-call payload and report from the verified MITI fixture replies."""
+    recorded = [json.loads(p.read_text()) for p in GOLD.glob("*.json")]
+    codes = [r for r in recorded if "volleys" in r]
+    codes.sort(key=lambda r: int(r["volleys"][0]["volley_id"].removeprefix("v")))
+    report = json.loads(REPORT.read_text())
+    response = {
+        "volleys": [v for r in codes for v in r["volleys"]],
+        "globals": next(r["globals"] for r in recorded if "globals" in r),
+        "tips": golden_tips(report),
+    }
+
+    async def run():
+        client = FixtureClient(replies=lambda req: response)
+        result = await Engine.load("oneshot-single").run(
+            RunRequest(
+                transcript=Transcript.model_validate_json((FIX / "good_practice.json").read_text()),
+                speaker_map=SPEAKER_MAP, change_goal=GOAL, code_version=CODE_VERSION,
+            ), RunOptions(llm=client, request_id="req-oneshot"),
+        )
+        return result, client.received[0]
+
+    result, req = asyncio.run(run())
+    req.response_model.model_validate(response)
+    output = Path(__file__).resolve().parents[1] / "tests/golden/oneshot_single"
+    payload = {
+        "messages": [[m.role, m.content, m.cache] for m in req.messages],
+        "schema": req.response_model.model_json_schema(),
+        "max_tokens": req.max_tokens,
+        "report": {**result.output, "created_at": report["created_at"]},
+    }
+    planned = {
+        output / "good_practice.json": _json_bytes(payload),
+        output / "recorded" / f"{FixtureClient.key_for(req)}.json": _json_bytes(response),
+    }
+    changed = []
+    for path, content in planned.items():
+        if not path.exists() or path.read_bytes() != content:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(content)
+            changed.append(path)
+    return changed
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--responses", type=Path, help="JSON object {unit: response} of hand-edited stubs"
     )
-    changed = regenerate(responses=parser.parse_args().responses)
+    parser.add_argument("--evaluation", choices=["miti", "oneshot-single"], default="miti")
+    args = parser.parse_args()
+    changed = (regenerate_oneshot() if args.evaluation == "oneshot-single"
+               else regenerate(responses=args.responses))
     print("\n".join(str(p) for p in changed) if changed else "No changes.")
 
 

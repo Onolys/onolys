@@ -159,16 +159,18 @@ async def test_openai_eval_override_reaches_real_engine_factory(tier, effort, mi
 async def test_oneshot_single_runs_with_the_shared_pipeline():
     from onolys_engine import FixtureClient
 
-    schema = Engine.load("oneshot-single").output_schema()
     reply = {
-        "counts": dict.fromkeys(schema["properties"]["counts"]["properties"], 0),
-        "globals": dict.fromkeys(schema["properties"]["globals"]["properties"], 3),
+        "volleys": [],
+        "globals": {i: {"score": 3, "reason": "Limited evidence.", "evidence": [],
+                        "poor_practice_cited": []}
+                    for i in ("cct", "sst", "partnership", "empathy")},
         "tips": [],
     }
     client = FixtureClient(replies=lambda request: reply)
     ev = RealEvaluation(Settings(eval_mode=True), llm_factory=lambda routes: client)
-    result = await ev.run(ctx(), tr(), {}, {**PARAMS, "engine": "oneshot-single"})
-    assert result.report == reply
+    result = await ev.run(ctx(), tr(), {"subject": "A", "other": "B"},
+                          {**PARAMS, "engine": "oneshot-single"})
+    assert Engine.load("oneshot-single").validate(result.report) == []
     assert result.run_info["engine"] == "oneshot-single"
     assert "config" not in result.run_info
     assert result.run_info["usage"]["calls"] == 1

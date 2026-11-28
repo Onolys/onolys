@@ -2,7 +2,8 @@
 
 `onolys-engine` codes transcripts against MITI 4.2.1. It ships two evaluations:
 `miti` (batched behaviour codes, globals, scoring and tips) and `oneshot-single`
-(one structured model reply). Each evaluation runs from its own `pipeline.yaml`.
+(one structured model reply per run). Both use the same evidence verification, scoring,
+tip validation and report schema. Each evaluation runs from its own `pipeline.yaml`.
 
 ```python
 from onolys_engine import Engine, RunOptions, RunRequest, Transcript
@@ -29,7 +30,7 @@ without a model call. `run()` returns the output, artifacts and provenance.
 - `constants.py`: shared roles, stages, errors, text and locate limits, env names and defaults.
 - `evaluations/<name>/`: one pipeline, prompts, schemas, few-shot examples and fixtures.
 - `protocols/miti-4.2.1/`: manual definitions, counting rules, caps and summary formulas.
-- `tools/`: `regen_goldens.py`, `gen_schemas.py`, `live_check.py`; these are not shipped.
+- `tools/`: `regen_goldens.py`, `live_check.py`; these are not shipped.
 
 Evaluation policy such as duration, word and batch limits and tolerated drop rate lives
 in the pipeline. Model capabilities and optional deployment overrides come from
@@ -72,3 +73,7 @@ Unit tests mirror source modules under `tests/`, `tests/steps/`, `tests/scoring/
 report baselines; `test_golden.py` and the one-shot pipeline tests check full reports.
 `tests/golden/` and `tests/fixtures/equivalence/` hold the recorded proof artifacts.
 Live checks require provider credentials and explicit `-m live`.
+
+Record the single-call payload and report offline with
+`uv run --package onolys-engine python engine/tools/regen_goldens.py --evaluation oneshot-single`.
+It combines the verified MITI fixture replies; no provider is called.
