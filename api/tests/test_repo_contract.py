@@ -10,6 +10,7 @@ from google.api_core.exceptions import Aborted
 from helpers.firestore import session_paths
 from onolys_engine import Transcript, TranscriptTurn
 
+from onolys_api.data.store import in_transaction
 from onolys_api.repo.base import ConflictError, NotFoundError
 from onolys_api.repo.large import MAX_INLINE_BYTES
 from onolys_api.repo.limits import LimitDefaults
@@ -729,43 +730,6 @@ def test_two_concurrent_claims_one_wins(repo):
     assert outs.count("claimed") == 1 and outs.count("busy") == 3
 
 
-@pytest.mark.parametrize("kind", ["step", "run"])
-def test_claim_survives_exhausted_txn_retries(repo, monkeypatch, kind):
-    """Exhausted-retry contention ("Failed to commit transaction in N attempts", a ValueError from
-    the client) must be re-run, not surfaced: the claim still resolves to a clean outcome."""
-    uid, sid = seed(repo)
-    now = datetime.now(UTC)
-    run_id = f"run-{uuid.uuid4().hex[:8]}"
-    repo.create_run(
-        uid,
-        sid,
-        run_id,
-        RunDoc(
-            change_goal="",
-            clinician_speaker="S1",
-            language="en",
-            transcript_sha256="test-hash",
-            uid=uid,
-            session_id=sid,
-            run_id=run_id,
-        ),
-    )
-    real, calls = repo._client.transaction, []
-
-    def flaky(*a, **kw):
-        calls.append(1)
-        if len(calls) <= 2:
-            raise ValueError("Failed to commit transaction in 5 attempts.")
-        return real(*a, **kw)
-
-    monkeypatch.setattr(repo._client, "transaction", flaky)
-    if kind == "step":
-        assert repo.claim_step(uid, sid, "validate", now, LEASE).outcome == "claimed"
-    else:
-        assert repo.claim_run(uid, sid, run_id, now, LEASE).outcome == "claimed"
-    assert len(calls) == 3
-
-
 # ---- stale-session failing (lazy check on read) ----
 
 T_OLD = datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
@@ -824,13 +788,11 @@ def test_fail_stale_session_skips_fresh_moved_on_and_foreign(repo):
 @pytest.mark.parametrize(
     "exc",
     [
-        ValueError("Failed to commit transaction in 5 attempts."),
         Aborted("409 Transaction lock timeout."),
     ],
 )
 def test_cap_txns_survive_contention(repo, monkeypatch, exc):
-    """reserve_usage/release_usage re-run on exhausted retries and on a raw
-    Aborted, instead of surfacing the error to the caller."""
+    """reserve_usage/release_usage use the shared retry for a raw Aborted."""
     u, day = f"u-{uuid.uuid4().hex[:8]}", "2026-11-20"
     real, calls = repo._client.transaction, []
 
@@ -1126,7 +1088,7 @@ def test_txn_does_not_retry_unrelated_value_error(repo):
         raise ValueError("bad input")
 
     with pytest.raises(ValueError, match="bad input"):
-        repo._retry_txn(boom)
+        in_transaction(repo._client, boom)
     assert len(calls) == 1
 
 

@@ -8,20 +8,17 @@ is the Firestore TTL field. The limiter only answers allow/deny; routes decide t
 import hashlib
 import hmac
 import ipaddress
-import random
-import time
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any, Protocol
 
-from google.api_core.exceptions import Aborted
 from google.cloud import firestore
+
+from onolys_api.data.store import in_transaction
 
 COLLECTION = "email_rate"
 TTL_FIELD = "expires_at"
 MINUTE, HOUR = 60, 3600
-_TXN_ATTEMPTS = 5
-_TXN_ROUNDS = 12
 
 
 class RateStore(Protocol):
@@ -38,7 +35,6 @@ class FirestoreRateStore:
     def hit(self, doc_id, limit, window_start, expires_at) -> bool:
         ref = self._client.collection(self._collection).document(doc_id)
 
-        @firestore.transactional
         def txn_fn(txn) -> bool:
             snap = ref.get(transaction=txn)
             count = (snap.to_dict() or {}).get("count", 0) if snap.exists else 0
@@ -47,17 +43,7 @@ class FirestoreRateStore:
             txn.set(ref, {"count": count + 1, "window_start": window_start, TTL_FIELD: expires_at})
             return True
 
-        for round_ in range(_TXN_ROUNDS):
-            try:
-                return txn_fn(self._client.transaction(max_attempts=_TXN_ATTEMPTS))
-            except (ValueError, Aborted) as e:
-                # contention only: the client's "exhausted attempts" ValueError or a raw 409
-                if isinstance(e, ValueError) and "attempt" not in str(e).lower():
-                    raise
-                if round_ == _TXN_ROUNDS - 1:
-                    raise
-                time.sleep(random.uniform(0.01, 0.15))
-        raise AssertionError("unreachable")  # pragma: no cover
+        return in_transaction(self._client, txn_fn)
 
     def documents(self) -> dict[str, dict[str, Any]]:
         return {d.id: d.to_dict() for d in self._client.collection(self._collection).stream()}

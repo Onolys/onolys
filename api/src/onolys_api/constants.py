@@ -18,3 +18,6 @@ CONFIG_ROOT = Path(__file__).resolve().parent
 
 # User-visible retries of a transient failure; not environment-configurable.
 MAX_SESSION_RETRIES = 3
+
+# Native Firestore commit attempts before retrying an aborted transaction.
+FIRESTORE_TRANSACTION_ATTEMPTS = 5

@@ -1,6 +1,6 @@
 """Cross-instance atomicity: several FirestoreRepo instances (one firestore.Client each) race on
-the same docs, like multiple Cloud Run instances. The per-uid in-process lock cannot serialize
-these, so only Firestore transactions keep the outcome correct. Needs the emulator."""
+the same docs, like multiple Cloud Run instances. Firestore transactions keep the outcome
+correct. Needs the emulator."""
 
 import threading
 import uuid
@@ -23,7 +23,7 @@ LEASE = 540.0
 
 @pytest.fixture
 def repos(tmp_path, repo_factory):
-    """Three independent repo instances (own client, own in-process lock table)."""
+    """Three independent repo instances, each with its own client."""
     blobs = LocalBlobStore(tmp_path / "blobs", bucket="test-bucket")
     return [
         repo_factory(blobs, separate_client=True)

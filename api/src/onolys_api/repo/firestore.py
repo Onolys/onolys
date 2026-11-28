@@ -9,23 +9,21 @@ file so no function queries without one of the helpers.
 import base64
 import hashlib
 import os
-import random
-import threading
-import time
 import uuid
-import weakref
 from collections.abc import Callable
 from datetime import datetime
 from typing import Any, Literal
 
 from google.api_core.exceptions import Aborted, AlreadyExists, InvalidArgument
 from google.api_core.exceptions import NotFound as GoogleNotFound
+from google.api_core.retry import Retry, if_exception_type
 from google.cloud import firestore
 from google.cloud.firestore_v1 import FieldFilter, Increment
 from onolys_engine import Transcript
 
 from onolys_api import logs
 from onolys_api.config import Settings
+from onolys_api.data.store import in_transaction
 from onolys_api.progress import entry_fields
 from onolys_api.repo import large
 from onolys_api.repo.base import (
@@ -81,8 +79,6 @@ from onolys_api.storage.base import BlobStore
 
 DRAFT_ID = "draft"
 MAX_LIMIT = 50
-_TXN_ATTEMPTS = 5
-_TXN_ROUNDS = 12  # cap/limit counters are hot docs: re-run exhausted transactions with jitter
 
 
 def make_firestore_client(settings: Settings) -> firestore.Client:
@@ -122,11 +118,6 @@ def _decode_cursor(cursor: str) -> tuple[datetime, str]:
     return created_at, sid
 
 
-def _is_exhausted(e: ValueError) -> bool:
-    """The Firestore client's "Failed to commit transaction in N attempts" ValueError."""
-    return str(e).startswith("Failed to commit transaction")
-
-
 def _uid_query(source, uid: str):
     """The only way a collection (or collection group) is queried: always filtered by uid."""
     return source.where(filter=FieldFilter("uid", "==", uid))
@@ -155,11 +146,6 @@ class FirestoreRepo:
     def __init__(self, client: firestore.Client, blobs: BlobStore) -> None:
         self._client = client
         self._blobs = blobs
-        # weak values: a uid's lock is dropped once no caller holds it (callers keep a strong ref)
-        self._uid_locks: weakref.WeakValueDictionary[str, threading.Lock] = (
-            weakref.WeakValueDictionary()
-        )
-        self._uid_locks_guard = threading.Lock()
 
     # ---- ownership helpers (every id-addressed call starts here) ----
 
@@ -186,7 +172,6 @@ class FirestoreRepo:
         orphan. `exclusive` makes an existing doc a ConflictError (create semantics)."""
         sref = self._top("sessions", sid)
 
-        @firestore.transactional
         def txn_fn(txn) -> None:
             snap = sref.get(transaction=txn)
             sess = snap.to_dict() or {}
@@ -196,7 +181,7 @@ class FirestoreRepo:
                 raise ConflictError()
             txn.set(ref, data)
 
-        self._contended(txn_fn, uid)
+        in_transaction(self._client, txn_fn)
 
     def _drop_pointer(self, pointer) -> None:
         if pointer is not None:
@@ -246,7 +231,6 @@ class FirestoreRepo:
         sref, stref = self._top("sessions", sid), self._top("session_status", sid)
         dref = sref.collection("ratings").document(DRAFT_ID)
 
-        @firestore.transactional
         def txn_fn(txn) -> InterviewLinkOutcome:
             snap = iref.get(transaction=txn)
             data = snap.to_dict() or {}
@@ -266,7 +250,7 @@ class FirestoreRepo:
             txn.update(iref, {"session_id": sid})
             return "linked"
 
-        return self._contended(txn_fn, uid)
+        return in_transaction(self._client, txn_fn)
 
     def get_session(self, uid: str, sid: str) -> SessionDoc:
         return _load(SessionDoc, self._owned_session(uid, sid)[1])
@@ -284,14 +268,7 @@ class FirestoreRepo:
         if status is not None:
             stref = self._top("session_status", sid)
             batch.set(stref, {**status, "uid": uid, "updated_at": now}, merge=True)
-        for attempt in range(_TXN_ROUNDS):  # a transaction holding the doc can time this write out
-            try:
-                batch.commit()
-                return
-            except Aborted:
-                if attempt == _TXN_ROUNDS - 1:
-                    raise
-                time.sleep(random.uniform(0.01, 0.15))
+        Retry(predicate=if_exception_type(Aborted))(batch.commit)()
 
     def transition_session(
         self, uid: str, sid: str, plan: SessionPlan, children: tuple[ChildWrite, ...] = ()
@@ -303,7 +280,6 @@ class FirestoreRepo:
             coll, doc_id = rel.split("/")
             refs.append((sref.collection(coll).document(doc_id), data, exclusive))
 
-        @firestore.transactional
         def txn_fn(txn) -> None:
             snap = sref.get(transaction=txn)
             stsnap = stref.get(transaction=txn)
@@ -327,7 +303,7 @@ class FirestoreRepo:
             for ref, data, _ in refs:
                 txn.set(ref, data)
 
-        self._contended(txn_fn, uid)
+        in_transaction(self._client, txn_fn)
 
     def _report_versions(self, uid: str, sid: str, txn) -> list[int]:
         """Versions of the session's reports, read inside `txn` (uid-scoped via the session ref)."""
@@ -351,7 +327,6 @@ class FirestoreRepo:
             update={"report": None if pointer else doc.report, "pointer": pointer}
         )
 
-        @firestore.transactional
         def txn_fn(txn) -> ReportDoc | None:
             snap = sref.get(transaction=txn)
             stsnap = stref.get(transaction=txn)
@@ -386,7 +361,7 @@ class FirestoreRepo:
             return final.model_copy(update={"id": run_id})
 
         try:
-            out = self._contended(txn_fn, uid)
+            out = in_transaction(self._client, txn_fn)
         except NotFoundError:
             self._drop_pointer(pointer)
             raise
@@ -405,7 +380,6 @@ class FirestoreRepo:
         sref = self._top("sessions", sid)  # read inside the txn only: a plain read can abort
         stref = self._top("session_status", sid)
 
-        @firestore.transactional
         def txn_fn(txn) -> Literal["written", "same", "conflict"]:
             snap = sref.get(transaction=txn)
             cur = snap.to_dict() or {}
@@ -425,7 +399,7 @@ class FirestoreRepo:
             txn.set(stref, {"speaker_confirmed": True, "uid": uid, "updated_at": now}, merge=True)
             return "written"
 
-        return self._contended(txn_fn, uid)
+        return in_transaction(self._client, txn_fn)
 
     def list_sessions(
         self, uid: str, limit: int = 20, cursor: str | None = None
@@ -473,7 +447,6 @@ class FirestoreRepo:
         stref = self._top("session_status", sid)
         user_ref = self._top("users", uid)
 
-        @firestore.transactional
         def txn_fn(txn) -> bool:
             snap = sref.get(transaction=txn)
             sess = snap.to_dict() or {}
@@ -528,12 +501,11 @@ class FirestoreRepo:
             )
             return True
 
-        return self._contended(txn_fn, uid)
+        return in_transaction(self._client, txn_fn)
 
     def reconcile_active_runs(self, uid: str) -> int:
         user_ref = self._top("users", uid)
 
-        @firestore.transactional
         def txn_fn(txn) -> int:
             user = user_ref.get(transaction=txn).to_dict() or {}
             held = user.get("active_runs", 0)
@@ -562,7 +534,7 @@ class FirestoreRepo:
                 txn.set(user_ref, {"active_runs": live}, merge=True)
             return max(0, held - live)
 
-        return self._contended(txn_fn, uid)
+        return in_transaction(self._client, txn_fn)
 
     def list_sessions_stuck(self, state: str, before: datetime, limit: int) -> list[SessionDoc]:
         q = (
@@ -584,7 +556,6 @@ class FirestoreRepo:
                  .where(filter=FieldFilter("active_runs", ">", 0))
                  .order_by("active_runs").order_by("__name__").limit(limit))
 
-        @firestore.transactional
         def txn_fn(txn) -> list[str]:
             cursor = active_cursor(checkpoint.get(transaction=txn).to_dict() or {})
             page_query = query
@@ -601,7 +572,7 @@ class FirestoreRepo:
                 txn.set(checkpoint, {"active_runs": last.get("active_runs"), "uid": last.id})
             return [snap.id for snap in page]
 
-        return self._contended(txn_fn, "_sweep_active_runs")
+        return in_transaction(self._client, txn_fn)
 
     def delete_session(self, uid: str, sid: str) -> bool:
         sref, ssnap = self._owned_session(uid, sid, missing_ok=True)
@@ -616,7 +587,6 @@ class FirestoreRepo:
         sref, _ = self._owned_session(uid, sid)
         stref = self._top("session_status", sid)
 
-        @firestore.transactional
         def txn_fn(txn) -> None:
             sess = sref.get(transaction=txn).to_dict() or {}
             if sess.get("uid") != uid:
@@ -639,7 +609,7 @@ class FirestoreRepo:
                 state = "ended" if iv.get("state") == "uploaded" else iv.get("state")
                 txn.update(iref, {"session_id": None, "state": state})  # the unit links again
 
-        self._contended(txn_fn, uid)
+        in_transaction(self._client, txn_fn)
         snap = sref.get()  # cleanup only while OUR tombstone is still there
         data = snap.to_dict() or {}
         if snap.exists and data.get("state") == "deleting" and data.get("discard_code") == code:
@@ -740,7 +710,6 @@ class FirestoreRepo:
     def claim_step(self, uid: str, sid: str, step: str, now: datetime, lease_s: float) -> Claim:
         ref = self._session_ref(uid, sid)
 
-        @firestore.transactional
         def txn_fn(txn) -> Claim:
             snap = ref.get(transaction=txn)
             if not snap.exists or (snap.to_dict() or {}).get("uid") != uid:
@@ -761,12 +730,11 @@ class FirestoreRepo:
                 )
             return claim
 
-        return self._contended(txn_fn, uid)
+        return in_transaction(self._client, txn_fn)
 
     def claim_run(self, uid: str, sid: str, run_id: str, now: datetime, lease_s: float) -> Claim:
         ref = self._run_ref(uid, sid, run_id)
 
-        @firestore.transactional
         def txn_fn(txn) -> Claim:
             snap = ref.get(transaction=txn)
             if not snap.exists:
@@ -787,7 +755,7 @@ class FirestoreRepo:
                 )
             return claim
 
-        return self._contended(txn_fn, uid)
+        return in_transaction(self._client, txn_fn)
 
     def list_runs(self, uid: str, sid: str) -> list[RunDoc]:
         coll = self._session_ref(uid, sid).collection("runs")
@@ -863,21 +831,19 @@ class FirestoreRepo:
             raise ValueError("document uid does not match the caller")
         new_ref = self._top("api_keys", keyid)
 
-        @firestore.transactional
         def txn_fn(txn) -> None:
             if new_ref.get(transaction=txn).exists:
                 raise ConflictError()
             self._revoke_active_in(txn, uid, at)
             txn.create(new_ref, doc.to_store())
 
-        self._contended(txn_fn, uid)
+        in_transaction(self._client, txn_fn)
 
     def revoke_active_api_keys(self, uid: str, at: datetime) -> None:
-        @firestore.transactional
         def txn_fn(txn) -> None:
             self._revoke_active_in(txn, uid, at)
 
-        self._contended(txn_fn, uid)
+        in_transaction(self._client, txn_fn)
 
     def _revoke_active_in(self, txn, uid: str, at: datetime) -> None:
         q = _uid_query(self._client.collection("api_keys"), uid)
@@ -921,7 +887,6 @@ class FirestoreRepo:
         user_ref = self._top("users", uid)
         field = KIND_FIELD[kind]
 
-        @firestore.transactional
         def txn_fn(txn) -> ReserveUsageOutcome:
             user = user_ref.get(transaction=txn).to_dict() or {}
             day = day_ref.get(transaction=txn).to_dict() or {}
@@ -933,14 +898,13 @@ class FirestoreRepo:
                 txn.set(user_ref, {"active_runs": user.get("active_runs", 0) + 1}, merge=True)
             return "ok"
 
-        return self._contended(txn_fn, uid)
+        return in_transaction(self._client, txn_fn)
 
     def release_usage(self, uid: str, kind: Kind, date: str, refund: bool, units: int = 1) -> None:
         day_ref = self._top("usage", f"{uid}_{date}")
         user_ref = self._top("users", uid)
         field = KIND_FIELD[kind]
 
-        @firestore.transactional
         def txn_fn(txn) -> None:
             user = user_ref.get(transaction=txn).to_dict() or {}
             day = day_ref.get(transaction=txn).to_dict() or {}
@@ -950,7 +914,7 @@ class FirestoreRepo:
                 if day.get(field, 0) > 0:
                     txn.set(day_ref, {field: max(0, day[field] - units)}, merge=True)
 
-        self._contended(txn_fn, uid)
+        in_transaction(self._client, txn_fn)
 
     @staticmethod
     def _release_run_in_txn(
@@ -979,7 +943,6 @@ class FirestoreRepo:
         run_ref = self._run_ref(uid, sid, run_id)
         user_ref = self._top("users", uid)
 
-        @firestore.transactional
         def txn_fn(txn) -> bool:
             run_snap = run_ref.get(transaction=txn)
             if not run_snap.exists:
@@ -994,7 +957,7 @@ class FirestoreRepo:
             return self._release_run_in_txn(txn, run_ref, run, user_ref, user, day_ref, day, refund)
 
         try:
-            return self._contended(txn_fn, uid)
+            return in_transaction(self._client, txn_fn)
         except GoogleNotFound:  # the run's session was deleted under it
             raise NotFoundError() from None
 
@@ -1015,7 +978,6 @@ class FirestoreRepo:
         user_ref = self._top("users", uid)
         done: dict[str, Any] = {}  # filled by the committing pass; logged after the commit
 
-        @firestore.transactional
         def txn_fn(txn) -> CancelOutcome:
             done.clear()
             snap = sref.get(transaction=txn)
@@ -1079,7 +1041,7 @@ class FirestoreRepo:
             return ("cancelled", charge.counted)
 
         try:
-            outcome = self._contended(txn_fn, uid)
+            outcome = in_transaction(self._client, txn_fn)
         except GoogleNotFound:
             raise NotFoundError() from None
         if done:  # a real transition, not an idempotent repeat
@@ -1102,7 +1064,6 @@ class FirestoreRepo:
         ratings = sref.collection("ratings")
         newest = ratings.order_by("created_at", direction=firestore.Query.DESCENDING).limit(1)
 
-        @firestore.transactional
         def txn_fn(txn) -> StartOutcome:
             snap = sref.get(transaction=txn)
             sess = snap.to_dict() or {}
@@ -1176,7 +1137,7 @@ class FirestoreRepo:
             )  # fmt: skip
             return "started"
 
-        return self._contended(txn_fn, uid)
+        return in_transaction(self._client, txn_fn)
 
     def start_run(
         self, uid: str, sid: str, run_id: str, date: str, defaults: LimitDefaults, max_active: int,
@@ -1192,7 +1153,6 @@ class FirestoreRepo:
         ratings = sref.collection("ratings")
         newest = ratings.order_by("created_at", direction=firestore.Query.DESCENDING).limit(1)
 
-        @firestore.transactional
         def txn_fn(txn) -> StartOutcome:
             snap = sref.get(transaction=txn)
             sess = snap.to_dict() or {}
@@ -1292,7 +1252,7 @@ class FirestoreRepo:
             )  # fmt: skip
             return "started"
 
-        return self._contended(txn_fn, uid)
+        return in_transaction(self._client, txn_fn)
 
     def retry_step(
         self, uid: str, sid: str, step: str, to: str, max_retries: int, progress: int
@@ -1300,7 +1260,6 @@ class FirestoreRepo:
         sref, _ = self._owned_session(uid, sid)
         stref = self._top("session_status", sid)
 
-        @firestore.transactional
         def txn_fn(txn) -> bool:
             snap = sref.get(transaction=txn)
             sess = snap.to_dict() or {}
@@ -1326,36 +1285,7 @@ class FirestoreRepo:
             )  # fmt: skip
             return True
 
-        return self._contended(txn_fn, uid)
-
-    def _uid_lock(self, uid: str) -> threading.Lock:
-        with self._uid_locks_guard:
-            lock = self._uid_locks.get(uid)
-            if lock is None:
-                lock = self._uid_locks[uid] = threading.Lock()
-            return lock
-
-    def _contended(self, txn_fn, uid: str):
-        # Same-user txns (usage, claims, session children) hit the same hot docs. Firestore locks
-        # pessimistically and the client retry has no backoff, so a burst thrashes until all
-        # attempts are exhausted: queue same-process callers per uid; retry rounds stay for
-        # cross-instance contention.
-        with self._uid_lock(uid):
-            return self._retry_txn(txn_fn)
-
-    def _retry_txn(self, txn_fn):
-        for round_ in range(_TXN_ROUNDS):
-            try:
-                return txn_fn(self._client.transaction(max_attempts=_TXN_ATTEMPTS))
-            except (ValueError, Aborted) as e:
-                # contention only: the client's "exhausted attempts" ValueError (chained from the
-                # last abort) or a raw 409 lock timeout. Any other ValueError is a real bug in
-                # txn_fn: raise it at once instead of retrying under the uid lock.
-                if isinstance(e, ValueError) and not _is_exhausted(e):
-                    raise
-                if round_ == _TXN_ROUNDS - 1:
-                    raise
-                time.sleep(random.uniform(0.01, 0.15))
+        return in_transaction(self._client, txn_fn)
 
     # ---- interviews ----
 
@@ -1380,7 +1310,6 @@ class FirestoreRepo:
             filter=FieldFilter("state", "in", ["created", "live"])
         )
 
-        @firestore.transactional
         def txn_fn(txn):
             if any(True for _ in open_q.get(transaction=txn)):
                 return "open_exists"
@@ -1394,7 +1323,7 @@ class FirestoreRepo:
             txn.create(iv_ref, doc.to_store())
             return "ok"
 
-        return self._contended(txn_fn, uid)
+        return in_transaction(self._client, txn_fn)
 
     def get_interview(self, uid: str, iid: str) -> InterviewDoc:
         return _load(InterviewDoc, _owned(self._top("interviews", iid), uid))
@@ -1413,7 +1342,6 @@ class FirestoreRepo:
         ref = self._top("interviews", iid)
         _owned(ref, uid)
 
-        @firestore.transactional
         def txn_fn(txn) -> dict | None:
             data = ref.get(transaction=txn).to_dict() or {}
             if data.get("uid") != uid:
@@ -1440,7 +1368,7 @@ class FirestoreRepo:
             txn.set(ref, data)
             return data
 
-        data = self._contended(txn_fn, uid)
+        data = in_transaction(self._client, txn_fn)
         return None if data is None else InterviewDoc.model_validate({**data, "id": iid})
 
     def update_interview(self, uid: str, iid: str, fields: dict[str, Any]) -> None:
@@ -1454,7 +1382,6 @@ class FirestoreRepo:
         ref = self._top("interviews", iid)
         _owned(ref, uid)
 
-        @firestore.transactional
         def txn_fn(txn) -> bool:
             data = ref.get(transaction=txn).to_dict() or {}
             if data.get("uid") != uid:
@@ -1464,7 +1391,7 @@ class FirestoreRepo:
             txn.set(ref, fields, merge=True)
             return True
 
-        return self._contended(txn_fn, uid)
+        return in_transaction(self._client, txn_fn)
 
     def get_idempotency(self, uid: str, key: str) -> IdempotencyDoc | None:
         ref = self._top("idempotency", _idem_id(uid, key))
@@ -1474,22 +1401,11 @@ class FirestoreRepo:
     def put_idempotency(self, uid: str, key: str, doc: IdempotencyDoc) -> bool:
         ref = self._top("idempotency", _idem_id(uid, key))
         data = {**doc.to_store(), "uid": uid}
-        # Same-key requests race on this one doc. Firestore answers concurrent writers with
-        # Aborted (lock timeout / contention), which is not a failure of ours: the write was not
-        # applied. If the doc now exists someone won (we lost, like AlreadyExists); else retry.
-        for attempt in range(_TXN_ROUNDS):
-            try:
-                ref.create(data)
-                return True
-            except AlreadyExists:
-                return False
-            except Aborted:
-                if ref.get().exists:
-                    return False
-                if attempt == _TXN_ROUNDS - 1:
-                    raise
-                time.sleep(random.uniform(0.01, 0.15))
-        raise AssertionError("unreachable")  # pragma: no cover
+        try:
+            Retry(predicate=if_exception_type(Aborted))(ref.create)(data)
+            return True
+        except AlreadyExists:
+            return False
 
     def delete_idempotency(self, uid: str, key: str) -> None:
         ref = self._top("idempotency", _idem_id(uid, key))

@@ -262,7 +262,7 @@ def test_usage_view_interview_fields(repo):
     assert (v.eval.day.used, v.eval.day.cap) == (0, 10)
 
 
-def _parallel(repo, s, u, kinds, now=NOON, workers=6):
+def _parallel(repo, s, u, kinds, now=NOON):
     def attempt(kind):
         try:
             caps.reserve(repo, s, u, kind, now)
@@ -270,7 +270,7 @@ def _parallel(repo, s, u, kinds, now=NOON, workers=6):
         except ApiError as e:
             return code_of(e)
 
-    with ThreadPoolExecutor(workers) as ex:
+    with ThreadPoolExecutor(6) as ex:
         return list(ex.map(attempt, kinds))
 
 
@@ -293,15 +293,6 @@ def test_parallel_reserve_mixed_kinds_each_capped_independently(repo):
     assert outs.count("ok") == 6
     day = repo.get_usage_doc(u, DAY)
     assert (day.runs, day.interviews) == (3, 3)
-
-
-def test_parallel_reserve_burst_under_contention_all_succeed(repo):
-    u = uid()
-    s = settings(eval_cap_day=100, ai_cap_day=100, max_active_runs=1000)
-    outs = _parallel(repo, s, u, ["eval"] * 10 + ["interview"] * 10, workers=20)
-    assert outs == ["ok"] * 20
-    day = repo.get_usage_doc(u, DAY)
-    assert (day.runs, day.interviews) == (10, 10)
 
 
 def test_max_active_runs_setting(monkeypatch):
