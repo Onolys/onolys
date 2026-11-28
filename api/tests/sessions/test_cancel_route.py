@@ -103,7 +103,7 @@ def test_cancel_at_cap_succeeds(repo):  # noqa: F811
 
 
 def test_cancel_does_not_settle_stale(repo, monkeypatch):  # noqa: F811
-    import onolys_api.routes.sessions as mod
+    import onolys_api.sessions.lifecycle as mod
 
     def boom(*a, **k):
         raise AssertionError("settle_if_stale must not run on cancel")

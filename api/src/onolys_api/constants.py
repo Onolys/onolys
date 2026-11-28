@@ -1,5 +1,6 @@
 """Shared API configuration and behavior constants."""
 
+from datetime import timedelta
 from pathlib import Path
 from typing import Literal, get_args
 
@@ -307,3 +308,7 @@ UPLOAD_INCOMPLETE = SESSION_UPLOAD_INCOMPLETE
 BATCH = 25
 DELETING_GRACE_S = 600
 STALE_STATES = (*UPLOAD_STATES, *FAILURES)
+
+# Session creation replay retention and header validation.
+IDEMPOTENCY_TTL = timedelta(hours=24)
+MAX_KEY_LEN = 200

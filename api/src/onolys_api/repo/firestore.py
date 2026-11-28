@@ -48,7 +48,6 @@ from onolys_api.repo.base import (
     CancelOutcome,
     ChildWrite,
     Claim,
-    ConflictError,
     InterviewLinkOutcome,
     NotFoundError,
     Page,
@@ -58,6 +57,7 @@ from onolys_api.repo.base import (
 )
 from onolys_api.sessions import deletion as session_deletion
 from onolys_api.sessions import lifecycle as session_lifecycle
+from onolys_api.sessions import publication as session_publication
 from onolys_api.sessions import sweep as session_sweep
 from onolys_api.sessions.state import entry_fields
 from onolys_api.storage.base import BlobStore
@@ -133,34 +133,9 @@ class FirestoreRepo:
         self, uid: str, iid: str, sid: str, session: SessionDoc, status: SessionStatusDoc,
         draft: RatingDraftDoc,
     ) -> InterviewLinkOutcome:  # fmt: skip
-        if session.uid != uid or status.uid != uid:
-            raise ValueError("document uid does not match the caller")
-        iref = self._top(c.INTERVIEWS_COLLECTION, iid)
-        _owned(iref, uid)  # 404 for a foreign or missing interview
-        sref = self._top(c.SESSIONS_COLLECTION, sid)
-        stref = self._top(c.SESSION_STATUS_COLLECTION, sid)
-        dref = self._child(sref, c.RATINGS_COLLECTION, c.RATING_DRAFT_ID)
+        from onolys_api.sessions.creation import create_session_for_interview
 
-        def txn_fn(txn) -> InterviewLinkOutcome:
-            snap = iref.get(transaction=txn)
-            data = snap.to_dict() or {}
-            if not snap.exists or data.get("uid") != uid:
-                raise NotFoundError()
-            if data.get("state") != "ended":
-                return "not_ended"
-            if data.get("refunded"):
-                return "refunded"
-            if data.get("session_id"):
-                return "already_linked"
-            if sref.get(transaction=txn).exists or stref.get(transaction=txn).exists:
-                raise ConflictError()
-            txn.create(sref, session.to_store())
-            txn.create(stref, status.to_store())
-            txn.set(dref, draft.to_store())
-            txn.update(iref, {"session_id": sid})
-            return "linked"
-
-        return in_transaction(self._client, txn_fn)
+        return create_session_for_interview(self._db, uid, iid, sid, session, status, draft)
 
     def get_session(self, uid: str, sid: str) -> SessionDoc:
         return doc_data.get_session(self._db, uid, sid)
@@ -182,7 +157,7 @@ class FirestoreRepo:
         self, uid: str, sid: str, run_id: str, doc: ReportDoc, run_fields: dict[str, Any],
         plan_for: Callable[[int], SessionPlan], date: str | None,
     ) -> ReportDoc | None:  # fmt: skip
-        return session_lifecycle.publish_report(
+        return session_publication.publish_report(
             self._db, uid, sid, run_id, doc, run_fields, plan_for, date
         )
 

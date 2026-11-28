@@ -6,7 +6,7 @@ import logging
 
 import pytest
 from log_helpers import Capture
-from test_interview_link import interview, upload
+from sessions.test_interview_link import interview, upload
 
 from onolys_api.audio.ffmpeg import ProbeResult
 from onolys_api.audio.validate import log_interview_audio_check

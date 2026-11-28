@@ -1,9 +1,9 @@
 """Cancel logging. Real stderr JSON lines, ids from the engine context."""
 
 import pytest
+from sessions.test_cancel_route import _hdr, _uid, mk
 from sessions.test_cancel_session import SEVEN
 from starlette.testclient import TestClient
-from test_cancel_route import _hdr, _uid, mk
 from test_first_run import new_session, repo  # noqa: F401  (fixture)
 from test_logging_e2e import stderr_lines  # noqa: F401  (fixture)
 from test_worker import payload, runner_with

@@ -15,7 +15,7 @@ from onolys_api.errors import ApiError, ErrorResponse
 from onolys_api.jobs.queue import TaskPayload
 from onolys_api.repo.base import NotFoundError
 from onolys_api.routes.ids import ResourceId
-from onolys_api.routes.sessions import SessionRef
+from onolys_api.sessions.creation import SessionRef
 from onolys_api.sessions.state import invalid_state, transition_plan
 from onolys_api.storage.base import READ_URL_TTL_S, BlobNotFoundError
 

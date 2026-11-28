@@ -1,99 +1,45 @@
 """`/v1/sessions`: create (idempotent), list, get. Mutations return 202 with ids."""
 
-import hashlib
-import logging
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from typing import Annotated
-from uuid import uuid4
 
 from fastapi import APIRouter, Depends, Header, Query, Request, Response
-from onolys_engine import CodedSpan
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, Field
 
 from onolys_api import constants, logs
 from onolys_api.adapters.error_map import kind_for_code
 from onolys_api.audio.rules import CANONICAL_TYPES
 from onolys_api.auth.deps import AuthUser, current_user
 from onolys_api.client_info import client_info
-from onolys_api.constants import STATE_PROGRESS
+from onolys_api.constants import MAX_KEY_LEN, STATE_PROGRESS
 from onolys_api.data.models import (
-    ClientInfo,
     FailureKind,
-    IdempotencyDoc,
-    RatingDraftDoc,
     SessionCancel,
     SessionDoc,
     SessionError,
     SessionState,
-    SessionStatusDoc,
     retry_allowed,
 )
 from onolys_api.data.paths import original_key, staging_key
 from onolys_api.errors import ApiError, ErrorResponse
 from onolys_api.jobs.queue import TaskPayload
-from onolys_api.presets import UnknownPreset
 from onolys_api.repo.base import NotFoundError
 from onolys_api.routes.ids import ResourceId
 from onolys_api.routes.runs import RunRequest, begin_run
-from onolys_api.sessions.deletion import delete_session_data
+from onolys_api.sessions import creation as session_creation
+from onolys_api.sessions import lifecycle as session_lifecycle
+from onolys_api.sessions.creation import CreateSessionRequest, CreateSessionResponse, SessionRef
+from onolys_api.sessions.deletion import request_delete
 from onolys_api.sessions.state import (
     advance,
     check_transition,
     has_final_report,
     invalid_state,
 )
-from onolys_api.sessions.sweep import UPLOAD_STATES, settle_if_stale
-from onolys_api.transcription.transcript import is_supported_language
-from onolys_api.usage import limits as caps
-from onolys_api.usage.limits import LimitDefaults
-
-IDEMPOTENCY_TTL = timedelta(hours=24)
-MAX_KEY_LEN = 200
 
 ERRORS = {"default": {"model": ErrorResponse, "description": "Error"}}
 router = APIRouter(prefix="/sessions", tags=["sessions"], responses=ERRORS)
 User = Annotated[AuthUser, Depends(current_user)]
-
-
-class CreateSessionRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    coded_span: CodedSpan | None = Field(
-        None, description="Half-open milliseconds or zero-based turn range; null codes all turns."
-    )
-    language: str = Field("auto", description="BCP-47 tag or `auto`")
-    n_runs: int = Field(1, ge=1, le=5)
-    preset: str | None = Field(None, max_length=64, description="Allowlisted preset name")
-    title: str | None = Field(None, max_length=200)
-    interview_id: str | None = Field(
-        None,
-        min_length=1,
-        max_length=100,
-        description=(
-            "An `ended`, not yet linked AI interview of the caller: the session takes its "
-            "scenario language and title (unless `title` is set) and a prefilled rating draft"
-        ),
-    )
-
-    client: ClientInfo | None = Field(
-        None, description="Optional: which web build, recorder and audio engine made the request"
-    )
-
-    @field_validator("language")
-    @classmethod
-    def _language(cls, v: str) -> str:
-        if not is_supported_language(v):
-            raise ValueError("unsupported language")
-        return v
-
-
-class SessionRef(BaseModel):
-    id: str
-    status: SessionState
-
-
-class CreateSessionResponse(BaseModel):
-    session: SessionRef
 
 
 class SessionListItem(BaseModel):
@@ -184,78 +130,6 @@ def _counted(s: SessionDoc) -> bool | None:
     return s.error.counted if s.error else None
 
 
-def _body_hash(body: CreateSessionRequest) -> str:
-    # `client` (web build, recorder, engine) changes with a redeploy: a replay is the same request
-    return hashlib.sha256(body.model_dump_json(exclude={"client"}).encode()).hexdigest()
-
-
-def _replay_target_alive(repo, uid: str, doc: IdempotencyDoc) -> bool:
-    """A replay must not hand back the id of a session that has since been deleted."""
-    try:
-        sid = doc.response["session"]["id"]
-        return repo.get_session(uid, sid).state != "deleting"
-    except (NotFoundError, KeyError, TypeError):
-        return False
-
-
-def _replay(doc: IdempotencyDoc, body_hash: str, response: Response) -> CreateSessionResponse:
-    if doc.body_hash != body_hash:
-        raise ApiError.of(409, "conflict", "Idempotency-Key was used with a different request.")
-    response.headers["Idempotent-Replayed"] = "true"
-    return CreateSessionResponse.model_validate(doc.response)
-
-
-def _interview_scenario(request: Request, uid: str, iid: str) -> dict:
-    interview = request.app.state.repo.get_interview(uid, iid)  # NotFoundError -> 404
-    scenario = request.app.state.scenarios.get(interview.scenario_id)
-    if scenario is None:
-        raise ApiError.of(422, "invalid_parameters", "interview_id: its scenario is gone")
-    return scenario
-
-
-def _create_for_interview(
-    request: Request,
-    body: CreateSessionRequest,
-    uid: str,
-    sid: str,
-    session: SessionDoc,
-    status: SessionStatusDoc,
-    now: datetime,
-) -> SessionRef | None:
-    """Write the session, its link and the prefilled rating draft in one repo transaction.
-    Returns the caller's own session when the interview is already linked to one that is still
-    in the upload phase (a retry after a lost response); None when this call linked it."""
-    assert body.interview_id is not None
-    repo = request.app.state.repo
-    scenario = _interview_scenario(request, uid, body.interview_id)
-    session.interview_id = body.interview_id
-    session.language = scenario["language"]
-    session.title = body.title or scenario["public"]["title"]
-    draft = RatingDraftDoc(card={"change_goal": scenario["change_goal"]}, updated_at=now)
-    outcome = repo.create_session_for_interview(uid, body.interview_id, sid, session, status, draft)
-    if outcome == "not_ended":
-        raise ApiError.of(409, "invalid_state", "The interview has not ended yet.")
-    if outcome == "refunded":
-        raise ApiError.of(409, "invalid_state", "A refunded (very short) interview cannot be used.")
-    if outcome == "already_linked":
-        existing = _linked_session(repo, uid, body.interview_id)
-        if existing is not None:
-            return existing
-        raise ApiError.of(409, "conflict", "The interview already has a session.")
-    return None
-
-
-def _linked_session(repo, uid: str, iid: str) -> SessionRef | None:
-    try:
-        sid = repo.get_interview(uid, iid).session_id
-        s = repo.get_session(uid, sid) if sid else None
-    except NotFoundError:
-        return None
-    if s is None or s.state not in UPLOAD_STATES:
-        return None
-    return SessionRef(id=s.id, status=s.state)
-
-
 @router.post(
     "",
     operation_id="createSession",
@@ -288,63 +162,12 @@ def create_session(
         ),
     ] = None,
 ) -> CreateSessionResponse:
-    repo = request.app.state.repo
-    uid = user.uid
-    body_hash = _body_hash(body)
-    now = datetime.now(UTC)
-
-    if idempotency_key:
-        prior = repo.get_idempotency(uid, idempotency_key)
-        if prior is not None and now - prior.created_at < IDEMPOTENCY_TTL:
-            if _replay_target_alive(repo, uid, prior):
-                return _replay(prior, body_hash, response)
-            repo.delete_idempotency(uid, idempotency_key)  # its session was deleted: start afresh
-        elif prior is not None:
-            repo.delete_idempotency(uid, idempotency_key)  # expired
-
-    language = body.language
-    if body.interview_id is not None:
-        # 404 for a foreign or missing interview (never reveals another user's id); its scenario
-        # decides the language, and a scenario removed since is not a usable source
-        scenario = _interview_scenario(request, uid, body.interview_id)
-        language = scenario["language"]
-    try:
-        preset, stt = request.app.state.presets.resolve(body.preset, language)
-    except UnknownPreset as e:
-        raise ApiError.of(422, "invalid_parameters", f"preset: {e}") from None
-
-    sid = uuid4().hex
-    session = SessionDoc(
-        uid=uid,
-        title=body.title,
-        language=body.language,
-        stt=stt,
-        n_runs=body.n_runs,
-        coded_span=body.coded_span,
-        preset=preset,
-        client=client_info(request, body.client),
-        created_at=now,
-        updated_at=now,
+    result, replayed = session_creation.create_session(
+        request.app.state.repo, request.app.state.presets, request.app.state.scenarios,
+        user.uid, body, client_info(request, body.client), datetime.now(UTC), idempotency_key,
     )
-    status = SessionStatusDoc(uid=uid, updated_at=now)
-    if body.interview_id is None:
-        repo.create_session(uid, sid, session, status)
-    elif (existing := _create_for_interview(request, body, uid, sid, session, status, now)):
-        return CreateSessionResponse(session=existing)  # a retry: nothing new was written
-    result = CreateSessionResponse(session=SessionRef(id=sid, status="created"))
-
-    if idempotency_key:
-        stored = IdempotencyDoc(
-            body_hash=body_hash, response=result.model_dump(mode="json"), created_at=now
-        )
-        if not repo.put_idempotency(uid, idempotency_key, stored):
-            # lost a race with the same key: drop our session, answer with the winner's
-            repo.delete_session(uid, sid)
-            if body.interview_id is not None:  # give the interview back: this call linked nothing
-                repo.update_interview(uid, body.interview_id, {"session_id": None})
-            winner = repo.get_idempotency(uid, idempotency_key)
-            if winner is not None:
-                return _replay(winner, body_hash, response)
+    if replayed:
+        response.headers["Idempotent-Replayed"] = "true"
     return result
 
 
@@ -366,13 +189,10 @@ def list_sessions(
     limit: Annotated[int, Query(ge=1, le=50)] = 20,
     cursor: Annotated[str | None, Query(max_length=512)] = None,
 ) -> SessionList:
-    try:
-        page = request.app.state.repo.list_sessions(user.uid, limit=limit, cursor=cursor)
-    except NotFoundError:
-        raise ApiError.of(422, "invalid_parameters", "cursor: invalid cursor") from None
-    repo, settings = request.app.state.repo, request.app.state.settings
-    now = request.app.state.clock()
-    sessions = [settle_if_stale(repo, s, now, settings) for s in page.items]
+    page = session_lifecycle.list_sessions(
+        request.app.state.repo, user.uid, request.app.state.settings,
+        request.app.state.clock, limit, cursor,
+    )
     items = [
         SessionListItem(
             id=s.id,
@@ -384,8 +204,7 @@ def list_sessions(
             interview_id=s.interview_id,
             counted=_counted(s),
         )
-        for s in sessions
-        if s.state != "deleting"  # one that began deleting since the page was read
+        for s in page.items
     ]
     return SessionList(items=items, next_cursor=page.next_cursor)
 
@@ -401,12 +220,9 @@ def list_sessions(
     ),
 )
 def get_session(id: ResourceId, request: Request, user: User) -> SessionDetail:
-    repo = request.app.state.repo
-    s = repo.get_session(user.uid, id)
-    s = settle_if_stale(repo, s, request.app.state.clock(), request.app.state.settings)
-    if s.state == "deleting":
-        raise NotFoundError()
-    st = repo.get_status(user.uid, id)
+    s, st = session_lifecycle.get_session(
+        request.app.state.repo, user.uid, id, request.app.state.settings, request.app.state.clock,
+    )
     base = f"/v1/sessions/{id}"
     links = {"self": base}
     if s.transcript_ready:
@@ -545,22 +361,10 @@ class CancelResult(BaseModel):
     ),
 )
 def cancel_session(id: ResourceId, request: Request, user: User) -> CancelResult:
-    repo, uid = request.app.state.repo, user.uid
-    s = repo.get_session(uid, id)  # 404 for another user's or an unknown session
-    if s.state == "deleting":
-        raise NotFoundError()
-    defaults = LimitDefaults.from_settings(request.app.state.settings)
-    logs.emit("session_cancel_requested", from_state=s.state)
-    try:
-        outcome = repo.cancel_session(uid, id, caps.utc_date(), defaults)
-    except NotFoundError:
-        raise  # -> 404
-    except Exception as e:
-        logs.emit("session_cancel_failed", logging.ERROR, exc_class=type(e).__name__)
-        raise
-    if outcome[0] == "invalid":
-        raise invalid_state()
-    return CancelResult(counted=outcome[1])
+    counted = session_lifecycle.request_cancel(
+        request.app.state.repo, user.uid, id, request.app.state.settings, request.app.state.clock,
+    )
+    return CancelResult(counted=counted)
 
 
 @router.delete(
@@ -577,38 +381,9 @@ def cancel_session(id: ResourceId, request: Request, user: User) -> CancelResult
     ),
 )
 def delete_session(id: ResourceId, request: Request, user: User) -> Response:
-    repo, blobs = request.app.state.repo, request.app.state.blobs
-    rid = getattr(request.state, "request_id", None)
-    s = repo.get_session(user.uid, id)  # 404 for another user's or an unknown session
-    if s.state != "deleting":
-        advance(repo, user.uid, id, to="deleting")
-    try:
-        delete_session_data(repo, blobs, user.uid, id, rid)
-    except Exception as e:
-        logs.emit(
-            "session_delete_failed",
-            logging.ERROR,
-            session_id=id,
-            exc_class=type(e).__name__,
-            request_id=rid,
-        )
-        queue = getattr(request.app.state, "queue", None)
-        try:
-            if queue is not None:
-                # unique name per attempt: Cloud Tasks would drop a repeat of `{sid}-delete`
-                at = int(request.app.state.clock().timestamp())
-                queue.enqueue(
-                    TaskPayload(kind="delete", uid=user.uid, sid=id, request_id=rid, n=at)
-                )
-        except Exception as qe:
-            logs.emit(
-                "delete_enqueue_failed",
-                logging.ERROR,
-                session_id=id,
-                exc_class=type(qe).__name__,
-                request_id=rid,
-            )
-        raise ApiError.of(
-            503, "upstream_unavailable", "Deletion is in progress; it will finish shortly."
-        ) from None
+    request_delete(
+        request.app.state.repo, request.app.state.blobs, user.uid, id,
+        getattr(request.app.state, "queue", None), request.app.state.clock,
+        getattr(request.state, "request_id", None),
+    )
     return Response(status_code=204)

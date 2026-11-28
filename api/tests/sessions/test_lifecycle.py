@@ -8,7 +8,7 @@ from onolys_api import constants as c
 from onolys_api.data import paths
 from onolys_api.data.models import ReportDoc, RunDoc, SessionDoc, SessionStatusDoc
 from onolys_api.repo.base import NotFoundError
-from onolys_api.sessions import deletion, lifecycle, sweep
+from onolys_api.sessions import deletion, lifecycle, publication, sweep
 from onolys_api.usage.limits import LimitDefaults
 
 
@@ -32,7 +32,7 @@ def test_foreign_status_mirror_is_never_overwritten(repo_factory, blobs, operati
     calls = {
         "transition": lambda: lifecycle.transition_session(db, uid, sid, plan),
         "speaker": lambda: lifecycle.confirm_speaker(db, uid, sid, "A", (state,)),
-        "publish": lambda: lifecycle.publish_report(
+        "publish": lambda: publication.publish_report(
             db, uid, sid, "run", ReportDoc(version=1, run_id="run", report={"text": "x" * 600_000}),
             {"status": "done"}, lambda version: plan, None,
         ),

@@ -5,36 +5,40 @@ its earlier writes are swept by delete; later writes are purged by ensure_active
 Cancellation keeps the data and stops further work.
 """
 
-import uuid
+import logging
 from collections.abc import Callable
+from datetime import datetime
 from typing import Any, Literal
 
 from google.api_core.exceptions import NotFound as GoogleNotFound
 
 from onolys_api import constants as c
 from onolys_api import logs
-from onolys_api.data import blobs as blob_data
+from onolys_api.config import Settings
 from onolys_api.data import paths
 from onolys_api.data.models import (
-    ReportDoc,
     SessionDoc,
     SessionStatusDoc,
     utcnow,
 )
 from onolys_api.data.store import Db, in_transaction, owned
 from onolys_api.data.store import load as _load
+from onolys_api.errors import ApiError
 from onolys_api.jobs.worker import Cancelled
 from onolys_api.repo.base import (
     CancelOutcome,
     ChildWrite,
     ConflictError,
     NotFoundError,
+    Page,
     Repo,
     SessionPlan,
 )
+from onolys_api.sessions.state import invalid_state
+from onolys_api.sessions.sweep import settle_if_stale
 from onolys_api.storage.base import BlobStore
 from onolys_api.usage import charge as usage_charge
-from onolys_api.usage.limits import LimitDefaults, decide_cancel
+from onolys_api.usage.limits import LimitDefaults, decide_cancel, utc_date
 
 
 def transition_session(
@@ -193,77 +197,6 @@ def cancel_session(db: Db, uid: str, sid: str, date: str, defaults: LimitDefault
     return outcome
 
 
-def _drop_pointer(db: Db, pointer) -> None:
-    if pointer is not None:
-        db.blobs.delete(pointer.key)
-
-
-def _report_versions(db: Db, sid: str, txn) -> list[int]:
-    """Read report versions after checking their parent owner in the transaction."""
-    coll = db.client.collection(paths.child_collection(sid, c.REPORTS_COLLECTION))
-    return [(s.to_dict() or {}).get("version", 0) for s in coll.stream(transaction=txn)]
-
-
-def publish_report(
-    db: Db, uid: str, sid: str, run_id: str, doc: ReportDoc, run_fields: dict[str, Any],
-    plan_for: Callable[[int], SessionPlan], date: str | None,
-) -> ReportDoc | None:  # fmt: skip
-    sref = db.client.document(paths.session(sid))
-    stref = db.client.document(paths.document(c.SESSION_STATUS_COLLECTION, sid))
-    rep_ref = db.client.document(paths.child(sid, c.REPORTS_COLLECTION, run_id))
-    run_ref = db.client.document(paths.child(sid, c.RUNS_COLLECTION, run_id))
-    user_ref = db.client.document(paths.document(c.USERS_COLLECTION, uid))
-    owned(sref, uid)
-    pointer = blob_data.pack(
-        db.blobs,
-        paths.report_key(uid, sid, f"{run_id}-{uuid.uuid4().hex[:8]}"),
-        doc.report or {},
-    )  # a unique key: a duplicate publish must not overwrite a committed report's blob
-    stored = doc.model_copy(update={"report": None if pointer else doc.report, "pointer": pointer})
-
-    def txn_fn(txn) -> ReportDoc | None:
-        snap = owned(sref, uid, transaction=txn)
-        stsnap = owned(stref, uid, transaction=txn)
-        sess = snap.to_dict() or {}
-        rep_snap = rep_ref.get(transaction=txn)
-        if rep_snap.exists:  # already published (redelivery): nothing to write
-            return _load(ReportDoc, rep_snap)
-        if sess.get("state") == "deleting":
-            raise NotFoundError()
-        run_snap = run_ref.get(transaction=txn)
-        if sess.get("state") != "running" or not run_snap.exists:
-            return None  # cancelled / failed under the run: publish nothing
-        run = run_snap.to_dict() or {}
-        versions = _report_versions(db, sid, txn)
-        day_key = run.get("cap_date") or date
-        user = user_ref.get(transaction=txn).to_dict() or {}
-        day_ref = db.client.document(paths.usage(uid, day_key)) if day_key else None
-        day = (day_ref.get(transaction=txn).to_dict() or {}) if day_ref else {}
-        version = max(versions, default=0) + 1
-        s_fields, st_fields = plan_for(version)(
-            _load(SessionDoc, snap), _load(SessionStatusDoc, stsnap)
-        )
-        now = utcnow()
-        final = stored.model_copy(update={"version": version})
-        txn.set(rep_ref, final.to_store())
-        usage_charge.release_run_in_transaction(
-            txn, run_ref, run, user_ref, user, day_ref, day, False
-        )
-        txn.update(run_ref, run_fields)
-        txn.update(sref, {**s_fields, "updated_at": now})
-        txn.set(stref, {**st_fields, "uid": uid, "updated_at": now}, merge=True)
-        return final.model_copy(update={"id": run_id})
-
-    try:
-        out = in_transaction(db, txn_fn)
-    except NotFoundError:
-        _drop_pointer(db, pointer)
-        raise
-    if out is None or out.pointer != pointer:
-        _drop_pointer(db, pointer)  # not published (or someone else's report won)
-    return out
-
-
 def ensure_active(repo: Repo, blobs: BlobStore, uid: str, sid: str) -> None:
     """Raise Cancelled (purging nothing) if the session is cancelled; raise NotFoundError (and
     purge every session prefix) if it is gone or deleting."""
@@ -278,3 +211,48 @@ def ensure_active(repo: Repo, blobs: BlobStore, uid: str, sid: str) -> None:
     blobs.delete_prefix(paths.session_prefix(uid, sid))
     blobs.delete_prefix(paths.upload_prefix(uid, sid))
     raise NotFoundError()
+
+
+def list_sessions(
+    repo: Repo, uid: str, settings: Settings, clock: Callable[[], datetime],
+    limit: int = 20, cursor: str | None = None,
+) -> Page[SessionDoc]:
+    """Read a page and settle stalled work, hiding sessions deleted during the read."""
+    try:
+        page = repo.list_sessions(uid, limit=limit, cursor=cursor)
+    except NotFoundError:
+        raise ApiError.of(422, "invalid_parameters", "cursor: invalid cursor") from None
+    now = clock()
+    sessions = [settle_if_stale(repo, s, now, settings) for s in page.items]
+    return Page(items=[s for s in sessions if s.state != "deleting"], next_cursor=page.next_cursor)
+
+
+def get_session(
+    repo: Repo, uid: str, sid: str, settings: Settings, clock: Callable[[], datetime],
+) -> tuple[SessionDoc, SessionStatusDoc]:
+    """Settle a stalled session before returning it and its status mirror."""
+    session = settle_if_stale(repo, repo.get_session(uid, sid), clock(), settings)
+    if session.state == "deleting":
+        raise NotFoundError()
+    return session, repo.get_status(uid, sid)
+
+
+def request_cancel(
+    repo: Repo, uid: str, sid: str, settings: Settings, clock: Callable[[], datetime],
+) -> bool:
+    """Cancel without stale settlement; repeat calls preserve the committed charge."""
+    session = repo.get_session(uid, sid)
+    if session.state == "deleting":
+        raise NotFoundError()
+    defaults = LimitDefaults.from_settings(settings)
+    logs.emit("session_cancel_requested", from_state=session.state)
+    try:
+        outcome = repo.cancel_session(uid, sid, utc_date(clock()), defaults)
+    except NotFoundError:
+        raise
+    except Exception as e:
+        logs.emit("session_cancel_failed", logging.ERROR, exc_class=type(e).__name__)
+        raise
+    if outcome[0] == "invalid":
+        raise invalid_state()
+    return outcome[1]

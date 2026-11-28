@@ -19,12 +19,16 @@ An in-flight validate or run task that writes blobs after the delete is covered 
 """
 
 import logging
+from collections.abc import Callable
+from datetime import datetime
 
 from onolys_api import constants as c
 from onolys_api import logs
 from onolys_api.data import paths
 from onolys_api.data.models import upload_failed_stub, utcnow
 from onolys_api.data.store import Db, in_transaction, owned
+from onolys_api.errors import ApiError
+from onolys_api.jobs.queue import TaskPayload, TaskQueue
 from onolys_api.jobs.worker import Handler, RetryableError, TaskContext, TaskError
 from onolys_api.repo.base import ConflictError, NotFoundError, Repo
 from onolys_api.sessions.state import advance
@@ -131,3 +135,34 @@ def discard_failed_upload(db: Db, uid: str, sid: str, code: str) -> None:
     data = snap.to_dict() or {}
     if snap.exists and data.get("state") == "deleting" and data.get("discard_code") == code:
         db.client.recursive_delete(sref)  # doc + recordings, runs, ...
+
+
+def request_delete(
+    repo: Repo, blobs: BlobStore, uid: str, sid: str, queue: TaskQueue | None,
+    clock: Callable[[], datetime], request_id: str | None = None,
+) -> None:
+    """Delete now, scheduling another cleanup attempt if storage or documents fail."""
+    session = repo.get_session(uid, sid)
+    if session.state != "deleting":
+        advance(repo, uid, sid, to="deleting")
+    try:
+        delete_session_data(repo, blobs, uid, sid, request_id)
+    except Exception as e:
+        logs.emit(
+            "session_delete_failed", logging.ERROR, session_id=sid,
+            exc_class=type(e).__name__, request_id=request_id,
+        )
+        try:
+            if queue is not None:
+                # A unique attempt name keeps Cloud Tasks from dropping a repeated cleanup.
+                at = int(clock().timestamp())
+                queue.enqueue(TaskPayload(kind="delete", uid=uid, sid=sid,
+                                          request_id=request_id, n=at))
+        except Exception as qe:
+            logs.emit(
+                "delete_enqueue_failed", logging.ERROR, session_id=sid,
+                exc_class=type(qe).__name__, request_id=request_id,
+            )
+        raise ApiError.of(
+            503, "upstream_unavailable", "Deletion is in progress; it will finish shortly."
+        ) from None

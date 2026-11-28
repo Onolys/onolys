@@ -11,7 +11,9 @@ from helpers.firestore import session_paths
 from onolys_api import constants as c
 from onolys_api.app import create_app
 from onolys_api.data.models import ClientInfo, IdempotencyDoc, SessionError
+from onolys_api.presets import PresetResolver
 from onolys_api.sessions import state as m
+from onolys_api.sessions.creation import CreateSessionRequest, create_session
 
 
 def alice_headers():
@@ -373,3 +375,23 @@ async def test_get_session_returns_the_progress_fields(client, repo):
     assert (d["waited_ms"], d["audio_s"], d["progress_next"]) == (0, 400.0, 45)
     assert d["stage_expected_s"] is None  # awaiting_input has no timed stage
     assert d["started_at"].startswith(st.started_at.strftime("%Y-%m-%dT%H:%M:%S"))
+
+
+
+def test_client_redeploy_replays_until_retention_boundary(repo, settings):
+    now = datetime(2026, 11, 28, tzinfo=UTC)
+    body = CreateSessionRequest(client=ClientInfo(web_version="before"))
+    presets = PresetResolver(settings)
+    first, replayed = create_session(repo, presets, {}, "alice", body, body.client, now, "deploy")
+    assert not replayed
+    changed = body.model_copy(update={"client": ClientInfo(web_version="after")})
+    replay, replayed = create_session(
+        repo, presets, {}, "alice", changed, changed.client,
+        now + timedelta(hours=24, microseconds=-1), "deploy",
+    )
+    assert replayed and replay == first
+    assert repo.get_session("alice", first.session.id).client.web_version == "before"
+    expired, replayed = create_session(
+        repo, presets, {}, "alice", changed, changed.client, now + timedelta(hours=24), "deploy",
+    )
+    assert not replayed and expired.session.id != first.session.id

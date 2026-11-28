@@ -12,7 +12,7 @@ from onolys_api.errors import ApiError, ErrorResponse
 from onolys_api.jobs.first_run import maybe_start_first_run
 from onolys_api.repo.base import NotFoundError
 from onolys_api.routes.ids import ResourceId
-from onolys_api.routes.sessions import CreateSessionResponse, SessionRef
+from onolys_api.sessions.creation import CreateSessionResponse, SessionRef
 from onolys_api.sessions.state import invalid_state, transition_plan
 from onolys_api.transcription.transcript import (
     TranscriptInputError,
