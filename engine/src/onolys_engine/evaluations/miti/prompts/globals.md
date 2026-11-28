@@ -9,4 +9,6 @@ the definitions and anchors provided. This is a research aid, not an official MI
 
 {% if fewshot_globals %}{{ fewshot_globals }}
 
-{% endif %}{{ output_format }}
+{% endif %}## Output format
+Reply with JSON only, matching this schema:
+{{ output_format }}

@@ -253,3 +253,21 @@ async def test_shared_globals_and_insufficient_tips_retries_are_preserved():
     assert kinds.count("TipsResponse") == 2
     assert result.output["tips"] == []
     assert "fewer_tips" in {w["code"] for w in result.output["warnings"]}
+
+
+async def test_report_hashes_shared_framing_after_parallel_repeated_runs():
+    from onolys_engine.scoring.provenance import hash_files
+
+    result = await Engine.load("oneshot-split").run(
+        request(transcript(1), n_runs=3), RunOptions(llm=FixtureClient(replies=reply)),
+    )
+    folder = EVALUATIONS_DIR / "oneshot-split"
+    sources = [f"../miti/prompts/{name}.md" for name in ("code", "globals", "tips")]
+    info = result.output["run_info"]
+    assert info["miti"]["prompt_hashes"] == {
+        name: hash_files([folder / name]) for name in sources
+    }
+    assert info["evaluation"]["prompt_hashes"] == {
+        name: hash_files([folder / name]) for name in (sources[-1], "../miti/report.yaml")
+    }
+    assert result.artifacts["code"]["run_info"]["prompt_hashes"] == info["miti"]["prompt_hashes"]

@@ -15,6 +15,8 @@ Token limits, timeouts, sampling and model choice belong to the route; the step 
 import json
 from typing import Any
 
+from pydantic import BaseModel
+
 from onolys_engine.constants import (
     GLOBALS_ROUNDS,
     INSUFFICIENT_EVIDENCE_CODE,
@@ -36,7 +38,8 @@ from onolys_engine.steps.prompt import (
     globals_block,
     instruction_variables,
     items_of,
-    read,
+    output_format,
+    read_prompt,
     render,
     role_label,
 )
@@ -45,10 +48,13 @@ from onolys_engine.text_limits import clip
 SYSTEM_MESSAGE = "Rate the globals for the span in the user message."
 
 
-def _prompt_prefixes(state: State, prompt: str, fewshot: str) -> list[str]:
-    data, folder = state.ctx.protocol.data, state.ctx.folder
+def _prompt_prefixes(
+    state: State, prompt: str, fewshot: str, response_model: type[BaseModel],
+) -> list[str]:
+    data = state.ctx.protocol.data
     prefix = render(
-        read(folder, prompt),
+        read_prompt(state.ctx, prompt),
+        output_format=output_format(response_model),
         globals=globals_block(data),
         fewshot_globals=fewshot_block(data["fewshot"][fewshot]),
         **instruction_variables(data, "globals"),
@@ -150,9 +156,9 @@ async def rate_globals(state: State, prompt: str, fewshot: str) -> State:
     if not items:
         return state
     ctx = state.ctx
-    prefixes = _prompt_prefixes(state, prompt, fewshot)
-    messages = [Message("system", SYSTEM_MESSAGE), Message("user", _user_message(state))]
     response_model = make_globals_response_model([i["id"] for i in items])
+    prefixes = _prompt_prefixes(state, prompt, fewshot, response_model)
+    messages = [Message("system", SYSTEM_MESSAGE), Message("user", _user_message(state))]
     for attempt in range(GLOBALS_ROUNDS):
         try:
             res = await send_cached(

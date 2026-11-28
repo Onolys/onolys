@@ -86,12 +86,12 @@ def test_prompts_render_with_their_placeholders_and_nothing_else():
     from onolys_engine.steps import prompt
 
     code = render((FOLDER / "prompts/code.md").read_text(), codes=prompt.codes_block(protocol),
-                  fewshot_code="", **prompt.instruction_variables(protocol, "coding"))
+                  fewshot_code="", output_format="", **prompt.instruction_variables(protocol, "coding"))
     globals_ = render((FOLDER / "prompts/globals.md").read_text(),
-                      globals=prompt.globals_block(protocol), fewshot_globals="",
+                      globals=prompt.globals_block(protocol), fewshot_globals="", output_format="",
                       **prompt.instruction_variables(protocol, "globals"))
     tips = render((FOLDER / "prompts/tips.md").read_text(), items=prompt.items_block(protocol),
-                  fewshot_tips=protocol["fewshot"]["fewshot/tips.md"],
+                  fewshot_tips=protocol["fewshot"]["fewshot/tips.md"], output_format="",
                   **prompt.instruction_variables(protocol, "tips"))
     assert "{{" not in code + globals_ + tips
     assert "## Codes" in code and "## Globals" in globals_ and "## Items" in tips

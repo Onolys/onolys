@@ -9,6 +9,10 @@ from pathlib import Path
 from typing import Any
 
 from jinja2 import Environment, StrictUndefined
+from pydantic import BaseModel
+
+from onolys_engine.scoring.provenance import hash_files
+from onolys_engine.state import RunCtx
 
 _ENV = Environment(undefined=StrictUndefined, keep_trailing_newline=True, autoescape=False)
 
@@ -22,11 +26,26 @@ def read(folder: Path, name: str) -> str:
     return (folder / name).read_text(encoding="utf-8")
 
 
+def read_prompt(ctx: RunCtx, name: str, *, tips: bool = False) -> str:
+    """Read the framing actually used and record its source on this engine run."""
+    text = read(ctx.folder, name)
+    digest = hash_files([ctx.folder / name])
+    ctx.prompt_hashes[name] = digest
+    if tips:
+        ctx.tip_prompt_hashes[name] = digest
+    return text
+
+
+def output_format(response_model: type[BaseModel]) -> str:
+    """Describe the reply using the same model supplied to the client, in field order."""
+    return json.dumps(response_model.model_json_schema(), ensure_ascii=False, indent=2)
+
+
 def instruction_variables(protocol_data: dict[str, Any], kind: str) -> dict[str, str]:
-    """Shared rules and output wording for a prompt; missing fragments stay undefined."""
+    """Shared behavioral rules for a prompt; missing fragments stay undefined."""
+    name = f"{kind}_rules"
     instructions = protocol_data.get("instructions", {})
-    names = {f"{kind}_rules": f"{kind}_rules", "output_format": f"{kind}_output_format"}
-    return {key: instructions[name] for key, name in names.items() if name in instructions}
+    return {name: instructions[name]} if name in instructions else {}
 
 
 def items_of(protocol_data: dict[str, Any], kind: str) -> list[dict[str, Any]]:

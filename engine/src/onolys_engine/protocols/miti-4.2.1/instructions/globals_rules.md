@@ -19,3 +19,5 @@
   List any such examples you see for a global in `poor_practice_cited` (turn id and quote);
   leave it empty if there are none.
 - Do not use counts or tallies of behaviors; you are not given them.
+
+Include every global id. Each quote stays within one turn and never spans two turns. Use empty lists when there is nothing to cite.

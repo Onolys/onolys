@@ -10,4 +10,6 @@ aid, not an official MITI coding.
 
 {% if fewshot_code %}{{ fewshot_code }}
 
-{% endif %}{{ output_format }}
+{% endif %}## Output format
+Reply with JSON only, matching this schema:
+{{ output_format }}

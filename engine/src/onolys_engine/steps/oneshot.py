@@ -16,7 +16,8 @@ from onolys_engine.steps.prompt import (
     globals_block,
     items_block,
     items_of,
-    read,
+    output_format,
+    read_prompt,
     render,
 )
 
@@ -34,14 +35,14 @@ async def oneshot(state: State, prompt: str, max_tokens: int, on_bad_output: str
         [i["id"] for i in items_of(data, "global")],
     )
     system = render(
-        read(ctx.folder, prompt), codes=codes_block(data), globals=globals_block(data),
+        read_prompt(ctx, prompt), codes=codes_block(data), globals=globals_block(data),
         items=items_block(data),
         **{f"{kind}_rules": data["instructions"][f"{kind}_rules"]
            for kind in ("coding", "globals", "tips")},
         fewshot_code=fewshot_block(data["fewshot"]["fewshot/code.json"]),
         fewshot_globals=fewshot_block(data["fewshot"]["fewshot/globals.json"]),
         fewshot_tips=data["fewshot"]["fewshot/tips.md"],
-        output_format=json.dumps(model.model_json_schema(), ensure_ascii=False, indent=2),
+        output_format=output_format(model),
     )
     payload = _render_batch(state.turns, state.volleys, 6, whole_span=True)
     payload.update(change_goal=state.request.change_goal, language=language_of(state))

@@ -47,7 +47,8 @@ from onolys_engine.steps.prompt import (
     fewshot_block,
     instruction_variables,
     items_of,
-    read,
+    output_format,
+    read_prompt,
     render,
 )
 from onolys_engine.text_limits import clip
@@ -65,9 +66,12 @@ class _Prompt:
 
 
 def _prompt(state: State, prompt: str, fewshot: str) -> _Prompt:
-    data, folder = state.ctx.protocol.data, state.ctx.folder
+    data = state.ctx.protocol.data
+    codes = [i["id"] for i in items_of(data, "count")]
+    response_model = make_code_response_model(codes)
     prefix = render(
-        read(folder, prompt),
+        read_prompt(state.ctx, prompt),
+        output_format=output_format(response_model),
         codes=codes_block(data),
         fewshot_code=fewshot_block(data["fewshot"][fewshot]),
         **instruction_variables(data, "coding"),
@@ -80,8 +84,7 @@ def _prompt(state: State, prompt: str, fewshot: str) -> _Prompt:
     if state.request.change_goal:
         header.append(f"Change goal: {state.request.change_goal}")
     header.append("Quotes stay in the transcript's language; rationales are in English.")
-    codes = [i["id"] for i in items_of(data, "count")]
-    return _Prompt([prefix, "\n".join(header)], make_code_response_model(codes))
+    return _Prompt([prefix, "\n".join(header)], response_model)
 
 
 def _render_batch(

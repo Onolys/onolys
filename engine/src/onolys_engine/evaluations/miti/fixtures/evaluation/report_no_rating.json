@@ -7,7 +7,7 @@
     "protocol": {
       "id": "miti",
       "version": "4.2.1",
-      "pack_hash": "fedc11a0fe2fe370",
+      "pack_hash": "4603747b71d72907",
       "label": "MITI 4.2.1"
     },
     "language": "en",
@@ -1409,10 +1409,10 @@
       "pack": {
         "id": "miti",
         "version": "4.2.1",
-        "hash": "fedc11a0fe2fe370"
+        "hash": "4603747b71d72907"
       },
       "prompt_hashes": {
-        "prompts/tips.md": "b49faa7199225176",
+        "prompts/tips.md": "fde2c38ccd9bbd41",
         "report.yaml": "0710df81de5dfd43"
       },
       "n_runs": 1,
@@ -1443,12 +1443,12 @@
       "pack": {
         "id": "miti",
         "version": "4.2.1",
-        "hash": "fedc11a0fe2fe370"
+        "hash": "4603747b71d72907"
       },
       "prompt_hashes": {
-        "prompts/code.md": "ff56a873107ea18c",
-        "prompts/globals.md": "58898387d3b39eb2",
-        "prompts/tips.md": "b49faa7199225176"
+        "prompts/code.md": "0a6396b17d84118a",
+        "prompts/globals.md": "1b091c6de0fb07fa",
+        "prompts/tips.md": "fde2c38ccd9bbd41"
       },
       "n_runs": 1,
       "usage": {

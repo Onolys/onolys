@@ -1,3 +1,0 @@
-## Output format
-Reply with JSON only: {"tips": [{"title": "...", "item_id": "...", "observation": "...", "quote": {"turn_id": "...", "text": "..."}, "alternative": "...", "why_it_matters": "..."}]}.
-Propose at most 7 tips, ordered by expected impact. `item_id` is one id from the list of items. `quote.text` is copied verbatim from the one clinician turn named by `turn_id`. `alternative` is one or two sentences of replacement wording, not a copy of the quote. Use at most two tips per item and one tip per item and turn. If the user message lists `violations`, propose a corrected set that avoids them. Write in English, except quotes, which stay in the transcript's language.

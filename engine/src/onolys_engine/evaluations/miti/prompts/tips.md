@@ -10,4 +10,6 @@ research aid, not an official MITI coding.
 
 {{ items }}
 
+## Output format
+Reply with JSON only, matching this schema:
 {{ output_format }}

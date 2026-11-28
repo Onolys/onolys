@@ -61,7 +61,13 @@ from onolys_engine.scoring.locate import LOCATE_CFG, locate
 from onolys_engine.scoring.tone import ToneRules
 from onolys_engine.state import State
 from onolys_engine.steps.prepare import language_of, mark_roles
-from onolys_engine.steps.prompt import instruction_variables, items_block, read, render
+from onolys_engine.steps.prompt import (
+    instruction_variables,
+    items_block,
+    output_format,
+    read_prompt,
+    render,
+)
 
 SYSTEM_MESSAGE = "Propose coaching tips from the rating in the user message."
 
@@ -229,7 +235,8 @@ async def _propose(state: State, prompt: str, user: dict[str, Any]) -> list[_Pro
     ctx = state.ctx
     data = ctx.protocol.data
     prefix = render(
-        read(ctx.folder, prompt),
+        read_prompt(ctx, prompt, tips=True),
+        output_format=output_format(TipsResponse),
         items=items_block(data),
         **{
             f"fewshot_{key.removeprefix('fewshot/').removesuffix('.md')}": value

@@ -29,6 +29,9 @@ class RunCtx:
     warmed: asyncio.Event | None = None
     # Stages a step marks failed without raising (degraded output).
     failed_stages: set[str] = field(default_factory=set)
+    # Shared with shallow parallel/repeat contexts, isolated between Engine.run calls.
+    prompt_hashes: dict[str, str] = field(default_factory=dict)
+    tip_prompt_hashes: dict[str, str] = field(default_factory=dict)
     # Metrics records before the first call of the tips stage (code calls come first).
     records_before_tips: int | None = None
 

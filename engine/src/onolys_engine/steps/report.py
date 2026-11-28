@@ -171,10 +171,6 @@ def _route_facts(state: State) -> dict:
     return {ctx.model: route_facts(route)} if route is not None else {}
 
 
-def _prompt_hashes(folder, names: list[str]) -> dict[str, str]:
-    return {n: hash_files([folder / n]) for n in names}
-
-
 @step("report.build", reads={"runs", "aggregate", "tips", "span"}, writes={"report", "artifacts"})
 def build(state: State, layout: str) -> State:
     ctx, request = state.ctx, state.request
@@ -183,11 +179,6 @@ def build(state: State, layout: str) -> State:
     records = ctx.metrics.records if ctx.metrics is not None else []
     split = ctx.records_before_tips if ctx.records_before_tips is not None else len(records)
     routes = _route_facts(state)
-    prompt_files = sorted(
-        str(p.relative_to(folder))
-        for sub in ("prompts", "fewshot")
-        for p in (folder / sub).glob("*")
-    )
     evaluation = folder.name
     miti_info = RunInfo(
         engine=evaluation,
@@ -195,7 +186,7 @@ def build(state: State, layout: str) -> State:
         preset=request.preset,
         routes=routes,
         pack=PackFacts(id=protocol.id, version=protocol.version, hash=protocol.hash),
-        prompt_hashes=_prompt_hashes(folder, prompt_files),
+        prompt_hashes=dict(sorted(ctx.prompt_hashes.items())),
         n_runs=request.n_runs,
         usage=usage_of(records[:split]),
         span=state.span.info(),
@@ -224,7 +215,8 @@ def build(state: State, layout: str) -> State:
         routes=routes,
         stt=request.stt_run,
         pack=PackFacts(id=protocol.id, version=protocol.version, hash=protocol.hash),
-        prompt_hashes=_prompt_hashes(folder, [n for n in prompt_files if "tips" in n] + [layout]),
+        prompt_hashes={**dict(sorted(ctx.tip_prompt_hashes.items())),
+                       layout: hash_files([folder / layout])},
         n_runs=result.n_runs,
         usage=usage_of(records[split:]) if ctx.records_before_tips is not None else RunUsage(),
     )
