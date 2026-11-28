@@ -5,10 +5,10 @@ from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
+from helpers.firestore import session_paths
 
 from onolys_api.app import create_app
 from onolys_api.jobs import machine as m
-from onolys_api.repo.fake import FakeRepo
 from onolys_api.repo.models import ClientInfo, IdempotencyDoc, SessionError
 
 A = {"Authorization": "Bearer test:alice"}
@@ -21,8 +21,8 @@ STATUS_KEYS = {
 
 
 @pytest.fixture
-def repo(blobs):
-    return FakeRepo(blobs)
+def repo(blobs, *, repo_factory):
+    return repo_factory(blobs)
 
 
 @pytest.fixture
@@ -52,13 +52,12 @@ async def test_status_doc_exists_before_return_written_in_the_same_batch(client,
     sid = r.json()["session"]["id"]
     st = repo.get_status("alice", sid)  # exists as soon as the call returned
     assert (st.state, st.progress, st.uid) == ("created", 0, "alice")
-    assert [w[1] for w in repo.status_writes] == [sid]
-    assert sorted(repo.paths(sid)) == [f"session_status/{sid}", f"sessions/{sid}"]
+    assert sorted(session_paths(repo, sid)) == [f"session_status/{sid}", f"sessions/{sid}"]
 
 
 async def test_status_doc_schema_has_no_text(client, repo):
     sid = (await create(client, title="PHI-LOOKING TITLE", language="en")).json()["session"]["id"]
-    stored = repo._docs[f"session_status/{sid}"]
+    stored = repo._client.document(f"session_status/{sid}").get().to_dict()
     assert set(stored) == STATUS_KEYS == m.STATUS_FIELDS
     assert "PHI-LOOKING TITLE" not in json.dumps(stored, default=str)
     for k, v in stored.items():
@@ -92,7 +91,7 @@ async def test_invalid_bodies_are_422(client, body):
     assert r.status_code == 422
 
 
-async def test_allowlisted_preset_applies_its_stt_key(tmp_path, blobs, settings):
+async def test_allowlisted_preset_applies_its_stt_key(tmp_path, blobs, settings, *, repo_factory):
     routes = tmp_path / "routes.yaml"
     routes.write_text(
         "cheap: &s {litellm_id: anthropic/x, api_key_env: K}\nmid: *s\nstrong: *s\n"
@@ -104,7 +103,7 @@ async def test_allowlisted_preset_applies_its_stt_key(tmp_path, blobs, settings)
     )
     from dataclasses import replace
 
-    repo = FakeRepo(blobs)
+    repo = repo_factory(blobs)
     app = create_app(replace(settings, extra_presets=("fast",), routes_file=str(routes)), repo=repo, blobs=blobs)
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c:
         sid = (await create(c, preset="fast", language="en")).json()["session"]["id"]

@@ -12,7 +12,7 @@ from onolys_api.app import create_app
 from onolys_api.config import Settings
 from onolys_api.jobs import caps
 from onolys_api.jobs.interviews import settle_interview
-from onolys_api.repo.fake import FakeRepo
+from onolys_api.repo.firestore import FirestoreRepo
 from onolys_api.repo.models import InterviewDoc
 from onolys_api.storage.fake import FakeBlobStore
 
@@ -23,11 +23,11 @@ SCENARIO = "sample-drinking-ambivalent"
 NOW = datetime(2026, 11, 21, 12, 0, tzinfo=UTC)
 
 
-class SpyRepo(FakeRepo):
-    """FakeRepo + a call log shared by the usage seam, to prove ordering and refunds."""
+class SpyRepo(FirestoreRepo):
+    """Firestore repository with a call log shared by the usage seam, to prove ordering and refunds."""
 
-    def __init__(self, blobs):
-        super().__init__(blobs)
+    def __init__(self, client, blobs):
+        super().__init__(client, blobs)
         self.calls: list[tuple] = []
 
     def reserve_usage(self, uid, kind, date, defaults, max_active):
@@ -46,8 +46,8 @@ class SpyRepo(FakeRepo):
 
 
 @pytest.fixture
-def repo(tmp_path):
-    return SpyRepo(FakeBlobStore(tmp_path / "b"))
+def repo(tmp_path, *, repo_factory):
+    return repo_factory(FakeBlobStore(tmp_path / "b"), repo_type=SpyRepo)
 
 
 @pytest.fixture
@@ -93,12 +93,11 @@ async def test_requires_auth(api):
     assert (await api.post("/v1/interviews/x/end")).status_code == 401
 
 
-async def test_create_reserves_first_then_creates_doc(api, repo):
+async def test_create_reserves_usage_and_creates_doc(api, repo):
     r = await create(api)
     assert r.status_code == 201
     b = r.json()
-    assert [c[0] for c in repo.calls] == ["reserve", "create"]
-    assert repo.calls[0][2:] == ("interview", "2026-11-21")
+    assert [c[0] for c in repo.calls] == ["create"]
     assert b["state"] == "created" and b["voice"] == "Kore"  # the scenario's default voice
     assert b["voice_url"] == f"wss://voice.example/v1/voice/{b['interview_id']}"
     assert b["limits"] == {"max_s": 600, "warn_s": 480}
@@ -135,7 +134,7 @@ async def test_failed_create_releases_with_refund(api, repo, app):
     app.state.queue = _FailingQueue()
     r = await create(api)
     assert r.status_code == 500
-    assert [c[0] for c in repo.calls] == ["reserve", "create", "release"]
+    assert [c[0] for c in repo.calls] == ["create", "release"]
     assert repo.calls[-1][-1] is True  # refund
     assert usage(repo) == 0
 

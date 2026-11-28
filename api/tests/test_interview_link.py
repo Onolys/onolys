@@ -10,7 +10,6 @@ from onolys_api.app import create_app
 from onolys_api.audio import ProbeResult
 from onolys_api.jobs import caps
 from onolys_api.repo.base import NotFoundError
-from onolys_api.repo.fake import FakeRepo
 from onolys_api.repo.models import InterviewDoc
 
 pytestmark = pytest.mark.unit
@@ -19,8 +18,8 @@ GOAL = "Cut back to drinking only on weekends"
 
 
 @pytest.fixture
-def repo(blobs):
-    return FakeRepo(blobs)
+def repo(blobs, *, repo_factory):
+    return repo_factory(blobs)
 
 
 def make_app(settings, repo, blobs, tools=None):

@@ -1,17 +1,16 @@
-"""Repo contract suite: identical tests against FakeRepo and the Firestore emulator."""
+"""Repository behavior against the isolated local Firestore emulator."""
 
 import hashlib
 import json
-import os
 import uuid
 from datetime import UTC, datetime, timedelta
 
 import pytest
 from google.api_core.exceptions import Aborted
+from helpers.firestore import session_paths
 from onolys_engine import Transcript, TranscriptTurn
 
 from onolys_api.repo.base import ConflictError, NotFoundError
-from onolys_api.repo.fake import FakeRepo
 from onolys_api.repo.large import MAX_INLINE_BYTES
 from onolys_api.repo.limits import LimitDefaults
 from onolys_api.repo.models import (
@@ -32,43 +31,15 @@ from onolys_api.repo.models import (
 )
 from onolys_api.storage.fake import FakeBlobStore
 
-HAS_EMULATOR = bool(os.environ.get("FIRESTORE_EMULATOR_HOST"))
-
 
 @pytest.fixture
 def blobs(tmp_path):
     return FakeBlobStore(tmp_path / "blobs", bucket="test-bucket")
 
 
-@pytest.fixture(params=["fake", pytest.param("firestore", marks=pytest.mark.integration)])
-def repo(request, blobs):
-    if request.param == "fake":
-        return FakeRepo(blobs)
-    if not HAS_EMULATOR:
-        pytest.skip("FIRESTORE_EMULATOR_HOST not set")
-    from google.auth.credentials import AnonymousCredentials
-    from google.cloud import firestore
-
-    from onolys_api.repo.firestore import FirestoreRepo
-
-    client = firestore.Client(project="demo-onolys", credentials=AnonymousCredentials())
-    return FirestoreRepo(client, blobs)
-
-
-def session_paths(repo, sid):
-    """Enumerate every remaining doc of a session: doc, status, all subcollections."""
-    if isinstance(repo, FakeRepo):
-        return repo.paths(sid)
-    client = repo._client
-    out = []
-    ref = client.collection("sessions").document(sid)
-    if ref.get().exists:
-        out.append(ref.path)
-    if client.collection("session_status").document(sid).get().exists:
-        out.append(f"session_status/{sid}")
-    for coll in ref.collections():
-        out += [d.reference.path for d in coll.stream()]
-    return out
+@pytest.fixture
+def repo(blobs, *, repo_factory):
+    return repo_factory(blobs)
 
 
 def new_ids():
@@ -644,18 +615,18 @@ def test_missing_session_and_foreign_session_look_identical(repo):
     )
 
 
-def test_fake_repo_records_session_status_writes(tmp_path):
-    repo = FakeRepo(FakeBlobStore(tmp_path))
+def test_session_update_without_status_keeps_status_unchanged(tmp_path, *, repo_factory):
+    repo = repo_factory(FakeBlobStore(tmp_path))
     uid, sid = seed(repo)
     repo.update_session(
         uid, sid, {"state": "uploading"}, status={"state": "uploading", "progress": 5}
     )
-    repo.update_session(uid, sid, {"title": "x"})  # no status mirror, no status write
-    assert [(w[2]["state"], w[2]["progress"]) for w in repo.status_writes] == [
-        ("created", 0),
-        ("uploading", 5),
-    ]
-    assert all(w[0] == uid and w[1] == sid for w in repo.status_writes)
+    before = repo._client.document(f"session_status/{sid}").get()
+    repo.update_session(uid, sid, {"title": "x"})
+    after = repo._client.document(f"session_status/{sid}").get()
+    assert after.update_time == before.update_time
+    assert (after.to_dict()["state"], after.to_dict()["progress"]) == ("uploading", 5)
+    assert repo.get_session(uid, sid).title == "x"
 
 
 def test_idempotency_delete_is_scoped_and_repeatable(repo):
@@ -762,8 +733,6 @@ def test_two_concurrent_claims_one_wins(repo):
 def test_claim_survives_exhausted_txn_retries(repo, monkeypatch, kind):
     """Exhausted-retry contention ("Failed to commit transaction in N attempts", a ValueError from
     the client) must be re-run, not surfaced: the claim still resolves to a clean outcome."""
-    if isinstance(repo, FakeRepo):
-        pytest.skip("Firestore transaction contention only")
     uid, sid = seed(repo)
     now = datetime.now(UTC)
     run_id = f"run-{uuid.uuid4().hex[:8]}"
@@ -862,8 +831,6 @@ def test_fail_stale_session_skips_fresh_moved_on_and_foreign(repo):
 def test_cap_txns_survive_contention(repo, monkeypatch, exc):
     """reserve_usage/release_usage re-run on exhausted retries and on a raw
     Aborted, instead of surfacing the error to the caller."""
-    if isinstance(repo, FakeRepo):
-        pytest.skip("Firestore transaction contention only")
     u, day = f"u-{uuid.uuid4().hex[:8]}", "2026-11-20"
     real, calls = repo._client.transaction, []
 
@@ -1152,8 +1119,6 @@ def test_confirm_speaker_terminal_states_precede_idempotency(repo, state, confir
 
 def test_txn_does_not_retry_unrelated_value_error(repo):
     """Only contention is retried; a real ValueError from txn_fn surfaces at once."""
-    if isinstance(repo, FakeRepo):
-        pytest.skip("Firestore transaction retry only")
     calls = []
 
     def boom(txn):

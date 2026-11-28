@@ -24,7 +24,7 @@ async def test_create_session_rejects_unknown_field(client):
     assert r.status_code == 422, r.text
 
 
-def test_all_request_bodies_forbid_extras():
+def test_all_request_bodies_forbid_extras(firestore_client):
     doc = json.loads(openapi.render())
     for name, schema in doc["components"]["schemas"].items():
         if name.endswith("Request") and "properties" in schema:

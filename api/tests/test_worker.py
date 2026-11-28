@@ -28,7 +28,6 @@ from onolys_api.jobs.worker import (
     RetryableError,
     TaskRunner,
 )
-from onolys_api.repo.fake import FakeRepo
 from onolys_api.repo.models import RunDoc, SessionDoc, SessionStatusDoc
 
 UID, SID, RUN = "u1", "s1", "r1"
@@ -37,8 +36,8 @@ SA = "tasks-invoker-staging@onolys.iam.gserviceaccount.com"
 
 
 @pytest.fixture
-def repo(blobs):
-    r = FakeRepo(blobs)
+def repo(blobs, *, repo_factory):
+    r = repo_factory(blobs)
     now = datetime.now(UTC)
     r.create_session(
         UID, SID, SessionDoc(uid=UID, state="validating", created_at=now, updated_at=now),

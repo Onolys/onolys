@@ -19,7 +19,6 @@ from onolys_api.auth.idtoken import IdTokenVerifier, InvalidToken
 from onolys_api.auth.keys import hash_secret, new_key, parse_key
 from onolys_api.config import Settings
 from onolys_api.errors import ApiError
-from onolys_api.repo.fake import FakeRepo
 from onolys_api.repo.models import ApiKeyDoc
 
 PROJECT = "onolys-test"
@@ -73,8 +72,8 @@ def idp_settings():
 
 
 @pytest.fixture
-def repo(blobs):
-    return FakeRepo(blobs)
+def repo(blobs, *, repo_factory):
+    return repo_factory(blobs)
 
 
 @pytest.fixture
@@ -321,20 +320,20 @@ async def test_fake_auth_rejects_malformed(client, tok):
 
 
 @pytest.mark.parametrize("env", ["staging", "prod"])
-def test_fake_auth_refused_outside_local_test(env, blobs):
+def test_fake_auth_refused_outside_local_test(env, blobs, *, repo_factory):
     s = Settings(env=env, service_mode="api", auth_mode="fake")  # bypasses from_env validation
     with pytest.raises(ConfigError):
-        create_app(s, repo=FakeRepo(blobs), blobs=blobs)
+        create_app(s, repo=repo_factory(blobs), blobs=blobs)
     with pytest.raises(ConfigError):
         Settings.from_env(
             {"APP_BASE_URL": "https://app.onolys.com", "ENV": env, "AUTH_MODE": "fake"}
         )
 
 
-def test_idp_requires_project(blobs):
+def test_idp_requires_project(blobs, *, repo_factory):
     s = Settings(env="staging", service_mode="api", auth_mode="idp")
     with pytest.raises(ConfigError):
-        create_app(s, repo=FakeRepo(blobs), blobs=blobs)
+        create_app(s, repo=repo_factory(blobs), blobs=blobs)
 
 
 # ---- API keys ----
@@ -439,23 +438,23 @@ async def test_healthz_needs_no_auth(client):
 # ---- Authenticator internals (mutation survivors) ----
 
 
-def _idp(auth_project="", gcp_project="", verifier=None):
+def _idp(auth_project="", gcp_project="", verifier=None, *, repo_factory):
     s = Settings(
         env="staging", service_mode="api", auth_mode="idp",
         auth_project=auth_project, gcp_project=gcp_project,
     )  # fmt: skip
-    return Authenticator(s, FakeRepo(None), verifier)
+    return Authenticator(s, repo_factory(None), verifier)
 
 
-def test_idp_project_falls_back_to_gcp_project():
-    assert _idp(gcp_project="gp")._verifier._project == "gp"
-    assert _idp(auth_project="ap", gcp_project="gp")._verifier._project == "ap"
+def test_idp_project_falls_back_to_gcp_project(*, repo_factory):
+    assert _idp(gcp_project="gp", repo_factory=repo_factory)._verifier._project == "gp"
+    assert _idp(auth_project="ap", gcp_project="gp", repo_factory=repo_factory)._verifier._project == "ap"
 
 
-def test_idp_without_any_project_is_a_config_error():
+def test_idp_without_any_project_is_a_config_error(*, repo_factory):
     with pytest.raises(ConfigError):
-        _idp()
-    _idp(verifier=IdTokenVerifier(PROJECT, lambda: {}))  # injected verifier needs no project
+        _idp(repo_factory=repo_factory)
+    _idp(verifier=IdTokenVerifier(PROJECT, lambda: {}), repo_factory=repo_factory)  # injected verifier needs no project
 
 
 def _key(client_repo, secret="S" * 43, kid="0123456789abcdef", **doc):

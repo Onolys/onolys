@@ -1,13 +1,10 @@
 """Bounded sweep pages progress past retained tombstones and legitimate active users."""
 
-import os
-import uuid
 from datetime import UTC, datetime, timedelta
 
 import pytest
 
 from onolys_api.jobs.sweep import run_sweep
-from onolys_api.repo.fake import FakeRepo
 from onolys_api.repo.limits import LimitDefaults
 from onolys_api.repo.models import RunDoc, SessionDoc, SessionStatusDoc
 
@@ -17,22 +14,9 @@ DATE = "2026-01-03"
 pytestmark = pytest.mark.unit
 
 
-@pytest.fixture(params=["fake", "firestore"])
-def pair(request, blobs):
-    if request.param == "fake":
-        first, second = FakeRepo(blobs), FakeRepo(blobs)
-        second._docs, second._claim_lock = first._docs, first._claim_lock
-        return first, second
-    if not os.environ.get("FIRESTORE_EMULATOR_HOST"):
-        pytest.skip("FIRESTORE_EMULATOR_HOST not set")
-    from google.auth.credentials import AnonymousCredentials
-    from google.cloud import firestore
-
-    from onolys_api.repo.firestore import FirestoreRepo
-
-    project = f"demo-sweep-{uuid.uuid4().hex[:12]}"
-    return tuple(FirestoreRepo(firestore.Client(project=project, credentials=AnonymousCredentials()),
-                               blobs) for _ in range(2))
+@pytest.fixture
+def pair(blobs, *, repo_factory):
+    return repo_factory(blobs), repo_factory(blobs, separate_client=True)
 
 
 def session(repo, uid, sid, state, *, at=NOW, discard_code=None):
@@ -107,8 +91,5 @@ def test_legacy_or_invalid_checkpoint_restarts_scan(pair, settings, checkpoint):
 
     first, second = pair
     reserve(first, settings, "a")
-    if isinstance(first, FakeRepo):
-        first._put(ACTIVE_SCAN_PATH, checkpoint)
-    else:
-        first._client.document(ACTIVE_SCAN_PATH).set(checkpoint)
+    first._client.document(ACTIVE_SCAN_PATH).set(checkpoint)
     assert second.list_uids_with_active_runs(1) == ["a"]

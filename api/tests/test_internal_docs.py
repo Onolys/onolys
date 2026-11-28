@@ -5,14 +5,13 @@ import httpx
 import pytest
 
 from onolys_api.app import create_app
-from onolys_api.repo.fake import FakeRepo
 
 
 @pytest.mark.parametrize("env", ["staging", "prod"])
-async def test_hosted_docs_and_schema_are_not_served(settings, blobs, env):
+async def test_hosted_docs_and_schema_are_not_served(settings, blobs, env, *, repo_factory):
     app = create_app(
         replace(settings, env=env, auth_mode="idp", service_mode="api", auth_project="test"),
-        repo=FakeRepo(blobs), blobs=blobs,
+        repo=repo_factory(blobs), blobs=blobs,
     )
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app), base_url="http://test"
@@ -28,8 +27,8 @@ async def test_hosted_docs_and_schema_are_not_served(settings, blobs, env):
 
 
 @pytest.mark.parametrize("env", ["local", "test"])
-async def test_local_docs_and_schema_remain_available(settings, blobs, env):
-    app = create_app(replace(settings, env=env), repo=FakeRepo(blobs), blobs=blobs)
+async def test_local_docs_and_schema_remain_available(settings, blobs, env, *, repo_factory):
+    app = create_app(replace(settings, env=env), repo=repo_factory(blobs), blobs=blobs)
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app), base_url="http://test"
     ) as client:

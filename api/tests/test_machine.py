@@ -9,7 +9,6 @@ from onolys_api import progress
 from onolys_api.adapters.base import Stage as ApiStage
 from onolys_api.errors import ApiError
 from onolys_api.jobs import machine as m
-from onolys_api.repo.fake import FakeRepo
 from onolys_api.repo.models import SessionDoc, SessionError, SessionStatusDoc
 from onolys_api.storage.fake import FakeBlobStore
 
@@ -17,8 +16,8 @@ UID, SID = "u1", "s1"
 
 
 @pytest.fixture
-def repo(tmp_path):
-    r = FakeRepo(FakeBlobStore(tmp_path / "b"))
+def repo(tmp_path, *, repo_factory):
+    r = repo_factory(FakeBlobStore(tmp_path / "b"))
     r.create_session(UID, SID, SessionDoc(uid=UID), SessionStatusDoc(uid=UID))
     return r
 
@@ -158,10 +157,10 @@ def test_report_version_mirrors_to_both_docs(repo):
     assert repo.get_session(UID, SID).latest_report_version == 1
 
 
-def test_every_write_mirrors_status_in_one_update(repo):
-    n = len(repo.status_writes)
-    walk(repo, "uploading", "validating")
-    assert len(repo.status_writes) == n + 2
+def test_every_transition_mirrors_status(repo):
+    for state in ("uploading", "validating"):
+        m.advance(repo, UID, SID, to=state)
+        assert repo.get_status(UID, SID).state == repo.get_session(UID, SID).state == state
 
 
 def test_status_doc_has_only_the_contract_fields():

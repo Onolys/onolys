@@ -1,6 +1,5 @@
-"""Auth + /v1/api-key end to end over FirestoreRepo (emulator). Skipped without the emulator."""
+"""Auth + /v1/api-key end to end over FirestoreRepo (local emulator)."""
 
-import os
 import uuid
 
 import httpx
@@ -8,27 +7,15 @@ import pytest
 
 from onolys_api.app import create_app
 from onolys_api.config import Settings
-from onolys_api.repo.firestore import FirestoreRepo
 from onolys_api.storage.fake import FakeBlobStore
 
-pytestmark = [
-    pytest.mark.integration,
-    pytest.mark.skipif(
-        not os.environ.get("FIRESTORE_EMULATOR_HOST"),
-        reason="FIRESTORE_EMULATOR_HOST not set (run under firebase emulators:exec)",
-    ),
-]
+pytestmark = pytest.mark.integration
 
 
 @pytest.fixture
-async def fs_client(tmp_path):
-    from google.auth.credentials import AnonymousCredentials
-    from google.cloud import firestore
-
+async def fs_client(tmp_path, repo_factory):
     blobs = FakeBlobStore(tmp_path / "blobs")
-    repo = FirestoreRepo(
-        firestore.Client(project="demo-onolys", credentials=AnonymousCredentials()), blobs
-    )
+    repo = repo_factory(blobs)
     app = create_app(Settings(env="test", auth_mode="fake"), repo=repo, blobs=blobs)
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app, raise_app_exceptions=False), base_url="http://t"

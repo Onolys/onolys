@@ -1,5 +1,5 @@
 """Session state atomicity. Deterministic: events between the
-read and the commit; `FakeRepo`'s lock stands in for the Firestore transaction."""
+read and the commit exercise the real Firestore transaction."""
 
 import threading
 import uuid
@@ -11,7 +11,6 @@ from onolys_api.errors import ApiError
 from onolys_api.jobs import caps
 from onolys_api.jobs import machine as m
 from onolys_api.repo.base import NotFoundError
-from onolys_api.repo.fake import FakeRepo
 from onolys_api.repo.limits import LimitDefaults
 from onolys_api.repo.models import (
     InterviewDoc,
@@ -29,8 +28,8 @@ D = LimitDefaults(eval_day=10, interview_day=5)
 
 
 @pytest.fixture
-def repo(tmp_path):
-    return FakeRepo(FakeBlobStore(tmp_path / "b"))
+def repo(tmp_path, *, repo_factory):
+    return repo_factory(FakeBlobStore(tmp_path / "b"))
 
 
 def make(repo, state="running", sid=SID, **fields):
@@ -165,7 +164,9 @@ def test_publish_twice_keeps_the_first_report(repo):
     first = publish(repo, report={"k": 1})
     again = publish(repo, report={"k": 2})
     assert first is not None and again is not None
-    assert [r.report for r in repo.list_reports(UID, SID)] == [{"k": 1}]
+    (listed,) = repo.list_reports(UID, SID)
+    assert listed.version == first.version == again.version == 1
+    assert repo.get_report_by_version(UID, SID, listed.version).report == {"k": 1}
 
 
 # ---- discard unlinks the interview ----
@@ -202,4 +203,4 @@ def test_a_second_transcript_put_loses_the_created_check(repo):
             UID, SID, plan, children=(("transcripts/current", {"n": 2}, False),)
         )
     assert e.value.status == 409
-    assert repo._get(f"sessions/{SID}/transcripts/current") == {"n": 1}
+    assert repo._client.document(f"sessions/{SID}/transcripts/current").get().to_dict() == {"n": 1}

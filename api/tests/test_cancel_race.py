@@ -4,7 +4,7 @@ One transaction wins. Run wins: cancel then reports the run's `counted` and rele
 Cancel wins: the run start returns `not_ready` and nothing is reserved. The poll-vs-cancel race
 is covered by `test_cancel_workers.py` (`test_cancel_mid_poll_*`, `test_backstop_*`).
 
-Runs on FakeRepo always and on the Firestore emulator when FIRESTORE_EMULATOR_HOST is set.
+Runs against the isolated local Firestore emulator.
 """
 
 import threading

@@ -3,7 +3,6 @@
 There are no monthly caps: spending across many days never blocks a user who is under today's cap.
 """
 
-import os
 import uuid
 from datetime import UTC, datetime, timedelta
 
@@ -12,27 +11,15 @@ import pytest
 from onolys_api.config import Settings
 from onolys_api.errors import ApiError
 from onolys_api.jobs import caps
-from onolys_api.repo.fake import FakeRepo
 from onolys_api.storage.fake import FakeBlobStore
 
-HAS_EMULATOR = bool(os.environ.get("FIRESTORE_EMULATOR_HOST"))
 NOON = datetime(2026, 11, 20, 12, 0, tzinfo=UTC)
 
 
-@pytest.fixture(params=["fake", pytest.param("firestore", marks=pytest.mark.integration)])
-def repo(request, tmp_path):
+@pytest.fixture
+def repo(tmp_path, *, repo_factory):
     blobs = FakeBlobStore(tmp_path / "blobs", bucket="test-bucket")
-    if request.param == "fake":
-        return FakeRepo(blobs)
-    if not HAS_EMULATOR:
-        pytest.skip("FIRESTORE_EMULATOR_HOST not set")
-    from google.auth.credentials import AnonymousCredentials
-    from google.cloud import firestore
-
-    from onolys_api.repo.firestore import FirestoreRepo
-
-    client = firestore.Client(project="demo-onolys", credentials=AnonymousCredentials())
-    return FirestoreRepo(client, blobs)
+    return repo_factory(blobs)
 
 
 def _uid() -> str:

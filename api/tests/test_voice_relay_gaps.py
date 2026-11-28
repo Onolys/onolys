@@ -35,8 +35,8 @@ def _fail_after(monkeypatch, obj, name, n, exc):
 # ---- connection setup ----
 
 
-async def test_verifier_crash_is_treated_as_unauthenticated(tmp_path, monkeypatch):
-    env = Env(tmp_path)
+async def test_verifier_crash_is_treated_as_unauthenticated(tmp_path, monkeypatch, repo_factory):
+    env = Env(tmp_path, repo_factory=repo_factory)
     env.interview()
 
     def boom(*a, **kw):
@@ -51,10 +51,10 @@ async def test_verifier_crash_is_treated_as_unauthenticated(tmp_path, monkeypatc
 
 
 async def test_unexpected_serve_error_sends_internal_error_and_frees_the_slot(
-    tmp_path, monkeypatch, caplog
+    tmp_path, monkeypatch, caplog, repo_factory
 ):
     caplog.set_level(logging.INFO)
-    env = Env(tmp_path)
+    env = Env(tmp_path, repo_factory=repo_factory)
     env.interview()
 
     async def boom(self, conn):
@@ -71,8 +71,8 @@ async def test_unexpected_serve_error_sends_internal_error_and_frees_the_slot(
     assert "ValueError" in out
 
 
-async def test_interview_vanishing_between_ownership_check_and_serve(tmp_path, monkeypatch):
-    env = Env(tmp_path)
+async def test_interview_vanishing_between_ownership_check_and_serve(tmp_path, monkeypatch, repo_factory):
+    env = Env(tmp_path, repo_factory=repo_factory)
     env.interview()
     _fail_after(monkeypatch, env.repo, "get_interview", 1, NotFoundError())
     async with serve(env.app) as base:
@@ -83,8 +83,8 @@ async def test_interview_vanishing_between_ownership_check_and_serve(tmp_path, m
     assert env.app.state.voice_connections == {}
 
 
-async def test_unknown_scenario_id_is_not_live(tmp_path):
-    env = Env(tmp_path)
+async def test_unknown_scenario_id_is_not_live(tmp_path, repo_factory):
+    env = Env(tmp_path, repo_factory=repo_factory)
     env.interview()
     env.app.state.scenarios.clear()  # scenario removed since the interview was created
     async with serve(env.app) as base:
@@ -95,8 +95,8 @@ async def test_unknown_scenario_id_is_not_live(tmp_path):
     assert env.doc().state == "created"
 
 
-async def test_interview_already_at_max_duration_is_settled_not_resumed(tmp_path):
-    env = Env(tmp_path)
+async def test_interview_already_at_max_duration_is_settled_not_resumed(tmp_path, repo_factory):
+    env = Env(tmp_path, repo_factory=repo_factory)
     env.interview(state="live", duration_s=600.0, conn_id="old", live_at=env.clock.wall())
     async with serve(env.app) as base:
         c = await connect(base)
@@ -107,8 +107,8 @@ async def test_interview_already_at_max_duration_is_settled_not_resumed(tmp_path
     assert env.voice.opened == []
 
 
-async def test_losing_the_created_to_live_transition_refuses_connection(tmp_path, monkeypatch):
-    env = Env(tmp_path)
+async def test_losing_the_created_to_live_transition_refuses_connection(tmp_path, monkeypatch, repo_factory):
+    env = Env(tmp_path, repo_factory=repo_factory)
     env.interview()
     monkeypatch.setattr(env.repo, "transition_interview", lambda *a, **k: None)
     async with serve(env.app) as base:
@@ -119,9 +119,9 @@ async def test_losing_the_created_to_live_transition_refuses_connection(tmp_path
 
 
 async def test_client_gone_before_ready_closes_upstream_and_marks_disconnected(
-    tmp_path, monkeypatch
+    tmp_path, monkeypatch, repo_factory
 ):
-    env = Env(tmp_path)
+    env = Env(tmp_path, repo_factory=repo_factory)
     env.interview()
     real = relay.Relay.send_json
 
@@ -144,8 +144,8 @@ async def test_client_gone_before_ready_closes_upstream_and_marks_disconnected(
 # ---- client frames ----
 
 
-async def test_junk_text_frames_are_ignored_until_a_real_end(tmp_path):
-    env = Env(tmp_path)
+async def test_junk_text_frames_are_ignored_until_a_real_end(tmp_path, repo_factory):
+    env = Env(tmp_path, repo_factory=repo_factory)
     env.interview()
     async with serve(env.app) as base:
         c = await connect(base)
@@ -165,8 +165,8 @@ async def test_junk_text_frames_are_ignored_until_a_real_end(tmp_path):
 # ---- upstream events ----
 
 
-async def test_interrupted_clears_speaking_and_tells_the_client(tmp_path):
-    env = Env(tmp_path, voice=FixtureVoice([AudioOut(TONE), Interrupted(), TurnComplete()]))
+async def test_interrupted_clears_speaking_and_tells_the_client(tmp_path, repo_factory):
+    env = Env(tmp_path, voice=FixtureVoice([AudioOut(TONE), Interrupted(), TurnComplete()]), repo_factory=repo_factory)
     env.interview()
     async with serve(env.app) as base:
         c = await connect(base)
@@ -205,9 +205,9 @@ class _EndingVoice:
         return S()
 
 
-async def test_upstream_stream_ending_without_closed_is_reopened(tmp_path):
+async def test_upstream_stream_ending_without_closed_is_reopened(tmp_path, repo_factory):
     voice = _EndingVoice()
-    env = Env(tmp_path, voice=voice)
+    env = Env(tmp_path, voice=voice, repo_factory=repo_factory)
     env.interview()
     async with serve(env.app) as base:
         c = await connect(base)
@@ -218,10 +218,10 @@ async def test_upstream_stream_ending_without_closed_is_reopened(tmp_path):
         await c.ws.close()
 
 
-async def test_reopen_that_fails_to_open_ends_with_upstream_unavailable(tmp_path):
+async def test_reopen_that_fails_to_open_ends_with_upstream_unavailable(tmp_path, repo_factory):
     voice = SeqVoice(FixtureVoice([AudioOut(TONE), TurnComplete()], fail_events_after=1),
                      FixtureVoice(fail_open=True))  # fmt: skip
-    env = Env(tmp_path, voice=voice)
+    env = Env(tmp_path, voice=voice, repo_factory=repo_factory)
     env.interview()
     async with serve(env.app) as base:
         c = await connect(base)
@@ -236,8 +236,8 @@ async def test_reopen_that_fails_to_open_ends_with_upstream_unavailable(tmp_path
 # ---- state trouble while connected ----
 
 
-async def test_checkpoint_for_a_deleted_interview_on_client_drop_is_a_noop(tmp_path, monkeypatch):
-    env = Env(tmp_path)
+async def test_checkpoint_for_a_deleted_interview_on_client_drop_is_a_noop(tmp_path, monkeypatch, repo_factory):
+    env = Env(tmp_path, repo_factory=repo_factory)
     env.interview()
     async with serve(env.app) as base:
         c = await connect(base)
@@ -255,8 +255,8 @@ async def test_checkpoint_for_a_deleted_interview_on_client_drop_is_a_noop(tmp_p
     assert env.app.state.voice_connections == {}
 
 
-async def test_poll_finding_the_interview_gone_closes_not_live(tmp_path, monkeypatch):
-    env = Env(tmp_path)
+async def test_poll_finding_the_interview_gone_closes_not_live(tmp_path, monkeypatch, repo_factory):
+    env = Env(tmp_path, repo_factory=repo_factory)
     env.interview()
     async with serve(env.app) as base:
         c = await connect(base)
@@ -272,8 +272,8 @@ async def test_poll_finding_the_interview_gone_closes_not_live(tmp_path, monkeyp
         await expect_close(c, 4409)
 
 
-async def test_unexpected_error_in_a_pump_task_surfaces_internal_error(tmp_path, monkeypatch):
-    env = Env(tmp_path)
+async def test_unexpected_error_in_a_pump_task_surfaces_internal_error(tmp_path, monkeypatch, repo_factory):
+    env = Env(tmp_path, repo_factory=repo_factory)
     env.interview()
     async with serve(env.app) as base:
         c = await connect(base)

@@ -19,8 +19,6 @@ from onolys_api.jobs.queue import TaskPayload
 from onolys_api.jobs.worker import PermanentError, RetryableError
 from onolys_api.logs import ALLOWED_FIELDS
 
-# env is parametrized [fake, firestore]; [firestore] twins run only for tests marked
-# @pytest.mark.firestore_smoke (see conftest.py).
 env = test_run.env
 repo = test_worker.repo
 CLIENT_LOGGERS = {"httpx", "httpcore", "asyncio"}
@@ -157,7 +155,6 @@ class ExplodingEval(FakeEvaluation):
         raise ValueError("SENTINEL-EVAL-MESSAGE")
 
 
-@pytest.mark.firestore_smoke
 async def test_failed_run_writes_one_line_with_all_required_keys(env, caplog):
     test_run.swap_eval(env, ExplodingEval())
     sid = await env.start(rate=False)

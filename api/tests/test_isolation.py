@@ -13,7 +13,6 @@ from cards import valid_card
 
 from onolys_api.adapters import Adapters, FakeEvaluation, FakeStt
 from onolys_api.app import create_app
-from onolys_api.repo.fake import FakeRepo
 
 pytestmark = pytest.mark.integration
 OPENAPI = Path(__file__).resolve().parents[1] / "openapi.json"
@@ -61,8 +60,8 @@ def test_every_id_route_is_covered():
 
 
 @pytest.fixture
-async def world(settings, blobs):
-    repo = FakeRepo(blobs)
+async def world(settings, blobs, *, repo_factory):
+    repo = repo_factory(blobs)
     app = create_app(
         settings,
         repo=repo,

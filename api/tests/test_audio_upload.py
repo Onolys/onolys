@@ -4,15 +4,14 @@ import pytest
 from audio_helpers import MAGIC, A, B, StubTools
 
 from onolys_api.app import create_app
-from onolys_api.repo.fake import FakeRepo
 from onolys_api.storage.base import MAX_UPLOAD_BYTES
 
 pytestmark = pytest.mark.unit
 
 
 @pytest.fixture
-def repo(blobs):
-    return FakeRepo(blobs)
+def repo(blobs, *, repo_factory):
+    return repo_factory(blobs)
 
 
 @pytest.fixture

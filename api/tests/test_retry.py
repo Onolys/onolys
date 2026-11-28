@@ -1,7 +1,7 @@
 """One capped retry path, `POST /sessions/{id}/retry`,
 re-enters whichever step failed. One repo transaction counts the retry and moves the state.
 
-Runs on FakeRepo always and on the Firestore emulator when FIRESTORE_EMULATOR_HOST is set.
+Runs against the isolated local Firestore emulator.
 """
 
 import threading
@@ -19,7 +19,7 @@ from test_first_run import (
     repo,  # noqa: F401  (fixture)
     user_counters,
 )
-from test_start_run import READY, _widen
+from test_start_run import READY
 from test_worker import SID, UID, runner_with
 from test_worker import repo as worker_repo  # noqa: F401  (fixture)
 
@@ -147,7 +147,6 @@ def test_route_and_status_cannot_disagree_on_the_cap(repo, monkeypatch):  # noqa
 
 
 def test_two_concurrent_retries_at_count_2_one_winner(repo):  # noqa: F811
-    _widen(repo)
     queue = RecordingQueue()
     app = mk(repo, queue)
     uid = _uid()

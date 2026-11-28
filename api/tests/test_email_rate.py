@@ -1,6 +1,5 @@
 """Email rate limiter: fixed-window counters (memory store always; Firestore emulator when set)."""
 
-import os
 import threading
 import uuid
 from concurrent.futures import ThreadPoolExecutor
@@ -34,13 +33,9 @@ class Clock:
 def store(request):
     if request.param == "memory":
         return MemoryRateStore()
-    if not os.environ.get("FIRESTORE_EMULATOR_HOST"):
-        pytest.skip("FIRESTORE_EMULATOR_HOST not set")
-    from google.auth.credentials import AnonymousCredentials
-    from google.cloud import firestore
 
     return FirestoreRateStore(
-        firestore.Client(project="demo-onolys", credentials=AnonymousCredentials()),
+        request.getfixturevalue("firestore_client"),
         collection=f"email_rate_test_{uuid.uuid4().hex[:8]}",
     )
 

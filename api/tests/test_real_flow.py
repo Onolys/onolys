@@ -23,7 +23,6 @@ from onolys_api.adapters import build_adapters
 from onolys_api.adapters.real import RealEvaluation, RealStt
 from onolys_api.app import create_app
 from onolys_api.jobs.transcribe import TRANSCRIPT_ID
-from onolys_api.repo.fake import FakeRepo
 from onolys_api.transcription.fixture import FixtureStt, uri_hash
 
 pytestmark = pytest.mark.integration
@@ -106,7 +105,7 @@ class Env:
 
 
 @pytest.fixture
-def make_env(settings, blobs, tmp_path, monkeypatch):
+def make_env(settings, blobs, tmp_path, monkeypatch, *, repo_factory):
     routes = tmp_path / "routes.yaml"
     routes.write_text(ROUTES)
     (tmp_path / "stt_providers.yaml").write_text(
@@ -119,7 +118,7 @@ def make_env(settings, blobs, tmp_path, monkeypatch):
         engine = Engine(monkeypatch, list(code_failures))
         s = replace(settings, extra_presets=("fast",), routes_file=str(routes), adapters="real")
         adapters = build_adapters(s, stt_registry={"p1": lambda: stt})
-        repo = FakeRepo(blobs)
+        repo = repo_factory(blobs)
         app = create_app(s, repo=repo, blobs=blobs, audio_tools=StubTools(), adapters=adapters)
         client = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t")
         stack.append(client)

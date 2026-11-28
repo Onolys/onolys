@@ -2,7 +2,6 @@
 the same docs, like multiple Cloud Run instances. The per-uid in-process lock cannot serialize
 these, so only Firestore transactions keep the outcome correct. Needs the emulator."""
 
-import os
 import threading
 import uuid
 from concurrent.futures import ThreadPoolExecutor
@@ -16,30 +15,18 @@ from onolys_api.jobs import caps
 from onolys_api.repo.models import SessionDoc, SessionStatusDoc
 from onolys_api.storage.fake import FakeBlobStore
 
-pytestmark = [
-    pytest.mark.integration,
-    pytest.mark.skipif(
-        not os.environ.get("FIRESTORE_EMULATOR_HOST"), reason="FIRESTORE_EMULATOR_HOST not set"
-    ),
-]
+pytestmark = pytest.mark.integration
 
 NOON = datetime(2026, 11, 20, 12, 0, tzinfo=UTC)
 LEASE = 540.0
 
 
 @pytest.fixture
-def repos(tmp_path):
+def repos(tmp_path, repo_factory):
     """Three independent repo instances (own client, own in-process lock table)."""
-    from google.auth.credentials import AnonymousCredentials
-    from google.cloud import firestore
-
-    from onolys_api.repo.firestore import FirestoreRepo
-
     blobs = FakeBlobStore(tmp_path / "blobs", bucket="test-bucket")
     return [
-        FirestoreRepo(
-            firestore.Client(project="demo-onolys", credentials=AnonymousCredentials()), blobs
-        )
+        repo_factory(blobs, separate_client=True)
         for _ in range(3)
     ]
 

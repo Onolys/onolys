@@ -1,10 +1,9 @@
 """Rating card: drafts, final revisions, limits, states, no GCS objects.
 
-Runs on FakeRepo always and on the Firestore emulator when FIRESTORE_EMULATOR_HOST is set.
+Runs against the isolated local Firestore emulator.
 """
 
 import json
-import os
 import uuid
 from pathlib import Path
 
@@ -18,33 +17,18 @@ from onolys_api.config import Settings
 from onolys_api.rating import validate_rating
 from onolys_api.rating.rating import is_no_rating
 from onolys_api.rating.rating import validate_rating as engine_validate
-from onolys_api.repo.fake import FakeRepo
 from onolys_api.repo.models import RatingDoc, utcnow
 from onolys_api.routes import rating as rating_routes
+from onolys_api.storage.fake import FakeBlobStore
 
 pytestmark = pytest.mark.unit
-HAS_EMULATOR = bool(os.environ.get("FIRESTORE_EMULATOR_HOST"))
 
 
-# [firestore] twins run only for tests marked @pytest.mark.firestore_smoke (see conftest.py);
-# the rest of this file is HTTP/validation logic, covered on FakeRepo.
-@pytest.fixture(params=["fake", "firestore"])
-def repo(request, tmp_path):
-    from onolys_api.storage.fake import FakeBlobStore
-
+# All data access uses the isolated Firestore emulator.
+@pytest.fixture
+def repo(tmp_path, *, repo_factory):
     blobs = FakeBlobStore(tmp_path / "blobs", bucket="test-bucket")
-    if request.param == "fake":
-        return FakeRepo(blobs)
-    if not HAS_EMULATOR:
-        pytest.skip("FIRESTORE_EMULATOR_HOST not set")
-    from google.auth.credentials import AnonymousCredentials
-    from google.cloud import firestore
-
-    from onolys_api.repo.firestore import FirestoreRepo
-
-    return FirestoreRepo(
-        firestore.Client(project="demo-onolys", credentials=AnonymousCredentials()), blobs
-    )
+    return repo_factory(blobs)
 
 
 @pytest.fixture
@@ -94,7 +78,6 @@ async def test_draft_stored_never_submits_or_starts_run(env, hook_calls):
     assert g["draft"]["card"]["notes"] == "wip" and g["final"] is None
 
 
-@pytest.mark.firestore_smoke
 async def test_draft_overwritten_single_doc(env):
     c, h, repo, uid, sid = env
     await put(c, h, sid, {"final": False, "card": {"notes": "one"}})
@@ -202,7 +185,6 @@ async def test_final_requires_change_goal(env):
     assert r.status_code == 422 and r.json()["details"][0]["code"] == "rating_invalid"
 
 
-@pytest.mark.firestore_smoke
 async def test_final_without_coded_span_preserves_the_caller_span(env):
     c, h, repo, uid, sid = env
     span = {"start_turn": 0, "end_turn": 1}
@@ -213,7 +195,6 @@ async def test_final_without_coded_span_preserves_the_caller_span(env):
     assert repo.get_session(uid, sid).coded_span.model_dump(exclude_none=True) == span
 
 
-@pytest.mark.firestore_smoke
 async def test_final_creates_revision_and_updates_session(env, hook_calls):
     c, h, repo, uid, sid = env
     r = await put(c, h, sid, {"final": True, "card": card()})
@@ -229,7 +210,6 @@ async def test_final_creates_revision_and_updates_session(env, hook_calls):
     assert len(hook_calls) == 1 and hook_calls[0][2:4] == (uid, sid)
 
 
-@pytest.mark.firestore_smoke
 async def test_a_submitted_rating_is_final_a_second_final_is_refused(env):
     c, h, repo, uid, sid = env  # once submitted it is final
     r1 = (await put(c, h, sid, {"final": True, "card": card(change_goal="one")})).json()
@@ -243,7 +223,6 @@ async def test_a_submitted_rating_is_final_a_second_final_is_refused(env):
     assert r.status_code == 202
 
 
-@pytest.mark.firestore_smoke
 @pytest.mark.parametrize("state", ["running", "failed"])
 async def test_first_run_locks_final_rating_but_drafts_stay_open(env, state, hook_calls):
     c, h, repo, uid, sid = env
@@ -272,7 +251,6 @@ async def test_get_empty(env):
     assert g.status_code == 200 and g.json().get("final") is None and g.json().get("draft") is None
 
 
-@pytest.mark.firestore_smoke
 async def test_get_draft_only_when_newer_than_final(env):
     c, h, repo, uid, sid = env
     await put(c, h, sid, {"final": False, "card": {"notes": "old draft"}})
@@ -367,7 +345,6 @@ async def test_rejected_in_deleting(env):
     assert repo.latest_rating(uid, sid) is None and repo.get_rating_draft(uid, sid) is None
 
 
-@pytest.mark.firestore_smoke
 async def test_other_user_gets_404(env):
     c, h, repo, uid, sid = env
     other = {"Authorization": "Bearer test:mallory"}
@@ -384,7 +361,7 @@ async def test_no_object_written_to_blob_store(env):
     assert repo._blobs.list_keys("") == []
 
 
-async def test_openapi_has_rating_and_no_upload_or_parse():
+async def test_openapi_has_rating_and_no_upload_or_parse(firestore_client):
     app = create_app(Settings(env="test", auth_mode="fake"))
     spec = app.openapi()
     p = spec["paths"]["/v1/sessions/{id}/rating"]
@@ -455,7 +432,7 @@ def test_schema_is_the_canonical_rating_schema():
     assert not (Path(rating_mod.__file__).parent / "schemas/rating.local.schema.json").exists()
 
 
-def test_schema_comes_from_the_engine_with_no_env_or_pack_lookup(monkeypatch):
+def test_schema_comes_from_the_engine_with_no_env_or_pack_lookup(monkeypatch, firestore_client):
     monkeypatch.setenv("PROTOCOLS_DIR", "/nonexistent")
     assert rating_mod.load_schema()["properties"]
     create_app(Settings(env="test", auth_mode="fake"))  # create_app reads it at startup
@@ -496,7 +473,6 @@ async def test_two_racing_final_ratings_the_second_conflicts_and_adds_no_revisio
     assert repo.latest_rating(uid, sid).id == rid  # no second revision
 
 
-@pytest.mark.firestore_smoke
 async def test_first_run_started_after_route_read_blocks_final_in_transaction(env, hook_calls):
     """The run commits after the early session read, before the rating transaction."""
     c, h, repo, uid, sid = env

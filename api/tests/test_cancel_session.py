@@ -1,6 +1,6 @@
 """`Repo.cancel_session`, the atomic cancel transaction.
 
-Runs on FakeRepo always and on the Firestore emulator when FIRESTORE_EMULATOR_HOST is set.
+Runs against the isolated local Firestore emulator.
 """
 
 import uuid

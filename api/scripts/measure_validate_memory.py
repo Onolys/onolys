@@ -10,18 +10,23 @@ real ffprobe/ffmpeg, and prints peak RSS: this process (the Python worker) and t
 """
 
 import argparse
+import os
 import resource
 import shutil
 import subprocess
 import tempfile
 import time
+import uuid
 from pathlib import Path
+
+from google.auth.credentials import AnonymousCredentials
+from google.cloud import firestore
 
 from onolys_api.audio import FfmpegTools, staging_key
 from onolys_api.jobs.queue import InMemoryQueue, TaskPayload
 from onolys_api.jobs.validate import make_validate_handler
 from onolys_api.jobs.worker import HandlerSpec, TaskRunner
-from onolys_api.repo.fake import FakeRepo
+from onolys_api.repo.firestore import FirestoreRepo
 from onolys_api.repo.models import SessionDoc, SessionStatusDoc, UploadInfo
 from onolys_api.storage.fake import FakeBlobStore
 
@@ -47,7 +52,10 @@ def main() -> None:
         )  # fmt: skip
         size = wav.stat().st_size
         blobs = FakeBlobStore(work / "blobs")
-        repo = FakeRepo(blobs)
+        if os.environ.get("FIRESTORE_EMULATOR_HOST") not in {"127.0.0.1:8080", "localhost:8080"}:
+            raise RuntimeError("Needs emulator: FIRESTORE_EMULATOR_HOST=127.0.0.1:8080")
+        repo = FirestoreRepo(firestore.Client(project=f"demo-memory-{uuid.uuid4().hex[:16]}",
+                                             credentials=AnonymousCredentials()), blobs)
         uid, sid, up = "u", "s", "up1"
         repo.create_session(uid, sid, SessionDoc(uid=uid, state="validating"),
                             SessionStatusDoc(uid=uid, state="validating"))  # fmt: skip

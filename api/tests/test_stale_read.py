@@ -8,7 +8,6 @@ import pytest
 
 from onolys_api.app import create_app
 from onolys_api.jobs.stale import STALE_MARGIN_S
-from onolys_api.repo.fake import FakeRepo
 from onolys_api.repo.models import RunDoc, SessionDoc, SessionStatusDoc, StepRecord
 from onolys_api.storage.base import UPLOAD_URL_TTL_S
 
@@ -26,8 +25,8 @@ class Clock:
 
 
 @pytest.fixture
-def repo(blobs):
-    return FakeRepo(blobs)
+def repo(blobs, *, repo_factory):
+    return repo_factory(blobs)
 
 
 @pytest.fixture
@@ -82,9 +81,11 @@ async def test_second_read_is_idempotent(client, repo, clock):
     seed(repo, limit=600)
     clock.now = T0 + timedelta(seconds=700)
     await get(client)
-    writes = len(repo.status_writes)
+    before = repo._client.document(f"session_status/{S1}").get()
     body = (await get(client)).json()
-    assert body["status"] == "failed" and len(repo.status_writes) == writes
+    assert body["status"] == "failed"
+    after = repo._client.document(f"session_status/{S1}").get()
+    assert after.update_time == before.update_time and after.to_dict() == before.to_dict()
 
 
 async def test_cap_comes_from_the_stored_limit(client, repo, clock):

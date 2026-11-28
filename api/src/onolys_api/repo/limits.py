@@ -1,6 +1,6 @@
 """Per-user usage limits: kinds, periods, defaults and the one override resolver.
 
-Lives under `repo/` (imports only `config` and `logs`) so `FirestoreRepo`, `FakeRepo` and
+Lives under `repo/` (imports only `config` and `logs`) so `FirestoreRepo` and
 `jobs/caps.py` can all import it without a cycle.
 """
 

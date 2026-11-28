@@ -28,7 +28,6 @@ from test_transcribe import words
 from onolys_api.adapters import build_adapters
 from onolys_api.app import create_app
 from onolys_api.jobs.transcribe import TRANSCRIPT_ID
-from onolys_api.repo.fake import FakeRepo
 from onolys_api.transcription.fixture import FixtureStt, uri_hash
 
 pytestmark = [pytest.mark.live, pytest.mark.integration]
@@ -60,7 +59,7 @@ def _usages(node):
             yield from _usages(v)
 
 
-async def test_real_mode_fixture_stt_real_llm_reaches_report_ready(settings, blobs, tmp_path):
+async def test_real_mode_fixture_stt_real_llm_reaches_report_ready(settings, blobs, tmp_path, *, repo_factory):
     if not os.environ.get("GEMINI_API_KEY"):
         pytest.skip("set GEMINI_API_KEY (live LLM)")
     cfg = tmp_path / "cfg"
@@ -75,7 +74,7 @@ async def test_real_mode_fixture_stt_real_llm_reaches_report_ready(settings, blo
     )
     stt = AnyUriFixtureStt()
     adapters = build_adapters(s, stt_registry={"fixture": lambda: stt})
-    repo = FakeRepo(blobs)
+    repo = repo_factory(blobs)
     app = create_app(s, repo=repo, blobs=blobs, audio_tools=StubTools(), adapters=adapters)
     uid = f"u{uuid.uuid4().hex[:10]}"
     h = {"Authorization": f"Bearer test:{uid}"}

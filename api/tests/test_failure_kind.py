@@ -1,7 +1,7 @@
 """`kind` is persisted once, from `KIND_BY_CODE`, at every
 failure write site; the status doc exposes `error_kind`, `retries_left`, `counted`; old failed docs
 without a `kind` read as derived from the code; `BAD_FILE_CODES`/`is_system_failure` are gone.
-Runs on FakeRepo, and on the Firestore emulator when FIRESTORE_EMULATOR_HOST is set."""
+Runs against the isolated local Firestore emulator."""
 
 import subprocess
 import uuid
@@ -56,14 +56,14 @@ def test_status_fields_lists_the_new_fields():
 # ---- write sites ----
 
 
-def _fail_via_worker(fake_repo, exc):
+def _fail_via_worker(data_repo, exc):
     def fn(ctx):
         raise exc
 
-    runner = runner_with(fake_repo, fn)
+    runner = runner_with(data_repo, fn)
     runner.handle(payload(), retry_count=0)  # attempt 1 (a retryable error is retried)
     runner.handle(payload(), retry_count=1)  # attempt 2, the last
-    return fake_repo.get_session(UID, SID), fake_repo.get_status(UID, SID)
+    return data_repo.get_session(UID, SID), data_repo.get_status(UID, SID)
 
 
 @pytest.mark.parametrize(

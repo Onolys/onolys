@@ -9,7 +9,6 @@ from audio_helpers import MAGIC, A, StubTools, tiny_wav
 from onolys_api.app import create_app
 from onolys_api.audio import ProbeResult
 from onolys_api.repo.base import NotFoundError
-from onolys_api.repo.fake import FakeRepo
 from onolys_api.storage.base import MAX_UPLOAD_BYTES
 
 pytestmark = pytest.mark.unit
@@ -17,8 +16,8 @@ OK = ProbeResult(duration_s=15 * 60.0, audio_streams=1, video_streams=0)
 
 
 @pytest.fixture
-def repo(blobs):
-    return FakeRepo(blobs)
+def repo(blobs, *, repo_factory):
+    return repo_factory(blobs)
 
 
 async def run_validate(settings, repo, blobs, data: bytes, tools, ct="audio/wav", size=None):
@@ -254,8 +253,8 @@ async def test_delete_during_validate_leaves_no_audio_blobs(settings, repo, blob
     from onolys_api.jobs.machine import advance
 
     def sid_of_only_session() -> str:
-        (path,) = [p for p in repo._docs if p.count("/") == 1 and p.startswith("sessions/")]
-        return path.split("/")[1]
+        (session,) = list(repo._client.collection("sessions").stream())
+        return session.id
 
     def delete_now() -> None:
         sid = sid_of_only_session()

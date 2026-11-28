@@ -19,15 +19,13 @@ from onolys_api.jobs.delete import delete_session_data
 from onolys_api.repo.base import NotFoundError
 
 pytestmark = pytest.mark.integration
-env = test_run.env  # the fake/firestore stub-flow fixture
+env = test_run.env  # the emulator stub-flow fixture
 EVENTS_LOG = "onolys_api.events"
 
 
 def remaining_docs(env: Env, sid: str) -> list[str]:
     """Every doc path of the session in any collection/subcollection, plus `session_status`."""
     repo = env.repo
-    if hasattr(repo, "paths"):  # FakeRepo
-        return repo.paths(sid)
     out: list[str] = []
 
     def walk(ref) -> None:

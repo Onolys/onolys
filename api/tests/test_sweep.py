@@ -4,6 +4,7 @@ failures, `active_runs` self-repair on a refused start, the server-side sweep an
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from helpers.firestore import session_paths
 
 from onolys_api.app import create_app
 from onolys_api.config import MAX_SESSION_RETRIES
@@ -11,7 +12,6 @@ from onolys_api.jobs import caps
 from onolys_api.jobs.queue import TaskPayload, task_name
 from onolys_api.jobs.stale import settle_if_stale
 from onolys_api.jobs.sweep import run_sweep
-from onolys_api.repo.fake import FakeRepo
 from onolys_api.repo.limits import LimitDefaults
 from onolys_api.repo.models import RunDoc, SessionDoc, SessionStatusDoc, StepRecord
 
@@ -28,8 +28,8 @@ def sid_of(n: int) -> str:
 
 
 @pytest.fixture
-def repo(blobs):
-    return FakeRepo(blobs)
+def repo(blobs, *, repo_factory):
+    return repo_factory(blobs)
 
 
 def seed(repo, settings, n=1, state="running", run_status="running", at=T0, slot=True, **extra):
@@ -184,7 +184,7 @@ async def test_sweep_endpoint(settings, blobs, repo, client_for):
     r = await client.post("/tasks/sweep")
     assert r.status_code == 200 and r.json()["deleted"] == 1
     assert (await client.post("/tasks/sweep")).json() == {"settled": 0, "deleted": 0, "repaired": 0}
-    assert repo.paths(sid) == []  # nothing of it is left
+    assert session_paths(repo, sid) == []  # nothing of it is left
 
 
 @pytest.fixture

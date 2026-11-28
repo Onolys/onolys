@@ -268,17 +268,16 @@ def test_email_settings_read_overrides():
     assert s.resend_api_key == "secret"
 
 
-def test_normal_startup_allows_missing_app_base_url(monkeypatch):
+def test_normal_startup_allows_missing_app_base_url(monkeypatch, repo_factory, blobs):
     from onolys_api.app import create_app
 
     monkeypatch.setenv("ENV", "test")
     monkeypatch.delenv("APP_BASE_URL", raising=False)
-    assert create_app().state.settings.app_base_url == ""
+    assert create_app(repo=repo_factory(blobs), blobs=blobs).state.settings.app_base_url == ""
 
 
-def test_staging_startup_without_resend_key():
+def test_staging_startup_without_resend_key(*, repo_factory):
     from onolys_api.app import create_app
-    from onolys_api.repo.fake import FakeRepo
     from onolys_api.storage.fake import FakeBlobStore
 
     s = _settings_from_env(
@@ -291,7 +290,7 @@ def test_staging_startup_without_resend_key():
         }
     )
     blobs = FakeBlobStore()
-    app = create_app(s, repo=FakeRepo(blobs), blobs=blobs)
+    app = create_app(s, repo=repo_factory(blobs), blobs=blobs)
     assert app.state.settings.resend_api_key == ""
 
 
@@ -303,30 +302,28 @@ def _api_real_settings():
     )
 
 
-def test_api_mode_real_adapters_bad_llm_override_fails_startup(monkeypatch, blobs):
+def test_api_mode_real_adapters_bad_llm_override_fails_startup(monkeypatch, blobs, *, repo_factory):
     from onolys_api.app import create_app
-    from onolys_api.repo.fake import FakeRepo
 
     monkeypatch.setenv("MODELS_FILE", str(Path(__file__).resolve().parents[2] / "config" / "models.yaml"))
     monkeypatch.setenv("LLM_PROVIDER", "anthropic")
     monkeypatch.setenv("LLM_MODEL", "nope")
     with pytest.raises(ConfigError):
-        create_app(_api_real_settings(), repo=FakeRepo(blobs), blobs=blobs)
+        create_app(_api_real_settings(), repo=repo_factory(blobs), blobs=blobs)
 
 
-def test_api_mode_real_adapters_valid_or_unset_llm_override_starts_without_keys(monkeypatch, blobs):
+def test_api_mode_real_adapters_valid_or_unset_llm_override_starts_without_keys(monkeypatch, blobs, *, repo_factory):
     from onolys_api.app import create_app
-    from onolys_api.repo.fake import FakeRepo
 
     monkeypatch.setenv("MODELS_FILE", str(Path(__file__).resolve().parents[2] / "config" / "models.yaml"))
     for k in ("ANTHROPIC_API_KEY", "GEMINI_API_KEY"):
         monkeypatch.delenv(k, raising=False)
     monkeypatch.delenv("LLM_PROVIDER", raising=False)
     monkeypatch.delenv("LLM_MODEL", raising=False)
-    create_app(_api_real_settings(), repo=FakeRepo(blobs), blobs=blobs)
+    create_app(_api_real_settings(), repo=repo_factory(blobs), blobs=blobs)
     monkeypatch.setenv("LLM_PROVIDER", "anthropic")
     monkeypatch.setenv("LLM_MODEL", "claude-sonnet-5-5")
-    create_app(_api_real_settings(), repo=FakeRepo(blobs), blobs=blobs)
+    create_app(_api_real_settings(), repo=repo_factory(blobs), blobs=blobs)
 
 
 def test_mismatch_settings_defaults_env_and_validation():
@@ -431,13 +428,12 @@ def test_invalid_preview_flag_rejected():
         Settings.from_env({**PREVIEW, "PR_PREVIEW": "maybe"})
 
 
-async def test_preview_starts_with_in_process_tasks_and_idp(blobs):
+async def test_preview_starts_with_in_process_tasks_and_idp(blobs, *, repo_factory):
     from onolys_api.app import create_app
     from onolys_api.jobs.queue import InMemoryQueue
-    from onolys_api.repo.fake import FakeRepo
 
     settings = Settings.from_env(PREVIEW)
-    app = create_app(settings, repo=FakeRepo(blobs), blobs=blobs)
+    app = create_app(settings, repo=repo_factory(blobs), blobs=blobs)
     assert isinstance(app.state.queue, InMemoryQueue)
     assert app.state.settings.auth_mode == "idp"
     async with httpx.AsyncClient(

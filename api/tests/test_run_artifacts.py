@@ -4,11 +4,9 @@ on the run doc, `stt` / `preset` / `code_version` in the report header. The run 
 input: a submitted card and none leave the same artifacts.
 
 No network: the engine's coding stage and tips generator return canned fixtures; everything else
-(`run_miti`, report assembly, schema validation, the run task) is real. Fake repo and, when
-`FIRESTORE_EMULATOR_HOST` is set, the emulator.
+(`run_miti`, report assembly, schema validation, the run task) is real. Data access uses the isolated local Firestore emulator.
 """
 
-import os
 import uuid
 from dataclasses import replace
 
@@ -22,7 +20,6 @@ from onolys_api.adapters import Adapters, FakeStt
 from onolys_api.adapters.real import RealEvaluation
 from onolys_api.app import create_app
 from onolys_api.jobs.transcribe import TRANSCRIPT_ID
-from onolys_api.repo.fake import FakeRepo
 
 pytestmark = pytest.mark.integration
 FILES = ("code", "tips")
@@ -76,26 +73,14 @@ class Env:
         return sid
 
 
-@pytest.fixture(params=["fake", "firestore"])
-async def env(request, settings, blobs, tmp_path):
+@pytest.fixture
+async def env(settings, blobs, tmp_path, *, repo_factory):
     routes = tmp_path / "routes.yaml"
     routes.write_text(ROUTES)
     (tmp_path / "stt_providers.yaml").write_text(
         "providers:\n  base: {provider: p1, model: m1}\ndefault: base\nby_language: {}\n"
     )
-    if request.param == "fake":
-        repo = FakeRepo(blobs)
-    else:
-        if not os.environ.get("FIRESTORE_EMULATOR_HOST"):
-            pytest.skip("FIRESTORE_EMULATOR_HOST not set")
-        from google.auth.credentials import AnonymousCredentials
-        from google.cloud import firestore
-
-        from onolys_api.repo.firestore import FirestoreRepo
-
-        repo = FirestoreRepo(
-            firestore.Client(project="demo-onolys", credentials=AnonymousCredentials()), blobs
-        )
+    repo = repo_factory(blobs)
     real = RealEvaluation()  # real LiteLLM client from the preset (no call is made: seams)
     app = create_app(
         replace(settings, routes_file=str(routes)),

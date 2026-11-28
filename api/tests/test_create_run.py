@@ -54,8 +54,6 @@ def test_caller_run_id_and_deps_outside_a_request(repo):
 
 def raw_run(repo, sid, run_id) -> dict:
     """The stored run document as written (fake or emulator), not the parsed model."""
-    if hasattr(repo, "_get"):
-        return repo._get(f"sessions/{sid}/runs/{run_id}")
     return repo._run_ref(UID, sid, run_id).get().to_dict()
 
 
@@ -75,7 +73,5 @@ def test_first_run_doc_has_no_eval_key(repo):
 
     maybe_start_first_run(repo, RecordingQueue(), uid, sid, mk_settings())
     (run,) = repo.list_runs(uid, sid)
-    d = repo._get(f"sessions/{sid}/runs/{run.run_id}") if hasattr(repo, "_get") else (
-        repo._run_ref(uid, sid, run.run_id).get().to_dict()
-    )
+    d = repo._run_ref(uid, sid, run.run_id).get().to_dict()
     assert "eval" not in d

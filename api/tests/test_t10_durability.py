@@ -24,7 +24,7 @@ from onolys_api.audio import ProbeResult
 from onolys_api.jobs.queue import TaskPayload, task_name
 from onolys_api.jobs.reset_email import make_reset_email_handler, reset_payload
 from onolys_api.jobs.worker import HandlerSpec, PermanentError, TaskRunner, UploadFailedError
-from onolys_api.repo.fake import FakeRepo
+from onolys_api.repo.firestore import FirestoreRepo
 
 pytestmark = pytest.mark.unit
 NOW = datetime(2026, 11, 24, 12, 0, tzinfo=UTC)
@@ -44,8 +44,8 @@ class RecordingQueue:
 # ---- the reset email is enqueued before the 202, then sent by a worker with a retry ----
 
 
-async def test_reset_is_enqueued_durably_before_the_response(blobs):
-    env = Env(blobs)
+async def test_reset_is_enqueued_durably_before_the_response(blobs, repo_factory):
+    env = Env(blobs, repo_factory=repo_factory)
     env.app.state.queue = q = RecordingQueue()
     async with env.client() as c:
         r = await c.post(RESET, json={"email": EMAIL})
@@ -69,8 +69,8 @@ def test_same_email_in_one_window_dedupes_and_the_next_window_is_new():
     assert task_name(a) != task_name(reset_payload(s, "a@x.org", None, later))
 
 
-async def test_queue_failure_falls_back_to_in_process_send_with_the_same_response(blobs):
-    env = Env(blobs)
+async def test_queue_failure_falls_back_to_in_process_send_with_the_same_response(blobs, repo_factory):
+    env = Env(blobs, repo_factory=repo_factory)
     env.app.state.queue = RecordingQueue(fail=True)
     async with env.client() as c:
         r = await c.post(RESET, json={"email": EMAIL})
@@ -78,8 +78,8 @@ async def test_queue_failure_falls_back_to_in_process_send_with_the_same_respons
     assert [m["to"] for m in env.sender.messages] == [EMAIL]
 
 
-async def test_fallback_send_uses_the_same_idempotency_key_as_the_task(blobs):
-    env = Env(blobs)
+async def test_fallback_send_uses_the_same_idempotency_key_as_the_task(blobs, repo_factory):
+    env = Env(blobs, repo_factory=repo_factory)
     env.app.state.queue = RecordingQueue(fail=True)
     env.app.state.clock = lambda: NOW
     async with env.client() as c:
@@ -109,9 +109,9 @@ def _runner(env):
     return runner
 
 
-def test_worker_retries_a_transient_failure_once_then_sends(blobs):
+def test_worker_retries_a_transient_failure_once_then_sends(blobs, repo_factory):
     sender = FlakySender(1)
-    env = Env(blobs, sender=sender)
+    env = Env(blobs, sender=sender, repo_factory=repo_factory)
     runner = _runner(env)
     p = reset_payload(env.app.state.settings, EMAIL, None, NOW)
     first = runner.handle(p, 0)
@@ -120,9 +120,9 @@ def test_worker_retries_a_transient_failure_once_then_sends(blobs):
     assert second.status_code == 200 and sender.messages == [EMAIL]
 
 
-def test_retry_reuses_the_task_name_as_idempotency_key(blobs):
+def test_retry_reuses_the_task_name_as_idempotency_key(blobs, repo_factory):
     sender = FlakySender(1)
-    env = Env(blobs, sender=sender)
+    env = Env(blobs, sender=sender, repo_factory=repo_factory)
     runner = _runner(env)
     p = reset_payload(env.app.state.settings, EMAIL, None, NOW)
     runner.handle(p, 0)
@@ -131,8 +131,8 @@ def test_retry_reuses_the_task_name_as_idempotency_key(blobs):
     assert EMAIL not in sender.keys[0] and sender.keys[0].startswith("reset-")
 
 
-def test_worker_gives_up_after_the_last_attempt_without_logging_the_address(blobs, caplog):
-    env = Env(blobs, sender=FlakySender(5))
+def test_worker_gives_up_after_the_last_attempt_without_logging_the_address(blobs, caplog, repo_factory):
+    env = Env(blobs, sender=FlakySender(5), repo_factory=repo_factory)
     runner = _runner(env)
     p = reset_payload(env.app.state.settings, EMAIL, None, NOW)
     with caplog.at_level(logging.INFO):
@@ -141,8 +141,8 @@ def test_worker_gives_up_after_the_last_attempt_without_logging_the_address(blob
     assert "send_failed" in text and EMAIL not in text and "phi.person" not in text
 
 
-def test_unconfigured_email_is_not_retried(blobs):
-    env = Env(blobs, sender=FlakySender(0))
+def test_unconfigured_email_is_not_retried(blobs, repo_factory):
+    env = Env(blobs, sender=FlakySender(0), repo_factory=repo_factory)
     runner = TaskRunner(env.app.state.repo, RecordingQueue())
 
     class Svc:
@@ -157,8 +157,8 @@ def test_unconfigured_email_is_not_retried(blobs):
     assert runner.handle(p, 0).status_code == 200
 
 
-def test_unknown_account_sends_nothing(blobs):
-    env = Env(blobs)
+def test_unknown_account_sends_nothing(blobs, repo_factory):
+    env = Env(blobs, repo_factory=repo_factory)
     runner = _runner(env)
     p = reset_payload(env.app.state.settings, "nobody@example.org", None, NOW)
     assert runner.handle(p, 0).status_code == 200 and env.sender.messages == []
@@ -167,11 +167,11 @@ def test_unknown_account_sends_nothing(blobs):
 # ---- the transcript upload keeps the event loop free ----
 
 
-class GatedRepo(FakeRepo):
+class GatedRepo(FirestoreRepo):
     """`get_session` blocks (bounded) until the test releases it; records a timeout."""
 
-    def __init__(self, blobs):
-        super().__init__(blobs)
+    def __init__(self, client, blobs):
+        super().__init__(client, blobs)
         self.armed = False
         self.entered, self.release = threading.Event(), threading.Event()
         self.timed_out = False
@@ -185,8 +185,8 @@ class GatedRepo(FakeRepo):
         return super().get_session(uid, sid)
 
 
-async def test_transcript_upload_does_not_block_the_event_loop(settings, blobs):
-    repo = GatedRepo(blobs)
+async def test_transcript_upload_does_not_block_the_event_loop(settings, blobs, *, repo_factory):
+    repo = repo_factory(blobs, repo_type=GatedRepo)
     app = create_app(settings, repo=repo, blobs=blobs)
     words = " ".join(["word"] * 30)
     body = json.dumps(
@@ -247,8 +247,8 @@ async def _staged_session(settings, repo, blobs, data):
     return app, c, sid, up["upload_id"]
 
 
-async def test_original_is_the_validated_bytes_even_if_staging_is_overwritten(settings, blobs):
-    repo = FakeRepo(blobs)
+async def test_original_is_the_validated_bytes_even_if_staging_is_overwritten(settings, blobs, *, repo_factory):
+    repo = repo_factory(blobs)
     good, other = tiny_wav(), tiny_wav(2.0)
     app, c, sid, upload_id = await _staged_session(settings, repo, blobs, good)
     key = f"uploads/alice/{sid}/{upload_id}"
@@ -270,8 +270,8 @@ async def test_original_is_the_validated_bytes_even_if_staging_is_overwritten(se
     assert rec.size == len(good)
 
 
-async def test_complete_refuses_when_a_new_upload_replaced_the_checked_one(settings, blobs):
-    repo = FakeRepo(blobs)
+async def test_complete_refuses_when_a_new_upload_replaced_the_checked_one(settings, blobs, *, repo_factory):
+    repo = repo_factory(blobs)
     app, c, sid, upload_id = await _staged_session(settings, repo, blobs, tiny_wav())
     app.state.queue = q = RecordingQueue()
     real_exists = blobs.exists
@@ -302,8 +302,8 @@ async def test_complete_refuses_when_a_new_upload_replaced_the_checked_one(setti
     assert q.payloads == []  # no validate task for an upload that is gone
 
 
-async def test_request_upload_sets_state_and_upload_in_one_write(settings, blobs):
-    repo = FakeRepo(blobs)
+async def test_request_upload_sets_state_and_upload_in_one_write(settings, blobs, *, repo_factory):
+    repo = repo_factory(blobs)
     real = repo.transition_session
     written = []
 
@@ -330,8 +330,8 @@ def _lines(caplog):
     return [json.loads(render(r)) for r in caplog.records if r.name.startswith("onolys_api")]
 
 
-def test_user_file_rejection_logs_a_warning_not_status_failed(blobs, caplog):
-    repo = FakeRepo(blobs)
+def test_user_file_rejection_logs_a_warning_not_status_failed(blobs, caplog, *, repo_factory):
+    repo = repo_factory(blobs)
     runner = TaskRunner(repo, RecordingQueue())
 
     def reject(ctx):
@@ -348,8 +348,8 @@ def test_user_file_rejection_logs_a_warning_not_status_failed(blobs, caplog):
     assert rej["error_code"] == "unsupported_audio"
 
 
-def test_a_real_failure_still_logs_status_failed(blobs, caplog):
-    repo = FakeRepo(blobs)
+def test_a_real_failure_still_logs_status_failed(blobs, caplog, *, repo_factory):
+    repo = repo_factory(blobs)
     runner = TaskRunner(repo, RecordingQueue())
 
     def boom(ctx):
@@ -378,8 +378,8 @@ def _make_session(repo):
 # ---- voice relay ----
 
 
-async def test_oversized_first_frame_is_refused_before_auth(tmp_path):
-    env = VoiceEnv(tmp_path)
+async def test_oversized_first_frame_is_refused_before_auth(tmp_path, repo_factory):
+    env = VoiceEnv(tmp_path, repo_factory=repo_factory)
     env.interview()
     async with serve(env.app) as base:
         c = await connect(base, auth=False)
@@ -390,8 +390,8 @@ async def test_oversized_first_frame_is_refused_before_auth(tmp_path):
     assert env.doc().state == "created"
 
 
-async def test_binary_first_frame_is_unauthenticated(tmp_path):
-    env = VoiceEnv(tmp_path)
+async def test_binary_first_frame_is_unauthenticated(tmp_path, repo_factory):
+    env = VoiceEnv(tmp_path, repo_factory=repo_factory)
     env.interview()
     async with serve(env.app) as base:
         c = await connect(base, auth=False)
@@ -399,8 +399,8 @@ async def test_binary_first_frame_is_unauthenticated(tmp_path):
         await expect_close(c, 4401)
 
 
-async def test_a_stale_connections_handle_checkpoint_cannot_overwrite_the_new_owner(tmp_path):
-    env = VoiceEnv(tmp_path)
+async def test_a_stale_connections_handle_checkpoint_cannot_overwrite_the_new_owner(tmp_path, repo_factory):
+    env = VoiceEnv(tmp_path, repo_factory=repo_factory)
     env.interview(
         state="live", conn_id="new-owner", resumption_handle="new-handle", duration_s=42.0
     )

@@ -27,11 +27,7 @@ def build_blobs(settings: Settings) -> BlobStore:
 
 
 def build_repo(settings: Settings, blobs: BlobStore) -> Repo:
-    """Firestore (emulator if FIRESTORE_EMULATOR_HOST is set) except plain local/test: FakeRepo."""
-    if settings.env in LOCAL_ENVS and not os.environ.get("FIRESTORE_EMULATOR_HOST"):
-        from onolys_api.repo.fake import FakeRepo
-
-        return FakeRepo(blobs)
+    """Build the one repository implementation, using the emulator when configured."""
     from onolys_api.repo.firestore import FirestoreRepo, make_firestore_client
 
     return FirestoreRepo(make_firestore_client(settings), blobs)

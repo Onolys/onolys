@@ -6,7 +6,6 @@ import pytest
 
 from onolys_api import factory
 from onolys_api.config import Settings
-from onolys_api.repo.fake import FakeRepo
 from onolys_api.storage.fake import FakeBlobStore
 from onolys_api.storage.gcs import GcsBlobStore
 
@@ -62,13 +61,10 @@ def test_local_env_with_bucket_configured_uses_gcs_without_signer(monkeypatch):
     assert b._signer_email is None
 
 
-def test_local_repo_is_fake_without_emulator():
-    blobs = FakeBlobStore()
-    assert isinstance(factory.build_repo(Settings(env="test"), blobs), FakeRepo)
-
-
 @pytest.mark.parametrize(
-    ("env", "emulator"), [("test", "127.0.0.1:1"), ("staging", None), ("prod", "127.0.0.1:1")]
+    ("env", "emulator"),
+    [("test", None), ("local", None), ("test", "127.0.0.1:1"),
+     ("staging", None), ("prod", "127.0.0.1:1")],
 )
 def test_repo_is_firestore_with_emulator_or_cloud_env(monkeypatch, env, emulator):
     import onolys_api.repo.firestore as fs

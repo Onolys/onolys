@@ -1,9 +1,8 @@
 """Dashboard listing over a real repo: in-flight, failed and done sessions.
 
-Runs on FakeRepo always and on the Firestore emulator when FIRESTORE_EMULATOR_HOST is set.
+Runs against the isolated local Firestore emulator.
 """
 
-import os
 import uuid
 
 import httpx
@@ -12,29 +11,16 @@ import pytest
 from onolys_api.app import create_app
 from onolys_api.config import Settings
 from onolys_api.jobs import machine as m
-from onolys_api.repo.fake import FakeRepo
 from onolys_api.repo.models import SessionError
 from onolys_api.storage.fake import FakeBlobStore
 
 pytestmark = pytest.mark.integration
-HAS_EMULATOR = bool(os.environ.get("FIRESTORE_EMULATOR_HOST"))
 
 
-@pytest.fixture(params=["fake", "firestore"])
-def repo(request, tmp_path):
+@pytest.fixture
+def repo(tmp_path, *, repo_factory):
     blobs = FakeBlobStore(tmp_path / "blobs", bucket="test-bucket")
-    if request.param == "fake":
-        return FakeRepo(blobs)
-    if not HAS_EMULATOR:
-        pytest.skip("FIRESTORE_EMULATOR_HOST not set")
-    from google.auth.credentials import AnonymousCredentials
-    from google.cloud import firestore
-
-    from onolys_api.repo.firestore import FirestoreRepo
-
-    return FirestoreRepo(
-        firestore.Client(project="demo-onolys", credentials=AnonymousCredentials()), blobs
-    )
+    return repo_factory(blobs)
 
 
 async def test_list_shows_inflight_failed_and_done(repo, tmp_path):

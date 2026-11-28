@@ -9,7 +9,6 @@ from onolys_engine import Transcript, TranscriptTurn
 from pydantic import ValidationError
 from test_first_run import new_session, repo, user_counters  # noqa: F401
 
-from onolys_api.repo.fake import FakeRepo
 from onolys_api.repo.limits import LimitDefaults
 from onolys_api.repo.models import BlobPointer, RunDoc, TranscriptDoc
 
@@ -18,10 +17,7 @@ DATE = "2026-11-24"
 
 
 def raw(repo, path, value):
-    if isinstance(repo, FakeRepo):
-        repo._put(path, value)
-    else:
-        repo._client.document(path).set(value)
+    repo._client.document(path).set(value)
 
 
 def start(repo, uid, sid, entry, rid="r1", **kw):
@@ -116,17 +112,11 @@ def test_start_refuses_missing_inputs_without_charging(repo, entry, missing):
         repo.update_session(uid, sid, {"clinician_speaker": None})
     elif missing == "speaker_type":
         path = f"sessions/{sid}"
-        if isinstance(repo, FakeRepo):
-            value = repo._get(path)
-        else:
-            value = repo._client.document(path).get().to_dict()
+        value = repo._client.document(path).get().to_dict()
         raw(repo, path, {**value, "clinician_speaker": 1})
     elif missing == "transcript":
         path = f"sessions/{sid}/transcripts/current"
-        if isinstance(repo, FakeRepo):
-            repo._docs.pop(path)
-        else:
-            repo._client.document(path).delete()
+        repo._client.document(path).delete()
     else:
         doc = repo.get_transcript(uid, sid, "current").to_store()
         if missing == "hash_type":

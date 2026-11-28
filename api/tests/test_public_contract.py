@@ -17,8 +17,8 @@ ROOT = Path(__file__).resolve().parents[2]
 ALLOWED_PATH_PARAMS = {"id", "run_id", "report_id", "version"}
 
 
-@pytest.fixture(scope="module")
-def doc() -> dict:
+@pytest.fixture
+def doc(firestore_client) -> dict:
     return json.loads(openapi.render())
 
 
@@ -47,7 +47,7 @@ async def test_docs_page_references_no_other_host(client):
     assert "/v1/openapi.json" in html and "cdn" not in html.lower()
 
 
-def test_openapi_is_the_committed_file(doc):
+def test_openapi_is_the_committed_file(doc, firestore_client):
     assert (ROOT / "api/openapi.json").read_text() == openapi.render()
 
 

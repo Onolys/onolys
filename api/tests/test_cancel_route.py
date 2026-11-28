@@ -1,6 +1,6 @@
 """`POST /sessions/{id}/cancel` and 409 on `cancelled`.
 
-Runs on FakeRepo (test_first_run helpers).
+Runs on the emulator (test_first_run helpers).
 """
 
 import uuid

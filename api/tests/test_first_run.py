@@ -1,10 +1,9 @@
 """Speakers, transcript read and the first-run gate.
 
-Runs on FakeRepo always and on the Firestore emulator when FIRESTORE_EMULATOR_HOST is set.
+Runs against the isolated local Firestore emulator.
 """
 
 import itertools
-import os
 import threading
 import uuid
 from concurrent.futures import ThreadPoolExecutor
@@ -22,32 +21,18 @@ from onolys_api.jobs import caps
 from onolys_api.jobs.first_run import maybe_start_first_run
 from onolys_api.jobs.machine import advance
 from onolys_api.jobs.queue import TaskPayload
-from onolys_api.repo.fake import FakeRepo
 from onolys_api.repo.models import RatingDoc, ReportDoc, SttInfo
+from onolys_api.storage.fake import FakeBlobStore
 
 pytestmark = pytest.mark.unit
-HAS_EMULATOR = bool(os.environ.get("FIRESTORE_EMULATOR_HOST"))
 TID = "current"
 CARD = valid_card()
 
 
-@pytest.fixture(params=["fake", "firestore"])
-def repo(request, tmp_path):
-    from onolys_api.storage.fake import FakeBlobStore
-
+@pytest.fixture
+def repo(tmp_path, *, repo_factory):
     blobs = FakeBlobStore(tmp_path / "blobs", bucket="test-bucket")
-    if request.param == "fake":
-        return FakeRepo(blobs)
-    if not HAS_EMULATOR:
-        pytest.skip("FIRESTORE_EMULATOR_HOST not set")
-    from google.auth.credentials import AnonymousCredentials
-    from google.cloud import firestore
-
-    from onolys_api.repo.firestore import FirestoreRepo
-
-    return FirestoreRepo(
-        firestore.Client(project="demo-onolys", credentials=AnonymousCredentials()), blobs
-    )
+    return repo_factory(blobs)
 
 
 class RecordingQueue:

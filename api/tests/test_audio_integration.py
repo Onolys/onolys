@@ -12,7 +12,6 @@ from audio_helpers import A
 from onolys_api.adapters import FakeStt
 from onolys_api.app import create_app
 from onolys_api.audio import canonical_audio_ref
-from onolys_api.repo.fake import FakeRepo
 from onolys_api.transcription import SttParams
 
 pytestmark = [
@@ -33,11 +32,11 @@ def make_m4a(path):
 
 
 async def test_real_ffmpeg_transcode_to_16k_mono_flac_and_stt_gets_audioref(
-    settings, blobs, tmp_path
+    settings, blobs, tmp_path, *, repo_factory
 ):
     src = tmp_path / "in.m4a"
     make_m4a(src)
-    repo = FakeRepo(blobs)
+    repo = repo_factory(blobs)
     app = create_app(settings, repo=repo, blobs=blobs)  # default tools = real ffmpeg
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c:
         sid = (await c.post("/v1/sessions", json={}, headers=A)).json()["session"]["id"]

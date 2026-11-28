@@ -8,7 +8,6 @@ import pytest
 from onolys_api.app import create_app
 from onolys_api.auth import deps
 from onolys_api.jobs.sweep import run_sweep
-from onolys_api.repo.fake import FakeRepo
 from onolys_api.repo.models import (
     InterviewDoc,
     ReportDoc,
@@ -27,8 +26,8 @@ T0 = datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
 
 
 @pytest.fixture
-def repo(blobs):
-    return FakeRepo(blobs)
+def repo(blobs, *, repo_factory):
+    return repo_factory(blobs)
 
 
 @pytest.fixture

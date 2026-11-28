@@ -12,7 +12,6 @@ from test_interview_link import interview, upload
 from onolys_api.audio import ProbeResult
 from onolys_api.jobs.validate import log_interview_audio_check
 from onolys_api.repo.base import NotFoundError
-from onolys_api.repo.fake import FakeRepo
 from onolys_api.repo.models import ClientInfo, RelayInfo
 
 pytestmark = pytest.mark.unit
@@ -25,8 +24,8 @@ VERSIONS = {
 
 
 @pytest.fixture
-def repo(blobs):
-    return FakeRepo(blobs)
+def repo(blobs, *, repo_factory):
+    return repo_factory(blobs)
 
 
 @pytest.fixture

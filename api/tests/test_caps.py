@@ -1,10 +1,8 @@
 """Daily run cap + concurrent-run limit; GET /usage lives in test_usage_route.py.
 
-Repo-level tests run against FakeRepo and the Firestore emulator (when FIRESTORE_EMULATOR_HOST is
-set); the API tests use FakeRepo.
+Repo-level and API tests use the isolated local Firestore emulator.
 """
 
-import os
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
@@ -14,28 +12,16 @@ import pytest
 from onolys_api.config import Settings
 from onolys_api.errors import ApiError
 from onolys_api.jobs import caps
-from onolys_api.repo.fake import FakeRepo
 from onolys_api.storage.fake import FakeBlobStore
 
-HAS_EMULATOR = bool(os.environ.get("FIRESTORE_EMULATOR_HOST"))
 DAY = "2026-11-20"
 NOON = datetime(2026, 11, 20, 12, 0, tzinfo=UTC)
 
 
-@pytest.fixture(params=["fake", pytest.param("firestore", marks=pytest.mark.integration)])
-def repo(request, tmp_path):
+@pytest.fixture
+def repo(tmp_path, *, repo_factory):
     blobs = FakeBlobStore(tmp_path / "blobs", bucket="test-bucket")
-    if request.param == "fake":
-        return FakeRepo(blobs)
-    if not HAS_EMULATOR:
-        pytest.skip("FIRESTORE_EMULATOR_HOST not set")
-    from google.auth.credentials import AnonymousCredentials
-    from google.cloud import firestore
-
-    from onolys_api.repo.firestore import FirestoreRepo
-
-    client = firestore.Client(project="demo-onolys", credentials=AnonymousCredentials())
-    return FirestoreRepo(client, blobs)
+    return repo_factory(blobs)
 
 
 def uid() -> str:
@@ -48,11 +34,7 @@ def settings(**kw) -> Settings:
 
 def set_user_fields(repo, u: str, **fields) -> None:
     """Write fields onto users/{uid} (the per-user override) on either repo."""
-    if isinstance(repo, FakeRepo):
-        d = repo._get(f"users/{u}") or {}
-        repo._put(f"users/{u}", {**d, **fields})
-    else:
-        repo._client.collection("users").document(u).set(fields, merge=True)
+    repo._client.collection("users").document(u).set(fields, merge=True)
 
 
 def code_of(exc: ApiError) -> str:

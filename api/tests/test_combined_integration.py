@@ -10,13 +10,14 @@ import pytest
 pytestmark = pytest.mark.integration
 
 
-def test_combined_mode_serves_healthz():
+def test_combined_mode_serves_healthz(firestore_project):
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
     env = {
         **os.environ,
         "ENV": "local",
+        "GCP_PROJECT": firestore_project,
         "SERVICE_MODE": "combined",
         "AUTH_MODE": "fake",
         "GIT_SHA": "itest",

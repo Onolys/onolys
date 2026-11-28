@@ -7,15 +7,14 @@ import pytest
 
 from onolys_api.app import create_app
 from onolys_api.config import Settings
-from onolys_api.repo.fake import FakeRepo
 from onolys_api.storage.fake import FakeBlobStore
 
 A = {"Authorization": "Bearer test:alice"}
 
 
 @pytest.fixture
-def repo(tmp_path):
-    return FakeRepo(FakeBlobStore(tmp_path / "b"))
+def repo(tmp_path, *, repo_factory):
+    return repo_factory(FakeBlobStore(tmp_path / "b"))
 
 
 @pytest.fixture
@@ -38,8 +37,8 @@ async def api(tmp_path, repo):
 
 
 def seed(repo, uid, key, **fields):
-    d = repo._get(f"usage/{uid}_{key}") or {}
-    repo._put(f"usage/{uid}_{key}", {**d, **fields})
+    d = repo._client.document(f"usage/{uid}_{key}").get().to_dict() or {}
+    repo._client.document(f"usage/{uid}_{key}").set({**d, **fields})
 
 
 def today():
@@ -77,8 +76,7 @@ async def test_used_counts_both_kinds(api, repo):
 
 
 async def test_overrides_reflected(api, repo):
-    repo._put(
-        "users/alice",
+    repo._client.document("users/alice").set(
         {"limits": {"eval": {"day": 9}, "interview": {"month": 12}}},
     )
     b = (await api.get("/v1/usage", headers=A)).json()
@@ -88,7 +86,7 @@ async def test_overrides_reflected(api, repo):
 
 async def test_used_above_cap_after_lowered_override(api, repo):
     seed(repo, "alice", today(), runs=8, interviews=3)
-    repo._put("users/alice", {"limits": {"eval": {"day": 2}, "interview": {"day": 1}}})
+    repo._client.document("users/alice").set({"limits": {"eval": {"day": 2}, "interview": {"day": 1}}})
     b = (await api.get("/v1/usage", headers=A)).json()
     assert b["eval"]["day"]["used"] == 8 > b["eval"]["day"]["cap"] == 2
     assert b["interview"]["day"]["used"] == 3 > b["interview"]["day"]["cap"] == 1
@@ -96,7 +94,7 @@ async def test_used_above_cap_after_lowered_override(api, repo):
 
 async def test_per_user_isolation(api, repo):
     seed(repo, "bob", today(), runs=4, interviews=2)
-    repo._put("users/bob", {"limits": {"eval": {"day": 1}}})
+    repo._client.document("users/bob").set({"limits": {"eval": {"day": 1}}})
     b = (await api.get("/v1/usage", headers=A)).json()
     assert b["eval"]["day"] == {**b["eval"]["day"], "used": 0, "cap": 20}
     assert b["interview"]["day"]["used"] == 0
@@ -106,7 +104,7 @@ async def test_per_user_isolation(api, repo):
     "raw", [{"limits": "oops"}, {"limits": [1]}, {"limits": 5}]
 )
 async def test_malformed_user_limits_never_500_and_use_defaults(api, repo, raw):
-    repo._put("users/alice", raw)
+    repo._client.document("users/alice").set(raw)
     r = await api.get("/v1/usage", headers=A)
     assert r.status_code == 200, r.text
     b = r.json()

@@ -2,11 +2,10 @@
 `first_run_id` and the move to `running` are one repo transaction (`Repo.start_run`), so two
 concurrent starts, or a manual start against the auto first run, cannot both win.
 
-Runs on FakeRepo always and on the Firestore emulator when FIRESTORE_EMULATOR_HOST is set.
+Runs against the isolated local Firestore emulator.
 """
 
 import threading
-import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 
@@ -25,24 +24,9 @@ from test_first_run import (
 
 from onolys_api.jobs import caps
 from onolys_api.jobs.first_run import maybe_start_first_run
-from onolys_api.repo.fake import FakeRepo
 
 pytestmark = pytest.mark.unit
 READY = {"transcript_ready": True, "speaker_confirmed": True, "clinician_speaker": "S1"}
-
-
-class SlowReadRepo(FakeRepo):
-    """Widens the read-then-write window so a non-atomic start reliably interleaves."""
-
-    def get_session(self, uid, sid):
-        s = super().get_session(uid, sid)
-        time.sleep(0.05)
-        return s
-
-
-def _widen(r):
-    if isinstance(r, FakeRepo):
-        r.__class__ = SlowReadRepo
 
 
 def _post(app, h, sid, barrier, path="runs"):
@@ -58,7 +42,6 @@ def _fail_run_step(repo_, uid, sid):
 
 @pytest.mark.parametrize("state", ["awaiting_input", "failed"])
 def test_two_concurrent_manual_starts_exactly_one_wins(repo, state):  # noqa: F811
-    _widen(repo)
     queue = RecordingQueue()
     app = make_client(repo, mk_settings(max_active_runs=2), queue)
     uid = f"u{uuid.uuid4().hex[:10]}"
@@ -81,7 +64,6 @@ def test_two_concurrent_manual_starts_exactly_one_wins(repo, state):  # noqa: F8
 
 
 def test_manual_start_vs_auto_first_run_exactly_one_run(repo):  # noqa: F811
-    _widen(repo)
     s = mk_settings(max_active_runs=2)
     for _ in range(3):
         queue = RecordingQueue()

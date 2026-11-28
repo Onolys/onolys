@@ -25,7 +25,7 @@ def quickstart_script() -> str:
     return "\n".join(blocks)
 
 
-def test_quickstart_put_sends_every_required_header():
+def test_quickstart_put_sends_every_required_header(firestore_client):
     """Staging: the signed URL also signs `x-goog-content-length-range`; sending only
     Content-Type gives 400 MalformedSecurityHeader. The PUT must send all required_headers."""
     script = quickstart_script()

@@ -9,7 +9,6 @@ from onolys_api.app import create_app
 from onolys_api.auth import deps
 from onolys_api.auth.idtoken import IdTokenVerifier, InvalidToken
 from onolys_api.config import Settings
-from onolys_api.repo.fake import FakeRepo
 
 pytestmark = pytest.mark.unit
 
@@ -23,11 +22,11 @@ def test_unverified_flag_does_not_skip_token_security(kwargs):
         verifier.verify(mint(verified=False, **kwargs), allow_unverified=True)
 
 
-async def test_unverified_dependency_is_token_only_and_existing_guard_unchanged(blobs):
+async def test_unverified_dependency_is_token_only_and_existing_guard_unchanged(blobs, *, repo_factory):
     verifier = IdTokenVerifier(PROJECT, fetch_certs=lambda: {KID: PUB})
     app = create_app(
         Settings(env="staging", auth_mode="idp", service_mode="api", auth_project=PROJECT),
-        repo=FakeRepo(blobs),
+        repo=repo_factory(blobs),
         blobs=blobs,
         token_verifier=verifier,
     )

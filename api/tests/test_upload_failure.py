@@ -8,6 +8,7 @@ from pathlib import Path
 import httpx
 import pytest
 from audio_helpers import MAGIC, A, StubTools, tiny_wav
+from helpers.firestore import session_paths
 from test_validate import OK, run_validate
 
 from onolys_api.audio import ProbeResult
@@ -15,7 +16,6 @@ from onolys_api.jobs.delete import delete_session_data
 from onolys_api.jobs.queue import TaskPayload
 from onolys_api.jobs.worker import HandlerSpec, PermanentError
 from onolys_api.repo.base import NotFoundError
-from onolys_api.repo.fake import FakeRepo
 from onolys_api.storage.base import MAX_UPLOAD_BYTES
 
 pytestmark = pytest.mark.unit
@@ -23,8 +23,8 @@ INFRA = Path(__file__).resolve().parents[2] / "infra/modules/environment/main.tf
 
 
 @pytest.fixture
-def repo(blobs):
-    return FakeRepo(blobs)
+def repo(blobs, *, repo_factory):
+    return repo_factory(blobs)
 
 
 # (case id, bytes, tools, size override, expected code)
@@ -42,14 +42,14 @@ CASES = {
 def assert_discarded(repo, blobs, sid, code):
     with pytest.raises(NotFoundError):
         repo.get_session("alice", sid)
-    assert repo.paths(sid) == [f"session_status/{sid}"]  # no session doc, no subcollections
+    assert session_paths(repo, sid) == [f"session_status/{sid}"]  # no session doc, no subcollections
     assert blobs.list_keys(f"uploads/alice/{sid}/") == []
     assert blobs.list_keys(f"alice/{sid}/") == []
     st = repo.get_status("alice", sid)
     assert (st.state, st.error_code) == ("upload_failed", code)
     left = (st.expire_at - st.updated_at).total_seconds()
     assert abs(left - timedelta(days=7).total_seconds()) < 5
-    stored = repo._docs[f"session_status/{sid}"]  # no user data, no progress, no step
+    stored = repo._client.document(f"session_status/{sid}").get().to_dict()  # no user data, no progress, no step
     assert {k for k, v in stored.items() if v not in (None, 0, False)} == {
         "uid", "state", "error_code", "updated_at", "expire_at",
     }  # fmt: skip
@@ -96,7 +96,7 @@ async def test_discard_removes_recordings_and_runs_too(repo):
         ),
     )
     repo.discard_failed_upload("alice", "s1", "audio_unreadable")
-    assert repo.paths("s1") == ["session_status/s1"]
+    assert session_paths(repo, "s1") == ["session_status/s1"]
     with pytest.raises(NotFoundError):
         repo.discard_failed_upload("alice", "s1", "audio_unreadable") or repo.get_session(
             "alice", "s1"
@@ -161,7 +161,7 @@ async def test_successful_validation_still_removes_staged_object(settings, repo,
 async def test_delete_still_sweeps_everything(settings, repo, blobs):
     _, sid = await run_validate(settings, repo, blobs, tiny_wav(), StubTools(probe=OK))
     assert delete_session_data(repo, blobs, "alice", sid) is True
-    assert blobs.list_keys(f"alice/{sid}/") == [] and repo.paths(sid) == []
+    assert blobs.list_keys(f"alice/{sid}/") == [] and session_paths(repo, sid) == []
 
 
 def test_status_stub_expiry_is_a_firestore_ttl_policy():

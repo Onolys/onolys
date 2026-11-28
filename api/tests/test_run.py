@@ -2,7 +2,6 @@
 """
 
 import json
-import os
 import time
 import uuid
 from dataclasses import replace
@@ -17,7 +16,6 @@ from onolys_api.adapters import AdapterError, Adapters, FakeEvaluation, FakeStt
 from onolys_api.app import create_app
 from onolys_api.jobs import caps
 from onolys_api.jobs.run import release_once
-from onolys_api.repo.fake import FakeRepo
 
 pytestmark = pytest.mark.integration
 CARD = valid_card()
@@ -138,26 +136,14 @@ class Env:
         return (u.active_runs if u else 0), self.repo.get_usage(uid, caps.utc_date()).runs
 
 
-@pytest.fixture(params=["fake", "firestore"])
-async def env(request, settings, blobs, tmp_path):
+@pytest.fixture
+async def env(settings, blobs, tmp_path, *, repo_factory):
     routes = tmp_path / "routes.yaml"
     routes.write_text(ROUTES)
     (tmp_path / "stt_providers.yaml").write_text(
         "providers:\n  base: {provider: p1, model: m1}\ndefault: base\nby_language: {}\n"
     )
-    if request.param == "fake":
-        repo = FakeRepo(blobs)
-    else:
-        if not os.environ.get("FIRESTORE_EMULATOR_HOST"):
-            pytest.skip("FIRESTORE_EMULATOR_HOST not set")
-        from google.auth.credentials import AnonymousCredentials
-        from google.cloud import firestore
-
-        from onolys_api.repo.firestore import FirestoreRepo
-
-        repo = FirestoreRepo(
-            firestore.Client(project="demo-onolys", credentials=AnonymousCredentials()), blobs
-        )
+    repo = repo_factory(blobs)
     spy(repo)
     stt, ev = FakeStt(), FakeEvaluation()
     app = create_app(
@@ -742,22 +728,15 @@ async def test_failed_run_persists_completed_call_metrics(env):
 
 def raw_doc(env, path, mutate):
     """Corrupt storage without loading a model, including actual missing fields."""
-    if isinstance(env.repo, FakeRepo):
-        updated = mutate(env.repo._get(path))
-        if updated is None:
-            env.repo._docs.pop(path, None)
-        else:
-            env.repo._put(path, updated)
+    parts = path.split("/")
+    ref = env.repo._top(*parts[:2])
+    for collection, ident in zip(parts[2::2], parts[3::2], strict=True):
+        ref = ref.collection(collection).document(ident)
+    updated = mutate(ref.get().to_dict())
+    if updated is None:
+        ref.delete()
     else:
-        parts = path.split("/")
-        ref = env.repo._top(*parts[:2])
-        for collection, ident in zip(parts[2::2], parts[3::2], strict=True):
-            ref = ref.collection(collection).document(ident)
-        updated = mutate(ref.get().to_dict())
-        if updated is None:
-            ref.delete()
-        else:
-            ref.set(updated)
+        ref.set(updated)
 
 
 @pytest.mark.parametrize("fault", [

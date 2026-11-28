@@ -13,7 +13,6 @@ from audio_helpers import MAGIC, StubTools
 from cards import valid_card
 
 from onolys_api.app import create_app
-from onolys_api.repo.fake import FakeRepo
 
 pytestmark = pytest.mark.integration
 CARD = valid_card()
@@ -72,7 +71,7 @@ class Flow:
 
 
 @pytest.fixture
-async def flow(settings, blobs, tmp_path):
+async def flow(settings, blobs, tmp_path, *, repo_factory):
     routes = tmp_path / "routes.yaml"
     routes.write_text(ROUTES)
     (tmp_path / "stt_providers.yaml").write_text(
@@ -80,7 +79,7 @@ async def flow(settings, blobs, tmp_path):
     )
     app = create_app(
         replace(settings, extra_presets=("fast",), routes_file=str(routes), adapters="stub"),
-        repo=FakeRepo(blobs),
+        repo=repo_factory(blobs),
         blobs=blobs,
         audio_tools=StubTools(),
     )
@@ -155,7 +154,7 @@ async def test_list_shows_done_failed_and_inflight(flow):
     assert by_id[inflight]["error_code"] is None
 
 
-async def test_combined_staging_auto_runs_stub_flow_to_report(blobs, tmp_path, monkeypatch):
+async def test_combined_staging_auto_runs_stub_flow_to_report(blobs, tmp_path, monkeypatch, *, repo_factory):
     """PR preview config: ENV=staging, combined, stub adapters, no WORKER_URL/TASKS_SA. Nothing calls
     drain(): the auto queue must carry a session to report_ready."""
     import asyncio
@@ -177,7 +176,7 @@ async def test_combined_staging_auto_runs_stub_flow_to_report(blobs, tmp_path, m
 
     s = Settings(env="staging", service_mode="combined", auth_mode="idp", adapters="stub",
                  auth_project="onolys", gcp_project="onolys", routes_file=str(routes), extra_presets=("fast",))  # fmt: skip
-    app = create_app(s, repo=FakeRepo(blobs), blobs=blobs, audio_tools=StubTools(),
+    app = create_app(s, repo=repo_factory(blobs), blobs=blobs, audio_tools=StubTools(),
                      token_verifier=Verifier())  # fmt: skip
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c:
         f = Flow(app, c)

@@ -36,13 +36,13 @@ async def test_cors_allows_the_client_version_header(client):
     assert "x-client-version" in r.headers["access-control-allow-headers"].lower()
 
 
-def test_combined_has_queue_api_does_not(settings):
+def test_combined_has_queue_api_does_not(settings, repo_factory, blobs):
     from dataclasses import replace
 
     from onolys_api.app import create_app
 
-    assert create_app(settings).state.queue is not None
-    assert not hasattr(create_app(replace(settings, service_mode="api")).state, "queue")
+    assert create_app(settings, repo=repo_factory(blobs), blobs=blobs).state.queue is not None
+    assert not hasattr(create_app(replace(settings, service_mode="api"), repo=repo_factory(blobs), blobs=blobs).state, "queue")
 
 
 H = {"Authorization": "Bearer test:u-hardening"}
@@ -96,17 +96,16 @@ async def test_local_cors_allows_the_fake_blob_upload_headers(client):
     assert r.status_code == 200
 
 
-async def test_deployed_cors_does_not_allow_the_upload_headers(settings, blobs):
+async def test_deployed_cors_does_not_allow_the_upload_headers(settings, blobs, *, repo_factory):
     """The extra header is dev-only: GCS answers its own preflight; the API never needs it."""
     from dataclasses import replace
 
     import httpx
 
     from onolys_api.app import create_app
-    from onolys_api.repo.fake import FakeRepo
 
     s = replace(settings, env="staging", auth_mode="firebase", uid_hmac_key="k", auth_project="p")
-    app = create_app(s, repo=FakeRepo(blobs), blobs=blobs)
+    app = create_app(s, repo=repo_factory(blobs), blobs=blobs)
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c:
         r = await c.options("/v1/healthz", headers=UPLOAD_PREFLIGHT)
     assert r.status_code == 400

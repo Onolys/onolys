@@ -26,7 +26,6 @@ from onolys_api.jobs.worker import (
     TaskRunner,
 )
 from onolys_api.repo.base import NotFoundError
-from onolys_api.repo.fake import FakeRepo
 from onolys_api.repo.limits import LimitDefaults
 from onolys_api.repo.models import SessionDoc, SessionStatusDoc
 
@@ -42,8 +41,8 @@ def cancel(repo, uid, sid):
 # ---- ensure_active / runner ----
 
 
-def _unit_repo(blobs, state="validating"):
-    repo = FakeRepo(blobs)
+def _unit_repo(blobs, state="validating", *, repo_factory):
+    repo = repo_factory(blobs)
     now = datetime.now(UTC)
     repo.create_session(
         UID, SID, SessionDoc(uid=UID, state=state, created_at=now, updated_at=now),
@@ -52,8 +51,8 @@ def _unit_repo(blobs, state="validating"):
     return repo
 
 
-def test_ensure_active_raises_cancelled_and_purges_nothing(blobs):
-    repo = _unit_repo(blobs)
+def test_ensure_active_raises_cancelled_and_purges_nothing(blobs, *, repo_factory):
+    repo = _unit_repo(blobs, repo_factory=repo_factory)
     blobs.put_bytes(f"{UID}/{SID}/audio/original.wav", b"x")
     blobs.put_bytes(f"uploads/{UID}/{SID}/u1", b"y")
     cancel(repo, UID, SID)
@@ -64,8 +63,8 @@ def test_ensure_active_raises_cancelled_and_purges_nothing(blobs):
     )
 
 
-def test_ensure_active_deleting_still_purges(blobs):
-    repo = _unit_repo(blobs)
+def test_ensure_active_deleting_still_purges(blobs, *, repo_factory):
+    repo = _unit_repo(blobs, repo_factory=repo_factory)
     blobs.put_bytes(f"{UID}/{SID}/audio/original.wav", b"x")
     repo.update_session(UID, SID, {"state": "deleting"})
     with pytest.raises(NotFoundError):
@@ -73,8 +72,8 @@ def test_ensure_active_deleting_still_purges(blobs):
     assert not blobs.exists(f"{UID}/{SID}/audio/original.wav")
 
 
-def test_ensure_active_live_session_is_silent(blobs):
-    ensure_active(_unit_repo(blobs), blobs, UID, SID)
+def test_ensure_active_live_session_is_silent(blobs, *, repo_factory):
+    ensure_active(_unit_repo(blobs, repo_factory=repo_factory), blobs, UID, SID)
 
 
 def _runner(repo, fn):
@@ -86,8 +85,8 @@ def _runner(repo, fn):
 P = TaskPayload(kind="validate", uid=UID, sid=SID)
 
 
-def test_runner_cancelled_is_200_cancelled_with_no_failure(blobs):
-    repo = _unit_repo(blobs)
+def test_runner_cancelled_is_200_cancelled_with_no_failure(blobs, *, repo_factory):
+    repo = _unit_repo(blobs, repo_factory=repo_factory)
 
     def fn(ctx):
         cancel(repo, UID, SID)
@@ -99,8 +98,8 @@ def test_runner_cancelled_is_200_cancelled_with_no_failure(blobs):
     assert s.state == "cancelled" and s.error is None and s.steps["validate"].status != "failed"
 
 
-def test_backstop_catch_all_answers_cancelled_not_failed(blobs):
-    repo = _unit_repo(blobs)
+def test_backstop_catch_all_answers_cancelled_not_failed(blobs, *, repo_factory):
+    repo = _unit_repo(blobs, repo_factory=repo_factory)
 
     def fn(ctx):  # e.g. `advance` raising invalid_state after a cancel
         cancel(repo, UID, SID)
@@ -113,8 +112,8 @@ def test_backstop_catch_all_answers_cancelled_not_failed(blobs):
     assert repo.get_status(UID, SID).state == "cancelled"
 
 
-def test_fail_never_overwrites_cancelled(blobs):
-    repo = _unit_repo(blobs)
+def test_fail_never_overwrites_cancelled(blobs, *, repo_factory):
+    repo = _unit_repo(blobs, repo_factory=repo_factory)
 
     def fn(ctx):
         cancel(repo, UID, SID)
@@ -127,8 +126,8 @@ def test_fail_never_overwrites_cancelled(blobs):
     assert repo.get_status(UID, SID).state == "cancelled"
 
 
-def test_retryable_error_after_cancel_answers_cancelled_not_pending(blobs):
-    repo = _unit_repo(blobs)
+def test_retryable_error_after_cancel_answers_cancelled_not_pending(blobs, *, repo_factory):
+    repo = _unit_repo(blobs, repo_factory=repo_factory)
 
     def fn(ctx):
         cancel(repo, UID, SID)
@@ -178,8 +177,8 @@ async def test_cancel_stops_a_run_whose_engine_swallows_callback_errors(env):  #
     assert s.state == "cancelled" and env.repo.list_reports(env.uid, sid) == []
 
 
-def test_stale_check_ignores_cancelled(blobs):
-    repo = _unit_repo(blobs, state="transcribing")
+def test_stale_check_ignores_cancelled(blobs, *, repo_factory):
+    repo = _unit_repo(blobs, state="transcribing", repo_factory=repo_factory)
     cancel(repo, UID, SID)
     s = repo.get_session(UID, SID)
     old = s.model_copy(update={"stage_started_at": datetime(2020, 1, 1, tzinfo=UTC)})
@@ -213,8 +212,8 @@ async def _staged(settings, repo, blobs, tools):
     return app, sid
 
 
-async def test_late_validate_noops_and_keeps_the_upload(settings, blobs):
-    repo = FakeRepo(blobs)
+async def test_late_validate_noops_and_keeps_the_upload(settings, blobs, *, repo_factory):
+    repo = repo_factory(blobs)
     app, sid = await _staged(settings, repo, blobs, StubTools(probe=OK))
     cancel(repo, "alice", sid)
     app.state.queue.drain()
@@ -225,8 +224,8 @@ async def test_late_validate_noops_and_keeps_the_upload(settings, blobs):
     assert repo.list_recordings("alice", sid) == []
 
 
-async def test_cancel_mid_validate_stops_and_keeps_blobs(settings, blobs):
-    repo = FakeRepo(blobs)
+async def test_cancel_mid_validate_stops_and_keeps_blobs(settings, blobs, *, repo_factory):
+    repo = repo_factory(blobs)
     holder = {}
     tools = DeletingTools(lambda: cancel(repo, "alice", holder["sid"]), probe=OK)
     app, sid = await _staged(settings, repo, blobs, tools)
@@ -240,9 +239,9 @@ async def test_cancel_mid_validate_stops_and_keeps_blobs(settings, blobs):
     assert f"{sid}-transcribe" not in app.state.queue.seen  # nothing handed on
 
 
-async def test_cancel_mid_validate_then_failing_file_check_keeps_everything(settings, blobs):
+async def test_cancel_mid_validate_then_failing_file_check_keeps_everything(settings, blobs, *, repo_factory):
     """Cancel lands while ffprobe runs, then the probe fails: no purge, no stub over cancelled."""
-    repo = FakeRepo(blobs)
+    repo = repo_factory(blobs)
     holder = {}
 
     class CancellingBadProbe(StubTools):
@@ -260,10 +259,10 @@ async def test_cancel_mid_validate_then_failing_file_check_keeps_everything(sett
     assert blobs.list_keys(f"uploads/alice/{sid}/")  # audio kept
 
 
-async def test_cancel_racing_the_discard_keeps_the_audio(settings, blobs, monkeypatch):
+async def test_cancel_racing_the_discard_keeps_the_audio(settings, blobs, monkeypatch, *, repo_factory):
     """Cancel commits after fail() decides to discard but before the discard transaction:
     the discard refuses, and the audio must not have been purged (discard runs before purge)."""
-    repo = FakeRepo(blobs)
+    repo = repo_factory(blobs)
     holder = {}
     real = repo.discard_failed_upload
 
@@ -282,9 +281,9 @@ async def test_cancel_racing_the_discard_keeps_the_audio(settings, blobs, monkey
     assert blobs.list_keys(f"uploads/alice/{sid}/")  # audio not purged
 
 
-async def test_cancel_after_blob_writes_in_validate_keeps_them(settings, blobs, monkeypatch):
+async def test_cancel_after_blob_writes_in_validate_keeps_them(settings, blobs, monkeypatch, *, repo_factory):
     """Cancel lands right after the original is moved: ensure_active stops, nothing purged."""
-    repo = FakeRepo(blobs)
+    repo = repo_factory(blobs)
     app, sid = await _staged(settings, repo, blobs, StubTools(probe=OK))
     real = blobs.delete_prefix
 
