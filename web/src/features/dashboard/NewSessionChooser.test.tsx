@@ -2,8 +2,8 @@ import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { mockBackend } from "../../mocks/server";
-import { here, signInTestUser, testService } from "../../test/renderApp";
-import { renderPage } from "../../test/renderPage";
+import { here, signInTestUser, testService } from "tests/helpers/renderApp";
+import { renderPage } from "tests/helpers/renderPage";
 import { NewSessionChooser } from "./NewSessionChooser";
 
 const USER = { email: "rater@clinic.org", verified: true };

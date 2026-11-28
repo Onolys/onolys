@@ -2,7 +2,7 @@ import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { server } from "../../mocks/server";
-import { renderApp } from "../../test/renderApp";
+import { renderApp } from "tests/helpers/renderApp";
 
 afterEach(() => {
   server.events.removeAllListeners();

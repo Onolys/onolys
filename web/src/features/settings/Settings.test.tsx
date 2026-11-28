@@ -2,7 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
-import { renderApp } from "../../test/renderApp";
+import { renderApp } from "tests/helpers/renderApp";
 import { server } from "../../mocks/server";
 
 const USER = { email: "rater@clinic.org", verified: true };

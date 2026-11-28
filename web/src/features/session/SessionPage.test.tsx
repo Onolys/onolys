@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getStatusListener, setStatusListener, type SessionStatusDoc } from "../../api/statusListener";
 import { mockBackend, mockEmitter, server } from "../../mocks/server";
 import { getJob } from "../upload/uploader";
-import { here, renderApp, uidForEmail } from "../../test/renderApp";
+import { here, renderApp, uidForEmail } from "tests/helpers/renderApp";
 
 const EMAIL = "rater@clinic.org";
 const UID = uidForEmail("rater@clinic.org");

@@ -4,7 +4,7 @@ import {
   getStatusListener,
   setStatusListener,
   type SessionStatusDoc,
-} from "./statusListener";
+} from "@/api/statusListener";
 
 const doc = (over: Partial<SessionStatusDoc> = {}): SessionStatusDoc => ({
   uid: "u1",

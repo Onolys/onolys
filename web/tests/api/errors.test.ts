@@ -12,7 +12,7 @@ import {
   cancelErrorMessage,
   messageForCode,
   parseErrorBody,
-} from "./errors";
+} from "@/api/errors";
 
 const body = (status: number, code: string, extra: object = {}) => ({
   schema_version: "0.0.1",

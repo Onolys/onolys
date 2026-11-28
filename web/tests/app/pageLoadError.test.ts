@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { ApiError } from "./api/errors";
-import { pageLoadError } from "./app/pageLoadError";
+import { ApiError } from "@/api/errors";
+import { pageLoadError } from "@/app/pageLoadError";
 
 describe("essential page query failures", () => {
   it("escalates initial network/server errors and preserves API error statuses", () => {

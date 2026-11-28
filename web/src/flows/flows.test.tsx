@@ -10,7 +10,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mockBackend, server } from "../mocks/server";
 import { clickVerificationLink, newTestEmail } from "@onolys/common/auth/testing";
-import { here, renderApp, stubEmailApi, uidForEmail, uidOf } from "../test/renderApp";
+import { here, renderApp, stubEmailApi, uidForEmail, uidOf } from "tests/helpers/renderApp";
 
 const USER = { email: "rater@clinic.org", verified: true };
 /** The mock-backend id of the signed-in user: `u_rater_clinic_org` for the provisioned user, the real one after a sign-up. */

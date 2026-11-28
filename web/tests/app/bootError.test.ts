@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { renderBootError } from "./app/bootError";
+import { renderBootError } from "@/app/bootError";
 
 describe("renderBootError", () => {
   it("shows a fallback with a working reload button", () => {

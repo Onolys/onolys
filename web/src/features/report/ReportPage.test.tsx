@@ -4,7 +4,7 @@ import { http, HttpResponse } from "msw";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { drinkingSampleReport, drinkingSampleTurns } from "./sample";
 import { mockBackend, server } from "../../mocks/server";
-import { here, renderApp, uidForEmail } from "../../test/renderApp";
+import { here, renderApp, uidForEmail } from "tests/helpers/renderApp";
 
 const UID = uidForEmail("rater@clinic.org");
 const USER = { email: "rater@clinic.org", verified: true };

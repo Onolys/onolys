@@ -1,12 +1,12 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { registerJob, getJob } from "../features/upload/uploader";
-import type { UploadJob } from "../features/upload/uploader";
-import { here, renderApp, signInTestUser, testEmail, testService } from "../test/renderApp";
+import { registerJob, getJob } from "@/features/upload/uploader";
+import type { UploadJob } from "@/features/upload/uploader";
+import { here, renderApp, signInTestUser, testEmail, testService } from "../helpers/renderApp";
 
 const crash = vi.hoisted(() => ({ on: false }));
-vi.mock("../features/dashboard/SessionsPage", () => ({
+vi.mock("@/features/dashboard/SessionsPage", () => ({
   SessionsPage: () => {
     if (crash.on) throw new Error("boom");
     return <h1>Sessions</h1>;

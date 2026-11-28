@@ -29,10 +29,10 @@ vi.mock("firebase/firestore", () => ({
   onSnapshot: fs.onSnapshot,
 }));
 
-import { failureView } from "./errors";
-import { createFirestoreStatusListener, resetFirestoreForTests } from "./firestoreListener";
-import type { SessionStatusDoc } from "./statusListener";
-import { detailToDoc } from "../features/session/useSessionStatus";
+import { failureView } from "@/api/errors";
+import { createFirestoreStatusListener, resetFirestoreForTests } from "@/api/firestoreListener";
+import type { SessionStatusDoc } from "@/api/statusListener";
+import { detailToDoc } from "@/features/session/useSessionStatus";
 
 const snap = (data: Record<string, unknown> | null) => ({ exists: () => data !== null, data: () => data });
 const flush = () => new Promise((r) => setTimeout(r, 0));

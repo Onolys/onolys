@@ -2,8 +2,8 @@ import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mockBackend } from "../../mocks/server";
-import { renderApp, uidForEmail } from "../../test/renderApp";
-import { renderPage } from "../../test/renderPage";
+import { renderApp, uidForEmail } from "tests/helpers/renderApp";
+import { renderPage } from "tests/helpers/renderPage";
 import { RatingCard } from "./RatingCard";
 
 const EMAIL = "rater@clinic.org";

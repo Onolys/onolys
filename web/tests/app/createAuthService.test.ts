@@ -1,9 +1,9 @@
 import { EMULATOR_URL, newTestEmail, TEST_PASSWORD, TEST_PROJECT_ID } from "@onolys/common/auth/testing";
 import { http, HttpResponse } from "msw";
 import { afterEach, describe, expect, it } from "vitest";
-import { uidFromToken } from "../mocks/handlers";
-import { server } from "../mocks/server";
-import { createAuthService } from "./createAuthService";
+import { uidFromToken } from "@/mocks/handlers";
+import { server } from "@/mocks/server";
+import { createAuthService } from "@/app/createAuthService";
 
 const ENV = {
   VITE_FIREBASE_API_KEY: "fake-api-key",

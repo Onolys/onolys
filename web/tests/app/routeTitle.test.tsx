@@ -1,7 +1,7 @@
 import { render } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it } from "vitest";
-import { RouteTitle, titleForPath } from "./routeTitle";
+import { RouteTitle, titleForPath } from "@/app/routeTitle";
 
 afterEach(() => {
   document.title = "Onolys";

@@ -5,10 +5,10 @@ import type { EmailApi } from "@onolys/common/auth/firebase";
 import { createTestAuthService, EMULATOR_URL, signOutTestServices, TEST_PASSWORD, TEST_PROJECT_ID } from "@onolys/common/auth/testing";
 import { createMemoryRouter, RouterProvider, type RouteObject } from "react-router";
 import { afterEach, expect, vi } from "vitest";
-import { clearJobs } from "../features/upload/uploader";
-import { uidFromToken } from "../mocks/handlers";
-import { makeQueryClient } from "../app/queryClient";
-import { routes } from "../app/routes";
+import { clearJobs } from "@/features/upload/uploader";
+import { uidFromToken } from "@/mocks/handlers";
+import { makeQueryClient } from "@/app/queryClient";
+import { routes } from "@/app/routes";
 
 export interface RenderOptions {
   /** Defaults to a new emulator-backed service. */

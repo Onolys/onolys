@@ -1,6 +1,6 @@
 import { screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { renderApp } from "../test/renderApp";
+import { renderApp } from "../helpers/renderApp";
 
 const h1 = (name: string) => screen.findByRole("heading", { level: 1, name });
 

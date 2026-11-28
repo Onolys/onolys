@@ -2,8 +2,8 @@ import { screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SessionStatusDoc } from "../../api/statusListener";
 import { mockBackend } from "../../mocks/server";
-import { renderPage } from "../../test/renderPage";
-import { uidForEmail } from "../../test/renderApp";
+import { renderPage } from "tests/helpers/renderPage";
+import { uidForEmail } from "tests/helpers/renderApp";
 import { RatingCardSlot, SpeakerGateSlot } from "./slots";
 
 const UID = uidForEmail("rater@clinic.org");

@@ -4,7 +4,7 @@ import { act } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mockBackend, server } from "../../mocks/server";
-import { here, renderApp, uidForEmail } from "../../test/renderApp";
+import { here, renderApp, uidForEmail } from "tests/helpers/renderApp";
 import { UPLOAD_LIMITS, uidFromToken } from "../../mocks/handlers";
 import { clearJobs, getJob } from "./uploader";
 

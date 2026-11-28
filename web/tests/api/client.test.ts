@@ -1,9 +1,9 @@
 import { http, HttpResponse } from "msw";
 import { describe, expect, it, vi } from "vitest";
-import { server } from "../mocks/server";
-import { createApiClient, unwrap } from "./client";
-import { ApiError } from "./errors";
-import { WEB_VERSION } from "./buildInfo";
+import { server } from "@/mocks/server";
+import { createApiClient, unwrap } from "@/api/client";
+import { ApiError } from "@/api/errors";
+import { WEB_VERSION } from "@/api/buildInfo";
 
 const BASE = "http://localhost/v1";
 

@@ -6,11 +6,11 @@ import { http, HttpResponse } from "msw";
 import { useState } from "react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { describe, expect, it, vi } from "vitest";
-import { server } from "../mocks/server";
-import { makeQueryClient } from "../app/queryClient";
-import { routes } from "../app/routes";
-import { here, renderApp, signInTestUser, testService } from "../test/renderApp";
-import { useApiClient } from "./useApiClient";
+import { server } from "@/mocks/server";
+import { makeQueryClient } from "@/app/queryClient";
+import { routes } from "@/app/routes";
+import { here, renderApp, signInTestUser, testService } from "../helpers/renderApp";
+import { useApiClient } from "@/api/useApiClient";
 
 const USER = { email: "a@clinic.org", verified: true };
 const h1 = (name: string) => screen.findByRole("heading", { level: 1, name });

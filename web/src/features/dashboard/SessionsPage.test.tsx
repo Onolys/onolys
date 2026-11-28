@@ -3,8 +3,8 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { mockBackend, server } from "../../mocks/server";
-import { here, uidForEmail } from "../../test/renderApp";
-import { renderPage } from "../../test/renderPage";
+import { here, uidForEmail } from "tests/helpers/renderApp";
+import { renderPage } from "tests/helpers/renderPage";
 import { DASHBOARD_POLL_MS, sessionsRefetchInterval } from "./chips";
 import { SessionsPage } from "./SessionsPage";
 

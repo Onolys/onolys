@@ -3,8 +3,8 @@ import { cleanup } from "@testing-library/react";
 import { EMULATOR_URL } from "@onolys/common/auth/testing";
 import { HttpNetworkFrame } from "msw/experimental";
 import { afterAll, afterEach, beforeAll, vi } from "vitest";
-import { setStatusListener } from "../api/statusListener";
-import { mockBackend, mockEmitter, server } from "../mocks/server";
+import { setStatusListener } from "@/api/statusListener";
+import { mockBackend, mockEmitter, server } from "@/mocks/server";
 
 // jsdom lacks the modal <dialog> API and scrollIntoView: minimal stand-ins.
 if (
