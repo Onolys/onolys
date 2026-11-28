@@ -69,8 +69,8 @@ export default defineConfig(({ mode }) => ({
     globals: false,
     include: [
       "tests/**/*.test.{ts,tsx}",
-      // Temporary until the feature, flow and mock tests move in the next batches.
-      "src/{features,flows,mocks}/**/*.test.{ts,tsx}",
+      // Temporary until the flow test moves in the next task.
+      "src/flows/**/*.test.{ts,tsx}",
     ],
     // Playwright keeps its current path until the e2e move.
     exclude: [...configDefaults.exclude, "tests/e2e/**", "e2e_review/**"],
