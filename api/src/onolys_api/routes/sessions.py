@@ -30,12 +30,12 @@ from onolys_api.data.models import (
 )
 from onolys_api.data.paths import original_key, staging_key
 from onolys_api.errors import ApiError, ErrorResponse
-from onolys_api.jobs.delete import delete_session_data
 from onolys_api.jobs.queue import TaskPayload
 from onolys_api.presets import UnknownPreset
 from onolys_api.repo.base import NotFoundError
 from onolys_api.routes.ids import ResourceId
 from onolys_api.routes.runs import RunRequest, begin_run
+from onolys_api.sessions.deletion import delete_session_data
 from onolys_api.sessions.state import (
     advance,
     check_transition,

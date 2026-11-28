@@ -36,7 +36,6 @@ from onolys_api.adapters.validated import evaluate_validated
 from onolys_api.constants import RUN_START_PROGRESS, STAGE_WEIGHTS, STAGES, TRANSCRIPT_ID
 from onolys_api.data import paths
 from onolys_api.data.models import ReportDoc, transcript_sha256, utcnow
-from onolys_api.jobs.alive import ensure_active
 from onolys_api.jobs.queue import MAX_ATTEMPTS
 from onolys_api.jobs.worker import (
     Cancelled,
@@ -46,6 +45,7 @@ from onolys_api.jobs.worker import (
     TaskError,
 )
 from onolys_api.repo.base import NotFoundError
+from onolys_api.sessions.lifecycle import ensure_active
 from onolys_api.sessions.state import advance, stage_fields, transition_plan
 from onolys_api.storage.base import BlobNotFoundError, BlobStore
 from onolys_api.transcription.transcribe import _run as run_coro

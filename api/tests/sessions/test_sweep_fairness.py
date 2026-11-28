@@ -98,7 +98,7 @@ def test_legacy_or_invalid_checkpoint_restarts_scan(pair, settings, checkpoint):
 def test_active_scan_ignores_unrelated_account_metadata(pair, settings):
     from onolys_api.constants import USERS_COLLECTION
     from onolys_api.data.paths import document
-    from onolys_api.sessions.sweep import list_uids_with_active_runs
+    from onolys_api.sessions.sweep_scan import list_uids_with_active_runs
 
     first, second = pair
     reserve(first, settings, "a")

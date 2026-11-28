@@ -6,7 +6,7 @@ A passing upload moves to `{uid}/{sid}/audio/original.{ext}`, is transcoded to
 `canonical.flac` (16 kHz mono), the staged object is deleted, the recording doc is written,
 and `transcribe` is enqueued. A file-check failure (`audio_unreadable`,
 `audio_too_large`, `unsupported_audio`, `audio_too_long`, `interview_too_long`) is an UPLOAD
-failure, the one case that deletes user data: `purge()` removes every object of the session's
+failure, the one case that deletes user data: `discard_upload_data()` removes the session's
 audio, `repo.discard_failed_upload` deletes the session doc and its subcollections and leaves a
 data-free status stub (state `upload_failed`, the public code, 7 days). Nothing was counted.
 Every other failure, here or in a later step, keeps the user's data.
@@ -43,7 +43,6 @@ from onolys_api.constants import (
 from onolys_api.data import paths
 from onolys_api.data.models import ClientInfo, InterviewDoc, RecordingDoc
 from onolys_api.data.paths import canonical_key, original_key, staging_key
-from onolys_api.jobs.alive import ensure_active as _ensure_active
 from onolys_api.jobs.queue import TaskPayload
 from onolys_api.jobs.worker import (
     Cancelled,
@@ -53,6 +52,8 @@ from onolys_api.jobs.worker import (
     UploadFailedError,
 )
 from onolys_api.repo.base import ConflictError, NotFoundError
+from onolys_api.sessions.deletion import discard_upload_data
+from onolys_api.sessions.lifecycle import ensure_active as _ensure_active
 from onolys_api.sessions.state import advance
 from onolys_api.storage.base import BlobNotFoundError, BlobStore
 
@@ -129,12 +130,6 @@ def make_validate_handler(
     """
     cfg = settings or Settings()
 
-    def purge(uid: str, sid: str) -> None:
-        """Delete the staged and stored audio. ONLY for a file-check failure, the single
-        exception to "failures never delete user data"."""
-        blobs.delete_prefix(paths.upload_prefix(uid, sid))
-        blobs.delete_prefix(paths.audio_prefix(uid, sid))
-
     def ensure_active(ctx: TaskContext) -> None:
         _ensure_active(ctx.repo, blobs, ctx.uid, ctx.sid)
 
@@ -143,8 +138,7 @@ def make_validate_handler(
         try:
             # The transactional discard refuses `cancelled`; purge only after it succeeds, so a
             # cancel racing this failure keeps the audio.
-            ctx.repo.discard_failed_upload(ctx.uid, ctx.sid, code)
-            purge(ctx.uid, ctx.sid)
+            discard_upload_data(ctx.repo, blobs, ctx.uid, ctx.sid, code)
         except ConflictError:  # cancelled: keep everything
             raise Cancelled() from None
         return UploadFailedError(code)

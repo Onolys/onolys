@@ -2,7 +2,7 @@
 
 One transaction wins. Run wins: cancel then reports the run's `counted` and releases the slot.
 Cancel wins: the run start returns `not_ready` and nothing is reserved. The poll-vs-cancel race
-is covered by `test_cancel_workers.py` (`test_cancel_mid_poll_*`, `test_backstop_*`).
+is covered by `sessions/test_alive.py` (`test_cancel_mid_poll_*`, `test_backstop_*`).
 
 Runs against the isolated local Firestore emulator.
 """

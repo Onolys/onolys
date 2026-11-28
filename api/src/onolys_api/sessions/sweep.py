@@ -8,8 +8,7 @@ users share a persisted checkpoint across worker instances.
 import logging
 from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta
-
-from google.cloud import firestore
+from typing import Any
 
 from onolys_api import constants as c
 from onolys_api import logs
@@ -32,11 +31,13 @@ from onolys_api.constants import (
     UPLOAD_URL_TTL_S,
 )
 from onolys_api.data import paths
-from onolys_api.data.models import SessionDoc, SessionError, UserDoc
-from onolys_api.data.store import Db, in_transaction, query_unowned
-from onolys_api.jobs.delete import delete_session_data
+from onolys_api.data.models import SessionDoc, SessionError, error_status_fields, utcnow
+from onolys_api.data.store import Db, in_transaction, owned
+from onolys_api.data.store import uid_query as _uid_query
 from onolys_api.repo.base import NotFoundError, Repo
+from onolys_api.sessions.deletion import delete_session_data
 from onolys_api.storage.base import BlobStore
+from onolys_api.usage import charge as usage_charge
 
 
 def _cutoff(s: SessionDoc, now: datetime, settings: Settings) -> datetime:
@@ -95,63 +96,6 @@ def settle_if_stale(repo: Repo, s: SessionDoc, now: datetime, settings: Settings
         logs.failed("session_stale", session_id=s.id, step=step, error_code=code,
                     exc_class="StaleSession")  # fmt: skip
     return repo.get_session(s.uid, s.id)
-
-
-def active_cursor(data: dict) -> tuple[int, str] | None:
-    """An absent or legacy/malformed checkpoint restarts the bounded scan safely."""
-    count, uid = data.get("active_runs"), data.get("uid")
-    if type(count) is int and count > 0 and isinstance(uid, str) and uid and "/" not in uid:
-        return count, uid
-    return None
-
-
-def list_sessions_stuck(db: Db, state: str, before: datetime, limit: int) -> list[SessionDoc]:
-    return query_unowned(
-        db,
-        paths.collection(c.SESSIONS_COLLECTION),
-        SessionDoc,
-        where=(("state", "==", state), ("stage_started_at", "<", before)),
-        order=(("stage_started_at", firestore.Query.ASCENDING),),
-        limit=limit,
-    ).items
-
-
-def list_uids_with_active_runs(db: Db, limit: int) -> list[str]:
-    """Rotate a bounded user page, retaining its full sort key after repair or deletion."""
-    if limit <= 0:
-        return []
-    checkpoint = db.client.document(paths.active_scan())
-
-    def txn_fn(txn) -> list[str]:
-        cursor = active_cursor(checkpoint.get(transaction=txn).to_dict() or {})
-        after = None
-        if cursor is not None:
-            count, uid = cursor
-            after = {
-                "active_runs": count,
-                "__name__": db.client.document(paths.document(c.USERS_COLLECTION, uid)),
-            }
-        options = dict(
-            where=(("active_runs", ">", 0),),
-            order=(
-                ("active_runs", firestore.Query.ASCENDING),
-                ("__name__", firestore.Query.ASCENDING),
-            ),
-            limit=limit,
-            projection=("active_runs",),
-            transaction=txn,
-        )
-        page = query_unowned(
-            db, paths.collection(c.USERS_COLLECTION), UserDoc, cursor=after, **options
-        ).items
-        if not page and cursor is not None:
-            page = query_unowned(db, paths.collection(c.USERS_COLLECTION), UserDoc, **options).items
-        if page:
-            last = page[-1]
-            txn.set(checkpoint, {"active_runs": last.active_runs, "uid": last.id})
-        return [user.id for user in page]
-
-    return in_transaction(db, txn_fn)
 
 
 @dataclass(frozen=True)
@@ -227,3 +171,112 @@ def run_sweep(
     )
     logs.emit("sweep_done", **result.as_dict())
     return result
+
+
+def fail_stale_session(
+    db: Db,
+    uid: str,
+    sid: str,
+    state: str,
+    before: datetime,
+    error: SessionError | None,
+    to: str = "failed",
+    release_runs: bool = False,
+) -> bool:
+    sref = db.client.document(paths.session(sid))
+    stref = db.client.document(paths.document(c.SESSION_STATUS_COLLECTION, sid))
+    user_ref = db.client.document(paths.document(c.USERS_COLLECTION, uid))
+
+    def txn_fn(txn) -> bool:
+        snap = owned(sref, uid, transaction=txn)
+        sess = snap.to_dict() or {}
+        started = sess.get("stage_started_at") or sess["updated_at"]
+        if sess.get("state") != state or started >= before:
+            return False
+        owned(stref, uid, missing_ok=True, transaction=txn)
+        now = utcnow()
+        # all reads before any write: the unreleased runs, the user, each run's cap day
+        runs: list[tuple[Any, dict, Any, dict]] = []
+        user: dict[str, Any] = {}
+        if release_runs:
+            user = user_ref.get(transaction=txn).to_dict() or {}
+            days: dict[str, tuple[Any, dict]] = {}
+            for rs in db.client.collection(paths.child_collection(sid, c.RUNS_COLLECTION)).stream(
+                transaction=txn
+            ):
+                rd = rs.to_dict() or {}
+                if rd.get("released"):
+                    continue
+                key = rd.get("cap_date")
+                if key and key not in days:
+                    dref = db.client.document(paths.usage(uid, key))
+                    days[key] = (dref, dref.get(transaction=txn).to_dict() or {})
+                dref, day = days.get(key, (None, {}))
+                runs.append((rs.reference, rd, dref, day))
+        for rref, rd, dref, day in runs:
+            if rd.get("status") not in ("done", "failed"):
+                txn.update(rref, {"status": "failed", "ended": now, "error": "run_failed"})
+            refund = rd.get("status") != "done"  # a crash refunds; a finished run keeps it
+            if usage_charge.release_run_in_transaction(
+                txn, rref, rd, user_ref, user, dref, day, refund
+            ):
+                if dref is not None:  # keep the shared docs current for the next run
+                    user["active_runs"] = max(0, user.get("active_runs", 0) - 1)
+                    if refund and rd.get("counted", True):
+                        f = c.KIND_FIELD["eval"]
+                        day[f] = max(0, day.get(f, 0) - rd.get("units", 1))
+        fields: dict[str, Any] = {"state": to, "error": error.model_dump() if error else None,
+                                  "updated_at": now}  # fmt: skip
+        if error and error.step and error.step in (sess.get("steps") or {}):
+            fields[f"steps.{error.step}.status"] = "failed"
+            fields[f"steps.{error.step}.ended"] = now
+            fields[f"steps.{error.step}.error"] = error.code
+        txn.update(sref, fields)
+        txn.set(
+            stref,
+            {
+                "state": to,
+                **error_status_fields(error, sess.get("retry_count", 0)),
+                "uid": uid,
+                "updated_at": now,
+            },  # fmt: skip
+            merge=True,
+        )
+        return True
+
+    return in_transaction(db, txn_fn)
+
+
+def reconcile_active_runs(db: Db, uid: str) -> int:
+    user_ref = db.client.document(paths.document(c.USERS_COLLECTION, uid))
+
+    def txn_fn(txn) -> int:
+        user = user_ref.get(transaction=txn).to_dict() or {}
+        held = user.get("active_runs", 0)
+        if held <= 0:
+            return 0
+        mine = _uid_query(db.client.collection_group(c.RUNS_COLLECTION), uid)
+        mine = mine.stream(transaction=txn)
+        open_runs = [(rs.reference, rs.to_dict() or {}) for rs in mine]
+        open_runs = [(ref, d) for ref, d in open_runs if not d.get("released")]
+        states = {}
+        for ref, _ in open_runs:
+            parent = ref.parent.parent  # sessions/{sid}
+            if parent.id not in states:
+                states[parent.id] = (parent.get(transaction=txn).to_dict() or {}).get("state")
+        live, leaked = 0, []
+        for ref, d in open_runs:
+            state = states[ref.parent.parent.id]
+            if state == "deleting" or (
+                state == "running" and d.get("status") in ("pending", "running")
+            ):
+                live += 1  # a delete in progress releases its own runs
+            else:
+                leaked.append((ref, d))
+        for ref, d in leaked:
+            txn.update(ref, {"released": True, "unit_kept": d.get("counted", True)})
+        if held > live:
+            txn.set(user_ref, {"active_runs": live}, merge=True)
+        return max(0, held - live)
+
+    return in_transaction(db, txn_fn)

@@ -7,20 +7,16 @@ file so no function queries without one of the helpers.
 """
 
 import os
-import uuid
 from collections.abc import Callable
 from datetime import datetime
 from typing import Any, Literal
 
-from google.api_core.exceptions import NotFound as GoogleNotFound
 from google.cloud import firestore
 from google.cloud.firestore_v1 import FieldFilter
 from onolys_engine import Transcript
 
 from onolys_api import constants as c
-from onolys_api import logs
 from onolys_api.config import Settings
-from onolys_api.data import blobs as blob_data
 from onolys_api.data import docs as doc_data
 from onolys_api.data import paths
 from onolys_api.data.models import (
@@ -43,11 +39,9 @@ from onolys_api.data.models import (
     error_status_fields,
     interview_refundable,
     retry_allowed,
-    upload_failed_stub,
     utcnow,
 )
 from onolys_api.data.store import Db, in_transaction
-from onolys_api.data.store import load as _load
 from onolys_api.data.store import owned as _owned
 from onolys_api.data.store import uid_query as _uid_query
 from onolys_api.repo.base import (
@@ -62,6 +56,9 @@ from onolys_api.repo.base import (
     StartOutcome,
     decide_claim,
 )
+from onolys_api.sessions import deletion as session_deletion
+from onolys_api.sessions import lifecycle as session_lifecycle
+from onolys_api.sessions import sweep as session_sweep
 from onolys_api.sessions.state import entry_fields
 from onolys_api.storage.base import BlobStore
 from onolys_api.usage import charge as usage_charge
@@ -69,7 +66,6 @@ from onolys_api.usage.limits import (
     Kind,
     LimitDefaults,
     ReserveUsageOutcome,
-    decide_cancel,
     decide_reserve,
     decide_start,
 )
@@ -117,10 +113,6 @@ class FirestoreRepo:
 
     def _session_ref(self, uid: str, sid: str):
         return self._owned_session(uid, sid)[0]
-
-    def _drop_pointer(self, pointer) -> None:
-        if pointer is not None:
-            self._blobs.delete(pointer.key)
 
     # ---- users ----
 
@@ -184,137 +176,20 @@ class FirestoreRepo:
     def transition_session(
         self, uid: str, sid: str, plan: SessionPlan, children: tuple[ChildWrite, ...] = ()
     ) -> None:
-        sref, _ = self._owned_session(uid, sid)
-        stref = self._top(c.SESSION_STATUS_COLLECTION, sid)
-        refs = []
-        for rel, data, exclusive in children:
-            coll, doc_id = rel.split("/")
-            refs.append((self._child(sref, coll, doc_id), data, exclusive))
-
-        def txn_fn(txn) -> None:
-            snap = sref.get(transaction=txn)
-            stsnap = stref.get(transaction=txn)
-            if (
-                not snap.exists
-                or not stsnap.exists
-                or (snap.to_dict() or {}).get("uid") != uid
-                or (stsnap.to_dict() or {}).get("uid") != uid
-            ):
-                raise NotFoundError()
-            for ref, _, exclusive in refs:
-                if exclusive and ref.get(transaction=txn).exists:
-                    raise ConflictError()
-            result = plan(_load(SessionDoc, snap), _load(SessionStatusDoc, stsnap))
-            if result is None:
-                return
-            s_fields, st_fields = result
-            now = utcnow()
-            txn.update(sref, {**s_fields, "updated_at": now})
-            txn.set(stref, {**st_fields, "uid": uid, "updated_at": now}, merge=True)
-            for ref, data, _ in refs:
-                txn.set(ref, data)
-
-        in_transaction(self._client, txn_fn)
-
-    def _report_versions(self, uid: str, sid: str, txn) -> list[int]:
-        """Versions of the session's reports, read inside `txn` (uid-scoped via the session ref)."""
-        coll = self._children(self._session_ref(uid, sid), c.REPORTS_COLLECTION)
-        return [(s.to_dict() or {}).get("version", 0) for s in coll.stream(transaction=txn)]
+        return session_lifecycle.transition_session(self._db, uid, sid, plan, children)
 
     def publish_report(
         self, uid: str, sid: str, run_id: str, doc: ReportDoc, run_fields: dict[str, Any],
         plan_for: Callable[[int], SessionPlan], date: str | None,
     ) -> ReportDoc | None:  # fmt: skip
-        sref, _ = self._owned_session(uid, sid)
-        stref = self._top(c.SESSION_STATUS_COLLECTION, sid)
-        rep_ref = self._child(sref, c.REPORTS_COLLECTION, run_id)
-        run_ref = self._child(sref, c.RUNS_COLLECTION, run_id)
-        user_ref = self._top(c.USERS_COLLECTION, uid)
-        pointer = blob_data.pack(
-            self._blobs,
-            paths.report_key(uid, sid, f"{run_id}-{uuid.uuid4().hex[:8]}"),
-            doc.report or {},
-        )  # a unique key: a duplicate publish must not overwrite a committed report's blob
-        stored = doc.model_copy(
-            update={"report": None if pointer else doc.report, "pointer": pointer}
+        return session_lifecycle.publish_report(
+            self._db, uid, sid, run_id, doc, run_fields, plan_for, date
         )
-
-        def txn_fn(txn) -> ReportDoc | None:
-            snap = sref.get(transaction=txn)
-            stsnap = stref.get(transaction=txn)
-            sess = snap.to_dict() or {}
-            if not snap.exists or not stsnap.exists or sess.get("uid") != uid:
-                raise NotFoundError()
-            rep_snap = rep_ref.get(transaction=txn)
-            if rep_snap.exists:  # already published (redelivery): nothing to write
-                return _load(ReportDoc, rep_snap)
-            if sess.get("state") == "deleting":
-                raise NotFoundError()
-            run_snap = run_ref.get(transaction=txn)
-            if sess.get("state") != "running" or not run_snap.exists:
-                return None  # cancelled / failed under the run: publish nothing
-            run = run_snap.to_dict() or {}
-            versions = self._report_versions(uid, sid, txn)
-            day_key = run.get("cap_date") or date
-            user = user_ref.get(transaction=txn).to_dict() or {}
-            day_ref = self._client.document(paths.usage(uid, day_key)) if day_key else None
-            day = (day_ref.get(transaction=txn).to_dict() or {}) if day_ref else {}
-            version = max(versions, default=0) + 1
-            s_fields, st_fields = plan_for(version)(
-                _load(SessionDoc, snap), _load(SessionStatusDoc, stsnap)
-            )
-            now = utcnow()
-            final = stored.model_copy(update={"version": version})
-            txn.set(rep_ref, final.to_store())
-            usage_charge.release_run_in_transaction(
-                txn, run_ref, run, user_ref, user, day_ref, day, False
-            )
-            txn.update(run_ref, run_fields)
-            txn.update(sref, {**s_fields, "updated_at": now})
-            txn.set(stref, {**st_fields, "uid": uid, "updated_at": now}, merge=True)
-            return final.model_copy(update={"id": run_id})
-
-        try:
-            out = in_transaction(self._client, txn_fn)
-        except NotFoundError:
-            self._drop_pointer(pointer)
-            raise
-        if out is None or out.pointer != pointer:
-            self._drop_pointer(pointer)  # not published (or someone else's report won)
-        return out
 
     def confirm_speaker(
         self, uid: str, sid: str, clinician: str, states: tuple[str, ...]
     ) -> Literal["written", "same", "conflict"]:
-        """Select once in `states`, or accept an identical retry without writing.
-
-        Terminal failure/cancellation/deletion precedes idempotency. All checks and writes
-        share a transaction so concurrent selections cannot overwrite the chosen speaker.
-        """
-        # Read inside the txn only: a plain read can abort.
-        sref = self._top(c.SESSIONS_COLLECTION, sid)
-        stref = self._top(c.SESSION_STATUS_COLLECTION, sid)
-
-        def txn_fn(txn) -> Literal["written", "same", "conflict"]:
-            snap = sref.get(transaction=txn)
-            cur = snap.to_dict() or {}
-            if not snap.exists or cur.get("uid") != uid:
-                raise NotFoundError()
-            if cur.get("state") in ("failed", "cancelled", "deleting"):
-                return "conflict"
-            if cur.get("speaker_confirmed"):
-                return "same" if cur.get("clinician_speaker") == clinician else "conflict"
-            if cur.get("state") not in states:
-                return "conflict"
-            now = utcnow()
-            txn.update(
-                sref,
-                {"clinician_speaker": clinician, "speaker_confirmed": True, "updated_at": now},
-            )
-            txn.set(stref, {"speaker_confirmed": True, "uid": uid, "updated_at": now}, merge=True)
-            return "written"
-
-        return in_transaction(self._client, txn_fn)
+        return session_lifecycle.confirm_speaker(self._db, uid, sid, clinician, states)
 
     def list_sessions(
         self, uid: str, limit: int = 20, cursor: str | None = None
@@ -331,109 +206,20 @@ class FirestoreRepo:
         to: str = "failed",
         release_runs: bool = False,
     ) -> bool:
-        sref, _ = self._owned_session(uid, sid)
-        stref = self._top(c.SESSION_STATUS_COLLECTION, sid)
-        user_ref = self._top(c.USERS_COLLECTION, uid)
-
-        def txn_fn(txn) -> bool:
-            snap = sref.get(transaction=txn)
-            sess = snap.to_dict() or {}
-            if sess.get("uid") != uid:
-                raise NotFoundError()
-            started = sess.get("stage_started_at") or sess["updated_at"]
-            if sess.get("state") != state or started >= before:
-                return False
-            now = utcnow()
-            # all reads before any write: the unreleased runs, the user, each run's cap day
-            runs: list[tuple[Any, dict, Any, dict]] = []
-            user: dict[str, Any] = {}
-            if release_runs:
-                user = user_ref.get(transaction=txn).to_dict() or {}
-                days: dict[str, tuple[Any, dict]] = {}
-                for rs in self._children(sref, c.RUNS_COLLECTION).stream(transaction=txn):
-                    rd = rs.to_dict() or {}
-                    if rd.get("released"):
-                        continue
-                    key = rd.get("cap_date")
-                    if key and key not in days:
-                        dref = self._client.document(paths.usage(uid, key))
-                        days[key] = (dref, dref.get(transaction=txn).to_dict() or {})
-                    dref, day = days.get(key, (None, {}))
-                    runs.append((rs.reference, rd, dref, day))
-            for rref, rd, dref, day in runs:
-                if rd.get("status") not in ("done", "failed"):
-                    txn.update(rref, {"status": "failed", "ended": now, "error": "run_failed"})
-                refund = rd.get("status") != "done"  # a crash refunds; a finished run keeps it
-                if usage_charge.release_run_in_transaction(
-                    txn, rref, rd, user_ref, user, dref, day, refund
-                ):
-                    if dref is not None:  # keep the shared docs current for the next run
-                        user["active_runs"] = max(0, user.get("active_runs", 0) - 1)
-                        if refund and rd.get("counted", True):
-                            f = c.KIND_FIELD["eval"]
-                            day[f] = max(0, day.get(f, 0) - rd.get("units", 1))
-            fields: dict[str, Any] = {"state": to, "error": error.model_dump() if error else None,
-                                      "updated_at": now}  # fmt: skip
-            if error and error.step and error.step in (sess.get("steps") or {}):
-                fields[f"steps.{error.step}.status"] = "failed"
-                fields[f"steps.{error.step}.ended"] = now
-                fields[f"steps.{error.step}.error"] = error.code
-            txn.update(sref, fields)
-            txn.set(
-                stref,
-                {
-                    "state": to,
-                    **error_status_fields(error, sess.get("retry_count", 0)),
-                    "uid": uid,
-                    "updated_at": now,
-                },  # fmt: skip
-                merge=True,
-            )
-            return True
-
-        return in_transaction(self._client, txn_fn)
+        return session_sweep.fail_stale_session(
+            self._db, uid, sid, state, before, error, to, release_runs
+        )
 
     def reconcile_active_runs(self, uid: str) -> int:
-        user_ref = self._top(c.USERS_COLLECTION, uid)
-
-        def txn_fn(txn) -> int:
-            user = user_ref.get(transaction=txn).to_dict() or {}
-            held = user.get("active_runs", 0)
-            if held <= 0:
-                return 0
-            mine = _uid_query(self._client.collection_group(c.RUNS_COLLECTION), uid)
-            mine = mine.stream(transaction=txn)
-            open_runs = [(rs.reference, rs.to_dict() or {}) for rs in mine]
-            open_runs = [(ref, d) for ref, d in open_runs if not d.get("released")]
-            states = {}
-            for ref, _ in open_runs:
-                parent = ref.parent.parent  # sessions/{sid}
-                if parent.id not in states:
-                    states[parent.id] = (parent.get(transaction=txn).to_dict() or {}).get("state")
-            live, leaked = 0, []
-            for ref, d in open_runs:
-                state = states[ref.parent.parent.id]
-                if state == "deleting" or (
-                    state == "running" and d.get("status") in ("pending", "running")
-                ):
-                    live += 1  # a delete in progress releases its own runs
-                else:
-                    leaked.append((ref, d))
-            for ref, d in leaked:
-                txn.update(ref, {"released": True, "unit_kept": d.get("counted", True)})
-            if held > live:
-                txn.set(user_ref, {"active_runs": live}, merge=True)
-            return max(0, held - live)
-
-        return in_transaction(self._client, txn_fn)
+        return session_sweep.reconcile_active_runs(self._db, uid)
 
     def list_sessions_stuck(self, state: str, before: datetime, limit: int) -> list[SessionDoc]:
-        from onolys_api.sessions.sweep import list_sessions_stuck
+        from onolys_api.sessions.sweep_scan import list_sessions_stuck
 
         return list_sessions_stuck(self._db, state, before, limit)
 
     def list_uids_with_active_runs(self, limit: int) -> list[str]:
-        from onolys_api.sessions.sweep import list_uids_with_active_runs
+        from onolys_api.sessions.sweep_scan import list_uids_with_active_runs
 
         return list_uids_with_active_runs(self._db, limit)
 
@@ -441,36 +227,7 @@ class FirestoreRepo:
         return doc_data.delete_session(self._db, uid, sid)
 
     def discard_failed_upload(self, uid: str, sid: str, code: str) -> None:
-        sref, _ = self._owned_session(uid, sid)
-        stref = self._top(c.SESSION_STATUS_COLLECTION, sid)
-
-        def txn_fn(txn) -> None:
-            sess = sref.get(transaction=txn).to_dict() or {}
-            if sess.get("uid") != uid:
-                raise NotFoundError()
-            if sess.get("state") == "deleting":
-                if sess.get("discard_code") is None:
-                    raise NotFoundError()  # the Delete path owns it
-                return  # our own tombstone from an earlier attempt: resume the cleanup
-            if sess.get("state") == "cancelled":
-                raise ConflictError()  # cancel deletes nothing
-            iid = sess.get("interview_id")
-            iref = self._top(c.INTERVIEWS_COLLECTION, iid) if iid else None
-            iv = (iref.get(transaction=txn).to_dict() or {}) if iref is not None else {}
-            now = utcnow()
-            stub = upload_failed_stub(uid, code, now)
-            txn.set(stref, stub.to_store())  # overwrite: no leftover fields
-            # the exclusive tombstone: `deleting` is terminal (cancel -> 404, advance -> 409)
-            txn.update(sref, {"state": "deleting", "discard_code": code, "updated_at": now})
-            if iref is not None and iv.get("uid") == uid and iv.get("session_id") == sid:
-                state = "ended" if iv.get("state") == "uploaded" else iv.get("state")
-                txn.update(iref, {"session_id": None, "state": state})  # the unit links again
-
-        in_transaction(self._client, txn_fn)
-        snap = sref.get()  # cleanup only while OUR tombstone is still there
-        data = snap.to_dict() or {}
-        if snap.exists and data.get("state") == "deleting" and data.get("discard_code") == code:
-            self._client.recursive_delete(sref)  # doc + recordings, runs, ...
+        return session_deletion.discard_failed_upload(self._db, uid, sid, code)
 
     # ---- recordings ----
 
@@ -639,100 +396,10 @@ class FirestoreRepo:
     ) -> bool:
         return usage_charge.release_run_slot(self._db, uid, sid, run_id, refund, date)
 
-    def _unreleased_run(self, uid: str, sid: str, txn):
-        """First unreleased run, read inside `txn`; uid-scoped via the owned session ref."""
-        runs = self._children(self._session_ref(uid, sid), c.RUNS_COLLECTION)
-        for rs in runs.stream(transaction=txn):
-            rd = rs.to_dict() or {}
-            if not rd.get("released"):
-                return rs.reference, rd
-        return None, None
-
     def cancel_session(
         self, uid: str, sid: str, date: str, defaults: LimitDefaults
     ) -> CancelOutcome:
-        sref = self._session_ref(uid, sid)
-        stref = self._top(c.SESSION_STATUS_COLLECTION, sid)
-        usage_ref = self._client.document(paths.usage(uid, date))
-        user_ref = self._top(c.USERS_COLLECTION, uid)
-        done: dict[str, Any] = {}  # filled by the committing pass; logged after the commit
-
-        def txn_fn(txn) -> CancelOutcome:
-            done.clear()
-            snap = sref.get(transaction=txn)
-            sess = snap.to_dict() or {}
-            if not snap.exists or sess.get("uid") != uid:
-                raise NotFoundError()
-            state = sess.get("state")
-            if state == "deleting":
-                raise NotFoundError()
-            if state == "cancelled":
-                return ("cancelled", bool((sess.get("cancel") or {}).get("counted")))
-            if state not in c.CANCELLABLE_STATES:
-                return ("invalid",)
-            # all reads before any write
-            usage = usage_ref.get(transaction=txn).to_dict() or {}
-            user = user_ref.get(transaction=txn).to_dict() or {}
-            run_ref, run = None, None
-            if state == "running":
-                run_ref, run = self._unreleased_run(uid, sid, txn)
-            run_day = (run.get("cap_date") or date) if run else None
-            run_day_ref = self._client.document(paths.usage(uid, run_day)) if run_day else None
-            run_day_doc = {}
-            if run_day_ref is not None:
-                run_day_doc = (
-                    usage if run_day == date
-                    else (run_day_ref.get(transaction=txn).to_dict() or {})
-                )  # fmt: skip
-            op = ((sess.get("steps") or {}).get("transcribe") or {}).get("stt_operation")
-            charge = decide_cancel(
-                state, bool(op), run.get("counted", True) if run else None,
-                sess.get("interview_id"),
-            )  # fmt: skip
-            now = utcnow()
-            if run is not None and run_ref is not None:
-                if run.get("status") != "done":
-                    txn.update(run_ref, {"status": "failed", "error": "cancelled", "ended": now})
-                usage_charge.release_run_in_transaction(
-                    txn, run_ref, run, user_ref, user, run_day_ref, run_day_doc, False
-                )
-            if charge.units:
-                txn.set(
-                    usage_ref,
-                    {"uid": uid, "date": date, "runs": usage.get("runs", 0) + charge.units},
-                    merge=True,
-                )
-            txn.update(
-                sref,
-                {"state": "cancelled", "updated_at": now, "stage_started_at": now,
-                 "cancel": {"counted": charge.counted, "units": charge.units, "at": now}},
-            )  # fmt: skip
-            txn.set(
-                stref,
-                {
-                    "state": "cancelled",
-                    "counted": charge.counted,
-                    "uid": uid,
-                    "updated_at": now,
-                    "stage_started_at": now,
-                    "progress_next": None,
-                    "stage_expected_s": None,
-                },
-                merge=True,
-            )
-            done.update(
-                from_state=state, counted=charge.counted,
-                run_id=run_ref.id if run_ref is not None else None,
-            )  # fmt: skip
-            return ("cancelled", charge.counted)
-
-        try:
-            outcome = in_transaction(self._client, txn_fn)
-        except GoogleNotFound:
-            raise NotFoundError() from None
-        if done:  # a real transition, not an idempotent repeat
-            logs.emit("session_cancelled", **done)
-        return outcome
+        return session_lifecycle.cancel_session(self._db, uid, sid, date, defaults)
 
     def get_usage_doc(self, uid: str, date: str) -> UsageDoc:
         return doc_data.get_usage_doc(self._db, uid, date)

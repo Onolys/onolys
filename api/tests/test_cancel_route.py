@@ -7,8 +7,8 @@ import uuid
 
 import pytest
 from helpers.auth import emulator_token
+from sessions.test_cancel_session import SEVEN
 from starlette.testclient import TestClient
-from test_cancel_session import SEVEN
 from test_first_run import (
     RecordingQueue,
     make_client,

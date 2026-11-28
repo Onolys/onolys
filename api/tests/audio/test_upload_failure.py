@@ -12,10 +12,10 @@ from helpers.firestore import session_paths
 
 from onolys_api.audio.ffmpeg import ProbeResult
 from onolys_api.audio.rules import MAX_UPLOAD_BYTES
-from onolys_api.jobs.delete import delete_session_data
 from onolys_api.jobs.queue import TaskPayload
 from onolys_api.jobs.worker import HandlerSpec, PermanentError
 from onolys_api.repo.base import NotFoundError
+from onolys_api.sessions.deletion import delete_session_data
 
 pytestmark = pytest.mark.unit
 INFRA = Path(__file__).resolve().parents[3] / "infra/modules/environment/main.tf"

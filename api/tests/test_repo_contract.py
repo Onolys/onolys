@@ -448,7 +448,7 @@ def test_delete_racing_a_big_write_leaves_no_doc_and_no_blob(repo_factory, tmp_p
     repo = repo_factory(blobs)
     uid, sid = seed(repo)
     big = {"x": "y" * (MAX_INLINE_BYTES + 10)}
-    from onolys_api.jobs.delete import delete_session_data
+    from onolys_api.sessions.deletion import delete_session_data
 
     blobs.hook = lambda: delete_session_data(repo, blobs, uid, sid)
     with pytest.raises(NotFoundError):

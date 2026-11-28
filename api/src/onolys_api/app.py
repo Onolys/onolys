@@ -35,8 +35,6 @@ from onolys_api.docs import DESCRIPTION, add_error_responses, make_docs_router
 from onolys_api.email.service import AuthEmailService, make_reset_email_handler
 from onolys_api.errors import ApiError, ErrorDetail, ErrorResponse, error_body
 from onolys_api.factory import build_blobs, build_repo
-from onolys_api.jobs.alive import ensure_active
-from onolys_api.jobs.delete import make_delete_handler
 from onolys_api.jobs.first_run import maybe_start_first_run
 from onolys_api.jobs.interview_sweep import make_interview_sweep_handler
 from onolys_api.jobs.queue import build_queue
@@ -59,6 +57,8 @@ from onolys_api.routes import tasks as task_routes
 from onolys_api.routes import transcript as transcript_routes
 from onolys_api.routes import upload_limits as upload_limits_routes
 from onolys_api.routes import usage as usage_routes
+from onolys_api.sessions.deletion import make_delete_handler
+from onolys_api.sessions.lifecycle import ensure_active
 from onolys_api.sessions.state import advance
 from onolys_api.storage.base import BlobStore
 from onolys_api.storage.local import LOCAL_BLOB_ROUTE, LocalBlobStore

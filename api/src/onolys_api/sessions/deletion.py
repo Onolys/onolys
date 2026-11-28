@@ -15,15 +15,18 @@
    retries and duplicate tasks never add a second line. No tombstone is kept.
 
 An in-flight validate or run task that writes blobs after the delete is covered by
-`jobs.alive.ensure_active` (it removes what it wrote and answers `gone`).
+`sessions.lifecycle.ensure_active` (it removes what it wrote and answers `gone`).
 """
 
 import logging
 
+from onolys_api import constants as c
 from onolys_api import logs
 from onolys_api.data import paths
+from onolys_api.data.models import upload_failed_stub, utcnow
+from onolys_api.data.store import Db, in_transaction, owned
 from onolys_api.jobs.worker import Handler, RetryableError, TaskContext, TaskError
-from onolys_api.repo.base import NotFoundError, Repo
+from onolys_api.repo.base import ConflictError, NotFoundError, Repo
 from onolys_api.sessions.state import advance
 from onolys_api.storage.base import BlobStore
 from onolys_api.usage.charge import release_once
@@ -89,3 +92,42 @@ def make_delete_handler(blobs: BlobStore) -> Handler:
             raise RetryableError("upstream_unavailable") from None
 
     return delete
+
+
+def discard_upload_data(repo: Repo, blobs: BlobStore, uid: str, sid: str, code: str) -> None:
+    """Discard a rejected upload, purging audio only after the tombstone wins a cancel race."""
+    repo.discard_failed_upload(uid, sid, code)
+    blobs.delete_prefix(paths.upload_prefix(uid, sid))
+    blobs.delete_prefix(paths.audio_prefix(uid, sid))
+
+
+def discard_failed_upload(db: Db, uid: str, sid: str, code: str) -> None:
+    sref = db.client.document(paths.session(sid))
+    stref = db.client.document(paths.document(c.SESSION_STATUS_COLLECTION, sid))
+
+    def txn_fn(txn) -> None:
+        sess = owned(sref, uid, transaction=txn).to_dict() or {}
+        if sess.get("state") == "deleting":
+            if sess.get("discard_code") is None:
+                raise NotFoundError()  # the Delete path owns it
+            return  # our own tombstone from an earlier attempt: resume the cleanup
+        if sess.get("state") == "cancelled":
+            raise ConflictError()  # cancel deletes nothing
+        owned(stref, uid, missing_ok=True, transaction=txn)
+        iid = sess.get("interview_id")
+        iref = db.client.document(paths.document(c.INTERVIEWS_COLLECTION, iid)) if iid else None
+        iv = (iref.get(transaction=txn).to_dict() or {}) if iref is not None else {}
+        now = utcnow()
+        stub = upload_failed_stub(uid, code, now)
+        txn.set(stref, stub.to_store())  # overwrite: no leftover fields
+        # the exclusive tombstone: `deleting` is terminal (cancel -> 404, advance -> 409)
+        txn.update(sref, {"state": "deleting", "discard_code": code, "updated_at": now})
+        if iref is not None and iv.get("uid") == uid and iv.get("session_id") == sid:
+            state = "ended" if iv.get("state") == "uploaded" else iv.get("state")
+            txn.update(iref, {"session_id": None, "state": state})  # the unit links again
+
+    in_transaction(db, txn_fn)
+    snap = sref.get()  # cleanup only while OUR tombstone is still there
+    data = snap.to_dict() or {}
+    if snap.exists and data.get("state") == "deleting" and data.get("discard_code") == code:
+        db.client.recursive_delete(sref)  # doc + recordings, runs, ...

@@ -15,8 +15,8 @@ from log_helpers import render
 from onolys_engine import Transcript, TranscriptTurn
 from test_run import BigEval, Env, swap_eval
 
-from onolys_api.jobs.delete import delete_session_data
 from onolys_api.repo.base import NotFoundError
+from onolys_api.sessions.deletion import delete_session_data
 
 pytestmark = pytest.mark.integration
 env = test_run.env  # the emulator stub-flow fixture

@@ -211,7 +211,7 @@ async def test_limit_comes_from_the_provider_config(settings, repo, blobs, tmp_p
 @pytest.mark.parametrize("gone", ["deleting", "removed"])
 async def test_delete_during_validate_leaves_no_audio_blobs(settings, repo, blobs, gone):
     """DELETE lands while validate transcodes: the task must not leave canonical/original."""
-    from onolys_api.jobs.delete import delete_session_data, session_prefixes
+    from onolys_api.sessions.deletion import delete_session_data, session_prefixes
     from onolys_api.sessions.state import advance
 
     def sid_of_only_session() -> str:

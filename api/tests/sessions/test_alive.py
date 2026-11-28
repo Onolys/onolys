@@ -15,7 +15,6 @@ from test_run import env  # noqa: F401  (fixture)
 from onolys_api.app import create_app
 from onolys_api.config import Settings
 from onolys_api.data.models import SessionDoc, SessionStatusDoc
-from onolys_api.jobs.alive import ensure_active
 from onolys_api.jobs.queue import InProcessQueue, TaskPayload
 from onolys_api.jobs.worker import (
     Cancelled,
@@ -25,6 +24,7 @@ from onolys_api.jobs.worker import (
     TaskRunner,
 )
 from onolys_api.repo.base import NotFoundError
+from onolys_api.sessions.lifecycle import ensure_active
 from onolys_api.sessions.sweep import settle_if_stale
 from onolys_api.usage import limits as caps
 from onolys_api.usage.limits import LimitDefaults

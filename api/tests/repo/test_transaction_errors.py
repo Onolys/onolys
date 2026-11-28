@@ -17,15 +17,13 @@ def test_transaction_errors_keep_their_public_meaning(monkeypatch, tmp_path, ope
 
     client = firestore.Client(project="demo-error-mapping", credentials=AnonymousCredentials())
     repo = FirestoreRepo(client, LocalBlobStore(tmp_path))
-    # Ownership was checked before the transaction boundary under test.
-    monkeypatch.setattr(repo, "_session_ref", lambda uid, sid: client.document(f"sessions/{sid}"))
 
     def fail(client, callback):
         raise error
 
     monkeypatch.setattr("onolys_api.usage.charge.owned", lambda *args: None)
     monkeypatch.setattr("onolys_api.usage.charge.in_transaction", fail)
-    monkeypatch.setattr("onolys_api.repo.firestore.in_transaction", fail)
+    monkeypatch.setattr("onolys_api.sessions.lifecycle.in_transaction", fail)
     try:
         with pytest.raises(NotFoundError if isinstance(error, NotFound) else ValueError) as caught:
             if operation == "cancel":
