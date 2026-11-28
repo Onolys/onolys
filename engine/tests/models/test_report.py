@@ -5,7 +5,7 @@ import copy
 import json
 
 import pytest
-from helpers.report_fixtures import API_LOCAL_SCHEMA, REPORT_NAMES, load
+from helpers.report_fixtures import REPORT_NAMES, load
 from helpers.report_fixtures import REPORT_SCHEMA as SCHEMA_PATH
 from jsonschema import Draft202012Validator
 from pydantic import ValidationError
@@ -14,6 +14,7 @@ from onolys_engine.constants import SCHEMA_VERSION
 from onolys_engine.models.report import Report, report_schema, schema_text
 from onolys_engine.models.result import MitiResult
 from onolys_engine.transcript import Transcript
+from onolys_engine.validate import validate_output
 
 pytestmark = pytest.mark.unit
 
@@ -37,6 +38,7 @@ def validator():
 
 def test_three_fixture_reports_validate_in_schema_and_models(validator, report_doc):
     assert list(validator.iter_errors(report_doc)) == []
+    assert validate_output(report_doc, validator.schema) == []
     model = Report.model_validate(report_doc)
     assert json.loads(model.model_dump_json(exclude_none=False)) is not None
 
@@ -93,6 +95,7 @@ def test_malformed_rejected_by_schema_and_models(validator, name):
     doc = copy.deepcopy(load("report_full.json"))
     MUTATIONS[name](doc)
     assert list(validator.iter_errors(doc)), "schema accepted a malformed report"
+    assert validate_output(doc, validator.schema)
     with pytest.raises(ValidationError):
         Report.model_validate(doc)
 
@@ -187,9 +190,3 @@ def test_run_info_entries_are_run_info(report_doc):
 def test_schema_lives_next_to_result_schema():
     assert SCHEMA_PATH.parent == SCHEMA_PATH.parent / "." and SCHEMA_PATH.name == "report.schema.json"
     assert (SCHEMA_PATH.parent / "miti-result.schema.json").is_file()
-
-
-def test_fixture_reports_also_validate_against_the_api_local_schema():
-    validator = Draft202012Validator(json.loads(API_LOCAL_SCHEMA.read_text("utf-8")))
-    for name in REPORT_NAMES:
-        assert list(validator.iter_errors(load(f"{name}.json"))) == [], name

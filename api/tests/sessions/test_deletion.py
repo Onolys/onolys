@@ -9,11 +9,11 @@ import json
 import logging
 
 import pytest
-import test_run
 from helpers.providers import RecordingEvaluation
 from log_helpers import render
 from onolys_engine import Transcript, TranscriptTurn
-from test_run import BigEval, Env, swap_eval
+from pipeline import test_run
+from pipeline.test_run import BigEval, Env, swap_eval
 
 from onolys_api.repo.base import NotFoundError
 from onolys_api.sessions.deletion import delete_session_data

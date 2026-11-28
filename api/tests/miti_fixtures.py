@@ -36,7 +36,7 @@ def patch_engine(monkeypatch, failures=(), tips_failure=None):
     """Make the real adapter's LLM a `FixtureClient` that answers from the fixtures.
 
     `failures` are raised one per coding call first; returns a counter dict (`code`, `tips`)."""
-    from onolys_api.adapters import real
+    from onolys_api.pipeline import engine as real
 
     calls = {"code": 0, "tips": 0}
     pending = list(failures)

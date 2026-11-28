@@ -20,7 +20,6 @@ from pydantic import BaseModel, ConfigDict, Field
 from onolys_api import constants as c
 from onolys_api import logs
 from onolys_api.auth.deps import AuthUser, current_user
-from onolys_api.coded_span import validate_coded_input
 from onolys_api.constants import RUN_START_PROGRESS
 from onolys_api.data.models import (
     OutputValidation,
@@ -31,7 +30,8 @@ from onolys_api.data.models import (
     SttInfo,
 )
 from onolys_api.errors import ApiError, ErrorResponse
-from onolys_api.presets import UnknownPreset
+from onolys_api.pipeline.engine import validate_coded_input
+from onolys_api.pipeline.presets import UnknownPreset
 from onolys_api.repo.base import NotFoundError
 from onolys_api.routes.ids import ResourceId
 from onolys_api.sessions.state import (

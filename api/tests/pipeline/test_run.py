@@ -15,7 +15,7 @@ from helpers.providers import RecordingEvaluation
 
 from onolys_api.adapters import AdapterError, Adapters
 from onolys_api.app import create_app
-from onolys_api.jobs.run import release_once
+from onolys_api.pipeline.run import release_once
 from onolys_api.transcription.providers import FixtureStt
 from onolys_api.usage import limits as caps
 
@@ -165,17 +165,7 @@ def swap_eval(env, evaluation):
     env.app.state.adapters = Adapters(stt=env.stt, evaluation=evaluation)  # read lazily by `run`
 
 
-async def test_full_stub_flow_reaches_report_ready_with_progress_table(env, monkeypatch):
-    from onolys_engine import Engine
-
-    calls = []
-    validate = Engine.validate
-
-    def record(self, output):
-        calls.append(output)
-        return validate(self, output)
-
-    monkeypatch.setattr(Engine, "validate", record)
+async def test_full_stub_flow_reaches_report_ready_with_progress_table(env):
     sid = await env.start()
     s = env.repo.get_session(env.uid, sid)
     assert s.state == "running"
@@ -189,14 +179,14 @@ async def test_full_stub_flow_reaches_report_ready_with_progress_table(env, monk
     assert (st.state, st.progress, st.latest_report_version) == ("report_ready", 100, 1)
     p = env.repo.progress
     assert p == sorted(p), "progress never goes backwards"
-    # fake order: code +40, tips +8, assemble +3 (under the 99 cap), done 100
+    # Stage weights: code +40, tips +8, assemble +3 (under the 99 cap), done 100
     assert [45 + 40, 45 + 40 + 8, 45 + 40 + 8 + 3, 100] == [x for x in dict.fromkeys(p) if x >= 70]
     assert {"code", "tips", "assemble"} <= set(env.repo.steps)
     assert not {"compare"} & set(env.repo.steps)
 
     (run,) = env.repo.list_runs(env.uid, sid)
     assert run.status == "done" and run.error is None
-    assert run.validation.attempts == 1 and len(calls) == 1
+    assert run.validation.attempts == 1
     assert (run.preset, run.code_version, run.stt.provider) == ("default", "abc123", "p1")
     assert run.rating_id and run.run_info
     assert run.artifacts_prefix
@@ -372,7 +362,7 @@ async def test_retry_within_the_task_refunds_once_never_twice(env):
 
 async def test_each_run_stage_resets_stage_started_at(env, monkeypatch):
     """Web interpolates from `stage_started_at`: tips must start its own clock, not count from run start."""
-    from onolys_api.jobs import run as run_mod
+    from onolys_api.pipeline import run as run_mod
     from onolys_api.sessions.state import progress_next
 
     clock = [time.time()]
@@ -445,31 +435,6 @@ async def test_run_without_a_usable_rating_still_runs(env):
     env.drain()
     (run2,) = env.repo.list_runs(env.uid, sid2)
     assert run2.rating_id and cap.seen["params"]["seed"] == sid2
-
-
-async def test_out_of_schema_report_fails_the_run_and_stores_nothing(env, caplog):
-    class BadReport(RecordingEvaluation):
-        async def run(self, *a, **kw):
-            out = await super().run(*a, **kw)
-            out.report.pop("schema_version", None)
-            out.report["unexpected"] = {"x": "PHI-secret-output"}
-            out.report["method"] = "not-an-object"
-            return out
-
-    swap_eval(env, BadReport())
-    sid = await env.finished()
-    s = env.repo.get_session(env.uid, sid)
-    assert s.state == "failed" and s.error.code == "output_invalid"
-    assert env.repo.list_reports(env.uid, sid) == []
-    (run,) = env.repo.list_runs(env.uid, sid)
-    assert run.attempts == 1 and run.released
-    detail = (await env.c.get(f"/v1/runs/{run.run_id}", headers=env.h)).json()
-    assert detail["validation"]["attempts"] == 1
-    assert 0 < len(detail["validation"]["first_issues"]) <= 10
-    assert all(set(issue) == {"path", "message"} for issue in detail["validation"]["first_issues"])
-    assert "PHI-secret-output" not in json.dumps(detail) + caplog.text + str(run.model_dump())
-    assert env.counters() == (0, 0)
-    assert not any(env.blobs.root.glob(f"{env.uid}/{sid}/runs/**/*"))
 
 
 async def test_slot_is_kept_while_a_retry_is_pending_and_released_after(env):
@@ -694,7 +659,7 @@ async def test_cancel_after_the_last_active_check_publishes_no_report(env, monke
     """A cancel landing between the final `ensure_active` and the publication wins."""
     import inspect
 
-    from onolys_api.jobs import run as run_mod
+    from onolys_api.pipeline import run as run_mod
     from onolys_api.usage.limits import LimitDefaults
 
     real = run_mod.ensure_active

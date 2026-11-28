@@ -31,7 +31,6 @@ from pydantic import ValidationError
 
 from onolys_api import logs
 from onolys_api.adapters.base import Evaluation
-from onolys_api.adapters.validated import evaluate_validated
 from onolys_api.constants import (
     MAX_ATTEMPTS,
     RUN_START_PROGRESS,
@@ -229,8 +228,8 @@ def _evaluate(ctx, blobs, evaluation, run_doc, session, settings=None) -> None:
     # Preserve call accounting before the worker maps the original engine exception.
     try:
         out = run_coro(
-            evaluate_validated(
-                evaluation, rctx, transcript, {"subject": run_doc.clinician_speaker},
+            evaluation.run(
+                rctx, transcript, {"subject": run_doc.clinician_speaker},
                 params, progress_cb,
             )
         )  # fmt: skip

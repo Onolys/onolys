@@ -7,8 +7,8 @@ from jsonschema import Draft202012Validator
 from onolys_engine import AllRunsFailed, InputError, RunOptions, Transcript
 
 from onolys_api.adapters import AdapterError, build_adapters
-from onolys_api.adapters.real import RealEvaluation
 from onolys_api.config import Settings
+from onolys_api.pipeline.engine import RealEvaluation
 from onolys_api.transcription import AudioRef, SttParams, Word
 from onolys_api.transcription import providers as p
 from onolys_api.transcription.providers import FixtureStt, uri_hash, words_to_turns

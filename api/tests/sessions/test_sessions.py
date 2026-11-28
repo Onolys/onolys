@@ -11,7 +11,7 @@ from helpers.firestore import session_paths
 from onolys_api import constants as c
 from onolys_api.app import create_app
 from onolys_api.data.models import ClientInfo, IdempotencyDoc, SessionError
-from onolys_api.presets import PresetResolver
+from onolys_api.pipeline.presets import PresetResolver
 from onolys_api.sessions import state as m
 from onolys_api.sessions.creation import CreateSessionRequest, create_session
 

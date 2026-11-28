@@ -1,0 +1,104 @@
+"""Load MITI and run it through the same typed request for every provider mode."""
+
+import time
+from collections.abc import Callable
+from functools import cache
+from typing import Any
+
+from onolys_engine import (
+    CodedSpan,
+    Engine,
+    InvalidCodedSpan,
+    LLMConfig,
+    MetricsCollector,
+    RunOptions,
+    RunRequest,
+    SessionTooLong,
+    SttRun,
+    Transcript,
+    make_client,
+)
+
+from onolys_api.adapters.base import EvaluationOutput, ProgressCb
+from onolys_api.config import Settings
+from onolys_api.constants import MITI_EVALUATION, RUN_DEADLINE_S
+from onolys_api.errors import ApiError
+from onolys_api.tasks.errors import PUBLIC_MESSAGES
+
+
+@cache
+def miti_engine() -> Engine:
+    """Load the MITI pipeline and protocol once."""
+    return Engine.load(MITI_EVALUATION)
+
+
+def validate_coded_input(transcript: Transcript, span: CodedSpan | None) -> None:
+    """Reject an invalid selection before reserving a run or calling a model."""
+    try:
+        miti_engine().check_input(transcript, span)
+    except (InvalidCodedSpan, SessionTooLong) as exc:
+        raise ApiError.of(422, exc.code, PUBLIC_MESSAGES[exc.code]) from None
+
+
+def _llm_from_preset(preset: str | None) -> Any:
+    return make_client(LLMConfig(preset=preset))
+
+
+class RealEvaluation:
+    """Run a loaded evaluation through the engine's typed public entry point."""
+
+    def __init__(
+        self,
+        settings: Settings | None = None,
+        *,
+        llm_factory: Callable[[str | None], Any] | None = None,
+    ) -> None:
+        self._stub = settings is not None and settings.adapters == "stub" and llm_factory is None
+        self._llm_factory = llm_factory or _llm_from_preset
+
+    async def run(
+        self,
+        ctx: RunOptions,
+        transcript: Transcript,
+        speaker_map: dict[str, str],
+        params: dict[str, Any],
+        progress_cb: ProgressCb | None = None,
+    ) -> EvaluationOutput:
+        deadline = time.monotonic() + RUN_DEADLINE_S
+        if ctx.deadline is not None:
+            deadline = min(deadline, ctx.deadline)
+        if ctx.metrics is None:
+            ctx.metrics = MetricsCollector()
+        if self._stub:
+            from onolys_api.adapters.fixtures import fixture_client
+
+            llm = fixture_client(params.get("preset"), params.get("stub_hint", "ok"))
+        else:
+            llm = self._llm_factory(params.get("preset"))
+        request = RunRequest(
+            transcript=transcript,
+            speaker_map=dict(speaker_map),
+            change_goal=params.get("change_goal"),
+            language=params.get("language"),
+            coded_span=(
+                CodedSpan.model_validate(params["coded_span"])
+                if params.get("coded_span") else None
+            ),
+            n_runs=params.get("n_runs") or 1,
+            seed=params.get("seed"),
+            preset=params.get("preset"),
+            code_version=params.get("code_version"),
+            stt_run=SttRun.model_validate(params["stt_run"]) if params.get("stt_run") else None,
+        )
+        out = await miti_engine().run(
+            request,
+            RunOptions(
+                llm=llm, metrics=ctx.metrics, progress=progress_cb, deadline=deadline,
+                request_id=ctx.request_id,
+            ),
+        )
+        payload = out.model_dump(mode="json")
+        return EvaluationOutput(
+            report=payload["output"], artifacts=payload["artifacts"] or {},
+            run_info=payload["run_info"],
+        )

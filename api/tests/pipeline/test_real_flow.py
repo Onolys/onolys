@@ -20,9 +20,9 @@ from miti_fixtures import TRANSCRIPT, patch_engine
 from onolys_engine import AllRunsFailed, InputError, LLMUnavailable
 
 from onolys_api.adapters import build_adapters
-from onolys_api.adapters.real import RealEvaluation
 from onolys_api.app import create_app
 from onolys_api.constants import TRANSCRIPT_ID
+from onolys_api.pipeline.engine import RealEvaluation
 from onolys_api.transcription.providers import FixtureStt, RealStt, uri_hash
 
 pytestmark = pytest.mark.integration
@@ -219,28 +219,35 @@ async def test_transient_failure_twice_ends_failed_upstream_unavailable(make_env
 async def test_real_invalid_lean_result_fails_once_with_safe_detail(make_env, monkeypatch, caplog):
     import json
 
-    from onolys_engine import Engine, OutputInvalid
+    from onolys_engine import Engine
 
     env = await make_env()
     calls = []
-    real_run = Engine.run
+    real_run, real_schema = Engine.run, Engine.output_schema
 
-    async def invalid(self, request, options=None):
-        # The MITI report is built by code from validated replies, so no reply from the
-        # fixture client can make it schema-invalid; fail validation after a full real run.
-        result = await real_run(self, request, options)
+    def incompatible_schema(self):
+        # Exercise actual output validation without manufacturing a fake report.
+        schema = real_schema(self)
+        schema["properties"]["schema_version"]["const"] = "PHI-secret-output"
+        return schema
+
+    async def record_run(self, request, options=None):
         calls.append(1)
-        issues = self.validate({"private": "PHI-secret-output"})
-        raise OutputInvalid(1, issues, result.run_info.usage)
+        return await real_run(self, request, options)
 
-    monkeypatch.setattr(Engine, "run", invalid)
+    monkeypatch.setattr(Engine, "output_schema", incompatible_schema)
+    monkeypatch.setattr(Engine, "run", record_run)
     sid = await env.to_awaiting_input()
     await env.run(sid, valid_card())
     (run,) = env.repo.list_runs(env.uid, sid)
     detail = (await env.c.get(f"/v1/runs/{run.run_id}", headers=env.h)).json()
     assert run.status == "failed" and run.error == "output_invalid"
+    assert run.released and env.repo.get_session(env.uid, sid).error.counted is False
+    assert env.repo.get_user(env.uid).active_runs == 0
+    assert env.repo.get_usage(env.uid, run.cap_date).runs == 0
     assert len(calls) == 1 and run.attempts == 1
     assert detail["validation"]["attempts"] == 1
+    assert all(set(issue) == {"path", "message"} for issue in detail["validation"]["first_issues"])
     assert 0 < len(detail["validation"]["first_issues"]) <= 10
     assert detail["run_info"]["usage"]["calls"] >= 3
     assert "PHI-secret-output" not in json.dumps(detail) + caplog.text + str(run.model_dump())

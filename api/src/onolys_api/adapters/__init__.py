@@ -44,7 +44,8 @@ def build_adapters(
     llm_factory: Callable[[str | None], Any] | None = None,
 ) -> Adapters:
     """Select provider clients; stub mode runs the same engine with fixture inference."""
-    from onolys_api.adapters.real import RealEvaluation, RealVoice
+    from onolys_api.adapters.real import RealVoice
+    from onolys_api.pipeline.engine import RealEvaluation
     from onolys_api.transcription.providers import RealStt
 
     if settings.adapters == "stub":

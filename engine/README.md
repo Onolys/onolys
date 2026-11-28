@@ -52,8 +52,7 @@ The engine-facing surface is `Engine`, `RunRequest`, `RunOptions`, `EngineResult
 `LOG_FIELDS`, `log_event`, the engine and LLM error classes, and `is_transient`.
 
 Also public, because the api builds on them: `LLMConfig`, `FixtureClient`, `MetricsCollector`
-(`make_client`, `RunOptions` and the stub client), `SttRun` (a `RunRequest` field) and
-`Engine.validate` (output issues for adapters that do not run the engine).
+(`make_client`, `RunOptions` and the stub client), and `SttRun` (a `RunRequest` field).
 
 ## Tests and checks
 

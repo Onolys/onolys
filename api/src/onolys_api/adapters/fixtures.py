@@ -4,14 +4,14 @@ import json
 from functools import cache
 from typing import Any
 
-from onolys_engine import LLMBadOutput, LLMClient, LLMConfig, LLMRequest, make_client
+from onolys_engine import Engine, LLMBadOutput, LLMClient, LLMConfig, LLMRequest, make_client
 
-from onolys_api.engines import miti_engine
+from onolys_api.constants import MITI_EVALUATION
 
 
 @cache
 def fixture_data() -> dict[str, Any]:
-    folder = miti_engine().folder / "fixtures" / "evaluation"
+    folder = Engine.load(MITI_EVALUATION).folder / "fixtures" / "evaluation"
     return {
         name: json.loads((folder / f"{name}.json").read_text())
         for name in ("transcript", "miti_result", "report_no_rating")

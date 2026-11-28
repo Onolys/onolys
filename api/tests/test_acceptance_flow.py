@@ -183,7 +183,7 @@ async def test_combined_staging_auto_runs_stub_flow_to_report(blobs, tmp_path, m
     s = Settings(env="staging", service_mode="combined", adapters="stub",
                  auth_project="demo-onolys", gcp_project="onolys", routes_file=str(routes), extra_presets=("fast",))  # fmt: skip
     app = create_app(s, repo=repo_factory(blobs), blobs=blobs, audio_tools=StubTools())  # fmt: skip
-    from onolys_api.adapters.real import RealEvaluation
+    from onolys_api.pipeline.engine import RealEvaluation
     assert isinstance(app.state.adapters.evaluation, RealEvaluation)
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c:
         f = Flow(app, c)

@@ -8,11 +8,11 @@ from helpers.settings import settings_from_env
 from onolys_engine import ConfigError, list_presets
 
 from onolys_api.config import Settings
-from onolys_api.presets import PresetResolver, UnknownPreset
+from onolys_api.pipeline.presets import PresetResolver, UnknownPreset
 
 pytestmark = pytest.mark.unit
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 STAGING = ROOT / "config/staging/routes.yaml"
 PROD = ROOT / "config/prod/routes.yaml"
 BROKEN = ("test-broken-llm",)

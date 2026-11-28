@@ -10,7 +10,7 @@ import pytest
 from helpers.audio import OK, DeletingTools, StubTools, alice_headers, tiny_wav
 from helpers.providers import RecordingEvaluation
 from helpers.transcription import UID, Env, fixture_stt, make_env  # noqa: F401  (fixture)
-from test_run import env  # noqa: F401  (fixture)
+from pipeline.test_run import env  # noqa: F401  (fixture)
 
 from onolys_api.app import create_app
 from onolys_api.config import Settings

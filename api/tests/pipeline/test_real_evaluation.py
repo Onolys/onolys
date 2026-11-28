@@ -13,9 +13,9 @@ from onolys_engine import (
     Transcript,
 )
 
-from onolys_api.adapters import real
 from onolys_api.adapters.base import EvaluationOutput
-from onolys_api.adapters.real import RealEvaluation
+from onolys_api.pipeline import engine as real
+from onolys_api.pipeline.engine import RealEvaluation
 
 pytestmark = pytest.mark.unit
 
@@ -202,3 +202,29 @@ async def test_default_factory_honors_chosen_preset(engine, monkeypatch, tmp_pat
     monkeypatch.setenv("GEMINI_API_KEY", "k")
     await RealEvaluation().run(ctx(), transcript(), SPEAKERS, {**PARAMS, "preset": "selected"})
     assert engine.calls[0][1].llm.routes["mid"].litellm_id == "example/chosen"
+
+
+@pytest.mark.parametrize("adapters", ["stub", "real"])
+async def test_modes_share_typed_engine_request_and_run_options(engine, adapters, monkeypatch):
+    from onolys_api.adapters.fixtures import fixture_client
+    from onolys_api.config import Settings
+    from onolys_api.pipeline.engine import RealEvaluation as PipelineEvaluation
+
+    if adapters == "real":
+        monkeypatch.setattr(real, "_llm_from_preset", fixture_client)
+    caller = ctx()
+    callback = lambda stage, status: None  # noqa: E731
+    span = {"start_turn": 0, "end_turn": 2}
+    await PipelineEvaluation(Settings(adapters=adapters)).run(
+        caller, transcript(), SPEAKERS, {**PARAMS, "coded_span": span}, callback
+    )
+    assert len(engine.calls) == 1
+    request, options = engine.calls[0]
+    assert request.speaker_map == SPEAKERS
+    assert request.coded_span.model_dump() == span
+    assert request.change_goal == PARAMS["change_goal"]
+    assert request.n_runs == PARAMS["n_runs"]
+    assert options.progress is callback and options.metrics is caller.metrics
+    assert options.request_id == caller.request_id
+    assert options.deadline <= caller.deadline
+    assert hasattr(options.llm, "send")

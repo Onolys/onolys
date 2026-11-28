@@ -4,7 +4,6 @@ import json
 import logging
 
 import pytest
-import test_run
 from google.api_core.exceptions import (
     FailedPrecondition,
     InvalidArgument,
@@ -29,8 +28,9 @@ from onolys_engine import (
     SessionTooLong,
     StepFailed,
 )
+from pipeline import test_run
+from pipeline.test_run import swap_eval
 from test_logging import failed
-from test_run import swap_eval
 
 from onolys_api.adapters import AdapterError
 from onolys_api.constants import MAX_ATTEMPTS
@@ -295,9 +295,7 @@ KIND_CASES = [
 def _output_invalid():
     from onolys_engine import OutputInvalid
 
-    from onolys_api.engines import miti_engine
-
-    return OutputInvalid(1, miti_engine().validate({"private": "bad"}))
+    return OutputInvalid(1, [])
 
 
 @pytest.mark.parametrize("stage", ["validate", "stt", "run"])

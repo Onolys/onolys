@@ -14,18 +14,11 @@ from helpers.equivalence import (
     run_case,
     warm_up,
 )
-from jsonschema import Draft202012Validator
 
-from onolys_engine.constants import EVALUATIONS_DIR, PACKAGE_DIR
+from onolys_engine import Engine
+from onolys_engine.validate import validate_output
 
 pytestmark = pytest.mark.unit
-
-REPO = PACKAGE_DIR.parents[2]
-SCHEMAS = {
-    "report": EVALUATIONS_DIR / "miti" / "schemas" / "report.schema.json",
-    "local": REPO / "api" / "src" / "onolys_api" / "schemas" / "report.local.schema.json",
-}
-
 
 @pytest.mark.parametrize("case", CASES)
 async def test_requests_match_the_baseline(case, tmp_path):
@@ -48,8 +41,6 @@ async def test_report_and_aggregate_match_the_baseline(case, tmp_path):
 
 
 @pytest.mark.parametrize("case", CASES)
-@pytest.mark.parametrize("schema", SCHEMAS)
-async def test_report_validates_against_the_unchanged_schemas(case, schema, tmp_path):
+async def test_report_validates_against_the_canonical_schema(case, tmp_path):
     result, _ = await run_case(case, tmp_path)
-    validator = Draft202012Validator(json.loads(SCHEMAS[schema].read_text("utf-8")))
-    assert list(validator.iter_errors(result.output)) == []
+    assert validate_output(result.output, Engine.load("miti").output_schema()) == []

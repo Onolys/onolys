@@ -58,10 +58,7 @@ class Stt(Protocol):
 
 
 class Evaluation(Protocol):
-    """Evaluation seam. Trusted implementations may declare class-level
-    ``validates_output = True`` only when their public run validates engine output;
-    the job bridges all other implementations through the shared wrapper.
-    """
+    """Run the configured evaluation through the engine public entry point."""
 
     async def run(
         self,

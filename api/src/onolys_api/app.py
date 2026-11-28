@@ -37,9 +37,9 @@ from onolys_api.errors import ApiError, ErrorDetail, ErrorResponse, error_body
 from onolys_api.factory import build_blobs, build_repo
 from onolys_api.jobs.first_run import maybe_start_first_run
 from onolys_api.jobs.interview_sweep import make_interview_sweep_handler
-from onolys_api.jobs.run import make_run_handler
 from onolys_api.logs import bind, reset
-from onolys_api.presets import PresetResolver
+from onolys_api.pipeline.presets import PresetResolver
+from onolys_api.pipeline.run import make_run_handler
 from onolys_api.rating import load_schema as load_rating_schema
 from onolys_api.repo.base import Repo
 from onolys_api.routes import api_key as api_key_routes

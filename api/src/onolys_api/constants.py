@@ -7,6 +7,7 @@ from typing import Literal, get_args
 ENVS = ("local", "test", "staging", "prod")
 SERVICE_MODES = ("api", "worker", "combined", "voice")
 ADAPTER_KINDS = ("stub", "real")
+MITI_EVALUATION = "miti"
 LOCAL_ENVS = ("local", "test")
 # Keep in sync with the web action handler and docs/reference/web-email-actions.md.
 APP_HOSTS = frozenset({

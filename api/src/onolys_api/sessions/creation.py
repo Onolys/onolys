@@ -21,7 +21,7 @@ from onolys_api.data.models import (
 )
 from onolys_api.data.store import Db, in_transaction, owned
 from onolys_api.errors import ApiError
-from onolys_api.presets import PresetResolver, UnknownPreset
+from onolys_api.pipeline.presets import PresetResolver, UnknownPreset
 from onolys_api.repo.base import ConflictError, InterviewLinkOutcome, NotFoundError, Repo
 from onolys_api.transcription.transcript import is_supported_language
 

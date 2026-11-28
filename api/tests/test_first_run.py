@@ -255,7 +255,7 @@ def test_auto_start_at_cap_holds_with_the_matching_error_code(repo, kw, code):
 
 
 def test_exempt_release_frees_the_slot_but_never_refunds(repo):
-    from onolys_api.jobs.run import release_once
+    from onolys_api.pipeline.run import release_once
 
     uid, queue = "uv" + uuid.uuid4().hex[:6], RecordingQueue()
     date = caps.utc_date()
@@ -280,7 +280,7 @@ def _counted_run(repo, uid, queue):
 
 
 def test_release_persists_the_flag_and_releases_exactly_once(repo):
-    from onolys_api.jobs.run import release_once
+    from onolys_api.pipeline.run import release_once
 
     uid, queue = "ur" + uuid.uuid4().hex[:6], RecordingQueue()
     date = caps.utc_date()
@@ -295,7 +295,7 @@ def test_release_persists_the_flag_and_releases_exactly_once(repo):
 
 
 def test_concurrent_release_hands_the_slot_back_once(repo):
-    from onolys_api.jobs.run import release_once
+    from onolys_api.pipeline.run import release_once
 
     uid, queue = "uc" + uuid.uuid4().hex[:6], RecordingQueue()
     date = caps.utc_date()
@@ -315,7 +315,7 @@ def test_later_post_runs_style_start_counts_one_after_a_free_first_run(repo):
     maybe_start_first_run(repo, queue, uid, sid, s)
     (first,) = repo.list_runs(uid, sid)
     repo.update_session(uid, sid, {"state": "report_ready", "clinician_speaker": "S1"})
-    from onolys_api.jobs.run import release_once
+    from onolys_api.pipeline.run import release_once
 
     release_once(repo, uid, sid, first.run_id, False, caps.utc_date())
     d = LimitDefaults.from_settings(s)

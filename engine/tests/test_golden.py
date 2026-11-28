@@ -4,16 +4,14 @@ tips answered with the golden report's own tips, equals `report_no_rating.json` 
 the provenance."""
 
 import json
-from pathlib import Path
 
-import jsonschema
 import pytest
 from helpers.equivalence import masked
-from helpers.report_fixtures import API_LOCAL_SCHEMA, REPORT_SCHEMA
 
 from onolys_engine import Engine, RunOptions, RunRequest, Transcript
 from onolys_engine.constants import EVALUATIONS_DIR
 from onolys_engine.llm import FixtureClient
+from onolys_engine.validate import validate_output
 
 pytestmark = pytest.mark.unit
 
@@ -48,12 +46,11 @@ async def test_engine_matches_the_golden_report_after_masking():
     assert masked(got) == masked(GOLDEN_REPORT)
 
 
-async def test_golden_report_validates_against_both_report_schemas():
+async def test_golden_report_validates_against_the_canonical_schema():
     got, _ = await run()
-    for path in (REPORT_SCHEMA, API_LOCAL_SCHEMA):
-        validator = jsonschema.Draft202012Validator(json.loads(Path(path).read_text("utf-8")))
-        assert list(validator.iter_errors(got)) == [], path
-        assert list(validator.iter_errors(GOLDEN_REPORT)) == [], path
+    schema = Engine.load("miti").output_schema()
+    assert validate_output(got, schema) == []
+    assert validate_output(GOLDEN_REPORT, schema) == []
 
 
 async def test_recorded_files_are_keyed_by_the_requests_the_engine_sends():

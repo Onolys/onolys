@@ -6,13 +6,13 @@ import json
 import logging
 
 import pytest
-import test_run
 from helpers.providers import RecordingEvaluation
 from helpers.settings import settings_from_env
 from log_helpers import render
+from pipeline import test_run
+from pipeline.test_run import CARD
 from tasks import test_worker
 from tasks.test_worker import SID, payload, runner_with
-from test_run import CARD
 
 from onolys_api import logs
 from onolys_api.config import Settings
