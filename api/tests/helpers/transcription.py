@@ -13,10 +13,11 @@ from onolys_api.data.models import (
     SttInfo,
 )
 from onolys_api.data.paths import canonical_key
-from onolys_api.jobs.worker import HandlerSpec, TaskRunner
 from onolys_api.sessions.lifecycle import ensure_active
 from onolys_api.sessions.state import advance
+from onolys_api.tasks.handlers import HandlerSpec
 from onolys_api.tasks.queue import InProcessQueue, TaskPayload
+from onolys_api.tasks.runner import TaskRunner
 from onolys_api.transcription import Word
 from onolys_api.transcription.providers import FixtureStt, uri_hash
 from onolys_api.transcription.transcribe import make_poll_handler, make_transcribe_handler
@@ -78,27 +79,36 @@ class Env:
         self.queue = RecQueue()
         self.stt = stt
         self.hook_calls: list[tuple[str, str]] = []
-        self.runner = TaskRunner(self.repo, self.queue, self.clock)
+
         configured = settings or Settings(env="test", adapters="stub")
-        self.runner.register(
-            "transcribe",
-            HandlerSpec(
-                make_transcribe_handler(
-                    blobs, stt, settings=configured, ensure_active=ensure_active,
+        self.runner = TaskRunner(
+            self.repo,
+            self.queue,
+            self.clock,
+            handlers={
+                "transcribe": HandlerSpec(
+                    make_transcribe_handler(
+                        blobs, stt, settings=configured, ensure_active=ensure_active
+                    ),
+                    step="transcribe",
+                    complete=False,
                 ),
-                step="transcribe", complete=False,
-            ),
-        )
-        self.runner.register(
-            "transcribe-poll",
-            HandlerSpec(
-                make_poll_handler(
-                    blobs, stt, self.hook, settings=configured,
-                    ensure_active=ensure_active, advance=advance_hook or advance,
+                "transcribe-poll": HandlerSpec(
+                    make_poll_handler(
+                        blobs,
+                        stt,
+                        self.hook,
+                        settings=configured,
+                        ensure_active=ensure_active,
+                        advance=advance_hook or advance,
+                    ),
+                    step="transcribe",
+                    claim=False,
                 ),
-                step="transcribe", claim=False,
-            ),
+            },
+            advance=advance,
         )
+
         self.repo.create_session(
             UID, SID,
             SessionDoc(uid=UID, state="transcribing", step="transcribe", title=title,

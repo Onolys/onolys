@@ -38,7 +38,6 @@ from onolys_api.factory import build_blobs, build_repo
 from onolys_api.jobs.first_run import maybe_start_first_run
 from onolys_api.jobs.interview_sweep import make_interview_sweep_handler
 from onolys_api.jobs.run import make_run_handler
-from onolys_api.jobs.worker import HandlerSpec, TaskRunner
 from onolys_api.logs import bind, reset
 from onolys_api.presets import PresetResolver
 from onolys_api.rating import load_schema as load_rating_schema
@@ -52,17 +51,20 @@ from onolys_api.routes import runs as run_routes
 from onolys_api.routes import scenarios as scenario_routes
 from onolys_api.routes import sessions as session_routes
 from onolys_api.routes import speakers as speaker_routes
-from onolys_api.routes import tasks as task_routes
 from onolys_api.routes import transcript as transcript_routes
 from onolys_api.routes import upload_limits as upload_limits_routes
 from onolys_api.routes import usage as usage_routes
 from onolys_api.sessions.deletion import make_delete_handler
 from onolys_api.sessions.lifecycle import ensure_active
 from onolys_api.sessions.state import advance
+from onolys_api.sessions.sweep import run_sweep
 from onolys_api.storage.base import BlobStore
 from onolys_api.storage.local import LOCAL_BLOB_ROUTE, LocalBlobStore
 from onolys_api.storage.local_routes import make_local_blob_router
+from onolys_api.tasks import routes as task_routes
+from onolys_api.tasks.handlers import task_handlers
 from onolys_api.tasks.queue import build_queue
+from onolys_api.tasks.runner import TaskRunner
 from onolys_api.transcription.transcribe import make_poll_handler, make_transcribe_handler
 from onolys_api.voice import relay as voice_relay
 from onolys_api.voice.clock import SystemClock
@@ -400,68 +402,36 @@ def create_app(
     if runs_tasks:
         assert queue is not None or settings.service_mode == "worker"
         # worker without TASKS_QUEUE (local only): follow-up tasks have nowhere to go
-        app.state.runner = TaskRunner(app.state.repo, queue or _NoQueue())
-        app.state.runner.register(
-            "validate",
-            HandlerSpec(
-                make_validate_handler(
-                    app.state.blobs,
-                    audio_tools or FfmpegTools(),
-                    app.state.presets.max_audio_s,
-                    settings,
-                ),
-                step="validate",
-            ),
-        )
         app.state.adapters = adapters or build_adapters(settings)
-        app.state.runner.register(
-            "transcribe",
-            HandlerSpec(
-                make_transcribe_handler(
-                    app.state.blobs,
-                    app.state.adapters.stt,
-                    settings=settings,
-                    ensure_active=ensure_active,
+        app.state.runner = TaskRunner(
+            app.state.repo,
+            queue or _NoQueue(),
+            advance=advance,
+            handlers=task_handlers(
+                validate=make_validate_handler(
+                    app.state.blobs, audio_tools or FfmpegTools(),
+                    app.state.presets.max_audio_s, settings,
                 ),
-                step="transcribe",
-                complete=False,  # the poll that finishes the transcript marks it done
-            ),
-        )
-        app.state.runner.register(
-            "transcribe-poll",
-            HandlerSpec(
-                make_poll_handler(
-                    app.state.blobs,
-                    app.state.adapters.stt,
+                transcribe=make_transcribe_handler(
+                    app.state.blobs, app.state.adapters.stt,
+                    settings=settings, ensure_active=ensure_active,
+                ),
+                poll=make_poll_handler(
+                    app.state.blobs, app.state.adapters.stt,
                     partial(maybe_start_first_run, settings=settings),
-                    settings=settings,
-                    ensure_active=ensure_active,
-                    advance=advance,
+                    settings=settings, ensure_active=ensure_active, advance=advance,
                 ),
-                step="transcribe",
-                claim=False,  # the step record belongs to `transcribe`
+                run=make_run_handler(
+                    app.state.blobs, lambda: app.state.adapters.evaluation, settings,
+                ),
+                delete=make_delete_handler(app.state.blobs),
+                interview_sweep=make_interview_sweep_handler(settings, lambda: app.state.clock()),
+                reset_email=make_reset_email_handler(lambda: app.state.auth_email()),
             ),
         )
-        app.state.runner.register(
-            "run",
-            HandlerSpec(
-                make_run_handler(app.state.blobs, lambda: app.state.adapters.evaluation, settings),
-                scope="run",
-            ),
-        )
-        app.state.runner.register(
-            "delete", HandlerSpec(make_delete_handler(app.state.blobs), claim=False)
-        )
-        app.state.runner.register(
-            "interview-sweep",
-            HandlerSpec(
-                make_interview_sweep_handler(settings, lambda: app.state.clock()), claim=False
-            ),
-        )
-        app.state.runner.register(
-            "reset-email",  # the durable password-reset send; no session, so no claim
-            HandlerSpec(make_reset_email_handler(lambda: app.state.auth_email()), claim=False),
-        )
+        app.state.run_sweep = lambda: run_sweep(
+            app.state.repo, app.state.blobs, app.state.settings, app.state.clock()
+        ).as_dict()
         if settings.env not in LOCAL_ENVS:
             if settings.worker_url and settings.tasks_sa:
                 app.state.oidc = oidc_verifier or GoogleInvokerVerifier(

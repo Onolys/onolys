@@ -14,10 +14,9 @@ Logs carry codes and ids only, never text.
 """
 
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import Literal
 
 from onolys_api import logs
 from onolys_api.constants import DEADLINE_S, LEASE_GRACE_S, MAX_ATTEMPTS
@@ -25,7 +24,6 @@ from onolys_api.data.models import SessionError
 from onolys_api.errors import ApiError
 from onolys_api.logs import log_context
 from onolys_api.repo.base import NotFoundError, Repo
-from onolys_api.sessions.state import advance
 from onolys_api.tasks.errors import (
     Cancelled,
     PermanentError,
@@ -35,6 +33,7 @@ from onolys_api.tasks.errors import (
     kind_for_code,
     to_public,
 )
+from onolys_api.tasks.handlers import HandlerSpec
 from onolys_api.tasks.queue import TaskPayload, TaskQueue
 from onolys_api.usage.charge import release_failed_run
 
@@ -74,18 +73,6 @@ class TaskContext:
         self.queue.enqueue(payload, delay_s)
 
 
-Handler = Callable[[TaskContext], None]
-
-
-@dataclass(frozen=True)
-class HandlerSpec:
-    fn: Handler
-    step: str | None = None  # step record name (scope "step"); also the session `step` label
-    scope: Literal["step", "run"] = "step"
-    claim: bool = True  # False: no claim (a poll, whose step record is owned by its transcribe)
-    complete: bool = True  # False: the handler (or a later task) marks the step done itself
-
-
 @dataclass(frozen=True)
 class TaskResult:
     status_code: int
@@ -98,20 +85,21 @@ class TaskRunner:
         repo: Repo,
         queue: TaskQueue,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+        *,
+        handlers: Mapping[str, HandlerSpec],
+        advance: Callable[..., None],
     ) -> None:
         self.repo = repo
         self.queue = queue
         self.clock = clock
-        self._registry: dict[str, HandlerSpec] = {}
+        self.handlers = dict(handlers)
+        self.advance = advance
         self._deadline_s: float = DEADLINE_S
         if hasattr(queue, "bind"):
             queue.bind(lambda p, retry: self.handle(p, retry).status_code)
 
-    def register(self, kind: str, spec: HandlerSpec) -> None:
-        self._registry[kind] = spec
-
     def has(self, kind: str) -> bool:
-        return kind in self._registry
+        return kind in self.handlers
 
     # ---- delivery ----
 
@@ -120,7 +108,7 @@ class TaskRunner:
 
         Interview tasks carry the interview id in `sid`, so it is bound as `session_id`.
         """
-        spec = self._registry.get(payload.kind)
+        spec = self.handlers.get(payload.kind)
         with log_context(
             session_id=payload.sid,
             run_id=payload.run_id,
@@ -269,7 +257,7 @@ class TaskRunner:
             except NotFoundError:
                 pass
         self._safe(
-            advance, self.repo, p.uid, p.sid, to="failed", step=label,
+            self.advance, self.repo, p.uid, p.sid, to="failed", step=label,
             error=SessionError(code=code, step=label, kind=kind_for_code(code), counted=counted),
         )  # fmt: skip
 

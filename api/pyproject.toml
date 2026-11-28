@@ -77,7 +77,7 @@ forbidden_modules = [
 allow_indirect_imports = true
 
 [[tool.importlinter.contracts]]
-name = "task queues and errors have no routing or application lifecycle imports"
+name = "tasks have no routing or application lifecycle imports"
 type = "forbidden"
 source_modules = ["onolys_api.tasks"]
 forbidden_modules = [

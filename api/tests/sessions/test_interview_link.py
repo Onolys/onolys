@@ -211,7 +211,7 @@ async def upload(settings, repo, blobs, seconds, iid=None):
         ).json()
         blobs.put_bytes(f"uploads/alice/{sid}/{up['upload_id']}", data)
         assert (await c.post(f"/v1/sessions/{sid}/audio/complete", headers=alice_headers())).status_code == 202
-    app.state.runner._registry.pop("transcribe")
+    app.state.runner.handlers.pop("transcribe")
     app.state.queue.drain()
     return sid
 

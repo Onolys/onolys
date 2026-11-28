@@ -5,10 +5,12 @@ Every call takes `uid` first. A document that is missing, or owned by another ui
 Sync on purpose: routes/handlers call it from threadpool workers.
 """
 
+from __future__ import annotations
+
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
-from typing import Any, Literal, Protocol
+from datetime import datetime
+from typing import TYPE_CHECKING, Any, Literal, Protocol
 
 from onolys_engine import Transcript
 
@@ -31,6 +33,9 @@ from onolys_api.data.models import (
 )
 from onolys_api.errors import ApiError
 from onolys_api.usage.limits import Kind, LimitDefaults, ReserveUsageOutcome
+
+if TYPE_CHECKING:
+    from onolys_api.tasks.claims import Claim
 
 
 class NotFoundError(ApiError):
@@ -64,27 +69,6 @@ StartOutcome = Literal["started", "not_ready", "already", "daily_cap", "concurre
 # `cancel_session` result: ("cancelled", counted) | ("invalid",)
 CancelOutcome = tuple[Literal["cancelled"], bool] | tuple[Literal["invalid"]]
 InterviewLinkOutcome = Literal["linked", "not_ended", "already_linked", "refunded"]
-ClaimOutcome = Literal["claimed", "done", "failed", "busy"]
-
-
-@dataclass(frozen=True)
-class Claim:
-    """Result of claiming a step/run record: `claimed` (caller owns it now, `attempts` counts
-    claims), `done`/`failed` (terminal: a duplicate delivery), `busy` (running inside its lease)."""
-
-    outcome: ClaimOutcome
-    attempts: int = 0
-
-
-def decide_claim(
-    status: str | None, started: datetime | None, attempts: int, now: datetime, lease_s: float
-) -> Claim:
-    """Shared claim rule. A `running` record older than the lease is re-claimable."""
-    if status in ("done", "failed"):
-        return Claim(status, attempts)  # type: ignore[arg-type]
-    if status == "running" and started is not None and now < started + timedelta(seconds=lease_s):
-        return Claim("busy", attempts)
-    return Claim("claimed", attempts + 1)
 
 
 class Repo(Protocol):

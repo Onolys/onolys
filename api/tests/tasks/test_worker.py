@@ -12,14 +12,16 @@ from onolys_api.app import create_app
 from onolys_api.auth.verify import GoogleInvokerVerifier
 from onolys_api.config import Settings
 from onolys_api.data.models import RunDoc, SessionDoc, SessionStatusDoc
-from onolys_api.jobs.worker import HandlerSpec, TaskRunner
+from onolys_api.sessions.state import advance
 from onolys_api.tasks.errors import PermanentError, RetryableError
+from onolys_api.tasks.handlers import HandlerSpec, task_handlers
 from onolys_api.tasks.queue import (
     CloudTasksQueue,
     InProcessQueue,
     TaskPayload,
     task_name,
 )
+from onolys_api.tasks.runner import TaskRunner
 
 UID, SID, RUN = "u1", "s1", "r1"
 WORKER_URL = "https://onolys-worker-staging-1.us-central1.run.app"
@@ -56,10 +58,11 @@ def payload(kind="validate", **kw):
 
 
 def runner_with(repo, fn, kind="validate", **spec_kw):
-    runner = TaskRunner(repo, InProcessQueue())
     spec_kw.setdefault("step", kind if kind != "run" else "run")
     spec_kw.setdefault("scope", "run" if kind == "run" else "step")
-    runner.register(kind, HandlerSpec(fn, **spec_kw))
+    runner = TaskRunner(
+        repo, InProcessQueue(), handlers={kind: HandlerSpec(fn, **spec_kw)}, advance=advance
+    )
     return runner
 
 
@@ -160,8 +163,14 @@ def test_concurrent_delivery_busy_then_lease_expiry_reclaims(repo):
     assert busy.status_code == 503 and busy.outcome == "busy" and calls == []
     assert runner.handle(payload(), retry_count=1).status_code == 503  # last attempt: still not 2xx
     later = datetime.now(UTC) + timedelta(seconds=541)
-    runner2 = TaskRunner(repo, InProcessQueue(), clock=lambda: later)
-    runner2.register("validate", HandlerSpec(lambda ctx: calls.append(2), step="validate"))
+
+    runner2 = TaskRunner(
+        repo,
+        InProcessQueue(),
+        clock=lambda: later,
+        handlers={"validate": HandlerSpec(lambda ctx: calls.append(2), step="validate")},
+        advance=advance,
+    )
     assert runner2.handle(payload(), retry_count=0).status_code == 200 and calls == [2]
 
 
@@ -354,7 +363,7 @@ async def _post(app, kind="validate", body=None, headers=None):
 @pytest.fixture
 def worker_app(worker_settings, repo, blobs):
     app = create_app(worker_settings, repo=repo, blobs=blobs, oidc_verifier=verifier())
-    app.state.runner.register("validate", HandlerSpec(lambda ctx: None, step="validate"))
+    app.state.runner.handlers["validate"] = HandlerSpec(lambda ctx: None, step="validate")
     return app
 
 
@@ -384,7 +393,7 @@ async def test_worker_route_returns_503_then_200_on_retry_header(worker_settings
         if ctx.attempt == 1:
             raise RetryableError("upstream_unavailable")
 
-    app.state.runner.register("validate", HandlerSpec(fn, step="validate"))
+    app.state.runner.handlers["validate"] = HandlerSpec(fn, step="validate")
     h = {"Authorization": f"Bearer {mint()}"}
     assert (await _post(app, headers=h)).status_code == 503
     assert (await _post(app, headers={**h, "X-CloudTasks-TaskRetryCount": "1"})).status_code == 200
@@ -407,7 +416,7 @@ async def test_worker_route_unknown_kind_404_and_hidden_from_schema(worker_app):
 async def test_oidc_bypassed_only_in_local_test(env, repo, blobs):
     s = Settings(env=env, service_mode="combined")
     app = create_app(s, repo=repo, blobs=blobs)
-    app.state.runner.register("validate", HandlerSpec(lambda ctx: None, step="validate"))
+    app.state.runner.handlers["validate"] = HandlerSpec(lambda ctx: None, step="validate")
     assert (await _post(app)).status_code == 200
 
 
@@ -420,7 +429,7 @@ def test_combined_queue_calls_runner_directly(repo, blobs):
     s = Settings(env="test", service_mode="combined")
     app = create_app(s, repo=repo, blobs=blobs)
     calls = []
-    app.state.runner.register("validate", HandlerSpec(lambda ctx: calls.append(1), step="validate"))
+    app.state.runner.handlers["validate"] = HandlerSpec(lambda ctx: calls.append(1), step="validate")
     app.state.queue.enqueue(payload())
     app.state.queue.drain()
     assert calls == [1]
@@ -456,7 +465,7 @@ def test_build_queue_auto_everywhere_but_test():
 
 async def test_combined_staging_tasks_reject_without_oidc(preview_settings, repo, blobs):
     app = create_app(preview_settings, repo=repo, blobs=blobs)
-    app.state.runner.register("validate", HandlerSpec(lambda ctx: None, step="validate"))
+    app.state.runner.handlers["validate"] = HandlerSpec(lambda ctx: None, step="validate")
     assert (await _post(app)).status_code == 401
     assert (await _post(app, headers={"Authorization": f"Bearer {mint()}"})).status_code == 401
     assert (await _post(app, headers={"Authorization": "Bearer x"})).status_code == 401
@@ -465,7 +474,7 @@ async def test_combined_staging_tasks_reject_without_oidc(preview_settings, repo
 async def test_combined_staging_with_sa_configured_uses_real_oidc(preview_settings, repo, blobs):
     s = preview_settings.model_copy(update={'worker_url': WORKER_URL, 'tasks_sa': SA})
     app = create_app(s, repo=repo, blobs=blobs, oidc_verifier=verifier())
-    app.state.runner.register("validate", HandlerSpec(lambda ctx: None, step="validate"))
+    app.state.runner.handlers["validate"] = HandlerSpec(lambda ctx: None, step="validate")
     assert (await _post(app)).status_code == 401
     assert (await _post(app, headers={"Authorization": f"Bearer {mint()}"})).status_code == 200
 
@@ -482,8 +491,31 @@ def test_combined_queue_auto_delivers_in_background_with_runner_mapping(repo, bl
         gate.wait(5)
         done.set()
 
-    app.state.runner.register("validate", HandlerSpec(handler, step="validate"))
+    app.state.runner.handlers["validate"] = HandlerSpec(handler, step="validate")
     app.state.queue.enqueue(payload())  # returns at once: the handler is still blocked
     assert not done.is_set()
     gate.set()
     assert done.wait(5)
+
+
+def test_handler_table_preserves_claim_and_completion_policy():
+    from onolys_api.constants import KINDS
+
+    functions = {kind: lambda ctx: None for kind in KINDS}
+    handlers = task_handlers(
+        validate=functions["validate"], transcribe=functions["transcribe"],
+        poll=functions["transcribe-poll"], run=functions["run"], delete=functions["delete"],
+        interview_sweep=functions["interview-sweep"], reset_email=functions["reset-email"],
+    )
+    assert tuple(handlers) == KINDS
+    assert all(spec.fn is functions[kind] for kind, spec in handlers.items())
+    assert handlers["validate"] == HandlerSpec(functions["validate"], step="validate")
+    assert handlers["transcribe"] == HandlerSpec(
+        functions["transcribe"], step="transcribe", complete=False
+    )
+    assert handlers["transcribe-poll"] == HandlerSpec(
+        functions["transcribe-poll"], step="transcribe", claim=False
+    )
+    assert handlers["run"] == HandlerSpec(functions["run"], scope="run")
+    for kind in ("delete", "interview-sweep", "reset-email"):
+        assert handlers[kind] == HandlerSpec(functions[kind], claim=False)

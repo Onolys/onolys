@@ -41,12 +41,13 @@ from onolys_api.constants import (
 )
 from onolys_api.data import paths
 from onolys_api.data.models import ReportDoc, transcript_sha256, utcnow
-from onolys_api.jobs.worker import Handler, TaskContext
 from onolys_api.repo.base import NotFoundError
 from onolys_api.sessions.lifecycle import ensure_active
 from onolys_api.sessions.state import advance, stage_fields, transition_plan
 from onolys_api.storage.base import BlobNotFoundError, BlobStore
 from onolys_api.tasks.errors import Cancelled, PermanentError, TaskError, kind_for_code, to_public
+from onolys_api.tasks.handlers import Handler
+from onolys_api.tasks.runner import TaskContext
 from onolys_api.transcription.transcribe import _run as run_coro
 from onolys_api.usage.charge import invalid_run_snapshot, release_failed_run, release_once
 

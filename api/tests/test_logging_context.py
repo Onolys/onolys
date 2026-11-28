@@ -142,7 +142,7 @@ def test_bookkeeping_failed_and_unhandled_lines_gain_ids_through_context(repo, c
 
     runner = runner_with(repo, boom)
     monkeypatch.setattr(
-        "onolys_api.jobs.worker.advance", lambda *a, **k: (_ for _ in ()).throw(KeyError("b"))
+        runner, "advance", lambda *a, **k: (_ for _ in ()).throw(KeyError("b"))
     )
     runner.handle(payload(run_id="r1"))
     (line,) = by_event(cap, "bookkeeping_failed")

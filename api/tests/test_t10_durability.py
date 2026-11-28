@@ -19,10 +19,12 @@ from voice_helpers import serve
 
 from onolys_api.app import create_app
 from onolys_api.audio.ffmpeg import ProbeResult
-from onolys_api.jobs.worker import HandlerSpec, TaskRunner
 from onolys_api.repo.firestore import FirestoreRepo
+from onolys_api.sessions.state import advance
 from onolys_api.tasks.errors import PermanentError, UploadFailedError
+from onolys_api.tasks.handlers import HandlerSpec
 from onolys_api.tasks.queue import TaskPayload
+from onolys_api.tasks.runner import TaskRunner
 
 pytestmark = pytest.mark.unit
 
@@ -133,7 +135,7 @@ async def test_original_is_the_validated_bytes_even_if_staging_is_overwritten(se
     blobs.download_to = download_then_overwrite
     assert (await c.post(f"/v1/sessions/{sid}/audio/complete", headers=alice_headers())).status_code == 202
     await c.aclose()
-    app.state.runner._registry.pop("transcribe")
+    app.state.runner.handlers.pop("transcribe")
     app.state.queue.drain()
     (rec,) = repo.list_recordings("alice", sid)
     stored = blobs.get_bytes(f"alice/{sid}/audio/original.wav")
@@ -203,12 +205,16 @@ def _lines(caplog):
 
 def test_user_file_rejection_logs_a_warning_not_status_failed(blobs, caplog, *, repo_factory):
     repo = repo_factory(blobs)
-    runner = TaskRunner(repo, RecordingQueue())
 
     def reject(ctx):
         raise UploadFailedError("unsupported_audio")
 
-    runner.register("validate", HandlerSpec(reject, step="validate"))
+    runner = TaskRunner(
+        repo,
+        RecordingQueue(),
+        handlers={"validate": HandlerSpec(reject, step="validate")},
+        advance=advance,
+    )
     sid = _make_session(repo)
     with caplog.at_level(logging.INFO):
         r = runner.handle(TaskPayload(kind="validate", uid="alice", sid=sid))
@@ -221,12 +227,16 @@ def test_user_file_rejection_logs_a_warning_not_status_failed(blobs, caplog, *, 
 
 def test_a_real_failure_still_logs_status_failed(blobs, caplog, *, repo_factory):
     repo = repo_factory(blobs)
-    runner = TaskRunner(repo, RecordingQueue())
 
     def boom(ctx):
         raise PermanentError("internal_error")
 
-    runner.register("validate", HandlerSpec(boom, step="validate"))
+    runner = TaskRunner(
+        repo,
+        RecordingQueue(),
+        handlers={"validate": HandlerSpec(boom, step="validate")},
+        advance=advance,
+    )
     sid = _make_session(repo)
     with caplog.at_level(logging.INFO):
         runner.handle(TaskPayload(kind="validate", uid="alice", sid=sid))

@@ -26,10 +26,12 @@ from onolys_api.audio.ffmpeg import FfmpegTools
 from onolys_api.audio.validate import make_validate_handler
 from onolys_api.data.models import SessionDoc, SessionStatusDoc, UploadInfo
 from onolys_api.data.paths import staging_key
-from onolys_api.jobs.worker import HandlerSpec, TaskRunner
 from onolys_api.repo.firestore import FirestoreRepo
+from onolys_api.sessions.state import advance
 from onolys_api.storage.local import LocalBlobStore
+from onolys_api.tasks.handlers import HandlerSpec
 from onolys_api.tasks.queue import InProcessQueue, TaskPayload
+from onolys_api.tasks.runner import TaskRunner
 
 
 def mib(kb: int) -> float:
@@ -63,9 +65,17 @@ def main() -> None:
         repo.update_session(uid, sid, {"upload": UploadInfo(upload_id=up, format="wav",
                             content_type="audio/wav", size_bytes=size).model_dump()})  # fmt: skip
         blobs.upload_from(staging_key(uid, sid, up), wav, "audio/wav")
-        runner = TaskRunner(repo, InProcessQueue())
-        runner.register("validate", HandlerSpec(make_validate_handler(blobs, FfmpegTools()),
-                        step="validate"))  # fmt: skip
+
+        runner = TaskRunner(
+            repo,
+            InProcessQueue(),
+            handlers={
+                "validate": HandlerSpec(
+                    make_validate_handler(blobs, FfmpegTools()), step="validate"
+                )
+            },
+            advance=advance,
+        )
         t0 = time.monotonic()
         res = runner.handle(TaskPayload(kind="validate", uid=uid, sid=sid))
         dt = time.monotonic() - t0

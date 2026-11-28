@@ -47,13 +47,11 @@ from onolys_api.data.store import uid_query as _uid_query
 from onolys_api.repo.base import (
     CancelOutcome,
     ChildWrite,
-    Claim,
     InterviewLinkOutcome,
     NotFoundError,
     Page,
     SessionPlan,
     StartOutcome,
-    decide_claim,
 )
 from onolys_api.sessions import deletion as session_deletion
 from onolys_api.sessions import lifecycle as session_lifecycle
@@ -61,6 +59,8 @@ from onolys_api.sessions import publication as session_publication
 from onolys_api.sessions import sweep as session_sweep
 from onolys_api.sessions.state import entry_fields
 from onolys_api.storage.base import BlobStore
+from onolys_api.tasks import claims as task_claims
+from onolys_api.tasks.claims import Claim
 from onolys_api.usage import charge as usage_charge
 from onolys_api.usage.limits import (
     Kind,
@@ -242,9 +242,6 @@ class FirestoreRepo:
     def create_run(self, uid: str, sid: str, run_id: str, run: RunDoc) -> None:
         return doc_data.create_run(self._db, uid, sid, run_id, run)
 
-    def _run_ref(self, uid: str, sid: str, run_id: str):
-        return self._child(self._session_ref(uid, sid), c.RUNS_COLLECTION, run_id)
-
     def get_run(self, uid: str, sid: str, run_id: str) -> RunDoc:
         return doc_data.get_run(self._db, uid, sid, run_id)
 
@@ -252,54 +249,10 @@ class FirestoreRepo:
         return doc_data.update_run(self._db, uid, sid, run_id, fields)
 
     def claim_step(self, uid: str, sid: str, step: str, now: datetime, lease_s: float) -> Claim:
-        ref = self._session_ref(uid, sid)
-
-        def txn_fn(txn) -> Claim:
-            snap = ref.get(transaction=txn)
-            if not snap.exists or (snap.to_dict() or {}).get("uid") != uid:
-                raise NotFoundError()
-            rec = ((snap.to_dict() or {}).get("steps") or {}).get(step) or {}
-            claim = decide_claim(
-                rec.get("status"), rec.get("started"), rec.get("attempts", 0), now, lease_s
-            )
-            if claim.outcome == "claimed":
-                txn.update(
-                    ref,
-                    {
-                        f"steps.{step}.status": "running",
-                        f"steps.{step}.attempts": claim.attempts,
-                        f"steps.{step}.started": now,
-                        f"steps.{step}.error": None,
-                    },
-                )
-            return claim
-
-        return in_transaction(self._client, txn_fn)
+        return task_claims.claim_step(self._db, uid, sid, step, now, lease_s)
 
     def claim_run(self, uid: str, sid: str, run_id: str, now: datetime, lease_s: float) -> Claim:
-        ref = self._run_ref(uid, sid, run_id)
-
-        def txn_fn(txn) -> Claim:
-            snap = ref.get(transaction=txn)
-            if not snap.exists:
-                raise NotFoundError()
-            d = snap.to_dict() or {}
-            claim = decide_claim(
-                d.get("status"), d.get("started"), d.get("attempts", 0), now, lease_s
-            )
-            if claim.outcome == "claimed":
-                txn.update(
-                    ref,
-                    {
-                        "status": "running",
-                        "attempts": claim.attempts,
-                        "started": now,
-                        "error": None,
-                    },
-                )
-            return claim
-
-        return in_transaction(self._client, txn_fn)
+        return task_claims.claim_run(self._db, uid, sid, run_id, now, lease_s)
 
     def list_runs(self, uid: str, sid: str) -> list[RunDoc]:
         return doc_data.list_runs(self._db, uid, sid)

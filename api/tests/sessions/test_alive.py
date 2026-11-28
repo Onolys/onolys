@@ -15,12 +15,14 @@ from test_run import env  # noqa: F401  (fixture)
 from onolys_api.app import create_app
 from onolys_api.config import Settings
 from onolys_api.data.models import SessionDoc, SessionStatusDoc
-from onolys_api.jobs.worker import HandlerSpec, TaskRunner
 from onolys_api.repo.base import NotFoundError
 from onolys_api.sessions.lifecycle import ensure_active
+from onolys_api.sessions.state import advance
 from onolys_api.sessions.sweep import settle_if_stale
 from onolys_api.tasks.errors import Cancelled, PermanentError, RetryableError
+from onolys_api.tasks.handlers import HandlerSpec
 from onolys_api.tasks.queue import InProcessQueue, TaskPayload
+from onolys_api.tasks.runner import TaskRunner
 from onolys_api.usage import limits as caps
 from onolys_api.usage.limits import LimitDefaults
 
@@ -72,8 +74,12 @@ def test_ensure_active_live_session_is_silent(blobs, *, repo_factory):
 
 
 def _runner(repo, fn):
-    runner = TaskRunner(repo, InProcessQueue())
-    runner.register("validate", HandlerSpec(fn, step="validate"))
+    runner = TaskRunner(
+        repo,
+        InProcessQueue(),
+        handlers={"validate": HandlerSpec(fn, step="validate")},
+        advance=advance,
+    )
     return runner
 
 
@@ -203,7 +209,7 @@ async def _staged(settings, repo, blobs, tools):
         ).json()
         blobs.put_bytes(f"uploads/alice/{sid}/{up['upload_id']}", data)
         assert (await c.post(f"/v1/sessions/{sid}/audio/complete", headers=alice_headers())).status_code == 202
-    app.state.runner._registry.pop("transcribe")
+    app.state.runner.handlers.pop("transcribe")
     return app, sid
 
 

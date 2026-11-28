@@ -11,9 +11,8 @@ from fastapi import APIRouter, Header, Request, Response
 from onolys_api.auth.verify import InvalidToken
 from onolys_api.constants import KINDS, LOCAL_ENVS
 from onolys_api.errors import ApiError
-from onolys_api.jobs.worker import TaskRunner
-from onolys_api.sessions.sweep import run_sweep
 from onolys_api.tasks.queue import TaskPayload
+from onolys_api.tasks.runner import TaskRunner
 
 router = APIRouter(include_in_schema=False)
 
@@ -41,8 +40,7 @@ def run_sweep_route(
     """The periodic server sweep (Cloud Scheduler, same OIDC as the task routes): settle stale
     sessions, resume stuck deletions, repair leaked run slots. Bounded and idempotent."""
     check_oidc(request, authorization)
-    state = request.app.state
-    return run_sweep(state.repo, state.blobs, state.settings, state.clock()).as_dict()
+    return request.app.state.run_sweep()
 
 
 @router.post("/tasks/{kind}")

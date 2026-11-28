@@ -9,8 +9,10 @@ from log_helpers import render
 
 from onolys_api.adapters.base import AdapterError
 from onolys_api.email.service import make_reset_email_handler, reset_payload
-from onolys_api.jobs.worker import HandlerSpec, TaskRunner
+from onolys_api.sessions.state import advance
+from onolys_api.tasks.handlers import HandlerSpec
 from onolys_api.tasks.queue import InProcessQueue, TaskPayload, task_name
+from onolys_api.tasks.runner import TaskRunner
 
 pytestmark = pytest.mark.unit
 NOW = datetime(2026, 11, 24, 12, 0, tzinfo=UTC)
@@ -114,10 +116,15 @@ class FlakySender:
 
 
 def _runner(env):
-    runner = TaskRunner(env.app.state.repo, RecordingQueue())
-    runner.register(
-        "reset-email",
-        HandlerSpec(make_reset_email_handler(lambda: env.app.state.auth_email()), claim=False),
+    runner = TaskRunner(
+        env.app.state.repo,
+        RecordingQueue(),
+        handlers={
+            "reset-email": HandlerSpec(
+                make_reset_email_handler(lambda: env.app.state.auth_email()), claim=False
+            )
+        },
+        advance=advance,
     )
     return runner
 
@@ -156,15 +163,16 @@ def test_worker_gives_up_after_the_last_attempt_without_logging_the_address(blob
 
 def test_unconfigured_email_is_not_retried(blobs, auth_emulator, repo_factory):
     env = Env(blobs, auth_emulator, sender=FlakySender(0), repo_factory=repo_factory)
-    runner = TaskRunner(env.app.state.repo, RecordingQueue())
 
     class Svc:
         def send_password_reset(self, email, idempotency_key=None):
             raise AdapterError("email_unconfigured")
 
-    runner.register(
-        "reset-email",
-        HandlerSpec(make_reset_email_handler(lambda: Svc()), claim=False),
+    runner = TaskRunner(
+        env.app.state.repo,
+        RecordingQueue(),
+        handlers={"reset-email": HandlerSpec(make_reset_email_handler(lambda: Svc()), claim=False)},
+        advance=advance,
     )
     p = reset_payload(EMAIL, None)
     assert runner.handle(p, 0).status_code == 200
