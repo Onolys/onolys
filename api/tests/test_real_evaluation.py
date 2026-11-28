@@ -51,7 +51,7 @@ def engine(monkeypatch):
 
 
 def make(llm=None) -> RealEvaluation:
-    return RealEvaluation(llm_factory=lambda routes: llm or "llm")
+    return RealEvaluation(llm_factory=lambda preset: llm or "llm")
 
 
 def ctx() -> RunOptions:
@@ -104,7 +104,7 @@ async def test_unknown_preset_is_input_error_and_no_engine_call(engine):
     assert engine.calls == []
 
 
-async def test_default_llm_factory_builds_a_client_from_routes(engine, monkeypatch):
+async def test_default_llm_factory_builds_a_client_from_preset(engine, monkeypatch):
     monkeypatch.setenv("GEMINI_API_KEY", "k")
     await RealEvaluation().run(ctx(), transcript(), SPEAKERS, PARAMS)
     assert hasattr(engine.calls[0][1].llm, "send")
@@ -181,3 +181,25 @@ async def test_failed_engine_keeps_completed_call_metrics_on_caller_context(monk
     with pytest.raises(InputError):
         await make().run(caller, transcript(), SPEAKERS, PARAMS)
     assert caller.metrics.snapshot()["records"][0]["input_tokens"] == 12
+
+
+async def test_injected_client_factory_receives_the_chosen_preset(engine):
+    seen = []
+    client = object()
+
+    def factory(preset):
+        seen.append(preset)
+        return client
+
+    await RealEvaluation(llm_factory=factory).run(ctx(), transcript(), SPEAKERS, PARAMS)
+    assert seen == ["default"]
+    assert engine.calls[0][1].llm is client
+
+
+async def test_default_factory_honors_chosen_preset(engine, monkeypatch, tmp_path):
+    routes = tmp_path / "routes.yaml"
+    routes.write_text("presets:\n  selected:\n    routes:\n      mid: {litellm_id: 'example/chosen'}\n")
+    monkeypatch.setenv("ROUTES_FILE", str(routes))
+    monkeypatch.setenv("GEMINI_API_KEY", "k")
+    await RealEvaluation().run(ctx(), transcript(), SPEAKERS, {**PARAMS, "preset": "selected"})
+    assert engine.calls[0][1].llm.routes["mid"].litellm_id == "example/chosen"

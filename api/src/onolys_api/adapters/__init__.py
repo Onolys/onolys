@@ -47,7 +47,7 @@ def build_adapters(
     settings: Settings,
     *,
     stt_registry: Mapping[str, Callable[[], Any]] | None = None,
-    llm_factory: Callable[[dict], Any] | None = None,
+    llm_factory: Callable[[str | None], Any] | None = None,
 ) -> Adapters:
     """`ADAPTERS=stub` -> fakes; `real` -> the real engine adapters. The keyword hooks (a provider
     registry, an LLM client factory) let tests run the real wiring with fixture STT/LLM."""

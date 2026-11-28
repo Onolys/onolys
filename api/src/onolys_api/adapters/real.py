@@ -9,11 +9,6 @@ code. A new STT provider is one core adapter plus one `DEFAULT_REGISTRY` line (a
 `{"provider", "handle"}` JSON; `stt_operation` stores that string and `poll` routes on it.
 The completion carries transcript.v1 and separate STT provenance unchanged.
 
-`RealEvaluation` runs the MITI pipeline engine once (or, eval only, a one-shot engine); it names
-no model or provider: routes come from the run's preset (`resolve_preset`, unknown preset ->
-`InputError`).
-It forwards the caller span and seed, without a pack or rating card.
-
 An unknown provider raises core `ConfigError` (an `EngineError`): `error_map.to_public` maps it
 to `internal_error`, not retryable, and the worker logs the class, never the message.
 """
@@ -35,12 +30,11 @@ from onolys_engine import (
     SttRun,
     Transcript,
     make_client,
-    resolve_preset,
 )
 
 from onolys_api.adapters.base import AdapterError, AuthAccount, EvaluationOutput, ProgressCb
 from onolys_api.config import Settings
-from onolys_api.engines import miti_engine, override_routes, resolve_oneshot
+from onolys_api.engines import miti_engine
 from onolys_api.transcription import AudioRef, SttAdapter, SttCompletion, SttParams
 from onolys_api.transcription.fixture import FixtureStt
 from onolys_api.transcription.google_chirp import GoogleChirp3
@@ -115,8 +109,8 @@ class RealVoice:
 RUN_DEADLINE_S = 8 * 60  # the whole evaluation; a shorter ctx.deadline (task budget) wins
 
 
-def _llm_from_routes(routes: dict) -> Any:
-    return make_client(LLMConfig(routes=routes))
+def _llm_from_preset(preset: str | None) -> Any:
+    return make_client(LLMConfig(preset=preset))
 
 
 class RealEvaluation:
@@ -129,10 +123,9 @@ class RealEvaluation:
         self,
         settings: Settings | None = None,
         *,
-        llm_factory: Callable[[dict], Any] | None = None,
+        llm_factory: Callable[[str | None], Any] | None = None,
     ) -> None:
-        self._settings = settings or Settings()
-        self._llm_factory = llm_factory or _llm_from_routes
+        self._llm_factory = llm_factory or _llm_from_preset
 
     async def run(
         self,
@@ -142,21 +135,12 @@ class RealEvaluation:
         params: dict[str, Any],
         progress_cb: ProgressCb | None = None,
     ) -> EvaluationOutput:
-        engine_id = override = None
-        if self._settings.eval_mode:  # engine/route_override exist only for eval runs
-            engine_id, override = params.get("engine"), params.get("route_override")
-        oneshot = resolve_oneshot(self._settings, engine_id) if (
-            engine_id and engine_id != "miti"
-        ) else None
-        routes, _ = resolve_preset(params.get("preset"))  # unknown preset: InputError
-        if override:
-            routes = override_routes(self._settings, routes, override)
         deadline = time.monotonic() + RUN_DEADLINE_S
         if ctx.deadline is not None:
             deadline = min(deadline, ctx.deadline)
         if ctx.metrics is None:
             ctx.metrics = MetricsCollector()
-        llm = self._llm_factory(routes)
+        llm = self._llm_factory(params.get("preset"))
         request = RunRequest(
             transcript=transcript,
             speaker_map=dict(speaker_map),
@@ -172,7 +156,7 @@ class RealEvaluation:
             code_version=params.get("code_version"),
             stt_run=SttRun.model_validate(params["stt_run"]) if params.get("stt_run") else None,
         )
-        out = await (oneshot or miti_engine()).run(
+        out = await miti_engine().run(
             request,
             RunOptions(
                 llm=llm, metrics=ctx.metrics, progress=progress_cb, deadline=deadline,

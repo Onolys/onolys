@@ -1,10 +1,6 @@
-"""The engine's caller-facing names; import them from `onolys_engine`.
+"""The engine's caller-facing names; import them from `onolys_engine`."""
 
-Beyond the named public types, `combo_routes`, `load_models`, `models_path`, `EFFORTS` and
-`resolve_preset` serve the api's eval-only route override; they are removed with eval mode.
-"""
-
-from .constants import EFFORTS, LOG_FIELDS
+from .constants import LOG_FIELDS
 from .errors import (
     AllRunsFailed,
     ConfigError,
@@ -25,8 +21,6 @@ from .llm import (
     make_client,
 )
 from .llm.errors import LLMError, LLMRateLimited, LLMTimeout, LLMUnavailable, is_transient
-from .llm.models import load_models, models_path
-from .llm.routes import combo_routes, resolve_preset
 from .models.engine import EngineResult
 from .models.report_base import Tip
 from .models.result import CodedSpan
@@ -40,7 +34,6 @@ __all__ = [
     "AllRunsFailed",
     "CodedSpan",
     "ConfigError",
-    "EFFORTS",
     "EngineError",
     "EngineResult",
     "FixtureClient",
@@ -70,12 +63,8 @@ __all__ = [
     "Tip",
     "Transcript",
     "TranscriptTurn",
-    "combo_routes",
     "is_transient",
     "list_presets",
-    "load_models",
     "log_event",
     "make_client",
-    "models_path",
-    "resolve_preset",
 ]

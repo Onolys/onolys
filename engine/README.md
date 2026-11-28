@@ -53,9 +53,7 @@ The engine-facing surface is `Engine`, `RunRequest`, `RunOptions`, `EngineResult
 
 Also public, because the api builds on them: `LLMConfig`, `FixtureClient`, `MetricsCollector`
 (`make_client`, `RunOptions` and the stub client), `SttRun` (a `RunRequest` field) and
-`Engine.validate` (output issues for adapters that do not run the engine). `combo_routes`,
-`load_models`, `models_path`, `EFFORTS` and `resolve_preset` serve the api's eval-only route
-override and go with eval mode.
+`Engine.validate` (output issues for adapters that do not run the engine).
 
 ## Tests and checks
 

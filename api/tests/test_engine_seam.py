@@ -38,7 +38,7 @@ async def test_real_adapter_forwards_seed_and_caller_span(monkeypatch):
         raise RuntimeError("stop")
 
     monkeypatch.setattr(Engine, "run", run_engine)
-    ev = RealEvaluation(llm_factory=lambda routes: object())
+    ev = RealEvaluation(llm_factory=lambda preset: object())
     ctx = RunOptions(request_id="r1")
     params = {"seed": "sess-1", "coded_span": {"start_turn": 0, "end_turn": 2}, "preset": None}
     with pytest.raises(RuntimeError):

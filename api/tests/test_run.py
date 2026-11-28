@@ -419,6 +419,10 @@ async def test_evaluation_gets_seed_language_deadline_and_whole_session_span_wit
     cap = Capture()
     swap_eval(env, cap)
     sid = await env.finished()
+    assert set(cap.seen["params"]) == {
+        "change_goal", "seed", "coded_span", "language", "n_runs", "preset", "code_version",
+        "stt_run", "stub_title",
+    }
     assert cap.seen["params"]["seed"] == sid
     assert cap.seen["params"]["coded_span"] is None and "rating" not in cap.seen["params"]
     sess = env.repo.get_session(env.uid, sid)

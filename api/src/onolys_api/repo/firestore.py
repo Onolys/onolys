@@ -55,7 +55,6 @@ from onolys_api.repo.limits import (
 from onolys_api.repo.models import (
     ApiKeyDoc,
     Doc,
-    EvalRunInfo,
     IdempotencyDoc,
     InterviewDoc,
     InterviewState,
@@ -72,9 +71,7 @@ from onolys_api.repo.models import (
     UsageDoc,
     UserDoc,
     error_status_fields,
-    eval_session_input_sha256,
     interview_refundable,
-    reject_eval_write,
     retry_allowed,
     upload_failed_stub,
     utcnow,
@@ -733,7 +730,6 @@ class FirestoreRepo:
         return _load(RunDoc, snap)
 
     def update_run(self, uid: str, sid: str, run_id: str, fields: dict[str, Any]) -> None:
-        reject_eval_write(fields)
         ref = self._run_ref(uid, sid, run_id)
         if not ref.get().exists:
             raise NotFoundError()
@@ -800,27 +796,6 @@ class FirestoreRepo:
             (_load(RunDoc, s) for s in coll.stream()),
             key=lambda r: (r.started or utcnow(), r.run_id),
         )
-
-    def get_runs(self, uid: str, sid: str, run_ids: list[str]) -> list[RunDoc]:
-        """The requested runs of one session, in request order; absent ids are skipped."""
-        sref = self._session_ref(uid, sid)  # NotFoundError for a foreign/missing session
-        refs = [sref.collection("runs").document(r) for r in dict.fromkeys(run_ids)]
-        snaps = {s.id: s for s in self._client.get_all(refs)} if refs else {}
-        return [_load(RunDoc, snaps[r]) for r in dict.fromkeys(run_ids) if snaps[r].exists]
-
-    def delete_run_data(self, uid: str, sid: str, run_id: str) -> None:
-        """Delete one run's RunDoc, its ReportDoc (id == run id) and the report blob pointer's
-        object. Idempotent; the session, transcripts and other runs are untouched. Output blobs
-        under `{uid}/{sid}/runs/{run_id}/` are the eval caller's to delete."""
-        sref = self._session_ref(uid, sid)
-        rep_ref = sref.collection("reports").document(run_id)
-        snap = rep_ref.get()
-        if snap.exists:
-            pointer = (snap.to_dict() or {}).get("pointer")
-            if pointer:
-                self._blobs.delete(pointer["key"])
-            rep_ref.delete()
-        sref.collection("runs").document(run_id).delete()
 
     def get_run_by_id(self, uid: str, run_id: str) -> RunDoc:
         q = _uid_query(self._client.collection_group("runs"), uid)
@@ -1208,14 +1183,8 @@ class FirestoreRepo:
         self, uid: str, sid: str, run_id: str, date: str, defaults: LimitDefaults, max_active: int,
         code_version: str, start_progress: int, allowed_states: tuple[str, ...],
         n_runs: int | None, preset: str | None, coded_span: dict | None = None,
-        retry_max: int | None = None, eval: EvalRunInfo | None = None,  # noqa: A002
-        eval_guard: str | None = None,
+        retry_max: int | None = None,
     ) -> StartOutcome:  # fmt: skip
-        if eval is not None:  # an eval run may start on any ready session
-            allowed_states = (
-                *allowed_states,
-                *(x for x in ("report_ready", "failed") if x not in allowed_states),
-            )
         sref = self._session_ref(uid, sid)
         stref = self._top("session_status", sid)
         usage_ref = self._top("usage", f"{uid}_{date}")
@@ -1226,14 +1195,6 @@ class FirestoreRepo:
 
         @firestore.transactional
         def txn_fn(txn) -> StartOutcome:
-            if eval_guard is not None:
-                if eval is None:
-                    raise ValueError("eval_guard requires eval provenance")
-                group_ref = self._top("eval_runs", eval.eval_run_id)
-                group = group_ref.get(transaction=txn).to_dict() or {}
-                if (group.get("tick_owner") != eval_guard or group.get("cancel_requested")
-                        or group.get("status") not in ("queued", "running")):
-                    return "not_ready"
             snap = sref.get(transaction=txn)
             sess = snap.to_dict() or {}
             if not snap.exists or sess.get("uid") != uid:
@@ -1260,13 +1221,6 @@ class FirestoreRepo:
             user = user_ref.get(transaction=txn).to_dict() or {}
             usage = usage_ref.get(transaction=txn).to_dict() or {}
             latest = [s for s in newest.get(transaction=txn) if s.id != DRAFT_ID]
-            # Imported eval sessions outlive their groups' disposable RunDocs. Validate
-            # their independent server pin in this transaction before admitting any run.
-            pinned_eval = eval is not None and sess.get("eval") is not None
-            if pinned_eval and (
-                sess["eval"].get("input_sha256") != eval_session_input_sha256(sess, transcript)
-            ):
-                return "not_ready"
             # the free first run of an interview-linked session, same as start_first_run
             first = (
                 (
@@ -1281,7 +1235,6 @@ class FirestoreRepo:
             )
             if (
                 sess.get("first_run_id")
-                and not (pinned_eval and not first)
                 and (first or {}).get("transcript_sha256") != transcript["sha256"]
             ):
                 return "not_ready"
@@ -1292,10 +1245,9 @@ class FirestoreRepo:
                      or (sess.get("state") == "failed" and first.get("counted") is False))
             )  # fmt: skip
             units = n_runs or sess.get("n_runs", 1)
-            if eval is None:
-                decided = decide_start(user, usage, defaults, max_active, exempt, units)
-                if decided != "ok":
-                    return START_OUTCOME[decided]  # type: ignore[return-value]
+            decided = decide_start(user, usage, defaults, max_active, exempt, units)
+            if decided != "ok":
+                return START_OUTCOME[decided]  # type: ignore[return-value]
             run = RunDoc(
                 uid=uid, session_id=sid, run_id=run_id, n_runs=n_runs or sess.get("n_runs", 1),
                 preset=preset or sess.get("preset"), rating_id=latest[0].id if latest else None,
@@ -1303,7 +1255,7 @@ class FirestoreRepo:
                 change_goal=sess.get("change_goal") or "",
                 clinician_speaker=sess["clinician_speaker"],
                 language=transcript["language"], transcript_sha256=transcript["sha256"],
-                counted=not exempt and eval is None, units=units, coded_span=coded_span, eval=eval,
+                counted=not exempt, units=units, coded_span=coded_span,
             )  # fmt: skip
             progress = (
                 start_progress
@@ -1323,7 +1275,7 @@ class FirestoreRepo:
             if retry_max is not None:
                 fields["retry_count"] = sess.get("retry_count", 0) + 1
             txn.create(run_ref, run.to_store())
-            if not exempt and eval is None:
+            if not exempt:
                 txn.set(
                     usage_ref,
                     {"uid": uid, "date": date, "runs": usage.get("runs", 0) + units},

@@ -9,7 +9,6 @@ session to `running` (clears the cap error) and enqueues the `run` task; the wor
 `preset` changes LLM routes only: the transcript and its STT are reused.
 """
 
-import logging
 from datetime import datetime
 from typing import Annotated, Any
 from uuid import uuid4
@@ -37,7 +36,6 @@ from onolys_api.presets import UnknownPreset
 from onolys_api.repo.base import NotFoundError
 from onolys_api.repo.limits import LimitDefaults
 from onolys_api.repo.models import (
-    EvalRunInfo,
     OutputValidation,
     RunDoc,
     SessionDoc,
@@ -47,7 +45,6 @@ from onolys_api.repo.models import (
 )
 from onolys_api.routes.ids import ResourceId
 
-_log = logging.getLogger(__name__)
 ERRORS = {"default": {"model": ErrorResponse, "description": "Error"}}
 router = APIRouter(prefix="/sessions/{id}", tags=["runs"], responses=ERRORS)
 runs_router = APIRouter(tags=["runs"], responses=ERRORS)
@@ -160,10 +157,6 @@ def start_run(
     return begin_run(request, user, id, body or RunRequest(), retry_max=None)
 
 
-class EvalDisabled(Exception):
-    """`create_run(is_eval=True)` while `EVAL_MODE` is off. Internal: never a public error code."""
-
-
 def begin_run(
     request: Request, user: AuthUser, id: str, body: RunRequest, retry_max: int | None
 ) -> RunStarted:
@@ -175,43 +168,26 @@ def begin_run(
 
 
 def create_run(
-    app, uid: str, id: str, body: RunRequest, *, is_eval: bool = False,
-    eval_spec: EvalRunInfo | None = None, retry_max: int | None = None,
+    app, uid: str, id: str, body: RunRequest, *, retry_max: int | None = None,
     run_id: str | None = None, request_id: str | None = None,
 ) -> RunStarted:  # fmt: skip
     """The one place runs are created: `POST /runs` (`retry_max=None`) or the run branch of
     `POST /sessions/{id}/retry` (`retry_max` = the cap). A retry re-runs the SAME submission (the
     failed run's preset, n_runs and span) as a new run id; it reserves a unit like a fresh start
     (429 at a cap), and the repo transaction counts the retry only when the run starts.
-
-    `is_eval=True` (internal callers only) needs `settings.eval_mode` (else `EvalDisabled`, nothing
-    written) and an `eval_spec`; it skips the final-report guard and may start from
-    `report_ready`/`failed`. `app` only needs `.state` (repo, settings, presets, queue), so a
-    caller outside a request may pass `SimpleNamespace(state=...)`. `run_id` is optional and
-    caller-supplied (deterministic ids); default is a fresh one."""
-    if eval_spec is not None and not is_eval:
-        raise ValueError("eval_spec requires is_eval=True")
-    if is_eval:
-        if not app.state.settings.eval_mode:
-            _log.warning("eval_disabled")
-            raise EvalDisabled()
-        if eval_spec is None or retry_max is not None:
-            raise ValueError("is_eval=True needs eval_spec and no retry_max")
+    Callers may supply a run id; otherwise a fresh one is generated.
+    """
     repo = app.state.repo
     s = _open(repo, uid, id)
     retry = retry_max is not None
-    if not is_eval and has_final_report(repo, uid, id, s.state):
+    if has_final_report(repo, uid, id, s.state):
         raise rating_final()
     allowed = ("failed",) if retry else RERUN_STATES
-    if is_eval:
-        allowed = (*RERUN_STATES, "report_ready", "failed")
     if s.state not in allowed or not (
         s.transcript_ready and s.speaker_confirmed and s.clinician_speaker
     ):
         raise invalid_state()
     preset, n_runs = s.preset, body.n_runs
-    if is_eval:
-        n_runs = 1  # the worker forces one engine run per eval run; provenance must match
     span = s.coded_span
     if retry:
         prior = repo.list_runs(uid, id)
@@ -240,7 +216,7 @@ def create_run(
             uid, id, run_id, date, LimitDefaults.from_settings(settings),
             settings.max_active_runs, settings.git_sha, RUN_START_PROGRESS, allowed, n_runs,
             preset, coded_span=span.model_dump(exclude_none=True) if span else None,
-            retry_max=retry_max, eval=eval_spec,
+            retry_max=retry_max,
         ),
     )  # fmt: skip
     if outcome == "not_ready":

@@ -308,31 +308,6 @@ def output_timeout_s(max_output_tokens: int) -> float:
     return max(COMBO_TIMEOUT_S, COMBO_TIMEOUT_S * max_output_tokens / TIMEOUT_TOKENS)
 
 
-def combo_routes(base: dict[str, Route], model: Model, tier: str, effort: str) -> dict[str, Route]:
-    """Pure: every route of `base` re-pointed at one (model, tier, effort) combo.
-
-    `model` is the models.yaml block owning `tier`. Structured-output mode, concurrency and
-    retries are inherited; output cap is the model's max output.
-    """
-    cap = model.max_output_tokens
-    out = {}
-    for name, r in base.items():
-        extra = {k: v for k, v in r.extra_params.items() if k != "reasoning_effort"}
-        extra["reasoning_effort"] = effort
-        out[name] = replace(
-            r,
-            litellm_id=f"{model.provider}/{tier}",
-            api_key_env=model.api_key_env,
-            caching_mode=model.caching_mode,
-            supports_temperature=model.supports_temperature,
-            context_tokens=model.context_tokens,
-            max_output_tokens=cap,
-            timeout_s=output_timeout_s(cap),
-            extra_params=extra,
-        )
-    return out
-
-
 def allowed_presets(registry: RouteRegistry | None = None) -> list[str]:
     reg = registry or load_registry()
     return sorted(reg.presets) or [DEFAULT_PRESET_NAME]
@@ -344,7 +319,6 @@ __all__ = [
     "RouteRegistry",
     "allowed_presets",
     "check_api_keys",
-    "combo_routes",
     "default_preset_name",
     "load_registry",
     "resolve_preset",

@@ -46,7 +46,6 @@ from onolys_api.repo.limits import (
 from onolys_api.repo.models import (
     ApiKeyDoc,
     Doc,
-    EvalRunInfo,
     IdempotencyDoc,
     InterviewDoc,
     InterviewState,
@@ -63,9 +62,7 @@ from onolys_api.repo.models import (
     UsageDoc,
     UserDoc,
     error_status_fields,
-    eval_session_input_sha256,
     interview_refundable,
-    reject_eval_write,
     retry_allowed,
     upload_failed_stub,
     utcnow,
@@ -543,7 +540,6 @@ class FakeRepo:
         return self._load(RunDoc, run_id, d)
 
     def update_run(self, uid: str, sid: str, run_id: str, fields: dict[str, Any]) -> None:
-        reject_eval_write(fields)
         self._own(uid, sid)
         d = self._get(f"sessions/{sid}/runs/{run_id}")
         if d is None:
@@ -590,25 +586,6 @@ class FakeRepo:
             (self._load(RunDoc, i, d) for i, d in self._children(sid, "runs")),
             key=lambda r: (r.started or utcnow(), r.run_id),
         )
-
-    def get_runs(self, uid: str, sid: str, run_ids: list[str]) -> list[RunDoc]:
-        self._own(uid, sid)
-        out = []
-        for r in dict.fromkeys(run_ids):
-            d = self._get(f"sessions/{sid}/runs/{r}")
-            if d is not None:
-                out.append(self._load(RunDoc, r, d))
-        return out
-
-    def delete_run_data(self, uid: str, sid: str, run_id: str) -> None:
-        self._own(uid, sid)
-        with self._claim_lock:
-            rep = self._get(f"sessions/{sid}/reports/{run_id}")
-            if rep is not None:
-                if rep.get("pointer"):
-                    self._blobs.delete(rep["pointer"]["key"])
-                del self._docs[f"sessions/{sid}/reports/{run_id}"]
-            self._docs.pop(f"sessions/{sid}/runs/{run_id}", None)
 
     def get_run_by_id(self, uid: str, run_id: str) -> RunDoc:
         for path, d in self._docs.items():
@@ -906,22 +883,9 @@ class FakeRepo:
         self, uid: str, sid: str, run_id: str, date: str, defaults: LimitDefaults, max_active: int,
         code_version: str, start_progress: int, allowed_states: tuple[str, ...],
         n_runs: int | None, preset: str | None, coded_span: dict | None = None,
-        retry_max: int | None = None, eval: EvalRunInfo | None = None,  # noqa: A002
-        eval_guard: str | None = None,
+        retry_max: int | None = None,
     ) -> StartOutcome:  # fmt: skip
-        if eval is not None:  # an eval run may start on any ready session
-            allowed_states = (
-                *allowed_states,
-                *(x for x in ("report_ready", "failed") if x not in allowed_states),
-            )
         with self._claim_lock:  # the fake's "transaction"
-            if eval_guard is not None:
-                if eval is None:
-                    raise ValueError("eval_guard requires eval provenance")
-                group = self._get(f"eval_runs/{eval.eval_run_id}") or {}
-                if (group.get("tick_owner") != eval_guard or group.get("cancel_requested")
-                        or group.get("status") not in ("queued", "running")):
-                    return "not_ready"
             sess = self._owned(f"sessions/{sid}", uid)
             assert sess is not None
             if sess.get("state") not in allowed_states or not (
@@ -942,13 +906,6 @@ class FakeRepo:
             status = self._get(f"session_status/{sid}") or {}
             user = self._get(f"users/{uid}") or {}
             usage = self._get(f"usage/{uid}_{date}") or {"uid": uid, "date": date, "runs": 0}
-            # Imported eval sessions outlive their groups' disposable RunDocs. Validate
-            # their independent server pin in this transaction before admitting any run.
-            pinned_eval = eval is not None and sess.get("eval") is not None
-            if pinned_eval and (
-                sess["eval"].get("input_sha256") != eval_session_input_sha256(sess, transcript)
-            ):
-                return "not_ready"
             # the free first run of an interview-linked session, same as start_first_run
             first = (
                 self._get(f"sessions/{sid}/runs/{sess['first_run_id']}")
@@ -957,7 +914,6 @@ class FakeRepo:
             )
             if (
                 sess.get("first_run_id")
-                and not (pinned_eval and not first)
                 and (first or {}).get("transcript_sha256") != transcript["sha256"]
             ):
                 return "not_ready"
@@ -969,10 +925,9 @@ class FakeRepo:
                          and first.get("counted") is False))
             )  # fmt: skip
             units = n_runs or sess.get("n_runs", 1)
-            if eval is None:
-                decided = decide_start(user, usage, defaults, max_active, exempt, units)
-                if decided != "ok":
-                    return START_OUTCOME[decided]  # type: ignore[return-value]
+            decided = decide_start(user, usage, defaults, max_active, exempt, units)
+            if decided != "ok":
+                return START_OUTCOME[decided]  # type: ignore[return-value]
             revs = [(i, d) for i, d in self._children(sid, "ratings") if i != DRAFT_ID]
             rating_id = max(revs, key=lambda t: (t[1]["created_at"], t[0]))[0] if revs else None
             run = RunDoc(
@@ -983,7 +938,7 @@ class FakeRepo:
                 change_goal=sess.get("change_goal") or "",
                 clinician_speaker=sess["clinician_speaker"],
                 language=transcript["language"], transcript_sha256=transcript["sha256"],
-                counted=not exempt and eval is None, units=units, coded_span=coded_span, eval=eval,
+                counted=not exempt, units=units, coded_span=coded_span,
             )  # fmt: skip
             now = utcnow()
             progress = (
@@ -992,7 +947,7 @@ class FakeRepo:
                 else max(status.get("progress", 0), start_progress)
             )
             self._create(f"sessions/{sid}/runs/{run_id}", run.to_store())
-            if not exempt and eval is None:
+            if not exempt:
                 self._put(f"usage/{uid}_{date}", {**usage, "runs": usage.get("runs", 0) + units})
             self._put(f"users/{uid}", {**user, "active_runs": user.get("active_runs", 0) + 1})
             self._put(

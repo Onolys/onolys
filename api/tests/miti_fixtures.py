@@ -88,5 +88,5 @@ def patch_engine(monkeypatch, failures=(), tips_failure=None):
         calls["tips"] += 1
         return tips_failure if tips_failure is not None else _tips_reply()
 
-    monkeypatch.setattr(real, "_llm_from_routes", lambda routes: FixtureClient(replies=replies))
+    monkeypatch.setattr(real, "_llm_from_preset", lambda preset: FixtureClient(replies=replies))
     return calls

@@ -1,10 +1,7 @@
-"""`create_run` is the one run-creation entry. `EvalDisabled` writes
-nothing; eval starts from report_ready/failed outside the caps; misuse raises; `run_id` is optional.
-"""
+"""Production run creation and persistence."""
 
 # ruff: noqa: F811
 
-import logging
 import sys
 from types import SimpleNamespace
 from uuid import uuid4
@@ -20,8 +17,7 @@ from test_first_run import (
 from test_start_run import READY
 
 from onolys_api.errors import ApiError
-from onolys_api.repo.models import EvalRunInfo
-from onolys_api.routes.runs import EvalDisabled, RunRequest, create_run
+from onolys_api.routes.runs import RunRequest, create_run
 
 pytestmark = pytest.mark.unit
 UID = "u-create-run"
@@ -31,10 +27,6 @@ UID = "u-create-run"
 def _unique_uid(monkeypatch):
     """The emulator persists across tests: a shared uid leaks `active_runs` slots between them."""
     monkeypatch.setattr(sys.modules[__name__], "UID", f"u-create-run-{uuid4().hex}")
-INFO = EvalRunInfo(
-    eval_run_id="e1", combo_key="c", repeat=0, engine="miti",
-    resolved_route={"litellm_id": "x/y"}, engine_version="v1",
-)  # fmt: skip
 
 
 def setup(repo, state="awaiting_input", **kw):
@@ -44,50 +36,20 @@ def setup(repo, state="awaiting_input", **kw):
     return app, q, sid
 
 
-def test_eval_disabled_writes_nothing(repo, caplog):
+def test_report_ready_refused_and_ready_session_starts(repo):
     app, q, sid = setup(repo, "report_ready")
-    before = repo.get_session(UID, sid)
-    with caplog.at_level(logging.WARNING), pytest.raises(EvalDisabled):
-        create_run(app, UID, sid, RunRequest(), is_eval=True, eval_spec=INFO)
-    assert repo.list_runs(UID, sid) == []
-    assert repo.get_session(UID, sid) == before
-    assert q.calls == []
-    assert [r.getMessage() for r in caplog.records if r.name.endswith("runs")] == ["eval_disabled"]
-
-
-@pytest.mark.parametrize("state", ["report_ready", "failed"])
-def test_eval_on_writes_block_and_starts(repo, state):
-    app, q, sid = setup(repo, state, eval_mode=True)
-    out = create_run(app, UID, sid, RunRequest(), is_eval=True, eval_spec=INFO)
-    run = repo.get_run(UID, sid, out.run_id)
-    assert run.eval == INFO and run.counted is False
-    assert repo.get_session(UID, sid).state == "running"
-    assert [c.run_id for c in q.runs] == [out.run_id]
-
-
-def test_misuse_raises(repo):
-    app, q, sid = setup(repo, eval_mode=True)
-    with pytest.raises(ValueError):  # eval_spec without is_eval
-        create_run(app, UID, sid, RunRequest(), eval_spec=INFO)
-    with pytest.raises(ValueError):  # is_eval without eval_spec
-        create_run(app, UID, sid, RunRequest(), is_eval=True)
-    assert repo.list_runs(UID, sid) == [] and q.calls == []
-
-
-def test_prod_run_on_report_ready_still_refused_and_has_no_eval(repo):
-    app, q, sid = setup(repo, "report_ready", eval_mode=True)
     with pytest.raises(ApiError):
         create_run(app, UID, sid, RunRequest())
     app, q, sid = setup(repo)
     out = create_run(app, UID, sid, RunRequest())
-    assert repo.get_run(UID, sid, out.run_id).eval is None
+    assert repo.get_run(UID, sid, out.run_id).status == "pending"
 
 
 def test_caller_run_id_and_deps_outside_a_request(repo):
-    app, q, sid = setup(repo, "failed", eval_mode=True)
+    app, q, sid = setup(repo)
     deps = SimpleNamespace(state=app.state)
-    out = create_run(deps, UID, sid, RunRequest(), is_eval=True, eval_spec=INFO, run_id="det1")
-    assert out.run_id == "det1" and repo.get_run(UID, sid, "det1").eval == INFO
+    out = create_run(deps, UID, sid, RunRequest(), run_id="det1")
+    assert out.run_id == "det1" and repo.get_run(UID, sid, "det1").run_id == "det1"
 
 
 def raw_run(repo, sid, run_id) -> dict:
@@ -101,7 +63,6 @@ def test_prod_run_doc_has_no_eval_key(repo):  # no `eval: null` on prod runs
     app, q, sid = setup(repo)
     out = create_run(app, UID, sid, RunRequest())
     assert "eval" not in raw_run(repo, sid, out.run_id)
-    assert repo.get_run(UID, sid, out.run_id).eval is None
 
 
 def test_first_run_doc_has_no_eval_key(repo):
@@ -118,16 +79,3 @@ def test_first_run_doc_has_no_eval_key(repo):
         repo._run_ref(uid, sid, run.run_id).get().to_dict()
     )
     assert "eval" not in d
-
-
-def test_eval_run_doc_keeps_eval_key(repo):
-    app, q, sid = setup(repo, "report_ready", eval_mode=True)
-    out = create_run(app, UID, sid, RunRequest(), is_eval=True, eval_spec=INFO)
-    assert raw_run(repo, sid, out.run_id)["eval"]["eval_run_id"] == "e1"
-
-
-def test_eval_run_doc_forces_one_run(repo):  # provenance matches the worker's n_runs=1
-    app, q, sid = setup(repo, "report_ready", eval_mode=True)
-    out = create_run(app, UID, sid, RunRequest(n_runs=3), is_eval=True, eval_spec=INFO)
-    run = repo.get_run(UID, sid, out.run_id)
-    assert (run.n_runs, run.units) == (1, 1)

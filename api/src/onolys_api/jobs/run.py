@@ -26,14 +26,13 @@ import time
 from collections.abc import Callable
 from typing import Any, NoReturn
 
-from onolys_engine import ConfigError, InputError, OutputInvalid, RunOptions
+from onolys_engine import OutputInvalid, RunOptions
 from pydantic import ValidationError
 
 from onolys_api import logs
 from onolys_api.adapters.base import Evaluation
 from onolys_api.adapters.error_map import kind_for_code, to_public
 from onolys_api.adapters.validated import evaluate_validated
-from onolys_api.engines import eval_snapshot
 from onolys_api.jobs.alive import ensure_active
 from onolys_api.jobs.charging import invalid_run_snapshot, release_failed_run, release_once
 from onolys_api.jobs.machine import advance, transition_plan
@@ -150,24 +149,6 @@ def _execute(ctx, blobs, evaluation, run_doc, settings=None) -> None:
         )  # fmt: skip
 
 
-def _eval_guards(settings, run_doc, sid: str) -> None:
-    """Fail safe on a misconfigured eval run; failed runs stay failed (no retry here)."""
-    run_id, info = run_doc.run_id, run_doc.eval
-    if settings is None or not settings.eval_mode:
-        logs.emit("run_input_invalid", logging.ERROR, reason="eval_mode_off",
-                  session_id=sid, run_id=run_id)  # fmt: skip
-        raise PermanentError("internal_error")
-    try:
-        rebuilt = eval_snapshot(settings, run_doc.preset, info.engine, info.route_override)
-        drifted = rebuilt != (info.resolved_route, info.engine_version)
-    except (InputError, ConfigError):  # the engine/model/route no longer resolves
-        drifted = True
-    if drifted or run_doc.code_version != settings.git_sha:
-        logs.emit("run_input_invalid", logging.ERROR, reason="eval_config_drift",
-                  session_id=sid, run_id=run_id)  # fmt: skip
-        raise PermanentError("internal_error")
-
-
 def _input_mismatch(sid: str, run_id: str) -> NoReturn:
     logs.emit("run_input_invalid", logging.ERROR, reason="run_input_mismatch",
               session_id=sid, run_id=run_id)
@@ -188,8 +169,6 @@ def _evaluate(ctx, blobs, evaluation, run_doc, session, settings=None) -> None:
         _input_mismatch(sid, run_id)
     if transcript is None or transcript_sha256(transcript) != run_doc.transcript_sha256:
         _input_mismatch(sid, run_id)
-    if run_doc.eval is not None:
-        _eval_guards(settings, run_doc, sid)
     params = {
         "change_goal": run_doc.change_goal,
         "seed": sid,
@@ -203,10 +182,6 @@ def _evaluate(ctx, blobs, evaluation, run_doc, session, settings=None) -> None:
         "stt_run": run_doc.stt.run.model_dump() if run_doc.stt and run_doc.stt.run else None,
         "stub_title": session.title or "",  # real adapters ignore it
     }
-    if run_doc.eval is not None:  # eval-only params: a prod run's params are unchanged
-        params.update(
-            engine=run_doc.eval.engine, route_override=run_doc.eval.route_override, n_runs=1
-        )
     done: set[str] = set()
 
     def progress_cb(stage: str, status: str) -> None:
