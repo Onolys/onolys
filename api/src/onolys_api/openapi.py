@@ -5,16 +5,31 @@ import json
 import sys
 from pathlib import Path
 
+from google.auth.credentials import AnonymousCredentials
+from google.cloud.firestore import Client
+
 from onolys_api.app import create_app
 from onolys_api.config import Settings
+from onolys_api.repo.firestore import FirestoreRepo
+from onolys_api.storage.local import LocalBlobStore
 
 DEFAULT_OUT = Path(__file__).resolve().parents[2] / "openapi.json"
 
 
 def render() -> str:
     # fixed settings: output must not depend on the caller's environment
-    app = create_app(Settings(env="test", service_mode="combined", auth_mode="fake"))
-    return json.dumps(app.openapi(), indent=2, sort_keys=True, ensure_ascii=False) + "\n"
+    blobs = LocalBlobStore()
+    # Schema inspection performs no repository RPC or blob operations.
+    client = Client(project="demo-onolys", credentials=AnonymousCredentials())
+    try:
+        app = create_app(
+            Settings(env="test", service_mode="combined", auth_mode="fake"),
+            repo=FirestoreRepo(client, blobs),
+            blobs=blobs,
+        )
+        return json.dumps(app.openapi(), indent=2, sort_keys=True, ensure_ascii=False) + "\n"
+    finally:
+        client.close()
 
 
 def main(argv: list[str] | None = None) -> int:
