@@ -9,7 +9,7 @@ adapters ignore it). Matching is by substring.
 import hashlib
 from typing import Any
 
-from onolys_engine import CodedSpan, RunOptions, Transcript
+from onolys_engine import CodedSpan, RunOptions, Transcript, TranscriptTurn
 
 from onolys_api.adapters.base import AdapterError, AuthAccount, EvaluationOutput, ProgressCb
 from onolys_api.engines import miti_engine
@@ -158,10 +158,10 @@ def _span_info(transcript: Transcript, params: dict[str, Any]) -> dict[str, Any]
     return info
 
 
-def _subject_quotes(transcript: Transcript, subject: str) -> list[tuple[str, str]]:
+def _subject_quotes(turns: list[TranscriptTurn], subject: str) -> list[tuple[str, str]]:
     """Up to 3 (turn_id, quote) from the subject's turns; quote is a real substring."""
     out = []
-    for turn in transcript.turns:
+    for turn in turns:
         if turn.speaker == subject and turn.text.strip():
             out.append((turn.id, turn.text))
         if len(out) == 3:
@@ -262,8 +262,10 @@ class FakeEvaluation:
 
         subject = speaker_map["subject"]
         span = params.get("coded_span")
-        miti_engine().check_input(transcript, CodedSpan.model_validate(span) if span else None)
-        quotes = _subject_quotes(transcript, subject)
+        selected_turns = miti_engine().check_input(
+            transcript, CodedSpan.model_validate(span) if span else None
+        )
+        quotes = _subject_quotes(selected_turns, subject)
         code = _code_result(transcript, subject, params, quotes)
         warnings: list[dict[str, Any]] = []
 

@@ -15,7 +15,7 @@ from .protocol import load_protocol
 from .request import ProtocolInfo, RunOptions, RunRequest
 from .runner import StepCall, run_entries
 from .state import RunCtx, State
-from .transcript_v1 import TranscriptV1
+from .transcript_v1 import TranscriptTurnV1, TranscriptV1
 from .validate import build_feedback, validate_output
 
 
@@ -68,14 +68,18 @@ class Engine:
             turns=[RoleTurn(t, ROLE_OTHER) for t in request.transcript.turns],
         )
 
-    def check_input(self, transcript: TranscriptV1, coded_span: CodedSpan | None) -> None:
+    def check_input(
+        self, transcript: TranscriptV1, coded_span: CodedSpan | None
+    ) -> list[TranscriptTurnV1]:
         """Run the pipeline's `early` steps (span selection and the role-free checks), so bad
-        input fails before a run is reserved. Every turn counts as `other`: no roles are known."""
+        input fails before a run is reserved. Return the selected transcript turns.
+        Every turn counts as `other`: no roles are known."""
         request = RunRequest(transcript=transcript, coded_span=coded_span)
         state = self._state(request, RunOptions(), None)
         for entry in self.pipeline.entries:
             if isinstance(entry, StepCall) and entry.step.early:
                 state = entry.step.fn(state, **entry.with_)
+        return [rt.turn for rt in state.turns]
 
     async def run(self, request: RunRequest, options: RunOptions | None = None) -> EngineResult:
         options = options or RunOptions()

@@ -115,6 +115,34 @@ async def test_eval_no_rating_valid():
     assert o.report["aggregates"]["within_one_share"] is None
 
 
+@pytest.mark.parametrize("span", [
+    {"start_turn": 1, "end_turn": 4},
+    {"start_ms": 1000, "end_ms": 4000},
+    {"start_ms": 1500, "end_ms": 3500},
+], ids=["turn-bounds", "time-bounds", "time-overlap"])
+async def test_eval_evidence_stays_within_explicit_span(span):
+    transcript = Transcript.model_validate({"turns": [
+        {"id": f"t{i}", "speaker": speaker, "text": f"Synthetic turn {i}.",
+         "start_ms": i * 1000, "end_ms": (i + 1) * 1000}
+        for i, speaker in enumerate(["S1", "S1", "S2", "S1", "S1", "S2"])
+    ]})
+    output = await FakeEvaluation().run(
+        CTX, transcript, {"subject": "S1"}, {**PARAMS, "coded_span": span}
+    )
+    expected = [(transcript.turns[i].id, transcript.turns[i].text) for i in (1, 3)]
+    code = output.artifacts["code"]
+    for run in code["results"]:
+        assert [(x["turn_id"], x["quote"]) for x in run["instances"]] == expected
+        assert run["counts"] == {"reflection_simple": 1, "question": 1}
+    for tips in (output.report["tips"], output.artifacts["tips"]["valid"]):
+        assert [(x["quote"]["turn_id"], x["quote"]["text"]) for x in tips] == expected
+    assert output.report["header"]["coded_span"] == code["coded_span"] == span
+    assert code["run_info"]["span"] == {
+        "mode": "explicit", "seed": PARAMS["seed"], **span, "duration_s": 6,
+    }
+    assert not list(REPORT.iter_errors(output.report))
+
+
 async def test_progress_every_stage_started_then_terminal():
     ev: list = []
     await evaluate(events=ev)
