@@ -12,7 +12,15 @@ from types import SimpleNamespace
 import httpx
 import pytest
 from fastapi import Depends, FastAPI
-from onolys_engine import LiteLLMClient, LLMConfig, LLMRequest, LLMUnavailable, Route, log_event
+from onolys_engine import (
+    LiteLLMClient,
+    LLMConfig,
+    LLMRequest,
+    LLMUnavailable,
+    Message,
+    Route,
+    log_event,
+)
 from test_worker import SID, UID, payload, repo, runner_with  # noqa: F401
 
 from onolys_api import logs
@@ -83,15 +91,12 @@ def test_sentinel_transcript_and_provider_exception_never_logged(repo, stderr_li
         err = RuntimeError(f'invalid request "{transcript}" rejected')
         err.status_code = 503
 
-        async def fail(**kwargs):
-            raise err
-
         route = Route(litellm_id="anthropic/claude-sonnet-5-5", api_key_env="ANTHROPIC_API_KEY",
-                      max_retries=0)  # fmt: skip
-        client = LiteLLMClient(LLMConfig(llm_mode="live", routes={"mid": route}), acompletion=fail)
-        req = LLMRequest(tier="mid", system="s", user=transcript, response_schema={})
+                      max_retries=0, extra_params={"mock_response": err})  # fmt: skip
+        client = LiteLLMClient(LLMConfig(llm_mode="live", routes={"mid": route}))
+        req = LLMRequest([Message("user", transcript)], response_schema={})
         try:
-            asyncio.run(client.complete_json(req))
+            asyncio.run(client.send(req))
         except LLMUnavailable:
             pass
         log_event("with_transcript", text=transcript, transcript=transcript, calls=1)

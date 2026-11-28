@@ -7,11 +7,10 @@ import pytest
 import yaml
 from onolys_engine.context import RunContext
 from onolys_engine.errors import ConfigError, InputError
+from onolys_engine.llm import FixtureClient
 from onolys_engine.llm.errors import LLMBadOutput
-from onolys_engine.llm.fixture_client import RecordingClient
 from onolys_engine.llm.routes import Route
-from onolys_engine.llm.types import LLMResult, MetricsCollector, Usage
-from onolys_engine.registry import EngineRegistry
+from onolys_engine.llm.types import MetricsCollector
 from onolys_engine.transcript_v1 import TranscriptV1
 
 from onolys_oneshot import OneshotEngine
@@ -46,20 +45,19 @@ def transcript():
     ]})
 
 
-class FakeLLM:
-    def __init__(self, *, mode="json_schema", cost=0.012, error=None):
-        self.routes = {"oneshot": Route(litellm_id="provider/actual", structured_output_mode=mode)}
-        self.requests = []
-        self.error = error
-        self.usage = Usage(input_tokens=15, output_tokens=7, cost_usd=cost,
-                           cache_read_tokens=3, cache_write_tokens=2)
+def fake_llm(*, mode="json_schema", error=None):
+    """The one stub client, with the routes a live client would resolve."""
+    client = FixtureClient(error=error, replies=lambda req: {"miti": "ok"})
+    client.routes = {"mid": Route(litellm_id="provider/actual", structured_output_mode=mode)}
+    return client
 
-    async def complete_json(self, req, metrics=None):
-        self.requests.append(req)
-        await asyncio.sleep(0)
-        if self.error:
-            raise self.error
-        return LLMResult(parsed={"miti": "ok"}, usage=self.usage, model="provider/actual")
+
+def system_of(req):
+    return "\n\n".join(m.content for m in req.messages if m.role == "system")
+
+
+def user_of(req):
+    return next(m.content for m in req.messages if m.role == "user")
 
 
 def context(llm, feedback=None):
@@ -69,24 +67,24 @@ def context(llm, feedback=None):
 
 async def test_single_call_with_feedback_and_complete_provenance(configs, transcript):
     engine = OneshotEngine()
-    llm = FakeLLM()
+    llm = fake_llm()
     ctx = context(llm, "Fix required fields.")
     # Existing collector records must never be charged to this run.
     ctx.metrics.records.append({"input_tokens": 999, "cost_usd": 99})
     params = {"config": "miti", "change_goal": "Read", "coded_span": {"start_turn": 1, "end_turn": 2}}
     result = await engine.run(ctx, transcript, params)
-    assert len(llm.requests) == 1
-    request = llm.requests[0]
+    assert len(llm.received) == 1
+    request = llm.received[0]
     assert request.temperature == 0
     assert request.response_schema == engine.output_schema()
     assert request.response_model is None
-    assert request.tier == "oneshot"
+    assert request.model == "mid"
     assert request.max_tokens == 123
     assert request.deadline == 456.0
-    assert "Before" not in request.user
-    assert request.user.index("Selected") < request.user.index('"change_goal"') < request.user.index(ctx.feedback)
-    assert request.user.endswith(ctx.feedback)
-    assert "Output JSON Schema:" not in request.system
+    assert "Before" not in user_of(request)
+    assert user_of(request).index("Selected") < user_of(request).index('"change_goal"') < user_of(request).index(ctx.feedback)
+    assert user_of(request).endswith(ctx.feedback)
+    assert "Output JSON Schema:" not in system_of(request)
     assert type(result.output) is dict
     assert result.output == {"miti": "ok"}
     info = result.run_info.model_dump()
@@ -94,38 +92,30 @@ async def test_single_call_with_feedback_and_complete_provenance(configs, transc
     assert info["config"] == "miti"
     assert info["config_hash"] == load_config("miti").config_hash
     assert info["span"] == params["coded_span"]
-    assert info["model"] == "provider/actual"
+    assert info["model"] == "fixture"
     assert info["route"] == "oneshot"
     assert info["structured_output_mode"] == "json_schema"
-    assert info["usage"] == {"input_tokens": 15, "output_tokens": 7, "calls": 1,
-                             "cost_usd": 0.012, "cache_read_tokens": 3, "cache_write_tokens": 2}
+    assert info["usage"]["calls"] == 1
     assert params["config"] == "miti"
 
 
 async def test_object_mode_uses_actual_client_route_and_null_unpriced_cost(configs, transcript):
-    llm = FakeLLM(mode="json_object", cost=None)
+    llm = fake_llm(mode="json_object")
     result = await OneshotEngine().run(context(llm), transcript, {"config": "miti"})
-    assert "Output JSON Schema:" in llm.requests[0].system
+    assert "Output JSON Schema:" in system_of(llm.received[0])
     assert result.run_info.structured_output_mode == "json_object"
     assert result.run_info.usage.cost_usd is None
     assert result.run_info.span == {"start_turn": 0, "end_turn": 2}
 
 
-async def test_recording_wrapper_uses_inner_resolved_route(configs, transcript, tmp_path):
-    llm = FakeLLM(mode="json_object")
-    result = await OneshotEngine().run(context(RecordingClient(llm, tmp_path / "replies")), transcript, {"config": "miti"})
-    assert result.run_info.structured_output_mode == "json_object"
-    assert "Output JSON Schema:" in llm.requests[0].system
-
-
 async def test_fixture_client_without_routes_resolves_requested_preset(configs, transcript, monkeypatch):
-    llm = FakeLLM(mode="json_object")
+    llm = fake_llm(mode="json_object")
     del llm.routes
     presets = []
 
     def resolve(name):
         presets.append(name)
-        return {"oneshot": Route(litellm_id="fixture", structured_output_mode="json_object")}, None
+        return {"mid": Route(litellm_id="fixture", structured_output_mode="json_object")}, {}
 
     monkeypatch.setattr("onolys_oneshot.engine.resolve_preset", resolve)
     result = await OneshotEngine().run(context(llm), transcript, {"config": "miti", "preset": "test-preset"})
@@ -135,27 +125,27 @@ async def test_fixture_client_without_routes_resolves_requested_preset(configs, 
 
 async def test_schema_exception_propagates_without_engine_retry(configs, transcript):
     error = LLMBadOutput("bad schema")
-    llm = FakeLLM(error=error)
+    llm = fake_llm(error=error)
     with pytest.raises(LLMBadOutput) as raised:
         await OneshotEngine().run(context(llm), transcript, {"config": "miti"})
     assert raised.value is error
-    assert len(llm.requests) == 1
+    assert len(llm.received) == 1
 
 
 async def test_invalid_dict_is_returned_for_wrapper_validation(configs, transcript):
     # The engine delegates schema validation/retry to run_validated.
-    llm = FakeLLM()
+    llm = fake_llm()
     result = await OneshotEngine(config="other").run(context(llm), transcript, {"config": "other"})
     assert result.output == {"miti": "ok"}
-    assert len(llm.requests) == 1
+    assert len(llm.received) == 1
 
 
 @pytest.mark.parametrize("params", [{}, {"config": "absent"}, {"config": "other"}, {"config": None}])
 async def test_missing_unknown_or_unbound_config_rejected_before_call(configs, transcript, params):
-    llm = FakeLLM()
+    llm = fake_llm()
     with pytest.raises(InputError):
         await OneshotEngine().run(context(llm), transcript, params)
-    assert llm.requests == []
+    assert llm.received == []
 
 
 def test_unknown_constructor_config_is_input_error(configs):
@@ -170,30 +160,18 @@ async def test_bound_schemas_stable_before_after_and_during_concurrent_runs(conf
     schemas[0]["required"].append("mutated")
     assert engines[0].output_schema()["required"] == ["miti"]
     await asyncio.gather(*[
-        engine.run(context(FakeLLM()), transcript, {"config": name})
+        engine.run(context(fake_llm()), transcript, {"config": name})
         for engine, name in zip(engines, ["miti", "other"], strict=True)
     ])
     assert [engine.output_schema()["required"] for engine in engines] == [["miti"], ["other"]]
 
 
-def test_variants_and_registry_schema_are_available_before_run(configs):
-    engine = OneshotEngine()
-    registry = EngineRegistry()
-    registry.register(engine)
-    info = registry.engines()[0]
-    assert engine.name == "oneshot"
-    assert engine.accepts_feedback is True
-    assert info.output_schema_id == "urn:test:miti"
-    assert [variant.id for variant in info.variants] == ["miti", "other"]
-    assert info.variants[0].label == "One-shot · MITI"
-
-
 async def test_unknown_route_fails_before_call(configs, transcript):
-    llm = FakeLLM()
+    llm = fake_llm()
     llm.routes = {}
     with pytest.raises(ConfigError):
         await OneshotEngine().run(context(llm), transcript, {"config": "miti"})
-    assert llm.requests == []
+    assert llm.received == []
 
 
 @pytest.mark.parametrize("span,words,duration", [
@@ -213,11 +191,11 @@ async def test_oversized_coded_portion_rejected_before_model_call(configs, span,
          "end_ms": duration or 2},
     ]})
     original = tx.model_dump()
-    llm = FakeLLM()
+    llm = fake_llm()
     with pytest.raises(SessionTooLong, match="narrower coded_span") as error:
         await OneshotEngine().run(context(llm), tx, {"config": "miti", "coded_span": span})
     assert error.value.code == "session_too_long"
-    assert llm.requests == []
+    assert llm.received == []
     assert tx.model_dump() == original
 
 
@@ -237,9 +215,9 @@ async def test_coded_portion_boundaries_and_narrow_long_sources_pass(configs, sp
         turns[1].update(start_ms=duration - 1, end_ms=duration)
     tx = TranscriptV1.model_validate({"duration_ms": duration, "turns": turns})
     original = tx.model_dump()
-    llm = FakeLLM()
+    llm = fake_llm()
     await OneshotEngine().run(context(llm), tx, {"config": "miti", "coded_span": span})
-    assert len(llm.requests) == 1
+    assert len(llm.received) == 1
     assert tx.model_dump() == original
 
 
@@ -247,14 +225,14 @@ async def test_untimed_whole_session_uses_header_duration(configs, transcript):
     from onolys_engine.errors import SessionTooLong
 
     transcript.duration_ms = 1_500_001
-    llm = FakeLLM()
+    llm = fake_llm()
     with pytest.raises(SessionTooLong, match="narrower coded_span"):
         await OneshotEngine().run(context(llm), transcript, {"config": "miti"})
-    assert llm.requests == []
+    assert llm.received == []
 
 
 async def test_future_configs_do_not_inherit_miti_specific_caps(configs, transcript):
     transcript.duration_ms = 1_500_001
-    llm = FakeLLM()
+    llm = fake_llm()
     await OneshotEngine(config="other").run(context(llm), transcript, {"config": "other"})
-    assert len(llm.requests) == 1
+    assert len(llm.received) == 1

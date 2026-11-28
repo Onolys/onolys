@@ -7,7 +7,7 @@ from typing import Annotated
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, Header, Query, Request, Response
-from onolys_miti.result import CodedSpan
+from onolys_engine import CodedSpan
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from onolys_api import config, logs

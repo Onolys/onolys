@@ -8,7 +8,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from google.api_core.exceptions import Aborted
-from onolys_engine import Transcript, Turn
+from onolys_engine import Transcript, TranscriptTurn
 
 from onolys_api.repo.base import ConflictError, NotFoundError
 from onolys_api.repo.fake import FakeRepo
@@ -92,7 +92,7 @@ def seed(repo, uid=None, sid=None, **kw):
 
 def transcript(n=3, text="hello"):
     return Transcript(
-        turns=[Turn(id=f"t{i}", speaker="A" if i % 2 else "B", text=text) for i in range(n)],
+        turns=[TranscriptTurn(id=f"t{i}", speaker="A" if i % 2 else "B", text=text) for i in range(n)],
         language="en",
         duration_ms=1000,
     )

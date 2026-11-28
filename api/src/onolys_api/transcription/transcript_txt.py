@@ -2,7 +2,7 @@
 
 import re
 
-from onolys_engine import TranscriptV1
+from onolys_engine import Transcript
 
 from onolys_api.transcription.transcript_input import (
     TranscriptInputError,
@@ -36,7 +36,7 @@ def _candidate(line: str) -> tuple[str, str] | None:
     return label, match.group(2)
 
 
-def parse_transcript_txt(source: str | bytes) -> TranscriptV1:
+def parse_transcript_txt(source: str | bytes) -> Transcript:
     """Label lines start turns; all other nonblank lines continue the last turn."""
     if isinstance(source, bytes):
         try:

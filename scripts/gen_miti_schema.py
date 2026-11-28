@@ -13,7 +13,7 @@ from pathlib import Path
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
-DATA = ROOT / "engines/miti/src/onolys_miti/data"
+ENGINE = ROOT / "engine/src/onolys_engine"
 OUTPUT = ROOT / "engines/oneshot/src/onolys_oneshot/configs/miti/schema.json"
 
 
@@ -22,8 +22,8 @@ def _object(properties: dict) -> dict:
             "required": list(properties), "additionalProperties": False}
 
 
-def generate_schema(report_path: Path = DATA / "report.schema.json",
-                    pack_path: Path = DATA / "pack.yaml") -> dict:
+def generate_schema(report_path: Path = ENGINE / "evaluations/miti/schemas/report.schema.json",
+                    pack_path: Path = ENGINE / "protocols/miti-4.2.1/protocol.yaml") -> dict:
     report = json.loads(report_path.read_text(encoding="utf-8"))
     pack = yaml.safe_load(pack_path.read_text(encoding="utf-8"))
     definitions = report["$defs"]

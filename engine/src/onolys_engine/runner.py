@@ -16,9 +16,10 @@ from typing import Any
 
 from .errors import AllRunsFailed, InputError, RunAborted, StepFailed
 from .llm.errors import LLMError
-from .request import ProgressCallback
+from .models.result import ResultWarning, RunResult
+from .request import ProgressCb
 from .safe_log import log_event
-from .state import ResultWarning, RunResult, State, fresh_run_slots
+from .state import State, fresh_run_slots
 
 _FAILURES = (StepFailed, LLMError)
 
@@ -29,17 +30,19 @@ class Step:
     fn: Callable[..., Any]
     reads: frozenset[str]
     writes: frozenset[str]
+    early: bool = False  # also run by `Engine.check_input`, before any model call
 
 
 STEPS: dict[str, Step] = {}
 
 
 def step(name: str, reads: set[str] | frozenset[str] = frozenset(),
-         writes: set[str] | frozenset[str] = frozenset()):
-    """Register `fn(state, **with) -> state` as step `name`."""
+         writes: set[str] | frozenset[str] = frozenset(), early: bool = False):
+    """Register `fn(state, **with) -> state` as step `name`. `early` steps need no roles and no
+    model, so `Engine.check_input` runs them to reject bad input before a run."""
 
     def register(fn):
-        STEPS[name] = Step(name, fn, frozenset(reads), frozenset(writes))
+        STEPS[name] = Step(name, fn, frozenset(reads), frozenset(writes), early)
         return fn
 
     return register
@@ -68,7 +71,7 @@ class Repeat:
 Entry = StepCall | Parallel | Repeat
 
 
-def _emit(cb: ProgressCallback | None, stage: str, status: str, rid: str) -> None:
+def _emit(cb: ProgressCb | None, stage: str, status: str, rid: str) -> None:
     """Call the progress callback; its errors are logged (class name only) and ignored, except
     `RunAborted`, which stops the run."""
     if cb is None:
@@ -85,7 +88,7 @@ def _emit(cb: ProgressCallback | None, stage: str, status: str, rid: str) -> Non
 class _Stages:
     """Tracks the open stage: `started` on open, `done` (or `failed`) when the next opens."""
 
-    def __init__(self, cb: ProgressCallback | None, state: State):
+    def __init__(self, cb: ProgressCb | None, state: State):
         self.cb, self.state, self.open_stage = cb, state, None
 
     def open(self, stage: str) -> None:
@@ -117,7 +120,7 @@ async def _parallel(entry: Parallel, state: State) -> State:
     return state
 
 
-async def _repeat(entry: Repeat, state: State, progress: ProgressCallback | None) -> State:
+async def _repeat(entry: Repeat, state: State, progress: ProgressCb | None) -> State:
     n = getattr(state.request, entry.count)
     if not isinstance(n, int) or n < 1:
         raise InputError(f"{entry.count} must be at least 1")
@@ -138,8 +141,8 @@ async def _repeat(entry: Repeat, state: State, progress: ProgressCallback | None
         try:
             run = await run_entries(entry.body, run, progress)
             log_event("pipeline.run", request_id=rid, run_index=i, status="ok")
-            return RunResult(i, run.instances, run.scores, run.counts, run.summaries,
-                             run.warnings)
+            return RunResult(run_index=i, instances=run.instances, counts=run.counts,
+                             globals=run.scores, summaries=run.summaries, warnings=run.warnings)
         except _FAILURES as exc:
             failures[i] = exc
             log_event("pipeline.run", logging.WARNING, request_id=rid, run_index=i,
@@ -159,7 +162,7 @@ async def _repeat(entry: Repeat, state: State, progress: ProgressCallback | None
 
 
 async def run_entries(entries: list[Entry], state: State,
-                      progress: ProgressCallback | None = None) -> State:
+                      progress: ProgressCb | None = None) -> State:
     """Run `entries` in order over `state`; return the final state."""
     stages = _Stages(progress, state)
     try:

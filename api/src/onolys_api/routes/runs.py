@@ -15,7 +15,7 @@ from typing import Annotated, Any
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, Path, Request, Response
-from onolys_miti.result import CodedSpan
+from onolys_engine import CodedSpan
 from pydantic import BaseModel, ConfigDict, Field
 
 from onolys_api import logs

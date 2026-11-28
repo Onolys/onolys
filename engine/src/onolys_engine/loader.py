@@ -9,6 +9,7 @@ from typing import Any
 
 import yaml
 
+from . import steps  # noqa: F401 - registers the step library
 from .constants import PIPELINE_FILE
 from .errors import ConfigError
 from .runner import STEPS, Entry, Parallel, Repeat, StepCall

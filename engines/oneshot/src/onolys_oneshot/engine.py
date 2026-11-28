@@ -3,20 +3,20 @@
 from copy import deepcopy
 from importlib.metadata import version
 
+from onolys_engine.constants import DEFAULT_TIER
 from onolys_engine.context import RunContext
 from onolys_engine.engine import (
     Engine,
     EngineResult,
-    EngineVariant,
     ProgressCb,
     RunInfo,
     RunUsage,
 )
 from onolys_engine.errors import ConfigError, InputError
 from onolys_engine.llm.errors import LLMBadOutput
-from onolys_engine.llm.fixture_client import RecordingClient
 from onolys_engine.llm.routes import Route, resolve_preset
-from onolys_engine.llm.types import LLMRequest
+from onolys_engine.llm.send import send_json
+from onolys_engine.llm.types import Message
 from onolys_engine.text_limits import (
     ALTERNATIVE_MAX,
     MAX_TIPS_PROPOSED,
@@ -26,26 +26,19 @@ from onolys_engine.text_limits import (
 )
 from onolys_engine.transcript_v1 import TranscriptV1
 
-from .config import config_names, load_config
+from .config import load_config
 from .render import render_prompt
 
 
-def _route(client, name: str, preset: str | None) -> Route:
-    # Read the live client's resolved preset, including when recording fixtures.
-    seen = set()
-    while isinstance(client, RecordingClient):
-        if id(client) in seen:
-            raise ConfigError("Cyclic one-shot LLM recording wrapper.")
-        seen.add(id(client))
-        client = client._inner
+def _route(client, preset: str | None) -> Route:
+    """The route of the run's one model spec (the client's own routes, else the preset's)."""
     routes = getattr(client, "routes", None)
     if routes is None:
-        # Offline fixture/stub clients have no route registry of their own.
         routes, _ = resolve_preset(preset)
     try:
-        return routes[name]
+        return routes[DEFAULT_TIER]
     except KeyError:
-        raise ConfigError(f"unknown LLM route {name!r}") from None
+        raise ConfigError(f"unknown LLM route {DEFAULT_TIER!r}") from None
 
 
 _TIP_LIMITS = {
@@ -86,12 +79,6 @@ class OneshotEngine(Engine):
     def output_schema(self) -> dict:
         return deepcopy(self._config.schema)
 
-    def variants(self) -> list[EngineVariant]:
-        return [
-            EngineVariant(id=name, label=f"One-shot · {'MITI' if name == 'miti' else name}")
-            for name in config_names()
-        ]
-
     async def run(
         self,
         ctx: RunContext,
@@ -102,25 +89,21 @@ class OneshotEngine(Engine):
         config = self._config
         if params.get("config") != config.name:
             raise InputError("One-shot params.config must match the engine's bound config.")
-        route = _route(ctx.llm, config.route, params.get("preset"))
+        route = _route(ctx.llm, params.get("preset"))
         prompt = render_prompt(
             config, transcript, params, structured_output_mode=route.structured_output_mode,
         )
         user = prompt.user
         if ctx.feedback:
             user += "\n\nValidation feedback:\n" + ctx.feedback
-        response = await ctx.llm.complete_json(
-            LLMRequest(
-                tier=config.route,
-                system=prompt.system,
-                user=user,
-                response_schema=self.output_schema(),
-                call_tag=f"oneshot.{config.name}",
-                max_tokens=config.max_output_tokens,
-                temperature=0,
-                deadline=ctx.deadline,
-            ),
-            ctx.metrics,
+        response = await send_json(
+            ctx.llm,
+            [Message("system", prompt.system), Message("user", user)],
+            self.output_schema(),
+            model=DEFAULT_TIER,
+            metrics=ctx.metrics,
+            max_tokens=config.max_output_tokens,
+            deadline=ctx.deadline,
         )
         if not isinstance(response.parsed, dict):
             raise LLMBadOutput("One-shot response must be a JSON object.")

@@ -1,51 +1,79 @@
-"""Engine fixtures for the real-adapter api tests, read from `onolys_miti`'s packaged data (never
-from old engines) and the two seams that stand in for the LLM: the coding stage and tips."""
+"""Engine fixtures for the real-adapter api tests, read from the MITI evaluation's packaged data
+and the one stub client (`FixtureClient`) answering the code, globals and tips calls from them."""
 
 import json
 from typing import Any
 
-from onolys_engine import Transcript
-from onolys_miti import miti
-from onolys_miti.report import Tip
-from onolys_miti.result import MitiResult
-from onolys_miti.tips import TipsArtifact
+from engine_data import FIXTURES
+from onolys_engine import FixtureClient, Transcript
 
-FIXTURES = miti.DATA_DIR / "fixtures" / "evaluation"
+EVALUATION = FIXTURES / "evaluation"
 
 
 def load(name: str) -> Any:
-    return json.loads((FIXTURES / name).read_text(encoding="utf-8"))
+    return json.loads((EVALUATION / name).read_text(encoding="utf-8"))
 
 
 TRANSCRIPT = Transcript.model_validate(load("transcript.json"))
-RESULT = MitiResult.model_validate(load("miti_result.json"))
-TIPS = TipsArtifact(
-    valid=[Tip.model_validate(t) for t in load("report_no_rating.json")["tips"]], proposals=[]
-)
+RESULT = load("miti_result.json")
+REPORT = load("report_no_rating.json")
 SUBJECT = load("speaker_map.json")["subject"]
+RUN = RESULT["results"][0]
+
+
+def _code_reply(req) -> dict:
+    user = json.loads(next(m.content for m in req.messages if m.role == "user"))
+    volleys = []
+    for volley in user["volleys"]:
+        turns = {t["turn_id"] for t in volley["clinician_turns"]}
+        volleys.append({
+            "volley_id": volley["volley_id"],
+            "utterances": [
+                {"quote": i["quote"], "code": i["code"], "rationale": i["rationale"]}
+                for i in RUN["instances"] if i["turn_id"] in turns
+            ],
+        })
+    return {"volleys": volleys}
+
+
+def _globals_reply() -> dict:
+    return {"globals": {
+        gid: {
+            "score": g["raw_score"], "reason": g["reason"],
+            "evidence": [{"turn_id": e["turn_id"], "quote": e["quote"]} for e in g["evidence"]],
+            "poor_practice_cited": [],
+        }
+        for gid, g in RUN["globals"].items()
+    }}
+
+
+def _tips_reply() -> dict:
+    return {"tips": [
+        {**{k: t[k] for k in ("title", "item_id", "observation", "alternative", "why_it_matters")
+            if k in t},
+         "quote": {"turn_id": t["quote"]["turn_id"], "text": t["quote"]["text"]}}
+        for t in REPORT["tips"]
+    ]}
 
 
 def patch_engine(monkeypatch, failures=(), tips_failure=None):
-    """Replace the engine's coding stage and tips generator with the fixtures.
+    """Make the real adapter's LLM a `FixtureClient` that answers from the fixtures.
 
-    `failures` are raised one per coding call first; returns a counter dict."""
-    from onolys_miti import run, tips
+    `failures` are raised one per coding call first; returns a counter dict (`code`, `tips`)."""
+    from onolys_api.adapters import real
 
     calls = {"code": 0, "tips": 0}
     pending = list(failures)
 
-    async def fake_code(ctx, transcript, params, metrics):
-        calls["code"] += 1
-        if pending:
-            raise pending.pop(0)
-        return RESULT
-
-    async def fake_tips(*a, **kw):
+    def replies(req):
+        name = req.response_model.__name__
+        if name == "CodeResponse":
+            calls["code"] += 1
+            return pending.pop(0) if pending else _code_reply(req)
+        if name == "GlobalsResponse":
+            return _globals_reply()
         calls["tips"] += 1
-        if tips_failure is not None:
-            raise tips_failure
-        return TIPS, []
+        return tips_failure if tips_failure is not None else _tips_reply()
 
-    monkeypatch.setattr(run, "_code", fake_code)
-    monkeypatch.setattr(tips, "generate_tips", fake_tips)
+    monkeypatch.setattr(real, "_llm_from_routes", lambda routes: FixtureClient(replies=replies))
     return calls

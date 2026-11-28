@@ -185,7 +185,8 @@ async def test_full_stub_flow_reaches_report_ready_with_progress_table(env, monk
         calls.append(output)
         return validate(output, schema)
 
-    monkeypatch.setattr("onolys_engine.validated_run.validate_output", record)
+    monkeypatch.setattr("onolys_engine.evaluation.validate_output", record)
+    monkeypatch.setattr("onolys_api.adapters.validated.validate_output", record)
     sid = await env.start()
     s = env.repo.get_session(env.uid, sid)
     assert s.state == "running"
@@ -724,7 +725,7 @@ async def test_failed_run_persists_completed_call_metrics(env):
     class RecordedFailure(FakeEvaluation):
         async def run(self, ctx, *args, **kwargs):
             ctx.metrics = MetricsCollector()
-            ctx.metrics.record(LLMRequest(tier="mid", system="", user="", response_schema={}),
+            ctx.metrics.record(LLMRequest([], response_schema={}),
                                "fixture", Usage(input_tokens=11, cost_usd=0.02), 1, 1, True)
             raise InputError("fixture failure")
 

@@ -9,9 +9,7 @@ adapters ignore it). Matching is by substring.
 import hashlib
 from typing import Any
 
-from onolys_engine import RunContext, Transcript
-from onolys_miti.prepare import RoleTurn, select_turns
-from onolys_miti.span import select_coded_span
+from onolys_engine import RunContext, Transcript, apply_coded_span
 
 from onolys_api.adapters.base import AdapterError, AuthAccount, EvaluationOutput, ProgressCb
 from onolys_api.transcription import AudioRef, SttParams, SttRun, Word
@@ -144,6 +142,21 @@ def _run_info(engine: str, params: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _span_info(transcript: Transcript, params: dict[str, Any]) -> dict[str, Any]:
+    """How the span was chosen: the caller's bounds, or the whole session."""
+    span = params.get("coded_span")
+    ends = [t.end_ms if t.end_ms is not None else t.start_ms for t in transcript.turns]
+    ends = [e for e in ends if e is not None]
+    info: dict[str, Any] = {
+        "mode": "explicit" if span else "whole",
+        "seed": params["seed"],
+        **{k: v for k, v in (span or {}).items() if v is not None},
+    }
+    if ends:
+        info["duration_s"] = -(-max(ends) // 1000)  # whole seconds, rounded up
+    return info
+
+
 def _subject_quotes(transcript: Transcript, subject: str) -> list[tuple[str, str]]:
     """Up to 3 (turn_id, quote) from the subject's turns; quote is a real substring."""
     out = []
@@ -208,9 +221,7 @@ def _code_result(
         "warnings": [],
         "run_info": {
             **_run_info("miti", params),
-            "span": select_coded_span(
-                transcript, params["seed"], params.get("coded_span")
-            ).info().model_dump(exclude_none=True),
+            "span": _span_info(transcript, params),
         },
     }
 
@@ -249,10 +260,7 @@ class FakeEvaluation:
         cb("code", "done")
 
         subject = speaker_map["subject"]
-        selected, _ = select_turns(
-            [RoleTurn(t, "other") for t in transcript.turns], params.get("coded_span")
-        )
-        selected_transcript = transcript.model_copy(update={"turns": [rt.turn for rt in selected]})
+        selected_transcript = apply_coded_span(transcript, params.get("coded_span"))
         quotes = _subject_quotes(selected_transcript, subject)
         code = _code_result(transcript, subject, params, quotes)
         warnings: list[dict[str, Any]] = []

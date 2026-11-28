@@ -5,11 +5,18 @@ from typing import Any
 
 from jsonschema import Draft202012Validator
 from onolys_engine import log_event
-from onolys_miti import miti
-from onolys_miti.report import Issue
+from pydantic import BaseModel
 
-MAX_TEXT = 1000  # reason / note / example text
-MAX_NOTES = 3000
+from onolys_api.rating.schema import MAX_NOTES, MAX_TEXT, protocol_items, rating_schema
+
+
+class Issue(BaseModel):
+    """One `validate_rating` problem: a path into the card and a code, never any text."""
+
+    path: str
+    code: str
+
+
 _MAX_SEG = 64  # an echoed unknown key is capped; it is a key, never card text
 
 _BY_VALIDATOR = {
@@ -39,7 +46,7 @@ def _join(*parts: Any) -> str:
 
 def _schema_issues(obj: dict) -> list[Issue]:
     out: list[Issue] = []
-    for e in Draft202012Validator(miti.MITI.rating_schema).iter_errors(obj):
+    for e in Draft202012Validator(rating_schema()).iter_errors(obj):
         path = [*e.absolute_path]
         if path == ["change_goal"] and e.instance is None:
             continue  # an unset goal is incomplete, not malformed: only final requires it
@@ -56,7 +63,7 @@ def _schema_issues(obj: dict) -> list[Issue]:
 def _pack_issues(obj: dict) -> list[Issue]:
     out: list[Issue] = []
     by_kind = {"global": {}, "count": {}}
-    for it in miti.MITI.items:
+    for it in protocol_items():
         by_kind.get(it["kind"], {})[it["id"]] = it
     for section, kind, field in (("globals", "global", "score"), ("counts", "count", "count")):
         sec = obj.get(section)

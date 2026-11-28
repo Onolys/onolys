@@ -42,7 +42,7 @@ jobs:
             py_shared: &py_shared
               - 'pyproject.toml'
               - 'uv.lock'
-            # engines/** (miti, one-shot) stays here until their code is ported into engine/.
+            # engines/** (one-shot) stays here until its code is ported into engine/.
             engine: &engine
               - *ci_shared
               - *py_shared
@@ -63,8 +63,8 @@ jobs:
               - 'web/**'
               - 'api/firebase.json'
               - 'api/openapi.json'
-              - 'engines/miti/src/onolys_miti/data/report.schema.json'
-              - 'engines/miti/src/onolys_miti/data/fixtures/evaluation/**'
+              - 'engine/src/onolys_engine/evaluations/miti/schemas/report.schema.json'
+              - 'engine/src/onolys_engine/evaluations/miti/fixtures/evaluation/**'
             infra:
               - *ci_shared
               - 'infra/**'
@@ -92,7 +92,7 @@ jobs:
       - name: actionlint (workflows)
         run: bash <(curl -sSfL https://raw.githubusercontent.com/rhysd/actionlint/v1.7.7/scripts/download-actionlint.bash) 1.7.7 && ./actionlint -color
 
-  # One job for the engine package and, until they are ported into it, miti and one-shot.
+  # One job for the engine package and, until it is ported into it, one-shot.
   # Separate pytest runs: each package keeps its own pytest config (asyncio mode, markers).
   engine:
     needs: changes
@@ -102,29 +102,20 @@ jobs:
     env:
       # Unit tests use bundled model metadata and fixture clients, never provider calls.
       LITELLM_LOCAL_MODEL_COST_MAP: "True"
-      MITI_LLM_RECORD: "0"
+      LLM_RECORD: "0"
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
         with:
           enable-cache: true
           cache-dependency-glob: uv.lock
-      - run: uv sync --frozen --package onolys-engine --package onolys-miti --package onolys-oneshot
+      - run: uv sync --frozen --package onolys-engine --package onolys-oneshot
       - name: ruff
         run: |
           uv run --no-sync --package onolys-engine ruff check engine
-          uv run --no-sync --package onolys-miti ruff check engines/miti
           uv run --no-sync --package onolys-oneshot ruff check engines/oneshot
       - name: engine tests
         run: uv run --no-sync --package onolys-engine pytest engine -m "not live"
-      - name: miti tests (with coverage summary)
-        run: |
-          uv run --no-sync --package onolys-miti pytest engines/miti -m "not live" \
-            --cov=engines/miti/src --cov-report=
-          {
-            echo "### Coverage: onolys-miti"
-            uv run --no-sync --package onolys-miti coverage report --format=markdown
-          } >> "$GITHUB_STEP_SUMMARY"
       - name: one-shot tests (recorded goldens)
         run: uv run --no-sync --package onolys-oneshot pytest engines/oneshot -m "not live"
 
@@ -369,7 +360,7 @@ jobs:
         run: bash scripts/ci/smoke_prod_llm_validator.sh onolys-api:ci
       - name: Image ships the engine and MITI without protocols
         run: |
-          docker run --rm --entrypoint python onolys-api:ci -c "import onolys_engine, onolys_miti"
+          docker run --rm --entrypoint python onolys-api:ci -c "import onolys_engine"
           docker run --rm --entrypoint test onolys-api:ci ! -e /app/protocols
           docker image inspect onolys-api:ci --format 'image size bytes: {{.Size}}'
 

@@ -13,18 +13,16 @@ Manual / nightly only (excluded by `-m "not live"`, the api pytest default):
 
 import json
 import os
-import shutil
 import time
 import uuid
 from dataclasses import replace
-from importlib import resources
 
 import httpx
 import pytest
 from audio_helpers import MAGIC, StubTools
+from engine_data import REPORT_SCHEMA
 from jsonschema import Draft202012Validator
 from miti_fixtures import TRANSCRIPT
-from onolys_miti import miti
 from test_transcribe import words
 
 from onolys_api.adapters import build_adapters
@@ -34,7 +32,7 @@ from onolys_api.repo.fake import FakeRepo
 from onolys_api.transcription.fixture import FixtureStt, uri_hash
 
 pytestmark = [pytest.mark.live, pytest.mark.integration]
-REPORT = Draft202012Validator(json.loads((miti.DATA_DIR / "report.schema.json").read_text()))
+REPORT = Draft202012Validator(json.loads(REPORT_SCHEMA.read_text()))
 
 CARD = {"change_goal": "Walk more"}  # the run is gated on a submitted card; no rating content
 
@@ -67,8 +65,7 @@ async def test_real_mode_fixture_stt_real_llm_reaches_report_ready(settings, blo
         pytest.skip("set GEMINI_API_KEY (live LLM)")
     cfg = tmp_path / "cfg"
     cfg.mkdir()
-    default_routes = resources.files("onolys_engine.llm").joinpath("routes.default.yaml")
-    shutil.copy(str(default_routes), cfg / "routes.yaml")
+    (cfg / "routes.yaml").write_text("presets:\n  default: {routes: {}}\n")
     (cfg / "stt_providers.yaml").write_text(
         "providers:\n  fixture: {provider: fixture, model: fixture}\ndefault: fixture\n"
         "by_language: {}\n"

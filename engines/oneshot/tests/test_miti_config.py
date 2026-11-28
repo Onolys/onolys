@@ -7,11 +7,8 @@ import re
 from pathlib import Path
 
 import pytest
-import yaml
 from onolys_engine.errors import InputError
-from onolys_engine.llm.litellm_client import LiteLLMClient
-from onolys_engine.llm.routes import load_registry, resolve_preset
-from onolys_engine.llm.types import LLMRequest
+from onolys_engine.protocol import load_protocol
 from onolys_engine.transcript_v1 import TranscriptV1
 from onolys_engine.validate import validate_output
 
@@ -19,18 +16,18 @@ from onolys_oneshot.config import load_config
 from onolys_oneshot.render import render_prompt
 
 ROOT = Path(__file__).resolve().parents[3]
-DATA = ROOT / "engines/miti/src/onolys_miti/data"
+ENGINE = ROOT / "engine/src/onolys_engine"
 
 
 def test_all_pack_items_have_instruction_definitions():
     instructions = load_config("miti").instructions
-    pack = yaml.safe_load((DATA / "pack.yaml").read_text())
+    pack = load_protocol("miti-4.2.1").data
     # Both prompt sources must remain present; the copy is authored for one call.
-    for name in ("code_system.md", "globals_system.md"):
-        assert (DATA / "prompts" / name).read_text()
+    for name in ("code.md", "globals.md"):
+        assert (ENGINE / "evaluations/miti/prompts" / name).read_text()
     for item in pack["items"]:
         assert re.search(rf"(?m)^### `{item['id']}` — {re.escape(item['label'])}$", instructions)
-        assert item["definition"].strip() in instructions
+        assert " ".join(item["definition"].split()) in " ".join(instructions.split())
 
 
 def test_generated_schema_matches_committed_scoring_subset():
@@ -76,29 +73,6 @@ def test_model_params_exclude_known_engine_controls_but_reject_unknowns():
             render_prompt(config, transcript, params)
 
 
-@pytest.mark.parametrize("path", [ROOT / "config/staging/routes.yaml", ROOT / "engine/src/onolys_engine/llm/routes.default.yaml"])
-@pytest.mark.parametrize("preset", ["default", "claude"])
-def test_oneshot_route_has_explicit_output_cap(path, preset):
-    registry = load_registry(path, env={})
-    assert registry.raw_routes["oneshot"]["max_output_tokens"] == load_config("miti").max_output_tokens
-    routes, _ = resolve_preset(preset, registry, env={})
-    if path.parts[-3:-1] == ("config", "staging") and preset == "default":
-        # staging text routes moved to Claude; the oneshot eval baseline
-        # deliberately stays on its Gemini anchor.
-        assert routes["oneshot"].litellm_id == "gemini/gemini-4-neon"
-    else:
-        assert routes["oneshot"].litellm_id == routes["mid"].litellm_id
-
-
-@pytest.mark.parametrize("path", [ROOT / "config/staging/routes.yaml", ROOT / "config/prod/routes.yaml"])
-@pytest.mark.parametrize("preset", ["default", "claude"])
-def test_oneshot_max_tokens_sent_to_provider_is_64000(path, preset):
-    routes, _ = resolve_preset(preset, load_registry(path, env={}), env={})
-    req = LLMRequest(tier="oneshot", system="s", user="u", response_schema={},
-                     max_tokens=load_config("miti").max_output_tokens)
-    assert LiteLLMClient._limits(routes["oneshot"], req)[0] == 64000
-
-
 def test_schema_generator_has_no_miti_code_imports():
     path = ROOT / "scripts/gen_miti_schema.py"
     for node in ast.walk(ast.parse(path.read_text())):
@@ -109,7 +83,7 @@ def test_schema_generator_has_no_miti_code_imports():
 
 
 def test_good_practice_is_existing_synthetic_fixture_with_explicit_roles():
-    original = json.loads((DATA / "fixtures/good_practice.json").read_text())
+    original = json.loads((ENGINE / "evaluations/miti/fixtures/good_practice.json").read_text())
     for turn in original["turns"]:
         turn["role"] = {"A": "clinician", "B": "client"}[turn["speaker"]]
     recorded_input = Path(__file__).parent / "fixtures/transcripts/good_practice.json"

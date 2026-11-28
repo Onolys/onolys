@@ -222,7 +222,7 @@ async def test_missing_object_audio_unreadable(settings, repo, blobs):
 async def test_limit_comes_from_the_provider_config(settings, repo, blobs, tmp_path, monkeypatch):
     """`max_audio_s` on the STT provider entry is the one limit: a chunking provider can raise it."""
     (tmp_path / "routes.yaml").write_text(
-        (settings_routes(settings)).read_text(encoding="utf-8"), encoding="utf-8"
+        "presets:\n  default: {routes: {}}\n", encoding="utf-8"
     )
     (tmp_path / "stt_providers.yaml").write_text(
         "providers:\n  p:\n    provider: google\n    model: chirp_3\n    max_audio_s: 1500\n"
@@ -233,12 +233,6 @@ async def test_limit_comes_from_the_provider_config(settings, repo, blobs, tmp_p
     tools = StubTools(probe=ProbeResult(duration_s=25 * 60.0, audio_streams=1))
     _, sid = await run_validate(s2, repo, blobs, MAGIC["wav"], tools)
     assert repo.get_session("alice", sid).state == "transcribing"
-
-
-def settings_routes(settings):
-    from importlib import resources
-
-    return resources.files("onolys_engine.llm").joinpath("routes.default.yaml")
 
 
 class DeletingTools(StubTools):

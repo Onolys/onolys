@@ -3,7 +3,7 @@ import inspect
 import pytest
 
 from onolys_engine.context import RunContext
-from onolys_engine.engine import Engine, EngineResult, EngineVariant, RunInfo, RunUsage
+from onolys_engine.engine import Engine, EngineResult, RunInfo, RunUsage
 from onolys_engine.transcript_v1 import TranscriptV1
 
 
@@ -27,13 +27,8 @@ def test_engine_requires_both_abstract_methods():
         Engine()
 
 
-def test_engine_defaults_and_variant_contract():
-    engine = StubEngine()
-    assert engine.accepts_feedback is False
-    assert engine.variants() == []
-    engine.variants().append(EngineVariant(id="a", label="Variant A"))
-    assert engine.variants() == []
-    assert EngineVariant(id="a", label="Variant A").model_dump() == {"id": "a", "label": "Variant A"}
+def test_engine_defaults():
+    assert StubEngine().accepts_feedback is False
 
 
 def test_result_preserves_artifacts_and_engine_specific_run_info():

@@ -1,22 +1,17 @@
 """Caller-facing request, options and protocol types."""
 
 from collections.abc import Callable
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
+from .models.result import CodedSpan
+from .models.run_info import SttRun
 from .transcript_v1 import TranscriptV1
 
-ProgressCallback = Callable[[str, str], None]
-
-
-class CodedSpan(BaseModel):
-    """Half-open range of milliseconds or of zero-based turns; give exactly one pair."""
-
-    start_ms: int | None = None
-    end_ms: int | None = None
-    start_turn: int | None = None
-    end_turn: int | None = None
+Stage = Literal["code", "tips", "assemble"]
+StageStatus = Literal["started", "done", "failed"]
+ProgressCb = Callable[[Stage, StageStatus], None]
 
 
 class RunRequest(BaseModel):
@@ -28,22 +23,34 @@ class RunRequest(BaseModel):
     n_runs: int = 1
     seed: str | None = None
     preset: str | None = None
-    model: str | None = None
+    model: str | None = None  # route name overriding the default model spec
+    code_version: str | None = None
+    stt_run: SttRun | None = None  # provenance of the transcription, carried into the report
+
+    def params_view(self) -> dict[str, Any]:
+        """The request as the report's `header.params` shows it: no transcript, map or STT."""
+        view = self.model_dump(
+            mode="json", exclude={"transcript", "speaker_map", "stt_run", "model"}
+        )
+        view["coded_span"] = self.coded_span.model_dump() if self.coded_span else None
+        return view
 
 
 class RunOptions(BaseModel):
     model_config = {"arbitrary_types_allowed": True}
 
     llm: Any = None  # LLMClient
-    progress: ProgressCallback | None = None
+    metrics: Any = None  # MetricsCollector the caller keeps, so usage survives a failed run
+    progress: ProgressCb | None = None
     deadline: float | None = None  # absolute event-loop time
     request_id: str = ""
     feedback: str | None = None
 
 
 class ProtocolInfo(BaseModel):
-    """What the evaluation's protocol file says: id, version and the rest as data."""
+    """What the evaluation's protocol says: id, version, content hash and the rest as data."""
 
     id: str
     version: str | None = None
+    hash: str = ""
     data: dict[str, Any] = Field(default_factory=dict)

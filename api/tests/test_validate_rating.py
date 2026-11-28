@@ -5,16 +5,15 @@ import logging
 
 import pytest
 from log_helpers import render
-from onolys_miti import miti
-from onolys_miti.report import Issue
 
-from onolys_api.rating.rating import is_no_rating, validate_rating
+from onolys_api.rating.rating import Issue, is_no_rating, validate_rating
+from onolys_api.rating.schema import protocol_items
 
 pytestmark = pytest.mark.unit
 
 
 def ids(kind):
-    return [i["id"] for i in miti.MITI.items if i["kind"] == kind]
+    return [i["id"] for i in protocol_items() if i["kind"] == kind]
 
 
 @pytest.fixture

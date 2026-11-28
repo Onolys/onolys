@@ -1,7 +1,10 @@
-"""No-network clients: hash-keyed fixture replay, in-code stub, and a failing client."""
+"""`FixtureClient`: the one no-network client. Replays recorded replies by request hash, can
+record them from a live client (env LLM_RECORD=1), answers from a given function, or raises a
+given error. It keeps every request it received."""
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import re
@@ -12,105 +15,92 @@ from typing import Any
 from pydantic import BaseModel
 
 from .errors import FixtureMiss
-from .types import LLMRequest, LLMResult, MetricsCollector, Usage
+from .types import LLMClient, LLMRequest, LLMResult, MetricsCollector, Usage
 
 _SAFE_KEY = re.compile(r"^[A-Za-z0-9._-]+$")
 
 
 class FixtureClient:
-    def __init__(self, fixture_dir: str | Path) -> None:
-        self._dir = Path(fixture_dir)
+    """Reply sources, in order: `error` (raised), `replies` (called with the request; an
+    exception instance it returns is raised), a recorded file for the request's key, and, when
+    `inner` is given, the live client (its reply is recorded under that key).
+
+    `received` lists the requests in the order the calls started; `events` is the timeline of
+    `("start", i)` and `("end", i)` over indexes of `received`."""
+
+    def __init__(
+        self,
+        fixture_dir: str | Path | None = None,
+        *,
+        inner: LLMClient | None = None,
+        error: BaseException | None = None,
+        replies: Callable[[LLMRequest], Any] | None = None,
+    ) -> None:
+        self._dir = Path(fixture_dir) if fixture_dir is not None else None
+        self._inner, self._error, self._replies = inner, error, replies
+        self.received: list[LLMRequest] = []
+        self.events: list[tuple[str, int]] = []
 
     @staticmethod
     def key_for(req: LLMRequest) -> str:
+        """Hash of what the model is asked: the messages (with cache marks) and the schema."""
         data = {
-            "tier": req.tier,
-            "call_tag": req.call_tag,
-            "system": req.system,
-            "user": req.user,
-            "cache_prefix": req.cache_prefix,
+            "messages": [[m.role, m.content, m.cache] for m in req.messages],
             "schema": (
                 req.response_model.__name__ if req.response_model is not None
                 else json.dumps(req.response_schema, sort_keys=True, ensure_ascii=False)
             ),
         }
-        if req.cache_prefixes:  # left out when empty so existing recordings keep their keys
-            data["cache_prefixes"] = req.cache_prefixes
-        canonical = json.dumps(data, sort_keys=True, ensure_ascii=False)
-        return hashlib.sha256(f"{req.tier}|{req.call_tag}|{canonical}".encode()).hexdigest()
+        return hashlib.sha256(
+            json.dumps(data, sort_keys=True, ensure_ascii=False).encode()
+        ).hexdigest()
 
-    async def complete_json(
-        self, req: LLMRequest, metrics: MetricsCollector | None = None
-    ) -> LLMResult:
-        key = req.fixture_key or self.key_for(req)
-        if not _SAFE_KEY.match(key):
-            raise FixtureMiss("invalid fixture key")
-        path = self._dir / f"{key}.json"
-        if not path.is_file():
-            raise FixtureMiss(f"no fixture for key {key} (call_tag={req.call_tag})")
-        parsed = json.loads(path.read_text(encoding="utf-8"))
-        if req.response_model is not None:
-            parsed = req.response_model.model_validate(parsed)
+    async def send(self, req: LLMRequest, metrics: MetricsCollector | None = None) -> LLMResult:
+        index = len(self.received)
+        self.received.append(req)
+        self.events.append(("start", index))
+        await asyncio.sleep(0)  # let concurrent calls interleave, as real calls would
+        try:
+            return await self._answer(req, metrics)
+        finally:
+            self.events.append(("end", index))
+
+    async def _answer(self, req: LLMRequest, metrics: MetricsCollector | None) -> LLMResult:
+        if self._error is not None:
+            if metrics is not None:
+                metrics.record(req, "fixture", Usage(), 0.0, 1, False)
+            raise self._error
+        reply = self._replies(req) if self._replies is not None else None
+        if isinstance(reply, BaseException):
+            raise reply
+        if reply is None:
+            reply = self._from_files(req)
+        if reply is None:
+            result = await self._inner.send(req, metrics)  # type: ignore[union-attr]
+            self._record(req, result.parsed)
+            return result
+        if isinstance(reply, dict) and req.response_model is not None:
+            reply = req.response_model.model_validate(reply)
         if metrics is not None:
             metrics.record(req, "fixture", Usage(), 0.0, 1, True)
-        return LLMResult(parsed=parsed, model="fixture")
+        return LLMResult(parsed=reply, model="fixture")
 
+    def _from_files(self, req: LLMRequest) -> Any:
+        key = self.key_for(req)
+        path = self._dir / f"{key}.json" if self._dir is not None else None
+        if path is not None and path.is_file():
+            return json.loads(path.read_text(encoding="utf-8"))
+        if self._inner is None:
+            raise FixtureMiss(f"no fixture for key {key}")
+        return None
 
-class StubClient:
-    """Returns a canned object (or callable(req) result) registered per call_tag."""
-
-    def __init__(self) -> None:
-        self._canned: dict[str, Any] = {}
-
-    def register(
-        self, call_tag: str, value: BaseModel | dict | Callable[[LLMRequest], Any]
-    ) -> None:
-        self._canned[call_tag] = value
-
-    async def complete_json(
-        self, req: LLMRequest, metrics: MetricsCollector | None = None
-    ) -> LLMResult:
-        if req.call_tag not in self._canned:
-            raise FixtureMiss(f"no stub registered for call_tag {req.call_tag}")
-        value = self._canned[req.call_tag]
-        if callable(value):
-            value = value(req)
-        if isinstance(value, dict) and req.response_model is not None:
-            value = req.response_model.model_validate(value)
-        if metrics is not None:
-            metrics.record(req, "stub", Usage(), 0.0, 1, True)
-        return LLMResult(parsed=value, model="stub")
-
-
-class FailingClient:
-    def __init__(self, exc: BaseException) -> None:
-        self._exc = exc
-
-    async def complete_json(
-        self, req: LLMRequest, metrics: MetricsCollector | None = None
-    ) -> LLMResult:
-        if metrics is not None:
-            metrics.record(req, "failing", Usage(), 0.0, 1, False)
-        raise self._exc
-
-
-class RecordingClient:
-    """Opt-in (MITI_LLM_RECORD=1): wraps a live client and writes fixtures for replay."""
-
-    def __init__(self, inner, fixture_dir: str | Path) -> None:
-        self._inner = inner
-        self._dir = Path(fixture_dir)
-
-    async def complete_json(
-        self, req: LLMRequest, metrics: MetricsCollector | None = None
-    ) -> LLMResult:
-        res = await self._inner.complete_json(req, metrics)
-        key = req.fixture_key or FixtureClient.key_for(req)
-        if _SAFE_KEY.match(key):
-            self._dir.mkdir(parents=True, exist_ok=True)
-            payload = (
-                res.parsed.model_dump_json() if isinstance(res.parsed, BaseModel)
-                else json.dumps(res.parsed, ensure_ascii=False)
-            )
-            (self._dir / f"{key}.json").write_text(payload, encoding="utf-8")
-        return res
+    def _record(self, req: LLMRequest, parsed: Any) -> None:
+        key = self.key_for(req)
+        if self._dir is None or not _SAFE_KEY.match(key):
+            return
+        self._dir.mkdir(parents=True, exist_ok=True)
+        payload = (
+            parsed.model_dump_json() if isinstance(parsed, BaseModel)
+            else json.dumps(parsed, ensure_ascii=False)
+        )
+        (self._dir / f"{key}.json").write_text(payload, encoding="utf-8")

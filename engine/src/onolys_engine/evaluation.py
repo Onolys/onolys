@@ -4,20 +4,15 @@ import asyncio
 import json
 from pathlib import Path
 
-import yaml
-
-from .constants import (
-    CHECK_STEP_PREFIX,
-    EVALUATIONS_DIR,
-    PIPELINE_FILE,
-    PROTOCOL_FILE,
-    PROTOCOLS_DIR,
-)
+from .constants import DEFAULT_TIER, EVALUATIONS_DIR, PIPELINE_FILE, ROLE_OTHER
 from .engine import EngineResult, RunInfo, RunUsage
 from .errors import ConfigError, InputError
 from .llm.types import MetricsCollector
 from .loader import Pipeline, load_pipeline
-from .request import CodedSpan, ProtocolInfo, RunOptions, RunRequest
+from .models.result import CodedSpan
+from .models.volley import RoleTurn
+from .protocol import load_protocol
+from .request import ProtocolInfo, RunOptions, RunRequest
 from .runner import StepCall, run_entries
 from .state import RunCtx, State
 from .transcript_v1 import TranscriptV1
@@ -38,12 +33,7 @@ class Engine:
         if not folder.is_dir():
             raise InputError(f"unknown evaluation {str(evaluation)!r}")
         pipeline = load_pipeline(folder)
-        protocol = None
-        if pipeline.protocol:
-            data = yaml.safe_load(
-                (PROTOCOLS_DIR / pipeline.protocol / PROTOCOL_FILE).read_text(encoding="utf-8")
-            )
-            protocol = ProtocolInfo(id=pipeline.protocol, version=data.get("version"), data=data)
+        protocol = load_protocol(pipeline.protocol) if pipeline.protocol else None
         return cls(folder, pipeline, protocol)
 
     @staticmethod
@@ -66,17 +56,18 @@ class Engine:
         ctx = RunCtx(
             llm=options.llm, metrics=metrics, request_id=options.request_id,
             deadline=options.deadline, feedback=options.feedback,
-            protocol=self._protocol, folder=self.folder,
+            protocol=self._protocol, folder=self.folder, model=request.model or DEFAULT_TIER,
         )
         return State(request=request, transcript=request.transcript, ctx=ctx)
 
     def check_input(self, transcript: TranscriptV1, coded_span: CodedSpan | None) -> None:
-        """Run the pipeline's `checks.*` steps early, so bad input fails before a run."""
-        state = self._state(
-            RunRequest(transcript=transcript, coded_span=coded_span), RunOptions(), None
-        )
+        """Run the pipeline's `early` steps (span selection and the role-free checks), so bad
+        input fails before a run is reserved. Every turn counts as `other`: no roles are known."""
+        request = RunRequest(transcript=transcript, coded_span=coded_span)
+        state = self._state(request, RunOptions(), None)
+        state.turns = [RoleTurn(t, ROLE_OTHER) for t in transcript.turns]
         for entry in self.pipeline.entries:
-            if isinstance(entry, StepCall) and entry.step.name.startswith(CHECK_STEP_PREFIX):
+            if isinstance(entry, StepCall) and entry.step.early:
                 state = entry.step.fn(state, **entry.with_)
 
     async def run(self, request: RunRequest, options: RunOptions | None = None) -> EngineResult:
@@ -88,7 +79,8 @@ class Engine:
             return await self._run(request, options)
 
     async def _run(self, request: RunRequest, options: RunOptions) -> EngineResult:
-        metrics = MetricsCollector()
+        metrics = options.metrics if options.metrics is not None else MetricsCollector()
+        first_record = len(metrics.records)  # a caller may keep the collector across runs
         schema = self.output_schema()
         tries = 1 + self.pipeline.output_retry
         for attempt in range(1, tries + 1):
@@ -98,18 +90,24 @@ class Engine:
             if not issues:
                 break
             if attempt == tries:
-                raise OutputInvalid(attempt, issues, _usage(metrics))
+                raise OutputInvalid(attempt, issues, _usage(metrics.records[first_record:]))
             options = options.model_copy(update={"feedback": build_feedback(issues)})
-        return EngineResult(
-            output=state.report, artifacts=state, run_info=RunInfo(usage=_usage(metrics))
+        run_info = RunInfo(
+            **(state.report.get("run_info") or {}),
+            usage=_usage(metrics.records[first_record:]),
+            validation={"attempts": attempt},
         )
+        return EngineResult(output=state.report, artifacts=state.artifacts, run_info=run_info)
 
 
-def _usage(metrics: MetricsCollector) -> RunUsage:
-    snap = metrics.snapshot()
-    tiers = snap["by_tier"].values()
+_COUNTERS = ("input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens")
+
+
+def _usage(records: list[dict]) -> RunUsage:
+    """Calls, tokens and cost of the given metrics records (cost is None if any price is)."""
+    prices = [r["cost_usd"] for r in records]
     return RunUsage(
-        input_tokens=sum(t["input_tokens"] for t in tiers),
-        output_tokens=sum(t["output_tokens"] for t in tiers),
-        calls=snap["calls"],
+        calls=len(records),
+        cost_usd=None if any(p is None for p in prices) else sum(prices),
+        **{k: sum(r[k] for r in records) for k in _COUNTERS},
     )

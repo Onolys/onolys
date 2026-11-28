@@ -1,44 +1,48 @@
-"""Explicit production engine registration for the main API."""
+"""The evaluation engines the API serves: the pipeline `miti` engine, and (eval only) the one-shot
+variants."""
 
 import os
 from collections.abc import Mapping
+from functools import cache
+from importlib.metadata import version
 from typing import Any
 
 from onolys_engine import (
     EFFORTS,
     Engine,
-    EngineRegistry,
     InputError,
     combo_routes,
     load_models,
     models_path,
     resolve_preset,
 )
-from onolys_miti import MitiEngine
 from onolys_oneshot import OneshotEngine, config_names
 
 from onolys_api.config import Settings
 
-
-def build_engine_registry(settings: Settings) -> EngineRegistry:
-    registry = EngineRegistry(prod_name=settings.prod_engine)
-    registry.register(MitiEngine())
-    return registry
+MITI = "miti"
 
 
-def resolve_engine(
-    settings: Settings, engine_id: str, registry: EngineRegistry | None = None
-) -> Engine:
-    """`miti` -> the registry engine; `oneshot:<variant>` -> a variant-bound one-shot, eval only.
+@cache
+def miti_engine() -> Engine:
+    """The loaded MITI evaluation (its pipeline and protocol are read once)."""
+    return Engine.load(MITI)
 
-    Anything else, or a one-shot id while `eval_mode` is off, is an `InputError`.
-    """
-    if engine_id == "miti":
-        return (registry or build_engine_registry(settings)).get("miti")
+
+def resolve_oneshot(settings: Settings, engine_id: str) -> OneshotEngine:
+    """`oneshot:<variant>` -> a variant-bound one-shot engine, eval only.
+
+    Anything else, or a one-shot id while `eval_mode` is off, is an `InputError`."""
     kind, _, variant = engine_id.partition(":")
     if kind == "oneshot" and settings.eval_mode and variant in config_names():
         return OneshotEngine(config=variant)
     raise InputError("Unknown eval engine.")
+
+
+def engine_version(settings: Settings, engine_id: str) -> str:
+    if engine_id == MITI:
+        return version("onolys-engine")
+    return resolve_oneshot(settings, engine_id).version
 
 
 def override_routes(settings: Settings, base: dict, override: Mapping[str, Any]) -> dict:
@@ -72,4 +76,4 @@ def eval_snapshot(settings, preset, engine_id, override) -> tuple[dict, str]:
         "supports_temperature": route.supports_temperature,
         "caching_mode": route.caching_mode,
     }
-    return snapshot, resolve_engine(settings, engine_id).version
+    return snapshot, engine_version(settings, engine_id)

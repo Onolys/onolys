@@ -3,19 +3,17 @@
 A thin wrapper over `onolys_api.rating.rating` (`validate_rating`, `is_no_rating`), so a card the
 API stores is one the engine accepts, with the engine's rules (item ids, score scales, counts and
 spans >= 0, limits) and its issue format (`Issue(path, code)`, `/`-joined paths). The only
-API-only rule is the HTTP size cap `MAX_CARD_BYTES`. The rating schema is the engine's packaged
-`MITI.rating_schema`; `create_app` reads it at startup. Issues are paths and codes only, never
+API-only rule is the HTTP size cap `MAX_CARD_BYTES`. The rating schema is built from
+`Engine.protocol()`; `create_app` builds it at startup. Issues are paths and codes only, never
 card text.
 """
 
 import json
 from typing import Any
 
-from onolys_miti.miti import MITI
-from onolys_miti.report import Issue
-
-from onolys_api.rating.rating import is_no_rating
+from onolys_api.rating.rating import Issue, is_no_rating
 from onolys_api.rating.rating import validate_rating as engine_validate_rating
+from onolys_api.rating.schema import rating_schema
 
 SCHEMA_VERSION = "miti-1"
 # Hard cap on a stored card (UTF-8 JSON bytes): bounds unknown keys the shape check does not cover.
@@ -25,8 +23,8 @@ __all__ = ["MAX_CARD_BYTES", "SCHEMA_VERSION", "Issue", "has_content", "validate
 
 
 def load_schema() -> dict[str, Any]:
-    """The engine's rating schema (the canonical `rating.schema.json`)."""
-    return MITI.rating_schema
+    """The rating schema, built from the engine's protocol."""
+    return rating_schema()
 
 
 def card_size(obj: Any) -> int:

@@ -7,8 +7,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Protocol
 
-from onolys_engine import TranscriptV1
-from onolys_miti.run_info import SttRun
+from onolys_engine import SttRun, Transcript
 from pydantic import BaseModel
 
 
@@ -40,7 +39,7 @@ class Word(BaseModel):
 class SttCompletion(BaseModel):
     """Completed STT result: portable transcript and separate provider provenance."""
 
-    transcript: TranscriptV1
+    transcript: Transcript
     run: SttRun
 
 

@@ -130,7 +130,7 @@ def test_dockerfile_is_slim_miti_only():
     copies = re.findall(r"^COPY\s+(?:--\S+\s+)?(\S+)", code, re.M)
     assert "protocols" not in copies and not any(c.startswith("docs/contracts") for c in copies)
     assert not re.search(r"PROTOCOLS_DIR|CONTRACTS_DIR", code)
-    assert "COPY engines/miti engines/miti" in code
+    assert "COPY engine engine" in code
     import tomllib
 
     ws = tomllib.loads((REPO / "pyproject.toml").read_text())["tool"]["uv"]["workspace"]

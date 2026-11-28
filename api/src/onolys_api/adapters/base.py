@@ -8,8 +8,7 @@ per-stage adapters. Fake implementations live in `fake.py`; real ones live in `r
 from dataclasses import dataclass
 from typing import Any, Protocol
 
-from onolys_engine import OnolysError, RunContext, Transcript
-from onolys_miti.run import ProgressCb, Stage, StageStatus
+from onolys_engine import OnolysError, ProgressCb, RunContext, Stage, StageStatus, Transcript
 from pydantic import BaseModel, Field
 
 from onolys_api.transcription import AudioRef, SttCompletion, SttParams

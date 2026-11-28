@@ -1,11 +1,19 @@
-"""The real Evaluation adapter calls the configured registry engine once; no live calls."""
+"""The real Evaluation adapter runs the MITI engine once; no live calls."""
 
 import re
 import time
 from pathlib import Path
 
 import pytest
-from onolys_engine import EngineRegistry, EngineResult, InputError, RunContext, RunInfo, Transcript
+from onolys_engine import (
+    Engine,
+    EngineResult,
+    InputError,
+    LiteLLMClient,
+    RunContext,
+    RunInfo,
+    Transcript,
+)
 
 from onolys_api.adapters import real
 from onolys_api.adapters.base import EvaluationOutput
@@ -25,31 +33,27 @@ PARAMS = {
 SPEAKERS = {"subject": "A"}
 
 
-class Engine:
-    name = "miti"
-    accepts_feedback = False
-
-    def output_schema(self):
-        return {"type": "object", "required": ["schema_version"]}
-
+class Recorder:
     def __init__(self) -> None:
-        self.calls: list[tuple] = []
+        self.calls: list[tuple] = []  # (request, options)
 
-    async def run(self, *args, **kw):
-        self.calls.append((args, kw))
+
+@pytest.fixture
+def engine(monkeypatch):
+    rec = Recorder()
+
+    async def run(self, request, options=None):
+        rec.calls.append((request, options))
         return EngineResult(
             output={"schema_version": "1"}, artifacts={"code": {"x": 1}}, run_info=RunInfo(),
         )
 
-
-def registry_for(engine):
-    registry = EngineRegistry()
-    registry.register(engine)
-    return registry
+    monkeypatch.setattr(Engine, "run", run)
+    return rec
 
 
-def make(engine: Engine, llm=None) -> RealEvaluation:
-    return RealEvaluation(registry=registry_for(engine), llm_factory=lambda routes: llm or "llm")
+def make(llm=None) -> RealEvaluation:
+    return RealEvaluation(llm_factory=lambda routes: llm or "llm")
 
 
 def ctx() -> RunContext:
@@ -60,57 +64,51 @@ def transcript() -> Transcript:
     return Transcript(language="en", turns=[], duration_ms=0)
 
 
-async def test_one_call_with_exact_params():
-    engine = Engine()
+async def test_one_call_with_the_request_built_from_params(engine):
     cb = lambda stage, status: None  # noqa: E731
-    out = await make(engine).run(ctx(), transcript(), SPEAKERS, PARAMS, cb)
+    out = await make().run(ctx(), transcript(), SPEAKERS, PARAMS, cb)
     assert len(engine.calls) == 1
-    (args, kw) = engine.calls[0]
-    c, tr, params, got_cb = args
-    speakers = params["speaker_map"]
-    assert speakers == SPEAKERS and got_cb is cb and kw == {}
-    assert params == {**{k: v for k, v in PARAMS.items() if k != "stub_title"}, "coded_span": None, "speaker_map": SPEAKERS}
-    assert c.request_id == "req-9" and c.llm == "llm" and c.metrics is not None
+    request, options = engine.calls[0]
+    assert request.speaker_map == SPEAKERS
+    assert (request.change_goal, request.seed, request.language, request.n_runs) == (
+        "cut back", "sess-1", "en", 3
+    )
+    assert (request.preset, request.code_version, request.coded_span) == ("default", "abc123", None)
+    assert options.progress is cb
+    assert options.request_id == "req-9" and options.llm == "llm" and options.metrics is not None
     assert isinstance(out, EvaluationOutput)
     assert out.report == {"schema_version": "1"} and out.artifacts == {"code": {"x": 1}}
 
 
-async def test_no_progress_cb_passes_none():
-    engine = Engine()
-    await make(engine).run(ctx(), transcript(), SPEAKERS, PARAMS)
-    assert engine.calls[0][0][3] is None
+async def test_no_progress_cb_passes_none(engine):
+    await make().run(ctx(), transcript(), SPEAKERS, PARAMS)
+    assert engine.calls[0][1].progress is None
 
 
-async def test_deadline_is_capped_at_eight_minutes():
-    engine = Engine()
+async def test_deadline_is_capped_at_eight_minutes(engine):
     before = time.monotonic()
-    await make(engine).run(ctx(), transcript(), SPEAKERS, PARAMS)
-    deadline = engine.calls[0][0][0].deadline
+    await make().run(ctx(), transcript(), SPEAKERS, PARAMS)
+    deadline = engine.calls[0][1].deadline
     assert before + 470 < deadline <= time.monotonic() + 480
 
 
-async def test_shorter_ctx_deadline_wins():
-    engine = Engine()
+async def test_shorter_ctx_deadline_wins(engine):
     c = RunContext(llm=None, metrics=None, request_id="r", deadline=time.monotonic() + 60)
-    await make(engine).run(c, transcript(), SPEAKERS, PARAMS)
-    assert engine.calls[0][0][0].deadline <= time.monotonic() + 60
+    await make().run(c, transcript(), SPEAKERS, PARAMS)
+    assert engine.calls[0][1].deadline <= time.monotonic() + 60
 
 
-async def test_unknown_preset_is_input_error_and_no_engine_call():
-    engine = Engine()
-    ev = RealEvaluation(registry=registry_for(engine))  # real resolve
+async def test_unknown_preset_is_input_error_and_no_engine_call(engine):
     with pytest.raises(InputError):
-        await ev.run(ctx(), transcript(), SPEAKERS, {**PARAMS, "preset": "no-such-preset"})
+        await RealEvaluation().run(
+            ctx(), transcript(), SPEAKERS, {**PARAMS, "preset": "no-such-preset"}
+        )
     assert engine.calls == []
 
 
-async def test_default_llm_factory_builds_litellm_client_from_routes():
-    from onolys_engine import LiteLLMClient
-
-    engine = Engine()
-    ev = RealEvaluation(registry=registry_for(engine))
-    await ev.run(ctx(), transcript(), SPEAKERS, PARAMS)
-    assert isinstance(engine.calls[0][0][0].llm, LiteLLMClient)
+async def test_default_llm_factory_builds_litellm_client_from_routes(engine):
+    await RealEvaluation().run(ctx(), transcript(), SPEAKERS, PARAMS)
+    assert isinstance(engine.calls[0][1].llm, LiteLLMClient)
 
 
 def test_adapter_names_no_model_or_provider():
@@ -128,74 +126,62 @@ def test_adapter_names_no_model_or_provider():
     [{"start_ms": 0, "end_ms": 600_000}, {"start_turn": 0, "end_turn": 2}],
     ids=["milliseconds", "turns"],
 )
-async def test_a_caller_coded_span_reaches_the_engine_unchanged(coded_span):
-    engine = Engine()
-    params = {**PARAMS, "coded_span": coded_span}
-    await make(engine).run(ctx(), transcript(), SPEAKERS, params)
-    assert engine.calls[0][0][2]["coded_span"] == coded_span
+async def test_a_caller_coded_span_reaches_the_engine_unchanged(engine, coded_span):
+    await make().run(ctx(), transcript(), SPEAKERS, {**PARAMS, "coded_span": coded_span})
+    assert engine.calls[0][0].coded_span.model_dump() == coded_span
 
 
-async def test_session_stt_provenance_passes_outside_transcript():
+async def test_session_stt_provenance_passes_outside_transcript(engine):
     from onolys_api.transcription import SttRun
 
-    engine = Engine()
     run = SttRun(provider="fixture", model="fixture", language_requested="en",
                  adapter_version="fixture-1").model_dump()
-    await make(engine).run(ctx(), transcript(), SPEAKERS, {**PARAMS, "stt_run": run})
-    args, _ = engine.calls[0]
-    assert args[2]["stt_run"] == run
-    assert "stt_run" not in args[1].model_dump()
+    await make().run(ctx(), transcript(), SPEAKERS, {**PARAMS, "stt_run": run})
+    request = engine.calls[0][0]
+    assert request.stt_run.model_dump() == run
+    assert "stt_run" not in request.transcript.model_dump()
 
 
-async def test_invalid_engine_output_is_not_retried_or_exposed():
-    from onolys_engine import OutputInvalid
-
-    class Invalid(Engine):
-        async def run(self, *args, **kw):
-            self.calls.append((args, kw))
-            return EngineResult(output={"private": "PHI-secret"}, run_info=RunInfo())
-
-    engine = Invalid()
-    with pytest.raises(OutputInvalid) as caught:
-        await make(engine).run(ctx(), transcript(), SPEAKERS, PARAMS)
-    assert len(engine.calls) == 1
-    assert caught.value.validation["attempts"] == 1
-    assert "PHI-secret" not in str(caught.value.validation)
-
-
-async def test_bad_provider_output_propagates_unchanged_without_wrapper_retry():
+async def test_engine_failure_propagates_unchanged_without_wrapper_retry(monkeypatch):
     from onolys_engine import LLMBadOutput
 
     failure = LLMBadOutput("PHI-provider-output")
+    calls = []
 
-    class BadProvider(Engine):
-        async def run(self, *args, **kw):
-            self.calls.append((args, kw))
-            raise failure
+    async def run(self, request, options=None):
+        calls.append(1)
+        raise failure
 
-    engine = BadProvider()
+    monkeypatch.setattr(Engine, "run", run)
     with pytest.raises(LLMBadOutput) as caught:
-        await make(engine).run(ctx(), transcript(), SPEAKERS, PARAMS)
-    assert caught.value is failure and len(engine.calls) == 1
+        await make().run(ctx(), transcript(), SPEAKERS, PARAMS)
+    assert caught.value is failure and len(calls) == 1
 
 
-async def test_validation_metadata_is_preserved_outside_report():
-    out = await make(Engine()).run(ctx(), transcript(), SPEAKERS, PARAMS)
+async def test_validation_metadata_is_preserved_outside_report(monkeypatch):
+    async def run(self, request, options=None):
+        return EngineResult(
+            output={"schema_version": "1"}, run_info=RunInfo(validation={"attempts": 1})
+        )
+
+    monkeypatch.setattr(Engine, "run", run)
+    out = await make().run(ctx(), transcript(), SPEAKERS, PARAMS)
     assert out.run_info["validation"] == {"attempts": 1}
     assert "validation" not in out.report
 
 
-async def test_failed_engine_keeps_completed_call_metrics_on_caller_context():
+async def test_failed_engine_keeps_completed_call_metrics_on_caller_context(monkeypatch):
     from onolys_engine import LLMRequest, Usage
 
-    class Fails(Engine):
-        async def run(self, c, *args):
-            c.metrics.record(LLMRequest(tier="mid", system="", user="", response_schema={}), "fixture",
-                             Usage(input_tokens=12, output_tokens=3, cost_usd=0.01),
-                             5.0, 1, True)
-            raise InputError("failed after a completed call")
+    async def run(self, request, options=None):
+        options.metrics.record(
+            LLMRequest([], response_schema={}), "fixture",
+            Usage(input_tokens=12, output_tokens=3, cost_usd=0.01), 5.0, 1, True,
+        )
+        raise InputError("failed after a completed call")
 
+    monkeypatch.setattr(Engine, "run", run)
     caller = ctx()
     with pytest.raises(InputError):
-        await make(Fails()).run(caller, transcript(), SPEAKERS, PARAMS)
+        await make().run(caller, transcript(), SPEAKERS, PARAMS)
     assert caller.metrics.snapshot()["records"][0]["input_tokens"] == 12

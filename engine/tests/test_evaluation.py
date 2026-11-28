@@ -23,7 +23,7 @@ def check_span(state):
     return state
 
 
-@step("checks.toy_span")
+@step("checks.toy_span", early=True)
 def checks_toy_span(state):
     return check_span(state)
 

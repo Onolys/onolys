@@ -17,11 +17,11 @@ FIXTURES = Path(__file__).parent / "fixtures"
 @pytest.mark.parametrize("name,mode", [("good_practice", "json_object"), ("short_session", "json_schema")])
 async def test_recorded_miti_reply(name, mode, monkeypatch):
     # Pins render mode/preset so ambient deployment configuration cannot change keys.
-    monkeypatch.setenv("MITI_LLM_RESPONSE_FORMAT", mode)
+    monkeypatch.setenv("LLM_RESPONSE_FORMAT", mode)
     monkeypatch.delenv("ROUTES_FILE", raising=False)
     monkeypatch.setenv("DEFAULT_PRESET", "claude")
     transcript = TranscriptV1.model_validate_json((FIXTURES / "transcripts" / f"{name}.json").read_text())
-    recording = os.environ.get("MITI_LLM_RECORD") == "1"
+    recording = os.environ.get("LLM_RECORD") == "1"
     client = make_client(LLMConfig(
         llm_mode="live" if recording else "fixture",
         fixture_dir=str(FIXTURES / "recorded"), preset="claude",

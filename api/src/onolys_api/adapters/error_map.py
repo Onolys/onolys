@@ -116,7 +116,7 @@ def to_public(exc: BaseException, attempt: int = 1, stage: Stage = "run") -> tup
 
 
 def classify(exc: BaseException, stage: Stage = "run") -> Failure:
-    # AdapterError lives in adapters.base (imports onolys_miti only); import lazily: no cycle
+    # AdapterError lives in adapters.base (imports the engine only); import lazily: no cycle
     from onolys_api.adapters.base import AdapterError
 
     if isinstance(exc, AdapterError):

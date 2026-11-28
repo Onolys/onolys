@@ -1,44 +1,27 @@
-"""Validate legacy/fake Evaluation adapters through the shared engine wrapper.
+"""Validate the output of evaluation adapters that do not validate their own.
 
-RealEvaluation declares ``validates_output`` on its class because its public run
-already uses the configured engine's schema and wrapper. Other adapters (including
-custom test fakes) are bridged here, keeping one validation per API evaluation.
-The main API serves MITI only, so the bridge uses MitiEngine's public schema.
+`RealEvaluation` declares ``validates_output`` on its class because the engine validates against
+its own schema. Other adapters (including custom test fakes) are checked here against the MITI
+report schema, keeping one validation per API evaluation.
 """
 
-from onolys_engine import Engine, EngineResult, RunInfo, run_validated
-from onolys_miti import MitiEngine
+from onolys_engine import OutputInvalid, validate_output
 
-from .base import Evaluation, EvaluationOutput
+from onolys_api.engines import miti_engine
 
-
-class _EvaluationEngine(Engine):
-    name = "miti"
-    version = "evaluation-bridge"
-
-    def __init__(self, evaluation: Evaluation, speaker_map: dict[str, str]):
-        self.evaluation = evaluation
-        self.speaker_map = speaker_map
-
-    def output_schema(self) -> dict:
-        return MitiEngine().output_schema()
-
-    async def run(self, ctx, transcript, params, progress_cb=None) -> EngineResult:
-        out = await self.evaluation.run(ctx, transcript, self.speaker_map, params, progress_cb)
-        return EngineResult(
-            output=out.report, artifacts=out.artifacts,
-            run_info=RunInfo(**(out.run_info or out.report.get("run_info", {}))),
-        )
+from .base import EvaluationOutput
 
 
 async def evaluate_validated(evaluation, ctx, transcript, speaker_map, params, progress_cb=None):
     # This is a trusted Python adapter declaration, never a field in returned data.
     if getattr(type(evaluation), "validates_output", False):
         return await evaluation.run(ctx, transcript, speaker_map, params, progress_cb)
-    result = await run_validated(
-        _EvaluationEngine(evaluation, speaker_map), ctx, transcript, params, progress_cb,
-    )
+    out = await evaluation.run(ctx, transcript, speaker_map, params, progress_cb)
+    issues = validate_output(out.report, miti_engine().output_schema())
+    if issues:
+        raise OutputInvalid(1, issues)
+    run_info = dict(out.run_info or out.report.get("run_info", {}))
     return EvaluationOutput(
-        report=result.output, artifacts=result.artifacts or {},
-        run_info=result.run_info.model_dump(mode="json", exclude_none=True),
+        report=out.report, artifacts=out.artifacts or {},
+        run_info={**run_info, "validation": {"attempts": 1}},
     )

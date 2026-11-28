@@ -523,3 +523,24 @@ async def test_first_run_started_after_route_read_blocks_final_in_transaction(en
     assert session.rating_submitted is False and session.has_rating is False
     assert repo.get_status(uid, sid).rating_submitted is False
     assert repo.latest_rating(uid, sid) is None and hook_calls == []
+
+
+def test_rating_schema_is_built_from_the_engine_protocol_and_no_schema_file_ships():
+    from engine_data import MITI_DIR
+    from onolys_engine import Engine
+
+    from onolys_api.rating.schema import build_rating_schema
+
+    protocol = Engine.load("miti").protocol()
+    schema = rating_mod.load_schema()
+    assert schema["properties"]["globals"]["properties"].keys() == {
+        i["id"] for i in protocol.data["items"] if i["kind"] == "global"
+    }
+    assert not list(MITI_DIR.parents[1].rglob("rating.schema.json"))
+    demo = {"id": "demo", "version": "1", "items": [
+        {"id": "g1", "kind": "global", "scale": {"min": 1, "max": 3}},
+        {"id": "c1", "kind": "count"},
+    ]}
+    built = build_rating_schema(demo)
+    assert built["properties"]["globals"]["properties"]["g1"]["properties"]["score"]["maximum"] == 3
+    assert list(built["properties"]["counts"]["properties"]) == ["c1"]

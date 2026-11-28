@@ -1,0 +1,291 @@
+"""`llm.code_batches`: the model proposes utterances and codes, code verifies them.
+
+Volleys are sent in batches (`batch` per call). The first batch goes alone, so later batches (and
+later runs) can read the prompt cache it wrote. A truncated or invalid response (`LLMBadOutput`)
+halves the batch and retries each half once. Each quote is located inside its volley's turn
+text; unlocatable or overlapping utterances are dropped with a warning. Context-only quotes are
+dropped without affecting the retry rate. Dropping more than `max_drop_rate` of the remaining
+utterances retries the batch once, then the run fails: no silent partial counts. Rules and
+counting run afterwards (`rules.apply`, `score.count`).
+
+Token limits, timeouts, sampling and model choice belong to the route; the step sends none.
+"""
+
+import json
+from dataclasses import dataclass
+from typing import Any, Literal
+
+from pydantic import BaseModel, create_model
+
+from onolys_engine.constants import COVERAGE_GAP_WORDS, UNCODED
+from onolys_engine.errors import StepFailed
+from onolys_engine.llm import LLMBadOutput, LLMClient, Message, MetricsCollector, send_cached
+from onolys_engine.llm.warm import warm_then_fanout
+from onolys_engine.models.result import Instance, ResultWarning
+from onolys_engine.models.volley import Volley
+from onolys_engine.runner import step
+from onolys_engine.scoring.coverage import coverage
+from onolys_engine.scoring.locate import LOCATE_CFG, locate
+from onolys_engine.state import State
+from onolys_engine.steps.prepare import language_of
+from onolys_engine.steps.prompt import codes_block, fewshot_block, items_of, read, render
+from onolys_engine.text_limits import SENTENCE_MAX, clip
+from onolys_engine.transcript import TranscriptTurn
+
+SYSTEM_MESSAGE = "Code the clinician volleys in the user message."
+
+
+def make_response_model(codes: list[str]) -> type[BaseModel]:
+    """Response model whose `code` enum is the MITI count ids (or null for uncoded)."""
+    code_type = Literal[tuple(codes)] | None  # type: ignore[valid-type]
+    utterance = create_model(
+        "Utterance", quote=(str, ...), code=(code_type, ...), rationale=(str, ...)
+    )
+    volley = create_model(
+        "VolleyCodes",
+        volley_id=(str, ...),
+        utterances=(list[utterance], ...),  # type: ignore[valid-type]
+    )
+    return create_model("CodeResponse", volleys=(list[volley], ...))  # type: ignore[valid-type]
+
+
+@dataclass(frozen=True)
+class _Prompt:
+    """Everything shared by all batches of a run (so cache prefixes are byte-identical)."""
+
+    prefixes: list[str]
+    response_model: type[BaseModel]
+
+
+def _prompt(state: State, prompt: str, fewshot: str) -> _Prompt:
+    data, folder = state.ctx.protocol.data, state.ctx.folder
+    prefix = render(
+        read(folder, prompt),
+        codes=codes_block(data),
+        fewshot=fewshot_block(folder, fewshot, wrap_volleys=True),
+    )
+    language = language_of(state)
+    header = [
+        "## Session",
+        f"Transcript language: {'unspecified' if language == 'und' else language}",
+    ]
+    if state.request.change_goal:
+        header.append(f"Change goal: {state.request.change_goal}")
+    header.append("Quotes stay in the transcript's language; rationales are in English.")
+    codes = [i["id"] for i in items_of(data, "count")]
+    return _Prompt([prefix, "\n".join(header)], make_response_model(codes))
+
+
+def _render_batch(batch: list[Volley]) -> str:
+    return json.dumps(
+        {
+            "volleys": [
+                {
+                    "volley_id": v.id,
+                    "context_before": v.context_before,
+                    "clinician_turns": [{"turn_id": t.id, "text": t.text} for t in v.turns],
+                }
+                for v in batch
+            ]
+        },
+        ensure_ascii=False,
+    )
+
+
+@dataclass
+class _Attempt:
+    # per volley id: located instances (without final ids) in text order
+    by_volley: dict[str, list[Instance]]
+    warnings: list[ResultWarning]
+    total: int
+    dropped: int
+
+
+def _locate_volley(
+    volley: Volley, utterances: list[Any], batch: list[Volley]
+) -> tuple[list[Instance], list[ResultWarning]]:
+    """Locate utterances in text order inside the volley's turns, never across a turn boundary."""
+    out: list[Instance] = []
+    warns: list[ResultWarning] = []
+    ti, cursor = 0, 0  # current turn index and end of the previous utterance in it
+    for u in utterances:
+        found: tuple[int, int, int] | None = None  # turn index, start, end
+        for j in range(ti, len(volley.turns)):
+            base = cursor if j == ti else 0
+            m = locate(volley.turns[j].text[base:], u.quote, None, LOCATE_CFG)
+            if m is not None:
+                found = (j, base + m.start, base + m.end)
+                break
+        if found is None:
+            seen_earlier = (ti > 0 or cursor > 0) and any(
+                locate(t.text, u.quote, None, LOCATE_CFG) is not None for t in volley.turns
+            )
+            code = "overlap" if seen_earlier else "quote_not_found"
+            if not seen_earlier:
+                context = volley.context_before
+                context_texts = [*context.get("client_turns", [])]
+                if previous := context.get("previous_clinician_volley"):
+                    context_texts.append(previous)
+                in_context = any(
+                    locate(text, u.quote, None, LOCATE_CFG) is not None for text in context_texts
+                )
+                # Search other owned turns only for a context candidate. They cannot
+                # supply an anchor, but a same-batch quote is still a real drop.
+                if in_context and not any(
+                    locate(t.text, u.quote, None, LOCATE_CFG) is not None
+                    for other in batch if other.id != volley.id for t in other.turns
+                ):
+                    code = "context_quote"
+            warns.append(ResultWarning(code=code, detail=f"{volley.id}: utterance dropped"))
+            continue
+        j, start, end = found
+        turn: TranscriptTurn = volley.turns[j]
+        ti, cursor = j, end
+        coded = u.code is not None
+        out.append(
+            Instance(
+                id="",
+                volley_id=volley.id,
+                turn_id=turn.id,
+                start=start,
+                end=end,
+                start_ms=turn.start_ms,
+                end_ms=turn.end_ms,
+                quote=turn.text[start:end],
+                code=u.code,
+                counted=coded,
+                uncounted_reason=None if coded else UNCODED,
+                rationale=u.rationale,
+            )
+        )
+    return out, warns
+
+
+class _Pass:
+    def __init__(
+        self, client: LLMClient, prompt: _Prompt, model: str, max_drop_rate: float,
+        metrics: MetricsCollector | None, deadline: float | None,
+    ) -> None:
+        self.client, self.prompt, self.model = client, prompt, model
+        self.max_drop_rate, self.metrics, self.deadline = max_drop_rate, metrics, deadline
+
+    async def _attempt(self, batch: list[Volley]) -> _Attempt:
+        res = await send_cached(
+            self.client,
+            self.prompt.prefixes,
+            [Message("system", SYSTEM_MESSAGE), Message("user", _render_batch(batch))],
+            self.prompt.response_model,
+            model=self.model,
+            metrics=self.metrics,
+            deadline=self.deadline,
+            unit=f"{batch[0].id}-{batch[-1].id}",
+        )
+        by_id = {v.id: v for v in batch}
+        returned = [vo.volley_id for vo in res.parsed.volleys]
+        if sorted(returned) != sorted(by_id):  # missing, duplicate or unknown volley ids
+            missing = sorted(set(by_id) - set(returned))
+            extra = sorted({i for i in returned if i not in by_id})
+            dupes = sorted({i for i in returned if returned.count(i) > 1})
+            raise LLMBadOutput(
+                f"incomplete volley coverage: missing={missing} unknown={extra} duplicate={dupes}"
+            )
+        by_volley: dict[str, list[Instance]] = {}
+        warnings: list[ResultWarning] = []
+        total = dropped = 0
+        for vo in res.parsed.volleys:
+            total += len(vo.utterances)
+            volley = by_id[vo.volley_id]
+            insts, warns = _locate_volley(volley, vo.utterances, batch)
+            by_volley.setdefault(volley.id, []).extend(insts)
+            warnings += warns
+            context_drops = sum(w.code == "context_quote" for w in warns)
+            total -= context_drops
+            dropped += len(warns) - context_drops
+        truncated = 0
+        for insts in by_volley.values():
+            for inst in insts:
+                inst.rationale, cut = clip(inst.rationale, SENTENCE_MAX)
+                truncated += cut
+        if truncated:  # not a drop: kept out of the drop-rate arithmetic above
+            warnings.append(ResultWarning(
+                code="text_truncated", severity="info",
+                detail=f"{truncated} rationale(s) cut to {SENTENCE_MAX} characters",
+            ))
+        return _Attempt(by_volley, warnings, total, dropped)
+
+    async def _checked(self, batch: list[Volley]) -> _Attempt:
+        """One call; over the drop rate -> one more call of the same batch; still over -> fail."""
+        for _ in (1, 2):
+            a = await self._attempt(batch)
+            if a.total == 0 or a.dropped / a.total <= self.max_drop_rate:
+                return a
+        raise StepFailed(
+            f"batch {batch[0].id}-{batch[-1].id}: {a.dropped} of {a.total} utterances dropped "
+            "after one retry"
+        )
+
+    async def batch(self, batch: list[Volley]) -> list[_Attempt]:
+        try:
+            return [await self._checked(batch)]
+        except LLMBadOutput:
+            if len(batch) == 1:  # nothing to halve: retry the single volley once
+                return [await self._once(batch)]
+            mid = len(batch) // 2
+            return [await self._once(batch[:mid]), await self._once(batch[mid:])]
+
+    async def _once(self, part: list[Volley]) -> _Attempt:
+        try:
+            return await self._checked(part)
+        except LLMBadOutput as exc:
+            raise StepFailed(
+                f"batch {part[0].id}-{part[-1].id}: invalid model output after halving"
+            ) from exc
+
+
+@step("llm.code_batches", reads={"volleys", "request"}, writes={"instances", "coverage"})
+async def code_batches(
+    state: State, prompt: str, fewshot: str, batch: int, max_drop_rate: float
+) -> State:
+    """Code every volley for one run. Raises `StepFailed` when the run cannot be trusted. The
+    first batch's return marks the cache warm (`ctx.mark_warm`), so other runs can start."""
+    ctx = state.ctx
+    runner = _Pass(
+        ctx.llm, _prompt(state, prompt, fewshot), ctx.model, max_drop_rate, ctx.metrics,
+        ctx.deadline,
+    )
+    batches = [state.volleys[i : i + batch] for i in range(0, len(state.volleys), batch)]
+    if not batches:
+        ctx.mark_warm()
+        state.coverage = coverage([], [])
+        return state
+
+    async def warm_call() -> list[_Attempt]:
+        out = await runner.batch(batches[0])
+        ctx.mark_warm()
+        return out
+
+    first, rest = await warm_then_fanout(
+        warm_call, [(lambda b=b: runner.batch(b)) for b in batches[1:]]
+    )
+    attempts = [a for group in [first, *rest] for a in group]
+
+    by_volley: dict[str, list[Instance]] = {}
+    for a in attempts:
+        by_volley.update(a.by_volley)
+        state.warnings.extend(a.warnings)
+    instances: list[Instance] = []
+    for v in state.volleys:
+        for inst in by_volley.get(v.id, []):
+            inst.id = f"i{len(instances) + 1}"
+            instances.append(inst)
+    state.instances = instances
+    state.coverage = coverage(state.volleys, instances)
+    for row in state.coverage["volleys"]:
+        if row["clinician_words"] >= COVERAGE_GAP_WORDS and not by_volley.get(row["volley_id"]):
+            state.warnings.append(ResultWarning(
+                code="coverage_gap",
+                severity="info",
+                detail=f"{row['volley_id']}: {row['clinician_words']} clinician words "
+                "with no located utterance",
+            ))
+    return state

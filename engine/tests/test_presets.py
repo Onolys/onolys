@@ -46,8 +46,10 @@ def test_catalog_resolves_alias_overrides_and_contains_no_key_material(monkeypat
         },
         presets={
             "default": Preset(routes={}),
-            "custom": Preset(routes={"base": {"litellm_id": "provider/override"},
-                                     "task": {"alias": "other"}}),
+            "custom": Preset(
+                routes={"base": {"litellm_id": "provider/override"}, "task": {"alias": "other"}},
+                extra={"stt": "google_chirp3"},
+            ),
             "test-failure": Preset(routes={}),
         },
     )
@@ -57,6 +59,7 @@ def test_catalog_resolves_alias_overrides_and_contains_no_key_material(monkeypat
         "task": "provider/other", "chain": "provider/other",
     }
     assert catalog["default"].models["chain"] == "provider/base"
+    assert catalog["custom"].extra == {"stt": "google_chirp3"} and catalog["default"].extra == {}
     assert "test-failure" in catalog
     serialized = json.dumps([info.model_dump() for info in catalog.values()])
     for forbidden in ("PRIVATE_PROVIDER_KEY", "secret-key-value", "inline-secret", "api_key"):
@@ -67,5 +70,5 @@ def test_catalog_resolves_alias_overrides_and_contains_no_key_material(monkeypat
 def test_empty_presets_list_synthetic_default():
     registry = RouteRegistry(raw_routes={"task": {"litellm_id": "provider/model"}}, presets={})
     assert [info.model_dump() for info in list_presets(registry, None)] == [
-        {"name": "default", "prod": True, "models": {"task": "provider/model"}},
+        {"name": "default", "prod": True, "models": {"task": "provider/model"}, "extra": {}},
     ]

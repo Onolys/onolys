@@ -5,7 +5,7 @@
 import uuid
 
 import pytest
-from onolys_engine import Transcript, Turn
+from onolys_engine import Transcript, TranscriptTurn
 from pydantic import ValidationError
 from test_first_run import new_session, repo, user_counters  # noqa: F401
 
@@ -71,7 +71,7 @@ def test_start_copies_metadata_without_loading_transcript(
     repo, monkeypatch, entry, pointer, language
 ):
     uid, sid = ready(repo)
-    transcript = Transcript(turns=[Turn(id="t1", speaker="S1", text="Hello")], language=None)
+    transcript = Transcript(turns=[TranscriptTurn(id="t1", speaker="S1", text="Hello")], language=None)
     doc = TranscriptDoc.build(
         transcript,
         BlobPointer(key="not-present.json", uri="gs://test-bucket/not-present.json", size_bytes=1)

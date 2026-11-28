@@ -4,7 +4,7 @@ never reaches a public session view or the OpenAPI document."""
 import json
 
 import pytest
-from onolys_engine import Transcript, Turn
+from onolys_engine import Transcript, TranscriptTurn
 
 from onolys_api import openapi
 from onolys_api.errors import ApiError
@@ -26,7 +26,7 @@ AUTH = {"Authorization": "Bearer test:upload-user"}
 
 def _transcript(text):
     return Transcript(
-        turns=[Turn(id=f"t{i}", speaker="A" if i % 2 else "B", text=text) for i in range(4)],
+        turns=[TranscriptTurn(id=f"t{i}", speaker="A" if i % 2 else "B", text=text) for i in range(4)],
         language="fr",
         duration_ms=1000,
     )

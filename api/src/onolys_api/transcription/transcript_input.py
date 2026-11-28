@@ -4,7 +4,7 @@ Upload constraints deliberately live outside the portable v1 schema: internal ca
 can represent short transcripts, while uploaded sessions need enough speech to code.
 """
 
-from onolys_engine import TranscriptV1
+from onolys_engine import Transcript
 from pydantic import ValidationError
 
 MAX_TURNS = 5_000
@@ -45,14 +45,14 @@ def _schema_error(error: ValidationError) -> TranscriptInputError:
     return _invalid(field, issue, "The transcript does not match transcript.v1.")
 
 
-def validate_transcript_input(value: object) -> TranscriptV1:
+def validate_transcript_input(value: object) -> Transcript:
     """Validate uploaded v1 data and enforce limits for either upload format.
 
     Body byte limits belong to the HTTP layer, before decoding. Coded-span duration
     and word caps belong to the engine after span selection, not to upload validation.
     """
     try:
-        transcript = TranscriptV1.model_validate(value)
+        transcript = Transcript.model_validate(value)
     except ValidationError as error:
         raise _schema_error(error) from None
 
@@ -79,7 +79,7 @@ def validate_transcript_input(value: object) -> TranscriptV1:
     return transcript
 
 
-def inferred_clinician_speaker(transcript: TranscriptV1) -> str | None:
+def inferred_clinician_speaker(transcript: Transcript) -> str | None:
     """Resolve fully supplied roles; partial roles still require the speaker gate.
 
     Transport-independent so the transcript module can move to core. Multiple

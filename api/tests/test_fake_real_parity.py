@@ -5,17 +5,16 @@ import json
 
 import miti_fixtures as fx
 import pytest
+from engine_data import REPORT_SCHEMA
 from jsonschema import Draft202012Validator
 from onolys_engine import RunContext
-from onolys_miti import miti
-from onolys_miti.run_info import SpanInfo
 
 from onolys_api.adapters import FakeEvaluation
 from onolys_api.adapters.real import RealEvaluation
 
 pytestmark = pytest.mark.unit
 
-REPORT = Draft202012Validator(json.loads((miti.DATA_DIR / "report.schema.json").read_text()))
+REPORT = Draft202012Validator(json.loads(REPORT_SCHEMA.read_text()))
 PARAMS = {"change_goal": "cut back", "seed": "sess-1", "language": "en",
           "n_runs": 1, "preset": "default", "code_version": "abc"}  # fmt: skip
 
@@ -31,7 +30,7 @@ async def _run(evaluation):
 
 async def test_fake_and_real_agree_on_shape(monkeypatch):
     fx.patch_engine(monkeypatch)
-    real = RealEvaluation(llm_factory=lambda routes: object())
+    real = RealEvaluation()
     (fo, fev), (ro, rev) = await _run(FakeEvaluation()), await _run(real)
     assert set(fo.report) - {"request_id"} == set(ro.report) - {"request_id"}
     assert fev == rev == [("code", "started"), ("code", "done"), ("tips", "started"),
@@ -45,5 +44,4 @@ async def test_fake_and_real_agree_on_shape(monkeypatch):
     fspan = fo.report["run_info"]["miti"]["span"]
     # Whole-session serialization omits the optional explicit-range bounds.
     assert set(fspan) == {"mode", "duration_s", "seed"}
-    assert SpanInfo.model_validate(fspan).model_dump() == fspan
     assert fspan["mode"] == "whole" and fspan["seed"] == PARAMS["seed"]

@@ -15,15 +15,14 @@ ROOT = Path(__file__).resolve().parents[2]
 STAGING = ROOT / "config/staging/routes.yaml"
 PROD = ROOT / "config/prod/routes.yaml"
 BROKEN = ("test-broken-llm", "test-broken-tiers")
-ALL = ("cheap", "mid", "strong", "miti_code", "miti_globals", "tips")
-TIERS = ("cheap", "mid", "strong")
-TASK = ("miti_code", "miti_globals", "tips")
+ALL = ("cheap", "mid", "strong")
+TIERS = ALL
 
 
 @pytest.fixture(autouse=True)
 def clean_env(monkeypatch):
     for v in (
-        "ROUTES_FILE", "DEFAULT_PRESET", "MITI_LLM_RESPONSE_FORMAT",
+        "ROUTES_FILE", "DEFAULT_PRESET", "LLM_RESPONSE_FORMAT",
     ):  # fmt: skip
         monkeypatch.delenv(v, raising=False)
 
@@ -45,27 +44,10 @@ def test_broken_llm_points_every_route_at_a_missing_model(staging):
         assert "does-not-exist" in routes[name].litellm_id
 
 
-def test_broken_tiers_breaks_tiers_only(staging):
+def test_broken_tiers_breaks_every_tier(staging):
     routes, _ = resolve_preset("test-broken-tiers", staging, {})
     for name in TIERS:
         assert "does-not-exist" in routes[name].litellm_id
-    for name in TASK:
-        # This forced preset intentionally retains its original healthy Gemini routes,
-        # independently of staging's current default text provider.
-        assert routes[name].litellm_id == "gemini/gemini-4-neon"
-        assert routes[name].extra_params == {"reasoning_effort": "low"}
-        assert "does-not-exist" not in routes[name].litellm_id
-
-
-def test_broken_tiers_task_routes_are_full_routes_not_aliases(staging):
-    ov = staging.presets["test-broken-tiers"].routes
-    for name in TASK:
-        assert "litellm_id" in ov[name] and "alias" not in ov[name]
-    # no alias chain from miti/tips (in the effective table) reaches a broken route
-    eff = {**staging.raw_routes, **{k: v for k, v in ov.items()}}
-    for name in TASK:
-        assert "alias" not in eff[name]
-        assert "does-not-exist" not in eff[name]["litellm_id"]
 
 
 def test_default_preset_on_staging_is_unbroken(staging):

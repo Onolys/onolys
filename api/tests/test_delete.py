@@ -11,7 +11,7 @@ import logging
 import pytest
 import test_run
 from log_helpers import render
-from onolys_engine import Transcript, Turn
+from onolys_engine import Transcript, TranscriptTurn
 from test_run import BigEval, Env, swap_eval
 
 from onolys_api.adapters import FakeEvaluation
@@ -73,7 +73,7 @@ async def rich_session(env: Env, title: str = "SENTINEL-TITLE") -> str:
     assert r.status_code == 202
     env.drain()
     # a second, >500 KB transcript so the transcript object path is populated too
-    big = Transcript(turns=[Turn(id=f"t{i}", speaker="A", text="x" * 10_000) for i in range(60)])
+    big = Transcript(turns=[TranscriptTurn(id=f"t{i}", speaker="A", text="x" * 10_000) for i in range(60)])
     env.repo.put_transcript(env.uid, sid, "big", big)
     await env.c.put(
         f"/v1/sessions/{sid}/rating",

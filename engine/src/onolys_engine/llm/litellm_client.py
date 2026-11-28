@@ -1,4 +1,7 @@
-"""LiteLLM-backed client: route-driven kwargs, retries, rate-limit backoff, per-route semaphore."""
+"""LiteLLM-backed client: route-driven kwargs, per-route semaphore, error mapping.
+
+Transport retries (429/5xx/timeouts, `Retry-After`) are LiteLLM's own (`num_retries`); this client
+adds only the output-schema retry and the run deadline."""
 
 from __future__ import annotations
 
@@ -6,17 +9,16 @@ import asyncio
 import json
 import logging
 import os
-import random
 import re
 import sys
 import time
-from collections.abc import Awaitable, Callable
+from collections.abc import Callable
 from typing import Any
 
 from pydantic import ValidationError
 
+from onolys_engine.constants import BAD_OUTPUT_RETRIES
 from onolys_engine.errors import ConfigError
-from onolys_engine.retry import retry
 from onolys_engine.safe_log import log_event, sanitize_provider_text
 
 from .config import LLMConfig
@@ -24,15 +26,12 @@ from .errors import LLMBadOutput, LLMError, LLMRateLimited, LLMTimeout, LLMUnava
 from .quiet import quiet_litellm
 from .routes import Route, resolve_preset
 from .schema import to_provider_schema
-from .types import LLMRequest, LLMResult, MetricsCollector, Usage
+from .types import LLMRequest, LLMResult, Message, MetricsCollector, Usage
 
 RETRY_MARGIN_S = 1.0
 # Least time worth starting an attempt (or a retry) with under a run deadline. Route timeouts
 # (300 s+ for large output caps) can exceed the whole deadline, so a retry needs only this much.
 MIN_ATTEMPT_S = 60.0
-MAX_CACHE_PREFIXES = 2
-# Errors that retrying cannot fix.
-_NO_RETRY = ("AuthenticationError", "PermissionDeniedError", "NotFoundError", "BadRequestError")
 
 
 _FENCE = re.compile(r"^\s*```(?:json)?\s*(.*?)\s*```\s*$", re.DOTALL)
@@ -103,7 +102,7 @@ def _safe_provider_message(exc: BaseException, req: LLMRequest, route: Route) ->
         cut = message.find(marker)
         if cut != -1:
             message = message[:cut] + "[REQUEST ECHO REMOVED]"
-    sensitive = [req.system, req.user, req.cache_prefix, *(req.cache_prefixes or [])]
+    sensitive = [m.content for m in req.messages]
     sensitive.extend(
         value for name, value in os.environ.items()
         if value and (name == route.api_key_env or any(
@@ -172,18 +171,38 @@ def _retry_after(exc: BaseException) -> float | None:
     return None
 
 
+def _provider_messages(route: Route, messages: list[Message]) -> list[dict[str, Any]]:
+    """Messages in the provider's shape. Consecutive system messages form one system prompt:
+    with Anthropic caching, one text block each (cache-marked ones get `cache_control`);
+    otherwise their texts joined by a blank line."""
+    anthropic = route.caching_mode == "anthropic_ephemeral"
+    out: list[dict[str, Any]] = []
+    i = 0
+    while i < len(messages):
+        group = [messages[i]]
+        if messages[i].role == "system":
+            while i + 1 < len(messages) and messages[i + 1].role == "system":
+                i += 1
+                group.append(messages[i])
+        i += 1
+        role = group[0].role
+        if anthropic and any(m.cache for m in group):
+            blocks = [
+                {"type": "text", "text": m.content,
+                 **({"cache_control": {"type": "ephemeral"}} if m.cache else {})}
+                for m in group
+            ]
+            out.append({"role": role, "content": blocks})
+        else:
+            out.append({"role": role, "content": "\n\n".join(m.content for m in group)})
+    return out
+
+
 class LiteLLMClient:
     """Every limit and provider quirk is read from the request's route (see routes.py)."""
 
-    def __init__(
-        self,
-        settings: LLMConfig,
-        acompletion: Callable[..., Awaitable[Any]] | None = None,
-        sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
-    ) -> None:
+    def __init__(self, settings: LLMConfig) -> None:
         self._s = settings
-        self._acompletion = acompletion
-        self._sleep = sleep
         self.routes: dict[str, Route] = (
             dict(settings.routes)
             if settings.routes is not None
@@ -204,14 +223,6 @@ class LiteLLMClient:
             sem = self._sems[name] = asyncio.Semaphore(self._route(name).max_concurrency)
         return sem
 
-    def _call(self) -> Callable[..., Awaitable[Any]]:
-        if self._acompletion is None:
-            import litellm
-
-            quiet_litellm()
-            self._acompletion = litellm.acompletion
-        return self._acompletion
-
     @staticmethod
     def _response_format(route: Route, req: LLMRequest) -> dict[str, Any]:
         if route.structured_output_mode == "json_object":
@@ -229,42 +240,11 @@ class LiteLLMClient:
         }
 
     @staticmethod
-    def _system(route: Route, req: LLMRequest, prefixes: list[str]) -> Any:
-        if not prefixes:
-            return req.system
-        if route.caching_mode == "anthropic_ephemeral":
-            return [
-                {"type": "text", "text": p, "cache_control": {"type": "ephemeral"}}
-                for p in prefixes
-            ] + [{"type": "text", "text": req.system}]
-        return "\n\n".join([*prefixes, req.system])
-
-    @staticmethod
     def _limits(route: Route, req: LLMRequest) -> tuple[int, float]:
         """(max_tokens, timeout_s): the request's value, or the route's; never above the route's."""
         max_tokens = min(req.max_tokens or route.max_output_tokens, route.max_output_tokens)
         timeout_s = min(req.timeout_s or route.timeout_s, route.timeout_s)
         return max_tokens, timeout_s
-
-    def _kwargs(self, req: LLMRequest, timeout_s: float) -> dict[str, Any]:
-        route = self._route(req.tier)
-        prefixes = req.cache_prefixes or ([req.cache_prefix] if req.cache_prefix else [])
-        kwargs: dict[str, Any] = {
-            "model": route.litellm_id,
-            "messages": [
-                {"role": "system", "content": self._system(route, req, prefixes)},
-                {"role": "user", "content": req.user},
-            ],
-            "response_format": self._response_format(route, req),
-            "max_tokens": self._limits(route, req)[0],
-            "timeout": timeout_s,
-            "drop_params": True,
-            "num_retries": 0,
-        }
-        if route.supports_temperature:
-            kwargs["temperature"] = req.temperature
-        kwargs.update(route.extra_params)  # provider quirks live in the route, not in code
-        return kwargs
 
     @staticmethod
     def _attempt_timeout(req: LLMRequest, timeout_s: float) -> float:
@@ -273,18 +253,31 @@ class LiteLLMClient:
             return timeout_s
         return max(1.0, min(timeout_s, req.deadline - time.monotonic() - RETRY_MARGIN_S))
 
-    def _can_retry(self, req: LLMRequest, timeout_s: float) -> bool:
+    @staticmethod
+    def _can_retry(req: LLMRequest, timeout_s: float) -> bool:
+        """Whether a retry is worth starting: always without a deadline, else if enough is left."""
         if req.deadline is None:
             return True
         window = min(timeout_s, MIN_ATTEMPT_S)
         return req.deadline - time.monotonic() >= window + RETRY_MARGIN_S
 
-    async def complete_json(
-        self, req: LLMRequest, metrics: MetricsCollector | None = None
-    ) -> LLMResult:
-        if len(req.cache_prefixes) > MAX_CACHE_PREFIXES:
-            raise ValueError(f"at most {MAX_CACHE_PREFIXES} cache prefixes are supported")
-        route = self._route(req.tier)
+    def _kwargs(self, req: LLMRequest, route: Route, timeout_s: float) -> dict[str, Any]:
+        kwargs: dict[str, Any] = {
+            "model": route.litellm_id,
+            "messages": _provider_messages(route, req.messages),
+            "response_format": self._response_format(route, req),
+            "max_tokens": self._limits(route, req)[0],
+            "timeout": timeout_s,
+            "drop_params": True,
+            "num_retries": route.max_retries if self._can_retry(req, timeout_s) else 0,
+        }
+        if route.supports_temperature:
+            kwargs["temperature"] = req.temperature
+        kwargs.update(route.extra_params)  # provider quirks live in the route, not in code
+        return kwargs
+
+    async def send(self, req: LLMRequest, metrics: MetricsCollector | None = None) -> LLMResult:
+        route = self._route(req.model)
         timeout_s = self._limits(route, req)[1]
         model = route.litellm_id
         started = time.monotonic()
@@ -310,23 +303,19 @@ class LiteLLMClient:
             )
             received_response = True
 
-        async def call(attempt: int):
-            nonlocal attempts
-            attempts = attempt
-            return await self._once_rate_limited(req, route, timeout_s, started, account)
-
         try:
-            parsed = await retry(
-                call,
-                attempts=1 + route.max_retries if req.retry else 1,
-                delay=route.backoff_s,
-                backoff=2.0,
-                should_retry=lambda outcome: (
-                    isinstance(outcome, (LLMTimeout, LLMBadOutput, LLMUnavailable))
-                    and not getattr(outcome, "no_retry", False)
-                ),
-                can_continue=lambda: self._can_retry(req, timeout_s),
-            )
+            while True:  # the output-schema retry: a reply that does not fit is asked for again
+                attempts += 1
+                try:
+                    parsed = await self._once(req, route, timeout_s, account)
+                    break
+                except LLMBadOutput as exc:
+                    if (
+                        attempts > BAD_OUTPUT_RETRIES
+                        or getattr(exc, "no_retry", False)
+                        or not self._can_retry(req, timeout_s)
+                    ):
+                        raise
             result = LLMResult(
                 parsed=parsed,
                 usage=usage,
@@ -354,42 +343,17 @@ class LiteLLMClient:
         if metrics is not None:
             metrics.record(req, model, usage, latency_ms, attempts, ok, error_kind)
 
-    async def _once_rate_limited(
-        self,
-        req: LLMRequest,
-        route: Route,
-        timeout_s: float,
-        started: float,
-        account: Callable[[Usage], None],
-    ):
-        """One attempt, re-sent after a 429/529 for as long as the deadline allows.
-
-        Rate-limit waits do not use the route's max_retries. With no request deadline the
-        budget is one route timeout from the start of the call. The wait happens outside the
-        semaphore, so a backing-off call does not hold a slot.
-        """
-        limit = req.deadline if req.deadline is not None else started + route.timeout_s
-        waits = 0
-        while True:
-            try:
-                return await self._once(req, route, timeout_s, account)
-            except LLMRateLimited as exc:
-                backoff = route.backoff_s * 2**waits * random.uniform(0.5, 1.0)
-                wait = max(exc.retry_after or 0.0, backoff)
-                if time.monotonic() + wait + RETRY_MARGIN_S > limit:
-                    exc.no_retry = True  # type: ignore[attr-defined]
-                    raise
-                waits += 1
-                await self._sleep(wait)
-
     async def _once(
         self, req: LLMRequest, route: Route, timeout_s: float, account: Callable[[Usage], None]
     ):
-        async with self._sem(req.tier):
+        import litellm
+
+        quiet_litellm()
+        async with self._sem(req.model):
             timeout_s = self._attempt_timeout(req, timeout_s)  # after any semaphore wait
             try:
-                async with asyncio.timeout(timeout_s):
-                    resp = await self._call()(**self._kwargs(req, timeout_s))
+                async with asyncio.timeout(self._outer_timeout(req, timeout_s, route)):
+                    resp = await litellm.acompletion(**self._kwargs(req, route, timeout_s))
             except TimeoutError as exc:
                 raise _record_provider_error(
                     exc, req, route, LLMTimeout("LLM call timed out")
@@ -397,18 +361,7 @@ class LiteLLMClient:
             except asyncio.CancelledError:
                 raise
             except Exception as exc:
-                if _is_rate_limit(exc):
-                    raise _record_provider_error(
-                        exc, req, route,
-                        LLMRateLimited(
-                            f"LLM provider rate limited ({_status(exc) or type(exc).__name__})",
-                            retry_after=_retry_after(exc),
-                        ),
-                    ) from exc
-                err = LLMUnavailable(f"LLM provider error: {type(exc).__name__}")
-                _record_provider_error(exc, req, route, err)
-                err.no_retry = type(exc).__name__ in _NO_RETRY  # type: ignore[attr-defined]
-                raise err from exc
+                raise self._map_error(exc, req, route) from exc
         # Received responses are billable even when parsing or validation fails below.
         account(_usage(resp))
         try:
@@ -427,3 +380,27 @@ class LiteLLMClient:
         except (ValueError, TypeError, AttributeError, IndexError, ValidationError) as exc:
             raise LLMBadOutput("LLM output was not valid for the schema") from exc
         return parsed
+
+    @staticmethod
+    def _outer_timeout(req: LLMRequest, timeout_s: float, route: Route) -> float | None:
+        """Bound the whole call, LiteLLM's own retries included: the run deadline if there is
+        one, else every attempt's timeout plus the retries."""
+        if req.deadline is not None:
+            return max(1.0, req.deadline - time.monotonic())
+        return timeout_s * (1 + route.max_retries) + route.backoff_s * 2**route.max_retries
+
+    @staticmethod
+    def _map_error(exc: Exception, req: LLMRequest, route: Route) -> LLMError:
+        name = type(exc).__name__
+        if name in ("Timeout", "APITimeoutError"):
+            return _record_provider_error(exc, req, route, LLMTimeout("LLM call timed out"))
+        if _is_rate_limit(exc):
+            return _record_provider_error(
+                exc, req, route,
+                LLMRateLimited(
+                    f"LLM provider rate limited ({_status(exc) or name})",
+                    retry_after=_retry_after(exc),
+                ),
+            )
+        err = LLMUnavailable(f"LLM provider error: {name}")
+        return _record_provider_error(exc, req, route, err)

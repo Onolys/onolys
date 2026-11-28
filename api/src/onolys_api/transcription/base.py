@@ -3,7 +3,7 @@
 import asyncio
 from abc import ABC, abstractmethod
 
-from onolys_engine import Transcript, Turn, log_event
+from onolys_engine import Transcript, TranscriptTurn, log_event
 
 from onolys_api.transcription import AudioRef, SttCompletion, SttParams, SttRun, Word
 
@@ -22,13 +22,13 @@ def _last_seen(word: Word) -> int:
     return max(word.start_ms, word.end_ms) if word.end_ms is not None else word.start_ms
 
 
-def words_to_turns(words: list[Word], max_gap_ms: int = DEFAULT_MAX_GAP_MS) -> list[Turn]:
+def words_to_turns(words: list[Word], max_gap_ms: int = DEFAULT_MAX_GAP_MS) -> list[TranscriptTurn]:
     """Group words into turns: new turn on speaker change or a gap above `max_gap_ms`.
 
     Speaker labels are normalised to S1..Sn by first appearance.
     Missing provider labels use the explicit uncertainty marker `unknown`.
     """
-    turns: list[Turn] = []
+    turns: list[TranscriptTurn] = []
     labels: dict[str, str] = {}
     cur: list[Word] = []
 
@@ -38,7 +38,7 @@ def words_to_turns(words: list[Word], max_gap_ms: int = DEFAULT_MAX_GAP_MS) -> l
         raw = cur[0].speaker
         speaker = "unknown" if raw is None else labels.setdefault(raw, f"S{len(labels) + 1}")
         turns.append(
-            Turn(
+            TranscriptTurn(
                 id=f"t{len(turns) + 1}",
                 speaker=speaker,
                 text=" ".join(w.text for w in cur),

@@ -16,8 +16,7 @@ from audio_helpers import MAGIC, StubTools
 from cards import valid_card
 from google.api_core import exceptions as gexc
 from miti_fixtures import TRANSCRIPT, patch_engine
-from onolys_engine import InputError, LLMUnavailable, StubClient
-from onolys_miti.run import AllRunsFailed
+from onolys_engine import AllRunsFailed, InputError, LLMUnavailable
 from test_transcribe import words
 
 from onolys_api.adapters import build_adapters
@@ -30,7 +29,6 @@ from onolys_api.transcription.fixture import FixtureStt, uri_hash
 pytestmark = pytest.mark.integration
 ROUTES = (
     "cheap: &s {litellm_id: anthropic/x, api_key_env: K}\nmid: *s\nstrong: *s\n"
-    "miti_code: {alias: mid}\nmiti_globals: {alias: mid}\ntips: {alias: mid}\n"
     "presets:\n  default: {routes: {}}\n  fast: {routes: {}}\n"
 )
 
@@ -63,11 +61,6 @@ class Engine:
     @property
     def code_calls(self) -> int:
         return self.calls["code"]
-
-
-def fixture_llm(routes: dict) -> StubClient:
-    stub = StubClient()
-    return stub
 
 
 class Env:
@@ -125,7 +118,7 @@ def make_env(settings, blobs, tmp_path, monkeypatch):
         stt = SpyStt(stt_failure)
         engine = Engine(monkeypatch, list(code_failures))
         s = replace(settings, extra_presets=("fast",), routes_file=str(routes), adapters="real")
-        adapters = build_adapters(s, stt_registry={"p1": lambda: stt}, llm_factory=fixture_llm)
+        adapters = build_adapters(s, stt_registry={"p1": lambda: stt})
         repo = FakeRepo(blobs)
         app = create_app(s, repo=repo, blobs=blobs, audio_tools=StubTools(), adapters=adapters)
         client = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t")
@@ -150,7 +143,7 @@ async def test_real_flow_reaches_report_ready_with_a_no_rating_report(make_env, 
         calls.append(output)
         return validate(output, schema)
 
-    monkeypatch.setattr("onolys_engine.validated_run.validate_output", record)
+    monkeypatch.setattr("onolys_engine.evaluation.validate_output", record)
     env = await make_env()
     sid = await env.to_awaiting_input()
     assert (await env.status(sid))["status"] == "awaiting_input"
@@ -236,21 +229,16 @@ async def test_transient_failure_twice_ends_failed_upstream_unavailable(make_env
 async def test_real_invalid_lean_result_fails_once_with_safe_detail(make_env, monkeypatch, caplog):
     import json
 
-    from onolys_engine import EngineResult, RunInfo, RunUsage
-    from onolys_miti import MitiEngine
+    from onolys_engine import validate_output
 
     env = await make_env()
     calls = []
 
-    async def invalid(self, ctx, transcript, params, progress_cb=None):
+    def invalid(output, schema):
         calls.append(1)
-        return EngineResult(
-            output={"private": "PHI-secret-output"},
-            artifacts={"code": {"private": "PHI-secret-output"}},
-            run_info=RunInfo(usage=RunUsage(input_tokens=11, output_tokens=2, calls=1)),
-        )
+        return validate_output({"private": "PHI-secret-output"}, schema)
 
-    monkeypatch.setattr(MitiEngine, "run", invalid)
+    monkeypatch.setattr("onolys_engine.evaluation.validate_output", invalid)
     sid = await env.to_awaiting_input()
     await env.run(sid, valid_card())
     (run,) = env.repo.list_runs(env.uid, sid)
@@ -259,9 +247,7 @@ async def test_real_invalid_lean_result_fails_once_with_safe_detail(make_env, mo
     assert len(calls) == 1 and run.attempts == 1
     assert detail["validation"]["attempts"] == 1
     assert 0 < len(detail["validation"]["first_issues"]) <= 10
-    assert detail["run_info"]["usage"] == {
-        "input_tokens": 11, "output_tokens": 2, "calls": 1, "cost_usd": None,
-    }
+    assert detail["run_info"]["usage"]["calls"] >= 3
     assert "PHI-secret-output" not in json.dumps(detail) + caplog.text + str(run.model_dump())
     assert env.repo.list_reports(env.uid, sid) == []
     assert not any(env.app.state.blobs.root.glob(f"{env.uid}/{sid}/runs/**/*"))

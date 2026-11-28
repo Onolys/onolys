@@ -4,28 +4,30 @@ import os
 
 from .config import LLMConfig
 from .errors import FixtureMiss, LLMBadOutput, LLMError, LLMRateLimited, LLMTimeout, LLMUnavailable
-from .fixture_client import FailingClient, FixtureClient, RecordingClient, StubClient
+from .fixture_client import FixtureClient
 from .litellm_client import LiteLLMClient
 from .routes import check_api_keys
 from .schema import to_provider_schema
-from .types import LLMClient, LLMRequest, LLMResult, MetricsCollector, Usage
+from .send import send_cached, send_json
+from .types import LLMClient, LLMRequest, LLMResult, Message, MetricsCollector, Usage
+
+RECORD_ENV = "LLM_RECORD"
 
 
 def make_client(settings: LLMConfig) -> LLMClient:
-    if settings.llm_mode == "stub":
-        return StubClient()
-    if settings.llm_mode == "fixture":
+    """`fixture` and `stub` replay recorded replies; `live` calls the models (and, with env
+    LLM_RECORD=1, records every reply under the fixture dir for later replay)."""
+    if settings.llm_mode in ("fixture", "stub"):
         return FixtureClient(settings.fixture_dir)
     client = LiteLLMClient(settings)
     check_api_keys(client.routes)
-    if os.environ.get("MITI_LLM_RECORD") == "1":
-        return RecordingClient(client, settings.fixture_dir)
+    if os.environ.get(RECORD_ENV) == "1":
+        return FixtureClient(settings.fixture_dir, inner=client)
     return client
 
 
 __all__ = [
     "LLMConfig",
-    "FailingClient",
     "FixtureClient",
     "FixtureMiss",
     "LLMBadOutput",
@@ -37,10 +39,11 @@ __all__ = [
     "LLMTimeout",
     "LLMUnavailable",
     "LiteLLMClient",
+    "Message",
     "MetricsCollector",
-    "RecordingClient",
-    "StubClient",
     "Usage",
     "make_client",
+    "send_cached",
+    "send_json",
     "to_provider_schema",
 ]

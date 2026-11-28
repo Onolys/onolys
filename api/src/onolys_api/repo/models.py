@@ -8,8 +8,7 @@ import json
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 
-from onolys_engine import Transcript
-from onolys_miti.result import CodedSpan
+from onolys_engine import CodedSpan, Transcript
 from pydantic import BaseModel, Field, field_validator
 
 from onolys_api.transcription import SttRun

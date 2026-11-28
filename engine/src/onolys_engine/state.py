@@ -7,25 +7,12 @@ import asyncio
 from dataclasses import dataclass, field
 from typing import Any
 
+from .constants import DEFAULT_TIER
+from .models.result import GlobalScore, Instance, ResultWarning, Summary
+from .models.volley import RoleTurn, Volley
 from .request import RunRequest
+from .scoring.span import SpanChoice
 from .transcript_v1 import TranscriptV1
-
-
-@dataclass
-class ResultWarning:
-    code: str
-    detail: str = ""
-    severity: str = "warning"
-
-
-@dataclass
-class RunResult:
-    run_index: int
-    instances: list = field(default_factory=list)
-    scores: dict = field(default_factory=dict)
-    counts: dict = field(default_factory=dict)
-    summaries: dict = field(default_factory=dict)
-    warnings: list[ResultWarning] = field(default_factory=list)
 
 
 @dataclass
@@ -35,12 +22,15 @@ class RunCtx:
     request_id: str = ""
     deadline: float | None = None
     feedback: str | None = None
-    protocol: Any = None
-    folder: Any = None
+    protocol: Any = None  # ProtocolInfo
+    folder: Any = None  # the evaluation folder
+    model: str = DEFAULT_TIER  # the one model spec of this run
     # Set by the runner for each repeated run; a step calls `mark_warm` after its warm-up call.
     warmed: asyncio.Event | None = None
     # Stages a step marks failed without raising (degraded output).
     failed_stages: set[str] = field(default_factory=set)
+    # Metrics records before the first call of the tips stage (code calls come first).
+    records_before_tips: int | None = None
 
     def mark_warm(self) -> None:
         if self.warmed is not None:
@@ -52,21 +42,28 @@ class State:
     request: RunRequest
     transcript: TranscriptV1
     ctx: RunCtx
-    turns: list = field(default_factory=list)
-    span: Any = None
-    volleys: list = field(default_factory=list)
+    turns: list[RoleTurn] = field(default_factory=list)
+    span: SpanChoice | None = None
+    volleys: list[Volley] = field(default_factory=list)
     run_index: int = 0
-    instances: list = field(default_factory=list)  # [run]
-    scores: dict = field(default_factory=dict)  # [run]
-    counts: dict = field(default_factory=dict)  # [run]
-    summaries: dict = field(default_factory=dict)  # [run]
-    runs: list[RunResult] = field(default_factory=list)
+    instances: list[Instance] = field(default_factory=list)  # [run]
+    coverage: dict = field(default_factory=dict)  # [run]
+    scores: dict[str, GlobalScore] = field(default_factory=dict)  # [run]
+    poor_practice: dict[str, bool] = field(default_factory=dict)  # [run] poor practice cited
+    counts: dict[str, int] = field(default_factory=dict)  # [run]
+    summaries: dict[str, Summary] = field(default_factory=dict)  # [run]
+    runs: list = field(default_factory=list)  # RunResult per surviving run
     aggregate: Any = None
     tips: Any = None
+    tip_warnings: list = field(default_factory=list)  # report-level warnings from the tips
     report: dict = field(default_factory=dict)
+    artifacts: dict = field(default_factory=dict)
     warnings: list[ResultWarning] = field(default_factory=list)  # append-only
 
 
 def fresh_run_slots() -> dict[str, Any]:
     """Empty values for the [run] slots, to start each repeated run clean."""
-    return {"instances": [], "scores": {}, "counts": {}, "summaries": {}}
+    return {
+        "instances": [], "coverage": {}, "scores": {}, "poor_practice": {},
+        "counts": {}, "summaries": {},
+    }

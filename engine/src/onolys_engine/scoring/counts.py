@@ -1,0 +1,94 @@
+"""Rules and counts: "code decides" after the model proposes.
+
+Protocol-agnostic: everything comes from the protocol's `rules[]` and `items[]`.
+Violations never delete an instance: it stays with `counted=False` and an `uncounted_reason`.
+Instances must be given in text order ("first in text order wins").
+
+Reason strings (engine-derived, so protocols need not name them):
+- `one_code_per_utterance`  -> `second_code_on_utterance`
+- `max_per_unit` (volley)   -> `duplicate_in_volley`
+- `exclusive_group`         -> `superseded_by_<winning code>`
+"""
+
+from collections.abc import Iterable, Mapping, Sequence
+from typing import Any
+
+from onolys_engine.models.result import Instance
+
+
+def _down(inst: Instance, reason: str) -> None:
+    inst.counted = False
+    inst.uncounted_reason = reason
+
+
+def _live(instances: Iterable[Instance]) -> list[Instance]:
+    return [i for i in instances if i.counted and i.code is not None]
+
+
+def _one_code_per_utterance(instances: list[Instance]) -> None:
+    seen: set[tuple[str, int, int]] = set()
+    for i in _live(instances):
+        key = (i.turn_id, i.start, i.end)
+        if key in seen:
+            _down(i, "second_code_on_utterance")
+        else:
+            seen.add(key)
+
+
+def _max_per_unit(instances: list[Instance], rule: Mapping[str, Any]) -> None:
+    """`code: any` caps each distinct code separately (a volley earns each code once)."""
+    n, code = int(rule["n"]), rule["code"]
+    taken: dict[tuple[str, str], int] = {}
+    for i in _live(instances):
+        if code != "any" and i.code != code:
+            continue
+        key = (i.volley_id, i.code)  # type: ignore[assignment]
+        if taken.get(key, 0) >= n:
+            _down(i, "duplicate_in_volley")
+        else:
+            taken[key] = taken.get(key, 0) + 1
+
+
+def _exclusive_group(instances: list[Instance], rule: Mapping[str, Any]) -> None:
+    group = list(rule["codes"])
+    precedence = list(rule.get("precedence") or [])
+    by_volley: dict[str, list[Instance]] = {}
+    for i in _live(instances):
+        if i.code in group:
+            by_volley.setdefault(i.volley_id, []).append(i)
+    for members in by_volley.values():
+        present = {m.code for m in members}
+        if len(present) < 2:
+            continue
+        winner = next((c for c in precedence if c in present), members[0].code)
+        for m in members:
+            if m.code != winner:
+                _down(m, f"superseded_by_{winner}")
+
+
+def apply_rules(
+    instances: Sequence[Instance], rules: Sequence[Mapping[str, Any]]
+) -> list[Instance]:
+    """Apply `rules` in order. Returns new instances (input untouched) in the same order."""
+    out = [i.model_copy(deep=True) for i in instances]
+    for rule in rules:
+        kind = rule["kind"]
+        if kind == "one_code_per_utterance":
+            _one_code_per_utterance(out)
+        elif kind == "max_per_unit":
+            _max_per_unit(out, rule)
+        elif kind == "exclusive_group":
+            _exclusive_group(out, rule)
+        else:
+            raise ValueError(f"unknown rule kind: {kind}")
+    # Re-validate: `counted`/`uncounted_reason` were mutated in place.
+    return [Instance.model_validate(i.model_dump()) for i in out]
+
+
+def count_instances(instances: Iterable[Instance], count_ids: Iterable[str]) -> dict[str, int]:
+    """Counted instances per count item id (zeros included, in `count_ids` order)."""
+    counts = {cid: 0 for cid in count_ids}
+    for i in instances:
+        if i.counted and i.code in counts:
+            counts[i.code] += 1
+    return counts

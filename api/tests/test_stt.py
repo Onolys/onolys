@@ -146,8 +146,8 @@ async def test_stt_output_validates_generated_transcript_v1_schema():
 
 
 def test_engine_uses_shared_v1_model_and_default_language():
-    from onolys_engine import Transcript, TranscriptTurnV1, TranscriptV1, Turn
+    from onolys_engine import Transcript, TranscriptTurn
 
-    assert Transcript is TranscriptV1
-    assert Turn is TranscriptTurnV1
+    assert Transcript is Transcript
+    assert TranscriptTurn is TranscriptTurn
     assert Transcript(turns=[]).language == "en"

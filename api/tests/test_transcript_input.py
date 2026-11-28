@@ -1,7 +1,7 @@
 """Synthetic upload input examples and limit boundaries."""
 
 import pytest
-from onolys_engine import TranscriptV1
+from onolys_engine import Transcript
 
 from onolys_api.transcription.transcript_input import (
     TranscriptInputError,
@@ -30,7 +30,7 @@ def assert_error(call, code, field, issue):
 def test_text_roles_names_and_ids():
     source = f"t: {WORDS}\nc: Example answer.\nAlex: Another answer.\nAlex: More."
     transcript = parse_transcript_txt(source)
-    assert isinstance(transcript, TranscriptV1)
+    assert isinstance(transcript, Transcript)
     assert [(t.id, t.speaker, t.role) for t in transcript.turns] == [
         ("t1", "T", "clinician"), ("t2", "C", "client"), ("t3", "Alex", None), ("t4", "Alex", None)
     ]
@@ -121,7 +121,7 @@ def test_word_count_at_or_above_minimum(count):
 
 
 def test_model_input_uses_same_limits():
-    data = TranscriptV1.model_validate(payload(text="example"))
+    data = Transcript.model_validate(payload(text="example"))
     assert_error(lambda: validate_transcript_input(data), "empty_transcript", "turns", "required")
 
 

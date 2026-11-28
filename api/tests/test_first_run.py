@@ -13,7 +13,7 @@ from datetime import UTC, datetime
 import httpx
 import pytest
 from cards import valid_card
-from onolys_engine import Transcript, Turn
+from onolys_engine import Transcript, TranscriptTurn
 from starlette.testclient import TestClient
 
 from onolys_api.app import create_app
@@ -76,7 +76,7 @@ def transcript(speakers=("S1", "S2"), turns_each=4) -> Transcript:
     for _ in range(turns_each):
         for sp in speakers:
             turns.append(
-                Turn(id=f"t{len(turns)}", speaker=sp, text=f"line {len(turns)} by {sp}",
+                TranscriptTurn(id=f"t{len(turns)}", speaker=sp, text=f"line {len(turns)} by {sp}",
                      start_ms=len(turns) * 1000, end_ms=len(turns) * 1000 + 900)
             )  # fmt: skip
     return Transcript(turns=turns, language="en", duration_ms=len(turns) * 1000)
@@ -642,9 +642,9 @@ async def test_confirm_then_rating_over_http_starts_exactly_one_run(env):
 
 
 def test_transcript_view_uses_portable_turn_model():
-    from onolys_engine import TranscriptTurnV1, TranscriptV1
+    from onolys_engine import Transcript, TranscriptTurn
 
     from onolys_api.routes.speakers import TranscriptView
 
-    assert issubclass(TranscriptView, TranscriptV1)
-    assert TranscriptView.model_fields["turns"].annotation == list[TranscriptTurnV1]
+    assert issubclass(TranscriptView, Transcript)
+    assert TranscriptView.model_fields["turns"].annotation == list[TranscriptTurn]

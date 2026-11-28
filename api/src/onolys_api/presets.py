@@ -99,10 +99,10 @@ class PresetResolver:
         if name not in self.public_names():
             raise UnknownPreset("not available")
         try:
-            _, stt_key = resolve_preset(name, registry, env)
+            _, extra = resolve_preset(name, registry, env)
         except InputError:
             raise UnknownPreset("unknown preset") from None
-        params = select_stt(stt_key, language, config=stt_config)
+        params = select_stt(extra.get("stt"), language, config=stt_config)
         return name, SttInfo(provider=params.provider, model=params.model, language=params.language)
 
     def max_audio_s(self, provider: str | None, model: str | None) -> float:

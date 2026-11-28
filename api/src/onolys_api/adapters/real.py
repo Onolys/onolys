@@ -9,8 +9,9 @@ code. A new STT provider is one core adapter plus one `DEFAULT_REGISTRY` line (a
 `{"provider", "handle"}` JSON; `stt_operation` stores that string and `poll` routes on it.
 The completion carries transcript.v1 and separate STT provenance unchanged.
 
-`RealEvaluation` calls the configured registry engine once; it names no model
-or provider: routes come from the run's preset (`resolve_preset`, unknown preset -> `InputError`).
+`RealEvaluation` runs the MITI pipeline engine once (or, eval only, a one-shot engine); it names
+no model or provider: routes come from the run's preset (`resolve_preset`, unknown preset ->
+`InputError`).
 It forwards the caller span and seed, without a pack or rating card.
 
 An unknown provider raises core `ConfigError` (an `OnolysError`): `error_map.to_public` maps it
@@ -25,12 +26,15 @@ from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
 from onolys_engine import (
+    CodedSpan,
     ConfigError,
-    EngineRegistry,
     LiteLLMClient,
     LLMConfig,
     MetricsCollector,
     RunContext,
+    RunOptions,
+    RunRequest,
+    SttRun,
     Transcript,
     resolve_preset,
     run_validated,
@@ -38,7 +42,7 @@ from onolys_engine import (
 
 from onolys_api.adapters.base import AdapterError, AuthAccount, EvaluationOutput, ProgressCb
 from onolys_api.config import Settings
-from onolys_api.engines import build_engine_registry, override_routes, resolve_engine
+from onolys_api.engines import miti_engine, override_routes, resolve_oneshot
 from onolys_api.transcription import AudioRef, SttAdapter, SttCompletion, SttParams
 from onolys_api.transcription.fixture import FixtureStt
 from onolys_api.transcription.google_chirp import GoogleChirp3
@@ -122,7 +126,8 @@ def _llm_from_routes(routes: dict) -> Any:
 
 
 class RealEvaluation:
-    """Implements `adapters.base.Evaluation` through the configured engine registry."""
+    """Implements `adapters.base.Evaluation`: `Engine.run` for MITI, `run_validated` for the
+    eval-only one-shot engines."""
 
     # Trusted adapter contract: the job must not validate this result a second time.
     validates_output = True
@@ -131,12 +136,10 @@ class RealEvaluation:
         self,
         settings: Settings | None = None,
         *,
-        registry: EngineRegistry | None = None,
-        llm_factory: Callable[[dict], Any] = _llm_from_routes,
+        llm_factory: Callable[[dict], Any] | None = None,
     ) -> None:
         self._settings = settings or Settings()
-        self._registry = registry if registry is not None else build_engine_registry(self._settings)
-        self._llm_factory = llm_factory
+        self._llm_factory = llm_factory or _llm_from_routes
 
     async def run(
         self,
@@ -149,10 +152,9 @@ class RealEvaluation:
         engine_id = override = None
         if self._settings.eval_mode:  # engine/route_override exist only for eval runs
             engine_id, override = params.get("engine"), params.get("route_override")
-        if engine_id:
-            engine = resolve_engine(self._settings, engine_id, self._registry)
-        else:
-            engine = self._registry.get(self._settings.prod_engine)
+        oneshot = resolve_oneshot(self._settings, engine_id) if (
+            engine_id and engine_id != "miti"
+        ) else None
         routes, _ = resolve_preset(params.get("preset"))  # unknown preset: InputError
         if override:
             routes = override_routes(self._settings, routes, override)
@@ -161,26 +163,56 @@ class RealEvaluation:
             deadline = min(deadline, ctx.deadline)
         if ctx.metrics is None:
             ctx.metrics = MetricsCollector()
+        llm = self._llm_factory(routes)
+        if oneshot is not None:
+            out = await self._run_oneshot(
+                oneshot, engine_id, llm, ctx, deadline, transcript, speaker_map, params,
+                progress_cb,
+            )
+        else:
+            request = RunRequest(
+                transcript=transcript,
+                speaker_map=dict(speaker_map),
+                change_goal=params.get("change_goal"),
+                language=params.get("language"),
+                coded_span=(
+                    CodedSpan.model_validate(params["coded_span"])
+                    if params.get("coded_span") else None
+                ),
+                n_runs=params.get("n_runs") or 1,
+                seed=params.get("seed"),
+                preset=params.get("preset"),
+                code_version=params.get("code_version"),
+                stt_run=SttRun.model_validate(params["stt_run"]) if params.get("stt_run") else None,
+            )
+            out = await miti_engine().run(
+                request,
+                RunOptions(
+                    llm=llm, metrics=ctx.metrics, progress=progress_cb, deadline=deadline,
+                    request_id=ctx.request_id,
+                ),
+            )
+        payload = out.model_dump(mode="json")
+        return EvaluationOutput(
+            report=payload["output"], artifacts=payload["artifacts"] or {},
+            run_info=payload["run_info"],
+        )
+
+    @staticmethod
+    async def _run_oneshot(
+        engine, engine_id, llm, ctx, deadline, transcript, speaker_map, params, progress_cb
+    ):
         rctx = RunContext(
-            llm=self._llm_factory(routes),
-            metrics=ctx.metrics,
-            request_id=ctx.request_id,
-            deadline=deadline,
+            llm=llm, metrics=ctx.metrics, request_id=ctx.request_id, deadline=deadline
         )
         engine_params = {
             k: params.get(k)
             for k in _ENGINE_PARAMS
             if k not in ("stt_run", "config") or k in params
         }
-        if engine_id and engine_id.startswith("oneshot:"):
-            engine_params["config"] = engine_id.split(":", 1)[1]
+        engine_params["config"] = engine_id.split(":", 1)[1]
         engine_params["speaker_map"] = dict(speaker_map)
-        out = await run_validated(engine, rctx, transcript, engine_params, progress_cb)
-        payload = out.model_dump(mode="json")
-        return EvaluationOutput(
-            report=payload["output"], artifacts=payload["artifacts"] or {},
-            run_info=payload["run_info"],
-        )
+        return await run_validated(engine, rctx, transcript, engine_params, progress_cb)
 
 
 class UnconfiguredEmailSender:

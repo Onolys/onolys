@@ -1,14 +1,16 @@
 """Model-route registry and presets.
 
-Model choice is data: a YAML file (packaged default, or the path in env ROUTES_FILE).
-Engines ask for a route by name. Env overrides (applied to the base routes, before a
-preset's overrides):
+Model choice is data: the default routes in `constants.py`, overridden by the routes and presets
+a YAML file (the path in env ROUTES_FILE) defines. A run uses one route, a tier name
+(`cheap|mid|strong`), chosen by its preset or override. Env overrides (applied to the base
+routes, before a preset's overrides):
 LLM_PROVIDER + LLM_MODEL (both or neither; validated against models.yaml) set the text routes'
 `litellm_id`, `api_key_env` and `caching_mode`;
 LLM_EFFORT overrides reasoning_effort on concrete text routes, validated for their models;
-MITI_LLM_RESPONSE_FORMAT sets `structured_output_mode` on every full route.
+LLM_RESPONSE_FORMAT sets `structured_output_mode` on every full route.
 """
 
+import copy
 import os
 import re
 from dataclasses import dataclass, field, replace
@@ -17,22 +19,21 @@ from typing import Any, Literal
 
 import yaml
 
-from onolys_engine.config import locate_config_file
+from onolys_engine.constants import DEFAULT_PRESETS, DEFAULT_ROUTES
 from onolys_engine.errors import ConfigError, InputError
 from onolys_engine.llm.models import Model, find_model, load_models
 
 ROUTES_ENV = "ROUTES_FILE"
 DEFAULT_PRESET_ENV = "DEFAULT_PRESET"
 DEFAULT_PRESET_NAME = "default"
-DEFAULT_RESOURCE = "routes.default.yaml"
 _MODES = ("json_object", "json_schema")
 _CACHING = ("none", "provider_implicit", "anthropic_ephemeral")
-_FORMAT_ENV = "MITI_LLM_RESPONSE_FORMAT"
+_FORMAT_ENV = "LLM_RESPONSE_FORMAT"
 PROVIDER_ENV = "LLM_PROVIDER"
 MODEL_ENV = "LLM_MODEL"
 EFFORT_ENV = "LLM_EFFORT"
-# Text routes overridden by LLM_PROVIDER/LLM_MODEL; `oneshot` (eval baseline) never is.
-_TEXT_ROUTES = ("cheap", "mid", "strong", "miti_code", "miti_globals", "tips")
+# Routes overridden by LLM_PROVIDER/LLM_MODEL.
+_TEXT_ROUTES = ("cheap", "mid", "strong")
 _FIELDS = {
     "litellm_id",
     "api_key_env",
@@ -68,7 +69,7 @@ class Route:
 @dataclass(frozen=True)
 class Preset:
     routes: dict[str, dict]
-    stt: str | None = None
+    extra: dict[str, Any] = field(default_factory=dict)  # any other key (e.g. `stt`), passed on
 
 
 @dataclass(frozen=True)
@@ -80,14 +81,15 @@ class RouteRegistry:
         return _resolve_all(self.raw_routes)
 
 
-def routes_path() -> Path:
+def routes_path() -> Path | None:
+    """The routes file named by env ROUTES_FILE, or None (the defaults in `constants.py`)."""
     env = os.environ.get(ROUTES_ENV)
-    if env:
-        p = Path(env)
-        if not p.is_file():
-            raise ConfigError(f"{ROUTES_ENV}={env!r} is not a file")
-        return p
-    return locate_config_file(DEFAULT_RESOURCE, DEFAULT_RESOURCE, "onolys_engine.llm")
+    if not env:
+        return None
+    p = Path(env)
+    if not p.is_file():
+        raise ConfigError(f"{ROUTES_ENV}={env!r} is not a file")
+    return p
 
 
 def _llm_override(env: dict[str, str], models_path: Path | None) -> dict[str, str] | None:
@@ -172,24 +174,29 @@ def _apply_env(
 
 
 def load_registry(path: Path | None = None, env: dict[str, str] | None = None) -> RouteRegistry:
-    """Parse and validate the routes file, applying env overrides."""
+    """The default routes and presets, overridden by the routes file (`path`, else ROUTES_FILE),
+    with env overrides applied; validated."""
     env = dict(os.environ) if env is None else env
     src = path or routes_path()
-    data = yaml.safe_load(src.read_text(encoding="utf-8")) or {}
-    if not isinstance(data, dict):
-        raise ConfigError(f"routes file {src} must be a mapping")
-    presets_raw = data.pop("presets", None) or {}
+    data: dict[str, Any] = {}
+    if src is not None:
+        data = yaml.safe_load(src.read_text(encoding="utf-8")) or {}
+        if not isinstance(data, dict):
+            raise ConfigError(f"routes file {src} must be a mapping")
+    presets_raw = {**copy.deepcopy(DEFAULT_PRESETS), **(data.pop("presets", None) or {})}
     if not isinstance(presets_raw, dict):
         raise ConfigError("`presets` must be a mapping")
-    raw = {k: v for k, v in data.items() if not str(k).startswith("_")}
+    raw = {**copy.deepcopy(DEFAULT_ROUTES), **{k: v for k, v in data.items()
+                                             if not str(k).startswith("_")}}
     for name, entry in raw.items():
         if not isinstance(entry, dict):
             raise ConfigError(f"route {name!r} must be a mapping")
     presets = {}
     for pname, p in presets_raw.items():
-        p = p or {}
-        presets[str(pname)] = Preset(routes=dict(p.get("routes") or {}), stt=p.get("stt"))
-    reg = RouteRegistry(_apply_env(raw, env, src.parent.parent / "models.yaml"), presets)
+        p = dict(p or {})
+        presets[str(pname)] = Preset(routes=dict(p.pop("routes", None) or {}), extra=p)
+    models = src.parent.parent / "models.yaml" if src is not None else None
+    reg = RouteRegistry(_apply_env(raw, env, models), presets)
     reg.routes()  # validate base
     for pname in presets:
         _resolve_all(_overlay(reg.raw_routes, presets[pname].routes))
@@ -255,8 +262,9 @@ def resolve_preset(
     name: str | None = None,
     registry: RouteRegistry | None = None,
     env: dict[str, str] | None = None,
-) -> tuple[dict[str, Route], str | None]:
-    """(routes view, stt key | None). `name` None -> DEFAULT_PRESET. Unknown name: InputError."""
+) -> tuple[dict[str, Route], dict[str, Any]]:
+    """(routes view, the preset's extra keys, e.g. `stt`). `name` None -> DEFAULT_PRESET. Unknown
+    name: InputError."""
     reg = registry or load_registry(env=env)
     pname = name or default_preset_name(env)
     preset = reg.presets.get(pname)
@@ -264,7 +272,7 @@ def resolve_preset(
         if pname != DEFAULT_PRESET_NAME:
             raise InputError(f"unknown preset {pname!r}")
         preset = Preset(routes={})
-    return _resolve_all(_overlay(reg.raw_routes, preset.routes)), preset.stt
+    return _resolve_all(_overlay(reg.raw_routes, preset.routes)), dict(preset.extra)
 
 
 def check_api_keys(routes: dict[str, Route], env: dict[str, str] | None = None) -> None:

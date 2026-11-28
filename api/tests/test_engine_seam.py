@@ -28,25 +28,24 @@ async def test_absent_span_passes_whole_session(env):  # noqa: F811
     assert cap.seen["params"]["coded_span"] is None
 
 
-async def test_real_adapter_forwards_seed_and_caller_span():
+async def test_real_adapter_forwards_seed_and_caller_span(monkeypatch):
+    from onolys_engine import Engine, RunContext, Transcript
+
     seen = {}
 
-    async def run_engine(rctx, transcript, params, progress_cb=None):
-        seen.update(params)
+    async def run_engine(self, request, options=None):
+        seen["request"] = request
         raise RuntimeError("stop")
 
-    from types import SimpleNamespace
-
-    from onolys_engine import EngineRegistry, RunContext
-
-    registry = EngineRegistry()
-    registry.register(SimpleNamespace(name="miti", run=run_engine, accepts_feedback=False))
-    ev = RealEvaluation(registry=registry, llm_factory=lambda routes: object())
+    monkeypatch.setattr(Engine, "run", run_engine)
+    ev = RealEvaluation(llm_factory=lambda routes: object())
     ctx = RunContext(llm=None, metrics=None, request_id="r1")
     params = {"seed": "sess-1", "coded_span": {"start_turn": 0, "end_turn": 2}, "preset": None}
     with pytest.raises(RuntimeError):
-        await ev.run(ctx, None, {"subject": "S1"}, params)
-    assert seen["seed"] == "sess-1" and seen["coded_span"] == params["coded_span"]
+        await ev.run(ctx, Transcript(turns=[]), {"subject": "S1"}, params)
+    request = seen["request"]
+    assert request.seed == "sess-1" and request.coded_span.model_dump() == params["coded_span"]
+    assert request.speaker_map == {"subject": "S1"}
 
 
 def test_seam_has_no_pack_or_rating():

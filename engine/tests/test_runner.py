@@ -7,9 +7,10 @@ import pytest
 from onolys_engine.errors import AllRunsFailed, InputError, RunAborted, StepFailed
 from onolys_engine.llm.errors import LLMError
 from onolys_engine.loader import _entries
+from onolys_engine.models.result import ResultWarning
 from onolys_engine.request import RunRequest
 from onolys_engine.runner import run_entries, step
-from onolys_engine.state import ResultWarning, RunCtx, State
+from onolys_engine.state import RunCtx, State
 from onolys_engine.transcript_v1 import TranscriptV1
 
 TRANSCRIPT = TranscriptV1.model_validate({"turns": [{"id": "t1", "speaker": "a", "text": "hi"}]})
@@ -30,14 +31,14 @@ def set_counts(state, value):
 async def slow_summaries(state, delay):
     await asyncio.sleep(delay)
     state.summaries = {"slow": delay}
-    state.warnings.append(ResultWarning("slow"))
+    state.warnings.append(ResultWarning(code="slow"))
     return state
 
 
 @step("toy.fast_summaries", writes={"summaries"})
 def fast_summaries(state):
     state.summaries = {"fast": 1}
-    state.warnings.append(ResultWarning("fast"))
+    state.warnings.append(ResultWarning(code="fast"))
     return state
 
 
@@ -47,9 +48,8 @@ def stray(state):
     return state
 
 
-@step("toy.run_probe", writes={"instances", "counts"})
+@step("toy.run_probe", writes={"counts"})
 def run_probe(state):
-    state.instances.append(state.run_index)
     state.counts = {**state.counts, "seen": state.run_index}
     return state
 
@@ -104,7 +104,6 @@ async def test_repeat_gives_each_run_a_fresh_scope_and_collects_results():
     ])
     state = await run_entries(entries, new_state(n_runs=3))
     assert [r.run_index for r in state.runs] == [0, 1, 2]
-    assert [r.instances for r in state.runs] == [[0], [1], [2]]
     # run scope starts empty: the pre-repeat counts are not visible inside a run
     assert [r.counts for r in state.runs] == [{"seen": 0}, {"seen": 1}, {"seen": 2}]
     assert state.counts == {"v": 9}

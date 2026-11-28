@@ -1,36 +1,46 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Protocol
+from typing import Any, Literal, Protocol
 
 from pydantic import BaseModel
 
-Tier = str  # a route name (cheap|mid|strong; task routes such as miti_code)
+from onolys_engine.constants import DEFAULT_TIER
+
+MAX_CACHE_BREAKPOINTS = 2
+
+Role = Literal["system", "user", "assistant"]
+
+
+@dataclass(frozen=True)
+class Message:
+    """One chat message. `cache=True` marks a prompt-cache breakpoint after this message (the
+    text before it is the cacheable prefix); consecutive system messages form one system prompt."""
+
+    role: Role
+    content: str
+    cache: bool = False
 
 
 @dataclass
 class LLMRequest:
-    tier: Tier
-    system: str
-    user: str
+    """What a client receives: the messages, the model spec (a route name) and call limits."""
+
+    messages: list[Message]
+    model: str = DEFAULT_TIER
     response_model: type[BaseModel] | None = None
-    call_tag: str = ""
-    cache_prefix: str | None = None  # stable leading text marked cacheable
-    cache_prefixes: list[str] = field(
-        default_factory=list
-    )  # up to 2 ordered breakpoints; replaces cache_prefix when set
-    unit: str | None = None  # section index or claim id, for metrics
+    response_schema: dict[str, Any] | None = None
     max_tokens: int | None = None  # None: the route's max_output_tokens; larger is clamped
     temperature: float = 0.0
     timeout_s: float | None = None  # None: the route's timeout_s; larger is clamped
-    fixture_key: str | None = None
-    deadline: float | None = None  # monotonic; gates the transport retry
-    retry: bool = True  # False: one attempt only (warm-up calls)
-    response_schema: dict[str, Any] | None = None
+    deadline: float | None = None  # monotonic; bounds the call
+    unit: str | None = None  # section index or claim id, for metrics
 
     def __post_init__(self) -> None:
         if (self.response_model is None) == (self.response_schema is None):
             raise ValueError("supply exactly one of response_model or response_schema")
+        if sum(m.cache for m in self.messages) > MAX_CACHE_BREAKPOINTS:
+            raise ValueError(f"at most {MAX_CACHE_BREAKPOINTS} cache breakpoints are supported")
 
 
 @dataclass
@@ -74,8 +84,7 @@ class MetricsCollector:
     ) -> None:
         self.records.append(
             {
-                "call_tag": req.call_tag,
-                "tier": req.tier,
+                "tier": req.model,
                 "unit": req.unit,
                 "model": model,
                 "input_tokens": usage.input_tokens,
@@ -120,6 +129,8 @@ class MetricsCollector:
 
 
 class LLMClient(Protocol):
-    async def complete_json(
+    """The single lowest seam: send one request, get the parsed reply."""
+
+    async def send(
         self, req: LLMRequest, metrics: MetricsCollector | None = None
     ) -> LLMResult: ...

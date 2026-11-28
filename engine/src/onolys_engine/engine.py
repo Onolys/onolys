@@ -37,11 +37,6 @@ class EngineResult(BaseModel):
     run_info: RunInfo
 
 
-class EngineVariant(BaseModel):
-    id: str
-    label: str
-
-
 class Engine(ABC):
     name: ClassVar[str]
     version: ClassVar[str]
@@ -60,6 +55,3 @@ class Engine(ABC):
     @abstractmethod
     def output_schema(self) -> dict:
         """Return the JSON Schema for the final output."""
-
-    def variants(self) -> list[EngineVariant]:
-        return []

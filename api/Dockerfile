@@ -13,12 +13,10 @@ WORKDIR /src
 COPY pyproject.toml uv.lock ./
 COPY engine/pyproject.toml engine/pyproject.toml
 COPY engines/oneshot/pyproject.toml engines/oneshot/pyproject.toml
-COPY engines/miti/pyproject.toml engines/miti/pyproject.toml
 COPY api/pyproject.toml api/pyproject.toml
 RUN uv sync --frozen --no-dev --package onolys-api --no-install-workspace
-# Source: engine, oneshot, miti (schemas and fixtures in its wheel), and api (vendored Redoc in static/).
+# Source: engine (protocol, evaluations, schemas and fixtures in its wheel), oneshot, and api (vendored Redoc in static/).
 COPY engine engine
-COPY engines/miti engines/miti
 COPY engines/oneshot engines/oneshot
 COPY api/src api/src
 RUN uv sync --frozen --no-dev --no-editable --package onolys-api

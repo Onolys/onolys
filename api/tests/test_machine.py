@@ -3,7 +3,7 @@
 import typing
 
 import pytest
-from onolys_miti.run import Stage as EngineStage
+from onolys_engine import Stage as EngineStage
 
 from onolys_api import progress
 from onolys_api.adapters.base import Stage as ApiStage

@@ -16,6 +16,7 @@ from google.api_core.exceptions import (
     Unauthenticated,
 )
 from onolys_engine import (
+    AllRunsFailed,
     ConfigError,
     FixtureMiss,
     InputError,
@@ -27,10 +28,8 @@ from onolys_engine import (
     LLMUnavailable,
     OnolysError,
     SessionTooLong,
+    StepFailed,
 )
-from onolys_miti.code_pass import CodePassFailed
-from onolys_miti.globals_pass import GlobalsPassFailed
-from onolys_miti.run import AllRunsFailed
 from test_logging import failed
 from test_run import swap_eval
 from test_worker import SID, payload, runner_with
@@ -67,8 +66,7 @@ CASES = [
     ("llm_fixture_miss", lambda: FixtureMiss(SECRET), "run", 1, "internal_error", False),
     ("llm_bad_output_a2", lambda: LLMBadOutput(SECRET), "run", 2, "internal_error", False),
     ("deadline_builtin", lambda: TimeoutError(SECRET), "run", 1, DEADLINE, True),
-    ("code_pass_failed", lambda: CodePassFailed(SECRET), "run", 1, "internal_error", False),
-    ("globals_pass_failed", lambda: GlobalsPassFailed(SECRET), "run", 1, "internal_error", False),
+    ("step_failed", lambda: StepFailed(SECRET), "run", 1, "internal_error", False),
     ("all_runs_failed", lambda: AllRunsFailed(SECRET), "run", 1, "internal_error", False),
     ("unknown", lambda: ValueError(SECRET), "run", 1, "internal_error", False),
     ("onolys_base", lambda: OnolysError(SECRET), "run", 1, "internal_error", False),
@@ -209,7 +207,7 @@ def test_wrapper_records_code_and_one_failed_line(repo, caplog, make, stage, att
         (lambda: AllRunsFailed(SECRET), "internal_error"),
         pytest.param(lambda: LLMUnavailable(SECRET), UPSTREAM, marks=pytest.mark.firestore_smoke),
         (lambda: LLMBadOutput(SECRET), "internal_error"),
-        (lambda: CodePassFailed(SECRET), "internal_error"),
+        (lambda: StepFailed(SECRET), "internal_error"),
         (lambda: TimeoutError(SECRET), DEADLINE),
     ],
     ids=["input", "all_runs", "llm", "bad_output", "code_pass", "deadline"],
@@ -287,8 +285,7 @@ KIND_CASES = [
     ("all_runs_perm_cause", lambda: _chained(AllRunsFailed(SECRET), _llm(404)), INT, P),
     ("all_runs_transient_cause", lambda: _chained(AllRunsFailed(SECRET), _llm(503)), UPSTREAM, T),
     ("all_runs_no_cause", lambda: AllRunsFailed(SECRET), INT, P),
-    ("code_pass", lambda: CodePassFailed(SECRET), INT, P),
-    ("globals_pass", lambda: GlobalsPassFailed(SECRET), INT, P),
+    ("step_failed", lambda: StepFailed(SECRET), INT, P),
     ("input", lambda: InputError(SECRET), "invalid_parameters", U),
     ("span", lambda: InvalidCodedSpan(SECRET), "invalid_coded_span", U),
     ("too_long", lambda: SessionTooLong(SECRET), "session_too_long", U),
