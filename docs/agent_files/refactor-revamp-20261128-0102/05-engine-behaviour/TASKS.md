@@ -10,12 +10,12 @@ Source of truth: /root/projects/onolys/onolys/.worktrees/refactor/revamp/docs/ag
 | # | Task | Depends on | Status |
 |---|---|---|---|
 | 1 | One instruction source: fragments + placeholders for MITI (R4, T1) | 04 | done |
-| 2 | In-order uncapped context, batch 25 (R1, R2, T2) | 1 | todo |
-| 3 | Reflection split step + `groups` (R3, R8, T3) | 2 | todo |
-| 4 | Shared response shapes, `tips.validate`, report-schema output (R5) | 3 | todo |
-| 5 | `oneshot-single` rebuilt on shared steps (R4-R6, T4) | 4 | todo |
-| 6 | `oneshot-split` + `n_runs` for one-shot (R5, R6, T5) | 5 | todo |
-| 7 | Final acceptance sweep (R7, AC) | 6 | todo |
+| 2 | In-order uncapped context, batch 25 (R1, R2, T2) | 1 | done |
+| 3 | Reflection split step + `groups` (R3, R8, T3) | 2 | done |
+| 4 | Shared response shapes, `tips.validate`, report-schema output (R5) | 3 | done |
+| 5 | `oneshot-single` rebuilt on shared steps (R4-R6, T4) | 4 | done |
+| 6 | `oneshot-split` + `n_runs` for one-shot (R5, R6, T5) | 5 | done |
+| 7 | Final acceptance sweep (R7, AC) | 6 | done |
 
 ## Task 1 — One instruction source for MITI
 
@@ -24,6 +24,12 @@ Completed in `a35c9aa5`. [Implementation proof](code-2026-11-28-1947.md): 319 ta
 What it is / what it means: Prompt and rule text must live once (rule 11). This moves MITI's existing wording into protocol fragments with no change in what the model receives. Rendering uses the library (rule 17), not custom code. PRD R4, D7, T1.
 What changes at a high level: Create `instructions/` (`coding_rules.md`, `globals_rules.md`, `tips_rules.md`) and `fewshot/` in `protocols/miti-4.2.1/`. MITI prompts keep only framing plus the `{{...}}` placeholders, rendered by Jinja2 with `StrictUndefined` (04 R6), so an unresolved placeholder is a render error and no separate loader check exists. `output_format` is generated from the response models via pydantic `model_json_schema()`. Wording stays text-for-text, so the lower-code rule is only added if it already exists in MITI text.
 Done when: MITI provider payloads are byte-equal to 04's output on all fixtures (no golden change); no prompt-source or render test (byte-identity, literal-sentence or StrictUndefined checks) is added; ruff clean.
+
+## Completion and review
+
+Tasks 2–7 completed in `b1bb9ea5`, `e72902ec`, `c39d02f4`, `1f453043`, `8a2ccaa8` and `e00ac885`, respectively. The review correction is `9267a759`. Evidence is in the corresponding `code-2026-11-28-*` artifacts. [Round 1](review-2026-11-28-2038-r1.md) requested generated model-visible schemas and split framing hashes; [round 2](review-2026-11-28-2038-r2.md) passes all three personas after correction. Final worker checks: 616 engine, 62 selected API and 229 web tests passed, with all three offline regeneration paths unchanged. Report schemas and hand counts remain unchanged.
+
+Sequencing decisions: T4's report-schema switch moved to T5 so its declared output and emitted report change together; T5 implemented single's `n_runs` plumbing using the existing repeat architecture, with dedicated multi-run tests retained in T6. Certified-coder wording review remains owner-only and unchanged. Full shipping gates remain deferred.
 
 ## Task 2 — In-order uncapped context, batch 25
 What it is / what it means: Today context is out of order, repeated per volley and word-capped. Fix issue 5. PRD R1, R2, D2, D8.

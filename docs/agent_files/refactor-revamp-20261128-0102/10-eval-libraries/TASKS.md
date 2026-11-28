@@ -27,6 +27,12 @@ Source of truth: /root/projects/onolys/onolys/.worktrees/refactor/revamp/docs/ag
 | 16 | P4: Terraform worker service, `(default)` DB switch, drop old runs, deploy, acceptance sweep | 15 | todo |
 | 17 | P4: rule 17 pass (pydantic-settings, TTLCache, LiteLLM Router, delete breaker) | 13, 14 | todo |
 
+## P1–P3 completion note
+
+P1–P3 implementation and review are complete on the existing eval `refactor/libraries` branch. The original plan below proposed 14 fixtures; historical characterization actually captured **10 fixtures across 3 reports** (24 successful payloads and six error payloads). The immutable pre-refactor reference and test-only projections preserve that actual scope; the review checks 12,792 comparable numeric fields without claiming four additional scenarios. See eval `backend/tests/reference/README.md` and [review history at documentation commit 13745f70](https://github.com/Onolys/onolys-eval/tree/13745f70/docs/agent_files/refactor-libraries-20261128-2001), especially round 2. This is a clarification of recorded evidence, not new fixture capture.
+
+Task 10's deployment/browser checks remain deferred to shipping. No deployment occurred in this continuation. Phase 4 (Task 11 onward) waits for 04/05/06 to merge and the `engine-v1` tag from 06 Task 10. This note makes no edits to the eval worktree.
+
 ## Task 1 — P1: delete non-English converters; capture characterization set
 What it is / what it means: Before refactoring converters, freeze today's English output so the new classes can be proven byte-identical, and remove what is being dropped. PRD P1, D9, O5, risk "converter output drifts".
 What changes at a high level: Delete `midas-es`, `phac-fr` and every non-English converter with their datasets, manifests, fixtures and tests; keep `phac-en` (English-only). Run the remaining old converters on each test sample and commit the outputs (transcript, gold, counts, warnings) as a characterization set, with a test that re-runs the old code against it.

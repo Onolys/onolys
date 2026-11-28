@@ -7,6 +7,10 @@ date: 2026-11-28
 
 Repo/branch: Onolys/onolys-eval (public; `refactor/libraries`, after 03 created it) · Depends on: 03 (hard); P4 also needs tag `engine-v1`, created by 06 (T10) after it merges (03 created `engine-v0`) · Owns: whole eval repo. Paths below are the new flattened ones; mapping: `eval/core`->`core/`, `eval/backend`->`backend/`, `eval/web`->`web/`, `eval/datasets`->`datasets/`, `eval/fixtures`->`fixtures/`. Does not own: engine (04/05), api features (06), Terraform restructure (09), per-slot metrics, Jev, per-volley experiments (separate PR), docs outside this repo.
 
+## Recorded P1–P3 outcome (2026-11-28)
+
+P1–P3 passed independent follow-up review in eval documentation commit [`13745f70`](https://github.com/Onolys/onolys-eval/tree/13745f70/docs/agent_files/refactor-libraries-20261128-2001). The original 14-scenario plan below is historical: actual pre-refactor characterization captured **10 fixtures across 3 reports**. The immutable oracle at eval `backend/tests/reference/README.md` documents that provenance and scope; round 2 records the value-preservation comparison. Deployment/browser verification is deferred to shipping; no deployment occurred in this continuation. Phase 4 waits for 04/05/06 merge and `engine-v1`. No eval worktree files were changed by this plan note.
+
 ## TL;DR
 Eval gets three libraries and one cut-over. (1) One **converter** base class; each dataset is a small subclass plus a `mapping.yaml` beside its manifest. (2) One **metrics registry**: named functions returning uniform rows. (3) One **chart registry** plus **report YAML** that says which metrics feed which charts; the backend evaluates a report, the web renders it. Phases P1-P3 run on the `engine-v0` pin, change no numbers, and keep eval deployed. P4 is the cut-over: bump to the new engine, give eval its own sessions and run executor (03 O1), and replace eval's copies of auth, Firestore, queue and STT with the api's leaf features (06 makes them importable), pulled by git tag. Out of scope per the brief: per-slot metrics, Jev, per-volley experiments.
 
