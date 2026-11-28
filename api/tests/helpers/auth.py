@@ -9,8 +9,8 @@ import pytest
 import requests
 from firebase_admin import auth
 
-from onolys_api.adapters.real import FirebaseAuthLinks
 from onolys_api.auth.verify import firebase_app
+from onolys_api.email.service import FirebaseAuthLinks
 
 
 def emulator_token(uid: str) -> str:

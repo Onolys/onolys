@@ -170,15 +170,6 @@ def test_invalid_app_base_url_still_rejected_in_any_mode(mode):
                            "APP_BASE_URL": "https://evil.example.com"})  # fmt: skip
 
 
-def test_client_ip_trusted_hops_setting():
-    base = {"ENV": "local"}
-    assert _settings_from_env(base).client_ip_trusted_hops == 1
-    assert _settings_from_env({**base, "CLIENT_IP_TRUSTED_HOPS": "0"}).client_ip_trusted_hops == 0
-    for bad in ("-1", "x"):
-        with pytest.raises(ConfigError, match="CLIENT_IP_TRUSTED_HOPS"):
-            _settings_from_env({**base, "CLIENT_IP_TRUSTED_HOPS": bad})
-
-
 @pytest.mark.parametrize("env", ["staging", "prod"])
 def test_localhost_not_allowed_outside_local(env):
     with pytest.raises(ConfigError, match="APP_BASE_URL"):

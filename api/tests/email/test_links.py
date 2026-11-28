@@ -12,7 +12,7 @@ pytestmark = pytest.mark.unit
 @pytest.mark.parametrize("adapters", ["stub", "real"])
 def test_links_resolve_real_account_and_emulator_codes(auth_emulator, adapters):
     from onolys_api.adapters import build_auth_links
-    from onolys_api.adapters.real import FirebaseAuthLinks
+    from onolys_api.email.service import FirebaseAuthLinks
 
     links = build_auth_links(Settings(auth_project=auth_emulator.project, adapters=adapters))
     assert isinstance(links, FirebaseAuthLinks)
@@ -44,7 +44,7 @@ def test_generated_codes_work_for_verification_and_password_reset(auth_emulator)
     "next_path", ["//evil.example", "/\\evil", "https://evil.example", "", "x"]
 )
 def test_builder_drops_bad_next(next_path):
-    from onolys_api.email.links import build_action_link
+    from onolys_api.email.service import build_action_link
 
     url = build_action_link(
         Settings(app_base_url="https://app.onolys.com"), "verify", "secret", next_path=next_path
@@ -56,7 +56,7 @@ def test_builder_drops_bad_next(next_path):
 
 @pytest.mark.parametrize("kind,mode", [("verify", "verifyEmail"), ("reset", "resetPassword")])
 def test_builder_encodes_code_and_safe_continue_url(kind, mode):
-    from onolys_api.email.links import build_action_link
+    from onolys_api.email.service import build_action_link
 
     url = build_action_link(
         Settings(app_base_url="https://onolys-staging-app.web.app"),
@@ -115,7 +115,7 @@ def test_ineligible_sdk_errors_mean_no_send(auth_emulator, monkeypatch, name):
 
 
 def test_admin_sdk_initializes_lazily_once_per_project(auth_emulator):
-    from onolys_api.adapters.real import FirebaseAuthLinks
+    from onolys_api.email.service import FirebaseAuthLinks
 
     links = [FirebaseAuthLinks(auth_emulator.project, "https://app.onolys.com") for _ in range(2)]
     assert all(link._app is None for link in links)

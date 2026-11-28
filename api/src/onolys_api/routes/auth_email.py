@@ -13,10 +13,9 @@ from pydantic import BaseModel, ConfigDict, Field
 from onolys_api import logs
 from onolys_api.adapters.base import AdapterError
 from onolys_api.auth.deps import AuthUser, current_user_unverified_ok
-from onolys_api.email.rate import client_ip
+from onolys_api.email.service import reset_payload
 from onolys_api.errors import ApiError, ErrorResponse
 from onolys_api.jobs.queue import task_name
-from onolys_api.jobs.reset_email import reset_payload
 
 ERRORS = {"default": {"model": ErrorResponse, "description": "Error"}}
 router = APIRouter(prefix="/auth/email", tags=["auth-email"], responses=ERRORS)
@@ -66,26 +65,22 @@ def _verify_failed(exc: Exception, uid_hash: str):
     summary="Email the signed-in user a verification link (unverified tokens allowed)",
     description=(
         "Sends to the account's own address, never one from the request. An already verified "
-        "account gets `202` and no email. `429 rate_limited` after 1 per minute / 5 per hour; "
+        "account gets `202` and no email. "
         "`503 email_unavailable` when the email could not be sent."
     ),
 )
 def send_verification(request: Request, body: VerificationRequest, user: UnverifiedOkUser) -> Empty:
-    service, limiter = request.app.state.auth_email()
+    service = request.app.state.auth_email()
     uid_hash = logs.uid_hash(user.uid)
     try:
         service.require_configured()
         account = service.get_account(user.uid)
-        if account.email_verified:  # no send, no rate consumption
+        if account.email_verified:  # nothing to send
             logs.emit("auth_email", email_kind="verify", uid_hash=uid_hash,
                       outcome="already_verified")  # fmt: skip
             return Empty()
     except Exception as exc:
         _verify_failed(exc, uid_hash)
-    if not limiter.check_verify(user.uid):
-        logs.emit("auth_email", logging.WARNING, email_kind="verify", outcome="rate_limited",
-                  uid_hash=uid_hash)  # fmt: skip
-        raise ApiError.of(429, "rate_limited", "Too many requests.")
     try:
         sent = service.send_verification(user.uid, body.next, account=account)
     except Exception as exc:
@@ -114,21 +109,15 @@ def _send_reset(service, email: str, idempotency_key: str | None = None) -> None
     response_model=Empty,
     summary="Email a password-reset link if the account exists (no auth)",
     description=(
-        "Always `202 {}`: known, unknown, disabled, rate-limited and failed sends are "
+        "Always `202 {}`: known, unknown, disabled and failed sends are "
         "indistinguishable, so account existence cannot be probed."
     ),
 )
 def send_password_reset(request: Request, body: ResetRequest, background: BackgroundTasks) -> Empty:
-    service, limiter = request.app.state.auth_email()
-    ip = client_ip(
-        request.headers.get("x-forwarded-for"), request.app.state.settings.client_ip_trusted_hops
-    )
-    if not limiter.check_reset(body.email, ip):
-        logs.emit("auth_email", logging.WARNING, email_kind="reset", outcome="rate_limited")
-        return Empty()
+    service = request.app.state.auth_email()
     state = request.app.state
     payload = reset_payload(
-        state.settings, body.email, getattr(request.state, "request_id", None), state.clock()
+        body.email, getattr(request.state, "request_id", None)
     )
     queue = getattr(state, "queue", None)
     if queue is not None:  # durable: enqueued before the 202, sent by the worker with a retry

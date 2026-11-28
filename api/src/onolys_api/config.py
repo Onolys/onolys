@@ -97,7 +97,6 @@ class Settings(BaseSettings):
     app_base_url: str = "http://localhost:5173"
     email_from: str = "Onolys <no-reply@onolys.com>"
     resend_api_key: str = ""
-    client_ip_trusted_hops: int = 1  # X-Forwarded-For hops to skip from the right (infra.md)
     uid_hmac_key: str = ""  # keys the `uid_hash` log field (Secret Manager `uid-hmac-key-{env}`)
 
     @field_validator("cors_origins", "extra_presets", mode="before")
@@ -158,8 +157,6 @@ class Settings(BaseSettings):
             )
         if self.env not in LOCAL_ENVS and not self.uid_hmac_key:
             raise ConfigError("UID_HMAC_KEY is required when ENV is staging or prod")
-        if self.client_ip_trusted_hops < 0:
-            raise ConfigError("CLIENT_IP_TRUSTED_HOPS must be >= 0")
         if self.app_base_url:  # unset is allowed: auth-email endpoints then answer 503
             _validate_app_base_url(self.app_base_url, self.env)
         for kind, day in (("EVAL", self.eval_cap_day), ("AI", self.ai_cap_day)):

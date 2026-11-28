@@ -3,8 +3,8 @@
 Task names make enqueue idempotent inside Cloud Tasks' dedup window: `{sid}-validate`,
 `{sid}-transcribe`, `{sid}-poll-{n}`, `{run_id}-run`, `{sid}-delete[-{epoch_s}]`,
 `{sid}-interview-sweep[-{n}]` (`sid` holds the interview id there), `reset-{key}-{n}`
-(password-reset email: `key` is a keyed hash of the address, `n` a 10-minute window, so the name
-never carries the address). A user-visible retry of a
+(password-reset email: `key` is an opaque request key; retries retain the same name,
+which never carries the address). A user-visible retry of a
 step adds `-r{retry}` (validate, transcribe, polls) so Cloud Tasks does not drop it as a repeat.
 The payload carries the request id (never any text); the one exception is `reset-email`, whose
 `email` is the delivery address (Cloud Tasks stores it only until the task is delivered; no log
@@ -47,7 +47,7 @@ class TaskPayload(BaseModel):
     request_id: str | None = None
     retry: int = 0  # the session's `retry_count` when a user-visible retry enqueued it
     email: str | None = None  # `reset-email` only: the delivery address (never logged)
-    key: str | None = None  # `reset-email` only: keyed hash of the address, for the task name
+    key: str | None = None  # `reset-email` only: opaque request key, for the task name
 
 
 def task_name(p: TaskPayload) -> str:

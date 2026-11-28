@@ -30,14 +30,12 @@ from onolys_api.auth.verify import GoogleInvokerVerifier, InvalidToken, TokenVer
 from onolys_api.config import Settings
 from onolys_api.constants import LOCAL_ENVS
 from onolys_api.docs import DESCRIPTION, add_error_responses, make_docs_router
-from onolys_api.email.rate import EmailRateLimiter, RateStore
-from onolys_api.email.service import AuthEmailService
+from onolys_api.email.service import AuthEmailService, make_reset_email_handler
 from onolys_api.errors import ApiError, ErrorDetail, ErrorResponse, error_body
-from onolys_api.factory import build_blobs, build_email_rate_store, build_repo
+from onolys_api.factory import build_blobs, build_repo
 from onolys_api.jobs.delete import make_delete_handler
 from onolys_api.jobs.interview_sweep import make_interview_sweep_handler
 from onolys_api.jobs.queue import build_queue
-from onolys_api.jobs.reset_email import make_reset_email_handler
 from onolys_api.jobs.run import make_run_handler
 from onolys_api.jobs.transcribe import make_poll_handler, make_transcribe_handler
 from onolys_api.jobs.validate import make_validate_handler
@@ -364,7 +362,6 @@ def create_app(
     adapters: Adapters | None = None,
     email_sender: EmailSender | None = None,
     auth_links: AuthLinks | None = None,
-    email_rate_store: RateStore | None = None,
 ) -> FastAPI:
     settings = settings or Settings.from_env()
     logs.configure(settings)
@@ -506,16 +503,15 @@ def create_app(
 
     cached: list = []
 
-    def auth_email() -> tuple[AuthEmailService, EmailRateLimiter]:
+    def auth_email() -> AuthEmailService:
         """Built on first use: the app starts and serves without Resend or Admin SDK set up."""
         if not cached:
-            store = email_rate_store or build_email_rate_store(settings)
             service = AuthEmailService(
                 settings,
                 auth_links or build_auth_links(settings),
                 email_sender or build_email_sender(settings),
             )
-            cached.append((service, EmailRateLimiter(store, settings.uid_hmac_key.encode())))
+            cached.append(service)
         return cached[0]
 
     app.state.auth_email = auth_email

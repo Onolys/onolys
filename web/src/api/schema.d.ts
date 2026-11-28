@@ -34,7 +34,7 @@ export interface paths {
         put?: never;
         /**
          * Email a password-reset link if the account exists (no auth)
-         * @description Always `202 {}`: known, unknown, disabled, rate-limited and failed sends are indistinguishable, so account existence cannot be probed.
+         * @description Always `202 {}`: known, unknown, disabled and failed sends are indistinguishable, so account existence cannot be probed.
          */
         post: operations["sendPasswordResetEmail"];
         delete?: never;
@@ -54,7 +54,7 @@ export interface paths {
         put?: never;
         /**
          * Email the signed-in user a verification link (unverified tokens allowed)
-         * @description Sends to the account's own address, never one from the request. An already verified account gets `202` and no email. `429 rate_limited` after 1 per minute / 5 per hour; `503 email_unavailable` when the email could not be sent.
+         * @description Sends to the account's own address, never one from the request. An already verified account gets `202` and no email. `503 email_unavailable` when the email could not be sent.
          */
         post: operations["sendVerificationEmail"];
         delete?: never;

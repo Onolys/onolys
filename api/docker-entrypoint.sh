@@ -8,4 +8,4 @@ case "${SERVICE_MODE:-api}" in
 esac
 export SERVICE_MODE="${SERVICE_MODE:-api}"
 exec uvicorn --factory onolys_api.app:create_app \
-  --host 0.0.0.0 --port "${PORT:-8080}" --no-access-log --proxy-headers --forwarded-allow-ips='*'
+  --host 0.0.0.0 --port "${PORT:-8080}" --no-access-log

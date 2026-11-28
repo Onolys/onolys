@@ -5,7 +5,6 @@ from pathlib import Path
 
 from onolys_api.config import Settings
 from onolys_api.constants import LOCAL_ENVS
-from onolys_api.email.rate import RateStore
 from onolys_api.repo.base import Repo
 from onolys_api.storage.base import BlobStore
 from onolys_api.storage.local import LocalBlobStore
@@ -42,11 +41,3 @@ def build_repo(settings: Settings, blobs: BlobStore) -> Repo:
     from onolys_api.repo.firestore import FirestoreRepo
 
     return FirestoreRepo(build_db(settings, blobs))
-
-
-def build_email_rate_store(settings: Settings) -> RateStore:
-    """Use Firestore, including its emulator when configured, in every environment."""
-    from onolys_api.email.rate import FirestoreRateStore
-    from onolys_api.repo.firestore import make_firestore_client
-
-    return FirestoreRateStore(make_firestore_client(settings))

@@ -1,4 +1,4 @@
-"""Async/durability fixes (durable reset email, loop-safe transcript upload,
+"""Async/durability fixes (loop-safe transcript upload,
 validate publishes the validated bytes + complete/request_upload race, rejection logs,
 voice relay first frame + lease-guarded checkpoint). Deterministic: fakes and events only."""
 
@@ -7,165 +7,34 @@ import hashlib
 import json
 import logging
 import threading
-from datetime import UTC, datetime
 
 import httpx
 import pytest
 from audio_helpers import StubTools, alice_headers, tiny_wav
 from helpers.auth import emulator_token
 from log_helpers import render
-from test_auth_email_routes import EMAIL, RESET, Env
 from test_voice_relay import Env as VoiceEnv
 from test_voice_relay import connect, expect_close
 from voice_helpers import serve
 
-from onolys_api.adapters.base import AdapterError
 from onolys_api.app import create_app
 from onolys_api.audio import ProbeResult
-from onolys_api.jobs.queue import TaskPayload, task_name
-from onolys_api.jobs.reset_email import make_reset_email_handler, reset_payload
+from onolys_api.jobs.queue import TaskPayload
 from onolys_api.jobs.worker import HandlerSpec, PermanentError, TaskRunner, UploadFailedError
 from onolys_api.repo.firestore import FirestoreRepo
 
 pytestmark = pytest.mark.unit
-NOW = datetime(2026, 11, 24, 12, 0, tzinfo=UTC)
-
-
-class RecordingQueue:
-    def __init__(self, fail=False):
-        self.payloads: list[TaskPayload] = []
-        self.fail = fail
-
-    def enqueue(self, payload, delay_s=0.0):
-        if self.fail:
-            raise RuntimeError("queue down")
-        self.payloads.append(payload)
-
-
-# ---- the reset email is enqueued before the 202, then sent by a worker with a retry ----
-
-
-async def test_reset_is_enqueued_durably_before_the_response(blobs, auth_emulator, repo_factory):
-    env = Env(blobs, auth_emulator, repo_factory=repo_factory)
-    env.app.state.queue = q = RecordingQueue()
-    async with env.client() as c:
-        r = await c.post(RESET, json={"email": EMAIL})
-    assert r.status_code == 202 and r.json() == {}
-    assert env.sender.messages == []  # nothing sent in the request; a worker does it
-    (p,) = q.payloads
-    assert p.kind == "reset-email" and p.email == EMAIL
-    assert "@" not in task_name(p) and "phi" not in task_name(
-        p
-    )  # the name never carries the address
-
-
-def test_same_email_in_one_window_dedupes_and_the_next_window_is_new():
-    from onolys_api.config import Settings
-
-    s = Settings(uid_hmac_key="k")
-    a = reset_payload(s, "a@x.org", None, NOW)
-    assert task_name(a) == task_name(reset_payload(s, "A@x.org ", None, NOW))
-    assert task_name(a) != task_name(reset_payload(s, "b@x.org", None, NOW))
-    later = NOW.replace(hour=13)
-    assert task_name(a) != task_name(reset_payload(s, "a@x.org", None, later))
-
-
-async def test_queue_failure_falls_back_to_in_process_send_with_the_same_response(blobs, auth_emulator, repo_factory):
-    env = Env(blobs, auth_emulator, repo_factory=repo_factory)
-    env.app.state.queue = RecordingQueue(fail=True)
-    async with env.client() as c:
-        r = await c.post(RESET, json={"email": EMAIL})
-    assert r.status_code == 202 and r.json() == {}
-    assert [m["to"] for m in env.sender.messages] == [EMAIL]
-
-
-async def test_fallback_send_uses_the_same_idempotency_key_as_the_task(blobs, auth_emulator, repo_factory):
-    env = Env(blobs, auth_emulator, repo_factory=repo_factory)
-    env.app.state.queue = RecordingQueue(fail=True)
-    env.app.state.clock = lambda: NOW
-    async with env.client() as c:
-        await c.post(RESET, json={"email": EMAIL})
-    want = task_name(reset_payload(env.app.state.settings, EMAIL, None, NOW))
-    assert [m["idempotency_key"] for m in env.sender.messages] == [want]
-
-
-class FlakySender:
-    def __init__(self, failures, code="email_send_failed"):
-        self.failures, self.code, self.messages, self.keys = failures, code, [], []
-
-    def send(self, to, subject, html, text, idempotency_key=None):
-        self.keys.append(idempotency_key)
-        if self.failures:
-            self.failures -= 1
-            raise AdapterError(self.code)
-        self.messages.append(to)
-
-
-def _runner(env):
-    runner = TaskRunner(env.app.state.repo, RecordingQueue())
-    runner.register(
-        "reset-email",
-        HandlerSpec(make_reset_email_handler(lambda: env.app.state.auth_email()), claim=False),
-    )
-    return runner
-
-
-def test_worker_retries_a_transient_failure_once_then_sends(blobs, auth_emulator, repo_factory):
-    sender = FlakySender(1)
-    env = Env(blobs, auth_emulator, sender=sender, repo_factory=repo_factory)
-    runner = _runner(env)
-    p = reset_payload(env.app.state.settings, EMAIL, None, NOW)
-    first = runner.handle(p, 0)
-    assert (first.status_code, first.outcome) == (503, "retry") and sender.messages == []
-    second = runner.handle(p, 1)  # Cloud Tasks' redelivery
-    assert second.status_code == 200 and sender.messages == [EMAIL]
-
-
-def test_retry_reuses_the_task_name_as_idempotency_key(blobs, auth_emulator, repo_factory):
-    sender = FlakySender(1)
-    env = Env(blobs, auth_emulator, sender=sender, repo_factory=repo_factory)
-    runner = _runner(env)
-    p = reset_payload(env.app.state.settings, EMAIL, None, NOW)
-    runner.handle(p, 0)
-    runner.handle(p, 1)
-    assert sender.keys == [task_name(p), task_name(p)]
-    assert EMAIL not in sender.keys[0] and sender.keys[0].startswith("reset-")
-
-
-def test_worker_gives_up_after_the_last_attempt_without_logging_the_address(blobs, caplog, auth_emulator, repo_factory):
-    env = Env(blobs, auth_emulator, sender=FlakySender(5), repo_factory=repo_factory)
-    runner = _runner(env)
-    p = reset_payload(env.app.state.settings, EMAIL, None, NOW)
-    with caplog.at_level(logging.INFO):
-        assert runner.handle(p, 1).status_code == 200  # last attempt: no further retry
-    text = "\n".join(render(r) for r in caplog.records)
-    assert "send_failed" in text and EMAIL not in text and "phi.person" not in text
-
-
-def test_unconfigured_email_is_not_retried(blobs, auth_emulator, repo_factory):
-    env = Env(blobs, auth_emulator, sender=FlakySender(0), repo_factory=repo_factory)
-    runner = TaskRunner(env.app.state.repo, RecordingQueue())
-
-    class Svc:
-        def send_password_reset(self, email, idempotency_key=None):
-            raise AdapterError("email_unconfigured")
-
-    runner.register(
-        "reset-email",
-        HandlerSpec(make_reset_email_handler(lambda: (Svc(), None)), claim=False),
-    )
-    p = reset_payload(env.app.state.settings, EMAIL, None, NOW)
-    assert runner.handle(p, 0).status_code == 200
-
-
-def test_unknown_account_sends_nothing(blobs, auth_emulator, repo_factory):
-    env = Env(blobs, auth_emulator, repo_factory=repo_factory)
-    runner = _runner(env)
-    p = reset_payload(env.app.state.settings, "nobody@example.org", None, NOW)
-    assert runner.handle(p, 0).status_code == 200 and env.sender.messages == []
 
 
 # ---- the transcript upload keeps the event loop free ----
+
+
+class RecordingQueue:
+    def __init__(self):
+        self.payloads: list[TaskPayload] = []
+
+    def enqueue(self, payload, delay_s=0.0):
+        self.payloads.append(payload)
 
 
 class GatedRepo(FirestoreRepo):

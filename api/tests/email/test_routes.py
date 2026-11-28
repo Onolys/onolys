@@ -2,13 +2,12 @@
 
 import json
 import logging
-import uuid
 from unittest.mock import Mock
 
 import httpx
 import pytest
 from firebase_admin import auth
-from helpers.auth import emulator_token
+from helpers.email import BASE, EMAIL, RESET, VERIFY, Env, bearer
 from helpers.settings import settings_from_env
 from log_helpers import render
 from test_auth import bearer as signed_bearer
@@ -16,48 +15,9 @@ from test_auth import bearer as signed_bearer
 from onolys_api.adapters.base import AdapterError
 from onolys_api.app import create_app
 from onolys_api.config import Settings
-from onolys_api.email.rate import FirestoreRateStore
-from onolys_api.email.sender import RecordingSender
+from onolys_api.email.service import RecordingSender
 
 pytestmark = pytest.mark.integration
-
-BASE = "https://onolys-staging-app.web.app"
-EMAIL = "phi.person@example.org"
-VERIFY = "/v1/auth/email/verification"
-RESET = "/v1/auth/email/password-reset"
-
-
-
-def bearer(uid="u1"):
-    return {"Authorization": "Bearer " + emulator_token(uid)}
-
-
-class Env:
-    def __init__(self, blobs, auth_emulator, sender=None, links=None, *, repo_factory):
-        self.sender = sender or RecordingSender()
-        self.links = links or auth_emulator.links
-        settings = Settings(
-            env="test", service_mode="api", auth_project=auth_emulator.project,
-            app_base_url=BASE, uid_hmac_key="k", adapters="stub",
-        )  # fmt: skip
-        repo = repo_factory(blobs)
-        self.app = create_app(
-            settings,
-            repo=repo,
-            blobs=blobs,
-            email_sender=self.sender,
-            auth_links=self.links,
-            email_rate_store=FirestoreRateStore(
-                repo._client, collection=f"email_rate_{uuid.uuid4().hex}"
-            ),
-        )
-
-    def client(self):
-        return httpx.AsyncClient(
-            transport=httpx.ASGITransport(app=self.app, raise_app_exceptions=False),
-            base_url="http://t",
-        )
-
 
 @pytest.fixture
 def env(blobs, auth_emulator, *, repo_factory):
@@ -87,16 +47,16 @@ async def test_reset_sends_reset_mode(env):
     assert m["to"] == EMAIL and f"{BASE}/auth/action?mode=resetPassword" in m["text"]
 
 
-async def test_reset_identical_for_known_unknown_disabled_limited_and_errors(blobs, auth_emulator, *, repo_factory):
+async def test_reset_identical_for_known_repeated_unknown_disabled_and_errors(blobs, auth_emulator, *, repo_factory):
     env = Env(blobs, auth_emulator, repo_factory=repo_factory)
     async with env.client() as c:
         known = await c.post(RESET, json={"email": EMAIL})
-        limited = await c.post(RESET, json={"email": EMAIL})
+        repeated = await c.post(RESET, json={"email": EMAIL})
         unknown = await c.post(RESET, json={"email": "nobody@example.org"})
         disabled = await c.post(RESET, json={"email": "off@example.org"})
-    outs = [known, limited, unknown, disabled]
+    outs = [known, repeated, unknown, disabled]
     assert {(r.status_code, r.text) for r in outs} == {(202, "{}")}
-    assert [m["to"] for m in env.sender.messages] == [EMAIL]  # unknown/disabled/limited: nothing
+    assert [m["to"] for m in env.sender.messages] == [EMAIL, EMAIL]  # unknown/disabled: nothing
 
     links = auth_emulator.links
     links.password_reset = Mock(side_effect=AdapterError("auth_links_failed"))
@@ -136,14 +96,14 @@ async def test_verify_auth_matrix_and_already_verified(env):
     assert len(env.sender.messages) == 1
 
 
-async def test_verify_second_within_minute_429_and_send_failure_503(blobs, auth_emulator, *, repo_factory):
+async def test_verify_repeated_within_minute_sends_and_send_failure_503(blobs, auth_emulator, *, repo_factory):
     env = Env(blobs, auth_emulator, repo_factory=repo_factory)
     async with env.client() as c:
         h = bearer()
         assert (await c.post(VERIFY, json={}, headers=h)).status_code == 202
         r = await c.post(VERIFY, json={}, headers=h)
-    assert r.status_code == 429 and r.json()["details"][0]["code"] == "rate_limited"
-    assert len(env.sender.messages) == 1
+    assert r.status_code == 202 and r.json() == {}
+    assert len(env.sender.messages) == 2
 
     class Down(RecordingSender):
         def send(self, *a):
@@ -163,7 +123,7 @@ async def test_logs_never_contain_email_link_or_code(blobs, caplog, auth_emulato
     with caplog.at_level(logging.DEBUG):
         async with env.client() as c:
             await c.post(VERIFY, json={}, headers=bearer())
-            await c.post(VERIFY, json={}, headers=bearer())  # 429
+            await c.post(VERIFY, json={}, headers=bearer())
             await c.post(RESET, json={"email": EMAIL})
             await c.post(RESET, json={"email": "nobody@example.org"})
     ours = "\n".join(
@@ -203,7 +163,7 @@ async def test_app_serves_without_resend_key_and_verify_503(blobs, auth_emulator
         assert (r.status_code, r.text) == (202, "{}")
 
 
-async def test_already_verified_consumes_no_rate_slot(env, auth_emulator):
+async def test_already_verified_sends_nothing_until_account_becomes_unverified(env, auth_emulator):
     auth.update_user("u1", email_verified=True, app=auth_emulator.app)
     async with env.client() as c:
         h = bearer()
@@ -212,19 +172,7 @@ async def test_already_verified_consumes_no_rate_slot(env, auth_emulator):
         assert env.sender.messages == []
         auth.update_user("u1", email_verified=False, app=auth_emulator.app)
         r = await c.post(VERIFY, json={}, headers=h)
-    assert r.status_code == 202 and len(env.sender.messages) == 1  # not 429
-
-
-async def test_reset_ip_bucket_ignores_spoofed_forwarded_prefix(blobs, auth_emulator, *, repo_factory):
-    env = Env(blobs, auth_emulator, repo_factory=repo_factory)
-    async with env.client() as c:
-        for i in range(20):
-            xff = f"10.0.0.{i}, 203.0.113.9, 130.211.0.1"
-            assert (await c.post(RESET, json={"email": f"x{i}@example.org"},
-                                 headers={"X-Forwarded-For": xff})).status_code == 202  # fmt: skip
-        r = await c.post(RESET, json={"email": EMAIL},
-                         headers={"X-Forwarded-For": "10.9.9.9, 203.0.113.9, 130.211.0.1"})  # fmt: skip
-    assert r.status_code == 202 and env.sender.messages == []  # 21st from the same real IP
+    assert r.status_code == 202 and len(env.sender.messages) == 1
 
 
 @pytest.mark.parametrize("mode", ["worker", "voice"])

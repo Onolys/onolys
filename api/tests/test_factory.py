@@ -87,15 +87,3 @@ def test_repo_is_firestore_with_emulator_or_cloud_env(monkeypatch, env, emulator
     assert isinstance(repo, fs.FirestoreRepo)
     assert repo._client is client and repo._blobs is blobs
     assert seen["settings"] is settings
-
-
-@pytest.mark.parametrize("env", ["test", "local", "staging"])
-@pytest.mark.parametrize("adapters", ["stub", "real"])
-def test_rate_store_always_uses_firestore_client(monkeypatch, env, adapters):
-    from onolys_api.email.rate import FirestoreRateStore
-
-    client = object()
-    monkeypatch.setattr("onolys_api.repo.firestore.make_firestore_client", lambda settings: client)
-    store = factory.build_email_rate_store(Settings(env=env, adapters=adapters))
-    assert isinstance(store, FirestoreRateStore)
-    assert store._client is client

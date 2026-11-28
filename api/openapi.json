@@ -2504,7 +2504,7 @@
     },
     "/v1/auth/email/password-reset": {
       "post": {
-        "description": "Always `202 {}`: known, unknown, disabled, rate-limited and failed sends are indistinguishable, so account existence cannot be probed.",
+        "description": "Always `202 {}`: known, unknown, disabled and failed sends are indistinguishable, so account existence cannot be probed.",
         "operationId": "sendPasswordResetEmail",
         "requestBody": {
           "content": {
@@ -2576,7 +2576,7 @@
     },
     "/v1/auth/email/verification": {
       "post": {
-        "description": "Sends to the account's own address, never one from the request. An already verified account gets `202` and no email. `429 rate_limited` after 1 per minute / 5 per hour; `503 email_unavailable` when the email could not be sent.",
+        "description": "Sends to the account's own address, never one from the request. An already verified account gets `202` and no email. `503 email_unavailable` when the email could not be sent.",
         "operationId": "sendVerificationEmail",
         "requestBody": {
           "content": {

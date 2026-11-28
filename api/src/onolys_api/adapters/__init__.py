@@ -62,8 +62,7 @@ def build_voice_adapter(settings: Settings) -> Voice:
 
 
 def build_email_sender(settings: Settings) -> EmailSender:
-    from onolys_api.adapters.real import ResendEmailSender, UnconfiguredEmailSender
-    from onolys_api.email.sender import RecordingSender
+    from onolys_api.email.service import RecordingSender, ResendEmailSender, UnconfiguredEmailSender
 
     if settings.resend_api_key:
         return ResendEmailSender(settings.resend_api_key, settings.email_from)
@@ -73,6 +72,6 @@ def build_email_sender(settings: Settings) -> EmailSender:
 
 
 def build_auth_links(settings: Settings) -> AuthLinks:
-    from onolys_api.adapters.real import FirebaseAuthLinks
+    from onolys_api.email.service import FirebaseAuthLinks
 
     return FirebaseAuthLinks(settings.auth_project or settings.gcp_project, settings.app_base_url)
