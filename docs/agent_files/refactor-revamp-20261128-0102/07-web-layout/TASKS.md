@@ -25,12 +25,12 @@ Done when: counts recorded; full unit and e2e run green on the starting tree.
 
 ## Task 2 — `routes/` and shell files into `app/`
 What it is / what it means: The app shell and route table become `app/`. PRD R1, R2 first row, T1.
-What changes at a high level: `git mv` the remaining `routes/*`, `App.tsx`, `ErrorBoundary.tsx`, `bootError.ts`, `pageLoadError.ts`, `queryClient.ts` into `src/app/` with the same names; fix imports only.
+What changes at a high level: `git mv` the remaining `routes/*`, `App.tsx`, `ErrorBoundary.tsx`, `bootError.ts`, `queryClient.ts` into `src/app/` with the same names; fix imports only. `pageLoadError` ultimately belongs in `api/errors.ts` with its tests in `tests/api/errors.test.ts` (R5); do not leave feature imports pointing back into `app/`.
 Done when: `tsc` and lint pass; impacted unit tests (still beside source) pass; `src/routes` is gone and the diff is rename plus import edits only.
 
 ## Task 3 — Auth remainder, `protocol/`, `sample.ts`
 What it is / what it means: Place the leftover files by owner (D6, D3, O2). PRD R2, T2.
-What changes at a high level: `auth/useApiClient.ts` to `api/`, `auth/createAuthService.ts` to `app/` (no `features/auth`); `protocol/{miti-items.ts,rating.schema.json}` to `features/rating/` and reword the `api/types.ts` comment; `mocks/fixtures/sample.ts` (and its `Turn` type) to `features/report/sample.ts`, repointing the mock files that import it. `mocks/` otherwise unchanged.
+What changes at a high level: Place the shared `pageLoadError` predicate in `api/errors.ts` and merge its tests into the mirrored API error tests, so its five feature consumers satisfy R5. `auth/useApiClient.ts` to `api/`, `auth/createAuthService.ts` to `app/` (no `features/auth`); `protocol/{miti-items.ts,rating.schema.json}` to `features/rating/` and reword the `api/types.ts` comment; `mocks/fixtures/sample.ts` (and its `Turn` type) to `features/report/sample.ts`, repointing the mock files that import it. `mocks/` otherwise unchanged.
 Done when: `tsc`, lint and impacted tests pass; `src/auth`, `src/protocol` gone; `src/mocks` has no `sample.ts`; `SampleReportPage` renders from `features/report`.
 
 ## Task 4 — Test config, helpers, `tests/{app,api}`, deletions
@@ -55,7 +55,7 @@ Done when: e2e (mock mode) full and `@smoke` subset green with counts equal to T
 
 ## Task 8 — `constants.ts` / `ROUTES` sweep, READMEs, final acceptance
 What it is / what it means: One home for fixed values and all URL paths, then prove the PRD. PRD R4, R5, O1, T7, Acceptance Criteria.
-What changes at a high level: Create `src/constants.ts` with Firestore collection `session_status`, trusted app hosts (from 02), retry/stale/poll numbers, default contact address and `ROUTES` holding all web URL paths; replace scattered literals (list the real route table first and adjust the grep); `config.ts` stays the only `import.meta.env` reader; state names stay schema types. Update `web/` READMEs to the new layout. Verify the dependency rule (R5) by review. Run the full web gate.
+What changes at a high level: Create `src/constants.ts` with Firestore collection `session_status`, trusted app hosts (from 02), retry/stale/poll numbers, default contact address and `ROUTES` holding all web URL paths; replace scattered literals (list the real route table first and adjust the grep); `config.ts` stays the only `import.meta.env` reader; until 08 removes mocks, keep temporary `enableMocking` there with the direct env guard beside its dynamic import so production builds omit the mock chunk; state names stay schema types. Update `web/` READMEs to the new layout. Verify the dependency rule (R5) by review. Run the full web gate.
 Done when: the `git grep` for route path strings in `web/src` hits only `constants.ts` and api request paths; `typecheck`, `lint`, `test`, `build`, `check:api` green; `schema.d.ts`/`report.d.ts` unchanged by 07 commits; unit count matches Task 4; e2e and smoke green; `git diff -M` shows renames plus import edits and no `className` diffs (no pixel-compare script); listed old folders and files absent, `src/mocks` still present.
 
 Owner-only: none (PRD Manual steps: none). Deferred to 09 (agent step): the `app-staging` site mapping in `web/.firebaserc`.

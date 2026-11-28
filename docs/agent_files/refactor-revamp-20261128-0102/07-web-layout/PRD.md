@@ -26,8 +26,8 @@ Repo/branch: Onolys/onolys / `refactor/revamp` · Depends on: 02 (hard: `compone
 **R1 Target tree.**
 ```
 web/src/  main.tsx  constants.ts  config.ts  styles/index.css
-  app/       App ErrorBoundary routes Layout Footer RouteError routeTitle placeholders bootError pageLoadError queryClient createAuthService
-  api/       client useApiClient errors types buildInfo firestoreListener statusListener schema.d.ts report.d.ts
+  app/       App ErrorBoundary routes Layout Footer RouteError routeTitle placeholders bootError queryClient createAuthService
+  api/       client useApiClient errors (including pageLoadError) types buildInfo firestoreListener statusListener schema.d.ts report.d.ts
   features/  dashboard interview legal rating report session settings speakers upload usage
   mocks/     unchanged (08 deletes)
 web/tests/   (mirrors src: app/ api/ features/<x>/)  helpers/  e2e/  flows/ (temporary, 08 deletes)
@@ -35,7 +35,8 @@ web/tests/   (mirrors src: app/ api/ features/<x>/)  helpers/  e2e/  flows/ (tem
 **R2 Mapping (today -> new).**
 | Today | New |
 |---|---|
-| `routes/*` (not the files 02 moved), `App.tsx`, `ErrorBoundary.tsx`, `bootError.ts`, `pageLoadError.ts`, `queryClient.ts` | `app/` same names |
+| `routes/*` (not the files 02 moved), `App.tsx`, `ErrorBoundary.tsx`, `bootError.ts`, `queryClient.ts` | `app/` same names |
+| `pageLoadError.ts` | `api/errors.ts` named export; its tests join `tests/api/errors.test.ts` (R5: features consume this predicate) |
 | `auth/useApiClient.ts` (what 02 leaves) | `api/useApiClient.ts` (D6) |
 | `auth/createAuthService.ts` (what 02 leaves) | `app/createAuthService.ts` (D6) |
 | `protocol/{miti-items.ts,rating.schema.json}` | `features/rating/` (only rating imports them; `api/types.ts` comment reworded) |
@@ -48,8 +49,8 @@ web/tests/   (mirrors src: app/ api/ features/<x>/)  helpers/  e2e/  flows/ (tem
 | `__fuzz_review__/` (remaining `api-lib.property.test.ts`, 414 lines), `nightly/fast-check.ts` | deleted by 07 (one-off review harnesses; rules 16/17; audit #3, [RESOLVED 2026-11-28: owner rule 17]); 02 already deleted `__fuzz_review__/auth.property.test.ts`, `stryker.conf.json`, `@stryker-mutator/*` devDeps, the `NIGHTLY_MUTATION` include and the nightly mutation step |
 | `e2e_review/*` (specs, helpers, fixtures, 2 configs, README) | `tests/e2e/*` (still mock mode; D4) |
 **R3 Test config.** `vite.config.ts`: `test.include tests/**/*.test.{ts,tsx}`, exclude `tests/e2e/**`, `setupFiles tests/helpers/setup.ts`, alias `@` -> `src` (tests import `@/features/...`; `tsconfig` `paths` + `include` add `tests`; D1); FLAKY and `NIGHTLY_PROPERTIES` include globs removed with the deleted harnesses (02 removed `NIGHTLY_MUTATION`); `eslint.config.js` e2e glob repointed (the `mockServiceWorker.js` ignore stays until 08). Playwright configs, `package.json` e2e scripts, `ci.yml` / `nightly.yml` artifact paths repointed (`tests/e2e/*`); the remaining fuzz campaign removed from `nightly.yml` (02 removed the mutation one). The finding-id grep in `playwright.smoke.config.cjs` is replaced by a `@smoke` title tag; finding/task ids are dropped from spec and test titles.
-**R4 Constants.** `src/constants.ts`: values with no env dependence - Firestore collection name `session_status`, trusted app hosts (from 02), retry/stale/poll numbers, all web URL paths (`ROUTES`; no path string anywhere else), default contact address. `config.ts` stays the only reader of `import.meta.env`. State names stay schema types (O1).
-**R5 Dependency rule.** `features/*` may import `api/`, `constants.ts`, `config.ts`, `@onolys/common`; `app/` imports features; features never import `app/` or each other except through a named export of the owning feature. Enforced by review, not a new CI check.
+**R4 Constants.** `src/constants.ts`: values with no env dependence - Firestore collection name `session_status`, trusted app hosts (from 02), retry/stale/poll numbers, all web URL paths (`ROUTES`; no path string anywhere else), default contact address. `config.ts` stays the only reader of `import.meta.env`. Until 08 removes mocks, `config.ts` also owns `enableMocking`: keep the direct `VITE_USE_MOCKS` guard beside the dynamic mock import so production builds omit the mock chunk. State names stay schema types (O1).
+**R5 Dependency rule.** The shared page-read recovery predicate `pageLoadError` belongs in `api/errors.ts`, with mirrored API error tests, rather than `app/`; five feature consumers need it. `features/*` may import `api/`, `constants.ts`, `config.ts`, `@onolys/common`; `app/` imports features; features never import `app/` or each other except through a named export of the owning feature. Enforced by review, not a new CI check.
 
 ## Architecture
 ```
@@ -62,7 +63,7 @@ tests/  mirrors src/ ; helpers/ (setup, renderApp, csp) ; e2e/ (Playwright, .cjs
 |---|---|---|
 | T0 | Baseline: unit and e2e pass counts (no screenshot baseline: [RESOLVED 2026-11-28: owner rule 17], a pure move is gated by typecheck + test count + e2e smoke; Playwright `toHaveScreenshot` is the vendor option if a visual check is ever wanted) | counts recorded in the task log, plus the number of tests in the files T3 deletes |
 | T1 | `routes/` + shell files -> `app/` | tsc, tests |
-| T2 | `auth/useApiClient` -> `api/`, `auth/createAuthService` -> `app/`; `protocol/` -> `features/rating/`; `sample.ts` -> `features/report/` | tsc, tests |
+| T2 | `pageLoadError` -> `api/errors.ts` (R5); `auth/useApiClient` -> `api/`, `auth/createAuthService` -> `app/`; `protocol/` -> `features/rating/`; `sample.ts` -> `features/report/` | tsc, tests |
 | T3 | Test config + `tests/helpers` (setup, renderApp, csp) + `tests/{app,api}` moves | `vitest run` count equals T0 minus the deleted tests (recorded in T0) |
 | T4-T5 | `tests/features/*` moves + `tests/flows/` (two commits) | count unchanged from T3 |
 | T6 | `e2e_review` -> `tests/e2e` (still mock mode): configs, scripts, eslint, CI paths, README, `@smoke` tags, ids out of titles | e2e smoke green |
