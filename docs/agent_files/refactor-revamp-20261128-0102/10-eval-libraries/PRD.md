@@ -105,7 +105,7 @@ onolys-api (tag): data, auth, tasks, transcription (leaf features)   onolys-engi
 3. [RESOLVED 2026-11-28: owner rule] One small eval run per evaluation id after deploy (live LLM/STT): the agent triggers it through the eval API with its own cloud credentials (agents do cloud actions); the owner only if a human sign-in is required.
 
 ## Risks / Open Questions
-- [RESOLVED: no copies; 06 provides leaf modules] O1: 06 makes `data`, `auth`, `tasks`, `transcription` leaf (no import of routes/sessions/pipeline), accept explicit settings/clients, expose separately named ownerless functions, and ship an in-process queue stub (06 R2b). P4 starts by confirming 06 T10's ruff `banned-api` leaf rules (extending 04's boundary config) exist at the `engine-v1` tag (no separate import-graph check here); if the leaf rule does not hold, fix the api, do not copy.
+- [RESOLVED: no copies; 06 provides leaf modules] O1: 06 makes `data`, `auth`, `tasks`, `transcription` leaf (no import of routes/sessions/pipeline), accept explicit settings/clients, expose separately named ownerless functions, and ship an in-process queue stub (06 R2b). P4 starts by confirming 06 T10's import-linter leaf contracts (extending 04's boundary config) exist at the `engine-v1` tag (no separate import-graph check here); if the leaf rule does not hold, fix the api, do not copy.
 - [RESOLVED: `engine-v0` then `engine-v1`] O2: eval starts on `engine-v0` (created by 03); `engine-v1` is created by 06 (T10) after it merges, for P4.
 - [RESOLVED: yes] O3: delete all old eval run data; no old-run rendering.
 - [RESOLVED: second service] O4: worker is a second Cloud Run service from the same eval image.
@@ -119,7 +119,7 @@ onolys-api (tag): data, auth, tasks, transcription (leaf features)   onolys-engi
 - Risk: a refactor silently shifts a number. Mitigation: before P2, capture today's `overview/deep-dive/analysis/lines` payloads on all 14 `fixtures/compare` scenarios as snapshots with a snapshot library (e.g. `syrupy`, `--snapshot-update`; https://github.com/syrupy-project/syrupy, not fetched) rather than a hand-built golden harness; P2 must match exactly, P3 must match value-for-value through the new reports.
 - Risk: converter output drifts. Mitigation: pre-refactor characterization: run old English converters on each test sample and commit outputs; new classes must be byte-identical.
 - Risk: P4 stalls waiting on 04-06. Mitigation: P1-P3 are independent and deployable.
-- Risk: api tag drags api dependencies (FastAPI, Firestore, ffmpeg tooling) into the eval image. Mitigation: only leaf imports; ruff `banned-api` bans every other `onolys_api` module (no custom guard test; rule 17).
+- Risk: api tag drags api dependencies (FastAPI, Firestore, ffmpeg tooling) into the eval image. Mitigation: only leaf imports; an import-linter `forbidden` contract bans every other `onolys_api` module (no custom guard test; rule 17).
 
 ## Acceptance Criteria
 - P1: all remaining (English) converters subclass `Converter`; `midas-es`, `phac-fr` and non-English converters are gone; outputs byte-identical to the pre-refactor characterization set; `publicsets.py` and per-module `HEADER`/`build_manifest` gone; each subclass is small (target <= 100 lines except PDF).

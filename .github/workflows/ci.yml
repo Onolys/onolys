@@ -152,6 +152,8 @@ jobs:
         timeout-minutes: 2
       - run: uv sync --frozen --package onolys-api
       - run: uv run --no-sync --package onolys-api ruff check api
+      - name: engine boundary (api imports only the public surface)
+        run: uv run --no-sync --package onolys-api lint-imports api/pyproject.toml
       - name: pytest without the emulator (xdist, coverage data)
         run: |
           mkdir -p cov-data

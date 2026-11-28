@@ -34,6 +34,7 @@ dev = [
     "pytest-asyncio>=0.23",
     "pytest-cov>=5",
     "ruff>=0.6",
+    "import-linter>=2.0",
     "httpx>=0.27",
     "pytest-xdist>=3.6",
     "hypothesis>=6",
@@ -52,38 +53,20 @@ line-length = 100
 target-version = "py312"
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "UP", "B", "TID251"]
+select = ["E", "F", "I", "UP", "B"]
 
 # Engine boundary: the API imports only `from onolys_engine import ...`, never a submodule.
-# ruff matches exact names (no wildcard), so every engine submodule is listed. Add a name here when
-# the engine gains a submodule. Inside engine/ there is no such rule (it has its own ruff config).
-[tool.ruff.lint.flake8-tidy-imports.banned-api]
-"onolys_engine.config".msg = "Import from `onolys_engine` only; submodules are engine-private."
-"onolys_engine.constants".msg = "Import from `onolys_engine` only; submodules are engine-private."
-"onolys_engine.context".msg = "Import from `onolys_engine` only; submodules are engine-private."
-"onolys_engine.engine".msg = "Import from `onolys_engine` only; submodules are engine-private."
-"onolys_engine.errors".msg = "Import from `onolys_engine` only; submodules are engine-private."
-"onolys_engine.evaluations".msg = "Import from `onolys_engine` only; submodules are engine-private."
-"onolys_engine.llm".msg = "Import from `onolys_engine` only; submodules are engine-private."
-"onolys_engine.logging".msg = "Import from `onolys_engine` only; submodules are engine-private."
-"onolys_engine.models".msg = "Import from `onolys_engine` only; submodules are engine-private."
-"onolys_engine.presets".msg = "Import from `onolys_engine` only; submodules are engine-private."
-"onolys_engine.protocols".msg = "Import from `onolys_engine` only; submodules are engine-private."
-"onolys_engine.public".msg = "Import from `onolys_engine` only; submodules are engine-private."
-"onolys_engine.registry".msg = "Import from `onolys_engine` only; submodules are engine-private."
-"onolys_engine.retry".msg = "Import from `onolys_engine` only; submodules are engine-private."
-"onolys_engine.runner".msg = "Import from `onolys_engine` only; submodules are engine-private."
-"onolys_engine.safe_log".msg = "Import from `onolys_engine` only; submodules are engine-private."
-"onolys_engine.scoring".msg = "Import from `onolys_engine` only; submodules are engine-private."
-"onolys_engine.spans".msg = "Import from `onolys_engine` only; submodules are engine-private."
-"onolys_engine.state".msg = "Import from `onolys_engine` only; submodules are engine-private."
-"onolys_engine.steps".msg = "Import from `onolys_engine` only; submodules are engine-private."
-"onolys_engine.text_limits".msg = "Import from `onolys_engine` only; submodules are engine-private."
-"onolys_engine.tools".msg = "Import from `onolys_engine` only; submodules are engine-private."
-"onolys_engine.transcript".msg = "Import from `onolys_engine` only; submodules are engine-private."
-"onolys_engine.transcript_v1".msg = "Import from `onolys_engine` only; submodules are engine-private."
-"onolys_engine.validate".msg = "Import from `onolys_engine` only; submodules are engine-private."
-"onolys_engine.validated_run".msg = "Import from `onolys_engine` only; submodules are engine-private."
+# Enforced by import-linter (`lint-imports --config api/pyproject.toml`), see below.
+[tool.importlinter]
+root_packages = ["onolys_api", "onolys_engine"]
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "api imports only the onolys_engine public surface"
+type = "forbidden"
+source_modules = ["onolys_api"]
+forbidden_modules = ["onolys_engine.**"]
+allow_indirect_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
