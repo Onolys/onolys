@@ -154,3 +154,13 @@ def test_make_client_live_checks_api_keys_but_replay_modes_do_not(monkeypatch, t
     monkeypatch.delenv("MY_KEY")
     make_client(LLMConfig(llm_mode="stub", routes=routes))
     make_client(LLMConfig(llm_mode="fixture", fixture_dir=str(tmp_path), routes=routes))
+
+
+async def test_make_client_forwards_fixture_reply_callback():
+    request = req("synthetic request")
+    made = make_client(
+        LLMConfig(llm_mode="stub"), replies=lambda received: {"answer": received.messages[-1].content}
+    )
+    assert isinstance(made, FixtureClient)
+    assert (await made.send(request)).parsed == Out(answer="synthetic request")
+    assert made.received == [request]

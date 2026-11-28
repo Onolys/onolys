@@ -8,12 +8,12 @@ import logging
 import pytest
 import test_run
 import test_worker
+from helpers.providers import RecordingEvaluation
 from log_helpers import render
 from test_run import CARD
 from test_worker import SID, payload, runner_with
 
 from onolys_api import logs
-from onolys_api.adapters import FakeEvaluation
 from onolys_api.config import Settings
 from onolys_api.jobs.queue import TaskPayload
 from onolys_api.jobs.worker import PermanentError, RetryableError
@@ -150,7 +150,7 @@ def test_unexpected_exception_logs_class_name_only(repo, caplog):
     assert "SENTINEL-EXC-MESSAGE" not in caplog.text
 
 
-class ExplodingEval(FakeEvaluation):
+class ExplodingEval(RecordingEvaluation):
     async def run(self, *a, **kw):
         raise ValueError("SENTINEL-EVAL-MESSAGE")
 

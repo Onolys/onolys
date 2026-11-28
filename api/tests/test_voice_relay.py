@@ -11,7 +11,6 @@ from leak_helpers import find_leaks
 from starlette.websockets import WebSocketDisconnect, WebSocketState
 from voice_helpers import ManualClock, serve
 
-from onolys_api.adapters.fake import FakeVoice
 from onolys_api.app import create_app
 from onolys_api.config import Settings
 from onolys_api.jobs.interviews import settle_interview
@@ -52,7 +51,7 @@ class Env:
     def __init__(self, tmp_path, voice=None, *, repo_factory, **settings):
         self.repo = repo_factory(LocalBlobStore(tmp_path / "b"))
         self.clock = ManualClock(T0)
-        self.voice = voice or FakeVoice(FixtureVoice([AudioOut(TONE), TurnComplete()]))
+        self.voice = voice or FixtureVoice([AudioOut(TONE), TurnComplete()])
         self.app = create_app(_settings(**settings), repo=self.repo)
         self.app.state.voice_adapter = self.voice
         self.app.state.voice_clock = self.clock
@@ -236,7 +235,7 @@ async def test_warn_at_480_and_time_up_at_600_ends_the_interview(tmp_path, *, re
         await expect_close(c, 1000)
     d = env.doc()
     assert d.state == "ended" and d.duration_s == 600.0 and d.ended_at is not None
-    assert env.voice._inner.sessions[0].close_calls >= 1  # upstream closed with the interview
+    assert env.voice.sessions[0].close_calls >= 1  # upstream closed with the interview
 
 
 async def test_client_end_records_duration_and_settles(tmp_path, *, repo_factory):
@@ -382,7 +381,7 @@ async def test_upstream_that_closes_right_after_every_open_gives_up_with_error(
     import onolys_api.voice.relay as relay
 
     monkeypatch.setattr(relay, "REOPEN_BACKOFF_S", 0.0)
-    voice = FakeVoice(FixtureVoice([Closed("boom")]))
+    voice = FixtureVoice([Closed("boom")])
     env = Env(tmp_path, voice=voice, repo_factory=repo_factory)
     env.interview()
     async with serve(env.app) as base:
@@ -399,7 +398,7 @@ async def test_reopen_backs_off_between_fruitless_reopens(tmp_path, monkeypatch,
     import onolys_api.voice.relay as relay
 
     monkeypatch.setattr(relay, "REOPEN_BACKOFF_S", 0.15)
-    voice = FakeVoice(FixtureVoice([Closed("boom")]))
+    voice = FixtureVoice([Closed("boom")])
     env = Env(tmp_path, voice=voice, repo_factory=repo_factory)
     env.interview()
     async with serve(env.app) as base:
@@ -530,7 +529,7 @@ async def test_rest_end_while_socket_live_closes_socket_and_charges_long_intervi
         msgs = await c.drain_json(0.15)
         assert {"type": "error", "code": "interview_not_live"} in msgs
         await expect_close(c, 4409)
-    assert env.voice._inner.sessions[0].close_calls >= 1
+    assert env.voice.sessions[0].close_calls >= 1
     assert env.doc().duration_s == 40.0  # the relay did not rewrite a settled interview
 
 

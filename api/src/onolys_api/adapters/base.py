@@ -2,7 +2,7 @@
 
 `Stt` is the provider-neutral engine `SttAdapter` (`start`/`poll`); `Evaluation` wraps
 the configured engine (one call runs the whole `running` phase, asyncio inside). There are no
-per-stage adapters. Fake implementations live in `fake.py`; real ones live in `real.py`.
+per-stage adapters. Real evaluation always runs the engine; stub mode injects fixture clients.
 """
 
 from dataclasses import dataclass

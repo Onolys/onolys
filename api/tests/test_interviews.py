@@ -7,7 +7,6 @@ import pytest
 from onolys_engine import ConfigError
 
 from onolys_api.adapters import Adapters, build_adapters
-from onolys_api.adapters.fake import FakeVoice
 from onolys_api.app import create_app
 from onolys_api.config import Settings
 from onolys_api.jobs import caps
@@ -15,6 +14,7 @@ from onolys_api.jobs.interviews import settle_interview
 from onolys_api.repo.firestore import FirestoreRepo
 from onolys_api.repo.models import InterviewDoc
 from onolys_api.storage.local import LocalBlobStore
+from onolys_api.voice.fixture import FixtureVoice
 
 pytestmark = pytest.mark.unit
 A = {"Authorization": "Bearer test:alice"}
@@ -258,10 +258,10 @@ def test_refund_hits_the_reservation_day_after_rollover(repo):
 
 
 def test_adapters_wiring_stub_and_real():
-    assert isinstance(build_adapters(Settings(env="test", adapters="stub")).voice, FakeVoice)
+    assert isinstance(build_adapters(Settings(env="test", adapters="stub")).voice, FixtureVoice)
     real = build_adapters(Settings(env="test", adapters="real"))
     assert type(real.voice).__name__ == "RealVoice"
-    assert isinstance(Adapters(stt=None, evaluation=None).voice, FakeVoice)
+    assert isinstance(Adapters(stt=None, evaluation=None).voice, FixtureVoice)
 
 
 async def test_real_voice_registry_routes_by_provider_and_rejects_unknown():
@@ -277,10 +277,10 @@ async def test_real_voice_registry_routes_by_provider_and_rejects_unknown():
         await rv.open(VoiceParams(provider="other", model="m", voice="Kore"))
 
 
-async def test_fake_voice_records_open():
+async def test_fixture_voice_records_open():
     from onolys_api.voice import VoiceParams
 
-    fv = FakeVoice()
+    fv = FixtureVoice()
     sess = await fv.open(VoiceParams(provider="anything", model="m", voice="Kore"))
     await sess.close()
     assert [p.voice for p in fv.opened] == ["Kore"]

@@ -137,7 +137,7 @@ async def test_client_gone_before_ready_closes_upstream_and_marks_disconnected(
         await c.ws.close()
     d = env.doc()
     assert d.state == "live" and d.disconnected_at is not None  # re-attach still possible
-    assert env.voice._inner.sessions[0].close_calls >= 1
+    assert env.voice.sessions[0].close_calls >= 1
     assert env.app.state.voice_connections == {}
 
 
@@ -287,5 +287,5 @@ async def test_unexpected_error_in_a_pump_task_surfaces_internal_error(tmp_path,
         msgs = await c.drain_json(0.15)
         assert {"type": "error", "code": "internal_error"} in msgs
         await expect_close(c, 1011)
-    assert env.voice._inner.sessions[0].close_calls >= 1
+    assert env.voice.sessions[0].close_calls >= 1
     assert env.app.state.voice_connections == {}

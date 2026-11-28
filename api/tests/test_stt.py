@@ -156,3 +156,14 @@ def test_engine_uses_shared_v1_model_and_default_language():
     assert Transcript is Transcript
     assert TranscriptTurn is TranscriptTurn
     assert Transcript(turns=[]).language == "en"
+
+
+async def test_default_fixture_operations_keep_their_own_failure_hint():
+    stt = FixtureStt()
+    audio = AudioRef(uri="fixture://synthetic", mime="audio/flac")
+    normal = await stt.start(audio, SttParams(provider="fixture", model="fixture"))
+    empty = await stt.start(audio, SttParams(
+        provider="fixture", model="fixture", options={"stub_hint": "no_speech"}
+    ))
+    assert (await stt.poll(normal)).transcript.turns
+    assert (await stt.poll(empty)).transcript.turns == []

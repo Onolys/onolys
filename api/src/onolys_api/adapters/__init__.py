@@ -19,18 +19,16 @@ from onolys_api.adapters.base import (
 from onolys_api.adapters.fake import (
     FakeAuthLinks,
     FakeEmailSender,
-    FakeEvaluation,
-    FakeStt,
-    FakeVoice,
 )
 from onolys_api.config import Settings
 from onolys_api.transcription.fixture import FixtureStt
+from onolys_api.voice.fixture import FixtureVoice
 
 __all__ = [
     "AuthLinks", "FakeAuthLinks", "build_auth_links",
     "EmailSender", "FakeEmailSender", "build_email_sender",
-    "AdapterError", "Adapters", "Evaluation", "EvaluationOutput", "FakeEvaluation", "FakeStt",
-    "FakeVoice", "FixtureStt", "ProgressCb", "Stage", "StageStatus", "Stt", "Voice",
+    "AdapterError", "Adapters", "Evaluation", "EvaluationOutput",
+    "FixtureStt", "ProgressCb", "Stage", "StageStatus", "Stt", "Voice",
     "build_adapters",
     "build_voice_adapter",
 ]  # fmt: skip
@@ -40,7 +38,7 @@ __all__ = [
 class Adapters:
     stt: Stt
     evaluation: Evaluation
-    voice: Voice = field(default_factory=FakeVoice)
+    voice: Voice = field(default_factory=FixtureVoice)
 
 
 def build_adapters(
@@ -49,23 +47,19 @@ def build_adapters(
     stt_registry: Mapping[str, Callable[[], Any]] | None = None,
     llm_factory: Callable[[str | None], Any] | None = None,
 ) -> Adapters:
-    """`ADAPTERS=stub` -> fakes; `real` -> the real engine adapters. The keyword hooks (a provider
-    registry, an LLM client factory) let tests run the real wiring with fixture STT/LLM."""
-    if settings.adapters == "stub":
-        return Adapters(stt=FakeStt(), evaluation=FakeEvaluation(), voice=FakeVoice())
+    """Select provider clients; stub mode runs the same engine with fixture inference."""
     from onolys_api.adapters.real import RealEvaluation, RealStt, RealVoice
 
-    evaluation = (
-        RealEvaluation(settings, llm_factory=llm_factory)
-        if llm_factory else RealEvaluation(settings)
-    )
+    if settings.adapters == "stub":
+        return Adapters(stt=FixtureStt(), evaluation=RealEvaluation(settings), voice=FixtureVoice())
+    evaluation = RealEvaluation(settings, llm_factory=llm_factory)
     return Adapters(stt=RealStt(stt_registry), evaluation=evaluation, voice=RealVoice())
 
 
 def build_voice_adapter(settings: Settings) -> Voice:
     """The voice service needs only `Voice` (no STT or evaluation wiring)."""
     if settings.adapters == "stub":
-        return FakeVoice()
+        return FixtureVoice()
     from onolys_api.adapters.real import RealVoice
 
     return RealVoice()

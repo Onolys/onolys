@@ -125,6 +125,7 @@ class RealEvaluation:
         *,
         llm_factory: Callable[[str | None], Any] | None = None,
     ) -> None:
+        self._stub = settings is not None and settings.adapters == "stub" and llm_factory is None
         self._llm_factory = llm_factory or _llm_from_preset
 
     async def run(
@@ -140,7 +141,12 @@ class RealEvaluation:
             deadline = min(deadline, ctx.deadline)
         if ctx.metrics is None:
             ctx.metrics = MetricsCollector()
-        llm = self._llm_factory(params.get("preset"))
+        if self._stub:
+            from onolys_api.adapters.fixtures import fixture_client
+
+            llm = fixture_client(params.get("preset"), params.get("stub_hint", "ok"))
+        else:
+            llm = self._llm_factory(params.get("preset"))
         request = RunRequest(
             transcript=transcript,
             speaker_map=dict(speaker_map),

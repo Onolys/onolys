@@ -9,10 +9,10 @@ import httpx
 import pytest
 from audio_helpers import A
 
-from onolys_api.adapters import FakeStt
 from onolys_api.app import create_app
 from onolys_api.audio import canonical_audio_ref
 from onolys_api.transcription import SttParams
+from onolys_api.transcription.fixture import FixtureStt
 
 pytestmark = [
     pytest.mark.integration,
@@ -79,6 +79,6 @@ async def test_real_ffmpeg_transcode_to_16k_mono_flac_and_stt_gets_audioref(
     assert ref.mime == "audio/flac" and ref.duration_ms == rec.duration_ms
     assert ref.local_path_fn is not None and ref.local_path_fn().read_bytes()[:4] == b"fLaC"
 
-    stt = FakeStt()
+    stt = FixtureStt()
     handle = await stt.start(ref, SttParams(provider="fake", model="fake"))
     assert handle and stt.started[0][0].uri == ref.uri

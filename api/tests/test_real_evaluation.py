@@ -26,7 +26,6 @@ PARAMS = {
     "n_runs": 3,
     "preset": "default",
     "code_version": "abc123",
-    "stub_title": "ignored",
 }
 SPEAKERS = {"subject": "A"}
 

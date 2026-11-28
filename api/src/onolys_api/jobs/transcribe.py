@@ -28,6 +28,7 @@ from onolys_engine import Transcript
 
 from onolys_api import logs
 from onolys_api.adapters.base import AdapterError, Stt
+from onolys_api.adapters.fixtures import stub_hint
 from onolys_api.audio import canonical_audio_ref
 from onolys_api.config import Settings
 from onolys_api.jobs.alive import ensure_active
@@ -165,7 +166,10 @@ def make_transcribe_handler(
                 provider=session.stt.provider,
                 model=session.stt.model,
                 language=session.stt.language or session.language,
-                options={"stub_title": session.title},  # real adapters ignore it
+                options=(
+                    {"stub_hint": stub_hint(session.title)}
+                    if settings is not None and settings.adapters == "stub" else {}
+                ),
             )
             try:
                 handle = _run(stt.start(audio, params))

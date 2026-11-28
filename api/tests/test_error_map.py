@@ -15,6 +15,7 @@ from google.api_core.exceptions import (
     TooManyRequests,
     Unauthenticated,
 )
+from helpers.providers import RecordingEvaluation
 from onolys_engine import (
     AllRunsFailed,
     ConfigError,
@@ -33,7 +34,7 @@ from test_logging import failed
 from test_run import swap_eval
 from test_worker import SID, payload, runner_with
 
-from onolys_api.adapters import AdapterError, FakeEvaluation
+from onolys_api.adapters import AdapterError
 from onolys_api.adapters.error_map import KIND_BY_CODE, PUBLIC_MESSAGES, classify, to_public
 from onolys_api.errors import ERROR_CODES
 from onolys_api.jobs.worker import MAX_ATTEMPTS, RetryableError
@@ -206,7 +207,7 @@ def test_wrapper_records_code_and_one_failed_line(repo, caplog, make, stage, att
     ids=["input", "all_runs", "llm", "bad_output", "code_pass", "deadline"],
 )
 async def test_stubbed_engine_failure_maps_through_run_and_status_body(env, caplog, make, code):
-    class Boom(FakeEvaluation):
+    class Boom(RecordingEvaluation):
         async def run(self, *a, **kw):
             raise make()
 

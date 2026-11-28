@@ -10,11 +10,11 @@ import logging
 
 import pytest
 import test_run
+from helpers.providers import RecordingEvaluation
 from log_helpers import render
 from onolys_engine import Transcript, TranscriptTurn
 from test_run import BigEval, Env, swap_eval
 
-from onolys_api.adapters import FakeEvaluation
 from onolys_api.jobs.delete import delete_session_data
 from onolys_api.repo.base import NotFoundError
 
@@ -265,7 +265,7 @@ async def test_delete_mid_run_releases_once_and_usage_counters_stay(env):
     calls = count_releases(env)
     holder: dict = {}
 
-    class DeletesItself(FakeEvaluation):
+    class DeletesItself(RecordingEvaluation):
         async def run(self, *a, **kw):
             # the user deletes while the evaluation is in flight (the write-after-delete race
             # is deferred; only the cap slot is accounted for)
@@ -284,7 +284,7 @@ async def test_delete_mid_run_leaves_no_blobs_or_docs_behind(env):
     """The run finishes after the DELETE: its artifacts/report must not reappear (privacy)."""
     holder: dict = {}
 
-    class DeletesItself(FakeEvaluation):
+    class DeletesItself(RecordingEvaluation):
         async def run(self, *a, **kw):
             out = await super().run(*a, **kw)  # all progress callbacks are done
             delete_session_data(env.repo, env.blobs, env.uid, holder["sid"])  # DELETE lands now

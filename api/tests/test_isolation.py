@@ -10,9 +10,11 @@ import httpx
 import pytest
 from audio_helpers import MAGIC, StubTools
 from cards import valid_card
+from helpers.providers import RecordingEvaluation
 
-from onolys_api.adapters import Adapters, FakeEvaluation, FakeStt
+from onolys_api.adapters import Adapters
 from onolys_api.app import create_app
+from onolys_api.transcription.fixture import FixtureStt
 
 pytestmark = pytest.mark.integration
 OPENAPI = Path(__file__).resolve().parents[1] / "openapi.json"
@@ -67,7 +69,7 @@ async def world(settings, blobs, *, repo_factory):
         repo=repo,
         blobs=blobs,
         audio_tools=StubTools(),
-        adapters=Adapters(stt=FakeStt(), evaluation=FakeEvaluation()),
+        adapters=Adapters(stt=FixtureStt(), evaluation=RecordingEvaluation()),
     )
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c:
         sid = (await c.post("/v1/sessions", json={"title": "a"}, headers=ALICE)).json()["session"][

@@ -5,8 +5,9 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from log_helpers import render
 
-from onolys_api.adapters import AdapterError, FakeStt
+from onolys_api.adapters import AdapterError
 from onolys_api.audio import canonical_key
+from onolys_api.config import Settings
 from onolys_api.jobs import transcribe as tr
 from onolys_api.jobs.queue import InProcessQueue, TaskPayload
 from onolys_api.jobs.transcribe import make_poll_handler, make_transcribe_handler
@@ -48,7 +49,7 @@ class RecQueue(InProcessQueue):
         super().enqueue(payload, delay_s)
 
 
-class FlakyPollStt(FakeStt):
+class FlakyPollStt(FixtureStt):
     """First `poll` raises a retryable provider error."""
 
     def __init__(self, **kw) -> None:
@@ -73,7 +74,7 @@ def words(counts: dict[str, int]) -> list[Word]:
 
 
 class Env:
-    def __init__(self, blobs, stt, title=None, *, repo_factory) -> None:
+    def __init__(self, blobs, stt, title=None, *, repo_factory, settings=None) -> None:
         self.clock = Clock()
         self.repo = repo_factory(blobs)
         self.blobs = blobs
@@ -83,7 +84,7 @@ class Env:
         self.runner = TaskRunner(self.repo, self.queue, self.clock)
         self.runner.register(
             "transcribe",
-            HandlerSpec(make_transcribe_handler(blobs, stt), step="transcribe", complete=False),
+            HandlerSpec(make_transcribe_handler(blobs, stt, settings=settings or Settings(env="test", adapters="stub")), step="transcribe", complete=False),
         )
         self.runner.register(
             "transcribe-poll",
@@ -157,7 +158,7 @@ def test_start_stores_operation_and_enqueues_delayed_poll(make_env):
 
 
 def test_start_passes_canonical_audio_and_session_params(blobs, *, repo_factory):
-    stt = FakeStt()
+    stt = FixtureStt()
     env = Env(blobs, stt, title="my title", repo_factory=repo_factory)
     env.start()
     audio, params = stt.started[0]
@@ -165,7 +166,7 @@ def test_start_passes_canonical_audio_and_session_params(blobs, *, repo_factory)
     assert audio.mime == "audio/flac" and audio.duration_ms == 600_000
     assert (params.provider, params.model, params.language) == ("p", "m", "en")
     assert (params.diarization, params.speakers_min, params.speakers_max) == (True, 2, 2)
-    assert params.options["stub_title"] == "my title"
+    assert params.options == {"stub_hint": "ok"}
 
 
 def test_polls_until_ready_then_awaiting_input(make_env, blobs, *, repo_factory):
@@ -251,7 +252,7 @@ def test_poll_retry_after_provider_error_does_not_resubmit(blobs, *, repo_factor
     first = env.runner.handle(p, 0)  # retryable: 503, Cloud Tasks retries the same task
     assert (first.status_code, first.outcome) == (503, "retry")
     assert env.runner.handle(p, 1).outcome == "done"
-    assert stt.start_calls == 1
+    assert stt.submits == 1
     assert env.session.state == "awaiting_input"
 
 
@@ -265,7 +266,7 @@ def test_provider_error_twice_fails_transcription(blobs, *, repo_factory):
     stt.fail_next = True
     assert env.runner.handle(p, 1).outcome == "failed"
     assert env.session.error.code == "transcription_failed"
-    assert stt.start_calls == 1
+    assert stt.submits == 1
 
 
 def test_duplicate_poll_after_done_is_a_noop(make_env):
@@ -343,15 +344,15 @@ def test_exactly_fifty_words_and_ten_percent_pass(make_env):
         ("[fail:transcription_failed]", "transcription_failed"),
     ],
 )
-def test_fake_stt_magic_titles(blobs, marker, code, *, repo_factory):
-    env = Env(blobs, FakeStt(), title=f"x {marker}", repo_factory=repo_factory)
+def test_fixture_stt_magic_titles(blobs, marker, code, *, repo_factory):
+    env = Env(blobs, FixtureStt(), title=f"x {marker}", repo_factory=repo_factory)
     env.start()
     env.run_polls()
     assert (env.session.state, env.session.error.code) == ("failed", code)
 
 
-def test_fake_stt_happy_path_reaches_gate(blobs, *, repo_factory):
-    env = Env(blobs, FakeStt(polls_before_ready=1), repo_factory=repo_factory)
+def test_fixture_stt_happy_path_reaches_gate(blobs, *, repo_factory):
+    env = Env(blobs, FixtureStt(polls_before_ready=1), repo_factory=repo_factory)
     env.start()
     env.run_polls()
     assert env.session.state == "awaiting_input"
@@ -598,3 +599,15 @@ def test_missing_provider_speaker_is_unknown_and_cannot_pass_separation_gate(blo
     env.run_polls()
     assert env.session.state == "failed"
     assert env.session.error.code == "speakers_not_separated"
+
+
+def test_real_provider_params_do_not_receive_failure_markers_or_titles(blobs, *, repo_factory):
+    provider = FixtureStt()
+    env = Env(
+        blobs, provider, title="private title [fail:transcription_failed]",
+        settings=Settings(env="test", adapters="real"), repo_factory=repo_factory,
+    )
+    env.start()
+    assert provider.started[0][1].options == {}
+    env.run_polls()
+    assert env.session.state == "awaiting_input"

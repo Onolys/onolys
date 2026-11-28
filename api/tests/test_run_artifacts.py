@@ -16,10 +16,11 @@ from audio_helpers import StubTools
 from miti_fixtures import TRANSCRIPT, patch_engine
 from test_run import CARD, ROUTES
 
-from onolys_api.adapters import Adapters, FakeStt
+from onolys_api.adapters import Adapters
 from onolys_api.adapters.real import RealEvaluation
 from onolys_api.app import create_app
 from onolys_api.jobs.transcribe import TRANSCRIPT_ID
+from onolys_api.transcription.fixture import FixtureStt
 
 pytestmark = pytest.mark.integration
 FILES = ("code", "tips")
@@ -87,7 +88,7 @@ async def env(settings, blobs, tmp_path, *, repo_factory):
         repo=repo,
         blobs=blobs,
         audio_tools=StubTools(),
-        adapters=Adapters(stt=FakeStt(), evaluation=real),
+        adapters=Adapters(stt=FixtureStt(), evaluation=real),
     )
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c:
         yield Env(app, c, repo, blobs)

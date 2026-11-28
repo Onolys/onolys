@@ -138,7 +138,7 @@ async def test_list_shows_done_failed_and_inflight(flow):
     await flow.rate(done)
     flow.drain()
 
-    failed = await flow.create("bad [fail:no_speech]")  # FakeStt magic title
+    failed = await flow.create("bad [fail:no_speech]")  # FixtureStt magic title
     await flow.upload(failed)
     flow.drain()
 
@@ -159,9 +159,19 @@ async def test_combined_staging_auto_runs_stub_flow_to_report(blobs, tmp_path, m
     drain(): the auto queue must carry a session to report_ready."""
     import asyncio
 
+    from onolys_engine import Engine
+
     from onolys_api.config import Settings
     from onolys_api.jobs import transcribe
 
+    engine_runs = []
+    original_run = Engine.run
+
+    async def run_engine(self, request, options=None):
+        engine_runs.append((request, options))
+        return await original_run(self, request, options)
+
+    monkeypatch.setattr(Engine, "run", run_engine)
     monkeypatch.setattr(transcribe, "POLL_INTERVAL_S", 0.05)  # the real delayed poll is 15 s
 
     routes = tmp_path / "routes.yaml"
@@ -178,6 +188,8 @@ async def test_combined_staging_auto_runs_stub_flow_to_report(blobs, tmp_path, m
                  auth_project="onolys", gcp_project="onolys", routes_file=str(routes), extra_presets=("fast",))  # fmt: skip
     app = create_app(s, repo=repo_factory(blobs), blobs=blobs, audio_tools=StubTools(),
                      token_verifier=Verifier())  # fmt: skip
+    from onolys_api.adapters.real import RealEvaluation
+    assert isinstance(app.state.adapters.evaluation, RealEvaluation)
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c:
         f = Flow(app, c)
 
@@ -194,3 +206,13 @@ async def test_combined_staging_auto_runs_stub_flow_to_report(blobs, tmp_path, m
         await f.rate(sid)
         await f.confirm(sid)
         await until(sid, "report_ready")
+
+    assert len(engine_runs) == 1
+    request, options = engine_runs[0]
+    from onolys_engine import FixtureClient
+
+    assert isinstance(options.llm, FixtureClient)
+    assert {r.response_model.__name__ for r in options.llm.received} == {
+        "CodeResponse", "GlobalsResponse", "TipsResponse"
+    }
+    assert len(request.transcript.turns) >= 8

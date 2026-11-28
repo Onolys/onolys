@@ -180,8 +180,11 @@ def _evaluate(ctx, blobs, evaluation, run_doc, session, settings=None) -> None:
         "preset": run_doc.preset,
         "code_version": run_doc.code_version,
         "stt_run": run_doc.stt.run.model_dump() if run_doc.stt and run_doc.stt.run else None,
-        "stub_title": session.title or "",  # real adapters ignore it
     }
+    if settings is not None and settings.adapters == "stub":
+        from onolys_api.adapters.fixtures import stub_hint
+
+        params["stub_hint"] = stub_hint(session.title)
     done: set[str] = set()
 
     def progress_cb(stage: str, status: str) -> None:

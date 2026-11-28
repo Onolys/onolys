@@ -17,6 +17,7 @@ from .llm import (
     LLMBadOutput,
     LLMClient,
     LLMConfig,
+    LLMRequest,
     MetricsCollector,
     make_client,
 )
@@ -43,6 +44,7 @@ __all__ = [
     "LLMClient",
     "LLMConfig",
     "LLMError",
+    "LLMRequest",
     "LLMRateLimited",
     "LLMTimeout",
     "LLMUnavailable",

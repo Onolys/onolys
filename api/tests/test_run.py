@@ -11,11 +11,13 @@ import httpx
 import pytest
 from audio_helpers import MAGIC, StubTools
 from cards import valid_card
+from helpers.providers import RecordingEvaluation
 
-from onolys_api.adapters import AdapterError, Adapters, FakeEvaluation, FakeStt
+from onolys_api.adapters import AdapterError, Adapters
 from onolys_api.app import create_app
 from onolys_api.jobs import caps
 from onolys_api.jobs.run import release_once
+from onolys_api.transcription.fixture import FixtureStt
 
 pytestmark = pytest.mark.integration
 CARD = valid_card()
@@ -60,14 +62,14 @@ def spy(repo):
     return repo
 
 
-class BigEval(FakeEvaluation):
+class BigEval(RecordingEvaluation):
     async def run(self, *a, **kw):
         out = await super().run(*a, **kw)
         out.report["method"]["limits"] = ["x" * 1000] * 700  # ~700 KB
         return out
 
 
-class FlakyEval(FakeEvaluation):
+class FlakyEval(RecordingEvaluation):
     """First call raises a retryable provider error."""
 
     async def run(self, *a, **kw):
@@ -116,6 +118,8 @@ class Env:
     async def start(self, title=None, rate=True, **body):
         """Session through to a running first run (not yet drained)."""
         sid = await self.new_session(title, **body)
+        if not rate:
+            self.repo.update_session(self.uid, sid, {"change_goal": CARD["change_goal"]})
         await self.c.post(
             f"/v1/sessions/{sid}/speakers/confirm", json={"clinician_speaker": "S1"}, headers=self.h
         )
@@ -145,7 +149,7 @@ async def env(settings, blobs, tmp_path, *, repo_factory):
     )
     repo = repo_factory(blobs)
     spy(repo)
-    stt, ev = FakeStt(), FakeEvaluation()
+    stt, ev = FixtureStt(), RecordingEvaluation()
     app = create_app(
         replace(settings, extra_presets=("fast",), routes_file=str(routes)),
         repo=repo,
@@ -272,10 +276,10 @@ async def test_try_again_after_a_failure_reuses_transcript_and_stored_rating(env
     rating_id = env.repo.latest_rating(env.uid, sid).id
 
     # the stub title still says fail:code: swap in an evaluation that ignores it
-    class Ok(FakeEvaluation):
+    class Ok(RecordingEvaluation):
         async def run(self, ctx, transcript, speaker_map, params, progress_cb=None):
             return await super().run(
-                ctx, transcript, speaker_map, {**params, "stub_title": ""}, progress_cb
+                ctx, transcript, speaker_map, {**params, "stub_hint": "ok"}, progress_cb
             )
 
     swap_eval(env, Ok())
@@ -293,7 +297,7 @@ async def test_try_again_after_a_failure_reuses_transcript_and_stored_rating(env
     env.drain()
     assert env.repo.get_session(env.uid, sid).state == "report_ready"
     assert env.repo.get_session(env.uid, sid).latest_report_version == 1
-    assert env.stt.start_calls == 1  # the transcript is reused, Stt not called again
+    assert env.stt.submits == 1  # the transcript is reused, Stt not called again
     run = env.repo.get_run(env.uid, sid, r.json()["run_id"])
     assert run.rating_id == rating_id  # the same submission
     assert (run.preset, run.n_runs) == (first.preset, first.n_runs)
@@ -306,7 +310,7 @@ async def test_tips_failure_ships_report_with_warning(env):
     sid = await env.finished("[fail:tips]")
     assert env.repo.get_session(env.uid, sid).state == "report_ready"
     rep = env.repo.get_report_by_version(env.uid, sid, 1).report
-    assert rep["tips"] == [] and {"code": "tips_failed"} in rep["warnings"]
+    assert rep["tips"] == [] and "tips_failed" in {w["code"] for w in rep["warnings"]}
 
 
 async def test_report_over_500kb_is_served_unchanged_from_gcs(env):
@@ -333,7 +337,7 @@ async def test_retried_run_reruns_everything_and_yields_one_report(env):
 
 
 async def test_retryable_failure_on_last_attempt_fails_and_releases_once(env):
-    class AlwaysDown(FakeEvaluation):
+    class AlwaysDown(RecordingEvaluation):
         async def run(self, *a, **kw):
             raise AdapterError("upstream_unavailable")
 
@@ -348,7 +352,7 @@ async def test_retry_within_the_task_refunds_once_never_twice(env):
     """Attempt 1 calls the evaluation and fails retryably; attempt 2 then dies before calling it.
     Both are system failures: the unit is refunded exactly once (owner decision)."""
 
-    class SpendThenBreak(FakeEvaluation):
+    class SpendThenBreak(RecordingEvaluation):
         async def run(self, *a, **kw):
             env.repo.update_run(env.uid, sid, env.repo.get_session(env.uid, sid).first_run_id, {"clinician_speaker": ""})
             raise AdapterError("upstream_unavailable")
@@ -375,7 +379,7 @@ async def test_each_run_stage_resets_stage_started_at(env, monkeypatch):
     monkeypatch.setattr(run_mod, "utcnow", lambda: datetime.fromtimestamp(clock[0], UTC))
     seen = {}
 
-    class Timed(FakeEvaluation):
+    class Timed(RecordingEvaluation):
         async def run(self, ctx, transcript, speaker_map, params, progress_cb=None):
             def cb(stage, status):
                 clock[0] += 50
@@ -395,7 +399,7 @@ async def test_each_run_stage_resets_stage_started_at(env, monkeypatch):
     assert (tips.stage_started_at - code.stage_started_at).total_seconds() >= 50
 
 
-class Capture(FakeEvaluation):
+class Capture(RecordingEvaluation):
     async def run(self, ctx, transcript, speaker_map, params, progress_cb=None):
         self.seen = {"ctx": ctx, "params": params, "map": speaker_map}
         return await super().run(ctx, transcript, speaker_map, params, progress_cb)
@@ -407,7 +411,7 @@ async def test_evaluation_gets_seed_language_deadline_and_whole_session_span_wit
     sid = await env.finished()
     assert set(cap.seen["params"]) == {
         "change_goal", "seed", "coded_span", "language", "n_runs", "preset", "code_version",
-        "stt_run", "stub_title",
+        "stt_run", "stub_hint",
     }
     assert cap.seen["params"]["seed"] == sid
     assert cap.seen["params"]["coded_span"] is None and "rating" not in cap.seen["params"]
@@ -444,7 +448,7 @@ async def test_run_without_a_usable_rating_still_runs(env):
 
 
 async def test_out_of_schema_report_fails_the_run_and_stores_nothing(env, caplog):
-    class BadReport(FakeEvaluation):
+    class BadReport(RecordingEvaluation):
         async def run(self, *a, **kw):
             out = await super().run(*a, **kw)
             out.report.pop("schema_version", None)
@@ -471,7 +475,7 @@ async def test_out_of_schema_report_fails_the_run_and_stores_nothing(env, caplog
 async def test_slot_is_kept_while_a_retry_is_pending_and_released_after(env):
     seen = {}
 
-    class DownOnce(FakeEvaluation):
+    class DownOnce(RecordingEvaluation):
         async def run(self, *a, **kw):
             if self.calls == 0:
                 self.calls += 1
@@ -522,7 +526,7 @@ async def test_redelivered_run_task_is_a_noop(env):
 
 
 async def test_bad_file_failure_is_not_refunded_after_the_llm_call(env):
-    class BadFile(FakeEvaluation):
+    class BadFile(RecordingEvaluation):
         async def run(self, *a, **kw):
             raise AdapterError("no_speech")
 
@@ -616,7 +620,7 @@ async def test_no_report_text_in_session_status(env):
 # ---- `counted` on the failed session, interview never counted ----------
 
 
-class AlwaysDown(FakeEvaluation):
+class AlwaysDown(RecordingEvaluation):
     async def run(self, *a, **kw):
         raise AdapterError("upstream_unavailable")
 
@@ -640,7 +644,7 @@ async def test_permanent_internal_run_failure_refunds_and_is_not_counted(env):
 
 
 async def test_user_file_failure_after_llm_keeps_the_unit_and_is_counted(env):
-    class BadFile(FakeEvaluation):
+    class BadFile(RecordingEvaluation):
         async def run(self, *a, **kw):
             raise AdapterError("no_speech")
 
@@ -674,7 +678,7 @@ async def test_interview_first_run_success_is_never_counted(env):
 
 
 async def test_interview_first_run_failure_is_never_counted(env):
-    class BadFile(FakeEvaluation):
+    class BadFile(RecordingEvaluation):
         async def run(self, *a, **kw):
             raise AdapterError("no_speech")  # user_file after the LLM: would be counted otherwise
 
@@ -712,7 +716,7 @@ async def test_failed_run_persists_completed_call_metrics(env):
     from miti_fixtures import call_record
     from onolys_engine import InputError, MetricsCollector
 
-    class RecordedFailure(FakeEvaluation):
+    class RecordedFailure(RecordingEvaluation):
         async def run(self, ctx, *args, **kwargs):
             ctx.metrics = MetricsCollector()
             ctx.metrics.records.append(call_record(input_tokens=11, cost_usd=0.02))
@@ -785,7 +789,7 @@ async def test_worker_rejects_corrupt_pinned_inputs(env, fault, caplog):
 
 async def test_worker_uses_snapshot_across_session_edits_and_redelivery(env):
     seen = []
-    class EditThenRetry(FakeEvaluation):
+    class EditThenRetry(RecordingEvaluation):
         async def run(self, ctx, transcript, speaker_map, params, progress_cb=None):
             seen.append((speaker_map, params.copy()))
             if len(seen) == 1:

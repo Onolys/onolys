@@ -8,6 +8,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from audio_helpers import A, StubTools, tiny_wav
+from helpers.providers import RecordingEvaluation
 from test_run import env  # noqa: F401  (fixture)
 from test_transcribe import UID, Env, fixture_stt, make_env  # noqa: F401  (fixture)
 from test_validate import OK, DeletingTools
@@ -151,9 +152,9 @@ async def test_cancel_stops_a_run_whose_engine_swallows_callback_errors(env):  #
     """Mirrors miti `_emit`: it catches every Exception from the callback except RunAborted."""
     from onolys_engine import RunAborted
 
-    from onolys_api.adapters import Adapters, FakeEvaluation
+    from onolys_api.adapters import Adapters
 
-    class Swallowing(FakeEvaluation):
+    class Swallowing(RecordingEvaluation):
         async def run(self, ctx, transcript, speaker_map, params, progress_cb=None):
             def cb(stage, status):
                 if progress_cb is None:
@@ -396,9 +397,9 @@ async def test_late_run_noops_with_cancelled(env):  # noqa: F811
 
 
 async def test_cancel_mid_run_aborts_at_the_next_stage_and_never_reports(env):  # noqa: F811
-    from onolys_api.adapters import Adapters, FakeEvaluation
+    from onolys_api.adapters import Adapters
 
-    class CancelAtCode(FakeEvaluation):
+    class CancelAtCode(RecordingEvaluation):
         async def run(self, ctx, transcript, speaker_map, params, progress_cb=None):
             def cb(stage, status):
                 if progress_cb:
