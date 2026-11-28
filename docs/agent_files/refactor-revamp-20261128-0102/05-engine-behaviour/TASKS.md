@@ -9,7 +9,7 @@ Source of truth: /root/projects/onolys/onolys/.worktrees/refactor/revamp/docs/ag
 
 | # | Task | Depends on | Status |
 |---|---|---|---|
-| 1 | One instruction source: fragments + placeholders for MITI (R4, T1) | 04 | todo |
+| 1 | One instruction source: fragments + placeholders for MITI (R4, T1) | 04 | done |
 | 2 | In-order uncapped context, batch 25 (R1, R2, T2) | 1 | todo |
 | 3 | Reflection split step + `groups` (R3, R8, T3) | 2 | todo |
 | 4 | Shared response shapes, `tips.validate`, report-schema output (R5) | 3 | todo |
@@ -18,6 +18,9 @@ Source of truth: /root/projects/onolys/onolys/.worktrees/refactor/revamp/docs/ag
 | 7 | Final acceptance sweep (R7, AC) | 6 | todo |
 
 ## Task 1 — One instruction source for MITI
+
+Completed in `a35c9aa5`. [Implementation proof](code-2026-11-28-1947.md): 319 targeted tests passed, 20 equivalence cases passed before and after, Ruff clean, and all 9 shared resources inspected byte-for-byte in the built wheel. MITI payloads, goldens and report schema stayed unchanged. The proof records the output-format sequencing reconciliation for later shared-response/one-shot work.
+
 What it is / what it means: Prompt and rule text must live once (rule 11). This moves MITI's existing wording into protocol fragments with no change in what the model receives. Rendering uses the library (rule 17), not custom code. PRD R4, D7, T1.
 What changes at a high level: Create `instructions/` (`coding_rules.md`, `globals_rules.md`, `tips_rules.md`) and `fewshot/` in `protocols/miti-4.2.1/`. MITI prompts keep only framing plus the `{{...}}` placeholders, rendered by Jinja2 with `StrictUndefined` (04 R6), so an unresolved placeholder is a render error and no separate loader check exists. `output_format` is generated from the response models via pydantic `model_json_schema()`. Wording stays text-for-text, so the lower-code rule is only added if it already exists in MITI text.
 Done when: MITI provider payloads are byte-equal to 04's output on all fixtures (no golden change); no prompt-source or render test (byte-identity, literal-sentence or StrictUndefined checks) is added; ruff clean.
