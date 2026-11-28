@@ -147,7 +147,7 @@ async def test_redelivery_after_move_resumes_from_original(settings, repo, blobs
     # simulate a crash before the step was marked done: reset step + state, drop the canonical
     repo.update_session("alice", sid, {"steps.validate.status": "pending", "state": "validating"})
     blobs.delete(f"alice/{sid}/audio/canonical.flac")
-    from onolys_api.jobs.queue import TaskPayload
+    from onolys_api.tasks.queue import TaskPayload
 
     res = app.state.runner.handle(TaskPayload(kind="validate", uid="alice", sid=sid))
     assert res.status_code == 200
@@ -162,7 +162,7 @@ async def test_late_put_after_validation_is_ignored_and_swept(settings, repo, bl
     upload_id = repo.get_session("alice", sid).upload.upload_id
     blobs.put_bytes(f"uploads/alice/{sid}/{upload_id}", b"not audio at all")  # late PUT
     repo.update_session("alice", sid, {"steps.validate.status": "pending", "state": "validating"})
-    from onolys_api.jobs.queue import TaskPayload
+    from onolys_api.tasks.queue import TaskPayload
 
     res = app.state.runner.handle(TaskPayload(kind="validate", uid="alice", sid=sid))
     assert res.status_code == 200

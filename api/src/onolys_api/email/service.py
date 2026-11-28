@@ -14,8 +14,10 @@ from uuid import uuid4
 from onolys_api import logs
 from onolys_api.adapters.base import AdapterError, AuthAccount, AuthLinks, EmailSender
 from onolys_api.config import Settings
-from onolys_api.jobs.queue import MAX_ATTEMPTS, TaskPayload, task_name
-from onolys_api.jobs.worker import Handler, RetryableError, TaskContext
+from onolys_api.constants import MAX_ATTEMPTS
+from onolys_api.jobs.worker import Handler, TaskContext
+from onolys_api.tasks.errors import RetryableError
+from onolys_api.tasks.queue import TaskPayload, task_name
 
 EmailKind = Literal["verify", "reset"]
 _NEXT = re.compile(r"^/[^/\\]")

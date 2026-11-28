@@ -7,7 +7,7 @@ from cards import valid_card
 from helpers.transcript_upload import Queue, auth_headers, create, document, upload
 from onolys_engine import InvalidCodedSpan, SessionTooLong
 
-from onolys_api.adapters.error_map import to_public
+from onolys_api.tasks.errors import to_public
 
 pytestmark = pytest.mark.unit
 SPANS = [{"start_turn": 0, "end_turn": 1}, {"start_ms": 0, "end_ms": 1000}]

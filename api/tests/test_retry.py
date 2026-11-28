@@ -11,6 +11,8 @@ from concurrent.futures import ThreadPoolExecutor
 import pytest
 from helpers.auth import emulator_token
 from starlette.testclient import TestClient
+from tasks.test_worker import SID, UID, runner_with
+from tasks.test_worker import repo as worker_repo  # noqa: F401  (fixture)
 from test_first_run import (
     RecordingQueue,
     make_client,
@@ -21,18 +23,15 @@ from test_first_run import (
     user_counters,
 )
 from test_start_run import READY
-from test_worker import SID, UID, runner_with
-from test_worker import repo as worker_repo  # noqa: F401  (fixture)
 
 from onolys_api import constants
-from onolys_api.adapters.error_map import kind_for_code
 from onolys_api.config import Settings
 from onolys_api.constants import MAX_SESSION_RETRIES
 from onolys_api.data.models import SessionError
 from onolys_api.data.paths import staging_key
-from onolys_api.jobs.queue import TaskPayload, task_name
-from onolys_api.jobs.worker import RetryableError
 from onolys_api.sessions.state import TRANSITIONS, advance
+from onolys_api.tasks.errors import RetryableError, kind_for_code
+from onolys_api.tasks.queue import TaskPayload, task_name
 from onolys_api.usage import limits as caps
 
 pytestmark = pytest.mark.unit

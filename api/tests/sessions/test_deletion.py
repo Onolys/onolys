@@ -195,7 +195,7 @@ async def test_firestore_failure_after_storage_is_finished_by_cleanup_and_is_ide
     assert remaining_docs(env, sid) == []
     assert len(deleted_lines(caplog)) == 1
     # running the cleanup again (duplicate delivery) is a clean no-op
-    from onolys_api.jobs.queue import TaskPayload
+    from onolys_api.tasks.queue import TaskPayload
 
     res = env.app.state.runner.handle(TaskPayload(kind="delete", uid=env.uid, sid=sid))
     assert res.status_code == 200

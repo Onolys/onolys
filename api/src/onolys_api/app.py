@@ -37,7 +37,6 @@ from onolys_api.errors import ApiError, ErrorDetail, ErrorResponse, error_body
 from onolys_api.factory import build_blobs, build_repo
 from onolys_api.jobs.first_run import maybe_start_first_run
 from onolys_api.jobs.interview_sweep import make_interview_sweep_handler
-from onolys_api.jobs.queue import build_queue
 from onolys_api.jobs.run import make_run_handler
 from onolys_api.jobs.worker import HandlerSpec, TaskRunner
 from onolys_api.logs import bind, reset
@@ -63,6 +62,7 @@ from onolys_api.sessions.state import advance
 from onolys_api.storage.base import BlobStore
 from onolys_api.storage.local import LOCAL_BLOB_ROUTE, LocalBlobStore
 from onolys_api.storage.local_routes import make_local_blob_router
+from onolys_api.tasks.queue import build_queue
 from onolys_api.transcription.transcribe import make_poll_handler, make_transcribe_handler
 from onolys_api.voice import relay as voice_relay
 from onolys_api.voice.clock import SystemClock

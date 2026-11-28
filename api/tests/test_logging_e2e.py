@@ -22,11 +22,11 @@ from onolys_engine import (
     Transcript,
     log_event,
 )
-from test_worker import SID, UID, payload, repo, runner_with  # noqa: F401
+from tasks.test_worker import SID, UID, payload, repo, runner_with  # noqa: F401
 
 from onolys_api import logs
 from onolys_api.app import RequestIdMiddleware
-from onolys_api.jobs.queue import TaskPayload
+from onolys_api.tasks.queue import TaskPayload
 
 SENTINEL = "SENTINEL-PHI-7731"
 IDS = ("session_id", "run_id", "step", "request_id")

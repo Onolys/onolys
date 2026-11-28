@@ -11,20 +11,25 @@ from pathlib import Path
 import httpx
 import pytest
 from helpers.auth import emulator_token
+from tasks.test_worker import SID, UID, payload, runner_with
+from tasks.test_worker import repo as worker_repo  # noqa: F401  (fixture)
 from test_first_run import RecordingQueue, make_client, mk_settings, new_session, set_flags
 from test_repo_contract import T_OLD, blobs, repo, seed_state  # noqa: F401, F811  (fixtures)
 from test_start_run import READY
-from test_worker import SID, UID, payload, runner_with
-from test_worker import repo as worker_repo  # noqa: F401  (fixture)
 
 from onolys_api import constants as c
-from onolys_api.adapters.error_map import KIND_BY_CODE, UPLOAD_FAILURE_CODES, kind_for_code
 from onolys_api.config import Settings
 from onolys_api.constants import MAX_SESSION_RETRIES
 from onolys_api.data.models import SessionError, SessionStatusDoc
-from onolys_api.jobs.worker import PermanentError, RetryableError
 from onolys_api.sessions import state as m
 from onolys_api.sessions.sweep import settle_if_stale
+from onolys_api.tasks.errors import (
+    KIND_BY_CODE,
+    UPLOAD_FAILURE_CODES,
+    PermanentError,
+    RetryableError,
+    kind_for_code,
+)
 
 pytestmark = pytest.mark.unit
 SRC = Path(__file__).resolve().parents[1] / "src"

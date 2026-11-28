@@ -7,18 +7,18 @@ import logging
 
 import pytest
 import test_run
-import test_worker
 from helpers.providers import RecordingEvaluation
 from helpers.settings import settings_from_env
 from log_helpers import render
+from tasks import test_worker
+from tasks.test_worker import SID, payload, runner_with
 from test_run import CARD
-from test_worker import SID, payload, runner_with
 
 from onolys_api import logs
 from onolys_api.config import Settings
-from onolys_api.jobs.queue import TaskPayload
-from onolys_api.jobs.worker import PermanentError, RetryableError
 from onolys_api.logs import ALLOWED_FIELDS
+from onolys_api.tasks.errors import PermanentError, RetryableError
+from onolys_api.tasks.queue import TaskPayload
 
 env = test_run.env
 repo = test_worker.repo

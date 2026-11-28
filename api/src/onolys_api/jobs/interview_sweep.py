@@ -24,8 +24,8 @@ from onolys_api import logs
 from onolys_api.config import Settings
 from onolys_api.data.models import InterviewDoc
 from onolys_api.jobs.interviews import OPEN_STATES, settle_interview
-from onolys_api.jobs.queue import TaskPayload, TaskQueue
 from onolys_api.jobs.worker import Handler, TaskContext
+from onolys_api.tasks.queue import TaskPayload, TaskQueue
 
 SWEEP_GRACE_S = 60
 

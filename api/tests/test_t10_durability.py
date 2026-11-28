@@ -19,9 +19,10 @@ from voice_helpers import serve
 
 from onolys_api.app import create_app
 from onolys_api.audio.ffmpeg import ProbeResult
-from onolys_api.jobs.queue import TaskPayload
-from onolys_api.jobs.worker import HandlerSpec, PermanentError, TaskRunner, UploadFailedError
+from onolys_api.jobs.worker import HandlerSpec, TaskRunner
 from onolys_api.repo.firestore import FirestoreRepo
+from onolys_api.tasks.errors import PermanentError, UploadFailedError
+from onolys_api.tasks.queue import TaskPayload
 
 pytestmark = pytest.mark.unit
 

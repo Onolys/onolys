@@ -18,6 +18,7 @@ from onolys_engine import (
 
 from onolys_api.adapters.base import EvaluationOutput, ProgressCb
 from onolys_api.config import Settings
+from onolys_api.constants import RUN_DEADLINE_S
 from onolys_api.engines import miti_engine
 from onolys_api.voice import VoiceAdapter, VoiceParams, VoiceSession
 from onolys_api.voice.fixture import FixtureVoice
@@ -46,9 +47,6 @@ class RealVoice:
                 raise ConfigError("unknown voice provider")
             self._cache[params.provider] = factory()
         return await self._cache[params.provider].open(params)
-
-
-RUN_DEADLINE_S = 8 * 60  # the whole evaluation; a shorter ctx.deadline (task budget) wins
 
 
 def _llm_from_preset(preset: str | None) -> Any:

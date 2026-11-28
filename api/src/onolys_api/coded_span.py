@@ -2,9 +2,9 @@
 
 from onolys_engine import CodedSpan, InvalidCodedSpan, SessionTooLong, Transcript
 
-from onolys_api.adapters.error_map import PUBLIC_MESSAGES
 from onolys_api.engines import miti_engine
 from onolys_api.errors import ApiError
+from onolys_api.tasks.errors import PUBLIC_MESSAGES
 
 
 def validate_coded_input(transcript: Transcript, span: CodedSpan | None) -> None:

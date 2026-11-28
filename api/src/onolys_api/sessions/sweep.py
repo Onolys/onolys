@@ -12,7 +12,6 @@ from typing import Any
 
 from onolys_api import constants as c
 from onolys_api import logs
-from onolys_api.adapters.error_map import kind_for_code
 from onolys_api.config import Settings
 from onolys_api.constants import (
     BATCH,
@@ -37,6 +36,7 @@ from onolys_api.data.store import uid_query as _uid_query
 from onolys_api.repo.base import NotFoundError, Repo
 from onolys_api.sessions.deletion import delete_session_data
 from onolys_api.storage.base import BlobStore
+from onolys_api.tasks.errors import kind_for_code
 from onolys_api.usage import charge as usage_charge
 
 

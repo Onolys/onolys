@@ -9,11 +9,11 @@ Bypassed only when ENV is local or test.
 from fastapi import APIRouter, Header, Request, Response
 
 from onolys_api.auth.verify import InvalidToken
-from onolys_api.constants import LOCAL_ENVS
+from onolys_api.constants import KINDS, LOCAL_ENVS
 from onolys_api.errors import ApiError
-from onolys_api.jobs.queue import KINDS, TaskPayload
 from onolys_api.jobs.worker import TaskRunner
 from onolys_api.sessions.sweep import run_sweep
+from onolys_api.tasks.queue import TaskPayload
 
 router = APIRouter(include_in_schema=False)
 

@@ -15,9 +15,39 @@ on every attempt (the file is not at fault).
 from typing import Literal, NamedTuple
 
 from google.api_core import exceptions as gexc
-from onolys_engine import EngineError, InputError, LLMError, OutputInvalid, is_transient
+from onolys_engine import EngineError, InputError, LLMError, OutputInvalid, RunAborted, is_transient
 
 from onolys_api.transcription.providers import SttProviderError
+
+RETRYABLE_CODES = ("upstream_unavailable", "deadline_exceeded", "rate_limited")
+
+
+class Cancelled(RunAborted):
+    """The session was cancelled: stop quietly, answer 200 `cancelled`, write no
+    failure. Not a TaskError: it is neither retried nor recorded."""
+
+
+class TaskError(Exception):
+    retryable = False
+
+    def __init__(self, code: str) -> None:
+        super().__init__(code)
+        self.code = code
+
+
+class PermanentError(TaskError):
+    """Record `failed` with this public error code; Cloud Tasks gets 2xx."""
+
+
+class UploadFailedError(PermanentError):
+    """The handler already discarded the upload: log it, record no `failed` session."""
+
+
+class RetryableError(TaskError):
+    """upstream_unavailable, timeout, 429: 5xx while an attempt is left."""
+
+    retryable = True
+
 
 Stage = Literal["validate", "stt", "run"]
 Kind = Literal["transient", "permanent_internal", "user_file"]

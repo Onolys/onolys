@@ -516,7 +516,7 @@ async def test_publish_failure_leaves_no_visible_report_and_the_retry_publishes(
 async def test_redelivered_run_task_is_a_noop(env):
     sid = await env.finished()
     (run,) = env.repo.list_runs(env.uid, sid)
-    from onolys_api.jobs.queue import TaskPayload
+    from onolys_api.tasks.queue import TaskPayload
 
     res = env.app.state.runner.handle(
         TaskPayload(kind="run", uid=env.uid, sid=sid, run_id=run.run_id)
@@ -815,7 +815,7 @@ async def test_worker_uses_snapshot_across_session_edits_and_redelivery(env):
     assert seen[1][1]["language"] == before.language
     assert seen[1][1]["stt_run"] == before.stt.run.model_dump()
     assert len(env.repo.list_reports(env.uid, sid)) == 1
-    from onolys_api.jobs.queue import TaskPayload
+    from onolys_api.tasks.queue import TaskPayload
     result = env.app.state.runner.handle(TaskPayload(kind="run", uid=env.uid, sid=sid, run_id=before.run_id))
     assert result.outcome == "duplicate" and len(seen) == 2
 

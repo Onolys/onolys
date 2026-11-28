@@ -209,7 +209,7 @@ async def test_upload_limits_survives_a_bad_default_preset(api, monkeypatch):
 async def test_retry_task_name_uses_the_stored_retry_count_not_a_stale_read(
     api, repo, monkeypatch
 ):
-    from onolys_api.jobs.queue import TaskPayload, task_name
+    from onolys_api.tasks.queue import TaskPayload, task_name
 
     sent: list[TaskPayload] = []
 

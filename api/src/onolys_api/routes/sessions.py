@@ -7,7 +7,6 @@ from fastapi import APIRouter, Depends, Header, Query, Request, Response
 from pydantic import BaseModel, Field
 
 from onolys_api import constants, logs
-from onolys_api.adapters.error_map import kind_for_code
 from onolys_api.audio.rules import CANONICAL_TYPES
 from onolys_api.auth.deps import AuthUser, current_user
 from onolys_api.client_info import client_info
@@ -22,7 +21,6 @@ from onolys_api.data.models import (
 )
 from onolys_api.data.paths import original_key, staging_key
 from onolys_api.errors import ApiError, ErrorResponse
-from onolys_api.jobs.queue import TaskPayload
 from onolys_api.repo.base import NotFoundError
 from onolys_api.routes.ids import ResourceId
 from onolys_api.routes.runs import RunRequest, begin_run
@@ -36,6 +34,8 @@ from onolys_api.sessions.state import (
     has_final_report,
     invalid_state,
 )
+from onolys_api.tasks.errors import kind_for_code
+from onolys_api.tasks.queue import TaskPayload
 
 ERRORS = {"default": {"model": ErrorResponse, "description": "Error"}}
 router = APIRouter(prefix="/sessions", tags=["sessions"], responses=ERRORS)

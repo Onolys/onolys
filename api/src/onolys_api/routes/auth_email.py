@@ -15,7 +15,7 @@ from onolys_api.adapters.base import AdapterError
 from onolys_api.auth.deps import AuthUser, current_user_unverified_ok
 from onolys_api.email.service import reset_payload
 from onolys_api.errors import ApiError, ErrorResponse
-from onolys_api.jobs.queue import task_name
+from onolys_api.tasks.queue import task_name
 
 ERRORS = {"default": {"model": ErrorResponse, "description": "Error"}}
 router = APIRouter(prefix="/auth/email", tags=["auth-email"], responses=ERRORS)

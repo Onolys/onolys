@@ -338,7 +338,7 @@ def test_invalid_preview_flag_rejected():
 
 async def test_preview_starts_with_in_process_tasks_and_idp(blobs, *, repo_factory):
     from onolys_api.app import create_app
-    from onolys_api.jobs.queue import InProcessQueue
+    from onolys_api.tasks.queue import InProcessQueue
 
     settings = settings_from_env(PREVIEW)
     app = create_app(settings, repo=repo_factory(blobs), blobs=blobs)

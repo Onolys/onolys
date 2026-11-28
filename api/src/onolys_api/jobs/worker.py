@@ -19,47 +19,24 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Literal
 
-from onolys_engine import RunAborted
-
 from onolys_api import logs
-from onolys_api.adapters.error_map import kind_for_code, to_public
-from onolys_api.constants import DEADLINE_S, LEASE_GRACE_S
+from onolys_api.constants import DEADLINE_S, LEASE_GRACE_S, MAX_ATTEMPTS
 from onolys_api.data.models import SessionError
 from onolys_api.errors import ApiError
-from onolys_api.jobs.queue import MAX_ATTEMPTS, TaskPayload, TaskQueue
 from onolys_api.logs import log_context
 from onolys_api.repo.base import NotFoundError, Repo
 from onolys_api.sessions.state import advance
+from onolys_api.tasks.errors import (
+    Cancelled,
+    PermanentError,
+    RetryableError,
+    TaskError,
+    UploadFailedError,
+    kind_for_code,
+    to_public,
+)
+from onolys_api.tasks.queue import TaskPayload, TaskQueue
 from onolys_api.usage.charge import release_failed_run
-
-RETRYABLE_CODES = ("upstream_unavailable", "deadline_exceeded", "rate_limited")
-
-
-class Cancelled(RunAborted):
-    """The session was cancelled: stop quietly, answer 200 `cancelled`, write no
-    failure. Not a TaskError: it is neither retried nor recorded."""
-
-
-class TaskError(Exception):
-    retryable = False
-
-    def __init__(self, code: str) -> None:
-        super().__init__(code)
-        self.code = code
-
-
-class PermanentError(TaskError):
-    """Record `failed` with this public error code; Cloud Tasks gets 2xx."""
-
-
-class UploadFailedError(PermanentError):
-    """The handler already discarded the upload: log it, record no `failed` session."""
-
-
-class RetryableError(TaskError):
-    """upstream_unavailable, timeout, 429: 5xx while an attempt is left."""
-
-    retryable = True
 
 
 @dataclass

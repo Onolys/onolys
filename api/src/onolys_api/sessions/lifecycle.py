@@ -24,7 +24,6 @@ from onolys_api.data.models import (
 from onolys_api.data.store import Db, in_transaction, owned
 from onolys_api.data.store import load as _load
 from onolys_api.errors import ApiError
-from onolys_api.jobs.worker import Cancelled
 from onolys_api.repo.base import (
     CancelOutcome,
     ChildWrite,
@@ -37,6 +36,7 @@ from onolys_api.repo.base import (
 from onolys_api.sessions.state import invalid_state
 from onolys_api.sessions.sweep import settle_if_stale
 from onolys_api.storage.base import BlobStore
+from onolys_api.tasks.errors import Cancelled
 from onolys_api.usage import charge as usage_charge
 from onolys_api.usage.limits import LimitDefaults, decide_cancel, utc_date
 

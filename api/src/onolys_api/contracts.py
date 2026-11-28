@@ -1,6 +1,6 @@
 """Generate `docs/contracts/public/*.schema.json` from the API's request/response models:
 `python -m onolys_api.contracts [--check]`. The error schema is hand-written (the public error shape
-that `adapters/error_map.py` maps engine errors onto) and checked against the model by a test."""
+that `tasks/errors.py` maps engine errors onto) and checked against the model by a test."""
 
 import argparse
 import json

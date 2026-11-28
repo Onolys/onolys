@@ -293,9 +293,17 @@ TRANSCRIBE_BASE_S, TRANSCRIBE_PER_AUDIO_S = 20, 0.2
 TRANSCRIBE_MIN_S, TRANSCRIBE_MAX_S = 30, 600
 
 
+# Task delivery kinds and the Cloud Tasks HTTP deadline.
+TaskKind = Literal[
+    "validate", "transcribe", "transcribe-poll", "run", "delete", "interview-sweep", "reset-email"
+]
+KINDS: tuple[str, ...] = get_args(TaskKind)
+DISPATCH_DEADLINE_S = 600
+
 # Recovery limits shared by workers and session sweeps.
 MAX_ATTEMPTS = 2  # the Cloud Tasks queue's one automatic retry
 DEADLINE_S = 8 * 60
+RUN_DEADLINE_S = 8 * 60  # whole evaluation; a shorter task context deadline wins
 LEASE_GRACE_S = 60
 UPLOAD_URL_TTL_S = 900
 STALE_MARGIN_S = 60

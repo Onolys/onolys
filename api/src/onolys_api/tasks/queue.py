@@ -15,27 +15,13 @@ line carries it).
 import threading
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
-from typing import Literal, Protocol
+from typing import Protocol
 
 from pydantic import BaseModel
 
 from onolys_api import logs
 from onolys_api.config import Settings
-from onolys_api.constants import MAX_ATTEMPTS
-
-TaskKind = Literal[
-    "validate", "transcribe", "transcribe-poll", "run", "delete", "interview-sweep", "reset-email"
-]
-KINDS: tuple[str, ...] = (
-    "validate",
-    "transcribe",
-    "transcribe-poll",
-    "run",
-    "delete",
-    "interview-sweep",
-    "reset-email",
-)
-DISPATCH_DEADLINE_S = 600
+from onolys_api.constants import DISPATCH_DEADLINE_S, MAX_ATTEMPTS, TaskKind
 
 
 class TaskPayload(BaseModel):

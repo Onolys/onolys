@@ -9,8 +9,8 @@ from test_interviews import SCENARIO, SpyRepo, alice_headers
 from onolys_api.app import create_app
 from onolys_api.config import Settings
 from onolys_api.jobs.interview_sweep import enqueue_sweep, hard_ceiling_s, sweep_delay_s
-from onolys_api.jobs.queue import InProcessQueue
 from onolys_api.storage.local import LocalBlobStore
+from onolys_api.tasks.queue import InProcessQueue
 
 pytestmark = pytest.mark.unit
 NOW = datetime(2026, 11, 21, 12, 0, tzinfo=UTC)
@@ -94,7 +94,7 @@ async def _setup_live(api, app, repo, at_s, **fields):
 
 async def test_sweep_rechecks_a_connected_interview_with_a_fresh_checkpoint(api, app, repo):
     iid = await _setup_live(api, app, repo, 720, seen_at=NOW + timedelta(seconds=700))
-    from onolys_api.jobs.queue import TaskPayload
+    from onolys_api.tasks.queue import TaskPayload
 
     sweep = TaskPayload(kind="interview-sweep", uid="alice", sid=iid)
     assert app.state.runner.handle(sweep).status_code == 200
@@ -109,7 +109,7 @@ async def test_sweep_rechecks_a_disconnected_interview_inside_the_reconnect_wind
         api, app, repo, 720, seen_at=NOW + timedelta(seconds=650),
         disconnected_at=NOW + timedelta(seconds=700),
     )  # fmt: skip
-    from onolys_api.jobs.queue import TaskPayload
+    from onolys_api.tasks.queue import TaskPayload
 
     app.state.runner.handle(TaskPayload(kind="interview-sweep", uid="alice", sid=iid))
     assert repo.get_interview("alice", iid).state == "live"
@@ -118,7 +118,7 @@ async def test_sweep_rechecks_a_disconnected_interview_inside_the_reconnect_wind
 
 async def test_sweep_abandons_a_live_interview_whose_checkpoint_went_stale(api, app, repo):
     iid = await _setup_live(api, app, repo, 720, seen_at=NOW + timedelta(seconds=300))
-    from onolys_api.jobs.queue import TaskPayload
+    from onolys_api.tasks.queue import TaskPayload
 
     app.state.runner.handle(TaskPayload(kind="interview-sweep", uid="alice", sid=iid))
     assert repo.get_interview("alice", iid).state == "abandoned"
@@ -130,7 +130,7 @@ async def test_sweep_abandons_a_disconnected_interview_past_the_reconnect_window
         api, app, repo, 900, seen_at=NOW + timedelta(seconds=300),
         disconnected_at=NOW + timedelta(seconds=300),
     )  # fmt: skip
-    from onolys_api.jobs.queue import TaskPayload
+    from onolys_api.tasks.queue import TaskPayload
 
     app.state.runner.handle(TaskPayload(kind="interview-sweep", uid="alice", sid=iid))
     d = repo.get_interview("alice", iid)
@@ -138,7 +138,7 @@ async def test_sweep_abandons_a_disconnected_interview_past_the_reconnect_window
 
 
 async def test_sweep_abandons_a_never_live_stale_interview_still(api, app, repo):
-    from onolys_api.jobs.queue import TaskPayload
+    from onolys_api.tasks.queue import TaskPayload
 
     iid = await create(api)
     app.state.queue.pending.clear()
@@ -148,7 +148,7 @@ async def test_sweep_abandons_a_never_live_stale_interview_still(api, app, repo)
 
 
 async def test_sweep_ceiling_for_a_live_interview_counts_from_live_at(api, app, repo):
-    from onolys_api.jobs.queue import TaskPayload
+    from onolys_api.tasks.queue import TaskPayload
 
     at = hard_ceiling_s(app.state.settings) - 100
     live_at = NOW + timedelta(seconds=1000)  # started long after the picker opened
@@ -166,7 +166,7 @@ async def test_sweep_ceiling_for_a_live_interview_counts_from_live_at(api, app, 
 async def test_sweep_rechecks_a_not_yet_connected_interview_then_abandons_at_the_ceiling(
     api, app, repo
 ):
-    from onolys_api.jobs.queue import TaskPayload
+    from onolys_api.tasks.queue import TaskPayload
 
     iid = await create(api)
     app.state.queue.pending.clear()
@@ -181,7 +181,7 @@ async def test_sweep_rechecks_a_not_yet_connected_interview_then_abandons_at_the
 
 
 async def test_sweep_hard_ceiling_beats_a_fresh_checkpoint(api, app, repo):
-    from onolys_api.jobs.queue import TaskPayload
+    from onolys_api.tasks.queue import TaskPayload
 
     at = hard_ceiling_s(app.state.settings)
     iid = await _setup_live(api, app, repo, at, seen_at=NOW + timedelta(seconds=at - 5))

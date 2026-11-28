@@ -12,17 +12,13 @@ from onolys_api.app import create_app
 from onolys_api.auth.verify import GoogleInvokerVerifier
 from onolys_api.config import Settings
 from onolys_api.data.models import RunDoc, SessionDoc, SessionStatusDoc
-from onolys_api.jobs.queue import (
+from onolys_api.jobs.worker import HandlerSpec, TaskRunner
+from onolys_api.tasks.errors import PermanentError, RetryableError
+from onolys_api.tasks.queue import (
     CloudTasksQueue,
     InProcessQueue,
     TaskPayload,
     task_name,
-)
-from onolys_api.jobs.worker import (
-    HandlerSpec,
-    PermanentError,
-    RetryableError,
-    TaskRunner,
 )
 
 UID, SID, RUN = "u1", "s1", "r1"
@@ -446,7 +442,7 @@ def test_combined_staging_needs_no_worker_url_or_sa(preview_settings, repo, blob
 
 
 def test_build_queue_auto_everywhere_but_test():
-    from onolys_api.jobs.queue import build_queue
+    from onolys_api.tasks.queue import build_queue
 
     for env, auto in (("local", True), ("staging", True), ("test", False)):
         q = build_queue(

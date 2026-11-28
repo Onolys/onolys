@@ -5,7 +5,6 @@ import logging
 
 import pytest
 import test_run
-import test_worker
 from google.api_core.exceptions import (
     FailedPrecondition,
     InvalidArgument,
@@ -32,13 +31,20 @@ from onolys_engine import (
 )
 from test_logging import failed
 from test_run import swap_eval
-from test_worker import SID, payload, runner_with
 
 from onolys_api.adapters import AdapterError
-from onolys_api.adapters.error_map import KIND_BY_CODE, PUBLIC_MESSAGES, classify, to_public
+from onolys_api.constants import MAX_ATTEMPTS
 from onolys_api.errors import ERROR_CODES
-from onolys_api.jobs.worker import MAX_ATTEMPTS, RetryableError
+from onolys_api.tasks.errors import (
+    KIND_BY_CODE,
+    PUBLIC_MESSAGES,
+    RetryableError,
+    classify,
+    to_public,
+)
 from onolys_api.transcription.providers import SttProviderError
+from tasks import test_worker
+from tasks.test_worker import SID, payload, runner_with
 
 env = test_run.env
 repo = test_worker.repo
@@ -227,8 +233,8 @@ async def test_stubbed_engine_failure_maps_through_run_and_status_body(env, capl
 
 
 def test_output_invalid_has_a_fixed_public_message_and_never_retries():
-    from onolys_api.adapters.error_map import PUBLIC_MESSAGES, to_public
     from onolys_api.errors import ERROR_CODES
+    from onolys_api.tasks.errors import PUBLIC_MESSAGES, to_public
 
     failure = _output_invalid()
     assert to_public(failure) == ("output_invalid", False)
