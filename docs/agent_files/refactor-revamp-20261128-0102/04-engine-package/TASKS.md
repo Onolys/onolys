@@ -9,14 +9,14 @@ Source of truth: /root/projects/onolys/onolys/.worktrees/refactor/revamp/docs/ag
 
 | # | Task | Depends on | Status |
 |---|---|---|---|
-| 1 | Equivalence baseline on old code (PRD T0, R11) | none | todo |
-| 2 | Move product code out of the engine into api; api logging on `StructuredLogHandler` (T1, R8) | 1 | todo |
-| 3 | Scaffold `engine/`, workspace, CI, Docker; move core leaf modules; ruff boundary ban (T2, R1, R2, R7) | 2 | todo |
-| 4 | State, runner, minimal loader checks, `Engine`, public surface; LiteLLM 429 check (T3, R3, R4, R7) | 3 | todo |
-| 5 | Port MITI: protocol, steps, scoring, LLM reshape, api rewire (T4, R5, R6, R9) | 4 | todo |
-| 6 | Port one-shot as `oneshot-single`; `gen_schemas.py` (T5) | 5 | todo |
-| 7 | Constants sweep, env renames, link lines, boundary guard final (T6, R10) | 6 | todo |
-| 8 | Full gate and acceptance sweep (T7) | 7 | todo |
+| 1 | Equivalence baseline on old code (PRD T0, R11) | none | done |
+| 2 | Move product code out of the engine into api; api logging on `StructuredLogHandler` (T1, R8) | 1 | done |
+| 3 | Scaffold `engine/`, workspace, CI, Docker; move core leaf modules; ruff boundary ban (T2, R1, R2, R7) | 2 | done |
+| 4 | State, runner, minimal loader checks, `Engine`, public surface; LiteLLM 429 check (T3, R3, R4, R7) | 3 | done |
+| 5 | Port MITI: protocol, steps, scoring, LLM reshape, api rewire (T4, R5, R6, R9) | 4 | done |
+| 6 | Port one-shot as `oneshot-single`; `gen_schemas.py` (T5) | 5 | done |
+| 7 | Constants sweep, env renames, link lines, boundary guard final (T6, R10) | 6 | done |
+| 8 | Full gate and acceptance sweep (T7) | 7 | done |
 
 ## Task 1 — Equivalence baseline on old code
 What it is / what it means: The proof that later tasks change structure only. It must be captured before any source change, so it is the oracle for Tasks 2-7. PRD T0, R11, D11. A refactor proof, not a permanent test matrix.

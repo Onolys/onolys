@@ -9,16 +9,16 @@ Source of truth: /root/projects/onolys/onolys/.worktrees/refactor/revamp/docs/ag
 
 | # | Task | Depends on | Status |
 |---|---|---|---|
-| 1 | P1: delete non-English converters; capture converter characterization set | 03 | todo |
-| 2 | P1: `Converter` base class, `mapping.yaml`, `CONVERTERS` dict | 1 | todo |
-| 3 | P1: port English converters + `PdfConverter` to subclasses | 2 | todo |
-| 4 | P1: `tools/new_dataset.py`; delete `publicsets.py`, HEADER/`build_manifest` | 3 | todo |
-| 5 | P2: capture snapshot goldens on the 14 compare fixtures | 4 | todo |
-| 6 | P2: metrics registry, `CompareData` loader, formulas seam | 5 | todo |
-| 7 | P2: move all metric code into `metrics/`; delete old summary files | 6 | todo |
-| 8 | P3: report YAML loader, reports endpoints | 7 | todo |
-| 9 | P3: web chart registry, `ChartCard`, 7 chart ids, `ReportView` | 8 | todo |
-| 10 | P3: delete old tab endpoints/types/charts; adopt `@onolys/common`; deploy | 9 | todo |
+| 1 | P1: delete non-English converters; capture converter characterization set | 03 | done |
+| 2 | P1: `Converter` base class, `mapping.yaml`, `CONVERTERS` dict | 1 | done |
+| 3 | P1: port English converters + `PdfConverter` to subclasses | 2 | done |
+| 4 | P1: `tools/new_dataset.py`; delete `publicsets.py`, HEADER/`build_manifest` | 3 | done |
+| 5 | P2: capture snapshot goldens on the 14 compare fixtures | 4 | done |
+| 6 | P2: metrics registry, `CompareData` loader, formulas seam | 5 | done |
+| 7 | P2: move all metric code into `metrics/`; delete old summary files | 6 | done |
+| 8 | P3: report YAML loader, reports endpoints | 7 | done |
+| 9 | P3: web chart registry, `ChartCard`, 7 chart ids, `ReportView` | 8 | done |
+| 10 | P3: delete old tab endpoints/types/charts; adopt `@onolys/common`; deploy | 9 | done |
 | 11 | P4: pin to `engine-v1`; confirm api leaf lint; emulator tests in CI | 10, 04/05/06 merged, tag `engine-v1` | todo |
 | 12 | P4: `eval_sessions`, `eval_cells`, `/tasks/cell` calling `Engine.run` | 11 | todo |
 | 13 | P4: scheduler on cells; new evaluation ids; one `parse_report` | 12 | todo |

@@ -9,13 +9,13 @@ Source of truth: /root/projects/onolys/onolys/.worktrees/refactor/revamp/docs/ag
 
 | # | Task | Depends on | Status |
 |---|---|---|---|
-| 1 | Baseline: unit and e2e counts (T0) | none | todo |
-| 2 | `routes/` + shell files into `app/` (T1) | 1 | todo |
-| 3 | Auth remainder, `protocol/`, `sample.ts` placement (T2) | 2 | todo |
-| 4 | Test config, `tests/helpers`, `tests/{app,api}` moves, tooling/harness deletions (T3) | 3 | todo |
-| 5 | `tests/features/*` moves (T4) | 4 | todo |
-| 6 | `tests/flows/` move (T5) | 5 | todo |
-| 7 | `e2e_review` into `tests/e2e`, CI/script/lint repoints, `@smoke` tag (T6) | 6 | todo |
+| 1 | Baseline: unit and e2e counts (T0) | none | done |
+| 2 | `routes/` + shell files into `app/` (T1) | 1 | done |
+| 3 | Auth remainder, `protocol/`, `sample.ts` placement (T2) | 2 | done |
+| 4 | Test config, `tests/helpers`, `tests/{app,api}` moves, tooling/harness deletions (T3) | 3 | done |
+| 5 | `tests/features/*` moves (T4) | 4 | done |
+| 6 | `tests/flows/` move (T5) | 5 | done |
+| 7 | `e2e_review` into `tests/e2e`, CI/script/lint repoints, `@smoke` tag (T6) | 6 | in-progress |
 | 8 | `constants.ts` / `ROUTES` sweep, READMEs, final acceptance (T7) | 7 | todo |
 
 ## Task 1 — Baseline: test counts
