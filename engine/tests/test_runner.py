@@ -66,6 +66,21 @@ def llm_fail_always(state):
     raise LLMError("provider down")
 
 
+@step("toy.raise_step", writes={"counts"})
+def raise_step(state, which):
+    raise StepFailed(which)
+
+
+@step("toy.late_writer", writes={"summaries"})
+async def late_writer(state, delay):
+    await asyncio.sleep(delay)
+    done.append("late")
+    return state
+
+
+done: list = []
+
+
 @step("toy.warm")
 async def warm(state):
     log.append(("warm_start", state.run_index))
@@ -89,6 +104,27 @@ async def test_parallel_merges_declared_writes_in_branch_order():
     assert state.summaries == {"fast": 1}
     # warnings are append-only, in branch order
     assert [w.code for w in state.warnings] == ["slow", "fast"]
+
+
+async def test_parallel_failure_waits_for_the_other_branch_and_reports_the_first_branch():
+    done.clear()
+    entries = _entries([{"parallel": [
+        {"use": "toy.raise_step", "with": {"which": "first"}},
+        {"use": "toy.late_writer", "with": {"delay": 0.05}},
+    ]}])
+    with pytest.raises(StepFailed, match="first"):
+        await run_entries(entries, new_state())
+    assert done == ["late"]  # the other branch finished before the error left the entry
+
+
+async def test_parallel_both_failing_reports_the_first_branch_without_stray_tasks():
+    entries = _entries([{"parallel": [
+        {"use": "toy.raise_step", "with": {"which": "first"}},
+        {"use": "toy.raise_step", "with": {"which": "second"}},
+    ]}])
+    with pytest.raises(StepFailed, match="first"):
+        await run_entries(entries, new_state())
+    assert [t for t in asyncio.all_tasks() if t is not asyncio.current_task()] == []
 
 
 async def test_parallel_ignores_undeclared_writes():

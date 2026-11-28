@@ -114,7 +114,11 @@ async def _call(call: StepCall, state: State) -> State:
 async def _parallel(entry: Parallel, state: State) -> State:
     branches = [replace(state, warnings=[]) for _ in entry.branches]
     pairs = zip(entry.branches, branches, strict=True)
-    outs = await asyncio.gather(*(_call(c, b) for c, b in pairs))
+    # Wait for every branch so none outlives the entry; then raise the first branch's error.
+    outs = await asyncio.gather(*(_call(c, b) for c, b in pairs), return_exceptions=True)
+    for out in outs:
+        if isinstance(out, BaseException):
+            raise out
     for call, out in zip(entry.branches, outs, strict=True):  # branch order is the merge order
         for slot in call.step.writes - {"warnings"}:
             setattr(state, slot, getattr(out, slot))
