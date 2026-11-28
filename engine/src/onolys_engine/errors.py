@@ -30,3 +30,15 @@ class SessionTooLong(InputError):
     """The selected portion exceeds the engine's coding limits."""
 
     code = "session_too_long"
+
+
+class StepFailed(OnolysError):
+    """A pipeline step could not finish its work. In a repeated run the run is excluded."""
+
+    code = "run_failed"
+
+
+class AllRunsFailed(OnolysError):
+    """Every run failed, so there is nothing trustworthy to return."""
+
+    code = "run_failed"

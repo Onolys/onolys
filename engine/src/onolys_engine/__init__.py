@@ -1,20 +1,23 @@
 """Onolys evaluation engine.
 
 Provisional public surface: the names the API imports. The API imports only from
-`onolys_engine` (a ruff ban rejects `onolys_engine.<submodule>` outside the engine). The
-final surface (`public.py` plus `Engine`) replaces this list in the engine-surface task.
+`onolys_engine` (an import-linter contract rejects `onolys_engine.<submodule>` from the API).
+`public.py` holds the final surface, with the pipeline `Engine`; this list switches to it when
+miti and one-shot are ported and the old `Engine` base class is deleted.
 """
 
 from .config import locate_config_file
 from .context import RunContext
 from .engine import Engine, EngineResult, RunInfo, RunUsage
 from .errors import (
+    AllRunsFailed,
     ConfigError,
     InputError,
     InvalidCodedSpan,
     OnolysError,
     RunAborted,
     SessionTooLong,
+    StepFailed,
 )
 from .llm import (
     LiteLLMClient,
@@ -41,6 +44,7 @@ from .llm.routes import (
 )
 from .presets import PresetInfo, list_presets
 from .registry import EngineRegistry
+from .request import CodedSpan, ProgressCallback, ProtocolInfo, RunOptions, RunRequest
 from .safe_log import LOG_FIELDS, PROVIDER_ERROR_MAX_CHARS, log_event
 from .spans import apply_coded_span, selected_duration_ms, validate_portion_limits
 from .transcript import Transcript, Turn
@@ -49,6 +53,8 @@ from .validate import ValidationIssue, validate_output
 from .validated_run import OutputInvalid, run_validated
 
 __all__ = [
+    "AllRunsFailed",
+    "CodedSpan",
     "ConfigError",
     "DEFAULT_PRESET_ENV",
     "EFFORTS",
@@ -73,13 +79,18 @@ __all__ = [
     "OutputInvalid",
     "PROVIDER_ERROR_MAX_CHARS",
     "PresetInfo",
+    "ProgressCallback",
+    "ProtocolInfo",
     "Route",
     "RouteRegistry",
     "RunAborted",
     "RunContext",
     "RunInfo",
+    "RunOptions",
+    "RunRequest",
     "RunUsage",
     "SessionTooLong",
+    "StepFailed",
     "StubClient",
     "Transcript",
     "TranscriptTurnV1",
