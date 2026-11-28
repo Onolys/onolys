@@ -450,7 +450,7 @@ REPO = Path(__file__).resolve().parents[2]
 
 def test_schema_is_the_canonical_rating_schema():
     """The API validates against the pack's rating schema: byte-for-byte the web copy's content."""
-    web = json.loads((REPO / "web/src/protocol/rating.schema.json").read_text())
+    web = json.loads((REPO / "web/src/features/rating/rating.schema.json").read_text())
     assert rating_mod.load_schema() == web
     assert not (Path(rating_mod.__file__).parent / "schemas/rating.local.schema.json").exists()
 
