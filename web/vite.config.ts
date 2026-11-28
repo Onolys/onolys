@@ -1,11 +1,11 @@
 import { readFileSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import type { Plugin } from "vite";
 import { configDefaults, defineConfig } from "vitest/config";
-import { cspOf, readHosting } from "./src/hosting/csp";
+import { cspOf, readHosting } from "./tests/helpers/csp";
 
 /** `public/mockServiceWorker.js` is for `dev:mock` only; every build except `--mode mock` drops it from `dist/`. */
 function dropMockWorker(mode: string): Plugin {
@@ -62,14 +62,12 @@ export default defineConfig(({ mode }) => ({
   },
   // `vite preview` only: the dev server has no CSP, so the e2e `csp` project builds and previews with the prod header.
   preview: { headers: { "Content-Security-Policy": prodCspHeader(mode) } },
+  resolve: { alias: { "@": resolve(import.meta.dirname, "src"), tests: resolve(import.meta.dirname, "tests") } },
   test: {
     environment: "jsdom",
-    setupFiles: ["./src/test/setup.ts", ...(process.env.NIGHTLY_PROPERTIES ? ["./nightly/fast-check.ts"] : [])],
+    setupFiles: ["./tests/helpers/setup.ts"],
     globals: false,
-    // Quarantined files can be run locally with `npm run test:flaky` (FLAKY=1).
-    // `e2e_review/**` holds Playwright specs (run via `npm run e2e`), never vitest.
-    ...(process.env.FLAKY
-      ? { include: ["src/**/*.flaky.test.{ts,tsx}"] }
-      : { exclude: [...configDefaults.exclude, "e2e_review/**", "**/*.flaky.test.{ts,tsx}"] }),
+    include: ["tests/**/*.test.{ts,tsx}"],
+    exclude: [...configDefaults.exclude, "tests/e2e/**"],
   },
 }));

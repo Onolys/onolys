@@ -3,6 +3,7 @@
  * the API's `required_headers`; auto-retry with a fresh URL up to 2 times, then the user retries
  * by hand. Jobs live in a module-level registry so they survive navigation to the session page.
  */
+import { UPLOAD_MAX_AUTO_RETRIES, UPLOAD_RETRY_BACKOFF_MS } from "../../constants";
 import { describeError, type ErrorDescription } from "../../api/errors";
 
 export interface UploadTarget {
@@ -34,9 +35,6 @@ export interface UploadJobOptions {
   delay?: (ms: number) => Promise<void>;
 }
 
-export const MAX_AUTO_RETRIES = 2;
-/** Wait before automatic retry n (0-based): 1 s, 2 s. */
-export const RETRY_BACKOFF_MS = 1000;
 const MIN_TRANSFER_MS = 5 * 60_000;
 const MIN_TRANSFER_BYTES_PER_S = 128 * 1024;
 
@@ -119,7 +117,7 @@ export class UploadJob {
 
   private async upload(id: number): Promise<void> {
     this.set({ phase: "uploading", loaded: 0, attempt: 0, error: undefined });
-    for (let attempt = 0; attempt <= MAX_AUTO_RETRIES; attempt++) {
+    for (let attempt = 0; attempt <= UPLOAD_MAX_AUTO_RETRIES; attempt++) {
       try {
         const target = this.first ?? (await this.opts.requestTarget());
         this.first = undefined;
@@ -132,11 +130,11 @@ export class UploadJob {
       } catch {
         this.first = undefined; // a used or expired URL is never reused
         if (id !== this.run) return;
-        if (attempt === MAX_AUTO_RETRIES) {
+        if (attempt === UPLOAD_MAX_AUTO_RETRIES) {
           this.set({ phase: "failed" });
           return;
         }
-        await (this.opts.delay ?? sleep)(RETRY_BACKOFF_MS * 2 ** attempt);
+        await (this.opts.delay ?? sleep)(UPLOAD_RETRY_BACKOFF_MS * 2 ** attempt);
         if (id !== this.run) return;
       }
     }

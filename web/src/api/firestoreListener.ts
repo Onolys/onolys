@@ -4,6 +4,7 @@
  * the named database from `VITE_FIRESTORE_DATABASE` and, in dev, the emulator from
  * `VITE_FIRESTORE_EMULATOR` (`host:port`). `firebase/firestore` loads lazily.
  */
+import { SESSION_STATUS_COLLECTION } from "../constants";
 import { normalizeStatusDoc, type StatusListener } from "./statusListener";
 
 export interface FirestoreListenerConfig {
@@ -49,7 +50,7 @@ export function createFirestoreStatusListener(config: FirestoreListenerConfig = 
           const { doc, onSnapshot } = await import("firebase/firestore");
           if (cancelled) return;
           off = onSnapshot(
-            doc(db, "session_status", sessionId),
+            doc(db, SESSION_STATUS_COLLECTION, sessionId),
             (snap) => onStatus(snap.exists() ? normalizeStatusDoc(snap.data() as Record<string, unknown>) : null),
             (err) => onError(err),
           );

@@ -1,4 +1,4 @@
-/** `/sessions`: the caller's sessions, newest first, with status chips and an empty state. */
+/** Sessions page: the caller's sessions, newest first, with status chips and an empty state. */
 import {
   Badge,
   Button,
@@ -16,14 +16,14 @@ import {
 } from "@onolys/common";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
-import { pageLoadError } from "../../pageLoadError";
 import { unwrap } from "../../api/client";
-import { describeError } from "../../api/errors";
-import { useApiClient } from "../../auth/useApiClient";
+import { describeError, pageLoadError } from "../../api/errors";
+import { useApiClient } from "../../api/useApiClient";
 import { ratingEnabled } from "../../config";
 import { ErrorCard } from "../session/ErrorCard";
 import type { components } from "../../api/schema";
 import { chipFor, sessionsRefetchInterval } from "./chips";
+import { ROUTES, reportPath, sessionPath } from "../../constants";
 
 type SessionListItem = components["schemas"]["SessionListItem"];
 const PAGE = 20;
@@ -75,7 +75,7 @@ export function SessionsPage() {
               : "Onolys codes a recorded session against the MITI, with evidence from your transcript and tips to improve."}
           </p>
           <Button asChild>
-            <Link to="/new">Start a new session</Link>
+            <Link to={ROUTES.new}>Start a new session</Link>
           </Button>
         </CardContent>
       </Card>
@@ -90,7 +90,7 @@ export function SessionsPage() {
               return (
                 <li key={s.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border px-4 py-3 last:border-b-0">
                   <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
-                    <Link to={s.latest_report_version != null ? `/sessions/${s.id}/reports/${s.latest_report_version}` : `/sessions/${s.id}`} className={`${LINK} flex min-h-11 min-w-0 items-center break-words [overflow-wrap:anywhere]`}>
+                    <Link to={s.latest_report_version != null ? reportPath(s.id, s.latest_report_version) : sessionPath(s.id)} className={`${LINK} flex min-h-11 min-w-0 items-center break-words [overflow-wrap:anywhere]`}>
                       {s.title ?? date(s.created_at)}
                     </Link>
                     {s.interview_id ? <Badge variant="outline">AI interview</Badge> : null}

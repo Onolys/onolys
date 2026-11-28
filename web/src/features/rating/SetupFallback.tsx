@@ -7,7 +7,7 @@ import { Button, ErrorNote } from "@onolys/common";
 import { useEffect, useState } from "react";
 import { unwrap } from "../../api/client";
 import { ApiError, describeError } from "../../api/errors";
-import { useApiClient } from "../../auth/useApiClient";
+import { useApiClient } from "../../api/useApiClient";
 import { cardToForm, issuesFromApi } from "./card";
 import { goalIssues, saveGoal, SetupFields } from "./SetupFields";
 
