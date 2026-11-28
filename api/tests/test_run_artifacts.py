@@ -122,7 +122,8 @@ async def test_submitted_card_run_leaves_artifacts_run_info_and_header(env):
     assert ri["evaluation"]["routes"] and ri["evaluation"]["pack"]["id"]
     assert ri["evaluation"]["pack"]["version"] and ri["evaluation"]["pack"]["hash"]
     assert ri["evaluation"]["prompt_hashes"]
-    assert ri["miti"] and set(ri) == {"evaluation", "miti", "usage", "validation"}
+    assert ri["engine"] == "miti"
+    assert ri["miti"] and set(ri) == {"engine", "evaluation", "miti", "usage", "validation"}
     assert ri["validation"] == {"attempts": 1}
     assert run.validation.attempts == 1
 
