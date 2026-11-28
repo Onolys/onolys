@@ -184,16 +184,23 @@ async def test_reasoning_effort_reaches_the_provider_call(litellm_id, effort, ca
 
 
 @pytest.mark.parametrize("bad", ["not json", '{"wrong": 1}', "[]"])
-async def test_invalid_output_is_asked_for_once_more_then_raises(bad, call_log):
+async def test_invalid_output_is_asked_for_again_up_to_route_max_retries(bad, call_log):
     m = MetricsCollector()
     with pytest.raises(LLMBadOutput):
-        await client(one(route(mock_reply(bad)))).send(req(), m)
-    await call_log.settle(2)
-    assert len(call_log.calls) == 2  # BAD_OUTPUT_RETRIES == 1
+        await client(one(route(mock_reply(bad), max_retries=3))).send(req(), m)
+    await call_log.settle(4)
+    assert len(call_log.calls) == 4  # 1 + route.max_retries
     rec = m.records[0]
-    assert rec["ok"] is False and rec["attempts"] == 2 and rec["error_kind"] == "bad_output"
+    assert rec["ok"] is False and rec["attempts"] == 4 and rec["error_kind"] == "bad_output"
     # every received response is billed, even those that failed validation
-    assert (rec["input_tokens"], rec["output_tokens"]) == (20, 8)
+    assert (rec["input_tokens"], rec["output_tokens"]) == (40, 16)
+
+
+async def test_invalid_output_with_no_route_retries_is_one_attempt(call_log):
+    with pytest.raises(LLMBadOutput):
+        await client(one(route(mock_reply("not json"), max_retries=0))).send(req())
+    await call_log.settle(1)
+    assert len(call_log.calls) == 1
 
 
 async def test_unusable_reply_never_leaks_into_the_error_or_metrics():

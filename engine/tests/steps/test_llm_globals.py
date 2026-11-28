@@ -124,7 +124,20 @@ async def test_invalid_model_output_fails_the_run(tmp_path):
     llm = FixtureClient(error=LLMBadOutput("truncated"))
     with pytest.raises(StepFailed) as err:
         await run(tmp_path, llm)
-    assert err.value.code == "run_failed" and len(llm.received) == 1
+    # the whole call is made twice; the client's own retries are inside each call
+    assert err.value.code == "run_failed" and len(llm.received) == 2
+
+
+async def test_bad_output_once_is_asked_for_again_and_then_succeeds(tmp_path):
+    good = {"g1": g(4, GOOD), "g2": g(2, [ev("t2", "more energy")])}
+    seen = []
+
+    def replies(req):
+        seen.append(req.unit)
+        return LLMBadOutput("bad") if len(seen) == 1 else reply(req, good)
+
+    state = await run(tmp_path, FixtureClient(replies=replies))
+    assert seen == ["globals", "globals-retry"] and state.scores["g1"].score == 4
 
 
 async def test_request_shape_route_and_no_counts(tmp_path):

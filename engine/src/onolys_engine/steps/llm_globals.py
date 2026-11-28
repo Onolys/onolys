@@ -5,8 +5,9 @@ definitions, never counts. It returns per global a score, a reason, evidence quo
 `poor_practice_cited`. Code then locates each quote in its turn (code-point offsets; unlocatable
 ones are dropped with `quote_not_found`), errors on an out-of-scale score and flags thin evidence
 with an info-only `insufficient_evidence` diagnostic without changing the model score. Capping
-is the next step (`globals.cap`). A truncated or invalid response (`LLMBadOutput`) is asked for
-once more by the client; if it stays invalid the run fails.
+is the next step (`globals.cap`). An invalid response (`LLMBadOutput`) is asked for
+again by the client (up to `1 + max_retries` attempts); if it still fails the whole call is made
+once more, and if that fails too the run fails. A truncated response is not retried.
 
 Token limits, timeouts, sampling and model choice belong to the route; the step sends none.
 """
@@ -17,6 +18,7 @@ from typing import Any
 from pydantic import BaseModel, create_model
 
 from onolys_engine.constants import (
+    GLOBALS_ROUNDS,
     INSUFFICIENT_EVIDENCE_CODE,
     MAX_CITED,
     QUOTE_NOT_FOUND_CODE,
@@ -161,19 +163,27 @@ async def rate_globals(state: State, prompt: str, fewshot: str) -> State:
     if not items:
         return state
     ctx = state.ctx
-    try:
-        res = await send_cached(
-            ctx.llm,
-            _prompt_prefixes(state, prompt, fewshot),
-            [Message("system", SYSTEM_MESSAGE), Message("user", _user_message(state))],
-            make_response_model([i["id"] for i in items]),
-            model=ctx.model,
-            metrics=ctx.metrics,
-            deadline=ctx.deadline,
-            unit="globals",
-        )
-    except LLMBadOutput as exc:
-        raise StepFailed("globals: invalid or truncated model output after one retry") from exc
+    prefixes = _prompt_prefixes(state, prompt, fewshot)
+    messages = [Message("system", SYSTEM_MESSAGE), Message("user", _user_message(state))]
+    response_model = make_response_model([i["id"] for i in items])
+    for attempt in range(GLOBALS_ROUNDS):
+        try:
+            res = await send_cached(
+                ctx.llm,
+                prefixes,
+                messages,
+                response_model,
+                model=ctx.model,
+                metrics=ctx.metrics,
+                deadline=ctx.deadline,
+                unit="globals" if attempt == 0 else "globals-retry",
+            )
+            break
+        except LLMBadOutput as exc:
+            if attempt == GLOBALS_ROUNDS - 1:
+                raise StepFailed(
+                    "globals: invalid or truncated model output after one retry"
+                ) from exc
     for item in items:
         rating = getattr(res.parsed.globals, item["id"])
         state.poor_practice[item["id"]] = _rate(item, rating, state)

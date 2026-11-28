@@ -47,8 +47,11 @@ MAX_ALTERNATIVE_SENTENCES = 2
 # One model spec per run: the name of a route (`cheap|mid|strong`). Steps never name one.
 DEFAULT_TIER = "mid"
 
-# Output-schema retry: a reply that is not valid JSON for the schema is asked for once more.
+# Step-level re-asks after a bad reply (code batches over the drop rate, tips): one more call.
 BAD_OUTPUT_RETRIES = 1
+# The globals step makes the whole call this many times (the client already retries each one
+# up to `1 + route.max_retries` attempts); a truncated reply fails at once.
+GLOBALS_ROUNDS = 2
 
 DEFAULT_MAX_OUTPUT_TOKENS = 16000
 DEFAULT_CONTEXT_TOKENS = 1_000_000

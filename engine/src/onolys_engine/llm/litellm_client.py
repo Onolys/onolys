@@ -1,7 +1,9 @@
 """LiteLLM-backed client: route-driven kwargs, per-route semaphore, error mapping.
 
-Transport retries (429/5xx/timeouts, `Retry-After`) are LiteLLM's own (`num_retries`); this client
-adds only the output-schema retry and the run deadline."""
+Transport retries (429/5xx/timeouts) are LiteLLM's own (`num_retries`, exponential backoff of its
+own); `Retry-After` is read only to fill `LLMRateLimited.retry_after` on the final error, it is not
+waited on here. This client adds the output-schema retry (up to `1 + route.max_retries` attempts,
+with the route's backoff) and the run deadline."""
 
 from __future__ import annotations
 
@@ -18,7 +20,6 @@ from typing import Any
 from pydantic import ValidationError
 
 from onolys_engine.constants import (
-    BAD_OUTPUT_RETRIES,
     MIN_ATTEMPT_S,
     PROVIDER_ECHO_MARKERS,
     PROVIDER_ERROR_MAX_CHARS,
@@ -307,11 +308,12 @@ class LiteLLMClient:
                     break
                 except LLMBadOutput as exc:
                     if (
-                        attempts > BAD_OUTPUT_RETRIES
+                        attempts > route.max_retries
                         or getattr(exc, "no_retry", False)
                         or not self._can_retry(req, timeout_s)
                     ):
                         raise
+                    await asyncio.sleep(route.backoff_s * 2 ** (attempts - 1))
             result = LLMResult(
                 parsed=parsed,
                 usage=usage,
