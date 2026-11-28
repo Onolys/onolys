@@ -72,3 +72,5 @@ uv run --no-sync --package onolys-api pytest \
 ## Remaining work and limits
 
 Task 6 is complete across 6a/6b/6c, with the retry exception assigned to Task 7 as above. Repository delegates and other temporary old folders remain until their planned Task 10 cutover. Pipeline/queue/app mode work is next (Task 7), followed by remaining 06 tasks. Independent sub-project review, full lanes/aggregate coverage, hosted under-five-minute timing, tag and shipping remain later gates; none is claimed here. No owner-only blocker was found. The checkpoint may fast-forward push only the existing `refactor/revamp` branch under the recorded handoff authorization.
+
+Final checkpoint verification found one extra trailing blank line in each newly added source file (unstaged `git diff --check` does not inspect untracked files). A follow-up removes those two blank lines only; `git diff 8189d89b --check` then passes. No runtime behavior changed or tests needed repeating. Both emulators shut down cleanly; the implementation and Task 6 checkpoint were fast-forward pushed, and local HEAD/upstream/remote were independently verified.

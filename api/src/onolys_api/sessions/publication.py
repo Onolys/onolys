@@ -83,5 +83,3 @@ def publish_report(
     if out is None or out.pointer != pointer:
         _drop_pointer(db, pointer)  # not published (or someone else's report won)
     return out
-
-

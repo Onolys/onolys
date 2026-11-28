@@ -233,4 +233,3 @@ def create_session_for_interview(
         return "linked"
 
     return in_transaction(db, txn_fn)
-
