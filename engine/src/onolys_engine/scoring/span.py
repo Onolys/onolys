@@ -1,20 +1,15 @@
-"""Whole-session default, caller-selected spans, and an optional seeded window helper."""
+"""Whole-session default and caller-selected spans: validation and the span record."""
 
-import hashlib
 import math
-import random
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
 from pydantic import ValidationError
 
-from onolys_engine.constants import CODED_WINDOW_CODE
 from onolys_engine.errors import InvalidCodedSpan
 from onolys_engine.models.result import CodedSpan, ResultWarning
 from onolys_engine.models.run_info import SpanInfo
 from onolys_engine.transcript import Transcript
-
-MAX_CODED_S = 1200  # optional default_window length: 20 minutes
 
 
 @dataclass(frozen=True)
@@ -42,15 +37,6 @@ def duration_s(transcript: Transcript) -> int | None:
     return math.ceil(max(ends) / 1000) if ends else None
 
 
-def _rng(seed: str) -> random.Random:
-    # sha256, not hash(): reproducible across processes.
-    return random.Random(int.from_bytes(hashlib.sha256(seed.encode()).digest(), "big"))
-
-
-def _mmss(s: int) -> str:
-    return f"{s // 60}:{s % 60:02d}"
-
-
 def select_coded_span(
     transcript: Transcript, seed: str, coded_span: CodedSpan | dict[str, Any] | None = None
 ) -> SpanChoice:
@@ -68,21 +54,3 @@ def select_coded_span(
     elif not any(t.start_ms is not None for t in transcript.turns):
         raise InvalidCodedSpan("invalid_coded_span: time spans require turn timestamps")
     return SpanChoice(span, "explicit", dur, seed)
-
-
-def default_window(transcript: Transcript, seed: str) -> SpanChoice:
-    """Opt-in reproducible 20-minute window; never applied automatically by run_miti."""
-    dur = duration_s(transcript)
-    if dur is None:
-        return SpanChoice(None, "whole", None, seed)
-    if dur <= MAX_CODED_S:
-        return SpanChoice(None, "whole", dur, seed)
-    from_s = math.floor(_rng(seed).uniform(0, dur - MAX_CODED_S))
-    to_s = from_s + MAX_CODED_S
-    w = ResultWarning(
-        code=CODED_WINDOW_CODE,
-        severity="info",
-        detail=f"coded {_mmss(from_s)}-{_mmss(to_s)} of a {_mmss(dur)} session",
-    )
-    span = CodedSpan(start_ms=from_s * 1000, end_ms=to_s * 1000)
-    return SpanChoice(span, "random_window", dur, seed, [w])

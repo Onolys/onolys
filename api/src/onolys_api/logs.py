@@ -23,7 +23,7 @@ from types import MappingProxyType
 from typing import Any
 
 from google.cloud.logging_v2.handlers import StructuredLogHandler
-from onolys_engine import LITELLM_LOGGERS, LOG_FIELDS, PROVIDER_ERROR_MAX_CHARS, quiet_litellm
+from onolys_engine import LOG_FIELDS
 from starlette.requests import HTTPConnection
 
 from onolys_api.config import Settings
@@ -46,11 +46,12 @@ ALLOWED_FIELDS = LOG_FIELDS | API_FIELDS
 
 MAX_MESSAGE_CHARS = 300
 MAX_VALUE_CHARS = 200
-FIELD_CAPS: dict[str, int] = {"provider_error": PROVIDER_ERROR_MAX_CHARS}
+FIELD_CAPS: dict[str, int] = {"provider_error": 300}
 _BLOCKED_PARTS = ("text", "body", "transcript", "excerpt", "message")
 FIRST_PARTY_PREFIXES = ("onolys", "miti")  # our loggers: INFO passes; all others need WARNING
 _HANDLER_MARK = "_onolys_json"
 _PER_LOGGER_MARKS = ("_miti", "_onolys")
+LITELLM_LOGGERS = ("litellm", "LiteLLM", "LiteLLM Router", "LiteLLM Proxy")
 _PROPAGATING = ("miti", "onolys_api.events", "httpx", *LITELLM_LOGGERS)
 
 log = logging.getLogger("onolys_api.events")
@@ -235,7 +236,7 @@ def _install(code_version: str) -> None:
     for name in (*LITELLM_LOGGERS, "httpx", "httpcore"):
         logging.getLogger(name).setLevel(logging.WARNING)
     log.setLevel(logging.INFO)
-    quiet_litellm()  # no-op unless litellm is already imported; never imports it (~3 s, 160 MB)
+    os.environ.pop("LITELLM_LOG", None)  # litellm reads it on import and would add stderr handlers
 
 
 def _guard_uvicorn() -> None:

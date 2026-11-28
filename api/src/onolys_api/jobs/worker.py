@@ -31,7 +31,7 @@ from onolys_api.logs import log_context
 from onolys_api.repo.base import NotFoundError, Repo
 from onolys_api.repo.models import SessionError
 
-DEADLINE_S = 8 * 60  # internal deadline (RunContext.deadline) for validate and run
+DEADLINE_S = 8 * 60  # internal deadline (RunOptions.deadline) for validate and run
 LEASE_GRACE_S = 60  # lease = deadline + 60 s
 RETRYABLE_CODES = ("upstream_unavailable", "deadline_exceeded", "rate_limited")
 

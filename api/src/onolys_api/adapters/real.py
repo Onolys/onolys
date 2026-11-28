@@ -28,14 +28,13 @@ from urllib.parse import parse_qs, urlsplit
 from onolys_engine import (
     CodedSpan,
     ConfigError,
-    LiteLLMClient,
     LLMConfig,
     MetricsCollector,
-    RunContext,
     RunOptions,
     RunRequest,
     SttRun,
     Transcript,
+    make_client,
     resolve_preset,
 )
 
@@ -117,7 +116,7 @@ RUN_DEADLINE_S = 8 * 60  # the whole evaluation; a shorter ctx.deadline (task bu
 
 
 def _llm_from_routes(routes: dict) -> Any:
-    return LiteLLMClient(LLMConfig(routes=routes))
+    return make_client(LLMConfig(routes=routes))
 
 
 class RealEvaluation:
@@ -137,7 +136,7 @@ class RealEvaluation:
 
     async def run(
         self,
-        ctx: RunContext,
+        ctx: RunOptions,
         transcript: Transcript,
         speaker_map: dict[str, str],
         params: dict[str, Any],

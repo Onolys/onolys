@@ -7,7 +7,7 @@ import miti_fixtures as fx
 import pytest
 from engine_data import REPORT_SCHEMA
 from jsonschema import Draft202012Validator
-from onolys_engine import RunContext
+from onolys_engine import RunOptions
 
 from onolys_api.adapters import FakeEvaluation
 from onolys_api.adapters.real import RealEvaluation
@@ -21,7 +21,7 @@ PARAMS = {"change_goal": "cut back", "seed": "sess-1", "language": "en",
 
 async def _run(evaluation):
     ev: list = []
-    ctx = RunContext(llm=object(), metrics=None, request_id="req-1")
+    ctx = RunOptions(llm=object(), request_id="req-1")
     out = await evaluation.run(
         ctx, fx.TRANSCRIPT, {"subject": fx.SUBJECT}, PARAMS, lambda s, st: ev.append((s, st))
     )

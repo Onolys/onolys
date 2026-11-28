@@ -26,7 +26,7 @@ import time
 from collections.abc import Callable
 from typing import Any, NoReturn
 
-from onolys_engine import ConfigError, InputError, OutputInvalid, RunContext
+from onolys_engine import ConfigError, InputError, OutputInvalid, RunOptions
 from pydantic import ValidationError
 
 from onolys_api import logs
@@ -247,7 +247,7 @@ def _evaluate(ctx, blobs, evaluation, run_doc, session, settings=None) -> None:
                 exc_class=type(e).__name__,
             )
 
-    rctx = RunContext(
+    rctx = RunOptions(
         llm=None, metrics=None, request_id=ctx.request_id or "",
         deadline=time.monotonic() + max(0.0, ctx.remaining_s()),
     )  # fmt: skip

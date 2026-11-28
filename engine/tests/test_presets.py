@@ -72,3 +72,14 @@ def test_empty_presets_list_synthetic_default():
     assert [info.model_dump() for info in list_presets(registry, None)] == [
         {"name": "default", "prod": True, "models": {"task": "provider/model"}, "extra": {}},
     ]
+
+
+def test_catalog_lists_the_default_preset_and_key_env_names_outside_dumps():
+    registry = RouteRegistry(
+        raw_routes={"task": {"litellm_id": "provider/model", "api_key_env": "SOME_KEY"}},
+        presets={"custom": Preset(routes={})},
+    )
+    catalog = {info.name: info for info in list_presets(registry, None)}
+    assert set(catalog) == {"custom", "default"} and catalog["default"].prod
+    assert catalog["custom"].api_key_envs == ["SOME_KEY"]
+    assert "api_key_envs" not in catalog["custom"].model_dump()

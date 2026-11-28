@@ -4,15 +4,27 @@ Precedence: preset stt key -> by_language[lang] -> default. The session language
 over any language on the entry. Never imports a concrete provider.
 """
 
+import os
+from importlib import resources
 from pathlib import Path
 
 import yaml
-from onolys_engine import InputError, locate_config_file
+from onolys_engine import InputError
 
 from onolys_api.transcription import SttParams
 
 STT_FILE_NAME = "stt_providers.yaml"
 DEFAULT_RESOURCE = "stt_providers.default.yaml"
+
+
+def locate_config_file(name: str, default_resource: str, package: str) -> Path:
+    """`name` next to the file named by env ROUTES_FILE if present, else the packaged default."""
+    routes = os.environ.get("ROUTES_FILE")
+    if routes:
+        candidate = Path(routes).parent / name
+        if candidate.is_file():
+            return candidate
+    return Path(str(resources.files(package).joinpath(default_resource)))
 
 
 def load_stt_config(path: Path | None = None) -> dict:

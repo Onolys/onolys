@@ -10,6 +10,15 @@ from onolys_engine import FixtureClient, Transcript
 EVALUATION = FIXTURES / "evaluation"
 
 
+def call_record(**fields) -> dict:
+    """One `MetricsCollector.records` entry, for tests that need a call already recorded."""
+    return {
+        "tier": "mid", "unit": "u", "model": "fixture", "input_tokens": 0, "output_tokens": 0,
+        "cache_read_tokens": 0, "cache_write_tokens": 0, "cost_usd": None, "latency_ms": 1.0,
+        "attempts": 1, "ok": True, "error_kind": None, **fields,
+    }
+
+
 def load(name: str) -> Any:
     return json.loads((EVALUATION / name).read_text(encoding="utf-8"))
 

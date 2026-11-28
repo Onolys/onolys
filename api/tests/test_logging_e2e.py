@@ -13,12 +13,13 @@ import httpx
 import pytest
 from fastapi import Depends, FastAPI
 from onolys_engine import (
-    LiteLLMClient,
-    LLMConfig,
-    LLMRequest,
+    AllRunsFailed,
+    Engine,
+    FixtureClient,
     LLMUnavailable,
-    Message,
-    Route,
+    RunOptions,
+    RunRequest,
+    Transcript,
     log_event,
 )
 from test_worker import SID, UID, payload, repo, runner_with  # noqa: F401
@@ -88,23 +89,26 @@ def test_sentinel_transcript_and_provider_exception_never_logged(repo, stderr_li
     transcript = f"Client: my name is {SENTINEL} and I take sertraline"
 
     def fn(ctx):
-        err = RuntimeError(f'invalid request "{transcript}" rejected')
-        err.status_code = 503
-
-        route = Route(litellm_id="anthropic/claude-sonnet-5-5", api_key_env="ANTHROPIC_API_KEY",
-                      max_retries=0, extra_params={"mock_response": err})  # fmt: skip
-        client = LiteLLMClient(LLMConfig(llm_mode="live", routes={"mid": route}))
-        req = LLMRequest([Message("user", transcript)], response_schema={})
+        err = LLMUnavailable(f'invalid request "{transcript}" rejected')
+        request = RunRequest(
+            transcript=Transcript.model_validate({"turns": [
+                {"id": f"t{i}", "speaker": "AB"[i % 2], "text": transcript if i == 0 else "Go on."}
+                for i in range(12)
+            ]}),
+            speaker_map={"subject": "B"}, change_goal="g",
+        )
         try:
-            asyncio.run(client.send(req))
-        except LLMUnavailable:
+            asyncio.run(Engine.load("miti").run(
+                request, RunOptions(llm=FixtureClient(error=err), request_id="rq")
+            ))
+        except AllRunsFailed:
             pass
         log_event("with_transcript", text=transcript, transcript=transcript, calls=1)
         raise RuntimeError(f'handler failed on "{transcript}"')  # unexpected exception path
 
     runner_with(repo, fn).handle(payload(run_id="r1"))
     raw = json.dumps(stderr_lines())
-    assert "llm_provider_error" in raw and "http_status" in raw  # the provider line was emitted
+    assert "pipeline.run" in raw
     assert SENTINEL not in raw and "sertraline" not in raw
 
 

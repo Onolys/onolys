@@ -3,12 +3,17 @@ from importlib.resources import files
 
 import pytest
 from jsonschema import Draft202012Validator
-from onolys_engine import InputError, locate_config_file
+from onolys_engine import InputError
 
 from onolys_api.transcription import AudioRef, SttParams, Word
 from onolys_api.transcription.base import transcribe, words_to_turns
 from onolys_api.transcription.fixture import FixtureStt, uri_hash
-from onolys_api.transcription.select import DEFAULT_RESOURCE, STT_FILE_NAME, select_stt
+from onolys_api.transcription.select import (
+    DEFAULT_RESOURCE,
+    STT_FILE_NAME,
+    locate_config_file,
+    select_stt,
+)
 
 pytestmark = pytest.mark.unit
 

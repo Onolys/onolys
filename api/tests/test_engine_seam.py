@@ -29,7 +29,7 @@ async def test_absent_span_passes_whole_session(env):  # noqa: F811
 
 
 async def test_real_adapter_forwards_seed_and_caller_span(monkeypatch):
-    from onolys_engine import Engine, RunContext, Transcript
+    from onolys_engine import Engine, RunOptions, Transcript
 
     seen = {}
 
@@ -39,7 +39,7 @@ async def test_real_adapter_forwards_seed_and_caller_span(monkeypatch):
 
     monkeypatch.setattr(Engine, "run", run_engine)
     ev = RealEvaluation(llm_factory=lambda routes: object())
-    ctx = RunContext(llm=None, metrics=None, request_id="r1")
+    ctx = RunOptions(request_id="r1")
     params = {"seed": "sess-1", "coded_span": {"start_turn": 0, "end_turn": 2}, "preset": None}
     with pytest.raises(RuntimeError):
         await ev.run(ctx, Transcript(turns=[]), {"subject": "S1"}, params)

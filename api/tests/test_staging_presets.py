@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 import yaml
-from onolys_engine import ConfigError, allowed_presets, load_registry, resolve_preset
+from onolys_engine import ConfigError, list_presets
 
 from onolys_api.config import Settings
 from onolys_api.presets import PresetResolver, UnknownPreset
@@ -14,9 +14,8 @@ pytestmark = pytest.mark.unit
 ROOT = Path(__file__).resolve().parents[2]
 STAGING = ROOT / "config/staging/routes.yaml"
 PROD = ROOT / "config/prod/routes.yaml"
-BROKEN = ("test-broken-llm", "test-broken-tiers")
+BROKEN = ("test-broken-llm",)
 ALL = ("cheap", "mid", "strong")
-TIERS = ALL
 
 
 @pytest.fixture(autouse=True)
@@ -29,38 +28,29 @@ def clean_env(monkeypatch):
 
 @pytest.fixture(scope="module")
 def staging():
-    return load_registry(STAGING, env={})
+    return {p.name: p for p in list_presets(STAGING)}
 
 
-def test_staging_registers_both_presets(staging):
-    assert set(BROKEN) <= set(staging.presets) and "default" in staging.presets
+def test_staging_registers_the_broken_preset(staging):
+    assert set(BROKEN) <= set(staging) and "default" in staging
 
 
 def test_broken_llm_points_every_route_at_a_missing_model(staging):
-    routes, _ = resolve_preset("test-broken-llm", staging, {})
-    good, _ = resolve_preset("default", staging, {})
+    routes, good = staging["test-broken-llm"].models, staging["default"].models
     for name in ALL:
-        assert routes[name].litellm_id != good[name].litellm_id
-        assert "does-not-exist" in routes[name].litellm_id
-
-
-def test_broken_tiers_breaks_every_tier(staging):
-    routes, _ = resolve_preset("test-broken-tiers", staging, {})
-    for name in TIERS:
-        assert "does-not-exist" in routes[name].litellm_id
+        assert routes[name] != good[name]
+        assert "does-not-exist" in routes[name]
 
 
 def test_default_preset_on_staging_is_unbroken(staging):
-    routes, _ = resolve_preset("default", staging, {})
-    assert not any("does-not-exist" in r.litellm_id for r in routes.values())
+    assert not any("does-not-exist" in m for m in staging["default"].models.values())
 
 
 def test_prod_routes_contain_neither_preset():
-    reg = load_registry(PROD, env={})
-    assert not set(BROKEN) & set(reg.presets)
+    names = {p.name for p in list_presets(PROD)}
+    assert not set(BROKEN) & names
     text = PROD.read_text()
     assert "test-broken" not in text and "does-not-exist" not in text
-    assert not set(BROKEN) & set(allowed_presets(reg))
 
 
 def test_runs_preset_check_accepts_staging_presets_and_prod_rejects(tmp_path):

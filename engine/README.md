@@ -47,22 +47,13 @@ contract in `api/pyproject.toml`, including all engine submodules.
 The engine-facing surface is `Engine`, `RunRequest`, `RunOptions`, `EngineResult`,
 `Transcript`, `TranscriptTurn`, `CodedSpan`, `ProtocolInfo`, `Tip`, `PresetInfo`,
 `list_presets`, `ProgressCb`, `Stage`, `StageStatus`, `LLMClient`, `make_client`,
-`LOG_FIELDS`, the engine and LLM error classes, and `is_transient`.
+`LOG_FIELDS`, `log_event`, the engine and LLM error classes, and `is_transient`.
 
-The API also currently consumes these public names for its existing adapters,
-transcription provenance, logging, model selection and validation:
-
-- Adapters and replay: `RunContext`, `RunInfo`, `LLMConfig`, `LiteLLMClient`,
-  `FixtureClient`, `LLMRequest`, `Message`, `MetricsCollector`, `Usage`, `Route`.
-- Transcription: `SttRun`, `locate_config_file`; transcript selection: `apply_coded_span`.
-- Logging: `log_event`, `quiet_litellm`, `LITELLM_LOGGERS`, `PROVIDER_ERROR_MAX_CHARS`.
-- Model and preset selection: `DEFAULT_PRESET_ENV`, `EFFORTS`, `RouteRegistry`,
-  `allowed_presets`, `combo_routes`, `default_preset_name`, `load_models`,
-  `load_registry`, `models_path`, `resolve_preset`.
-- Output validation: `ValidationIssue`, `validate_output`.
-
-These consumer requirements remain available for the subsequent API consolidation.
-The unused `RunUsage` root export was removed; the model remains internal.
+Also public, because the api builds on them: `LLMConfig`, `FixtureClient`, `MetricsCollector`
+(`make_client`, `RunOptions` and the stub client), `SttRun` (a `RunRequest` field) and
+`Engine.validate` (output issues for adapters that do not run the engine). `combo_routes`,
+`load_models`, `models_path`, `EFFORTS` and `resolve_preset` serve the api's eval-only route
+override and go with eval mode.
 
 ## Tests and checks
 
@@ -71,7 +62,7 @@ From the repository root:
 ```bash
 uv run --package onolys-engine pytest engine -m 'not live'
 uv run --package onolys-engine ruff check engine
-uv run --package onolys-api lint-imports api/pyproject.toml
+(cd api && uv run --package onolys-api lint-imports pyproject.toml)
 ```
 
 Unit tests mirror source modules under `tests/`, `tests/steps/`, `tests/scoring/`,

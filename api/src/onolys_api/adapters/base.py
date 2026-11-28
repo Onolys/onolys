@@ -8,7 +8,7 @@ per-stage adapters. Fake implementations live in `fake.py`; real ones live in `r
 from dataclasses import dataclass
 from typing import Any, Protocol
 
-from onolys_engine import EngineError, ProgressCb, RunContext, Stage, StageStatus, Transcript
+from onolys_engine import EngineError, ProgressCb, RunOptions, Stage, StageStatus, Transcript
 from pydantic import BaseModel, Field
 
 from onolys_api.transcription import AudioRef, SttCompletion, SttParams
@@ -65,7 +65,7 @@ class Evaluation(Protocol):
 
     async def run(
         self,
-        ctx: RunContext,
+        ctx: RunOptions,
         transcript: Transcript,
         speaker_map: dict[str, str],
         params: dict[str, Any],

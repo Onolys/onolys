@@ -46,6 +46,12 @@ class Engine:
             return None
         return json.loads((self.folder / self.pipeline.output_schema).read_text(encoding="utf-8"))
 
+    def validate(self, output: dict) -> list:
+        """Issues (`.path`, `.message`) of `output` against this evaluation's output schema; empty
+        when it conforms or the evaluation has no schema."""
+        schema = self.output_schema()
+        return validate_output(output, schema) if schema else []
+
     def protocol(self) -> ProtocolInfo:
         if self._protocol is None:
             raise ConfigError("this evaluation has no protocol")

@@ -9,9 +9,7 @@ from onolys_engine import (
     Engine,
     EngineResult,
     InputError,
-    LiteLLMClient,
-    RunContext,
-    RunInfo,
+    RunOptions,
     Transcript,
 )
 
@@ -45,7 +43,7 @@ def engine(monkeypatch):
     async def run(self, request, options=None):
         rec.calls.append((request, options))
         return EngineResult(
-            output={"schema_version": "1"}, artifacts={"code": {"x": 1}}, run_info=RunInfo(),
+            output={"schema_version": "1"}, artifacts={"code": {"x": 1}}, run_info={},
         )
 
     monkeypatch.setattr(Engine, "run", run)
@@ -56,8 +54,8 @@ def make(llm=None) -> RealEvaluation:
     return RealEvaluation(llm_factory=lambda routes: llm or "llm")
 
 
-def ctx() -> RunContext:
-    return RunContext(llm=None, metrics=None, request_id="req-9", deadline=time.monotonic() + 900)
+def ctx() -> RunOptions:
+    return RunOptions(request_id="req-9", deadline=time.monotonic() + 900)
 
 
 def transcript() -> Transcript:
@@ -93,7 +91,7 @@ async def test_deadline_is_capped_at_eight_minutes(engine):
 
 
 async def test_shorter_ctx_deadline_wins(engine):
-    c = RunContext(llm=None, metrics=None, request_id="r", deadline=time.monotonic() + 60)
+    c = RunOptions(request_id="r", deadline=time.monotonic() + 60)
     await make().run(c, transcript(), SPEAKERS, PARAMS)
     assert engine.calls[0][1].deadline <= time.monotonic() + 60
 
@@ -106,9 +104,10 @@ async def test_unknown_preset_is_input_error_and_no_engine_call(engine):
     assert engine.calls == []
 
 
-async def test_default_llm_factory_builds_litellm_client_from_routes(engine):
+async def test_default_llm_factory_builds_a_client_from_routes(engine, monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "k")
     await RealEvaluation().run(ctx(), transcript(), SPEAKERS, PARAMS)
-    assert isinstance(engine.calls[0][1].llm, LiteLLMClient)
+    assert hasattr(engine.calls[0][1].llm, "send")
 
 
 def test_adapter_names_no_model_or_provider():
@@ -161,7 +160,7 @@ async def test_engine_failure_propagates_unchanged_without_wrapper_retry(monkeyp
 async def test_validation_metadata_is_preserved_outside_report(monkeypatch):
     async def run(self, request, options=None):
         return EngineResult(
-            output={"schema_version": "1"}, run_info=RunInfo(validation={"attempts": 1})
+            output={"schema_version": "1"}, run_info={"validation": {"attempts": 1}}
         )
 
     monkeypatch.setattr(Engine, "run", run)
@@ -171,13 +170,10 @@ async def test_validation_metadata_is_preserved_outside_report(monkeypatch):
 
 
 async def test_failed_engine_keeps_completed_call_metrics_on_caller_context(monkeypatch):
-    from onolys_engine import LLMRequest, Usage
+    from miti_fixtures import call_record
 
     async def run(self, request, options=None):
-        options.metrics.record(
-            LLMRequest([], response_schema={}), "fixture",
-            Usage(input_tokens=12, output_tokens=3, cost_usd=0.01), 5.0, 1, True,
-        )
+        options.metrics.records.append(call_record(input_tokens=12, output_tokens=3, cost_usd=0.01))
         raise InputError("failed after a completed call")
 
     monkeypatch.setattr(Engine, "run", run)

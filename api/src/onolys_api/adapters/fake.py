@@ -9,9 +9,10 @@ adapters ignore it). Matching is by substring.
 import hashlib
 from typing import Any
 
-from onolys_engine import RunContext, Transcript, apply_coded_span
+from onolys_engine import CodedSpan, RunOptions, Transcript
 
 from onolys_api.adapters.base import AdapterError, AuthAccount, EvaluationOutput, ProgressCb
+from onolys_api.engines import miti_engine
 from onolys_api.transcription import AudioRef, SttParams, SttRun, Word
 from onolys_api.transcription.base import BaseSttAdapter
 from onolys_api.voice import VoiceParams, VoiceSession
@@ -240,7 +241,7 @@ class FakeEvaluation:
 
     async def run(
         self,
-        ctx: RunContext,
+        ctx: RunOptions,
         transcript: Transcript,
         speaker_map: dict[str, str],
         params: dict[str, Any],
@@ -260,8 +261,9 @@ class FakeEvaluation:
         cb("code", "done")
 
         subject = speaker_map["subject"]
-        selected_transcript = apply_coded_span(transcript, params.get("coded_span"))
-        quotes = _subject_quotes(selected_transcript, subject)
+        span = params.get("coded_span")
+        miti_engine().check_input(transcript, CodedSpan.model_validate(span) if span else None)
+        quotes = _subject_quotes(transcript, subject)
         code = _code_result(transcript, subject, params, quotes)
         warnings: list[dict[str, Any]] = []
 

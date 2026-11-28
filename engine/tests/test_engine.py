@@ -91,3 +91,9 @@ async def test_invalid_output_without_retry_raises(tmp_path):
     with pytest.raises(OutputInvalid) as info:
         await engine.run(RunRequest(transcript=TRANSCRIPT), RunOptions(request_id="r"))
     assert info.value.attempts == 1
+
+
+def test_validate_returns_issues_for_a_nonconforming_output(tmp_path):
+    engine = Engine.load(evaluation(tmp_path, [1]))
+    assert engine.validate({"answer": 1}) == []
+    assert engine.validate({"answer": "bad"})

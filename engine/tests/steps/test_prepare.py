@@ -10,7 +10,6 @@ from onolys_engine.steps.prepare import (
     mark_roles,
     mark_roles_step,
     select_span,
-    select_turns,
 )
 from onolys_engine.transcript import Transcript
 
@@ -44,21 +43,37 @@ def test_mark_roles_step_stores_turns_and_warnings(tmp_path):
     assert len(state.turns) == len(state.transcript.turns) and state.warnings == []
 
 
-def test_partial_overlap_turn_included_whole():
-    turns = role_turns([("A", "x")] * 4)
-    for rt, (s, e) in zip(turns, [(0, 9000), (9000, 20000), (29000, 40000), (30000, 40000)], strict=True):
+def timed_turns(bounds):
+    turns = role_turns([("A", "x")] * len(bounds))
+    for rt, (s, e) in zip(turns, bounds, strict=True):
         object.__setattr__(rt, "turn", rt.turn.model_copy(update={"start_ms": s, "end_ms": e}))
-    kept, w = select_turns(turns, {"start_ms": 10000, "end_ms": 30000})
-    assert [r.turn.id for r in kept] == ["t1", "t2"] and w == []
-    assert kept[0].turn.end_ms == 20000
+    return turns
+
+
+def keep(turns, span):
+    state = make_state("unused", transcript=Transcript(turns=[rt.turn for rt in turns]),
+                       speaker_map=SM, coded_span=span)
+    state.turns = turns
+    return select_span(state)
+
+
+def test_partial_overlap_turn_included_whole():
+    turns = timed_turns([(0, 9000), (9000, 20000), (29000, 40000), (30000, 40000)])
+    state = keep(turns, {"start_ms": 10000, "end_ms": 30000})
+    assert [r.turn.id for r in state.turns] == ["t1", "t2"] and state.warnings == []
+    assert state.turns[0].turn.end_ms == 20000
 
 
 def test_missing_end_ms_falls_back_to_start():
-    turns = role_turns([("A", "x")] * 2)
-    for rt, s in zip(turns, [5000, 15000], strict=True):
-        object.__setattr__(rt, "turn", rt.turn.model_copy(update={"start_ms": s}))
-    kept, _ = select_turns(turns, {"start_ms": 10000, "end_ms": 30000})
-    assert [r.turn.id for r in kept] == ["t1"]
+    turns = timed_turns([(5000, None), (15000, None)])
+    state = keep(turns, {"start_ms": 10000, "end_ms": 30000})
+    assert [r.turn.id for r in state.turns] == ["t1"]
+
+
+def test_untimed_turns_are_kept_with_a_time_range():
+    turns = timed_turns([(0, 9000), (None, None), (15000, 16000)])
+    state = keep(turns, {"start_ms": 10000, "end_ms": 30000})
+    assert [r.turn.id for r in state.turns] == ["t1", "t2"]
 
 
 def test_time_range_selecting_no_turns_is_invalid():

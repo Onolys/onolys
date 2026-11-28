@@ -4,7 +4,7 @@ import time
 from pathlib import Path
 
 import pytest
-from onolys_engine import Engine, EngineResult, InputError, RunContext, RunInfo, Transcript
+from onolys_engine import Engine, EngineResult, InputError, RunOptions, Transcript
 
 from onolys_api.adapters.real import RealEvaluation
 from onolys_api.config import Settings
@@ -38,7 +38,7 @@ def miti(monkeypatch):
 
     async def run(self, request, options=None):
         rec.calls.append((request, options))
-        return EngineResult(output={"schema_version": "1"}, artifacts={}, run_info=RunInfo())
+        return EngineResult(output={"schema_version": "1"}, artifacts={}, run_info={})
 
     monkeypatch.setattr(Engine, "run", run)
     return rec
@@ -53,7 +53,7 @@ def evaluation(engine, eval_mode, seen):
 
 
 def ctx():
-    return RunContext(llm=None, metrics=None, request_id="r", deadline=time.monotonic() + 900)
+    return RunOptions(request_id="r", deadline=time.monotonic() + 900)
 
 
 def tr():
@@ -121,7 +121,7 @@ async def test_oneshot_single_uses_typed_request_and_stores_report(monkeypatch):
 
     async def run(engine, request, options):
         seen.update(evaluation=engine.folder.name, request=request, options=options)
-        return EngineResult(output={"ok": 1}, artifacts={}, run_info=RunInfo())
+        return EngineResult(output={"ok": 1}, artifacts={}, run_info={})
 
     monkeypatch.setattr(Engine, "run", run)
     ev = RealEvaluation(Settings(eval_mode=True), llm_factory=lambda routes: "llm")

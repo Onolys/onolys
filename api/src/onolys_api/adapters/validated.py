@@ -5,7 +5,7 @@ its own schema. Other adapters (including custom test fakes) are checked here ag
 report schema, keeping one validation per API evaluation.
 """
 
-from onolys_engine import OutputInvalid, validate_output
+from onolys_engine import OutputInvalid
 
 from onolys_api.engines import miti_engine
 
@@ -17,7 +17,7 @@ async def evaluate_validated(evaluation, ctx, transcript, speaker_map, params, p
     if getattr(type(evaluation), "validates_output", False):
         return await evaluation.run(ctx, transcript, speaker_map, params, progress_cb)
     out = await evaluation.run(ctx, transcript, speaker_map, params, progress_cb)
-    issues = validate_output(out.report, miti_engine().output_schema())
+    issues = miti_engine().validate(out.report)
     if issues:
         raise OutputInvalid(1, issues)
     run_info = dict(out.run_info or out.report.get("run_info", {}))

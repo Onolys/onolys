@@ -48,13 +48,7 @@ presets:
       strong: *claude
 
 # Staging-only forced-failure presets (SP09 D4). Reachable via POST /runs {preset}; never in prod.
-# Task routes are redefined as full working routes (not aliases) so they do not follow a broken `mid`.
   test-broken-llm:
-    routes:
-      cheap: {<<: *gemini, litellm_id: gemini/gemini-does-not-exist-0}
-      mid: {<<: *gemini_mid, litellm_id: gemini/gemini-does-not-exist-0}
-      strong: {<<: *gemini_mid, litellm_id: gemini/gemini-does-not-exist-0}
-  test-broken-tiers:
     routes:
       cheap: {<<: *gemini, litellm_id: gemini/gemini-does-not-exist-0}
       mid: {<<: *gemini_mid, litellm_id: gemini/gemini-does-not-exist-0}

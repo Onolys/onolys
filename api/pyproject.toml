@@ -51,16 +51,17 @@ target-version = "py312"
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
 
-# Engine boundary: the API imports only `from onolys_engine import ...`, never a submodule.
-# Enforced by import-linter (`lint-imports --config api/pyproject.toml`), see below.
+# Engine boundary: the API and its tests import only `from onolys_engine import ...`, never a
+# submodule. Run from `api/` so `tests` resolves to `api/tests`.
+# Enforced by import-linter (`lint-imports pyproject.toml`, run from `api/`), see below.
 [tool.importlinter]
-root_packages = ["onolys_api", "onolys_engine"]
+root_packages = ["onolys_api", "onolys_engine", "tests"]
 include_external_packages = true
 
 [[tool.importlinter.contracts]]
 name = "api imports only the onolys_engine public surface"
 type = "forbidden"
-source_modules = ["onolys_api"]
+source_modules = ["onolys_api", "tests"]
 forbidden_modules = ["onolys_engine.**"]
 allow_indirect_imports = true
 

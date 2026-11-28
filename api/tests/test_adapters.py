@@ -3,7 +3,7 @@ import json
 import pytest
 from engine_data import REPORT_SCHEMA
 from jsonschema import Draft202012Validator
-from onolys_engine import RunContext, Transcript
+from onolys_engine import RunOptions, Transcript
 
 from onolys_api.adapters import AdapterError, FakeEvaluation, FakeStt, build_adapters
 from onolys_api.adapters import fake as f
@@ -16,7 +16,7 @@ pytestmark = pytest.mark.unit
 
 REPORT = Draft202012Validator(json.loads(REPORT_SCHEMA.read_text()))
 AUDIO = AudioRef(uri="gs://b/u/s/audio/canonical.flac", mime="audio/flac", duration_ms=1000)
-CTX = RunContext(llm=None, metrics=None, request_id="req-1")
+CTX = RunOptions(request_id="req-1")
 PARAMS = {"change_goal": "cut back", "seed": "sess-1", "language": "en",
           "n_runs": 2, "preset": "default", "code_version": "abc"}  # fmt: skip
 

@@ -19,7 +19,6 @@ from onolys_engine import (
     AllRunsFailed,
     ConfigError,
     EngineError,
-    FixtureMiss,
     InputError,
     InvalidCodedSpan,
     LLMBadOutput,
@@ -63,7 +62,6 @@ CASES = [
     ("llm_timeout", lambda: LLMTimeout(SECRET), "run", 1, UPSTREAM, True),
     ("llm_rate_limited", lambda: LLMRateLimited(SECRET, 3.0), "run", 1, UPSTREAM, True),
     ("llm_bad_output", lambda: LLMBadOutput(SECRET), "run", 1, "internal_error", False),
-    ("llm_fixture_miss", lambda: FixtureMiss(SECRET), "run", 1, "internal_error", False),
     ("llm_bad_output_a2", lambda: LLMBadOutput(SECRET), "run", 2, "internal_error", False),
     ("deadline_builtin", lambda: TimeoutError(SECRET), "run", 1, DEADLINE, True),
     ("step_failed", lambda: StepFailed(SECRET), "run", 1, "internal_error", False),
@@ -118,9 +116,6 @@ CASES += [
      lambda: _chained(AllRunsFailed(SECRET), LLMUnavailable(SECRET)), "run", 1, UPSTREAM, True),
     ("all_runs_from_llm_timeout",
      lambda: _chained(AllRunsFailed(SECRET), LLMTimeout(SECRET)), "run", 1, UPSTREAM, True),
-    ("all_runs_from_fixture_miss",
-     lambda: _chained(AllRunsFailed(SECRET), FixtureMiss(SECRET)), "run", 1,
-     "internal_error", False),
     ("all_runs_from_onolys_base",
      lambda: _chained(AllRunsFailed(SECRET), EngineError(SECRET)), "run", 1,
      "internal_error", False),
@@ -233,12 +228,10 @@ async def test_stubbed_engine_failure_maps_through_run_and_status_body(env, capl
 
 
 def test_output_invalid_has_a_fixed_public_message_and_never_retries():
-    from onolys_engine import OutputInvalid, ValidationIssue
-
     from onolys_api.adapters.error_map import PUBLIC_MESSAGES, to_public
     from onolys_api.errors import ERROR_CODES
 
-    failure = OutputInvalid(1, [ValidationIssue(path="/field", message="invalid type")])
+    failure = _output_invalid()
     assert to_public(failure) == ("output_invalid", False)
     assert "output_invalid" in ERROR_CODES
     assert (
@@ -267,7 +260,6 @@ KIND_CASES = [
     ("llm_conn", lambda: _llm(None, "APIConnectionError", LLMError), UPSTREAM, T),
     ("llm_timeout_type", lambda: _llm(None, "Timeout", LLMError), UPSTREAM, T),
     *[(f"llm_{n}", (lambda n=n: _llm(n)), INT, P) for n in (400, 401, 403, 404)],
-    ("fixture_miss", lambda: FixtureMiss(SECRET), INT, P),
     ("bad_output", lambda: LLMBadOutput(SECRET), INT, P),
     ("output_invalid", lambda: _output_invalid(), "output_invalid", P),
     ("google_transient", lambda: ServiceUnavailable(SECRET), UPSTREAM, T),
@@ -296,9 +288,11 @@ KIND_CASES = [
 
 
 def _output_invalid():
-    from onolys_engine import OutputInvalid, ValidationIssue
+    from onolys_engine import OutputInvalid
 
-    return OutputInvalid(1, [ValidationIssue(path="/f", message="bad")])
+    from onolys_api.engines import miti_engine
+
+    return OutputInvalid(1, miti_engine().validate({"private": "bad"}))
 
 
 @pytest.mark.parametrize("stage", ["validate", "stt", "run"])

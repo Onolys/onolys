@@ -56,33 +56,6 @@ def mark_roles(
     return out, warnings
 
 
-def select_turns(
-    turns: list[RoleTurn], coded_span: dict[str, Any] | None
-) -> tuple[list[RoleTurn], list[ResultWarning]]:
-    """Keep whole turns in a zero-based slice or overlapping a time range.
-
-    Untimed turns are kept alongside timed turns; a fully untimed transcript rejects time
-    ranges. A missing end timestamp falls back to the start timestamp.
-    """
-    if coded_span is None:
-        return list(turns), []
-    span = select_coded_span(Transcript(turns=[rt.turn for rt in turns]), "", coded_span).coded_span
-    if span.start_turn is not None:
-        return turns[span.start_turn:span.end_turn], []
-    kept = []
-    for rt in turns:
-        start = rt.turn.start_ms
-        if start is None:
-            kept.append(rt)
-            continue
-        end = rt.turn.end_ms if rt.turn.end_ms is not None else start
-        if start < span.end_ms and end > span.start_ms:
-            kept.append(rt)
-    if not kept:
-        raise InvalidCodedSpan("invalid_coded_span: time range selects no turns")
-    return kept, []
-
-
 def language_of(state: State) -> str:
     """The language the run codes: the request's, else the transcript's, else `und`."""
     lang = state.request.language
@@ -102,15 +75,33 @@ def mark_roles_step(state: State) -> State:
 @step("prepare.select_span", reads={"request", "turns"}, writes={"turns", "span", "warnings"},
       early=True)
 def select_span(state: State) -> State:
-    """Keep the turns of the caller's coded span (all, by default) and measure them."""
+    """Keep the turns of the caller's coded span (all, by default) and measure them.
+
+    A turn is kept whole when it lies in the zero-based turn slice or overlaps the time range.
+    Untimed turns are kept alongside timed ones; a fully untimed transcript rejects time ranges;
+    a missing end timestamp falls back to the start timestamp.
+    """
     request = state.request
     choice = select_coded_span(
         state.transcript, request.seed or state.ctx.request_id, request.coded_span
     )
-    bounds = choice.coded_span.model_dump(exclude_none=True) if choice.coded_span else None
-    selected, warnings = select_turns(state.turns, bounds)
+    span = choice.coded_span
+    if span is None:
+        selected = list(state.turns)
+    elif span.start_turn is not None:
+        selected = state.turns[span.start_turn:span.end_turn]
+    else:
+        selected = []
+        for rt in state.turns:
+            start = rt.turn.start_ms
+            end = rt.turn.end_ms if rt.turn.end_ms is not None else start
+            if start is None or (start < span.end_ms and end > span.start_ms):
+                selected.append(rt)
+        if not selected:
+            raise InvalidCodedSpan("invalid_coded_span: time range selects no turns")
+    bounds = span.model_dump(exclude_none=True) if span else None
     duration = selected_duration_ms(state.transcript, [rt.turn for rt in selected], bounds)
     state.turns = selected
     state.span = replace(choice, selected_duration_ms=duration)
-    state.warnings.extend([*warnings, *choice.warnings])
+    state.warnings.extend(choice.warnings)
     return state

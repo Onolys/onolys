@@ -23,7 +23,6 @@ pytestmark = pytest.mark.integration
 CARD = valid_card()
 ROUTES = (
     "cheap: &s {litellm_id: anthropic/x, api_key_env: K}\nmid: *s\nstrong: *s\n"
-    "miti_code: {alias: mid}\nmiti_globals: {alias: mid}\ntips: {alias: mid}\n"
     "presets:\n  default: {routes: {}}\n  fast: {routes: {}}\n"
 )
 
@@ -177,16 +176,16 @@ def swap_eval(env, evaluation):
 
 
 async def test_full_stub_flow_reaches_report_ready_with_progress_table(env, monkeypatch):
-    from onolys_engine import validate_output as validate
+    from onolys_engine import Engine
 
     calls = []
+    validate = Engine.validate
 
-    def record(output, schema):
+    def record(self, output):
         calls.append(output)
-        return validate(output, schema)
+        return validate(self, output)
 
-    monkeypatch.setattr("onolys_engine.engine.validate_output", record)
-    monkeypatch.setattr("onolys_api.adapters.validated.validate_output", record)
+    monkeypatch.setattr(Engine, "validate", record)
     sid = await env.start()
     s = env.repo.get_session(env.uid, sid)
     assert s.state == "running"
@@ -720,13 +719,13 @@ async def test_cancel_after_the_last_active_check_publishes_no_report(env, monke
 
 
 async def test_failed_run_persists_completed_call_metrics(env):
-    from onolys_engine import InputError, LLMRequest, MetricsCollector, Usage
+    from miti_fixtures import call_record
+    from onolys_engine import InputError, MetricsCollector
 
     class RecordedFailure(FakeEvaluation):
         async def run(self, ctx, *args, **kwargs):
             ctx.metrics = MetricsCollector()
-            ctx.metrics.record(LLMRequest([], response_schema={}),
-                               "fixture", Usage(input_tokens=11, cost_usd=0.02), 1, 1, True)
+            ctx.metrics.records.append(call_record(input_tokens=11, cost_usd=0.02))
             raise InputError("fixture failure")
 
     swap_eval(env, RecordedFailure())
