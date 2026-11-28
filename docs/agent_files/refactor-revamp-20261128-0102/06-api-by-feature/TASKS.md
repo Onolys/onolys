@@ -12,7 +12,7 @@ Source of truth: /root/projects/onolys/onolys/.worktrees/refactor/revamp/docs/ag
 | 0 | Baseline: job timings, project-id isolation check, contract blob ids, flaky-lane inventory | none | done |
 | 1 | Delete eval-mode code (R5) and one-off test harnesses (R7) | 0 | done |
 | 2 | Fakes out: all tests on the emulator, stubs per R4 | 1 | done |
-| 3 | `constants.py`, `data/` layer, vendor txn retry, pydantic-settings config (R1-R3) | 2 | todo |
+| 3 | `constants.py`, `data/` layer, vendor txn retry, pydantic-settings config (R1-R3) | 2 | done |
 | 4 | `usage/`, `auth/` (official Firebase verifiers), `email/` (rate limit removed) | 3 | todo |
 | 5 | `audio/` and `transcription/` | 3 | todo |
 | 6 | `sessions/` | 4, 5 | todo |
@@ -25,7 +25,11 @@ Source of truth: /root/projects/onolys/onolys/.worktrees/refactor/revamp/docs/ag
 
 Task 0 evidence: [baseline artifact](code-2026-11-28-2033-baseline.md), committed in `b460b84a`. It records historical CI job timings, exact contract blob IDs at `9267a759`, the flaky-lane inventory, 470 emulator tests passing and a separate passing project-isolation probe, with 97% numerical combined coverage. Its original unit run exposed the stale web rating-schema path moved by 07; `a6b0e944` corrects that test reference while preserving schema equality. The artifact's completion addendum records the corrected unit rerun. Vendor-only retry validation remains explicitly assigned to Task 3.
 
-Task 1 completed in `edb57696`: eval-mode code, temporary engine exports and obsolete test harnesses removed. Focused validation: 381 API, 223 Firestore and 182 engine tests passed; public contracts remain exact against T0. Task 2 completed across `c53842d3`, `a0914817`, `0b8b737a`, and `4d29504e`, with offline generator regression corrected in `d98c4ad6`. Final CI selectors with coverage: 868 unit tests and 1147 serial Firestore/Auth emulator tests passed; combined coverage 96.61% (97% displayed), all 22 contract blob IDs exact against T0. Evidence: [Task 2 aggregate gate](code-2026-11-28-task2-gate.md). Next is Task 3; fresh hosted CI and later full shipping gates remain pending.
+Task 1 completed in `edb57696`: eval-mode code, temporary engine exports and obsolete test harnesses removed. Focused validation: 381 API, 223 Firestore and 182 engine tests passed; public contracts remain exact against T0. Task 2 completed across `c53842d3`, `a0914817`, `0b8b737a`, and `4d29504e`, with offline generator regression corrected in `d98c4ad6`. Final CI selectors with coverage: 868 unit tests and 1147 serial Firestore/Auth emulator tests passed; combined coverage 96.61% (97% displayed), all 22 contract blob IDs exact against T0. Evidence: [Task 2 aggregate gate](code-2026-11-28-task2-gate.md). Task 3 is complete; fresh hosted CI and later full shipping gates remain pending.
+
+## Task 3 completion
+
+Task 3 completed across `1040012d` (pydantic-settings config), `191bd80d` (SDK transaction retry), `b4fb1668` (models, blobs and persisted paths), and `019c95fe` (Db CRUD and document delegation). Exact evidence is in [settings](code-2026-11-28-task3a-settings.md), [transactions](code-2026-11-28-task3b-transactions.md), [paths](code-2026-11-28-task3c-paths.md), and [documents](code-2026-11-28-task3d-documents.md). Those artifacts record targeted checks, including the 356-test retained transaction/cross-instance gate (335.30s), 329 path/storage tests, 301 CRUD/contract checks and 134 follow-up route/CRUD checks. The same 22 public contract files remain exact against T0 `9267a759`; Ruff and import-linter passed. Emulator hot-document contention timings exceed five minutes in the broad retained race selection; the hosted per-job under-five-minute budget remains unverified, rather than being claimed by these local focused gates. Feature transactions and additional constants move with their feature tasks. Next is Task 4, beginning with usage; auth and email remain pending. Task 4 is not complete.
 
 ## Task 0 — Baseline
 What it is / what it means: Record numbers and fixed points later tasks are judged against. The phase-0 spikes (2: Admin SDK with Auth-emulator tokens; 5: CI job merge) already ran and the owner decided (D-A, D-C); this task consumes those decisions, it does not re-run them. PRD T0, O1, O3, D3, R8.
