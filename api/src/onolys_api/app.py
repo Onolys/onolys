@@ -4,6 +4,8 @@ import logging
 import re
 import time
 import uuid
+from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from functools import partial
 
@@ -358,6 +360,45 @@ class _NoQueue:
         raise RuntimeError("TASKS_QUEUE is not configured")
 
 
+@dataclass(frozen=True)
+class ServiceMode:
+    """Routes and startup work owned by a service."""
+
+    routers: tuple[tuple[APIRouter, bool], ...] = ()
+    run_tasks: bool = False
+    in_process: bool = False
+    relay: bool = False
+    load_presets: Callable[[PresetResolver], object] | None = None
+
+
+_PUBLIC_ROUTERS = (
+    (api_key_routes.router, False),
+    (auth_email_routes.router, False),
+    (session_routes.router, True),
+    (audio_routes.router, True),
+    (rating_routes.router, True),
+    (speaker_routes.router, True),
+    (transcript_routes.router, True),
+    (run_routes.router, True),
+    (run_routes.runs_router, False),
+    (usage_routes.router, False),
+    (upload_limits_routes.router, False),
+    (scenario_routes.router, False),
+    (interview_routes.router, True),
+)
+SERVICE_MODES = {
+    "api": ServiceMode(_PUBLIC_ROUTERS, load_presets=PresetResolver.public_names),
+    "worker": ServiceMode(
+        _PUBLIC_ROUTERS, run_tasks=True, load_presets=PresetResolver.check_keys,
+    ),
+    "combined": ServiceMode(
+        _PUBLIC_ROUTERS, run_tasks=True, in_process=True,
+        load_presets=PresetResolver.check_keys,
+    ),
+    "voice": ServiceMode(relay=True),
+}
+
+
 def create_app(
     settings: Settings | None = None,
     repo: Repo | None = None,
@@ -385,22 +426,19 @@ def create_app(
     app.state.voices = allowed_voices(voice_cfg)  # what `POST /interviews {voice}` may name
     app.state.scenarios = load_scenarios(voices=app.state.voices)  # fail at startup if invalid
     load_rating_schema()  # fail at startup, loudly, if the canonical rating schema is missing
-    voice_mode = settings.service_mode == "voice"
+    mode = SERVICE_MODES[settings.service_mode]
     # the relay never touches audio blobs: no bucket needed there
-    app.state.blobs = blobs or (LocalBlobStore() if voice_mode else build_blobs(settings))
+    app.state.blobs = blobs or (LocalBlobStore() if mode.relay else build_blobs(settings))
     app.state.repo = repo or build_repo(settings, app.state.blobs)
     app.state.presets = PresetResolver(settings)
-    if settings.adapters == "real" and settings.service_mode in ("worker", "combined"):
-        app.state.presets.check_keys()  # the worker runs the LLM: its keys must be there
-    elif settings.adapters == "real" and settings.service_mode == "api":
-        app.state.presets.public_names()  # load routes now: bad LLM_* fails startup, no keys needed
+    if settings.adapters == "real" and mode.load_presets is not None:
+        mode.load_presets(app.state.presets)
     app.state.auth = Authenticator(settings, app.state.repo, token_verifier)
     queue = build_queue(settings)
     if queue is not None:
         app.state.queue = queue
-    runs_tasks = settings.service_mode in ("worker", "combined")
-    if runs_tasks:
-        assert queue is not None or settings.service_mode == "worker"
+    if mode.run_tasks:
+        assert queue is not None or not mode.in_process
         # worker without TASKS_QUEUE (local only): follow-up tasks have nowhere to go
         app.state.adapters = adapters or build_adapters(settings)
         app.state.runner = TaskRunner(
@@ -437,13 +475,13 @@ def create_app(
                 app.state.oidc = oidc_verifier or GoogleInvokerVerifier(
                     settings.worker_url, settings.tasks_sa
                 )
-            elif settings.service_mode == "combined":
+            elif mode.in_process:
                 # tasks run in process (no Cloud Tasks): /tasks/* stays mounted but trusts nobody
                 app.state.oidc = _RejectAllOidc()
             else:
                 raise ConfigError("WORKER_URL and TASKS_SA are required for the worker")
 
-    if voice_mode:
+    if mode.relay:
         app.state.voice_clock = SystemClock()  # tests replace it
         app.state.voice_connections = {}
         app.state.voice_adapter = (
@@ -482,7 +520,7 @@ def create_app(
     async def healthz() -> Healthz:
         return Healthz(service_mode=settings.service_mode, code_version=settings.git_sha)
 
-    if voice_mode:  # the relay serves only its socket and a health check
+    if mode.relay:  # the relay serves only its socket and a health check
         app.include_router(router)
         app.include_router(voice_relay.router, dependencies=[Depends(logs.bind_session)])
         return app
@@ -501,19 +539,8 @@ def create_app(
         return cached[0]
 
     app.state.auth_email = auth_email
-    router.include_router(api_key_routes.router)
-    router.include_router(auth_email_routes.router)
-    router.include_router(session_routes.router, dependencies=by_id)
-    router.include_router(audio_routes.router, dependencies=by_id)
-    router.include_router(rating_routes.router, dependencies=by_id)
-    router.include_router(speaker_routes.router, dependencies=by_id)
-    router.include_router(transcript_routes.router, dependencies=by_id)
-    router.include_router(run_routes.router, dependencies=by_id)
-    router.include_router(run_routes.runs_router)
-    router.include_router(usage_routes.router)
-    router.include_router(upload_limits_routes.router)
-    router.include_router(scenario_routes.router)
-    router.include_router(interview_routes.router, dependencies=by_id)
+    for feature_router, bind_session in mode.routers:
+        router.include_router(feature_router, dependencies=by_id if bind_session else [])
     app.include_router(router)
     if settings.env in LOCAL_ENVS:
         app.include_router(make_docs_router())
@@ -524,7 +551,7 @@ def create_app(
         return app.openapi_schema
 
     app.openapi = openapi_with_errors  # type: ignore[method-assign]
-    if runs_tasks:
+    if mode.run_tasks:
         app.include_router(task_routes.router)  # /tasks/{kind}: Cloud Tasks only, not in schema
     if isinstance(app.state.blobs, LocalBlobStore):  # serve signed URLs for local-folder storage
         app.include_router(make_local_blob_router(app.state.blobs))
