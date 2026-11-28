@@ -7,14 +7,14 @@ import pytest
 
 from onolys_api.app import create_app
 from onolys_api.config import Settings
-from onolys_api.storage.fake import FakeBlobStore
+from onolys_api.storage.local import LocalBlobStore
 
 A = {"Authorization": "Bearer test:alice"}
 
 
 @pytest.fixture
 def repo(tmp_path, *, repo_factory):
-    return repo_factory(FakeBlobStore(tmp_path / "b"))
+    return repo_factory(LocalBlobStore(tmp_path / "b"))
 
 
 @pytest.fixture
@@ -28,7 +28,7 @@ async def api(tmp_path, repo):
             ai_cap_day=4,
         ),
         repo=repo,
-        blobs=FakeBlobStore(tmp_path / "b2"),
+        blobs=LocalBlobStore(tmp_path / "b2"),
     )
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app, raise_app_exceptions=False), base_url="http://t"

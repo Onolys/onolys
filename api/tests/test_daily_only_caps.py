@@ -11,14 +11,14 @@ import pytest
 from onolys_api.config import Settings
 from onolys_api.errors import ApiError
 from onolys_api.jobs import caps
-from onolys_api.storage.fake import FakeBlobStore
+from onolys_api.storage.local import LocalBlobStore
 
 NOON = datetime(2026, 11, 20, 12, 0, tzinfo=UTC)
 
 
 @pytest.fixture
 def repo(tmp_path, *, repo_factory):
-    blobs = FakeBlobStore(tmp_path / "blobs", bucket="test-bucket")
+    blobs = LocalBlobStore(tmp_path / "blobs", bucket="test-bucket")
     return repo_factory(blobs)
 
 

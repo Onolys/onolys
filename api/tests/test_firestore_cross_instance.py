@@ -13,7 +13,7 @@ from onolys_api.config import Settings
 from onolys_api.errors import ApiError
 from onolys_api.jobs import caps
 from onolys_api.repo.models import SessionDoc, SessionStatusDoc
-from onolys_api.storage.fake import FakeBlobStore
+from onolys_api.storage.local import LocalBlobStore
 
 pytestmark = pytest.mark.integration
 
@@ -24,7 +24,7 @@ LEASE = 540.0
 @pytest.fixture
 def repos(tmp_path, repo_factory):
     """Three independent repo instances (own client, own in-process lock table)."""
-    blobs = FakeBlobStore(tmp_path / "blobs", bucket="test-bucket")
+    blobs = LocalBlobStore(tmp_path / "blobs", bucket="test-bucket")
     return [
         repo_factory(blobs, separate_client=True)
         for _ in range(3)

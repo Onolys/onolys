@@ -278,7 +278,7 @@ def test_normal_startup_allows_missing_app_base_url(monkeypatch, repo_factory, b
 
 def test_staging_startup_without_resend_key(*, repo_factory):
     from onolys_api.app import create_app
-    from onolys_api.storage.fake import FakeBlobStore
+    from onolys_api.storage.local import LocalBlobStore
 
     s = _settings_from_env(
         {
@@ -289,7 +289,7 @@ def test_staging_startup_without_resend_key(*, repo_factory):
             "APP_BASE_URL": "https://onolys-staging-app.web.app",
         }
     )
-    blobs = FakeBlobStore()
+    blobs = LocalBlobStore()
     app = create_app(s, repo=repo_factory(blobs), blobs=blobs)
     assert app.state.settings.resend_api_key == ""
 
@@ -430,11 +430,11 @@ def test_invalid_preview_flag_rejected():
 
 async def test_preview_starts_with_in_process_tasks_and_idp(blobs, *, repo_factory):
     from onolys_api.app import create_app
-    from onolys_api.jobs.queue import InMemoryQueue
+    from onolys_api.jobs.queue import InProcessQueue
 
     settings = Settings.from_env(PREVIEW)
     app = create_app(settings, repo=repo_factory(blobs), blobs=blobs)
-    assert isinstance(app.state.queue, InMemoryQueue)
+    assert isinstance(app.state.queue, InProcessQueue)
     assert app.state.settings.auth_mode == "idp"
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app), base_url="http://preview"

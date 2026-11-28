@@ -8,7 +8,7 @@ from log_helpers import render
 from onolys_api.adapters import AdapterError, FakeStt
 from onolys_api.audio import canonical_key
 from onolys_api.jobs import transcribe as tr
-from onolys_api.jobs.queue import InMemoryQueue, TaskPayload
+from onolys_api.jobs.queue import InProcessQueue, TaskPayload
 from onolys_api.jobs.transcribe import make_poll_handler, make_transcribe_handler
 from onolys_api.jobs.worker import HandlerSpec, TaskRunner
 from onolys_api.repo.base import NotFoundError
@@ -38,7 +38,7 @@ class Clock:
         self.now += timedelta(seconds=seconds)
 
 
-class RecQueue(InMemoryQueue):
+class RecQueue(InProcessQueue):
     def __init__(self) -> None:
         super().__init__()
         self.delays: list[tuple[str, int | None, float]] = []

@@ -1,4 +1,4 @@
-"""Local-directory blob store with fake signed URLs served by the app (dev and tests only)."""
+"""Store blobs in a local folder and sign upload/read URLs served by the app."""
 
 import hashlib
 import hmac
@@ -18,10 +18,10 @@ from onolys_api.storage.base import (
     SignedUpload,
 )
 
-FAKE_ROUTE = "/v1/_fake_blob"
+LOCAL_BLOB_ROUTE = "/v1/_fake_blob"
 
 
-class FakeBlobStore:
+class LocalBlobStore:
     def __init__(
         self,
         root: Path | None = None,
@@ -40,7 +40,7 @@ class FakeBlobStore:
     @property
     def root(self) -> Path:
         if self._root is None:
-            self._root = Path(tempfile.mkdtemp(prefix="onolys-fake-blobs-"))
+            self._root = Path(tempfile.mkdtemp(prefix="onolys-local-blobs-"))
         self._root.mkdir(parents=True, exist_ok=True)
         return self._root
 
@@ -110,8 +110,6 @@ class FakeBlobStore:
             self.delete(k)
         return len(keys)
 
-    # ---- fake signing ----
-
     def _sig(self, method: str, key: str, exp: int, ct: str, max_bytes: int) -> str:
         msg = f"{method}\n{key}\n{exp}\n{ct}\n{max_bytes}".encode()
         return hmac.new(self._secret, msg, hashlib.sha256).hexdigest()
@@ -131,7 +129,7 @@ class FakeBlobStore:
                 "sig": self._sig(method, key, exp, ct, max_bytes),
             }
         )
-        return f"{self._base_url}{FAKE_ROUTE}/{quote(key)}?{q}"
+        return f"{self._base_url}{LOCAL_BLOB_ROUTE}/{quote(key)}?{q}"
 
     def signed_upload(
         self,

@@ -7,14 +7,14 @@ import pytest
 
 from onolys_api.app import create_app
 from onolys_api.config import Settings
-from onolys_api.storage.fake import FakeBlobStore
+from onolys_api.storage.local import LocalBlobStore
 
 pytestmark = pytest.mark.integration
 
 
 @pytest.fixture
 async def fs_client(tmp_path, repo_factory):
-    blobs = FakeBlobStore(tmp_path / "blobs")
+    blobs = LocalBlobStore(tmp_path / "blobs")
     repo = repo_factory(blobs)
     app = create_app(Settings(env="test", auth_mode="fake"), repo=repo, blobs=blobs)
     async with httpx.AsyncClient(

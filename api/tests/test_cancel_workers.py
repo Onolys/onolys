@@ -16,7 +16,7 @@ from onolys_api.app import create_app
 from onolys_api.config import Settings
 from onolys_api.jobs import caps
 from onolys_api.jobs.alive import ensure_active
-from onolys_api.jobs.queue import InMemoryQueue, TaskPayload
+from onolys_api.jobs.queue import InProcessQueue, TaskPayload
 from onolys_api.jobs.stale import settle_if_stale
 from onolys_api.jobs.worker import (
     Cancelled,
@@ -77,7 +77,7 @@ def test_ensure_active_live_session_is_silent(blobs, *, repo_factory):
 
 
 def _runner(repo, fn):
-    runner = TaskRunner(repo, InMemoryQueue())
+    runner = TaskRunner(repo, InProcessQueue())
     runner.register("validate", HandlerSpec(fn, step="validate"))
     return runner
 

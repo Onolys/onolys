@@ -7,7 +7,7 @@ import pytest
 from onolys_api import progress as p
 from onolys_api.jobs import machine as m
 from onolys_api.repo.models import SessionDoc, SessionError, SessionStatusDoc
-from onolys_api.storage.fake import FakeBlobStore
+from onolys_api.storage.local import LocalBlobStore
 
 UID, SID = "u1", "s1"
 T0 = datetime(2026, 1, 1, tzinfo=UTC)
@@ -15,7 +15,7 @@ T0 = datetime(2026, 1, 1, tzinfo=UTC)
 
 @pytest.fixture
 def repo(tmp_path, *, repo_factory):
-    r = repo_factory(FakeBlobStore(tmp_path / "b"))
+    r = repo_factory(LocalBlobStore(tmp_path / "b"))
     r.create_session(UID, SID, SessionDoc(uid=UID), SessionStatusDoc(uid=UID))
     return r
 

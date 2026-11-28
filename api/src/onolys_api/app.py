@@ -60,8 +60,8 @@ from onolys_api.routes import transcript as transcript_routes
 from onolys_api.routes import upload_limits as upload_limits_routes
 from onolys_api.routes import usage as usage_routes
 from onolys_api.storage.base import BlobStore
-from onolys_api.storage.fake import FAKE_ROUTE, FakeBlobStore
-from onolys_api.storage.fake_routes import make_fake_blob_router
+from onolys_api.storage.local import LOCAL_BLOB_ROUTE, LocalBlobStore
+from onolys_api.storage.local_routes import make_local_blob_router
 from onolys_api.voice import relay as voice_relay
 from onolys_api.voice.clock import SystemClock
 from onolys_api.voice.scenarios import load_scenarios
@@ -149,7 +149,7 @@ class BodyLimitMiddleware:
         await JSONResponse(body, status_code=413)(scope, _no_receive, send)
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] != "http" or scope["path"].startswith(FAKE_ROUTE):
+        if scope["type"] != "http" or scope["path"].startswith(LOCAL_BLOB_ROUTE):
             await self.app(scope, receive, send)
             return
         # The authenticated transcript route rejects oversized streams before parsing;
@@ -384,7 +384,7 @@ def create_app(
     load_rating_schema()  # fail at startup, loudly, if the canonical rating schema is missing
     voice_mode = settings.service_mode == "voice"
     # the relay never touches audio blobs: no bucket needed there
-    app.state.blobs = blobs or (FakeBlobStore() if voice_mode else build_blobs(settings))
+    app.state.blobs = blobs or (LocalBlobStore() if voice_mode else build_blobs(settings))
     app.state.repo = repo or build_repo(settings, app.state.blobs)
     app.state.presets = PresetResolver(settings)
     if settings.adapters == "real" and settings.service_mode in ("worker", "combined"):
@@ -544,6 +544,6 @@ def create_app(
     app.openapi = openapi_with_errors  # type: ignore[method-assign]
     if runs_tasks:
         app.include_router(task_routes.router)  # /tasks/{kind}: Cloud Tasks only, not in schema
-    if isinstance(app.state.blobs, FakeBlobStore):  # dev/tests: serve the fake signed URLs
-        app.include_router(make_fake_blob_router(app.state.blobs))
+    if isinstance(app.state.blobs, LocalBlobStore):  # serve signed URLs for local-folder storage
+        app.include_router(make_local_blob_router(app.state.blobs))
     return app

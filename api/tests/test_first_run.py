@@ -22,7 +22,7 @@ from onolys_api.jobs.first_run import maybe_start_first_run
 from onolys_api.jobs.machine import advance
 from onolys_api.jobs.queue import TaskPayload
 from onolys_api.repo.models import RatingDoc, ReportDoc, SttInfo
-from onolys_api.storage.fake import FakeBlobStore
+from onolys_api.storage.local import LocalBlobStore
 
 pytestmark = pytest.mark.unit
 TID = "current"
@@ -31,7 +31,7 @@ CARD = valid_card()
 
 @pytest.fixture
 def repo(tmp_path, *, repo_factory):
-    blobs = FakeBlobStore(tmp_path / "blobs", bucket="test-bucket")
+    blobs = LocalBlobStore(tmp_path / "blobs", bucket="test-bucket")
     return repo_factory(blobs)
 
 

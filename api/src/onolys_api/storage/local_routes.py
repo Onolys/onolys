@@ -1,12 +1,12 @@
-"""Routes that serve the FakeBlobStore's signed URLs (mounted only for a FakeBlobStore)."""
+"""Serve signed URLs for a local-folder blob store."""
 
 from fastapi import APIRouter, HTTPException, Request, Response
 
-from onolys_api.storage.fake import FAKE_ROUTE, FakeBlobStore
+from onolys_api.storage.local import LOCAL_BLOB_ROUTE, LocalBlobStore
 
 
-def make_fake_blob_router(store: FakeBlobStore) -> APIRouter:
-    router = APIRouter(prefix=FAKE_ROUTE, include_in_schema=False)
+def make_local_blob_router(store: LocalBlobStore) -> APIRouter:
+    router = APIRouter(prefix=LOCAL_BLOB_ROUTE, include_in_schema=False)
 
     def _check(method: str, key: str, m: str, exp: int, ct: str, max_: int, sig: str) -> None:
         if m != method or not store.verify(method, key, exp, ct, max_, sig):

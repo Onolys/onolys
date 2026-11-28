@@ -2,6 +2,7 @@
 
 import json
 import logging
+import uuid
 
 import httpx
 import pytest
@@ -13,7 +14,7 @@ from onolys_api.adapters.fake import FakeAuthLinks, FakeEmailSender
 from onolys_api.app import create_app
 from onolys_api.auth.idtoken import IdTokenVerifier
 from onolys_api.config import Settings
-from onolys_api.email.rate import MemoryRateStore
+from onolys_api.email.rate import FirestoreRateStore
 
 pytestmark = pytest.mark.unit
 
@@ -39,14 +40,17 @@ class Env:
             env="staging", service_mode="api", auth_mode="idp", auth_project=PROJECT,
             app_base_url=BASE, uid_hmac_key="k", adapters="stub",
         )  # fmt: skip
+        repo = repo_factory(blobs)
         self.app = create_app(
             settings,
-            repo=repo_factory(blobs),
+            repo=repo,
             blobs=blobs,
             token_verifier=IdTokenVerifier(PROJECT, fetch_certs=lambda: {KID: PUB}),
             email_sender=self.sender,
             auth_links=self.links,
-            email_rate_store=MemoryRateStore(),
+            email_rate_store=FirestoreRateStore(
+                repo._client, collection=f"email_rate_{uuid.uuid4().hex}"
+            ),
         )
 
     def client(self):
@@ -190,7 +194,6 @@ async def test_app_serves_without_resend_key_and_verify_503(blobs, *, repo_facto
         blobs=blobs,
         token_verifier=IdTokenVerifier(PROJECT, fetch_certs=lambda: {KID: PUB}),
         auth_links=FakeAuthLinks(accounts()),
-        email_rate_store=MemoryRateStore(),
     )
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app, raise_app_exceptions=False), base_url="http://t"
@@ -246,8 +249,7 @@ async def test_api_starts_without_app_base_url_verify_503_reset_logged(blobs, ca
     sender = FakeEmailSender()
     app = create_app(settings, repo=repo_factory(blobs), blobs=blobs,
                      token_verifier=IdTokenVerifier(PROJECT, fetch_certs=lambda: {KID: PUB}),
-                     auth_links=FakeAuthLinks(accounts()), email_sender=sender,
-                     email_rate_store=MemoryRateStore())  # fmt: skip
+                     auth_links=FakeAuthLinks(accounts()), email_sender=sender)  # fmt: skip
     with caplog.at_level(logging.INFO):
         async with httpx.AsyncClient(
             transport=httpx.ASGITransport(app=app, raise_app_exceptions=False), base_url="http://t"

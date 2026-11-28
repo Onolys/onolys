@@ -9,7 +9,6 @@ import hashlib
 import hmac
 import ipaddress
 import random
-import threading
 import time
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
@@ -29,31 +28,6 @@ class RateStore(Protocol):
     def hit(self, doc_id: str, limit: int, window_start: datetime, expires_at: datetime) -> bool:
         """Count one attempt in the window doc; False (count unchanged) if already at `limit`."""
         ...
-
-
-class MemoryRateStore:
-    """Process-local store for local/test mode (single instance, so no cross-instance need)."""
-
-    def __init__(self) -> None:
-        self._docs: dict[str, dict[str, Any]] = {}
-        self._lock = threading.Lock()
-
-    def hit(self, doc_id, limit, window_start, expires_at) -> bool:
-        with self._lock:
-            doc = self._docs.get(doc_id)
-            count = doc["count"] if doc else 0
-            if count >= limit:
-                return False
-            self._docs[doc_id] = {
-                "count": count + 1,
-                "window_start": window_start,
-                TTL_FIELD: expires_at,
-            }
-            return True
-
-    def documents(self) -> dict[str, dict[str, Any]]:
-        with self._lock:
-            return {k: dict(v) for k, v in self._docs.items()}
 
 
 class FirestoreRateStore:

@@ -1,4 +1,4 @@
-"""Task queue: Cloud Tasks in the cloud, an in-memory queue for SERVICE_MODE=combined.
+"""Task queue: Cloud Tasks in the cloud, an in-process queue for SERVICE_MODE=combined.
 
 Task names make enqueue idempotent inside Cloud Tasks' dedup window: `{sid}-validate`,
 `{sid}-transcribe`, `{sid}-poll-{n}`, `{run_id}-run`, `{sid}-delete[-{epoch_s}]`,
@@ -131,9 +131,9 @@ class CloudTasksQueue:
 Dispatcher = Callable[[TaskPayload, int], int]  # (payload, retry_count) -> HTTP status
 
 
-class InMemoryQueue:
-    """Combined/local/test queue: calls the handler wrapper directly, no HTTP. It emulates the
-    Cloud Tasks queue (name dedup, one retry on 5xx), which is the queue's job, not the app's.
+class InProcessQueue:
+    """Combined/local/test queue: calls the handler wrapper directly, no HTTP. It supplies the
+    Cloud Tasks behavior (name dedup, one retry on 5xx), which is the queue's job, not the app's.
 
     `auto=True` (every env but test: local dev, PR previews) delivers each task on a background
     timer; otherwise tasks wait in `pending` until `drain()` (tests)."""
@@ -184,7 +184,7 @@ class InMemoryQueue:
 
 def build_queue(settings: Settings) -> TaskQueue | None:
     if settings.service_mode == "combined":
-        return InMemoryQueue(auto=settings.env != "test")
+        return InProcessQueue(auto=settings.env != "test")
     if settings.tasks_queue:
         return CloudTasksQueue(settings)
     return None

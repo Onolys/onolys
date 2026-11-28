@@ -7,7 +7,7 @@ from onolys_api import audio
 from onolys_api.app import create_app
 from onolys_api.config import Settings
 from onolys_api.storage.base import MAX_UPLOAD_BYTES
-from onolys_api.storage.fake import FakeBlobStore
+from onolys_api.storage.local import LocalBlobStore
 
 A = {"Authorization": "Bearer test:alice"}
 
@@ -16,7 +16,7 @@ A = {"Authorization": "Bearer test:alice"}
 async def ctx(tmp_path, *, repo_factory):
     settings = Settings(env="test", auth_mode="fake", service_mode="combined")
     app = create_app(
-        settings, repo=repo_factory(FakeBlobStore(tmp_path / "b")), blobs=FakeBlobStore(tmp_path / "b2")
+        settings, repo=repo_factory(LocalBlobStore(tmp_path / "b")), blobs=LocalBlobStore(tmp_path / "b2")
     )
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app, raise_app_exceptions=False), base_url="http://t"

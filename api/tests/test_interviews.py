@@ -14,7 +14,7 @@ from onolys_api.jobs import caps
 from onolys_api.jobs.interviews import settle_interview
 from onolys_api.repo.firestore import FirestoreRepo
 from onolys_api.repo.models import InterviewDoc
-from onolys_api.storage.fake import FakeBlobStore
+from onolys_api.storage.local import LocalBlobStore
 
 pytestmark = pytest.mark.unit
 A = {"Authorization": "Bearer test:alice"}
@@ -47,7 +47,7 @@ class SpyRepo(FirestoreRepo):
 
 @pytest.fixture
 def repo(tmp_path, *, repo_factory):
-    return repo_factory(FakeBlobStore(tmp_path / "b"), repo_type=SpyRepo)
+    return repo_factory(LocalBlobStore(tmp_path / "b"), repo_type=SpyRepo)
 
 
 @pytest.fixture
@@ -61,7 +61,7 @@ def app(tmp_path, repo):
             voice_url="wss://voice.example",
         ),
         repo=repo,
-        blobs=FakeBlobStore(tmp_path / "b2"),
+        blobs=LocalBlobStore(tmp_path / "b2"),
     )
     a.state.clock = lambda: NOW
     return a

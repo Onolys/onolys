@@ -9,14 +9,14 @@ from test_interviews import SCENARIO, A, SpyRepo
 from onolys_api.app import create_app
 from onolys_api.config import Settings
 from onolys_api.jobs.interview_sweep import enqueue_sweep, hard_ceiling_s, sweep_delay_s
-from onolys_api.jobs.queue import InMemoryQueue
-from onolys_api.storage.fake import FakeBlobStore
+from onolys_api.jobs.queue import InProcessQueue
+from onolys_api.storage.local import LocalBlobStore
 
 pytestmark = pytest.mark.unit
 NOW = datetime(2026, 11, 21, 12, 0, tzinfo=UTC)
 
 
-class RecordingQueue(InMemoryQueue):
+class RecordingQueue(InProcessQueue):
     def __init__(self):
         super().__init__()
         self.delays: list[float] = []
@@ -28,7 +28,7 @@ class RecordingQueue(InMemoryQueue):
 
 @pytest.fixture
 def repo(tmp_path, repo_factory):
-    return repo_factory(FakeBlobStore(tmp_path / "b"), repo_type=SpyRepo)
+    return repo_factory(LocalBlobStore(tmp_path / "b"), repo_type=SpyRepo)
 
 
 @pytest.fixture
@@ -39,7 +39,7 @@ def app(tmp_path, repo):
             voice_url="wss://voice.example",
         ),
         repo=repo,
-        blobs=FakeBlobStore(tmp_path / "b2"),
+        blobs=LocalBlobStore(tmp_path / "b2"),
     )  # fmt: skip
     a.state.now = [NOW]
     a.state.clock = lambda: a.state.now[0]

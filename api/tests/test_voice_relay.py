@@ -16,7 +16,7 @@ from onolys_api.app import create_app
 from onolys_api.config import Settings
 from onolys_api.jobs.interviews import settle_interview
 from onolys_api.repo.models import InterviewDoc
-from onolys_api.storage.fake import FakeBlobStore
+from onolys_api.storage.local import LocalBlobStore
 from onolys_api.voice import AudioOut, Closed, GoAway, ResumptionHandle, TurnComplete
 from onolys_api.voice.fixture import FixtureVoice, tone_pcm24k
 from onolys_api.voice.scenarios import load_scenarios
@@ -50,7 +50,7 @@ def _settings(**kw) -> Settings:
 
 class Env:
     def __init__(self, tmp_path, voice=None, *, repo_factory, **settings):
-        self.repo = repo_factory(FakeBlobStore(tmp_path / "b"))
+        self.repo = repo_factory(LocalBlobStore(tmp_path / "b"))
         self.clock = ManualClock(T0)
         self.voice = voice or FakeVoice(FixtureVoice([AudioOut(TONE), TurnComplete()]))
         self.app = create_app(_settings(**settings), repo=self.repo)

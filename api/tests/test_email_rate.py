@@ -1,4 +1,4 @@
-"""Email rate limiter: fixed-window counters (memory store always; Firestore emulator when set)."""
+"""Email rate limiter with fixed-window counters persisted in the Firestore emulator."""
 
 import threading
 import uuid
@@ -10,7 +10,6 @@ import pytest
 from onolys_api.email.rate import (
     EmailRateLimiter,
     FirestoreRateStore,
-    MemoryRateStore,
     client_ip,
 )
 
@@ -29,15 +28,9 @@ class Clock:
         self.now += timedelta(seconds=seconds)
 
 
-@pytest.fixture(params=["memory", pytest.param("firestore", marks=pytest.mark.firestore)])
-def store(request):
-    if request.param == "memory":
-        return MemoryRateStore()
-
-    return FirestoreRateStore(
-        request.getfixturevalue("firestore_client"),
-        collection=f"email_rate_test_{uuid.uuid4().hex[:8]}",
-    )
+@pytest.fixture
+def store(firestore_client):
+    return FirestoreRateStore(firestore_client)
 
 
 @pytest.fixture

@@ -29,12 +29,12 @@ from onolys_api.repo.models import (
     TranscriptDoc,
     transcript_sha256,
 )
-from onolys_api.storage.fake import FakeBlobStore
+from onolys_api.storage.local import LocalBlobStore
 
 
 @pytest.fixture
 def blobs(tmp_path):
-    return FakeBlobStore(tmp_path / "blobs", bucket="test-bucket")
+    return LocalBlobStore(tmp_path / "blobs", bucket="test-bucket")
 
 
 @pytest.fixture
@@ -429,7 +429,7 @@ def test_child_write_on_deleting_session_is_refused(repo, name):
     assert sorted(session_paths(repo, sid)) == sorted([f"sessions/{sid}", f"session_status/{sid}"])
 
 
-class DeleteOnPut(FakeBlobStore):
+class DeleteOnPut(LocalBlobStore):
     """Runs `hook` on the next blob write: the DELETE lands between a repo call's start and
     its Firestore write (the big-payload path writes the blob first)."""
 
@@ -616,7 +616,7 @@ def test_missing_session_and_foreign_session_look_identical(repo):
 
 
 def test_session_update_without_status_keeps_status_unchanged(tmp_path, *, repo_factory):
-    repo = repo_factory(FakeBlobStore(tmp_path))
+    repo = repo_factory(LocalBlobStore(tmp_path))
     uid, sid = seed(repo)
     repo.update_session(
         uid, sid, {"state": "uploading"}, status={"state": "uploading", "progress": 5}

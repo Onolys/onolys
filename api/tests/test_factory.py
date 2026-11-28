@@ -6,8 +6,8 @@ import pytest
 
 from onolys_api import factory
 from onolys_api.config import Settings
-from onolys_api.storage.fake import FakeBlobStore
 from onolys_api.storage.gcs import GcsBlobStore
+from onolys_api.storage.local import LocalBlobStore
 
 pytestmark = pytest.mark.unit
 
@@ -23,9 +23,10 @@ def _clean_env(monkeypatch):
         monkeypatch.delenv(k, raising=False)
 
 
-def test_local_blobs_are_fake_with_defaults():
-    b = factory.build_blobs(Settings(env="test"))
-    assert isinstance(b, FakeBlobStore)
+@pytest.mark.parametrize("adapters", ["stub", "real"])
+def test_local_blobs_use_local_folder_with_defaults(adapters):
+    b = factory.build_blobs(Settings(env="test", adapters=adapters))
+    assert isinstance(b, LocalBlobStore)
     assert b.signed_read_url("k").startswith("http://localhost:8000")
 
 
@@ -38,13 +39,14 @@ def test_local_blobs_honor_dir_and_base_url_env(monkeypatch, tmp_path):
     assert b.signed_read_url("k").startswith("http://fake.test:9/")
 
 
-def test_cloud_blobs_are_gcs_with_signer_from_env(monkeypatch):
+@pytest.mark.parametrize("adapters", ["stub", "real"])
+def test_cloud_blobs_are_gcs_with_signer_from_env(monkeypatch, adapters):
     from google.cloud import storage
 
     client_cls = MagicMock()
     monkeypatch.setattr(storage, "Client", client_cls)
     monkeypatch.setenv("BLOB_SIGNER_EMAIL", "sig@p.iam.gserviceaccount.com")
-    b = factory.build_blobs(Settings(env="staging", gcp_project="proj", audio_bucket="bkt"))
+    b = factory.build_blobs(Settings(env="staging", gcp_project="proj", audio_bucket="bkt", adapters=adapters))
     assert isinstance(b, GcsBlobStore) and b.bucket == "bkt"
     client_cls.assert_called_once_with(project="proj")
     assert b._signer_email == "sig@p.iam.gserviceaccount.com"
@@ -79,9 +81,21 @@ def test_repo_is_firestore_with_emulator_or_cloud_env(monkeypatch, env, emulator
         return client
 
     monkeypatch.setattr(fs, "make_firestore_client", fake_make)
-    blobs = FakeBlobStore()
+    blobs = LocalBlobStore()
     settings = Settings(env=env, gcp_project="p")
     repo = factory.build_repo(settings, blobs)
     assert isinstance(repo, fs.FirestoreRepo)
     assert repo._client is client and repo._blobs is blobs
     assert seen["settings"] is settings
+
+
+@pytest.mark.parametrize("env", ["test", "local", "staging"])
+@pytest.mark.parametrize("adapters", ["stub", "real"])
+def test_rate_store_always_uses_firestore_client(monkeypatch, env, adapters):
+    from onolys_api.email.rate import FirestoreRateStore
+
+    client = object()
+    monkeypatch.setattr("onolys_api.repo.firestore.make_firestore_client", lambda settings: client)
+    store = factory.build_email_rate_store(Settings(env=env, adapters=adapters))
+    assert isinstance(store, FirestoreRateStore)
+    assert store._client is client

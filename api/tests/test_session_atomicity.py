@@ -20,7 +20,7 @@ from onolys_api.repo.models import (
     SessionDoc,
     SessionStatusDoc,
 )
-from onolys_api.storage.fake import FakeBlobStore
+from onolys_api.storage.local import LocalBlobStore
 
 pytestmark = pytest.mark.unit
 UID, SID = "u1", "s1"
@@ -29,7 +29,7 @@ D = LimitDefaults(eval_day=10, interview_day=5)
 
 @pytest.fixture
 def repo(tmp_path, *, repo_factory):
-    return repo_factory(FakeBlobStore(tmp_path / "b"))
+    return repo_factory(LocalBlobStore(tmp_path / "b"))
 
 
 def make(repo, state="running", sid=SID, **fields):

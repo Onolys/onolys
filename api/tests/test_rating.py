@@ -19,7 +19,7 @@ from onolys_api.rating.rating import is_no_rating
 from onolys_api.rating.rating import validate_rating as engine_validate
 from onolys_api.repo.models import RatingDoc, utcnow
 from onolys_api.routes import rating as rating_routes
-from onolys_api.storage.fake import FakeBlobStore
+from onolys_api.storage.local import LocalBlobStore
 
 pytestmark = pytest.mark.unit
 
@@ -27,7 +27,7 @@ pytestmark = pytest.mark.unit
 # All data access uses the isolated Firestore emulator.
 @pytest.fixture
 def repo(tmp_path, *, repo_factory):
-    blobs = FakeBlobStore(tmp_path / "blobs", bucket="test-bucket")
+    blobs = LocalBlobStore(tmp_path / "blobs", bucket="test-bucket")
     return repo_factory(blobs)
 
 

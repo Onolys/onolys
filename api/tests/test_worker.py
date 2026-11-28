@@ -18,7 +18,7 @@ from onolys_api.auth.oidc import OidcVerifier
 from onolys_api.config import Settings
 from onolys_api.jobs.queue import (
     CloudTasksQueue,
-    InMemoryQueue,
+    InProcessQueue,
     TaskPayload,
     task_name,
 )
@@ -65,7 +65,7 @@ def payload(kind="validate", **kw):
 
 
 def runner_with(repo, fn, kind="validate", **spec_kw):
-    runner = TaskRunner(repo, InMemoryQueue())
+    runner = TaskRunner(repo, InProcessQueue())
     spec_kw.setdefault("step", kind if kind != "run" else "run")
     spec_kw.setdefault("scope", "run" if kind == "run" else "step")
     runner.register(kind, HandlerSpec(fn, **spec_kw))
@@ -169,7 +169,7 @@ def test_concurrent_delivery_busy_then_lease_expiry_reclaims(repo):
     assert busy.status_code == 503 and busy.outcome == "busy" and calls == []
     assert runner.handle(payload(), retry_count=1).status_code == 503  # last attempt: still not 2xx
     later = datetime.now(UTC) + timedelta(seconds=541)
-    runner2 = TaskRunner(repo, InMemoryQueue(), clock=lambda: later)
+    runner2 = TaskRunner(repo, InProcessQueue(), clock=lambda: later)
     runner2.register("validate", HandlerSpec(lambda ctx: calls.append(2), step="validate"))
     assert runner2.handle(payload(), retry_count=0).status_code == 200 and calls == [2]
 
@@ -273,7 +273,7 @@ def test_deleted_session_is_acked(repo):
 # ---- queues ----
 
 
-def test_in_memory_queue_dedups_names_and_drain_emulates_cloud_retry(repo):
+def test_in_process_queue_dedups_names_and_retries(repo):
     calls = []
 
     def fn(ctx):

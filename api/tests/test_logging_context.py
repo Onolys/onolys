@@ -13,7 +13,7 @@ from onolys_api.app import RequestIdMiddleware, create_app
 from onolys_api.config import Settings
 from onolys_api.jobs.queue import TaskPayload
 from onolys_api.jobs.worker import PermanentError
-from onolys_api.storage.fake import FakeBlobStore
+from onolys_api.storage.local import LocalBlobStore
 
 
 @pytest.fixture
@@ -193,6 +193,6 @@ def test_voice_entrypoint_configures_structured_logging(blobs, *, repo_factory):
     assert not logs.has_handler(root)
     create_app(
         Settings(env="test", auth_mode="fake", service_mode="voice", cors_origins=()),
-        repo=repo_factory(FakeBlobStore(blobs.root if hasattr(blobs, "root") else None)),
+        repo=repo_factory(LocalBlobStore(blobs.root if hasattr(blobs, "root") else None)),
     )
     assert logs.has_handler(root)

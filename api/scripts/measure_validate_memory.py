@@ -4,7 +4,7 @@
         [--workdir DIR]
 
 Generates a stereo 44.1 kHz 16-bit WAV (sine) with ffmpeg in WORKDIR (default: a temp dir next
-to this script, removed afterwards), stages it in a FakeBlobStore, runs the real handler with
+to this script, removed afterwards), stages it in a LocalBlobStore, runs the real handler with
 real ffprobe/ffmpeg, and prints peak RSS: this process (the Python worker) and the largest child
 (ffmpeg). Peak working set of the worker ~ max(parent) + max(child) at worst. Linux only.
 """
@@ -23,12 +23,12 @@ from google.auth.credentials import AnonymousCredentials
 from google.cloud import firestore
 
 from onolys_api.audio import FfmpegTools, staging_key
-from onolys_api.jobs.queue import InMemoryQueue, TaskPayload
+from onolys_api.jobs.queue import InProcessQueue, TaskPayload
 from onolys_api.jobs.validate import make_validate_handler
 from onolys_api.jobs.worker import HandlerSpec, TaskRunner
 from onolys_api.repo.firestore import FirestoreRepo
 from onolys_api.repo.models import SessionDoc, SessionStatusDoc, UploadInfo
-from onolys_api.storage.fake import FakeBlobStore
+from onolys_api.storage.local import LocalBlobStore
 
 
 def mib(kb: int) -> float:
@@ -51,7 +51,7 @@ def main() -> None:
             check=True,
         )  # fmt: skip
         size = wav.stat().st_size
-        blobs = FakeBlobStore(work / "blobs")
+        blobs = LocalBlobStore(work / "blobs")
         if os.environ.get("FIRESTORE_EMULATOR_HOST") not in {"127.0.0.1:8080", "localhost:8080"}:
             raise RuntimeError("Needs emulator: FIRESTORE_EMULATOR_HOST=127.0.0.1:8080")
         repo = FirestoreRepo(firestore.Client(project=f"demo-memory-{uuid.uuid4().hex[:16]}",
@@ -62,7 +62,7 @@ def main() -> None:
         repo.update_session(uid, sid, {"upload": UploadInfo(upload_id=up, format="wav",
                             content_type="audio/wav", size_bytes=size).model_dump()})  # fmt: skip
         blobs.upload_from(staging_key(uid, sid, up), wav, "audio/wav")
-        runner = TaskRunner(repo, InMemoryQueue())
+        runner = TaskRunner(repo, InProcessQueue())
         runner.register("validate", HandlerSpec(make_validate_handler(blobs, FfmpegTools()),
                         step="validate"))  # fmt: skip
         t0 = time.monotonic()

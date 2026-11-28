@@ -6,16 +6,16 @@ import pytest
 
 from onolys_api.app import create_app
 from onolys_api.storage.base import BlobNotFoundError
-from onolys_api.storage.fake import FakeBlobStore
 from onolys_api.storage.gcs import GcsBlobStore
+from onolys_api.storage.local import LocalBlobStore
 
 
 @pytest.fixture
 def store(tmp_path):
-    return FakeBlobStore(tmp_path / "b", bucket="bkt", base_url="http://t")
+    return LocalBlobStore(tmp_path / "b", bucket="bkt", base_url="http://t")
 
 
-def test_fake_put_get_exists_size_delete(store):
+def test_local_put_get_exists_size_delete(store):
     store.put_bytes("u/s/a.bin", b"abc", "application/octet-stream")
     assert store.exists("u/s/a.bin") and store.size("u/s/a.bin") == 3
     assert store.get_bytes("u/s/a.bin") == b"abc"
@@ -26,7 +26,7 @@ def test_fake_put_get_exists_size_delete(store):
     assert store.size("u/s/a.bin") is None
 
 
-def test_fake_list_and_delete_prefix(store):
+def test_local_list_and_delete_prefix(store):
     for k in ("u/s/a", "u/s/b/c", "u/t/z", "uploads/u/s/x"):
         store.put_bytes(k, b"1")
     assert store.list_keys("u/s/") == ["u/s/a", "u/s/b/c"]
@@ -35,12 +35,12 @@ def test_fake_list_and_delete_prefix(store):
 
 
 @pytest.mark.parametrize("key", ["../x", "a/../../x", "/abs", "a//b", ""])
-def test_fake_rejects_unsafe_keys(store, key):
+def test_local_rejects_unsafe_keys(store, key):
     with pytest.raises(ValueError):
         store.put_bytes(key, b"x")
 
 
-def test_fake_signed_upload_shape(store):
+def test_local_signed_upload_shape(store):
     su = store.signed_upload("uploads/u/s/up1", "audio/mp4", 300 * 1024 * 1024, expires_in=900)
     assert su.method == "PUT"
     assert su.url.startswith("http://t/v1/_fake_blob/uploads/u/s/up1?")
@@ -50,7 +50,7 @@ def test_fake_signed_upload_shape(store):
 
 
 @pytest.fixture
-async def fake_app_client(store, settings, *, repo_factory):
+async def local_app_client(store, settings, *, repo_factory):
     app = create_app(settings, repo=repo_factory(store), blobs=store)
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app, raise_app_exceptions=False), base_url="http://t"
@@ -58,23 +58,23 @@ async def fake_app_client(store, settings, *, repo_factory):
         yield c
 
 
-async def test_fake_signed_urls_are_served_by_the_app(fake_app_client, store):
+async def test_local_signed_urls_are_served_by_the_app(local_app_client, store):
     su = store.signed_upload("uploads/u/s/up1", "audio/wav", 100)
     path = su.url.removeprefix("http://t")
-    r = await fake_app_client.put(path, content=b"RIFFdata", headers=su.headers)
+    r = await local_app_client.put(path, content=b"RIFFdata", headers=su.headers)
     assert r.status_code == 200
     assert store.get_bytes("uploads/u/s/up1") == b"RIFFdata"
     read_url = store.signed_read_url("uploads/u/s/up1", expires_in=60).removeprefix("http://t")
-    g = await fake_app_client.get(read_url)
+    g = await local_app_client.get(read_url)
     assert g.status_code == 200 and g.content == b"RIFFdata"
 
 
-async def test_fake_signed_upload_enforces_type_size_and_signature(fake_app_client, store):
+async def test_local_signed_upload_enforces_type_size_and_signature(local_app_client, store):
     su = store.signed_upload("uploads/u/s/up1", "audio/wav", 4)
     path = su.url.removeprefix("http://t")
-    wrong_type = await fake_app_client.put(path, content=b"abc", headers={"Content-Type": "x/y"})
-    too_big = await fake_app_client.put(path, content=b"abcde", headers=su.headers)
-    tampered = await fake_app_client.put(
+    wrong_type = await local_app_client.put(path, content=b"abc", headers={"Content-Type": "x/y"})
+    too_big = await local_app_client.put(path, content=b"abcde", headers=su.headers)
+    tampered = await local_app_client.put(
         path.replace("up1", "up2"), content=b"abc", headers=su.headers
     )
     assert wrong_type.status_code == 403 and too_big.status_code == 403
@@ -82,13 +82,13 @@ async def test_fake_signed_upload_enforces_type_size_and_signature(fake_app_clie
     assert not store.exists("uploads/u/s/up1") and not store.exists("uploads/u/s/up2")
 
 
-async def test_fake_signed_url_expired(fake_app_client, store):
+async def test_local_signed_url_expired(local_app_client, store):
     su = store.signed_upload("uploads/u/s/up1", "audio/wav", 100, expires_in=-5)
-    r = await fake_app_client.put(su.url.removeprefix("http://t"), content=b"a", headers=su.headers)
+    r = await local_app_client.put(su.url.removeprefix("http://t"), content=b"a", headers=su.headers)
     assert r.status_code == 403
 
 
-async def test_fake_route_absent_for_non_fake_store(settings, *, repo_factory):
+async def test_local_route_absent_for_non_local_store(settings, *, repo_factory):
     app = create_app(settings, repo=repo_factory(MagicMock()), blobs=MagicMock())
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c:
         assert (await c.get("/v1/_fake_blob/x?exp=1&sig=a&m=GET")).status_code == 404
@@ -219,7 +219,7 @@ def test_gcs_put_get_exists_delete_list():
 # ---- file transfer helpers used by validate ----
 
 
-def test_fake_download_upload_move(store, tmp_path):
+def test_local_download_upload_move(store, tmp_path):
     store.put_bytes("uploads/u/s/up", b"hello")
     dst = tmp_path / "x" / "in.bin"
     store.download_to("uploads/u/s/up", dst)
