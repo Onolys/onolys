@@ -16,17 +16,13 @@ from onolys_api.adapters.base import (
     Stt,
     Voice,
 )
-from onolys_api.adapters.fake import (
-    FakeAuthLinks,
-    FakeEmailSender,
-)
 from onolys_api.config import Settings
 from onolys_api.transcription.fixture import FixtureStt
 from onolys_api.voice.fixture import FixtureVoice
 
 __all__ = [
-    "AuthLinks", "FakeAuthLinks", "build_auth_links",
-    "EmailSender", "FakeEmailSender", "build_email_sender",
+    "AuthLinks", "build_auth_links",
+    "EmailSender", "build_email_sender",
     "AdapterError", "Adapters", "Evaluation", "EvaluationOutput",
     "FixtureStt", "ProgressCb", "Stage", "StageStatus", "Stt", "Voice",
     "build_adapters",
@@ -66,18 +62,17 @@ def build_voice_adapter(settings: Settings) -> Voice:
 
 
 def build_email_sender(settings: Settings) -> EmailSender:
-    if settings.adapters == "stub":
-        return FakeEmailSender()
     from onolys_api.adapters.real import ResendEmailSender, UnconfiguredEmailSender
+    from onolys_api.email.sender import RecordingSender
 
-    if not settings.resend_api_key:
-        return UnconfiguredEmailSender()
-    return ResendEmailSender(settings.resend_api_key, settings.email_from)
+    if settings.resend_api_key:
+        return ResendEmailSender(settings.resend_api_key, settings.email_from)
+    if settings.env in {"local", "test"} or settings.pr_preview:
+        return RecordingSender()
+    return UnconfiguredEmailSender()
 
 
 def build_auth_links(settings: Settings) -> AuthLinks:
-    if settings.adapters == "stub":
-        return FakeAuthLinks()
     from onolys_api.adapters.real import FirebaseAuthLinks
 
     return FirebaseAuthLinks(settings.auth_project or settings.gcp_project, settings.app_base_url)

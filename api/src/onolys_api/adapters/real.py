@@ -272,6 +272,8 @@ class FirebaseAuthLinks:
     def _generate(self, email: str, kind: str) -> str | None:
         try:
             sdk = self._auth()
+            if kind == "reset" and sdk.get_user_by_email(email, **self._app_kwargs()).disabled:
+                return None
             settings = sdk.ActionCodeSettings(url=self._base_url)
             generate = (
                 sdk.generate_email_verification_link

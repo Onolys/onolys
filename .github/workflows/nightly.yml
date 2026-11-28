@@ -60,7 +60,7 @@ jobs:
       - run: npm install --prefix ~/.firebase-tools firebase-tools@15.37.0
       - name: Complete serial emulator suite (separate JVM per matrix runner)
         run: |
-          ~/.firebase-tools/node_modules/.bin/firebase emulators:exec --config api/firebase.json --only firestore --project demo-onolys \
+          ~/.firebase-tools/node_modules/.bin/firebase emulators:exec --config api/firebase.json --only firestore,auth --project demo-onolys \
             'uv run --no-sync --package onolys-api pytest api -m "firestore and not live and not flaky and not nightly" --durations=25'
 
   browser-matrix:

@@ -113,8 +113,7 @@ jobs:
         run: uv run --no-sync --package onolys-engine pytest engine -m "not live"
 
   # api is split so the critical path is max(api-unit, api-emulator) + api-coverage (~30s), not their sum.
-  # Selection: conftest.py adds the `firestore` marker to every test that needs the emulator
-  # ([firestore] params, test_auth_emulator, test_firestore_emulator).
+  # Selection: conftest.py adds the `firestore` marker from Firestore or Auth fixture dependencies.
   # No branch protection / ruleset requires a status check named `api` (checked 2026-11-21), so there
   # is no aggregate job of that name; api-coverage is the gate for the pytest jobs.
   api-unit:
@@ -195,10 +194,10 @@ jobs:
         timeout-minutes: 2
       - run: uv sync --frozen --package onolys-api
       # Serial on purpose: the JVM emulator shares 2 vCPU, and xdist raises transaction-lock timeouts.
-      - name: pytest with Firestore emulator (coverage data)
+      - name: pytest with Firestore and Auth emulators (coverage data)
         run: |
           mkdir -p cov-data
-          firebase emulators:exec --config api/firebase.json --only firestore --project demo-onolys \
+          firebase emulators:exec --config api/firebase.json --only firestore,auth --project demo-onolys \
             'uv run --no-sync --package onolys-api pytest api -m "firestore and not live and not flaky and not nightly" --durations=25 --cov=api/src --cov-report='
       - uses: actions/upload-artifact@v4
         with:

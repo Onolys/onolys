@@ -1,4 +1,3 @@
-from types import SimpleNamespace
 from unittest.mock import Mock
 from urllib.parse import parse_qs, urlsplit
 
@@ -10,28 +9,35 @@ from onolys_api.config import Settings
 pytestmark = pytest.mark.unit
 
 
-def test_real_links_resolve_uid_and_discard_sdk_host():
+@pytest.mark.parametrize("adapters", ["stub", "real"])
+def test_links_resolve_real_account_and_emulator_codes(auth_emulator, adapters):
+    from onolys_api.adapters import build_auth_links
     from onolys_api.adapters.real import FirebaseAuthLinks
 
-    sdk = SimpleNamespace(
-        ActionCodeSettings=lambda **kwargs: SimpleNamespace(**kwargs),
-        get_user=Mock(
-            return_value=SimpleNamespace(
-                email="person@example.com", email_verified=False, disabled=False
-            )
-        ),
-        generate_email_verification_link=Mock(
-            return_value="https://evil.example/auth?mode=resetPassword&oobCode=secret&apiKey=ignored"
-        ),
-        generate_password_reset_link=Mock(
-            return_value="https://evil.example/auth?oobCode=reset-code"
-        ),
-    )
-    links = FirebaseAuthLinks("project", "https://app.onolys.com", auth_sdk=sdk)
-    assert links.verification("uid") == "secret"
-    sdk.get_user.assert_called_with("uid")
-    assert sdk.generate_email_verification_link.call_args.args[0] == "person@example.com"
-    assert links.password_reset("person@example.com") == "reset-code"
+    links = build_auth_links(Settings(auth_project=auth_emulator.project, adapters=adapters))
+    assert isinstance(links, FirebaseAuthLinks)
+    assert links.get_user("u1").email == "phi.person@example.org"
+    assert links.get_user("u2").email_verified is True
+    assert links.get_user("u3").disabled is True
+    verify = links.verification("u1")
+    reset = links.password_reset("phi.person@example.org")
+    codes = {code["oobCode"]: code for code in auth_emulator.oob_codes()}
+    assert codes[verify]["email"] == codes[reset]["email"] == "phi.person@example.org"
+    assert codes[verify]["requestType"] == "VERIFY_EMAIL"
+    assert codes[reset]["requestType"] == "PASSWORD_RESET"
+
+
+def test_generated_codes_work_for_verification_and_password_reset(auth_emulator):
+    from firebase_admin import auth
+
+    links = auth_emulator.links
+    auth_emulator.request("update", oobCode=links.verification("u1"))
+    assert auth.get_user("u1", app=auth_emulator.app).email_verified is True
+    auth_emulator.request("resetPassword", oobCode=links.password_reset("phi.person@example.org"),
+                          newPassword="changed-password")
+    session = auth_emulator.request("signInWithPassword", email="phi.person@example.org",
+                                    password="changed-password", returnSecureToken=True)
+    assert session["localId"] == "u1"
 
 
 @pytest.mark.parametrize(
@@ -71,90 +77,47 @@ def test_builder_encodes_code_and_safe_continue_url(kind, mode):
         assert "continueUrl" not in query
 
 
-def test_unknown_reset_account_and_safe_sdk_failures():
-    from onolys_api.adapters.real import FirebaseAuthLinks
-
-    class UserNotFoundError(Exception):
-        pass
-
-    sdk = SimpleNamespace(
-        ActionCodeSettings=lambda **kwargs: SimpleNamespace(**kwargs),
-        UserNotFoundError=UserNotFoundError,
-        generate_password_reset_link=Mock(side_effect=UserNotFoundError("private email")),
-    )
-    links = FirebaseAuthLinks("project", "https://app.onolys.com", auth_sdk=sdk)
-    assert links.password_reset("person@example.com") is None
-    sdk.generate_password_reset_link.side_effect = RuntimeError("private email")
+def test_unknown_and_disabled_reset_account_and_missing_uid(auth_emulator):
+    before = auth_emulator.oob_codes()
+    links = auth_emulator.links
+    assert links.password_reset("nobody@example.org") is None
+    assert links.password_reset("off@example.org") is None
     with pytest.raises(AdapterError, match="^auth_links_failed$"):
-        links.password_reset("person@example.com")
+        links.get_user("missing")
+    assert auth_emulator.oob_codes() == before
+
+
+def test_safe_sdk_failure_and_missing_action_code(auth_emulator, monkeypatch):
+    from firebase_admin import auth
+
+    links = auth_emulator.links
+    generate = Mock(side_effect=RuntimeError("private email"))
+    monkeypatch.setattr(auth, "generate_password_reset_link", generate)
+    with pytest.raises(AdapterError, match="^auth_links_failed$") as caught:
+        links.password_reset("phi.person@example.org")
+    assert caught.value.__cause__ is None
+    generate.side_effect = None
+    generate.return_value = "https://sdk.example/?apiKey=private"
+    with pytest.raises(AdapterError, match="^auth_links_failed$"):
+        links.password_reset("phi.person@example.org")
+
+    generate.return_value = "https://evil.example/?mode=verifyEmail&oobCode=only-code&apiKey=private"
+    assert links.password_reset("phi.person@example.org") == "only-code"
 
 
 @pytest.mark.parametrize("name", ["EmailNotFoundError", "UserNotFoundError", "UserDisabledError"])
-def test_real_sdk_ineligible_account_errors_mean_no_send(name):
+def test_ineligible_sdk_errors_mean_no_send(auth_emulator, monkeypatch, name):
     from firebase_admin import auth
 
+    monkeypatch.setattr(auth, "generate_password_reset_link",
+                        Mock(side_effect=getattr(auth, name)("private email")))
+    assert auth_emulator.links.password_reset("phi.person@example.org") is None
+
+
+def test_admin_sdk_initializes_lazily_once_per_project(auth_emulator):
     from onolys_api.adapters.real import FirebaseAuthLinks
 
-    exc = getattr(auth, name)("private email")  # real SDK classes, constructed as the SDK does
-    sdk = SimpleNamespace(
-        ActionCodeSettings=lambda **kwargs: SimpleNamespace(**kwargs),
-        EmailNotFoundError=auth.EmailNotFoundError,
-        UserNotFoundError=auth.UserNotFoundError,
-        UserDisabledError=auth.UserDisabledError,
-        generate_password_reset_link=Mock(side_effect=exc),
-    )
-    links = FirebaseAuthLinks("project", "https://app.onolys.com", auth_sdk=sdk)
-    assert links.password_reset("person@example.com") is None
-
-
-def test_missing_sdk_code_is_safe_failure():
-    from onolys_api.adapters.real import FirebaseAuthLinks
-
-    sdk = SimpleNamespace(
-        ActionCodeSettings=lambda **kwargs: SimpleNamespace(**kwargs),
-        generate_password_reset_link=Mock(return_value="https://evil.example/?apiKey=secret"),
-    )
-    with pytest.raises(AdapterError, match="^auth_links_failed$"):
-        FirebaseAuthLinks("project", "https://app.onolys.com", auth_sdk=sdk).password_reset(
-            "person@example.com"
-        )
-
-
-def test_fake_links_never_use_network():
-    from onolys_api.adapters import build_auth_links
-    from onolys_api.adapters.fake import FakeAuthLinks
-
-    links = build_auth_links(Settings())
-    assert isinstance(links, FakeAuthLinks)
-    assert links.password_reset("unknown@example.com") is None
-
-
-def test_admin_sdk_initializes_lazily_once_per_project(monkeypatch):
-    import firebase_admin
-    from firebase_admin import auth
-
-    from onolys_api.adapters.real import FirebaseAuthLinks
-
-    apps = {}
-
-    def get_app(name):
-        if name not in apps:
-            raise ValueError("not initialized")
-        return apps[name]
-
-    def initialize_app(*, options, name):
-        apps[name] = object()
-        return apps[name]
-
-    initialize = Mock(side_effect=initialize_app)
-    monkeypatch.setattr(firebase_admin, "get_app", get_app)
-    monkeypatch.setattr(firebase_admin, "initialize_app", initialize)
-    monkeypatch.setattr(
-        auth,
-        "generate_password_reset_link",
-        lambda *args, **kwargs: "https://sdk.example/?oobCode=code",
-    )
-    links = [FirebaseAuthLinks("project", "https://app.onolys.com") for _ in range(2)]
-    assert initialize.call_count == 0
-    assert [link.password_reset("person@example.com") for link in links] == ["code", "code"]
-    assert initialize.call_count == 1
+    links = [FirebaseAuthLinks(auth_emulator.project, "https://app.onolys.com") for _ in range(2)]
+    assert all(link._app is None for link in links)
+    assert [link.get_user("u1").email for link in links] == ["phi.person@example.org"] * 2
+    assert links[0]._app is links[1]._app is auth_emulator.app

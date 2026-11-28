@@ -3,6 +3,7 @@ from pathlib import Path
 
 import httpx
 import pytest
+from helpers.auth import auth_emulator  # noqa: F401
 from helpers.firestore import firestore_client, firestore_project, repo_factory  # noqa: F401, F811
 
 from onolys_api.app import create_app
@@ -51,5 +52,5 @@ async def client(app):
 def pytest_collection_modifyitems(items):
     """Keep the CI unit and emulator jobs disjoint through fixture dependencies."""
     for item in items:
-        if "firestore_project" in item.fixturenames:
+        if {"firestore_project", "auth_emulator"}.intersection(item.fixturenames):
             item.add_marker(pytest.mark.firestore)

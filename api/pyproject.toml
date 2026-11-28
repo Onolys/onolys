@@ -72,7 +72,7 @@ markers = [
   "unit: fast, no network or external services",
   "integration: multiple components or local services, no paid/live providers",
   "live: calls real external providers (STT/LLM); excluded by default",
-  "firestore: needs the Firestore emulator (auto-applied in conftest); CI runs it in the api-emulator job",
+  "firestore: needs local Firebase emulators (auto-applied from Firestore or Auth fixtures in conftest); CI runs it in the api-emulator job",
   "nightly: long-running (>5s) test; excluded from PR CI, run by nightly.yml api-nightly",
   "flaky: known-flaky test; excluded from the blocking run, run non-blocking in CI",
 ]

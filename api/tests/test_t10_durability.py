@@ -44,8 +44,8 @@ class RecordingQueue:
 # ---- the reset email is enqueued before the 202, then sent by a worker with a retry ----
 
 
-async def test_reset_is_enqueued_durably_before_the_response(blobs, repo_factory):
-    env = Env(blobs, repo_factory=repo_factory)
+async def test_reset_is_enqueued_durably_before_the_response(blobs, auth_emulator, repo_factory):
+    env = Env(blobs, auth_emulator, repo_factory=repo_factory)
     env.app.state.queue = q = RecordingQueue()
     async with env.client() as c:
         r = await c.post(RESET, json={"email": EMAIL})
@@ -69,8 +69,8 @@ def test_same_email_in_one_window_dedupes_and_the_next_window_is_new():
     assert task_name(a) != task_name(reset_payload(s, "a@x.org", None, later))
 
 
-async def test_queue_failure_falls_back_to_in_process_send_with_the_same_response(blobs, repo_factory):
-    env = Env(blobs, repo_factory=repo_factory)
+async def test_queue_failure_falls_back_to_in_process_send_with_the_same_response(blobs, auth_emulator, repo_factory):
+    env = Env(blobs, auth_emulator, repo_factory=repo_factory)
     env.app.state.queue = RecordingQueue(fail=True)
     async with env.client() as c:
         r = await c.post(RESET, json={"email": EMAIL})
@@ -78,8 +78,8 @@ async def test_queue_failure_falls_back_to_in_process_send_with_the_same_respons
     assert [m["to"] for m in env.sender.messages] == [EMAIL]
 
 
-async def test_fallback_send_uses_the_same_idempotency_key_as_the_task(blobs, repo_factory):
-    env = Env(blobs, repo_factory=repo_factory)
+async def test_fallback_send_uses_the_same_idempotency_key_as_the_task(blobs, auth_emulator, repo_factory):
+    env = Env(blobs, auth_emulator, repo_factory=repo_factory)
     env.app.state.queue = RecordingQueue(fail=True)
     env.app.state.clock = lambda: NOW
     async with env.client() as c:
@@ -109,9 +109,9 @@ def _runner(env):
     return runner
 
 
-def test_worker_retries_a_transient_failure_once_then_sends(blobs, repo_factory):
+def test_worker_retries_a_transient_failure_once_then_sends(blobs, auth_emulator, repo_factory):
     sender = FlakySender(1)
-    env = Env(blobs, sender=sender, repo_factory=repo_factory)
+    env = Env(blobs, auth_emulator, sender=sender, repo_factory=repo_factory)
     runner = _runner(env)
     p = reset_payload(env.app.state.settings, EMAIL, None, NOW)
     first = runner.handle(p, 0)
@@ -120,9 +120,9 @@ def test_worker_retries_a_transient_failure_once_then_sends(blobs, repo_factory)
     assert second.status_code == 200 and sender.messages == [EMAIL]
 
 
-def test_retry_reuses_the_task_name_as_idempotency_key(blobs, repo_factory):
+def test_retry_reuses_the_task_name_as_idempotency_key(blobs, auth_emulator, repo_factory):
     sender = FlakySender(1)
-    env = Env(blobs, sender=sender, repo_factory=repo_factory)
+    env = Env(blobs, auth_emulator, sender=sender, repo_factory=repo_factory)
     runner = _runner(env)
     p = reset_payload(env.app.state.settings, EMAIL, None, NOW)
     runner.handle(p, 0)
@@ -131,8 +131,8 @@ def test_retry_reuses_the_task_name_as_idempotency_key(blobs, repo_factory):
     assert EMAIL not in sender.keys[0] and sender.keys[0].startswith("reset-")
 
 
-def test_worker_gives_up_after_the_last_attempt_without_logging_the_address(blobs, caplog, repo_factory):
-    env = Env(blobs, sender=FlakySender(5), repo_factory=repo_factory)
+def test_worker_gives_up_after_the_last_attempt_without_logging_the_address(blobs, caplog, auth_emulator, repo_factory):
+    env = Env(blobs, auth_emulator, sender=FlakySender(5), repo_factory=repo_factory)
     runner = _runner(env)
     p = reset_payload(env.app.state.settings, EMAIL, None, NOW)
     with caplog.at_level(logging.INFO):
@@ -141,8 +141,8 @@ def test_worker_gives_up_after_the_last_attempt_without_logging_the_address(blob
     assert "send_failed" in text and EMAIL not in text and "phi.person" not in text
 
 
-def test_unconfigured_email_is_not_retried(blobs, repo_factory):
-    env = Env(blobs, sender=FlakySender(0), repo_factory=repo_factory)
+def test_unconfigured_email_is_not_retried(blobs, auth_emulator, repo_factory):
+    env = Env(blobs, auth_emulator, sender=FlakySender(0), repo_factory=repo_factory)
     runner = TaskRunner(env.app.state.repo, RecordingQueue())
 
     class Svc:
@@ -157,8 +157,8 @@ def test_unconfigured_email_is_not_retried(blobs, repo_factory):
     assert runner.handle(p, 0).status_code == 200
 
 
-def test_unknown_account_sends_nothing(blobs, repo_factory):
-    env = Env(blobs, repo_factory=repo_factory)
+def test_unknown_account_sends_nothing(blobs, auth_emulator, repo_factory):
+    env = Env(blobs, auth_emulator, repo_factory=repo_factory)
     runner = _runner(env)
     p = reset_payload(env.app.state.settings, "nobody@example.org", None, NOW)
     assert runner.handle(p, 0).status_code == 200 and env.sender.messages == []

@@ -1,10 +1,10 @@
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
+from firebase_admin import auth
 
-from onolys_api.adapters.base import AuthAccount
-from onolys_api.adapters.fake import FakeAuthLinks, FakeEmailSender
 from onolys_api.config import Settings
+from onolys_api.email.sender import RecordingSender
 
 pytestmark = pytest.mark.unit
 
@@ -25,39 +25,41 @@ def test_templates_render_html_and_text_with_only_link_interpolation(kind, subje
 
 
 @pytest.mark.parametrize("kind,mode", [("verify", "verifyEmail"), ("reset", "resetPassword")])
-def test_service_sends_trusted_recipient_and_app_host(kind, mode):
+def test_service_sends_trusted_recipient_and_app_host(kind, mode, auth_emulator):
     from onolys_api.email.service import AuthEmailService
 
-    sender = FakeEmailSender()
-    links = FakeAuthLinks({"uid": AuthAccount("person@example.com")})
+    sender = RecordingSender()
+    links = auth_emulator.links
     service = AuthEmailService(Settings(app_base_url="https://onolys-staging-app.web.app", email_from="Onolys <no-reply@onolys.com>"), links, sender)
-    sent = service.send_verification("uid", next_path="/sessions") if kind == "verify" else service.send_password_reset("person@example.com")
+    sent = service.send_verification("u1", next_path="/sessions") if kind == "verify" else service.send_password_reset("phi.person@example.org")
     assert sent is True
     (message,) = sender.messages
-    assert message["to"] == "person@example.com"
+    assert message["to"] == "phi.person@example.org"
     url = next(line for line in message["text"].splitlines() if line.startswith("https://"))
     assert urlsplit(url).netloc == "onolys-staging-app.web.app"
     assert parse_qs(urlsplit(url).query)["mode"] == [mode]
     assert url.replace("&", "&amp;") in message["html"]
 
 
-def test_password_reset_passes_idempotency_key_to_sender():
+def test_password_reset_passes_idempotency_key_to_sender(auth_emulator):
     from onolys_api.email.service import AuthEmailService
 
-    sender = FakeEmailSender()
-    links = FakeAuthLinks({"uid": AuthAccount("person@example.com")})
+    sender = RecordingSender()
+    links = auth_emulator.links
     service = AuthEmailService(Settings(app_base_url="https://app.example.com"), links, sender)
-    assert service.send_password_reset("person@example.com", idempotency_key="reset-k-1") is True
+    assert service.send_password_reset("phi.person@example.org", idempotency_key="reset-k-1") is True
     assert sender.messages[0]["idempotency_key"] == "reset-k-1"
 
 
-def test_service_skips_verified_and_unknown_accounts():
+def test_service_skips_verified_and_unknown_accounts(auth_emulator):
     from onolys_api.email.service import AuthEmailService
 
-    sender = FakeEmailSender()
-    links = FakeAuthLinks({"uid": AuthAccount("person@example.com", email_verified=True)})
+    before = auth_emulator.oob_codes()
+    sender = RecordingSender()
+    links = auth_emulator.links
+    auth.update_user("u1", email_verified=True, app=auth_emulator.app)
     service = AuthEmailService(Settings(), links, sender)
-    assert service.send_verification("uid") is False
+    assert service.send_verification("u1") is False
     assert service.send_password_reset("unknown@example.com") is False
     assert sender.messages == []
-    assert links.codes == []
+    assert auth_emulator.oob_codes() == before
