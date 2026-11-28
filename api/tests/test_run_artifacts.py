@@ -18,7 +18,7 @@ from test_run import CARD, ROUTES
 from onolys_api.adapters import Adapters
 from onolys_api.adapters.real import RealEvaluation
 from onolys_api.app import create_app
-from onolys_api.jobs.transcribe import TRANSCRIPT_ID
+from onolys_api.constants import TRANSCRIPT_ID
 from onolys_api.transcription.fixture import FixtureStt
 
 pytestmark = pytest.mark.integration

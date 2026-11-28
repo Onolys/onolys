@@ -18,10 +18,10 @@ from datetime import UTC, datetime, timedelta
 from typing import NoReturn
 
 from onolys_api.config import Settings
+from onolys_api.data.models import InterviewDoc
 from onolys_api.errors import ApiError
 from onolys_api.repo.base import Repo
 from onolys_api.repo.limits import Kind, LimitDefaults, Period, effective_cap
-from onolys_api.repo.models import InterviewDoc
 
 __all__ = [
     "Kind",

@@ -14,12 +14,12 @@ from onolys_engine import Transcript
 from pydantic import BaseModel, ConfigDict, Field
 
 from onolys_api.auth.deps import AuthUser, current_user
+from onolys_api.constants import TRANSCRIPT_ID
+from onolys_api.data.models import SessionDoc, SessionState
 from onolys_api.errors import ApiError, ErrorResponse
 from onolys_api.jobs.first_run import maybe_start_first_run
 from onolys_api.jobs.machine import invalid_state
-from onolys_api.jobs.transcribe import TRANSCRIPT_ID
 from onolys_api.repo.base import NotFoundError
-from onolys_api.repo.models import SessionDoc, SessionState
 from onolys_api.routes.ids import ResourceId
 
 SAMPLES_PER_SPEAKER = 3

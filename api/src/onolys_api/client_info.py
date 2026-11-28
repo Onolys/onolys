@@ -7,8 +7,8 @@ falls back to the body; `user_agent` from the `User-Agent` header; `recorder_mim
 
 from fastapi import Request
 
+from onolys_api.data.models import ClientInfo
 from onolys_api.logs import snapshot
-from onolys_api.repo.models import ClientInfo
 
 
 def client_info(request: Request, reported: ClientInfo | None = None) -> ClientInfo:

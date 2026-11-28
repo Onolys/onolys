@@ -6,10 +6,11 @@ from uuid import uuid4
 
 from onolys_engine import Transcript
 
+from onolys_api.constants import TRANSCRIPT_ID, TRANSCRIPTS_COLLECTION
+from onolys_api.data import blobs as large
+from onolys_api.data import paths
+from onolys_api.data.models import SessionDoc, TranscriptDoc
 from onolys_api.jobs.machine import transition_plan
-from onolys_api.jobs.transcribe import TRANSCRIPT_ID
-from onolys_api.repo import large
-from onolys_api.repo.models import SessionDoc, TranscriptDoc
 
 
 def session_language(session_language: str, transcript_language: str | None) -> str:
@@ -27,7 +28,7 @@ def store_transcript(
     # ONE transaction: the `created` check, the transcript doc and the move to
     # `awaiting_input` commit together, so two concurrent PUTs cannot both write.
     pointer = large.pack(
-        blobs, f"{uid}/{sid}/transcripts/{uuid4().hex}.json",
+        blobs, paths.transcript_upload_key(uid, sid, uuid4().hex),
         transcript.model_dump(mode="json"),
     )  # a unique key: the losing PUT must not overwrite the winner's blob
     language = session_language(session.language, transcript.language)
@@ -43,7 +44,9 @@ def store_transcript(
                     "language": language,
                 },
             ),
-            children=((f"transcripts/{TRANSCRIPT_ID}", tdoc.to_store(), False),),
+            children=((
+                paths.relative_child(TRANSCRIPTS_COLLECTION, TRANSCRIPT_ID), tdoc.to_store(), False,
+            ),),
         )  # fmt: skip
     except Exception:
         if pointer is not None:

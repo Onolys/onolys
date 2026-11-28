@@ -19,8 +19,8 @@ from onolys_api.auth.deps import Authenticator
 from onolys_api.auth.idtoken import IdTokenVerifier, InvalidToken
 from onolys_api.auth.keys import hash_secret, new_key, parse_key
 from onolys_api.config import Settings
+from onolys_api.data.models import ApiKeyDoc
 from onolys_api.errors import ApiError
-from onolys_api.repo.models import ApiKeyDoc
 
 PROJECT = "onolys-test"
 KID = "k1"

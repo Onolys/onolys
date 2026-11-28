@@ -15,6 +15,7 @@ from test_validate import OK, DeletingTools
 
 from onolys_api.app import create_app
 from onolys_api.config import Settings
+from onolys_api.data.models import SessionDoc, SessionStatusDoc
 from onolys_api.jobs import caps
 from onolys_api.jobs.alive import ensure_active
 from onolys_api.jobs.queue import InProcessQueue, TaskPayload
@@ -28,7 +29,6 @@ from onolys_api.jobs.worker import (
 )
 from onolys_api.repo.base import NotFoundError
 from onolys_api.repo.limits import LimitDefaults
-from onolys_api.repo.models import SessionDoc, SessionStatusDoc
 
 pytestmark = pytest.mark.integration
 D = LimitDefaults(eval_day=10, interview_day=5)

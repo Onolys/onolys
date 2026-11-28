@@ -15,7 +15,7 @@ from onolys_engine import ConfigError, PresetInfo, list_presets
 from onolys_api.audio import DEFAULT_MAX_DURATION_S
 from onolys_api.config import Settings
 from onolys_api.constants import LOCAL_ENVS
-from onolys_api.repo.models import SttInfo
+from onolys_api.data.models import SttInfo
 from onolys_api.transcription.select import STT_FILE_NAME, load_stt_config, select_stt
 
 log = logging.getLogger(__name__)

@@ -14,8 +14,8 @@ from voice_helpers import ManualClock, serve
 
 from onolys_api.app import create_app
 from onolys_api.config import Settings
+from onolys_api.data.models import InterviewDoc
 from onolys_api.jobs.interviews import settle_interview
-from onolys_api.repo.models import InterviewDoc
 from onolys_api.storage.local import LocalBlobStore
 from onolys_api.voice import AudioOut, Closed, GoAway, ResumptionHandle, TurnComplete
 from onolys_api.voice.fixture import FixtureVoice, tone_pcm24k

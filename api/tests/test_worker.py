@@ -15,6 +15,7 @@ from onolys_engine import ConfigError
 from onolys_api.app import create_app
 from onolys_api.auth.oidc import OidcVerifier
 from onolys_api.config import Settings
+from onolys_api.data.models import RunDoc, SessionDoc, SessionStatusDoc
 from onolys_api.jobs.queue import (
     CloudTasksQueue,
     InProcessQueue,
@@ -27,7 +28,6 @@ from onolys_api.jobs.worker import (
     RetryableError,
     TaskRunner,
 )
-from onolys_api.repo.models import RunDoc, SessionDoc, SessionStatusDoc
 
 UID, SID, RUN = "u1", "s1", "r1"
 WORKER_URL = "https://onolys-worker-staging-1.us-central1.run.app"

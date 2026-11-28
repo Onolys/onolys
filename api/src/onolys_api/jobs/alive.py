@@ -7,6 +7,7 @@ after it is removed here (the task then answers `gone`), so nothing survives eit
 A `cancelled` session raises `Cancelled` and purges nothing: cancel keeps the data.
 """
 
+from onolys_api.data import paths
 from onolys_api.jobs.worker import Cancelled
 from onolys_api.repo.base import NotFoundError, Repo
 from onolys_api.storage.base import BlobStore
@@ -23,6 +24,6 @@ def ensure_active(repo: Repo, blobs: BlobStore, uid: str, sid: str) -> None:
             return
     except NotFoundError:
         pass
-    blobs.delete_prefix(f"{uid}/{sid}/")
-    blobs.delete_prefix(f"uploads/{uid}/{sid}/")
+    blobs.delete_prefix(paths.session_prefix(uid, sid))
+    blobs.delete_prefix(paths.upload_prefix(uid, sid))
     raise NotFoundError()

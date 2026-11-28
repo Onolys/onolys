@@ -14,9 +14,11 @@ from typing import Any, Protocol
 
 from google.cloud import firestore
 
+from onolys_api.constants import EMAIL_RATE_COLLECTION
+from onolys_api.data import paths
 from onolys_api.data.store import in_transaction
 
-COLLECTION = "email_rate"
+COLLECTION = EMAIL_RATE_COLLECTION
 TTL_FIELD = "expires_at"
 MINUTE, HOUR = 60, 3600
 
@@ -33,7 +35,7 @@ class FirestoreRateStore:
         self._collection = collection
 
     def hit(self, doc_id, limit, window_start, expires_at) -> bool:
-        ref = self._client.collection(self._collection).document(doc_id)
+        ref = self._client.document(paths.document(self._collection, doc_id))
 
         def txn_fn(txn) -> bool:
             snap = ref.get(transaction=txn)
@@ -46,7 +48,8 @@ class FirestoreRateStore:
         return in_transaction(self._client, txn_fn)
 
     def documents(self) -> dict[str, dict[str, Any]]:
-        return {d.id: d.to_dict() for d in self._client.collection(self._collection).stream()}
+        collection = self._client.collection(paths.collection(self._collection))
+        return {d.id: d.to_dict() for d in collection.stream()}
 
 
 def client_ip(header: str | None, trusted_hops: int = 1) -> str:

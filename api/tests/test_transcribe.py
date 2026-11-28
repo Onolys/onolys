@@ -6,20 +6,20 @@ import pytest
 from log_helpers import render
 
 from onolys_api.adapters import AdapterError
-from onolys_api.audio import canonical_key
 from onolys_api.config import Settings
-from onolys_api.jobs import transcribe as tr
-from onolys_api.jobs.queue import InProcessQueue, TaskPayload
-from onolys_api.jobs.transcribe import make_poll_handler, make_transcribe_handler
-from onolys_api.jobs.worker import HandlerSpec, TaskRunner
-from onolys_api.repo.base import NotFoundError
-from onolys_api.repo.models import (
+from onolys_api.data.models import (
     RecordingDoc,
     SessionDoc,
     SessionStatusDoc,
     SttInfo,
     transcript_sha256,
 )
+from onolys_api.data.paths import canonical_key
+from onolys_api.jobs import transcribe as tr
+from onolys_api.jobs.queue import InProcessQueue, TaskPayload
+from onolys_api.jobs.transcribe import make_poll_handler, make_transcribe_handler
+from onolys_api.jobs.worker import HandlerSpec, TaskRunner
+from onolys_api.repo.base import NotFoundError
 from onolys_api.transcription import Word
 from onolys_api.transcription.fixture import FixtureStt, uri_hash
 

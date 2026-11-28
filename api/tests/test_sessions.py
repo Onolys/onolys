@@ -8,8 +8,8 @@ import pytest
 from helpers.firestore import session_paths
 
 from onolys_api.app import create_app
+from onolys_api.data.models import ClientInfo, IdempotencyDoc, SessionError
 from onolys_api.jobs import machine as m
-from onolys_api.repo.models import ClientInfo, IdempotencyDoc, SessionError
 
 A = {"Authorization": "Bearer test:alice"}
 B = {"Authorization": "Bearer test:bob"}

@@ -30,12 +30,12 @@ from onolys_api.audio import (
     AudioTools,
     ProbeResult,
     ToolError,
-    canonical_key,
-    original_key,
     sniff,
-    staging_key,
 )
 from onolys_api.config import Settings
+from onolys_api.data import paths
+from onolys_api.data.models import ClientInfo, InterviewDoc, RecordingDoc
+from onolys_api.data.paths import canonical_key, original_key, staging_key
 from onolys_api.jobs.alive import ensure_active as _ensure_active
 from onolys_api.jobs.machine import advance
 from onolys_api.jobs.queue import TaskPayload
@@ -47,7 +47,6 @@ from onolys_api.jobs.worker import (
     UploadFailedError,
 )
 from onolys_api.repo.base import ConflictError, NotFoundError
-from onolys_api.repo.models import ClientInfo, InterviewDoc, RecordingDoc
 from onolys_api.storage.base import MAX_UPLOAD_BYTES, BlobNotFoundError, BlobStore
 
 SHORT_WARNING = "short_recording"
@@ -132,8 +131,8 @@ def make_validate_handler(
     def purge(uid: str, sid: str) -> None:
         """Delete the staged and stored audio. ONLY for a file-check failure, the single
         exception to "failures never delete user data"."""
-        blobs.delete_prefix(f"uploads/{uid}/{sid}/")
-        blobs.delete_prefix(f"{uid}/{sid}/audio/")
+        blobs.delete_prefix(paths.upload_prefix(uid, sid))
+        blobs.delete_prefix(paths.audio_prefix(uid, sid))
 
     def ensure_active(ctx: TaskContext) -> None:
         _ensure_active(ctx.repo, blobs, ctx.uid, ctx.sid)
@@ -274,7 +273,7 @@ def make_validate_handler(
             except BlobNotFoundError:
                 ensure_active(ctx)  # the DELETE swept the staged object under us
                 raise
-            blobs.delete_prefix(f"uploads/{uid}/{sid}/")  # late PUTs and stale-URL strays
+            blobs.delete_prefix(paths.upload_prefix(uid, sid))  # late PUTs and stale-URL strays
             ensure_active(ctx)  # a DELETE during the writes above must not leave audio behind
 
         if session.interview_id:

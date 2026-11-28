@@ -217,7 +217,7 @@ async def test_get_audio_before_validation_is_404(client):
 
 
 async def test_get_audio_returns_signed_read_of_the_original(client, app, blobs):
-    from onolys_api.repo.models import RecordingDoc
+    from onolys_api.data.models import RecordingDoc
 
     sid = await new_session(client)
     key = f"alice/{sid}/audio/original.m4a"
@@ -236,7 +236,7 @@ async def test_get_audio_returns_signed_read_of_the_original(client, app, blobs)
 @pytest.mark.parametrize("gone", ["deleting", "removed"])
 async def test_complete_after_delete_purges_the_late_staged_blob(client, repo, blobs, gone):
     """A signed PUT landing after the DELETE leaves a staged object: `complete` removes it."""
-    from onolys_api.audio import staging_key
+    from onolys_api.data.paths import staging_key
     from onolys_api.jobs.delete import delete_session_data
     from onolys_api.jobs.machine import advance
 

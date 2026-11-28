@@ -363,7 +363,7 @@ def test_a_real_failure_still_logs_status_failed(blobs, caplog, *, repo_factory)
 
 
 def _make_session(repo):
-    from onolys_api.repo.models import SessionDoc, SessionStatusDoc
+    from onolys_api.data.models import SessionDoc, SessionStatusDoc
 
     sid = "a" * 32
     repo.create_session(

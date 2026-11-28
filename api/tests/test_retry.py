@@ -25,14 +25,14 @@ from test_worker import repo as worker_repo  # noqa: F401  (fixture)
 
 from onolys_api import constants
 from onolys_api.adapters.error_map import kind_for_code
-from onolys_api.audio import staging_key
 from onolys_api.config import Settings
 from onolys_api.constants import MAX_SESSION_RETRIES
+from onolys_api.data.models import SessionError
+from onolys_api.data.paths import staging_key
 from onolys_api.jobs import caps
 from onolys_api.jobs.machine import TRANSITIONS, advance
 from onolys_api.jobs.queue import TaskPayload, task_name
 from onolys_api.jobs.worker import RetryableError
-from onolys_api.repo.models import SessionError
 
 pytestmark = pytest.mark.unit
 TRANSIENT = "upstream_unavailable"
@@ -192,7 +192,7 @@ def test_not_failed_is_409(repo, state):  # noqa: F811
 def test_finalized_rating_is_409(repo):  # noqa: F811
     from datetime import UTC, datetime
 
-    from onolys_api.repo.models import ReportDoc
+    from onolys_api.data.models import ReportDoc
 
     uid = _uid()
     sid = failed(repo, uid, step="run")
@@ -272,7 +272,7 @@ def test_validate_with_the_staged_copy_gone_is_409_and_counts_nothing(repo):  # 
 
 
 def test_run_re_enters_running_with_the_same_submission(repo):  # noqa: F811
-    from onolys_api.repo.models import RunDoc
+    from onolys_api.data.models import RunDoc
 
     uid = _uid()
     queue = RecordingQueue()

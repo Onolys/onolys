@@ -333,6 +333,6 @@ def test_every_session_state_is_a_valid_status_state():
     """StatusState derives from SessionState: a new session state must validate in status docs."""
     from typing import get_args
 
-    from onolys_api.repo.models import SessionState, StatusState
+    from onolys_api.data.models import SessionState, StatusState
 
     assert set(get_args(SessionState)) | {"upload_failed"} == set(get_args(StatusState))

@@ -21,6 +21,14 @@ from onolys_api import logs
 from onolys_api.adapters.error_map import kind_for_code
 from onolys_api.auth.deps import AuthUser, current_user
 from onolys_api.coded_span import validate_coded_input
+from onolys_api.data.models import (
+    OutputValidation,
+    RunDoc,
+    SessionDoc,
+    SessionError,
+    SessionState,
+    SttInfo,
+)
 from onolys_api.errors import ApiError, ErrorResponse
 from onolys_api.jobs import caps
 from onolys_api.jobs.charging import release_once
@@ -35,14 +43,6 @@ from onolys_api.jobs.queue import TaskPayload
 from onolys_api.presets import UnknownPreset
 from onolys_api.repo.base import NotFoundError
 from onolys_api.repo.limits import LimitDefaults
-from onolys_api.repo.models import (
-    OutputValidation,
-    RunDoc,
-    SessionDoc,
-    SessionError,
-    SessionState,
-    SttInfo,
-)
 from onolys_api.routes.ids import ResourceId
 
 ERRORS = {"default": {"model": ErrorResponse, "description": "Error"}}

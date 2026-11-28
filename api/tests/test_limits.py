@@ -7,8 +7,8 @@ import pytest
 from log_helpers import render
 
 from onolys_api.config import Settings
+from onolys_api.data.models import RunDoc, UsageDoc
 from onolys_api.repo.limits import KIND_FIELD, LimitDefaults, effective_cap
-from onolys_api.repo.models import RunDoc, UsageDoc
 
 D = LimitDefaults(eval_day=10, interview_day=5)
 

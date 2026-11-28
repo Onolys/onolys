@@ -21,7 +21,7 @@ from test_transcribe import words
 from onolys_api.adapters import build_adapters
 from onolys_api.adapters.real import RealEvaluation, RealStt
 from onolys_api.app import create_app
-from onolys_api.jobs.transcribe import TRANSCRIPT_ID
+from onolys_api.constants import TRANSCRIPT_ID
 from onolys_api.transcription.fixture import FixtureStt, uri_hash
 
 pytestmark = pytest.mark.integration

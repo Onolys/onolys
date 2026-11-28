@@ -7,12 +7,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from onolys_api.errors import ApiError
-from onolys_api.jobs import caps
-from onolys_api.jobs import machine as m
-from onolys_api.repo.base import NotFoundError
-from onolys_api.repo.limits import LimitDefaults
-from onolys_api.repo.models import (
+from onolys_api.data.models import (
     InterviewDoc,
     RatingDraftDoc,
     ReportDoc,
@@ -20,6 +15,11 @@ from onolys_api.repo.models import (
     SessionDoc,
     SessionStatusDoc,
 )
+from onolys_api.errors import ApiError
+from onolys_api.jobs import caps
+from onolys_api.jobs import machine as m
+from onolys_api.repo.base import NotFoundError
+from onolys_api.repo.limits import LimitDefaults
 from onolys_api.storage.local import LocalBlobStore
 
 pytestmark = pytest.mark.unit
@@ -204,3 +204,31 @@ def test_a_second_transcript_put_loses_the_created_check(repo):
         )
     assert e.value.status == 409
     assert repo._client.document(f"sessions/{SID}/transcripts/current").get().to_dict() == {"n": 1}
+
+
+def test_large_transcript_loser_removes_only_its_unique_attachment(repo, monkeypatch):
+    from onolys_engine import Transcript, TranscriptTurn
+
+    from onolys_api.transcript_store import store_transcript
+
+    make(repo, state="created")
+    session = repo.get_session(UID, SID)
+    winner = Transcript(turns=[TranscriptTurn(id="t1", speaker="A", text="winner" * 100_000)])
+    loser = Transcript(turns=[TranscriptTurn(id="t1", speaker="A", text="loser!" * 100_000)])
+    transition = repo.transition_session
+
+    def winner_commits_first(*args, **kwargs):
+        monkeypatch.setattr(repo, "transition_session", transition)
+        store_transcript(repo, repo._blobs, UID, SID, session, winner, None)
+        return transition(*args, **kwargs)
+
+    monkeypatch.setattr(repo, "transition_session", winner_commits_first)
+    with pytest.raises(ApiError) as error:
+        store_transcript(repo, repo._blobs, UID, SID, session, loser, None)
+    assert error.value.status == 409
+    stored = repo.get_transcript(UID, SID, "current", resolve=False)
+    assert stored.pointer is not None
+    assert stored.pointer.key.startswith(f"{UID}/{SID}/transcripts/")
+    assert stored.pointer.key.endswith(".json")
+    assert repo._blobs.list_keys("") == [stored.pointer.key]
+    assert repo.get_transcript(UID, SID, "current").transcript == winner

@@ -7,13 +7,10 @@ from uuid import uuid4
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, ConfigDict, Field
 
-from onolys_api.audio import (
-    CANONICAL_TYPES,
-    original_key,
-    resolve_format,
-    staging_key,
-)
+from onolys_api.audio import CANONICAL_TYPES, resolve_format
 from onolys_api.auth.deps import AuthUser, current_user
+from onolys_api.data import paths
+from onolys_api.data.paths import original_key, staging_key
 from onolys_api.errors import ApiError, ErrorResponse
 from onolys_api.jobs.machine import invalid_state, transition_plan
 from onolys_api.jobs.queue import TaskPayload
@@ -98,7 +95,7 @@ def request_upload(
         ),
     )  # fmt: skip
     # a fresh URL replaces every earlier one: also sweeps strays a stale signed URL wrote
-    blobs.delete_prefix(f"uploads/{user.uid}/{id}/")
+    blobs.delete_prefix(paths.upload_prefix(user.uid, id))
     signed = blobs.signed_upload(staging_key(user.uid, id, upload_id), canonical, MAX_UPLOAD_BYTES)
     return AudioUploadResponse(
         upload_url=signed.url, upload_id=upload_id, required_headers=signed.headers
@@ -120,7 +117,7 @@ def complete_upload(id: ResourceId, request: Request, user: User) -> dict[str, S
     except NotFoundError:
         # a signed PUT that landed after a DELETE staged a blob nothing else would sweep
         # (the bucket lifecycle rule is the backstop); `user.uid` scopes this to the caller
-        blobs.delete_prefix(f"uploads/{user.uid}/{id}/")
+        blobs.delete_prefix(paths.upload_prefix(user.uid, id))
         raise
     if (
         session.state not in ("uploading", "upload_incomplete", "validating")

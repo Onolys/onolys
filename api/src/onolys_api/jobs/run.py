@@ -33,11 +33,13 @@ from onolys_api import logs
 from onolys_api.adapters.base import Evaluation
 from onolys_api.adapters.error_map import kind_for_code, to_public
 from onolys_api.adapters.validated import evaluate_validated
+from onolys_api.constants import TRANSCRIPT_ID
+from onolys_api.data import paths
+from onolys_api.data.models import ReportDoc, transcript_sha256, utcnow
 from onolys_api.jobs.alive import ensure_active
 from onolys_api.jobs.charging import invalid_run_snapshot, release_failed_run, release_once
 from onolys_api.jobs.machine import advance, transition_plan
 from onolys_api.jobs.queue import MAX_ATTEMPTS
-from onolys_api.jobs.transcribe import TRANSCRIPT_ID
 from onolys_api.jobs.transcribe import _run as run_coro
 from onolys_api.jobs.worker import (
     Cancelled,
@@ -48,15 +50,10 @@ from onolys_api.jobs.worker import (
 )
 from onolys_api.progress import RUN_START_PROGRESS, STAGE_WEIGHTS, STAGES, stage_fields
 from onolys_api.repo.base import NotFoundError
-from onolys_api.repo.models import ReportDoc, transcript_sha256, utcnow
 from onolys_api.storage.base import BlobNotFoundError, BlobStore
 
 ARTIFACTS = ("code", "tips")
 MAX_PROGRESS = 99  # same as `progress.MAX_PROGRESS`
-
-
-def artifact_key(uid: str, sid: str, run_id: str, name: str) -> str:
-    return f"{uid}/{sid}/runs/{run_id}/{name}.json"
 
 
 def _dumps(obj: Any) -> bytes:
@@ -250,10 +247,10 @@ def _evaluate(ctx, blobs, evaluation, run_doc, session, settings=None) -> None:
                           session_id=sid, run_id=run_id, exc_class=type(exc).__name__)
         raise
 
-    prefix = f"{uid}/{sid}/runs/{run_id}/"
+    prefix = paths.run_prefix(uid, sid, run_id)
     for name in ARTIFACTS:
         if out.artifacts.get(name) is not None:
-            blobs.put_bytes(artifact_key(uid, sid, run_id, name), _dumps(out.artifacts[name]),
+            blobs.put_bytes(paths.artifact_key(uid, sid, run_id, name), _dumps(out.artifacts[name]),
                             "application/json")  # fmt: skip
     ensure_active(repo, blobs, uid, sid)  # a DELETE during the run must not leave artifacts
     # (and a cancel must not get a report: ensure_active raises Cancelled)

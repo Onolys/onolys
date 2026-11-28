@@ -19,10 +19,10 @@ from test_worker import repo as worker_repo  # noqa: F401  (fixture)
 from onolys_api.adapters.error_map import KIND_BY_CODE, UPLOAD_FAILURE_CODES, kind_for_code
 from onolys_api.config import Settings
 from onolys_api.constants import MAX_SESSION_RETRIES
+from onolys_api.data.models import SessionError, SessionStatusDoc
 from onolys_api.jobs import machine as m
 from onolys_api.jobs.stale import settle_if_stale
 from onolys_api.jobs.worker import PermanentError, RetryableError
-from onolys_api.repo.models import SessionError, SessionStatusDoc
 
 pytestmark = pytest.mark.unit
 SRC = Path(__file__).resolve().parents[1] / "src"

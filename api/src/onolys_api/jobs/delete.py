@@ -21,6 +21,7 @@ An in-flight validate or run task that writes blobs after the delete is covered 
 import logging
 
 from onolys_api import logs
+from onolys_api.data import paths
 from onolys_api.jobs.charging import release_once
 from onolys_api.jobs.machine import advance
 from onolys_api.jobs.worker import Handler, RetryableError, TaskContext, TaskError
@@ -33,7 +34,7 @@ class DeleteIncomplete(Exception):
 
 
 def session_prefixes(uid: str, sid: str) -> tuple[str, str]:
-    return f"{uid}/{sid}/", f"uploads/{uid}/{sid}/"
+    return paths.session_prefix(uid, sid), paths.upload_prefix(uid, sid)
 
 
 def _release_run_slots(repo: Repo, uid: str, sid: str) -> None:

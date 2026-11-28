@@ -9,8 +9,8 @@ from onolys_engine import Transcript, TranscriptTurn
 from pydantic import ValidationError
 from test_first_run import new_session, repo, user_counters  # noqa: F401
 
+from onolys_api.data.models import BlobPointer, RunDoc, TranscriptDoc
 from onolys_api.repo.limits import LimitDefaults
-from onolys_api.repo.models import BlobPointer, RunDoc, TranscriptDoc
 
 D = LimitDefaults(eval_day=20, interview_day=5)
 DATE = "2026-11-24"

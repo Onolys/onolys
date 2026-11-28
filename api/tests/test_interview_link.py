@@ -7,9 +7,9 @@ from audio_helpers import MAGIC, A, StubTools
 
 from onolys_api.app import create_app
 from onolys_api.audio import ProbeResult
+from onolys_api.data.models import InterviewDoc
 from onolys_api.jobs import caps
 from onolys_api.repo.base import NotFoundError
-from onolys_api.repo.models import InterviewDoc
 
 pytestmark = pytest.mark.unit
 SCENARIO = "sample-drinking-ambivalent"
@@ -155,7 +155,7 @@ async def test_same_idempotency_key_for_different_interview_is_409_conflict(api,
 async def test_link_is_atomic_under_a_race(repo):
     import threading
 
-    from onolys_api.repo.models import RatingDraftDoc, SessionDoc, SessionStatusDoc
+    from onolys_api.data.models import RatingDraftDoc, SessionDoc, SessionStatusDoc
 
     iid = interview(repo)
     out: list[str] = []

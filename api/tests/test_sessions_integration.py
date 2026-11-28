@@ -10,8 +10,8 @@ import pytest
 
 from onolys_api.app import create_app
 from onolys_api.config import Settings
+from onolys_api.data.models import SessionError
 from onolys_api.jobs import machine as m
-from onolys_api.repo.models import SessionError
 from onolys_api.storage.local import LocalBlobStore
 
 pytestmark = pytest.mark.integration

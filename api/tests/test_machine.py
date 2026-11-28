@@ -7,9 +7,9 @@ from onolys_engine import Stage as EngineStage
 
 from onolys_api import progress
 from onolys_api.adapters.base import Stage as ApiStage
+from onolys_api.data.models import SessionDoc, SessionError, SessionStatusDoc
 from onolys_api.errors import ApiError
 from onolys_api.jobs import machine as m
-from onolys_api.repo.models import SessionDoc, SessionError, SessionStatusDoc
 from onolys_api.storage.local import LocalBlobStore
 
 UID, SID = "u1", "s1"

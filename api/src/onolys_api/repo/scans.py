@@ -1,7 +1,5 @@
 """Persistent, internal sweep scan position; no session data or TTL."""
 
-ACTIVE_SCAN_PATH = "_maintenance/sweep_active_runs"
-
 
 def active_cursor(data: dict) -> tuple[int, str] | None:
     """An absent or legacy/malformed checkpoint restarts the bounded scan safely."""

@@ -8,12 +8,12 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from onolys_api.auth.deps import AuthUser, current_user
 from onolys_api.client_info import client_info
+from onolys_api.data.models import ClientInfo, InterviewDoc, InterviewState
 from onolys_api.errors import ApiError, ErrorResponse
 from onolys_api.jobs import caps
 from onolys_api.jobs.caps import release, start_interview
 from onolys_api.jobs.interview_sweep import enqueue_sweep
 from onolys_api.jobs.interviews import abandon_open_interviews, settle_interview
-from onolys_api.repo.models import ClientInfo, InterviewDoc, InterviewState
 from onolys_api.routes.ids import ResourceId
 from onolys_api.routes.scenarios import ScenarioPublic
 from onolys_api.voice.scenarios import public_view

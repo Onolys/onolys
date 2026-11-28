@@ -8,12 +8,12 @@ from helpers.firestore import session_paths
 
 from onolys_api.app import create_app
 from onolys_api.constants import MAX_SESSION_RETRIES
+from onolys_api.data.models import RunDoc, SessionDoc, SessionStatusDoc, StepRecord
 from onolys_api.jobs import caps
 from onolys_api.jobs.queue import TaskPayload, task_name
 from onolys_api.jobs.stale import settle_if_stale
 from onolys_api.jobs.sweep import run_sweep
 from onolys_api.repo.limits import LimitDefaults
-from onolys_api.repo.models import RunDoc, SessionDoc, SessionStatusDoc, StepRecord
 
 pytestmark = pytest.mark.unit
 T0 = datetime(2026, 1, 1, 12, 0, tzinfo=UTC)

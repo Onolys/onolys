@@ -12,9 +12,7 @@ from typing import Any, Literal, Protocol
 
 from onolys_engine import Transcript
 
-from onolys_api.errors import ApiError
-from onolys_api.repo.limits import Kind, LimitDefaults, ReserveUsageOutcome
-from onolys_api.repo.models import (
+from onolys_api.data.models import (
     ApiKeyDoc,
     IdempotencyDoc,
     InterviewDoc,
@@ -31,6 +29,8 @@ from onolys_api.repo.models import (
     UsageDoc,
     UserDoc,
 )
+from onolys_api.errors import ApiError
+from onolys_api.repo.limits import Kind, LimitDefaults, ReserveUsageOutcome
 
 
 class NotFoundError(ApiError):

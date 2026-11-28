@@ -12,9 +12,22 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from onolys_api import constants, logs
 from onolys_api.adapters.error_map import kind_for_code
-from onolys_api.audio import CANONICAL_TYPES, original_key, staging_key
+from onolys_api.audio import CANONICAL_TYPES
 from onolys_api.auth.deps import AuthUser, current_user
 from onolys_api.client_info import client_info
+from onolys_api.data.models import (
+    ClientInfo,
+    FailureKind,
+    IdempotencyDoc,
+    RatingDraftDoc,
+    SessionCancel,
+    SessionDoc,
+    SessionError,
+    SessionState,
+    SessionStatusDoc,
+    retry_allowed,
+)
+from onolys_api.data.paths import original_key, staging_key
 from onolys_api.errors import ApiError, ErrorResponse
 from onolys_api.jobs import caps
 from onolys_api.jobs.delete import delete_session_data
@@ -31,18 +44,6 @@ from onolys_api.languages import is_supported_language
 from onolys_api.presets import UnknownPreset
 from onolys_api.repo.base import NotFoundError
 from onolys_api.repo.limits import LimitDefaults
-from onolys_api.repo.models import (
-    ClientInfo,
-    FailureKind,
-    IdempotencyDoc,
-    RatingDraftDoc,
-    SessionCancel,
-    SessionDoc,
-    SessionError,
-    SessionState,
-    SessionStatusDoc,
-    retry_allowed,
-)
 from onolys_api.routes.ids import ResourceId
 from onolys_api.routes.runs import RunRequest, begin_run
 

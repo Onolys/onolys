@@ -19,10 +19,10 @@ from fastapi import APIRouter, WebSocket
 from starlette.websockets import WebSocketDisconnect, WebSocketState
 
 from onolys_api import logs
+from onolys_api.data.models import InterviewDoc
 from onolys_api.errors import ApiError
 from onolys_api.jobs.interviews import settle_interview
 from onolys_api.repo.base import NotFoundError
-from onolys_api.repo.models import InterviewDoc
 from onolys_api.voice import (
     AudioOut,
     Closed,

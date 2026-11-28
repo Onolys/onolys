@@ -13,7 +13,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
-from onolys_api.repo.models import RecordingDoc
+from onolys_api.data.models import RecordingDoc
+from onolys_api.data.paths import canonical_key
 from onolys_api.storage.base import BlobStore
 from onolys_api.transcription import AudioRef
 
@@ -173,18 +174,6 @@ def _duration(fmt_duration, streams: list[dict]) -> float | None:
 
 
 # ---- keys + the AudioRef handed to STT ----
-
-
-def staging_key(uid: str, sid: str, upload_id: str) -> str:
-    return f"uploads/{uid}/{sid}/{upload_id}"
-
-
-def original_key(uid: str, sid: str, fmt: str) -> str:
-    return f"{uid}/{sid}/audio/original.{fmt}"
-
-
-def canonical_key(uid: str, sid: str) -> str:
-    return f"{uid}/{sid}/audio/canonical.flac"
 
 
 def canonical_audio_ref(blobs: BlobStore, uid: str, sid: str, recording: RecordingDoc) -> AudioRef:

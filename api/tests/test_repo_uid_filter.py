@@ -88,7 +88,8 @@ def _top_level_collection_calls(fn):
 
 def test_top_level_collections_only_via_uid_query_or_by_id_helpers():
     tree = ast.parse((REPO_DIR / "firestore.py").read_text())
-    by_id_helpers = {"_top", "get_api_key"}  # document addressed by id; ownership checked after
+    # Reference constructors take a parent checked by the calling operation.
+    by_id_helpers = {"_top", "_children", "get_api_key"}
     bad = [
         fn.name
         for fn in _functions(tree)

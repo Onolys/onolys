@@ -4,9 +4,9 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
+from onolys_api.data.models import RunDoc, SessionDoc, SessionStatusDoc
 from onolys_api.jobs.sweep import run_sweep
 from onolys_api.repo.limits import LimitDefaults
-from onolys_api.repo.models import RunDoc, SessionDoc, SessionStatusDoc
 
 NOW = datetime(2026, 1, 3, tzinfo=UTC)
 OLD = NOW - timedelta(days=1)
@@ -87,9 +87,9 @@ def test_active_scan_wraps_and_keeps_tied_candidates_after_cursor_leaves(pair, s
 @pytest.mark.parametrize("checkpoint", [{}, {"uid": "old"}, {"active_runs": True, "uid": "a"},
                                         {"active_runs": 1, "uid": "invalid/path"}])
 def test_legacy_or_invalid_checkpoint_restarts_scan(pair, settings, checkpoint):
-    from onolys_api.repo.scans import ACTIVE_SCAN_PATH
+    from onolys_api.data.paths import active_scan
 
     first, second = pair
     reserve(first, settings, "a")
-    first._client.document(ACTIVE_SCAN_PATH).set(checkpoint)
+    first._client.document(active_scan()).set(checkpoint)
     assert second.list_uids_with_active_runs(1) == ["a"]

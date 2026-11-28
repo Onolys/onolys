@@ -17,11 +17,11 @@ from starlette.testclient import TestClient
 
 from onolys_api.app import create_app
 from onolys_api.config import Settings
+from onolys_api.data.models import RatingDoc, ReportDoc, SttInfo
 from onolys_api.jobs import caps
 from onolys_api.jobs.first_run import maybe_start_first_run
 from onolys_api.jobs.machine import advance
 from onolys_api.jobs.queue import TaskPayload
-from onolys_api.repo.models import RatingDoc, ReportDoc, SttInfo
 from onolys_api.storage.local import LocalBlobStore
 
 pytestmark = pytest.mark.unit
@@ -69,7 +69,7 @@ def transcript(speakers=("S1", "S2"), turns_each=4) -> Transcript:
 
 def new_session(repo, uid, *, state="transcribing", ready=False, speakers=("S1", "S2"), **fields):
     """A session created through the app's own repo calls, put into `state`."""
-    from onolys_api.repo.models import SessionDoc, SessionStatusDoc
+    from onolys_api.data.models import SessionDoc, SessionStatusDoc
 
     sid = uuid.uuid4().hex
     now = datetime.now(UTC)

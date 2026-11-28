@@ -12,6 +12,14 @@ The first-run gate and `POST /runs` still use their own repo transactions (`star
 from collections.abc import Callable
 from typing import Any, get_args
 
+from onolys_api.data.models import (
+    SessionDoc,
+    SessionError,
+    SessionState,
+    SessionStatusDoc,
+    error_status_fields,
+    utcnow,
+)
 from onolys_api.errors import ApiError
 from onolys_api.progress import (
     RUN_START_PROGRESS,
@@ -22,14 +30,6 @@ from onolys_api.progress import (
     stage_fields,
 )
 from onolys_api.repo.base import NotFoundError, Repo
-from onolys_api.repo.models import (
-    SessionDoc,
-    SessionError,
-    SessionState,
-    SessionStatusDoc,
-    error_status_fields,
-    utcnow,
-)
 
 STATES: tuple[str, ...] = get_args(SessionState)
 

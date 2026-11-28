@@ -10,11 +10,8 @@ from google.api_core.exceptions import Aborted
 from helpers.firestore import session_paths
 from onolys_engine import Transcript, TranscriptTurn
 
-from onolys_api.data.store import in_transaction
-from onolys_api.repo.base import ConflictError, NotFoundError
-from onolys_api.repo.large import MAX_INLINE_BYTES
-from onolys_api.repo.limits import LimitDefaults
-from onolys_api.repo.models import (
+from onolys_api.constants import MAX_INLINE_BYTES
+from onolys_api.data.models import (
     ApiKeyDoc,
     IdempotencyDoc,
     InterviewDoc,
@@ -30,6 +27,9 @@ from onolys_api.repo.models import (
     TranscriptDoc,
     transcript_sha256,
 )
+from onolys_api.data.store import in_transaction
+from onolys_api.repo.base import ConflictError, NotFoundError
+from onolys_api.repo.limits import LimitDefaults
 from onolys_api.storage.local import LocalBlobStore
 
 
@@ -1148,3 +1148,19 @@ def test_discard_failed_upload_refuses_a_foreign_session(repo):
     with pytest.raises(NotFoundError):
         repo.discard_failed_upload("someone-else", sid, "audio_unreadable")
     assert repo.get_session(uid, sid)
+
+
+@pytest.mark.parametrize("name", CHILD_WRITES)
+def test_child_write_rechecks_parent_owner_inside_transaction(repo, monkeypatch, name):
+    uid, sid = seed(repo)
+    write = _child_writes(repo, uid, sid)[name]
+    create_child = repo._create_child
+
+    def change_owner_before_transaction(*args, **kwargs):
+        repo._client.document(f"sessions/{sid}").update({"uid": "other-owner"})
+        return create_child(*args, **kwargs)
+
+    monkeypatch.setattr(repo, "_create_child", change_owner_before_transaction)
+    with pytest.raises(NotFoundError):
+        write()
+    assert sorted(session_paths(repo, sid)) == [f"session_status/{sid}", f"sessions/{sid}"]

@@ -4,8 +4,8 @@ from datetime import UTC, datetime
 
 import pytest
 
+from onolys_api.data.models import SessionDoc, SessionStatusDoc
 from onolys_api.jobs import machine as m
-from onolys_api.repo.models import SessionDoc, SessionStatusDoc
 from onolys_api.routes.sessions import SessionListItem
 
 CANCELLABLE = (

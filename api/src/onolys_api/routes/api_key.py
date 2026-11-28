@@ -8,8 +8,8 @@ from pydantic import BaseModel
 
 from onolys_api.auth.deps import AuthUser, current_user_token_only
 from onolys_api.auth.keys import new_key
+from onolys_api.data.models import ApiKeyDoc
 from onolys_api.errors import ErrorResponse
-from onolys_api.repo.models import ApiKeyDoc
 
 ERRORS = {"default": {"model": ErrorResponse, "description": "Error"}}
 router = APIRouter(prefix="/api-key", tags=["api-key"], responses=ERRORS)

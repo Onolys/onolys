@@ -77,7 +77,7 @@ async def test_file_check_failure_discards_session_and_keeps_only_a_stub(
 
 
 async def test_discard_removes_recordings_and_runs_too(repo):
-    from onolys_api.repo.models import RecordingDoc, RunDoc, SessionDoc, SessionStatusDoc
+    from onolys_api.data.models import RecordingDoc, RunDoc, SessionDoc, SessionStatusDoc
 
     repo.create_session("alice", "s1", SessionDoc(uid="alice"), SessionStatusDoc(uid="alice"))
     repo.add_recording("alice", "s1", "original", RecordingDoc(gcs_uri="gs://b/x"))

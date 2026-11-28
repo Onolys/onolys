@@ -194,7 +194,7 @@ def test_post_runs_after_a_successful_report_is_refused(repo, fields):  # noqa: 
 def test_post_runs_on_a_failed_session_with_an_older_report_is_refused(repo):  # noqa: F811
     from datetime import UTC, datetime
 
-    from onolys_api.repo.models import ReportDoc
+    from onolys_api.data.models import ReportDoc
 
     uid = f"u{uuid.uuid4().hex[:10]}"
     sid = _linked_ready(repo, uid)

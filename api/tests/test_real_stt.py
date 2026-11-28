@@ -9,8 +9,9 @@ from test_transcribe import SID, UID, Env, words
 
 from onolys_api.adapters.error_map import INTERNAL, to_public
 from onolys_api.adapters.real import DEFAULT_REGISTRY, RealStt
-from onolys_api.audio import canonical_audio_ref, canonical_key
-from onolys_api.repo.models import RecordingDoc
+from onolys_api.audio import canonical_audio_ref
+from onolys_api.data.models import RecordingDoc
+from onolys_api.data.paths import canonical_key
 from onolys_api.transcription import AudioRef, SttParams
 from onolys_api.transcription.fixture import FixtureStt, uri_hash
 from onolys_api.transcription.google_chirp import GoogleChirp3

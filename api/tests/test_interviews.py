@@ -10,10 +10,10 @@ from onolys_engine import ConfigError
 from onolys_api.adapters import Adapters, build_adapters
 from onolys_api.app import create_app
 from onolys_api.config import Settings
+from onolys_api.data.models import InterviewDoc
 from onolys_api.jobs import caps
 from onolys_api.jobs.interviews import settle_interview
 from onolys_api.repo.firestore import FirestoreRepo
-from onolys_api.repo.models import InterviewDoc
 from onolys_api.storage.local import LocalBlobStore
 from onolys_api.voice.fixture import FixtureVoice
 

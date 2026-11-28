@@ -10,9 +10,9 @@ from datetime import UTC, datetime
 import pytest
 
 from onolys_api.config import Settings
+from onolys_api.data.models import SessionDoc, SessionStatusDoc
 from onolys_api.errors import ApiError
 from onolys_api.jobs import caps
-from onolys_api.repo.models import SessionDoc, SessionStatusDoc
 from onolys_api.storage.local import LocalBlobStore
 
 pytestmark = pytest.mark.integration
@@ -99,9 +99,9 @@ def test_transition_session_cannot_overwrite_a_cancel_from_another_instance(repo
 
 def test_publish_report_after_a_cancel_from_another_instance_stores_nothing(repos):
     """The report is published only while the session is still `running`."""
+    from onolys_api.data.models import ReportDoc, RunDoc
     from onolys_api.jobs.machine import transition_plan
     from onolys_api.repo.limits import LimitDefaults
-    from onolys_api.repo.models import ReportDoc, RunDoc
 
     uid, sid = f"u-{uuid.uuid4().hex[:10]}", f"s-{uuid.uuid4().hex[:10]}"
     _running_session(repos[0], uid, sid)
@@ -129,7 +129,7 @@ def test_publish_report_after_a_cancel_from_another_instance_stores_nothing(repo
 
 def test_discard_failed_upload_unlinks_the_interview(repos):
     """The tombstone and the interview reset commit in one transaction."""
-    from onolys_api.repo.models import InterviewDoc
+    from onolys_api.data.models import InterviewDoc
 
     uid, sid = f"u-{uuid.uuid4().hex[:10]}", f"s-{uuid.uuid4().hex[:10]}"
     iid = f"i-{uuid.uuid4().hex[:10]}"
@@ -156,8 +156,8 @@ def test_stale_fail_releases_runs_in_one_txn_and_reconcile_repairs_a_leak(repos)
     `reconcile_active_runs` lowers `active_runs` to the runs that really hold a slot."""
     from datetime import timedelta
 
+    from onolys_api.data.models import RunDoc, SessionError
     from onolys_api.repo.limits import LimitDefaults
-    from onolys_api.repo.models import RunDoc, SessionError
 
     uid, sid = f"u-{uuid.uuid4().hex[:10]}", f"s-{uuid.uuid4().hex[:10]}"
     day = caps.utc_date()
@@ -193,7 +193,7 @@ def test_concurrent_put_idempotency_same_key_one_wins_and_never_raises(repos):
     """Same-key session creates race on one idempotency doc. Firestore answers the extra writers
     with Aborted (lock contention); that must read as "lost the race" (False), never escape as
     an exception (the API turned it into a 500)."""
-    from onolys_api.repo.models import IdempotencyDoc
+    from onolys_api.data.models import IdempotencyDoc
 
     uid, key = f"u-{uuid.uuid4().hex[:10]}", "race-key"
     doc = IdempotencyDoc(body_hash="h", response={}, created_at=datetime.now(UTC))

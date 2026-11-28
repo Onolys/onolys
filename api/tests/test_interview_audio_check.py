@@ -9,9 +9,9 @@ from log_helpers import Capture
 from test_interview_link import interview, upload
 
 from onolys_api.audio import ProbeResult
+from onolys_api.data.models import ClientInfo, RelayInfo
 from onolys_api.jobs.validate import log_interview_audio_check
 from onolys_api.repo.base import NotFoundError
-from onolys_api.repo.models import ClientInfo, RelayInfo
 
 pytestmark = pytest.mark.unit
 EVENT = "interview_audio_check"
