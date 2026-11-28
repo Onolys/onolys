@@ -17,7 +17,17 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, create_model
 
-from onolys_engine.constants import COVERAGE_GAP_WORDS, UNCODED
+from onolys_engine.constants import (
+    BAD_OUTPUT_RETRIES,
+    CONTEXT_QUOTE_CODE,
+    COVERAGE_GAP_CODE,
+    COVERAGE_GAP_WORDS,
+    OVERLAP_CODE,
+    QUOTE_NOT_FOUND_CODE,
+    SENTENCE_MAX,
+    TEXT_TRUNCATED_CODE,
+    UNCODED,
+)
 from onolys_engine.errors import StepFailed
 from onolys_engine.llm import LLMBadOutput, LLMClient, Message, MetricsCollector, send_cached
 from onolys_engine.llm.warm import warm_then_fanout
@@ -29,7 +39,7 @@ from onolys_engine.scoring.locate import LOCATE_CFG, locate
 from onolys_engine.state import State
 from onolys_engine.steps.prepare import language_of
 from onolys_engine.steps.prompt import codes_block, fewshot_block, items_of, read, render
-from onolys_engine.text_limits import SENTENCE_MAX, clip
+from onolys_engine.text_limits import clip
 from onolys_engine.transcript import TranscriptTurn
 
 SYSTEM_MESSAGE = "Code the clinician volleys in the user message."
@@ -120,7 +130,7 @@ def _locate_volley(
             seen_earlier = (ti > 0 or cursor > 0) and any(
                 locate(t.text, u.quote, None, LOCATE_CFG) is not None for t in volley.turns
             )
-            code = "overlap" if seen_earlier else "quote_not_found"
+            code = OVERLAP_CODE if seen_earlier else QUOTE_NOT_FOUND_CODE
             if not seen_earlier:
                 context = volley.context_before
                 context_texts = [*context.get("client_turns", [])]
@@ -135,7 +145,7 @@ def _locate_volley(
                     locate(t.text, u.quote, None, LOCATE_CFG) is not None
                     for other in batch if other.id != volley.id for t in other.turns
                 ):
-                    code = "context_quote"
+                    code = CONTEXT_QUOTE_CODE
             warns.append(ResultWarning(code=code, detail=f"{volley.id}: utterance dropped"))
             continue
         j, start, end = found
@@ -198,7 +208,7 @@ class _Pass:
             insts, warns = _locate_volley(volley, vo.utterances, batch)
             by_volley.setdefault(volley.id, []).extend(insts)
             warnings += warns
-            context_drops = sum(w.code == "context_quote" for w in warns)
+            context_drops = sum(w.code == CONTEXT_QUOTE_CODE for w in warns)
             total -= context_drops
             dropped += len(warns) - context_drops
         truncated = 0
@@ -208,14 +218,14 @@ class _Pass:
                 truncated += cut
         if truncated:  # not a drop: kept out of the drop-rate arithmetic above
             warnings.append(ResultWarning(
-                code="text_truncated", severity="info",
+                code=TEXT_TRUNCATED_CODE, severity="info",
                 detail=f"{truncated} rationale(s) cut to {SENTENCE_MAX} characters",
             ))
         return _Attempt(by_volley, warnings, total, dropped)
 
     async def _checked(self, batch: list[Volley]) -> _Attempt:
         """One call; over the drop rate -> one more call of the same batch; still over -> fail."""
-        for _ in (1, 2):
+        for _ in range(BAD_OUTPUT_RETRIES + 1):
             a = await self._attempt(batch)
             if a.total == 0 or a.dropped / a.total <= self.max_drop_rate:
                 return a
@@ -283,7 +293,7 @@ async def code_batches(
     for row in state.coverage["volleys"]:
         if row["clinician_words"] >= COVERAGE_GAP_WORDS and not by_volley.get(row["volley_id"]):
             state.warnings.append(ResultWarning(
-                code="coverage_gap",
+                code=COVERAGE_GAP_CODE,
                 severity="info",
                 detail=f"{row['volley_id']}: {row['clinician_words']} clinician words "
                 "with no located utterance",

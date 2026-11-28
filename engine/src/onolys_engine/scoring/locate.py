@@ -7,7 +7,13 @@ from typing import Protocol
 
 from rapidfuzz import fuzz
 
-from onolys_engine.constants import LOCATE_FUZZY_MIN_LEN, LOCATE_FUZZY_THRESHOLD
+from onolys_engine.constants import (
+    LOCATE_FUZZY_MIN_LEN,
+    LOCATE_FUZZY_THRESHOLD,
+    LOCATE_HULL_MAX,
+    LOCATE_WINDOW_MAX,
+    LOCATE_WINDOW_MIN,
+)
 
 from .normalize import normalize
 
@@ -19,8 +25,6 @@ _NUMBER_WORDS = frozenset(
     "daily weekly monthly yearly hourly nightly".split()
 )
 _NEGATORS = frozenset("no not never none nobody nothing neither nor without cannot".split())
-_WINDOW_MIN, _WINDOW_MAX = 0.8, 1.25
-_HULL_MAX = 2.5
 
 
 class LocateConfig(Protocol):
@@ -144,7 +148,7 @@ def _locate_one(text: str, needle: str, hint: int | None, cfg: LocateConfig) -> 
     if not window:
         return None
     ratio = len(window) / len(nneedle)
-    if not _WINDOW_MIN <= ratio <= _WINDOW_MAX:
+    if not LOCATE_WINDOW_MIN <= ratio <= LOCATE_WINDOW_MAX:
         return None
     if _guard_tokens(nneedle) != _guard_tokens(window):
         return None
@@ -176,7 +180,7 @@ def locate(text: str, needle: str, hint: int | None, cfg: LocateConfig) -> Match
         matches.append(Match(m.start + pos, m.end + pos, m.tier, m.score, m.occurrences))
         pos = matches[-1].end
     start, end = matches[0].start, matches[-1].end
-    if len(matches) > 1 and (end - start) > _HULL_MAX * sum(len(f) for f in frags):
+    if len(matches) > 1 and (end - start) > LOCATE_HULL_MAX * sum(len(f) for f in frags):
         return None
     tier = max((m.tier for m in matches), key=_TIER_RANK.__getitem__)
     return Match(start, end, tier, min(m.score for m in matches), matches[0].occurrences)

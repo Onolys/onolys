@@ -8,6 +8,7 @@ from typing import Any, Literal
 
 from pydantic import ValidationError
 
+from onolys_engine.constants import CODED_WINDOW_CODE
 from onolys_engine.errors import InvalidCodedSpan
 from onolys_engine.models.result import CodedSpan, ResultWarning
 from onolys_engine.models.run_info import SpanInfo
@@ -79,7 +80,7 @@ def default_window(transcript: Transcript, seed: str) -> SpanChoice:
     from_s = math.floor(_rng(seed).uniform(0, dur - MAX_CODED_S))
     to_s = from_s + MAX_CODED_S
     w = ResultWarning(
-        code="coded_window",
+        code=CODED_WINDOW_CODE,
         severity="info",
         detail=f"coded {_mmss(from_s)}-{_mmss(to_s)} of a {_mmss(dur)} session",
     )

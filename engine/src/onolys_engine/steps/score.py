@@ -3,6 +3,7 @@ everything comes from the protocol's `items[]`, `rules[]` and `summaries[]`."""
 
 from typing import Any
 
+from onolys_engine.constants import CAPPED_CODE
 from onolys_engine.models.result import ResultWarning
 from onolys_engine.runner import step
 from onolys_engine.scoring.counts import apply_rules, count_instances
@@ -38,7 +39,7 @@ def cap(state: State) -> State:
         state.scores[item["id"]] = score.model_copy(update={"score": limit, "source": "capped"})
         state.warnings.append(
             ResultWarning(
-                code="capped",
+                code=CAPPED_CODE,
                 severity="info",
                 item_id=item["id"],
                 detail=f"score {score.raw_score} capped to {limit}: poor practice cited",

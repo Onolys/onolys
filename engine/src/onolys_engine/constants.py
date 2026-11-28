@@ -50,18 +50,25 @@ DEFAULT_TIER = "mid"
 # Output-schema retry: a reply that is not valid JSON for the schema is asked for once more.
 BAD_OUTPUT_RETRIES = 1
 
+DEFAULT_MAX_OUTPUT_TOKENS = 16000
+DEFAULT_CONTEXT_TOKENS = 1_000_000
+DEFAULT_TIMEOUT_S = 180
+DEFAULT_MAX_CONCURRENCY = 8
+DEFAULT_MAX_RETRIES = 3
+DEFAULT_BACKOFF_S = 2
+
 _GEMINI = {
     "litellm_id": "gemini/gemini-4-hydrogen",
     "api_key_env": "GEMINI_API_KEY",
     "structured_output_mode": "json_object",
     "caching_mode": "provider_implicit",
     "supports_temperature": False,
-    "max_output_tokens": 16000,
-    "context_tokens": 1_000_000,
-    "timeout_s": 180,
-    "max_concurrency": 8,
-    "max_retries": 3,
-    "backoff_s": 2,
+    "max_output_tokens": DEFAULT_MAX_OUTPUT_TOKENS,
+    "context_tokens": DEFAULT_CONTEXT_TOKENS,
+    "timeout_s": DEFAULT_TIMEOUT_S,
+    "max_concurrency": DEFAULT_MAX_CONCURRENCY,
+    "max_retries": DEFAULT_MAX_RETRIES,
+    "backoff_s": DEFAULT_BACKOFF_S,
     "extra_params": {"reasoning_effort": "low"},
 }
 _CLAUDE = {
@@ -82,3 +89,91 @@ DEFAULT_PRESETS: dict[str, dict] = {
     "default": {"routes": {}},
     "claude": {"routes": {name: dict(_CLAUDE) for name in ("cheap", "mid", "strong")}},
 }
+# Free text limits (code points).
+TITLE_MAX = 80  # short idea titles (prompt: 3-8 words)
+SENTENCE_MAX = 300  # one sentence: rationale, reason, why_it_matters
+OBSERVATION_MAX = 400  # "one concise sentence ... 1-2 lines, preserve qualifications"
+ALTERNATIVE_MAX = 400  # one or two sentences of replacement wording
+QUOTE_MAX = 500  # a quote the model echoes back; stored text always comes from the transcript
+MAX_TIPS_PROPOSED = 7  # prompt: "at most 7 tips"
+MAX_CITED = 10  # evidence / poor-practice quotes per global
+
+# Fields emitted by the engine; the API enforces the PHI allowlist.
+LOG_FIELDS: frozenset[str] = frozenset({
+    "request_id", "session_id", "run_id", "step", "status", "outcome",
+    "total_ms", "calls", "calls_ok", "input_tokens", "output_tokens",
+    "cache_read_tokens", "cache_write_tokens", "models", "retries", "failure", "exc_class",
+    "language", "speakers",
+    "run_index", "n_runs", "runs_ok", "stage", "stage_status",
+    "provider", "model", "http_status", "error_type", "provider_error",
+})  # fmt: skip
+PROVIDER_ERROR_MAX_CHARS = 300
+MAX_FIRST_ISSUES = 10
+ROUTES_ENV = "ROUTES_FILE"
+DEFAULT_PRESET_ENV = "DEFAULT_PRESET"
+DEFAULT_PRESET_NAME = "default"
+RESPONSE_FORMAT_ENV = "LLM_RESPONSE_FORMAT"
+PROVIDER_ENV = "LLM_PROVIDER"
+MODEL_ENV = "LLM_MODEL"
+EFFORT_ENV = "LLM_EFFORT"
+COMBO_TIMEOUT_S = 300  # per 64000 output tokens
+TIMEOUT_TOKENS = 64000
+RECORD_ENV = "LLM_RECORD"
+LITELLM_LOGGERS = ("litellm", "LiteLLM", "LiteLLM Router", "LiteLLM Proxy")
+MAX_CACHE_BREAKPOINTS = 2
+RETRY_MARGIN_S = 1.0
+# Least time worth starting an attempt under the run deadline.
+MIN_ATTEMPT_S = 60.0
+EFFORTS = {"none", "low", "medium", "high", "xhigh", "max"}
+TRANSIENT_STATUSES = frozenset({408, 429, 500, 502, 503, 504, 529})
+TRANSIENT_ERROR_TYPES = frozenset(
+    {"APIConnectionError", "APITimeoutError", "Timeout", "ConnectionError", "ReadTimeout",
+     "ConnectTimeout", "TimeoutError"}
+)  # fmt: skip
+QUESTION_BREAK = "question"
+QUESTION_TAIL_WORDS = 3  # a short tail after the final question is still a direct question
+QUESTION_TAIL_CHARS = 6  # ... for scripts written without spaces
+LOCATE_WINDOW_MIN = 0.8
+LOCATE_WINDOW_MAX = 1.25
+LOCATE_HULL_MAX = 2.5
+MODELS_ENV = "MODELS_FILE"
+GIT_SHA_ENV = "GIT_SHA"
+LITELLM_LOG_ENV = "LITELLM_LOG"
+STATUS_STARTED = "started"
+STATUS_DONE = "done"
+STATUS_FAILED = "failed"
+MAX_SHOWN_INPUT_TURNS = 5
+ALTERNATIVE_EMPTY_CODE = "alternative_empty"
+ALTERNATIVE_SAME_AS_QUOTE_CODE = "alternative_same_as_quote"
+ALTERNATIVE_TOO_LONG_CODE = "alternative_too_long"
+CAPPED_CODE = "capped"
+CODED_WINDOW_CODE = "coded_window"
+CONTEXT_QUOTE_CODE = "context_quote"
+COVERAGE_GAP_CODE = "coverage_gap"
+DUPLICATE_ITEM_TURN_CODE = "duplicate_item_turn"
+EMPTY_TEXT_CODE = "empty_text"
+FEWER_TIPS_CODE = "fewer_tips"
+FIELD_TOO_LONG_CODE = "field_too_long"
+INSUFFICIENT_EVIDENCE_CODE = "insufficient_evidence"
+INVALID_CODED_SPAN_CODE = "invalid_coded_span"
+ITEM_LIMIT_CODE = "item_limit"
+LANGUAGE_NOT_VALIDATED_CODE = "language_not_validated"
+MISSING_PARAM_CODE = "missing_param"
+NOT_CLINICIAN_TURN_CODE = "not_clinician_turn"
+OUTPUT_INVALID_CODE = "output_invalid"
+OVERLAP_CODE = "overlap"
+QUOTE_NOT_FOUND_CODE = "quote_not_found"
+REASON_WITHHELD_TONE_CODE = "reason_withheld_tone"
+REFLECTION_BEFORE_CLIENT_SPEECH_CODE = "reflection_before_client_speech"
+SESSION_TOO_LONG_CODE = "session_too_long"
+TEXT_TRUNCATED_CODE = "text_truncated"
+TIPS_FAILED_CODE = "tips_failed"
+TONE_CODE = "tone"
+UNKNOWN_ITEM_CODE = "unknown_item"
+UNKNOWN_SPEAKER_CODE = "unknown_speaker"
+
+SHORT_SESSION_CODE = "short_session"
+TEXT_CLIP_WORD_BOUNDARY_RATIO = 0.6
+
+# LiteLLM request-echo markers: truncate before request text is logged.
+PROVIDER_ECHO_MARKERS = ("Received Messages=", "Invalid Message passed in")

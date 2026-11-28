@@ -4,7 +4,12 @@
 from dataclasses import replace
 from typing import Any
 
-from onolys_engine.constants import ROLE_OTHER, ROLE_SUBJECT
+from onolys_engine.constants import (
+    MAX_SHOWN_INPUT_TURNS,
+    ROLE_OTHER,
+    ROLE_SUBJECT,
+    UNKNOWN_SPEAKER_CODE,
+)
 from onolys_engine.errors import InputError, InvalidCodedSpan
 from onolys_engine.models.result import ResultWarning
 from onolys_engine.models.volley import RoleTurn
@@ -39,10 +44,12 @@ def mark_roles(
         out.append(RoleTurn(t, OTHER))
     warnings = []
     if unknown:
-        shown = ", ".join(unknown[:5]) + (" ..." if len(unknown) > 5 else "")
+        shown = ", ".join(unknown[:MAX_SHOWN_INPUT_TURNS])
+        if len(unknown) > MAX_SHOWN_INPUT_TURNS:
+            shown += " ..."
         warnings.append(
             ResultWarning(
-                code="unknown_speaker",
+                code=UNKNOWN_SPEAKER_CODE,
                 detail=f"{len(unknown)} turn(s) with unknown speaker treated as other: {shown}",
             )
         )

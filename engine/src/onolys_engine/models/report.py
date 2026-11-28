@@ -14,7 +14,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import Field
 
-from onolys_engine.constants import EVALUATIONS_DIR, MITI_EVALUATION
+from onolys_engine.constants import EVALUATIONS_DIR, MITI_EVALUATION, SCHEMA_VERSION
 from onolys_engine.models.report_base import (
     Instance,
     Line,
@@ -206,7 +206,7 @@ class ReportRunInfo(ReportModel):
 
 
 class Report(ReportModel):
-    schema_version: Literal["0.0.1"]
+    schema_version: Literal[SCHEMA_VERSION]
     request_id: str | None = None
     created_at: str
     header: Header

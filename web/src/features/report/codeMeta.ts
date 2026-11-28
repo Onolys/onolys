@@ -5,7 +5,7 @@ const G_QR = "Questions & reflections";
 const G_ADH = "MI-adherent";
 const G_NON = "MI non-adherent";
 
-/** Pack ids (engines/miti pack.yaml) -> full label and group. */
+/** Pack ids (engine protocol.yaml) -> full label and group. */
 export const CODE_META: Record<string, { label: string; group: string }> = {
   gi: { label: "Giving Information", group: G_INFO },
   persuade: { label: "Persuade", group: G_INFO },

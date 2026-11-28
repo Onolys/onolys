@@ -89,4 +89,4 @@ def test_module_has_no_api_imports():
             [a.name for a in node.names] if isinstance(node, ast.Import)
             else [node.module or ""] if isinstance(node, ast.ImportFrom) else []
         )
-        assert not any(n.split(".")[0] in ("onolys_api", "onolys_miti") for n in names)
+        assert not any(n.split(".")[0] in ("onolys_api",) for n in names)

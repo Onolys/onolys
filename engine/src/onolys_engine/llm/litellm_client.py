@@ -17,7 +17,13 @@ from typing import Any
 
 from pydantic import ValidationError
 
-from onolys_engine.constants import BAD_OUTPUT_RETRIES
+from onolys_engine.constants import (
+    BAD_OUTPUT_RETRIES,
+    MIN_ATTEMPT_S,
+    PROVIDER_ECHO_MARKERS,
+    PROVIDER_ERROR_MAX_CHARS,
+    RETRY_MARGIN_S,
+)
 from onolys_engine.errors import ConfigError
 from onolys_engine.safe_log import log_event, sanitize_provider_text
 
@@ -27,12 +33,6 @@ from .quiet import quiet_litellm
 from .routes import Route, resolve_preset
 from .schema import to_provider_schema
 from .types import LLMRequest, LLMResult, Message, MetricsCollector, Usage
-
-RETRY_MARGIN_S = 1.0
-# Least time worth starting an attempt (or a retry) with under a run deadline. Route timeouts
-# (300 s+ for large output caps) can exceed the whole deadline, so a retry needs only this much.
-MIN_ATTEMPT_S = 60.0
-
 
 _FENCE = re.compile(r"^\s*```(?:json)?\s*(.*?)\s*```\s*$", re.DOTALL)
 
@@ -91,14 +91,10 @@ def _status(exc: BaseException) -> int | None:
     return code if isinstance(code, int) else None
 
 
-# LiteLLM appends the request messages after these markers (anthropic/vertex transformation).
-_ECHO_MARKERS = ("Received Messages=", "Invalid Message passed in")
-
-
 def _safe_provider_message(exc: BaseException, req: LLMRequest, route: Route) -> str:
     """Keep short provider diagnostics while removing credentials and request text."""
     message = str(exc)
-    for marker in _ECHO_MARKERS:  # drop echoed request content before anything else
+    for marker in PROVIDER_ECHO_MARKERS:  # drop echoed request content before anything else
         cut = message.find(marker)
         if cut != -1:
             message = message[:cut] + "[REQUEST ECHO REMOVED]"
@@ -118,7 +114,7 @@ def _safe_provider_message(exc: BaseException, req: LLMRequest, route: Route) ->
         r"[\"']?\s*[:=]\s*)[\"']?[^\s,}\"'&]+",
         r"\1[REDACTED]", message,
     )
-    return message[:300]
+    return message[:PROVIDER_ERROR_MAX_CHARS]
 
 
 def _record_provider_error(

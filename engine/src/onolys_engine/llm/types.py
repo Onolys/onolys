@@ -1,3 +1,4 @@
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -5,9 +6,7 @@ from typing import Any, Literal, Protocol
 
 from pydantic import BaseModel
 
-from onolys_engine.constants import DEFAULT_TIER
-
-MAX_CACHE_BREAKPOINTS = 2
+from onolys_engine.constants import DEFAULT_TIER, MAX_CACHE_BREAKPOINTS
 
 Role = Literal["system", "user", "assistant"]
 

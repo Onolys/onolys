@@ -68,8 +68,8 @@ def validate_portion_limits(
     turns: Sequence[TranscriptTurnV1],
     duration_ms: int | None,
     *,
-    max_duration_ms: int | None = 25 * 60_000,
-    max_words: int = 6000,
+    max_duration_ms: int | None,
+    max_words: int,
 ) -> None:
     """Reject an oversized coded portion without inspecting or changing source metadata.
 

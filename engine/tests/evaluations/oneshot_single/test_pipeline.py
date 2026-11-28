@@ -8,7 +8,7 @@ import pytest
 from onolys_engine import Engine, FixtureClient, RunOptions, RunRequest, Transcript
 from onolys_engine.constants import EVALUATIONS_DIR
 
-GOLDENS = Path(__file__).parent / "golden/oneshot"
+GOLDENS = Path(__file__).resolve().parents[2] / "golden/oneshot"
 FIXTURES = EVALUATIONS_DIR / "oneshot-single/fixtures"
 
 

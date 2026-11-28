@@ -5,13 +5,8 @@ tips are dropped with a violation code and re-proposed once; rationales and reas
 with an info warning (a whole report must not fail over one long sentence); lists are capped.
 """
 
-TITLE_MAX = 80  # short idea titles (prompt: 3-8 words)
-SENTENCE_MAX = 300  # one sentence: rationale, reason, why_it_matters
-OBSERVATION_MAX = 400  # "one concise sentence ... 1-2 lines, preserve qualifications"
-ALTERNATIVE_MAX = 400  # one or two sentences of replacement wording
-QUOTE_MAX = 500  # a quote the model echoes back; stored text always comes from the transcript
-MAX_TIPS_PROPOSED = 7  # prompt: "at most 7 tips"
-MAX_CITED = 10  # evidence / poor-practice quotes per global
+
+from .constants import TEXT_CLIP_WORD_BOUNDARY_RATIO
 
 
 def clip(text: str, limit: int) -> tuple[str, bool]:
@@ -20,6 +15,6 @@ def clip(text: str, limit: int) -> tuple[str, bool]:
         return text, False
     cut = text[: limit - 1].rstrip()
     space = cut.rfind(" ")
-    if space >= limit * 0.6:
+    if space >= limit * TEXT_CLIP_WORD_BOUNDARY_RATIO:
         cut = cut[:space].rstrip(" ,;:")
     return cut + "…", True

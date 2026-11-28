@@ -22,7 +22,7 @@ Never invent quotations, speaker identities, or timestamps.
 | `docs/rules/` | Coding rules for all code; design rules for UI | Contributors and coding agents |
 | `docs/agent_files/` | Branch-scoped agent artifacts, one folder per branch | Coding agents |
 
-The MITI engine lives in `engine/` (`evaluations/miti`, `protocols/miti-4.2.1`).
+The [MITI engine](engine/README.md) lives in `engine/` (`evaluations/miti`, `protocols/miti-4.2.1`).
 
 ## Rules
 

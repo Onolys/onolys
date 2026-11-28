@@ -2,6 +2,8 @@
 
 import os
 
+from onolys_engine.constants import RECORD_ENV
+
 from .config import LLMConfig
 from .errors import FixtureMiss, LLMBadOutput, LLMError, LLMRateLimited, LLMTimeout, LLMUnavailable
 from .fixture_client import FixtureClient
@@ -10,8 +12,6 @@ from .routes import check_api_keys
 from .schema import to_provider_schema
 from .send import send_cached, send_json
 from .types import LLMClient, LLMRequest, LLMResult, Message, MetricsCollector, Usage
-
-RECORD_ENV = "LLM_RECORD"
 
 
 def make_client(settings: LLMConfig) -> LLMClient:

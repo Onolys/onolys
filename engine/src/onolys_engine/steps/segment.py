@@ -10,16 +10,15 @@ from onolys_engine.constants import (
     CLIENT_CONTEXT_TURNS,
     CLIENT_CONTEXT_WORDS,
     PREVIOUS_VOLLEY_WORDS,
+    QUESTION_BREAK,
+    QUESTION_TAIL_CHARS,
+    QUESTION_TAIL_WORDS,
     ROLE_SUBJECT,
 )
 from onolys_engine.models.volley import RoleTurn, Volley
 from onolys_engine.runner import step
 from onolys_engine.state import State
 from onolys_engine.transcript import TranscriptTurn
-
-QUESTION_BREAK = "question"
-QUESTION_TAIL_WORDS = 3  # a short tail after the final question is still a direct question
-QUESTION_TAIL_CHARS = 6  # ... for scripts written without spaces
 
 
 def _words(text: str) -> int:

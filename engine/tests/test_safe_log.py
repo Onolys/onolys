@@ -2,7 +2,8 @@ import logging
 
 import pytest
 
-from onolys_engine.safe_log import LOG_FIELDS, log_event, sanitize_provider_text
+from onolys_engine.constants import LOG_FIELDS
+from onolys_engine.safe_log import log_event, sanitize_provider_text
 
 pytestmark = pytest.mark.unit
 

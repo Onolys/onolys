@@ -1,12 +1,17 @@
 """Typed errors shared by all engines. The engines and the API map them to results or HTTP."""
 
-
 from dataclasses import asdict
+
+from onolys_engine.constants import (
+    INVALID_CODED_SPAN_CODE,
+    MAX_FIRST_ISSUES,
+    OUTPUT_INVALID_CODE,
+    RUN_FAILED_CODE,
+    SESSION_TOO_LONG_CODE,
+)
 
 from .models.engine import RunUsage
 from .validate import ValidationIssue
-
-MAX_FIRST_ISSUES = 10
 
 
 class EngineError(Exception):
@@ -31,25 +36,25 @@ class ConfigError(EngineError):
 class InvalidCodedSpan(InputError):
     """An explicit coded span cannot be applied to this transcript."""
 
-    code = "invalid_coded_span"
+    code = INVALID_CODED_SPAN_CODE
 
 
 class SessionTooLong(InputError):
     """The selected portion exceeds the engine's coding limits."""
 
-    code = "session_too_long"
+    code = SESSION_TOO_LONG_CODE
 
 
 class StepFailed(EngineError):
     """A pipeline step could not finish its work. In a repeated run the run is excluded."""
 
-    code = "run_failed"
+    code = RUN_FAILED_CODE
 
 
 class AllRunsFailed(EngineError):
     """Every run failed, so there is nothing trustworthy to return."""
 
-    code = "run_failed"
+    code = RUN_FAILED_CODE
 
 
 class OutputInvalid(EngineError):
@@ -59,7 +64,7 @@ class OutputInvalid(EngineError):
     attempt, including invalid outputs, so failed evaluations can account for cost.
     """
 
-    code = "output_invalid"
+    code = OUTPUT_INVALID_CODE
     retryable = False
 
     def __init__(

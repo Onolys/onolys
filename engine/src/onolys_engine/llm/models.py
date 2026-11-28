@@ -7,9 +7,9 @@ from pathlib import Path
 
 import yaml
 
+from onolys_engine.constants import EFFORTS, MODELS_ENV, ROUTES_ENV
 from onolys_engine.errors import ConfigError
 
-EFFORTS = {"none", "low", "medium", "high", "xhigh", "max"}
 _CACHING = {"none", "provider_implicit", "anthropic_ephemeral"}
 
 
@@ -56,10 +56,10 @@ def models_path(
 ) -> Path:
     """MODELS_FILE, else <routes file dir>/../models.yaml (routes_file, then ROUTES_FILE)."""
     env = os.environ if env is None else env
-    if path := env.get("MODELS_FILE"):
+    if path := env.get(MODELS_ENV):
         return Path(path)
     # Deployments select config/<environment>/routes.yaml. Capabilities live above it.
-    routes = Path(routes_file or env.get("ROUTES_FILE") or "config/staging/routes.yaml")
+    routes = Path(routes_file or env.get(ROUTES_ENV) or "config/staging/routes.yaml")
     return routes.parent.parent / "models.yaml"
 
 

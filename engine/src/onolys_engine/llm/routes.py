@@ -19,19 +19,31 @@ from typing import Any, Literal
 
 import yaml
 
-from onolys_engine.constants import DEFAULT_PRESETS, DEFAULT_ROUTES
+from onolys_engine.constants import (
+    COMBO_TIMEOUT_S,
+    DEFAULT_BACKOFF_S,
+    DEFAULT_CONTEXT_TOKENS,
+    DEFAULT_MAX_CONCURRENCY,
+    DEFAULT_MAX_OUTPUT_TOKENS,
+    DEFAULT_MAX_RETRIES,
+    DEFAULT_PRESET_ENV,
+    DEFAULT_PRESET_NAME,
+    DEFAULT_PRESETS,
+    DEFAULT_ROUTES,
+    DEFAULT_TIMEOUT_S,
+    EFFORT_ENV,
+    MODEL_ENV,
+    MODELS_ENV,
+    PROVIDER_ENV,
+    RESPONSE_FORMAT_ENV,
+    ROUTES_ENV,
+    TIMEOUT_TOKENS,
+)
 from onolys_engine.errors import ConfigError, InputError
 from onolys_engine.llm.models import Model, find_model, load_models
 
-ROUTES_ENV = "ROUTES_FILE"
-DEFAULT_PRESET_ENV = "DEFAULT_PRESET"
-DEFAULT_PRESET_NAME = "default"
 _MODES = ("json_object", "json_schema")
 _CACHING = ("none", "provider_implicit", "anthropic_ephemeral")
-_FORMAT_ENV = "LLM_RESPONSE_FORMAT"
-PROVIDER_ENV = "LLM_PROVIDER"
-MODEL_ENV = "LLM_MODEL"
-EFFORT_ENV = "LLM_EFFORT"
 # Routes overridden by LLM_PROVIDER/LLM_MODEL.
 _TEXT_ROUTES = ("cheap", "mid", "strong")
 _FIELDS = {
@@ -57,12 +69,12 @@ class Route:
     structured_output_mode: Literal["json_object", "json_schema"] = "json_object"
     caching_mode: Literal["none", "provider_implicit", "anthropic_ephemeral"] = "none"
     supports_temperature: bool = True
-    max_output_tokens: int = 16000
-    context_tokens: int = 1_000_000
-    timeout_s: float = 180
-    max_concurrency: int = 8
-    max_retries: int = 3
-    backoff_s: float = 2
+    max_output_tokens: int = DEFAULT_MAX_OUTPUT_TOKENS
+    context_tokens: int = DEFAULT_CONTEXT_TOKENS
+    timeout_s: float = DEFAULT_TIMEOUT_S
+    max_concurrency: int = DEFAULT_MAX_CONCURRENCY
+    max_retries: int = DEFAULT_MAX_RETRIES
+    backoff_s: float = DEFAULT_BACKOFF_S
     extra_params: dict[str, Any] = field(default_factory=dict)
 
 
@@ -100,7 +112,7 @@ def _llm_override(env: dict[str, str], models_path: Path | None) -> dict[str, st
         return None
     if not provider or not model:
         raise ConfigError(f"{PROVIDER_ENV} and {MODEL_ENV} must be set together")
-    path = Path(env["MODELS_FILE"]) if env.get("MODELS_FILE") else models_path
+    path = Path(env[MODELS_ENV]) if env.get(MODELS_ENV) else models_path
     if path is None or not path.is_file():
         # Packaged default routes have no models.yaml beside them; say what to set.
         raise ConfigError(
@@ -161,11 +173,11 @@ def _apply_env(
             if name in out and "alias" not in out[name]:
                 out[name].update(override)
     if effort := env.get(EFFORT_ENV):
-        path = Path(env["MODELS_FILE"]) if env.get("MODELS_FILE") else models_path
+        path = Path(env[MODELS_ENV]) if env.get(MODELS_ENV) else models_path
         if path is None or not path.is_file():
             raise ConfigError(f"{EFFORT_ENV} needs a models file: set MODELS_FILE")
         _apply_effort(out, effort, load_models(path))
-    fmt = env.get(_FORMAT_ENV)
+    fmt = env.get(RESPONSE_FORMAT_ENV)
     if fmt:
         for entry in out.values():
             if "alias" not in entry:
@@ -289,13 +301,11 @@ def check_api_keys(routes: dict[str, Route], env: dict[str, str] | None = None) 
 
 # Output cap (incl. reasoning) is the model's own max output: thinking tokens count against it and a
 # truncated answer is a permanent LLMBadOutput. All current models allow >= 64000.
-COMBO_TIMEOUT_S = 300  # per 64000 output tokens
-_TIMEOUT_TOKENS = 64000
 
 
 def output_timeout_s(max_output_tokens: int) -> float:
     """Timeout for a route with this output cap: COMBO_TIMEOUT_S per 64000 tokens, never less."""
-    return max(COMBO_TIMEOUT_S, COMBO_TIMEOUT_S * max_output_tokens / _TIMEOUT_TOKENS)
+    return max(COMBO_TIMEOUT_S, COMBO_TIMEOUT_S * max_output_tokens / TIMEOUT_TOKENS)
 
 
 def combo_routes(base: dict[str, Route], model: Model, tier: str, effort: str) -> dict[str, Route]:

@@ -16,6 +16,13 @@ from typing import Any
 
 from pydantic import BaseModel, create_model
 
+from onolys_engine.constants import (
+    INSUFFICIENT_EVIDENCE_CODE,
+    MAX_CITED,
+    QUOTE_NOT_FOUND_CODE,
+    SENTENCE_MAX,
+    TEXT_TRUNCATED_CODE,
+)
 from onolys_engine.errors import StepFailed
 from onolys_engine.llm import LLMBadOutput, Message, send_cached
 from onolys_engine.models.result import Evidence, GlobalScore, ResultWarning
@@ -31,7 +38,7 @@ from onolys_engine.steps.prompt import (
     render,
     role_label,
 )
-from onolys_engine.text_limits import MAX_CITED, SENTENCE_MAX, clip
+from onolys_engine.text_limits import clip
 
 SYSTEM_MESSAGE = "Rate the globals for the span in the user message."
 
@@ -95,7 +102,7 @@ def _locate_all(
         if turn is None or m is None:
             warnings.append(
                 ResultWarning(
-                    code="quote_not_found",
+                    code=QUOTE_NOT_FOUND_CODE,
                     item_id=item_id,
                     detail=f"{c.turn_id}: evidence quote dropped",
                 )
@@ -118,7 +125,7 @@ def _rate(item: dict[str, Any], rating: Any, state: State) -> bool:
     if cut or capped_lists:
         state.warnings.append(
             ResultWarning(
-                code="text_truncated",
+                code=TEXT_TRUNCATED_CODE,
                 severity="info",
                 item_id=iid,
                 detail="; ".join(
@@ -132,7 +139,7 @@ def _rate(item: dict[str, Any], rating: Any, state: State) -> bool:
     if len(evidence) < need:
         state.warnings.append(
             ResultWarning(
-                code="insufficient_evidence",
+                code=INSUFFICIENT_EVIDENCE_CODE,
                 severity="info",
                 item_id=iid,
                 detail=f"{len(evidence)} located evidence quote(s), below evidence minimum {need}",

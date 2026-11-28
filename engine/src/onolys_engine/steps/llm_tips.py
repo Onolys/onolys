@@ -23,12 +23,32 @@ from typing import Any
 from pydantic import BaseModel
 
 from onolys_engine.constants import (
+    ALTERNATIVE_EMPTY_CODE,
+    ALTERNATIVE_MAX,
+    ALTERNATIVE_SAME_AS_QUOTE_CODE,
+    ALTERNATIVE_TOO_LONG_CODE,
+    BAD_OUTPUT_RETRIES,
+    DUPLICATE_ITEM_TURN_CODE,
+    EMPTY_TEXT_CODE,
+    FEWER_TIPS_CODE,
+    FIELD_TOO_LONG_CODE,
+    ITEM_LIMIT_CODE,
     MAX_ALTERNATIVE_SENTENCES,
     MAX_TIPS_PER_ITEM,
+    MAX_TIPS_PROPOSED,
     MIN_TIPS,
+    NOT_CLINICIAN_TURN_CODE,
+    OBSERVATION_MAX,
+    QUOTE_MAX,
+    QUOTE_NOT_FOUND_CODE,
     ROLE_OTHER,
     ROLE_SUBJECT,
+    SENTENCE_MAX,
     STAGE_TIPS,
+    TIPS_FAILED_CODE,
+    TITLE_MAX,
+    TONE_CODE,
+    UNKNOWN_ITEM_CODE,
 )
 from onolys_engine.llm import LLMBadOutput, Message, send_cached
 from onolys_engine.models.report_base import Tip, TipQuote, Warning
@@ -41,14 +61,6 @@ from onolys_engine.scoring.tone import ToneRules
 from onolys_engine.state import State
 from onolys_engine.steps.prepare import language_of, mark_roles
 from onolys_engine.steps.prompt import items_block, read, render
-from onolys_engine.text_limits import (
-    ALTERNATIVE_MAX,
-    MAX_TIPS_PROPOSED,
-    OBSERVATION_MAX,
-    QUOTE_MAX,
-    SENTENCE_MAX,
-    TITLE_MAX,
-)
 
 SYSTEM_MESSAGE = "Propose coaching tips from the rating in the user message."
 
@@ -175,32 +187,32 @@ def validate_proposals(
         if len(valid) >= keep:
             break
         if p.item_id not in item_ids:
-            code = "unknown_item"
+            code = UNKNOWN_ITEM_CODE
         elif _too_long(p):
-            code = "field_too_long"
+            code = FIELD_TOO_LONG_CODE
         elif text is None:
-            code = "not_clinician_turn"
+            code = NOT_CLINICIAN_TURN_CODE
         elif m is None:
-            code = "quote_not_found"
+            code = QUOTE_NOT_FOUND_CODE
         elif not (p.observation.strip() and p.why_it_matters.strip()):
-            code = "empty_text"
+            code = EMPTY_TEXT_CODE
         elif not p.alternative.strip():
-            code = "alternative_empty"
+            code = ALTERNATIVE_EMPTY_CODE
         elif _sentences(p.alternative) > MAX_ALTERNATIVE_SENTENCES:
-            code = "alternative_too_long"
+            code = ALTERNATIVE_TOO_LONG_CODE
         elif _squash(p.alternative) == _squash(text[m.start : m.end]):
-            code = "alternative_same_as_quote"
+            code = ALTERNATIVE_SAME_AS_QUOTE_CODE
         elif any(
             rules.lint(s) for s in (p.title or "", p.observation, p.alternative, p.why_it_matters)
         ):
-            code = "tone"
+            code = TONE_CODE
         elif per_item.get(p.item_id, 0) >= MAX_TIPS_PER_ITEM:
-            code = "item_limit"
+            code = ITEM_LIMIT_CODE
         elif (p.item_id, p.quote.turn_id) in seen:
-            code = "duplicate_item_turn"
+            code = DUPLICATE_ITEM_TURN_CODE
         if code is not None:
             violation = {"index": n, "code": code}
-            if code == "field_too_long":
+            if code == FIELD_TOO_LONG_CODE:
                 violation["message"] = LIMITS_MESSAGE  # fixed text, no model output
             violations.append(violation)
             continue
@@ -269,13 +281,13 @@ async def tips(state: State, prompt: str, keep: int, report: str) -> State:
         valid: list[Tip] = []
         violations: list[dict[str, Any]] = []
         failed = False
-        for attempt in (1, 2):
-            user = base if attempt == 1 else {**base, "violations": violations}
+        for attempt in range(BAD_OUTPUT_RETRIES + 1):
+            user = base if attempt == 0 else {**base, "violations": violations}
             try:
                 kept = await _propose(state, prompt, user)
             except LLMBadOutput:
-                failed = attempt == 2 and not parsed
-                if attempt == 2:
+                failed = attempt == BAD_OUTPUT_RETRIES and not parsed
+                if attempt == BAD_OUTPUT_RETRIES:
                     break
                 continue
             parsed += kept
@@ -288,12 +300,12 @@ async def tips(state: State, prompt: str, keep: int, report: str) -> State:
     except Exception:  # noqa: BLE001 - a tips failure never blocks the report
         return _degraded(state, proposals)
     state.tips = TipsArtifact(valid=valid, proposals=proposals)
-    state.tip_warnings = [Warning(code="fewer_tips")] if len(valid) < MIN_TIPS else []
+    state.tip_warnings = [Warning(code=FEWER_TIPS_CODE)] if len(valid) < MIN_TIPS else []
     return state
 
 
 def _degraded(state: State, proposals: list[dict[str, Any]]) -> State:
     state.tips = TipsArtifact(valid=[], proposals=proposals)
-    state.tip_warnings = [Warning(code="tips_failed")]
+    state.tip_warnings = [Warning(code=TIPS_FAILED_CODE)]
     state.ctx.failed_stages.add(STAGE_TIPS)
     return state

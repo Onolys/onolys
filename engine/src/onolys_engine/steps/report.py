@@ -5,7 +5,7 @@ from collections.abc import Mapping
 from datetime import UTC, datetime
 from typing import Any
 
-from onolys_engine.constants import SCHEMA_VERSION
+from onolys_engine.constants import REASON_WITHHELD_TONE_CODE, ROLE_SUBJECT, SCHEMA_VERSION
 from onolys_engine.llm.routes import Route, resolve_preset
 from onolys_engine.models.report import (
     Aggregates,
@@ -97,7 +97,7 @@ def build_report_no_rating(
         reason = gl.reason
         if reason and tone.lint(reason):  # same policy as the explanation body: withhold
             reason = None
-            out_warnings.append(Warning(code="reason_withheld_tone", item_id=g))
+            out_warnings.append(Warning(code=REASON_WITHHELD_TONE_CODE, item_id=g))
         globals_.append(GlobalEntry(
             item_id=g,
             onolys=OnolysGlobal(score=gl.score, source=gl.source, reason=reason,
@@ -114,7 +114,7 @@ def build_report_no_rating(
         for i in inst:
             if i.rationale and tone.lint(i.rationale):  # withhold, keep the quote
                 i.rationale = ""
-                out_warnings.append(Warning(code="reason_withheld_tone", item_id=k))
+                out_warnings.append(Warning(code=REASON_WITHHELD_TONE_CODE, item_id=k))
         expl, w = explain(item_id=k, kind="count", diff=diff, onolys_value=o.mean, reason=None,
                           onolys_lines=inst, rules=tone)
         out_warnings += w
@@ -210,7 +210,7 @@ def build(state: State, layout: str) -> State:
         language=language_of(state),
         change_goal=request.change_goal,
         coded_span=state.span.coded_span,
-        subject_speaker=request.speaker_map["subject"],
+        subject_speaker=request.speaker_map[ROLE_SUBJECT],
         n_runs=request.n_runs,
         results=state.runs,
         aggregate=state.aggregate,

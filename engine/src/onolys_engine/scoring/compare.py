@@ -5,6 +5,7 @@ from `report.yaml`. There is no clinician value here, so every diff is `not_rate
 
 from collections.abc import Sequence
 
+from onolys_engine.constants import REASON_WITHHELD_TONE_CODE
 from onolys_engine.models.report import (
     Diff,
     Explanation,
@@ -81,7 +82,7 @@ def explain(*, item_id: str, kind: str, diff: Diff, onolys_value: float | None,
             o=_num(onolys_value)))
     if reason:
         if rules.lint(reason):
-            warnings.append(Warning(code="reason_withheld_tone", item_id=item_id))
+            warnings.append(Warning(code=REASON_WITHHELD_TONE_CODE, item_id=item_id))
         else:
             body.append(reason)
     return Explanation(headline=HEADLINE_NEUTRAL, body=body,

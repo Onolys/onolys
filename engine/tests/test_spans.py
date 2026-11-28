@@ -41,7 +41,7 @@ def test_time_overlap_is_half_open():
     assert [t.id for t in apply(tx, {"start_ms": 999, "end_ms": 1001}).turns] == ["a", "b"]
 
 
-def test_partial_timestamps_follow_sp1():
+def test_partial_timestamps_retain_untimed_turns():
     tx = transcript()
     tx.turns[0].start_ms = None
     tx.turns[1].end_ms = None
@@ -139,7 +139,14 @@ def test_selected_portion_limits_are_inclusive(words, duration, allowed):
         {"id": "a", "speaker": "T", "text": "word\t\n" * words},
     ]})
     if allowed:
-        validate_portion_limits(tx.turns, duration)
+        validate_portion_limits(tx.turns, duration, max_duration_ms=1_500_000, max_words=6000)
     else:
         with pytest.raises(SessionTooLong, match="narrower coded_span"):
-            validate_portion_limits(tx.turns, duration)
+            validate_portion_limits(tx.turns, duration, max_duration_ms=1_500_000, max_words=6000)
+
+
+def test_portion_limit_policy_must_be_supplied_by_the_pipeline():
+    from onolys_engine.spans import validate_portion_limits
+
+    with pytest.raises(TypeError):
+        validate_portion_limits(transcript().turns, 4000)

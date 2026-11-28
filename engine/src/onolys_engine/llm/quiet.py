@@ -4,7 +4,7 @@ import logging
 import os
 import sys
 
-LITELLM_LOGGERS = ("litellm", "LiteLLM", "LiteLLM Router", "LiteLLM Proxy")
+from onolys_engine.constants import LITELLM_LOG_ENV, LITELLM_LOGGERS
 
 
 def quiet_litellm() -> None:
@@ -13,7 +13,7 @@ def quiet_litellm() -> None:
     Call right after a lazy ``import litellm`` (it adds handlers and may reset levels at
     import). Does nothing while litellm is not imported, so api/voice never pay for it.
     """
-    os.environ.pop("LITELLM_LOG", None)
+    os.environ.pop(LITELLM_LOG_ENV, None)
     litellm = sys.modules.get("litellm")
     if litellm is None:
         return

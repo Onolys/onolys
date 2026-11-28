@@ -5,12 +5,21 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
+from onolys_engine.constants import (
+    STAGE_ASSEMBLE,
+    STAGE_CODE,
+    STAGE_TIPS,
+    STATUS_DONE,
+    STATUS_FAILED,
+    STATUS_STARTED,
+)
+
 from .models.result import CodedSpan
 from .models.run_info import SttRun
 from .transcript_v1 import TranscriptV1
 
-Stage = Literal["code", "tips", "assemble"]
-StageStatus = Literal["started", "done", "failed"]
+Stage = Literal[STAGE_CODE, STAGE_TIPS, STAGE_ASSEMBLE]
+StageStatus = Literal[STATUS_STARTED, STATUS_DONE, STATUS_FAILED]
 ProgressCb = Callable[[Stage, StageStatus], None]
 
 

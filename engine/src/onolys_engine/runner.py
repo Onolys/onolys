@@ -14,6 +14,8 @@ from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from typing import Any
 
+from onolys_engine.constants import RUN_FAILED_CODE, STATUS_DONE, STATUS_FAILED, STATUS_STARTED
+
 from .errors import AllRunsFailed, InputError, RunAborted, StepFailed
 from .llm.errors import LLMError
 from .models.result import ResultWarning, RunResult
@@ -94,14 +96,14 @@ class _Stages:
     def open(self, stage: str) -> None:
         self.close()
         self.open_stage = stage
-        _emit(self.cb, stage, "started", self.state.ctx.request_id)
+        _emit(self.cb, stage, STATUS_STARTED, self.state.ctx.request_id)
 
     def close(self, failed: bool = False) -> None:
         stage, self.open_stage = self.open_stage, None
         if stage is None:
             return
         bad = failed or stage in self.state.ctx.failed_stages
-        _emit(self.cb, stage, "failed" if bad else "done", self.state.ctx.request_id)
+        _emit(self.cb, stage, STATUS_FAILED if bad else STATUS_DONE, self.state.ctx.request_id)
 
 
 async def _call(call: StepCall, state: State) -> State:
@@ -155,7 +157,7 @@ async def _repeat(entry: Repeat, state: State, progress: ProgressCb | None) -> S
     state.runs = [r for r in outcomes if r is not None]
     for i in sorted(failures):  # run order, not completion order
         detail = f"run {i} failed: {type(failures[i]).__name__}"
-        state.warnings.append(ResultWarning(code="run_failed", detail=detail))
+        state.warnings.append(ResultWarning(code=RUN_FAILED_CODE, detail=detail))
     if not state.runs:
         raise AllRunsFailed(f"all {n} run(s) failed") from failures[min(failures)]
     return state

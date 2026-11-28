@@ -7,7 +7,7 @@ import os
 from collections.abc import Iterable
 from pathlib import Path
 
-from onolys_engine.constants import HASH_LENGTH
+from onolys_engine.constants import GIT_SHA_ENV, HASH_LENGTH
 from onolys_engine.llm.routes import Route
 from onolys_engine.models.run_info import RouteFacts, RunUsage
 
@@ -23,7 +23,7 @@ def hash_files(paths: Iterable[Path], length: int = HASH_LENGTH) -> str:
 
 
 def code_version() -> str:
-    return os.environ.get("GIT_SHA") or "unknown"
+    return os.environ.get(GIT_SHA_ENV) or "unknown"
 
 
 def provider_of(litellm_id: str) -> str:

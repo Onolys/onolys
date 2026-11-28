@@ -17,7 +17,7 @@ from pydantic import (
     model_validator,
 )
 
-from onolys_engine.constants import EVALUATIONS_DIR, MITI_EVALUATION
+from onolys_engine.constants import EVALUATIONS_DIR, MITI_EVALUATION, SCHEMA_VERSION
 from onolys_engine.models.run_info import RunInfo
 
 # Engine-defined warning codes; packs may define more (any `[a-z][a-z0-9_]*` string).
@@ -187,7 +187,7 @@ class Aggregate(_Model):
 
 
 class MitiResult(_Model):
-    schema_version: Literal["0.0.1"]
+    schema_version: Literal[SCHEMA_VERSION]
     request_id: str | None = None
     protocol: ProtocolBlock
     language: str

@@ -1,6 +1,13 @@
 """The engine's caller-facing names; import them from `onolys_engine`."""
 
 from .config import locate_config_file
+from .constants import (
+    DEFAULT_PRESET_ENV,
+    EFFORTS,
+    LITELLM_LOGGERS,
+    LOG_FIELDS,
+    PROVIDER_ERROR_MAX_CHARS,
+)
 from .context import RunContext
 from .errors import (
     AllRunsFailed,
@@ -33,10 +40,9 @@ from .llm.errors import (
     LLMUnavailable,
     is_transient,
 )
-from .llm.models import EFFORTS, load_models, models_path
-from .llm.quiet import LITELLM_LOGGERS, quiet_litellm
+from .llm.models import load_models, models_path
+from .llm.quiet import quiet_litellm
 from .llm.routes import (
-    DEFAULT_PRESET_ENV,
     Route,
     RouteRegistry,
     allowed_presets,
@@ -45,13 +51,13 @@ from .llm.routes import (
     load_registry,
     resolve_preset,
 )
-from .models.engine import EngineResult, RunInfo, RunUsage
+from .models.engine import EngineResult, RunInfo
 from .models.report_base import Tip
 from .models.result import CodedSpan
 from .models.run_info import SttRun
 from .presets import PresetInfo, list_presets
 from .request import ProgressCb, ProtocolInfo, RunOptions, RunRequest, Stage, StageStatus
-from .safe_log import LOG_FIELDS, PROVIDER_ERROR_MAX_CHARS, log_event
+from .safe_log import log_event
 from .spans import apply_coded_span
 from .transcript import Transcript, TranscriptTurn
 from .validate import ValidationIssue, validate_output
@@ -93,7 +99,6 @@ __all__ = [
     "RunInfo",
     "RunOptions",
     "RunRequest",
-    "RunUsage",
     "SessionTooLong",
     "Stage",
     "StageStatus",

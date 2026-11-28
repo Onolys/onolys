@@ -1,5 +1,7 @@
 """Typed LLM errors. Stages decide the degraded behaviour; the client never swallows."""
 
+from onolys_engine.constants import TRANSIENT_ERROR_TYPES, TRANSIENT_STATUSES
+
 
 class LLMError(Exception):
     """Provider fields are set by the client on provider failures (sanitized, see safe_log)."""
@@ -36,11 +38,6 @@ class FixtureMiss(LLMError):
     """No recorded fixture for this request (never falls back to the network)."""
 
 
-TRANSIENT_STATUSES = frozenset({408, 429, 500, 502, 503, 504, 529})
-_TRANSIENT_ERROR_TYPES = frozenset(
-    {"APIConnectionError", "APITimeoutError", "Timeout", "ConnectionError", "ReadTimeout",
-     "ConnectTimeout", "TimeoutError"}
-)  # fmt: skip
 
 
 def is_transient(exc: BaseException) -> bool:
@@ -61,7 +58,7 @@ def is_transient(exc: BaseException) -> bool:
     if err.http_status is not None:
         return err.http_status in TRANSIENT_STATUSES
     if err.error_type is not None:
-        return err.error_type in _TRANSIENT_ERROR_TYPES
+        return err.error_type in TRANSIENT_ERROR_TYPES
     return isinstance(err, LLMUnavailable)
 
 

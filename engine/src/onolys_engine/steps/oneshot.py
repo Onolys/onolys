@@ -3,6 +3,12 @@
 import hashlib
 import json
 
+from onolys_engine.constants import (
+    ALTERNATIVE_MAX,
+    MAX_TIPS_PROPOSED,
+    OBSERVATION_MAX,
+    SENTENCE_MAX,
+)
 from onolys_engine.errors import ConfigError, InputError
 from onolys_engine.llm.errors import LLMBadOutput
 from onolys_engine.llm.routes import resolve_preset
@@ -10,13 +16,7 @@ from onolys_engine.llm.send import send_json
 from onolys_engine.llm.types import Message
 from onolys_engine.runner import step
 from onolys_engine.state import State
-from onolys_engine.text_limits import (
-    ALTERNATIVE_MAX,
-    MAX_TIPS_PROPOSED,
-    OBSERVATION_MAX,
-    SENTENCE_MAX,
-    clip,
-)
+from onolys_engine.text_limits import clip
 
 CORE_FOOTER = "Return only JSON matching the schema; never invent quotes, speakers or timestamps"
 _TIP_LIMITS = {

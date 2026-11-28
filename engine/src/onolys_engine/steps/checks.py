@@ -4,8 +4,17 @@
 `Engine.check_input` runs them before a run is reserved.
 """
 
-
-from onolys_engine.constants import MS_PER_MINUTE, ROLE_OTHER, ROLE_SUBJECT
+from onolys_engine.constants import (
+    LANGUAGE_NOT_VALIDATED_CODE,
+    MAX_SHOWN_INPUT_TURNS,
+    MISSING_PARAM_CODE,
+    MS_PER_MINUTE,
+    REFLECTION_BEFORE_CLIENT_SPEECH_CODE,
+    ROLE_OTHER,
+    ROLE_SUBJECT,
+    SESSION_TOO_LONG_CODE,
+    SHORT_SESSION_CODE,
+)
 from onolys_engine.errors import InputError, SessionTooLong
 from onolys_engine.models.result import ResultWarning
 from onolys_engine.runner import step
@@ -18,7 +27,7 @@ ROLE_NAMES = {ROLE_SUBJECT: "subject", ROLE_OTHER: "other-speaker"}
 
 
 def _fail(
-    state: State, check: str, severity: str, message: str, code: str = "short_session",
+    state: State, check: str, severity: str, message: str, code: str = SHORT_SESSION_CODE,
     error: type[Exception] = InputError,
 ) -> State:
     """Raise `error` for `severity: error`, else add a warning `code`."""
@@ -40,7 +49,7 @@ def duration_max(state: State, minutes: float, severity: str = ERROR) -> State:
     return _fail(
         state, "duration_max", severity,
         f"session longer than {minutes:g} min; supply a narrower coded_span",
-        code="session_too_long", error=SessionTooLong,
+        code=SESSION_TOO_LONG_CODE, error=SessionTooLong,
     )
 
 
@@ -65,7 +74,7 @@ def param_required(state: State, name: str, severity: str = ERROR) -> State:
     if getattr(state.request, name, None) not in (None, ""):
         return state
     return _fail(
-        state, name, severity, f"parameter '{name}' is required", code="missing_param"
+        state, name, severity, f"parameter '{name}' is required", code=MISSING_PARAM_CODE
     )
 
 
@@ -100,9 +109,11 @@ def client_speaks_first(state: State) -> State:
     """
     opening = _reflection_before_client(state.turns)
     if opening:
-        shown = ", ".join(opening[:5]) + (" ..." if len(opening) > 5 else "")
+        shown = ", ".join(opening[:MAX_SHOWN_INPUT_TURNS])
+        if len(opening) > MAX_SHOWN_INPUT_TURNS:
+            shown += " ..."
         state.warnings.append(ResultWarning(
-            code="reflection_before_client_speech",
+            code=REFLECTION_BEFORE_CLIENT_SPEECH_CODE,
             severity="info",
             detail=(
                 f"clinician speech precedes any client speech (turns {shown}); "
@@ -119,7 +130,7 @@ def language(state: State, validated: list[str]) -> State:
     lang = language_of(state)
     if not any(lang.lower().startswith(prefix) for prefix in validated):
         state.warnings.append(ResultWarning(
-            code="language_not_validated", severity="info",
+            code=LANGUAGE_NOT_VALIDATED_CODE, severity="info",
             detail=f"language {lang} is not validated for this engine",
         ))
     return state
