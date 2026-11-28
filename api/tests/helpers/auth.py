@@ -13,6 +13,10 @@ from onolys_api.auth.verify import firebase_app
 from onolys_api.email.service import FirebaseAuthLinks
 
 
+def bearer(token: str) -> dict[str, str]:
+    return {"Authorization": f"Bearer {token}"}
+
+
 def emulator_token(uid: str) -> str:
     """Sign in the given actual uid with the local vendor Auth emulator."""
     host = os.environ.get("FIREBASE_AUTH_EMULATOR_HOST", "")

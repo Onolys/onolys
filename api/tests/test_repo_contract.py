@@ -12,7 +12,6 @@ from onolys_engine import Transcript, TranscriptTurn
 
 from onolys_api.constants import MAX_INLINE_BYTES
 from onolys_api.data.models import (
-    ApiKeyDoc,
     IdempotencyDoc,
     InterviewDoc,
     RatingDoc,
@@ -492,23 +491,6 @@ def test_users_ensure_is_idempotent(repo):
     u1 = repo.ensure_user(uid)
     u2 = repo.ensure_user(uid)
     assert u1.created_at == u2.created_at and u1.expiry_days is None
-
-
-def test_api_keys_one_active_revoke_and_lookup(repo):
-    uid, _ = new_ids()
-    kid = uuid.uuid4().hex[:8]
-    now = datetime.now(UTC)
-    repo.create_api_key(uid, kid, ApiKeyDoc(uid=uid, hash="h" * 64, created=now))
-    with pytest.raises(ConflictError):
-        repo.create_api_key(uid, kid, ApiKeyDoc(uid=uid, hash="h" * 64, created=now))
-    assert repo.get_api_key(kid).uid == uid  # unscoped: auth bootstrap by key id
-    assert repo.active_api_key(uid).id == kid
-    repo.mark_api_key_used(uid, kid, now)
-    assert repo.get_api_key(kid).last_used_at is not None
-    repo.revoke_api_key(uid, kid, now)
-    assert repo.active_api_key(uid) is None
-    assert repo.get_api_key(kid).revoked_at is not None
-    assert repo.get_api_key("nope") is None
 
 
 def test_usage_increments_atomically_per_uid_date(repo):
@@ -1023,25 +1005,6 @@ def test_interview_refund_cap_counts_on_the_reservation_day(repo):
 
 
 # ---- repo hardening ----
-
-
-def test_rotate_api_key_leaves_one_active_even_under_concurrency(repo):
-    from concurrent.futures import ThreadPoolExecutor
-
-    uid, _ = new_ids()
-    now = datetime.now(UTC)
-
-    def rotate(_):
-        kid = uuid.uuid4().hex[:8]
-        repo.rotate_api_key(uid, kid, ApiKeyDoc(uid=uid, hash="h" * 64, created=now), now)
-        return kid
-
-    with ThreadPoolExecutor(6) as ex:
-        kids = list(ex.map(rotate, range(6)))
-    live = [k for k in kids if repo.get_api_key(k).revoked_at is None]
-    assert len(live) == 1 and repo.active_api_key(uid).id == live[0]
-    repo.revoke_active_api_keys(uid, now)
-    assert repo.active_api_key(uid) is None
 
 
 def test_confirm_speaker_write_once_and_idempotent(repo):

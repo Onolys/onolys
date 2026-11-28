@@ -629,30 +629,14 @@ class FirestoreRepo:
         return doc_data.create_api_key(self._db, uid, keyid, doc)
 
     def rotate_api_key(self, uid: str, keyid: str, doc: ApiKeyDoc, at: datetime) -> None:
-        """Revoke every active key and create the new one in ONE transaction: concurrent calls
-        leave exactly one active key."""
-        if doc.uid != uid:
-            raise ValueError("document uid does not match the caller")
-        new_ref = self._top(c.API_KEYS_COLLECTION, keyid)
+        from onolys_api.auth.deps import rotate_api_key
 
-        def txn_fn(txn) -> None:
-            if new_ref.get(transaction=txn).exists:
-                raise ConflictError()
-            self._revoke_active_in(txn, uid, at)
-            txn.create(new_ref, doc.to_store())
-
-        in_transaction(self._client, txn_fn)
+        return rotate_api_key(self._db, uid, keyid, doc, at)
 
     def revoke_active_api_keys(self, uid: str, at: datetime) -> None:
-        def txn_fn(txn) -> None:
-            self._revoke_active_in(txn, uid, at)
+        from onolys_api.auth.deps import revoke_active_api_keys
 
-        in_transaction(self._client, txn_fn)
-
-    def _revoke_active_in(self, txn, uid: str, at: datetime) -> None:
-        q = _uid_query(self._client.collection(paths.collection(c.API_KEYS_COLLECTION)), uid)
-        for snap in q.where(filter=FieldFilter("revoked_at", "==", None)).stream(transaction=txn):
-            txn.update(snap.reference, {"revoked_at": at})
+        return revoke_active_api_keys(self._db, uid, at)
 
     def active_api_key(self, uid: str) -> ApiKeyDoc | None:
         return doc_data.active_api_key(self._db, uid)

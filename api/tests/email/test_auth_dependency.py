@@ -3,7 +3,7 @@ from typing import Annotated
 import httpx
 import pytest
 from fastapi import Depends
-from test_auth import bearer
+from helpers.auth import bearer
 
 from onolys_api.app import create_app
 from onolys_api.auth import deps

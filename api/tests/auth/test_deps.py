@@ -5,16 +5,12 @@ from types import SimpleNamespace
 
 import pytest
 from fastapi.security import HTTPAuthorizationCredentials
-from helpers.auth import emulator_token
+from helpers.auth import bearer, emulator_token
 
 from onolys_api.auth import deps
-from onolys_api.auth.keys import hash_secret, new_key, parse_key
+from onolys_api.auth.deps import hash_secret, new_key, parse_key
 from onolys_api.data.models import ApiKeyDoc
 from onolys_api.errors import ApiError
-
-
-def bearer(token):
-    return {"Authorization": f"Bearer {token}"}
 
 
 def assert_401(response):

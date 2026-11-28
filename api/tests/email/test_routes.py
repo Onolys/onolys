@@ -7,10 +7,10 @@ from unittest.mock import Mock
 import httpx
 import pytest
 from firebase_admin import auth
+from helpers.auth import bearer as signed_bearer
 from helpers.email import BASE, EMAIL, RESET, VERIFY, Env, bearer
 from helpers.settings import settings_from_env
 from log_helpers import render
-from test_auth import bearer as signed_bearer
 
 from onolys_api.adapters.base import AdapterError
 from onolys_api.app import create_app

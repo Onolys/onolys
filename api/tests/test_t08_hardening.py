@@ -180,7 +180,7 @@ async def test_report_version_is_bounded(api, repo, version):
 
 
 async def test_last_used_write_failure_does_not_fail_the_request(api, repo, monkeypatch):
-    from onolys_api.auth.keys import new_key
+    from onolys_api.auth.deps import new_key
     from onolys_api.data.models import ApiKeyDoc
 
     key_id, full, digest = new_key()

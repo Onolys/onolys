@@ -1,21 +1,60 @@
 """`current_user` dependency: Bearer ID token or X-API-Key -> (uid, auth_kind)."""
 
+from __future__ import annotations
+
+import hashlib
+import hmac
 import logging
+import re
+import secrets
 import threading
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import Annotated, Literal
+from typing import TYPE_CHECKING, Annotated, Literal
 
 from fastapi import Depends, Request
 from fastapi.security import APIKeyHeader, HTTPAuthorizationCredentials, HTTPBearer
+from google.cloud.firestore_v1 import FieldFilter
 from onolys_engine import ConfigError
+from pydantic import BaseModel
 
+from onolys_api import constants as c
 from onolys_api import logs
-from onolys_api.auth.keys import parse_key, secret_matches
 from onolys_api.auth.verify import EmailNotVerified, FirebaseVerifier, InvalidToken, TokenVerifier
 from onolys_api.config import Settings
+from onolys_api.data import paths
+from onolys_api.data.models import ApiKeyDoc
+from onolys_api.data.store import Db, in_transaction, uid_query
 from onolys_api.errors import ApiError
-from onolys_api.repo.base import Repo
+from onolys_api.repo.base import ConflictError
+
+if TYPE_CHECKING:
+    from onolys_api.repo.base import Repo
+
+PREFIX = "onolys"
+_KEY_RE = re.compile(r"^onolys_([0-9a-f]{16})_([A-Za-z0-9_-]{43})$")
+
+
+def hash_secret(secret: str) -> str:
+    return hashlib.sha256(secret.encode()).hexdigest()
+
+
+def new_key() -> tuple[str, str, str]:
+    """Return (key_id, full_key, secret_hash). The full key is shown to the user once."""
+    key_id = secrets.token_hex(8)
+    secret = secrets.token_urlsafe(32)  # 32 random bytes -> 43 chars
+    return key_id, f"{PREFIX}_{key_id}_{secret}", hash_secret(secret)
+
+
+def parse_key(raw: str) -> tuple[str, str] | None:
+    """Return (key_id, secret) or None when the string is not shaped like a key."""
+    m = _KEY_RE.match(raw)
+    return (m.group(1), m.group(2)) if m else None
+
+
+def secret_matches(secret: str, stored_hash: str) -> bool:
+    return hmac.compare_digest(hash_secret(secret), stored_hash)
+
 
 AuthKind = Literal["token", "api_key"]
 LAST_USED_EVERY = timedelta(minutes=1)  # throttle writes to the key doc
@@ -25,6 +64,65 @@ _bearer = HTTPBearer(auto_error=False, description="Identity Platform ID token")
 _api_key = APIKeyHeader(
     name="X-API-Key", auto_error=False, description="`onolys_<id>_<secret>` (see /v1/api-key)"
 )
+
+
+class ApiKeyInfo(BaseModel):
+    active: bool
+    key_id: str | None = None
+    created: datetime | None = None
+    last_used_at: datetime | None = None
+
+
+class ApiKeyCreated(BaseModel):
+    key_id: str
+    api_key: str  # `onolys_<id>_<secret>`; never retrievable again
+    created: datetime
+
+
+def api_key_info(repo: Repo, uid: str) -> ApiKeyInfo:
+    doc = repo.active_api_key(uid)
+    if doc is None:
+        return ApiKeyInfo(active=False)
+    return ApiKeyInfo(
+        active=True, key_id=doc.id, created=doc.created, last_used_at=doc.last_used_at
+    )
+
+
+def issue_api_key(repo: Repo, uid: str) -> ApiKeyCreated:
+    """Rotate the user's key, returning its secret only on this call."""
+    now = datetime.now(UTC)
+    key_id, full, digest = new_key()
+    repo.rotate_api_key(uid, key_id, ApiKeyDoc(uid=uid, hash=digest, created=now), now)
+    return ApiKeyCreated(key_id=key_id, api_key=full, created=now)
+
+
+def revoke_current_api_key(repo: Repo, uid: str) -> None:
+    repo.revoke_active_api_keys(uid, datetime.now(UTC))
+
+
+def rotate_api_key(db: Db, uid: str, keyid: str, doc: ApiKeyDoc, at: datetime) -> None:
+    """Revoke the user's active keys and create the new key atomically."""
+    if doc.uid != uid:
+        raise ValueError("document uid does not match the caller")
+    new_ref = db.client.document(paths.document(c.API_KEYS_COLLECTION, keyid))
+
+    def rotate(txn):
+        if new_ref.get(transaction=txn).exists:
+            raise ConflictError()
+        _revoke_active_in(db, txn, uid, at)
+        txn.create(new_ref, doc.to_store())
+
+    in_transaction(db, rotate)
+
+
+def revoke_active_api_keys(db: Db, uid: str, at: datetime) -> None:
+    in_transaction(db, lambda txn: _revoke_active_in(db, txn, uid, at))
+
+
+def _revoke_active_in(db: Db, txn, uid: str, at: datetime) -> None:
+    query = uid_query(db.client.collection(paths.collection(c.API_KEYS_COLLECTION)), uid)
+    for snap in query.where(filter=FieldFilter("revoked_at", "==", None)).stream(transaction=txn):
+        txn.update(snap.reference, {"revoked_at": at})
 
 
 def _unauthenticated() -> ApiError:
