@@ -54,6 +54,7 @@ class State:
     summaries: dict[str, Summary] = field(default_factory=dict)  # [run]
     runs: list = field(default_factory=list)  # RunResult per surviving run
     aggregate: Any = None
+    tip_proposals: list[dict[str, Any]] = field(default_factory=list)
     tips: Any = None
     tip_warnings: list = field(default_factory=list)  # report-level warnings from the tips
     report: dict = field(default_factory=dict)

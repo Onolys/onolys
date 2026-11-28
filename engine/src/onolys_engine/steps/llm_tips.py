@@ -51,6 +51,7 @@ from onolys_engine.constants import (
     UNKNOWN_ITEM_CODE,
 )
 from onolys_engine.llm import LLMBadOutput, Message, send_cached
+from onolys_engine.models.replies import TipsResponse, _Proposal
 from onolys_engine.models.report_base import Tip, TipQuote, Warning
 from onolys_engine.models.report_config import load_report_config
 from onolys_engine.models.result import Aggregate, RunResult
@@ -63,24 +64,6 @@ from onolys_engine.steps.prepare import language_of, mark_roles
 from onolys_engine.steps.prompt import instruction_variables, items_block, read, render
 
 SYSTEM_MESSAGE = "Propose coaching tips from the rating in the user message."
-
-
-class _Quote(BaseModel):
-    turn_id: str
-    text: str
-
-
-class _Proposal(BaseModel):
-    title: str | None = None
-    item_id: str
-    observation: str
-    quote: _Quote
-    alternative: str
-    why_it_matters: str
-
-
-class TipsResponse(BaseModel):
-    tips: list[_Proposal]
 
 
 class TipsArtifact(BaseModel):
@@ -308,9 +291,26 @@ async def tips(state: State, prompt: str, keep: int, report: str) -> State:
             return _degraded(state, proposals)
     except Exception:  # noqa: BLE001 - a tips failure never blocks the report
         return _degraded(state, proposals)
+    return _validated(state, valid, proposals)
+
+
+def _validated(state: State, valid: list[Tip], proposals: list[dict[str, Any]]) -> State:
+    """Store already validated tips, without repeating quote or tone checks."""
     state.tips = TipsArtifact(valid=valid, proposals=proposals)
     state.tip_warnings = [Warning(code=FEWER_TIPS_CODE)] if len(valid) < MIN_TIPS else []
     return state
+
+
+@step("tips.validate", reads={"tip_proposals", "turns"}, writes={"tips", "tip_warnings"})
+def validate_tips(state: State, keep: int, report: str) -> State:
+    """Validate early model proposals against the selected clinician turns, with no call."""
+    parsed = [_Proposal.model_validate(p) for p in state.tip_proposals[:MAX_TIPS_PROPOSED]]
+    proposals = [p.model_dump() for p in parsed]
+    valid, _ = validate_proposals(
+        parsed, _clinician_turns(state), _items_of_protocol(state),
+        load_report_config(state.ctx.folder / report).tone, keep,
+    )
+    return _validated(state, valid, proposals)
 
 
 def _degraded(state: State, proposals: list[dict[str, Any]]) -> State:

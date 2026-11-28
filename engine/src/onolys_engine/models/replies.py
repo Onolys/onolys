@@ -1,0 +1,63 @@
+"""Shared model replies for coding, global ratings and evidence-backed tips."""
+
+from typing import Literal
+
+from pydantic import BaseModel, create_model
+
+
+def make_code_response_model(codes: list[str]) -> type[BaseModel]:
+    """Response model whose `code` enum is the MITI count ids (or null for uncoded)."""
+    code_type = Literal[tuple(codes)] | None  # type: ignore[valid-type]
+    utterance = create_model(
+        "Utterance", quote=(str, ...), code=(code_type, ...), rationale=(str, ...)
+    )
+    volley = create_model(
+        "VolleyCodes",
+        volley_id=(str, ...),
+        utterances=(list[utterance], ...),  # type: ignore[valid-type]
+    )
+    return create_model("CodeResponse", volleys=(list[volley], ...))  # type: ignore[valid-type]
+
+
+def make_globals_response_model(ids: list[str]) -> type[BaseModel]:
+    """Response model with one required entry per global id."""
+    cited = create_model("Cited", turn_id=(str, ...), quote=(str, ...))
+    one = create_model(
+        "GlobalRating",
+        score=(int, ...),
+        reason=(str, ...),
+        evidence=(list[cited], ...),  # type: ignore[valid-type]
+        poor_practice_cited=(list[cited], ...),  # type: ignore[valid-type]
+    )
+    holder = create_model("Globals", **{i: (one, ...) for i in ids})  # type: ignore[call-overload]
+    return create_model("GlobalsResponse", globals=(holder, ...))
+
+
+class _Quote(BaseModel):
+    turn_id: str
+    text: str
+
+
+class _Proposal(BaseModel):
+    title: str | None = None
+    item_id: str
+    observation: str
+    quote: _Quote
+    alternative: str
+    why_it_matters: str
+
+
+class TipsResponse(BaseModel):
+    tips: list[_Proposal]
+
+
+def make_oneshot_response_model(codes: list[str], globals_: list[str]) -> type[BaseModel]:
+    """One reply, ordered as coding, global ratings, then tips."""
+    code = make_code_response_model(codes)
+    ratings = make_globals_response_model(globals_)
+    return create_model(
+        "OneshotResponse",
+        volleys=(code.model_fields["volleys"].annotation, ...),
+        globals=(ratings.model_fields["globals"].annotation, ...),
+        tips=(TipsResponse.model_fields["tips"].annotation, ...),
+    )

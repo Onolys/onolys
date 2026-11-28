@@ -8,9 +8,10 @@ from pydantic import ValidationError
 from onolys_engine.constants import EVALUATIONS_DIR
 from onolys_engine.errors import StepFailed
 from onolys_engine.llm import FixtureClient, LLMBadOutput, MetricsCollector
+from onolys_engine.models.replies import make_globals_response_model
 from onolys_engine.models.volley import RoleTurn
 from onolys_engine.protocol import load_protocol
-from onolys_engine.steps.llm_globals import make_response_model, rate_globals
+from onolys_engine.steps.llm_globals import rate_globals
 from onolys_engine.steps.score import cap
 
 pytestmark = pytest.mark.unit
@@ -163,7 +164,7 @@ async def test_deadline_and_metrics_reach_the_request(tmp_path):
 
 
 def test_response_model_requires_every_global():
-    model = make_response_model(["g1", "g2"])
+    model = make_globals_response_model(["g1", "g2"])
     with pytest.raises(ValidationError):
         model.model_validate({"globals": {"g1": g(3, [])}})
 

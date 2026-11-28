@@ -9,13 +9,13 @@ from helpers.report_fixtures import load
 
 from onolys_engine.constants import EVALUATIONS_DIR
 from onolys_engine.llm import FixtureClient, LLMBadOutput
+from onolys_engine.models.replies import _Proposal
 from onolys_engine.models.report_config import load_report_config
 from onolys_engine.models.result import MitiResult
 from onolys_engine.protocol import load_protocol
 from onolys_engine.steps.llm_tips import (
     LIMITS_MESSAGE,
     _clinician_turns,
-    _Proposal,
     tips,
     validate_proposals,
 )
@@ -295,3 +295,46 @@ async def test_more_than_seven_proposals_are_capped_in_the_artifact(transcript, 
     many = [tip("cct", "t4", alt=f"Option {k} in plain words.") for k in range(30)]
     state, _ = await run([many], transcript, result)
     assert len(state.tips.proposals) == 7
+
+
+@pytest.mark.parametrize("invalid", [None, "quote", "turn"])
+def test_pure_validation_checks_evidence_without_a_model_call(transcript, result, invalid):
+    from onolys_engine.runner import STEPS
+
+    client = FixtureClient(error=AssertionError("pure validation must not call a model"))
+    state = state_for(transcript, result, client)
+    bad = tip(quote="words absent from the transcript") if invalid == "quote" else tip(
+        turn="t3", quote="I sit at a desk all day"
+    )
+    state.tip_proposals = [bad, *good(3)] if invalid else good(3)
+    validated = STEPS["tips.validate"].fn(state, keep=5, report="report.yaml")
+    assert validated is state
+    assert [t.quote.turn_id for t in state.tips.valid] == ["t4", "t6", "t9"]
+    assert codes(state) == [] and len(state.tips.proposals) == (4 if invalid else 3)
+    assert client.received == []
+
+
+def test_pure_validation_preserves_deduplication_and_fewer_warning(transcript, result):
+    from onolys_engine.runner import STEPS
+
+    state = state_for(transcript, result, FixtureClient())
+    state.tip_proposals = [good(1)[0], good(1)[0]]
+    STEPS["tips.validate"].fn(state, keep=5, report="report.yaml")
+    assert len(state.tips.valid) == 1 and codes(state) == ["fewer_tips"]
+    assert len(state.tips.proposals) == 2
+
+
+async def test_successful_model_tips_are_validated_once(transcript, result, monkeypatch):
+    from onolys_engine.steps import llm_tips
+
+    validations = []
+    original = llm_tips.validate_proposals
+
+    def validate_once(*args):
+        validations.append(args[0])
+        return original(*args)
+
+    monkeypatch.setattr(llm_tips, "validate_proposals", validate_once)
+    state, sent = await run([good(3)], transcript, result)
+    assert len(sent) == 1 and len(state.tips.valid) == 3
+    assert len(validations) == 1

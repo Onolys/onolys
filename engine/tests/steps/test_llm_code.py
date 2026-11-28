@@ -10,8 +10,9 @@ from pydantic import ValidationError
 
 from onolys_engine.errors import StepFailed
 from onolys_engine.llm import FixtureClient, LLMBadOutput, MetricsCollector
+from onolys_engine.models.replies import make_code_response_model
 from onolys_engine.models.volley import RoleTurn, Volley
-from onolys_engine.steps.llm_code import code_batches, make_response_model
+from onolys_engine.steps.llm_code import code_batches
 from onolys_engine.steps.segment import build_volleys
 
 pytestmark = pytest.mark.unit
@@ -91,7 +92,7 @@ async def test_prompt_has_system_definitions_and_session_header(tmp_path):
 
 
 async def test_response_model_code_enum():
-    model = make_response_model(["a", "b", "c"])
+    model = make_code_response_model(["a", "b", "c"])
     ok = {"volleys": [{"volley_id": "v1", "utterances": [utt("x", "a"), utt("y", None)]}]}
     assert model.model_validate(ok)
     bad = {"volleys": [{"volley_id": "v1", "utterances": [utt("x", "zzz")]}]}

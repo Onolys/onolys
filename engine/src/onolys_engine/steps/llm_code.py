@@ -13,9 +13,9 @@ Token limits, timeouts, sampling and model choice belong to the route; the step 
 
 import json
 from dataclasses import dataclass
-from typing import Any, Literal
+from typing import Any
 
-from pydantic import BaseModel, create_model
+from pydantic import BaseModel
 
 from onolys_engine.constants import (
     BAD_OUTPUT_RETRIES,
@@ -32,6 +32,7 @@ from onolys_engine.constants import (
 from onolys_engine.errors import StepFailed
 from onolys_engine.llm import LLMBadOutput, LLMClient, Message, MetricsCollector, send_cached
 from onolys_engine.llm.warm import warm_then_fanout
+from onolys_engine.models.replies import make_code_response_model
 from onolys_engine.models.result import Instance, ResultWarning
 from onolys_engine.models.volley import RoleTurn, Volley
 from onolys_engine.runner import step
@@ -51,20 +52,6 @@ from onolys_engine.text_limits import clip
 from onolys_engine.transcript import TranscriptTurn
 
 SYSTEM_MESSAGE = "Code the clinician volleys in the user message."
-
-
-def make_response_model(codes: list[str]) -> type[BaseModel]:
-    """Response model whose `code` enum is the MITI count ids (or null for uncoded)."""
-    code_type = Literal[tuple(codes)] | None  # type: ignore[valid-type]
-    utterance = create_model(
-        "Utterance", quote=(str, ...), code=(code_type, ...), rationale=(str, ...)
-    )
-    volley = create_model(
-        "VolleyCodes",
-        volley_id=(str, ...),
-        utterances=(list[utterance], ...),  # type: ignore[valid-type]
-    )
-    return create_model("CodeResponse", volleys=(list[volley], ...))  # type: ignore[valid-type]
 
 
 @dataclass(frozen=True)
@@ -92,7 +79,7 @@ def _prompt(state: State, prompt: str, fewshot: str) -> _Prompt:
         header.append(f"Change goal: {state.request.change_goal}")
     header.append("Quotes stay in the transcript's language; rationales are in English.")
     codes = [i["id"] for i in items_of(data, "count")]
-    return _Prompt([prefix, "\n".join(header)], make_response_model(codes))
+    return _Prompt([prefix, "\n".join(header)], make_code_response_model(codes))
 
 
 def _render_batch(turns: list[RoleTurn], batch: list[Volley], context_turns: int) -> dict:

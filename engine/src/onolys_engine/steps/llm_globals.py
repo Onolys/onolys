@@ -15,8 +15,6 @@ Token limits, timeouts, sampling and model choice belong to the route; the step 
 import json
 from typing import Any
 
-from pydantic import BaseModel, create_model
-
 from onolys_engine.constants import (
     GLOBALS_ROUNDS,
     INSUFFICIENT_EVIDENCE_CODE,
@@ -27,6 +25,7 @@ from onolys_engine.constants import (
 )
 from onolys_engine.errors import StepFailed
 from onolys_engine.llm import LLMBadOutput, Message, send_cached
+from onolys_engine.models.replies import make_globals_response_model
 from onolys_engine.models.result import Evidence, GlobalScore, ResultWarning
 from onolys_engine.runner import step
 from onolys_engine.scoring.locate import LOCATE_CFG, locate
@@ -44,20 +43,6 @@ from onolys_engine.steps.prompt import (
 from onolys_engine.text_limits import clip
 
 SYSTEM_MESSAGE = "Rate the globals for the span in the user message."
-
-
-def make_response_model(ids: list[str]) -> type[BaseModel]:
-    """Response model with one required entry per global id."""
-    cited = create_model("Cited", turn_id=(str, ...), quote=(str, ...))
-    one = create_model(
-        "GlobalRating",
-        score=(int, ...),
-        reason=(str, ...),
-        evidence=(list[cited], ...),  # type: ignore[valid-type]
-        poor_practice_cited=(list[cited], ...),  # type: ignore[valid-type]
-    )
-    holder = create_model("Globals", **{i: (one, ...) for i in ids})  # type: ignore[call-overload]
-    return create_model("GlobalsResponse", globals=(holder, ...))
 
 
 def _prompt_prefixes(state: State, prompt: str, fewshot: str) -> list[str]:
@@ -167,7 +152,7 @@ async def rate_globals(state: State, prompt: str, fewshot: str) -> State:
     ctx = state.ctx
     prefixes = _prompt_prefixes(state, prompt, fewshot)
     messages = [Message("system", SYSTEM_MESSAGE), Message("user", _user_message(state))]
-    response_model = make_response_model([i["id"] for i in items])
+    response_model = make_globals_response_model([i["id"] for i in items])
     for attempt in range(GLOBALS_ROUNDS):
         try:
             res = await send_cached(
