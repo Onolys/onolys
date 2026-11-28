@@ -62,3 +62,16 @@ export const RESUBSCRIBE_DELAYS_MS = [1_000, 2_000, 4_000, 8_000, 16_000];
 export const FALLBACK_POLL_MS = 5_000;
 /** Dashboard auto-refresh while any listed session is still moving. */
 export const DASHBOARD_POLL_MS = 10_000;
+
+/** Upload pre-check limits stay fresh for one hour. */
+export const UPLOAD_LIMITS_STALE_MS = 60 * 60 * 1000;
+export const UPLOAD_MAX_AUTO_RETRIES = 2;
+/** Wait before automatic upload retry n (0-based): 1 s, 2 s. */
+export const UPLOAD_RETRY_BACKOFF_MS = 1000;
+export const RATING_AUTOSAVE_RETRY_MS = 5000;
+export const INTERVIEW_RECONNECT_WINDOW_MS = 60_000;
+export const INTERVIEW_RETRY_DELAY_MS = 1000;
+export const INTERVIEW_END_WAIT_MS = 3000;
+export const QUERY_MAX_RETRIES = 1;
+export const QUERY_GC_TIME_MS = 2 * 60 * 1000;
+export const QUERY_STALE_TIME_MS = 0;

@@ -6,9 +6,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { Link, useParams } from "react-router";
-import { pageLoadError } from "../../app/pageLoadError";
 import { unwrap } from "../../api/client";
-import { describeError, isNotFoundError } from "../../api/errors";
+import { describeError, isNotFoundError, pageLoadError } from "../../api/errors";
 import type { Report } from "../../api/report";
 import { Button, H1, LINK, LINK_BTN, NOTE, PAGE, Notice } from "@onolys/common";
 import { useApiClient } from "../../api/useApiClient";

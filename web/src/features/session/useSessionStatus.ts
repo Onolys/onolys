@@ -6,7 +6,7 @@ import type { components } from "../../api/schema";
 import { getStatusListener, normalizeStatusDoc, type SessionStatusDoc } from "../../api/statusListener";
 import { useApiClient } from "../../api/useApiClient";
 import { FALLBACK_POLL_MS, RESUBSCRIBE_DELAYS_MS, STALE_NUDGE_AFTER_BY_STATE, STALE_NUDGE_EVERY_MS } from "../../constants";
-import { pageLoadError } from "../../app/pageLoadError";
+import { pageLoadError } from "../../api/errors";
 import { deriveProgress, isTimedState, isUploadState, type DerivedProgress } from "./progress";
 
 export type StatusView =

@@ -1,3 +1,4 @@
+import { authEnvironment } from "../config";
 import type { AuthService } from "@onolys/common/auth";
 import type { EmailApi } from "@onolys/common/auth/firebase";
 import { apiBaseUrl, createApiClient } from "../api/client";
@@ -20,7 +21,7 @@ export function createEmailApi(baseUrl: string = apiBaseUrl()): EmailApi {
  * Firebase from `VITE_FIREBASE_*`; set `VITE_FIREBASE_AUTH_EMULATOR_URL` (mock mode, local dev) to use the Auth emulator
  * instead. Firebase is loaded lazily.
  */
-export async function createAuthService(env: ImportMetaEnv = import.meta.env): Promise<AuthService> {
+export async function createAuthService(env: ImportMetaEnv = authEnvironment()): Promise<AuthService> {
   const { createFirebaseAuthService } = await import("@onolys/common/auth/firebase");
   return createFirebaseAuthService(
     {

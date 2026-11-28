@@ -1,3 +1,4 @@
+import { mocksEnabled } from "../../../config";
 import { FakeRelaySocket, type RelaySocket } from "./fakeRelay";
 
 /**
@@ -5,7 +6,7 @@ import { FakeRelaySocket, type RelaySocket } from "./fakeRelay";
  * dev:mock, PR previews, Storybook-style demos) get the in-page fake; everything else a real `WebSocket`.
  */
 export function createRelaySocket(url: string, opts: { fake?: boolean } = {}): RelaySocket {
-  const fake = opts.fake ?? import.meta.env.VITE_USE_MOCKS === "true";
+  const fake = opts.fake ?? mocksEnabled();
   const s: RelaySocket = fake ? new FakeRelaySocket(url) : new WebSocket(url);
   s.binaryType = "arraybuffer";
   return s;

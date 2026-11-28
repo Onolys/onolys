@@ -4,6 +4,7 @@
  * forced-refresh retry on 401 before signalling sign-out.
  */
 import createClient from "openapi-fetch";
+import { apiBaseUrlOverride } from "../config";
 import { WEB_VERSION } from "./buildInfo";
 import { parseErrorBody } from "./errors";
 import type { ApiPaths } from "./types";
@@ -12,7 +13,7 @@ export const DEFAULT_BASE_URL = "/v1";
 
 /** The API base URL as an absolute same-origin URL: `VITE_API_BASE_URL`, else `/v1`. */
 export function apiBaseUrl(): string {
-  return new URL(import.meta.env.VITE_API_BASE_URL ?? DEFAULT_BASE_URL, window.location.origin).href.replace(/\/$/, "");
+  return new URL(apiBaseUrlOverride() ?? DEFAULT_BASE_URL, window.location.origin).href.replace(/\/$/, "");
 }
 
 /** `forceRefresh` maps to Firebase `getIdToken(true)`; null = signed out. */

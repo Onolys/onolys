@@ -6,21 +6,13 @@ import { createFirestoreStatusListener } from "./api/firestoreListener";
 import { setStatusListener } from "./api/statusListener";
 import { createAuthService } from "./app/createAuthService";
 import { renderBootError } from "./app/bootError";
+import { enableMocking, firestoreConfig, mocksEnabled } from "./config";
 import "./styles/index.css";
 
-async function enableMocking(): Promise<void> {
-  if (import.meta.env.VITE_USE_MOCKS !== "true") return;
-  const { startMockWorker } = await import("./mocks/browser");
-  await startMockWorker();
-}
-
 function registerStatusListener(): void {
-  if (import.meta.env.VITE_USE_MOCKS === "true") return; // the mock worker registers the in-memory emitter
+  if (mocksEnabled()) return; // the mock worker registers the in-memory emitter
   setStatusListener(
-    createFirestoreStatusListener({
-      database: import.meta.env.VITE_FIRESTORE_DATABASE,
-      emulator: import.meta.env.VITE_FIRESTORE_EMULATOR,
-    }),
+    createFirestoreStatusListener(firestoreConfig()),
   );
 }
 

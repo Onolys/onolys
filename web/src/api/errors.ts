@@ -197,3 +197,8 @@ export function recoveryDetails(error: unknown, status?: number): { status?: num
   if (error instanceof ApiError) return { status: error.status, reference: error.requestId };
   return { status };
 }
+
+/** Opt in only for essential page reads. Background failures keep usable cached content. */
+export function pageLoadError(error: Error, query: { state: { data: unknown } }): boolean {
+  return query.state.data === undefined && (!(error instanceof ApiError) || error.status >= 500);
+}
