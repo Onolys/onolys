@@ -143,7 +143,7 @@ async def test_real_flow_reaches_report_ready_with_a_no_rating_report(make_env, 
         calls.append(output)
         return validate(output, schema)
 
-    monkeypatch.setattr("onolys_engine.evaluation.validate_output", record)
+    monkeypatch.setattr("onolys_engine.engine.validate_output", record)
     env = await make_env()
     sid = await env.to_awaiting_input()
     assert (await env.status(sid))["status"] == "awaiting_input"
@@ -238,7 +238,7 @@ async def test_real_invalid_lean_result_fails_once_with_safe_detail(make_env, mo
         calls.append(1)
         return validate_output({"private": "PHI-secret-output"}, schema)
 
-    monkeypatch.setattr("onolys_engine.evaluation.validate_output", invalid)
+    monkeypatch.setattr("onolys_engine.engine.validate_output", invalid)
     sid = await env.to_awaiting_input()
     await env.run(sid, valid_card())
     (run,) = env.repo.list_runs(env.uid, sid)

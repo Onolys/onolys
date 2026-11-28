@@ -6,7 +6,6 @@ requires-python = "==3.12.*"
 members = [
     "onolys-api",
     "onolys-engine",
-    "onolys-oneshot",
 ]
 
 [[package]]
@@ -1256,7 +1255,6 @@ dependencies = [
     { name = "google-genai" },
     { name = "jsonschema" },
     { name = "onolys-engine" },
-    { name = "onolys-oneshot" },
     { name = "pydantic" },
     { name = "pyyaml" },
     { name = "requests" },
@@ -1289,7 +1287,6 @@ requires-dist = [
     { name = "google-genai", specifier = ">=1.0" },
     { name = "jsonschema", specifier = ">=4" },
     { name = "onolys-engine", editable = "engine" },
-    { name = "onolys-oneshot", editable = "engines/oneshot" },
     { name = "pydantic", specifier = ">=2.7" },
     { name = "pyyaml", specifier = ">=6" },
     { name = "requests", specifier = ">=2.31" },
@@ -1345,31 +1342,6 @@ dev = [
     { name = "pytest", specifier = ">=8" },
     { name = "pytest-asyncio", specifier = ">=0.23" },
     { name = "pytest-cov", specifier = ">=5" },
-    { name = "ruff", specifier = ">=0.6" },
-]
-
-[[package]]
-name = "onolys-oneshot"
-version = "0.1.0"
-source = { editable = "engines/oneshot" }
-dependencies = [
-    { name = "onolys-engine" },
-]
-
-[package.dev-dependencies]
-dev = [
-    { name = "pytest" },
-    { name = "pytest-asyncio" },
-    { name = "ruff" },
-]
-
-[package.metadata]
-requires-dist = [{ name = "onolys-engine", editable = "engine" }]
-
-[package.metadata.requires-dev]
-dev = [
-    { name = "pytest", specifier = ">=8" },
-    { name = "pytest-asyncio", specifier = ">=0.23" },
     { name = "ruff", specifier = ">=0.6" },
 ]
 

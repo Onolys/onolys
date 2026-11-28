@@ -1,55 +1,93 @@
-import inspect
+"""`Engine` on toy evaluation folders: loading, checks, running, output validation."""
+
+import json
 
 import pytest
 
-from onolys_engine.context import RunContext
-from onolys_engine.engine import Engine, EngineResult, RunInfo, RunUsage
+from onolys_engine import Engine, OutputInvalid
+from onolys_engine.errors import ConfigError, InputError, InvalidCodedSpan
+from onolys_engine.request import CodedSpan, RunOptions, RunRequest
+from onolys_engine.runner import step
 from onolys_engine.transcript_v1 import TranscriptV1
 
-
-class StubEngine(Engine):
-    name = "stub"
-    version = "1"
-
-    async def run(self, ctx, transcript, params, progress_cb=None):
-        if progress_cb:
-            progress_cb("output", "done")
-        return EngineResult(output={"feedback": ctx.feedback}, run_info=RunInfo())
-
-    def output_schema(self):
-        return {"type": "object"}
+TRANSCRIPT = TranscriptV1.model_validate({"turns": [{"id": "t1", "speaker": "a", "text": "hi"}]})
+SCHEMA = {"type": "object", "required": ["answer"], "properties": {"answer": {"type": "integer"}}}
+seen_feedback: list = []
 
 
-def test_engine_requires_both_abstract_methods():
-    assert inspect.iscoroutinefunction(Engine.run)
-    assert Engine.__abstractmethods__ == {"run", "output_schema"}
-    with pytest.raises(TypeError):
-        Engine()
+@step("toy.check_span")
+def check_span(state):
+    if state.request.coded_span is not None:
+        raise InvalidCodedSpan("invalid_coded_span: toy")
+    return state
 
 
-def test_engine_defaults():
-    assert StubEngine().accepts_feedback is False
+@step("checks.toy_span", early=True)
+def checks_toy_span(state):
+    return check_span(state)
 
 
-def test_result_preserves_artifacts_and_engine_specific_run_info():
-    artifacts = object()
-    usage = RunUsage(input_tokens=4, output_tokens=5, calls=1, cache_read_tokens=2)
-    info = RunInfo(usage=usage, engine="stub", provenance={"version": "1"})
-    result = EngineResult(output={"ok": True}, artifacts=artifacts, run_info=info)
-    assert result.artifacts is artifacts
-    assert result.run_info.model_dump()["provenance"] == {"version": "1"}
-    assert result.run_info.usage.cost_usd is None
-    assert result.run_info.usage.model_dump()["cache_read_tokens"] == 2
-    assert RunInfo().usage is None
-    assert EngineResult(output={}, run_info=RunInfo()).artifacts is None
+@step("toy.report", writes={"report"})
+def report(state, answers):
+    seen_feedback.append(state.ctx.feedback)
+    state.report = {"answer": answers.pop(0)}
+    return state
 
 
-@pytest.mark.asyncio
-async def test_feedback_reaches_engine_without_changing_the_call_contract():
-    ctx = RunContext(llm=None, metrics=None, request_id="stub")
-    assert ctx.feedback is None
-    ctx.feedback = "Correct the output schema."
-    events = []
-    result = await StubEngine().run(ctx, TranscriptV1(turns=[]), {}, lambda *event: events.append(event))
-    assert result.output == {"feedback": "Correct the output schema."}
-    assert events == [("output", "done")]
+def evaluation(tmp_path, answers, retry=0):
+    (tmp_path / "pipeline.yaml").write_text(
+        f"output_retry: {retry}\n"
+        "output_schema: schema.json\n"
+        "steps:\n"
+        "  - use: checks.toy_span\n"
+        "  - use: toy.report\n"
+        f"    with: {{answers: {json.dumps(answers)}}}\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "schema.json").write_text(json.dumps(SCHEMA), encoding="utf-8")
+    return tmp_path
+
+
+def test_unknown_evaluation_fails_at_load():
+    with pytest.raises(InputError, match="unknown evaluation 'nope'"):
+        Engine.load("nope")
+
+
+def test_evaluations_lists_packaged_names():
+    assert Engine.evaluations() == sorted(Engine.evaluations())
+
+
+def test_protocol_missing_raises_config_error(tmp_path):
+    engine = Engine.load(evaluation(tmp_path, [1]))
+    with pytest.raises(ConfigError):
+        engine.protocol()
+    assert engine.output_schema() == SCHEMA
+
+
+def test_check_input_runs_check_steps(tmp_path):
+    engine = Engine.load(evaluation(tmp_path, [1]))
+    engine.check_input(TRANSCRIPT, None)
+    with pytest.raises(InvalidCodedSpan):
+        engine.check_input(TRANSCRIPT, CodedSpan(start_turn=0, end_turn=1))
+
+
+async def test_run_returns_report_as_output(tmp_path):
+    engine = Engine.load(evaluation(tmp_path, [7]))
+    result = await engine.run(RunRequest(transcript=TRANSCRIPT))
+    assert result.output == {"answer": 7}
+
+
+async def test_invalid_output_is_retried_once_with_feedback(tmp_path):
+    seen_feedback.clear()
+    engine = Engine.load(evaluation(tmp_path, ["bad", 3], retry=1))
+    # the answers list lives in the parsed pipeline, so attempt 2 takes the next answer
+    result = await engine.run(RunRequest(transcript=TRANSCRIPT))
+    assert result.output == {"answer": 3}
+    assert seen_feedback[0] is None and "did not match the schema" in seen_feedback[1]
+
+
+async def test_invalid_output_without_retry_raises(tmp_path):
+    engine = Engine.load(evaluation(tmp_path, ["bad"]))
+    with pytest.raises(OutputInvalid) as info:
+        await engine.run(RunRequest(transcript=TRANSCRIPT), RunOptions(request_id="r"))
+    assert info.value.attempts == 1

@@ -1,6 +1,6 @@
 import pytest
 
-from onolys_oneshot.engine import limit_tips
+from onolys_engine.steps.oneshot import limit_tips
 
 pytestmark = pytest.mark.unit
 

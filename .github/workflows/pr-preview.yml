@@ -39,7 +39,6 @@ on:
       - api/**
       - web/**
       - engine/**
-      - engines/**
       - infra/**
       - config/**
       - pyproject.toml

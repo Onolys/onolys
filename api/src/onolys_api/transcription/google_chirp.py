@@ -10,7 +10,7 @@ import json
 from datetime import timedelta
 from typing import Any, Protocol
 
-from onolys_engine import InputError, OnolysError
+from onolys_engine import EngineError, InputError
 
 from onolys_api.transcription import AudioRef, SttParams, SttRun, Word
 from onolys_api.transcription.base import BaseSttAdapter
@@ -21,7 +21,7 @@ GLOBAL_ENDPOINT = "speech.googleapis.com"
 _MS = timedelta(milliseconds=1)
 
 
-class SttProviderError(OnolysError):
+class SttProviderError(EngineError):
     """The provider reported a failed STT operation."""
 
 
@@ -85,7 +85,7 @@ class _SdkBackend:
             from google.api_core.client_options import ClientOptions
             from google.cloud.speech_v2 import SpeechClient
         except ImportError as e:  # pragma: no cover - depends on the extra
-            raise OnolysError(
+            raise EngineError(
                 "google-cloud-speech is not installed"
             ) from e
         return SpeechClient(client_options=ClientOptions(api_endpoint=endpoint))

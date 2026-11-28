@@ -1,5 +1,4 @@
-"""The evaluation engines the API serves: the pipeline `miti` engine, and (eval only) the one-shot
-variants."""
+"""The MITI evaluation and eval-only one-shot evaluation the API serves."""
 
 import os
 from collections.abc import Mapping
@@ -16,7 +15,6 @@ from onolys_engine import (
     models_path,
     resolve_preset,
 )
-from onolys_oneshot import OneshotEngine, config_names
 
 from onolys_api.config import Settings
 
@@ -29,20 +27,17 @@ def miti_engine() -> Engine:
     return Engine.load(MITI)
 
 
-def resolve_oneshot(settings: Settings, engine_id: str) -> OneshotEngine:
-    """`oneshot:<variant>` -> a variant-bound one-shot engine, eval only.
-
-    Anything else, or a one-shot id while `eval_mode` is off, is an `InputError`."""
-    kind, _, variant = engine_id.partition(":")
-    if kind == "oneshot" and settings.eval_mode and variant in config_names():
-        return OneshotEngine(config=variant)
+def resolve_oneshot(settings: Settings, engine_id: str) -> Engine:
+    """Load the one-shot evaluation only for eval callers."""
+    if settings.eval_mode and engine_id == "oneshot-single":
+        return Engine.load(engine_id)
     raise InputError("Unknown eval engine.")
 
 
 def engine_version(settings: Settings, engine_id: str) -> str:
-    if engine_id == MITI:
-        return version("onolys-engine")
-    return resolve_oneshot(settings, engine_id).version
+    if engine_id != MITI:
+        resolve_oneshot(settings, engine_id)
+    return version("onolys-engine")
 
 
 def override_routes(settings: Settings, base: dict, override: Mapping[str, Any]) -> dict:

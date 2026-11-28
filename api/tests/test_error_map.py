@@ -18,6 +18,7 @@ from google.api_core.exceptions import (
 from onolys_engine import (
     AllRunsFailed,
     ConfigError,
+    EngineError,
     FixtureMiss,
     InputError,
     InvalidCodedSpan,
@@ -26,7 +27,6 @@ from onolys_engine import (
     LLMRateLimited,
     LLMTimeout,
     LLMUnavailable,
-    OnolysError,
     SessionTooLong,
     StepFailed,
 )
@@ -69,7 +69,7 @@ CASES = [
     ("step_failed", lambda: StepFailed(SECRET), "run", 1, "internal_error", False),
     ("all_runs_failed", lambda: AllRunsFailed(SECRET), "run", 1, "internal_error", False),
     ("unknown", lambda: ValueError(SECRET), "run", 1, "internal_error", False),
-    ("onolys_base", lambda: OnolysError(SECRET), "run", 1, "internal_error", False),
+    ("onolys_base", lambda: EngineError(SECRET), "run", 1, "internal_error", False),
     ("adapter_upstream", lambda: AdapterError(UPSTREAM), "run", 1, UPSTREAM, True),
     ("adapter_code", lambda: AdapterError("code_failed"), "run", 1, "internal_error", False),
     ("run_google_transient", lambda: ServiceUnavailable(SECRET), "run", 1, UPSTREAM, True),
@@ -122,7 +122,7 @@ CASES += [
      lambda: _chained(AllRunsFailed(SECRET), FixtureMiss(SECRET)), "run", 1,
      "internal_error", False),
     ("all_runs_from_onolys_base",
-     lambda: _chained(AllRunsFailed(SECRET), OnolysError(SECRET)), "run", 1,
+     lambda: _chained(AllRunsFailed(SECRET), EngineError(SECRET)), "run", 1,
      "internal_error", False),
     ("all_runs_context_llm",
      lambda: _context_only(AllRunsFailed(SECRET), LLMUnavailable(SECRET)), "run", 1, UPSTREAM, True),

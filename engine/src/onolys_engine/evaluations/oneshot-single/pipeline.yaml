@@ -1,0 +1,11 @@
+output_schema: schemas/schema.json
+output_retry: 1
+steps:
+  - use: prepare.select_span
+  - use: checks.duration_max
+    with: {minutes: 25, severity: error}
+  - use: checks.portion_words
+    with: {max: 6000}
+  - use: llm.oneshot
+    with: {instructions: prompts/instructions.md, schema: schemas/schema.json, max_tokens: 64000}
+  - use: tips.limit

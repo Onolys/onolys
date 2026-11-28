@@ -14,7 +14,7 @@ no model or provider: routes come from the run's preset (`resolve_preset`, unkno
 `InputError`).
 It forwards the caller span and seed, without a pack or rating card.
 
-An unknown provider raises core `ConfigError` (an `OnolysError`): `error_map.to_public` maps it
+An unknown provider raises core `ConfigError` (an `EngineError`): `error_map.to_public` maps it
 to `internal_error`, not retryable, and the worker logs the class, never the message.
 """
 
@@ -37,7 +37,6 @@ from onolys_engine import (
     SttRun,
     Transcript,
     resolve_preset,
-    run_validated,
 )
 
 from onolys_api.adapters.base import AdapterError, AuthAccount, EvaluationOutput, ProgressCb
@@ -115,10 +114,6 @@ class RealVoice:
 
 
 RUN_DEADLINE_S = 8 * 60  # the whole evaluation; a shorter ctx.deadline (task budget) wins
-_ENGINE_PARAMS = (
-    "change_goal", "seed", "language", "n_runs", "preset", "code_version", "stt_run", "coded_span",
-    "config",
-)
 
 
 def _llm_from_routes(routes: dict) -> Any:
@@ -126,8 +121,7 @@ def _llm_from_routes(routes: dict) -> Any:
 
 
 class RealEvaluation:
-    """Implements `adapters.base.Evaluation`: `Engine.run` for MITI, `run_validated` for the
-    eval-only one-shot engines."""
+    """Run a loaded evaluation through the engine's typed public entry point."""
 
     # Trusted adapter contract: the job must not validate this result a second time.
     validates_output = True
@@ -164,55 +158,33 @@ class RealEvaluation:
         if ctx.metrics is None:
             ctx.metrics = MetricsCollector()
         llm = self._llm_factory(routes)
-        if oneshot is not None:
-            out = await self._run_oneshot(
-                oneshot, engine_id, llm, ctx, deadline, transcript, speaker_map, params,
-                progress_cb,
-            )
-        else:
-            request = RunRequest(
-                transcript=transcript,
-                speaker_map=dict(speaker_map),
-                change_goal=params.get("change_goal"),
-                language=params.get("language"),
-                coded_span=(
-                    CodedSpan.model_validate(params["coded_span"])
-                    if params.get("coded_span") else None
-                ),
-                n_runs=params.get("n_runs") or 1,
-                seed=params.get("seed"),
-                preset=params.get("preset"),
-                code_version=params.get("code_version"),
-                stt_run=SttRun.model_validate(params["stt_run"]) if params.get("stt_run") else None,
-            )
-            out = await miti_engine().run(
-                request,
-                RunOptions(
-                    llm=llm, metrics=ctx.metrics, progress=progress_cb, deadline=deadline,
-                    request_id=ctx.request_id,
-                ),
-            )
+        request = RunRequest(
+            transcript=transcript,
+            speaker_map=dict(speaker_map),
+            change_goal=params.get("change_goal"),
+            language=params.get("language"),
+            coded_span=(
+                CodedSpan.model_validate(params["coded_span"])
+                if params.get("coded_span") else None
+            ),
+            n_runs=params.get("n_runs") or 1,
+            seed=params.get("seed"),
+            preset=params.get("preset"),
+            code_version=params.get("code_version"),
+            stt_run=SttRun.model_validate(params["stt_run"]) if params.get("stt_run") else None,
+        )
+        out = await (oneshot or miti_engine()).run(
+            request,
+            RunOptions(
+                llm=llm, metrics=ctx.metrics, progress=progress_cb, deadline=deadline,
+                request_id=ctx.request_id,
+            ),
+        )
         payload = out.model_dump(mode="json")
         return EvaluationOutput(
             report=payload["output"], artifacts=payload["artifacts"] or {},
             run_info=payload["run_info"],
         )
-
-    @staticmethod
-    async def _run_oneshot(
-        engine, engine_id, llm, ctx, deadline, transcript, speaker_map, params, progress_cb
-    ):
-        rctx = RunContext(
-            llm=llm, metrics=ctx.metrics, request_id=ctx.request_id, deadline=deadline
-        )
-        engine_params = {
-            k: params.get(k)
-            for k in _ENGINE_PARAMS
-            if k not in ("stt_run", "config") or k in params
-        }
-        engine_params["config"] = engine_id.split(":", 1)[1]
-        engine_params["speaker_map"] = dict(speaker_map)
-        return await run_validated(engine, rctx, transcript, engine_params, progress_cb)
 
 
 class UnconfiguredEmailSender:

@@ -12,9 +12,9 @@ from pathlib import Path
 
 import yaml
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 ENGINE = ROOT / "engine/src/onolys_engine"
-OUTPUT = ROOT / "engines/oneshot/src/onolys_oneshot/configs/miti/schema.json"
+OUTPUT = ROOT / "engine/src/onolys_engine/evaluations/oneshot-single/schemas/schema.json"
 
 
 def _object(properties: dict) -> dict:
@@ -62,7 +62,7 @@ def main() -> None:
     rendered = json.dumps(generate_schema(), indent=2, ensure_ascii=False) + "\n"
     if args.check:
         if not OUTPUT.is_file() or OUTPUT.read_text(encoding="utf-8") != rendered:
-            parser.exit(1, "MITI one-shot schema drift; run scripts/gen_miti_schema.py\n")
+            parser.exit(1, "MITI one-shot schema drift; run engine/tools/gen_schemas.py\n")
     else:
         OUTPUT.write_text(rendered, encoding="utf-8")
 

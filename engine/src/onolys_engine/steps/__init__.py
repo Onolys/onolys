@@ -6,6 +6,7 @@ from . import (  # noqa: F401 - imported for registration
     llm_code,
     llm_globals,
     llm_tips,
+    oneshot,
     prepare,
     report,
     score,

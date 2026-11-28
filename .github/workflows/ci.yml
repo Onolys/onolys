@@ -42,13 +42,10 @@ jobs:
             py_shared: &py_shared
               - 'pyproject.toml'
               - 'uv.lock'
-            # engines/** (one-shot) stays here until its code is ported into engine/.
             engine: &engine
               - *ci_shared
               - *py_shared
               - 'engine/**'
-              - 'engines/**'
-              - 'scripts/gen_miti_schema.py'
               - 'config/**'
             api: &api
               - *engine
@@ -92,8 +89,7 @@ jobs:
       - name: actionlint (workflows)
         run: bash <(curl -sSfL https://raw.githubusercontent.com/rhysd/actionlint/v1.7.7/scripts/download-actionlint.bash) 1.7.7 && ./actionlint -color
 
-  # One job for the engine package and, until it is ported into it, one-shot.
-  # Separate pytest runs: each package keeps its own pytest config (asyncio mode, markers).
+  # One job covers both evaluations in the engine package.
   engine:
     needs: changes
     if: needs.changes.outputs.engine == 'true'
@@ -109,15 +105,12 @@ jobs:
         with:
           enable-cache: true
           cache-dependency-glob: uv.lock
-      - run: uv sync --frozen --package onolys-engine --package onolys-oneshot
+      - run: uv sync --frozen --package onolys-engine
       - name: ruff
         run: |
           uv run --no-sync --package onolys-engine ruff check engine
-          uv run --no-sync --package onolys-oneshot ruff check engines/oneshot
       - name: engine tests
         run: uv run --no-sync --package onolys-engine pytest engine -m "not live"
-      - name: one-shot tests (recorded goldens)
-        run: uv run --no-sync --package onolys-oneshot pytest engines/oneshot -m "not live"
 
   # api is split so the critical path is max(api-unit, api-emulator) + api-coverage (~30s), not their sum.
   # Selection: conftest.py adds the `firestore` marker to every test that needs the emulator

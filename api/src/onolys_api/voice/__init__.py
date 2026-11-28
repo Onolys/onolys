@@ -8,14 +8,14 @@ from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from typing import Protocol
 
-from onolys_engine import OnolysError
+from onolys_engine import EngineError
 from pydantic import BaseModel
 
 INPUT_SAMPLE_RATE = 16_000  # PCM16 mono, little-endian, from the client
 OUTPUT_SAMPLE_RATE = 24_000  # PCM16 mono, little-endian, to the client
 
 
-class VoiceProviderError(OnolysError):
+class VoiceProviderError(EngineError):
     """The upstream voice provider failed (connect, send, auth). Carries no prompt text."""
 
 

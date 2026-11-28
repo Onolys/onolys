@@ -8,7 +8,7 @@ per-stage adapters. Fake implementations live in `fake.py`; real ones live in `r
 from dataclasses import dataclass
 from typing import Any, Protocol
 
-from onolys_engine import OnolysError, ProgressCb, RunContext, Stage, StageStatus, Transcript
+from onolys_engine import EngineError, ProgressCb, RunContext, Stage, StageStatus, Transcript
 from pydantic import BaseModel, Field
 
 from onolys_api.transcription import AudioRef, SttCompletion, SttParams
@@ -29,7 +29,7 @@ __all__ = [
 ]
 
 
-class AdapterError(OnolysError):
+class AdapterError(EngineError):
     """An engine call failed. `code` is a stable machine code; the caller maps it to a public
     error code (the real mapping is in `error_map.py`). Never carries transcript or rating text."""
 
@@ -59,7 +59,7 @@ class Stt(Protocol):
 
 class Evaluation(Protocol):
     """Evaluation seam. Trusted implementations may declare class-level
-    ``validates_output = True`` only when their public run uses run_validated;
+    ``validates_output = True`` only when their public run validates engine output;
     the job bridges all other implementations through the shared wrapper.
     """
 

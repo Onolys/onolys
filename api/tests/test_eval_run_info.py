@@ -19,7 +19,7 @@ INFO = dict(
     eval_run_id="e1",
     combo_key="miti|openai|gpt|low|high",
     repeat=0,
-    engine="oneshot:miti",
+    engine="oneshot-single",
     route_override={"provider": "openai", "model": "gpt", "tier": "low", "effort": "high"},
     resolved_route={"litellm_id": "openai/gpt", "effort": "high", "max_output_tokens": 100,
                     "context_tokens": 1000, "supports_temperature": False,
@@ -38,7 +38,7 @@ def test_run_with_eval_round_trips():
     run = RunDoc(**BASE, eval=EvalRunInfo(**INFO))
     back = RunDoc(**run.to_store())
     assert back.eval == run.eval
-    assert back.eval.engine == "oneshot:miti"
+    assert back.eval.engine == "oneshot-single"
 
 
 def test_miti_engine_without_override():

@@ -7,7 +7,7 @@
 text. Codes are existing public codes (`onolys_api.errors.ERROR_CODES`); the user-facing text is
 `PUBLIC_MESSAGES[code]`, fixed text, never the exception message. Engine failures
 (`AllRunsFailed`, `CodePassFailed`, `GlobalsPassFailed`) are matched by the `code` attribute they
-inherit from `OnolysError`.
+inherit from `EngineError`.
 `stage="stt"` is the transcription path; a transient provider error stays `upstream_unavailable`
 on every attempt (the file is not at fault).
 """
@@ -15,7 +15,7 @@ on every attempt (the file is not at fault).
 from typing import Literal, NamedTuple
 
 from google.api_core import exceptions as gexc
-from onolys_engine import InputError, LLMError, OnolysError, OutputInvalid, is_transient
+from onolys_engine import EngineError, InputError, LLMError, OutputInvalid, is_transient
 
 from onolys_api.transcription.google_chirp import SttProviderError
 
@@ -141,7 +141,7 @@ def classify(exc: BaseException, stage: Stage = "run") -> Failure:
         return _classify_llm(exc)
     if isinstance(exc, TimeoutError):
         return _failure(DEADLINE)
-    if isinstance(exc, OnolysError):
+    if isinstance(exc, EngineError):
         # an engine that wrapped a provider failure (AllRunsFailed from LLMUnavailable)
         # keeps it as `__cause__`/`__context__`: classify it like the direct LLM error
         cause = _llm_cause(exc)

@@ -340,7 +340,7 @@ class EvalRunInfo(BaseModel):
     eval_run_id: str
     combo_key: str
     repeat: int
-    engine: str  # "miti" or "oneshot:<variant>"
+    engine: str  # "miti" or "oneshot-single"
     route_override: dict[str, Any] | None = None  # {provider, model, tier, effort}
     resolved_route: dict[str, Any]  # snapshot: litellm_id, effort, token limits, caching_mode, ...
     engine_version: str

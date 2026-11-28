@@ -57,6 +57,7 @@ class State:
     tips: Any = None
     tip_warnings: list = field(default_factory=list)  # report-level warnings from the tips
     report: dict = field(default_factory=dict)
+    run_info: dict = field(default_factory=dict)
     artifacts: dict = field(default_factory=dict)
     warnings: list[ResultWarning] = field(default_factory=list)  # append-only
 

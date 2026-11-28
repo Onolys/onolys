@@ -1,55 +1,99 @@
-"""The names the API and tests import, always as `from onolys_engine import ...`.
+"""The engine's caller-facing names; import them from `onolys_engine`."""
 
-`Engine` here is the pipeline engine (`load`, `run`, ...). The package `__init__` still exports
-the older engine base class under the same name until one-shot is ported.
-"""
-
-from .engine import EngineResult
+from .config import locate_config_file
+from .context import RunContext
 from .errors import (
     AllRunsFailed,
     ConfigError,
+    EngineError,
     InputError,
     InvalidCodedSpan,
-    OnolysError,
+    OutputInvalid,
     RunAborted,
     SessionTooLong,
     StepFailed,
 )
-from .evaluation import Engine
-from .llm import FixtureClient, LLMClient, make_client
-from .llm.errors import LLMError, LLMRateLimited, LLMTimeout, LLMUnavailable, is_transient
+from .llm import (
+    FixtureClient,
+    LiteLLMClient,
+    LLMBadOutput,
+    LLMClient,
+    LLMConfig,
+    LLMRequest,
+    Message,
+    MetricsCollector,
+    Usage,
+    make_client,
+)
+from .llm.errors import (
+    FixtureMiss,
+    LLMError,
+    LLMRateLimited,
+    LLMTimeout,
+    LLMUnavailable,
+    is_transient,
+)
+from .llm.models import EFFORTS, load_models, models_path
+from .llm.quiet import LITELLM_LOGGERS, quiet_litellm
+from .llm.routes import (
+    DEFAULT_PRESET_ENV,
+    Route,
+    RouteRegistry,
+    allowed_presets,
+    combo_routes,
+    default_preset_name,
+    load_registry,
+    resolve_preset,
+)
+from .models.engine import EngineResult, RunInfo, RunUsage
 from .models.report_base import Tip
 from .models.result import CodedSpan
 from .models.run_info import SttRun
 from .presets import PresetInfo, list_presets
 from .request import ProgressCb, ProtocolInfo, RunOptions, RunRequest, Stage, StageStatus
-from .safe_log import LOG_FIELDS
+from .safe_log import LOG_FIELDS, PROVIDER_ERROR_MAX_CHARS, log_event
+from .spans import apply_coded_span
 from .transcript import Transcript, TranscriptTurn
-from .validated_run import OutputInvalid
+from .validate import ValidationIssue, validate_output
 
 __all__ = [
     "AllRunsFailed",
     "CodedSpan",
     "ConfigError",
-    "Engine",
+    "DEFAULT_PRESET_ENV",
+    "EFFORTS",
     "EngineResult",
     "FixtureClient",
+    "FixtureMiss",
     "InputError",
     "InvalidCodedSpan",
+    "LITELLM_LOGGERS",
+    "LLMBadOutput",
     "LLMClient",
+    "LLMConfig",
     "LLMError",
     "LLMRateLimited",
+    "LLMRequest",
     "LLMTimeout",
     "LLMUnavailable",
     "LOG_FIELDS",
-    "OnolysError",
+    "LiteLLMClient",
+    "Message",
+    "MetricsCollector",
+    "EngineError",
     "OutputInvalid",
+    "PROVIDER_ERROR_MAX_CHARS",
     "PresetInfo",
     "ProgressCb",
     "ProtocolInfo",
+    "Route",
+    "RouteRegistry",
     "RunAborted",
+    "RunContext",
+    "RunInfo",
     "RunOptions",
     "RunRequest",
+    "RunUsage",
     "SessionTooLong",
     "Stage",
     "StageStatus",
@@ -58,7 +102,21 @@ __all__ = [
     "Tip",
     "Transcript",
     "TranscriptTurn",
+    "Usage",
+    "ValidationIssue",
+    "allowed_presets",
+    "apply_coded_span",
+    "combo_routes",
+    "default_preset_name",
     "is_transient",
     "list_presets",
+    "load_models",
+    "load_registry",
+    "locate_config_file",
+    "log_event",
     "make_client",
+    "models_path",
+    "quiet_litellm",
+    "resolve_preset",
+    "validate_output",
 ]

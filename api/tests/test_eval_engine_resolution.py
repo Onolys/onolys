@@ -5,7 +5,6 @@ from pathlib import Path
 
 import pytest
 from onolys_engine import Engine, EngineResult, InputError, RunContext, RunInfo, Transcript
-from onolys_oneshot.engine import OneshotEngine
 
 from onolys_api.adapters.real import RealEvaluation
 from onolys_api.config import Settings
@@ -66,12 +65,12 @@ def test_engine_version_of_miti_is_the_engine_package_version():
 
 
 def test_resolve_engine_oneshot_only_in_eval_mode():
-    assert isinstance(resolve_oneshot(Settings(eval_mode=True), "oneshot:miti"), OneshotEngine)
+    assert isinstance(resolve_oneshot(Settings(eval_mode=True), "oneshot-single"), Engine)
     with pytest.raises(InputError):
-        resolve_oneshot(Settings(eval_mode=False), "oneshot:miti")
+        resolve_oneshot(Settings(eval_mode=False), "oneshot-single")
 
 
-@pytest.mark.parametrize("bad", ["nope", "oneshot:nope", "oneshot:", "miti:x"])
+@pytest.mark.parametrize("bad", ["nope", "oneshot:miti", "oneshot-raw", "oneshot:nope", "oneshot:", "miti:x"])
 def test_resolve_engine_unknown(bad):
     with pytest.raises(InputError):
         resolve_oneshot(Settings(eval_mode=True), bad)
@@ -91,7 +90,7 @@ async def test_override_changes_routes_in_eval_mode(miti):
 async def test_override_and_engine_ignored_when_eval_mode_off(miti):
     seen, engine = [], miti
     await evaluation(engine, False, seen).run(
-        ctx(), tr(), {}, {**PARAMS, "route_override": OVERRIDE, "engine": "oneshot:miti"}
+        ctx(), tr(), {}, {**PARAMS, "route_override": OVERRIDE, "engine": "oneshot-single"}
     )
     assert all(r.litellm_id != "anthropic/claude-sonnet-5-5" for r in seen[0].values())
     assert len(engine.calls) == 1  # prod engine, not oneshot
@@ -117,30 +116,21 @@ async def test_unknown_engine_is_input_error(miti):
         )
 
 
-async def test_oneshot_miti_stores_report_and_gets_config():
-    s = Settings(eval_mode=True)
-    ev = RealEvaluation(s, llm_factory=lambda r: "llm")
+async def test_oneshot_single_uses_typed_request_and_stores_report(monkeypatch):
     seen = {}
 
-    async def fake_run(self, ctx, transcript, params, progress_cb=None):
-        seen.update(params)
+    async def run(engine, request, options):
+        seen.update(evaluation=engine.folder.name, request=request, options=options)
         return EngineResult(output={"ok": 1}, artifacts={}, run_info=RunInfo())
 
-    import onolys_oneshot.engine as oe
-    orig, oe.OneshotEngine.run = oe.OneshotEngine.run, fake_run
-    try:
-        async def passthrough(engine, rctx, transcript, params, cb):
-            return await engine.run(rctx, transcript, params, cb)
-        import onolys_api.adapters.real as real
-        orig_rv, real.run_validated = real.run_validated, passthrough
-        try:
-            out = await ev.run(ctx(), tr(), {}, {**PARAMS, "engine": "oneshot:miti"})
-        finally:
-            real.run_validated = orig_rv
-    finally:
-        oe.OneshotEngine.run = orig
+    monkeypatch.setattr(Engine, "run", run)
+    ev = RealEvaluation(Settings(eval_mode=True), llm_factory=lambda routes: "llm")
+    out = await ev.run(ctx(), tr(), {}, {**PARAMS, "engine": "oneshot-single"})
     assert out.report == {"ok": 1}
-    assert seen["config"] == "miti"
+    assert seen["evaluation"] == "oneshot-single"
+    assert seen["request"].change_goal == PARAMS["change_goal"]
+    assert "config" not in seen["request"].model_dump()
+    assert seen["options"].llm == "llm"
 
 
 @pytest.mark.parametrize("tier,effort", [
@@ -164,3 +154,21 @@ async def test_openai_eval_override_reaches_real_engine_factory(tier, effort, mi
     snapshot, _ = eval_snapshot(Settings(eval_mode=True), "default", "miti", override)
     assert snapshot["litellm_id"] == f"openai/{tier}" and snapshot["effort"] == effort
     assert snapshot["context_tokens"] == 1050000
+
+
+async def test_oneshot_single_runs_with_the_shared_pipeline():
+    from onolys_engine import FixtureClient
+
+    schema = Engine.load("oneshot-single").output_schema()
+    reply = {
+        "counts": dict.fromkeys(schema["properties"]["counts"]["properties"], 0),
+        "globals": dict.fromkeys(schema["properties"]["globals"]["properties"], 3),
+        "tips": [],
+    }
+    client = FixtureClient(replies=lambda request: reply)
+    ev = RealEvaluation(Settings(eval_mode=True), llm_factory=lambda routes: client)
+    result = await ev.run(ctx(), tr(), {}, {**PARAMS, "engine": "oneshot-single"})
+    assert result.report == reply
+    assert result.run_info["engine"] == "oneshot-single"
+    assert "config" not in result.run_info
+    assert result.run_info["usage"]["calls"] == 1

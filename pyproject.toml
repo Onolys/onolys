@@ -1,4 +1,4 @@
 # Virtual workspace root (no [project]).
-# Members: engine, engines/oneshot, api.
+# Members: engine, api.
 [tool.uv.workspace]
-members = ["engine", "engines/*", "api"]
+members = ["engine", "api"]

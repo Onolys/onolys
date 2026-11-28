@@ -185,7 +185,7 @@ async def test_full_stub_flow_reaches_report_ready_with_progress_table(env, monk
         calls.append(output)
         return validate(output, schema)
 
-    monkeypatch.setattr("onolys_engine.evaluation.validate_output", record)
+    monkeypatch.setattr("onolys_engine.engine.validate_output", record)
     monkeypatch.setattr("onolys_api.adapters.validated.validate_output", record)
     sid = await env.start()
     s = env.repo.get_session(env.uid, sid)
