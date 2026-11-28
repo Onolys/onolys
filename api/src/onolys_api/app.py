@@ -39,7 +39,6 @@ from onolys_api.jobs.alive import ensure_active
 from onolys_api.jobs.delete import make_delete_handler
 from onolys_api.jobs.first_run import maybe_start_first_run
 from onolys_api.jobs.interview_sweep import make_interview_sweep_handler
-from onolys_api.jobs.machine import advance
 from onolys_api.jobs.queue import build_queue
 from onolys_api.jobs.run import make_run_handler
 from onolys_api.jobs.worker import HandlerSpec, TaskRunner
@@ -60,6 +59,7 @@ from onolys_api.routes import tasks as task_routes
 from onolys_api.routes import transcript as transcript_routes
 from onolys_api.routes import upload_limits as upload_limits_routes
 from onolys_api.routes import usage as usage_routes
+from onolys_api.sessions.state import advance
 from onolys_api.storage.base import BlobStore
 from onolys_api.storage.local import LOCAL_BLOB_ROUTE, LocalBlobStore
 from onolys_api.storage.local_routes import make_local_blob_router

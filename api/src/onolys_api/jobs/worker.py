@@ -8,7 +8,7 @@ Per delivery: claim the step/run record (lease = deadline + 60 s), run the handl
   X-CloudTasks-TaskRetryCount only for tasks without a claim) release the claim and answer 503 so
   Cloud Tasks retries; on the last attempt record `failed` and answer 2xx.
 Duplicate deliveries find `done`/`failed` and do nothing; a live lease always answers 503 (a dropped
-task is recovered by the stale check on read and by the server sweep, `jobs/stale.py`).
+task is recovered by the stale check on read and by the server sweep, `sessions/sweep.py`).
 Every session transition goes through `advance`, which mirrors session_status.
 Logs carry codes and ids only, never text.
 """
@@ -23,16 +23,15 @@ from onolys_engine import RunAborted
 
 from onolys_api import logs
 from onolys_api.adapters.error_map import kind_for_code, to_public
+from onolys_api.constants import DEADLINE_S, LEASE_GRACE_S
 from onolys_api.data.models import SessionError
 from onolys_api.errors import ApiError
-from onolys_api.jobs.machine import advance
 from onolys_api.jobs.queue import MAX_ATTEMPTS, TaskPayload, TaskQueue
 from onolys_api.logs import log_context
 from onolys_api.repo.base import NotFoundError, Repo
+from onolys_api.sessions.state import advance
 from onolys_api.usage.charge import release_failed_run
 
-DEADLINE_S = 8 * 60  # internal deadline (RunOptions.deadline) for validate and run
-LEASE_GRACE_S = 60  # lease = deadline + 60 s
 RETRYABLE_CODES = ("upstream_unavailable", "deadline_exceeded", "rate_limited")
 
 

@@ -44,7 +44,6 @@ from onolys_api.data import paths
 from onolys_api.data.models import ClientInfo, InterviewDoc, RecordingDoc
 from onolys_api.data.paths import canonical_key, original_key, staging_key
 from onolys_api.jobs.alive import ensure_active as _ensure_active
-from onolys_api.jobs.machine import advance
 from onolys_api.jobs.queue import TaskPayload
 from onolys_api.jobs.worker import (
     Cancelled,
@@ -54,6 +53,7 @@ from onolys_api.jobs.worker import (
     UploadFailedError,
 )
 from onolys_api.repo.base import ConflictError, NotFoundError
+from onolys_api.sessions.state import advance
 from onolys_api.storage.base import BlobNotFoundError, BlobStore
 
 

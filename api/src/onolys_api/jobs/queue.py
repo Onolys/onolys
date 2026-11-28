@@ -21,6 +21,7 @@ from pydantic import BaseModel
 
 from onolys_api import logs
 from onolys_api.config import Settings
+from onolys_api.constants import MAX_ATTEMPTS
 
 TaskKind = Literal[
     "validate", "transcribe", "transcribe-poll", "run", "delete", "interview-sweep", "reset-email"
@@ -34,7 +35,6 @@ KINDS: tuple[str, ...] = (
     "interview-sweep",
     "reset-email",
 )
-MAX_ATTEMPTS = 2  # the Cloud Tasks queue's max_attempts: the one automatic retry
 DISPATCH_DEADLINE_S = 600
 
 

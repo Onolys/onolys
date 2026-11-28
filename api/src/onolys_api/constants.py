@@ -1,6 +1,7 @@
 """Shared API configuration and behavior constants."""
 
 from pathlib import Path
+from typing import Literal, get_args
 
 ENVS = ("local", "test", "staging", "prod")
 SERVICE_MODES = ("api", "worker", "combined", "voice")
@@ -55,12 +56,45 @@ MAX_INLINE_BYTES = 500 * 1024
 RUN_BLOB_PREFIX = "{uid}/{sid}/runs/{run_id}/"
 ARTIFACT_BLOB_KEY = "{uid}/{sid}/runs/{run_id}/{name}.json"
 
+# Session state names and their Pydantic Literal aliases.
+SessionState = Literal[
+    "created",
+    "uploading",
+    "validating",
+    "transcribing",
+    "awaiting_input",
+    "running",
+    "report_ready",
+    "failed",
+    "deleting",
+    "upload_incomplete",
+    "cancelled",
+]
+# Only the status doc has this state: a discarded upload has no session document.
+StatusState = Literal[SessionState, "upload_failed"]
+STATES: tuple[str, ...] = get_args(SessionState)
+(
+    SESSION_CREATED,
+    SESSION_UPLOADING,
+    SESSION_VALIDATING,
+    SESSION_TRANSCRIBING,
+    SESSION_AWAITING_INPUT,
+    SESSION_RUNNING,
+    SESSION_REPORT_READY,
+    SESSION_FAILED,
+    SESSION_DELETING,
+    SESSION_UPLOAD_INCOMPLETE,
+    SESSION_CANCELLED,
+) = STATES
+
 # Usage quotas and their refusal states.
 
 # Kind -> usage-doc counter field. `runs` is the stored eval count.
 KIND_FIELD = {"eval": "runs", "interview": "interviews"}
-_CANCEL_EARLY = frozenset({"created", "uploading", "upload_incomplete", "validating"})
-CANCELLABLE_STATES = _CANCEL_EARLY | {"transcribing", "awaiting_input", "running"}
+_CANCEL_EARLY = frozenset({
+    SESSION_CREATED, SESSION_UPLOADING, SESSION_UPLOAD_INCOMPLETE, SESSION_VALIDATING,
+})
+CANCELLABLE_STATES = _CANCEL_EARLY | {SESSION_TRANSCRIBING, SESSION_AWAITING_INPUT, SESSION_RUNNING}
 # Run-start refusals and the session error code held first runs expose.
 START_OUTCOME = {"day_cap": "daily_cap", "concurrent": "concurrent"}
 HELD_ERROR_CODE = {
@@ -133,3 +167,143 @@ STT_POLL_INTERVAL_S = 15.0
 STT_TIME_LIMIT_S = 20 * 60.0
 STT_FILE_NAME = "stt_providers.yaml"
 STT_DEFAULT_RESOURCE = "stt_providers.default.yaml"
+
+# Session transitions, status fields and processing progress.
+_NOT_DELETING = (
+    SESSION_CREATED,
+    SESSION_UPLOADING,
+    SESSION_VALIDATING,
+    SESSION_TRANSCRIBING,
+    SESSION_AWAITING_INPUT,
+    SESSION_RUNNING,
+    SESSION_REPORT_READY,
+    SESSION_FAILED,
+    SESSION_UPLOAD_INCOMPLETE,
+    SESSION_CANCELLED,
+)
+
+TRANSITIONS: dict[str, frozenset[str]] = {
+    SESSION_CREATED: frozenset(
+        {
+            SESSION_AWAITING_INPUT,
+            SESSION_UPLOADING,
+            SESSION_UPLOAD_INCOMPLETE,
+            SESSION_DELETING,
+            SESSION_CANCELLED,
+        }
+    ),
+    # uploading -> uploading: a fresh signed URL for the same session
+    SESSION_UPLOADING: frozenset(
+        {
+            SESSION_UPLOADING,
+            SESSION_UPLOAD_INCOMPLETE,
+            SESSION_VALIDATING,
+            SESSION_DELETING,
+            SESSION_CANCELLED,
+        }
+    ),
+    # never uploaded (lazy stale check): a fresh URL resumes it; a late PUT still completes
+    SESSION_UPLOAD_INCOMPLETE: frozenset(
+        {SESSION_UPLOADING, SESSION_VALIDATING, SESSION_DELETING, SESSION_CANCELLED}
+    ),
+    SESSION_VALIDATING: frozenset(
+        {SESSION_TRANSCRIBING, SESSION_FAILED, SESSION_DELETING, SESSION_CANCELLED}
+    ),
+    SESSION_TRANSCRIBING: frozenset(
+        {SESSION_AWAITING_INPUT, SESSION_FAILED, SESSION_DELETING, SESSION_CANCELLED}
+    ),
+    SESSION_AWAITING_INPUT: frozenset({SESSION_RUNNING, SESSION_DELETING, SESSION_CANCELLED}),
+    SESSION_RUNNING: frozenset(
+        {SESSION_REPORT_READY, SESSION_FAILED, SESSION_DELETING, SESSION_CANCELLED}
+    ),
+    SESSION_REPORT_READY: frozenset({SESSION_RUNNING, SESSION_DELETING}),  # re-run
+    # one retry path: re-enter the step that failed (`POST /sessions/{id}/retry`)
+    SESSION_FAILED: frozenset(
+        {SESSION_RUNNING, SESSION_VALIDATING, SESSION_TRANSCRIBING, SESSION_DELETING}
+    ),
+    SESSION_CANCELLED: frozenset({SESSION_DELETING}),  # terminal: only Delete leaves it
+    SESSION_DELETING: frozenset(),
+}
+assert set(TRANSITIONS) == set(STATES) and all(
+    SESSION_DELETING in TRANSITIONS[s] for s in _NOT_DELETING
+)
+
+FLAGS = ("transcript_ready", "speaker_confirmed", "rating_submitted", "has_rating")
+
+# fields of session_status/{sid} (everything the web may read; no text)
+STATUS_FIELDS = frozenset(
+    {
+        "uid",
+        "state",
+        "step",
+        "progress",
+        "error_code",
+        "error_kind",
+        "retries_left",
+        "counted",
+        "latest_report_version",
+        "updated_at",
+        "expire_at",
+        "started_at",
+        "stage_started_at",
+        "waited_ms",
+        "audio_s",
+        "progress_next",
+        "stage_expected_s",
+        *FLAGS,
+    }
+)
+
+
+# progress table
+STATE_PROGRESS: dict[str, int] = {
+    SESSION_CREATED: 0,
+    SESSION_UPLOADING: 5,
+    SESSION_VALIDATING: 10,
+    SESSION_TRANSCRIBING: 20,
+    SESSION_AWAITING_INPUT: 40,
+    SESSION_RUNNING: 45,
+    SESSION_REPORT_READY: 100,
+}
+RUN_START_PROGRESS = STATE_PROGRESS[SESSION_RUNNING]
+STAGE_WEIGHTS: dict[str, int] = {"code": 40, "tips": 8, "assemble": 3}
+STAGES = tuple(STAGE_WEIGHTS)  # 45 + 51 = 96: under the 99 cap
+MAX_PROGRESS = 99  # 100 belongs to `report_ready`
+
+# the state a state hands over to (its bar segment ends at that state's base)
+NEXT_STATE = {
+    SESSION_CREATED: SESSION_UPLOADING,
+    SESSION_UPLOADING: SESSION_VALIDATING,
+    SESSION_VALIDATING: SESSION_TRANSCRIBING,
+    SESSION_TRANSCRIBING: SESSION_AWAITING_INPUT,
+    SESSION_AWAITING_INPUT: SESSION_RUNNING,
+}
+
+# the one server table of typical stage durations (seconds). Placeholders, except
+# transcription, which scales with the recording (see `stage_expected_s`).
+STAGE_EXPECTED_S: dict[str, int] = {
+    SESSION_UPLOADING: 30,
+    SESSION_VALIDATING: 15,
+    "code": 120,
+    "tips": 40,
+    "assemble": 15,
+}
+TRANSCRIBE_BASE_S, TRANSCRIBE_PER_AUDIO_S = 20, 0.2
+TRANSCRIBE_MIN_S, TRANSCRIBE_MAX_S = 30, 600
+
+
+# Recovery limits shared by workers and session sweeps.
+MAX_ATTEMPTS = 2  # the Cloud Tasks queue's one automatic retry
+DEADLINE_S = 8 * 60
+LEASE_GRACE_S = 60
+UPLOAD_URL_TTL_S = 900
+STALE_MARGIN_S = 60
+RETRY_SLACK_S = 300
+STEP = "transcribe"
+LOST_TASK_CODE = "deadline_exceeded"
+FAILURES = {SESSION_TRANSCRIBING: STEP, SESSION_VALIDATING: "validate", SESSION_RUNNING: "run"}
+UPLOAD_STATES = (SESSION_CREATED, SESSION_UPLOADING)
+UPLOAD_INCOMPLETE = SESSION_UPLOAD_INCOMPLETE
+BATCH = 25
+DELETING_GRACE_S = 600
+STALE_STATES = (*UPLOAD_STATES, *FAILURES)

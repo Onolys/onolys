@@ -14,9 +14,9 @@ from onolys_api.data.models import (
 )
 from onolys_api.data.paths import canonical_key
 from onolys_api.jobs.alive import ensure_active
-from onolys_api.jobs.machine import advance
 from onolys_api.jobs.queue import InProcessQueue, TaskPayload
 from onolys_api.jobs.worker import HandlerSpec, TaskRunner
+from onolys_api.sessions.state import advance
 from onolys_api.transcription import Word
 from onolys_api.transcription.providers import FixtureStt, uri_hash
 from onolys_api.transcription.transcribe import make_poll_handler, make_transcribe_handler

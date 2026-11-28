@@ -15,6 +15,7 @@ from onolys_api.adapters.error_map import kind_for_code
 from onolys_api.audio.rules import CANONICAL_TYPES
 from onolys_api.auth.deps import AuthUser, current_user
 from onolys_api.client_info import client_info
+from onolys_api.constants import STATE_PROGRESS
 from onolys_api.data.models import (
     ClientInfo,
     FailureKind,
@@ -30,19 +31,18 @@ from onolys_api.data.models import (
 from onolys_api.data.paths import original_key, staging_key
 from onolys_api.errors import ApiError, ErrorResponse
 from onolys_api.jobs.delete import delete_session_data
-from onolys_api.jobs.machine import (
-    STATE_PROGRESS,
+from onolys_api.jobs.queue import TaskPayload
+from onolys_api.presets import UnknownPreset
+from onolys_api.repo.base import NotFoundError
+from onolys_api.routes.ids import ResourceId
+from onolys_api.routes.runs import RunRequest, begin_run
+from onolys_api.sessions.state import (
     advance,
     check_transition,
     has_final_report,
     invalid_state,
 )
-from onolys_api.jobs.queue import TaskPayload
-from onolys_api.jobs.stale import UPLOAD_STATES, settle_if_stale
-from onolys_api.presets import UnknownPreset
-from onolys_api.repo.base import NotFoundError
-from onolys_api.routes.ids import ResourceId
-from onolys_api.routes.runs import RunRequest, begin_run
+from onolys_api.sessions.sweep import UPLOAD_STATES, settle_if_stale
 from onolys_api.transcription.transcript import is_supported_language
 from onolys_api.usage import limits as caps
 from onolys_api.usage.limits import LimitDefaults

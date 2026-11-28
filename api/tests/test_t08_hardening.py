@@ -15,7 +15,7 @@ from onolys_api.data.models import (
     SessionError,
     SessionStatusDoc,
 )
-from onolys_api.jobs.sweep import run_sweep
+from onolys_api.sessions.sweep import run_sweep
 
 pytestmark = pytest.mark.unit
 UID = "alice"
@@ -253,7 +253,7 @@ async def test_sweep_does_not_starve_behind_a_session_that_keeps_failing_deletio
                        stage_started_at=old + timedelta(seconds=n)),
             SessionStatusDoc(uid=UID, state="deleting", updated_at=old),
         )  # fmt: skip
-    import onolys_api.jobs.sweep as sweep
+    import onolys_api.sessions.sweep as sweep
 
     real = sweep.delete_session_data
 

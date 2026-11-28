@@ -5,11 +5,12 @@ import typing
 import pytest
 from onolys_engine import Stage as EngineStage
 
-from onolys_api import progress
+from onolys_api import constants as c
 from onolys_api.adapters.base import Stage as ApiStage
 from onolys_api.data.models import SessionDoc, SessionError, SessionStatusDoc
 from onolys_api.errors import ApiError
-from onolys_api.jobs import machine as m
+from onolys_api.sessions import state as m
+from onolys_api.sessions import state as progress
 from onolys_api.storage.local import LocalBlobStore
 
 UID, SID = "u1", "s1"
@@ -28,11 +29,11 @@ def walk(repo, *states):
 
 
 def test_states_match_the_prd_enum():
-    assert set(m.STATES) == {
+    assert set(c.STATES) == {
         "created", "uploading", "validating", "transcribing", "awaiting_input",
         "running", "report_ready", "failed", "deleting", "upload_incomplete", "cancelled",
     }  # fmt: skip
-    assert set(m.TRANSITIONS) == set(m.STATES)
+    assert set(m.TRANSITIONS) == set(c.STATES)
 
 
 def test_happy_path_and_progress_table(repo):
@@ -70,7 +71,7 @@ def test_illegal_transitions_are_409_invalid_state(repo, start, to):
 
 
 def test_deleting_is_terminal_and_reachable_from_everywhere(repo):
-    for s in m.STATES:
+    for s in c.STATES:
         if s != "deleting":
             assert "deleting" in m.TRANSITIONS[s]
     assert m.TRANSITIONS["deleting"] == frozenset()
@@ -164,4 +165,4 @@ def test_every_transition_mirrors_status(repo):
 
 
 def test_status_doc_has_only_the_contract_fields():
-    assert set(SessionStatusDoc.model_fields) - {"id"} == m.STATUS_FIELDS
+    assert set(SessionStatusDoc.model_fields) - {"id"} == c.STATUS_FIELDS

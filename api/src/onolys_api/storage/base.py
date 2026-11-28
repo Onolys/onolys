@@ -6,8 +6,8 @@ from pathlib import Path
 from typing import Protocol
 
 from onolys_api.audio.rules import MAX_UPLOAD_BYTES
+from onolys_api.constants import UPLOAD_URL_TTL_S
 
-UPLOAD_URL_TTL_S = 15 * 60
 READ_URL_TTL_S = 5 * 60
 
 

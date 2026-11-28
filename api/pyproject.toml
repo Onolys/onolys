@@ -71,7 +71,8 @@ type = "forbidden"
 source_modules = ["onolys_api.transcription"]
 forbidden_modules = [
     "onolys_api.app", "onolys_api.routes", "onolys_api.engines",
-    "onolys_api.jobs.alive", "onolys_api.jobs.machine", "onolys_api.jobs.first_run",
+    "onolys_api.jobs.alive", "onolys_api.sessions",
+    "onolys_api.jobs.first_run",
 ]
 allow_indirect_imports = true
 

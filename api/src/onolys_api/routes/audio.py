@@ -12,11 +12,11 @@ from onolys_api.auth.deps import AuthUser, current_user
 from onolys_api.data import paths
 from onolys_api.data.paths import original_key, staging_key
 from onolys_api.errors import ApiError, ErrorResponse
-from onolys_api.jobs.machine import invalid_state, transition_plan
 from onolys_api.jobs.queue import TaskPayload
 from onolys_api.repo.base import NotFoundError
 from onolys_api.routes.ids import ResourceId
 from onolys_api.routes.sessions import SessionRef
+from onolys_api.sessions.state import invalid_state, transition_plan
 from onolys_api.storage.base import READ_URL_TTL_S, BlobNotFoundError
 
 ERRORS = {"default": {"model": ErrorResponse, "description": "Error"}}

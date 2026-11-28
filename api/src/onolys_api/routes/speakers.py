@@ -18,9 +18,9 @@ from onolys_api.constants import TRANSCRIPT_ID
 from onolys_api.data.models import SessionDoc, SessionState
 from onolys_api.errors import ApiError, ErrorResponse
 from onolys_api.jobs.first_run import maybe_start_first_run
-from onolys_api.jobs.machine import invalid_state
 from onolys_api.repo.base import NotFoundError
 from onolys_api.routes.ids import ResourceId
+from onolys_api.sessions.state import invalid_state
 
 SAMPLES_PER_SPEAKER = 3
 SAMPLE_MAX_CHARS = 300

@@ -214,7 +214,7 @@ async def test_deeply_nested_json_is_a_safe_input_error(client, queue):
 
 async def test_racing_transcript_put_cannot_overwrite_the_winner(client, app, queue):
     """A competing PUT commits between the `created` check and the write."""
-    from onolys_api.jobs.machine import advance
+    from onolys_api.sessions.state import advance
     from onolys_api.transcription.transcript import validate_transcript_input
 
     repo = app.state.repo

@@ -1,4 +1,4 @@
-"""Job state machine core: states, allowed transitions, flags, progress table.
+"""Session state changes and processing progress.
 
 `advance` is the single status-mirror helper: every state/step/progress/flag/error change goes
 through it, and it writes `sessions/{sid}` and `session_status/{sid}` in ONE repo transaction
@@ -9,69 +9,35 @@ The first-run gate and `POST /runs` still use their own repo transactions (`star
 `start_run`) because they also reserve usage.
 """
 
-from collections.abc import Callable
-from typing import Any, get_args
+from collections.abc import Callable, Mapping
+from datetime import datetime
+from typing import Any
 
+from onolys_api import constants as c
+from onolys_api.constants import (
+    FLAGS,
+    MAX_PROGRESS,
+    NEXT_STATE,
+    RUN_START_PROGRESS,
+    STAGE_EXPECTED_S,
+    STAGE_WEIGHTS,
+    STAGES,
+    STATE_PROGRESS,
+    TRANSCRIBE_BASE_S,
+    TRANSCRIBE_MAX_S,
+    TRANSCRIBE_MIN_S,
+    TRANSCRIBE_PER_AUDIO_S,
+    TRANSITIONS,
+)
 from onolys_api.data.models import (
     SessionDoc,
     SessionError,
-    SessionState,
     SessionStatusDoc,
     error_status_fields,
     utcnow,
 )
 from onolys_api.errors import ApiError
-from onolys_api.progress import (
-    RUN_START_PROGRESS,
-    STAGE_WEIGHTS,
-    STAGES,
-    STATE_PROGRESS,
-    entry_fields,
-    stage_fields,
-)
 from onolys_api.repo.base import NotFoundError, Repo
-
-STATES: tuple[str, ...] = get_args(SessionState)
-
-_NOT_DELETING = (
-    "created", "uploading", "validating", "transcribing", "awaiting_input",
-    "running", "report_ready", "failed", "upload_incomplete", "cancelled",
-)  # fmt: skip
-
-TRANSITIONS: dict[str, frozenset[str]] = {
-    "created": frozenset(
-        {"awaiting_input", "uploading", "upload_incomplete", "deleting", "cancelled"}
-    ),
-    # uploading -> uploading: a fresh signed URL for the same session
-    "uploading": frozenset(
-        {"uploading", "upload_incomplete", "validating", "deleting", "cancelled"}
-    ),
-    # never uploaded (lazy stale check): a fresh URL resumes it; a late PUT still completes
-    "upload_incomplete": frozenset({"uploading", "validating", "deleting", "cancelled"}),
-    "validating": frozenset({"transcribing", "failed", "deleting", "cancelled"}),
-    "transcribing": frozenset({"awaiting_input", "failed", "deleting", "cancelled"}),
-    "awaiting_input": frozenset({"running", "deleting", "cancelled"}),
-    "running": frozenset({"report_ready", "failed", "deleting", "cancelled"}),
-    "report_ready": frozenset({"running", "deleting"}),  # re-run
-    # one retry path: re-enter the step that failed (`POST /sessions/{id}/retry`)
-    "failed": frozenset({"running", "validating", "transcribing", "deleting"}),
-    "cancelled": frozenset({"deleting"}),  # terminal: only Delete leaves it
-    "deleting": frozenset(),
-}
-assert set(TRANSITIONS) == set(STATES) and all("deleting" in TRANSITIONS[s] for s in _NOT_DELETING)
-
-FLAGS = ("transcript_ready", "speaker_confirmed", "rating_submitted", "has_rating")
-
-# fields of session_status/{sid} (everything the web may read; no text)
-STATUS_FIELDS = frozenset(
-    {
-        "uid", "state", "step", "progress", "error_code", "error_kind", "retries_left", "counted",
-        "latest_report_version", "updated_at", "expire_at",
-        "started_at", "stage_started_at", "waited_ms", "audio_s", "progress_next",
-        "stage_expected_s",
-        *FLAGS,
-    }
-)  # fmt: skip
 
 _KEEP: Any = object()
 
@@ -88,7 +54,7 @@ def rating_final() -> ApiError:
 
 def has_final_report(repo, uid: str, sid: str, state: str) -> bool:
     """A successful report (or a version from earlier data) makes the rating final."""
-    return state == "report_ready" or bool(repo.list_reports(uid, sid))
+    return state == c.SESSION_REPORT_READY or bool(repo.list_reports(uid, sid))
 
 
 def check_transition(current: str, to: str) -> None:
@@ -106,7 +72,7 @@ def stage_progress(current: int, stage: str) -> int:
     """Add a finished stage's weight. Capped at 99: 100 belongs to `report_ready`."""
     if stage not in STAGE_WEIGHTS:
         raise ValueError(f"unknown stage {stage!r}")
-    return min(99, current + STAGE_WEIGHTS[stage])
+    return min(MAX_PROGRESS, current + STAGE_WEIGHTS[stage])
 
 
 Plan = Callable[[SessionDoc, SessionStatusDoc], "tuple[dict[str, Any], dict[str, Any]] | None"]
@@ -130,18 +96,18 @@ def transition_plan(
     write see the same state. `only_from`: the session must be in one of these states.
     `extra_fields`: more session-only fields. `guard`: an extra check on the session.
     A change without `to` on a `deleting` session is a 404, on a `cancelled` one a 409."""
-    if to == "failed" and (error is _KEEP or error is None):
+    if to == c.SESSION_FAILED and (error is _KEEP or error is None):
         raise ValueError("a failed session needs an error")
     if flags and not set(flags) <= set(FLAGS):
         raise ValueError("unknown flag")
 
     def plan(session: SessionDoc, status: SessionStatusDoc):
         if to is None:
-            if session.state == "deleting":
+            if session.state == c.SESSION_DELETING:
                 raise NotFoundError()
-            if session.state == "cancelled":
+            if session.state == c.SESSION_CANCELLED:
                 raise invalid_state()
-        elif to == "deleting" and session.state == "deleting":
+        elif to == c.SESSION_DELETING and session.state == c.SESSION_DELETING:
             return None  # a second Delete (or the cleanup task) finds it already marked
         else:
             check_transition(session.state, to)
@@ -162,14 +128,14 @@ def _build_fields(
 ):
     new_state = to or session.state
     progress = status.progress
-    if to == "running" and session.state in ("report_ready", "failed"):
+    if to == c.SESSION_RUNNING and session.state in (c.SESSION_REPORT_READY, c.SESSION_FAILED):
         progress = RUN_START_PROGRESS  # a re-run restarts
     elif to is not None:
         progress = next_progress(progress, to)
     if stage_done is not None:
         progress = stage_progress(progress, stage_done)
 
-    if error is _KEEP and to is not None and to != "failed":
+    if error is _KEEP and to is not None and to != c.SESSION_FAILED:
         error = None
     s_fields: dict[str, Any] = {"state": new_state}
     st_fields: dict[str, Any] = {"state": new_state, "progress": progress}
@@ -183,9 +149,9 @@ def _build_fields(
         )  # fmt: skip
     elif step is not _KEEP or stage_done is not None:
         st_fields.update(stage_fields(new_state, new_step, status.audio_s))
-    if stage_done is not None and new_state == "running":
+    if stage_done is not None and new_state == c.SESSION_RUNNING:
         after = STAGES[STAGES.index(stage_done) + 1 :][:1]
-        st_fields.update(stage_fields("running", after[0] if after else STAGES[-1], None))
+        st_fields.update(stage_fields(c.SESSION_RUNNING, after[0] if after else STAGES[-1], None))
     if step is not _KEEP:
         s_fields["step"] = step
         st_fields["step"] = step
@@ -230,3 +196,79 @@ def advance(
             latest_report_version=latest_report_version,
         ),
     )  # fmt: skip
+
+
+def stage_expected_s(state: str, step: str | None, audio_s: float | None) -> int | None:
+    """Typical duration (s) of the current stage; None for a state with no timed stage.
+    Transcription: `clamp(20 + 0.2 x audio_s, 30, 600)`; an unknown `audio_s` counts as 0."""
+    if state == c.SESSION_TRANSCRIBING:
+        raw = TRANSCRIBE_BASE_S + TRANSCRIBE_PER_AUDIO_S * max(0.0, audio_s or 0.0)
+        return round(min(TRANSCRIBE_MAX_S, max(TRANSCRIBE_MIN_S, raw)))
+    if state == c.SESSION_RUNNING:
+        return STAGE_EXPECTED_S[step if step in STAGE_WEIGHTS else STAGES[0]]
+    return STAGE_EXPECTED_S.get(state)
+
+
+def progress_next(state: str, step: str | None) -> int | None:
+    """Base % of the stage after the current one; the last stage (and `running` as a whole)
+    caps at 99. None for a state with no next stage (done, failed, cancelled, deleting)."""
+    if state == c.SESSION_RUNNING:
+        stage = step if step in STAGE_WEIGHTS else STAGES[0]
+        if stage == STAGES[-1]:
+            return MAX_PROGRESS  # 100 is `report_ready`
+        done = STAGES[: STAGES.index(stage) + 1]
+        return RUN_START_PROGRESS + sum(STAGE_WEIGHTS[s] for s in done)
+    nxt = NEXT_STATE.get(state)
+    return STATE_PROGRESS[nxt] if nxt else None
+
+
+def stage_fields(state: str, step: str | None, audio_s: float | None) -> dict[str, Any]:
+    return {
+        "progress_next": progress_next(state, step),
+        "stage_expected_s": stage_expected_s(state, step, audio_s),
+    }
+
+
+def _ms_between(start: datetime | None, end: datetime) -> int:
+    return max(0, round((end - start).total_seconds() * 1000)) if start else 0
+
+
+def timing_fields(
+    prev_state: str,
+    prev_entered: datetime | None,
+    status: Mapping[str, Any],
+    to: str,
+    now: datetime,
+) -> dict[str, Any]:
+    """`stage_started_at`, plus `started_at` (first `uploading`, or a transcript upload leaving
+    `created`; a re-run from `report_ready` restarts it and `waited_ms`) and `waited_ms` (grows
+    when `awaiting_input` is left)."""
+    out: dict[str, Any] = {"stage_started_at": now}
+    waited = status.get("waited_ms") or 0
+    if prev_state == c.SESSION_AWAITING_INPUT:
+        waited += _ms_between(prev_entered, now)
+    # first processing: audio enters `uploading`; a transcript goes `created` -> `awaiting_input`
+    first = to == c.SESSION_UPLOADING or (
+        prev_state == c.SESSION_CREATED and to == c.SESSION_AWAITING_INPUT
+    )
+    if first and not status.get("started_at"):
+        out["started_at"] = now
+    if to == c.SESSION_RUNNING and prev_state == c.SESSION_REPORT_READY:
+        out["started_at"], waited = now, 0
+    out["waited_ms"] = waited
+    return out
+
+
+def entry_fields(
+    prev_state: str,
+    prev_entered: datetime | None,
+    status: Mapping[str, Any],
+    to: str,
+    step: str | None,
+    now: datetime,
+) -> dict[str, Any]:
+    """Every progress field written when a session enters `to` (status doc only)."""
+    return {
+        **timing_fields(prev_state, prev_entered, status, to, now),
+        **stage_fields(to, step, status.get("audio_s")),
+    }

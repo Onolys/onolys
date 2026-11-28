@@ -50,7 +50,6 @@ from onolys_api.data.store import Db, in_transaction
 from onolys_api.data.store import load as _load
 from onolys_api.data.store import owned as _owned
 from onolys_api.data.store import uid_query as _uid_query
-from onolys_api.progress import entry_fields
 from onolys_api.repo.base import (
     CancelOutcome,
     ChildWrite,
@@ -63,7 +62,7 @@ from onolys_api.repo.base import (
     StartOutcome,
     decide_claim,
 )
-from onolys_api.repo.scans import active_cursor
+from onolys_api.sessions.state import entry_fields
 from onolys_api.storage.base import BlobStore
 from onolys_api.usage import charge as usage_charge
 from onolys_api.usage.limits import (
@@ -429,42 +428,14 @@ class FirestoreRepo:
         return in_transaction(self._client, txn_fn)
 
     def list_sessions_stuck(self, state: str, before: datetime, limit: int) -> list[SessionDoc]:
-        return doc_data.list_sessions_stuck(self._db, state, before, limit)
+        from onolys_api.sessions.sweep import list_sessions_stuck
+
+        return list_sessions_stuck(self._db, state, before, limit)
 
     def list_uids_with_active_runs(self, limit: int) -> list[str]:
-        if limit <= 0:
-            return []
-        checkpoint = self._client.document(paths.active_scan())
-        # The single-field active_runs index includes the document name as its final tie-breaker.
-        # Storing both values works even if the previous candidate is deleted or repaired.
-        query = (
-            self._client.collection(paths.collection(c.USERS_COLLECTION))
-            .where(filter=FieldFilter("active_runs", ">", 0))
-            .order_by("active_runs")
-            .order_by("__name__")
-            .limit(limit)
-        )
+        from onolys_api.sessions.sweep import list_uids_with_active_runs
 
-        def txn_fn(txn) -> list[str]:
-            cursor = active_cursor(checkpoint.get(transaction=txn).to_dict() or {})
-            page_query = query
-            if cursor is not None:
-                count, uid = cursor
-                page_query = query.start_after(
-                    {
-                        "active_runs": count,
-                        "__name__": self._top(c.USERS_COLLECTION, uid),
-                    }
-                )
-            page = list(page_query.stream(transaction=txn))
-            if not page and cursor is not None:
-                page = list(query.stream(transaction=txn))  # wrap after the last candidate
-            if page:
-                last = page[-1]
-                txn.set(checkpoint, {"active_runs": last.get("active_runs"), "uid": last.id})
-            return [snap.id for snap in page]
-
-        return in_transaction(self._client, txn_fn)
+        return list_uids_with_active_runs(self._db, limit)
 
     def delete_session(self, uid: str, sid: str) -> bool:
         return doc_data.delete_session(self._db, uid, sid)

@@ -20,8 +20,8 @@ from onolys_api.app import create_app
 from onolys_api.config import Settings
 from onolys_api.data.models import RatingDoc, ReportDoc, SttInfo
 from onolys_api.jobs.first_run import maybe_start_first_run
-from onolys_api.jobs.machine import advance
 from onolys_api.jobs.queue import TaskPayload
+from onolys_api.sessions.state import advance
 from onolys_api.storage.local import LocalBlobStore
 from onolys_api.usage import limits as caps
 

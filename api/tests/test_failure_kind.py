@@ -17,13 +17,14 @@ from test_start_run import READY
 from test_worker import SID, UID, payload, runner_with
 from test_worker import repo as worker_repo  # noqa: F401  (fixture)
 
+from onolys_api import constants as c
 from onolys_api.adapters.error_map import KIND_BY_CODE, UPLOAD_FAILURE_CODES, kind_for_code
 from onolys_api.config import Settings
 from onolys_api.constants import MAX_SESSION_RETRIES
 from onolys_api.data.models import SessionError, SessionStatusDoc
-from onolys_api.jobs import machine as m
-from onolys_api.jobs.stale import settle_if_stale
 from onolys_api.jobs.worker import PermanentError, RetryableError
+from onolys_api.sessions import state as m
+from onolys_api.sessions.sweep import settle_if_stale
 
 pytestmark = pytest.mark.unit
 SRC = Path(__file__).resolve().parents[1] / "src"
@@ -51,8 +52,8 @@ def test_kind_for_code_unknown_or_missing_is_permanent_internal():
 
 
 def test_status_fields_lists_the_new_fields():
-    assert {"error_kind", "retries_left", "counted"} <= m.STATUS_FIELDS
-    assert set(SessionStatusDoc.model_fields) - {"id"} == m.STATUS_FIELDS
+    assert {"error_kind", "retries_left", "counted"} <= c.STATUS_FIELDS
+    assert set(SessionStatusDoc.model_fields) - {"id"} == c.STATUS_FIELDS
 
 
 # ---- write sites ----

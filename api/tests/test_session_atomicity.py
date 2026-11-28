@@ -16,8 +16,8 @@ from onolys_api.data.models import (
     SessionStatusDoc,
 )
 from onolys_api.errors import ApiError
-from onolys_api.jobs import machine as m
 from onolys_api.repo.base import NotFoundError
+from onolys_api.sessions import state as m
 from onolys_api.storage.local import LocalBlobStore
 from onolys_api.usage import limits as caps
 from onolys_api.usage.limits import LimitDefaults
@@ -209,7 +209,7 @@ def test_a_second_transcript_put_loses_the_created_check(repo):
 def test_large_transcript_loser_removes_only_its_unique_attachment(repo, monkeypatch):
     from onolys_engine import Transcript, TranscriptTurn
 
-    from onolys_api.jobs.machine import transition_plan
+    from onolys_api.sessions.state import transition_plan
     from onolys_api.transcription.transcript import store_transcript
 
     make(repo, state="created")

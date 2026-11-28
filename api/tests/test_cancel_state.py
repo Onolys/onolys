@@ -4,9 +4,10 @@ from datetime import UTC, datetime
 
 import pytest
 
+from onolys_api import constants as c
 from onolys_api.data.models import SessionDoc, SessionStatusDoc
-from onolys_api.jobs import machine as m
 from onolys_api.routes.sessions import SessionListItem
+from onolys_api.sessions import state as m
 
 CANCELLABLE = (
     "created", "uploading", "upload_incomplete", "validating", "transcribing",
@@ -29,12 +30,12 @@ def test_cancelled_goes_only_to_deleting():
 
 
 def test_cancelled_is_in_not_deleting():
-    assert "cancelled" in m._NOT_DELETING
-    assert "cancelled" in m.STATES
+    assert "cancelled" in c._NOT_DELETING
+    assert "cancelled" in c.STATES
 
 
 def test_status_fields_include_counted():
-    assert "counted" in m.STATUS_FIELDS
+    assert "counted" in c.STATUS_FIELDS
 
 
 def test_session_doc_round_trips_with_and_without_cancel():

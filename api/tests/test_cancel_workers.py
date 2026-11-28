@@ -17,7 +17,6 @@ from onolys_api.config import Settings
 from onolys_api.data.models import SessionDoc, SessionStatusDoc
 from onolys_api.jobs.alive import ensure_active
 from onolys_api.jobs.queue import InProcessQueue, TaskPayload
-from onolys_api.jobs.stale import settle_if_stale
 from onolys_api.jobs.worker import (
     Cancelled,
     HandlerSpec,
@@ -26,6 +25,7 @@ from onolys_api.jobs.worker import (
     TaskRunner,
 )
 from onolys_api.repo.base import NotFoundError
+from onolys_api.sessions.sweep import settle_if_stale
 from onolys_api.usage import limits as caps
 from onolys_api.usage.limits import LimitDefaults
 
@@ -364,7 +364,7 @@ def test_cancel_mid_poll_discards_the_result_and_keeps_state(make_env):  # noqa:
 
 def test_backstop_when_advance_loses_the_race(make_env):  # noqa: F811
     """Cancel lands between the last check and `advance`: invalid_state -> 200 cancelled."""
-    from onolys_api.jobs.machine import advance
+    from onolys_api.sessions.state import advance
 
     def racing(repo, uid, sid, **kw):
         cancel(repo, uid, sid)

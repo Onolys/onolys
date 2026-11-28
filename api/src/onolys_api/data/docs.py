@@ -33,7 +33,6 @@ from onolys_api.data.store import (
     create_doc,
     get_doc,
     query,
-    query_unowned,
     set_doc,
     update_doc,
 )
@@ -146,17 +145,6 @@ def list_sessions(db: Db, uid: str, limit: int = 20, cursor: str | None = None) 
         cursor=cursor,
         visible=lambda doc: doc.state != "deleting",
     )
-
-
-def list_sessions_stuck(db: Db, state: str, before: datetime, limit: int) -> list[SessionDoc]:
-    return query_unowned(
-        db,
-        paths.collection(c.SESSIONS_COLLECTION),
-        SessionDoc,
-        where=(("state", "==", state), ("stage_started_at", "<", before)),
-        order=(("stage_started_at", firestore.Query.ASCENDING),),
-        limit=limit,
-    ).items
 
 
 def delete_session(db: Db, uid: str, sid: str) -> bool:

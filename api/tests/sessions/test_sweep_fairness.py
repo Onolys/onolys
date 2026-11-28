@@ -5,7 +5,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from onolys_api.data.models import RunDoc, SessionDoc, SessionStatusDoc
-from onolys_api.jobs.sweep import run_sweep
+from onolys_api.sessions.sweep import run_sweep
 from onolys_api.usage.limits import LimitDefaults
 
 NOW = datetime(2026, 1, 3, tzinfo=UTC)
@@ -93,3 +93,14 @@ def test_legacy_or_invalid_checkpoint_restarts_scan(pair, settings, checkpoint):
     reserve(first, settings, "a")
     first._client.document(active_scan()).set(checkpoint)
     assert second.list_uids_with_active_runs(1) == ["a"]
+
+
+def test_active_scan_ignores_unrelated_account_metadata(pair, settings):
+    from onolys_api.constants import USERS_COLLECTION
+    from onolys_api.data.paths import document
+    from onolys_api.sessions.sweep import list_uids_with_active_runs
+
+    first, second = pair
+    reserve(first, settings, "a")
+    first._client.document(document(USERS_COLLECTION, "a")).set({"prefs": "bad", "created_at": "bad"}, merge=True)
+    assert list_uids_with_active_runs(second._db, 1) == ["a"]

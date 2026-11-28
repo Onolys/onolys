@@ -22,9 +22,9 @@ import logging
 
 from onolys_api import logs
 from onolys_api.data import paths
-from onolys_api.jobs.machine import advance
 from onolys_api.jobs.worker import Handler, RetryableError, TaskContext, TaskError
 from onolys_api.repo.base import NotFoundError, Repo
+from onolys_api.sessions.state import advance
 from onolys_api.storage.base import BlobStore
 from onolys_api.usage.charge import release_once
 

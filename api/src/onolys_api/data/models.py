@@ -11,23 +11,9 @@ from typing import Any, Literal
 from onolys_engine import CodedSpan, Transcript
 from pydantic import BaseModel, Field, field_validator
 
+from onolys_api.constants import SESSION_CREATED, SessionState, StatusState
 from onolys_api.transcription import SttRun
 
-SessionState = Literal[
-    "created",
-    "uploading",
-    "validating",
-    "transcribing",
-    "awaiting_input",
-    "running",
-    "report_ready",
-    "failed",
-    "deleting",
-    "upload_incomplete",
-    "cancelled",
-]
-# Only the status doc has this state: the session doc of a discarded upload is gone.
-StatusState = Literal[SessionState, "upload_failed"]
 UPLOAD_FAILED_TTL = timedelta(days=7)
 InterviewState = Literal["created", "live", "ended", "abandoned", "uploaded"]
 RunStatus = Literal["pending", "running", "done", "failed"]
@@ -167,7 +153,7 @@ class SessionCancel(BaseModel):
 class SessionDoc(Doc):
     uid: str
     title: str | None = None
-    state: SessionState = "created"
+    state: SessionState = SESSION_CREATED
     step: str | None = None
     language: str = "auto"
     stt: SttInfo | None = None
@@ -200,7 +186,7 @@ class SessionStatusDoc(Doc):
     """The only client-readable document: no transcript, rating, report text or PHI."""
 
     uid: str
-    state: StatusState = "created"
+    state: StatusState = SESSION_CREATED
     step: str | None = None
     progress: int = 0
     error_code: str | None = None

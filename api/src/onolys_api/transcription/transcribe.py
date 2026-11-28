@@ -10,7 +10,7 @@ idempotency key.) Each poll task asks `Stt.poll` once; no result re-enqueues the
 step as `stt_limit_s`. The next poll is queued BEFORE the provider is asked, so a poll that dies
 (or whose retries run out) cannot break the chain; a failed enqueue fails the request (5xx, Cloud
 Tasks retries the same poll; terminal `transcription_failed` on the last attempt). A chain that
-still stops is failed lazily on read (`jobs/stale.py`).
+still stops is failed lazily on read (`sessions/sweep.py`).
 
 A finished transcript is checked (`no_speech`, `speakers_not_separated`), stored (pointer when
 over 500 KB, by the repo), and the session moves to `awaiting_input` with `transcript_ready`.

@@ -1,5 +1,5 @@
 """Recovery: stale settlement + slot release in ONE transaction, transient stale
-failures, `active_runs` self-repair on a refused start, the server-side sweep and unique delete-task names. Fake repo, fake clock, no sleeps."""
+failures, `active_runs` self-repair on a refused start, the server-side sweep and unique delete-task names. Real emulator, controlled clock, no sleeps."""
 
 from datetime import UTC, datetime, timedelta
 
@@ -11,8 +11,7 @@ from onolys_api.app import create_app
 from onolys_api.constants import MAX_SESSION_RETRIES
 from onolys_api.data.models import RunDoc, SessionDoc, SessionStatusDoc, StepRecord
 from onolys_api.jobs.queue import TaskPayload, task_name
-from onolys_api.jobs.stale import settle_if_stale
-from onolys_api.jobs.sweep import run_sweep
+from onolys_api.sessions.sweep import run_sweep, settle_if_stale
 from onolys_api.usage import limits as caps
 from onolys_api.usage.limits import LimitDefaults
 

@@ -83,7 +83,7 @@ def _running_session(repo, uid, sid):
 
 def test_transition_session_cannot_overwrite_a_cancel_from_another_instance(repos):
     """The plan runs on the state read inside the transaction."""
-    from onolys_api.jobs.machine import transition_plan
+    from onolys_api.sessions.state import transition_plan
     from onolys_api.usage.limits import LimitDefaults
 
     uid, sid = f"u-{uuid.uuid4().hex[:10]}", f"s-{uuid.uuid4().hex[:10]}"
@@ -100,7 +100,7 @@ def test_transition_session_cannot_overwrite_a_cancel_from_another_instance(repo
 def test_publish_report_after_a_cancel_from_another_instance_stores_nothing(repos):
     """The report is published only while the session is still `running`."""
     from onolys_api.data.models import ReportDoc, RunDoc
-    from onolys_api.jobs.machine import transition_plan
+    from onolys_api.sessions.state import transition_plan
     from onolys_api.usage.limits import LimitDefaults
 
     uid, sid = f"u-{uuid.uuid4().hex[:10]}", f"s-{uuid.uuid4().hex[:10]}"

@@ -373,7 +373,7 @@ async def test_retry_within_the_task_refunds_once_never_twice(env):
 async def test_each_run_stage_resets_stage_started_at(env, monkeypatch):
     """Web interpolates from `stage_started_at`: tips must start its own clock, not count from run start."""
     from onolys_api.jobs import run as run_mod
-    from onolys_api.progress import progress_next
+    from onolys_api.sessions.state import progress_next
 
     clock = [time.time()]
     monkeypatch.setattr(run_mod, "utcnow", lambda: datetime.fromtimestamp(clock[0], UTC))

@@ -226,6 +226,7 @@ def query_unowned[M: Doc](
     projection=None,
     group=False,
     visible=None,
+    transaction=None,
 ) -> Page[M]:
     """Query across owners for eval or an explicitly named maintenance sweep."""
     # Firestore implicitly orders equal values by document name. Make that existing
@@ -243,13 +244,15 @@ def query_unowned[M: Doc](
         return Page()
     if limit is None:
         source = source.start_after(after) if after is not None else source
-        docs = (load(model, snap) for snap in source.stream())
+        docs = (load(model, snap) for snap in source.stream(transaction=transaction))
         return Page([doc for doc in docs if visible is None or visible(doc)])
     items = []
     snapshots = []
     while len(items) <= limit:
         page = list(
-            (source.start_after(after) if after is not None else source).limit(limit + 1).stream()
+            (source.start_after(after) if after is not None else source)
+            .limit(limit + 1)
+            .stream(transaction=transaction)
         )
         for snap in page:
             after = snap

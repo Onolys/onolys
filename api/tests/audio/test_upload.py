@@ -240,7 +240,7 @@ async def test_complete_after_delete_purges_the_late_staged_blob(client, repo, b
     """A signed PUT landing after the DELETE leaves a staged object: `complete` removes it."""
     from onolys_api.data.paths import staging_key
     from onolys_api.jobs.delete import delete_session_data
-    from onolys_api.jobs.machine import advance
+    from onolys_api.sessions.state import advance
 
     sid = await new_session(client)
     upload_id = (await request_upload(client, sid, content_type="audio/wav")).json()["upload_id"]
