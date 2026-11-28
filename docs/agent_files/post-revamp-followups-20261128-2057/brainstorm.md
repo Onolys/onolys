@@ -86,6 +86,26 @@ Lands with PR 3 or 4 (whichever first needs it).
 - Non-goals: engine or metric maths changes; per-slot metrics, Jev, per-volley experiments; non-English; dataset fingerprinting; CI enforcement of version bumps; migration of old runs; side-by-side layout config.
 - Anti-goals: run history becoming a query builder; custom retry/jitter code beside LiteLLM; comparing runs with different item ids silently.
 
+## Builder check — settled
+Owner answers already given and Claude's calls (marked) for questions a builder raised.
+
+| Question | Answer |
+|---|---|
+| When to start, and on what? | After all of PRDs 00-10 incl. PRD 10 P4 and tag `engine-v1` are merged, checked and deployed (owner). Re-read the merged code before designing PR 2/3; it may differ from the PRDs (Claude's call) |
+| Branches / order | One branch per repo off the then-current main; PRs 1-4 in order; PR 1 also waits for the revamp (owner) |
+| "Same requested item ids" | The unordered set of requested item ids; a subset is not comparable (Claude's call) |
+| Where engine version lives | The engine package version, bumped together with its `CHANGELOG.md` entry; git sha comes from the deployed image build, never a dirty tree (Claude's call) |
+| Changelog format and access | `## engine-vN — YYYY-MM-DD` heading, then `- [Engine] ...` / `- [Protocol] ...` lines; shipped inside the engine package so eval reads it from its installed pin, which holds all earlier entries (Claude's call) |
+| Duplicate-guard keys | dataset, item-id set, engine version, model + provider, evaluation type, all combo settings after defaults are filled; compares against done runs only, not partial/cancelled (Claude's call) |
+| Actual serving model | Record it only if the LLM response already reports it (LiteLLM returns the model name); no engine change for this (Claude's call) |
+| Old-run deletion | Done by the agent as a cloud action at PR 3 deploy; no migration (owner + revamp rule that agents do cloud actions) |
+| Global view data | From each run's stored report (global scores, global rationale, tips); four MITI globals; MITI-only for now (Claude's call) |
+| Per-line agreement % | Exact code match with human per clinician line, over lines the human coded; reuse PRD 10's line metrics, no new maths (Claude's call) |
+| Report YAML migration | PRD 10's per-tab files are rewritten by hand into one nested file per evaluation; Overview, Deep Dive and More Analysis become `tab:` entries (Claude's call) |
+| MITI code meanings | From the engine's `protocol.yaml`; no hand-written copy in eval (Claude's call, rule 17 spirit) |
+| Red button | Use `@onolys/common` destructive Button variant if present after the revamp, else add one there (Claude's call) |
+| Acceptance | Tests for changed code only; PR 2-4: PRD 10's snapshot tests still match (no number changes); click-through on deployed eval (Claude's call) |
+
 ## Open risks
 - Version not bumped on a prompt/protocol change -> different engines compared as same. Mitigation: core-rules rule 1; cheapest test: review a few post-revamp engine PRs for changelog lines.
 - PRD 10's final shape (cells, report loader) may differ from its PRD; re-read the merged code before PR 2/3 design.
