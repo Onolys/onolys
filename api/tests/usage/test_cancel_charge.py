@@ -2,7 +2,7 @@
 
 import pytest
 
-from onolys_api.repo.limits import CancelCharge, decide_cancel
+from onolys_api.usage.limits import CancelCharge, decide_cancel
 
 # (state, stt_operation set, run counted (None: no run reserved), interview_id) -> (units, counted)
 ROWS = [

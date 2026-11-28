@@ -7,7 +7,7 @@ from google.cloud import firestore
 
 from onolys_api.repo.base import NotFoundError
 from onolys_api.repo.firestore import FirestoreRepo
-from onolys_api.repo.limits import LimitDefaults
+from onolys_api.usage.limits import LimitDefaults
 
 
 @pytest.mark.parametrize("operation", ["cancel", "release"])

@@ -56,3 +56,19 @@ MAX_INLINE_BYTES = 500 * 1024
 
 RUN_BLOB_PREFIX = "{uid}/{sid}/runs/{run_id}/"
 ARTIFACT_BLOB_KEY = "{uid}/{sid}/runs/{run_id}/{name}.json"
+
+# Usage quotas and their refusal states.
+
+# Kind -> usage-doc counter field. `runs` is the stored eval count.
+KIND_FIELD = {"eval": "runs", "interview": "interviews"}
+_CANCEL_EARLY = frozenset({"created", "uploading", "upload_incomplete", "validating"})
+CANCELLABLE_STATES = _CANCEL_EARLY | {"transcribing", "awaiting_input", "running"}
+# Run-start refusals and the session error code held first runs expose.
+START_OUTCOME = {"day_cap": "daily_cap", "concurrent": "concurrent"}
+HELD_ERROR_CODE = {
+    "daily_cap": "daily_cap_reached",
+    "concurrent": "concurrent_runs",
+}
+DAILY_MESSAGE = "Daily run limit reached."
+CONCURRENT_MESSAGE = "Too many runs in progress."
+INTERVIEW_DAILY_MESSAGE = "Daily AI interview limit reached."

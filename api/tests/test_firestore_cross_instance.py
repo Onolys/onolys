@@ -12,8 +12,8 @@ import pytest
 from onolys_api.config import Settings
 from onolys_api.data.models import SessionDoc, SessionStatusDoc
 from onolys_api.errors import ApiError
-from onolys_api.jobs import caps
 from onolys_api.storage.local import LocalBlobStore
+from onolys_api.usage import limits as caps
 
 pytestmark = pytest.mark.integration
 
@@ -84,7 +84,7 @@ def _running_session(repo, uid, sid):
 def test_transition_session_cannot_overwrite_a_cancel_from_another_instance(repos):
     """The plan runs on the state read inside the transaction."""
     from onolys_api.jobs.machine import transition_plan
-    from onolys_api.repo.limits import LimitDefaults
+    from onolys_api.usage.limits import LimitDefaults
 
     uid, sid = f"u-{uuid.uuid4().hex[:10]}", f"s-{uuid.uuid4().hex[:10]}"
     _running_session(repos[0], uid, sid)
@@ -101,7 +101,7 @@ def test_publish_report_after_a_cancel_from_another_instance_stores_nothing(repo
     """The report is published only while the session is still `running`."""
     from onolys_api.data.models import ReportDoc, RunDoc
     from onolys_api.jobs.machine import transition_plan
-    from onolys_api.repo.limits import LimitDefaults
+    from onolys_api.usage.limits import LimitDefaults
 
     uid, sid = f"u-{uuid.uuid4().hex[:10]}", f"s-{uuid.uuid4().hex[:10]}"
     _running_session(repos[0], uid, sid)
@@ -157,7 +157,7 @@ def test_stale_fail_releases_runs_in_one_txn_and_reconcile_repairs_a_leak(repos)
     from datetime import timedelta
 
     from onolys_api.data.models import RunDoc, SessionError
-    from onolys_api.repo.limits import LimitDefaults
+    from onolys_api.usage.limits import LimitDefaults
 
     uid, sid = f"u-{uuid.uuid4().hex[:10]}", f"s-{uuid.uuid4().hex[:10]}"
     day = caps.utc_date()

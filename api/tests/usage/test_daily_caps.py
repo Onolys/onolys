@@ -9,10 +9,11 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from helpers.settings import settings_from_env
 
+from onolys_api import constants as c
 from onolys_api.config import Settings
 from onolys_api.errors import ApiError
-from onolys_api.jobs import caps
 from onolys_api.storage.local import LocalBlobStore
+from onolys_api.usage import limits as caps
 
 NOON = datetime(2026, 11, 20, 12, 0, tzinfo=UTC)
 
@@ -72,5 +73,5 @@ def test_second_concurrent_run_is_held_by_the_default_limit(repo):
     with pytest.raises(ApiError) as e:
         caps.reserve(repo, s, u, "eval", NOON)
     assert e.value.details[0]["code"] == "concurrent_runs"
-    assert e.value.message == caps.CONCURRENT_MESSAGE
+    assert e.value.message == c.CONCURRENT_MESSAGE
     caps.reserve(repo, s, u, "interview", NOON)  # the AI flow is not an evaluation run

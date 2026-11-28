@@ -11,10 +11,10 @@ from onolys_api.adapters import Adapters, build_adapters
 from onolys_api.app import create_app
 from onolys_api.config import Settings
 from onolys_api.data.models import InterviewDoc
-from onolys_api.jobs import caps
 from onolys_api.jobs.interviews import settle_interview
 from onolys_api.repo.firestore import FirestoreRepo
 from onolys_api.storage.local import LocalBlobStore
+from onolys_api.usage import limits as caps
 from onolys_api.voice.fixture import FixtureVoice
 
 pytestmark = pytest.mark.unit
@@ -325,7 +325,7 @@ async def test_second_create_while_one_is_open_is_a_conflict_not_a_second_unit(a
     first = await create(api)
     assert first.status_code == 201
     repo.update_interview("alice", first.json()["interview_id"], {"state": "live"})
-    from onolys_api.repo.limits import LimitDefaults
+    from onolys_api.usage.limits import LimitDefaults
 
     doc = InterviewDoc(
         uid="alice", scenario_id=SCENARIO, voice="Kore", reservation_date="2026-11-21"

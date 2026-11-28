@@ -10,7 +10,7 @@ from pydantic import ValidationError
 from test_first_run import new_session, repo, user_counters  # noqa: F401
 
 from onolys_api.data.models import BlobPointer, RunDoc, TranscriptDoc
-from onolys_api.repo.limits import LimitDefaults
+from onolys_api.usage.limits import LimitDefaults
 
 D = LimitDefaults(eval_day=20, interview_day=5)
 DATE = "2026-11-24"

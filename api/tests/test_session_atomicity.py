@@ -16,11 +16,11 @@ from onolys_api.data.models import (
     SessionStatusDoc,
 )
 from onolys_api.errors import ApiError
-from onolys_api.jobs import caps
 from onolys_api.jobs import machine as m
 from onolys_api.repo.base import NotFoundError
-from onolys_api.repo.limits import LimitDefaults
 from onolys_api.storage.local import LocalBlobStore
+from onolys_api.usage import limits as caps
+from onolys_api.usage.limits import LimitDefaults
 
 pytestmark = pytest.mark.unit
 UID, SID = "u1", "s1"

@@ -19,7 +19,7 @@ from test_first_run import (
 from test_isolation import CARD
 from test_start_run import READY
 
-from onolys_api.jobs import caps
+from onolys_api.usage import limits as caps
 
 pytestmark = pytest.mark.unit
 

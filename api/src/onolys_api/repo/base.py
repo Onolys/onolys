@@ -30,7 +30,7 @@ from onolys_api.data.models import (
     UserDoc,
 )
 from onolys_api.errors import ApiError
-from onolys_api.repo.limits import Kind, LimitDefaults, ReserveUsageOutcome
+from onolys_api.usage.limits import Kind, LimitDefaults, ReserveUsageOutcome
 
 
 class NotFoundError(ApiError):

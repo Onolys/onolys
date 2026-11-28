@@ -16,8 +16,8 @@ from typing import Literal
 
 from onolys_api.config import Settings
 from onolys_api.data.models import InterviewDoc
-from onolys_api.jobs.caps import Reservation, release
 from onolys_api.repo.base import Repo
+from onolys_api.usage.limits import Reservation, release
 
 OPEN_STATES = ("created", "live")
 

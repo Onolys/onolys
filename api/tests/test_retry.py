@@ -29,10 +29,10 @@ from onolys_api.config import Settings
 from onolys_api.constants import MAX_SESSION_RETRIES
 from onolys_api.data.models import SessionError
 from onolys_api.data.paths import staging_key
-from onolys_api.jobs import caps
 from onolys_api.jobs.machine import TRANSITIONS, advance
 from onolys_api.jobs.queue import TaskPayload, task_name
 from onolys_api.jobs.worker import RetryableError
+from onolys_api.usage import limits as caps
 
 pytestmark = pytest.mark.unit
 TRANSIENT = "upstream_unavailable"

@@ -18,11 +18,11 @@ from starlette.testclient import TestClient
 from onolys_api.app import create_app
 from onolys_api.config import Settings
 from onolys_api.data.models import RatingDoc, ReportDoc, SttInfo
-from onolys_api.jobs import caps
 from onolys_api.jobs.first_run import maybe_start_first_run
 from onolys_api.jobs.machine import advance
 from onolys_api.jobs.queue import TaskPayload
 from onolys_api.storage.local import LocalBlobStore
+from onolys_api.usage import limits as caps
 
 pytestmark = pytest.mark.unit
 TID = "current"
@@ -306,7 +306,7 @@ def test_concurrent_release_hands_the_slot_back_once(repo):
 
 
 def test_later_post_runs_style_start_counts_one_after_a_free_first_run(repo):
-    from onolys_api.repo.limits import LimitDefaults
+    from onolys_api.usage.limits import LimitDefaults
 
     uid, queue = "ut" + uuid.uuid4().hex[:6], RecordingQueue()
     s = mk_settings(eval_cap_day=1)

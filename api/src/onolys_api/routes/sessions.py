@@ -29,7 +29,6 @@ from onolys_api.data.models import (
 )
 from onolys_api.data.paths import original_key, staging_key
 from onolys_api.errors import ApiError, ErrorResponse
-from onolys_api.jobs import caps
 from onolys_api.jobs.delete import delete_session_data
 from onolys_api.jobs.machine import (
     STATE_PROGRESS,
@@ -43,9 +42,10 @@ from onolys_api.jobs.stale import UPLOAD_STATES, settle_if_stale
 from onolys_api.languages import is_supported_language
 from onolys_api.presets import UnknownPreset
 from onolys_api.repo.base import NotFoundError
-from onolys_api.repo.limits import LimitDefaults
 from onolys_api.routes.ids import ResourceId
 from onolys_api.routes.runs import RunRequest, begin_run
+from onolys_api.usage import limits as caps
+from onolys_api.usage.limits import LimitDefaults
 
 IDEMPOTENCY_TTL = timedelta(hours=24)
 MAX_KEY_LEN = 200

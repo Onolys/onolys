@@ -63,11 +63,10 @@ from onolys_api.repo.base import (
     StartOutcome,
     decide_claim,
 )
-from onolys_api.repo.limits import (
-    CANCELLABLE_STATES,
-    HELD_ERROR_CODE,
-    KIND_FIELD,
-    START_OUTCOME,
+from onolys_api.repo.scans import active_cursor
+from onolys_api.storage.base import BlobStore
+from onolys_api.usage import charge as usage_charge
+from onolys_api.usage.limits import (
     Kind,
     LimitDefaults,
     ReserveUsageOutcome,
@@ -75,8 +74,6 @@ from onolys_api.repo.limits import (
     decide_reserve,
     decide_start,
 )
-from onolys_api.repo.scans import active_cursor
-from onolys_api.storage.base import BlobStore
 
 
 def make_firestore_client(settings: Settings) -> firestore.Client:
@@ -270,7 +267,9 @@ class FirestoreRepo:
             now = utcnow()
             final = stored.model_copy(update={"version": version})
             txn.set(rep_ref, final.to_store())
-            self._release_run_in_txn(txn, run_ref, run, user_ref, user, day_ref, day, False)
+            usage_charge.release_run_in_transaction(
+                txn, run_ref, run, user_ref, user, day_ref, day, False
+            )
             txn.update(run_ref, run_fields)
             txn.update(sref, {**s_fields, "updated_at": now})
             txn.set(stref, {**st_fields, "uid": uid, "updated_at": now}, merge=True)
@@ -366,11 +365,13 @@ class FirestoreRepo:
                 if rd.get("status") not in ("done", "failed"):
                     txn.update(rref, {"status": "failed", "ended": now, "error": "run_failed"})
                 refund = rd.get("status") != "done"  # a crash refunds; a finished run keeps it
-                if self._release_run_in_txn(txn, rref, rd, user_ref, user, dref, day, refund):
+                if usage_charge.release_run_in_transaction(
+                    txn, rref, rd, user_ref, user, dref, day, refund
+                ):
                     if dref is not None:  # keep the shared docs current for the next run
                         user["active_runs"] = max(0, user.get("active_runs", 0) - 1)
                         if refund and rd.get("counted", True):
-                            f = KIND_FIELD["eval"]
+                            f = c.KIND_FIELD["eval"]
                             day[f] = max(0, day.get(f, 0) - rd.get("units", 1))
             fields: dict[str, Any] = {"state": to, "error": error.model_dump() if error else None,
                                       "updated_at": now}  # fmt: skip
@@ -673,83 +674,15 @@ class FirestoreRepo:
     def reserve_usage(
         self, uid: str, kind: Kind, date: str, defaults: LimitDefaults, max_active: int
     ) -> ReserveUsageOutcome:
-        day_ref = self._client.document(paths.usage(uid, date))
-        user_ref = self._top(c.USERS_COLLECTION, uid)
-        field = KIND_FIELD[kind]
-
-        def txn_fn(txn) -> ReserveUsageOutcome:
-            user = user_ref.get(transaction=txn).to_dict() or {}
-            day = day_ref.get(transaction=txn).to_dict() or {}
-            outcome = decide_reserve(user, day, kind, defaults, max_active)
-            if outcome != "ok":
-                return outcome
-            txn.set(day_ref, {"uid": uid, "date": date, field: day.get(field, 0) + 1}, merge=True)
-            if kind == "eval":
-                txn.set(user_ref, {"active_runs": user.get("active_runs", 0) + 1}, merge=True)
-            return "ok"
-
-        return in_transaction(self._client, txn_fn)
+        return usage_charge.reserve_usage(self._db, uid, kind, date, defaults, max_active)
 
     def release_usage(self, uid: str, kind: Kind, date: str, refund: bool, units: int = 1) -> None:
-        day_ref = self._client.document(paths.usage(uid, date))
-        user_ref = self._top(c.USERS_COLLECTION, uid)
-        field = KIND_FIELD[kind]
-
-        def txn_fn(txn) -> None:
-            user = user_ref.get(transaction=txn).to_dict() or {}
-            day = day_ref.get(transaction=txn).to_dict() or {}
-            if kind == "eval" and user.get("active_runs", 0) > 0:
-                txn.set(user_ref, {"active_runs": user["active_runs"] - 1}, merge=True)
-            if refund:
-                if day.get(field, 0) > 0:
-                    txn.set(day_ref, {field: max(0, day[field] - units)}, merge=True)
-
-        in_transaction(self._client, txn_fn)
-
-    @staticmethod
-    def _release_run_in_txn(
-        txn, run_ref, run: dict, user_ref, user: dict, day_ref, day: dict, refund: bool
-    ) -> bool:
-        """The in-transaction release (all reads already done): shared by `release_run_slot` and
-        `cancel_session`. `day_ref` is None when the run has no cap day to touch."""
-        if run.get("released"):
-            return False
-        counted = run.get("counted", True)
-        refunded = day_ref is not None and refund and counted
-        txn.update(run_ref, {"released": True, "unit_kept": counted and not refunded})
-        if day_ref is not None:
-            if user.get("active_runs", 0) > 0:
-                txn.set(user_ref, {"active_runs": user["active_runs"] - 1}, merge=True)
-            if refunded:
-                field = KIND_FIELD["eval"]
-                if day.get(field, 0) > 0:
-                    units = run.get("units", 1)
-                    txn.set(day_ref, {field: max(0, day[field] - units)}, merge=True)
-        return True
+        return usage_charge.release_usage(self._db, uid, kind, date, refund, units)
 
     def release_run_slot(
         self, uid: str, sid: str, run_id: str, refund: bool, date: str | None
     ) -> bool:
-        run_ref = self._run_ref(uid, sid, run_id)
-        user_ref = self._top(c.USERS_COLLECTION, uid)
-
-        def txn_fn(txn) -> bool:
-            run_snap = run_ref.get(transaction=txn)
-            if not run_snap.exists:
-                raise NotFoundError()
-            run = run_snap.to_dict() or {}
-            if run.get("released"):
-                return False
-            day_key = run.get("cap_date") or date
-            user = user_ref.get(transaction=txn).to_dict() or {}
-            day_ref = self._client.document(paths.usage(uid, day_key)) if day_key else None
-            day = (day_ref.get(transaction=txn).to_dict() or {}) if day_ref else {}
-            return self._release_run_in_txn(txn, run_ref, run, user_ref, user, day_ref, day, refund)
-
-        try:
-            return in_transaction(self._client, txn_fn)
-        except GoogleNotFound:  # the run's session was deleted under it
-            raise NotFoundError() from None
+        return usage_charge.release_run_slot(self._db, uid, sid, run_id, refund, date)
 
     def _unreleased_run(self, uid: str, sid: str, txn):
         """First unreleased run, read inside `txn`; uid-scoped via the owned session ref."""
@@ -780,7 +713,7 @@ class FirestoreRepo:
                 raise NotFoundError()
             if state == "cancelled":
                 return ("cancelled", bool((sess.get("cancel") or {}).get("counted")))
-            if state not in CANCELLABLE_STATES:
+            if state not in c.CANCELLABLE_STATES:
                 return ("invalid",)
             # all reads before any write
             usage = usage_ref.get(transaction=txn).to_dict() or {}
@@ -805,7 +738,7 @@ class FirestoreRepo:
             if run is not None and run_ref is not None:
                 if run.get("status") != "done":
                     txn.update(run_ref, {"status": "failed", "error": "cancelled", "ended": now})
-                self._release_run_in_txn(
+                usage_charge.release_run_in_transaction(
                     txn, run_ref, run, user_ref, user, run_day_ref, run_day_doc, False
                 )
             if charge.units:
@@ -899,8 +832,8 @@ class FirestoreRepo:
             units = sess.get("n_runs", 1)
             decided = decide_start(user, usage, defaults, max_active, exempt, units)
             if decided != "ok":
-                outcome: StartOutcome = START_OUTCOME[decided]  # type: ignore[assignment]
-                code = HELD_ERROR_CODE[outcome]
+                outcome: StartOutcome = c.START_OUTCOME[decided]  # type: ignore[assignment]
+                code = c.HELD_ERROR_CODE[outcome]
                 txn.update(sref, {"error": {"code": code, "step": None}, "updated_at": now})
                 txn.set(stref, {"error_code": code, "uid": uid, "updated_at": now}, merge=True)
                 return outcome
@@ -1006,7 +939,7 @@ class FirestoreRepo:
             units = n_runs or sess.get("n_runs", 1)
             decided = decide_start(user, usage, defaults, max_active, exempt, units)
             if decided != "ok":
-                return START_OUTCOME[decided]  # type: ignore[return-value]
+                return c.START_OUTCOME[decided]  # type: ignore[return-value]
             run = RunDoc(
                 uid=uid, session_id=sid, run_id=run_id, n_runs=n_runs or sess.get("n_runs", 1),
                 preset=preset or sess.get("preset"), rating_id=latest[0].id if latest else None,
@@ -1114,7 +1047,7 @@ class FirestoreRepo:
             outcome = decide_reserve(user, day, "interview", defaults, max_active)
             if outcome != "ok":
                 return outcome
-            field = KIND_FIELD["interview"]
+            field = c.KIND_FIELD["interview"]
             txn.set(day_ref, {"uid": uid, "date": date, field: day.get(field, 0) + 1}, merge=True)
             txn.create(iv_ref, doc.to_store())
             return "ok"

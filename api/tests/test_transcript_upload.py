@@ -6,8 +6,8 @@ import pytest
 from cards import valid_card
 
 from onolys_api.data.models import transcript_sha256
-from onolys_api.jobs import caps
 from onolys_api.repo.base import NotFoundError
+from onolys_api.usage import limits as caps
 
 pytestmark = pytest.mark.unit
 AUTH = {"Authorization": "Bearer test:upload-user"}

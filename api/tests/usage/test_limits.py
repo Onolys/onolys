@@ -6,9 +6,10 @@ import logging
 import pytest
 from log_helpers import render
 
+from onolys_api import constants as c
 from onolys_api.config import Settings
 from onolys_api.data.models import RunDoc, UsageDoc
-from onolys_api.repo.limits import KIND_FIELD, LimitDefaults, effective_cap
+from onolys_api.usage.limits import LimitDefaults, effective_cap
 
 D = LimitDefaults(eval_day=10, interview_day=5)
 
@@ -52,7 +53,7 @@ def test_malformed_structure_never_raises(limits):
 
 
 def test_models():
-    assert KIND_FIELD == {"eval": "runs", "interview": "interviews"}
+    assert c.KIND_FIELD == {"eval": "runs", "interview": "interviews"}
     assert UsageDoc().interviews == 0
     assert (
         RunDoc(
@@ -72,13 +73,13 @@ def test_models():
 
 
 def _d():
-    from onolys_api.repo.limits import LimitDefaults
+    from onolys_api.usage.limits import LimitDefaults
 
     return LimitDefaults(eval_day=10, interview_day=5)
 
 
 def test_decide_reserve_units_must_all_fit():
-    from onolys_api.repo.limits import decide_reserve
+    from onolys_api.usage.limits import decide_reserve
 
     d = _d()
     day = {"runs": 7}
@@ -88,7 +89,7 @@ def test_decide_reserve_units_must_all_fit():
 
 
 def test_decide_start_units_exempt_and_active_limit():
-    from onolys_api.repo.limits import decide_start
+    from onolys_api.usage.limits import decide_start
 
     d = _d()
     assert decide_start(None, {"runs": 8}, d, 2, False, 3) == "day_cap"
@@ -102,7 +103,7 @@ def test_decide_start_units_exempt_and_active_limit():
 
 
 def test_effective_cap_override_branches():
-    from onolys_api.repo.limits import effective_cap
+    from onolys_api.usage.limits import effective_cap
 
     d = _d()
     assert effective_cap(None, "eval", "day", d) == 10  # no user, no limits

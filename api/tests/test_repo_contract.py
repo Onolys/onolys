@@ -29,8 +29,8 @@ from onolys_api.data.models import (
 )
 from onolys_api.data.store import in_transaction
 from onolys_api.repo.base import ConflictError, NotFoundError
-from onolys_api.repo.limits import LimitDefaults
 from onolys_api.storage.local import LocalBlobStore
+from onolys_api.usage.limits import LimitDefaults
 
 
 @pytest.fixture
@@ -985,7 +985,7 @@ def test_create_session_for_interview_links_atomically_once(repo):
 def test_concurrent_interview_creates_reserve_exactly_once(repo):
     from concurrent.futures import ThreadPoolExecutor
 
-    from onolys_api.repo.limits import LimitDefaults
+    from onolys_api.usage.limits import LimitDefaults
 
     alice = f"alice-{uuid.uuid4().hex[:8]}"
     d = LimitDefaults(10, 5)
@@ -1129,9 +1129,9 @@ def test_discard_failed_upload_leaves_only_a_data_free_stub(repo):
 
 def test_discard_failed_upload_refuses_a_cancelled_session(repo):
     """Cancel deletes nothing; a late file-check discard must not wipe it."""
-    from onolys_api.jobs import caps
     from onolys_api.repo.base import ConflictError
-    from onolys_api.repo.limits import LimitDefaults
+    from onolys_api.usage import limits as caps
+    from onolys_api.usage.limits import LimitDefaults
 
     uid, sid = seed(repo)
     repo.add_recording(uid, sid, "original", RecordingDoc(gcs_uri="gs://b/x"))

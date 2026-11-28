@@ -16,11 +16,11 @@ from test_first_run import (
     user_counters,
 )
 
-from onolys_api.jobs import caps
-from onolys_api.jobs.charging import release_once
 from onolys_api.jobs.first_run import maybe_start_first_run
 from onolys_api.repo.base import NotFoundError
-from onolys_api.repo.limits import LimitDefaults
+from onolys_api.usage import limits as caps
+from onolys_api.usage.charge import release_once
+from onolys_api.usage.limits import LimitDefaults
 
 pytestmark = pytest.mark.unit
 D = LimitDefaults(eval_day=10, interview_day=5)

@@ -8,8 +8,8 @@ from audio_helpers import MAGIC, A, StubTools
 from onolys_api.app import create_app
 from onolys_api.audio import ProbeResult
 from onolys_api.data.models import InterviewDoc
-from onolys_api.jobs import caps
 from onolys_api.repo.base import NotFoundError
+from onolys_api.usage import limits as caps
 
 pytestmark = pytest.mark.unit
 SCENARIO = "sample-drinking-ambivalent"

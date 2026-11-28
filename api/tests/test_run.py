@@ -14,9 +14,9 @@ from helpers.providers import RecordingEvaluation
 
 from onolys_api.adapters import AdapterError, Adapters
 from onolys_api.app import create_app
-from onolys_api.jobs import caps
 from onolys_api.jobs.run import release_once
 from onolys_api.transcription.fixture import FixtureStt
+from onolys_api.usage import limits as caps
 
 pytestmark = pytest.mark.integration
 CARD = valid_card()
@@ -694,7 +694,7 @@ async def test_cancel_after_the_last_active_check_publishes_no_report(env, monke
     import inspect
 
     from onolys_api.jobs import run as run_mod
-    from onolys_api.repo.limits import LimitDefaults
+    from onolys_api.usage.limits import LimitDefaults
 
     real = run_mod.ensure_active
 

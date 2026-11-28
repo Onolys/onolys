@@ -38,7 +38,7 @@ async def api(tmp_path, repo):
 
 def seed(repo, uid, key, **fields):
     d = repo._client.document(f"usage/{uid}_{key}").get().to_dict() or {}
-    repo._client.document(f"usage/{uid}_{key}").set({**d, **fields})
+    repo._client.document(f"usage/{uid}_{key}").set({**d, "uid": uid, "date": key, **fields})
 
 
 def today():

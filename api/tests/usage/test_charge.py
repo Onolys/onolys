@@ -17,9 +17,9 @@ from test_first_run import (
     user_counters,
 )
 
-from onolys_api.jobs import caps
-from onolys_api.jobs.charging import release_once, should_refund
 from onolys_api.jobs.first_run import maybe_start_first_run
+from onolys_api.usage import limits as caps
+from onolys_api.usage.charge import release_once, should_refund
 
 pytestmark = pytest.mark.unit
 READY = {"transcript_ready": True, "speaker_confirmed": True, "clinician_speaker": "S1"}

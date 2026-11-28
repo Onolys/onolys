@@ -6,7 +6,7 @@ import pytest
 
 from onolys_api.data.models import RunDoc, SessionDoc, SessionStatusDoc
 from onolys_api.jobs.sweep import run_sweep
-from onolys_api.repo.limits import LimitDefaults
+from onolys_api.usage.limits import LimitDefaults
 
 NOW = datetime(2026, 1, 3, tzinfo=UTC)
 OLD = NOW - timedelta(days=1)

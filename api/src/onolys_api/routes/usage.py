@@ -8,7 +8,7 @@ from pydantic import BaseModel
 
 from onolys_api.auth.deps import AuthUser, current_user
 from onolys_api.errors import ErrorResponse
-from onolys_api.jobs import caps
+from onolys_api.usage import limits as caps
 
 ERRORS = {"default": {"model": ErrorResponse, "description": "Error"}}
 router = APIRouter(prefix="/usage", tags=["usage"], responses=ERRORS)
