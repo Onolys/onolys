@@ -819,3 +819,44 @@ fixtures:
       quote: You decide whether to try a walk.
       code: emphasize_autonomy
       rationale: 'Manual pp.27–28: explicit client control over decisions.'
+  reflection_answer:
+    transcript: reflection_answer.json
+    change_goal: walk during lunch breaks
+    volleys:
+      count: 4
+      reason: Before coding, short acknowledgements stay inside statement volleys; question answers break.
+      turn_ids: [[r2, r4], [r6, r8], [r10], [r12]]
+    split_volleys:
+      count: 5
+      reason: The final utterance of r2 is sr, so its answer opens v1.2; r6 is information and keeps r8 in v2.
+      turn_ids: [[r2], [r4], [r6, r8], [r10], [r12]]
+      ids: [v1, v1.2, v2, v3, v4]
+    counts:
+      gi: 2
+      persuade: 0
+      persuade_permission: 0
+      question: 1
+      sr: 2
+      cr: 0
+      affirm: 0
+      seek_collab: 0
+      emphasize_autonomy: 0
+      confront: 0
+    count_reasons:
+      sr: Two simple reflections separated by an answer each earn a reflection slot.
+      gi: r6 and r8 share one information slot; r12 earns a second slot after a question answer.
+      question: r10 earns one question slot and its answer still ends the volley.
+    summaries:
+      technical: 3.0
+      relational: 3.0
+      pct_cr: 0.0
+      reflection_question_ratio: 2.0
+      total_mia: 0
+      total_mina: 0
+    utterances:
+    - {turn_id: r2, quote: 'You feel tired.', code: sr, rationale: 'Repeats the client feeling.'}
+    - {turn_id: r4, quote: 'You want rest.', code: sr, rationale: 'Repeats the client wish.'}
+    - {turn_id: r6, quote: 'The timetable is on the desk.', code: gi, rationale: 'Neutral information.'}
+    - {turn_id: r8, quote: 'The office opens at noon.', code: gi, rationale: 'Neutral information in the same volley.'}
+    - {turn_id: r10, quote: 'Would a lunch walk fit your day?', code: question, rationale: 'Asks for information.'}
+    - {turn_id: r12, quote: 'The walking map is by the door.', code: gi, rationale: 'Neutral information in a new volley.'}

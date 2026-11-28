@@ -1,0 +1,97 @@
+{
+  "language": "en",
+  "duration_ms": 780000,
+  "turns": [
+    {
+      "id": "r1",
+      "speaker": "B",
+      "text": "I feel tired and I want rest.",
+      "start_ms": 0,
+      "end_ms": 60000
+    },
+    {
+      "id": "r2",
+      "speaker": "A",
+      "text": "You feel tired.",
+      "start_ms": 60000,
+      "end_ms": 120000
+    },
+    {
+      "id": "r3",
+      "speaker": "B",
+      "text": "yeah",
+      "start_ms": 120000,
+      "end_ms": 180000
+    },
+    {
+      "id": "r4",
+      "speaker": "A",
+      "text": "You want rest.",
+      "start_ms": 180000,
+      "end_ms": 240000
+    },
+    {
+      "id": "r5",
+      "speaker": "B",
+      "text": "I brought my office timetable.",
+      "start_ms": 240000,
+      "end_ms": 300000
+    },
+    {
+      "id": "r6",
+      "speaker": "A",
+      "text": "The timetable is on the desk.",
+      "start_ms": 300000,
+      "end_ms": 360000
+    },
+    {
+      "id": "r7",
+      "speaker": "B",
+      "text": "yeah",
+      "start_ms": 360000,
+      "end_ms": 420000
+    },
+    {
+      "id": "r8",
+      "speaker": "A",
+      "text": "The office opens at noon.",
+      "start_ms": 420000,
+      "end_ms": 480000
+    },
+    {
+      "id": "r9",
+      "speaker": "B",
+      "text": "I can walk after lunch.",
+      "start_ms": 480000,
+      "end_ms": 540000
+    },
+    {
+      "id": "r10",
+      "speaker": "A",
+      "text": "Would a lunch walk fit your day?",
+      "start_ms": 540000,
+      "end_ms": 600000
+    },
+    {
+      "id": "r11",
+      "speaker": "B",
+      "text": "yeah",
+      "start_ms": 600000,
+      "end_ms": 660000
+    },
+    {
+      "id": "r12",
+      "speaker": "A",
+      "text": "The walking map is by the door.",
+      "start_ms": 660000,
+      "end_ms": 720000
+    },
+    {
+      "id": "r13",
+      "speaker": "B",
+      "text": "Thank you for your time.",
+      "start_ms": 720000,
+      "end_ms": 780000
+    }
+  ]
+}

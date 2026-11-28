@@ -33,6 +33,7 @@ CASES = {
     "good_practice_n3": ("good_practice", 3),
     "poor_practice": ("poor_practice", 1),
     "batch_edge": ("batch_edge", 1),
+    "reflection_answer": ("reflection_answer", 1),
 }
 FIXTURES = ("good_practice", "poor_practice", "batch_edge")
 

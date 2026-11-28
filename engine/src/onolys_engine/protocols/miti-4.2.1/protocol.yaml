@@ -16,6 +16,9 @@ speaker_roles:
   subject: clinician
   other: client
 
+groups:
+  reflection: &reflection [sr, cr]
+
 items:
   # ---- global ratings (manual pp. 4-12) ----
   - id: cct
@@ -91,7 +94,7 @@ rules:
   # Manual pp. 13, 22: one reflection code per volley; any complex reflection makes it CR.
   - kind: exclusive_group
     unit: volley
-    codes: [sr, cr]
+    codes: *reflection
     precedence: [cr, sr]
   # Manual p. 13: one persuasion slot. Permission precedence across utterances is an
   # engineering extension; the manual specifies this winner within one utterance (p. 20).

@@ -99,3 +99,94 @@ def test_volleys_step_writes_state(tmp_path):
     state.turns = role_turns([("A", "hello there"), ("B", "a long enough reply"), ("A", "more")])
     state = volleys(state, min_other_words=3, min_other_chars=6, break_on=BREAK)
     assert [v.id for v in state.volleys] == ["v1", "v2"]
+
+
+def reflection_state(tmp_path, spec, codes):
+    from helpers.builders import inst
+
+    from onolys_engine.protocol import load_protocol
+
+    state = make_state(tmp_path, protocol=load_protocol("miti-4.2.1"))
+    state.turns = role_turns(spec)
+    state.volleys = build_volleys(state.turns, 3, 6, BREAK)
+    state.instances = [
+        inst(i, code, turn=tid, start=start, end=end)
+        for i, (tid, start, end, code) in enumerate(codes)
+    ]
+    return state
+
+
+def test_reflection_answer_adds_a_counting_slot_and_recomputes_coverage(tmp_path):
+    from onolys_engine.steps.score import count, rules
+    from onolys_engine.steps.segment import split_on_reflection
+
+    state = reflection_state(tmp_path,
+        [("A", "You feel tired."), ("B", "yeah"), ("A", "You want rest.")],
+        [("t0", 0, 15, "sr"), ("t2", 0, 14, "sr")])
+    original = state.volleys
+    original_instances = state.instances
+    split_on_reflection(state, group="reflection")
+    assert [(v.id, [t.id for t in v.turns]) for v in state.volleys] == [
+        ("v1", ["t0"]), ("v1.2", ["t2"])]
+    assert [i.volley_id for i in state.instances] == ["v1", "v1.2"]
+    assert count(rules(state)).counts["sr"] == 2
+    assert state.coverage == {"clinician_words": 6, "covered_words": 6, "residual_words": 0,
+                              "volleys": [
+                                  {"volley_id": "v1", "clinician_words": 3,
+                                   "covered_words": 3, "residual_words": 0},
+                                  {"volley_id": "v1.2", "clinician_words": 3,
+                                   "covered_words": 3, "residual_words": 0}]}
+    assert ids(original) == [["t0", "t2"]]
+    assert [i.volley_id for i in original_instances] == ["v1", "v1"]
+
+
+@pytest.mark.parametrize("codes,expected", [
+    ([("t0", 0, 4, "gi"), ("t2", 0, 4, "sr")], [["t0", "t2"]]),
+    ([("t0", 0, 4, "sr"), ("t0", 5, 9, "gi"), ("t2", 0, 4, "sr")], [["t0", "t2"]]),
+    ([("t0", 5, 9, None), ("t0", 0, 4, "sr"), ("t2", 0, 4, "sr")], [["t0", "t2"]]),
+    ([("t0", 5, 9, "cr"), ("t0", 0, 4, "gi"), ("t2", 0, 4, "sr")], [["t0"], ["t2"]]),
+    ([("t2", 0, 4, "sr")], [["t0", "t2"]]),
+])
+def test_only_last_utterance_in_preceding_turn_can_split(tmp_path, codes, expected):
+    from onolys_engine.steps.segment import split_on_reflection
+
+    state = reflection_state(tmp_path, [("A", "aaaa bbbb"), ("B", "yeah"), ("A", "cccc")], codes)
+    split_on_reflection(state, group="reflection")
+    assert ids(state.volleys) == expected
+
+
+def test_multiple_gaps_use_selected_turn_order_and_keep_consecutive_subjects(tmp_path):
+    from onolys_engine.steps.segment import split_on_reflection
+
+    state = reflection_state(tmp_path,
+        [("A", "one"), ("A", "two"), ("B", "yeah"), ("B", "right"),
+         ("A", "three"), ("B", "yeah"), ("A", "four")],
+        [("t0", 0, 3, "cr"), ("t1", 0, 3, "sr"), ("t4", 0, 5, "cr")])
+    # IDs are opaque; chronology comes from the selected RoleTurns.
+    replacements = {rt.turn.id: rt.turn.model_copy(update={"id": f"z{9-i}"})
+                    for i, rt in enumerate(state.turns)}
+    from onolys_engine.models.volley import RoleTurn, Volley
+
+    state.turns = [RoleTurn(replacements[rt.turn.id], rt.role) for rt in state.turns]
+    state.volleys = [Volley("v7", [replacements[t.id] for t in state.volleys[0].turns])]
+    state.instances = [i.model_copy(update={"turn_id": replacements[i.turn_id].id,
+                                           "volley_id": "v7"}) for i in state.instances]
+    split_on_reflection(state, group="reflection")
+    assert [v.id for v in state.volleys] == ["v7", "v7.2", "v7.3"]
+    assert ids(state.volleys) == [["z9", "z8"], ["z5"], ["z3"]]
+    assert state.coverage["residual_words"] == 1
+    assert state.coverage["volleys"][-1] == {
+        "volley_id": "v7.3", "clinician_words": 1, "covered_words": 0, "residual_words": 1}
+
+
+@pytest.mark.parametrize("last_code", [None, "gi"])
+def test_reflection_in_an_earlier_turn_does_not_split_later_answer(tmp_path, last_code):
+    from onolys_engine.steps.segment import split_on_reflection
+
+    codes = [("t0", 0, 3, "sr"), ("t3", 0, 4, "sr")]
+    if last_code is not None:
+        codes.append(("t1", 0, 3, last_code))
+    state = reflection_state(tmp_path,
+        [("A", "one"), ("A", "two"), ("B", "yeah"), ("A", "four")], codes)
+    split_on_reflection(state, group="reflection")
+    assert ids(state.volleys) == [["t0", "t1", "t3"]]

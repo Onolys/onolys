@@ -11,6 +11,7 @@ from onolys_engine.constants import (
 )
 from onolys_engine.models.volley import RoleTurn, Volley
 from onolys_engine.runner import step
+from onolys_engine.scoring.coverage import coverage
 from onolys_engine.state import State
 from onolys_engine.transcript import TranscriptTurn
 
@@ -89,4 +90,44 @@ def volleys(
     state: State, min_other_words: int, min_other_chars: int, break_on: list[str]
 ) -> State:
     state.volleys = build_volleys(state.turns, min_other_words, min_other_chars, break_on)
+    return state
+
+
+@step("segment.split_on_reflection", reads={"turns", "volleys", "instances"},
+      writes={"volleys", "instances", "coverage"})
+def split_on_reflection(state: State, group: str) -> State:
+    """End a volley at a client reply to the preceding turn's final coded reflection.
+
+    Use selected conversation order and located utterance offsets. Replace run-local lists
+    so repeated runs keep the original pre-code volleys and evidence untouched.
+    """
+    reflection = set(state.ctx.protocol.data["groups"][group])
+    positions = {rt.turn.id: i for i, rt in enumerate(state.turns)}
+    last = {}
+    for instance in state.instances:
+        previous = last.get(instance.turn_id)
+        if previous is None or (instance.start, instance.end) > (previous.start, previous.end):
+            last[instance.turn_id] = instance
+
+    result = []
+    destination = {}
+    for volley in state.volleys:
+        parts = [[]]
+        for turn in volley.turns:
+            if parts[-1]:
+                preceding = parts[-1][-1]
+                utterance = last.get(preceding.id)
+                gap = state.turns[positions[preceding.id] + 1:positions[turn.id]]
+                if (utterance is not None and utterance.code in reflection
+                        and any(rt.role != ROLE_SUBJECT for rt in gap)):
+                    parts.append([])
+            parts[-1].append(turn)
+        for index, turns in enumerate(parts, start=1):
+            identifier = volley.id if index == 1 else f"{volley.id}.{index}"
+            result.append(Volley(identifier, turns))
+            destination.update({turn.id: identifier for turn in turns})
+    state.volleys = result
+    state.instances = [instance.model_copy(update={"volley_id": destination[instance.turn_id]})
+                       for instance in state.instances]
+    state.coverage = coverage(state.volleys, state.instances)
     return state

@@ -1,0 +1,157 @@
+{
+  "miti_code:r0:b1": {
+    "volleys": [
+      {
+        "volley_id": "v1",
+        "utterances": [
+          {
+            "quote": "You feel tired.",
+            "code": "sr",
+            "rationale": "Repeats the client feeling."
+          },
+          {
+            "quote": "You want rest.",
+            "code": "sr",
+            "rationale": "Repeats the client wish."
+          }
+        ]
+      },
+      {
+        "volley_id": "v2",
+        "utterances": [
+          {
+            "quote": "The timetable is on the desk.",
+            "code": "gi",
+            "rationale": "Neutral information."
+          },
+          {
+            "quote": "The office opens at noon.",
+            "code": "gi",
+            "rationale": "Neutral information in the same volley."
+          }
+        ]
+      },
+      {
+        "volley_id": "v3",
+        "utterances": [
+          {
+            "quote": "Would a lunch walk fit your day?",
+            "code": "question",
+            "rationale": "Asks for information."
+          }
+        ]
+      },
+      {
+        "volley_id": "v4",
+        "utterances": [
+          {
+            "quote": "The walking map is by the door.",
+            "code": "gi",
+            "rationale": "Neutral information in a new volley."
+          }
+        ]
+      }
+    ]
+  },
+  "miti_globals:r0:g": {
+    "globals": {
+      "cct": {
+        "score": 3,
+        "reason": "Synthetic evidence for the walking discussion.",
+        "evidence": [
+          {
+            "turn_id": "r2",
+            "quote": "You feel tired."
+          },
+          {
+            "turn_id": "r10",
+            "quote": "Would a lunch walk fit your day?"
+          }
+        ],
+        "poor_practice_cited": []
+      },
+      "sst": {
+        "score": 3,
+        "reason": "Synthetic evidence for the walking discussion.",
+        "evidence": [
+          {
+            "turn_id": "r2",
+            "quote": "You feel tired."
+          },
+          {
+            "turn_id": "r10",
+            "quote": "Would a lunch walk fit your day?"
+          }
+        ],
+        "poor_practice_cited": []
+      },
+      "partnership": {
+        "score": 3,
+        "reason": "Synthetic evidence for the walking discussion.",
+        "evidence": [
+          {
+            "turn_id": "r2",
+            "quote": "You feel tired."
+          },
+          {
+            "turn_id": "r10",
+            "quote": "Would a lunch walk fit your day?"
+          }
+        ],
+        "poor_practice_cited": []
+      },
+      "empathy": {
+        "score": 3,
+        "reason": "Synthetic evidence for the walking discussion.",
+        "evidence": [
+          {
+            "turn_id": "r2",
+            "quote": "You feel tired."
+          },
+          {
+            "turn_id": "r10",
+            "quote": "Would a lunch walk fit your day?"
+          }
+        ],
+        "poor_practice_cited": []
+      }
+    }
+  },
+  "tips:r0": {
+    "tips": [
+      {
+        "title": "Explore the feeling",
+        "item_id": "sr",
+        "observation": "A short reflection names tiredness.",
+        "quote": {
+          "turn_id": "r2",
+          "text": "You feel tired."
+        },
+        "alternative": "The day has left you with little energy.",
+        "why_it_matters": "An expanded reflection can invite more detail."
+      },
+      {
+        "title": "Reflect the wish",
+        "item_id": "sr",
+        "observation": "The reflection repeats the wish for rest.",
+        "quote": {
+          "turn_id": "r4",
+          "text": "You want rest."
+        },
+        "alternative": "Finding time to recover matters to you.",
+        "why_it_matters": "Reflecting meaning may invite the client to expand."
+      },
+      {
+        "title": "Invite their perspective",
+        "item_id": "question",
+        "observation": "The question invites a brief answer.",
+        "quote": {
+          "turn_id": "r10",
+          "text": "Would a lunch walk fit your day?"
+        },
+        "alternative": "How might a walk fit into your lunch break?",
+        "why_it_matters": "An open question can invite the client to describe options."
+      }
+    ]
+  }
+}
