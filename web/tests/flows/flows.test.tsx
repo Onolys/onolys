@@ -8,7 +8,7 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mockBackend, server } from "../mocks/server";
+import { mockBackend, server } from "@/mocks/server";
 import { clickVerificationLink, newTestEmail } from "@onolys/common/auth/testing";
 import { here, renderApp, stubEmailApi, uidForEmail, uidOf } from "tests/helpers/renderApp";
 

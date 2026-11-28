@@ -67,11 +67,7 @@ export default defineConfig(({ mode }) => ({
     environment: "jsdom",
     setupFiles: ["./tests/helpers/setup.ts"],
     globals: false,
-    include: [
-      "tests/**/*.test.{ts,tsx}",
-      // Temporary until the flow test moves in the next task.
-      "src/flows/**/*.test.{ts,tsx}",
-    ],
+    include: ["tests/**/*.test.{ts,tsx}"],
     // Playwright keeps its current path until the e2e move.
     exclude: [...configDefaults.exclude, "tests/e2e/**", "e2e_review/**"],
   },
