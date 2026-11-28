@@ -11,7 +11,8 @@ from datetime import UTC, datetime
 
 import httpx
 import pytest
-from audio_helpers import A, StubTools, tiny_wav
+from audio_helpers import StubTools, alice_headers, tiny_wav
+from helpers.auth import emulator_token
 from log_helpers import render
 from test_auth_email_routes import EMAIL, RESET, Env
 from test_voice_relay import Env as VoiceEnv
@@ -200,13 +201,13 @@ async def test_transcript_upload_does_not_block_the_event_loop(settings, blobs, 
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app, raise_app_exceptions=False), base_url="http://t"
     ) as c:
-        sid = (await c.post("/v1/sessions", json={}, headers=A)).json()["session"]["id"]
+        sid = (await c.post("/v1/sessions", json={}, headers=alice_headers())).json()["session"]["id"]
         repo.armed = True
         put = asyncio.create_task(
             c.put(
                 f"/v1/sessions/{sid}/transcript",
                 content=body,
-                headers={**A, "Content-Type": "application/json"},
+                headers={**alice_headers(), "Content-Type": "application/json"},
             )
         )
         await asyncio.to_thread(repo.entered.wait, 2.0)
@@ -235,12 +236,12 @@ async def _staged_session(settings, repo, blobs, data):
     c = httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app, raise_app_exceptions=False), base_url="http://t"
     )
-    sid = (await c.post("/v1/sessions", json={}, headers=A)).json()["session"]["id"]
+    sid = (await c.post("/v1/sessions", json={}, headers=alice_headers())).json()["session"]["id"]
     up = (
         await c.post(
             f"/v1/sessions/{sid}/audio",
             json={"content_type": "audio/wav", "size_bytes": len(data)},
-            headers=A,
+            headers=alice_headers(),
         )
     ).json()
     blobs.put_bytes(f"uploads/alice/{sid}/{up['upload_id']}", data)
@@ -260,7 +261,7 @@ async def test_original_is_the_validated_bytes_even_if_staging_is_overwritten(se
             blobs.put_bytes(key, other)
 
     blobs.download_to = download_then_overwrite
-    assert (await c.post(f"/v1/sessions/{sid}/audio/complete", headers=A)).status_code == 202
+    assert (await c.post(f"/v1/sessions/{sid}/audio/complete", headers=alice_headers())).status_code == 202
     await c.aclose()
     app.state.runner._registry.pop("transcribe")
     app.state.queue.drain()
@@ -295,7 +296,7 @@ async def test_complete_refuses_when_a_new_upload_replaced_the_checked_one(setti
         return ok
 
     blobs.exists = exists_then_new_upload
-    r = await c.post(f"/v1/sessions/{sid}/audio/complete", headers=A)
+    r = await c.post(f"/v1/sessions/{sid}/audio/complete", headers=alice_headers())
     await c.aclose()
     assert r.status_code == 409 and r.json()["details"][0]["code"] == "invalid_state"
     assert repo.get_session("alice", sid).state == "uploading"  # not stuck in validating
@@ -384,7 +385,7 @@ async def test_oversized_first_frame_is_refused_before_auth(tmp_path, repo_facto
     async with serve(env.app) as base:
         c = await connect(base, auth=False)
         # valid auth JSON, but padded far past any real token: refused unread, not authenticated
-        await c.send({"type": "auth", "id_token": "test:alice", "pad": "x" * 70_000})
+        await c.send({"type": "auth", "id_token": emulator_token('alice'), "pad": "x" * 70_000})
         await expect_close(c, 4401)
     assert env.voice.opened == []
     assert env.doc().state == "created"

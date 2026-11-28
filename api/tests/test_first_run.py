@@ -12,6 +12,7 @@ from datetime import UTC, datetime
 import httpx
 import pytest
 from cards import valid_card
+from helpers.auth import emulator_token
 from onolys_engine import Transcript, TranscriptTurn
 from starlette.testclient import TestClient
 
@@ -53,7 +54,7 @@ class RecordingQueue:
 
 
 def mk_settings(**kw) -> Settings:
-    return Settings(env="test", auth_mode="fake", git_sha="sha-test", **kw)
+    return Settings(env="test", git_sha="sha-test", **kw)
 
 
 def transcript(speakers=("S1", "S2"), turns_each=4) -> Transcript:
@@ -115,7 +116,7 @@ async def env(repo):
     queue = RecordingQueue()
     app = make_client(repo, queue=queue)
     uid = f"u{uuid.uuid4().hex[:10]}"
-    h = {"Authorization": f"Bearer test:{uid}"}
+    h = {"Authorization": "Bearer " + emulator_token(uid)}
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c:
         yield c, h, repo, uid, queue
 
@@ -433,7 +434,7 @@ def test_race_over_http_all_orders_repeated(repo):
             queue = RecordingQueue()
             app = make_client(repo, s, queue)
             uid = f"h{uuid.uuid4().hex[:8]}"
-            h = {"Authorization": f"Bearer test:{uid}"}
+            h = {"Authorization": "Bearer " + emulator_token(uid)}
             sid = new_session(repo, uid)
             barrier = threading.Barrier(3)
 
@@ -484,7 +485,7 @@ async def test_speakers_409_before_transcript_ready_and_404_foreign(env):
     r = await c.get(f"/v1/sessions/{sid}/speakers", headers=h)
     assert r.status_code == 409 and r.json()["details"][0]["code"] == "invalid_state"
     ok = new_session(repo, uid, state="awaiting_input", ready=True)
-    other = {"Authorization": "Bearer test:someone-else"}
+    other = {"Authorization": "Bearer " + emulator_token('someone-else')}
     assert (await c.get(f"/v1/sessions/{ok}/speakers", headers=other)).status_code == 404
     body = {"clinician_speaker": "S1"}
     assert (await c.post(f"/v1/sessions/{ok}/speakers/confirm", json=body, headers=other)
@@ -602,7 +603,7 @@ async def test_transcript_read_owner_scoped_no_store_with_roles(env):
         ("S1", "client"),
         ("S2", "clinician"),
     }
-    other = {"Authorization": "Bearer test:someone-else"}
+    other = {"Authorization": "Bearer " + emulator_token('someone-else')}
     assert (await c.get(f"/v1/sessions/{sid}/transcript", headers=other)).status_code == 404
 
 

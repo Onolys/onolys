@@ -53,7 +53,7 @@ def test_cross_instance_concurrent_claims_one_wins(repos):
 
 def test_cross_instance_concurrent_reservations_never_exceed_the_cap(repos):
     u = f"u-{uuid.uuid4().hex[:10]}"
-    s = Settings(env="test", auth_mode="fake", eval_cap_day=1, max_active_runs=1000)
+    s = Settings(env="test", eval_cap_day=1, max_active_runs=1000)
 
     for r in repos:  # warm each client's gRPC channel
         r.get_usage(u, "2026-11-20")

@@ -14,6 +14,7 @@ import pytest
 from audio_helpers import MAGIC, StubTools
 from cards import valid_card
 from google.api_core import exceptions as gexc
+from helpers.auth import emulator_token
 from miti_fixtures import TRANSCRIPT, patch_engine
 from onolys_engine import AllRunsFailed, InputError, LLMUnavailable
 from test_transcribe import words
@@ -65,7 +66,7 @@ class Env:
     def __init__(self, app, client, repo, stt, engine):
         self.app, self.c, self.repo, self.stt, self.engine = app, client, repo, stt, engine
         self.uid = f"u{uuid.uuid4().hex[:10]}"
-        self.h = {"Authorization": f"Bearer test:{self.uid}"}
+        self.h = {"Authorization": "Bearer " + emulator_token(self.uid)}
 
     async def status(self, sid):
         r = await self.c.get(f"/v1/sessions/{sid}", headers=self.h)

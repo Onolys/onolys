@@ -8,14 +8,13 @@ from unittest.mock import Mock
 import httpx
 import pytest
 from firebase_admin import auth
+from helpers.auth import emulator_token
 from helpers.settings import settings_from_env
 from log_helpers import render
-from test_auth import KID, PROJECT, PUB, mint
 from test_auth import bearer as signed_bearer
 
 from onolys_api.adapters.base import AdapterError
 from onolys_api.app import create_app
-from onolys_api.auth.idtoken import IdTokenVerifier
 from onolys_api.config import Settings
 from onolys_api.email.rate import FirestoreRateStore
 from onolys_api.email.sender import RecordingSender
@@ -30,7 +29,7 @@ RESET = "/v1/auth/email/password-reset"
 
 
 def bearer(uid="u1"):
-    return {"Authorization": f"Bearer test:{uid}"}
+    return {"Authorization": "Bearer " + emulator_token(uid)}
 
 
 class Env:
@@ -38,7 +37,7 @@ class Env:
         self.sender = sender or RecordingSender()
         self.links = links or auth_emulator.links
         settings = Settings(
-            env="test", service_mode="api", auth_mode="fake", auth_project=auth_emulator.project,
+            env="test", service_mode="api", auth_project=auth_emulator.project,
             app_base_url=BASE, uid_hmac_key="k", adapters="stub",
         )  # fmt: skip
         repo = repo_factory(blobs)
@@ -184,21 +183,20 @@ async def test_logs_never_contain_email_link_or_code(blobs, caplog, auth_emulato
 
 async def test_app_serves_without_resend_key_and_verify_503(blobs, auth_emulator, *, repo_factory):
     settings = Settings(
-        env="staging", service_mode="api", auth_mode="idp", auth_project=PROJECT,
+        env="staging", service_mode="api", auth_project=auth_emulator.project,
         app_base_url=BASE, uid_hmac_key="k", adapters="real", resend_api_key="",
     )  # fmt: skip
     app = create_app(
         settings,
         repo=repo_factory(blobs),
         blobs=blobs,
-        token_verifier=IdTokenVerifier(PROJECT, fetch_certs=lambda: {KID: PUB}),
         auth_links=auth_emulator.links,
     )
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app, raise_app_exceptions=False), base_url="http://t"
     ) as c:
         assert (await c.get("/v1/healthz")).status_code == 200
-        r = await c.post(VERIFY, json={}, headers=signed_bearer(mint(verified=False)))
+        r = await c.post(VERIFY, json={}, headers=signed_bearer(auth_emulator.token("u1")))
         assert r.status_code == 503
         assert r.json()["details"][0]["code"] == "email_unavailable"
         r = await c.post(RESET, json={"email": EMAIL})
@@ -232,10 +230,9 @@ async def test_reset_ip_bucket_ignores_spoofed_forwarded_prefix(blobs, auth_emul
 @pytest.mark.parametrize("mode", ["worker", "voice"])
 async def test_worker_and_voice_start_without_app_base_url(blobs, mode, auth_emulator, *, repo_factory):
     settings = settings_from_env({"ENV": "staging", "SERVICE_MODE": mode, "UID_HMAC_KEY": "k",
-                                  "ADAPTERS": "stub", "AUTH_MODE": "idp", "AUTH_PROJECT": PROJECT,
+                                  "ADAPTERS": "stub", "AUTH_PROJECT": auth_emulator.project,
                                   "WORKER_URL": "https://w.run.app", "TASKS_SA": "t@p.iam"})  # fmt: skip
-    app = create_app(settings, repo=repo_factory(blobs), blobs=blobs,
-                     token_verifier=IdTokenVerifier(PROJECT, fetch_certs=lambda: {KID: PUB}))  # fmt: skip
+    app = create_app(settings, repo=repo_factory(blobs), blobs=blobs)  # fmt: skip
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app, raise_app_exceptions=False), base_url="http://t"
     ) as c:
@@ -244,17 +241,16 @@ async def test_worker_and_voice_start_without_app_base_url(blobs, mode, auth_emu
 
 async def test_api_starts_without_app_base_url_verify_503_reset_logged(blobs, caplog, auth_emulator, *, repo_factory):
     settings = settings_from_env({"ENV": "staging", "SERVICE_MODE": "api", "UID_HMAC_KEY": "k",
-                                  "ADAPTERS": "stub", "AUTH_MODE": "idp", "AUTH_PROJECT": PROJECT})  # fmt: skip
+                                  "ADAPTERS": "stub", "AUTH_PROJECT": auth_emulator.project})  # fmt: skip
     sender = RecordingSender()
     app = create_app(settings, repo=repo_factory(blobs), blobs=blobs,
-                     token_verifier=IdTokenVerifier(PROJECT, fetch_certs=lambda: {KID: PUB}),
                      auth_links=auth_emulator.links, email_sender=sender)  # fmt: skip
     with caplog.at_level(logging.INFO):
         async with httpx.AsyncClient(
             transport=httpx.ASGITransport(app=app, raise_app_exceptions=False), base_url="http://t"
         ) as c:
             assert (await c.get("/v1/healthz")).status_code == 200
-            r = await c.post(VERIFY, json={}, headers=signed_bearer(mint(verified=False)))
+            r = await c.post(VERIFY, json={}, headers=signed_bearer(auth_emulator.token("u1")))
             assert r.status_code == 503
             assert r.json()["details"][0]["code"] == "email_unavailable"
             r = await c.post(RESET, json={"email": EMAIL})

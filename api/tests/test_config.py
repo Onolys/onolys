@@ -24,7 +24,7 @@ def _settings_from_env(env):
 
 def test_defaults_local():
     s = _settings_from_env({"APP_BASE_URL": "https://app.onolys.com", "ENV": "local"})
-    assert (s.env, s.service_mode, s.auth_mode, s.adapters) == ("local", "combined", "fake", "stub")
+    assert (s.env, s.service_mode, s.adapters) == ("local", "combined", "stub")
     assert (s.eval_cap_day, s.ai_cap_day) == (10, 5)
 
 
@@ -32,25 +32,7 @@ def test_non_local_defaults_are_api_idp_real():
     s = _settings_from_env(
         {"APP_BASE_URL": "https://app.onolys.com", "ENV": "prod", "UID_HMAC_KEY": "k"}
     )
-    assert (s.service_mode, s.auth_mode, s.adapters) == ("api", "idp", "real")
-
-
-@pytest.mark.parametrize("env", ["staging", "prod"])
-def test_fake_auth_rejected_outside_local(env):
-    with pytest.raises(ConfigError, match="AUTH_MODE=fake"):
-        _settings_from_env(
-            {"APP_BASE_URL": "https://app.onolys.com", "ENV": env, "AUTH_MODE": "fake"}
-        )
-
-
-@pytest.mark.parametrize("env", ["local", "test"])
-def test_fake_auth_allowed_locally(env):
-    assert (
-        _settings_from_env(
-            {"APP_BASE_URL": "https://app.onolys.com", "ENV": env, "AUTH_MODE": "fake"}
-        ).auth_mode
-        == "fake"
-    )
+    assert (s.service_mode, s.adapters) == ("api", "real")
 
 
 def test_bad_scalar_value():
@@ -177,7 +159,7 @@ def test_app_base_url_is_optional_in_every_mode(env, mode):
             _settings_from_env({"ENV": env, "SERVICE_MODE": mode, "UID_HMAC_KEY": "k"})
         return
     s = _settings_from_env({"ENV": env, "SERVICE_MODE": mode, "UID_HMAC_KEY": "k",
-                           "AUTH_MODE": "fake" if env in ("local", "test") else "idp"})  # fmt: skip
+                           })  # fmt: skip
     assert s.app_base_url == ""
 
 
@@ -247,7 +229,7 @@ def test_staging_startup_without_resend_key(*, repo_factory):
 def _api_real_settings():
     cfg = Path(__file__).resolve().parents[2] / "config"
     return Settings(
-        env="test", service_mode="api", adapters="real", auth_mode="fake", git_sha="x",
+        env="test", service_mode="api", adapters="real", git_sha="x",
         routes_file=str(cfg / "staging" / "routes.yaml"),
     )
 
@@ -313,7 +295,6 @@ def test_staging_combined_preview_configuration():
     settings = settings_from_env(PREVIEW)
     assert settings.service_mode == "combined"
     assert settings.pr_preview is True
-    assert settings.auth_mode == "idp"
 
 
 def test_preview_workflow_overrides_produce_valid_configuration():
@@ -343,7 +324,7 @@ def test_preview_flag_rejects_other_deployment_profiles(override):
 
 
 @pytest.mark.parametrize("override,missing", [
-    ({"AUTH_MODE": "fake"}, "AUTH_MODE"), ({"UID_HMAC_KEY": ""}, "UID_HMAC_KEY"),
+ ({"UID_HMAC_KEY": ""}, "UID_HMAC_KEY"),
     ({"GCP_PROJECT": ""}, "GCP_PROJECT"), ({"REGION": ""}, "REGION"),
     ({"AUTH_PROJECT": ""}, "AUTH_PROJECT"), ({"AUDIO_BUCKET": ""}, "AUDIO_BUCKET"),
     ({"VOICE_URL": ""}, "VOICE_URL"),
@@ -371,7 +352,6 @@ async def test_preview_starts_with_in_process_tasks_and_idp(blobs, *, repo_facto
     settings = settings_from_env(PREVIEW)
     app = create_app(settings, repo=repo_factory(blobs), blobs=blobs)
     assert isinstance(app.state.queue, InProcessQueue)
-    assert app.state.settings.auth_mode == "idp"
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app), base_url="http://preview"
     ) as client:

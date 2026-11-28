@@ -12,6 +12,7 @@ import uuid
 import httpx
 import pytest
 from audio_helpers import StubTools
+from helpers.auth import emulator_token
 from miti_fixtures import TRANSCRIPT, patch_engine
 from test_run import CARD, ROUTES
 
@@ -34,7 +35,7 @@ class Env:
     def __init__(self, app, client, repo, blobs):
         self.app, self.c, self.repo, self.blobs = app, client, repo, blobs
         self.uid = f"u{uuid.uuid4().hex[:10]}"
-        self.h = {"Authorization": f"Bearer test:{self.uid}"}
+        self.h = {"Authorization": "Bearer " + emulator_token(self.uid)}
 
     async def run(self, rating):
         from audio_helpers import MAGIC

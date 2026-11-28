@@ -30,7 +30,7 @@ def uid() -> str:
 
 
 def settings(**kw) -> Settings:
-    return Settings(env="test", auth_mode="fake", **kw)
+    return Settings(env="test", **kw)
 
 
 def set_user_fields(repo, u: str, **fields) -> None:

@@ -4,10 +4,17 @@ import io
 import wave
 from pathlib import Path
 
+from helpers.auth import emulator_token
+
 from onolys_api.audio import ProbeResult, ToolError
 
-A = {"Authorization": "Bearer test:alice"}
-B = {"Authorization": "Bearer test:bob"}
+
+def alice_headers():
+    return {"Authorization": "Bearer " + emulator_token('alice')}
+
+
+def bob_headers():
+    return {"Authorization": "Bearer " + emulator_token('bob')}
 
 
 def tiny_wav(seconds: float = 1.0, rate: int = 8000) -> bytes:

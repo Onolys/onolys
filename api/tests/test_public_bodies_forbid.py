@@ -3,7 +3,7 @@
 import json
 
 import pytest
-from test_transcript_upload import AUTH, Queue, create, document, upload
+from test_transcript_upload import Queue, auth_headers, create, document, upload
 
 from onolys_api import openapi
 
@@ -15,12 +15,12 @@ async def test_post_runs_rejects_eval_fields(client, app, extra):
     app.state.queue = Queue()
     sid = await create(client)
     await upload(client, sid, json.dumps(document()))
-    r = await client.post(f"/v1/sessions/{sid}/runs", headers=AUTH, json=extra)
+    r = await client.post(f"/v1/sessions/{sid}/runs", headers=auth_headers(), json=extra)
     assert r.status_code == 422, r.text
 
 
 async def test_create_session_rejects_unknown_field(client):
-    r = await client.post("/v1/sessions", headers=AUTH, json={"eval": {}})
+    r = await client.post("/v1/sessions", headers=auth_headers(), json={"eval": {}})
     assert r.status_code == 422, r.text
 
 

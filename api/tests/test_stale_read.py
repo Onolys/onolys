@@ -5,6 +5,7 @@ there is no cron. Fake clock via `app.state.clock`."""
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from helpers.auth import emulator_token
 
 from onolys_api.app import create_app
 from onolys_api.data.models import RunDoc, SessionDoc, SessionStatusDoc, StepRecord
@@ -12,7 +13,12 @@ from onolys_api.jobs.stale import STALE_MARGIN_S
 from onolys_api.storage.base import UPLOAD_URL_TTL_S
 
 pytestmark = pytest.mark.unit
-A = {"Authorization": "Bearer test:alice"}
+
+
+def alice_headers():
+    return {"Authorization": "Bearer " + emulator_token('alice')}
+
+
 T0 = datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
 
 
@@ -56,7 +62,7 @@ def seed(repo, sid=S1, state="transcribing", limit=600.0, at=T0, op="op-1"):
 
 
 async def get(client, sid=S1):
-    return await client.get(f"/v1/sessions/{sid}", headers=A)
+    return await client.get(f"/v1/sessions/{sid}", headers=alice_headers())
 
 
 async def test_read_inside_the_cap_leaves_it_alone(client, repo, clock):
@@ -185,7 +191,7 @@ async def test_list_fails_stale_items_too(client, repo, clock):
     seed(repo, "old", limit=600)
     seed(repo, "new", limit=600, at=T0 + timedelta(seconds=800))
     clock.now = T0 + timedelta(seconds=900)
-    items = {i["id"]: i for i in (await client.get("/v1/sessions", headers=A)).json()["items"]}
+    items = {i["id"]: i for i in (await client.get("/v1/sessions", headers=alice_headers())).json()["items"]}
     assert (items["old"]["status"], items["old"]["error_code"]) == (
         "failed",
         "deadline_exceeded",
@@ -209,7 +215,7 @@ async def test_abandoned_upload_becomes_upload_incomplete(client, repo, clock, s
     assert (body["status"], body["error"]) == ("upload_incomplete", None)
     st = repo.get_status("alice", S1)
     assert (st.state, st.error_code) == ("upload_incomplete", None)  # the web listener
-    items = (await client.get("/v1/sessions", headers=A)).json()["items"]
+    items = (await client.get("/v1/sessions", headers=alice_headers())).json()["items"]
     assert items[0]["status"] == "upload_incomplete"
 
 
@@ -218,14 +224,14 @@ async def test_upload_incomplete_can_resume_and_complete(client, app, repo, cloc
     clock.now = T0 + timedelta(seconds=UPLOAD_CUTOFF_S + 1)
     assert (await get(client)).json()["status"] == "upload_incomplete"
     r = await client.post(f"/v1/sessions/{S1}/audio", json={"size_bytes": 1000,
-                          "content_type": "audio/wav"}, headers=A)  # fmt: skip
+                          "content_type": "audio/wav"}, headers=alice_headers())  # fmt: skip
     assert r.status_code == 200, r.text
     assert repo.get_session("alice", S1).state == "uploading"
     j = r.json()
     put = await client.put(j["upload_url"].removeprefix("http://localhost:8000"),
                            content=b"RIFF" + b"\0" * 40, headers=j["required_headers"])  # fmt: skip
     assert put.status_code == 200
-    r = await client.post(f"/v1/sessions/{S1}/audio/complete", headers=A)
+    r = await client.post(f"/v1/sessions/{S1}/audio/complete", headers=alice_headers())
     assert (r.status_code, r.json()["session"]["status"]) == (202, "validating")
 
 
@@ -233,11 +239,11 @@ async def test_late_put_on_upload_incomplete_still_completes(client, repo, clock
     """The slow upload finished after the cutoff: `complete` is accepted from `upload_incomplete`."""
     seed(repo, state="uploading")
     j = (await client.post(f"/v1/sessions/{S1}/audio", json={"size_bytes": 1000,
-                           "content_type": "audio/wav"}, headers=A)).json()  # fmt: skip
+                           "content_type": "audio/wav"}, headers=alice_headers())).json()  # fmt: skip
     clock.now = T0 + timedelta(seconds=UPLOAD_CUTOFF_S + 1)
     repo.fail_stale_session("alice", S1, "uploading", clock.now, None, to="upload_incomplete")
     put = await client.put(j["upload_url"].removeprefix("http://localhost:8000"),
                            content=b"RIFF" + b"\0" * 40, headers=j["required_headers"])  # fmt: skip
     assert put.status_code == 200
-    r = await client.post(f"/v1/sessions/{S1}/audio/complete", headers=A)
+    r = await client.post(f"/v1/sessions/{S1}/audio/complete", headers=alice_headers())
     assert r.status_code == 202

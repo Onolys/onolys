@@ -7,7 +7,7 @@ from pathlib import Path
 
 import jsonschema
 import pytest
-from audio_helpers import A
+from audio_helpers import alice_headers
 
 from onolys_api import contracts, openapi
 from onolys_api.errors import ErrorResponse
@@ -110,14 +110,14 @@ def test_quickstart_in_openapi_description(doc):
 
 
 async def test_rating_invalid_details_carry_field_paths(client):
-    sid = (await client.post("/v1/sessions", json={}, headers=A)).json()["session"]["id"]
+    sid = (await client.post("/v1/sessions", json={}, headers=alice_headers())).json()["session"]["id"]
     card = {
         "change_goal": "x",
         "globals": {"cct": {"score": 3, "reason": "y" * 1001}},
         "extra_key": 1,
     }
     r = await client.put(
-        f"/v1/sessions/{sid}/rating", json={"final": True, "card": card}, headers=A
+        f"/v1/sessions/{sid}/rating", json={"final": True, "card": card}, headers=alice_headers()
     )
     assert r.status_code == 422
     body = r.json()
@@ -132,7 +132,7 @@ async def test_rating_invalid_details_carry_field_paths(client):
     assert "y" * 10 not in json.dumps(body)  # never card text
     # draft autosave too
     r = await client.put(
-        f"/v1/sessions/{sid}/rating", json={"final": False, "card": card}, headers=A
+        f"/v1/sessions/{sid}/rating", json={"final": False, "card": card}, headers=alice_headers()
     )
     assert r.status_code == 422
     assert r.json()["details"][0]["field"] == "extra_key"

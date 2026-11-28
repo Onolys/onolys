@@ -23,7 +23,7 @@ def render() -> str:
     client = Client(project="demo-onolys", credentials=AnonymousCredentials())
     try:
         app = create_app(
-            Settings(env="test", service_mode="combined", auth_mode="fake"),
+            Settings(env="test", service_mode="combined", auth_project="demo-onolys"),
             repo=FirestoreRepo(client, blobs),
             blobs=blobs,
         )

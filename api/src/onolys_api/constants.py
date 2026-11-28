@@ -5,7 +5,6 @@ from pathlib import Path
 ENVS = ("local", "test", "staging", "prod")
 SERVICE_MODES = ("api", "worker", "combined", "voice")
 ADAPTER_KINDS = ("stub", "real")
-AUTH_MODES = ("fake", "idp")
 LOCAL_ENVS = ("local", "test")
 # Keep in sync with the web action handler and docs/reference/web-email-actions.md.
 APP_HOSTS = frozenset({
@@ -72,3 +71,5 @@ HELD_ERROR_CODE = {
 DAILY_MESSAGE = "Daily run limit reached."
 CONCURRENT_MESSAGE = "Too many runs in progress."
 INTERVIEW_DAILY_MESSAGE = "Daily AI interview limit reached."
+
+AUTH_CLOCK_SKEW_S = 10

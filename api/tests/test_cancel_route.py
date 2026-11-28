@@ -6,6 +6,7 @@ Runs on the emulator (test_first_run helpers).
 import uuid
 
 import pytest
+from helpers.auth import emulator_token
 from starlette.testclient import TestClient
 from test_cancel_session import SEVEN
 from test_first_run import (
@@ -29,7 +30,7 @@ def _uid() -> str:
 
 
 def _hdr(uid: str) -> dict[str, str]:
-    return {"Authorization": f"Bearer test:{uid}"}
+    return {"Authorization": "Bearer " + emulator_token(uid)}
 
 
 def mk(repo, **kw):  # noqa: F811

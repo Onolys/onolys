@@ -26,8 +26,7 @@ from onolys_api.adapters import (
 from onolys_api.adapters.base import AuthLinks, EmailSender
 from onolys_api.audio import AudioTools, FfmpegTools
 from onolys_api.auth.deps import Authenticator
-from onolys_api.auth.idtoken import InvalidToken, TokenVerifier
-from onolys_api.auth.oidc import OidcVerifier
+from onolys_api.auth.verify import GoogleInvokerVerifier, InvalidToken, TokenVerifier
 from onolys_api.config import Settings
 from onolys_api.constants import LOCAL_ENVS
 from onolys_api.docs import DESCRIPTION, add_error_responses, make_docs_router
@@ -360,7 +359,7 @@ def create_app(
     repo: Repo | None = None,
     blobs: BlobStore | None = None,
     token_verifier: TokenVerifier | None = None,
-    oidc_verifier: OidcVerifier | None = None,
+    oidc_verifier: GoogleInvokerVerifier | None = None,
     audio_tools: AudioTools | None = None,
     adapters: Adapters | None = None,
     email_sender: EmailSender | None = None,
@@ -452,7 +451,7 @@ def create_app(
         )
         if settings.env not in LOCAL_ENVS:
             if settings.worker_url and settings.tasks_sa:
-                app.state.oidc = oidc_verifier or OidcVerifier(
+                app.state.oidc = oidc_verifier or GoogleInvokerVerifier(
                     settings.worker_url, settings.tasks_sa
                 )
             elif settings.service_mode == "combined":

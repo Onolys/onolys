@@ -15,6 +15,11 @@ SCHEMA = (
 )
 
 
+@pytest.fixture(autouse=True)
+def auth_project(monkeypatch):
+    monkeypatch.setenv("AUTH_PROJECT", "demo-onolys")
+
+
 @pytest.fixture
 def schema() -> dict:
     return json.loads(SCHEMA.read_text())
@@ -25,7 +30,7 @@ def settings() -> Settings:
     return Settings(
         env="test",
         service_mode="combined",
-        auth_mode="fake",
+        auth_project="demo-onolys",
         git_sha="abc123",
         cors_origins=("https://app.onolys.com",),
     )

@@ -4,6 +4,7 @@ from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
+from helpers.auth import emulator_token
 from helpers.settings import settings_from_env
 from onolys_engine import ConfigError
 
@@ -18,8 +19,16 @@ from onolys_api.usage import limits as caps
 from onolys_api.voice.fixture import FixtureVoice
 
 pytestmark = pytest.mark.unit
-A = {"Authorization": "Bearer test:alice"}
-B = {"Authorization": "Bearer test:bob"}
+
+
+def alice_headers():
+    return {"Authorization": "Bearer " + emulator_token('alice')}
+
+
+def bob_headers():
+    return {"Authorization": "Bearer " + emulator_token('bob')}
+
+
 SCENARIO = "sample-drinking-ambivalent"
 NOW = datetime(2026, 11, 21, 12, 0, tzinfo=UTC)
 
@@ -56,7 +65,6 @@ def app(tmp_path, repo):
     a = create_app(
         Settings(
             env="test",
-            auth_mode="fake",
             service_mode="combined",
             ai_cap_day=2,
             voice_url="wss://voice.example",
@@ -80,7 +88,8 @@ def usage(repo, uid="alice"):
     return repo.get_usage_doc(uid, "2026-11-21").interviews
 
 
-async def create(api, headers=A, **body):
+async def create(api, headers=None, **body):
+    headers = headers if headers is not None else alice_headers()
     return await api.post("/v1/interviews", headers=headers, json={"scenario_id": SCENARIO, **body})
 
 
@@ -156,16 +165,16 @@ async def test_cap_reached_passes_through_and_creates_nothing(api, repo):
 async def test_get_returns_state_and_elapsed(api, repo):
     iid = (await create(api)).json()["interview_id"]
     repo.update_interview("alice", iid, {"state": "live", "duration_s": 42.5})
-    b = (await api.get(f"/v1/interviews/{iid}", headers=A)).json()
+    b = (await api.get(f"/v1/interviews/{iid}", headers=alice_headers())).json()
     assert (b["state"], b["duration_s"], b["interview_id"]) == ("live", 42.5, iid)
 
 
 async def test_foreign_user_gets_404_everywhere(api, repo):
     iid = (await create(api)).json()["interview_id"]
     for call in (
-        api.get(f"/v1/interviews/{iid}", headers=B),
-        api.post(f"/v1/interviews/{iid}/end", headers=B, json={}),
-        api.post("/v1/interviews/" + "0" * 32 + "/end", headers=B, json={}),
+        api.get(f"/v1/interviews/{iid}", headers=bob_headers()),
+        api.post(f"/v1/interviews/{iid}/end", headers=bob_headers(), json={}),
+        api.post("/v1/interviews/" + "0" * 32 + "/end", headers=bob_headers(), json={}),
     ):
         r = await call
         assert r.status_code == 404 and r.json()["details"][0]["code"] == "not_found"
@@ -176,7 +185,7 @@ async def test_end_short_refunds_once_and_is_idempotent(api, repo):
     iid = (await create(api)).json()["interview_id"]
     set_duration(repo, iid, 29)
     for _ in range(3):
-        r = await api.post(f"/v1/interviews/{iid}/end", headers=A, json={})
+        r = await api.post(f"/v1/interviews/{iid}/end", headers=alice_headers(), json={})
         assert r.status_code == 200 and r.json()["state"] == "ended"
     assert [c[-1] for c in repo.calls if c[0] == "release"] == [True]
     assert usage(repo) == 0
@@ -185,19 +194,19 @@ async def test_end_short_refunds_once_and_is_idempotent(api, repo):
 async def test_end_long_keeps_the_unit_no_refund(api, repo):
     iid = (await create(api)).json()["interview_id"]
     set_duration(repo, iid, 30)  # exactly the threshold counts
-    await api.post(f"/v1/interviews/{iid}/end", headers=A)  # no body at all
-    await api.post(f"/v1/interviews/{iid}/end", headers=A)
+    await api.post(f"/v1/interviews/{iid}/end", headers=alice_headers())  # no body at all
+    await api.post(f"/v1/interviews/{iid}/end", headers=alice_headers())
     assert [c[-1] for c in repo.calls if c[0] == "release"] == [False]
     assert usage(repo) == 1
 
 
 async def test_discard_abandons_and_end_after_discard_changes_nothing(api, repo):
     iid = (await create(api)).json()["interview_id"]
-    r = await api.post(f"/v1/interviews/{iid}/end", headers=A, json={"discard": True})
+    r = await api.post(f"/v1/interviews/{iid}/end", headers=alice_headers(), json={"discard": True})
     assert r.json()["state"] == "abandoned"
-    again = await api.post(f"/v1/interviews/{iid}/end", headers=A, json={"discard": False})
+    again = await api.post(f"/v1/interviews/{iid}/end", headers=alice_headers(), json={"discard": False})
     assert again.json()["state"] == "abandoned"
-    again = await api.post(f"/v1/interviews/{iid}/end", headers=A, json={"discard": True})
+    again = await api.post(f"/v1/interviews/{iid}/end", headers=alice_headers(), json={"discard": True})
     assert again.json()["state"] == "abandoned"
     assert len([c for c in repo.calls if c[0] == "release"]) == 1
     assert usage(repo) == 0  # never recorded -> under 30 s -> refunded
@@ -216,9 +225,9 @@ async def test_lazy_abandon_refund_rule(api, repo):
 
 
 async def test_lazy_abandon_does_not_touch_other_users_or_settled(api, repo):
-    bob = (await create(api, headers=B)).json()["interview_id"]
+    bob = (await create(api, headers=bob_headers())).json()["interview_id"]
     mine = (await create(api)).json()["interview_id"]
-    await api.post(f"/v1/interviews/{mine}/end", headers=A)
+    await api.post(f"/v1/interviews/{mine}/end", headers=alice_headers())
     releases = len([c for c in repo.calls if c[0] == "release"])
     assert (await create(api)).status_code == 201
     assert repo.get_interview("bob", bob).state == "created"
@@ -315,7 +324,7 @@ async def test_short_interview_refunds_are_capped_per_day(api, repo):
     """Only the first 3 short (<30 s) interviews of a user per day get the unit back."""
     for i in range(5):
         iid = (await create(api)).json()["interview_id"]
-        assert (await api.post(f"/v1/interviews/{iid}/end", headers=A)).status_code == 200
+        assert (await api.post(f"/v1/interviews/{iid}/end", headers=alice_headers())).status_code == 200
         assert repo.get_interview("alice", iid).refunded is (i < 3)
         assert usage(repo) == max(0, i + 1 - 3)  # 4th and 5th stay counted
 
@@ -337,14 +346,14 @@ async def test_second_create_while_one_is_open_is_a_conflict_not_a_second_unit(a
 
 async def test_create_and_end_store_client_info_on_the_interview(api, repo):
     r = await api.post(
-        "/v1/interviews", headers={**A, "X-Client-Version": "sha1", "User-Agent": "UA/2"},
+        "/v1/interviews", headers={**alice_headers(), "X-Client-Version": "sha1", "User-Agent": "UA/2"},
         json={"scenario_id": SCENARIO, "client": {"recorder_mime": "audio/mp4"}},
     )  # fmt: skip
     iid = r.json()["interview_id"]
     c = repo.get_interview("alice", iid).client
     assert (c.web_version, c.user_agent, c.recorder_mime) == ("sha1", "UA/2", "audio/mp4")
     e = await api.post(
-        f"/v1/interviews/{iid}/end", headers={**A, "X-Client-Version": "sha1"},
+        f"/v1/interviews/{iid}/end", headers={**alice_headers(), "X-Client-Version": "sha1"},
         json={"client": {"recorder_mime": "audio/webm", "audio_engine": "worklet-1\x00"}},
     )  # fmt: skip
     assert e.status_code == 200
@@ -355,5 +364,5 @@ async def test_create_and_end_store_client_info_on_the_interview(api, repo):
 
 async def test_interview_without_client_info_still_works(api, repo):
     iid = (await create(api)).json()["interview_id"]
-    assert (await api.post(f"/v1/interviews/{iid}/end", headers=A)).status_code == 200
-    assert (await api.post(f"/v1/interviews/{iid}/end", headers=A, json={})).status_code == 200
+    assert (await api.post(f"/v1/interviews/{iid}/end", headers=alice_headers())).status_code == 200
+    assert (await api.post(f"/v1/interviews/{iid}/end", headers=alice_headers(), json={})).status_code == 200

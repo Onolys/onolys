@@ -3,7 +3,7 @@ ffmpeg are stubbed; fixtures are tiny generated files."""
 
 
 import pytest
-from audio_helpers import MAGIC, A, StubTools, tiny_wav
+from audio_helpers import MAGIC, StubTools, alice_headers, tiny_wav
 
 from onolys_api.app import create_app
 from onolys_api.audio import ProbeResult
@@ -27,16 +27,16 @@ async def run_validate(settings, repo, blobs, data: bytes, tools, ct="audio/wav"
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app, raise_app_exceptions=False), base_url="http://t"
     ) as c:
-        sid = (await c.post("/v1/sessions", json={}, headers=A)).json()["session"]["id"]
+        sid = (await c.post("/v1/sessions", json={}, headers=alice_headers())).json()["session"]["id"]
         up = (
             await c.post(
                 f"/v1/sessions/{sid}/audio",
                 json={"content_type": ct, "size_bytes": size or len(data)},
-                headers=A,
+                headers=alice_headers(),
             )
         ).json()
         blobs.put_bytes(f"uploads/alice/{sid}/{up['upload_id']}", data)
-        assert (await c.post(f"/v1/sessions/{sid}/audio/complete", headers=A)).status_code == 202
+        assert (await c.post(f"/v1/sessions/{sid}/audio/complete", headers=alice_headers())).status_code == 202
     app.state.runner._registry.pop("transcribe")  # these tests stop at the hand-off to transcribe
     app.state.queue.drain()
     return app, sid
@@ -202,16 +202,16 @@ async def test_missing_object_audio_unreadable(settings, repo, blobs):
     import httpx
 
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c:
-        sid2 = (await c.post("/v1/sessions", json={}, headers=A)).json()["session"]["id"]
+        sid2 = (await c.post("/v1/sessions", json={}, headers=alice_headers())).json()["session"]["id"]
         up = (
             await c.post(
                 f"/v1/sessions/{sid2}/audio",
                 json={"content_type": "audio/wav", "size_bytes": 5},
-                headers=A,
+                headers=alice_headers(),
             )
         ).json()
         blobs.put_bytes(f"uploads/alice/{sid2}/{up['upload_id']}", MAGIC["wav"])
-        await c.post(f"/v1/sessions/{sid2}/audio/complete", headers=A)
+        await c.post(f"/v1/sessions/{sid2}/audio/complete", headers=alice_headers())
         blobs.delete(f"uploads/alice/{sid2}/{up['upload_id']}")
     app.state.queue.drain()
     assert_failed(repo, blobs, sid2, "audio_unreadable")

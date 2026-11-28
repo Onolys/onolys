@@ -9,7 +9,7 @@ from onolys_api.app import create_app
 @pytest.mark.parametrize("env", ["staging", "prod"])
 async def test_hosted_docs_and_schema_are_not_served(settings, blobs, env, *, repo_factory):
     app = create_app(
-        settings.model_copy(update={'env': env, 'auth_mode': "idp", 'service_mode': "api", 'auth_project': "test"}),
+        settings.model_copy(update={'env': env, 'service_mode': "api", 'auth_project': "test"}),
         repo=repo_factory(blobs), blobs=blobs,
     )
     async with httpx.AsyncClient(

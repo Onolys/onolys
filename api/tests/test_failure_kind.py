@@ -10,6 +10,7 @@ from pathlib import Path
 
 import httpx
 import pytest
+from helpers.auth import emulator_token
 from test_first_run import RecordingQueue, make_client, mk_settings, new_session, set_flags
 from test_repo_contract import T_OLD, blobs, repo, seed_state  # noqa: F401, F811  (fixtures)
 from test_start_run import READY
@@ -141,7 +142,7 @@ async def test_compensate_write_site_persists_transient(repo):  # noqa: F811
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://t") as c:
         r = await c.post(
-            f"/v1/sessions/{sid}/runs", json={}, headers={"Authorization": f"Bearer test:{uid}"}
+            f"/v1/sessions/{sid}/runs", json={}, headers={"Authorization": "Bearer " + emulator_token(uid)}
         )
     assert r.status_code == 503
     s, st = repo.get_session(uid, sid), repo.get_status(uid, sid)

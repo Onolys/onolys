@@ -7,6 +7,7 @@ import uuid
 
 import httpx
 import pytest
+from helpers.auth import emulator_token
 
 from onolys_api.app import create_app
 from onolys_api.config import Settings
@@ -25,8 +26,8 @@ def repo(tmp_path, *, repo_factory):
 
 async def test_list_shows_inflight_failed_and_done(repo, tmp_path):
     uid = f"u{uuid.uuid4().hex[:10]}"
-    h = {"Authorization": f"Bearer test:{uid}"}
-    app = create_app(Settings(env="test", auth_mode="fake"), repo=repo, blobs=repo._blobs)
+    h = {"Authorization": "Bearer " + emulator_token(uid)}
+    app = create_app(Settings(env="test"), repo=repo, blobs=repo._blobs)
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c:
         ids = {}
         for name in ("inflight", "failed", "done"):
@@ -68,5 +69,5 @@ async def test_list_shows_inflight_failed_and_done(repo, tmp_path):
         p2 = (await c.get(f"/v1/sessions?limit=2&cursor={p1['next_cursor']}", headers=h)).json()
         assert len(p1["items"]) == 2 and len(p2["items"]) == 1 and p2["next_cursor"] is None
 
-        other = {"Authorization": "Bearer test:someone-else"}
+        other = {"Authorization": "Bearer " + emulator_token('someone-else')}
         assert (await c.get("/v1/sessions", headers=other)).json()["items"] == []

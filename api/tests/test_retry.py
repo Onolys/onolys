@@ -9,6 +9,7 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
+from helpers.auth import emulator_token
 from starlette.testclient import TestClient
 from test_first_run import (
     RecordingQueue,
@@ -43,7 +44,7 @@ def _uid() -> str:
 
 
 def _hdr(uid: str) -> dict[str, str]:
-    return {"Authorization": f"Bearer test:{uid}"}
+    return {"Authorization": "Bearer " + emulator_token(uid)}
 
 
 def failed(repo, uid, *, step="transcribe", code=TRANSIENT, retry_count=0, ready=True, **fields):  # noqa: F811

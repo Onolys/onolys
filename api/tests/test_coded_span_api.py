@@ -5,7 +5,7 @@ import json
 import pytest
 from cards import valid_card
 from onolys_engine import InvalidCodedSpan, SessionTooLong
-from test_transcript_upload import AUTH, Queue, create, document, upload
+from test_transcript_upload import Queue, auth_headers, create, document, upload
 
 from onolys_api.adapters.error_map import to_public
 
@@ -25,7 +25,7 @@ async def test_create_span_survives_rating_and_first_run(client, app, span):
     app.state.queue = Queue()
     sid = await create(client, coded_span=span)
     assert (await upload(client, sid, json.dumps(timed_document()))).status_code == 202
-    r = await client.put(f"/v1/sessions/{sid}/rating", headers=AUTH,
+    r = await client.put(f"/v1/sessions/{sid}/rating", headers=auth_headers(),
                          json={"final": True, "card": valid_card()})
     assert r.status_code == 202, r.text
     session = app.state.repo.get_session("upload-user", sid)
@@ -38,7 +38,7 @@ async def test_run_override_is_snapshotted_without_changing_session(client, app,
     app.state.queue = Queue()
     sid = await create(client, coded_span=SPANS[0])
     await upload(client, sid, json.dumps(timed_document()))
-    r = await client.post(f"/v1/sessions/{sid}/runs", headers=AUTH, json={"coded_span": span})
+    r = await client.post(f"/v1/sessions/{sid}/runs", headers=auth_headers(), json={"coded_span": span})
     assert r.status_code == 202, r.text
     run = app.state.repo.get_run("upload-user", sid, r.json()["run_id"])
     assert (run.coded_span.model_dump(exclude_none=True) if run.coded_span else None) == span
@@ -50,7 +50,7 @@ async def test_manual_first_run_defaults_to_session_span(client, app, span):
     app.state.queue = Queue()
     sid = await create(client, coded_span=span)
     assert (await upload(client, sid, json.dumps(timed_document()))).status_code == 202
-    r = await client.post(f"/v1/sessions/{sid}/runs", headers=AUTH, json={})
+    r = await client.post(f"/v1/sessions/{sid}/runs", headers=auth_headers(), json={})
     assert r.status_code == 202, r.text
     run = app.state.repo.get_run("upload-user", sid, r.json()["run_id"])
     assert (run.coded_span.model_dump(exclude_none=True) if run.coded_span else None) == span
@@ -64,7 +64,7 @@ async def test_failed_run_retry_preserves_span(client, app, prior_span):
     assert (await upload(client, sid, json.dumps(timed_document()))).status_code == 202
     app.state.queue = None  # A dispatch failure creates and refunds a failed run snapshot.
     failed = await client.post(
-        f"/v1/sessions/{sid}/runs", headers=AUTH, json={"coded_span": prior_span}
+        f"/v1/sessions/{sid}/runs", headers=auth_headers(), json={"coded_span": prior_span}
     )
     assert failed.status_code == 503, failed.text
     repo = app.state.repo
@@ -73,9 +73,9 @@ async def test_failed_run_retry_preserves_span(client, app, prior_span):
     snapshot = prior.model_dump()
 
     app.state.queue = Queue()
-    refused = await client.post(f"/v1/sessions/{sid}/runs", headers=AUTH, json={})
+    refused = await client.post(f"/v1/sessions/{sid}/runs", headers=auth_headers(), json={})
     assert refused.status_code == 409, refused.text  # the retry route is the only way back
-    retry = await client.post(f"/v1/sessions/{sid}/retry", headers=AUTH)
+    retry = await client.post(f"/v1/sessions/{sid}/retry", headers=auth_headers())
     assert retry.status_code == 202, retry.text
     run = repo.get_run("upload-user", sid, retry.json()["run_id"])
     assert (run.coded_span.model_dump(exclude_none=True) if run.coded_span else None) == prior_span
@@ -94,7 +94,7 @@ async def test_bad_shape_returns_specific_422(client, app, span, boundary):
         sid = await create(client)
         await upload(client, sid, json.dumps(document()))
         url += f"/{sid}/runs"
-    r = await client.post(url, headers=AUTH, json={"coded_span": span})
+    r = await client.post(url, headers=auth_headers(), json={"coded_span": span})
     assert r.status_code == 422, r.text
     assert r.json()["details"][0]["code"] == "invalid_coded_span"
 
@@ -109,7 +109,7 @@ async def test_content_error_rejected_before_usage(client, app, span, boundary):
         r = await upload(client, sid, json.dumps(document()))
     else:
         await upload(client, sid, json.dumps(document()))
-        r = await client.post(f"/v1/sessions/{sid}/runs", headers=AUTH, json={"coded_span": span})
+        r = await client.post(f"/v1/sessions/{sid}/runs", headers=auth_headers(), json={"coded_span": span})
     assert r.status_code == 422, r.text
     assert r.json()["details"][0]["code"] == "invalid_coded_span"
     assert not app.state.queue.calls

@@ -3,7 +3,7 @@
 
 import httpx
 import pytest
-from audio_helpers import MAGIC, A, StubTools
+from audio_helpers import MAGIC, StubTools, alice_headers
 
 from onolys_api.app import create_app
 from onolys_api.audio import ProbeResult
@@ -46,7 +46,8 @@ def interview(repo, iid="iv1", uid="alice", state="ended", **kw):
     return iid
 
 
-async def link(api, iid, headers=A, **extra):
+async def link(api, iid, headers=None, **extra):
+    headers = headers if headers is not None else alice_headers()
     return await api.post("/v1/sessions", headers=headers, json={"interview_id": iid, **extra})
 
 
@@ -63,10 +64,10 @@ async def test_links_ended_interview_and_prefills_everything(api, repo):
     )
     assert repo.get_interview("alice", iid).session_id == sid
     assert repo.get_interview("alice", iid).state == "ended"  # `uploaded` only on audio/complete
-    detail = (await api.get(f"/v1/sessions/{sid}", headers=A)).json()
+    detail = (await api.get(f"/v1/sessions/{sid}", headers=alice_headers())).json()
     assert detail["interview_id"] == iid
     # the draft is returned by GET rating, with no final
-    g = (await api.get(f"/v1/sessions/{sid}/rating", headers=A)).json()
+    g = (await api.get(f"/v1/sessions/{sid}/rating", headers=alice_headers())).json()
     assert g["final"] is None and g["draft"]["card"] == {"change_goal": GOAL}
 
 
@@ -80,8 +81,8 @@ async def test_refunded_interview_cannot_be_linked(api, repo):
 async def test_list_tags_interview_sessions(api, repo):
     iid = interview(repo)
     sid = (await link(api, iid)).json()["session"]["id"]
-    plain = (await api.post("/v1/sessions", headers=A, json={})).json()["session"]["id"]
-    items = {i["id"]: i for i in (await api.get("/v1/sessions", headers=A)).json()["items"]}
+    plain = (await api.post("/v1/sessions", headers=alice_headers(), json={})).json()["session"]["id"]
+    items = {i["id"]: i for i in (await api.get("/v1/sessions", headers=alice_headers())).json()["items"]}
     assert items[sid]["interview_id"] == iid and items[plain]["interview_id"] is None
 
 
@@ -96,7 +97,7 @@ async def test_no_rating_run_still_allowed(api, repo):
     sid = (await link(api, iid)).json()["session"]["id"]
     r = await api.put(
         f"/v1/sessions/{sid}/rating",
-        headers=A,
+        headers=alice_headers(),
         json={"final": True, "no_rating": True, "card": {"change_goal": GOAL}},
     )
     assert r.status_code == 202 and r.json()["no_rating"] is True
@@ -143,7 +144,7 @@ async def test_link_retry_after_upload_stage_is_409_conflict(api, repo):
 async def test_same_idempotency_key_for_different_interview_is_409_conflict(api, repo):
     first_iid = interview(repo, iid="first")
     second_iid = interview(repo, iid="second")
-    headers = {**A, "Idempotency-Key": "same-key"}
+    headers = {**alice_headers(), "Idempotency-Key": "same-key"}
     first = await link(api, first_iid, headers=headers)
     response = await link(api, second_iid, headers=headers)
     assert first.status_code == 202
@@ -177,16 +178,16 @@ async def test_link_is_atomic_under_a_race(repo):
 
 async def test_idempotent_replay_returns_same_session(api, repo):
     iid = interview(repo)
-    h = {**A, "Idempotency-Key": "k1"}
+    h = {**alice_headers(), "Idempotency-Key": "k1"}
     a = await link(api, iid, headers=h)
     b = await link(api, iid, headers=h)
     assert b.headers["Idempotent-Replayed"] == "true" and a.json() == b.json()
 
 
 async def test_plain_session_has_no_interview_and_no_draft(api, repo):
-    sid = (await api.post("/v1/sessions", headers=A, json={})).json()["session"]["id"]
+    sid = (await api.post("/v1/sessions", headers=alice_headers(), json={})).json()["session"]["id"]
     assert repo.get_session("alice", sid).interview_id is None
-    assert (await api.get(f"/v1/sessions/{sid}/rating", headers=A)).json()["draft"] is None
+    assert (await api.get(f"/v1/sessions/{sid}/rating", headers=alice_headers())).json()["draft"] is None
 
 
 # ---- validate rules ----
@@ -199,17 +200,17 @@ async def upload(settings, repo, blobs, seconds, iid=None):
         transport=httpx.ASGITransport(app=app, raise_app_exceptions=False), base_url="http://t"
     ) as c:
         body = {"interview_id": iid} if iid else {}
-        sid = (await c.post("/v1/sessions", json=body, headers=A)).json()["session"]["id"]
+        sid = (await c.post("/v1/sessions", json=body, headers=alice_headers())).json()["session"]["id"]
         data = MAGIC["wav"]
         up = (
             await c.post(
                 f"/v1/sessions/{sid}/audio",
                 json={"content_type": "audio/wav", "size_bytes": len(data)},
-                headers=A,
+                headers=alice_headers(),
             )
         ).json()
         blobs.put_bytes(f"uploads/alice/{sid}/{up['upload_id']}", data)
-        assert (await c.post(f"/v1/sessions/{sid}/audio/complete", headers=A)).status_code == 202
+        assert (await c.post(f"/v1/sessions/{sid}/audio/complete", headers=alice_headers())).status_code == 202
     app.state.runner._registry.pop("transcribe")
     app.state.queue.drain()
     return sid

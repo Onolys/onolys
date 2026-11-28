@@ -4,6 +4,7 @@ from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
+from helpers.auth import emulator_token
 
 from onolys_api.app import create_app
 from onolys_api.auth import deps
@@ -18,7 +19,10 @@ from onolys_api.jobs.sweep import run_sweep
 
 pytestmark = pytest.mark.unit
 UID = "alice"
-A = {"Authorization": f"Bearer test:{UID}"}
+def alice_headers():
+    return {"Authorization": "Bearer " + emulator_token(UID)}
+
+
 SCENARIO = "sample-drinking-ambivalent"
 WORDS = " ".join(["word"] * 30)
 TXT = f"Therapist: {WORDS}\nClient: {WORDS}"
@@ -52,12 +56,12 @@ def interview(repo, iid="a1b2c3d4" + "0" * 24, state="ended", **kw):
 async def put_txt(api, sid, body=TXT):
     return await api.put(
         f"/v1/sessions/{sid}/transcript", content=body,
-        headers={**A, "Content-Type": "text/plain"},
+        headers={**alice_headers(), "Content-Type": "text/plain"},
     )
 
 
 async def new_session(api, **body):
-    r = await api.post("/v1/sessions", headers=A, json=body)
+    r = await api.post("/v1/sessions", headers=alice_headers(), json=body)
     assert r.status_code == 202, r.text
     return r.json()["session"]["id"]
 
@@ -70,7 +74,7 @@ async def test_confirm_speakers_refused_in_report_ready(api, repo):
     assert (await put_txt(api, sid)).status_code == 202
     repo.update_session(UID, sid, {"state": "report_ready", "clinician_speaker": "Therapist"})
     r = await api.post(
-        f"/v1/sessions/{sid}/speakers/confirm", headers=A,
+        f"/v1/sessions/{sid}/speakers/confirm", headers=alice_headers(),
         json={"clinician_speaker": "Client"},
     )
     assert r.status_code == 409 and r.json()["details"][0]["code"] == "invalid_state"
@@ -121,8 +125,8 @@ async def test_transcript_only_session_gets_started_at_and_excludes_input_wait(a
 
 async def test_relinking_an_interview_in_upload_phase_returns_the_same_session(api, repo):
     iid = interview(repo)
-    first = await api.post("/v1/sessions", headers=A, json={"interview_id": iid})
-    again = await api.post("/v1/sessions", headers=A, json={"interview_id": iid})
+    first = await api.post("/v1/sessions", headers=alice_headers(), json={"interview_id": iid})
+    again = await api.post("/v1/sessions", headers=alice_headers(), json={"interview_id": iid})
     assert first.status_code == 202 and again.status_code == 202, again.text
     assert again.json()["session"]["id"] == first.json()["session"]["id"]
     assert len(repo.list_sessions(UID).items) == 1
@@ -130,11 +134,11 @@ async def test_relinking_an_interview_in_upload_phase_returns_the_same_session(a
 
 async def test_relinking_after_the_session_left_upload_phase_stays_a_conflict(api, repo):
     iid = interview(repo)
-    sid = (await api.post("/v1/sessions", headers=A, json={"interview_id": iid})).json()[
+    sid = (await api.post("/v1/sessions", headers=alice_headers(), json={"interview_id": iid})).json()[
         "session"
     ]["id"]
     repo.update_session(UID, sid, {"state": "running"})
-    r = await api.post("/v1/sessions", headers=A, json={"interview_id": iid})
+    r = await api.post("/v1/sessions", headers=alice_headers(), json={"interview_id": iid})
     assert r.status_code == 409 and r.json()["details"][0]["code"] == "conflict"
 
 
@@ -143,8 +147,8 @@ async def test_relinking_after_the_session_left_upload_phase_stays_a_conflict(ap
 
 async def test_second_end_returns_the_same_success(api, repo):
     iid = interview(repo, state="live")
-    a = await api.post(f"/v1/interviews/{iid}/end", headers=A, json={"discard": False})
-    b = await api.post(f"/v1/interviews/{iid}/end", headers=A, json={"discard": False})
+    a = await api.post(f"/v1/interviews/{iid}/end", headers=alice_headers(), json={"discard": False})
+    b = await api.post(f"/v1/interviews/{iid}/end", headers=alice_headers(), json={"discard": False})
     assert a.status_code == b.status_code == 200
     assert a.json() == b.json() and b.json()["state"] == "ended"
 
@@ -153,7 +157,7 @@ async def test_second_end_returns_the_same_success(api, repo):
 
 
 async def test_idempotent_replay_ignores_volatile_client_info(api, repo):
-    h = {**A, "Idempotency-Key": "k1"}
+    h = {**alice_headers(), "Idempotency-Key": "k1"}
     a = await api.post("/v1/sessions", headers=h, json={"client": {"web_version": "1.0"}})
     b = await api.post("/v1/sessions", headers=h, json={"client": {"web_version": "2.0"}})
     assert b.status_code == 202, b.text
@@ -168,7 +172,7 @@ async def test_idempotent_replay_ignores_volatile_client_info(api, repo):
 @pytest.mark.parametrize("version", ["99999999999999999999999", "9223372036854775808", "0", "-1"])
 async def test_report_version_is_bounded(api, repo, version):
     sid = await new_session(api)
-    r = await api.get(f"/v1/sessions/{sid}/reports/{version}", headers=A)
+    r = await api.get(f"/v1/sessions/{sid}/reports/{version}", headers=alice_headers())
     assert r.status_code == 422, r.text
 
 
@@ -198,7 +202,7 @@ async def test_upload_limits_survives_a_bad_default_preset(api, monkeypatch):
         raise ValueError("bad preset")
 
     monkeypatch.setattr(api.app.state.presets, "resolve", boom)  # type: ignore[attr-defined]
-    r = await api.get("/v1/upload-limits", headers=A)
+    r = await api.get("/v1/upload-limits", headers=alice_headers())
     assert r.status_code == 200 and r.json()["max_bytes"] > 0
 
 
@@ -233,7 +237,7 @@ async def test_retry_task_name_uses_the_stored_retry_count_not_a_stale_read(
         return doc
 
     monkeypatch.setattr(repo, "get_session", stale_first)
-    r = await api.post(f"/v1/sessions/{sid}/retry", headers=A)
+    r = await api.post(f"/v1/sessions/{sid}/retry", headers=alice_headers())
     assert r.status_code == 202, r.text
     assert sent and sent[0].retry == 3 and task_name(sent[0]).endswith("-r3")
 

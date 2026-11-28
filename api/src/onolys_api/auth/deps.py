@@ -1,7 +1,6 @@
 """`current_user` dependency: Bearer ID token or X-API-Key -> (uid, auth_kind)."""
 
 import logging
-import re
 import threading
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -12,16 +11,13 @@ from fastapi.security import APIKeyHeader, HTTPAuthorizationCredentials, HTTPBea
 from onolys_engine import ConfigError
 
 from onolys_api import logs
-from onolys_api.auth.idtoken import EmailNotVerified, IdTokenVerifier, InvalidToken, TokenVerifier
 from onolys_api.auth.keys import parse_key, secret_matches
+from onolys_api.auth.verify import EmailNotVerified, FirebaseVerifier, InvalidToken, TokenVerifier
 from onolys_api.config import Settings
-from onolys_api.constants import LOCAL_ENVS
 from onolys_api.errors import ApiError
 from onolys_api.repo.base import Repo
 
 AuthKind = Literal["token", "api_key"]
-FAKE_PREFIX = "test:"
-_UID_OK = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
 LAST_USED_EVERY = timedelta(minutes=1)  # throttle writes to the key doc
 _SEEN_CAP = 10_000
 
@@ -46,15 +42,10 @@ class Authenticator:
         self, settings: Settings, repo: Repo, verifier: TokenVerifier | None = None
     ) -> None:
         self._repo = repo
-        self._fake = settings.auth_mode == "fake"
-        if self._fake and settings.env not in LOCAL_ENVS:
-            raise ConfigError("AUTH_MODE=fake is only allowed when ENV is local or test")
-        self._verifier: TokenVerifier | None = None
-        if not self._fake:
-            project = settings.auth_project or settings.gcp_project
-            if verifier is None and not project:
-                raise ConfigError("AUTH_PROJECT (or GCP_PROJECT) is required when AUTH_MODE=idp")
-            self._verifier = verifier or IdTokenVerifier(project)
+        project = settings.auth_project or settings.gcp_project
+        if verifier is None and not project:
+            raise ConfigError("AUTH_PROJECT (or GCP_PROJECT) is required")
+        self._verifier = verifier or FirebaseVerifier(project)
         self._seen: set[str] = set()
         self._lock = threading.Lock()
 
@@ -68,12 +59,6 @@ class Authenticator:
             self._seen.add(uid)
 
     def _from_bearer(self, token: str, *, allow_unverified: bool = False) -> AuthUser:
-        if self._fake:
-            uid = token.removeprefix(FAKE_PREFIX) if token.startswith(FAKE_PREFIX) else ""
-            if not _UID_OK.match(uid):
-                raise _unauthenticated()
-            return AuthUser(uid, "token")
-        assert self._verifier is not None
         try:
             uid = (
                 self._verifier.verify(token, allow_unverified=True)

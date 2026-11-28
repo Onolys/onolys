@@ -20,6 +20,7 @@ import httpx
 import pytest
 from audio_helpers import MAGIC, StubTools
 from engine_data import REPORT_SCHEMA
+from helpers.auth import emulator_token
 from jsonschema import Draft202012Validator
 from miti_fixtures import TRANSCRIPT
 from test_transcribe import words
@@ -74,7 +75,7 @@ async def test_real_mode_fixture_stt_real_llm_reaches_report_ready(settings, blo
     repo = repo_factory(blobs)
     app = create_app(s, repo=repo, blobs=blobs, audio_tools=StubTools(), adapters=adapters)
     uid = f"u{uuid.uuid4().hex[:10]}"
-    h = {"Authorization": f"Bearer test:{uid}"}
+    h = {"Authorization": "Bearer " + emulator_token(uid)}
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c:
         sid = (await c.post("/v1/sessions", json={"title": None}, headers=h)).json()["session"][
             "id"

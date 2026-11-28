@@ -4,7 +4,7 @@ from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
-from test_interviews import SCENARIO, A, SpyRepo
+from test_interviews import SCENARIO, SpyRepo, alice_headers
 
 from onolys_api.app import create_app
 from onolys_api.config import Settings
@@ -35,7 +35,7 @@ def repo(tmp_path, repo_factory):
 def app(tmp_path, repo):
     a = create_app(
         Settings(
-            env="test", auth_mode="fake", service_mode="combined", ai_cap_day=5,
+            env="test", service_mode="combined", ai_cap_day=5,
             voice_url="wss://voice.example",
         ),
         repo=repo,
@@ -58,7 +58,7 @@ async def api(app):
 
 
 async def create(api):
-    r = await api.post("/v1/interviews", headers=A, json={"scenario_id": SCENARIO})
+    r = await api.post("/v1/interviews", headers=alice_headers(), json={"scenario_id": SCENARIO})
     assert r.status_code == 201
     return r.json()["interview_id"]
 
@@ -210,7 +210,7 @@ async def test_sweep_is_idempotent_on_redelivery(api, app, repo):
 async def test_sweep_is_a_noop_on_an_already_ended_interview(api, app, repo):
     iid = await create(api)
     repo.update_interview("alice", iid, {"duration_s": 300})
-    await api.post(f"/v1/interviews/{iid}/end", headers=A)
+    await api.post(f"/v1/interviews/{iid}/end", headers=alice_headers())
     before = list(repo.calls)
     app.state.queue.drain()
     assert repo.get_interview("alice", iid).state == "ended"
@@ -233,9 +233,9 @@ async def test_refund_once_under_threshold_across_all_four_paths(
     if duration is not None:
         repo.update_interview("alice", iid, {"duration_s": duration})
     if path == "end":
-        await api.post(f"/v1/interviews/{iid}/end", headers=A)
+        await api.post(f"/v1/interviews/{iid}/end", headers=alice_headers())
     elif path == "discard":
-        await api.post(f"/v1/interviews/{iid}/end", headers=A, json={"discard": True})
+        await api.post(f"/v1/interviews/{iid}/end", headers=alice_headers(), json={"discard": True})
     elif path == "lazy":
         await create(api)  # abandons the first
     elif path == "sweep":
@@ -252,7 +252,7 @@ async def test_enqueue_failure_fails_create_with_refund_and_no_interview(api, ap
         raise RuntimeError("queue down")
 
     app.state.queue.enqueue = boom
-    r = await api.post("/v1/interviews", headers=A, json={"scenario_id": SCENARIO})
+    r = await api.post("/v1/interviews", headers=alice_headers(), json={"scenario_id": SCENARIO})
     assert r.status_code == 500
     assert [c[0] for c in repo.calls] == ["create", "release"] and releases(repo) == [
         True

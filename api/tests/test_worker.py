@@ -1,19 +1,15 @@
 """Queue, handler wrapper (retry, idempotency), worker route + OIDC."""
 
-import time
 from datetime import UTC, datetime, timedelta
 from unittest.mock import MagicMock
 
 import httpx
 import pytest
-from cryptography.hazmat.primitives import serialization
-from cryptography.hazmat.primitives.asymmetric import rsa
 from google.api_core.exceptions import AlreadyExists
-from google.auth import crypt, jwt
 from onolys_engine import ConfigError
 
 from onolys_api.app import create_app
-from onolys_api.auth.oidc import OidcVerifier
+from onolys_api.auth.verify import GoogleInvokerVerifier
 from onolys_api.config import Settings
 from onolys_api.data.models import RunDoc, SessionDoc, SessionStatusDoc
 from onolys_api.jobs.queue import (
@@ -293,7 +289,7 @@ def test_cloud_queue_builds_task_with_oidc_delay_and_request_id():
     client = MagicMock()
     client.queue_path.return_value = "projects/p/locations/l/queues/steps-staging"
     s = Settings(env="staging", gcp_project="p", region="l", tasks_queue="steps-staging",
-                 tasks_sa=SA, worker_url=WORKER_URL, service_mode="worker", auth_mode="idp")  # fmt: skip
+                 tasks_sa=SA, worker_url=WORKER_URL, service_mode="worker")  # fmt: skip
     q = CloudTasksQueue(s, client=client)
     q.enqueue(payload("transcribe-poll", n=2), delay_s=15)
     client.queue_path.assert_called_with("p", "l", "steps-staging")
@@ -313,77 +309,40 @@ def test_cloud_queue_already_exists_is_dedup_success():
     client = MagicMock()
     client.create_task.side_effect = AlreadyExists("dup")
     s = Settings(env="staging", tasks_queue="q", tasks_sa=SA, worker_url=WORKER_URL,
-                 service_mode="worker", auth_mode="idp")  # fmt: skip
+                 service_mode="worker")  # fmt: skip
     CloudTasksQueue(s, client=client).enqueue(payload())  # no raise
 
 
 def test_cloud_queue_no_delay_has_no_schedule_time():
     client = MagicMock()
     s = Settings(env="staging", tasks_queue="q", tasks_sa=SA, worker_url=WORKER_URL,
-                 service_mode="worker", auth_mode="idp")  # fmt: skip
+                 service_mode="worker")  # fmt: skip
     CloudTasksQueue(s, client=client).enqueue(payload())
     assert "schedule_time" not in client.create_task.call_args.kwargs["request"]["task"]
 
 
 # ---- OIDC + route ----
 
-KID = "g1"
-
-
-def _keypair():
-    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
-    priv = key.private_bytes(
-        serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()
-    ).decode()
-    pub = (
-        key.public_key()
-        .public_bytes(serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo)
-        .decode()
-    )
-    return priv, pub
-
-
-PRIV, PUB = _keypair()
-OTHER_PRIV, _ = _keypair()
-
-
-def mint(*, aud=WORKER_URL, email=SA, verified=True, iss="https://accounts.google.com",
-         exp_in=3600, priv=PRIV):  # fmt: skip
-    now = int(time.time())
-    claims = {"aud": aud, "iss": iss, "email": email, "email_verified": verified,
-              "sub": "123", "iat": now - 5, "exp": now + exp_in}  # fmt: skip
-    return jwt.encode(crypt.RSASigner.from_string(priv, KID), claims, header={"kid": KID}).decode()
+def mint(**kwargs):
+    return "valid-worker-token" if not kwargs else "invalid-worker-token"
 
 
 def verifier():
-    return OidcVerifier(WORKER_URL, SA, fetch_certs=lambda: {KID: PUB})
+    return GoogleInvokerVerifier(WORKER_URL, SA)
 
 
-@pytest.mark.parametrize(
-    "kw",
-    [
-        {"aud": "https://other.run.app"},
-        {"email": "someone@else.com"},
-        {"verified": False},
-        {"iss": "https://evil.example"},
-        {"exp_in": -100},
-        {"priv": OTHER_PRIV},
-    ],
-)
-def test_oidc_verifier_rejects_bad_tokens(kw):
-    from onolys_api.auth.idtoken import InvalidToken
-
-    with pytest.raises(InvalidToken):
-        verifier().verify(mint(**kw))
-
-
-def test_oidc_verifier_accepts_good_token():
-    assert verifier().verify(mint()) == SA
+@pytest.fixture(autouse=True)
+def google_verification(monkeypatch):
+    def verify(token, request, **kwargs):
+        if token != "valid-worker-token":
+            raise ValueError("invalid token")
+        return {"aud": WORKER_URL, "email": SA, "email_verified": True}
+    monkeypatch.setattr("google.oauth2.id_token.verify_oauth2_token", verify)
 
 
 @pytest.fixture
 def worker_settings():
-    return Settings(env="staging", service_mode="worker", auth_mode="idp", adapters="stub",
+    return Settings(env="staging", service_mode="worker", adapters="stub",
                     tasks_queue="steps-staging", tasks_sa=SA, worker_url=WORKER_URL,
                     gcp_project="onolys", region="us-central1")  # fmt: skip
 
@@ -450,7 +409,7 @@ async def test_worker_route_unknown_kind_404_and_hidden_from_schema(worker_app):
 
 @pytest.mark.parametrize("env", ["local", "test"])
 async def test_oidc_bypassed_only_in_local_test(env, repo, blobs):
-    s = Settings(env=env, service_mode="combined", auth_mode="fake")
+    s = Settings(env=env, service_mode="combined")
     app = create_app(s, repo=repo, blobs=blobs)
     app.state.runner.register("validate", HandlerSpec(lambda ctx: None, step="validate"))
     assert (await _post(app)).status_code == 200
@@ -462,7 +421,7 @@ def test_worker_non_local_requires_worker_url_and_sa(worker_settings, repo, blob
 
 
 def test_combined_queue_calls_runner_directly(repo, blobs):
-    s = Settings(env="test", service_mode="combined", auth_mode="fake")
+    s = Settings(env="test", service_mode="combined")
     app = create_app(s, repo=repo, blobs=blobs)
     calls = []
     app.state.runner.register("validate", HandlerSpec(lambda ctx: calls.append(1), step="validate"))
@@ -476,7 +435,7 @@ def test_combined_queue_calls_runner_directly(repo, blobs):
 
 @pytest.fixture
 def preview_settings():
-    return Settings(env="staging", service_mode="combined", auth_mode="idp", adapters="stub",
+    return Settings(env="staging", service_mode="combined", adapters="stub",
                     gcp_project="onolys", auth_project="onolys")  # fmt: skip
 
 
@@ -494,7 +453,6 @@ def test_build_queue_auto_everywhere_but_test():
             Settings(
                 env=env,
                 service_mode="combined",
-                auth_mode="fake" if auto and env == "local" else "idp",
             )
         )
         assert q.auto is auto, env
@@ -519,7 +477,7 @@ async def test_combined_staging_with_sa_configured_uses_real_oidc(preview_settin
 def test_combined_queue_auto_delivers_in_background_with_runner_mapping(repo, blobs):
     import threading
 
-    s = Settings(env="staging", service_mode="combined", auth_mode="idp", auth_project="p")
+    s = Settings(env="staging", service_mode="combined", auth_project="p")
     app = create_app(s, repo=repo, blobs=blobs)
     done = threading.Event()
     gate = threading.Event()

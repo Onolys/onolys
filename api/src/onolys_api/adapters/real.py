@@ -14,7 +14,6 @@ to `internal_error`, not retryable, and the worker logs the class, never the mes
 """
 
 import json
-import threading
 import time
 from collections.abc import Callable, Mapping
 from typing import Any
@@ -227,9 +226,6 @@ class ResendEmailSender:
             raise error
 
 
-_FIREBASE_INIT_LOCK = threading.Lock()
-
-
 class FirebaseAuthLinks:
     """Lazy Admin SDK access. Only action codes and trusted account data escape."""
 
@@ -242,17 +238,11 @@ class FirebaseAuthLinks:
     def _auth(self):
         if self._sdk is not None:
             return self._sdk
-        import firebase_admin
         from firebase_admin import auth
 
-        name = f"onolys-auth-email-{self._project}"
-        with _FIREBASE_INIT_LOCK:
-            try:
-                self._app = firebase_admin.get_app(name)
-            except ValueError:
-                self._app = firebase_admin.initialize_app(
-                    options={"projectId": self._project}, name=name
-                )
+        from onolys_api.auth.verify import firebase_app
+
+        self._app = firebase_app(self._project)
         self._sdk = auth
         return auth
 

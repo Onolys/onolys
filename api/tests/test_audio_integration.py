@@ -7,7 +7,7 @@ import subprocess
 
 import httpx
 import pytest
-from audio_helpers import A
+from audio_helpers import alice_headers
 
 from onolys_api.app import create_app
 from onolys_api.audio import canonical_audio_ref
@@ -39,12 +39,12 @@ async def test_real_ffmpeg_transcode_to_16k_mono_flac_and_stt_gets_audioref(
     repo = repo_factory(blobs)
     app = create_app(settings, repo=repo, blobs=blobs)  # default tools = real ffmpeg
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c:
-        sid = (await c.post("/v1/sessions", json={}, headers=A)).json()["session"]["id"]
+        sid = (await c.post("/v1/sessions", json={}, headers=alice_headers())).json()["session"]["id"]
         up = (
             await c.post(
                 f"/v1/sessions/{sid}/audio",
                 json={"content_type": "audio/x-m4a", "size_bytes": src.stat().st_size},
-                headers=A,
+                headers=alice_headers(),
             )
         ).json()
         put = await c.put(
@@ -53,7 +53,7 @@ async def test_real_ffmpeg_transcode_to_16k_mono_flac_and_stt_gets_audioref(
             headers=up["required_headers"],
         )
         assert put.status_code == 200
-        assert (await c.post(f"/v1/sessions/{sid}/audio/complete", headers=A)).status_code == 202
+        assert (await c.post(f"/v1/sessions/{sid}/audio/complete", headers=alice_headers())).status_code == 202
     app.state.runner._registry.pop("transcribe")  # this test stops at the hand-off to transcribe
     app.state.queue.drain()
 

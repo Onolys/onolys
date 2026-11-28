@@ -11,7 +11,6 @@ from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 from onolys_api.constants import (
     ADAPTER_KINDS,
     APP_HOSTS,
-    AUTH_MODES,
     ENVS,
     LOCAL_ENVS,
     SERVICE_MODES,
@@ -52,7 +51,6 @@ class Settings(BaseSettings):
     env: str = "test"
     service_mode: str = "combined"
     pr_preview: bool = False  # staging-only combined mode with stub providers
-    auth_mode: str = "fake"
     adapters: str = "stub"
     gcp_project: str = ""
     region: str = ""
@@ -130,7 +128,6 @@ class Settings(BaseSettings):
             raise ConfigError("ENV=local|test is not allowed on Cloud Run (K_SERVICE is set)")
         defaults = {
             "service_mode": "combined" if local else "api",
-            "auth_mode": "fake" if local else "idp",
             "adapters": "stub" if local else "real",
             "voice_url": "ws://localhost:8081" if local else "",
             "app_base_url": "",
@@ -147,7 +144,6 @@ class Settings(BaseSettings):
             ("ENV", self.env, ENVS),
             ("SERVICE_MODE", self.service_mode, SERVICE_MODES),
             ("ADAPTERS", self.adapters, ADAPTER_KINDS),
-            ("AUTH_MODE", self.auth_mode, AUTH_MODES),
         ):
             if value not in allowed:
                 raise ConfigError(f"{name} must be one of {', '.join(allowed)}")
@@ -160,8 +156,6 @@ class Settings(BaseSettings):
                 "PR_PREVIEW requires ENV=staging, SERVICE_MODE=combined, "
                 "ADAPTERS=stub"
             )
-        if self.auth_mode == "fake" and self.env not in LOCAL_ENVS:
-            raise ConfigError("AUTH_MODE=fake is only allowed when ENV is local or test")
         if self.env not in LOCAL_ENVS and not self.uid_hmac_key:
             raise ConfigError("UID_HMAC_KEY is required when ENV is staging or prod")
         if self.client_ip_trusted_hops < 0:

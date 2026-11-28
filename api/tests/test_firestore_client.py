@@ -8,7 +8,7 @@ def test_client_uses_project_and_sdk_default_database():
     with patch("onolys_api.repo.firestore.firestore.Client") as C:
         make_firestore_client(
             Settings(
-                env="staging", auth_mode="idp", gcp_project="onolys"
+                env="staging", gcp_project="onolys"
             )
         )
     kw = C.call_args.kwargs

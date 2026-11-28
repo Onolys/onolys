@@ -2,6 +2,7 @@
 
 import httpx
 import pytest
+from helpers.auth import emulator_token
 
 from onolys_api import audio
 from onolys_api.app import create_app
@@ -9,12 +10,14 @@ from onolys_api.config import Settings
 from onolys_api.storage.base import MAX_UPLOAD_BYTES
 from onolys_api.storage.local import LocalBlobStore
 
-A = {"Authorization": "Bearer test:alice"}
+
+def alice_headers():
+    return {"Authorization": "Bearer " + emulator_token('alice')}
 
 
 @pytest.fixture
 async def ctx(tmp_path, *, repo_factory):
-    settings = Settings(env="test", auth_mode="fake", service_mode="combined")
+    settings = Settings(env="test", service_mode="combined")
     app = create_app(
         settings, repo=repo_factory(LocalBlobStore(tmp_path / "b")), blobs=LocalBlobStore(tmp_path / "b2")
     )
@@ -26,7 +29,7 @@ async def ctx(tmp_path, *, repo_factory):
 
 async def test_values_match_constants(ctx):
     c, app, settings = ctx
-    r = await c.get("/v1/upload-limits", headers=A)
+    r = await c.get("/v1/upload-limits", headers=alice_headers())
     assert r.status_code == 200
     body = r.json()
     stt = app.state.presets.resolve(None, "en")[1]
@@ -51,7 +54,7 @@ async def test_served_types_equal_what_sniff_accepts(ctx):
     """Drift guard: every served extension/MIME resolves to a format sniff can return,
     and every format sniff can return is served."""
     c, _, _ = ctx
-    body = (await c.get("/v1/upload-limits", headers=A)).json()
+    body = (await c.get("/v1/upload-limits", headers=alice_headers())).json()
     sniffable = {
         audio.sniff(h)
         for h in (

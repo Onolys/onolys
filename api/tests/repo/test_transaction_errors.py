@@ -23,6 +23,8 @@ def test_transaction_errors_keep_their_public_meaning(monkeypatch, tmp_path, ope
     def fail(client, callback):
         raise error
 
+    monkeypatch.setattr("onolys_api.usage.charge.owned", lambda *args: None)
+    monkeypatch.setattr("onolys_api.usage.charge.in_transaction", fail)
     monkeypatch.setattr("onolys_api.repo.firestore.in_transaction", fail)
     try:
         with pytest.raises(NotFoundError if isinstance(error, NotFound) else ValueError) as caught:

@@ -29,7 +29,7 @@ def _uid() -> str:
 
 
 def _settings(**kw) -> Settings:
-    return Settings(env="test", auth_mode="fake", max_active_runs=1000, **kw)
+    return Settings(env="test", max_active_runs=1000, **kw)
 
 
 @pytest.mark.parametrize("kind", ["eval", "interview"])
@@ -68,7 +68,7 @@ def test_one_active_run_per_user_by_default():
 
 
 def test_second_concurrent_run_is_held_by_the_default_limit(repo):
-    u, s = _uid(), Settings(env="test", auth_mode="fake")  # default max_active_runs
+    u, s = _uid(), Settings(env="test")  # default max_active_runs
     caps.reserve(repo, s, u, "eval", NOON)
     with pytest.raises(ApiError) as e:
         caps.reserve(repo, s, u, "eval", NOON)

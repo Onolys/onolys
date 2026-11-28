@@ -10,6 +10,7 @@ import httpx
 import pytest
 from audio_helpers import MAGIC, StubTools
 from cards import valid_card
+from helpers.auth import emulator_token
 
 from onolys_api.app import create_app
 
@@ -24,7 +25,7 @@ ROUTES = (
 class Flow:
     def __init__(self, app, client) -> None:
         self.app, self.c = app, client
-        self.h = {"Authorization": f"Bearer test:u{uuid.uuid4().hex[:10]}"}
+        self.h = {"Authorization": "Bearer " + emulator_token(f"u{uuid.uuid4().hex[:10]}")}
 
     def drain(self) -> None:
         self.app.state.queue.drain()
@@ -179,14 +180,9 @@ async def test_combined_staging_auto_runs_stub_flow_to_report(blobs, tmp_path, m
         "providers:\n  base: {provider: p1, model: m1}\ndefault: base\nby_language: {}\n"
     )
 
-    class Verifier:
-        def verify(self, token: str) -> str:
-            return token.removeprefix("test:")
-
-    s = Settings(env="staging", service_mode="combined", auth_mode="idp", adapters="stub",
-                 auth_project="onolys", gcp_project="onolys", routes_file=str(routes), extra_presets=("fast",))  # fmt: skip
-    app = create_app(s, repo=repo_factory(blobs), blobs=blobs, audio_tools=StubTools(),
-                     token_verifier=Verifier())  # fmt: skip
+    s = Settings(env="staging", service_mode="combined", adapters="stub",
+                 auth_project="demo-onolys", gcp_project="onolys", routes_file=str(routes), extra_presets=("fast",))  # fmt: skip
+    app = create_app(s, repo=repo_factory(blobs), blobs=blobs, audio_tools=StubTools())  # fmt: skip
     from onolys_api.adapters.real import RealEvaluation
     assert isinstance(app.state.adapters.evaluation, RealEvaluation)
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c:

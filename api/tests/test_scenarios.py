@@ -6,6 +6,7 @@ import logging
 from pathlib import Path
 
 import pytest
+from helpers.auth import emulator_token
 from leak_helpers import find_leaks, secret_strings
 from log_helpers import render
 from onolys_engine import ConfigError
@@ -15,7 +16,12 @@ from onolys_api.voice.prompt import build_system_prompt
 from onolys_api.voice.scenarios import PUBLIC_FIELDS, load_scenarios, scenarios_dir
 
 pytestmark = pytest.mark.unit
-H = {"Authorization": "Bearer test:alice"}
+
+
+def auth_headers():
+    return {"Authorization": "Bearer " + emulator_token('alice')}
+
+
 VOICES = ["Kore", "Puck"]
 
 
@@ -68,7 +74,7 @@ def test_load_error_has_no_content(tmp_path):
 
 
 async def test_get_scenarios_public_keys_only(client, sample):
-    r = await client.get("/v1/scenarios", headers=H)
+    r = await client.get("/v1/scenarios", headers=auth_headers())
     assert r.status_code == 200
     items = r.json()["scenarios"]
     assert items and all(set(i) == set(PUBLIC_FIELDS) for i in items)
@@ -87,7 +93,7 @@ async def test_get_scenarios_public_keys_only(client, sample):
 
 
 async def test_get_scenarios_exposes_allowed_voices_and_each_scenarios_voice(client, app):
-    body = (await client.get("/v1/scenarios", headers=H)).json()
+    body = (await client.get("/v1/scenarios", headers=auth_headers())).json()
     assert body["voices"] == app.state.voices and len(body["voices"]) > 1
     assert "default_voice" not in body  # one rule: the scenario's voice is the default
     for item in body["scenarios"]:
@@ -124,7 +130,7 @@ async def test_no_leak_in_responses_or_logs(app, client, sample, caplog):
     assert prompt
     texts = []
     for path in ("/v1/scenarios", "/v1/healthz", "/v1/openapi.json", "/v1/usage", "/v1/sessions"):
-        r = await client.get(path, headers=H)
+        r = await client.get(path, headers=auth_headers())
         texts.append(r.text)
     bad = await client.get("/v1/scenarios", headers={"Authorization": "Bearer nope"})
     texts.append(bad.text)

@@ -7,7 +7,7 @@ from pathlib import Path
 
 import httpx
 import pytest
-from audio_helpers import MAGIC, A, StubTools, tiny_wav
+from audio_helpers import MAGIC, StubTools, alice_headers, tiny_wav
 from helpers.firestore import session_paths
 from test_validate import OK, run_validate
 
@@ -68,12 +68,12 @@ async def test_file_check_failure_discards_session_and_keeps_only_a_stub(
     assert_discarded(repo, blobs, sid, code)
     assert repo.get_usage("alice", "2026-01-01") == before  # nothing counted
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c:
-        assert (await c.get(f"/v1/sessions/{sid}", headers=A)).status_code == 404
-        listed = (await c.get("/v1/sessions", headers=A)).json()
+        assert (await c.get(f"/v1/sessions/{sid}", headers=alice_headers())).status_code == 404
+        listed = (await c.get("/v1/sessions", headers=alice_headers())).json()
         assert sid not in [s["id"] for s in listed["items"]]
     # upload-failed stubs are not retryable
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c:
-        assert (await c.post(f"/v1/sessions/{sid}/retry", headers=A)).status_code == 404
+        assert (await c.post(f"/v1/sessions/{sid}/retry", headers=alice_headers())).status_code == 404
 
 
 async def test_discard_removes_recordings_and_runs_too(repo):
@@ -118,16 +118,16 @@ async def test_validated_upload_that_fails_transcription_keeps_everything(settin
     real = blobs.delete_prefix
     blobs.delete_prefix = lambda p: (calls.append(p), real(p))[1]  # type: ignore[method-assign]
     async with _h.AsyncClient(transport=_h.ASGITransport(app=app), base_url="http://t") as c:
-        sid = (await c.post("/v1/sessions", json={}, headers=A)).json()["session"]["id"]
+        sid = (await c.post("/v1/sessions", json={}, headers=alice_headers())).json()["session"]["id"]
         up = (
             await c.post(
                 f"/v1/sessions/{sid}/audio",
                 json={"content_type": "audio/wav", "size_bytes": len(tiny_wav())},
-                headers=A,
+                headers=alice_headers(),
             )
         ).json()
         blobs.put_bytes(f"uploads/alice/{sid}/{up['upload_id']}", tiny_wav())
-        await c.post(f"/v1/sessions/{sid}/audio/complete", headers=A)
+        await c.post(f"/v1/sessions/{sid}/audio/complete", headers=alice_headers())
     app.state.queue.drain()
     s = repo.get_session("alice", sid)
     assert (s.state, s.error.code, s.error.step) == ("failed", "transcription_failed", "transcribe")

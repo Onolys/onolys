@@ -7,7 +7,7 @@ answers 200 `cancelled` and never writes `failed` over `cancelled`; data is kept
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from audio_helpers import A, StubTools, tiny_wav
+from audio_helpers import StubTools, alice_headers, tiny_wav
 from helpers.providers import RecordingEvaluation
 from test_run import env  # noqa: F401  (fixture)
 from test_transcribe import UID, Env, fixture_stt, make_env  # noqa: F401  (fixture)
@@ -199,16 +199,16 @@ async def _staged(settings, repo, blobs, tools):
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app, raise_app_exceptions=False), base_url="http://t"
     ) as c:
-        sid = (await c.post("/v1/sessions", json={}, headers=A)).json()["session"]["id"]
+        sid = (await c.post("/v1/sessions", json={}, headers=alice_headers())).json()["session"]["id"]
         up = (
             await c.post(
                 f"/v1/sessions/{sid}/audio",
                 json={"content_type": "audio/wav", "size_bytes": len(data)},
-                headers=A,
+                headers=alice_headers(),
             )
         ).json()
         blobs.put_bytes(f"uploads/alice/{sid}/{up['upload_id']}", data)
-        assert (await c.post(f"/v1/sessions/{sid}/audio/complete", headers=A)).status_code == 202
+        assert (await c.post(f"/v1/sessions/{sid}/audio/complete", headers=alice_headers())).status_code == 202
     app.state.runner._registry.pop("transcribe")
     return app, sid
 

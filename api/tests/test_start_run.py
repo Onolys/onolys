@@ -10,6 +10,7 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
+from helpers.auth import emulator_token
 from starlette.testclient import TestClient
 from test_first_run import (
     RecordingQueue,
@@ -45,7 +46,7 @@ def test_two_concurrent_manual_starts_exactly_one_wins(repo, state):  # noqa: F8
     queue = RecordingQueue()
     app = make_client(repo, mk_settings(max_active_runs=2), queue)
     uid = f"u{uuid.uuid4().hex[:10]}"
-    h = {"Authorization": f"Bearer test:{uid}"}
+    h = {"Authorization": "Bearer " + emulator_token(uid)}
     sid = new_session(repo, uid, state=state, ready=True, **READY)
     path = "runs"
     if state == "failed":  # a failed session is re-run through the one retry path
@@ -69,7 +70,7 @@ def test_manual_start_vs_auto_first_run_exactly_one_run(repo):  # noqa: F811
         queue = RecordingQueue()
         app = make_client(repo, s, queue)
         uid = f"u{uuid.uuid4().hex[:10]}"
-        h = {"Authorization": f"Bearer test:{uid}"}
+        h = {"Authorization": "Bearer " + emulator_token(uid)}
         sid = new_session(repo, uid, state="awaiting_input", ready=True, **READY)
         set_flags(repo, uid, sid, rating_submitted=True)
         rate(repo, uid, sid)
@@ -96,7 +97,7 @@ def test_manual_start_sets_first_run_id_when_unset(repo):  # noqa: F811
     queue = RecordingQueue()
     app = make_client(repo, mk_settings(), queue)
     uid = f"u{uuid.uuid4().hex[:10]}"
-    h = {"Authorization": f"Bearer test:{uid}"}
+    h = {"Authorization": "Bearer " + emulator_token(uid)}
     sid = new_session(repo, uid, state="awaiting_input", ready=True, **READY)
     with TestClient(app) as c:
         r = c.post(f"/v1/sessions/{sid}/runs", json={}, headers=h)
@@ -112,7 +113,7 @@ def test_refused_start_reserves_nothing(repo):  # noqa: F811
     queue = RecordingQueue()
     app = make_client(repo, mk_settings(max_active_runs=2, eval_cap_day=0), queue)
     uid = f"u{uuid.uuid4().hex[:10]}"
-    h = {"Authorization": f"Bearer test:{uid}"}
+    h = {"Authorization": "Bearer " + emulator_token(uid)}
     sid = new_session(repo, uid, state="awaiting_input", ready=True, **READY)
     with TestClient(app) as c:
         r = c.post(f"/v1/sessions/{sid}/runs", json={}, headers=h)
@@ -127,13 +128,13 @@ def test_refused_start_reserves_nothing(repo):  # noqa: F811
 
 def _post_retry(app, uid, sid):
     with TestClient(app) as c:
-        return c.post(f"/v1/sessions/{sid}/retry", headers={"Authorization": f"Bearer test:{uid}"})
+        return c.post(f"/v1/sessions/{sid}/retry", headers={"Authorization": "Bearer " + emulator_token(uid)})
 
 
 def _post_run(app, uid, sid):
     with TestClient(app) as c:
         return c.post(
-            f"/v1/sessions/{sid}/runs", json={}, headers={"Authorization": f"Bearer test:{uid}"}
+            f"/v1/sessions/{sid}/runs", json={}, headers={"Authorization": "Bearer " + emulator_token(uid)}
         )
 
 
@@ -242,7 +243,7 @@ def test_session_detail_exposes_interview_id(repo):  # noqa: F811
     uid = f"u{uuid.uuid4().hex[:10]}"
     linked = _linked_ready(repo, uid, interview_id="iv1")
     plain = _linked_ready(repo, uid)
-    h = {"Authorization": f"Bearer test:{uid}"}
+    h = {"Authorization": "Bearer " + emulator_token(uid)}
     with TestClient(make_client(repo)) as c:
         assert c.get(f"/v1/sessions/{linked}", headers=h).json()["interview_id"] == "iv1"
         assert c.get(f"/v1/sessions/{plain}", headers=h).json()["interview_id"] is None
@@ -259,7 +260,7 @@ def test_n_runs_costs_n_units_and_refunds_all(repo):  # noqa: F811
     app = make_client(repo, mk_settings(eval_cap_day=5), RecordingQueue())
     with TestClient(app) as c:
         r = c.post(f"/v1/sessions/{sid}/runs", json={"n_runs": 3},
-                   headers={"Authorization": f"Bearer test:{uid}"})  # fmt: skip
+                   headers={"Authorization": "Bearer " + emulator_token(uid)})  # fmt: skip
     assert r.status_code == 202, r.text
     date = caps.utc_date()
     assert user_counters(repo, uid, date) == (1, 3)  # one slot, three units
@@ -284,7 +285,7 @@ def test_n_runs_beyond_the_units_left_is_refused_and_reserves_nothing(repo):  # 
 def _post_run_n(app, uid, sid, n):
     with TestClient(app) as c:
         return c.post(f"/v1/sessions/{sid}/runs", json={"n_runs": n},
-                      headers={"Authorization": f"Bearer test:{uid}"})  # fmt: skip
+                      headers={"Authorization": "Bearer " + emulator_token(uid)})  # fmt: skip
 
 
 def test_auto_first_run_costs_the_session_n_runs(repo):  # noqa: F811
@@ -333,7 +334,7 @@ def test_session_detail_exposes_free_run(repo):  # noqa: F811
     uid = f"u{uuid.uuid4().hex[:10]}"
     free = _linked_ready(repo, uid, interview_id="iv1")
     plain = _linked_ready(repo, uid)
-    h = {"Authorization": f"Bearer test:{uid}"}
+    h = {"Authorization": "Bearer " + emulator_token(uid)}
     with TestClient(make_client(repo)) as c:
         got = [c.get(f"/v1/sessions/{s}", headers=h).json()["free_run"] for s in (free, plain)]
     assert got == [True, False]

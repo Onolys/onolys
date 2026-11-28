@@ -4,6 +4,7 @@ import uuid
 
 import httpx
 import pytest
+from helpers.auth import emulator_token
 
 from onolys_api.app import create_app
 from onolys_api.config import Settings
@@ -16,7 +17,7 @@ pytestmark = pytest.mark.integration
 async def fs_client(tmp_path, repo_factory):
     blobs = LocalBlobStore(tmp_path / "blobs")
     repo = repo_factory(blobs)
-    app = create_app(Settings(env="test", auth_mode="fake"), repo=repo, blobs=blobs)
+    app = create_app(Settings(env="test"), repo=repo, blobs=blobs)
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app, raise_app_exceptions=False), base_url="http://t"
     ) as c:
@@ -26,7 +27,7 @@ async def fs_client(tmp_path, repo_factory):
 async def test_key_lifecycle_against_emulator(fs_client):
     c, repo = fs_client
     uid = "u-" + uuid.uuid4().hex[:10]
-    h = {"Authorization": f"Bearer test:{uid}"}
+    h = {"Authorization": "Bearer " + emulator_token(uid)}
 
     assert (await c.get("/v1/api-key", headers=h)).json()["active"] is False
     assert repo.get_user(uid) is not None  # created on first sight

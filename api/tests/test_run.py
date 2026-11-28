@@ -10,6 +10,7 @@ import httpx
 import pytest
 from audio_helpers import MAGIC, StubTools
 from cards import valid_card
+from helpers.auth import emulator_token
 from helpers.providers import RecordingEvaluation
 
 from onolys_api.adapters import AdapterError, Adapters
@@ -83,8 +84,8 @@ class Env:
         self.app, self.c, self.repo, self.blobs = app, client, repo, blobs
         self.stt, self.evaluation = stt, evaluation
         self.uid = f"u{uuid.uuid4().hex[:10]}"
-        self.h = {"Authorization": f"Bearer test:{self.uid}"}
-        self.hb = {"Authorization": f"Bearer test:{self.uid}-other"}
+        self.h = {"Authorization": "Bearer " + emulator_token(self.uid)}
+        self.hb = {"Authorization": "Bearer " + emulator_token(f"{self.uid}-other")}
 
     @property
     def q(self):

@@ -1,7 +1,7 @@
 """POST/GET /v1/sessions/{id}/audio and /audio/complete."""
 
 import pytest
-from audio_helpers import MAGIC, A, B, StubTools
+from audio_helpers import MAGIC, StubTools, alice_headers, bob_headers
 
 from onolys_api.app import create_app
 from onolys_api.storage.base import MAX_UPLOAD_BYTES
@@ -19,12 +19,14 @@ def app(settings, blobs, repo):
     return create_app(settings, repo=repo, blobs=blobs, audio_tools=StubTools())
 
 
-async def new_session(client, headers=A) -> str:
+async def new_session(client, headers=None) -> str:
+    headers = headers if headers is not None else alice_headers()
     r = await client.post("/v1/sessions", json={}, headers=headers)
     return r.json()["session"]["id"]
 
 
-async def request_upload(client, sid, headers=A, **body):
+async def request_upload(client, sid, headers=None, **body):
+    headers = headers if headers is not None else alice_headers()
     body.setdefault("size_bytes", 1000)
     return await client.post(f"/v1/sessions/{sid}/audio", json=body, headers=headers)
 
@@ -119,12 +121,12 @@ async def test_upload_not_allowed_once_validating(client):
         await client.post(
             f"/v1/sessions/{sid}/audio",
             json={"content_type": "audio/wav", "size_bytes": 5},
-            headers=A,
+            headers=alice_headers(),
         )
     ).json()["upload_id"]
     app_blobs = client._transport.app.state.blobs
     app_blobs.put_bytes(f"uploads/alice/{sid}/{key}", MAGIC["wav"])
-    assert (await client.post(f"/v1/sessions/{sid}/audio/complete", headers=A)).status_code == 202
+    assert (await client.post(f"/v1/sessions/{sid}/audio/complete", headers=alice_headers())).status_code == 202
     r = await request_upload(client, sid, content_type="audio/wav")
     assert r.status_code == 409 and r.json()["details"][0]["code"] == "invalid_state"
 
@@ -132,10 +134,10 @@ async def test_upload_not_allowed_once_validating(client):
 async def test_other_users_session_is_404(client):
     sid = await new_session(client)
     assert (
-        await request_upload(client, sid, headers=B, content_type="audio/wav")
+        await request_upload(client, sid, headers=bob_headers(), content_type="audio/wav")
     ).status_code == 404
-    assert (await client.post(f"/v1/sessions/{sid}/audio/complete", headers=B)).status_code == 404
-    assert (await client.get(f"/v1/sessions/{sid}/audio", headers=B)).status_code == 404
+    assert (await client.post(f"/v1/sessions/{sid}/audio/complete", headers=bob_headers())).status_code == 404
+    assert (await client.get(f"/v1/sessions/{sid}/audio", headers=bob_headers())).status_code == 404
 
 
 async def test_requires_auth(client):
@@ -159,7 +161,7 @@ async def test_complete_returns_202_enqueues_validate_and_sets_validating(client
         content=MAGIC["wav"], headers=j["required_headers"],
     )  # fmt: skip
     assert put.status_code == 200
-    r = await client.post(f"/v1/sessions/{sid}/audio/complete", headers=A)
+    r = await client.post(f"/v1/sessions/{sid}/audio/complete", headers=alice_headers())
     assert r.status_code == 202
     assert r.json() == {"session": {"id": sid, "status": "validating"}}
     assert repo.get_status("alice", sid).state == "validating"
@@ -172,7 +174,7 @@ async def test_complete_twice_is_idempotent(client, app):
     app.state.blobs.put_bytes(f"uploads/alice/{sid}/{j['upload_id']}", MAGIC["wav"])
     for _ in range(2):
         assert (
-            await client.post(f"/v1/sessions/{sid}/audio/complete", headers=A)
+            await client.post(f"/v1/sessions/{sid}/audio/complete", headers=alice_headers())
         ).status_code == 202
     assert len(app.state.queue.pending) == 1  # task-name dedup
 
@@ -187,23 +189,23 @@ async def test_complete_enqueue_failure_is_503_and_retryable(client, app):
         raise RuntimeError("queue down")
 
     app.state.queue.enqueue = boom
-    r = await client.post(f"/v1/sessions/{sid}/audio/complete", headers=A)
+    r = await client.post(f"/v1/sessions/{sid}/audio/complete", headers=alice_headers())
     assert r.status_code == 503 and r.json()["details"][0]["code"] == "upstream_unavailable"
     app.state.queue.enqueue = real
-    r = await client.post(f"/v1/sessions/{sid}/audio/complete", headers=A)
+    r = await client.post(f"/v1/sessions/{sid}/audio/complete", headers=alice_headers())
     assert r.status_code == 202
 
 
 async def test_complete_without_upload_request_is_409(client):
     sid = await new_session(client)
-    r = await client.post(f"/v1/sessions/{sid}/audio/complete", headers=A)
+    r = await client.post(f"/v1/sessions/{sid}/audio/complete", headers=alice_headers())
     assert r.status_code == 409 and r.json()["details"][0]["code"] == "invalid_state"
 
 
 async def test_complete_without_uploaded_object_is_409(client, repo):
     sid = await new_session(client)
     await request_upload(client, sid, content_type="audio/wav")
-    r = await client.post(f"/v1/sessions/{sid}/audio/complete", headers=A)
+    r = await client.post(f"/v1/sessions/{sid}/audio/complete", headers=alice_headers())
     assert r.status_code == 409 and r.json()["details"][0]["code"] == "invalid_state"
     assert repo.get_session("alice", sid).state == "uploading"
 
@@ -213,7 +215,7 @@ async def test_complete_without_uploaded_object_is_409(client, repo):
 
 async def test_get_audio_before_validation_is_404(client):
     sid = await new_session(client)
-    assert (await client.get(f"/v1/sessions/{sid}/audio", headers=A)).status_code == 404
+    assert (await client.get(f"/v1/sessions/{sid}/audio", headers=alice_headers())).status_code == 404
 
 
 async def test_get_audio_returns_signed_read_of_the_original(client, app, blobs):
@@ -225,7 +227,7 @@ async def test_get_audio_returns_signed_read_of_the_original(client, app, blobs)
     app.state.repo.add_recording(
         "alice", sid, "original", RecordingDoc(gcs_uri=blobs.uri(key), format="m4a")
     )
-    r = await client.get(f"/v1/sessions/{sid}/audio", headers=A)
+    r = await client.get(f"/v1/sessions/{sid}/audio", headers=alice_headers())
     assert r.status_code == 200
     j = r.json()
     assert key in j["url"] and "expires_at" in j
@@ -248,6 +250,6 @@ async def test_complete_after_delete_purges_the_late_staged_blob(client, repo, b
         advance(repo, "alice", sid, to="deleting")
     key = staging_key("alice", sid, upload_id)
     blobs.put_bytes(key, MAGIC["wav"], "audio/wav")  # the client's PUT, after the delete
-    r = await client.post(f"/v1/sessions/{sid}/audio/complete", headers=A)
+    r = await client.post(f"/v1/sessions/{sid}/audio/complete", headers=alice_headers())
     assert r.status_code == 404
     assert not blobs.exists(key)

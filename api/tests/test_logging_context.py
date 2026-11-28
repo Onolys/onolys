@@ -192,7 +192,7 @@ def test_voice_entrypoint_configures_structured_logging(blobs, *, repo_factory):
         root.removeHandler(h)
     assert not logs.has_handler(root)
     create_app(
-        Settings(env="test", auth_mode="fake", service_mode="voice", cors_origins=()),
+        Settings(env="test", service_mode="voice", cors_origins=()),
         repo=repo_factory(LocalBlobStore(blobs.root if hasattr(blobs, "root") else None)),
     )
     assert logs.has_handler(root)

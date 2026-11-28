@@ -4,13 +4,19 @@ import json
 
 import pytest
 from cards import valid_card
+from helpers.auth import emulator_token
 
 from onolys_api.data.models import transcript_sha256
 from onolys_api.repo.base import NotFoundError
 from onolys_api.usage import limits as caps
 
 pytestmark = pytest.mark.unit
-AUTH = {"Authorization": "Bearer test:upload-user"}
+
+
+def auth_headers():
+    return {"Authorization": "Bearer " + emulator_token('upload-user')}
+
+
 WORDS = " ".join(["word"] * 30)
 
 
@@ -29,7 +35,7 @@ def queue(app):
 
 
 async def create(client, **body):
-    r = await client.post("/v1/sessions", headers=AUTH, json=body)
+    r = await client.post("/v1/sessions", headers=auth_headers(), json=body)
     assert r.status_code == 202, r.text
     return r.json()["session"]["id"]
 
@@ -56,7 +62,7 @@ def document(roles=True):
 async def upload(client, sid, body, media="application/json", headers=None):
     return await client.put(
         f"/v1/sessions/{sid}/transcript",
-        headers={**(headers or AUTH), "Content-Type": media},
+        headers={**(headers or auth_headers()), "Content-Type": media},
         content=body,
     )
 
@@ -115,13 +121,13 @@ async def test_first_run_accounts_exact_n_runs(client, app, queue, before):
     url = f"/v1/sessions/{sid}/rating"
     if before:
         assert (
-            await client.put(url, headers=AUTH, json={"final": True, "card": valid_card()})
+            await client.put(url, headers=auth_headers(), json={"final": True, "card": valid_card()})
         ).status_code == 202
     r = await upload(client, sid, json.dumps(document()))
     assert r.status_code == 202, r.text
     if not before:
         assert (
-            await client.put(url, headers=AUTH, json={"final": True, "card": valid_card()})
+            await client.put(url, headers=auth_headers(), json={"final": True, "card": valid_card()})
         ).status_code == 202
     s = app.state.repo.get_session("upload-user", sid)
     assert s.state == "running" and s.first_run_id
@@ -135,14 +141,14 @@ async def test_first_run_accounts_exact_n_runs(client, app, queue, before):
 async def test_named_upload_waits_for_speaker_confirmation(client, app, queue):
     sid = await create(client)
     await client.put(
-        f"/v1/sessions/{sid}/rating", headers=AUTH, json={"final": True, "card": valid_card()}
+        f"/v1/sessions/{sid}/rating", headers=auth_headers(), json={"final": True, "card": valid_card()}
     )
     assert (
         await upload(client, sid, f"Pat: {WORDS}\nSam: {WORDS}", "text/plain")
     ).status_code == 202
     assert not queue.calls
     r = await client.post(
-        f"/v1/sessions/{sid}/speakers/confirm", headers=AUTH, json={"clinician_speaker": "Pat"}
+        f"/v1/sessions/{sid}/speakers/confirm", headers=auth_headers(), json={"clinician_speaker": "Pat"}
     )
     assert r.status_code == 202 and r.json()["session"]["status"] == "running"
     assert app.state.repo.get_usage("upload-user", caps.utc_date()).runs == 1
@@ -152,7 +158,7 @@ async def test_daily_cap_holds_upload(client, app, queue):
     app.state.settings = app.state.settings.model_copy(update={'eval_cap_day': 0})
     sid = await create(client)
     await client.put(
-        f"/v1/sessions/{sid}/rating", headers=AUTH, json={"final": True, "card": valid_card()}
+        f"/v1/sessions/{sid}/rating", headers=auth_headers(), json={"final": True, "card": valid_card()}
     )
     r = await upload(client, sid, json.dumps(document()))
     assert r.status_code == 202, r.text
@@ -222,7 +228,7 @@ async def test_auth_owner_media_and_state(client, app, queue):
     url = f"/v1/sessions/{sid}/transcript"
     assert (await client.put(url, content="x")).status_code == 401
     assert (
-        await upload(client, sid, "x", headers={"Authorization": "Bearer test:other"})
+        await upload(client, sid, "x", headers={"Authorization": "Bearer " + emulator_token('other')})
     ).status_code == 404
     assert (await upload(client, sid, "x", "application/pdf")).status_code == 415
     app.state.repo.update_session("upload-user", sid, {"state": "uploading"})

@@ -5,14 +5,22 @@ from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
+from helpers.auth import emulator_token
 from helpers.firestore import session_paths
 
 from onolys_api.app import create_app
 from onolys_api.data.models import ClientInfo, IdempotencyDoc, SessionError
 from onolys_api.jobs import machine as m
 
-A = {"Authorization": "Bearer test:alice"}
-B = {"Authorization": "Bearer test:bob"}
+
+def alice_headers():
+    return {"Authorization": "Bearer " + emulator_token('alice')}
+
+
+def bob_headers():
+    return {"Authorization": "Bearer " + emulator_token('bob')}
+
+
 STATUS_KEYS = {
     "uid", "state", "step", "progress", "error_code", "error_kind", "retries_left", "counted",
     "latest_report_version", "updated_at", "expire_at", "transcript_ready", "speaker_confirmed", "rating_submitted", "has_rating",
@@ -30,7 +38,8 @@ def app(settings, blobs, repo):
     return create_app(settings, repo=repo, blobs=blobs)
 
 
-async def create(client, headers=A, **body):
+async def create(client, headers=None, **body):
+    headers = headers if headers is not None else alice_headers()
     return await client.post("/v1/sessions", json=body, headers=headers)
 
 
@@ -117,7 +126,7 @@ async def test_allowlisted_preset_applies_its_stt_key(tmp_path, blobs, settings,
 
 
 async def test_idempotent_replay_returns_original_and_creates_one_session(client, repo):
-    h = {**A, "Idempotency-Key": "k-1"}
+    h = {**alice_headers(), "Idempotency-Key": "k-1"}
     r1 = await client.post("/v1/sessions", json={"language": "en"}, headers=h)
     r2 = await client.post("/v1/sessions", json={"language": "en"}, headers=h)
     assert r1.status_code == r2.status_code == 202
@@ -127,7 +136,7 @@ async def test_idempotent_replay_returns_original_and_creates_one_session(client
 
 
 async def test_same_key_different_body_is_409_conflict(client, repo, schema):
-    h = {**A, "Idempotency-Key": "k-2"}
+    h = {**alice_headers(), "Idempotency-Key": "k-2"}
     await client.post("/v1/sessions", json={"language": "en"}, headers=h)
     r = await client.post("/v1/sessions", json={"language": "fr"}, headers=h)
     assert r.status_code == 409 and r.json()["details"][0]["code"] == "conflict"
@@ -136,13 +145,13 @@ async def test_same_key_different_body_is_409_conflict(client, repo, schema):
 
 async def test_idempotency_keys_are_per_user(client, repo):
     key = {"Idempotency-Key": "shared"}
-    a = await client.post("/v1/sessions", json={}, headers={**A, **key})
-    b = await client.post("/v1/sessions", json={}, headers={**B, **key})
+    a = await client.post("/v1/sessions", json={}, headers={**alice_headers(), **key})
+    b = await client.post("/v1/sessions", json={}, headers={**bob_headers(), **key})
     assert a.json() != b.json() and b.status_code == 202
 
 
 async def test_expired_key_creates_a_new_session(client, repo):
-    h = {**A, "Idempotency-Key": "k-3"}
+    h = {**alice_headers(), "Idempotency-Key": "k-3"}
     r1 = await client.post("/v1/sessions", json={}, headers=h)
     doc = repo.get_idempotency("alice", "k-3")
     repo.delete_idempotency("alice", "k-3")
@@ -175,13 +184,13 @@ async def test_lost_idempotency_race_returns_winner_and_leaves_one_session(clien
         return real_put(uid, key, doc)  # False now
 
     repo.put_idempotency = racing_put
-    r = await client.post("/v1/sessions", json={}, headers={**A, "Idempotency-Key": "k-4"})
+    r = await client.post("/v1/sessions", json={}, headers={**alice_headers(), "Idempotency-Key": "k-4"})
     assert r.status_code == 202 and r.json()["session"]["id"] == "winner"
     assert repo.list_sessions("alice").items == []  # our orphan was removed
 
 
 async def test_overlong_key_is_422(client):
-    r = await client.post("/v1/sessions", json={}, headers={**A, "Idempotency-Key": "k" * 201})
+    r = await client.post("/v1/sessions", json={}, headers={**alice_headers(), "Idempotency-Key": "k" * 201})
     assert r.status_code == 422
 
 
@@ -192,12 +201,12 @@ async def test_list_newest_first_with_pagination_and_isolation(client, repo):
     ids = []
     for i in range(5):
         ids.append((await create(client, title=f"t{i}")).json()["session"]["id"])
-    await create(client, headers=B, title="bob's")
-    r = await client.get("/v1/sessions?limit=2", headers=A)
+    await create(client, headers=bob_headers(), title="bob's")
+    r = await client.get("/v1/sessions?limit=2", headers=alice_headers())
     p1 = r.json()
     assert [i["id"] for i in p1["items"]] == ids[::-1][:2] and p1["next_cursor"]
-    p2 = (await client.get(f"/v1/sessions?limit=2&cursor={p1['next_cursor']}", headers=A)).json()
-    p3 = (await client.get(f"/v1/sessions?limit=2&cursor={p2['next_cursor']}", headers=A)).json()
+    p2 = (await client.get(f"/v1/sessions?limit=2&cursor={p1['next_cursor']}", headers=alice_headers())).json()
+    p3 = (await client.get(f"/v1/sessions?limit=2&cursor={p2['next_cursor']}", headers=alice_headers())).json()
     got = [i["id"] for p in (p1, p2, p3) for i in p["items"]]
     assert got == ids[::-1] and p3["next_cursor"] is None
     item = p1["items"][0]
@@ -211,23 +220,23 @@ async def test_list_newest_first_with_pagination_and_isolation(client, repo):
         "interview_id",
         "counted",
     }
-    assert len((await client.get("/v1/sessions", headers=B)).json()["items"]) == 1
+    assert len((await client.get("/v1/sessions", headers=bob_headers())).json()["items"]) == 1
 
 
 @pytest.mark.parametrize("q", ["limit=0", "limit=51", "limit=x", "cursor=%25%25%25"])
 async def test_list_bad_params_are_422(client, q):
     await create(client)
-    assert (await client.get(f"/v1/sessions?{q}", headers=A)).status_code == 422
+    assert (await client.get(f"/v1/sessions?{q}", headers=alice_headers())).status_code == 422
 
 
 async def test_list_cursor_of_another_users_session_leaks_nothing(client):
     """The cursor is only a position (created_at + id); the query stays scoped to the caller."""
-    sid = (await create(client, headers=B)).json()["session"]["id"]
+    sid = (await create(client, headers=bob_headers())).json()["session"]["id"]
     for _ in range(3):
-        await create(client, headers=B)
-    page = (await client.get("/v1/sessions?limit=1", headers=B)).json()
-    mine = (await create(client, headers=A)).json()["session"]["id"]
-    r = await client.get(f"/v1/sessions?cursor={page['next_cursor']}", headers=A)
+        await create(client, headers=bob_headers())
+    page = (await client.get("/v1/sessions?limit=1", headers=bob_headers())).json()
+    mine = (await create(client, headers=alice_headers())).json()["session"]["id"]
+    r = await client.get(f"/v1/sessions?cursor={page['next_cursor']}", headers=alice_headers())
     assert r.status_code == 200
     assert sid not in str(r.json()) and mine not in [i["id"] for i in r.json()["items"]]
 
@@ -236,10 +245,10 @@ async def test_list_hides_deleting_sessions(client, repo):
     keep = (await create(client)).json()["session"]["id"]
     gone = (await create(client)).json()["session"]["id"]
     m.advance(repo, "alice", gone, to="deleting")
-    assert [i["id"] for i in (await client.get("/v1/sessions", headers=A)).json()["items"]] == [
+    assert [i["id"] for i in (await client.get("/v1/sessions", headers=alice_headers())).json()["items"]] == [
         keep
     ]
-    assert (await client.get(f"/v1/sessions/{gone}", headers=A)).status_code == 404
+    assert (await client.get(f"/v1/sessions/{gone}", headers=alice_headers())).status_code == 404
 
 
 # ---- get ----
@@ -250,7 +259,7 @@ async def test_get_session_snapshot(client, repo):
     for to in ("uploading", "validating", "transcribing", "awaiting_input"):
         m.advance(repo, "alice", sid, to=to)
     m.advance(repo, "alice", sid, flags={"transcript_ready": True})
-    r = await client.get(f"/v1/sessions/{sid}", headers=A)
+    r = await client.get(f"/v1/sessions/{sid}", headers=alice_headers())
     d = r.json()
     assert r.status_code == 200
     assert (d["status"], d["progress"], d["n_runs"], d["title"]) == ("awaiting_input", 40, 3, "T")
@@ -271,7 +280,7 @@ async def test_get_failed_session_reports_error_code_only(client, repo):
         to="failed",
         error=SessionError(code="audio_unreadable", step="validate"),
     )
-    d = (await client.get(f"/v1/sessions/{sid}", headers=A)).json()
+    d = (await client.get(f"/v1/sessions/{sid}", headers=alice_headers())).json()
     assert d["status"] == "failed" and d["error"] == {"code": "audio_unreadable"}
 
 
@@ -284,17 +293,17 @@ async def test_get_failed_session_carries_kind_and_retries_left(client, repo):
         for to in ("uploading", "validating"):
             m.advance(repo, "alice", sid, to=to)
         m.advance(repo, "alice", sid, to="failed", error=SessionError(code=code, step=step, kind=kind))
-        d = (await client.get(f"/v1/sessions/{sid}", headers=A)).json()
+        d = (await client.get(f"/v1/sessions/{sid}", headers=alice_headers())).json()
         assert (d["error"], d["error_kind"], d["retries_left"]) == ({"code": code}, kind, left)
     ok = (await create(client)).json()["session"]["id"]
-    d = (await client.get(f"/v1/sessions/{ok}", headers=A)).json()
+    d = (await client.get(f"/v1/sessions/{ok}", headers=alice_headers())).json()
     assert d["error_kind"] is None and d["retries_left"] is None
 
 
 async def test_get_foreign_or_missing_is_404(client):
     sid = (await create(client)).json()["session"]["id"]
-    r1 = await client.get(f"/v1/sessions/{sid}", headers=B)
-    r2 = await client.get("/v1/sessions/" + "0" * 32, headers=B)
+    r1 = await client.get(f"/v1/sessions/{sid}", headers=bob_headers())
+    r2 = await client.get("/v1/sessions/" + "0" * 32, headers=bob_headers())
     assert r1.status_code == r2.status_code == 404 and r1.json()["message"] == r2.json()["message"]
 
 
@@ -303,7 +312,7 @@ async def test_errors_validate_against_public_schema(client, schema):
 
     for r in (
         await create(client, preset="nope"),
-        await client.get("/v1/sessions/" + "0" * 32, headers=A),
+        await client.get("/v1/sessions/" + "0" * 32, headers=alice_headers()),
     ):
         jsonschema.validate(r.json(), schema)
 
@@ -313,7 +322,7 @@ async def test_errors_validate_against_public_schema(client, schema):
 
 async def test_client_version_header_and_user_agent_are_stored_on_the_session(client, repo):
     r = await client.post(
-        "/v1/sessions", json={}, headers={**A, "X-Client-Version": "abc123", "User-Agent": "UA/1"}
+        "/v1/sessions", json={}, headers={**alice_headers(), "X-Client-Version": "abc123", "User-Agent": "UA/1"}
     )
     sid = r.json()["session"]["id"]
     c = repo.get_session("alice", sid).client
@@ -329,7 +338,7 @@ async def test_client_body_is_stored_and_sanitized(client, repo):
             "unknown_key": "ignored",
         }
     }
-    r = await client.post("/v1/sessions", json=body, headers={**A, "User-Agent": "U" * 500})
+    r = await client.post("/v1/sessions", json=body, headers={**alice_headers(), "User-Agent": "U" * 500})
     assert r.status_code == 202
     c = repo.get_session("alice", r.json()["session"]["id"]).client
     assert c.recorder_mime == "audio/webm;codecs=opus"
@@ -339,7 +348,7 @@ async def test_client_body_is_stored_and_sanitized(client, repo):
 
 
 async def test_bad_header_value_is_dropped_not_rejected(client, repo):
-    r = await client.post("/v1/sessions", json={}, headers={**A, "X-Client-Version": "bad value!"})
+    r = await client.post("/v1/sessions", json={}, headers={**alice_headers(), "X-Client-Version": "bad value!"})
     assert r.status_code == 202
     assert repo.get_session("alice", r.json()["session"]["id"]).client.web_version is None
 
@@ -357,7 +366,7 @@ async def test_get_session_returns_the_progress_fields(client, repo):
         m.advance(repo, "alice", sid, to=to)
     repo.update_session("alice", sid, {}, status={"audio_s": 400.0})
     m.advance(repo, "alice", sid, to="awaiting_input")
-    d = (await client.get(f"/v1/sessions/{sid}", headers=A)).json()
+    d = (await client.get(f"/v1/sessions/{sid}", headers=alice_headers())).json()
     st = repo.get_status("alice", sid)
     assert d["started_at"] and d["stage_started_at"]
     assert (d["waited_ms"], d["audio_s"], d["progress_next"]) == (0, 400.0, 45)

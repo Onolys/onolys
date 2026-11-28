@@ -7,6 +7,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 import websockets
+from helpers.auth import emulator_token
 from helpers.settings import settings_from_env
 from leak_helpers import find_leaks
 from starlette.websockets import WebSocketDisconnect, WebSocketState
@@ -44,7 +45,7 @@ class SeqVoice:
 
 def _settings(**kw) -> Settings:
     return Settings(
-        env="test", auth_mode="fake", service_mode="voice", cors_origins=(ORIGIN,), **kw
+        env="test", service_mode="voice", cors_origins=(ORIGIN,), **kw
     )
 
 
@@ -104,7 +105,9 @@ class Client:
         await self.ws.send(json.dumps(obj))
 
 
-async def connect(base, iid="i1", token="test:alice", origin=ORIGIN, auth=True) -> Client:
+async def connect(base, iid="i1", token=None, origin=ORIGIN, auth=True) -> Client:
+    if auth and token is None:
+        token = emulator_token('alice')
     ws = await websockets.connect(f"{base}/v1/voice/{iid}", origin=origin)
     c = Client(ws)
     if auth:
@@ -163,7 +166,7 @@ async def test_wrong_owner_and_unknown_interview_rejected_alike(tmp_path, *, rep
     env = Env(tmp_path, repo_factory=repo_factory)
     env.interview("alice")
     async with serve(env.app) as base:
-        for iid, tok in (("i1", "test:bob"), ("nope", "test:alice")):
+        for iid, tok in (("i1", emulator_token('bob')), ("nope", emulator_token('alice'))):
             c = await connect(base, iid=iid, token=tok)
             assert await c.recv_json() == {"type": "error", "code": "interview_not_found"}
             await expect_close(c, 4404)
@@ -260,8 +263,11 @@ async def _drop_and_return(env, base, gap_s, first_s=100):
     await ready(c)
     await env.clock.advance(first_s)
     await c.ws.close()
-    await asyncio.sleep(0.1)
-    d = env.doc()
+    for _ in range(100):
+        d = env.doc()
+        if d.disconnected_at is not None:
+            break
+        await asyncio.sleep(0.02)
     assert d.state == "live" and d.disconnected_at is not None
     assert d.duration_s == first_s
     await env.clock.advance(gap_s)
@@ -319,7 +325,7 @@ async def test_upstream_drop_reopens_with_handle_and_client_sees_nothing(tmp_pat
     voice = SeqVoice(
         FixtureVoice(
             [ResumptionHandle("h-9"), TurnComplete()], fail_events_after=1
-        ),  # one event, then drops
+        ), # one event, then drops
         FixtureVoice([AudioOut(TONE)]),
     )
     env = Env(tmp_path, voice=voice, repo_factory=repo_factory)
@@ -554,7 +560,7 @@ async def test_non_owner_cannot_cut_the_owners_socket(tmp_path, *, repo_factory)
     async with serve(env.app) as base:
         c1 = await connect(base)
         await ready(c1)
-        c2 = await connect(base, token="test:bob")
+        c2 = await connect(base, token=emulator_token('bob'))
         assert await c2.recv_json() == {"type": "error", "code": "interview_not_found"}
         await expect_close(c2, 4404)
         await asyncio.sleep(0.1)

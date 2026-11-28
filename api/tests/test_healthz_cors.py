@@ -1,4 +1,5 @@
 import pytest
+from helpers.auth import emulator_token
 
 pytestmark = pytest.mark.unit
 
@@ -44,12 +45,13 @@ def test_combined_has_queue_api_does_not(settings, repo_factory, blobs):
     assert not hasattr(create_app(settings.model_copy(update={'service_mode': "api"}), repo=repo_factory(blobs), blobs=blobs).state, "queue")
 
 
-H = {"Authorization": "Bearer test:u-hardening"}
+def auth_headers():
+    return {"Authorization": "Bearer " + emulator_token('u-hardening')}
 
 
 async def test_api_responses_are_no_store_except_public_ones(client):
     """PHI-bearing /v1 responses (and their errors) must never be cached."""
-    for path, headers in (("/v1/sessions", H), ("/v1/sessions", {}), ("/v1/nope", H)):
+    for path, headers in (("/v1/sessions", auth_headers()), ("/v1/sessions", {}), ("/v1/nope", auth_headers())):
         r = await client.get(path, headers=headers)
         assert "no-store" in r.headers["cache-control"], (path, r.status_code)
     assert "no-store" not in (await client.get("/v1/healthz")).headers.get("cache-control", "")
@@ -60,7 +62,7 @@ async def test_oversized_json_body_is_413(client):
     """JSON bodies are small (uploads use signed URLs); reject big ones before parsing."""
     big = b'{"title": "' + b"x" * (2 * 1024 * 1024) + b'"}'
     r = await client.post(
-        "/v1/sessions", content=big, headers={**H, "Content-Type": "application/json"}
+        "/v1/sessions", content=big, headers={**auth_headers(), "Content-Type": "application/json"}
     )
     assert r.status_code == 413
     body = r.json()
@@ -72,13 +74,13 @@ async def test_oversized_json_body_is_413(client):
             yield b"x" * (512 * 1024)
 
     r = await client.post(
-        "/v1/sessions", content=chunks(), headers={**H, "Content-Type": "application/json"}
+        "/v1/sessions", content=chunks(), headers={**auth_headers(), "Content-Type": "application/json"}
     )
     assert r.status_code == 413
 
 
 async def test_normal_json_body_still_accepted(client):
-    r = await client.post("/v1/sessions", json={"title": "ok"}, headers=H)
+    r = await client.post("/v1/sessions", json={"title": "ok"}, headers=auth_headers())
     assert r.status_code == 202
 
 
@@ -102,7 +104,7 @@ async def test_deployed_cors_does_not_allow_the_upload_headers(settings, blobs, 
 
     from onolys_api.app import create_app
 
-    s = settings.model_copy(update={'env': "staging", 'auth_mode': "firebase", 'uid_hmac_key': "k", 'auth_project': "p"})
+    s = settings.model_copy(update={'env': "staging", 'uid_hmac_key': "k", 'auth_project': "p"})
     app = create_app(s, repo=repo_factory(blobs), blobs=blobs)
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c:
         r = await c.options("/v1/healthz", headers=UPLOAD_PREFLIGHT)

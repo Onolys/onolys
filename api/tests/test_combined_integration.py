@@ -6,6 +6,7 @@ import time
 
 import httpx
 import pytest
+from helpers.auth import emulator_token
 
 pytestmark = pytest.mark.integration
 
@@ -19,7 +20,6 @@ def test_combined_mode_serves_healthz(firestore_project):
         "ENV": "local",
         "GCP_PROJECT": firestore_project,
         "SERVICE_MODE": "combined",
-        "AUTH_MODE": "fake",
         "GIT_SHA": "itest",
     }
     proc = subprocess.Popen(
@@ -50,6 +50,11 @@ def test_combined_mode_serves_healthz(firestore_project):
         assert r.status_code == 200
         assert r.json() == {"status": "ok", "service_mode": "combined", "code_version": "itest"}
         assert httpx.get(f"http://127.0.0.1:{port}/v1/openapi.json").status_code == 200
+        authenticated = httpx.get(
+            f"http://127.0.0.1:{port}/v1/api-key",
+            headers={"Authorization": "Bearer " + emulator_token("combined-user")},
+        )
+        assert authenticated.status_code == 200 and authenticated.json()["active"] is False
     finally:
         proc.terminate()
         proc.wait(10)

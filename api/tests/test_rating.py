@@ -10,6 +10,7 @@ from pathlib import Path
 import httpx
 import pytest
 from cards import valid_card
+from helpers.auth import emulator_token
 
 from onolys_api import rating as rating_mod
 from onolys_api.app import create_app
@@ -41,8 +42,8 @@ def hook_calls(monkeypatch):
 @pytest.fixture
 async def env(repo, hook_calls):
     uid = f"u{uuid.uuid4().hex[:10]}"
-    h = {"Authorization": f"Bearer test:{uid}"}
-    app = create_app(Settings(env="test", auth_mode="fake"), repo=repo, blobs=repo._blobs)
+    h = {"Authorization": "Bearer " + emulator_token(uid)}
+    app = create_app(Settings(env="test"), repo=repo, blobs=repo._blobs)
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c:
         sid = (await c.post("/v1/sessions", json={}, headers=h)).json()["session"]["id"]
         yield c, h, repo, uid, sid
@@ -347,7 +348,7 @@ async def test_rejected_in_deleting(env):
 
 async def test_other_user_gets_404(env):
     c, h, repo, uid, sid = env
-    other = {"Authorization": "Bearer test:mallory"}
+    other = {"Authorization": "Bearer " + emulator_token('mallory')}
     assert (await put(c, other, sid, {"final": True, "card": card()})).status_code == 404
     assert (await c.get(f"/v1/sessions/{sid}/rating", headers=other)).status_code == 404
     assert (await c.get(f"/v1/sessions/{sid}/rating")).status_code == 401
@@ -362,7 +363,7 @@ async def test_no_object_written_to_blob_store(env):
 
 
 async def test_openapi_has_rating_and_no_upload_or_parse(firestore_client):
-    app = create_app(Settings(env="test", auth_mode="fake"))
+    app = create_app(Settings(env="test"))
     spec = app.openapi()
     p = spec["paths"]["/v1/sessions/{id}/rating"]
     assert set(p) == {"put", "get"} and p["put"]["operationId"] == "putRating"
@@ -435,7 +436,7 @@ def test_schema_is_the_canonical_rating_schema():
 def test_schema_comes_from_the_engine_with_no_env_or_pack_lookup(monkeypatch, firestore_client):
     monkeypatch.setenv("PROTOCOLS_DIR", "/nonexistent")
     assert rating_mod.load_schema()["properties"]
-    create_app(Settings(env="test", auth_mode="fake"))  # create_app reads it at startup
+    create_app(Settings(env="test"))  # create_app reads it at startup
 
 
 def test_card_valid_for_web_schema_is_accepted_by_api_and_engine():

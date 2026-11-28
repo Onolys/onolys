@@ -4,6 +4,7 @@ failures, `active_runs` self-repair on a refused start, the server-side sweep an
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from helpers.auth import emulator_token
 from helpers.firestore import session_paths
 
 from onolys_api.app import create_app
@@ -20,7 +21,8 @@ T0 = datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
 LATE = T0 + timedelta(days=2)
 DATE = "2026-01-01"
 UID = "alice"
-A = {"Authorization": f"Bearer test:{UID}"}
+def alice_headers():
+    return {"Authorization": "Bearer " + emulator_token(UID)}
 
 
 def sid_of(n: int) -> str:
@@ -213,7 +215,7 @@ async def test_a_second_failed_delete_enqueues_a_new_task(settings, blobs, repo,
     sid = seed(repo, settings, state="created", run_status=None)
     blobs.delete_prefix = lambda p: (_ for _ in ()).throw(RuntimeError("gcs down"))
     app.state.clock = lambda: T0
-    assert (await client.delete(f"/v1/sessions/{sid}", headers=A)).status_code == 503
+    assert (await client.delete(f"/v1/sessions/{sid}", headers=alice_headers())).status_code == 503
     app.state.clock = lambda: T0 + timedelta(minutes=20)
-    assert (await client.delete(f"/v1/sessions/{sid}", headers=A)).status_code == 503
+    assert (await client.delete(f"/v1/sessions/{sid}", headers=alice_headers())).status_code == 503
     assert len({task_name(p) for p in app.state.queue.pending}) == 2
