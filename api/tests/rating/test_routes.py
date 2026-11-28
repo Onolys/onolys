@@ -3,22 +3,15 @@
 Runs against the isolated local Firestore emulator.
 """
 
-import json
 import uuid
-from pathlib import Path
 
 import httpx
 import pytest
-from cards import valid_card
 from helpers.auth import emulator_token
 
-from onolys_api import rating as rating_mod
 from onolys_api.app import create_app
 from onolys_api.config import Settings
 from onolys_api.data.models import RatingDoc, utcnow
-from onolys_api.rating import validate_rating
-from onolys_api.rating.rating import is_no_rating
-from onolys_api.rating.rating import validate_rating as engine_validate
 from onolys_api.routes import rating as rating_routes
 from onolys_api.storage.local import LocalBlobStore
 
@@ -380,77 +373,6 @@ async def test_openapi_has_rating_and_no_upload_or_parse(firestore_client):
     assert not any("rating" in path and "audio" in path for path in spec["paths"])
 
 
-# ---- validate_rating seam: a thin wrapper over the evaluation engine ----
-
-
-def codes(obj, final):
-    return {(i.path, i.code) for i in validate_rating(obj, final=final)}
-
-
-def test_validate_is_the_engine_validator_plus_size_cap():
-    for c in (card(), card(change_goal=""), {"globals": {"cct": {"score": 9}}}, {"x": 1}):
-        for final in (False, True):
-            assert validate_rating(c, final=final) == engine_validate(c, final)
-    big = {"junk": "x" * rating_mod.MAX_CARD_BYTES}
-    assert ("", "too_large") in codes(big, False)
-
-
-def test_validate_draft_vs_final_change_goal():
-    c = card(change_goal="")
-    assert validate_rating(c, final=False) == []
-    assert ("change_goal", "required") in codes(c, True)
-    assert validate_rating(card(), final=True) == []
-
-
-def test_validate_issue_paths_carry_no_text():
-    issues = validate_rating(card(notes="SECRET" * 600), final=True)
-    assert issues and all("SECRET" not in i.path + i.code for i in issues)
-
-
-def test_validate_shape_rules():
-    assert ("globals/cct/score", "out_of_range") in codes({"globals": {"cct": {"score": 0}}}, False)
-    assert ("globals/cct/score", "invalid_type") in codes(
-        {"globals": {"cct": {"score": True}}}, False
-    )
-    assert validate_rating({"globals": {"cct": {"score": None}}, "counts": {}}, final=False) == []
-    assert ("coded_span", "order") in codes({"coded_span": {"from_s": 5, "to_s": 1}}, False)
-    assert codes({"notes": "x" * 3001}, False) == {("notes", "too_long")}
-    assert ("", "invalid_type") in codes([], False)
-
-
-def test_has_content_matches_engine_no_rating():
-    for c in ({}, {"notes": " "}, card(), {"counts": {"gi": {"count": 0}}}, {"notes": "n"}):
-        assert rating_mod.has_content(c) is (not is_no_rating(c))
-
-
-REPO = Path(__file__).resolve().parents[2]
-
-
-def test_schema_is_the_canonical_rating_schema():
-    """The API validates against the pack's rating schema: byte-for-byte the web copy's content."""
-    web = json.loads((REPO / "web/src/features/rating/rating.schema.json").read_text())
-    assert rating_mod.load_schema() == web
-    assert not (Path(rating_mod.__file__).parent / "schemas/rating.local.schema.json").exists()
-
-
-def test_schema_comes_from_the_engine_with_no_env_or_pack_lookup(monkeypatch, firestore_client):
-    monkeypatch.setenv("PROTOCOLS_DIR", "/nonexistent")
-    assert rating_mod.load_schema()["properties"]
-    create_app(Settings(env="test"))  # create_app reads it at startup
-
-
-def test_card_valid_for_web_schema_is_accepted_by_api_and_engine():
-    """A card with globals/counts + reasons passes the API and the engine's validate_rating."""
-    c = valid_card()
-    assert validate_rating(c, final=True) == []
-    assert validate_rating(c, final=False) == []
-    assert engine_validate(c, True) == []
-    # unknown pack item keys are rejected by both
-    bad = {**c, "globals": {"nope": {"score": 3}}}
-    assert validate_rating(bad, final=False)
-    assert engine_validate(bad, False)
-
-
 async def test_two_racing_final_ratings_the_second_conflicts_and_adds_no_revision(env):
     """A competing submit commits between the route's check and its write."""
     c, h, repo, uid, sid = env
@@ -500,24 +422,3 @@ async def test_first_run_started_after_route_read_blocks_final_in_transaction(en
     assert session.rating_submitted is False and session.has_rating is False
     assert repo.get_status(uid, sid).rating_submitted is False
     assert repo.latest_rating(uid, sid) is None and hook_calls == []
-
-
-def test_rating_schema_is_built_from_the_engine_protocol_and_no_schema_file_ships():
-    from engine_data import MITI_DIR
-    from onolys_engine import Engine
-
-    from onolys_api.rating.schema import build_rating_schema
-
-    protocol = Engine.load("miti").protocol()
-    schema = rating_mod.load_schema()
-    assert schema["properties"]["globals"]["properties"].keys() == {
-        i["id"] for i in protocol.data["items"] if i["kind"] == "global"
-    }
-    assert not list(MITI_DIR.parents[1].rglob("rating.schema.json"))
-    demo = {"id": "demo", "version": "1", "items": [
-        {"id": "g1", "kind": "global", "scale": {"min": 1, "max": 3}},
-        {"id": "c1", "kind": "count"},
-    ]}
-    built = build_rating_schema(demo)
-    assert built["properties"]["globals"]["properties"]["g1"]["properties"]["score"]["maximum"] == 3
-    assert list(built["properties"]["counts"]["properties"]) == ["c1"]

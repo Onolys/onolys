@@ -42,7 +42,7 @@ from onolys_api.logs import bind, reset
 from onolys_api.pipeline.presets import PresetResolver
 from onolys_api.pipeline.run import make_run_handler
 from onolys_api.pipeline.start import maybe_start_first_run
-from onolys_api.rating import load_schema as load_rating_schema
+from onolys_api.rating.validate import rating_schema
 from onolys_api.repo.base import Repo
 from onolys_api.routes import api_key as api_key_routes
 from onolys_api.routes import audio as audio_routes
@@ -425,7 +425,7 @@ def create_app(
     voice_cfg = load_voice_config()
     app.state.voices = allowed_voices(voice_cfg)  # what `POST /interviews {voice}` may name
     app.state.scenarios = load_scenarios(voices=app.state.voices)  # fail at startup if invalid
-    load_rating_schema()  # fail at startup, loudly, if the canonical rating schema is missing
+    rating_schema()  # build the rating-card schema from the public engine protocol at startup
     mode = SERVICE_MODES[settings.service_mode]
     # the relay never touches audio blobs: no bucket needed there
     app.state.blobs = blobs or (LocalBlobStore() if mode.relay else build_blobs(settings))

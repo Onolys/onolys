@@ -321,3 +321,11 @@ STALE_STATES = (*UPLOAD_STATES, *FAILURES)
 # Session creation replay retention and header validation.
 IDEMPOTENCY_TTL = timedelta(hours=24)
 MAX_KEY_LEN = 200
+
+
+# Rating-card JSON size, schema version and protocol-independent field limits.
+RATING_SCHEMA_VERSION = "miti-1"
+MAX_CARD_BYTES = 256 * 1024
+RATING_MAX_TEXT = 1000  # reason / note / example text
+RATING_MAX_NOTES = 3000
+RATING_MAX_ISSUE_SEGMENT = 64  # bound echoed unknown keys; never card text

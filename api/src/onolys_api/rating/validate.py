@@ -1,13 +1,24 @@
-"""Rating-card validation, code only (no parser, no model). Issues carry a path and a code,
-never card text. Drafts (`final=False`) check shape and limits; final adds a non-empty goal."""
+"""Rating-card schema and validation built from the engine protocol at app startup.
 
+Drafts check shape, limits and UTF-8 JSON size; final cards also need a non-empty goal.
+Issues carry only paths and codes, never card text.
+"""
+
+import json
+from functools import cache
 from typing import Any
 
 from jsonschema import Draft202012Validator
 from onolys_engine import log_event
 from pydantic import BaseModel
 
-from onolys_api.rating.schema import MAX_NOTES, MAX_TEXT, protocol_items, rating_schema
+from onolys_api.constants import (
+    MAX_CARD_BYTES,
+    RATING_MAX_ISSUE_SEGMENT,
+    RATING_MAX_NOTES,
+    RATING_MAX_TEXT,
+)
+from onolys_api.pipeline.engine import miti_engine
 
 
 class Issue(BaseModel):
@@ -16,8 +27,6 @@ class Issue(BaseModel):
     path: str
     code: str
 
-
-_MAX_SEG = 64  # an echoed unknown key is capped; it is a key, never card text
 
 _BY_VALIDATOR = {
     "type": "invalid_type",
@@ -37,7 +46,7 @@ def _int(v: Any) -> bool:
 
 
 def _seg(k: Any) -> str:
-    return str(k)[:_MAX_SEG]
+    return str(k)[:RATING_MAX_ISSUE_SEGMENT]
 
 
 def _join(*parts: Any) -> str:
@@ -84,14 +93,14 @@ def _pack_issues(obj: dict) -> list[Issue]:
             if isinstance(v, dict):
                 nf = "note" if kind == "count" else "reason"
                 note = v.get(nf)
-                if isinstance(note, str) and len(note) > MAX_TEXT:
+                if isinstance(note, str) and len(note) > RATING_MAX_TEXT:
                     out.append(Issue(path=_join(section, k, nf), code="too_long"))
                 ex = v.get("example")
                 if isinstance(ex, dict) and isinstance(ex.get("text"), str) \
-                        and len(ex["text"]) > MAX_TEXT:
+                        and len(ex["text"]) > RATING_MAX_TEXT:
                     out.append(Issue(path=_join(section, k, "example", "text"), code="too_long"))
     notes = obj.get("notes")
-    if isinstance(notes, str) and len(notes) > MAX_NOTES:
+    if isinstance(notes, str) and len(notes) > RATING_MAX_NOTES:
         out.append(Issue(path="notes", code="too_long"))
     span = obj.get("coded_span")
     if isinstance(span, dict):
@@ -105,7 +114,7 @@ def _pack_issues(obj: dict) -> list[Issue]:
 
 
 def validate_rating(obj: Any, final: bool) -> list[Issue]:
-    """Issues for a rating card (empty = valid). Draft: shape and limits; final: also `change_goal`.
+    """Check shape and limits, then prepend a size issue; final cards also need a goal.
 
     A missing item stays null (never defaulted). Use `is_no_rating` for the "no rating" run test.
     """
@@ -123,6 +132,8 @@ def validate_rating(obj: Any, final: bool) -> list[Issue]:
             seen.add((i.path, i.code))
             unique.append(i)
     log_event("rating_validated", final=final, issues=len(unique))
+    if card_size(obj) > MAX_CARD_BYTES:
+        unique.insert(0, Issue(path="", code="too_large"))
     return unique
 
 
@@ -138,3 +149,95 @@ def is_no_rating(obj: Any) -> bool:
             return False
     notes = obj.get("notes")
     return not (isinstance(notes, str) and notes.strip())
+
+
+def _nullable(kind: str | list[str], **limits: Any) -> dict[str, Any]:
+    kinds = [kind] if isinstance(kind, str) else kind
+    return {"type": [*kinds, "null"], **limits}
+
+
+def build_rating_schema(protocol: dict[str, Any]) -> dict[str, Any]:
+    """The card schema for `protocol` (its `id`, `version` and `items`)."""
+    example = {
+        "type": ["object", "null"],
+        "additionalProperties": False,
+        "properties": {
+            "at_s": _nullable(["integer", "number"], minimum=0),
+            "text": _nullable("string", maxLength=RATING_MAX_TEXT),
+        },
+    }
+
+    def entry(properties: dict[str, Any]) -> dict[str, Any]:
+        return {"type": "object", "additionalProperties": False, "properties": properties}
+
+    def section(kind: str, fields: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "type": "object",
+            "additionalProperties": False,
+            "properties": {
+                i["id"]: entry(fields(i)) for i in protocol["items"] if i["kind"] == kind
+            },
+        }
+
+    globals_ = section("global", lambda i: {
+        "score": _nullable(
+            "integer", minimum=i["scale"]["min"], maximum=i["scale"]["max"]
+        ),
+        "reason": _nullable("string", maxLength=RATING_MAX_TEXT),
+        "example": example,
+    })
+    counts = section("count", lambda i: {
+        "count": _nullable("integer", minimum=0),
+        "note": _nullable("string", maxLength=RATING_MAX_TEXT),
+    })
+    return {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "$id": f"https://onolys.invalid/schemas/{protocol['id']}-{protocol['version']}/"
+               "rating.schema.json",
+        "title": f"{protocol['id'].upper()} {protocol['version']} rating card "
+                 "(in-app rating input; keys must equal pack item ids)",
+        "$comment": (
+            "Stable contract shared by the report, API and web layers. Every item key "
+            "optional/nullable (partial ratings are valid); change_goal is required to start a "
+            "run by the API gate, not by this schema. coded_span.from_s/to_s are seconds."
+        ),
+        "type": "object",
+        "additionalProperties": False,
+        "properties": {
+            "change_goal": {"type": "string"},
+            "coded_span": {
+                "type": ["object", "null"],
+                "additionalProperties": False,
+                "properties": {
+                    "from_s": {"type": "number", "minimum": 0},
+                    "to_s": {"type": "number", "minimum": 0},
+                },
+            },
+            "globals": globals_,
+            "counts": counts,
+            "notes": _nullable("string", maxLength=RATING_MAX_NOTES),
+        },
+    }
+
+
+@cache
+def rating_schema() -> dict[str, Any]:
+    """The schema of the MITI protocol, built from `Engine.protocol()` on first use (the app
+    calls it at startup)."""
+    return build_rating_schema(miti_engine().protocol().data | {
+        "id": miti_engine().protocol().id, "version": miti_engine().protocol().version,
+    })
+
+
+def protocol_items() -> list[dict[str, Any]]:
+    return miti_engine().protocol().data["items"]
+
+
+def card_size(obj: Any) -> int:
+    """The stored card size in UTF-8 JSON bytes, including unknown keys."""
+    return len(json.dumps(obj, ensure_ascii=False, default=str).encode())
+
+
+def has_content(card: dict[str, Any]) -> bool:
+    """True when any score, count or non-blank notes make this a rating."""
+    return not is_no_rating(card)

@@ -16,10 +16,11 @@ from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, ConfigDict, Field
 
 from onolys_api.auth.deps import AuthUser, current_user
+from onolys_api.constants import RATING_SCHEMA_VERSION
 from onolys_api.data.models import RatingDoc, RatingDraftDoc
 from onolys_api.errors import ApiError, ErrorDetail, ErrorResponse
 from onolys_api.pipeline.start import maybe_start_first_run
-from onolys_api.rating import SCHEMA_VERSION, Issue, has_content, validate_rating
+from onolys_api.rating.validate import Issue, has_content, validate_rating
 from onolys_api.repo.base import NotFoundError
 from onolys_api.routes.ids import ResourceId
 from onolys_api.sessions.state import (
@@ -134,7 +135,7 @@ def put_rating(id: ResourceId, body: RatingRequest, request: Request, user: User
         card=body.card,
         no_rating=no_rating,
         has_rating=not no_rating,
-        schema_version=SCHEMA_VERSION,
+        schema_version=RATING_SCHEMA_VERSION,
         created_at=now,
     )
 
