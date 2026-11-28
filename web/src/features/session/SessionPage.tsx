@@ -11,7 +11,7 @@ import { Link, Navigate, useParams } from "react-router";
 import { unwrap } from "../../api/client";
 import { cancelErrorMessage, describeError, failureView } from "../../api/errors";
 import type { SessionStatusDoc } from "../../api/statusListener";
-import { useApiClient } from "../../auth/useApiClient";
+import { useApiClient } from "../../api/useApiClient";
 import { codePointLength, sliceCodePoints } from "../report/codepoints";
 import { blockingPeriod, formatBlockingReset } from "../usage/usage";
 import { USAGE_KEY, useUsage } from "../usage/useUsage";

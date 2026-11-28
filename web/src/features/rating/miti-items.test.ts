@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildCard, emptyForm, type RatingForm } from "../features/rating/card";
+import { buildCard, emptyForm, type RatingForm } from "./card";
 import schema from "./rating.schema.json";
 import { COUNTS, GLOBALS, LIMITS } from "./miti-items";
 

@@ -8,7 +8,7 @@ import { deriveProgress } from "./progress";
 import { FALLBACK_POLL_MS, useProgress, useSessionStatus, type StatusView } from "./useSessionStatus";
 
 const get = vi.fn();
-vi.mock("../../auth/useApiClient", () => {
+vi.mock("../../api/useApiClient", () => {
   const client = { GET: (...a: unknown[]) => get(...a) };
   return { useApiClient: () => client };
 });

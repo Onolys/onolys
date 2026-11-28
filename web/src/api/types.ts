@@ -36,7 +36,7 @@ export type ApiPaths = { [K in keyof paths as StripV1<K>]: paths[K] };
 /**
  * The rating card is an opaque object in OpenAPI (`card: {[key]: unknown}`); its
  * shape is `rating.schema.json`, mirrored here for the form and mock.
- * Parity with the schema is asserted in `protocol/miti-items.test.ts`.
+ * Parity with the schema is asserted in the rating-card item tests.
  */
 export type RatingCard = {
   change_goal?: string | null;

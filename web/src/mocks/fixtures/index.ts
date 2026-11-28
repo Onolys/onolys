@@ -1,3 +1,3 @@
 export * from "./report";
 export * from "./transcripts";
-export * from "./sample";
+export * from "../../features/report/sample";

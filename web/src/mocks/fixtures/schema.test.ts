@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import Ajv2020 from "ajv/dist/2020";
 import { describe, expect, it } from "vitest";
-import { drinkingSampleTurns } from "./sample";
+import { drinkingSampleTurns } from "../../features/report/sample";
 import { drinkingSampleReport, edgeReport, noRatingReport, noTipsReport, reasonsFailedReport, sampleReport } from ".";
 
 /** Validates every report fixture against the real contract (SP03 report.schema.json). */

@@ -1,7 +1,7 @@
 /** Rating form state <-> API card (`rating.schema.json`), local checks and 422 mapping. */
 import type { ApiError } from "../../api/errors";
 import type { RatingCard } from "../../api/types";
-import { COUNTS, GLOBALS, LIMITS } from "../../protocol/miti-items";
+import { COUNTS, GLOBALS, LIMITS } from "./miti-items";
 
 export type Card = RatingCard;
 

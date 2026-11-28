@@ -4,7 +4,7 @@ import {
   drinkingSampleNotCoded,
   drinkingSampleReport,
   drinkingSampleTurns,
-} from "../../mocks/fixtures/sample";
+} from "./sample";
 import { ReportView, type TurnsState } from "./ReportView";
 
 const ready: TurnsState = { status: "ready", turns: drinkingSampleTurns };

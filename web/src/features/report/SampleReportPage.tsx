@@ -6,7 +6,7 @@ import {
   drinkingSampleNotCoded,
   drinkingSampleReport,
   drinkingSampleTurns,
-} from "../../mocks/fixtures/sample";
+} from "./sample";
 import { NOTE } from "@onolys/common";
 import { ReportView, type TurnsState } from "./ReportView";
 

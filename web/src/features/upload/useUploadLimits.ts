@@ -1,7 +1,7 @@
 /** Server-published upload limits for the client pre-checks. Fetched once, kept long. */
 import { useQuery } from "@tanstack/react-query";
 import { unwrap } from "../../api/client";
-import { useApiClient } from "../../auth/useApiClient";
+import { useApiClient } from "../../api/useApiClient";
 import type { UploadLimits } from "./precheck";
 
 export const UPLOAD_LIMITS_KEY = ["upload-limits"] as const;

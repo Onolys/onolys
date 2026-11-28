@@ -4,7 +4,7 @@ import type { SessionStatusDoc } from "../../api/statusListener";
 import { UploadSlot } from "./UploadSlot";
 import * as uploader from "./uploader";
 
-vi.mock("../../auth/useApiClient", () => ({ useApiClient: () => ({}) }));
+vi.mock("../../api/useApiClient", () => ({ useApiClient: () => ({}) }));
 vi.mock("@tanstack/react-query", () => ({
   useMutation: () => ({ mutate: vi.fn(), isPending: false, error: null }),
   useQuery: () => ({ data: undefined }),

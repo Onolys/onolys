@@ -4,7 +4,7 @@ import { App } from "./app/App";
 import { ErrorBoundary } from "./app/ErrorBoundary";
 import { createFirestoreStatusListener } from "./api/firestoreListener";
 import { setStatusListener } from "./api/statusListener";
-import { createAuthService } from "./auth/createAuthService";
+import { createAuthService } from "./app/createAuthService";
 import { renderBootError } from "./app/bootError";
 import "./styles/index.css";
 

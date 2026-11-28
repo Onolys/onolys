@@ -8,7 +8,7 @@ import { useId } from "react";
 import { unwrap } from "../../api/client";
 import { ApiError } from "../../api/errors";
 import type { ApiClient } from "../../api/client";
-import { LIMITS } from "../../protocol/miti-items";
+import { LIMITS } from "./miti-items";
 import { buildCard, emptyForm, localIssues, softCount, type Card } from "./card";
 
 const formFor = (goal: string) => ({ ...emptyForm(), changeGoal: goal });

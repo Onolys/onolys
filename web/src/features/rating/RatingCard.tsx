@@ -6,8 +6,8 @@ import { Button, Card, CardContent, Input, Label, Select, Textarea, LINK_BTN, NO
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { unwrap } from "../../api/client";
 import { ApiError, describeError } from "../../api/errors";
-import { useApiClient } from "../../auth/useApiClient";
-import { COUNTS, GLOBALS, LIMITS } from "../../protocol/miti-items";
+import { useApiClient } from "../../api/useApiClient";
+import { COUNTS, GLOBALS, LIMITS } from "./miti-items";
 import { createAutosaver, type Autosaver, type SaveStatus } from "./autosave";
 import {
   buildCard,

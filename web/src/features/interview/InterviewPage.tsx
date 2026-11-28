@@ -30,7 +30,7 @@ import { unwrap } from "../../api/client";
 import { ApiError, describeError } from "../../api/errors";
 import type { Schemas } from "../../api/types";
 import { useAuth } from "@onolys/common/auth";
-import { useApiClient } from "../../auth/useApiClient";
+import { useApiClient } from "../../api/useApiClient";
 import { ratingEnabled } from "../../config";
 import { cardToForm } from "../rating/card";
 import { saveGoal } from "../rating/SetupFields";

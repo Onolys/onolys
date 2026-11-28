@@ -8,7 +8,7 @@ import { useEffect, useRef, useState, type DragEvent } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { unwrap } from "../../api/client";
 import { ApiError, describeError } from "../../api/errors";
-import { useApiClient } from "../../auth/useApiClient";
+import { useApiClient } from "../../api/useApiClient";
 import { ratingEnabled } from "../../config";
 import { issuesFromApi } from "../rating/card";
 import { goalIssues, saveGoal, SetupFields } from "../rating/SetupFields";

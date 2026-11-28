@@ -3,7 +3,9 @@
  * copied from the approved report mockup. Separate from the older walking fixtures (PRD D4).
  */
 import type { Explanation, Line, Report } from "../../api/report";
-import type { Turn } from "./transcripts";
+import type { components } from "../../api/schema";
+
+type Turn = components["schemas"]["TranscriptView"]["turns"][number];
 
 type Code =
   | "gi" | "persuade" | "persuade_permission" | "question" | "sr" | "cr"

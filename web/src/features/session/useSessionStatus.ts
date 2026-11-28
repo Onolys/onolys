@@ -4,7 +4,7 @@ import { ApiError, describeLookupError, type ErrorDescription } from "../../api/
 import { unwrap } from "../../api/client";
 import type { components } from "../../api/schema";
 import { getStatusListener, normalizeStatusDoc, type SessionStatusDoc } from "../../api/statusListener";
-import { useApiClient } from "../../auth/useApiClient";
+import { useApiClient } from "../../api/useApiClient";
 import { pageLoadError } from "../../app/pageLoadError";
 import { deriveProgress, isTimedState, isUploadState, type DerivedProgress } from "./progress";
 

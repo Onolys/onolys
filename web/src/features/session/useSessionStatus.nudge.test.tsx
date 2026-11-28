@@ -10,7 +10,7 @@ import {
 import { RESUBSCRIBE_DELAYS_MS, useSessionStatus } from "./useSessionStatus";
 
 const get = vi.fn();
-vi.mock("../../auth/useApiClient", () => {
+vi.mock("../../api/useApiClient", () => {
   const client = { GET: (...a: unknown[]) => get(...a) };
   return { useApiClient: () => client };
 });
