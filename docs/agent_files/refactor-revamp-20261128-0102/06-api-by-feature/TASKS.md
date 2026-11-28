@@ -15,7 +15,7 @@ Source of truth: /root/projects/onolys/onolys/.worktrees/refactor/revamp/docs/ag
 | 3 | `constants.py`, `data/` layer, vendor txn retry, pydantic-settings config (R1-R3) | 2 | done |
 | 4 | `usage/`, `auth/` (official Firebase verifiers), `email/` (rate limit removed) | 3 | done |
 | 5 | `audio/` and `transcription/` | 3 | done |
-| 6 | `sessions/` | 4, 5 | todo |
+| 6 | `sessions/` | 4, 5 | done |
 | 7 | `pipeline/`, `tasks/`, `app.py` mode table | 6 | todo |
 | 8 | `voice/` and `rating/` | 7 | todo |
 | 9 | Slim `routes/`, `http.py`, `gen_contracts.py`, `dev.sh`, CI (R6, R8) | 8 | todo |
@@ -37,7 +37,15 @@ Task 4 completed across `a1bb1528` (usage), `c66af9be` (supported Firebase/Googl
 
 ## Task 5 completion
 
-Task 5 completed in `c6229a3c` (audio) and `cb194098` (transcription). Evidence: [audio](code-2026-11-28-task5a-audio.md) and [transcription](code-2026-11-28-task5b-transcription.md). All former source imports are repointed without old-module shims. Chirp's cohesive SDK implementation remains separately in `transcription/google_chirp.py` because combining it with the provider registry would exceed the approximate 300-line guidance. Explicit application hooks preserve the transcription leaf boundary. Targeted provider/worker/app/cancellation gates, Ruff and import-linter passed; all 23 generated contracts/declarations remain exact against `51dbd64b`. Full shipping/coverage and hosted timing remain pending. Next is **Task 6**, in scoped batches; its status remains todo until complete.
+Task 5 completed in `c6229a3c` (audio) and `cb194098` (transcription). Evidence: [audio](code-2026-11-28-task5a-audio.md) and [transcription](code-2026-11-28-task5b-transcription.md). All former source imports are repointed without old-module shims. Chirp's cohesive SDK implementation remains separately in `transcription/google_chirp.py` because combining it with the provider registry would exceed the approximate 300-line guidance. Explicit application hooks preserve the transcription leaf boundary. Targeted provider/worker/app/cancellation gates, Ruff and import-linter passed; all 23 generated contracts/declarations remain exact against `51dbd64b`. Full shipping/coverage and hosted timing remain pending. Task 6 subsequently completed as recorded below.
+
+## Task 6 completion
+
+Task 6 completed across `245ed379` (6a state/progress and sweeps), `8189d89b` (6b lifecycle transactions, guards and deletion), and `06943311` (6c creation and HTTP use cases). Evidence: [state/sweeps](code-2026-11-28-task6a-state-sweep.md), [lifecycle](code-2026-11-28-task6b-lifecycle.md), and [session routes](code-2026-11-28-task6c-routes.md). The feature owns creation/replay/interview linkage, lazy list/get settlement, cancellation, cleanup scheduling and all listed session transactions. Cohesive `creation`, `publication`, `deletion` and `sweep_scan` modules keep every session module at or below 282 lines; no compatibility module was added.
+
+6c focused verification covers all 330 selected session/interview/contract cases: 329 passed in the broad run, with the remaining stale direct publication-test import corrected and all six ownership cases then passing. Final creation/ownership gate: 43 passed; scoped concurrency/retry/upload gate: 64 passed. Ruff, import-linter, whole API collection (1975/1977; two deselected), and both generators pass; all 23 generated contracts/declarations are byte-exact against `51dbd64b`. Emulators were shut down cleanly. The implementation/evidence commit is `0694331130a03f45631fb819a015bd7e2d795a89`.
+
+**Next: Task 7.** The remaining retry HTTP use case explicitly belongs to Task 7: it directly calls `begin_run` and owns retry-step queue/state handling and staged-upload checks, so extracting it in Task 6 would introduce a routing/pipeline dependency into sessions. Task 7 already owns `retry_step`, pipeline startup, queue/worker and the app mode table. Existing repository delegates retire in Task 10. Sub-project review, full lanes/aggregate coverage and hosted under-five-minute CI timing remain pending; this checkpoint does not claim those gates.
 
 ## Task 0 — Baseline
 What it is / what it means: Record numbers and fixed points later tasks are judged against. The phase-0 spikes (2: Admin SDK with Auth-emulator tokens; 5: CI job merge) already ran and the owner decided (D-A, D-C); this task consumes those decisions, it does not re-run them. PRD T0, O1, O3, D3, R8.
