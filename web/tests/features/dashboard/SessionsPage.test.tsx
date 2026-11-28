@@ -5,7 +5,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { mockBackend, server } from "@/mocks/server";
 import { here, uidForEmail } from "tests/helpers/renderApp";
 import { renderPage } from "tests/helpers/renderPage";
-import { DASHBOARD_POLL_MS, sessionsRefetchInterval } from "@/features/dashboard/chips";
+import { DASHBOARD_POLL_MS } from "@/constants";
+import { sessionsRefetchInterval } from "@/features/dashboard/chips";
 import { SessionsPage } from "@/features/dashboard/SessionsPage";
 
 const render = (opts: Parameters<typeof renderPage>[2]) => renderPage(<SessionsPage />, "/sessions", opts);

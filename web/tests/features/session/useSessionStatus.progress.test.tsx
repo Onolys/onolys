@@ -5,7 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryStatusEmitter, setStatusListener, type SessionStatusDoc } from "@/api/statusListener";
 import { failureView } from "@/api/errors";
 import { deriveProgress } from "@/features/session/progress";
-import { FALLBACK_POLL_MS, useProgress, useSessionStatus, type StatusView } from "@/features/session/useSessionStatus";
+import { FALLBACK_POLL_MS } from "@/constants";
+import { useProgress, useSessionStatus, type StatusView } from "@/features/session/useSessionStatus";
 
 const get = vi.fn();
 vi.mock("@/api/useApiClient", () => {

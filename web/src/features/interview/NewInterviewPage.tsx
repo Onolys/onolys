@@ -1,5 +1,5 @@
 /**
- * `/interviews/new`: pick a practice scenario and a voice, read the headphone tip, check the
+ * New-interview page: pick a practice scenario and a voice, read the headphone tip, check the
  * microphone, then start. Starting reserves one interview unit and opens the live page.
  */
 import { Badge, Button, Label, Select, Skeleton, ACTIONS, H1, LINK, LINK_BTN, NOTE, PAGE, Field, ErrorNote, Notice } from "@onolys/common";
@@ -15,6 +15,7 @@ import { UsageBar } from "../usage/UsageBar";
 import { blockingPeriod } from "../usage/usage";
 import { USAGE_KEY, useUsage } from "../usage/useUsage";
 import { interviewCapText } from "./capText";
+import { ROUTES, interviewPath } from "../../constants";
 
 type MicCheck = "idle" | "checking" | "ok" | "denied";
 
@@ -58,7 +59,7 @@ export function NewInterviewPage() {
       ),
     onSuccess: (interview) => {
       void queryClient.invalidateQueries({ queryKey: USAGE_KEY });
-      void navigate(`/interviews/${interview.interview_id}`, { state: { interview } });
+      void navigate(interviewPath(interview.interview_id), { state: { interview } });
     },
     onError: () => void queryClient.invalidateQueries({ queryKey: USAGE_KEY }),
   });
@@ -155,7 +156,7 @@ export function NewInterviewPage() {
           <Button type="submit" disabled={!chosen || blocking !== null || start.isPending}>
             {start.isPending ? "Starting…" : "Start interview"}
           </Button>
-          <Link to="/new" className={LINK}>
+          <Link to={ROUTES.new} className={LINK}>
             Cancel
           </Link>
         </div>

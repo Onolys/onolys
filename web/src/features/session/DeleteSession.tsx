@@ -8,6 +8,7 @@ import { useApiClient } from "../../api/useApiClient";
 import { dropJob } from "../upload/uploader";
 import { DeleteDialog } from "./DeleteDialog";
 import { ErrorCard } from "./ErrorCard";
+import { ROUTES } from "../../constants";
 
 /**
  * "Delete session" button + confirm dialog + DELETE call + return to the sessions list. Shared by the
@@ -27,7 +28,7 @@ export function DeleteSession({ id, onBusyChange }: { id: string; onBusyChange?:
     onSuccess: () => {
       dropJob(id);
       void queryClient.invalidateQueries({ queryKey: ["sessions"] });
-      void navigate("/sessions");
+      void navigate(ROUTES.sessions);
     },
   });
   const error = remove.error ? describeError(remove.error) : null;

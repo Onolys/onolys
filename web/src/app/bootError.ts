@@ -1,3 +1,4 @@
+import { ROUTES } from "../constants";
 /** Plain-DOM recovery when asynchronous startup fails before React can mount. */
 export function renderBootError(root: HTMLElement, reload: () => void = () => window.location.reload()): void {
   const main = document.createElement("main");
@@ -17,7 +18,7 @@ export function renderBootError(root: HTMLElement, reload: () => void = () => wi
   btn.className = "min-h-11 rounded-md border border-border px-4 py-2 font-medium";
   btn.addEventListener("click", reload);
   const back = document.createElement("a");
-  back.href = "/";
+  back.href = ROUTES.home;
   back.textContent = "Back to the start";
   back.className = "text-primary underline underline-offset-4";
   box.append(heading, p, btn, back);

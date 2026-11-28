@@ -1,4 +1,4 @@
-/** `/settings`: usage and account-removal contact. */
+/** Settings page: usage and account-removal contact. */
 import { Button, H1, LINK, NOTE, formatResetTime } from "@onolys/common";
 import { describeError } from "../../api/errors";
 import { CONTACT_EMAIL } from "../../config";

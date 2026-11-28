@@ -4,6 +4,7 @@ import { AccountMenu, AppHeader, NAV_LINK, SkipLink } from "@onolys/common";
 import { useAuth, useSignOut } from "@onolys/common/auth";
 import { Footer } from "./Footer";
 import { RouteTitle } from "./routeTitle";
+import { ROUTES, REPORT_PATH_RE } from "../constants";
 
 /** Plain text nav link (not a button); the shared NAV_LINK classes mute it and mark the current page. */
 function NavItem({ to, children }: { to: string; children: ReactNode }) {
@@ -14,7 +15,7 @@ function NavItem({ to, children }: { to: string; children: ReactNode }) {
   );
 }
 
-const ACCOUNT_LINKS = [{ href: "/settings", label: "Settings" }];
+const ACCOUNT_LINKS = [{ href: ROUTES.settings, label: "Settings" }];
 
 export function Layout() {
   const { pathname } = useLocation();
@@ -35,15 +36,15 @@ export function Layout() {
   if (phase === "signedOut") {
     navigation = (
       <>
-        <NavItem to="/login">Log in</NavItem>
-        <NavItem to="/signup">Sign up</NavItem>
+        <NavItem to={ROUTES.login}>Log in</NavItem>
+        <NavItem to={ROUTES.signup}>Sign up</NavItem>
       </>
     );
   } else if (phase === "verified") {
     navigation = (
       <>
-        <NavItem to="/new">New Session</NavItem>
-        <NavItem to="/sessions">Sessions</NavItem>
+        <NavItem to={ROUTES.new}>New Session</NavItem>
+        <NavItem to={ROUTES.sessions}>Sessions</NavItem>
       </>
     );
   }
@@ -56,7 +57,7 @@ export function Layout() {
         // verified: page nav sits at the true centre of the bar (brand left, account menu right); signed-out nav stays right via the brand's mr-auto
         centerNavigation={phase === "verified"}
         brand={
-          <Link to="/" className="font-bold text-primary no-underline">
+          <Link to={ROUTES.home} className="font-bold text-primary no-underline">
             Onolys
           </Link>
         }
@@ -77,7 +78,7 @@ export function Layout() {
         id="main"
         ref={mainRef}
         // focus-to-h1 on route change: no ring for programmatic focus, keep it for keyboard focus-visible
-        className={`mx-auto w-full flex-1 px-4 py-6 [&_h1:focus:not(:focus-visible)]:outline-none ${pathname === "/sample" || /^\/sessions\/[^/]+\/reports\/[^/]+$/.test(pathname) ? "max-w-none lg:w-4/5" : "max-w-5xl"}`}
+        className={`mx-auto w-full flex-1 px-4 py-6 [&_h1:focus:not(:focus-visible)]:outline-none ${pathname === ROUTES.sample || REPORT_PATH_RE.test(pathname) ? "max-w-none lg:w-4/5" : "max-w-5xl"}`}
       >
         <Outlet />
       </main>

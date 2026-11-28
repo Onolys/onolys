@@ -1,5 +1,5 @@
 /**
- * Public `/sample` fixture: a made-up 54-utterance drinking role-play (27 practitioner),
+ * Public sample-report fixture: a made-up 54-utterance drinking role-play (27 practitioner),
  * copied from the approved report mockup. Separate from the older walking fixtures (PRD D4).
  */
 import type { Explanation, Line, Report } from "../../api/report";

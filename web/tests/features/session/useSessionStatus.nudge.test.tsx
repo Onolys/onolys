@@ -7,7 +7,8 @@ import {
   setStatusListener,
   type SessionStatusDoc,
 } from "@/api/statusListener";
-import { RESUBSCRIBE_DELAYS_MS, useSessionStatus } from "@/features/session/useSessionStatus";
+import { RESUBSCRIBE_DELAYS_MS } from "@/constants";
+import { useSessionStatus } from "@/features/session/useSessionStatus";
 
 const get = vi.fn();
 vi.mock("@/api/useApiClient", () => {

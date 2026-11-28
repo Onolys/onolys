@@ -1,5 +1,5 @@
 /**
- * `/sessions/:id`: status timeline derived from the live status doc,
+ * Session page: status timeline derived from the live status doc,
  * gate slots and error cards. Completed sessions open their report automatically.
  * The upload, rating card and speaker gate mount in
  * `slots.tsx`.
@@ -24,6 +24,7 @@ import { UploadFailedView } from "./UploadFailedView";
 import { RatingCardSlot, SpeakerGateSlot, UploadSlot } from "./slots";
 import { deriveTimeline } from "./timeline";
 import { useProgress, useSessionStatus } from "./useSessionStatus";
+import { ROUTES, reportPath } from "../../constants";
 
 const NOT_FOUND_MESSAGE = "We couldn't find this session. It may have been deleted, or the link may be mistyped.";
 
@@ -112,7 +113,7 @@ function SessionView({ id }: { id: string }) {
   }, [docState, retriesLeft, resetRun, resetRetry]);
 
   const reportVersion = doc?.latest_report_version ?? detail.data?.latest_report_version;
-  if (reportVersion != null) return <Navigate to={`/sessions/${id}/reports/${reportVersion}`} replace />;
+  if (reportVersion != null) return <Navigate to={reportPath(id, reportVersion)} replace />;
 
   if (view.phase === "error") {
     return (
@@ -124,11 +125,11 @@ function SessionView({ id }: { id: string }) {
           message={view.error.code === "not_found" ? NOT_FOUND_MESSAGE : undefined}
           reference={view.error.requestId}
         >
-          <Link to="/sessions" className={LINK}>
+          <Link to={ROUTES.sessions} className={LINK}>
             Back to your sessions
           </Link>
           {view.error.code === "not_found" ? (
-            <Link to="/sessions/new" className={LINK}>
+            <Link to={ROUTES.sessionNew} className={LINK}>
               Start a new session
             </Link>
           ) : null}
@@ -253,11 +254,11 @@ function SessionView({ id }: { id: string }) {
                 <RetryButton pending={retry.isPending || retry.isSuccess} onRetry={() => retry.mutate()} />
               ) : failure.action === "upload_different" ? (
                 <Button asChild>
-                  <Link to={`/sessions/new?from=${encodeURIComponent(id)}`}>Upload a different file</Link>
+                  <Link to={`${ROUTES.sessionNew}?from=${encodeURIComponent(id)}`}>Upload a different file</Link>
                 </Button>
               ) : (
                 <Button asChild>
-                  <Link to="/sessions/new">Start a new session</Link>
+                  <Link to={ROUTES.sessionNew}>Start a new session</Link>
                 </Button>
               )}
             </ErrorCard>

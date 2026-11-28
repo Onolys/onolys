@@ -20,6 +20,7 @@ import { prepareUpload } from "./startUpload";
 import { getJob } from "./uploader";
 import { useFilePick } from "./useFilePick";
 import { useUploadLimits } from "./useUploadLimits";
+import { sessionPath } from "../../constants";
 
 /** A 4xx the user must fix in the input (not auth, rate limit or a timeout, which a retry can clear). */
 function isTerminalPrepareError(e: unknown): boolean {
@@ -116,7 +117,7 @@ export function NewSessionPage() {
     },
     onSuccess: (id) => {
       if (source === "audio") void getJob(id)?.start(); // the upload runs app-level even if the form is gone
-      if (mounted.current) void navigate(`/sessions/${id}`);
+      if (mounted.current) void navigate(sessionPath(id));
     },
     onError: (e) => {
       submitting.current = false;

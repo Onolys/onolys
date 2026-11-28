@@ -1,6 +1,7 @@
 import { Link } from "react-router";
 import { Footer as UiFooter, ThemeToggle } from "@onolys/common";
 import { CONTACT_EMAIL } from "../config";
+import { ROUTES } from "../constants";
 
 const NOTICES = ["Not official MITI coding", "Use it to practice and prepare", "Role-play or de-identified transcripts only"];
 
@@ -21,10 +22,10 @@ export function Footer() {
       }
       links={
         <>
-          <Link to="/privacy">Privacy</Link>
-          <Link to="/terms">Terms</Link>
+          <Link to={ROUTES.privacy}>Privacy</Link>
+          <Link to={ROUTES.terms}>Terms</Link>
           <a href={`mailto:${CONTACT_EMAIL}`}>Contact</a>
-          <Link to="/sample" target="_blank" rel="noopener noreferrer">
+          <Link to={ROUTES.sample} target="_blank" rel="noopener noreferrer">
             Sample report
           </Link>
           <span className="whitespace-nowrap text-footer-muted">© {new Date().getFullYear()} Onolys</span>

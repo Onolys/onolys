@@ -1,4 +1,4 @@
-/** `/new`: the two landing cards, AI interview and rate a recording, with usage and cap behaviour. */
+/** New-session page: the two landing cards, AI interview and rate a recording, with usage and cap behaviour. */
 import { Button, Card, CardContent, CardDescription, CardFooter, CardHeader, Section, H1, PAGE, Notice } from "@onolys/common";
 import { Link } from "react-router";
 import { useAuth } from "@onolys/common/auth";
@@ -7,6 +7,7 @@ import { interviewCapText } from "../interview/capText";
 import { UsageCount } from "../usage/UsageCount";
 import { blockingPeriod, formatBlockingReset } from "../usage/usage";
 import { useUsage } from "../usage/useUsage";
+import { ROUTES } from "../../constants";
 
 const TITLE = "m-0 text-lg font-semibold leading-tight";
 
@@ -45,7 +46,7 @@ export function NewSessionChooser() {
                 </Button>
               ) : (
                 <Button asChild>
-                  <Link to="/interviews/new">Start AI Interview</Link>
+                  <Link to={ROUTES.interviewNew}>Start AI Interview</Link>
                 </Button>
               )}
               <UsageCount kind="interview" />
@@ -71,7 +72,7 @@ export function NewSessionChooser() {
             </CardContent>
             <CardFooter className="justify-between">
               <Button asChild>
-                <Link to="/sessions/new">New session</Link>
+                <Link to={ROUTES.sessionNew}>New session</Link>
               </Button>
               <UsageCount kind="eval" />
             </CardFooter>

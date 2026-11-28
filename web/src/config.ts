@@ -1,17 +1,16 @@
+import { DEFAULT_APP_HOSTS, DEFAULT_CONTACT_EMAIL } from "./constants";
+
 /**
  * Public contact address: footer, legal pages and Settings account-removal requests. `VITE_CONTACT_EMAIL`
  * overrides the default, which is the address the landing-page footer already shows.
  */
-export const CONTACT_EMAIL: string = import.meta.env.VITE_CONTACT_EMAIL || "tejitpabari99@gmail.com";
+export const CONTACT_EMAIL: string = import.meta.env.VITE_CONTACT_EMAIL || DEFAULT_CONTACT_EMAIL;
 
 /**
  * Build-time switch for every clinician-rating UI (`VITE_RATING_ENABLED`, absent = off). A function, not a
  * constant, so tests can `vi.stubEnv` it.
  */
 export const ratingEnabled = (): boolean => import.meta.env.VITE_RATING_ENABLED === "true";
-
-/** App hosts a sign-in email link may return to when it was sent from another environment. */
-const DEFAULT_APP_HOSTS = ["app.onolys.com", "onolys-app.web.app", "onolys-staging-app.web.app"];
 
 /**
  * Hosts (besides this origin) an email-action continue link may send the user back to: the Firebase auth domain plus the

@@ -5,6 +5,7 @@ import { unwrap } from "../../api/client";
 import type { components } from "../../api/schema";
 import { getStatusListener, normalizeStatusDoc, type SessionStatusDoc } from "../../api/statusListener";
 import { useApiClient } from "../../api/useApiClient";
+import { FALLBACK_POLL_MS, RESUBSCRIBE_DELAYS_MS, STALE_NUDGE_AFTER_BY_STATE, STALE_NUDGE_EVERY_MS } from "../../constants";
 import { pageLoadError } from "../../app/pageLoadError";
 import { deriveProgress, isTimedState, isUploadState, type DerivedProgress } from "./progress";
 
@@ -44,29 +45,8 @@ export function detailToDoc(d: Detail): SessionStatusDoc {
   });
 }
 
-/** A session stuck in `transcribing` this long gets a `GET /sessions/{id}`, which makes the API settle it. */
-export const STALE_NUDGE_AFTER_MS = 6 * 60_000;
-/**
- * The API settles stuck sessions lazily, on a read (api jobs/stale.py). Per state, how long a stuck session
- * waits before that settles it: uploads = signed-URL lifetime (15 min) + 60 s; validating/running =
- * 2 attempts x (480 s deadline + 60 s lease) + 300 s retry slack. `transcribing` has its own, shorter cap.
- */
-export const STALE_NUDGE_AFTER_BY_STATE: Partial<Record<SessionStatusDoc["state"], number>> = {
-  created: 16 * 60_000,
-  uploading: 16 * 60_000,
-  transcribing: STALE_NUDGE_AFTER_MS,
-  validating: 23 * 60_000,
-  running: 23 * 60_000,
-};
-/** While it stays in such a state, nudge at most this often. */
-export const STALE_NUDGE_EVERY_MS = 60_000;
 /** How often a held-back update is checked for release (the `quiet` ref has no change event). */
 const QUIET_CHECK_MS = 250;
-
-/** Resubscribe delays after a listener drop; when they run out the page shows "Live updates stopped". */
-export const RESUBSCRIBE_DELAYS_MS = [1_000, 2_000, 4_000, 8_000, 16_000];
-/** While the listener is down, poll the session detail this often. */
-export const FALLBACK_POLL_MS = 5_000;
 
 /**
  * Overall progress for a doc, re-derived once a second only while Elapsed or the % can move (timed states, and uploading once started_at is set).

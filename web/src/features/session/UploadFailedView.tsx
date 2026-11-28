@@ -2,6 +2,7 @@ import { Button } from "@onolys/common";
 import { Link } from "react-router";
 import { messageForCode } from "../../api/errors";
 import { ErrorCard } from "./ErrorCard";
+import { ROUTES } from "../../constants";
 
 /**
  * A file that failed validation is an upload failure, not a session: the session is gone,
@@ -12,7 +13,7 @@ export function UploadFailedView({ code, reference }: { code: string | null | un
   return (
     <ErrorCard code={code ?? undefined} message={`Upload failed: ${reason}. Choose a different file.`} reference={reference}>
       <Button asChild>
-        <Link to="/sessions/new">Choose a different file</Link>
+        <Link to={ROUTES.sessionNew}>Choose a different file</Link>
       </Button>
     </ErrorCard>
   );

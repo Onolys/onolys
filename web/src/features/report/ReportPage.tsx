@@ -1,5 +1,5 @@
 /**
- * `/sessions/:id/reports/:version`: the report as a single-column document. The
+ * Report page: the report as a single-column document. The
  * transcript is fetched in parallel; while it loads or fails, the rest of the report still shows
  * and the utterance links / Evidence rows (which need turn numbers) are omitted until it is ready.
  */
@@ -15,6 +15,7 @@ import { useApiClient } from "../../api/useApiClient";
 import { DeleteSession } from "../session/DeleteSession";
 import { ErrorCard } from "../session/ErrorCard";
 import { ReportView as ReportDocument, type TurnsState } from "./ReportView";
+import { sessionPath } from "../../constants";
 
 /** Major version of the report schema this UI understands. */
 const SUPPORTED_MAJOR = 0;
@@ -31,7 +32,7 @@ function NotFound({ id }: { id: string }) {
       <h1 className={H1}>Report</h1>
       <p>We couldn't find that report.</p>
       <p>
-        <Link to={`/sessions/${id}`} className={LINK}>
+        <Link to={sessionPath(id)} className={LINK}>
           Back to the session
         </Link>
       </p>

@@ -1,6 +1,7 @@
 import { Navigate, type RouteObject } from "react-router";
 import { AuthAction, ForgotPassword, Login, PublicOnly, RequireUnverified, RequireVerified, Signup, VerifyEmail } from "@onolys/common/auth";
 import { appHosts } from "../config";
+import { ROUTES } from "../constants";
 import { NewSessionChooser } from "../features/dashboard/NewSessionChooser";
 import { SessionsPage } from "../features/dashboard/SessionsPage";
 import { SampleReportPage } from "../features/report/SampleReportPage";
@@ -24,36 +25,36 @@ export const routes: RouteObject[] = [
       {
         errorElement: <RouteError />,
         children: [
-        { path: "/", element: <Navigate to="/new" replace /> },
+        { path: ROUTES.home, element: <Navigate to={ROUTES.new} replace /> },
         {
           element: <PublicOnly />,
           children: [
-            { path: "/signup", element: <Signup /> },
-            { path: "/login", element: <Login /> },
-            { path: "/forgot-password", element: <ForgotPassword /> },
+            { path: ROUTES.signup, element: <Signup /> },
+            { path: ROUTES.login, element: <Login /> },
+            { path: ROUTES.forgotPassword, element: <ForgotPassword /> },
           ],
         },
-        { element: <RequireUnverified />, children: [{ path: "/verify-email", element: <VerifyEmail /> }] },
+        { element: <RequireUnverified />, children: [{ path: ROUTES.verifyEmail, element: <VerifyEmail /> }] },
         {
           element: <RequireVerified />,
           children: [
-            { path: "/new", element: <NewSessionChooser /> },
-            { path: "/sessions", element: <SessionsPage /> },
-            { path: "/sessions/new", element: <NewSessionPage /> },
-            { path: "/interviews/new", element: <NewInterviewPage /> },
-            { path: "/interviews/:id", element: <InterviewPage /> },
-            { path: "/sessions/:id", element: <SessionPage /> },
-            { path: "/sessions/:id/reports/:version", element: <ReportPage /> },
-            { path: "/settings", element: <Settings /> },
+            { path: ROUTES.new, element: <NewSessionChooser /> },
+            { path: ROUTES.sessions, element: <SessionsPage /> },
+            { path: ROUTES.sessionNew, element: <NewSessionPage /> },
+            { path: ROUTES.interviewNew, element: <NewInterviewPage /> },
+            { path: ROUTES.interview, element: <InterviewPage /> },
+            { path: ROUTES.session, element: <SessionPage /> },
+            { path: ROUTES.report, element: <ReportPage /> },
+            { path: ROUTES.settings, element: <Settings /> },
           ],
         },
         // Email action links (verify email, reset password): reachable in every auth state, so no guard.
-        { path: "/auth/action", element: <AuthAction allowedHosts={appHosts()} /> },
-        { path: "/privacy", element: <PrivacyPolicy /> },
-        { path: "/terms", element: <Terms /> },
-        { path: "/sample", element: <SampleReportPage /> },
-        { path: "/sample-report", element: <Navigate to="/sample" replace /> },
-        { path: "*", element: <P.NotFound /> },
+        { path: ROUTES.authAction, element: <AuthAction allowedHosts={appHosts()} /> },
+        { path: ROUTES.privacy, element: <PrivacyPolicy /> },
+        { path: ROUTES.terms, element: <Terms /> },
+        { path: ROUTES.sample, element: <SampleReportPage /> },
+        { path: ROUTES.sampleReportAlias, element: <Navigate to={ROUTES.sample} replace /> },
+        { path: ROUTES.notFound, element: <P.NotFound /> },
         ],
       },
     ],
