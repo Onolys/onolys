@@ -9,7 +9,7 @@ Bypassed only when ENV is local or test.
 from fastapi import APIRouter, Header, Request, Response
 
 from onolys_api.auth.idtoken import InvalidToken
-from onolys_api.config import LOCAL_ENVS
+from onolys_api.constants import LOCAL_ENVS
 from onolys_api.errors import ApiError
 from onolys_api.jobs.queue import KINDS, TaskPayload
 from onolys_api.jobs.sweep import run_sweep

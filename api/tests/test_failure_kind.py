@@ -17,7 +17,8 @@ from test_worker import SID, UID, payload, runner_with
 from test_worker import repo as worker_repo  # noqa: F401  (fixture)
 
 from onolys_api.adapters.error_map import KIND_BY_CODE, UPLOAD_FAILURE_CODES, kind_for_code
-from onolys_api.config import MAX_SESSION_RETRIES, Settings
+from onolys_api.config import Settings
+from onolys_api.constants import MAX_SESSION_RETRIES
 from onolys_api.jobs import machine as m
 from onolys_api.jobs.stale import settle_if_stale
 from onolys_api.jobs.worker import PermanentError, RetryableError

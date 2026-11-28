@@ -1,21 +1,21 @@
-"""Settings from the env-var interface (see ../.env.example)."""
+"""Typed settings for the env-var interface (see ../.env.example)."""
 
 import os
-from collections.abc import Mapping
-from dataclasses import dataclass
+from typing import Annotated
 from urllib.parse import urlsplit
 
 from onolys_engine import ConfigError
+from pydantic import Field, ValidationError, field_validator
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
-ENVS = ("local", "test", "staging", "prod")
-SERVICE_MODES = ("api", "worker", "combined", "voice")
-ADAPTER_KINDS = ("stub", "real")
-AUTH_MODES = ("fake", "idp")
-LOCAL_ENVS = ("local", "test")
-# Keep in sync with the web action handler and docs/reference/web-email-actions.md.
-APP_HOSTS = frozenset({
-    "app.onolys.com", "onolys-app.web.app", "onolys-staging-app.web.app",
-})
+from onolys_api.constants import (
+    ADAPTER_KINDS,
+    APP_HOSTS,
+    AUTH_MODES,
+    ENVS,
+    LOCAL_ENVS,
+    SERVICE_MODES,
+)
 
 
 def _validate_app_base_url(value: str, env: str) -> None:
@@ -44,37 +44,11 @@ def _validate_app_base_url(value: str, env: str) -> None:
     )
 
 
-def _int(e: Mapping[str, str], name: str, default: int) -> int:
-    try:
-        return int(e.get(name, default))
-    except ValueError:
-        raise ConfigError(f"{name} must be an integer") from None
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        frozen=True, alias_generator=str.upper, populate_by_name=True,
+    )
 
-
-def _float(e: Mapping[str, str], name: str, default: float) -> float:
-    try:
-        return float(e.get(name, default))
-    except ValueError:
-        raise ConfigError(f"{name} must be a number") from None
-
-
-def _bool(e: Mapping[str, str], name: str, default: bool) -> bool:
-    raw = e.get(name)
-    if raw is None:
-        return default
-    if raw.strip().lower() in ("1", "true", "yes", "on"):
-        return True
-    if raw.strip().lower() in ("0", "false", "no", "off", ""):
-        return False
-    raise ConfigError(f"{name} must be true or false")
-
-
-# user-visible retries of a transient failure: the one source, no env
-MAX_SESSION_RETRIES = 3
-
-
-@dataclass(frozen=True)
-class Settings:
     env: str = "test"
     service_mode: str = "combined"
     pr_preview: bool = False  # staging-only combined mode with stub providers
@@ -82,10 +56,9 @@ class Settings:
     adapters: str = "stub"
     gcp_project: str = ""
     region: str = ""
-    firestore_database: str = "(default)"
     auth_project: str = ""
     audio_bucket: str = ""
-    cors_origins: tuple[str, ...] = ()
+    cors_origins: Annotated[tuple[str, ...], NoDecode] = ()
     eval_cap_day: int = 10
     ai_cap_day: int = 5
     max_active_runs: int = 1
@@ -96,9 +69,11 @@ class Settings:
     default_preset: str = ""
     prod_engine: str = "miti"
     # Presets beyond the default that users may pick: empty in prod unless the owner opts in
-    extra_presets: tuple[str, ...] = ()
+    extra_presets: Annotated[tuple[str, ...], NoDecode] = Field(
+        default=(), validation_alias="ENABLED_EXTRA_PRESETS"
+    )
     git_sha: str = "dev"
-    revision: str = ""  # Cloud Run `K_REVISION`
+    revision: str = Field(default="", validation_alias="K_REVISION")  # Cloud Run `K_REVISION`
     stt_cap_factor: float = 3.0  # STT poll cap = factor x audio duration ...
     stt_cap_min_s: float = 300.0  # ... but never under this
     stt_time_limit_s: float = 1200.0  # ... and never over this (the old flat limit)
@@ -127,79 +102,45 @@ class Settings:
     client_ip_trusted_hops: int = 1  # X-Forwarded-For hops to skip from the right (infra.md)
     uid_hmac_key: str = ""  # keys the `uid_hash` log field (Secret Manager `uid-hmac-key-{env}`)
 
+    @field_validator("cors_origins", "extra_presets", mode="before")
     @classmethod
-    def from_env(cls, environ: Mapping[str, str] | None = None) -> "Settings":
-        e = os.environ if environ is None else environ
-        env = e.get("ENV")
-        if not env:  # never default to local: that means fake auth and no /tasks OIDC
+    def comma_separated(cls, value):
+        if isinstance(value, str):
+            return tuple(item.strip() for item in value.split(",") if item.strip())
+        return value
+
+    @field_validator("pr_preview", "ai_mic_gate", mode="before")
+    @classmethod
+    def normalize_flag(cls, value):
+        if isinstance(value, str):
+            return value.strip() or False
+        return value
+
+    @classmethod
+    def from_env(cls) -> "Settings":
+        """Load deployment settings, then enforce the runtime environment guards.
+
+        Explicit construction supports partial settings in tests and injected clients.
+        """
+        env = os.environ.get("ENV")
+        if not env:
             raise ConfigError(f"ENV is required ({'|'.join(ENVS)})")
         local = env in LOCAL_ENVS
-        if local and e.get("K_SERVICE"):  # Cloud Run sets K_SERVICE
+        if local and os.environ.get("K_SERVICE"):
             raise ConfigError("ENV=local|test is not allowed on Cloud Run (K_SERVICE is set)")
-        active_raw = e.get("MAX_ACTIVE_RUNS", str(cls.max_active_runs))
+        defaults = {
+            "service_mode": "combined" if local else "api",
+            "auth_mode": "fake" if local else "idp",
+            "adapters": "stub" if local else "real",
+            "voice_url": "ws://localhost:8081" if local else "",
+            "app_base_url": "",
+        }
         try:
-            max_active = int(active_raw)
-        except ValueError:
-            raise ConfigError("MAX_ACTIVE_RUNS must be an integer") from None
-        s = cls(
-            env=env,
-            pr_preview=_bool(e, "PR_PREVIEW", cls.pr_preview),
-            stt_cap_factor=_float(e, "STT_CAP_FACTOR", cls.stt_cap_factor),
-            stt_cap_min_s=_float(e, "STT_CAP_MIN_S", cls.stt_cap_min_s),
-            stt_time_limit_s=_float(e, "STT_TIME_LIMIT_S", cls.stt_time_limit_s),
-            service_mode=e.get("SERVICE_MODE", "combined" if local else "api"),
-            auth_mode=e.get("AUTH_MODE", "fake" if local else "idp"),
-            adapters=e.get("ADAPTERS", "stub" if local else "real"),
-            gcp_project=e.get("GCP_PROJECT", ""),
-            region=e.get("REGION", ""),
-            firestore_database=e.get("FIRESTORE_DATABASE", "(default)"),
-            auth_project=e.get("AUTH_PROJECT", ""),
-            audio_bucket=e.get("AUDIO_BUCKET", ""),
-            cors_origins=tuple(
-                o.strip() for o in e.get("CORS_ORIGINS", "").split(",") if o.strip()
-            ),
-            eval_cap_day=_int(e, "EVAL_CAP_DAY", cls.eval_cap_day),
-            ai_cap_day=_int(e, "AI_CAP_DAY", cls.ai_cap_day),
-            max_active_runs=max_active,
-            tasks_queue=e.get("TASKS_QUEUE", ""),
-            tasks_sa=e.get("TASKS_SA", ""),
-            worker_url=e.get("WORKER_URL", ""),
-            routes_file=e.get("ROUTES_FILE", ""),
-            default_preset=e.get("DEFAULT_PRESET", ""),
-            prod_engine=e.get("PROD_ENGINE", cls.prod_engine),
-            extra_presets=tuple(
-                p.strip() for p in e.get("ENABLED_EXTRA_PRESETS", "").split(",") if p.strip()
-            ),
-            git_sha=e.get("GIT_SHA", "dev"),
-            revision=e.get("K_REVISION", ""),
-            voice_url=e.get("VOICE_URL", cls.voice_url if local else ""),
-            ai_max_seconds=_int(e, "AI_MAX_SECONDS", cls.ai_max_seconds),
-            ai_warn_seconds=_int(e, "AI_WARN_SECONDS", cls.ai_warn_seconds),
-            ai_min_seconds=_int(e, "AI_MIN_SECONDS", cls.ai_min_seconds),
-            ai_tolerance_seconds=_int(e, "AI_TOLERANCE_SECONDS", cls.ai_tolerance_seconds),
-            ai_mismatch_min_seconds=_int(
-                e, "AI_MISMATCH_MIN_SECONDS", cls.ai_mismatch_min_seconds
-            ),
-            ai_mismatch_pct=_int(e, "AI_MISMATCH_PCT", cls.ai_mismatch_pct),
-            ai_abandon_count_seconds=_int(
-                e, "AI_ABANDON_COUNT_SECONDS", cls.ai_abandon_count_seconds
-            ),
-            ai_refunds_per_day=_int(e, "AI_REFUNDS_PER_DAY", cls.ai_refunds_per_day),
-            ai_reconnect_seconds=_int(e, "AI_RECONNECT_SECONDS", cls.ai_reconnect_seconds),
-            ai_mic_gate=_bool(e, "AI_MIC_GATE", cls.ai_mic_gate),
-            ai_max_frame_bytes=_int(e, "AI_MAX_FRAME_BYTES", cls.ai_max_frame_bytes),
-            ai_max_audio_bytes_per_s=_int(
-                e, "AI_MAX_AUDIO_BYTES_PER_S", cls.ai_max_audio_bytes_per_s
-            ),
-            ai_max_connects=_int(e, "AI_MAX_CONNECTS", cls.ai_max_connects),
-            uid_hmac_key=e.get("UID_HMAC_KEY", ""),
-            app_base_url=e.get("APP_BASE_URL", ""),
-            client_ip_trusted_hops=_int(e, "CLIENT_IP_TRUSTED_HOPS", cls.client_ip_trusted_hops),
-            email_from=e.get("EMAIL_FROM", cls.email_from),
-            resend_api_key=e.get("RESEND_API_KEY", ""),
-        )
-        s.validate()
-        return s
+            settings = cls(**{k: v for k, v in defaults.items() if k.upper() not in os.environ})
+        except ValidationError as exc:
+            raise ConfigError(str(exc)) from exc
+        settings.validate()
+        return settings
 
     def validate(self) -> None:
         for name, value, allowed in (
@@ -214,11 +155,10 @@ class Settings:
             self.env == "staging"
             and self.service_mode == "combined"
             and self.adapters == "stub"
-            and self.firestore_database == "staging"
         ):
             raise ConfigError(
                 "PR_PREVIEW requires ENV=staging, SERVICE_MODE=combined, "
-                "ADAPTERS=stub and FIRESTORE_DATABASE=staging"
+                "ADAPTERS=stub"
             )
         if self.auth_mode == "fake" and self.env not in LOCAL_ENVS:
             raise ConfigError("AUTH_MODE=fake is only allowed when ENV is local or test")

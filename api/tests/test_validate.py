@@ -1,7 +1,6 @@
 """The `validate` step: each rejection code and warning, success layout. ffprobe and
 ffmpeg are stubbed; fixtures are tiny generated files."""
 
-import dataclasses
 
 import pytest
 from audio_helpers import MAGIC, A, StubTools, tiny_wav
@@ -228,7 +227,7 @@ async def test_limit_comes_from_the_provider_config(settings, repo, blobs, tmp_p
         "default: p\nby_language: {}\n",
         encoding="utf-8",
     )
-    s2 = dataclasses.replace(settings, routes_file=str(tmp_path / "routes.yaml"))
+    s2 = settings.model_copy(update={'routes_file': str(tmp_path / "routes.yaml")})
     tools = StubTools(probe=ProbeResult(duration_s=25 * 60.0, audio_streams=1))
     _, sid = await run_validate(s2, repo, blobs, MAGIC["wav"], tools)
     assert repo.get_session("alice", sid).state == "transcribing"

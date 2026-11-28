@@ -10,6 +10,7 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi.security import HTTPAuthorizationCredentials
 from google.auth import _helpers, crypt, jwt
+from helpers.settings import settings_from_env
 from onolys_engine import ConfigError
 
 from onolys_api.app import create_app
@@ -325,7 +326,7 @@ def test_fake_auth_refused_outside_local_test(env, blobs, *, repo_factory):
     with pytest.raises(ConfigError):
         create_app(s, repo=repo_factory(blobs), blobs=blobs)
     with pytest.raises(ConfigError):
-        Settings.from_env(
+        settings_from_env(
             {"APP_BASE_URL": "https://app.onolys.com", "ENV": env, "AUTH_MODE": "fake"}
         )
 

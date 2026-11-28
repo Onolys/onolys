@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, Header, Query, Request, Response
 from onolys_engine import CodedSpan
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from onolys_api import config, logs
+from onolys_api import constants, logs
 from onolys_api.adapters.error_map import kind_for_code
 from onolys_api.audio import CANONICAL_TYPES, original_key, staging_key
 from onolys_api.auth.deps import AuthUser, current_user
@@ -479,7 +479,7 @@ def retry_session(id: ResourceId, request: Request, user: User) -> RetryStarted:
     s = repo.get_session(uid, id)
     if s.state == "deleting":
         raise NotFoundError()
-    cap = config.MAX_SESSION_RETRIES  # the same constant `retries_left` reads
+    cap = constants.MAX_SESSION_RETRIES  # the same constant `retries_left` reads
     step = s.error.step if s.error else None
     if (
         step not in ("run", *RETRY_STATE)

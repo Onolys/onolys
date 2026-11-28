@@ -1,7 +1,6 @@
 """Queue, handler wrapper (retry, idempotency), worker route + OIDC."""
 
 import time
-from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from unittest.mock import MagicMock
 
@@ -459,7 +458,7 @@ async def test_oidc_bypassed_only_in_local_test(env, repo, blobs):
 
 def test_worker_non_local_requires_worker_url_and_sa(worker_settings, repo, blobs):
     with pytest.raises(ConfigError):
-        create_app(replace(worker_settings, worker_url=""), repo=repo, blobs=blobs)
+        create_app(worker_settings.model_copy(update={'worker_url': ""}), repo=repo, blobs=blobs)
 
 
 def test_combined_queue_calls_runner_directly(repo, blobs):
@@ -510,7 +509,7 @@ async def test_combined_staging_tasks_reject_without_oidc(preview_settings, repo
 
 
 async def test_combined_staging_with_sa_configured_uses_real_oidc(preview_settings, repo, blobs):
-    s = replace(preview_settings, worker_url=WORKER_URL, tasks_sa=SA)
+    s = preview_settings.model_copy(update={'worker_url': WORKER_URL, 'tasks_sa': SA})
     app = create_app(s, repo=repo, blobs=blobs, oidc_verifier=verifier())
     app.state.runner.register("validate", HandlerSpec(lambda ctx: None, step="validate"))
     assert (await _post(app)).status_code == 401

@@ -1,7 +1,6 @@
 """One `interview_audio_check` line per interview-linked
 validation, match or not."""
 
-import dataclasses
 import inspect
 import logging
 
@@ -92,7 +91,7 @@ async def test_mismatch_one_line(settings, repo, blobs, cap):
 async def test_threshold_is_max_of_min_and_pct_one_line_each(
     settings, repo, blobs, cap, relay_s, upload_s, result, threshold
 ):
-    settings = dataclasses.replace(settings, ai_max_seconds=700)
+    settings = settings.model_copy(update={'ai_max_seconds': 700})
     iid = interview(repo, duration_s=relay_s)
     await upload(settings, repo, blobs, upload_s, iid)
     [d] = lines(cap)

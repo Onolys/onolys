@@ -8,7 +8,6 @@ No network: the engine's coding stage and tips generator return canned fixtures;
 """
 
 import uuid
-from dataclasses import replace
 
 import httpx
 import pytest
@@ -84,7 +83,7 @@ async def env(settings, blobs, tmp_path, *, repo_factory):
     repo = repo_factory(blobs)
     real = RealEvaluation()  # real LiteLLM client from the preset (no call is made: seams)
     app = create_app(
-        replace(settings, routes_file=str(routes)),
+        settings.model_copy(update={'routes_file': str(routes)}),
         repo=repo,
         blobs=blobs,
         audio_tools=StubTools(),

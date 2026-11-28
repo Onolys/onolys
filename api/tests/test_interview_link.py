@@ -1,6 +1,5 @@
 """Session link + validate rules for AI interviews."""
 
-import dataclasses
 
 import httpx
 import pytest
@@ -277,7 +276,7 @@ async def test_failed_validation_unlinks_the_interview_so_the_unit_can_relink(
 )
 async def test_linked_upload_within_the_threshold_proceeds(settings, repo, blobs, relay_s, upload_s):
     # a long relay is capped at AI_MAX_SECONDS (600): raise the ceiling so only the match rule decides
-    settings = dataclasses.replace(settings, ai_max_seconds=700)
+    settings = settings.model_copy(update={'ai_max_seconds': 700})
     iid = interview(repo, duration_s=relay_s)
     sid = await upload(settings, repo, blobs, upload_s, iid)
     s = repo.get_session("alice", sid)
@@ -288,7 +287,7 @@ async def test_linked_upload_within_the_threshold_proceeds(settings, repo, blobs
 async def test_linked_upload_beyond_the_threshold_stops_as_our_error(
     settings, repo, blobs, relay_s, upload_s
 ):
-    settings = dataclasses.replace(settings, ai_max_seconds=700)
+    settings = settings.model_copy(update={'ai_max_seconds': 700})
     iid = interview(repo, duration_s=relay_s)
     sid = await upload(settings, repo, blobs, upload_s, iid)
     s, st = repo.get_session("alice", sid), repo.get_status("alice", sid)

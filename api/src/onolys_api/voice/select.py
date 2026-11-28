@@ -6,12 +6,12 @@ Never imports a concrete provider.
 """
 
 import os
-from importlib import resources
 from pathlib import Path
 
 import yaml
 from onolys_engine import ConfigError, InputError
 
+from onolys_api.constants import CONFIG_ROOT
 from onolys_api.voice import VoiceParams
 
 VOICE_FILE_NAME = "voice_providers.yaml"
@@ -31,7 +31,7 @@ def locate_config_file(
         candidate = Path(routes).parent / name
         if candidate.is_file():
             return candidate
-    return Path(str(resources.files(package).joinpath(default_resource)))
+    return CONFIG_ROOT.joinpath(*package.split(".")[1:], default_resource)
 
 
 def validate_voice_config(data: dict) -> dict:

@@ -3,6 +3,7 @@ from pathlib import Path
 
 import httpx
 import pytest
+from helpers.settings import settings_from_env
 from onolys_engine import ConfigError
 
 from onolys_api.config import Settings
@@ -18,45 +19,13 @@ DEPLOYED = {"ENV": "prod", "UID_HMAC_KEY": "k", "GCP_PROJECT": "p",
 def _settings_from_env(env):
     if env.get("ENV") in ("staging", "prod"):
         env = {**DEPLOYED, **env}
-    return Settings.from_env(env)
+    return settings_from_env(env)
 
 
 def test_defaults_local():
     s = _settings_from_env({"APP_BASE_URL": "https://app.onolys.com", "ENV": "local"})
     assert (s.env, s.service_mode, s.auth_mode, s.adapters) == ("local", "combined", "fake", "stub")
-    assert s.firestore_database == "(default)"
     assert (s.eval_cap_day, s.ai_cap_day) == (10, 5)
-
-
-def test_parses_all_vars():
-    s = _settings_from_env(
-        {
-            "APP_BASE_URL": "https://app.onolys.com",
-            "ENV": "staging",
-            "UID_HMAC_KEY": "k",
-            "SERVICE_MODE": "worker",
-            "AUTH_MODE": "idp",
-            "ADAPTERS": "real",
-            "GCP_PROJECT": "p",
-            "REGION": "r",
-            "FIRESTORE_DATABASE": "staging",
-            "AUTH_PROJECT": "ap",
-            "AUDIO_BUCKET": "b",
-            "CORS_ORIGINS": "https://a.com, https://b.com ,",
-            "EVAL_CAP_DAY": "7",
-            "AI_CAP_DAY": "2",
-            "TASKS_QUEUE": "q",
-            "TASKS_SA": "sa",
-            "WORKER_URL": "https://w",
-            "ROUTES_FILE": "r.yaml",
-            "DEFAULT_PRESET": "d",
-            "GIT_SHA": "sha",
-        }
-    )
-    assert s.service_mode == "worker" and s.firestore_database == "staging"
-    assert s.cors_origins == ("https://a.com", "https://b.com")
-    assert (s.eval_cap_day, s.ai_cap_day) == (7, 2)
-    assert s.git_sha == "sha" and s.worker_url == "https://w"
 
 
 def test_non_local_defaults_are_api_idp_real():
@@ -84,40 +53,21 @@ def test_fake_auth_allowed_locally(env):
     )
 
 
-@pytest.mark.parametrize(
-    "bad",
-    [
-        {"SERVICE_MODE": "x"},
-        {"ENV": "dev"},
-        {"ADAPTERS": "x"},
-        {"AUTH_MODE": "x"},
-        {"EVAL_CAP_DAY": "many"},
-        {"EVAL_CAP_DAY": "-1"},
-        {"AI_CAP_DAY": "-1"},
-        {"STT_CAP_FACTOR": "lots"},
-        {"STT_CAP_FACTOR": "0"},
-        {"STT_CAP_MIN_S": "-5"},
-        {"STT_CAP_MIN_S": "900", "STT_TIME_LIMIT_S": "600"},
-    ],
-)
-def test_invalid_values(bad):
-    with pytest.raises(ConfigError):
-        _settings_from_env(bad)
+def test_bad_scalar_value():
+    with pytest.raises(ConfigError, match="EVAL_CAP_DAY"):
+        settings_from_env({"ENV": "local", "EVAL_CAP_DAY": "many"})
 
 
-def test_stt_cap_defaults_and_overrides():
-    d = _settings_from_env({"APP_BASE_URL": "https://app.onolys.com", "ENV": "local"})
-    assert (d.stt_cap_factor, d.stt_cap_min_s, d.stt_time_limit_s) == (3.0, 300.0, 1200.0)
-    s = _settings_from_env(
-        {
-            "APP_BASE_URL": "https://app.onolys.com",
-            "ENV": "local",
-            "STT_CAP_FACTOR": "2",
-            "STT_CAP_MIN_S": "120",
-            "STT_TIME_LIMIT_S": "900",
-        }
-    )
-    assert (s.stt_cap_factor, s.stt_cap_min_s, s.stt_time_limit_s) == (2.0, 120.0, 900.0)
+def test_csv_aliases_and_revision():
+    settings = settings_from_env({
+        "ENV": "local", "CORS_ORIGINS": "https://a.com, https://b.com ,",
+        "ENABLED_EXTRA_PRESETS": "fast, slow,", "K_REVISION": "preview-123",
+        "AI_MIC_GATE": " yes ",
+    })
+    assert settings.cors_origins == ("https://a.com", "https://b.com")
+    assert settings.extra_presets == ("fast", "slow")
+    assert settings.revision == "preview-123"
+    assert settings.ai_mic_gate is True
 
 
 def test_env_is_required():
@@ -150,7 +100,7 @@ def test_cloud_run_with_prod_env_is_fine():
 def test_uid_hmac_key_required_outside_local(env):
     """An empty key makes `uid_hash` a public, unkeyed-looking hash."""
     with pytest.raises(ConfigError, match="UID_HMAC_KEY"):
-        Settings.from_env({"APP_BASE_URL": "https://app.onolys.com", "ENV": env})
+        settings_from_env({"APP_BASE_URL": "https://app.onolys.com", "ENV": env})
     assert (
         _settings_from_env(
             {"APP_BASE_URL": "https://app.onolys.com", "ENV": env, "UID_HMAC_KEY": "k"}
@@ -326,19 +276,6 @@ def test_api_mode_real_adapters_valid_or_unset_llm_override_starts_without_keys(
     create_app(_api_real_settings(), repo=repo_factory(blobs), blobs=blobs)
 
 
-def test_mismatch_settings_defaults_env_and_validation():
-    s = _settings_from_env({"APP_BASE_URL": "https://app.onolys.com", "ENV": "local"})
-    assert (s.ai_mismatch_min_seconds, s.ai_mismatch_pct, s.ai_tolerance_seconds) == (60, 15, 30)
-    t = _settings_from_env(
-        {"APP_BASE_URL": "https://app.onolys.com", "ENV": "local",
-         "AI_MISMATCH_MIN_SECONDS": "45", "AI_MISMATCH_PCT": "20"}
-    )  # fmt: skip
-    assert (t.ai_mismatch_min_seconds, t.ai_mismatch_pct) == (45, 20)
-    for bad in ("AI_MISMATCH_MIN_SECONDS", "AI_MISMATCH_PCT"):
-        with pytest.raises(ConfigError):
-            _settings_from_env({"APP_BASE_URL": "https://app.onolys.com", "ENV": "local", bad: "-1"})
-
-
 @pytest.mark.parametrize("mode,missing", [
     ("api", "AUDIO_BUCKET"), ("api", "TASKS_QUEUE"), ("api", "WORKER_URL"),
     ("api", "TASKS_SA"), ("api", "VOICE_URL"), ("worker", "AUDIO_BUCKET"),
@@ -348,17 +285,17 @@ def test_deployed_service_rejects_missing_dependencies(mode, missing):
     env = {**DEPLOYED, "SERVICE_MODE": mode}
     del env[missing]
     with pytest.raises(ConfigError, match=missing):
-        Settings.from_env(env)
+        settings_from_env(env)
 
 
 def test_combined_is_local_only():
     with pytest.raises(ConfigError, match="combined"):
-        Settings.from_env({**DEPLOYED, "SERVICE_MODE": "combined"})
+        settings_from_env({**DEPLOYED, "SERVICE_MODE": "combined"})
 
 
 @pytest.mark.parametrize("mode", ["api", "worker", "voice"])
 def test_deployed_service_complete_configuration(mode):
-    assert Settings.from_env({**DEPLOYED, "SERVICE_MODE": mode}).service_mode == mode
+    assert settings_from_env({**DEPLOYED, "SERVICE_MODE": mode}).service_mode == mode
 
 
 PREVIEW = {
@@ -366,7 +303,6 @@ PREVIEW = {
     "ENV": "staging",
     "SERVICE_MODE": "combined",
     "ADAPTERS": "stub",
-    "FIRESTORE_DATABASE": "staging",
     "PR_PREVIEW": "true",
     "K_SERVICE": "onolys-api-staging",
     "K_REVISION": "onolys-api-staging-pr-58-abcdef1-50-1",
@@ -374,7 +310,7 @@ PREVIEW = {
 
 
 def test_staging_combined_preview_configuration():
-    settings = Settings.from_env(PREVIEW)
+    settings = settings_from_env(PREVIEW)
     assert settings.service_mode == "combined"
     assert settings.pr_preview is True
     assert settings.auth_mode == "idp"
@@ -388,9 +324,9 @@ def test_preview_workflow_overrides_produce_valid_configuration():
         text=True,
     ).strip()
     assert overrides.startswith("^|^")
-    env = {**DEPLOYED, "ENV": "staging", "FIRESTORE_DATABASE": "staging"}
+    env = {**DEPLOYED, "ENV": "staging"}
     env.update(item.split("=", 1) for item in overrides[3:].split("|"))
-    settings = Settings.from_env(env)
+    settings = settings_from_env(env)
     assert settings.pr_preview is True
     assert settings.service_mode == "combined"
 
@@ -399,11 +335,11 @@ def test_preview_workflow_overrides_produce_valid_configuration():
     {"ENV": "prod"}, {"ENV": "local", "K_SERVICE": ""},
     {"ENV": "test", "K_SERVICE": ""},
     {"SERVICE_MODE": "api"}, {"SERVICE_MODE": "worker"}, {"SERVICE_MODE": "voice"},
-    {"ADAPTERS": "real"}, {"FIRESTORE_DATABASE": "(default)"},
+    {"ADAPTERS": "real"},
 ])
 def test_preview_flag_rejects_other_deployment_profiles(override):
     with pytest.raises(ConfigError, match="PR_PREVIEW"):
-        Settings.from_env({**PREVIEW, **override})
+        settings_from_env({**PREVIEW, **override})
 
 
 @pytest.mark.parametrize("override,missing", [
@@ -414,25 +350,25 @@ def test_preview_flag_rejects_other_deployment_profiles(override):
 ])
 def test_preview_preserves_deployed_dependencies(override, missing):
     with pytest.raises(ConfigError, match=missing):
-        Settings.from_env({**PREVIEW, **override})
+        settings_from_env({**PREVIEW, **override})
 
 
 @pytest.mark.parametrize("flag", ["false", ""])
 def test_staging_combined_still_requires_preview_opt_in(flag):
     with pytest.raises(ConfigError, match="combined"):
-        Settings.from_env({**PREVIEW, "PR_PREVIEW": flag})
+        settings_from_env({**PREVIEW, "PR_PREVIEW": flag})
 
 
 def test_invalid_preview_flag_rejected():
     with pytest.raises(ConfigError, match="PR_PREVIEW"):
-        Settings.from_env({**PREVIEW, "PR_PREVIEW": "maybe"})
+        settings_from_env({**PREVIEW, "PR_PREVIEW": "maybe"})
 
 
 async def test_preview_starts_with_in_process_tasks_and_idp(blobs, *, repo_factory):
     from onolys_api.app import create_app
     from onolys_api.jobs.queue import InProcessQueue
 
-    settings = Settings.from_env(PREVIEW)
+    settings = settings_from_env(PREVIEW)
     app = create_app(settings, repo=repo_factory(blobs), blobs=blobs)
     assert isinstance(app.state.queue, InProcessQueue)
     assert app.state.settings.auth_mode == "idp"

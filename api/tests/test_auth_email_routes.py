@@ -8,6 +8,7 @@ from unittest.mock import Mock
 import httpx
 import pytest
 from firebase_admin import auth
+from helpers.settings import settings_from_env
 from log_helpers import render
 from test_auth import KID, PROJECT, PUB, mint
 from test_auth import bearer as signed_bearer
@@ -230,7 +231,7 @@ async def test_reset_ip_bucket_ignores_spoofed_forwarded_prefix(blobs, auth_emul
 
 @pytest.mark.parametrize("mode", ["worker", "voice"])
 async def test_worker_and_voice_start_without_app_base_url(blobs, mode, auth_emulator, *, repo_factory):
-    settings = Settings.from_env({"ENV": "staging", "SERVICE_MODE": mode, "UID_HMAC_KEY": "k",
+    settings = settings_from_env({"ENV": "staging", "SERVICE_MODE": mode, "UID_HMAC_KEY": "k",
                                   "ADAPTERS": "stub", "AUTH_MODE": "idp", "AUTH_PROJECT": PROJECT,
                                   "WORKER_URL": "https://w.run.app", "TASKS_SA": "t@p.iam"})  # fmt: skip
     app = create_app(settings, repo=repo_factory(blobs), blobs=blobs,
@@ -242,7 +243,7 @@ async def test_worker_and_voice_start_without_app_base_url(blobs, mode, auth_emu
 
 
 async def test_api_starts_without_app_base_url_verify_503_reset_logged(blobs, caplog, auth_emulator, *, repo_factory):
-    settings = Settings.from_env({"ENV": "staging", "SERVICE_MODE": "api", "UID_HMAC_KEY": "k",
+    settings = settings_from_env({"ENV": "staging", "SERVICE_MODE": "api", "UID_HMAC_KEY": "k",
                                   "ADAPTERS": "stub", "AUTH_MODE": "idp", "AUTH_PROJECT": PROJECT})  # fmt: skip
     sender = RecordingSender()
     app = create_app(settings, repo=repo_factory(blobs), blobs=blobs,

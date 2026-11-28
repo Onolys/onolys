@@ -4,6 +4,7 @@ from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
+from helpers.settings import settings_from_env
 from onolys_engine import ConfigError
 
 from onolys_api.adapters import Adapters, build_adapters
@@ -287,7 +288,7 @@ async def test_fixture_voice_records_open():
 
 
 def test_settings_ai_and_voice_url():
-    s = Settings.from_env({"APP_BASE_URL": "https://app.onolys.com", "ENV": "local"})
+    s = settings_from_env({"APP_BASE_URL": "https://app.onolys.com", "ENV": "local"})
     assert (s.ai_max_seconds, s.ai_warn_seconds, s.ai_min_seconds) == (600, 480, 300)
     assert (s.ai_tolerance_seconds, s.ai_abandon_count_seconds) == (30, 30)
     assert (s.ai_reconnect_seconds, s.ai_mic_gate, s.voice_url) == (
@@ -295,7 +296,7 @@ def test_settings_ai_and_voice_url():
         False,
         "ws://localhost:8081",
     )
-    t = Settings.from_env({"APP_BASE_URL": "https://app.onolys.com", "ENV": "prod", "GCP_PROJECT": "p", "REGION": "r", "AUTH_PROJECT": "p", "AUDIO_BUCKET": "b", "TASKS_QUEUE": "q", "TASKS_SA": "sa", "WORKER_URL": "https://worker.example", "UID_HMAC_KEY": "k", "VOICE_URL": "wss://v.x", "AI_MIC_GATE": "true",
+    t = settings_from_env({"APP_BASE_URL": "https://app.onolys.com", "ENV": "prod", "GCP_PROJECT": "p", "REGION": "r", "AUTH_PROJECT": "p", "AUDIO_BUCKET": "b", "TASKS_QUEUE": "q", "TASKS_SA": "sa", "WORKER_URL": "https://worker.example", "UID_HMAC_KEY": "k", "VOICE_URL": "wss://v.x", "AI_MIC_GATE": "true",
                            "AI_MAX_SECONDS": "300", "AI_WARN_SECONDS": "200"})  # fmt: skip
     assert (t.voice_url, t.ai_mic_gate, t.ai_max_seconds) == ("wss://v.x", True, 300)
     for bad in (
@@ -307,7 +308,7 @@ def test_settings_ai_and_voice_url():
         {"AI_ABANDON_COUNT_SECONDS": "-1"},
     ):
         with pytest.raises(ConfigError):
-            Settings.from_env(bad)
+            settings_from_env(bad)
 
 
 async def test_short_interview_refunds_are_capped_per_day(api, repo):

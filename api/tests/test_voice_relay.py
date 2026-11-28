@@ -7,6 +7,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 import websockets
+from helpers.settings import settings_from_env
 from leak_helpers import find_leaks
 from starlette.websockets import WebSocketDisconnect, WebSocketState
 from voice_helpers import ManualClock, serve
@@ -649,7 +650,7 @@ async def test_mic_gate_drops_frames_while_ai_speaks(tmp_path, gate, *, repo_fac
 async def test_voice_service_mode_is_accepted_and_serves_only_health(tmp_path, *, repo_factory):
     import httpx
 
-    assert Settings.from_env({"APP_BASE_URL": "https://app.onolys.com", "ENV": "local", "SERVICE_MODE": "voice"}).service_mode == "voice"
+    assert settings_from_env({"APP_BASE_URL": "https://app.onolys.com", "ENV": "local", "SERVICE_MODE": "voice"}).service_mode == "voice"
     env = Env(tmp_path, repo_factory=repo_factory)
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=env.app), base_url="http://t"

@@ -8,6 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from helpers.settings import settings_from_env
 
 from onolys_api.config import Settings
 from onolys_api.errors import ApiError
@@ -304,5 +305,5 @@ def test_parallel_reserve_burst_under_contention_all_succeed(repo):
 
 
 def test_max_active_runs_setting(monkeypatch):
-    assert Settings.from_env({"APP_BASE_URL": "https://app.onolys.com", "ENV": "local"}).max_active_runs == 1
-    assert Settings.from_env({"APP_BASE_URL": "https://app.onolys.com", "ENV": "local", "MAX_ACTIVE_RUNS": "3"}).max_active_runs == 3
+    assert settings_from_env({"APP_BASE_URL": "https://app.onolys.com", "ENV": "local"}).max_active_runs == 1
+    assert settings_from_env({"APP_BASE_URL": "https://app.onolys.com", "ENV": "local", "MAX_ACTIVE_RUNS": "3"}).max_active_runs == 3

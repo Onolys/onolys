@@ -7,7 +7,7 @@ import pytest
 from helpers.firestore import session_paths
 
 from onolys_api.app import create_app
-from onolys_api.config import MAX_SESSION_RETRIES
+from onolys_api.constants import MAX_SESSION_RETRIES
 from onolys_api.jobs import caps
 from onolys_api.jobs.queue import TaskPayload, task_name
 from onolys_api.jobs.stale import settle_if_stale

@@ -8,7 +8,6 @@ engine never sees it.
 """
 
 import uuid
-from dataclasses import replace
 
 import httpx
 import pytest
@@ -116,7 +115,7 @@ def make_env(settings, blobs, tmp_path, monkeypatch, *, repo_factory):
     async def make(code_failures=(), stt_failure=None) -> Env:
         stt = SpyStt(stt_failure)
         engine = Engine(monkeypatch, list(code_failures))
-        s = replace(settings, extra_presets=("fast",), routes_file=str(routes), adapters="real")
+        s = settings.model_copy(update={'extra_presets': ("fast",), 'routes_file': str(routes), 'adapters': "real"})
         adapters = build_adapters(s, stt_registry={"p1": lambda: stt})
         repo = repo_factory(blobs)
         app = create_app(s, repo=repo, blobs=blobs, audio_tools=StubTools(), adapters=adapters)
@@ -129,7 +128,7 @@ def make_env(settings, blobs, tmp_path, monkeypatch, *, repo_factory):
 
 
 def test_build_adapters_real_returns_real_adapters(settings):
-    a = build_adapters(replace(settings, adapters="real"))
+    a = build_adapters(settings.model_copy(update={'adapters': "real"}))
     assert isinstance(a.stt, RealStt) and isinstance(a.evaluation, RealEvaluation)
 
 

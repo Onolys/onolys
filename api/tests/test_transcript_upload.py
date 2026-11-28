@@ -1,7 +1,6 @@
 """Direct transcript upload follows the existing speaker and first-run gates."""
 
 import json
-from dataclasses import replace
 
 import pytest
 from cards import valid_card
@@ -150,7 +149,7 @@ async def test_named_upload_waits_for_speaker_confirmation(client, app, queue):
 
 
 async def test_daily_cap_holds_upload(client, app, queue):
-    app.state.settings = replace(app.state.settings, eval_cap_day=0)
+    app.state.settings = app.state.settings.model_copy(update={'eval_cap_day': 0})
     sid = await create(client)
     await client.put(
         f"/v1/sessions/{sid}/rating", headers=AUTH, json={"final": True, "card": valid_card()}

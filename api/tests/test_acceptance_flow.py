@@ -5,7 +5,6 @@ Both rating orders (before and after transcription finishes), report v1 then v2,
 """
 
 import uuid
-from dataclasses import replace
 
 import httpx
 import pytest
@@ -78,7 +77,7 @@ async def flow(settings, blobs, tmp_path, *, repo_factory):
         "providers:\n  base: {provider: p1, model: m1}\ndefault: base\nby_language: {}\n"
     )
     app = create_app(
-        replace(settings, extra_presets=("fast",), routes_file=str(routes), adapters="stub"),
+        settings.model_copy(update={'extra_presets': ("fast",), 'routes_file': str(routes), 'adapters': "stub"}),
         repo=repo_factory(blobs),
         blobs=blobs,
         audio_tools=StubTools(),

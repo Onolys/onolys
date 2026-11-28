@@ -1,4 +1,4 @@
-"""Firestore-backed `Repo`. Honours FIRESTORE_DATABASE; uses the emulator when
+"""Firestore-backed `Repo`. Uses the project default database and the emulator when
 FIRESTORE_EMULATOR_HOST is set.
 
 uid discipline: collection queries go through `_uid_query`; documents addressed by id go
@@ -89,7 +89,6 @@ def make_firestore_client(settings: Settings) -> firestore.Client:
     emulator = bool(os.environ.get("FIRESTORE_EMULATOR_HOST"))
     kwargs: dict[str, Any] = {
         "project": settings.gcp_project or ("demo-onolys" if emulator else None),
-        "database": settings.firestore_database or "(default)",
     }
     if emulator:
         from google.auth.credentials import AnonymousCredentials

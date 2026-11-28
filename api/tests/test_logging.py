@@ -9,6 +9,7 @@ import pytest
 import test_run
 import test_worker
 from helpers.providers import RecordingEvaluation
+from helpers.settings import settings_from_env
 from log_helpers import render
 from test_run import CARD
 from test_worker import SID, payload, runner_with
@@ -72,7 +73,7 @@ def test_uid_hash_is_keyed_hmac_sha256_prefix():
 
 
 def test_settings_reads_uid_hmac_key_env():
-    assert Settings.from_env({"APP_BASE_URL": "https://app.onolys.com", "ENV": "local", "UID_HMAC_KEY": "abc"}).uid_hmac_key == "abc"
+    assert settings_from_env({"APP_BASE_URL": "https://app.onolys.com", "ENV": "local", "UID_HMAC_KEY": "abc"}).uid_hmac_key == "abc"
 
 
 # ---- request logging middleware ----

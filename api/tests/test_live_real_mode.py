@@ -15,7 +15,6 @@ import json
 import os
 import time
 import uuid
-from dataclasses import replace
 
 import httpx
 import pytest
@@ -69,9 +68,7 @@ async def test_real_mode_fixture_stt_real_llm_reaches_report_ready(settings, blo
         "providers:\n  fixture: {provider: fixture, model: fixture}\ndefault: fixture\n"
         "by_language: {}\n"
     )
-    s = replace(
-        settings, adapters="real", service_mode="combined", routes_file=str(cfg / "routes.yaml")
-    )
+    s = settings.model_copy(update={'adapters': "real", 'service_mode': "combined", 'routes_file': str(cfg / "routes.yaml")})
     stt = AnyUriFixtureStt()
     adapters = build_adapters(s, stt_registry={"fixture": lambda: stt})
     repo = repo_factory(blobs)

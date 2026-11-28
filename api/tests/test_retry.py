@@ -23,10 +23,11 @@ from test_start_run import READY
 from test_worker import SID, UID, runner_with
 from test_worker import repo as worker_repo  # noqa: F401  (fixture)
 
-from onolys_api import config
+from onolys_api import constants
 from onolys_api.adapters.error_map import kind_for_code
 from onolys_api.audio import staging_key
-from onolys_api.config import MAX_SESSION_RETRIES, Settings
+from onolys_api.config import Settings
+from onolys_api.constants import MAX_SESSION_RETRIES
 from onolys_api.jobs import caps
 from onolys_api.jobs.machine import TRANSITIONS, advance
 from onolys_api.jobs.queue import TaskPayload, task_name
@@ -135,7 +136,7 @@ def test_status_retries_left_follows_the_same_cap(repo):  # noqa: F811
 
 
 def test_route_and_status_cannot_disagree_on_the_cap(repo, monkeypatch):  # noqa: F811
-    monkeypatch.setattr(config, "MAX_SESSION_RETRIES", 1)
+    monkeypatch.setattr(constants, "MAX_SESSION_RETRIES", 1)
     uid = _uid()
     app = mk(repo)
     sid = failed(repo, uid)

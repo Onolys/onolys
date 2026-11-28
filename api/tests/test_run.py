@@ -4,7 +4,6 @@
 import json
 import time
 import uuid
-from dataclasses import replace
 from datetime import UTC, datetime
 
 import httpx
@@ -151,7 +150,7 @@ async def env(settings, blobs, tmp_path, *, repo_factory):
     spy(repo)
     stt, ev = FixtureStt(), RecordingEvaluation()
     app = create_app(
-        replace(settings, extra_presets=("fast",), routes_file=str(routes)),
+        settings.model_copy(update={'extra_presets': ("fast",), 'routes_file': str(routes)}),
         repo=repo,
         blobs=blobs,
         audio_tools=StubTools(),
@@ -568,7 +567,7 @@ async def test_post_runs_state_and_input_checks(env):
 
 async def test_post_runs_cap_429_and_releases(env):
     sid = await env.start(rate=False)
-    env.app.state.settings = replace(env.app.state.settings, eval_cap_day=0)
+    env.app.state.settings = env.app.state.settings.model_copy(update={'eval_cap_day': 0})
     r = await env.c.post(f"/v1/sessions/{sid}/runs", json={}, headers=env.h)
     assert r.status_code == 429 and r.json()["details"][0]["code"] == "daily_cap_reached"
     assert env.repo.get_session(env.uid, sid).state == "awaiting_input"
@@ -576,11 +575,11 @@ async def test_post_runs_cap_429_and_releases(env):
 
 
 async def test_cap_held_first_run_starts_with_post_runs(env):
-    env.app.state.settings = replace(env.app.state.settings, eval_cap_day=0)
+    env.app.state.settings = env.app.state.settings.model_copy(update={'eval_cap_day': 0})
     sid = await env.start()
     s = env.repo.get_session(env.uid, sid)
     assert s.state == "awaiting_input" and s.error.code == "daily_cap_reached"
-    env.app.state.settings = replace(env.app.state.settings, eval_cap_day=20)
+    env.app.state.settings = env.app.state.settings.model_copy(update={'eval_cap_day': 20})
     r = await env.c.post(f"/v1/sessions/{sid}/runs", json={}, headers=env.h)
     assert r.status_code == 202
     s = env.repo.get_session(env.uid, sid)

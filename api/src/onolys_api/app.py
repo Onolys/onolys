@@ -28,7 +28,8 @@ from onolys_api.audio import AudioTools, FfmpegTools
 from onolys_api.auth.deps import Authenticator
 from onolys_api.auth.idtoken import InvalidToken, TokenVerifier
 from onolys_api.auth.oidc import OidcVerifier
-from onolys_api.config import LOCAL_ENVS, Settings
+from onolys_api.config import Settings
+from onolys_api.constants import LOCAL_ENVS
 from onolys_api.docs import DESCRIPTION, add_error_responses, make_docs_router
 from onolys_api.email.rate import EmailRateLimiter, RateStore
 from onolys_api.email.service import AuthEmailService

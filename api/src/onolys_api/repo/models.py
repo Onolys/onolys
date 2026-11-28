@@ -127,7 +127,7 @@ def error_status_fields(error: "SessionError | None", retry_count: int) -> dict[
     """The status-doc mirror of a session error: `error_code`, `error_kind`, `counted`,
     `retries_left` (retries still allowed when the kind is transient, else 0). One place for
     every writer (advance, fail_stale_session in both repos)."""
-    from onolys_api.config import MAX_SESSION_RETRIES
+    from onolys_api.constants import MAX_SESSION_RETRIES
 
     if error is None:
         return {"error_code": None, "error_kind": None, "retries_left": 0, "counted": None}

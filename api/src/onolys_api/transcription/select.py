@@ -5,12 +5,12 @@ over any language on the entry. Never imports a concrete provider.
 """
 
 import os
-from importlib import resources
 from pathlib import Path
 
 import yaml
 from onolys_engine import InputError
 
+from onolys_api.constants import CONFIG_ROOT
 from onolys_api.transcription import SttParams
 
 STT_FILE_NAME = "stt_providers.yaml"
@@ -24,7 +24,7 @@ def locate_config_file(name: str, default_resource: str, package: str) -> Path:
         candidate = Path(routes).parent / name
         if candidate.is_file():
             return candidate
-    return Path(str(resources.files(package).joinpath(default_resource)))
+    return CONFIG_ROOT.joinpath(*package.split(".")[1:], default_resource)
 
 
 def load_stt_config(path: Path | None = None) -> dict:

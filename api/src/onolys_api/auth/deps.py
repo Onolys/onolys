@@ -14,7 +14,8 @@ from onolys_engine import ConfigError
 from onolys_api import logs
 from onolys_api.auth.idtoken import EmailNotVerified, IdTokenVerifier, InvalidToken, TokenVerifier
 from onolys_api.auth.keys import parse_key, secret_matches
-from onolys_api.config import LOCAL_ENVS, Settings
+from onolys_api.config import Settings
+from onolys_api.constants import LOCAL_ENVS
 from onolys_api.errors import ApiError
 from onolys_api.repo.base import Repo
 
