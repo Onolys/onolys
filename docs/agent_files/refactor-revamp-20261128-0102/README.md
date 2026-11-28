@@ -14,6 +14,7 @@ Design stage. PRDs reviewed, over-engineering audit applied (the 4 former open i
 | [audit-overengineering-2026-11-28.md](audit-overengineering-2026-11-28.md) | Rule 17 audit: 11 code findings + per-PRD findings, owners, owner-resolved former-open list; applied to PRDs 02-10 |
 | [brainstorm.md](brainstorm.md) | Agreed rules (1-16) + changes; snapshot of the Claude doc, 2026-11-28 |
 | [owner-follow-ups.md](owner-follow-ups.md) | Things only the owner can do (committed copy; the original is untracked in the primary checkout) |
+| [follow-ups.md](follow-ups.md) | Work deferred out of the revamp (Jev, per-volley/per-global calls, units, docs freeze, eval); separate PRs later |
 | [00-rules-file/PRD.md](00-rules-file/PRD.md) | Rules 1-16 into `docs/rules/coding-rules.md` (copied per repo); `design-rules.md` moves beside it; `AGENTS.md` + one-line `CLAUDE.md` point at both; no new CI |
 | [01-legacy-purge/PRD.md](01-legacy-purge/PRD.md) | Delete migration/guard tests, compat code, spec ids, dead staging fallbacks, ~20 CI-guard tests, eval pre-matrix readers; no Terraform/cloud change |
 | [spikes/PRD.md](spikes/PRD.md) | Phase 0 (after 01, before 02): 5 spikes (Auth emulator under vitest; Admin SDK + emulator tokens; uv git-subdir deps; firebase-tools `--config`; api CI job merge); one combined report (done 2026-11-28; decisions D-A..D-E below) |

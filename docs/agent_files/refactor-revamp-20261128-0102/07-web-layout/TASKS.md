@@ -15,8 +15,8 @@ Source of truth: /root/projects/onolys/onolys/.worktrees/refactor/revamp/docs/ag
 | 4 | Test config, `tests/helpers`, `tests/{app,api}` moves, tooling/harness deletions (T3) | 3 | done |
 | 5 | `tests/features/*` moves (T4) | 4 | done |
 | 6 | `tests/flows/` move (T5) | 5 | done |
-| 7 | `e2e_review` into `tests/e2e`, CI/script/lint repoints, `@smoke` tag (T6) | 6 | in-progress |
-| 8 | `constants.ts` / `ROUTES` sweep, READMEs, final acceptance (T7) | 7 | todo |
+| 7 | `e2e_review` into `tests/e2e`, CI/script/lint repoints, `@smoke` tag (T6) | 6 | done |
+| 8 | `constants.ts` / `ROUTES` sweep, READMEs, final acceptance (T7) | 7 | done |
 
 ## Task 1 — Baseline: test counts
 What it is / what it means: Evidence for "no test lost". PRD Migration T0. No pixel baseline: [RESOLVED 2026-11-28: owner rule 17], a pure move is gated by typecheck, test count and e2e smoke.
