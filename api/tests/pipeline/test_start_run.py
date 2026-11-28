@@ -12,7 +12,10 @@ from concurrent.futures import ThreadPoolExecutor
 import pytest
 from helpers.auth import emulator_token
 from starlette.testclient import TestClient
-from test_first_run import (
+
+from onolys_api.pipeline.start import maybe_start_first_run
+from onolys_api.usage import limits as caps
+from pipeline.test_first_run import (
     RecordingQueue,
     make_client,
     mk_settings,
@@ -22,9 +25,6 @@ from test_first_run import (
     set_flags,
     user_counters,
 )
-
-from onolys_api.jobs.first_run import maybe_start_first_run
-from onolys_api.usage import limits as caps
 
 pytestmark = pytest.mark.unit
 READY = {"transcript_ready": True, "speaker_confirmed": True, "clinician_speaker": "S1"}

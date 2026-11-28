@@ -12,7 +12,7 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
-from test_first_run import (
+from pipeline.test_first_run import (
     new_session,
     repo,  # noqa: F401  (fixture)
     set_flags,

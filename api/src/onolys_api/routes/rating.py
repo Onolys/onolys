@@ -18,7 +18,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from onolys_api.auth.deps import AuthUser, current_user
 from onolys_api.data.models import RatingDoc, RatingDraftDoc
 from onolys_api.errors import ApiError, ErrorDetail, ErrorResponse
-from onolys_api.jobs.first_run import maybe_start_first_run
+from onolys_api.pipeline.start import maybe_start_first_run
 from onolys_api.rating import SCHEMA_VERSION, Issue, has_content, validate_rating
 from onolys_api.repo.base import NotFoundError
 from onolys_api.routes.ids import ResourceId

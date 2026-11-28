@@ -35,11 +35,11 @@ from onolys_api.docs import DESCRIPTION, add_error_responses, make_docs_router
 from onolys_api.email.service import AuthEmailService, make_reset_email_handler
 from onolys_api.errors import ApiError, ErrorDetail, ErrorResponse, error_body
 from onolys_api.factory import build_blobs, build_repo
-from onolys_api.jobs.first_run import maybe_start_first_run
 from onolys_api.jobs.interview_sweep import make_interview_sweep_handler
 from onolys_api.logs import bind, reset
 from onolys_api.pipeline.presets import PresetResolver
 from onolys_api.pipeline.run import make_run_handler
+from onolys_api.pipeline.start import maybe_start_first_run
 from onolys_api.rating import load_schema as load_rating_schema
 from onolys_api.repo.base import Repo
 from onolys_api.routes import api_key as api_key_routes

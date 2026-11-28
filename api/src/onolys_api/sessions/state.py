@@ -5,8 +5,8 @@ through it, and it writes `sessions/{sid}` and `session_status/{sid}` in ONE rep
 (`Repo.transition_session`): the read, the allowed-source check and the write are atomic, so a
 concurrent cancel/delete mark cannot be overwritten. The status document carries no text.
 
-The first-run gate and `POST /runs` still use their own repo transactions (`start_first_run`,
-`start_run`) because they also reserve usage.
+The first-run gate and manual starts use pipeline reservation transactions because they
+also reserve usage.
 """
 
 from collections.abc import Callable, Mapping

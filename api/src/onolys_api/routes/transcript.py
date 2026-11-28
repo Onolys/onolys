@@ -8,8 +8,8 @@ from starlette.concurrency import run_in_threadpool
 
 from onolys_api.auth.deps import AuthUser, current_user
 from onolys_api.errors import ApiError, ErrorResponse
-from onolys_api.jobs.first_run import maybe_start_first_run
 from onolys_api.pipeline.engine import validate_coded_input
+from onolys_api.pipeline.start import maybe_start_first_run
 from onolys_api.repo.base import NotFoundError
 from onolys_api.routes.ids import ResourceId
 from onolys_api.sessions.creation import CreateSessionResponse, SessionRef

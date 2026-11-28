@@ -7,9 +7,7 @@ import uuid
 
 import pytest
 from helpers.auth import emulator_token
-from sessions.test_cancel_session import SEVEN
-from starlette.testclient import TestClient
-from test_first_run import (
+from pipeline.test_first_run import (
     RecordingQueue,
     make_client,
     mk_settings,
@@ -17,8 +15,10 @@ from test_first_run import (
     repo,  # noqa: F401  (fixture)
     user_counters,
 )
+from pipeline.test_start_run import READY
+from sessions.test_cancel_session import SEVEN
+from starlette.testclient import TestClient
 from test_isolation import CARD
-from test_start_run import READY
 
 from onolys_api.usage import limits as caps
 

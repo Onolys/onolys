@@ -7,7 +7,7 @@ import uuid
 from datetime import UTC, datetime
 
 import pytest
-from test_first_run import (
+from pipeline.test_first_run import (
     RecordingQueue,
     mk_settings,
     new_session,
@@ -16,7 +16,7 @@ from test_first_run import (
     user_counters,
 )
 
-from onolys_api.jobs.first_run import maybe_start_first_run
+from onolys_api.pipeline.start import maybe_start_first_run
 from onolys_api.repo.base import NotFoundError
 from onolys_api.usage import limits as caps
 from onolys_api.usage.charge import release_once

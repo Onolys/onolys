@@ -13,7 +13,19 @@ from helpers.auth import emulator_token
 from starlette.testclient import TestClient
 from tasks.test_worker import SID, UID, runner_with
 from tasks.test_worker import repo as worker_repo  # noqa: F401  (fixture)
-from test_first_run import (
+
+from onolys_api import constants
+from onolys_api.config import Settings
+from onolys_api.constants import MAX_SESSION_RETRIES
+from onolys_api.data.models import SessionError
+from onolys_api.data.paths import original_key, staging_key
+from onolys_api.pipeline.presets import PresetResolver
+from onolys_api.pipeline.start import retry_session
+from onolys_api.sessions.state import TRANSITIONS, advance
+from onolys_api.tasks.errors import RetryableError, kind_for_code
+from onolys_api.tasks.queue import TaskPayload, task_name
+from onolys_api.usage import limits as caps
+from pipeline.test_first_run import (
     RecordingQueue,
     make_client,
     mk_settings,
@@ -22,17 +34,7 @@ from test_first_run import (
     repo,  # noqa: F401  (fixture)
     user_counters,
 )
-from test_start_run import READY
-
-from onolys_api import constants
-from onolys_api.config import Settings
-from onolys_api.constants import MAX_SESSION_RETRIES
-from onolys_api.data.models import SessionError
-from onolys_api.data.paths import staging_key
-from onolys_api.sessions.state import TRANSITIONS, advance
-from onolys_api.tasks.errors import RetryableError, kind_for_code
-from onolys_api.tasks.queue import TaskPayload, task_name
-from onolys_api.usage import limits as caps
+from pipeline.test_start_run import READY
 
 pytestmark = pytest.mark.unit
 TRANSIENT = "upstream_unavailable"
@@ -357,3 +359,20 @@ def test_silent_worker_retry_does_not_touch_retry_count(worker_repo):  # noqa: F
     runner_with(worker_repo, boom).handle(p, retry_count=0)
     runner_with(worker_repo, boom).handle(p, retry_count=1)
     assert worker_repo.get_session(UID, SID).retry_count == 0
+
+
+@pytest.mark.parametrize("upload_metadata", [False, True])
+def test_validate_retry_uses_existing_original_after_staging_is_gone(repo, upload_metadata):  # noqa: F811
+    uid, queue, settings = _uid(), RecordingQueue(), mk_settings()
+    sid = _validate_session(repo, uid, staged=False)
+    if not upload_metadata:
+        repo.update_session(uid, sid, {"upload": None})
+    repo._blobs.put_bytes(original_key(uid, sid, "mp3"), b"original")
+    assert retry_session(
+        repo, repo._blobs, queue, settings, PresetResolver(settings), uid, sid, "direct-retry",
+    ) == ("validating", None)
+    session = repo.get_session(uid, sid)
+    assert session.state == "validating" and session.retry_count == 1
+    assert [(task.kind, task.retry, task.request_id) for task in queue.calls] == [
+        ("validate", 1, "direct-retry"),
+    ]

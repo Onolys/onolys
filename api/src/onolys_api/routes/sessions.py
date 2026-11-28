@@ -6,36 +6,22 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Header, Query, Request, Response
 from pydantic import BaseModel, Field
 
-from onolys_api import constants, logs
-from onolys_api.audio.rules import CANONICAL_TYPES
 from onolys_api.auth.deps import AuthUser, current_user
 from onolys_api.client_info import client_info
-from onolys_api.constants import MAX_KEY_LEN, STATE_PROGRESS
+from onolys_api.constants import MAX_KEY_LEN
 from onolys_api.data.models import (
     FailureKind,
     SessionCancel,
     SessionDoc,
-    SessionError,
     SessionState,
-    retry_allowed,
 )
-from onolys_api.data.paths import original_key, staging_key
-from onolys_api.errors import ApiError, ErrorResponse
-from onolys_api.repo.base import NotFoundError
+from onolys_api.errors import ErrorResponse
+from onolys_api.pipeline import start as pipeline_start
 from onolys_api.routes.ids import ResourceId
-from onolys_api.routes.runs import RunRequest, begin_run
 from onolys_api.sessions import creation as session_creation
 from onolys_api.sessions import lifecycle as session_lifecycle
 from onolys_api.sessions.creation import CreateSessionRequest, CreateSessionResponse, SessionRef
 from onolys_api.sessions.deletion import request_delete
-from onolys_api.sessions.state import (
-    advance,
-    check_transition,
-    has_final_report,
-    invalid_state,
-)
-from onolys_api.tasks.errors import kind_for_code
-from onolys_api.tasks.queue import TaskPayload
 
 ERRORS = {"default": {"model": ErrorResponse, "description": "Error"}}
 router = APIRouter(prefix="/sessions", tags=["sessions"], responses=ERRORS)
@@ -270,10 +256,6 @@ class RetryStarted(BaseModel):
     run_id: str | None = Field(None, description="The new run, when the failed step was `run`")
 
 
-# the step that failed -> the state it re-enters (`run` goes through `begin_run`)
-RETRY_STATE = {"validate": "validating", "transcribe": "transcribing"}
-
-
 @router.post(
     "/{id}/retry",
     operation_id="retrySession",
@@ -291,55 +273,12 @@ RETRY_STATE = {"validate": "validating", "transcribe": "transcribing"}
     ),
 )
 def retry_session(id: ResourceId, request: Request, user: User) -> RetryStarted:
-    repo, blobs, uid = request.app.state.repo, request.app.state.blobs, user.uid
-    rid = getattr(request.state, "request_id", None)
-    s = repo.get_session(uid, id)
-    if s.state == "deleting":
-        raise NotFoundError()
-    cap = constants.MAX_SESSION_RETRIES  # the same constant `retries_left` reads
-    step = s.error.step if s.error else None
-    if (
-        step not in ("run", *RETRY_STATE)
-        or not retry_allowed(s.model_dump(), cap, step)
-        or has_final_report(repo, uid, id, s.state)
-    ):
-        raise invalid_state()
-    if step == "run":
-        started = begin_run(request, user, id, RunRequest(), retry_max=cap)
-        return RetryStarted(session=SessionRef(id=id, status="running"), run_id=started.run_id)
-    to = RETRY_STATE[step]
-    check_transition(s.state, to)
-    if step == "validate" and not _upload_still_there(blobs, uid, id, s):
-        raise invalid_state()
-    if not repo.retry_step(uid, id, step, to, cap, STATE_PROGRESS[to]):
-        raise invalid_state()  # lost a race: another retry won, or the session moved on
-    # the stored count (this retry's own increment), not the pre-read: a stale read would repeat
-    # an earlier task name and Cloud Tasks would drop the retry
-    retries = max(s.retry_count + 1, repo.get_session(uid, id).retry_count)
-    try:
-        queue = getattr(request.app.state, "queue", None)
-        if queue is None:
-            raise RuntimeError("no queue")
-        queue.enqueue(TaskPayload(kind=step, uid=uid, sid=id, request_id=rid, retry=retries))  # type: ignore[arg-type]
-    except Exception as e:
-        logs.failed("step_failed", session_id=id, step=step, error_code="upstream_unavailable",
-                    exc_class=type(e).__name__, request_id=rid)  # fmt: skip
-        advance(
-            repo, uid, id, to="failed", step=step,
-            error=SessionError(
-                code="upstream_unavailable", step=step, kind=kind_for_code("upstream_unavailable")
-            ),
-        )  # fmt: skip
-        raise ApiError.of(503, "upstream_unavailable", "Could not start the retry.") from None
-    return RetryStarted(session=SessionRef(id=id, status=to))  # type: ignore[arg-type]
-
-
-def _upload_still_there(blobs, uid: str, sid: str, s: SessionDoc) -> bool:
-    """`validate` reads the staged copy (or an original an earlier attempt already moved); the
-    bucket deletes staged objects after a day."""
-    if any(blobs.exists(original_key(uid, sid, fmt)) for fmt in CANONICAL_TYPES):
-        return True
-    return s.upload is not None and blobs.exists(staging_key(uid, sid, s.upload.upload_id))
+    status, run_id = pipeline_start.retry_session(
+        request.app.state.repo, request.app.state.blobs, getattr(request.app.state, "queue", None),
+        request.app.state.settings, request.app.state.presets, user.uid, id,
+        getattr(request.state, "request_id", None),
+    )
+    return RetryStarted(session=SessionRef(id=id, status=status), run_id=run_id)
 
 
 class CancelResult(BaseModel):

@@ -3,21 +3,23 @@
 # ruff: noqa: F811
 
 import sys
-from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
-from test_first_run import (
+
+from onolys_api import constants as c
+from onolys_api.data import paths
+from onolys_api.errors import ApiError
+from onolys_api.pipeline.presets import PresetResolver
+from onolys_api.pipeline.start import RunRequest, create_run
+from pipeline.test_first_run import (
     RecordingQueue,
     make_client,
     mk_settings,
     new_session,
     repo,  # noqa: F401  (fixture)
 )
-from test_start_run import READY
-
-from onolys_api.errors import ApiError
-from onolys_api.routes.runs import RunRequest, create_run
+from pipeline.test_start_run import READY
 
 pytestmark = pytest.mark.unit
 UID = "u-create-run"
@@ -39,39 +41,49 @@ def setup(repo, state="awaiting_input", **kw):
 def test_report_ready_refused_and_ready_session_starts(repo):
     app, q, sid = setup(repo, "report_ready")
     with pytest.raises(ApiError):
-        create_run(app, UID, sid, RunRequest())
+        create_run(
+            repo, q, app.state.settings, app.state.presets, UID, sid, RunRequest(),
+        )
     app, q, sid = setup(repo)
-    out = create_run(app, UID, sid, RunRequest())
+    out = create_run(
+        repo, q, app.state.settings, app.state.presets, UID, sid, RunRequest(),
+    )
     assert repo.get_run(UID, sid, out.run_id).status == "pending"
 
 
 def test_caller_run_id_and_deps_outside_a_request(repo):
-    app, q, sid = setup(repo)
-    deps = SimpleNamespace(state=app.state)
-    out = create_run(deps, UID, sid, RunRequest(), run_id="det1")
+    settings, q = mk_settings(), RecordingQueue()
+    sid = new_session(repo, UID, state="awaiting_input", ready=True, **READY)
+    out = create_run(
+        repo, q, settings, PresetResolver(settings),
+        UID, sid, RunRequest(), run_id="det1", request_id="direct-request",
+    )
     assert out.run_id == "det1" and repo.get_run(UID, sid, "det1").run_id == "det1"
+    assert q.runs[0].request_id == "direct-request"
 
 
 def raw_run(repo, sid, run_id) -> dict:
-    """The stored run document as written (fake or emulator), not the parsed model."""
-    return repo._run_ref(UID, sid, run_id).get().to_dict()
+    """The stored run document as written, before model parsing."""
+    return repo._client.document(paths.child(sid, c.RUNS_COLLECTION, run_id)).get().to_dict()
 
 
 def test_prod_run_doc_has_no_eval_key(repo):  # no `eval: null` on prod runs
     app, q, sid = setup(repo)
-    out = create_run(app, UID, sid, RunRequest())
+    out = create_run(
+        repo, q, app.state.settings, app.state.presets, UID, sid, RunRequest(),
+    )
     assert "eval" not in raw_run(repo, sid, out.run_id)
 
 
 def test_first_run_doc_has_no_eval_key(repo):
-    from test_first_run import set_flags
+    from pipeline.test_first_run import set_flags
 
     uid = f"u-first-{uuid4().hex}"
     sid = new_session(repo, uid, state="awaiting_input", ready=True)
     set_flags(repo, uid, sid, speaker_confirmed=True, clinician_speaker="S1", rating_submitted=True)
-    from onolys_api.jobs.first_run import maybe_start_first_run
+    from onolys_api.pipeline.start import maybe_start_first_run
 
     maybe_start_first_run(repo, RecordingQueue(), uid, sid, mk_settings())
     (run,) = repo.list_runs(uid, sid)
-    d = repo._run_ref(uid, sid, run.run_id).get().to_dict()
+    d = repo._client.document(paths.child(sid, c.RUNS_COLLECTION, run.run_id)).get().to_dict()
     assert "eval" not in d
