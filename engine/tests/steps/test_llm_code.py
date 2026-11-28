@@ -8,18 +8,16 @@ from helpers.builders import role_turns, turn
 from helpers.demo import DEMO, demo_folder, make_state, user_json
 from pydantic import ValidationError
 
-from onolys_engine.constants import EVALUATIONS_DIR
 from onolys_engine.errors import StepFailed
 from onolys_engine.llm import FixtureClient, LLMBadOutput, MetricsCollector
-from onolys_engine.models.volley import Volley
-from onolys_engine.protocol import load_protocol
+from onolys_engine.models.volley import RoleTurn, Volley
 from onolys_engine.steps.llm_code import code_batches, make_response_model
 from onolys_engine.steps.segment import build_volleys
 
 pytestmark = pytest.mark.unit
 
 TEXT = "First thing here. Second thing here."
-ARGS = dict(prompt="prompts/code.md", fewshot="fewshot/code.json", batch=25, max_drop_rate=0.20)
+ARGS = dict(prompt="prompts/code.md", fewshot="fewshot/code.json", batch=25, context_turns=6, max_drop_rate=0.20)
 
 
 def utt(quote, code="a", rationale="r"):
@@ -28,8 +26,7 @@ def utt(quote, code="a", rationale="r"):
 
 def volleys(n):
     return [
-        Volley(f"v{i + 1}", [turn(f"t{i}", text=TEXT, start_ms=i * 1000, end_ms=i * 1000 + 500)],
-               {"client_turns": ["client said something"]})
+        Volley(f"v{i + 1}", [turn(f"t{i}", text=TEXT, start_ms=i * 1000, end_ms=i * 1000 + 500)])
         for i in range(n)
     ]
 
@@ -37,7 +34,7 @@ def volleys(n):
 def good(req, per_volley=None):
     """A valid reply for every volley in the request: one utterance each."""
     per = per_volley or (lambda vid: [utt("First thing here.")])
-    ids = [v["volley_id"] for v in user_json(req)["volleys"]]
+    ids = list(dict.fromkeys(t["volley_id"] for t in user_json(req)["turns"] if "volley_id" in t))
     return req.response_model.model_validate(
         {"volleys": [{"volley_id": vid, "utterances": per(vid)} for vid in ids]}
     )
@@ -65,11 +62,12 @@ async def run(tmp_path, llm, vs, *, folder=None, protocol=DEMO, **over):
         metrics=over.pop("metrics", None), deadline=over.pop("deadline", None),
     )
     state.volleys = vs
+    state.turns = over.pop("turns", [RoleTurn(t, "subject") for v in vs for t in v.turns])
     return await code_batches(state, **{**ARGS, **over})
 
 
 def batch_sizes(llm):
-    return [len(user_json(r)["volleys"]) for r in llm.received]
+    return [len({t["volley_id"] for t in user_json(r)["turns"] if "volley_id" in t}) for r in llm.received]
 
 
 async def test_request_shape_route_and_no_sampling_params(tmp_path):
@@ -142,6 +140,7 @@ async def test_second_batch_not_started_before_first_returns(tmp_path):
 async def test_marks_the_cache_warm_after_the_first_batch(tmp_path):
     state = make_state(demo_folder(tmp_path), llm=client(lambda req, n: good(req)))
     state.volleys = volleys(2)
+    state.turns = [RoleTurn(t, "subject") for v in state.volleys for t in v.turns]
     state.ctx.warmed = asyncio.Event()
     await code_batches(state, **{**ARGS, "batch": 1})
     assert state.ctx.warmed.is_set()
@@ -179,7 +178,7 @@ async def test_single_volley_bad_output_is_retried_once_then_fails(tmp_path):
 
 async def test_drop_at_20_percent_is_kept_with_a_warning(tmp_path):
     text = "One aaa. Two bbb. Three ccc. Four ddd. Five eee."
-    v = Volley("v1", [turn("t1", text=text)], {})
+    v = Volley("v1", [turn("t1", text=text)])
     quotes = ["One aaa.", "Two bbb.", "Three ccc.", "Four ddd.", "not in the transcript"]
     llm = client(lambda req, n: good(req, lambda vid: [utt(q) for q in quotes]))
     state = await run(tmp_path, llm, [v])
@@ -197,6 +196,7 @@ async def test_drop_over_20_percent_retries_once_then_ok(tmp_path):
     llm = client(handler)
     state = await run(tmp_path, llm, volleys(1))
     assert len(llm.received) == 2 and state.warnings == []  # warnings of the accepted attempt only
+    assert user_json(llm.received[0]) == user_json(llm.received[1])
     assert len(state.instances) == 1
 
 
@@ -208,7 +208,7 @@ async def test_drop_over_20_percent_twice_fails(tmp_path):
 
 
 async def test_located_offsets_text_and_uncoded_evidence(tmp_path):
-    v = Volley("v1", [turn("t9", text="Alpha beta gamma. Delta epsilon zeta.", start_ms=10, end_ms=20)], {})
+    v = Volley("v1", [turn("t9", text="Alpha beta gamma. Delta epsilon zeta.", start_ms=10, end_ms=20)])
     llm = client(lambda req, n: good(req, lambda vid: [
         utt("Alpha beta gamma.", "a"), utt("delta  EPSILON zeta.", None)]))
     state = await run(tmp_path, llm, [v])
@@ -224,7 +224,7 @@ async def test_located_offsets_text_and_uncoded_evidence(tmp_path):
 
 
 async def test_overlapping_quotes_are_dropped_and_fail_the_run_past_the_rate(tmp_path):
-    v = Volley("v1", [turn("t9", text="Alpha beta gamma. Delta epsilon zeta.")], {})
+    v = Volley("v1", [turn("t9", text="Alpha beta gamma. Delta epsilon zeta.")])
     llm = client(lambda req, n: good(req, lambda vid: [
         utt("Alpha beta gamma.", "a"), utt("alpha  BETA gamma.", "b"),
         utt("Delta epsilon zeta.", None), utt("Alpha beta gamma. Delta", "c")]))
@@ -233,14 +233,14 @@ async def test_overlapping_quotes_are_dropped_and_fail_the_run_past_the_rate(tmp
 
 
 async def test_quote_never_crosses_a_turn_boundary(tmp_path):
-    v = Volley("v1", [turn("t1", text="Alpha beta gamma."), turn("t2", text="Delta epsilon zeta.")], {})
+    v = Volley("v1", [turn("t1", text="Alpha beta gamma."), turn("t2", text="Delta epsilon zeta.")])
     llm = client(lambda req, n: good(req, lambda vid: [utt("Alpha beta gamma. Delta epsilon zeta.")]))
     with pytest.raises(StepFailed):
         await run(tmp_path, llm, [v])
 
 
 async def test_second_turn_quote_is_located_in_its_own_turn(tmp_path):
-    v = Volley("v1", [turn("t1", text="Alpha beta gamma."), turn("t2", text="Delta epsilon zeta.")], {})
+    v = Volley("v1", [turn("t1", text="Alpha beta gamma."), turn("t2", text="Delta epsilon zeta.")])
     llm = client(lambda req, n: good(req, lambda vid: [utt("Alpha beta gamma."), utt("Delta epsilon zeta.", "b")]))
     state = await run(tmp_path, llm, [v])
     assert [(i.turn_id, i.start, i.end) for i in state.instances] == [("t1", 0, 17), ("t2", 0, 19)]
@@ -274,7 +274,7 @@ async def test_incomplete_volley_coverage_fails_the_run(tmp_path, ids):
 
 async def test_incomplete_coverage_recovers_via_halving(tmp_path):
     def handler(req, n):
-        return resp(req, [] if n == 1 else [v["volley_id"] for v in user_json(req)["volleys"]])
+        return resp(req, [] if n == 1 else list(dict.fromkeys(t["volley_id"] for t in user_json(req)["turns"] if "volley_id" in t)))
 
     llm = client(handler)
     state = await run(tmp_path, llm, volleys(2))
@@ -293,42 +293,55 @@ async def test_an_explicit_empty_utterance_list_is_valid(tmp_path):
 
 
 def context_volleys(spec):
-    return build_volleys(role_turns(spec), 3, 6, ["question"])
+    turns = role_turns(spec)
+    vs = build_volleys(turns, 3, 6, ["question"])
+    return vs, turns
 
 
-@pytest.mark.parametrize("client_texts,expected", [
-    ([f"client reply number {i}" for i in range(6)], [f"client reply number {i}" for i in range(2, 6)]),
-    (["old " * 70, "middle " * 80, "recent " * 71], ["recent " * 71]),
-    (["旧" * 160, "新" * 150], ["新" * 150]),
-])
-async def test_client_context_is_bounded_text_without_ids(tmp_path, client_texts, expected):
-    vs = context_volleys([*(("B", t) for t in client_texts), ("A", TEXT)])
-    llm = client(lambda req, n: good(req))
-    await run(tmp_path, llm, vs)
-    rendered = user_json(llm.received[0])["volleys"][0]
-    assert rendered["context_before"] == {"client_turns": expected, "previous_clinician_volley": None}
-    assert "private-id" not in json.dumps(rendered["context_before"])
-    prefixes = [m.content for m in llm.received[0].messages if m.cache]
-    assert all(t not in p for t in expected for p in prefixes)
+@pytest.mark.parametrize("prefix_count", [0, 2, 8])
+async def test_batch_context_and_turns_are_ordered_uncapped_and_have_no_turn_ids(tmp_path, prefix_count):
+    spec = [("A" if i % 2 else "B", f"Earlier {i} " + "long " * 180) for i in range(prefix_count)]
+    spec += [("A", "A question?"), ("B", "yes"), ("A", TEXT), ("B", "yeah"),
+             ("A", "More evidence."), ("B", "Excluded trailing reply.")]
+    turns = role_turns(spec)
+    vs = build_volleys(turns, 3, 6, ["question"])
+    llm = client(lambda req, n: good(req, lambda vid: []))
+    await run(tmp_path, llm, vs, batch=1, turns=turns)
+    payload = user_json(llm.received[-1])
+    assert payload == {
+        "context": [{"speaker": "clinician" if t.role == "subject" else "client", "text": t.turn.text}
+                    for t in turns[max(0, prefix_count - 4):prefix_count + 2]],
+        "turns": [{"speaker": "clinician", "text": TEXT, "volley_id": vs[-1].id},
+                  {"speaker": "client", "text": "yeah"},
+                  {"speaker": "clinician", "text": "More evidence.", "volley_id": vs[-1].id}],
+    }
+    assert all("long " * 180 in t["text"] for t in payload["context"] if t["text"].startswith("Earlier"))
 
 
-async def test_previous_volley_crosses_batches_and_batches_stay_disjoint(tmp_path):
-    previous = " ".join(f"word{i}" for i in range(125))
-    vs = context_volleys([("A", previous), ("B", "yeah"), ("A", "Last statement?"),
-                          ("B", "sure"), ("A", TEXT)])
-    llm = client(lambda req, n: good(req, lambda vid: [utt(
-        user_json(req)["volleys"][0]["clinician_turns"][0]["text"])]))
-    await run(tmp_path, llm, vs, batch=1)
-    assert len(llm.received) == 2
-    context = user_json(llm.received[1])["volleys"][0]["context_before"]
-    expected = " ".join((previous + " Last statement?").split()[-100:])
-    assert context == {"client_turns": ["yeah", "sure"], "previous_clinician_volley": expected}
-    first = [m.content for m in llm.received[0].messages if m.cache]
-    second = [m.content for m in llm.received[1].messages if m.cache]
-    assert first == second  # byte-identical prefixes, so the cache is shared
-    ids = [{t["turn_id"] for v in user_json(r)["volleys"] for t in v["clinician_turns"]}
-           for r in llm.received]
-    assert ids[0].isdisjoint(ids[1])
+async def test_context_uses_only_selected_span_and_halves_get_their_own_context(tmp_path):
+    from onolys_engine.models.result import CodedSpan
+    from onolys_engine.steps.prepare import select_span
+
+    spec = [("B", "Outside selected span."), ("A", "Outside clinician?")]
+    spec += [("B", "Selected first client."), ("A", "Selected question?"),
+             ("B", "yes"), ("A", TEXT), ("B", "Outside end.")]
+    turns = role_turns(spec)
+    state = make_state(demo_folder(tmp_path))
+    state.turns = turns
+    state.transcript = state.transcript.model_copy(update={"turns": [rt.turn for rt in turns]})
+    state.request = state.request.model_copy(update={"coded_span": CodedSpan(start_turn=2, end_turn=6)})
+    state = select_span(state)
+    vs = build_volleys(state.turns, 3, 6, ["question"])
+    llm = client(lambda req, n: LLMBadOutput("halve") if n == 1 else good(req, lambda vid: []))
+    await run(tmp_path, llm, vs, turns=state.turns, context_turns=6)
+    assert batch_sizes(llm) == [2, 1, 1]
+    assert user_json(llm.received[1])["context"] == [{"speaker": "client", "text": "Selected first client."}]
+    assert user_json(llm.received[2])["context"] == [
+        {"speaker": "client", "text": "Selected first client."},
+        {"speaker": "clinician", "text": "Selected question?"},
+        {"speaker": "client", "text": "yes"},
+    ]
+    assert all("Outside" not in json.dumps(user_json(r)) for r in llm.received)
 
 
 @pytest.mark.parametrize("source", ["client", "clinician"])
@@ -336,9 +349,9 @@ async def test_context_only_quote_is_dropped_without_a_retry(tmp_path, source):
     text = "Permission was already granted."
     spec = [("B", text), ("A", TEXT)] if source == "client" else [
         ("A", text + "?"), ("B", "yes"), ("A", TEXT)]
-    vs = context_volleys(spec)
+    vs, turns = context_volleys(spec)
     llm = client(lambda req, n: good(req, lambda vid: [utt(text)] if vid == vs[-1].id else []))
-    state = await run(tmp_path, llm, vs, batch=1)
+    state = await run(tmp_path, llm, vs, turns=turns, batch=1)
     assert len(llm.received) == len(vs)
     assert state.instances == [] and [w.code for w in state.warnings] == ["context_quote"]
 
@@ -347,11 +360,11 @@ async def test_context_only_quote_is_dropped_without_a_retry(tmp_path, source):
 async def test_context_quote_requires_absence_from_the_actual_batch(tmp_path, batch, expected):
     previous = "Permission was already granted."
     current = ["One aaa.", "Two bbb.", "Three ccc.", "Four ddd."]
-    vs = context_volleys([("A", previous), ("B", "A substantive client response."),
+    vs, turns = context_volleys([("A", previous), ("B", "A substantive client response."),
                           ("A", " ".join(current))])
     llm = client(lambda req, n: good(req, lambda vid: [
         *(utt(t) for t in current), utt(previous)] if vid == vs[-1].id else []))
-    state = await run(tmp_path, llm, vs, batch=batch)
+    state = await run(tmp_path, llm, vs, turns=turns, batch=batch)
     assert len(llm.received) == (2 if batch == 1 else 1)
     assert [w.code for w in state.warnings] == [expected]
     assert [i.quote for i in state.instances] == current
@@ -359,26 +372,26 @@ async def test_context_quote_requires_absence_from_the_actual_batch(tmp_path, ba
 
 async def test_same_batch_context_quote_counts_toward_the_retry_rate(tmp_path):
     previous = "Permission was already granted."
-    vs = context_volleys([("A", previous), ("B", "A substantive client response."), ("A", TEXT)])
+    vs, turns = context_volleys([("A", previous), ("B", "A substantive client response."), ("A", TEXT)])
     llm = client(lambda req, n: good(req, lambda vid: [utt(previous)] if vid == vs[-1].id else []))
     with pytest.raises(StepFailed):
-        await run(tmp_path, llm, vs)
+        await run(tmp_path, llm, vs, turns=turns)
     assert len(llm.received) == 2
 
 
 async def test_current_quote_wins_over_context_but_overlap_still_fails(tmp_path):
-    vs = context_volleys([("B", TEXT), ("A", TEXT)])
+    vs, turns = context_volleys([("B", TEXT), ("A", TEXT)])
     llm = client(lambda req, n: good(req))
-    state = await run(tmp_path, llm, vs)
+    state = await run(tmp_path, llm, vs, turns=turns)
     assert len(llm.received) == 1 and len(state.instances) == 1 and state.warnings == []
     llm = client(lambda req, n: good(req, lambda vid: [utt("First thing here.")] * 2))
     with pytest.raises(StepFailed):
-        await run(tmp_path, llm, vs)
+        await run(tmp_path, llm, vs, turns=turns)
     assert len(llm.received) == 2
 
 
 async def test_context_quotes_do_not_dilute_actual_quote_misses(tmp_path):
-    vs = context_volleys([("B", "A context sentence."), ("A", TEXT)])
+    vs, turns = context_volleys([("B", "A context sentence."), ("A", TEXT)])
 
     def handler(req, n):
         if n == 1:
@@ -387,13 +400,13 @@ async def test_context_quotes_do_not_dilute_actual_quote_misses(tmp_path):
         return good(req)
 
     llm = client(handler)
-    state = await run(tmp_path, llm, vs)
+    state = await run(tmp_path, llm, vs, turns=turns)
     assert len(llm.received) == 2 and len(state.instances) == 1 and state.warnings == []
 
 
 async def test_other_volleys_quote_without_own_context_is_a_real_miss(tmp_path):
     vs = volleys(2)
-    vs[0] = Volley("v1", [turn("t0", text="Different current evidence.")], {})
+    vs[0] = Volley("v1", [turn("t0", text="Different current evidence.")])
     llm = client(lambda req, n: good(req))
     with pytest.raises(StepFailed):
         await run(tmp_path, llm, vs)
@@ -413,8 +426,7 @@ async def test_coverage_gap_threshold_no_retry_and_uncoded_is_located(tmp_path):
 
 
 async def test_coverage_uses_only_the_accepted_attempt_and_all_clinician_turns(tmp_path):
-    v = Volley("v1", [turn("t1", text="one two"), turn("t2", text="three " * 38)],
-               {"client_turns": ["client " * 100]})
+    v = Volley("v1", [turn("t1", text="one two"), turn("t2", text="three " * 38)])
     llm = client(lambda req, n: good(req, lambda vid: [utt("one two"), utt("invented text")] if n == 1 else []))
     state = await run(tmp_path, llm, [v])
     assert len(llm.received) == 2 and state.instances == []
@@ -430,9 +442,9 @@ async def test_no_volleys_means_no_calls_and_zero_coverage(tmp_path):
 
 
 async def test_context_only_gap_stays_info_without_retry(tmp_path):
-    v = Volley("v1", [turn("t1", text="word " * 40)], {"client_turns": ["A context sentence."]})
+    vs, turns = context_volleys([("B", "A context sentence."), ("A", "word " * 40)])
     llm = client(lambda req, n: good(req, lambda vid: [utt("A context sentence.")]))
-    state = await run(tmp_path, llm, [v])
+    state = await run(tmp_path, llm, vs, turns=turns)
     assert len(llm.received) == 1
     assert [(w.code, w.severity) for w in state.warnings] == [
         ("context_quote", "warning"), ("coverage_gap", "info")]
@@ -455,20 +467,35 @@ async def test_rationale_at_the_limit_is_untouched(tmp_path):
     assert not [w for w in state.warnings if w.code == "text_truncated"]
 
 
-def test_miti_prompt_renders_codes_examples_and_fewshot_context():
-    folder = EVALUATIONS_DIR / "miti"
-    protocol = load_protocol("miti-4.2.1")
-    state = make_state(folder, protocol=protocol, change_goal="g")
-    from onolys_engine.steps.llm_code import _prompt
 
-    prompt = _prompt(state, "prompts/code.md", "fewshot/code.json")
-    first = prompt.prefixes[0]
-    assert "### Example 1" in first and '"volleys"' in first
-    assert "synthetic" not in first  # example markers are not sent to the model
-    for item in protocol.data["items"]:
-        if item["kind"] == "count":
-            assert f"- {item['id']} (" in first
-    assert "cr" in str(prompt.response_model.model_json_schema())
-    examples = json.loads(protocol.data["fewshot"]["fewshot/code.json"])
-    assert all("context_before" in ex["input"] for ex in examples)
-    assert "previous_other_turn" not in protocol.data["fewshot"]["fewshot/code.json"]
+
+def test_batch_edge_reads_the_expected_six_turns_before_the_second_batch():
+    import yaml
+
+    from onolys_engine.constants import EVALUATIONS_DIR
+    from onolys_engine.steps.llm_code import _render_batch
+    from onolys_engine.steps.prepare import mark_roles
+    from onolys_engine.transcript import Transcript
+
+    folder = EVALUATIONS_DIR / "miti" / "fixtures"
+    spec = yaml.safe_load((folder / "expected.yaml").read_text())["fixtures"]["batch_edge"]
+    transcript = Transcript.model_validate(json.loads((folder / spec["transcript"]).read_text()))
+    turns, _ = mark_roles(transcript, {"subject": "A", "other": "B"})
+    vs = build_volleys(turns, 3, 6, ["question"])
+    payload = _render_batch(turns, vs[25:], 6)
+    expected = [rt for rt in turns if rt.turn.id in spec["batch_context_turn_ids"]]
+    assert [rt.turn.id for rt in expected] == spec["batch_context_turn_ids"]
+    assert payload["context"] == [
+        {"speaker": "clinician" if rt.role == "subject" else "client", "text": rt.turn.text}
+        for rt in expected
+    ]
+    assert [t["volley_id"] for t in payload["turns"] if "volley_id" in t] == ["v26", "v27"]
+
+
+async def test_client_speech_within_the_batch_is_read_only(tmp_path):
+    vs, turns = context_volleys([("A", TEXT), ("B", "yeah"), ("A", "Last evidence.")])
+    llm = client(lambda req, n: good(req, lambda vid: [utt("yeah")]))
+    state = await run(tmp_path, llm, vs, turns=turns, context_turns=0)
+    assert user_json(llm.received[0])["context"] == []
+    assert len(llm.received) == 1 and state.instances == []
+    assert [w.code for w in state.warnings] == ["context_quote"]

@@ -29,7 +29,6 @@ def test_facilitative_client_turn_is_preserved_but_not_codable():
     spec = [("A", "one two"), ("B", "mm-hm"), ("A", "three"), ("B", "long reply here"), ("A", "four")]
     vs = vols(spec)
     assert ids(vs) == [["t0", "t2"], ["t4"]]
-    assert vs[1].context_before["client_turns"] == ["mm-hm", "long reply here"]
 
 
 @pytest.mark.parametrize("client,breaks", [
@@ -88,28 +87,11 @@ def test_min_other_words_knob():
     spec = [("A", "one"), ("B", "mm-hm"), ("A", "two"), ("B", "a longer reply here"), ("A", "three")]
     vs = vols(spec, break_on=[])
     assert ids(vs) == [["t0", "t2"], ["t4"]]
-    assert vs[1].context_before["client_turns"] == ["mm-hm", "a longer reply here"]
 
 
 def test_consecutive_subject_turns_stay_one_volley():
     vs = vols([("A", "a"), ("A", "b"), ("B", "c")], break_on=[])
     assert len(vs) == 1 and len(vs[0].turns) == 2
-
-
-def test_context_holds_only_recent_client_turns_and_the_previous_clinician_volley():
-    previous = " ".join(f"word{i}" for i in range(125))
-    spec = [("A", previous), ("B", "a substantive client reply"), ("A", "Next one.")]
-    vs = vols(spec)
-    assert vs[1].context_before["client_turns"] == ["a substantive client reply"]
-    assert vs[1].context_before["previous_clinician_volley"] == " ".join(
-        f"word{i}" for i in range(25, 125)
-    )
-
-
-def test_oversized_client_context_is_trimmed_to_the_latest_words():
-    old, new = "old " * 70, " ".join(f"w{i}" for i in range(160))
-    vs = vols([("B", old), ("B", new), ("A", "Clinician speaks.")])
-    assert vs[0].context_before["client_turns"] == [" ".join(f"w{i}" for i in range(10, 160))]
 
 
 def test_volleys_step_writes_state(tmp_path):

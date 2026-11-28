@@ -33,10 +33,14 @@ RUN = RESULT["results"][0]
 def _code_reply(req) -> dict:
     user = json.loads(next(m.content for m in req.messages if m.role == "user"))
     volleys = []
-    for volley in user["volleys"]:
-        turns = {t["turn_id"] for t in volley["clinician_turns"]}
+    batch = {}
+    for turn in user["turns"]:
+        if "volley_id" in turn:
+            batch.setdefault(turn["volley_id"], []).append(turn["text"])
+    for volley_id, texts in batch.items():
+        turns = {t.id for t in TRANSCRIPT.turns if t.text in texts}
         volleys.append({
-            "volley_id": volley["volley_id"],
+            "volley_id": volley_id,
             "utterances": [
                 {"quote": i["quote"], "code": i["code"], "rationale": i["rationale"]}
                 for i in RUN["instances"] if i["turn_id"] in turns

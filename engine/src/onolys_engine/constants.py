@@ -33,10 +33,6 @@ LOCATE_FUZZY_THRESHOLD = 90
 LOCATE_FUZZY_MIN_LEN = 12
 
 # Context shown with each volley.
-CLIENT_CONTEXT_TURNS = 4
-CLIENT_CONTEXT_WORDS = 150
-CLIENT_CONTEXT_CHARS = 300  # for scripts written without spaces
-PREVIOUS_VOLLEY_WORDS = 100
 
 # A volley with at least this many clinician words and no located utterance is a coverage gap.
 COVERAGE_GAP_WORDS = 40

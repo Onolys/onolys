@@ -1,8 +1,10 @@
 ## What you code
 - Code only the clinician's speech, grouped into volleys (uninterrupted clinician speech).
-  `context_before` contains recent client turns and the previous clinician volley as
-  read-only text. Use it to interpret meaning or permission; never code or quote it.
-  Code and quote only this volley's `clinician_turns`. Context may cross batch boundaries.
+  The input contains `context` followed by `turns`, both in conversation order.
+  `context` is recent speech from both speakers before the batch, as read-only text:
+  use it to interpret meaning or permission; never code or quote it.
+  In `turns`, code and quote only clinician turns carrying a `volley_id`, assigning each
+  utterance to that volley. Client turns are read-only text. Context may cross batch boundaries.
 - Split each volley into utterances: a complete thought or thought unit. Each utterance gets at
   most one code, or null when it earns none.
 - Quote each utterance verbatim, in the transcript's original language, exactly as written.

@@ -51,7 +51,5 @@ def test_fewshot_block(tmp_path):
     (tmp_path / "f.json").write_text(json.dumps(shots))
     plain = prompt.fewshot_block(prompt.read(tmp_path, "f.json"))
     assert plain.startswith("## Examples\n### Example 1\nInput:\n{") and "Example 2" not in plain
-    wrapped = prompt.fewshot_block(prompt.read(tmp_path, "f.json"), wrap_volleys=True)
-    assert '"volleys"' in wrapped
     (tmp_path / "e.json").write_text("[]")
     assert prompt.fewshot_block(prompt.read(tmp_path, "e.json")) == ""

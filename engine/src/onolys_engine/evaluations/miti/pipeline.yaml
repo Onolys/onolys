@@ -17,7 +17,7 @@ steps:
   - repeat: n_runs
     steps:
       - parallel:
-          - {use: llm.code_batches, with: {prompt: prompts/code.md, fewshot: fewshot/code.json, batch: 25, max_drop_rate: 0.20}}
+          - {use: llm.code_batches, with: {prompt: prompts/code.md, fewshot: fewshot/code.json, batch: 25, context_turns: 6, max_drop_rate: 0.20}}
           - {use: llm.rate_globals, with: {prompt: prompts/globals.md, fewshot: fewshot/globals.json}}
       - use: globals.cap
       - use: rules.apply

@@ -60,17 +60,14 @@ def items_block(protocol_data: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
-def fewshot_block(source: str, wrap_volleys: bool = False) -> str:
-    """Few-shot examples from a JSON list of `{input, output}`; `wrap_volleys` puts each side in
-    a `{"volleys": [...]}` object, as the code prompt's replies are shaped."""
+def fewshot_block(source: str) -> str:
+    """Format few-shot examples from a JSON list of `{input, output}`."""
     raw = json.loads(source)
     blocks = []
     for n, ex in enumerate(raw, 1):
         if not isinstance(ex, dict) or "input" not in ex or "output" not in ex:
             continue
         inp, out = ex["input"], ex["output"]
-        if wrap_volleys:
-            inp, out = {"volleys": [inp]}, {"volleys": [out]}
         inp = json.dumps(inp, ensure_ascii=False, indent=2)
         out = json.dumps(out, ensure_ascii=False, indent=2)
         blocks.append(f"### Example {n}\nInput:\n{inp}\nOutput:\n{out}")

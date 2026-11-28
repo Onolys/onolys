@@ -537,6 +537,8 @@ fixtures:
       - - b25
       - - b26
       - - b27
+    # The second batch reads both speakers' final six turns before b26, without caps.
+    batch_context_turn_ids: [b23a, client23, b24a, client24, b25, permission]
     warnings: []
     counts:
       gi: 24

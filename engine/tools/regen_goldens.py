@@ -56,12 +56,15 @@ def _validate(req: LLMRequest, response: dict) -> None:
     req.response_model.model_validate(response)
     if _kind(req) != "code":
         return
-    batch = {v["volley_id"]: v for v in _user(req)["volleys"]}
+    batch = {}
+    for turn in _user(req)["turns"]:
+        if "volley_id" in turn:
+            batch.setdefault(turn["volley_id"], []).append(turn)
     ids = [v["volley_id"] for v in response["volleys"]]
     if sorted(ids) != sorted(batch):
         raise ValueError(f"{req.unit}: volley ids changed; provide --responses with edited stubs")
     for volley in response["volleys"]:
-        turns = batch[volley["volley_id"]]["clinician_turns"]
+        turns = batch[volley["volley_id"]]
         for u in volley["utterances"]:
             if not u["quote"] or not any(u["quote"] in t["text"] for t in turns):
                 raise ValueError(f"{req.unit}: quote does not locate inside its volley")

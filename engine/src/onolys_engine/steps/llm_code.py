@@ -24,6 +24,7 @@ from onolys_engine.constants import (
     COVERAGE_GAP_WORDS,
     OVERLAP_CODE,
     QUOTE_NOT_FOUND_CODE,
+    ROLE_SUBJECT,
     SENTENCE_MAX,
     TEXT_TRUNCATED_CODE,
     UNCODED,
@@ -32,7 +33,7 @@ from onolys_engine.errors import StepFailed
 from onolys_engine.llm import LLMBadOutput, LLMClient, Message, MetricsCollector, send_cached
 from onolys_engine.llm.warm import warm_then_fanout
 from onolys_engine.models.result import Instance, ResultWarning
-from onolys_engine.models.volley import Volley
+from onolys_engine.models.volley import RoleTurn, Volley
 from onolys_engine.runner import step
 from onolys_engine.scoring.coverage import coverage
 from onolys_engine.scoring.locate import LOCATE_CFG, locate
@@ -79,7 +80,7 @@ def _prompt(state: State, prompt: str, fewshot: str) -> _Prompt:
     prefix = render(
         read(folder, prompt),
         codes=codes_block(data),
-        fewshot_code=fewshot_block(data["fewshot"][fewshot], wrap_volleys=True),
+        fewshot_code=fewshot_block(data["fewshot"][fewshot]),
         **instruction_variables(data, "coding"),
     )
     language = language_of(state)
@@ -94,20 +95,23 @@ def _prompt(state: State, prompt: str, fewshot: str) -> _Prompt:
     return _Prompt([prefix, "\n".join(header)], make_response_model(codes))
 
 
-def _render_batch(batch: list[Volley]) -> str:
-    return json.dumps(
-        {
-            "volleys": [
-                {
-                    "volley_id": v.id,
-                    "context_before": v.context_before,
-                    "clinician_turns": [{"turn_id": t.id, "text": t.text} for t in v.turns],
-                }
-                for v in batch
-            ]
-        },
-        ensure_ascii=False,
-    )
+def _render_batch(turns: list[RoleTurn], batch: list[Volley], context_turns: int) -> dict:
+    """Show recent read-only turns, then the selected batch in conversation order."""
+    owned = {t.id: v.id for v in batch for t in v.turns}
+    positions = [i for i, rt in enumerate(turns) if rt.turn.id in owned]
+    first, last = positions[0], positions[-1]
+
+    def text(rt: RoleTurn) -> dict[str, str]:
+        return {"speaker": "clinician" if rt.role == ROLE_SUBJECT else "client",
+                "text": rt.turn.text}
+
+    return {
+        "context": [text(rt) for rt in turns[max(0, first - context_turns):first]],
+        "turns": [
+            {**text(rt), **({"volley_id": owned[rt.turn.id]} if rt.turn.id in owned else {})}
+            for rt in turns[first:last + 1]
+        ],
+    }
 
 
 @dataclass
@@ -120,7 +124,7 @@ class _Attempt:
 
 
 def _locate_volley(
-    volley: Volley, utterances: list[Any], batch: list[Volley]
+    volley: Volley, utterances: list[Any], batch: list[Volley], context_texts: list[str]
 ) -> tuple[list[Instance], list[ResultWarning]]:
     """Locate utterances in text order inside the volley's turns, never across a turn boundary."""
     out: list[Instance] = []
@@ -140,10 +144,6 @@ def _locate_volley(
             )
             code = OVERLAP_CODE if seen_earlier else QUOTE_NOT_FOUND_CODE
             if not seen_earlier:
-                context = volley.context_before
-                context_texts = [*context.get("client_turns", [])]
-                if previous := context.get("previous_clinician_volley"):
-                    context_texts.append(previous)
                 in_context = any(
                     locate(text, u.quote, None, LOCATE_CFG) is not None for text in context_texts
                 )
@@ -183,15 +183,22 @@ class _Pass:
     def __init__(
         self, client: LLMClient, prompt: _Prompt, model: str, max_drop_rate: float,
         metrics: MetricsCollector | None, deadline: float | None,
+        turns: list[RoleTurn], context_turns: int,
     ) -> None:
+        self.turns, self.context_turns = turns, context_turns
         self.client, self.prompt, self.model = client, prompt, model
         self.max_drop_rate, self.metrics, self.deadline = max_drop_rate, metrics, deadline
 
     async def _attempt(self, batch: list[Volley]) -> _Attempt:
+        payload = _render_batch(self.turns, batch, self.context_turns)
+        context_texts = [t["text"] for t in payload["context"]] + [
+            t["text"] for t in payload["turns"] if "volley_id" not in t
+        ]
         res = await send_cached(
             self.client,
             self.prompt.prefixes,
-            [Message("system", SYSTEM_MESSAGE), Message("user", _render_batch(batch))],
+            [Message("system", SYSTEM_MESSAGE),
+             Message("user", json.dumps(payload, ensure_ascii=False))],
             self.prompt.response_model,
             model=self.model,
             metrics=self.metrics,
@@ -213,7 +220,7 @@ class _Pass:
         for vo in res.parsed.volleys:
             total += len(vo.utterances)
             volley = by_id[vo.volley_id]
-            insts, warns = _locate_volley(volley, vo.utterances, batch)
+            insts, warns = _locate_volley(volley, vo.utterances, batch, context_texts)
             by_volley.setdefault(volley.id, []).extend(insts)
             warnings += warns
             context_drops = sum(w.code == CONTEXT_QUOTE_CODE for w in warns)
@@ -260,16 +267,16 @@ class _Pass:
             ) from exc
 
 
-@step("llm.code_batches", reads={"volleys", "request"}, writes={"instances", "coverage"})
+@step("llm.code_batches", reads={"turns", "volleys", "request"}, writes={"instances", "coverage"})
 async def code_batches(
-    state: State, prompt: str, fewshot: str, batch: int, max_drop_rate: float
+    state: State, prompt: str, fewshot: str, batch: int, max_drop_rate: float, context_turns: int
 ) -> State:
     """Code every volley for one run. Raises `StepFailed` when the run cannot be trusted. The
     first batch's return marks the cache warm (`ctx.mark_warm`), so other runs can start."""
     ctx = state.ctx
     runner = _Pass(
         ctx.llm, _prompt(state, prompt, fewshot), ctx.model, max_drop_rate, ctx.metrics,
-        ctx.deadline,
+        ctx.deadline, state.turns, context_turns,
     )
     batches = [state.volleys[i : i + batch] for i in range(0, len(state.volleys), batch)]
     if not batches:

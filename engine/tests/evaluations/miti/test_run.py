@@ -54,7 +54,7 @@ def untimed():
 
 
 def code_reply(req):
-    asked = {v["volley_id"] for v in json.loads(req.messages[-1].content)["volleys"]}
+    asked = {t["volley_id"] for t in json.loads(req.messages[-1].content)["turns"] if "volley_id" in t}
     out = copy.deepcopy(CODE)
     out["volleys"] = [v for v in out["volleys"] if v["volley_id"] in asked]
     return out
@@ -187,7 +187,7 @@ async def test_explicit_span_is_honored_and_echoed(span):
     assert {k: v for k, v in out.output["header"]["coded_span"].items() if v is not None} == span
     assert out.artifacts["code"]["run_info"]["span"]["mode"] == "explicit"
     asked = [v for r in llm.received if r.response_model.__name__ == "CodeResponse"
-             for v in json.loads(r.messages[-1].content)["volleys"]]
+             for v in json.loads(r.messages[-1].content)["turns"] if "volley_id" in v]
     assert 0 < len(asked) < len(CODE["volleys"])
     jsonschema.validate(out.output, json.loads(REPORT_SCHEMA.read_text()))
 
