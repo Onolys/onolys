@@ -8,6 +8,8 @@ dropped without affecting the retry rate. Dropping more than `max_drop_rate` of 
 utterances retries the batch once, then the run fails: no silent partial counts. Rules and
 counting run afterwards (`rules.apply`, `score.count`).
 
+With `batch: all` every volley goes in one request. `on_bad_output: fail` disables
+schema retries, drop retries and halving; MITI retains the retry behaviour above.
 Token limits, timeouts, sampling and model choice belong to the route; the step sends none.
 """
 
@@ -29,7 +31,7 @@ from onolys_engine.constants import (
     TEXT_TRUNCATED_CODE,
     UNCODED,
 )
-from onolys_engine.errors import StepFailed
+from onolys_engine.errors import ConfigError, StepFailed
 from onolys_engine.llm import LLMBadOutput, LLMClient, Message, MetricsCollector, send_cached
 from onolys_engine.llm.warm import warm_then_fanout
 from onolys_engine.models.replies import make_code_response_model
@@ -209,9 +211,10 @@ class _Pass:
     def __init__(
         self, client: LLMClient, prompt: _Prompt, model: str, max_drop_rate: float,
         metrics: MetricsCollector | None, deadline: float | None,
-        turns: list[RoleTurn], context_turns: int,
+        turns: list[RoleTurn], context_turns: int, on_bad_output: str,
     ) -> None:
         self.turns, self.context_turns = turns, context_turns
+        self.fail_on_bad_output = on_bad_output == "fail"
         self.client, self.prompt, self.model = client, prompt, model
         self.max_drop_rate, self.metrics, self.deadline = max_drop_rate, metrics, deadline
 
@@ -230,6 +233,7 @@ class _Pass:
             metrics=self.metrics,
             deadline=self.deadline,
             unit=f"{batch[0].id}-{batch[-1].id}",
+            retry_bad_output=not self.fail_on_bad_output,
         )
         return decode_codes(res.parsed, batch, context_texts)
 
@@ -245,6 +249,11 @@ class _Pass:
         )
 
     async def batch(self, batch: list[Volley]) -> list[_Attempt]:
+        if self.fail_on_bad_output:
+            attempt = await self._attempt(batch)
+            if attempt.total and attempt.dropped / attempt.total > self.max_drop_rate:
+                raise LLMBadOutput("too many utterance quotes could not be located")
+            return [attempt]
         try:
             return [await self._checked(batch)]
         except LLMBadOutput:
@@ -264,16 +273,22 @@ class _Pass:
 
 @step("llm.code_batches", reads={"turns", "volleys", "request"}, writes={"instances", "coverage"})
 async def code_batches(
-    state: State, prompt: str, fewshot: str, batch: int, max_drop_rate: float, context_turns: int
+    state: State, prompt: str, fewshot: str, batch: int | str, max_drop_rate: float,
+    context_turns: int, on_bad_output: str = "halve",
 ) -> State:
     """Code every volley for one run. Raises `StepFailed` when the run cannot be trusted. The
     first batch's return marks the cache warm (`ctx.mark_warm`), so other runs can start."""
+    if on_bad_output not in {"halve", "fail"}:
+        raise ConfigError("llm.code_batches on_bad_output must be halve or fail")
+    if batch != "all" and (not isinstance(batch, int) or batch < 1):
+        raise ConfigError("llm.code_batches batch must be a positive integer or all")
     ctx = state.ctx
     runner = _Pass(
         ctx.llm, _prompt(state, prompt, fewshot), ctx.model, max_drop_rate, ctx.metrics,
-        ctx.deadline, state.turns, context_turns,
+        ctx.deadline, state.turns, context_turns, on_bad_output,
     )
-    batches = [state.volleys[i : i + batch] for i in range(0, len(state.volleys), batch)]
+    size = max(1, len(state.volleys)) if batch == "all" else batch
+    batches = [state.volleys[i : i + size] for i in range(0, len(state.volleys), size)]
     if not batches:
         ctx.mark_warm()
         state.coverage = coverage([], [])

@@ -1,9 +1,10 @@
 # Onolys engine
 
-`onolys-engine` codes transcripts against MITI 4.2.1. It ships two evaluations:
-`miti` (batched behaviour codes, globals, scoring and tips) and `oneshot-single`
-(one structured model reply per run). Both use the same evidence verification, scoring,
-tip validation and report schema. Each evaluation runs from its own `pipeline.yaml`.
+`onolys-engine` codes transcripts against MITI 4.2.1. It ships three evaluations:
+`miti` (batched behaviour codes, globals, scoring and tips), `oneshot-single`
+(one structured model reply per run) and `oneshot-split` (parallel whole-span codes and
+globals, then tips from the representative reading). All use the same evidence verification,
+scoring, tip validation and report schema. Each evaluation runs from its own `pipeline.yaml`.
 
 ```python
 from onolys_engine import Engine, RunOptions, RunRequest, Transcript
@@ -77,3 +78,9 @@ Live checks require provider credentials and explicit `-m live`.
 Record the single-call payload and report offline with
 `uv run --package onolys-engine python engine/tools/regen_goldens.py --evaluation oneshot-single`.
 It combines the verified MITI fixture replies; no provider is called.
+
+Record split-call payloads and their report with the same offline tool:
+`uv run --package onolys-engine python engine/tools/regen_goldens.py --evaluation oneshot-split`.
+Both one-shot variants honour `n_runs`; aggregate statistics cover every successful reading,
+and tips use the representative run. Split preserves the shared globals and tips retries;
+invalid code output fails without parsing retries, quote-drop retries or batch halving.

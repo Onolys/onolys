@@ -73,3 +73,16 @@ def test_a_missing_reply_needs_a_hand_authored_stub(sandbox):
         p.unlink()
     with pytest.raises(ValueError, match="--responses"):
         regen.regenerate()
+
+
+@pytest.mark.parametrize("evaluation,calls", [("oneshot-single", 1), ("oneshot-split", 3)])
+def test_oneshot_records_replayable_requests_and_is_idempotent(tmp_path, evaluation, calls):
+    output = tmp_path / evaluation
+    changed = regen.regenerate_oneshot(evaluation, output=output)
+    assert len(changed) == calls + 1
+    assert len(list((output / "recorded").glob("*.json"))) == calls
+    payload = json.loads((output / "good_practice.json").read_text())
+    assert payload["report"]["header"]["n_runs"] == 1
+    before = snapshot(*changed)
+    assert regen.regenerate_oneshot(evaluation, output=output) == []
+    assert before == snapshot(*changed)
