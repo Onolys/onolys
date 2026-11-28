@@ -16,7 +16,7 @@ Source of truth: /root/projects/onolys/onolys/.worktrees/refactor/revamp/docs/ag
 | 4 | `usage/`, `auth/` (official Firebase verifiers), `email/` (rate limit removed) | 3 | done |
 | 5 | `audio/` and `transcription/` | 3 | done |
 | 6 | `sessions/` | 4, 5 | done |
-| 7 | `pipeline/`, `tasks/`, `app.py` mode table | 6 | todo |
+| 7 | `pipeline/`, `tasks/`, `app.py` mode table | 6 | done |
 | 8 | `voice/` and `rating/` | 7 | todo |
 | 9 | Slim `routes/`, `http.py`, `gen_contracts.py`, `dev.sh`, CI (R6, R8) | 8 | todo |
 | 10 | Delete shims and old folders; ruff leaf guard; regroup tests; engine-v1 tag | 9 | todo |
@@ -45,7 +45,25 @@ Task 6 completed across `245ed379` (6a state/progress and sweeps), `8189d89b` (6
 
 6c focused verification covers all 330 selected session/interview/contract cases: 329 passed in the broad run, with the remaining stale direct publication-test import corrected and all six ownership cases then passing. Final creation/ownership gate: 43 passed; scoped concurrency/retry/upload gate: 64 passed. Ruff, import-linter, whole API collection (1975/1977; two deselected), and both generators pass; all 23 generated contracts/declarations are byte-exact against `51dbd64b`. Emulators were shut down cleanly. The implementation/evidence commit is `0694331130a03f45631fb819a015bd7e2d795a89`.
 
-**Next: Task 7.** The remaining retry HTTP use case explicitly belongs to Task 7: it directly calls `begin_run` and owns retry-step queue/state handling and staged-upload checks, so extracting it in Task 6 would introduce a routing/pipeline dependency into sessions. Task 7 already owns `retry_step`, pipeline startup, queue/worker and the app mode table. Existing repository delegates retire in Task 10. Sub-project review, full lanes/aggregate coverage and hosted under-five-minute CI timing remain pending; this checkpoint does not claim those gates.
+**Task 6 handoff (historical): Task 7.** The remaining retry HTTP use case explicitly belongs to Task 7: it directly calls `begin_run` and owns retry-step queue/state handling and staged-upload checks, so extracting it in Task 6 would introduce a routing/pipeline dependency into sessions. Task 7 already owns `retry_step`, pipeline startup, queue/worker and the app mode table. Existing repository delegates retire in Task 10. Sub-project review, full lanes/aggregate coverage and hosted under-five-minute CI timing remain pending; this checkpoint does not claim those gates.
+
+## Task 7 completion
+
+Task 7 is complete across five implementation/evidence commits:
+
+| Batch | Commit | Evidence |
+|---|---|---|
+| 7a queues and error mapping | `e1c72ec7e74e94c43d107320fecafbb905579d1f` | [queues/errors](code-2026-11-28-task7a-queues-errors.md): 368 targeted tests |
+| 7b runner, claims and handler table | `11e34b0171e974e7463ce1904af4eba11c464827` | [runner/claims](code-2026-11-28-task7b-runner-claims.md): 913 targeted tests |
+| 7c pipeline execution and presets | `bd25df0340abe4c147f3b2fab1634b5b586ac408` | [pipeline execution](code-2026-11-28-task7c-pipeline-run.md): 511 focused API, 114 seam/rating and 94 engine cases |
+| 7d automatic/manual starts and retries | `4b5d3e4853d80e8fcda0098ad1fa091d8c962869` | [starts/retries](code-2026-11-28-task7d-pipeline-start.md): 563 focused, 17 extra and 4 direct-creation cases |
+| 7e service-mode registration table | `ced813d48fd6c52eac55ea6b5cce8dda543d3f60` | [service modes](code-2026-11-28-task7e-service-modes.md): 492 focused cases; final 11-case matrix also passes against the original app |
+
+The pipeline owns execution/preset wiring, explicit start/retry use cases and their single Db transaction implementations. Tasks owns the queue/error mapping, runner/claims, hidden routes and sole seven-kind handler table; handlers and lifecycle advancement are injected by app composition. One service-mode table preserves the public API/worker/combined routers, voice relay behavior, startup key policy and route/dependency order. The temporary Engine.validate API and adapters/validated.py are removed. The redundant API report.local.schema.json is removed; engine consumers use the canonical output schema and actual engine validator. No replacement schema or validation implementation was added.
+
+Final 7e proof: **492 passed, 62 existing websocket/uvicorn deprecation warnings in 22.04s**; Ruff clean; import-linter **3 kept, 0 broken**; API collection **1999/2001 (2 deselected)**. Both API generators and web generation pass. All **23 generated files are byte-identical to 51dbd64b**, including both TypeScript declarations. Config validation and HTTP middleware implementations retain their previous behavior. The evidence counts above describe overlapping targeted gates, not a full-suite total or coverage claim.
+
+**Next: Task 8 voice/rating.** Existing repository delegates and adapter/storage composition retire with Task 10. HTTP middleware and local dev script/CI tooling move in Task 9. Full lanes/aggregate coverage, independent whole-sub-project review, hosted under-five-minute timings and final tag remain pending. No owner-only blocker. Continue the existing linked worktree and branch only; the checkpoint fast-forward push to existing refactor/revamp is authorized, with no PR, deploy, new branch/worktree, force push or tag.
 
 ## Task 0 — Baseline
 What it is / what it means: Record numbers and fixed points later tasks are judged against. The phase-0 spikes (2: Admin SDK with Auth-emulator tokens; 5: CI job merge) already ran and the owner decided (D-A, D-C); this task consumes those decisions, it does not re-run them. PRD T0, O1, O3, D3, R8.
