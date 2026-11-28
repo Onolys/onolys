@@ -24,15 +24,15 @@ Background ([brainstorm.md:284](brainstorm.md) onward; agent research from vendo
 | One call per global | 4 vs 1 | one definition per call | globals are a holistic judgment (manual section D); cross-dimension calibration lost | A/B; also try Technical / Relational pairs |
 
 Items:
-- [ ] Owner confirms Jev is the intended model (TypeSafe `jev-1.13`). Source: [brainstorm.md:289](brainstorm.md).
+- [ ] Owner confirms Jev is the intended model (TypeSafe `jev-1.13`). Source: [brainstorm.md:290](brainstorm.md).
 - [ ] Measure Jev's per-slot agreement with human coders offline before any pipeline use. Source: [brainstorm.md:301](brainstorm.md).
-- [ ] Prototype Jev as checker: 8 yes/no questions per volley ("contains a CR?"); give correct per-volley counts, no boundaries, no line evidence; flag volleys where the LLM coder disagrees. Source: [brainstorm.md:299-301](brainstorm.md).
-- [ ] Eval A/B: one call per volley vs current 25-volley batches (also batch = 5); watch latency (~40-80 s) and cost. Source: [brainstorm.md:295](brainstorm.md).
-- [ ] Eval A/B: one call per global vs the single 4-globals call (also Technical / Relational pairs); watch lost cross-dimension calibration. Source: [brainstorm.md:296](brainstorm.md).
-- [ ] Verify the vendor claims (price, latency, accuracy); none were run. Source: [brainstorm.md:291-293](brainstorm.md).
+- [ ] Prototype Jev as checker: 8 yes/no questions per volley ("contains a CR?"); give correct per-volley counts, no boundaries, no line evidence; flag volleys where the LLM coder disagrees. Source: [brainstorm.md:301](brainstorm.md).
+- [ ] Eval A/B: one call per volley vs current 25-volley batches (also batch = 5); watch latency (~40-80 s) and cost. Source: [brainstorm.md:298](brainstorm.md).
+- [ ] Eval A/B: one call per global vs the single 4-globals call (also Technical / Relational pairs); watch lost cross-dimension calibration. Source: [brainstorm.md:299](brainstorm.md).
+- [ ] Verify the vendor claims (price, latency, accuracy); none were run. Source: [brainstorm.md:292-294](brainstorm.md).
 - [ ] Per-slot eval metrics, needed to judge the above (also listed in [10-eval-libraries/PRD.md:118](10-eval-libraries/PRD.md)). Source: [README.md:72](README.md).
 - [ ] Measure true volleys-per-session by running `prepare.py` on real eval sessions (sizes the per-volley call count). Source: [brainstorm.md](brainstorm.md) "Decisions and open questions" last bullet.
-- [ ] Optional reading: [AutoMISC](https://aclanthology.org/2025.nlpai4health-main.4), [behavioural decomposition for MITI](https://neurips.cc/virtual/2026/177190) (abstracts only so far). Source: [brainstorm.md:305](brainstorm.md).
+- [ ] Optional reading: [AutoMISC](https://aclanthology.org/2025.nlpai4health-main.4), [behavioural decomposition for MITI](https://neurips.cc/virtual/2026/177190) (abstracts only so far). Source: [brainstorm.md:303](brainstorm.md).
 
 ## 2. Engine behaviour follow-ups (05)
 
