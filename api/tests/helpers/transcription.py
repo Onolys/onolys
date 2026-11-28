@@ -1,0 +1,152 @@
+"""`transcribe` + `transcribe-poll`. Fake clock and queue, no sleeps."""
+
+from datetime import UTC, datetime, timedelta
+
+import pytest
+
+from onolys_api.adapters import AdapterError
+from onolys_api.config import Settings
+from onolys_api.data.models import (
+    RecordingDoc,
+    SessionDoc,
+    SessionStatusDoc,
+    SttInfo,
+)
+from onolys_api.data.paths import canonical_key
+from onolys_api.jobs.alive import ensure_active
+from onolys_api.jobs.machine import advance
+from onolys_api.jobs.queue import InProcessQueue, TaskPayload
+from onolys_api.jobs.worker import HandlerSpec, TaskRunner
+from onolys_api.transcription import Word
+from onolys_api.transcription.providers import FixtureStt, uri_hash
+from onolys_api.transcription.transcribe import make_poll_handler, make_transcribe_handler
+
+UID, SID = "u1", "s1"
+T0 = datetime(2026, 1, 1, tzinfo=UTC)
+
+
+class Clock:
+    def __init__(self) -> None:
+        self.now = T0
+
+    def __call__(self) -> datetime:
+        return self.now
+
+    def advance(self, seconds: float) -> None:
+        self.now += timedelta(seconds=seconds)
+
+
+class RecQueue(InProcessQueue):
+    def __init__(self) -> None:
+        super().__init__()
+        self.delays: list[tuple[str, int | None, float]] = []
+
+    def enqueue(self, payload, delay_s: float = 0.0) -> None:
+        self.delays.append((payload.kind, payload.n, delay_s))
+        super().enqueue(payload, delay_s)
+
+
+class FlakyPollStt(FixtureStt):
+    """First `poll` raises a retryable provider error."""
+
+    def __init__(self, **kw) -> None:
+        super().__init__(**kw)
+        self.fail_next = True
+
+    async def poll(self, handle):
+        if self.fail_next:
+            self.fail_next = False
+            raise AdapterError("upstream_unavailable")
+        return await super().poll(handle)
+
+
+def words(counts: dict[str, int]) -> list[Word]:
+    out, t = [], 0
+    for spk, n in counts.items():
+        for i in range(n):
+            out.append(Word(text=f"w{i}", start_ms=t, end_ms=t + 300, speaker=spk))
+            t += 300
+        t += 3000  # gap: separate turns
+    return out
+
+
+class Env:
+    def __init__(self, blobs, stt, title=None, *, repo_factory, settings=None, advance_hook=None) -> None:
+        self.clock = Clock()
+        self.repo = repo_factory(blobs)
+        self.blobs = blobs
+        self.queue = RecQueue()
+        self.stt = stt
+        self.hook_calls: list[tuple[str, str]] = []
+        self.runner = TaskRunner(self.repo, self.queue, self.clock)
+        configured = settings or Settings(env="test", adapters="stub")
+        self.runner.register(
+            "transcribe",
+            HandlerSpec(
+                make_transcribe_handler(
+                    blobs, stt, settings=configured, ensure_active=ensure_active,
+                ),
+                step="transcribe", complete=False,
+            ),
+        )
+        self.runner.register(
+            "transcribe-poll",
+            HandlerSpec(
+                make_poll_handler(
+                    blobs, stt, self.hook, settings=configured,
+                    ensure_active=ensure_active, advance=advance_hook or advance,
+                ),
+                step="transcribe", claim=False,
+            ),
+        )
+        self.repo.create_session(
+            UID, SID,
+            SessionDoc(uid=UID, state="transcribing", step="transcribe", title=title,
+                       stt=SttInfo(provider="p", model="m", language="en")),
+            SessionStatusDoc(uid=UID, state="transcribing", step="transcribe", progress=20),
+        )  # fmt: skip
+        self.repo.add_recording(
+            UID, SID, "original", RecordingDoc(gcs_uri="gs://b/x", duration_ms=600_000)
+        )
+
+    def hook(self, repo, queue, uid, sid) -> None:
+        self.hook_calls.append((uid, sid))
+
+    def start(self, retry: int = 0):
+        return self.runner.handle(TaskPayload(kind="transcribe", uid=UID, sid=SID), retry)
+
+    def poll(self, n: int, retry: int = 0):
+        return self.runner.handle(TaskPayload(kind="transcribe-poll", uid=UID, sid=SID, n=n), retry)
+
+    def run_polls(self, limit: int = 200) -> None:
+        """Deliver queued polls in order, advancing the clock by each poll's delay."""
+        for _ in range(limit):
+            if not self.queue.pending:
+                return
+            p = self.queue.pending.pop(0)
+            self.clock.advance(self.queue.delays[-1][2])
+            self.runner.handle(p, 0)
+        raise AssertionError("poll limit")
+
+    @property
+    def session(self):
+        return self.repo.get_session(UID, SID)
+
+
+def fixture_stt(blobs, counts, **kw) -> FixtureStt:
+    uri = blobs.uri(canonical_key(UID, SID))
+    return FixtureStt({uri_hash(uri): words(counts)}, **kw)
+
+
+@pytest.fixture
+def make_env(blobs, *, repo_factory):
+    def make(counts=None, stt=None, title=None, advance_hook=None) -> Env:
+        return Env(
+            blobs,
+            stt or fixture_stt(blobs, {"A": 60, "B": 60} if counts is None else counts),
+            title,
+            repo_factory=repo_factory,
+            advance_hook=advance_hook,
+        )
+
+    return make

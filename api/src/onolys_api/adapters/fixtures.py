@@ -8,27 +8,6 @@ from onolys_engine import LLMBadOutput, LLMClient, LLMConfig, LLMRequest, make_c
 
 from onolys_api.engines import miti_engine
 
-FAIL_CODE = "[fail:code]"
-FAIL_TIPS = "[fail:tips]"
-FAIL_NO_SPEECH = "[fail:no_speech]"
-FAIL_SPEAKERS = "[fail:speakers_not_separated]"
-FAIL_TRANSCRIPTION = "[fail:transcription_failed]"
-STUB_HINT_KEY = "stub_hint"
-
-
-def stub_hint(title: str | None) -> str:
-    """Reduce a local failure marker to one non-sensitive fixture option."""
-    for marker, hint in (
-        (FAIL_NO_SPEECH, "no_speech"),
-        (FAIL_SPEAKERS, "one_speaker"),
-        (FAIL_TRANSCRIPTION, "transcription_failed"),
-        (FAIL_CODE, "code"),
-        (FAIL_TIPS, "tips"),
-    ):
-        if marker in (title or ""):
-            return hint
-    return "ok"
-
 
 @cache
 def fixture_data() -> dict[str, Any]:

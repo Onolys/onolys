@@ -17,7 +17,7 @@ from typing import Literal, NamedTuple
 from google.api_core import exceptions as gexc
 from onolys_engine import EngineError, InputError, LLMError, OutputInvalid, is_transient
 
-from onolys_api.transcription.google_chirp import SttProviderError
+from onolys_api.transcription.providers import SttProviderError
 
 Stage = Literal["validate", "stt", "run"]
 Kind = Literal["transient", "permanent_internal", "user_file"]

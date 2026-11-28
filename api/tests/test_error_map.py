@@ -38,7 +38,7 @@ from onolys_api.adapters import AdapterError
 from onolys_api.adapters.error_map import KIND_BY_CODE, PUBLIC_MESSAGES, classify, to_public
 from onolys_api.errors import ERROR_CODES
 from onolys_api.jobs.worker import MAX_ATTEMPTS, RetryableError
-from onolys_api.transcription.google_chirp import SttProviderError
+from onolys_api.transcription.providers import SttProviderError
 
 env = test_run.env
 repo = test_worker.repo

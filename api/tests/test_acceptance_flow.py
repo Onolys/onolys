@@ -162,7 +162,7 @@ async def test_combined_staging_auto_runs_stub_flow_to_report(blobs, tmp_path, m
     from onolys_engine import Engine
 
     from onolys_api.config import Settings
-    from onolys_api.jobs import transcribe
+    from onolys_api.transcription import transcribe
 
     engine_runs = []
     original_run = Engine.run

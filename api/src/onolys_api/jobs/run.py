@@ -39,7 +39,6 @@ from onolys_api.data.models import ReportDoc, transcript_sha256, utcnow
 from onolys_api.jobs.alive import ensure_active
 from onolys_api.jobs.machine import advance, transition_plan
 from onolys_api.jobs.queue import MAX_ATTEMPTS
-from onolys_api.jobs.transcribe import _run as run_coro
 from onolys_api.jobs.worker import (
     Cancelled,
     Handler,
@@ -50,6 +49,7 @@ from onolys_api.jobs.worker import (
 from onolys_api.progress import RUN_START_PROGRESS, STAGE_WEIGHTS, STAGES, stage_fields
 from onolys_api.repo.base import NotFoundError
 from onolys_api.storage.base import BlobNotFoundError, BlobStore
+from onolys_api.transcription.transcribe import _run as run_coro
 from onolys_api.usage.charge import invalid_run_snapshot, release_failed_run, release_once
 
 ARTIFACTS = ("code", "tips")
@@ -179,7 +179,7 @@ def _evaluate(ctx, blobs, evaluation, run_doc, session, settings=None) -> None:
         "stt_run": run_doc.stt.run.model_dump() if run_doc.stt and run_doc.stt.run else None,
     }
     if settings is not None and settings.adapters == "stub":
-        from onolys_api.adapters.fixtures import stub_hint
+        from onolys_api.transcription.providers import stub_hint
 
         params["stub_hint"] = stub_hint(session.title)
     done: set[str] = set()

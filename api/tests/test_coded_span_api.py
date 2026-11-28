@@ -4,8 +4,8 @@ import json
 
 import pytest
 from cards import valid_card
+from helpers.transcript_upload import Queue, auth_headers, create, document, upload
 from onolys_engine import InvalidCodedSpan, SessionTooLong
-from test_transcript_upload import Queue, auth_headers, create, document, upload
 
 from onolys_api.adapters.error_map import to_public
 

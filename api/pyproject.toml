@@ -64,6 +64,17 @@ source_modules = ["onolys_api", "tests"]
 forbidden_modules = ["onolys_engine.**"]
 allow_indirect_imports = true
 
+# Lifecycle hooks are supplied by the app while their owners move to sessions/pipeline.
+[[tool.importlinter.contracts]]
+name = "transcription has no routing or application lifecycle imports"
+type = "forbidden"
+source_modules = ["onolys_api.transcription"]
+forbidden_modules = [
+    "onolys_api.app", "onolys_api.routes", "onolys_api.engines",
+    "onolys_api.jobs.alive", "onolys_api.jobs.machine", "onolys_api.jobs.first_run",
+]
+allow_indirect_imports = true
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 asyncio_mode = "auto"

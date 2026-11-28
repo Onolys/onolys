@@ -114,3 +114,22 @@ SHORT_INTERVIEW_WARNING = "short_interview"
 AUDIO_CHECK_EVENT = "interview_audio_check"
 AUDIO_CHECK_RESULTS = ("ok", "mismatch", "skipped_no_relay_duration", "skipped_no_interview")
 AUDIO_DEMUXERS = {"wav": "wav", "mp3": "mp3", "ogg": "ogg", "m4a": "mov", "webm": "matroska,webm"}
+
+# Transcription providers and transcript upload constraints.
+STT_MAX_GAP_MS = 2000
+STT_FIXTURE_VERSION = "fixture-1"
+STUB_FAIL_CODE = "[fail:code]"
+STUB_FAIL_TIPS = "[fail:tips]"
+STUB_FAIL_NO_SPEECH = "[fail:no_speech]"
+STUB_FAIL_SPEAKERS = "[fail:speakers_not_separated]"
+STUB_FAIL_TRANSCRIPTION = "[fail:transcription_failed]"
+STUB_HINT_KEY = "stub_hint"
+TRANSCRIPT_MAX_TURNS = 5_000
+TRANSCRIPT_MAX_TURN_CHARS = 20_000
+TRANSCRIPT_MAX_SPEAKERS = 8
+TRANSCRIPT_MIN_WORDS = 50
+STT_MIN_SECOND_SPEAKER_SHARE = 0.10
+STT_POLL_INTERVAL_S = 15.0
+STT_TIME_LIMIT_S = 20 * 60.0
+STT_FILE_NAME = "stt_providers.yaml"
+STT_DEFAULT_RESOURCE = "stt_providers.default.yaml"

@@ -7,12 +7,11 @@ from jsonschema import Draft202012Validator
 from onolys_engine import AllRunsFailed, InputError, RunOptions, Transcript
 
 from onolys_api.adapters import AdapterError, build_adapters
-from onolys_api.adapters import fixtures as f
 from onolys_api.adapters.real import RealEvaluation
 from onolys_api.config import Settings
 from onolys_api.transcription import AudioRef, SttParams, Word
-from onolys_api.transcription.base import words_to_turns
-from onolys_api.transcription.fixture import FixtureStt, uri_hash
+from onolys_api.transcription import providers as p
+from onolys_api.transcription.providers import FixtureStt, uri_hash, words_to_turns
 
 pytestmark = pytest.mark.unit
 
@@ -24,7 +23,7 @@ PARAMS = {"change_goal": "cut back", "seed": "sess-1", "language": "en",
 
 
 def sparams(title: str | None = None) -> SttParams:
-    opts = {f.STUB_HINT_KEY: f.stub_hint(title)} if title else {}
+    opts = {p.STUB_HINT_KEY: p.stub_hint(title)} if title else {}
     return SttParams(provider="fixture", model="fixture", options=opts)
 
 
@@ -39,7 +38,7 @@ async def evaluate(title: str = "", events=None, adapter=None):
     t = completion.transcript
     cb = (lambda s, st: events.append((s, st))) if events is not None else None
     ev = adapter or RecordingEvaluation()
-    return await ev.run(CTX, t, {"subject": "S1"}, {**PARAMS, "stt_run": completion.run.model_dump(), f.STUB_HINT_KEY: f.stub_hint(title)}, cb)
+    return await ev.run(CTX, t, {"subject": "S1"}, {**PARAMS, "stt_run": completion.run.model_dump(), p.STUB_HINT_KEY: p.stub_hint(title)}, cb)
 
 
 # ---- Stt ----
@@ -70,17 +69,17 @@ async def test_stt_poll_not_ready_then_ready_without_resubmit():
 
 
 async def test_stt_no_speech():
-    assert (await transcribe(FixtureStt(), f"x {f.FAIL_NO_SPEECH}")).turns == []
+    assert (await transcribe(FixtureStt(), f"x {p.FAIL_NO_SPEECH}")).turns == []
 
 
 async def test_stt_one_speaker():
-    t = await transcribe(FixtureStt(), f.FAIL_SPEAKERS)
+    t = await transcribe(FixtureStt(), p.FAIL_SPEAKERS)
     assert {x.speaker for x in t.turns} == {"S1"}
 
 
 async def test_stt_transcription_failed():
     a = FixtureStt()
-    h = await a.start(AUDIO, sparams(f.FAIL_TRANSCRIPTION))
+    h = await a.start(AUDIO, sparams(p.FAIL_TRANSCRIPTION))
     with pytest.raises(AdapterError) as e:
         await a.poll(h)
     assert e.value.code == "transcription_failed"
@@ -181,14 +180,14 @@ async def test_progress_every_stage_started_then_terminal():
 async def test_inject_code_failed():
     ev: list = []
     with pytest.raises(AllRunsFailed):
-        await evaluate(f"t {f.FAIL_CODE}", events=ev)
+        await evaluate(f"t {p.FAIL_CODE}", events=ev)
     assert ("code", "failed") in ev
     assert ("assemble", "started") not in ev
 
 
 async def test_inject_tips_failed_partial_report():
     ev: list = []
-    o = await evaluate(f.FAIL_TIPS, events=ev)
+    o = await evaluate(p.FAIL_TIPS, events=ev)
     assert not list(REPORT.iter_errors(o.report))
     assert o.report["tips"] == [] and "tips_failed" in {w["code"] for w in o.report["warnings"]}
     assert ("tips", "failed") in ev and ("assemble", "done") in ev

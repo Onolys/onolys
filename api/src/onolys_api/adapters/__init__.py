@@ -17,7 +17,7 @@ from onolys_api.adapters.base import (
     Voice,
 )
 from onolys_api.config import Settings
-from onolys_api.transcription.fixture import FixtureStt
+from onolys_api.transcription.providers import FixtureStt
 from onolys_api.voice.fixture import FixtureVoice
 
 __all__ = [
@@ -44,7 +44,8 @@ def build_adapters(
     llm_factory: Callable[[str | None], Any] | None = None,
 ) -> Adapters:
     """Select provider clients; stub mode runs the same engine with fixture inference."""
-    from onolys_api.adapters.real import RealEvaluation, RealStt, RealVoice
+    from onolys_api.adapters.real import RealEvaluation, RealVoice
+    from onolys_api.transcription.providers import RealStt
 
     if settings.adapters == "stub":
         return Adapters(stt=FixtureStt(), evaluation=RealEvaluation(settings), voice=FixtureVoice())

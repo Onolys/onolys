@@ -209,7 +209,8 @@ def test_a_second_transcript_put_loses_the_created_check(repo):
 def test_large_transcript_loser_removes_only_its_unique_attachment(repo, monkeypatch):
     from onolys_engine import Transcript, TranscriptTurn
 
-    from onolys_api.transcript_store import store_transcript
+    from onolys_api.jobs.machine import transition_plan
+    from onolys_api.transcription.transcript import store_transcript
 
     make(repo, state="created")
     session = repo.get_session(UID, SID)
@@ -219,12 +220,12 @@ def test_large_transcript_loser_removes_only_its_unique_attachment(repo, monkeyp
 
     def winner_commits_first(*args, **kwargs):
         monkeypatch.setattr(repo, "transition_session", transition)
-        store_transcript(repo, repo._blobs, UID, SID, session, winner, None)
+        store_transcript(repo, repo._blobs, UID, SID, session, winner, None, transition_plan=transition_plan)
         return transition(*args, **kwargs)
 
     monkeypatch.setattr(repo, "transition_session", winner_commits_first)
     with pytest.raises(ApiError) as error:
-        store_transcript(repo, repo._blobs, UID, SID, session, loser, None)
+        store_transcript(repo, repo._blobs, UID, SID, session, loser, None, transition_plan=transition_plan)
     assert error.value.status == 409
     stored = repo.get_transcript(UID, SID, "current", resolve=False)
     assert stored.pointer is not None

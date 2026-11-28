@@ -21,14 +21,14 @@ import pytest
 from engine_data import REPORT_SCHEMA
 from helpers.audio import MAGIC, StubTools
 from helpers.auth import emulator_token
+from helpers.transcription import words
 from jsonschema import Draft202012Validator
 from miti_fixtures import TRANSCRIPT
-from test_transcribe import words
 
 from onolys_api.adapters import build_adapters
 from onolys_api.app import create_app
 from onolys_api.constants import TRANSCRIPT_ID
-from onolys_api.transcription.fixture import FixtureStt, uri_hash
+from onolys_api.transcription.providers import FixtureStt, uri_hash
 
 pytestmark = [pytest.mark.live, pytest.mark.integration]
 REPORT = Draft202012Validator(json.loads(REPORT_SCHEMA.read_text()))

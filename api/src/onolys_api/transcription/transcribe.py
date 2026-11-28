@@ -28,12 +28,12 @@ from onolys_engine import Transcript
 
 from onolys_api import logs
 from onolys_api.adapters.base import AdapterError, Stt
-from onolys_api.adapters.fixtures import stub_hint
 from onolys_api.config import Settings
+from onolys_api.constants import STT_MIN_SECOND_SPEAKER_SHARE as MIN_SECOND_SPEAKER_SHARE
+from onolys_api.constants import STT_POLL_INTERVAL_S as POLL_INTERVAL_S
+from onolys_api.constants import STT_TIME_LIMIT_S as STT_TIME_LIMIT_S
 from onolys_api.constants import TRANSCRIPT_ID
-from onolys_api.jobs.alive import ensure_active
-from onolys_api.jobs.first_run import maybe_start_first_run
-from onolys_api.jobs.machine import advance
+from onolys_api.constants import TRANSCRIPT_MIN_WORDS as MIN_WORDS
 from onolys_api.jobs.queue import MAX_ATTEMPTS, TaskPayload, TaskQueue
 from onolys_api.jobs.worker import (
     RETRYABLE_CODES,
@@ -46,11 +46,8 @@ from onolys_api.jobs.worker import (
 from onolys_api.repo.base import Repo
 from onolys_api.storage.base import BlobStore
 from onolys_api.transcription import SttParams, canonical_audio_ref
+from onolys_api.transcription.providers import stub_hint
 
-POLL_INTERVAL_S = 15.0
-STT_TIME_LIMIT_S = 20 * 60.0  # default cap maximum (Settings.stt_time_limit_s)
-MIN_WORDS = 50
-MIN_SECOND_SPEAKER_SHARE = 0.10
 STEP = "transcribe"
 
 FirstRunHook = Callable[[Repo, TaskQueue, str, str], None]
@@ -127,10 +124,10 @@ def operation_name(handle: Any) -> str | None:
     return str(handle)
 
 
-def stt_cap_s(audio_s: float | None, settings: Settings | None = None) -> float:
+def stt_cap_s(audio_s: float | None, settings: Settings) -> float:
     """The poll cap for a recording: `clamp(factor x duration, min, max)`; the maximum when the
     duration is unknown."""
-    s = settings or Settings()
+    s = settings
     if audio_s is None:
         return s.stt_time_limit_s
     return min(s.stt_time_limit_s, max(s.stt_cap_min_s, s.stt_cap_factor * audio_s))
@@ -143,7 +140,7 @@ def _poll_payload(ctx: TaskContext, n: int) -> TaskPayload:
 
 
 def make_transcribe_handler(
-    blobs: BlobStore, stt: Stt, *, settings: Settings | None = None
+    blobs: BlobStore, stt: Stt, *, settings: Settings, ensure_active: Callable
 ) -> Handler:
     """Register with `HandlerSpec(fn, step="transcribe", complete=False)`: the step is marked
     `done` by the poll that finishes it."""
@@ -166,8 +163,7 @@ def make_transcribe_handler(
                 model=session.stt.model,
                 language=session.stt.language or session.language,
                 options=(
-                    {"stub_hint": stub_hint(session.title)}
-                    if settings is not None and settings.adapters == "stub" else {}
+                    {"stub_hint": stub_hint(session.title)} if settings.adapters == "stub" else {}
                 ),
             )
             try:
@@ -197,20 +193,15 @@ def make_transcribe_handler(
 def make_poll_handler(
     blobs: BlobStore,
     stt: Stt,
-    first_run_hook: FirstRunHook | None = None,
+    first_run_hook: FirstRunHook,
     *,
-    settings: Settings | None = None,
+    settings: Settings,
+    ensure_active: Callable,
+    advance: Callable,
 ) -> Handler:
     """Register with `HandlerSpec(fn, step="transcribe", claim=False)`: the step record belongs
-    to `transcribe`; a failure here is recorded on it. `first_run_hook` defaults to the real
-    first-run gate bound to `settings` (cap, code version)."""
-    if first_run_hook is None:
-        if settings is None:
-            raise ValueError("settings or first_run_hook is required")
-        gate_settings = settings
-
-        def first_run_hook(repo, queue, uid, sid):  # noqa: F811
-            maybe_start_first_run(repo, queue, uid, sid, gate_settings)
+    to `transcribe`; a failure here is recorded on it. The caller supplies lifecycle hooks
+    and the first-run gate bound to its settings (cap, code version)."""
 
     def finish(ctx: TaskContext) -> None:
         ctx.repo.update_session(
@@ -237,7 +228,7 @@ def make_poll_handler(
             raise PermanentError("internal_error")
 
         n = ctx.payload.n or 1
-        limit = rec.stt_limit_s or (settings or Settings()).stt_time_limit_s
+        limit = rec.stt_limit_s or settings.stt_time_limit_s
         started = rec.stt_started or ctx.clock()
         elapsed = (ctx.clock() - started).total_seconds()
         if elapsed < limit:

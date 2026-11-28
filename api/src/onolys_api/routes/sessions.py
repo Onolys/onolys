@@ -39,11 +39,11 @@ from onolys_api.jobs.machine import (
 )
 from onolys_api.jobs.queue import TaskPayload
 from onolys_api.jobs.stale import UPLOAD_STATES, settle_if_stale
-from onolys_api.languages import is_supported_language
 from onolys_api.presets import UnknownPreset
 from onolys_api.repo.base import NotFoundError
 from onolys_api.routes.ids import ResourceId
 from onolys_api.routes.runs import RunRequest, begin_run
+from onolys_api.transcription.transcript import is_supported_language
 from onolys_api.usage import limits as caps
 from onolys_api.usage.limits import LimitDefaults
 

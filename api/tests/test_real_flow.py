@@ -15,15 +15,15 @@ from cards import valid_card
 from google.api_core import exceptions as gexc
 from helpers.audio import MAGIC, StubTools
 from helpers.auth import emulator_token
+from helpers.transcription import words
 from miti_fixtures import TRANSCRIPT, patch_engine
 from onolys_engine import AllRunsFailed, InputError, LLMUnavailable
-from test_transcribe import words
 
 from onolys_api.adapters import build_adapters
-from onolys_api.adapters.real import RealEvaluation, RealStt
+from onolys_api.adapters.real import RealEvaluation
 from onolys_api.app import create_app
 from onolys_api.constants import TRANSCRIPT_ID
-from onolys_api.transcription.fixture import FixtureStt, uri_hash
+from onolys_api.transcription.providers import FixtureStt, RealStt, uri_hash
 
 pytestmark = pytest.mark.integration
 ROUTES = (

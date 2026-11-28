@@ -16,7 +16,7 @@ from helpers.providers import RecordingEvaluation
 from onolys_api.adapters import AdapterError, Adapters
 from onolys_api.app import create_app
 from onolys_api.jobs.run import release_once
-from onolys_api.transcription.fixture import FixtureStt
+from onolys_api.transcription.providers import FixtureStt
 from onolys_api.usage import limits as caps
 
 pytestmark = pytest.mark.integration

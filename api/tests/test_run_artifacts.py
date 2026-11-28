@@ -20,7 +20,7 @@ from onolys_api.adapters import Adapters
 from onolys_api.adapters.real import RealEvaluation
 from onolys_api.app import create_app
 from onolys_api.constants import TRANSCRIPT_ID
-from onolys_api.transcription.fixture import FixtureStt
+from onolys_api.transcription.providers import FixtureStt
 
 pytestmark = pytest.mark.integration
 FILES = ("code", "tips")

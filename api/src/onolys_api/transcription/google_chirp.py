@@ -12,8 +12,7 @@ from typing import Any, Protocol
 
 from onolys_engine import EngineError, InputError
 
-from onolys_api.transcription import AudioRef, SttParams, SttRun, Word
-from onolys_api.transcription.base import BaseSttAdapter
+from onolys_api.transcription import AudioRef, BaseSttAdapter, SttParams, SttRun, Word
 
 ADAPTER_VERSION = "google-chirp3-1"
 DEFAULT_LOCATION = "us"

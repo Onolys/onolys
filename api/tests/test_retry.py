@@ -153,12 +153,13 @@ def test_two_concurrent_retries_at_count_2_one_winner(repo):  # noqa: F811
     app = mk(repo, queue)
     uid = _uid()
     sid = failed(repo, uid, retry_count=2)
+    headers = _hdr(uid)  # provision Auth once before racing the retry transaction
     barrier = threading.Barrier(2)
 
     def go():
         with TestClient(app) as c:
             barrier.wait()
-            return c.post(f"/v1/sessions/{sid}/retry", headers=_hdr(uid))
+            return c.post(f"/v1/sessions/{sid}/retry", headers=headers)
 
     with ThreadPoolExecutor(2) as ex:
         rs = [f.result() for f in [ex.submit(go) for _ in range(2)]]

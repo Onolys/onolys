@@ -4,16 +4,20 @@ the session's stored `stt.provider`. Unit tests use `FixtureStt`; no live STT.""
 import json
 
 import pytest
+from helpers.transcription import SID, UID, Env, words
 from onolys_engine import ConfigError
-from test_transcribe import SID, UID, Env, words
 
 from onolys_api.adapters.error_map import INTERNAL, to_public
-from onolys_api.adapters.real import DEFAULT_REGISTRY, RealStt
 from onolys_api.data.models import RecordingDoc
 from onolys_api.data.paths import canonical_key
 from onolys_api.transcription import AudioRef, SttParams, canonical_audio_ref
-from onolys_api.transcription.fixture import FixtureStt, uri_hash
-from onolys_api.transcription.google_chirp import GoogleChirp3
+from onolys_api.transcription.providers import (
+    DEFAULT_REGISTRY,
+    FixtureStt,
+    GoogleChirp3,
+    RealStt,
+    uri_hash,
+)
 
 pytestmark = pytest.mark.unit
 URI = "gs://b/u1/s1/audio/canonical.flac"

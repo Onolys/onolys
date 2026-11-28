@@ -16,7 +16,7 @@ from onolys_api.audio.rules import DEFAULT_MAX_DURATION_S
 from onolys_api.config import Settings
 from onolys_api.constants import LOCAL_ENVS
 from onolys_api.data.models import SttInfo
-from onolys_api.transcription.select import STT_FILE_NAME, load_stt_config, select_stt
+from onolys_api.transcription.providers import load_stt_config, select_stt
 
 log = logging.getLogger(__name__)
 TEST_PRESET_PREFIX = "test-"  # forced-failure presets: every env except prod
@@ -37,10 +37,7 @@ class PresetResolver:
             s = self._settings
             routes = Path(s.routes_file) if s.routes_file else None
             catalog = {p.name: p for p in list_presets(routes, s.default_preset or None)}
-            stt_path = None
-            if routes is not None and (routes.parent / STT_FILE_NAME).is_file():
-                stt_path = routes.parent / STT_FILE_NAME
-            self._stt_config = load_stt_config(stt_path)
+            self._stt_config = load_stt_config(routes_file=s.routes_file)
             self._catalog = catalog
         return self._catalog, self._stt_config
 

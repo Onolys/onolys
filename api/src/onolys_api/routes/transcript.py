@@ -10,17 +10,17 @@ from onolys_api.auth.deps import AuthUser, current_user
 from onolys_api.coded_span import validate_coded_input
 from onolys_api.errors import ApiError, ErrorResponse
 from onolys_api.jobs.first_run import maybe_start_first_run
-from onolys_api.jobs.machine import invalid_state
+from onolys_api.jobs.machine import invalid_state, transition_plan
 from onolys_api.repo.base import NotFoundError
 from onolys_api.routes.ids import ResourceId
 from onolys_api.routes.sessions import CreateSessionResponse, SessionRef
-from onolys_api.transcript_store import store_transcript
-from onolys_api.transcription.transcript_input import (
+from onolys_api.transcription.transcript import (
     TranscriptInputError,
     inferred_clinician_speaker,
+    parse_transcript_txt,
+    store_transcript,
     validate_transcript_input,
 )
-from onolys_api.transcription.transcript_txt import parse_transcript_txt
 
 MAX_TRANSCRIPT_BYTES = 1024 * 1024
 router = APIRouter(
@@ -49,7 +49,16 @@ def _public_error(error: TranscriptInputError) -> ApiError:
 def _persist(request: Request, uid: str, id: str, session, transcript, clinician) -> str:
     """The synchronous storage/Firestore sequence; runs in a worker thread."""
     repo = request.app.state.repo
-    store_transcript(repo, request.app.state.blobs, uid, id, session, transcript, clinician)
+    store_transcript(
+        repo,
+        request.app.state.blobs,
+        uid,
+        id,
+        session,
+        transcript,
+        clinician,
+        transition_plan=transition_plan,
+    )
     maybe_start_first_run(
         repo,
         getattr(request.app.state, "queue", None),

@@ -3,11 +3,11 @@
 import pytest
 from onolys_engine import Transcript
 
-from onolys_api.transcription.transcript_input import (
+from onolys_api.transcription.transcript import (
     TranscriptInputError,
+    parse_transcript_txt,
     validate_transcript_input,
 )
-from onolys_api.transcription.transcript_txt import parse_transcript_txt
 
 pytestmark = pytest.mark.unit
 WORDS = " ".join(["example"] * 50)
@@ -139,3 +139,27 @@ def test_malformed_json_has_safe_field_and_issue(data, field, issue):
 def test_txt_uses_same_limits():
     assert_error(lambda: parse_transcript_txt(f"T: {WORDS + 'x' * 20000}"),
                  "transcript_invalid", "turns/0/text", "too_long")
+
+
+@pytest.mark.parametrize("tag", ["auto", "en", "en-GB", "fr-FR", "zh-Hant-TW", "fil", "yue"])
+def test_supported_session_language_tags(tag):
+    from onolys_api.transcription.transcript import is_supported_language
+
+    assert is_supported_language(tag)
+
+
+@pytest.mark.parametrize("tag", ["", "english", "zz", "en_US", "Auto", "en-"])
+def test_invalid_session_language_tags(tag):
+    from onolys_api.transcription.transcript import is_supported_language
+
+    assert not is_supported_language(tag)
+
+
+@pytest.mark.parametrize(
+    "requested, detected, expected",
+    [("fr-FR", "en", "fr-FR"), ("auto", "ja", "ja"), ("auto", None, "en"), ("", "yue", "yue")],
+)
+def test_stored_language_keeps_the_request_before_detection(requested, detected, expected):
+    from onolys_api.transcription.transcript import session_language
+
+    assert session_language(requested, detected) == expected

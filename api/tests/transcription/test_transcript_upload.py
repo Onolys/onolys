@@ -5,66 +5,14 @@ import json
 import pytest
 from cards import valid_card
 from helpers.auth import emulator_token
+from helpers.transcript_upload import WORDS, auth_headers, create, document, upload
+from helpers.transcript_upload import queue as queue
 
 from onolys_api.data.models import transcript_sha256
 from onolys_api.repo.base import NotFoundError
 from onolys_api.usage import limits as caps
 
 pytestmark = pytest.mark.unit
-
-
-def auth_headers():
-    return {"Authorization": "Bearer " + emulator_token('upload-user')}
-
-
-WORDS = " ".join(["word"] * 30)
-
-
-class Queue:
-    def __init__(self):
-        self.calls = []
-
-    def enqueue(self, payload, delay_s=0):
-        self.calls.append(payload)
-
-
-@pytest.fixture
-def queue(app):
-    app.state.queue = Queue()
-    return app.state.queue
-
-
-async def create(client, **body):
-    r = await client.post("/v1/sessions", headers=auth_headers(), json=body)
-    assert r.status_code == 202, r.text
-    return r.json()["session"]["id"]
-
-
-def document(roles=True):
-    return {
-        "turns": [
-            {
-                "id": "t1",
-                "speaker": "Therapist",
-                "text": WORDS,
-                **({"role": "clinician"} if roles else {}),
-            },
-            {
-                "id": "t2",
-                "speaker": "Client",
-                "text": WORDS,
-                **({"role": "client"} if roles else {}),
-            },
-        ]
-    }
-
-
-async def upload(client, sid, body, media="application/json", headers=None):
-    return await client.put(
-        f"/v1/sessions/{sid}/transcript",
-        headers={**(headers or auth_headers()), "Content-Type": media},
-        content=body,
-    )
 
 
 @pytest.mark.parametrize("kind", ["json", "tc", "named", "partial"])
@@ -267,7 +215,7 @@ async def test_deeply_nested_json_is_a_safe_input_error(client, queue):
 async def test_racing_transcript_put_cannot_overwrite_the_winner(client, app, queue):
     """A competing PUT commits between the `created` check and the write."""
     from onolys_api.jobs.machine import advance
-    from onolys_api.transcription.transcript_input import validate_transcript_input
+    from onolys_api.transcription.transcript import validate_transcript_input
 
     repo = app.state.repo
     sid = await create(client)

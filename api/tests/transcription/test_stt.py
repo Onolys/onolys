@@ -6,13 +6,15 @@ from jsonschema import Draft202012Validator
 from onolys_engine import InputError
 
 from onolys_api.transcription import AudioRef, SttParams, Word
-from onolys_api.transcription.base import transcribe, words_to_turns
-from onolys_api.transcription.fixture import FixtureStt, uri_hash
-from onolys_api.transcription.select import (
+from onolys_api.transcription.providers import (
     DEFAULT_RESOURCE,
     STT_FILE_NAME,
+    FixtureStt,
     locate_config_file,
     select_stt,
+    transcribe,
+    uri_hash,
+    words_to_turns,
 )
 
 pytestmark = pytest.mark.unit
@@ -115,8 +117,7 @@ def test_select_unknown_key():
         select_stt("zzz", None, config=CFG)
 
 
-def test_packaged_default_and_routes_file_dir(tmp_path, monkeypatch):
-    monkeypatch.delenv("ROUTES_FILE", raising=False)
+def test_packaged_default_and_routes_file_dir(tmp_path):
     packaged = locate_config_file(STT_FILE_NAME, DEFAULT_RESOURCE, "onolys_api.transcription")
     assert packaged.name == "stt_providers.default.yaml"
     assert select_stt(None, "en-US").provider == "google"
@@ -124,16 +125,18 @@ def test_packaged_default_and_routes_file_dir(tmp_path, monkeypatch):
     (tmp_path / "stt_providers.yaml").write_text(
         "providers: {x: {provider: px, model: mx}}\ndefault: x\n"
     )
-    monkeypatch.setenv("ROUTES_FILE", str(tmp_path / "routes.yaml"))
-    assert locate_config_file(STT_FILE_NAME, DEFAULT_RESOURCE, "onolys_api.transcription") == tmp_path / "stt_providers.yaml"
-    assert select_stt(None, None).provider == "px"
+    routes_file = tmp_path / "routes.yaml"
+    assert locate_config_file(
+        STT_FILE_NAME, DEFAULT_RESOURCE, "onolys_api.transcription", routes_file=routes_file
+    ) == tmp_path / "stt_providers.yaml"
+    assert select_stt(None, None, routes_file=routes_file).provider == "px"
 
 
 def test_max_audio_s_defaults_to_twenty_minutes_and_is_read_from_the_entry():
     assert SttParams(provider="f", model="f").max_audio_s == 1200
     cfg = {"providers": {"k": {"provider": "f", "model": "m", "max_audio_s": 1500}}, "default": "k"}
     assert select_stt(None, config=cfg).max_audio_s == 1500
-    from onolys_api.transcription.select import load_stt_config
+    from onolys_api.transcription.providers import load_stt_config
 
     assert load_stt_config()["providers"]["google_chirp3"]["max_audio_s"] == 1200
 

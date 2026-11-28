@@ -4,8 +4,7 @@ import pytest
 from log_helpers import render
 
 from onolys_api.transcription import AudioRef, SttParams, Word
-from onolys_api.transcription.base import transcribe
-from onolys_api.transcription.fixture import FixtureStt, uri_hash
+from onolys_api.transcription.providers import FixtureStt, transcribe, uri_hash
 
 pytestmark = pytest.mark.unit
 

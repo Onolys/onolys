@@ -15,7 +15,7 @@ from helpers.providers import RecordingEvaluation
 
 from onolys_api.adapters import Adapters
 from onolys_api.app import create_app
-from onolys_api.transcription.fixture import FixtureStt
+from onolys_api.transcription.providers import FixtureStt
 
 pytestmark = pytest.mark.integration
 OPENAPI = Path(__file__).resolve().parents[1] / "openapi.json"

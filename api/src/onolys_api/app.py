@@ -5,6 +5,7 @@ import re
 import time
 import uuid
 from datetime import UTC, datetime
+from functools import partial
 
 from fastapi import APIRouter, Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -34,11 +35,13 @@ from onolys_api.docs import DESCRIPTION, add_error_responses, make_docs_router
 from onolys_api.email.service import AuthEmailService, make_reset_email_handler
 from onolys_api.errors import ApiError, ErrorDetail, ErrorResponse, error_body
 from onolys_api.factory import build_blobs, build_repo
+from onolys_api.jobs.alive import ensure_active
 from onolys_api.jobs.delete import make_delete_handler
+from onolys_api.jobs.first_run import maybe_start_first_run
 from onolys_api.jobs.interview_sweep import make_interview_sweep_handler
+from onolys_api.jobs.machine import advance
 from onolys_api.jobs.queue import build_queue
 from onolys_api.jobs.run import make_run_handler
-from onolys_api.jobs.transcribe import make_poll_handler, make_transcribe_handler
 from onolys_api.jobs.worker import HandlerSpec, TaskRunner
 from onolys_api.logs import bind, reset
 from onolys_api.presets import PresetResolver
@@ -60,6 +63,7 @@ from onolys_api.routes import usage as usage_routes
 from onolys_api.storage.base import BlobStore
 from onolys_api.storage.local import LOCAL_BLOB_ROUTE, LocalBlobStore
 from onolys_api.storage.local_routes import make_local_blob_router
+from onolys_api.transcription.transcribe import make_poll_handler, make_transcribe_handler
 from onolys_api.voice import relay as voice_relay
 from onolys_api.voice.clock import SystemClock
 from onolys_api.voice.scenarios import load_scenarios
@@ -413,7 +417,12 @@ def create_app(
         app.state.runner.register(
             "transcribe",
             HandlerSpec(
-                make_transcribe_handler(app.state.blobs, app.state.adapters.stt, settings=settings),
+                make_transcribe_handler(
+                    app.state.blobs,
+                    app.state.adapters.stt,
+                    settings=settings,
+                    ensure_active=ensure_active,
+                ),
                 step="transcribe",
                 complete=False,  # the poll that finishes the transcript marks it done
             ),
@@ -421,7 +430,14 @@ def create_app(
         app.state.runner.register(
             "transcribe-poll",
             HandlerSpec(
-                make_poll_handler(app.state.blobs, app.state.adapters.stt, settings=settings),
+                make_poll_handler(
+                    app.state.blobs,
+                    app.state.adapters.stt,
+                    partial(maybe_start_first_run, settings=settings),
+                    settings=settings,
+                    ensure_active=ensure_active,
+                    advance=advance,
+                ),
                 step="transcribe",
                 claim=False,  # the step record belongs to `transcribe`
             ),

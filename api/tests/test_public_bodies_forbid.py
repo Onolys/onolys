@@ -3,7 +3,7 @@
 import json
 
 import pytest
-from test_transcript_upload import Queue, auth_headers, create, document, upload
+from helpers.transcript_upload import Queue, auth_headers, create, document, upload
 
 from onolys_api import openapi
 

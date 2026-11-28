@@ -9,8 +9,8 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from helpers.audio import OK, DeletingTools, StubTools, alice_headers, tiny_wav
 from helpers.providers import RecordingEvaluation
+from helpers.transcription import UID, Env, fixture_stt, make_env  # noqa: F401  (fixture)
 from test_run import env  # noqa: F401  (fixture)
-from test_transcribe import UID, Env, fixture_stt, make_env  # noqa: F401  (fixture)
 
 from onolys_api.app import create_app
 from onolys_api.config import Settings
@@ -362,20 +362,17 @@ def test_cancel_mid_poll_discards_the_result_and_keeps_state(make_env):  # noqa:
     assert tenv.hook_calls == []
 
 
-def test_backstop_when_advance_loses_the_race(make_env, monkeypatch):  # noqa: F811
+def test_backstop_when_advance_loses_the_race(make_env):  # noqa: F811
     """Cancel lands between the last check and `advance`: invalid_state -> 200 cancelled."""
-    from onolys_api.jobs import transcribe as tr
-
-    tenv = make_env()
-    tenv.start()
-    tenv.queue.pending.clear()
-    real = tr.advance
+    from onolys_api.jobs.machine import advance
 
     def racing(repo, uid, sid, **kw):
         cancel(repo, uid, sid)
-        return real(repo, uid, sid, **kw)
+        return advance(repo, uid, sid, **kw)
 
-    monkeypatch.setattr(tr, "advance", racing)
+    tenv = make_env(advance_hook=racing)
+    tenv.start()
+    tenv.queue.pending.clear()
     tenv.clock.advance(60)
     r = tenv.poll(1)
     assert (r.status_code, r.outcome) == (200, "cancelled")
