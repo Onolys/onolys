@@ -21,6 +21,7 @@ MAX_SESSION_RETRIES = 3
 
 # Native Firestore commit attempts before retrying an aborted transaction.
 FIRESTORE_TRANSACTION_ATTEMPTS = 5
+FIRESTORE_PAGE_LIMIT = 50
 
 # Persisted Firestore names and document ids.
 USERS_COLLECTION = "users"

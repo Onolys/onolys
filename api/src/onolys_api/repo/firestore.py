@@ -6,28 +6,25 @@ through `_owned`; both raise `NotFoundError` on a foreign or missing document. A
 file so no function queries without one of the helpers.
 """
 
-import base64
 import os
 import uuid
 from collections.abc import Callable
 from datetime import datetime
 from typing import Any, Literal
 
-from google.api_core.exceptions import Aborted, AlreadyExists, InvalidArgument
 from google.api_core.exceptions import NotFound as GoogleNotFound
-from google.api_core.retry import Retry, if_exception_type
 from google.cloud import firestore
-from google.cloud.firestore_v1 import FieldFilter, Increment
+from google.cloud.firestore_v1 import FieldFilter
 from onolys_engine import Transcript
 
 from onolys_api import constants as c
 from onolys_api import logs
 from onolys_api.config import Settings
 from onolys_api.data import blobs as blob_data
+from onolys_api.data import docs as doc_data
 from onolys_api.data import paths
 from onolys_api.data.models import (
     ApiKeyDoc,
-    Doc,
     IdempotencyDoc,
     InterviewDoc,
     InterviewState,
@@ -49,7 +46,10 @@ from onolys_api.data.models import (
     upload_failed_stub,
     utcnow,
 )
-from onolys_api.data.store import in_transaction
+from onolys_api.data.store import Db, in_transaction
+from onolys_api.data.store import load as _load
+from onolys_api.data.store import owned as _owned
+from onolys_api.data.store import uid_query as _uid_query
 from onolys_api.progress import entry_fields
 from onolys_api.repo.base import (
     CancelOutcome,
@@ -78,8 +78,6 @@ from onolys_api.repo.limits import (
 from onolys_api.repo.scans import active_cursor
 from onolys_api.storage.base import BlobStore
 
-MAX_LIMIT = 50
-
 
 def make_firestore_client(settings: Settings) -> firestore.Client:
     emulator = bool(os.environ.get("FIRESTORE_EMULATOR_HOST"))
@@ -93,54 +91,14 @@ def make_firestore_client(settings: Settings) -> firestore.Client:
     return firestore.Client(**kwargs)
 
 
-def _load[M: Doc](model: type[M], snap) -> M:
-    return model.model_validate({**(snap.to_dict() or {}), "id": snap.id})
-
-
-def _encode_cursor(created_at: datetime, sid: str) -> str:
-    raw = f"{created_at.isoformat()}|{sid}"
-    return base64.urlsafe_b64encode(raw.encode()).decode().rstrip("=")
-
-
-def _decode_cursor(cursor: str) -> tuple[datetime, str]:
-    """A cursor is `created_at|id` in urlsafe base64 (a position, not a lookup, so it survives
-    its session being deleted); malformed is NotFound (-> 422)."""
-    try:
-        raw = base64.b64decode(
-            (cursor + "=" * (-len(cursor) % 4)).replace("-", "+").replace("_", "/"), validate=True
-        ).decode()
-        stamp, sep, sid = raw.partition("|")
-        created_at = datetime.fromisoformat(stamp)
-    except ValueError:  # binascii.Error, UnicodeDecodeError, bad timestamp, non-ASCII input
-        raise NotFoundError() from None
-    if not sep or not sid or created_at.tzinfo is None:
-        raise NotFoundError()
-    return created_at, sid
-
-
-def _uid_query(source, uid: str):
-    """The only way a collection (or collection group) is queried: always filtered by uid."""
-    return source.where(filter=FieldFilter("uid", "==", uid))
-
-
-def _owned(ref, uid: str, missing_ok: bool = False):
-    """Snapshot of `ref` if it exists and belongs to `uid`; else NotFoundError (or None)."""
-    try:
-        snap = ref.get()
-    except InvalidArgument:  # reserved or over-long doc id: it cannot exist
-        raise NotFoundError() from None
-    if not snap.exists:
-        if missing_ok:
-            return None
-        raise NotFoundError()
-    if (snap.to_dict() or {}).get("uid") != uid:
-        raise NotFoundError()
-    return snap
-
 class FirestoreRepo:
-    def __init__(self, client: firestore.Client, blobs: BlobStore) -> None:
-        self._client = client
-        self._blobs = blobs
+    def __init__(self, client: firestore.Client | Db, blobs: BlobStore | None = None) -> None:
+        if isinstance(client, Db):
+            self._db = client
+        else:
+            self._db = Db(client, blobs)
+        self._client = self._db.client
+        self._blobs = self._db.blobs
 
     # ---- ownership helpers (every id-addressed call starts here) ----
 
@@ -164,26 +122,6 @@ class FirestoreRepo:
     def _session_ref(self, uid: str, sid: str):
         return self._owned_session(uid, sid)[0]
 
-    def _create_child(
-        self, uid: str, sid: str, ref, data: dict[str, Any], *, exclusive: bool
-    ) -> None:
-        """Write one child doc in a transaction that also reads the parent session: it must exist,
-        belong to `uid` and not be `deleting`. A DELETE racing the write either runs first (the
-        write answers NotFoundError) or after it (the recursive delete removes the doc): no
-        orphan. `exclusive` makes an existing doc a ConflictError (create semantics)."""
-        sref = self._top(c.SESSIONS_COLLECTION, sid)
-
-        def txn_fn(txn) -> None:
-            snap = sref.get(transaction=txn)
-            sess = snap.to_dict() or {}
-            if not snap.exists or sess.get("uid") != uid or sess.get("state") == "deleting":
-                raise NotFoundError()
-            if exclusive and ref.get(transaction=txn).exists:
-                raise ConflictError()
-            txn.set(ref, data)
-
-        in_transaction(self._client, txn_fn)
-
     def _drop_pointer(self, pointer) -> None:
         if pointer is not None:
             self._blobs.delete(pointer.key)
@@ -191,36 +129,17 @@ class FirestoreRepo:
     # ---- users ----
 
     def get_user(self, uid: str) -> UserDoc | None:
-        snap = self._top(c.USERS_COLLECTION, uid).get()
-        return _load(UserDoc, snap) if snap.exists else None
+        return doc_data.get_user(self._db, uid)
 
     def ensure_user(self, uid: str) -> UserDoc:
-        ref = self._top(c.USERS_COLLECTION, uid)
-        doc = UserDoc(id=uid)
-        try:
-            ref.create(doc.to_store())
-            return doc
-        except AlreadyExists:
-            return _load(UserDoc, ref.get())
+        return doc_data.ensure_user(self._db, uid)
 
     # ---- sessions ----
 
     def create_session(
         self, uid: str, sid: str, session: SessionDoc, status: SessionStatusDoc
     ) -> None:
-        if session.uid != uid or status.uid != uid:
-            raise ValueError("document uid does not match the caller")
-        sref = self._top(c.SESSIONS_COLLECTION, sid)
-        stref = self._top(c.SESSION_STATUS_COLLECTION, sid)
-        if sref.get().exists or stref.get().exists:
-            raise ConflictError()
-        batch = self._client.batch()
-        batch.create(sref, session.to_store())
-        batch.create(stref, status.to_store())
-        try:
-            batch.commit()
-        except AlreadyExists:
-            raise ConflictError() from None
+        return doc_data.create_session(self._db, uid, sid, session, status)
 
     def create_session_for_interview(
         self, uid: str, iid: str, sid: str, session: SessionDoc, status: SessionStatusDoc,
@@ -256,22 +175,15 @@ class FirestoreRepo:
         return in_transaction(self._client, txn_fn)
 
     def get_session(self, uid: str, sid: str) -> SessionDoc:
-        return _load(SessionDoc, self._owned_session(uid, sid)[1])
+        return doc_data.get_session(self._db, uid, sid)
 
     def get_status(self, uid: str, sid: str) -> SessionStatusDoc:
-        return _load(SessionStatusDoc, self._owned_status(uid, sid)[1])
+        return doc_data.get_status(self._db, uid, sid)
 
     def update_session(
         self, uid: str, sid: str, fields: dict[str, Any], status: dict[str, Any] | None = None
     ) -> None:
-        sref, _ = self._owned_session(uid, sid)
-        now = utcnow()
-        batch = self._client.batch()
-        batch.update(sref, {**fields, "updated_at": now})
-        if status is not None:
-            stref = self._top(c.SESSION_STATUS_COLLECTION, sid)
-            batch.set(stref, {**status, "uid": uid, "updated_at": now}, merge=True)
-        Retry(predicate=if_exception_type(Aborted))(batch.commit)()
+        return doc_data.update_session(self._db, uid, sid, fields, status)
 
     def transition_session(
         self, uid: str, sid: str, plan: SessionPlan, children: tuple[ChildWrite, ...] = ()
@@ -323,7 +235,8 @@ class FirestoreRepo:
         run_ref = self._child(sref, c.RUNS_COLLECTION, run_id)
         user_ref = self._top(c.USERS_COLLECTION, uid)
         pointer = blob_data.pack(
-            self._blobs, paths.report_key(uid, sid, f"{run_id}-{uuid.uuid4().hex[:8]}"),
+            self._blobs,
+            paths.report_key(uid, sid, f"{run_id}-{uuid.uuid4().hex[:8]}"),
             doc.report or {},
         )  # a unique key: a duplicate publish must not overwrite a committed report's blob
         stored = doc.model_copy(
@@ -408,34 +321,7 @@ class FirestoreRepo:
     def list_sessions(
         self, uid: str, limit: int = 20, cursor: str | None = None
     ) -> Page[SessionDoc]:
-        limit = max(1, min(limit, MAX_LIMIT))
-        q = (
-            _uid_query(self._client.collection(paths.collection(c.SESSIONS_COLLECTION)), uid)
-            .order_by("created_at", direction=firestore.Query.DESCENDING)
-            .order_by("__name__", direction=firestore.Query.DESCENDING)
-        )
-        after: Any = None
-        if cursor:
-            created_at, sid = _decode_cursor(cursor)
-            after = {"created_at": created_at, "__name__": self._top(c.SESSIONS_COLLECTION, sid)}
-        # `deleting` sessions are skipped here, not after paging, so a page is never short
-        # while more remain: keep reading until limit + 1 visible docs or the end.
-        docs: list[SessionDoc] = []
-        while len(docs) <= limit:
-            page = list((q if after is None else q.start_after(after)).limit(limit + 1).stream())
-            for snap in page:
-                after = snap
-                doc = _load(SessionDoc, snap)
-                if doc.state != "deleting":
-                    docs.append(doc)
-                    if len(docs) > limit:
-                        break
-            if len(page) < limit + 1:
-                break
-        more = len(docs) > limit
-        items = docs[:limit]
-        nxt = _encode_cursor(items[-1].created_at, items[-1].id) if more and items else None
-        return Page(items, nxt)
+        return doc_data.list_sessions(self._db, uid, limit, cursor)
 
     def fail_stale_session(
         self,
@@ -542,14 +428,7 @@ class FirestoreRepo:
         return in_transaction(self._client, txn_fn)
 
     def list_sessions_stuck(self, state: str, before: datetime, limit: int) -> list[SessionDoc]:
-        q = (
-            self._client.collection(paths.collection(c.SESSIONS_COLLECTION))
-            .where(filter=FieldFilter("state", "==", state))
-            .where(filter=FieldFilter("stage_started_at", "<", before))
-            .order_by("stage_started_at")
-            .limit(limit)
-        )  # composite index: firestore.indexes.json (state, stage_started_at)
-        return [_load(SessionDoc, snap) for snap in q.stream()]
+        return doc_data.list_sessions_stuck(self._db, state, before, limit)
 
     def list_uids_with_active_runs(self, limit: int) -> list[str]:
         if limit <= 0:
@@ -557,18 +436,25 @@ class FirestoreRepo:
         checkpoint = self._client.document(paths.active_scan())
         # The single-field active_runs index includes the document name as its final tie-breaker.
         # Storing both values works even if the previous candidate is deleted or repaired.
-        query = (self._client.collection(paths.collection(c.USERS_COLLECTION))
-                 .where(filter=FieldFilter("active_runs", ">", 0))
-                 .order_by("active_runs").order_by("__name__").limit(limit))
+        query = (
+            self._client.collection(paths.collection(c.USERS_COLLECTION))
+            .where(filter=FieldFilter("active_runs", ">", 0))
+            .order_by("active_runs")
+            .order_by("__name__")
+            .limit(limit)
+        )
 
         def txn_fn(txn) -> list[str]:
             cursor = active_cursor(checkpoint.get(transaction=txn).to_dict() or {})
             page_query = query
             if cursor is not None:
                 count, uid = cursor
-                page_query = query.start_after({
-                    "active_runs": count, "__name__": self._top(c.USERS_COLLECTION, uid),
-                })
+                page_query = query.start_after(
+                    {
+                        "active_runs": count,
+                        "__name__": self._top(c.USERS_COLLECTION, uid),
+                    }
+                )
             page = list(page_query.stream(transaction=txn))
             if not page and cursor is not None:
                 page = list(query.stream(transaction=txn))  # wrap after the last candidate
@@ -580,13 +466,7 @@ class FirestoreRepo:
         return in_transaction(self._client, txn_fn)
 
     def delete_session(self, uid: str, sid: str) -> bool:
-        sref, ssnap = self._owned_session(uid, sid, missing_ok=True)
-        stref, stsnap = self._owned_status(uid, sid, missing_ok=True)
-        if ssnap is not None:
-            self._client.recursive_delete(sref)
-        if stsnap is not None:
-            stref.delete()
-        return ssnap is not None or stsnap is not None
+        return doc_data.delete_session(self._db, uid, sid)
 
     def discard_failed_upload(self, uid: str, sid: str, code: str) -> None:
         sref, _ = self._owned_session(uid, sid)
@@ -623,95 +503,49 @@ class FirestoreRepo:
     # ---- recordings ----
 
     def add_recording(self, uid: str, sid: str, rid: str, rec: RecordingDoc) -> None:
-        ref = self._child(self._session_ref(uid, sid), c.RECORDINGS_COLLECTION, rid)
-        self._create_child(uid, sid, ref, rec.to_store(), exclusive=False)
+        return doc_data.add_recording(self._db, uid, sid, rid, rec)
 
     def list_recordings(self, uid: str, sid: str) -> list[RecordingDoc]:
-        coll = self._children(self._session_ref(uid, sid), c.RECORDINGS_COLLECTION)
-        return [_load(RecordingDoc, s) for s in coll.stream()]
+        return doc_data.list_recordings(self._db, uid, sid)
 
     # ---- transcripts (large-object rule) ----
 
     def put_transcript(self, uid: str, sid: str, tid: str, transcript: Transcript) -> None:
-        ref = self._child(self._session_ref(uid, sid), c.TRANSCRIPTS_COLLECTION, tid)
-        session_language = self.get_session(uid, sid).language
-        pointer = blob_data.pack(
-            self._blobs, paths.transcript_key(uid, sid), transcript.model_dump(mode="json")
-        )
-        doc = TranscriptDoc.build(transcript, pointer, session_language)
-        try:
-            self._create_child(uid, sid, ref, doc.to_store(), exclusive=False)
-        except NotFoundError:
-            self._drop_pointer(pointer)  # the session went away while the blob was written
-            raise
+        return doc_data.put_transcript(self._db, uid, sid, tid, transcript)
 
     def get_transcript(self, uid: str, sid: str, tid: str, resolve: bool = True) -> TranscriptDoc:
-        ref = self._child(self._session_ref(uid, sid), c.TRANSCRIPTS_COLLECTION, tid)
-        snap = ref.get()
-        if not snap.exists:
-            raise NotFoundError()
-        doc = _load(TranscriptDoc, snap)
-        if resolve and doc.pointer is not None:
-            doc.transcript = Transcript.model_validate(blob_data.unpack(self._blobs, doc.pointer))
-        return doc
+        return doc_data.get_transcript(self._db, uid, sid, tid, resolve)
 
     # ---- ratings ----
 
     def put_rating_revision(self, uid: str, sid: str, rating_id: str, doc: RatingDoc) -> None:
-        if rating_id == c.RATING_DRAFT_ID:
-            raise ValueError("reserved rating id")
-        ref = self._child(self._session_ref(uid, sid), c.RATINGS_COLLECTION, rating_id)
-        self._create_child(uid, sid, ref, doc.to_store(), exclusive=True)
+        return doc_data.put_rating_revision(self._db, uid, sid, rating_id, doc)
 
     def get_rating(self, uid: str, sid: str, rating_id: str) -> RatingDoc:
-        if rating_id == c.RATING_DRAFT_ID:
-            raise NotFoundError()
-        snap = self._child(self._session_ref(uid, sid), c.RATINGS_COLLECTION, rating_id).get()
-        if not snap.exists:
-            raise NotFoundError()
-        return _load(RatingDoc, snap)
+        return doc_data.get_rating(self._db, uid, sid, rating_id)
 
     def latest_rating(self, uid: str, sid: str) -> RatingDoc | None:
-        coll = self._children(self._session_ref(uid, sid), c.RATINGS_COLLECTION)
-        # the draft has no created_at, so ordering by it leaves the draft out
-        q = coll.order_by("created_at", direction=firestore.Query.DESCENDING).limit(1)
-        snaps = [s for s in q.stream() if s.id != c.RATING_DRAFT_ID]
-        return _load(RatingDoc, snaps[0]) if snaps else None
+        return doc_data.latest_rating(self._db, uid, sid)
 
     def put_rating_draft(self, uid: str, sid: str, draft: RatingDraftDoc) -> None:
-        ref = self._child(self._session_ref(uid, sid), c.RATINGS_COLLECTION, c.RATING_DRAFT_ID)
-        self._create_child(uid, sid, ref, draft.to_store(), exclusive=False)
+        return doc_data.put_rating_draft(self._db, uid, sid, draft)
 
     def get_rating_draft(self, uid: str, sid: str) -> RatingDraftDoc | None:
-        ref = self._child(self._session_ref(uid, sid), c.RATINGS_COLLECTION, c.RATING_DRAFT_ID)
-        snap = ref.get()
-        return _load(RatingDraftDoc, snap) if snap.exists else None
+        return doc_data.get_rating_draft(self._db, uid, sid)
 
     # ---- runs ----
 
     def create_run(self, uid: str, sid: str, run_id: str, run: RunDoc) -> None:
-        if run.uid != uid:
-            raise ValueError("document uid does not match the caller")
-        ref = self._child(self._session_ref(uid, sid), c.RUNS_COLLECTION, run_id)
-        self._create_child(uid, sid, ref, run.to_store(), exclusive=True)
+        return doc_data.create_run(self._db, uid, sid, run_id, run)
 
     def _run_ref(self, uid: str, sid: str, run_id: str):
         return self._child(self._session_ref(uid, sid), c.RUNS_COLLECTION, run_id)
 
     def get_run(self, uid: str, sid: str, run_id: str) -> RunDoc:
-        snap = self._run_ref(uid, sid, run_id).get()
-        if not snap.exists:
-            raise NotFoundError()
-        return _load(RunDoc, snap)
+        return doc_data.get_run(self._db, uid, sid, run_id)
 
     def update_run(self, uid: str, sid: str, run_id: str, fields: dict[str, Any]) -> None:
-        ref = self._run_ref(uid, sid, run_id)
-        if not ref.get().exists:
-            raise NotFoundError()
-        try:  # fails when the run (or its session) was deleted since the check: no resurrection
-            ref.update(fields)
-        except GoogleNotFound:
-            raise NotFoundError() from None
+        return doc_data.update_run(self._db, uid, sid, run_id, fields)
 
     def claim_step(self, uid: str, sid: str, step: str, now: datetime, lease_s: float) -> Claim:
         ref = self._session_ref(uid, sid)
@@ -764,71 +598,34 @@ class FirestoreRepo:
         return in_transaction(self._client, txn_fn)
 
     def list_runs(self, uid: str, sid: str) -> list[RunDoc]:
-        coll = self._children(self._session_ref(uid, sid), c.RUNS_COLLECTION)
-        return sorted(
-            (_load(RunDoc, s) for s in coll.stream()),
-            key=lambda r: (r.started or utcnow(), r.run_id),
-        )
+        return doc_data.list_runs(self._db, uid, sid)
 
     def get_run_by_id(self, uid: str, run_id: str) -> RunDoc:
-        q = _uid_query(self._client.collection_group(c.RUNS_COLLECTION), uid)
-        for snap in q.where(filter=FieldFilter("run_id", "==", run_id)).limit(1).stream():
-            return _load(RunDoc, snap)
-        raise NotFoundError()
+        return doc_data.get_run_by_id(self._db, uid, run_id)
 
     # ---- reports (large-object rule) ----
 
     def put_report(self, uid: str, sid: str, report_id: str, doc: ReportDoc) -> None:
-        ref = self._child(self._session_ref(uid, sid), c.REPORTS_COLLECTION, report_id)
-        payload = doc.report or {}
-        pointer = blob_data.pack(self._blobs, paths.report_key(uid, sid, report_id), payload)
-        stored = doc.model_copy(
-            update={"report": None if pointer else doc.report, "pointer": pointer}
-        )
-        try:
-            self._create_child(uid, sid, ref, stored.to_store(), exclusive=False)
-        except NotFoundError:
-            self._drop_pointer(pointer)
-            raise
-
-    def _resolve_report(self, doc: ReportDoc, resolve: bool) -> ReportDoc:
-        if resolve and doc.pointer is not None:
-            doc.report = blob_data.unpack(self._blobs, doc.pointer)
-        return doc
+        return doc_data.put_report(self._db, uid, sid, report_id, doc)
 
     def get_report(self, uid: str, sid: str, report_id: str, resolve: bool = True) -> ReportDoc:
-        snap = self._child(self._session_ref(uid, sid), c.REPORTS_COLLECTION, report_id).get()
-        if not snap.exists:
-            raise NotFoundError()
-        return self._resolve_report(_load(ReportDoc, snap), resolve)
+        return doc_data.get_report(self._db, uid, sid, report_id, resolve)
 
     def get_report_by_version(
         self, uid: str, sid: str, version: int, resolve: bool = True
     ) -> ReportDoc:
-        coll = self._children(self._session_ref(uid, sid), c.REPORTS_COLLECTION)
-        for snap in coll.where(filter=FieldFilter("version", "==", version)).limit(1).stream():
-            return self._resolve_report(_load(ReportDoc, snap), resolve)
-        raise NotFoundError()
+        return doc_data.get_report_by_version(self._db, uid, sid, version, resolve)
 
     def list_reports(self, uid: str, sid: str) -> list[ReportDoc]:
-        coll = self._children(self._session_ref(uid, sid), c.REPORTS_COLLECTION)
-        # the listing needs no body: project the small fields (the report can be large)
-        small = coll.select(["version", "run_id", "created_at", "report_schema_version"])
-        return sorted((_load(ReportDoc, s) for s in small.stream()), key=lambda r: r.version)
+        return doc_data.list_reports(self._db, uid, sid)
 
     # ---- api keys ----
 
     def get_api_key(self, keyid: str) -> ApiKeyDoc | None:
-        snap = self._top(c.API_KEYS_COLLECTION, keyid).get()
-        return _load(ApiKeyDoc, snap) if snap.exists else None
+        return doc_data.lookup_api_key_for_auth(self._db, keyid)
 
     def create_api_key(self, uid: str, keyid: str, doc: ApiKeyDoc) -> None:
-        if doc.uid != uid:
-            raise ValueError("document uid does not match the caller")
-        try:
-            self._top(c.API_KEYS_COLLECTION, keyid).create(doc.to_store())
-        except AlreadyExists:
-            raise ConflictError() from None
+        return doc_data.create_api_key(self._db, uid, keyid, doc)
 
     def rotate_api_key(self, uid: str, keyid: str, doc: ApiKeyDoc, at: datetime) -> None:
         """Revoke every active key and create the new one in ONE transaction: concurrent calls
@@ -857,34 +654,21 @@ class FirestoreRepo:
             txn.update(snap.reference, {"revoked_at": at})
 
     def active_api_key(self, uid: str) -> ApiKeyDoc | None:
-        q = _uid_query(self._client.collection(paths.collection(c.API_KEYS_COLLECTION)), uid)
-        for snap in q.where(filter=FieldFilter("revoked_at", "==", None)).limit(1).stream():
-            return _load(ApiKeyDoc, snap)
-        return None
+        return doc_data.active_api_key(self._db, uid)
 
     def revoke_api_key(self, uid: str, keyid: str, at: datetime) -> None:
-        ref = self._top(c.API_KEYS_COLLECTION, keyid)
-        _owned(ref, uid)
-        ref.update({"revoked_at": at})
+        return doc_data.revoke_api_key(self._db, uid, keyid, at)
 
     def mark_api_key_used(self, uid: str, keyid: str, at: datetime) -> None:
-        ref = self._top(c.API_KEYS_COLLECTION, keyid)
-        _owned(ref, uid)
-        ref.update({"last_used_at": at})
+        return doc_data.mark_api_key_used(self._db, uid, keyid, at)
 
     # ---- usage + idempotency ----
 
     def get_usage(self, uid: str, date: str) -> UsageDoc:
-        snap = self._client.document(paths.usage(uid, date)).get()
-        return _load(UsageDoc, snap) if snap.exists else UsageDoc(uid=uid, date=date)
+        return doc_data.get_usage(self._db, uid, date)
 
     def add_usage(self, uid: str, date: str, runs: int = 0, tokens: int = 0) -> UsageDoc:
-        ref = self._client.document(paths.usage(uid, date))
-        ref.set(
-            {"uid": uid, "date": date, "runs": Increment(runs), "tokens": Increment(tokens)},
-            merge=True,
-        )
-        return _load(UsageDoc, ref.get())
+        return doc_data.add_usage(self._db, uid, date, runs, tokens)
 
     def reserve_usage(
         self, uid: str, kind: Kind, date: str, defaults: LimitDefaults, max_active: int
@@ -1037,8 +821,15 @@ class FirestoreRepo:
             )  # fmt: skip
             txn.set(
                 stref,
-                {"state": "cancelled", "counted": charge.counted, "uid": uid, "updated_at": now,
-                 "stage_started_at": now, "progress_next": None, "stage_expected_s": None},
+                {
+                    "state": "cancelled",
+                    "counted": charge.counted,
+                    "uid": uid,
+                    "updated_at": now,
+                    "stage_started_at": now,
+                    "progress_next": None,
+                    "stage_expected_s": None,
+                },
                 merge=True,
             )
             done.update(
@@ -1056,8 +847,7 @@ class FirestoreRepo:
         return outcome
 
     def get_usage_doc(self, uid: str, date: str) -> UsageDoc:
-        day = self._client.document(paths.usage(uid, date)).get()
-        return _load(UsageDoc, day) if day.exists else UsageDoc(uid=uid, date=date)
+        return doc_data.get_usage_doc(self._db, uid, date)
 
     def start_first_run(
         self, uid: str, sid: str, run_id: str, date: str, defaults: LimitDefaults, max_active: int,
@@ -1092,7 +882,8 @@ class FirestoreRepo:
                 return "not_ready"
             transcript = (
                 self._child(sref, c.TRANSCRIPTS_COLLECTION, c.TRANSCRIPT_ID)
-                .get(transaction=txn).to_dict()
+                .get(transaction=txn)
+                .to_dict()
                 or {}
             )
             if not all(
@@ -1178,7 +969,8 @@ class FirestoreRepo:
                 return "not_ready"
             transcript = (
                 self._child(sref, c.TRANSCRIPTS_COLLECTION, c.TRANSCRIPT_ID)
-                .get(transaction=txn).to_dict()
+                .get(transaction=txn)
+                .to_dict()
                 or {}
             )
             if not all(
@@ -1298,12 +1090,7 @@ class FirestoreRepo:
     # ---- interviews ----
 
     def create_interview(self, uid: str, iid: str, doc: InterviewDoc) -> None:
-        if doc.uid != uid:
-            raise ValueError("document uid does not match the caller")
-        try:
-            self._top(c.INTERVIEWS_COLLECTION, iid).create(doc.to_store())
-        except AlreadyExists:
-            raise ConflictError() from None
+        return doc_data.create_interview(self._db, uid, iid, doc)
 
     def create_interview_reserved(
         self, uid: str, iid: str, doc: InterviewDoc, defaults: LimitDefaults, max_active: int
@@ -1315,10 +1102,9 @@ class FirestoreRepo:
         user_ref = self._top(c.USERS_COLLECTION, uid)
         iv_ref = self._top(c.INTERVIEWS_COLLECTION, iid)
         open_q = _uid_query(
-            self._client.collection(paths.collection(c.INTERVIEWS_COLLECTION)), uid,
-        ).where(
-            filter=FieldFilter("state", "in", ["created", "live"])
-        )
+            self._client.collection(paths.collection(c.INTERVIEWS_COLLECTION)),
+            uid,
+        ).where(filter=FieldFilter("state", "in", ["created", "live"]))
 
         def txn_fn(txn):
             if any(True for _ in open_q.get(transaction=txn)):
@@ -1336,15 +1122,10 @@ class FirestoreRepo:
         return in_transaction(self._client, txn_fn)
 
     def get_interview(self, uid: str, iid: str) -> InterviewDoc:
-        return _load(InterviewDoc, _owned(self._top(c.INTERVIEWS_COLLECTION, iid), uid))
+        return doc_data.get_interview(self._db, uid, iid)
 
     def list_open_interviews(self, uid: str) -> list[InterviewDoc]:
-        q = _uid_query(
-            self._client.collection(paths.collection(c.INTERVIEWS_COLLECTION)), uid,
-        ).where(
-            filter=FieldFilter("state", "in", ["created", "live"])
-        )
-        return [_load(InterviewDoc, snap) for snap in q.stream()]
+        return doc_data.list_open_interviews(self._db, uid)
 
     def transition_interview(
         self, uid: str, iid: str, from_states: tuple[InterviewState, ...],
@@ -1364,7 +1145,7 @@ class FirestoreRepo:
             if refund_rule is not None:
                 data["refunded"] = interview_refundable(data, *refund_rule[:2])
                 if data["refunded"] and len(refund_rule) > 2:
-                    day_ref = self._client.document(paths.usage(uid, data['reservation_date']))
+                    day_ref = self._client.document(paths.usage(uid, data["reservation_date"]))
                     given = (day_ref.get(transaction=txn).to_dict() or {}).get(
                         "interview_refunds", 0
                     )
@@ -1384,9 +1165,7 @@ class FirestoreRepo:
         return None if data is None else InterviewDoc.model_validate({**data, "id": iid})
 
     def update_interview(self, uid: str, iid: str, fields: dict[str, Any]) -> None:
-        ref = self._top(c.INTERVIEWS_COLLECTION, iid)
-        _owned(ref, uid)
-        ref.set(fields, merge=True)
+        return doc_data.update_interview(self._db, uid, iid, fields)
 
     def update_interview_if_conn(
         self, uid: str, iid: str, conn_id: str, fields: dict[str, Any]
@@ -1406,20 +1185,10 @@ class FirestoreRepo:
         return in_transaction(self._client, txn_fn)
 
     def get_idempotency(self, uid: str, key: str) -> IdempotencyDoc | None:
-        ref = self._client.document(paths.idempotency(uid, key))
-        snap = _owned(ref, uid, missing_ok=True)
-        return _load(IdempotencyDoc, snap) if snap is not None else None
+        return doc_data.get_idempotency(self._db, uid, key)
 
     def put_idempotency(self, uid: str, key: str, doc: IdempotencyDoc) -> bool:
-        ref = self._client.document(paths.idempotency(uid, key))
-        data = {**doc.to_store(), "uid": uid}
-        try:
-            Retry(predicate=if_exception_type(Aborted))(ref.create)(data)
-            return True
-        except AlreadyExists:
-            return False
+        return doc_data.put_idempotency(self._db, uid, key, doc)
 
     def delete_idempotency(self, uid: str, key: str) -> None:
-        ref = self._client.document(paths.idempotency(uid, key))
-        if _owned(ref, uid, missing_ok=True) is not None:
-            ref.delete()
+        return doc_data.delete_idempotency(self._db, uid, key)

@@ -67,9 +67,9 @@ def test_unscoped_user_queries_still_fail_the_guard():
 
 
 def test_uid_query_helper_filters_on_uid_field():
-    src = (REPO_DIR / "firestore.py").read_text()
+    src = (REPO_DIR.parent / "data/store.py").read_text()
     tree = ast.parse(src)
-    helper = next(f for f in _functions(tree) if f.name == "_uid_query")
+    helper = next(f for f in _functions(tree) if f.name == "uid_query")
     assert '"uid"' in ast.get_source_segment(src, helper)
 
 

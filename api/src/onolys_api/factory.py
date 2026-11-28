@@ -27,11 +27,21 @@ def build_blobs(settings: Settings) -> BlobStore:
     return GcsBlobStore(client, settings.audio_bucket, signer_email=signer)
 
 
+def build_db(settings: Settings, blobs: BlobStore | None = None):
+    """Build the shared database handle using explicit settings and clients."""
+    from onolys_api.data.store import Db
+    from onolys_api.repo.firestore import make_firestore_client
+
+    return Db(
+        make_firestore_client(settings), blobs if blobs is not None else build_blobs(settings)
+    )
+
+
 def build_repo(settings: Settings, blobs: BlobStore) -> Repo:
     """Build the one repository implementation, using the emulator when configured."""
-    from onolys_api.repo.firestore import FirestoreRepo, make_firestore_client
+    from onolys_api.repo.firestore import FirestoreRepo
 
-    return FirestoreRepo(make_firestore_client(settings), blobs)
+    return FirestoreRepo(build_db(settings, blobs))
 
 
 def build_email_rate_store(settings: Settings) -> RateStore:

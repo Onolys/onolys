@@ -444,9 +444,9 @@ class DeleteOnPut(LocalBlobStore):
 
 
 @pytest.mark.parametrize("kind", ["report", "transcript"])
-def test_delete_racing_a_big_write_leaves_no_doc_and_no_blob(repo, tmp_path, kind):
+def test_delete_racing_a_big_write_leaves_no_doc_and_no_blob(repo_factory, tmp_path, kind):
     blobs = DeleteOnPut(tmp_path / "race", bucket="test-bucket")
-    repo._blobs = blobs
+    repo = repo_factory(blobs)
     uid, sid = seed(repo)
     big = {"x": "y" * (MAX_INLINE_BYTES + 10)}
     from onolys_api.jobs.delete import delete_session_data
@@ -1154,13 +1154,15 @@ def test_discard_failed_upload_refuses_a_foreign_session(repo):
 def test_child_write_rechecks_parent_owner_inside_transaction(repo, monkeypatch, name):
     uid, sid = seed(repo)
     write = _child_writes(repo, uid, sid)[name]
-    create_child = repo._create_child
+    from onolys_api.data import docs
+
+    create_child = docs._create_child
 
     def change_owner_before_transaction(*args, **kwargs):
         repo._client.document(f"sessions/{sid}").update({"uid": "other-owner"})
         return create_child(*args, **kwargs)
 
-    monkeypatch.setattr(repo, "_create_child", change_owner_before_transaction)
+    monkeypatch.setattr(docs, "_create_child", change_owner_before_transaction)
     with pytest.raises(NotFoundError):
         write()
     assert sorted(session_paths(repo, sid)) == [f"session_status/{sid}", f"sessions/{sid}"]
