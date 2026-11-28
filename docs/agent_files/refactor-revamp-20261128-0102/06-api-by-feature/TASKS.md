@@ -14,7 +14,7 @@ Source of truth: /root/projects/onolys/onolys/.worktrees/refactor/revamp/docs/ag
 | 2 | Fakes out: all tests on the emulator, stubs per R4 | 1 | done |
 | 3 | `constants.py`, `data/` layer, vendor txn retry, pydantic-settings config (R1-R3) | 2 | done |
 | 4 | `usage/`, `auth/` (official Firebase verifiers), `email/` (rate limit removed) | 3 | done |
-| 5 | `audio/` and `transcription/` | 3 | todo |
+| 5 | `audio/` and `transcription/` | 3 | done |
 | 6 | `sessions/` | 4, 5 | todo |
 | 7 | `pipeline/`, `tasks/`, `app.py` mode table | 6 | todo |
 | 8 | `voice/` and `rating/` | 7 | todo |
@@ -33,7 +33,11 @@ Task 3 completed across `1040012d` (pydantic-settings config), `191bd80d` (SDK t
 
 ## Task 4 completion
 
-Task 4 completed across `a1bb1528` (usage), `c66af9be` (supported Firebase/Google verifiers), `65dc1e03` (email consolidation and limiter removal), and `183d1c34` (key identity/rotation grouping). Evidence: [usage](code-2026-11-28-task4a-usage.md), [auth](code-2026-11-28-task4b-auth.md), [email](code-2026-11-28-task4c-email.md), and [keys](code-2026-11-28-task4d-keys.md). Final key/auth/worker/email gate: 149 passed, including the retained six-writer invariant; unit/contracts: 25 passed. Ruff/import-linter and whole-API collection pass. Public contracts are exact against `65dc1e03`; only the approved R10 descriptions differ from T0. Frozen auth documentation and the 09-owned Terraform email TTL remain the declared cross-tree grep exceptions; 09 also retains stale deployment database env exports. Full shipping/coverage and hosted under-five-minute timing gates remain pending. Next is **Task 5**.
+Task 4 completed across `a1bb1528` (usage), `c66af9be` (supported Firebase/Google verifiers), `65dc1e03` (email consolidation and limiter removal), and `183d1c34` (key identity/rotation grouping). Evidence: [usage](code-2026-11-28-task4a-usage.md), [auth](code-2026-11-28-task4b-auth.md), [email](code-2026-11-28-task4c-email.md), and [keys](code-2026-11-28-task4d-keys.md). Final key/auth/worker/email gate: 149 passed, including the retained six-writer invariant; unit/contracts: 25 passed. Ruff/import-linter and whole-API collection pass. Public contracts are exact against `65dc1e03`; only the approved R10 descriptions differ from T0. Frozen auth documentation and the 09-owned Terraform email TTL remain the declared cross-tree grep exceptions; 09 also retains stale deployment database env exports. Full shipping/coverage and hosted under-five-minute timing gates remain pending. Task 5 subsequently completed as recorded below.
+
+## Task 5 completion
+
+Task 5 completed in `c6229a3c` (audio) and `cb194098` (transcription). Evidence: [audio](code-2026-11-28-task5a-audio.md) and [transcription](code-2026-11-28-task5b-transcription.md). All former source imports are repointed without old-module shims. Chirp's cohesive SDK implementation remains separately in `transcription/google_chirp.py` because combining it with the provider registry would exceed the approximate 300-line guidance. Explicit application hooks preserve the transcription leaf boundary. Targeted provider/worker/app/cancellation gates, Ruff and import-linter passed; all 23 generated contracts/declarations remain exact against `51dbd64b`. Full shipping/coverage and hosted timing remain pending. Next is **Task 6**, in scoped batches; its status remains todo until complete.
 
 ## Task 0 — Baseline
 What it is / what it means: Record numbers and fixed points later tasks are judged against. The phase-0 spikes (2: Admin SDK with Auth-emulator tokens; 5: CI job merge) already ran and the owner decided (D-A, D-C); this task consumes those decisions, it does not re-run them. PRD T0, O1, O3, D3, R8.
