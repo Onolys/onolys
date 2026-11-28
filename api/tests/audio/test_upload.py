@@ -1,10 +1,10 @@
 """POST/GET /v1/sessions/{id}/audio and /audio/complete."""
 
 import pytest
-from audio_helpers import MAGIC, StubTools, alice_headers, bob_headers
+from helpers.audio import MAGIC, StubTools, alice_headers, bob_headers
 
 from onolys_api.app import create_app
-from onolys_api.storage.base import MAX_UPLOAD_BYTES
+from onolys_api.audio.rules import MAX_UPLOAD_BYTES
 
 pytestmark = pytest.mark.unit
 

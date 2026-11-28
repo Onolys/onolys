@@ -3,10 +3,10 @@
 
 import httpx
 import pytest
-from audio_helpers import MAGIC, StubTools, alice_headers
+from helpers.audio import MAGIC, StubTools, alice_headers
 
 from onolys_api.app import create_app
-from onolys_api.audio import ProbeResult
+from onolys_api.audio.ffmpeg import ProbeResult
 from onolys_api.data.models import InterviewDoc
 from onolys_api.repo.base import NotFoundError
 from onolys_api.usage import limits as caps

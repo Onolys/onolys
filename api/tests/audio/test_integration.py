@@ -7,11 +7,10 @@ import subprocess
 
 import httpx
 import pytest
-from audio_helpers import alice_headers
+from helpers.audio import alice_headers
 
 from onolys_api.app import create_app
-from onolys_api.audio import canonical_audio_ref
-from onolys_api.transcription import SttParams
+from onolys_api.transcription import SttParams, canonical_audio_ref
 from onolys_api.transcription.fixture import FixtureStt
 
 pytestmark = [

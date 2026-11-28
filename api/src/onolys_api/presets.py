@@ -12,7 +12,7 @@ from pathlib import Path
 
 from onolys_engine import ConfigError, PresetInfo, list_presets
 
-from onolys_api.audio import DEFAULT_MAX_DURATION_S
+from onolys_api.audio.rules import DEFAULT_MAX_DURATION_S
 from onolys_api.config import Settings
 from onolys_api.constants import LOCAL_ENVS
 from onolys_api.data.models import SttInfo

@@ -7,7 +7,7 @@ from uuid import uuid4
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, ConfigDict, Field
 
-from onolys_api.audio import CANONICAL_TYPES, resolve_format
+from onolys_api.audio.rules import CANONICAL_TYPES, MAX_UPLOAD_BYTES, resolve_format
 from onolys_api.auth.deps import AuthUser, current_user
 from onolys_api.data import paths
 from onolys_api.data.paths import original_key, staging_key
@@ -17,7 +17,7 @@ from onolys_api.jobs.queue import TaskPayload
 from onolys_api.repo.base import NotFoundError
 from onolys_api.routes.ids import ResourceId
 from onolys_api.routes.sessions import SessionRef
-from onolys_api.storage.base import MAX_UPLOAD_BYTES, READ_URL_TTL_S, BlobNotFoundError
+from onolys_api.storage.base import READ_URL_TTL_S, BlobNotFoundError
 
 ERRORS = {"default": {"model": ErrorResponse, "description": "Error"}}
 router = APIRouter(prefix="/sessions/{id}/audio", tags=["audio"], responses=ERRORS)

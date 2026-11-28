@@ -11,7 +11,7 @@ import uuid
 
 import httpx
 import pytest
-from audio_helpers import StubTools
+from helpers.audio import StubTools
 from helpers.auth import emulator_token
 from miti_fixtures import TRANSCRIPT, patch_engine
 from test_run import CARD, ROUTES
@@ -38,7 +38,7 @@ class Env:
         self.h = {"Authorization": "Bearer " + emulator_token(self.uid)}
 
     async def run(self, rating):
-        from audio_helpers import MAGIC
+        from helpers.audio import MAGIC
 
         r = await self.c.post("/v1/sessions", json={"title": None}, headers=self.h)
         sid = r.json()["session"]["id"]

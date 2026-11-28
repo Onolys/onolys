@@ -3,43 +3,18 @@ ffmpeg are stubbed; fixtures are tiny generated files."""
 
 
 import pytest
-from audio_helpers import MAGIC, StubTools, alice_headers, tiny_wav
+from helpers.audio import MAGIC, OK, DeletingTools, StubTools, alice_headers, run_validate, tiny_wav
 
-from onolys_api.app import create_app
-from onolys_api.audio import ProbeResult
+from onolys_api.audio.ffmpeg import ProbeResult
+from onolys_api.audio.rules import MAX_UPLOAD_BYTES
 from onolys_api.repo.base import NotFoundError
-from onolys_api.storage.base import MAX_UPLOAD_BYTES
 
 pytestmark = pytest.mark.unit
-OK = ProbeResult(duration_s=15 * 60.0, audio_streams=1, video_streams=0)
 
 
 @pytest.fixture
 def repo(blobs, *, repo_factory):
     return repo_factory(blobs)
-
-
-async def run_validate(settings, repo, blobs, data: bytes, tools, ct="audio/wav", size=None):
-    """Create a session, stage `data`, complete, drain the queue; return (app, sid)."""
-    import httpx
-
-    app = create_app(settings, repo=repo, blobs=blobs, audio_tools=tools)
-    async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=app, raise_app_exceptions=False), base_url="http://t"
-    ) as c:
-        sid = (await c.post("/v1/sessions", json={}, headers=alice_headers())).json()["session"]["id"]
-        up = (
-            await c.post(
-                f"/v1/sessions/{sid}/audio",
-                json={"content_type": ct, "size_bytes": size or len(data)},
-                headers=alice_headers(),
-            )
-        ).json()
-        blobs.put_bytes(f"uploads/alice/{sid}/{up['upload_id']}", data)
-        assert (await c.post(f"/v1/sessions/{sid}/audio/complete", headers=alice_headers())).status_code == 202
-    app.state.runner._registry.pop("transcribe")  # these tests stop at the hand-off to transcribe
-    app.state.queue.drain()
-    return app, sid
 
 
 def assert_failed(repo, blobs, sid, code):
@@ -231,18 +206,6 @@ async def test_limit_comes_from_the_provider_config(settings, repo, blobs, tmp_p
     tools = StubTools(probe=ProbeResult(duration_s=25 * 60.0, audio_streams=1))
     _, sid = await run_validate(s2, repo, blobs, MAGIC["wav"], tools)
     assert repo.get_session("alice", sid).state == "transcribing"
-
-
-class DeletingTools(StubTools):
-    """Runs `on_transcode` while ffmpeg 'runs': a DELETE landing mid-validate (privacy race)."""
-
-    def __init__(self, on_transcode, **kw) -> None:
-        super().__init__(**kw)
-        self.on_transcode = on_transcode
-
-    def to_flac(self, src, dst, max_seconds=None, fmt=None) -> None:
-        super().to_flac(src, dst, max_seconds, fmt)
-        self.on_transcode()
 
 
 @pytest.mark.parametrize("gone", ["deleting", "removed"])

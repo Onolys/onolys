@@ -10,7 +10,7 @@ import threading
 
 import httpx
 import pytest
-from audio_helpers import StubTools, alice_headers, tiny_wav
+from helpers.audio import StubTools, alice_headers, tiny_wav
 from helpers.auth import emulator_token
 from log_helpers import render
 from test_voice_relay import Env as VoiceEnv
@@ -18,7 +18,7 @@ from test_voice_relay import connect, expect_close
 from voice_helpers import serve
 
 from onolys_api.app import create_app
-from onolys_api.audio import ProbeResult
+from onolys_api.audio.ffmpeg import ProbeResult
 from onolys_api.jobs.queue import TaskPayload
 from onolys_api.jobs.worker import HandlerSpec, PermanentError, TaskRunner, UploadFailedError
 from onolys_api.repo.firestore import FirestoreRepo

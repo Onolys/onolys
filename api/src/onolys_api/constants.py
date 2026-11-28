@@ -72,3 +72,45 @@ CONCURRENT_MESSAGE = "Too many runs in progress."
 INTERVIEW_DAILY_MESSAGE = "Daily AI interview limit reached."
 
 AUTH_CLOCK_SKEW_S = 10
+
+# Audio upload policy and bounded media processing.
+MAX_UPLOAD_BYTES = 300 * 1024 * 1024
+MIN_DURATION_S = 1.0
+DEFAULT_MAX_DURATION_S = 20 * 60.0  # fallback; the real limit is `max_audio_s` on the STT provider
+SHORT_RECORDING_S = 10 * 60.0
+# when the container carries no duration (browser WebM), cap the transcode this far past the limit
+UNKNOWN_DURATION_MARGIN_S = 30.0
+FLAC_RATE_HZ = 16_000
+CANONICAL_MIME = "audio/flac"
+PROBE_TIMEOUT_S = 60
+TRANSCODE_TIMEOUT_S = 300
+
+# format -> canonical content type (what `required_headers` pins)
+CANONICAL_TYPES: dict[str, str] = {
+    "mp3": "audio/mpeg",
+    "wav": "audio/wav",
+    "m4a": "audio/mp4",
+    "webm": "audio/webm",
+    "ogg": "audio/ogg",
+}
+# The one accepted-types table: format key -> (accepted MIME types, accepted extensions).
+# `sniff` returns only these keys; `resolve_format` and `GET /v1/upload-limits` derive from it.
+ACCEPTED_FORMATS: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
+    "mp3": (("audio/mpeg", "audio/mp3", "audio/x-mp3", "audio/mpeg3"), ("mp3",)),
+    "wav": (("audio/wav", "audio/x-wav", "audio/wave", "audio/vnd.wave"), ("wav", "wave")),
+    "m4a": (("audio/mp4", "audio/x-m4a", "audio/m4a"), ("m4a", "mp4")),
+    "webm": (("audio/webm",), ("webm",)),
+    "ogg": (("audio/ogg", "application/ogg"), ("ogg", "oga")),
+}
+
+AUDIO_CPU_LIMIT_S = 600
+AUDIO_ADDRESS_SPACE_BYTES = 4 * 1024**3
+AUDIO_OUTPUT_FILE_BYTES = 2 * 1024**3
+AUDIO_OPEN_FILES = 256
+AUDIO_SNIFF_BYTES = 64
+AUDIO_HASH_CHUNK_BYTES = 1024 * 1024
+SHORT_WARNING = "short_recording"
+SHORT_INTERVIEW_WARNING = "short_interview"
+AUDIO_CHECK_EVENT = "interview_audio_check"
+AUDIO_CHECK_RESULTS = ("ok", "mismatch", "skipped_no_relay_duration", "skipped_no_interview")
+AUDIO_DEMUXERS = {"wav": "wav", "mp3": "mp3", "ogg": "ogg", "m4a": "mov", "webm": "matroska,webm"}

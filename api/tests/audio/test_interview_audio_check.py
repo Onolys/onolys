@@ -8,9 +8,9 @@ import pytest
 from log_helpers import Capture
 from test_interview_link import interview, upload
 
-from onolys_api.audio import ProbeResult
+from onolys_api.audio.ffmpeg import ProbeResult
+from onolys_api.audio.validate import log_interview_audio_check
 from onolys_api.data.models import ClientInfo, RelayInfo
-from onolys_api.jobs.validate import log_interview_audio_check
 from onolys_api.repo.base import NotFoundError
 
 pytestmark = pytest.mark.unit
@@ -114,7 +114,7 @@ async def test_skipped_no_interview(settings, repo, blobs, cap, monkeypatch):
     real = repo.get_interview
 
     def flaky(uid, interview_id):  # the session links fine; the interview is gone in `validate`
-        if any(f.filename.endswith("jobs/validate.py") for f in inspect.stack()):
+        if any(f.filename.endswith("audio/validate.py") for f in inspect.stack()):
             raise NotFoundError()
         return real(uid, interview_id)
 

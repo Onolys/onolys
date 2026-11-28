@@ -7,7 +7,7 @@ from pathlib import Path
 
 import jsonschema
 import pytest
-from audio_helpers import alice_headers
+from helpers.audio import alice_headers
 
 from onolys_api import contracts, openapi
 from onolys_api.errors import ErrorResponse

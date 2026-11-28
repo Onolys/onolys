@@ -29,7 +29,6 @@ from onolys_engine import Transcript
 from onolys_api import logs
 from onolys_api.adapters.base import AdapterError, Stt
 from onolys_api.adapters.fixtures import stub_hint
-from onolys_api.audio import canonical_audio_ref
 from onolys_api.config import Settings
 from onolys_api.constants import TRANSCRIPT_ID
 from onolys_api.jobs.alive import ensure_active
@@ -46,7 +45,7 @@ from onolys_api.jobs.worker import (
 )
 from onolys_api.repo.base import Repo
 from onolys_api.storage.base import BlobStore
-from onolys_api.transcription import SttParams
+from onolys_api.transcription import SttParams, canonical_audio_ref
 
 POLL_INTERVAL_S = 15.0
 STT_TIME_LIMIT_S = 20 * 60.0  # default cap maximum (Settings.stt_time_limit_s)

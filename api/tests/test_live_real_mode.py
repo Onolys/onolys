@@ -18,8 +18,8 @@ import uuid
 
 import httpx
 import pytest
-from audio_helpers import MAGIC, StubTools
 from engine_data import REPORT_SCHEMA
+from helpers.audio import MAGIC, StubTools
 from helpers.auth import emulator_token
 from jsonschema import Draft202012Validator
 from miti_fixtures import TRANSCRIPT

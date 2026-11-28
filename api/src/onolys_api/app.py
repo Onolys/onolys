@@ -24,7 +24,8 @@ from onolys_api.adapters import (
     build_voice_adapter,
 )
 from onolys_api.adapters.base import AuthLinks, EmailSender
-from onolys_api.audio import AudioTools, FfmpegTools
+from onolys_api.audio.ffmpeg import AudioTools, FfmpegTools
+from onolys_api.audio.validate import make_validate_handler
 from onolys_api.auth.deps import Authenticator
 from onolys_api.auth.verify import GoogleInvokerVerifier, InvalidToken, TokenVerifier
 from onolys_api.config import Settings
@@ -38,7 +39,6 @@ from onolys_api.jobs.interview_sweep import make_interview_sweep_handler
 from onolys_api.jobs.queue import build_queue
 from onolys_api.jobs.run import make_run_handler
 from onolys_api.jobs.transcribe import make_poll_handler, make_transcribe_handler
-from onolys_api.jobs.validate import make_validate_handler
 from onolys_api.jobs.worker import HandlerSpec, TaskRunner
 from onolys_api.logs import bind, reset
 from onolys_api.presets import PresetResolver

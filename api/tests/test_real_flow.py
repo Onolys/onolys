@@ -11,9 +11,9 @@ import uuid
 
 import httpx
 import pytest
-from audio_helpers import MAGIC, StubTools
 from cards import valid_card
 from google.api_core import exceptions as gexc
+from helpers.audio import MAGIC, StubTools
 from helpers.auth import emulator_token
 from miti_fixtures import TRANSCRIPT, patch_engine
 from onolys_engine import AllRunsFailed, InputError, LLMUnavailable

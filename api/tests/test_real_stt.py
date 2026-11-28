@@ -9,10 +9,9 @@ from test_transcribe import SID, UID, Env, words
 
 from onolys_api.adapters.error_map import INTERNAL, to_public
 from onolys_api.adapters.real import DEFAULT_REGISTRY, RealStt
-from onolys_api.audio import canonical_audio_ref
 from onolys_api.data.models import RecordingDoc
 from onolys_api.data.paths import canonical_key
-from onolys_api.transcription import AudioRef, SttParams
+from onolys_api.transcription import AudioRef, SttParams, canonical_audio_ref
 from onolys_api.transcription.fixture import FixtureStt, uri_hash
 from onolys_api.transcription.google_chirp import GoogleChirp3
 
@@ -69,12 +68,24 @@ async def test_audio_ref_and_params_reach_the_core_adapter_unchanged():
     assert seen == [(ref, PARAMS)]
 
 
-def test_canonical_audio_ref_points_at_canonical_flac(blobs):
+def test_canonical_audio_ref_points_at_canonical_flac(blobs, monkeypatch):
     rec = RecordingDoc(gcs_uri="gs://b/x", duration_ms=600_000)
     ref = canonical_audio_ref(blobs, UID, SID, rec)
     assert ref.uri == blobs.uri(canonical_key(UID, SID))
     assert ref.uri.endswith("/audio/canonical.flac")
     assert ref.mime == "audio/flac" and ref.duration_ms == 600_000
+    downloads = []
+
+    def download(key, dst):
+        downloads.append(key)
+        dst.write_bytes(b"fLaC")
+
+    monkeypatch.setattr(blobs, "download_to", download)
+    assert downloads == []
+    first = ref.local_path_fn()
+    assert first.read_bytes() == b"fLaC"
+    assert ref.local_path_fn() == first
+    assert downloads == [canonical_key(UID, SID)]
 
 
 async def test_completion_passes_through_with_separate_stt_provenance():

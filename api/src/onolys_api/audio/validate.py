@@ -21,18 +21,25 @@ from collections.abc import Callable
 from pathlib import Path
 
 from onolys_api import logs
-from onolys_api.audio import (
+from onolys_api.audio.ffmpeg import AudioTools, ProbeResult, ToolError
+from onolys_api.audio.rules import (
     CANONICAL_TYPES,
     DEFAULT_MAX_DURATION_S,
+    MAX_UPLOAD_BYTES,
     MIN_DURATION_S,
     SHORT_RECORDING_S,
     UNKNOWN_DURATION_MARGIN_S,
-    AudioTools,
-    ProbeResult,
-    ToolError,
     sniff,
 )
 from onolys_api.config import Settings
+from onolys_api.constants import (
+    AUDIO_CHECK_EVENT,
+    AUDIO_HASH_CHUNK_BYTES,
+    AUDIO_SNIFF_BYTES,
+    CANONICAL_MIME,
+    SHORT_INTERVIEW_WARNING,
+    SHORT_WARNING,
+)
 from onolys_api.data import paths
 from onolys_api.data.models import ClientInfo, InterviewDoc, RecordingDoc
 from onolys_api.data.paths import canonical_key, original_key, staging_key
@@ -47,13 +54,7 @@ from onolys_api.jobs.worker import (
     UploadFailedError,
 )
 from onolys_api.repo.base import ConflictError, NotFoundError
-from onolys_api.storage.base import MAX_UPLOAD_BYTES, BlobNotFoundError, BlobStore
-
-SHORT_WARNING = "short_recording"
-SHORT_INTERVIEW_WARNING = "short_interview"  # replaces `short_recording` for AI interviews
-
-AUDIO_CHECK_EVENT = "interview_audio_check"
-AUDIO_CHECK_RESULTS = ("ok", "mismatch", "skipped_no_relay_duration", "skipped_no_interview")
+from onolys_api.storage.base import BlobNotFoundError, BlobStore
 
 
 def _r1(value: float | None) -> float | None:
@@ -110,7 +111,7 @@ def log_interview_audio_check(
 def _sha256(path: Path) -> str:
     h = hashlib.sha256()
     with path.open("rb") as f:
-        for chunk in iter(lambda: f.read(1024 * 1024), b""):
+        for chunk in iter(lambda: f.read(AUDIO_HASH_CHUNK_BYTES), b""):
             h.update(chunk)
     return h.hexdigest()
 
@@ -230,7 +231,7 @@ def make_validate_handler(
             ctx.check_deadline()
 
             with local.open("rb") as f:
-                fmt = sniff(f.read(64))
+                fmt = sniff(f.read(AUDIO_SNIFF_BYTES))
             if fmt is None:
                 raise fail(ctx, "unsupported_audio")
 
@@ -262,7 +263,7 @@ def make_validate_handler(
             digest, nbytes = _sha256(local), local.stat().st_size
             ensure_active(ctx)
             try:
-                blobs.upload_from(canonical_key(uid, sid), flac, "audio/flac")
+                blobs.upload_from(canonical_key(uid, sid), flac, CANONICAL_MIME)
                 # Publish the bytes we validated, hashed and transcoded, never a fresh copy of
                 # the remote object: an overlapping signed PUT could have replaced it since the
                 # download. The staged object is removed below (`delete_prefix`).

@@ -7,11 +7,10 @@ answers 200 `cancelled` and never writes `failed` over `cancelled`; data is kept
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from audio_helpers import StubTools, alice_headers, tiny_wav
+from helpers.audio import OK, DeletingTools, StubTools, alice_headers, tiny_wav
 from helpers.providers import RecordingEvaluation
 from test_run import env  # noqa: F401  (fixture)
 from test_transcribe import UID, Env, fixture_stt, make_env  # noqa: F401  (fixture)
-from test_validate import OK, DeletingTools
 
 from onolys_api.app import create_app
 from onolys_api.config import Settings

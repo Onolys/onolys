@@ -22,11 +22,11 @@ from pathlib import Path
 from google.auth.credentials import AnonymousCredentials
 from google.cloud import firestore
 
-from onolys_api.audio import FfmpegTools
+from onolys_api.audio.ffmpeg import FfmpegTools
+from onolys_api.audio.validate import make_validate_handler
 from onolys_api.data.models import SessionDoc, SessionStatusDoc, UploadInfo
 from onolys_api.data.paths import staging_key
 from onolys_api.jobs.queue import InProcessQueue, TaskPayload
-from onolys_api.jobs.validate import make_validate_handler
 from onolys_api.jobs.worker import HandlerSpec, TaskRunner
 from onolys_api.repo.firestore import FirestoreRepo
 from onolys_api.storage.local import LocalBlobStore

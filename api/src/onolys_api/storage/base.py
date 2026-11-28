@@ -5,7 +5,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Protocol
 
-MAX_UPLOAD_BYTES = 300 * 1024 * 1024
+from onolys_api.audio.rules import MAX_UPLOAD_BYTES
+
 UPLOAD_URL_TTL_S = 15 * 60
 READ_URL_TTL_S = 5 * 60
 

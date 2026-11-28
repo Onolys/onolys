@@ -6,8 +6,8 @@ from typing import Any
 
 from google.api_core.exceptions import NotFound
 
+from onolys_api.audio.rules import MAX_UPLOAD_BYTES
 from onolys_api.storage.base import (
-    MAX_UPLOAD_BYTES,
     READ_URL_TTL_S,
     UPLOAD_URL_TTL_S,
     BlobNotFoundError,

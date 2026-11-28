@@ -7,19 +7,18 @@ from pathlib import Path
 
 import httpx
 import pytest
-from audio_helpers import MAGIC, StubTools, alice_headers, tiny_wav
+from helpers.audio import MAGIC, OK, StubTools, alice_headers, run_validate, tiny_wav
 from helpers.firestore import session_paths
-from test_validate import OK, run_validate
 
-from onolys_api.audio import ProbeResult
+from onolys_api.audio.ffmpeg import ProbeResult
+from onolys_api.audio.rules import MAX_UPLOAD_BYTES
 from onolys_api.jobs.delete import delete_session_data
 from onolys_api.jobs.queue import TaskPayload
 from onolys_api.jobs.worker import HandlerSpec, PermanentError
 from onolys_api.repo.base import NotFoundError
-from onolys_api.storage.base import MAX_UPLOAD_BYTES
 
 pytestmark = pytest.mark.unit
-INFRA = Path(__file__).resolve().parents[2] / "infra/modules/environment/main.tf"
+INFRA = Path(__file__).resolve().parents[3] / "infra/modules/environment/main.tf"
 
 
 @pytest.fixture

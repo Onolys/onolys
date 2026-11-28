@@ -7,15 +7,15 @@ from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel
 
 from onolys_api import logs
-from onolys_api.audio import (
+from onolys_api.audio.rules import (
     ACCEPTED_EXTENSIONS,
     ACCEPTED_MIME_TYPES,
     DEFAULT_MAX_DURATION_S,
+    MAX_UPLOAD_BYTES,
     SHORT_RECORDING_S,
 )
 from onolys_api.auth.deps import AuthUser, current_user
 from onolys_api.errors import ErrorResponse
-from onolys_api.storage.base import MAX_UPLOAD_BYTES
 
 ERRORS = {"default": {"model": ErrorResponse, "description": "Error"}}
 router = APIRouter(prefix="/upload-limits", tags=["upload"], responses=ERRORS)

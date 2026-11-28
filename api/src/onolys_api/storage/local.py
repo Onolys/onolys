@@ -10,8 +10,8 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from urllib.parse import quote, urlencode
 
+from onolys_api.audio.rules import MAX_UPLOAD_BYTES
 from onolys_api.storage.base import (
-    MAX_UPLOAD_BYTES,
     READ_URL_TTL_S,
     UPLOAD_URL_TTL_S,
     BlobNotFoundError,

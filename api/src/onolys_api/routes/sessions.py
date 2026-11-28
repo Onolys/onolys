@@ -12,7 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from onolys_api import constants, logs
 from onolys_api.adapters.error_map import kind_for_code
-from onolys_api.audio import CANONICAL_TYPES
+from onolys_api.audio.rules import CANONICAL_TYPES
 from onolys_api.auth.deps import AuthUser, current_user
 from onolys_api.client_info import client_info
 from onolys_api.data.models import (
