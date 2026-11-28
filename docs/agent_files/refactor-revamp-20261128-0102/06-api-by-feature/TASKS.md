@@ -10,7 +10,7 @@ Source of truth: /root/projects/onolys/onolys/.worktrees/refactor/revamp/docs/ag
 | # | Task | Depends on | Status |
 |---|---|---|---|
 | 0 | Baseline: job timings, project-id isolation check, contract blob ids, flaky-lane inventory | none | done |
-| 1 | Delete eval-mode code (R5) and one-off test harnesses (R7) | 0 | todo |
+| 1 | Delete eval-mode code (R5) and one-off test harnesses (R7) | 0 | done |
 | 2 | Fakes out: all tests on the emulator, stubs per R4 | 1 | todo |
 | 3 | `constants.py`, `data/` layer, vendor txn retry, pydantic-settings config (R1-R3) | 2 | todo |
 | 4 | `usage/`, `auth/` (official Firebase verifiers), `email/` (rate limit removed) | 3 | todo |
@@ -23,7 +23,9 @@ Source of truth: /root/projects/onolys/onolys/.worktrees/refactor/revamp/docs/ag
 
 ## Baseline completion
 
-Task 0 evidence: [baseline artifact](code-2026-11-28-2033-baseline.md), committed in `b460b84a`. It records historical CI job timings, exact contract blob IDs at `9267a759`, the flaky-lane inventory, 470 emulator tests passing and a separate passing project-isolation probe, with 97% numerical combined coverage. Its original unit run exposed the stale web rating-schema path moved by 07; `a6b0e944` corrects that test reference while preserving schema equality. The artifact's completion addendum records the corrected unit rerun. Vendor-only retry validation remains explicitly assigned to Task 3. Task 1 is next.
+Task 0 evidence: [baseline artifact](code-2026-11-28-2033-baseline.md), committed in `b460b84a`. It records historical CI job timings, exact contract blob IDs at `9267a759`, the flaky-lane inventory, 470 emulator tests passing and a separate passing project-isolation probe, with 97% numerical combined coverage. Its original unit run exposed the stale web rating-schema path moved by 07; `a6b0e944` corrects that test reference while preserving schema equality. The artifact's completion addendum records the corrected unit rerun. Vendor-only retry validation remains explicitly assigned to Task 3.
+
+Task 1 completed in `edb57696`: eval-mode code, temporary engine exports and obsolete test harnesses removed. Focused validation: 381 API, 223 Firestore and 182 engine tests passed; public contracts remain exact against T0. Task 2 is ongoing and stays todo until all R4 stubs are complete. Task 2a (`c53842d3`) completed the Firestore-emulator migration; evidence: [Task 2a artifact](code-2026-11-28-2054-task2a.md).
 
 ## Task 0 — Baseline
 What it is / what it means: Record numbers and fixed points later tasks are judged against. The phase-0 spikes (2: Admin SDK with Auth-emulator tokens; 5: CI job merge) already ran and the owner decided (D-A, D-C); this task consumes those decisions, it does not re-run them. PRD T0, O1, O3, D3, R8.
