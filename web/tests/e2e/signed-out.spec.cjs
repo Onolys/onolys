@@ -4,7 +4,7 @@ const { shot, collect, navLinks, path_ } = require("./helpers.cjs");
 const PROTECTED = ["/", "/sessions/new", "/sessions/abc123/reports/1", "/interviews/new", "/settings"];
 
 test.describe("signed-out gating", () => {
-  test("E1/W1: header does not offer Sessions / New Session / Settings when signed out", async ({ page }) => {
+  test("header does not offer Sessions / New Session / Settings when signed out @smoke", async ({ page }) => {
     await page.goto("/login");
     await expect(page.getByRole("heading", { name: "Log in" })).toBeVisible();
     await shot(page, "so-login");
@@ -13,7 +13,7 @@ test.describe("signed-out gating", () => {
   });
 
   for (const route of PROTECTED) {
-    test(`deep link ${route} bounces to /login with next and shows no protected UI`, async ({ page }) => {
+    test(`deep link ${route} bounces to /login with next and shows no protected UI${route === "/settings" ? " @smoke" : ""}`, async ({ page }) => {
       const c = collect(page);
       await page.goto(route);
       await expect(page).toHaveURL(/\/login/);
@@ -61,13 +61,13 @@ test.describe("signed-out gating", () => {
     await shot(page, "so-404");
   });
 
-  test("E2/W1: 404 page for signed-out users does not offer 'Back to your sessions'", async ({ page }) => {
+  test("404 page for signed-out users does not offer 'Back to your sessions'", async ({ page }) => {
     await page.goto("/nope");
     await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();
     await expect(page.getByText("Back to your sessions")).toHaveCount(0);
   });
 
-  test("E1c/W1: auth action page header shows no protected nav", async ({ page }) => {
+  test("auth action page header shows no protected nav", async ({ page }) => {
     await page.goto("/auth/action?mode=resetPassword&oobCode=bogus");
     await expect(page.getByRole("heading", { name: "Reset link expired" })).toBeVisible();
     const links = await navLinks(page);

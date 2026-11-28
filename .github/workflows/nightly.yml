@@ -89,5 +89,5 @@ jobs:
         if: always()
         with:
           name: nightly-browser-${{ matrix.browser }}
-          path: web/e2e_review/test-results/
+          path: web/tests/e2e/test-results/
           retention-days: 7

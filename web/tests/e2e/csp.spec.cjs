@@ -17,7 +17,7 @@ async function newSession(page) {
 }
 
 test.describe("CSP smoke: zero violations under the prod CSP", () => {
-  test("the preview serves the strict prod policy and the listener catches a violation", async ({ page }) => {
+  test("the preview serves the strict prod policy and the listener catches a violation @smoke", async ({ page }) => {
     const csp = await watchCsp(page);
     await page.goto("/login");
     await expectStrictPolicy(page);
@@ -34,7 +34,7 @@ test.describe("CSP smoke: zero violations under the prod CSP", () => {
     expect((await csp.all()).join("\n")).toMatch(/style-src/);
   });
 
-  test("signed-out shell, focus rings, 404, privacy", async ({ page }) => {
+  test("signed-out shell, focus rings, 404, privacy @smoke", async ({ page }) => {
     const csp = await watchCsp(page);
     await page.goto("/login");
     for (let i = 0; i < 6; i++) await page.keyboard.press("Tab"); // focus rings on links/inputs/buttons
@@ -87,7 +87,7 @@ test.describe("CSP smoke: zero violations under the prod CSP", () => {
     expect(await csp.all()).toEqual([]);
   });
 
-  test("native coded-transcript dialog at mobile viewport: open, pointed scroll/highlight, focus return", async ({ browser }) => {
+  test("native coded-transcript dialog at mobile viewport: open, pointed scroll/highlight, focus return @smoke", async ({ browser }) => {
     const ctx = await browser.newContext({ ...iphone, deviceScaleFactor: 1 });
     const page = await ctx.newPage();
     const csp = await watchCsp(page);

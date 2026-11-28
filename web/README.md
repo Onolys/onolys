@@ -1,6 +1,6 @@
 # web/ (main app)
 
-React 19 + Vite + TypeScript. Scripts: `npm run dev:mock`, `npm run build`, `npm test`, `npm run lint`, `npm run typecheck`, `npm run e2e` (see `e2e_review/README.md`).
+React 19 + Vite + TypeScript. Scripts: `npm run dev:mock`, `npm run build`, `npm test`, `npm run lint`, `npm run typecheck`, `npm run e2e` (see `tests/e2e/README.md`).
 
 ## Design system and sign-in (`@onolys/common`)
 

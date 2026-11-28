@@ -18,7 +18,7 @@ test.describe("login / logout", () => {
 
 
 
-  test("E9: signing out from Settings lands on plain /login (no next=/settings)", async ({ page }) => {
+  test("signing out from Settings lands on plain /login (no next=/settings) @smoke", async ({ page }) => {
     await signUpVerified(page, "so@example.com");
     await signOutViaSettings(page);
     await expect(page).toHaveURL(/\/login$/);
@@ -50,7 +50,7 @@ test.describe("?next= handling", () => {
   }
 
 
-  test("E3/W19/W7: next=/%09/evil.com does not crash the app after login", async ({ page }) => {
+  test("next=/%09/evil.com does not crash the app after login @smoke", async ({ page }) => {
     const c = collect(page);
     await account(page);
     await spa(page, "/login?next=/%09/evil.com");
@@ -61,7 +61,7 @@ test.describe("?next= handling", () => {
     await expect(page.locator("header")).toBeVisible();
   });
 
-  test("E11/W7: any render crash still keeps a way back (error element with layout)", async ({ page }) => {
+  test("any render crash still keeps a way back (error element with layout)", async ({ page }) => {
     await account(page);
     await spa(page, "/login?next=/%09/evil.com");
     await fillLogin(page, "u1@example.com");

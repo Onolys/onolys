@@ -68,7 +68,6 @@ export default defineConfig(({ mode }) => ({
     setupFiles: ["./tests/helpers/setup.ts"],
     globals: false,
     include: ["tests/**/*.test.{ts,tsx}"],
-    // Playwright keeps its current path until the e2e move.
-    exclude: [...configDefaults.exclude, "tests/e2e/**", "e2e_review/**"],
+    exclude: [...configDefaults.exclude, "tests/e2e/**"],
   },
 }));

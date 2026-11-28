@@ -34,7 +34,7 @@ test.describe("new session precheck", () => {
 
 test.describe("browser behaviours (mock backend)", () => {
 
-  test("E16: double-click on Start does not produce failed upload requests (403/409)", async ({ page }) => {
+  test("double-click on Start does not produce failed upload requests (403/409) @smoke", async ({ page }) => {
     const c = collect(page);
     await signUpVerified(page, "dbl@example.com");
     await newSession(page, "ten-min.mp3", { dbl: true });
@@ -42,13 +42,13 @@ test.describe("browser behaviours (mock backend)", () => {
     expect(c.http).toEqual([]);
   });
 
-  test("E21: a missing session shows an error, not an endless 'Loading session...'", async ({ page }) => {
+  test("a missing session shows an error, not an endless 'Loading session...'", async ({ page }) => {
     await signUpVerified(page, "miss@example.com");
     await spa(page, "/sessions/s_does_not_exist");
     await expect(page.getByRole("alert").or(page.getByText(/not found|couldn't/i)).first()).toBeVisible({ timeout: 10_000 });
   });
 
-  test("W26/E19: Settings keeps account information and omits retired API controls", async ({ page }) => {
+  test("Settings keeps account information and omits retired API controls @smoke", async ({ page }) => {
     await signUpVerified(page, "key@example.com");
     await accountMenu(page, "Settings");
     await expect(page.getByRole("region", { name: "Usage" })).toBeVisible();

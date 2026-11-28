@@ -31,7 +31,7 @@ module.exports = defineConfig({
   webServer: [
     {
       command: `npm run dev:mock -- --port ${PORT} --strictPort`,
-      cwd: path.join(__dirname, ".."),
+      cwd: path.join(__dirname, "..", ".."),
       url: `http://localhost:${PORT}`,
       reuseExistingServer: !process.env.CI,
       timeout: 60_000,
@@ -39,7 +39,7 @@ module.exports = defineConfig({
     {
       // Build outside the vite-watched tree (node_modules/.cache) so it cannot reload the dev server's pages.
       command: `npm run build -- --mode mock --outDir node_modules/.cache/csp-preview --emptyOutDir && npx vite preview --mode mock --outDir node_modules/.cache/csp-preview --port ${CSP_PORT} --strictPort`,
-      cwd: path.join(__dirname, ".."),
+      cwd: path.join(__dirname, "..", ".."),
       url: `http://localhost:${CSP_PORT}`,
       reuseExistingServer: !process.env.CI,
       timeout: 180_000,

@@ -17,7 +17,7 @@ test.describe("mobile (iPhone 13 viewport)", () => {
     });
   }
 
-  test("E20: header nav fits in at most two rows on a phone", async ({ page }) => {
+  test("header nav fits in at most two rows on a phone", async ({ page }) => {
     await page.goto("/login");
     const box = await page.locator("header").boundingBox();
     expect(box.height).toBeLessThan(130);
@@ -61,7 +61,7 @@ test.describe("mobile (iPhone 13 viewport)", () => {
     expect(await hasHScroll(page), "interview new").toBe(false);
   });
 
-  test("E7m: 254-char email on verify page does not scroll sideways on a phone", async ({ page }) => {
+  test("254-char email on verify page does not scroll sideways on a phone", async ({ page }) => {
     await signUp(page, `${"a".repeat(240)}@example.com`);
     await expect(page).toHaveURL(/verify-email/);
     expect(await hasHScroll(page)).toBe(false);
