@@ -54,7 +54,7 @@ The CSP project builds into `web/node_modules/.cache/csp-stack-preview`. Vite pr
 
 `visual.spec.cjs` captures light/dark and mobile screenshots and runs axe checks for color contrast and critical violations. The full suite produces 56 visual screenshots and 56 gated axe scans. Screenshots are review evidence with no pixel baseline or waiver list. Review the images separately from the automated pass result.
 
-Default per-test output goes to `web/tests/e2e/test-results/`. Visual screenshots go to its `shots/` directory. `E2E_SHOTS=1` also enables optional spec screenshots. Keep independent runs in separate output/report locations and preserve their screenshots. Keep logs outside the Vite source tree or inside `test-results/` to avoid reloads during tests.
+Default per-test output goes to `web/tests/e2e/test-results/`. Visual screenshots attach to each test report and live in that test’s `shots/` subdirectory. `E2E_SHOTS=1` also enables optional spec screenshots. Keep independent runs in separate output/report locations and preserve their screenshots. Keep logs outside the Vite source tree or inside `test-results/` to avoid reloads during tests.
 
 Fixtures live in `fixtures/` and include `ten-min.mp3`, `one-min.wav` and `notaudio.txt`. Tests use in-app navigation after login so the real Firebase session persists.
 

@@ -19,7 +19,7 @@ Source of truth: /root/projects/onolys/onolys/.worktrees/refactor/revamp/docs/ag
 | 8 | Delete mocks, fake relay, `tests/flows/`, mock plumbing (R2) | 4, 6 | done |
 | 9 | `dev:local`, `.env.stack`, `.env.example`, privacy guard (R3) | 5 | done locally |
 | 10 | `web/` READMEs | 8, 9 | done |
-| 11 | Final acceptance sweep | 7, 8, 9, 10 | in progress locally, hosted and owner visual pending |
+| 11 | Final acceptance sweep | 7, 8, 9, 10 | local pass, hosted and owner visual pending |
 
 ## Local checkpoint — 2026-11-29 Tasks 4–5
 
@@ -92,3 +92,11 @@ Task 6 is locally done: the normal `npm run e2e` discovers all 104 cases without
 ## Local Task 8 checkpoint — 2026-11-29
 
 Task 8 is locally complete: [deletion artifact](code-2026-11-29-task8-remove-mock-plumbing.md). The native Auth-emulator suite passes **891 cases / 60 files**; typecheck, lint, build, check:api, deletion/grep gates and diff whitespace check pass. All **582 original T0 rows** are now accounted for; the only unit reductions here are ten obsolete fake-relay cases and nine journeys already moved to Task 6 browser coverage. Production mock code, fake relay, old unit flows and migration switches are removed; the single strict MSW server has no default handlers. Tasks 9–11 remain pending; this checkpoint does not claim final-tree browser or hosted CI acceptance.
+
+## Local 08 acceptance checkpoint — 2026-11-29
+
+Tasks 9–10 are locally done. Task 11 passes every authorized local gate after the default CORS and stack WebSocket CSP corrections in `e9328959`. [Final acceptance evidence](code-2026-11-29-task11-final-local-acceptance.md) records **891 unit cases in 60 files**, **104 full browser cases** at three workers in **241.16 seconds wall**, and an independent **11-case smoke** at two workers in **50.53 seconds wall**. All use zero retries and have no failed, skipped or flaky cases. The full run includes the corrected voice scenario under built CSP, **56 clean gated axe scans** and **56 screenshot attachments**. All **582 original ledger rows** are checked. Typecheck, lint, build, generated-contract parity, grep gates, actionlint and eight required-gate tests pass.
+
+The exact default two-terminal flow, with no CORS environment override, now proves real signup/OOB verification, upload, `report_ready` and `/sample` on one running `dev.sh` and `dev:local` pair. [Independent review synthesis](review-2026-11-29-final-local.md) is **local PASS after corrections**. All six stack ports were permanently released after final smoke and no further server, emulator or browser starts occurred.
+
+Task 7 has completed local wiring and validation. Hosted PR/main/nightly execution, cache behavior and whole-job/critical-path budget measurements remain pending. The owner’s visual screenshot glance remains pending. These local results do not claim either approval. Next scope is **09 infra per environment** on the existing branch and worktree. The existing-branch checkpoint push is separately authorized, with no PR or other remote action.
