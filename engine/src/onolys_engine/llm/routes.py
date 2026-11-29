@@ -310,6 +310,23 @@ def output_timeout_s(max_output_tokens: int) -> float:
     return max(COMBO_TIMEOUT_S, COMBO_TIMEOUT_S * max_output_tokens / TIMEOUT_TOKENS)
 
 
+def route_for_combo(base: Route, model: Model, tier: str, effort: str) -> Route:
+    """Apply one validated model selection while retaining the route's execution policy."""
+    if tier not in model.tiers or effort not in model.tiers[tier].efforts:
+        raise InputError("Unknown model tier or unsupported effort.")
+    return replace(
+        base,
+        litellm_id=f"{model.provider}/{tier}",
+        api_key_env=model.api_key_env,
+        caching_mode=model.caching_mode,
+        supports_temperature=model.supports_temperature,
+        context_tokens=model.context_tokens,
+        max_output_tokens=model.max_output_tokens,
+        timeout_s=output_timeout_s(model.max_output_tokens),
+        extra_params={**base.extra_params, "reasoning_effort": effort},
+    )
+
+
 def allowed_presets(registry: RouteRegistry | None = None) -> list[str]:
     reg = registry or load_registry()
     return sorted(reg.presets) or [DEFAULT_PRESET_NAME]
@@ -324,5 +341,6 @@ __all__ = [
     "default_preset_name",
     "load_registry",
     "resolve_preset",
+    "route_for_combo",
     "routes_path",
 ]

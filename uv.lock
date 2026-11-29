@@ -1162,6 +1162,7 @@ name = "onolys-api"
 version = "0.1.0"
 source = { editable = "api" }
 dependencies = [
+    { name = "cachecontrol" },
     { name = "cachetools" },
     { name = "fastapi" },
     { name = "firebase-admin" },
@@ -1194,6 +1195,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "cachecontrol", specifier = ">=0.14" },
     { name = "cachetools", specifier = ">=5" },
     { name = "fastapi", specifier = ">=0.115" },
     { name = "firebase-admin", specifier = ">=7.8.0" },

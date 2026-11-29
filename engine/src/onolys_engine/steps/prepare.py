@@ -10,10 +10,10 @@ from onolys_engine.constants import (
     ROLE_SUBJECT,
     UNKNOWN_SPEAKER_CODE,
 )
-from onolys_engine.errors import InputError, InvalidCodedSpan
+from onolys_engine.errors import InputError
 from onolys_engine.runner import step
 from onolys_engine.scoring.result import ResultWarning
-from onolys_engine.scoring.span import select_coded_span
+from onolys_engine.scoring.span import select_coded_span, select_turns
 from onolys_engine.spans import selected_duration_ms
 from onolys_engine.state import RoleTurn, State
 from onolys_engine.transcript_v1 import Transcript
@@ -85,19 +85,8 @@ def select_span(state: State) -> State:
         state.transcript, request.seed or state.ctx.request_id, request.coded_span
     )
     span = choice.coded_span
-    if span is None:
-        selected = list(state.turns)
-    elif span.start_turn is not None:
-        selected = state.turns[span.start_turn:span.end_turn]
-    else:
-        selected = []
-        for rt in state.turns:
-            start = rt.turn.start_ms
-            end = rt.turn.end_ms if rt.turn.end_ms is not None else start
-            if start is None or (start < span.end_ms and end > span.start_ms):
-                selected.append(rt)
-        if not selected:
-            raise InvalidCodedSpan("invalid_coded_span: time range selects no turns")
+    selected_ids = {turn.id for turn in select_turns(state.transcript, span)}
+    selected = [rt for rt in state.turns if rt.turn.id in selected_ids]
     bounds = span.model_dump(exclude_none=True) if span else None
     duration = selected_duration_ms(state.transcript, [rt.turn for rt in selected], bounds)
     state.turns = selected

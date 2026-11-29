@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from onolys_api.config import Settings
+from onolys_api.constants import LOCAL_ENVS
 from onolys_api.data.blobs import BlobStore, build_blobs
 from onolys_api.data.store import Db
 from onolys_api.pipeline.engine import Evaluation
@@ -43,10 +44,19 @@ def build_adapters(
     )
 
 
+def blobs_from_settings(settings: Settings) -> BlobStore:
+    """The product's blob store: a local folder in local/test without a bucket, else GCS."""
+    return build_blobs(
+        bucket=settings.audio_bucket, project=settings.gcp_project,
+        signer_email=settings.blob_signer_email, local=settings.env in LOCAL_ENVS,
+        local_root=settings.fake_blob_dir, local_base_url=settings.fake_blob_base_url,
+    )
+
+
 def build_db(settings: Settings, blobs: BlobStore | None = None) -> Db:
     """Build the shared database handle using explicit settings and clients."""
     from onolys_api.data.store import make_firestore_client
 
-    return Db(
-        make_firestore_client(settings), blobs if blobs is not None else build_blobs(settings)
-    )
+    if blobs is None:
+        blobs = blobs_from_settings(settings)
+    return Db(make_firestore_client(settings), blobs)

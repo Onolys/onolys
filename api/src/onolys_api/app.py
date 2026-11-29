@@ -19,7 +19,7 @@ from onolys_api.auth.deps import Authenticator
 from onolys_api.auth.verify import GoogleInvokerVerifier, InvalidToken
 from onolys_api.config import Settings
 from onolys_api.constants import LOCAL_ENVS
-from onolys_api.data.blobs import BlobStore, build_blobs
+from onolys_api.data.blobs import BlobStore
 from onolys_api.data.local_blobs import LocalBlobStore
 from onolys_api.data.routes import make_local_blob_router
 from onolys_api.data.store import Db
@@ -45,7 +45,7 @@ from onolys_api.tasks import routes as task_routes
 from onolys_api.tasks.handlers import task_handlers
 from onolys_api.tasks.queue import build_queue
 from onolys_api.tasks.runner import TaskRunner
-from onolys_api.transcription.transcribe import make_poll_handler, make_transcribe_handler
+from onolys_api.transcription.transcribe import make_transcribe_handler
 from onolys_api.usage import routes as usage_routes
 from onolys_api.voice import relay as voice_relay
 from onolys_api.voice import routes as voice_routes
@@ -140,9 +140,8 @@ def create_app(
     enable_relay = mode.relay or (mode.local_relay and settings.env in LOCAL_ENVS)
     # the relay never touches audio blobs: no bucket needed there
     if db is None:
-        blobs = blobs if blobs is not None else (
-            LocalBlobStore() if mode.relay else build_blobs(settings)
-        )
+        if blobs is None and mode.relay:
+            blobs = LocalBlobStore()
         db = build_db(settings, blobs)
     elif blobs is not None and blobs is not db.blobs:
         db = Db(db.client, blobs)
@@ -168,10 +167,6 @@ def create_app(
                     app.state.presets.max_audio_s, settings,
                 ),
                 transcribe=make_transcribe_handler(
-                    app.state.db.blobs, app.state.adapters.stt,
-                    settings=settings, ensure_active=ensure_active,
-                ),
-                poll=make_poll_handler(
                     app.state.db.blobs, app.state.adapters.stt,
                     partial(maybe_start_first_run, settings=settings),
                     settings=settings, ensure_active=ensure_active, advance=advance,

@@ -127,6 +127,7 @@ def test_injected_db_owns_the_clients_without_constructing_defaults(
     mode, override_blobs, settings, blobs, tmp_path, db_factory, monkeypatch
 ):
     from onolys_api import app as app_module
+    from onolys_api import factory as factory_module
     from onolys_api.data.local_blobs import LocalBlobStore
 
     db = db_factory(blobs)
@@ -136,7 +137,7 @@ def test_injected_db_owns_the_clients_without_constructing_defaults(
         pytest.fail("an injected Db must supply the database and blob clients")
 
     monkeypatch.setattr(app_module, "build_db", unexpected_default)
-    monkeypatch.setattr(app_module, "build_blobs", unexpected_default)
+    monkeypatch.setattr(factory_module, "blobs_from_settings", unexpected_default)
     app = create_app(settings.model_copy(update={"service_mode": mode}), db=db, blobs=override)
     assert app.state.db.client is db.client
     assert app.state.db.blobs is (override if override_blobs else blobs)

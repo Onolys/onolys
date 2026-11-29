@@ -4,6 +4,8 @@ import threading
 from collections.abc import Mapping
 
 import firebase_admin
+import requests
+from cachecontrol import CacheControl
 from firebase_admin import auth
 from google.auth import exceptions as google_errors
 from google.auth.transport.requests import Request
@@ -67,12 +69,21 @@ class FirebaseVerifier:
 
 
 class GoogleInvokerVerifier:
-    def __init__(self, audience: str, invoker_email: str) -> None:
+    """Verify a Google OIDC token for one audience, and that one service account sent it.
+
+    Google's library checks the signature, issuer, audience and expiry. `request` fetches
+    Google's signing certificates; by default one with standard HTTP caching is used so
+    certificates are not downloaded for every call.
+    """
+
+    def __init__(
+        self, audience: str, invoker_email: str, *, request: Request | None = None
+    ) -> None:
         if not audience or not invoker_email:
             raise ValueError("audience and invoker_email are required")
         self._audience = audience
         self._email = invoker_email
-        self._request = Request()
+        self._request = request or Request(session=CacheControl(requests.Session()))
 
     def verify(self, token: str) -> str:
         try:

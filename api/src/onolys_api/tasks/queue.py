@@ -1,21 +1,25 @@
 """Task queue: Cloud Tasks in the cloud, an in-process queue for SERVICE_MODE=combined.
 
 Task names make enqueue idempotent inside Cloud Tasks' dedup window: `{sid}-validate`,
-`{sid}-transcribe`, `{sid}-poll-{n}`, `{run_id}-run`, `{sid}-delete[-{epoch_s}]`,
+`{sid}-transcribe`, `{sid}-poll-{n}`, `{sid}-recover-{owner}` (the last two are `transcribe` tasks
+named by their `key`), `{run_id}-run`, `{sid}-delete[-{epoch_s}]`,
 `{sid}-interview-sweep[-{n}]` (`sid` holds the interview id there), `reset-{key}-{n}`
 (password-reset email: `key` is an opaque request key; retries retain the same name,
-which never carries the address). A user-visible retry of a
-step adds `-r{retry}` (validate, transcribe, polls) so Cloud Tasks does not drop it as a repeat.
+which never carries the address). A user-visible retry of a step adds `-r{retry}` (validate,
+transcribe, polls, recoveries) so Cloud Tasks does not drop it as a repeat.
 The payload carries the request id (never any text); the one exception is `reset-email`, whose
 `email` is the delivery address (Cloud Tasks stores it only until the task is delivered; no log
 line carries it).
 `enqueue` is sync: routes and handlers run in threadpool workers.
 """
 
+import re
 import threading
 from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Protocol
+from urllib.parse import urlsplit
 
 from pydantic import BaseModel
 
@@ -29,11 +33,11 @@ class TaskPayload(BaseModel):
     uid: str
     sid: str
     run_id: str | None = None
-    n: int | None = None  # poll sequence number; delete: the enqueue time (epoch s)
+    n: int | None = None  # transcribe: delivery number (0 submits); delete: enqueue time (epoch s)
     request_id: str | None = None
     retry: int = 0  # the session's `retry_count` when a user-visible retry enqueued it
     email: str | None = None  # `reset-email` only: the delivery address (never logged)
-    key: str | None = None  # `reset-email` only: opaque request key, for the task name
+    key: str | None = None  # `reset-email`: opaque request key; `transcribe`: the delivery's name
 
 
 def task_name(p: TaskPayload) -> str:
@@ -48,10 +52,8 @@ def task_name(p: TaskPayload) -> str:
     # a user-visible retry re-enters a step whose task name Cloud Tasks has already seen: its
     # tasks (and the polls after it) carry the retry number so the name is new
     suffix = f"-r{p.retry}" if p.retry else ""
-    if p.kind == "transcribe-poll":
-        if p.n is None:
-            raise ValueError("poll task needs n")
-        return f"{p.sid}-poll-{p.n}{suffix}"
+    if p.kind == "transcribe" and p.key:  # a later delivery of the STT chain: "poll-3", "recover-x"
+        return f"{p.sid}-{p.key}{suffix}"
     if p.kind == "interview-sweep" and p.n:
         return f"{p.sid}-interview-sweep-{p.n}"  # a re-check: the first sweep's name is spent
     if p.kind == "delete" and p.n:
@@ -59,16 +61,46 @@ def task_name(p: TaskPayload) -> str:
     return f"{p.sid}-{p.kind}{suffix}"
 
 
-class TaskQueue(Protocol):
-    def enqueue(self, payload: TaskPayload, delay_s: float = 0.0) -> None: ...
+class Queue[T](Protocol):
+    """What callers depend on: queue one payload for delivery after `delay_s` seconds.
+
+    Every transport has this one signature: `InProcessQueue` and `HttpTaskQueue` are generic over
+    the payload, so a caller (the product, the eval repo) holds a `Queue[ItsPayload]` and never
+    branches on the transport. Queueing a name that is already known is a silent no-op."""
+
+    def enqueue(self, payload: T, delay_s: float = 0.0) -> None: ...
 
 
-class CloudTasksQueue:
-    """Cloud Tasks HTTP target with an OIDC token (audience = worker URL, SA = tasks-invoker).
-    The client is created lazily so building the app needs no credentials."""
+TaskQueue = Queue[TaskPayload]
 
-    def __init__(self, settings: Settings, client=None) -> None:
-        self._s = settings
+
+@dataclass(frozen=True)
+class HttpTask:
+    """One task as Cloud Tasks delivers it: a name (the deduplication id), a path on the worker
+    host, a JSON body and the dispatch deadline."""
+
+    name: str
+    path: str
+    body: bytes
+    deadline_s: int = DISPATCH_DEADLINE_S
+
+
+class HttpTaskQueue[T]:
+    """Deliver caller-owned payloads through an explicitly configured HTTP/OIDC target.
+
+    `to_task` turns a payload into its `HttpTask`; `on_duplicate` hears of a payload whose name
+    Cloud Tasks already knows."""
+
+    def __init__(
+        self, *, project: str, region: str, queue: str, worker_url: str,
+        invoker_email: str, audience: str, to_task: Callable[[T], HttpTask],
+        on_duplicate: Callable[[T], None] | None = None, client=None,
+    ) -> None:
+        self.project, self.region, self.queue = project, region, queue
+        self.worker_url = worker_url.rstrip("/")
+        self.invoker_email, self.audience = invoker_email, audience
+        self._to_task = to_task
+        self._on_duplicate = on_duplicate
         self.client = client
 
     def _get_client(self):
@@ -78,26 +110,39 @@ class CloudTasksQueue:
             self.client = tasks_v2.CloudTasksClient()
         return self.client
 
-    def enqueue(self, payload: TaskPayload, delay_s: float = 0.0) -> None:
+    def enqueue(self, payload: T, delay_s: float = 0.0) -> None:
+        """Create the payload's task; a name Cloud Tasks already knows is not an error."""
         from google.api_core.exceptions import AlreadyExists
         from google.protobuf import duration_pb2, timestamp_pb2
 
-        s, client = self._s, self._get_client()
+        spec = self._to_task(payload)
+        if re.fullmatch(r"[A-Za-z0-9_-]{1,500}", spec.name) is None:
+            raise ValueError("Task name must be a safe task ID")
+        path = spec.path
+        parts = urlsplit(path)
+        if (
+            not path.startswith("/") or parts.netloc or parts.scheme
+            or "?" in path or "#" in path or "\\" in path
+            or any(c.isspace() or ord(c) < 32 for c in path)
+        ):
+            raise ValueError("Task path must be relative to the configured worker host")
+        client = self._get_client()
         parent = (
-            s.tasks_queue
-            if "/" in s.tasks_queue
-            else client.queue_path(s.gcp_project, s.region, s.tasks_queue)
+            self.queue if "/" in self.queue
+            else client.queue_path(self.project, self.region, self.queue)
         )
         task: dict = {
-            "name": f"{parent}/tasks/{task_name(payload)}",
+            "name": f"{parent}/tasks/{spec.name}",
             "http_request": {
                 "http_method": "POST",
-                "url": f"{s.worker_url}/tasks/{payload.kind}",
+                "url": f"{self.worker_url}{path}",
                 "headers": {"Content-Type": "application/json"},
-                "body": payload.model_dump_json().encode(),
-                "oidc_token": {"service_account_email": s.tasks_sa, "audience": s.worker_url},
+                "body": spec.body,
+                "oidc_token": {
+                    "service_account_email": self.invoker_email, "audience": self.audience,
+                },
             },
-            "dispatch_deadline": duration_pb2.Duration(seconds=DISPATCH_DEADLINE_S),
+            "dispatch_deadline": duration_pb2.Duration(seconds=spec.deadline_s),
         }
         if delay_s > 0:
             ts = timestamp_pb2.Timestamp()
@@ -106,36 +151,61 @@ class CloudTasksQueue:
         try:
             client.create_task(request={"parent": parent, "task": task})
         except AlreadyExists:
-            logs.emit(
-                "task_deduplicated",
-                session_id=payload.sid,
-                step=payload.kind,
-                request_id=payload.request_id,
-            )
+            if self._on_duplicate is not None:
+                self._on_duplicate(payload)
 
 
-Dispatcher = Callable[[TaskPayload, int], int]  # (payload, retry_count) -> HTTP status
+def _product_task(payload: TaskPayload) -> HttpTask:
+    return HttpTask(
+        task_name(payload), f"/tasks/{payload.kind}", payload.model_dump_json().encode()
+    )
 
 
-class InProcessQueue:
+def _log_duplicate(payload: TaskPayload) -> None:
+    logs.emit(
+        "task_deduplicated", session_id=payload.sid, step=payload.kind,
+        request_id=payload.request_id,
+    )
+
+
+class CloudTasksQueue(HttpTaskQueue[TaskPayload]):
+    """The product's task names, payloads and deduplication logs over the shared transport."""
+
+    def __init__(self, settings: Settings, client=None) -> None:
+        super().__init__(
+            project=settings.gcp_project, region=settings.region, queue=settings.tasks_queue,
+            worker_url=settings.worker_url, invoker_email=settings.tasks_sa,
+            audience=settings.worker_url, to_task=_product_task, on_duplicate=_log_duplicate,
+            client=client,
+        )
+
+
+type Dispatcher[T] = Callable[[T, int], int]  # (payload, retry_count) -> HTTP status
+
+
+class InProcessQueue[T]:
     """Combined/local/test queue: calls the handler wrapper directly, no HTTP. It supplies the
     Cloud Tasks behavior (name dedup, one retry on 5xx), which is the queue's job, not the app's.
 
     `auto=True` (every env but test: local dev, PR previews) delivers each task on a background
     timer; otherwise tasks wait in `pending` until `drain()` (tests)."""
 
-    def __init__(self, dispatcher: Dispatcher | None = None, auto: bool = False) -> None:
+    def __init__(
+        self, dispatcher: Dispatcher[T] | None = None, auto: bool = False,
+        *, task_name_fn: Callable[[T], str] | None = None,
+    ) -> None:
         self.dispatcher = dispatcher
         self.auto = auto
-        self.pending: list[TaskPayload] = []
+        self._task_name = task_name if task_name_fn is None else task_name_fn
+        self.pending: list[T] = []
         self.seen: set[str] = set()
         self._lock = threading.Lock()
 
-    def bind(self, dispatcher: Dispatcher) -> None:
+    def bind(self, dispatcher: Dispatcher[T]) -> None:
         self.dispatcher = dispatcher
 
-    def enqueue(self, payload: TaskPayload, delay_s: float = 0.0) -> None:
-        name = task_name(payload)
+    def enqueue(self, payload: T, delay_s: float = 0.0) -> None:
+        name = self._task_name(payload)
         with self._lock:
             if name in self.seen:
                 return
@@ -147,7 +217,7 @@ class InProcessQueue:
         timer.daemon = True
         timer.start()
 
-    def deliver(self, payload: TaskPayload) -> int:
+    def deliver(self, payload: T) -> int:
         if self.dispatcher is None:
             raise RuntimeError("no dispatcher bound")
         retry = 0

@@ -173,6 +173,7 @@ TRANSCRIPT_MAX_SPEAKERS = 8
 TRANSCRIPT_MIN_WORDS = 50
 STT_MIN_SECOND_SPEAKER_SHARE = 0.10
 STT_POLL_INTERVAL_S = 15.0
+STT_START_LEASE_S = 120.0  # how long one delivery owns submitting a job to the provider
 STT_TIME_LIMIT_S = 20 * 60.0
 STT_FILE_NAME = "stt_providers.yaml"
 
@@ -301,9 +302,7 @@ TRANSCRIBE_MIN_S, TRANSCRIBE_MAX_S = 30, 600
 
 
 # Task delivery kinds and the Cloud Tasks HTTP deadline.
-TaskKind = Literal[
-    "validate", "transcribe", "transcribe-poll", "run", "delete", "interview-sweep", "reset-email"
-]
+TaskKind = Literal["validate", "transcribe", "run", "delete", "interview-sweep", "reset-email"]
 KINDS: tuple[str, ...] = get_args(TaskKind)
 DISPATCH_DEADLINE_S = 600
 

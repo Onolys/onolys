@@ -4,19 +4,9 @@ locals {
   identity_policy_arguments = concat(
     ["python3", "${path.module}/scripts/identity-config.py", "--project", var.project, "--callback-uri", local.identity_callback_uri],
     flatten([for domain in local.authorized_domains : ["--add-domain", domain]]),
-    flatten([for domain in local.retired_authorized_domains : ["--remove-domain", domain]]),
   )
   # Quote every argument so environment URLs/domains remain literal shell arguments.
   identity_policy_command = join(" ", [for arg in local.identity_policy_arguments : "'${replace(arg, "'", "'\\''")}'"])
-  retired_authorized_domains = local.is_prod ? [
-    "${var.app_staging_site_id}.web.app",
-    "eval.onolys.com",
-    "onolys-eval-staging.web.app",
-    "onolys-eval-app.web.app",
-    "admin.onolys.com",
-    "onolys-admin.web.app",
-    "onolys-admin-staging.web.app",
-  ] : []
 }
 
 resource "google_identity_platform_config" "this" {
@@ -68,7 +58,6 @@ resource "terraform_data" "identity_policy" {
     filesha256("${path.module}/scripts/identity-config.py"),
     google_identity_platform_config.this.id,
     join(",", local.authorized_domains),
-    join(",", local.retired_authorized_domains),
     var.project,
     local.identity_callback_uri,
   ]

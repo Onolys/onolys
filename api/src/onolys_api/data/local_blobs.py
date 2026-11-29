@@ -12,7 +12,12 @@ from urllib.parse import quote, urlencode
 
 from onolys_api.audio.rules import MAX_UPLOAD_BYTES
 from onolys_api.constants import READ_URL_TTL_S
-from onolys_api.data.blobs import UPLOAD_URL_TTL_S, BlobNotFoundError, SignedUpload
+from onolys_api.data.blobs import (
+    UPLOAD_URL_TTL_S,
+    BlobNotFoundError,
+    SignedUpload,
+    _upload_headers,
+)
 
 LOCAL_BLOB_ROUTE = "/v1/_fake_blob"
 
@@ -50,11 +55,13 @@ class LocalBlobStore:
         return self.root.joinpath(*parts)
 
     def put_bytes(
-        self, key: str, data: bytes, content_type: str = "application/octet-stream"
+        self, key: str, data: bytes, content_type: str = "application/octet-stream",
+        *, create_only: bool = False,
     ) -> None:
         p = self._path(key)
         p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_bytes(data)
+        with p.open("xb" if create_only else "wb") as stream:
+            stream.write(data)
 
     def get_bytes(self, key: str) -> bytes:
         p = self._path(key)
@@ -106,15 +113,19 @@ class LocalBlobStore:
             self.delete(k)
         return len(keys)
 
-    def _sig(self, method: str, key: str, exp: int, ct: str, max_bytes: int) -> str:
-        msg = f"{method}\n{key}\n{exp}\n{ct}\n{max_bytes}".encode()
+    def _sig(self, method: str, key: str, exp: int, ct: str, max_bytes: int,
+             min_bytes: int = 0, create_only: bool = False) -> str:
+        msg = f"{method}\n{key}\n{exp}\n{ct}\n{max_bytes}\n{min_bytes}\n{create_only}".encode()
         return hmac.new(self._secret, msg, hashlib.sha256).hexdigest()
 
-    def verify(self, method: str, key: str, exp: int, ct: str, max_bytes: int, sig: str) -> bool:
-        ok = hmac.compare_digest(self._sig(method, key, exp, ct, max_bytes), sig)
+    def verify(self, method: str, key: str, exp: int, ct: str, max_bytes: int, sig: str,
+               min_bytes: int = 0, create_only: bool = False) -> bool:
+        expected = self._sig(method, key, exp, ct, max_bytes, min_bytes, create_only)
+        ok = hmac.compare_digest(expected, sig)
         return ok and exp >= time.time()
 
-    def _url(self, method: str, key: str, expires_in: int, ct: str, max_bytes: int) -> str:
+    def _url(self, method: str, key: str, expires_in: int, ct: str, max_bytes: int,
+             min_bytes: int = 0, create_only: bool = False) -> str:
         exp = int(time.time()) + expires_in
         q = urlencode(
             {
@@ -122,7 +133,9 @@ class LocalBlobStore:
                 "exp": exp,
                 "ct": ct,
                 "max": max_bytes,
-                "sig": self._sig(method, key, exp, ct, max_bytes),
+                "min": min_bytes,
+                "create_only": create_only,
+                "sig": self._sig(method, key, exp, ct, max_bytes, min_bytes, create_only),
             }
         )
         return f"{self._base_url}{LOCAL_BLOB_ROUTE}/{quote(key)}?{q}"
@@ -133,14 +146,16 @@ class LocalBlobStore:
         content_type: str,
         max_bytes: int = MAX_UPLOAD_BYTES,
         expires_in: int = UPLOAD_URL_TTL_S,
+        *, min_bytes: int = 0, create_only: bool = False,
     ) -> SignedUpload:
         self._path(key)  # validates the key
+        headers = _upload_headers(max_bytes, min_bytes, create_only)
         return SignedUpload(
-            url=self._url("PUT", key, expires_in, content_type, max_bytes),
+            url=self._url("PUT", key, expires_in, content_type, max_bytes, min_bytes, create_only),
             expires_at=datetime.now(UTC) + timedelta(seconds=expires_in),
             headers={
                 "Content-Type": content_type,
-                "x-goog-content-length-range": f"0,{max_bytes}",
+                **headers,
             },
         )
 

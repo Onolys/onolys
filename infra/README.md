@@ -30,10 +30,10 @@ Production retains bucket `onolys-tfstate`, prefix `infra`; staging retains buck
 selecting an environment does not migrate state between them.
 
 Plan/apply use the selected `terraform.tfvars`, optional ignored
-`infra/<env>/live.tfvars`, and a final selected-environment variable. Put verified
-live `git_sha`/`llm_*` overrides in that local file before the migration plan;
-committed values are source defaults, not a record of deployed revisions. Keep
-secret values out of tfvars and state. `scripts/seed-secrets.py` writes values to
+`infra/<env>/live.tfvars`, and a final selected-environment variable. Set verified
+live overrides for `git_sha`, `llm_*`, and `resend_secret_wired` in that local file
+before planning. Committed values are source defaults, not a record of deployed
+revisions. Keep secret values out of tfvars and state. `scripts/seed-secrets.py` writes values to
 existing Secret Manager shells; `create-test-user.py` and `identity-config.py`
 manage test users and identity policy respectively.
 
@@ -86,7 +86,5 @@ address does not prove the old database was deleted. Complete the explicit
 protection/deletion gate and confirm only `(default)` remains. Preserve the
 existing protections until that gate is authorized. After each authorized
 interactive apply, re-plan to prove no changes; verify the next staging deployment
-uses the new Firebase paths and image config. Remove temporary moved/removed
-blocks and retired-domain inputs only after both migrations and their follow-up
-checks succeed. Backend access, migration and deployment have not been performed
-by the offline restructuring tasks.
+uses the new Firebase paths and image config. Backend access, migration and
+deployment were not performed by the offline restructuring tasks.

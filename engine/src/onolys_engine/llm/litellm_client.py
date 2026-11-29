@@ -13,7 +13,7 @@ import re
 import sys
 import time
 from collections.abc import Callable
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from pydantic import ValidationError
 
@@ -30,6 +30,9 @@ from .quiet import quiet_litellm
 from .routes import Route, resolve_preset
 from .schema import to_provider_schema
 from .types import LLMRequest, LLMResult, Message, MetricsCollector, Usage
+
+if TYPE_CHECKING:
+    from litellm import Router
 
 _FENCE = re.compile(r"^\s*```(?:json)?\s*(.*?)\s*```\s*$", re.DOTALL)
 
@@ -99,8 +102,9 @@ def _provider_messages(route: Route, messages: list[Message]) -> list[dict[str, 
 class LiteLLMClient:
     """Every limit and provider quirk is read from the request's route (see routes.py)."""
 
-    def __init__(self, settings: LLMConfig) -> None:
+    def __init__(self, settings: LLMConfig, *, router: Router | None = None) -> None:
         self._s = settings
+        self._router = router
         self.routes: dict[str, Route] = (
             dict(settings.routes)
             if settings.routes is not None
@@ -252,7 +256,12 @@ class LiteLLMClient:
             timeout_s = self._attempt_timeout(req, timeout_s)  # after any semaphore wait
             try:
                 async with asyncio.timeout(self._outer_timeout(req, timeout_s, route)):
-                    resp = await litellm.acompletion(**self._kwargs(req, route, timeout_s))
+                    kwargs = self._kwargs(req, route, timeout_s)
+                    completion = litellm.acompletion
+                    if self._router is not None:
+                        completion = self._router.acompletion
+                        kwargs["model"] = req.model
+                    resp = await completion(**kwargs)
             except TimeoutError as exc:
                 raise record_provider_error(
                     exc, req, route, LLMTimeout("LLM call timed out")

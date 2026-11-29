@@ -6,7 +6,7 @@ import pytest
 
 from onolys_api import factory
 from onolys_api.config import Settings
-from onolys_api.data.blobs import GcsBlobStore, build_blobs
+from onolys_api.data.blobs import GcsBlobStore
 from onolys_api.data.local_blobs import LocalBlobStore
 
 pytestmark = pytest.mark.unit
@@ -25,7 +25,7 @@ def _clean_env(monkeypatch):
 
 @pytest.mark.parametrize("adapters", ["stub", "real"])
 def test_local_blobs_use_local_folder_with_defaults(adapters):
-    b = build_blobs(Settings(env="test", adapters=adapters))
+    b = factory.blobs_from_settings(Settings(env="test", adapters=adapters))
     assert isinstance(b, LocalBlobStore)
     assert b.signed_read_url("k").startswith("http://localhost:8000")
 
@@ -33,7 +33,7 @@ def test_local_blobs_use_local_folder_with_defaults(adapters):
 def test_local_blobs_honor_dir_and_base_url_env(monkeypatch, tmp_path):
     monkeypatch.setenv("FAKE_BLOB_DIR", str(tmp_path / "blobs"))
     monkeypatch.setenv("FAKE_BLOB_BASE_URL", "http://fake.test:9/")
-    b = build_blobs(Settings(env="local"))
+    b = factory.blobs_from_settings(Settings(env="local"))
     b.put_bytes("k", b"abc")
     assert (tmp_path / "blobs").exists()
     assert b.signed_read_url("k").startswith("http://fake.test:9/")
@@ -46,7 +46,7 @@ def test_cloud_blobs_are_gcs_with_signer_from_env(monkeypatch, adapters):
     client_cls = MagicMock()
     monkeypatch.setattr(storage, "Client", client_cls)
     monkeypatch.setenv("BLOB_SIGNER_EMAIL", "sig@p.iam.gserviceaccount.com")
-    b = build_blobs(Settings(env="staging", gcp_project="proj", audio_bucket="bkt", adapters=adapters))
+    b = factory.blobs_from_settings(Settings(env="staging", gcp_project="proj", audio_bucket="bkt", adapters=adapters))
     assert isinstance(b, GcsBlobStore) and b.bucket == "bkt"
     client_cls.assert_called_once_with(project="proj")
     assert b._signer_email == "sig@p.iam.gserviceaccount.com"
@@ -57,7 +57,7 @@ def test_local_env_with_bucket_configured_uses_gcs_without_signer(monkeypatch):
 
     client_cls = MagicMock()
     monkeypatch.setattr(storage, "Client", client_cls)
-    b = build_blobs(Settings(env="local", audio_bucket="bkt"))
+    b = factory.blobs_from_settings(Settings(env="local", audio_bucket="bkt"))
     assert isinstance(b, GcsBlobStore)
     client_cls.assert_called_once_with(project=None)  # empty project -> ADC default
     assert b._signer_email is None
