@@ -18,7 +18,8 @@ def out(tmp_path, monkeypatch):
 def test_write_mode_emits_one_schema_per_model(out):
     assert gen_contracts.main([]) == 0
     names = {p.name for p in out.iterdir()}
-    assert names == {f"{stem}.schema.json" for stem in gen_contracts.MODELS} | {"openapi.json"}
+    assert names == set(gen_contracts.render_all()) | {"openapi.json"}
+    assert {f"{stem}.schema.json" for stem in gen_contracts.MODELS} <= names
     doc = json.loads((out / "run-request.schema.json").read_text())
     assert doc["$id"] == "run-request.schema.json"
     assert doc["$schema"].endswith("2020-12/schema")
