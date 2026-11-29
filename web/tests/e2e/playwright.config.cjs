@@ -7,6 +7,8 @@ const STACK = process.env.E2E_STACK === "1";
 const PORT = process.env.E2E_PORT || "5173"; // dev:mock server (no CSP): every spec except csp/visual
 const CSP_PORT = process.env.E2E_CSP_PORT || "4173"; // built mock app under the exact prod CSP (`vite preview`, headers from vite.config.ts): csp/visual specs
 const CSP_SPECS = /(csp|visual)\.spec\.cjs$/;
+const RATING_PORT = "5174";
+const RATING = process.env.E2E_RATING === "1";
 const STACK_CSP_SPECS = /(csp|visual)\.stack\.cjs$/;
 
 module.exports = defineConfig({
@@ -28,8 +30,9 @@ module.exports = defineConfig({
     trace: "off",
   },
   projects: STACK ? [
-    { name: "e2e", testMatch: "*.stack.cjs", testIgnore: STACK_CSP_SPECS, use: { baseURL: `http://localhost:${PORT}` } },
+    { name: "e2e", testMatch: "*.stack.cjs", testIgnore: [STACK_CSP_SPECS, /rating\.stack\.cjs$/], use: { baseURL: `http://localhost:${PORT}` } },
     { name: "csp", testMatch: STACK_CSP_SPECS, use: { baseURL: `http://localhost:${CSP_PORT}` } },
+    ...(RATING ? [{ name: "rating", testMatch: "rating.stack.cjs", use: { baseURL: `http://localhost:${RATING_PORT}` } }] : []),
   ] : [
     { name: "e2e", testMatch: "*.spec.cjs", testIgnore: CSP_SPECS, use: { baseURL: `http://localhost:${PORT}` } },
     { name: "csp", testMatch: CSP_SPECS, use: { baseURL: `http://localhost:${CSP_PORT}` } },
@@ -42,7 +45,7 @@ module.exports = defineConfig({
         PORT: "8000",
         GCP_PROJECT: "demo-onolys",
         APP_BASE_URL: `http://localhost:${PORT}`,
-        CORS_ORIGINS: `http://localhost:${PORT},http://localhost:${CSP_PORT}`,
+        CORS_ORIGINS: `http://localhost:${PORT},http://localhost:${CSP_PORT}${RATING ? `,http://localhost:${RATING_PORT}` : ""}`,
         FIRESTORE_EMULATOR_HOST: "127.0.0.1:8080",
         FIREBASE_AUTH_EMULATOR_HOST: "127.0.0.1:9099",
       },
@@ -66,6 +69,14 @@ module.exports = defineConfig({
       reuseExistingServer: false,
       timeout: 180_000,
     },
+    ...(RATING ? [{
+      command: `npm run dev:local -- --port ${RATING_PORT} --strictPort`,
+      cwd: path.join(__dirname, "..", ".."),
+      env: { VITE_RATING_ENABLED: "true" },
+      url: `http://localhost:${RATING_PORT}`,
+      reuseExistingServer: false,
+      timeout: 60_000,
+    }] : []),
   ] : [
     {
       command: `npm run dev:mock -- --port ${PORT} --strictPort`,

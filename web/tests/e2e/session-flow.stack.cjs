@@ -1,5 +1,6 @@
 const { test, expect } = require("@playwright/test");
-const { shot, collect, FIX, signUpVerified, spa, openUpload, accountMenu } = require("./helpers.cjs");
+const { signUpVerified } = require("./stack-helpers.cjs");
+const { shot, collect, FIX, spa, openUpload, accountMenu } = require("./helpers.cjs");
 
 async function newSession(page, file = "ten-min.mp3", { dbl = false } = {}) {
   await openUpload(page);
@@ -32,13 +33,13 @@ test.describe("new session precheck", () => {
 
 });
 
-test.describe("browser behaviours (mock backend)", () => {
+test.describe("browser behaviours (real stack)", () => {
 
   test("double-click on Start does not produce failed upload requests (403/409) @smoke", async ({ page }) => {
-    const c = collect(page);
     await signUpVerified(page, "dbl@example.com");
+    const c = collect(page);
     await newSession(page, "ten-min.mp3", { dbl: true });
-    await page.waitForTimeout(3000);
+    await expect(page.getByRole("button", { name: "This is the clinician" }).first()).toBeVisible({ timeout: 30000 });
     expect(c.http).toEqual([]);
   });
 
@@ -59,8 +60,8 @@ test.describe("browser behaviours (mock backend)", () => {
 
 
   test("interview start page loads without console errors", async ({ page }) => {
-    const c = collect(page);
     await signUpVerified(page, "int@example.com");
+    const c = collect(page);
     await page.getByRole("link", { name: /Start AI Interview/ }).click();
     await expect(page).toHaveURL(/interviews\/new/);
     await page.waitForTimeout(1500);
