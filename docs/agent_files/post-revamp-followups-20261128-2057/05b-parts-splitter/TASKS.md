@@ -15,8 +15,8 @@ Source of truth: [PRD.md](PRD.md). Engine-only. Adds `segment.parts`, the combos
 | 5 | Combos table and add-on file lookup | none | done |
 | 6 | Pipeline load check, `Pipeline.combo` | 2, 5 | done |
 | 7 | `with.addon` key and add-on prompt injection | 6 | done |
-| 8 | Regression guard: real pipelines and goldens unchanged | 4, 7 | in-progress |
-| 9 | Engine version bump, CHANGELOG, relock | 8, 01 merged | in-progress |
+| 8 | Regression guard: real pipelines and goldens unchanged | 4, 7 | done |
+| 9 | Engine version bump, CHANGELOG, relock | 8, 01 merged | done |
 | 10 | After merge: tag the engine version | 9 | todo |
 
 ## Task 1 — `Part` data shape, `State.parts`, pysbd dependency
