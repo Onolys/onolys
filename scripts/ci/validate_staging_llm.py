@@ -10,8 +10,7 @@ import os
 import sys
 from pathlib import Path
 
-from onolys_engine.errors import ConfigError
-from onolys_engine.llm import routes
+from onolys_engine import ConfigError, validate_llm_config
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 
@@ -24,12 +23,8 @@ def main() -> int:
     args = parser.parse_args()
     values = {key: os.environ.get(f"LLM_{key.upper()}", "") for key in ("provider", "model", "effort")}
     try:
-        for key, value in values.items():
-            if value and getattr(routes, f'{key.upper()}_ENV', None) != f'LLM_{key.upper()}':
-                raise ConfigError(f'This image does not support LLM_{key.upper()}; clear overrides for rollback')
-        routes.load_registry(
-            args.config_root / args.environment / 'routes.yaml',
-            env={f"LLM_{key.upper()}": value for key, value in values.items()},
+        validate_llm_config(
+            args.config_root / args.environment / 'routes.yaml', **values
         )
     except ConfigError as exc:
         print(f"Invalid {args.environment} LLM configuration: {exc}", file=sys.stderr)
