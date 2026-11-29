@@ -42,10 +42,9 @@ def output_format(response_model: type[BaseModel]) -> str:
 
 
 def instruction_variables(protocol_data: dict[str, Any], kind: str) -> dict[str, str]:
-    """Shared behavioral rules for a prompt; missing fragments stay undefined."""
-    name = f"{kind}_rules"
+    """Shared behavioral rules and the disclaimer for a prompt; missing fragments stay undefined."""
     instructions = protocol_data.get("instructions", {})
-    return {name: instructions[name]} if name in instructions else {}
+    return {n: instructions[n] for n in (f"{kind}_rules", "disclaimer") if n in instructions}
 
 
 def items_of(protocol_data: dict[str, Any], kind: str) -> list[dict[str, Any]]:

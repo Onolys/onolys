@@ -37,6 +37,7 @@ async def oneshot(state: State, prompt: str, max_tokens: int, on_bad_output: str
     system = render(
         read_prompt(ctx, prompt), codes=codes_block(data), globals=globals_block(data),
         items=items_block(data),
+        disclaimer=data["instructions"]["disclaimer"],
         **{f"{kind}_rules": data["instructions"][f"{kind}_rules"]
            for kind in ("coding", "globals", "tips")},
         fewshot_code=fewshot_block(data["fewshot"]["fewshot/code.json"]),
