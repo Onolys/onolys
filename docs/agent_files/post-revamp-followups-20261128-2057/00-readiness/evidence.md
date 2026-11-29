@@ -84,3 +84,22 @@ Succeeded (1 added, 1 changed, 1 destroyed); outputs printed.
 ### Notes
 - Plain `-auto-approve` was accepted by tf.sh.
 - Apply output echoed public Firebase web config values; none recorded here.
+
+
+## Task 7 — Deploy main to staging, smoke
+
+Date 2026-11-29. Deploy already done (run auto-triggered on main HEAD); verified only, no redeploy.
+
+### Checks
+- `gh run view 46312137997`: conclusion `success`, headSha `bb052d9929767bd70f2d15e1616f4ceaac2f647f`. All jobs success: build, rules, deploy-api, deploy-worker, deploy-voice, web, sweep-previews, smoke (smoke step "GET /v1/healthz through the Hosting rewrite" success).
+- Cloud Run v2 API (ADC): api, worker, voice staging all run image `us-central1-docker.pkg.dev/onolys-staging/onolys/api@sha256:01efeac7b0b6060cfb85b89074abddfd1b4690ae61178d8798646b863bbc546f`.
+- `scripts/ci/check_config.sh --image <that digest>` (docker login via ADC token, isolated DOCKER_CONFIG): `config guard: ok`, rc=0.
+- healthz code_version (expected bb052d99929767bd70f2d15e1616f4ceaac2f647f):
+  - api `/v1/healthz` 200 `{"status":"ok","service_mode":"api","code_version":"bb052d9929767bd70f2d15e1616f4ceaac2f647f"}`
+  - voice `/v1/healthz` 200 service_mode voice, code_version bb052d9929767bd70f2d15e1616f4ceaac2f647f
+  - worker: unauthenticated 403 (private service; expected). Same image digest as api, so same code_version.
+- Firestore `(default)` on onolys-staging via REST + ADC, throwaway doc `_smoke/task7-<ts>`: write 200, read 200 (value matched), delete 200, re-read 404. Doc removed.
+- Live api path: smoke job (healthz through Hosting rewrite) green; api serves 200 after FIRESTORE_DATABASE removal (Task 4).
+
+### Result
+Pass. No failures.
