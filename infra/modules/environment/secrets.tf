@@ -1,4 +1,4 @@
-# Secret shells only; values are written by infra/scripts/seed-secrets.py (PRD D9) so they never enter state.
+# Secret shells only; values are written by infra/scripts/seed-secrets.py so they never enter state.
 # Provider-key shells (llm_secrets/stt_secrets) are per environment: `<base>-<env>` (owner decision 2026-11-20).
 
 resource "google_secret_manager_secret" "uid_hmac" {
@@ -25,7 +25,7 @@ resource "google_secret_manager_secret" "provider" {
   }
 }
 
-# Resend API key shell (SP07 auth emails). The value is seeded by the owner (infra/scripts/seed-secrets.py or console).
+# Resend API key shell (auth emails). The value is seeded by the owner (infra/scripts/seed-secrets.py or console).
 resource "google_secret_manager_secret" "resend" {
   project   = var.project
   secret_id = "resend-api-key-${var.env}"

@@ -47,7 +47,7 @@ presets:
       mid: *claude
       strong: *claude
 
-# Staging-only forced-failure presets (SP09 D4). Reachable via POST /runs {preset}; never in prod.
+# Staging-only forced-failure presets. Reachable via POST /runs {preset}; never in prod.
   test-broken-llm:
     routes:
       cheap: {<<: *gemini, litellm_id: gemini/gemini-does-not-exist-0}
