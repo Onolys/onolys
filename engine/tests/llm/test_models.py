@@ -152,3 +152,36 @@ def test_default_models_load_repository_catalog(monkeypatch):
     monkeypatch.delenv("ROUTES_FILE", raising=False)
     monkeypatch.chdir(CONFIG_ROOT.parent)
     assert load_models()["openai"].provider == "openai"
+
+
+def test_combo_route_uses_model_capabilities_and_preserves_execution_policy(tmp_path):
+    from onolys_engine import Route, route_for_combo
+
+    model = load_models(write_config(tmp_path / "models.yaml"))["claude"]
+    base = Route(
+        litellm_id="openai/old", max_output_tokens=2000, timeout_s=20,
+        structured_output_mode="json_schema", max_concurrency=2, max_retries=1,
+        backoff_s=0.5, extra_params={"reasoning_effort": "low", "seed": 7},
+    )
+    result = route_for_combo(base, model, "sonnet", "high")
+    assert result.litellm_id == "anthropic/sonnet"
+    assert result.api_key_env == "ANTHROPIC_API_KEY"
+    assert result.caching_mode == "anthropic_ephemeral"
+    assert result.supports_temperature is False
+    assert (result.context_tokens, result.max_output_tokens, result.timeout_s) == (
+        1000000, 128000, 600,
+    )
+    assert (result.structured_output_mode, result.max_concurrency,
+            result.max_retries, result.backoff_s) == ("json_schema", 2, 1, 0.5)
+    assert result.extra_params == {"reasoning_effort": "high", "seed": 7}
+    assert base.litellm_id == "openai/old" and base.max_output_tokens == 2000
+    assert base.extra_params == {"reasoning_effort": "low", "seed": 7}
+
+
+@pytest.mark.parametrize("tier,effort", [("missing", "high"), ("sonnet", "medium")])
+def test_combo_route_rejects_unknown_tier_or_unsupported_effort(tmp_path, tier, effort):
+    from onolys_engine import InputError, Route, route_for_combo
+
+    model = load_models(write_config(tmp_path / "models.yaml"))["claude"]
+    with pytest.raises(InputError):
+        route_for_combo(Route(litellm_id="openai/old"), model, tier, effort)

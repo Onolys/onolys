@@ -26,7 +26,7 @@ from .llm import (
 )
 from .llm.errors import LLMError, LLMRateLimited, LLMTimeout, LLMUnavailable, is_transient
 from .llm.models import Model, find_model, load_models, models_path
-from .llm.routes import Route, RouteRegistry, load_registry, resolve_preset
+from .llm.routes import Route, RouteRegistry, load_registry, resolve_preset, route_for_combo
 from .presets import PresetInfo, list_presets
 from .report.base import Tip
 from .request import ProgressCb, ProtocolInfo, RunOptions, RunRequest, Stage, StageStatus
@@ -102,6 +102,7 @@ __all__ = [
     "make_client",
     "models_path",
     "resolve_preset",
+    "route_for_combo",
     "select_turns",
     "validate_llm_config",
 ]
