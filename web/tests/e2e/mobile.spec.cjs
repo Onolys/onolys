@@ -1,6 +1,6 @@
 const { test, expect, devices } = require("@playwright/test");
 const { signUp, spa, openUpload, hasHScroll, accountMenu } = require("./helpers.cjs");
-const { verifyEmail, observeApi, uploadSession, confirmSpeaker, expectReport } = require("./stack-helpers.cjs");
+const { verifyEmail, observeApi, uploadSession, confirmSpeaker, expectReport } = require("./helpers.cjs");
 
 async function shot(page, name) {
   if (process.env.E2E_SHOTS !== "1") return;

@@ -1,8 +1,7 @@
-// Shared by csp.spec.cjs and visual.spec.cjs (the `csp` project: built mock app under the exact prod CSP, see playwright.config.cjs).
+// Shared by csp.spec.cjs and visual.spec.cjs (the `csp` project: stack build under the production CSP plus loopback connections, see playwright.config.cjs).
 const path = require("path");
 const fs = require("fs");
 const AxeBuilder = require("@axe-core/playwright").default;
-const { expect } = require("@playwright/test");
 
 const SHOTS = path.join(__dirname, "test-results", "shots"); // gitignored; uploaded by the CI web-e2e job
 
@@ -43,12 +42,6 @@ async function watchCsp(page) {
   };
 }
 
-/** Prove the listener is armed: the page has a CSP header (so inline style would be blocked). */
-async function expectStrictPolicy(page) {
-  const res = await page.request.get(page.url());
-  expect(res.headers()["content-security-policy"]).toMatch(/style-src 'self'(;|$)/);
-}
-
 /** axe color-contrast + critical violations in the current scheme; returns violation summaries. */
 async function axeGate(page) {
   const { violations } = await new AxeBuilder({ page }).analyze();
@@ -63,4 +56,4 @@ async function shotTo(page, name, csp) {
   await (csp ? csp.ignoreStyleInjectionDuring(shoot) : shoot());
 }
 
-module.exports = { SHOTS, watchCsp, expectStrictPolicy, axeGate, shotTo };
+module.exports = { SHOTS, watchCsp, axeGate, shotTo };

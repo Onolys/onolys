@@ -1,5 +1,5 @@
 const { expect } = require("@playwright/test");
-const { api, firestore, expectReport } = require("./stack-helpers.cjs");
+const { api, firestore, expectReport } = require("./helpers.cjs");
 
 /** A genuine failed Engine run supplies every input; only its transient error visibility is seeded. */
 async function retryFailedRun(page, sid) {

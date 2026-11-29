@@ -1,7 +1,7 @@
 // Built stack app under CSP: browser violations and an intentional enforcement control.
 const { test, expect, devices } = require("@playwright/test");
 const { spa, accountMenu } = require("./helpers.cjs");
-const { signUpVerified, observeApi, uploadSession, confirmSpeaker, expectReport } = require("./stack-helpers.cjs");
+const { signUpVerified, observeApi, uploadSession, confirmSpeaker, expectReport } = require("./helpers.cjs");
 const { watchCsp } = require("./csp-helpers.cjs");
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars

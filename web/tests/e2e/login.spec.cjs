@@ -1,7 +1,7 @@
 const { test, expect } = require("@playwright/test");
 const { shot, collect, field, emailFor, spa, signOutViaSettings, path_, PW } = require("./helpers.cjs");
 
-const { signUpVerified } = require("./stack-helpers.cjs");
+const { signUpVerified } = require("./helpers.cjs");
 
 const loginBtn = (page) => page.getByRole("button", { name: "Log in", exact: true });
 async function account(page, email = "u1@example.com") {

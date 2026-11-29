@@ -1,5 +1,5 @@
 const { test, expect } = require("@playwright/test");
-const { signUpVerified } = require("./stack-helpers.cjs");
+const { signUpVerified } = require("./helpers.cjs");
 const { FIX, openUpload } = require("./helpers.cjs");
 const { watchCsp } = require("./csp-helpers.cjs");
 

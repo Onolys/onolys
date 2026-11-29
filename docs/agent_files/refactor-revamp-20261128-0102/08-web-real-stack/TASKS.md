@@ -14,7 +14,7 @@ Source of truth: /root/projects/onolys/onolys/.worktrees/refactor/revamp/docs/ag
 | 3 | `renderApp` on 02's emulator service; `npm test` under Auth emulator; `web` job (R1, R5, O5) | 2 | done |
 | 4 | Port mock-using tests to helpers, batches of at most 5 files; drop `email/rate-limited` (R1, R6) | 3 | done |
 | 5 | e2e config on the real stack, helpers, CSP project (R4, O1) | 3 | done |
-| 6 | Port journeys and mobile/visual specs; interview e2e if voice stub exists (R4, O2-O4) | 4, 5 | todo |
+| 6 | Port journeys and mobile/visual specs; interview e2e if voice stub exists (R4, O2-O4) | 4, 5 | done |
 | 7 | CI: `setup-emulators` action, `web-e2e`, nightly (R5) | 5, 6 | todo |
 | 8 | Delete mocks, fake relay, `tests/flows/`, mock plumbing (R2) | 4, 6 | todo |
 | 9 | `dev:local`, `.env.stack`, `.env.example`, privacy guard (R3) | 5 | todo |
@@ -84,3 +84,7 @@ What changes at a high level: No edits unless a check fails. Run the AC greps, c
 Done when: all AC hold; `src/mocks`, `src/features/interview/relay/fakeRelay*`, `tests/flows` absent; typecheck, lint, test (emulator), build, `check:api`, e2e and smoke green; csp project zero violations; `git grep -n "email/rate-limited" web` is 0; `api/scripts/dev.sh` plus `dev:local` walk reaches `report_ready` and `/sample`; every removed `it` accounted for.
 
 Owner-only: glance at the e2e `visual.spec` shots in Task 11 (no screenshot baseline exists).
+
+## Local Task 6 checkpoint — 2026-11-29
+
+Task 6 is locally done: the normal `npm run e2e` discovers all 104 cases without migration flags. One complete CI-shaped native run passes all 104 at three workers in 240.91 s shell; independent clean-stack smoke passes all 11 at two workers in 53.96 s. No failed/skipped/flaky cases or runner errors; CSP assertions pass, with 56 screenshots and 56 clean gated axe scans. Every T0-E001–E091 and T0-329–337 row now names its actual browser home. Ledger: **559 checked / 23 remaining** (Task 8 config/relay/render cases); old unit flows await Task 8 deletion. [Evidence and timing boundaries](code-2026-11-29-task6-native-integration.md). Hosted CI, Task 8–11 acceptance and the owner visual glance remain pending.

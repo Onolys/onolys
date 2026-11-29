@@ -1,5 +1,5 @@
 const { test, expect } = require("@playwright/test");
-const { signUpVerified } = require("./stack-helpers.cjs");
+const { signUpVerified } = require("./helpers.cjs");
 const { accountMenu } = require("./helpers.cjs");
 
 test("fresh signup and real verification unlock API-backed Settings @smoke", async ({ page }) => {

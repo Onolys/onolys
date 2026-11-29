@@ -1,5 +1,5 @@
 const { test, expect } = require("@playwright/test");
-const { signUpVerified } = require("./stack-helpers.cjs");
+const { signUpVerified } = require("./helpers.cjs");
 const { shot, collect, FIX, spa, openUpload, accountMenu } = require("./helpers.cjs");
 
 async function newSession(page, file = "ten-min.mp3", { dbl = false } = {}) {

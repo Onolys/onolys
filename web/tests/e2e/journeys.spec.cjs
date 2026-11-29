@@ -1,5 +1,5 @@
 const { test, expect } = require("@playwright/test");
-const { signUpVerified, observeApi, api, uploadSession, confirmSpeaker, expectReport } = require("./stack-helpers.cjs");
+const { signUpVerified, observeApi, api, uploadSession, confirmSpeaker, expectReport } = require("./helpers.cjs");
 const { accountMenu } = require("./helpers.cjs");
 const { retryFailedRun } = require("./session-fixtures.cjs");
 

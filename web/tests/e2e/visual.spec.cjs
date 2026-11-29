@@ -2,7 +2,7 @@
 // (color-contrast + critical violations) per screen in both schemes. Runs in the `csp` project (stack build, loopback CSP).
 const { test, expect } = require("@playwright/test");
 const { FIX, signUp, spa, openUpload, accountMenu } = require("./helpers.cjs");
-const { signUpVerified: verified } = require("./stack-helpers.cjs");
+const { signUpVerified: verified } = require("./helpers.cjs");
 const fs = require("fs");
 const path = require("path");
 const { watchCsp, axeGate: analyzeAxe } = require("./csp-helpers.cjs");

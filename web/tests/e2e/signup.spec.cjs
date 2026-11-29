@@ -1,7 +1,7 @@
 const { test, expect } = require("@playwright/test");
 const { collect, field, emailFor, signUp, spa, navLinks, PW } = require("./helpers.cjs");
 
-const { verifyEmail } = require("./stack-helpers.cjs");
+const { verifyEmail } = require("./helpers.cjs");
 
 const create = (page) => page.getByRole("button", { name: "Create account" });
 
