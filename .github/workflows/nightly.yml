@@ -19,6 +19,8 @@ jobs:
     uses: ./.github/workflows/ci.yml
 
   api-nightly:
+    env:
+      FIREBASE_TOOLS_VERSION: 15.37.0
     # Long tests excluded from PR CI (marker `nightly`): dev script + combined quickstart (needs uv, ffmpeg, curl, jq).
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -31,19 +33,16 @@ jobs:
       - name: Setup cached static ffmpeg
         uses: ./.github/actions/setup-ffmpeg
         timeout-minutes: 2
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "21"
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm install --prefix ~/.firebase-tools firebase-tools@15.37.0
-      - run: echo "$HOME/.firebase-tools/node_modules/.bin" >> "$GITHUB_PATH"
+      - uses: ./.github/actions/setup-emulators
       - run: uv sync --frozen --package onolys-api
       - run: uv run --no-sync --package onolys-api pytest api -m "nightly and not live" --durations=10
 
   api-emulator-matrix:
+    env:
+      FIREBASE_TOOLS_VERSION: 15.37.0
     strategy:
       fail-fast: false
       matrix:
@@ -57,16 +56,12 @@ jobs:
           enable-cache: true
           cache-dependency-glob: uv.lock
           python-version: ${{ matrix.python }}
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "21"
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - uses: ./.github/actions/setup-emulators
       - uses: ./.github/actions/setup-ffmpeg
       - run: uv sync --frozen --package onolys-api
-      - run: npm install --prefix ~/.firebase-tools firebase-tools@15.37.0
       - name: Complete serial emulator suite (separate JVM per matrix runner)
         run: |
           ~/.firebase-tools/node_modules/.bin/firebase emulators:exec --config firebase/firebase.json --only firestore,auth --project demo-onolys \

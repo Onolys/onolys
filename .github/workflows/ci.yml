@@ -16,7 +16,7 @@ permissions:
 jobs:
   changes:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 5
     permissions:
       contents: read
       pull-requests: read
@@ -123,7 +123,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.api == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 5
     env:
       COVERAGE_CORE: sysmon
       COVERAGE_FILE: cov-data/unit.cov
@@ -161,7 +161,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.api == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 5
     env:
       FIREBASE_TOOLS_VERSION: 15.37.0
       COVERAGE_CORE: sysmon
@@ -199,7 +199,7 @@ jobs:
     # always(): a skipped/failed upstream job must not skip this gate (a skipped required check passes).
     if: always() && needs.changes.outputs.api == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 5
     steps:
       - name: Require upstream jobs to have succeeded
         run: |
@@ -248,7 +248,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.api == 'true' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
       - name: Image builds and answers /v1/healthz (SERVICE_MODE=combined)
@@ -274,7 +274,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 5
     env:
       FIREBASE_TOOLS_VERSION: 15.37.0
     defaults:
@@ -313,7 +313,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.web == 'true' || needs.changes.outputs.api == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 5
     env:
       FIREBASE_TOOLS_VERSION: 15.37.0
     defaults:

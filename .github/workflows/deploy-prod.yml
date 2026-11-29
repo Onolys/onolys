@@ -201,6 +201,8 @@ jobs:
       image: ${{ needs.resolve.outputs.image }}
       region: ${{ vars.GCP_REGION || 'us-central1' }}
       project: ${{ vars.GCP_PROJECT || 'onolys' }}
+      workload_identity_provider: ${{ vars.WIF_PROVIDER }}
+      service_account: ${{ vars.DEPLOYER_PROD_SA }}
       git_sha: ${{ needs.resolve.outputs.sha }}
       env_vars: |-
         LLM_PROVIDER=${{ needs.resolve.outputs.llm_provider }}
@@ -220,6 +222,8 @@ jobs:
       image: ${{ needs.resolve.outputs.image }}
       region: ${{ vars.GCP_REGION || 'us-central1' }}
       project: ${{ vars.GCP_PROJECT || 'onolys' }}
+      workload_identity_provider: ${{ vars.WIF_PROVIDER }}
+      service_account: ${{ vars.DEPLOYER_PROD_SA }}
       git_sha: ${{ needs.resolve.outputs.sha }}
       env_vars: |-
         LLM_PROVIDER=${{ needs.resolve.outputs.llm_provider }}
@@ -239,6 +243,8 @@ jobs:
       image: ${{ needs.resolve.outputs.image }}
       region: ${{ vars.GCP_REGION || 'us-central1' }}
       project: ${{ vars.GCP_PROJECT || 'onolys' }}
+      workload_identity_provider: ${{ vars.WIF_PROVIDER }}
+      service_account: ${{ vars.DEPLOYER_PROD_SA }}
       git_sha: ${{ needs.resolve.outputs.sha }}
       # Same image as the api; the mode comes from SERVICE_MODE (also set by Terraform on the service).
       env_vars: |-
