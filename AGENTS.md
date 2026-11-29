@@ -32,6 +32,8 @@ Agents working on UI (`web/`, any UI) must also read and follow `docs/rules/desi
 
 Agents changing CI, workflows, or infra, or running tests, must also read and follow `docs/rules/infra-rules.md`.
 
+All agents must also read and follow `docs/rules/core-rules.md` every time, before changing engine code, protocol, or dataset items.
+
 ## Agent-generated files
 
 All agent-generated, branch-related files (PRDs, task lists, reviews, plans, notes) go under `docs/agent_files/<branch-name-timestamp>/`.
