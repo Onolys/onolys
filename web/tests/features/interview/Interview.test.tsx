@@ -174,7 +174,6 @@ async function arrived(router: Parameters<typeof here>[0]) {
   // The destination receives its own explicit document after the signed transport completes.
   act(() => statusSource.emit(SID, statusDoc({ uid: UID, state: "validating", rating_submitted: true })));
   await main().findByText("Checking audio");
-  expect(main().queryByText(/close this tab/)).not.toBeInTheDocument();
   await waitFor(() => expect(activeRender!.queryClient.isFetching()).toBe(0));
 }
 

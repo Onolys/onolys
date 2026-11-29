@@ -258,12 +258,6 @@ describe("deriveTimeline: extras", () => {
     expect(t.steps.filter((s) => s.subLabel)).toHaveLength(1);
   });
 
-  it("shows the run copy once the run has started and not before", () => {
-    expect(deriveTimeline(base).showRunCopy).toBe(true);
-    expect(deriveTimeline({ ...base, state: "transcribing" }).showRunCopy).toBe(false);
-    expect(deriveTimeline({ ...base, state: "report_ready" }).showRunCopy).toBe(false);
-  });
-
   it("flags the cap message with a Start action", () => {
     const t = deriveTimeline({ ...base, state: "awaiting_input", error_code: "daily_cap_reached" });
     expect(t.capReached).toBe(true);

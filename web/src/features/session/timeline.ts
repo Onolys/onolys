@@ -20,8 +20,6 @@ export interface Timeline {
   steps: TimelineStep[];
   /** One or more plain lines for the `aria-live` status text. */
   lines: string[];
-  /** Show the run-progress block (elapsed time, bar) once the run has started. */
-  showRunCopy: boolean;
   /** One-line leave/stay hint for the phase; null in terminal states. */
   hint: string | null;
   /** `awaiting_input` stopped by the daily cap: offer Start. */
@@ -198,5 +196,5 @@ export function deriveTimeline(doc: TimelineInput, opts: TimelineOptions = {}): 
     }
   }
 
-  return { steps, lines, showRunCopy: state === "running", hint: hintFor(state), capReached };
+  return { steps, lines, hint: hintFor(state), capReached };
 }

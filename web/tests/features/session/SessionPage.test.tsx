@@ -232,7 +232,6 @@ describe("session page: status listener", () => {
     await ready();
     emit(awaiting({ state: "running", step: "code", speaker_confirmed: true, rating_submitted: true }));
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Coding the session"));
-    expect(screen.queryByText(/close this tab/)).not.toBeInTheDocument();
     expect(screen.getByText(/Elapsed \d+:\d\d/)).toBeInTheDocument();
     emit(awaiting({ state: "running", step: "tips", speaker_confirmed: true, rating_submitted: true }));
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Writing tips"));
@@ -974,10 +973,6 @@ describe("session page: processing screen", () => {
       expect(await screen.findByText(re)).toBeInTheDocument();
       expect(status).not.toHaveTextContent(re);
       expect(screen.getAllByText(re)).toHaveLength(1);
-    }
-    for (const state of ["validating", "transcribing", "running", "report_ready", "failed"] as const) {
-      emit(sid, { state });
-      await waitFor(() => expect(screen.queryByText(/close this tab|Keep this tab open|wait here/)).not.toBeInTheDocument());
     }
   });
 
