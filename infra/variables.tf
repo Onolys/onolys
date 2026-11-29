@@ -1,6 +1,17 @@
+variable "environment" {
+  type = string
+  validation {
+    condition     = contains(["prod", "staging"], var.environment)
+    error_message = "Environment must be prod or staging."
+  }
+}
+
 variable "project" {
-  type    = string
-  default = "onolys"
+  type = string
+  validation {
+    condition     = var.project == (var.environment == "prod" ? "onolys" : "onolys-staging")
+    error_message = "Project must match environment: onolys for prod, onolys-staging for staging."
+  }
 }
 
 variable "region" {
@@ -8,39 +19,92 @@ variable "region" {
   default = "us-central1"
 }
 
-variable "resend_secret_wired" {
-  description = "Wire auth-email settings and RESEND_API_KEY on the prod api and worker (prod rollout deferred; default false)."
-  type        = map(bool)
-  default = {
-    prod = false
-  }
+variable "hosting_site_id" {
+  type = string
+}
 
+variable "audio_bucket_name" {
+  type = string
+}
+
+variable "auth_project" {
+  type = string
   validation {
-    condition     = toset(keys(var.resend_secret_wired)) == toset(["prod"])
-    error_message = "resend_secret_wired needs exactly the key prod."
+    condition     = coalesce(var.auth_project, var.project) == var.project
+    error_message = "Identity management requires auth_project to equal this runtime project."
   }
 }
 
-variable "alert_email" {
-  description = "Owner email for failure alerts (Monitoring channel needs a verification click)."
-  type        = string
-  default     = "tejitpabari99@gmail.com"
+variable "app_base_url" {
+  type = string
 }
 
-variable "llm_secrets" {
-  description = "Map of env-var name to base secret id for LLM provider keys; each environment gets `<base>-<env>`."
-  type        = map(string)
-  default = {
-    GEMINI_API_KEY    = "gemini-api-key"
-    ANTHROPIC_API_KEY = "anthropic-api-key"
-    OPENAI_API_KEY    = "openai-api-key" # live: openai-api-key-prod shell, version and worker accessor exist
-  }
+variable "cors_origins" {
+  type = list(string)
 }
 
-variable "stt_secrets" {
-  description = "Map of env-var name to base secret id for STT provider keys, per environment `<base>-<env>` (empty: Google STT uses ADC)."
-  type        = map(string)
-  default     = {}
+variable "apis" {
+  type = set(string)
+}
+
+variable "registry_description" {
+  type = string
+}
+
+variable "github_repository" {
+  type    = string
+  default = "Onolys/onolys"
+}
+
+variable "wif_attribute_condition" {
+  type = string
+}
+
+variable "wif_attribute_mapping" {
+  type = map(string)
+}
+
+variable "wif_provider_display_name" {
+  type    = string
+  default = null
+}
+
+variable "deployer_display_name" {
+  type = string
+}
+
+variable "deployer_wif_principal" {
+  type = string
+}
+
+variable "deployer_registry_role" {
+  type = string
+}
+
+variable "firebase_project_get_title" {
+  type = string
+}
+
+variable "firebase_project_get_description" {
+  type    = string
+  default = null
+}
+
+variable "deployer_indexes_condition" {
+  type = object({ title = string, description = string, quote = string })
+}
+
+variable "authorized_domains" {
+  type = list(string)
+}
+
+variable "identity_client_defaults" {
+  type    = bool
+  default = false
+}
+
+variable "firebase_web_app_display_name" {
+  type = string
 }
 
 variable "worker_concurrency" {
@@ -49,70 +113,104 @@ variable "worker_concurrency" {
 }
 
 variable "worker_max_instances" {
-  description = "Cloud Tasks max_concurrent_dispatches = worker_concurrency x worker_max_instances."
-  type        = number
-  default     = 3
+  type    = number
+  default = 3
 }
 
-# Hosting site ids are globally unique across Firebase. If one is taken, use the
-# `onolys-miti-app*` fallbacks (PRD R11) and record which in docs/reference/infra.md.
-variable "app_site_id" {
+variable "api_min_instances" {
+  type    = number
+  default = 0
+}
+
+variable "api_max_instances" {
+  type    = number
+  default = 3
+}
+
+variable "default_preset" {
   type    = string
-  default = "onolys-app"
+  default = "default"
 }
 
-# Only feeds the retired sign-in domains (the old staging site was removed; identity-config.py drops its host).
+variable "eval_cap_day" {
+  type    = number
+  default = 10
+}
+
+variable "alerts_enabled" {
+  type    = bool
+  default = false
+}
+
+variable "alert_email" {
+  type    = string
+  default = "tejitpabari99@gmail.com"
+}
+
 variable "app_staging_site_id" {
   type    = string
   default = "onolys-app-staging"
 }
 
-variable "github_repository" {
-  description = "GitHub repo (owner/name) allowed to impersonate the deployer SAs via WIF."
-  type        = string
-  default     = "Onolys/onolys"
+variable "artifact_registry_reader_members" {
+  type    = set(string)
+  default = []
+}
+
+variable "cloud_run_reader_members" {
+  type    = set(string)
+  default = []
+}
+
+variable "enable_pr_previews" {
+  type    = bool
+  default = false
+}
+
+variable "placeholder_image" {
+  type    = string
+  default = "us-docker.pkg.dev/cloudrun/container/hello"
 }
 
 variable "git_sha" {
-  description = "Initial/current GIT_SHA env value for prod. CI overwrites it at deploy; pass the live value on apply to keep plan quiet."
-  type        = map(string)
-  default = {
-    prod = "unset"
-  }
-
-  validation {
-    condition     = toset(keys(var.git_sha)) == toset(["prod"])
-    error_message = "git_sha needs exactly the key prod."
-  }
+  type    = string
+  default = "unset"
 }
 
 variable "llm_provider" {
-  description = "Live prod LLM_PROVIDER on api and worker (deploy-prod sets it from PROD_LLM_PROVIDER; blank = no override). Pass the live value to keep plan quiet."
-  type        = string
-  default     = ""
+  type    = string
+  default = null
 }
 
 variable "llm_model" {
-  description = "Live prod LLM_MODEL (deploy-prod PROD_LLM_MODEL; blank = no override)."
-  type        = string
-  default     = ""
+  type    = string
+  default = null
 }
 
 variable "llm_effort" {
-  description = "Live prod LLM_EFFORT (deploy-prod PROD_LLM_EFFORT; blank = no override)."
-  type        = string
-  default     = ""
+  type    = string
+  default = null
 }
 
-variable "default_preset" {
-  description = "Production default preset, shared with evaluation prod labels."
-  type        = string
-  default     = "default"
+variable "stt_secrets" {
+  type    = map(string)
+  default = {}
 }
 
-variable "prod_engine" {
-  description = "Production engine key, shared with evaluation prod labels."
-  type        = string
-  default     = "miti"
+variable "llm_secrets" {
+  type = map(string)
+  default = {
+    GEMINI_API_KEY    = "gemini-api-key"
+    ANTHROPIC_API_KEY = "anthropic-api-key"
+    OPENAI_API_KEY    = "openai-api-key"
+  }
 }
 
+variable "resend_secret_wired" {
+  type    = bool
+  default = false
+  validation {
+    condition     = !var.resend_secret_wired || (var.app_base_url != "" && coalesce(var.auth_project, var.project) == var.project)
+    error_message = "Auth email requires app_base_url and identity in this runtime project."
+  }
+}

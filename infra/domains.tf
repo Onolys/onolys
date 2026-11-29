@@ -1,9 +1,10 @@
 # Custom domains (PRD R11, D10): prod app only (the eval domain lives in the isolated eval root).
 # DNS is added by the owner after apply (output required_dns_updates), so do not block apply on verification.
 resource "google_firebase_hosting_custom_domain" "app" {
+  count                 = local.is_prod ? 1 : 0
   provider              = google-beta
   project               = var.project
-  site_id               = google_firebase_hosting_site.app.site_id
+  site_id               = google_firebase_hosting_site.this.site_id
   custom_domain         = "app.onolys.com"
   wait_dns_verification = false
 }
@@ -13,7 +14,7 @@ resource "google_firebase_hosting_custom_domain" "app" {
 
 locals {
   custom_domains = merge(
-    { "app.onolys.com" = google_firebase_hosting_custom_domain.app },
+    local.is_prod ? { "app.onolys.com" = google_firebase_hosting_custom_domain.app[0] } : {},
   )
 }
 

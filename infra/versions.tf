@@ -1,6 +1,5 @@
 terraform {
   required_version = "~> 1.9.8"
-
   required_providers {
     google = {
       source  = "hashicorp/google"
@@ -11,11 +10,8 @@ terraform {
       version = "~> 6.50"
     }
   }
-
-  backend "gcs" {
-    bucket = "onolys-tfstate"
-    prefix = "infra"
-  }
+  # tf.sh selects the existing environment backend and a separate local data directory.
+  backend "gcs" {}
 }
 
 provider "google" {
