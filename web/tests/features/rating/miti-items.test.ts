@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildCard, emptyForm, type RatingForm } from "@/features/rating/card";
-import schema from "@/features/rating/rating.schema.json";
+import schema from "../../../../docs/contracts/public/rating-card.schema.json";
 import { COUNTS, GLOBALS, LIMITS } from "@/features/rating/miti-items";
 
 type Schema = { type?: string | string[]; properties?: Record<string, Schema>; additionalProperties?: boolean; minimum?: number; maximum?: number; maxLength?: number };
@@ -42,7 +42,7 @@ const fullForm = (): RatingForm => {
   return f;
 };
 
-describe("miti-items parity with rating.schema.json", () => {
+describe("miti-items parity with rating-card.schema.json", () => {
   it("lists exactly the schema's four globals and ten behaviour codes", () => {
     expect(GLOBALS.map((g) => g.id).sort()).toEqual(Object.keys(S.properties!.globals.properties!).sort());
     expect(COUNTS.map((c) => c.id).sort()).toEqual(Object.keys(S.properties!.counts.properties!).sort());
