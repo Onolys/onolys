@@ -5,7 +5,7 @@ const AUTH_EMULATOR = "http://127.0.0.1:9099";
 const PROJECT = "demo-onolys";
 
 /** Read this account's real action code, then complete verification through the app. */
-async function verifyEmail(page, email) {
+async function verifyEmail(page, email, { actionPage = page, continueToApp = true } = {}) {
   let action;
   // Official emulator endpoint: https://firebase.google.com/docs/reference/rest/auth#retrieve_out-of-band_authentication_codes
   await expect.poll(async () => {
@@ -17,10 +17,10 @@ async function verifyEmail(page, email) {
   }, { message: "The real API issues a verification action for the new account" }).toBe(true);
 
   const params = new URLSearchParams({ mode: "verifyEmail", oobCode: action.oobCode });
-  await page.goto(`/auth/action?${params}`);
-  await page.getByRole("button", { name: "Verify my email", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Email verified", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await actionPage.goto(`/auth/action?${params}`);
+  await actionPage.getByRole("button", { name: "Verify my email", exact: true }).click();
+  await expect(actionPage.getByRole("heading", { name: "Email verified", exact: true })).toBeVisible();
+  if (continueToApp) await actionPage.getByRole("button", { name: "Continue", exact: true }).click();
 }
 
 /** Every test creates its own account in the UI; no preverified users or fake tokens. */

@@ -7,6 +7,7 @@ const STACK = process.env.E2E_STACK === "1";
 const PORT = process.env.E2E_PORT || "5173"; // dev:mock server (no CSP): every spec except csp/visual
 const CSP_PORT = process.env.E2E_CSP_PORT || "4173"; // built mock app under the exact prod CSP (`vite preview`, headers from vite.config.ts): csp/visual specs
 const CSP_SPECS = /(csp|visual)\.spec\.cjs$/;
+const STACK_CSP_SPECS = /(csp|visual)\.stack\.cjs$/;
 
 module.exports = defineConfig({
   testDir: __dirname,
@@ -27,8 +28,8 @@ module.exports = defineConfig({
     trace: "off",
   },
   projects: STACK ? [
-    { name: "e2e", testMatch: "smoke.stack.cjs", use: { baseURL: `http://localhost:${PORT}` } },
-    { name: "csp", testMatch: "csp.stack.cjs", use: { baseURL: `http://localhost:${CSP_PORT}` } },
+    { name: "e2e", testMatch: "*.stack.cjs", testIgnore: STACK_CSP_SPECS, use: { baseURL: `http://localhost:${PORT}` } },
+    { name: "csp", testMatch: STACK_CSP_SPECS, use: { baseURL: `http://localhost:${CSP_PORT}` } },
   ] : [
     { name: "e2e", testMatch: "*.spec.cjs", testIgnore: CSP_SPECS, use: { baseURL: `http://localhost:${PORT}` } },
     { name: "csp", testMatch: CSP_SPECS, use: { baseURL: `http://localhost:${CSP_PORT}` } },

@@ -1,5 +1,7 @@
 const { test, expect } = require("@playwright/test");
-const { shot, collect, field, emailFor, signUpVerified, spa, signOutViaSettings, path_, PW } = require("./helpers.cjs");
+const { shot, collect, field, emailFor, spa, signOutViaSettings, path_, PW } = require("./helpers.cjs");
+
+const { signUpVerified } = require("./stack-helpers.cjs");
 
 const loginBtn = (page) => page.getByRole("button", { name: "Log in", exact: true });
 async function account(page, email = "u1@example.com") {
@@ -55,7 +57,7 @@ test.describe("?next= handling", () => {
     await account(page);
     await spa(page, "/login?next=/%09/evil.com");
     await fillLogin(page, "u1@example.com");
-    await page.waitForTimeout(800);
+    await expect(page).toHaveURL(/\/new$/);
     await shot(page, "next-tab-evil");
     expect(c.console.filter((m) => /External navigation/.test(m))).toEqual([]);
     await expect(page.locator("header")).toBeVisible();
@@ -65,7 +67,7 @@ test.describe("?next= handling", () => {
     await account(page);
     await spa(page, "/login?next=/%09/evil.com");
     await fillLogin(page, "u1@example.com");
-    await page.waitForTimeout(800);
+    await expect(page).toHaveURL(/\/new$/);
     await expect(page.getByRole("link", { name: /Onolys|Sessions|Back/ }).first()).toBeVisible();
   });
 

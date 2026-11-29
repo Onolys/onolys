@@ -1,5 +1,7 @@
 const { test, expect } = require("@playwright/test");
-const { collect, field, emailFor, signUp, verifyEmail, confirmVerified, spa, navLinks, PW } = require("./helpers.cjs");
+const { collect, field, emailFor, signUp, spa, navLinks, PW } = require("./helpers.cjs");
+
+const { verifyEmail } = require("./stack-helpers.cjs");
 
 const create = (page) => page.getByRole("button", { name: "Create account" });
 
@@ -57,8 +59,13 @@ test.describe("signup", () => {
     test("verifying lands on the dashboard (next restored)", async ({ page }) => {
       await signUp(page, "unv4@example.com");
       await spa(page, "/sessions/new");
-      await verifyEmail(page, "unv4@example.com");
-      await confirmVerified(page);
+      await expect(page).toHaveURL(/verify-email\?next=%2Fsessions%2Fnew/);
+      // Consume the issued email action in another tab; the original keeps its own next.
+      const actionPage = await page.context().newPage();
+      await verifyEmail(page, "unv4@example.com", { actionPage, continueToApp: false });
+      await actionPage.close();
+      await page.bringToFront();
+      await expect(page).toHaveURL(/\/sessions\/new$/);
       await expect(page.getByRole("heading", { name: "New session" })).toBeVisible();
     });
   });
