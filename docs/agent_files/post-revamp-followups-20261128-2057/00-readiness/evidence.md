@@ -139,3 +139,17 @@ Date 2026-11-29. Scoped AC1-7 acceptance sweep by grep; no leftovers, no cleanup
 - 06 T9/T10 and 08 T7/T11 rows set done with links; 06 `engine-v1` tag and uv-subdir spike stay deferred.
 - Screenshots (artifact web-e2e-results, 56 shots) reviewed; findings in 08 TASKS: dark account menu captured mid-fade; mobile sample report summary table STATUS column tight/clipped at 390px (possible rule 1 follow-up).
 - Nightly: 2026-11-29 run 46279696217 browser-matrix firefox (5 failed: interview mic status, axe "Page crashed" x4) and webkit (11 failed: signup verify redirect stays on /verify-email, sessions-list link missing, /v1/usage wait timeout). None go through uploadSession. DEFERRED, cause: Firefox/WebKit browser-specific e2e failures (page crash under axe, verify-email next-redirect, mic test), not the hardened helper. 2026-11-27 run 46036485298: browser-matrix firefox/webkit both success (only api-flaky/required failed, a pre-revamp lane), so no browser failure that day. 2026-11-28 passed.
+
+## Task 8 — Deploy main to prod
+
+Date 2026-11-29. Owner-approved deploy-prod run https://github.com/Onolys/onolys/actions/runs/46312850078 on main `bb052d9929767bd70f2d15e1616f4ceaac2f647f`.
+
+- Jobs: resolve, rules, web, deploy-api, deploy-worker, deploy-voice, smoke, tag all `success`.
+- Tag `prod-2026-11-29.2` -> `bb052d99`.
+- Cloud Run v2 API (ADC, project `onolys`): api, worker, voice prod all `GIT_SHA=bb052d9929767bd70f2d15e1616f4ceaac2f647f`, same image digest.
+- healthz (expected bb052d9929767bd70f2d15e1616f4ceaac2f647f):
+  - api `https://onolys-api-prod-abqdbolrda-uc.a.run.app/v1/healthz` 200 `{"status":"ok","service_mode":"api","code_version":"bb052d9929767bd70f2d15e1616f4ceaac2f647f"}`
+  - voice `https://onolys-voice-prod-abqdbolrda-uc.a.run.app/v1/healthz` 200 `{"status":"ok","service_mode":"voice","code_version":"bb052d9929767bd70f2d15e1616f4ceaac2f647f"}`
+  - worker: unauthenticated 403 (private; expected). Same image as api.
+
+Result: pass.
