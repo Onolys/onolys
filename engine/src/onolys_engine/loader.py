@@ -1,6 +1,7 @@
-"""Read `pipeline.yaml` into runner entries. The only load checks: the step exists, and the
-`with` keys fit the step function's signature (none unknown, none missing). Anything else (a
-missing prompt file, an unresolved placeholder) fails where it is used."""
+"""Read `pipeline.yaml` into runner entries. The load checks: the step exists; the `with` keys
+fit the step function's signature (none unknown, none missing); and a pipeline with a coder uses
+an allowed (segment, coder, add-on) combination from the combos table. Anything else (a missing
+prompt file, an unresolved placeholder) fails where it is used."""
 
 import inspect
 from dataclasses import dataclass, field
@@ -10,9 +11,18 @@ from typing import Any
 import yaml
 
 from . import steps  # noqa: F401 - registers the step library
-from .constants import PIPELINE_FILE
+from .combos import Combo, load_combos, read_addon
+from .constants import COMBOS_DIR, NO_ADDON, PIPELINE_FILE
 from .errors import ConfigError
 from .runner import STEPS, Entry, Parallel, Repeat, StepCall
+
+
+@dataclass(frozen=True)
+class ResolvedCombo:
+    """The table row a pipeline matched, and its add-on text (empty for `none`)."""
+
+    combo: Combo
+    addon_text: str
 
 
 @dataclass
@@ -22,6 +32,7 @@ class Pipeline:
     output_schema: str | None = None
     output_retry: int = 0
     raw: dict[str, Any] = field(default_factory=dict)
+    combo: "ResolvedCombo | None" = None  # None when the pipeline has no coder
 
 
 def _step_call(raw: dict) -> StepCall:
@@ -50,12 +61,71 @@ def _entries(raw_entries: list) -> list[Entry]:
     return out
 
 
-def load_pipeline(folder: Path) -> Pipeline:
+def _calls(entries: list[Entry]) -> list[StepCall]:
+    """Every step call in run order, looking inside `parallel` and `repeat`."""
+    out: list[StepCall] = []
+    for entry in entries:
+        if isinstance(entry, StepCall):
+            out.append(entry)
+        elif isinstance(entry, Parallel):
+            out.extend(entry.branches)
+        else:
+            out.extend(_calls(entry.body))
+    return out
+
+
+def _is_coder(name: str) -> bool:
+    return name in {"llm.code_batches", "llm.oneshot"} or name.startswith("code.")
+
+
+def _resolve_combo(entries: list[Entry], combos_dir: Path) -> ResolvedCombo | None:
+    calls = _calls(entries)
+    coders = [c for c in calls if _is_coder(c.step.name)]
+    if not coders:
+        return None
+    names = [c.step.name for c in calls]
+    coder = coders[0]
+    if len(coders) > 1:
+        raise ConfigError(
+            f"more than one coder in the pipeline: {[c.step.name for c in coders]}; "
+            f"a pipeline has one (coder {coder.step.name!r})"
+        )
+    if "segment.parts" in names:
+        if "segment.volleys" not in names or names.index("segment.parts") < names.index(
+            "segment.volleys"
+        ):
+            raise ConfigError(
+                "segment.parts must come after segment.volleys "
+                f"(segment 'parts', coder {coder.step.name!r})"
+            )
+        segment = "parts"
+    elif "segment.volleys" in names:
+        segment = "volley"
+    else:
+        raise ConfigError(
+            f"coder {coder.step.name!r} needs a segment step (segment.volleys or segment.parts)"
+        )
+    addon = coder.with_.get("addon", NO_ADDON)
+    rows = [c for c in load_combos(combos_dir) if (c.segment, c.coder) == (segment, coder.step.name)]
+    match = next((c for c in rows if c.addon == addon), None)
+    if match is None:
+        allowed = [c.addon for c in rows] or "none (no row for this pair)"
+        raise ConfigError(
+            f"combination not allowed: segment {segment!r}, coder {coder.step.name!r}, "
+            f"add-on {addon!r}; allowed add-ons for this pair: {allowed}"
+        )
+    text = "" if addon == NO_ADDON else read_addon(addon, combos_dir)
+    return ResolvedCombo(match, text)
+
+
+def load_pipeline(folder: Path, combos_dir: Path = COMBOS_DIR) -> Pipeline:
     raw = yaml.safe_load((folder / PIPELINE_FILE).read_text(encoding="utf-8"))
+    entries = _entries(raw["steps"])
     return Pipeline(
-        entries=_entries(raw["steps"]),
+        entries=entries,
         protocol=raw.get("protocol"),
         output_schema=raw.get("output_schema"),
         output_retry=raw.get("output_retry", 0),
         raw=raw,
+        combo=_resolve_combo(entries, combos_dir),
     )

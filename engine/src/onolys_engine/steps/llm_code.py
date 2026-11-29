@@ -276,7 +276,7 @@ class _Pass:
 @step("llm.code_batches", reads={"turns", "volleys", "request"}, writes={"instances", "coverage"})
 async def code_batches(
     state: State, prompt: str, fewshot: str, batch: int | str, max_drop_rate: float,
-    context_turns: int, on_bad_output: str = "halve",
+    context_turns: int, on_bad_output: str = "halve", addon: str = "none",
 ) -> State:
     """Code every volley for one run. Raises `StepFailed` when the run cannot be trusted. The
     first batch's return marks the cache warm (`ctx.mark_warm`), so other runs can start."""

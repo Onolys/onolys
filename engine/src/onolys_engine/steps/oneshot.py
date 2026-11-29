@@ -25,7 +25,7 @@ from onolys_engine.steps.replies import make_oneshot_response_model
 @step("llm.oneshot", reads={"turns", "volleys", "request"},
       writes={"instances", "coverage", "scores", "poor_practice", "tip_proposals"})
 async def oneshot(state: State, prompt: str, max_tokens: int, on_bad_output: str,
-                  max_drop_rate: float) -> State:
+                  max_drop_rate: float, addon: str = "none") -> State:
     """Ask once for codes, globals and tips; invalid output fails without recoding."""
     if on_bad_output != "fail":
         raise ConfigError("llm.oneshot requires on_bad_output: fail")
