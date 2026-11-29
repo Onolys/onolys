@@ -8,8 +8,9 @@ from onolys_api.data.local_blobs import LOCAL_BLOB_ROUTE, LocalBlobStore
 def make_local_blob_router(store: LocalBlobStore) -> APIRouter:
     router = APIRouter(prefix=LOCAL_BLOB_ROUTE, include_in_schema=False)
 
-    def _check(method: str, key: str, m: str, exp: int, ct: str, max_: int, sig: str) -> None:
-        if m != method or not store.verify(method, key, exp, ct, max_, sig):
+    def _check(method: str, key: str, m: str, exp: int, ct: str, max_: int, sig: str,
+               min_: int = 0, create_only: bool = False) -> None:
+        if m != method or not store.verify(method, key, exp, ct, max_, sig, min_, create_only):
             raise HTTPException(403)
 
     @router.put("/{key:path}")
@@ -21,14 +22,24 @@ def make_local_blob_router(store: LocalBlobStore) -> APIRouter:
         sig: str,
         ct: str = "",
         max: int = 0,  # noqa: A002
+        min: int = 0,  # noqa: A002
+        create_only: bool = False,
     ) -> Response:
-        _check("PUT", key, m, exp, ct, max, sig)
+        _check("PUT", key, m, exp, ct, max, sig, min, create_only)
         if request.headers.get("content-type", "") != ct:
             raise HTTPException(403)
         body = await request.body()
-        if len(body) > max:
+        if not min <= len(body) <= max:
             raise HTTPException(403)
-        store.put_bytes(key, body, ct)
+        if min or create_only:
+            if request.headers.get("x-goog-content-length-range") != f"{min},{max}":
+                raise HTTPException(403)
+        if create_only and request.headers.get("x-goog-if-generation-match") != "0":
+            raise HTTPException(403)
+        try:
+            store.put_bytes(key, body, ct, create_only=create_only)
+        except FileExistsError:
+            raise HTTPException(412) from None
         return Response(status_code=200)
 
     @router.get("/{key:path}")

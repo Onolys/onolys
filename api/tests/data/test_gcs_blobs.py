@@ -91,3 +91,15 @@ def test_delete_returns_true_when_deleted_false_when_already_gone():
     blob.delete.assert_called_once_with()
     blob.delete.side_effect = NotFound("gone")
     assert s.delete("k") is False
+
+
+def test_signed_upload_can_require_nonempty_create_only_objects():
+    store, _, bucket = _gcs()
+    bucket.blob.return_value.generate_signed_url.return_value = "https://signed/upload"
+    upload = store.signed_upload(
+        "uploads/eval/input.wav", "audio/wav", 50, min_bytes=1, create_only=True
+    )
+    signed = bucket.blob.return_value.generate_signed_url.call_args.kwargs
+    expected = {"x-goog-content-length-range": "1,50", "x-goog-if-generation-match": "0"}
+    assert signed["headers"] == expected
+    assert upload.headers == {"Content-Type": "audio/wav", **expected}

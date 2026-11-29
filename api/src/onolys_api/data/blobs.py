@@ -59,8 +59,18 @@ class BlobStore(Protocol):
         content_type: str,
         max_bytes: int = MAX_UPLOAD_BYTES,
         expires_in: int = UPLOAD_URL_TTL_S,
+        *, min_bytes: int = 0, create_only: bool = False,
     ) -> SignedUpload: ...
     def signed_read_url(self, key: str, expires_in: int = READ_URL_TTL_S) -> str: ...
+
+
+def _upload_headers(max_bytes: int, min_bytes: int, create_only: bool) -> dict[str, str]:
+    if not 0 <= min_bytes <= max_bytes:
+        raise ValueError("Invalid upload size range")
+    headers = {"x-goog-content-length-range": f"{min_bytes},{max_bytes}"}
+    if create_only:
+        headers["x-goog-if-generation-match"] = "0"
+    return headers
 
 
 def pack(blobs: BlobStore, key: str, payload: dict[str, Any]) -> BlobPointer | None:
@@ -170,8 +180,9 @@ class GcsBlobStore:
         content_type: str,
         max_bytes: int = MAX_UPLOAD_BYTES,
         expires_in: int = UPLOAD_URL_TTL_S,
+        *, min_bytes: int = 0, create_only: bool = False,
     ) -> SignedUpload:
-        range_header = {"x-goog-content-length-range": f"0,{max_bytes}"}
+        range_header = _upload_headers(max_bytes, min_bytes, create_only)
         url = self._bucket.blob(key).generate_signed_url(
             version="v4",
             expiration=timedelta(seconds=expires_in),
