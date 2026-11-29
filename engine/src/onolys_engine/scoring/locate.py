@@ -3,7 +3,6 @@
 import re
 from collections import Counter
 from dataclasses import dataclass
-from typing import Protocol
 
 from rapidfuzz import fuzz
 
@@ -25,22 +24,6 @@ _NUMBER_WORDS = frozenset(
     "daily weekly monthly yearly hourly nightly".split()
 )
 _NEGATORS = frozenset("no not never none nobody nothing neither nor without cannot".split())
-
-
-class LocateConfig(Protocol):
-    """The two fuzzy-match knobs `locate` reads (any Settings-like object satisfies this)."""
-
-    fuzzy_threshold: float
-    fuzzy_min_len: int
-
-
-@dataclass(frozen=True)
-class FuzzyConfig:
-    fuzzy_threshold: float = LOCATE_FUZZY_THRESHOLD
-    fuzzy_min_len: int = LOCATE_FUZZY_MIN_LEN
-
-
-LOCATE_CFG = FuzzyConfig()
 
 
 @dataclass(frozen=True)
@@ -108,7 +91,7 @@ def _guard_tokens(s: str) -> Counter:
     return c
 
 
-def _locate_one(text: str, needle: str, hint: int | None, cfg: LocateConfig) -> Match | None:
+def _locate_one(text: str, needle: str, hint: int | None) -> Match | None:
     stripped = needle.strip()
     if not stripped:
         return None
@@ -134,10 +117,10 @@ def _locate_one(text: str, needle: str, hint: int | None, cfg: LocateConfig) -> 
             return Match(t[0], t[1], "normalized", 100.0, len(starts))
         return None
     # Tier 3: guarded fuzzy
-    if len(nneedle) < cfg.fuzzy_min_len or len(nneedle) > len(ntext):
+    if len(nneedle) < LOCATE_FUZZY_MIN_LEN or len(nneedle) > len(ntext):
         return None
-    al = fuzz.partial_ratio_alignment(nneedle, ntext, score_cutoff=cfg.fuzzy_threshold)
-    if al is None or al.score < cfg.fuzzy_threshold:
+    al = fuzz.partial_ratio_alignment(nneedle, ntext, score_cutoff=LOCATE_FUZZY_THRESHOLD)
+    if al is None or al.score < LOCATE_FUZZY_THRESHOLD:
         return None
     ds, de = al.dest_start, al.dest_end
     while 0 < ds < len(ntext) and ntext[ds - 1].isalnum() and ntext[ds].isalnum():
@@ -162,9 +145,9 @@ def _locate_one(text: str, needle: str, hint: int | None, cfg: LocateConfig) -> 
     return Match(t[0], t[1], "fuzzy", float(al.score))
 
 
-def locate(text: str, needle: str, hint: int | None, cfg: LocateConfig) -> Match | None:
+def locate(text: str, needle: str, hint: int | None) -> Match | None:
     """Find `needle` in `text`. Offsets are code points in `text` exactly as received."""
-    whole = _locate_one(text, needle, hint, cfg)
+    whole = _locate_one(text, needle, hint)
     if whole is not None and whole.tier != "fuzzy":
         return whole
     if not _ELLIPSIS.search(needle):
@@ -174,7 +157,7 @@ def locate(text: str, needle: str, hint: int | None, cfg: LocateConfig) -> Match
         return None
     pos, matches = 0, []
     for f in frags:
-        m = _locate_one(text[pos:], f, None if hint is None else hint - pos, cfg)
+        m = _locate_one(text[pos:], f, None if hint is None else hint - pos)
         if m is None:
             return None
         matches.append(Match(m.start + pos, m.end + pos, m.tier, m.score, m.occurrences))

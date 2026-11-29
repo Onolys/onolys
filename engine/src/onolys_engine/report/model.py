@@ -12,7 +12,7 @@ import sys
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
-from pydantic import Field
+from pydantic import BaseModel, Field
 
 from onolys_engine.constants import EVALUATIONS_DIR, MITI_EVALUATION, SCHEMA_VERSION
 from onolys_engine.report.base import (
@@ -80,7 +80,9 @@ class Diff(ReportModel):
     within_one: bool | None = None
 
 
-class RunStats(ReportModel):
+class RunStats(BaseModel):
+    model_config = ReportModel.model_config
+
     mean: float | None
     min: float | None
     max: float | None

@@ -18,10 +18,10 @@ class LLMTimeout(LLMError):
 
 
 class LLMUnavailable(LLMError):
-    """Provider down, rate limited after retry, or auth failure."""
+    """Provider down, or auth failure."""
 
 
-class LLMRateLimited(LLMUnavailable):
+class LLMRateLimited(LLMError):
     """HTTP 429/529. The client backs off and retries within the deadline; raised only when the
     deadline leaves no room. `retry_after` is the provider's hint in seconds, if any."""
 

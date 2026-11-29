@@ -36,7 +36,7 @@ from onolys_engine.llm import LLMBadOutput, LLMClient, Message, MetricsCollector
 from onolys_engine.llm.warm import warm_then_fanout
 from onolys_engine.runner import step
 from onolys_engine.scoring.coverage import coverage
-from onolys_engine.scoring.locate import LOCATE_CFG, locate
+from onolys_engine.scoring.locate import locate
 from onolys_engine.scoring.result import Instance, ResultWarning
 from onolys_engine.state import RoleTurn, State, Volley
 from onolys_engine.steps.prepare import language_of
@@ -128,23 +128,23 @@ def _locate_volley(
         found: tuple[int, int, int] | None = None  # turn index, start, end
         for j in range(ti, len(volley.turns)):
             base = cursor if j == ti else 0
-            m = locate(volley.turns[j].text[base:], u.quote, None, LOCATE_CFG)
+            m = locate(volley.turns[j].text[base:], u.quote, None)
             if m is not None:
                 found = (j, base + m.start, base + m.end)
                 break
         if found is None:
             seen_earlier = (ti > 0 or cursor > 0) and any(
-                locate(t.text, u.quote, None, LOCATE_CFG) is not None for t in volley.turns
+                locate(t.text, u.quote, None) is not None for t in volley.turns
             )
             code = OVERLAP_CODE if seen_earlier else QUOTE_NOT_FOUND_CODE
             if not seen_earlier:
                 in_context = any(
-                    locate(text, u.quote, None, LOCATE_CFG) is not None for text in context_texts
+                    locate(text, u.quote, None) is not None for text in context_texts
                 )
                 # Search other owned turns only for a context candidate. They cannot
                 # supply an anchor, but a same-batch quote is still a real drop.
                 if in_context and not any(
-                    locate(t.text, u.quote, None, LOCATE_CFG) is not None
+                    locate(t.text, u.quote, None) is not None
                     for other in batch if other.id != volley.id for t in other.turns
                 ):
                     code = CONTEXT_QUOTE_CODE

@@ -15,7 +15,16 @@ on every attempt (the file is not at fault).
 from typing import Literal, NamedTuple
 
 from google.api_core import exceptions as gexc
-from onolys_engine import EngineError, InputError, LLMError, OutputInvalid, RunAborted, is_transient
+from onolys_engine import (
+    EngineError,
+    InputError,
+    InvalidCodedSpan,
+    LLMError,
+    OutputInvalid,
+    RunAborted,
+    SessionTooLong,
+    is_transient,
+)
 
 from onolys_api.transcription.providers import SttProviderError
 
@@ -153,10 +162,9 @@ def classify(exc: BaseException, stage: Stage = "run") -> Failure:
         return _failure(exc.code if exc.code in _ADAPTER_CODES else INTERNAL)
     if isinstance(exc, OutputInvalid):
         return _failure("output_invalid")
+    if isinstance(exc, (InvalidCodedSpan, SessionTooLong)):
+        return _failure(exc.code)
     if isinstance(exc, InputError):
-        code = getattr(exc, "code", None)
-        if code in ("invalid_coded_span", "session_too_long"):
-            return _failure(code)
         return _failure("invalid_parameters")
     if stage == "stt":
         if isinstance(exc, SttProviderError):

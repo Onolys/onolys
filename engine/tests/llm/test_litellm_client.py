@@ -275,7 +275,7 @@ async def test_rate_limit_maps_to_rate_limited_with_the_retry_after_hint():
     with pytest.raises(LLMRateLimited) as err:
         await client(one(route(exc))).send(req(), m)
     assert err.value.retry_after == 7 and err.value.http_status == 429
-    assert issubclass(LLMRateLimited, LLMUnavailable)
+    assert not issubclass(LLMRateLimited, LLMUnavailable)
     assert m.records[0]["error_kind"] == "rate_limited"
 
 

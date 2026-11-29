@@ -36,14 +36,16 @@ class ConfigError(EngineError):
     """Deployment configuration is invalid (bad routes file, unset API-key variable)."""
 
 
-class InvalidCodedSpan(InputError):
-    """An explicit coded span cannot be applied to this transcript."""
+class InvalidCodedSpan(EngineError):
+    """An explicit coded span cannot be applied to this transcript (an input problem, but not an
+    `InputError`: callers map it to its own code)."""
 
     code = INVALID_CODED_SPAN_CODE
 
 
-class SessionTooLong(InputError):
-    """The selected portion exceeds the engine's coding limits."""
+class SessionTooLong(EngineError):
+    """The selected portion exceeds the engine's coding limits (an input problem, but not an
+    `InputError`: callers map it to its own code)."""
 
     code = SESSION_TOO_LONG_CODE
 

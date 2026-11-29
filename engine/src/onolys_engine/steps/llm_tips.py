@@ -54,7 +54,7 @@ from onolys_engine.llm import LLMBadOutput, Message, send_cached
 from onolys_engine.report.base import Tip, TipQuote, Warning
 from onolys_engine.report.config import load_report_config
 from onolys_engine.runner import step
-from onolys_engine.scoring.locate import LOCATE_CFG, locate
+from onolys_engine.scoring.locate import locate
 from onolys_engine.scoring.result import Aggregate, RunResult
 from onolys_engine.scoring.tone import ToneRules
 from onolys_engine.state import RoleTurn, State
@@ -171,7 +171,7 @@ def validate_proposals(
         text = by_id.get(p.quote.turn_id)
         m = None
         if text is not None and p.quote.text:
-            m = locate(text, p.quote.text, None, LOCATE_CFG)
+            m = locate(text, p.quote.text, None)
         if len(valid) >= keep:
             break
         if p.item_id not in item_ids:

@@ -14,7 +14,13 @@ from helpers.report_fixtures import REPORT_SCHEMA, load
 
 from onolys_engine import Engine, RunOptions, RunRequest, Transcript
 from onolys_engine.constants import EVALUATIONS_DIR
-from onolys_engine.errors import AllRunsFailed, InputError, RunAborted, SessionTooLong
+from onolys_engine.errors import (
+    AllRunsFailed,
+    InputError,
+    InvalidCodedSpan,
+    RunAborted,
+    SessionTooLong,
+)
 from onolys_engine.llm import FixtureClient, LLMBadOutput, LLMUnavailable, MetricsCollector
 from onolys_engine.protocol import load_protocol
 from onolys_engine.scoring.result import MitiResult
@@ -204,7 +210,7 @@ async def test_over_duration_fails_before_any_model_call():
 @pytest.mark.parametrize("span", [{"start_ms": 0, "end_ms": 600000}, {"start_turn": 0, "end_turn": 999}])
 async def test_invalid_span_fails_before_any_model_call(span):
     llm = client()
-    with pytest.raises(InputError, match="invalid_coded_span") as error:
+    with pytest.raises(InvalidCodedSpan, match="invalid_coded_span") as error:
         await go(llm, tr=untimed(), coded_span=span)
     assert error.value.code == "invalid_coded_span" and llm.received == []
 

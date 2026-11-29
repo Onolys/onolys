@@ -20,8 +20,12 @@ class Warning(ReportModel):  # noqa: A001 - name matches the report format
     item_id: str | None = None
 
 
-class Line(ReportModel):
+class Line(BaseModel):
     """A quote located in a turn. `start`/`end` are code-point offsets into the turn's text."""
+
+    # A base of its own (not a `ReportModel` subclass) so `Instance` and `AuditEvidence` stay one
+    # level below it.
+    model_config = ReportModel.model_config
 
     turn_id: str
     start: Offset

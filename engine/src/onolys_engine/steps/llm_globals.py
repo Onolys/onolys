@@ -28,7 +28,7 @@ from onolys_engine.constants import (
 from onolys_engine.errors import StepFailed
 from onolys_engine.llm import LLMBadOutput, Message, send_cached
 from onolys_engine.runner import step
-from onolys_engine.scoring.locate import LOCATE_CFG, locate
+from onolys_engine.scoring.locate import locate
 from onolys_engine.scoring.result import Evidence, GlobalScore, ResultWarning
 from onolys_engine.state import State
 from onolys_engine.steps.prepare import language_of
@@ -93,7 +93,7 @@ def _locate_all(
     out: list[Evidence] = []
     for c in cited:
         turn = by_id.get(c.turn_id)
-        m = locate(turn.text, c.quote, None, LOCATE_CFG) if turn is not None else None
+        m = locate(turn.text, c.quote, None) if turn is not None else None
         if turn is None or m is None:
             warnings.append(
                 ResultWarning(
