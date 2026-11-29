@@ -1259,10 +1259,10 @@ export interface components {
             provider: string;
         };
         /**
-         * TranscriptTurnV1
+         * TranscriptTurn
          * @description One turn, in the order it appears in the transcript.
          */
-        TranscriptTurnV1: {
+        TranscriptTurn: {
             /** End Ms */
             end_ms?: number | null;
             /** Id */
@@ -1291,7 +1291,7 @@ export interface components {
              */
             language?: string | null;
             /** Turns */
-            turns: components["schemas"]["TranscriptTurnV1"][];
+            turns: components["schemas"]["TranscriptTurn"][];
         };
         /** UploadLimits */
         UploadLimits: {

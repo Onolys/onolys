@@ -2,7 +2,7 @@ import type { components } from "../../api/schema";
 import type { GlobalEntry, Report } from "../../api/report";
 import { codePointLength } from "./codepoints";
 
-type Turn = components["schemas"]["TranscriptTurnV1"];
+type Turn = components["schemas"]["TranscriptTurn"];
 
 /** One code on a row; label and colour come from `codeMeta`. */
 export interface CodedChip {

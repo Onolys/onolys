@@ -24,7 +24,7 @@ import { UtteranceLink } from "./UtteranceLink";
 import { GlobalComment } from "./GlobalComment";
 import { CELL, FORMULA, GLOBAL_LABEL, GROUPS, LABEL, STATUS, TBL, TH, spanText, warningNotes } from "./reportText";
 
-type Turn = components["schemas"]["TranscriptTurnV1"];
+type Turn = components["schemas"]["TranscriptTurn"];
 
 export function Section({
   id,
