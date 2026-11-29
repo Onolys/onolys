@@ -22,18 +22,6 @@ case "$command" in
 esac
 
 case "$command" in
-  apply)
-    # A saved plan is the final existing file; variable options mean an ordinary apply.
-    saved_plan=true
-    for arg in "$@"; do
-      case "$arg" in -var|-var=*|-var-file|-var-file=*) saved_plan=false ;; esac
-    done
-    if [ "$#" -gt 0 ] && [ "$saved_plan" = true ] && { [ -f "${!#}" ] || [ -f "$infra_dir/${!#}" ]; }; then
-      exec "${terraform[@]}" apply "$@"
-    fi
-    ;;
-esac
-case "$command" in
   plan|apply|destroy|refresh|console|test)
     variables=("-var-file=$env_dir/terraform.tfvars")
     if [ -f "$env_dir/live.tfvars" ]; then variables+=("-var-file=$env_dir/live.tfvars"); fi
