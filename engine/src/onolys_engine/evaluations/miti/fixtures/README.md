@@ -29,7 +29,7 @@ Manual-alignment fixtures (hand-authored, no model output):
 - The v26 hand instances deliberately propose both persuasion codes on distinct
   utterances. The target is one Persuade with Permission and zero Persuade
   (one persuasion slot, p.13; permission precedence within an utterance, p.20;
-  its extension across the volley is PRD D3). Before the persuasion-slot fix,
+  its extension across the volley is a design choice). Before the persuasion-slot fix,
   `apply_rules` counts both: exactly one extra Persuade, one extra Total MINA,
   and one double-counted volley (`v26`). `pre_alignment` records that discrepancy;
   the tests require the manual target once the slot rule is present.

@@ -724,7 +724,7 @@ fixtures:
         persuade: 1
       persuasion_double_count_volleys:
       - v26
-      reason: Before Task 4, the pack lacks the shared persuasion slot (manual p.13). Hand instances deliberately propose both codes on distinct v26 utterances. Target is one permission count; the audit exposes one extra Persuade until alignment.
+      reason: Before the shared persuasion slot was added (manual p.13), the pack counted both. Hand instances deliberately propose both codes on distinct v26 utterances. Target is one permission count; the audit exposes one extra Persuade until alignment.
   sparse_evidence:
     transcript: sparse_evidence.json
     params: sparse_evidence.params.json
