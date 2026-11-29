@@ -11,7 +11,7 @@ from onolys_api.app import create_app
 from onolys_api.audio import rules as audio
 from onolys_api.audio.rules import MAX_UPLOAD_BYTES
 from onolys_api.config import Settings
-from onolys_api.storage.local import LocalBlobStore
+from onolys_api.data.local_blobs import LocalBlobStore
 
 
 def test_unavailable_preset_falls_back_without_logging_config_text(caplog):

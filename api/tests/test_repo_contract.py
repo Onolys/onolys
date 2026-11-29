@@ -12,6 +12,7 @@ from helpers.firestore import session_paths
 from onolys_engine import Transcript, TranscriptTurn
 
 from onolys_api.constants import MAX_INLINE_BYTES
+from onolys_api.data.local_blobs import LocalBlobStore
 from onolys_api.data.models import (
     IdempotencyDoc,
     RatingDoc,
@@ -28,7 +29,6 @@ from onolys_api.data.models import (
 )
 from onolys_api.data.store import in_transaction
 from onolys_api.repo.base import ConflictError, NotFoundError
-from onolys_api.storage.local import LocalBlobStore
 from onolys_api.usage.limits import LimitDefaults
 
 

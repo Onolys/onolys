@@ -10,9 +10,9 @@ from datetime import UTC, datetime
 import pytest
 
 from onolys_api.config import Settings
+from onolys_api.data.local_blobs import LocalBlobStore
 from onolys_api.data.models import SessionDoc, SessionStatusDoc
 from onolys_api.errors import ApiError
-from onolys_api.storage.local import LocalBlobStore
 from onolys_api.usage import limits as caps
 
 pytestmark = pytest.mark.integration

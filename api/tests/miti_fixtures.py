@@ -7,7 +7,7 @@ from typing import Any
 from engine_data import FIXTURES
 from onolys_engine import LLMConfig, Transcript, make_client
 
-from onolys_api.adapters.fixtures import fixture_reply
+from onolys_api.pipeline.fixtures import fixture_reply
 
 EVALUATION = FIXTURES / "evaluation"
 

@@ -1,29 +1,46 @@
-"""Build the storage seams (Repo, BlobStore) from Settings."""
+"""Build database and provider dependencies from settings."""
 
-import os
-from pathlib import Path
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field
+from typing import Any
 
 from onolys_api.config import Settings
-from onolys_api.constants import LOCAL_ENVS
+from onolys_api.data.blobs import BlobStore, build_blobs
+from onolys_api.pipeline.engine import Evaluation
 from onolys_api.repo.base import Repo
-from onolys_api.storage.base import BlobStore
-from onolys_api.storage.local import LocalBlobStore
+from onolys_api.transcription import SttAdapter
+from onolys_api.transcription.providers import FixtureStt
+from onolys_api.voice import VoiceAdapter
+from onolys_api.voice.providers import FixtureVoice, build_voice_adapter
 
 
-def build_blobs(settings: Settings) -> BlobStore:
-    """Local/test: LocalBlobStore (dir from FAKE_BLOB_DIR, else a temp dir). Cloud: GCS."""
-    if settings.env in LOCAL_ENVS and not settings.audio_bucket:
-        root = os.environ.get("FAKE_BLOB_DIR")
-        base = os.environ.get("FAKE_BLOB_BASE_URL")  # where clients reach the local signed URLs
-        kw = {"base_url": base} if base else {}
-        return LocalBlobStore(root=None if not root else Path(root), **kw)
-    from google.cloud import storage
+@dataclass(frozen=True)
+class Adapters:
+    stt: SttAdapter
+    evaluation: Evaluation
+    voice: VoiceAdapter = field(default_factory=FixtureVoice)
 
-    from onolys_api.storage.gcs import GcsBlobStore
 
-    client = storage.Client(project=settings.gcp_project or None)
-    signer = os.environ.get("BLOB_SIGNER_EMAIL") or None  # IAM signBlob on Cloud Run
-    return GcsBlobStore(client, settings.audio_bucket, signer_email=signer)
+def build_adapters(
+    settings: Settings,
+    *,
+    stt_registry: Mapping[str, Callable[[], Any]] | None = None,
+    llm_factory: Callable[[str | None], Any] | None = None,
+) -> Adapters:
+    """Select provider clients; stub mode runs the same engine with fixture inference."""
+    from onolys_api.pipeline.engine import RealEvaluation
+    from onolys_api.transcription.providers import RealStt
+
+    if settings.adapters == "stub":
+        return Adapters(
+            stt=FixtureStt(),
+            evaluation=RealEvaluation(settings),
+            voice=build_voice_adapter(settings),
+        )
+    evaluation = RealEvaluation(settings, llm_factory=llm_factory)
+    return Adapters(
+        stt=RealStt(stt_registry), evaluation=evaluation, voice=build_voice_adapter(settings)
+    )
 
 
 def build_db(settings: Settings, blobs: BlobStore | None = None):

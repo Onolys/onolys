@@ -7,7 +7,7 @@ import pytest
 
 from onolys_api.app import create_app
 from onolys_api.config import Settings
-from onolys_api.storage.local import LocalBlobStore
+from onolys_api.data.local_blobs import LocalBlobStore
 from onolys_api.tasks.queue import InProcessQueue
 from onolys_api.voice.interviews import enqueue_sweep, hard_ceiling_s, sweep_delay_s
 from voice.test_interviews import SCENARIO, SpyRepo, alice_headers

@@ -15,9 +15,9 @@ from helpers.audio import StubTools
 from helpers.auth import emulator_token
 from miti_fixtures import TRANSCRIPT, patch_engine
 
-from onolys_api.adapters import Adapters
 from onolys_api.app import create_app
 from onolys_api.constants import TRANSCRIPT_ID
+from onolys_api.factory import Adapters
 from onolys_api.pipeline.engine import RealEvaluation
 from onolys_api.transcription.providers import FixtureStt
 from pipeline.test_run import CARD, ROUTES

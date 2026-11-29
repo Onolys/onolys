@@ -41,13 +41,13 @@ from onolys_api.constants import (
     SHORT_WARNING,
 )
 from onolys_api.data import paths
+from onolys_api.data.blobs import BlobNotFoundError, BlobStore
 from onolys_api.data.models import ClientInfo, InterviewDoc, RecordingDoc
 from onolys_api.data.paths import canonical_key, original_key, staging_key
 from onolys_api.repo.base import ConflictError, NotFoundError
 from onolys_api.sessions.deletion import discard_upload_data
 from onolys_api.sessions.lifecycle import ensure_active as _ensure_active
 from onolys_api.sessions.state import advance
-from onolys_api.storage.base import BlobNotFoundError, BlobStore
 from onolys_api.tasks.errors import Cancelled, PermanentError, UploadFailedError
 from onolys_api.tasks.handlers import Handler
 from onolys_api.tasks.queue import TaskPayload

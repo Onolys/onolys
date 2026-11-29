@@ -32,9 +32,8 @@ from pipeline import test_run
 from pipeline.test_run import swap_eval
 from test_logging import failed
 
-from onolys_api.adapters import AdapterError
 from onolys_api.constants import MAX_ATTEMPTS
-from onolys_api.errors import ERROR_CODES
+from onolys_api.errors import ERROR_CODES, AdapterError
 from onolys_api.tasks.errors import (
     KIND_BY_CODE,
     PUBLIC_MESSAGES,

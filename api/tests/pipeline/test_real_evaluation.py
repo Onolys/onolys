@@ -13,9 +13,8 @@ from onolys_engine import (
     Transcript,
 )
 
-from onolys_api.adapters.base import EvaluationOutput
 from onolys_api.pipeline import engine as real
-from onolys_api.pipeline.engine import RealEvaluation
+from onolys_api.pipeline.engine import EvaluationOutput, RealEvaluation
 
 pytestmark = pytest.mark.unit
 
@@ -206,9 +205,9 @@ async def test_default_factory_honors_chosen_preset(engine, monkeypatch, tmp_pat
 
 @pytest.mark.parametrize("adapters", ["stub", "real"])
 async def test_modes_share_typed_engine_request_and_run_options(engine, adapters, monkeypatch):
-    from onolys_api.adapters.fixtures import fixture_client
     from onolys_api.config import Settings
     from onolys_api.pipeline.engine import RealEvaluation as PipelineEvaluation
+    from onolys_api.pipeline.fixtures import fixture_client
 
     if adapters == "real":
         monkeypatch.setattr(real, "_llm_from_preset", fixture_client)

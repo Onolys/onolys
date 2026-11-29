@@ -12,8 +12,8 @@ import pytest
 from helpers.settings import settings_from_env
 
 from onolys_api.config import Settings
+from onolys_api.data.local_blobs import LocalBlobStore
 from onolys_api.errors import ApiError
-from onolys_api.storage.local import LocalBlobStore
 from onolys_api.usage import limits as caps
 
 DAY = "2026-11-20"

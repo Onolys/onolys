@@ -5,8 +5,7 @@ from unittest.mock import MagicMock
 import pytest
 from google.api_core.exceptions import NotFound
 
-from onolys_api.storage.base import BlobNotFoundError
-from onolys_api.storage.gcs import GcsBlobStore
+from onolys_api.data.blobs import BlobNotFoundError, GcsBlobStore
 
 pytestmark = pytest.mark.unit
 

@@ -146,8 +146,8 @@ def to_public(exc: BaseException, attempt: int = 1, stage: Stage = "run") -> tup
 
 
 def classify(exc: BaseException, stage: Stage = "run") -> Failure:
-    # AdapterError lives in adapters.base (imports the engine only); import lazily: no cycle
-    from onolys_api.adapters.base import AdapterError
+    # Provider failures use stable codes without carrying provider response text.
+    from onolys_api.errors import AdapterError
 
     if isinstance(exc, AdapterError):
         return _failure(exc.code if exc.code in _ADAPTER_CODES else INTERNAL)

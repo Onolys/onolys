@@ -4,10 +4,10 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
+from onolys_api.data.local_blobs import LocalBlobStore
 from onolys_api.data.models import SessionDoc, SessionError, SessionStatusDoc
 from onolys_api.sessions import state as m
 from onolys_api.sessions import state as p
-from onolys_api.storage.local import LocalBlobStore
 
 UID, SID = "u1", "s1"
 T0 = datetime(2026, 1, 1, tzinfo=UTC)

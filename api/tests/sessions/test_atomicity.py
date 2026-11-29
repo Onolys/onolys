@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 
 import pytest
 
+from onolys_api.data.local_blobs import LocalBlobStore
 from onolys_api.data.models import (
     InterviewDoc,
     RatingDraftDoc,
@@ -18,7 +19,6 @@ from onolys_api.data.models import (
 from onolys_api.errors import ApiError
 from onolys_api.repo.base import NotFoundError
 from onolys_api.sessions import state as m
-from onolys_api.storage.local import LocalBlobStore
 from onolys_api.usage import limits as caps
 from onolys_api.usage.limits import LimitDefaults
 

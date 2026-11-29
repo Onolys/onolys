@@ -13,8 +13,8 @@ from helpers.audio import MAGIC, StubTools
 from helpers.auth import emulator_token
 from helpers.providers import RecordingEvaluation
 
-from onolys_api.adapters import Adapters
 from onolys_api.app import create_app
+from onolys_api.factory import Adapters
 from onolys_api.transcription.providers import FixtureStt
 
 pytestmark = pytest.mark.integration

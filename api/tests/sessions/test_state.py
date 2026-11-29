@@ -6,12 +6,11 @@ import pytest
 from onolys_engine import Stage as EngineStage
 
 from onolys_api import constants as c
-from onolys_api.adapters.base import Stage as ApiStage
+from onolys_api.data.local_blobs import LocalBlobStore
 from onolys_api.data.models import SessionDoc, SessionError, SessionStatusDoc
 from onolys_api.errors import ApiError
 from onolys_api.sessions import state as m
 from onolys_api.sessions import state as progress
-from onolys_api.storage.local import LocalBlobStore
 
 UID, SID = "u1", "s1"
 
@@ -108,7 +107,6 @@ def test_error_is_cleared_when_leaving_failed(repo):
 
 
 def test_stage_weights_keys_match_engine_stages():
-    assert ApiStage is EngineStage
     assert set(progress.STAGE_WEIGHTS) == set(typing.get_args(EngineStage))
 
 

@@ -15,10 +15,10 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from onolys_api import logs
 from onolys_api.config import Settings
 from onolys_api.constants import LOCAL_ENVS
+from onolys_api.data.local_blobs import LOCAL_BLOB_ROUTE
 from onolys_api.data.models import ClientInfo
 from onolys_api.errors import ApiError, ErrorDetail, error_body
 from onolys_api.logs import bind, reset, snapshot
-from onolys_api.storage.local import LOCAL_BLOB_ROUTE
 
 _REQUEST_ID_OK = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 _CLIENT_VERSION_OK = re.compile(r"^[A-Za-z0-9._+-]{1,64}$")

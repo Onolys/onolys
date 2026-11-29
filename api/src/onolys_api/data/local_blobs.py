@@ -11,12 +11,7 @@ from pathlib import Path
 from urllib.parse import quote, urlencode
 
 from onolys_api.audio.rules import MAX_UPLOAD_BYTES
-from onolys_api.storage.base import (
-    READ_URL_TTL_S,
-    UPLOAD_URL_TTL_S,
-    BlobNotFoundError,
-    SignedUpload,
-)
+from onolys_api.data.blobs import READ_URL_TTL_S, UPLOAD_URL_TTL_S, BlobNotFoundError, SignedUpload
 
 LOCAL_BLOB_ROUTE = "/v1/_fake_blob"
 

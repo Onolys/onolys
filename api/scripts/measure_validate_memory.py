@@ -24,11 +24,11 @@ from google.cloud import firestore
 
 from onolys_api.audio.ffmpeg import FfmpegTools
 from onolys_api.audio.validate import make_validate_handler
+from onolys_api.data.local_blobs import LocalBlobStore
 from onolys_api.data.models import SessionDoc, SessionStatusDoc, UploadInfo
 from onolys_api.data.paths import staging_key
 from onolys_api.repo.firestore import FirestoreRepo
 from onolys_api.sessions.state import advance
-from onolys_api.storage.local import LocalBlobStore
 from onolys_api.tasks.handlers import HandlerSpec
 from onolys_api.tasks.queue import InProcessQueue, TaskPayload
 from onolys_api.tasks.runner import TaskRunner

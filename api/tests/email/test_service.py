@@ -4,7 +4,7 @@ import pytest
 from firebase_admin import auth
 
 from onolys_api.config import Settings
-from onolys_api.email.service import RecordingSender
+from onolys_api.email.providers import RecordingSender
 
 pytestmark = pytest.mark.unit
 

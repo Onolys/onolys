@@ -8,9 +8,9 @@ import pytest
 from helpers.auth import emulator_token
 
 from onolys_api.app import create_app
+from onolys_api.data.blobs import UPLOAD_URL_TTL_S
 from onolys_api.data.models import RunDoc, SessionDoc, SessionStatusDoc, StepRecord
 from onolys_api.sessions.sweep import STALE_MARGIN_S
-from onolys_api.storage.base import UPLOAD_URL_TTL_S
 
 pytestmark = pytest.mark.unit
 

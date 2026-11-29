@@ -18,9 +18,9 @@ from google.cloud.firestore_v1 import FieldFilter
 from onolys_api import constants as c
 from onolys_api.constants import FIRESTORE_TRANSACTION_ATTEMPTS
 from onolys_api.data import paths
+from onolys_api.data.blobs import BlobStore
 from onolys_api.data.models import Doc
 from onolys_api.repo.base import ConflictError, NotFoundError, Page
-from onolys_api.storage.base import BlobStore
 
 
 def _transaction_aborted(error: Exception) -> bool:

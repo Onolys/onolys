@@ -11,9 +11,9 @@ from helpers.auth import emulator_token
 
 from onolys_api.app import create_app
 from onolys_api.config import Settings
+from onolys_api.data.local_blobs import LocalBlobStore
 from onolys_api.data.models import RatingDoc, utcnow
 from onolys_api.rating import cards
-from onolys_api.storage.local import LocalBlobStore
 
 pytestmark = pytest.mark.unit
 

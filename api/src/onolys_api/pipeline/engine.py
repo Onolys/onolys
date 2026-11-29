@@ -3,7 +3,7 @@
 import time
 from collections.abc import Callable
 from functools import cache
-from typing import Any
+from typing import Any, Protocol
 
 from onolys_engine import (
     CodedSpan,
@@ -11,6 +11,7 @@ from onolys_engine import (
     InvalidCodedSpan,
     LLMConfig,
     MetricsCollector,
+    ProgressCb,
     RunOptions,
     RunRequest,
     SessionTooLong,
@@ -18,12 +19,38 @@ from onolys_engine import (
     Transcript,
     make_client,
 )
+from pydantic import BaseModel, Field
 
-from onolys_api.adapters.base import EvaluationOutput, ProgressCb
 from onolys_api.config import Settings
 from onolys_api.constants import MITI_EVALUATION, RUN_DEADLINE_S
 from onolys_api.errors import ApiError
 from onolys_api.tasks.errors import PUBLIC_MESSAGES
+
+
+class EvaluationOutput(BaseModel):
+    """The evaluation engine's `EvaluationOutput`: the report JSON (incl. its `run_info`) plus
+    run artifacts."""
+
+    report: dict[str, Any]
+    run_info: dict[str, Any] = Field(default_factory=dict)
+    artifacts: dict[str, Any] = Field(default_factory=dict)  # code, tips
+
+
+class Evaluation(Protocol):
+    """Run the configured evaluation through the engine public entry point."""
+
+    async def run(
+        self,
+        ctx: RunOptions,
+        transcript: Transcript,
+        speaker_map: dict[str, str],
+        params: dict[str, Any],
+        progress_cb: ProgressCb | None = None,
+    ) -> EvaluationOutput:
+        """`speaker_map = {"subject": <transcript speaker label>}`. `params` =
+        {change_goal, seed, language, n_runs, preset, code_version}.
+        Raises AdapterError when the run fails (coding failure)."""
+        ...
 
 
 @cache
@@ -70,7 +97,7 @@ class RealEvaluation:
         if ctx.metrics is None:
             ctx.metrics = MetricsCollector()
         if self._stub:
-            from onolys_api.adapters.fixtures import fixture_client
+            from onolys_api.pipeline.fixtures import fixture_client
 
             llm = fixture_client(params.get("preset"), params.get("stub_hint", "ok"))
         else:

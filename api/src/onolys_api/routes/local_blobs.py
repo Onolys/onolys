@@ -2,7 +2,7 @@
 
 from fastapi import APIRouter, HTTPException, Request, Response
 
-from onolys_api.storage.local import LOCAL_BLOB_ROUTE, LocalBlobStore
+from onolys_api.data.local_blobs import LOCAL_BLOB_ROUTE, LocalBlobStore
 
 
 def make_local_blob_router(store: LocalBlobStore) -> APIRouter:

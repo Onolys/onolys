@@ -30,7 +30,6 @@ from onolys_engine import OutputInvalid, RunOptions
 from pydantic import ValidationError
 
 from onolys_api import logs
-from onolys_api.adapters.base import Evaluation
 from onolys_api.constants import (
     MAX_ATTEMPTS,
     RUN_START_PROGRESS,
@@ -39,11 +38,12 @@ from onolys_api.constants import (
     TRANSCRIPT_ID,
 )
 from onolys_api.data import paths
+from onolys_api.data.blobs import BlobNotFoundError, BlobStore
 from onolys_api.data.models import ReportDoc, transcript_sha256, utcnow
+from onolys_api.pipeline.engine import Evaluation
 from onolys_api.repo.base import NotFoundError
 from onolys_api.sessions.lifecycle import ensure_active
 from onolys_api.sessions.state import advance, stage_fields, transition_plan
-from onolys_api.storage.base import BlobNotFoundError, BlobStore
 from onolys_api.tasks.errors import Cancelled, PermanentError, TaskError, kind_for_code, to_public
 from onolys_api.tasks.handlers import Handler
 from onolys_api.tasks.runner import TaskContext

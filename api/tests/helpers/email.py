@@ -5,7 +5,7 @@ from helpers.auth import bearer
 
 from onolys_api.app import create_app
 from onolys_api.config import Settings
-from onolys_api.email.service import RecordingSender
+from onolys_api.email.providers import RecordingSender
 
 BASE = "https://onolys-staging-app.web.app"
 EMAIL = "phi.person@example.org"

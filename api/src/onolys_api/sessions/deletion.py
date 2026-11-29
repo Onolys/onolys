@@ -25,12 +25,12 @@ from datetime import datetime
 from onolys_api import constants as c
 from onolys_api import logs
 from onolys_api.data import paths
+from onolys_api.data.blobs import BlobStore
 from onolys_api.data.models import upload_failed_stub, utcnow
 from onolys_api.data.store import Db, in_transaction, owned
 from onolys_api.errors import ApiError
 from onolys_api.repo.base import ConflictError, NotFoundError, Repo
 from onolys_api.sessions.state import advance
-from onolys_api.storage.base import BlobStore
 from onolys_api.tasks.errors import RetryableError, TaskError
 from onolys_api.tasks.handlers import Handler
 from onolys_api.tasks.queue import TaskPayload, TaskQueue

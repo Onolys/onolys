@@ -18,6 +18,7 @@ from onolys_api import constants as c
 from onolys_api.config import Settings
 from onolys_api.data import docs as doc_data
 from onolys_api.data import paths
+from onolys_api.data.blobs import BlobStore
 from onolys_api.data.models import (
     ApiKeyDoc,
     IdempotencyDoc,
@@ -50,7 +51,6 @@ from onolys_api.sessions import deletion as session_deletion
 from onolys_api.sessions import lifecycle as session_lifecycle
 from onolys_api.sessions import publication as session_publication
 from onolys_api.sessions import sweep as session_sweep
-from onolys_api.storage.base import BlobStore
 from onolys_api.tasks import claims as task_claims
 from onolys_api.tasks.claims import Claim
 from onolys_api.usage import charge as usage_charge

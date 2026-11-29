@@ -7,8 +7,8 @@ import pytest
 from helpers.email import EMAIL, RESET, Env
 from log_helpers import render
 
-from onolys_api.adapters.base import AdapterError
 from onolys_api.email.service import make_reset_email_handler, reset_payload
+from onolys_api.errors import AdapterError
 from onolys_api.sessions.state import advance
 from onolys_api.tasks.handlers import HandlerSpec
 from onolys_api.tasks.queue import InProcessQueue, TaskPayload, task_name

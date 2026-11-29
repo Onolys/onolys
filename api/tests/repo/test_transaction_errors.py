@@ -13,7 +13,7 @@ from onolys_api.usage.limits import LimitDefaults
 @pytest.mark.parametrize("operation", ["cancel", "release"])
 @pytest.mark.parametrize("error", [NotFound("deleted during commit"), ValueError("attempt failed")])
 def test_transaction_errors_keep_their_public_meaning(monkeypatch, tmp_path, operation, error):
-    from onolys_api.storage.local import LocalBlobStore
+    from onolys_api.data.local_blobs import LocalBlobStore
 
     client = firestore.Client(project="demo-error-mapping", credentials=AnonymousCredentials())
     repo = FirestoreRepo(client, LocalBlobStore(tmp_path))

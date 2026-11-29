@@ -30,12 +30,12 @@ from onolys_api.constants import (
     UPLOAD_URL_TTL_S,
 )
 from onolys_api.data import paths
+from onolys_api.data.blobs import BlobStore
 from onolys_api.data.models import SessionDoc, SessionError, error_status_fields, utcnow
 from onolys_api.data.store import Db, in_transaction, owned
 from onolys_api.data.store import uid_query as _uid_query
 from onolys_api.repo.base import NotFoundError, Repo
 from onolys_api.sessions.deletion import delete_session_data
-from onolys_api.storage.base import BlobStore
 from onolys_api.tasks.errors import kind_for_code
 from onolys_api.usage import charge as usage_charge
 

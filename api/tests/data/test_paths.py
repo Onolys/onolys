@@ -6,7 +6,7 @@ import json
 import pytest
 
 from onolys_api.data import blobs, paths
-from onolys_api.storage.local import LocalBlobStore
+from onolys_api.data.local_blobs import LocalBlobStore
 
 
 @pytest.mark.parametrize(("actual", "expected"), [

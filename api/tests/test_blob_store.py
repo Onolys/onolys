@@ -5,9 +5,8 @@ import httpx
 import pytest
 
 from onolys_api.app import create_app
-from onolys_api.storage.base import BlobNotFoundError
-from onolys_api.storage.gcs import GcsBlobStore
-from onolys_api.storage.local import LocalBlobStore
+from onolys_api.data.blobs import BlobNotFoundError, GcsBlobStore
+from onolys_api.data.local_blobs import LocalBlobStore
 
 
 @pytest.fixture

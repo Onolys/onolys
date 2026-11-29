@@ -8,7 +8,7 @@ from helpers.firestore import firestore_client, firestore_project, repo_factory 
 
 from onolys_api.app import create_app
 from onolys_api.config import Settings
-from onolys_api.storage.local import LocalBlobStore
+from onolys_api.data.local_blobs import LocalBlobStore
 
 SCHEMA = (
     Path(__file__).resolve().parents[2] / "docs/contracts/public/public-error-response.schema.json"

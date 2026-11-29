@@ -11,7 +11,7 @@ import requests
 from firebase_admin import auth
 
 from onolys_api.auth.verify import firebase_app
-from onolys_api.email.service import FirebaseAuthLinks
+from onolys_api.email.providers import FirebaseAuthLinks
 
 
 def bearer(token: str) -> dict[str, str]:

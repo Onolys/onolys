@@ -2,7 +2,17 @@
 
 from typing import Literal, NotRequired, TypedDict
 
+from onolys_engine import EngineError
 from pydantic import BaseModel, Field
+
+
+class AdapterError(EngineError):
+    """A provider call failed with a stable code, without private response text."""
+
+    def __init__(self, code: str) -> None:
+        super().__init__(code)
+        self.code = code
+
 
 SCHEMA_VERSION = "0.0.1"
 

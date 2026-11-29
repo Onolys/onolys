@@ -4,15 +4,19 @@ from unittest.mock import Mock
 import pytest
 import requests
 
-from onolys_api.adapters.base import AdapterError
 from onolys_api.config import Settings
+from onolys_api.errors import AdapterError
 
 pytestmark = pytest.mark.unit
 
 
 def test_sender_selection_and_recording():
-    from onolys_api.adapters import build_email_sender
-    from onolys_api.email.service import RecordingSender, ResendEmailSender, UnconfiguredEmailSender
+    from onolys_api.email.providers import (
+        RecordingSender,
+        ResendEmailSender,
+        UnconfiguredEmailSender,
+        build_email_sender,
+    )
 
     sender = build_email_sender(Settings())
     assert isinstance(sender, RecordingSender)
@@ -27,14 +31,14 @@ def test_sender_selection_and_recording():
 
 
 def test_unconfigured_sender():
-    from onolys_api.email.service import UnconfiguredEmailSender
+    from onolys_api.email.providers import UnconfiguredEmailSender
 
     with pytest.raises(AdapterError, match="^email_unconfigured$"):
         UnconfiguredEmailSender().send("person@example.com", "subject", "html", "text")
 
 
 def test_resend_sends_idempotency_key_header(monkeypatch):
-    from onolys_api.email.service import ResendEmailSender
+    from onolys_api.email.providers import ResendEmailSender
 
     post = Mock(return_value=SimpleNamespace(status_code=202))
     monkeypatch.setattr(requests, "post", post)
@@ -51,7 +55,7 @@ def test_resend_409_with_idempotency_key_counts_as_delivered(monkeypatch):
     # Resend answers 409 (invalid_idempotent_request / concurrent_idempotent_requests) when a
     # retry reuses the key with a new body: the first attempt already went out.
     from onolys_api import logs
-    from onolys_api.email.service import ResendEmailSender
+    from onolys_api.email.providers import ResendEmailSender
 
     post = Mock(return_value=SimpleNamespace(status_code=409, text="person@example.com secret"))
     emitted = []
@@ -68,7 +72,7 @@ def test_resend_409_with_idempotency_key_counts_as_delivered(monkeypatch):
 
 
 def test_resend_409_without_idempotency_key_is_still_a_failure(monkeypatch):
-    from onolys_api.email.service import ResendEmailSender
+    from onolys_api.email.providers import ResendEmailSender
 
     monkeypatch.setattr(requests, "post", Mock(return_value=SimpleNamespace(status_code=409)))
     with pytest.raises(AdapterError) as caught:
@@ -77,7 +81,7 @@ def test_resend_409_without_idempotency_key_is_still_a_failure(monkeypatch):
 
 
 def test_recorder_records_idempotency_key():
-    from onolys_api.email.service import RecordingSender
+    from onolys_api.email.providers import RecordingSender
 
     sender = RecordingSender()
     sender.send("a@example.com", "s", "h", "t", idempotency_key="k1")
@@ -85,7 +89,7 @@ def test_recorder_records_idempotency_key():
 
 
 def test_resend_request_shape(monkeypatch):
-    from onolys_api.email.service import ResendEmailSender
+    from onolys_api.email.providers import ResendEmailSender
 
     post = Mock(return_value=SimpleNamespace(status_code=202))
     monkeypatch.setattr(requests, "post", post)
@@ -116,7 +120,7 @@ def test_resend_request_shape(monkeypatch):
     ],
 )
 def test_resend_errors_are_safe(monkeypatch, response):
-    from onolys_api.email.service import ResendEmailSender
+    from onolys_api.email.providers import ResendEmailSender
 
     post = (
         Mock(side_effect=response)
@@ -136,8 +140,7 @@ def test_resend_errors_are_safe(monkeypatch, response):
 @pytest.mark.parametrize("adapters", ["stub", "real"])
 @pytest.mark.parametrize("env,preview", [("test", False), ("local", False), ("staging", True)])
 def test_email_endpoint_selection_ignores_provider_mode(adapters, env, preview):
-    from onolys_api.adapters import build_email_sender
-    from onolys_api.email.service import RecordingSender, ResendEmailSender
+    from onolys_api.email.providers import RecordingSender, ResendEmailSender, build_email_sender
 
     settings = Settings(env=env, adapters=adapters, pr_preview=preview)
     assert isinstance(build_email_sender(settings), RecordingSender)
@@ -148,8 +151,7 @@ def test_email_endpoint_selection_ignores_provider_mode(adapters, env, preview):
 @pytest.mark.parametrize("adapters", ["stub", "real"])
 @pytest.mark.parametrize("env", ["staging", "prod"])
 def test_unconfigured_cloud_email_is_unavailable(adapters, env):
-    from onolys_api.adapters import build_email_sender
-    from onolys_api.email.service import UnconfiguredEmailSender
+    from onolys_api.email.providers import UnconfiguredEmailSender, build_email_sender
 
     assert isinstance(build_email_sender(Settings(env=env, adapters=adapters)), UnconfiguredEmailSender)
 
@@ -157,7 +159,7 @@ def test_unconfigured_cloud_email_is_unavailable(adapters, env):
 def test_recorder_does_not_log_private_mail(caplog):
     import logging
 
-    from onolys_api.email.service import RecordingSender
+    from onolys_api.email.providers import RecordingSender
 
     with caplog.at_level(logging.DEBUG):
         RecordingSender().send("private@example.com", "private subject", "oobCode=secret", "private text")

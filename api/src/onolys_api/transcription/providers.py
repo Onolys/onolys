@@ -109,7 +109,7 @@ class FixtureStt(BaseSttAdapter):
             self._jobs[handle] = (words, lang, polls + 1, hint)
             return None
         if hint == "transcription_failed":
-            from onolys_api.adapters.base import AdapterError
+            from onolys_api.errors import AdapterError
 
             raise AdapterError("transcription_failed")
         run = SttRun(
@@ -190,7 +190,7 @@ DEFAULT_REGISTRY: dict[str, SttFactory] = {
 
 
 class RealStt:
-    """Implements `adapters.base.Stt`."""
+    """Select the configured STT provider."""
 
     def __init__(self, registry: Mapping[str, SttFactory] | None = None) -> None:
         self._registry = dict(DEFAULT_REGISTRY if registry is None else registry)

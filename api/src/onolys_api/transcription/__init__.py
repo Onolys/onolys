@@ -19,8 +19,8 @@ from onolys_api.constants import STT_MAX_GAP_MS as DEFAULT_MAX_GAP_MS
 from onolys_api.data.paths import canonical_key
 
 if TYPE_CHECKING:
+    from onolys_api.data.blobs import BlobStore
     from onolys_api.data.models import RecordingDoc
-    from onolys_api.storage.base import BlobStore
 
 
 class SttParams(BaseModel):

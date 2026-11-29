@@ -9,6 +9,7 @@ from onolys_api.constants import (
     SPEAKER_CONFIRM_STATES,
     TRANSCRIPT_ID,
 )
+from onolys_api.data.blobs import BlobStore
 from onolys_api.data.models import SessionDoc, SessionState
 from onolys_api.errors import ApiError
 from onolys_api.pipeline.engine import validate_coded_input
@@ -16,7 +17,6 @@ from onolys_api.pipeline.start import maybe_start_first_run
 from onolys_api.repo.base import Repo
 from onolys_api.sessions.lifecycle import owned_open
 from onolys_api.sessions.state import invalid_state, transition_plan
-from onolys_api.storage.base import BlobStore
 from onolys_api.tasks.queue import TaskQueue
 from onolys_api.transcription.transcript import store_transcript
 

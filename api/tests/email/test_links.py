@@ -3,16 +3,15 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
-from onolys_api.adapters.base import AdapterError
 from onolys_api.config import Settings
+from onolys_api.errors import AdapterError
 
 pytestmark = pytest.mark.unit
 
 
 @pytest.mark.parametrize("adapters", ["stub", "real"])
 def test_links_resolve_real_account_and_emulator_codes(auth_emulator, adapters):
-    from onolys_api.adapters import build_auth_links
-    from onolys_api.email.service import FirebaseAuthLinks
+    from onolys_api.email.providers import FirebaseAuthLinks, build_auth_links
 
     links = build_auth_links(Settings(auth_project=auth_emulator.project, adapters=adapters))
     assert isinstance(links, FirebaseAuthLinks)
@@ -115,7 +114,7 @@ def test_ineligible_sdk_errors_mean_no_send(auth_emulator, monkeypatch, name):
 
 
 def test_admin_sdk_initializes_lazily_once_per_project(auth_emulator):
-    from onolys_api.email.service import FirebaseAuthLinks
+    from onolys_api.email.providers import FirebaseAuthLinks
 
     links = [FirebaseAuthLinks(auth_emulator.project, "https://app.onolys.com") for _ in range(2)]
     assert all(link._app is None for link in links)

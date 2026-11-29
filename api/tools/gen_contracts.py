@@ -14,6 +14,7 @@ from pydantic import BaseModel
 
 from onolys_api.app import create_app
 from onolys_api.config import Settings
+from onolys_api.data.local_blobs import LocalBlobStore
 from onolys_api.repo.firestore import FirestoreRepo
 from onolys_api.routes.audio import AudioUploadRequest, AudioUploadResponse
 from onolys_api.routes.rating import RatingRequest, RatingSaved, RatingView
@@ -25,7 +26,6 @@ from onolys_api.routes.sessions import (
     SessionList,
 )
 from onolys_api.routes.speakers import ConfirmRequest, ConfirmResponse, SpeakersView, TranscriptView
-from onolys_api.storage.local import LocalBlobStore
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_OUT = ROOT / "api/openapi.json"

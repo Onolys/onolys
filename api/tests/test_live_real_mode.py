@@ -25,9 +25,9 @@ from helpers.transcription import words
 from jsonschema import Draft202012Validator
 from miti_fixtures import TRANSCRIPT
 
-from onolys_api.adapters import build_adapters
 from onolys_api.app import create_app
 from onolys_api.constants import TRANSCRIPT_ID
+from onolys_api.factory import build_adapters
 from onolys_api.transcription.providers import FixtureStt, uri_hash
 
 pytestmark = [pytest.mark.live, pytest.mark.integration]

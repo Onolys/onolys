@@ -11,8 +11,8 @@ from tasks.test_worker import SID, UID, payload, repo, runner_with  # noqa: F401
 from onolys_api import logs
 from onolys_api.app import create_app
 from onolys_api.config import Settings
+from onolys_api.data.local_blobs import LocalBlobStore
 from onolys_api.http import RequestIdMiddleware
-from onolys_api.storage.local import LocalBlobStore
 from onolys_api.tasks.errors import PermanentError
 from onolys_api.tasks.queue import TaskPayload
 

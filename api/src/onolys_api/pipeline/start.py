@@ -11,6 +11,7 @@ from onolys_api import logs
 from onolys_api.audio.rules import CANONICAL_TYPES
 from onolys_api.config import Settings
 from onolys_api.constants import RUN_START_PROGRESS, STATE_PROGRESS
+from onolys_api.data.blobs import BlobStore
 from onolys_api.data.models import SessionDoc, SessionError, SessionState, retry_allowed
 from onolys_api.data.paths import original_key, staging_key
 from onolys_api.errors import ApiError
@@ -24,7 +25,6 @@ from onolys_api.sessions.state import (
     invalid_state,
     rating_final,
 )
-from onolys_api.storage.base import BlobStore
 from onolys_api.tasks.errors import kind_for_code
 from onolys_api.tasks.queue import TaskPayload, TaskQueue
 from onolys_api.usage import limits as caps

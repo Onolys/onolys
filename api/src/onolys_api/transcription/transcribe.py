@@ -27,20 +27,20 @@ from typing import Any
 from onolys_engine import Transcript
 
 from onolys_api import logs
-from onolys_api.adapters.base import AdapterError, Stt
 from onolys_api.config import Settings
 from onolys_api.constants import MAX_ATTEMPTS, TRANSCRIPT_ID
 from onolys_api.constants import STT_MIN_SECOND_SPEAKER_SHARE as MIN_SECOND_SPEAKER_SHARE
 from onolys_api.constants import STT_POLL_INTERVAL_S as POLL_INTERVAL_S
 from onolys_api.constants import STT_TIME_LIMIT_S as STT_TIME_LIMIT_S
 from onolys_api.constants import TRANSCRIPT_MIN_WORDS as MIN_WORDS
+from onolys_api.data.blobs import BlobStore
+from onolys_api.errors import AdapterError
 from onolys_api.repo.base import Repo
-from onolys_api.storage.base import BlobStore
 from onolys_api.tasks.errors import RETRYABLE_CODES, Cancelled, PermanentError, RetryableError
 from onolys_api.tasks.handlers import Handler
 from onolys_api.tasks.queue import TaskPayload, TaskQueue
 from onolys_api.tasks.runner import TaskContext
-from onolys_api.transcription import SttParams, canonical_audio_ref
+from onolys_api.transcription import SttAdapter, SttParams, canonical_audio_ref
 from onolys_api.transcription.providers import stub_hint
 
 STEP = "transcribe"
@@ -135,7 +135,7 @@ def _poll_payload(ctx: TaskContext, n: int) -> TaskPayload:
 
 
 def make_transcribe_handler(
-    blobs: BlobStore, stt: Stt, *, settings: Settings, ensure_active: Callable
+    blobs: BlobStore, stt: SttAdapter, *, settings: Settings, ensure_active: Callable
 ) -> Handler:
     """Register with `HandlerSpec(fn, step="transcribe", complete=False)`: the step is marked
     `done` by the poll that finishes it."""
@@ -187,7 +187,7 @@ def make_transcribe_handler(
 
 def make_poll_handler(
     blobs: BlobStore,
-    stt: Stt,
+    stt: SttAdapter,
     first_run_hook: FirstRunHook,
     *,
     settings: Settings,

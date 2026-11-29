@@ -6,8 +6,7 @@ import inspect
 import pytest
 from helpers.providers import RecordingEvaluation
 
-from onolys_api.adapters.base import Evaluation
-from onolys_api.pipeline.engine import RealEvaluation
+from onolys_api.pipeline.engine import Evaluation, RealEvaluation
 from pipeline.test_run import env, swap_eval  # noqa: F401,F811
 
 pytestmark = pytest.mark.integration

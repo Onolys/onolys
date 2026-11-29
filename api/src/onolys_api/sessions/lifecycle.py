@@ -16,6 +16,7 @@ from onolys_api import constants as c
 from onolys_api import logs
 from onolys_api.config import Settings
 from onolys_api.data import paths
+from onolys_api.data.blobs import BlobStore
 from onolys_api.data.models import (
     SessionDoc,
     SessionStatusDoc,
@@ -35,7 +36,6 @@ from onolys_api.repo.base import (
 )
 from onolys_api.sessions.state import invalid_state
 from onolys_api.sessions.sweep import settle_if_stale
-from onolys_api.storage.base import BlobStore
 from onolys_api.tasks.errors import Cancelled
 from onolys_api.usage import charge as usage_charge
 from onolys_api.usage.limits import LimitDefaults, decide_cancel, utc_date

@@ -7,9 +7,9 @@ from unittest.mock import Mock
 import pytest
 from log_helpers import render
 
-from onolys_api.adapters.base import AdapterError, AuthAccount
+from onolys_api.email.providers import AuthAccount
 from onolys_api.email.service import deliver_verification, enqueue_password_reset
-from onolys_api.errors import ApiError
+from onolys_api.errors import AdapterError, ApiError
 from onolys_api.tasks.queue import task_name
 
 

@@ -4,7 +4,6 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from onolys_api.adapters import AdapterError
 from onolys_api.config import Settings
 from onolys_api.data.models import (
     RecordingDoc,
@@ -13,6 +12,7 @@ from onolys_api.data.models import (
     SttInfo,
 )
 from onolys_api.data.paths import canonical_key
+from onolys_api.errors import AdapterError
 from onolys_api.sessions.lifecycle import ensure_active
 from onolys_api.sessions.state import advance
 from onolys_api.tasks.handlers import HandlerSpec

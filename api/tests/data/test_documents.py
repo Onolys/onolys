@@ -9,6 +9,7 @@ from onolys_api.constants import (
     SESSIONS_COLLECTION,
     USAGE_COLLECTION,
 )
+from onolys_api.data.local_blobs import LocalBlobStore
 from onolys_api.data.models import Doc
 from onolys_api.data.store import (
     Db,
@@ -21,7 +22,6 @@ from onolys_api.data.store import (
     update_doc,
 )
 from onolys_api.repo.base import ConflictError, NotFoundError
-from onolys_api.storage.local import LocalBlobStore
 
 
 @pytest.fixture

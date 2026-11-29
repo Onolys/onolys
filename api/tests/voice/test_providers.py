@@ -12,8 +12,8 @@ import yaml
 from log_helpers import Capture
 from onolys_engine import ConfigError, InputError
 
-from onolys_api.adapters import Adapters, build_adapters
 from onolys_api.config import Settings
+from onolys_api.factory import Adapters, build_adapters
 from onolys_api.voice import (
     AudioOut,
     Closed,

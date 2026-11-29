@@ -13,8 +13,9 @@ from helpers.audio import MAGIC, StubTools
 from helpers.auth import emulator_token
 from helpers.providers import RecordingEvaluation
 
-from onolys_api.adapters import AdapterError, Adapters
 from onolys_api.app import create_app
+from onolys_api.errors import AdapterError
+from onolys_api.factory import Adapters
 from onolys_api.pipeline.run import release_once
 from onolys_api.transcription.providers import FixtureStt
 from onolys_api.usage import limits as caps
