@@ -47,7 +47,8 @@ from onolys_api.tasks.errors import RETRYABLE_CODES, Cancelled, PermanentError, 
 from onolys_api.tasks.handlers import Handler
 from onolys_api.tasks.queue import TaskPayload, TaskQueue
 from onolys_api.tasks.runner import TaskContext
-from onolys_api.transcription import SttAdapter, SttParams, canonical_audio_ref, poll_stt
+from onolys_api.transcription import SttAdapter, SttParams, canonical_audio_ref
+from onolys_api.transcription.chain import poll_job
 from onolys_api.transcription.providers import stub_hint
 
 STEP = "transcribe"
@@ -231,20 +232,21 @@ def make_poll_handler(
             ctx.enqueue(_poll_payload(ctx, n + 1), POLL_INTERVAL_S)
 
         try:
-            completion = _run(poll_stt(
+            polled = _run(poll_job(
                 stt, rec.stt_operation, elapsed_s=elapsed, budget_s=limit,
                 enqueue_next=enqueue_next,
             ))
         except AdapterError as e:
             raise _provider_error(e, ctx) from None
 
+        completion = polled.completion
         logs.emit(
             "stt_poll", session_id=sid, step=STEP, request_id=ctx.request_id,
             stt_operation=operation_name(rec.stt_operation), poll_n=n,
             elapsed_s=round(elapsed), outcome="pending" if completion is None else "ready",
         )  # fmt: skip
         if completion is None:
-            if elapsed >= limit:
+            if polled.expired:
                 raise PermanentError("transcription_failed")
             return
 
