@@ -2,9 +2,20 @@
 
 from typing import Literal, NotRequired, TypedDict
 
+from onolys_engine import EngineError
 from pydantic import BaseModel, Field
 
-SCHEMA_VERSION = "0.0.1"
+from onolys_api.constants import ERROR_SCHEMA_VERSION
+
+
+class AdapterError(EngineError):
+    """A provider call failed with a stable code, without private response text."""
+
+    def __init__(self, code: str) -> None:
+        super().__init__(code)
+        self.code = code
+
+
 
 # Mirrors the enum of docs/contracts/public/public-error-response.schema.json.
 ERROR_CODES = (
@@ -31,7 +42,7 @@ ERROR_CODES = (
     "upstream_unavailable",
     "deadline_exceeded",
     "internal_error",
-    # added to the shared contract for the admin pack routes
+    # input and run errors
     "missing_parameter",
     "unknown_pack",
     "input_rejected",
@@ -107,11 +118,14 @@ class ErrorDetailModel(BaseModel):
 class ErrorResponse(BaseModel):
     """Body of every non-2xx response (docs/contracts/public/public-error-response.schema.json)."""
 
-    schema_version: Literal["0.0.1"] = SCHEMA_VERSION  # type: ignore[assignment]
+    schema_version: Literal["0.0.1"] = ERROR_SCHEMA_VERSION  # type: ignore[assignment]
     request_id: str | None = None
     status: int
     message: str
     details: list[ErrorDetailModel]
+
+
+ERROR_RESPONSES = {"default": {"model": ErrorResponse, "description": "Error"}}
 
 
 class ApiError(Exception):
@@ -167,7 +181,7 @@ def error_body(
     status: int, message: str, details: list[ErrorDetail], request_id: str | None = None
 ) -> dict:
     body: dict = {
-        "schema_version": SCHEMA_VERSION,
+        "schema_version": ERROR_SCHEMA_VERSION,
         "status": status,
         "message": message,
         "details": details,

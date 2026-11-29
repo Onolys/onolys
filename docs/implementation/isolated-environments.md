@@ -109,13 +109,13 @@ Cloud Run cannot start a revision whose referenced `latest` secret has no enable
 Use the existing seed helper with the explicit project and complete configured provider map, for example:
 
 ```bash
-python3 infra/scripts/seed-secrets.py --project onolys-staging --env staging \
+uv run infra/scripts/seed-secrets.py --project onolys-staging --env staging \
   --map GEMINI_API_KEY=gemini-api-key \
   --map ANTHROPIC_API_KEY=anthropic-api-key \
   --map OPENAI_API_KEY=openai-api-key
 ```
 
-Load values securely into the environment outside git; do not put values in commands, tfvars, plans or logs. For eval use `--project onolys-eval --env eval`; seed its allowlist with the helper's `--allowlist` option only after the owner provides the intended value. Verify enabled version metadata for all references. Include any configured STT keys in the explicit map. The helper generates a missing HMAC value and leaves unchanged values alone. Resend activation is separate and remains opt-in.
+Load values securely into the environment outside git; do not put values in commands, tfvars, plans or logs. The helper accepts only `--env prod|staging` (project derived from the env); for eval add secret versions with `gcloud secrets versions add <id> --project onolys-eval --data-file=-`, and the allowlist only after the owner provides the intended value. Verify enabled version metadata for all references. Include any configured STT keys in the explicit map. The helper generates a missing HMAC value and leaves unchanged values alone. Resend activation is separate and remains opt-in.
 
 Then review a full saved plan against the new project's backend, confirm there are no production resources and apply only with authorization. Bootstrap Cloud Run uses a public placeholder image: it proves resource provisioning, not app health. Deploy trusted application images before exercising app behavior. New deployments need the root's `project`, `region`, `wif_provider`, `deployer_email`, Hosting/service/database/bucket outputs. `image_repository` is `REGION-docker.pkg.dev/PROJECT/onolys`. `web_env` and `firebase_web_config` expose public local Firebase SDK settings; when retaining external eval identity they are null and existing issuer SDK settings are supplied separately.
 

@@ -1,0 +1,42 @@
+"""Recording-independent transcript input uses the same storage and speaker gate."""
+
+import json
+
+import pytest
+from helpers.transcript_upload import document
+
+from onolys_api.data import docs as data_docs
+from onolys_api.data.models import SessionDoc, SessionStatusDoc, utcnow
+from onolys_api.data.store import NotFoundError
+from onolys_api.sessions.inputs import (
+    confirm_speakers,
+    persist_transcript,
+    read_transcript,
+    transcript_upload_session,
+)
+from onolys_api.transcription.transcript import decode_transcript
+
+
+def test_uploaded_roles_are_hidden_until_confirmed(db_factory, blobs, settings):
+    repo = db_factory(blobs)
+    now = utcnow()
+    data_docs.create_session(repo,
+        "owner", "session", SessionDoc(uid="owner", created_at=now, updated_at=now),
+        SessionStatusDoc(uid="owner", updated_at=now),
+    )
+    session = transcript_upload_session(repo, "owner", "session")
+    transcript, clinician = decode_transcript(json.dumps(document(False)).encode(), "application/json")
+    assert persist_transcript(
+        repo, blobs, None, settings, "owner", "session", session, transcript, clinician
+    ) == "awaiting_input"
+    read, selected = read_transcript(repo, "owner", "session")
+    assert selected is None
+    assert all(turn.role is None for turn in read.turns)
+    assert confirm_speakers(
+        repo, None, settings, "owner", "session", "Therapist"
+    ) == "awaiting_input"
+    read, selected = read_transcript(repo, "owner", "session")
+    assert selected == "Therapist"
+    assert [turn.role for turn in read.turns] == ["clinician", "client"]
+    with pytest.raises(NotFoundError):
+        read_transcript(repo, "stranger", "session")

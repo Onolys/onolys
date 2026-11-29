@@ -1,25 +1,23 @@
-"""AC2: the complete stub flow over HTTP (fake repo/blobs/adapters, in-memory queue).
+"""The complete stub flow over HTTP (fake repo/blobs/adapters, in-memory queue).
 
 Both rating orders (before and after transcription finishes), report v1 then v2, and
 `GET /sessions` listing a done, a failed and an in-flight session together.
 """
 
 import uuid
-from dataclasses import replace
 
 import httpx
 import pytest
-from audio_helpers import MAGIC, StubTools
-from cards import valid_card
+from helpers.audio import MAGIC, StubTools
+from helpers.auth import emulator_token
+from helpers.cards import valid_card
 
 from onolys_api.app import create_app
-from onolys_api.repo.fake import FakeRepo
 
 pytestmark = pytest.mark.integration
 CARD = valid_card()
 ROUTES = (
     "cheap: &s {litellm_id: anthropic/x, api_key_env: K}\nmid: *s\nstrong: *s\n"
-    "miti_code: {alias: mid}\nmiti_globals: {alias: mid}\ntips: {alias: mid}\n"
     "presets:\n  default: {routes: {}}\n  fast: {routes: {}}\n"
 )
 
@@ -27,7 +25,7 @@ ROUTES = (
 class Flow:
     def __init__(self, app, client) -> None:
         self.app, self.c = app, client
-        self.h = {"Authorization": f"Bearer test:u{uuid.uuid4().hex[:10]}"}
+        self.h = {"Authorization": "Bearer " + emulator_token(f"u{uuid.uuid4().hex[:10]}")}
 
     def drain(self) -> None:
         self.app.state.queue.drain()
@@ -73,15 +71,15 @@ class Flow:
 
 
 @pytest.fixture
-async def flow(settings, blobs, tmp_path):
+async def flow(settings, blobs, tmp_path, *, db_factory):
     routes = tmp_path / "routes.yaml"
     routes.write_text(ROUTES)
     (tmp_path / "stt_providers.yaml").write_text(
         "providers:\n  base: {provider: p1, model: m1}\ndefault: base\nby_language: {}\n"
     )
     app = create_app(
-        replace(settings, extra_presets=("fast",), routes_file=str(routes), adapters="stub"),
-        repo=FakeRepo(blobs),
+        settings.model_copy(update={'extra_presets': ("fast",), 'routes_file': str(routes), 'adapters': "stub"}),
+        db=db_factory(blobs),
         blobs=blobs,
         audio_tools=StubTools(),
     )
@@ -119,7 +117,7 @@ async def test_complete_flow_over_http_both_rating_orders(flow):
     flow.drain()
     assert (await flow.get(f"/sessions/{s2}"))["status"] == "report_ready"
 
-    # FX45: a ready report makes the rating final: no re-run, no new final rating.
+    # a ready report makes the rating final: no re-run, no new final rating.
     r = await flow.c.post(f"/v1/sessions/{s1}/runs", json={}, headers=flow.h)
     assert (r.status_code, r.json()["details"][0]["code"]) == (409, "rating_final")
     r = await flow.c.put(
@@ -140,7 +138,7 @@ async def test_list_shows_done_failed_and_inflight(flow):
     await flow.rate(done)
     flow.drain()
 
-    failed = await flow.create("bad [fail:no_speech]")  # FakeStt magic title
+    failed = await flow.create("bad [fail:no_speech]")  # FixtureStt magic title
     await flow.upload(failed)
     flow.drain()
 
@@ -156,14 +154,24 @@ async def test_list_shows_done_failed_and_inflight(flow):
     assert by_id[inflight]["error_code"] is None
 
 
-async def test_combined_staging_auto_runs_stub_flow_to_report(blobs, tmp_path, monkeypatch):
+async def test_combined_staging_auto_runs_stub_flow_to_report(blobs, tmp_path, monkeypatch, *, db_factory):
     """PR preview config: ENV=staging, combined, stub adapters, no WORKER_URL/TASKS_SA. Nothing calls
     drain(): the auto queue must carry a session to report_ready."""
     import asyncio
 
-    from onolys_api.config import Settings
-    from onolys_api.jobs import transcribe
+    from onolys_engine import Engine
 
+    from onolys_api.config import Settings
+    from onolys_api.transcription import transcribe
+
+    engine_runs = []
+    original_run = Engine.run
+
+    async def run_engine(self, request, options=None):
+        engine_runs.append((request, options))
+        return await original_run(self, request, options)
+
+    monkeypatch.setattr(Engine, "run", run_engine)
     monkeypatch.setattr(transcribe, "POLL_INTERVAL_S", 0.05)  # the real delayed poll is 15 s
 
     routes = tmp_path / "routes.yaml"
@@ -172,14 +180,11 @@ async def test_combined_staging_auto_runs_stub_flow_to_report(blobs, tmp_path, m
         "providers:\n  base: {provider: p1, model: m1}\ndefault: base\nby_language: {}\n"
     )
 
-    class Verifier:
-        def verify(self, token: str) -> str:
-            return token.removeprefix("test:")
-
-    s = Settings(env="staging", service_mode="combined", auth_mode="idp", adapters="stub",
-                 auth_project="onolys", gcp_project="onolys", routes_file=str(routes), extra_presets=("fast",))  # fmt: skip
-    app = create_app(s, repo=FakeRepo(blobs), blobs=blobs, audio_tools=StubTools(),
-                     token_verifier=Verifier())  # fmt: skip
+    s = Settings(env="staging", service_mode="combined", adapters="stub",
+                 auth_project="demo-onolys", gcp_project="onolys", routes_file=str(routes), extra_presets=("fast",))  # fmt: skip
+    app = create_app(s, db=db_factory(blobs), blobs=blobs, audio_tools=StubTools())  # fmt: skip
+    from onolys_api.pipeline.engine import RealEvaluation
+    assert isinstance(app.state.adapters.evaluation, RealEvaluation)
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c:
         f = Flow(app, c)
 
@@ -196,3 +201,13 @@ async def test_combined_staging_auto_runs_stub_flow_to_report(blobs, tmp_path, m
         await f.rate(sid)
         await f.confirm(sid)
         await until(sid, "report_ready")
+
+    assert len(engine_runs) == 1
+    request, options = engine_runs[0]
+    from onolys_engine import FixtureClient
+
+    assert isinstance(options.llm, FixtureClient)
+    assert {r.response_model.__name__ for r in options.llm.received} == {
+        "CodeResponse", "GlobalsResponse", "TipsResponse"
+    }
+    assert len(request.transcript.turns) >= 8

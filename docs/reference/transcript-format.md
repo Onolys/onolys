@@ -1,8 +1,8 @@
 # Transcript format: transcript.v1
 
 `transcript.v1` is the JSON shape for a session transcript. Its source of truth is
-`TranscriptV1` in `engines/core/src/onolys_engine_core/transcript_v1.py`. The generated JSON
-Schema ships at `engines/core/src/onolys_engine_core/data/transcript.v1.schema.json`.
+`Transcript` in `engine/src/onolys_engine/transcript_v1.py`. The generated JSON
+Schema ships at `engine/src/onolys_engine/data/transcript.v1.schema.json`.
 The format name is not a field in the JSON object.
 
 | Transcript field | Type | Required | Meaning |
@@ -44,25 +44,25 @@ This synthetic example shows the shape; the text and labels are not from a real 
 
 The JSON Schema checks field types, nonblank strings, allowed roles, and unknown fields.
 Pydantic additionally checks unique turn IDs and start/end ordering, which standard
-JSON Schema cannot express here. Validate through `TranscriptV1.model_validate(...)`
+JSON Schema cannot express here. Validate through `Transcript.model_validate(...)`
 for the complete contract.
 
 Regenerate the schema from the repository root after changing the model:
 
 ```bash
-uv run --package onolys-engine-core python - <<'PY'
+uv run --package onolys-engine python - <<'PY'
 import json
 from pathlib import Path
-from onolys_engine_core.transcript_v1 import TranscriptV1
-path = Path("engines/core/src/onolys_engine_core/data/transcript.v1.schema.json")
+from onolys_engine.transcript_v1 import Transcript
+path = Path("engine/src/onolys_engine/data/transcript.v1.schema.json")
 path.write_text(
-    json.dumps(TranscriptV1.model_json_schema(), indent=2, ensure_ascii=False) + "\n",
+    json.dumps(Transcript.model_json_schema(), indent=2, ensure_ascii=False) + "\n",
     encoding="utf-8",
 )
 PY
 ```
 
-`engines/miti/tests/test_transcript_v1.py` regenerates and compares the exact file content,
+`engine/tests/test_transcript_v1.py` regenerates and compares the exact file content,
 so the engine tests fail when the committed schema drifts from the model.
 
 STT output uses the same model. Missing provider speaker labels use `unknown`, an explicit

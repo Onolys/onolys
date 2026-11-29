@@ -1,95 +1,72 @@
 locals {
-  apis = [
-    "serviceusage.googleapis.com",
-    "cloudresourcemanager.googleapis.com",
-    "iam.googleapis.com",
-    "iamcredentials.googleapis.com",
-    "sts.googleapis.com",
-    "run.googleapis.com",
-    "artifactregistry.googleapis.com",
-    "firestore.googleapis.com",
-    "storage.googleapis.com",
-    "cloudtasks.googleapis.com",
-    "cloudscheduler.googleapis.com",
-    "secretmanager.googleapis.com",
-    "identitytoolkit.googleapis.com",
-    "firebase.googleapis.com",
-    "firebasehosting.googleapis.com",
-    "firebaserules.googleapis.com",
-    "speech.googleapis.com",
-    "aiplatform.googleapis.com",
-    "cloudbilling.googleapis.com",
-    "billingbudgets.googleapis.com",
-    "logging.googleapis.com",
-    "monitoring.googleapis.com",
-    "policytroubleshooter.googleapis.com",
-  ]
+  is_prod = var.environment == "prod"
 }
 
 resource "google_project_service" "api" {
-  for_each = toset(local.apis)
-
+  for_each           = var.apis
   project            = var.project
   service            = each.value
   disable_on_destroy = false
 }
 
-# Shared legacy image repo (prod images; staging/eval use their own projects). No cleanup policy in v1 (PRD D18).
 resource "google_artifact_registry_repository" "onolys" {
   project       = var.project
   location      = var.region
   repository_id = "onolys"
   format        = "DOCKER"
-  description   = "Onolys api/worker images"
+  description   = var.registry_description
+  depends_on    = [google_project_service.api]
+}
 
+resource "google_firebase_project" "this" {
+  count      = local.is_prod ? 0 : 1
+  provider   = google-beta
+  project    = var.project
   depends_on = [google_project_service.api]
 }
 
-# Prod Firebase Hosting site, alongside landing's `onolys` and `onolys-redirect` (not managed here).
-resource "google_firebase_hosting_site" "app" {
-  provider = google-beta
-  project  = var.project
-  site_id  = var.app_site_id
-
-  depends_on = [google_project_service.api]
+resource "google_firebase_hosting_site" "this" {
+  provider   = google-beta
+  project    = var.project
+  site_id    = var.hosting_site_id
+  depends_on = [google_project_service.api, google_firebase_project.this]
 }
 
-# Provider-key secrets are per environment (`<base>-<env>`, created inside the module; owner decision 2026-11-20).
-# The old shared project-level shell (`anthropic-api-key`) is dropped from state WITHOUT deleting it, so live
-# revisions keep working until the owner deletes it by hand after the cutover (docs/reference/infra.md).
+# Forget only the retired shared shell, preserving live revisions until cleanup.
 removed {
   from = google_secret_manager_secret.provider
-
   lifecycle {
     destroy = false
   }
 }
 
-# Prod: the only environment in this root. Staging and eval live in their own projects (infra/isolated-environment).
-module "prod" {
+module "environment" {
   source = "./modules/environment"
 
   project                  = var.project
   region                   = var.region
-  env                      = "prod"
-  database_id              = "(default)"
+  env                      = var.environment
   delete_protection        = true
+  audio_bucket_name        = var.audio_bucket_name
+  auth_project             = var.auth_project
   default_preset           = var.default_preset
   worker_concurrency       = var.worker_concurrency
   worker_max_instances     = var.worker_max_instances
-  api_max_instances        = 10
-  api_min_instances        = 1 # prod keeps one warm api instance
+  api_min_instances        = var.api_min_instances
+  api_max_instances        = var.api_max_instances
+  eval_cap_day             = var.eval_cap_day
   llm_secrets              = var.llm_secrets
   stt_secrets              = var.stt_secrets
-  git_sha                  = var.git_sha["prod"]
+  git_sha                  = var.git_sha
   llm_provider             = var.llm_provider
   llm_model                = var.llm_model
   llm_effort               = var.llm_effort
-  app_base_url             = "https://app.onolys.com"
-  resend_secret_wired      = var.resend_secret_wired["prod"]
-  alerts_enabled           = true
-  notification_channel_ids = [google_monitoring_notification_channel.owner_email.id]
-  cors_origins             = ["https://app.onolys.com"]
+  placeholder_image        = var.placeholder_image
+  app_base_url             = var.app_base_url
+  resend_secret_wired      = var.resend_secret_wired
+  alerts_enabled           = var.alerts_enabled
+  notification_channel_ids = local.is_prod ? [google_monitoring_notification_channel.owner_email[0].id] : []
+  cors_origins             = var.cors_origins
 
   depends_on = [google_project_service.api]
 }

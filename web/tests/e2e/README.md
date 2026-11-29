@@ -1,0 +1,63 @@
+# Playwright regression suite
+
+Run real-browser journeys against the local API, Firestore and Auth emulators. Each test signs up a fresh user through the app. Verification journeys read real out-of-band codes through the Auth emulator REST API and follow `/auth/action` links. Invalid password-reset action pages run in the browser too. Successful password reset, Google sign-in and cross-tab sign-out remain unit coverage.
+
+## Prerequisites and commands
+
+Install Node 22+, Java 21, firebase-tools 15.37.0, Python 3.12, uv and ffmpeg. From the repository root, install dependencies and the pinned Playwright browser.
+
+```sh
+npm --prefix web ci
+uv sync --frozen --package onolys-api
+cd web
+npx playwright install --with-deps chromium
+cd ..
+```
+
+Keep all six ports free — API 8000, Firestore 8080, Auth 9099, Vite 5173, CSP preview 4173 and rating-enabled Vite 5174. Playwright owns the API and web server lifecycles. Stop any manually started local stack first. Open app URLs as `localhost` because the API CORS configuration expects it.
+
+Run from the repository root.
+
+```sh
+npm --prefix web run e2e
+CI=1 npm --prefix web run e2e
+CI=1 npm --prefix web run e2e -- --config tests/e2e/playwright.smoke.config.cjs --trace off
+npm --prefix web run e2e -- login --project=e2e
+npm --prefix web run e2e -- --headed
+```
+
+The full suite has 104 cases. The PR subset selects 11 `@smoke` cases. Both use zero retries. `CI=1` uses three full-suite workers and two smoke workers. Local runs use four workers. Tests run independently with fresh browser contexts and emulator users.
+
+For interactive app development, use two terminals from the repository root.
+
+```sh
+# Terminal 1
+bash api/scripts/dev.sh
+```
+
+```sh
+# Terminal 2
+npm --prefix web run dev:local -- --port 5173 --strictPort
+```
+
+`dev:local` reads the committed `.env.stack` with public dummy Firebase identifiers and loopback endpoints. The real API runs combined mode with local storage, an in-process queue and stub providers. Browser journeys exercise upload, speaker confirmation, `report_ready`, report dialogs, sample reports and voice interviews. Transient visual states use Playwright request interception to hold one response.
+
+## Projects and evidence
+
+| Project | App | Specs |
+|---|---|---|
+| `e2e` | Vite on 5173 without CSP | All specs except the CSP specs and `rating.spec.cjs` |
+| `csp` | Stack build and preview on 4173 | `csp.spec.cjs`, `visual.spec.cjs`, `shell-csp.spec.cjs` and `interview.spec.cjs` |
+| `rating` | Rating enabled on 5174 | `rating.spec.cjs` |
+
+The CSP project builds into `web/node_modules/.cache/csp-stack-preview`. Vite preview serves the `web/firebase.json` hosting policy plus loopback connections to API 8000, Firestore 8080 and Auth 9099, the local voice WebSocket on 8000, and the Auth emulator frame source. The development server has no CSP. `shell-csp.spec.cjs` checks shell and dialog behavior under the same preview policy. The voice scenario runs against this preview policy too. CSP tests assert zero unexpected browser violations and retain a deliberate violation as a positive control.
+
+`visual.spec.cjs` captures light/dark and mobile screenshots and runs axe checks for color contrast and critical violations. The full suite produces 56 visual screenshots and 56 gated axe scans. Screenshots are review evidence with no pixel baseline or waiver list. Review the images separately from the automated pass result.
+
+Default per-test output goes to `web/tests/e2e/test-results/`. Visual screenshots attach to each test report and live in that test’s `shots/` subdirectory. `E2E_SHOTS=1` also enables optional spec screenshots. Keep independent runs in separate output/report locations and preserve their screenshots. Keep logs outside the Vite source tree or inside `test-results/` to avoid reloads during tests.
+
+Fixtures live in `fixtures/` and include `ten-min.mp3`, `one-min.wav` and `notaudio.txt`. Tests use in-app navigation after login so the real Firebase session persists.
+
+## CI
+
+PRs run the smoke command above. Other CI events run the complete suite. Nightly also runs the full suite with `E2E_BROWSER=firefox` and `E2E_BROWSER=webkit` after installing the matching pinned browsers and dependencies. Firefox uses mobile viewport and touch checks with `isMobile` disabled. Clipboard permission grants apply only to Chromium. Other engines use the Copy button user activation.

@@ -1,6 +1,6 @@
 # Local setup and live verification
 
-Set up every component, run the offline checks, and work through the owner live checks.
+Set up every component, run the app locally, and work through the owner live checks.
 
 **Audience:** contributors and the repository owner.
 
@@ -8,7 +8,7 @@ Set up every component, run the offline checks, and work through the owner live 
 
 - [uv](https://docs.astral.sh/uv/) and Python 3.12 (`requires-python = ">=3.12,<3.13"`).
 - Node and npm. CI uses Node 22; the repo pins no other version.
-- For live runs, a provider key that LiteLLM reads. The default models are Google Gemini (`GEMINI_API_KEY`) ([configuration](../reference/configuration.md)). Offline tests and stub modes need no key.
+- For live runs, a provider key that LiteLLM reads. The default models are Google Gemini (`GEMINI_API_KEY`) ([configuration](../reference/configuration.md)). Stub modes need no key.
 
 ## One-time setup
 
@@ -17,19 +17,14 @@ uv sync --all-packages        # from the repo root
 (cd web && npm ci)
 ```
 
-## Offline checks
+## Checks
 
-No key or network needed.
+Test suites run in CI, not locally ([infra rules](../rules/infra-rules.md), rule 2); see [running-tests.md](running-tests.md) for the CI job per suite. Fast static checks are fine locally:
 
 ```bash
-uv run --package onolys-miti pytest engines/miti -m "not live"
-uv run --package onolys-miti ruff check engines/miti
-uv run --package onolys-api pytest api -m "not live"
-
-(cd web && npm test && npm run typecheck && npm run build)
+uv run --package onolys-engine ruff check engine
+(cd web && npm run typecheck && npm run lint)
 ```
-
-More: [running-tests.md](running-tests.md), [reference/testing.md](../reference/testing.md).
 
 ## Retired admin frontend
 
@@ -39,9 +34,9 @@ The former admin backend, root admin launcher and `frontend/` sign-in shell are 
 
 These need a key, spend money and are not run by agents.
 
-- [ ] **b. MITI engine live check.** `set -a; . ~/.config/onolys/keys.env; set +a`, then `uv run --package onolys-miti python -m onolys_miti.check --preset <p>`. It runs the three synthetic fixtures against the limits in `fixtures/thresholds.yaml` and checks that tips quote the transcript ([engines/miti/README.md](../../engines/miti/README.md#tests)). Note the cost.
-- [ ] **c. Voice check.** `uv run --package onolys-miti pytest engines/miti -m live -s` also opens a real Gemini voice session (`tests/test_voice_live.py`).
-- [ ] **d. Refresh recordings (only if prompts changed).** Re-record golden fixtures with `MITI_LLM_RECORD=1` on a live run, then run `pytest engines/miti` offline and commit only synthetic recordings.
+- [ ] **b. Engine live check.** `set -a; . ~/.config/onolys/keys.env; set +a`, then `uv run --package onolys-engine python engine/tools/live_check.py --preset <p>`. It runs the synthetic fixtures against the limits in `fixtures/thresholds.yaml` and checks that tips quote the transcript. Note the cost. A deliberate manual run: it needs real keys, so CI cannot run it.
+- [ ] **c. Live provider tests.** `uv run --package onolys-engine pytest engine -m live -s` (needs keys; manual for the same reason).
+- [ ] **d. Refresh recordings (only if prompts changed).** Re-record golden fixtures with `LLM_RECORD=1` on a live run (see [engine/README.md](../../engine/README.md#tests-and-checks)), commit only synthetic recordings, and let CI (`engine` job) confirm the offline replay.
 - [ ] **e. End to end.** Run the main app (below), upload a short recording, confirm speakers, and read the report and tips.
 
 Then the rest of [pre-release-checklist.md](pre-release-checklist.md).
@@ -63,7 +58,7 @@ Applies to `web/` and `api/`. Needs node 22, `uv`, java 21. Install: `(cd web &&
 
 **Mode A: web mock (MSW + fake auth).** `cd web && npm run dev:mock` serves `http://localhost:5173` with the API in-browser. No backend or login: sign up with any email and password (auto-verified, in memory, lost on reload).
 
-**Mode B: Firestore emulator + api (stub adapters) + web live.** Real Firebase Auth cannot run locally (no Auth emulator wiring), so use `AUTH_MODE=fake` on the api (`Bearer test:<uid>`) and `VITE_AUTH_MODE=fake` on the web. Open the app as `localhost`, not `127.0.0.1` (api CORS).
+**Mode B: Firestore emulator + api (stub adapters) + web live.** For running the app by hand, not for running tests (tests run in CI). Real Firebase Auth cannot run locally (no Auth emulator wiring), so use `AUTH_MODE=fake` on the api (`Bearer test:<uid>`) and `VITE_AUTH_MODE=fake` on the web. Open the app as `localhost`, not `127.0.0.1` (api CORS).
 
 Terminal 1, Firestore emulator (from repo root; firestore on 8081):
 

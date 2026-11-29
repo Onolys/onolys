@@ -1,14 +1,20 @@
 /**
- * Typed API client (PRD R7, D4, D8): openapi-fetch over `/v1`, bearer token
+ * Typed API client: openapi-fetch over `/v1`, bearer token
  * from a provider, `Idempotency-Key` on `POST /sessions` only, and exactly one
  * forced-refresh retry on 401 before signalling sign-out.
  */
 import createClient from "openapi-fetch";
+import { apiBaseUrlOverride } from "../config";
 import { WEB_VERSION } from "./buildInfo";
 import { parseErrorBody } from "./errors";
 import type { ApiPaths } from "./types";
 
 export const DEFAULT_BASE_URL = "/v1";
+
+/** The API base URL as an absolute same-origin URL: `VITE_API_BASE_URL`, else `/v1`. */
+export function apiBaseUrl(): string {
+  return new URL(apiBaseUrlOverride() ?? DEFAULT_BASE_URL, window.location.origin).href.replace(/\/$/, "");
+}
 
 /** `forceRefresh` maps to Firebase `getIdToken(true)`; null = signed out. */
 export type TokenProvider = (forceRefresh?: boolean) => Promise<string | null>;
@@ -45,7 +51,7 @@ export function createApiClient(opts: ApiClientOptions) {
   const doFetch = opts.fetch ?? ((r: Request) => globalThis.fetch(r));
 
   const authedFetch = async (input: Request): Promise<Response> => {
-    // The key is only meaningful on create; strip it everywhere else (R7).
+    // The key is only meaningful on create; strip it everywhere else.
     if (isCreateSession(input, baseUrl)) {
       if (!input.headers.has(IDEMPOTENCY_HEADER)) {
         input.headers.set(IDEMPOTENCY_HEADER, globalThis.crypto.randomUUID());

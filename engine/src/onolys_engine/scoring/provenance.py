@@ -1,0 +1,129 @@
+"""Run provenance: the models a run reports (what it used, never any text or key values) and the
+helpers that build them: content hashes, route facts and usage totals."""
+
+import dataclasses
+import hashlib
+import json
+import os
+from collections.abc import Iterable
+from pathlib import Path
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, model_serializer
+
+from onolys_engine.constants import (
+    GIT_SHA_ENV,
+    HASH_LENGTH,
+    STRUCTURED_OUTPUT_MODES,
+    USAGE_COUNTERS,
+)
+from onolys_engine.llm.routes import Route
+
+
+class SttRun(BaseModel):  # STT provenance carried in the report; the API's STT adapters fill it
+    provider: str
+    model: str
+    location: str | None = None
+    language_requested: str
+    language_detected: str | None = None
+    adapter_version: str
+
+
+class _Model(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class RouteFacts(_Model):
+    litellm_id: str
+    provider: str
+    structured_output_mode: Literal[*STRUCTURED_OUTPUT_MODES]
+    temperature_effective: float | None
+    params_hash: str
+
+
+class PackFacts(_Model):
+    id: str
+    version: str
+    hash: str
+
+
+class RunUsage(_Model):
+    calls: int = 0
+    input_tokens: int = 0
+    output_tokens: int = 0
+    cache_read_tokens: int = 0
+    cache_write_tokens: int = 0
+    cost_usd: float | None = None
+
+
+class SpanInfo(_Model):
+    """How the coded span was chosen."""
+
+    mode: Literal["whole", "explicit", "random_window"]
+    start_ms: int | None = None
+    end_ms: int | None = None
+    start_turn: int | None = None
+    end_turn: int | None = None
+    duration_s: int | None = None
+    seed: str
+
+    @model_serializer(mode="wrap")
+    def _serialize(self, handler):
+        # Whole-session provenance has no range bounds; explicit ranges carry their form.
+        return {key: value for key, value in handler(self).items()
+                if key not in {"start_ms", "end_ms", "start_turn", "end_turn"} or value is not None}
+
+
+class RunInfo(_Model):
+    """Provenance of one engine run. Never holds text or key values."""
+
+    engine: str
+    code_version: str
+    preset: str | None = None
+    routes: dict[str, RouteFacts] = {}
+    stt: SttRun | None = None
+    pack: PackFacts | None = None
+    prompt_hashes: dict[str, str] = {}
+    n_runs: int = 1
+    usage: RunUsage = RunUsage()
+    span: SpanInfo | None = None
+
+
+def hash_files(paths: Iterable[Path], length: int = HASH_LENGTH) -> str:
+    """Truncated sha256 over the concatenated bytes of `paths`, in the order given."""
+    h = hashlib.sha256()
+    for p in paths:
+        h.update(Path(p).read_bytes())
+    return h.hexdigest()[:length]
+
+
+def code_version() -> str:
+    return os.environ.get(GIT_SHA_ENV) or "unknown"
+
+
+def provider_of(litellm_id: str) -> str:
+    return litellm_id.split("/", 1)[0] if "/" in litellm_id else "unknown"
+
+
+def route_facts(route: Route, temperature: float = 0.0) -> RouteFacts:
+    """Facts about a resolved route. `params_hash` covers the whole entry (the key's env var
+    name at most, never its value). `temperature` is what the client sends by default."""
+    entry = json.dumps(dataclasses.asdict(route), sort_keys=True, default=str)
+    return RouteFacts(
+        litellm_id=route.litellm_id,
+        provider=provider_of(route.litellm_id),
+        structured_output_mode=route.structured_output_mode,
+        temperature_effective=temperature if route.supports_temperature else None,
+        params_hash=hashlib.sha256(entry.encode()).hexdigest()[:HASH_LENGTH],
+    )
+
+
+def usage_of(records: Iterable[dict]) -> RunUsage:
+    """Calls, tokens and cost of metrics records (cost is None if any record has no price)."""
+    rows = list(records)
+    prices = [r["cost_usd"] for r in rows]
+    return RunUsage(
+        calls=len(rows),
+        cost_usd=None if any(p is None for p in prices) else sum(prices),
+        **{k: sum(r[k] for r in rows) for k in USAGE_COUNTERS},
+    )

@@ -1,4 +1,4 @@
-"""AC3: two-user isolation. User B gets 404 (never 403, never data) on every `{id}`-addressed
+"""Two-user isolation. User B gets 404 (never 403, never data) on every `{id}`-addressed
 route of user A, on both the token path and the API-key path. The route table is checked against
 the committed OpenAPI so a new id route cannot ship without isolation coverage.
 """
@@ -8,23 +8,29 @@ from pathlib import Path
 
 import httpx
 import pytest
-from audio_helpers import MAGIC, StubTools
-from cards import valid_card
+from helpers.audio import MAGIC, StubTools
+from helpers.auth import emulator_token
+from helpers.cards import valid_card
+from helpers.providers import RecordingEvaluation
 
-from onolys_api.adapters import Adapters, FakeEvaluation, FakeStt
 from onolys_api.app import create_app
-from onolys_api.repo.fake import FakeRepo
+from onolys_api.factory import Adapters
+from onolys_api.transcription.providers import FixtureStt
 
 pytestmark = pytest.mark.integration
 OPENAPI = Path(__file__).resolve().parents[1] / "openapi.json"
 CARD = valid_card()
-ALICE = {"Authorization": "Bearer test:alice"}
-BOB = {"Authorization": "Bearer test:bob"}
+def alice_headers():
+    return {"Authorization": "Bearer " + emulator_token('alice')}
+
+
+def bob_headers():
+    return {"Authorization": "Bearer " + emulator_token('bob')}
 
 # (method, path template) -> request json body (None = no body). Every op with a path param.
 ID_ROUTES: dict[tuple[str, str], dict | None] = {
     ("get", "/v1/runs/{run_id}"): None,
-    ("get", "/v1/interviews/{id}"): None,  # the real foreign-owner proof: test_interviews.py
+    ("get", "/v1/interviews/{id}"): None, # the real foreign-owner proof: test_interviews.py
     ("post", "/v1/interviews/{id}/end"): {},
     ("get", "/v1/sessions/{id}"): None,
     ("delete", "/v1/sessions/{id}"): None,
@@ -61,24 +67,24 @@ def test_every_id_route_is_covered():
 
 
 @pytest.fixture
-async def world(settings, blobs):
-    repo = FakeRepo(blobs)
+async def world(settings, blobs, *, db_factory):
+    repo = db_factory(blobs)
     app = create_app(
         settings,
-        repo=repo,
+        db=repo,
         blobs=blobs,
         audio_tools=StubTools(),
-        adapters=Adapters(stt=FakeStt(), evaluation=FakeEvaluation()),
+        adapters=Adapters(stt=FixtureStt(), evaluation=RecordingEvaluation()),
     )
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c:
-        sid = (await c.post("/v1/sessions", json={"title": "a"}, headers=ALICE)).json()["session"][
+        sid = (await c.post("/v1/sessions", json={"title": "a"}, headers=alice_headers())).json()["session"][
             "id"
         ]
         up = (
             await c.post(
                 f"/v1/sessions/{sid}/audio",
                 json={"content_type": "audio/wav", "size_bytes": len(MAGIC["wav"])},
-                headers=ALICE,
+                headers=alice_headers(),
             )
         ).json()
         await c.put(
@@ -86,19 +92,19 @@ async def world(settings, blobs):
             content=MAGIC["wav"],
             headers=up["required_headers"],
         )
-        await c.post(f"/v1/sessions/{sid}/audio/complete", headers=ALICE)
+        await c.post(f"/v1/sessions/{sid}/audio/complete", headers=alice_headers())
         app.state.queue.drain()
         await c.post(
-            f"/v1/sessions/{sid}/speakers/confirm", json={"clinician_speaker": "S1"}, headers=ALICE
+            f"/v1/sessions/{sid}/speakers/confirm", json={"clinician_speaker": "S1"}, headers=alice_headers()
         )
-        await c.put(f"/v1/sessions/{sid}/rating", json={"final": True, "card": CARD}, headers=ALICE)
+        await c.put(f"/v1/sessions/{sid}/rating", json={"final": True, "card": CARD}, headers=alice_headers())
         app.state.queue.drain()
-        sess = (await c.get(f"/v1/sessions/{sid}", headers=ALICE)).json()
+        sess = (await c.get(f"/v1/sessions/{sid}", headers=alice_headers())).json()
         assert sess["status"] == "report_ready", sess
-        run_id = (await c.get(f"/v1/sessions/{sid}/runs", headers=ALICE)).json()["items"][0][
+        run_id = (await c.get(f"/v1/sessions/{sid}/runs", headers=alice_headers())).json()["items"][0][
             "run_id"
         ]
-        bob_key = (await c.post("/v1/api-key", headers=BOB)).json()["api_key"]
+        bob_key = (await c.post("/v1/api-key", headers=bob_headers())).json()["api_key"]
         yield c, sid, run_id, {"X-API-Key": bob_key}
 
 
@@ -109,7 +115,7 @@ def fill(path: str, sid: str, run_id: str) -> str:
 @pytest.mark.parametrize("auth", ["token", "api_key"])
 async def test_every_id_route_is_404_for_another_user(world, auth):
     c, sid, run_id, bob_key = world
-    headers = BOB if auth == "token" else bob_key
+    headers = bob_headers() if auth == "token" else bob_key
     for (method, template), body in ID_ROUTES.items():
         path = fill(template, sid, run_id)
         r = await c.request(method, path, json=body, headers=headers)
@@ -117,13 +123,13 @@ async def test_every_id_route_is_404_for_another_user(world, auth):
         assert r.json()["status"] == 404 and r.json()["request_id"]
         assert sid not in r.text.replace(path, "") and run_id not in r.text.replace(path, "")
     # nothing of A's was touched by B's delete/put/post attempts
-    assert (await c.get(f"/v1/sessions/{sid}", headers=ALICE)).json()["status"] == "report_ready"
-    assert (await c.get(f"/v1/sessions/{sid}/reports/1", headers=ALICE)).status_code == 200
-    assert (await c.get(f"/v1/sessions/{sid}/reports/2", headers=ALICE)).status_code == 404
-    assert len((await c.get(f"/v1/sessions/{sid}/runs", headers=ALICE)).json()["items"]) == 1
+    assert (await c.get(f"/v1/sessions/{sid}", headers=alice_headers())).json()["status"] == "report_ready"
+    assert (await c.get(f"/v1/sessions/{sid}/reports/1", headers=alice_headers())).status_code == 200
+    assert (await c.get(f"/v1/sessions/{sid}/reports/2", headers=alice_headers())).status_code == 404
+    assert len((await c.get(f"/v1/sessions/{sid}/runs", headers=alice_headers())).json()["items"]) == 1
 
 
 async def test_bob_never_sees_alices_session_in_lists(world):
     c, sid, run_id, bob_key = world
-    for headers in (BOB, bob_key):
+    for headers in (bob_headers(), bob_key):
         assert (await c.get("/v1/sessions", headers=headers)).json()["items"] == []

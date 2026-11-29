@@ -1,0 +1,333 @@
+"""`llm.code_batches`: the model proposes utterances and codes, code verifies them.
+
+Volleys are sent in batches (`batch` per call). The first batch goes alone, so later batches (and
+later runs) can read the prompt cache it wrote. A truncated or invalid response (`LLMBadOutput`)
+halves the batch and retries each half once. Each quote is located inside its volley's turn
+text; unlocatable or overlapping utterances are dropped with a warning. Context-only quotes are
+dropped without affecting the retry rate. Dropping more than `max_drop_rate` of the remaining
+utterances retries the batch once, then the run fails: no silent partial counts. Rules and
+counting run afterwards (`rules.apply`, `score.count`).
+
+With `batch: all` every volley goes in one request. `on_bad_output: fail` disables
+schema retries, drop retries and halving; MITI retains the retry behaviour above.
+Token limits, timeouts, sampling and model choice belong to the route; the step sends none.
+"""
+
+import json
+from dataclasses import dataclass
+from typing import Any
+
+from pydantic import BaseModel
+
+from onolys_engine.constants import (
+    BAD_OUTPUT_RETRIES,
+    CONTEXT_QUOTE_CODE,
+    COVERAGE_GAP_CODE,
+    COVERAGE_GAP_WORDS,
+    OVERLAP_CODE,
+    QUOTE_NOT_FOUND_CODE,
+    ROLE_SUBJECT,
+    SENTENCE_MAX,
+    TEXT_TRUNCATED_CODE,
+    UNCODED,
+)
+from onolys_engine.errors import ConfigError, StepFailed
+from onolys_engine.llm import LLMBadOutput, LLMClient, Message, MetricsCollector, send_cached
+from onolys_engine.llm.warm import warm_then_fanout
+from onolys_engine.runner import step
+from onolys_engine.scoring.coverage import coverage
+from onolys_engine.scoring.locate import locate
+from onolys_engine.scoring.result import Instance, ResultWarning
+from onolys_engine.state import RoleTurn, State, Volley
+from onolys_engine.steps.prepare import language_of
+from onolys_engine.steps.prompt import (
+    codes_block,
+    fewshot_block,
+    instruction_variables,
+    items_of,
+    output_format,
+    read_prompt,
+    render,
+)
+from onolys_engine.steps.replies import make_code_response_model
+from onolys_engine.text_limits import clip
+from onolys_engine.transcript_v1 import TranscriptTurn
+
+SYSTEM_MESSAGE = "Code the clinician volleys in the user message."
+
+
+@dataclass(frozen=True)
+class _Prompt:
+    """Everything shared by all batches of a run (so cache prefixes are byte-identical)."""
+
+    prefixes: list[str]
+    response_model: type[BaseModel]
+
+
+def _prompt(state: State, prompt: str, fewshot: str) -> _Prompt:
+    data = state.ctx.protocol.data
+    codes = [i["id"] for i in items_of(data, "count")]
+    response_model = make_code_response_model(codes)
+    prefix = render(
+        read_prompt(state.ctx, prompt),
+        output_format=output_format(response_model),
+        codes=codes_block(data),
+        fewshot_code=fewshot_block(data["fewshot"][fewshot]),
+        **instruction_variables(data, "coding"),
+    )
+    language = language_of(state)
+    header = [
+        "## Session",
+        f"Transcript language: {'unspecified' if language == 'und' else language}",
+    ]
+    if state.request.change_goal:
+        header.append(f"Change goal: {state.request.change_goal}")
+    header.append("Quotes stay in the transcript's language; rationales are in English.")
+    return _Prompt([prefix, "\n".join(header)], response_model)
+
+
+def _render_batch(
+    turns: list[RoleTurn], batch: list[Volley], context_turns: int, *, whole_span: bool = False,
+) -> dict:
+    """Show recent read-only turns, then the selected batch in conversation order."""
+    owned = {t.id: v.id for v in batch for t in v.turns}
+    positions = [i for i, rt in enumerate(turns) if rt.turn.id in owned]
+    first, last = (0, len(turns) - 1) if whole_span else (positions[0], positions[-1])
+
+    def text(rt: RoleTurn) -> dict[str, str]:
+        return {**({"turn_id": rt.turn.id} if whole_span else {}),
+                "speaker": "clinician" if rt.role == ROLE_SUBJECT else "client",
+                "text": rt.turn.text}
+
+    return {
+        "context": [text(rt) for rt in turns[max(0, first - context_turns):first]],
+        "turns": [
+            {**text(rt), **({"volley_id": owned[rt.turn.id]} if rt.turn.id in owned else {})}
+            for rt in turns[first:last + 1]
+        ],
+    }
+
+
+@dataclass
+class _Attempt:
+    # per volley id: located instances (without final ids) in text order
+    by_volley: dict[str, list[Instance]]
+    warnings: list[ResultWarning]
+    total: int
+    dropped: int
+
+
+def _locate_volley(
+    volley: Volley, utterances: list[Any], batch: list[Volley], context_texts: list[str]
+) -> tuple[list[Instance], list[ResultWarning]]:
+    """Locate utterances in text order inside the volley's turns, never across a turn boundary."""
+    out: list[Instance] = []
+    warns: list[ResultWarning] = []
+    ti, cursor = 0, 0  # current turn index and end of the previous utterance in it
+    for u in utterances:
+        found: tuple[int, int, int] | None = None  # turn index, start, end
+        for j in range(ti, len(volley.turns)):
+            base = cursor if j == ti else 0
+            m = locate(volley.turns[j].text[base:], u.quote, None)
+            if m is not None:
+                found = (j, base + m.start, base + m.end)
+                break
+        if found is None:
+            seen_earlier = (ti > 0 or cursor > 0) and any(
+                locate(t.text, u.quote, None) is not None for t in volley.turns
+            )
+            code = OVERLAP_CODE if seen_earlier else QUOTE_NOT_FOUND_CODE
+            if not seen_earlier:
+                in_context = any(
+                    locate(text, u.quote, None) is not None for text in context_texts
+                )
+                # Search other owned turns only for a context candidate. They cannot
+                # supply an anchor, but a same-batch quote is still a real drop.
+                if in_context and not any(
+                    locate(t.text, u.quote, None) is not None
+                    for other in batch if other.id != volley.id for t in other.turns
+                ):
+                    code = CONTEXT_QUOTE_CODE
+            warns.append(ResultWarning(code=code, detail=f"{volley.id}: utterance dropped"))
+            continue
+        j, start, end = found
+        turn: TranscriptTurn = volley.turns[j]
+        ti, cursor = j, end
+        coded = u.code is not None
+        out.append(
+            Instance(
+                id="",
+                volley_id=volley.id,
+                turn_id=turn.id,
+                start=start,
+                end=end,
+                start_ms=turn.start_ms,
+                end_ms=turn.end_ms,
+                quote=turn.text[start:end],
+                code=u.code,
+                counted=coded,
+                uncounted_reason=None if coded else UNCODED,
+                rationale=u.rationale,
+            )
+        )
+    return out, warns
+
+
+def decode_codes(response: Any, batch: list[Volley], context_texts: list[str]) -> _Attempt:
+    """Check volley coverage and locate the proposed quotes, without another call."""
+    by_id = {v.id: v for v in batch}
+    returned = [vo.volley_id for vo in response.volleys]
+    if sorted(returned) != sorted(by_id):  # missing, duplicate or unknown volley ids
+        missing = sorted(set(by_id) - set(returned))
+        extra = sorted({i for i in returned if i not in by_id})
+        dupes = sorted({i for i in returned if returned.count(i) > 1})
+        raise LLMBadOutput(
+            f"incomplete volley coverage: missing={missing} unknown={extra} duplicate={dupes}"
+        )
+    by_volley: dict[str, list[Instance]] = {}
+    warnings: list[ResultWarning] = []
+    total = dropped = 0
+    for vo in response.volleys:
+        total += len(vo.utterances)
+        volley = by_id[vo.volley_id]
+        insts, warns = _locate_volley(volley, vo.utterances, batch, context_texts)
+        by_volley.setdefault(volley.id, []).extend(insts)
+        warnings += warns
+        context_drops = sum(w.code == CONTEXT_QUOTE_CODE for w in warns)
+        total -= context_drops
+        dropped += len(warns) - context_drops
+    truncated = 0
+    for insts in by_volley.values():
+        for inst in insts:
+            inst.rationale, cut = clip(inst.rationale, SENTENCE_MAX)
+            truncated += cut
+    if truncated:  # not a drop: kept out of the drop-rate arithmetic above
+        warnings.append(ResultWarning(
+            code=TEXT_TRUNCATED_CODE, severity="info",
+            detail=f"{truncated} rationale(s) cut to {SENTENCE_MAX} characters",
+        ))
+    return _Attempt(by_volley, warnings, total, dropped)
+
+
+class _Pass:
+    def __init__(
+        self, client: LLMClient, prompt: _Prompt, model: str, max_drop_rate: float,
+        metrics: MetricsCollector | None, deadline: float | None,
+        turns: list[RoleTurn], context_turns: int, on_bad_output: str,
+    ) -> None:
+        self.turns, self.context_turns = turns, context_turns
+        self.fail_on_bad_output = on_bad_output == "fail"
+        self.client, self.prompt, self.model = client, prompt, model
+        self.max_drop_rate, self.metrics, self.deadline = max_drop_rate, metrics, deadline
+
+    async def _attempt(self, batch: list[Volley]) -> _Attempt:
+        payload = _render_batch(self.turns, batch, self.context_turns)
+        context_texts = [t["text"] for t in payload["context"]] + [
+            t["text"] for t in payload["turns"] if "volley_id" not in t
+        ]
+        res = await send_cached(
+            self.client,
+            self.prompt.prefixes,
+            [Message("system", SYSTEM_MESSAGE),
+             Message("user", json.dumps(payload, ensure_ascii=False))],
+            self.prompt.response_model,
+            model=self.model,
+            metrics=self.metrics,
+            deadline=self.deadline,
+            unit=f"{batch[0].id}-{batch[-1].id}",
+            retry_bad_output=not self.fail_on_bad_output,
+        )
+        return decode_codes(res.parsed, batch, context_texts)
+
+    async def _checked(self, batch: list[Volley]) -> _Attempt:
+        """One call; over the drop rate -> one more call of the same batch; still over -> fail."""
+        for _ in range(BAD_OUTPUT_RETRIES + 1):
+            a = await self._attempt(batch)
+            if a.total == 0 or a.dropped / a.total <= self.max_drop_rate:
+                return a
+        raise StepFailed(
+            f"batch {batch[0].id}-{batch[-1].id}: {a.dropped} of {a.total} utterances dropped "
+            "after one retry"
+        )
+
+    async def batch(self, batch: list[Volley]) -> list[_Attempt]:
+        if self.fail_on_bad_output:
+            attempt = await self._attempt(batch)
+            if attempt.total and attempt.dropped / attempt.total > self.max_drop_rate:
+                raise LLMBadOutput("too many utterance quotes could not be located")
+            return [attempt]
+        try:
+            return [await self._checked(batch)]
+        except LLMBadOutput:
+            if len(batch) == 1:  # nothing to halve: retry the single volley once
+                return [await self._once(batch)]
+            mid = len(batch) // 2
+            return [await self._once(batch[:mid]), await self._once(batch[mid:])]
+
+    async def _once(self, part: list[Volley]) -> _Attempt:
+        try:
+            return await self._checked(part)
+        except LLMBadOutput as exc:
+            raise StepFailed(
+                f"batch {part[0].id}-{part[-1].id}: invalid model output after halving"
+            ) from exc
+
+
+@step("llm.code_batches", reads={"turns", "volleys", "request"}, writes={"instances", "coverage"})
+async def code_batches(
+    state: State, prompt: str, fewshot: str, batch: int | str, max_drop_rate: float,
+    context_turns: int, on_bad_output: str = "halve",
+) -> State:
+    """Code every volley for one run. Raises `StepFailed` when the run cannot be trusted. The
+    first batch's return marks the cache warm (`ctx.mark_warm`), so other runs can start."""
+    if on_bad_output not in {"halve", "fail"}:
+        raise ConfigError("llm.code_batches on_bad_output must be halve or fail")
+    if batch != "all" and (not isinstance(batch, int) or batch < 1):
+        raise ConfigError("llm.code_batches batch must be a positive integer or all")
+    ctx = state.ctx
+    runner = _Pass(
+        ctx.llm, _prompt(state, prompt, fewshot), ctx.model, max_drop_rate, ctx.metrics,
+        ctx.deadline, state.turns, context_turns, on_bad_output,
+    )
+    size = max(1, len(state.volleys)) if batch == "all" else batch
+    batches = [state.volleys[i : i + size] for i in range(0, len(state.volleys), size)]
+    if not batches:
+        ctx.mark_warm()
+        state.coverage = coverage([], [])
+        return state
+
+    async def warm_call() -> list[_Attempt]:
+        out = await runner.batch(batches[0])
+        ctx.mark_warm()
+        return out
+
+    first, rest = await warm_then_fanout(
+        warm_call, [(lambda b=b: runner.batch(b)) for b in batches[1:]]
+    )
+    attempts = [a for group in [first, *rest] for a in group]
+
+    return apply_codes(state, attempts)
+
+
+def apply_codes(state: State, attempts: list[_Attempt]) -> State:
+    """Store verified instances and their coverage in transcript order."""
+    by_volley: dict[str, list[Instance]] = {}
+    for a in attempts:
+        by_volley.update(a.by_volley)
+        state.warnings.extend(a.warnings)
+    instances: list[Instance] = []
+    for v in state.volleys:
+        for inst in by_volley.get(v.id, []):
+            inst.id = f"i{len(instances) + 1}"
+            instances.append(inst)
+    state.instances = instances
+    state.coverage = coverage(state.volleys, instances)
+    for row in state.coverage["volleys"]:
+        if row["clinician_words"] >= COVERAGE_GAP_WORDS and not by_volley.get(row["volley_id"]):
+            state.warnings.append(ResultWarning(
+                code=COVERAGE_GAP_CODE,
+                severity="info",
+                detail=f"{row['volley_id']}: {row['clinician_words']} clinician words "
+                "with no located utterance",
+            ))
+    return state

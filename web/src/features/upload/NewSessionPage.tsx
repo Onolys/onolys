@@ -2,15 +2,13 @@
  * New session: choose audio or a transcript, save the change goal, then upload.
  * Audio runs through the app-level uploader; transcript files go directly to the API.
  */
-import { Button, Input, Label, Select } from "@onolys/ui";
+import { Button, Input, Label, Select, H1, NOTE, PAGE, Field } from "@onolys/common";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { unwrap } from "../../api/client";
 import { ApiError, describeError } from "../../api/errors";
-import { useApiClient } from "../../auth/useApiClient";
-import { H1, NOTE, PAGE } from "../../components/classes";
-import { Field } from "../../components/Field";
+import { useApiClient } from "../../api/useApiClient";
 import { ratingEnabled } from "../../config";
 import { issuesFromApi } from "../rating/card";
 import { goalIssues, saveGoal, SetupFields } from "../rating/SetupFields";
@@ -22,6 +20,7 @@ import { prepareUpload } from "./startUpload";
 import { getJob } from "./uploader";
 import { useFilePick } from "./useFilePick";
 import { useUploadLimits } from "./useUploadLimits";
+import { sessionPath } from "../../constants";
 
 /** A 4xx the user must fix in the input (not auth, rate limit or a timeout, which a retry can clear). */
 function isTerminalPrepareError(e: unknown): boolean {
@@ -118,7 +117,7 @@ export function NewSessionPage() {
     },
     onSuccess: (id) => {
       if (source === "audio") void getJob(id)?.start(); // the upload runs app-level even if the form is gone
-      if (mounted.current) void navigate(`/sessions/${id}`);
+      if (mounted.current) void navigate(sessionPath(id));
     },
     onError: (e) => {
       submitting.current = false;

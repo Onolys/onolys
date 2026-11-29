@@ -1,0 +1,86 @@
+/** Fixed report text and shared table styles: labels, formulas, status chips, warning notes, behaviour groups. */
+import type { ChipTone } from "@onolys/common";
+import type { Report } from "../../api/report";
+
+export const GLOBAL_LABEL: Record<string, string> = {
+  cct: "Cultivating Change Talk",
+  sst: "Softening Sustain Talk",
+  partnership: "Partnership",
+  empathy: "Empathy",
+};
+export const FORMULA: Record<string, string> = {
+  technical: "(CCT + SST) / 2",
+  relational: "(PAR + EMP) / 2",
+  pct_cr: "CR / (SR + CR)",
+  reflection_question_ratio: "(SR + CR) / Q",
+  total_mia: "Seek + AF + EA",
+  total_mina: "Confront + Persuade",
+};
+// Reused StatusChip tones: failed = low, wait = fair, done = good (the visible text always says the status).
+export const STATUS: Record<string, { text: string; tone: ChipTone }> = {
+  below_fair: { text: "Below fair", tone: "failed" },
+  fair: { text: "Fair", tone: "wait" },
+  good: { text: "Good", tone: "done" },
+};
+export const TH = "text-xs font-semibold uppercase tracking-wider text-muted-foreground";
+export const TBL = "rounded-md border border-border";
+export const CELL = "whitespace-normal align-top";
+export const LABEL = "block text-[0.6875rem] font-semibold uppercase tracking-widest text-muted-foreground";
+const WARNING_TEXT: Record<string, string> = {
+  short_session: "This session is shorter than 10 minutes, so global ratings may be harder to judge.",
+  reflection_before_client_speech: "The practitioner speaks first in this excerpt. Opening reflections have no earlier client speech here to refer to.",
+  fewer_tips: "We could only find a few tips this time.",
+  tips_failed: "We couldn't write tips this time.",
+  // Per-run engine codes (they can repeat per item; the notes below show each message once).
+  quote_not_found: "Some quotes could not be matched to the transcript, so they were left out.",
+  overlap: "Some coded lines overlapped, so only one code was kept for them.",
+  insufficient_evidence: "For some items there was not enough evidence in the transcript to be sure.",
+  capped: "Some scores were limited because the evidence was thin.",
+  reason_withheld_tone: "Some written reasons were left out because their wording was not suitable to show.",
+};
+const GENERIC_WARNING = "Some parts of this report had a processing note.";
+/** Plain-language notes for the report's warnings: known codes by their text, unknown ones as one generic line, each message once. */
+export const warningNotes = (warnings: Report["warnings"]): string[] => [
+  ...new Set((warnings ?? []).map((w) => WARNING_TEXT[w.code] ?? GENERIC_WARNING)),
+];
+export const GROUPS: {
+  title: string;
+  ids: string[];
+  total?: { label: string; ids: string[] };
+}[] = [
+  {
+    title: "Information & persuasion",
+    ids: ["gi", "persuade", "persuade_permission"],
+  },
+  { title: "Questions & reflections", ids: ["question", "sr", "cr"] },
+  {
+    title: "MI-adherent",
+    ids: ["affirm", "seek_collab", "emphasize_autonomy"],
+    total: {
+      label: "Total MI-adherent",
+      ids: ["affirm", "seek_collab", "emphasize_autonomy"],
+    },
+  },
+  {
+    title: "MI non-adherent",
+    ids: ["confront"],
+    total: {
+      label: "Total MI non-adherent (Confront + Persuade)",
+      ids: ["confront", "persuade"],
+    },
+  },
+];
+
+const mmss = (ms: number) =>
+  `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, "0")}`;
+
+export function spanText(r: Report, n: number | null): string {
+  const s = r.header.coded_span;
+  if (s?.start_turn != null && s.end_turn != null)
+    return `Utterances ${s.start_turn + 1} to ${s.end_turn}`;
+  if (s?.start_ms != null && s.end_ms != null)
+    return `${mmss(s.start_ms)} to ${mmss(s.end_ms)}`;
+  return n === null
+    ? "Full conversation"
+    : `Full conversation (${n} utterances)`;
+}

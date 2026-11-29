@@ -1,7 +1,7 @@
-"""Voice relay (SP10 R4, D1, D4, D7, D8): `wss://<voice-host>/v1/voice/{interview_id}`.
+"""Voice relay: `wss://<voice-host>/v1/voice/{interview_id}`.
 
 The relay owns the persona prompt, the upstream session and the clock. Nothing from the scenario
-(prompt, hidden_info, rules) is ever sent to the client or logged. Protocol (PRD Architecture):
+(prompt, hidden_info, rules) is ever sent to the client or logged. Protocol:
 C->S `{type:auth, id_token}` first (else close 4401), binary PCM16 16 kHz, `{type:end}`;
 S->C `ready`, binary PCM16 24 kHz, `ai_speaking`, `interrupted`, `warn`, `time_up`, `error`.
 """
@@ -16,7 +16,24 @@ from typing import Any
 
 import anyio
 from fastapi import APIRouter, WebSocket
-from onolys_miti.voice import (
+from starlette.websockets import WebSocketDisconnect, WebSocketState
+
+from onolys_api import logs
+from onolys_api.constants import (
+    INTERVIEW_LIVE,
+    INTERVIEW_OPEN_STATES,
+    RELAY_AUTH_TIMEOUT_S,
+    RELAY_MAX_AUTH_FRAME_BYTES,
+    RELAY_MAX_REOPENS,
+    RELAY_MAX_TEXT_FRAME_BYTES,
+    RELAY_POLL_INTERVAL_S,
+    RELAY_REOPEN_BACKOFF_S,
+)
+from onolys_api.data import docs
+from onolys_api.data.models import InterviewDoc
+from onolys_api.data.store import NotFoundError
+from onolys_api.errors import ApiError
+from onolys_api.voice import (
     AudioOut,
     Closed,
     GoAway,
@@ -25,25 +42,13 @@ from onolys_miti.voice import (
     TurnComplete,
     VoiceProviderError,
     VoiceSession,
+    interviews,
 )
-from onolys_miti.voice.select import load_voice_config, select_voice
-from starlette.websockets import WebSocketDisconnect, WebSocketState
-
-from onolys_api import logs
-from onolys_api.errors import ApiError
-from onolys_api.jobs.interviews import settle_interview
-from onolys_api.repo.base import NotFoundError
-from onolys_api.repo.models import InterviewDoc
 from onolys_api.voice.clock import Clock, ConnectedTimer
-from onolys_api.voice.prompt import build_system_prompt
+from onolys_api.voice.interviews import settle_interview
+from onolys_api.voice.providers import build_system_prompt, load_voice_config, select_voice
 
 router = APIRouter()
-AUTH_TIMEOUT_S = 10.0
-MAX_REOPENS = 3  # consecutive upstream reopens without any content event (audio, turn, handle)
-REOPEN_BACKOFF_S = 0.25  # real-time wait before the 2nd, 3rd... consecutive fruitless reopen
-POLL_INTERVAL_S = 10.0  # live-state poll + checkpoint cadence: bounds free time after an End
-MAX_TEXT_FRAME_BYTES = 4096  # control frames are tiny `{type: ...}` objects
-MAX_AUTH_FRAME_BYTES = 16 * 1024  # the first frame, read before auth: a Firebase ID token + JSON
 CLOSE_POLICY, CLOSE_TOO_BIG = 1008, 1009
 CLOSE_UNAUTH, CLOSE_FORBIDDEN, CLOSE_NOT_FOUND, CLOSE_NOT_LIVE = 4401, 4403, 4404, 4409
 
@@ -71,7 +76,7 @@ class Relay:
         self.iid = iid
         st = ws.app.state
         self.settings = st.settings
-        self.repo = st.repo
+        self.db = st.db
         self.clock: Clock = st.voice_clock
         self._send_lock = asyncio.Lock()
         self.session: VoiceSession | None = None
@@ -111,9 +116,9 @@ class Relay:
 
     async def authenticate(self) -> str | None:
         try:
-            frame = await asyncio.wait_for(self.ws.receive(), AUTH_TIMEOUT_S)
+            frame = await asyncio.wait_for(self.ws.receive(), RELAY_AUTH_TIMEOUT_S)
             raw = frame.get("text")  # binary, a disconnect or anything else is not an auth frame
-            if raw is None or len(raw) > MAX_AUTH_FRAME_BYTES:  # unauthenticated: cap before parse
+            if raw is None or len(raw) > RELAY_MAX_AUTH_FRAME_BYTES:  # cap before parse
                 return None
             msg = json.loads(raw)
         except (TimeoutError, WebSocketDisconnect, RuntimeError, ValueError, KeyError):
@@ -152,7 +157,7 @@ class Relay:
             return
         self.uid = uid
         try:  # ownership first: a non-owner must not even cut the owner's socket
-            await _io(self.repo.get_interview, uid, self.iid)
+            await _io(docs.get_interview, self.db, uid, self.iid)
         except NotFoundError:
             await self.fail("interview_not_found", CLOSE_NOT_FOUND)  # same for foreign and missing
             return
@@ -181,11 +186,11 @@ class Relay:
     async def _serve(self, conn: Connection) -> None:
         settings = self.settings
         try:
-            doc = await _io(self.repo.get_interview, self.uid, self.iid)
+            doc = await _io(docs.get_interview, self.db, self.uid, self.iid)
         except NotFoundError:
             await self.fail("interview_not_found", CLOSE_NOT_FOUND)  # same for foreign and missing
             return
-        if doc.state not in ("created", "live"):
+        if doc.state not in INTERVIEW_OPEN_STATES:
             await self.fail("interview_not_live", CLOSE_NOT_LIVE)
             return
         sc_ok = doc.scenario_id in self.ws.app.state.scenarios
@@ -193,13 +198,13 @@ class Relay:
             await self.fail("interview_not_live", CLOSE_NOT_LIVE)
             return
 
-        resumed = doc.state == "live"
+        resumed = doc.state == INTERVIEW_LIVE
         start_window = settings.ai_max_seconds + settings.ai_reconnect_seconds
         if not resumed and (self.clock.wall() - doc.created_at).total_seconds() > start_window:
             # never went live and the picker has been open too long: refundable, not a live
             # interview (the sweep's ceiling would cut it off mid-call)
             await _io(
-                settle_interview, self.repo, settings, self.uid, self.iid, "abandoned",
+                settle_interview, self.db, settings, self.uid, self.iid, "abandoned",
                 self.clock.wall(),
             )  # fmt: skip
             await self.fail("interview_not_live", CLOSE_NOT_LIVE)
@@ -208,14 +213,14 @@ class Relay:
             gap = (self.clock.wall() - doc.disconnected_at).total_seconds()
             if gap > settings.ai_reconnect_seconds:  # too late: the interview ends as it was
                 await _io(
-                    settle_interview, self.repo, settings, self.uid, self.iid, "ended",
+                    settle_interview, self.db, settings, self.uid, self.iid, "ended",
                     self.clock.wall(),
                 )  # fmt: skip
                 await self.fail("interview_not_live", CLOSE_NOT_LIVE)
                 return
         if doc.connects >= settings.ai_max_connects:  # a reconnect loop: end it as it stands
             await _io(
-                settle_interview, self.repo, settings, self.uid, self.iid, "ended",
+                settle_interview, self.db, settings, self.uid, self.iid, "ended",
                 self.clock.wall(),
             )  # fmt: skip
             await self.fail("interview_not_live", CLOSE_NOT_LIVE)
@@ -242,7 +247,8 @@ class Relay:
         if not resumed:
             live_fields["live_at"] = self.clock.wall()  # the sweep's ceiling counts from here
         won = await _io(
-            self.repo.transition_interview, self.uid, self.iid, ("created", "live"), "live",
+            interviews.transition_interview, self.db, self.uid, self.iid,
+            INTERVIEW_OPEN_STATES, INTERVIEW_LIVE,
             live_fields,
         )  # fmt: skip
         if won is None:
@@ -316,7 +322,7 @@ class Relay:
     # ---- state ----
 
     async def _checkpoint(self, timer: ConnectedTimer, *, disconnected: bool) -> bool:
-        """Persist progress. One lease-guarded write (A19): only the connection that holds the
+        """Persist progress. One lease-guarded write: only the connection that holds the
         interview's `conn_id` may write, so a stale or superseded connection (here or on another
         instance) can never overwrite the new owner's duration, handle or `disconnected_at`.
         False when the lease is gone (or the interview is) and nothing was written."""
@@ -329,19 +335,16 @@ class Relay:
         }
         try:
             return await _io(
-                self.repo.update_interview_if_conn, self.uid, self.iid, self.conn_id, fields
+                interviews.update_interview_if_conn, self.db, self.uid, self.iid,
+                self.conn_id, fields
             )
         except NotFoundError:
             return False
 
     async def _finish(self, duration_s: float) -> None:
         await _io(
-            self.repo.update_interview, self.uid, self.iid,
-            {"duration_s": duration_s, "seen_at": self.clock.wall()},
-        )  # fmt: skip
-        await _io(
-            settle_interview, self.repo, self.settings, self.uid, self.iid, "ended",
-            self.clock.wall(),
+            settle_interview, self.db, self.settings, self.uid, self.iid, "ended",
+            self.clock.wall(), duration_s, self.conn_id or None,
         )  # fmt: skip
 
     # ---- upstream ----
@@ -387,7 +390,7 @@ class Relay:
             text = msg.get("text")
             if text is None:
                 continue
-            if len(text) > MAX_TEXT_FRAME_BYTES:
+            if len(text) > RELAY_MAX_TEXT_FRAME_BYTES:
                 await self.fail("frame_too_large", CLOSE_TOO_BIG)
                 return "frame_too_large"
             try:
@@ -438,12 +441,12 @@ class Relay:
             if not reopen:
                 return None
             fruitless += 1
-            if fruitless > MAX_REOPENS:
+            if fruitless > RELAY_MAX_REOPENS:
                 raise _Fatal("upstream_unavailable")
             await self._close_upstream()
             await self._set_speaking(False)
             if fruitless > 1:  # a session that dies right after open: do not hot-loop
-                await asyncio.sleep(REOPEN_BACKOFF_S * (fruitless - 1))
+                await asyncio.sleep(RELAY_REOPEN_BACKOFF_S * (fruitless - 1))
             try:
                 await self._open_upstream(doc)
             except VoiceProviderError:
@@ -452,17 +455,25 @@ class Relay:
     # ---- clock ----
 
     async def _run_poll(self, timer: ConnectedTimer) -> None:
-        """Every POLL_INTERVAL_S: stop if the interview left `live` (End, abandon, sweep) or another
+        """Every poll interval: stop if the interview left `live` (End, abandon, sweep) or another
         connection took the lease; else checkpoint, so the stored duration is never far stale."""
         while True:
-            await self.clock.sleep(POLL_INTERVAL_S)
+            await self.clock.sleep(RELAY_POLL_INTERVAL_S)
             try:
-                doc = await _io(self.repo.get_interview, self.uid, self.iid)
+                doc = await _io(docs.get_interview, self.db, self.uid, self.iid)
             except NotFoundError:
                 raise _Fatal("not_live") from None
-            if doc.state != "live" or doc.conn_id != self.conn_id:
+            if doc.state != INTERVIEW_LIVE or doc.conn_id != self.conn_id:
                 raise _Fatal("not_live")
-            if not await self._checkpoint(timer, disconnected=False):
+            checkpoint = asyncio.create_task(self._checkpoint(timer, disconnected=False))
+            try:
+                current = await asyncio.shield(checkpoint)
+            except asyncio.CancelledError:
+                # The database thread keeps running after its awaiter is cancelled. Drain it
+                # before the caller writes its final disconnect checkpoint or settlement.
+                await asyncio.gather(checkpoint, return_exceptions=True)
+                raise
+            if not current:
                 raise _Fatal("not_live")
 
     async def _run_timer(self, timer: ConnectedTimer) -> str:

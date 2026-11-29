@@ -1,13 +1,10 @@
-/** Upload progress, cancel, "Retry upload" and "Resume upload" on the session page (PRD R3, D4). */
-import { Button, Input } from "@onolys/ui";
+/** Upload progress, cancel, "Retry upload" and "Resume upload" on the session page. */
+import { Button, Input, NOTE, Field, ErrorNote, Notice } from "@onolys/common";
 import { useMutation } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 import { describeError } from "../../api/errors";
 import type { SessionStatusDoc } from "../../api/statusListener";
-import { useApiClient } from "../../auth/useApiClient";
-import { NOTE } from "../../components/classes";
-import { Field } from "../../components/Field";
-import { ErrorNote, Notice } from "../../components/Notice";
+import { useApiClient } from "../../api/useApiClient";
 import { ErrorCard } from "../session/ErrorCard";
 import { FileNotices } from "./FileNotices";
 import { prepareUpload } from "./startUpload";
@@ -67,7 +64,7 @@ function ResumeUpload({ sessionId }: { sessionId: string }) {
 }
 
 /**
- * `onFraction` reports this tab's real byte fraction (0-1) for the overall progress bar (05-processing-screen D4),
+ * `onFraction` reports this tab's real byte fraction (0-1) for the overall progress bar,
  * or null when there is no counter (a reload, no job). This component draws no overall bar itself.
  */
 export function UploadSlot({

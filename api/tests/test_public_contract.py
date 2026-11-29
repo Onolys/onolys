@@ -1,15 +1,15 @@
-"""SP04 T15: the public contract (AC11, AC17): docs endpoints, path rules, error models,
+"""The public contract: docs endpoints, path rules, error models,
 rating issue details, committed contract files."""
 
 import json
 import re
 from pathlib import Path
 
+import gen_contracts
 import jsonschema
 import pytest
-from audio_helpers import A
+from helpers.audio import alice_headers
 
-from onolys_api import contracts, openapi
 from onolys_api.errors import ErrorResponse
 
 pytestmark = pytest.mark.unit
@@ -17,9 +17,9 @@ ROOT = Path(__file__).resolve().parents[2]
 ALLOWED_PATH_PARAMS = {"id", "run_id", "report_id", "version"}
 
 
-@pytest.fixture(scope="module")
-def doc() -> dict:
-    return json.loads(openapi.render())
+@pytest.fixture
+def doc(firestore_client) -> dict:
+    return json.loads(gen_contracts.render())
 
 
 def _ops(doc):
@@ -47,8 +47,8 @@ async def test_docs_page_references_no_other_host(client):
     assert "/v1/openapi.json" in html and "cdn" not in html.lower()
 
 
-def test_openapi_is_the_committed_file(doc):
-    assert (ROOT / "api/openapi.json").read_text() == openapi.render()
+def test_openapi_is_the_committed_file(doc, firestore_client):
+    assert (ROOT / "api/openapi.json").read_text() == gen_contracts.render()
 
 
 def test_forbidden_paths_absent_and_path_params_named(doc):
@@ -110,14 +110,14 @@ def test_quickstart_in_openapi_description(doc):
 
 
 async def test_rating_invalid_details_carry_field_paths(client):
-    sid = (await client.post("/v1/sessions", json={}, headers=A)).json()["session"]["id"]
+    sid = (await client.post("/v1/sessions", json={}, headers=alice_headers())).json()["session"]["id"]
     card = {
         "change_goal": "x",
         "globals": {"cct": {"score": 3, "reason": "y" * 1001}},
         "extra_key": 1,
     }
     r = await client.put(
-        f"/v1/sessions/{sid}/rating", json={"final": True, "card": card}, headers=A
+        f"/v1/sessions/{sid}/rating", json={"final": True, "card": card}, headers=alice_headers()
     )
     assert r.status_code == 422
     body = r.json()
@@ -132,7 +132,7 @@ async def test_rating_invalid_details_carry_field_paths(client):
     assert "y" * 10 not in json.dumps(body)  # never card text
     # draft autosave too
     r = await client.put(
-        f"/v1/sessions/{sid}/rating", json={"final": False, "card": card}, headers=A
+        f"/v1/sessions/{sid}/rating", json={"final": False, "card": card}, headers=alice_headers()
     )
     assert r.status_code == 422
     assert r.json()["details"][0]["field"] == "extra_key"
@@ -149,10 +149,10 @@ def test_error_schema_matches_model():
 
 
 def test_contract_files_committed_and_current():
-    for name, text in contracts.render_all().items():
+    for name, text in gen_contracts.render_all().items():
         assert (ROOT / "docs/contracts/public" / name).read_text() == text, name
     assert {"session-detail", "create-session-request", "report-view"} <= {
-        n.removesuffix(".schema.json") for n in contracts.render_all()
+        n.removesuffix(".schema.json") for n in gen_contracts.render_all()
     }
 
 

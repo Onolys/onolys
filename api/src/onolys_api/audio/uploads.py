@@ -1,0 +1,122 @@
+"""Signed recording uploads, staged validation and original recording reads."""
+
+from datetime import UTC, datetime, timedelta
+from uuid import uuid4
+
+from onolys_api.audio.rules import CANONICAL_TYPES, MAX_UPLOAD_BYTES, resolve_format
+from onolys_api.constants import (
+    READ_URL_TTL_S,
+    SESSION_UPLOAD_INCOMPLETE,
+    SESSION_UPLOADING,
+    SESSION_VALIDATING,
+)
+from onolys_api.data import docs as data_docs
+from onolys_api.data import paths
+from onolys_api.data.blobs import BlobNotFoundError, BlobStore, SignedUpload
+from onolys_api.data.paths import original_key, staging_key
+from onolys_api.data.store import Db, NotFoundError
+from onolys_api.errors import ApiError
+from onolys_api.sessions import lifecycle as sessions_lifecycle
+from onolys_api.sessions.lifecycle import owned_open
+from onolys_api.sessions.state import invalid_state, transition_plan
+from onolys_api.tasks.queue import TaskPayload, TaskQueue
+from onolys_api.voice import interviews as voice_interviews
+
+
+def request_upload(
+    db: Db, blobs: BlobStore, uid: str, id: str, content_type: str,
+    filename_ext: str, size_bytes: int,
+) -> tuple[SignedUpload, str]:
+    fmt = resolve_format(content_type, filename_ext)
+    if fmt is None:
+        raise ApiError.of(422, "unsupported_audio", "The audio type is not supported.")
+    if size_bytes > MAX_UPLOAD_BYTES:
+        raise ApiError.of(422, "audio_too_large", "The audio file is larger than 300 MB.")
+    owned_open(db, uid, id)
+    upload_id = uuid4().hex
+    canonical = CANONICAL_TYPES[fmt]
+    # ONE transaction: the move to `uploading` and the new `upload` commit together, so a
+    # concurrent `complete` either validated the old upload first (this is then a 409) or sees the
+    # new one and refuses. 409 invalid_state unless created|uploading|upload_incomplete.
+    sessions_lifecycle.transition_session(db,
+        uid, id,
+        transition_plan(
+            to=SESSION_UPLOADING,
+            extra_fields={
+                "upload": {
+                    "upload_id": upload_id,
+                    "format": fmt,
+                    "content_type": canonical,
+                    "size_bytes": size_bytes,
+                }
+            },
+        ),
+    )  # fmt: skip
+    # a fresh URL replaces every earlier one: also sweeps strays a stale signed URL wrote
+    blobs.delete_prefix(paths.upload_prefix(uid, id))
+    signed = blobs.signed_upload(staging_key(uid, id, upload_id), canonical, MAX_UPLOAD_BYTES)
+    return signed, upload_id
+
+
+def complete_upload(
+    db: Db, blobs: BlobStore, queue: TaskQueue | None, uid: str, id: str,
+    request_id: str | None = None,
+) -> None:
+    try:
+        session = owned_open(db, uid, id)
+    except NotFoundError:
+        # a signed PUT that landed after a DELETE staged a blob nothing else would sweep
+        # (the bucket lifecycle rule is the backstop); `uid` scopes this to the caller
+        blobs.delete_prefix(paths.upload_prefix(uid, id))
+        raise
+    if (
+        session.state not in (SESSION_UPLOADING, SESSION_UPLOAD_INCOMPLETE, SESSION_VALIDATING)
+        or session.upload is None
+    ):
+        raise invalid_state()
+    if not blobs.exists(staging_key(uid, id, session.upload.upload_id)):
+        raise ApiError.of(409, "invalid_state", "No uploaded audio was found for this session.")
+    if queue is None:
+        raise ApiError.of(503, "upstream_unavailable", "Service temporarily unavailable.")
+    if session.state in (SESSION_UPLOADING, SESSION_UPLOAD_INCOMPLETE):
+        checked = session.upload.upload_id
+
+        def still_that_upload(current) -> None:
+            if current.upload is None or current.upload.upload_id != checked:
+                raise invalid_state()  # a new upload replaced the one we checked
+
+        sessions_lifecycle.transition_session(db,
+            uid, id,
+            transition_plan(to=SESSION_VALIDATING, step="validate", guard=still_that_upload),
+        )
+    try:
+        queue.enqueue(
+            TaskPayload(
+                kind="validate",
+                uid=uid,
+                sid=id,
+                request_id=request_id,
+            )
+        )  # name-deduplicated: a repeated `complete` is harmless
+    except Exception:
+        # state stays `validating`, so the client can simply call `complete` again
+        raise ApiError.of(503, "upstream_unavailable", "Service temporarily unavailable.") from None
+    if (
+        session.interview_id
+    ):  # the interview's audio is in: `ended` -> `uploaded` (once, idempotent)
+        voice_interviews.transition_interview(db, uid, session.interview_id, ("ended",), "uploaded")
+
+
+def get_audio(db: Db, blobs: BlobStore, uid: str, id: str) -> tuple[str, datetime]:
+    owned_open(db, uid, id)
+    recording = next((r for r in data_docs.list_recordings(db, uid, id) if r.format), None)
+    if recording is None or recording.format not in CANONICAL_TYPES:
+        raise NotFoundError()
+    key = original_key(uid, id, recording.format)
+    if not blobs.exists(key):
+        raise NotFoundError()
+    try:
+        url = blobs.signed_read_url(key, READ_URL_TTL_S)
+    except BlobNotFoundError:
+        raise NotFoundError() from None
+    return url, datetime.now(UTC) + timedelta(seconds=READ_URL_TTL_S)

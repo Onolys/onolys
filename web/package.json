@@ -7,20 +7,23 @@
     "node": ">=22"
   },
   "scripts": {
-    "dev:mock": "vite --mode mock",
+    "copy:theme-init": "node -e \"require('node:fs').copyFileSync(require.resolve('@onolys/common/theme-init.js'),'public/theme-init.js')\"",
+    "predev:local": "npm run copy:theme-init",
+    "predev:live": "npm run copy:theme-init",
+    "prebuild": "npm run copy:theme-init",
+    "dev:local": "vite --mode stack",
     "dev:live": "vite --mode live",
     "build": "tsc --noEmit -p . && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit -p .",
     "lint": "eslint .",
-    "test": "vitest run",
-    "test:flaky": "FLAKY=1 vitest run --passWithNoTests",
-    "gen:api": "openapi-typescript ../api/openapi.json -o src/api/schema.d.ts --default-non-nullable false && json2ts -i ../engines/miti/src/onolys_miti/data/report.schema.json -o src/api/report.d.ts --additionalProperties=false",
+    "test": "firebase emulators:exec --only auth,firestore --config ../firebase/firebase.json --project demo-onolys 'vitest run'",
+    "gen:api": "openapi-typescript ../api/openapi.json -o src/api/schema.d.ts --default-non-nullable false && json2ts -i ../engine/src/onolys_engine/evaluations/miti/schemas/report.schema.json -o src/api/report.d.ts --additionalProperties=false",
     "check:api": "npm run gen:api && git diff --exit-code -- src/api/schema.d.ts src/api/report.d.ts",
-    "e2e": "playwright test -c e2e_review/playwright.config.cjs"
+    "e2e": "playwright test -c tests/e2e/playwright.config.cjs"
   },
   "dependencies": {
-    "@onolys/ui": "git+https://github.com/Onolys/onolys-ui.git#v0.3.0",
+    "@onolys/common": "git+https://github.com/Onolys/onolys-common.git#v0.4.2",
     "@tailwindcss/vite": "4.3.5",
     "@tanstack/react-query": "5.108.1",
     "firebase": "13.4.0",
@@ -35,8 +38,6 @@
     "@axe-core/playwright": "4.14.0",
     "@eslint/js": "9.39.5",
     "@playwright/test": "1.65.1",
-    "@stryker-mutator/core": "10.1.1",
-    "@stryker-mutator/vitest-runner": "10.1.1",
     "@testing-library/dom": "10.4.2",
     "@testing-library/jest-dom": "8.0.0",
     "@testing-library/react": "16.3.3",
@@ -51,7 +52,6 @@
     "eslint": "9.39.5",
     "eslint-plugin-jsx-a11y": "6.10.2",
     "eslint-plugin-react-hooks": "7.1.1",
-    "fast-check": "4.10.3",
     "globals": "17.14.0",
     "jsdom": "31.0.1",
     "json-schema-to-typescript": "16.0.0",
@@ -62,20 +62,12 @@
     "vite": "8.3.8",
     "vitest": "5.1.1"
   },
-  "msw": {
-    "workerDirectory": [
-      "public"
-    ]
-  },
   "overrides": {
     "openapi-typescript": {
       "typescript": "$typescript"
     },
     "@firebase/firestore": {
       "@grpc/grpc-js": "1.13.7"
-    },
-    "@stryker-mutator/core": {
-      "minimatch": "11.0.9"
     },
     "typed-rest-client": {
       "qs": "6.16.2"

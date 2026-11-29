@@ -5,7 +5,7 @@ import globals from "globals";
 import tseslint from "typescript-eslint";
 
 export default tseslint.config(
-  { ignores: ["dist", "coverage", "node_modules", "public/mockServiceWorker.js", "src/api/schema.d.ts", "src/api/report.d.ts"] },
+  { ignores: ["dist", "coverage", "node_modules", "src/api/schema.d.ts", "src/api/report.d.ts"] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   jsxA11y.flatConfigs.recommended,
@@ -13,18 +13,18 @@ export default tseslint.config(
   {
     languageOptions: { globals: { ...globals.browser, ...globals.node } },
     rules: {
-      // PRD R8: no raw HTML injection; report text is rendered as text nodes only.
+      // No raw HTML injection; report text is rendered as text nodes only.
       "no-restricted-syntax": [
         "error",
         {
           selector: "JSXAttribute[name.name='dangerouslySetInnerHTML']",
-          message: "dangerouslySetInnerHTML is banned (R8). Render text as React children.",
+          message: "dangerouslySetInnerHTML is banned. Render text as React children.",
         },
       ],
     },
   },  {
     // Playwright e2e specs are CommonJS (.cjs) run by node.
-    files: ["e2e_review/**/*.cjs"],
+    files: ["tests/e2e/**/*.cjs"],
     languageOptions: { sourceType: "commonjs", globals: globals.node },
     rules: { "@typescript-eslint/no-require-imports": "off" },
   },

@@ -1,4 +1,5 @@
 import pytest
+from helpers.auth import emulator_token
 
 pytestmark = pytest.mark.unit
 
@@ -36,21 +37,21 @@ async def test_cors_allows_the_client_version_header(client):
     assert "x-client-version" in r.headers["access-control-allow-headers"].lower()
 
 
-def test_combined_has_queue_api_does_not(settings):
-    from dataclasses import replace
+def test_combined_has_queue_api_does_not(settings, db_factory, blobs):
 
     from onolys_api.app import create_app
 
-    assert create_app(settings).state.queue is not None
-    assert not hasattr(create_app(replace(settings, service_mode="api")).state, "queue")
+    assert create_app(settings, db=db_factory(blobs), blobs=blobs).state.queue is not None
+    assert not hasattr(create_app(settings.model_copy(update={'service_mode': "api"}), db=db_factory(blobs), blobs=blobs).state, "queue")
 
 
-H = {"Authorization": "Bearer test:u-hardening"}
+def auth_headers():
+    return {"Authorization": "Bearer " + emulator_token('u-hardening')}
 
 
 async def test_api_responses_are_no_store_except_public_ones(client):
-    """A12: PHI-bearing /v1 responses (and their errors) must never be cached."""
-    for path, headers in (("/v1/sessions", H), ("/v1/sessions", {}), ("/v1/nope", H)):
+    """PHI-bearing /v1 responses (and their errors) must never be cached."""
+    for path, headers in (("/v1/sessions", auth_headers()), ("/v1/sessions", {}), ("/v1/nope", auth_headers())):
         r = await client.get(path, headers=headers)
         assert "no-store" in r.headers["cache-control"], (path, r.status_code)
     assert "no-store" not in (await client.get("/v1/healthz")).headers.get("cache-control", "")
@@ -58,10 +59,10 @@ async def test_api_responses_are_no_store_except_public_ones(client):
 
 
 async def test_oversized_json_body_is_413(client):
-    """A13: JSON bodies are small (uploads use signed URLs); reject big ones before parsing."""
+    """JSON bodies are small (uploads use signed URLs); reject big ones before parsing."""
     big = b'{"title": "' + b"x" * (2 * 1024 * 1024) + b'"}'
     r = await client.post(
-        "/v1/sessions", content=big, headers={**H, "Content-Type": "application/json"}
+        "/v1/sessions", content=big, headers={**auth_headers(), "Content-Type": "application/json"}
     )
     assert r.status_code == 413
     body = r.json()
@@ -73,13 +74,13 @@ async def test_oversized_json_body_is_413(client):
             yield b"x" * (512 * 1024)
 
     r = await client.post(
-        "/v1/sessions", content=chunks(), headers={**H, "Content-Type": "application/json"}
+        "/v1/sessions", content=chunks(), headers={**auth_headers(), "Content-Type": "application/json"}
     )
     assert r.status_code == 413
 
 
 async def test_normal_json_body_still_accepted(client):
-    r = await client.post("/v1/sessions", json={"title": "ok"}, headers=H)
+    r = await client.post("/v1/sessions", json={"title": "ok"}, headers=auth_headers())
     assert r.status_code == 202
 
 
@@ -91,22 +92,20 @@ UPLOAD_PREFLIGHT = {
 
 
 async def test_local_cors_allows_the_fake_blob_upload_headers(client):
-    """E22: local Mode B PUTs the audio to the fake blob route with the signed upload headers."""
+    """Local Mode B PUTs the audio to the fake blob route with the signed upload headers."""
     r = await client.options("/v1/_fake_blob/k", headers=UPLOAD_PREFLIGHT)
     assert r.status_code == 200
 
 
-async def test_deployed_cors_does_not_allow_the_upload_headers(settings, blobs):
+async def test_deployed_cors_does_not_allow_the_upload_headers(settings, blobs, *, db_factory):
     """The extra header is dev-only: GCS answers its own preflight; the API never needs it."""
-    from dataclasses import replace
 
     import httpx
 
     from onolys_api.app import create_app
-    from onolys_api.repo.fake import FakeRepo
 
-    s = replace(settings, env="staging", auth_mode="firebase", uid_hmac_key="k", auth_project="p")
-    app = create_app(s, repo=FakeRepo(blobs), blobs=blobs)
+    s = settings.model_copy(update={'env': "staging", 'uid_hmac_key': "k", 'auth_project': "p"})
+    app = create_app(s, db=db_factory(blobs), blobs=blobs)
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c:
         r = await c.options("/v1/healthz", headers=UPLOAD_PREFLIGHT)
     assert r.status_code == 400

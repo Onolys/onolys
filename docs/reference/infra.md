@@ -74,7 +74,6 @@ Set by Terraform (`infra/modules/environment/services.tf`). Base service values 
 | `CORS_ORIGINS` | yes | no | staging `https://onolys-staging-app.web.app,http://localhost:5173`; prod `https://app.onolys.com` |
 | `UID_HMAC_KEY` | yes | yes | secret ref `uid-hmac-key-{env}` (keys the `uid_hash` log field) |
 | `APP_BASE_URL` | yes | when activated | staging `https://onolys-staging-app.web.app`, prod `https://app.onolys.com` (module var `app_base_url`; `deploy-staging.yml` re-sets it on the api). The worker receives it only when `resend_secret_wired[env]` is true. Optional for `Settings`: when unset the service starts and `POST /v1/auth/email/verification` answers 503 `email_unavailable` (password reset stays 202 and logs `outcome=unconfigured`). When set it must be an HTTPS origin on a known app host or startup fails. The PR preview does not set it, so verification answers 503 and reset retains its generic 202 |
-| `CLIENT_IP_TRUSTED_HOPS` | no | no | integer >= 0, default `1`. Number of proxy entries to skip from the right of `X-Forwarded-For` when picking the client IP for the password-reset per-IP cap (`parts[-(hops+1)]`, clamped to the leftmost; non-IP values fall back to the `unknown` bucket). See "Client IP and `X-Forwarded-For`" below |
 | `EMAIL_FROM` | yes | when activated | `Onolys <no-reply@onolys.com>` (module var `email_from`; also in `deploy-staging.yml`) |
 | `RESEND_API_KEY` | when activated | when activated | secret ref `resend-api-key-{env}`, only when root map var `resend_secret_wired[env]` is true (default false for both; a revision fails if the secret has no version). Without it verification answers 503 `email_unavailable`; reset still returns generic 202 and its delivery logs `outcome=unconfigured` |
 | `GEMINI_API_KEY` (evaluation LLM) and `ANTHROPIC_API_KEY` (only for the `claude` preset) | no | yes | secret refs `gemini-api-key-{env}` and `anthropic-api-key-{env}` (one ref per `llm_secrets` / `stt_secrets` entry, always the env's own secret; staging and prod use separate provider keys) |
@@ -84,14 +83,6 @@ Set by Terraform (`infra/modules/environment/services.tf`). Base service values 
 There are no STT env vars. No model id appears in infra.
 
 The two cap vars are integers >= 0 (0 disables that kind). There are no monthly caps: one daily limit per flow (evaluation, AI interview). The old single daily-run-cap var and the `EVAL_CAP_MONTH` / `AI_CAP_MONTH` vars were removed; a leftover value on a service is ignored. `MAX_ACTIVE_RUNS` (concurrent evaluation runs per user) defaults to `1`: one run at a time; `users/{uid}.max_active_runs` overrides per user.
-
-## Client IP and `X-Forwarded-For`
-
-Each Google front end appends the address it saw to whatever `X-Forwarded-For` the caller sent, so entries on the left are client-controlled and entries on the right are ours. The reset endpoint's per-IP cap (20/h) takes entry `parts[-(CLIENT_IP_TRUSTED_HOPS+1)]`.
-
-- Default `1` is chosen for the Firebase Hosting `/v1/**` rewrite (the path the web uses). Third-party reports (not Google documentation) show that path arriving as `client, hosting-hop`, so one hop from the right is the client and any prefix the caller injects sits to its left and is ignored.
-- Direct calls to the api's `run.app` URL (ingress is `ALL`) arrive as `<caller-supplied>, client`. With the default, such a caller can choose the bucket by sending a second entry, so the per-IP cap can be evaded on that path (set `0` to protect the direct path instead, at the cost of putting every Hosting user in one shared bucket). Per-email caps (1/min, 5/h) still apply either way.
-- Not verified against live traffic. Before relying on it, check on staging: send one reset request through the Hosting URL and one directly to `run.app` with a forged `X-Forwarded-For`, and compare the chain lengths and the entry that lands in the bucket. Adjust `CLIENT_IP_TRUSTED_HOPS` if the Hosting chain length differs.
 
 ## Per-user limits (Firebase console)
 
@@ -218,7 +209,7 @@ The eval workflow independently builds the worker from `api/Dockerfile` into the
 
 Within one eval release, the worker deploys first, then the backend; the site and `firestore:eval` rules/indexes use the same admitted SHA. Both runtime `GIT_SHA` values and all image build provenance use that SHA, replacing Terraform bootstrap values. The eval lock remains held through Hosting, rules and smoke checks. During the first transition, wait for or cancel runs using the old coupled definitions before dispatching either new release: a changed workflow cannot retroactively lock a historical run. Deployment remains sequential, so active eval runs can still fail strict code/configuration drift checks while revisions change. If a release fails between services, correct the failure and re-run or dispatch **deploy-eval** again on current CI-green `main` to restore the pair. The drift guard remains enabled.
 
-Eval releases require the existing SP03 infrastructure to have been provisioned. If the dedicated services are absent, an infrastructure owner must follow [eval infrastructure activation](#eval-infrastructure-activation): create/import secret shells, seed enabled versions, then review and manually apply the full existing Terraform configuration, including eval runtime/deployer IAM. Confirm the dedicated services are healthy before dispatching eval. This is separate from splitting the release workflows; CI does not apply Terraform, and an existing legacy backend alone does not provision the dedicated eval worker/backend pair.
+Eval releases require the existing eval infrastructure to have been provisioned. If the dedicated services are absent, an infrastructure owner must follow [eval infrastructure activation](#eval-infrastructure-activation): create/import secret shells, seed enabled versions, then review and manually apply the full existing Terraform configuration, including eval runtime/deployer IAM. Confirm the dedicated services are healthy before dispatching eval. This is separate from splitting the release workflows; CI does not apply Terraform, and an existing legacy backend alone does not provision the dedicated eval worker/backend pair.
 
 The eval backend's `api-eval` service account starts and polls Speech-to-Text operations for dataset audio. It receives `roles/speech.client` only when the eval backend is enabled in `env=eval`; staging/prod API grants remain unchanged. The existing worker Speech grants remain in place.
 
@@ -240,7 +231,7 @@ Seed secret values outside state (values never printed, never in tfvars):
 
 ```bash
 set -a; . ~/.config/onolys/keys.env; set +a
-python3 infra/scripts/seed-secrets.py --env staging     # also: --env prod
+uv run infra/scripts/seed-secrets.py --env staging     # also: --env prod
 ```
 
 It creates `uid-hmac-key-{env}` (random, only if missing) and writes the key for each `--map ENVVAR=base-id` (default `GEMINI_API_KEY=gemini-api-key` and `ANTHROPIC_API_KEY=anthropic-api-key`; a key whose variable is unset keeps its existing version) into `<base-id>-{env}`, so `--env staging` and `--env prod` fill different secrets from the key in your shell. Re-running is a no-op unless a value changed.
@@ -249,7 +240,7 @@ It creates `uid-hmac-key-{env}` (random, only if missing) and writes the key for
 
 > Historical: the staging/eval modules this section targets were removed from the legacy root; new staging/eval are managed by `infra/isolated-environment/`.
 
-Cloud Run cannot start revisions whose `latest` secret references have no enabled version. Provision the existing SP03 configuration in this order, using the operator's existing backend, credentials and ignored tfvars; review each saved plan before applying it:
+Cloud Run cannot start revisions whose `latest` secret references have no enabled version. Provision the existing eval configuration in this order, using the operator's existing backend, credentials and ignored tfvars; review each saved plan before applying it:
 
 1. From `infra/`, create a targeted secret-shell plan, inspect it and apply only that reviewed plan. The resource names are existing configuration, not new infrastructure code:
 
@@ -263,9 +254,9 @@ Cloud Run cannot start revisions whose `latest` secret references have no enable
    terraform apply eval-secret-shells.tfplan
    ```
 
-   The one-time allowlist import was removed because its source secret in `onolys` was deleted; the plan creates a fresh `eval-allowed-emails-eval` shell. Seed the allowlist value separately (see seed-secrets `--allowlist`); isolated eval lives in `onolys-eval`.
+   The one-time allowlist import was removed because its source secret in `onolys` was deleted; the plan creates a fresh `eval-allowed-emails-eval` shell. Seed the allowlist value separately (see "Eval access": console or `gcloud secrets versions add`); isolated eval lives in `onolys-eval`.
 
-2. From the repository root, securely load the configured eval provider keys into the environment, then run `python3 infra/scripts/seed-secrets.py --env eval`. The helper generates the eval UID HMAC value when missing and seeds the default Gemini/Anthropic mappings. Supply repeated `--map ENVVAR=base-id` flags instead when the operator's `eval_llm_secrets` or `stt_secrets` has additional or different configured keys (the flags replace the default map). Verify enabled version metadata for all referenced secrets, including the existing allowlist. Do not put secret values in command arguments, tfvars, plans or git.
+2. `seed-secrets.py` supports only `--env prod|staging`, so add eval secret versions directly: for each of `uid-hmac-key-eval` (random value) and the configured provider-key secrets, run `gcloud secrets versions add <secret-id> --project onolys-eval --data-file=-` with the value on stdin (never as an argument). Verify enabled version metadata for all referenced secrets, including the allowlist. Do not put secret values in command arguments, tfvars, plans or git.
 
 3. From `infra/`, review a full saved plan before applying it. It provisions the dedicated eval Cloud Run worker/backend, database, queue, bucket and service-account/IAM bindings. Preserve currently deployed app SHAs and operator variables as described above, and inspect any staging/production drift before approving. After healthy dedicated services and their IAM are verified, dispatch `deploy-eval` on current CI-green `main`.
 
@@ -286,7 +277,7 @@ Defaults remain `resend_secret_wired={staging=false,prod=false}`. The API has it
    terraform apply staging-resend-shell.tfplan
    ```
 
-2. The owner verifies the Resend sending domain, creates a sending-only key, and adds an enabled version of `resend-api-key-staging` in Secret Manager. The seed helper can alternatively read the key from the environment with `python3 infra/scripts/seed-secrets.py --env staging --map RESEND_API_KEY=resend-api-key` (run from the repo root; supply the environment securely, never put the value in a command, tfvars, or a plan). Confirm version metadata only before proceeding. An empty shell cannot start a Cloud Run revision that references it.
+2. The owner verifies the Resend sending domain, creates a sending-only key, and adds an enabled version of `resend-api-key-staging` in Secret Manager. The seed helper can alternatively read the key from the environment with `uv run infra/scripts/seed-secrets.py --env staging --map RESEND_API_KEY=resend-api-key` (run from the repo root; supply the environment securely, never put the value in a command, tfvars, or a plan). Confirm version metadata only before proceeding. An empty shell cannot start a Cloud Run revision that references it.
 
 > Legacy root note: it is prod only now, so its `resend_secret_wired` and `git_sha` accept only the `prod` key (`{ prod = false }`); a leftover `staging` key in `infra/terraform.tfvars` fails validation (remove it). Staging's equivalent lives in `infra/isolated-environment/`. The `staging` examples in this historical block no longer apply to the legacy root.
 
@@ -329,8 +320,8 @@ cd infra && terraform init
 # (a) create only the empty per-env secrets; services still use the old secret
 terraform apply -target='module.staging.google_secret_manager_secret.provider' -target='module.prod.google_secret_manager_secret.provider'
 # (b) seed values: staging key, then a DIFFERENT prod key
-cd .. && ANTHROPIC_API_KEY=<staging key> python3 infra/scripts/seed-secrets.py --env staging
-ANTHROPIC_API_KEY=<prod key> python3 infra/scripts/seed-secrets.py --env prod
+cd .. && ANTHROPIC_API_KEY=<staging key> uv run infra/scripts/seed-secrets.py --env staging
+ANTHROPIC_API_KEY=<prod key> uv run infra/scripts/seed-secrets.py --env prod
 # (c) full apply: moves accessor grants and the worker env refs to the per-env secrets, forgets the old secret
 cd infra && terraform plan && terraform apply
 ```
@@ -339,7 +330,7 @@ Then dispatch `deploy-staging` / `deploy-prod` (or just confirm the new worker r
 
 ## Deploy workflow guard (fork safety)
 
-`deploy-staging.yml` runs after CI via `workflow_run`. That trigger's `branches: [main]` filter matches the head branch name, so a fork PR from a branch named `main` would match, and the deploy job would check out fork code with WIF access. The `build` job therefore requires `workflow_run.event == 'push'`, `head_repository.full_name == github.repository` and `head_branch == 'main'`; every other job `needs` it. `scripts/ci/test_workflow_run_guard.py` (run in CI) enforces this for any `workflow_run` workflow and bans `pull_request_target`. The WIF `attribute_condition` in `infra/deployer.tf` only checks the repository; tightening it to a ref is a separate owner apply.
+`deploy-staging.yml` runs after CI via `workflow_run`. That trigger's `branches: [main]` filter matches the head branch name, so a fork PR from a branch named `main` would match, and the deploy job would check out fork code with WIF access. The `build` job therefore requires `workflow_run.event == 'push'`, `head_repository.full_name == github.repository` and `head_branch == 'main'`; every other job `needs` it. The WIF `attribute_condition` in `infra/deployer.tf` only checks the repository; tightening it to a ref is a separate owner apply.
 
 ## Eval access
 
@@ -347,10 +338,10 @@ The eval backend allowlist is a comma-separated list of emails in Secret Manager
 
 Edit in the console: Secret Manager, open `eval-allowed-emails-{env}`, **+ New version**, paste the FULL list (it replaces the old one), Add. A running revision keeps the old value, so deploy a new revision (Cloud Run, **Edit & deploy new revision**, **Deploy**).
 
-Edit with the script (value never printed):
+Edit from the CLI (value from stdin, never printed or in argv):
 
 ```bash
-EVAL_ALLOWED_EMAILS="a@x.com,b@y.com" python3 infra/scripts/seed-secrets.py --env eval --allowlist
+printf '%s' "a@x.com,b@y.com" | gcloud secrets versions add eval-allowed-emails-{env} --project <project> --data-file=-
 ```
 
 ## LLM provider and model
@@ -412,7 +403,7 @@ defaults so deployment does not depend on a new, unpopulated secret.
    }
    ```
    STT keys go in `stt_secrets` (empty by default; Google STT uses the worker service account, not a key). The tfvars value is the BASE id; the module creates `<base>-staging` and `<base>-prod`. `terraform plan` must show exactly two new secret shells (one per env), their accessor bindings (that env's worker only) and one env ref per worker; existing resources unchanged. As in the cutover above, create the shells first with a `-target` apply, seed, then do the full apply, otherwise the new revision references a secret with no version.
-2. **Seed the value** per env, with that env's own key: `GEMINI_API_KEY=<staging key> python3 infra/scripts/seed-secrets.py --env staging` (the default map covers Gemini and Anthropic; for another provider add `--map ENVVAR=base-id` and pass every `--map` you want checked), then the same with the prod key and `--env prod`. Pass every `--map` you want checked; unset variables keep their existing version.
+2. **Seed the value** per env, with that env's own key: `GEMINI_API_KEY=<staging key> uv run infra/scripts/seed-secrets.py --env staging` (the default map covers Gemini and Anthropic; for another provider add `--map ENVVAR=base-id` and pass every `--map` you want checked), then the same with the prod key and `--env prod`. Pass every `--map` you want checked; unset variables keep their existing version.
 3. **Route.** Add a route (or preset) in `config/{staging,prod}/routes.yaml` with `litellm_id: <provider>/<model>` and `api_key_env: <ENVVAR>` (the map key; shipped routes use `GEMINI_API_KEY`). For STT, add a provider under `providers:` in `config/{env}/stt_providers.yaml`, then point `default`, `by_language` or a preset's `stt` at it.
 4. **Ship.** PR, merge to `main` (deploys staging), then dispatch `deploy-prod`. The new secret is only mounted on a new revision, which the deploy creates. CI fails if a config file is missing for an env.
 

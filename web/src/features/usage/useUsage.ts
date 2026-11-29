@@ -1,7 +1,7 @@
-/** The one `/usage` consumer (SP11 R9). Invalidate `USAGE_KEY` after a run starts. */
+/** The one usage-endpoint consumer. Invalidate `USAGE_KEY` after a run starts. */
 import { useQuery } from "@tanstack/react-query";
 import { unwrap } from "../../api/client";
-import { useApiClient } from "../../auth/useApiClient";
+import { useApiClient } from "../../api/useApiClient";
 
 export const USAGE_KEY = ["usage"] as const;
 

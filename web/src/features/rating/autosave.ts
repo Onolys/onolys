@@ -1,4 +1,5 @@
-/** Debounced, serialised draft saver (PRD R4 Autosave, D15). Framework-free so it is easy to test. */
+import { RATING_AUTOSAVE_RETRY_MS } from "../../constants";
+/** Debounced, serialised draft saver. Framework-free so it is easy to test. */
 export type SaveStatus = "idle" | "saving" | "saved" | "error" | "invalid";
 
 export interface AutosaverOptions {
@@ -19,7 +20,7 @@ export interface Autosaver {
 }
 
 export function createAutosaver(opts: AutosaverOptions): Autosaver {
-  const { save, onStatus, delayMs = 2000, retryMs = 5000, isPermanent = () => false } = opts;
+  const { save, onStatus, delayMs = 2000, retryMs = RATING_AUTOSAVE_RETRY_MS, isPermanent = () => false } = opts;
   let dirty = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let chain: Promise<void> = Promise.resolve();

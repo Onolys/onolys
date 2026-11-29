@@ -1,16 +1,15 @@
 name: _deploy-cloudrun
 
-# Reusable: deploy ONE Cloud Run service by image digest (SP06 R13, D5, D15).
+# Reusable: deploy ONE Cloud Run service by image digest.
 # Auth is Workload Identity Federation only (no JSON keys): the job impersonates deployer-<env>.
 # Repo variables used (owner sets them from Terraform outputs):
-#   vars.WIF_PROVIDER            <- output wif_provider
-#   vars.DEPLOYER_STAGING_SA     <- output deployer_staging_email  (env == staging)
-#   vars.DEPLOYER_PROD_SA        <- output deployer_prod_email     (env == prod; runs in GitHub environment `production`)
+# Callers pass workload_identity_provider and service_account (prod: vars.WIF_PROVIDER, vars.DEPLOYER_PROD_SA, run in
+# GitHub environment `production`; staging: vars.STAGING_WIF_PROVIDER, vars.STAGING_DEPLOYER_SA).
 on:
   workflow_call:
     inputs:
       env:
-        description: staging | prod | eval (eval deploys as deployer-staging, in the `staging` GitHub environment)
+        description: staging | prod
         required: true
         type: string
       service:
@@ -25,7 +24,7 @@ on:
         required: true
         type: string
       git_sha:
-        description: Commit sha recorded as env GIT_SHA on the revision (D15)
+        description: Commit sha recorded as env GIT_SHA on the revision
         required: true
         type: string
       project:
@@ -34,15 +33,13 @@ on:
         type: string
         default: onolys
       workload_identity_provider:
-        description: Optional caller-selected WIF provider for an isolated project
-        required: false
+        description: WIF provider of the target project
+        required: true
         type: string
-        default: ''
       service_account:
-        description: Optional caller-selected deployer in the target project
-        required: false
+        description: Deployer service account in the target project
+        required: true
         type: string
-        default: ''
       env_vars:
         description: Extra KEY=VALUE env vars (newline-separated) set on the revision after GIT_SHA, merged with the service's own
         required: false
@@ -83,12 +80,12 @@ jobs:
           IMAGE: ${{ inputs.image }}
           ENV_NAME: ${{ inputs.env }}
         run: |
-          case "$ENV_NAME" in staging|prod|eval) ;; *) echo "env must be staging, prod or eval" >&2; exit 1 ;; esac
+          case "$ENV_NAME" in staging|prod) ;; *) echo "env must be staging or prod" >&2; exit 1 ;; esac
           case "$IMAGE" in *@sha256:*) ;; *) echo "image must be pinned by digest (@sha256:...)" >&2; exit 1 ;; esac
       - uses: google-github-actions/auth@v2
         with:
-          workload_identity_provider: ${{ inputs.workload_identity_provider || vars.WIF_PROVIDER }}
-          service_account: ${{ inputs.service_account || (inputs.env == 'prod' && vars.DEPLOYER_PROD_SA || vars.DEPLOYER_STAGING_SA) }}
+          workload_identity_provider: ${{ inputs.workload_identity_provider }}
+          service_account: ${{ inputs.service_account }}
       - id: rev
         env:
           PIN: ${{ inputs.pin_traffic }}

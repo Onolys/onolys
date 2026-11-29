@@ -1,0 +1,137 @@
+pack_format: "0.0.1"
+id: miti
+version: 4.2.1
+source:
+  citation: >-
+    Moyers, T.B., Manuel, J.K., & Ernst, D. Motivational Interviewing Treatment Integrity
+    Coding Manual 4.2.1 (revised June 2015). University of New Mexico, Center on Alcoholism,
+    Substance Abuse, and Addictions (CASAA). Page numbers cited in this pack ("manual p. N")
+    are the manual's own page numbers.
+  url: "PLACEHOLDER: Tejit to supply the official manual URL"
+  permission_note: >-
+    PLACEHOLDER: Tejit to confirm the permission wording shown to users. The manual footer
+    reads "Draft: Do not cite without permission"; the owner has confirmed permission to use
+    the manual text here. Onolys output is not an official MITI coding.
+speaker_roles:
+  subject: clinician
+  other: client
+
+groups:
+  reflection: &reflection [sr, cr]
+
+items:
+  # ---- global ratings (manual pp. 4-12) ----
+  - id: cct
+    kind: global
+    label: Cultivating Change Talk
+    scale: {min: 1, max: 5, default: 3}
+    evidence_min: 2
+    caps: &poor_practice_cap
+      - max: 4
+        when: poor_practice_cited
+        source: >-
+          MITI 4.2.1 manual p. 4: "A '5' is generally not given when there are prominent
+          examples of poor practice in the segment."
+  - id: sst
+    kind: global
+    label: Softening Sustain Talk
+    scale: {min: 1, max: 5, default: 3}
+    evidence_min: 2
+    caps: *poor_practice_cap
+  - id: partnership
+    kind: global
+    label: Partnership
+    scale: {min: 1, max: 5, default: 3}
+    evidence_min: 2
+    caps: *poor_practice_cap
+  - id: empathy
+    kind: global
+    label: Empathy
+    scale: {min: 1, max: 5, default: 3}
+    evidence_min: 2
+    caps: *poor_practice_cap
+
+  # ---- behavior counts (manual pp. 13-32) ----
+  - id: gi
+    kind: count
+    label: Giving Information
+  - id: persuade
+    kind: count
+    label: Persuade
+  - id: persuade_permission
+    kind: count
+    label: Persuade with Permission
+  - id: question
+    kind: count
+    label: Question
+  - id: sr
+    kind: count
+    label: Simple Reflection
+  - id: cr
+    kind: count
+    label: Complex Reflection
+  - id: affirm
+    kind: count
+    label: Affirm
+  - id: seek_collab
+    kind: count
+    label: Seeking Collaboration
+  - id: emphasize_autonomy
+    kind: count
+    label: Emphasizing Autonomy
+  - id: confront
+    kind: count
+    label: Confront
+
+rules:
+  # Manual p. 13: each utterance may receive only one behavior code.
+  - kind: one_code_per_utterance
+  # Manual p. 13: each volley earns each code only once (max 8 codes per volley).
+  - kind: max_per_unit
+    unit: volley
+    code: any
+    n: 1
+  # Manual pp. 13, 22: one reflection code per volley; any complex reflection makes it CR.
+  - kind: exclusive_group
+    unit: volley
+    codes: *reflection
+    precedence: [cr, sr]
+  # Manual p. 13: one persuasion slot. Permission precedence across utterances is an
+  # engineering extension; the manual specifies this winner within one utterance (p. 20).
+  - kind: exclusive_group
+    unit: volley
+    codes: [persuade_permission, persuade]
+    precedence: [persuade_permission, persuade]
+
+# Manual pp. 13, 15–16: facilitative client input does not end a clinician volley;
+# answers to a direct clinician question do. Numeric thresholds are engineering choices.
+summaries:
+  - id: technical
+    label: Technical Global
+    expr: "(cct+sst)/2"
+    format: "0.0"
+    reference: {fair: 3, good: 4, direction: higher_better}
+  - id: relational
+    label: Relational Global
+    expr: "(partnership+empathy)/2"
+    format: "0.0"
+    reference: {fair: 3.5, good: 4, direction: higher_better}
+  - id: pct_cr
+    label: "% Complex Reflections"
+    expr: "cr/(sr+cr)"
+    format: percent
+    reference: {fair: 0.4, good: 0.5, direction: higher_better}
+  - id: reflection_question_ratio
+    label: Reflection-to-Question Ratio
+    expr: "(sr+cr)/question"
+    format: "0.0"
+    reference: {fair: 1, good: 2, direction: higher_better}
+  # No reference levels: manual p. 33 leaves MIA and MINA thresholds unspecified ("-").
+  - id: total_mia
+    label: Total MI-Adherent
+    expr: "seek_collab+affirm+emphasize_autonomy"
+    format: "0"
+  - id: total_mina
+    label: Total MI Non-Adherent
+    expr: "confront+persuade"
+    format: "0"

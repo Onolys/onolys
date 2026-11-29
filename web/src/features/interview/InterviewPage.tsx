@@ -1,5 +1,5 @@
 /**
- * `/interviews/:id` (SP10 R8): the live practice interview. Timer from relay events, a warning toast, auto-End
+ * Live interview page: the live practice interview. Timer from relay events, a warning toast, auto-End
  * at the limit, an End button, a "reconnecting…" state, and a leave prompt (evaluate what I have / discard).
  * After End the recording goes through the ordinary upload path and the session opens with its prefilled goal.
  */
@@ -13,19 +13,24 @@ import {
   AlertDialogTitle,
   Button,
   Skeleton,
-} from "@onolys/ui";
+  ACTIONS,
+  H1,
+  LINK,
+  LINK_BTN,
+  NOTE,
+  PAGE,
+  ErrorNote,
+  Notice,
+} from "@onolys/common";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Link, useBlocker, useLocation, useNavigate, useParams } from "react-router";
-import { pageLoadError } from "../../pageLoadError";
 import { unwrap } from "../../api/client";
-import { ApiError, describeError } from "../../api/errors";
+import { ApiError, describeError, pageLoadError } from "../../api/errors";
 import type { Schemas } from "../../api/types";
-import { useAuth } from "../../auth/AuthProvider";
-import { useApiClient } from "../../auth/useApiClient";
+import { useAuth } from "@onolys/common/auth";
+import { useApiClient } from "../../api/useApiClient";
 import { ratingEnabled } from "../../config";
-import { ACTIONS, H1, LINK, LINK_BTN, NOTE, PAGE } from "../../components/classes";
-import { ErrorNote, Notice } from "../../components/Notice";
 import { cardToForm } from "../rating/card";
 import { saveGoal } from "../rating/SetupFields";
 import { ErrorCard } from "../session/ErrorCard";
@@ -36,6 +41,7 @@ import { clientInfo } from "./audio/clientInfo";
 import { createAudioEngine, type AudioEngine } from "./audio/engine";
 import { clock, recordingFile } from "./capText";
 import { createLiveController, type LiveController, type LiveState } from "./live/controller";
+import { ROUTES, sessionPath } from "../../constants";
 
 type Interview = Schemas["InterviewResponse"];
 
@@ -174,7 +180,7 @@ function InterviewView({ id }: { id: string }) {
       unwrap(await client.POST("/interviews/{id}/end", { params: { path: { id } }, body: { discard: false, client: info } }));
       sessionId.current ??= unwrap(await client.POST("/sessions", { body: { interview_id: id, client: info } })).session.id;
       if (!ratingEnabled() && !goalSaved.current) {
-        // D3c: the goal is the scenario's seeded draft; set it so the first run can start.
+        // The goal is the scenario's seeded draft; set it so the first run can start.
         const data = unwrap(await client.GET("/sessions/{id}/rating", { params: { path: { id: sessionId.current } } }));
         const goal = cardToForm(data.draft?.card ?? data.final?.card).changeGoal;
         if (goal.trim()) {
@@ -196,7 +202,7 @@ function InterviewView({ id }: { id: string }) {
       void queryClient.invalidateQueries({ queryKey: ["sessions"] });
       void getJob(sid)?.start();
       if (blocker.state === "blocked") blocker.reset();
-      void navigate(`/sessions/${sid}`);
+      void navigate(sessionPath(sid));
     },
     onError: () => {
       finishing.current = false;
@@ -213,7 +219,7 @@ function InterviewView({ id }: { id: string }) {
       leaving.current = true;
       void queryClient.invalidateQueries({ queryKey: USAGE_KEY });
       if (blocker.state === "blocked") blocker.proceed();
-      else void navigate("/sessions");
+      else void navigate(ROUTES.sessions);
     },
   });
 
@@ -237,7 +243,7 @@ function InterviewView({ id }: { id: string }) {
     }
   }, [phase, timeUp, finishMutate, discard.isPending, discard.isSuccess]);
 
-  // Owner rule D6: leaving ends the interview. A live interview found on page load was left earlier: no rejoin.
+  // Owner rule: leaving ends the interview. A live interview found on page load was left earlier: no rejoin.
   const staleLive = interview.data?.state === "live" && !startingUi && !active;
   const endedStale = useRef(false);
   const [wasStale, setWasStale] = useState(false);
@@ -264,7 +270,7 @@ function InterviewView({ id }: { id: string }) {
       <div className={PAGE}>
         <h1 className={H1}>Interview</h1>
         <ErrorCard code={e.code} reference={e.requestId}>
-          <Link to="/sessions" className={LINK}>
+          <Link to={ROUTES.sessions} className={LINK}>
             Back to your sessions
           </Link>
         </ErrorCard>
@@ -280,7 +286,7 @@ function InterviewView({ id }: { id: string }) {
         <Notice>{iv.state === "live" || wasStale ? "Interview ended" : "This interview has ended."}</Notice>
         {iv.state === "live" || wasStale ? <p className={NOTE}>You left this interview, so it was ended. Start a new one to practise again.</p> : null}
         <p>
-          <Link to="/sessions" className={LINK}>
+          <Link to={ROUTES.sessions} className={LINK}>
             Back to your sessions
           </Link>
         </p>
@@ -310,7 +316,7 @@ function InterviewView({ id }: { id: string }) {
             <Button type="button" disabled={startingUi} onClick={() => void begin()}>
               Start talking
             </Button>
-            <Link to="/new" className={LINK}>
+            <Link to={ROUTES.new} className={LINK}>
               Not now
             </Link>
           </div>

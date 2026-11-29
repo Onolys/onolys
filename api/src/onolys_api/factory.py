@@ -1,47 +1,52 @@
-"""Build the storage seams (Repo, BlobStore) from Settings."""
+"""Build database and provider dependencies from settings."""
 
-import os
-from pathlib import Path
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field
+from typing import Any
 
-from onolys_api.config import LOCAL_ENVS, Settings
-from onolys_api.email.rate import MemoryRateStore, RateStore
-from onolys_api.repo.base import Repo
-from onolys_api.storage.base import BlobStore
-from onolys_api.storage.fake import FakeBlobStore
-
-
-def build_blobs(settings: Settings) -> BlobStore:
-    """Local/test: FakeBlobStore (dir from FAKE_BLOB_DIR, else a temp dir). Cloud: GCS."""
-    if settings.env in LOCAL_ENVS and not settings.audio_bucket:
-        root = os.environ.get("FAKE_BLOB_DIR")
-        base = os.environ.get("FAKE_BLOB_BASE_URL")  # where clients reach the fake signed URLs
-        kw = {"base_url": base} if base else {}
-        return FakeBlobStore(root=None if not root else Path(root), **kw)
-    from google.cloud import storage
-
-    from onolys_api.storage.gcs import GcsBlobStore
-
-    client = storage.Client(project=settings.gcp_project or None)
-    signer = os.environ.get("BLOB_SIGNER_EMAIL") or None  # IAM signBlob on Cloud Run
-    return GcsBlobStore(client, settings.audio_bucket, signer_email=signer)
+from onolys_api.config import Settings
+from onolys_api.data.blobs import BlobStore, build_blobs
+from onolys_api.data.store import Db
+from onolys_api.pipeline.engine import Evaluation
+from onolys_api.transcription import SttAdapter
+from onolys_api.transcription.providers import FixtureStt
+from onolys_api.voice import VoiceAdapter
+from onolys_api.voice.providers import FixtureVoice, build_voice_adapter
 
 
-def build_repo(settings: Settings, blobs: BlobStore) -> Repo:
-    """Firestore (emulator if FIRESTORE_EMULATOR_HOST is set) except plain local/test: FakeRepo."""
-    if settings.env in LOCAL_ENVS and not os.environ.get("FIRESTORE_EMULATOR_HOST"):
-        from onolys_api.repo.fake import FakeRepo
-
-        return FakeRepo(blobs)
-    from onolys_api.repo.firestore import FirestoreRepo, make_firestore_client
-
-    return FirestoreRepo(make_firestore_client(settings), blobs)
+@dataclass(frozen=True)
+class Adapters:
+    stt: SttAdapter
+    evaluation: Evaluation
+    voice: VoiceAdapter = field(default_factory=FixtureVoice)
 
 
-def build_email_rate_store(settings: Settings) -> RateStore:
-    """Firestore (emulator if FIRESTORE_EMULATOR_HOST is set) except plain local/test: in-memory."""
-    if settings.env in LOCAL_ENVS and not os.environ.get("FIRESTORE_EMULATOR_HOST"):
-        return MemoryRateStore()
-    from onolys_api.email.rate import FirestoreRateStore
-    from onolys_api.repo.firestore import make_firestore_client
+def build_adapters(
+    settings: Settings,
+    *,
+    stt_registry: Mapping[str, Callable[[], Any]] | None = None,
+    llm_factory: Callable[[str | None], Any] | None = None,
+) -> Adapters:
+    """Select provider clients; stub mode runs the same engine with fixture inference."""
+    from onolys_api.pipeline.engine import RealEvaluation
+    from onolys_api.transcription.providers import RealStt
 
-    return FirestoreRateStore(make_firestore_client(settings))
+    if settings.adapters == "stub":
+        return Adapters(
+            stt=FixtureStt(),
+            evaluation=RealEvaluation(settings),
+            voice=build_voice_adapter(settings),
+        )
+    evaluation = RealEvaluation(settings, llm_factory=llm_factory)
+    return Adapters(
+        stt=RealStt(stt_registry), evaluation=evaluation, voice=build_voice_adapter(settings)
+    )
+
+
+def build_db(settings: Settings, blobs: BlobStore | None = None) -> Db:
+    """Build the shared database handle using explicit settings and clients."""
+    from onolys_api.data.store import make_firestore_client
+
+    return Db(
+        make_firestore_client(settings), blobs if blobs is not None else build_blobs(settings)
+    )

@@ -1,0 +1,105 @@
+"""Packaged synthetic dialogue and recorded model replies of an evaluation, for stub runs.
+
+One loader reads the evaluation's `fixtures/evaluation` folder; `fixture_transcript` returns
+the dialogue, `fixture_reply` answers one engine request from the recorded evidence and
+`fixture_client` is a client that does so for every request.
+"""
+
+import json
+from functools import cache
+from typing import Any
+
+from .engine import Engine
+from .llm import FixtureClient, LLMBadOutput, LLMRequest
+from .transcript_v1 import Transcript
+
+
+@cache
+def _fixture_data(evaluation: str) -> dict[str, Any]:
+    folder = Engine.load(evaluation).folder / "fixtures" / "evaluation"
+    return {
+        name: json.loads((folder / f"{name}.json").read_text())
+        for name in ("transcript", "miti_result", "report_no_rating")
+    }
+
+
+def fixture_transcript(evaluation: str) -> Transcript:
+    """The synthetic dialogue packaged with the evaluation."""
+    return Transcript.model_validate(_fixture_data(evaluation)["transcript"])
+
+
+def fixture_reply(req: LLMRequest, evaluation: str, hint: str = "ok") -> Any:
+    """Find only recorded evidence that exists in this request, adapting ids to its turns.
+
+    `hint` `code` or `tips` makes that stage fail with bad output, to exercise failure paths."""
+    name = req.response_model.__name__ if req.response_model else ""
+    if (hint == "code" and name in {"CodeResponse", "GlobalsResponse"}) or (
+        hint == "tips" and name == "TipsResponse"
+    ):
+        return LLMBadOutput("injected fixture failure")
+    data = _fixture_data(evaluation)
+    recorded = data["miti_result"]["results"][0]
+    original = {t["id"]: t["text"] for t in data["transcript"]["turns"]}
+    user = json.loads(next(m.content for m in req.messages if m.role == "user"))
+    turns = user.get("turns", user.get("clinician_turns", []))
+
+    def quote(source_id: str, text: str) -> dict[str, Any] | None:
+        return next(
+            (t for t in turns if t["text"] == original.get(source_id) and text in t["text"]), None
+        )
+
+    if name == "CodeResponse":
+        volleys: dict[str, list[dict]] = {}
+        for turn in turns:
+            if "volley_id" not in turn:
+                continue
+            utterances = volleys.setdefault(turn["volley_id"], [])
+            utterances.extend(
+                {k: i[k] for k in ("quote", "code", "rationale")}
+                for i in recorded["instances"]
+                if turn["text"] == original.get(i["turn_id"]) and i["quote"] in turn["text"]
+            )
+        return {"volleys": [{"volley_id": v, "utterances": u} for v, u in volleys.items()]}
+    if name == "GlobalsResponse":
+        return {
+            "globals": {
+                gid: {
+                    "score": g["raw_score"],
+                    "reason": g["reason"],
+                    "poor_practice_cited": [],
+                    "evidence": [
+                        {"turn_id": t["turn_id"], "quote": e["quote"]}
+                        for e in g["evidence"]
+                        if (t := quote(e["turn_id"], e["quote"])) is not None
+                    ],
+                }
+                for gid, g in recorded["globals"].items()
+            }
+        }
+    if name == "TipsResponse":
+        return {
+            "tips": [
+                {
+                    **{
+                        k: tip[k]
+                        for k in (
+                            "title",
+                            "item_id",
+                            "observation",
+                            "alternative",
+                            "why_it_matters",
+                        )
+                        if k in tip
+                    },
+                    "quote": {"turn_id": t["turn_id"], "text": tip["quote"]["text"]},
+                }
+                for tip in data["report_no_rating"]["tips"]
+                if (t := quote(tip["quote"]["turn_id"], tip["quote"]["text"])) is not None
+            ]
+        }
+    raise ValueError("unsupported fixture request")
+
+
+def fixture_client(evaluation: str, hint: str = "ok") -> FixtureClient:
+    """A client that answers every request from the evaluation's recorded evidence."""
+    return FixtureClient(replies=lambda req: fixture_reply(req, evaluation, hint))

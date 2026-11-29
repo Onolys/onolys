@@ -1,10 +1,10 @@
 # Testing
 
-How to write and run tests in every package. One convention for all.
+How to write tests in every package, and where they run. One convention for all. Tests run in CI, not locally ([infra rules](../rules/infra-rules.md), rule 2): push the branch, let CI run the suites, read the results.
 
 **Audience:** contributors.
 
-Package paths below use `engines/miti/`; the other Python packages (`api`, `eval/backend`) follow the same layout.
+Package paths below use `engine/`; the other Python package (`api`) follows the same layout.
 
 ## Markers (Python, pytest)
 
@@ -32,33 +32,28 @@ Select with `-m`. `-m` on the command line overrides the default `addopts` value
 
 ## Fixtures
 
-- Shared: the fake and fixture clients in `engines/miti/src/onolys_miti/` (LLM, STT, voice) and the api's `FakeRepo`.
+- Shared: the fake and fixture clients in `engine/src/onolys_engine/` (LLM fixture clients) and the api's `FakeRepo`.
 - Package-local: `tests/conftest.py`.
 - Synthetic data only. No real audio or PHI in the repo.
 
-## Local commands
+## Where tests run
 
-Python (from the repo root; first run `uv sync --frozen --package onolys-miti`):
+CI (`.github/workflows/ci.yml`) runs every suite: `engine` (ruff + pytest, `-m "not live"`), `api-unit` (no emulator), `api-emulator` (Firestore and Auth emulators), `api-rules`, `api-coverage` (combined coverage gate), `web` (typecheck, lint, vitest with the Auth emulator, build) and `web-e2e` (Playwright, `web/tests/e2e`). Each job stays under 5 minutes. Nightly adds longer runs (`.github/workflows/nightly.yml`).
 
-```bash
-uv run --package onolys-miti ruff check engines/miti                 # lint
-uv run --package onolys-miti pytest engines/miti -q                  # default: everything except live
-uv run --package onolys-miti pytest engines/miti -q -m unit          # only unit
-uv run --package onolys-miti pytest engines/miti -q -m live -s       # live only; needs keys
-```
-
-Web (`web/`): vitest, Testing Library, MSW. Browser E2E for `web/` is Playwright (`web/e2e_review`).
+Locally, run only fast static checks:
 
 ```bash
-cd web
-npm ci
-npm run typecheck   # tsc
-npm test            # vitest run
+uv run --package onolys-engine ruff check engine
+(cd web && npm run typecheck && npm run lint)
 ```
+
+`live` tests need real provider keys, so CI never runs them. Run them only as a deliberate manual check: `uv run --package onolys-engine pytest engine -m live -s`.
+
+Web uses vitest, Testing Library and MSW; browser e2e is Playwright.
 
 ### Flaky tests
 
-The route focus regression runs in the ordinary blocking suite (`routes.focus.test.tsx`), without retries. It navigates through a same-tab SPA link and waits for the focus effect. `npm run test:flaky` remains available locally for quarantined files; CI does not silently ignore failed tests.
+The route focus regression runs in the ordinary blocking suite (`routes.focus.test.tsx`), without retries. It navigates through a same-tab SPA link and waits for the focus effect. CI does not silently ignore failed tests.
 
 Python API contention tests use `@pytest.mark.flaky` or `FLAKY_FIRESTORE_TESTS` in `api/tests/conftest.py`. They run serially with the emulator on exact main candidates and nightly, and failures fail the workflow. PR CI retains the complete ordinary unit/emulator suite and the combined 94% API coverage gate; only contention/nightly/live selections are excluded.
 
@@ -70,26 +65,16 @@ The `required` job rejects missing, failed or unexpectedly skipped checks. For P
 
 ## Firestore emulator
 
-Used by `api` integration tests and Firestore rules tests. Unit tests use `FakeRepo` instead. Run a suite under the emulator with:
-
-```bash
-firebase emulators:exec --only firestore "uv run --no-sync pytest -q -m integration"
-```
+Used by `api` emulator-backed tests (the `firestore` marker) and the Firestore rules tests. Unit tests use `FakeRepo` instead. CI starts the emulators with `firebase emulators:exec` in the `api-emulator`, `api-rules` and `web` jobs (see `.github/workflows/ci.yml`); do not run those suites locally. To run the app against the emulator by hand, see [local-setup.md](../testing/local-setup.md#main-app-web--api).
 
 ## Coverage (report only)
 
-No threshold in v1. Python uses `pytest-cov` (a dev dependency):
-
-```bash
-uv run --package onolys-miti pytest engines/miti -q --cov=onolys_miti --cov-report=term-missing
-```
-
-Web: add `@vitest/coverage-v8` to the package's dev dependencies, then `npx vitest run --coverage`.
+Python uses `pytest-cov` (a dev dependency); the api combined coverage gate is enforced by the `api-coverage` CI job. Web coverage comes from `@vitest/coverage-v8`, run by the `web` CI job (`WEB_TEST_COVERAGE=1`). Read both from the CI run summary.
 
 ## Add a package to CI
 
 1. Create the package with the marker block above and `pytest`, `pytest-cov`, `ruff` in its dev group. Commit its lockfile.
-2. Add a job to `.github/workflows/ci.yml`, modeled on the `miti` job: `uv sync --frozen --package <name>` from the repo root, `ruff check`, `pytest -q` (live is excluded by the default `addopts`). Web packages follow the `web` job (`npm ci`, `npm run typecheck`, `npm test`).
+2. Add a job to `.github/workflows/ci.yml`, modeled on the `engine` job: `uv sync --frozen --package <name>` from the repo root, `ruff check`, `pytest -q` (live is excluded by the default `addopts`). Web packages follow the `web` job (`npm ci`, `npm run typecheck`, `npm test`).
 3. Keep the job skipped while the package directory is absent, so main stays green.
 4. Never run `live` tests in PR CI.
 

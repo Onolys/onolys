@@ -1,0 +1,20 @@
+protocol: miti-4.2.1
+output_schema: ../miti/schemas/report.schema.json
+steps:
+  - {use: prepare.mark_roles, stage: code}
+  - use: prepare.select_span
+  - {use: checks.duration_max, with: {minutes: 25, severity: error}}
+  - {use: checks.portion_words, with: {max: 6000}}
+  - {use: checks.param_required, with: {name: change_goal, severity: error}}
+  - {use: segment.volleys, with: {min_other_words: 3, min_other_chars: 6, break_on: [question]}}
+  - repeat: n_runs
+    steps:
+      - {use: llm.oneshot, with: {prompt: prompts/oneshot.md, max_tokens: 64000, on_bad_output: fail, max_drop_rate: 0.20}}
+      - {use: segment.split_on_reflection, with: {group: reflection}}
+      - use: globals.cap
+      - use: rules.apply
+      - use: score.count
+      - use: score.formulas
+  - use: aggregate.runs
+  - {use: tips.validate, stage: tips, with: {keep: 5, report: ../miti/report.yaml}}
+  - {use: report.build, stage: assemble, with: {layout: ../miti/report.yaml}}

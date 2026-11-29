@@ -1,0 +1,54 @@
+"""Sweep deletion failures."""
+
+from datetime import timedelta
+
+import pytest
+from helpers import session_requests
+from helpers.session_requests import T0, UID
+
+from onolys_api.data import docs as data_docs
+from onolys_api.data.models import (
+    ReportDoc,
+    SessionDoc,
+    SessionStatusDoc,
+)
+from onolys_api.sessions import sweep_scan as sessions_sweep_scan
+from onolys_api.sessions.sweep import run_sweep
+
+api = session_requests.api
+
+repo = session_requests.repo
+
+
+pytestmark = pytest.mark.unit
+
+
+async def test_sweep_does_not_starve_behind_a_session_that_keeps_failing_deletion(
+    repo, blobs, settings
+):
+    old = T0 - timedelta(days=1)
+    for n in range(3):
+        data_docs.create_session(repo,
+            UID, f"s{n}",
+            SessionDoc(uid=UID, state="deleting", created_at=old, updated_at=old,
+                       stage_started_at=old + timedelta(seconds=n)),
+            SessionStatusDoc(uid=UID, state="deleting", updated_at=old),
+        )  # fmt: skip
+    import onolys_api.sessions.sweep as sweep
+
+    real = sweep.delete_session_data
+
+    def flaky(repo_, blobs_, uid, sid, *a, **kw):
+        if sid == "s0":
+            raise RuntimeError("stuck")
+        return real(repo_, blobs_, uid, sid, *a, **kw)
+
+    sweep.delete_session_data = flaky
+    try:
+        for _ in range(2):  # batch of 1: the stuck head must not block the others forever
+            run_sweep(repo, blobs, settings, T0, batch=1)
+    finally:
+        sweep.delete_session_data = real
+    remaining = {s.id for s in sessions_sweep_scan.list_sessions_stuck(repo, "deleting", T0, 10)}
+    assert "s1" not in remaining, remaining
+    assert ReportDoc

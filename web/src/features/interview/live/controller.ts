@@ -1,13 +1,14 @@
 /**
- * Live interview controller (SP10 R8, R4): drives the relay socket and the audio engine, no UI.
+ * Live interview controller: drives the relay socket and the audio engine, no UI.
  * Protocol: first message `{type:"auth", id_token}`; binary PCM16 16 kHz up; `ready`, binary PCM16 24 kHz,
  * `ai_speaking`, `interrupted`, `warn`, `time_up`, `error` down. A close that is not 1000 or 44xx is a dropped
  * connection: the same URL is retried for `reconnectWindowMs`; the recorder is paused meanwhile and resumed on
  * every `ready`, so the recording holds only connected time (matches the relay clock and the server limit).
  */
+import { INTERVIEW_RECONNECT_WINDOW_MS, INTERVIEW_RETRY_DELAY_MS, INTERVIEW_END_WAIT_MS } from "../../../constants";
 import type { AudioEngine } from "../audio/engine";
 import { createRelaySocket } from "../relay/createRelaySocket";
-import type { RelaySocket } from "../relay/fakeRelay";
+import type { RelaySocket } from "../relay/createRelaySocket";
 
 export type Phase = "idle" | "connecting" | "live" | "reconnecting" | "ended" | "error";
 
@@ -50,9 +51,9 @@ export interface LiveController {
 const OPEN = 1;
 
 export function createLiveController(opts: ControllerOptions): LiveController {
-  const windowMs = opts.reconnectWindowMs ?? 60_000;
-  const retryMs = opts.retryDelayMs ?? 1000;
-  const endWaitMs = opts.endWaitMs ?? 3000;
+  const windowMs = opts.reconnectWindowMs ?? INTERVIEW_RECONNECT_WINDOW_MS;
+  const retryMs = opts.retryDelayMs ?? INTERVIEW_RETRY_DELAY_MS;
+  const endWaitMs = opts.endWaitMs ?? INTERVIEW_END_WAIT_MS;
   const makeSocket = opts.createSocket ?? ((u: string) => createRelaySocket(u));
 
   let state: LiveState = {

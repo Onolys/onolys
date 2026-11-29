@@ -4,8 +4,15 @@ import { ApiError, describeLookupError, type ErrorDescription } from "../../api/
 import { unwrap } from "../../api/client";
 import type { components } from "../../api/schema";
 import { getStatusListener, normalizeStatusDoc, type SessionStatusDoc } from "../../api/statusListener";
-import { useApiClient } from "../../auth/useApiClient";
-import { pageLoadError } from "../../pageLoadError";
+import { useApiClient } from "../../api/useApiClient";
+import {
+  FALLBACK_POLL_MS,
+  RESUBSCRIBE_DELAYS_MS,
+  STALE_NUDGE_AFTER_BY_STATE,
+  STALE_NUDGE_EVERY_MS,
+  STATUS_QUIET_CHECK_MS,
+} from "../../constants";
+import { pageLoadError } from "../../api/errors";
 import { deriveProgress, isTimedState, isUploadState, type DerivedProgress } from "./progress";
 
 export type StatusView =
@@ -44,37 +51,13 @@ export function detailToDoc(d: Detail): SessionStatusDoc {
   });
 }
 
-/** A session stuck in `transcribing` this long gets a `GET /sessions/{id}`, which makes the API settle it. */
-export const STALE_NUDGE_AFTER_MS = 6 * 60_000;
 /**
- * The API settles stuck sessions lazily, on a read (api jobs/stale.py). Per state, how long a stuck session
- * waits before that settles it: uploads = signed-URL lifetime (15 min) + 60 s; validating/running =
- * 2 attempts x (480 s deadline + 60 s lease) + 300 s retry slack. `transcribing` has its own, shorter cap.
- */
-export const STALE_NUDGE_AFTER_BY_STATE: Partial<Record<SessionStatusDoc["state"], number>> = {
-  created: 16 * 60_000,
-  uploading: 16 * 60_000,
-  transcribing: STALE_NUDGE_AFTER_MS,
-  validating: 23 * 60_000,
-  running: 23 * 60_000,
-};
-/** While it stays in such a state, nudge at most this often. */
-export const STALE_NUDGE_EVERY_MS = 60_000;
-/** How often a held-back update is checked for release (the `quiet` ref has no change event). */
-const QUIET_CHECK_MS = 250;
-
-/** Resubscribe delays after a listener drop (D7); when they run out the page shows "Live updates stopped". */
-export const RESUBSCRIBE_DELAYS_MS = [1_000, 2_000, 4_000, 8_000, 16_000];
-/** While the listener is down, poll the session detail this often. */
-export const FALLBACK_POLL_MS = 5_000;
-
-/**
- * Overall progress for a doc, re-derived once a second only while Elapsed or the % can move (timed states, and uploading once started_at is set)
- * (05-processing-screen R3, R8). `uploadFraction` is the uploader's byte fraction, if this tab has one.
+ * Overall progress for a doc, re-derived once a second only while Elapsed or the % can move (timed states, and uploading once started_at is set).
+ * `uploadFraction` is the uploader's byte fraction, if this tab has one.
  */
 export function useProgress(doc: SessionStatusDoc | null, uploadFraction?: number | null): DerivedProgress | null {
   const [now, setNow] = useState(() => Date.now());
-  // Elapsed ticks in every state but awaiting_input and the finished/hidden ones (R3); the % only moves in timed states (deriveProgress).
+  // Elapsed ticks in every state but awaiting_input and the finished/hidden ones; the % only moves in timed states (deriveProgress).
   const timed = doc !== null && (isTimedState(doc.state) || (isUploadState(doc.state) && doc.started_at != null));
   useEffect(() => {
     if (!timed) return;
@@ -100,7 +83,7 @@ function keepMax(floor: Floor | null, doc: SessionStatusDoc): [SessionStatusDoc,
 type Link = "up" | "retrying" | "exhausted";
 
 /**
- * Subscribe to `session_status/{id}` for the life of the page (PRD R4, D7). When the listener errors
+ * Subscribe to `session_status/{id}` for the life of the page. When the listener errors
  * (or the doc is missing) it resubscribes with backoff and, while it is down, polls
  * `["session-detail", id]`; after the last retry the poll continues and `fallback.exhausted` is set.
  * Mount with `key={id}` so each session starts from `loading`.
@@ -166,7 +149,7 @@ export function useSessionStatus(id: string, quiet: RefObject<boolean>): StatusV
         if (!h || h.gen !== generation) return;
         if (h.doc === "error" || h.doc === null) drop();
         else apply(h.doc, h.gen);
-      }, QUIET_CHECK_MS);
+      }, STATUS_QUIET_CHECK_MS);
     };
 
     const drop = () => {

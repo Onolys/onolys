@@ -1,13 +1,13 @@
 /**
- * `/sample` (PRD R1, D16): the bundled made-up report and transcript, rendered through the
+ * Sample-report page: the bundled made-up report and transcript, rendered through the
  * same view as the real page. Public, read-only, and makes no network request.
  */
 import {
   drinkingSampleNotCoded,
   drinkingSampleReport,
   drinkingSampleTurns,
-} from "../../mocks/fixtures/sample";
-import { NOTE } from "../../components/classes";
+} from "./sample";
+import { NOTE } from "@onolys/common";
 import { ReportView, type TurnsState } from "./ReportView";
 
 const TURNS: TurnsState = { status: "ready", turns: drinkingSampleTurns };

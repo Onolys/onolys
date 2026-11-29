@@ -34,7 +34,7 @@ export interface paths {
         put?: never;
         /**
          * Email a password-reset link if the account exists (no auth)
-         * @description Always `202 {}`: known, unknown, disabled, rate-limited and failed sends are indistinguishable, so account existence cannot be probed.
+         * @description Always `202 {}`: known, unknown, disabled and failed sends are indistinguishable, so account existence cannot be probed.
          */
         post: operations["sendPasswordResetEmail"];
         delete?: never;
@@ -54,7 +54,7 @@ export interface paths {
         put?: never;
         /**
          * Email the signed-in user a verification link (unverified tokens allowed)
-         * @description Sends to the account's own address, never one from the request. An already verified account gets `202` and no email. `429 rate_limited` after 1 per minute / 5 per hour; `503 email_unavailable` when the email could not be sent.
+         * @description Sends to the account's own address, never one from the request. An already verified account gets `202` and no email. `503 email_unavailable` when the email could not be sent.
          */
         post: operations["sendVerificationEmail"];
         delete?: never;
@@ -291,7 +291,7 @@ export interface paths {
         get: operations["getRating"];
         /**
          * Save the rating card (draft autosave or final revision)
-         * @description `final=false`: overwrites the draft; the shape and size limits are checked (an unset `change_goal` is fine) and nothing else changes. `final=true`: validates the card (`change_goal` required), writes a new revision and sets `rating_submitted`/`has_rating`; `no_rating=true`, or a card with no scores, counts or notes, is a "no rating" revision (`has_rating=false`). Over 1,000 chars per reason/note/example or 3,000 for `notes` is 422 `rating_invalid`. Allowed in every state but `deleting` (404) and `cancelled` (409 `invalid_state`); a final card is refused with 409 `rating_final` once a rating was submitted (or a report exists): the rating is final, only drafts stay open. A final card may start the first run (R4).
+         * @description `final=false`: overwrites the draft; the shape and size limits are checked (an unset `change_goal` is fine) and nothing else changes. `final=true`: validates the card (`change_goal` required), writes a new revision and sets `rating_submitted`/`has_rating`; `no_rating=true`, or a card with no scores, counts or notes, is a "no rating" revision (`has_rating=false`). Over 1,000 chars per reason/note/example or 3,000 for `notes` is 422 `rating_invalid`. Allowed in every state but `deleting` (404) and `cancelled` (409 `invalid_state`); a final card is refused with 409 `rating_final` once a rating was submitted (or a report exists): the rating is final, only drafts stay open. A final card may start the first run.
          */
         put: operations["putRating"];
         post?: never;
@@ -558,7 +558,7 @@ export interface components {
         };
         /**
          * ClientInfo
-         * @description What produced a session or interview (02-logging R13). Client-reported, so every field is
+         * @description What produced a session or interview. Client-reported, so every field is
          *     optional and sanitized, never rejected: non-strings become absent, control characters are
          *     stripped, and values are cut to a cap. Unknown keys are ignored.
          */
@@ -1014,7 +1014,7 @@ export interface components {
             scenarios: components["schemas"]["ScenarioPublic"][];
             /**
              * Voices
-             * @description Every voice a practice interview may use (D16)
+             * @description Every voice a practice interview may use
              */
             voices: string[];
         };
@@ -1038,7 +1038,7 @@ export interface components {
         };
         /**
          * SessionCancel
-         * @description The result of a user cancel (04-cancel R7): did it use a unit, how many, and when.
+         * @description The result of a user cancel: did it use a unit, how many, and when.
          */
         SessionCancel: {
             /**
@@ -1259,10 +1259,10 @@ export interface components {
             provider: string;
         };
         /**
-         * TranscriptTurnV1
+         * TranscriptTurn
          * @description One turn, in the order it appears in the transcript.
          */
-        TranscriptTurnV1: {
+        TranscriptTurn: {
             /** End Ms */
             end_ms?: number | null;
             /** Id */
@@ -1291,7 +1291,7 @@ export interface components {
              */
             language?: string | null;
             /** Turns */
-            turns: components["schemas"]["TranscriptTurnV1"][];
+            turns: components["schemas"]["TranscriptTurn"][];
         };
         /** UploadLimits */
         UploadLimits: {

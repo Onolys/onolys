@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Validate app repository LLM vars with the selected runtime loader before deployment.
 
-Run with `uv run --frozen --package onolys-engine-core python scripts/ci/validate_staging_llm.py`.
+Run with `uv run --frozen --package onolys-engine python scripts/ci/validate_staging_llm.py`.
 Only these three vars are CI inputs. Staging uses checked-out config; production runs
 the trusted validator inside the promoted image against its own config/runtime.
 """
@@ -10,8 +10,7 @@ import os
 import sys
 from pathlib import Path
 
-from onolys_engine_core.errors import ConfigError
-from onolys_engine_core.llm import routes
+from onolys_engine import ConfigError, validate_llm_config
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 
@@ -19,17 +18,13 @@ ROOT = Path(__file__).resolve().parent.parent.parent
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--environment', choices=('staging', 'prod'), default='staging')
-    parser.add_argument('--config-root', type=Path, default=ROOT / 'config')
+    parser.add_argument('--config-root', type=Path, default=ROOT / 'infra')
     parser.add_argument('--stdout', action='store_true', help='emit only validated GitHub output fields')
     args = parser.parse_args()
     values = {key: os.environ.get(f"LLM_{key.upper()}", "") for key in ("provider", "model", "effort")}
     try:
-        for key, value in values.items():
-            if value and getattr(routes, f'{key.upper()}_ENV', None) != f'LLM_{key.upper()}':
-                raise ConfigError(f'This image does not support LLM_{key.upper()}; clear overrides for rollback')
-        routes.load_registry(
-            args.config_root / args.environment / 'routes.yaml',
-            env={f"LLM_{key.upper()}": value for key, value in values.items()},
+        validate_llm_config(
+            args.config_root / args.environment / 'routes.yaml', **values
         )
     except ConfigError as exc:
         print(f"Invalid {args.environment} LLM configuration: {exc}", file=sys.stderr)

@@ -8,10 +8,9 @@ import os
 import urllib.request
 
 JOB_FLAGS = {
-    "engine-core": "core", "oneshot": "oneshot", "miti": "miti",
-    "eval-core": "eval", "eval-backend": "eval-backend", "eval-web": "eval-web",
+    "engine": "engine",
     "api-unit": "api", "api-emulator": "api", "api-coverage": "api",
-    "api-flaky": "api", "api-rules": "api", "api-image": "api",
+    "api-rules": "rules", "api-image": "api",
     "web": "web", "web-e2e": "web", "infra": "infra",
 }
 
@@ -28,7 +27,9 @@ def validate(needs: dict, event: str, elapsed: float) -> list[str]:
         if event != "pull_request" and flags.get(flag) != "true":
             errors.append(f"exact-candidate check must select {flag}")
         selected = flags.get(flag) == "true"
-        if event == "pull_request" and name in ("api-image", "api-flaky"):
+        if name == "web-e2e":
+            selected = selected or flags.get("api") == "true"
+        if event == "pull_request" and name == "api-image":
             selected = False
         result = needs.get(name, {}).get("result")
         if result != "success" and (selected or result != "skipped"):

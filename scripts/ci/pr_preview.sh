@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Helpers for pr-preview.yml / pr-preview-cleanup.yml (SP00 R3). Pure functions, no cloud calls except `cleanup`.
+# Helpers for pr-preview.yml / pr-preview-cleanup.yml. Pure functions, no cloud calls except `cleanup`.
 #   pr_preview.sh firebase-config <api origin> <src firebase.json> <out>   Hosting config: target app-staging only, no /v1/** rewrite
 #                                                                          (the web build calls the tag URL directly), API origin added to CSP connect-src
 #   pr_preview.sh env-overrides <adapters> <sha> <cors origin>     value for `gcloud run deploy --update-env-vars` (custom `^|^` delimiter)
@@ -15,8 +15,8 @@
 set -euo pipefail
 MARKER='<!-- onolys-pr-preview -->'
 REGION="${GCP_REGION:-us-central1}"
-PROJECT="${GCP_PROJECT:-onolys}"
-SITE="${PREVIEW_SITE:-onolys-app-staging}"
+PROJECT="${GCP_PROJECT:-}"  # required by cleanup, restore-template, sweep
+SITE="${PREVIEW_SITE:-}"    # required by cleanup
 SERVICE="${PREVIEW_SERVICE:-onolys-api-staging}"
 FIREBASE_TOOLS_VERSION="${FIREBASE_TOOLS_VERSION:-15.37.0}"
 
@@ -239,6 +239,7 @@ restore_template() {
 cleanup() {
   local pr="${1:-}"; need_pr "$pr"
   local fail=0 names rev
+  [[ -n "$SITE" ]] || die "PREVIEW_SITE is required"
   delete_ignoring_not_found "Cloud Run tag pr-$pr" \
     gcloud run services update-traffic "$SERVICE" --remove-tags "pr-$pr" --region "$REGION" --project "$PROJECT" --quiet || fail=1
   # Safety net: a preview deploy cancelled before its own restore (cancel-in-progress) would leave the preview template. Idempotent
@@ -263,6 +264,7 @@ cleanup() {
 }
 
 cmd="${1:-}"; [[ $# -gt 0 ]] && shift
+case "$cmd" in cleanup|restore-template|sweep) [[ -n "$PROJECT" ]] || die "GCP_PROJECT is required" ;; esac
 case "$cmd" in
   firebase-config) firebase_config "$@" ;;
   env-overrides)   env_overrides "$@" ;;

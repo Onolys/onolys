@@ -1,5 +1,5 @@
 /**
- * Coded transcript dialog (SP2): a native modal <dialog> with the Utt # | Speaker | Utterance |
+ * Coded transcript dialog: the shared `Dialog` (modal) with the Utt # | Speaker | Utterance |
  * Code(s) | Why table. `CodedTranscriptProvider` is mounted only by ReportView, which builds the
  * rows once and passes them in; it owns the dialog and exposes `open(n?)` through context so
  * ReportView's button and every UtteranceLink open it.
@@ -8,8 +8,7 @@ import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CodedRow, TurnsState } from "./codedRows";
 import { CODE_META, SHORT } from "./codeMeta";
-import { Badge, Button, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@onolys/ui";
-import { LINK_BTN, NOTE } from "../../components/classes";
+import { Badge, Button, Dialog, DialogContent, DialogDescription, DialogTitle, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, LINK_BTN, NOTE } from "@onolys/common";
 import { CodeChip, PLAIN_CODE } from "./CodeChip";
 import { CodedDialogContext } from "./codedDialogContext";
 
@@ -44,32 +43,29 @@ export function CodedTranscriptProvider({
   showNotCodedLegend,
   children,
 }: CodedTranscriptProviderProps) {
-  const dialogRef = useRef<HTMLDialogElement>(null);
-  const bodyRef = useRef<HTMLDivElement>(null);
-  const opener = useRef<HTMLElement | null>(null);
+  // State, not a ref: the body mounts a render after `isOpen` flips (portal), and the scroll must wait for it.
+  const [body, setBody] = useState<HTMLDivElement | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const [isOpen, setIsOpen] = useState(false);
   const [req, setReq] = useState<{ id: number; n?: number } | null>(null);
   const counter = useRef(0);
 
+  const opener = useRef<HTMLElement | null>(null);
+
   const open = useCallback((n?: number) => {
-    if (!dialogRef.current?.open)
-      opener.current = document.activeElement as HTMLElement | null;
+    if (!document.querySelector("#transcript-dialog")) opener.current = document.activeElement as HTMLElement | null;
     counter.current += 1;
+    setIsOpen(true);
     setReq({ id: counter.current, n });
   }, []);
 
-  // Show the modal and scroll after the render that carries the request.
+  // Scroll to and highlight the cited row after the render that carries the request.
   useEffect(() => {
-    const dlg = dialogRef.current;
-    if (!req || !dlg) return;
-    if (!dlg.open) {
-      dlg.showModal();
-      document.documentElement.classList.add("dlg-open");
-    }
+    if (!req || !isOpen || !body) return;
     clearTimeout(timer.current);
-    dlg.querySelectorAll("tr.hl").forEach((r) => r.classList.remove("hl"));
+    body?.querySelectorAll("tr.hl").forEach((r) => r.classList.remove("hl"));
     if (req.n === undefined) {
-      if (bodyRef.current) bodyRef.current.scrollTop = 0;
+      body.scrollTo?.({ top: 0 });
       return;
     }
     const row = document.getElementById(`utt-${req.n}`);
@@ -80,44 +76,16 @@ export function CodedTranscriptProvider({
     });
     row.classList.add("hl");
     timer.current = setTimeout(() => row.classList.remove("hl"), HIGHLIGHT_MS);
-  }, [req]);
+  }, [req, isOpen, body]);
 
-  useEffect(
-    () => () => {
+  useEffect(() => () => clearTimeout(timer.current), []);
+
+  const onOpenChange = (next: boolean) => {
+    setIsOpen(next);
+    if (!next) {
       clearTimeout(timer.current);
-      document.documentElement.classList.remove("dlg-open");
-    },
-    [],
-  );
-
-  // Backdrop click: the click lands on the <dialog> itself, not on its content, and the press
-  // must have started there too (a text drag that ends on the backdrop must not close it).
-  useEffect(() => {
-    const dlg = dialogRef.current;
-    if (!dlg) return;
-    let downOnDialog = false;
-    const onDown = (e: MouseEvent) => {
-      downOnDialog = e.target === dlg;
-    };
-    const onClick = (e: MouseEvent) => {
-      const close = e.target === dlg && downOnDialog;
-      downOnDialog = false;
-      if (close) dlg.close();
-    };
-    dlg.addEventListener("mousedown", onDown);
-    dlg.addEventListener("click", onClick);
-    return () => {
-      dlg.removeEventListener("mousedown", onDown);
-      dlg.removeEventListener("click", onClick);
-    };
-  }, []);
-
-  const onClose = () => {
-    clearTimeout(timer.current);
-    dialogRef.current?.querySelectorAll("tr.hl").forEach((r) => r.classList.remove("hl"));
-    document.documentElement.classList.remove("dlg-open");
-    opener.current?.focus?.();
-    opener.current = null;
+      body?.querySelectorAll("tr.hl").forEach((r) => r.classList.remove("hl"));
+    }
   };
 
   const api = useMemo(() => ({ open }), [open]);
@@ -125,24 +93,26 @@ export function CodedTranscriptProvider({
   return (
     <CodedDialogContext.Provider value={api}>
       {children}
-      <dialog
-        ref={dialogRef}
-        id="transcript-dialog"
-        className="coded-dialog m-auto h-[88vh] max-h-none w-[min(1100px,calc(100vw-3rem))] max-w-none overflow-hidden rounded-[10px] border border-border bg-background p-0 text-foreground open:flex open:flex-col max-[640px]:m-0 max-[640px]:h-dvh max-[640px]:w-screen max-[640px]:rounded-none max-[640px]:border-0"
-        aria-labelledby="dlg-title"
-        onClose={onClose}
-      >
+      <Dialog open={isOpen} onOpenChange={onOpenChange}>
+        <DialogContent
+          id="transcript-dialog"
+          showCloseButton={false}
+          onCloseAutoFocus={(e) => {
+            e.preventDefault();
+            opener.current?.focus?.();
+            opener.current = null;
+          }}
+          className="flex h-[88vh] max-h-none w-[min(1100px,calc(100vw-3rem))] max-w-none flex-col gap-0 overflow-hidden p-0 text-foreground max-[640px]:h-dvh max-[640px]:w-screen max-[640px]:max-w-none max-[640px]:rounded-none max-[640px]:border-0"
+        >
         <div className="flex min-h-0 w-full flex-1 flex-col tabular-nums">
           <div className="flex flex-none items-start justify-between gap-4 border-b border-border bg-background px-5 py-3.5 max-[640px]:px-4 max-[640px]:py-3">
             <div>
-              <h2 id="dlg-title" className="m-0 text-lg font-semibold">
-                Coded transcript
-              </h2>
+              <DialogTitle className="m-0 text-lg font-semibold">Coded transcript</DialogTitle>
               {turns.status === "ready" ? (
-                <p className="mt-0.5 text-[0.8125rem] text-muted-foreground">
+                <DialogDescription className="mt-0.5 text-[0.8125rem] text-muted-foreground">
                   {rows.length} utterances, {practitioner} from the
                   practitioner. Each code shows the reason it was given.
-                </p>
+                </DialogDescription>
               ) : null}
             </div>
             <Button
@@ -151,14 +121,14 @@ export function CodedTranscriptProvider({
               size="icon"
               className="border text-2xl leading-none"
               aria-label="Close"
-              onClick={() => dialogRef.current?.close()}
+              onClick={() => onOpenChange(false)}
             >
               ×
             </Button>
           </div>
           <div
             className="min-h-0 flex-1 overflow-auto px-5 pb-5 pt-4 max-[640px]:px-4 max-[640px]:pb-4 max-[640px]:pt-3 [&_[data-slot=table-container]]:overflow-visible"
-            ref={bodyRef}
+            ref={setBody}
           >
             {turns.status === "loading" ? (
               <p className={NOTE}>Loading transcript…</p>
@@ -262,7 +232,8 @@ export function CodedTranscriptProvider({
             ) : null}
           </div>
         </div>
-      </dialog>
+        </DialogContent>
+      </Dialog>
     </CodedDialogContext.Provider>
   );
 }

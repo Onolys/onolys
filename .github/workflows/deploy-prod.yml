@@ -1,6 +1,6 @@
 name: deploy-prod
 
-# Gated promotion to prod (SP06 R13, D5, D6, AC6, AC9): ships the EXACT image digest that ran in staging. No rebuild.
+# Gated promotion to prod: ships the EXACT image digest that ran in staging. No rebuild.
 #   workflow_dispatch (input sha, or input version; both empty = the commit staging api runs now) or push of a tag v*.
 #   The prod deploy jobs run in the GitHub environment `production` (required reviewer = Tejit).
 #   Release = dispatch with sha empty (or a sha). Every successful deploy is tagged prod-<UTC date>.<n> by the final `tag` job
@@ -9,7 +9,7 @@ name: deploy-prod
 #   or the revisions' GIT_SHA).
 #   Rollback = dispatch with version=<prod-* tag> (or an earlier sha that was deployed to staging): api, worker, voice, rules, web all
 #   go back to that commit. List versions: git ls-remote --tags --refs --sort=-v:refname origin 'prod-*' | head
-#   Rollback to an image from before SP10 is BLOCKED by the voice digest guard: that image never ran on onolys-voice-staging
+#   Rollback to an image from before the voice service existed is BLOCKED by the voice digest guard: that image never ran on onolys-voice-staging
 #   and lacks SERVICE_MODE=voice. Roll back only to a prod-* version or sha that ran on all staging services including voice.
 #   Set sha OR version, not both. `v*` = optional human release trigger; `prod-*` = bot record of each successful deploy;
 #   roll back only by `prod-*` version or `sha`.
@@ -56,7 +56,7 @@ jobs:
   resolve:
     # Registry and staging provenance are read using the staging project and identity.
     env:
-      PROJECT: ${{ vars.STAGING_GCP_PROJECT || vars.GCP_PROJECT || 'onolys' }}
+      PROJECT: ${{ vars.STAGING_GCP_PROJECT }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -179,8 +179,7 @@ jobs:
           LLM_MODEL: ${{ vars.PROD_LLM_MODEL }}
           LLM_EFFORT: ${{ vars.PROD_LLM_EFFORT }}
         run: |
-          # Blank settings explicitly clear previous overrides and support historical images
-          # that predate the override loader. No target-tree code runs on the credentialed host.
+          # Blank settings explicitly clear previous overrides. No target-tree code runs on the credentialed host.
           if [ -z "$LLM_PROVIDER" ] && [ -z "$LLM_MODEL" ] && [ -z "$LLM_EFFORT" ]; then
             printf 'provider=\nmodel=\neffort=\n' >> "$GITHUB_OUTPUT"
             exit 0
@@ -202,6 +201,8 @@ jobs:
       image: ${{ needs.resolve.outputs.image }}
       region: ${{ vars.GCP_REGION || 'us-central1' }}
       project: ${{ vars.GCP_PROJECT || 'onolys' }}
+      workload_identity_provider: ${{ vars.WIF_PROVIDER }}
+      service_account: ${{ vars.DEPLOYER_PROD_SA }}
       git_sha: ${{ needs.resolve.outputs.sha }}
       env_vars: |-
         LLM_PROVIDER=${{ needs.resolve.outputs.llm_provider }}
@@ -221,6 +222,8 @@ jobs:
       image: ${{ needs.resolve.outputs.image }}
       region: ${{ vars.GCP_REGION || 'us-central1' }}
       project: ${{ vars.GCP_PROJECT || 'onolys' }}
+      workload_identity_provider: ${{ vars.WIF_PROVIDER }}
+      service_account: ${{ vars.DEPLOYER_PROD_SA }}
       git_sha: ${{ needs.resolve.outputs.sha }}
       env_vars: |-
         LLM_PROVIDER=${{ needs.resolve.outputs.llm_provider }}
@@ -240,6 +243,8 @@ jobs:
       image: ${{ needs.resolve.outputs.image }}
       region: ${{ vars.GCP_REGION || 'us-central1' }}
       project: ${{ vars.GCP_PROJECT || 'onolys' }}
+      workload_identity_provider: ${{ vars.WIF_PROVIDER }}
+      service_account: ${{ vars.DEPLOYER_PROD_SA }}
       git_sha: ${{ needs.resolve.outputs.sha }}
       # Same image as the api; the mode comes from SERVICE_MODE (also set by Terraform on the service).
       env_vars: |-
@@ -266,7 +271,10 @@ jobs:
         with:
           node-version: 22
       - name: Deploy Firestore rules and indexes to the (default) database only
-        run: npx --yes firebase-tools@${{ env.FIREBASE_TOOLS_VERSION }} deploy --only 'firestore:(default)' --project "$PROJECT" --non-interactive
+        run: |
+          config=firebase/firebase.json
+          [ -s "$config" ] || { echo "missing or empty $config" >&2; exit 1; }
+          npx --yes firebase-tools@${{ env.FIREBASE_TOOLS_VERSION }} deploy --config "$config" --only firestore --project "$PROJECT" --non-interactive
 
   web:
     needs: resolve
@@ -296,7 +304,6 @@ jobs:
           VITE_FIREBASE_STORAGE_BUCKET: ${{ vars.PROD_VITE_FIREBASE_STORAGE_BUCKET }}
           VITE_FIREBASE_MESSAGING_SENDER_ID: ${{ vars.PROD_VITE_FIREBASE_MESSAGING_SENDER_ID }}
           VITE_CONTACT_EMAIL: ${{ vars.PROD_VITE_CONTACT_EMAIL }}
-          VITE_FIRESTORE_DATABASE: "(default)"
         run: |
           for v in VITE_FIREBASE_API_KEY VITE_FIREBASE_AUTH_DOMAIN VITE_FIREBASE_APP_ID; do
             [ -n "${!v}" ] || { echo "missing repo variable PROD_${v}" >&2; exit 1; }

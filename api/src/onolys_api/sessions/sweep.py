@@ -1,0 +1,289 @@
+"""Bounded recovery for stale sessions, abandoned deletions and leaked run slots.
+
+Reads and sweeps share the stale rule; transactions recheck each session so a task
+that finishes concurrently wins. Deletions rotate failures to the back and active
+users share a persisted checkpoint across worker instances.
+"""
+
+import logging
+from dataclasses import asdict, dataclass
+from datetime import datetime, timedelta
+from typing import Any
+
+from onolys_api import constants as c
+from onolys_api import logs
+from onolys_api.config import Settings
+from onolys_api.constants import (
+    BATCH,
+    DEADLINE_S,
+    DELETING_GRACE_S,
+    FAILURES,
+    LEASE_GRACE_S,
+    LOST_TASK_CODE,
+    MAX_ATTEMPTS,
+    RETRY_SLACK_S,
+    SESSION_DELETING,
+    SESSION_FAILED,
+    SESSION_RUNNING,
+    STALE_MARGIN_S,
+    STALE_STATES,
+    STEP,
+    UPLOAD_INCOMPLETE,
+    UPLOAD_STATES,
+    UPLOAD_URL_TTL_S,
+)
+from onolys_api.data import docs as data_docs
+from onolys_api.data import paths
+from onolys_api.data.blobs import BlobStore
+from onolys_api.data.models import SessionDoc, SessionError, error_status_fields, utcnow
+from onolys_api.data.store import Db, NotFoundError, in_transaction, owned
+from onolys_api.data.store import uid_query as _uid_query
+from onolys_api.sessions import sweep_scan as sessions_sweep_scan
+from onolys_api.sessions.deletion import delete_session_data
+from onolys_api.tasks.errors import kind_for_code
+from onolys_api.usage import charge as usage_charge
+
+
+def _cutoff(s: SessionDoc, now: datetime, settings: Settings) -> datetime:
+    if s.state == c.SESSION_TRANSCRIBING:
+        rec = s.steps.get(STEP)
+        limit = (rec.stt_limit_s if rec else None) or settings.stt_time_limit_s
+        return now - timedelta(seconds=limit + STALE_MARGIN_S)
+    budget = MAX_ATTEMPTS * (DEADLINE_S + LEASE_GRACE_S) + RETRY_SLACK_S
+    return now - timedelta(seconds=budget)
+
+
+def scan_cutoff(state: str, now: datetime, settings: Settings) -> datetime:
+    """The sweep's candidate query: sessions in `state` entered before this MAY be stale (never
+    later than the exact per-session cutoff; `settle_if_stale` decides)."""
+    if state in UPLOAD_STATES:
+        return now - timedelta(seconds=UPLOAD_URL_TTL_S + STALE_MARGIN_S)
+    if state == c.SESSION_TRANSCRIBING:  # a recording's own cap is at least the configured minimum
+        return now - timedelta(
+            seconds=min(settings.stt_cap_min_s, settings.stt_time_limit_s) + STALE_MARGIN_S
+        )
+    return now - timedelta(seconds=MAX_ATTEMPTS * (DEADLINE_S + LEASE_GRACE_S) + RETRY_SLACK_S)
+
+
+def settle_if_stale(db: Db, s: SessionDoc, now: datetime, settings: Settings) -> SessionDoc:
+    """`s`, or its fresh copy after trying to fail it because its chain is dead (the transaction
+    may find it moved on: a finished task wins)."""
+    if s.state in UPLOAD_STATES:
+        # non-terminal and free: the user can resume (new URL + complete) or delete it
+        cutoff = now - timedelta(seconds=UPLOAD_URL_TTL_S + STALE_MARGIN_S)
+        if (s.stage_started_at or s.updated_at) >= cutoff:
+            return s
+        try:
+            fail_stale_session(db, s.uid, s.id, s.state, cutoff, None, to=UPLOAD_INCOMPLETE)
+        except NotFoundError:
+            return s
+        return data_docs.get_session(db, s.uid, s.id)
+    failure = FAILURES.get(s.state)
+    if failure is None:
+        return s
+    cutoff = _cutoff(s, now, settings)
+    if (s.stage_started_at or s.updated_at) >= cutoff:
+        return s
+    step, code = failure, LOST_TASK_CODE
+    try:
+        failed = fail_stale_session(db,
+            s.uid,
+            s.id,
+            s.state,
+            cutoff,
+            SessionError(code=code, step=step, kind=kind_for_code(code)),
+            release_runs=s.state == c.SESSION_RUNNING,
+        )
+    except NotFoundError:
+        return s
+    if failed:
+        logs.failed("session_stale", session_id=s.id, step=step, error_code=code,
+                    exc_class="StaleSession")  # fmt: skip
+    return data_docs.get_session(db, s.uid, s.id)
+
+
+@dataclass(frozen=True)
+class SweepResult:
+    settled: int = 0
+    deleted: int = 0
+    repaired: int = 0
+
+    def as_dict(self) -> dict[str, int]:
+        return asdict(self)
+
+
+def _settle_stale(db: Db, settings: Settings, now: datetime, batch: int) -> int:
+    settled = 0
+    for state in STALE_STATES:
+        room = batch - settled
+        if room <= 0:
+            break
+        stuck = sessions_sweep_scan.list_sessions_stuck(
+            db, state, scan_cutoff(state, now, settings), room
+        )
+        for s in stuck:
+            try:
+                if settle_if_stale(db, s, now, settings).state != s.state:
+                    settled += 1
+            except Exception as e:  # noqa: BLE001 - one bad session must not stop the pass
+                logs.emit("sweep_item_failed", logging.WARNING, session_id=s.id, step="settle",
+                          exc_class=type(e).__name__)  # fmt: skip
+    return settled
+
+
+def _back_of_queue(db: Db, s, now: datetime) -> None:
+    """A session whose deletion keeps failing would stay first in the oldest-first batch and starve
+    every later one: restart its grace period so the next sweeps reach the others first."""
+    try:
+        data_docs.update_session(db, s.uid, s.id, {"stage_started_at": now})
+    except Exception:  # noqa: BLE001 - best effort; the session may be gone already
+        pass
+
+
+def _resume_deletes(db: Db, blobs: BlobStore, now: datetime, batch: int) -> int:
+    deleted = 0
+    cutoff = now - timedelta(seconds=DELETING_GRACE_S)
+    for s in sessions_sweep_scan.list_sessions_stuck(db, c.SESSION_DELETING, cutoff, batch):
+        if s.discard_code:
+            _back_of_queue(db, s, now)
+            continue  # a failed upload's tombstone: the discard task owns its cleanup
+        try:
+            delete_session_data(db, blobs, s.uid, s.id)
+            deleted += 1
+        except Exception as e:  # noqa: BLE001 - retried by a later sweep
+            logs.emit("sweep_item_failed", logging.WARNING, session_id=s.id, step="delete",
+                      exc_class=type(e).__name__)  # fmt: skip
+            _back_of_queue(db, s, now)
+    return deleted
+
+
+def _repair_slots(db: Db, batch: int) -> int:
+    repaired = 0
+    for uid in sessions_sweep_scan.list_uids_with_active_runs(db, batch):
+        try:
+            repaired += reconcile_active_runs(db, uid)
+        except Exception as e:  # noqa: BLE001
+            logs.emit("sweep_item_failed", logging.WARNING, step="repair",
+                      exc_class=type(e).__name__)  # fmt: skip
+    return repaired
+
+
+def run_sweep(
+    db: Db, blobs: BlobStore, settings: Settings, now: datetime, batch: int = BATCH
+) -> SweepResult:
+    result = SweepResult(
+        settled=_settle_stale(db, settings, now, batch),
+        deleted=_resume_deletes(db, blobs, now, batch),
+        repaired=_repair_slots(db, batch),
+    )
+    logs.emit("sweep_done", **result.as_dict())
+    return result
+
+
+def fail_stale_session(
+    db: Db,
+    uid: str,
+    sid: str,
+    state: str,
+    before: datetime,
+    error: SessionError | None,
+    to: str = SESSION_FAILED,
+    release_runs: bool = False,
+) -> bool:
+    sref = db.client.document(paths.session(sid))
+    stref = db.client.document(paths.document(c.SESSION_STATUS_COLLECTION, sid))
+    user_ref = db.client.document(paths.document(c.USERS_COLLECTION, uid))
+
+    def txn_fn(txn) -> bool:
+        snap = owned(sref, uid, transaction=txn)
+        sess = snap.to_dict() or {}
+        started = sess.get("stage_started_at") or sess["updated_at"]
+        if sess.get("state") != state or started >= before:
+            return False
+        owned(stref, uid, missing_ok=True, transaction=txn)
+        now = utcnow()
+        # all reads before any write: the unreleased runs, the user, each run's cap day
+        runs: list[tuple[Any, dict, Any, dict]] = []
+        user: dict[str, Any] = {}
+        if release_runs:
+            user = user_ref.get(transaction=txn).to_dict() or {}
+            days: dict[str, tuple[Any, dict]] = {}
+            for rs in db.client.collection(paths.child_collection(sid, c.RUNS_COLLECTION)).stream(
+                transaction=txn
+            ):
+                rd = rs.to_dict() or {}
+                if rd.get("released"):
+                    continue
+                key = rd.get("cap_date")
+                if key and key not in days:
+                    dref = db.client.document(paths.usage(uid, key))
+                    days[key] = (dref, dref.get(transaction=txn).to_dict() or {})
+                dref, day = days.get(key, (None, {}))
+                runs.append((rs.reference, rd, dref, day))
+        for rref, rd, dref, day in runs:
+            if rd.get("status") not in ("done", "failed"):
+                txn.update(rref, {"status": "failed", "ended": now, "error": "run_failed"})
+            refund = rd.get("status") != "done"  # a crash refunds; a finished run keeps it
+            if usage_charge.release_run_in_transaction(
+                txn, rref, rd, user_ref, user, dref, day, refund
+            ):
+                if dref is not None:  # keep the shared docs current for the next run
+                    user["active_runs"] = max(0, user.get("active_runs", 0) - 1)
+                    if refund and rd.get("counted", True):
+                        f = c.KIND_FIELD["eval"]
+                        day[f] = max(0, day.get(f, 0) - rd.get("units", 1))
+        fields: dict[str, Any] = {"state": to, "error": error.model_dump() if error else None,
+                                  "updated_at": now}  # fmt: skip
+        if error and error.step and error.step in (sess.get("steps") or {}):
+            fields[f"steps.{error.step}.status"] = "failed"
+            fields[f"steps.{error.step}.ended"] = now
+            fields[f"steps.{error.step}.error"] = error.code
+        txn.update(sref, fields)
+        txn.set(
+            stref,
+            {
+                "state": to,
+                **error_status_fields(error, sess.get("retry_count", 0)),
+                "uid": uid,
+                "updated_at": now,
+            },  # fmt: skip
+            merge=True,
+        )
+        return True
+
+    return in_transaction(db, txn_fn)
+
+
+def reconcile_active_runs(db: Db, uid: str) -> int:
+    user_ref = db.client.document(paths.document(c.USERS_COLLECTION, uid))
+
+    def txn_fn(txn) -> int:
+        user = user_ref.get(transaction=txn).to_dict() or {}
+        held = user.get("active_runs", 0)
+        if held <= 0:
+            return 0
+        mine = _uid_query(db.client.collection_group(c.RUNS_COLLECTION), uid)
+        mine = mine.stream(transaction=txn)
+        open_runs = [(rs.reference, rs.to_dict() or {}) for rs in mine]
+        open_runs = [(ref, d) for ref, d in open_runs if not d.get("released")]
+        states = {}
+        for ref, _ in open_runs:
+            parent = ref.parent.parent  # sessions/{sid}
+            if parent.id not in states:
+                states[parent.id] = (parent.get(transaction=txn).to_dict() or {}).get("state")
+        live, leaked = 0, []
+        for ref, d in open_runs:
+            state = states[ref.parent.parent.id]
+            if state == SESSION_DELETING or (
+                state == SESSION_RUNNING and d.get("status") in ("pending", "running")
+            ):
+                live += 1  # a delete in progress releases its own runs
+            else:
+                leaked.append((ref, d))
+        for ref, d in leaked:
+            txn.update(ref, {"released": True, "unit_kept": d.get("counted", True)})
+        if held > live:
+            txn.set(user_ref, {"active_runs": live}, merge=True)
+        return max(0, held - live)
+
+    return in_transaction(db, txn_fn)
