@@ -25,7 +25,7 @@ const SID = "sess-1";
 
 let env;
 
-// What SP04's POST /sessions writes: owner uid + PHI-free status fields (Admin SDK, bypasses rules).
+// What POST /sessions writes: owner uid + PHI-free status fields (Admin SDK, bypasses rules).
 async function createStatusDoc(sid = SID, uid = "alice") {
   await env.withSecurityRulesDisabled(async (ctx) => {
     await setDoc(doc(ctx.firestore(), "session_status", sid), {
@@ -150,7 +150,7 @@ describe("every other collection is denied", () => {
   });
 });
 
-describe("listener cases (D17)", () => {
+describe("listener cases", () => {
   it("owner subscribes right after create and succeeds", async () => {
     await createStatusDoc();
     const db = env.authenticatedContext("alice").firestore();

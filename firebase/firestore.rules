@@ -1,7 +1,7 @@
 rules_version = '2';
 
 // Client access: an owner may read their own PHI-free status doc. Everything else is
-// server-only (the Admin SDK bypasses rules). Deployed to both DBs by CI.
+// server-only (the Admin SDK bypasses rules).
 // Note: the read rule uses resource.data.uid, so a get/listen on a missing doc is denied;
 // POST /sessions therefore creates the status doc before returning.
 service cloud.firestore {
@@ -11,7 +11,7 @@ service cloud.firestore {
       allow write: if false;
     }
 
-    // eval_uploads and eval_runs (including units) remain server-only under this deny.
+    // Everything else is server-only.
     match /{document=**} {
       allow read, write: if false;
     }
