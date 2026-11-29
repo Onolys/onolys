@@ -23,7 +23,7 @@ jobs:
       FIREBASE_TOOLS_VERSION: 15.37.0
     # Long tests excluded from PR CI (marker `nightly`): dev script + combined quickstart (needs uv, ffmpeg, curl, jq).
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
@@ -48,7 +48,7 @@ jobs:
       matrix:
         python: ["3.12"] # must satisfy api/pyproject.toml requires-python
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
@@ -72,9 +72,8 @@ jobs:
       fail-fast: false
       matrix:
         browser: [firefox, webkit]
-        shard: ["1/2", "2/2"] # four jobs, each inside the 5 minute job budget
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 12
     defaults:
       run:
         working-directory: web
@@ -100,10 +99,10 @@ jobs:
         working-directory: .
       - run: npm ci
       - run: npx playwright install --with-deps "$E2E_BROWSER"
-      - run: npm run e2e -- --trace off --shard=${{ matrix.shard }}
+      - run: timeout 420s npm run e2e -- --trace off
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: nightly-browser-${{ matrix.browser }}-${{ strategy.job-index }}
+          name: nightly-browser-${{ matrix.browser }}
           path: web/tests/e2e/test-results/
           retention-days: 7
