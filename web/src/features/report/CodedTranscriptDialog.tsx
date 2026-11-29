@@ -65,7 +65,7 @@ export function CodedTranscriptProvider({
     clearTimeout(timer.current);
     body?.querySelectorAll("tr.hl").forEach((r) => r.classList.remove("hl"));
     if (req.n === undefined) {
-      body.scrollTop = 0;
+      body.scrollTo?.({ top: 0 });
       return;
     }
     const row = document.getElementById(`utt-${req.n}`);
