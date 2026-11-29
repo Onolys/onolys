@@ -12,14 +12,20 @@ Source of truth: /root/projects/onolys/onolys/.worktrees/refactor/revamp/docs/ag
 | 1 | T0 checklist, counts, timing (Migration T0) | none | done |
 | 2 | Typed test helpers: server, api builders, statusSource, socket (R1) | 1 | done |
 | 3 | `renderApp` on 02's emulator service; `npm test` under Auth emulator; `web` job (R1, R5, O5) | 2 | done |
-| 4 | Port mock-using tests to helpers, batches of at most 5 files; drop `email/rate-limited` (R1, R6) | 3 | todo |
-| 5 | e2e config on the real stack, helpers, CSP project (R4, O1) | 3 | todo |
+| 4 | Port mock-using tests to helpers, batches of at most 5 files; drop `email/rate-limited` (R1, R6) | 3 | done |
+| 5 | e2e config on the real stack, helpers, CSP project (R4, O1) | 3 | done |
 | 6 | Port journeys and mobile/visual specs; interview e2e if voice stub exists (R4, O2-O4) | 4, 5 | todo |
 | 7 | CI: `setup-emulators` action, `web-e2e`, nightly (R5) | 5, 6 | todo |
 | 8 | Delete mocks, fake relay, `tests/flows/`, mock plumbing (R2) | 4, 6 | todo |
 | 9 | `dev:local`, `.env.stack`, `.env.example`, privacy guard (R3) | 5 | todo |
 | 10 | `web/` READMEs | 8, 9 | todo |
 | 11 | Final acceptance sweep | 7, 8, 9, 10 | todo |
+
+## Local checkpoint — 2026-11-29 Tasks 4–5
+
+Tasks 4 and 5 are locally finished at this checkpoint; this is not full 08 acceptance or hosted CI evidence. [Checkpoint evidence](code-2026-11-29-task45-checkpoint.md) records the exact 910-case coverage gate and unchanged generated contracts. Task 4 ports and duplicate fake-suite retirement are complete; controller `9853f85b` accounts for T0-146–150. R6 grep returns zero in web and installed common. The ledger is **459 done / 123 remaining**, from 582 original cases: 32 explicit Task 6/8 unit/supporting cases (config 10, fake relay 10, journeys 9, render helper 3) plus all 91 original browser cases. These rows remain open intentionally.
+
+Task 5 `5292bb39` supplies two real-stack signup/verification and CSP pipeline proofs, zero unexpected CSP violations and graceful teardown. Its redundant header assertion was removed after the two passing browser proofs; the retained assertions and cancellation limit are recorded in its artifact. Full Task 6 migration/smoke/axe, Task 7 CI and job budgets, Task 8 production mock deletion and remaining acceptance stay pending. Next: Task 6 on this existing branch/worktree; no PR.
 
 ## Task 1 — T0 checklist, counts, timing
 What it is / what it means: Porting about 110 `mockBackend` calls by hand can silently lose assertions. A per-test ledger prevents that (PRD risks, Migration T0).
