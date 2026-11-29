@@ -13,6 +13,7 @@ from onolys_engine import Engine, FixtureClient, RunOptions, RunRequest, Transcr
 from onolys_engine.constants import EVALUATIONS_DIR
 from onolys_engine.errors import AllRunsFailed
 from onolys_engine.llm import LLMBadOutput, MetricsCollector
+from onolys_engine.validate import validate_output
 
 GOLDENS = Path(__file__).resolve().parents[2] / "golden/oneshot_single"
 FIXTURES = EVALUATIONS_DIR / "miti/fixtures"
@@ -42,7 +43,7 @@ async def test_recorded_request_and_report_match_baseline():
         RunOptions(llm=client, request_id="req-oneshot"),
     )
     assert masked(result.output) == masked(baseline["report"])
-    assert engine.validate(result.output) == []
+    assert validate_output(result.output, engine.output_schema()) == []
     assert len(client.received) == result.run_info.usage.calls == 1
     request = client.received[0]
     assert [[m.role, m.content, m.cache] for m in request.messages] == baseline["messages"]

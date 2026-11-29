@@ -13,6 +13,7 @@ from onolys_engine import Engine, FixtureClient, RunOptions, RunRequest, Session
 from onolys_engine.constants import EVALUATIONS_DIR
 from onolys_engine.errors import AllRunsFailed
 from onolys_engine.llm import LLMBadOutput, MetricsCollector
+from onolys_engine.validate import validate_output
 
 GOLDENS = Path(__file__).resolve().parents[2] / "golden/oneshot_split"
 FIXTURES = EVALUATIONS_DIR / "miti/fixtures"
@@ -58,7 +59,7 @@ async def test_recorded_parallel_reading_then_one_tips_call_and_report():
         RunOptions(llm=client, request_id="req-oneshot-split"),
     )
     assert masked(result.output) == masked(baseline["report"])
-    assert engine.validate(result.output) == []
+    assert validate_output(result.output, engine.output_schema()) == []
     assert len(client.received) == result.run_info.usage.calls == 3
     assert [r.response_model.__name__ for r in client.received] == [
         "CodeResponse", "GlobalsResponse", "TipsResponse"]
@@ -195,7 +196,7 @@ async def test_repeats_aggregate_and_tips_use_middle_representative_reading(eval
     stat = artifact["aggregate"]["counts"]["sr"]
     assert stat == {"mean": pytest.approx(4 / 3), "min": 0, "max": 3, "values": [0, 1, 3]}
     assert result.output["header"]["n_runs"] == 3
-    assert engine.validate(result.output) == []
+    assert validate_output(result.output, engine.output_schema()) == []
     assert len(result.output["tips"]) == 3
     assert code_calls == 3
     tip_requests = [r for r in client.received if r.response_model.__name__ == "TipsResponse"]
