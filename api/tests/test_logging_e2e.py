@@ -25,7 +25,7 @@ from onolys_engine import (
 from tasks.test_worker import SID, UID, payload, repo, runner_with  # noqa: F401
 
 from onolys_api import logs
-from onolys_api.app import RequestIdMiddleware
+from onolys_api.http import RequestIdMiddleware
 from onolys_api.tasks.queue import TaskPayload
 
 SENTINEL = "SENTINEL-PHI-7731"

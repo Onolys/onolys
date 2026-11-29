@@ -7,7 +7,7 @@ from typing import Any
 from fastapi import APIRouter
 from fastapi.responses import FileResponse, HTMLResponse
 
-STATIC = Path(__file__).parent / "static"
+STATIC = Path(__file__).resolve().parents[1] / "static"
 REDOC_JS = "/v1/docs/redoc.standalone.js"  # redoc 2.1.5 (MIT), see static/redoc.LICENSE
 
 QUICKSTART = r"""
