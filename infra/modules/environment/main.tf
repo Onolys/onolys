@@ -20,7 +20,7 @@ resource "google_firestore_database" "db" {
 # --- Audio bucket (PRD R6) ---
 resource "google_storage_bucket" "audio" {
   project                     = var.project
-  name                        = coalesce(var.audio_bucket_name, "onolys-audio-${var.env}")
+  name                        = var.audio_bucket_name
   location                    = var.region
   uniform_bucket_level_access = true
   public_access_prevention    = "enforced"

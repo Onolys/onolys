@@ -185,9 +185,8 @@ variable "resend_secret_wired" {
 }
 
 variable "audio_bucket_name" {
-  description = "Optional globally unique audio bucket name; null preserves the legacy environment name."
+  description = "Globally unique audio bucket name."
   type        = string
-  default     = null
 }
 
 variable "auth_project" {

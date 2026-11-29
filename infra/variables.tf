@@ -94,6 +94,12 @@ variable "deployer_indexes_condition" {
   type = object({ title = string, description = string, quote = string })
 }
 
+variable "custom_domain" {
+  description = "Custom Hosting domain for the app; null means none."
+  type        = string
+  default     = null
+}
+
 variable "authorized_domains" {
   type = list(string)
 }

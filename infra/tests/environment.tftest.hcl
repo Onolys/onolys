@@ -212,19 +212,15 @@ run "preview_and_deployer_identities_use_separate_pools" {
   }
 }
 
-run "staging_has_no_custom_domain_or_eval_host" {
+run "staging_has_no_custom_domain" {
   command = plan
-  assert {
-    condition     = !contains(google_identity_platform_config.this.authorized_domains, "eval.onolys.com")
-    error_message = "Staging never gets the eval domain."
-  }
   assert {
     condition     = length(google_identity_platform_config.this.client) == 0
     error_message = "Staging keeps open sign-up (no client permissions block)."
   }
   assert {
     condition     = length(google_firebase_hosting_custom_domain.app) == 0 && length(google_monitoring_notification_channel.owner_email) == 0 && length(google_service_account.deployer_staging) == 0 && length(google_firebase_project.this) == 1
-    error_message = "Staging must initialize its Firebase project without prod's domain, notifications, or legacy resolver."
+    error_message = "Staging must initialize its Firebase project without prod's domain or notifications."
   }
 }
 
@@ -238,6 +234,7 @@ run "production_project_and_deployer_isolation" {
     audio_bucket_name = "onolys-audio-prod"
     auth_project      = "onolys"
     app_base_url      = "https://app.onolys.com"
+    custom_domain     = "app.onolys.com"
     cors_origins = [
       "https://app.onolys.com",
     ]
@@ -339,7 +336,7 @@ run "production_project_and_deployer_isolation" {
   }
   assert {
     condition     = length(google_firebase_project.this) == 0 && length(google_firebase_hosting_custom_domain.app) == 1 && google_firebase_hosting_custom_domain.app[0].custom_domain == "app.onolys.com" && length(google_monitoring_notification_channel.owner_email) == 1 && length(google_service_account.deployer_staging) == 1 && length(google_identity_platform_config.this.client) == 1
-    error_message = "Production preserves its existing Firebase, domain, notification, legacy resolver and identity gates."
+    error_message = "Production preserves its existing Firebase, domain, notification and identity gates."
   }
   # Real 403 regression: Firebase project-get and rules deployment must be unconditional project grants.
   # Root role.name / SA email references are unknown in a fresh Terraform 1.9 plan.
