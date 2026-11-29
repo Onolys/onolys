@@ -83,6 +83,7 @@ jobs:
       run:
         working-directory: web
     env:
+      FIREBASE_TOOLS_VERSION: 15.37.0
       E2E_BROWSER: ${{ matrix.browser }}
     steps:
       - uses: actions/checkout@v4
@@ -91,6 +92,16 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: web/package-lock.json
+      - uses: ./.github/actions/setup-emulators
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+      - name: Setup cached static ffmpeg
+        uses: ./.github/actions/setup-ffmpeg
+        timeout-minutes: 2
+      - run: uv sync --frozen --package onolys-api
+        working-directory: .
       - run: npm ci
       - run: npx playwright install --with-deps "$E2E_BROWSER"
       - run: timeout 420s npm run e2e -- --trace off

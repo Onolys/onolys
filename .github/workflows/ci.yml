@@ -305,10 +305,10 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
       - run: npm run build
 
-  # Real-browser suite (mock mode, no backend). Runs in parallel with `web`; blocking. Config: web/tests/e2e/playwright.config.cjs
+  # Real-browser suite on the combined API/Auth/Firestore stack; blocking for web and API changes.
   web-e2e:
     needs: changes
-    if: needs.changes.outputs.web == 'true'
+    if: needs.changes.outputs.web == 'true' || needs.changes.outputs.api == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
@@ -324,6 +324,15 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
       - uses: ./.github/actions/setup-emulators
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+      - name: Setup cached static ffmpeg
+        uses: ./.github/actions/setup-ffmpeg
+        timeout-minutes: 2
+      - run: uv sync --frozen --package onolys-api
+        working-directory: .
       - run: npm ci
       - name: Read installed Playwright version
         id: pw
@@ -340,14 +349,12 @@ jobs:
         if: steps.pwcache.outputs.cache-hit != 'true'
         timeout-minutes: 3
         run: npx playwright install chromium
-      - name: Playwright e2e (dev server project + CSP/visual/axe project on the built app under the prod CSP; Auth emulator)
+      - name: Playwright e2e (real API, Auth and Firestore; dev and loopback CSP projects)
         run: |
           if [ "${{ github.event_name }}" = "pull_request" ]; then
-            firebase emulators:exec --only auth --config ../api/firebase.json --project demo-onolys \
-              "npm run e2e -- --config tests/e2e/playwright.smoke.config.cjs --trace off"
+            npm run e2e -- --config tests/e2e/playwright.smoke.config.cjs --trace off
           else
-            firebase emulators:exec --only auth --config ../api/firebase.json --project demo-onolys \
-              "npm run e2e -- --trace off"
+            npm run e2e -- --trace off
           fi
       - name: Upload Playwright results and light/dark screenshots
         if: always()

@@ -34,6 +34,20 @@ def test_pr_runtime_image_can_skip_but_auth_emulator_cannot():
     assert any("api-emulator" in error for error in validate(checks, "pull_request", 290))
 
 
+@pytest.mark.parametrize("result", [None, "skipped", "failure", "cancelled"])
+def test_api_only_pr_requires_browser_success(result):
+    checks = needs()
+    checks["changes"]["outputs"]["web"] = "false"
+    checks["web"]["result"] = "skipped"
+    checks["api-image"]["result"] = "skipped"
+    assert validate(checks, "pull_request", 290) == []
+    if result is None:
+        del checks["web-e2e"]
+    else:
+        checks["web-e2e"]["result"] = result
+    assert any("web-e2e" in error for error in validate(checks, "pull_request", 290))
+
+
 def test_pr_budget_reserves_ten_seconds():
     assert validate(needs(), "pull_request", 290) == []
     assert any("budget exceeded" in error for error in validate(needs(), "pull_request", 290.1))
