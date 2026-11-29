@@ -49,6 +49,7 @@ After `refactor/revamp` (PRDs 00-10) is fully merged, checked and deployed, ship
 | Re-run uses current engine version (owner) | Original version | Only the deployed engine can run |
 | Runs page: multi-select up to 4 comparable runs, human always the reference (owner) | Human as selectable option | Owner request |
 | Keep the word "session" (owner) | Rename to transcript | Owner choice |
+| Grey out only hard mismatches (different requested session-id set) (owner) | Grey out partial/failed or differing settings | Soft differences are info, user decides |
 
 ## Design
 ### PR 1 - Web report/session tweaks (`Onolys/onolys`, `web/src/features/...`, paths as of today; re-locate after PRD 07)
@@ -76,8 +77,8 @@ tabs:
 ### PR 3 - Per-combo run storage, run history, re-run guard
 - Stored unit: one run = one combo (model + provider, evaluation type, settings incl. repeats/batch/temperature/reasoning effort) x dataset x requested item ids. Stored fields also: engine version + git sha, eval code version, actual serving model if a fallback happened, coded span, status (done/partial/cancelled), failures, date. Launching several combos creates several independent runs. Builds on PRD 10's `eval_cells` (cells grouped per combo run).
 - Terms: dataset; session (one recorded conversation in a dataset, own id; name kept, no rename); combo (evaluation type + model + settings); run (one combo x chosen sessions of one dataset x engine version; one row on the runs page); launch (one click, may create several runs); repeat (same session coded several times in a run); cell (internal: one run x one session; no UI name needed, "result" if ever needed).
-- Runs page (default view): all runs; columns dataset, sessions used, evaluation type, model, settings, repeats, engine version, status (done/partial/cancelled), failures, date. Multi-select up to 4 runs: after the first pick, runs with a different session-id set grey out and become unselectable; pick more; press Compare. Human is always the reference in compare, so "human" is removed as a selectable comparison option.
-- Per-run actions: Open (in compare); Re-run (new run row, same dataset, sessions, model, settings, at the CURRENT deployed engine version; no duplicate pop-up since it is deliberate; old row kept); Re-run failed sessions only (re-codes only failed cells inside the same run); Cancel (while running); Delete.
+- Runs page (default view): all runs; columns dataset, sessions used, evaluation type, model, settings, repeats, engine version, status (done/partial/cancelled), failures, date. Multi-select up to 4 runs: after the first pick, runs with a different session-id set grey out and become unselectable; pick more; press Compare. Grey-out is only for the hard mismatch (a different requested session-id set); soft differences (failed sessions, partial/cancelled status, settings, repeats, engine version) never grey out and are shown as columns only (owner). Human is always the reference in compare, so "human" is removed as a selectable comparison option.
+- Per-run actions: Open (in compare); Re-run (new run row, same dataset, sessions, model, settings, at the CURRENT deployed engine version; no duplicate pop-up since it is deliberate; old row kept); Cancel (while running); Delete. No "re-run failed sessions only" for now (owner); to fix failures, Re-run the whole run.
 - Re-run guard at launch (exact duplicate only): popup lists matching existing runs, each linking to it in a new tab; "Run all anyway" / "Cancel".
 - Old runs deleted; no migration.
 
@@ -104,7 +105,7 @@ Order: 5a per-slot metric (per-code per-volley agreement with human; also per-hu
 - `miti-jev` codes: one Jev `choice` call per part, 11 labels (10 MITI codes + none) described from `protocol.yaml`; context = 4 turns before and 2 turns after (pipeline setting); ~25 calls in parallel through LiteLLM; highest-probability label wins; probabilities stored, not shown. No reasons, no tips. Line view shows only the chosen code.
 - `miti-jev` globals: one Jev request with the whole transcript and 4 questions (one per global), each a 1-5 choice with the manual's level definitions; highest-probability level wins; probabilities stored. Sessions are always <= 20 minutes, so no long-context handling.
 - Reply reading is owned by each coder step; everything after is shared: one code per part -> merge per volley with MITI rules (once per code, CR beats SR, one persuasion slot) -> for comparison, merge part tags per human-coded utterance (by text overlap) and compare per utterance, plus the per-volley metric.
-- Failure: a part that still fails after LiteLLM retries fails the whole session (cell); fixed via "Re-run failed sessions only".
+- Failure: a part that still fails after LiteLLM retries fails the whole session (cell); fixed by Re-running the whole run.
 - No cascade, no spike, no frontier-model per-volley/per-global A/B (dropped for now; revisit after results). "Coded-question break" dropped (no one remembers its meaning). Non-English stays out.
 - Research (2026-11-28, vendor/secondary sources, nothing run): Jev strong on easy labels (95-99% on simple sentiment), weak on fine-grained/rubric labels (~58%); ~90% vs ~97% frontier on one practitioner test; ~$0.04 per 1M input tokens, output free, ~0.36 s/request; alpha, 1.14 exists. MI coding is hard even for GPT-4.1 (AutoMISC macro-F1 0.42, 0.35 on harder set); SR vs CR hardest; 2-3 volleys of context helps then plateaus. No published Jev MI results.
 
@@ -140,6 +141,17 @@ Owner answers already given and Claude's calls (marked) for questions a builder 
 | MITI code meanings | From the engine's `protocol.yaml`; no hand-written copy in eval (Claude's call, rule 17 spirit) |
 | Red button | Use `@onolys/common` destructive Button variant if present after the revamp, else add one there (Claude's call) |
 | Acceptance | Tests for changed code only; PR 2-4: PRD 10's snapshot tests still match (no number changes); click-through on deployed eval (Claude's call) |
+| Partial/cancelled runs in compare | Matched on requested session ids; sessions with no result show n/a (Claude's call) |
+| Cancel | Keeps finished cells, stops queued ones, lets in-flight calls finish (Claude's call) |
+| Duplicate pop-up and running runs | Also lists matching runs still running (Claude's call) |
+| Human reference | Taken from the dataset's gold, not stored as a run; 1 run vs human works (Claude's call) |
+| Delete | Permanent; not allowed while running, cancel first (Claude's call) |
+| Splitter edge cases | No split inside numbers ("3.5"), common abbreviations ("Dr."), or "..."; empty parts dropped; part id = turn number + part number, stable across re-runs and repeats (Claude's call) |
+| Prompt add-on files | `segment-volley.md` and `segment-parts.md` written in 5b (Claude's call) |
+| Telling Jev from chat models | `models.yaml` gets `kind: chat | classifier`; combos table restricts by kind (Claude's call) |
+| Jev input | Code definitions from `protocol.yaml` only, no examples; 4 turns before / 2 after count both speakers (Claude's call) |
+| Cleanup infra changes | Agent runs Terraform plan first, then applies, per the revamp rule (Claude's call) |
+| Re-run failed sessions only | Not offered for now (owner) |
 
 ## Open risks
 - Version not bumped on a prompt/protocol change -> different engines compared as same. Mitigation: core-rules rule 1; cheapest test: review a few post-revamp engine PRs for changelog lines.
