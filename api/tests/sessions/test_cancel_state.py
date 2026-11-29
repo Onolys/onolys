@@ -6,8 +6,8 @@ import pytest
 
 from onolys_api import constants as c
 from onolys_api.data.models import SessionDoc, SessionStatusDoc
-from onolys_api.routes.sessions import SessionListItem
 from onolys_api.sessions import state as m
+from onolys_api.sessions.routes import SessionListItem
 
 CANCELLABLE = (
     "created", "uploading", "upload_incomplete", "validating", "transcribing",

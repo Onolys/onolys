@@ -14,17 +14,16 @@ from onolys_api.data.models import (
     SessionDoc,
     SessionState,
 )
-from onolys_api.errors import ErrorResponse
+from onolys_api.errors import ERROR_RESPONSES
 from onolys_api.http import client_info
+from onolys_api.ids import ResourceId
 from onolys_api.pipeline import start as pipeline_start
-from onolys_api.routes.ids import ResourceId
 from onolys_api.sessions import creation as session_creation
 from onolys_api.sessions import lifecycle as session_lifecycle
 from onolys_api.sessions.creation import CreateSessionRequest, CreateSessionResponse, SessionRef
 from onolys_api.sessions.deletion import request_delete
 
-ERRORS = {"default": {"model": ErrorResponse, "description": "Error"}}
-router = APIRouter(prefix="/sessions", tags=["sessions"], responses=ERRORS)
+router = APIRouter(prefix="/sessions", tags=["sessions"], responses=ERROR_RESPONSES)
 User = Annotated[AuthUser, Depends(current_user)]
 
 

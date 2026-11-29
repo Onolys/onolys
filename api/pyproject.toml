@@ -73,30 +73,30 @@ forbidden_modules = ["onolys_engine.**"]
 allow_indirect_imports = true
 
 [[tool.importlinter.contracts]]
-name = "transcription has no routing or application lifecycle imports"
+name = "transcription has no app or application lifecycle imports"
 type = "forbidden"
 source_modules = ["onolys_api.transcription"]
 forbidden_modules = [
-    "onolys_api.app", "onolys_api.routes", "onolys_api.pipeline",
+    "onolys_api.app", "onolys_api.pipeline",
     "onolys_api.sessions",
 ]
 allow_indirect_imports = true
 
 [[tool.importlinter.contracts]]
-name = "tasks have no routing or application lifecycle imports"
+name = "tasks have no app or application lifecycle imports"
 type = "forbidden"
 source_modules = ["onolys_api.tasks"]
 forbidden_modules = [
-    "onolys_api.routes", "onolys_api.sessions", "onolys_api.pipeline",
+    "onolys_api.app", "onolys_api.sessions", "onolys_api.pipeline",
 ]
 allow_indirect_imports = true
 
 [[tool.importlinter.contracts]]
-name = "data and auth have no routing or lifecycle imports"
+name = "data and auth have no app or lifecycle imports"
 type = "forbidden"
 source_modules = ["onolys_api.data", "onolys_api.auth"]
 forbidden_modules = [
-    "onolys_api.routes", "onolys_api.sessions", "onolys_api.pipeline",
+    "onolys_api.app", "onolys_api.sessions", "onolys_api.pipeline",
 ]
 allow_indirect_imports = true
 

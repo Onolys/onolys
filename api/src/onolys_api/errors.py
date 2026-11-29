@@ -124,6 +124,9 @@ class ErrorResponse(BaseModel):
     details: list[ErrorDetailModel]
 
 
+ERROR_RESPONSES = {"default": {"model": ErrorResponse, "description": "Error"}}
+
+
 class ApiError(Exception):
     def __init__(
         self, status: int, message: str, details: list[ErrorDetail], request_id: str | None = None

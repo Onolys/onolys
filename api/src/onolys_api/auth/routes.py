@@ -13,10 +13,9 @@ from onolys_api.auth.deps import (
     issue_api_key,
     revoke_current_api_key,
 )
-from onolys_api.errors import ErrorResponse
+from onolys_api.errors import ERROR_RESPONSES
 
-ERRORS = {"default": {"model": ErrorResponse, "description": "Error"}}
-router = APIRouter(prefix="/api-key", tags=["api-key"], responses=ERRORS)
+router = APIRouter(prefix="/api-key", tags=["api-key"], responses=ERROR_RESPONSES)
 
 TokenUser = Annotated[AuthUser, Depends(current_user_token_only)]
 

@@ -13,19 +13,31 @@ from google.cloud.firestore import Client
 from pydantic import BaseModel
 
 from onolys_api.app import create_app
+from onolys_api.audio.routes import AudioUploadRequest, AudioUploadResponse
 from onolys_api.config import Settings
 from onolys_api.data.local_blobs import LocalBlobStore
 from onolys_api.data.store import Db
-from onolys_api.routes.audio import AudioUploadRequest, AudioUploadResponse
-from onolys_api.routes.rating import RatingRequest, RatingSaved, RatingView
-from onolys_api.routes.runs import ReportList, ReportView, RunList, RunRequest, RunStarted, RunView
-from onolys_api.routes.sessions import (
+from onolys_api.pipeline.routes import (
+    ReportList,
+    ReportView,
+    RunList,
+    RunRequest,
+    RunStarted,
+    RunView,
+)
+from onolys_api.rating.routes import RatingRequest, RatingSaved, RatingView
+from onolys_api.sessions.input_routes import (
+    ConfirmRequest,
+    ConfirmResponse,
+    SpeakersView,
+    TranscriptView,
+)
+from onolys_api.sessions.routes import (
     CreateSessionRequest,
     CreateSessionResponse,
     SessionDetail,
     SessionList,
 )
-from onolys_api.routes.speakers import ConfirmRequest, ConfirmResponse, SpeakersView, TranscriptView
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_OUT = ROOT / "api/openapi.json"

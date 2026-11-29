@@ -1,4 +1,4 @@
-"""`/v1/interviews`: create (reserves one usage unit), get, end/discard."""
+"""`/v1/scenarios` and `/v1/interviews`: practice-interview routes."""
 
 from typing import Annotated
 
@@ -8,16 +8,44 @@ from pydantic import BaseModel, ConfigDict, Field
 from onolys_api.auth.deps import AuthUser, current_user
 from onolys_api.data import docs as data_docs
 from onolys_api.data.models import ClientInfo, InterviewDoc, InterviewState
-from onolys_api.errors import ApiError, ErrorResponse
+from onolys_api.errors import ERROR_RESPONSES, ApiError
 from onolys_api.http import client_info
-from onolys_api.routes.ids import ResourceId
-from onolys_api.routes.scenarios import ScenarioPublic
+from onolys_api.ids import ResourceId
 from onolys_api.voice import interviews
 from onolys_api.voice.interviews import public_view
 
-ERRORS = {"default": {"model": ErrorResponse, "description": "Error"}}
-router = APIRouter(prefix="/interviews", tags=["interviews"], responses=ERRORS)
+router = APIRouter(prefix="/scenarios", tags=["interviews"], responses=ERROR_RESPONSES)
 User = Annotated[AuthUser, Depends(current_user)]
+
+
+class ScenarioPublic(BaseModel):
+    id: str
+    title: str
+    difficulty: str
+    summary: str
+    language: str
+    voice: str = Field(
+        description="The scenario's own voice: the default when `POST /interviews` omits `voice`"
+    )
+
+
+class ScenarioList(BaseModel):
+    scenarios: list[ScenarioPublic]
+    voices: list[str] = Field(description="Every voice a practice interview may use")
+
+
+@router.get(
+    "", operation_id="listScenarios", response_model=ScenarioList,
+    summary="Practice-client scenarios (public fields only)",
+)  # fmt: skip
+def list_scenarios(request: Request, user: User) -> ScenarioList:
+    return ScenarioList(
+        scenarios=[ScenarioPublic(**public_view(s)) for s in request.app.state.scenarios.values()],
+        voices=request.app.state.voices,
+    )
+
+
+interviews_router = APIRouter(prefix="/interviews", tags=["interviews"], responses=ERROR_RESPONSES)
 
 
 class CreateInterviewRequest(BaseModel):
@@ -70,7 +98,7 @@ def _view(request: Request, doc: InterviewDoc) -> InterviewResponse:
     )
 
 
-@router.post(
+@interviews_router.post(
     "", operation_id="createInterview", status_code=201, response_model=InterviewResponse,
     summary="Start a practice interview (counts one usage unit)",
     description=(
@@ -91,7 +119,7 @@ def create_interview(
     return _view(request, doc)
 
 
-@router.get(
+@interviews_router.get(
     "/{id}", operation_id="getInterview", response_model=InterviewResponse,
     summary="An interview's state and elapsed time",
 )  # fmt: skip
@@ -99,7 +127,7 @@ def get_interview(request: Request, id: ResourceId, user: User) -> InterviewResp
     return _view(request, data_docs.get_interview(request.app.state.db, user.uid, id))
 
 
-@router.post(
+@interviews_router.post(
     "/{id}/end", operation_id="endInterview", response_model=InterviewResponse,
     summary="End (or discard) an interview; idempotent",
     description=(

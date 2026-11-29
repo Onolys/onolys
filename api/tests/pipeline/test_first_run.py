@@ -640,7 +640,7 @@ async def test_confirm_then_rating_over_http_starts_exactly_one_run(env):
 def test_transcript_view_uses_portable_turn_model():
     from onolys_engine import Transcript, TranscriptTurn
 
-    from onolys_api.routes.speakers import TranscriptView
+    from onolys_api.sessions.input_routes import TranscriptView
 
     assert issubclass(TranscriptView, Transcript)
     assert TranscriptView.model_fields["turns"].annotation == list[TranscriptTurn]

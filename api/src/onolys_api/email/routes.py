@@ -15,10 +15,9 @@ from onolys_api.email.service import (
     deliver_verification,
     enqueue_password_reset,
 )
-from onolys_api.errors import ErrorResponse
+from onolys_api.errors import ERROR_RESPONSES
 
-ERRORS = {"default": {"model": ErrorResponse, "description": "Error"}}
-router = APIRouter(prefix="/auth/email", tags=["auth-email"], responses=ERRORS)
+router = APIRouter(prefix="/auth/email", tags=["auth-email"], responses=ERROR_RESPONSES)
 
 UnverifiedOkUser = Annotated[AuthUser, Depends(current_user_unverified_ok)]
 

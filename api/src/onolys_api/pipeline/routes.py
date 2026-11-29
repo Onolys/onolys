@@ -23,14 +23,13 @@ from onolys_api.data.models import (
     SessionDoc,
     SttInfo,
 )
-from onolys_api.errors import ErrorResponse
+from onolys_api.errors import ERROR_RESPONSES
+from onolys_api.ids import ResourceId
 from onolys_api.pipeline.start import RunRequest, RunStarted, create_run
-from onolys_api.routes.ids import ResourceId
 from onolys_api.sessions.lifecycle import owned_open
 
-ERRORS = {"default": {"model": ErrorResponse, "description": "Error"}}
-router = APIRouter(prefix="/sessions/{id}", tags=["runs"], responses=ERRORS)
-runs_router = APIRouter(tags=["runs"], responses=ERRORS)
+router = APIRouter(prefix="/sessions/{id}", tags=["runs"], responses=ERROR_RESPONSES)
+runs_router = APIRouter(tags=["runs"], responses=ERROR_RESPONSES)
 User = Annotated[AuthUser, Depends(current_user)]
 
 

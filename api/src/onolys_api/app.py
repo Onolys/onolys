@@ -10,38 +10,33 @@ from onolys_engine import ConfigError
 from pydantic import BaseModel
 
 from onolys_api import logs
+from onolys_api.api_docs import DESCRIPTION, add_error_responses, make_docs_router
+from onolys_api.audio import routes as audio_routes
 from onolys_api.audio.ffmpeg import AudioTools, FfmpegTools
 from onolys_api.audio.validate import make_validate_handler
+from onolys_api.auth import routes as api_key_routes
 from onolys_api.auth.deps import Authenticator
 from onolys_api.auth.verify import GoogleInvokerVerifier, InvalidToken
 from onolys_api.config import Settings
 from onolys_api.constants import LOCAL_ENVS
 from onolys_api.data.blobs import BlobStore, build_blobs
 from onolys_api.data.local_blobs import LocalBlobStore
+from onolys_api.data.routes import make_local_blob_router
 from onolys_api.data.store import Db
+from onolys_api.email import routes as auth_email_routes
 from onolys_api.email.providers import AuthLinks, EmailSender, build_auth_links, build_email_sender
 from onolys_api.email.service import AuthEmailService, make_reset_email_handler
-from onolys_api.errors import ErrorResponse
+from onolys_api.errors import ERROR_RESPONSES
 from onolys_api.factory import Adapters, build_adapters, build_db
 from onolys_api.http import install_http
+from onolys_api.pipeline import routes as run_routes
 from onolys_api.pipeline.presets import PresetResolver
 from onolys_api.pipeline.run import make_run_handler
 from onolys_api.pipeline.start import maybe_start_first_run
+from onolys_api.rating import routes as rating_routes
 from onolys_api.rating.validate import rating_schema
-from onolys_api.routes import api_key as api_key_routes
-from onolys_api.routes import audio as audio_routes
-from onolys_api.routes import auth_email as auth_email_routes
-from onolys_api.routes import interviews as interview_routes
-from onolys_api.routes import rating as rating_routes
-from onolys_api.routes import runs as run_routes
-from onolys_api.routes import scenarios as scenario_routes
-from onolys_api.routes import sessions as session_routes
-from onolys_api.routes import speakers as speaker_routes
-from onolys_api.routes import transcript as transcript_routes
-from onolys_api.routes import upload_limits as upload_limits_routes
-from onolys_api.routes import usage as usage_routes
-from onolys_api.routes.docs import DESCRIPTION, add_error_responses, make_docs_router
-from onolys_api.routes.local_blobs import make_local_blob_router
+from onolys_api.sessions import input_routes
+from onolys_api.sessions import routes as session_routes
 from onolys_api.sessions.deletion import make_delete_handler
 from onolys_api.sessions.lifecycle import ensure_active
 from onolys_api.sessions.state import advance
@@ -51,12 +46,12 @@ from onolys_api.tasks.handlers import task_handlers
 from onolys_api.tasks.queue import build_queue
 from onolys_api.tasks.runner import TaskRunner
 from onolys_api.transcription.transcribe import make_poll_handler, make_transcribe_handler
+from onolys_api.usage import routes as usage_routes
 from onolys_api.voice import relay as voice_relay
+from onolys_api.voice import routes as voice_routes
 from onolys_api.voice.clock import SystemClock
 from onolys_api.voice.interviews import load_scenarios, make_interview_sweep_handler
 from onolys_api.voice.providers import allowed_voices, build_voice_adapter, load_voice_config
-
-ERROR_RESPONSES = {"default": {"model": ErrorResponse, "description": "Error"}}
 
 
 class Healthz(BaseModel):
@@ -93,14 +88,14 @@ _PUBLIC_ROUTERS = (
     (session_routes.router, True),
     (audio_routes.router, True),
     (rating_routes.router, True),
-    (speaker_routes.router, True),
-    (transcript_routes.router, True),
+    (input_routes.speakers_router, True),
+    (input_routes.router, True),
     (run_routes.router, True),
     (run_routes.runs_router, False),
     (usage_routes.router, False),
-    (upload_limits_routes.router, False),
-    (scenario_routes.router, False),
-    (interview_routes.router, True),
+    (audio_routes.limits_router, False),
+    (voice_routes.router, False),
+    (voice_routes.interviews_router, True),
 )
 SERVICE_MODES = {
     "api": ServiceMode(_PUBLIC_ROUTERS, load_presets=PresetResolver.public_names),

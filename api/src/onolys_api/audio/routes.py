@@ -1,4 +1,4 @@
-"""`/v1/sessions/{id}/audio`: signed upload, complete, signed read."""
+"""`/v1/sessions/{id}/audio` (signed upload, complete, signed read) and `GET /v1/upload-limits`."""
 
 from datetime import datetime
 from typing import Annotated
@@ -7,13 +7,13 @@ from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, ConfigDict, Field
 
 from onolys_api.audio import uploads
+from onolys_api.audio.rules import upload_limits
 from onolys_api.auth.deps import AuthUser, current_user
-from onolys_api.errors import ErrorResponse
-from onolys_api.routes.ids import ResourceId
+from onolys_api.errors import ERROR_RESPONSES
+from onolys_api.ids import ResourceId
 from onolys_api.sessions.creation import SessionRef
 
-ERRORS = {"default": {"model": ErrorResponse, "description": "Error"}}
-router = APIRouter(prefix="/sessions/{id}/audio", tags=["audio"], responses=ERRORS)
+router = APIRouter(prefix="/sessions/{id}/audio", tags=["audio"], responses=ERROR_RESPONSES)
 User = Annotated[AuthUser, Depends(current_user)]
 
 
@@ -91,3 +91,22 @@ def get_audio(id: ResourceId, request: Request, user: User) -> AudioReadResponse
         request.app.state.db, request.app.state.db.blobs, user.uid, id
     )
     return AudioReadResponse(url=url, expires_at=expires_at)
+
+
+limits_router = APIRouter(prefix="/upload-limits", tags=["upload"], responses=ERROR_RESPONSES)
+
+
+class UploadLimits(BaseModel):
+    max_bytes: int
+    max_duration_s: float
+    interview_max_duration_s: float
+    short_warning_s: float
+    extensions: list[str]
+    mime_types: list[str]
+
+
+@limits_router.get(
+    "", operation_id="getUploadLimits", response_model=UploadLimits, summary="Upload limits"
+)
+def get_upload_limits(request: Request, user: User) -> UploadLimits:
+    return UploadLimits(**upload_limits(request.app.state.settings, request.app.state.presets))
