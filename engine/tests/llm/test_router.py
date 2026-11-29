@@ -38,8 +38,8 @@ def settings(*, retries=0):
     )})
 
 
-def router(content='{"answer": "ok"}'):
-    reply = content if isinstance(content, Exception) else {
+def router(content='{"answer": "ok"}', *, mock_response=None):
+    reply = mock_response if mock_response is not None else {
         "model": "gpt-4o-mini", **mock_reply(content),
     }
     return litellm.Router(
@@ -90,11 +90,14 @@ def test_direct_client_keeps_its_existing_api_key_validation(monkeypatch):
 
 async def test_router_errors_keep_the_existing_typed_error_and_failed_usage():
     metrics = MetricsCollector()
-    failure = litellm.AuthenticationError("bad key", "openai", "gpt-4o-mini")
-    client = LiteLLMClient(settings(), router=router(failure))
+    # A string mock survives Router configuration copies; LiteLLM constructs the error.
+    client = LiteLLMClient(
+        settings(), router=router(mock_response="litellm.InternalServerError")
+    )
     with pytest.raises(LLMUnavailable) as error:
         await client.send(request(), metrics)
-    assert error.value.http_status == 401
+    assert error.value.http_status == 500
+    assert error.value.error_type == "InternalServerError"
     assert metrics.records[0]["error_kind"] == "unavailable"
     assert metrics.records[0]["input_tokens"] == 0
 
@@ -103,10 +106,10 @@ async def test_router_deadline_prevents_bad_output_retries(call_log):
     metrics = MetricsCollector()
     client = LiteLLMClient(settings(retries=2), router=router("not json"))
     req = request()
-    req.deadline = time.monotonic() + 30
+    req.deadline = time.monotonic() + 5
     with pytest.raises(LLMBadOutput):
         await client.send(req, metrics)
     await call_log.settle(1)
     assert metrics.records[0]["attempts"] == 1
-    assert call_log.calls[0]["litellm_params"]["timeout"] <= 15
+    assert call_log.calls[0]["litellm_params"]["timeout"] <= 5
     assert call_log.calls[0]["max_retries"] == 0
