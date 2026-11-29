@@ -339,3 +339,9 @@ INTERVIEW_OPEN_STATES = ("created", "live")
 INTERVIEW_SWEEP_GRACE_S = 60
 SCENARIO_SCHEMA_NAME = "scenario.schema.json"
 SCENARIO_PUBLIC_FIELDS = ("id", "title", "difficulty", "summary", "language", "voice")
+
+# Direct transcript upload and speaker selection.
+MAX_TRANSCRIPT_BYTES = 1024 * 1024
+SAMPLES_PER_SPEAKER = 3
+SAMPLE_MAX_CHARS = 300
+SPEAKER_CONFIRM_STATES = ("awaiting_input",)

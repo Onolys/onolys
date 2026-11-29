@@ -1,28 +1,18 @@
 """Direct, owner-scoped transcript upload; only normalized v1 is persisted."""
 
-import json
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request
 from starlette.concurrency import run_in_threadpool
 
 from onolys_api.auth.deps import AuthUser, current_user
+from onolys_api.constants import MAX_TRANSCRIPT_BYTES
 from onolys_api.errors import ApiError, ErrorResponse
-from onolys_api.pipeline.engine import validate_coded_input
-from onolys_api.pipeline.start import maybe_start_first_run
-from onolys_api.repo.base import NotFoundError
 from onolys_api.routes.ids import ResourceId
 from onolys_api.sessions.creation import CreateSessionResponse, SessionRef
-from onolys_api.sessions.state import invalid_state, transition_plan
-from onolys_api.transcription.transcript import (
-    TranscriptInputError,
-    inferred_clinician_speaker,
-    parse_transcript_txt,
-    store_transcript,
-    validate_transcript_input,
-)
+from onolys_api.sessions.inputs import persist_transcript, transcript_upload_session
+from onolys_api.transcription.transcript import TranscriptInputError, decode_transcript
 
-MAX_TRANSCRIPT_BYTES = 1024 * 1024
 router = APIRouter(
     prefix="/sessions/{id}",
     tags=["transcript"],
@@ -44,30 +34,6 @@ def _public_error(error: TranscriptInputError) -> ApiError:
             }
         ],
     )
-
-
-def _persist(request: Request, uid: str, id: str, session, transcript, clinician) -> str:
-    """The synchronous storage/Firestore sequence; runs in a worker thread."""
-    repo = request.app.state.repo
-    store_transcript(
-        repo,
-        request.app.state.blobs,
-        uid,
-        id,
-        session,
-        transcript,
-        clinician,
-        transition_plan=transition_plan,
-    )
-    maybe_start_first_run(
-        repo,
-        getattr(request.app.state, "queue", None),
-        uid,
-        id,
-        request.app.state.settings,
-        getattr(request.state, "request_id", None),
-    )
-    return repo.get_session(uid, id).state
 
 
 @router.put(
@@ -94,15 +60,7 @@ async def upload_transcript(
 ) -> CreateSessionResponse:
     repo = request.app.state.repo
     # the repo and blob store are synchronous clients: every call runs off the event loop
-    session = await run_in_threadpool(repo.get_session, user.uid, id)
-    if session.state == "deleting":
-        raise NotFoundError()
-    if session.state != "created":
-        raise invalid_state()
-    if session.interview_id:
-        # an interview session's transcript is its recording's: a typed one would be a free,
-        # uncounted evaluation of arbitrary text
-        raise invalid_state()
+    session = await run_in_threadpool(transcript_upload_session, repo, user.uid, id)
     media = request.headers.get("content-type", "").split(";", 1)[0].strip().lower()
     if media not in ("application/json", "text/plain"):
         raise ApiError.of(415, "unsupported_media_type", "Use application/json or text/plain.")
@@ -128,29 +86,14 @@ async def upload_transcript(
                     "too_large",
                 )
             raw.extend(chunk)
-        if not raw.strip():
-            raise TranscriptInputError(
-                "empty_transcript",
-                "The transcript must contain at least 50 words.",
-                "turns",
-                "required",
-            )
-        if media == "text/plain":
-            transcript = parse_transcript_txt(bytes(raw))
-        else:
-            try:
-                value = json.loads(raw)
-            except (ValueError, UnicodeDecodeError, RecursionError):
-                raise TranscriptInputError(
-                    "transcript_invalid", "The transcript must be valid JSON.", "$", "invalid"
-                ) from None
-            transcript = validate_transcript_input(value)
-        clinician = inferred_clinician_speaker(transcript)
+        transcript, clinician = decode_transcript(bytes(raw), media)
     except TranscriptInputError as error:
         raise _public_error(error) from None
 
-    validate_coded_input(transcript, session.coded_span)
     status = await run_in_threadpool(
-        _persist, request, user.uid, id, session, transcript, clinician
+        persist_transcript, repo, request.app.state.blobs,
+        getattr(request.app.state, "queue", None), request.app.state.settings,
+        user.uid, id, session, transcript, clinician,
+        getattr(request.state, "request_id", None),
     )
     return CreateSessionResponse(session=SessionRef(id=id, status=status))

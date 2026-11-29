@@ -197,6 +197,14 @@ def cancel_session(db: Db, uid: str, sid: str, date: str, defaults: LimitDefault
     return outcome
 
 
+def owned_open(repo: Repo, uid: str, sid: str) -> SessionDoc:
+    """Read an owned session, hiding sessions marked for deletion."""
+    session = repo.get_session(uid, sid)
+    if session.state == "deleting":
+        raise NotFoundError()
+    return session
+
+
 def ensure_active(repo: Repo, blobs: BlobStore, uid: str, sid: str) -> None:
     """Raise Cancelled (purging nothing) if the session is cancelled; raise NotFoundError (and
     purge every session prefix) if it is gone or deleting."""

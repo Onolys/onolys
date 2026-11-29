@@ -14,17 +14,10 @@ from onolys_engine import Transcript
 from pydantic import BaseModel, ConfigDict, Field
 
 from onolys_api.auth.deps import AuthUser, current_user
-from onolys_api.constants import TRANSCRIPT_ID
-from onolys_api.data.models import SessionDoc, SessionState
-from onolys_api.errors import ApiError, ErrorResponse
-from onolys_api.pipeline.start import maybe_start_first_run
-from onolys_api.repo.base import NotFoundError
+from onolys_api.data.models import SessionState
+from onolys_api.errors import ErrorResponse
 from onolys_api.routes.ids import ResourceId
-from onolys_api.sessions.state import invalid_state
-
-SAMPLES_PER_SPEAKER = 3
-SAMPLE_MAX_CHARS = 300
-CONFIRM_STATES = ("awaiting_input",)
+from onolys_api.sessions import inputs
 
 ERRORS = {"default": {"model": ErrorResponse, "description": "Error"}}
 router = APIRouter(prefix="/sessions/{id}", tags=["speakers"], responses=ERRORS)
@@ -62,27 +55,6 @@ class TranscriptView(Transcript):
     clinician_speaker: str | None = None
 
 
-def _ready_session(request: Request, user: AuthUser, id: str) -> SessionDoc:
-    s = request.app.state.repo.get_session(user.uid, id)
-    if s.state == "deleting":
-        raise NotFoundError()
-    if not s.transcript_ready:
-        raise invalid_state()
-    return s
-
-
-def _speakers(transcript) -> list[SpeakerInfo]:
-    out: dict[str, SpeakerInfo] = {}
-    for t in transcript.turns:
-        if t.speaker == "unknown":
-            continue
-        info = out.setdefault(t.speaker, SpeakerInfo(speaker=t.speaker, turn_count=0, samples=[]))
-        info.turn_count += 1
-        if len(info.samples) < SAMPLES_PER_SPEAKER:
-            info.samples.append(t.text[:SAMPLE_MAX_CHARS])
-    return list(out.values())
-
-
 @router.get(
     "/speakers",
     operation_id="getSpeakers",
@@ -94,10 +66,8 @@ def _speakers(transcript) -> list[SpeakerInfo]:
     ),
 )
 def get_speakers(id: ResourceId, request: Request, user: User) -> SpeakersView:
-    s = _ready_session(request, user, id)
-    tdoc = request.app.state.repo.get_transcript(user.uid, id, TRANSCRIPT_ID)
-    assert tdoc.transcript is not None
-    return SpeakersView(speakers=_speakers(tdoc.transcript), clinician_speaker=s.clinician_speaker)
+    speakers, clinician = inputs.get_speakers(request.app.state.repo, user.uid, id)
+    return SpeakersView(speakers=speakers, clinician_speaker=clinician)
 
 
 @router.post(
@@ -116,32 +86,11 @@ def get_speakers(id: ResourceId, request: Request, user: User) -> SpeakersView:
 def confirm_speakers(
     id: ResourceId, body: ConfirmRequest, request: Request, user: User
 ) -> ConfirmResponse:
-    repo = request.app.state.repo
-    s = _ready_session(request, user, id)
-    if s.state in ("failed", "cancelled"):
-        raise invalid_state()
-    if s.speaker_confirmed:
-        if s.clinician_speaker != body.clinician_speaker:
-            raise invalid_state()
-    else:
-        if s.state not in CONFIRM_STATES:
-            raise invalid_state()
-        tdoc = repo.get_transcript(user.uid, id, TRANSCRIPT_ID)
-        assert tdoc.transcript is not None
-        if body.clinician_speaker not in {i.speaker for i in _speakers(tdoc.transcript)}:
-            raise ApiError.of(422, "invalid_parameters", "clinician_speaker: unknown speaker")
-    outcome = repo.confirm_speaker(user.uid, id, body.clinician_speaker, CONFIRM_STATES)
-    if outcome == "conflict":
-        raise invalid_state()  # state or selection changed since the read above
-    maybe_start_first_run(
-        repo,
-        getattr(request.app.state, "queue", None),
-        user.uid,
-        id,
-        request.app.state.settings,
+    status = inputs.confirm_speakers(
+        request.app.state.repo, getattr(request.app.state, "queue", None),
+        request.app.state.settings, user.uid, id, body.clinician_speaker,
         getattr(request.state, "request_id", None),
     )
-    status = repo.get_session(user.uid, id).state
     return ConfirmResponse(
         session=ConfirmSessionRef(id=id, status=status), clinician_speaker=body.clinician_speaker
     )
@@ -160,26 +109,6 @@ def confirm_speakers(
 def get_transcript(
     id: ResourceId, request: Request, response: Response, user: User
 ) -> TranscriptView:
-    s = _ready_session(request, user, id)
-    tdoc = request.app.state.repo.get_transcript(user.uid, id, TRANSCRIPT_ID)
-    assert tdoc.transcript is not None
-    t = tdoc.transcript
-    who = s.clinician_speaker if s.speaker_confirmed else None
+    transcript, clinician = inputs.read_transcript(request.app.state.repo, user.uid, id)
     response.headers["Cache-Control"] = "private, no-store"
-    return TranscriptView(
-        turns=[
-            x.model_copy(update={
-                "role": (
-                    None
-                    if who is None or x.speaker == "unknown"
-                    else "clinician"
-                    if x.speaker == who
-                    else "client"
-                ),
-            })
-            for x in t.turns
-        ],
-        language=t.language,
-        duration_ms=t.duration_ms,
-        clinician_speaker=who,
-    )
+    return TranscriptView(**transcript.model_dump(), clinician_speaker=clinician)

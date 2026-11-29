@@ -1,5 +1,6 @@
 """Transcript upload validation, language handling and atomic storage."""
 
+import json
 import re
 from collections.abc import Callable
 from uuid import uuid4
@@ -81,6 +82,26 @@ def validate_transcript_input(value: object) -> Transcript:
             "required",
         )
     return transcript
+
+
+def decode_transcript(raw: bytes, media: str) -> tuple[Transcript, str | None]:
+    """Parse one bounded JSON or text upload and infer fully supplied clinician roles."""
+    if not raw.strip():
+        raise TranscriptInputError(
+            "empty_transcript", "The transcript must contain at least 50 words.",
+            "turns", "required",
+        )
+    if media == "text/plain":
+        transcript = parse_transcript_txt(raw)
+    else:
+        try:
+            value = json.loads(raw)
+        except (ValueError, UnicodeDecodeError, RecursionError):
+            raise TranscriptInputError(
+                "transcript_invalid", "The transcript must be valid JSON.", "$", "invalid"
+            ) from None
+        transcript = validate_transcript_input(value)
+    return transcript, inferred_clinician_speaker(transcript)
 
 
 def inferred_clinician_speaker(transcript: Transcript) -> str | None:

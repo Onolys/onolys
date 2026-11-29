@@ -553,14 +553,14 @@ async def test_confirm_terminal_state_refused_even_same_speaker(env, state, spea
 
 @pytest.mark.parametrize("state", ["awaiting_input", "running", "report_ready"])
 async def test_confirm_same_speaker_no_write_and_attempts_start(env, monkeypatch, state):
-    from onolys_api.routes import speakers
+    from onolys_api.sessions import inputs
 
     c, h, repo, uid, _ = env
     sid = new_session(repo, uid, state=state, ready=True, clinician_speaker="S1",
                       speaker_confirmed=True)
     before, status = repo.get_session(uid, sid), repo.get_status(uid, sid)
     calls = []
-    monkeypatch.setattr(speakers, "maybe_start_first_run", lambda *args: calls.append(args))
+    monkeypatch.setattr(inputs, "maybe_start_first_run", lambda *args: calls.append(args))
     r = await c.post(f"/v1/sessions/{sid}/speakers/confirm",
                      json={"clinician_speaker": "S1"}, headers=h)
     assert r.status_code == 202
