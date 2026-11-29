@@ -1,8 +1,8 @@
 """Auth-email route fixtures using the vendor emulators and recording sender."""
 
 import httpx
-from helpers.auth import bearer
 
+from helpers.auth import bearer
 from onolys_api.app import create_app
 from onolys_api.config import Settings
 from onolys_api.email.providers import RecordingSender
