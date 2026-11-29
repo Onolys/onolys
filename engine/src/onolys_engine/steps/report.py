@@ -28,7 +28,6 @@ from onolys_engine.report.model import (
 )
 from onolys_engine.runner import step
 from onolys_engine.scoring.compare import (
-    METHOD_LIMIT,
     explain,
     not_rated_diff,
     onolys_summaries,
@@ -160,7 +159,7 @@ def build_report_no_rating(
         summaries=onolys_summaries(protocol.get("summaries", []), agg.summaries),
         reasons_audit={"status": "skipped", "items": []},
         tips=list(tips),
-        method=Method(statement=cfg.method.statement, limits=[*cfg.method.limits, METHOD_LIMIT]),
+        method=Method(statement=cfg.method.statement, limits=list(cfg.method.limits)),
         aggregates=Aggregates(globals_compared=0, avg_abs_global_difference=None,
                               within_one_share=None, counts_flagged=None),
         warnings=final_warnings,

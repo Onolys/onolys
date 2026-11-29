@@ -1379,8 +1379,7 @@
       "Speaker labels and timestamps come from automatic transcription and can contain errors.",
       "A difference between two readings is a prompt to look at the session again, not a verdict on either one.",
       "Behaviour counts depend on where each utterance is split, so small differences are expected.",
-      "Compare this reading with your own judgment.",
-      "This is Onolys's reading of the session, not an official coding."
+      "Compare this reading with your own judgment."
     ]
   },
   "aggregates": {

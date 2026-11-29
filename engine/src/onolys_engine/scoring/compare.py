@@ -22,12 +22,10 @@ HEADLINE_NEUTRAL = "Onolys's reading"
 SCORED_ONLY = "Onolys scored {o}."
 COUNTED_ONLY = "Onolys counted {o}."
 NOTE_ONOLYS = "Onolys values only. Reference levels, not pass marks."
-# Appended to the method limits: the report is Onolys's reading, not an official coding.
-METHOD_LIMIT = "This is Onolys's reading of the session, not an official coding."
 
 
 def template_strings() -> list[str]:
-    return [HEADLINE_NEUTRAL, SCORED_ONLY, COUNTED_ONLY, NOTE_ONOLYS, METHOD_LIMIT]
+    return [HEADLINE_NEUTRAL, SCORED_ONLY, COUNTED_ONLY, NOTE_ONOLYS]
 
 
 def not_rated_diff(onolys: float | None) -> Diff:
@@ -90,5 +88,5 @@ def explain(*, item_id: str, kind: str, diff: Diff, onolys_value: float | None,
                        clinician_support_lines=[]), warnings
 
 
-__all__ = ["METHOD_LIMIT", "explain", "not_rated_diff", "onolys_summaries",
+__all__ = ["explain", "not_rated_diff", "onolys_summaries",
            "representative_instances", "template_strings"]
