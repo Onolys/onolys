@@ -1,12 +1,12 @@
 ---
 status: draft
-summary: Post-revamp follow-ups — web report tweaks, eval UI cleanup, per-combo run storage with run history, engine changelog, Global view; built after refactor/revamp fully merges and deploys.
+summary: Post-revamp follow-ups — web report tweaks, eval UI cleanup, per-combo run storage with run history and per-run actions, engine changelog, Global view, then a parts splitter with frontier-LLM and Jev coders; built after refactor/revamp fully merges and deploys.
 date: 2026-11-28
 ---
 # Post-revamp follow-ups (brainstorm brief)
 
 ## TL;DR
-After `refactor/revamp` (PRDs 00-10) is fully merged, checked and deployed, ship four PRs: (1) web report/session tweaks in `Onolys/onolys`; (2) eval UI cleanup in `Onolys/onolys-eval` on top of PRD 10's metrics/chart registries, with ONE nested report YAML per evaluation type; (3) per-combo run storage so any past run can be compared with any other without re-running, plus a run-history picker and re-run guard; (4) engine changelog + version compare, a new Global view, a per-line comparison table, and inline line reasons. No engine or metric maths change. PRD 10 is NOT amended; this builds on top of it.
+After `refactor/revamp` (PRDs 00-10) is fully merged, checked and deployed, ship four PRs: (1) web report/session tweaks in `Onolys/onolys`; (2) eval UI cleanup in `Onolys/onolys-eval` on top of PRD 10's metrics/chart registries, with ONE nested report YAML per evaluation type; (3) per-combo run storage so any past run can be compared with any other without re-running, plus a run-history picker and re-run guard; (4) engine changelog + version compare, a new Global view, a per-line comparison table, and inline line reasons. No engine or metric maths change. PRD 10 is NOT amended; this builds on top of it. Then PR group 5 adds a punctuation "parts" splitter with two coders (frontier LLM on numbered parts, and TypeSafe's Jev classifier) as eval-only evaluation types, and a final cleanup PR per repo.
 
 ## Problem
 - Eval only compares combos launched together: to compare a past oneshot run with a new miti run you must re-run both. Wasted cost and time.
@@ -40,6 +40,15 @@ After `refactor/revamp` (PRDs 00-10) is fully merged, checked and deployed, ship
 | Old runs deleted at the switch to per-combo storage; no migration code (owner) | Convert | Same as revamp |
 | Partial/cancelled runs listed and selectable with a Status column (owner) | Hide | Info over gates |
 | "All" in session pickers = every session in the selected runs (they share item ids), not the whole dataset (owner) | Whole dataset | Owner clarified |
+| Jev is eval-only, pure (no cascade), no spike (owner) | Product use; cascade to frontier model; spike first | Owner choice; decide product after numbers |
+| Jev codes: one `choice` per part, 11 labels (owner) | 10 yes/no calls per part | 10x fewer calls; MITI codes each utterance once |
+| Jev globals: whole transcript, 4 questions, 1-5 choice with level definitions (owner) | Keep frontier-model globals | Owner choice |
+| Compare per human-coded utterance by merging part tags (owner) | Per-part comparison | Tags are per utterance |
+| Combos table is the single source read by the load check (owner + Claude) | Types-only check; separate table plus code copy | Humans read it, code enforces the same file, no drift |
+| Failed part fails the whole session (owner) | Skip part as n/a | Visible failure over silently wrong counts |
+| Re-run uses current engine version (owner) | Original version | Only the deployed engine can run |
+| Runs page: multi-select up to 4 comparable runs, human always the reference (owner) | Human as selectable option | Owner request |
+| Keep the word "session" (owner) | Rename to transcript | Owner choice |
 
 ## Design
 ### PR 1 - Web report/session tweaks (`Onolys/onolys`, `web/src/features/...`, paths as of today; re-locate after PRD 07)
@@ -66,7 +75,9 @@ tabs:
 
 ### PR 3 - Per-combo run storage, run history, re-run guard
 - Stored unit: one run = one combo (model + provider, evaluation type, settings incl. repeats/batch/temperature/reasoning effort) x dataset x requested item ids. Stored fields also: engine version + git sha, eval code version, actual serving model if a fallback happened, coded span, status (done/partial/cancelled), failures, date. Launching several combos creates several independent runs. Builds on PRD 10's `eval_cells` (cells grouped per combo run).
-- Run history screen (default view): all runs, columns dataset, items used, evaluation type, model, settings, repeats, engine version, status, failures, date. Select one run -> runs with different item ids grey out and become unselectable. Selected runs open in the compare tabs. After launching, compare opens with the new runs preselected.
+- Terms: dataset; session (one recorded conversation in a dataset, own id; name kept, no rename); combo (evaluation type + model + settings); run (one combo x chosen sessions of one dataset x engine version; one row on the runs page); launch (one click, may create several runs); repeat (same session coded several times in a run); cell (internal: one run x one session; no UI name needed, "result" if ever needed).
+- Runs page (default view): all runs; columns dataset, sessions used, evaluation type, model, settings, repeats, engine version, status (done/partial/cancelled), failures, date. Multi-select up to 4 runs: after the first pick, runs with a different session-id set grey out and become unselectable; pick more; press Compare. Human is always the reference in compare, so "human" is removed as a selectable comparison option.
+- Per-run actions: Open (in compare); Re-run (new run row, same dataset, sessions, model, settings, at the CURRENT deployed engine version; no duplicate pop-up since it is deliberate; old row kept); Re-run failed sessions only (re-codes only failed cells inside the same run); Cancel (while running); Delete.
 - Re-run guard at launch (exact duplicate only): popup lists matching existing runs, each linking to it in a new tab; "Run all anyway" / "Cancel".
 - Old runs deleted; no migration.
 
@@ -76,6 +87,30 @@ tabs:
 - Per-line comparison table: rows = sessions + "All" row; columns Human | Model A | Model B...; cell = line-code agreement % with human and line count; click row opens that session in line view. MITI-only, configured in code (little or no YAML config); generalise when another evaluation type (e.g. ADHD) arrives.
 - Line view: each line's model reason shown inline (today only in click popup `line/LinePopup.tsx`).
 
+### PR group 5 - Parts splitter, `miti-parts`, `miti-jev` (eval-only)
+Order: 5a per-slot metric (per-code per-volley agreement with human; also per-human-utterance agreement) -> 5b `parts` splitter + combos table + load check -> 5c `miti-parts` -> 5d `miti-jev`. After PRs 1-4.
+- Segment step kinds: `volley` (today) and `parts` (split each clinician turn after `. ? !` and at `; — :`). Same splitter is the former "numbered units" follow-up.
+- Coder steps: `code.llm` (frontier model) and `code.jev` (TypeSafe Jev via LiteLLM's decisions route; upgrade LiteLLM to latest, which is an engine change -> version bump + changelog). Jev version: newest at build time, pinned in `models.yaml`.
+- Combos table, the ONE source, read by the pipeline load check (load fails on a disallowed combination; the prompt add-on is taken from the table, never named in pipeline YAML), e.g. `engine/.../pipelines/combos.yaml`:
+
+| segment | coder | prompt add-on | models |
+|---|---|---|---|
+| volley | code.llm | segment-volley.md | any chat model |
+| parts | code.llm | segment-parts.md | any chat model |
+| parts | code.jev | none (question template + `protocol.yaml` definitions) | jev-* only |
+
+- Evaluation types: `miti` (volley + llm), `miti-parts` (parts + llm), `miti-jev` (parts + jev codes + jev globals).
+- `miti-parts`: numbered parts, batched by a pipeline setting `batch` (default `{volleys: 25}`, also allows `{parts: 1}`); model returns `{part id, code}`; ids validated. Globals and tips as in `miti`.
+- `miti-jev` codes: one Jev `choice` call per part, 11 labels (10 MITI codes + none) described from `protocol.yaml`; context = 4 turns before and 2 turns after (pipeline setting); ~25 calls in parallel through LiteLLM; highest-probability label wins; probabilities stored, not shown. No reasons, no tips. Line view shows only the chosen code.
+- `miti-jev` globals: one Jev request with the whole transcript and 4 questions (one per global), each a 1-5 choice with the manual's level definitions; highest-probability level wins; probabilities stored. Sessions are always <= 20 minutes, so no long-context handling.
+- Reply reading is owned by each coder step; everything after is shared: one code per part -> merge per volley with MITI rules (once per code, CR beats SR, one persuasion slot) -> for comparison, merge part tags per human-coded utterance (by text overlap) and compare per utterance, plus the per-volley metric.
+- Failure: a part that still fails after LiteLLM retries fails the whole session (cell); fixed via "Re-run failed sessions only".
+- No cascade, no spike, no frontier-model per-volley/per-global A/B (dropped for now; revisit after results). "Coded-question break" dropped (no one remembers its meaning). Non-English stays out.
+- Research (2026-11-28, vendor/secondary sources, nothing run): Jev strong on easy labels (95-99% on simple sentiment), weak on fine-grained/rubric labels (~58%); ~90% vs ~97% frontier on one practitioner test; ~$0.04 per 1M input tokens, output free, ~0.36 s/request; alpha, 1.14 exists. MI coding is hard even for GPT-4.1 (AutoMISC macro-F1 0.42, 0.35 on harder set); SR vs CR hardest; 2-3 volleys of context helps then plateaus. No published Jev MI results.
+
+### PR 6 - Cleanup, one per repo (last)
+From refactor follow-ups section 4 and 3: `architecture.md` + ADR fold-in; fix stale `engines/...` paths; rewrite `docs/testing/local-setup.md` and stale eval docs; rename `EVAL_*` vars; merge `voice/` to 2 files; deploy-prod `resolve` off `deployer_staging`; WIF/IAM convergence; `git_sha`/`llm_*` Terraform ownership; trim staging/prod branches from eval Terraform. Skip the optional lint greps. New-dataset converters only when the owner names a dataset.
+
 ### Rules (`docs/rules/core-rules.md`, onolys; hand-copied to onolys-eval)
 1. Any change to engine code or protocol (MITI rules, prompts) bumps the engine version and adds a `CHANGELOG.md` line tagged `[Engine]` or `[Protocol]`.
 2. Any change to a dataset item's human labels or transcript gives that item a new id.
@@ -83,7 +118,7 @@ Lands with PR 3 or 4 (whichever first needs it).
 
 ## Goals, non-goals, anti-goals
 - Goals: compare any past run with any other comparable run without re-running; less noise on eval tabs; a new tab/section = YAML edit; clinicians see one clean Notes section.
-- Non-goals: engine or metric maths changes; per-slot metrics, Jev, per-volley experiments; non-English; dataset fingerprinting; CI enforcement of version bumps; migration of old runs; side-by-side layout config.
+- Non-goals: engine or metric maths changes; per-slot metrics, Jev, per-volley experiments; non-English; dataset fingerprinting; CI enforcement of version bumps; migration of old runs; side-by-side layout config; Jev in the product; cascades; frontier-model per-volley/per-global A/B; coded-question break; optional lint greps.
 - Anti-goals: run history becoming a query builder; custom retry/jitter code beside LiteLLM; comparing runs with different item ids silently.
 
 ## Builder check — settled
