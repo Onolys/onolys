@@ -60,7 +60,6 @@ function failedAt(code: string | null, transcriptReady: boolean): StepKey {
 }
 
 const HINT_UPLOAD = "Keep this tab open until upload finishes";
-const HINT_BACKGROUND = "You can close this tab — we'll keep working";
 const HINT_WAITING = "We'll wait here for your choice";
 
 /** The one-line leave/stay hint per phase; null for terminal states. */
@@ -70,10 +69,6 @@ function hintFor(state: TimelineInput["state"]): string | null {
     case "uploading":
     case "upload_incomplete":
       return HINT_UPLOAD;
-    case "validating":
-    case "transcribing":
-    case "running":
-      return HINT_BACKGROUND;
     case "awaiting_input":
       return HINT_WAITING;
     default:

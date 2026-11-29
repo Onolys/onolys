@@ -13,7 +13,7 @@ With the flag off, the only input a user gives is:
 - Audio and a "Change goal" on the upload screen. Start saves the session with a final "no rating" card (`no_rating`), so the evaluation runs on Onolys's own reading.
 - The speaker pick, once the transcript is ready (the speaker gate, shown until speakers are confirmed).
 
-There is no "Your rating" step in the session timeline and nothing to fill in while processing runs. The processing screen shows "You can close this tab — we'll keep working" from validation through the evaluation run, so a user can close the tab once upload completes (except to pick speakers, where the hint reads "We'll wait here for your choice").
+There is no "Your rating" step in the session timeline and nothing to fill in while processing runs. The processing screen shows a "Keep this tab open until upload finishes" hint during upload, and "We'll wait here for your choice" while waiting on speakers; it shows no leave-or-stay hint from validation through the evaluation run.
 
 ## Dormant behaviour (flag on)
 

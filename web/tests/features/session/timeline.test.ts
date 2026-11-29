@@ -188,15 +188,14 @@ describe("deriveTimeline: sub-labels", () => {
 
 describe("deriveTimeline: hint", () => {
   const UPLOAD = "Keep this tab open until upload finishes";
-  const BACKGROUND = "You can close this tab \u2014 we'll keep working";
   const WAITING = "We'll wait here for your choice";
   const HINTS: [SessionState, string | null][] = [
     ["created", UPLOAD],
     ["uploading", UPLOAD],
     ["upload_incomplete", UPLOAD],
-    ["validating", BACKGROUND],
-    ["transcribing", BACKGROUND],
-    ["running", BACKGROUND],
+    ["validating", null],
+    ["transcribing", null],
+    ["running", null],
     ["awaiting_input", WAITING],
     ["report_ready", null],
     ["failed", null],
@@ -259,7 +258,7 @@ describe("deriveTimeline: extras", () => {
     expect(t.steps.filter((s) => s.subLabel)).toHaveLength(1);
   });
 
-  it("shows the 'close this tab' copy once the run has started and not before", () => {
+  it("shows the run copy once the run has started and not before", () => {
     expect(deriveTimeline(base).showRunCopy).toBe(true);
     expect(deriveTimeline({ ...base, state: "transcribing" }).showRunCopy).toBe(false);
     expect(deriveTimeline({ ...base, state: "report_ready" }).showRunCopy).toBe(false);

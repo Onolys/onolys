@@ -173,7 +173,8 @@ async function arrived(router: Parameters<typeof here>[0]) {
   if (job) await waitFor(() => expect(job.getState().phase).toBe("done"));
   // The destination receives its own explicit document after the signed transport completes.
   act(() => statusSource.emit(SID, statusDoc({ uid: UID, state: "validating", rating_submitted: true })));
-  await main().findByText("You can close this tab — we'll keep working");
+  await main().findByText("Checking audio");
+  expect(main().queryByText(/close this tab/)).not.toBeInTheDocument();
   await waitFor(() => expect(activeRender!.queryClient.isFetching()).toBe(0));
 }
 
