@@ -1,23 +1,32 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { mockBackend, server } from "@/mocks/server";
-import { here, uidForEmail } from "tests/helpers/renderApp";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { apiBaseUrl } from "@/api/client";
+import type { components } from "@/api/schema";
+import { enableStrictServer, server } from "tests/helpers/server";
+import { here } from "tests/helpers/renderApp";
 import { renderPage } from "tests/helpers/renderPage";
 import { DASHBOARD_POLL_MS } from "@/constants";
 import { sessionsRefetchInterval } from "@/features/dashboard/chips";
 import { SessionsPage } from "@/features/dashboard/SessionsPage";
 
-const render = (opts: Parameters<typeof renderPage>[2]) => renderPage(<SessionsPage />, "/sessions", opts);
-const UID = uidForEmail("rater@clinic.org");
+const render = async (opts: Parameters<typeof renderPage>[2]) => {
+  const rendered = await renderPage(<SessionsPage />, "/sessions", opts);
+  await waitFor(() => expect(rendered.queryClient.isFetching()).toBe(0));
+  return rendered;
+};
+enableStrictServer();
+const listUrl = `${apiBaseUrl()}/sessions`;
+type Schemas = components["schemas"];
+const listResponse = (body: Schemas["SessionList"]) => HttpResponse.json(body);
+beforeEach(() => server.use(http.get(listUrl, () => listResponse({ items: [] }))));
 const USER = { email: "rater@clinic.org", verified: true };
 
-const create = (title?: string) => mockBackend.createSession(UID, { title }).session.id;
 const main = () => within(screen.getByRole("main"));
 const rowOf = (name: RegExp | string) => main().getByRole("link", { name }).closest("li") as HTMLElement;
 
-const item = (id: string, status: string, extra: object = {}) => ({
+const item = (id: string, status: Schemas["SessionListItem"]["status"], extra: Partial<Schemas["SessionListItem"]> = {}): Schemas["SessionListItem"] => ({
   id,
   title: `Session ${id}`,
   status,
@@ -29,7 +38,7 @@ const item = (id: string, status: string, extra: object = {}) => ({
 
 describe("sessions page: list", () => {
   it("shows a status chip for every state, each row linking to the session", async () => {
-    const cases: [string, string][] = [
+    const cases: [Schemas["SessionListItem"]["status"], string][] = [
       ["created", "Uploading"],
       ["uploading", "Uploading"],
       ["upload_incomplete", "Upload incomplete"],
@@ -42,8 +51,8 @@ describe("sessions page: list", () => {
       ["deleting", "Deleting"],
     ];
     server.use(
-      http.get("*/v1/sessions", () =>
-        HttpResponse.json({ items: cases.map(([s], i) => item(`s${i}`, s, s === "report_ready" ? { latest_report_version: 2 } : {})) }),
+      http.get(listUrl, () =>
+        listResponse({ items: cases.map(([s], i) => item(`s${i}`, s, s === "report_ready" ? { latest_report_version: 2 } : {})) }),
       ),
     );
     await render({ user: USER });
@@ -56,8 +65,8 @@ describe("sessions page: list", () => {
 
   it("links completed titles straight to the report with one link per row", async () => {
     server.use(
-      http.get("*/v1/sessions", () =>
-        HttpResponse.json({
+      http.get(listUrl, () =>
+        listResponse({
           items: [
             item("run1", "running"),
             item("bad1", "failed", { error_code: "internal_error" }),
@@ -83,7 +92,7 @@ describe("sessions page: list", () => {
   });
 
   it("uses the date when a session has no title", async () => {
-    server.use(http.get("*/v1/sessions", () => HttpResponse.json({ items: [item("x1", "failed", { title: null })] })));
+    server.use(http.get(listUrl, () => listResponse({ items: [item("x1", "failed", { title: null })] })));
     await render({ user: USER });
     const link = await main().findByRole("link", { name: /Nov 18, 2026/ });
     expect(link).toHaveAttribute("href", "/sessions/x1");
@@ -91,12 +100,21 @@ describe("sessions page: list", () => {
 
   it("pages with Load more until next_cursor runs out", async () => {
     const user = userEvent.setup();
-    for (let i = 1; i <= 23; i++) create(`S${String(i).padStart(2, "0")}`);
-    const calls: string[] = [];
-    server.events.on("request:start", ({ request }) => {
-      const u = new URL(request.url);
-      if (u.pathname.endsWith("/v1/sessions")) calls.push(u.search);
+    const entries = Array.from({ length: 23 }, (_, index) => {
+      const title = `S${String(23 - index).padStart(2, "0")}`;
+      return item(title, "created", { title });
     });
+    const calls: string[] = [];
+    server.use(
+      http.get(listUrl, ({ request }) => {
+        calls.push(new URL(request.url).search);
+        return listResponse({ items: entries.slice(0, 20), next_cursor: "20" });
+      }, { once: true }),
+      http.get(listUrl, ({ request }) => {
+        calls.push(new URL(request.url).search);
+        return listResponse({ items: entries.slice(20), next_cursor: null });
+      }),
+    );
     await render({ user: USER });
     await main().findByRole("link", { name: "S23" });
     expect(main().getAllByRole("listitem")).toHaveLength(20);
@@ -106,25 +124,19 @@ describe("sessions page: list", () => {
     expect(main().getAllByRole("listitem")).toHaveLength(23);
     expect(main().queryByRole("button", { name: "Load more" })).toBeNull();
     expect(calls[1]).toContain("cursor=20");
-    server.events.removeAllListeners();
   });
 
   it("keeps a request error local with a working Try again", async () => {
-    let fail = true;
     server.use(
-      http.get("*/v1/sessions", () =>
-        fail
-          ? HttpResponse.json(
-              { schema_version: "0.0.1", status: 400, message: "x", details: [{ code: "invalid_parameters", message: "x" }], request_id: "r" },
-              { status: 400 },
-            )
-          : HttpResponse.json({ items: [item("z", "running")] }),
-      ),
+      http.get(listUrl, () => HttpResponse.json(
+        { schema_version: "0.0.1", status: 400, message: "x", details: [{ code: "invalid_parameters", message: "x" }], request_id: "r" } satisfies Schemas["ErrorResponse"],
+        { status: 400 },
+      ), { once: true }),
+      http.get(listUrl, () => listResponse({ items: [item("z", "running")] })),
     );
     const user = userEvent.setup();
     await render({ user: USER });
     const btn = await main().findByRole("button", { name: "Try again" });
-    fail = false;
     await user.click(btn);
     expect(await main().findByRole("link", { name: "Session z" })).toBeInTheDocument();
   });
@@ -162,13 +174,9 @@ describe("sessions page: freshness", () => {
   });
 
   it("keeps the loaded list and shows an inline error when Load more fails", async () => {
-    let calls = 0;
     server.use(
-      http.get("*/v1/sessions", () => {
-        calls++;
-        if (calls === 1) return HttpResponse.json({ items: [item("a1", "report_ready")], next_cursor: "c2" });
-        return HttpResponse.json({ error: { code: "internal", message: "x" } }, { status: 500 });
-      }),
+      http.get(listUrl, () => listResponse({ items: [item("a1", "report_ready")], next_cursor: "c2" }), { once: true }),
+      http.get(listUrl, () => HttpResponse.json({ status: 500, message: "x", details: [{ code: "internal_error", message: "x" }] } satisfies Schemas["ErrorResponse"], { status: 500 })),
     );
     await render({ user: USER });
     await userEvent.click(await screen.findByRole("button", { name: "Load more" }));
@@ -188,7 +196,8 @@ describe("sessions page: empty state, rating flag on", () => {
 
 describe("sessions page: unknown status (C17)", () => {
   it("renders a neutral chip instead of crashing the dashboard", async () => {
-    server.use(http.get("*/v1/sessions", () => HttpResponse.json({ items: [item("s0", "brand_new_state"), item("s1", "report_ready", { latest_report_version: 1 })] })));
+    // Deliberately outside the generated enum: a future server state must still render safely.
+    server.use(http.get(listUrl, () => HttpResponse.json({ items: [{ ...item("s0", "created"), status: "brand_new_state" }, item("s1", "report_ready", { latest_report_version: 1 })] })));
     await render({ user: USER });
     const li = await waitFor(() => rowOf("Session s0"));
     expect(within(li).getByText("Status unavailable")).toBeInTheDocument();
