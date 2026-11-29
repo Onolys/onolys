@@ -47,7 +47,7 @@ from onolys_api.tasks.errors import RETRYABLE_CODES, Cancelled, PermanentError, 
 from onolys_api.tasks.handlers import Handler
 from onolys_api.tasks.queue import TaskPayload, TaskQueue
 from onolys_api.tasks.runner import TaskContext
-from onolys_api.transcription import SttAdapter, SttParams, canonical_audio_ref
+from onolys_api.transcription import SttAdapter, SttParams, canonical_audio_ref, poll_stt
 from onolys_api.transcription.providers import stub_hint
 
 STEP = "transcribe"
@@ -225,14 +225,16 @@ def make_poll_handler(
         limit = rec.stt_limit_s or settings.stt_time_limit_s
         started = rec.stt_started or ctx.clock()
         elapsed = (ctx.clock() - started).total_seconds()
-        if elapsed < limit:
-            # queue the next poll first: it survives this poll dying or running out of attempts.
-            # A failure here propagates (5xx, Cloud Tasks retries this same poll; terminal on the
-            # last attempt) and a retry re-enqueues the same name (deduped), never a second chain.
+
+        async def enqueue_next() -> None:
+            # The shared poll step awaits delivery before it asks the provider.
             ctx.enqueue(_poll_payload(ctx, n + 1), POLL_INTERVAL_S)
 
         try:
-            completion = _run(stt.poll(rec.stt_operation))
+            completion = _run(poll_stt(
+                stt, rec.stt_operation, elapsed_s=elapsed, budget_s=limit,
+                enqueue_next=enqueue_next,
+            ))
         except AdapterError as e:
             raise _provider_error(e, ctx) from None
 
