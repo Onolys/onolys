@@ -5,7 +5,7 @@ from pipeline.test_first_run import new_session, repo  # noqa: F401  (fixture)
 from starlette.testclient import TestClient
 from tasks.test_worker import payload, runner_with
 from tasks.test_worker import repo as worker_repo  # noqa: F401  (fixture)
-from test_logging_e2e import stderr_lines  # noqa: F401  (fixture)
+from test_logs import stderr_lines  # noqa: F401  (fixture)
 
 from onolys_api.data import docs as data_docs
 from onolys_api.logs import API_FIELDS

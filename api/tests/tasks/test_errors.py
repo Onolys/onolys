@@ -30,7 +30,7 @@ from onolys_engine import (
 )
 from pipeline import test_run
 from pipeline.test_run import swap_eval
-from test_logging import failed
+from test_logs import failed
 
 from onolys_api.constants import MAX_ATTEMPTS
 from onolys_api.data import docs as data_docs

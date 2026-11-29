@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-API = Path(__file__).resolve().parents[1]
+API = Path(__file__).resolve().parents[2]
 REPO = API.parent
 DEV = API / "scripts/dev.sh"
 DOCKERFILE = API / "Dockerfile"
