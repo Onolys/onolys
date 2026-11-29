@@ -32,4 +32,23 @@ One command, combined mode with local Firestore and Auth emulators and stub prov
 
 Image (build from the repo root): `docker build -f api/Dockerfile --build-arg GIT_SHA=$(git rev-parse HEAD) -t onolys-api .` then `docker run --rm -p 8080:8080 -e ENV=local -e SERVICE_MODE=combined -e APP_BASE_URL=http://localhost:5173 onolys-api`. The entrypoint (`api/docker-entrypoint.sh`) accepts `SERVICE_MODE=api|worker|combined` and serves on `$PORT` (Cloud Run injects it). Contains ffmpeg and the vendored Redoc; runs as non-root.
 
-Acceptance with both official emulators: `firebase emulators:exec --config api/firebase.json --only firestore,auth --project demo-onolys 'uv run --package onolys-api pytest api -q -m "not live"'`. Unit-only: `uv run --package onolys-api pytest api -q -m "not live and not firestore and not nightly"`.
+From the repo root, install the API workspace and run the same bounded selections as CI:
+
+```sh
+uv sync --frozen --package onolys-api
+uv run --no-sync --package onolys-api pytest api \
+  -m "not live and not firestore and not nightly" -n 2 --durations=25
+firebase emulators:exec --config api/firebase.json --only firestore,auth --project demo-onolys \
+  'uv run --no-sync --package onolys-api pytest api -m "firestore and not live and not nightly" -n 2 --dist worksteal --durations=25'
+```
+
+The first selection needs no emulator. The second starts both official emulators and bounds Firestore/Auth pressure to two workers; tests use isolated Firestore project IDs and unique Auth accounts. `live` provider calls and the longer `nightly` quickstart are excluded. To check the local development prerequisites or exercise the combined server through `report_ready`, run `api/scripts/dev.sh --check` or `api/scripts/dev.sh --quickstart`.
+
+Lint the API, tests and reusable-module boundaries from the repo root:
+
+```sh
+uv run --no-sync --package onolys-api ruff check api
+(cd api && uv run --no-sync --package onolys-api lint-imports pyproject.toml)
+```
+
+Import-linter enforces the engine public surface and keeps `data`, `auth`, `tasks` and `transcription` independent of routes, sessions and pipeline. Ruff bans ownerless data imports/accesses; only the explicit sweep query import and the data-layer ownerless API tests are exempt.

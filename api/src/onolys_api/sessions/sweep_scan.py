@@ -5,7 +5,12 @@ from datetime import datetime
 from onolys_api import constants as c
 from onolys_api.data import paths
 from onolys_api.data.models import SessionDoc, UserDoc
-from onolys_api.data.store import ASCENDING, Db, in_transaction, query_unowned
+from onolys_api.data.store import (
+    ASCENDING,
+    Db,
+    in_transaction,
+    query_unowned,  # noqa: TID251 — bounded cross-user sweep is deliberately ownerless.
+)
 
 
 def active_cursor(data: dict) -> tuple[int, str] | None:
