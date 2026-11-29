@@ -9,7 +9,7 @@ name: pr-preview
 # Target: previews run in the isolated staging project (vars.STAGING_GCP_PROJECT, site vars.STAGING_HOSTING_SITE) as
 # the dedicated, limited identity pr-preview-staging via the pull_request-only WIF provider in its own pool github-pr
 # (STAGING_PREVIEW_WIF_PROVIDER / STAGING_PREVIEW_SA, Terraform outputs pr_preview_wif_provider / pr_preview_service_account of
-# infra/isolated-environment/). That identity has no worker/voice/Firestore-rules grants and cannot be used from main-only deploy
+# infra/ with staging/terraform.tfvars). That identity has no worker/voice/Firestore-rules grants and cannot be used from main-only deploy
 # workflows; the preview revision itself runs as the api runtime SA and can read that SA's staging secrets. Missing preview
 # vars fail fast (release_target.py preview) instead of authenticating as another identity.
 # Fork PRs get no preview (no secrets, no WIF). Cleanup: pr-preview-cleanup.yml.
@@ -39,7 +39,8 @@ on:
       - api/**
       - web/**
       - engine/**
-      - infra/**
+      - infra/models.yaml
+      - infra/*/*.yaml
       - pyproject.toml
       - uv.lock
       - .dockerignore

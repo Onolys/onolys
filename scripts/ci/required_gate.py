@@ -10,7 +10,7 @@ import urllib.request
 JOB_FLAGS = {
     "engine": "engine",
     "api-unit": "api", "api-emulator": "api", "api-coverage": "api",
-    "api-rules": "api", "api-image": "api",
+    "api-rules": "rules", "api-image": "api",
     "web": "web", "web-e2e": "web", "infra": "infra",
 }
 

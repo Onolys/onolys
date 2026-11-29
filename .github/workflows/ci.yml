@@ -25,6 +25,7 @@ jobs:
       api: ${{ steps.flags.outputs.api }}
       web: ${{ steps.flags.outputs.web }}
       infra: ${{ steps.flags.outputs.infra }}
+      rules: ${{ steps.flags.outputs.rules }}
     steps:
       # Pull requests: dorny/paths-filter lists the PR's changed files through the API.
       # Everything else (push to main, workflow_call from a release): every flag is 'true'.
@@ -62,15 +63,18 @@ jobs:
               - 'engine/src/onolys_engine/evaluations/miti/fixtures/evaluation/**'
             infra:
               - *ci_shared
-              - 'infra/**'
-              - 'pyproject.toml'
-              - 'uv.lock'
+              - *py_shared
+              - 'infra/**/*.{tf,tfvars,hcl}'
+              - 'infra/{scripts,tests}/**'
+            rules:
+              - *ci_shared
+              - 'firebase/**'
       - id: flags
         env:
           FORCE_ALL: ${{ github.event_name != 'pull_request' }}
           FILTER: ${{ toJSON(steps.filter.outputs) }}
         run: |
-          for flag in engine api web infra; do
+          for flag in engine api web infra rules; do
             if [ "$FORCE_ALL" = "true" ]; then val=true; else val="$(jq -r --arg f "$flag" '.[$f]' <<<"$FILTER")"; fi
             echo "$flag=$val" >>"$GITHUB_OUTPUT"
           done
@@ -222,9 +226,9 @@ jobs:
 
   api-rules:
     needs: changes
-    if: needs.changes.outputs.api == 'true'
+    if: needs.changes.outputs.rules == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 5
     env:
       FIREBASE_TOOLS_VERSION: 15.37.0
     steps:
@@ -366,7 +370,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.infra == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 5
     defaults:
       run:
         working-directory: infra
@@ -379,11 +383,13 @@ jobs:
       - run: terraform fmt -check -recursive
       - run: terraform init -backend=false
       - run: terraform validate
+      - name: Terraform plan assertions (mocked providers)
+        run: terraform test
       - uses: astral-sh/setup-uv@v5
         with:
           enable-cache: true
           cache-dependency-glob: uv.lock
-      - name: Static infra tests (offline)
+      - name: Infra script tests (offline)
         working-directory: .
         run: |
           uv sync --frozen --package onolys-engine
