@@ -28,10 +28,10 @@ tests/ mirrors src/ (app/ api/ features/<x>/); helpers/ (setup, renderApp, csp);
 
 ## Sign-in in tests and mock mode
 
-Unit tests (`npm test`) and mock mode (`npm run dev:mock`, the Playwright suite) use the real Firebase service against the Firebase Auth emulator (port 9099 in `api/firebase.json`); there is no fake auth mode. Run tests under the emulator:
+Unit tests (`npm test`) and mock mode (`npm run dev:mock`, the Playwright suite) use the real Firebase service against the Firebase Auth emulator (port 9099 in `api/firebase.json`); there is no fake auth mode. Tests require `firebase-tools` and Java 21 on PATH. `npm test` starts and stops the Auth emulator:
 
 ```
-firebase emulators:exec --only auth --config ../api/firebase.json --project demo-onolys "npm test"
+npm test
 ```
 
 Mock mode reads `VITE_FIREBASE_AUTH_EMULATOR_URL` from `.env.mock`; start the emulator first (`firebase emulators:start --only auth --config ../api/firebase.json --project demo-onolys`).

@@ -337,10 +337,11 @@ jobs:
       - run: npm run lint
       - name: vitest with coverage (Auth emulator)
         shell: bash   # pipefail: a failing test fails the step despite tee
+        env:
+          WEB_TEST_COVERAGE: "1"
         run: |
           # needs @vitest/coverage-v8 in web/devDependencies
-          firebase emulators:exec --only auth --config ../api/firebase.json --project demo-onolys \
-            "npm test -- --coverage --coverage.reporter=text-summary" | tee coverage-summary.txt
+          npm test | tee coverage-summary.txt
           {
             echo "### Coverage: web"
             echo '```'

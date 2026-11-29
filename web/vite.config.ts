@@ -64,6 +64,7 @@ export default defineConfig(({ mode }) => ({
   preview: { headers: { "Content-Security-Policy": prodCspHeader(mode) } },
   resolve: { alias: { "@": resolve(import.meta.dirname, "src"), tests: resolve(import.meta.dirname, "tests") } },
   test: {
+    coverage: { enabled: process.env.WEB_TEST_COVERAGE === "1", reporter: ["text-summary"] },
     environment: "jsdom",
     setupFiles: ["./tests/helpers/setup.ts"],
     globals: false,
