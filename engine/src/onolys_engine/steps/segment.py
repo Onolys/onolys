@@ -3,17 +3,21 @@ input of others kept inside it (manual pp.13, 15-16)."""
 
 import re
 import unicodedata
+from dataclasses import dataclass
+from pathlib import Path
 
 import pysbd
 
 from onolys_engine.constants import (
+    EVALUATIONS_DIR,
     QUESTION_BREAK,
     QUESTION_TAIL_CHARS,
     QUESTION_TAIL_WORDS,
     ROLE_SUBJECT,
     SENTENCE_END_ABBREVIATIONS,
 )
-from onolys_engine.runner import step
+from onolys_engine.errors import ConfigError, InputError
+from onolys_engine.runner import StepCall, step
 from onolys_engine.scoring.coverage import coverage
 from onolys_engine.state import Part, RoleTurn, State, Volley
 from onolys_engine.transcript_v1 import TranscriptTurn
@@ -58,9 +62,32 @@ def _asks_question(text: str) -> bool:
     return size <= (QUESTION_TAIL_CHARS if spaceless else QUESTION_TAIL_WORDS)
 
 
-def build_volleys(
-    turns: list[RoleTurn], min_other_words: int, min_other_chars: int, break_on: list[str]
-) -> list[Volley]:
+@dataclass(frozen=True)
+class SegmentParams:
+    """The `segment.volleys` knobs of an evaluation's pipeline."""
+
+    min_other_words: int
+    min_other_chars: int
+    break_on: list[str]
+
+
+def segment_params(evaluation: str) -> SegmentParams:
+    """The `segment.volleys` `with:` values of `evaluation`'s pipeline.yaml (a name under
+    `evaluations/` or a folder). Raises `ConfigError` if the pipeline has no such step."""
+    from onolys_engine.loader import load_pipeline  # lazy: the loader imports the steps
+
+    folder = EVALUATIONS_DIR / str(evaluation)
+    if not folder.is_dir():
+        folder = Path(evaluation)
+    if not folder.is_dir():
+        raise InputError(f"unknown evaluation {str(evaluation)!r}")
+    for entry in load_pipeline(folder).entries:
+        if isinstance(entry, StepCall) and entry.step.name == "segment.volleys":
+            return SegmentParams(**entry.with_)
+    raise ConfigError(f"evaluation {str(evaluation)!r} has no segment.volleys step")
+
+
+def build_volleys(turns: list[RoleTurn], params: SegmentParams) -> list[Volley]:
     """Keep facilitative input inside volleys (manual pp.13, 15-16).
 
     A volley ends at another speaker's substantial turn, or (`break_on: [question]`)
@@ -80,8 +107,8 @@ def build_volleys(
             current.append(rt.turn)
         else:
             size, spaceless = _size(rt.turn.text)
-            if size >= (min_other_chars if spaceless else min_other_words) or (
-                QUESTION_BREAK in break_on and current and _asks_question(current[-1].text)
+            if size >= (params.min_other_chars if spaceless else params.min_other_words) or (
+                QUESTION_BREAK in params.break_on and current and _asks_question(current[-1].text)
             ):
                 flush()
     flush()
@@ -92,7 +119,9 @@ def build_volleys(
 def volleys(
     state: State, min_other_words: int, min_other_chars: int, break_on: list[str]
 ) -> State:
-    state.volleys = build_volleys(state.turns, min_other_words, min_other_chars, break_on)
+    state.volleys = build_volleys(
+        state.turns, SegmentParams(min_other_words, min_other_chars, break_on)
+    )
     return state
 
 

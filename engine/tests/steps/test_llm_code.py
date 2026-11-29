@@ -13,7 +13,7 @@ from onolys_engine.llm import FixtureClient, LLMBadOutput, MetricsCollector
 from onolys_engine.state import RoleTurn, Volley
 from onolys_engine.steps.llm_code import code_batches
 from onolys_engine.steps.replies import make_code_response_model
-from onolys_engine.steps.segment import build_volleys
+from onolys_engine.steps.segment import SegmentParams, build_volleys
 
 pytestmark = pytest.mark.unit
 
@@ -295,7 +295,7 @@ async def test_an_explicit_empty_utterance_list_is_valid(tmp_path):
 
 def context_volleys(spec):
     turns = role_turns(spec)
-    vs = build_volleys(turns, 3, 6, ["question"])
+    vs = build_volleys(turns, SegmentParams(3, 6, ["question"]))
     return vs, turns
 
 
@@ -305,7 +305,7 @@ async def test_batch_context_and_turns_are_ordered_uncapped_and_have_no_turn_ids
     spec += [("A", "A question?"), ("B", "yes"), ("A", TEXT), ("B", "yeah"),
              ("A", "More evidence."), ("B", "Excluded trailing reply.")]
     turns = role_turns(spec)
-    vs = build_volleys(turns, 3, 6, ["question"])
+    vs = build_volleys(turns, SegmentParams(3, 6, ["question"]))
     llm = client(lambda req, n: good(req, lambda vid: []))
     await run(tmp_path, llm, vs, batch=1, turns=turns)
     payload = user_json(llm.received[-1])
@@ -332,7 +332,7 @@ async def test_context_uses_only_selected_span_and_halves_get_their_own_context(
     state.transcript = state.transcript.model_copy(update={"turns": [rt.turn for rt in turns]})
     state.request = state.request.model_copy(update={"coded_span": CodedSpan(start_turn=2, end_turn=6)})
     state = select_span(state)
-    vs = build_volleys(state.turns, 3, 6, ["question"])
+    vs = build_volleys(state.turns, SegmentParams(3, 6, ["question"]))
     llm = client(lambda req, n: LLMBadOutput("halve") if n == 1 else good(req, lambda vid: []))
     await run(tmp_path, llm, vs, turns=state.turns, context_turns=6)
     assert batch_sizes(llm) == [2, 1, 1]
@@ -482,7 +482,7 @@ def test_batch_edge_reads_the_expected_six_turns_before_the_second_batch():
     spec = yaml.safe_load((folder / "expected.yaml").read_text())["fixtures"]["batch_edge"]
     transcript = Transcript.model_validate(json.loads((folder / spec["transcript"]).read_text()))
     turns, _ = mark_roles(transcript, {"subject": "A", "other": "B"})
-    vs = build_volleys(turns, 3, 6, ["question"])
+    vs = build_volleys(turns, SegmentParams(3, 6, ["question"]))
     payload = _render_batch(turns, vs[25:], 6)
     expected = [rt for rt in turns if rt.turn.id in spec["batch_context_turn_ids"]]
     assert [rt.turn.id for rt in expected] == spec["batch_context_turn_ids"]

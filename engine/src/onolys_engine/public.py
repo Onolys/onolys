@@ -35,10 +35,13 @@ from .presets import PresetInfo, list_presets
 from .report.base import Tip
 from .request import ProgressCb, ProtocolInfo, RunOptions, RunRequest, Stage, StageStatus
 from .safe_log import log_event
+from .scoring.counts import merge_codes
 from .scoring.formulas import evaluate, label_for
 from .scoring.provenance import SttRun
-from .scoring.result import CodedSpan
+from .scoring.result import CodedSpan, Instance
 from .scoring.span import select_turns
+from .state import RoleTurn, Volley
+from .steps.segment import SegmentParams, build_volleys, segment_params
 from .transcript_v1 import Transcript, TranscriptTurn
 
 
@@ -97,6 +100,7 @@ __all__ = [
     "EngineResult",
     "FixtureClient",
     "InputError",
+    "Instance",
     "InvalidCodedSpan",
     "LLMBadOutput",
     "LLMClient",
@@ -114,10 +118,12 @@ __all__ = [
     "ProgressCb",
     "ProtocolInfo",
     "Route",
+    "RoleTurn",
     "RouteRegistry",
     "RunAborted",
     "RunOptions",
     "RunRequest",
+    "SegmentParams",
     "SessionTooLong",
     "Stage",
     "StageStatus",
@@ -126,6 +132,8 @@ __all__ = [
     "Tip",
     "Transcript",
     "TranscriptTurn",
+    "Volley",
+    "build_volleys",
     "changelog",
     "engine_version",
     "evaluate",
@@ -140,9 +148,11 @@ __all__ = [
     "load_registry",
     "log_event",
     "make_client",
+    "merge_codes",
     "models_path",
     "resolve_preset",
     "route_for_combo",
+    "segment_params",
     "select_turns",
     "validate_llm_config",
 ]

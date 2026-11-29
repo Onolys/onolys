@@ -9,7 +9,7 @@ from helpers.demo import make_state
 
 from onolys_engine.constants import EVALUATIONS_DIR
 from onolys_engine.steps.prepare import mark_roles
-from onolys_engine.steps.segment import build_volleys, parts, volleys
+from onolys_engine.steps.segment import SegmentParams, build_volleys, parts, volleys
 from onolys_engine.state import RoleTurn
 from onolys_engine.transcript_v1 import Transcript
 
@@ -19,7 +19,7 @@ BREAK = ["question"]
 
 
 def vols(spec, words=3, chars=6, break_on=BREAK):
-    return build_volleys(role_turns(spec), words, chars, break_on)
+    return build_volleys(role_turns(spec), SegmentParams(words, chars, break_on))
 
 
 def ids(vs):
@@ -77,7 +77,7 @@ def test_hand_fixture_volley_groups():
             continue
         transcript = Transcript.model_validate(json.loads((fix / spec["transcript"]).read_text()))
         turns, _ = mark_roles(transcript, {"subject": "A", "other": "B"})
-        got = build_volleys(turns, 3, 6, BREAK)
+        got = build_volleys(turns, SegmentParams(3, 6, BREAK))
         assert len(got) == spec["volleys"]["count"]
         assert ids(got) == spec["volleys"]["turn_ids"]
         checked += 1
@@ -109,7 +109,7 @@ def reflection_state(tmp_path, spec, codes):
 
     state = make_state(tmp_path, protocol=load_protocol("miti-4.2.1"))
     state.turns = role_turns(spec)
-    state.volleys = build_volleys(state.turns, 3, 6, BREAK)
+    state.volleys = build_volleys(state.turns, SegmentParams(3, 6, BREAK))
     state.instances = [
         inst(i, code, turn=tid, start=start, end=end)
         for i, (tid, start, end, code) in enumerate(codes)

@@ -15,6 +15,7 @@ DEFINITIONS_DIR = "definitions"
 INSTRUCTIONS_DIR = "instructions"
 FEWSHOT_DIR = "fewshot"
 MITI_EVALUATION = "miti"
+MITI_PROTOCOL = "miti-4.2.1"
 
 RUN_FAILED_CODE = "run_failed"
 

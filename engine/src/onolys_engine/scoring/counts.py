@@ -13,9 +13,8 @@ Reason strings (engine-derived, so protocols need not name them):
 from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 
+from onolys_engine.constants import MITI_PROTOCOL
 from onolys_engine.scoring.result import Instance
-
-MITI_PROTOCOL = "miti-4.2.1"
 
 
 def _down(inst: Instance, reason: str) -> None:
