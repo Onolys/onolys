@@ -103,3 +103,13 @@ Date 2026-11-29. Deploy already done (run auto-triggered on main HEAD); verified
 
 ### Result
 Pass. No failures.
+
+
+## Task 5 — Prod apply, re-plan both envs empty
+
+Date 2026-11-29.
+
+- Cloud Run v2 API (ADC), project `onolys`: api/worker/voice services all `GIT_SHA=d93f7b481b66fd5fd413e0fdb6e34177bf41e219`, `LLM_PROVIDER`/`LLM_MODEL` empty. Matches ignored `infra/prod/live.tfvars` (git_sha d93f7b48, llm_* empty); no refresh needed.
+- `infra/tf.sh prod plan`: No changes. No apply needed (prod already converged; Task 3 same result).
+- `infra/tf.sh staging plan`: No changes.
+- `infra/tf.sh prod validate`: Success. `infra/tf.sh prod fmt -check -recursive`: only flags the git-ignored `prod/live.tfvars` and `staging/live.tfvars` (local override files, not committed config); all tracked files clean.
