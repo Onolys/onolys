@@ -220,10 +220,10 @@ def test_has_content_matches_engine_no_rating():
 REPO = Path(__file__).resolve().parents[3]
 
 
-def test_schema_is_the_canonical_rating_schema():
-    """The API validates against the pack's rating schema: byte-for-byte the web copy's content."""
-    web = json.loads((REPO / "web/src/features/rating/rating.schema.json").read_text())
-    assert rating_mod.rating_schema() == web
+def test_schema_is_the_published_rating_card_contract():
+    """The generated contract file (what the web reads) is the schema the API validates against."""
+    published = json.loads((REPO / "docs/contracts/public/rating-card.schema.json").read_text())
+    assert rating_mod.rating_schema() == published
     assert not (Path(rating_mod.__file__).parent / "schemas/rating.local.schema.json").exists()
 
 

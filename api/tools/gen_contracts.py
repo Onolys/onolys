@@ -26,6 +26,7 @@ from onolys_api.pipeline.routes import (
     RunView,
 )
 from onolys_api.rating.routes import RatingRequest, RatingSaved, RatingView
+from onolys_api.rating.validate import rating_schema
 from onolys_api.sessions.input_routes import (
     ConfirmRequest,
     ConfirmResponse,
@@ -76,6 +77,10 @@ def render_all() -> dict[str, str]:
         out[f"{stem}.schema.json"] = (
             json.dumps(schema, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
         )
+    # The rating card schema comes from the engine protocol; the web reads this generated copy.
+    out["rating-card.schema.json"] = (
+        json.dumps(rating_schema(), indent=2, sort_keys=True, ensure_ascii=False) + "\n"
+    )
     return out
 
 

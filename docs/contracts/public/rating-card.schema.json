@@ -1,0 +1,429 @@
+{
+  "$comment": "Stable contract shared by the report, API and web layers. Every item key optional/nullable (partial ratings are valid); change_goal is required to start a run by the API gate, not by this schema. coded_span.from_s/to_s are seconds.",
+  "$id": "https://onolys.invalid/schemas/miti-4.2.1/rating.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "change_goal": {
+      "type": "string"
+    },
+    "coded_span": {
+      "additionalProperties": false,
+      "properties": {
+        "from_s": {
+          "minimum": 0,
+          "type": "number"
+        },
+        "to_s": {
+          "minimum": 0,
+          "type": "number"
+        }
+      },
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "counts": {
+      "additionalProperties": false,
+      "properties": {
+        "affirm": {
+          "additionalProperties": false,
+          "properties": {
+            "count": {
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "note": {
+              "maxLength": 1000,
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "type": "object"
+        },
+        "confront": {
+          "additionalProperties": false,
+          "properties": {
+            "count": {
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "note": {
+              "maxLength": 1000,
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "type": "object"
+        },
+        "cr": {
+          "additionalProperties": false,
+          "properties": {
+            "count": {
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "note": {
+              "maxLength": 1000,
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "type": "object"
+        },
+        "emphasize_autonomy": {
+          "additionalProperties": false,
+          "properties": {
+            "count": {
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "note": {
+              "maxLength": 1000,
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "type": "object"
+        },
+        "gi": {
+          "additionalProperties": false,
+          "properties": {
+            "count": {
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "note": {
+              "maxLength": 1000,
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "type": "object"
+        },
+        "persuade": {
+          "additionalProperties": false,
+          "properties": {
+            "count": {
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "note": {
+              "maxLength": 1000,
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "type": "object"
+        },
+        "persuade_permission": {
+          "additionalProperties": false,
+          "properties": {
+            "count": {
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "note": {
+              "maxLength": 1000,
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "type": "object"
+        },
+        "question": {
+          "additionalProperties": false,
+          "properties": {
+            "count": {
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "note": {
+              "maxLength": 1000,
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "type": "object"
+        },
+        "seek_collab": {
+          "additionalProperties": false,
+          "properties": {
+            "count": {
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "note": {
+              "maxLength": 1000,
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "type": "object"
+        },
+        "sr": {
+          "additionalProperties": false,
+          "properties": {
+            "count": {
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "note": {
+              "maxLength": 1000,
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "type": "object"
+        }
+      },
+      "type": "object"
+    },
+    "globals": {
+      "additionalProperties": false,
+      "properties": {
+        "cct": {
+          "additionalProperties": false,
+          "properties": {
+            "example": {
+              "additionalProperties": false,
+              "properties": {
+                "at_s": {
+                  "minimum": 0,
+                  "type": [
+                    "integer",
+                    "number",
+                    "null"
+                  ]
+                },
+                "text": {
+                  "maxLength": 1000,
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "reason": {
+              "maxLength": 1000,
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "score": {
+              "maximum": 5,
+              "minimum": 1,
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          },
+          "type": "object"
+        },
+        "empathy": {
+          "additionalProperties": false,
+          "properties": {
+            "example": {
+              "additionalProperties": false,
+              "properties": {
+                "at_s": {
+                  "minimum": 0,
+                  "type": [
+                    "integer",
+                    "number",
+                    "null"
+                  ]
+                },
+                "text": {
+                  "maxLength": 1000,
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "reason": {
+              "maxLength": 1000,
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "score": {
+              "maximum": 5,
+              "minimum": 1,
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          },
+          "type": "object"
+        },
+        "partnership": {
+          "additionalProperties": false,
+          "properties": {
+            "example": {
+              "additionalProperties": false,
+              "properties": {
+                "at_s": {
+                  "minimum": 0,
+                  "type": [
+                    "integer",
+                    "number",
+                    "null"
+                  ]
+                },
+                "text": {
+                  "maxLength": 1000,
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "reason": {
+              "maxLength": 1000,
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "score": {
+              "maximum": 5,
+              "minimum": 1,
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          },
+          "type": "object"
+        },
+        "sst": {
+          "additionalProperties": false,
+          "properties": {
+            "example": {
+              "additionalProperties": false,
+              "properties": {
+                "at_s": {
+                  "minimum": 0,
+                  "type": [
+                    "integer",
+                    "number",
+                    "null"
+                  ]
+                },
+                "text": {
+                  "maxLength": 1000,
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "reason": {
+              "maxLength": 1000,
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "score": {
+              "maximum": 5,
+              "minimum": 1,
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          },
+          "type": "object"
+        }
+      },
+      "type": "object"
+    },
+    "notes": {
+      "maxLength": 3000,
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "title": "MITI 4.2.1 rating card (in-app rating input; keys must equal pack item ids)",
+  "type": "object"
+}
