@@ -5,6 +5,10 @@ from pathlib import Path
 PACKAGE_DIR = Path(__file__).parent
 EVALUATIONS_DIR = PACKAGE_DIR / "evaluations"
 PROTOCOLS_DIR = PACKAGE_DIR / "protocols"
+COMBOS_DIR = PACKAGE_DIR / "combos"
+COMBOS_FILE = "combos.yaml"
+NO_ADDON = "none"
+SEGMENT_KINDS = ("volley", "parts")
 PIPELINE_FILE = "pipeline.yaml"
 PROTOCOL_FILE = "protocol.yaml"
 DEFINITIONS_DIR = "definitions"
