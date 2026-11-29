@@ -9,9 +9,9 @@ from types import SimpleNamespace
 
 import httpx
 import pytest
-from cards import valid_card
 from helpers.audio import MAGIC, StubTools
 from helpers.auth import emulator_token
+from helpers.cards import valid_card
 from helpers.providers import RecordingEvaluation
 
 from onolys_api.app import create_app
@@ -688,7 +688,7 @@ async def test_cancel_after_the_last_active_check_publishes_no_report(env, monke
 
 
 async def test_failed_run_persists_completed_call_metrics(env):
-    from miti_fixtures import call_record
+    from helpers.engine_fixtures import call_record
     from onolys_engine import InputError, MetricsCollector
 
     class RecordedFailure(RecordingEvaluation):

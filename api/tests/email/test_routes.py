@@ -9,8 +9,8 @@ import pytest
 from firebase_admin import auth
 from helpers.auth import bearer as signed_bearer
 from helpers.email import BASE, RESET, VERIFY, Env
+from helpers.logging import render
 from helpers.settings import settings_from_env
-from log_helpers import render
 
 from onolys_api.app import create_app
 from onolys_api.config import Settings

@@ -7,8 +7,8 @@ from pathlib import Path
 
 import pytest
 from helpers.auth import emulator_token
-from leak_helpers import find_leaks, secret_strings
-from log_helpers import render
+from helpers.logging import render
+from helpers.privacy import find_leaks, secret_strings
 from onolys_engine import ConfigError
 
 from onolys_api.app import create_app

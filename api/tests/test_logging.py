@@ -6,9 +6,9 @@ import json
 import logging
 
 import pytest
+from helpers.logging import render
 from helpers.providers import RecordingEvaluation
 from helpers.settings import settings_from_env
-from log_helpers import render
 from pipeline import test_run
 from pipeline.test_run import CARD
 from tasks import test_worker

@@ -9,8 +9,8 @@ import json
 import logging
 
 import pytest
+from helpers.logging import render
 from helpers.providers import RecordingEvaluation
-from log_helpers import render
 from onolys_engine import Transcript, TranscriptTurn
 from pipeline import test_run
 from pipeline.test_run import BigEval, Env, swap_eval

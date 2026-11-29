@@ -1,7 +1,7 @@
 """The end-to-end flow with `ADAPTERS=real`.
 
 No network: the STT provider is `FixtureStt` (via the real `RealStt` registry), and the engine's
-coding stage and tips generator return canned fixtures (see `miti_fixtures.patch_engine`).
+coding stage and tips generator return canned fixtures (see `helpers.engine_fixtures.patch_engine`).
 Everything else is real: `build_adapters`, `RealEvaluation`, `run_miti`, report assembly, the
 worker and its `to_public` error map. A card is submitted (the first run is gated on it) but the
 engine never sees it.
@@ -11,12 +11,12 @@ import uuid
 
 import httpx
 import pytest
-from cards import valid_card
 from google.api_core import exceptions as gexc
 from helpers.audio import MAGIC, StubTools
 from helpers.auth import emulator_token
+from helpers.cards import valid_card
+from helpers.engine_fixtures import TRANSCRIPT, patch_engine
 from helpers.transcription import words
-from miti_fixtures import TRANSCRIPT, patch_engine
 from onolys_engine import AllRunsFailed, InputError, LLMUnavailable
 
 from onolys_api.app import create_app

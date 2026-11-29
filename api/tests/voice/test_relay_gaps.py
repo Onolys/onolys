@@ -5,8 +5,8 @@ import asyncio
 import logging
 
 import pytest
+from helpers.logging import render
 from helpers.voice import serve
-from log_helpers import render
 
 import onolys_api.voice.relay as relay
 from onolys_api.data import docs as data_docs

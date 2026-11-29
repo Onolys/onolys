@@ -10,9 +10,9 @@ from types import SimpleNamespace
 import pytest
 import websockets
 from helpers.auth import emulator_token
+from helpers.privacy import find_leaks
 from helpers.settings import settings_from_env
 from helpers.voice import ManualClock, serve
-from leak_helpers import find_leaks
 from starlette.websockets import WebSocketDisconnect, WebSocketState
 
 from onolys_api.app import create_app

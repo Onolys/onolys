@@ -11,8 +11,8 @@ from datetime import UTC, datetime
 
 import httpx
 import pytest
-from cards import valid_card
 from helpers.auth import emulator_token
+from helpers.cards import valid_card
 from onolys_engine import Transcript, TranscriptTurn
 from starlette.testclient import TestClient
 

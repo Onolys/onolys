@@ -13,7 +13,7 @@ import httpx
 import pytest
 from helpers.audio import StubTools
 from helpers.auth import emulator_token
-from miti_fixtures import TRANSCRIPT, patch_engine
+from helpers.engine_fixtures import TRANSCRIPT, patch_engine
 
 from onolys_api.app import create_app
 from onolys_api.constants import TRANSCRIPT_ID

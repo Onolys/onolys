@@ -1,4 +1,4 @@
-"""Daily run cap + concurrent-run limit; GET /usage lives in test_usage_route.py.
+"""Daily run cap + concurrent-run limit; GET /usage lives in test_routes.py.
 
 Db-level and API tests use the isolated local Firestore emulator.
 """

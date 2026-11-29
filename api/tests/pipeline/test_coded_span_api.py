@@ -3,7 +3,7 @@
 import json
 
 import pytest
-from cards import valid_card
+from helpers.cards import valid_card
 from helpers.transcript_upload import Queue, auth_headers, create, document, upload
 from onolys_engine import InvalidCodedSpan, SessionTooLong
 

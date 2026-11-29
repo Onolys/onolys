@@ -10,12 +10,13 @@ from pathlib import Path
 
 import httpx
 import pytest
+from helpers import document_builders
 from helpers.auth import emulator_token
+from helpers.document_builders import T_OLD, seed_state
 from pipeline.test_first_run import RecordingQueue, make_client, mk_settings, new_session, set_flags
 from pipeline.test_start_run import READY
 from tasks.test_worker import SID, UID, payload, runner_with
 from tasks.test_worker import repo as worker_repo  # noqa: F401  (fixture)
-from test_repo_contract import T_OLD, blobs, repo, seed_state  # noqa: F401, F811  (fixtures)
 
 from onolys_api import constants as c
 from onolys_api.config import Settings
@@ -33,8 +34,13 @@ from onolys_api.tasks.errors import (
     kind_for_code,
 )
 
+blobs = document_builders.blobs
+
+repo = document_builders.repo
+
+
 pytestmark = pytest.mark.unit
-SRC = Path(__file__).resolve().parents[1] / "src"
+SRC = Path(__file__).resolve().parents[2] / "src"
 FILE_CHECK_CODES = (
     "audio_unreadable", "audio_too_large", "unsupported_audio", "audio_too_long",
     "interview_too_long",

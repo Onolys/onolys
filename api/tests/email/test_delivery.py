@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 
 import pytest
 from helpers.email import EMAIL, RESET, Env
-from log_helpers import render
+from helpers.logging import render
 
 from onolys_api.email.service import make_reset_email_handler, reset_payload
 from onolys_api.errors import AdapterError

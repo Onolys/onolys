@@ -1,15 +1,22 @@
-"""Repository behavior against the isolated local Firestore emulator."""
+"""Document lifecycle."""
 
 import hashlib
 import json
-import threading
 import uuid
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from google.api_core.exceptions import Aborted
+from helpers import document_builders
+from helpers.document_builders import (
+    CHILD_WRITES,
+    DeleteOnPut,
+    _child_writes,
+    mk_session,
+    new_ids,
+    seed,
+    transcript,
+)
 from helpers.firestore import session_paths
-from onolys_engine import Transcript, TranscriptTurn
 
 from onolys_api.constants import MAX_INLINE_BYTES
 from onolys_api.data import docs as data_docs
@@ -21,59 +28,15 @@ from onolys_api.data.models import (
     RecordingDoc,
     ReportDoc,
     RunDoc,
-    SessionDoc,
-    SessionError,
-    SessionStatusDoc,
     StepRecord,
     TranscriptDoc,
     transcript_sha256,
 )
-from onolys_api.data.store import ConflictError, NotFoundError, in_transaction
-from onolys_api.sessions import deletion as sessions_deletion
-from onolys_api.sessions import lifecycle as sessions_lifecycle
-from onolys_api.sessions import sweep as sessions_sweep
-from onolys_api.usage import charge as usage_charge
-from onolys_api.usage.limits import LimitDefaults
+from onolys_api.data.store import ConflictError, NotFoundError
 
+blobs = document_builders.blobs
 
-@pytest.fixture
-def blobs(tmp_path):
-    return LocalBlobStore(tmp_path / "blobs", bucket="test-bucket")
-
-
-@pytest.fixture
-def repo(blobs, *, db_factory):
-    return db_factory(blobs)
-
-
-def new_ids():
-    return f"u-{uuid.uuid4().hex[:10]}", f"s-{uuid.uuid4().hex[:10]}"
-
-
-def mk_session(uid, title="t", created_at=None):
-    now = created_at or datetime.now(UTC)
-    return (
-        SessionDoc(uid=uid, title=title, created_at=now, updated_at=now),
-        SessionStatusDoc(uid=uid, updated_at=now),
-    )
-
-
-def seed(repo, uid=None, sid=None, **kw):
-    uid, sid = uid or new_ids()[0], sid or new_ids()[1]
-    s, st = mk_session(uid, **kw)
-    data_docs.create_session(repo, uid, sid, s, st)
-    return uid, sid
-
-
-def transcript(n=3, text="hello"):
-    return Transcript(
-        turns=[TranscriptTurn(id=f"t{i}", speaker="A" if i % 2 else "B", text=text) for i in range(n)],
-        language="en",
-        duration_ms=1000,
-    )
-
-
-# ---- sessions + status ----
+repo = document_builders.repo
 
 
 def test_session_roundtrip_and_status_created_with_session(repo):
@@ -188,9 +151,6 @@ def test_list_sessions_bad_cursor_is_not_found(repo):
     uid, _ = new_ids()
     with pytest.raises(NotFoundError):
         data_docs.list_sessions(repo, uid, limit=2, cursor="bm9wZQ")  # "nope"
-
-
-# ---- children ----
 
 
 def test_recordings_roundtrip(repo):
@@ -395,25 +355,6 @@ def test_delete_session_removes_doc_status_and_every_subcollection(repo):
     assert data_docs.delete_session(repo, uid, sid) is False  # idempotent for retried cleanup
 
 
-# ---- no orphan docs after a delete (privacy: a late write must not resurrect a session) ----
-
-
-def _child_writes(repo, uid, sid):
-    """Every create-style child write, as (name, callable)."""
-    now = datetime.now(UTC)
-    return {
-        "recording": lambda: data_docs.add_recording(repo, uid, sid, "r1", RecordingDoc(gcs_uri="gs://b/x")),
-        "transcript": lambda: data_docs.put_transcript(repo, uid, sid, "tr1", transcript()),
-        "rating": lambda: data_docs.put_rating_revision(repo, uid, sid, "rt1", RatingDoc(card={}, created_at=now)),
-        "draft": lambda: data_docs.put_rating_draft(repo, uid, sid, RatingDraftDoc(card={}, updated_at=now)),
-        "run": lambda: data_docs.create_run(repo, uid, sid, "run1", RunDoc(change_goal="", clinician_speaker="S1", language="en", transcript_sha256="test-hash", uid=uid, session_id=sid, run_id="run1")),
-        "report": lambda: data_docs.put_report(repo, uid, sid, "rp1", ReportDoc(version=1, run_id="run1", report={}, created_at=now)),
-    }  # fmt: skip
-
-
-CHILD_WRITES = ["recording", "transcript", "rating", "draft", "run", "report"]
-
-
 @pytest.mark.parametrize("name", CHILD_WRITES)
 def test_child_write_on_deleted_session_leaves_no_orphan(repo, name):
     uid, sid = seed(repo)
@@ -431,19 +372,6 @@ def test_child_write_on_deleting_session_is_refused(repo, name):
     with pytest.raises(NotFoundError):
         _child_writes(repo, uid, sid)[name]()
     assert sorted(session_paths(repo, sid)) == sorted([f"sessions/{sid}", f"session_status/{sid}"])
-
-
-class DeleteOnPut(LocalBlobStore):
-    """Runs `hook` on the next blob write: the DELETE lands between a repo call's start and
-    its Firestore write (the big-payload path writes the blob first)."""
-
-    hook = None
-
-    def put_bytes(self, key, data, content_type="application/octet-stream"):
-        hook, self.hook = self.hook, None
-        super().put_bytes(key, data, content_type)
-        if hook:
-            hook()
 
 
 @pytest.mark.parametrize("kind", ["report", "transcript"])
@@ -486,24 +414,12 @@ def test_update_run_on_deleted_session_is_not_found_and_creates_nothing(repo):
     assert session_paths(repo, sid) == []
 
 
-# ---- users / api keys / usage / idempotency ----
-
-
 def test_users_ensure_is_idempotent(repo):
     uid, _ = new_ids()
     assert data_docs.get_user(repo, uid) is None
     u1 = data_docs.ensure_user(repo, uid)
     u2 = data_docs.ensure_user(repo, uid)
     assert u1.created_at == u2.created_at and u1.expiry_days is None
-
-
-def test_usage_increments_atomically_per_uid_date(repo):
-    uid, _ = new_ids()
-    assert data_docs.get_usage(repo, uid, "2026-11-20").runs == 0
-    data_docs.add_usage(repo, uid, "2026-11-20", runs=1)
-    u = data_docs.add_usage(repo, uid, "2026-11-20", runs=2, tokens=50)
-    assert u.runs == 3 and u.tokens == 50
-    assert data_docs.get_usage(repo, uid, "2026-11-21").runs == 0
 
 
 def test_idempotency_set_if_absent(repo):
@@ -516,9 +432,6 @@ def test_idempotency_set_if_absent(repo):
     got = data_docs.get_idempotency(repo, uid, "k1")
     assert got.body_hash == "b" and got.response == {"id": "s1"}
     assert data_docs.get_idempotency(repo, new_ids()[0], "k1") is None
-
-
-# ---- two-user isolation: every id-addressed call returns not-found for another uid ----
 
 
 def test_two_user_cross_uid_reads_and_writes_are_not_found(repo):
@@ -627,244 +540,6 @@ def test_idempotency_delete_is_scoped_and_repeatable(repo):
     data_docs.delete_idempotency(repo, uid, "k1")  # repeatable
     assert data_docs.get_idempotency(repo, uid, "k1") is None
     assert data_docs.put_idempotency(repo, uid, "k1", doc) is True
-
-
-# ---- stale-session failing (lazy check on read) ----
-
-T_OLD = datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
-
-
-def seed_state(repo, state, updated_at, step="transcribe"):
-    uid, sid = new_ids()
-    s = SessionDoc(
-        uid=uid, state=state, step=step, created_at=updated_at, updated_at=updated_at,
-        steps={step: StepRecord(status="pending")},
-    )  # fmt: skip
-    st = SessionStatusDoc(uid=uid, state=state, step=step, progress=20, updated_at=updated_at)
-    data_docs.create_session(repo, uid, sid, s, st)
-    return uid, sid
-
-
-def test_fail_stale_session_marks_failed_and_mirrors_status(repo):
-    cutoff = T_OLD + timedelta(minutes=30)
-    uid, sid = seed_state(repo, "transcribing", T_OLD)
-    err = SessionError(code="transcription_failed", step="transcribe")
-    assert sessions_sweep.fail_stale_session(repo, uid, sid, "transcribing", cutoff, err) is True
-    s, st = data_docs.get_session(repo, uid, sid), data_docs.get_status(repo, uid, sid)
-    assert (s.state, s.error.code, s.error.step) == ("failed", "transcription_failed", "transcribe")
-    assert s.steps["transcribe"].status == "failed"
-    assert s.steps["transcribe"].error == "transcription_failed"
-    assert s.steps["transcribe"].ended is not None
-    assert (st.state, st.error_code, st.progress) == ("failed", "transcription_failed", 20)
-    # idempotent: the second call finds it failed
-    assert sessions_sweep.fail_stale_session(repo, uid, sid, "transcribing", cutoff, err) is False
-
-
-def test_fail_stale_session_to_upload_incomplete_has_no_error(repo):
-    uid, sid = seed_state(repo, "uploading", T_OLD, step="upload")
-    cutoff = T_OLD + timedelta(minutes=30)
-    assert sessions_sweep.fail_stale_session(repo, uid, sid, "uploading", cutoff, None, to="upload_incomplete")
-    s, st = data_docs.get_session(repo, uid, sid), data_docs.get_status(repo, uid, sid)
-    assert (s.state, s.error, st.state, st.error_code) == ("upload_incomplete", None,
-                                                          "upload_incomplete", None)  # fmt: skip
-
-
-def test_fail_stale_session_skips_fresh_moved_on_and_foreign(repo):
-    cutoff = T_OLD + timedelta(minutes=30)
-    err = SessionError(code="transcription_failed", step="transcribe")
-    fresh = seed_state(repo, "transcribing", cutoff + timedelta(seconds=1))
-    assert sessions_sweep.fail_stale_session(repo, *fresh, "transcribing", cutoff, err) is False
-    assert data_docs.get_session(repo, *fresh).state == "transcribing"
-    done = seed_state(repo, "awaiting_input", T_OLD)  # a poll finished it meanwhile
-    assert sessions_sweep.fail_stale_session(repo, *done, "transcribing", cutoff, err) is False
-    assert data_docs.get_session(repo, *done).state == "awaiting_input"
-    uid, sid = seed_state(repo, "transcribing", T_OLD)
-    with pytest.raises(NotFoundError):
-        sessions_sweep.fail_stale_session(repo, "someone-else", sid, "transcribing", cutoff, err)
-    assert data_docs.get_session(repo, uid, sid).state == "transcribing"
-
-
-@pytest.mark.parametrize(
-    "exc",
-    [
-        Aborted("409 Transaction lock timeout."),
-    ],
-)
-def test_cap_txns_survive_contention(repo, monkeypatch, exc):
-    """reserve_usage/release_usage use the shared retry for a raw Aborted."""
-    u, day = f"u-{uuid.uuid4().hex[:8]}", "2026-11-20"
-    real, calls = repo.client.transaction, []
-
-    def flaky(*a, **kw):
-        calls.append(1)
-        if len(calls) <= 2:
-            raise exc
-        return real(*a, **kw)
-
-    monkeypatch.setattr(repo.client, "transaction", flaky)
-    assert usage_charge.reserve_usage(repo, u, "eval", day, LimitDefaults(5, 5), 2) == "ok"
-    assert len(calls) == 3
-    calls.clear()
-    usage_charge.release_usage(repo, u, "eval", day, refund=True)
-    assert len(calls) == 3
-
-
-# ---- reserve_usage / release_usage / get_usage_doc ----
-
-
-def _reserve_in_parallel(repo, u, kinds, defaults, max_active=1000):
-    from concurrent.futures import ThreadPoolExecutor
-
-    barrier = threading.Barrier(len(kinds))
-
-    def reserve(kind):
-        barrier.wait(timeout=30)
-        return usage_charge.reserve_usage(repo, u, kind, "2026-11-20", defaults, max_active)
-
-    with ThreadPoolExecutor(len(kinds)) as ex:
-        return list(ex.map(reserve, kinds))
-
-
-@pytest.mark.parametrize("kind", ["eval", "interview"])
-def test_parallel_reserve_day_cap_3_per_kind(repo, kind):
-    u = f"u-{uuid.uuid4().hex[:8]}"
-    defaults = LimitDefaults(3, 3)
-    for _ in range(2):
-        assert usage_charge.reserve_usage(repo, u, kind, "2026-11-20", defaults, 1000) == "ok"
-    outs = _reserve_in_parallel(repo, u, [kind] * 2, defaults)
-    assert outs.count("ok") == 1 and outs.count("day_cap") == 1
-    day = data_docs.get_usage_doc(repo, u, "2026-11-20")
-    assert day.runs + day.interviews == 3
-
-
-def test_parallel_reserve_mixed_kinds(repo):
-    u = f"u-{uuid.uuid4().hex[:8]}"
-    outs = _reserve_in_parallel(repo, u, ["eval", "interview"] * 2, LimitDefaults(1, 1))
-    assert outs.count("ok") == 2 and outs.count("day_cap") == 2
-    day = data_docs.get_usage_doc(repo, u, "2026-11-20")
-    assert (day.runs, day.interviews) == (1, 1)
-    assert data_docs.get_user(repo, u).active_runs == 1
-
-
-def test_reserve_usage_refusal_writes_nothing_and_release_floors_at_zero(repo):
-    u, day = f"u-{uuid.uuid4().hex[:8]}", "2026-11-20"
-    d = LimitDefaults(1, 1)
-    assert usage_charge.reserve_usage(repo, u, "eval", day, d, 5) == "ok"
-    assert usage_charge.reserve_usage(repo, u, "eval", day, d, 5) == "day_cap"
-    assert data_docs.get_usage_doc(repo, u, day).runs == 1
-    usage_charge.release_usage(repo, u, "eval", day, refund=True)
-    usage_charge.release_usage(repo, u, "eval", day, refund=True)
-    assert data_docs.get_usage_doc(repo, u, day).runs == 0
-    assert data_docs.get_user(repo, u).active_runs == 0
-
-
-# ---- repo hardening ----
-
-
-def test_confirm_speaker_write_once_and_idempotent(repo):
-    uid, sid = seed(repo)
-    allowed = ("awaiting_input",)
-    assert sessions_lifecycle.confirm_speaker(repo, uid, sid, "A", allowed) == "conflict"
-    data_docs.update_session(repo, uid, sid, {"state": "awaiting_input"})
-    assert sessions_lifecycle.confirm_speaker(repo, uid, sid, "A", allowed) == "written"
-    assert data_docs.get_status(repo, uid, sid).speaker_confirmed
-    for state in ("awaiting_input", "running", "report_ready"):
-        data_docs.update_session(repo, uid, sid, {"state": state})
-        before, status = data_docs.get_session(repo, uid, sid), data_docs.get_status(repo, uid, sid)
-        assert sessions_lifecycle.confirm_speaker(repo, uid, sid, "A", allowed) == "same"
-        assert sessions_lifecycle.confirm_speaker(repo, uid, sid, "B", allowed) == "conflict"
-        assert data_docs.get_session(repo, uid, sid) == before
-        assert data_docs.get_status(repo, uid, sid) == status
-
-
-@pytest.mark.parametrize("state", ["failed", "cancelled", "deleting"])
-@pytest.mark.parametrize("confirmed", [False, True])
-def test_confirm_speaker_terminal_states_precede_idempotency(repo, state, confirmed):
-    uid, sid = seed(repo)
-    data_docs.update_session(repo,
-        uid,
-        sid,
-        {
-            "state": state,
-            "speaker_confirmed": confirmed,
-            "clinician_speaker": "A",
-        },
-    )
-    before = data_docs.get_session(repo, uid, sid)
-    for speaker in ("A", "B"):
-        assert sessions_lifecycle.confirm_speaker(repo, uid, sid, speaker, ("awaiting_input",)) == "conflict"
-    assert data_docs.get_session(repo, uid, sid) == before
-
-
-def test_txn_does_not_retry_unrelated_value_error(repo):
-    """Only contention is retried; a real ValueError from txn_fn surfaces at once."""
-    calls = []
-
-    def boom(txn):
-        calls.append(1)
-        raise ValueError("bad input")
-
-    with pytest.raises(ValueError, match="bad input"):
-        in_transaction(repo.client, boom)
-    assert len(calls) == 1
-
-
-# ---- discard_failed_upload ----
-
-
-def test_discard_failed_upload_leaves_only_a_data_free_stub(repo):
-    uid, sid = seed(repo)
-    now = datetime.now(UTC)
-    data_docs.add_recording(repo, uid, sid, "original", RecordingDoc(gcs_uri="gs://b/x"))
-    data_docs.create_run(repo,
-        uid,
-        sid,
-        "run1",
-        RunDoc(
-            change_goal="",
-            clinician_speaker="S1",
-            language="en",
-            transcript_sha256="test-hash",
-            uid=uid,
-            session_id=sid,
-            run_id="run1",
-            started=now,
-        ),
-    )
-    sessions_deletion.discard_failed_upload(repo, uid, sid, "audio_too_long")
-    with pytest.raises(NotFoundError):
-        data_docs.get_session(repo, uid, sid)
-    st = data_docs.get_status(repo, uid, sid)
-    assert (st.state, st.error_code) == ("upload_failed", "audio_too_long")
-    assert abs((st.expire_at - st.updated_at) - timedelta(days=7)) < timedelta(seconds=5)
-    assert all("session_status" in p for p in session_paths(repo, sid))
-    page = data_docs.list_sessions(repo, uid)
-    assert sid not in [s.id for s in page.items]
-    with pytest.raises(NotFoundError):  # a second discard has no session to act on
-        sessions_deletion.discard_failed_upload(repo, uid, sid, "audio_too_long")
-
-
-def test_discard_failed_upload_refuses_a_cancelled_session(repo):
-    """Cancel deletes nothing; a late file-check discard must not wipe it."""
-    from onolys_api.data.store import ConflictError
-    from onolys_api.usage import limits as caps
-    from onolys_api.usage.limits import LimitDefaults
-
-    uid, sid = seed(repo)
-    data_docs.add_recording(repo, uid, sid, "original", RecordingDoc(gcs_uri="gs://b/x"))
-    sessions_lifecycle.cancel_session(repo, uid, sid, caps.utc_date(), LimitDefaults(eval_day=10, interview_day=5))
-    with pytest.raises(ConflictError):
-        sessions_deletion.discard_failed_upload(repo, uid, sid, "audio_unreadable")
-    assert data_docs.get_session(repo, uid, sid).state == "cancelled"
-    assert data_docs.get_status(repo, uid, sid).state == "cancelled"  # no upload_failed stub
-    assert len(data_docs.list_recordings(repo, uid, sid)) == 1
-
-
-def test_discard_failed_upload_refuses_a_foreign_session(repo):
-    uid, sid = seed(repo)
-    with pytest.raises(NotFoundError):
-        sessions_deletion.discard_failed_upload(repo, "someone-else", sid, "audio_unreadable")
-    assert data_docs.get_session(repo, uid, sid)
 
 
 @pytest.mark.parametrize("name", CHILD_WRITES)

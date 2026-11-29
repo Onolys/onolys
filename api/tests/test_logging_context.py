@@ -5,7 +5,7 @@ import logging
 import httpx
 import pytest
 from fastapi import Depends, FastAPI
-from log_helpers import Capture
+from helpers.logging import Capture
 from tasks.test_worker import SID, UID, payload, repo, runner_with  # noqa: F401
 
 from onolys_api import logs

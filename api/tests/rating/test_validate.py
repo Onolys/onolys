@@ -6,8 +6,8 @@ import logging
 from pathlib import Path
 
 import pytest
-from cards import valid_card
-from log_helpers import render
+from helpers.cards import valid_card
+from helpers.logging import render
 
 from onolys_api.app import create_app
 from onolys_api.config import Settings
@@ -244,7 +244,7 @@ def test_card_valid_for_web_schema_is_accepted_by_api():
 
 
 def test_rating_schema_is_built_from_the_engine_protocol_and_no_schema_file_ships():
-    from engine_data import MITI_DIR
+    from helpers.engine_data import MITI_DIR
     from onolys_engine import Engine
 
     from onolys_api.rating.validate import build_rating_schema

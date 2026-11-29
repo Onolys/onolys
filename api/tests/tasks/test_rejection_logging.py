@@ -1,0 +1,55 @@
+"""Rejection logging."""
+
+
+import logging
+
+import pytest
+from helpers.upload_requests import RecordingQueue, _lines, _make_session  # noqa: F401
+
+from onolys_api.sessions.state import advance
+from onolys_api.tasks.errors import PermanentError, UploadFailedError
+from onolys_api.tasks.handlers import HandlerSpec
+from onolys_api.tasks.queue import TaskPayload
+from onolys_api.tasks.runner import TaskRunner
+
+pytestmark = pytest.mark.unit
+
+
+def test_user_file_rejection_logs_a_warning_not_status_failed(blobs, caplog, *, db_factory):
+    repo = db_factory(blobs)
+
+    def reject(ctx):
+        raise UploadFailedError("unsupported_audio")
+
+    runner = TaskRunner(
+        repo,
+        RecordingQueue(),
+        handlers={"validate": HandlerSpec(reject, step="validate")},
+        advance=advance,
+    )
+    sid = _make_session(repo)
+    with caplog.at_level(logging.INFO):
+        r = runner.handle(TaskPayload(kind="validate", uid="alice", sid=sid))
+    assert r.status_code == 200
+    lines = _lines(caplog)
+    assert [d for d in lines if d.get("status") == "failed"] == []
+    (rej,) = [d for d in lines if d.get("status") == "rejected"]
+    assert rej["error_code"] == "unsupported_audio"
+
+
+def test_a_real_failure_still_logs_status_failed(blobs, caplog, *, db_factory):
+    repo = db_factory(blobs)
+
+    def boom(ctx):
+        raise PermanentError("internal_error")
+
+    runner = TaskRunner(
+        repo,
+        RecordingQueue(),
+        handlers={"validate": HandlerSpec(boom, step="validate")},
+        advance=advance,
+    )
+    sid = _make_session(repo)
+    with caplog.at_level(logging.INFO):
+        runner.handle(TaskPayload(kind="validate", uid="alice", sid=sid))
+    assert len([d for d in _lines(caplog) if d.get("status") == "failed"]) == 1

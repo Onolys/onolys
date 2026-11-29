@@ -8,7 +8,7 @@ repo and blob store are the in-memory fakes. Needs GEMINI_API_KEY.
 Manual / nightly only (excluded by `-m "not live"`, the api pytest default):
 
     set -a; . ~/.config/onolys/keys.env; set +a
-    uv run --package onolys-api pytest api/tests/test_live_real_mode.py -m live -s
+    uv run --package onolys-api pytest api/tests/pipeline/test_live_mode.py -m live -s
 """
 
 import json
@@ -18,12 +18,12 @@ import uuid
 
 import httpx
 import pytest
-from engine_data import REPORT_SCHEMA
 from helpers.audio import MAGIC, StubTools
 from helpers.auth import emulator_token
+from helpers.engine_data import REPORT_SCHEMA
+from helpers.engine_fixtures import TRANSCRIPT
 from helpers.transcription import words
 from jsonschema import Draft202012Validator
-from miti_fixtures import TRANSCRIPT
 
 from onolys_api.app import create_app
 from onolys_api.constants import TRANSCRIPT_ID

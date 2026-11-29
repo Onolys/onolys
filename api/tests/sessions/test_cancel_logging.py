@@ -2,8 +2,6 @@
 
 import pytest
 from pipeline.test_first_run import new_session, repo  # noqa: F401  (fixture)
-from sessions.test_cancel_route import _hdr, _uid, mk
-from sessions.test_cancel_session import SEVEN
 from starlette.testclient import TestClient
 from tasks.test_worker import payload, runner_with
 from tasks.test_worker import repo as worker_repo  # noqa: F401  (fixture)
@@ -13,6 +11,8 @@ from onolys_api.data import docs as data_docs
 from onolys_api.logs import API_FIELDS
 from onolys_api.sessions import lifecycle as sessions_lifecycle
 from onolys_api.tasks.errors import Cancelled
+from sessions.test_cancel_route import _hdr, _uid, mk
+from sessions.test_cancel_session import SEVEN
 
 pytestmark = pytest.mark.unit
 CONTENT = {"transcript", "text", "message_text", "email", "uid", "token", "error"}

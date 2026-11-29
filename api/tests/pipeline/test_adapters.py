@@ -1,7 +1,7 @@
 import json
 
 import pytest
-from engine_data import REPORT_SCHEMA
+from helpers.engine_data import REPORT_SCHEMA
 from helpers.providers import RecordingEvaluation
 from jsonschema import Draft202012Validator
 from onolys_engine import AllRunsFailed, InputError, RunOptions, Transcript
@@ -125,7 +125,7 @@ async def test_eval_no_rating_valid():
     {"start_ms": 56_000, "end_ms": 984_000},
 ], ids=["turn-bounds", "time-bounds", "time-overlap"])
 async def test_eval_evidence_stays_within_explicit_span(span):
-    from miti_fixtures import SUBJECT, TRANSCRIPT
+    from helpers.engine_fixtures import SUBJECT, TRANSCRIPT
     from onolys_engine import CodedSpan, Engine
 
     output = await RecordingEvaluation().run(

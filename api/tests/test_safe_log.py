@@ -1,7 +1,7 @@
 import logging
 
 import pytest
-from log_helpers import render
+from helpers.logging import render
 
 from onolys_api.transcription import AudioRef, SttParams, Word
 from onolys_api.transcription.providers import FixtureStt, transcribe, uri_hash

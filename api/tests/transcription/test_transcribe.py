@@ -3,9 +3,9 @@
 from datetime import timedelta
 
 import pytest
+from helpers.logging import render
 from helpers.transcription import SID, T0, UID, Env, FlakyPollStt, RecQueue, fixture_stt
 from helpers.transcription import make_env as make_env
-from log_helpers import render
 
 from onolys_api.config import Settings
 from onolys_api.data import docs as data_docs

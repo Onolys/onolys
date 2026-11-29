@@ -5,7 +5,7 @@ import inspect
 import logging
 
 import pytest
-from log_helpers import Capture
+from helpers.logging import Capture
 from sessions.test_interview_link import interview, upload
 
 from onolys_api.audio.ffmpeg import ProbeResult

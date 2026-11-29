@@ -9,7 +9,7 @@ from types import SimpleNamespace as NS
 
 import pytest
 import yaml
-from log_helpers import Capture
+from helpers.logging import Capture
 from onolys_engine import ConfigError, InputError
 
 from onolys_api.config import Settings

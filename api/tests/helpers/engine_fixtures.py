@@ -4,9 +4,9 @@ and the one stub client (`FixtureClient`) answering the code, globals and tips c
 import json
 from typing import Any
 
-from engine_data import FIXTURES
-from onolys_engine import LLMConfig, Transcript, make_client
+from onolys_engine import FixtureClient, Transcript
 
+from helpers.engine_data import FIXTURES
 from onolys_api.pipeline.fixtures import fixture_reply
 
 EVALUATION = FIXTURES / "evaluation"
@@ -51,5 +51,5 @@ def patch_engine(monkeypatch, failures=(), tips_failure=None):
         calls["tips"] += 1
         return tips_failure if tips_failure is not None else fixture_reply(req)
 
-    monkeypatch.setattr(real, "_llm_from_preset", lambda preset: make_client(LLMConfig(llm_mode="stub", preset=preset), replies=replies))
+    monkeypatch.setattr(real, "_llm_from_preset", lambda preset: FixtureClient(replies=replies))
     return calls

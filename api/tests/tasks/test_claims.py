@@ -4,12 +4,16 @@ import uuid
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from test_repo_contract import blobs, new_ids, seed  # noqa: F401
+from helpers import document_builders
+from helpers.document_builders import new_ids, seed
 
 from onolys_api.data import docs as data_docs
 from onolys_api.data.models import RunDoc
 from onolys_api.data.store import NotFoundError
 from onolys_api.tasks import claims as tasks_claims
+
+blobs = document_builders.blobs
+
 
 
 @pytest.fixture

@@ -8,9 +8,9 @@ import uuid
 
 import httpx
 import pytest
-from cards import valid_card
 from helpers.audio import MAGIC, StubTools
 from helpers.auth import emulator_token
+from helpers.cards import valid_card
 
 from onolys_api.app import create_app
 

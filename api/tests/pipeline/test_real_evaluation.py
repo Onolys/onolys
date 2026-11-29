@@ -168,7 +168,7 @@ async def test_validation_metadata_is_preserved_outside_report(monkeypatch):
 
 
 async def test_failed_engine_keeps_completed_call_metrics_on_caller_context(monkeypatch):
-    from miti_fixtures import call_record
+    from helpers.engine_fixtures import call_record
 
     async def run(self, request, options=None):
         options.metrics.records.append(call_record(input_tokens=12, output_tokens=3, cost_usd=0.01))

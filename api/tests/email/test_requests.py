@@ -5,7 +5,7 @@ import logging
 from unittest.mock import Mock
 
 import pytest
-from log_helpers import render
+from helpers.logging import render
 
 from onolys_api.email.providers import AuthAccount
 from onolys_api.email.service import deliver_verification, enqueue_password_reset

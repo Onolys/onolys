@@ -1,0 +1,62 @@
+"""Staged audio uploads, queued payloads and worker log assertions."""
+
+
+import json
+
+import httpx
+
+from helpers.audio import StubTools, alice_headers
+from helpers.logging import render
+from onolys_api.app import create_app
+from onolys_api.audio.ffmpeg import ProbeResult
+from onolys_api.data import docs as data_docs
+from onolys_api.tasks.queue import TaskPayload
+
+
+class RecordingQueue:
+    def __init__(self):
+        self.payloads: list[TaskPayload] = []
+
+    def enqueue(self, payload, delay_s=0.0):
+        self.payloads.append(payload)
+
+
+async def _staged_session(settings, repo, blobs, data):
+    app = create_app(
+        settings,
+        db=repo,
+        blobs=blobs,
+        audio_tools=StubTools(
+            probe=ProbeResult(duration_s=900.0, audio_streams=1, video_streams=0)
+        ),
+    )
+    c = httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app, raise_app_exceptions=False), base_url="http://t"
+    )
+    sid = (await c.post("/v1/sessions", json={}, headers=alice_headers())).json()["session"]["id"]
+    up = (
+        await c.post(
+            f"/v1/sessions/{sid}/audio",
+            json={"content_type": "audio/wav", "size_bytes": len(data)},
+            headers=alice_headers(),
+        )
+    ).json()
+    blobs.put_bytes(f"uploads/alice/{sid}/{up['upload_id']}", data)
+    return app, c, sid, up["upload_id"]
+
+
+def _lines(caplog):
+    return [json.loads(render(r)) for r in caplog.records if r.name.startswith("onolys_api")]
+
+
+def _make_session(repo):
+    from onolys_api.data.models import SessionDoc, SessionStatusDoc
+
+    sid = "a" * 32
+    data_docs.create_session(repo,
+        "alice",
+        sid,
+        SessionDoc(uid="alice", state="validating"),
+        SessionStatusDoc(uid="alice", state="validating"),
+    )
+    return sid

@@ -3,8 +3,8 @@
 import json
 
 import pytest
-from cards import valid_card
 from helpers.auth import emulator_token
+from helpers.cards import valid_card
 from helpers.transcript_upload import WORDS, auth_headers, create, document, upload
 from helpers.transcript_upload import queue as queue
 
