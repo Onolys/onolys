@@ -40,12 +40,18 @@ def settle_interview(
     iid: str,
     to_state: Literal["ended", "abandoned"],
     now: datetime,
+    duration_s: float | None = None,
+    expected_conn_id: str | None = None,
 ) -> InterviewDoc:
     """Move an open interview to `to_state` and settle its usage unit exactly once.
     Returns the interview as it now is (unchanged when it was already settled)."""
+    fields = {"ended_at": now}
+    if duration_s is not None:
+        fields.update(duration_s=duration_s, seen_at=now)
     doc = transition_interview(db,
-        uid, iid, c.INTERVIEW_OPEN_STATES, to_state, {"ended_at": now},
+        uid, iid, c.INTERVIEW_OPEN_STATES, to_state, fields,
         refund_rule=(now, float(settings.ai_abandon_count_seconds), settings.ai_refunds_per_day),
+        expected_conn_id=expected_conn_id,
     )  # fmt: skip
     if doc is None:
         return data_docs.get_interview(db, uid, iid)
@@ -193,6 +199,7 @@ def transition_interview(
     db: Db, uid: str, iid: str, from_states: tuple[InterviewState, ...],
     to_state: InterviewState, fields: dict[str, Any] | None = None,
     refund_rule: tuple[datetime, float] | tuple[datetime, float, int] | None = None,
+    expected_conn_id: str | None = None,
 ) -> InterviewDoc | None:  # fmt: skip
     ref = db.client.document(paths.document(c.INTERVIEWS_COLLECTION, iid))
     owned(ref, uid)
@@ -202,6 +209,10 @@ def transition_interview(
         if data.get("uid") != uid:
             raise NotFoundError()
         if data.get("state") not in from_states:
+            return None
+        if expected_conn_id is not None and (
+            data.get("state") != "live" or data.get("conn_id") != expected_conn_id
+        ):
             return None
         data = {**data, **(fields or {}), "state": to_state}
         if refund_rule is not None:
@@ -237,7 +248,7 @@ def update_interview_if_conn(
         data = ref.get(transaction=txn).to_dict() or {}
         if data.get("uid") != uid:
             raise NotFoundError()
-        if data.get("conn_id") != conn_id:
+        if data.get("state") != "live" or data.get("conn_id") != conn_id:
             return False
         txn.set(ref, fields, merge=True)
         return True

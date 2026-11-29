@@ -339,12 +339,8 @@ class Relay:
 
     async def _finish(self, duration_s: float) -> None:
         await _io(
-            docs.update_interview, self.db, self.uid, self.iid,
-            {"duration_s": duration_s, "seen_at": self.clock.wall()},
-        )  # fmt: skip
-        await _io(
             settle_interview, self.db, self.settings, self.uid, self.iid, "ended",
-            self.clock.wall(),
+            self.clock.wall(), duration_s, self.conn_id or None,
         )  # fmt: skip
 
     # ---- upstream ----
@@ -465,7 +461,15 @@ class Relay:
                 raise _Fatal("not_live") from None
             if doc.state != "live" or doc.conn_id != self.conn_id:
                 raise _Fatal("not_live")
-            if not await self._checkpoint(timer, disconnected=False):
+            checkpoint = asyncio.create_task(self._checkpoint(timer, disconnected=False))
+            try:
+                current = await asyncio.shield(checkpoint)
+            except asyncio.CancelledError:
+                # The database thread keeps running after its awaiter is cancelled. Drain it
+                # before the caller writes its final disconnect checkpoint or settlement.
+                await asyncio.gather(checkpoint, return_exceptions=True)
+                raise
+            if not current:
                 raise _Fatal("not_live")
 
     async def _run_timer(self, timer: ConnectedTimer) -> str:

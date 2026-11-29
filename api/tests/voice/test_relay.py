@@ -3,7 +3,9 @@
 import asyncio
 import json
 import logging
+import threading
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 
 import pytest
 import websockets
@@ -19,8 +21,11 @@ from onolys_api.data import docs as data_docs
 from onolys_api.data.local_blobs import LocalBlobStore
 from onolys_api.data.models import InterviewDoc
 from onolys_api.voice import AudioOut, Closed, GoAway, ResumptionHandle, TurnComplete
+from onolys_api.voice import interviews as voice_interviews
+from onolys_api.voice.clock import ConnectedTimer
 from onolys_api.voice.interviews import load_scenarios, settle_interview
 from onolys_api.voice.providers import FixtureVoice, tone_pcm24k
+from onolys_api.voice.relay import Relay
 
 pytestmark = pytest.mark.unit
 ORIGIN = "https://app.onolys.com"
@@ -728,3 +733,64 @@ async def test_connect_writes_relay_version_and_revision_on_the_interview(tmp_pa
         await expect_close(c, 1000)
     r = env.doc().relay
     assert (r.relay_version, r.relay_revision) == ("abc1234", "voice-00042-xyz")
+
+
+async def test_cancelled_poll_drains_its_database_checkpoint(tmp_path, monkeypatch, db_factory):
+    env = Env(tmp_path, db_factory=db_factory)
+    env.interview(state="live", conn_id="c1")
+    relay = Relay(SimpleNamespace(app=env.app), "i1")
+    relay.uid, relay.conn_id = "alice", "c1"
+    entered = asyncio.Event()
+    release = threading.Event()
+    written = asyncio.Event()
+    loop = asyncio.get_running_loop()
+    update = voice_interviews.update_interview_if_conn
+
+    def delayed(*args):
+        loop.call_soon_threadsafe(entered.set)
+        assert release.wait(5)
+        try:
+            return update(*args)
+        finally:
+            loop.call_soon_threadsafe(written.set)
+
+    monkeypatch.setattr(voice_interviews, "update_interview_if_conn", delayed)
+    poll = asyncio.create_task(relay._run_poll(ConnectedTimer(env.clock, 0)))
+    await asyncio.sleep(0)
+    try:
+        await env.clock.advance(10)
+        await asyncio.wait_for(entered.wait(), 5)
+        poll.cancel()
+        await asyncio.sleep(0)  # deliver cancellation while the actual DB writer is held
+        assert not poll.done(), "poll exited with its checkpoint writer still running"
+    finally:
+        release.set()
+        if not poll.cancelling():
+            poll.cancel()
+        await asyncio.gather(poll, return_exceptions=True)
+        await asyncio.wait_for(written.wait(), 5)
+    assert poll.cancelled()
+    assert env.doc().duration_s == 10
+
+
+@pytest.mark.parametrize("lease", ["c1", "new-owner"])
+async def test_relay_finish_atomically_guards_duration_and_lease(tmp_path, db_factory, lease):
+    env = Env(tmp_path, db_factory=db_factory)
+    env.interview(state="live", conn_id=lease, duration_s=10, seen_at=T0)
+    relay = Relay(SimpleNamespace(app=env.app), "i1")
+    relay.uid, relay.conn_id = "alice", "c1"
+    await env.clock.advance(40)
+    await relay._finish(40)
+    doc = env.doc()
+    if lease == "new-owner":
+        assert (doc.state, doc.duration_s, doc.seen_at) == ("live", 10, T0)
+        assert data_docs.get_usage_doc(env.db, "alice", "2026-11-21").interview_refunds == 0
+    else:
+        assert (doc.state, doc.duration_s, doc.seen_at, doc.refunded) == (
+            "ended", 40, env.clock.wall(), False,
+        )
+        assert not voice_interviews.update_interview_if_conn(
+            env.db, "alice", "i1", "c1", {"duration_s": 10, "seen_at": T0},
+        )
+        await relay._finish(1)
+        assert env.doc() == doc
