@@ -23,7 +23,7 @@
     "e2e": "playwright test -c tests/e2e/playwright.config.cjs"
   },
   "dependencies": {
-    "@onolys/common": "git+https://github.com/Onolys/onolys-common.git#v0.4.1",
+    "@onolys/common": "git+https://github.com/Onolys/onolys-common.git#v0.4.2",
     "@tailwindcss/vite": "4.3.5",
     "@tanstack/react-query": "5.108.1",
     "firebase": "13.4.0",

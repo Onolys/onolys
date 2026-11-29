@@ -18,7 +18,7 @@ tests/ mirrors src/ (app/ api/ features/<x>/); helpers/ (setup, renderApp, csp);
 
 ## Design system and sign-in (`@onolys/common`)
 
-- Dependency — `git+https://github.com/Onolys/onolys-common.git#v0.4.1` (public repo over HTTPS with committed `dist/`, so installation needs no build). Keep the lockfile `resolved` as `git+https://...`. After `npm i`, npm may rewrite it to `git+ssh://`. Change it back and check `GIT_SSH_COMMAND=false npm ci` still works.
+- Dependency — `git+https://github.com/Onolys/onolys-common.git#v0.4.2` (public repo over HTTPS with committed `dist/`, so installation needs no build). Keep the lockfile `resolved` as `git+https://...`. After `npm i`, npm may rewrite it to `git+ssh://`. Change it back and check `GIT_SSH_COMMAND=false npm ci` still works.
 - It owns the theme, tokens, shared components, the account/theme/footer shell pieces and the whole sign-in feature (`@onolys/common/auth`, `/auth/firebase`, `/auth/testing`). This app keeps only `src/app/createAuthService.ts` (wires the email routes into the Firebase service) and `src/api/useApiClient.ts`.
 - CSS entry — `src/styles/index.css` (cascade layers `theme, base, components, utilities`). Fonts come from `@onolys/common/theme.css`. Keep `build.assetsInlineLimit` default so the font stays a `.woff2` file (CSP).
 - `/theme-init.js` is not committed. `npm run copy:theme-init` (run by `predev:*` and `prebuild`) copies it from the installed package into `public/`.
