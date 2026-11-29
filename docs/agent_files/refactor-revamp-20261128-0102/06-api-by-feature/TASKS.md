@@ -18,8 +18,8 @@ Source of truth: /root/projects/onolys/onolys/.worktrees/refactor/revamp/docs/ag
 | 6 | `sessions/` | 4, 5 | done |
 | 7 | `pipeline/`, `tasks/`, `app.py` mode table | 6 | done |
 | 8 | `voice/` and `rating/` | 7 | done |
-| 9 | Slim `routes/`, `http.py`, `gen_contracts.py`, `dev.sh`, CI (R6, R8) | 8 | todo |
-| 10 | Delete shims and old folders; ruff leaf guard; regroup tests; engine-v1 tag | 9 | todo |
+| 9 | Slim `routes/`, `http.py`, `gen_contracts.py`, `dev.sh`, CI (R6, R8) | 8 | implemented locally; hosted R8 pending |
+| 10 | Delete shims and old folders; ruff leaf guard; regroup tests; engine-v1 tag | 9 | implementation/review PASS locally; hosted and post-merge gates pending |
 
 ## Baseline completion
 
@@ -79,7 +79,46 @@ Accepted R1/rule-2 layout reconciliation: five implementation files `voice/{inte
 
 Final exact-source focused gate: **353 passed, 1 deselected, 62 existing websocket/uvicorn warnings in 80.42s**. Additional refund/interview/cross-instance invariants: **31 passed, 109 deselected in 15.53s**. Direct clock-order/API/sweep gate: **60 passed in 9.66s**. Fourteen moved function bodies match their prior AST after explicit Db/path/constant normalization. Ruff and import-linter pass (**3 kept, 0 broken**); API collection **2004/2006 (2 deselected)**. Both API generators and web generation pass; all **23 contracts/declarations remain byte-identical to 51dbd64b**. The earlier transient reconnect-duration observation did not recur; production relay/clock timing is unchanged. Both reused local emulators shut down gracefully.
 
-**Next: Task 9 HTTP/routes, tooling and CI.** Existing repository delegates and adapter/storage composition retire in Task 10. Full lanes/aggregate coverage, independent whole-sub-project review, hosted under-five-minute timings and final tag remain pending. No owner-only blocker. Continue this existing linked worktree/branch only; the checkpoint fast-forward push to existing refactor/revamp is authorized, with no PR, deploy, new branch/worktree, force push or tag.
+**Task 8 handoff (historical): Task 9 HTTP/routes, tooling and CI.** Existing repository delegates and adapter/storage composition retire in Task 10. Full lanes/aggregate coverage, independent whole-sub-project review, hosted under-five-minute timings and final tag remain pending. No owner-only blocker. Continue this existing linked worktree/branch only; the checkpoint fast-forward push to existing refactor/revamp is authorized, with no PR, deploy, new branch/worktree, force push or tag.
+
+## Task 9 implementation and local acceptance
+
+Task 9 implementation is complete locally; its hosted R8 acceptance remains open.
+
+| Batch | Commit | Evidence |
+|---|---|---|
+| 9a HTTP middleware and documentation routes | `0af61d31` | [HTTP](code-2026-11-29-task9a-http.md) |
+| 9b recording and transcript input routes | `cbec53f4` | [input routes](code-2026-11-29-task9b-input-routes.md) |
+| 9c rating and email routes | `01da6d6a` | [rating/email](code-2026-11-29-task9c-rating-email.md) |
+| 9d offline contract tooling, local dev and CI | `604edf64` | [tooling/CI](code-2026-11-29-task9d-tooling-ci.md) |
+| Reduced redundant race stress | `855385ad` | [race load](code-2026-11-29-0052-task9-race-load.md) |
+| Auth fixture isolation and bounded emulator workers | `bd3fe740` | [parallel execution](code-2026-11-29-0107-task9-parallel.md) |
+
+Routes delegate to feature use cases; `http.py` owns shared HTTP behavior. The unshipped `api/tools/gen_contracts.py` replaces package generator entrypoints. Combined dev mode starts Firestore/Auth from one configurable Firebase path, mints official emulator tokens and completes upload through report generation. CI retains unit/emulator/rules/coverage/image, coverage gate 94 and the required-job gate; the quarantine lane/marker is gone. Actionlint and four required-gate regression cases passed in the recorded Task 9 gate.
+
+The initial [serial timing](code-2026-11-29-0042-task9-timing.md) was **543.47 s**. Redundant stress rounds/writer counts were reduced while preserving all six deterministic input orders, actual direct/HTTP concurrent calls and stored/queued/counter/owner invariants. Mutable Auth accounts became fixture-owned before enabling **two workers in the same emulator job**. No additional CI job or exclusion was introduced. Subsequent complete local emulator invocations measured **167.46/169.31 s**. The final post-cutover measurement is recorded below. These measurements establish local results only: hosted setup/upload, every `api-*` duration and the required critical path remain unverified until a future PR runs CI.
+
+## Task 10 implementation and independent review
+
+| Batch | Commit | Evidence |
+|---|---|---|
+| 10a provider/blob package retirement | `1b22984e` | [provider/storage](code-2026-11-29-task10a-provider-storage-retirement.md) |
+| 10b explicit Db cutover and repository removal | `4a18eb6e` | [explicit Db](code-2026-11-29-task10b-explicit-db.md) |
+| 10c leaf/ownerless vendor lint and API README | `de7aaa59` | [lint/docs](code-2026-11-29-task10c-lint-docs.md) |
+| Voice checkpoint/guarded settlement correction | `76c6018a` | [race correction](code-2026-11-29-task10-voice-checkpoint.md) |
+| 10d final feature test ownership and full local gate | `9aaea469` | [final gate](code-2026-11-29-task10d-tests-gate.md) |
+
+`repo/`, `adapters/`, `storage/`, `jobs/` and their delegating shims are removed. Source, tooling and tests use explicit `Db` and canonical feature functions. Four import-linter contracts enforce engine/leaf boundaries; Ruff bans ownerless symbols with only the declared narrow sweep/data-test exceptions. Actual invalid-import and symbol probes fail as expected; no custom import-graph test was added. Feature tests replace the old repository/task-number files; exact case/parameter/marker multiset and all **1232** top-level test-function AST instances are preserved after helper-import normalization. `9aaea469` changes tests/evidence only, with production source unchanged from `76c6018a`.
+
+The separately confirmed preexisting relay race is fixed in `76c6018a`: cancellation drains a periodic checkpoint's underlying writer, final progress and settlement share the current-connection transaction, and terminal/stale-lease writes cannot overwrite it. Three real-Firestore cases went **red → green**; **124 impacted cases** passed; the original unchanged reconnect test passed **5/5** repetitions. This resolves the sole failure recorded in the historical 10b artifact without relaxing its assertions or timings.
+
+Final exact local CI selectors at `9aaea469`: **814 unit passed, 13.48 s wall**; **1209 Firestore/Auth passed, 168.45 s wall**; combined statement coverage **96.9217238346526%** (6612/6822; gate 94 passed). A separate fresh dual-emulator quickstart passed in **25.40 s**. Full Ruff and **4 import-linter contracts** pass; offline generation/check passes; all **23 contracts/declarations are byte-identical to R10 baseline `51dbd64b`** (only the approved two email-description changes versus T0 `9267a759`). No live-provider run is claimed.
+
+Independent whole-06 [review](review-2026-11-29-0143.md): **PASS locally**, with Security, Bug Hunter and Architect all PASS on frozen production-scope diff `9267a759...76c6018a`; no must-fix findings or non-blocking notes. The final test regroup is accounted for by exact case/marker and AST parity and the final local gate. This is a sub-project review, not the eventual full integration-branch review or shipping acceptance.
+
+Remaining acceptance stays open: fresh hosted `api-unit`, `api-emulator`, `api-rules`, `api-coverage`, `api-image` and `required` outcomes; all hosted API jobs under five minutes and the required critical-path budget; the **post-merge** uv git-subdirectory/workspace spike and owner report; then `engine-v1` on the merge commit. No tag, publish or production-setting change is authorized by this checkpoint. 09 still owns Firebase/config relocation, stale deployment database exports and Terraform `email_rate_ttl`; preexisting auth/verifier references in frozen architecture/reference/testing docs remain declared cross-ownership exceptions. These do not imply old API implementations remain.
+
+**Next implementation: 08 Web on the real stack, Task 1** (per-test migration checklist, counts and timings). 06's local combined-stack handoff is ready; hosted/post-merge obligations above remain tracked. Continue the existing linked `refactor/revamp` worktree. This checkpoint permits only the authorized fast-forward push to the existing branch; no PR, deployment, new branch/worktree, force push, tag or default-branch change.
 
 ## Task 0 — Baseline
 What it is / what it means: Record numbers and fixed points later tasks are judged against. The phase-0 spikes (2: Admin SDK with Auth-emulator tokens; 5: CI job merge) already ran and the owner decided (D-A, D-C); this task consumes those decisions, it does not re-run them. PRD T0, O1, O3, D3, R8.
