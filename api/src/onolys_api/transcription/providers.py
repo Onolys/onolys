@@ -25,12 +25,13 @@ from onolys_api.constants import STUB_FAIL_TRANSCRIPTION as FAIL_TRANSCRIPTION
 from onolys_api.constants import STUB_HINT_KEY as STUB_HINT_KEY
 from onolys_api.transcription import (
     AudioRef,
-    BaseSttAdapter,
     SttAdapter,
     SttCompletion,
     SttParams,
     SttRun,
     Word,
+    finish_poll,
+    log_submit,
     words_to_turns,
 )
 from onolys_api.transcription.google_chirp import (
@@ -44,7 +45,7 @@ from onolys_api.transcription.google_chirp import (
 )
 
 __all__ = [
-    "AudioRef", "BaseSttAdapter", "DEFAULT_REGISTRY", "DEFAULT_RESOURCE", "FixtureStt",
+    "AudioRef", "DEFAULT_REGISTRY", "DEFAULT_RESOURCE", "FixtureStt",
     "GoogleBackend", "GoogleChirp3", "RealStt", "STT_FILE_NAME", "STUB_HINT_KEY",
     "SttProviderError", "build_batch_request", "extract_words", "load_stt_config",
     "locate_config_file", "location_endpoint", "resolve_location", "select_stt",
@@ -77,7 +78,7 @@ def _dialogue(hint: str) -> list[Word]:
     return words
 
 
-class FixtureStt(BaseSttAdapter):
+class FixtureStt(SttAdapter):
     def __init__(
         self, fixtures: dict[str, list[Word]] | None = None, *, polls_before_ready: int = 0
     ):
@@ -88,6 +89,14 @@ class FixtureStt(BaseSttAdapter):
         self.submits = 0
         self.started: list[tuple[AudioRef, SttParams]] = []
 
+    async def start(self, audio: AudioRef, params: SttParams) -> str:
+        handle = await self._submit(audio, params)
+        log_submit(handle, audio, params)
+        return handle
+
+    async def poll(self, handle: str) -> SttCompletion | None:
+        return finish_poll(handle, await self._fetch(handle))
+
     async def _submit(self, audio: AudioRef, params: SttParams) -> str:
         h = uri_hash(audio.uri)
         if self._fixtures is not None and h not in self._fixtures:
@@ -96,7 +105,8 @@ class FixtureStt(BaseSttAdapter):
         words = self._fixtures[h] if self._fixtures is not None else _dialogue(hint)
         self.submits += 1
         self.started.append((audio, params))
-        handle = f"fixture:{h}:{self.submits}"
+        # the same {"provider", "handle"} shape the real router stores
+        handle = json.dumps({"provider": "fixture", "handle": f"fixture:{h}:{self.submits}"})
         self._jobs[handle] = (words, params.language, 0, hint)
         return handle
 

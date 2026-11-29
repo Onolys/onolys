@@ -51,7 +51,7 @@ async def test_stt_deterministic_and_counts_starts():
     assert (await transcribe(a)).model_dump() == (await transcribe(b)).model_dump()
     assert a.submits == 2 and len(a.started) == 2
     h1 = await a.start(AUDIO, sparams())
-    assert h1 == f"fixture:{h1.split(':')[1]}:3"  # handle is JSON-serialisable and stable
+    assert json.loads(h1)["handle"].endswith(":3")  # handle is the router's JSON shape
 
 
 async def test_stt_ok_shape():

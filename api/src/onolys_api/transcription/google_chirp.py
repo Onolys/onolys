@@ -12,7 +12,16 @@ from typing import Any, Protocol
 
 from onolys_engine import EngineError, InputError
 
-from onolys_api.transcription import AudioRef, BaseSttAdapter, SttParams, SttRun, Word
+from onolys_api.transcription import (
+    AudioRef,
+    SttAdapter,
+    SttCompletion,
+    SttParams,
+    SttRun,
+    Word,
+    finish_poll,
+    log_submit,
+)
 
 ADAPTER_VERSION = "google-chirp3-1"
 DEFAULT_LOCATION = "us"
@@ -150,9 +159,17 @@ def _clamp_ends(words: list[Word]) -> None:
             w.end_ms = None
 
 
-class GoogleChirp3(BaseSttAdapter):
+class GoogleChirp3(SttAdapter):
     def __init__(self, backend: GoogleBackend | None = None):
         self._backend = backend or _SdkBackend()
+
+    async def start(self, audio: AudioRef, params: SttParams) -> str:
+        handle = await self._submit(audio, params)
+        log_submit(handle, audio, params)
+        return handle
+
+    async def poll(self, handle: str) -> SttCompletion | None:
+        return finish_poll(handle, await self._fetch(handle))
 
     async def _submit(self, audio: AudioRef, params: SttParams) -> str:
         location, endpoint = resolve_location(params)

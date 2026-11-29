@@ -44,14 +44,14 @@ def test_word_required_fields():
         Word(text="a", start_ms=0)  # type: ignore[call-arg]
 
 
-async def test_stt_adapter_protocol_usable():
-    class Fake:
+async def test_stt_adapter_interface_usable():
+    class Fake(SttAdapter):
         async def start(self, audio, params):
             return "h1"
 
         async def poll(self, handle):
             return SttCompletion(transcript=Transcript(turns=[]), run=_run())
 
-    a: SttAdapter = Fake()
+    a = Fake()
     assert await a.start(AudioRef(uri="u", mime="m"), SttParams(provider="p", model="m")) == "h1"
     assert (await a.poll("h1")).transcript == Transcript(turns=[])

@@ -105,19 +105,11 @@ def check_transcript(transcript: Transcript) -> str | None:
 def operation_name(handle: Any) -> str | None:
     """The provider operation name inside a stored STT handle (ids only, never text).
 
-    The real router stores `{"provider", "handle"}` JSON, where `handle` is the Chirp operation
-    name; fakes store a bare string.
+    Every adapter stores `{"provider", "handle"}` JSON; `handle` is the provider's own id.
     """
     if handle is None:
         return None
-    if isinstance(handle, str):
-        try:
-            inner = json.loads(handle)
-        except ValueError:
-            return handle
-        if isinstance(inner, dict) and isinstance(inner.get("handle"), str):
-            return inner["handle"]
-    return str(handle)
+    return json.loads(handle)["handle"]
 
 
 def stt_cap_s(audio_s: float | None, settings: Settings) -> float:

@@ -27,7 +27,7 @@ def test_start_stores_operation_and_enqueues_delayed_poll(make_env):
     assert env.start().status_code == 200
     s = env.session
     assert env.stt.submits == 1
-    assert s.steps["transcribe"].stt_operation.startswith("fixture:")
+    assert tr.operation_name(s.steps["transcribe"].stt_operation).startswith("fixture:")
     assert s.steps["transcribe"].status == "pending"  # released: a redelivery can resume
     assert s.state == "transcribing"
     assert env.queue.delays == [("transcribe-poll", 1, 15)]
@@ -285,7 +285,7 @@ def test_start_logs_operation_name_and_stt_started(make_env, caplog):
         env.start()
     (d,) = _events(caplog, "stt_started")
     op = env.session.steps["transcribe"].stt_operation
-    assert d["stt_operation"] == op  # bare handle (no wrapper) is logged as is
+    assert d["stt_operation"] == tr.operation_name(op)  # the provider id, not the wrapper
     assert d["stt_started"] == T0.isoformat()
     assert (d["session_id"], d["step"]) == (SID, "transcribe")
     assert not any(k in d for k in ("text", "transcript", "uid"))
@@ -296,7 +296,6 @@ def test_operation_name_unwraps_the_provider_router_handle():
 
     wrapped = json.dumps({"provider": "google-chirp", "handle": "projects/p/operations/123"})
     assert tr.operation_name(wrapped) == "projects/p/operations/123"
-    assert tr.operation_name("fake:abc") == "fake:abc"
     assert tr.operation_name(None) is None
 
 
@@ -307,7 +306,7 @@ def test_every_poll_logs_number_elapsed_and_operation(blobs, caplog, *, db_facto
     with caplog.at_level(logging.INFO):
         env.start()
         env.run_polls()
-    op = env.session.steps["transcribe"].stt_operation
+    op = tr.operation_name(env.session.steps["transcribe"].stt_operation)
     polls = _events(caplog, "stt_poll")
     assert [(d["poll_n"], d["elapsed_s"], d["outcome"]) for d in polls] == [
         (1, 15, "pending"), (2, 30, "pending"), (3, 45, "ready"),
