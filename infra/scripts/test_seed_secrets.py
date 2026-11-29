@@ -2,6 +2,8 @@
 import importlib.util
 import pathlib
 
+import pytest
+
 spec = importlib.util.spec_from_file_location("seed_secrets", pathlib.Path(__file__).with_name("seed-secrets.py"))
 seed = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(seed)
@@ -48,34 +50,24 @@ def test_missing_env_value():
     assert run(c2, {}).ok and not c2.adds  # existing version kept
 
 
-def test_allowlist_only_when_requested():
-    c = Fake()
-    run(c, {"ANTHROPIC_API_KEY": "k", "EVAL_ALLOWED_EMAILS": "a@x.com"}, target="eval")
-    assert "eval-allowed-emails-eval" not in c.v
-    run(c, {"ANTHROPIC_API_KEY": "k", "EVAL_ALLOWED_EMAILS": "a@x.com"}, target="eval", allowlist=True)
-    assert c.v["eval-allowed-emails-eval"] == b"a@x.com"
-    assert c.v["anthropic-api-key-eval"] == b"k" and "uid-hmac-key-eval" in c.v
-
-
-def test_allowlist_missing_fails_and_existing_kept():
-    c = Fake()
-    assert not run(c, {"ANTHROPIC_API_KEY": "k"}, target="eval", allowlist=True).ok
-    c2 = Fake({"eval-allowed-emails-eval": b"keep"})
-    assert run(c2, {"ANTHROPIC_API_KEY": "k"}, target="eval", allowlist=True).ok
-    assert c2.v["eval-allowed-emails-eval"] == b"keep"
-
-
-def test_cli_accepts_env_eval_and_allowlist(monkeypatch, capsys):
+@pytest.mark.parametrize("environment", ["staging", "prod"])
+def test_cli_passes_environment_and_provider_map(monkeypatch, environment):
     calls = {}
+    client = object()
 
-    def fake_seed(client, **kw):
+    def fake_seed(passed_client, **kw):
+        assert passed_client is client
         calls.update(kw)
         return seed.Report()
 
-    monkeypatch.setattr(seed, "SecretManager", lambda project: object())
+    monkeypatch.setattr(seed, "SecretManager", lambda project: client)
     monkeypatch.setattr(seed, "seed", fake_seed)
-    assert seed.main(["--env", "eval", "--allowlist"]) == 0
-    assert calls["env"] == "eval" and calls["allowlist"] is True
+    assert seed.main(["--env", environment, "--map", "CUSTOM_KEY=custom-key"]) == 0
+    assert calls == {
+        "env": environment,
+        "provider_maps": {"CUSTOM_KEY": "custom-key"},
+        "environ": seed.os.environ,
+    }
 
 
 def test_report_has_no_values():

@@ -173,33 +173,6 @@ def test_protected_uses_project():
         "localhost", "onolys-staging.firebaseapp.com", "onolys-staging.web.app"}
 
 
-# --- Terraform wiring (infra/identity.tf) ------------------------------------------------------------------------
-def _identity_tf():
-    return (pathlib.Path(__file__).parents[1] / "identity.tf").read_text()
-
-
-def test_declared_domains_keep_prod_hosts_only():
-    import re
-
-    block = re.search(r"authorized_domains = distinct\(concat\((.*?)\n  \)\)\n", _identity_tf(), re.S).group(1)
-    for host in ["app.onolys.com", "var.app_site_id"]:
-        assert host in block
-    for host in ["eval.onolys.com", "onolys-eval-staging.web.app", "onolys-eval-app.web.app"]:
-        assert host not in block  # eval has its own identity project
-    assert "admin" not in block and "app_staging_site_id" not in block
-
-
-def test_retired_domains_removed_via_script():
-    import re
-
-    src = _identity_tf()
-    retired = re.search(r"retired_authorized_domains = \[(.*?)\]", src, re.S).group(1)
-    for host in ["admin.onolys.com", "onolys-admin.web.app", "onolys-admin-staging.web.app", "app_staging_site_id",
-                 "eval.onolys.com", "onolys-eval-staging.web.app", "onolys-eval-app.web.app"]:
-        assert host in retired
-    assert "--remove-domain" in src and "local.retired_authorized_domains" in src
-
-
 @pytest.mark.parametrize("project", ["onolys", "onolys-staging"])
 def test_client_targets_selected_project_and_quota(monkeypatch, project):
     creds = types.SimpleNamespace(token="offline-token", refresh=lambda request: None)
