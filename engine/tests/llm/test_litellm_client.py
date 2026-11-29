@@ -186,8 +186,11 @@ async def test_reasoning_effort_reaches_the_provider_call(litellm_id, effort, ca
 @pytest.mark.parametrize("bad", ["not json", '{"wrong": 1}', "[]"])
 async def test_invalid_output_is_asked_for_again_up_to_route_max_retries(bad, call_log):
     m = MetricsCollector()
+    # The output-schema retry is immediate: a long route backoff must not delay it.
+    started = time.monotonic()
     with pytest.raises(LLMBadOutput):
-        await client(one(route(mock_reply(bad), max_retries=3))).send(req(), m)
+        await client(one(route(mock_reply(bad), max_retries=3, backoff_s=60))).send(req(), m)
+    assert time.monotonic() - started < 10
     await call_log.settle(4)
     assert len(call_log.calls) == 4  # 1 + route.max_retries
     rec = m.records[0]

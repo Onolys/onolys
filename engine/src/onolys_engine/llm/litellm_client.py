@@ -3,14 +3,12 @@
 Transport retries (429/5xx/timeouts) are LiteLLM's own (`num_retries`, exponential backoff of its
 own); `Retry-After` is read only to fill `LLMRateLimited.retry_after` on the final error, it is not
 waited on here. This client adds the output-schema retry (up to `1 + route.max_retries` attempts,
-with the route's backoff) and the run deadline."""
+at once) and the run deadline."""
 
 from __future__ import annotations
 
 import asyncio
 import json
-import logging
-import os
 import re
 import sys
 import time
@@ -21,15 +19,13 @@ from pydantic import ValidationError
 
 from onolys_engine.constants import (
     MIN_ATTEMPT_S,
-    PROVIDER_ECHO_MARKERS,
-    PROVIDER_ERROR_MAX_CHARS,
     RETRY_MARGIN_S,
 )
 from onolys_engine.errors import ConfigError
-from onolys_engine.safe_log import log_event, sanitize_provider_text
 
 from .config import LLMConfig
-from .errors import LLMBadOutput, LLMError, LLMRateLimited, LLMTimeout, LLMUnavailable
+from .errors import LLMBadOutput, LLMTimeout
+from .provider_errors import error_kind, map_provider_error, record_provider_error
 from .quiet import quiet_litellm
 from .routes import Route, resolve_preset
 from .schema import to_provider_schema
@@ -71,101 +67,6 @@ def _usage(resp: Any) -> Usage:
         cache_write_tokens=int(_get(u, "cache_creation_input_tokens", 0) or 0),
         cost_usd=cost,
     )
-
-
-def _kind(exc: BaseException | None) -> str:
-    if isinstance(exc, LLMTimeout):
-        return "timeout"
-    if isinstance(exc, LLMBadOutput):
-        return "bad_output"
-    if isinstance(exc, LLMRateLimited):
-        return "rate_limited"
-    if isinstance(exc, LLMUnavailable):
-        return "unavailable"
-    return "error"
-
-
-def _status(exc: BaseException) -> int | None:
-    code = getattr(exc, "status_code", None)
-    if code is None:
-        code = getattr(getattr(exc, "response", None), "status_code", None)
-    return code if isinstance(code, int) else None
-
-
-def _safe_provider_message(exc: BaseException, req: LLMRequest, route: Route) -> str:
-    """Keep short provider diagnostics while removing credentials and request text."""
-    message = str(exc)
-    for marker in PROVIDER_ECHO_MARKERS:  # drop echoed request content before anything else
-        cut = message.find(marker)
-        if cut != -1:
-            message = message[:cut] + "[REQUEST ECHO REMOVED]"
-    sensitive = [m.content for m in req.messages]
-    sensitive.extend(
-        value for name, value in os.environ.items()
-        if value and (name == route.api_key_env or any(
-            part in name.upper() for part in ("KEY", "TOKEN", "SECRET", "PASSWORD", "CREDENTIAL")
-        ))
-    )
-    forms = {f for s in sensitive if s for f in (s, repr(s)[1:-1], json.dumps(s)[1:-1])}
-    for value in sorted(forms, key=len, reverse=True):
-        message = message.replace(value, "[REDACTED]")
-    message = re.sub(r"(?i)\bBearer\s+[^\s,'\"}]+", "Bearer [REDACTED]", message)
-    message = re.sub(
-        r"(?i)([\"']?(?:api[_-]?key|x-api-key|x-goog-api-key|access_token|key)"
-        r"[\"']?\s*[:=]\s*)[\"']?[^\s,}\"'&]+",
-        r"\1[REDACTED]", message,
-    )
-    return message[:PROVIDER_ERROR_MAX_CHARS]
-
-
-def _record_provider_error(
-    exc: BaseException, req: LLMRequest, route: Route, raised: LLMError
-) -> LLMError:
-    """Log one `llm_provider_error` WARNING and expose the same fields on the raised error.
-
-    `provider_error` gets the request-aware redaction first, then the generic sanitizer.
-    """
-    provider, _, model = route.litellm_id.partition("/")
-    fields = {
-        "provider": provider or None,
-        "model": model or None,
-        "http_status": _status(exc),
-        "error_type": type(exc).__name__,
-        "provider_error": sanitize_provider_text(_safe_provider_message(exc, req, route)),
-    }
-    for name, value in fields.items():
-        setattr(raised, name, value)
-    # None (e.g. http_status on a timeout) is omitted: clean_value would render it as "None".
-    log_event(
-        "llm_provider_error", logging.WARNING,
-        **{k: v for k, v in fields.items() if v is not None},
-    )
-    return raised
-
-
-def _is_rate_limit(exc: BaseException) -> bool:
-    return _status(exc) in (429, 529) or type(exc).__name__ == "RateLimitError"
-
-
-def _retry_after(exc: BaseException) -> float | None:
-    """Seconds from a `retry-after` header (numeric form only), wherever the exception keeps it."""
-    holders = (
-        getattr(getattr(exc, "response", None), "headers", None),
-        getattr(exc, "litellm_response_headers", None),
-        getattr(exc, "headers", None),
-    )
-    for h in holders:
-        if not h:
-            continue
-        try:
-            raw = h.get("retry-after") or h.get("Retry-After")
-            if raw is not None:
-                value = float(raw)
-                if value >= 0:
-                    return value
-        except (AttributeError, TypeError, ValueError):
-            continue
-    return None
 
 
 def _provider_messages(route: Route, messages: list[Message]) -> list[dict[str, Any]]:
@@ -301,7 +202,7 @@ class LiteLLMClient:
             received_response = True
 
         try:
-            while True:  # the output-schema retry: a reply that does not fit is asked for again
+            while True:  # output-schema retry: a reply that does not fit is asked again at once
                 attempts += 1
                 try:
                     parsed = await self._once(req, route, timeout_s, account)
@@ -314,7 +215,6 @@ class LiteLLMClient:
                         or not self._can_retry(req, timeout_s)
                     ):
                         raise
-                    await asyncio.sleep(route.backoff_s * 2 ** (attempts - 1))
             result = LLMResult(
                 parsed=parsed,
                 usage=usage,
@@ -333,7 +233,7 @@ class LiteLLMClient:
         except Exception:
             self._record(
                 metrics, req, model, usage, (time.monotonic() - started) * 1000, attempts, False,
-                _kind(sys.exc_info()[1]),
+                error_kind(sys.exc_info()[1]),
             )  # fmt: skip
             raise
 
@@ -354,13 +254,13 @@ class LiteLLMClient:
                 async with asyncio.timeout(self._outer_timeout(req, timeout_s, route)):
                     resp = await litellm.acompletion(**self._kwargs(req, route, timeout_s))
             except TimeoutError as exc:
-                raise _record_provider_error(
+                raise record_provider_error(
                     exc, req, route, LLMTimeout("LLM call timed out")
                 ) from exc
             except asyncio.CancelledError:
                 raise
             except Exception as exc:
-                raise self._map_error(exc, req, route) from exc
+                raise map_provider_error(exc, req, route) from exc
         # Received responses are billable even when parsing or validation fails below.
         account(_usage(resp))
         try:
@@ -387,19 +287,3 @@ class LiteLLMClient:
         if req.deadline is not None:
             return max(1.0, req.deadline - time.monotonic())
         return timeout_s * (1 + route.max_retries) + route.backoff_s * 2**route.max_retries
-
-    @staticmethod
-    def _map_error(exc: Exception, req: LLMRequest, route: Route) -> LLMError:
-        name = type(exc).__name__
-        if name in ("Timeout", "APITimeoutError"):
-            return _record_provider_error(exc, req, route, LLMTimeout("LLM call timed out"))
-        if _is_rate_limit(exc):
-            return _record_provider_error(
-                exc, req, route,
-                LLMRateLimited(
-                    f"LLM provider rate limited ({_status(exc) or name})",
-                    retry_after=_retry_after(exc),
-                ),
-            )
-        err = LLMUnavailable(f"LLM provider error: {name}")
-        return _record_provider_error(exc, req, route, err)
