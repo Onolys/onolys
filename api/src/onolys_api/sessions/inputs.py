@@ -9,49 +9,52 @@ from onolys_api.constants import (
     SPEAKER_CONFIRM_STATES,
     TRANSCRIPT_ID,
 )
+from onolys_api.data import docs as data_docs
 from onolys_api.data.blobs import BlobStore
 from onolys_api.data.models import SessionDoc, SessionState
+from onolys_api.data.store import Db
 from onolys_api.errors import ApiError
 from onolys_api.pipeline.engine import validate_coded_input
 from onolys_api.pipeline.start import maybe_start_first_run
-from onolys_api.repo.base import Repo
+from onolys_api.sessions import lifecycle as sessions_lifecycle
 from onolys_api.sessions.lifecycle import owned_open
 from onolys_api.sessions.state import invalid_state, transition_plan
 from onolys_api.tasks.queue import TaskQueue
 from onolys_api.transcription.transcript import store_transcript
 
 
-def transcript_upload_session(repo: Repo, uid: str, sid: str) -> SessionDoc:
+def transcript_upload_session(db: Db, uid: str, sid: str) -> SessionDoc:
     """Typed transcripts belong only to newly created, non-interview sessions."""
-    session = owned_open(repo, uid, sid)
+    session = owned_open(db, uid, sid)
     if session.state != "created" or session.interview_id:
         raise invalid_state()
     return session
 
 
 def persist_transcript(
-    repo: Repo, blobs: BlobStore, queue: TaskQueue | None, settings: Settings,
+    db: Db, blobs: BlobStore, queue: TaskQueue | None, settings: Settings,
     uid: str, sid: str, session: SessionDoc, transcript: Transcript, clinician: str | None,
     request_id: str | None = None,
 ) -> SessionState:
     """Validate the coded selection, store once, and reconsider the first-run gate."""
     validate_coded_input(transcript, session.coded_span)
     store_transcript(
-        repo, blobs, uid, sid, session, transcript, clinician, transition_plan=transition_plan
+        db, blobs, uid, sid, session, transcript, clinician,
+        transition_plan=transition_plan, transition_session=sessions_lifecycle.transition_session,
     )
-    maybe_start_first_run(repo, queue, uid, sid, settings, request_id)
-    return repo.get_session(uid, sid).state
+    maybe_start_first_run(db, queue, uid, sid, settings, request_id)
+    return data_docs.get_session(db, uid, sid).state
 
 
-def _ready_session(repo: Repo, uid: str, sid: str) -> SessionDoc:
-    session = owned_open(repo, uid, sid)
+def _ready_session(db: Db, uid: str, sid: str) -> SessionDoc:
+    session = owned_open(db, uid, sid)
     if not session.transcript_ready:
         raise invalid_state()
     return session
 
 
-def _transcript(repo: Repo, uid: str, sid: str) -> Transcript:
-    tdoc = repo.get_transcript(uid, sid, TRANSCRIPT_ID)
+def _transcript(db: Db, uid: str, sid: str) -> Transcript:
+    tdoc = data_docs.get_transcript(db, uid, sid, TRANSCRIPT_ID)
     assert tdoc.transcript is not None
     return tdoc.transcript
 
@@ -68,17 +71,17 @@ def _speakers(transcript: Transcript) -> list[dict]:
     return list(out.values())
 
 
-def get_speakers(repo: Repo, uid: str, sid: str) -> tuple[list[dict], str | None]:
-    session = _ready_session(repo, uid, sid)
-    return _speakers(_transcript(repo, uid, sid)), session.clinician_speaker
+def get_speakers(db: Db, uid: str, sid: str) -> tuple[list[dict], str | None]:
+    session = _ready_session(db, uid, sid)
+    return _speakers(_transcript(db, uid, sid)), session.clinician_speaker
 
 
 def confirm_speakers(
-    repo: Repo, queue: TaskQueue | None, settings: Settings, uid: str, sid: str,
+    db: Db, queue: TaskQueue | None, settings: Settings, uid: str, sid: str,
     clinician: str, request_id: str | None = None,
 ) -> SessionState:
     """Accept one clinician selection, including identical retries after work starts."""
-    session = _ready_session(repo, uid, sid)
+    session = _ready_session(db, uid, sid)
     if session.state in ("failed", "cancelled"):
         raise invalid_state()
     if session.speaker_confirmed:
@@ -87,19 +90,19 @@ def confirm_speakers(
     else:
         if session.state not in SPEAKER_CONFIRM_STATES:
             raise invalid_state()
-        if clinician not in {i["speaker"] for i in _speakers(_transcript(repo, uid, sid))}:
+        if clinician not in {i["speaker"] for i in _speakers(_transcript(db, uid, sid))}:
             raise ApiError.of(422, "invalid_parameters", "clinician_speaker: unknown speaker")
-    outcome = repo.confirm_speaker(uid, sid, clinician, SPEAKER_CONFIRM_STATES)
+    outcome = sessions_lifecycle.confirm_speaker(db, uid, sid, clinician, SPEAKER_CONFIRM_STATES)
     if outcome == "conflict":
         raise invalid_state()
-    maybe_start_first_run(repo, queue, uid, sid, settings, request_id)
-    return repo.get_session(uid, sid).state
+    maybe_start_first_run(db, queue, uid, sid, settings, request_id)
+    return data_docs.get_session(db, uid, sid).state
 
 
-def read_transcript(repo: Repo, uid: str, sid: str) -> tuple[Transcript, str | None]:
+def read_transcript(db: Db, uid: str, sid: str) -> tuple[Transcript, str | None]:
     """Project roles from the confirmed selection without changing the stored transcript."""
-    session = _ready_session(repo, uid, sid)
-    transcript = _transcript(repo, uid, sid)
+    session = _ready_session(db, uid, sid)
+    transcript = _transcript(db, uid, sid)
     who = session.clinician_speaker if session.speaker_confirmed else None
     return transcript.model_copy(update={
         "turns": [

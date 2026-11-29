@@ -21,6 +21,7 @@ from onolys_engine import AllRunsFailed, InputError, LLMUnavailable
 
 from onolys_api.app import create_app
 from onolys_api.constants import TRANSCRIPT_ID
+from onolys_api.data import docs as data_docs
 from onolys_api.factory import build_adapters
 from onolys_api.pipeline.engine import RealEvaluation
 from onolys_api.transcription.providers import FixtureStt, RealStt, uri_hash
@@ -64,7 +65,7 @@ class Engine:
 
 class Env:
     def __init__(self, app, client, repo, stt, engine):
-        self.app, self.c, self.repo, self.stt, self.engine = app, client, repo, stt, engine
+        self.app, self.c, self.db, self.stt, self.engine = app, client, repo, stt, engine
         self.uid = f"u{uuid.uuid4().hex[:10]}"
         self.h = {"Authorization": "Bearer " + emulator_token(self.uid)}
 
@@ -93,7 +94,7 @@ class Env:
 
     async def run(self, sid: str, card: dict) -> None:
         # Install the fixture before acceptance freezes transcript and speaker inputs.
-        self.repo.put_transcript(self.uid, sid, TRANSCRIPT_ID, TRANSCRIPT)
+        data_docs.put_transcript(self.db, self.uid, sid, TRANSCRIPT_ID, TRANSCRIPT)
         await self.c.post(
             f"/v1/sessions/{sid}/speakers/confirm", json={"clinician_speaker": "A"}, headers=self.h
         )
@@ -105,7 +106,7 @@ class Env:
 
 
 @pytest.fixture
-def make_env(settings, blobs, tmp_path, monkeypatch, *, repo_factory):
+def make_env(settings, blobs, tmp_path, monkeypatch, *, db_factory):
     routes = tmp_path / "routes.yaml"
     routes.write_text(ROUTES)
     (tmp_path / "stt_providers.yaml").write_text(
@@ -118,8 +119,8 @@ def make_env(settings, blobs, tmp_path, monkeypatch, *, repo_factory):
         engine = Engine(monkeypatch, list(code_failures))
         s = settings.model_copy(update={'extra_presets': ("fast",), 'routes_file': str(routes), 'adapters': "real"})
         adapters = build_adapters(s, stt_registry={"p1": lambda: stt})
-        repo = repo_factory(blobs)
-        app = create_app(s, repo=repo, blobs=blobs, audio_tools=StubTools(), adapters=adapters)
+        repo = db_factory(blobs)
+        app = create_app(s, db=repo, blobs=blobs, audio_tools=StubTools(), adapters=adapters)
         client = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t")
         stack.append(client)
         return Env(app, client, repo, stt, engine)
@@ -141,7 +142,7 @@ async def test_real_flow_reaches_report_ready_with_a_no_rating_report(make_env, 
     s = await env.status(sid)
     assert (s["status"], s["progress"], s["latest_report_version"]) == ("report_ready", 100, 1)
     assert env.engine.code_calls == 1
-    (run,) = env.repo.list_runs(env.uid, sid)
+    (run,) = data_docs.list_runs(env.db, env.uid, sid)
     assert run.validation.attempts == 1
     report = (await env.c.get(f"/v1/sessions/{sid}/reports/1", headers=env.h)).json()["report"]
     assert report["reasons_audit"]["status"] == "skipped"
@@ -239,17 +240,17 @@ async def test_real_invalid_lean_result_fails_once_with_safe_detail(make_env, mo
     monkeypatch.setattr(Engine, "run", record_run)
     sid = await env.to_awaiting_input()
     await env.run(sid, valid_card())
-    (run,) = env.repo.list_runs(env.uid, sid)
+    (run,) = data_docs.list_runs(env.db, env.uid, sid)
     detail = (await env.c.get(f"/v1/runs/{run.run_id}", headers=env.h)).json()
     assert run.status == "failed" and run.error == "output_invalid"
-    assert run.released and env.repo.get_session(env.uid, sid).error.counted is False
-    assert env.repo.get_user(env.uid).active_runs == 0
-    assert env.repo.get_usage(env.uid, run.cap_date).runs == 0
+    assert run.released and data_docs.get_session(env.db, env.uid, sid).error.counted is False
+    assert data_docs.get_user(env.db, env.uid).active_runs == 0
+    assert data_docs.get_usage(env.db, env.uid, run.cap_date).runs == 0
     assert len(calls) == 1 and run.attempts == 1
     assert detail["validation"]["attempts"] == 1
     assert all(set(issue) == {"path", "message"} for issue in detail["validation"]["first_issues"])
     assert 0 < len(detail["validation"]["first_issues"]) <= 10
     assert detail["run_info"]["usage"]["calls"] >= 3
     assert "PHI-secret-output" not in json.dumps(detail) + caplog.text + str(run.model_dump())
-    assert env.repo.list_reports(env.uid, sid) == []
-    assert not any(env.app.state.blobs.root.glob(f"{env.uid}/{sid}/runs/**/*"))
+    assert data_docs.list_reports(env.db, env.uid, sid) == []
+    assert not any(env.app.state.db.blobs.root.glob(f"{env.uid}/{sid}/runs/**/*"))

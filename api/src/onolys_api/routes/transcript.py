@@ -58,9 +58,9 @@ async def upload_transcript(
     request: Request,
     user: User,
 ) -> CreateSessionResponse:
-    repo = request.app.state.repo
-    # the repo and blob store are synchronous clients: every call runs off the event loop
-    session = await run_in_threadpool(transcript_upload_session, repo, user.uid, id)
+    db= request.app.state.db
+    # the db and blob store are synchronous clients: every call runs off the event loop
+    session = await run_in_threadpool(transcript_upload_session, db, user.uid, id)
     media = request.headers.get("content-type", "").split(";", 1)[0].strip().lower()
     if media not in ("application/json", "text/plain"):
         raise ApiError.of(415, "unsupported_media_type", "Use application/json or text/plain.")
@@ -91,7 +91,7 @@ async def upload_transcript(
         raise _public_error(error) from None
 
     status = await run_in_threadpool(
-        persist_transcript, repo, request.app.state.blobs,
+        persist_transcript, db, request.app.state.db.blobs,
         getattr(request.app.state, "queue", None), request.app.state.settings,
         user.uid, id, session, transcript, clinician,
         getattr(request.state, "request_id", None),

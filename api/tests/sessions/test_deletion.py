@@ -15,8 +15,10 @@ from onolys_engine import Transcript, TranscriptTurn
 from pipeline import test_run
 from pipeline.test_run import BigEval, Env, swap_eval
 
-from onolys_api.repo.base import NotFoundError
+from onolys_api.data import docs as data_docs
+from onolys_api.data.store import NotFoundError
 from onolys_api.sessions.deletion import delete_session_data
+from onolys_api.usage import charge as usage_charge
 
 pytestmark = pytest.mark.integration
 env = test_run.env  # the emulator stub-flow fixture
@@ -25,7 +27,7 @@ EVENTS_LOG = "onolys_api.events"
 
 def remaining_docs(env: Env, sid: str) -> list[str]:
     """Every doc path of the session in any collection/subcollection, plus `session_status`."""
-    repo = env.repo
+    repo = env.db
     out: list[str] = []
 
     def walk(ref) -> None:
@@ -34,11 +36,11 @@ def remaining_docs(env: Env, sid: str) -> list[str]:
                 out.append(d.path)
                 walk(d)
 
-    sref = repo._client.collection("sessions").document(sid)
+    sref = repo.client.collection("sessions").document(sid)
     if sref.get().exists:
         out.append(sref.path)
     walk(sref)
-    st = repo._client.collection("session_status").document(sid)
+    st = repo.client.collection("session_status").document(sid)
     if st.get().exists:
         out.append(st.path)
     return out
@@ -63,16 +65,16 @@ def deleted_lines(caplog) -> list[dict]:
 async def rich_session(env: Env, title: str = "SENTINEL-TITLE") -> str:
     """Finished session with 2 runs, a >500 KB report (blob pointer), a draft rating."""
     sid = await env.finished("[fail:code]")  # first run fails; "Try again" makes the second
-    env.repo.update_session(env.uid, sid, {"title": title})
+    data_docs.update_session(env.db, env.uid, sid, {"title": title})
     swap_eval(env, BigEval())
     # the stub's `[fail:code]` is permanent (not retryable): make it the transient kind first
-    env.repo.update_session(env.uid, sid, {"error": {"code": "upstream_unavailable", "step": "run", "kind": "transient"}})
+    data_docs.update_session(env.db, env.uid, sid, {"error": {"code": "upstream_unavailable", "step": "run", "kind": "transient"}})
     r = await env.c.post(f"/v1/sessions/{sid}/retry", headers=env.h)  # the only retry path
     assert r.status_code == 202
     env.drain()
     # a second, >500 KB transcript so the transcript object path is populated too
     big = Transcript(turns=[TranscriptTurn(id=f"t{i}", speaker="A", text="x" * 10_000) for i in range(60)])
-    env.repo.put_transcript(env.uid, sid, "big", big)
+    data_docs.put_transcript(env.db, env.uid, sid, "big", big)
     await env.c.put(
         f"/v1/sessions/{sid}/rating",
         json={"final": False, "card": {"change_goal": "draft"}},
@@ -89,7 +91,7 @@ async def test_full_flow_delete_leaves_nothing_anywhere(env, caplog):
     # every bucket prefix family is populated before the delete
     for part in ("/audio/original", "/audio/canonical.flac", "/transcript", "/reports/", "/runs/"):
         assert any(part in k for k in before), (part, before)
-    assert len(env.repo.list_runs(env.uid, sid)) == 2
+    assert len(data_docs.list_runs(env.db, env.uid, sid)) == 2
     docs = remaining_docs(env, sid)
     for coll in ("recordings", "transcripts", "ratings", "runs", "reports"):
         assert any(f"/{coll}/" in p for p in docs), (coll, docs)
@@ -101,11 +103,11 @@ async def test_full_flow_delete_leaves_nothing_anywhere(env, caplog):
     assert session_blob_keys(env, sid) == []
     assert remaining_docs(env, sid) == []
     with pytest.raises(NotFoundError):
-        env.repo.get_session(env.uid, sid)
+        data_docs.get_session(env.db, env.uid, sid)
     with pytest.raises(NotFoundError):
-        env.repo.get_status(env.uid, sid)
+        data_docs.get_status(env.db, env.uid, sid)
     # the other session and per-user counters are untouched
-    assert env.repo.get_session(env.uid, other).state == "report_ready"
+    assert data_docs.get_session(env.db, env.uid, other).state == "report_ready"
     assert session_blob_keys(env, other)
     assert env.counters() == usage_before
 
@@ -121,7 +123,7 @@ async def test_full_flow_delete_leaves_nothing_anywhere(env, caplog):
 
 async def test_failed_session_can_be_deleted(env):
     sid = await env.finished("[fail:code]")  # a permanently failed run
-    assert env.repo.get_session(env.uid, sid).state == "failed"
+    assert data_docs.get_session(env.db, env.uid, sid).state == "failed"
     r = await env.c.delete(f"/v1/sessions/{sid}", headers=env.h)
     assert r.status_code == 204
     assert remaining_docs(env, sid) == [] and session_blob_keys(env, sid) == []
@@ -132,7 +134,7 @@ async def test_delete_is_404_for_other_users_and_unknown_sessions(env):
     r = await env.c.delete(f"/v1/sessions/{sid}", headers=env.hb)
     assert r.status_code == 404
     assert (await env.c.delete("/v1/sessions/" + "0" * 32, headers=env.h)).status_code == 404
-    assert env.repo.get_session(env.uid, sid).state == "report_ready"
+    assert data_docs.get_session(env.db, env.uid, sid).state == "report_ready"
     assert session_blob_keys(env, sid)
 
 
@@ -151,8 +153,8 @@ async def test_storage_failure_leaves_deleting_then_cleanup_task_finishes(env, c
     monkeypatch.setattr(env.blobs, "delete_prefix", flaky)
     r = await env.c.delete(f"/v1/sessions/{sid}", headers=env.h)
     assert r.status_code == 503 and r.json()["details"][0]["code"] == "upstream_unavailable"
-    assert env.repo.get_session(env.uid, sid).state == "deleting"
-    assert env.repo.get_status(env.uid, sid).state == "deleting"
+    assert data_docs.get_session(env.db, env.uid, sid).state == "deleting"
+    assert data_docs.get_status(env.db, env.uid, sid).state == "deleting"
     assert deleted_lines(caplog) == []
     # blocked while deleting: reads, listing, new runs
     for method, path in (
@@ -177,19 +179,19 @@ async def test_firestore_failure_after_storage_is_finished_by_cleanup_and_is_ide
 ):
     caplog.set_level(logging.INFO)
     sid = await env.finished()
-    real = env.repo.delete_session
+    real = data_docs.delete_session
     calls = {"n": 0}
 
-    def flaky(uid, s):
+    def flaky(db, uid, s):
         calls["n"] += 1
         if calls["n"] == 1:
             raise RuntimeError("injected firestore failure")
-        return real(uid, s)
+        return real(db, uid, s)
 
-    monkeypatch.setattr(env.repo, "delete_session", flaky)
+    monkeypatch.setattr(data_docs, "delete_session", flaky)
     assert (await env.c.delete(f"/v1/sessions/{sid}", headers=env.h)).status_code == 503
     assert session_blob_keys(env, sid) == []  # storage was already cleaned
-    assert env.repo.get_session(env.uid, sid).state == "deleting"
+    assert data_docs.get_session(env.db, env.uid, sid).state == "deleting"
 
     env.drain()
     assert remaining_docs(env, sid) == []
@@ -199,7 +201,7 @@ async def test_firestore_failure_after_storage_is_finished_by_cleanup_and_is_ide
 
     res = env.app.state.runner.handle(TaskPayload(kind="delete", uid=env.uid, sid=sid))
     assert res.status_code == 200
-    assert delete_session_data(env.repo, env.blobs, env.uid, sid) is False
+    assert delete_session_data(env.db, env.blobs, env.uid, sid) is False
     assert len(deleted_lines(caplog)) == 1
 
 
@@ -232,25 +234,25 @@ async def test_stuck_cleanup_survives_both_attempts_failing_without_leaking_slot
     )
     assert (await env.c.delete(f"/v1/sessions/{sid}", headers=env.h)).status_code == 503
     env.drain()  # 2 attempts, both fail, 2xx on the last: nothing raised
-    assert env.repo.get_session(env.uid, sid).state == "deleting"  # still there to retry
+    assert data_docs.get_session(env.db, env.uid, sid).state == "deleting"  # still there to retry
 
 
-def count_releases(env: Env) -> list:
+def count_releases(monkeypatch, env: Env) -> list:
     calls: list = []
-    orig = env.repo.release_run_slot
+    orig = usage_charge.release_run_slot
 
-    def release_run_slot(uid, sid, run_id, refund, date):
-        released = orig(uid, sid, run_id, refund, date)
+    def release_run_slot(db, uid, sid, run_id, refund, date):
+        released = orig(db, uid, sid, run_id, refund, date)
         if released:  # only a real release counts: a repeat is a no-op
             calls.append(refund)
         return released
 
-    env.repo.release_run_slot = release_run_slot
+    monkeypatch.setattr(usage_charge, "release_run_slot", release_run_slot)
     return calls
 
 
-async def test_delete_with_a_queued_run_releases_its_slot_once_and_refunds(env):
-    calls = count_releases(env)
+async def test_delete_with_a_queued_run_releases_its_slot_once_and_refunds(monkeypatch, env):
+    calls = count_releases(monkeypatch, env)
     sid = await env.start()  # first run reserved + enqueued, not delivered
     assert env.counters() == (1, 1)
     assert (await env.c.delete(f"/v1/sessions/{sid}", headers=env.h)).status_code == 204
@@ -261,15 +263,15 @@ async def test_delete_with_a_queued_run_releases_its_slot_once_and_refunds(env):
     assert remaining_docs(env, sid) == []
 
 
-async def test_delete_mid_run_releases_once_and_usage_counters_stay(env):
-    calls = count_releases(env)
+async def test_delete_mid_run_releases_once_and_usage_counters_stay(monkeypatch, env):
+    calls = count_releases(monkeypatch, env)
     holder: dict = {}
 
     class DeletesItself(RecordingEvaluation):
         async def run(self, *a, **kw):
             # the user deletes while the evaluation is in flight (the write-after-delete race
             # is deferred; only the cap slot is accounted for)
-            delete_session_data(env.repo, env.blobs, env.uid, holder["sid"])
+            delete_session_data(env.db, env.blobs, env.uid, holder["sid"])
             return await super().run(*a, **kw)
 
     swap_eval(env, DeletesItself())
@@ -287,7 +289,7 @@ async def test_delete_mid_run_leaves_no_blobs_or_docs_behind(env):
     class DeletesItself(RecordingEvaluation):
         async def run(self, *a, **kw):
             out = await super().run(*a, **kw)  # all progress callbacks are done
-            delete_session_data(env.repo, env.blobs, env.uid, holder["sid"])  # DELETE lands now
+            delete_session_data(env.db, env.blobs, env.uid, holder["sid"])  # DELETE lands now
             return out
 
     swap_eval(env, DeletesItself())
@@ -297,18 +299,18 @@ async def test_delete_mid_run_leaves_no_blobs_or_docs_behind(env):
     assert remaining_docs(env, sid) == []
 
 
-async def test_delete_after_alive_check_leaves_no_report_doc_or_blob(env):
+async def test_delete_after_alive_check_leaves_no_report_doc_or_blob(monkeypatch, env):
     """DELETE lands after the run's last alive check, right before `put_report` (big report)."""
     swap_eval(env, BigEval())
     holder: dict = {}
-    real = env.repo.list_reports
+    real = data_docs.list_reports
 
-    def list_then_delete(uid, sid):
-        out = real(uid, sid)  # the run reads versions just before writing the report
-        delete_session_data(env.repo, env.blobs, uid, sid)
+    def list_then_delete(db, uid, sid):
+        out = real(db, uid, sid)  # the run reads versions just before writing the report
+        delete_session_data(env.db, env.blobs, uid, sid)
         return out
 
-    env.repo.list_reports = list_then_delete
+    monkeypatch.setattr(data_docs, "list_reports", list_then_delete)
     sid = holder["sid"] = await env.start()
     env.drain()
     assert session_blob_keys(env, sid) == []

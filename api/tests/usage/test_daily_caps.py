@@ -19,9 +19,9 @@ NOON = datetime(2026, 11, 20, 12, 0, tzinfo=UTC)
 
 
 @pytest.fixture
-def repo(tmp_path, *, repo_factory):
+def repo(tmp_path, *, db_factory):
     blobs = LocalBlobStore(tmp_path / "blobs", bucket="test-bucket")
-    return repo_factory(blobs)
+    return db_factory(blobs)
 
 
 def _uid() -> str:

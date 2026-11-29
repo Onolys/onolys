@@ -10,6 +10,7 @@ import pytest
 from helpers.audio import alice_headers
 
 from onolys_api.app import create_app
+from onolys_api.data import docs as data_docs
 from onolys_api.transcription import SttParams, canonical_audio_ref
 from onolys_api.transcription.providers import FixtureStt
 
@@ -31,12 +32,12 @@ def make_m4a(path):
 
 
 async def test_real_ffmpeg_transcode_to_16k_mono_flac_and_stt_gets_audioref(
-    settings, blobs, tmp_path, *, repo_factory
+    settings, blobs, tmp_path, *, db_factory
 ):
     src = tmp_path / "in.m4a"
     make_m4a(src)
-    repo = repo_factory(blobs)
-    app = create_app(settings, repo=repo, blobs=blobs)  # default tools = real ffmpeg
+    repo = db_factory(blobs)
+    app = create_app(settings, db=repo, blobs=blobs)  # default tools = real ffmpeg
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c:
         sid = (await c.post("/v1/sessions", json={}, headers=alice_headers())).json()["session"]["id"]
         up = (
@@ -56,7 +57,7 @@ async def test_real_ffmpeg_transcode_to_16k_mono_flac_and_stt_gets_audioref(
     app.state.runner.handlers.pop("transcribe")  # this test stops at the hand-off to transcribe
     app.state.queue.drain()
 
-    s = repo.get_session("alice", sid)
+    s = data_docs.get_session(repo, "alice", sid)
     assert s.state == "transcribing", s.error
     assert blobs.exists(f"alice/{sid}/audio/original.m4a")
     assert blobs.list_keys(f"uploads/alice/{sid}/") == []
@@ -72,7 +73,7 @@ async def test_real_ffmpeg_transcode_to_16k_mono_flac_and_stt_gets_audioref(
     assert (stream["codec_name"], stream["sample_rate"], stream["channels"]) == ("flac", "16000", 1)
     assert 1.5 < float(probe["format"]["duration"]) < 2.5
 
-    (rec,) = repo.list_recordings("alice", sid)
+    (rec,) = data_docs.list_recordings(repo, "alice", sid)
     ref = canonical_audio_ref(blobs, "alice", sid, rec)
     assert ref.uri == blobs.uri(f"alice/{sid}/audio/canonical.flac")
     assert ref.mime == "audio/flac" and ref.duration_ms == rec.duration_ms

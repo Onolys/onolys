@@ -29,12 +29,13 @@ from onolys_api.constants import (
     UPLOAD_STATES,
     UPLOAD_URL_TTL_S,
 )
+from onolys_api.data import docs as data_docs
 from onolys_api.data import paths
 from onolys_api.data.blobs import BlobStore
 from onolys_api.data.models import SessionDoc, SessionError, error_status_fields, utcnow
-from onolys_api.data.store import Db, in_transaction, owned
+from onolys_api.data.store import Db, NotFoundError, in_transaction, owned
 from onolys_api.data.store import uid_query as _uid_query
-from onolys_api.repo.base import NotFoundError, Repo
+from onolys_api.sessions import sweep_scan as sessions_sweep_scan
 from onolys_api.sessions.deletion import delete_session_data
 from onolys_api.tasks.errors import kind_for_code
 from onolys_api.usage import charge as usage_charge
@@ -61,7 +62,7 @@ def scan_cutoff(state: str, now: datetime, settings: Settings) -> datetime:
     return now - timedelta(seconds=MAX_ATTEMPTS * (DEADLINE_S + LEASE_GRACE_S) + RETRY_SLACK_S)
 
 
-def settle_if_stale(repo: Repo, s: SessionDoc, now: datetime, settings: Settings) -> SessionDoc:
+def settle_if_stale(db: Db, s: SessionDoc, now: datetime, settings: Settings) -> SessionDoc:
     """`s`, or its fresh copy after trying to fail it because its chain is dead (the transaction
     may find it moved on: a finished task wins)."""
     if s.state in UPLOAD_STATES:
@@ -70,10 +71,10 @@ def settle_if_stale(repo: Repo, s: SessionDoc, now: datetime, settings: Settings
         if (s.stage_started_at or s.updated_at) >= cutoff:
             return s
         try:
-            repo.fail_stale_session(s.uid, s.id, s.state, cutoff, None, to=UPLOAD_INCOMPLETE)
+            fail_stale_session(db, s.uid, s.id, s.state, cutoff, None, to=UPLOAD_INCOMPLETE)
         except NotFoundError:
             return s
-        return repo.get_session(s.uid, s.id)
+        return data_docs.get_session(db, s.uid, s.id)
     failure = FAILURES.get(s.state)
     if failure is None:
         return s
@@ -82,7 +83,7 @@ def settle_if_stale(repo: Repo, s: SessionDoc, now: datetime, settings: Settings
         return s
     step, code = failure, LOST_TASK_CODE
     try:
-        failed = repo.fail_stale_session(
+        failed = fail_stale_session(db,
             s.uid,
             s.id,
             s.state,
@@ -95,7 +96,7 @@ def settle_if_stale(repo: Repo, s: SessionDoc, now: datetime, settings: Settings
     if failed:
         logs.failed("session_stale", session_id=s.id, step=step, error_code=code,
                     exc_class="StaleSession")  # fmt: skip
-    return repo.get_session(s.uid, s.id)
+    return data_docs.get_session(db, s.uid, s.id)
 
 
 @dataclass(frozen=True)
@@ -108,15 +109,18 @@ class SweepResult:
         return asdict(self)
 
 
-def _settle_stale(repo: Repo, settings: Settings, now: datetime, batch: int) -> int:
+def _settle_stale(db: Db, settings: Settings, now: datetime, batch: int) -> int:
     settled = 0
     for state in STALE_STATES:
         room = batch - settled
         if room <= 0:
             break
-        for s in repo.list_sessions_stuck(state, scan_cutoff(state, now, settings), room):
+        stuck = sessions_sweep_scan.list_sessions_stuck(
+            db, state, scan_cutoff(state, now, settings), room
+        )
+        for s in stuck:
             try:
-                if settle_if_stale(repo, s, now, settings).state != s.state:
+                if settle_if_stale(db, s, now, settings).state != s.state:
                     settled += 1
             except Exception as e:  # noqa: BLE001 - one bad session must not stop the pass
                 logs.emit("sweep_item_failed", logging.WARNING, session_id=s.id, step="settle",
@@ -124,37 +128,37 @@ def _settle_stale(repo: Repo, settings: Settings, now: datetime, batch: int) -> 
     return settled
 
 
-def _back_of_queue(repo: Repo, s, now: datetime) -> None:
+def _back_of_queue(db: Db, s, now: datetime) -> None:
     """A session whose deletion keeps failing would stay first in the oldest-first batch and starve
     every later one: restart its grace period so the next sweeps reach the others first."""
     try:
-        repo.update_session(s.uid, s.id, {"stage_started_at": now})
+        data_docs.update_session(db, s.uid, s.id, {"stage_started_at": now})
     except Exception:  # noqa: BLE001 - best effort; the session may be gone already
         pass
 
 
-def _resume_deletes(repo: Repo, blobs: BlobStore, now: datetime, batch: int) -> int:
+def _resume_deletes(db: Db, blobs: BlobStore, now: datetime, batch: int) -> int:
     deleted = 0
     cutoff = now - timedelta(seconds=DELETING_GRACE_S)
-    for s in repo.list_sessions_stuck(c.SESSION_DELETING, cutoff, batch):
+    for s in sessions_sweep_scan.list_sessions_stuck(db, c.SESSION_DELETING, cutoff, batch):
         if s.discard_code:
-            _back_of_queue(repo, s, now)
+            _back_of_queue(db, s, now)
             continue  # a failed upload's tombstone: the discard task owns its cleanup
         try:
-            delete_session_data(repo, blobs, s.uid, s.id)
+            delete_session_data(db, blobs, s.uid, s.id)
             deleted += 1
         except Exception as e:  # noqa: BLE001 - retried by a later sweep
             logs.emit("sweep_item_failed", logging.WARNING, session_id=s.id, step="delete",
                       exc_class=type(e).__name__)  # fmt: skip
-            _back_of_queue(repo, s, now)
+            _back_of_queue(db, s, now)
     return deleted
 
 
-def _repair_slots(repo: Repo, batch: int) -> int:
+def _repair_slots(db: Db, batch: int) -> int:
     repaired = 0
-    for uid in repo.list_uids_with_active_runs(batch):
+    for uid in sessions_sweep_scan.list_uids_with_active_runs(db, batch):
         try:
-            repaired += repo.reconcile_active_runs(uid)
+            repaired += reconcile_active_runs(db, uid)
         except Exception as e:  # noqa: BLE001
             logs.emit("sweep_item_failed", logging.WARNING, step="repair",
                       exc_class=type(e).__name__)  # fmt: skip
@@ -162,12 +166,12 @@ def _repair_slots(repo: Repo, batch: int) -> int:
 
 
 def run_sweep(
-    repo: Repo, blobs: BlobStore, settings: Settings, now: datetime, batch: int = BATCH
+    db: Db, blobs: BlobStore, settings: Settings, now: datetime, batch: int = BATCH
 ) -> SweepResult:
     result = SweepResult(
-        settled=_settle_stale(repo, settings, now, batch),
-        deleted=_resume_deletes(repo, blobs, now, batch),
-        repaired=_repair_slots(repo, batch),
+        settled=_settle_stale(db, settings, now, batch),
+        deleted=_resume_deletes(db, blobs, now, batch),
+        repaired=_repair_slots(db, batch),
     )
     logs.emit("sweep_done", **result.as_dict())
     return result

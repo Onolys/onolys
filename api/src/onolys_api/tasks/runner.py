@@ -20,10 +20,12 @@ from datetime import UTC, datetime, timedelta
 
 from onolys_api import logs
 from onolys_api.constants import DEADLINE_S, LEASE_GRACE_S, MAX_ATTEMPTS
+from onolys_api.data import docs as data_docs
 from onolys_api.data.models import SessionError
+from onolys_api.data.store import Db, NotFoundError
 from onolys_api.errors import ApiError
 from onolys_api.logs import log_context
-from onolys_api.repo.base import NotFoundError, Repo
+from onolys_api.tasks import claims as tasks_claims
 from onolys_api.tasks.errors import (
     Cancelled,
     PermanentError,
@@ -41,7 +43,7 @@ from onolys_api.usage.charge import release_failed_run
 @dataclass
 class TaskContext:
     payload: TaskPayload
-    repo: Repo
+    db: Db
     queue: TaskQueue
     attempt: int  # 1-based
     deadline: datetime
@@ -82,14 +84,14 @@ class TaskResult:
 class TaskRunner:
     def __init__(
         self,
-        repo: Repo,
+        db: Db,
         queue: TaskQueue,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
         *,
         handlers: Mapping[str, HandlerSpec],
         advance: Callable[..., None],
     ) -> None:
-        self.repo = repo
+        self.db = db
         self.queue = queue
         self.clock = clock
         self.handlers = dict(handlers)
@@ -143,7 +145,7 @@ class TaskRunner:
                 attempt = claim.attempts
                 last = attempt >= MAX_ATTEMPTS  # one counter for `ctx.attempt` and `last`
             ctx = TaskContext(
-                payload, self.repo, self.queue, attempt,
+                payload, self.db, self.queue, attempt,
                 now + timedelta(seconds=self._deadline_s), self.clock,
             )  # fmt: skip
             try:
@@ -171,7 +173,7 @@ class TaskRunner:
 
     def _is_cancelled(self, p: TaskPayload) -> bool:
         try:
-            return self.repo.get_session(p.uid, p.sid).state == "cancelled"
+            return data_docs.get_session(self.db, p.uid, p.sid).state == "cancelled"
         except Exception:  # noqa: BLE001 - the backstop must never mask the real error
             return False
 
@@ -185,16 +187,16 @@ class TaskRunner:
         if spec.scope == "run":
             if not p.run_id:
                 raise PermanentError("internal_error")
-            return self.repo.claim_run(p.uid, p.sid, p.run_id, now, lease_s)
+            return tasks_claims.claim_run(self.db, p.uid, p.sid, p.run_id, now, lease_s)
         assert spec.step
-        return self.repo.claim_step(p.uid, p.sid, spec.step, now, lease_s)
+        return tasks_claims.claim_step(self.db, p.uid, p.sid, spec.step, now, lease_s)
 
     def _record(self, spec: HandlerSpec, p: TaskPayload, **fields) -> None:
         if spec.scope == "run":
             if p.run_id:
-                self.repo.update_run(p.uid, p.sid, p.run_id, fields)
+                data_docs.update_run(self.db, p.uid, p.sid, p.run_id, fields)
         elif spec.step:
-            self.repo.update_session(
+            data_docs.update_session(self.db,
                 p.uid, p.sid, {f"steps.{spec.step}.{k}": v for k, v in fields.items()}
             )
 
@@ -246,18 +248,18 @@ class TaskRunner:
             def release_and_count():
                 nonlocal counted
                 counted = release_failed_run(
-                    self.repo, p.uid, p.sid, p.run_id, kind_for_code(code), None
+                    self.db, p.uid, p.sid, p.run_id, kind_for_code(code), None
                 )
 
             self._safe(release_and_count)
         elif spec.scope != "run":  # interview sessions are never counted
             try:
-                if self.repo.get_session(p.uid, p.sid).interview_id:
+                if data_docs.get_session(self.db, p.uid, p.sid).interview_id:
                     counted = False
             except NotFoundError:
                 pass
         self._safe(
-            self.advance, self.repo, p.uid, p.sid, to="failed", step=label,
+            self.advance, self.db, p.uid, p.sid, to="failed", step=label,
             error=SessionError(code=code, step=label, kind=kind_for_code(code), counted=counted),
         )  # fmt: skip
 

@@ -78,7 +78,7 @@ _CLOUD_PLATFORM_SCOPE = "https://www.googleapis.com/auth/cloud-platform"
 
 class GcsBlobStore:
     def __init__(self, client: Any, bucket: str, signer_email: str | None = None) -> None:
-        self._client = client
+        self.client = client
         self._bucket_name = bucket
         self._bucket = client.bucket(bucket)
         self._signer_email = signer_email
@@ -135,11 +135,11 @@ class GcsBlobStore:
             return False
 
     def list_keys(self, prefix: str) -> list[str]:
-        return sorted(b.name for b in self._client.list_blobs(self._bucket_name, prefix=prefix))
+        return sorted(b.name for b in self.client.list_blobs(self._bucket_name, prefix=prefix))
 
     def delete_prefix(self, prefix: str) -> int:
         n = 0
-        for blob in list(self._client.list_blobs(self._bucket_name, prefix=prefix)):
+        for blob in list(self.client.list_blobs(self._bucket_name, prefix=prefix)):
             try:
                 blob.delete()
                 n += 1

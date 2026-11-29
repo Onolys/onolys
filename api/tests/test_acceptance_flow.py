@@ -71,7 +71,7 @@ class Flow:
 
 
 @pytest.fixture
-async def flow(settings, blobs, tmp_path, *, repo_factory):
+async def flow(settings, blobs, tmp_path, *, db_factory):
     routes = tmp_path / "routes.yaml"
     routes.write_text(ROUTES)
     (tmp_path / "stt_providers.yaml").write_text(
@@ -79,7 +79,7 @@ async def flow(settings, blobs, tmp_path, *, repo_factory):
     )
     app = create_app(
         settings.model_copy(update={'extra_presets': ("fast",), 'routes_file': str(routes), 'adapters': "stub"}),
-        repo=repo_factory(blobs),
+        db=db_factory(blobs),
         blobs=blobs,
         audio_tools=StubTools(),
     )
@@ -154,7 +154,7 @@ async def test_list_shows_done_failed_and_inflight(flow):
     assert by_id[inflight]["error_code"] is None
 
 
-async def test_combined_staging_auto_runs_stub_flow_to_report(blobs, tmp_path, monkeypatch, *, repo_factory):
+async def test_combined_staging_auto_runs_stub_flow_to_report(blobs, tmp_path, monkeypatch, *, db_factory):
     """PR preview config: ENV=staging, combined, stub adapters, no WORKER_URL/TASKS_SA. Nothing calls
     drain(): the auto queue must carry a session to report_ready."""
     import asyncio
@@ -182,7 +182,7 @@ async def test_combined_staging_auto_runs_stub_flow_to_report(blobs, tmp_path, m
 
     s = Settings(env="staging", service_mode="combined", adapters="stub",
                  auth_project="demo-onolys", gcp_project="onolys", routes_file=str(routes), extra_presets=("fast",))  # fmt: skip
-    app = create_app(s, repo=repo_factory(blobs), blobs=blobs, audio_tools=StubTools())  # fmt: skip
+    app = create_app(s, db=db_factory(blobs), blobs=blobs, audio_tools=StubTools())  # fmt: skip
     from onolys_api.pipeline.engine import RealEvaluation
     assert isinstance(app.state.adapters.evaluation, RealEvaluation)
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c:

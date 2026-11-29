@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import base64
 import json
+import os
 from collections.abc import Callable
 from dataclasses import dataclass
+from dataclasses import field as dataclass_field
 from datetime import datetime
 from typing import Any
 
@@ -16,11 +18,45 @@ from google.cloud import firestore
 from google.cloud.firestore_v1 import FieldFilter
 
 from onolys_api import constants as c
+from onolys_api.config import Settings
 from onolys_api.constants import FIRESTORE_TRANSACTION_ATTEMPTS
 from onolys_api.data import paths
 from onolys_api.data.blobs import BlobStore
 from onolys_api.data.models import Doc
-from onolys_api.repo.base import ConflictError, NotFoundError, Page
+from onolys_api.errors import ApiError
+
+
+class NotFoundError(ApiError):
+    def __init__(self) -> None:
+        super().__init__(
+            404, "Resource not found.", [{"code": "not_found", "message": "Resource not found."}]
+        )
+
+
+class ConflictError(ApiError):
+    def __init__(self) -> None:
+        super().__init__(409, "Conflict.", [{"code": "conflict", "message": "Conflict."}])
+
+
+@dataclass
+class Page[T]:
+    items: list[T] = dataclass_field(default_factory=list)
+    next_cursor: str | None = None
+
+
+def make_firestore_client(settings: Settings) -> firestore.Client:
+    emulator = bool(os.environ.get("FIRESTORE_EMULATOR_HOST"))
+    kwargs: dict[str, Any] = {
+        "project": settings.gcp_project or ("demo-onolys" if emulator else None),
+    }
+    if emulator:
+        from google.auth.credentials import AnonymousCredentials
+
+        kwargs["credentials"] = AnonymousCredentials()
+    return firestore.Client(**kwargs)
+
+
+ASCENDING = firestore.Query.ASCENDING
 
 
 def _transaction_aborted(error: Exception) -> bool:
@@ -66,9 +102,11 @@ def _require_uid(uid: str) -> None:
         raise NotFoundError()
 
 
-def uid_query(source, uid: str):
+def uid_query(source, uid: str, *, where=()):
     _require_uid(uid)
-    return source.where(filter=FieldFilter("uid", "==", uid))
+    for field, op, value in (("uid", "==", uid), *where):
+        source = source.where(filter=FieldFilter(field, op, value))
+    return source
 
 
 def owned(ref, uid: str, missing_ok: bool = False, *, transaction=None):

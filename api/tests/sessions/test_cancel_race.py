@@ -19,6 +19,9 @@ from pipeline.test_first_run import (
     user_counters,
 )
 
+from onolys_api.data import docs as data_docs
+from onolys_api.pipeline import reservations as pipeline_reservations
+from onolys_api.sessions import lifecycle as sessions_lifecycle
 from onolys_api.usage import limits as caps
 from onolys_api.usage.limits import LimitDefaults
 
@@ -34,7 +37,7 @@ def _ready(repo, uid):  # noqa: F811
 
 
 def _start(repo, uid, sid, date):  # noqa: F811
-    return repo.start_first_run(uid, sid, "r1", date, D, 3, "v", 10)
+    return pipeline_reservations.start_first_run(repo, uid, sid, "r1", date, D, 3, "v", 10)
 
 
 def test_run_wins_then_cancel_reports_counted_and_releases(repo):  # noqa: F811
@@ -42,17 +45,17 @@ def test_run_wins_then_cancel_reports_counted_and_releases(repo):  # noqa: F811
     sid = _ready(repo, uid)
     assert _start(repo, uid, sid, date) == "started"
     assert user_counters(repo, uid, date) == (1, 1)
-    assert repo.cancel_session(uid, sid, date, D) == ("cancelled", True)
+    assert sessions_lifecycle.cancel_session(repo, uid, sid, date, D) == ("cancelled", True)
     assert user_counters(repo, uid, date) == (0, 1)  # slot released, unit kept, no second charge
-    assert repo.get_session(uid, sid).state == "cancelled"
+    assert data_docs.get_session(repo, uid, sid).state == "cancelled"
 
 
 def test_cancel_wins_then_run_start_is_not_ready(repo):  # noqa: F811
     uid, date = "rc" + uuid.uuid4().hex[:8], caps.utc_date()
     sid = _ready(repo, uid)
-    assert repo.cancel_session(uid, sid, date, D) == ("cancelled", True)
+    assert sessions_lifecycle.cancel_session(repo, uid, sid, date, D) == ("cancelled", True)
     assert _start(repo, uid, sid, date) == "not_ready"
-    assert repo.list_runs(uid, sid) == []
+    assert data_docs.list_runs(repo, uid, sid) == []
     assert user_counters(repo, uid, date) == (0, 1)  # only the cancel charge
 
 
@@ -68,17 +71,17 @@ def test_concurrent_cancel_and_first_run_have_one_consistent_winner(repo, round_
 
     def cancel():
         barrier.wait()
-        return repo.cancel_session(uid, sid, date, D)
+        return sessions_lifecycle.cancel_session(repo, uid, sid, date, D)
 
     with ThreadPoolExecutor(2) as ex:
         f_start, f_cancel = ex.submit(start), ex.submit(cancel)
         started, cancelled = f_start.result(), f_cancel.result()
 
-    s = repo.get_session(uid, sid)
+    s = data_docs.get_session(repo, uid, sid)
     assert s.state == "cancelled"  # cancel always lands; nothing ends up running
     assert cancelled == ("cancelled", True)  # counted either way: the run's unit or the cancel's
     assert user_counters(repo, uid, date) == (0, 1)  # exactly one unit, no leaked slot
-    runs = repo.list_runs(uid, sid)
+    runs = data_docs.list_runs(repo, uid, sid)
     if started == "started":  # run won: its run doc is failed/released by the cancel
         assert [(r.status, r.error, r.released) for r in runs] == [("failed", "cancelled", True)]
     else:  # cancel won

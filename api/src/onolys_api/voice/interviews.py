@@ -7,18 +7,17 @@ from pathlib import Path
 from typing import Any, Literal
 from uuid import uuid4
 
-from google.cloud.firestore_v1 import FieldFilter
 from jsonschema import Draft202012Validator
 from onolys_engine import ConfigError
 
 from onolys_api import constants as c
 from onolys_api import logs
 from onolys_api.config import Settings
+from onolys_api.data import docs as data_docs
 from onolys_api.data import paths
 from onolys_api.data.models import ClientInfo, InterviewDoc, InterviewState, interview_refundable
-from onolys_api.data.store import Db, in_transaction, owned, uid_query
+from onolys_api.data.store import Db, NotFoundError, in_transaction, owned, uid_query
 from onolys_api.errors import ApiError
-from onolys_api.repo.base import NotFoundError, Repo
 from onolys_api.tasks.handlers import Handler
 from onolys_api.tasks.queue import TaskPayload, TaskQueue
 from onolys_api.tasks.runner import TaskContext
@@ -26,16 +25,16 @@ from onolys_api.usage.limits import (
     LimitDefaults,
     Reservation,
     ReserveUsageOutcome,
+    _refuse,
     decide_reserve,
     release,
-    start_interview,
     utc_date,
 )
 from onolys_api.voice.providers import allowed_voices
 
 
 def settle_interview(
-    repo: Repo,
+    db: Db,
     settings: Settings,
     uid: str,
     iid: str,
@@ -44,20 +43,20 @@ def settle_interview(
 ) -> InterviewDoc:
     """Move an open interview to `to_state` and settle its usage unit exactly once.
     Returns the interview as it now is (unchanged when it was already settled)."""
-    doc = repo.transition_interview(
+    doc = transition_interview(db,
         uid, iid, c.INTERVIEW_OPEN_STATES, to_state, {"ended_at": now},
         refund_rule=(now, float(settings.ai_abandon_count_seconds), settings.ai_refunds_per_day),
     )  # fmt: skip
     if doc is None:
-        return repo.get_interview(uid, iid)
-    release(repo, uid, Reservation("interview", doc.reservation_date), doc.refunded)
+        return data_docs.get_interview(db, uid, iid)
+    release(db, uid, Reservation("interview", doc.reservation_date), doc.refunded)
     return doc
 
 
-def abandon_open_interviews(repo: Repo, settings: Settings, uid: str, now: datetime) -> None:
+def abandon_open_interviews(db: Db, settings: Settings, uid: str, now: datetime) -> None:
     """Lazily abandon every unfinished interview of `uid` (same refund rule)."""
-    for doc in repo.list_open_interviews(uid):
-        settle_interview(repo, settings, uid, doc.id, "abandoned", now)
+    for doc in data_docs.list_open_interviews(db, uid):
+        settle_interview(db, settings, uid, doc.id, "abandoned", now)
 
 
 def sweep_delay_s(settings: Settings) -> int:
@@ -98,7 +97,7 @@ def make_interview_sweep_handler(settings: Settings, clock: Callable[[], datetim
     def handle(ctx: TaskContext) -> None:
         # NotFoundError (interview/user gone) is answered 2xx "gone" by the runner
         now = clock()
-        doc = ctx.repo.get_interview(ctx.uid, ctx.sid)
+        doc = data_docs.get_interview(ctx.db, ctx.uid, ctx.sid)
         if doc.state in c.INTERVIEW_OPEN_STATES and interview_is_alive(doc, settings, now):
             n = (ctx.payload.n or 0) + 1
             ctx.queue.enqueue(
@@ -111,13 +110,13 @@ def make_interview_sweep_handler(settings: Settings, clock: Callable[[], datetim
         # relay does for the same case; never-live / stale-checkpoint ones are abandoned
         went_live = doc.state == "live" and doc.disconnected_at is not None
         to_state = "ended" if went_live else "abandoned"
-        settle_interview(ctx.repo, settings, ctx.uid, ctx.sid, to_state, now)
+        settle_interview(ctx.db, settings, ctx.uid, ctx.sid, to_state, now)
 
     return handle
 
 
 def create_interview(
-    repo: Repo, settings: Settings, scenarios: Mapping[str, dict], voices: Sequence[str],
+    db: Db, settings: Settings, scenarios: Mapping[str, dict], voices: Sequence[str],
     queue: TaskQueue | None, uid: str, scenario_id: str, voice: str | None,
     client: ClientInfo, clock: Callable[[], datetime],
 ) -> InterviewDoc:
@@ -129,10 +128,10 @@ def create_interview(
     if voice not in voices:
         raise ApiError.of(422, "invalid_parameters", "voice: unknown voice")
     now = clock()
-    abandon_open_interviews(repo, settings, uid, now)
+    abandon_open_interviews(db, settings, uid, now)
     iid = uuid4().hex
     reservation = start_interview(
-        repo, settings, uid, iid,
+        db, settings, uid, iid,
         InterviewDoc(
             uid=uid, scenario_id=scenario_id, voice=voice, created_at=now,
             reservation_date=utc_date(now), client=client,
@@ -141,23 +140,23 @@ def create_interview(
     try:
         enqueue_sweep(queue, settings, uid, iid)
     except Exception:
-        repo.transition_interview(uid, iid, ("created", "live"), "abandoned")
-        release(repo, uid, reservation, refund=True)
+        transition_interview(db, uid, iid, ("created", "live"), "abandoned")
+        release(db, uid, reservation, refund=True)
         raise
-    return repo.get_interview(uid, iid)
+    return data_docs.get_interview(db, uid, iid)
 
 
 def end_interview(
-    repo: Repo, settings: Settings, uid: str, iid: str, discard: bool,
+    db: Db, settings: Settings, uid: str, iid: str, discard: bool,
     client: ClientInfo, clock: Callable[[], datetime],
 ) -> InterviewDoc:
     """Keep create-time provenance, add recorder details and settle an owned trial once."""
-    old = repo.get_interview(uid, iid).client  # foreign and missing ids both return 404
+    old = data_docs.get_interview(db, uid, iid).client  # foreign and missing ids both return 404
     merged = {k: getattr(old, k) or getattr(client, k) for k in ("web_version", "user_agent")}
     merged |= {k: getattr(client, k) or getattr(old, k) for k in ("recorder_mime", "audio_engine")}
     if merged != old.model_dump():
-        repo.update_interview(uid, iid, {"client": merged})
-    return settle_interview(repo, settings, uid, iid, "abandoned" if discard else "ended", clock())
+        data_docs.update_interview(db, uid, iid, {"client": merged})
+    return settle_interview(db, settings, uid, iid, "abandoned" if discard else "ended", clock())
 
 
 def create_interview_reserved(
@@ -172,7 +171,7 @@ def create_interview_reserved(
     open_q = uid_query(
         db.client.collection(paths.collection(c.INTERVIEWS_COLLECTION)),
         uid,
-    ).where(filter=FieldFilter("state", "in", ["created", "live"]))
+        where=(("state", "in", ["created", "live"]),))
 
     def txn_fn(txn):
         if any(True for _ in open_q.get(transaction=txn)):
@@ -293,3 +292,18 @@ def public_view(sc: dict[str, Any]) -> dict[str, Any]:
         "id": sc["id"], "title": pub["title"], "difficulty": pub["difficulty"],
         "summary": pub["summary"], "language": sc["language"], "voice": sc["voice"],
     }  # fmt: skip
+
+
+def start_interview(
+    db: Db, settings: Settings, uid: str, iid: str, doc: InterviewDoc
+) -> Reservation:
+    """Reserve one interview unit and create `doc` in ONE db transaction: concurrent starts
+    cannot both reserve. 429 when capped; 409 `conflict` when the caller already has an open one."""
+    outcome = create_interview_reserved(db,
+        uid, iid, doc, LimitDefaults.from_settings(settings), settings.max_active_runs
+    )
+    if outcome == "ok":
+        return Reservation("interview", doc.reservation_date)
+    if outcome == "open_exists":
+        raise ApiError.of(409, "conflict", "Another interview is already starting.")
+    _refuse("interview", outcome)

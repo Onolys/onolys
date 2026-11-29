@@ -1,8 +1,8 @@
 """Session state changes and processing progress.
 
 `advance` is the single status-mirror helper: every state/step/progress/flag/error change goes
-through it, and it writes `sessions/{sid}` and `session_status/{sid}` in ONE repo transaction
-(`Repo.transition_session`): the read, the allowed-source check and the write are atomic, so a
+through it, and it writes `sessions/{sid}` and `session_status/{sid}` in ONE db transaction
+(`lifecycle.transition_session`): the read, the allowed-source check and the write are atomic, so a
 concurrent cancel/delete mark cannot be overwritten. The status document carries no text.
 
 The first-run gate and manual starts use pipeline reservation transactions because they
@@ -29,6 +29,7 @@ from onolys_api.constants import (
     TRANSCRIBE_PER_AUDIO_S,
     TRANSITIONS,
 )
+from onolys_api.data import docs as data_docs
 from onolys_api.data.models import (
     SessionDoc,
     SessionError,
@@ -36,8 +37,8 @@ from onolys_api.data.models import (
     error_status_fields,
     utcnow,
 )
+from onolys_api.data.store import Db, NotFoundError
 from onolys_api.errors import ApiError
-from onolys_api.repo.base import NotFoundError, Repo
 
 _KEEP: Any = object()
 
@@ -52,9 +53,9 @@ def rating_final() -> ApiError:
     )
 
 
-def has_final_report(repo, uid: str, sid: str, state: str) -> bool:
+def has_final_report(db, uid: str, sid: str, state: str) -> bool:
     """A successful report (or a version from earlier data) makes the rating final."""
-    return state == c.SESSION_REPORT_READY or bool(repo.list_reports(uid, sid))
+    return state == c.SESSION_REPORT_READY or bool(data_docs.list_reports(db, uid, sid))
 
 
 def check_transition(current: str, to: str) -> None:
@@ -90,8 +91,9 @@ def transition_plan(
     extra_fields: dict[str, Any] | None = None,
     guard: Callable[[SessionDoc], None] | None = None,
 ) -> Plan:
-    """Build the pure function `Repo.transition_session` runs INSIDE its transaction: it gets the
-    freshly read session and status and returns `(session_fields, status_fields)` (or None for
+    """Build the pure plan run inside the lifecycle transaction.
+
+    It gets the freshly read session and status and returns the field updates (or None for
     "nothing to write"). It raises for a refused move (409 invalid_state), so the check and the
     write see the same state. `only_from`: the session must be in one of these states.
     `extra_fields`: more session-only fields. `guard`: an extra check on the session.
@@ -169,7 +171,7 @@ def _build_fields(
 
 
 def advance(
-    repo: Repo,
+    db: Db,
     uid: str,
     sid: str,
     *,
@@ -180,7 +182,7 @@ def advance(
     stage_done: str | None = None,
     latest_report_version: int | None | Any = _KEEP,
 ) -> None:
-    """Apply one change to the session and mirror it to `session_status` in ONE repo transaction
+    """Apply one change to the session and mirror it to `session_status` in ONE db transaction
     (`transition_session`): the state check and the write see the same state, so a concurrent
     cancel/delete mark is never overwritten.
 
@@ -189,7 +191,9 @@ def advance(
     it unless given; `failed` requires one. `stage_done`: a stage finished or failed, adds its
     weight. Raises NotFoundError for another user's session.
     """
-    repo.transition_session(
+    from onolys_api.sessions import lifecycle
+
+    lifecycle.transition_session(db,
         uid, sid,
         transition_plan(
             to=to, step=step, error=error, flags=flags, stage_done=stage_done,

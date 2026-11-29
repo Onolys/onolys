@@ -14,10 +14,10 @@ from onolys_api.tasks.queue import InProcessQueue
 
 
 @pytest.mark.parametrize("mode", ["api", "worker", "combined", "voice"])
-async def test_service_routes_and_runner(mode, settings, blobs, repo_factory):
+async def test_service_routes_and_runner(mode, settings, blobs, db_factory):
     app = create_app(
         settings.model_copy(update={"service_mode": mode}),
-        repo=repo_factory(blobs), blobs=blobs,
+        db=db_factory(blobs), blobs=blobs,
     )
     public = mode != "voice"
     worker = mode in {"worker", "combined"}
@@ -71,20 +71,20 @@ async def test_service_routes_and_runner(mode, settings, blobs, repo_factory):
 
 
 @pytest.mark.parametrize("mode", ["api", "worker", "combined", "voice"])
-def test_real_mode_preset_loading(mode, settings, blobs, repo_factory, tmp_path):
+def test_real_mode_preset_loading(mode, settings, blobs, db_factory, tmp_path):
     settings = settings.model_copy(update={
         "service_mode": mode, "adapters": "real",
         "routes_file": str(tmp_path / "missing-routes.yaml"),
     })
     if mode == "voice":
-        create_app(settings, repo=repo_factory(blobs), blobs=blobs)
+        create_app(settings, db=db_factory(blobs), blobs=blobs)
     else:
         with pytest.raises(FileNotFoundError):
-            create_app(settings, repo=repo_factory(blobs), blobs=blobs)
+            create_app(settings, db=db_factory(blobs), blobs=blobs)
 
 
 @pytest.mark.parametrize("mode", ["api", "worker", "combined"])
-def test_deployed_runner_requires_preset_keys(mode, settings, blobs, repo_factory, monkeypatch):
+def test_deployed_runner_requires_preset_keys(mode, settings, blobs, db_factory, monkeypatch):
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     settings = settings.model_copy(update={
@@ -93,7 +93,32 @@ def test_deployed_runner_requires_preset_keys(mode, settings, blobs, repo_factor
     })
     if mode == "api":
         # The public API loads valid routes, without constructing worker providers.
-        create_app(settings, repo=repo_factory(blobs), blobs=blobs)
+        create_app(settings, db=db_factory(blobs), blobs=blobs)
     else:
         with pytest.raises(ConfigError, match="not set"):
-            create_app(settings, repo=repo_factory(blobs), blobs=blobs)
+            create_app(settings, db=db_factory(blobs), blobs=blobs)
+
+
+@pytest.mark.parametrize("mode", ["api", "worker", "combined", "voice"])
+@pytest.mark.parametrize("override_blobs", [False, True])
+def test_injected_db_owns_the_clients_without_constructing_defaults(
+    mode, override_blobs, settings, blobs, tmp_path, db_factory, monkeypatch
+):
+    from onolys_api import app as app_module
+    from onolys_api.data.local_blobs import LocalBlobStore
+
+    db = db_factory(blobs)
+    override = LocalBlobStore(tmp_path / "override") if override_blobs else None
+
+    def unexpected_default(*args, **kwargs):
+        pytest.fail("an injected Db must supply the database and blob clients")
+
+    monkeypatch.setattr(app_module, "build_db", unexpected_default)
+    monkeypatch.setattr(app_module, "build_blobs", unexpected_default)
+    app = create_app(settings.model_copy(update={"service_mode": mode}), db=db, blobs=override)
+    assert app.state.db.client is db.client
+    assert app.state.db.blobs is (override if override_blobs else blobs)
+    if not override_blobs:
+        assert app.state.db is db
+    if mode in ("worker", "combined"):
+        assert app.state.runner.db is app.state.db

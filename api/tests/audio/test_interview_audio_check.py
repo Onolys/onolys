@@ -10,8 +10,9 @@ from sessions.test_interview_link import interview, upload
 
 from onolys_api.audio.ffmpeg import ProbeResult
 from onolys_api.audio.validate import log_interview_audio_check
+from onolys_api.data import docs as data_docs
 from onolys_api.data.models import ClientInfo, RelayInfo
-from onolys_api.repo.base import NotFoundError
+from onolys_api.data.store import NotFoundError
 
 pytestmark = pytest.mark.unit
 EVENT = "interview_audio_check"
@@ -23,8 +24,8 @@ VERSIONS = {
 
 
 @pytest.fixture
-def repo(blobs, *, repo_factory):
-    return repo_factory(blobs)
+def repo(blobs, *, db_factory):
+    return db_factory(blobs)
 
 
 @pytest.fixture
@@ -111,14 +112,14 @@ async def test_skipped_no_relay_duration(settings, repo, blobs, cap):
 async def test_skipped_no_interview(settings, repo, blobs, cap, monkeypatch):
     iid = interview(repo)
 
-    real = repo.get_interview
+    real = data_docs.get_interview
 
-    def flaky(uid, interview_id):  # the session links fine; the interview is gone in `validate`
+    def flaky(db, uid, interview_id):  # the session links fine; the interview is gone in `validate`
         if any(f.filename.endswith("audio/validate.py") for f in inspect.stack()):
             raise NotFoundError()
-        return real(uid, interview_id)
+        return real(db, uid, interview_id)
 
-    monkeypatch.setattr(repo, "get_interview", flaky)
+    monkeypatch.setattr(data_docs, "get_interview", flaky)
     sid = await upload(settings, repo, blobs, 310.0, iid)
     [d] = lines(cap)
     assert d["result"] == "skipped_no_interview"

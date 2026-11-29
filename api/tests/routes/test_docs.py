@@ -7,10 +7,10 @@ from onolys_api.app import create_app
 
 
 @pytest.mark.parametrize("env", ["staging", "prod"])
-async def test_hosted_docs_and_schema_are_not_served(settings, blobs, env, *, repo_factory):
+async def test_hosted_docs_and_schema_are_not_served(settings, blobs, env, *, db_factory):
     app = create_app(
         settings.model_copy(update={'env': env, 'service_mode': "api", 'auth_project': "test"}),
-        repo=repo_factory(blobs), blobs=blobs,
+        db=db_factory(blobs), blobs=blobs,
     )
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app), base_url="http://test"
@@ -26,8 +26,8 @@ async def test_hosted_docs_and_schema_are_not_served(settings, blobs, env, *, re
 
 
 @pytest.mark.parametrize("env", ["local", "test"])
-async def test_local_docs_and_schema_remain_available(settings, blobs, env, *, repo_factory):
-    app = create_app(settings.model_copy(update={'env': env}), repo=repo_factory(blobs), blobs=blobs)
+async def test_local_docs_and_schema_remain_available(settings, blobs, env, *, db_factory):
+    app = create_app(settings.model_copy(update={'env': env}), db=db_factory(blobs), blobs=blobs)
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app), base_url="http://test"
     ) as client:

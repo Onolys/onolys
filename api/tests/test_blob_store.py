@@ -49,8 +49,8 @@ def test_local_signed_upload_shape(store):
 
 
 @pytest.fixture
-async def local_app_client(store, settings, *, repo_factory):
-    app = create_app(settings, repo=repo_factory(store), blobs=store)
+async def local_app_client(store, settings, *, db_factory):
+    app = create_app(settings, db=db_factory(store), blobs=store)
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app, raise_app_exceptions=False), base_url="http://t"
     ) as c:
@@ -87,8 +87,8 @@ async def test_local_signed_url_expired(local_app_client, store):
     assert r.status_code == 403
 
 
-async def test_local_route_absent_for_non_local_store(settings, *, repo_factory):
-    app = create_app(settings, repo=repo_factory(MagicMock()), blobs=MagicMock())
+async def test_local_route_absent_for_non_local_store(settings, *, db_factory):
+    app = create_app(settings, db=db_factory(MagicMock()), blobs=MagicMock())
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c:
         assert (await c.get("/v1/_fake_blob/x?exp=1&sig=a&m=GET")).status_code == 404
 

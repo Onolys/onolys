@@ -66,7 +66,7 @@ class TranscriptView(Transcript):
     ),
 )
 def get_speakers(id: ResourceId, request: Request, user: User) -> SpeakersView:
-    speakers, clinician = inputs.get_speakers(request.app.state.repo, user.uid, id)
+    speakers, clinician = inputs.get_speakers(request.app.state.db, user.uid, id)
     return SpeakersView(speakers=speakers, clinician_speaker=clinician)
 
 
@@ -87,7 +87,7 @@ def confirm_speakers(
     id: ResourceId, body: ConfirmRequest, request: Request, user: User
 ) -> ConfirmResponse:
     status = inputs.confirm_speakers(
-        request.app.state.repo, getattr(request.app.state, "queue", None),
+        request.app.state.db, getattr(request.app.state, "queue", None),
         request.app.state.settings, user.uid, id, body.clinician_speaker,
         getattr(request.state, "request_id", None),
     )
@@ -109,6 +109,6 @@ def confirm_speakers(
 def get_transcript(
     id: ResourceId, request: Request, response: Response, user: User
 ) -> TranscriptView:
-    transcript, clinician = inputs.read_transcript(request.app.state.repo, user.uid, id)
+    transcript, clinician = inputs.read_transcript(request.app.state.db, user.uid, id)
     response.headers["Cache-Control"] = "private, no-store"
     return TranscriptView(**transcript.model_dump(), clinician_speaker=clinician)

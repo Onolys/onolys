@@ -67,11 +67,11 @@ def test_every_id_route_is_covered():
 
 
 @pytest.fixture
-async def world(settings, blobs, *, repo_factory):
-    repo = repo_factory(blobs)
+async def world(settings, blobs, *, db_factory):
+    repo = db_factory(blobs)
     app = create_app(
         settings,
-        repo=repo,
+        db=repo,
         blobs=blobs,
         audio_tools=StubTools(),
         adapters=Adapters(stt=FixtureStt(), evaluation=RecordingEvaluation()),

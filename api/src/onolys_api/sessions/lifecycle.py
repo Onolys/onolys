@@ -15,6 +15,7 @@ from google.api_core.exceptions import NotFound as GoogleNotFound
 from onolys_api import constants as c
 from onolys_api import logs
 from onolys_api.config import Settings
+from onolys_api.data import docs as data_docs
 from onolys_api.data import paths
 from onolys_api.data.blobs import BlobStore
 from onolys_api.data.models import (
@@ -22,23 +23,22 @@ from onolys_api.data.models import (
     SessionStatusDoc,
     utcnow,
 )
-from onolys_api.data.store import Db, in_transaction, owned
+from onolys_api.data.store import ConflictError, Db, NotFoundError, Page, in_transaction, owned
 from onolys_api.data.store import load as _load
 from onolys_api.errors import ApiError
-from onolys_api.repo.base import (
-    CancelOutcome,
-    ChildWrite,
-    ConflictError,
-    NotFoundError,
-    Page,
-    Repo,
-    SessionPlan,
-)
 from onolys_api.sessions.state import invalid_state
 from onolys_api.sessions.sweep import settle_if_stale
 from onolys_api.tasks.errors import Cancelled
 from onolys_api.usage import charge as usage_charge
 from onolys_api.usage.limits import LimitDefaults, decide_cancel, utc_date
+
+CancelOutcome = tuple[Literal["cancelled"], bool] | tuple[Literal["invalid"]]
+
+
+ChildWrite = tuple[str, dict[str, Any], bool]
+
+
+SessionPlan = Callable[[SessionDoc, SessionStatusDoc], tuple[dict[str, Any], dict[str, Any]] | None]
 
 
 def transition_session(
@@ -197,19 +197,19 @@ def cancel_session(db: Db, uid: str, sid: str, date: str, defaults: LimitDefault
     return outcome
 
 
-def owned_open(repo: Repo, uid: str, sid: str) -> SessionDoc:
+def owned_open(db: Db, uid: str, sid: str) -> SessionDoc:
     """Read an owned session, hiding sessions marked for deletion."""
-    session = repo.get_session(uid, sid)
+    session = data_docs.get_session(db, uid, sid)
     if session.state == "deleting":
         raise NotFoundError()
     return session
 
 
-def ensure_active(repo: Repo, blobs: BlobStore, uid: str, sid: str) -> None:
+def ensure_active(db: Db, blobs: BlobStore, uid: str, sid: str) -> None:
     """Raise Cancelled (purging nothing) if the session is cancelled; raise NotFoundError (and
     purge every session prefix) if it is gone or deleting."""
     try:
-        state = repo.get_session(uid, sid).state
+        state = data_docs.get_session(db, uid, sid).state
         if state == "cancelled":
             raise Cancelled()
         if state != "deleting":
@@ -222,40 +222,40 @@ def ensure_active(repo: Repo, blobs: BlobStore, uid: str, sid: str) -> None:
 
 
 def list_sessions(
-    repo: Repo, uid: str, settings: Settings, clock: Callable[[], datetime],
+    db: Db, uid: str, settings: Settings, clock: Callable[[], datetime],
     limit: int = 20, cursor: str | None = None,
 ) -> Page[SessionDoc]:
     """Read a page and settle stalled work, hiding sessions deleted during the read."""
     try:
-        page = repo.list_sessions(uid, limit=limit, cursor=cursor)
+        page = data_docs.list_sessions(db, uid, limit=limit, cursor=cursor)
     except NotFoundError:
         raise ApiError.of(422, "invalid_parameters", "cursor: invalid cursor") from None
     now = clock()
-    sessions = [settle_if_stale(repo, s, now, settings) for s in page.items]
+    sessions = [settle_if_stale(db, s, now, settings) for s in page.items]
     return Page(items=[s for s in sessions if s.state != "deleting"], next_cursor=page.next_cursor)
 
 
 def get_session(
-    repo: Repo, uid: str, sid: str, settings: Settings, clock: Callable[[], datetime],
+    db: Db, uid: str, sid: str, settings: Settings, clock: Callable[[], datetime],
 ) -> tuple[SessionDoc, SessionStatusDoc]:
     """Settle a stalled session before returning it and its status mirror."""
-    session = settle_if_stale(repo, repo.get_session(uid, sid), clock(), settings)
+    session = settle_if_stale(db, data_docs.get_session(db, uid, sid), clock(), settings)
     if session.state == "deleting":
         raise NotFoundError()
-    return session, repo.get_status(uid, sid)
+    return session, data_docs.get_status(db, uid, sid)
 
 
 def request_cancel(
-    repo: Repo, uid: str, sid: str, settings: Settings, clock: Callable[[], datetime],
+    db: Db, uid: str, sid: str, settings: Settings, clock: Callable[[], datetime],
 ) -> bool:
     """Cancel without stale settlement; repeat calls preserve the committed charge."""
-    session = repo.get_session(uid, sid)
+    session = data_docs.get_session(db, uid, sid)
     if session.state == "deleting":
         raise NotFoundError()
     defaults = LimitDefaults.from_settings(settings)
     logs.emit("session_cancel_requested", from_state=session.state)
     try:
-        outcome = repo.cancel_session(uid, sid, utc_date(clock()), defaults)
+        outcome = cancel_session(db, uid, sid, utc_date(clock()), defaults)
     except NotFoundError:
         raise
     except Exception as e:

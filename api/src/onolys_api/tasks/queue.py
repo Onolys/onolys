@@ -69,14 +69,14 @@ class CloudTasksQueue:
 
     def __init__(self, settings: Settings, client=None) -> None:
         self._s = settings
-        self._client = client
+        self.client = client
 
     def _get_client(self):
-        if self._client is None:
+        if self.client is None:
             from google.cloud import tasks_v2
 
-            self._client = tasks_v2.CloudTasksClient()
-        return self._client
+            self.client = tasks_v2.CloudTasksClient()
+        return self.client
 
     def enqueue(self, payload: TaskPayload, delay_s: float = 0.0) -> None:
         from google.api_core.exceptions import AlreadyExists

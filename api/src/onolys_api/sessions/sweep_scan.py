@@ -2,12 +2,10 @@
 
 from datetime import datetime
 
-from google.cloud import firestore
-
 from onolys_api import constants as c
 from onolys_api.data import paths
 from onolys_api.data.models import SessionDoc, UserDoc
-from onolys_api.data.store import Db, in_transaction, query_unowned
+from onolys_api.data.store import ASCENDING, Db, in_transaction, query_unowned
 
 
 def active_cursor(data: dict) -> tuple[int, str] | None:
@@ -24,7 +22,7 @@ def list_sessions_stuck(db: Db, state: str, before: datetime, limit: int) -> lis
         paths.collection(c.SESSIONS_COLLECTION),
         SessionDoc,
         where=(("state", "==", state), ("stage_started_at", "<", before)),
-        order=(("stage_started_at", firestore.Query.ASCENDING),),
+        order=(("stage_started_at", ASCENDING),),
         limit=limit,
     ).items
 
@@ -47,8 +45,8 @@ def list_uids_with_active_runs(db: Db, limit: int) -> list[str]:
         options = dict(
             where=(("active_runs", ">", 0),),
             order=(
-                ("active_runs", firestore.Query.ASCENDING),
-                ("__name__", firestore.Query.ASCENDING),
+                ("active_runs", ASCENDING),
+                ("__name__", ASCENDING),
             ),
             limit=limit,
             projection=("active_runs",),

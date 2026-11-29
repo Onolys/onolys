@@ -8,8 +8,7 @@ from typing import Literal
 
 from onolys_api.constants import RUNS_COLLECTION
 from onolys_api.data import paths
-from onolys_api.data.store import Db, in_transaction, owned
-from onolys_api.repo.base import NotFoundError
+from onolys_api.data.store import Db, NotFoundError, in_transaction, owned
 
 ClaimOutcome = Literal["claimed", "done", "failed", "busy"]
 

@@ -1,4 +1,4 @@
-"""`Repo.cancel_session`, the atomic cancel transaction.
+"""`Db.cancel_session`, the atomic cancel transaction.
 
 Runs against the isolated local Firestore emulator.
 """
@@ -16,8 +16,13 @@ from pipeline.test_first_run import (
     user_counters,
 )
 
+from onolys_api.data import docs as data_docs
+from onolys_api.data.store import NotFoundError
+from onolys_api.pipeline import reservations as pipeline_reservations
 from onolys_api.pipeline.start import maybe_start_first_run
-from onolys_api.repo.base import NotFoundError
+from onolys_api.sessions import lifecycle as sessions_lifecycle
+from onolys_api.tasks import claims as tasks_claims
+from onolys_api.usage import charge as usage_charge
 from onolys_api.usage import limits as caps
 from onolys_api.usage.charge import release_once
 from onolys_api.usage.limits import LimitDefaults
@@ -34,14 +39,14 @@ def _uid() -> str:
 
 
 def _cancel(repo, uid, sid, date=None):  # noqa: F811
-    return repo.cancel_session(uid, sid, date or caps.utc_date(), D)
+    return sessions_lifecycle.cancel_session(repo, uid, sid, date or caps.utc_date(), D)
 
 
 def _running(repo, uid, **fields):  # noqa: F811
     sid = new_session(repo, uid, state="awaiting_input", ready=True, **READY, **fields)
     set_flags(repo, uid, sid, rating_submitted=True)
     maybe_start_first_run(repo, RecordingQueue(), uid, sid, mk_settings(max_active_runs=3))
-    (run,) = repo.list_runs(uid, sid)
+    (run,) = data_docs.list_runs(repo, uid, sid)
     return sid, run
 
 
@@ -61,34 +66,34 @@ def test_each_state_outcome_and_charge(repo, state, op, units):  # noqa: F811
     uid, date = _uid(), caps.utc_date()
     sid = new_session(repo, uid, state=state, ready=state == "awaiting_input")
     if op:
-        repo.update_session(uid, sid, {"steps.transcribe.stt_operation": op})
+        data_docs.update_session(repo, uid, sid, {"steps.transcribe.stt_operation": op})
     assert _cancel(repo, uid, sid, date) == ("cancelled", bool(units))
-    s = repo.get_session(uid, sid)
+    s = data_docs.get_session(repo, uid, sid)
     assert s.state == "cancelled"
     assert (s.cancel.counted, s.cancel.units) == (bool(units), units)
     assert s.stage_started_at is not None
-    st = repo.get_status(uid, sid)
+    st = data_docs.get_status(repo, uid, sid)
     assert (st.state, st.counted) == ("cancelled", bool(units))
-    assert repo.get_usage(uid, date).runs == units
+    assert data_docs.get_usage(repo, uid, date).runs == units
     # nothing deleted: the transcript blob/doc is intact
-    assert len(repo.get_transcript(uid, sid, "current").transcript.turns) > 0
+    assert len(data_docs.get_transcript(repo, uid, sid, "current").transcript.turns) > 0
 
 
 def test_interview_session_is_never_charged(repo):  # noqa: F811
     uid, date = _uid(), caps.utc_date()
     sid = new_session(repo, uid, state="awaiting_input", ready=True, interview_id="i" * 32)
     assert _cancel(repo, uid, sid, date) == ("cancelled", False)
-    assert repo.get_usage(uid, date).runs == 0
+    assert data_docs.get_usage(repo, uid, date).runs == 0
 
 
 def test_second_cancel_is_idempotent_and_returns_stored_counted(repo):  # noqa: F811
     uid, date = _uid(), caps.utc_date()
     sid = new_session(repo, uid, state="awaiting_input", ready=True)
     assert _cancel(repo, uid, sid, date) == ("cancelled", True)
-    at = repo.get_session(uid, sid).cancel.at
+    at = data_docs.get_session(repo, uid, sid).cancel.at
     assert _cancel(repo, uid, sid, date) == ("cancelled", True)
-    assert repo.get_usage(uid, date).runs == 1
-    assert repo.get_session(uid, sid).cancel.at == at
+    assert data_docs.get_usage(repo, uid, date).runs == 1
+    assert data_docs.get_session(repo, uid, sid).cancel.at == at
 
 
 @pytest.mark.parametrize("state", ["report_ready", "failed"])
@@ -96,8 +101,8 @@ def test_finished_states_are_invalid_and_untouched(repo, state):  # noqa: F811
     uid, date = _uid(), caps.utc_date()
     sid = new_session(repo, uid, state=state, ready=True)
     assert _cancel(repo, uid, sid, date) == ("invalid",)
-    assert repo.get_session(uid, sid).state == state
-    assert repo.get_usage(uid, date).runs == 0
+    assert data_docs.get_session(repo, uid, sid).state == state
+    assert data_docs.get_usage(repo, uid, date).runs == 0
 
 
 def test_deleting_foreign_and_missing_are_not_found(repo):  # noqa: F811
@@ -114,10 +119,10 @@ def test_deleting_foreign_and_missing_are_not_found(repo):  # noqa: F811
 
 def test_over_cap_cancel_still_increments(repo):  # noqa: F811
     uid, date = _uid(), caps.utc_date()
-    repo.add_usage(uid, date, runs=D.eval_day)  # at the cap
+    data_docs.add_usage(repo, uid, date, runs=D.eval_day)  # at the cap
     sid = new_session(repo, uid, state="awaiting_input", ready=True)
     assert _cancel(repo, uid, sid, date) == ("cancelled", True)
-    assert repo.get_usage(uid, date).runs == D.eval_day + 1
+    assert data_docs.get_usage(repo, uid, date).runs == D.eval_day + 1
 
 
 def test_running_cancel_releases_slot_without_refund_and_fails_run(repo):  # noqa: F811
@@ -126,21 +131,21 @@ def test_running_cancel_releases_slot_without_refund_and_fails_run(repo):  # noq
     assert user_counters(repo, uid, date) == (1, 1)
     assert _cancel(repo, uid, sid, date) == ("cancelled", True)  # the run's `counted`
     assert user_counters(repo, uid, date) == (0, 1)  # slot back, unit kept, no second charge
-    got = repo.get_run(uid, sid, run.run_id)
+    got = data_docs.get_run(repo, uid, sid, run.run_id)
     assert (got.status, got.error, got.released, got.unit_kept) == (
         "failed",
         "cancelled",
         True,
         True,
     )
-    s = repo.get_session(uid, sid)
+    s = data_docs.get_session(repo, uid, sid)
     assert (s.state, s.cancel.counted, s.cancel.units) == ("cancelled", True, 0)
     # a late delivery of the run task is a duplicate, never claimed again
-    claim = repo.claim_run(uid, sid, run.run_id, datetime.now(UTC), 60.0)
+    claim = tasks_claims.claim_run(repo, uid, sid, run.run_id, datetime.now(UTC), 60.0)
     assert claim.outcome != "claimed"
     # the data is intact
-    assert len(repo.get_transcript(uid, sid, "current").transcript.turns) > 0
-    assert [r.run_id for r in repo.list_runs(uid, sid)] == [run.run_id]
+    assert len(data_docs.get_transcript(repo, uid, sid, "current").transcript.turns) > 0
+    assert [r.run_id for r in data_docs.list_runs(repo, uid, sid)] == [run.run_id]
 
 
 def test_running_exempt_interview_run_reports_not_counted(repo):  # noqa: F811
@@ -158,9 +163,9 @@ def test_failing_run_end_after_cancel_does_no_second_release(repo):  # noqa: F81
     _cancel(repo, uid, sid, date)
     assert user_counters(repo, uid, date) == (1, 2)
     assert release_once(repo, uid, sid, run.run_id, True, date) is True  # refund asked: no-op
-    assert repo.release_run_slot(uid, sid, run.run_id, True, date) is False
+    assert usage_charge.release_run_slot(repo, uid, sid, run.run_id, True, date) is False
     assert user_counters(repo, uid, date) == (1, 2)
-    assert repo.get_session(uid, other_sid).state == "running"
+    assert data_docs.get_session(repo, uid, other_sid).state == "running"
 
 
 def test_cancelled_session_cannot_start_a_run(repo):  # noqa: F811
@@ -168,8 +173,8 @@ def test_cancelled_session_cannot_start_a_run(repo):  # noqa: F811
     sid = new_session(repo, uid, state="awaiting_input", ready=True, **READY)
     set_flags(repo, uid, sid, rating_submitted=True)
     _cancel(repo, uid, sid, date)
-    assert repo.start_first_run(uid, sid, "r1", date, D, 3, "v", 10) == "not_ready"
-    out = repo.start_run(
+    assert pipeline_reservations.start_first_run(repo, uid, sid, "r1", date, D, 3, "v", 10) == "not_ready"
+    out = pipeline_reservations.start_run(repo,
         uid,
         sid,
         "r2",
@@ -183,4 +188,4 @@ def test_cancelled_session_cannot_start_a_run(repo):  # noqa: F811
         None,
     )
     assert out == "not_ready"
-    assert repo.list_runs(uid, sid) == []
+    assert data_docs.list_runs(repo, uid, sid) == []

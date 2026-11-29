@@ -8,6 +8,7 @@ from uuid import uuid4
 import pytest
 
 from onolys_api import constants as c
+from onolys_api.data import docs as data_docs
 from onolys_api.data import paths
 from onolys_api.errors import ApiError
 from onolys_api.pipeline.presets import PresetResolver
@@ -48,7 +49,7 @@ def test_report_ready_refused_and_ready_session_starts(repo):
     out = create_run(
         repo, q, app.state.settings, app.state.presets, UID, sid, RunRequest(),
     )
-    assert repo.get_run(UID, sid, out.run_id).status == "pending"
+    assert data_docs.get_run(repo, UID, sid, out.run_id).status == "pending"
 
 
 def test_caller_run_id_and_deps_outside_a_request(repo):
@@ -58,13 +59,13 @@ def test_caller_run_id_and_deps_outside_a_request(repo):
         repo, q, settings, PresetResolver(settings),
         UID, sid, RunRequest(), run_id="det1", request_id="direct-request",
     )
-    assert out.run_id == "det1" and repo.get_run(UID, sid, "det1").run_id == "det1"
+    assert out.run_id == "det1" and data_docs.get_run(repo, UID, sid, "det1").run_id == "det1"
     assert q.runs[0].request_id == "direct-request"
 
 
 def raw_run(repo, sid, run_id) -> dict:
     """The stored run document as written, before model parsing."""
-    return repo._client.document(paths.child(sid, c.RUNS_COLLECTION, run_id)).get().to_dict()
+    return repo.client.document(paths.child(sid, c.RUNS_COLLECTION, run_id)).get().to_dict()
 
 
 def test_prod_run_doc_has_no_eval_key(repo):  # no `eval: null` on prod runs
@@ -84,6 +85,6 @@ def test_first_run_doc_has_no_eval_key(repo):
     from onolys_api.pipeline.start import maybe_start_first_run
 
     maybe_start_first_run(repo, RecordingQueue(), uid, sid, mk_settings())
-    (run,) = repo.list_runs(uid, sid)
-    d = repo._client.document(paths.child(sid, c.RUNS_COLLECTION, run.run_id)).get().to_dict()
+    (run,) = data_docs.list_runs(repo, uid, sid)
+    d = repo.client.document(paths.child(sid, c.RUNS_COLLECTION, run.run_id)).get().to_dict()
     assert "eval" not in d

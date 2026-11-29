@@ -7,7 +7,7 @@ A passing upload moves to `{uid}/{sid}/audio/original.{ext}`, is transcoded to
 and `transcribe` is enqueued. A file-check failure (`audio_unreadable`,
 `audio_too_large`, `unsupported_audio`, `audio_too_long`, `interview_too_long`) is an UPLOAD
 failure, the one case that deletes user data: `discard_upload_data()` removes the session's
-audio, `repo.discard_failed_upload` deletes the session doc and its subcollections and leaves a
+audio, `db.discard_failed_upload` deletes the session doc and its subcollections and leaves a
 data-free status stub (state `upload_failed`, the public code, 7 days). Nothing was counted.
 Every other failure, here or in a later step, keeps the user's data.
 Idempotent: a redelivery after the move resumes from the original.
@@ -40,11 +40,12 @@ from onolys_api.constants import (
     SHORT_INTERVIEW_WARNING,
     SHORT_WARNING,
 )
+from onolys_api.data import docs as data_docs
 from onolys_api.data import paths
 from onolys_api.data.blobs import BlobNotFoundError, BlobStore
 from onolys_api.data.models import ClientInfo, InterviewDoc, RecordingDoc
 from onolys_api.data.paths import canonical_key, original_key, staging_key
-from onolys_api.repo.base import ConflictError, NotFoundError
+from onolys_api.data.store import ConflictError, NotFoundError
 from onolys_api.sessions.deletion import discard_upload_data
 from onolys_api.sessions.lifecycle import ensure_active as _ensure_active
 from onolys_api.sessions.state import advance
@@ -127,14 +128,14 @@ def make_validate_handler(
     cfg = settings or Settings()
 
     def ensure_active(ctx: TaskContext) -> None:
-        _ensure_active(ctx.repo, blobs, ctx.uid, ctx.sid)
+        _ensure_active(ctx.db, blobs, ctx.uid, ctx.sid)
 
     def fail(ctx: TaskContext, code: str) -> PermanentError:
         """A file-check failure: discard the upload (audio, session doc, subcollections)."""
         try:
             # The transactional discard refuses `cancelled`; purge only after it succeeds, so a
             # cancel racing this failure keeps the audio.
-            discard_upload_data(ctx.repo, blobs, ctx.uid, ctx.sid, code)
+            discard_upload_data(ctx.db, blobs, ctx.uid, ctx.sid, code)
         except ConflictError:  # cancelled: keep everything
             raise Cancelled() from None
         return UploadFailedError(code)
@@ -168,7 +169,7 @@ def make_validate_handler(
         further from it than `max(AI_MISMATCH_MIN_SECONDS, AI_MISMATCH_PCT % of relay)`. Logs the
         one `interview_audio_check` line; unknown relay duration or interview proceeds."""
         try:
-            iv = ctx.repo.get_interview(ctx.uid, session.interview_id)
+            iv = data_docs.get_interview(ctx.db, ctx.uid, session.interview_id)
         except NotFoundError:
             iv = None
         recorded = iv.duration_s if iv else None
@@ -190,7 +191,7 @@ def make_validate_handler(
 
     def validate(ctx: TaskContext) -> None:
         uid, sid = ctx.uid, ctx.sid
-        session = ctx.repo.get_session(uid, sid)
+        session = data_docs.get_session(ctx.db, uid, sid)
         if session.state == "cancelled":  # delivered after a cancel: nothing to do, keep the data
             raise Cancelled()
         source = find_source(ctx, session.upload.upload_id if session.upload else None)
@@ -271,7 +272,7 @@ def make_validate_handler(
             # a mismatch is OUR error: no upload discard, data kept, no retry
             if not _audio_matches_relay(ctx, session, seconds, fmt, probe):
                 raise PermanentError("internal_error")
-        ctx.repo.add_recording(
+        data_docs.add_recording(ctx.db,
             uid,
             sid,
             "original",
@@ -289,12 +290,13 @@ def make_validate_handler(
             else (SHORT_WARNING, seconds < SHORT_RECORDING_S)
         )
         if short[1] and short[0] not in session.warnings:
-            ctx.repo.update_session(uid, sid, {"warnings": [*session.warnings, short[0]]})
+            data_docs.update_session(ctx.db, uid, sid, {"warnings": [*session.warnings, short[0]]})
         if session.state == "validating":
-            ctx.repo.update_session(  # before `advance`: the transcription estimate scales with it
+            # The transcription estimate scales with audio length before advancing.
+            data_docs.update_session(ctx.db,
                 uid, sid, {}, status={"audio_s": round(seconds, 1)}
             )
-            advance(ctx.repo, uid, sid, to="transcribing", step="transcribe")
+            advance(ctx.db, uid, sid, to="transcribing", step="transcribe")
         ctx.enqueue(TaskPayload(kind="transcribe", uid=uid, sid=sid, retry=ctx.payload.retry))
 
     return validate

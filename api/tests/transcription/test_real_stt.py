@@ -7,6 +7,7 @@ import pytest
 from helpers.transcription import SID, UID, Env, words
 from onolys_engine import ConfigError
 
+from onolys_api.data import docs as data_docs
 from onolys_api.data.models import RecordingDoc
 from onolys_api.data.paths import canonical_key
 from onolys_api.tasks.errors import INTERNAL, to_public
@@ -127,11 +128,11 @@ async def test_a_new_provider_needs_only_a_registry_line():
     assert newcore.submits == 1 and (await stt.poll(h)) is not None
 
 
-def test_start_called_once_across_retry_and_redelivery(blobs, repo_factory):
+def test_start_called_once_across_retry_and_redelivery(blobs, db_factory):
     uri = blobs.uri(canonical_key(UID, SID))
     core = FixtureStt({uri_hash(uri): words({"A": 60, "B": 60})})
-    env = Env(blobs, RealStt({"fixture": lambda: core}), repo_factory=repo_factory)
-    env.repo.update_session(UID, SID, {"stt.provider": "fixture"})
+    env = Env(blobs, RealStt({"fixture": lambda: core}), db_factory=db_factory)
+    data_docs.update_session(env.db, UID, SID, {"stt.provider": "fixture"})
     env.start()
     env.start()  # redelivery
     env.start(retry=1)  # retry

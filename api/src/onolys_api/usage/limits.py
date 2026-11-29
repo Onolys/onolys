@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any, Literal, NamedTuple, NoReturn
@@ -11,11 +10,11 @@ from typing import TYPE_CHECKING, Any, Literal, NamedTuple, NoReturn
 from onolys_api import constants as c
 from onolys_api import logs
 from onolys_api.config import Settings
-from onolys_api.data.models import InterviewDoc
+from onolys_api.data import docs as data_docs
 from onolys_api.errors import ApiError
 
 if TYPE_CHECKING:
-    from onolys_api.repo.base import Repo
+    from onolys_api.data.store import Db
 
 Kind = Literal["eval", "interview"]
 Period = Literal["day"]
@@ -167,29 +166,16 @@ def resets_at(now: datetime | None = None) -> datetime:
 
 
 def reserve(
-    repo: Repo, settings: Settings, uid: str, kind: Kind, now: datetime | None = None
+    db: Db, settings: Settings, uid: str, kind: Kind, now: datetime | None = None
 ) -> Reservation:
     date = utc_date(now)
-    outcome = repo.reserve_usage(uid, kind, date, LimitDefaults.from_settings(settings),
+    from onolys_api.usage import charge
+
+    outcome = charge.reserve_usage(db, uid, kind, date, LimitDefaults.from_settings(settings),
                                  settings.max_active_runs)  # fmt: skip
     if outcome == "ok":
         return Reservation(kind, date)
     _refuse(kind, outcome)
-
-
-def start_interview(
-    repo: Repo, settings: Settings, uid: str, iid: str, doc: InterviewDoc
-) -> Reservation:
-    """Reserve one interview unit and create `doc` in ONE repo transaction: concurrent starts
-    cannot both reserve. 429 when capped; 409 `conflict` when the caller already has an open one."""
-    outcome = repo.create_interview_reserved(
-        uid, iid, doc, LimitDefaults.from_settings(settings), settings.max_active_runs
-    )
-    if outcome == "ok":
-        return Reservation("interview", doc.reservation_date)
-    if outcome == "open_exists":
-        raise ApiError.of(409, "conflict", "Another interview is already starting.")
-    _refuse("interview", outcome)
 
 
 def _refuse(kind: Kind, outcome: str) -> NoReturn:
@@ -200,35 +186,27 @@ def _refuse(kind: Kind, outcome: str) -> NoReturn:
     raise ApiError.of(429, "daily_cap_reached", c.DAILY_MESSAGE, period="day")
 
 
-def release(repo: Repo, uid: str, reservation: Reservation, refund: bool) -> None:
-    repo.release_usage(uid, reservation.kind, reservation.date, refund)
+def release(db: Db, uid: str, reservation: Reservation, refund: bool) -> None:
+    from onolys_api.usage import charge
+
+    charge.release_usage(db, uid, reservation.kind, reservation.date, refund)
 
 
-def reserve_run(repo: Repo, settings: Settings, uid: str, now: datetime | None = None) -> str:
+def reserve_run(db: Db, settings: Settings, uid: str, now: datetime | None = None) -> str:
     """Reserve one eval run; returns the UTC date key to pass to `release_run`."""
-    return reserve(repo, settings, uid, "eval", now).date
+    return reserve(db, settings, uid, "eval", now).date
 
 
-def release_run(repo: Repo, uid: str, date: str, refund: bool) -> None:
-    release(repo, uid, Reservation("eval", date), refund)
+def release_run(db: Db, uid: str, date: str, refund: bool) -> None:
+    release(db, uid, Reservation("eval", date), refund)
 
 
-def start_with_repair(repo: Repo, uid: str, start: Callable[[], str]) -> str:
-    """Run a start transaction; when it is refused for the concurrent-run cap, first reconcile
-    the user's `active_runs` against the runs that really hold a slot (a leaked slot would
-    otherwise 429 the user forever) and try once more if that freed any."""
-    outcome = start()
-    if outcome == "concurrent" and repo.reconcile_active_runs(uid) > 0:
-        outcome = start()
-    return outcome
-
-
-def usage_view(repo: Repo, settings: Settings, uid: str, now: datetime | None = None) -> UsageView:
+def usage_view(db: Db, settings: Settings, uid: str, now: datetime | None = None) -> UsageView:
     """Used / cap / resets_at per kind (UTC day), per-user overrides applied."""
-    user = repo.get_user(uid)
+    user = data_docs.get_user(db, uid)
     user_d = user.model_dump() if user is not None else None
     defaults = LimitDefaults.from_settings(settings)
-    day = repo.get_usage_doc(uid, utc_date(now))
+    day = data_docs.get_usage_doc(db, uid, utc_date(now))
     reset = resets_at(now)
 
     def kind_usage(kind: Kind, used: int) -> KindUsage:

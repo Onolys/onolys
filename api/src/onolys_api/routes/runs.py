@@ -16,6 +16,7 @@ from fastapi import APIRouter, Depends, Path, Request, Response
 from pydantic import BaseModel, Field
 
 from onolys_api.auth.deps import AuthUser, current_user
+from onolys_api.data import docs as data_docs
 from onolys_api.data.models import (
     OutputValidation,
     RunDoc,
@@ -84,7 +85,7 @@ def _view(r: RunDoc) -> RunView:
 
 
 def _open_session(request: Request, user: AuthUser, id: str) -> SessionDoc:
-    return owned_open(request.app.state.repo, user.uid, id)
+    return owned_open(request.app.state.db, user.uid, id)
 
 
 @router.post(
@@ -107,7 +108,7 @@ def start_run(
     id: ResourceId, request: Request, user: User, body: RunRequest | None = None
 ) -> RunStarted:
     return create_run(
-        request.app.state.repo, getattr(request.app.state, "queue", None),
+        request.app.state.db, getattr(request.app.state, "queue", None),
         request.app.state.settings, request.app.state.presets, user.uid, id, body or RunRequest(),
         request_id=getattr(request.state, "request_id", None),
     )
@@ -121,7 +122,8 @@ def start_run(
 )
 def list_runs(id: ResourceId, request: Request, user: User) -> RunList:
     _open_session(request, user, id)
-    return RunList(items=[_view(r) for r in request.app.state.repo.list_runs(user.uid, id)])
+    runs = data_docs.list_runs(request.app.state.db, user.uid, id)
+    return RunList(items=[_view(r) for r in runs])
 
 
 @runs_router.get(
@@ -131,8 +133,8 @@ def list_runs(id: ResourceId, request: Request, user: User) -> RunList:
     summary="One run: status, params, run_info",
 )
 def get_run(run_id: ResourceId, request: Request, user: User) -> RunView:
-    repo = request.app.state.repo
-    run = repo.get_run_by_id(user.uid, run_id)
+    db= request.app.state.db
+    run = data_docs.get_run_by_id(db, user.uid, run_id)
     _open_session(request, user, run.session_id)
     return _view(run)
 
@@ -145,7 +147,7 @@ def get_run(run_id: ResourceId, request: Request, user: User) -> RunView:
 )
 def list_reports(id: ResourceId, request: Request, user: User) -> ReportList:
     _open_session(request, user, id)
-    docs = request.app.state.repo.list_reports(user.uid, id)
+    docs = data_docs.list_reports(request.app.state.db, user.uid, id)
     return ReportList(
         items=[
             ReportListItem(version=d.version, report_id=d.id, run_id=d.run_id,
@@ -170,7 +172,7 @@ def get_report(
     user: User,
 ):
     _open_session(request, user, id)
-    d = request.app.state.repo.get_report_by_version(user.uid, id, version)
+    d = data_docs.get_report_by_version(request.app.state.db, user.uid, id, version)
     response.headers["Cache-Control"] = "private, no-store"
     assert d.report is not None
     return ReportView(

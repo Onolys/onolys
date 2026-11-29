@@ -4,7 +4,7 @@ from pathlib import Path
 import httpx
 import pytest
 from helpers.auth import auth_emulator  # noqa: F401
-from helpers.firestore import firestore_client, firestore_project, repo_factory  # noqa: F401, F811
+from helpers.firestore import db_factory, firestore_client, firestore_project  # noqa: F401, F811
 
 from onolys_api.app import create_app
 from onolys_api.config import Settings
@@ -42,8 +42,8 @@ def blobs(tmp_path):
 
 
 @pytest.fixture
-def app(settings, blobs, repo_factory):  # noqa: F811
-    return create_app(settings, repo=repo_factory(blobs), blobs=blobs)
+def app(settings, blobs, db_factory):  # noqa: F811
+    return create_app(settings, db=db_factory(blobs), blobs=blobs)
 
 
 @pytest.fixture

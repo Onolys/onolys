@@ -76,7 +76,7 @@ class RatingView(BaseModel):
 )
 def put_rating(id: ResourceId, body: RatingRequest, request: Request, user: User) -> RatingSaved:
     saved = cards.save_rating(
-        request.app.state.repo, getattr(request.app.state, "queue", None),
+        request.app.state.db, getattr(request.app.state, "queue", None),
         request.app.state.settings, user.uid, id, body.card,
         final=body.final, no_rating=body.no_rating,
         request_id=getattr(request.state, "request_id", None),
@@ -91,7 +91,7 @@ def put_rating(id: ResourceId, body: RatingRequest, request: Request, user: User
     summary="The latest final revision and, if newer, the autosaved draft",
 )
 def get_rating(id: ResourceId, request: Request, user: User) -> RatingView:
-    final, draft = cards.read_rating(request.app.state.repo, user.uid, id)
+    final, draft = cards.read_rating(request.app.state.db, user.uid, id)
     view = RatingView()
     if final is not None:
         view.final = FinalRating(rating_id=final.id, no_rating=final.no_rating, card=final.card)

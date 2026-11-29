@@ -9,7 +9,9 @@ from tasks.test_worker import payload, runner_with
 from tasks.test_worker import repo as worker_repo  # noqa: F401  (fixture)
 from test_logging_e2e import stderr_lines  # noqa: F401  (fixture)
 
+from onolys_api.data import docs as data_docs
 from onolys_api.logs import API_FIELDS
+from onolys_api.sessions import lifecycle as sessions_lifecycle
 from onolys_api.tasks.errors import Cancelled
 
 pytestmark = pytest.mark.unit
@@ -30,7 +32,7 @@ def test_cancel_logs_requested_and_cancelled_with_session_id(repo, stderr_lines,
     uid = _uid()
     sid = new_session(repo, uid, state=state)
     if state == "transcribing":
-        repo.update_session(uid, sid, {"steps": {"transcribe": {"stt_operation": "op1"}}})
+        data_docs.update_session(repo, uid, sid, {"steps": {"transcribe": {"stt_operation": "op1"}}})
     with TestClient(mk(repo)) as c:
         r = c.post(f"/v1/sessions/{sid}/cancel", headers=_hdr(uid))
     assert r.status_code == 200 and r.json() == {"counted": counted}
@@ -61,10 +63,10 @@ def test_forced_txn_failure_logs_class_name_only(repo, stderr_lines, monkeypatch
     uid = _uid()
     sid = new_session(repo, uid, state="validating")
 
-    def boom(*a, **k):
+    def boom(db, *a, **k):
         raise RuntimeError("SECRET-CONTENT-9921 transcript text")
 
-    monkeypatch.setattr(repo, "cancel_session", boom)
+    monkeypatch.setattr(sessions_lifecycle, "cancel_session", boom)
     with TestClient(mk(repo), raise_server_exceptions=False) as c:
         r = c.post(f"/v1/sessions/{sid}/cancel", headers=_hdr(uid))
     assert r.status_code == 500
@@ -78,7 +80,7 @@ def test_forced_txn_failure_logs_class_name_only(repo, stderr_lines, monkeypatch
 
 def test_worker_abort_logs_task_cancelled_with_step(worker_repo, stderr_lines):  # noqa: F811
     repo = worker_repo  # noqa: F811
-    repo.cancel_session("u1", "s1", "2026-11-24", _defaults())
+    sessions_lifecycle.cancel_session(repo, "u1", "s1", "2026-11-24", _defaults())
     stderr_lines()  # drop the cancel's own lines
 
     def abort(ctx):

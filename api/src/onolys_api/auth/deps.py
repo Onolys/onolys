@@ -10,11 +10,10 @@ import secrets
 import threading
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING, Annotated, Literal
+from typing import Annotated, Literal
 
 from fastapi import Depends, Request
 from fastapi.security import APIKeyHeader, HTTPAuthorizationCredentials, HTTPBearer
-from google.cloud.firestore_v1 import FieldFilter
 from onolys_engine import ConfigError
 from pydantic import BaseModel
 
@@ -22,14 +21,11 @@ from onolys_api import constants as c
 from onolys_api import logs
 from onolys_api.auth.verify import EmailNotVerified, FirebaseVerifier, InvalidToken, TokenVerifier
 from onolys_api.config import Settings
+from onolys_api.data import docs as data_docs
 from onolys_api.data import paths
 from onolys_api.data.models import ApiKeyDoc
-from onolys_api.data.store import Db, in_transaction, uid_query
+from onolys_api.data.store import ConflictError, Db, in_transaction, uid_query
 from onolys_api.errors import ApiError
-from onolys_api.repo.base import ConflictError
-
-if TYPE_CHECKING:
-    from onolys_api.repo.base import Repo
 
 PREFIX = "onolys"
 _KEY_RE = re.compile(r"^onolys_([0-9a-f]{16})_([A-Za-z0-9_-]{43})$")
@@ -79,8 +75,8 @@ class ApiKeyCreated(BaseModel):
     created: datetime
 
 
-def api_key_info(repo: Repo, uid: str) -> ApiKeyInfo:
-    doc = repo.active_api_key(uid)
+def api_key_info(db: Db, uid: str) -> ApiKeyInfo:
+    doc = data_docs.active_api_key(db, uid)
     if doc is None:
         return ApiKeyInfo(active=False)
     return ApiKeyInfo(
@@ -88,16 +84,16 @@ def api_key_info(repo: Repo, uid: str) -> ApiKeyInfo:
     )
 
 
-def issue_api_key(repo: Repo, uid: str) -> ApiKeyCreated:
+def issue_api_key(db: Db, uid: str) -> ApiKeyCreated:
     """Rotate the user's key, returning its secret only on this call."""
     now = datetime.now(UTC)
     key_id, full, digest = new_key()
-    repo.rotate_api_key(uid, key_id, ApiKeyDoc(uid=uid, hash=digest, created=now), now)
+    rotate_api_key(db, uid, key_id, ApiKeyDoc(uid=uid, hash=digest, created=now), now)
     return ApiKeyCreated(key_id=key_id, api_key=full, created=now)
 
 
-def revoke_current_api_key(repo: Repo, uid: str) -> None:
-    repo.revoke_active_api_keys(uid, datetime.now(UTC))
+def revoke_current_api_key(db: Db, uid: str) -> None:
+    revoke_active_api_keys(db, uid, datetime.now(UTC))
 
 
 def rotate_api_key(db: Db, uid: str, keyid: str, doc: ApiKeyDoc, at: datetime) -> None:
@@ -120,8 +116,11 @@ def revoke_active_api_keys(db: Db, uid: str, at: datetime) -> None:
 
 
 def _revoke_active_in(db: Db, txn, uid: str, at: datetime) -> None:
-    query = uid_query(db.client.collection(paths.collection(c.API_KEYS_COLLECTION)), uid)
-    for snap in query.where(filter=FieldFilter("revoked_at", "==", None)).stream(transaction=txn):
+    query = uid_query(
+        db.client.collection(paths.collection(c.API_KEYS_COLLECTION)), uid,
+        where=(("revoked_at", "==", None),),
+    )
+    for snap in query.stream(transaction=txn):
         txn.update(snap.reference, {"revoked_at": at})
 
 
@@ -137,9 +136,9 @@ class AuthUser:
 
 class Authenticator:
     def __init__(
-        self, settings: Settings, repo: Repo, verifier: TokenVerifier | None = None
+        self, settings: Settings, db: Db, verifier: TokenVerifier | None = None
     ) -> None:
-        self._repo = repo
+        self._db = db
         project = settings.auth_project or settings.gcp_project
         if verifier is None and not project:
             raise ConfigError("AUTH_PROJECT (or GCP_PROJECT) is required")
@@ -150,7 +149,7 @@ class Authenticator:
     def _ensure_user(self, uid: str) -> None:
         if uid in self._seen:
             return
-        self._repo.ensure_user(uid)
+        data_docs.ensure_user(self._db, uid)
         with self._lock:
             if len(self._seen) >= _SEEN_CAP:
                 self._seen.clear()
@@ -176,7 +175,7 @@ class Authenticator:
         if parsed is None:
             raise _unauthenticated()
         key_id, secret = parsed
-        doc = self._repo.get_api_key(key_id)
+        doc = data_docs.lookup_api_key_for_auth(self._db, key_id)
         # always compare, so unknown ids and wrong secrets take the same path
         stored = doc.hash if doc is not None else "0" * 64
         ok = secret_matches(secret, stored)
@@ -185,7 +184,7 @@ class Authenticator:
         now = datetime.now(UTC)
         if doc.last_used_at is None or now - doc.last_used_at >= LAST_USED_EVERY:
             try:
-                self._repo.mark_api_key_used(doc.uid, key_id, now)
+                data_docs.mark_api_key_used(self._db, doc.uid, key_id, now)
             except Exception as e:  # noqa: BLE001 - best effort: a metadata write never fails auth
                 logs.emit("api_key_last_used_failed", logging.WARNING, exc_class=type(e).__name__)
         return AuthUser(doc.uid, "api_key")
@@ -208,7 +207,7 @@ def current_user(
     creds: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)] = None,
     api_key: Annotated[str | None, Depends(_api_key)] = None,
 ) -> AuthUser:
-    """Sync on purpose: the Repo is sync, so this runs in the threadpool."""
+    """Sync on purpose: the Db is sync, so this runs in the threadpool."""
     auth: Authenticator = request.app.state.auth
     user = auth.authenticate(creds.credentials if creds else None, api_key)
     request.state.auth_kind = user.auth_kind

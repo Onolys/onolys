@@ -5,18 +5,19 @@ from helpers.audio import MAGIC, StubTools, alice_headers, bob_headers
 
 from onolys_api.app import create_app
 from onolys_api.audio.rules import MAX_UPLOAD_BYTES
+from onolys_api.data import docs as data_docs
 
 pytestmark = pytest.mark.unit
 
 
 @pytest.fixture
-def repo(blobs, *, repo_factory):
-    return repo_factory(blobs)
+def repo(blobs, *, db_factory):
+    return db_factory(blobs)
 
 
 @pytest.fixture
 def app(settings, blobs, repo):
-    return create_app(settings, repo=repo, blobs=blobs, audio_tools=StubTools())
+    return create_app(settings, db=repo, blobs=blobs, audio_tools=StubTools())
 
 
 async def new_session(client, headers=None) -> str:
@@ -61,8 +62,8 @@ async def test_signed_url_targets_staging_prefix_and_state_is_uploading(client, 
     sid = await new_session(client)
     j = (await request_upload(client, sid, content_type="audio/mpeg")).json()
     assert f"uploads/alice/{sid}/{j['upload_id']}" in j["upload_url"]
-    assert repo.get_session("alice", sid).state == "uploading"
-    assert repo.get_status("alice", sid).state == "uploading"
+    assert data_docs.get_session(repo, "alice", sid).state == "uploading"
+    assert data_docs.get_status(repo, "alice", sid).state == "uploading"
 
 
 @pytest.mark.parametrize(
@@ -79,7 +80,7 @@ async def test_unsupported_audio_422(client, repo, body):
     r = await request_upload(client, sid, **body)
     assert r.status_code == 422
     assert r.json()["details"][0]["code"] == "unsupported_audio"
-    assert repo.get_session("alice", sid).state == "created"
+    assert data_docs.get_session(repo, "alice", sid).state == "created"
 
 
 async def test_audio_too_large_422(client):
@@ -124,7 +125,7 @@ async def test_upload_not_allowed_once_validating(client):
             headers=alice_headers(),
         )
     ).json()["upload_id"]
-    app_blobs = client._transport.app.state.blobs
+    app_blobs = client._transport.app.state.db.blobs
     app_blobs.put_bytes(f"uploads/alice/{sid}/{key}", MAGIC["wav"])
     assert (await client.post(f"/v1/sessions/{sid}/audio/complete", headers=alice_headers())).status_code == 202
     r = await request_upload(client, sid, content_type="audio/wav")
@@ -164,14 +165,14 @@ async def test_complete_returns_202_enqueues_validate_and_sets_validating(client
     r = await client.post(f"/v1/sessions/{sid}/audio/complete", headers=alice_headers())
     assert r.status_code == 202
     assert r.json() == {"session": {"id": sid, "status": "validating"}}
-    assert repo.get_status("alice", sid).state == "validating"
+    assert data_docs.get_status(repo, "alice", sid).state == "validating"
     assert [(p.kind, p.sid) for p in app.state.queue.pending] == [("validate", sid)]
 
 
 async def test_complete_twice_is_idempotent(client, app):
     sid = await new_session(client)
     j = (await request_upload(client, sid, content_type="audio/wav")).json()
-    app.state.blobs.put_bytes(f"uploads/alice/{sid}/{j['upload_id']}", MAGIC["wav"])
+    app.state.db.blobs.put_bytes(f"uploads/alice/{sid}/{j['upload_id']}", MAGIC["wav"])
     for _ in range(2):
         assert (
             await client.post(f"/v1/sessions/{sid}/audio/complete", headers=alice_headers())
@@ -182,7 +183,7 @@ async def test_complete_twice_is_idempotent(client, app):
 async def test_complete_enqueue_failure_is_503_and_retryable(client, app):
     sid = await new_session(client)
     j = (await request_upload(client, sid, content_type="audio/wav")).json()
-    app.state.blobs.put_bytes(f"uploads/alice/{sid}/{j['upload_id']}", MAGIC["wav"])
+    app.state.db.blobs.put_bytes(f"uploads/alice/{sid}/{j['upload_id']}", MAGIC["wav"])
     real = app.state.queue.enqueue
 
     def boom(*a, **k):
@@ -207,7 +208,7 @@ async def test_complete_without_uploaded_object_is_409(client, repo):
     await request_upload(client, sid, content_type="audio/wav")
     r = await client.post(f"/v1/sessions/{sid}/audio/complete", headers=alice_headers())
     assert r.status_code == 409 and r.json()["details"][0]["code"] == "invalid_state"
-    assert repo.get_session("alice", sid).state == "uploading"
+    assert data_docs.get_session(repo, "alice", sid).state == "uploading"
 
 
 # ---- GET audio ----
@@ -224,7 +225,7 @@ async def test_get_audio_returns_signed_read_of_the_original(client, app, blobs)
     sid = await new_session(client)
     key = f"alice/{sid}/audio/original.m4a"
     blobs.put_bytes(key, b"x")
-    app.state.repo.add_recording(
+    data_docs.add_recording(app.state.db,
         "alice", sid, "original", RecordingDoc(gcs_uri=blobs.uri(key), format="m4a")
     )
     r = await client.get(f"/v1/sessions/{sid}/audio", headers=alice_headers())

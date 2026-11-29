@@ -24,12 +24,12 @@ from datetime import datetime
 
 from onolys_api import constants as c
 from onolys_api import logs
+from onolys_api.data import docs as data_docs
 from onolys_api.data import paths
 from onolys_api.data.blobs import BlobStore
 from onolys_api.data.models import upload_failed_stub, utcnow
-from onolys_api.data.store import Db, in_transaction, owned
+from onolys_api.data.store import ConflictError, Db, NotFoundError, in_transaction, owned
 from onolys_api.errors import ApiError
-from onolys_api.repo.base import ConflictError, NotFoundError, Repo
 from onolys_api.sessions.state import advance
 from onolys_api.tasks.errors import RetryableError, TaskError
 from onolys_api.tasks.handlers import Handler
@@ -46,27 +46,27 @@ def session_prefixes(uid: str, sid: str) -> tuple[str, str]:
     return paths.session_prefix(uid, sid), paths.upload_prefix(uid, sid)
 
 
-def _release_run_slots(repo: Repo, uid: str, sid: str) -> None:
-    for run in repo.list_runs(uid, sid):
+def _release_run_slots(db: Db, uid: str, sid: str) -> None:
+    for run in data_docs.list_runs(db, uid, sid):
         if run.released or run.status not in ("pending", "running"):
             continue  # finished runs already gave their slot back
         # a run that never started (no attempt) has not called the LLM: refund its daily count
         never_started = run.status == "pending" and run.attempts == 0
-        release_once(repo, uid, sid, run.run_id, never_started, run.cap_date)
+        release_once(db, uid, sid, run.run_id, never_started, run.cap_date)
 
 
 def delete_session_data(
-    repo: Repo, blobs: BlobStore, uid: str, sid: str, request_id: str | None = None
+    db: Db, blobs: BlobStore, uid: str, sid: str, request_id: str | None = None
 ) -> bool:
     """Delete everything of one session. True when this call removed the session document."""
     try:
-        session = repo.get_session(uid, sid)
+        session = data_docs.get_session(db, uid, sid)
     except NotFoundError:
         session = None  # an earlier attempt already removed it: only storage may be left
     if session is not None:
         if session.state != "deleting":
-            advance(repo, uid, sid, to="deleting")
-        _release_run_slots(repo, uid, sid)
+            advance(db, uid, sid, to="deleting")
+        _release_run_slots(db, uid, sid)
 
     prefixes = session_prefixes(uid, sid)
     for prefix in prefixes:
@@ -74,7 +74,7 @@ def delete_session_data(
     if any(blobs.list_keys(prefix) for prefix in prefixes):
         raise DeleteIncomplete()
 
-    removed = repo.delete_session(uid, sid)
+    removed = data_docs.delete_session(db, uid, sid)
     if removed:
         logs.emit(
             "session_deleted", session_id=sid, uid_hash=logs.uid_hash(uid), request_id=request_id
@@ -87,7 +87,7 @@ def make_delete_handler(blobs: BlobStore) -> Handler:
 
     def delete(ctx: TaskContext) -> None:
         try:
-            delete_session_data(ctx.repo, blobs, ctx.uid, ctx.sid, ctx.request_id)
+            delete_session_data(ctx.db, blobs, ctx.uid, ctx.sid, ctx.request_id)
         except TaskError:
             raise
         except Exception as e:
@@ -100,9 +100,9 @@ def make_delete_handler(blobs: BlobStore) -> Handler:
     return delete
 
 
-def discard_upload_data(repo: Repo, blobs: BlobStore, uid: str, sid: str, code: str) -> None:
+def discard_upload_data(db: Db, blobs: BlobStore, uid: str, sid: str, code: str) -> None:
     """Discard a rejected upload, purging audio only after the tombstone wins a cancel race."""
-    repo.discard_failed_upload(uid, sid, code)
+    discard_failed_upload(db, uid, sid, code)
     blobs.delete_prefix(paths.upload_prefix(uid, sid))
     blobs.delete_prefix(paths.audio_prefix(uid, sid))
 
@@ -140,15 +140,15 @@ def discard_failed_upload(db: Db, uid: str, sid: str, code: str) -> None:
 
 
 def request_delete(
-    repo: Repo, blobs: BlobStore, uid: str, sid: str, queue: TaskQueue | None,
+    db: Db, blobs: BlobStore, uid: str, sid: str, queue: TaskQueue | None,
     clock: Callable[[], datetime], request_id: str | None = None,
 ) -> None:
     """Delete now, scheduling another cleanup attempt if storage or documents fail."""
-    session = repo.get_session(uid, sid)
+    session = data_docs.get_session(db, uid, sid)
     if session.state != "deleting":
-        advance(repo, uid, sid, to="deleting")
+        advance(db, uid, sid, to="deleting")
     try:
-        delete_session_data(repo, blobs, uid, sid, request_id)
+        delete_session_data(db, blobs, uid, sid, request_id)
     except Exception as e:
         logs.emit(
             "session_delete_failed", logging.ERROR, session_id=sid,

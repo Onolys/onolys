@@ -10,10 +10,13 @@ from onolys_engine import ConfigError
 
 from onolys_api.app import create_app
 from onolys_api.config import Settings
+from onolys_api.data import docs as data_docs
 from onolys_api.data.local_blobs import LocalBlobStore
 from onolys_api.data.models import InterviewDoc
-from onolys_api.repo.firestore import FirestoreRepo
+from onolys_api.usage import charge
 from onolys_api.usage import limits as caps
+from onolys_api.voice import interviews
+from onolys_api.voice import interviews as voice_interviews
 from onolys_api.voice.interviews import settle_interview
 
 pytestmark = pytest.mark.unit
@@ -31,31 +34,42 @@ SCENARIO = "sample-drinking-ambivalent"
 NOW = datetime(2026, 11, 21, 12, 0, tzinfo=UTC)
 
 
-class SpyRepo(FirestoreRepo):
-    """Firestore repository with a call log shared by the usage seam, to prove ordering and refunds."""
+def record_interview_calls(monkeypatch, repo, calls):
+    reserve = charge.reserve_usage
+    release = charge.release_usage
+    create = interviews.create_interview_reserved
 
-    def __init__(self, client, blobs):
-        super().__init__(client, blobs)
-        self.calls: list[tuple] = []
+    def reserve_usage(db, uid, kind, date, defaults, max_active):
+        if db is repo:
+            calls.append(("reserve", uid, kind, date))
+        return reserve(db, uid, kind, date, defaults, max_active)
 
-    def reserve_usage(self, uid, kind, date, defaults, max_active):
-        self.calls.append(("reserve", uid, kind, date))
-        return super().reserve_usage(uid, kind, date, defaults, max_active)
+    def release_usage(db, uid, kind, date, refund, units=1):
+        if db is repo:
+            calls.append(("release", uid, kind, date, refund))
+        return release(db, uid, kind, date, refund, units)
 
-    def release_usage(self, uid, kind, date, refund):
-        self.calls.append(("release", uid, kind, date, refund))
-        return super().release_usage(uid, kind, date, refund)
-
-    def create_interview_reserved(self, uid, iid, doc, defaults, max_active):
-        out = super().create_interview_reserved(uid, iid, doc, defaults, max_active)
-        if out == "ok":
-            self.calls.append(("create", uid))
+    def create_interview_reserved(db, uid, iid, doc, defaults, max_active):
+        out = create(db, uid, iid, doc, defaults, max_active)
+        if db is repo and out == "ok":
+            calls.append(("create", uid))
         return out
+
+    monkeypatch.setattr(charge, "reserve_usage", reserve_usage)
+    monkeypatch.setattr(charge, "release_usage", release_usage)
+    monkeypatch.setattr(interviews, "create_interview_reserved", create_interview_reserved)
 
 
 @pytest.fixture
-def repo(tmp_path, *, repo_factory):
-    return repo_factory(LocalBlobStore(tmp_path / "b"), repo_type=SpyRepo)
+def interview_calls():
+    return []
+
+
+@pytest.fixture
+def repo(tmp_path, monkeypatch, interview_calls, *, db_factory):
+    db = db_factory(LocalBlobStore(tmp_path / "b"))
+    record_interview_calls(monkeypatch, db, interview_calls)
+    return db
 
 
 @pytest.fixture
@@ -67,8 +81,8 @@ def app(tmp_path, repo):
             ai_cap_day=2,
             voice_url="wss://voice.example",
         ),
-        repo=repo,
-        blobs=LocalBlobStore(tmp_path / "b2"),
+        db=repo,
+        blobs=repo.blobs,
     )
     a.state.clock = lambda: NOW
     return a
@@ -83,7 +97,7 @@ async def api(app):
 
 
 def usage(repo, uid="alice"):
-    return repo.get_usage_doc(uid, "2026-11-21").interviews
+    return data_docs.get_usage_doc(repo, uid, "2026-11-21").interviews
 
 
 async def create(api, headers=None, **body):
@@ -92,7 +106,7 @@ async def create(api, headers=None, **body):
 
 
 def set_duration(repo, iid, seconds, uid="alice"):
-    repo.update_interview(uid, iid, {"duration_s": seconds})
+    data_docs.update_interview(repo, uid, iid, {"duration_s": seconds})
 
 
 async def test_requires_auth(api):
@@ -101,17 +115,17 @@ async def test_requires_auth(api):
     assert (await api.post("/v1/interviews/x/end")).status_code == 401
 
 
-async def test_create_reserves_usage_and_creates_doc(api, repo):
+async def test_create_reserves_usage_and_creates_doc(interview_calls, api, repo):
     r = await create(api)
     assert r.status_code == 201
     b = r.json()
-    assert [c[0] for c in repo.calls] == ["create"]
+    assert [c[0] for c in interview_calls] == ["create"]
     assert b["state"] == "created" and b["voice"] == "Kore"  # the scenario's default voice
     assert b["voice_url"] == f"wss://voice.example/v1/voice/{b['interview_id']}"
     assert b["limits"] == {"max_s": 600, "warn_s": 480}
     assert set(b["scenario"]) == {"id", "title", "difficulty", "summary", "language", "voice"}
     assert usage(repo) == 1
-    doc = repo.get_interview("alice", b["interview_id"])
+    doc = data_docs.get_interview(repo, "alice", b["interview_id"])
     assert (doc.uid, doc.scenario_id, doc.state, doc.reservation_date) == (
         "alice", SCENARIO, "created", "2026-11-21",
     )  # fmt: skip
@@ -138,16 +152,16 @@ class _FailingQueue:
         raise RuntimeError("queue down")
 
 
-async def test_failed_create_releases_with_refund(api, repo, app):
+async def test_failed_create_releases_with_refund(interview_calls, api, repo, app):
     app.state.queue = _FailingQueue()
     r = await create(api)
     assert r.status_code == 500
-    assert [c[0] for c in repo.calls] == ["create", "release"]
-    assert repo.calls[-1][-1] is True  # refund
+    assert [c[0] for c in interview_calls] == ["create", "release"]
+    assert interview_calls[-1][-1] is True  # refund
     assert usage(repo) == 0
 
 
-async def test_cap_reached_passes_through_and_creates_nothing(api, repo):
+async def test_cap_reached_passes_through_and_creates_nothing(interview_calls, api, repo):
     for _ in range(2):  # day cap is 2; 300 s each so lazy abandon keeps them counted
         r = await create(api)
         assert r.status_code == 201
@@ -156,13 +170,13 @@ async def test_cap_reached_passes_through_and_creates_nothing(api, repo):
     assert r.status_code == 429
     d = r.json()["details"][0]
     assert d["code"] == "interview_cap_reached" and d["period"] == "day"
-    assert len([c for c in repo.calls if c[0] == "create"]) == 2  # none for the refused call
+    assert len([c for c in interview_calls if c[0] == "create"]) == 2  # none for the refused call
     assert usage(repo) == 2
 
 
 async def test_get_returns_state_and_elapsed(api, repo):
     iid = (await create(api)).json()["interview_id"]
-    repo.update_interview("alice", iid, {"state": "live", "duration_s": 42.5})
+    data_docs.update_interview(repo, "alice", iid, {"state": "live", "duration_s": 42.5})
     b = (await api.get(f"/v1/interviews/{iid}", headers=alice_headers())).json()
     assert (b["state"], b["duration_s"], b["interview_id"]) == ("live", 42.5, iid)
 
@@ -176,29 +190,29 @@ async def test_foreign_user_gets_404_everywhere(api, repo):
     ):
         r = await call
         assert r.status_code == 404 and r.json()["details"][0]["code"] == "not_found"
-    assert repo.get_interview("alice", iid).state == "created"  # untouched
+    assert data_docs.get_interview(repo, "alice", iid).state == "created"  # untouched
 
 
-async def test_end_short_refunds_once_and_is_idempotent(api, repo):
+async def test_end_short_refunds_once_and_is_idempotent(interview_calls, api, repo):
     iid = (await create(api)).json()["interview_id"]
     set_duration(repo, iid, 29)
     for _ in range(3):
         r = await api.post(f"/v1/interviews/{iid}/end", headers=alice_headers(), json={})
         assert r.status_code == 200 and r.json()["state"] == "ended"
-    assert [c[-1] for c in repo.calls if c[0] == "release"] == [True]
+    assert [c[-1] for c in interview_calls if c[0] == "release"] == [True]
     assert usage(repo) == 0
 
 
-async def test_end_long_keeps_the_unit_no_refund(api, repo):
+async def test_end_long_keeps_the_unit_no_refund(interview_calls, api, repo):
     iid = (await create(api)).json()["interview_id"]
     set_duration(repo, iid, 30)  # exactly the threshold counts
     await api.post(f"/v1/interviews/{iid}/end", headers=alice_headers())  # no body at all
     await api.post(f"/v1/interviews/{iid}/end", headers=alice_headers())
-    assert [c[-1] for c in repo.calls if c[0] == "release"] == [False]
+    assert [c[-1] for c in interview_calls if c[0] == "release"] == [False]
     assert usage(repo) == 1
 
 
-async def test_discard_abandons_and_end_after_discard_changes_nothing(api, repo):
+async def test_discard_abandons_and_end_after_discard_changes_nothing(interview_calls, api, repo):
     iid = (await create(api)).json()["interview_id"]
     r = await api.post(f"/v1/interviews/{iid}/end", headers=alice_headers(), json={"discard": True})
     assert r.json()["state"] == "abandoned"
@@ -206,30 +220,30 @@ async def test_discard_abandons_and_end_after_discard_changes_nothing(api, repo)
     assert again.json()["state"] == "abandoned"
     again = await api.post(f"/v1/interviews/{iid}/end", headers=alice_headers(), json={"discard": True})
     assert again.json()["state"] == "abandoned"
-    assert len([c for c in repo.calls if c[0] == "release"]) == 1
+    assert len([c for c in interview_calls if c[0] == "release"]) == 1
     assert usage(repo) == 0  # never recorded -> under 30 s -> refunded
 
 
 async def test_lazy_abandon_refund_rule(api, repo):
     short = (await create(api)).json()["interview_id"]  # duration None -> refund
     assert (await create(api)).status_code == 201
-    assert repo.get_interview("alice", short).state == "abandoned"
+    assert data_docs.get_interview(repo, "alice", short).state == "abandoned"
     assert usage(repo) == 1  # short refunded, new one counted
-    long_ = [d for d in repo.list_open_interviews("alice")][0]
-    repo.update_interview("alice", long_.id, {"state": "live", "duration_s": 200})
+    long_ = [d for d in data_docs.list_open_interviews(repo, "alice")][0]
+    data_docs.update_interview(repo, "alice", long_.id, {"state": "live", "duration_s": 200})
     assert (await create(api)).status_code == 201
-    assert repo.get_interview("alice", long_.id).state == "abandoned"
+    assert data_docs.get_interview(repo, "alice", long_.id).state == "abandoned"
     assert usage(repo) == 2  # 200 s stays counted
 
 
-async def test_lazy_abandon_does_not_touch_other_users_or_settled(api, repo):
+async def test_lazy_abandon_does_not_touch_other_users_or_settled(interview_calls, api, repo):
     bob = (await create(api, headers=bob_headers())).json()["interview_id"]
     mine = (await create(api)).json()["interview_id"]
     await api.post(f"/v1/interviews/{mine}/end", headers=alice_headers())
-    releases = len([c for c in repo.calls if c[0] == "release"])
+    releases = len([c for c in interview_calls if c[0] == "release"])
     assert (await create(api)).status_code == 201
-    assert repo.get_interview("bob", bob).state == "created"
-    assert len([c for c in repo.calls if c[0] == "release"]) == releases  # nothing re-released
+    assert data_docs.get_interview(repo, "bob", bob).state == "created"
+    assert len([c for c in interview_calls if c[0] == "release"]) == releases  # nothing re-released
 
 
 @pytest.mark.parametrize(
@@ -241,28 +255,28 @@ async def test_lazy_abandon_does_not_touch_other_users_or_settled(api, repo):
         ("uploaded", "ended", "uploaded"), ("uploaded", "abandoned", "uploaded"),
     ],
 )  # fmt: skip
-def test_state_table(repo, start, to_end, expect):
+def test_state_table(interview_calls, repo, start, to_end, expect):
     s = Settings(env="test")
-    repo.create_interview(
+    data_docs.create_interview(repo,
         "alice", "i1",
         InterviewDoc(uid="alice", scenario_id=SCENARIO, voice="Kore", state=start,
                      reservation_date="2026-11-21"),
     )  # fmt: skip
     got = settle_interview(repo, s, "alice", "i1", to_end, NOW)
     assert got.state == expect
-    released = len([c for c in repo.calls if c[0] == "release"])
+    released = len([c for c in interview_calls if c[0] == "release"])
     assert released == (1 if start in ("created", "live") else 0)
 
 
 def test_refund_hits_the_reservation_day_after_rollover(repo):
     s = Settings(env="test", ai_cap_day=5)
     r = caps.reserve(repo, s, "alice", "interview", NOW)
-    repo.create_interview(
+    data_docs.create_interview(repo,
         "alice", "i1",
         InterviewDoc(uid="alice", scenario_id=SCENARIO, voice="Kore", reservation_date=r.date),
     )  # fmt: skip
     settle_interview(repo, s, "alice", "i1", "abandoned", NOW + timedelta(days=1))
-    assert repo.get_usage_doc("alice", "2026-11-21").interviews == 0
+    assert data_docs.get_usage_doc(repo, "alice", "2026-11-21").interviews == 0
 
 
 def test_settings_ai_and_voice_url():
@@ -294,7 +308,7 @@ async def test_short_interview_refunds_are_capped_per_day(api, repo):
     for i in range(5):
         iid = (await create(api)).json()["interview_id"]
         assert (await api.post(f"/v1/interviews/{iid}/end", headers=alice_headers())).status_code == 200
-        assert repo.get_interview("alice", iid).refunded is (i < 3)
+        assert data_docs.get_interview(repo, "alice", iid).refunded is (i < 3)
         assert usage(repo) == max(0, i + 1 - 3)  # 4th and 5th stay counted
 
 
@@ -302,13 +316,13 @@ async def test_second_create_while_one_is_open_is_a_conflict_not_a_second_unit(a
     # a still-open interview is abandoned by the next create; a racing create must not reserve
     first = await create(api)
     assert first.status_code == 201
-    repo.update_interview("alice", first.json()["interview_id"], {"state": "live"})
+    data_docs.update_interview(repo, "alice", first.json()["interview_id"], {"state": "live"})
     from onolys_api.usage.limits import LimitDefaults
 
     doc = InterviewDoc(
         uid="alice", scenario_id=SCENARIO, voice="Kore", reservation_date="2026-11-21"
     )
-    out = repo.create_interview_reserved("alice", "b" * 32, doc, LimitDefaults(10, 5), 2)
+    out = voice_interviews.create_interview_reserved(repo, "alice", "b" * 32, doc, LimitDefaults(10, 5), 2)
     assert out == "open_exists"
     assert usage(repo) == 1
 
@@ -319,14 +333,14 @@ async def test_create_and_end_store_client_info_on_the_interview(api, repo):
         json={"scenario_id": SCENARIO, "client": {"recorder_mime": "audio/mp4"}},
     )  # fmt: skip
     iid = r.json()["interview_id"]
-    c = repo.get_interview("alice", iid).client
+    c = data_docs.get_interview(repo, "alice", iid).client
     assert (c.web_version, c.user_agent, c.recorder_mime) == ("sha1", "UA/2", "audio/mp4")
     e = await api.post(
         f"/v1/interviews/{iid}/end", headers={**alice_headers(), "X-Client-Version": "sha1"},
         json={"client": {"recorder_mime": "audio/webm", "audio_engine": "worklet-1\x00"}},
     )  # fmt: skip
     assert e.status_code == 200
-    c = repo.get_interview("alice", iid).client
+    c = data_docs.get_interview(repo, "alice", iid).client
     assert (c.web_version, c.user_agent) == ("sha1", "UA/2")  # kept
     assert (c.recorder_mime, c.audio_engine) == ("audio/webm", "worklet-1")
 

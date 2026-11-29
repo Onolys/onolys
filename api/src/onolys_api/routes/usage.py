@@ -38,5 +38,5 @@ def _kind(k: caps.KindUsage) -> KindUsage:
 
 @router.get("", operation_id="getUsage", response_model=Usage, summary="Usage and caps (UTC day)")
 def get_usage(request: Request, user: User) -> Usage:
-    view = caps.usage_view(request.app.state.repo, request.app.state.settings, user.uid)
+    view = caps.usage_view(request.app.state.db, request.app.state.settings, user.uid)
     return Usage(eval=_kind(view.eval), interview=_kind(view.interview))

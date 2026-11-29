@@ -23,7 +23,7 @@ TokenUser = Annotated[AuthUser, Depends(current_user_token_only)]
 
 @router.get("", operation_id="getApiKey", response_model=ApiKeyInfo, summary="Active key metadata")
 def get_api_key(request: Request, user: TokenUser) -> ApiKeyInfo:
-    return api_key_info(request.app.state.repo, user.uid)
+    return api_key_info(request.app.state.db, user.uid)
 
 
 @router.post(
@@ -34,12 +34,12 @@ def get_api_key(request: Request, user: TokenUser) -> ApiKeyInfo:
     summary="Create a key (revokes the current one); the secret is shown once",
 )
 def create_api_key(request: Request, user: TokenUser) -> ApiKeyCreated:
-    return issue_api_key(request.app.state.repo, user.uid)
+    return issue_api_key(request.app.state.db, user.uid)
 
 
 @router.delete(
     "", operation_id="deleteApiKey", status_code=204, summary="Revoke the active key (idempotent)"
 )
 def delete_api_key(request: Request, user: TokenUser) -> Response:
-    revoke_current_api_key(request.app.state.repo, user.uid)
+    revoke_current_api_key(request.app.state.db, user.uid)
     return Response(status_code=204)

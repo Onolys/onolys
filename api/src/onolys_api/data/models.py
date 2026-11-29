@@ -124,7 +124,7 @@ def error_status_fields(error: "SessionError | None", retry_count: int) -> dict[
 
 
 def retry_allowed(sess: dict[str, Any], max_retries: int, step: str | None = None) -> bool:
-    """The one retry rule on a stored session dict, for the repo transactions: `failed`, a
+    """The one retry rule on a stored session dict, for the db transactions: `failed`, a
     `transient` error, room under the cap, and the failed
     `step` when the caller names one."""
     if sess.get("state") != "failed" or not sess.get("error"):

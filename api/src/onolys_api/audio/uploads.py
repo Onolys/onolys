@@ -4,18 +4,21 @@ from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 from onolys_api.audio.rules import CANONICAL_TYPES, MAX_UPLOAD_BYTES, resolve_format
+from onolys_api.data import docs as data_docs
 from onolys_api.data import paths
 from onolys_api.data.blobs import READ_URL_TTL_S, BlobNotFoundError, BlobStore, SignedUpload
 from onolys_api.data.paths import original_key, staging_key
+from onolys_api.data.store import Db, NotFoundError
 from onolys_api.errors import ApiError
-from onolys_api.repo.base import NotFoundError, Repo
+from onolys_api.sessions import lifecycle as sessions_lifecycle
 from onolys_api.sessions.lifecycle import owned_open
 from onolys_api.sessions.state import invalid_state, transition_plan
 from onolys_api.tasks.queue import TaskPayload, TaskQueue
+from onolys_api.voice import interviews as voice_interviews
 
 
 def request_upload(
-    repo: Repo, blobs: BlobStore, uid: str, id: str, content_type: str,
+    db: Db, blobs: BlobStore, uid: str, id: str, content_type: str,
     filename_ext: str, size_bytes: int,
 ) -> tuple[SignedUpload, str]:
     fmt = resolve_format(content_type, filename_ext)
@@ -23,13 +26,13 @@ def request_upload(
         raise ApiError.of(422, "unsupported_audio", "The audio type is not supported.")
     if size_bytes > MAX_UPLOAD_BYTES:
         raise ApiError.of(422, "audio_too_large", "The audio file is larger than 300 MB.")
-    owned_open(repo, uid, id)
+    owned_open(db, uid, id)
     upload_id = uuid4().hex
     canonical = CANONICAL_TYPES[fmt]
     # ONE transaction: the move to `uploading` and the new `upload` commit together, so a
     # concurrent `complete` either validated the old upload first (this is then a 409) or sees the
     # new one and refuses. 409 invalid_state unless created|uploading|upload_incomplete.
-    repo.transition_session(
+    sessions_lifecycle.transition_session(db,
         uid, id,
         transition_plan(
             to="uploading",
@@ -50,11 +53,11 @@ def request_upload(
 
 
 def complete_upload(
-    repo: Repo, blobs: BlobStore, queue: TaskQueue | None, uid: str, id: str,
+    db: Db, blobs: BlobStore, queue: TaskQueue | None, uid: str, id: str,
     request_id: str | None = None,
 ) -> None:
     try:
-        session = owned_open(repo, uid, id)
+        session = owned_open(db, uid, id)
     except NotFoundError:
         # a signed PUT that landed after a DELETE staged a blob nothing else would sweep
         # (the bucket lifecycle rule is the backstop); `uid` scopes this to the caller
@@ -76,7 +79,7 @@ def complete_upload(
             if current.upload is None or current.upload.upload_id != checked:
                 raise invalid_state()  # a new upload replaced the one we checked
 
-        repo.transition_session(
+        sessions_lifecycle.transition_session(db,
             uid, id,
             transition_plan(to="validating", step="validate", guard=still_that_upload),
         )
@@ -95,12 +98,12 @@ def complete_upload(
     if (
         session.interview_id
     ):  # the interview's audio is in: `ended` -> `uploaded` (once, idempotent)
-        repo.transition_interview(uid, session.interview_id, ("ended",), "uploaded")
+        voice_interviews.transition_interview(db, uid, session.interview_id, ("ended",), "uploaded")
 
 
-def get_audio(repo: Repo, blobs: BlobStore, uid: str, id: str) -> tuple[str, datetime]:
-    owned_open(repo, uid, id)
-    recording = next((r for r in repo.list_recordings(uid, id) if r.format), None)
+def get_audio(db: Db, blobs: BlobStore, uid: str, id: str) -> tuple[str, datetime]:
+    owned_open(db, uid, id)
+    recording = next((r for r in data_docs.list_recordings(db, uid, id) if r.format), None)
     if recording is None or recording.format not in CANONICAL_TYPES:
         raise NotFoundError()
     key = original_key(uid, id, recording.format)

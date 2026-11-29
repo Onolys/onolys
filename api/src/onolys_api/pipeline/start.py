@@ -1,6 +1,7 @@
 """Start evaluations after input arrives, by hand, or by retrying a failed step."""
 
 import logging
+from collections.abc import Callable
 from uuid import uuid4
 
 from onolys_engine import CodedSpan
@@ -11,13 +12,16 @@ from onolys_api import logs
 from onolys_api.audio.rules import CANONICAL_TYPES
 from onolys_api.config import Settings
 from onolys_api.constants import RUN_START_PROGRESS, STATE_PROGRESS
+from onolys_api.data import docs as data_docs
 from onolys_api.data.blobs import BlobStore
 from onolys_api.data.models import SessionDoc, SessionError, SessionState, retry_allowed
 from onolys_api.data.paths import original_key, staging_key
+from onolys_api.data.store import Db, NotFoundError
 from onolys_api.errors import ApiError
+from onolys_api.pipeline import reservations as pipeline_reservations
 from onolys_api.pipeline.engine import validate_coded_input
 from onolys_api.pipeline.presets import PresetResolver, UnknownPreset
-from onolys_api.repo.base import NotFoundError, Repo
+from onolys_api.sessions import sweep as sessions_sweep
 from onolys_api.sessions.state import (
     advance,
     check_transition,
@@ -56,7 +60,7 @@ class RunStarted(BaseModel):
 
 
 def maybe_start_first_run(
-    repo: Repo, queue: TaskQueue | None, uid: str, sid: str, settings: Settings,
+    db: Db, queue: TaskQueue | None, uid: str, sid: str, settings: Settings,
     request_id: str | None = None,
 ) -> None:  # fmt: skip
     if queue is None:  # nowhere to send the `run` task: leave the session as it is
@@ -64,9 +68,9 @@ def maybe_start_first_run(
         return
     run_id = uuid4().hex
     date = caps.utc_date()
-    outcome = caps.start_with_repair(
-        repo, uid,
-        lambda: repo.start_first_run(
+    outcome = start_with_repair(
+        db, uid,
+        lambda: pipeline_reservations.start_first_run(db,
             uid, sid, run_id, date, LimitDefaults.from_settings(settings),
             settings.max_active_runs, settings.git_sha, RUN_START_PROGRESS,
         ),
@@ -89,10 +93,12 @@ def maybe_start_first_run(
             "run_failed", session_id=sid, run_id=run_id, step="run",
             error_code="upstream_unavailable", exc_class=type(e).__name__, request_id=request_id,
         )  # fmt: skip
-        repo.update_run(uid, sid, run_id, {"status": "failed", "error": "upstream_unavailable"})
-        counted = release_once(repo, uid, sid, run_id, True, date)  # refunds unless it was free
+        data_docs.update_run(
+            db, uid, sid, run_id, {"status": "failed", "error": "upstream_unavailable"}
+        )
+        counted = release_once(db, uid, sid, run_id, True, date)  # refunds unless it was free
         advance(
-            repo, uid, sid, to="failed", step=None,
+            db, uid, sid, to="failed", step=None,
             error=SessionError(
                 code="upstream_unavailable", step="run",
                 kind=kind_for_code("upstream_unavailable"), counted=counted,
@@ -101,21 +107,21 @@ def maybe_start_first_run(
 
 
 def create_run(
-    repo: Repo, queue: TaskQueue | None, settings: Settings, presets: PresetResolver,
+    db: Db, queue: TaskQueue | None, settings: Settings, presets: PresetResolver,
     uid: str, id: str, body: RunRequest, *, retry_max: int | None = None,
     run_id: str | None = None, request_id: str | None = None,
 ) -> RunStarted:  # fmt: skip
     """The one place runs are created: `POST /runs` (`retry_max=None`) or the run branch of
     `POST /sessions/{id}/retry` (`retry_max` = the cap). A retry re-runs the SAME submission (the
     failed run's preset, n_runs and span) as a new run id; it reserves a unit like a fresh start
-    (429 at a cap), and the repo transaction counts the retry only when the run starts.
+    (429 at a cap), and the db transaction counts the retry only when the run starts.
     Callers may supply a run id; otherwise a fresh one is generated.
     """
-    s = repo.get_session(uid, id)
+    s = data_docs.get_session(db, uid, id)
     if s.state == "deleting":
         raise NotFoundError()
     retry = retry_max is not None
-    if has_final_report(repo, uid, id, s.state):
+    if has_final_report(db, uid, id, s.state):
         raise rating_final()
     allowed = ("failed",) if retry else RERUN_STATES
     if s.state not in allowed or not (
@@ -125,7 +131,7 @@ def create_run(
     preset, n_runs = s.preset, body.n_runs
     span = s.coded_span
     if retry:
-        prior = repo.list_runs(uid, id)
+        prior = data_docs.list_runs(db, uid, id)
         if prior:
             preset, n_runs = prior[-1].preset, prior[-1].n_runs
             span = prior[-1].coded_span
@@ -136,7 +142,7 @@ def create_run(
             raise ApiError.of(422, "invalid_parameters", f"preset: {e}") from None
     if "coded_span" in body.model_fields_set:
         span = body.coded_span
-    transcript = repo.get_transcript(uid, id, "current").transcript
+    transcript = data_docs.get_transcript(db, uid, id, "current").transcript
     if transcript is None:
         raise invalid_state()
     validate_coded_input(transcript, span)
@@ -144,9 +150,9 @@ def create_run(
     date = caps.utc_date()
     # One transaction: state check, cap reservation, run creation, first_run_id and `running`.
     # The loser of a race gets 409 and holds no slot.
-    outcome = caps.start_with_repair(
-        repo, uid,
-        lambda: repo.start_run(
+    outcome = start_with_repair(
+        db, uid,
+        lambda: pipeline_reservations.start_run(db,
             uid, id, run_id, date, LimitDefaults.from_settings(settings),
             settings.max_active_runs, settings.git_sha, RUN_START_PROGRESS, allowed, n_runs,
             preset, coded_span=span.model_dump(exclude_none=True) if span else None,
@@ -174,9 +180,9 @@ def create_run(
             error_code="upstream_unavailable", exc_class=type(e).__name__,
             request_id=request_id,
         )  # fmt: skip
-        _compensate(repo, uid, id, run_id, date)
+        _compensate(db, uid, id, run_id, date)
         advance(
-            repo, uid, id, to="failed", step=None,
+            db, uid, id, to="failed", step=None,
             error=SessionError(
                 code="upstream_unavailable", step="run", kind=kind_for_code("upstream_unavailable")
             ),
@@ -185,22 +191,24 @@ def create_run(
     return RunStarted(run_id=run_id, session=RunSessionRef(id=id, status="running"))
 
 
-def _compensate(repo, uid: str, sid: str, run_id: str, date: str) -> None:
+def _compensate(db, uid: str, sid: str, run_id: str, date: str) -> None:
     """The run never started: mark it failed and give the slot (and the day's count) back."""
     try:
-        repo.update_run(uid, sid, run_id, {"status": "failed", "error": "upstream_unavailable"})
+        data_docs.update_run(
+            db, uid, sid, run_id, {"status": "failed", "error": "upstream_unavailable"}
+        )
     except NotFoundError:
         pass
-    release_once(repo, uid, sid, run_id, True, date)
+    release_once(db, uid, sid, run_id, True, date)
 
 
 def retry_session(
-    repo: Repo, blobs: BlobStore, queue: TaskQueue | None, settings: Settings,
+    db: Db, blobs: BlobStore, queue: TaskQueue | None, settings: Settings,
     presets: PresetResolver,
     uid: str, id: str, request_id: str | None = None,
 ) -> tuple[SessionState, str | None]:
     """Retry the failed submission, counting the retry only once the state changes."""
-    s = repo.get_session(uid, id)
+    s = data_docs.get_session(db, uid, id)
     if s.state == "deleting":
         raise NotFoundError()
     cap = c.MAX_SESSION_RETRIES  # the same constant `retries_left` reads
@@ -208,22 +216,22 @@ def retry_session(
     if (
         step not in ("run", *RETRY_STATE)
         or not retry_allowed(s.model_dump(), cap, step)
-        or has_final_report(repo, uid, id, s.state)
+        or has_final_report(db, uid, id, s.state)
     ):
         raise invalid_state()
     if step == "run":
-        started = create_run(repo, queue, settings, presets, uid, id, RunRequest(),
+        started = create_run(db, queue, settings, presets, uid, id, RunRequest(),
                              retry_max=cap, request_id=request_id)
         return "running", started.run_id
     to = RETRY_STATE[step]
     check_transition(s.state, to)
     if step == "validate" and not _upload_still_there(blobs, uid, id, s):
         raise invalid_state()
-    if not repo.retry_step(uid, id, step, to, cap, STATE_PROGRESS[to]):
+    if not pipeline_reservations.retry_step(db, uid, id, step, to, cap, STATE_PROGRESS[to]):
         raise invalid_state()  # lost a race: another retry won, or the session moved on
     # the stored count (this retry's own increment), not the pre-read: a stale read would repeat
     # an earlier task name and Cloud Tasks would drop the retry
-    retries = max(s.retry_count + 1, repo.get_session(uid, id).retry_count)
+    retries = max(s.retry_count + 1, data_docs.get_session(db, uid, id).retry_count)
     try:
         if queue is None:
             raise RuntimeError("no queue")
@@ -232,7 +240,7 @@ def retry_session(
         logs.failed("step_failed", session_id=id, step=step, error_code="upstream_unavailable",
                     exc_class=type(e).__name__, request_id=request_id)  # fmt: skip
         advance(
-            repo, uid, id, to="failed", step=step,
+            db, uid, id, to="failed", step=step,
             error=SessionError(
                 code="upstream_unavailable", step=step, kind=kind_for_code("upstream_unavailable")
             ),
@@ -247,3 +255,13 @@ def _upload_still_there(blobs, uid: str, sid: str, s: SessionDoc) -> bool:
     if any(blobs.exists(original_key(uid, sid, fmt)) for fmt in CANONICAL_TYPES):
         return True
     return s.upload is not None and blobs.exists(staging_key(uid, sid, s.upload.upload_id))
+
+
+def start_with_repair(db: Db, uid: str, start: Callable[[], str]) -> str:
+    """Run a start transaction; when it is refused for the concurrent-run cap, first reconcile
+    the user's `active_runs` against the runs that really hold a slot (a leaked slot would
+    otherwise 429 the user forever) and try once more if that freed any."""
+    outcome = start()
+    if outcome == "concurrent" and sessions_sweep.reconcile_active_runs(db, uid) > 0:
+        outcome = start()
+    return outcome

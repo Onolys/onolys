@@ -27,6 +27,7 @@ from miti_fixtures import TRANSCRIPT
 
 from onolys_api.app import create_app
 from onolys_api.constants import TRANSCRIPT_ID
+from onolys_api.data import docs as data_docs
 from onolys_api.factory import build_adapters
 from onolys_api.transcription.providers import FixtureStt, uri_hash
 
@@ -59,7 +60,7 @@ def _usages(node):
             yield from _usages(v)
 
 
-async def test_real_mode_fixture_stt_real_llm_reaches_report_ready(settings, blobs, tmp_path, *, repo_factory):
+async def test_real_mode_fixture_stt_real_llm_reaches_report_ready(settings, blobs, tmp_path, *, db_factory):
     if not os.environ.get("GEMINI_API_KEY"):
         pytest.skip("set GEMINI_API_KEY (live LLM)")
     cfg = tmp_path / "cfg"
@@ -72,8 +73,8 @@ async def test_real_mode_fixture_stt_real_llm_reaches_report_ready(settings, blo
     s = settings.model_copy(update={'adapters': "real", 'service_mode': "combined", 'routes_file': str(cfg / "routes.yaml")})
     stt = AnyUriFixtureStt()
     adapters = build_adapters(s, stt_registry={"fixture": lambda: stt})
-    repo = repo_factory(blobs)
-    app = create_app(s, repo=repo, blobs=blobs, audio_tools=StubTools(), adapters=adapters)
+    repo = db_factory(blobs)
+    app = create_app(s, db=repo, blobs=blobs, audio_tools=StubTools(), adapters=adapters)
     uid = f"u{uuid.uuid4().hex[:10]}"
     h = {"Authorization": "Bearer " + emulator_token(uid)}
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c:
@@ -97,7 +98,7 @@ async def test_real_mode_fixture_stt_real_llm_reaches_report_ready(settings, blo
         got = (await c.get(f"/v1/sessions/{sid}", headers=h)).json()
         assert got["status"] == "awaiting_input"
         # provider comes from the local stt_providers.yaml default
-        assert repo.get_session(uid, sid).stt.provider == "fixture"
+        assert data_docs.get_session(repo, uid, sid).stt.provider == "fixture"
 
         await c.post(
             f"/v1/sessions/{sid}/speakers/confirm", json={"clinician_speaker": "S1"}, headers=h
@@ -109,8 +110,8 @@ async def test_real_mode_fixture_stt_real_llm_reaches_report_ready(settings, blo
         )
         assert r.status_code in (200, 202), r.text
         # the synthetic evaluation fixture transcript (with its speaker) replaces the STT one
-        repo.put_transcript(uid, sid, TRANSCRIPT_ID, TRANSCRIPT)
-        repo.update_session(uid, sid, {"clinician_speaker": "A"})
+        data_docs.put_transcript(repo, uid, sid, TRANSCRIPT_ID, TRANSCRIPT)
+        data_docs.update_session(repo, uid, sid, {"clinician_speaker": "A"})
         t0 = time.monotonic()
         app.state.queue.drain()
         duration = time.monotonic() - t0

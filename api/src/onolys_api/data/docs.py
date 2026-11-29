@@ -29,7 +29,10 @@ from onolys_api.data.models import (
     utcnow,
 )
 from onolys_api.data.store import (
+    ConflictError,
     Db,
+    NotFoundError,
+    Page,
     create_doc,
     get_doc,
     query,
@@ -38,11 +41,6 @@ from onolys_api.data.store import (
 )
 from onolys_api.data.store import load as _load
 from onolys_api.data.store import owned as _owned
-from onolys_api.repo.base import (
-    ConflictError,
-    NotFoundError,
-    Page,
-)
 
 
 def _top(db: Db, name: str, doc_id: str):

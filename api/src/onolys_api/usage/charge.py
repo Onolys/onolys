@@ -10,9 +10,9 @@ from google.api_core.exceptions import NotFound as GoogleNotFound
 from pydantic import ValidationError
 
 from onolys_api import constants as c
+from onolys_api.data import docs as data_docs
 from onolys_api.data import paths
-from onolys_api.data.store import Db, in_transaction, owned
-from onolys_api.repo.base import NotFoundError
+from onolys_api.data.store import Db, NotFoundError, in_transaction, owned
 from onolys_api.usage.limits import (
     Kind,
     LimitDefaults,
@@ -40,33 +40,33 @@ def should_refund(kind: str, llm_started: bool) -> bool:
 
 
 def release_once(
-    repo, uid: str, sid: str, run_id: str, refund: bool, date: str | None
+    db, uid: str, sid: str, run_id: str, refund: bool, date: str | None
 ) -> bool | None:
-    """Hand the cap slot back at most once per run: one repo transaction checks and sets the
+    """Hand the cap slot back at most once per run: one db transaction checks and sets the
     `released` flag and moves the counters, so a crash or a concurrent caller can neither leak
     the slot nor refund twice. Returns whether a unit of the user's limit was kept (the run was
     counted and not refunded; stored on the run doc, so a repeat call answers the same), or None
     when the run is gone or was released before this field existed."""
     try:
-        repo.release_run_slot(uid, sid, run_id, refund, date)
-        return repo.get_run(uid, sid, run_id).unit_kept
+        release_run_slot(db, uid, sid, run_id, refund, date)
+        return data_docs.get_run(db, uid, sid, run_id).unit_kept
     except NotFoundError:  # session deleted under the run: the delete already freed the slot
         return None
 
 
-def release_failed_run(repo, uid: str, sid: str, run_id: str, kind: str, date: str | None):
+def release_failed_run(db, uid: str, sid: str, run_id: str, kind: str, date: str | None):
     """Release a run that ended in a failure of `kind`, refunding per `should_refund`."""
     try:
-        llm_started = repo.get_run(uid, sid, run_id).llm_started
+        llm_started = data_docs.get_run(db, uid, sid, run_id).llm_started
     except ValidationError as exc:
         if kind != "permanent_internal" or not invalid_run_snapshot(exc):
             raise
         # The raw storage transaction needs no RunDoc. A system failure always refunds.
-        repo.release_run_slot(uid, sid, run_id, True, date)
+        release_run_slot(db, uid, sid, run_id, True, date)
         return False
     except NotFoundError:
         return None  # nothing to refund on a vanished run
-    return release_once(repo, uid, sid, run_id, should_refund(kind, llm_started), date)
+    return release_once(db, uid, sid, run_id, should_refund(kind, llm_started), date)
 
 
 def reserve_usage(

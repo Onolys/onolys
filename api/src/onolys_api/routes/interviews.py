@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, ConfigDict, Field
 
 from onolys_api.auth.deps import AuthUser, current_user
+from onolys_api.data import docs as data_docs
 from onolys_api.data.models import ClientInfo, InterviewDoc, InterviewState
 from onolys_api.errors import ApiError, ErrorResponse
 from onolys_api.http import client_info
@@ -83,7 +84,7 @@ def create_interview(
 ) -> InterviewResponse:
     state = request.app.state
     doc = interviews.create_interview(
-        state.repo, state.settings, state.scenarios, state.voices,
+        state.db, state.settings, state.scenarios, state.voices,
         getattr(state, "queue", None), user.uid, body.scenario_id, body.voice,
         client_info(request, body.client), state.clock,
     )
@@ -95,7 +96,7 @@ def create_interview(
     summary="An interview's state and elapsed time",
 )  # fmt: skip
 def get_interview(request: Request, id: ResourceId, user: User) -> InterviewResponse:
-    return _view(request, request.app.state.repo.get_interview(user.uid, id))
+    return _view(request, data_docs.get_interview(request.app.state.db, user.uid, id))
 
 
 @router.post(
@@ -111,7 +112,7 @@ def end_interview(
 ) -> InterviewResponse:
     state = request.app.state
     doc = interviews.end_interview(
-        state.repo, state.settings, user.uid, id, body is not None and body.discard,
+        state.db, state.settings, user.uid, id, body is not None and body.discard,
         client_info(request, body.client if body is not None else None), state.clock,
     )
     return _view(request, doc)

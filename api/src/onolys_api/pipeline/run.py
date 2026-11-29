@@ -6,7 +6,7 @@ The handler calls the `Evaluation` adapter in-process. `progress_cb(stage, statu
 never lower than what is already shown, so a retry (which re-runs everything) stays flat until it
 catches up. 100 belongs to `report_ready`.
 
-Outcome: the report is validated against the report schema, stored verbatim (the repo moves it to
+Outcome: the report is validated against the report schema, stored verbatim (the db moves it to
 GCS above 500 KB) under a deterministic report id (= run id), the run artifacts go to
 `{uid}/{sid}/runs/{run_id}/{code,tips}.json`, and the session moves to `report_ready`
 with the new `latest_report_version`. A code failure fails the run and the session; tips
@@ -37,11 +37,13 @@ from onolys_api.constants import (
     STAGES,
     TRANSCRIPT_ID,
 )
+from onolys_api.data import docs as data_docs
 from onolys_api.data import paths
 from onolys_api.data.blobs import BlobNotFoundError, BlobStore
 from onolys_api.data.models import ReportDoc, transcript_sha256, utcnow
+from onolys_api.data.store import NotFoundError
 from onolys_api.pipeline.engine import Evaluation
-from onolys_api.repo.base import NotFoundError
+from onolys_api.sessions import publication as sessions_publication
 from onolys_api.sessions.lifecycle import ensure_active
 from onolys_api.sessions.state import advance, stage_fields, transition_plan
 from onolys_api.tasks.errors import Cancelled, PermanentError, TaskError, kind_for_code, to_public
@@ -66,14 +68,14 @@ def make_run_handler(
     def run(ctx: TaskContext) -> None:
         uid, sid, run_id = ctx.uid, ctx.sid, ctx.payload.run_id
         assert run_id
-        repo = ctx.repo
+        db= ctx.db
         try:
-            run_doc = repo.get_run(uid, sid, run_id)
+            run_doc = data_docs.get_run(db, uid, sid, run_id)
         except ValidationError as exc:
             if not invalid_run_snapshot(exc):
                 raise
             # Preserve cancellation/deletion even when the stored snapshot cannot load.
-            session = repo.get_session(uid, sid)
+            session = data_docs.get_session(db, uid, sid)
             if session.state == "deleting":
                 raise NotFoundError() from None
             if session.state == "cancelled":
@@ -88,47 +90,47 @@ def make_run_handler(
             retryable = isinstance(e, TimeoutError) or e.retryable
             if not retryable or ctx.attempt >= MAX_ATTEMPTS:
                 code = e.code if isinstance(e, TaskError) else "deadline_exceeded"
-                _release_or_log(repo, uid, sid, run_id, code, date)
+                _release_or_log(db, uid, sid, run_id, code, date)
             raise
         except Exception as e:
             if isinstance(e, OutputInvalid):
                 fields = {"validation": e.validation}
                 if e.usage is not None:
                     fields["run_info"] = {
-                        **(repo.get_run(uid, sid, run_id).run_info or {}),
+                        **(data_docs.get_run(db, uid, sid, run_id).run_info or {}),
                         "usage": e.usage.model_dump(mode="json"),
                     }
-                repo.update_run(uid, sid, run_id, fields)
+                data_docs.update_run(db, uid, sid, run_id, fields)
             code, retryable = to_public(e, ctx.attempt)
             if not retryable or ctx.attempt >= MAX_ATTEMPTS:
-                _release_or_log(repo, uid, sid, run_id, code, date)
+                _release_or_log(db, uid, sid, run_id, code, date)
             raise
-        release_once(repo, uid, sid, run_id, False, date)
+        release_once(db, uid, sid, run_id, False, date)
 
     return run
 
 
-def _release_or_log(repo, uid: str, sid: str, run_id: str, code: str, date) -> None:
+def _release_or_log(db, uid: str, sid: str, run_id: str, code: str, date) -> None:
     """Final-attempt release. A failure here must not replace the run's real error (it decides
     the session's error code); the worker's `_fail` tries the release again and the server sweep
     repairs a slot that still leaks."""
     try:
-        release_failed_run(repo, uid, sid, run_id, kind_for_code(code), date)
+        release_failed_run(db, uid, sid, run_id, kind_for_code(code), date)
     except Exception as e:  # noqa: BLE001
         logs.emit("run_release_failed", logging.ERROR, session_id=sid, run_id=run_id,
                   exc_class=type(e).__name__)  # fmt: skip
 
 
 def _execute(ctx, blobs, evaluation, run_doc, settings=None) -> None:
-    uid, sid, run_id, repo = ctx.uid, ctx.sid, run_doc.run_id, ctx.repo
-    session = repo.get_session(uid, sid)
+    uid, sid, run_id, db= ctx.uid, ctx.sid, run_doc.run_id, ctx.db
+    session = data_docs.get_session(db, uid, sid)
     if session.state == "deleting":
         raise NotFoundError()
     if session.state == "cancelled":
         raise Cancelled()
 
     try:  # a retry or redelivery after the report was stored only finishes the bookkeeping
-        existing = repo.get_report(uid, sid, run_id, resolve=False)
+        existing = data_docs.get_report(db, uid, sid, run_id, resolve=False)
     except NotFoundError:
         existing = None
     if existing is None:
@@ -136,10 +138,10 @@ def _execute(ctx, blobs, evaluation, run_doc, settings=None) -> None:
         return
 
     # a report stored by an older build without its bookkeeping: only finish that
-    repo.update_run(uid, sid, run_id, {"stage": None})
-    if repo.get_session(uid, sid).state != "report_ready":
+    data_docs.update_run(db, uid, sid, run_id, {"stage": None})
+    if data_docs.get_session(db, uid, sid).state != "report_ready":
         advance(
-            repo, uid, sid, to="report_ready", step=None,
+            db, uid, sid, to="report_ready", step=None,
             latest_report_version=existing.version,
         )  # fmt: skip
 
@@ -151,16 +153,16 @@ def _input_mismatch(sid: str, run_id: str) -> NoReturn:
 
 
 def _evaluate(ctx, blobs, evaluation, run_doc, session, settings=None) -> None:
-    uid, sid, run_id, repo = ctx.uid, ctx.sid, run_doc.run_id, ctx.repo
+    uid, sid, run_id, db= ctx.uid, ctx.sid, run_doc.run_id, ctx.db
     if any(not getattr(run_doc, field, None) for field in (
         "clinician_speaker", "language", "transcript_sha256"
     )) or not isinstance(getattr(run_doc, "change_goal", None), str):
         _input_mismatch(sid, run_id)
     try:
-        transcript = repo.get_transcript(uid, sid, TRANSCRIPT_ID).transcript
+        transcript = data_docs.get_transcript(db, uid, sid, TRANSCRIPT_ID).transcript
     except (NotFoundError, BlobNotFoundError):
         # A concurrent delete still wins over input-integrity failure.
-        ensure_active(repo, blobs, uid, sid)
+        ensure_active(db, blobs, uid, sid)
         _input_mismatch(sid, run_id)
     if transcript is None or transcript_sha256(transcript) != run_doc.transcript_sha256:
         _input_mismatch(sid, run_id)
@@ -186,9 +188,9 @@ def _evaluate(ctx, blobs, evaluation, run_doc, session, settings=None) -> None:
         if stage not in STAGE_WEIGHTS:
             return
         try:
-            ensure_active(repo, blobs, uid, sid)  # stage boundary: stop when cancelled/deleted
+            ensure_active(db, blobs, uid, sid)  # stage boundary: stop when cancelled/deleted
             if status == "started":
-                repo.update_session(
+                data_docs.update_session(db,
                     uid, sid, {"step": stage},
                     status={
                         "step": stage,
@@ -199,9 +201,9 @@ def _evaluate(ctx, blobs, evaluation, run_doc, session, settings=None) -> None:
             elif stage not in done:
                 done.add(stage)
                 total = RUN_START_PROGRESS + sum(STAGE_WEIGHTS[s] for s in done)
-                shown = repo.get_status(uid, sid).progress
+                shown = data_docs.get_status(db, uid, sid).progress
                 after = STAGES[STAGES.index(stage) + 1 :][:1]  # the stage that starts next
-                repo.update_session(
+                data_docs.update_session(db,
                     uid, sid, {},
                     status={
                         "progress": max(shown, min(MAX_PROGRESS, total)),
@@ -224,7 +226,8 @@ def _evaluate(ctx, blobs, evaluation, run_doc, session, settings=None) -> None:
         llm=None, metrics=None, request_id=ctx.request_id or "",
         deadline=time.monotonic() + max(0.0, ctx.remaining_s()),
     )  # fmt: skip
-    repo.update_run(uid, sid, run_id, {"llm_started": True})  # survives retries: a unit is spent
+    # Survives retries: a unit is spent.
+    data_docs.update_run(db, uid, sid, run_id, {"llm_started": True})
     # Preserve call accounting before the worker maps the original engine exception.
     try:
         out = run_coro(
@@ -237,7 +240,7 @@ def _evaluate(ctx, blobs, evaluation, run_doc, session, settings=None) -> None:
         if rctx.metrics is not None:
             # The collector contains call metadata and token/cost totals, never prompt text.
             try:
-                repo.update_run(
+                data_docs.update_run(db,
                     uid, sid, run_id, {"run_info": {"metrics": rctx.metrics.snapshot()}}
                 )
             except Exception as exc:
@@ -250,7 +253,7 @@ def _evaluate(ctx, blobs, evaluation, run_doc, session, settings=None) -> None:
         if out.artifacts.get(name) is not None:
             blobs.put_bytes(paths.artifact_key(uid, sid, run_id, name), _dumps(out.artifacts[name]),
                             "application/json")  # fmt: skip
-    ensure_active(repo, blobs, uid, sid)  # a DELETE during the run must not leave artifacts
+    ensure_active(db, blobs, uid, sid)  # a DELETE during the run must not leave artifacts
     # (and a cancel must not get a report: ensure_active raises Cancelled)
     doc = ReportDoc(
         version=0,  # assigned by `publish_report` inside its transaction
@@ -260,7 +263,7 @@ def _evaluate(ctx, blobs, evaluation, run_doc, session, settings=None) -> None:
     )
     # ONE transaction: report + run completion + `report_ready` + slot release, re-checking that
     # the session is still `running` (a cancel after the last `ensure_active` wins: no report).
-    published = repo.publish_report(
+    published = sessions_publication.publish_report(db,
         uid, sid, run_id, doc,
         {
             "stage": None,
@@ -274,6 +277,6 @@ def _evaluate(ctx, blobs, evaluation, run_doc, session, settings=None) -> None:
         run_doc.cap_date,
     )  # fmt: skip
     if published is None:
-        if repo.get_session(uid, sid).state == "cancelled":
+        if data_docs.get_session(db, uid, sid).state == "cancelled":
             raise Cancelled()
         raise PermanentError("internal_error")

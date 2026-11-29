@@ -7,8 +7,10 @@ from helpers.audio import MAGIC, StubTools, alice_headers
 
 from onolys_api.app import create_app
 from onolys_api.audio.ffmpeg import ProbeResult
+from onolys_api.data import docs as data_docs
 from onolys_api.data.models import InterviewDoc
-from onolys_api.repo.base import NotFoundError
+from onolys_api.data.store import NotFoundError
+from onolys_api.sessions import creation as sessions_creation
 from onolys_api.usage import limits as caps
 
 pytestmark = pytest.mark.unit
@@ -17,12 +19,12 @@ GOAL = "Cut back to drinking only on weekends"
 
 
 @pytest.fixture
-def repo(blobs, *, repo_factory):
-    return repo_factory(blobs)
+def repo(blobs, *, db_factory):
+    return db_factory(blobs)
 
 
 def make_app(settings, repo, blobs, tools=None):
-    return create_app(settings, repo=repo, blobs=blobs, audio_tools=tools or StubTools())
+    return create_app(settings, db=repo, blobs=blobs, audio_tools=tools or StubTools())
 
 
 @pytest.fixture
@@ -35,7 +37,7 @@ async def api(settings, repo, blobs):
 
 
 def interview(repo, iid="iv1", uid="alice", state="ended", **kw):
-    repo.create_interview(
+    data_docs.create_interview(repo,
         uid,
         iid,
         InterviewDoc(
@@ -56,14 +58,14 @@ async def test_links_ended_interview_and_prefills_everything(api, repo):
     r = await link(api, iid)
     assert r.status_code == 202
     sid = r.json()["session"]["id"]
-    s = repo.get_session("alice", sid)
+    s = data_docs.get_session(repo, "alice", sid)
     assert (s.interview_id, s.language, s.title) == (
         iid,
         "en-US",
         "Evening drinking, unsure it's a problem",
     )
-    assert repo.get_interview("alice", iid).session_id == sid
-    assert repo.get_interview("alice", iid).state == "ended"  # `uploaded` only on audio/complete
+    assert data_docs.get_interview(repo, "alice", iid).session_id == sid
+    assert data_docs.get_interview(repo, "alice", iid).state == "ended"  # `uploaded` only on audio/complete
     detail = (await api.get(f"/v1/sessions/{sid}", headers=alice_headers())).json()
     assert detail["interview_id"] == iid
     # the draft is returned by GET rating, with no final
@@ -75,7 +77,7 @@ async def test_refunded_interview_cannot_be_linked(api, repo):
     iid = interview(repo, refunded=True)
     r = await link(api, iid)
     assert r.status_code == 409 and r.json()["details"][0]["code"] == "invalid_state"
-    assert repo.get_interview("alice", iid).session_id is None
+    assert data_docs.get_interview(repo, "alice", iid).session_id is None
 
 
 async def test_list_tags_interview_sessions(api, repo):
@@ -89,7 +91,7 @@ async def test_list_tags_interview_sessions(api, repo):
 async def test_explicit_title_wins_over_default(api, repo):
     iid = interview(repo)
     sid = (await link(api, iid, title="My own")).json()["session"]["id"]
-    assert repo.get_session("alice", sid).title == "My own"
+    assert data_docs.get_session(repo, "alice", sid).title == "My own"
 
 
 async def test_no_rating_run_still_allowed(api, repo):
@@ -101,7 +103,7 @@ async def test_no_rating_run_still_allowed(api, repo):
         json={"final": True, "no_rating": True, "card": {"change_goal": GOAL}},
     )
     assert r.status_code == 202 and r.json()["no_rating"] is True
-    assert repo.get_session("alice", sid).has_rating is False
+    assert data_docs.get_session(repo, "alice", sid).has_rating is False
 
 
 @pytest.mark.parametrize("state", ["created", "live", "abandoned", "uploaded"])
@@ -109,8 +111,8 @@ async def test_non_ended_interview_is_409_invalid_state(api, repo, state):
     iid = interview(repo, state=state)
     r = await link(api, iid)
     assert r.status_code == 409 and r.json()["details"][0]["code"] == "invalid_state"
-    assert repo.get_interview("alice", iid).session_id is None
-    assert repo.list_sessions("alice").items == []
+    assert data_docs.get_interview(repo, "alice", iid).session_id is None
+    assert data_docs.list_sessions(repo, "alice").items == []
 
 
 async def test_foreign_or_unknown_interview_is_404_and_untouched(api, repo):
@@ -118,7 +120,7 @@ async def test_foreign_or_unknown_interview_is_404_and_untouched(api, repo):
     for target in (iid, "nope"):
         r = await link(api, target)
         assert r.status_code == 404 and r.json()["details"][0]["code"] == "not_found"
-    assert repo.get_interview("bob", iid).session_id is None
+    assert data_docs.get_interview(repo, "bob", iid).session_id is None
 
 
 async def test_link_retry_returns_same_session_without_creating_a_duplicate(api, repo):
@@ -127,18 +129,18 @@ async def test_link_retry_returns_same_session_without_creating_a_duplicate(api,
     assert first.status_code == 202
     second = await link(api, iid)
     assert second.status_code == 202 and second.json() == first.json()
-    assert repo.get_interview("alice", iid).session_id == first.json()["session"]["id"]
-    assert len(repo.list_sessions("alice").items) == 1
+    assert data_docs.get_interview(repo, "alice", iid).session_id == first.json()["session"]["id"]
+    assert len(data_docs.list_sessions(repo, "alice").items) == 1
 
 
 async def test_link_retry_after_upload_stage_is_409_conflict(api, repo):
     iid = interview(repo)
     sid = (await link(api, iid)).json()["session"]["id"]
-    repo.update_session("alice", sid, {"state": "validating"}, status={"state": "validating"})
+    data_docs.update_session(repo, "alice", sid, {"state": "validating"}, status={"state": "validating"})
     response = await link(api, iid)
     assert response.status_code == 409 and response.json()["details"][0]["code"] == "conflict"
-    assert repo.get_interview("alice", iid).session_id == sid
-    assert len(repo.list_sessions("alice").items) == 1
+    assert data_docs.get_interview(repo, "alice", iid).session_id == sid
+    assert len(data_docs.list_sessions(repo, "alice").items) == 1
 
 
 async def test_same_idempotency_key_for_different_interview_is_409_conflict(api, repo):
@@ -149,8 +151,8 @@ async def test_same_idempotency_key_for_different_interview_is_409_conflict(api,
     response = await link(api, second_iid, headers=headers)
     assert first.status_code == 202
     assert response.status_code == 409 and response.json()["details"][0]["code"] == "conflict"
-    assert repo.get_interview("alice", second_iid).session_id is None
-    assert len(repo.list_sessions("alice").items) == 1
+    assert data_docs.get_interview(repo, "alice", second_iid).session_id is None
+    assert len(data_docs.list_sessions(repo, "alice").items) == 1
 
 
 async def test_link_is_atomic_under_a_race(repo):
@@ -164,7 +166,7 @@ async def test_link_is_atomic_under_a_race(repo):
 
     def go(n):
         barrier.wait(timeout=30)
-        return repo.create_session_for_interview(
+        return sessions_creation.create_session_for_interview(repo,
             "alice", iid, f"s{n}", SessionDoc(uid="alice", interview_id=iid),
             SessionStatusDoc(uid="alice"), RatingDraftDoc(card={}),
         )  # fmt: skip
@@ -172,8 +174,8 @@ async def test_link_is_atomic_under_a_race(repo):
     with ThreadPoolExecutor(2) as ex:
         out = list(ex.map(go, range(2)))
     assert sorted(out) == ["already_linked", "linked"]
-    (session,) = repo.list_sessions("alice").items
-    assert repo.get_interview("alice", iid).session_id == session.id
+    (session,) = data_docs.list_sessions(repo, "alice").items
+    assert data_docs.get_interview(repo, "alice", iid).session_id == session.id
 
 
 async def test_idempotent_replay_returns_same_session(api, repo):
@@ -186,7 +188,7 @@ async def test_idempotent_replay_returns_same_session(api, repo):
 
 async def test_plain_session_has_no_interview_and_no_draft(api, repo):
     sid = (await api.post("/v1/sessions", headers=alice_headers(), json={})).json()["session"]["id"]
-    assert repo.get_session("alice", sid).interview_id is None
+    assert data_docs.get_session(repo, "alice", sid).interview_id is None
     assert (await api.get(f"/v1/sessions/{sid}/rating", headers=alice_headers())).json()["draft"] is None
 
 
@@ -220,43 +222,43 @@ async def test_640s_interview_fails_interview_too_long(settings, repo, blobs):
     iid = interview(repo)
     sid = await upload(settings, repo, blobs, 640.0, iid)
     with pytest.raises(NotFoundError):  # an upload failure leaves no session
-        repo.get_session("alice", sid)
-    assert repo.get_status("alice", sid).error_code == "interview_too_long"
+        data_docs.get_session(repo, "alice", sid)
+    assert data_docs.get_status(repo, "alice", sid).error_code == "interview_too_long"
     assert blobs.list_keys(f"alice/{sid}/") == []
 
 
 async def test_630s_interview_passes_the_tolerance_edge(settings, repo, blobs):
     sid = await upload(settings, repo, blobs, 630.0, interview(repo))
-    s = repo.get_session("alice", sid)
+    s = data_docs.get_session(repo, "alice", sid)
     assert s.state == "transcribing" and s.warnings == []
 
 
 async def test_640s_plain_upload_is_unchanged(settings, repo, blobs):
     sid = await upload(settings, repo, blobs, 640.0)
-    s = repo.get_session("alice", sid)
+    s = data_docs.get_session(repo, "alice", sid)
     assert s.state == "transcribing" and s.warnings == []
 
 
 async def test_250s_interview_warns_short_interview_not_short_recording(settings, repo, blobs):
     sid = await upload(settings, repo, blobs, 250.0, interview(repo))
-    s = repo.get_session("alice", sid)
+    s = data_docs.get_session(repo, "alice", sid)
     assert s.state == "transcribing" and s.warnings == ["short_interview"]
 
 
 async def test_400s_interview_has_no_warning(settings, repo, blobs):
     sid = await upload(settings, repo, blobs, 400.0, interview(repo))
-    assert repo.get_session("alice", sid).warnings == []  # above AI_MIN, no short_recording
+    assert data_docs.get_session(repo, "alice", sid).warnings == []  # above AI_MIN, no short_recording
 
 
 async def test_250s_plain_upload_still_short_recording(settings, repo, blobs):
     sid = await upload(settings, repo, blobs, 250.0)
-    assert repo.get_session("alice", sid).warnings == ["short_recording"]
+    assert data_docs.get_session(repo, "alice", sid).warnings == ["short_recording"]
 
 
 async def test_audio_complete_marks_interview_uploaded(settings, repo, blobs):
     iid = interview(repo)
     await upload(settings, repo, blobs, 400.0, iid)
-    assert repo.get_interview("alice", iid).state == "uploaded"
+    assert data_docs.get_interview(repo, "alice", iid).state == "uploaded"
 
 
 async def test_failed_validation_unlinks_the_interview_so_the_unit_can_relink(
@@ -264,7 +266,7 @@ async def test_failed_validation_unlinks_the_interview_so_the_unit_can_relink(
 ):
     iid = interview(repo)
     await upload(settings, repo, blobs, 640.0, iid)
-    iv = repo.get_interview("alice", iid)  # back to `ended`, unlinked (not lost)
+    iv = data_docs.get_interview(repo, "alice", iid)  # back to `ended`, unlinked (not lost)
     assert (iv.state, iv.session_id) == ("ended", None)
 
 
@@ -280,7 +282,7 @@ async def test_linked_upload_within_the_threshold_proceeds(settings, repo, blobs
     settings = settings.model_copy(update={'ai_max_seconds': 700})
     iid = interview(repo, duration_s=relay_s)
     sid = await upload(settings, repo, blobs, upload_s, iid)
-    s = repo.get_session("alice", sid)
+    s = data_docs.get_session(repo, "alice", sid)
     assert s.state == "transcribing"
 
 
@@ -291,12 +293,12 @@ async def test_linked_upload_beyond_the_threshold_stops_as_our_error(
     settings = settings.model_copy(update={'ai_max_seconds': 700})
     iid = interview(repo, duration_s=relay_s)
     sid = await upload(settings, repo, blobs, upload_s, iid)
-    s, st = repo.get_session("alice", sid), repo.get_status("alice", sid)
+    s, st = data_docs.get_session(repo, "alice", sid), data_docs.get_status(repo, "alice", sid)
     assert s.state == "failed" and s.warnings == []
     assert (s.error.code, s.error.kind, s.error.counted) == ("internal_error", "permanent_internal", False)
     assert (st.error_code, st.error_kind, st.counted, st.retries_left) == (
         "internal_error", "permanent_internal", False, 0,
     )  # fmt: skip
     assert blobs.list_keys(f"alice/{sid}/audio/")  # data kept (the audio passed validation)
-    assert repo.get_usage("alice", caps.utc_date()).runs == 0
-    assert (repo.get_user("alice") is None) or repo.get_user("alice").active_runs == 0
+    assert data_docs.get_usage(repo, "alice", caps.utc_date()).runs == 0
+    assert (data_docs.get_user(repo, "alice") is None) or data_docs.get_user(repo, "alice").active_runs == 0

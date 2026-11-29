@@ -14,7 +14,7 @@ RESET = "/v1/auth/email/password-reset"
 
 
 class Env:
-    def __init__(self, blobs, auth_emulator, sender=None, links=None, *, repo_factory):
+    def __init__(self, blobs, auth_emulator, sender=None, links=None, *, db_factory):
         self.auth = auth_emulator
         self.email = auth_emulator.email()
         self.sender = sender or RecordingSender()
@@ -23,10 +23,10 @@ class Env:
             env="test", service_mode="api", auth_project=auth_emulator.project,
             app_base_url=BASE, uid_hmac_key="k", adapters="stub",
         )  # fmt: skip
-        repo = repo_factory(blobs)
+        repo = db_factory(blobs)
         self.app = create_app(
             settings,
-            repo=repo,
+            db=repo,
             blobs=blobs,
             email_sender=self.sender,
             auth_links=self.links,

@@ -3,28 +3,29 @@
 import pytest
 
 from onolys_api.config import Settings
+from onolys_api.data import docs as data_docs
 from onolys_api.data.models import SessionDoc, SessionStatusDoc
+from onolys_api.data.store import NotFoundError
 from onolys_api.rating import cards
-from onolys_api.repo.base import NotFoundError
 
 
 def test_final_is_committed_before_first_run_and_survives_hook_failure(
-    repo_factory, blobs, monkeypatch,
+    db_factory, blobs, monkeypatch,
 ):
-    repo = repo_factory(blobs)
+    repo = db_factory(blobs)
     uid, sid = "owner", "rating-card"
-    repo.create_session(
+    data_docs.create_session(repo,
         uid, sid, SessionDoc(id=sid, uid=uid), SessionStatusDoc(id=sid, uid=uid),
     )
     calls = []
 
     def start(repository, queue, owner, session_id, settings, request_id):
-        session = repository.get_session(owner, session_id)
+        session = data_docs.get_session(repository, owner, session_id)
         final, draft = cards.read_rating(repository, owner, session_id)
         assert session.rating_submitted and not session.has_rating
         assert session.change_goal == "drink less"
         assert final.no_rating and not final.has_rating and draft is None
-        assert repository.get_status(owner, session_id).rating_submitted
+        assert data_docs.get_status(repository, owner, session_id).rating_submitted
         calls.append((queue, settings, request_id, final.id))
         raise RuntimeError("hook failed after commit")
 

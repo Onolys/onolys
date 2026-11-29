@@ -6,6 +6,7 @@ import pytest
 from onolys_engine import Stage as EngineStage
 
 from onolys_api import constants as c
+from onolys_api.data import docs as data_docs
 from onolys_api.data.local_blobs import LocalBlobStore
 from onolys_api.data.models import SessionDoc, SessionError, SessionStatusDoc
 from onolys_api.errors import ApiError
@@ -16,9 +17,9 @@ UID, SID = "u1", "s1"
 
 
 @pytest.fixture
-def repo(tmp_path, *, repo_factory):
-    r = repo_factory(LocalBlobStore(tmp_path / "b"))
-    r.create_session(UID, SID, SessionDoc(uid=UID), SessionStatusDoc(uid=UID))
+def repo(tmp_path, *, db_factory):
+    r = db_factory(LocalBlobStore(tmp_path / "b"))
+    data_docs.create_session(r, UID, SID, SessionDoc(uid=UID), SessionStatusDoc(uid=UID))
     return r
 
 
@@ -39,12 +40,12 @@ def test_happy_path_and_progress_table(repo):
     seen = []
     for s in ("uploading", "validating", "transcribing", "awaiting_input", "running"):
         m.advance(repo, UID, SID, to=s)
-        seen.append(repo.get_status(UID, SID).progress)
+        seen.append(data_docs.get_status(repo, UID, SID).progress)
     assert seen == [5, 10, 20, 40, 45]
     m.advance(repo, UID, SID, to="report_ready")
-    st = repo.get_status(UID, SID)
+    st = data_docs.get_status(repo, UID, SID)
     assert (st.state, st.progress) == ("report_ready", 100)
-    assert repo.get_session(UID, SID).state == "report_ready"
+    assert data_docs.get_session(repo, UID, SID).state == "report_ready"
 
 
 @pytest.mark.parametrize(
@@ -62,11 +63,11 @@ def test_happy_path_and_progress_table(repo):
     ],
 )
 def test_illegal_transitions_are_409_invalid_state(repo, start, to):
-    repo.update_session(UID, SID, {"state": start})
+    data_docs.update_session(repo, UID, SID, {"state": start})
     with pytest.raises(ApiError) as e:
         m.advance(repo, UID, SID, to=to)
     assert e.value.status == 409 and e.value.details[0]["code"] == "invalid_state"
-    assert repo.get_session(UID, SID).state == start
+    assert data_docs.get_session(repo, UID, SID).state == start
 
 
 def test_deleting_is_terminal_and_reachable_from_everywhere(repo):
@@ -80,10 +81,10 @@ def test_rerun_goes_from_report_ready_or_failed_and_restarts_at_45(repo):
     walk(repo, "uploading", "validating", "transcribing", "awaiting_input", "running")
     walk(repo, "report_ready")
     m.advance(repo, UID, SID, to="running")
-    assert repo.get_status(UID, SID).progress == 45
+    assert data_docs.get_status(repo, UID, SID).progress == 45
     m.advance(repo, UID, SID, to="failed", error=SessionError(code="x"))
     m.advance(repo, UID, SID, to="running")
-    assert repo.get_status(UID, SID).progress == 45
+    assert data_docs.get_status(repo, UID, SID).progress == 45
 
 
 def test_failed_keeps_last_progress_and_needs_an_error(repo):
@@ -93,17 +94,17 @@ def test_failed_keeps_last_progress_and_needs_an_error(repo):
     m.advance(
         repo, UID, SID, to="failed", error=SessionError(code="audio_unreadable", step="validate")
     )
-    st = repo.get_status(UID, SID)
+    st = data_docs.get_status(repo, UID, SID)
     assert (st.state, st.progress, st.error_code) == ("failed", 10, "audio_unreadable")
-    assert repo.get_session(UID, SID).error == SessionError(
+    assert data_docs.get_session(repo, UID, SID).error == SessionError(
         code="audio_unreadable", step="validate"
     )
 
 
 def test_error_is_cleared_when_leaving_failed(repo):
     walk(repo, "uploading", "validating", "failed", "running")
-    assert repo.get_status(UID, SID).error_code is None
-    assert repo.get_session(UID, SID).error is None
+    assert data_docs.get_status(repo, UID, SID).error_code is None
+    assert data_docs.get_session(repo, UID, SID).error is None
 
 
 def test_stage_weights_keys_match_engine_stages():
@@ -116,24 +117,24 @@ def test_stage_weights_sum_and_never_decrease_in_any_order(repo):
     )
     walk(repo, "uploading", "validating", "transcribing", "awaiting_input", "running")
     order = ["code", "tips", "assemble"]
-    last = repo.get_status(UID, SID).progress
+    last = data_docs.get_status(repo, UID, SID).progress
     for stage in order:
         m.advance(repo, UID, SID, step=stage)  # started: label only
-        assert repo.get_status(UID, SID).progress == last
+        assert data_docs.get_status(repo, UID, SID).progress == last
         m.advance(repo, UID, SID, step=stage, stage_done=stage)
-        p = repo.get_status(UID, SID).progress
+        p = data_docs.get_status(repo, UID, SID).progress
         assert p > last
         last = p
     assert last == 96  # under the 99 cap; 100 only on report_ready
     m.advance(repo, UID, SID, to="report_ready")
-    assert repo.get_status(UID, SID).progress == 100
+    assert data_docs.get_status(repo, UID, SID).progress == 100
 
 
 def test_progress_never_decreases_on_repeated_or_lower_updates(repo):
     walk(repo, "uploading", "validating", "transcribing", "awaiting_input")
-    before = repo.get_status(UID, SID).progress
+    before = data_docs.get_status(repo, UID, SID).progress
     m.advance(repo, UID, SID, flags={"transcript_ready": True})
-    assert repo.get_status(UID, SID).progress == before
+    assert data_docs.get_status(repo, UID, SID).progress == before
     assert m.next_progress(50, "uploading") == 50  # table value 5 < current
 
 
@@ -141,7 +142,7 @@ def test_flags_and_error_code_mirror_to_status_doc(repo):
     walk(repo, "uploading", "validating", "transcribing", "awaiting_input")
     m.advance(repo, UID, SID, flags={"transcript_ready": True, "speaker_confirmed": True})
     m.advance(repo, UID, SID, error=SessionError(code="daily_cap_reached"))
-    st, s = repo.get_status(UID, SID), repo.get_session(UID, SID)
+    st, s = data_docs.get_status(repo, UID, SID), data_docs.get_session(repo, UID, SID)
     assert st.transcript_ready and st.speaker_confirmed and not st.rating_submitted
     assert s.transcript_ready and s.speaker_confirmed
     assert st.state == "awaiting_input" and st.error_code == "daily_cap_reached"
@@ -152,14 +153,14 @@ def test_flags_and_error_code_mirror_to_status_doc(repo):
 def test_report_version_mirrors_to_both_docs(repo):
     walk(repo, "uploading", "validating", "transcribing", "awaiting_input", "running")
     m.advance(repo, UID, SID, to="report_ready", latest_report_version=1)
-    assert repo.get_status(UID, SID).latest_report_version == 1
-    assert repo.get_session(UID, SID).latest_report_version == 1
+    assert data_docs.get_status(repo, UID, SID).latest_report_version == 1
+    assert data_docs.get_session(repo, UID, SID).latest_report_version == 1
 
 
 def test_every_transition_mirrors_status(repo):
     for state in ("uploading", "validating"):
         m.advance(repo, UID, SID, to=state)
-        assert repo.get_status(UID, SID).state == repo.get_session(UID, SID).state == state
+        assert data_docs.get_status(repo, UID, SID).state == data_docs.get_session(repo, UID, SID).state == state
 
 
 def test_status_doc_has_only_the_contract_fields():

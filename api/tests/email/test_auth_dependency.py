@@ -12,10 +12,10 @@ from onolys_api.config import Settings
 pytestmark = pytest.mark.unit
 
 
-async def test_unverified_dependency_is_token_only_and_existing_guard_unchanged(blobs, auth_emulator, *, repo_factory):
+async def test_unverified_dependency_is_token_only_and_existing_guard_unchanged(blobs, auth_emulator, *, db_factory):
     app = create_app(
         Settings(env="staging", service_mode="api", auth_project=auth_emulator.project),
-        repo=repo_factory(blobs),
+        db=db_factory(blobs),
         blobs=blobs,
     )
 

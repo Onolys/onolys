@@ -8,6 +8,7 @@ from helpers.auth import emulator_token
 
 from onolys_api.app import create_app
 from onolys_api.config import Settings
+from onolys_api.data import docs as data_docs
 from onolys_api.data.local_blobs import LocalBlobStore
 
 
@@ -16,8 +17,8 @@ def alice_headers():
 
 
 @pytest.fixture
-def repo(tmp_path, *, repo_factory):
-    return repo_factory(LocalBlobStore(tmp_path / "b"))
+def repo(tmp_path, *, db_factory):
+    return db_factory(LocalBlobStore(tmp_path / "b"))
 
 
 @pytest.fixture
@@ -29,7 +30,7 @@ async def api(tmp_path, repo):
             eval_cap_day=20,
             ai_cap_day=4,
         ),
-        repo=repo,
+        db=repo,
         blobs=LocalBlobStore(tmp_path / "b2"),
     )
     async with httpx.AsyncClient(
@@ -39,8 +40,8 @@ async def api(tmp_path, repo):
 
 
 def seed(repo, uid, key, **fields):
-    d = repo._client.document(f"usage/{uid}_{key}").get().to_dict() or {}
-    repo._client.document(f"usage/{uid}_{key}").set({**d, "uid": uid, "date": key, **fields})
+    d = repo.client.document(f"usage/{uid}_{key}").get().to_dict() or {}
+    repo.client.document(f"usage/{uid}_{key}").set({**d, "uid": uid, "date": key, **fields})
 
 
 def today():
@@ -78,7 +79,7 @@ async def test_used_counts_both_kinds(api, repo):
 
 
 async def test_overrides_reflected(api, repo):
-    repo._client.document("users/alice").set(
+    repo.client.document("users/alice").set(
         {"limits": {"eval": {"day": 9}, "interview": {"month": 12}}},
     )
     b = (await api.get("/v1/usage", headers=alice_headers())).json()
@@ -88,7 +89,7 @@ async def test_overrides_reflected(api, repo):
 
 async def test_used_above_cap_after_lowered_override(api, repo):
     seed(repo, "alice", today(), runs=8, interviews=3)
-    repo._client.document("users/alice").set({"limits": {"eval": {"day": 2}, "interview": {"day": 1}}})
+    repo.client.document("users/alice").set({"limits": {"eval": {"day": 2}, "interview": {"day": 1}}})
     b = (await api.get("/v1/usage", headers=alice_headers())).json()
     assert b["eval"]["day"]["used"] == 8 > b["eval"]["day"]["cap"] == 2
     assert b["interview"]["day"]["used"] == 3 > b["interview"]["day"]["cap"] == 1
@@ -96,7 +97,7 @@ async def test_used_above_cap_after_lowered_override(api, repo):
 
 async def test_per_user_isolation(api, repo):
     seed(repo, "bob", today(), runs=4, interviews=2)
-    repo._client.document("users/bob").set({"limits": {"eval": {"day": 1}}})
+    repo.client.document("users/bob").set({"limits": {"eval": {"day": 1}}})
     b = (await api.get("/v1/usage", headers=alice_headers())).json()
     assert b["eval"]["day"] == {**b["eval"]["day"], "used": 0, "cap": 20}
     assert b["interview"]["day"]["used"] == 0
@@ -106,9 +107,9 @@ async def test_per_user_isolation(api, repo):
     "raw", [{"limits": "oops"}, {"limits": [1]}, {"limits": 5}]
 )
 async def test_malformed_user_limits_never_500_and_use_defaults(api, repo, raw):
-    repo._client.document("users/alice").set(raw)
+    repo.client.document("users/alice").set(raw)
     r = await api.get("/v1/usage", headers=alice_headers())
     assert r.status_code == 200, r.text
     b = r.json()
     assert b["eval"]["day"]["cap"] == 20 and b["interview"]["day"]["cap"] == 4
-    assert repo.ensure_user("alice") is not None  # every route's ensure_user survives it
+    assert data_docs.ensure_user(repo, "alice") is not None  # every route's ensure_user survives it

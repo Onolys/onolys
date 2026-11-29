@@ -18,16 +18,16 @@ from onolys_api.config import Settings
 from onolys_api.constants import LOCAL_ENVS
 from onolys_api.data.blobs import BlobStore, build_blobs
 from onolys_api.data.local_blobs import LocalBlobStore
+from onolys_api.data.store import Db
 from onolys_api.email.providers import AuthLinks, EmailSender, build_auth_links, build_email_sender
 from onolys_api.email.service import AuthEmailService, make_reset_email_handler
 from onolys_api.errors import ErrorResponse
-from onolys_api.factory import Adapters, build_adapters, build_repo
+from onolys_api.factory import Adapters, build_adapters, build_db
 from onolys_api.http import install_http
 from onolys_api.pipeline.presets import PresetResolver
 from onolys_api.pipeline.run import make_run_handler
 from onolys_api.pipeline.start import maybe_start_first_run
 from onolys_api.rating.validate import rating_schema
-from onolys_api.repo.base import Repo
 from onolys_api.routes import api_key as api_key_routes
 from onolys_api.routes import audio as audio_routes
 from onolys_api.routes import auth_email as auth_email_routes
@@ -116,7 +116,7 @@ SERVICE_MODES = {
 
 def create_app(
     settings: Settings | None = None,
-    repo: Repo | None = None,
+    db: Db | None = None,
     blobs: BlobStore | None = None,
     token_verifier: TokenVerifier | None = None,
     oidc_verifier: GoogleInvokerVerifier | None = None,
@@ -143,12 +143,18 @@ def create_app(
     rating_schema()  # build the rating-card schema from the public engine protocol at startup
     mode = SERVICE_MODES[settings.service_mode]
     # the relay never touches audio blobs: no bucket needed there
-    app.state.blobs = blobs or (LocalBlobStore() if mode.relay else build_blobs(settings))
-    app.state.repo = repo or build_repo(settings, app.state.blobs)
+    if db is None:
+        blobs = blobs if blobs is not None else (
+            LocalBlobStore() if mode.relay else build_blobs(settings)
+        )
+        db = build_db(settings, blobs)
+    elif blobs is not None and blobs is not db.blobs:
+        db = Db(db.client, blobs)
+    app.state.db = db
     app.state.presets = PresetResolver(settings)
     if settings.adapters == "real" and mode.load_presets is not None:
         mode.load_presets(app.state.presets)
-    app.state.auth = Authenticator(settings, app.state.repo, token_verifier)
+    app.state.auth = Authenticator(settings, app.state.db, token_verifier)
     queue = build_queue(settings)
     if queue is not None:
         app.state.queue = queue
@@ -157,33 +163,33 @@ def create_app(
         # worker without TASKS_QUEUE (local only): follow-up tasks have nowhere to go
         app.state.adapters = adapters or build_adapters(settings)
         app.state.runner = TaskRunner(
-            app.state.repo,
+            app.state.db,
             queue or _NoQueue(),
             advance=advance,
             handlers=task_handlers(
                 validate=make_validate_handler(
-                    app.state.blobs, audio_tools or FfmpegTools(),
+                    app.state.db.blobs, audio_tools or FfmpegTools(),
                     app.state.presets.max_audio_s, settings,
                 ),
                 transcribe=make_transcribe_handler(
-                    app.state.blobs, app.state.adapters.stt,
+                    app.state.db.blobs, app.state.adapters.stt,
                     settings=settings, ensure_active=ensure_active,
                 ),
                 poll=make_poll_handler(
-                    app.state.blobs, app.state.adapters.stt,
+                    app.state.db.blobs, app.state.adapters.stt,
                     partial(maybe_start_first_run, settings=settings),
                     settings=settings, ensure_active=ensure_active, advance=advance,
                 ),
                 run=make_run_handler(
-                    app.state.blobs, lambda: app.state.adapters.evaluation, settings,
+                    app.state.db.blobs, lambda: app.state.adapters.evaluation, settings,
                 ),
-                delete=make_delete_handler(app.state.blobs),
+                delete=make_delete_handler(app.state.db.blobs),
                 interview_sweep=make_interview_sweep_handler(settings, lambda: app.state.clock()),
                 reset_email=make_reset_email_handler(lambda: app.state.auth_email()),
             ),
         )
         app.state.run_sweep = lambda: run_sweep(
-            app.state.repo, app.state.blobs, app.state.settings, app.state.clock()
+            app.state.db, app.state.db.blobs, app.state.settings, app.state.clock()
         ).as_dict()
         if settings.env not in LOCAL_ENVS:
             if settings.worker_url and settings.tasks_sa:
@@ -252,6 +258,6 @@ def create_app(
     app.openapi = openapi_with_errors  # type: ignore[method-assign]
     if mode.run_tasks:
         app.include_router(task_routes.router)  # /tasks/{kind}: Cloud Tasks only, not in schema
-    if isinstance(app.state.blobs, LocalBlobStore):  # serve signed URLs for local-folder storage
-        app.include_router(make_local_blob_router(app.state.blobs))
+    if isinstance(app.state.db.blobs, LocalBlobStore):  # serve signed URLs for local-folder storage
+        app.include_router(make_local_blob_router(app.state.db.blobs))
     return app

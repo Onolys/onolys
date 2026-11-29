@@ -8,6 +8,7 @@ from helpers.auth import emulator_token
 
 from onolys_api.app import create_app
 from onolys_api.auth import deps
+from onolys_api.data import docs as data_docs
 from onolys_api.data.models import (
     InterviewDoc,
     ReportDoc,
@@ -15,6 +16,7 @@ from onolys_api.data.models import (
     SessionError,
     SessionStatusDoc,
 )
+from onolys_api.sessions import sweep_scan as sessions_sweep_scan
 from onolys_api.sessions.sweep import run_sweep
 
 pytestmark = pytest.mark.unit
@@ -30,13 +32,13 @@ T0 = datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
 
 
 @pytest.fixture
-def repo(blobs, *, repo_factory):
-    return repo_factory(blobs)
+def repo(blobs, *, db_factory):
+    return db_factory(blobs)
 
 
 @pytest.fixture
 async def api(settings, repo, blobs):
-    app = create_app(settings, repo=repo, blobs=blobs)
+    app = create_app(settings, db=repo, blobs=blobs)
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app, raise_app_exceptions=False), base_url="http://t"
     ) as c:
@@ -45,7 +47,7 @@ async def api(settings, repo, blobs):
 
 
 def interview(repo, iid="a1b2c3d4" + "0" * 24, state="ended", **kw):
-    repo.create_interview(
+    data_docs.create_interview(repo,
         UID, iid,
         InterviewDoc(uid=UID, scenario_id=SCENARIO, voice="Kore", state=state,
                      reservation_date="2026-11-21", **kw),
@@ -72,13 +74,13 @@ async def new_session(api, **body):
 async def test_confirm_speakers_refused_in_report_ready(api, repo):
     sid = await new_session(api)
     assert (await put_txt(api, sid)).status_code == 202
-    repo.update_session(UID, sid, {"state": "report_ready", "clinician_speaker": "Therapist"})
+    data_docs.update_session(repo, UID, sid, {"state": "report_ready", "clinician_speaker": "Therapist"})
     r = await api.post(
         f"/v1/sessions/{sid}/speakers/confirm", headers=alice_headers(),
         json={"clinician_speaker": "Client"},
     )
     assert r.status_code == 409 and r.json()["details"][0]["code"] == "invalid_state"
-    assert repo.get_session(UID, sid).clinician_speaker == "Therapist"
+    assert data_docs.get_session(repo, UID, sid).clinician_speaker == "Therapist"
 
 
 # ---- transcript keeps the session language ----
@@ -87,13 +89,13 @@ async def test_confirm_speakers_refused_in_report_ready(api, repo):
 async def test_transcript_without_language_keeps_the_session_language(api, repo):
     sid = await new_session(api, language="de")
     assert (await put_txt(api, sid)).status_code == 202
-    assert repo.get_session(UID, sid).language == "de"
+    assert data_docs.get_session(repo, UID, sid).language == "de"
 
 
 async def test_transcript_without_language_and_auto_session_falls_back_to_en(api, repo):
     sid = await new_session(api)  # language "auto"
     assert (await put_txt(api, sid)).status_code == 202
-    assert repo.get_session(UID, sid).language == "en"
+    assert data_docs.get_session(repo, UID, sid).language == "en"
 
 
 # ---- transcript upload refused for interview sessions ----
@@ -104,7 +106,7 @@ async def test_transcript_put_refused_for_interview_session(api, repo):
     sid = await new_session(api, interview_id=iid)
     r = await put_txt(api, sid)
     assert r.status_code == 409
-    s = repo.get_session(UID, sid)
+    s = data_docs.get_session(repo, UID, sid)
     assert s.state == "created" and not s.transcript_ready
 
 
@@ -113,9 +115,9 @@ async def test_transcript_put_refused_for_interview_session(api, repo):
 
 async def test_transcript_only_session_gets_started_at_and_excludes_input_wait(api, repo):
     sid = await new_session(api)
-    assert repo.get_status(UID, sid).started_at is None
+    assert data_docs.get_status(repo, UID, sid).started_at is None
     assert (await put_txt(api, sid)).status_code == 202
-    st = repo.get_status(UID, sid)
+    st = data_docs.get_status(repo, UID, sid)
     assert st.state == "awaiting_input" and st.started_at is not None
     assert st.waited_ms == 0
 
@@ -129,7 +131,7 @@ async def test_relinking_an_interview_in_upload_phase_returns_the_same_session(a
     again = await api.post("/v1/sessions", headers=alice_headers(), json={"interview_id": iid})
     assert first.status_code == 202 and again.status_code == 202, again.text
     assert again.json()["session"]["id"] == first.json()["session"]["id"]
-    assert len(repo.list_sessions(UID).items) == 1
+    assert len(data_docs.list_sessions(repo, UID).items) == 1
 
 
 async def test_relinking_after_the_session_left_upload_phase_stays_a_conflict(api, repo):
@@ -137,7 +139,7 @@ async def test_relinking_after_the_session_left_upload_phase_stays_a_conflict(ap
     sid = (await api.post("/v1/sessions", headers=alice_headers(), json={"interview_id": iid})).json()[
         "session"
     ]["id"]
-    repo.update_session(UID, sid, {"state": "running"})
+    data_docs.update_session(repo, UID, sid, {"state": "running"})
     r = await api.post("/v1/sessions", headers=alice_headers(), json={"interview_id": iid})
     assert r.status_code == 409 and r.json()["details"][0]["code"] == "conflict"
 
@@ -184,12 +186,12 @@ async def test_last_used_write_failure_does_not_fail_the_request(api, repo, monk
     from onolys_api.data.models import ApiKeyDoc
 
     key_id, full, digest = new_key()
-    repo.create_api_key(UID, key_id, ApiKeyDoc(uid=UID, hash=digest))
+    data_docs.create_api_key(repo, UID, key_id, ApiKeyDoc(uid=UID, hash=digest))
 
-    def boom(*a, **kw):
+    def boom(db, *a, **kw):
         raise RuntimeError("firestore down")
 
-    monkeypatch.setattr(repo, "mark_api_key_used", boom)
+    monkeypatch.setattr(data_docs, "mark_api_key_used", boom)
     r = await api.get("/v1/sessions", headers={"X-API-Key": full})
     assert r.status_code == 200, r.text
 
@@ -219,24 +221,24 @@ async def test_retry_task_name_uses_the_stored_retry_count_not_a_stale_read(
 
     api.app.state.queue = Q()  # type: ignore[attr-defined]
     sid = await new_session(api)
-    repo.update_session(
+    data_docs.update_session(repo,
         UID, sid,
         {"state": "failed", "step": "transcribe", "retry_count": 2,
          "error": SessionError(code="upstream_unavailable", step="transcribe",
                                kind="transient").model_dump()},
         status={"state": "failed"},
     )  # fmt: skip
-    real = repo.get_session
+    real = data_docs.get_session
     calls = {"n": 0}
 
-    def stale_first(uid, s):
-        doc = real(uid, s)
+    def stale_first(db, uid, s):
+        doc = real(db, uid, s)
         calls["n"] += 1
         if calls["n"] == 1:
             doc = doc.model_copy(update={"retry_count": 0})  # a stale snapshot
         return doc
 
-    monkeypatch.setattr(repo, "get_session", stale_first)
+    monkeypatch.setattr(data_docs, "get_session", stale_first)
     r = await api.post(f"/v1/sessions/{sid}/retry", headers=alice_headers())
     assert r.status_code == 202, r.text
     assert sent and sent[0].retry == 3 and task_name(sent[0]).endswith("-r3")
@@ -247,7 +249,7 @@ async def test_sweep_does_not_starve_behind_a_session_that_keeps_failing_deletio
 ):
     old = T0 - timedelta(days=1)
     for n in range(3):
-        repo.create_session(
+        data_docs.create_session(repo,
             UID, f"s{n}",
             SessionDoc(uid=UID, state="deleting", created_at=old, updated_at=old,
                        stage_started_at=old + timedelta(seconds=n)),
@@ -268,7 +270,7 @@ async def test_sweep_does_not_starve_behind_a_session_that_keeps_failing_deletio
             run_sweep(repo, blobs, settings, T0, batch=1)
     finally:
         sweep.delete_session_data = real
-    remaining = {s.id for s in repo.list_sessions_stuck("deleting", T0, 10)}
+    remaining = {s.id for s in sessions_sweep_scan.list_sessions_stuck(repo, "deleting", T0, 10)}
     assert "s1" not in remaining, remaining
     assert deps.LAST_USED_EVERY  # keep the import used
     assert ReportDoc

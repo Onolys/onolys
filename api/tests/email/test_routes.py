@@ -20,8 +20,8 @@ from onolys_api.errors import AdapterError
 pytestmark = pytest.mark.integration
 
 @pytest.fixture
-def env(blobs, auth_emulator, *, repo_factory):
-    return Env(blobs, auth_emulator, repo_factory=repo_factory)
+def env(blobs, auth_emulator, *, db_factory):
+    return Env(blobs, auth_emulator, db_factory=db_factory)
 
 
 async def test_verify_sends_to_account_address_with_configured_host(env):
@@ -47,8 +47,8 @@ async def test_reset_sends_reset_mode(env):
     assert m["to"] == env.email and f"{BASE}/auth/action?mode=resetPassword" in m["text"]
 
 
-async def test_reset_identical_for_known_repeated_unknown_disabled_and_errors(blobs, auth_emulator, *, repo_factory):
-    env = Env(blobs, auth_emulator, repo_factory=repo_factory)
+async def test_reset_identical_for_known_repeated_unknown_disabled_and_errors(blobs, auth_emulator, *, db_factory):
+    env = Env(blobs, auth_emulator, db_factory=db_factory)
     async with env.client() as c:
         known = await c.post(RESET, json={"email": env.email})
         repeated = await c.post(RESET, json={"email": env.email})
@@ -60,20 +60,20 @@ async def test_reset_identical_for_known_repeated_unknown_disabled_and_errors(bl
 
     links = auth_emulator.links
     links.password_reset = Mock(side_effect=AdapterError("auth_links_failed"))
-    env2 = Env(blobs, auth_emulator, links=links, repo_factory=repo_factory)
+    env2 = Env(blobs, auth_emulator, links=links, db_factory=db_factory)
     async with env2.client() as c:
         r = await c.post(RESET, json={"email": env.email})
     assert (r.status_code, r.text) == (202, "{}") and env2.sender.messages == []
 
 
-async def test_reset_send_failure_after_202_is_only_logged(blobs, caplog, auth_emulator, *, repo_factory):
+async def test_reset_send_failure_after_202_is_only_logged(blobs, caplog, auth_emulator, *, db_factory):
     class Down(RecordingSender):
         def send(self, *a, **k):
             e = AdapterError("email_send_failed")
             e.provider_status = 500
             raise e
 
-    env = Env(blobs, auth_emulator, sender=Down(), repo_factory=repo_factory)
+    env = Env(blobs, auth_emulator, sender=Down(), db_factory=db_factory)
     with caplog.at_level(logging.INFO):
         async with env.client() as c:
             r = await c.post(RESET, json={"email": env.email})
@@ -96,8 +96,8 @@ async def test_verify_auth_matrix_and_already_verified(env):
     assert len(env.sender.messages) == 1
 
 
-async def test_verify_repeated_within_minute_sends_and_send_failure_503(blobs, auth_emulator, *, repo_factory):
-    env = Env(blobs, auth_emulator, repo_factory=repo_factory)
+async def test_verify_repeated_within_minute_sends_and_send_failure_503(blobs, auth_emulator, *, db_factory):
+    env = Env(blobs, auth_emulator, db_factory=db_factory)
     async with env.client() as c:
         h = env.bearer()
         assert (await c.post(VERIFY, json={}, headers=h)).status_code == 202
@@ -109,7 +109,7 @@ async def test_verify_repeated_within_minute_sends_and_send_failure_503(blobs, a
         def send(self, *a):
             raise AdapterError("email_send_failed")
 
-    env2 = Env(blobs, auth_emulator, sender=Down(), repo_factory=repo_factory)
+    env2 = Env(blobs, auth_emulator, sender=Down(), db_factory=db_factory)
     async with env2.client() as c:
         r = await c.post(VERIFY, json={}, headers=env.bearer())
     assert r.status_code == 503
@@ -118,8 +118,8 @@ async def test_verify_repeated_within_minute_sends_and_send_failure_503(blobs, a
     ]
 
 
-async def test_logs_never_contain_email_link_or_code(blobs, caplog, auth_emulator, *, repo_factory):
-    env = Env(blobs, auth_emulator, repo_factory=repo_factory)
+async def test_logs_never_contain_email_link_or_code(blobs, caplog, auth_emulator, *, db_factory):
+    env = Env(blobs, auth_emulator, db_factory=db_factory)
     with caplog.at_level(logging.DEBUG):
         async with env.client() as c:
             await c.post(VERIFY, json={}, headers=env.bearer())
@@ -141,14 +141,14 @@ async def test_logs_never_contain_email_link_or_code(blobs, caplog, auth_emulato
     assert reset_lines and all("uid_hash" not in d for d in reset_lines)
 
 
-async def test_app_serves_without_resend_key_and_verify_503(blobs, auth_emulator, *, repo_factory):
+async def test_app_serves_without_resend_key_and_verify_503(blobs, auth_emulator, *, db_factory):
     settings = Settings(
         env="staging", service_mode="api", auth_project=auth_emulator.project,
         app_base_url=BASE, uid_hmac_key="k", adapters="real", resend_api_key="",
     )  # fmt: skip
     app = create_app(
         settings,
-        repo=repo_factory(blobs),
+        db=db_factory(blobs),
         blobs=blobs,
         auth_links=auth_emulator.links,
     )
@@ -176,22 +176,22 @@ async def test_already_verified_sends_nothing_until_account_becomes_unverified(e
 
 
 @pytest.mark.parametrize("mode", ["worker", "voice"])
-async def test_worker_and_voice_start_without_app_base_url(blobs, mode, auth_emulator, *, repo_factory):
+async def test_worker_and_voice_start_without_app_base_url(blobs, mode, auth_emulator, *, db_factory):
     settings = settings_from_env({"ENV": "staging", "SERVICE_MODE": mode, "UID_HMAC_KEY": "k",
                                   "ADAPTERS": "stub", "AUTH_PROJECT": auth_emulator.project,
                                   "WORKER_URL": "https://w.run.app", "TASKS_SA": "t@p.iam"})  # fmt: skip
-    app = create_app(settings, repo=repo_factory(blobs), blobs=blobs)  # fmt: skip
+    app = create_app(settings, db=db_factory(blobs), blobs=blobs)  # fmt: skip
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app, raise_app_exceptions=False), base_url="http://t"
     ) as c:
         assert (await c.get("/v1/healthz")).status_code == 200
 
 
-async def test_api_starts_without_app_base_url_verify_503_reset_logged(blobs, caplog, auth_emulator, *, repo_factory):
+async def test_api_starts_without_app_base_url_verify_503_reset_logged(blobs, caplog, auth_emulator, *, db_factory):
     settings = settings_from_env({"ENV": "staging", "SERVICE_MODE": "api", "UID_HMAC_KEY": "k",
                                   "ADAPTERS": "stub", "AUTH_PROJECT": auth_emulator.project})  # fmt: skip
     sender = RecordingSender()
-    app = create_app(settings, repo=repo_factory(blobs), blobs=blobs,
+    app = create_app(settings, db=db_factory(blobs), blobs=blobs,
                      auth_links=auth_emulator.links, email_sender=sender)  # fmt: skip
     with caplog.at_level(logging.INFO):
         async with httpx.AsyncClient(

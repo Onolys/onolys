@@ -254,8 +254,8 @@ def session_language(session_language: str, transcript_language: str | None) -> 
 
 
 def store_transcript(
-    repo, blobs, uid: str, sid: str, session: SessionDoc, transcript: Transcript,
-    clinician: str | None, *, transition_plan: Callable,
+    db, blobs, uid: str, sid: str, session: SessionDoc, transcript: Transcript,
+    clinician: str | None, *, transition_plan: Callable, transition_session: Callable,
 ) -> None:  # fmt: skip
     """Synchronous storage/Firestore sequence; call from a worker thread when on the event loop."""
     # ONE transaction: the `created` check, the transcript doc and the move to
@@ -268,7 +268,7 @@ def store_transcript(
     language = session_language(session.language, transcript.language)
     tdoc = TranscriptDoc.build(transcript, pointer, language)
     try:
-        repo.transition_session(
+        transition_session(db,
             uid, sid,
             transition_plan(
                 to="awaiting_input", step=None, only_from=("created",),

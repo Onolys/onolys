@@ -1,4 +1,4 @@
-"""Storage seam factory: which Repo/BlobStore a Settings + env combination builds."""
+"""Storage seam factory: which Db/BlobStore a Settings + env combination builds."""
 
 from unittest.mock import MagicMock
 
@@ -69,7 +69,7 @@ def test_local_env_with_bucket_configured_uses_gcs_without_signer(monkeypatch):
      ("staging", None), ("prod", "127.0.0.1:1")],
 )
 def test_repo_is_firestore_with_emulator_or_cloud_env(monkeypatch, env, emulator):
-    import onolys_api.repo.firestore as fs
+    import onolys_api.data.store as fs
 
     if emulator:
         monkeypatch.setenv("FIRESTORE_EMULATOR_HOST", emulator)
@@ -83,7 +83,7 @@ def test_repo_is_firestore_with_emulator_or_cloud_env(monkeypatch, env, emulator
     monkeypatch.setattr(fs, "make_firestore_client", fake_make)
     blobs = LocalBlobStore()
     settings = Settings(env=env, gcp_project="p")
-    repo = factory.build_repo(settings, blobs)
-    assert isinstance(repo, fs.FirestoreRepo)
-    assert repo._client is client and repo._blobs is blobs
+    repo = factory.build_db(settings, blobs)
+    assert isinstance(repo, fs.Db)
+    assert repo.client is client and repo.blobs is blobs
     assert seen["settings"] is settings

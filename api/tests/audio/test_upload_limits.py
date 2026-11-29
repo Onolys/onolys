@@ -35,10 +35,10 @@ def alice_headers():
 
 
 @pytest.fixture
-async def ctx(tmp_path, *, repo_factory):
+async def ctx(tmp_path, *, db_factory):
     settings = Settings(env="test", service_mode="combined")
     app = create_app(
-        settings, repo=repo_factory(LocalBlobStore(tmp_path / "b")), blobs=LocalBlobStore(tmp_path / "b2")
+        settings, db=db_factory(LocalBlobStore(tmp_path / "b")), blobs=LocalBlobStore(tmp_path / "b2")
     )
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app, raise_app_exceptions=False), base_url="http://t"

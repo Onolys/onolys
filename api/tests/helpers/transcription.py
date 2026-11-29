@@ -5,6 +5,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from onolys_api.config import Settings
+from onolys_api.data import docs as data_docs
 from onolys_api.data.models import (
     RecordingDoc,
     SessionDoc,
@@ -72,9 +73,9 @@ def words(counts: dict[str, int]) -> list[Word]:
 
 
 class Env:
-    def __init__(self, blobs, stt, title=None, *, repo_factory, settings=None, advance_hook=None) -> None:
+    def __init__(self, blobs, stt, title=None, *, db_factory, settings=None, advance_hook=None) -> None:
         self.clock = Clock()
-        self.repo = repo_factory(blobs)
+        self.db = db_factory(blobs)
         self.blobs = blobs
         self.queue = RecQueue()
         self.stt = stt
@@ -82,7 +83,7 @@ class Env:
 
         configured = settings or Settings(env="test", adapters="stub")
         self.runner = TaskRunner(
-            self.repo,
+            self.db,
             self.queue,
             self.clock,
             handlers={
@@ -109,13 +110,13 @@ class Env:
             advance=advance,
         )
 
-        self.repo.create_session(
+        data_docs.create_session(self.db,
             UID, SID,
             SessionDoc(uid=UID, state="transcribing", step="transcribe", title=title,
                        stt=SttInfo(provider="p", model="m", language="en")),
             SessionStatusDoc(uid=UID, state="transcribing", step="transcribe", progress=20),
         )  # fmt: skip
-        self.repo.add_recording(
+        data_docs.add_recording(self.db,
             UID, SID, "original", RecordingDoc(gcs_uri="gs://b/x", duration_ms=600_000)
         )
 
@@ -140,7 +141,7 @@ class Env:
 
     @property
     def session(self):
-        return self.repo.get_session(UID, SID)
+        return data_docs.get_session(self.db, UID, SID)
 
 
 def fixture_stt(blobs, counts, **kw) -> FixtureStt:
@@ -149,13 +150,13 @@ def fixture_stt(blobs, counts, **kw) -> FixtureStt:
 
 
 @pytest.fixture
-def make_env(blobs, *, repo_factory):
+def make_env(blobs, *, db_factory):
     def make(counts=None, stt=None, title=None, advance_hook=None) -> Env:
         return Env(
             blobs,
             stt or fixture_stt(blobs, {"A": 60, "B": 60} if counts is None else counts),
             title,
-            repo_factory=repo_factory,
+            db_factory=db_factory,
             advance_hook=advance_hook,
         )
 

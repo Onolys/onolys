@@ -12,7 +12,9 @@ from helpers.firestore import session_paths
 
 from onolys_api.audio.ffmpeg import ProbeResult
 from onolys_api.audio.rules import MAX_UPLOAD_BYTES
-from onolys_api.repo.base import NotFoundError
+from onolys_api.data import docs as data_docs
+from onolys_api.data.store import NotFoundError
+from onolys_api.sessions import deletion as sessions_deletion
 from onolys_api.sessions.deletion import delete_session_data
 from onolys_api.tasks.errors import PermanentError
 from onolys_api.tasks.handlers import HandlerSpec
@@ -23,8 +25,8 @@ INFRA = Path(__file__).resolve().parents[3] / "infra/modules/environment/main.tf
 
 
 @pytest.fixture
-def repo(blobs, *, repo_factory):
-    return repo_factory(blobs)
+def repo(blobs, *, db_factory):
+    return db_factory(blobs)
 
 
 # (case id, bytes, tools, size override, expected code)
@@ -41,15 +43,15 @@ CASES = {
 
 def assert_discarded(repo, blobs, sid, code):
     with pytest.raises(NotFoundError):
-        repo.get_session("alice", sid)
+        data_docs.get_session(repo, "alice", sid)
     assert session_paths(repo, sid) == [f"session_status/{sid}"]  # no session doc, no subcollections
     assert blobs.list_keys(f"uploads/alice/{sid}/") == []
     assert blobs.list_keys(f"alice/{sid}/") == []
-    st = repo.get_status("alice", sid)
+    st = data_docs.get_status(repo, "alice", sid)
     assert (st.state, st.error_code) == ("upload_failed", code)
     left = (st.expire_at - st.updated_at).total_seconds()
     assert abs(left - timedelta(days=7).total_seconds()) < 5
-    stored = repo._client.document(f"session_status/{sid}").get().to_dict()  # no user data, no progress, no step
+    stored = repo.client.document(f"session_status/{sid}").get().to_dict()  # no user data, no progress, no step
     assert {k for k, v in stored.items() if v not in (None, 0, False)} == {
         "uid", "state", "error_code", "updated_at", "expire_at",
     }  # fmt: skip
@@ -60,13 +62,13 @@ async def test_file_check_failure_discards_session_and_keeps_only_a_stub(
     settings, repo, blobs, name
 ):
     data, tools, size, code = CASES[name]
-    before = repo.get_usage("alice", "2026-01-01")
+    before = data_docs.get_usage(repo, "alice", "2026-01-01")
     if code == "audio_too_large":  # the staged object is over the limit (never uploaded for real)
         real_size = blobs.size
         blobs.size = lambda k: MAX_UPLOAD_BYTES + 1 if k.startswith("uploads/") else real_size(k)  # type: ignore[method-assign]
     app, sid = await run_validate(settings, repo, blobs, data, tools, size=size)
     assert_discarded(repo, blobs, sid, code)
-    assert repo.get_usage("alice", "2026-01-01") == before  # nothing counted
+    assert data_docs.get_usage(repo, "alice", "2026-01-01") == before  # nothing counted
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c:
         assert (await c.get(f"/v1/sessions/{sid}", headers=alice_headers())).status_code == 404
         listed = (await c.get("/v1/sessions", headers=alice_headers())).json()
@@ -79,9 +81,9 @@ async def test_file_check_failure_discards_session_and_keeps_only_a_stub(
 async def test_discard_removes_recordings_and_runs_too(repo):
     from onolys_api.data.models import RecordingDoc, RunDoc, SessionDoc, SessionStatusDoc
 
-    repo.create_session("alice", "s1", SessionDoc(uid="alice"), SessionStatusDoc(uid="alice"))
-    repo.add_recording("alice", "s1", "original", RecordingDoc(gcs_uri="gs://b/x"))
-    repo.create_run(
+    data_docs.create_session(repo, "alice", "s1", SessionDoc(uid="alice"), SessionStatusDoc(uid="alice"))
+    data_docs.add_recording(repo, "alice", "s1", "original", RecordingDoc(gcs_uri="gs://b/x"))
+    data_docs.create_run(repo,
         "alice",
         "s1",
         "r1",
@@ -95,10 +97,10 @@ async def test_discard_removes_recordings_and_runs_too(repo):
             run_id="r1",
         ),
     )
-    repo.discard_failed_upload("alice", "s1", "audio_unreadable")
+    sessions_deletion.discard_failed_upload(repo, "alice", "s1", "audio_unreadable")
     assert session_paths(repo, "s1") == ["session_status/s1"]
     with pytest.raises(NotFoundError):
-        repo.discard_failed_upload("alice", "s1", "audio_unreadable") or repo.get_session(
+        sessions_deletion.discard_failed_upload(repo, "alice", "s1", "audio_unreadable") or data_docs.get_session(repo,
             "alice", "s1"
         )
 
@@ -108,7 +110,7 @@ async def test_validated_upload_that_fails_transcription_keeps_everything(settin
 
     from onolys_api.app import create_app
 
-    app = create_app(settings, repo=repo, blobs=blobs, audio_tools=StubTools(probe=OK))
+    app = create_app(settings, db=repo, blobs=blobs, audio_tools=StubTools(probe=OK))
 
     def boom(ctx):
         raise PermanentError("transcription_failed")
@@ -129,11 +131,11 @@ async def test_validated_upload_that_fails_transcription_keeps_everything(settin
         blobs.put_bytes(f"uploads/alice/{sid}/{up['upload_id']}", tiny_wav())
         await c.post(f"/v1/sessions/{sid}/audio/complete", headers=alice_headers())
     app.state.queue.drain()
-    s = repo.get_session("alice", sid)
+    s = data_docs.get_session(repo, "alice", sid)
     assert (s.state, s.error.code, s.error.step) == ("failed", "transcription_failed", "transcribe")
     assert blobs.exists(f"alice/{sid}/audio/original.wav")
     assert blobs.exists(f"alice/{sid}/audio/canonical.flac")
-    assert len(repo.list_recordings("alice", sid)) == 1
+    assert len(data_docs.list_recordings(repo, "alice", sid)) == 1
     # only the successful-validation staging cleanup ran: no purge of audio after the failure
     assert all(p.startswith("uploads/") for p in calls), calls
 
@@ -141,21 +143,21 @@ async def test_validated_upload_that_fails_transcription_keeps_everything(settin
 async def test_transient_validate_error_keeps_data(settings, repo, blobs):
     """A non-file-check failure of validate (internal) deletes nothing and is a normal failure."""
     app, sid = await run_validate(settings, repo, blobs, tiny_wav(), StubTools(probe=OK))
-    repo.update_session("alice", sid, {"steps.validate.status": "pending", "state": "validating"})
+    data_docs.update_session(repo, "alice", sid, {"steps.validate.status": "pending", "state": "validating"})
 
     def fn(ctx):
         raise PermanentError("internal_error")
 
     app.state.runner.handlers["validate"] = HandlerSpec(fn, step="validate")
     app.state.runner.handle(TaskPayload(kind="validate", uid="alice", sid=sid))
-    assert repo.get_session("alice", sid).state == "failed"
+    assert data_docs.get_session(repo, "alice", sid).state == "failed"
     assert blobs.exists(f"alice/{sid}/audio/original.wav")
 
 
 async def test_successful_validation_still_removes_staged_object(settings, repo, blobs):
     _, sid = await run_validate(settings, repo, blobs, tiny_wav(), StubTools(probe=OK))
     assert blobs.list_keys(f"uploads/alice/{sid}/") == []
-    assert repo.get_session("alice", sid).state == "transcribing"
+    assert data_docs.get_session(repo, "alice", sid).state == "transcribing"
 
 
 async def test_delete_still_sweeps_everything(settings, repo, blobs):

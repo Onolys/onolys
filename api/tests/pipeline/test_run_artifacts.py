@@ -17,6 +17,7 @@ from miti_fixtures import TRANSCRIPT, patch_engine
 
 from onolys_api.app import create_app
 from onolys_api.constants import TRANSCRIPT_ID
+from onolys_api.data import docs as data_docs
 from onolys_api.factory import Adapters
 from onolys_api.pipeline.engine import RealEvaluation
 from onolys_api.transcription.providers import FixtureStt
@@ -33,7 +34,7 @@ def fixture_engine(monkeypatch):
 
 class Env:
     def __init__(self, app, client, repo, blobs):
-        self.app, self.c, self.repo, self.blobs = app, client, repo, blobs
+        self.app, self.c, self.db, self.blobs = app, client, repo, blobs
         self.uid = f"u{uuid.uuid4().hex[:10]}"
         self.h = {"Authorization": "Bearer " + emulator_token(self.uid)}
 
@@ -57,7 +58,7 @@ class Env:
         await self.c.post(f"/v1/sessions/{sid}/audio/complete", headers=self.h)
         self.app.state.queue.drain()
         # Install the fixture before acceptance freezes transcript and speaker inputs.
-        self.repo.put_transcript(self.uid, sid, TRANSCRIPT_ID, TRANSCRIPT)
+        data_docs.put_transcript(self.db, self.uid, sid, TRANSCRIPT_ID, TRANSCRIPT)
         await self.c.post(
             f"/v1/sessions/{sid}/speakers/confirm", json={"clinician_speaker": "A"}, headers=self.h
         )
@@ -67,7 +68,7 @@ class Env:
             )
             assert r.status_code in (200, 202), r.text
         else:  # awaiting input: start the run without a rating (the session still has a goal)
-            self.repo.update_session(self.uid, sid, {"change_goal": "Reduce evening drinking"})
+            data_docs.update_session(self.db, self.uid, sid, {"change_goal": "Reduce evening drinking"})
             r = await self.c.post(f"/v1/sessions/{sid}/runs", json={}, headers=self.h)
             assert r.status_code == 202, r.text
         self.app.state.queue.drain()
@@ -75,17 +76,17 @@ class Env:
 
 
 @pytest.fixture
-async def env(settings, blobs, tmp_path, *, repo_factory):
+async def env(settings, blobs, tmp_path, *, db_factory):
     routes = tmp_path / "routes.yaml"
     routes.write_text(ROUTES)
     (tmp_path / "stt_providers.yaml").write_text(
         "providers:\n  base: {provider: p1, model: m1}\ndefault: base\nby_language: {}\n"
     )
-    repo = repo_factory(blobs)
+    repo = db_factory(blobs)
     real = RealEvaluation()  # real LiteLLM client from the preset (no call is made: seams)
     app = create_app(
         settings.model_copy(update={'routes_file': str(routes)}),
-        repo=repo,
+        db=repo,
         blobs=blobs,
         audio_tools=StubTools(),
         adapters=Adapters(stt=FixtureStt(), evaluation=real),
@@ -96,8 +97,8 @@ async def env(settings, blobs, tmp_path, *, repo_factory):
 
 async def test_submitted_card_run_leaves_artifacts_run_info_and_header(env):
     sid = await env.run(CARD)
-    assert env.repo.get_session(env.uid, sid).state == "report_ready"
-    (run,) = env.repo.list_runs(env.uid, sid)
+    assert data_docs.get_session(env.db, env.uid, sid).state == "report_ready"
+    (run,) = data_docs.list_runs(env.db, env.uid, sid)
     assert run.status == "done"
     for name in FILES:
         assert env.blobs.exists(f"{env.uid}/{sid}/runs/{run.run_id}/{name}.json"), name
@@ -117,13 +118,13 @@ async def test_submitted_card_run_leaves_artifacts_run_info_and_header(env):
     assert r.status_code == 200
     header = r.json()["report"]["header"]
     assert header["code_version"] == "abc123" and header["preset"] == "default"
-    assert header["stt"] == env.repo.get_session(env.uid, sid).stt.run.model_dump()
+    assert header["stt"] == data_docs.get_session(env.db, env.uid, sid).stt.run.model_dump()
     assert r.json()["report"]["run_info"] == {k: ri[k] for k in ("evaluation", "miti")}
 
 
 async def test_no_rating_run_leaves_the_same_artifacts(env):
     sid = await env.run(None)
-    (run,) = env.repo.list_runs(env.uid, sid)
+    (run,) = data_docs.list_runs(env.db, env.uid, sid)
     assert run.status == "done"
     base = f"{env.uid}/{sid}/runs/{run.run_id}"
     assert env.blobs.exists(f"{base}/code.json") and env.blobs.exists(f"{base}/tips.json")

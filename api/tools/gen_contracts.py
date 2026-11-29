@@ -15,7 +15,7 @@ from pydantic import BaseModel
 from onolys_api.app import create_app
 from onolys_api.config import Settings
 from onolys_api.data.local_blobs import LocalBlobStore
-from onolys_api.repo.firestore import FirestoreRepo
+from onolys_api.data.store import Db
 from onolys_api.routes.audio import AudioUploadRequest, AudioUploadResponse
 from onolys_api.routes.rating import RatingRequest, RatingSaved, RatingView
 from onolys_api.routes.runs import ReportList, ReportView, RunList, RunRequest, RunStarted, RunView
@@ -75,7 +75,7 @@ def render() -> str:
     try:
         app = create_app(
             Settings(env="test", service_mode="combined", auth_project="demo-onolys"),
-            repo=FirestoreRepo(client, blobs),
+            db=Db(client, blobs),
             blobs=blobs,
         )
         return json.dumps(app.openapi(), indent=2, sort_keys=True, ensure_ascii=False) + "\n"

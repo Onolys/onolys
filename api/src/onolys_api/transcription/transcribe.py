@@ -13,7 +13,7 @@ Tasks retries the same poll; terminal `transcription_failed` on the last attempt
 still stops is failed lazily on read (`sessions/sweep.py`).
 
 A finished transcript is checked (`no_speech`, `speakers_not_separated`), stored (pointer when
-over 500 KB, by the repo), and the session moves to `awaiting_input` with `transcript_ready`.
+over 500 KB, by the db), and the session moves to `awaiting_input` with `transcript_ready`.
 Logs carry codes and ids only, never transcript text.
 """
 
@@ -33,9 +33,10 @@ from onolys_api.constants import STT_MIN_SECOND_SPEAKER_SHARE as MIN_SECOND_SPEA
 from onolys_api.constants import STT_POLL_INTERVAL_S as POLL_INTERVAL_S
 from onolys_api.constants import STT_TIME_LIMIT_S as STT_TIME_LIMIT_S
 from onolys_api.constants import TRANSCRIPT_MIN_WORDS as MIN_WORDS
+from onolys_api.data import docs as data_docs
 from onolys_api.data.blobs import BlobStore
+from onolys_api.data.store import Db
 from onolys_api.errors import AdapterError
-from onolys_api.repo.base import Repo
 from onolys_api.tasks.errors import RETRYABLE_CODES, Cancelled, PermanentError, RetryableError
 from onolys_api.tasks.handlers import Handler
 from onolys_api.tasks.queue import TaskPayload, TaskQueue
@@ -45,7 +46,7 @@ from onolys_api.transcription.providers import stub_hint
 
 STEP = "transcribe"
 
-FirstRunHook = Callable[[Repo, TaskQueue, str, str], None]
+FirstRunHook = Callable[[Db, TaskQueue, str, str], None]
 
 
 def _run(coro) -> Any:
@@ -142,14 +143,14 @@ def make_transcribe_handler(
 
     def transcribe(ctx: TaskContext) -> None:
         uid, sid = ctx.uid, ctx.sid
-        session = ctx.repo.get_session(uid, sid)
+        session = data_docs.get_session(ctx.db, uid, sid)
         if session.state == "cancelled":
             raise Cancelled()
         if session.state != "transcribing":
             return
         rec = session.steps.get(STEP)
         if rec is None or rec.stt_operation is None:
-            recs = ctx.repo.list_recordings(uid, sid)
+            recs = data_docs.list_recordings(ctx.db, uid, sid)
             if not recs or session.stt is None:
                 raise PermanentError("internal_error")
             audio = canonical_audio_ref(blobs, uid, sid, recs[0])
@@ -165,11 +166,11 @@ def make_transcribe_handler(
                 handle = _run(stt.start(audio, params))
             except AdapterError as e:
                 raise _provider_error(e, ctx) from None
-            ensure_active(ctx.repo, blobs, uid, sid)  # cancelled meanwhile: ignore the operation
+            ensure_active(ctx.db, blobs, uid, sid)  # cancelled meanwhile: ignore the operation
             started = ctx.clock()
             ms = recs[0].duration_ms
             limit = stt_cap_s(None if ms is None else ms / 1000, settings)
-            ctx.repo.update_session(
+            data_docs.update_session(ctx.db,
                 uid, sid,
                 {f"steps.{STEP}.stt_operation": handle, f"steps.{STEP}.stt_started": started,
                  f"steps.{STEP}.stt_limit_s": limit},
@@ -179,7 +180,7 @@ def make_transcribe_handler(
                 stt_operation=operation_name(handle), stt_started=started.isoformat(),
             )  # fmt: skip
         # release the claim: a redelivery resumes polling instead of waiting out the lease
-        ctx.repo.update_session(uid, sid, {f"steps.{STEP}.status": "pending"})
+        data_docs.update_session(ctx.db, uid, sid, {f"steps.{STEP}.status": "pending"})
         ctx.enqueue(_poll_payload(ctx, 1), POLL_INTERVAL_S)  # deduped by name on a resume
 
     return transcribe
@@ -199,7 +200,7 @@ def make_poll_handler(
     and the first-run gate bound to its settings (cap, code version)."""
 
     def finish(ctx: TaskContext) -> None:
-        ctx.repo.update_session(
+        data_docs.update_session(ctx.db,
             ctx.uid, ctx.sid,
             {f"steps.{STEP}.status": "done", f"steps.{STEP}.ended": ctx.clock(),
              f"steps.{STEP}.error": None},
@@ -207,7 +208,7 @@ def make_poll_handler(
 
     def poll(ctx: TaskContext) -> None:
         uid, sid = ctx.uid, ctx.sid
-        session = ctx.repo.get_session(uid, sid)
+        session = data_docs.get_session(ctx.db, uid, sid)
         if session.state == "cancelled":
             raise Cancelled()
         rec = session.steps.get(STEP)
@@ -215,7 +216,7 @@ def make_poll_handler(
             return
         if session.state == "awaiting_input":  # advanced earlier, crashed before the rest
             finish(ctx)
-            first_run_hook(ctx.repo, ctx.queue, uid, sid)
+            first_run_hook(ctx.db, ctx.queue, uid, sid)
             return
         if session.state != "transcribing":
             return
@@ -248,15 +249,15 @@ def make_poll_handler(
             return
 
         transcript = completion.transcript
-        ctx.repo.update_session(uid, sid, {"stt.run": completion.run.model_dump()})
+        data_docs.update_session(ctx.db, uid, sid, {"stt.run": completion.run.model_dump()})
         code = check_transcript(transcript)
         if code is not None:
             raise PermanentError(code)
-        ensure_active(ctx.repo, blobs, uid, sid)  # cancelled meanwhile: discard the result
-        ctx.repo.put_transcript(uid, sid, TRANSCRIPT_ID, transcript)
-        advance(ctx.repo, uid, sid, to="awaiting_input", step=None,
+        ensure_active(ctx.db, blobs, uid, sid)  # cancelled meanwhile: discard the result
+        data_docs.put_transcript(ctx.db, uid, sid, TRANSCRIPT_ID, transcript)
+        advance(ctx.db, uid, sid, to="awaiting_input", step=None,
                 flags={"transcript_ready": True})  # fmt: skip
         finish(ctx)
-        first_run_hook(ctx.repo, ctx.queue, uid, sid)
+        first_run_hook(ctx.db, ctx.queue, uid, sid)
 
     return poll

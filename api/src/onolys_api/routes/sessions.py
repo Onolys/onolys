@@ -149,7 +149,7 @@ def create_session(
     ] = None,
 ) -> CreateSessionResponse:
     result, replayed = session_creation.create_session(
-        request.app.state.repo, request.app.state.presets, request.app.state.scenarios,
+        request.app.state.db, request.app.state.presets, request.app.state.scenarios,
         user.uid, body, client_info(request, body.client), datetime.now(UTC), idempotency_key,
     )
     if replayed:
@@ -176,7 +176,7 @@ def list_sessions(
     cursor: Annotated[str | None, Query(max_length=512)] = None,
 ) -> SessionList:
     page = session_lifecycle.list_sessions(
-        request.app.state.repo, user.uid, request.app.state.settings,
+        request.app.state.db, user.uid, request.app.state.settings,
         request.app.state.clock, limit, cursor,
     )
     items = [
@@ -207,7 +207,7 @@ def list_sessions(
 )
 def get_session(id: ResourceId, request: Request, user: User) -> SessionDetail:
     s, st = session_lifecycle.get_session(
-        request.app.state.repo, user.uid, id, request.app.state.settings, request.app.state.clock,
+        request.app.state.db, user.uid, id, request.app.state.settings, request.app.state.clock,
     )
     base = f"/v1/sessions/{id}"
     links = {"self": base}
@@ -274,7 +274,7 @@ class RetryStarted(BaseModel):
 )
 def retry_session(id: ResourceId, request: Request, user: User) -> RetryStarted:
     status, run_id = pipeline_start.retry_session(
-        request.app.state.repo, request.app.state.blobs, getattr(request.app.state, "queue", None),
+        request.app.state.db, request.app.state.db.blobs, getattr(request.app.state, "queue", None),
         request.app.state.settings, request.app.state.presets, user.uid, id,
         getattr(request.state, "request_id", None),
     )
@@ -301,7 +301,7 @@ class CancelResult(BaseModel):
 )
 def cancel_session(id: ResourceId, request: Request, user: User) -> CancelResult:
     counted = session_lifecycle.request_cancel(
-        request.app.state.repo, user.uid, id, request.app.state.settings, request.app.state.clock,
+        request.app.state.db, user.uid, id, request.app.state.settings, request.app.state.clock,
     )
     return CancelResult(counted=counted)
 
@@ -321,7 +321,7 @@ def cancel_session(id: ResourceId, request: Request, user: User) -> CancelResult
 )
 def delete_session(id: ResourceId, request: Request, user: User) -> Response:
     request_delete(
-        request.app.state.repo, request.app.state.blobs, user.uid, id,
+        request.app.state.db, request.app.state.db.blobs, user.uid, id,
         getattr(request.app.state, "queue", None), request.app.state.clock,
         getattr(request.state, "request_id", None),
     )

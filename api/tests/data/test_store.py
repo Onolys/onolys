@@ -4,8 +4,7 @@ import pytest
 from google.api_core.exceptions import Aborted
 from google.cloud.firestore_v1.transaction import Transaction
 
-from onolys_api.data.store import in_transaction
-from onolys_api.repo.base import NotFoundError
+from onolys_api.data.store import NotFoundError, in_transaction
 
 
 def test_transaction_commits_and_returns_result(firestore_client):

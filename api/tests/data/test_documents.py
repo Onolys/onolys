@@ -12,7 +12,9 @@ from onolys_api.constants import (
 from onolys_api.data.local_blobs import LocalBlobStore
 from onolys_api.data.models import Doc
 from onolys_api.data.store import (
+    ConflictError,
     Db,
+    NotFoundError,
     create_doc,
     get_doc,
     get_unowned_doc,
@@ -21,7 +23,6 @@ from onolys_api.data.store import (
     set_doc,
     update_doc,
 )
-from onolys_api.repo.base import ConflictError, NotFoundError
 
 
 @pytest.fixture

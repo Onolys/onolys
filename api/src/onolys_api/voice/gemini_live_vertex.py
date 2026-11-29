@@ -140,13 +140,13 @@ class GeminiLiveVertex:
     """`VoiceAdapter` for Gemini Live on Vertex. `client_factory(options)` is for tests."""
 
     def __init__(self, client_factory: Callable[[dict], Any] | None = None):
-        self._client_factory = client_factory or _default_client
+        self.client_factory = client_factory or _default_client
 
     async def open(self, params: VoiceParams) -> GeminiLiveSession:
         config = build_config(params)
         cm = None
         try:
-            client = self._client_factory(params.options)
+            client = self.client_factory(params.options)
             cm = client.aio.live.connect(model=params.model, config=config)
             session = await cm.__aenter__()
         except VoiceProviderError:

@@ -8,12 +8,13 @@ from helpers.transcription import make_env as make_env
 from log_helpers import render
 
 from onolys_api.config import Settings
+from onolys_api.data import docs as data_docs
 from onolys_api.data.models import (
     RecordingDoc,
     transcript_sha256,
 )
 from onolys_api.data.paths import canonical_key
-from onolys_api.repo.base import NotFoundError
+from onolys_api.data.store import NotFoundError
 from onolys_api.transcription import Word
 from onolys_api.transcription import transcribe as tr
 from onolys_api.transcription.providers import FixtureStt, uri_hash
@@ -33,9 +34,9 @@ def test_start_stores_operation_and_enqueues_delayed_poll(make_env):
     assert env.hook_calls == []
 
 
-def test_start_passes_canonical_audio_and_session_params(blobs, *, repo_factory):
+def test_start_passes_canonical_audio_and_session_params(blobs, *, db_factory):
     stt = FixtureStt()
-    env = Env(blobs, stt, title="my title", repo_factory=repo_factory)
+    env = Env(blobs, stt, title="my title", db_factory=db_factory)
     env.start()
     audio, params = stt.started[0]
     assert audio.uri == blobs.uri(canonical_key(UID, SID))
@@ -45,8 +46,8 @@ def test_start_passes_canonical_audio_and_session_params(blobs, *, repo_factory)
     assert params.options == {"stub_hint": "ok"}
 
 
-def test_polls_until_ready_then_awaiting_input(make_env, blobs, *, repo_factory):
-    env = Env(blobs, fixture_stt(blobs, {"A": 60, "B": 60}, polls_before_ready=2), repo_factory=repo_factory)
+def test_polls_until_ready_then_awaiting_input(make_env, blobs, *, db_factory):
+    env = Env(blobs, fixture_stt(blobs, {"A": 60, "B": 60}, polls_before_ready=2), db_factory=db_factory)
     env.start()
     env.run_polls()
     # poll 3 queued poll 4 before it found the transcript; poll 4 then found the step done
@@ -54,14 +55,14 @@ def test_polls_until_ready_then_awaiting_input(make_env, blobs, *, repo_factory)
     s = env.session
     assert (s.state, s.transcript_ready) == ("awaiting_input", True)
     assert s.steps["transcribe"].status == "done" and s.error is None
-    st = env.repo.get_status(UID, SID)
+    st = data_docs.get_status(env.db, UID, SID)
     assert (st.state, st.transcript_ready, st.progress) == ("awaiting_input", True, 40)
-    assert len(env.repo.get_transcript(UID, SID, tr.TRANSCRIPT_ID).transcript.turns) == 2
+    assert len(data_docs.get_transcript(env.db, UID, SID, tr.TRANSCRIPT_ID).transcript.turns) == 2
     assert env.hook_calls == [(UID, SID)]
     assert env.stt.submits == 1
-    stored = env.repo.get_transcript(UID, SID, tr.TRANSCRIPT_ID).transcript
+    stored = data_docs.get_transcript(env.db, UID, SID, tr.TRANSCRIPT_ID).transcript
     assert "stt_run" not in stored.model_dump()
-    doc = env.repo.get_transcript(UID, SID, tr.TRANSCRIPT_ID, resolve=False)
+    doc = data_docs.get_transcript(env.db, UID, SID, tr.TRANSCRIPT_ID, resolve=False)
     assert doc.sha256 == transcript_sha256(stored)
     assert doc.language == (stored.language or s.language)
     assert s.stt.run.provider == "fixture"
@@ -74,7 +75,7 @@ def test_three_speakers_reach_the_gate(make_env):
     env.run_polls()
     s = env.session
     assert s.state == "awaiting_input" and s.transcript_ready
-    turns = env.repo.get_transcript(UID, SID, tr.TRANSCRIPT_ID).transcript.turns
+    turns = data_docs.get_transcript(env.db, UID, SID, tr.TRANSCRIPT_ID).transcript.turns
     assert {t.speaker for t in turns} == {"S1", "S2", "S3"}
     assert env.hook_calls == [(UID, SID)]
 
@@ -83,10 +84,10 @@ def test_large_transcript_is_stored_as_a_pointer(make_env):
     env = make_env({"A": 60_000, "B": 60_000})
     env.start()
     env.run_polls()
-    raw = env.repo.get_transcript(UID, SID, tr.TRANSCRIPT_ID, resolve=False)
+    raw = data_docs.get_transcript(env.db, UID, SID, tr.TRANSCRIPT_ID, resolve=False)
     assert raw.transcript is None and raw.pointer is not None
     assert raw.pointer.size_bytes > 500 * 1024
-    resolved = env.repo.get_transcript(UID, SID, tr.TRANSCRIPT_ID)
+    resolved = data_docs.get_transcript(env.db, UID, SID, tr.TRANSCRIPT_ID)
     assert raw.sha256 == transcript_sha256(resolved.transcript)
     assert raw.language == (resolved.transcript.language or env.session.language)
     assert env.session.state == "awaiting_input"
@@ -120,9 +121,9 @@ def test_start_after_done_is_a_duplicate(make_env):
     assert env.stt.submits == 1 and env.hook_calls == [(UID, SID)]
 
 
-def test_poll_retry_after_provider_error_does_not_resubmit(blobs, *, repo_factory):
+def test_poll_retry_after_provider_error_does_not_resubmit(blobs, *, db_factory):
     stt = FlakyPollStt()
-    env = Env(blobs, stt, repo_factory=repo_factory)
+    env = Env(blobs, stt, db_factory=db_factory)
     env.start()
     p = env.queue.pending.pop(0)
     first = env.runner.handle(p, 0)  # retryable: 503, Cloud Tasks retries the same task
@@ -132,9 +133,9 @@ def test_poll_retry_after_provider_error_does_not_resubmit(blobs, *, repo_factor
     assert env.session.state == "awaiting_input"
 
 
-def test_provider_error_twice_fails_transcription(blobs, *, repo_factory):
+def test_provider_error_twice_fails_transcription(blobs, *, db_factory):
     stt = FlakyPollStt()
-    env = Env(blobs, stt, repo_factory=repo_factory)
+    env = Env(blobs, stt, db_factory=db_factory)
     env.start()
     p = env.queue.pending.pop(0)
     stt.fail_next = True
@@ -157,22 +158,22 @@ def test_duplicate_poll_after_done_is_a_noop(make_env):
 # ---- time limit ----
 
 
-def test_polls_stop_at_the_time_limit(blobs, *, repo_factory):
-    env = Env(blobs, fixture_stt(blobs, {"A": 60, "B": 60}, polls_before_ready=10**6), repo_factory=repo_factory)
+def test_polls_stop_at_the_time_limit(blobs, *, db_factory):
+    env = Env(blobs, fixture_stt(blobs, {"A": 60, "B": 60}, polls_before_ready=10**6), db_factory=db_factory)
     env.start()
     env.run_polls()
     s = env.session
     assert (s.state, s.error.code, s.error.step) == ("failed", "transcription_failed", "transcribe")
     assert s.steps["transcribe"].status == "failed"
-    assert env.repo.get_status(UID, SID).error_code == "transcription_failed"
+    assert data_docs.get_status(env.db, UID, SID).error_code == "transcription_failed"
     polls = [d for d in env.queue.delays if d[0] == "transcribe-poll"]
     assert 70 <= len(polls) <= 90  # about 20 min / 15 s
     assert env.clock.now - T0 <= timedelta(minutes=21)
     assert env.hook_calls == []
 
 
-def test_a_result_at_the_limit_is_still_taken(blobs, *, repo_factory):
-    env = Env(blobs, fixture_stt(blobs, {"A": 60, "B": 60}), repo_factory=repo_factory)
+def test_a_result_at_the_limit_is_still_taken(blobs, *, db_factory):
+    env = Env(blobs, fixture_stt(blobs, {"A": 60, "B": 60}), db_factory=db_factory)
     env.start()
     env.clock.advance(tr.STT_TIME_LIMIT_S + 5)
     env.runner.handle(env.queue.pending.pop(0), 0)
@@ -199,10 +200,10 @@ def test_bad_transcripts_fail_with_code(make_env, counts, code):
     s = env.session
     assert (s.state, s.error.code, s.error.step) == ("failed", code, "transcribe")
     assert not s.transcript_ready and s.steps["transcribe"].status == "failed"
-    assert env.repo.get_status(UID, SID).error_code == code
+    assert data_docs.get_status(env.db, UID, SID).error_code == code
     assert env.hook_calls == []
     with pytest.raises(NotFoundError):  # nothing stored
-        env.repo.get_transcript(UID, SID, tr.TRANSCRIPT_ID)
+        data_docs.get_transcript(env.db, UID, SID, tr.TRANSCRIPT_ID)
 
 
 def test_exactly_fifty_words_and_ten_percent_pass(make_env):
@@ -220,15 +221,15 @@ def test_exactly_fifty_words_and_ten_percent_pass(make_env):
         ("[fail:transcription_failed]", "transcription_failed"),
     ],
 )
-def test_fixture_stt_magic_titles(blobs, marker, code, *, repo_factory):
-    env = Env(blobs, FixtureStt(), title=f"x {marker}", repo_factory=repo_factory)
+def test_fixture_stt_magic_titles(blobs, marker, code, *, db_factory):
+    env = Env(blobs, FixtureStt(), title=f"x {marker}", db_factory=db_factory)
     env.start()
     env.run_polls()
     assert (env.session.state, env.session.error.code) == ("failed", code)
 
 
-def test_fixture_stt_happy_path_reaches_gate(blobs, *, repo_factory):
-    env = Env(blobs, FixtureStt(polls_before_ready=1), repo_factory=repo_factory)
+def test_fixture_stt_happy_path_reaches_gate(blobs, *, db_factory):
+    env = Env(blobs, FixtureStt(polls_before_ready=1), db_factory=db_factory)
     env.start()
     env.run_polls()
     assert env.session.state == "awaiting_input"
@@ -236,14 +237,14 @@ def test_fixture_stt_happy_path_reaches_gate(blobs, *, repo_factory):
 
 def test_start_without_session_stt_fails_internal(make_env):
     env = make_env()
-    env.repo.update_session(UID, SID, {"stt": None})
+    data_docs.update_session(env.db, UID, SID, {"stt": None})
     assert env.start().outcome == "failed"
     assert env.session.error.code == "internal_error"
 
 
 def test_not_transcribing_is_a_noop(make_env):
     env = make_env()
-    env.repo.update_session(UID, SID, {"state": "deleting"})
+    data_docs.update_session(env.db, UID, SID, {"state": "deleting"})
     env.start()
     assert env.stt.submits == 0
 
@@ -251,10 +252,10 @@ def test_not_transcribing_is_a_noop(make_env):
 # ---- app wiring ----
 
 
-def test_app_registers_both_handlers(settings, blobs, *, repo_factory):
+def test_app_registers_both_handlers(settings, blobs, *, db_factory):
     from onolys_api.app import create_app
 
-    app = create_app(settings, repo=repo_factory(blobs), blobs=blobs)
+    app = create_app(settings, db=db_factory(blobs), blobs=blobs)
     assert app.state.runner.has("transcribe") and app.state.runner.has("transcribe-poll")
 
 
@@ -299,10 +300,10 @@ def test_operation_name_unwraps_the_provider_router_handle():
     assert tr.operation_name(None) is None
 
 
-def test_every_poll_logs_number_elapsed_and_operation(blobs, caplog, *, repo_factory):
+def test_every_poll_logs_number_elapsed_and_operation(blobs, caplog, *, db_factory):
     import logging
 
-    env = Env(blobs, fixture_stt(blobs, {"A": 60, "B": 60}, polls_before_ready=2), repo_factory=repo_factory)
+    env = Env(blobs, fixture_stt(blobs, {"A": 60, "B": 60}, polls_before_ready=2), db_factory=db_factory)
     with caplog.at_level(logging.INFO):
         env.start()
         env.run_polls()
@@ -337,8 +338,8 @@ def _transient():
     return gexc.ServiceUnavailable("tasks down")
 
 
-def test_next_poll_enqueue_failure_answers_5xx_then_fails_on_the_last_attempt(blobs, *, repo_factory):
-    env = Env(blobs, fixture_stt(blobs, {"A": 60, "B": 60}, polls_before_ready=10**6), repo_factory=repo_factory)
+def test_next_poll_enqueue_failure_answers_5xx_then_fails_on_the_last_attempt(blobs, *, db_factory):
+    env = Env(blobs, fixture_stt(blobs, {"A": 60, "B": 60}, polls_before_ready=10**6), db_factory=db_factory)
     env.queue = ExplodingQueue(_transient())
     env.runner.queue = env.queue
     env.start()
@@ -352,8 +353,8 @@ def test_next_poll_enqueue_failure_answers_5xx_then_fails_on_the_last_attempt(bl
     assert env.session.error.code == "upstream_unavailable"  # transient STT stays retryable
 
 
-def test_next_poll_enqueue_recovers_on_the_retry(blobs, *, repo_factory):
-    env = Env(blobs, fixture_stt(blobs, {"A": 60, "B": 60}, polls_before_ready=10**6), repo_factory=repo_factory)
+def test_next_poll_enqueue_recovers_on_the_retry(blobs, *, db_factory):
+    env = Env(blobs, fixture_stt(blobs, {"A": 60, "B": 60}, polls_before_ready=10**6), db_factory=db_factory)
     env.queue = ExplodingQueue(_transient())
     env.runner.queue = env.queue
     env.start()
@@ -365,8 +366,8 @@ def test_next_poll_enqueue_recovers_on_the_retry(blobs, *, repo_factory):
     assert [(q.kind, q.n) for q in env.queue.pending] == [("transcribe-poll", 2)]
 
 
-def test_first_poll_enqueue_failure_in_transcribe_is_not_silent(blobs, *, repo_factory):
-    env = Env(blobs, fixture_stt(blobs, {"A": 60, "B": 60}), repo_factory=repo_factory)
+def test_first_poll_enqueue_failure_in_transcribe_is_not_silent(blobs, *, db_factory):
+    env = Env(blobs, fixture_stt(blobs, {"A": 60, "B": 60}), db_factory=db_factory)
     env.queue = ExplodingQueue(_transient())
     env.runner.queue = env.queue
     env.queue.fail = True
@@ -376,10 +377,10 @@ def test_first_poll_enqueue_failure_in_transcribe_is_not_silent(blobs, *, repo_f
     assert env.stt.submits == 1  # the retry resumed, never re-submitted
 
 
-def test_permanent_enqueue_error_fails_instead_of_hanging(blobs, *, repo_factory):
+def test_permanent_enqueue_error_fails_instead_of_hanging(blobs, *, db_factory):
     from google.api_core import exceptions as gexc
 
-    env = Env(blobs, fixture_stt(blobs, {"A": 60, "B": 60}, polls_before_ready=10**6), repo_factory=repo_factory)
+    env = Env(blobs, fixture_stt(blobs, {"A": 60, "B": 60}, polls_before_ready=10**6), db_factory=db_factory)
     env.queue = ExplodingQueue(gexc.PermissionDenied("no"))
     env.runner.queue = env.queue
     env.start()
@@ -389,20 +390,20 @@ def test_permanent_enqueue_error_fails_instead_of_hanging(blobs, *, repo_factory
     assert env.session.state == "failed"
 
 
-def test_next_poll_is_queued_before_the_provider_is_asked(blobs, *, repo_factory):
+def test_next_poll_is_queued_before_the_provider_is_asked(blobs, *, db_factory):
     """A poll whose worker dies (OOM, timeout, 429 on both attempts) cannot break the chain:
     the next poll is already queued."""
     stt = FlakyPollStt()
-    env = Env(blobs, stt, repo_factory=repo_factory)
+    env = Env(blobs, stt, db_factory=db_factory)
     env.start()
     p = env.queue.pending.pop(0)
     assert env.runner.handle(p, 0).status_code == 503  # poll 1 failed
     assert [(q.kind, q.n) for q in env.queue.pending] == [("transcribe-poll", 2)]
 
 
-def test_a_retried_poll_does_not_fork_the_chain(blobs, *, repo_factory):
+def test_a_retried_poll_does_not_fork_the_chain(blobs, *, db_factory):
     stt = FlakyPollStt()
-    env = Env(blobs, stt, repo_factory=repo_factory)
+    env = Env(blobs, stt, db_factory=db_factory)
     env.start()
     p = env.queue.pending.pop(0)
     env.runner.handle(p, 0)
@@ -436,15 +437,15 @@ def test_stt_cap_follows_settings():
     assert [tr.stt_cap_s(x, s) for x in (10, 120, 1000, None)] == [100, 240, 500, 500]
 
 
-def test_start_stores_the_cap_for_this_recording(blobs, *, repo_factory):
-    env = Env(blobs, fixture_stt(blobs, {"A": 60, "B": 60}), repo_factory=repo_factory)  # fixture audio: 600 s
+def test_start_stores_the_cap_for_this_recording(blobs, *, db_factory):
+    env = Env(blobs, fixture_stt(blobs, {"A": 60, "B": 60}), db_factory=db_factory)  # fixture audio: 600 s
     env.start()
     assert env.session.steps["transcribe"].stt_limit_s == 1200
 
 
-def test_short_recording_fails_after_its_own_cap(blobs, *, repo_factory):
-    env = Env(blobs, fixture_stt(blobs, {"A": 60, "B": 60}, polls_before_ready=10**6), repo_factory=repo_factory)
-    env.repo.add_recording(
+def test_short_recording_fails_after_its_own_cap(blobs, *, db_factory):
+    env = Env(blobs, fixture_stt(blobs, {"A": 60, "B": 60}, polls_before_ready=10**6), db_factory=db_factory)
+    data_docs.add_recording(env.db,
         UID, SID, "original", RecordingDoc(gcs_uri="gs://b/x", duration_ms=60_000)
     )
     env.start()
@@ -455,10 +456,10 @@ def test_short_recording_fails_after_its_own_cap(blobs, *, repo_factory):
     assert timedelta(seconds=300) <= env.clock.now - T0 <= timedelta(seconds=330)
 
 
-def test_a_session_without_a_stored_cap_uses_the_maximum(blobs, *, repo_factory):
-    env = Env(blobs, fixture_stt(blobs, {"A": 60, "B": 60}, polls_before_ready=10**6), repo_factory=repo_factory)
+def test_a_session_without_a_stored_cap_uses_the_maximum(blobs, *, db_factory):
+    env = Env(blobs, fixture_stt(blobs, {"A": 60, "B": 60}, polls_before_ready=10**6), db_factory=db_factory)
     env.start()
-    env.repo.update_session(UID, SID, {"steps.transcribe.stt_limit_s": None})
+    data_docs.update_session(env.db, UID, SID, {"steps.transcribe.stt_limit_s": None})
     env.clock.advance(1190)
     env.runner.handle(env.queue.pending.pop(0), 0)
     assert env.session.state == "transcribing"  # 1190 s < 1200 s
@@ -467,21 +468,21 @@ def test_a_session_without_a_stored_cap_uses_the_maximum(blobs, *, repo_factory)
     assert env.session.state == "failed"
 
 
-def test_missing_provider_speaker_is_unknown_and_cannot_pass_separation_gate(blobs, *, repo_factory):
+def test_missing_provider_speaker_is_unknown_and_cannot_pass_separation_gate(blobs, *, db_factory):
     uri = blobs.uri(canonical_key(UID, SID))
     unlabelled = [Word(text="word " * 60, start_ms=0, end_ms=1000)]
-    env = Env(blobs, FixtureStt({uri_hash(uri): unlabelled}), repo_factory=repo_factory)
+    env = Env(blobs, FixtureStt({uri_hash(uri): unlabelled}), db_factory=db_factory)
     env.start()
     env.run_polls()
     assert env.session.state == "failed"
     assert env.session.error.code == "speakers_not_separated"
 
 
-def test_real_provider_params_do_not_receive_failure_markers_or_titles(blobs, *, repo_factory):
+def test_real_provider_params_do_not_receive_failure_markers_or_titles(blobs, *, db_factory):
     provider = FixtureStt()
     env = Env(
         blobs, provider, title="private title [fail:transcription_failed]",
-        settings=Settings(env="test", adapters="real"), repo_factory=repo_factory,
+        settings=Settings(env="test", adapters="real"), db_factory=db_factory,
     )
     env.start()
     assert provider.started[0][1].options == {}

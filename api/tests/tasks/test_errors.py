@@ -33,6 +33,7 @@ from pipeline.test_run import swap_eval
 from test_logging import failed
 
 from onolys_api.constants import MAX_ATTEMPTS
+from onolys_api.data import docs as data_docs
 from onolys_api.errors import ERROR_CODES, AdapterError
 from onolys_api.tasks.errors import (
     KIND_BY_CODE,
@@ -188,12 +189,12 @@ def test_wrapper_records_code_and_one_failed_line(repo, caplog, make, stage, att
         assert (r.status_code, r.outcome) == (503, "retry") and failed(caplog) == []
         return
     assert (r.status_code, r.outcome) == (200, "failed")
-    s = repo.get_session(test_worker.UID, SID)
+    s = data_docs.get_session(repo, test_worker.UID, SID)
     assert s.state == "failed" and s.error.code == code
     (f,) = failed(caplog)
     assert (f["error_code"], f["exc_class"], f["request_id"]) == (code, type(exc).__name__, "req-1")
     assert SECRET not in caplog.text and SECRET not in s.model_dump_json()
-    assert SECRET not in json.dumps(repo.get_status(test_worker.UID, SID).model_dump(mode="json"))
+    assert SECRET not in json.dumps(data_docs.get_status(repo, test_worker.UID, SID).model_dump(mode="json"))
 
 
 # ---- the run path: stubbed engine raises the engine class; API body carries no message ----
@@ -219,9 +220,9 @@ async def test_stubbed_engine_failure_maps_through_run_and_status_body(env, capl
     swap_eval(env, Boom())
     with caplog.at_level(logging.INFO):
         sid = await env.finished()
-    s = env.repo.get_session(env.uid, sid)
+    s = data_docs.get_session(env.db, env.uid, sid)
     assert s.state == "failed" and s.error.code == code
-    (run,) = env.repo.list_runs(env.uid, sid)
+    (run,) = data_docs.list_runs(env.db, env.uid, sid)
     assert run.status == "failed" and run.error == code
     (f,) = failed(caplog)
     assert (f["error_code"], f["exc_class"]) == (code, type(make()).__name__)

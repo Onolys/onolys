@@ -1,12 +1,15 @@
 """Atomically reserve evaluations and re-enter failed pipeline steps."""
 
+from typing import Literal
+
 from onolys_api import constants as c
 from onolys_api.data import paths
 from onolys_api.data.models import RunDoc, StepRecord, error_status_fields, retry_allowed, utcnow
-from onolys_api.data.store import Db, in_transaction, owned
-from onolys_api.repo.base import NotFoundError, StartOutcome
+from onolys_api.data.store import Db, NotFoundError, in_transaction, owned
 from onolys_api.sessions.state import entry_fields
 from onolys_api.usage.limits import LimitDefaults, decide_start
+
+StartOutcome = Literal["started", "not_ready", "already", "daily_cap", "concurrent"]
 
 
 def start_first_run(

@@ -20,6 +20,7 @@ from sessions.test_cancel_session import SEVEN
 from starlette.testclient import TestClient
 from test_isolation import CARD
 
+from onolys_api.data import docs as data_docs
 from onolys_api.usage import limits as caps
 
 pytestmark = pytest.mark.unit
@@ -50,7 +51,7 @@ def test_seven_states_cancel_200(repo, state):  # noqa: F811
     r = cancel(app, uid, sid)
     assert r.status_code == 200, r.text
     assert isinstance(r.json()["counted"], bool)
-    assert repo.get_session(uid, sid).state == "cancelled"
+    assert data_docs.get_session(repo, uid, sid).state == "cancelled"
     with TestClient(app) as c:
         d = c.get(f"/v1/sessions/{sid}", headers=_hdr(uid)).json()
         lst = c.get("/v1/sessions", headers=_hdr(uid)).json()["items"][0]
@@ -76,7 +77,7 @@ def test_deleting_foreign_unknown_404(repo):  # noqa: F811
     live = new_session(repo, uid, state="created")
     assert cancel(app, _uid(), live).status_code == 404
     assert cancel(app, uid, "f" * 32).status_code == 404
-    assert repo.get_session(uid, live).state == "created"
+    assert data_docs.get_session(repo, uid, live).state == "created"
 
 
 def test_second_cancel_same_counted_usage_unchanged(repo):  # noqa: F811

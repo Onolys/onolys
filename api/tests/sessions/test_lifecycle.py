@@ -5,24 +5,25 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from onolys_api import constants as c
+from onolys_api.data import docs as data_docs
 from onolys_api.data import paths
 from onolys_api.data.models import ReportDoc, RunDoc, SessionDoc, SessionStatusDoc
-from onolys_api.repo.base import NotFoundError
+from onolys_api.data.store import NotFoundError
 from onolys_api.sessions import deletion, lifecycle, publication, sweep
 from onolys_api.usage.limits import LimitDefaults
 
 
 @pytest.mark.parametrize("operation", ["transition", "speaker", "publish", "cancel", "stale", "discard"])
-def test_foreign_status_mirror_is_never_overwritten(repo_factory, blobs, operation):
-    repo = repo_factory(blobs)
-    db, uid, sid = repo._db, "owner", "session"
+def test_foreign_status_mirror_is_never_overwritten(db_factory, blobs, operation):
+    repo = db_factory(blobs)
+    db, uid, sid = repo, "owner", "session"
     now = datetime.now(UTC)
     state = "awaiting_input" if operation == "speaker" else "running"
-    repo.create_session(
+    data_docs.create_session(repo,
         uid, sid, SessionDoc(uid=uid, state=state, stage_started_at=now - timedelta(days=1)),
         SessionStatusDoc(uid=uid, state=state),
     )
-    repo.create_run(uid, sid, "run", RunDoc(uid=uid, session_id=sid, run_id="run", change_goal="goal", clinician_speaker="A", language="en", transcript_sha256="sha"))
+    data_docs.create_run(repo, uid, sid, "run", RunDoc(uid=uid, session_id=sid, run_id="run", change_goal="goal", clinician_speaker="A", language="en", transcript_sha256="sha"))
     mirror = db.client.document(paths.document(c.SESSION_STATUS_COLLECTION, sid))
     mirror.update({"uid": "other-owner"})
     before = mirror.get().to_dict()
@@ -43,5 +44,5 @@ def test_foreign_status_mirror_is_never_overwritten(repo_factory, blobs, operati
     with pytest.raises(NotFoundError):
         calls[operation]()
     assert mirror.get().to_dict() == before
-    assert repo.get_session(uid, sid).state == state
+    assert data_docs.get_session(repo, uid, sid).state == state
     assert blobs.list_keys(paths.session_prefix(uid, sid)) == []

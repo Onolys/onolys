@@ -3,6 +3,7 @@
 import hashlib
 from collections.abc import Mapping
 from datetime import datetime
+from typing import Literal
 from uuid import uuid4
 
 from onolys_engine import CodedSpan
@@ -10,6 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from onolys_api import constants as c
 from onolys_api.constants import IDEMPOTENCY_TTL, UPLOAD_STATES
+from onolys_api.data import docs as data_docs
 from onolys_api.data import paths
 from onolys_api.data.models import (
     ClientInfo,
@@ -19,11 +21,12 @@ from onolys_api.data.models import (
     SessionState,
     SessionStatusDoc,
 )
-from onolys_api.data.store import Db, in_transaction, owned
+from onolys_api.data.store import ConflictError, Db, NotFoundError, in_transaction, owned
 from onolys_api.errors import ApiError
 from onolys_api.pipeline.presets import PresetResolver, UnknownPreset
-from onolys_api.repo.base import ConflictError, InterviewLinkOutcome, NotFoundError, Repo
 from onolys_api.transcription.transcript import is_supported_language
+
+InterviewLinkOutcome = Literal["linked", "not_ended", "already_linked", "refunded"]
 
 
 class CreateSessionRequest(BaseModel):
@@ -72,11 +75,11 @@ def _body_hash(body: CreateSessionRequest) -> str:
     return hashlib.sha256(body.model_dump_json(exclude={"client"}).encode()).hexdigest()
 
 
-def _replay_target_alive(repo: Repo, uid: str, doc: IdempotencyDoc) -> bool:
+def _replay_target_alive(db: Db, uid: str, doc: IdempotencyDoc) -> bool:
     """A replay must not hand back the id of a session that has since been deleted."""
     try:
         sid = doc.response["session"]["id"]
-        return repo.get_session(uid, sid).state != "deleting"
+        return data_docs.get_session(db, uid, sid).state != "deleting"
     except (NotFoundError, KeyError, TypeError):
         return False
 
@@ -87,8 +90,8 @@ def _replay(doc: IdempotencyDoc, body_hash: str) -> tuple[CreateSessionResponse,
     return CreateSessionResponse.model_validate(doc.response), True
 
 
-def _interview_scenario(repo: Repo, scenarios: Mapping[str, dict], uid: str, iid: str) -> dict:
-    interview = repo.get_interview(uid, iid)  # NotFoundError -> 404
+def _interview_scenario(db: Db, scenarios: Mapping[str, dict], uid: str, iid: str) -> dict:
+    interview = data_docs.get_interview(db, uid, iid)  # NotFoundError -> 404
     scenario = scenarios.get(interview.scenario_id)
     if scenario is None:
         raise ApiError.of(422, "invalid_parameters", "interview_id: its scenario is gone")
@@ -96,7 +99,7 @@ def _interview_scenario(repo: Repo, scenarios: Mapping[str, dict], uid: str, iid
 
 
 def _create_for_interview(
-    repo: Repo,
+    db: Db,
     scenarios: Mapping[str, dict],
     body: CreateSessionRequest,
     uid: str,
@@ -105,32 +108,32 @@ def _create_for_interview(
     status: SessionStatusDoc,
     now: datetime,
 ) -> SessionRef | None:
-    """Write the session, its link and the prefilled rating draft in one repo transaction.
+    """Write the session, its link and the prefilled rating draft in one db transaction.
     Returns the caller's own session when the interview is already linked to one that is still
     in the upload phase (a retry after a lost response); None when this call linked it."""
     assert body.interview_id is not None
-    scenario = _interview_scenario(repo, scenarios, uid, body.interview_id)
+    scenario = _interview_scenario(db, scenarios, uid, body.interview_id)
     session.interview_id = body.interview_id
     session.language = scenario["language"]
     session.title = body.title or scenario["public"]["title"]
     draft = RatingDraftDoc(card={"change_goal": scenario["change_goal"]}, updated_at=now)
-    outcome = repo.create_session_for_interview(uid, body.interview_id, sid, session, status, draft)
+    outcome = create_session_for_interview(db, uid, body.interview_id, sid, session, status, draft)
     if outcome == "not_ended":
         raise ApiError.of(409, "invalid_state", "The interview has not ended yet.")
     if outcome == "refunded":
         raise ApiError.of(409, "invalid_state", "A refunded (very short) interview cannot be used.")
     if outcome == "already_linked":
-        existing = _linked_session(repo, uid, body.interview_id)
+        existing = _linked_session(db, uid, body.interview_id)
         if existing is not None:
             return existing
         raise ApiError.of(409, "conflict", "The interview already has a session.")
     return None
 
 
-def _linked_session(repo: Repo, uid: str, iid: str) -> SessionRef | None:
+def _linked_session(db: Db, uid: str, iid: str) -> SessionRef | None:
     try:
-        sid = repo.get_interview(uid, iid).session_id
-        s = repo.get_session(uid, sid) if sid else None
+        sid = data_docs.get_interview(db, uid, iid).session_id
+        s = data_docs.get_session(db, uid, sid) if sid else None
     except NotFoundError:
         return None
     if s is None or s.state not in UPLOAD_STATES:
@@ -139,7 +142,7 @@ def _linked_session(repo: Repo, uid: str, iid: str) -> SessionRef | None:
 
 
 def create_session(
-    repo: Repo, presets: PresetResolver, scenarios: Mapping[str, dict], uid: str,
+    db: Db, presets: PresetResolver, scenarios: Mapping[str, dict], uid: str,
     body: CreateSessionRequest, client: ClientInfo, now: datetime,
     idempotency_key: str | None = None,
 ) -> tuple[CreateSessionResponse, bool]:
@@ -147,19 +150,20 @@ def create_session(
     body_hash = _body_hash(body)
 
     if idempotency_key:
-        prior = repo.get_idempotency(uid, idempotency_key)
+        prior = data_docs.get_idempotency(db, uid, idempotency_key)
         if prior is not None and now - prior.created_at < IDEMPOTENCY_TTL:
-            if _replay_target_alive(repo, uid, prior):
+            if _replay_target_alive(db, uid, prior):
                 return _replay(prior, body_hash)
-            repo.delete_idempotency(uid, idempotency_key)  # its session was deleted: start afresh
+            # Its session was deleted: start afresh.
+            data_docs.delete_idempotency(db, uid, idempotency_key)
         elif prior is not None:
-            repo.delete_idempotency(uid, idempotency_key)  # expired
+            data_docs.delete_idempotency(db, uid, idempotency_key)  # expired
 
     language = body.language
     if body.interview_id is not None:
         # 404 for a foreign or missing interview (never reveals another user's id); its scenario
         # decides the language, and a scenario removed since is not a usable source
-        scenario = _interview_scenario(repo, scenarios, uid, body.interview_id)
+        scenario = _interview_scenario(db, scenarios, uid, body.interview_id)
         language = scenario["language"]
     try:
         preset, stt = presets.resolve(body.preset, language)
@@ -181,8 +185,8 @@ def create_session(
     )
     status = SessionStatusDoc(uid=uid, updated_at=now)
     if body.interview_id is None:
-        repo.create_session(uid, sid, session, status)
-    elif (existing := _create_for_interview(repo, scenarios, body, uid, sid, session, status, now)):
+        data_docs.create_session(db, uid, sid, session, status)
+    elif (existing := _create_for_interview(db, scenarios, body, uid, sid, session, status, now)):
         return CreateSessionResponse(session=existing), False  # nothing new was written
     result = CreateSessionResponse(session=SessionRef(id=sid, status="created"))
 
@@ -190,12 +194,12 @@ def create_session(
         stored = IdempotencyDoc(
             body_hash=body_hash, response=result.model_dump(mode="json"), created_at=now
         )
-        if not repo.put_idempotency(uid, idempotency_key, stored):
+        if not data_docs.put_idempotency(db, uid, idempotency_key, stored):
             # lost a race with the same key: drop our session, answer with the winner's
-            repo.delete_session(uid, sid)
+            data_docs.delete_session(db, uid, sid)
             if body.interview_id is not None:  # give the interview back: this call linked nothing
-                repo.update_interview(uid, body.interview_id, {"session_id": None})
-            winner = repo.get_idempotency(uid, idempotency_key)
+                data_docs.update_interview(db, uid, body.interview_id, {"session_id": None})
+            winner = data_docs.get_idempotency(db, uid, idempotency_key)
             if winner is not None:
                 return _replay(winner, body_hash)
     return result, False

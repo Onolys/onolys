@@ -11,8 +11,10 @@ from onolys_engine import ConfigError
 from onolys_api.app import create_app
 from onolys_api.auth.verify import GoogleInvokerVerifier
 from onolys_api.config import Settings
+from onolys_api.data import docs as data_docs
 from onolys_api.data.models import RunDoc, SessionDoc, SessionStatusDoc
 from onolys_api.sessions.state import advance
+from onolys_api.tasks import claims as tasks_claims
 from onolys_api.tasks.errors import PermanentError, RetryableError
 from onolys_api.tasks.handlers import HandlerSpec, task_handlers
 from onolys_api.tasks.queue import (
@@ -29,14 +31,14 @@ SA = "tasks-invoker-staging@onolys.iam.gserviceaccount.com"
 
 
 @pytest.fixture
-def repo(blobs, *, repo_factory):
-    r = repo_factory(blobs)
+def repo(blobs, *, db_factory):
+    r = db_factory(blobs)
     now = datetime.now(UTC)
-    r.create_session(
+    data_docs.create_session(r,
         UID, SID, SessionDoc(uid=UID, state="validating", created_at=now, updated_at=now),
         SessionStatusDoc(uid=UID, state="validating", updated_at=now),
     )  # fmt: skip
-    r.create_run(
+    data_docs.create_run(r,
         UID,
         SID,
         RUN,
@@ -90,10 +92,10 @@ def test_transient_failure_succeeds_on_attempt_2(repo):
     runner = runner_with(repo, fn)
     r1 = runner.handle(payload(), retry_count=0)
     assert r1.status_code == 503  # Cloud Tasks retries
-    assert repo.get_session(UID, SID).state == "validating"  # not failed yet
+    assert data_docs.get_session(repo, UID, SID).state == "validating"  # not failed yet
     r2 = runner.handle(payload(), retry_count=1)
     assert r2.status_code == 200 and calls == [1, 2]
-    rec = repo.get_session(UID, SID).steps["validate"]
+    rec = data_docs.get_session(repo, UID, SID).steps["validate"]
     assert rec.status == "done" and rec.attempts == 2
 
 
@@ -104,14 +106,14 @@ def test_two_failures_end_failed_no_third_attempt(repo):
     assert runner.handle(payload(), retry_count=0).status_code == 503
     last = runner.handle(payload(), retry_count=1)
     assert last.status_code == 200  # no 5xx on the last attempt: Cloud Tasks stops
-    s = repo.get_session(UID, SID)
+    s = data_docs.get_session(repo, UID, SID)
     assert (
         s.state == "failed"
         and s.error.code == "upstream_unavailable"
         and s.error.step == "validate"
     )
     assert s.steps["validate"].status == "failed"
-    st = repo.get_status(UID, SID)
+    st = data_docs.get_status(repo, UID, SID)
     assert st.state == "failed" and st.error_code == "upstream_unavailable"
 
 
@@ -125,8 +127,8 @@ def test_permanent_error_not_retried(repo):
     runner = runner_with(repo, fn)
     r = runner.handle(payload(), retry_count=0)
     assert r.status_code == 200 and calls == [1]
-    assert repo.get_status(UID, SID).error_code == "invalid_audio"
-    assert repo.get_session(UID, SID).state == "failed"
+    assert data_docs.get_status(repo, UID, SID).error_code == "invalid_audio"
+    assert data_docs.get_session(repo, UID, SID).state == "failed"
 
 
 def test_unexpected_exception_is_permanent_internal_error(repo):
@@ -135,7 +137,7 @@ def test_unexpected_exception_is_permanent_internal_error(repo):
 
     r = runner_with(repo, fn).handle(payload(), retry_count=0)
     assert r.status_code == 200
-    s = repo.get_session(UID, SID)
+    s = data_docs.get_session(repo, UID, SID)
     assert s.error.code == "internal_error" and "secret" not in s.model_dump_json()
 
 
@@ -158,7 +160,7 @@ def test_duplicate_delivery_one_result(repo):
 def test_concurrent_delivery_busy_then_lease_expiry_reclaims(repo):
     calls = []
     runner = runner_with(repo, lambda ctx: calls.append(1))
-    assert repo.claim_step(UID, SID, "validate", datetime.now(UTC), 540).outcome == "claimed"
+    assert tasks_claims.claim_step(repo, UID, SID, "validate", datetime.now(UTC), 540).outcome == "claimed"
     busy = runner.handle(payload(), retry_count=0)
     assert busy.status_code == 503 and busy.outcome == "busy" and calls == []
     assert runner.handle(payload(), retry_count=1).status_code == 503  # last attempt: still not 2xx
@@ -177,7 +179,7 @@ def test_concurrent_delivery_busy_then_lease_expiry_reclaims(repo):
 def test_last_attempt_follows_the_claim_counter_after_a_lease_reclaim(repo):
     # an earlier delivery crashed holding the lease: this claim is attempt 2 of 2
     long_ago = datetime.now(UTC) - timedelta(hours=1)
-    assert repo.claim_step(UID, SID, "validate", long_ago, 540).outcome == "claimed"
+    assert tasks_claims.claim_step(repo, UID, SID, "validate", long_ago, 540).outcome == "claimed"
     seen = []
 
     def fn(ctx):
@@ -186,7 +188,7 @@ def test_last_attempt_follows_the_claim_counter_after_a_lease_reclaim(repo):
 
     r = runner_with(repo, fn).handle(payload(), retry_count=0)
     assert seen == [2]
-    assert r.status_code == 200 and repo.get_session(UID, SID).steps["validate"].status == "failed"
+    assert r.status_code == 200 and data_docs.get_session(repo, UID, SID).steps["validate"].status == "failed"
 
 
 def test_lease_busy_deliveries_do_not_burn_the_apps_attempt_budget(repo):
@@ -196,19 +198,19 @@ def test_lease_busy_deliveries_do_not_burn_the_apps_attempt_budget(repo):
         seen.append(ctx.attempt)
         raise RetryableError("upstream_unavailable")
 
-    assert repo.claim_step(UID, SID, "validate", datetime.now(UTC), 540).outcome == "claimed"
+    assert tasks_claims.claim_step(repo, UID, SID, "validate", datetime.now(UTC), 540).outcome == "claimed"
     runner = runner_with(repo, fn)
     assert runner.handle(payload(), retry_count=0).outcome == "busy"
     assert runner.handle(payload(), retry_count=1).outcome == "busy"
     # the holder fails retryably and releases its claim (its own attempt was number 1)
-    repo.update_session(UID, SID, {"steps.validate.status": "pending"})
+    data_docs.update_session(repo, UID, SID, {"steps.validate.status": "pending"})
     r = runner.handle(payload(), retry_count=2)  # Cloud Tasks counted the two busy answers
     assert seen == [2]  # the app's budget counts claims only: this is attempt 2 of 2, not 3
-    assert r.status_code == 200 and repo.get_session(UID, SID).steps["validate"].status == "failed"
+    assert r.status_code == 200 and data_docs.get_session(repo, UID, SID).steps["validate"].status == "failed"
 
 
 def test_run_scope_claims_run_record_and_fails_session(repo):
-    repo.update_session(UID, SID, {"state": "running"}, status={"state": "running"})
+    data_docs.update_session(repo, UID, SID, {"state": "running"}, status={"state": "running"})
     calls = []
 
     def fn(ctx):
@@ -217,9 +219,9 @@ def test_run_scope_claims_run_record_and_fails_session(repo):
 
     runner = runner_with(repo, fn, kind="run")
     assert runner.handle(payload("run", run_id=RUN), retry_count=0).status_code == 200
-    assert repo.get_run(UID, SID, RUN).status == "failed"
-    assert repo.get_run(UID, SID, RUN).error == "evaluation_failed"
-    assert repo.get_status(UID, SID).error_code == "evaluation_failed"
+    assert data_docs.get_run(repo, UID, SID, RUN).status == "failed"
+    assert data_docs.get_run(repo, UID, SID, RUN).error == "evaluation_failed"
+    assert data_docs.get_status(repo, UID, SID).error_code == "evaluation_failed"
     assert runner.handle(payload("run", run_id=RUN), retry_count=0).outcome == "duplicate"
     assert calls == [1]
 
@@ -227,7 +229,7 @@ def test_run_scope_claims_run_record_and_fails_session(repo):
 def test_run_success_marks_done(repo):
     runner = runner_with(repo, lambda ctx: None, kind="run")
     runner.handle(payload("run", run_id=RUN), retry_count=0)
-    r = repo.get_run(UID, SID, RUN)
+    r = data_docs.get_run(repo, UID, SID, RUN)
     assert r.status == "done" and r.ended is not None
 
 
@@ -261,11 +263,11 @@ def test_no_claim_handler_failure_still_fails_step(repo):
     runner = runner_with(repo, fn, kind="transcribe-poll", step="transcribe", claim=False)
     r = runner.handle(payload("transcribe-poll", n=1), retry_count=0)
     assert r.status_code == 200
-    assert repo.get_status(UID, SID).error_code == "transcription_failed"
+    assert data_docs.get_status(repo, UID, SID).error_code == "transcription_failed"
 
 
 def test_deleted_session_is_acked(repo):
-    repo.delete_session(UID, SID)
+    data_docs.delete_session(repo, UID, SID)
     r = runner_with(repo, lambda ctx: None).handle(payload(), retry_count=0)
     assert r.status_code == 200 and r.outcome == "gone"
 
@@ -287,7 +289,7 @@ def test_in_process_queue_dedups_names_and_retries(repo):
     q.enqueue(payload())  # same name: dropped like Cloud Tasks does
     assert len(q.pending) == 1
     q.drain()
-    assert calls == [1, 2] and repo.get_session(UID, SID).steps["validate"].status == "done"
+    assert calls == [1, 2] and data_docs.get_session(repo, UID, SID).steps["validate"].status == "done"
 
 
 def test_cloud_queue_builds_task_with_oidc_delay_and_request_id():
@@ -362,7 +364,7 @@ async def _post(app, kind="validate", body=None, headers=None):
 
 @pytest.fixture
 def worker_app(worker_settings, repo, blobs):
-    app = create_app(worker_settings, repo=repo, blobs=blobs, oidc_verifier=verifier())
+    app = create_app(worker_settings, db=repo, blobs=blobs, oidc_verifier=verifier())
     app.state.runner.handlers["validate"] = HandlerSpec(lambda ctx: None, step="validate")
     return app
 
@@ -376,18 +378,18 @@ async def test_worker_rejects_missing_or_bad_oidc(worker_app):
 
 
 def repo_untouched(app):
-    return "validate" not in app.state.repo.get_session(UID, SID).steps
+    return "validate" not in data_docs.get_session(app.state.db, UID, SID).steps
 
 
 async def test_worker_accepts_valid_oidc_and_maps_retry_header(worker_app):
     good = {"Authorization": f"Bearer {mint()}"}
     r = await _post(worker_app, headers=good)
     assert r.status_code == 200
-    assert worker_app.state.repo.get_session(UID, SID).steps["validate"].status == "done"
+    assert data_docs.get_session(worker_app.state.db, UID, SID).steps["validate"].status == "done"
 
 
 async def test_worker_route_returns_503_then_200_on_retry_header(worker_settings, repo, blobs):
-    app = create_app(worker_settings, repo=repo, blobs=blobs, oidc_verifier=verifier())
+    app = create_app(worker_settings, db=repo, blobs=blobs, oidc_verifier=verifier())
 
     def fn(ctx):
         if ctx.attempt == 1:
@@ -415,19 +417,19 @@ async def test_worker_route_unknown_kind_404_and_hidden_from_schema(worker_app):
 @pytest.mark.parametrize("env", ["local", "test"])
 async def test_oidc_bypassed_only_in_local_test(env, repo, blobs):
     s = Settings(env=env, service_mode="combined")
-    app = create_app(s, repo=repo, blobs=blobs)
+    app = create_app(s, db=repo, blobs=blobs)
     app.state.runner.handlers["validate"] = HandlerSpec(lambda ctx: None, step="validate")
     assert (await _post(app)).status_code == 200
 
 
 def test_worker_non_local_requires_worker_url_and_sa(worker_settings, repo, blobs):
     with pytest.raises(ConfigError):
-        create_app(worker_settings.model_copy(update={'worker_url': ""}), repo=repo, blobs=blobs)
+        create_app(worker_settings.model_copy(update={'worker_url': ""}), db=repo, blobs=blobs)
 
 
 def test_combined_queue_calls_runner_directly(repo, blobs):
     s = Settings(env="test", service_mode="combined")
-    app = create_app(s, repo=repo, blobs=blobs)
+    app = create_app(s, db=repo, blobs=blobs)
     calls = []
     app.state.runner.handlers["validate"] = HandlerSpec(lambda ctx: calls.append(1), step="validate")
     app.state.queue.enqueue(payload())
@@ -446,7 +448,7 @@ def preview_settings():
 
 def test_combined_staging_needs_no_worker_url_or_sa(preview_settings, repo, blobs):
     assert not preview_settings.worker_url and not preview_settings.tasks_sa
-    app = create_app(preview_settings, repo=repo, blobs=blobs)
+    app = create_app(preview_settings, db=repo, blobs=blobs)
     assert app.state.queue.auto is True
 
 
@@ -464,7 +466,7 @@ def test_build_queue_auto_everywhere_but_test():
 
 
 async def test_combined_staging_tasks_reject_without_oidc(preview_settings, repo, blobs):
-    app = create_app(preview_settings, repo=repo, blobs=blobs)
+    app = create_app(preview_settings, db=repo, blobs=blobs)
     app.state.runner.handlers["validate"] = HandlerSpec(lambda ctx: None, step="validate")
     assert (await _post(app)).status_code == 401
     assert (await _post(app, headers={"Authorization": f"Bearer {mint()}"})).status_code == 401
@@ -473,7 +475,7 @@ async def test_combined_staging_tasks_reject_without_oidc(preview_settings, repo
 
 async def test_combined_staging_with_sa_configured_uses_real_oidc(preview_settings, repo, blobs):
     s = preview_settings.model_copy(update={'worker_url': WORKER_URL, 'tasks_sa': SA})
-    app = create_app(s, repo=repo, blobs=blobs, oidc_verifier=verifier())
+    app = create_app(s, db=repo, blobs=blobs, oidc_verifier=verifier())
     app.state.runner.handlers["validate"] = HandlerSpec(lambda ctx: None, step="validate")
     assert (await _post(app)).status_code == 401
     assert (await _post(app, headers={"Authorization": f"Bearer {mint()}"})).status_code == 200
@@ -483,7 +485,7 @@ def test_combined_queue_auto_delivers_in_background_with_runner_mapping(repo, bl
     import threading
 
     s = Settings(env="staging", service_mode="combined", auth_project="p")
-    app = create_app(s, repo=repo, blobs=blobs)
+    app = create_app(s, db=repo, blobs=blobs)
     done = threading.Event()
     gate = threading.Event()
 

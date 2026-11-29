@@ -15,6 +15,7 @@ from starlette.websockets import WebSocketDisconnect, WebSocketState
 
 from onolys_api.app import create_app
 from onolys_api.config import Settings
+from onolys_api.data import docs as data_docs
 from onolys_api.data.local_blobs import LocalBlobStore
 from onolys_api.data.models import InterviewDoc
 from onolys_api.voice import AudioOut, Closed, GoAway, ResumptionHandle, TurnComplete
@@ -49,16 +50,16 @@ def _settings(**kw) -> Settings:
 
 
 class Env:
-    def __init__(self, tmp_path, voice=None, *, repo_factory, **settings):
-        self.repo = repo_factory(LocalBlobStore(tmp_path / "b"))
+    def __init__(self, tmp_path, voice=None, *, db_factory, **settings):
+        self.db = db_factory(LocalBlobStore(tmp_path / "b"))
         self.clock = ManualClock(T0)
         self.voice = voice or FixtureVoice([AudioOut(TONE), TurnComplete()])
-        self.app = create_app(_settings(**settings), repo=self.repo)
+        self.app = create_app(_settings(**settings), db=self.db)
         self.app.state.voice_adapter = self.voice
         self.app.state.voice_clock = self.clock
 
     def interview(self, uid="alice", iid="i1", state="created", **kw):
-        self.repo.create_interview(
+        data_docs.create_interview(self.db,
             uid, iid,
             InterviewDoc(
                 uid=uid, scenario_id=SCENARIO, voice="Kore", state=state, created_at=T0,
@@ -67,7 +68,7 @@ class Env:
         )  # fmt: skip
 
     def doc(self, uid="alice", iid="i1"):
-        return self.repo.get_interview(uid, iid)
+        return data_docs.get_interview(self.db, uid, iid)
 
 
 class Client:
@@ -130,8 +131,8 @@ async def ready(c: Client) -> dict:
 # ---- auth and ownership ----
 
 
-async def test_bad_or_missing_auth_closes_4401(tmp_path, *, repo_factory):
-    env = Env(tmp_path, repo_factory=repo_factory)
+async def test_bad_or_missing_auth_closes_4401(tmp_path, *, db_factory):
+    env = Env(tmp_path, db_factory=db_factory)
     env.interview()
     async with serve(env.app) as base:
         for first in (
@@ -149,8 +150,8 @@ async def test_bad_or_missing_auth_closes_4401(tmp_path, *, repo_factory):
     assert env.doc().state == "created"
 
 
-async def test_origin_must_be_allowed(tmp_path, *, repo_factory):
-    env = Env(tmp_path, repo_factory=repo_factory)
+async def test_origin_must_be_allowed(tmp_path, *, db_factory):
+    env = Env(tmp_path, db_factory=db_factory)
     env.interview()
     async with serve(env.app) as base:
         with pytest.raises(websockets.InvalidStatus) as ei:
@@ -161,8 +162,8 @@ async def test_origin_must_be_allowed(tmp_path, *, repo_factory):
     assert env.voice.opened == []
 
 
-async def test_wrong_owner_and_unknown_interview_rejected_alike(tmp_path, *, repo_factory):
-    env = Env(tmp_path, repo_factory=repo_factory)
+async def test_wrong_owner_and_unknown_interview_rejected_alike(tmp_path, *, db_factory):
+    env = Env(tmp_path, db_factory=db_factory)
     env.interview("alice")
     async with serve(env.app) as base:
         for iid, tok in (("i1", emulator_token('bob')), ("nope", emulator_token('alice'))):
@@ -174,8 +175,8 @@ async def test_wrong_owner_and_unknown_interview_rejected_alike(tmp_path, *, rep
 
 
 @pytest.mark.parametrize("state", ["ended", "abandoned", "uploaded"])
-async def test_not_live_states_rejected(tmp_path, state, *, repo_factory):
-    env = Env(tmp_path, repo_factory=repo_factory)
+async def test_not_live_states_rejected(tmp_path, state, *, db_factory):
+    env = Env(tmp_path, db_factory=db_factory)
     env.interview(state=state)
     async with serve(env.app) as base:
         c = await connect(base)
@@ -187,9 +188,9 @@ async def test_not_live_states_rejected(tmp_path, state, *, repo_factory):
 # ---- audio ----
 
 
-async def test_ready_audio_down_audio_up_and_prompt_stays_server_side(tmp_path, caplog, *, repo_factory):
+async def test_ready_audio_down_audio_up_and_prompt_stays_server_side(tmp_path, caplog, *, db_factory):
     caplog.set_level(logging.DEBUG)
-    env = Env(tmp_path, repo_factory=repo_factory)
+    env = Env(tmp_path, db_factory=db_factory)
     env.interview()
     async with serve(env.app) as base:
         c = await connect(base)
@@ -220,8 +221,8 @@ async def test_ready_audio_down_audio_up_and_prompt_stays_server_side(tmp_path, 
 # ---- clock ----
 
 
-async def test_warn_at_480_and_time_up_at_600_ends_the_interview(tmp_path, *, repo_factory):
-    env = Env(tmp_path, repo_factory=repo_factory)
+async def test_warn_at_480_and_time_up_at_600_ends_the_interview(tmp_path, *, db_factory):
+    env = Env(tmp_path, db_factory=db_factory)
     env.interview()
     async with serve(env.app) as base:
         c = await connect(base)
@@ -241,8 +242,8 @@ async def test_warn_at_480_and_time_up_at_600_ends_the_interview(tmp_path, *, re
     assert env.voice.sessions[0].close_calls >= 1  # upstream closed with the interview
 
 
-async def test_client_end_records_duration_and_settles(tmp_path, *, repo_factory):
-    env = Env(tmp_path, repo_factory=repo_factory)
+async def test_client_end_records_duration_and_settles(tmp_path, *, db_factory):
+    env = Env(tmp_path, db_factory=db_factory)
     env.interview()
     async with serve(env.app) as base:
         c = await connect(base)
@@ -273,12 +274,12 @@ async def _drop_and_return(env, base, gap_s, first_s=100):
     return await connect(base)
 
 
-async def test_reconnect_within_window_resumes_with_elapsed_and_handle(tmp_path, *, repo_factory):
+async def test_reconnect_within_window_resumes_with_elapsed_and_handle(tmp_path, *, db_factory):
     voice = SeqVoice(
         FixtureVoice([AudioOut(TONE), ResumptionHandle("h-1")]),
         FixtureVoice([TurnComplete()]),
     )
-    env = Env(tmp_path, voice=voice, repo_factory=repo_factory)
+    env = Env(tmp_path, voice=voice, db_factory=db_factory)
     env.interview()
     async with serve(env.app) as base:
         c2 = await _drop_and_return(env, base, gap_s=59)
@@ -292,8 +293,8 @@ async def test_reconnect_within_window_resumes_with_elapsed_and_handle(tmp_path,
     assert env.doc().duration_s == 600.0 and env.doc().state == "ended"
 
 
-async def test_reconnect_after_window_does_not_resume(tmp_path, *, repo_factory):
-    env = Env(tmp_path, repo_factory=repo_factory)
+async def test_reconnect_after_window_does_not_resume(tmp_path, *, db_factory):
+    env = Env(tmp_path, db_factory=db_factory)
     env.interview()
     async with serve(env.app) as base:
         c2 = await _drop_and_return(env, base, gap_s=61)
@@ -304,8 +305,8 @@ async def test_reconnect_after_window_does_not_resume(tmp_path, *, repo_factory)
     assert len(env.voice.opened) == 1  # no second upstream
 
 
-async def test_new_connection_takes_over_a_stale_one(tmp_path, *, repo_factory):
-    env = Env(tmp_path, repo_factory=repo_factory)
+async def test_new_connection_takes_over_a_stale_one(tmp_path, *, db_factory):
+    env = Env(tmp_path, db_factory=db_factory)
     env.interview()
     async with serve(env.app) as base:
         c1 = await connect(base)
@@ -320,14 +321,14 @@ async def test_new_connection_takes_over_a_stale_one(tmp_path, *, repo_factory):
 # ---- upstream trouble is invisible ----
 
 
-async def test_upstream_drop_reopens_with_handle_and_client_sees_nothing(tmp_path, *, repo_factory):
+async def test_upstream_drop_reopens_with_handle_and_client_sees_nothing(tmp_path, *, db_factory):
     voice = SeqVoice(
         FixtureVoice(
             [ResumptionHandle("h-9"), TurnComplete()], fail_events_after=1
         ), # one event, then drops
         FixtureVoice([AudioOut(TONE)]),
     )
-    env = Env(tmp_path, voice=voice, repo_factory=repo_factory)
+    env = Env(tmp_path, voice=voice, db_factory=db_factory)
     env.interview()
     async with serve(env.app) as base:
         c = await connect(base)
@@ -340,12 +341,12 @@ async def test_upstream_drop_reopens_with_handle_and_client_sees_nothing(tmp_pat
         assert env.doc().state == "live"
 
 
-async def test_goaway_reopens_with_latest_handle(tmp_path, *, repo_factory):
+async def test_goaway_reopens_with_latest_handle(tmp_path, *, db_factory):
     voice = SeqVoice(
         FixtureVoice([ResumptionHandle("h-a"), GoAway(5.0), AudioOut(b"never")]),
         FixtureVoice([AudioOut(TONE)]),
     )
-    env = Env(tmp_path, voice=voice, repo_factory=repo_factory)
+    env = Env(tmp_path, voice=voice, db_factory=db_factory)
     env.interview()
     async with serve(env.app) as base:
         c = await connect(base)
@@ -356,8 +357,8 @@ async def test_goaway_reopens_with_latest_handle(tmp_path, *, repo_factory):
         assert b"never" not in c.frames
 
 
-async def test_upstream_unavailable_at_open_then_reconnect_possible(tmp_path, *, repo_factory):
-    env = Env(tmp_path, voice=FixtureVoice(fail_open=True), repo_factory=repo_factory)
+async def test_upstream_unavailable_at_open_then_reconnect_possible(tmp_path, *, db_factory):
+    env = Env(tmp_path, voice=FixtureVoice(fail_open=True), db_factory=db_factory)
     env.interview()
     async with serve(env.app) as base:
         c = await connect(base)
@@ -367,11 +368,11 @@ async def test_upstream_unavailable_at_open_then_reconnect_possible(tmp_path, *,
     assert d.state == "live" and d.disconnected_at is not None
 
 
-async def test_persistent_upstream_failure_surfaces_error(tmp_path, monkeypatch, *, repo_factory):
+async def test_persistent_upstream_failure_surfaces_error(tmp_path, monkeypatch, *, db_factory):
     import onolys_api.voice.relay as relay
 
     monkeypatch.setattr(relay, "REOPEN_BACKOFF_S", 0.05)
-    env = Env(tmp_path, voice=FixtureVoice([TurnComplete()], fail_events_after=0), repo_factory=repo_factory)
+    env = Env(tmp_path, voice=FixtureVoice([TurnComplete()], fail_events_after=0), db_factory=db_factory)
     env.interview()
     async with serve(env.app) as base:
         c = await connect(base)
@@ -381,14 +382,14 @@ async def test_persistent_upstream_failure_surfaces_error(tmp_path, monkeypatch,
 
 
 async def test_upstream_that_closes_right_after_every_open_gives_up_with_error(
-    tmp_path, monkeypatch, *, repo_factory
+    tmp_path, monkeypatch, *, db_factory
 ):
     # mirrors the real Gemini adapter: any failure becomes `Closed(reason)` (never an exception)
     import onolys_api.voice.relay as relay
 
     monkeypatch.setattr(relay, "REOPEN_BACKOFF_S", 0.0)
     voice = FixtureVoice([Closed("boom")])
-    env = Env(tmp_path, voice=voice, repo_factory=repo_factory)
+    env = Env(tmp_path, voice=voice, db_factory=db_factory)
     env.interview()
     async with serve(env.app) as base:
         c = await connect(base)
@@ -400,12 +401,12 @@ async def test_upstream_that_closes_right_after_every_open_gives_up_with_error(
     assert d.state == "live" and d.disconnected_at is not None  # re-attach stays possible
 
 
-async def test_reopen_backs_off_between_fruitless_reopens(tmp_path, monkeypatch, *, repo_factory):
+async def test_reopen_backs_off_between_fruitless_reopens(tmp_path, monkeypatch, *, db_factory):
     import onolys_api.voice.relay as relay
 
     monkeypatch.setattr(relay, "REOPEN_BACKOFF_S", 0.15)
     voice = FixtureVoice([Closed("boom")])
-    env = Env(tmp_path, voice=voice, repo_factory=repo_factory)
+    env = Env(tmp_path, voice=voice, db_factory=db_factory)
     env.interview()
     async with serve(env.app) as base:
         c = await connect(base)
@@ -440,9 +441,9 @@ class _StreamVoice:
         return S()
 
 
-async def test_client_drop_seen_by_a_send_is_a_clean_disconnect(tmp_path, caplog, *, repo_factory):
+async def test_client_drop_seen_by_a_send_is_a_clean_disconnect(tmp_path, caplog, *, db_factory):
     caplog.set_level(logging.INFO)
-    env = Env(tmp_path, voice=_StreamVoice(), repo_factory=repo_factory)
+    env = Env(tmp_path, voice=_StreamVoice(), db_factory=db_factory)
     env.interview()
     async with serve(env.app) as base:
         c = await connect(base)
@@ -509,8 +510,8 @@ async def advance_checkpoints(env, seconds):
         env.clock.sleep = sleep
 
 
-async def test_poll_checkpoints_duration_and_seen_at_every_10s(tmp_path, *, repo_factory):
-    env = Env(tmp_path, repo_factory=repo_factory)
+async def test_poll_checkpoints_duration_and_seen_at_every_10s(tmp_path, *, db_factory):
+    env = Env(tmp_path, db_factory=db_factory)
     env.interview()
     async with serve(env.app) as base:
         c = await connect(base)
@@ -521,15 +522,15 @@ async def test_poll_checkpoints_duration_and_seen_at_every_10s(tmp_path, *, repo
         await c.ws.close()
 
 
-async def test_rest_end_while_socket_live_closes_socket_and_charges_long_interview(tmp_path, *, repo_factory):
-    env = Env(tmp_path, repo_factory=repo_factory)
+async def test_rest_end_while_socket_live_closes_socket_and_charges_long_interview(tmp_path, *, db_factory):
+    env = Env(tmp_path, db_factory=db_factory)
     env.interview()
     settings = env.app.state.settings
     async with serve(env.app) as base:
         c = await connect(base)
         await ready(c)
         await advance_checkpoints(env, 45)
-        d = settle_interview(env.repo, settings, "alice", "i1", "ended", env.clock.wall())
+        d = settle_interview(env.db, settings, "alice", "i1", "ended", env.clock.wall())
         assert d.refunded is False  # 40 s recorded + 5 s since the checkpoint >= 30
         await env.clock.advance(10)  # the next poll sees `ended`
         msgs = await c.drain_json(0.15)
@@ -539,22 +540,22 @@ async def test_rest_end_while_socket_live_closes_socket_and_charges_long_intervi
     assert env.doc().duration_s == 40.0  # the relay did not rewrite a settled interview
 
 
-async def test_immediate_rest_end_gets_at_most_one_poll_interval_of_upstream(tmp_path, *, repo_factory):
-    env = Env(tmp_path, repo_factory=repo_factory)
+async def test_immediate_rest_end_gets_at_most_one_poll_interval_of_upstream(tmp_path, *, db_factory):
+    env = Env(tmp_path, db_factory=db_factory)
     env.interview()
     settings = env.app.state.settings
     async with serve(env.app) as base:
         c = await connect(base)
         await ready(c)
         await env.clock.advance(3)
-        d = settle_interview(env.repo, settings, "alice", "i1", "ended", env.clock.wall())
+        d = settle_interview(env.db, settings, "alice", "i1", "ended", env.clock.wall())
         assert d.refunded is True  # honest short interview
         await env.clock.advance(10)
         await expect_close(c, 4409)
 
 
-async def test_non_owner_cannot_cut_the_owners_socket(tmp_path, *, repo_factory):
-    env = Env(tmp_path, repo_factory=repo_factory)
+async def test_non_owner_cannot_cut_the_owners_socket(tmp_path, *, db_factory):
+    env = Env(tmp_path, db_factory=db_factory)
     env.interview("alice")
     async with serve(env.app) as base:
         c1 = await connect(base)
@@ -568,13 +569,13 @@ async def test_non_owner_cannot_cut_the_owners_socket(tmp_path, *, repo_factory)
         assert c1.ws.close_code is None and len(env.voice.opened) == 1
 
 
-async def test_stale_connection_lease_closes_the_older_connection(tmp_path, *, repo_factory):
-    env = Env(tmp_path, repo_factory=repo_factory)
+async def test_stale_connection_lease_closes_the_older_connection(tmp_path, *, db_factory):
+    env = Env(tmp_path, db_factory=db_factory)
     env.interview()
     async with serve(env.app) as base:
         c = await connect(base)
         await ready(c)
-        env.repo.update_interview("alice", "i1", {"conn_id": "another-instance"})
+        data_docs.update_interview(env.db, "alice", "i1", {"conn_id": "another-instance"})
         await env.clock.advance(10)
         msgs = await c.drain_json(0.15)
         assert {"type": "error", "code": "interview_not_live"} in msgs
@@ -583,34 +584,34 @@ async def test_stale_connection_lease_closes_the_older_connection(tmp_path, *, r
     assert d.conn_id == "another-instance" and d.disconnected_at is None  # newer owner untouched
 
 
-async def test_superseded_connections_final_checkpoint_does_not_mark_the_new_owner(tmp_path, *, repo_factory):
-    env = Env(tmp_path, repo_factory=repo_factory)
+async def test_superseded_connections_final_checkpoint_does_not_mark_the_new_owner(tmp_path, *, db_factory):
+    env = Env(tmp_path, db_factory=db_factory)
     env.interview()
     async with serve(env.app) as base:
         c = await connect(base)
         await ready(c)
         await env.clock.advance(5)
-        env.repo.update_interview("alice", "i1", {"conn_id": "another-instance"})
+        data_docs.update_interview(env.db, "alice", "i1", {"conn_id": "another-instance"})
         await c.ws.close()  # the old connection sees a client drop and writes its final checkpoint
         await asyncio.sleep(0.1)
     d = env.doc()
     assert d.conn_id == "another-instance" and d.disconnected_at is None
 
 
-async def test_poll_checkpoint_clears_a_stale_disconnected_at(tmp_path, *, repo_factory):
-    env = Env(tmp_path, repo_factory=repo_factory)
+async def test_poll_checkpoint_clears_a_stale_disconnected_at(tmp_path, *, db_factory):
+    env = Env(tmp_path, db_factory=db_factory)
     env.interview()
     async with serve(env.app) as base:
         c = await connect(base)
         await ready(c)
-        env.repo.update_interview("alice", "i1", {"disconnected_at": T0})
+        data_docs.update_interview(env.db, "alice", "i1", {"disconnected_at": T0})
         await advance_checkpoints(env, 10)
         assert env.doc().disconnected_at is None
         await c.ws.close()
 
 
-async def test_stale_created_interview_is_refused_and_refunded(tmp_path, *, repo_factory):
-    env = Env(tmp_path, repo_factory=repo_factory)
+async def test_stale_created_interview_is_refused_and_refunded(tmp_path, *, db_factory):
+    env = Env(tmp_path, db_factory=db_factory)
     env.interview()
     await env.clock.advance(600 + 60 + 1)  # older than AI_MAX_SECONDS + AI_RECONNECT_SECONDS
     async with serve(env.app) as base:
@@ -622,8 +623,8 @@ async def test_stale_created_interview_is_refused_and_refunded(tmp_path, *, repo
     assert env.voice.opened == []
 
 
-async def test_created_interview_inside_the_start_window_is_served(tmp_path, *, repo_factory):
-    env = Env(tmp_path, repo_factory=repo_factory)
+async def test_created_interview_inside_the_start_window_is_served(tmp_path, *, db_factory):
+    env = Env(tmp_path, db_factory=db_factory)
     env.interview()
     await env.clock.advance(600)
     async with serve(env.app) as base:
@@ -637,10 +638,10 @@ async def test_created_interview_inside_the_start_window_is_served(tmp_path, *, 
 
 
 @pytest.mark.parametrize("gate", [True, False])
-async def test_mic_gate_drops_frames_while_ai_speaks(tmp_path, gate, *, repo_factory):
+async def test_mic_gate_drops_frames_while_ai_speaks(tmp_path, gate, *, db_factory):
     # the tone starts "speaking" and no TurnComplete follows: the AI is speaking throughout
     voice = FixtureVoice([AudioOut(TONE)])
-    env = Env(tmp_path, voice=voice, ai_mic_gate=gate, repo_factory=repo_factory)
+    env = Env(tmp_path, voice=voice, ai_mic_gate=gate, db_factory=db_factory)
     env.interview()
     async with serve(env.app) as base:
         c = await connect(base)
@@ -652,11 +653,11 @@ async def test_mic_gate_drops_frames_while_ai_speaks(tmp_path, gate, *, repo_fac
         assert (sent == []) if gate else (sent == [b"\x07\x07" * 10])
 
 
-async def test_voice_service_mode_is_accepted_and_serves_only_health(tmp_path, *, repo_factory):
+async def test_voice_service_mode_is_accepted_and_serves_only_health(tmp_path, *, db_factory):
     import httpx
 
     assert settings_from_env({"APP_BASE_URL": "https://app.onolys.com", "ENV": "local", "SERVICE_MODE": "voice"}).service_mode == "voice"
-    env = Env(tmp_path, repo_factory=repo_factory)
+    env = Env(tmp_path, db_factory=db_factory)
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=env.app), base_url="http://t"
     ) as c:
@@ -668,8 +669,8 @@ async def test_voice_service_mode_is_accepted_and_serves_only_health(tmp_path, *
 # ---- frame size / rate caps and a reconnect cap ----
 
 
-async def test_oversized_audio_frame_closes_1009_and_is_not_forwarded(tmp_path, *, repo_factory):
-    env = Env(tmp_path, ai_max_frame_bytes=1000, repo_factory=repo_factory)
+async def test_oversized_audio_frame_closes_1009_and_is_not_forwarded(tmp_path, *, db_factory):
+    env = Env(tmp_path, ai_max_frame_bytes=1000, db_factory=db_factory)
     env.interview()
     async with serve(env.app) as base:
         c = await connect(base)
@@ -681,8 +682,8 @@ async def test_oversized_audio_frame_closes_1009_and_is_not_forwarded(tmp_path, 
     assert env.doc().state == "live"  # the client may re-attach; the interview is not settled
 
 
-async def test_audio_faster_than_the_rate_cap_closes_1008(tmp_path, *, repo_factory):
-    env = Env(tmp_path, ai_max_frame_bytes=600, ai_max_audio_bytes_per_s=1000, repo_factory=repo_factory)
+async def test_audio_faster_than_the_rate_cap_closes_1008(tmp_path, *, db_factory):
+    env = Env(tmp_path, ai_max_frame_bytes=600, ai_max_audio_bytes_per_s=1000, db_factory=db_factory)
     env.interview()
     async with serve(env.app) as base:
         c = await connect(base)
@@ -695,8 +696,8 @@ async def test_audio_faster_than_the_rate_cap_closes_1008(tmp_path, *, repo_fact
         await expect_close(c, 1008)
 
 
-async def test_oversized_text_frame_closes_1009(tmp_path, *, repo_factory):
-    env = Env(tmp_path, repo_factory=repo_factory)
+async def test_oversized_text_frame_closes_1009(tmp_path, *, db_factory):
+    env = Env(tmp_path, db_factory=db_factory)
     env.interview()
     async with serve(env.app) as base:
         c = await connect(base)
@@ -707,8 +708,8 @@ async def test_oversized_text_frame_closes_1009(tmp_path, *, repo_factory):
         await expect_close(c, 1009)
 
 
-async def test_reconnect_cap_ends_the_interview(tmp_path, *, repo_factory):
-    env = Env(tmp_path, ai_max_connects=3, repo_factory=repo_factory)
+async def test_reconnect_cap_ends_the_interview(tmp_path, *, db_factory):
+    env = Env(tmp_path, ai_max_connects=3, db_factory=db_factory)
     env.interview(state="live", connects=3, disconnected_at=T0, duration_s=100.0, conn_id="old")
     async with serve(env.app) as base:
         c = await connect(base)
@@ -717,8 +718,8 @@ async def test_reconnect_cap_ends_the_interview(tmp_path, *, repo_factory):
     assert env.doc().state == "ended" and len(env.voice.opened) == 0
 
 
-async def test_connect_writes_relay_version_and_revision_on_the_interview(tmp_path, *, repo_factory):
-    env = Env(tmp_path, git_sha="abc1234", revision="voice-00042-xyz", repo_factory=repo_factory)
+async def test_connect_writes_relay_version_and_revision_on_the_interview(tmp_path, *, db_factory):
+    env = Env(tmp_path, git_sha="abc1234", revision="voice-00042-xyz", db_factory=db_factory)
     env.interview()
     async with serve(env.app) as base:
         c = await connect(base)

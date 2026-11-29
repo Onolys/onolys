@@ -9,6 +9,7 @@ from helpers.auth import bearer, emulator_token
 
 from onolys_api.auth import deps
 from onolys_api.auth.deps import hash_secret, new_key, parse_key
+from onolys_api.data import docs as data_docs
 from onolys_api.data.models import ApiKeyDoc
 from onolys_api.errors import ApiError
 
@@ -30,14 +31,14 @@ def test_key_format_and_hash():
 
 
 async def test_api_key_lifecycle(client, app):
-    repo = app.state.repo
+    repo = app.state.db
     h = bearer(emulator_token('alice'))
     created = (await client.post("/v1/api-key", headers=h)).json()
     key = created["api_key"]
     assert key.startswith(f"onolys_{created['key_id']}_")
     secret = parse_key(key)[1]
 
-    stored = repo.active_api_key("alice")
+    stored = data_docs.active_api_key(repo, "alice")
     assert stored.hash != secret and stored.hash == hash_secret(secret)
     assert secret not in repr(stored.to_store())
 
@@ -46,10 +47,10 @@ async def test_api_key_lifecycle(client, app):
 
     # key authenticates as the same uid, and records last_used_at
     # (a key cannot reach /api-key, so use a second token user to prove uid mapping below)
-    assert repo.get_api_key(created["key_id"]).last_used_at is None
+    assert data_docs.lookup_api_key_for_auth(repo, created["key_id"]).last_used_at is None
     r = await client.get("/v1/api-key", headers={"X-API-Key": key})
     assert r.status_code == 403  # authenticated, but token-only route
-    assert repo.get_api_key(created["key_id"]).last_used_at is not None
+    assert data_docs.lookup_api_key_for_auth(repo, created["key_id"]).last_used_at is not None
 
 
 async def test_api_key_refused_on_key_management(client):
@@ -63,7 +64,7 @@ async def test_api_key_refused_on_key_management(client):
 
 
 async def test_regenerate_invalidates_old_key(client, app):
-    repo = app.state.repo
+    repo = app.state.db
     h = bearer(emulator_token('alice'))
     old = (await client.post("/v1/api-key", headers=h)).json()
     new = (await client.post("/v1/api-key", headers=h)).json()
@@ -75,7 +76,7 @@ async def test_regenerate_invalidates_old_key(client, app):
     with pytest.raises(ApiError) as e:
         auth.authenticate(None, old["api_key"])
     assert e.value.status == 401 and e.value.details[0]["code"] == "unauthenticated"
-    assert repo.get_api_key(old["key_id"]).revoked_at is not None
+    assert data_docs.lookup_api_key_for_auth(repo, old["key_id"]).revoked_at is not None
 
 
 async def test_revoked_key_is_401_over_http(client, app):
@@ -121,7 +122,7 @@ async def test_healthz_needs_no_auth(client):
 
 
 def _key(client_repo, secret="S" * 43, kid="0123456789abcdef", **doc):
-    client_repo.create_api_key(
+    data_docs.create_api_key(client_repo,
         "alice", kid, ApiKeyDoc(uid="alice", hash=hash_secret(secret), **doc)
     )
     return f"onolys_{kid}_{secret}"
@@ -137,7 +138,7 @@ async def test_unknown_key_still_compares_against_a_64_char_dummy(client, app, m
 
 
 async def test_last_used_throttle_boundary(client, app, monkeypatch):
-    repo = app.state.auth._repo
+    repo = app.state.auth._db
     t0 = datetime(2026, 1, 1, tzinfo=UTC)
     key = _key(repo, last_used_at=t0)
     now = [t0 + timedelta(seconds=59)]
@@ -149,10 +150,10 @@ async def test_last_used_throttle_boundary(client, app, monkeypatch):
 
     monkeypatch.setattr(deps, "datetime", FakeDT)
     app.state.auth.authenticate(None, key)
-    assert repo.get_api_key("0123456789abcdef").last_used_at == t0  # inside the minute
+    assert data_docs.lookup_api_key_for_auth(repo, "0123456789abcdef").last_used_at == t0  # inside the minute
     now[0] = t0 + deps.LAST_USED_EVERY  # exactly the interval: written
     app.state.auth.authenticate(None, key)
-    assert repo.get_api_key("0123456789abcdef").last_used_at == now[0]
+    assert data_docs.lookup_api_key_for_auth(repo, "0123456789abcdef").last_used_at == now[0]
 
 
 async def test_seen_set_is_cleared_only_when_full(client, app, monkeypatch):
@@ -166,7 +167,7 @@ async def test_seen_set_is_cleared_only_when_full(client, app, monkeypatch):
 
 
 async def test_current_user_records_auth_kind(client, app):
-    repo = app.state.auth._repo
+    repo = app.state.auth._db
     key = _key(repo)
     for tok, key_hdr, kind in ((emulator_token('alice'), None, "token"), (None, key, "api_key")):
         req = SimpleNamespace(app=app, state=SimpleNamespace(auth_kind=None))

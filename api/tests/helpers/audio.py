@@ -77,7 +77,7 @@ async def run_validate(settings, repo, blobs, data: bytes, tools, ct="audio/wav"
     """Create a session, stage `data`, complete, drain the queue; return (app, sid)."""
     import httpx
 
-    app = create_app(settings, repo=repo, blobs=blobs, audio_tools=tools)
+    app = create_app(settings, db=repo, blobs=blobs, audio_tools=tools)
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app, raise_app_exceptions=False), base_url="http://t"
     ) as c:

@@ -88,16 +88,16 @@ async def test_sync_endpoint_on_id_route_logs_with_session_id(cap):
     assert line["session_id"] == sid and line["request_id"] == "r2"
 
 
-async def test_real_session_route_logs_request_line_with_session_id(cap, settings, blobs, *, repo_factory):
-    app = create_app(settings, repo=repo_factory(blobs), blobs=blobs)
+async def test_real_session_route_logs_request_line_with_session_id(cap, settings, blobs, *, db_factory):
+    app = create_app(settings, db=db_factory(blobs), blobs=blobs)
     sid = "b" * 32
     await get(app, f"/v1/sessions/{sid}", **{"X-Request-ID": "r3"})
     (req,) = by_event(cap, "request")
     assert req["session_id"] == sid and req["request_id"] == "r3"
 
 
-async def test_real_interview_route_binds_interview_id_as_session_id(cap, settings, blobs, *, repo_factory):
-    app = create_app(settings, repo=repo_factory(blobs), blobs=blobs)
+async def test_real_interview_route_binds_interview_id_as_session_id(cap, settings, blobs, *, db_factory):
+    app = create_app(settings, db=db_factory(blobs), blobs=blobs)
     iid = "c" * 32
     await get(app, f"/v1/interviews/{iid}")
     (req,) = by_event(cap, "request")
@@ -187,13 +187,13 @@ def test_interview_task_binds_interview_id_as_session_id(repo, cap):  # noqa: F8
 # ---- voice ----
 
 
-def test_voice_entrypoint_configures_structured_logging(blobs, *, repo_factory):
+def test_voice_entrypoint_configures_structured_logging(blobs, *, db_factory):
     root = logging.getLogger()
     for h in [h for h in root.handlers if getattr(h, "_onolys_json", False)]:
         root.removeHandler(h)
     assert not logs.has_handler(root)
     create_app(
         Settings(env="test", service_mode="voice", cors_origins=()),
-        repo=repo_factory(LocalBlobStore(blobs.root if hasattr(blobs, "root") else None)),
+        db=db_factory(LocalBlobStore(blobs.root if hasattr(blobs, "root") else None)),
     )
     assert logs.has_handler(root)

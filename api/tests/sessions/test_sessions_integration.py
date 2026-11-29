@@ -11,6 +11,7 @@ from helpers.auth import emulator_token
 
 from onolys_api.app import create_app
 from onolys_api.config import Settings
+from onolys_api.data import docs as data_docs
 from onolys_api.data.local_blobs import LocalBlobStore
 from onolys_api.data.models import SessionError
 from onolys_api.sessions import state as m
@@ -19,15 +20,15 @@ pytestmark = pytest.mark.integration
 
 
 @pytest.fixture
-def repo(tmp_path, *, repo_factory):
+def repo(tmp_path, *, db_factory):
     blobs = LocalBlobStore(tmp_path / "blobs", bucket="test-bucket")
-    return repo_factory(blobs)
+    return db_factory(blobs)
 
 
 async def test_list_shows_inflight_failed_and_done(repo, tmp_path):
     uid = f"u{uuid.uuid4().hex[:10]}"
     h = {"Authorization": "Bearer " + emulator_token(uid)}
-    app = create_app(Settings(env="test"), repo=repo, blobs=repo._blobs)
+    app = create_app(Settings(env="test"), db=repo, blobs=repo.blobs)
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c:
         ids = {}
         for name in ("inflight", "failed", "done"):
@@ -49,8 +50,8 @@ async def test_list_shows_inflight_failed_and_done(repo, tmp_path):
         m.advance(repo, uid, ids["done"], to="report_ready", latest_report_version=2)
 
         # status docs agree with what the list says
-        assert repo.get_status(uid, ids["done"]).progress == 100
-        assert repo.get_status(uid, ids["failed"]).error_code == "no_speech"
+        assert data_docs.get_status(repo, uid, ids["done"]).progress == 100
+        assert data_docs.get_status(repo, uid, ids["failed"]).error_code == "no_speech"
 
         items = (await c.get("/v1/sessions", headers=h)).json()["items"]
         by_id = {i["id"]: i for i in items}

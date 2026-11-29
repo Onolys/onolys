@@ -5,8 +5,9 @@ from google.api_core.exceptions import NotFound
 from google.auth.credentials import AnonymousCredentials
 from google.cloud import firestore
 
-from onolys_api.repo.base import NotFoundError
-from onolys_api.repo.firestore import FirestoreRepo
+from onolys_api.data.store import Db, NotFoundError
+from onolys_api.sessions import lifecycle as sessions_lifecycle
+from onolys_api.usage import charge as usage_charge
 from onolys_api.usage.limits import LimitDefaults
 
 
@@ -16,7 +17,7 @@ def test_transaction_errors_keep_their_public_meaning(monkeypatch, tmp_path, ope
     from onolys_api.data.local_blobs import LocalBlobStore
 
     client = firestore.Client(project="demo-error-mapping", credentials=AnonymousCredentials())
-    repo = FirestoreRepo(client, LocalBlobStore(tmp_path))
+    repo = Db(client, LocalBlobStore(tmp_path))
 
     def fail(client, callback):
         raise error
@@ -27,9 +28,9 @@ def test_transaction_errors_keep_their_public_meaning(monkeypatch, tmp_path, ope
     try:
         with pytest.raises(NotFoundError if isinstance(error, NotFound) else ValueError) as caught:
             if operation == "cancel":
-                repo.cancel_session("u", "s", "2026-11-28", LimitDefaults(10, 5))
+                sessions_lifecycle.cancel_session(repo, "u", "s", "2026-11-28", LimitDefaults(10, 5))
             else:
-                repo.release_run_slot("u", "s", "r", refund=True, date="2026-11-28")
+                usage_charge.release_run_slot(repo, "u", "s", "r", refund=True, date="2026-11-28")
         if isinstance(error, ValueError):
             assert caught.value is error
         else:

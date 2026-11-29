@@ -10,6 +10,7 @@ from helpers.firestore import session_paths
 
 from onolys_api import constants as c
 from onolys_api.app import create_app
+from onolys_api.data import docs as data_docs
 from onolys_api.data.models import ClientInfo, IdempotencyDoc, SessionError
 from onolys_api.pipeline.presets import PresetResolver
 from onolys_api.sessions import state as m
@@ -32,13 +33,13 @@ STATUS_KEYS = {
 
 
 @pytest.fixture
-def repo(blobs, *, repo_factory):
-    return repo_factory(blobs)
+def repo(blobs, *, db_factory):
+    return db_factory(blobs)
 
 
 @pytest.fixture
 def app(settings, blobs, repo):
-    return create_app(settings, repo=repo, blobs=blobs)
+    return create_app(settings, db=repo, blobs=blobs)
 
 
 async def create(client, headers=None, **body):
@@ -62,14 +63,14 @@ async def test_requires_auth(client):
 async def test_status_doc_exists_before_return_written_in_the_same_batch(client, repo):
     r = await create(client)
     sid = r.json()["session"]["id"]
-    st = repo.get_status("alice", sid)  # exists as soon as the call returned
+    st = data_docs.get_status(repo, "alice", sid)  # exists as soon as the call returned
     assert (st.state, st.progress, st.uid) == ("created", 0, "alice")
     assert sorted(session_paths(repo, sid)) == [f"session_status/{sid}", f"sessions/{sid}"]
 
 
 async def test_status_doc_schema_has_no_text(client, repo):
     sid = (await create(client, title="PHI-LOOKING TITLE", language="en")).json()["session"]["id"]
-    stored = repo._client.document(f"session_status/{sid}").get().to_dict()
+    stored = repo.client.document(f"session_status/{sid}").get().to_dict()
     assert set(stored) == STATUS_KEYS == c.STATUS_FIELDS
     assert "PHI-LOOKING TITLE" not in json.dumps(stored, default=str)
     for k, v in stored.items():
@@ -79,18 +80,18 @@ async def test_status_doc_schema_has_no_text(client, repo):
 
 async def test_session_defaults_and_stt_resolved_once_and_stored(client, repo):
     sid = (await create(client)).json()["session"]["id"]
-    s = repo.get_session("alice", sid)
+    s = data_docs.get_session(repo, "alice", sid)
     assert (s.language, s.n_runs, s.preset, s.state) == ("auto", 1, "default", "created")
     assert s.stt is not None and s.stt.provider and s.stt.model and s.stt.language == "auto"
     sid2 = (await create(client, language="ja")).json()["session"]["id"]
-    assert repo.get_session("alice", sid2).stt.language == "ja"  # session language wins
+    assert data_docs.get_session(repo, "alice", sid2).stt.language == "ja"  # session language wins
 
 
 async def test_unknown_preset_is_422_and_nothing_is_written(client, repo):
     r = await create(client, preset="nope")
     assert r.status_code == 422 and r.json()["details"][0]["code"] == "invalid_parameters"
     assert "nope" not in r.text
-    assert repo.list_sessions("alice").items == []
+    assert data_docs.list_sessions(repo, "alice").items == []
 
 
 @pytest.mark.parametrize(
@@ -103,7 +104,7 @@ async def test_invalid_bodies_are_422(client, body):
     assert r.status_code == 422
 
 
-async def test_allowlisted_preset_applies_its_stt_key(tmp_path, blobs, settings, *, repo_factory):
+async def test_allowlisted_preset_applies_its_stt_key(tmp_path, blobs, settings, *, db_factory):
     routes = tmp_path / "routes.yaml"
     routes.write_text(
         "cheap: &s {litellm_id: anthropic/x, api_key_env: K}\nmid: *s\nstrong: *s\n"
@@ -114,13 +115,13 @@ async def test_allowlisted_preset_applies_its_stt_key(tmp_path, blobs, settings,
         "default: base\nby_language: {}\n"
     )
 
-    repo = repo_factory(blobs)
-    app = create_app(settings.model_copy(update={'extra_presets': ("fast",), 'routes_file': str(routes)}), repo=repo, blobs=blobs)
+    repo = db_factory(blobs)
+    app = create_app(settings.model_copy(update={'extra_presets': ("fast",), 'routes_file': str(routes)}), db=repo, blobs=blobs)
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c:
         sid = (await create(c, preset="fast", language="en")).json()["session"]["id"]
         sid2 = (await create(c)).json()["session"]["id"]
         assert (await create(c, preset="other")).status_code == 422
-    s, s2 = repo.get_session("alice", sid), repo.get_session("alice", sid2)
+    s, s2 = data_docs.get_session(repo, "alice", sid), data_docs.get_session(repo, "alice", sid2)
     assert (s.preset, s.stt.provider, s.stt.model, s.stt.language) == ("fast", "p2", "m2", "en")
     assert (s2.preset, s2.stt.provider) == ("default", "p1")
 
@@ -135,7 +136,7 @@ async def test_idempotent_replay_returns_original_and_creates_one_session(client
     assert r1.status_code == r2.status_code == 202
     assert r1.json() == r2.json()
     assert r2.headers["idempotent-replayed"] == "true"
-    assert len(repo.list_sessions("alice").items) == 1
+    assert len(data_docs.list_sessions(repo, "alice").items) == 1
 
 
 async def test_same_key_different_body_is_409_conflict(client, repo, schema):
@@ -143,7 +144,7 @@ async def test_same_key_different_body_is_409_conflict(client, repo, schema):
     await client.post("/v1/sessions", json={"language": "en"}, headers=h)
     r = await client.post("/v1/sessions", json={"language": "fr"}, headers=h)
     assert r.status_code == 409 and r.json()["details"][0]["code"] == "conflict"
-    assert len(repo.list_sessions("alice").items) == 1
+    assert len(data_docs.list_sessions(repo, "alice").items) == 1
 
 
 async def test_idempotency_keys_are_per_user(client, repo):
@@ -156,9 +157,9 @@ async def test_idempotency_keys_are_per_user(client, repo):
 async def test_expired_key_creates_a_new_session(client, repo):
     h = {**alice_headers(), "Idempotency-Key": "k-3"}
     r1 = await client.post("/v1/sessions", json={}, headers=h)
-    doc = repo.get_idempotency("alice", "k-3")
-    repo.delete_idempotency("alice", "k-3")
-    repo.put_idempotency(
+    doc = data_docs.get_idempotency(repo, "alice", "k-3")
+    data_docs.delete_idempotency(repo, "alice", "k-3")
+    data_docs.put_idempotency(repo,
         "alice", "k-3", IdempotencyDoc(body_hash=doc.body_hash, response=doc.response,
                                        created_at=datetime.now(UTC) - timedelta(hours=25))
     )  # fmt: skip
@@ -170,26 +171,26 @@ async def test_expired_key_creates_a_new_session(client, repo):
 async def test_no_key_no_dedup(client, repo):
     await create(client)
     await create(client)
-    assert len(repo.list_sessions("alice").items) == 2
+    assert len(data_docs.list_sessions(repo, "alice").items) == 2
 
 
-async def test_lost_idempotency_race_returns_winner_and_leaves_one_session(client, repo):
-    real_put = repo.put_idempotency
+async def test_lost_idempotency_race_returns_winner_and_leaves_one_session(monkeypatch, client, repo):
+    real_put = data_docs.put_idempotency
 
-    def racing_put(uid, key, doc):  # another request stored its answer first
-        real_put(
+    def racing_put(db, uid, key, doc):  # another request stored its answer first
+        real_put(db,
             uid,
             key,
             IdempotencyDoc(
                 body_hash=doc.body_hash, response={"session": {"id": "winner", "status": "created"}}
             ),
         )
-        return real_put(uid, key, doc)  # False now
+        return real_put(db, uid, key, doc)  # False now
 
-    repo.put_idempotency = racing_put
+    monkeypatch.setattr(data_docs, "put_idempotency", racing_put)
     r = await client.post("/v1/sessions", json={}, headers={**alice_headers(), "Idempotency-Key": "k-4"})
     assert r.status_code == 202 and r.json()["session"]["id"] == "winner"
-    assert repo.list_sessions("alice").items == []  # our orphan was removed
+    assert data_docs.list_sessions(repo, "alice").items == []  # our orphan was removed
 
 
 async def test_overlong_key_is_422(client):
@@ -328,7 +329,7 @@ async def test_client_version_header_and_user_agent_are_stored_on_the_session(cl
         "/v1/sessions", json={}, headers={**alice_headers(), "X-Client-Version": "abc123", "User-Agent": "UA/1"}
     )
     sid = r.json()["session"]["id"]
-    c = repo.get_session("alice", sid).client
+    c = data_docs.get_session(repo, "alice", sid).client
     assert (c.web_version, c.user_agent) == ("abc123", "UA/1")
 
 
@@ -343,7 +344,7 @@ async def test_client_body_is_stored_and_sanitized(client, repo):
     }
     r = await client.post("/v1/sessions", json=body, headers={**alice_headers(), "User-Agent": "U" * 500})
     assert r.status_code == 202
-    c = repo.get_session("alice", r.json()["session"]["id"]).client
+    c = data_docs.get_session(repo, "alice", r.json()["session"]["id"]).client
     assert c.recorder_mime == "audio/webm;codecs=opus"
     assert len(c.web_version) <= 64 and len(c.audio_engine) <= 100
     assert c.user_agent == "U" * 200  # trimmed
@@ -353,13 +354,13 @@ async def test_client_body_is_stored_and_sanitized(client, repo):
 async def test_bad_header_value_is_dropped_not_rejected(client, repo):
     r = await client.post("/v1/sessions", json={}, headers={**alice_headers(), "X-Client-Version": "bad value!"})
     assert r.status_code == 202
-    assert repo.get_session("alice", r.json()["session"]["id"]).client.web_version is None
+    assert data_docs.get_session(repo, "alice", r.json()["session"]["id"]).client.web_version is None
 
 
 async def test_old_client_without_client_object_still_works(client, repo):
     r = await create(client)
     assert r.status_code == 202
-    assert repo.get_session("alice", r.json()["session"]["id"]).client.web_version is None
+    assert data_docs.get_session(repo, "alice", r.json()["session"]["id"]).client.web_version is None
 
 
 async def test_get_session_returns_the_progress_fields(client, repo):
@@ -367,10 +368,10 @@ async def test_get_session_returns_the_progress_fields(client, repo):
     m.advance(repo, "alice", sid, to="uploading")
     for to in ("validating", "transcribing"):
         m.advance(repo, "alice", sid, to=to)
-    repo.update_session("alice", sid, {}, status={"audio_s": 400.0})
+    data_docs.update_session(repo, "alice", sid, {}, status={"audio_s": 400.0})
     m.advance(repo, "alice", sid, to="awaiting_input")
     d = (await client.get(f"/v1/sessions/{sid}", headers=alice_headers())).json()
-    st = repo.get_status("alice", sid)
+    st = data_docs.get_status(repo, "alice", sid)
     assert d["started_at"] and d["stage_started_at"]
     assert (d["waited_ms"], d["audio_s"], d["progress_next"]) == (0, 400.0, 45)
     assert d["stage_expected_s"] is None  # awaiting_input has no timed stage
@@ -390,7 +391,7 @@ def test_client_redeploy_replays_until_retention_boundary(repo, settings):
         now + timedelta(hours=24, microseconds=-1), "deploy",
     )
     assert replayed and replay == first
-    assert repo.get_session("alice", first.session.id).client.web_version == "before"
+    assert data_docs.get_session(repo, "alice", first.session.id).client.web_version == "before"
     expired, replayed = create_session(
         repo, presets, {}, "alice", changed, changed.client, now + timedelta(hours=24), "deploy",
     )

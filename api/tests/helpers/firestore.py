@@ -1,4 +1,4 @@
-"""Real repository fixtures restricted to a local Firestore emulator."""
+"""Real database fixtures restricted to a local Firestore emulator."""
 
 import os
 import socket
@@ -8,7 +8,7 @@ import pytest
 from google.auth.credentials import AnonymousCredentials
 from google.cloud import firestore
 
-from onolys_api.repo.firestore import FirestoreRepo
+from onolys_api.data.store import Db
 
 
 @pytest.fixture
@@ -30,22 +30,22 @@ def firestore_project():
 @pytest.fixture
 def firestore_client(firestore_project, monkeypatch):
     client = firestore.Client(project=firestore_project, credentials=AnonymousCredentials())
-    # App factories (including the email limiter) must use this same isolated client.
-    monkeypatch.setattr("onolys_api.repo.firestore.make_firestore_client", lambda settings: client)
+    # App factories share the same isolated client.
+    monkeypatch.setattr("onolys_api.data.store.make_firestore_client", lambda settings: client)
     yield client
     client.close()
 
 
 @pytest.fixture
-def repo_factory(firestore_client, firestore_project):
+def db_factory(firestore_client, firestore_project):
     clients = []
 
-    def make(blobs, *, separate_client=False, repo_type=FirestoreRepo):
+    def make(blobs, *, separate_client=False):
         client = firestore_client
         if separate_client:
             client = firestore.Client(project=firestore_project, credentials=AnonymousCredentials())
             clients.append(client)
-        return repo_type(client, blobs)
+        return Db(client, blobs)
 
     yield make
     for client in clients:
@@ -55,7 +55,7 @@ def repo_factory(firestore_client, firestore_project):
 def session_paths(repo, sid):
     """Enumerate persisted session documents, including nested collections."""
     paths = []
-    ref = repo._client.document(f"sessions/{sid}")
+    ref = repo.client.document(f"sessions/{sid}")
     if ref.get().exists:
         paths.append(ref.path)
 
@@ -67,7 +67,7 @@ def session_paths(repo, sid):
                 walk(child)
 
     walk(ref)
-    status = repo._client.document(f"session_status/{sid}")
+    status = repo.client.document(f"session_status/{sid}")
     if status.get().exists:
         paths.append(status.path)
     return paths

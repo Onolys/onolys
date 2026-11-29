@@ -5,8 +5,9 @@ import json
 import pytest
 from helpers.transcript_upload import document
 
+from onolys_api.data import docs as data_docs
 from onolys_api.data.models import SessionDoc, SessionStatusDoc, utcnow
-from onolys_api.repo.base import NotFoundError
+from onolys_api.data.store import NotFoundError
 from onolys_api.sessions.inputs import (
     confirm_speakers,
     persist_transcript,
@@ -16,10 +17,10 @@ from onolys_api.sessions.inputs import (
 from onolys_api.transcription.transcript import decode_transcript
 
 
-def test_uploaded_roles_are_hidden_until_confirmed(repo_factory, blobs, settings):
-    repo = repo_factory(blobs)
+def test_uploaded_roles_are_hidden_until_confirmed(db_factory, blobs, settings):
+    repo = db_factory(blobs)
     now = utcnow()
-    repo.create_session(
+    data_docs.create_session(repo,
         "owner", "session", SessionDoc(uid="owner", created_at=now, updated_at=now),
         SessionStatusDoc(uid="owner", updated_at=now),
     )

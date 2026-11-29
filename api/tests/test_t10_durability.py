@@ -1,12 +1,13 @@
 """Async/durability fixes (loop-safe transcript upload,
 validate publishes the validated bytes + complete/request_upload race, rejection logs,
-voice relay first frame + lease-guarded checkpoint). Deterministic: fakes and events only."""
+voice relay first frame + lease-guarded checkpoint). Uses the Firestore emulator and bounded events."""
 
 import asyncio
 import hashlib
 import json
 import logging
 import threading
+from types import SimpleNamespace
 
 import httpx
 import pytest
@@ -19,12 +20,14 @@ from voice.test_relay import connect, expect_close
 
 from onolys_api.app import create_app
 from onolys_api.audio.ffmpeg import ProbeResult
-from onolys_api.repo.firestore import FirestoreRepo
+from onolys_api.data import docs as data_docs
+from onolys_api.sessions import lifecycle as sessions_lifecycle
 from onolys_api.sessions.state import advance
 from onolys_api.tasks.errors import PermanentError, UploadFailedError
 from onolys_api.tasks.handlers import HandlerSpec
 from onolys_api.tasks.queue import TaskPayload
 from onolys_api.tasks.runner import TaskRunner
+from onolys_api.voice import interviews as voice_interviews
 
 pytestmark = pytest.mark.unit
 
@@ -40,27 +43,23 @@ class RecordingQueue:
         self.payloads.append(payload)
 
 
-class GatedRepo(FirestoreRepo):
-    """`get_session` blocks (bounded) until the test releases it; records a timeout."""
+async def test_transcript_upload_does_not_block_the_event_loop(settings, blobs, monkeypatch, *, db_factory):
+    repo = db_factory(blobs)
+    gate = SimpleNamespace(
+        armed=False, entered=threading.Event(), release=threading.Event(), timed_out=False
+    )
+    get_session = data_docs.get_session
 
-    def __init__(self, client, blobs):
-        super().__init__(client, blobs)
-        self.armed = False
-        self.entered, self.release = threading.Event(), threading.Event()
-        self.timed_out = False
+    def gated_get_session(db, uid, sid):
+        if db is repo and gate.armed:
+            gate.armed = False
+            gate.entered.set()
+            if not gate.release.wait(1.0):
+                gate.timed_out = True
+        return get_session(db, uid, sid)
 
-    def get_session(self, uid, sid):
-        if self.armed:
-            self.armed = False
-            self.entered.set()
-            if not self.release.wait(1.0):
-                self.timed_out = True
-        return super().get_session(uid, sid)
-
-
-async def test_transcript_upload_does_not_block_the_event_loop(settings, blobs, *, repo_factory):
-    repo = repo_factory(blobs, repo_type=GatedRepo)
-    app = create_app(settings, repo=repo, blobs=blobs)
+    monkeypatch.setattr(data_docs, "get_session", gated_get_session)
+    app = create_app(settings, db=repo, blobs=blobs)
     words = " ".join(["word"] * 30)
     body = json.dumps(
         {
@@ -74,7 +73,7 @@ async def test_transcript_upload_does_not_block_the_event_loop(settings, blobs, 
         transport=httpx.ASGITransport(app=app, raise_app_exceptions=False), base_url="http://t"
     ) as c:
         sid = (await c.post("/v1/sessions", json={}, headers=alice_headers())).json()["session"]["id"]
-        repo.armed = True
+        gate.armed = True
         put = asyncio.create_task(
             c.put(
                 f"/v1/sessions/{sid}/transcript",
@@ -82,14 +81,14 @@ async def test_transcript_upload_does_not_block_the_event_loop(settings, blobs, 
                 headers={**alice_headers(), "Content-Type": "application/json"},
             )
         )
-        await asyncio.to_thread(repo.entered.wait, 2.0)
+        await asyncio.to_thread(gate.entered.wait, 2.0)
         try:
             health = await asyncio.wait_for(c.get("/v1/healthz"), 3.0)
         finally:
-            repo.release.set()
+            gate.release.set()
         r = await put
     assert health.status_code == 200
-    assert not repo.timed_out, "the handler blocked the event loop on the sync repo call"
+    assert not gate.timed_out, "the handler blocked the event loop on the sync repo call"
     assert r.status_code == 202, r.text
 
 
@@ -99,7 +98,7 @@ async def test_transcript_upload_does_not_block_the_event_loop(settings, blobs, 
 async def _staged_session(settings, repo, blobs, data):
     app = create_app(
         settings,
-        repo=repo,
+        db=repo,
         blobs=blobs,
         audio_tools=StubTools(
             probe=ProbeResult(duration_s=900.0, audio_streams=1, video_streams=0)
@@ -120,8 +119,8 @@ async def _staged_session(settings, repo, blobs, data):
     return app, c, sid, up["upload_id"]
 
 
-async def test_original_is_the_validated_bytes_even_if_staging_is_overwritten(settings, blobs, *, repo_factory):
-    repo = repo_factory(blobs)
+async def test_original_is_the_validated_bytes_even_if_staging_is_overwritten(settings, blobs, *, db_factory):
+    repo = db_factory(blobs)
     good, other = tiny_wav(), tiny_wav(2.0)
     app, c, sid, upload_id = await _staged_session(settings, repo, blobs, good)
     key = f"uploads/alice/{sid}/{upload_id}"
@@ -137,14 +136,14 @@ async def test_original_is_the_validated_bytes_even_if_staging_is_overwritten(se
     await c.aclose()
     app.state.runner.handlers.pop("transcribe")
     app.state.queue.drain()
-    (rec,) = repo.list_recordings("alice", sid)
+    (rec,) = data_docs.list_recordings(repo, "alice", sid)
     stored = blobs.get_bytes(f"alice/{sid}/audio/original.wav")
     assert stored == good and hashlib.sha256(stored).hexdigest() == rec.sha256
     assert rec.size == len(good)
 
 
-async def test_complete_refuses_when_a_new_upload_replaced_the_checked_one(settings, blobs, *, repo_factory):
-    repo = repo_factory(blobs)
+async def test_complete_refuses_when_a_new_upload_replaced_the_checked_one(settings, blobs, *, db_factory):
+    repo = db_factory(blobs)
     app, c, sid, upload_id = await _staged_session(settings, repo, blobs, tiny_wav())
     app.state.queue = q = RecordingQueue()
     real_exists = blobs.exists
@@ -152,7 +151,7 @@ async def test_complete_refuses_when_a_new_upload_replaced_the_checked_one(setti
     def exists_then_new_upload(k):
         ok = real_exists(k)
         if k.endswith(upload_id):  # request_upload committed right after complete's check
-            repo.update_session(
+            data_docs.update_session(repo,
                 "alice",
                 sid,
                 {
@@ -171,28 +170,28 @@ async def test_complete_refuses_when_a_new_upload_replaced_the_checked_one(setti
     r = await c.post(f"/v1/sessions/{sid}/audio/complete", headers=alice_headers())
     await c.aclose()
     assert r.status_code == 409 and r.json()["details"][0]["code"] == "invalid_state"
-    assert repo.get_session("alice", sid).state == "uploading"  # not stuck in validating
+    assert data_docs.get_session(repo, "alice", sid).state == "uploading"  # not stuck in validating
     assert q.payloads == []  # no validate task for an upload that is gone
 
 
-async def test_request_upload_sets_state_and_upload_in_one_write(settings, blobs, *, repo_factory):
-    repo = repo_factory(blobs)
-    real = repo.transition_session
+async def test_request_upload_sets_state_and_upload_in_one_write(settings, blobs, monkeypatch, *, db_factory):
+    repo = db_factory(blobs)
+    real = sessions_lifecycle.transition_session
     written = []
 
-    def spy(uid, sid, plan, children=()):
+    def spy(db, uid, sid, plan, children=()):
         def inspect(session, status):
             result = plan(session, status)
             written.append(result[0] if result else {})
             return result
 
-        return real(uid, sid, inspect, children)
+        return real(db, uid, sid, inspect, children)
 
-    repo.transition_session = spy
+    monkeypatch.setattr(sessions_lifecycle, "transition_session", spy)
     _, c, sid, upload_id = await _staged_session(settings, repo, blobs, tiny_wav())
     await c.aclose()
     assert any(f.get("state") == "uploading" and "upload" in f for f in written), written
-    s = repo.get_session("alice", sid)
+    s = data_docs.get_session(repo, "alice", sid)
     assert s.state == "uploading" and s.upload.upload_id == upload_id
 
 
@@ -203,8 +202,8 @@ def _lines(caplog):
     return [json.loads(render(r)) for r in caplog.records if r.name.startswith("onolys_api")]
 
 
-def test_user_file_rejection_logs_a_warning_not_status_failed(blobs, caplog, *, repo_factory):
-    repo = repo_factory(blobs)
+def test_user_file_rejection_logs_a_warning_not_status_failed(blobs, caplog, *, db_factory):
+    repo = db_factory(blobs)
 
     def reject(ctx):
         raise UploadFailedError("unsupported_audio")
@@ -225,8 +224,8 @@ def test_user_file_rejection_logs_a_warning_not_status_failed(blobs, caplog, *, 
     assert rej["error_code"] == "unsupported_audio"
 
 
-def test_a_real_failure_still_logs_status_failed(blobs, caplog, *, repo_factory):
-    repo = repo_factory(blobs)
+def test_a_real_failure_still_logs_status_failed(blobs, caplog, *, db_factory):
+    repo = db_factory(blobs)
 
     def boom(ctx):
         raise PermanentError("internal_error")
@@ -247,7 +246,7 @@ def _make_session(repo):
     from onolys_api.data.models import SessionDoc, SessionStatusDoc
 
     sid = "a" * 32
-    repo.create_session(
+    data_docs.create_session(repo,
         "alice",
         sid,
         SessionDoc(uid="alice", state="validating"),
@@ -259,8 +258,8 @@ def _make_session(repo):
 # ---- voice relay ----
 
 
-async def test_oversized_first_frame_is_refused_before_auth(tmp_path, repo_factory):
-    env = VoiceEnv(tmp_path, repo_factory=repo_factory)
+async def test_oversized_first_frame_is_refused_before_auth(tmp_path, db_factory):
+    env = VoiceEnv(tmp_path, db_factory=db_factory)
     env.interview()
     async with serve(env.app) as base:
         c = await connect(base, auth=False)
@@ -271,8 +270,8 @@ async def test_oversized_first_frame_is_refused_before_auth(tmp_path, repo_facto
     assert env.doc().state == "created"
 
 
-async def test_binary_first_frame_is_unauthenticated(tmp_path, repo_factory):
-    env = VoiceEnv(tmp_path, repo_factory=repo_factory)
+async def test_binary_first_frame_is_unauthenticated(tmp_path, db_factory):
+    env = VoiceEnv(tmp_path, db_factory=db_factory)
     env.interview()
     async with serve(env.app) as base:
         c = await connect(base, auth=False)
@@ -280,13 +279,13 @@ async def test_binary_first_frame_is_unauthenticated(tmp_path, repo_factory):
         await expect_close(c, 4401)
 
 
-async def test_a_stale_connections_handle_checkpoint_cannot_overwrite_the_new_owner(tmp_path, repo_factory):
-    env = VoiceEnv(tmp_path, repo_factory=repo_factory)
+async def test_a_stale_connections_handle_checkpoint_cannot_overwrite_the_new_owner(tmp_path, db_factory):
+    env = VoiceEnv(tmp_path, db_factory=db_factory)
     env.interview(
         state="live", conn_id="new-owner", resumption_handle="new-handle", duration_s=42.0
     )
     assert (
-        env.repo.update_interview_if_conn(
+        voice_interviews.update_interview_if_conn(env.db,
             "alice", "i1", "stale-instance", {"resumption_handle": "old", "duration_s": 1.0}
         )
         is False

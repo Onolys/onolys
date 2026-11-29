@@ -55,7 +55,7 @@ def request_upload(
     id: ResourceId, body: AudioUploadRequest, request: Request, user: User
 ) -> AudioUploadResponse:
     signed, upload_id = uploads.request_upload(
-        request.app.state.repo, request.app.state.blobs, user.uid, id,
+        request.app.state.db, request.app.state.db.blobs, user.uid, id,
         body.content_type, body.filename_ext, body.size_bytes,
     )
     return AudioUploadResponse(
@@ -73,7 +73,7 @@ def request_upload(
 )
 def complete_upload(id: ResourceId, request: Request, user: User) -> dict[str, SessionRef]:
     uploads.complete_upload(
-        request.app.state.repo, request.app.state.blobs,
+        request.app.state.db, request.app.state.db.blobs,
         getattr(request.app.state, "queue", None), user.uid, id,
         getattr(request.state, "request_id", None),
     )
@@ -88,6 +88,6 @@ def complete_upload(id: ResourceId, request: Request, user: User) -> dict[str, S
 )
 def get_audio(id: ResourceId, request: Request, user: User) -> AudioReadResponse:
     url, expires_at = uploads.get_audio(
-        request.app.state.repo, request.app.state.blobs, user.uid, id
+        request.app.state.db, request.app.state.db.blobs, user.uid, id
     )
     return AudioReadResponse(url=url, expires_at=expires_at)

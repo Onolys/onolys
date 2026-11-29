@@ -1,4 +1,4 @@
-"""Cross-instance atomicity: several FirestoreRepo instances (one firestore.Client each) race on
+"""Cross-instance atomicity: several Db instances (one firestore.Client each) race on
 the same docs, like multiple Cloud Run instances. Firestore transactions keep the outcome
 correct. Needs the emulator."""
 
@@ -10,9 +10,17 @@ from datetime import UTC, datetime
 import pytest
 
 from onolys_api.config import Settings
+from onolys_api.data import docs as data_docs
 from onolys_api.data.local_blobs import LocalBlobStore
 from onolys_api.data.models import SessionDoc, SessionStatusDoc
 from onolys_api.errors import ApiError
+from onolys_api.sessions import deletion as sessions_deletion
+from onolys_api.sessions import lifecycle as sessions_lifecycle
+from onolys_api.sessions import publication as sessions_publication
+from onolys_api.sessions import sweep as sessions_sweep
+from onolys_api.sessions import sweep_scan as sessions_sweep_scan
+from onolys_api.tasks import claims as tasks_claims
+from onolys_api.usage import charge as usage_charge
 from onolys_api.usage import limits as caps
 
 pytestmark = pytest.mark.integration
@@ -22,11 +30,11 @@ LEASE = 540.0
 
 
 @pytest.fixture
-def repos(tmp_path, repo_factory):
+def repos(tmp_path, db_factory):
     """Three independent repo instances, each with its own client."""
     blobs = LocalBlobStore(tmp_path / "blobs", bucket="test-bucket")
     return [
-        repo_factory(blobs, separate_client=True)
+        db_factory(blobs, separate_client=True)
         for _ in range(3)
     ]
 
@@ -34,17 +42,17 @@ def repos(tmp_path, repo_factory):
 def test_cross_instance_concurrent_claims_one_wins(repos):
     uid, sid = f"u-{uuid.uuid4().hex[:10]}", f"s-{uuid.uuid4().hex[:10]}"
     now = datetime.now(UTC)
-    repos[0].create_session(
+    data_docs.create_session(repos[0],
         uid, sid, SessionDoc(uid=uid, created_at=now, updated_at=now),
         SessionStatusDoc(uid=uid, updated_at=now),
     )  # fmt: skip
     for r in repos:  # warm each client's gRPC channel so the race is on the claim itself
-        r.get_session(uid, sid)
+        data_docs.get_session(r, uid, sid)
     barrier = threading.Barrier(len(repos))
 
     def claim(r):
         barrier.wait(timeout=30)
-        return r.claim_step(uid, sid, "validate", now, LEASE).outcome
+        return tasks_claims.claim_step(r, uid, sid, "validate", now, LEASE).outcome
 
     with ThreadPoolExecutor(len(repos)) as ex:
         outs = list(ex.map(claim, repos))
@@ -56,7 +64,7 @@ def test_cross_instance_concurrent_reservations_never_exceed_the_cap(repos):
     s = Settings(env="test", eval_cap_day=1, max_active_runs=1000)
 
     for r in repos:  # warm each client's gRPC channel
-        r.get_usage(u, "2026-11-20")
+        data_docs.get_usage(r, u, "2026-11-20")
     barrier = threading.Barrier(len(repos))
 
     def attempt(repo):
@@ -70,12 +78,12 @@ def test_cross_instance_concurrent_reservations_never_exceed_the_cap(repos):
     with ThreadPoolExecutor(len(repos)) as ex:
         outs = list(ex.map(attempt, repos))
     assert outs.count("ok") == 1 and outs.count("daily_cap_reached") == len(repos) - 1
-    assert repos[0].get_usage(u, "2026-11-20").runs == 1
+    assert data_docs.get_usage(repos[0], u, "2026-11-20").runs == 1
 
 
 def _running_session(repo, uid, sid):
     now = datetime.now(UTC)
-    repo.create_session(
+    data_docs.create_session(repo,
         uid, sid, SessionDoc(uid=uid, state="running", created_at=now, updated_at=now),
         SessionStatusDoc(uid=uid, state="running", progress=45, updated_at=now),
     )  # fmt: skip
@@ -88,13 +96,13 @@ def test_transition_session_cannot_overwrite_a_cancel_from_another_instance(repo
 
     uid, sid = f"u-{uuid.uuid4().hex[:10]}", f"s-{uuid.uuid4().hex[:10]}"
     _running_session(repos[0], uid, sid)
-    assert repos[1].cancel_session(uid, sid, caps.utc_date(), LimitDefaults(10, 5))[0] == (
+    assert sessions_lifecycle.cancel_session(repos[1], uid, sid, caps.utc_date(), LimitDefaults(10, 5))[0] == (
         "cancelled"
     )
     with pytest.raises(ApiError) as e:
-        repos[0].transition_session(uid, sid, transition_plan(to="report_ready", step=None))
+        sessions_lifecycle.transition_session(repos[0], uid, sid, transition_plan(to="report_ready", step=None))
     assert e.value.status == 409
-    assert repos[2].get_session(uid, sid).state == "cancelled"
+    assert data_docs.get_session(repos[2], uid, sid).state == "cancelled"
 
 
 def test_publish_report_after_a_cancel_from_another_instance_stores_nothing(repos):
@@ -105,7 +113,7 @@ def test_publish_report_after_a_cancel_from_another_instance_stores_nothing(repo
 
     uid, sid = f"u-{uuid.uuid4().hex[:10]}", f"s-{uuid.uuid4().hex[:10]}"
     _running_session(repos[0], uid, sid)
-    repos[0].create_run(
+    data_docs.create_run(repos[0],
         uid,
         sid,
         "r1",
@@ -119,12 +127,12 @@ def test_publish_report_after_a_cancel_from_another_instance_stores_nothing(repo
             run_id="r1",
         ),
     )
-    repos[1].cancel_session(uid, sid, caps.utc_date(), LimitDefaults(10, 5))
-    out = repos[0].publish_report(
+    sessions_lifecycle.cancel_session(repos[1], uid, sid, caps.utc_date(), LimitDefaults(10, 5))
+    out = sessions_publication.publish_report(repos[0],
         uid, sid, "r1", ReportDoc(version=0, run_id="r1", report={"k": 1}), {"stage": None},
         lambda v: transition_plan(to="report_ready", latest_report_version=v), None,
     )  # fmt: skip
-    assert out is None and repos[2].list_reports(uid, sid) == []
+    assert out is None and data_docs.list_reports(repos[2], uid, sid) == []
 
 
 def test_discard_failed_upload_unlinks_the_interview(repos):
@@ -133,21 +141,21 @@ def test_discard_failed_upload_unlinks_the_interview(repos):
 
     uid, sid = f"u-{uuid.uuid4().hex[:10]}", f"s-{uuid.uuid4().hex[:10]}"
     iid = f"i-{uuid.uuid4().hex[:10]}"
-    repos[0].create_interview(
+    data_docs.create_interview(repos[0],
         uid, iid,
         InterviewDoc(uid=uid, scenario_id="s", voice="v", state="uploaded", reservation_date="d",
                      session_id=sid),
     )  # fmt: skip
     now = datetime.now(UTC)
-    repos[0].create_session(
+    data_docs.create_session(repos[0],
         uid, sid, SessionDoc(uid=uid, state="validating", interview_id=iid),
         SessionStatusDoc(uid=uid, updated_at=now),
     )  # fmt: skip
-    repos[1].discard_failed_upload(uid, sid, "audio_too_long")
-    iv = repos[2].get_interview(uid, iid)
+    sessions_deletion.discard_failed_upload(repos[1], uid, sid, "audio_too_long")
+    iv = data_docs.get_interview(repos[2], uid, iid)
     assert (iv.state, iv.session_id) == ("ended", None)
     with pytest.raises(Exception):  # noqa: B017  (NotFoundError: the session is gone)
-        repos[2].get_session(uid, sid)
+        data_docs.get_session(repos[2], uid, sid)
 
 
 def test_stale_fail_releases_runs_in_one_txn_and_reconcile_repairs_a_leak(repos):
@@ -164,29 +172,29 @@ def test_stale_fail_releases_runs_in_one_txn_and_reconcile_repairs_a_leak(repos)
     _running_session(repos[0], uid, sid)
     defaults = LimitDefaults(10, 5)
     for rid in ("r1", "r2"):
-        assert repos[0].reserve_usage(uid, "eval", day, defaults, 9) == "ok"
-        repos[0].create_run(
+        assert usage_charge.reserve_usage(repos[0], uid, "eval", day, defaults, 9) == "ok"
+        data_docs.create_run(repos[0],
             uid, sid, rid, RunDoc(change_goal="", clinician_speaker="S1", language="en", transcript_sha256="test-hash", uid=uid, session_id=sid, run_id=rid, status="running",
                                   cap_date=day),
         )  # fmt: skip
     err = SessionError(code="deadline_exceeded", step="run", kind="transient")
     future = datetime.now(UTC) + timedelta(days=1)
-    assert repos[1].fail_stale_session(uid, sid, "running", future, err, release_runs=True)
-    assert repos[2].get_session(uid, sid).state == "failed"
-    assert repos[2].get_user(uid).active_runs == 0
+    assert sessions_sweep.fail_stale_session(repos[1], uid, sid, "running", future, err, release_runs=True)
+    assert data_docs.get_session(repos[2], uid, sid).state == "failed"
+    assert data_docs.get_user(repos[2], uid).active_runs == 0
     for rid in ("r1", "r2"):
-        run = repos[2].get_run(uid, sid, rid)
+        run = data_docs.get_run(repos[2], uid, sid, rid)
         assert (run.status, run.released, run.error) == ("failed", True, "run_failed")
-    assert repos[2].get_usage_doc(uid, day).runs == 0  # a crash refunds the units
+    assert data_docs.get_usage_doc(repos[2], uid, day).runs == 0  # a crash refunds the units
 
     # a leak: the counter claims a slot no run holds any more
-    repos[0].reserve_usage(uid, "eval", day, defaults, 9)
-    assert repos[0].get_user(uid).active_runs == 1
-    assert repos[1].reconcile_active_runs(uid) == 1
-    assert repos[2].get_user(uid).active_runs == 0
-    assert repos[1].reconcile_active_runs(uid) == 0  # idempotent
-    assert uid not in repos[2].list_uids_with_active_runs(500)
-    assert sid not in [s.id for s in repos[2].list_sessions_stuck("running", future, 500)]
+    usage_charge.reserve_usage(repos[0], uid, "eval", day, defaults, 9)
+    assert data_docs.get_user(repos[0], uid).active_runs == 1
+    assert sessions_sweep.reconcile_active_runs(repos[1], uid) == 1
+    assert data_docs.get_user(repos[2], uid).active_runs == 0
+    assert sessions_sweep.reconcile_active_runs(repos[1], uid) == 0  # idempotent
+    assert uid not in sessions_sweep_scan.list_uids_with_active_runs(repos[2], 500)
+    assert sid not in [s.id for s in sessions_sweep_scan.list_sessions_stuck(repos[2], "running", future, 500)]
 
 
 def test_concurrent_put_idempotency_same_key_one_wins_and_never_raises(repos):
@@ -202,7 +210,7 @@ def test_concurrent_put_idempotency_same_key_one_wins_and_never_raises(repos):
 
     def put(i):
         barrier.wait(timeout=30)
-        return repos[i % len(repos)].put_idempotency(uid, key, doc)
+        return data_docs.put_idempotency(repos[i % len(repos)], uid, key, doc)
 
     with ThreadPoolExecutor(n) as ex:
         outs = list(ex.map(put, range(n)))

@@ -19,9 +19,10 @@ from fastapi import APIRouter, WebSocket
 from starlette.websockets import WebSocketDisconnect, WebSocketState
 
 from onolys_api import logs
+from onolys_api.data import docs
 from onolys_api.data.models import InterviewDoc
+from onolys_api.data.store import NotFoundError
 from onolys_api.errors import ApiError
-from onolys_api.repo.base import NotFoundError
 from onolys_api.voice import (
     AudioOut,
     Closed,
@@ -31,6 +32,7 @@ from onolys_api.voice import (
     TurnComplete,
     VoiceProviderError,
     VoiceSession,
+    interviews,
 )
 from onolys_api.voice.clock import Clock, ConnectedTimer
 from onolys_api.voice.interviews import settle_interview
@@ -70,7 +72,7 @@ class Relay:
         self.iid = iid
         st = ws.app.state
         self.settings = st.settings
-        self.repo = st.repo
+        self.db = st.db
         self.clock: Clock = st.voice_clock
         self._send_lock = asyncio.Lock()
         self.session: VoiceSession | None = None
@@ -151,7 +153,7 @@ class Relay:
             return
         self.uid = uid
         try:  # ownership first: a non-owner must not even cut the owner's socket
-            await _io(self.repo.get_interview, uid, self.iid)
+            await _io(docs.get_interview, self.db, uid, self.iid)
         except NotFoundError:
             await self.fail("interview_not_found", CLOSE_NOT_FOUND)  # same for foreign and missing
             return
@@ -180,7 +182,7 @@ class Relay:
     async def _serve(self, conn: Connection) -> None:
         settings = self.settings
         try:
-            doc = await _io(self.repo.get_interview, self.uid, self.iid)
+            doc = await _io(docs.get_interview, self.db, self.uid, self.iid)
         except NotFoundError:
             await self.fail("interview_not_found", CLOSE_NOT_FOUND)  # same for foreign and missing
             return
@@ -198,7 +200,7 @@ class Relay:
             # never went live and the picker has been open too long: refundable, not a live
             # interview (the sweep's ceiling would cut it off mid-call)
             await _io(
-                settle_interview, self.repo, settings, self.uid, self.iid, "abandoned",
+                settle_interview, self.db, settings, self.uid, self.iid, "abandoned",
                 self.clock.wall(),
             )  # fmt: skip
             await self.fail("interview_not_live", CLOSE_NOT_LIVE)
@@ -207,14 +209,14 @@ class Relay:
             gap = (self.clock.wall() - doc.disconnected_at).total_seconds()
             if gap > settings.ai_reconnect_seconds:  # too late: the interview ends as it was
                 await _io(
-                    settle_interview, self.repo, settings, self.uid, self.iid, "ended",
+                    settle_interview, self.db, settings, self.uid, self.iid, "ended",
                     self.clock.wall(),
                 )  # fmt: skip
                 await self.fail("interview_not_live", CLOSE_NOT_LIVE)
                 return
         if doc.connects >= settings.ai_max_connects:  # a reconnect loop: end it as it stands
             await _io(
-                settle_interview, self.repo, settings, self.uid, self.iid, "ended",
+                settle_interview, self.db, settings, self.uid, self.iid, "ended",
                 self.clock.wall(),
             )  # fmt: skip
             await self.fail("interview_not_live", CLOSE_NOT_LIVE)
@@ -241,7 +243,8 @@ class Relay:
         if not resumed:
             live_fields["live_at"] = self.clock.wall()  # the sweep's ceiling counts from here
         won = await _io(
-            self.repo.transition_interview, self.uid, self.iid, ("created", "live"), "live",
+            interviews.transition_interview, self.db, self.uid, self.iid,
+            ("created", "live"), "live",
             live_fields,
         )  # fmt: skip
         if won is None:
@@ -328,18 +331,19 @@ class Relay:
         }
         try:
             return await _io(
-                self.repo.update_interview_if_conn, self.uid, self.iid, self.conn_id, fields
+                interviews.update_interview_if_conn, self.db, self.uid, self.iid,
+                self.conn_id, fields
             )
         except NotFoundError:
             return False
 
     async def _finish(self, duration_s: float) -> None:
         await _io(
-            self.repo.update_interview, self.uid, self.iid,
+            docs.update_interview, self.db, self.uid, self.iid,
             {"duration_s": duration_s, "seen_at": self.clock.wall()},
         )  # fmt: skip
         await _io(
-            settle_interview, self.repo, self.settings, self.uid, self.iid, "ended",
+            settle_interview, self.db, self.settings, self.uid, self.iid, "ended",
             self.clock.wall(),
         )  # fmt: skip
 
@@ -456,7 +460,7 @@ class Relay:
         while True:
             await self.clock.sleep(POLL_INTERVAL_S)
             try:
-                doc = await _io(self.repo.get_interview, self.uid, self.iid)
+                doc = await _io(docs.get_interview, self.db, self.uid, self.iid)
             except NotFoundError:
                 raise _Fatal("not_live") from None
             if doc.state != "live" or doc.conn_id != self.conn_id:
