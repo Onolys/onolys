@@ -55,3 +55,32 @@ Not in plan, because already applied/absent: staging named DB -> (default), inde
 Prod: no changes. The expected "prod identity provisioner replace" did NOT appear (prod `identity_policy` hash already current). Not a defect; record as difference from expected.
 
 Deviations: none unexplained, provided `resend_secret_wired = true` is kept in staging live.tfvars. Note for apply: the old staging api revision env `FIRESTORE_DATABASE=staging` would only be removed by the apply; the named `staging` DB is already gone, so the live api currently points at a nonexistent DB until applied/redeployed (verify before relying on staging api).
+
+
+## Task 4 — Staging apply, delete named DB, verify
+
+Date 2026-11-29.
+
+### Commands
+- `gh run watch 46312137997`: deploy-staging concluded `success`. New api revision live, git_sha `bb052d9929767bd70f2d15e1616f4ceaac2f647f` (llm anthropic / claude-sonnet-5-5 / high unchanged). Ignored `infra/staging/live.tfvars` git_sha refreshed from Cloud Run v2 API (ADC); `resend_secret_wired = true` kept.
+- `infra/tf.sh staging plan` then `infra/tf.sh staging apply -auto-approve` (wrapper passes env vars, no saved plan, locking on), then `infra/tf.sh staging plan`.
+- Python urllib + ADC: Cloud Run v2 services, Firestore Admin databases / indexes / fields; `curl /v1/healthz`.
+
+### Plan before apply: 1 to add, 1 to change, 1 to destroy (exactly the accepted set)
+- `terraform_data.identity_policy` replace (triggers_replace drops empty element).
+- `module.environment.google_cloud_run_v2_service.api` in-place: removes env `FIRESTORE_DATABASE=staging` (plus computed template revision/container name).
+- Nothing else.
+
+### Apply
+Succeeded (1 added, 1 changed, 1 destroyed); outputs printed.
+
+### Verification
+- Post-apply `infra/tf.sh staging plan`: No changes.
+- Firestore databases in onolys-staging: only `projects/onolys-staging/databases/(default)`; `databases/staging` returns 404 (named DB already deleted before this task; deletion was not part of this apply since ABANDON policy).
+- `(default)`: 2 composite indexes (managed via firebase/ rules, not Terraform state); TTL field `expire_at` state ACTIVE (state has `google_firestore_field.session_status_ttl`, db `(default)`).
+- Live api service env no longer contains `FIRESTORE_DATABASE`.
+- Staging api `GET /v1/healthz` -> 200 `{"status":"ok","service_mode":"api","code_version":"bb052d9..."}` (path is `/v1/healthz`; `/healthz` is 404).
+
+### Notes
+- Plain `-auto-approve` was accepted by tf.sh.
+- Apply output echoed public Firebase web config values; none recorded here.
