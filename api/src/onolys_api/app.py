@@ -49,9 +49,13 @@ from onolys_api.transcription.transcribe import make_transcribe_handler
 from onolys_api.usage import routes as usage_routes
 from onolys_api.voice import relay as voice_relay
 from onolys_api.voice import routes as voice_routes
-from onolys_api.voice.clock import SystemClock
 from onolys_api.voice.interviews import load_scenarios, make_interview_sweep_handler
-from onolys_api.voice.providers import allowed_voices, build_voice_adapter, load_voice_config
+from onolys_api.voice.provider import (
+    SystemClock,
+    allowed_voices,
+    build_voice_adapter,
+    load_voice_config,
+)
 
 
 class Healthz(BaseModel):

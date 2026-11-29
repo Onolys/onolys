@@ -14,7 +14,7 @@ from onolys_engine import ConfigError
 from onolys_api.app import create_app
 from onolys_api.constants import SCENARIO_PUBLIC_FIELDS
 from onolys_api.voice.interviews import load_scenarios, scenarios_dir
-from onolys_api.voice.providers import build_system_prompt
+from onolys_api.voice.provider import build_system_prompt
 
 pytestmark = pytest.mark.unit
 

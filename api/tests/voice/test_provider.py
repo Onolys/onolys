@@ -1,9 +1,11 @@
 import asyncio
 import json
 import logging
+import os
 import pathlib
 import sys
-from datetime import timedelta
+import time
+from datetime import UTC, timedelta
 from types import ModuleType
 from types import SimpleNamespace as NS
 
@@ -11,24 +13,26 @@ import pytest
 import yaml
 from helpers.config import CONFIG_ROOT
 from helpers.logging import Capture
+from helpers.voice import ManualClock
 from onolys_engine import ConfigError, InputError
 
 from onolys_api.config import Settings
 from onolys_api.constants import LOCAL_CONFIG_DIR
 from onolys_api.factory import Adapters, build_adapters
-from onolys_api.voice import (
+from onolys_api.voice.provider import (
     AudioOut,
     Closed,
+    ConnectedTimer,
+    FixtureVoice,
+    GeminiLiveVertex,
     GoAway,
     Interrupted,
+    RealVoice,
     ResumptionHandle,
+    SystemClock,
     TurnComplete,
     VoiceParams,
     VoiceProviderError,
-)
-from onolys_api.voice.gemini_live_vertex import GeminiLiveVertex
-from onolys_api.voice.providers import (
-    FixtureVoice,
     allowed_voices,
     load_voice_config,
     locate_config_file,
@@ -121,8 +125,6 @@ def test_params_repr_hides_prompt():
 
 
 async def test_registry_caches_one_adapter_per_provider_and_returns_sessions():
-    from onolys_api.voice.providers import RealVoice
-
     calls = []
     fixture = FixtureVoice()
 
@@ -392,7 +394,7 @@ async def test_system_prompt_never_logged():
 def test_provider_name_only_in_adapter_and_config():
     root = REPO / "api" / "src" / "onolys_api" / "voice"
     assert root.is_dir(), root
-    allowed = {"providers.py", "gemini_live_vertex.py"}
+    allowed = {"provider.py"}
     for f in root.rglob("*"):
         if f.suffix not in (".py", ".yaml") or "__pycache__" in f.parts or f.name in allowed:
             continue
@@ -408,9 +410,6 @@ def test_adapters_wiring_stub_and_real():
 
 
 async def test_real_voice_registry_routes_by_provider_and_rejects_unknown():
-    from onolys_api.voice import VoiceParams
-    from onolys_api.voice.providers import FixtureVoice, RealVoice
-
     fx = FixtureVoice()
     rv = RealVoice({"fixture": lambda: fx})
     await rv.open(VoiceParams(provider="fixture", model="m", voice="Kore"))
@@ -420,9 +419,78 @@ async def test_real_voice_registry_routes_by_provider_and_rejects_unknown():
 
 
 async def test_fixture_voice_records_open():
-    from onolys_api.voice import VoiceParams
-
     fv = FixtureVoice()
     sess = await fv.open(VoiceParams(provider="anything", model="m", voice="Kore"))
     await sess.close()
     assert [p.voice for p in fv.opened] == ["Kore"]
+
+
+# ---- clock --------------------------------------------------------------------------------
+
+
+def test_system_clock_monotonic_and_wall_are_sane():
+    c = SystemClock()
+    a = c.monotonic()
+    b = c.monotonic()
+    assert b >= a
+    w = c.wall()
+    assert w.tzinfo is UTC
+    assert abs(w.timestamp() - time.time()) < 5
+
+
+async def test_system_clock_sleep_delegates_to_asyncio_sleep(monkeypatch):
+    seen = []
+
+    async def fake_sleep(s):
+        seen.append(s)
+
+    monkeypatch.setattr("onolys_api.voice.provider.asyncio.sleep", fake_sleep)
+    await SystemClock().sleep(7.5)
+    assert seen == [7.5]
+
+
+def test_connected_timer_counts_carried_plus_this_connection():
+    clock = ManualClock()
+    clock._t = 100.0  # the timer measures from creation, not from clock zero
+    t = ConnectedTimer(clock, carried_s=30.0)
+    assert t.elapsed() == 30.0
+    clock._t += 12.5
+    assert t.elapsed() == 42.5
+
+
+def test_connected_timer_defaults_to_zero_carried():
+    clock = ManualClock()
+    t = ConnectedTimer(clock)
+    clock._t += 3
+    assert t.elapsed() == 3
+
+
+# ---- live ---------------------------------------------------------------------------------
+
+
+@pytest.mark.live
+async def test_real_session_opens_and_speaks():
+    params = select_voice(
+        system_prompt="You are a friendly test partner. Say one short greeting, then stop.",
+    )
+    # On Cloud Run the project comes from ADC; on a dev host name it (default: onolys).
+    params.options["project"] = os.environ.get("GOOGLE_CLOUD_PROJECT", "onolys")
+    session = await GeminiLiveVertex().open(params)
+    try:
+        await session.send_audio(b"\x00\x00" * 1600)  # 100 ms of 16 kHz silence
+
+        async def first_audio():
+            async for ev in session.events():
+                if isinstance(ev, AudioOut):
+                    return ev
+                if isinstance(ev, Closed):
+                    return None
+
+        # Silence may not trigger a reply; only require the session to open and stay healthy.
+        try:
+            ev = await asyncio.wait_for(first_audio(), 15)
+        except TimeoutError:
+            ev = None
+        assert ev is None or len(ev.pcm24k) > 0
+    finally:
+        await session.close()

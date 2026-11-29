@@ -36,7 +36,7 @@ from onolys_api.usage.limits import (
     release,
     utc_date,
 )
-from onolys_api.voice.providers import allowed_voices
+from onolys_api.voice.provider import allowed_voices
 
 
 def settle_interview(

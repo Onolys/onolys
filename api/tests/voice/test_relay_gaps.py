@@ -11,9 +11,8 @@ from helpers.voice import serve
 import onolys_api.voice.relay as relay
 from onolys_api.data import docs as data_docs
 from onolys_api.data.store import NotFoundError
-from onolys_api.voice import AudioOut, Interrupted, TurnComplete
 from onolys_api.voice import interviews as voice_interviews
-from onolys_api.voice.providers import FixtureVoice
+from onolys_api.voice.provider import AudioOut, FixtureVoice, Interrupted, TurnComplete
 from voice.test_relay import TONE, Env, SeqVoice, connect, expect_close, ready
 
 pytestmark = pytest.mark.unit

@@ -1,37 +1,134 @@
-"""Voice configuration, provider selection, fixture audio and persona prompts.
+"""Voice provider layer: provider-neutral realtime voice types, the injectable clock, provider
+selection and config, fixture audio, persona prompts, and the Gemini Live on Vertex adapter.
 
-The Gemini SDK session implementation stays separate so its request/event mapping
-remains cohesive. Prompts contain private scenario details and stay server-only.
+Prompts contain private scenario details and stay server-only. `google-genai` is imported lazily
+so this module works without it; auth is Application Default Credentials. Gemini options:
+`location` (default us-central1), `project` (default: ADC project), `context_window_compression`
+(default false). Session resumption is always on. Imports nothing from service or relay.
 """
 
 # ruff: noqa: E501  (persona prompt text retains its original line breaks)
 
 import asyncio
+import contextlib
 import math
 import os
 import struct
+import time
 from collections.abc import AsyncIterator, Callable, Mapping
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
 import yaml
-from onolys_engine import ConfigError, InputError
+from onolys_engine import ConfigError, EngineError, InputError, log_event
+from pydantic import BaseModel
 
 from onolys_api.config import Settings, provider_config_path
-from onolys_api.constants import VOICE_FILE_NAME
-from onolys_api.voice import (
-    OUTPUT_SAMPLE_RATE,
-    AudioOut,
-    Closed,
-    ResumptionHandle,
-    TurnComplete,
-    VoiceAdapter,
-    VoiceEvent,
-    VoiceParams,
-    VoiceProviderError,
-    VoiceSession,
-)
-from onolys_api.voice.gemini_live_vertex import GeminiLiveVertex
+from onolys_api.constants import VOICE_DEFAULT_LOCATION, VOICE_FILE_NAME
+
+INPUT_SAMPLE_RATE = 16_000  # PCM16 mono, little-endian, from the client
+OUTPUT_SAMPLE_RATE = 24_000  # PCM16 mono, little-endian, to the client
+
+
+class VoiceProviderError(EngineError):
+    """The upstream voice provider failed (connect, send, auth). Carries no prompt text."""
+
+
+class VoiceParams(BaseModel):
+    provider: str
+    model: str
+    voice: str
+    language: str = "en-US"  # BCP-47
+    system_prompt: str = ""
+    resumption_handle: str | None = None
+    options: dict = {}  # provider-only fields
+
+    def __repr_args__(self):
+        # Keep the system prompt out of repr()/logs/tracebacks.
+        for k, v in super().__repr_args__():
+            yield k, ("<redacted>" if k == "system_prompt" else v)
+
+
+@dataclass(frozen=True)
+class AudioOut:
+    pcm24k: bytes
+
+
+@dataclass(frozen=True)
+class Interrupted:
+    """The user barged in: the client must flush queued AI audio."""
+
+
+@dataclass(frozen=True)
+class TurnComplete:
+    pass
+
+
+@dataclass(frozen=True)
+class ResumptionHandle:
+    h: str
+
+
+@dataclass(frozen=True)
+class GoAway:
+    """The provider will drop this session soon; reopen with the latest handle."""
+
+    time_left_s: float | None = None
+
+
+@dataclass(frozen=True)
+class Closed:
+    reason: str  # short, content-free (e.g. "closed", "dropped", an exception class name)
+
+
+VoiceEvent = AudioOut | Interrupted | TurnComplete | ResumptionHandle | GoAway | Closed
+
+
+class VoiceSession(Protocol):
+    async def send_audio(self, pcm16k: bytes) -> None: ...
+
+    def events(self) -> AsyncIterator[VoiceEvent]:
+        """Yield events until a final `Closed`, then stop."""
+        ...
+
+    async def close(self) -> None: ...
+
+
+class VoiceAdapter(Protocol):
+    async def open(self, params: VoiceParams) -> VoiceSession: ...
+
+
+class Clock(Protocol):
+    def monotonic(self) -> float: ...
+
+    def wall(self) -> datetime: ...
+
+    async def sleep(self, seconds: float) -> None: ...
+
+
+class SystemClock:
+    def monotonic(self) -> float:
+        return time.monotonic()
+
+    def wall(self) -> datetime:
+        return datetime.now(UTC)
+
+    async def sleep(self, seconds: float) -> None:
+        await asyncio.sleep(seconds)
+
+
+class ConnectedTimer:
+    """Elapsed interview seconds: carried over earlier connections + this one's connected time."""
+
+    def __init__(self, clock: Clock, carried_s: float = 0.0) -> None:
+        self._clock = clock
+        self._carried = carried_s
+        self._since = clock.monotonic()
+
+    def elapsed(self) -> float:
+        return self._carried + (self._clock.monotonic() - self._since)
 
 
 def locate_config_file(name: str = VOICE_FILE_NAME) -> Path:
@@ -227,6 +324,144 @@ Reveal this private background only if the clinician has genuinely earned it, as
 START
 Your opening line is: "{sc["opening_line"]}"
 When the session starts, speak the opening line first, naturally, then wait for the clinician."""
+
+
+INPUT_MIME = "audio/pcm;rate=16000"
+
+
+def _default_client(options: dict) -> Any:
+    try:
+        from google import genai
+    except ImportError as e:  # pragma: no cover - extra not installed
+        raise VoiceProviderError("google-genai is not installed") from e
+    return genai.Client(
+        vertexai=True,
+        project=options.get("project"),
+        location=options.get("location", VOICE_DEFAULT_LOCATION),
+    )
+
+
+def _seconds(value: Any) -> float | None:
+    if value is None:
+        return None
+    if isinstance(value, timedelta):
+        return value.total_seconds()
+    try:
+        return float(str(value).rstrip("s"))
+    except ValueError:
+        return None
+
+
+def build_config(params: VoiceParams) -> Any:
+    from google.genai import types
+
+    cfg = dict(
+        response_modalities=["AUDIO"],
+        system_instruction=params.system_prompt,
+        speech_config=types.SpeechConfig(
+            voice_config=types.VoiceConfig(
+                prebuilt_voice_config=types.PrebuiltVoiceConfig(voice_name=params.voice)
+            ),
+            language_code=params.language,
+        ),
+        session_resumption=types.SessionResumptionConfig(handle=params.resumption_handle),
+    )
+    if params.options.get("context_window_compression"):
+        cfg["context_window_compression"] = types.ContextWindowCompressionConfig(
+            sliding_window=types.SlidingWindow()
+        )
+    return types.LiveConnectConfig(**cfg)
+
+
+class GeminiLiveSession:
+    def __init__(self, cm: Any, session: Any):
+        self._cm = cm
+        self._session = session
+        self._closed = False
+
+    async def send_audio(self, pcm16k: bytes) -> None:
+        from google.genai import types
+
+        if self._closed:
+            raise VoiceProviderError("session closed")
+        try:
+            await self._session.send_realtime_input(
+                audio=types.Blob(data=pcm16k, mime_type=INPUT_MIME)
+            )
+        except Exception as e:
+            raise VoiceProviderError(f"send failed: {type(e).__name__}") from e
+
+    def _map(self, msg: Any) -> list[VoiceEvent]:
+        out: list[VoiceEvent] = []
+        upd = getattr(msg, "session_resumption_update", None)
+        if upd is not None and upd.new_handle and upd.resumable is not False:
+            out.append(ResumptionHandle(upd.new_handle))
+        if getattr(msg, "go_away", None) is not None:
+            out.append(GoAway(_seconds(msg.go_away.time_left)))
+        sc = getattr(msg, "server_content", None)
+        if sc is not None:
+            turn = getattr(sc, "model_turn", None)
+            for part in (turn.parts or []) if turn else []:
+                data = part.inline_data.data if part.inline_data else None
+                if data:
+                    out.append(AudioOut(bytes(data)))
+            if getattr(sc, "interrupted", None):
+                out.append(Interrupted())
+            if getattr(sc, "turn_complete", None):
+                out.append(TurnComplete())
+        return out
+
+    async def events(self) -> AsyncIterator[VoiceEvent]:
+        reason = "closed"
+        try:
+            while not self._closed:
+                seen = False
+                async for msg in self._session.receive():
+                    seen = True
+                    for ev in self._map(msg):
+                        yield ev
+                if not seen:
+                    reason = "upstream_ended"
+                    break
+        except Exception as e:
+            reason = "closed" if self._closed else type(e).__name__
+        yield Closed(reason)
+
+    async def close(self) -> None:
+        if self._closed:
+            return
+        self._closed = True
+        with contextlib.suppress(Exception):
+            await self._cm.__aexit__(None, None, None)
+
+
+class GeminiLiveVertex:
+    """`VoiceAdapter` for Gemini Live on Vertex. `client_factory(options)` is for tests."""
+
+    def __init__(self, client_factory: Callable[[dict], Any] | None = None):
+        self.client_factory = client_factory or _default_client
+
+    async def open(self, params: VoiceParams) -> GeminiLiveSession:
+        config = build_config(params)
+        cm = None
+        try:
+            client = self.client_factory(params.options)
+            cm = client.aio.live.connect(model=params.model, config=config)
+            session = await cm.__aenter__()
+        except VoiceProviderError:
+            raise
+        except Exception as e:
+            raise VoiceProviderError(f"open failed: {type(e).__name__}") from e
+        log_event(
+            "voice_open",
+            step="open",
+            voice_provider=params.provider,
+            voice_model=params.model,
+            voice=params.voice,
+            language=params.language,
+            status="resumed" if params.resumption_handle else "new",
+        )
+        return GeminiLiveSession(cm, session)
 
 
 VoiceFactory = Callable[[], VoiceAdapter]

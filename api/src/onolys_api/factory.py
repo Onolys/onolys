@@ -11,8 +11,7 @@ from onolys_api.data.store import Db
 from onolys_api.pipeline.engine import Evaluation
 from onolys_api.transcription import SttAdapter
 from onolys_api.transcription.providers import FixtureStt
-from onolys_api.voice import VoiceAdapter
-from onolys_api.voice.providers import FixtureVoice, build_voice_adapter
+from onolys_api.voice.provider import FixtureVoice, VoiceAdapter, build_voice_adapter
 
 
 @dataclass(frozen=True)
