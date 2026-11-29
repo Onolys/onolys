@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Identity Platform settings the Terraform google provider cannot express (PRD R4), plus extra authorised domains.
+"""Identity Platform settings the Terraform google provider cannot express, plus extra authorised domains.
 
-Usage (ADC, quota project `onolys`):
+Usage (ADC, project and quota project default to `onolys`):
   python3 infra/scripts/identity-config.py                      # ensure password policy (min 8) + enumeration protection + email action URL
   python3 infra/scripts/identity-config.py --check              # read-only drift check of the email action URL (exit 1 on drift)
   python3 infra/scripts/identity-config.py --domains-only --add-domain HOST ...  # union HOST(s) into authorised domains
   python3 infra/scripts/identity-config.py --domains-only --remove-domain HOST ...  # retire HOST(s) (explicit list only)
+  use --project PROJECT --callback-uri URL for another project (callback required except in --domains-only mode)
   add --dry-run to any mode to print the PATCHes instead of sending them
 
 Idempotent: PATCHes only when the live config differs. Domains are removed ONLY when named with --remove-domain
@@ -13,17 +14,17 @@ Idempotent: PATCHes only when the live config differs. Domains are removed ONLY 
 <project>.web.app) are never removed, a host that is also added is kept, and anything else (preview channel hosts,
 console-added domains) is left alone.
 Terraform runs it (with the base domain list) when this file or the lists change
-(terraform_data.identity_policy). Preview channel hosts are added by the SP00 preview workflow with
+(terraform_data.identity_policy). Preview channel hosts are added by the preview workflow with
 --domains-only: the wildcard `onolys-app-staging--pr-*.web.app` is rejected by the API
 (INVALID_AUTHORIZED_DOMAIN), see docs/reference/testing.md "Preview auth domains".
 """
 import argparse
 import json
+import shlex
 import sys
 import urllib.request
 
 PROJECT = "onolys"
-BASE = f"https://identitytoolkit.googleapis.com/admin/v2/projects/{PROJECT}/config"
 
 POLICY = {
     "passwordPolicyEnforcementState": "ENFORCE",
@@ -69,15 +70,16 @@ def ensure(client, callback_uri=DEFAULT_CALLBACK_URI):
             print(f"warning: callbackUri not updated (immutable with default email method): {str(e)[:120]}")
 
 
-def check(client, callback_uri=DEFAULT_CALLBACK_URI):
+def check(client, callback_uri=DEFAULT_CALLBACK_URI, project=PROJECT):
     """Read-only drift check: 0 if the live email action URL is ours, else 1 with the remedy on stderr."""
     actual = ((client.get().get("notification") or {}).get("sendEmail") or {}).get("callbackUri")
     if actual == callback_uri:
         print(f"ok: {CALLBACK_MASK} = {actual}")
         return 0
+    remedy = shlex.join(["python3", "infra/scripts/identity-config.py", "--project", project, "--callback-uri", callback_uri])
     print(
         f"DRIFT: {CALLBACK_MASK} expected {callback_uri} but live is {actual!r}; verify/reset links will show "
-        "'expired or already used'. Fix: python3 infra/scripts/identity-config.py (if it warns the template is immutable "
+        f"'expired or already used'. Fix: {remedy} (if it warns the template is immutable "
         "(EMAIL_TEMPLATE_UPDATE_NOT_ALLOWED, sender method DEFAULT), switch the Firebase Auth email sender to custom SMTP first)",
         file=sys.stderr,
     )
@@ -105,8 +107,8 @@ def sync_domains(client, add, remove=(), project=PROJECT):
         print("removed: " + ", ".join(gone))
 
 
-def add_domains(client, hosts):
-    sync_domains(client, hosts, ())
+def add_domains(client, hosts, project=PROJECT):
+    sync_domains(client, hosts, (), project=project)
 
 
 class DryRun:
@@ -123,10 +125,12 @@ class DryRun:
 
 
 class Client:
-    def __init__(self):
+    def __init__(self, project=PROJECT):
         import google.auth
         import google.auth.transport.requests as tr
 
+        self.project = project
+        self.base = f"https://identitytoolkit.googleapis.com/admin/v2/projects/{project}/config"
         self.creds, _ = google.auth.default(scopes=["https://www.googleapis.com/auth/cloud-platform"])
         self.tr = tr.Request()
 
@@ -138,7 +142,7 @@ class Client:
             data=json.dumps(body).encode() if body is not None else None,
             headers={
                 "Authorization": f"Bearer {self.creds.token}",
-                "x-goog-user-project": PROJECT,
+                "x-goog-user-project": self.project,
                 "Content-Type": "application/json",
             },
         )
@@ -149,34 +153,38 @@ class Client:
             sys.exit(f"{method} {url} -> {e.code}: {e.read().decode()[:500]}")
 
     def get(self):
-        return self._call("GET", BASE)
+        return self._call("GET", self.base)
 
     def patch(self, mask, body):
-        self._call("PATCH", f"{BASE}?updateMask={mask}", body)
+        self._call("PATCH", f"{self.base}?updateMask={mask}", body)
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser()
+    ap.add_argument("--project", default=PROJECT, help="Identity Platform project and quota project")
     ap.add_argument("--add-domain", action="append", default=[], metavar="HOST")
     ap.add_argument("--remove-domain", action="append", default=[], metavar="HOST", help="retire HOST from authorised domains (never Firebase defaults)")
     ap.add_argument("--dry-run", action="store_true", help="print the PATCHes instead of sending them")
-    ap.add_argument("--callback-uri", default=DEFAULT_CALLBACK_URI, metavar="URL", help="email action URL (verify/reset links)")
+    ap.add_argument("--callback-uri", metavar="URL", help="email action URL (verify/reset links)")
     ap.add_argument("--domains-only", action="store_true", help="skip the policy check (fast path for CI preview deploys)")
     ap.add_argument("--check", action="store_true", help="read-only: exit 1 if the live callbackUri differs from the expected URL")
     args = ap.parse_args(argv)
-    c = Client()
+    if args.project != PROJECT and args.callback_uri is None and (args.check or not args.domains_only):
+        ap.error("--callback-uri is required for a non-default project unless using --domains-only")
+    callback_uri = args.callback_uri if args.callback_uri is not None else DEFAULT_CALLBACK_URI
+    c = Client(args.project)
     if args.dry_run:
         c = DryRun(c)
     if args.check:
-        sys.exit(check(c, args.callback_uri))
-    main_with(c, args.add_domain, args.remove_domain, args.domains_only, args.callback_uri)
+        sys.exit(check(c, callback_uri, args.project))
+    main_with(c, args.add_domain, args.remove_domain, args.domains_only, callback_uri, args.project)
 
 
-def main_with(c, add=(), remove=(), domains_only=False, callback_uri=DEFAULT_CALLBACK_URI):
+def main_with(c, add=(), remove=(), domains_only=False, callback_uri=DEFAULT_CALLBACK_URI, project=PROJECT):
     if not domains_only:
         ensure(c, callback_uri)
     if add or remove:
-        sync_domains(c, list(add), list(remove))
+        sync_domains(c, list(add), list(remove), project=project)
 
 
 if __name__ == "__main__":

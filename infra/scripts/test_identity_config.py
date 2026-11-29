@@ -1,6 +1,12 @@
 """Tests for identity-config.py logic (fake client, no network). Run: python3 -m pytest infra/scripts -q"""
 import importlib.util
+import io
+import json
 import pathlib
+import sys
+import types
+
+import pytest
 
 spec = importlib.util.spec_from_file_location("identity_config", pathlib.Path(__file__).with_name("identity-config.py"))
 ic = importlib.util.module_from_spec(spec)
@@ -102,7 +108,7 @@ def test_check_fails_when_notification_missing():
 
 def test_main_check_is_read_only_and_exits_nonzero(monkeypatch):
     c = Fake({})
-    monkeypatch.setattr(ic, "Client", lambda: c)
+    monkeypatch.setattr(ic, "Client", lambda project=ic.PROJECT: c)
     try:
         ic.main(["--check"])
     except SystemExit as e:
@@ -192,3 +198,104 @@ def test_retired_domains_removed_via_script():
                  "eval.onolys.com", "onolys-eval-staging.web.app", "onolys-eval-app.web.app"]:
         assert host in retired
     assert "--remove-domain" in src and "local.retired_authorized_domains" in src
+
+
+@pytest.mark.parametrize("project", ["onolys", "onolys-staging"])
+def test_client_targets_selected_project_and_quota(monkeypatch, project):
+    creds = types.SimpleNamespace(token="offline-token", refresh=lambda request: None)
+    google = types.ModuleType("google")
+    auth = types.ModuleType("google.auth")
+    transport = types.ModuleType("google.auth.transport")
+    requests = types.ModuleType("google.auth.transport.requests")
+    auth.default = lambda **kwargs: (creds, None)
+    requests.Request = lambda: object()
+    google.auth = auth
+    auth.transport = transport
+    transport.requests = requests
+    for name, module in [("google", google), ("google.auth", auth),
+                         ("google.auth.transport", transport), ("google.auth.transport.requests", requests)]:
+        monkeypatch.setitem(sys.modules, name, module)
+    calls = []
+
+    def urlopen(request, timeout):
+        calls.append(request)
+        return io.BytesIO(b"{}")
+
+    monkeypatch.setattr(ic.urllib.request, "urlopen", urlopen)
+    client = ic.Client(project)
+    client.get()
+    client.patch("authorizedDomains", {"authorizedDomains": ["localhost"]})
+    base = f"https://identitytoolkit.googleapis.com/admin/v2/projects/{project}/config"
+    assert [(r.method, r.full_url) for r in calls] == [
+        ("GET", base), ("PATCH", base + "?updateMask=authorizedDomains")]
+    assert all(r.get_header("X-goog-user-project") == project for r in calls)
+    assert json.loads(calls[1].data) == {"authorizedDomains": ["localhost"]}
+
+
+@pytest.mark.parametrize("mode", ["ensure", "domains", "dry-run", "check"])
+def test_staging_cli_uses_project_callback_and_protects_defaults(monkeypatch, mode):
+    project = "onolys-staging"
+    callback = "https://onolys-staging-app.web.app/auth/action"
+    defaults = ["localhost", f"{project}.firebaseapp.com", f"{project}.web.app"]
+    preview = "onolys-staging-app--pr-42.web.app"
+    client = Fake({"authorizedDomains": defaults + [preview, "retired.example"]})
+    selected = []
+
+    def factory(project=ic.PROJECT):
+        selected.append(project)
+        return client
+
+    monkeypatch.setattr(ic, "Client", factory)
+    argv = ["--project", project, "--callback-uri", callback, "--add-domain", "new.example"]
+    for host in defaults + ["retired.example"]:
+        argv += ["--remove-domain", host]
+    if mode == "domains":
+        argv += ["--domains-only"]
+    elif mode == "dry-run":
+        argv += ["--dry-run"]
+    elif mode == "check":
+        argv += ["--check"]
+    if mode == "check":
+        with pytest.raises(SystemExit) as exc:
+            ic.main(argv)
+        assert exc.value.code == 1
+    else:
+        ic.main(argv)
+    assert selected == [project]
+    if mode in {"dry-run", "check"}:
+        assert client.patches == []
+        return
+    domains = next(body["authorizedDomains"] for mask, body in client.patches if mask == "authorizedDomains")
+    assert domains == defaults + [preview, "new.example"]
+    if mode == "ensure":
+        assert (ic.CALLBACK_MASK, {"notification": {"sendEmail": {"callbackUri": callback}}}) in client.patches
+        assert client.patches[0][1] == {"passwordPolicyConfig": ic.POLICY, "emailPrivacyConfig": ic.PRIVACY}
+    else:
+        assert len(client.patches) == 1
+
+
+@pytest.mark.parametrize("mode", [[], ["--check"], ["--domains-only", "--check"]])
+def test_nondefault_project_requires_explicit_callback_before_connecting(monkeypatch, mode):
+    def unexpected_client(project):
+        raise AssertionError("must reject missing callback before connecting")
+
+    monkeypatch.setattr(ic, "Client", unexpected_client)
+    with pytest.raises(SystemExit) as exc:
+        ic.main(["--project", "onolys-staging", *mode])
+    assert exc.value.code == 2
+
+
+def test_nondefault_domains_only_does_not_require_callback(monkeypatch):
+    client = Fake({})
+    monkeypatch.setattr(ic, "Client", lambda project: client)
+    ic.main(["--project", "onolys-staging", "--domains-only", "--add-domain", "preview.web.app"])
+    assert client.patches == [("authorizedDomains", {"authorizedDomains": ["preview.web.app"]})]
+
+
+def test_staging_check_remedy_targets_same_project_and_callback(monkeypatch, capsys):
+    callback = "https://onolys-staging-app.web.app/auth/action"
+    monkeypatch.setattr(ic, "Client", lambda project: Fake({}))
+    with pytest.raises(SystemExit) as exc:
+        ic.main(["--project", "onolys-staging", "--callback-uri", callback, "--check"])
+    assert exc.value.code == 1
+    assert f"--project onolys-staging --callback-uri {callback}" in capsys.readouterr().err

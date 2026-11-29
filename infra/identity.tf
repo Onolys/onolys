@@ -1,5 +1,13 @@
 locals {
-  authorized_domains = var.authorized_domains
+  authorized_domains    = var.authorized_domains
+  identity_callback_uri = "${var.app_base_url}/auth/action"
+  identity_policy_arguments = concat(
+    ["python3", "${path.module}/scripts/identity-config.py", "--project", var.project, "--callback-uri", local.identity_callback_uri],
+    flatten([for domain in local.authorized_domains : ["--add-domain", domain]]),
+    flatten([for domain in local.retired_authorized_domains : ["--remove-domain", domain]]),
+  )
+  # Quote every argument so environment URLs/domains remain literal shell arguments.
+  identity_policy_command = join(" ", [for arg in local.identity_policy_arguments : "'${replace(arg, "'", "'\\''")}'"])
   retired_authorized_domains = local.is_prod ? [
     "${var.app_staging_site_id}.web.app",
     "eval.onolys.com",
@@ -61,11 +69,12 @@ resource "terraform_data" "identity_policy" {
     google_identity_platform_config.this.id,
     join(",", local.authorized_domains),
     join(",", local.retired_authorized_domains),
+    var.project,
+    local.identity_callback_uri,
   ]
 
   provisioner "local-exec" {
-    # Staging execution waits for the project-scoped script in the next task.
-    command = local.is_prod ? "python3 ${path.module}/scripts/identity-config.py ${join(" ", [for d in local.authorized_domains : "--add-domain ${d}"])} ${join(" ", [for d in local.retired_authorized_domains : "--remove-domain ${d}"])}" : "true"
+    command = local.identity_policy_command
   }
 }
 
