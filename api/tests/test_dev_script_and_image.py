@@ -168,10 +168,3 @@ def test_dockerfile_is_slim_miti_only():
     assert copied == members, f"Dockerfile manifests drifted from workspace: {copied ^ members}"
     for member in sorted(members):
         assert f"COPY {member}/pyproject.toml {member}/pyproject.toml" in code
-
-
-def test_mutmut_copy_list_drops_protocols():
-    import tomllib
-
-    cfg = tomllib.loads((API / "pyproject.toml").read_text())["tool"]["mutmut"]
-    assert "../protocols" not in cfg["also_copy"]

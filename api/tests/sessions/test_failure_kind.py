@@ -27,8 +27,6 @@ from onolys_api.sessions import state as m
 from onolys_api.sessions import sweep as sessions_sweep
 from onolys_api.sessions.sweep import settle_if_stale
 from onolys_api.tasks.errors import (
-    KIND_BY_CODE,
-    UPLOAD_FAILURE_CODES,
     PermanentError,
     RetryableError,
     kind_for_code,
@@ -41,21 +39,11 @@ repo = document_builders.repo
 
 pytestmark = pytest.mark.unit
 SRC = Path(__file__).resolve().parents[2] / "src"
-FILE_CHECK_CODES = (
-    "audio_unreadable", "audio_too_large", "unsupported_audio", "audio_too_long",
-    "interview_too_long",
-)  # fmt: skip
 
 
 def test_max_session_retries_default_is_3():
     assert MAX_SESSION_RETRIES == 3
     assert not hasattr(Settings(), "max_session_retries")  # one source: the constant, not an env
-
-
-@pytest.mark.parametrize("code", FILE_CHECK_CODES)
-def test_file_check_codes_are_upload_failures_not_session_kinds(code):
-    assert code not in KIND_BY_CODE and code in UPLOAD_FAILURE_CODES
-    assert kind_for_code(code) == "user_file"  # an old failed doc carrying it still derives
 
 
 def test_kind_for_code_unknown_or_missing_is_permanent_internal():
@@ -86,7 +74,6 @@ def _fail_via_worker(data_repo, exc):
     "exc,code,kind",
     [
         (PermanentError("no_speech"), "no_speech", "user_file"),
-        (PermanentError("audio_unreadable"), "audio_unreadable", "user_file"),
         (PermanentError("internal_error"), "internal_error", "permanent_internal"),
         (PermanentError("mystery_code"), "mystery_code", "permanent_internal"),
         (ValueError("boom"), "internal_error", "permanent_internal"),

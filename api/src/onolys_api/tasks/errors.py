@@ -1,6 +1,6 @@
 """One place that turns any engine exception into one public error code and kind.
 
-`classify(exc, stage) -> Failure(code, kind)`; `to_public(exc, attempt=1, stage="run") ->
+`classify(exc, stage) -> Failure(code, kind)`; `to_public(exc, stage="run") ->
 (code, retryable)` is a thin wrapper (retryable == kind is transient). Kinds: `transient` (a blip),
 `permanent_internal` (our fault), `user_file` (the input's fault). Reads only structured fields
 (`LLMError.http_status`/`error_type`, via `is_transient`), never exception or `provider_error`
@@ -107,19 +107,9 @@ KIND_BY_CODE: dict[str, Kind] = {
 }
 
 
-# Validate file-check codes: an UPLOAD failure, never a session failure,
-# so they are not in KIND_BY_CODE. They are kept here for old `failed` docs that carry one.
-UPLOAD_FAILURE_CODES = frozenset(
-    {"audio_unreadable", "audio_too_large", "unsupported_audio", "audio_too_long",
-     "interview_too_long"}
-)  # fmt: skip
-
-
 def kind_for_code(code: str | None) -> Kind:
     """The kind of a stored error code; an unknown or missing code is `permanent_internal`:
     never offer a retry that cannot help."""
-    if code in UPLOAD_FAILURE_CODES:
-        return USER_FILE  # an old failed doc: the file was at fault
     return KIND_BY_CODE.get(code or "", PERMANENT)
 
 
@@ -147,9 +137,9 @@ def _failure(code: str) -> Failure:
     return Failure(code, KIND_BY_CODE[code])
 
 
-def to_public(exc: BaseException, attempt: int = 1, stage: Stage = "run") -> tuple[str, bool]:
+def to_public(exc: BaseException, stage: Stage = "run") -> tuple[str, bool]:
     """Public error code and whether another attempt may help (the caller applies the attempt
-    limit). `attempt` is kept for the callers and no longer changes the result."""
+    limit)."""
     f = classify(exc, stage)
     return f.code, f.kind == TRANSIENT
 

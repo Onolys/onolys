@@ -167,7 +167,7 @@ class TaskRunner:
             if self._is_cancelled(payload):  # backstop: e.g. `advance` -> invalid_state
                 return self._cancelled(spec, payload)
             stage = "stt" if spec.step == "transcribe" else "run"
-            code, retryable = to_public(e, attempt, stage)
+            code, retryable = to_public(e, stage)
             err = RetryableError(code) if retryable else PermanentError(code)
             return self._on_error(spec, payload, err, last, e)
 

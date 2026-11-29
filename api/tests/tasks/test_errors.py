@@ -139,9 +139,9 @@ def _transient_provider_error() -> SttProviderError:
 IDS = [c[0] for c in CASES]
 
 
-@pytest.mark.parametrize("make,stage,attempt,code,retryable", [c[1:] for c in CASES], ids=IDS)
-def test_to_public_table(make, stage, attempt, code, retryable):
-    assert to_public(make(), attempt=attempt, stage=stage) == (code, retryable)
+@pytest.mark.parametrize("make,stage,code,retryable", [(*c[1:3], *c[4:]) for c in CASES], ids=IDS)
+def test_to_public_table(make, stage, code, retryable):
+    assert to_public(make(), stage=stage) == (code, retryable)
 
 
 def test_every_mapped_code_is_a_public_code_with_fixed_message():
@@ -320,9 +320,9 @@ def test_stt_stage_kinds():
     assert classify(_transient_provider_error(), "stt") == (UPSTREAM, T)
 
 
-def test_second_transient_stt_stays_upstream_unavailable_d6():
-    # classify has no attempt: the second failure is classified exactly like the first
-    assert to_public(ServiceUnavailable(SECRET), 2, "stt") == (UPSTREAM, True)
+def test_repeated_transient_stt_stays_upstream_unavailable():
+    # classify has no attempt: a repeat failure is classified exactly like the first
+    assert to_public(ServiceUnavailable(SECRET), "stt") == (UPSTREAM, True)
     assert classify(ServiceUnavailable(SECRET), "stt") == (UPSTREAM, T)
     assert classify(_transient_provider_error(), "stt") == (UPSTREAM, T)
     assert classify(SttProviderError(SECRET), "stt") == ("transcription_failed", U)

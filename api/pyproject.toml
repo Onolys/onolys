@@ -71,7 +71,6 @@ source_modules = ["onolys_api", "tests"]
 forbidden_modules = ["onolys_engine.**"]
 allow_indirect_imports = true
 
-# Lifecycle hooks are supplied by the app while their owners move to sessions/pipeline.
 [[tool.importlinter.contracts]]
 name = "transcription has no routing or application lifecycle imports"
 type = "forbidden"
@@ -118,11 +117,3 @@ markers = [
 "tests/**" = ["E501"]
 # The data-layer contract tests exercise the explicit ownerless API itself.
 "tests/data/test_documents.py" = ["TID251"]
-
-[tool.mutmut]
-# Mutation testing: see docs/testing/fuzz-and-mutation.md. Whole package is copied; mutants are selected by name glob on the CLI.
-source_paths = ["src/onolys_api/"]
-do_not_mutate = ["src/onolys_api/voice/*", "src/onolys_api/routes/*", "src/onolys_api/static/*", "src/onolys_api/app.py", "src/onolys_api/audio/*", "src/onolys_api/config.py", "src/onolys_api/http.py", "src/onolys_api/errors.py", "src/onolys_api/factory.py", "src/onolys_api/logs.py", "src/onolys_api/pipeline/presets.py", "src/onolys_api/pipeline/engine.py", "src/onolys_api/rating/*", "src/onolys_api/transcription/*", "src/onolys_api/schemas/*", "src/onolys_api/data/blobs.py", "src/onolys_api/data/models.py"]
-pytest_add_cli_args = ["-m", "not live", "-p", "no:cacheprovider"]
-pytest_add_cli_args_test_selection = ["tests/auth/test_deps.py", "tests/usage/test_limits.py", "tests/pipeline/test_run.py", "tests/usage/test_caps.py", "tests/pipeline/test_first_run.py"]
-also_copy = ["../docs", "../infra", "../engine", "openapi.json", "tests", "tools"]

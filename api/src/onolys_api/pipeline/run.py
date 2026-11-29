@@ -32,6 +32,7 @@ from pydantic import ValidationError
 from onolys_api import logs
 from onolys_api.constants import (
     MAX_ATTEMPTS,
+    MAX_PROGRESS,
     RUN_START_PROGRESS,
     STAGE_WEIGHTS,
     STAGES,
@@ -45,7 +46,7 @@ from onolys_api.data.store import NotFoundError
 from onolys_api.pipeline.engine import Evaluation
 from onolys_api.sessions import publication as sessions_publication
 from onolys_api.sessions.lifecycle import ensure_active
-from onolys_api.sessions.state import advance, stage_fields, transition_plan
+from onolys_api.sessions.state import stage_fields, transition_plan
 from onolys_api.tasks.errors import Cancelled, PermanentError, TaskError, kind_for_code, to_public
 from onolys_api.tasks.handlers import Handler
 from onolys_api.tasks.runner import TaskContext
@@ -53,7 +54,6 @@ from onolys_api.transcription.transcribe import _run as run_coro
 from onolys_api.usage.charge import invalid_run_snapshot, release_failed_run, release_once
 
 ARTIFACTS = ("code", "tips")
-MAX_PROGRESS = 99  # same as `progress.MAX_PROGRESS`
 
 
 def _dumps(obj: Any) -> bytes:
@@ -101,7 +101,7 @@ def make_run_handler(
                         "usage": e.usage.model_dump(mode="json"),
                     }
                 data_docs.update_run(db, uid, sid, run_id, fields)
-            code, retryable = to_public(e, ctx.attempt)
+            code, retryable = to_public(e)
             if not retryable or ctx.attempt >= MAX_ATTEMPTS:
                 _release_or_log(db, uid, sid, run_id, code, date)
             raise
@@ -129,21 +129,11 @@ def _execute(ctx, blobs, evaluation, run_doc, settings=None) -> None:
     if session.state == "cancelled":
         raise Cancelled()
 
-    try:  # a retry or redelivery after the report was stored only finishes the bookkeeping
-        existing = data_docs.get_report(db, uid, sid, run_id, resolve=False)
+    try:
+        data_docs.get_report(db, uid, sid, run_id, resolve=False)
     except NotFoundError:
-        existing = None
-    if existing is None:
         _evaluate(ctx, blobs, evaluation, run_doc, session, settings)  # publishes atomically
-        return
-
-    # a report stored by an older build without its bookkeeping: only finish that
-    data_docs.update_run(db, uid, sid, run_id, {"stage": None})
-    if data_docs.get_session(db, uid, sid).state != "report_ready":
-        advance(
-            db, uid, sid, to="report_ready", step=None,
-            latest_report_version=existing.version,
-        )  # fmt: skip
+    # else: a redelivery after the atomic publish has nothing left to do
 
 
 def _input_mismatch(sid: str, run_id: str) -> NoReturn:

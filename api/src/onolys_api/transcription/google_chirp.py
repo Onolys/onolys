@@ -2,7 +2,7 @@
 
 `BatchRecognize` standard recognition, inline response, words only. The `google-cloud-speech`
 package is imported lazily so `onolys_api.transcription` works without it. Auth is
-ADC; no keys in code. Real behaviour is proven by the live check (Task 13), not by unit tests.
+ADC; no keys in code. Real behaviour is proven by the live check, not by unit tests.
 """
 
 import asyncio

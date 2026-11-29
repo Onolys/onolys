@@ -87,9 +87,9 @@ def test_active_scan_wraps_and_keeps_tied_candidates_after_cursor_leaves(pair, s
     assert sessions_sweep_scan.list_uids_with_active_runs(first, 0) == []
 
 
-@pytest.mark.parametrize("checkpoint", [{}, {"uid": "old"}, {"active_runs": True, "uid": "a"},
+@pytest.mark.parametrize("checkpoint", [{}, {"active_runs": True, "uid": "a"},
                                         {"active_runs": 1, "uid": "invalid/path"}])
-def test_legacy_or_invalid_checkpoint_restarts_scan(pair, settings, checkpoint):
+def test_missing_or_invalid_checkpoint_restarts_scan(pair, settings, checkpoint):
     from onolys_api.data.paths import active_scan
 
     first, second = pair

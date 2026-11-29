@@ -45,7 +45,7 @@ async def test_success_layout_recording_and_next_step(settings, repo, blobs):
     assert (rec.format, rec.size, rec.duration_ms) == ("wav", len(tiny_wav()), 900_000)
     assert len(rec.sha256) == 64
     assert tools.transcoded == [("in.bin", None)]
-    assert f"{sid}-transcribe" in app.state.queue.seen  # enqueued (T8 registers its handler)
+    assert f"{sid}-transcribe" in app.state.queue.seen  # enqueued
 
 
 @pytest.mark.parametrize("fmt", ["mp3", "wav", "m4a", "webm", "ogg"])

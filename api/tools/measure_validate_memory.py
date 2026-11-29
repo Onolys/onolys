@@ -1,6 +1,6 @@
 """Measure peak memory of the `validate` step on a synthetic recording.
 
-    uv run --package onolys-api python api/scripts/measure_validate_memory.py [--minutes 25] \
+    uv run --package onolys-api python api/tools/measure_validate_memory.py [--minutes 25] \
         [--workdir DIR]
 
 Generates a stereo 44.1 kHz 16-bit WAV (sine) with ffmpeg in WORKDIR (default: a temp dir next
