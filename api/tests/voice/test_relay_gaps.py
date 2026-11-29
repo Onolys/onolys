@@ -11,7 +11,7 @@ from helpers.voice import serve
 import onolys_api.voice.relay as relay
 from onolys_api.data import docs as data_docs
 from onolys_api.data.store import NotFoundError
-from onolys_api.voice import interviews as voice_interviews
+from onolys_api.voice import service as voice_service
 from onolys_api.voice.provider import AudioOut, FixtureVoice, Interrupted, TurnComplete
 from voice.test_relay import TONE, Env, SeqVoice, connect, expect_close, ready
 
@@ -108,7 +108,7 @@ async def test_interview_already_at_max_duration_is_settled_not_resumed(tmp_path
 async def test_losing_the_created_to_live_transition_refuses_connection(tmp_path, monkeypatch, db_factory):
     env = Env(tmp_path, db_factory=db_factory)
     env.interview()
-    monkeypatch.setattr(voice_interviews, "transition_interview", lambda *a, **k: None)
+    monkeypatch.setattr(voice_service, "transition_interview", lambda *a, **k: None)
     async with serve(env.app) as base:
         c = await connect(base)
         assert await c.recv_json() == NOT_LIVE
@@ -240,15 +240,15 @@ async def test_checkpoint_for_a_deleted_interview_on_client_drop_is_a_noop(tmp_p
     async with serve(env.app) as base:
         c = await connect(base)
         await ready(c)
-        real = voice_interviews.update_interview_if_conn
+        real = voice_service.update_interview_if_conn
 
         def gone(db, *a, **k):
             raise NotFoundError()
 
-        monkeypatch.setattr(voice_interviews, "update_interview_if_conn", gone)
+        monkeypatch.setattr(voice_service, "update_interview_if_conn", gone)
         await c.ws.close()
         await asyncio.sleep(0.1)
-        monkeypatch.setattr(voice_interviews, "update_interview_if_conn", real)
+        monkeypatch.setattr(voice_service, "update_interview_if_conn", real)
     assert env.doc().disconnected_at is None  # nothing written, nothing crashed
     assert env.app.state.voice_connections == {}
 
@@ -280,7 +280,7 @@ async def test_unexpected_error_in_a_pump_task_surfaces_internal_error(tmp_path,
         def boom(db, *a, **k):
             raise RuntimeError("db exploded")
 
-        monkeypatch.setattr(voice_interviews, "update_interview_if_conn", boom)
+        monkeypatch.setattr(voice_service, "update_interview_if_conn", boom)
         await env.clock.advance(10)  # poll checkpoint hits the failing write
         msgs = await c.drain_json(0.15)
         assert {"type": "error", "code": "internal_error"} in msgs

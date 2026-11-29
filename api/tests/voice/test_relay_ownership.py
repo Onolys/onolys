@@ -5,7 +5,7 @@ import pytest
 from helpers.auth import emulator_token
 from helpers.voice import serve
 
-from onolys_api.voice import interviews as voice_interviews
+from onolys_api.voice import service as voice_service
 from voice.test_relay import Env as VoiceEnv
 from voice.test_relay import connect, expect_close
 
@@ -39,7 +39,7 @@ async def test_a_stale_connections_handle_checkpoint_cannot_overwrite_the_new_ow
         state="live", conn_id="new-owner", resumption_handle="new-handle", duration_s=42.0
     )
     assert (
-        voice_interviews.update_interview_if_conn(env.db,
+        voice_service.update_interview_if_conn(env.db,
             "alice", "i1", "stale-instance", {"resumption_handle": "old", "duration_s": 1.0}
         )
         is False

@@ -33,8 +33,7 @@ from onolys_api.data import docs
 from onolys_api.data.models import InterviewDoc
 from onolys_api.data.store import NotFoundError
 from onolys_api.errors import ApiError
-from onolys_api.voice import interviews
-from onolys_api.voice.interviews import settle_interview
+from onolys_api.voice import service
 from onolys_api.voice.provider import (
     AudioOut,
     Clock,
@@ -50,6 +49,7 @@ from onolys_api.voice.provider import (
     load_voice_config,
     select_voice,
 )
+from onolys_api.voice.service import settle_interview
 
 router = APIRouter()
 CLOSE_POLICY, CLOSE_TOO_BIG = 1008, 1009
@@ -250,7 +250,7 @@ class Relay:
         if not resumed:
             live_fields["live_at"] = self.clock.wall()  # the sweep's ceiling counts from here
         won = await _io(
-            interviews.transition_interview, self.db, self.uid, self.iid,
+            service.transition_interview, self.db, self.uid, self.iid,
             INTERVIEW_OPEN_STATES, INTERVIEW_LIVE,
             live_fields,
         )  # fmt: skip
@@ -338,7 +338,7 @@ class Relay:
         }
         try:
             return await _io(
-                interviews.update_interview_if_conn, self.db, self.uid, self.iid,
+                service.update_interview_if_conn, self.db, self.uid, self.iid,
                 self.conn_id, fields
             )
         except NotFoundError:

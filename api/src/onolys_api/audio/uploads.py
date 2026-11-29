@@ -20,7 +20,7 @@ from onolys_api.sessions import lifecycle as sessions_lifecycle
 from onolys_api.sessions.lifecycle import owned_open
 from onolys_api.sessions.state import invalid_state, transition_plan
 from onolys_api.tasks.queue import TaskPayload, TaskQueue
-from onolys_api.voice import interviews as voice_interviews
+from onolys_api.voice import service as voice_service
 
 
 def request_upload(
@@ -104,7 +104,7 @@ def complete_upload(
     if (
         session.interview_id
     ):  # the interview's audio is in: `ended` -> `uploaded` (once, idempotent)
-        voice_interviews.transition_interview(db, uid, session.interview_id, ("ended",), "uploaded")
+        voice_service.transition_interview(db, uid, session.interview_id, ("ended",), "uploaded")
 
 
 def get_audio(db: Db, blobs: BlobStore, uid: str, id: str) -> tuple[str, datetime]:

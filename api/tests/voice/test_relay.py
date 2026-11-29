@@ -20,8 +20,7 @@ from onolys_api.config import Settings
 from onolys_api.data import docs as data_docs
 from onolys_api.data.local_blobs import LocalBlobStore
 from onolys_api.data.models import InterviewDoc
-from onolys_api.voice import interviews as voice_interviews
-from onolys_api.voice.interviews import load_scenarios, settle_interview
+from onolys_api.voice import service as voice_service
 from onolys_api.voice.provider import (
     AudioOut,
     Closed,
@@ -33,6 +32,7 @@ from onolys_api.voice.provider import (
     tone_pcm24k,
 )
 from onolys_api.voice.relay import Relay
+from onolys_api.voice.service import load_scenarios, settle_interview
 
 pytestmark = pytest.mark.unit
 ORIGIN = "https://app.onolys.com"
@@ -751,7 +751,7 @@ async def test_cancelled_poll_drains_its_database_checkpoint(tmp_path, monkeypat
     release = threading.Event()
     written = asyncio.Event()
     loop = asyncio.get_running_loop()
-    update = voice_interviews.update_interview_if_conn
+    update = voice_service.update_interview_if_conn
 
     def delayed(*args):
         loop.call_soon_threadsafe(entered.set)
@@ -761,7 +761,7 @@ async def test_cancelled_poll_drains_its_database_checkpoint(tmp_path, monkeypat
         finally:
             loop.call_soon_threadsafe(written.set)
 
-    monkeypatch.setattr(voice_interviews, "update_interview_if_conn", delayed)
+    monkeypatch.setattr(voice_service, "update_interview_if_conn", delayed)
     poll = asyncio.create_task(relay._run_poll(ConnectedTimer(env.clock, 0)))
     await asyncio.sleep(0)
     try:
@@ -796,7 +796,7 @@ async def test_relay_finish_atomically_guards_duration_and_lease(tmp_path, db_fa
         assert (doc.state, doc.duration_s, doc.seen_at, doc.refunded) == (
             "ended", 40, env.clock.wall(), False,
         )
-        assert not voice_interviews.update_interview_if_conn(
+        assert not voice_service.update_interview_if_conn(
             env.db, "alice", "i1", "c1", {"duration_s": 10, "seen_at": T0},
         )
         await relay._finish(1)
