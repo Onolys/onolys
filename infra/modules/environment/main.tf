@@ -227,15 +227,6 @@ resource "google_project_iam_member" "worker_speech_client" {
   member  = "serviceAccount:${google_service_account.worker.email}"
 }
 
-# Eval backend starts and polls transcription before it schedules coding runs.
-# Public staging/prod APIs continue to delegate Speech calls to their workers.
-resource "google_project_iam_member" "eval_backend_speech_client" {
-  count   = var.eval_backend_enabled && var.env == "eval" ? 1 : 0
-  project = var.project
-  role    = "roles/speech.client"
-  member  = "serviceAccount:${google_service_account.api.email}"
-}
-
 # Speech-to-Text service agent reads audio from the bucket (PRD R9, RESOLVED yes).
 resource "google_project_service_identity" "speech" {
   provider = google-beta
@@ -247,12 +238,4 @@ resource "google_storage_bucket_iam_member" "stt_agent_viewer" {
   bucket = google_storage_bucket.audio.name
   role   = "roles/storage.objectViewer"
   member = "serviceAccount:${google_project_service_identity.speech.email}"
-  dynamic "condition" {
-    for_each = var.speech_object_prefix != null ? [var.speech_object_prefix] : []
-    content {
-      title       = "speech-audio-prefix"
-      description = "Speech reads only this environment's configured upload prefix"
-      expression  = "resource.name.startsWith('projects/_/buckets/${google_storage_bucket.audio.name}/objects/${condition.value}')"
-    }
-  }
 }

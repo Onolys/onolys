@@ -31,7 +31,7 @@ output "stt_service_agent_email" {
 }
 
 output "api_url" {
-  value = one(google_cloud_run_v2_service.api[*].uri)
+  value = google_cloud_run_v2_service.api.uri
 }
 
 output "worker_url" {
@@ -39,7 +39,7 @@ output "worker_url" {
 }
 
 output "api_service_name" {
-  value = one(google_cloud_run_v2_service.api[*].name)
+  value = google_cloud_run_v2_service.api.name
 }
 
 output "worker_service_name" {
@@ -52,22 +52,13 @@ output "firestore_db_resource" {
 
 output "voice_url" {
   description = "Voice relay base URL (https); the browser connects over wss to the same host."
-  value       = one(google_cloud_run_v2_service.voice[*].uri)
+  value       = google_cloud_run_v2_service.voice.uri
 }
 
 output "voice_service_name" {
-  value = one(google_cloud_run_v2_service.voice[*].name)
+  value = google_cloud_run_v2_service.voice.name
 }
 
 output "voice_sa_email" {
-  value = one(google_service_account.voice[*].email)
-}
-
-output "eval_backend_url" {
-  description = "Eval-backend service URL; null unless eval_backend_enabled."
-  value       = one(google_cloud_run_v2_service.eval_backend[*].uri)
-}
-
-output "eval_backend_service_name" {
-  value = one(google_cloud_run_v2_service.eval_backend[*].name)
+  value = google_service_account.voice.email
 }

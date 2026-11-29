@@ -41,7 +41,6 @@ def test_module_exposes_deploy_managed_llm_vars():
 def test_api_and_worker_emit_llm_env_voice_does_not():
     for svc in ('resource "google_cloud_run_v2_service" "api"', 'resource "google_cloud_run_v2_service" "worker"'):
         assert "local.llm_env" in block(SERVICES, svc), svc
-    assert "local.llm_env" not in block(SERVICES, 'resource "google_cloud_run_v2_service" "eval_backend"')
     for name in ("LLM_PROVIDER", "LLM_MODEL", "LLM_EFFORT"):
         assert f'name = "{name}"' in SERVICES, name
     assert "LLM_" not in VOICE

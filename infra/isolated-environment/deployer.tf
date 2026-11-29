@@ -44,18 +44,16 @@ resource "google_service_account_iam_member" "deployer_wif" {
 
 locals {
   deployer_member = "serviceAccount:${google_service_account.deployer.email}"
-  services = var.environment == "staging" ? {
+  services = {
     api    = module.environment.api_service_name
     worker = module.environment.worker_service_name
     voice  = module.environment.voice_service_name
-    } : {
-    worker  = module.environment.worker_service_name
-    backend = module.environment.eval_backend_service_name
   }
-  runtime_sas = merge({
+  runtime_sas = {
     api    = module.environment.api_sa_email
     worker = module.environment.worker_sa_email
-  }, var.environment == "staging" ? { voice = module.environment.voice_sa_email } : {})
+    voice  = module.environment.voice_sa_email
+  }
 }
 
 resource "google_cloud_run_v2_service_iam_member" "deployer" {

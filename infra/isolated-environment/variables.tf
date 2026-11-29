@@ -1,8 +1,8 @@
 variable "environment" {
   type = string
   validation {
-    condition     = contains(["staging", "eval"], var.environment)
-    error_message = "This root manages staging or eval only; production stays in the legacy root."
+    condition     = var.environment == "staging"
+    error_message = "This root manages staging only; production stays in the legacy root."
   }
 }
 
@@ -11,7 +11,7 @@ variable "project" {
   type        = string
   validation {
     condition     = var.project == "onolys-${var.environment}"
-    error_message = "Project must be onolys-staging for staging or onolys-eval for eval. Never point this root at onolys."
+    error_message = "Project must be onolys-staging. Never point this root at onolys."
   }
 }
 
@@ -32,31 +32,19 @@ variable "audio_bucket_name" {
 }
 
 variable "auth_project" {
-  description = "Firebase token issuer project; null uses this runtime project (staging and eval each sign in through their own project)."
+  description = "Firebase token issuer project; null uses this runtime project (staging signs in through its own project)."
   type        = string
   default     = null
 }
 
 variable "manage_identity" {
-  description = "Create this project's Identity Platform config (email/password) and Firebase web app. Staging and eval set it true; never manages an external auth project."
+  description = "Create this project's Identity Platform config (email/password) and Firebase web app. Staging sets it true; never manages an external auth project."
   type        = bool
   default     = false
   validation {
     condition     = !var.manage_identity || coalesce(var.auth_project, var.project) == var.project
     error_message = "Identity management is allowed only when auth_project equals this runtime project."
   }
-}
-
-variable "datasets_source_bucket" {
-  description = "External read-only eval dataset source; empty creates a new project-owned dataset bucket. External IAM and content migration are separate owner operations."
-  type        = string
-  default     = ""
-}
-
-variable "datasets_bucket_name" {
-  description = "Globally unique new eval dataset bucket override; null uses PROJECT-datasets."
-  type        = string
-  default     = null
 }
 
 variable "llm_secrets" {
@@ -81,7 +69,7 @@ variable "git_sha" {
 }
 
 variable "llm_provider" {
-  description = "LLM_PROVIDER on api and worker. Deploy workflows set it on every staging deploy; pass the live value to keep plans quiet. null omits it (eval: no override)."
+  description = "LLM_PROVIDER on api and worker. Deploy workflows set it on every staging deploy; pass the live value to keep plans quiet. null omits it."
   type        = string
   default     = null
 }
@@ -110,7 +98,7 @@ variable "github_repository" {
 }
 
 variable "enable_pr_previews" {
-  description = "Staging only: create the limited PR preview identity (own WIF provider admitting only pull_request events, service account, scoped grants). Ignored for eval."
+  description = "Staging only: create the limited PR preview identity (own WIF provider admitting only pull_request events, service account, scoped grants)."
   type        = bool
   default     = false
 }

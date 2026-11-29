@@ -41,11 +41,8 @@ def test_deployer_and_cross_project_image_readers_are_scoped():
     assert 'projects/onolys/' not in deployer and '1054076260967' not in deployer
 
 
-def test_eval_speech_prefix_and_optional_readers_preserve_isolation():
+def test_optional_readers_and_staging_apis_preserve_isolation():
     root = (ROOT / 'main.tf').read_text()
-    assert '"eval-uploads/"' in root and 'speech_object_prefix' in root
-    module = (MODULE / 'main.tf').read_text()
-    assert 'var.speech_object_prefix != null' in module
     deployer = (ROOT / 'deployer.tf').read_text()
     assert 'roles/run.viewer' in deployer and 'var.cloud_run_reader_members' in deployer
     assert 'generativelanguage.googleapis.com' in root
@@ -71,16 +68,8 @@ def test_owner_billing_caps_remain_outside_foundation_state():
     assert removed and re.search(r'destroy\s*=\s*false', removed[1])
 
 
-def test_eval_has_its_own_identity_project_domain_and_site():
+def test_staging_identity_defaults_to_runtime_project():
     main = (ROOT / 'main.tf').read_text()
     variables = (ROOT / 'variables.tf').read_text()
-    identity = (ROOT / 'identity.tf').read_text()
-    # Issuer defaults to the runtime project for every environment: eval never uses the prod onolys project.
     assert 'coalesce(var.auth_project, var.project)' in main
     assert '? "onolys" :' not in main and '? "onolys" :' not in variables
-    # Authorized domains in onolys-eval: the site and eval.onolys.com (eval only).
-    assert 'eval.onolys.com' in identity and 'var.environment == "eval"' in identity
-    domain = block(identity, 'resource', 'google_firebase_hosting_custom_domain" "eval')
-    assert 'var.environment == "eval"' in domain and 'google_firebase_hosting_site.this.site_id' in domain
-    assert 'local.eval_custom_domain' in domain
-    assert 'output "required_dns_updates"' in (ROOT / 'outputs.tf').read_text()
