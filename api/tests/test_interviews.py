@@ -8,7 +8,6 @@ from helpers.auth import emulator_token
 from helpers.settings import settings_from_env
 from onolys_engine import ConfigError
 
-from onolys_api.adapters import Adapters, build_adapters
 from onolys_api.app import create_app
 from onolys_api.config import Settings
 from onolys_api.data.models import InterviewDoc
@@ -16,7 +15,6 @@ from onolys_api.jobs.interviews import settle_interview
 from onolys_api.repo.firestore import FirestoreRepo
 from onolys_api.storage.local import LocalBlobStore
 from onolys_api.usage import limits as caps
-from onolys_api.voice.fixture import FixtureVoice
 
 pytestmark = pytest.mark.unit
 
@@ -265,35 +263,6 @@ def test_refund_hits_the_reservation_day_after_rollover(repo):
     )  # fmt: skip
     settle_interview(repo, s, "alice", "i1", "abandoned", NOW + timedelta(days=1))
     assert repo.get_usage_doc("alice", "2026-11-21").interviews == 0
-
-
-def test_adapters_wiring_stub_and_real():
-    assert isinstance(build_adapters(Settings(env="test", adapters="stub")).voice, FixtureVoice)
-    real = build_adapters(Settings(env="test", adapters="real"))
-    assert type(real.voice).__name__ == "RealVoice"
-    assert isinstance(Adapters(stt=None, evaluation=None).voice, FixtureVoice)
-
-
-async def test_real_voice_registry_routes_by_provider_and_rejects_unknown():
-    from onolys_api.adapters.real import RealVoice
-    from onolys_api.voice import VoiceParams
-    from onolys_api.voice.fixture import FixtureVoice
-
-    fx = FixtureVoice()
-    rv = RealVoice({"fixture": lambda: fx})
-    await rv.open(VoiceParams(provider="fixture", model="m", voice="Kore"))
-    assert len(fx.opened) == 1
-    with pytest.raises(ConfigError):
-        await rv.open(VoiceParams(provider="other", model="m", voice="Kore"))
-
-
-async def test_fixture_voice_records_open():
-    from onolys_api.voice import VoiceParams
-
-    fv = FixtureVoice()
-    sess = await fv.open(VoiceParams(provider="anything", model="m", voice="Kore"))
-    await sess.close()
-    assert [p.voice for p in fv.opened] == ["Kore"]
 
 
 def test_settings_ai_and_voice_url():

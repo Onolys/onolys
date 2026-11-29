@@ -12,7 +12,7 @@ from log_helpers import render
 from onolys_engine import ConfigError
 
 from onolys_api.app import create_app
-from onolys_api.voice.prompt import build_system_prompt
+from onolys_api.voice.providers import build_system_prompt
 from onolys_api.voice.scenarios import PUBLIC_FIELDS, load_scenarios, scenarios_dir
 
 pytestmark = pytest.mark.unit

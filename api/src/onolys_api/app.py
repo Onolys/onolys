@@ -24,7 +24,6 @@ from onolys_api.adapters import (
     build_adapters,
     build_auth_links,
     build_email_sender,
-    build_voice_adapter,
 )
 from onolys_api.adapters.base import AuthLinks, EmailSender
 from onolys_api.audio.ffmpeg import AudioTools, FfmpegTools
@@ -70,8 +69,8 @@ from onolys_api.tasks.runner import TaskRunner
 from onolys_api.transcription.transcribe import make_poll_handler, make_transcribe_handler
 from onolys_api.voice import relay as voice_relay
 from onolys_api.voice.clock import SystemClock
+from onolys_api.voice.providers import allowed_voices, build_voice_adapter, load_voice_config
 from onolys_api.voice.scenarios import load_scenarios
-from onolys_api.voice.select import allowed_voices, load_voice_config
 
 log = logging.getLogger("onolys_api")
 _REQUEST_ID_OK = re.compile(r"^[A-Za-z0-9._-]{1,64}$")

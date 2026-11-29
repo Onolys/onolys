@@ -7,7 +7,7 @@ import pytest
 
 from onolys_api.voice import AudioOut, Closed
 from onolys_api.voice.gemini_live_vertex import GeminiLiveVertex
-from onolys_api.voice.select import select_voice
+from onolys_api.voice.providers import select_voice
 
 pytestmark = pytest.mark.live
 

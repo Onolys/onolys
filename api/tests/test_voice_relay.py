@@ -19,7 +19,7 @@ from onolys_api.data.models import InterviewDoc
 from onolys_api.jobs.interviews import settle_interview
 from onolys_api.storage.local import LocalBlobStore
 from onolys_api.voice import AudioOut, Closed, GoAway, ResumptionHandle, TurnComplete
-from onolys_api.voice.fixture import FixtureVoice, tone_pcm24k
+from onolys_api.voice.providers import FixtureVoice, tone_pcm24k
 from onolys_api.voice.scenarios import load_scenarios
 
 pytestmark = pytest.mark.unit

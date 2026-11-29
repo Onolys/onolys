@@ -329,3 +329,7 @@ MAX_CARD_BYTES = 256 * 1024
 RATING_MAX_TEXT = 1000  # reason / note / example text
 RATING_MAX_NOTES = 3000
 RATING_MAX_ISSUE_SEGMENT = 64  # bound echoed unknown keys; never card text
+
+# Voice provider configuration resources.
+VOICE_FILE_NAME = "voice_providers.yaml"
+VOICE_DEFAULT_RESOURCE = "voice_providers.default.yaml"

@@ -11,7 +11,7 @@ from typing import Any
 from jsonschema import Draft202012Validator
 from onolys_engine import ConfigError
 
-from onolys_api.voice.select import allowed_voices
+from onolys_api.voice.providers import allowed_voices
 
 SCHEMA_NAME = "scenario.schema.json"
 PUBLIC_FIELDS = ("id", "title", "difficulty", "summary", "language", "voice")

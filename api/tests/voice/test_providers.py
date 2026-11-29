@@ -12,6 +12,8 @@ import yaml
 from log_helpers import Capture
 from onolys_engine import ConfigError, InputError
 
+from onolys_api.adapters import Adapters, build_adapters
+from onolys_api.config import Settings
 from onolys_api.voice import (
     AudioOut,
     Closed,
@@ -22,20 +24,22 @@ from onolys_api.voice import (
     VoiceParams,
     VoiceProviderError,
 )
-from onolys_api.voice.fixture import FixtureVoice, silence_pcm24k, tone_pcm24k
 from onolys_api.voice.gemini_live_vertex import GeminiLiveVertex
-from onolys_api.voice.select import (
+from onolys_api.voice.providers import (
+    FixtureVoice,
     allowed_voices,
     load_voice_config,
     locate_config_file,
     select_voice,
+    silence_pcm24k,
+    tone_pcm24k,
     validate_voice_config,
 )
 
 log = logging.getLogger("miti")
 pytestmark = pytest.mark.unit
 
-REPO = pathlib.Path(__file__).resolve().parents[2]
+REPO = pathlib.Path(__file__).resolve().parents[3]
 SECRET = "SECRET-PROMPT-TEXT-xyz"
 
 
@@ -112,6 +116,36 @@ def test_validation_errors():
 
 def test_params_repr_hides_prompt():
     assert SECRET not in repr(params()) and SECRET not in str(params())
+
+
+async def test_registry_caches_one_adapter_per_provider_and_returns_sessions():
+    from onolys_api.voice.providers import RealVoice
+
+    calls = []
+    fixture = FixtureVoice()
+
+    def factory():
+        calls.append("fixture")
+        return fixture
+
+    voice = RealVoice({"p": factory})
+    first = await voice.open(params())
+    second = await voice.open(params(voice="Puck"))
+    assert calls == ["fixture"]
+    assert first is fixture.sessions[0] and second is fixture.sessions[1]
+    assert [p.voice for p in fixture.opened] == ["Kore", "Puck"]
+    await first.close()
+    await second.close()
+
+
+def test_selected_options_and_voice_list_do_not_mutate_config():
+    config = good()
+    selected = select_voice(config=config)
+    selected.options["a"] = 2
+    voices = allowed_voices(config)
+    voices.append("C")
+    assert config["providers"]["k"]["options"] == {"a": 1}
+    assert config["voices"] == ["A", "B"]
 
 
 # ---- fixture ------------------------------------------------------------------------------
@@ -356,9 +390,37 @@ async def test_system_prompt_never_logged():
 def test_provider_name_only_in_adapter_and_config():
     root = REPO / "api" / "src" / "onolys_api" / "voice"
     assert root.is_dir(), root
-    allowed = {"gemini_live_vertex.py", "voice_providers.default.yaml"}
+    allowed = {"providers.py", "gemini_live_vertex.py", "voice_providers.default.yaml"}
     for f in root.rglob("*"):
         if f.suffix not in (".py", ".yaml") or "__pycache__" in f.parts or f.name in allowed:
             continue
         text = f.read_text().lower()
         assert "gemini" not in text and "genai" not in text, f
+
+
+def test_adapters_wiring_stub_and_real():
+    assert isinstance(build_adapters(Settings(env="test", adapters="stub")).voice, FixtureVoice)
+    real = build_adapters(Settings(env="test", adapters="real"))
+    assert type(real.voice).__name__ == "RealVoice"
+    assert isinstance(Adapters(stt=None, evaluation=None).voice, FixtureVoice)
+
+
+async def test_real_voice_registry_routes_by_provider_and_rejects_unknown():
+    from onolys_api.voice import VoiceParams
+    from onolys_api.voice.providers import FixtureVoice, RealVoice
+
+    fx = FixtureVoice()
+    rv = RealVoice({"fixture": lambda: fx})
+    await rv.open(VoiceParams(provider="fixture", model="m", voice="Kore"))
+    assert len(fx.opened) == 1
+    with pytest.raises(ConfigError):
+        await rv.open(VoiceParams(provider="other", model="m", voice="Kore"))
+
+
+async def test_fixture_voice_records_open():
+    from onolys_api.voice import VoiceParams
+
+    fv = FixtureVoice()
+    sess = await fv.open(VoiceParams(provider="anything", model="m", voice="Kore"))
+    await sess.close()
+    assert [p.voice for p in fv.opened] == ["Kore"]

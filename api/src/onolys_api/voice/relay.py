@@ -34,8 +34,7 @@ from onolys_api.voice import (
     VoiceSession,
 )
 from onolys_api.voice.clock import Clock, ConnectedTimer
-from onolys_api.voice.prompt import build_system_prompt
-from onolys_api.voice.select import load_voice_config, select_voice
+from onolys_api.voice.providers import build_system_prompt, load_voice_config, select_voice
 
 router = APIRouter()
 AUTH_TIMEOUT_S = 10.0

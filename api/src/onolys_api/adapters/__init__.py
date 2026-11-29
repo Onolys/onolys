@@ -18,7 +18,7 @@ from onolys_api.adapters.base import (
 )
 from onolys_api.config import Settings
 from onolys_api.transcription.providers import FixtureStt
-from onolys_api.voice.fixture import FixtureVoice
+from onolys_api.voice.providers import FixtureVoice, build_voice_adapter
 
 __all__ = [
     "AuthLinks", "build_auth_links",
@@ -26,7 +26,6 @@ __all__ = [
     "AdapterError", "Adapters", "Evaluation", "EvaluationOutput",
     "FixtureStt", "ProgressCb", "Stage", "StageStatus", "Stt", "Voice",
     "build_adapters",
-    "build_voice_adapter",
 ]  # fmt: skip
 
 
@@ -44,23 +43,19 @@ def build_adapters(
     llm_factory: Callable[[str | None], Any] | None = None,
 ) -> Adapters:
     """Select provider clients; stub mode runs the same engine with fixture inference."""
-    from onolys_api.adapters.real import RealVoice
     from onolys_api.pipeline.engine import RealEvaluation
     from onolys_api.transcription.providers import RealStt
 
     if settings.adapters == "stub":
-        return Adapters(stt=FixtureStt(), evaluation=RealEvaluation(settings), voice=FixtureVoice())
+        return Adapters(
+            stt=FixtureStt(),
+            evaluation=RealEvaluation(settings),
+            voice=build_voice_adapter(settings),
+        )
     evaluation = RealEvaluation(settings, llm_factory=llm_factory)
-    return Adapters(stt=RealStt(stt_registry), evaluation=evaluation, voice=RealVoice())
-
-
-def build_voice_adapter(settings: Settings) -> Voice:
-    """The voice service needs only `Voice` (no STT or evaluation wiring)."""
-    if settings.adapters == "stub":
-        return FixtureVoice()
-    from onolys_api.adapters.real import RealVoice
-
-    return RealVoice()
+    return Adapters(
+        stt=RealStt(stt_registry), evaluation=evaluation, voice=build_voice_adapter(settings)
+    )
 
 
 def build_email_sender(settings: Settings) -> EmailSender:
