@@ -1,17 +1,21 @@
 """Segment the selected turns into volleys: uninterrupted subject speech, with the facilitative
 input of others kept inside it (manual pp.13, 15-16)."""
 
+import re
 import unicodedata
+
+import pysbd
 
 from onolys_engine.constants import (
     QUESTION_BREAK,
     QUESTION_TAIL_CHARS,
     QUESTION_TAIL_WORDS,
     ROLE_SUBJECT,
+    SENTENCE_END_ABBREVIATIONS,
 )
 from onolys_engine.runner import step
 from onolys_engine.scoring.coverage import coverage
-from onolys_engine.state import RoleTurn, State, Volley
+from onolys_engine.state import Part, RoleTurn, State, Volley
 from onolys_engine.transcript_v1 import TranscriptTurn
 
 
@@ -129,4 +133,53 @@ def split_on_reflection(state: State, group: str) -> State:
     state.instances = [instance.model_copy(update={"volley_id": destination[instance.turn_id]})
                        for instance in state.instances]
     state.coverage = coverage(state.volleys, state.instances)
+    return state
+
+
+_SENTENCES = pysbd.Segmenter(language="en", clean=False, char_span=True)
+_ABBREVIATION_END = re.compile(
+    r"\b(?:" + "|".join(map(re.escape, SENTENCE_END_ABBREVIATIONS)) + r")\.(?=\s)", re.I
+)
+
+
+def _cut_points(text: str) -> list[int]:
+    """Offsets where one part ends and the next begins; the last is `len(text)`."""
+    cuts = {span.end for span in _SENTENCES.segment(text)}
+    cuts.update(m.end() for m in _ABBREVIATION_END.finditer(text))
+    for i, char in enumerate(text):
+        if char in ";:":
+            inside_number = 0 < i < len(text) - 1 and text[i - 1].isdigit() and text[i + 1].isdigit()
+            if not inside_number:
+                cuts.add(i + 1)
+        elif char in "—–":
+            cuts.add(i + 1)
+        elif char == "-" and text[i - 1:i] == " " and text[i + 1:i + 2] == " ":
+            cuts.add(i + 1)
+    cuts.add(len(text))
+    return sorted(c for c in cuts if 0 < c <= len(text))
+
+
+def split_turn(text: str) -> list[tuple[int, int]]:
+    """Trimmed (start, end) spans that tile the text, leaving out whitespace-only pieces."""
+    spans, start = [], 0
+    for cut in _cut_points(text):
+        piece = text[start:cut]
+        stripped = piece.strip()
+        if stripped:
+            begin = start + len(piece) - len(piece.lstrip())
+            spans.append((begin, begin + len(stripped)))
+        start = cut
+    return spans
+
+
+@step("segment.parts", reads={"turns", "volleys"}, writes={"parts"})
+def parts(state: State) -> State:
+    """Split each volley's subject turns into parts (sentences, clauses) with exact offsets."""
+    position = {t.id: n for n, t in enumerate(state.request.transcript.turns, start=1)}
+    state.parts = [
+        Part(f"p{position[turn.id]}.{part_no}", turn.id, volley.id, start, end, turn.text[start:end])
+        for volley in state.volleys
+        for turn in volley.turns
+        for part_no, (start, end) in enumerate(split_turn(turn.text), start=1)
+    ]
     return state

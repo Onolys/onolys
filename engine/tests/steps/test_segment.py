@@ -9,7 +9,8 @@ from helpers.demo import make_state
 
 from onolys_engine.constants import EVALUATIONS_DIR
 from onolys_engine.steps.prepare import mark_roles
-from onolys_engine.steps.segment import build_volleys, volleys
+from onolys_engine.steps.segment import build_volleys, parts, volleys
+from onolys_engine.state import RoleTurn
 from onolys_engine.transcript_v1 import Transcript
 
 pytestmark = pytest.mark.unit
@@ -190,3 +191,61 @@ def test_reflection_in_an_earlier_turn_does_not_split_later_answer(tmp_path, las
         [("A", "one"), ("A", "two"), ("B", "yeah"), ("A", "four")], codes)
     split_on_reflection(state, group="reflection")
     assert ids(state.volleys) == [["t0", "t1", "t3"]]
+
+
+def parts_state(tmp_path, texts, speakers=None):
+    speakers = speakers or ["A"] * len(texts)
+    transcript = Transcript(turns=[
+        {"id": f"t{i}", "speaker": s, "text": t} for i, (s, t) in enumerate(zip(speakers, texts))
+    ])
+    state = make_state(tmp_path, transcript=transcript)
+    state.turns = [RoleTurn(t, "subject" if t.speaker == "A" else "other") for t in transcript.turns]
+    state = volleys(state, min_other_words=3, min_other_chars=6, break_on=BREAK)
+    return parts(state)
+
+
+def test_parts_split_sentences_clauses_and_dashes(tmp_path):
+    text = "Yes. Really? Ok; so: go \u2014 now"
+    state = parts_state(tmp_path, [text])
+    assert [(p.id, p.start, p.end, p.text) for p in state.parts] == [
+        ("p1.1", 0, 4, "Yes."), ("p1.2", 5, 12, "Really?"), ("p1.3", 13, 16, "Ok;"),
+        ("p1.4", 17, 20, "so:"), ("p1.5", 21, 25, "go \u2014"), ("p1.6", 26, 29, "now"),
+    ]
+
+
+@pytest.mark.parametrize("text", [
+    "It costs 3.5 dollars", "Dr. Lee said", "wait... what", "10:30 today", "That is 1,000.50 total",
+    "a well-being plan",
+])
+def test_parts_do_not_split_inside_numbers_abbreviations_or_words(tmp_path, text):
+    assert [p.text for p in parts_state(tmp_path, [text]).parts] == [text]
+
+
+def test_parts_split_en_dash_spaced_hyphen_and_etc(tmp_path):
+    state = parts_state(tmp_path, ["one \u2013 two - three and so on, etc. then more"])
+    assert [p.text for p in state.parts] == [
+        "one \u2013", "two -", "three and so on, etc.", "then more"
+    ]
+
+
+def test_parts_drop_empty_fragments_and_trim(tmp_path):
+    state = parts_state(tmp_path, ["  Yes.   ;  ok  "])
+    assert [(p.start, p.end, p.text) for p in state.parts] == [(2, 6, "Yes."), (9, 10, ";"), (12, 14, "ok")]
+
+
+def test_parts_tile_the_turn_modulo_whitespace_and_match_text(tmp_path):
+    text = "Well, I think so; however: it costs 3.5 dollars. Right? Yes \u2014 sure - fine."
+    state = parts_state(tmp_path, [text])
+    assert "".join("".join(p.text.split()) for p in state.parts) == "".join(text.split())
+    assert all(p.text == text[p.start:p.end] for p in state.parts)
+    assert all(a.end <= b.start for a, b in zip(state.parts, state.parts[1:]))
+
+
+def test_part_ids_use_transcript_position_and_volley_and_are_stable(tmp_path):
+    texts = ["Hello there.", "Long client reply right here.", "One. Two."]
+    first = parts_state(tmp_path, texts, ["A", "B", "A"])
+    second = parts_state(tmp_path, texts, ["A", "B", "A"])
+    assert first.parts == second.parts
+    assert [(p.id, p.turn_id, p.volley_id) for p in first.parts] == [
+        ("p1.1", "t0", "v1"), ("p3.1", "t2", "v2"), ("p3.2", "t2", "v2"),
+    ]
