@@ -1,0 +1,23 @@
+name: Setup emulators
+description: Set up Java 21 and cached firebase-tools using the caller's FIREBASE_TOOLS_VERSION.
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-java@v4
+      with:
+        distribution: temurin
+        java-version: "21"
+    - name: Cache firebase-tools and emulator jars
+      id: fbcache
+      uses: actions/cache@v4
+      with:
+        path: |
+          ~/.firebase-tools
+          ~/.cache/firebase/emulators
+        key: firebase-${{ runner.os }}-${{ env.FIREBASE_TOOLS_VERSION }}
+    - name: Install firebase-tools (skipped on cache hit)
+      if: steps.fbcache.outputs.cache-hit != 'true'
+      shell: bash
+      run: npm install --prefix ~/.firebase-tools firebase-tools@${{ env.FIREBASE_TOOLS_VERSION }}
+    - shell: bash
+      run: echo "$HOME/.firebase-tools/node_modules/.bin" >> "$GITHUB_PATH"
