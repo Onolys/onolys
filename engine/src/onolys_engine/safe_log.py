@@ -9,7 +9,7 @@ import re
 
 from onolys_engine.constants import PROVIDER_ECHO_MARKERS, PROVIDER_ERROR_MAX_CHARS
 
-log = logging.getLogger("miti")
+log = logging.getLogger("onolys_engine")
 
 
 

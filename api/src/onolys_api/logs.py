@@ -23,7 +23,7 @@ from types import MappingProxyType
 from typing import Any
 
 from google.cloud.logging_v2.handlers import StructuredLogHandler
-from onolys_engine import LOG_FIELDS
+from onolys_engine import LITELLM_LOGGERS, LOG_FIELDS
 from starlette.requests import HTTPConnection
 
 from onolys_api.config import Settings
@@ -48,11 +48,10 @@ MAX_MESSAGE_CHARS = 300
 MAX_VALUE_CHARS = 200
 FIELD_CAPS: dict[str, int] = {"provider_error": 300}
 _BLOCKED_PARTS = ("text", "body", "transcript", "excerpt", "message")
-FIRST_PARTY_PREFIXES = ("onolys", "miti")  # our loggers: INFO passes; all others need WARNING
+FIRST_PARTY_PREFIXES = ("onolys",)  # our loggers: INFO passes; all others need WARNING
 _HANDLER_MARK = "_onolys_json"
 _PER_LOGGER_MARKS = ("_miti", "_onolys")
-LITELLM_LOGGERS = ("litellm", "LiteLLM", "LiteLLM Router", "LiteLLM Proxy")
-_PROPAGATING = ("miti", "onolys_api.events", "httpx", *LITELLM_LOGGERS)
+_PROPAGATING = ("onolys_engine", "onolys_api.events", "httpx", *LITELLM_LOGGERS)
 
 log = logging.getLogger("onolys_api.events")
 _state = {"key": b"", "code_version": "dev"}
@@ -119,7 +118,7 @@ def _one_line(text: str) -> str:
 
 
 class FirstPartyInfoFilter(logging.Filter):
-    """Third-party records need WARNING+; our own loggers (``onolys*``, ``miti*``) pass at INFO.
+    """Third-party records need WARNING+; our own loggers (``onolys*``) pass at INFO.
 
     Keeps library chatter (``google_genai.*``, ``httpx`` request URLs) out of the logs.
     """
@@ -218,7 +217,7 @@ def _marked(handler: logging.Handler) -> bool:
 
 
 def _install(code_version: str) -> None:
-    """Install the one handler on root; route miti, events, LiteLLM and httpx through it."""
+    """Install the one handler on root; route engine, events, LiteLLM and httpx through it."""
     root = logging.getLogger()
     for h in [h for h in root.handlers if getattr(h, _HANDLER_MARK, False)]:
         root.removeHandler(h)

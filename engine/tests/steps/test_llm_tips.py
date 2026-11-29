@@ -20,7 +20,7 @@ from onolys_engine.steps.llm_tips import (
     validate_proposals,
 )
 from onolys_engine.steps.prepare import mark_roles
-from onolys_engine.transcript import Transcript
+from onolys_engine.transcript_v1 import Transcript
 
 pytestmark = pytest.mark.unit
 

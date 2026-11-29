@@ -19,7 +19,7 @@ async def test_full_fixture_stt_call_logs_no_text_or_uri(caplog):
     ]
     audio = AudioRef(uri=URI, mime="audio/flac", duration_ms=900)
     stt = FixtureStt({uri_hash(URI): words}, polls_before_ready=1)
-    with caplog.at_level(logging.DEBUG, logger="miti"):
+    with caplog.at_level(logging.DEBUG, logger="onolys_engine"):
         await transcribe(
             stt, audio, SttParams(provider="fixture", model="fx", language="en"), interval_s=0
         )

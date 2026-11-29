@@ -16,7 +16,7 @@ from onolys_engine.constants import (
 
 from .models.result import CodedSpan
 from .models.run_info import SttRun
-from .transcript_v1 import TranscriptV1
+from .transcript_v1 import Transcript
 
 Stage = Literal[STAGE_CODE, STAGE_TIPS, STAGE_ASSEMBLE]
 StageStatus = Literal[STATUS_STARTED, STATUS_DONE, STATUS_FAILED]
@@ -24,7 +24,7 @@ ProgressCb = Callable[[Stage, StageStatus], None]
 
 
 class RunRequest(BaseModel):
-    transcript: TranscriptV1
+    transcript: Transcript
     speaker_map: dict[str, str] = Field(default_factory=dict)
     change_goal: str | None = None
     language: str | None = None

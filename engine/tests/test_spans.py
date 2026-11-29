@@ -2,11 +2,11 @@
 
 import pytest
 
-from onolys_engine.transcript_v1 import TranscriptV1
+from onolys_engine.transcript_v1 import Transcript
 
 
 def transcript():
-    return TranscriptV1.model_validate(
+    return Transcript.model_validate(
         {
             "language": "en",
             "duration_ms": 4000,
@@ -64,7 +64,7 @@ def test_selected_portion_limits_are_inclusive(words, duration, allowed):
     from onolys_engine.errors import SessionTooLong
     from onolys_engine.spans import validate_portion_limits
 
-    tx = TranscriptV1.model_validate({"turns": [
+    tx = Transcript.model_validate({"turns": [
         {"id": "a", "speaker": "T", "text": "word\t\n" * words},
     ]})
     if allowed:

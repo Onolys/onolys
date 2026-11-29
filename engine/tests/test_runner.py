@@ -11,9 +11,9 @@ from onolys_engine.models.result import ResultWarning
 from onolys_engine.request import RunRequest
 from onolys_engine.runner import run_entries, step
 from onolys_engine.state import RunCtx, State
-from onolys_engine.transcript_v1 import TranscriptV1
+from onolys_engine.transcript_v1 import Transcript
 
-TRANSCRIPT = TranscriptV1.model_validate({"turns": [{"id": "t1", "speaker": "a", "text": "hi"}]})
+TRANSCRIPT = Transcript.model_validate({"turns": [{"id": "t1", "speaker": "a", "text": "hi"}]})
 
 
 def new_state(**request) -> State:

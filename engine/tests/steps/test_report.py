@@ -15,7 +15,7 @@ from onolys_engine.models.run_info import RunInfo
 from onolys_engine.protocol import load_protocol
 from onolys_engine.scoring.compare import METHOD_LIMIT
 from onolys_engine.steps.report import build_report_no_rating
-from onolys_engine.transcript import Transcript
+from onolys_engine.transcript_v1 import Transcript
 
 pytestmark = pytest.mark.unit
 

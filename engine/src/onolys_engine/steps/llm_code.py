@@ -52,7 +52,7 @@ from onolys_engine.steps.prompt import (
     render,
 )
 from onolys_engine.text_limits import clip
-from onolys_engine.transcript import TranscriptTurn
+from onolys_engine.transcript_v1 import TranscriptTurn
 
 SYSTEM_MESSAGE = "Code the clinician volleys in the user message."
 

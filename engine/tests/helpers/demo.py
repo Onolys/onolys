@@ -6,7 +6,7 @@ from pathlib import Path
 from onolys_engine.llm import FixtureClient
 from onolys_engine.request import ProtocolInfo, RunRequest
 from onolys_engine.state import RunCtx, State
-from onolys_engine.transcript import Transcript
+from onolys_engine.transcript_v1 import Transcript
 
 DEMO_DATA = {
     "pack_format": "0.0.1",

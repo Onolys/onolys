@@ -13,7 +13,7 @@ from onolys_engine.models.volley import RoleTurn, Volley
 from onolys_engine.runner import step
 from onolys_engine.scoring.coverage import coverage
 from onolys_engine.state import State
-from onolys_engine.transcript import TranscriptTurn
+from onolys_engine.transcript_v1 import TranscriptTurn
 
 
 def _words(text: str) -> int:

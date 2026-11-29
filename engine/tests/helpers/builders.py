@@ -2,7 +2,7 @@
 
 from onolys_engine.models.result import Instance
 from onolys_engine.models.volley import RoleTurn
-from onolys_engine.transcript import Transcript, TranscriptTurn
+from onolys_engine.transcript_v1 import Transcript, TranscriptTurn
 
 
 def inst(i, code, volley="v1", turn="t1", start=0, end=5, **over) -> Instance:

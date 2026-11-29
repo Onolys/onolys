@@ -10,7 +10,7 @@ from helpers.demo import make_state
 from onolys_engine.constants import EVALUATIONS_DIR
 from onolys_engine.steps.prepare import mark_roles
 from onolys_engine.steps.segment import build_volleys, volleys
-from onolys_engine.transcript import Transcript
+from onolys_engine.transcript_v1 import Transcript
 
 pytestmark = pytest.mark.unit
 

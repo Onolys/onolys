@@ -11,7 +11,7 @@ from onolys_engine.steps.prepare import (
     mark_roles_step,
     select_span,
 )
-from onolys_engine.transcript import Transcript
+from onolys_engine.transcript_v1 import Transcript
 
 pytestmark = pytest.mark.unit
 

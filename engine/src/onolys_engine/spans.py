@@ -3,11 +3,11 @@
 from collections.abc import Sequence
 
 from .errors import SessionTooLong
-from .transcript_v1 import TranscriptTurnV1, TranscriptV1
+from .transcript_v1 import Transcript, TranscriptTurn
 
 
 def selected_duration_ms(
-    source: TranscriptV1, turns: Sequence[TranscriptTurnV1], span: dict | None,
+    source: Transcript, turns: Sequence[TranscriptTurn], span: dict | None,
 ) -> int | None:
     """Measure a validated selection; the source header describes only a whole session."""
     if span and span.get("start_ms") is not None:
@@ -24,7 +24,7 @@ def selected_duration_ms(
 
 
 def validate_portion_limits(
-    turns: Sequence[TranscriptTurnV1],
+    turns: Sequence[TranscriptTurn],
     duration_ms: int | None,
     *,
     max_duration_ms: int | None,

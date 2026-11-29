@@ -1,6 +1,6 @@
 """The engine's caller-facing names; import them from `onolys_engine`."""
 
-from .constants import LOG_FIELDS
+from .constants import LITELLM_LOGGERS, LOG_FIELDS
 from .errors import (
     AllRunsFailed,
     ConfigError,
@@ -29,7 +29,7 @@ from .models.run_info import SttRun
 from .presets import PresetInfo, list_presets
 from .request import ProgressCb, ProtocolInfo, RunOptions, RunRequest, Stage, StageStatus
 from .safe_log import log_event
-from .transcript import Transcript, TranscriptTurn
+from .transcript_v1 import Transcript, TranscriptTurn
 
 __all__ = [
     "AllRunsFailed",
@@ -48,6 +48,7 @@ __all__ = [
     "LLMRateLimited",
     "LLMTimeout",
     "LLMUnavailable",
+    "LITELLM_LOGGERS",
     "LOG_FIELDS",
     "MetricsCollector",
     "OutputInvalid",

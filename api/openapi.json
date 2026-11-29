@@ -2084,7 +2084,7 @@
         "title": "SttRun",
         "type": "object"
       },
-      "TranscriptTurnV1": {
+      "TranscriptTurn": {
         "additionalProperties": false,
         "description": "One turn, in the order it appears in the transcript.",
         "properties": {
@@ -2150,7 +2150,7 @@
           "speaker",
           "text"
         ],
-        "title": "TranscriptTurnV1",
+        "title": "TranscriptTurn",
         "type": "object"
       },
       "TranscriptView": {
@@ -2192,7 +2192,7 @@
           },
           "turns": {
             "items": {
-              "$ref": "#/components/schemas/TranscriptTurnV1"
+              "$ref": "#/components/schemas/TranscriptTurn"
             },
             "title": "Turns",
             "type": "array"

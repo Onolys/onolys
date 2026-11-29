@@ -1,6 +1,6 @@
 {
   "$defs": {
-    "TranscriptTurnV1": {
+    "TranscriptTurn": {
       "additionalProperties": false,
       "description": "One turn, in the order it appears in the transcript.",
       "properties": {
@@ -69,7 +69,7 @@
         "speaker",
         "text"
       ],
-      "title": "TranscriptTurnV1",
+      "title": "TranscriptTurn",
       "type": "object"
     }
   },
@@ -102,7 +102,7 @@
     },
     "turns": {
       "items": {
-        "$ref": "#/$defs/TranscriptTurnV1"
+        "$ref": "#/$defs/TranscriptTurn"
       },
       "title": "Turns",
       "type": "array"
@@ -111,6 +111,6 @@
   "required": [
     "turns"
   ],
-  "title": "TranscriptV1",
+  "title": "Transcript",
   "type": "object"
 }

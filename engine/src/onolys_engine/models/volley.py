@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 
-from onolys_engine.transcript import TranscriptTurn
+from onolys_engine.transcript_v1 import TranscriptTurn
 
 
 @dataclass(frozen=True)

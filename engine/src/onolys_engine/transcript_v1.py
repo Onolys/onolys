@@ -3,7 +3,7 @@
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
-class TranscriptTurnV1(BaseModel):
+class TranscriptTurn(BaseModel):
     """One turn, in the order it appears in the transcript."""
 
     model_config = ConfigDict(extra="forbid")
@@ -31,14 +31,14 @@ class TranscriptTurnV1(BaseModel):
         return self
 
 
-class TranscriptV1(BaseModel):
+class Transcript(BaseModel):
     """The transcript shape shared by upload, transcription, and coding."""
 
     model_config = ConfigDict(extra="forbid")
 
     language: str | None = "en"
     duration_ms: int | None = None
-    turns: list[TranscriptTurnV1]
+    turns: list[TranscriptTurn]
 
     @model_validator(mode="after")
     def unique_ids(self):

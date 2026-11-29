@@ -3,7 +3,7 @@
 import pytest
 from helpers.tools import load_tool
 
-from onolys_engine.transcript import Transcript
+from onolys_engine.transcript_v1 import Transcript
 
 check = load_tool("live_check")
 

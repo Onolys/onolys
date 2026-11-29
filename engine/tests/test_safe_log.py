@@ -9,7 +9,7 @@ pytestmark = pytest.mark.unit
 
 
 def _record(caplog, **fields):
-    with caplog.at_level(logging.INFO, logger="miti"):
+    with caplog.at_level(logging.INFO, logger="onolys_engine"):
         caplog.clear()
         log_event("ev", **fields)
     assert len(caplog.records) == 1
@@ -20,11 +20,11 @@ def test_log_event_attaches_fields_as_extra_not_text(caplog):
     rec = _record(caplog, request_id="r1", calls=3)
     assert rec.fields == {"request_id": "r1", "calls": 3}
     assert rec.getMessage() == "ev"
-    assert rec.name == "miti"
+    assert rec.name == "onolys_engine"
 
 
 def test_log_event_level(caplog):
-    with caplog.at_level(logging.INFO, logger="miti"):
+    with caplog.at_level(logging.INFO, logger="onolys_engine"):
         log_event("bad", logging.ERROR, status="failed")
     assert caplog.records[0].levelno == logging.ERROR
 

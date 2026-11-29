@@ -19,7 +19,7 @@ from onolys_api import logs
 
 pytestmark = pytest.mark.unit
 
-NAMES = ("miti", "onolys_api.events", "litellm", "LiteLLM", "LiteLLM Router", "LiteLLM Proxy",
+NAMES = ("onolys_engine", "onolys_api.events", "litellm", "LiteLLM", "LiteLLM Router", "LiteLLM Proxy",
          "httpx", "somelib")  # fmt: skip
 SENTINEL = "SENTINEL-PHI-4417"
 
@@ -100,8 +100,8 @@ def test_phi_filter_still_redacts_with_the_handler_installed(cfg):
 
 
 def test_dict_messages_and_json_looking_messages_cannot_inject_keys(cfg):
-    logging.getLogger("miti").info({"status": "failed", "transcript": SENTINEL})
-    logging.getLogger("miti").info('{"status": "failed", "request_id": "forged"}')
+    logging.getLogger("onolys_engine").info({"status": "failed", "transcript": SENTINEL})
+    logging.getLogger("onolys_engine").info('{"status": "failed", "request_id": "forged"}')
     out = cfg()
     assert SENTINEL not in json.dumps(out)
     assert all(d.get("status") != "failed" and d.get("request_id") != "forged" for d in out)
@@ -118,7 +118,7 @@ def test_every_line_is_single_line_json_and_hostile_text_cannot_forge(cfg):
 
 
 def test_exception_reduced_to_class_name_for_all_loggers(cfg):
-    for name in ("somelib", "miti", "google_genai.x"):
+    for name in ("somelib", "onolys_engine", "google_genai.x"):
         try:
             raise ValueError("SENTINEL-EXC-TEXT")
         except ValueError:
@@ -130,13 +130,13 @@ def test_exception_reduced_to_class_name_for_all_loggers(cfg):
 
 
 def test_message_is_one_line_and_capped(cfg):
-    logging.getLogger("miti").info("y" * 1000)
+    logging.getLogger("onolys_engine").info("y" * 1000)
     (d,) = cfg()
-    assert d["logger"] == "miti" and len(d["message"]) == logs.MAX_MESSAGE_CHARS
+    assert d["logger"] == "onolys_engine" and len(d["message"]) == logs.MAX_MESSAGE_CHARS
 
 
 def test_filter_is_safe_to_run_twice_on_one_record():
-    rec = logging.LogRecord("miti", logging.INFO, "f", 1, "ev", None, None)
+    rec = logging.LogRecord("onolys_engine", logging.INFO, "f", 1, "ev", None, None)
     rec.fields = {"request_id": "r", "calls": 1}
     f = logs.PhiFilter("v")
     assert f.filter(rec) and f.filter(rec)
@@ -183,12 +183,12 @@ def test_third_party_info_dropped_warning_kept_first_party_info_kept(cfg):
     for name in ("google_genai.models", "httpx", "httpcore", "somelib"):
         logging.getLogger(name).info("i-%s", name)
         logging.getLogger(name).warning("w-%s", name)
-    for name in ("onolys_api.routes.x", "onolys_engine.llm", "onolys_engine.runner", "miti.x"):
+    for name in ("onolys_api.routes.x", "onolys_engine.llm", "onolys_engine.runner"):
         logging.getLogger(name).info("first-%s", name)
     msgs = [d["message"] for d in cfg()]
     assert not [m for m in msgs if m.startswith("i-")]
     assert {f"w-{n}" for n in ("google_genai.models", "httpx", "httpcore", "somelib")} <= set(msgs)
-    assert len([m for m in msgs if m.startswith("first-")]) == 4
+    assert len([m for m in msgs if m.startswith("first-")]) == 3
 
 
 def test_configure_twice_does_not_duplicate(cfg):

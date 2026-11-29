@@ -17,7 +17,7 @@ from onolys_engine.runner import step
 from onolys_engine.scoring.span import select_coded_span
 from onolys_engine.spans import selected_duration_ms
 from onolys_engine.state import State
-from onolys_engine.transcript import Transcript
+from onolys_engine.transcript_v1 import Transcript
 
 SUBJECT = ROLE_SUBJECT
 OTHER = ROLE_OTHER

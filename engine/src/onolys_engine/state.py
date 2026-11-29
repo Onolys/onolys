@@ -12,7 +12,7 @@ from .models.result import GlobalScore, Instance, ResultWarning, Summary
 from .models.volley import RoleTurn, Volley
 from .request import RunRequest
 from .scoring.span import SpanChoice
-from .transcript_v1 import TranscriptV1
+from .transcript_v1 import Transcript
 
 
 @dataclass
@@ -43,7 +43,7 @@ class RunCtx:
 @dataclass
 class State:
     request: RunRequest
-    transcript: TranscriptV1
+    transcript: Transcript
     ctx: RunCtx
     turns: list[RoleTurn] = field(default_factory=list)
     span: SpanChoice | None = None

@@ -15,7 +15,7 @@ from .protocol import load_protocol
 from .request import ProtocolInfo, RunOptions, RunRequest
 from .runner import StepCall, run_entries
 from .state import RunCtx, State
-from .transcript_v1 import TranscriptTurnV1, TranscriptV1
+from .transcript_v1 import Transcript, TranscriptTurn
 from .validate import build_feedback, validate_output
 
 
@@ -63,8 +63,8 @@ class Engine:
         )
 
     def check_input(
-        self, transcript: TranscriptV1, coded_span: CodedSpan | None
-    ) -> list[TranscriptTurnV1]:
+        self, transcript: Transcript, coded_span: CodedSpan | None
+    ) -> list[TranscriptTurn]:
         """Run the pipeline's `early` steps (span selection and the role-free checks), so bad
         input fails before a run is reserved. Return the selected transcript turns.
         Every turn counts as `other`: no roles are known."""

@@ -37,7 +37,7 @@ def stderr_lines(capsys, monkeypatch):
     monkeypatch.delenv("K_REVISION", raising=False)
     root = logging.getLogger()
     saved_root = (list(root.handlers), root.level)
-    names = ("miti", "onolys_api.events", "litellm", "LiteLLM", "LiteLLM Router", "LiteLLM Proxy")
+    names = ("onolys_engine", "onolys_api.events", "litellm", "LiteLLM", "LiteLLM Router", "LiteLLM Proxy")
     saved = {n: (list(logging.getLogger(n).handlers), logging.getLogger(n).level,
                  logging.getLogger(n).propagate) for n in names}  # fmt: skip
     logs.configure(SimpleNamespace(git_sha="e2e", uid_hmac_key="k"))

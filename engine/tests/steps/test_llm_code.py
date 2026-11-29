@@ -476,7 +476,7 @@ def test_batch_edge_reads_the_expected_six_turns_before_the_second_batch():
     from onolys_engine.constants import EVALUATIONS_DIR
     from onolys_engine.steps.llm_code import _render_batch
     from onolys_engine.steps.prepare import mark_roles
-    from onolys_engine.transcript import Transcript
+    from onolys_engine.transcript_v1 import Transcript
 
     folder = EVALUATIONS_DIR / "miti" / "fixtures"
     spec = yaml.safe_load((folder / "expected.yaml").read_text())["fixtures"]["batch_edge"]

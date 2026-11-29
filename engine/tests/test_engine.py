@@ -8,9 +8,9 @@ from onolys_engine import Engine, OutputInvalid
 from onolys_engine.errors import ConfigError, InputError, InvalidCodedSpan
 from onolys_engine.request import CodedSpan, RunOptions, RunRequest
 from onolys_engine.runner import step
-from onolys_engine.transcript_v1 import TranscriptV1
+from onolys_engine.transcript_v1 import Transcript
 
-TRANSCRIPT = TranscriptV1.model_validate({"turns": [{"id": "t1", "speaker": "a", "text": "hi"}]})
+TRANSCRIPT = Transcript.model_validate({"turns": [{"id": "t1", "speaker": "a", "text": "hi"}]})
 SCHEMA = {"type": "object", "required": ["answer"], "properties": {"answer": {"type": "integer"}}}
 seen_feedback: list = []
 

@@ -13,7 +13,7 @@ from pydantic import ValidationError
 from onolys_engine.constants import SCHEMA_VERSION
 from onolys_engine.models.report import Report, report_schema, schema_text
 from onolys_engine.models.result import MitiResult
-from onolys_engine.transcript import Transcript
+from onolys_engine.transcript_v1 import Transcript
 from onolys_engine.validate import validate_output
 
 pytestmark = pytest.mark.unit

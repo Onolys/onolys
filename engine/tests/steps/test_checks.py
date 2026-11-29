@@ -7,7 +7,7 @@ from helpers.demo import make_state
 from onolys_engine.errors import InputError, SessionTooLong
 from onolys_engine.scoring.span import SpanChoice
 from onolys_engine.steps import checks
-from onolys_engine.transcript import Transcript
+from onolys_engine.transcript_v1 import Transcript
 
 pytestmark = pytest.mark.unit
 
