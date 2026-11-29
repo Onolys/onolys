@@ -13,6 +13,7 @@ from onolys_api.constants import (
     APP_HOSTS,
     ENVS,
     LOCAL_ENVS,
+    MITI_EVALUATION,
     SERVICE_MODES,
 )
 
@@ -56,43 +57,46 @@ class Settings(BaseSettings):
     region: str = ""
     auth_project: str = ""
     audio_bucket: str = ""
+    fake_blob_dir: str = ""  # local/test blob folder; empty = a temp dir
+    fake_blob_base_url: str = ""  # where clients reach local signed URLs; empty = the default
+    blob_signer_email: str = ""  # IAM signBlob service account on Cloud Run
     cors_origins: Annotated[tuple[str, ...], NoDecode] = ()
-    eval_cap_day: int = 10
-    ai_cap_day: int = 5
-    max_active_runs: int = 1
+    eval_cap_day: int = Field(10, ge=0)
+    ai_cap_day: int = Field(5, ge=0)
+    max_active_runs: int = Field(1, ge=0)
     tasks_queue: str = ""
     tasks_sa: str = ""
     worker_url: str = ""
     routes_file: str = ""
     default_preset: str = ""
-    prod_engine: str = "miti"
+    prod_engine: str = MITI_EVALUATION
     # Presets beyond the default that users may pick: empty in prod unless the owner opts in
     extra_presets: Annotated[tuple[str, ...], NoDecode] = Field(
         default=(), validation_alias="ENABLED_EXTRA_PRESETS"
     )
     git_sha: str = "dev"
     revision: str = Field(default="", validation_alias="K_REVISION")  # Cloud Run `K_REVISION`
-    stt_cap_factor: float = 3.0  # STT poll cap = factor x audio duration ...
-    stt_cap_min_s: float = 300.0  # ... but never under this
+    stt_cap_factor: float = Field(3.0, gt=0)  # STT poll cap = factor x audio duration ...
+    stt_cap_min_s: float = Field(300.0, gt=0)  # ... but never under this
     stt_time_limit_s: float = 1200.0  # ... and never over this (the old flat limit)
     voice_url: str = "ws://localhost:8081"  # voice relay base (no path); `wss://` outside local
-    ai_max_seconds: int = 600  # hard cap on one interview
-    ai_warn_seconds: int = 480  # client warns the user at this elapsed time
-    ai_min_seconds: int = 300  # shortest recording worth sending to the audit
-    ai_tolerance_seconds: int = 30  # only the interview ceiling: AI_MAX_SECONDS + this
+    ai_max_seconds: int = Field(600, gt=0)  # hard cap on one interview
+    ai_warn_seconds: int = Field(480, ge=0)  # client warns the user at this elapsed time
+    ai_min_seconds: int = Field(300, ge=0)  # shortest recording worth sending to the audit
+    ai_tolerance_seconds: int = Field(30, ge=0)  # only the interview ceiling: AI_MAX_SECONDS + this
     # relay/upload mismatch: tolerated up to max(this, pct of relay)
-    ai_mismatch_min_seconds: int = 60
-    ai_mismatch_pct: int = 15
-    ai_abandon_count_seconds: int = 30  # ended/abandoned under this: the usage unit is refunded
-    ai_refunds_per_day: int = 3  # at most this many such refunds per user per UTC day
-    ai_reconnect_seconds: int = 60  # relay waits this long for a dropped client
+    ai_mismatch_min_seconds: int = Field(60, ge=0)
+    ai_mismatch_pct: int = Field(15, ge=0)
+    ai_abandon_count_seconds: int = Field(30, ge=0)  # shorter ends refund the usage unit
+    ai_refunds_per_day: int = Field(3, ge=0)  # at most this many such refunds per user per UTC day
+    ai_reconnect_seconds: int = Field(60, ge=0)  # relay waits this long for a dropped client
     ai_mic_gate: bool = False
     # relay abuse caps: one client audio frame, bytes per second of audio (PCM16 16 kHz is
     # 32000 B/s, so the default tolerates 4x real time for buffered bursts), and how many times
     # one interview may (re)connect before it is ended.
-    ai_max_frame_bytes: int = 65536
-    ai_max_audio_bytes_per_s: int = 128000
-    ai_max_connects: int = 30
+    ai_max_frame_bytes: int = Field(65536, gt=0)
+    ai_max_audio_bytes_per_s: int = Field(128000, gt=0)
+    ai_max_connects: int = Field(30, gt=0)
     # Explicit construction supports local tests; from_env leaves it empty when unset (emails 503).
     app_base_url: str = "http://localhost:5173"
     email_from: str = "Onolys <no-reply@onolys.com>"
@@ -159,37 +163,10 @@ class Settings(BaseSettings):
             raise ConfigError("UID_HMAC_KEY is required when ENV is staging or prod")
         if self.app_base_url:  # unset is allowed: auth-email endpoints then answer 503
             _validate_app_base_url(self.app_base_url, self.env)
-        for kind, day in (("EVAL", self.eval_cap_day), ("AI", self.ai_cap_day)):
-            if day < 0:
-                raise ConfigError(f"{kind}_CAP_DAY must be >= 0")
-        if self.max_active_runs < 0:
-            raise ConfigError("MAX_ACTIVE_RUNS must be >= 0")
-        if self.stt_cap_factor <= 0 or self.stt_cap_min_s <= 0:
-            raise ConfigError("STT_CAP_FACTOR and STT_CAP_MIN_S must be > 0")
         if self.stt_time_limit_s < self.stt_cap_min_s:
             raise ConfigError("STT_TIME_LIMIT_S must be >= STT_CAP_MIN_S")
-        for name, v in (
-            ("AI_MAX_SECONDS", self.ai_max_seconds),
-            ("AI_WARN_SECONDS", self.ai_warn_seconds),
-            ("AI_MIN_SECONDS", self.ai_min_seconds),
-            ("AI_TOLERANCE_SECONDS", self.ai_tolerance_seconds),
-            ("AI_MISMATCH_MIN_SECONDS", self.ai_mismatch_min_seconds),
-            ("AI_MISMATCH_PCT", self.ai_mismatch_pct),
-            ("AI_ABANDON_COUNT_SECONDS", self.ai_abandon_count_seconds),
-            ("AI_REFUNDS_PER_DAY", self.ai_refunds_per_day),
-            ("AI_RECONNECT_SECONDS", self.ai_reconnect_seconds),
-        ):
-            if v < 0:
-                raise ConfigError(f"{name} must be >= 0")
-        for name, v in (
-            ("AI_MAX_FRAME_BYTES", self.ai_max_frame_bytes),
-            ("AI_MAX_AUDIO_BYTES_PER_S", self.ai_max_audio_bytes_per_s),
-            ("AI_MAX_CONNECTS", self.ai_max_connects),
-        ):
-            if v <= 0:
-                raise ConfigError(f"{name} must be > 0")
-        if self.ai_max_seconds <= 0 or self.ai_warn_seconds >= self.ai_max_seconds:
-            raise ConfigError("AI_WARN_SECONDS must be < AI_MAX_SECONDS (> 0)")
+        if self.ai_warn_seconds >= self.ai_max_seconds:
+            raise ConfigError("AI_WARN_SECONDS must be < AI_MAX_SECONDS")
         if self.voice_url:
             scheme = ("ws://", "wss://") if self.env in LOCAL_ENVS else ("wss://",)
             if not self.voice_url.startswith(scheme) or self.voice_url.endswith("/"):

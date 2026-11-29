@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import base64
 import json
-import os
 from collections.abc import Callable
 from dataclasses import dataclass
 from dataclasses import field as dataclass_field
@@ -45,15 +44,8 @@ class Page[T]:
 
 
 def make_firestore_client(settings: Settings) -> firestore.Client:
-    emulator = bool(os.environ.get("FIRESTORE_EMULATOR_HOST"))
-    kwargs: dict[str, Any] = {
-        "project": settings.gcp_project or ("demo-onolys" if emulator else None),
-    }
-    if emulator:
-        from google.auth.credentials import AnonymousCredentials
-
-        kwargs["credentials"] = AnonymousCredentials()
-    return firestore.Client(**kwargs)
+    """The SDK itself honors FIRESTORE_EMULATOR_HOST (credentials and project included)."""
+    return firestore.Client(project=settings.gcp_project or None)
 
 
 ASCENDING = firestore.Query.ASCENDING

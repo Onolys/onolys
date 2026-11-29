@@ -6,7 +6,6 @@ import pytest
 from helpers import session_requests
 from helpers.session_requests import T0, UID
 
-from onolys_api.auth import deps
 from onolys_api.data import docs as data_docs
 from onolys_api.data.models import (
     ReportDoc,
@@ -52,5 +51,4 @@ async def test_sweep_does_not_starve_behind_a_session_that_keeps_failing_deletio
         sweep.delete_session_data = real
     remaining = {s.id for s in sessions_sweep_scan.list_sessions_stuck(repo, "deleting", T0, 10)}
     assert "s1" not in remaining, remaining
-    assert deps.LAST_USED_EVERY  # keep the import used
     assert ReportDoc

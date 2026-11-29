@@ -23,10 +23,7 @@ def test_client_default_database(monkeypatch):
     assert "database" not in C.call_args.kwargs
 
 
-def test_client_uses_anonymous_credentials_with_emulator(monkeypatch):
+def test_emulator_host_needs_no_project_or_credentials(monkeypatch):
     monkeypatch.setenv("FIRESTORE_EMULATOR_HOST", "127.0.0.1:8080")
-    with patch("onolys_api.data.store.firestore.Client") as C:
-        make_firestore_client(Settings(env="test", gcp_project=""))
-    kw = C.call_args.kwargs
-    assert kw["project"] == "demo-onolys"
-    assert type(kw["credentials"]).__name__ == "AnonymousCredentials"
+    client = make_firestore_client(Settings(env="test", gcp_project=""))
+    assert client.project

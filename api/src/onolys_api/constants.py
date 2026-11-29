@@ -108,6 +108,11 @@ CONCURRENT_MESSAGE = "Too many runs in progress."
 INTERVIEW_DAILY_MESSAGE = "Daily AI interview limit reached."
 
 AUTH_CLOCK_SKEW_S = 10
+# Throttle `last_used_at` writes to the API-key doc.
+API_KEY_LAST_USED_EVERY = timedelta(minutes=1)
+# Users whose user doc a process already ensured: bound and refresh interval.
+SEEN_USERS_MAX = 10_000
+SEEN_USERS_TTL_S = 3600
 
 # Audio upload policy and bounded media processing.
 MAX_UPLOAD_BYTES = 300 * 1024 * 1024

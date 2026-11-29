@@ -1,7 +1,6 @@
 """Private blob storage, signed URLs and inline-or-blob JSON persistence."""
 
 import json
-import os
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -193,16 +192,16 @@ class GcsBlobStore:
 
 
 def build_blobs(settings: Settings) -> BlobStore:
-    """Local/test: LocalBlobStore (dir from FAKE_BLOB_DIR, else a temp dir). Cloud: GCS."""
+    """Local/test: LocalBlobStore (dir from `fake_blob_dir`, else a temp dir). Cloud: GCS."""
     from onolys_api.data.local_blobs import LocalBlobStore
 
     if settings.env in LOCAL_ENVS and not settings.audio_bucket:
-        root = os.environ.get("FAKE_BLOB_DIR")
-        base = os.environ.get("FAKE_BLOB_BASE_URL")  # where clients reach the local signed URLs
+        root, base = settings.fake_blob_dir, settings.fake_blob_base_url
         kw = {"base_url": base} if base else {}
-        return LocalBlobStore(root=None if not root else Path(root), **kw)
+        return LocalBlobStore(root=Path(root) if root else None, **kw)
     from google.cloud import storage
 
     client = storage.Client(project=settings.gcp_project or None)
-    signer = os.environ.get("BLOB_SIGNER_EMAIL") or None  # IAM signBlob on Cloud Run
-    return GcsBlobStore(client, settings.audio_bucket, signer_email=signer)
+    return GcsBlobStore(
+        client, settings.audio_bucket, signer_email=settings.blob_signer_email or None
+    )

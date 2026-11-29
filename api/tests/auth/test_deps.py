@@ -9,6 +9,7 @@ from helpers.auth import bearer, emulator_token
 
 from onolys_api.auth import deps
 from onolys_api.auth.deps import hash_secret, new_key, parse_key
+from onolys_api.constants import API_KEY_LAST_USED_EVERY
 from onolys_api.data import docs as data_docs
 from onolys_api.data.models import ApiKeyDoc
 from onolys_api.errors import ApiError
@@ -151,19 +152,19 @@ async def test_last_used_throttle_boundary(client, app, monkeypatch):
     monkeypatch.setattr(deps, "datetime", FakeDT)
     app.state.auth.authenticate(None, key)
     assert data_docs.lookup_api_key_for_auth(repo, "0123456789abcdef").last_used_at == t0  # inside the minute
-    now[0] = t0 + deps.LAST_USED_EVERY  # exactly the interval: written
+    now[0] = t0 + API_KEY_LAST_USED_EVERY  # exactly the interval: written
     app.state.auth.authenticate(None, key)
     assert data_docs.lookup_api_key_for_auth(repo, "0123456789abcdef").last_used_at == now[0]
 
 
-async def test_seen_set_is_cleared_only_when_full(client, app, monkeypatch):
-    monkeypatch.setattr(deps, "_SEEN_CAP", 3)
+async def test_known_user_is_ensured_once(client, app, monkeypatch):
+    calls = []
+    real = data_docs.ensure_user
+    monkeypatch.setattr(data_docs, "ensure_user", lambda db, uid: (calls.append(uid), real(db, uid)))
     a = app.state.auth
-    for uid in ("u1", "u2", "u3"):
-        a.authenticate(emulator_token(uid), None)
-    assert a._seen == {"u1", "u2", "u3"}  # at the cap but not over: kept
-    a.authenticate(emulator_token('u4'), None)
-    assert a._seen == {"u4"}  # full: evicted, then the new uid recorded
+    for _ in range(3):
+        a.authenticate(emulator_token("u1"), None)
+    assert calls == ["u1"]
 
 
 async def test_current_user_records_auth_kind(client, app):

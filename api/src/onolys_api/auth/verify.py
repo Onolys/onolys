@@ -2,7 +2,6 @@
 
 import threading
 from collections.abc import Mapping
-from typing import Protocol
 
 import firebase_admin
 from firebase_admin import auth
@@ -22,10 +21,6 @@ class InvalidToken(Exception):
 
 class EmailNotVerified(InvalidToken):
     """The user must verify their email before continuing."""
-
-
-class TokenVerifier(Protocol):
-    def verify(self, token: str, *, allow_unverified: bool = False) -> str: ...
 
 
 def firebase_app(project: str) -> firebase_admin.App:

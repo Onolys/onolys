@@ -9,9 +9,10 @@ import re
 import secrets
 import threading
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from typing import Annotated, Literal
 
+from cachetools import TTLCache
 from fastapi import Depends, Request
 from fastapi.security import APIKeyHeader, HTTPAuthorizationCredentials, HTTPBearer
 from onolys_engine import ConfigError
@@ -19,8 +20,9 @@ from pydantic import BaseModel
 
 from onolys_api import constants as c
 from onolys_api import logs
-from onolys_api.auth.verify import EmailNotVerified, FirebaseVerifier, InvalidToken, TokenVerifier
+from onolys_api.auth.verify import EmailNotVerified, FirebaseVerifier, InvalidToken
 from onolys_api.config import Settings
+from onolys_api.constants import API_KEY_LAST_USED_EVERY, SEEN_USERS_MAX, SEEN_USERS_TTL_S
 from onolys_api.data import docs as data_docs
 from onolys_api.data import paths
 from onolys_api.data.models import ApiKeyDoc
@@ -53,8 +55,6 @@ def secret_matches(secret: str, stored_hash: str) -> bool:
 
 
 AuthKind = Literal["token", "api_key"]
-LAST_USED_EVERY = timedelta(minutes=1)  # throttle writes to the key doc
-_SEEN_CAP = 10_000
 
 _bearer = HTTPBearer(auto_error=False, description="Identity Platform ID token")
 _api_key = APIKeyHeader(
@@ -135,33 +135,27 @@ class AuthUser:
 
 
 class Authenticator:
-    def __init__(
-        self, settings: Settings, db: Db, verifier: TokenVerifier | None = None
-    ) -> None:
+    def __init__(self, settings: Settings, db: Db) -> None:
         self._db = db
         project = settings.auth_project or settings.gcp_project
-        if verifier is None and not project:
+        if not project:
             raise ConfigError("AUTH_PROJECT (or GCP_PROJECT) is required")
-        self._verifier = verifier or FirebaseVerifier(project)
-        self._seen: set[str] = set()
+        self._verifier = FirebaseVerifier(project)
+        # users whose user doc this process already ensured (cachetools is not thread-safe)
+        self._seen: TTLCache[str, bool] = TTLCache(maxsize=SEEN_USERS_MAX, ttl=SEEN_USERS_TTL_S)
         self._lock = threading.Lock()
 
     def _ensure_user(self, uid: str) -> None:
-        if uid in self._seen:
-            return
+        with self._lock:
+            if uid in self._seen:
+                return
         data_docs.ensure_user(self._db, uid)
         with self._lock:
-            if len(self._seen) >= _SEEN_CAP:
-                self._seen.clear()
-            self._seen.add(uid)
+            self._seen[uid] = True
 
     def _from_bearer(self, token: str, *, allow_unverified: bool = False) -> AuthUser:
         try:
-            uid = (
-                self._verifier.verify(token, allow_unverified=True)
-                if allow_unverified
-                else self._verifier.verify(token)
-            )
+            uid = self._verifier.verify(token, allow_unverified=allow_unverified)
             return AuthUser(uid, "token")
         except EmailNotVerified:
             raise ApiError.of(
@@ -182,7 +176,7 @@ class Authenticator:
         if doc is None or not ok or doc.revoked_at is not None:
             raise _unauthenticated()
         now = datetime.now(UTC)
-        if doc.last_used_at is None or now - doc.last_used_at >= LAST_USED_EVERY:
+        if doc.last_used_at is None or now - doc.last_used_at >= API_KEY_LAST_USED_EVERY:
             try:
                 data_docs.mark_api_key_used(self._db, doc.uid, key_id, now)
             except Exception as e:  # noqa: BLE001 - best effort: a metadata write never fails auth

@@ -13,7 +13,7 @@ from onolys_api import logs
 from onolys_api.audio.ffmpeg import AudioTools, FfmpegTools
 from onolys_api.audio.validate import make_validate_handler
 from onolys_api.auth.deps import Authenticator
-from onolys_api.auth.verify import GoogleInvokerVerifier, InvalidToken, TokenVerifier
+from onolys_api.auth.verify import GoogleInvokerVerifier, InvalidToken
 from onolys_api.config import Settings
 from onolys_api.constants import LOCAL_ENVS
 from onolys_api.data.blobs import BlobStore, build_blobs
@@ -119,7 +119,6 @@ def create_app(
     settings: Settings | None = None,
     db: Db | None = None,
     blobs: BlobStore | None = None,
-    token_verifier: TokenVerifier | None = None,
     oidc_verifier: GoogleInvokerVerifier | None = None,
     audio_tools: AudioTools | None = None,
     adapters: Adapters | None = None,
@@ -156,7 +155,7 @@ def create_app(
     app.state.presets = PresetResolver(settings)
     if settings.adapters == "real" and mode.load_presets is not None:
         mode.load_presets(app.state.presets)
-    app.state.auth = Authenticator(settings, app.state.db, token_verifier)
+    app.state.auth = Authenticator(settings, app.state.db)
     queue = build_queue(settings)
     if queue is not None:
         app.state.queue = queue
