@@ -1,12 +1,12 @@
 ---
 status: draft
-summary: Post-revamp follow-ups — web report tweaks, eval UI cleanup, per-combo run storage with run history and per-run actions, engine changelog, Global view, then a parts splitter with frontier-LLM and Jev coders; built after refactor/revamp fully merges and deploys.
-date: 2026-11-28
+summary: Post-revamp follow-ups — web report tweaks, eval UI cleanup, per-combo run storage with run history and per-run actions, engine changelog, Global view, then a parts splitter with frontier-LLM and Jev coders; built on merged post-revamp main (onolys ab7ef40f, onolys-eval 8ab5703); facts refreshed 2026-11-29.
+date: 2026-11-29
 ---
 # Post-revamp follow-ups (brainstorm brief)
 
 ## TL;DR
-After `refactor/revamp` (PRDs 00-10) is fully merged, checked and deployed, ship four PRs: (1) web report/session tweaks in `Onolys/onolys`; (2) eval UI cleanup in `Onolys/onolys-eval` on top of PRD 10's metrics/chart registries, with ONE nested report YAML per evaluation type; (3) per-combo run storage so any past run can be compared with any other without re-running, plus a run-history picker and re-run guard; (4) engine changelog + version compare, a new Global view, a per-line comparison table, and inline line reasons. No engine or metric maths change. PRD 10 is NOT amended; this builds on top of it. Then PR group 5 adds a punctuation "parts" splitter with two coders (frontier LLM on numbered parts, and TypeSafe's Jev classifier) as eval-only evaluation types, and a final cleanup PR per repo.
+The revamp (PRDs 00-10) is merged: onolys main ab7ef40f (PRs #86-#90); eval now lives in its own repo `Onolys/onolys-eval` (main 8ab5703; dirs `backend/ core/ config/ datasets/ web/ infra/`). Ship four PRs: (1) web report/session tweaks in `Onolys/onolys`; (2) eval UI cleanup in `Onolys/onolys-eval` on top of PRD 10's metrics/chart registries, with ONE nested report YAML per evaluation type; (3) per-combo run storage so any past run can be compared with any other without re-running, plus a run-history picker and re-run guard; (4) engine changelog + version compare, a new Global view, a per-line comparison table, and inline line reasons. No engine or metric maths change. PRD 10 is NOT amended; this builds on top of it. Then PR group 5 adds a punctuation "parts" splitter with two coders (frontier LLM on numbered parts, and TypeSafe's Jev classifier) as eval-only evaluation types, and a final cleanup PR per repo.
 
 ## Problem
 - Eval only compares combos launched together: to compare a past oneshot run with a new miti run you must re-run both. Wasted cost and time.
@@ -52,30 +52,35 @@ After `refactor/revamp` (PRDs 00-10) is fully merged, checked and deployed, ship
 | Grey out only hard mismatches (different requested session-id set) (owner) | Grey out partial/failed or differing settings | Soft differences are info, user decides |
 
 ## Design
-### PR 1 - Web report/session tweaks (`Onolys/onolys`, `web/src/features/...`, paths as of today; re-locate after PRD 07)
-- Remove hint "You can close this tab — we'll keep working" (`session/timeline.ts` `HINT_BACKGROUND`) and its usages/tests.
-- Delete session button (`session/DeleteSession.tsx`) red: use a destructive Button variant from `@onolys/common` if it exists, else add one there (design rule: UI pieces come from `@onolys/common`).
-- `report/ReportView.tsx`: `Method` section renamed "Notes", placed at bottom; bullets = Method sentences (reads against MITI 4.2.1; coded span; tone/pauses unavailable, labels/timestamps/splitting caveat) + all warning texts (`warningNotes`), including `short_session`. Delete `reflection_before_client_speech` text, the citation line and the `not_official_miti_coding` line. Warnings no longer render elsewhere.
+### PR 1 - Web report/session tweaks (`Onolys/onolys`, `web/src/features/...`, paths verified on main ab7ef40f)
+- Remove hint "You can close this tab — we'll keep working": `HINT_BACKGROUND` at `web/src/features/session/timeline.ts:63` (used in `hintFor()`). Tests asserting it: `web/tests/features/session/SessionPage.test.tsx`, `web/tests/features/interview/Interview.test.tsx`, `web/tests/e2e/visual.spec.cjs`.
+- Delete session button `web/src/features/session/DeleteSession.tsx` uses `<Button variant="secondary">`. `@onolys/common` (pinned v0.4.2, repo `Onolys/onolys-common`) ALREADY has `variant="destructive"` -> just switch to it; no change to common. (`DeleteDialog.tsx` already uses `confirmVariant="destructive"`.)
+- Notes: component `Method` in `web/src/features/report/ReportSections.tsx` (~315-335, titled "Method & limits"), already rendered last in `ReportView.tsx`; its sentences are hardcoded. Rename to "Notes"; bullets = Method sentences (reads against MITI 4.2.1; coded span; tone/pauses unavailable, labels/timestamps/splitting caveat) + all warning texts, including `short_session`.
+- Warnings: `warningNotes` (`web/src/features/report/reportText.ts:43`, `WARNING_TEXT` map) render today inside `Feedback` (`ReportSections.tsx` ~158/207); moving them to Notes means changing Feedback's early-return and removing its notices loop. Warnings no longer render elsewhere.
+- Citation/flag removal: citation comes from engine `engine/src/onolys_engine/evaluations/miti/report.yaml:16` via `steps/report.py:164`; `not_official_miti_coding` is set in `steps/report.py`, required by `report.schema.json` / `web/src/api/report.d.ts`. Sample report `web/src/features/report/sample.ts:290-295` also holds citation, flag and warnings -> edit too.
+- Engine still emits `reflection_before_client_speech` (`engine/src/onolys_engine/constants.py:204`); deleting only its `WARNING_TEXT` entry makes it fall back to `GENERIC_WARNING` text. OPEN 1 (default: web-only — web filters out that code and stops rendering the citation and the not-official line; engine/schema fields left as is, so no engine version bump).
 
-### PR 2 - Eval UI cleanup (`Onolys/onolys-eval`, on PRD 10 registries)
-- Report YAML: one file per evaluation (`reports/miti.yaml`, etc.):
+### PR 2 - Eval UI cleanup (`Onolys/onolys-eval`, on the merged registries)
+- Today: report YAMLs are `backend/src/onolys_eval_backend/reports/{overview,deep-dive,analysis}.yaml`, ONE PER TAB; loader `backend/src/onolys_eval_backend/reports.py` (requires `report:` == file stem); shape `report, title, sections: [{id, title, caption, metrics: [{use, with}|id], chart: {use, with}, collapsed}]`. `collapsed` (default false) and vertical stacking already exist; section `title` is already the collapse header. No per-evaluation selection. Routes in `reports_routes.py`; web tab discovery in `web/src/compare/CompareApp.tsx`.
+- Change: one file per evaluation (`reports/miti.yaml`, etc.); needs changes in `reports.py`, `reports_routes.py`, `CompareApp.tsx`:
 ```yaml
 evaluation: miti
 tabs:
   - tab: Overview
-    blocks:
-      - {title: Leaderboard, metrics: [...], chart: table.ranked}
-      - {title: Heatmap, metrics: [...], chart: heatmap.grid, collapsed: true}
+    sections:
+      - {id: leaderboard, title: Leaderboard, metrics: [...], chart: {use: table.ranked}}
+      - {id: heatmap, title: Heatmap, metrics: [...], chart: {use: heatmap.grid}, collapsed: true}
 ```
-- Remove: Counts per code, Head to head, globals within-1 (±1) and ranking on it; Overview ranks on exact match.
-- Global ratings: plain numbers, human vs model side by side (table), no dot plots.
-- Every chart's auto "Show data" table uses the per-line agreement table style.
-- Model/combo picker: toggle boxes, green when selected, multi-select, same pattern as the line view; selected combos shown at the top of every tab incl. More Analysis (today More Analysis uses Deep Dive's selection without showing it).
-- MITI code legend (GI, SR, CR, Q, etc. with meanings) available in line view and tabs.
-- Line view session filter gets "All" (all sessions of the selected runs), e.g. to list every gi-vs-none mismatch.
+- Registries: charts in `web/src/compare/report/registerCharts.ts` (`table.ranked, heatmap.grid, bars.grouped, dots.per_item, scatter.xy, stat.tiles, text.clauses`); "Show data" = `web/src/ui/ChartFrame.tsx` + `web/src/ui/DataTable.tsx`. Metrics in `core/src/onolys_eval/metrics/` (`report_metrics.py` incl. `globals_within_1`, `lines.py` `line_detail`, `reliability.py` `head_to_head`).
+- Remove (map): "Counts per code" = Deep dive "Counts" section (`bars.grouped` mode counts); Head to head = `analysis.yaml` section `head-to-head`; ±1 = metric `globals_within_1` in the Overview leaderboard + `extra.within_1` in `DotsPerItem.tsx`, `BarsGrouped.tsx`, `TableRanked.tsx`/helpers; fixtures with within_1: `web/src/compare/fixtures/*.json`. Overview already sorts on `count_error` -> set ranking to exact match (owner decision).
+- Global ratings: plain numbers, human vs model side by side (table), no dot plots. Dot plots today = Deep dive "Global ratings" `dots.per_item` and "How far off" `bars.grouped` buckets.
+- Every chart's auto "Show data" table uses the per-line agreement table style. OPEN 2 (default: the Deep dive "Line-level agreement" table — `line_detail` metric in `table.ranked` per_code).
+- Model/combo picker: toggle chips, green when selected, multi-select. Deep dive `web/src/compare/charts/ComboSelector.tsx` already uses toggle chips; the LINE VIEW (`web/src/compare/line/LineFilters.tsx`) uses selects + checkboxes. So use the Deep-dive chip pattern everywhere incl. line view. Selected combos shown at the top of every tab incl. More Analysis (today More Analysis uses Deep Dive's selection without showing it).
+- MITI code legend (GI, SR, CR, Q, etc. with meanings) available in line view and tabs. `LINE_CODES` is hardcoded in `LineFilters.tsx`; no legend component exists. Line popup: `web/src/compare/line/LinePopup.tsx`.
+- Line view session filter gets "All" (all sessions of the selected runs), e.g. to list every gi-vs-none mismatch. Today the session select has no "All".
 
 ### PR 3 - Per-combo run storage, run history, re-run guard
-- Stored unit: one run = one combo (model + provider, evaluation type, settings incl. repeats/batch/temperature/reasoning effort) x dataset x requested item ids. Stored fields also: engine version + git sha, eval code version, actual serving model if a fallback happened, coded span, status (done/partial/cancelled), failures, date. Launching several combos creates several independent runs. Builds on PRD 10's `eval_cells` (cells grouped per combo run).
+- Stored unit: one run = one combo (model + provider, evaluation type, settings incl. repeats/batch/temperature/reasoning effort) x dataset x requested item ids. Stored fields also: engine version + git sha, eval code version, actual serving model if a fallback happened, coded span, status (done/partial/cancelled), failures, date. Launching several combos creates several independent runs. Today: Firestore `eval_cells` (`backend/.../eval_cells.py`) = one session x evaluation x combo_key x repeat x attempt, each tied to a launch via `eval_run_id`; launch doc `eval_runs/{id}` (`eval_group.py` `build_group_doc`) embeds sessions, `saved_config.resolved_combos`, status, cancel flags; `eval_sessions.sid` is already content-hashed (so rule 2 "new id on label/transcript change" is automatic). Existing launch-level routes: POST /v1/runs, /cancel, GET /v1/runs (history), POST /v1/runs/{id}/rerun (`read_runs.py`), POST /v1/runs/{id}/delete (`eval_delete.py`); compare/report keyed by one `eval_run_id` (`compare/source.py` `ServiceEvalRunSource`). Missing: per-combo runs, cross-launch compare, multi-select picker, comparability check, re-run guard, per-combo cancel/delete. Work = split the launch doc into per-combo run docs and make compare load several runs. Web: `web/src/Runs.tsx`, `NewRun.tsx`, `web/src/run/*`, `compare/CompareLink.tsx`. Note: current `engine_versions` field (`runs/create.py:136`) is the MITI protocol version 4.2.1, NOT an engine version; `engine_git_sha` exists.
 - Terms: dataset; session (one recorded conversation in a dataset, own id; name kept, no rename); combo (evaluation type + model + settings); run (one combo x chosen sessions of one dataset x engine version; one row on the runs page); launch (one click, may create several runs); repeat (same session coded several times in a run); cell (internal: one run x one session; no UI name needed, "result" if ever needed).
 - Runs page (default view): all runs; columns dataset, sessions used, evaluation type, model, settings, repeats, engine version, status (done/partial/cancelled), failures, date. Multi-select up to 4 runs: after the first pick, runs with a different session-id set grey out and become unselectable; pick more; press Compare. Grey-out is only for the hard mismatch (a different requested session-id set); soft differences (failed sessions, partial/cancelled status, settings, repeats, engine version) never grey out and are shown as columns only (owner). Human is always the reference in compare, so "human" is removed as a selectable comparison option.
 - Per-run actions: Open (in compare); Re-run (new run row, same dataset, sessions, model, settings, at the CURRENT deployed engine version; no duplicate pop-up since it is deliberate; old row kept); Cancel (while running); Delete. No "re-run failed sessions only" for now (owner); to fix failures, Re-run the whole run.
@@ -83,21 +88,23 @@ tabs:
 - Old runs deleted; no migration.
 
 ### PR 4 - Changelog/version compare, Global view, per-line table, inline reasons
-- `CHANGELOG.md` in onolys: per engine version, lines tagged `[Engine]` or `[Protocol]`. Eval parses it (from the pinned tag) and, when selected runs differ in version, shows a side panel with a version dropdown listing every entry between the two versions inclusive of the later one.
+- Today: no `CHANGELOG.md` exists anywhere. Engine package `onolys-engine` is `0.1.0` in `engine/pyproject.toml`, never bumped; tags `engine-v0` (7b8fbc03) and `engine-v1` (21882c24 = #86) exist. Eval pins `onolys-engine`/`onolys-api` as git-subdirectory deps by commit SHA (6d81bbb1, the #88 merge) in `onolys-eval/pyproject.toml` + `uv.lock`, NOT by tag, so the changelog must ship inside the engine package.
+- `CHANGELOG.md` in onolys (shipped inside the engine package): per engine version, lines tagged `[Engine]` or `[Protocol]`. Eval parses it (read via the installed package) and, when selected runs differ in version, shows a side panel with a version dropdown listing every entry between the two versions inclusive of the later one.
 - Global view (new, beside line view): pick one session or All, one/several/all models, one or all four globals; shows human vs model scores, each model's reasons and the model's tips.
 - Per-line comparison table: rows = sessions + "All" row; columns Human | Model A | Model B...; cell = line-code agreement % with human and line count; click row opens that session in line view. MITI-only, configured in code (little or no YAML config); generalise when another evaluation type (e.g. ADHD) arrives.
 - Line view: each line's model reason shown inline (today only in click popup `line/LinePopup.tsx`).
 
 ### PR group 5 - Parts splitter, `miti-parts`, `miti-jev` (eval-only)
 Order: 5a per-slot metric (per-code per-volley agreement with human; also per-human-utterance agreement) -> 5b `parts` splitter + combos table + load check -> 5c `miti-parts` -> 5d `miti-jev`. After PRs 1-4.
-- Segment step kinds: `volley` (today) and `parts` (split each clinician turn after `. ? !` and at `; — :`). Same splitter is the former "numbered units" follow-up.
-- Coder steps: `code.llm` (frontier model) and `code.jev` (TypeSafe Jev via LiteLLM's decisions route; upgrade LiteLLM to latest, which is an engine change -> version bump + changelog). Jev version: newest at build time, pinned in `models.yaml`.
-- Combos table, the ONE source, read by the pipeline load check (load fails on a disallowed combination; the prompt add-on is taken from the table, never named in pipeline YAML), e.g. `engine/.../pipelines/combos.yaml`:
+- Today's steps (`engine/src/onolys_engine/steps/*.py`): `segment.volleys`, `segment.split_on_reflection`, `llm.code_batches` (batch, context_turns 6, max_drop_rate), `llm.rate_globals`, `llm.oneshot`, `llm.tips`. Pipelines at `engine/src/onolys_engine/evaluations/<id>/pipeline.yaml`. Evaluation ids today: `miti`, `oneshot-single`, `oneshot-split` (`onolys-eval/core/src/onolys_eval/constants.py` `EVALUATION_IDS`).
+- Segment steps: `segment.volleys` (today) and new `segment.parts` (split each clinician turn after `. ? !` and at `; — :`). The "parts" splitter == follow-ups.md section 2 "numbered clinician units" (`segment.units`): `docs/agent_files/refactor-revamp-20261128-0102/follow-ups.md`.
+- Coder steps: existing `llm.code_batches` (frontier model; replaces the brief's `code.llm`) and new `code.jev` (or `llm.code_jev`, Claude's call, matching `llm.*` naming) (TypeSafe Jev via LiteLLM's decisions route; upgrade LiteLLM to latest — locked 1.110.2 in onolys / 1.111.0 in eval — which is an engine change -> version bump + changelog). Jev version: newest at build time, pinned in `models.yaml` (`infra/models.yaml` in onolys plus eval copy `config/models.yaml`; no `kind` field yet). `protocol.yaml`: `engine/src/onolys_engine/protocols/miti-4.2.1/protocol.yaml`.
+- Combos table, the ONE source, read by the pipeline load check (load fails on a disallowed combination; the prompt add-on is taken from the table, never named in pipeline YAML). No combos.yaml exists yet; proposed new file under `engine/src/onolys_engine/evaluations/` (or a pipelines dir), e.g. `combos.yaml`:
 
 | segment | coder | prompt add-on | models |
 |---|---|---|---|
-| volley | code.llm | segment-volley.md | any chat model |
-| parts | code.llm | segment-parts.md | any chat model |
+| volley | llm.code_batches | segment-volley.md | any chat model |
+| parts | llm.code_batches | segment-parts.md | any chat model |
 | parts | code.jev | none (question template + `protocol.yaml` definitions) | jev-* only |
 
 - Evaluation types: `miti` (volley + llm), `miti-parts` (parts + llm), `miti-jev` (parts + jev codes + jev globals).
@@ -110,9 +117,24 @@ Order: 5a per-slot metric (per-code per-volley agreement with human; also per-hu
 - Research (2026-11-28, vendor/secondary sources, nothing run): Jev strong on easy labels (95-99% on simple sentiment), weak on fine-grained/rubric labels (~58%); ~90% vs ~97% frontier on one practitioner test; ~$0.04 per 1M input tokens, output free, ~0.36 s/request; alpha, 1.14 exists. MI coding is hard even for GPT-4.1 (AutoMISC macro-F1 0.42, 0.35 on harder set); SR vs CR hardest; 2-3 volleys of context helps then plateaus. No published Jev MI results.
 
 ### PR 6 - Cleanup, one per repo (last)
-From refactor follow-ups section 4 and 3: `architecture.md` + ADR fold-in; fix stale `engines/...` paths; rewrite `docs/testing/local-setup.md` and stale eval docs; rename `EVAL_*` vars; merge `voice/` to 2 files; deploy-prod `resolve` off `deployer_staging`; WIF/IAM convergence; `git_sha`/`llm_*` Terraform ownership; trim staging/prod branches from eval Terraform. Skip the optional lint greps. New-dataset converters only when the owner names a dataset.
+From `docs/agent_files/refactor-revamp-20261128-0102/follow-ups.md` sections 4 and 3, status checked against main. Skip the optional lint greps. New-dataset converters only when the owner names a dataset.
+- DONE, dropped: eval Terraform staging/prod trim; `docs/testing/local-setup.md` rewrite (left: one stale "retired admin frontend" mention, one-liner fix).
+- onolys open:
+  - `docs/architecture.md` (still describes engines/core, `onolys_engine_core`) + fold ADRs `docs/decisions/0017-0025`.
+  - Stale `engines/...` paths in `docs/architecture.md`, `docs/contracts/README.md`, `docs/implementation/llm-client.md`, `docs/implementation/logging-and-phi.md`, `docs/reference/configuration.md`, `docs/reference/eval-datasets.md`.
+  - `api/src/onolys_api/voice/` (9 files) merge to 2.
+  - `.github/workflows/deploy-prod.yml:18` `resolve` still uses `DEPLOYER_STAGING_SA` (+ `infra/outputs.tf` `deployer_staging_email`, `deployer.tf`).
+  - WIF/IAM convergence.
+  - `git_sha`/`llm_*` Terraform ownership (`infra/main.tf`, `modules/environment/variables.tf`).
+  - Rename `EVAL_CAP_DAY` (product daily cap; new name is Claude's call).
+- eval open: stale `docs/reference/eval-site.md` (refers to eval/web, eval/backend, legacy runs); rename `EVAL_*` vars (`EVAL_ALLOWED_EMAILS`, `EVAL_MAX_PER_PROVIDER`, `EVAL_WIF_PROVIDER`, `EVAL_DEPLOYER_SA`, `EVAL_GCP_PROJECT`, `EVAL_HOSTING_SITE`, `EVAL_VITE_FIREBASE_*`); WIF; `git_sha`/`llm_secrets` in eval infra.
+- NEW, duplicated docs: `eval-site.md`, `eval-datasets.md`, `isolated-environments.md` exist in both repos; onolys also has `backend-api.md` (eval backend) and eval text in `docs/reference/infra.md`. OPEN 4 (default: onolys-eval owns them; delete the onolys copies).
+- NEW, folded revamp leftovers:
+  - (a) Prod auth email links still point to `onolys.firebaseapp.com`; fix needs a custom SMTP sender for Firebase Auth emails. Owner-only part: choose/verify sender domain + provide SMTP credentials. OPEN 5 (default: reuse Resend, already wired for staging).
+  - (b) Review follow-ups: move range reads of stored files into the shared product library (onolys api/engine shared lib, used by eval); seed eval test data through the real admission path instead of direct writes; engine exports `MAX_CHANGE_GOAL_CHARS` and eval imports it instead of its own copy (PRD 10 deviation; touches engine public API -> engine version bump + changelog line).
 
 ### Rules (`docs/rules/core-rules.md`, onolys; hand-copied to onolys-eval)
+Existing: onolys `docs/rules/` has `coding-rules.md`, `design-rules.md`, `infra-rules.md`; eval has `coding-rules.md`, `design-rules.md`. `core-rules.md` is new in both; add an `AGENTS.md` pointer to it in each repo.
 1. Any change to engine code or protocol (MITI rules, prompts) bumps the engine version and adds a `CHANGELOG.md` line tagged `[Engine]` or `[Protocol]`.
 2. Any change to a dataset item's human labels or transcript gives that item a new id.
 Lands with PR 3 or 4 (whichever first needs it).
@@ -127,7 +149,7 @@ Owner answers already given and Claude's calls (marked) for questions a builder 
 
 | Question | Answer |
 |---|---|
-| When to start, and on what? | After all of PRDs 00-10 incl. PRD 10 P4 and tag `engine-v1` are merged, checked and deployed (owner). Re-read the merged code before designing PR 2/3; it may differ from the PRDs (Claude's call) |
+| When to start, and on what? | Original owner condition (PRDs 00-10 merged, checked, deployed) is only partly met. Status 2026-11-29: merged (onolys main ab7ef40f, eval main 8ab5703); prod deployed at #87 (d93f7b48), not #88; staging deployed #88; eval deployed and green; onolys main CI failing `web-e2e` on #90 (docs-only commit, cause unknown); PRD 09 Tasks 10-12 (pre-apply gates, Terraform apply staging+prod, moved-block cleanup) todo; PRD 06/08 hosted gates pending; eval live acceptance sweep skipped by owner; open onolys PRs #76, #72. OPEN 3: start design now? (default: design now; before coding PR 1 add a step 0 = fix main `web-e2e`, finish PRD 09 Tasks 10-12, deploy prod to main.) Merged code re-read and facts above verified against it (Claude's call) |
 | Branches / order | One branch per repo off the then-current main; PRs 1-4 in order; PR 1 also waits for the revamp (owner) |
 | "Same requested item ids" | The unordered set of requested item ids; a subset is not comparable (Claude's call) |
 | Where engine version lives | The engine package version, bumped together with its `CHANGELOG.md` entry; git sha comes from the deployed image build, never a dirty tree (Claude's call) |
@@ -139,7 +161,7 @@ Owner answers already given and Claude's calls (marked) for questions a builder 
 | Per-line agreement % | Exact code match with human per clinician line, over lines the human coded; reuse PRD 10's line metrics, no new maths (Claude's call) |
 | Report YAML migration | PRD 10's per-tab files are rewritten by hand into one nested file per evaluation; Overview, Deep Dive and More Analysis become `tab:` entries (Claude's call) |
 | MITI code meanings | From the engine's `protocol.yaml`; no hand-written copy in eval (Claude's call, rule 17 spirit) |
-| Red button | Use `@onolys/common` destructive Button variant if present after the revamp, else add one there (Claude's call) |
+| Red button | `@onolys/common` (v0.4.2) already has `variant="destructive"`; switch `DeleteSession.tsx` to it, no change to common (Claude's call) |
 | Acceptance | Tests for changed code only; PR 2-4: PRD 10's snapshot tests still match (no number changes); click-through on deployed eval (Claude's call) |
 | Partial/cancelled runs in compare | Matched on requested session ids; sessions with no result show n/a (Claude's call) |
 | Cancel | Keeps finished cells, stops queued ones, lets in-flight calls finish (Claude's call) |
@@ -155,5 +177,16 @@ Owner answers already given and Claude's calls (marked) for questions a builder 
 
 ## Open risks
 - Version not bumped on a prompt/protocol change -> different engines compared as same. Mitigation: core-rules rule 1; cheapest test: review a few post-revamp engine PRs for changelog lines.
-- PRD 10's final shape (cells, report loader) may differ from its PRD; re-read the merged code before PR 2/3 design.
+- Merged shape (cells, report loader) was verified 2026-11-29 against main; re-verify before PR 2/3 design if main has moved.
 - Changelog parsing depends on a stable format; define the format with the first entry.
+
+## Open questions
+1. PR 1: engine still emits `reflection_before_client_speech` and the citation/not-official fields. Default: web-only (web filters the code and stops rendering citation and not-official line; engine/schema untouched, no engine version bump).
+2. PR 2: which table style do "Show data" tables use? Default: the Deep dive "Line-level agreement" table (`line_detail` metric in `table.ranked` per_code).
+3. Start: begin design now or wait for deploy-green? Default: design now; before coding PR 1 add step 0 = fix main `web-e2e`, finish PRD 09 Tasks 10-12, deploy prod to main.
+4. PR 6: duplicated docs (`eval-site.md`, `eval-datasets.md`, `isolated-environments.md`, `backend-api.md`, eval text in `infra.md`) in both repos. Default: onolys-eval owns them; delete onolys copies.
+5. PR 6: prod auth email links point to `onolys.firebaseapp.com`; needs custom SMTP sender (owner picks/verifies sender domain, provides SMTP credentials). Default: reuse Resend already wired for staging.
+
+## References
+- `docs/agent_files/refactor-revamp-20261128-0102/follow-ups.md`
+- `docs/agent_files/owner-follow-ups.md` (untracked in the main checkout; mention only)
