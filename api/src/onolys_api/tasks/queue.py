@@ -16,6 +16,7 @@ line carries it).
 import re
 import threading
 from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Protocol
 from urllib.parse import urlsplit
@@ -60,20 +61,46 @@ def task_name(p: TaskPayload) -> str:
     return f"{p.sid}-{p.kind}{suffix}"
 
 
-class TaskQueue(Protocol):
-    def enqueue(self, payload: TaskPayload, delay_s: float = 0.0) -> None: ...
+class Queue[T](Protocol):
+    """What callers depend on: queue one payload for delivery after `delay_s` seconds.
+
+    Every transport has this one signature: `InProcessQueue` and `HttpTaskQueue` are generic over
+    the payload, so a caller (the product, the eval repo) holds a `Queue[ItsPayload]` and never
+    branches on the transport. Queueing a name that is already known is a silent no-op."""
+
+    def enqueue(self, payload: T, delay_s: float = 0.0) -> None: ...
 
 
-class HttpTaskQueue:
-    """Deliver caller-owned JSON tasks through an explicitly configured HTTP/OIDC target."""
+TaskQueue = Queue[TaskPayload]
+
+
+@dataclass(frozen=True)
+class HttpTask:
+    """One task as Cloud Tasks delivers it: a name (the deduplication id), a path on the worker
+    host, a JSON body and the dispatch deadline."""
+
+    name: str
+    path: str
+    body: bytes
+    deadline_s: int = DISPATCH_DEADLINE_S
+
+
+class HttpTaskQueue[T]:
+    """Deliver caller-owned payloads through an explicitly configured HTTP/OIDC target.
+
+    `to_task` turns a payload into its `HttpTask`; `on_duplicate` hears of a payload whose name
+    Cloud Tasks already knows."""
 
     def __init__(
         self, *, project: str, region: str, queue: str, worker_url: str,
-        invoker_email: str, audience: str, client=None,
+        invoker_email: str, audience: str, to_task: Callable[[T], HttpTask],
+        on_duplicate: Callable[[T], None] | None = None, client=None,
     ) -> None:
         self.project, self.region, self.queue = project, region, queue
         self.worker_url = worker_url.rstrip("/")
         self.invoker_email, self.audience = invoker_email, audience
+        self._to_task = to_task
+        self._on_duplicate = on_duplicate
         self.client = client
 
     def _get_client(self):
@@ -83,16 +110,15 @@ class HttpTaskQueue:
             self.client = tasks_v2.CloudTasksClient()
         return self.client
 
-    def enqueue(
-        self, name: str, body: bytes, path: str, delay_s: float = 0.0,
-        deadline_s: int = DISPATCH_DEADLINE_S,
-    ) -> bool:
-        """Create a named task; return False when Cloud Tasks already knows the name."""
+    def enqueue(self, payload: T, delay_s: float = 0.0) -> None:
+        """Create the payload's task; a name Cloud Tasks already knows is not an error."""
         from google.api_core.exceptions import AlreadyExists
         from google.protobuf import duration_pb2, timestamp_pb2
 
-        if re.fullmatch(r"[A-Za-z0-9_-]{1,500}", name) is None:
+        spec = self._to_task(payload)
+        if re.fullmatch(r"[A-Za-z0-9_-]{1,500}", spec.name) is None:
             raise ValueError("Task name must be a safe task ID")
+        path = spec.path
         parts = urlsplit(path)
         if (
             not path.startswith("/") or parts.netloc or parts.scheme
@@ -106,17 +132,17 @@ class HttpTaskQueue:
             else client.queue_path(self.project, self.region, self.queue)
         )
         task: dict = {
-            "name": f"{parent}/tasks/{name}",
+            "name": f"{parent}/tasks/{spec.name}",
             "http_request": {
                 "http_method": "POST",
                 "url": f"{self.worker_url}{path}",
                 "headers": {"Content-Type": "application/json"},
-                "body": body,
+                "body": spec.body,
                 "oidc_token": {
                     "service_account_email": self.invoker_email, "audience": self.audience,
                 },
             },
-            "dispatch_deadline": duration_pb2.Duration(seconds=deadline_s),
+            "dispatch_deadline": duration_pb2.Duration(seconds=spec.deadline_s),
         }
         if delay_s > 0:
             ts = timestamp_pb2.Timestamp()
@@ -125,32 +151,33 @@ class HttpTaskQueue:
         try:
             client.create_task(request={"parent": parent, "task": task})
         except AlreadyExists:
-            return False
-        return True
+            if self._on_duplicate is not None:
+                self._on_duplicate(payload)
 
 
-class CloudTasksQueue(HttpTaskQueue):
-    """Product task names, payloads and deduplication logs over the shared HTTP transport."""
+def _product_task(payload: TaskPayload) -> HttpTask:
+    return HttpTask(
+        task_name(payload), f"/tasks/{payload.kind}", payload.model_dump_json().encode()
+    )
+
+
+def _log_duplicate(payload: TaskPayload) -> None:
+    logs.emit(
+        "task_deduplicated", session_id=payload.sid, step=payload.kind,
+        request_id=payload.request_id,
+    )
+
+
+class CloudTasksQueue(HttpTaskQueue[TaskPayload]):
+    """The product's task names, payloads and deduplication logs over the shared transport."""
 
     def __init__(self, settings: Settings, client=None) -> None:
         super().__init__(
             project=settings.gcp_project, region=settings.region, queue=settings.tasks_queue,
             worker_url=settings.worker_url, invoker_email=settings.tasks_sa,
-            audience=settings.worker_url, client=client,
+            audience=settings.worker_url, to_task=_product_task, on_duplicate=_log_duplicate,
+            client=client,
         )
-
-    def enqueue(self, payload: TaskPayload, delay_s: float = 0.0) -> None:
-        created = super().enqueue(
-            task_name(payload), payload.model_dump_json().encode(),
-            f"/tasks/{payload.kind}", delay_s,
-        )
-        if not created:
-            logs.emit(
-                "task_deduplicated",
-                session_id=payload.sid,
-                step=payload.kind,
-                request_id=payload.request_id,
-            )
 
 
 type Dispatcher[T] = Callable[[T, int], int]  # (payload, retry_count) -> HTTP status

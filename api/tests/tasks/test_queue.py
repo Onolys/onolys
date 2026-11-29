@@ -8,17 +8,25 @@ from google.api_core.exceptions import AlreadyExists, ServiceUnavailable
 
 from onolys_api import logs
 from onolys_api.config import Settings
-from onolys_api.tasks.queue import CloudTasksQueue, HttpTaskQueue, InProcessQueue, TaskPayload
+from onolys_api.tasks.queue import (
+    CloudTasksQueue,
+    HttpTask,
+    HttpTaskQueue,
+    InProcessQueue,
+    Queue,
+    TaskPayload,
+)
 
 
 def http_queue(client=None, **overrides):
-    return HttpTaskQueue(**{
+    return HttpTaskQueue[HttpTask](**{
         "project": "eval-project",
         "region": "europe-west1",
         "queue": "eval-cells",
         "worker_url": "https://worker.example",
         "invoker_email": "tasks@eval-project.iam.gserviceaccount.com",
         "audience": "https://configured-audience.example",
+        "to_task": lambda task: task,
         "client": client,
         **overrides,
     })
@@ -29,9 +37,10 @@ def test_http_queue_keeps_explicit_identity_payload_and_deadline():
     client.queue_path.return_value = "projects/p/locations/r/queues/q"
     queue = http_queue(client)
     before = datetime.now(UTC).timestamp()
-    assert queue.enqueue(
-        "cell-123", b'{"cell_id":"123"}', "/internal/tasks/cell", delay_s=15, deadline_s=1200
-    ) is True
+    queue.enqueue(
+        HttpTask("cell-123", "/internal/tasks/cell", b'{"cell_id":"123"}', deadline_s=1200),
+        delay_s=15,
+    )
     after = datetime.now(UTC).timestamp()
     client.queue_path.assert_called_once_with("eval-project", "europe-west1", "eval-cells")
     request = client.create_task.call_args.kwargs["request"]
@@ -55,16 +64,19 @@ def test_http_queue_keeps_explicit_identity_payload_and_deadline():
 def test_http_queue_accepts_full_queue_resource_and_reports_deduplication():
     client = MagicMock()
     parent = "projects/p/locations/r/queues/q"
-    queue = http_queue(client, queue=parent)
+    duplicates = []
+    queue = http_queue(client, queue=parent, on_duplicate=duplicates.append)
     client.create_task.side_effect = AlreadyExists("duplicate")
-    assert queue.enqueue("stable-id", b"{}", "/tasks/cell") is False
+    task = HttpTask("stable-id", "/tasks/cell", b"{}")
+    queue.enqueue(task)
+    assert duplicates == [task]
     client.queue_path.assert_not_called()
     request = client.create_task.call_args.kwargs["request"]
     assert request["parent"] == parent
     assert "schedule_time" not in request["task"]
     client.create_task.side_effect = ServiceUnavailable("temporarily unavailable")
     with pytest.raises(ServiceUnavailable):
-        queue.enqueue("stable-id", b"{}", "/tasks/cell")
+        queue.enqueue(task)
 
 
 @pytest.mark.parametrize("path", [
@@ -74,7 +86,7 @@ def test_http_queue_accepts_full_queue_resource_and_reports_deduplication():
 def test_http_queue_only_accepts_paths_under_its_worker_host(path):
     client = MagicMock()
     with pytest.raises(ValueError):
-        http_queue(client).enqueue("stable-id", b"{}", path)
+        http_queue(client).enqueue(HttpTask("stable-id", path, b"{}"))
     client.create_task.assert_not_called()
 
 
@@ -82,7 +94,7 @@ def test_http_queue_only_accepts_paths_under_its_worker_host(path):
 def test_http_queue_requires_safe_stable_task_id(name):
     client = MagicMock()
     with pytest.raises(ValueError):
-        http_queue(client).enqueue(name, b"{}", "/tasks/cell")
+        http_queue(client).enqueue(HttpTask(name, "/tasks/cell", b"{}"))
     client.create_task.assert_not_called()
 
 
@@ -115,9 +127,22 @@ def test_http_client_is_created_only_on_first_delivery(monkeypatch):
     monkeypatch.setattr(tasks_v2, "CloudTasksClient", factory)
     queue = http_queue()
     factory.assert_not_called()
-    queue.enqueue("one", b"{}", "/tasks/cell")
-    queue.enqueue("two", b"{}", "/tasks/cell")
+    queue.enqueue(HttpTask("one", "/tasks/cell", b"{}"))
+    queue.enqueue(HttpTask("two", "/tasks/cell", b"{}"))
     factory.assert_called_once_with()
+
+
+def test_every_transport_is_queued_through_the_same_call():
+    """A caller holds a `Queue[T]` and calls `enqueue(payload, delay_s)` whatever delivers it."""
+    client = MagicMock()
+    client.queue_path.return_value = "projects/p/locations/r/queues/q"
+    task = HttpTask("cell-1", "/tasks/cell", b"{}")
+    in_process = InProcessQueue[HttpTask](task_name_fn=lambda t: t.name)
+    queues: list[Queue[HttpTask]] = [in_process, http_queue(client)]
+    for queue in queues:
+        queue.enqueue(task, delay_s=15)
+    assert in_process.pending == [task]
+    assert client.create_task.call_args.kwargs["request"]["task"]["name"].endswith("/tasks/cell-1")
 
 
 def test_in_process_queue_accepts_ownerless_payloads_and_bounds_retries():
