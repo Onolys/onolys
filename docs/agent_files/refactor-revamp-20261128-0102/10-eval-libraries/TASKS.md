@@ -19,13 +19,13 @@ Source of truth: /root/projects/onolys/onolys/.worktrees/refactor/revamp/docs/ag
 | 8 | P3: report YAML loader, reports endpoints | 7 | done |
 | 9 | P3: web chart registry, `ChartCard`, 7 chart ids, `ReportView` | 8 | done |
 | 10 | P3: delete old tab endpoints/types/charts; adopt `@onolys/common`; deploy | 9 | done |
-| 11 | P4: pin to `engine-v1`; confirm api leaf lint; emulator tests in CI | 10, 04/05/06 merged, tag `engine-v1` | todo |
-| 12 | P4: `eval_sessions`, `eval_cells`, `/tasks/cell` calling `Engine.run` | 11 | todo |
-| 13 | P4: scheduler on cells; new evaluation ids; one `parse_report` | 12 | todo |
-| 14 | P4: replace eval copies with api leaf features | 12 | todo |
-| 15 | P4: rule pass (constants, scheduler split, `reports_routes`, tests mirror) | 13, 14, 17 | todo |
-| 16 | P4: Terraform worker service, `(default)` DB switch, drop old runs, deploy, acceptance sweep | 15 | todo |
-| 17 | P4: rule 17 pass (pydantic-settings, TTLCache, LiteLLM Router, delete breaker) | 13, 14 | todo |
+| 11 | P4: pin to `engine-v1`; confirm api leaf lint; emulator tests in CI | 10, 04/05/06 merged, tag `engine-v1` | done (eval PR #2/#3; pinned to onolys main 6d81bbb1, not tag `engine-v1`) |
+| 12 | P4: `eval_sessions`, `eval_cells`, `/tasks/cell` calling `Engine.run` | 11 | done (PR #2) |
+| 13 | P4: scheduler on cells; new evaluation ids; one `parse_report` | 12 | done (PR #2; fakes removed, native compare grids) |
+| 14 | P4: replace eval copies with api leaf features | 12 | done (PR #2 + onolys PR #88 shared auth/transcription/queue/blobs) |
+| 15 | P4: rule pass (constants, scheduler split, `reports_routes`, tests mirror) | 13, 14, 17 | done (PR #2, T15 rule pass; 3 review rounds, final PASS) |
+| 16 | P4: Terraform worker service, `(default)` DB switch, drop old runs, deploy, acceptance sweep | 15 | done with exceptions: Terraform + deploy-eval run 46290371887 green, static acceptance PASS; live authenticated acceptance sweep skipped by owner; see PRD Deviations |
+| 17 | P4: rule 17 pass (pydantic-settings, TTLCache, LiteLLM Router, delete breaker) | 13, 14 | partly verified: pydantic-settings config, breaker/skipped-provider code removed, structured logging done; TTLCache and LiteLLM Router not confirmed |
 
 ## P1–P3 completion note
 
