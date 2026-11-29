@@ -1,5 +1,5 @@
 ---
-status: draft
+status: done
 summary: 12 tasks - green main (rerun, harden e2e helper if flake), Terraform plan/apply staging then prod, deploy main to staging then prod, record hosted gates, fix stale status text, 500-line guideline (onolys + eval copy).
 date: 2026-11-29
 ---
@@ -8,18 +8,18 @@ Source of truth: [PRD.md](PRD.md). No new design: get CI green, apply the alread
 
 | # | Task | Depends on | Status |
 |---|---|---|---|
-| 1 | Rerun main CI, classify the e2e failure | none | todo |
-| 2 | Harden the e2e upload helper (only if flake) | 1 | todo |
-| 3 | Infra prechecks and plans (read-only) | none | todo |
-| 4 | Staging apply, delete named DB, verify | 3 | todo |
-| 5 | Prod apply, re-plan both envs empty | 4 | todo |
-| 6 | Post-apply cleanup sweep | 5 | todo |
-| 7 | Deploy main to staging, smoke | 2, 4 | todo |
-| 8 | Deploy main to prod | 5, 7 | todo |
-| 9 | Record hosted gates (06/08) and Nightly cause | 2, 7 | todo |
-| 10 | Fix stale status text | 6, 8, 9 | todo |
-| 11 | File-length guideline 300 -> 500 (onolys) | none | todo |
-| 12 | File-length guideline 300 -> 500 (eval repo copy) | 11 | todo |
+| 1 | Rerun main CI, classify the e2e failure | none | done |
+| 2 | Harden the e2e upload helper (only if flake) | 1 | done |
+| 3 | Infra prechecks and plans (read-only) | none | done |
+| 4 | Staging apply, delete named DB, verify | 3 | done |
+| 5 | Prod apply, re-plan both envs empty | 4 | done |
+| 6 | Post-apply cleanup sweep | 5 | done |
+| 7 | Deploy main to staging, smoke | 2, 4 | done |
+| 8 | Deploy main to prod | 5, 7 | done |
+| 9 | Record hosted gates (06/08) and Nightly cause | 2, 7 | done |
+| 10 | Fix stale status text | 6, 8, 9 | done |
+| 11 | File-length guideline 300 -> 500 (onolys) | none | done |
+| 12 | File-length guideline 300 -> 500 (eval repo copy) | 11 | done |
 
 ## Task 1 — Rerun main CI, classify the e2e failure
 What it is / what it means: Main CI on `ab7ef40f` is red from one `web-e2e` test (`mobile.spec.cjs:33`). Decision 1: rerun once before touching code.

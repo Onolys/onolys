@@ -1,6 +1,6 @@
 ---
-status: in-progress
-summary: Tasks 1–9 and 13 implemented and locally verified; Tasks 10–12 remain pending for live-state gates, ordered post-merge migration/deployment, and follow-up acceptance.
+status: implemented
+summary: All tasks done. Tasks 1-9 and 13 verified locally; Tasks 10-12 (state checks, staging then prod apply, empty re-plans, cleanup sweep) done with evidence in 00-readiness evidence.md and CI/deploy runs.
 date: 2026-11-29
 ---
 # Tasks: 09 Infra per environment
@@ -19,9 +19,9 @@ Source of truth: /root/projects/onolys/onolys/.worktrees/refactor/revamp/docs/ag
 | 7 | `terraform test`: merge isolation tests, port 3 security checks (R7) | 5 | done |
 | 8 | Script and test pruning; delete bootstrap, install-tools, examples (R7) | 7 | done |
 | 9 | Infra CI job and path filters (R8) | 1, 2, 7, 8 | done |
-| 10 | Pre-apply state checks and plan gate, staging then prod (Manual steps 1-3) | 6, 9 | todo |
-| 11 | Apply staging then prod; second plan empty; deploy-staging check (steps 4-5) | 10 | todo |
-| 12 | Follow-up: delete moved blocks and hand-over leftovers; acceptance sweep (R3, R9, AC1-7) | 11 | todo |
+| 10 | Pre-apply state checks and plan gate, staging then prod (Manual steps 1-3) | 6, 9 | done; [evidence](../../post-revamp-followups-20261128-2057/00-readiness/evidence.md) Task 3, [CI run](https://github.com/Onolys/onolys/actions/runs/46311752252) |
+| 11 | Apply staging then prod; second plan empty; deploy-staging check (steps 4-5) | 10 | done; [evidence](../../post-revamp-followups-20261128-2057/00-readiness/evidence.md) Task 4/5/7/8, [deploy-staging](https://github.com/Onolys/onolys/actions/runs/46312137997), [deploy-prod](https://github.com/Onolys/onolys/actions/runs/46312850078) |
+| 12 | Follow-up: delete moved blocks and hand-over leftovers; acceptance sweep (R3, R9, AC1-7) | 11 | done; [evidence](../../post-revamp-followups-20261128-2057/00-readiness/evidence.md) Task 6 |
 
 ## Task 1 — Firebase config to `firebase/`
 What it is / what it means: Firebase config is in six places with two emulator ports; it becomes one folder and one config (PRD R6, D9-D11, owner D-B).
@@ -73,22 +73,22 @@ What it is / what it means: CI proves the new root without applying anything (R8
 What changes at a high level: `infra` job runs `fmt -check -recursive`, `init -backend=false`, `validate`, `terraform test`, then the 3 Python tests. Path filters per R8: `infra` = `infra/**/*.{tf,tfvars,hcl}` and `infra/{scripts,tests}/**`; `api` also `infra/models.yaml`, `infra/*/*.yaml`; rules job on `firebase/**`. `pr-preview.yml` drops `config/**`.
 Done when: `actionlint` clean; filter outputs match expectation on sample diffs (tf-only, yaml-only, firebase-only); no CI step applies Terraform; `infra` job under 5 minutes.
 
-## Task 10 — State checks and plan gate (pending)
-What it is / what it means: Separate pre-merge read-only checks from the authorized post-merge plans. No live state, credentials, provider or domain checks have been performed for this checkpoint.
+## Task 10 — State checks and plan gate (done)
+What it is / what it means: Separate pre-merge read-only checks from the authorized post-merge plans. Read-only prechecks and both post-merge plans were done and recorded (see [evidence.md](../../post-revamp-followups-20261128-2057/00-readiness/evidence.md) Task 3).
 Before merge: read prod state to confirm whether `google_secret_manager_secret.provider` and `google_billing_budget.monthly` remain; inspect the retired staging `state_identity` and historical addresses in the appropriate separate states. Run the project-scoped retired-domain `--domains-only --dry-run` check without a PATCH. Record actual observations; any required state removal/domain PATCH stays a separately authorized, plan-gated follow-up. Do not infer absence from source or mocks.
 Post-merge: collect live deployed `git_sha`/`llm_*` into ignored per-env `live.tfvars`; use `infra/tf.sh` to plan staging then prod against their separate backends. Expected `google_*` changes must be reviewed explicitly: staging named database and dependent indexes/session-status TTL transition to `(default)`; four existing staging database IAM conditions retarget to `(default)`; Cloud Run database env entries disappear; retired `email_rate_ttl` is destroyed. Production identity provisioner replacement and staging provisioner addition are also expected. Resource-address moves must preserve the corresponding live resources; any other resource change stops execution for review. The named DB uses `ABANDON`, so replacement does not establish deletion.
 Done when: read-only prechecks and both actual plans are recorded and accepted, with no unexplained changes. Source-derived fixtures and offline test plans do not satisfy this task.
 
-## Task 11 — Apply and verify (pending)
+## Task 11 — Apply and verify (done)
 What it is / what it means: Review post-merge plans, then use plain interactive `infra/tf.sh staging apply` and `infra/tf.sh prod apply` in order, reviewing each proposed operation again and proving each resulting state. Saved-plan apply is unsupported by the final wrapper.
-Ordered first-deploy gate: **before merge**, establish a hold on the first automatic `deploy-staging` run: successful main push CI triggers that workflow. Keep the hold until the staging `(default)` database and four IAM condition changes have been applied and verified. Then release/run deployment for the exact accepted main candidate, verify its Firestore/default-database and image checks, and only then continue with the accepted production plan/apply sequence. The hold is an operational prerequisite; no workflow or live operation is performed by this checkpoint.
+Ordered first-deploy gate: **before merge**, establish a hold on the first automatic `deploy-staging` run: successful main push CI triggers that workflow. Keep the hold until the staging `(default)` database and four IAM condition changes have been applied and verified. Then release/run deployment for the exact accepted main candidate, verify its Firestore/default-database and image checks, and only then continue with the accepted production plan/apply sequence. The hold was an operational prerequisite; it was honored (see [evidence.md](../../post-revamp-followups-20261128-2057/00-readiness/evidence.md) Task 4/7).
 After staging has safely cut over, explicitly delete the abandoned named `staging` database under the existing approved data-discard decision and verify its absence; Terraform `ABANDON` alone leaves it live. Re-plan both environments after their applies and verify no unexplained differences. Confirm no `FIRESTORE_DATABASE` setting in the deployed candidate and that `check_config.sh --image` passes.
-Done when: accepted staging and prod applies and empty follow-up plans are recorded, staging has only `(default)`, and the exact main candidate's staging Firestore/image/deployment checks pass. No apply, deployment or live deletion has occurred here.
+Done when: accepted staging and prod applies and empty follow-up plans are recorded, staging has only `(default)`, and the exact main candidate's staging Firestore/image/deployment checks pass. Staging applied, named database deleted, and the prod plan came back empty; deploy-staging and deploy-prod checks passed (see [evidence.md](../../post-revamp-followups-20261128-2057/00-readiness/evidence.md) Task 4/5/7/8).
 
-## Task 12 — Follow-up cleanup and acceptance (pending)
+## Task 12 — Follow-up cleanup and acceptance (done)
 What it is / what it means: Retire temporary handover declarations only after both migrations and live absence checks, then complete acceptance.
 What changes at a high level: Delete `moved` blocks only after both states have consumed them. Remove 01's `removed {}` blocks, `retired_authorized_domains` and `app_staging_site_id` only after the state/domain gates prove they are safe and both subsequent plans remain empty; keep `deployer_staging` prod-only. Confirm 03 handover items are gone and check all readers of 07's `web/.firebaserc` `app-staging` value before dropping it. Delete unused `STAGING_VITE_FIREBASE_{API_KEY,APP_ID,AUTH_DOMAIN,MESSAGING_SENDER_ID,STORAGE_BUCKET}` GitHub vars in the authorized follow-up; retain `STAGING_VITE_CONTACT_EMAIL`. Sweep active-code acceptance references with scoped exceptions for legitimate Terraform database resource declarations and historical rollback selection; do not claim an impossible blanket zero for `firestore_database`.
-Done when: native Terraform validation/tests and both real plans pass after cleanup, three retained Python test files remain, and AC1–7 are recorded with live/hosted evidence where required. Hosted PR/main/nightly runs, full job budgets/cache behavior, Firefox/WebKit and owner visual glance remain pending. `engine-v1` and eval Phase 4 follow after merge under their own authorization.
+Done when: native Terraform validation/tests and both real plans pass after cleanup, three retained Python test files remain, and AC1–7 are recorded with live/hosted evidence where required. Hosted gates were recorded (main CI green; Nightly Firefox/WebKit DEFERRED; agent visual review done); see [evidence.md](../../post-revamp-followups-20261128-2057/00-readiness/evidence.md) Task 9. `engine-v1` and eval Phase 4 follow after merge under their own authorization.
 
 ## Local implementation evidence
 

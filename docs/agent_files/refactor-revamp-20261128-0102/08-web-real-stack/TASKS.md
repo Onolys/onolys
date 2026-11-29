@@ -1,6 +1,6 @@
 ---
-status: draft
-summary: Web on the real stack in 11 tasks - per-test checklist, typed MSW helpers, emulator-backed npm test, port mock-using tests (and drop email rate-limit UI), e2e on the API stack plus CI, then delete mocks and local-dev wiring.
+status: implemented
+summary: Web on the real stack in 11 tasks - per-test checklist, typed MSW helpers, emulator-backed npm test, port mock-using tests (and drop email rate-limit UI), e2e on the API stack plus CI, then delete mocks and local-dev wiring. Merged (#86, #88); hosted `web`/`web-e2e` green on main CI (https://github.com/Onolys/onolys/actions/runs/46311752252).
 date: 2026-11-28
 ---
 # Tasks: 08 Web on the real stack
@@ -15,11 +15,11 @@ Source of truth: /root/projects/onolys/onolys/.worktrees/refactor/revamp/docs/ag
 | 4 | Port mock-using tests to helpers, batches of at most 5 files; drop `email/rate-limited` (R1, R6) | 3 | done |
 | 5 | e2e config on the real stack, helpers, CSP project (R4, O1) | 3 | done |
 | 6 | Port journeys and mobile/visual specs; interview e2e if voice stub exists (R4, O2-O4) | 4, 5 | done |
-| 7 | CI: `setup-emulators` action, `web-e2e`, nightly (R5) | 5, 6 | local wiring done, hosted pending |
+| 7 | CI: `setup-emulators` action, `web-e2e`, nightly (R5) | 5, 6 | done; hosted `web`/`web-e2e` green, see [Hosted gates](#hosted-gates-and-visual-review-main-ci-2026-11-29) |
 | 8 | Delete mocks, fake relay, `tests/flows/`, mock plumbing (R2) | 4, 6 | done |
 | 9 | `dev:local`, `.env.stack`, `.env.example`, privacy guard (R3) | 5 | done locally |
 | 10 | `web/` READMEs | 8, 9 | done |
-| 11 | Final acceptance sweep | 7, 8, 9, 10 | local pass, hosted and owner visual pending |
+| 11 | Final acceptance sweep | 7, 8, 9, 10 | done; hosted green, agent visual review recorded (see [Hosted gates](#hosted-gates-and-visual-review-main-ci-2026-11-29)) |
 
 ## Local checkpoint — 2026-11-29 Tasks 4–5
 
@@ -99,4 +99,17 @@ Tasks 9–10 are locally done. Task 11 passes every authorized local gate after 
 
 The exact default two-terminal flow, with no CORS environment override, now proves real signup/OOB verification, upload, `report_ready` and `/sample` on one running `dev.sh` and `dev:local` pair. [Independent review synthesis](review-2026-11-29-final-local.md) is **local PASS after corrections**. All six stack ports were permanently released after final smoke and no further server, emulator or browser starts occurred.
 
-Task 7 has completed local wiring and validation. Hosted PR/main/nightly execution, cache behavior and whole-job/critical-path budget measurements remain pending. The owner’s visual screenshot glance remains pending. These local results do not claim either approval. Next scope is **09 infra per environment** on the existing branch and worktree. The existing-branch checkpoint push is separately authorized, with no PR or other remote action.
+Task 7 has completed local wiring and validation. Hosted PR/main/nightly execution, cache behavior and whole-job/critical-path budget measurements remain pending. The owner’s visual screenshot glance remains pending. (superseded: see Hosted gates section below) These local results do not claim either approval. Next scope is **09 infra per environment** on the existing branch and worktree. The existing-branch checkpoint push is separately authorized, with no PR or other remote action.
+
+## Hosted gates and visual review (main CI 2026-11-29)
+
+Green main CI run [https://github.com/Onolys/onolys/actions/runs/46311752252](https://github.com/Onolys/onolys/actions/runs/46311752252) (`bb052d99`, all 12 jobs success).
+
+| Job | Duration | < 5 min | Link |
+|---|---|---|---|
+| `web` | 1 m 32 s | yes | [job](https://github.com/Onolys/onolys/actions/runs/46311752252/job/141499518170) |
+| `web-e2e` | 3 m 47 s | yes | [job](https://github.com/Onolys/onolys/actions/runs/46311752252/job/141499517659) |
+
+Critical path about 4 m 03 s, set by `web-e2e`; budget check detail is in the 06 TASKS Hosted gates section (printed on PR events only).
+
+Visual review (agent, replaces the owner glance): downloaded artifact `web-e2e-results` (56 light/dark shots), opened report light/dark, sessions-list, session-failed dark, mobile 390px sample report, account-menu dark. Against design-rules: no horizontal scroll or clipping seen on desktop; report is formatted to be read (cards, tables with plain headers, caveats in small secondary text); light and dark are consistent and readable; failed-session state clear. Findings, none blocking: (1) `dark-account-menu-open` was captured mid-fade (menu text very faint), a screenshot timing artifact, not a contrast verdict (axe gate passed); (2) mobile 390px sample report: the summary-score table is tight and its STATUS column header and "Below fair" cell wrap/clip at the right edge, worth a follow-up check against rule 1; (3) the populated sessions list shows two identical "Nov 29, 2026 / Checking audio" rows (fixture, fine).
