@@ -87,7 +87,9 @@ jobs:
       - name: No LLM/STT keys in PR workflows
         run: python3 scripts/ci/check_no_llm_keys_in_pr_workflows.py
       - name: Config guard
-        run: bash scripts/ci/check_config.sh
+        run: |
+          bash scripts/ci/check_config.sh
+          bash scripts/ci/test_prod_rollback.sh
       - name: actionlint (workflows)
         run: bash <(curl -sSfL https://raw.githubusercontent.com/rhysd/actionlint/v1.7.7/scripts/download-actionlint.bash) 1.7.7 && ./actionlint -color
 
