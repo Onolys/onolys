@@ -18,8 +18,8 @@ Source of truth: /root/projects/onolys/onolys/.worktrees/refactor/revamp/docs/ag
 | 6 | `sessions/` | 4, 5 | done |
 | 7 | `pipeline/`, `tasks/`, `app.py` mode table | 6 | done |
 | 8 | `voice/` and `rating/` | 7 | done |
-| 9 | Slim `routes/`, `http.py`, `gen_contracts.py`, `dev.sh`, CI (R6, R8) | 8 | implemented locally; hosted R8 pending |
-| 10 | Delete shims and old folders; ruff leaf guard; regroup tests; engine-v1 tag | 9 | implementation/review PASS locally; hosted and post-merge gates pending |
+| 9 | Slim `routes/`, `http.py`, `gen_contracts.py`, `dev.sh`, CI (R6, R8) | 8 | done; hosted gates green, see [Hosted gates](#hosted-gates-main-ci-2026-11-29) |
+| 10 | Delete shims and old folders; ruff leaf guard; regroup tests; engine-v1 tag | 9 | done except deferred `engine-v1` tag and uv git-subdir spike (see [Hosted gates](#hosted-gates-main-ci-2026-11-29)) |
 
 ## Baseline completion
 
@@ -176,3 +176,20 @@ What changes at a high level: Delete empty `repo/ adapters/ storage/ jobs/` and 
 Done when: AC greps (fakes, auth/`FIRESTORE_DATABASE`, eval, R10, literals) return 0 or hit only named files; ruff leaf and ownerless checks pass (confirm once by hand that a deliberate violation is flagged; no committed test); in-process queue test and 04 boundary guard pass; ruff clean; coverage at least 94; all `api-*` jobs green; contract files unchanged against the T0 sha except the R10 strings; spike 3 result reported and tag `engine-v1` exists.
 
 Owner-only: read the Task 0 timing note and the Task 10 spike 3 result and decide any fallback. Install `firebase-tools` (Java present) on dev machines to run the emulator tests locally. Optionally delete old `email_rate` docs in Firestore (data may be deleted; TTL policy removal is 09).
+
+## Hosted gates (main CI 2026-11-29)
+
+Green main CI run [https://github.com/Onolys/onolys/actions/runs/46311752252](https://github.com/Onolys/onolys/actions/runs/46311752252) (`bb052d99`, all 12 jobs success). Recorded in 00-readiness Task 9.
+
+| Job | Duration | < 5 min | Link |
+|---|---|---|---|
+| `api-unit` | 30 s | yes | [job](https://github.com/Onolys/onolys/actions/runs/46311752252/job/141499517617) |
+| `api-emulator` | 2 m 01 s | yes | [job](https://github.com/Onolys/onolys/actions/runs/46311752252/job/141499517592) |
+| `api-rules` | 25 s | yes | [job](https://github.com/Onolys/onolys/actions/runs/46311752252/job/141499517597) |
+| `api-coverage` | 9 s | yes | [job](https://github.com/Onolys/onolys/actions/runs/46311752252/job/141500123408) |
+| `api-image` | 1 m 14 s | yes | [job](https://github.com/Onolys/onolys/actions/runs/46311752252/job/141499517555) |
+| `required` | 5 s | yes | [job](https://github.com/Onolys/onolys/actions/runs/46311752252/job/141500643585) |
+
+Critical path (guards start to `required` end): about 4 m 03 s (21:22:09 to 21:26:12), set by `web-e2e`. The `required` budget check prints only on `pull_request` events (`scripts/ci/required_gate.py`), so the push run prints nothing; the latest PR run with real jobs ([46275178803](https://github.com/Onolys/onolys/actions/runs/46275178803)) printed `PR required path so far: 147.4s + 10s completion reserve (target 270s, limit 300s)`.
+
+Still deferred (not agent-reachable or by decision): `engine-v1` tag (SP05 pins by SHA per eval repo) and the post-merge uv git-subdir spike report stay open.

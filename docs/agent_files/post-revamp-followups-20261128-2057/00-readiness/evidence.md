@@ -131,3 +131,11 @@ Date 2026-11-29. Scoped AC1-7 acceptance sweep by grep; no leftovers, no cleanup
 - `git grep -nE 'retired_authorized_domains|app_staging_site_id' -- . ':!docs'`: empty.
 - `gh variable list -R Onolys/onolys | grep STAGING_VITE`: only `STAGING_VITE_CONTACT_EMAIL` (no `STAGING_VITE_FIREBASE_*`).
 - `web/.firebaserc` keeps `app-staging` -> `onolys-app-staging` (live deploy target).
+
+## Task 9 — Record hosted gates (06/08) and Nightly cause
+
+- Green main run https://github.com/Onolys/onolys/actions/runs/46311752252 (bb052d99). Durations: api-unit 30 s, api-emulator 2m01, api-rules 25 s, api-coverage 9 s, api-image 1m14, required 5 s, web 1m32, web-e2e 3m47; all under 5 min. Critical path about 4m03.
+- Budget check prints only on pull_request events; push run has no line. Latest PR run with real jobs (46275178803): "PR required path so far: 147.4s + 10s completion reserve (target 270s, limit 300s)".
+- 06 T9/T10 and 08 T7/T11 rows set done with links; 06 `engine-v1` tag and uv-subdir spike stay deferred.
+- Screenshots (artifact web-e2e-results, 56 shots) reviewed; findings in 08 TASKS: dark account menu captured mid-fade; mobile sample report summary table STATUS column tight/clipped at 390px (possible rule 1 follow-up).
+- Nightly: 2026-11-29 run 46279696217 browser-matrix firefox (5 failed: interview mic status, axe "Page crashed" x4) and webkit (11 failed: signup verify redirect stays on /verify-email, sessions-list link missing, /v1/usage wait timeout). None go through uploadSession. DEFERRED, cause: Firefox/WebKit browser-specific e2e failures (page crash under axe, verify-email next-redirect, mic test), not the hardened helper. 2026-11-27 run 46036485298: browser-matrix firefox/webkit both success (only api-flaky/required failed, a pre-revamp lane), so no browser failure that day. 2026-11-28 passed.
