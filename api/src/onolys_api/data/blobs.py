@@ -8,9 +8,7 @@ from typing import Any, Protocol
 
 from google.api_core.exceptions import NotFound
 
-from onolys_api.config import Settings
 from onolys_api.constants import (
-    LOCAL_ENVS,
     MAX_INLINE_BYTES,
     MAX_UPLOAD_BYTES,
     READ_URL_TTL_S,
@@ -206,17 +204,21 @@ class GcsBlobStore:
         )
 
 
-def build_blobs(settings: Settings) -> BlobStore:
-    """Local/test: LocalBlobStore (dir from `fake_blob_dir`, else a temp dir). Cloud: GCS."""
+def build_blobs(
+    *, bucket: str, project: str = "", signer_email: str = "", local: bool = False,
+    local_root: str = "", local_base_url: str = "",
+) -> BlobStore:
+    """GCS bucket `bucket` (`project` and `signer_email` empty: the credentials' defaults).
+
+    With `local` and no bucket: a LocalBlobStore in `local_root` (empty: a temp dir) whose signed
+    URLs point at `local_base_url` (empty: the default).
+    """
     from onolys_api.data.local_blobs import LocalBlobStore
 
-    if settings.env in LOCAL_ENVS and not settings.audio_bucket:
-        root, base = settings.fake_blob_dir, settings.fake_blob_base_url
-        kw = {"base_url": base} if base else {}
-        return LocalBlobStore(root=Path(root) if root else None, **kw)
+    if local and not bucket:
+        kw = {"base_url": local_base_url} if local_base_url else {}
+        return LocalBlobStore(root=Path(local_root) if local_root else None, **kw)
     from google.cloud import storage
 
-    client = storage.Client(project=settings.gcp_project or None)
-    return GcsBlobStore(
-        client, settings.audio_bucket, signer_email=settings.blob_signer_email or None
-    )
+    client = storage.Client(project=project or None)
+    return GcsBlobStore(client, bucket, signer_email=signer_email or None)
