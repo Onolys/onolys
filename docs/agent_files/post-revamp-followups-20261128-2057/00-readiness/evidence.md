@@ -9,3 +9,49 @@
   (guards, changes, api-image, engine, api-emulator, api-rules, infra, api-unit, web-e2e, web, api-coverage, required).
 - Earlier failure: run 46294275465 on ab7ef40f, `web/tests/e2e/mobile.spec.cjs:33` (stuck on /sessions/new, helpers.cjs:145, 8 s timeout).
 - Classification: flake (same code passed on rerun). Task 2 hardens the helper.
+
+## Task 3 — Infra prechecks and plans (read-only)
+
+Date 2026-11-29. No writes to GCP. Plans run with `-lock=false -input=false -no-color`.
+
+### Commands run
+- `infra/tf.sh staging init`, `infra/tf.sh prod init`: OK (backends reachable, providers google/google-beta 6.50.0). No permission-denied.
+- `infra/tf.sh <env> state list` (staging 127 addrs, prod 116) and `state show` for selected addresses.
+- `python3 infra/scripts/identity-config.py --project <p> --domains-only --dry-run` for `onolys` and `onolys-staging`.
+- Python urllib + ADC: Firestore Admin `GET /v1/projects/<p>/databases` (+ `databases/staging`), Cloud Run Admin v2 `services` list per project.
+- `infra/tf.sh staging plan`, then `infra/tf.sh prod plan` (full text kept in git-ignored `infra/<env>/.terraform/plan.txt`; staging pre-resend variant in `plan-pre-resend.txt`; not committed).
+
+### State reads
+- Prod `google_secret_manager_secret.provider`: PRESENT, 3 instances (`module.environment...provider["ANTHROPIC_API_KEY"|"GEMINI_API_KEY"|"OPENAI_API_KEY"]`; staging has same 3).
+- Prod `google_billing_budget.monthly`: ABSENT from prod state (no `billing_budget` address; also no resource in `infra/*.tf`). Only APIs `billingbudgets`/`cloudbilling` enabled.
+- Staging `terraform_data.state_identity`: ABSENT from staging state (and prod).
+- State is already in the unified layout: all resources are `module.environment.*` (moves consumed by #88; no `moved`/`removed` blocks remain). `email_rate_ttl` absent from both states.
+- Staging state DB `module.environment.google_firestore_database.db` id `projects/onolys-staging/databases/(default)`, `deletion_policy=ABANDON`, delete protection ENABLED. Staging field `session_status_ttl`, `deployer_indexes`, `voice_datastore_user`, `datastore_user[api|worker]` IAM conditions already reference `(default)`.
+
+### identity-config dry-run
+Both projects: exit 0, no PATCH printed (no domain changes pending).
+
+### Firestore databases (Admin API)
+- Staging `(default)` EXISTS (FIRESTORE_NATIVE, delete protection enabled). Named DB `staging`: 404 NOT_FOUND (does not exist; list returns only `(default)`).
+- Prod: only `(default)` (delete protection enabled).
+
+### Live values (Cloud Run v2) written to ignored live.tfvars
+- Staging: git_sha `6d81bbb1d698c1005d553b3aa778cc7efba0ddae`, llm anthropic / claude-sonnet-5-5 / high; api service still carries env `FIRESTORE_DATABASE=staging`; RESEND_API_KEY secret ref present on api+worker, so `resend_secret_wired = true` added to staging live.tfvars (without it plan shows 5 spurious destroys: worker_auth_email role+members, api_firebaseauth_admin, resend_worker IAM, plus resend env removal).
+- Prod: git_sha `d93f7b481b66fd5fd413e0fdb6e34177bf41e219`, llm_* empty strings; resend wired false (matches).
+- `infra/{staging,prod}/live.tfvars` confirmed git-ignored (`infra/.gitignore`). `.plan-out/` is NOT ignored, so plans were kept under ignored `infra/<env>/.terraform/`.
+
+### Plan summaries
+| Env | Result |
+|---|---|
+| staging (final, resend wired) | Plan: 1 to add, 1 to change, 1 to destroy |
+| staging (no resend override) | Plan: 1 to add, 2 to change, 5 to destroy (superseded; artifact of missing live override) |
+| prod | No changes |
+
+### Classification vs 09 Task 10 expected set
+Staging final:
+- `terraform_data.identity_policy` replace (trigger list drops an empty element): EXPECTED (staging provisioner/identity change).
+- `module.environment.google_cloud_run_v2_service.api` in-place, removes env `FIRESTORE_DATABASE=staging` (also drops computed revision/name attrs): EXPECTED (Cloud Run DB env removed).
+Not in plan, because already applied/absent: staging named DB -> (default), indexes/TTL, four IAM condition retargets, `email_rate_ttl` destroy, address moves. State already shows (default); these are already complete, not deviations.
+Prod: no changes. The expected "prod identity provisioner replace" did NOT appear (prod `identity_policy` hash already current). Not a defect; record as difference from expected.
+
+Deviations: none unexplained, provided `resend_secret_wired = true` is kept in staging live.tfvars. Note for apply: the old staging api revision env `FIRESTORE_DATABASE=staging` would only be removed by the apply; the named `staging` DB is already gone, so the live api currently points at a nonexistent DB until applied/redeployed (verify before relying on staging api).
