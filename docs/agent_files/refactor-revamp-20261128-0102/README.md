@@ -1,11 +1,11 @@
 ---
-status: draft
+status: implemented
 summary: Onolys revamp — index of 11 sub-project PRDs plus phase-0 spikes
 date: 2026-11-28
 ---
 # refactor/revamp
 
-Design stage. PRDs reviewed, over-engineering audit applied (the 4 former open items were answered by the owner 2026-11-28, see audit file); next dev-critique then dev-tasks. Nothing implemented. Base: main. Scope: English transcripts only.
+Implemented and merged (#86, #88); see TASKS.md per PRD. PRDs reviewed, over-engineering audit applied (the 4 former open items were answered by the owner 2026-11-28, see audit file). Base: main. Scope: English transcripts only.
 
 ## Files
 

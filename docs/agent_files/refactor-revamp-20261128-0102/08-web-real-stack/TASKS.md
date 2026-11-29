@@ -1,6 +1,6 @@
 ---
-status: draft
-summary: Web on the real stack in 11 tasks - per-test checklist, typed MSW helpers, emulator-backed npm test, port mock-using tests (and drop email rate-limit UI), e2e on the API stack plus CI, then delete mocks and local-dev wiring.
+status: implemented
+summary: Web on the real stack in 11 tasks - per-test checklist, typed MSW helpers, emulator-backed npm test, port mock-using tests (and drop email rate-limit UI), e2e on the API stack plus CI, then delete mocks and local-dev wiring. Merged (#86, #88); hosted `web`/`web-e2e` green on main CI (https://github.com/Onolys/onolys/actions/runs/46311752252).
 date: 2026-11-28
 ---
 # Tasks: 08 Web on the real stack

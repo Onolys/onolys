@@ -1,6 +1,6 @@
 ---
-status: draft
-summary: API by feature in 11 tasks (T0-T10 from the PRD) - baseline, eval-mode and one-off test deletion, fakes out, one data layer with vendor retry and pydantic-settings, then one folder per feature (auth on official Firebase tools, email rate limit removed), routes/dev.sh/CI, final cleanup and engine-v1 tag.
+status: implemented
+summary: API by feature in 11 tasks (T0-T10 from the PRD) - baseline, eval-mode and one-off test deletion, fakes out, one data layer with vendor retry and pydantic-settings, then one folder per feature (auth on official Firebase tools, email rate limit removed), routes/dev.sh/CI, final cleanup and engine-v1 tag. Merged (#86, #88); hosted gates green; only the `engine-v1` tag and uv git-subdir spike stay deferred (https://github.com/Onolys/onolys/actions/runs/46311752252).
 date: 2026-11-28
 ---
 # Tasks: 06 API by feature
