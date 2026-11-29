@@ -10,6 +10,12 @@
 - Earlier failure: run 46294275465 on ab7ef40f, `web/tests/e2e/mobile.spec.cjs:33` (stuck on /sessions/new, helpers.cjs:145, 8 s timeout).
 - Classification: flake (same code passed on rerun). Task 2 hardens the helper.
 
+## Task 2
+
+- `uploadSession` (web/tests/e2e/helpers.cjs) registers waits for POST /sessions and POST /sessions/{id}/audio before clicking Start (not /audio/complete, which fires after navigation), then asserts both ok, then the URL.
+- 30 s URL timeout, retries 0.
+- No issue opened: cause unattributable; helper now fails at the waitForResponse step naming the request if Start is swallowed.
+
 ## Task 3 — Infra prechecks and plans (read-only)
 
 Date 2026-11-29. No writes to GCP. Plans run with `-lock=false -input=false -no-color`.
@@ -94,7 +100,7 @@ Date 2026-11-29. Deploy already done (run auto-triggered on main HEAD); verified
 - `gh run view 46312137997`: conclusion `success`, headSha `bb052d9929767bd70f2d15e1616f4ceaac2f647f`. All jobs success: build, rules, deploy-api, deploy-worker, deploy-voice, web, sweep-previews, smoke (smoke step "GET /v1/healthz through the Hosting rewrite" success).
 - Cloud Run v2 API (ADC): api, worker, voice staging all run image `us-central1-docker.pkg.dev/onolys-staging/onolys/api@sha256:01efeac7b0b6060cfb85b89074abddfd1b4690ae61178d8798646b863bbc546f`.
 - `scripts/ci/check_config.sh --image <that digest>` (docker login via ADC token, isolated DOCKER_CONFIG): `config guard: ok`, rc=0.
-- healthz code_version (expected bb052d99929767bd70f2d15e1616f4ceaac2f647f):
+- healthz code_version (expected bb052d9929767bd70f2d15e1616f4ceaac2f647f):
   - api `/v1/healthz` 200 `{"status":"ok","service_mode":"api","code_version":"bb052d9929767bd70f2d15e1616f4ceaac2f647f"}`
   - voice `/v1/healthz` 200 service_mode voice, code_version bb052d9929767bd70f2d15e1616f4ceaac2f647f
   - worker: unauthenticated 403 (private service; expected). Same image digest as api, so same code_version.
@@ -153,3 +159,4 @@ Date 2026-11-29. Owner-approved deploy-prod run https://github.com/Onolys/onolys
   - worker: unauthenticated 403 (private; expected). Same image as api.
 
 Result: pass.
+- AC4: prod runs bb052d99 (pre-merge main). After this PR merges, main differs only by web/tests/e2e/helpers.cjs and docs — code-equivalent; no redeploy (accepted deviation).

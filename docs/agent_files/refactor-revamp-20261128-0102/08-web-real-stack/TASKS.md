@@ -99,7 +99,7 @@ Tasks 9–10 are locally done. Task 11 passes every authorized local gate after 
 
 The exact default two-terminal flow, with no CORS environment override, now proves real signup/OOB verification, upload, `report_ready` and `/sample` on one running `dev.sh` and `dev:local` pair. [Independent review synthesis](review-2026-11-29-final-local.md) is **local PASS after corrections**. All six stack ports were permanently released after final smoke and no further server, emulator or browser starts occurred.
 
-Task 7 has completed local wiring and validation. Hosted PR/main/nightly execution, cache behavior and whole-job/critical-path budget measurements remain pending. The owner’s visual screenshot glance remains pending. These local results do not claim either approval. Next scope is **09 infra per environment** on the existing branch and worktree. The existing-branch checkpoint push is separately authorized, with no PR or other remote action.
+Task 7 has completed local wiring and validation. Hosted PR/main/nightly execution, cache behavior and whole-job/critical-path budget measurements remain pending. The owner’s visual screenshot glance remains pending. (superseded: see Hosted gates section below) These local results do not claim either approval. Next scope is **09 infra per environment** on the existing branch and worktree. The existing-branch checkpoint push is separately authorized, with no PR or other remote action.
 
 ## Hosted gates and visual review (main CI 2026-11-29)
 
