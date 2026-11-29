@@ -1,29 +1,19 @@
-// CSP smoke: the built mock app served by `vite preview` with the exact prod firebase.json CSP; zero violations required.
+// Built stack app under CSP: browser violations and an intentional enforcement control.
 const { test, expect, devices } = require("@playwright/test");
-const { FIX, signUpVerified, spa, accountMenu, openUpload } = require("./helpers.cjs");
-const { watchCsp, expectStrictPolicy } = require("./csp-helpers.cjs");
+const { spa, accountMenu } = require("./helpers.cjs");
+const { signUpVerified, observeApi, uploadSession, confirmSpeaker, expectReport } = require("./stack-helpers.cjs");
+const { watchCsp } = require("./csp-helpers.cjs");
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 const { defaultBrowserType, ...iphone } = devices["iPhone 13"];
 
-async function newSession(page) {
-  await openUpload(page);
-  await page.getByLabel("Change goal").fill("Walk more");
-  await page.locator("input[type=file]").setInputFiles(FIX("ten-min.mp3"));
-  const start = page.getByRole("button", { name: "Start", exact: true });
-  await expect(start).toBeEnabled({ timeout: 10_000 });
-  await start.click();
-  await expect(page).toHaveURL(/\/sessions\/(?!new$)[^/]+$/);
-}
-
-test.describe("CSP smoke: zero violations under the prod CSP", () => {
-  test("the preview serves the strict prod policy and the listener catches a violation @smoke", async ({ page }) => {
+test.describe("CSP smoke: zero violations under the stack CSP", () => {
+  test("the preview enforces CSP and the listener catches a violation @smoke", async ({ page }) => {
     const csp = await watchCsp(page);
     await page.goto("/login");
-    await expectStrictPolicy(page);
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     expect(await csp.all()).toEqual([]);
-    // control: a deliberate inline style / script must trip the listener, else the zero-violation gate below proves nothing
+    // A deliberate inline style must trip the listener to prove browser enforcement.
     await page.evaluate(() => {
       const s = document.createElement("style");
       s.textContent = "body{outline:1px solid red}";
@@ -38,8 +28,10 @@ test.describe("CSP smoke: zero violations under the prod CSP", () => {
     const csp = await watchCsp(page);
     await page.goto("/login");
     for (let i = 0; i < 6; i++) await page.keyboard.press("Tab"); // focus rings on links/inputs/buttons
+    expect(await csp.all()).toEqual([]);
     await page.goto("/privacy");
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    expect(await csp.all()).toEqual([]);
     await page.goto("/nope");
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     expect(await csp.all()).toEqual([]);
@@ -47,7 +39,9 @@ test.describe("CSP smoke: zero violations under the prod CSP", () => {
 
   test("account menu, current settings, native select, session DeleteDialog", async ({ page }) => {
     const csp = await watchCsp(page);
+    observeApi(page);
     await signUpVerified(page, "csp@example.com");
+    expect(await csp.all()).toEqual([]);
 
     await page.getByRole("button", { name: "Account menu" }).click();
     await expect(page.getByRole("menuitem", { name: "Settings" })).toBeVisible();
@@ -66,20 +60,25 @@ test.describe("CSP smoke: zero violations under the prod CSP", () => {
     expect(options.length).toBeGreaterThan(1);
     await lang.selectOption(options[1]);
     await lang.selectOption(options[0]);
+    expect(await csp.all()).toEqual([]);
 
-    await spa(page, "/interviews/new"); // native <select> (voice) on the interview picker: choose / change
+    const scenarios = page.waitForResponse((response) => response.url().endsWith("/v1/scenarios") && response.request().method() === "GET");
+    await spa(page, "/interviews/new"); // native voice picker: choose / change
+    expect((await scenarios).ok()).toBe(true);
     const voice = page.getByRole("combobox", { name: "Voice" });
     await expect(voice).toBeVisible();
     const voices = await voice.locator("option").evaluateAll((o) => o.map((x) => x.value));
     expect(voices.length).toBeGreaterThan(1);
     await voice.selectOption(voices[1]);
     await voice.selectOption(voices[0]);
+    expect(await csp.all()).toEqual([]);
 
     await spa(page, "/new");
-    await newSession(page);
+    const sid = await uploadSession(page);
+    await expect(page.getByRole("button", { name: "This is the clinician" }).first()).toBeVisible({ timeout: 30_000 });
     await expect(page.getByRole("button", { name: "Delete session" })).toHaveCount(0);
-    await page.getByRole("button", { name: "This is the clinician" }).first().click();
-    await expect(page).toHaveURL(/\/sessions\/[^/]+\/reports\/1$/, { timeout: 60_000 });
+    await confirmSpeaker(page);
+    await expectReport(page, sid);
     await page.getByRole("button", { name: "Delete session" }).click();
     await expect(page.getByRole("alertdialog")).toBeVisible();
     await page.keyboard.press("Escape");
@@ -87,8 +86,8 @@ test.describe("CSP smoke: zero violations under the prod CSP", () => {
     expect(await csp.all()).toEqual([]);
   });
 
-  test("native coded-transcript dialog at mobile viewport: open, pointed scroll/highlight, focus return @smoke", async ({ browser }) => {
-    const ctx = await browser.newContext({ ...iphone, deviceScaleFactor: 1 });
+  test("native coded-transcript dialog at mobile viewport: open, pointed scroll/highlight, focus return @smoke", async ({ browser, baseURL }) => {
+    const ctx = await browser.newContext({ ...iphone, isMobile: process.env.E2E_BROWSER !== "firefox", deviceScaleFactor: 1, baseURL });
     const page = await ctx.newPage();
     const csp = await watchCsp(page);
     await page.goto("/sample");

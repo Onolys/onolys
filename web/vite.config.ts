@@ -47,6 +47,7 @@ function prodCspHeader(mode: string): string {
   // The mock build signs in against the local Auth emulator (`.env.mock`), the one origin prod's CSP does not list.
   if (mode === "mock") csp["connect-src"] = [...(csp["connect-src"] ?? []), "http://127.0.0.1:9099"];
   if (mode === "stack") {
+    csp["frame-src"] = [...(csp["frame-src"] ?? []), "http://127.0.0.1:9099"];
     csp["connect-src"] = [...(csp["connect-src"] ?? []),
       "http://127.0.0.1:8000", "http://127.0.0.1:8080", "http://127.0.0.1:9099"];
   }
