@@ -14,7 +14,7 @@ docs
 web
 infra
 **/datasets
-firestore-rules-test
+firebase
 .github
 .claude
 **/.env

@@ -231,8 +231,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Deploy Firestore rules and indexes to the staging database only
-        run: npx --yes firebase-tools@${{ env.FIREBASE_TOOLS_VERSION }} deploy --only firestore:staging --project "$PROJECT" --non-interactive
+      - name: Deploy Firestore rules and indexes to the (default) database only
+        run: npx --yes firebase-tools@${{ env.FIREBASE_TOOLS_VERSION }} deploy --config firebase/firebase.json --only firestore --project "$PROJECT" --non-interactive
 
   web:
     needs: [build, deploy-api]

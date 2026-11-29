@@ -52,13 +52,11 @@ jobs:
               - 'api/**'
               - 'config/**'
               - 'docs/contracts/public/**'
-              - 'firestore.rules'
-              - 'firebase.json'
-              - 'firestore-rules-test/**'
+              - 'firebase/**'
             web:
               - *ci_shared
               - 'web/**'
-              - 'api/firebase.json'
+              - 'firebase/firebase.json'
               - 'api/openapi.json'
               - 'engine/src/onolys_engine/evaluations/miti/schemas/report.schema.json'
               - 'engine/src/onolys_engine/evaluations/miti/fixtures/evaluation/**'
@@ -182,7 +180,7 @@ jobs:
       - name: pytest with Firestore and Auth emulators (coverage data)
         run: |
           mkdir -p cov-data
-          firebase emulators:exec --config api/firebase.json --only firestore,auth --project demo-onolys \
+          firebase emulators:exec --config firebase/firebase.json --only firestore,auth --project demo-onolys \
             'uv run --no-sync --package onolys-api pytest api -m "firestore and not live and not nightly" -n 2 --dist worksteal --durations=25 --cov=api/src --cov-report='
       - uses: actions/upload-artifact@v4
         with:
@@ -237,9 +235,9 @@ jobs:
       - uses: ./.github/actions/setup-emulators
       - name: Firestore rules tests (emulator)
         run: |
-          npm ci --prefix firestore-rules-test
-          firebase emulators:exec --config firebase.json --only firestore --project demo-onolys \
-            'npm test --prefix firestore-rules-test'
+          npm ci --prefix firebase/rules-test
+          firebase emulators:exec --config firebase/firebase.json --only firestore --project demo-onolys \
+            'npm test --prefix firebase/rules-test'
 
   api-image:
     needs: changes

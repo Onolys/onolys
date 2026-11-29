@@ -1,6 +1,6 @@
-// Firestore rules tests (PRD 06-infra R5, D11, D17). Run via the emulator:
-//   firebase emulators:exec --config firebase.json --only firestore --project demo-onolys \
-//     'npm test --prefix firestore-rules-test'
+// Firestore rules tests. Run from the repo root via the emulator:
+//   firebase emulators:exec --config firebase/firebase.json --only firestore --project demo-onolys \
+//     'npm test --prefix firebase/rules-test'
 import { readFileSync } from "node:fs";
 import { after, before, beforeEach, describe, it } from "node:test";
 import {
@@ -20,7 +20,7 @@ import {
 } from "firebase/firestore";
 
 const RULES = readFileSync(new URL("../firestore.rules", import.meta.url), "utf8");
-const [HOST, PORT] = (process.env.FIRESTORE_EMULATOR_HOST ?? "127.0.0.1:8081").split(":");
+const [HOST, PORT] = (process.env.FIRESTORE_EMULATOR_HOST ?? "127.0.0.1:8080").split(":");
 const SID = "sess-1";
 
 let env;

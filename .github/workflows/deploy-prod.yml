@@ -266,7 +266,7 @@ jobs:
         with:
           node-version: 22
       - name: Deploy Firestore rules and indexes to the (default) database only
-        run: npx --yes firebase-tools@${{ env.FIREBASE_TOOLS_VERSION }} deploy --only 'firestore:(default)' --project "$PROJECT" --non-interactive
+        run: npx --yes firebase-tools@${{ env.FIREBASE_TOOLS_VERSION }} deploy --config firebase/firebase.json --only firestore --project "$PROJECT" --non-interactive
 
   web:
     needs: resolve

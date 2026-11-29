@@ -1,5 +1,5 @@
 {
-  "name": "onolys-firestore-rules-test",
+  "name": "onolys-firebase-rules-test",
   "private": true,
   "type": "module",
   "scripts": {

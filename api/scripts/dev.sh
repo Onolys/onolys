@@ -10,7 +10,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 PORT="${PORT:-8000}"
-FIREBASE_CONFIG="${FIREBASE_CONFIG:-$ROOT/api/firebase.json}"
+FIREBASE_CONFIG="${FIREBASE_CONFIG:-$ROOT/firebase/firebase.json}"
 MODE=serve
 
 for arg in "$@"; do
