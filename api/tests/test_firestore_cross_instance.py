@@ -197,7 +197,7 @@ def test_concurrent_put_idempotency_same_key_one_wins_and_never_raises(repos):
 
     uid, key = f"u-{uuid.uuid4().hex[:10]}", "race-key"
     doc = IdempotencyDoc(body_hash="h", response={}, created_at=datetime.now(UTC))
-    n = 16
+    n = len(repos)  # One writer per independent client, racing on the same document.
     barrier = threading.Barrier(n)
 
     def put(i):

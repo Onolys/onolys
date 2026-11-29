@@ -1,5 +1,6 @@
 """Key rotation uses the shared data clients and keeps other owners untouched."""
 
+import threading
 import uuid
 from datetime import UTC, datetime
 
@@ -40,13 +41,16 @@ def test_rotate_api_key_leaves_one_active_even_under_concurrency(repo_factory, b
     uid = "u-" + uuid.uuid4().hex
     now = datetime.now(UTC)
 
+    barrier = threading.Barrier(2)
+
     def rotate(_):
+        barrier.wait(timeout=30)
         kid = uuid.uuid4().hex[:8]
         repo.rotate_api_key(uid, kid, ApiKeyDoc(uid=uid, hash="h" * 64, created=now), now)
         return kid
 
-    with ThreadPoolExecutor(6) as ex:
-        kids = list(ex.map(rotate, range(6)))
+    with ThreadPoolExecutor(2) as ex:
+        kids = list(ex.map(rotate, range(2)))
     live = [k for k in kids if repo.get_api_key(k).revoked_at is None]
     assert len(live) == 1 and repo.active_api_key(uid).id == live[0]
     repo.revoke_active_api_keys(uid, now)

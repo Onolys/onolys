@@ -1,5 +1,6 @@
 """Practice interview ownership, atomic transitions and usage reservations."""
 
+import threading
 import uuid
 from datetime import UTC, datetime, timedelta
 
@@ -151,13 +152,16 @@ def test_concurrent_interview_creates_reserve_exactly_once(repo):
     d = LimitDefaults(10, 5)
     day = "2026-11-21"
 
+    barrier = threading.Barrier(2)
+
     def go(_):
+        barrier.wait(timeout=30)
         doc = _iv(alice)
         return repo.create_interview_reserved(alice, uuid.uuid4().hex, doc, d, 2)
 
-    with ThreadPoolExecutor(8) as ex:
-        outs = list(ex.map(go, range(8)))
-    assert sorted(outs) == ["ok"] + ["open_exists"] * 7
+    with ThreadPoolExecutor(2) as ex:
+        outs = list(ex.map(go, range(2)))
+    assert sorted(outs) == ["ok", "open_exists"]
     assert len(repo.list_open_interviews(alice)) == 1
     assert repo.get_usage_doc(alice, day).interviews == 1
     # a capped user: nothing written

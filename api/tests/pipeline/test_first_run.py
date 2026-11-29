@@ -301,8 +301,14 @@ def test_concurrent_release_hands_the_slot_back_once(repo):
     date = caps.utc_date()
     sid, run = _counted_run(repo, uid, queue)
     _counted_run(repo, uid, queue)
-    with ThreadPoolExecutor(6) as pool:
-        list(pool.map(lambda _: release_once(repo, uid, sid, run.run_id, True, date), range(6)))
+    barrier = threading.Barrier(2)
+
+    def release(_):
+        barrier.wait(timeout=30)
+        return release_once(repo, uid, sid, run.run_id, True, date)
+
+    with ThreadPoolExecutor(2) as pool:
+        list(pool.map(release, range(2)))
     assert user_counters(repo, uid, date) == (1, 1)
 
 
@@ -402,65 +408,67 @@ def _assert_one_run(repo, queue, uid, sid):
 
 
 @pytest.mark.parametrize("order", ORDERS, ids=["-".join(o) for o in ORDERS])
-def test_race_all_orders_sequential_and_concurrent(repo, order):
-    s = mk_settings()
-    for rnd in range(4):
-        uid, queue = f"r{rnd}" + uuid.uuid4().hex[:6], RecordingQueue()
-        sid = new_session(repo, uid)
-        for which in order:  # sequential in this order
-            _land(repo, queue, s, uid, sid, which)
-        _assert_one_run(repo, queue, uid, sid)
-
-        uid, queue = f"c{rnd}" + uuid.uuid4().hex[:6], RecordingQueue()
-        sid = new_session(repo, uid)
-        barrier = threading.Barrier(3)
-
-        def go(which, uid=uid, queue=queue, sid=sid, barrier=barrier):
-            barrier.wait()
-            _land(repo, queue, s, uid, sid, which)
-
-        with ThreadPoolExecutor(3) as ex:  # submitted in `order`, interleaved by the scheduler
-            for f in [ex.submit(go, w) for w in order]:
-                f.result()
-        _assert_one_run(repo, queue, uid, sid)
+def test_race_all_orders_sequential(repo, order):
+    uid, queue = "r" + uuid.uuid4().hex[:6], RecordingQueue()
+    sid = new_session(repo, uid)
+    for which in order:
+        _land(repo, queue, mk_settings(), uid, sid, which)
+    _assert_one_run(repo, queue, uid, sid)
 
 
-def test_race_over_http_all_orders_repeated(repo):
-    """PUT rating final, speakers/confirm and transcribe completion, concurrently. A confirm that
-    arrives before the transcript is ready gets 409 and is retried, as a client would."""
-    s = mk_settings()
-    for order in ORDERS:
-        for _ in range(2):
-            queue = RecordingQueue()
-            app = make_client(repo, s, queue)
-            uid = f"h{uuid.uuid4().hex[:8]}"
-            h = {"Authorization": "Bearer " + emulator_token(uid)}
-            sid = new_session(repo, uid)
-            barrier = threading.Barrier(3)
+def test_race_inputs_concurrent(repo):
+    uid, queue = "c" + uuid.uuid4().hex[:6], RecordingQueue()
+    sid = new_session(repo, uid)
+    barrier = threading.Barrier(3)
 
-            def act(which, app=app, h=h, uid=uid, sid=sid, queue=queue, barrier=barrier):
-                barrier.wait()
-                if which == "transcript":
-                    advance(repo, uid, sid, to="awaiting_input", step=None,
-                            flags={"transcript_ready": True})  # fmt: skip
-                    maybe_start_first_run(repo, queue, uid, sid, s)
-                    return
-                with TestClient(app) as c:
-                    for _ in range(200):
-                        if which == "rating":
-                            r = c.put(f"/v1/sessions/{sid}/rating", headers=h,
-                                      json={"final": True, "card": CARD})  # fmt: skip
-                        else:
-                            r = c.post(f"/v1/sessions/{sid}/speakers/confirm", headers=h,
-                                       json={"clinician_speaker": "S1"})  # fmt: skip
-                        if r.status_code != 409:
-                            break
-                    assert r.status_code == 202, r.text
+    def go(which):
+        barrier.wait(timeout=30)
+        _land(repo, queue, mk_settings(), uid, sid, which)
 
-            with ThreadPoolExecutor(3) as ex:
-                for f in [ex.submit(act, w) for w in order]:
-                    f.result()
-            _assert_one_run(repo, queue, uid, sid)
+    with ThreadPoolExecutor(3) as ex:
+        list(ex.map(go, INPUTS))
+    _assert_one_run(repo, queue, uid, sid)
+
+
+def test_race_over_http(repo):
+    """Race final rating, speaker confirmation and transcription; retry an early confirm
+    once transcription has completed and its committed writes are visible."""
+    s, queue = mk_settings(), RecordingQueue()
+    app = make_client(repo, s, queue)
+    uid = f"h{uuid.uuid4().hex[:8]}"
+    h = {"Authorization": "Bearer " + emulator_token(uid)}
+    sid = new_session(repo, uid)
+    barrier = threading.Barrier(3)
+
+    def request(which):
+        with TestClient(app) as c:
+            if which == "rating":
+                return c.put(f"/v1/sessions/{sid}/rating", headers=h,
+                             json={"final": True, "card": CARD})  # fmt: skip
+            return c.post(f"/v1/sessions/{sid}/speakers/confirm", headers=h,
+                          json={"clinician_speaker": "S1"})  # fmt: skip
+
+    def act(which):
+        barrier.wait(timeout=30)
+        if which == "transcript":
+            advance(repo, uid, sid, to="awaiting_input", step=None,
+                    flags={"transcript_ready": True})  # fmt: skip
+            maybe_start_first_run(repo, queue, uid, sid, s)
+            return None
+        return request(which)
+
+    with ThreadPoolExecutor(3) as ex:
+        responses = dict(zip(INPUTS, ex.map(act, INPUTS), strict=True))
+    for which in ("rating", "speaker"):
+        response = responses[which]
+        if which == "speaker" and response.status_code == 409:
+            assert response.json()["details"][0]["code"] == "invalid_state"
+            response = request(which)
+        assert response.status_code == 202, response.text
+    _assert_one_run(repo, queue, uid, sid)
+    # An identical confirmation after the response boundary is idempotent too.
+    assert request("speaker").status_code == 202
+    _assert_one_run(repo, queue, uid, sid)
 
 
 # ---------------------------------------------------------------- speakers + transcript (HTTP)

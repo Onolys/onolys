@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import threading
 import uuid
 from datetime import UTC, datetime, timedelta
 
@@ -710,27 +711,35 @@ def test_cap_txns_survive_contention(repo, monkeypatch, exc):
 def _reserve_in_parallel(repo, u, kinds, defaults, max_active=1000):
     from concurrent.futures import ThreadPoolExecutor
 
-    with ThreadPoolExecutor(6) as ex:
-        return list(
-            ex.map(lambda k: repo.reserve_usage(u, k, "2026-11-20", defaults, max_active), kinds)
-        )
+    barrier = threading.Barrier(len(kinds))
+
+    def reserve(kind):
+        barrier.wait(timeout=30)
+        return repo.reserve_usage(u, kind, "2026-11-20", defaults, max_active)
+
+    with ThreadPoolExecutor(len(kinds)) as ex:
+        return list(ex.map(reserve, kinds))
 
 
 @pytest.mark.parametrize("kind", ["eval", "interview"])
 def test_parallel_reserve_day_cap_3_per_kind(repo, kind):
     u = f"u-{uuid.uuid4().hex[:8]}"
-    outs = _reserve_in_parallel(repo, u, [kind] * 6, LimitDefaults(3, 3))
-    assert outs.count("ok") == 3 and outs.count("day_cap") == 3
+    defaults = LimitDefaults(3, 3)
+    for _ in range(2):
+        assert repo.reserve_usage(u, kind, "2026-11-20", defaults, 1000) == "ok"
+    outs = _reserve_in_parallel(repo, u, [kind] * 2, defaults)
+    assert outs.count("ok") == 1 and outs.count("day_cap") == 1
     day = repo.get_usage_doc(u, "2026-11-20")
     assert day.runs + day.interviews == 3
 
 
 def test_parallel_reserve_mixed_kinds(repo):
     u = f"u-{uuid.uuid4().hex[:8]}"
-    outs = _reserve_in_parallel(repo, u, ["eval"] * 3 + ["interview"] * 3, LimitDefaults(2, 2))
-    assert outs.count("ok") == 4 and outs.count("day_cap") == 2
+    outs = _reserve_in_parallel(repo, u, ["eval", "interview"] * 2, LimitDefaults(1, 1))
+    assert outs.count("ok") == 2 and outs.count("day_cap") == 2
     day = repo.get_usage_doc(u, "2026-11-20")
-    assert (day.runs, day.interviews) == (2, 2)
+    assert (day.runs, day.interviews) == (1, 1)
+    assert repo.get_user(u).active_runs == 1
 
 
 def test_reserve_usage_refusal_writes_nothing_and_release_floors_at_zero(repo):

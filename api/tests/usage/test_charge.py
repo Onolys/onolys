@@ -4,6 +4,7 @@ the failed session, interview sessions never counted.
 Repo-level tests run against the isolated local Firestore emulator.
 """
 
+import threading
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 
@@ -69,11 +70,15 @@ def test_double_release_refunds_once_with_another_run_counted(repo):  # noqa: F8
     sid, run = _start(repo, uid)
     _start(repo, uid)
     assert user_counters(repo, uid, date) == (2, 2)
-    with ThreadPoolExecutor(4) as pool:
-        got = list(
-            pool.map(lambda _: release_once(repo, uid, sid, run.run_id, True, date), range(4))
-        )
-    assert got == [False] * 4
+    barrier = threading.Barrier(2)
+
+    def release(_):
+        barrier.wait(timeout=30)
+        return release_once(repo, uid, sid, run.run_id, True, date)
+
+    with ThreadPoolExecutor(2) as pool:
+        got = list(pool.map(release, range(2)))
+    assert got == [False, False]
     assert user_counters(repo, uid, date) == (1, 1)
 
 

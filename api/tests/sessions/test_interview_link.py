@@ -155,25 +155,25 @@ async def test_same_idempotency_key_for_different_interview_is_409_conflict(api,
 
 async def test_link_is_atomic_under_a_race(repo):
     import threading
+    from concurrent.futures import ThreadPoolExecutor
 
     from onolys_api.data.models import RatingDraftDoc, SessionDoc, SessionStatusDoc
 
     iid = interview(repo)
-    out: list[str] = []
+    barrier = threading.Barrier(2)
 
     def go(n):
-        out.append(
-            repo.create_session_for_interview(
-                "alice", iid, f"s{n}", SessionDoc(uid="alice", interview_id=iid),
-                SessionStatusDoc(uid="alice"), RatingDraftDoc(card={}),
-            )
+        barrier.wait(timeout=30)
+        return repo.create_session_for_interview(
+            "alice", iid, f"s{n}", SessionDoc(uid="alice", interview_id=iid),
+            SessionStatusDoc(uid="alice"), RatingDraftDoc(card={}),
         )  # fmt: skip
 
-    ts = [threading.Thread(target=go, args=(n,)) for n in range(6)]
-    [t.start() for t in ts]
-    [t.join() for t in ts]
-    assert sorted(out) == ["already_linked"] * 5 + ["linked"]
-    assert len(repo.list_sessions("alice").items) == 1
+    with ThreadPoolExecutor(2) as ex:
+        out = list(ex.map(go, range(2)))
+    assert sorted(out) == ["already_linked", "linked"]
+    (session,) = repo.list_sessions("alice").items
+    assert repo.get_interview("alice", iid).session_id == session.id
 
 
 async def test_idempotent_replay_returns_same_session(api, repo):

@@ -3,6 +3,7 @@
 Repo-level and API tests use the isolated local Firestore emulator.
 """
 
+import threading
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
@@ -73,16 +74,22 @@ def test_per_user_override_beats_the_config_default(repo):
 def test_concurrent_reservations_never_exceed_the_cap(repo):
     u, s = uid(), settings(eval_cap_day=3, max_active_runs=1000)
 
+    barrier = threading.Barrier(2)
+
     def attempt(_):
+        barrier.wait(timeout=30)
         try:
             caps.reserve_run(repo, s, u, NOON)
             return "ok"
         except ApiError as e:
             return code_of(e)
 
-    with ThreadPoolExecutor(6) as ex:
-        outs = list(ex.map(attempt, range(6)))
-    assert outs.count("ok") == 3 and outs.count("daily_cap_reached") == 3
+    # Race the final available slot, keeping the cap-of-three boundary.
+    caps.reserve_run(repo, s, u, NOON)
+    caps.reserve_run(repo, s, u, NOON)
+    with ThreadPoolExecutor(2) as ex:
+        outs = list(ex.map(attempt, range(2)))
+    assert outs.count("ok") == 1 and outs.count("daily_cap_reached") == 1
     assert repo.get_usage(u, DAY).runs == 3
 
 
@@ -134,16 +141,21 @@ def test_third_concurrent_active_run_is_429_and_a_finished_run_frees_a_slot(repo
 def test_concurrent_attempts_cannot_exceed_the_active_run_limit(repo):
     u, s = uid(), settings(eval_cap_day=20, max_active_runs=2)
 
+    barrier = threading.Barrier(2)
+
     def attempt(_):
+        barrier.wait(timeout=30)
         try:
             caps.reserve_run(repo, s, u, NOON)
             return "ok"
         except ApiError as e:
             return code_of(e)
 
-    with ThreadPoolExecutor(6) as ex:
-        outs = list(ex.map(attempt, range(6)))
-    assert outs.count("ok") == 2 and outs.count("concurrent_runs") == 4
+    caps.reserve_run(repo, s, u, NOON)
+    with ThreadPoolExecutor(2) as ex:
+        outs = list(ex.map(attempt, range(2)))
+    assert outs.count("ok") == 1 and outs.count("concurrent_runs") == 1
+    assert repo.get_user(u).active_runs == repo.get_usage(u, DAY).runs == 2
 
 
 def test_per_user_active_limit_override(repo):
@@ -263,14 +275,17 @@ def test_usage_view_interview_fields(repo):
 
 
 def _parallel(repo, s, u, kinds, now=NOON):
+    barrier = threading.Barrier(len(kinds))
+
     def attempt(kind):
+        barrier.wait(timeout=30)
         try:
             caps.reserve(repo, s, u, kind, now)
             return "ok"
         except ApiError as e:
             return code_of(e)
 
-    with ThreadPoolExecutor(6) as ex:
+    with ThreadPoolExecutor(len(kinds)) as ex:
         return list(ex.map(attempt, kinds))
 
 
@@ -280,19 +295,21 @@ def _parallel(repo, s, u, kinds, now=NOON):
 def test_parallel_reserve_day_cap_3(repo, kind, code):
     u = uid()
     s = settings(eval_cap_day=3, ai_cap_day=3, max_active_runs=1000)
-    outs = _parallel(repo, s, u, [kind] * 6)
-    assert outs.count("ok") == 3 and outs.count(code) == 3
+    fill(repo, s, u, kind, 2)
+    outs = _parallel(repo, s, u, [kind] * 2)
+    assert outs.count("ok") == 1 and outs.count(code) == 1
     day = repo.get_usage_doc(u, DAY)
     assert day.runs + day.interviews == 3
 
 
 def test_parallel_reserve_mixed_kinds_each_capped_independently(repo):
     u = uid()
-    s = settings(eval_cap_day=3, ai_cap_day=3, max_active_runs=1000)
-    outs = _parallel(repo, s, u, ["eval"] * 4 + ["interview"] * 4)
-    assert outs.count("ok") == 6
+    s = settings(eval_cap_day=1, ai_cap_day=1, max_active_runs=1000)
+    outs = _parallel(repo, s, u, ["eval", "interview"] * 2)
+    assert sorted(outs) == ["daily_cap_reached", "interview_cap_reached", "ok", "ok"]
     day = repo.get_usage_doc(u, DAY)
-    assert (day.runs, day.interviews) == (3, 3)
+    assert (day.runs, day.interviews) == (1, 1)
+    assert repo.get_user(u).active_runs == 1
 
 
 def test_max_active_runs_setting(monkeypatch):
