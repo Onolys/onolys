@@ -14,6 +14,7 @@ from helpers.logging import Capture
 from onolys_engine import ConfigError, InputError
 
 from onolys_api.config import Settings
+from onolys_api.constants import LOCAL_CONFIG_DIR
 from onolys_api.factory import Adapters, build_adapters
 from onolys_api.voice import (
     AudioOut,
@@ -52,10 +53,10 @@ def params(**kw) -> VoiceParams:
 # ---- config -------------------------------------------------------------------------------
 
 
-def test_packaged_default_and_location_precedence(tmp_path, monkeypatch):
+def test_staging_default_and_location_precedence(tmp_path, monkeypatch):
     monkeypatch.delenv("ROUTES_FILE", raising=False)
     monkeypatch.delenv("VOICE_PROVIDERS_FILE", raising=False)
-    assert locate_config_file().name == "voice_providers.default.yaml"
+    assert locate_config_file() == LOCAL_CONFIG_DIR / "voice_providers.yaml"
     cfg = load_voice_config()
     assert cfg["default"] == "gemini_live" and len(cfg["voices"]) == 30
     (tmp_path / "routes.yaml").write_text("{}")
@@ -391,7 +392,7 @@ async def test_system_prompt_never_logged():
 def test_provider_name_only_in_adapter_and_config():
     root = REPO / "api" / "src" / "onolys_api" / "voice"
     assert root.is_dir(), root
-    allowed = {"providers.py", "gemini_live_vertex.py", "voice_providers.default.yaml"}
+    allowed = {"providers.py", "gemini_live_vertex.py"}
     for f in root.rglob("*"):
         if f.suffix not in (".py", ".yaml") or "__pycache__" in f.parts or f.name in allowed:
             continue

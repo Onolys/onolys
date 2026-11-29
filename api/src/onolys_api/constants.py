@@ -15,8 +15,10 @@ APP_HOSTS = frozenset({
 })
 
 
-# Package-relative defaults also work in the installed API wheel and Docker image.
-CONFIG_ROOT = Path(__file__).resolve().parent
+# Provider maps (stt_providers.yaml, voice_providers.yaml) live next to the env's routes file
+# (infra/<env>/); the image copies them to config/<env>/. Without ROUTES_FILE (local dev and tests
+# run from a checkout) the staging files are used.
+LOCAL_CONFIG_DIR = Path(__file__).resolve().parents[3] / "infra" / "staging"
 
 # User-visible retries of a transient failure; not environment-configurable.
 MAX_SESSION_RETRIES = 3
@@ -173,7 +175,6 @@ STT_MIN_SECOND_SPEAKER_SHARE = 0.10
 STT_POLL_INTERVAL_S = 15.0
 STT_TIME_LIMIT_S = 20 * 60.0
 STT_FILE_NAME = "stt_providers.yaml"
-STT_DEFAULT_RESOURCE = "stt_providers.default.yaml"
 
 # Session transitions, status fields and processing progress.
 _NOT_DELETING = (
@@ -338,7 +339,6 @@ RATING_MAX_ISSUES = 20
 
 # Voice provider configuration resources.
 VOICE_FILE_NAME = "voice_providers.yaml"
-VOICE_DEFAULT_RESOURCE = "voice_providers.default.yaml"
 
 # Practice interview settlement and delayed sweep margin.
 INTERVIEW_CREATED, INTERVIEW_LIVE, INTERVIEW_ABANDONED = "created", "live", "abandoned"

@@ -13,8 +13,8 @@ from pathlib import Path
 import yaml
 from onolys_engine import ConfigError, InputError, Transcript, fixture_transcript
 
-from onolys_api.constants import CONFIG_ROOT, MITI_EVALUATION
-from onolys_api.constants import STT_DEFAULT_RESOURCE as DEFAULT_RESOURCE
+from onolys_api.config import provider_config_path
+from onolys_api.constants import MITI_EVALUATION
 from onolys_api.constants import STT_FILE_NAME as STT_FILE_NAME
 from onolys_api.constants import STT_FIXTURE_VERSION as FIXTURE_ADAPTER_VERSION
 from onolys_api.constants import STUB_FAIL_CODE as FAIL_CODE
@@ -45,10 +45,10 @@ from onolys_api.transcription.google_chirp import (
 )
 
 __all__ = [
-    "AudioRef", "DEFAULT_REGISTRY", "DEFAULT_RESOURCE", "FixtureStt",
+    "AudioRef", "DEFAULT_REGISTRY", "FixtureStt",
     "GoogleBackend", "GoogleChirp3", "RealStt", "STT_FILE_NAME", "STUB_HINT_KEY",
     "SttProviderError", "build_batch_request", "extract_words", "load_stt_config",
-    "locate_config_file", "location_endpoint", "resolve_location", "select_stt",
+    "location_endpoint", "resolve_location", "select_stt",
     "stub_hint", "transcribe", "uri_hash", "words_to_turns",
 ]
 
@@ -133,23 +133,10 @@ class FixtureStt(SttAdapter):
         return [w.model_copy() for w in words], run
 
 
-def locate_config_file(
-    name: str, default_resource: str, package: str, *, routes_file: str | Path | None = None
-) -> Path:
-    """Find provider config next to the supplied routes file, else use the packaged default."""
-    if routes_file:
-        candidate = Path(routes_file).parent / name
-        if candidate.is_file():
-            return candidate
-    return CONFIG_ROOT.joinpath(*package.split(".")[1:], default_resource)
-
-
 def load_stt_config(
     path: Path | None = None, *, routes_file: str | Path | None = None
 ) -> dict:
-    source = path or locate_config_file(
-        STT_FILE_NAME, DEFAULT_RESOURCE, "onolys_api.transcription", routes_file=routes_file
-    )
+    source = path or provider_config_path(STT_FILE_NAME, routes_file)
     data = yaml.safe_load(source.read_text(encoding="utf-8")) or {}
     if not isinstance(data.get("providers"), dict) or not data["providers"]:
         raise InputError("stt providers file has no `providers`")

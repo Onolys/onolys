@@ -5,12 +5,12 @@ import pytest
 from jsonschema import Draft202012Validator
 from onolys_engine import InputError
 
+from onolys_api.config import provider_config_path
+from onolys_api.constants import LOCAL_CONFIG_DIR
 from onolys_api.transcription import AudioRef, SttParams, Word
 from onolys_api.transcription.providers import (
-    DEFAULT_RESOURCE,
     STT_FILE_NAME,
     FixtureStt,
-    locate_config_file,
     select_stt,
     transcribe,
     uri_hash,
@@ -117,18 +117,15 @@ def test_select_unknown_key():
         select_stt("zzz", None, config=CFG)
 
 
-def test_packaged_default_and_routes_file_dir(tmp_path):
-    packaged = locate_config_file(STT_FILE_NAME, DEFAULT_RESOURCE, "onolys_api.transcription")
-    assert packaged.name == "stt_providers.default.yaml"
+def test_staging_default_and_routes_file_dir(tmp_path):
+    assert provider_config_path(STT_FILE_NAME) == LOCAL_CONFIG_DIR / "stt_providers.yaml"
     assert select_stt(None, "en-US").provider == "google"
     (tmp_path / "routes.yaml").write_text("{}")
     (tmp_path / "stt_providers.yaml").write_text(
         "providers: {x: {provider: px, model: mx}}\ndefault: x\n"
     )
     routes_file = tmp_path / "routes.yaml"
-    assert locate_config_file(
-        STT_FILE_NAME, DEFAULT_RESOURCE, "onolys_api.transcription", routes_file=routes_file
-    ) == tmp_path / "stt_providers.yaml"
+    assert provider_config_path(STT_FILE_NAME, routes_file) == tmp_path / "stt_providers.yaml"
     assert select_stt(None, None, routes_file=routes_file).provider == "px"
 
 

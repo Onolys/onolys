@@ -17,8 +17,8 @@ from typing import Any
 import yaml
 from onolys_engine import ConfigError, InputError
 
-from onolys_api.config import Settings
-from onolys_api.constants import CONFIG_ROOT, VOICE_DEFAULT_RESOURCE, VOICE_FILE_NAME
+from onolys_api.config import Settings, provider_config_path
+from onolys_api.constants import VOICE_FILE_NAME
 from onolys_api.voice import (
     OUTPUT_SAMPLE_RATE,
     AudioOut,
@@ -34,20 +34,11 @@ from onolys_api.voice import (
 from onolys_api.voice.gemini_live_vertex import GeminiLiveVertex
 
 
-def locate_config_file(
-    name: str = VOICE_FILE_NAME,
-    default_resource: str = VOICE_DEFAULT_RESOURCE,
-    package: str = "onolys_api.voice",
-) -> Path:
+def locate_config_file(name: str = VOICE_FILE_NAME) -> Path:
     explicit = os.environ.get("VOICE_PROVIDERS_FILE")
     if explicit:
         return Path(explicit)
-    routes = os.environ.get("ROUTES_FILE")
-    if routes:
-        candidate = Path(routes).parent / name
-        if candidate.is_file():
-            return candidate
-    return CONFIG_ROOT.joinpath(*package.split(".")[1:], default_resource)
+    return provider_config_path(name, os.environ.get("ROUTES_FILE"))
 
 
 def validate_voice_config(data: dict) -> dict:

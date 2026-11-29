@@ -1,6 +1,7 @@
 """Typed settings for the env-var interface (see ../.env.example)."""
 
 import os
+from pathlib import Path
 from typing import Annotated
 from urllib.parse import urlsplit
 
@@ -12,10 +13,20 @@ from onolys_api.constants import (
     ADAPTER_KINDS,
     APP_HOSTS,
     ENVS,
+    LOCAL_CONFIG_DIR,
     LOCAL_ENVS,
     MITI_EVALUATION,
     SERVICE_MODES,
 )
+
+
+def provider_config_path(name: str, routes_file: str | Path | None = None) -> Path:
+    """The provider map `name` beside the routes file, else the local checkout's staging copy."""
+    base = Path(routes_file).parent if routes_file else LOCAL_CONFIG_DIR
+    path = base / name
+    if not path.is_file():
+        raise ConfigError(f"{name} not found at {path}; set ROUTES_FILE to the env's routes file")
+    return path
 
 
 def _validate_app_base_url(value: str, env: str) -> None:
