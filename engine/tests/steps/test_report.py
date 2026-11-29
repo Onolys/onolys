@@ -133,7 +133,8 @@ def test_span_reaches_the_header():
 def test_method_comes_from_report_yaml_and_is_not_an_official_coding():
     m = doc()["method"]
     assert m["statement"] == CFG.method.statement
-    assert m["not_official_miti_coding"] is True
+    assert set(m) == {"statement", "limits"}
+    assert "Compare this reading with your own judgment." in CFG.method.limits
     assert m["limits"][:-1] == CFG.method.limits and m["limits"][-1] == METHOD_LIMIT
     assert not CFG.tone.lint(m["limits"][-1])
 

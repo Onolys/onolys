@@ -1126,15 +1126,14 @@
    }
   ],
   "method": {
-   "citation": "Moyers, T. B., Manuel, J. K., & Ernst, D. (2014). Motivational Interviewing Treatment Integrity Coding Manual 4.2.1.",
    "limits": [
     "Onolys reads the transcript only; tone of voice, pauses and body language are not available to it.",
     "Speaker labels and timestamps come from automatic transcription and can contain errors.",
     "A difference between two readings is a prompt to look at the session again, not a verdict on either one.",
     "Behaviour counts depend on where each utterance is split, so small differences are expected.",
+    "Compare this reading with your own judgment.",
     "This is Onolys's reading of the session, not an official coding."
    ],
-   "not_official_miti_coding": true,
    "statement": "Onolys reads the recording against the MITI 4.2.1 coding manual. It codes each clinician utterance, rates the four global items, and shows the lines of the session each reading is based on."
   },
   "reasons_audit": {

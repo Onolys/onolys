@@ -25,7 +25,6 @@ class SectionCfg:
 class MethodCfg:
     statement: str
     limits: list[str]
-    citation: str
 
 
 @dataclass(frozen=True)
@@ -44,7 +43,7 @@ class ReportConfig:
 
     def static_strings(self) -> list[str]:
         """Every human-readable string the pack puts in the report (for the tone lint)."""
-        return [self.headline, self.method.statement, *self.method.limits, self.method.citation,
+        return [self.headline, self.method.statement, *self.method.limits,
                 *(s.label for s in self.sections)]
 
 
@@ -69,7 +68,7 @@ def parse_report_config(data: Any) -> ReportConfig:
     if not (isinstance(limits, list) and limits
             and all(isinstance(x, str) and x.strip() for x in limits)):
         raise ReportConfigError("report.yaml: method.limits must be a non-empty list of strings")
-    method = MethodCfg(_str(m, "statement", "method."), limits, _str(m, "citation", "method."))
+    method = MethodCfg(_str(m, "statement", "method."), limits)
     raw = data.get("sections")
     if not isinstance(raw, list) or not raw:
         raise ReportConfigError("report.yaml: sections must be a non-empty list")

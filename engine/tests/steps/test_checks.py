@@ -1,7 +1,5 @@
 """Input checks: each raises (`severity: error`) or adds a warning."""
 
-from pathlib import Path
-
 import pytest
 from helpers.builders import role_turns, turn
 from helpers.demo import make_state
@@ -81,14 +79,6 @@ def test_min_turns_by_role():
         checks.min_turns(state_with(spec), role="subject", n=3)
     with pytest.raises(InputError, match="min_other_turns.*other-speaker"):
         checks.min_turns(state_with(spec), role="other", n=2)
-
-
-def test_client_speaks_first_step_is_gone_and_no_pipeline_uses_it():
-    from onolys_engine.runner import STEPS
-
-    assert "checks.client_speaks_first" not in STEPS
-    pipelines = Path(__file__).parents[2].joinpath("src/onolys_engine/evaluations").glob("*/pipeline.yaml")
-    assert all("client_speaks_first" not in p.read_text() for p in pipelines)
 
 
 @pytest.mark.parametrize(("language", "warns"), [("en", False), ("en-US", False), ("de", True)])

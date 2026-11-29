@@ -191,8 +191,6 @@ class ReasonsAudit(ReportModel):
 class Method(ReportModel):
     statement: str
     limits: list[str]
-    not_official_miti_coding: Literal[True]
-    citation: str
 
 
 class Aggregates(ReportModel):

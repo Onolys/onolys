@@ -81,7 +81,7 @@ MUTATIONS = {
     "bad_status": lambda d: d["reasons_audit"].update(status="maybe"),
     "bad_diff_status": lambda d: d["scorecard"][0]["diff"].update(status="close"),
     "bad_kind": lambda d: d["scorecard"][0].update(kind="other"),
-    "not_official_false": lambda d: d["method"].update(not_official_miti_coding=False),
+    "method_extra_key": lambda d: d["method"].update(extra="x"),
     "negative_offset": lambda d: d["tips"][0]["quote"].update(start=-1),
     "bad_rank": lambda d: d["tips"][0].update(rank=0),
     "bad_warning_code": lambda d: d["warnings"].append({"code": "Not A Code"}),
@@ -143,7 +143,7 @@ def _turn_texts(transcript):
 
 
 def _lines(doc):
-    """Every {turn_id,start,end,quote|text} citation in a report."""
+    """Every {turn_id,start,end,quote|text} line reference in a report."""
     out = []
     for g in doc["globals"]:
         out += g["onolys"]["evidence"] + g["explanation"]["onolys_lines"]
