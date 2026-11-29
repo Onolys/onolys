@@ -32,14 +32,6 @@ resource "google_firebase_hosting_site" "this" {
   depends_on = [google_project_service.api, google_firebase_project.this]
 }
 
-# Forget only the retired shared shell, preserving live revisions until cleanup.
-removed {
-  from = google_secret_manager_secret.provider
-  lifecycle {
-    destroy = false
-  }
-}
-
 module "environment" {
   source = "./modules/environment"
 

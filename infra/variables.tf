@@ -153,11 +153,6 @@ variable "alert_email" {
   default = "tejitpabari99@gmail.com"
 }
 
-variable "app_staging_site_id" {
-  type    = string
-  default = "onolys-app-staging"
-}
-
 variable "artifact_registry_reader_members" {
   type    = set(string)
   default = []

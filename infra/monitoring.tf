@@ -11,13 +11,3 @@ resource "google_monitoring_notification_channel" "owner_email" {
 
   depends_on = [google_project_service.api]
 }
-
-# Budget is no longer Terraform-managed: the owner sets limits in the consoles.
-# The existing budget is forgotten from state, not destroyed, so its alerts keep working.
-removed {
-  from = google_billing_budget.monthly
-
-  lifecycle {
-    destroy = false
-  }
-}
