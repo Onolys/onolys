@@ -19,7 +19,7 @@ Source of truth: [PRD.md](PRD.md). Two repos, in order: onolys engine first (Tas
 | 9 | Engine: combos row, `miti-jev` pipeline, end-to-end test, regression guard | 7, 8 | todo |
 | 10 | Engine: version bump, CHANGELOG, relock, staging smoke | 9, 01 merged | todo |
 | 11 | After merge: tag the engine version | 10 | todo |
-| 12 | Eval: constants, report list entry, models.yaml copy, prices, secret map | 11 | todo |
+| 12 | Eval: constants, report list entry, models.yaml copy, prices, secret map | 11, 05c eval merged | todo |
 | 13 | Eval: run-path kind check and `/options` kind | 12 | todo |
 | 14 | Eval: `NewRun` kind filter and mixed-kind block | 13 | todo |
 | 15 | Eval: pin bump, relock, rule 5 copy | 11, 06b and 05c eval merged | todo |
@@ -33,7 +33,7 @@ Done when: `uv lock --check` clean; the engine LLM tests pass on the new lock; `
 
 ## Task 2 — Engine: model `kind`, `max_concurrency`, `typesafe` entry
 Repo: onolys engine. What it is / what it means: R2, Decisions 6, 7. Models carry a kind so chat stages never meet Jev; concurrency is one per-model gate.
-What changes at a high level: `Model.kind` (`chat|classifier`) required, loader error otherwise; optional `max_concurrency`; `route_for_combo` applies it and adds no `reasoning_effort` for a classifier; `_llm_override` rejects a classifier; `/options` returns `kind`. Add the `typesafe` entry (`jev-1.14.0`, efforts `[none]`, concurrency 25, no caching, no temperature) to `infra/models.yaml` and the engine copy, kept identical.
+What changes at a high level: `Model.kind` (`chat|classifier`) required, loader error otherwise; optional `max_concurrency`; `route_for_combo` applies it and adds no `reasoning_effort` for a classifier; `_llm_override` rejects a classifier; `/options` returns `kind`. Add the `typesafe` entry (`jev-1.14.0`, efforts `[none]`, concurrency 25, no caching, no temperature) to `infra/models.yaml` (the eval copy is Task 12).
 Done when: tests prove missing/invalid `kind` is rejected, `typesafe` loads, the classifier route has `max_concurrency` 25 and no `reasoning_effort`, `LLM_PROVIDER=typesafe` is rejected, `/options` shows `kind`; existing chat routes are unchanged.
 
 ## Task 3 — Engine: `decide` seam, `LiteLLMClient.decide`, `FixtureClient.decide`

@@ -14,7 +14,7 @@ date: 2026-11-29
 ## Blocked on
 | Needs | From SP | What exactly (interface/file/merged state) | Can start before it? (which requirements can be built first) | Blocks at |
 |---|---|---|---|---|
-| Shared `combos` param + one combo picker, tab-from-API reports, `MAX_LANES=4` | 02 (merged to eval main) | `web/src/compare/CompareApp.tsx` shared `combos: string[]`; `reports.py` loader and `GET /reports` routes in `reports_routes.py`; `reports/miti.yaml` | Yes: R1-R7 (run doc, launch expansion, scheduler/delete touch points, `engine_identity()` stub, cancel/delete/re-run, duplicate guard) and runs page R8 are backend/Runs/NewRun only and do not touch 02's files | R9 multi-run compare (renames `reports_routes.py` routes, `CompareUrlState`, `CompareLink`, picker keys to run ids) and regenerating fixtures/snapshots |
+| Shared `combos` param + one combo picker, tab-from-API reports, `MAX_LANES=4` | 02 (merged to eval main) | `web/src/compare/CompareApp.tsx` shared `combos: string[]`; `reports.py` loader and `GET /reports` routes in `reports_routes.py`; `reports/miti.yaml` | Partly: R1-R7 (run doc, launch expansion, scheduler/delete touch points, `engine_identity()` stub, cancel/delete/re-run, duplicate guard) are backend-only and do not touch 02's files (TASKS 1-5 can start early). R8 (Runs page) uses the common `DataTable` that 02 delivers, so it waits on 02 merged | R8 Runs page and R9 multi-run compare (renames `reports_routes.py` routes, `CompareUrlState`, `CompareLink`, picker keys to run ids) and regenerating fixtures/snapshots |
 
 Repo/branch: Onolys/onolys-eval (`feat/per-combo-runs`, off main after SP02) · Depends on: 02 (shared `combos` param, one ComboSelector) · Owns: `backend/.../{eval_group.py,eval_cells.py,eval_view.py,eval_delete.py,read_runs.py,matrix.py,catalog.py}`, `runs/*`, `scheduler/*`, `compare/*`, `reports_routes.py` (route signature only), `repository/firestore.py`, `web/src/{Runs,NewRun,api,CancelRunDialog,RunConfigDialog}.tsx`, `web/src/run/*`, `web/src/compare/{compareUrl,compareApi,CompareLink}.ts*`. Does not own: engine-version semantics/changelog (SP04), report YAML/tab content (SP02).
 
@@ -61,7 +61,7 @@ GET /v1/compare/*?runs=a,b -> CompareLoader.load(run_ids)
 ## Decisions
 | # | Decision | Choice | Alternatives | Why |
 |---|---|---|---|---|
-| 1 | Launch record | None; `launch_id` tag + `?launch=` filter | Thin launch doc | Brainstorm: runs independent; a tag gives grouping with no second source of truth |
+| 1 | Launch record | None; `launch_id` tag only | Thin launch doc | Brainstorm: runs independent; a tag gives grouping with no second source of truth |
 | 2 | Run doc | Reuse `eval_runs` doc, singular engine/combo | New collection; list-of-one fields | Scheduler/lease/delete code keeps working; singular fields cannot drift to multi-combo (rule 16) |
 | 3 | Comparability | Equal `session_set_hash` = sha256 of sorted item identities (dataset/upload id, dataset_session_id, transcript sha, gold sha) | Hash of `sid`s; overlap | `sid` also hashes launch-level `change_goal`/`coded_span`/`language` [verified: `eval_sessions.py:ensure_session`, `runs/sources.py`], which would let settings block comparison; owner rule: same item ids = comparable, settings never block (they stay in `dedupe_key`) |
 | 11 | `?launch=` filter | Dropped; `launch_id` stored only | Keep with composite index (`google_firestore_index` launch_id + created_at in eval infra) | Nicety; avoids an index + infra change; add later if wanted |

@@ -61,7 +61,7 @@ Record in each TASKS.md, with run links, from a green main CI run: `api-unit`, `
 
 **R7 Stale text:** revamp `README.md` status line to "Implemented and merged (#86, #88); see TASKS.md per PRD" and `status: implemented`; 09 TASKS frontmatter/summary and rows 10-12 to done with evidence links; 06/08 TASKS hosted-gate rows to done/with links. Docs only; no other doc edits.
 
-**R8 File-length guideline 300 -> 500 (owner decision 2026-11-29; moved here from 06a R13 so it is in force from W1).** In onolys `docs/rules/coding-rules.md` rule 2 (lines 16-17) change "about 300 lines" to "about 500 lines" (still guidance only, no CI gate); make the same edit in `onolys-eval/docs/rules/coding-rules.md` (tiny docs-only eval PR). Docs only, no tests.
+**R8 File-length guideline 300 -> 500 (owner decision 2026-11-29; moved here from 06a R13 so it is in force from W1).** In onolys `docs/rules/coding-rules.md` rule 2 (lines 16-17) change "about 300 lines" to "about 500 lines" and the "Don't: treat 300 as a hard limit" line to "treat 500 as a hard limit" (still guidance only, no CI gate); make the same two edits in `onolys-eval/docs/rules/coding-rules.md` (tiny docs-only eval PR). Docs only, no tests.
 
 ## Architecture
 No new design. Sequence:
@@ -103,4 +103,4 @@ See [owner-actions.md](../owner-actions.md): OA4 (approve `production` deploy-pr
 5. `gh run list --workflow Nightly -L 1` success (or Firefox/WebKit cause recorded as DEFERRED with a link).
 6. 06/08 TASKS hosted-gate rows reference run URLs; revamp README no longer says "Nothing implemented"; 09 TASKS rows 10-12 `done` with frontmatter `status: implemented`.
 7. Scoped acceptance grep (AC1-7 of PRD 09) recorded with its exceptions.
-8. `grep -n "300 lines" docs/rules/coding-rules.md` empty and "500 lines" present in both onolys and onolys-eval copies.
+8. `grep -n "300" docs/rules/coding-rules.md` empty (rule 2, both the "300 lines" and "treat 300 as a hard limit" lines) and "500 lines" / "treat 500 as a hard limit" present in both onolys and onolys-eval copies.

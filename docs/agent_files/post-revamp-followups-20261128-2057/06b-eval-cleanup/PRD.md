@@ -76,7 +76,7 @@ imports:    onolys_engine.MAX_CHANGE_GOAL_CHARS ; onolys_api.data.blobs.BlobStor
 None required (see owner-actions.md; nothing assigned to SP06b). Agent runs `gh variable set/delete` and the Terraform plan/apply.
 
 ## Rollout order (agent, single cut)
-1. `gh variable set` the 8 new names. 2. Merge the code PR (new names only; Terraform `services.tf` sets the new env names). 3. Terraform plan then apply (new names), then let deploy-eval deploy the new image and go green; a revision that fails startup between apply and deploy is acceptable, redeploy. 4. `gh variable delete` the 8 old names. 5. Terraform plan empty.
+1. `gh variable set` the 7 new names. 2. Merge the code PR (new names only; Terraform `services.tf` sets the new env names). 3. Terraform plan then apply (new names), then let deploy-eval deploy the new image and go green; a revision that fails startup between apply and deploy is acceptable, redeploy. 4. `gh variable delete` the 7 old names. 5. Terraform plan empty.
 
 ## Risks / Open Questions
 - [RESOLVED: real `Engine` + `FixtureClient` with schema-valid scripted replies; regenerate any scenario fixture that is not schema-valid instead of relaxing a schema] Seeding fidelity (fixture reports were minimal subsets).

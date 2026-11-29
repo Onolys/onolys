@@ -11,9 +11,9 @@ Source of truth: [PRD.md](PRD.md). Repo Onolys/onolys-eval, branch `chore/eval-c
 | 1 | Rename app settings and operator env (drop `EVAL_`) | none | todo |
 | 2 | Rename in Terraform, workflows, `release_target.py` | 1 | todo |
 | 3 | `git_sha` out of tfvars, `live-tfvars.py`, free `staging` renames | 2 | todo |
-| 4 | Pin bump, `MAX_CHANGE_GOAL_CHARS` import, delete `Bucket` | none | todo |
-| 5 | Seed test data through real `create_run` / tick / `CellWorker` | none | todo |
-| 6 | Docs: `backend-api.md`, user guide, datasets, isolated envs, `AGENTS.md` | 1, 2, 3, 4, 5 | todo |
+| 4 | Pin bump, `MAX_CHANGE_GOAL_CHARS` import, delete `Bucket` | 06a merged | todo |
+| 5 | Seed test data through real `create_run` / tick / `CellWorker` | 03 merged | todo |
+| 6 | Docs: `backend-api.md`, user guide, datasets, isolated envs, `AGENTS.md` | 1, 2, 3, 4, 5, 04 merged | todo |
 | 7 | Single-cut rollout: vars, merge, Terraform, deploy | 2, 3, 4, 5, 6 | todo |
 | 8 | Final acceptance greps and touched-set run | 7 | todo |
 
@@ -49,7 +49,7 @@ Done when: a new test asserts every `app.routes` path appears in `backend-api.md
 
 ## Task 7 — Single-cut rollout: vars, merge, Terraform, deploy
 What it is / what it means: Rollout order, Decision 1. One cut, new names only, no old+new window; a brief failed revision between apply and deploy is accepted. Agent runs every step.
-What changes at a high level: `gh variable set` the 8 new names; merge the code PR (06b merges before 05c's eval PR); Terraform plan, then apply back to back with the deploy-eval run; confirm deploy-eval is green; `gh variable delete` the 8 old names; plan again. Run `live-tfvars.py` before each plan.
+What changes at a high level: `gh variable set` the new names; merge the code PR (06b merges before 05c's eval PR); Terraform plan, then apply back to back with the deploy-eval run; confirm deploy-eval is green; `gh variable delete` the old names; plan again. Run `live-tfvars.py` before each plan.
 Done when: `gh variable list` shows only new names; deploy-eval green on main with a healthy revision; Terraform plan is empty after the deploy with no `GIT_SHA` diff (AC1, AC4 live part).
 
 ## Task 8 — Final acceptance greps and touched-set run

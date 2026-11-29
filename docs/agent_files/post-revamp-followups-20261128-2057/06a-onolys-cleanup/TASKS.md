@@ -14,7 +14,7 @@ Source of truth: [PRD.md](PRD.md). Branch off onolys main after 01 and 00 land. 
 | 4 | Voice: merge `interviews` + `routes` into `service.py` | 3 | todo |
 | 5 | Voice: `relay.py` imports, `__init__` docstring, test_relay, line-count check | 4 | todo |
 | 6 | `BlobStore.read_range` | none | todo |
-| 7 | Export `MAX_CHANGE_GOAL_CHARS` (next engine version) | none | todo |
+| 7 | Export `MAX_CHANGE_GOAL_CHARS` (next engine version) | 01 merged | todo |
 | 8 | Rename `EVAL_CAP_DAY` to `SESSION_CAP_DAY` (code, Terraform, docs) | none | todo |
 | 9 | `live-tfvars.py` and `tf.sh` auto-fill | none | todo |
 | 10 | WIF/SA var rename in workflows and docs; single-cut var move | none | todo |

@@ -29,7 +29,7 @@ Done when: the rerun outcome and run URL are recorded in the Task 11 evidence of
 ## Task 2 — Harden the e2e upload helper (only if flake)
 What it is / what it means: Decision 1: fix the single flaky helper instead of global retries, which would hide real failures like #86. Skip with a note if Task 1 found a real regression (fix that instead, test-first).
 What changes at a high level: In `web/tests/e2e/helpers.cjs`, `uploadSession` waits for the `POST /v1/sessions` and `/audio/complete` responses before asserting the URL, and the URL timeout rises above 8 s. `retries` stays 0. One test-first commit on a small fix branch. Open an issue for the cause if Start is intermittently swallowed (mobile overlay or double-submit).
-Done when: the mobile spec at `mobile.spec.cjs:33` and the helper-using specs pass locally or in CI; main CI on HEAD is green with `required` passing (AC1); the issue link is recorded.
+Done when: the mobile spec at `mobile.spec.cjs:33` and the helper-using specs pass in CI (not run locally, infra rule 2); main CI on HEAD is green with `required` passing (AC1); the issue link is recorded.
 
 ## Task 3 — Infra prechecks and plans (read-only)
 What it is / what it means: Decisions 4 and R2: read live state before any write. Agent uses the ADC file with `infra/tf.sh`; only a permission-denied result escalates to OA5.
@@ -73,13 +73,13 @@ Done when: `grep -n "Nothing implemented"` on the revamp README is empty; 09 TAS
 
 ## Task 11 — File-length guideline 300 -> 500 (onolys)
 What it is / what it means: R8 and Decision 7. Owner decision (2026-11-29), in force from W1 for every later PRD.
-What changes at a high level: In `docs/rules/coding-rules.md` rule 2, change "about 300 lines" to "about 500 lines". Still guidance only, no CI gate. Docs only.
-Done when: `grep -n "300 lines" docs/rules/coding-rules.md` is empty and `grep -n "500 lines"` matches rule 2 (AC8, onolys half).
+What changes at a high level: In `docs/rules/coding-rules.md` rule 2, change "about 300 lines" to "about 500 lines" and "treat 300 as a hard limit" to "treat 500 as a hard limit". Still guidance only, no CI gate. Docs only.
+Done when: `grep -n "300" docs/rules/coding-rules.md` is empty and `grep -n "500"` matches both rule 2 lines (AC8, onolys half).
 
 ## Task 12 — File-length guideline 300 -> 500 (eval repo copy)
 What it is / what it means: This task touches a different repo: Onolys/onolys-eval (`/root/projects/onolys/onolys-eval`), a tiny docs-only PR. R8 and Decision 7.
-What changes at a high level: Make the same one-phrase edit in the eval repo's `docs/rules/coding-rules.md`, on its own branch, and open the PR through that repo's normal flow.
-Done when: in the eval repo, `grep -n "300 lines" docs/rules/coding-rules.md` is empty and "500 lines" is present; eval PR CI is green (AC8, eval half).
+What changes at a high level: Make the same two edits ("about 500 lines" and "treat 500 as a hard limit") in the eval repo's `docs/rules/coding-rules.md`, on its own branch, and open the PR through that repo's normal flow.
+Done when: in the eval repo, `grep -n "300" docs/rules/coding-rules.md` is empty and both 500 lines are present; eval PR CI is green (AC8, eval half).
 
 ## Owner-only steps (not tasks)
 - OA4: approve the `production` environment run of `deploy-prod` (Task 8), unless the agent's `gh` token may approve.

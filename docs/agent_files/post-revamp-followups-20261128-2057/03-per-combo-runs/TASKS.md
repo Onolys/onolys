@@ -4,7 +4,7 @@ summary: 11 tasks: singular run doc + engine_identity seam, single-combo schedul
 date: 2026-11-29
 ---
 # Tasks: 03 Per-combo runs, runs page, re-run guard
-Source of truth: 03-per-combo-runs/PRD.md. Repo is eval (Onolys/onolys-eval, branch `feat/per-combo-runs`, off main after 02). CI already exists (`.github/workflows/ci.yml` runs core, backend, emulator and web tests on push/PR), so no CI task. Rule 16: no legacy, aliases, migrations or old-shape readers. Tests are written first in each task. Tasks 1-7 touch none of 02's files and can start before 02 merges; Tasks 8-10 need 02 merged.
+Source of truth: 03-per-combo-runs/PRD.md. Repo is eval (Onolys/onolys-eval, branch `feat/per-combo-runs`, off main after 02). CI already exists (`.github/workflows/ci.yml` runs core, backend, emulator and web tests on push/PR), so no CI task. Rule 16: no legacy, aliases, migrations or old-shape readers. Tests are written first in each task. Tasks 1-5 touch none of 02's files and can start before 02 merges; Tasks 6-10 need 02 merged (Task 6 uses common `DataTable` from the 02 pin bump, so 6-7 wait too).
 
 | # | Task | Depends on | Status |
 |---|---|---|---|
@@ -13,7 +13,7 @@ Source of truth: 03-per-combo-runs/PRD.md. Repo is eval (Onolys/onolys-eval, bra
 | 3 | Launch expansion into N run docs | 1, 2 | todo |
 | 4 | Per-run Cancel and Delete | 2 | todo |
 | 5 | `session_set_hash`, `dedupe_key`, duplicate guard, Re-run | 3 | todo |
-| 6 | Web: Runs page (select, columns, actions) | 4, 5 | todo |
+| 6 | Web: Runs page (select, columns, actions) | 4, 5, 02 | todo |
 | 7 | Web: NewRun duplicate popup, rerun prefill removed | 5, 6 | todo |
 | 8 | Backend: multi-run compare loader and `/v1/compare/*` | 3, 5, 02 | todo |
 | 9 | Web: `runs=` compare state, picker, "paired on k of N" | 6, 8, 02 | todo |
