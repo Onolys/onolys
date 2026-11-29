@@ -17,7 +17,7 @@ Source of truth: /root/projects/onolys/onolys/.worktrees/refactor/revamp/docs/ag
 | 5 | `audio/` and `transcription/` | 3 | done |
 | 6 | `sessions/` | 4, 5 | done |
 | 7 | `pipeline/`, `tasks/`, `app.py` mode table | 6 | done |
-| 8 | `voice/` and `rating/` | 7 | todo |
+| 8 | `voice/` and `rating/` | 7 | done |
 | 9 | Slim `routes/`, `http.py`, `gen_contracts.py`, `dev.sh`, CI (R6, R8) | 8 | todo |
 | 10 | Delete shims and old folders; ruff leaf guard; regroup tests; engine-v1 tag | 9 | todo |
 
@@ -63,7 +63,23 @@ The pipeline owns execution/preset wiring, explicit start/retry use cases and th
 
 Final 7e proof: **492 passed, 62 existing websocket/uvicorn deprecation warnings in 22.04s**; Ruff clean; import-linter **3 kept, 0 broken**; API collection **1999/2001 (2 deselected)**. Both API generators and web generation pass. All **23 generated files are byte-identical to 51dbd64b**, including both TypeScript declarations. Config validation and HTTP middleware implementations retain their previous behavior. The evidence counts above describe overlapping targeted gates, not a full-suite total or coverage claim.
 
-**Next: Task 8 voice/rating.** Existing repository delegates and adapter/storage composition retire with Task 10. HTTP middleware and local dev script/CI tooling move in Task 9. Full lanes/aggregate coverage, independent whole-sub-project review, hosted under-five-minute timings and final tag remain pending. No owner-only blocker. Continue the existing linked worktree and branch only; the checkpoint fast-forward push to existing refactor/revamp is authorized, with no PR, deploy, new branch/worktree, force push or tag.
+## Task 8 completion
+
+Task 8 completed across three implementation/evidence commits:
+
+| Batch | Commit | Evidence |
+|---|---|---|
+| 8a rating validation and schema | `485fee64` | [rating](code-2026-11-28-task8a-rating.md) |
+| 8b voice providers and configuration | `021b12c6` | [providers](code-2026-11-29-task8b-voice-providers.md) |
+| 8c interview lifecycle, sweeps and scenario loading | `31f2fcab9f21e7a30651381c1141cb1cc8716c51` | [interviews](code-2026-11-29-task8c-interviews.md) |
+
+Rating schema construction still comes from `Engine.protocol()` at startup; API ships no rating schema file. Provider selection/configuration, fixture voice, prompt construction and SDK mapping have one owner. The interview feature owns create/end rules, settlement/refunds, delayed sweeps, scenario loading/public projection and explicit Db reservation/transition/connection-guard transactions. Repository delegates remain until Task 10. Routes keep HTTP models/decorators/projection until Task 9; no old interview jobs or scenario forwarding module remains.
+
+Accepted R1/rule-2 layout reconciliation: five implementation files `voice/{interviews,providers,relay,gemini_live_vertex,clock}.py` at 295/268/488/165/41 lines, plus the existing 83-line provider protocol/event `__init__.py`. Scenario loading fits in interviews. Gemini+providers would be 433 lines; clock+relay 529 (clock+providers 309). Shared protocols preserve provider dependency direction. Relay stays cohesive at 488 lines so mutable connection/session state is not spread over helper files. This replaces the literal three-file target with named, justified exceptions, without adding an abstraction or shim.
+
+Final exact-source focused gate: **353 passed, 1 deselected, 62 existing websocket/uvicorn warnings in 80.42s**. Additional refund/interview/cross-instance invariants: **31 passed, 109 deselected in 15.53s**. Direct clock-order/API/sweep gate: **60 passed in 9.66s**. Fourteen moved function bodies match their prior AST after explicit Db/path/constant normalization. Ruff and import-linter pass (**3 kept, 0 broken**); API collection **2004/2006 (2 deselected)**. Both API generators and web generation pass; all **23 contracts/declarations remain byte-identical to 51dbd64b**. The earlier transient reconnect-duration observation did not recur; production relay/clock timing is unchanged. Both reused local emulators shut down gracefully.
+
+**Next: Task 9 HTTP/routes, tooling and CI.** Existing repository delegates and adapter/storage composition retire in Task 10. Full lanes/aggregate coverage, independent whole-sub-project review, hosted under-five-minute timings and final tag remain pending. No owner-only blocker. Continue this existing linked worktree/branch only; the checkpoint fast-forward push to existing refactor/revamp is authorized, with no PR, deploy, new branch/worktree, force push or tag.
 
 ## Task 0 — Baseline
 What it is / what it means: Record numbers and fixed points later tasks are judged against. The phase-0 spikes (2: Admin SDK with Auth-emulator tokens; 5: CI job merge) already ran and the owner decided (D-A, D-C); this task consumes those decisions, it does not re-run them. PRD T0, O1, O3, D3, R8.
@@ -107,8 +123,8 @@ Done when: run, retry, first-run, claim and worker tests pass at new paths; an `
 
 ## Task 8 — `voice/` and `rating/`
 What it is / what it means: Interviews and rating validation. PRD R1, O6, D10, T8.
-What changes at a high level: `voice/{relay,providers,interviews}.py` (3 files; interview lifecycle and sweep in `interviews.py`, with 04's moved voice and scenarios). `rating/validate.py` is the moved rating code, which 04 already made build its schema from `Engine.protocol()` at startup (no `rating.schema.json`); 06 adds no new schema logic. Tests move to `tests/{voice,rating}/`.
-Done when: voice, interview and rating tests pass at new paths; the existing 04 test showing the rating schema comes from `Engine.protocol()` still passes at the new path; `git ls-files api | grep rating.schema.json` is empty; `voice/` at most 3 files; contract diff empty.
+What changes at a high level: `voice/{relay,providers,interviews,gemini_live_vertex,clock}.py` plus shared protocol/event `__init__.py`; interview lifecycle, sweep and scenarios in `interviews.py` (see Task 8 completion for named size/cohesion exceptions). `rating/validate.py` is the moved rating code, which 04 already made build its schema from `Engine.protocol()` at startup (no `rating.schema.json`); 06 adds no new schema logic. Tests move to `tests/{voice,rating}/`.
+Done when: voice, interview and rating tests pass at new paths; the existing 04 test showing the rating schema comes from `Engine.protocol()` still passes at the new path; `git ls-files api | grep rating.schema.json` is empty; `voice/` matches the reconciled Task 8 layout and named exceptions above; contract diff empty.
 
 ## Task 9 — Routes, `http.py`, `gen_contracts.py`, `dev.sh`, CI
 What it is / what it means: Finish the HTTP layer and the local and CI tooling. PRD R1, R6, R8, R9, D4, D9, D11, T9, hand-off 08.
