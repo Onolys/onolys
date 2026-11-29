@@ -255,9 +255,12 @@ jobs:
         run: |
           docker build -f api/Dockerfile --build-arg GIT_SHA="$GITHUB_SHA" -t onolys-api:ci .
           # ROUTES_FILE as on Cloud Run: the provider maps are read beside it (image: /app/config/<env>/).
+          # Emulator hosts (nothing listens; healthz never touches them) stand in for GCP credentials.
           docker run -d --name onolys-api -p 8080:8080 -e ENV=local -e SERVICE_MODE=combined \
             -e APP_BASE_URL=http://localhost:5173 \
             -e ROUTES_FILE=/app/config/staging/routes.yaml \
+            -e GCP_PROJECT=demo-onolys -e AUTH_PROJECT=demo-onolys \
+            -e FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 -e FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099 \
             onolys-api:ci
           trap 'docker logs onolys-api; docker rm -f onolys-api' EXIT
           for _ in $(seq 1 30); do curl -sf localhost:8080/v1/healthz && break; sleep 1; done
