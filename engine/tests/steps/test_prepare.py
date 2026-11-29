@@ -134,3 +134,10 @@ def test_turn_span_duration_is_relative_to_the_selected_range():
 def test_language_is_the_requests_else_the_transcripts_else_und(request_lang, transcript_lang, expected):
     t = Transcript(language=transcript_lang, turns=[turn("t0")])
     assert language_of(make_state("unused", transcript=t, language=request_lang)) == expected
+
+
+def test_span_selection_preserves_the_existing_role_turns():
+    turns = timed_turns([(0, 1000), (1000, 2000), (2000, 3000)])
+    state = keep(turns, {"start_turn": 1, "end_turn": 3})
+    assert state.turns == turns[1:]
+    assert state.turns[0] is turns[1] and state.turns[1] is turns[2]

@@ -9,7 +9,7 @@ from pydantic import ValidationError
 from onolys_engine.errors import InvalidCodedSpan
 from onolys_engine.scoring.provenance import SpanInfo
 from onolys_engine.scoring.result import CodedSpan, ResultWarning
-from onolys_engine.transcript_v1 import Transcript
+from onolys_engine.transcript_v1 import Transcript, TranscriptTurn
 
 
 @dataclass(frozen=True)
@@ -54,3 +54,27 @@ def select_coded_span(
     elif not any(t.start_ms is not None for t in transcript.turns):
         raise InvalidCodedSpan("invalid_coded_span: time spans require turn timestamps")
     return SpanChoice(span, "explicit", dur, seed)
+
+
+def select_turns(
+    transcript: Transcript, coded_span: CodedSpan | dict[str, Any] | None = None
+) -> list[TranscriptTurn]:
+    """Keep whole turns in a turn slice or overlapping a half-open time range.
+
+    Untimed turns stay alongside timed ones. Time ranges require at least one timed turn
+    and must select something. Selection does not change the transcript or enforce run limits.
+    """
+    span = select_coded_span(transcript, "", coded_span).coded_span
+    if span is None:
+        return list(transcript.turns)
+    if span.start_turn is not None:
+        return transcript.turns[span.start_turn:span.end_turn]
+    selected = []
+    for turn in transcript.turns:
+        start = turn.start_ms
+        end = turn.end_ms if turn.end_ms is not None else start
+        if start is None or (start < span.end_ms and end > span.start_ms):
+            selected.append(turn)
+    if not selected:
+        raise InvalidCodedSpan("invalid_coded_span: time range selects no turns")
+    return selected

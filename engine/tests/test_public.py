@@ -61,3 +61,67 @@ def test_validate_llm_config_uses_the_given_environments_routes(provider, model,
     else:
         with pytest.raises(ConfigError):
             validate_llm_config(routes, provider=provider, model=model, effort=effort)
+
+
+def test_public_catalog_loaders_and_summary_arithmetic():
+    from onolys_engine import (
+        Model,
+        Route,
+        RouteRegistry,
+        evaluate,
+        find_model,
+        label_for,
+        load_models,
+        load_registry,
+        models_path,
+        resolve_preset,
+    )
+
+    routes_file = CONFIG_ROOT / "staging" / "routes.yaml"
+    registry = load_registry(routes_file, env={})
+    assert isinstance(registry, RouteRegistry)
+    routes, _ = resolve_preset("default", registry, env={})
+    assert all(isinstance(route, Route) for route in routes.values())
+    catalog = load_models(models_path({}, routes_file))
+    model = next(iter(catalog.values()))
+    assert isinstance(model, Model)
+    tier = next(iter(model.tiers))
+    assert find_model(catalog, model.provider, tier) is model
+    assert evaluate("complex / (simple + complex)", {"simple": 2, "complex": 3}) == 0.6
+    assert evaluate("complex / simple", {"simple": 0, "complex": 3}) is None
+    assert label_for(3.96, {"fair": 3, "good": 4}, ndigits=1) == "good"
+
+
+@pytest.mark.parametrize("span,ids", [
+    (None, ["a", "b", "c", "d"]),
+    ({"start_turn": 1, "end_turn": 3}, ["b", "c"]),
+    ({"start_ms": 1000, "end_ms": 2000}, ["b", "d"]),
+    ({"start_ms": 1999, "end_ms": 3000}, ["b", "c", "d"]),
+])
+def test_public_turn_selector_keeps_half_open_boundaries_and_untimed_turns(span, ids):
+    from onolys_engine import Transcript, select_turns
+
+    transcript = Transcript.model_validate({"turns": [
+        {"id": "a", "speaker": "T", "text": "first", "start_ms": 0, "end_ms": 1000},
+        {"id": "b", "speaker": "C", "text": "second", "start_ms": 1000, "end_ms": 2000},
+        {"id": "c", "speaker": "T", "text": "third", "start_ms": 2500},
+        {"id": "d", "speaker": "C", "text": "untimed"},
+    ]})
+    original = transcript.model_dump()
+    selected = select_turns(transcript, span)
+    assert [turn.id for turn in selected] == ids
+    assert transcript.model_dump() == original
+    assert all(turn is transcript.turns[[t.id for t in transcript.turns].index(turn.id)] for turn in selected)
+
+
+@pytest.mark.parametrize("turn,span", [
+    ({"id": "a", "speaker": "T", "text": "first"}, {"start_ms": 0, "end_ms": 1000}),
+    ({"id": "a", "speaker": "T", "text": "first", "start_ms": 0, "end_ms": 1000},
+     {"start_ms": 2000, "end_ms": 3000}),
+    ({"id": "a", "speaker": "T", "text": "first"}, {"start_turn": 0, "end_turn": 2}),
+])
+def test_public_turn_selector_rejects_invalid_or_empty_time_selection(turn, span):
+    from onolys_engine import InvalidCodedSpan, Transcript, select_turns
+
+    with pytest.raises(InvalidCodedSpan):
+        select_turns(Transcript.model_validate({"turns": [turn]}), span)

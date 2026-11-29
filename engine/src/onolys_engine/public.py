@@ -25,13 +25,16 @@ from .llm import (
     make_client,
 )
 from .llm.errors import LLMError, LLMRateLimited, LLMTimeout, LLMUnavailable, is_transient
-from .llm.routes import load_registry
+from .llm.models import Model, find_model, load_models, models_path
+from .llm.routes import Route, RouteRegistry, load_registry, resolve_preset
 from .presets import PresetInfo, list_presets
 from .report.base import Tip
 from .request import ProgressCb, ProtocolInfo, RunOptions, RunRequest, Stage, StageStatus
 from .safe_log import log_event
+from .scoring.formulas import evaluate, label_for
 from .scoring.provenance import SttRun
 from .scoring.result import CodedSpan
+from .scoring.span import select_turns
 from .transcript_v1 import Transcript, TranscriptTurn
 
 
@@ -67,10 +70,13 @@ __all__ = [
     "LITELLM_LOGGERS",
     "LOG_FIELDS",
     "MetricsCollector",
+    "Model",
     "OutputInvalid",
     "PresetInfo",
     "ProgressCb",
     "ProtocolInfo",
+    "Route",
+    "RouteRegistry",
     "RunAborted",
     "RunOptions",
     "RunRequest",
@@ -82,12 +88,20 @@ __all__ = [
     "Tip",
     "Transcript",
     "TranscriptTurn",
+    "evaluate",
+    "find_model",
     "fixture_client",
     "fixture_reply",
     "fixture_transcript",
     "is_transient",
+    "label_for",
     "list_presets",
+    "load_models",
+    "load_registry",
     "log_event",
     "make_client",
+    "models_path",
+    "resolve_preset",
+    "select_turns",
     "validate_llm_config",
 ]
