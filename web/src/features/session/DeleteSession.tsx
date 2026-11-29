@@ -35,7 +35,7 @@ export function DeleteSession({ id, onBusyChange }: { id: string; onBusyChange?:
   return (
     <>
       <div className="border-t border-border pt-6">
-        <Button ref={button} type="button" variant="secondary" onClick={() => setConfirming(true)}>
+        <Button ref={button} type="button" variant="destructive" onClick={() => setConfirming(true)}>
           Delete session
         </Button>
       </div>
