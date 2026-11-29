@@ -25,7 +25,7 @@ Source of truth: /root/projects/onolys/onolys/.worktrees/refactor/revamp/docs/ag
 | 14 | P4: replace eval copies with api leaf features | 12 | done (PR #2 + onolys PR #88 shared auth/transcription/queue/blobs) |
 | 15 | P4: rule pass (constants, scheduler split, `reports_routes`, tests mirror) | 13, 14, 17 | done (PR #2, T15 rule pass; 3 review rounds, final PASS) |
 | 16 | P4: Terraform worker service, `(default)` DB switch, drop old runs, deploy, acceptance sweep | 15 | done with exceptions: Terraform + deploy-eval run 46290371887 green, static acceptance PASS; live authenticated acceptance sweep skipped by owner; see PRD Deviations |
-| 17 | P4: rule 17 pass (pydantic-settings, TTLCache, LiteLLM Router, delete breaker) | 13, 14 | partly verified: pydantic-settings config, breaker/skipped-provider code removed, structured logging done; TTLCache and LiteLLM Router not confirmed |
+| 17 | P4: rule 17 pass (pydantic-settings, TTLCache, LiteLLM Router, delete breaker) | 13, 14 | done (verified in onolys-eval main 8ab5703: compare cache uses `cachetools.TLRUCache` instead of TTLCache, since terminal groups never expire and active ones expire with TTL; cell worker builds one shared LiteLLM `Router`; pydantic-settings config; breaker/cooldown/overload_streak removed, greps 0; proxy-headers flags removed) |
 
 ## P1–P3 completion note
 
