@@ -209,7 +209,7 @@ The eval workflow independently builds the worker from `api/Dockerfile` into the
 
 Within one eval release, the worker deploys first, then the backend; the site and `firestore:eval` rules/indexes use the same admitted SHA. Both runtime `GIT_SHA` values and all image build provenance use that SHA, replacing Terraform bootstrap values. The eval lock remains held through Hosting, rules and smoke checks. During the first transition, wait for or cancel runs using the old coupled definitions before dispatching either new release: a changed workflow cannot retroactively lock a historical run. Deployment remains sequential, so active eval runs can still fail strict code/configuration drift checks while revisions change. If a release fails between services, correct the failure and re-run or dispatch **deploy-eval** again on current CI-green `main` to restore the pair. The drift guard remains enabled.
 
-Eval releases require the existing SP03 infrastructure to have been provisioned. If the dedicated services are absent, an infrastructure owner must follow [eval infrastructure activation](#eval-infrastructure-activation): create/import secret shells, seed enabled versions, then review and manually apply the full existing Terraform configuration, including eval runtime/deployer IAM. Confirm the dedicated services are healthy before dispatching eval. This is separate from splitting the release workflows; CI does not apply Terraform, and an existing legacy backend alone does not provision the dedicated eval worker/backend pair.
+Eval releases require the existing eval infrastructure to have been provisioned. If the dedicated services are absent, an infrastructure owner must follow [eval infrastructure activation](#eval-infrastructure-activation): create/import secret shells, seed enabled versions, then review and manually apply the full existing Terraform configuration, including eval runtime/deployer IAM. Confirm the dedicated services are healthy before dispatching eval. This is separate from splitting the release workflows; CI does not apply Terraform, and an existing legacy backend alone does not provision the dedicated eval worker/backend pair.
 
 The eval backend's `api-eval` service account starts and polls Speech-to-Text operations for dataset audio. It receives `roles/speech.client` only when the eval backend is enabled in `env=eval`; staging/prod API grants remain unchanged. The existing worker Speech grants remain in place.
 
@@ -240,7 +240,7 @@ It creates `uid-hmac-key-{env}` (random, only if missing) and writes the key for
 
 > Historical: the staging/eval modules this section targets were removed from the legacy root; new staging/eval are managed by `infra/isolated-environment/`.
 
-Cloud Run cannot start revisions whose `latest` secret references have no enabled version. Provision the existing SP03 configuration in this order, using the operator's existing backend, credentials and ignored tfvars; review each saved plan before applying it:
+Cloud Run cannot start revisions whose `latest` secret references have no enabled version. Provision the existing eval configuration in this order, using the operator's existing backend, credentials and ignored tfvars; review each saved plan before applying it:
 
 1. From `infra/`, create a targeted secret-shell plan, inspect it and apply only that reviewed plan. The resource names are existing configuration, not new infrastructure code:
 
@@ -254,9 +254,9 @@ Cloud Run cannot start revisions whose `latest` secret references have no enable
    terraform apply eval-secret-shells.tfplan
    ```
 
-   The one-time allowlist import was removed because its source secret in `onolys` was deleted; the plan creates a fresh `eval-allowed-emails-eval` shell. Seed the allowlist value separately (see seed-secrets `--allowlist`); isolated eval lives in `onolys-eval`.
+   The one-time allowlist import was removed because its source secret in `onolys` was deleted; the plan creates a fresh `eval-allowed-emails-eval` shell. Seed the allowlist value separately (see "Eval access": console or `gcloud secrets versions add`); isolated eval lives in `onolys-eval`.
 
-2. From the repository root, securely load the configured eval provider keys into the environment, then run `uv run infra/scripts/seed-secrets.py --env eval`. The helper generates the eval UID HMAC value when missing and seeds the default Gemini/Anthropic mappings. Supply repeated `--map ENVVAR=base-id` flags instead when the operator's `eval_llm_secrets` or `stt_secrets` has additional or different configured keys (the flags replace the default map). Verify enabled version metadata for all referenced secrets, including the existing allowlist. Do not put secret values in command arguments, tfvars, plans or git.
+2. `seed-secrets.py` supports only `--env prod|staging`, so add eval secret versions directly: for each of `uid-hmac-key-eval` (random value) and the configured provider-key secrets, run `gcloud secrets versions add <secret-id> --project onolys-eval --data-file=-` with the value on stdin (never as an argument). Verify enabled version metadata for all referenced secrets, including the allowlist. Do not put secret values in command arguments, tfvars, plans or git.
 
 3. From `infra/`, review a full saved plan before applying it. It provisions the dedicated eval Cloud Run worker/backend, database, queue, bucket and service-account/IAM bindings. Preserve currently deployed app SHAs and operator variables as described above, and inspect any staging/production drift before approving. After healthy dedicated services and their IAM are verified, dispatch `deploy-eval` on current CI-green `main`.
 
@@ -338,10 +338,10 @@ The eval backend allowlist is a comma-separated list of emails in Secret Manager
 
 Edit in the console: Secret Manager, open `eval-allowed-emails-{env}`, **+ New version**, paste the FULL list (it replaces the old one), Add. A running revision keeps the old value, so deploy a new revision (Cloud Run, **Edit & deploy new revision**, **Deploy**).
 
-Edit with the script (value never printed):
+Edit from the CLI (value from stdin, never printed or in argv):
 
 ```bash
-EVAL_ALLOWED_EMAILS="a@x.com,b@y.com" uv run infra/scripts/seed-secrets.py --env eval --allowlist
+printf '%s' "a@x.com,b@y.com" | gcloud secrets versions add eval-allowed-emails-{env} --project <project> --data-file=-
 ```
 
 ## LLM provider and model

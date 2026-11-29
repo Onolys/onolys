@@ -73,8 +73,7 @@ Runtime YAML is baked into the image under `/app/config/<env>/` and
 
 ## Post-merge migration gates
 
-Follow the approved [migration requirements and procedure](../docs/agent_files/refactor-revamp-20261128-0102/09-infra-per-env/PRD.md)
-and [address inventory](../docs/agent_files/refactor-revamp-20261128-0102/09-infra-per-env/code-2026-11-29-task4-address-inventory.md).
+Migration is an owner-run, post-merge procedure.
 The unified root has only been checked offline. Before applying, complete the
 separate authorized state/domain checks and inspect live plans, staging first,
 then production. Expected changes include address moves, identity provisioner

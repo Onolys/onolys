@@ -10,6 +10,8 @@ Repo/branch: Onolys/onolys-common (renamed from `onolys-ui`; `main`, release tag
 ## TL;DR
 `eval/web` reuses main-app code through three aliases. This SP renames the package to `@onolys/common`, moves everything shared into it (new entry points, tag `v0.4.0`), deletes `fake.ts`/`fakeService.ts` (tests use the Auth emulator, rule 9), and rewires both apps (and the landing page imports). Order: Auth-emulator spike 1 (`../spikes/PRD.md`) PASSED (2026-11-28); land + tag in onolys-common, then one atomic rewire commit here; eval never breaks because the old `@onolys/ui` v0.3.0 stays pinned until then.
 
+> Update: `@onolys/common` is now pinned at v0.4.2 in the apps (v0.4.1 to v0.4.2: ConfirmDialog and meter fix).
+
 ## Problem
 | Gap | Evidence |
 |---|---|
