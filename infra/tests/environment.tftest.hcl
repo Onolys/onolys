@@ -558,4 +558,3 @@ run "voice_least_privilege_prod" {
     error_message = "Voice must not acquire API/worker, provider-key, Resend, storage, queue, impersonation or other service grants."
   }
 }
-
