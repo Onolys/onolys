@@ -15,6 +15,8 @@ from typing import Any
 
 from onolys_engine.scoring.result import Instance
 
+MITI_PROTOCOL = "miti-4.2.1"
+
 
 def _down(inst: Instance, reason: str) -> None:
     inst.counted = False
@@ -83,6 +85,20 @@ def apply_rules(
             raise ValueError(f"unknown rule kind: {kind}")
     # Re-validate: `counted`/`uncounted_reason` were mutated in place.
     return [Instance.model_validate(i.model_dump()) for i in out]
+
+
+def merge_codes(
+    instances: Sequence[Instance], rules: Sequence[Mapping[str, Any]] | None = None
+) -> list[Instance]:
+    """The MITI merge (once per code per volley, CR beats SR, one persuasion slot).
+
+    `rules` defaults to the MITI protocol's `rules[]`; the `rules.apply` step passes its own
+    protocol's. Single implementation: the step reaches `apply_rules` only through here."""
+    if rules is None:
+        from onolys_engine.protocol import load_protocol  # lazy: protocol imports scoring
+
+        rules = load_protocol(MITI_PROTOCOL).data["rules"]
+    return apply_rules(instances, rules)
 
 
 def count_instances(instances: Iterable[Instance], count_ids: Iterable[str]) -> dict[str, int]:

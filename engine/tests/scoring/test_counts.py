@@ -4,7 +4,7 @@ import pytest
 from helpers.builders import inst
 
 from onolys_engine.protocol import load_protocol
-from onolys_engine.scoring.counts import apply_rules, count_instances
+from onolys_engine.scoring.counts import apply_rules, count_instances, merge_codes
 from onolys_engine.scoring.formulas import compute_summaries
 
 pytestmark = pytest.mark.unit
@@ -177,3 +177,21 @@ def test_miti_persuasion_in_separate_volleys_is_not_superseded(miti):
     assert all(i.counted for i in final)
     assert counts["persuade"] == counts["persuade_permission"] == 1
     assert summaries["total_mina"].value == 1
+
+
+def test_merge_codes_once_per_code_per_volley():
+    res = by_id(merge_codes([inst(1, "gi", turn="t1"), inst(2, "gi", turn="t2"),
+                             inst(3, "gi", "v2", "t3")]))
+    assert res["i1"].counted and res["i3"].counted
+    assert res["i2"].uncounted_reason == "duplicate_in_volley"
+
+
+def test_merge_codes_cr_beats_sr():
+    res = by_id(merge_codes([inst(1, "sr", turn="t1"), inst(2, "cr", turn="t2")]))
+    assert res["i2"].counted and res["i1"].uncounted_reason == "superseded_by_cr"
+
+
+def test_merge_codes_one_persuasion_slot_permission_wins():
+    res = by_id(merge_codes([inst(1, "persuade", turn="t1"),
+                             inst(2, "persuade_permission", turn="t2")]))
+    assert res["i2"].counted and res["i1"].uncounted_reason == "superseded_by_persuade_permission"
