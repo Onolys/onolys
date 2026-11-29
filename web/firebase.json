@@ -6,8 +6,7 @@
       "ignore": [
         "firebase.json",
         "**/.*",
-        "**/node_modules/**",
-        "**/mockServiceWorker.js"
+        "**/node_modules/**"
       ],
       "rewrites": [
         {
@@ -61,8 +60,7 @@
       "ignore": [
         "firebase.json",
         "**/.*",
-        "**/node_modules/**",
-        "**/mockServiceWorker.js"
+        "**/node_modules/**"
       ],
       "rewrites": [
         {

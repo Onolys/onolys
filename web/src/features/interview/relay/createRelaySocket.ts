@@ -1,13 +1,20 @@
-import { mocksEnabled } from "../../../config";
-import { FakeRelaySocket, type RelaySocket } from "./fakeRelay";
+type Handler = ((ev: Event) => void) | null;
 
-/**
- * Open the relay socket for `url` (`wss://<voice-host>/v1/voice/{id}`). Mock builds (`VITE_USE_MOCKS=true`:
- * dev:mock, PR previews, Storybook-style demos) get the in-page fake; everything else a real `WebSocket`.
- */
-export function createRelaySocket(url: string, opts: { fake?: boolean } = {}): RelaySocket {
-  const fake = opts.fake ?? mocksEnabled();
-  const s: RelaySocket = fake ? new FakeRelaySocket(url) : new WebSocket(url);
-  s.binaryType = "arraybuffer";
-  return s;
+/** The slice of `WebSocket` the interview feature uses; a real `WebSocket` satisfies it. */
+export interface RelaySocket extends EventTarget {
+  readonly readyState: number;
+  binaryType: BinaryType;
+  onopen: Handler;
+  onmessage: ((ev: MessageEvent) => void) | null;
+  onclose: ((ev: CloseEvent) => void) | null;
+  onerror: Handler;
+  send(data: string | ArrayBuffer | Int16Array<ArrayBuffer>): void;
+  close(code?: number, reason?: string): void;
+}
+
+/** Open the voice relay with binary audio delivered as ArrayBuffers. */
+export function createRelaySocket(url: string): RelaySocket {
+  const socket = new WebSocket(url);
+  socket.binaryType = "arraybuffer";
+  return socket;
 }

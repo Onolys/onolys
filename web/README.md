@@ -1,6 +1,6 @@
 # web/ (main app)
 
-React 19 + Vite + TypeScript. Scripts: `npm run dev:mock`, `npm run build`, `npm test`, `npm run lint`, `npm run typecheck`, `npm run e2e` (see `tests/e2e/README.md`).
+React 19 + Vite + TypeScript. Scripts: `npm run dev:local`, `npm run build`, `npm test`, `npm run lint`, `npm run typecheck`, `npm run e2e` (see `tests/e2e/README.md`).
 
 ## Layout
 
@@ -9,8 +9,7 @@ src/   main.tsx  constants.ts  config.ts  styles/
   app/       shell, route table (routes.tsx), error boundaries, query client, createAuthService
   api/       typed client, errors, status listeners, schema.d.ts / report.d.ts (generated: `npm run gen:api`)
   features/  one folder per screen: dashboard interview legal rating report session settings speakers upload usage
-  mocks/     dev/test API mocks (temporary)
-tests/ mirrors src/ (app/ api/ features/<x>/); helpers/ (setup, renderApp, csp); flows/; e2e/ (Playwright)
+tests/ mirrors src/ (app/ api/ features/<x>/); helpers/ (setup, renderApp, csp); e2e/ (Playwright)
 ```
 
 - `constants.ts`: fixed values (Firestore collection, trusted app hosts, retry/stale/poll numbers, default contact address) and `ROUTES`, the only place a web URL path is written. `config.ts` is the only reader of `import.meta.env`.
@@ -26,12 +25,12 @@ tests/ mirrors src/ (app/ api/ features/<x>/); helpers/ (setup, renderApp, csp);
 - Bump: `npm i git+https://github.com/Onolys/onolys-common.git#vX.Y.Z`, fix `resolved` as above, run tests and e2e.
 - Local development against a checkout (do not commit): `npm i file:../../onolys-common` (path to your clone), run `npm run build:watch` there. npm symlinks it at `node_modules/@onolys/common`, and the existing `@source "../../node_modules/@onolys/common/dist"` follows that symlink. Restore the git spec and lockfile before committing.
 
-## Sign-in in tests and mock mode
+## Sign-in in tests and local development
 
-Unit tests (`npm test`) and mock mode (`npm run dev:mock`, the Playwright suite) use the real Firebase service against the Firebase Auth emulator (port 9099 in `api/firebase.json`); there is no fake auth mode. Tests require `firebase-tools` and Java 21 on PATH. `npm test` starts and stops the Auth emulator:
+Unit tests (`npm test`) use the real Firebase service against the Firebase Auth emulator (port 9099 in `api/firebase.json`). Local development and Playwright use the API with Firestore and Auth emulators. Tests require `firebase-tools` and Java 21 on PATH. `npm test` starts and stops the Auth emulator:
 
 ```
 npm test
 ```
 
-Mock mode reads `VITE_FIREBASE_AUTH_EMULATOR_URL` from `.env.mock`; start the emulator first (`firebase emulators:start --only auth --config ../api/firebase.json --project demo-onolys`).
+For local development, start `bash api/scripts/dev.sh` from the repository root, then `npm run dev:local` from `web/`. The web server reads `.env.stack`. `npm run e2e` starts the stack and web servers itself.

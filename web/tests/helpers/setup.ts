@@ -4,8 +4,7 @@ import { EMULATOR_URL } from "@onolys/common/auth/testing";
 import { HttpNetworkFrame } from "msw/experimental";
 import { afterAll, afterEach, beforeAll, vi } from "vitest";
 import { setStatusListener } from "@/api/statusListener";
-import { mockBackend, mockEmitter, server as mockServer } from "@/mocks/server";
-import { server, usesStrictServer } from "./server";
+import { server } from "./server";
 import { statusSource } from "./statusSource";
 
 // jsdom lacks the modal <dialog> API and scrollIntoView: minimal stand-ins.
@@ -65,12 +64,9 @@ if (typeof globalThis.DOMRect === "undefined") {
   } as unknown as typeof DOMRect;
 }
 
-let activeServer: typeof server;
-
 beforeAll(() => {
-  activeServer = usesStrictServer() ? server : mockServer;
   // Any request without a handler fails the test, except the Firebase Auth emulator (real sign-in, not an API fake).
-  activeServer.listen({
+  server.listen({
     onUnhandledFrame({ frame, defaults }) {
       if (frame instanceof HttpNetworkFrame && new URL(frame.data.request.url).origin === EMULATOR_URL) return;
       defaults.error();
@@ -80,19 +76,15 @@ beforeAll(() => {
       throw new Error("Unhandled test WebSocket connection");
     },
   });
-  setStatusListener(usesStrictServer() ? statusSource : mockEmitter);
+  setStatusListener(statusSource);
 });
 afterEach(() => {
   cleanup();
-  activeServer.resetHandlers();
-  if (usesStrictServer()) {
-    statusSource.clear();
-    setStatusListener(statusSource);
-  } else {
-    mockBackend.reset();
-  }
+  server.resetHandlers();
+  statusSource.clear();
+  setStatusListener(statusSource);
 });
 afterAll(() => {
-  activeServer.close();
+  server.close();
   setStatusListener(null);
 });

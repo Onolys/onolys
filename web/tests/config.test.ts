@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { appHosts, ratingEnabled, apiBaseUrlOverride, authEnvironment, firestoreConfig, mocksEnabled } from "@/config";
+import { appHosts, ratingEnabled, apiBaseUrlOverride, authEnvironment, firestoreConfig } from "@/config";
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -42,24 +42,19 @@ describe("appHosts", () => {
 });
 
 describe("runtime environment", () => {
-  it("re-reads mock and API settings at each call", () => {
-    vi.stubEnv("VITE_USE_MOCKS", "true");
+  it("re-reads API settings at each call", () => {
     vi.stubEnv("VITE_API_BASE_URL", "https://api.example/v1");
-    expect(mocksEnabled()).toBe(true);
     expect(apiBaseUrlOverride()).toBe("https://api.example/v1");
-    vi.stubEnv("VITE_USE_MOCKS", "false");
     vi.stubEnv("VITE_API_BASE_URL", "");
-    expect(mocksEnabled()).toBe(false);
     expect(apiBaseUrlOverride()).toBe("");
   });
 
   it("preserves optional Firestore and auth emulator settings", () => {
-    vi.stubEnv("VITE_FIRESTORE_DATABASE", "preview");
     vi.stubEnv("VITE_FIRESTORE_EMULATOR", "127.0.0.1:8080");
     vi.stubEnv("VITE_FIREBASE_AUTH_EMULATOR_URL", "http://127.0.0.1:9099");
-    expect(firestoreConfig()).toEqual({ database: "preview", emulator: "127.0.0.1:8080" });
+    expect(firestoreConfig()).toEqual({ emulator: "127.0.0.1:8080" });
     expect(authEnvironment().VITE_FIREBASE_AUTH_EMULATOR_URL).toBe("http://127.0.0.1:9099");
-    vi.stubEnv("VITE_FIRESTORE_DATABASE", "");
-    expect(firestoreConfig().database).toBe("");
+    vi.stubEnv("VITE_FIRESTORE_EMULATOR", "");
+    expect(firestoreConfig().emulator).toBe("");
   });
 });

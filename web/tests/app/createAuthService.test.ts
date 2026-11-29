@@ -1,7 +1,7 @@
 import { EMULATOR_URL, newTestEmail, TEST_PASSWORD, TEST_PROJECT_ID } from "@onolys/common/auth/testing";
 import { http, HttpResponse } from "msw";
 import { afterEach, describe, expect, it } from "vitest";
-import { enableStrictServer, server } from "tests/helpers/server";
+import { server } from "tests/helpers/server";
 import { createAuthService } from "@/app/createAuthService";
 
 const ENV = {
@@ -74,5 +74,3 @@ describe("createAuthService email routes", () => {
     await expect(s.sendVerificationEmail()).rejects.toMatchObject({ code: "email/unavailable" });
   });
 });
-
-enableStrictServer();

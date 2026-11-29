@@ -2,10 +2,9 @@
 import type { WebSocketHandlerConnection } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createLiveController } from "@/features/interview/live/controller";
-import { enableStrictServer, server } from "../../../helpers/server";
+import { server } from "../../../helpers/server";
 import { socket } from "../../../helpers/socket";
 
-enableStrictServer();
 
 const controllers: ReturnType<typeof createLiveController>[] = [];
 const ready = (resumed: boolean) => ({ type: "ready", resumed, elapsed_s: 0, max_s: 600, warn_s: 480 });

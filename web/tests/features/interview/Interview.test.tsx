@@ -8,7 +8,7 @@ import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { apiBaseUrl } from "@/api/client";
 import type { components, operations } from "@/api/schema";
-import { enableStrictServer, server } from "tests/helpers/server";
+import { server } from "tests/helpers/server";
 import { respond, sessionDetail, uploadLimits, usage } from "tests/helpers/api";
 import { socket } from "tests/helpers/socket";
 import { statusDoc, statusSource } from "tests/helpers/statusSource";
@@ -61,7 +61,6 @@ let slowMic = false;
 let micGate: Promise<void> | null = null;
 vi.mock("@/features/interview/audio/engine", () => ({ createAudioEngine: (o: { onCaptureFrame: (f: ArrayBuffer) => void }) => new FakeEngine(o) }));
 
-enableStrictServer();
 type Schemas = components["schemas"];
 const BASE = apiBaseUrl();
 const IID = "iv_practice";
@@ -203,7 +202,6 @@ beforeEach(() => {
   completedUploads = 0;
   activeRender = undefined;
   clearJobs();
-  vi.stubEnv("VITE_USE_MOCKS", "false");
 });
 afterEach(async () => {
   try {

@@ -6,7 +6,7 @@ import { apiBaseUrl } from "@/api/client";
 import type { components } from "@/api/schema";
 import type { SessionStatusDoc } from "@/api/statusListener";
 import { drinkingSampleReport, drinkingSampleTurns } from "@/features/report/sample";
-import { enableStrictServer, server } from "tests/helpers/server";
+import { server } from "tests/helpers/server";
 import { respond, reportView, sessionDetail, uploadLimits, usage } from "tests/helpers/api";
 import { statusDoc, statusSource } from "tests/helpers/statusSource";
 import { renderApp, uidForEmail } from "tests/helpers/renderApp";
@@ -14,7 +14,6 @@ import { renderApp, uidForEmail } from "tests/helpers/renderApp";
 const UID = uidForEmail("rater@clinic.org");
 const USER = { email: "rater@clinic.org", verified: true };
 
-enableStrictServer();
 afterEach(() => server.events.removeAllListeners());
 type Schemas = components["schemas"];
 const SID = "speaker-session";

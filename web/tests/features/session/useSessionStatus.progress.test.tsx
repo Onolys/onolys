@@ -1,8 +1,9 @@
+import { createMemoryStatusEmitter } from "tests/helpers/statusSource";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook } from "@testing-library/react";
 import { createElement, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createMemoryStatusEmitter, setStatusListener, type SessionStatusDoc } from "@/api/statusListener";
+import { setStatusListener, type SessionStatusDoc } from "@/api/statusListener";
 import { failureView } from "@/api/errors";
 import { deriveProgress } from "@/features/session/progress";
 import { FALLBACK_POLL_MS } from "@/constants";

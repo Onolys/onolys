@@ -1,4 +1,4 @@
-import { enableStrictServer, server } from "tests/helpers/server";
+import { server } from "tests/helpers/server";
 import { cleanup, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { renderApp } from "../helpers/renderApp";
@@ -97,5 +97,3 @@ describe("route table", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "Page not found" })).toBeInTheDocument();
   });
 });
-
-enableStrictServer();

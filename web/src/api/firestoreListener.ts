@@ -1,15 +1,13 @@
 /**
  * Live status listener: Firestore `onSnapshot` on the PHI-free
  * `session_status/{id}` doc. Firestore is initialised with a memory cache (no IndexedDB),
- * the named database from `VITE_FIRESTORE_DATABASE` and, in dev, the emulator from
+ * the default database and, in dev, the emulator from
  * `VITE_FIRESTORE_EMULATOR` (`host:port`). `firebase/firestore` loads lazily.
  */
 import { SESSION_STATUS_COLLECTION } from "../constants";
 import { normalizeStatusDoc, type StatusListener } from "./statusListener";
 
 export interface FirestoreListenerConfig {
-  /** `staging` or `(default)`. */
-  database?: string;
   /** `host:port` of the Firestore emulator; omit in deployed builds. */
   emulator?: string;
 }
@@ -25,7 +23,7 @@ export function resetFirestoreForTests(): void {
 function getDb(config: FirestoreListenerConfig): Promise<Firestore> {
   dbPromise ??= (async () => {
     const [{ getApp }, fs] = await Promise.all([import("firebase/app"), import("firebase/firestore")]);
-    const db = fs.initializeFirestore(getApp(), { localCache: fs.memoryLocalCache() }, config.database || "(default)");
+    const db = fs.initializeFirestore(getApp(), { localCache: fs.memoryLocalCache() });
     if (config.emulator) {
       const [host, port] = config.emulator.split(":");
       fs.connectFirestoreEmulator(db, host, Number(port));

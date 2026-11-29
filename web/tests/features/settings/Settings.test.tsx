@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 import { renderApp } from "tests/helpers/renderApp";
-import { enableStrictServer, server } from "tests/helpers/server";
+import { server } from "tests/helpers/server";
 import { respond, usage } from "tests/helpers/api";
 import type { components } from "@/api/schema";
 
@@ -65,5 +65,3 @@ describe("settings", () => {
     expect(queryClient.getQueryCache().getAll()).toHaveLength(0);
   });
 });
-
-enableStrictServer();

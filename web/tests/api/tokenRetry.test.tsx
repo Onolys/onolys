@@ -6,7 +6,7 @@ import { http, HttpResponse } from "msw";
 import { useState } from "react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { describe, expect, it, vi } from "vitest";
-import { enableStrictServer, server } from "tests/helpers/server";
+import { server } from "tests/helpers/server";
 import { respond, usage } from "tests/helpers/api";
 import { makeQueryClient } from "@/app/queryClient";
 import { routes } from "@/app/routes";
@@ -142,5 +142,3 @@ describe("token retry and sign-out", () => {
     expect(await service.getToken()).toBeNull();
   });
 });
-
-enableStrictServer();

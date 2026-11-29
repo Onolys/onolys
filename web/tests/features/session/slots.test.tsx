@@ -4,7 +4,7 @@ import type { SessionStatusDoc } from "@/api/statusListener";
 import { http, HttpResponse } from "msw";
 import { apiBaseUrl } from "@/api/client";
 import type { components } from "@/api/schema";
-import { enableStrictServer, server } from "tests/helpers/server";
+import { server } from "tests/helpers/server";
 import { statusDoc } from "tests/helpers/statusSource";
 import { renderPage } from "tests/helpers/renderPage";
 import { uidForEmail } from "tests/helpers/renderApp";
@@ -13,7 +13,6 @@ import { RatingCardSlot, SpeakerGateSlot } from "@/features/session/slots";
 const UID = uidForEmail("rater@clinic.org");
 const USER = { email: "rater@clinic.org", verified: true };
 
-enableStrictServer();
 const SID = "slot-session";
 const rating: components["schemas"]["RatingView"] = {
   draft: { card: { change_goal: "Saved change goal" }, updated_at: "2026-11-24T10:00:00.000Z" },

@@ -1,9 +1,9 @@
+import { createMemoryStatusEmitter } from "tests/helpers/statusSource";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderHook, act } from "@testing-library/react";
 import { createElement, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  createMemoryStatusEmitter,
   setStatusListener,
   type SessionStatusDoc,
 } from "@/api/statusListener";

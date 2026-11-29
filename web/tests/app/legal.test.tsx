@@ -1,4 +1,3 @@
-import { enableStrictServer } from "tests/helpers/server";
 import { screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { renderApp } from "../helpers/renderApp";
@@ -72,5 +71,3 @@ describe("footer", () => {
     expect(footer.querySelectorAll("[style]")).toHaveLength(0);
   });
 });
-
-enableStrictServer();

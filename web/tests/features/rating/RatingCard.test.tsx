@@ -5,13 +5,12 @@ import { http, HttpResponse } from "msw";
 import { apiBaseUrl } from "@/api/client";
 import type { components } from "@/api/schema";
 import { respond, sessionDetail, uploadLimits } from "tests/helpers/api";
-import { enableStrictServer, server } from "tests/helpers/server";
+import { server } from "tests/helpers/server";
 import { statusDoc, statusSource } from "tests/helpers/statusSource";
 import { renderApp, uidForEmail } from "tests/helpers/renderApp";
 import { renderPage } from "tests/helpers/renderPage";
 import { RatingCard } from "@/features/rating/RatingCard";
 
-enableStrictServer();
 type Schemas = components["schemas"];
 const AT = "2026-11-29T00:00:00.000Z";
 const SID = "rating-session";

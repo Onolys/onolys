@@ -1,4 +1,4 @@
-import { enableStrictServer, server } from "tests/helpers/server";
+import { server } from "tests/helpers/server";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
@@ -85,5 +85,3 @@ describe("new session chooser", () => {
     await waitFor(() => expect(queryClient.isFetching()).toBe(0));
   });
 });
-
-enableStrictServer();

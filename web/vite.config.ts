@@ -1,23 +1,11 @@
-import { readFileSync, rmSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { join, resolve } from "node:path";
+import { resolve } from "node:path";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import type { Plugin } from "vite";
 import { configDefaults, defineConfig } from "vitest/config";
 import { cspOf, readHosting } from "./tests/helpers/csp";
-
-/** `public/mockServiceWorker.js` is for `dev:mock` only; every build except `--mode mock` drops it from `dist/`. */
-function dropMockWorker(mode: string): Plugin {
-  return {
-    name: "drop-mock-service-worker",
-    apply: "build",
-    closeBundle() {
-      if (mode === "mock") return;
-      rmSync(join(this.environment.config.build.outDir, "mockServiceWorker.js"), { force: true });
-    },
-  };
-}
 
 /**
  * `index.html` loads `/theme-init.js` as a classic script (CSP forbids inline script). The file belongs to
@@ -44,8 +32,6 @@ function prodCspHeader(mode: string): string {
   const entry = readHosting().find((h) => h.target === "app");
   if (!entry) throw new Error("firebase.json has no `app` hosting entry");
   const csp = cspOf(entry);
-  // The mock build signs in against the local Auth emulator (`.env.mock`), the one origin prod's CSP does not list.
-  if (mode === "mock") csp["connect-src"] = [...(csp["connect-src"] ?? []), "http://127.0.0.1:9099"];
   if (mode === "stack") {
     csp["frame-src"] = [...(csp["frame-src"] ?? []), "http://127.0.0.1:9099"];
     csp["connect-src"] = [...(csp["connect-src"] ?? []),
@@ -57,7 +43,7 @@ function prodCspHeader(mode: string): string {
 }
 
 export default defineConfig(({ mode }) => ({
-  plugins: [react(), tailwindcss(), themeInit(), dropMockWorker(mode)],
+  plugins: [react(), tailwindcss(), themeInit()],
   // Build id for `X-Client-Version`: an explicit VITE_BUILD_SHA wins, else CI's GITHUB_SHA
   // (so no workflow needs an env edit), else `dev`.
   define: {

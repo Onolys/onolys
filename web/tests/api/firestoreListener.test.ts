@@ -8,7 +8,7 @@ const fs = vi.hoisted(() => {
   };
   return {
     state,
-    initializeFirestore: vi.fn<(app: unknown, opts: unknown, db: unknown) => unknown>(() => ({ kind: "db" })),
+    initializeFirestore: vi.fn<(app: unknown, opts: unknown) => unknown>(() => ({ kind: "db" })),
     memoryLocalCache: vi.fn(() => ({ kind: "memory" })),
     connectFirestoreEmulator: vi.fn(),
     doc: vi.fn((_db: unknown, col: string, id: string) => ({ path: `${col}/${id}` })),
@@ -44,23 +44,26 @@ beforeEach(() => {
 });
 
 describe("firestore status listener", () => {
-  it("opens the configured database with a memory cache and listens on session_status/{id}", async () => {
-    const l = createFirestoreStatusListener({ database: "staging" });
+  it("opens the default database with a memory cache and listens on session_status/{id}", async () => {
+    const l = createFirestoreStatusListener();
     l.subscribe("s1", vi.fn(), vi.fn());
     await flush();
-    expect(fs.initializeFirestore).toHaveBeenCalledWith({ name: "[DEFAULT]" }, { localCache: { kind: "memory" } }, "staging");
+    expect(fs.initializeFirestore).toHaveBeenCalledWith({ name: "[DEFAULT]" }, { localCache: { kind: "memory" } });
     expect(fs.doc).toHaveBeenCalledWith({ kind: "db" }, "session_status", "s1");
     expect(fs.connectFirestoreEmulator).not.toHaveBeenCalled();
   });
 
-  it("uses the (default) database when none is configured", async () => {
+  it("shares the default database across listener instances", async () => {
     createFirestoreStatusListener({}).subscribe("s1", vi.fn(), vi.fn());
     await flush();
-    expect(fs.initializeFirestore.mock.calls[0][2]).toBe("(default)");
+    createFirestoreStatusListener().subscribe("s2", vi.fn(), vi.fn());
+    await flush();
+    expect(fs.initializeFirestore).toHaveBeenCalledTimes(1);
+    expect(fs.doc).toHaveBeenLastCalledWith({ kind: "db" }, "session_status", "s2");
   });
 
   it("connects to the emulator host:port when configured, once", async () => {
-    const l = createFirestoreStatusListener({ database: "(default)", emulator: "127.0.0.1:8080" });
+    const l = createFirestoreStatusListener({ emulator: "127.0.0.1:8080" });
     l.subscribe("s1", vi.fn(), vi.fn());
     l.subscribe("s2", vi.fn(), vi.fn());
     await flush();

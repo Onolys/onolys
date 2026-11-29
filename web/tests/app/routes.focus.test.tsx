@@ -1,4 +1,3 @@
-import { enableStrictServer } from "tests/helpers/server";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
@@ -14,5 +13,3 @@ describe("route focus", () => {
     await waitFor(() => expect(screen.getByRole("heading", { level: 1, name: "Sign up" })).toHaveFocus());
   });
 });
-
-enableStrictServer();

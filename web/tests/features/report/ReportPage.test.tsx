@@ -6,10 +6,9 @@ import { drinkingSampleReport, drinkingSampleTurns } from "@/features/report/sam
 import type { components } from "@/api/schema";
 import { apiBaseUrl } from "@/api/client";
 import { reportView, respond } from "tests/helpers/api";
-import { enableStrictServer, server } from "tests/helpers/server";
+import { server } from "tests/helpers/server";
 import { here, renderApp } from "tests/helpers/renderApp";
 
-enableStrictServer();
 type Schemas = components["schemas"];
 const SID = "report-session";
 const USER = { email: "rater@clinic.org", verified: true };

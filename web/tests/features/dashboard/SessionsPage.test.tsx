@@ -4,7 +4,7 @@ import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { apiBaseUrl } from "@/api/client";
 import type { components } from "@/api/schema";
-import { enableStrictServer, server } from "tests/helpers/server";
+import { server } from "tests/helpers/server";
 import { here } from "tests/helpers/renderApp";
 import { renderPage } from "tests/helpers/renderPage";
 import { DASHBOARD_POLL_MS } from "@/constants";
@@ -16,7 +16,6 @@ const render = async (opts: Parameters<typeof renderPage>[2]) => {
   await waitFor(() => expect(rendered.queryClient.isFetching()).toBe(0));
   return rendered;
 };
-enableStrictServer();
 const listUrl = `${apiBaseUrl()}/sessions`;
 type Schemas = components["schemas"];
 const listResponse = (body: Schemas["SessionList"]) => HttpResponse.json(body);

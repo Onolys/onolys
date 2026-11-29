@@ -2,12 +2,11 @@ import { createServer } from "node:http";
 import { once } from "node:events";
 import { describe, expect, it, vi } from "vitest";
 import { getStatusListener } from "@/api/statusListener";
-import { server, enableStrictServer } from "./server";
+import { server } from "./server";
 import { respond, usage } from "./api";
 import { statusDoc, statusSource } from "./statusSource";
 import { socket } from "./socket";
-
-enableStrictServer();
+import { createRelaySocket } from "@/features/interview/relay/createRelaySocket";
 
 describe("network test seams", () => {
   it("rejects an unhandled request before it can reach the network", async () => {
@@ -51,13 +50,14 @@ describe("network test seams", () => {
     server.use(relay.addEventListener("connection", ({ client }) => {
       client.addEventListener("message", ({ data }) => client.send(data));
     }));
-    const client = new WebSocket("ws://localhost/relay");
+    const client = createRelaySocket("ws://localhost/relay");
+    expect(client.binaryType).toBe("arraybuffer");
     try {
       await new Promise<void>((resolve, reject) => {
         client.addEventListener("open", () => resolve(), { once: true });
         client.addEventListener("error", reject, { once: true });
       });
-      const reply = new Promise<unknown>((resolve) => client.addEventListener("message", ({ data }) => resolve(data), { once: true }));
+      const reply = new Promise<unknown>((resolve) => client.addEventListener("message", (event) => resolve((event as MessageEvent).data), { once: true }));
       client.send("hello");
       expect(await reply).toBe("hello");
     } finally {

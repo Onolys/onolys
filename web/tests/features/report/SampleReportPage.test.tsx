@@ -1,7 +1,7 @@
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { enableStrictServer, server } from "tests/helpers/server";
+import { server } from "tests/helpers/server";
 import { renderApp } from "tests/helpers/renderApp";
 
 afterEach(() => {
@@ -57,5 +57,3 @@ describe("/sample", () => {
     expect(main.queryByLabelText("Version")).toBeNull();
   });
 });
-
-enableStrictServer();

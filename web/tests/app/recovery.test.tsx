@@ -8,7 +8,7 @@ import { ErrorBoundary } from "@/app/ErrorBoundary";
 import { ErrorRecovery } from "@onolys/common";
 import { RouteError } from "@/app/RouteError";
 import { routes } from "@/app/routes";
-import { enableStrictServer, server } from "tests/helpers/server";
+import { server } from "tests/helpers/server";
 import type { components } from "@/api/schema";
 import { statusSource } from "tests/helpers/statusSource";
 import { renderApp } from "../helpers/renderApp";
@@ -135,5 +135,3 @@ describe("page recovery", () => {
     expect(screen.queryByRole("button", { name: "Reload page" })).toBeNull();
   });
 });
-
-enableStrictServer();

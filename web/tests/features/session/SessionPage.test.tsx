@@ -2,13 +2,13 @@ import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createMemoryStatusEmitter, getStatusListener, setStatusListener, type SessionStatusDoc } from "@/api/statusListener";
+import { getStatusListener, setStatusListener, type SessionStatusDoc } from "@/api/statusListener";
 import { apiBaseUrl } from "@/api/client";
 import type { components } from "@/api/schema";
 import { drinkingSampleReport, drinkingSampleTurns } from "@/features/report/sample";
 import { respond, reportView, sessionDetail, uploadLimits, usage } from "tests/helpers/api";
-import { enableStrictServer, server } from "tests/helpers/server";
-import { statusDoc, statusSource } from "tests/helpers/statusSource";
+import { server } from "tests/helpers/server";
+import { createMemoryStatusEmitter, statusDoc, statusSource } from "tests/helpers/statusSource";
 import { getJob } from "@/features/upload/uploader";
 import { here, renderApp, uidForEmail } from "tests/helpers/renderApp";
 
@@ -16,7 +16,6 @@ const EMAIL = "rater@clinic.org";
 const UID = uidForEmail("rater@clinic.org");
 const USER = { email: EMAIL, verified: true };
 
-enableStrictServer();
 type Schemas = components["schemas"];
 const SID = "session-page";
 const endpoint = (path = "") => `${apiBaseUrl()}/sessions/${SID}${path}`;
@@ -1085,7 +1084,6 @@ describe("session page: processing screen", () => {
     expect(files["/src/features/session/CancelLink.tsx"]).toContain("Spinner");
   });
 });
-
 
 describe("session page: input locks", () => {
   it.each(["running", "failed", "report_ready"] as const)("locks an unsubmitted rating and hides the unconfirmed speaker gate in %s", async (state) => {

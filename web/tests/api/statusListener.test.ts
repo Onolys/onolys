@@ -1,6 +1,6 @@
+import { createMemoryStatusEmitter } from "tests/helpers/statusSource";
 import { describe, expect, it, vi } from "vitest";
 import {
-  createMemoryStatusEmitter,
   getStatusListener,
   setStatusListener,
   type SessionStatusDoc,

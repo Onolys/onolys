@@ -18,7 +18,7 @@ export function createEmailApi(baseUrl: string = apiBaseUrl()): EmailApi {
 }
 
 /**
- * Firebase from `VITE_FIREBASE_*`; set `VITE_FIREBASE_AUTH_EMULATOR_URL` (mock mode, local dev) to use the Auth emulator
+ * Firebase from `VITE_FIREBASE_*`; set `VITE_FIREBASE_AUTH_EMULATOR_URL` (local development) to use the Auth emulator
  * instead. Firebase is loaded lazily.
  */
 export async function createAuthService(env: ImportMetaEnv = authEnvironment()): Promise<AuthService> {

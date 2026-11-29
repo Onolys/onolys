@@ -5,7 +5,7 @@ import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { apiBaseUrl } from "@/api/client";
 import type { components, operations } from "@/api/schema";
-import { enableStrictServer, server } from "tests/helpers/server";
+import { server } from "tests/helpers/server";
 import { respond, sessionDetail, uploadLimits, usage } from "tests/helpers/api";
 import { statusDoc, statusSource } from "tests/helpers/statusSource";
 import { here, renderApp, uidForEmail } from "tests/helpers/renderApp";
@@ -15,7 +15,6 @@ import { clearJobs, getJob } from "@/features/upload/uploader";
 const USER = { email: "rater@clinic.org", verified: true };
 const mp3 = () => new File([new Uint8Array(100)], "visit.mp3", { type: "audio/mpeg" });
 
-enableStrictServer();
 type Schemas = components["schemas"];
 const BASE = apiBaseUrl();
 const SID = "new-upload-session";

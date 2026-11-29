@@ -22,21 +22,12 @@ export function appHosts(env: Record<string, string | undefined> = import.meta.e
   return [...new Set([env.VITE_FIREBASE_AUTH_DOMAIN, ...extra].map((h) => (h ?? "").trim().toLowerCase()).filter(Boolean))];
 }
 
-/** Start the temporary mock backend only in mock builds; keep the literal switch beside its import. */
-export async function enableMocking(): Promise<void> {
-  if (import.meta.env.VITE_USE_MOCKS !== "true") return;
-  const { startMockWorker } = await import("./mocks/browser");
-  await startMockWorker();
-}
-
-/** Re-read runtime switches at each call, including settings changed with `vi.stubEnv`. */
-export const mocksEnabled = (): boolean => import.meta.env.VITE_USE_MOCKS === "true";
+/** Re-read the API override at each call, including settings changed with `vi.stubEnv`. */
 export const apiBaseUrlOverride = (): string | undefined => import.meta.env.VITE_API_BASE_URL;
 
 /** Optional Firestore settings for the current environment. */
-export function firestoreConfig(): { database: string | undefined; emulator: string | undefined } {
+export function firestoreConfig(): { emulator: string | undefined } {
   return {
-    database: import.meta.env.VITE_FIRESTORE_DATABASE,
     emulator: import.meta.env.VITE_FIRESTORE_EMULATOR,
   };
 }

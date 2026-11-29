@@ -1,12 +1,11 @@
 import { http, HttpResponse } from "msw";
 import { describe, expect, it, vi } from "vitest";
-import { server, enableStrictServer } from "tests/helpers/server";
+import { server } from "tests/helpers/server";
 import { respond, usage } from "tests/helpers/api";
 import { createApiClient, unwrap } from "@/api/client";
 import { ApiError } from "@/api/errors";
 import { WEB_VERSION } from "@/api/buildInfo";
 
-enableStrictServer();
 
 const BASE = "http://localhost/v1";
 

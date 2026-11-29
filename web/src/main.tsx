@@ -6,19 +6,12 @@ import { createFirestoreStatusListener } from "./api/firestoreListener";
 import { setStatusListener } from "./api/statusListener";
 import { createAuthService } from "./app/createAuthService";
 import { renderBootError } from "./app/bootError";
-import { enableMocking, firestoreConfig, mocksEnabled } from "./config";
+import { firestoreConfig } from "./config";
 import "./styles/index.css";
 
-function registerStatusListener(): void {
-  if (mocksEnabled()) return; // the mock worker registers the in-memory emitter
-  setStatusListener(
-    createFirestoreStatusListener(firestoreConfig()),
-  );
-}
+setStatusListener(createFirestoreStatusListener(firestoreConfig()));
 
-void enableMocking()
-  .then(registerStatusListener)
-  .then(() => createAuthService())
+void createAuthService()
   .then((authService) => {
     createRoot(document.getElementById("root")!).render(
       <StrictMode>

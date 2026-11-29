@@ -8,7 +8,7 @@
 import { INTERVIEW_RECONNECT_WINDOW_MS, INTERVIEW_RETRY_DELAY_MS, INTERVIEW_END_WAIT_MS } from "../../../constants";
 import type { AudioEngine } from "../audio/engine";
 import { createRelaySocket } from "../relay/createRelaySocket";
-import type { RelaySocket } from "../relay/fakeRelay";
+import type { RelaySocket } from "../relay/createRelaySocket";
 
 export type Phase = "idle" | "connecting" | "live" | "reconnecting" | "ended" | "error";
 

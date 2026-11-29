@@ -6,7 +6,6 @@ import { createTestAuthService, EMULATOR_URL, signOutTestServices, TEST_PASSWORD
 import { createMemoryRouter, RouterProvider, type RouteObject } from "react-router";
 import { afterEach, expect, vi } from "vitest";
 import { clearJobs } from "@/features/upload/uploader";
-import { uidFromToken } from "@/mocks/handlers";
 import { makeQueryClient } from "@/app/queryClient";
 import { routes } from "@/app/routes";
 
@@ -48,13 +47,6 @@ export function testService(emailApi: EmailApi | null = null): AuthService {
   return createTestAuthService(emailApi);
 }
 
-/** The user id (`sub`) of the signed-in user's ID token. */
-export async function uidOf(service: AuthService): Promise<string> {
-  const uid = uidFromToken((await service.getToken()) ?? "");
-  if (!uid) throw new Error("not signed in");
-  return uid;
-}
-
 /**
  * Vitest runs test files in parallel against ONE auth emulator, so two files must never share an account (one file's
  * verified/name rewrite would race the other's sign-in). A short tag of the test file's path keeps each file's accounts apart.
@@ -74,7 +66,7 @@ export const testEmail = (email: string) => {
   return `${email.slice(0, at)}@${fileTag()}.${email.slice(at + 1)}`.toLowerCase();
 };
 
-/** `rater@clinic.org` -> `u_rater_<tag>_clinic_org`: tests seed the mock backend under this id before the page renders. */
+/** `rater@clinic.org` -> `u_rater_<tag>_clinic_org`: the Auth emulator account id derived from this test email. */
 export const uidForEmail = (email: string) => `u_${testEmail(email).replace(/[^a-z0-9]+/g, "_")}`;
 
 const admin = (path: string, body: object) =>
