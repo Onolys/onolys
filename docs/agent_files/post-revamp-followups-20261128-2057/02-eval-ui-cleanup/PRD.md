@@ -1,5 +1,5 @@
 ---
-status: draft
+status: approved
 summary: Eval compare UI cleanup — one nested report YAML per evaluation family, remove Counts/Head-to-head/±1/dot plots, Global ratings as a plain table, "Show data" in the per-line-agreement table style, one combo-chip picker on every tab and the line view, MITI legend from the engine protocol, "All" sessions in line view.
 date: 2026-11-29
 ---

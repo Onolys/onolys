@@ -1,5 +1,5 @@
 ---
-status: draft
+status: approved
 summary: Eval shows engine version (engine-vN + git sha) per run, a changelog popup when compared runs differ in version, a MITI Global view (human vs model scores, reasons, tips), a per-session line-agreement table, and each line's model reason inline; eval pin bumped to onolys main.
 date: 2026-11-29
 ---

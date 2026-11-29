@@ -1,5 +1,5 @@
 ---
-status: draft
+status: approved
 summary: Per-combo run storage in onolys-eval — one run doc = one evaluation type x model/settings x dataset x session-id set; no launch doc; runs page with multi-select (up to 4 comparable), per-run Open/Re-run/Cancel/Delete, exact-duplicate guard, multi-run compare loader, old data purged at deploy.
 date: 2026-11-29
 ---

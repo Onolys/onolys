@@ -1,5 +1,5 @@
 ---
-status: draft
+status: approved
 summary: Eval-side PR 6 - eval owns and refreshes its docs (new backend-api.md), drop the redundant EVAL_ prefix from settings and GitHub vars, deploy-owned git_sha out of committed tfvars, seed test data through create_run + tick + cell worker, import MAX_CHANGE_GOAL_CHARS and BlobStore.read_range from onolys.
 date: 2026-11-29
 ---

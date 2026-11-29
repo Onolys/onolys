@@ -1,5 +1,5 @@
 ---
-status: draft
+status: approved
 summary: Eval-only per-slot metric (one slot = one MITI code in one volley, merged with the engine rules) so volley coders and parts coders compare fairly; per-utterance agreement already exists as line metrics (turn grain, no text overlap needed).
 date: 2026-11-29
 ---

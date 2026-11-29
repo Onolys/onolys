@@ -1,11 +1,11 @@
 ---
-status: draft
-summary: PR 1 - clean the report (Method -> Notes, no citation / not-official line / reflection warning), drop the "close this tab" hint, make Delete red; cut the same fields and the warning out of the engine; bump engine to engine-v2 (0.2.0); ship an engine CHANGELOG.md with a parser; add docs/rules/core-rules.md in both repos.
+status: approved
+summary: PR 1 (also edits docs/mission.md so the report no longer requires the not-official line, citation or reflection warning) - clean the report (Method -> Notes, no citation / not-official line / reflection warning), drop the "close this tab" hint, make Delete red; cut the same fields and the warning out of the engine; bump engine to engine-v2 (0.2.0); ship an engine CHANGELOG.md with a parser; add docs/rules/core-rules.md in both repos.
 date: 2026-11-29
 ---
 # PRD: 01 Report/session tweaks, engine cuts, CHANGELOG, core-rules
 
-Repo/branch: Onolys/onolys (new branch off main after SP00; eval gets one tiny docs commit) · Depends on: 00 (readiness: web-e2e fixed, prod at main) · Owns: `web/src/features/{report,session}/*` + tests, `engine/` (report model/config/step/pipeline, schemas, fixtures, version, CHANGELOG), `docs/rules/core-rules.md`, `AGENTS.md` pointer; eval: `docs/rules/core-rules.md` + `AGENTS.md` pointer only. Does not own: eval pin bump (SP04), eval UI, any per-run version storage (SP03).
+Repo/branch: Onolys/onolys (new branch off main after SP00; eval gets one tiny docs commit) · Depends on: 00 (readiness: web-e2e fixed, prod at main) · Owns: `web/src/features/{report,session}/*` + tests, `engine/` (report model/config/step/pipeline, schemas, fixtures, version, CHANGELOG), `docs/rules/core-rules.md`, `AGENTS.md` pointer, `docs/mission.md` (R7); eval: `docs/rules/core-rules.md` + `AGENTS.md` pointer only. Does not own: eval pin bump (SP04), eval UI, any per-run version storage (SP03).
 
 ## Instructions for builders
 - No legacy or backward compatibility: no one uses the services yet. Do not write migrations, aliases, dual-read/dual-write, shims, old-name fallbacks, or phased rollouts kept only for compatibility; hard-cut, delete old data/names, redeploy (coding rule 16).
@@ -38,6 +38,7 @@ Owner wants a cleaner report, a clearly dangerous Delete, no "close this tab" hi
 - Web: `web/src/api/report.d.ts` is generated (`npm run gen:api`, `web/package.json:21`) - regenerate, `check:api` must be clean; `reportText.ts:31` (WARNING_TEXT entry) and `sample.ts:290-295` (citation, flag, the reflection warning), `tests/features/report/sample.test.ts:169`.
 **R5 Version + changelog.** See Architecture/Decisions.
 **R6 core-rules.** `docs/rules/core-rules.md` in onolys; pointer line in `AGENTS.md` Rules section; hand copy to eval (`docs/rules/core-rules.md` + pointer in eval `AGENTS.md`).
+**R7 mission.md (owner, 2026-11-29).** The report no longer needs the "Not official MITI coding" line, the Moyers citation, or the `reflection_before_client_speech` warning: the not-official notice and the citation live elsewhere (landing page / terms). Edit `docs/mission.md` (onolys; it governs, so it changes first in the PR): (a) Non-goals bullet "Any claim that Onolys is an official ... MITI coder": keep the no-claim rule but drop the sentence that names the Moyers citation and the "not an official MITI product" statement as report content; say the not-official notice and citation are carried by the landing page and terms, not the report; (b) `## The report` / `## Limits`: state that the report's Notes carry method and limits only, with no citation or not-official line; (c) Principle 3 "Preserve uncertainty": add a one-line exception: the `reflection_before_client_speech` warning is dropped by owner decision (2026-11-29), and is the only warning removed on these grounds. No other mission text changes. `AGENTS.md` scope line ("claiming official MITI status") stays: it forbids the claim, not the notice.
 
 ## Architecture
 ```
@@ -89,3 +90,4 @@ None owner-only except the prod deploy approval (OA4, see [owner-actions.md](../
 - Web: report page ends with "Notes" listing method bullets + each warning text once (incl. `short_session`); Feedback shows no warnings and hides when no tips; no "Method & limits" text; Delete button renders destructive variant; processing screens never show "close this tab".
 - Changelog test (format, ordering, newest == pyproject minor) passes; `from onolys_engine import engine_version, changelog` works from an installed wheel; `engine_version() == 2`.
 - `docs/rules/core-rules.md` exists in both repos, linked from both `AGENTS.md`.
+- `docs/mission.md`: `grep -n "Moyers\|not an official MITI product" docs/mission.md` is empty; Non-goals/Limits no longer require the line or citation in the report and say the notice lives on the landing page/terms; Principle 3 carries the one-line `reflection_before_client_speech` exception; no other mission text changed (diff reviewed).

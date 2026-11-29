@@ -22,7 +22,7 @@ The revamp (PRDs 00-10) is merged: onolys main ab7ef40f (PRs #86-#90); eval now 
 | Do not amend PRD 10; build on top (owner) | Amend PRD 10 before coding | Owner choice |
 | Drop the 0-2 s pre-request jitter (owner, rule 17) | Custom jitter wrapper | LiteLLM already retries 429s with retry-after or exponential backoff 0.5->8 s plus up to 0.75 s jitter (verified `litellm/utils.py` `calculate_retry_after`); it has no pre-request jitter, and we do not build our own |
 | Report: "Method & limits" becomes "Notes" at bottom, all bullets, containing Method sentences + all warnings (owner) | Keep separate | Owner request |
-| Remove `reflection_before_client_speech` warning text, the Moyers citation and the "Not official MITI coding" line (owner) | Keep | Owner request |
+| Remove `reflection_before_client_speech` warning text, the Moyers citation and the "Not official MITI coding" line (owner; mission.md updated by PR 1, see below) | Keep | Owner request |
 | One report YAML per evaluation type, nested tabs -> blocks, optional `collapsed` (default false), title = collapse header, blocks stacked vertically (owner) | PRD 10's one YAML per tab; side-by-side layout config | Simpler, one place per evaluation |
 | All "Show data" tables use the per-line agreement table style (owner) | Per-chart styles | Owner liked that one |
 | Overview ranks on exact match; ±1 removed (owner) | Keep within-1 | Owner request |
@@ -44,7 +44,7 @@ The revamp (PRDs 00-10) is merged: onolys main ab7ef40f (PRs #86-#90); eval now 
 | Jev codes: one `choice` per part, 11 labels (owner) | 10 yes/no calls per part | 10x fewer calls; MITI codes each utterance once |
 | Jev globals: whole transcript, 4 questions, 1-5 choice with level definitions (owner) | Keep frontier-model globals | Owner choice |
 | Compare per human-coded utterance by merging part tags (owner) | Per-part comparison | Tags are per utterance |
-| Combos table is the single source read by the load check (owner + Claude) | Types-only check; separate table plus code copy | Humans read it, code enforces the same file, no drift |
+| Combos table is ONLY a mandatory check: it lists allowed (segment, coder, add-on, model kind) combinations; load fails if a pipeline's combination is not listed. Each pipeline.yaml names its segment step, coder step and add-on (owner, 2026-11-29; reverses "add-on taken from the table") | Table supplies the add-on, never named in pipeline YAML | Matches coding rules 3-4 (pipeline YAML lists steps); no rule amendment needed |
 | Failed part fails the whole session (owner) | Skip part as n/a | Visible failure over silently wrong counts |
 | Re-run uses current engine version (owner) | Original version | Only the deployed engine can run |
 | Runs page: multi-select up to 4 comparable runs, human always the reference (owner) | Human as selectable option | Owner request |
@@ -55,6 +55,9 @@ The revamp (PRDs 00-10) is merged: onolys main ab7ef40f (PRs #86-#90); eval now 
 | PR 2 "Show data" tables use the Deep dive "Line-level agreement" table style (`line_detail` in `table.ranked` per_code) (owner, 2026-11-29) | Other table style | Owner chose default |
 | Design now, code later; step 0 before coding PR 1 = fix main `web-e2e`, finish PRD 09 Tasks 10-12, deploy prod to main (owner, 2026-11-29) | Wait for deploy-green before designing | Owner chose default |
 | onolys-eval owns eval docs (`eval-site.md`, `eval-datasets.md`, `isolated-environments.md`, `backend-api.md`, eval text in `infra.md`); delete onolys copies, fix links (owner, 2026-11-29) | Keep both copies | One owner per doc |
+| Report no longer carries the "Not official MITI coding" line or the Moyers citation, and the `reflection_before_client_speech` warning is dropped; the not-official notice and citation live on the landing page/terms. SP01 edits `docs/mission.md` (Non-goals/Limits no longer require them in the report; principle 3 "preserve uncertainty" gets a one-line exception for that warning) (owner, 2026-11-29) | Keep them in the report | Owner: notice and citation live elsewhere |
+| Voice package: 3 modules `provider.py`, `service.py`, `relay.py`, each <= 500 raw lines (owner, 2026-11-29) | 2 modules | Fits 500-line guideline without deleting live code |
+| Keep the Jev `classifier` block in the product report schema (null in product); coding rule 5 gets a one-line allowed exception for eval-only optional report fields (owner, 2026-11-29) | Separate eval-only schema | One report contract |
 | Prod auth emails: custom SMTP sender via Resend (already wired for staging) (owner, 2026-11-29). Owner-only: verify sender domain, provide SMTP credentials | Another SMTP provider | Reuse what exists |
 
 ## Design
@@ -106,13 +109,13 @@ Order: 5a per-slot metric (per-code per-volley agreement with human; also per-hu
 - Today's steps (`engine/src/onolys_engine/steps/*.py`): `segment.volleys`, `segment.split_on_reflection`, `llm.code_batches` (batch, context_turns 6, max_drop_rate), `llm.rate_globals`, `llm.oneshot`, `llm.tips`. Pipelines at `engine/src/onolys_engine/evaluations/<id>/pipeline.yaml`. Evaluation ids today: `miti`, `oneshot-single`, `oneshot-split` (`onolys-eval/core/src/onolys_eval/constants.py` `EVALUATION_IDS`).
 - Segment steps: `segment.volleys` (today) and new `segment.parts` (split each clinician turn after `. ? !` and at `; — :`). The "parts" splitter == follow-ups.md section 2 "numbered clinician units" (`segment.units`): `docs/agent_files/refactor-revamp-20261128-0102/follow-ups.md`.
 - Coder steps: existing `llm.code_batches` (frontier model; replaces the brief's `code.llm`) and new `code.jev` (or `llm.code_jev`, Claude's call, matching `llm.*` naming) (TypeSafe Jev via LiteLLM's decisions route; upgrade LiteLLM to latest — locked 1.110.2 in onolys / 1.111.0 in eval — which is an engine change -> version bump + changelog). Jev version: newest at build time, pinned in `models.yaml` (`infra/models.yaml` in onolys plus eval copy `config/models.yaml`; no `kind` field yet). `protocol.yaml`: `engine/src/onolys_engine/protocols/miti-4.2.1/protocol.yaml`.
-- Combos table, the ONE source, read by the pipeline load check (load fails on a disallowed combination; the prompt add-on is taken from the table, never named in pipeline YAML). No combos.yaml exists yet; proposed new file under `engine/src/onolys_engine/evaluations/` (or a pipelines dir), e.g. `combos.yaml`:
+- Combos table = a mandatory check only, read by the pipeline load check: it lists the allowed (segment, coder, add-on, model kind) combinations; load fails if the pipeline's combination is not listed. The pipeline YAML names its segment step, coder step and the prompt add-on (e.g. `with: {addon: segment-parts.md}` on the coder step). No combos.yaml exists yet; proposed new file under `engine/src/onolys_engine/evaluations/` (or a pipelines dir), e.g. `combos.yaml`:
 
-| segment | coder | prompt add-on | models |
+| segment | coder | allowed prompt add-on | model kind |
 |---|---|---|---|
-| volley | llm.code_batches | segment-volley.md | any chat model |
-| parts | llm.code_batches | segment-parts.md | any chat model |
-| parts | code.jev | none (question template + `protocol.yaml` definitions) | jev-* only |
+| volley | llm.code_batches | none | chat |
+| parts | llm.code_batches | segment-parts.md | chat |
+| parts | code.jev | none (question template + `protocol.yaml` definitions) | classifier (jev-*) |
 
 - Evaluation types: `miti` (volley + llm), `miti-parts` (parts + llm), `miti-jev` (parts + jev codes + jev globals).
 - `miti-parts`: numbered parts, batched by a pipeline setting `batch` (default `{volleys: 25}`, also allows `{parts: 1}`); model returns `{part id, code}`; ids validated. Globals and tips as in `miti`.
@@ -176,8 +179,8 @@ Owner answers already given and Claude's calls (marked) for questions a builder 
 | Human reference | Taken from the dataset's gold, not stored as a run; 1 run vs human works (Claude's call) |
 | Delete | Permanent; not allowed while running, cancel first (Claude's call) |
 | Splitter edge cases | No split inside numbers ("3.5"), common abbreviations ("Dr."), or "..."; empty parts dropped; part id = turn number + part number, stable across re-runs and repeats (Claude's call) |
-| Prompt add-on files | `segment-volley.md` and `segment-parts.md` written in 5b (Claude's call) |
-| Telling Jev from chat models | `models.yaml` gets `kind: chat | classifier`; combos table restricts by kind (Claude's call) |
+| Prompt add-on files | `segment-parts.md` written in 5c, named by the pipeline YAML and checked against the table; volley wording stays in `code.md` (supersedes: both written in 5b) |
+| Telling Jev from chat models | `models.yaml` gets `kind: chat | classifier`; combos table checks the kind (Claude's call) |
 | Jev input | Code definitions from `protocol.yaml` only, no examples; 4 turns before / 2 after count both speakers (Claude's call) |
 | Cleanup infra changes | Agent runs Terraform plan first, then applies, per the revamp rule (Claude's call) |
 | Re-run failed sessions only | Not offered for now (owner) |

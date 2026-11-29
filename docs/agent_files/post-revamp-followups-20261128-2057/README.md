@@ -1,6 +1,6 @@
 ---
-status: draft
-summary: Index for the 11 post-revamp follow-up sub-projects (PRDs 00-06b): scope table, 6 build waves (max 2 parallel), dependency graph, locked decisions, cross-PRD seams, parallel streams (what each PRD waits on), consolidated open questions (all resolved), link to owner-actions.md.
+status: approved
+summary: Index for the 11 post-revamp follow-up sub-projects (PRDs 00-06b): scope table, 6 build waves (max 2 parallel), dependency graph, locked decisions, cross-PRD seams, parallel streams (what each PRD waits on), consolidated open questions (all resolved, design approved 2026-11-29), link to owner-actions.md.
 date: 2026-11-29
 ---
 # Post-revamp follow-ups: index
@@ -20,7 +20,7 @@ Source of locked decisions: [brainstorm.md](brainstorm.md). Repos: `onolys` = On
 | # | PRD | Repo | Scope | Depends on | Wave |
 |---|---|---|---|---|---|
 | 00 | [00-readiness](00-readiness/PRD.md) | onolys | Green main (web-e2e flake), Terraform plan/apply staging then prod, deploy main to prod, record hosted gates, fix stale status text, file-length guideline 300 -> 500 (onolys + eval copy) | none | W1 |
-| 01 | [01-report-engine-cuts](01-report-engine-cuts/PRD.md) | onolys (+ tiny eval docs commit) | Report Method -> Notes, drop citation/not-official/reflection warning (web + engine), Delete red, drop "close this tab"; engine-v2 + in-package CHANGELOG + `engine_version()`/`changelog()`; `core-rules.md` in both repos | 00 | W2 |
+| 01 | [01-report-engine-cuts](01-report-engine-cuts/PRD.md) | onolys (+ tiny eval docs commit) | Report Method -> Notes, drop citation/not-official/reflection warning (web + engine; `docs/mission.md` edited to match), Delete red, drop "close this tab"; engine-v2 + in-package CHANGELOG + `engine_version()`/`changelog()`; `core-rules.md` in both repos | 00 | W2 |
 | 02 | [02-eval-ui-cleanup](02-eval-ui-cleanup/PRD.md) | eval | One nested `reports/miti.yaml`; cut Counts/Head-to-head/±1/dot plots; `globals_exact`; shared `ComboValueTable`; one combo picker everywhere; legend from engine protocol; line view "All" | none | W1 |
 | 03 | [03-per-combo-runs](03-per-combo-runs/PRD.md) | eval | One run doc = one engine x combo; no launch doc; runs page multi-select (<=4), Open/Re-run/Cancel/Delete; duplicate guard; multi-run compare `?runs=`; `engine_identity()` seam; purge old data at deploy | 02 | W2 |
 | 04 | [04-version-global-perline](04-version-global-perline/PRD.md) | eval | `engine-vN` + sha per run, changelog dialog + route, Global view tab, per-session line table, inline line reasons, pin bump to onolys main | 01, 03 (also 02) | W3 |
@@ -28,7 +28,7 @@ Source of locked decisions: [brainstorm.md](brainstorm.md). Repos: `onolys` = On
 | 05b | [05b-parts-splitter](05b-parts-splitter/PRD.md) | onolys (engine) | `segment.parts` step (pysbd + thin pass), `combos.yaml` table (volley rows only) + pipeline load check, public exports `build_volleys`/`merge_codes`/`segment_params`; `miti` unchanged | 01 | W3 |
 | 05c | [05c-miti-parts](05c-miti-parts/PRD.md) | onolys (engine) then eval | `miti-parts` evaluation: part mode in `llm.code_batches`, `batch` mapping, `{id, code}` reply; eval registers id, `LINE_EVALUATIONS`, pin bump | 05a, 05b (also 01, 02, 03) | W5 |
 | 05d | [05d-miti-jev](05d-miti-jev/PRD.md) | onolys (engine) then eval | `miti-jev` evaluation via LiteLLM `adecisions` (TypeSafe Jev): `decide` seam, `kind` + model-kind column in combos, `code.jev`, `jev.rate_globals`, report `classifier` block, kind check on launch (UI blocks mixed kinds) | 05c (also 05a, 05b, 04, 01); eval PR after 05c eval PR after 06b | W6 |
-| 06a | [06a-onolys-cleanup](06a-onolys-cleanup/PRD.md) | onolys | architecture.md rewrite + ADRs folded, drop eval docs, voice 7 -> 3 modules (<= 500 lines each; owner decision pending), admin host/site retirement (agent), resolver SA off `DEPLOYER_STAGING_SA`, WIF var names, `live-tfvars.py`, `EVAL_CAP_DAY` -> `SESSION_CAP_DAY`, prod Resend SMTP, `BlobStore.read_range`, export `MAX_CHANGE_GOAL_CHARS` | 01, 00 | W4 |
+| 06a | [06a-onolys-cleanup](06a-onolys-cleanup/PRD.md) | onolys | architecture.md rewrite + ADRs folded, drop eval docs, voice 7 -> 3 modules (<= 500 lines each; owner-approved), admin host/site retirement (agent), resolver SA off `DEPLOYER_STAGING_SA`, WIF var names, `live-tfvars.py`, `EVAL_CAP_DAY` -> `SESSION_CAP_DAY`, prod Resend SMTP, `BlobStore.read_range`, export `MAX_CHANGE_GOAL_CHARS` | 01, 00 | W4 |
 | 06b | [06b-eval-cleanup](06b-eval-cleanup/PRD.md) | eval | Eval docs refresh + new `backend-api.md`, drop `EVAL_` prefix (settings + GitHub vars), `git_sha` out of tfvars, seed tests via real create_run/tick/worker, import onolys constant + `read_range` | 06a, 04, 03 | W5 |
 
 ## Build waves (max 2 in parallel)
@@ -86,7 +86,7 @@ Cross-SP interface edges (declared in PRDs, not "Depends on" lines):
 - 04 reads 01: `engine_version()` / `changelog()`.
 - 05a/05c/05d: every counted instance must keep `turn_id` (05a R6); 05c extends the line gate to `LINE_EVALUATIONS`, 05d appends itself.
 - 02 -> 05c/05d: `reports/miti.yaml` `evaluations:` list gets `miti-parts`, `miti-jev` (boot check requires every id claimed).
-- 05b -> 05c/05d: 05b ships volley rows only; 05c appends `parts + llm.code_batches` (+ `segment-parts.md`), 05d appends `parts + code.jev` and adds the model-kind column, `Combo.check_kind` and its wiring. No `planned`/`status` rows.
+- 05b -> 05c/05d: 05b ships volley rows only (a check, not a source); pipelines name their add-on (`with.addon`, key added by 05b); 05c appends `parts + llm.code_batches | segment-parts.md` and its pipeline names `addon: segment-parts.md`, 05d appends `parts + code.jev` and adds the model-kind column, `Combo.check_kind` and its wiring. No `planned`/`status` rows.
 - 06a -> 06b: `BlobStore.read_range`, `onolys_engine.MAX_CHANGE_GOAL_CHARS`.
 - 01 -> 06a/05b/05c/05d: CHANGELOG format, parser test, "bump on engine/protocol change" rule.
 
@@ -96,7 +96,9 @@ Cross-SP interface edges (declared in PRDs, not "Depends on" lines):
 - Item/dataset change = new id (core-rules rule 2).
 - One run per combo (engine x model/settings), `launch_id` tag only, no launch doc; comparable = equal `session_set_hash`; compare key = `run_id`; max 4 runs; exact-duplicate guard (`dedupe_key`).
 - Reports: one `reports/miti.yaml` per evaluation family with an `evaluations:` list; tabs come from the API; shared combos picker.
-- `combos.yaml` is the single source of legal segment x coder x model-kind pairs, checked at pipeline load; `kind: chat|classifier` in models.yaml (05d).
+- `combos.yaml` lists the allowed (segment, coder, add-on, model-kind) combinations and is only a mandatory check at pipeline load; each `pipeline.yaml` names its segment step, coder step and add-on (`with: {addon: <file>}` on the coder step); `kind: chat|classifier` in models.yaml (05d).
+- Report text (owner, 2026-11-29): not-official notice + Moyers citation live on landing page/terms; `docs/mission.md` updated by 01; `reflection_before_client_speech` warning dropped (exception noted under mission principle 3).
+- Coding rule 5 allowed exception: eval-only optional report fields (the `classifier` block), null in the product (05d edits rule 5 in both repos).
 - Eval owns eval docs (06a deletes onolys copies, 06b rewrites eval's).
 - Resend for prod auth mail (06a), custom SMTP sender in Identity Platform.
 - No legacy/backward compatibility anywhere (nobody uses the services yet; coding rule 16): hard cuts, no aliases/shims/dual names, delete old data.
@@ -116,7 +118,7 @@ Cross-SP interface edges (declared in PRDs, not "Depends on" lines):
 7. SP04 defines `EVALUATIONS_WITHOUT_REASONS = (miti-parts, miti-jev)` up front (one rule: quote-only line, no reason text); 05c and 05d only add tests for that display, neither appends to the constant.
 8. 05d adds `classifier` block to the PRODUCT report schema and `report.d.ts` (eval-only field in a product contract); requires fixture regen (`"classifier": null`) of the 01 fixture list and `check:api`.
 9. 05d adds the model-kind column (`chat` on existing rows) and `check_kind`; 05b has no `planned`/`any` scaffolding; 05d's load rule (classifier pipeline has no `llm.*`) interacts with 05b "exactly one coder" rule (`jev.rate_globals` named to avoid a second `code.*`).
-10. 05c changes `batch` syntax (bare `25`/`all` removed) in `miti` and `oneshot-split` pipelines (YAML only, request hashes must not move); 05b's `segment-volley.md` is deliberately 0 bytes to keep goldens.
+10. 05c changes `batch` syntax (bare `25`/`all` removed) in `miti` and `oneshot-split` pipelines (YAML only, request hashes must not move); volley wording stays in `code.md` and no add-on is named for volley pipelines, so goldens do not move.
 11. 05a metric uses pre-split volleys (not engine's final split volleys): slot scores differ slightly from a coder's own counts (05a O3). 05a is placed before 05c/05d so they can compare on slots.
 12. W5 pair is not repo-disjoint: 05c's eval PR and 06b both edit eval `pyproject.toml` + `uv.lock` (pin), `constants.py` (EVALUATION_IDS vs removed `MAX_CHANGE_GOAL_CHARS`) and backend tests. [RESOLVED (owner): 06b merges before 05c's eval PR]; 05c rebases onto it.
 13. 06b docs (eval-site, backend-api, route-coverage test) are written in W5, before `miti-parts`/`miti-jev` ship (W5/W6): 05c/05d eval PRs must update the eval docs/route table (06b adds a test asserting every route appears in `backend-api.md`).
@@ -136,10 +138,13 @@ All 36 resolved 2026-11-29; each PRD marks its items `[RESOLVED: ...]`. Owner an
 | SP03 O1 | Line-view `MAX_LANES` = 4 (SP02 says 4 too) |
 | SP05c O1 | No rationale needed: tips/reasons cite the part's own text as the quote |
 | SP05d O3 | Accept the `classifier` block in the product report schema |
-| SP06a O1 | PENDING: voice module count (default 3 modules, each <= 500 lines); coding-rules guideline raised ~300 -> 500 lines (SP00 R8) |
+| SP06a O1 | 3 voice modules `provider.py`, `service.py`, `relay.py`, each <= 500 lines; guideline raised ~300 -> 500 lines (SP00 R8) |
+| SP01 mission | Not-official line, Moyers citation and `reflection_before_client_speech` warning dropped from the report; live on landing page/terms; SP01 edits `docs/mission.md` |
+| SP05b/c/d combos | Combos table = mandatory check only; pipeline YAML names the add-on (no coding-rule amendment) |
+| SP05d rule 5 | Keep Jev `classifier` block in product report schema; one-line rule 5 exception (05d) |
 | W5 order | 06b merges before 05c's eval PR |
 
-Every other item took the PRD's stated default (see each PRD's Risks / Open Questions). Pending owner decision: voice module count (SP06a R3, default 3 modules). Real owner-only actions are in [owner-actions.md](owner-actions.md).
+Every other item took the PRD's stated default (see each PRD's Risks / Open Questions). No owner decisions pending. Real owner-only actions are in [owner-actions.md](owner-actions.md).
 
 ## Owner-only manual steps
 

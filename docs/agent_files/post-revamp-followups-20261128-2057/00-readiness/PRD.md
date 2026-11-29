@@ -1,5 +1,5 @@
 ---
-status: draft
+status: approved
 summary: Make onolys main green (web-e2e flake), finish PRD 09 Tasks 10-12 (Terraform plan/apply staging then prod), deploy main to prod, record PRD 06/08 hosted gates, fix stale revamp status text.
 date: 2026-11-29
 ---

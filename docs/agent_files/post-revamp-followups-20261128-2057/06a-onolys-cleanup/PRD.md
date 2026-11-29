@@ -1,5 +1,5 @@
 ---
-status: draft
+status: approved
 summary: Onolys-side PR 6 - rewrite architecture.md + fold ADRs, drop eval docs and stale paths, voice 7 modules -> 3 (`provider.py`, `service.py`, `relay.py`, each <= 500 lines), resolve step off DEPLOYER_STAGING_SA, WIF var naming, git_sha/llm_* auto-fill, EVAL_CAP_DAY -> SESSION_CAP_DAY, prod Resend SMTP, BlobStore range read, export MAX_CHANGE_GOAL_CHARS (next engine version).
 date: 2026-11-29
 ---
@@ -44,7 +44,7 @@ Ten leftovers from the revamp. Docs: one current `architecture.md` (ADRs folded,
 ## Requirements
 **R1 architecture.md.** Rewrite to the real layout: `web/`, `api/` (+worker/voice service modes), `engine/` (`onolys_engine`: steps, evaluations, protocols, llm), `infra/`, eval as separate repo (one paragraph, link). Fold each surviving ADR as a short "Decisions" section (0020 public API contract, 0021 web hosting, 0022 infra/two envs, 0024 voice relay, 0025 MITI-only/lean engine; 0017-0019, 0023 are superseded by 0025 - one line each of what was dropped). Delete `docs/decisions/` (all 10 files) and fix links: `docs/README.md:13`, `AGENTS.md:18`, `docs/rules/coding-rules.md:67` (rule 13 now satisfied; keep text), `docs/reference/README.md`, any `decisions/00xx` links (grep after).
 **R2 Docs.** Delete from onolys: `reference/{eval-site,eval-datasets,backend-api}.md`, `implementation/isolated-environments.md`; strip eval text from `reference/infra.md` (sections `Eval infrastructure activation`, `Eval access`, eval rows of var tables, isolated-staging/eval release-target block); fix links in `reference/README.md`, `implementation/README.md`, `staging-e2e.md`. Fix remaining `engines/` paths (R-list in Problem 2) to `engine/src/onolys_engine/...`. `local-setup.md`: remove the `## Retired admin frontend` section (keep the main-app link). Grep for dead links after.
-**R3 Voice.** OWNER DECISION PENDING (module count); written default = 3 modules, no re-export shims (rule 16), each <= 500 raw lines (500-line guideline from SP00 R8):
+**R3 Voice.** [RESOLVED (owner, 2026-11-29): 3 modules `provider.py`, `service.py`, `relay.py`, each <= 500 raw lines] no re-export shims (rule 16), each <= 500 raw lines (500-line guideline from SP00 R8):
 - `voice/provider.py` = adapter Protocol/events (today `__init__.py`), `providers.py`, `gemini_live_vertex.py`, `clock.py` (548 lines today; trim ~50 of dead/duplicated code while merging).
 - `voice/service.py` = `interviews.py` (lifecycle, scenarios, sweep) + `routes.py` (473 lines today).
 - `voice/relay.py` stays as is (500 lines today; must stay <= 500 after its imports change).
@@ -74,7 +74,7 @@ tf.sh -> live-tfvars.py (ADC -> Cloud Run API) -> <env>/live.tfvars (ignored) ->
 ## Decisions
 | # | Decision | Choice | Alternatives considered | Why |
 |---|---|---|---|---|
-| 1 | Voice split | `provider.py` (adapters, clock) + `service.py` (interviews + routes) + `relay.py` (OWNER DECISION PENDING; written default) | 2 files (provider + service/relay ~970 lines, cannot fit 500) | Clean one-way dependency; every file fits the 500-line guideline without deleting ~520 lines of live code |
+| 1 | Voice split | `provider.py` (adapters, clock) + `service.py` (interviews + routes) + `relay.py` (owner-approved 2026-11-29) | 2 files (provider + service/relay ~970 lines, cannot fit 500) | Clean one-way dependency; every file fits the 500-line guideline without deleting ~520 lines of live code |
 | 2 | Resolver identity | New read-only SA in staging project + own WIF provider keyed on `job_workflow_ref` | Widen staging provider to tags; keep `deployer_staging` | Staging deployer is main-only and write-capable; a read-only identity limits blast radius, removes prod-project legacy SA |
 | 3 | WIF convergence | Uniform `<ENV>_*` var names only | Converge IAM principal models | PRD 09 decision 4: model change is live IAM risk, no benefit |
 | 4 | git_sha/llm ownership | Values owned by deploy; Terraform keeps vars, auto-filled by script | `ignore_changes` on env; read via `data` source; bake sha into image | env is a set (cannot ignore one entry; ignoring all hides wiring); data source breaks first create; image bake touches Dockerfile + 3 workflows |
@@ -87,7 +87,7 @@ tf.sh -> live-tfvars.py (ADC -> Cloud Run API) -> <env>/live.tfvars (ignored) ->
 See [owner-actions.md](../owner-actions.md): OA1 (Resend domain), OA2 (Resend key into `resend-api-key-prod`), OA4 (approve `production` on the verification deploy-prod run). Only if the agent's attempt fails: OA6 (DNS), OA7 (console sender), OA8 (Claude docs). The inbox check is agent work (no owner row).
 
 ## Risks / Open Questions
-- OWNER DECISION PENDING: voice module count. Default written: 3 modules (R3). The 500-line guideline itself lands in SP00 R8. Two modules would need ~520 lines deleted; not planned.
+- [RESOLVED (owner, 2026-11-29): 3 modules, each <= 500 lines (R3)] Voice module count. The 500-line guideline itself lands in SP00 R8. Two modules would need ~520 lines deleted; not planned.
 - [RESOLVED: default - implement per the Identity Toolkit config schema, verify on staging first; fallback is one-time Firebase console setup (OA7) with `check()` as the guard] Does Identity Platform accept `CUSTOM_SMTP` via the same `notification.sendEmail` PATCH path?
 - [RESOLVED: default - read-only check then align to custom SMTP; needs a staging Resend key (owner may reuse the OA2 key, see owner-actions.md)] Staging Firebase sender state unknown.
 - [RESOLVED: dropped] "`local-setup.md` rewrite" is done; only the stale section (R2) remains.
