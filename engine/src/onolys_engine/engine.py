@@ -14,7 +14,7 @@ from .loader import Pipeline, load_pipeline
 from .protocol import load_protocol
 from .request import ProtocolInfo, RunOptions, RunRequest
 from .runner import StepCall, run_entries
-from .scoring.provenance import RunUsage, usage_of
+from .scoring.provenance import RunUsage, hash_files, usage_of
 from .scoring.result import CodedSpan
 from .state import RoleTurn, RunCtx, State
 from .transcript_v1 import Transcript, TranscriptTurn
@@ -75,6 +75,10 @@ class Engine:
             deadline=options.deadline, feedback=options.feedback,
             protocol=self._protocol, folder=self.folder, model=request.model or DEFAULT_TIER,
         )
+        resolved = self.pipeline.combo
+        if resolved is not None and resolved.addon_file is not None:
+            ctx.addon_name, ctx.addon_text = resolved.combo.addon, resolved.addon_text
+            ctx.addon_hash = hash_files([resolved.addon_file])
         return State(
             request=request, transcript=request.transcript, ctx=ctx,
             turns=[RoleTurn(t, ROLE_OTHER) for t in request.transcript.turns],

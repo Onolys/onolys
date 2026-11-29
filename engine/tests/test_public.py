@@ -125,3 +125,60 @@ def test_public_turn_selector_rejects_invalid_or_empty_time_selection(turn, span
 
     with pytest.raises(InvalidCodedSpan):
         select_turns(Transcript.model_validate({"turns": [turn]}), span)
+
+
+def test_segment_and_merge_helpers_are_public():
+    import onolys_engine
+
+    for name in (
+        "build_volleys", "merge_codes", "segment_params", "SegmentParams", "Volley", "RoleTurn",
+        "Instance",
+    ):
+        assert name in onolys_engine.__all__
+        assert hasattr(onolys_engine, name)
+
+
+def test_segment_params_match_the_miti_pipeline():
+    import yaml
+
+    from onolys_engine import SegmentParams, segment_params
+    from onolys_engine.constants import EVALUATIONS_DIR, PIPELINE_FILE
+
+    raw = yaml.safe_load((EVALUATIONS_DIR / "miti" / PIPELINE_FILE).read_text(encoding="utf-8"))
+    knobs = next(e["with"] for e in raw["steps"] if e.get("use") == "segment.volleys")
+    assert segment_params("miti") == SegmentParams(
+        knobs["min_other_words"], knobs["min_other_chars"], knobs["break_on"]
+    )
+
+
+def test_build_volleys_over_hand_built_turns():
+    from onolys_engine import RoleTurn, TranscriptTurn, build_volleys, segment_params
+
+    def turn(i, text):
+        return TranscriptTurn(id=f"t{i}", speaker="s", text=text)
+
+    turns = [
+        RoleTurn(turn(1, "I drink most nights after work"), "subject"),
+        RoleTurn(turn(2, "mm hm"), "other"),
+        RoleTurn(turn(3, "and it helps me sleep"), "subject"),
+        RoleTurn(turn(4, "What worries you about that? Tell me more please"), "other"),
+        RoleTurn(turn(5, "I worry about my health"), "subject"),
+    ]
+    volleys = build_volleys(turns, segment_params("miti"))
+    assert [[t.id for t in v.turns] for v in volleys] == [["t1", "t3"], ["t5"]]
+
+
+def test_segment_params_finds_volleys_step_inside_repeat(tmp_path, monkeypatch):
+    import yaml
+
+    from onolys_engine import SegmentParams, segment_params
+    from onolys_engine.constants import PIPELINE_FILE
+    from onolys_engine.steps import segment
+
+    folder = tmp_path / "nested"
+    folder.mkdir()
+    knobs = {"min_other_words": 2, "min_other_chars": 4, "break_on": []}
+    steps = [{"repeat": 1, "steps": [{"use": "segment.volleys", "with": knobs}]}]
+    (folder / PIPELINE_FILE).write_text(yaml.safe_dump({"steps": steps}), encoding="utf-8")
+    monkeypatch.setattr(segment, "EVALUATIONS_DIR", tmp_path)
+    assert segment_params("nested") == SegmentParams(2, 4, [])

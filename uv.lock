@@ -1228,13 +1228,14 @@ dev = [
 
 [[package]]
 name = "onolys-engine"
-version = "0.2.0"
+version = "0.3.0"
 source = { editable = "engine" }
 dependencies = [
     { name = "jinja2" },
     { name = "jsonschema" },
     { name = "litellm" },
     { name = "pydantic" },
+    { name = "pysbd" },
     { name = "pyyaml" },
     { name = "rapidfuzz" },
     { name = "tenacity" },
@@ -1255,6 +1256,7 @@ requires-dist = [
     { name = "jsonschema", specifier = ">=4.22" },
     { name = "litellm", specifier = ">=1.50" },
     { name = "pydantic", specifier = ">=2.7" },
+    { name = "pysbd", specifier = "==0.3.4" },
     { name = "pyyaml", specifier = ">=6" },
     { name = "rapidfuzz", specifier = ">=3.14.6" },
     { name = "tenacity", specifier = ">=9" },
@@ -1480,6 +1482,14 @@ wheels = [
 [package.optional-dependencies]
 crypto = [
     { name = "cryptography" },
+]
+
+[[package]]
+name = "pysbd"
+version = "0.3.4"
+source = { registry = "https://pypi.org/simple" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/48/0a/c99fb7d7e176f8b176ef19704a32e6a9c6aafdf19ef75a187f701fc15801/pysbd-0.3.4-py3-none-any.whl", hash = "sha256:cd838939b7b0b185fcf86b0baf6636667dfb6e474743beeff878e9f42e022953", size = 71082, upload-time = "2021-02-11T16:36:33.351Z" },
 ]
 
 [[package]]

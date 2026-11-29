@@ -2,6 +2,7 @@
 
 import json
 
+from onolys_engine.constants import NO_ADDON
 from onolys_engine.errors import ConfigError
 from onolys_engine.llm import LLMBadOutput, Message, send_json
 from onolys_engine.runner import step
@@ -18,6 +19,7 @@ from onolys_engine.steps.prompt import (
     output_format,
     read_prompt,
     render,
+    with_addon,
 )
 from onolys_engine.steps.replies import make_oneshot_response_model
 
@@ -25,7 +27,7 @@ from onolys_engine.steps.replies import make_oneshot_response_model
 @step("llm.oneshot", reads={"turns", "volleys", "request"},
       writes={"instances", "coverage", "scores", "poor_practice", "tip_proposals"})
 async def oneshot(state: State, prompt: str, max_tokens: int, on_bad_output: str,
-                  max_drop_rate: float) -> State:
+                  max_drop_rate: float, addon: str = NO_ADDON) -> State:
     """Ask once for codes, globals and tips; invalid output fails without recoding."""
     if on_bad_output != "fail":
         raise ConfigError("llm.oneshot requires on_bad_output: fail")
@@ -34,7 +36,7 @@ async def oneshot(state: State, prompt: str, max_tokens: int, on_bad_output: str
         [i["id"] for i in items_of(data, "count")],
         [i["id"] for i in items_of(data, "global")],
     )
-    system = render(
+    system = with_addon(ctx, render(
         read_prompt(ctx, prompt), codes=codes_block(data), globals=globals_block(data),
         items=items_block(data),
         disclaimer=data["instructions"]["disclaimer"],
@@ -44,7 +46,7 @@ async def oneshot(state: State, prompt: str, max_tokens: int, on_bad_output: str
         fewshot_globals=fewshot_block(data["fewshot"]["fewshot/globals.json"]),
         fewshot_tips=data["fewshot"]["fewshot/tips.md"],
         output_format=output_format(model),
-    )
+    ))
     payload = _render_batch(state.turns, state.volleys, 6, whole_span=True)
     payload.update(change_goal=state.request.change_goal, language=language_of(state))
     response = await send_json(

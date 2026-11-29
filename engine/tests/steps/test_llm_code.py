@@ -4,16 +4,19 @@ import asyncio
 import json
 
 import pytest
+import yaml
 from helpers.builders import role_turns, turn
 from helpers.demo import DEMO, demo_folder, make_state, user_json
 from pydantic import ValidationError
 
+from onolys_engine.engine import Engine
 from onolys_engine.errors import StepFailed
 from onolys_engine.llm import FixtureClient, LLMBadOutput, MetricsCollector
+from onolys_engine.loader import load_pipeline
 from onolys_engine.state import RoleTurn, Volley
 from onolys_engine.steps.llm_code import code_batches
 from onolys_engine.steps.replies import make_code_response_model
-from onolys_engine.steps.segment import build_volleys
+from onolys_engine.steps.segment import SegmentParams, build_volleys
 
 pytestmark = pytest.mark.unit
 
@@ -295,7 +298,7 @@ async def test_an_explicit_empty_utterance_list_is_valid(tmp_path):
 
 def context_volleys(spec):
     turns = role_turns(spec)
-    vs = build_volleys(turns, 3, 6, ["question"])
+    vs = build_volleys(turns, SegmentParams(3, 6, ["question"]))
     return vs, turns
 
 
@@ -305,7 +308,7 @@ async def test_batch_context_and_turns_are_ordered_uncapped_and_have_no_turn_ids
     spec += [("A", "A question?"), ("B", "yes"), ("A", TEXT), ("B", "yeah"),
              ("A", "More evidence."), ("B", "Excluded trailing reply.")]
     turns = role_turns(spec)
-    vs = build_volleys(turns, 3, 6, ["question"])
+    vs = build_volleys(turns, SegmentParams(3, 6, ["question"]))
     llm = client(lambda req, n: good(req, lambda vid: []))
     await run(tmp_path, llm, vs, batch=1, turns=turns)
     payload = user_json(llm.received[-1])
@@ -332,7 +335,7 @@ async def test_context_uses_only_selected_span_and_halves_get_their_own_context(
     state.transcript = state.transcript.model_copy(update={"turns": [rt.turn for rt in turns]})
     state.request = state.request.model_copy(update={"coded_span": CodedSpan(start_turn=2, end_turn=6)})
     state = select_span(state)
-    vs = build_volleys(state.turns, 3, 6, ["question"])
+    vs = build_volleys(state.turns, SegmentParams(3, 6, ["question"]))
     llm = client(lambda req, n: LLMBadOutput("halve") if n == 1 else good(req, lambda vid: []))
     await run(tmp_path, llm, vs, turns=state.turns, context_turns=6)
     assert batch_sizes(llm) == [2, 1, 1]
@@ -482,7 +485,7 @@ def test_batch_edge_reads_the_expected_six_turns_before_the_second_batch():
     spec = yaml.safe_load((folder / "expected.yaml").read_text())["fixtures"]["batch_edge"]
     transcript = Transcript.model_validate(json.loads((folder / spec["transcript"]).read_text()))
     turns, _ = mark_roles(transcript, {"subject": "A", "other": "B"})
-    vs = build_volleys(turns, 3, 6, ["question"])
+    vs = build_volleys(turns, SegmentParams(3, 6, ["question"]))
     payload = _render_batch(turns, vs[25:], 6)
     expected = [rt for rt in turns if rt.turn.id in spec["batch_context_turn_ids"]]
     assert [rt.turn.id for rt in expected] == spec["batch_context_turn_ids"]
@@ -500,3 +503,51 @@ async def test_client_speech_within_the_batch_is_read_only(tmp_path):
     assert user_json(llm.received[0])["context"] == []
     assert len(llm.received) == 1 and state.instances == []
     assert [w.code for w in state.warnings] == ["context_quote"]
+
+
+def addon_engine(tmp_path, addon):
+    """An Engine over a temp combos table; `addon` names the add-on (None for no add-on)."""
+    combos = tmp_path / "combos"
+    combos.mkdir()
+    rows = [{"segment": "volley", "coder": "llm.code_batches", "addon": "extra.md"},
+            {"segment": "volley", "coder": "llm.code_batches", "addon": "none"}]
+    (combos / "combos.yaml").write_text(yaml.safe_dump(rows))
+    (combos / "extra.md").write_text("EXTRA RULES", encoding="utf-8")
+    pipe = tmp_path / "pipe"
+    pipe.mkdir()
+    with_ = {**ARGS, **({"addon": addon} if addon else {})}
+    steps = [{"use": "segment.volleys", "with": {"min_other_words": 3, "min_other_chars": 6,
+                                                  "break_on": ["question"]}},
+             {"use": "llm.code_batches", "with": with_}]
+    (pipe / "pipeline.yaml").write_text(yaml.safe_dump({"steps": steps}))
+    return Engine(demo_folder(tmp_path / "eval"), load_pipeline(pipe, combos), DEMO)
+
+
+async def addon_run(tmp_path, addon):
+    from onolys_engine.request import RunOptions, RunRequest
+    tmp_path.mkdir(exist_ok=True)
+    engine = addon_engine(tmp_path, addon)
+    llm = client(lambda req, n: good(req))
+    state = engine._state(
+        RunRequest(transcript=make_state(tmp_path).transcript), RunOptions(llm=llm), None)
+    state.volleys = volleys(1)
+    state.turns = [RoleTurn(t, "subject") for t in state.volleys[0].turns]
+    await code_batches(state, **ARGS)
+    return llm.received[0], state.ctx
+
+
+async def test_named_addon_is_appended_once_after_a_blank_line(tmp_path):
+    req, ctx = await addon_run(tmp_path, "extra.md")
+    first = next(m.content for m in req.messages if m.cache)
+    assert first.endswith("\n\nEXTRA RULES") and first.count("EXTRA RULES") == 1
+    assert list(ctx.prompt_hashes) == ["prompts/code.md", "extra.md"]
+
+
+async def test_no_addon_leaves_prompt_and_hashes_unchanged(tmp_path):
+    req, ctx = await addon_run(tmp_path, None)
+    first = next(m.content for m in req.messages if m.cache)
+    assert "EXTRA RULES" not in first
+    assert list(ctx.prompt_hashes) == ["prompts/code.md"]
+    with_addon_req, _ = await addon_run(tmp_path / "b", "extra.md")
+    stripped = next(m.content for m in with_addon_req.messages if m.cache)
+    assert stripped == first + "\n\nEXTRA RULES"

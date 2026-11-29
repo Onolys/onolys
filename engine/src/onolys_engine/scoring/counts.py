@@ -13,6 +13,7 @@ Reason strings (engine-derived, so protocols need not name them):
 from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 
+from onolys_engine.constants import EVALUATIONS_DIR, MITI_EVALUATION, VOLLEY_UNIT
 from onolys_engine.scoring.result import Instance
 
 
@@ -83,6 +84,34 @@ def apply_rules(
             raise ValueError(f"unknown rule kind: {kind}")
     # Re-validate: `counted`/`uncounted_reason` were mutated in place.
     return [Instance.model_validate(i.model_dump()) for i in out]
+
+
+def _is_volley_rule(rule: Mapping[str, Any]) -> bool:
+    return rule.get("unit") == VOLLEY_UNIT
+
+
+def merge_codes(
+    instances: Sequence[Instance], rules: Sequence[Mapping[str, Any]] | None = None
+) -> list[Instance]:
+    """The MITI merge: only the protocol's volley-unit rules (once per code per volley, CR
+    beats SR, one persuasion slot). Utterance rules such as `one_code_per_utterance` are not
+    applied, so callers with several codes on one turn and no real offsets (gold turns) can use it.
+
+    `rules` defaults to the `rules[]` of the protocol the miti pipeline names."""
+    if rules is None:
+        from onolys_engine.loader import load_pipeline  # lazy: the loader imports the steps
+        from onolys_engine.protocol import load_protocol  # lazy: protocol imports scoring
+
+        name = load_pipeline(EVALUATIONS_DIR / MITI_EVALUATION).protocol
+        rules = load_protocol(name).data["rules"]
+    return apply_rules(instances, [r for r in rules if _is_volley_rule(r)])
+
+
+def apply_protocol_rules(
+    instances: Sequence[Instance], rules: Sequence[Mapping[str, Any]]
+) -> list[Instance]:
+    """All of a protocol's rules, in order: its utterance rules, then the volley merge."""
+    return merge_codes(apply_rules(instances, [r for r in rules if not _is_volley_rule(r)]), rules)
 
 
 def count_instances(instances: Iterable[Instance], count_ids: Iterable[str]) -> dict[str, int]:

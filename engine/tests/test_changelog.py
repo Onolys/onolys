@@ -33,13 +33,22 @@ def test_lines_are_tagged():
 def test_newest_matches_package_minor():
     minor = int(importlib.metadata.version("onolys-engine").split(".")[1])
     assert changelog()[0].version == minor
-    assert engine_version() == minor == 2
+    assert engine_version() == minor == 3
 
 
 def test_changelog_parses_entries():
     entries = changelog()
-    assert [e.version for e in entries] == [2, 1]
+    assert [e.version for e in entries] == [3, 2, 1]
     assert entries[0] == ChangelogEntry(
+        3,
+        "2026-11-29",
+        [
+            ("Engine", "segment.parts step"),
+            ("Engine", "combos table + pipeline load check (segment x coder)"),
+            ("Engine", "public build_volleys, merge_codes, segment_params"),
+        ],
+    )
+    assert entries[1] == ChangelogEntry(
         2,
         "2026-11-29",
         [
@@ -55,4 +64,4 @@ def test_changelog_parses_entries():
             ),
         ],
     )
-    assert entries[1].lines == [("Engine", "Baseline: revamp engine (tag engine-v1).")]
+    assert entries[2].lines == [("Engine", "Baseline: revamp engine (tag engine-v1).")]

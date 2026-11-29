@@ -1,17 +1,24 @@
 """Segment the selected turns into volleys: uninterrupted subject speech, with the facilitative
 input of others kept inside it (manual pp.13, 15-16)."""
 
+import re
 import unicodedata
+from dataclasses import dataclass
+
+import pysbd
 
 from onolys_engine.constants import (
+    EVALUATIONS_DIR,
     QUESTION_BREAK,
     QUESTION_TAIL_CHARS,
     QUESTION_TAIL_WORDS,
     ROLE_SUBJECT,
+    SENTENCE_END_ABBREVIATIONS,
 )
+from onolys_engine.errors import ConfigError, InputError
 from onolys_engine.runner import step
 from onolys_engine.scoring.coverage import coverage
-from onolys_engine.state import RoleTurn, State, Volley
+from onolys_engine.state import Part, RoleTurn, State, Volley
 from onolys_engine.transcript_v1 import TranscriptTurn
 
 
@@ -54,9 +61,30 @@ def _asks_question(text: str) -> bool:
     return size <= (QUESTION_TAIL_CHARS if spaceless else QUESTION_TAIL_WORDS)
 
 
-def build_volleys(
-    turns: list[RoleTurn], min_other_words: int, min_other_chars: int, break_on: list[str]
-) -> list[Volley]:
+@dataclass(frozen=True)
+class SegmentParams:
+    """The `segment.volleys` knobs of an evaluation's pipeline."""
+
+    min_other_words: int
+    min_other_chars: int
+    break_on: list[str]
+
+
+def segment_params(evaluation: str) -> SegmentParams:
+    """The `segment.volleys` `with:` values of the named evaluation's pipeline.yaml (also inside
+    `repeat`/`parallel`). Raises `ConfigError` if the pipeline has no such step."""
+    from onolys_engine.loader import calls_of, load_pipeline  # lazy: the loader imports the steps
+
+    folder = EVALUATIONS_DIR / str(evaluation)
+    if not folder.is_dir():
+        raise InputError(f"unknown evaluation {str(evaluation)!r}")
+    for call in calls_of(load_pipeline(folder).entries):
+        if call.step.name == "segment.volleys":
+            return SegmentParams(**call.with_)
+    raise ConfigError(f"evaluation {str(evaluation)!r} has no segment.volleys step")
+
+
+def build_volleys(turns: list[RoleTurn], params: SegmentParams) -> list[Volley]:
     """Keep facilitative input inside volleys (manual pp.13, 15-16).
 
     A volley ends at another speaker's substantial turn, or (`break_on: [question]`)
@@ -76,8 +104,8 @@ def build_volleys(
             current.append(rt.turn)
         else:
             size, spaceless = _size(rt.turn.text)
-            if size >= (min_other_chars if spaceless else min_other_words) or (
-                QUESTION_BREAK in break_on and current and _asks_question(current[-1].text)
+            if size >= (params.min_other_chars if spaceless else params.min_other_words) or (
+                QUESTION_BREAK in params.break_on and current and _asks_question(current[-1].text)
             ):
                 flush()
     flush()
@@ -88,7 +116,9 @@ def build_volleys(
 def volleys(
     state: State, min_other_words: int, min_other_chars: int, break_on: list[str]
 ) -> State:
-    state.volleys = build_volleys(state.turns, min_other_words, min_other_chars, break_on)
+    state.volleys = build_volleys(
+        state.turns, SegmentParams(min_other_words, min_other_chars, break_on)
+    )
     return state
 
 
@@ -129,4 +159,83 @@ def split_on_reflection(state: State, group: str) -> State:
     state.instances = [instance.model_copy(update={"volley_id": destination[instance.turn_id]})
                        for instance in state.instances]
     state.coverage = coverage(state.volleys, state.instances)
+    return state
+
+
+_SENTENCES = pysbd.Segmenter(language="en", clean=False, char_span=True)
+_ABBREVIATION_END = re.compile(
+    r"\b(?:" + "|".join(map(re.escape, SENTENCE_END_ABBREVIATIONS)) + r")\.(?=\s)", re.I
+)
+# `!`/`?` (and closing quotes/brackets) followed by whitespace end a part whatever the next
+# letter's case; pysbd misses "oh! i see". A full stop before lowercase is not cut: it cannot be
+# told from an abbreviation or initial ("e.g. this", "Dr. lee").
+_EXCLAIM_END = re.compile(r"[!?！？؟]+[\"'”’)\]]*(?=\s)")
+
+
+def _cut_points(text: str) -> list[int]:
+    """Offsets where one part ends and the next begins; the last is `len(text)`."""
+    cuts = {span.end for span in _SENTENCES.segment(text)}
+    cuts.update(m.end() for m in _ABBREVIATION_END.finditer(text))
+    cuts.update(m.end() for m in _EXCLAIM_END.finditer(text))
+    for i, char in enumerate(text):
+        if char in ";:":
+            inside_number = (
+                0 < i < len(text) - 1 and text[i - 1].isdigit() and text[i + 1].isdigit()
+            )
+            if not inside_number:
+                cuts.add(i + 1)
+        elif char in "—–":
+            cuts.add(i + 1)
+        elif char == "-" and text[i - 1:i] == " " and text[i + 1:i + 2] == " ":
+            cuts.add(i + 1)
+    cuts.add(len(text))
+    return sorted(c for c in cuts if 0 < c <= len(text))
+
+
+def split_turn(text: str) -> list[tuple[int, int]]:
+    """Trimmed (start, end) spans that tile the text, leaving out whitespace-only pieces.
+
+    A piece with no letter or digit (a lone `;`, a leading dash) joins a neighbour: the next
+    piece when it is a leading dash, else the previous one."""
+    spans: list[tuple[int, int]] = []
+    start, carry = 0, None
+    for cut in _cut_points(text):
+        piece = text[start:cut]
+        stripped = piece.strip()
+        start_of_piece = start
+        start = cut
+        if not stripped:
+            continue
+        begin = start_of_piece + len(piece) - len(piece.lstrip())
+        end = begin + len(stripped)
+        if carry is not None:
+            begin, carry = carry, None
+        if any(c.isalnum() for c in stripped):
+            spans.append((begin, end))
+        elif stripped[0] in "—–-":
+            carry = begin
+        elif spans:
+            spans[-1] = (spans[-1][0], end)
+        else:
+            carry = begin
+    if carry is not None:
+        if spans:
+            spans[-1] = (spans[-1][0], len(text.rstrip()))
+        else:
+            spans.append((carry, len(text.rstrip())))
+    return spans
+
+
+@step("segment.parts", reads={"turns", "volleys"}, writes={"parts"})
+def parts(state: State) -> State:
+    """Split each volley's subject turns into parts (sentences, clauses) with exact offsets."""
+    position = {t.id: n for n, t in enumerate(state.request.transcript.turns, start=1)}
+    state.parts = [
+        Part(
+            f"p{position[turn.id]}.{part_no}", turn.id, volley.id, start, end, turn.text[start:end]
+        )
+        for volley in state.volleys
+        for turn in volley.turns
+        for part_no, (start, end) in enumerate(split_turn(turn.text), start=1)
+    ]
     return state

@@ -79,7 +79,7 @@ Loader docstring ("only load checks...") is updated: the combo check is now a th
 | 6 | Scaffolding | None: no `status`/`planned` rows, no `model_kind`, no `check_kind`, no 0-byte add-on (`addon: none` in the table, key absent in YAML) | Placeholder rows/columns for later SPs | rule 16; each later SP adds its own row and column with first use |
 | 7 | Sentence splitting | `pysbd` + thin custom pass for `; : — –` | Hand-written regex + abbreviation list | rule 17: library exists, 71 KB, no deps; record rejection under row 9 if it fails |
 | 8 | Dash split | `— –` and spaced hyphen; dash stays with left part | `—` only | follow-ups lists `-`; spaced form avoids "well-being" |
-| 9 | pysbd outcome | Builder fills in if rejected (why) | - | rule 17 |
+| 9 | pysbd outcome | Kept; thin pass adds `;:—–`, spaced `-`, "etc.", and a cut after `!`/`?` + whitespace (any case). Limit: `.` + whitespace + lowercase is not cut (cannot be told from "e.g. x", "Dr. lee") | Rejecting pysbd | rule 17 |
 | 10 | Public exports | `build_volleys`, `merge_codes`, `segment_params` here | Eval imports private `steps.*` | Eval SP05a needs them; rule 5 package boundary |
 
 ## Risks / Open Questions

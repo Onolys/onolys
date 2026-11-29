@@ -5,6 +5,12 @@ from pathlib import Path
 PACKAGE_DIR = Path(__file__).parent
 EVALUATIONS_DIR = PACKAGE_DIR / "evaluations"
 PROTOCOLS_DIR = PACKAGE_DIR / "protocols"
+COMBOS_DIR = PACKAGE_DIR / "combos"
+COMBOS_FILE = "combos.yaml"
+NO_ADDON = "none"
+SEGMENT_KINDS = ("volley", "parts")
+CODER_STEPS = ("llm.code_batches", "llm.oneshot")  # plus every `code.*` step
+VOLLEY_UNIT = "volley"  # a protocol rule `unit` that merges within one volley
 PIPELINE_FILE = "pipeline.yaml"
 PROTOCOL_FILE = "protocol.yaml"
 DEFINITIONS_DIR = "definitions"
@@ -213,3 +219,7 @@ TEXT_CLIP_WORD_BOUNDARY_RATIO = 0.6
 
 # LiteLLM request-echo markers: truncate before request text is logged.
 PROVIDER_ECHO_MARKERS = ("Received Messages=", "Invalid Message passed in")
+
+# Abbreviations the sentence splitter's library does not know; a full stop after one ends the
+# sentence (e.g. "and so on, etc.").
+SENTENCE_END_ABBREVIATIONS = ("etc",)
