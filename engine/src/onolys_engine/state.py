@@ -27,6 +27,16 @@ class Volley:
     turns: list[TranscriptTurn]
 
 
+@dataclass(frozen=True)
+class Part:
+    id: str  # "p{turn_no}.{part_no}", turn_no = 1-based transcript position
+    turn_id: str  # the transcript turn it lies in
+    volley_id: str  # volley at segment time
+    start: int  # code points into the turn's text
+    end: int
+    text: str  # turn.text[start:end]
+
+
 @dataclass
 class RunCtx:
     llm: Any = None
@@ -60,6 +70,7 @@ class State:
     turns: list[RoleTurn] = field(default_factory=list)
     span: SpanChoice | None = None
     volleys: list[Volley] = field(default_factory=list)
+    parts: list[Part] = field(default_factory=list)  # run-invariant, set once like volleys
     run_index: int = 0
     instances: list[Instance] = field(default_factory=list)  # [run]
     coverage: dict = field(default_factory=dict)  # [run]

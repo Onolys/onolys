@@ -213,3 +213,7 @@ TEXT_CLIP_WORD_BOUNDARY_RATIO = 0.6
 
 # LiteLLM request-echo markers: truncate before request text is logged.
 PROVIDER_ECHO_MARKERS = ("Received Messages=", "Invalid Message passed in")
+
+# Abbreviations the sentence splitter's library does not know; a full stop after one ends the
+# sentence (e.g. "and so on, etc.").
+SENTENCE_END_ABBREVIATIONS = ("etc",)
