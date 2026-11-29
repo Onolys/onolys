@@ -11,7 +11,7 @@ from typing import Any
 import yaml
 
 from . import steps  # noqa: F401 - registers the step library
-from .combos import Combo, load_combos, read_addon
+from .combos import Combo, addon_path, load_combos, read_addon
 from .constants import COMBOS_DIR, NO_ADDON, PIPELINE_FILE
 from .errors import ConfigError
 from .runner import STEPS, Entry, Parallel, Repeat, StepCall
@@ -23,6 +23,7 @@ class ResolvedCombo:
 
     combo: Combo
     addon_text: str
+    addon_file: Path | None = None  # the add-on file; None for `none`
 
 
 @dataclass
@@ -114,8 +115,9 @@ def _resolve_combo(entries: list[Entry], combos_dir: Path) -> ResolvedCombo | No
             f"combination not allowed: segment {segment!r}, coder {coder.step.name!r}, "
             f"add-on {addon!r}; allowed add-ons for this pair: {allowed}"
         )
-    text = "" if addon == NO_ADDON else read_addon(addon, combos_dir)
-    return ResolvedCombo(match, text)
+    if addon == NO_ADDON:
+        return ResolvedCombo(match, "")
+    return ResolvedCombo(match, read_addon(addon, combos_dir), addon_path(addon, combos_dir))
 
 
 def load_pipeline(folder: Path, combos_dir: Path = COMBOS_DIR) -> Pipeline:

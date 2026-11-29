@@ -24,6 +24,7 @@ from onolys_engine.constants import (
     CONTEXT_QUOTE_CODE,
     COVERAGE_GAP_CODE,
     COVERAGE_GAP_WORDS,
+    NO_ADDON,
     OVERLAP_CODE,
     QUOTE_NOT_FOUND_CODE,
     ROLE_SUBJECT,
@@ -47,6 +48,7 @@ from onolys_engine.steps.prompt import (
     items_of,
     output_format,
     read_prompt,
+    with_addon,
     render,
 )
 from onolys_engine.steps.replies import make_code_response_model
@@ -68,13 +70,13 @@ def _prompt(state: State, prompt: str, fewshot: str) -> _Prompt:
     data = state.ctx.protocol.data
     codes = [i["id"] for i in items_of(data, "count")]
     response_model = make_code_response_model(codes)
-    prefix = render(
+    prefix = with_addon(state.ctx, render(
         read_prompt(state.ctx, prompt),
         output_format=output_format(response_model),
         codes=codes_block(data),
         fewshot_code=fewshot_block(data["fewshot"][fewshot]),
         **instruction_variables(data, "coding"),
-    )
+    ))
     language = language_of(state)
     header = [
         "## Session",
@@ -276,7 +278,7 @@ class _Pass:
 @step("llm.code_batches", reads={"turns", "volleys", "request"}, writes={"instances", "coverage"})
 async def code_batches(
     state: State, prompt: str, fewshot: str, batch: int | str, max_drop_rate: float,
-    context_turns: int, on_bad_output: str = "halve", addon: str = "none",
+    context_turns: int, on_bad_output: str = "halve", addon: str = NO_ADDON,
 ) -> State:
     """Code every volley for one run. Raises `StepFailed` when the run cannot be trusted. The
     first batch's return marks the cache warm (`ctx.mark_warm`), so other runs can start."""
