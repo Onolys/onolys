@@ -39,6 +39,7 @@ from onolys_api.constants import (
     TRANSCRIPT_ID,
 )
 from onolys_api.constants import STT_MIN_SECOND_SPEAKER_SHARE as MIN_SECOND_SPEAKER_SHARE
+from onolys_api.constants import STT_POLL_INTERVAL_S as POLL_INTERVAL_S
 from onolys_api.constants import TRANSCRIPT_MIN_WORDS as MIN_WORDS
 from onolys_api.data import docs as data_docs
 from onolys_api.data import paths
@@ -239,7 +240,7 @@ def make_transcribe_handler(
 
         chain = SttPollChain(
             stt, budget_s=limit, claim_start=claim_start, publish_handle=publish_handle,
-            enqueue=enqueue, now=ctx.clock,
+            enqueue=enqueue, now=ctx.clock, poll_interval_s=POLL_INTERVAL_S,
         )  # fmt: skip
         try:
             delivery = _run(chain.deliver(job, n, start))
