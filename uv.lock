@@ -1207,6 +1207,7 @@ dependencies = [
     { name = "pydantic" },
     { name = "pyyaml" },
     { name = "rapidfuzz" },
+    { name = "tenacity" },
 ]
 
 [package.dev-dependencies]
@@ -1225,6 +1226,7 @@ requires-dist = [
     { name = "pydantic", specifier = ">=2.7" },
     { name = "pyyaml", specifier = ">=6" },
     { name = "rapidfuzz", specifier = ">=3.14.6" },
+    { name = "tenacity", specifier = ">=9" },
 ]
 
 [package.metadata.requires-dev]
