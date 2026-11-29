@@ -8,7 +8,7 @@ import httpx
 import pytest
 from firebase_admin import auth
 from helpers.auth import bearer as signed_bearer
-from helpers.email import BASE, EMAIL, RESET, VERIFY, Env, bearer
+from helpers.email import BASE, RESET, VERIFY, Env
 from helpers.settings import settings_from_env
 from log_helpers import render
 
@@ -29,40 +29,40 @@ async def test_verify_sends_to_account_address_with_configured_host(env):
         r = await c.post(
             VERIFY,
             json={"next": "/sessions"},
-            headers={**bearer(), "Host": "evil.test",
+            headers={**env.bearer(), "Host": "evil.test",
                      "Origin": "https://evil.test", "X-Forwarded-Host": "evil.test"},
         )  # fmt: skip
     assert r.status_code == 202 and r.json() == {}
     [m] = env.sender.messages
-    assert m["to"] == EMAIL
+    assert m["to"] == env.email
     assert f"{BASE}/auth/action?mode=verifyEmail&oobCode=" in m["text"]
     assert "evil.test" not in m["text"] + m["html"]
 
 
 async def test_reset_sends_reset_mode(env):
     async with env.client() as c:
-        r = await c.post(RESET, json={"email": EMAIL})
+        r = await c.post(RESET, json={"email": env.email})
     assert r.status_code == 202 and r.json() == {}
     [m] = env.sender.messages
-    assert m["to"] == EMAIL and f"{BASE}/auth/action?mode=resetPassword" in m["text"]
+    assert m["to"] == env.email and f"{BASE}/auth/action?mode=resetPassword" in m["text"]
 
 
 async def test_reset_identical_for_known_repeated_unknown_disabled_and_errors(blobs, auth_emulator, *, repo_factory):
     env = Env(blobs, auth_emulator, repo_factory=repo_factory)
     async with env.client() as c:
-        known = await c.post(RESET, json={"email": EMAIL})
-        repeated = await c.post(RESET, json={"email": EMAIL})
+        known = await c.post(RESET, json={"email": env.email})
+        repeated = await c.post(RESET, json={"email": env.email})
         unknown = await c.post(RESET, json={"email": "nobody@example.org"})
-        disabled = await c.post(RESET, json={"email": "off@example.org"})
+        disabled = await c.post(RESET, json={"email": auth_emulator.email("u3")})
     outs = [known, repeated, unknown, disabled]
     assert {(r.status_code, r.text) for r in outs} == {(202, "{}")}
-    assert [m["to"] for m in env.sender.messages] == [EMAIL, EMAIL]  # unknown/disabled: nothing
+    assert [m["to"] for m in env.sender.messages] == [env.email, env.email]  # unknown/disabled: nothing
 
     links = auth_emulator.links
     links.password_reset = Mock(side_effect=AdapterError("auth_links_failed"))
     env2 = Env(blobs, auth_emulator, links=links, repo_factory=repo_factory)
     async with env2.client() as c:
-        r = await c.post(RESET, json={"email": EMAIL})
+        r = await c.post(RESET, json={"email": env.email})
     assert (r.status_code, r.text) == (202, "{}") and env2.sender.messages == []
 
 
@@ -76,7 +76,7 @@ async def test_reset_send_failure_after_202_is_only_logged(blobs, caplog, auth_e
     env = Env(blobs, auth_emulator, sender=Down(), repo_factory=repo_factory)
     with caplog.at_level(logging.INFO):
         async with env.client() as c:
-            r = await c.post(RESET, json={"email": EMAIL})
+            r = await c.post(RESET, json={"email": env.email})
     assert (r.status_code, r.text) == (202, "{}")
     lines = [json.loads(render(x)) for x in caplog.records if x.name == "onolys_api.events"]
     ev = [d for d in lines if d["message"] == "auth_email"]
@@ -88,10 +88,10 @@ async def test_verify_auth_matrix_and_already_verified(env):
         assert (await c.post(VERIFY, json={})).status_code == 401
         r = await c.post(VERIFY, json={}, headers={"X-API-Key": "onolys_x_y"})
         assert r.status_code == 403
-        r = await c.post(VERIFY, json={}, headers=bearer("u2"))
+        r = await c.post(VERIFY, json={}, headers=env.bearer("u2"))
         assert (r.status_code, r.json()) == (202, {})
         assert env.sender.messages == []
-        r = await c.post(VERIFY, json={}, headers=bearer())
+        r = await c.post(VERIFY, json={}, headers=env.bearer())
         assert r.status_code == 202
     assert len(env.sender.messages) == 1
 
@@ -99,7 +99,7 @@ async def test_verify_auth_matrix_and_already_verified(env):
 async def test_verify_repeated_within_minute_sends_and_send_failure_503(blobs, auth_emulator, *, repo_factory):
     env = Env(blobs, auth_emulator, repo_factory=repo_factory)
     async with env.client() as c:
-        h = bearer()
+        h = env.bearer()
         assert (await c.post(VERIFY, json={}, headers=h)).status_code == 202
         r = await c.post(VERIFY, json={}, headers=h)
     assert r.status_code == 202 and r.json() == {}
@@ -111,7 +111,7 @@ async def test_verify_repeated_within_minute_sends_and_send_failure_503(blobs, a
 
     env2 = Env(blobs, auth_emulator, sender=Down(), repo_factory=repo_factory)
     async with env2.client() as c:
-        r = await c.post(VERIFY, json={}, headers=bearer())
+        r = await c.post(VERIFY, json={}, headers=env.bearer())
     assert r.status_code == 503
     assert r.json()["details"] == [
         {"code": "email_unavailable", "message": "Email is temporarily unavailable."}
@@ -122,15 +122,15 @@ async def test_logs_never_contain_email_link_or_code(blobs, caplog, auth_emulato
     env = Env(blobs, auth_emulator, repo_factory=repo_factory)
     with caplog.at_level(logging.DEBUG):
         async with env.client() as c:
-            await c.post(VERIFY, json={}, headers=bearer())
-            await c.post(VERIFY, json={}, headers=bearer())
-            await c.post(RESET, json={"email": EMAIL})
+            await c.post(VERIFY, json={}, headers=env.bearer())
+            await c.post(VERIFY, json={}, headers=env.bearer())
+            await c.post(RESET, json={"email": env.email})
             await c.post(RESET, json={"email": "nobody@example.org"})
     ours = "\n".join(
         render(r) for r in caplog.records if r.name.split(".")[0] not in {"httpx", "httpcore"}
     )
     assert "auth_email" in ours
-    for secret in (EMAIL, "nobody@example.org", "oobCode",
+    for secret in (env.email, "nobody@example.org", "oobCode",
                    "/auth/action", BASE):  # fmt: skip
         assert secret not in ours
     assert all(code["oobCode"] not in ours for code in auth_emulator.oob_codes())
@@ -159,18 +159,18 @@ async def test_app_serves_without_resend_key_and_verify_503(blobs, auth_emulator
         r = await c.post(VERIFY, json={}, headers=signed_bearer(auth_emulator.token("u1")))
         assert r.status_code == 503
         assert r.json()["details"][0]["code"] == "email_unavailable"
-        r = await c.post(RESET, json={"email": EMAIL})
+        r = await c.post(RESET, json={"email": auth_emulator.email()})
         assert (r.status_code, r.text) == (202, "{}")
 
 
 async def test_already_verified_sends_nothing_until_account_becomes_unverified(env, auth_emulator):
-    auth.update_user("u1", email_verified=True, app=auth_emulator.app)
+    auth.update_user(auth_emulator.uid("u1"), email_verified=True, app=auth_emulator.app)
     async with env.client() as c:
-        h = bearer()
+        h = env.bearer()
         for _ in range(3):
             assert (await c.post(VERIFY, json={}, headers=h)).status_code == 202
         assert env.sender.messages == []
-        auth.update_user("u1", email_verified=False, app=auth_emulator.app)
+        auth.update_user(auth_emulator.uid("u1"), email_verified=False, app=auth_emulator.app)
         r = await c.post(VERIFY, json={}, headers=h)
     assert r.status_code == 202 and len(env.sender.messages) == 1
 
@@ -201,7 +201,7 @@ async def test_api_starts_without_app_base_url_verify_503_reset_logged(blobs, ca
             r = await c.post(VERIFY, json={}, headers=signed_bearer(auth_emulator.token("u1")))
             assert r.status_code == 503
             assert r.json()["details"][0]["code"] == "email_unavailable"
-            r = await c.post(RESET, json={"email": EMAIL})
+            r = await c.post(RESET, json={"email": auth_emulator.email()})
             assert (r.status_code, r.text) == (202, "{}")
     assert sender.messages == []
     outs = [json.loads(render(x)).get("outcome") for x in caplog.records

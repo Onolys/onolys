@@ -16,13 +16,13 @@ def test_links_resolve_real_account_and_emulator_codes(auth_emulator, adapters):
 
     links = build_auth_links(Settings(auth_project=auth_emulator.project, adapters=adapters))
     assert isinstance(links, FirebaseAuthLinks)
-    assert links.get_user("u1").email == "phi.person@example.org"
-    assert links.get_user("u2").email_verified is True
-    assert links.get_user("u3").disabled is True
-    verify = links.verification("u1")
-    reset = links.password_reset("phi.person@example.org")
+    assert links.get_user(auth_emulator.uid("u1")).email == auth_emulator.email()
+    assert links.get_user(auth_emulator.uid("u2")).email_verified is True
+    assert links.get_user(auth_emulator.uid("u3")).disabled is True
+    verify = links.verification(auth_emulator.uid("u1"))
+    reset = links.password_reset(auth_emulator.email())
     codes = {code["oobCode"]: code for code in auth_emulator.oob_codes()}
-    assert codes[verify]["email"] == codes[reset]["email"] == "phi.person@example.org"
+    assert codes[verify]["email"] == codes[reset]["email"] == auth_emulator.email()
     assert codes[verify]["requestType"] == "VERIFY_EMAIL"
     assert codes[reset]["requestType"] == "PASSWORD_RESET"
 
@@ -31,13 +31,13 @@ def test_generated_codes_work_for_verification_and_password_reset(auth_emulator)
     from firebase_admin import auth
 
     links = auth_emulator.links
-    auth_emulator.request("update", oobCode=links.verification("u1"))
-    assert auth.get_user("u1", app=auth_emulator.app).email_verified is True
-    auth_emulator.request("resetPassword", oobCode=links.password_reset("phi.person@example.org"),
+    auth_emulator.request("update", oobCode=links.verification(auth_emulator.uid("u1")))
+    assert auth.get_user(auth_emulator.uid("u1"), app=auth_emulator.app).email_verified is True
+    auth_emulator.request("resetPassword", oobCode=links.password_reset(auth_emulator.email()),
                           newPassword="changed-password")
-    session = auth_emulator.request("signInWithPassword", email="phi.person@example.org",
+    session = auth_emulator.request("signInWithPassword", email=auth_emulator.email(),
                                     password="changed-password", returnSecureToken=True)
-    assert session["localId"] == "u1"
+    assert session["localId"] == auth_emulator.uid()
 
 
 @pytest.mark.parametrize(
@@ -81,7 +81,7 @@ def test_unknown_and_disabled_reset_account_and_missing_uid(auth_emulator):
     before = auth_emulator.oob_codes()
     links = auth_emulator.links
     assert links.password_reset("nobody@example.org") is None
-    assert links.password_reset("off@example.org") is None
+    assert links.password_reset(auth_emulator.email("u3")) is None
     with pytest.raises(AdapterError, match="^auth_links_failed$"):
         links.get_user("missing")
     assert auth_emulator.oob_codes() == before
@@ -94,15 +94,15 @@ def test_safe_sdk_failure_and_missing_action_code(auth_emulator, monkeypatch):
     generate = Mock(side_effect=RuntimeError("private email"))
     monkeypatch.setattr(auth, "generate_password_reset_link", generate)
     with pytest.raises(AdapterError, match="^auth_links_failed$") as caught:
-        links.password_reset("phi.person@example.org")
+        links.password_reset(auth_emulator.email())
     assert caught.value.__cause__ is None
     generate.side_effect = None
     generate.return_value = "https://sdk.example/?apiKey=private"
     with pytest.raises(AdapterError, match="^auth_links_failed$"):
-        links.password_reset("phi.person@example.org")
+        links.password_reset(auth_emulator.email())
 
     generate.return_value = "https://evil.example/?mode=verifyEmail&oobCode=only-code&apiKey=private"
-    assert links.password_reset("phi.person@example.org") == "only-code"
+    assert links.password_reset(auth_emulator.email()) == "only-code"
 
 
 @pytest.mark.parametrize("name", ["EmailNotFoundError", "UserNotFoundError", "UserDisabledError"])
@@ -111,7 +111,7 @@ def test_ineligible_sdk_errors_mean_no_send(auth_emulator, monkeypatch, name):
 
     monkeypatch.setattr(auth, "generate_password_reset_link",
                         Mock(side_effect=getattr(auth, name)("private email")))
-    assert auth_emulator.links.password_reset("phi.person@example.org") is None
+    assert auth_emulator.links.password_reset(auth_emulator.email()) is None
 
 
 def test_admin_sdk_initializes_lazily_once_per_project(auth_emulator):
@@ -119,5 +119,5 @@ def test_admin_sdk_initializes_lazily_once_per_project(auth_emulator):
 
     links = [FirebaseAuthLinks(auth_emulator.project, "https://app.onolys.com") for _ in range(2)]
     assert all(link._app is None for link in links)
-    assert [link.get_user("u1").email for link in links] == ["phi.person@example.org"] * 2
+    assert [link.get_user(auth_emulator.uid("u1")).email for link in links] == [auth_emulator.email()] * 2
     assert links[0]._app is links[1]._app is auth_emulator.app

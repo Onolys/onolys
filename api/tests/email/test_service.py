@@ -31,10 +31,10 @@ def test_service_sends_trusted_recipient_and_app_host(kind, mode, auth_emulator)
     sender = RecordingSender()
     links = auth_emulator.links
     service = AuthEmailService(Settings(app_base_url="https://onolys-staging-app.web.app", email_from="Onolys <no-reply@onolys.com>"), links, sender)
-    sent = service.send_verification("u1", next_path="/sessions") if kind == "verify" else service.send_password_reset("phi.person@example.org")
+    sent = service.send_verification(auth_emulator.uid("u1"), next_path="/sessions") if kind == "verify" else service.send_password_reset(auth_emulator.email())
     assert sent is True
     (message,) = sender.messages
-    assert message["to"] == "phi.person@example.org"
+    assert message["to"] == auth_emulator.email()
     url = next(line for line in message["text"].splitlines() if line.startswith("https://"))
     assert urlsplit(url).netloc == "onolys-staging-app.web.app"
     assert parse_qs(urlsplit(url).query)["mode"] == [mode]
@@ -47,7 +47,7 @@ def test_password_reset_passes_idempotency_key_to_sender(auth_emulator):
     sender = RecordingSender()
     links = auth_emulator.links
     service = AuthEmailService(Settings(app_base_url="https://app.example.com"), links, sender)
-    assert service.send_password_reset("phi.person@example.org", idempotency_key="reset-k-1") is True
+    assert service.send_password_reset(auth_emulator.email(), idempotency_key="reset-k-1") is True
     assert sender.messages[0]["idempotency_key"] == "reset-k-1"
 
 
@@ -57,9 +57,9 @@ def test_service_skips_verified_and_unknown_accounts(auth_emulator):
     before = auth_emulator.oob_codes()
     sender = RecordingSender()
     links = auth_emulator.links
-    auth.update_user("u1", email_verified=True, app=auth_emulator.app)
+    auth.update_user(auth_emulator.uid("u1"), email_verified=True, app=auth_emulator.app)
     service = AuthEmailService(Settings(), links, sender)
-    assert service.send_verification("u1") is False
+    assert service.send_verification(auth_emulator.uid("u1")) is False
     assert service.send_password_reset("unknown@example.com") is False
     assert sender.messages == []
     assert auth_emulator.oob_codes() == before

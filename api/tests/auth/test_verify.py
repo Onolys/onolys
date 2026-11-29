@@ -11,10 +11,10 @@ from onolys_api.auth.verify import (
 def test_firebase_uses_emulator_uid_and_verification(auth_emulator):
     verifier = FirebaseVerifier(auth_emulator.project)
     token = auth_emulator.token("u1")
-    assert verifier.verify(token, allow_unverified=True) == "u1"
+    assert verifier.verify(token, allow_unverified=True) == auth_emulator.uid()
     with pytest.raises(EmailNotVerified):
         verifier.verify(token)
-    assert verifier.verify(auth_emulator.token("u2")) == "u2"
+    assert verifier.verify(auth_emulator.token("u2")) == auth_emulator.uid("u2")
     with pytest.raises(InvalidToken):
         verifier.verify("garbage", allow_unverified=True)
 

@@ -1,7 +1,7 @@
 """Auth-email route fixtures using the vendor emulators and recording sender."""
 
 import httpx
-from helpers.auth import emulator_token
+from helpers.auth import bearer
 
 from onolys_api.app import create_app
 from onolys_api.config import Settings
@@ -13,12 +13,10 @@ VERIFY = "/v1/auth/email/verification"
 RESET = "/v1/auth/email/password-reset"
 
 
-def bearer(uid="u1"):
-    return {"Authorization": "Bearer " + emulator_token(uid)}
-
-
 class Env:
     def __init__(self, blobs, auth_emulator, sender=None, links=None, *, repo_factory):
+        self.auth = auth_emulator
+        self.email = auth_emulator.email()
         self.sender = sender or RecordingSender()
         self.links = links or auth_emulator.links
         settings = Settings(
@@ -33,6 +31,9 @@ class Env:
             email_sender=self.sender,
             auth_links=self.links,
         )
+
+    def bearer(self, name="u1"):
+        return bearer(self.auth.token(name))
 
     def client(self):
         return httpx.AsyncClient(

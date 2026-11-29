@@ -28,7 +28,7 @@ async def test_unverified_dependency_is_token_only_and_existing_guard_unchanged(
     ) as client:
         token = auth_emulator.token("u1")
         assert (await client.get("/unverified-probe", headers=bearer(token))).json() == {
-            "uid": "u1"
+            "uid": auth_emulator.uid()
         }
         old = await client.get("/v1/api-key", headers=bearer(token))
         assert old.status_code == 403
