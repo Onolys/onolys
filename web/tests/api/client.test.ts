@@ -1,9 +1,12 @@
 import { http, HttpResponse } from "msw";
 import { describe, expect, it, vi } from "vitest";
-import { server } from "@/mocks/server";
+import { server, enableStrictServer } from "tests/helpers/server";
+import { respond, usage } from "tests/helpers/api";
 import { createApiClient, unwrap } from "@/api/client";
 import { ApiError } from "@/api/errors";
 import { WEB_VERSION } from "@/api/buildInfo";
+
+enableStrictServer();
 
 const BASE = "http://localhost/v1";
 
@@ -29,7 +32,7 @@ describe("bearer auth", () => {
     server.use(
       http.get(`${BASE}/usage`, ({ request }) => {
         auth = request.headers.get("authorization");
-        return HttpResponse.json({ eval: { day: { used: 1, cap: 20, resets_at: "x" } }, interview: { day: { used: 0, cap: 5, resets_at: "x" } } });
+        return HttpResponse.json(usage());
       }),
     );
     const { client, getToken } = setup();
@@ -44,7 +47,7 @@ describe("bearer auth", () => {
     server.use(
       http.get(`${BASE}/usage`, ({ request }) => {
         auth = request.headers.get("authorization");
-        return HttpResponse.json({ eval: { day: { used: 1, cap: 20, resets_at: "x" } }, interview: { day: { used: 0, cap: 5, resets_at: "x" } } });
+        return HttpResponse.json(usage());
       }),
     );
     const { client } = setup(vi.fn(async (): Promise<string | null> => null));
@@ -61,7 +64,7 @@ describe("401 handling", () => {
         const a = request.headers.get("authorization");
         seen.push(a);
         if (a === "Bearer stale") return HttpResponse.json(errBody(401, "unauthenticated"), { status: 401 });
-        return HttpResponse.json({ eval: { day: { used: 2, cap: 20, resets_at: "x" } }, interview: { day: { used: 0, cap: 5, resets_at: "x" } } });
+        return HttpResponse.json(usage({ eval: { day: { used: 2, cap: 20, resets_at: "2026-01-01T00:00:00.000Z" } } }));
       }),
     );
     const { client, getToken, onSessionExpired } = setup();
@@ -196,9 +199,7 @@ describe("Idempotency-Key", () => {
 describe("unwrap", () => {
   it("returns data on success", async () => {
     server.use(
-      http.get(`${BASE}/usage`, () =>
-        HttpResponse.json({ eval: { day: { used: 3, cap: 20, resets_at: "x" } }, interview: { day: { used: 0, cap: 5, resets_at: "x" } } }),
-      ),
+      respond.usage(usage({ eval: { day: { used: 3, cap: 20, resets_at: "2026-01-01T00:00:00.000Z" } } }), { baseUrl: BASE }),
     );
     const { client } = setup();
     expect(unwrap(await client.GET("/usage")).eval.day.used).toBe(3);
@@ -236,7 +237,7 @@ describe("client version header", () => {
     server.use(
       http.get(`${BASE}/usage`, ({ request }) => {
         seen.push(request.headers.get("x-client-version"));
-        return HttpResponse.json({ eval: { day: { used: 1, cap: 20, resets_at: "x" } }, interview: { day: { used: 0, cap: 5, resets_at: "x" } } });
+        return HttpResponse.json(usage());
       }),
     );
     const { client } = setup();

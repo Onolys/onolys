@@ -9,8 +9,8 @@ Source of truth: /root/projects/onolys/onolys/.worktrees/refactor/revamp/docs/ag
 
 | # | Task | Depends on | Status |
 |---|---|---|---|
-| 1 | T0 checklist, counts, timing (Migration T0) | none | todo |
-| 2 | Typed test helpers: server, api builders, statusSource, socket (R1) | 1 | todo |
+| 1 | T0 checklist, counts, timing (Migration T0) | none | done |
+| 2 | Typed test helpers: server, api builders, statusSource, socket (R1) | 1 | done |
 | 3 | `renderApp` on 02's emulator service; `npm test` under Auth emulator; `web` job (R1, R5, O5) | 2 | todo |
 | 4 | Port mock-using tests to helpers, batches of at most 5 files; drop `email/rate-limited` (R1, R6) | 3 | todo |
 | 5 | e2e config on the real stack, helpers, CSP project (R4, O1) | 3 | todo |
