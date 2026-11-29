@@ -86,7 +86,7 @@ test.describe("CSP smoke: zero violations under the stack CSP", () => {
     expect(await csp.all()).toEqual([]);
   });
 
-  test("native coded-transcript dialog at mobile viewport: open, pointed scroll/highlight, focus return @smoke", async ({ browser, baseURL }) => {
+  test("coded-transcript dialog at mobile viewport: open, pointed scroll/highlight, focus return @smoke", async ({ browser, baseURL }) => {
     const ctx = await browser.newContext({ ...iphone, isMobile: process.env.E2E_BROWSER !== "firefox", deviceScaleFactor: 1, baseURL });
     const page = await ctx.newPage();
     const csp = await watchCsp(page);
@@ -94,7 +94,7 @@ test.describe("CSP smoke: zero violations under the stack CSP", () => {
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     const opener = page.getByRole("button", { name: "Open coded transcript" });
     await opener.click();
-    const dlg = page.locator("dialog[open]");
+    const dlg = page.getByRole("dialog", { name: "Coded transcript" });
     await expect(dlg).toBeVisible();
     await dlg.getByRole("button", { name: "Close" }).click();
     await expect(dlg).toHaveCount(0);
@@ -103,9 +103,9 @@ test.describe("CSP smoke: zero violations under the stack CSP", () => {
     const link = page.getByRole("link", { name: /^Open utterance \d+$/ }).first();
     await link.scrollIntoViewIfNeeded();
     await link.click();
-    await expect(page.locator("dialog[open] .hl")).toHaveCount(1);
+    await expect(dlg.locator(".hl")).toHaveCount(1);
     await page.keyboard.press("Escape");
-    await expect(page.locator("dialog[open]")).toHaveCount(0);
+    await expect(dlg).toHaveCount(0);
     await expect(link).toBeFocused();
     expect(await csp.all()).toEqual([]);
     await ctx.close();

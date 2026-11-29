@@ -1,3 +1,5 @@
+// In-memory fake kept on purpose: the Firestore client hangs under msw and a permission-denied listener
+// breaks later renders; timer-driven hook tests also need a fake clock, which the emulator cannot give.
 import type { SessionStatusDoc, StatusListener } from "@/api/statusListener";
 
 export interface MemoryStatusEmitter extends StatusListener {

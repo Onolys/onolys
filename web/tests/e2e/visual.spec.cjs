@@ -86,7 +86,7 @@ const SIGNED_OUT = {
   "sample-transcript-dialog": async (p) => {
     await p.goto("/sample");
     await p.getByRole("button", { name: "Open coded transcript" }).click();
-    await expect(p.locator("dialog[open]")).toBeVisible();
+    await expect(p.getByRole("dialog", { name: "Coded transcript" })).toBeVisible();
   },
 };
 
@@ -236,15 +236,15 @@ for (const scheme of ["light", "dark"]) {
         if (!TODO[`mobile${r}@${scheme}`]) expect(bad, `axe ${scheme} mobile ${r}`).toEqual([]);
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
       }
-      // Sample coded-transcript dialog at phone width (full-screen native dialog).
+      // Sample coded-transcript dialog at phone width (full-screen dialog).
       await page.getByRole("button", { name: "Open coded transcript" }).click();
-      await expect(page.locator("dialog[open]")).toBeVisible();
+      await expect(page.getByRole("dialog", { name: "Coded transcript" })).toBeVisible();
       await shotTo(page, `${scheme}-mobile-sample-transcript-dialog`, csp);
       const dlgBad = await axeGate(page);
       expect(dlgBad, `axe ${scheme} mobile transcript dialog`).toEqual([]);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
       await page.keyboard.press("Escape");
-      await expect(page.locator("dialog[open]")).toHaveCount(0);
+      await expect(page.getByRole("dialog", { name: "Coded transcript" })).toHaveCount(0);
       await expect(page.getByRole("button", { name: "Open coded transcript" })).toBeFocused();
       expect(await csp.all()).toEqual([]);
       await ctx.close();
