@@ -121,7 +121,6 @@ jobs:
             [ -z "$INPUT_VERSION" ] || echo "- version: \`${INPUT_VERSION}\`"
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Move the workspace to the resolved commit (plain git, keeps the creds file)
-        id: layout
         env:
           SHA: ${{ steps.sha.outputs.sha }}
         run: |
@@ -131,26 +130,12 @@ jobs:
           cp scripts/ci/check_config.sh "$RUNNER_TEMP/check_config.sh"
           cp scripts/ci/validate_staging_llm.py "$RUNNER_TEMP/validate_staging_llm.py"
           git fetch --no-tags --depth=1 origin "$SHA"
-          # Select from tracked target paths, not target code. Any current YAML keeps the
-          # strict current layout; only a complete historical layout permits rollback.
-          paths=(models.yaml staging/routes.yaml staging/stt_providers.yaml staging/voice_providers.yaml
-                 prod/routes.yaml prod/stt_providers.yaml prod/voice_providers.yaml)
-          config_dir=infra
-          if [ -z "$(git ls-tree -r --name-only "$SHA" -- "${paths[@]/#/infra/}")" ]; then
-            for path in "${paths[@]}"; do
-              git cat-file -e "$SHA:config/$path" || { echo "missing tracked config/$path" >&2; exit 1; }
-            done
-            config_dir=config
-          fi
-          echo "config_dir=$config_dir" >> "$GITHUB_OUTPUT"
           git checkout --detach "$SHA"
       - name: Config guard (source tree at this commit; the script is the workflow ref's copy, run with an empty environment)
-        env:
-          CONFIG_SOURCE_DIR: ${{ steps.layout.outputs.config_dir }}
         run: |
           # The checked-out target tree is DATA only: it is read by the trusted copy, never executed. env -i drops the credential
           # variables (GOOGLE_APPLICATION_CREDENTIALS, ...) and GITHUB_ENV/GITHUB_PATH, so it cannot touch them.
-          env -i PATH=/usr/bin:/bin HOME="$RUNNER_TEMP" ROOT="$GITHUB_WORKSPACE" CONFIG_SOURCE_DIR="$CONFIG_SOURCE_DIR" bash "$RUNNER_TEMP/check_config.sh"
+          env -i PATH=/usr/bin:/bin HOME="$RUNNER_TEMP" ROOT="$GITHUB_WORKSPACE" bash "$RUNNER_TEMP/check_config.sh"
       - name: Resolve the sha tag to a digest and require that staging ran exactly that image at that commit
         id: digest
         env:
@@ -182,11 +167,10 @@ jobs:
           password: ${{ steps.auth.outputs.access_token }}
       - name: Config guard (inside the image, by digest)
         env:
-          CONFIG_SOURCE_DIR: ${{ steps.layout.outputs.config_dir }}
           IMAGE: ${{ steps.digest.outputs.image }}
         # Same rule as the source-tree guard: the workflow ref's copy (made before the checkout), never the target tree's script.
         # HOME stays so docker finds the registry login written above; everything else (creds file vars, GITHUB_ENV) is dropped.
-        run: env -i PATH="$PATH" HOME="$HOME" ROOT="$GITHUB_WORKSPACE" CONFIG_SOURCE_DIR="$CONFIG_SOURCE_DIR" bash "$RUNNER_TEMP/check_config.sh" --image "$IMAGE"
+        run: env -i PATH="$PATH" HOME="$HOME" ROOT="$GITHUB_WORKSPACE" bash "$RUNNER_TEMP/check_config.sh" --image "$IMAGE"
       - name: Validate production LLM variables against the exact promoted image
         id: llm
         env:
@@ -195,8 +179,7 @@ jobs:
           LLM_MODEL: ${{ vars.PROD_LLM_MODEL }}
           LLM_EFFORT: ${{ vars.PROD_LLM_EFFORT }}
         run: |
-          # Blank settings explicitly clear previous overrides and support historical images
-          # that predate the override loader. No target-tree code runs on the credentialed host.
+          # Blank settings explicitly clear previous overrides. No target-tree code runs on the credentialed host.
           if [ -z "$LLM_PROVIDER" ] && [ -z "$LLM_MODEL" ] && [ -z "$LLM_EFFORT" ]; then
             printf 'provider=\nmodel=\neffort=\n' >> "$GITHUB_OUTPUT"
             exit 0
@@ -283,17 +266,9 @@ jobs:
           node-version: 22
       - name: Deploy Firestore rules and indexes to the (default) database only
         run: |
-          # Firebase moved independently of runtime YAML. Never fall back from a damaged
-          # current Firebase tree; historical root configs also list staging/eval DBs.
-          if [ -n "$(git ls-files -- firebase)" ]; then
-            config=firebase/firebase.json
-            only=firestore
-          else
-            config=firebase.json
-            only='firestore:(default)'
-          fi
+          config=firebase/firebase.json
           [ -s "$config" ] || { echo "missing or empty $config" >&2; exit 1; }
-          npx --yes firebase-tools@${{ env.FIREBASE_TOOLS_VERSION }} deploy --config "$config" --only "$only" --project "$PROJECT" --non-interactive
+          npx --yes firebase-tools@${{ env.FIREBASE_TOOLS_VERSION }} deploy --config "$config" --only firestore --project "$PROJECT" --non-interactive
 
   web:
     needs: resolve
