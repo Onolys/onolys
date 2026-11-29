@@ -104,7 +104,8 @@ def test_retry_tasks_get_their_own_queue_names():
     assert task_name(p("validate", retry=1)) != task_name(p("validate"))
     assert task_name(p("transcribe", retry=2)) not in (task_name(p("transcribe")),
                                                          task_name(p("transcribe", retry=1)))
-    assert task_name(p("transcribe-poll", n=1, retry=1)) != task_name(p("transcribe-poll", n=1))
+    poll = {"n": 1, "key": "poll-1"}
+    assert task_name(p("transcribe", retry=1, **poll)) != task_name(p("transcribe", **poll))
 
 
 # ---- the cap ----
@@ -227,7 +228,8 @@ def test_transcribe_resets_the_step_and_enqueues_transcribe(repo):  # noqa: F811
     queue = RecordingQueue()
     sid = failed(repo, uid, steps={"transcribe": {
         "status": "failed", "attempts": 2, "error": TRANSIENT,
-        "stt_operation": "op/1", "stt_started": "2026-11-24T00:00:00+00:00",
+        "stt_operation": "op/1", "stt_start_owner": "o1",
+        "stt_start_until": "2026-11-24T00:00:00+00:00",
     }})  # fmt: skip
     r = retry(mk(repo, queue), uid, sid)
     assert r.status_code == 202, r.text
@@ -236,9 +238,8 @@ def test_transcribe_resets_the_step_and_enqueues_transcribe(repo):  # noqa: F811
     st = data_docs.get_status(repo, uid, sid)
     assert (s.state, s.retry_count, s.error) == ("transcribing", 1, None)
     rec = s.steps["transcribe"]
-    assert (rec.status, rec.attempts, rec.stt_operation, rec.stt_started, rec.error) == (
-        "pending", 0, None, None, None
-    )
+    assert (rec.status, rec.attempts, rec.stt_operation, rec.error) == ("pending", 0, None, None)
+    assert (rec.stt_start_owner, rec.stt_start_until) == (None, None)
     assert (st.state, st.error_code, st.error_kind) == ("transcribing", None, None)
     assert [(c.kind, c.sid, c.retry) for c in queue.calls] == [("transcribe", sid, 1)]
 

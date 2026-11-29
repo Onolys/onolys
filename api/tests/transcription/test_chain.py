@@ -1,5 +1,6 @@
 """One delivery of an STT job: submit under a lease, recover a dead submitter, poll, time out."""
 
+import asyncio
 from datetime import UTC, datetime, timedelta
 from unittest.mock import create_autospec
 
@@ -195,3 +196,78 @@ async def test_poll_job_reports_a_spent_budget_only_while_pending(elapsed, compl
 
     result = await poll_job(adapter, "h", elapsed_s=elapsed, budget_s=60, enqueue_next=enqueue_next)
     assert result.completion is completion and result.expired is expired
+
+
+@pytest.mark.parametrize("elapsed, queued", [(0, True), (59.9, True), (60, False), (61, False)])
+async def test_poll_queues_before_provider_and_accepts_ready_result_at_deadline(elapsed, queued):
+    events = []
+    completion = SttCompletion(
+        transcript=Transcript(turns=[]),
+        run=SttRun(
+            provider="fixture", model="fixture", language_requested="auto", adapter_version="1"
+        ),
+    )
+    adapter = create_autospec(SttAdapter, instance=True)
+
+    async def enqueue_next():
+        events.append("enqueue-started")
+        await asyncio.sleep(0)
+        events.append("enqueued")
+
+    async def provider_poll(handle):
+        events.append("polled")
+        return completion
+
+    adapter.poll.side_effect = provider_poll
+    result = await poll_job(
+        adapter, "opaque-handle", elapsed_s=elapsed, budget_s=60, enqueue_next=enqueue_next
+    )
+    assert result.completion is completion and result.expired is False
+    assert events == (["enqueue-started", "enqueued", "polled"] if queued else ["polled"])
+    adapter.poll.assert_awaited_once_with("opaque-handle")
+    adapter.start.assert_not_called()
+
+
+async def test_enqueue_error_prevents_provider_poll_and_propagates_unchanged():
+    adapter = create_autospec(SttAdapter, instance=True)
+    failure = RuntimeError("task delivery unavailable")
+
+    async def enqueue_next():
+        raise failure
+
+    with pytest.raises(RuntimeError) as caught:
+        await poll_job(adapter, "handle", elapsed_s=1, budget_s=60, enqueue_next=enqueue_next)
+    assert caught.value is failure
+    adapter.poll.assert_not_called()
+
+
+async def test_provider_error_keeps_followup_queued_and_propagates_unchanged():
+    adapter = create_autospec(SttAdapter, instance=True)
+    failure = AdapterError("upstream_unavailable")
+    adapter.poll.side_effect = failure
+    queued = []
+
+    async def enqueue_next():
+        queued.append(True)
+
+    with pytest.raises(AdapterError) as caught:
+        await poll_job(adapter, "handle", elapsed_s=1, budget_s=60, enqueue_next=enqueue_next)
+    assert caught.value is failure
+    assert queued == [True]
+
+
+@pytest.mark.parametrize("elapsed, expected_queued", [(59, [True]), (60, [])])
+async def test_pending_result_leaves_timeout_and_next_delivery_to_caller(elapsed, expected_queued):
+    adapter = create_autospec(SttAdapter, instance=True)
+    adapter.poll.return_value = None
+    queued = []
+
+    async def enqueue_next():
+        queued.append(True)
+
+    result = await poll_job(
+        adapter, "handle", elapsed_s=elapsed, budget_s=60, enqueue_next=enqueue_next
+    )
+    assert result.completion is None and result.expired is (not expected_queued)
+    assert queued == expected_queued
+    adapter.poll.assert_awaited_once_with("handle")

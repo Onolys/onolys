@@ -97,13 +97,13 @@ def test_product_wrapper_retains_dedup_metadata(monkeypatch):
         worker_url="https://worker.example",
     )
     queue = CloudTasksQueue(settings, client=client)
-    queue.enqueue(TaskPayload(kind="transcribe-poll", uid="u", sid="s", n=2, request_id="req"))
+    queue.enqueue(TaskPayload(kind="transcribe", uid="u", sid="s", n=2, key="poll-2", request_id="req"))
     task = client.create_task.call_args.kwargs["request"]["task"]
     assert task["name"].endswith("/tasks/s-poll-2")
-    assert task["http_request"]["url"] == "https://worker.example/tasks/transcribe-poll"
+    assert task["http_request"]["url"] == "https://worker.example/tasks/transcribe"
     assert task["http_request"]["oidc_token"]["audience"] == "https://worker.example"
     assert events == [("task_deduplicated", {
-        "session_id": "s", "step": "transcribe-poll", "request_id": "req",
+        "session_id": "s", "step": "transcribe", "request_id": "req",
     })]
 
 

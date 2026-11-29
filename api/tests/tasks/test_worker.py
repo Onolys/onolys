@@ -74,7 +74,8 @@ def runner_with(repo, fn, kind="validate", **spec_kw):
 def test_task_names():
     assert task_name(payload("validate")) == "s1-validate"
     assert task_name(payload("transcribe")) == "s1-transcribe"
-    assert task_name(payload("transcribe-poll", n=3)) == "s1-poll-3"
+    assert task_name(payload("transcribe", n=3, key="poll-3")) == "s1-poll-3"
+    assert task_name(payload("transcribe", n=0, key="recover-x", retry=1)) == "s1-recover-x-r1"
     assert task_name(payload("run", run_id="r1")) == "r1-run"
 
 
@@ -260,8 +261,8 @@ def test_no_claim_handler_failure_still_fails_step(repo):
     def fn(ctx):
         raise PermanentError("transcription_failed")
 
-    runner = runner_with(repo, fn, kind="transcribe-poll", step="transcribe", claim=False)
-    r = runner.handle(payload("transcribe-poll", n=1), retry_count=0)
+    runner = runner_with(repo, fn, kind="transcribe", step="transcribe", claim=False)
+    r = runner.handle(payload("transcribe", n=1, key="poll-1"), retry_count=0)
     assert r.status_code == 200
     assert data_docs.get_status(repo, UID, SID).error_code == "transcription_failed"
 
@@ -298,14 +299,14 @@ def test_cloud_queue_builds_task_with_oidc_delay_and_request_id():
     s = Settings(env="staging", gcp_project="p", region="l", tasks_queue="steps-staging",
                  tasks_sa=SA, worker_url=WORKER_URL, service_mode="worker")  # fmt: skip
     q = CloudTasksQueue(s, client=client)
-    q.enqueue(payload("transcribe-poll", n=2), delay_s=15)
+    q.enqueue(payload("transcribe", n=2, key="poll-2"), delay_s=15)
     client.queue_path.assert_called_with("p", "l", "steps-staging")
     req = client.create_task.call_args.kwargs["request"]
     task = req["task"]
     assert req["parent"] == "projects/p/locations/l/queues/steps-staging"
     assert task["name"] == "projects/p/locations/l/queues/steps-staging/tasks/s1-poll-2"
     http = task["http_request"]
-    assert http["url"] == f"{WORKER_URL}/tasks/transcribe-poll"
+    assert http["url"] == f"{WORKER_URL}/tasks/transcribe"
     assert http["oidc_token"] == {"service_account_email": SA, "audience": WORKER_URL}
     assert b'"request_id":"req-1"' in http["body"].replace(b" ", b"")
     assert task["schedule_time"] is not None
@@ -506,17 +507,14 @@ def test_handler_table_preserves_claim_and_completion_policy():
     functions = {kind: lambda ctx: None for kind in KINDS}
     handlers = task_handlers(
         validate=functions["validate"], transcribe=functions["transcribe"],
-        poll=functions["transcribe-poll"], run=functions["run"], delete=functions["delete"],
+        run=functions["run"], delete=functions["delete"],
         interview_sweep=functions["interview-sweep"], reset_email=functions["reset-email"],
     )
     assert tuple(handlers) == KINDS
     assert all(spec.fn is functions[kind] for kind, spec in handlers.items())
     assert handlers["validate"] == HandlerSpec(functions["validate"], step="validate")
     assert handlers["transcribe"] == HandlerSpec(
-        functions["transcribe"], step="transcribe", complete=False
-    )
-    assert handlers["transcribe-poll"] == HandlerSpec(
-        functions["transcribe-poll"], step="transcribe", claim=False
+        functions["transcribe"], step="transcribe", claim=False
     )
     assert handlers["run"] == HandlerSpec(functions["run"], scope="run")
     for kind in ("delete", "interview-sweep", "reset-email"):

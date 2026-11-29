@@ -1,4 +1,4 @@
-"""`transcribe` + `transcribe-poll`. Fake clock and queue, no sleeps."""
+"""The `transcribe` step and its poll chain. Fake clock and queue, no sleeps."""
 
 from datetime import UTC, datetime, timedelta
 
@@ -17,11 +17,11 @@ from onolys_api.errors import AdapterError
 from onolys_api.sessions.lifecycle import ensure_active
 from onolys_api.sessions.state import advance
 from onolys_api.tasks.handlers import HandlerSpec
-from onolys_api.tasks.queue import InProcessQueue, TaskPayload
+from onolys_api.tasks.queue import InProcessQueue, TaskPayload, task_name
 from onolys_api.tasks.runner import TaskRunner
 from onolys_api.transcription import Word
 from onolys_api.transcription.providers import FixtureStt, uri_hash
-from onolys_api.transcription.transcribe import make_poll_handler, make_transcribe_handler
+from onolys_api.transcription.transcribe import make_transcribe_handler
 
 UID, SID = "u1", "s1"
 T0 = datetime(2026, 1, 1, tzinfo=UTC)
@@ -41,10 +41,10 @@ class Clock:
 class RecQueue(InProcessQueue):
     def __init__(self) -> None:
         super().__init__()
-        self.delays: list[tuple[str, int | None, float]] = []
+        self.delays: list[tuple[str, float]] = []  # (task name, delay)
 
     def enqueue(self, payload, delay_s: float = 0.0) -> None:
-        self.delays.append((payload.kind, payload.n, delay_s))
+        self.delays.append((task_name(payload), delay_s))
         super().enqueue(payload, delay_s)
 
 
@@ -89,13 +89,6 @@ class Env:
             handlers={
                 "transcribe": HandlerSpec(
                     make_transcribe_handler(
-                        blobs, stt, settings=configured, ensure_active=ensure_active
-                    ),
-                    step="transcribe",
-                    complete=False,
-                ),
-                "transcribe-poll": HandlerSpec(
-                    make_poll_handler(
                         blobs,
                         stt,
                         self.hook,
@@ -113,7 +106,8 @@ class Env:
         data_docs.create_session(self.db,
             UID, SID,
             SessionDoc(uid=UID, state="transcribing", step="transcribe", title=title,
-                       stt=SttInfo(provider="p", model="m", language="en")),
+                       stt=SttInfo(provider="p", model="m", language="en"),
+                       stage_started_at=T0),
             SessionStatusDoc(uid=UID, state="transcribing", step="transcribe", progress=20),
         )  # fmt: skip
         data_docs.add_recording(self.db,
@@ -127,7 +121,8 @@ class Env:
         return self.runner.handle(TaskPayload(kind="transcribe", uid=UID, sid=SID), retry)
 
     def poll(self, n: int, retry: int = 0):
-        return self.runner.handle(TaskPayload(kind="transcribe-poll", uid=UID, sid=SID, n=n), retry)
+        payload = TaskPayload(kind="transcribe", uid=UID, sid=SID, n=n, key=f"poll-{n}")
+        return self.runner.handle(payload, retry)
 
     def run_polls(self, limit: int = 200) -> None:
         """Deliver queued polls in order, advancing the clock by each poll's delay."""
@@ -135,7 +130,7 @@ class Env:
             if not self.queue.pending:
                 return
             p = self.queue.pending.pop(0)
-            self.clock.advance(self.queue.delays[-1][2])
+            self.clock.advance(self.queue.delays[-1][1])
             self.runner.handle(p, 0)
         raise AssertionError("poll limit")
 

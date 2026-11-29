@@ -53,8 +53,7 @@ S1 = "0" * 31 + "1"  # path ids must be 32 hex chars
 
 
 def seed(repo, sid=S1, state="transcribing", limit=600.0, at=T0, op="op-1"):
-    steps = {"transcribe": StepRecord(status="pending", stt_operation=op, stt_started=at,
-                                      stt_limit_s=limit)}  # fmt: skip
+    steps = {"transcribe": StepRecord(status="pending", stt_operation=op, stt_limit_s=limit)}
     data_docs.create_session(repo,
         "alice", sid,
         SessionDoc(uid="alice", state=state, step="transcribe", steps=steps,
@@ -177,7 +176,7 @@ async def test_a_poll_that_just_finished_wins_the_race(client, repo, clock, monk
 
 
 async def test_chain_that_never_started_is_failed_too(client, repo, clock):
-    """validate moved it to transcribing, the transcribe task was dropped: no stt_started."""
+    """validate moved it to transcribing, the transcribe task was dropped: no handle."""
     data_docs.create_session(repo,
         "alice", S1,
         SessionDoc(uid="alice", state="transcribing", step="transcribe", created_at=T0,

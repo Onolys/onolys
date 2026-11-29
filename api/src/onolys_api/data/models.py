@@ -97,8 +97,9 @@ class StepRecord(BaseModel):
     ended: datetime | None = None
     error: str | None = None
     stt_operation: Any = None  # opaque handle from SttAdapter.start (transcribe step only)
-    stt_started: datetime | None = None  # when `start` returned: the poll time limit runs from it
-    stt_limit_s: float | None = None  # this recording's poll cap (None: the settings maximum)
+    stt_start_owner: str | None = None  # the delivery that holds the right to submit the job ...
+    stt_start_until: datetime | None = None  # ... until this time, if no handle is stored yet
+    stt_limit_s: float | None = None  # this recording's time budget (None: the settings maximum)
 
 
 class UploadInfo(BaseModel):

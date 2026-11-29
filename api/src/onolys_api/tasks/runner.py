@@ -1,7 +1,7 @@
 """Handler wrapper for queue tasks. One retry rule, no app-level retry loop.
 
 Per delivery: claim the step/run record (lease = deadline + 60 s), run the handler, then
-- success: record `done` (unless the handler finishes the step itself: `complete=False`);
+- success: record `done` (an unclaimed handler such as `transcribe` finishes its own step);
 - PermanentError: record `failed` + error code, answer 2xx (no retry);
 - any other exception: `error_map.to_public` picks the public code and retry rule;
 - RetryableError / TimeoutError: if another attempt is left (the claim counter < MAX_ATTEMPTS;
@@ -129,7 +129,7 @@ class TaskRunner:
                 step=payload.kind,
             )
             return TaskResult(200, "skipped")  # nothing a retry could fix
-        attempt = retry_count + 1  # un-claimed tasks (polls): Cloud Tasks' own counter
+        attempt = retry_count + 1  # un-claimed tasks (transcribe): Cloud Tasks' own counter
         last = attempt >= MAX_ATTEMPTS
         now = self.clock()
         lease_s = self._deadline_s + LEASE_GRACE_S
@@ -152,7 +152,7 @@ class TaskRunner:
                 spec.fn(ctx)
             except TimeoutError:
                 raise RetryableError("deadline_exceeded") from None
-            if spec.claim and spec.complete:
+            if spec.claim:
                 self._mark_done(spec, payload)
             return TaskResult(200, "done")
         except NotFoundError:

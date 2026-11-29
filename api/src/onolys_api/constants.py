@@ -302,9 +302,7 @@ TRANSCRIBE_MIN_S, TRANSCRIBE_MAX_S = 30, 600
 
 
 # Task delivery kinds and the Cloud Tasks HTTP deadline.
-TaskKind = Literal[
-    "validate", "transcribe", "transcribe-poll", "run", "delete", "interview-sweep", "reset-email"
-]
+TaskKind = Literal["validate", "transcribe", "run", "delete", "interview-sweep", "reset-email"]
 KINDS: tuple[str, ...] = get_args(TaskKind)
 DISPATCH_DEADLINE_S = 600
 

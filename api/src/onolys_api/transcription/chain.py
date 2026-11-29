@@ -6,8 +6,7 @@ so a poll that dies cannot break the chain. The caller owns persistence, queue n
 finished, expired or failed job means: this module holds no collection names, paths or states.
 
 `SttPollChain.deliver` is the whole chain for a caller that stores the job as one record with
-compare-and-set updates. `poll_job` is the poll step alone, for a caller whose submission is
-already guarded elsewhere.
+compare-and-set updates. The product and the eval repo both run it, so there is one chain.
 """
 
 import math
@@ -18,7 +17,7 @@ from typing import Literal
 from uuid import uuid4
 
 from onolys_api.constants import STT_POLL_INTERVAL_S, STT_START_LEASE_S
-from onolys_api.transcription import SttAdapter, SttCompletion, poll_stt
+from onolys_api.transcription import SttAdapter, SttCompletion
 
 
 class SttEnqueueError(Exception):
@@ -41,10 +40,15 @@ async def poll_job(
     budget_s: float,
     enqueue_next: Callable[[], Awaitable[None]],
 ) -> SttPoll:
-    """`poll_stt`, and whether a still-pending job has run out of time."""
-    completion = await poll_stt(
-        adapter, handle, elapsed_s=elapsed_s, budget_s=budget_s, enqueue_next=enqueue_next
-    )
+    """Queue the next delivery before polling, then poll once.
+
+    Queueing first means a poll that dies cannot break the chain. A result that is ready at the
+    time limit is still taken. Pending at the limit sets `expired`: nothing was queued. Enqueue
+    and provider errors propagate unchanged.
+    """
+    if elapsed_s < budget_s:
+        await enqueue_next()
+    completion = await adapter.poll(handle)
     return SttPoll(completion=completion, expired=completion is None and elapsed_s >= budget_s)
 
 

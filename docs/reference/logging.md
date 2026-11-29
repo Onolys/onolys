@@ -54,7 +54,7 @@ All names a line may carry (anything else is dropped; see `ALLOWED_FIELDS` and `
 | Request | `method`, `route`, `auth_kind`, `duration_ms`, `total_ms` |
 | LLM metrics | `calls`, `calls_ok`, `input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_write_tokens`, `models` |
 | Provider error | `provider`, `model`, `http_status`, `error_type`, `provider_error` |
-| STT | `stt_provider`, `stt_model`, `stt_operation`, `stt_started`, `poll_n`, `elapsed_s`, `audio_ms`, `language`, `speakers` |
+| STT | `stt_provider`, `stt_model`, `stt_operation`, `poll_n`, `elapsed_s`, `audio_ms`, `language`, `speakers` |
 | Email | `email_kind`, `provider_status` |
 | Interview audio check | `uploaded_s`, `relay_s`, `diff_s`, `threshold_s`, `result` (`ok`, `mismatch`, `skipped_no_relay_duration`, `skipped_no_interview`) |
 | Versions | `code_version`, `revision`, `relay_version`, `relay_revision`, `web_version`, `user_agent`, `recorder_mime`, `audio_engine`, `audio_format`, `audio_codec`, `audio_streams` |

@@ -45,7 +45,7 @@ from onolys_api.tasks import routes as task_routes
 from onolys_api.tasks.handlers import task_handlers
 from onolys_api.tasks.queue import build_queue
 from onolys_api.tasks.runner import TaskRunner
-from onolys_api.transcription.transcribe import make_poll_handler, make_transcribe_handler
+from onolys_api.transcription.transcribe import make_transcribe_handler
 from onolys_api.usage import routes as usage_routes
 from onolys_api.voice import relay as voice_relay
 from onolys_api.voice import routes as voice_routes
@@ -168,10 +168,6 @@ def create_app(
                     app.state.presets.max_audio_s, settings,
                 ),
                 transcribe=make_transcribe_handler(
-                    app.state.db.blobs, app.state.adapters.stt,
-                    settings=settings, ensure_active=ensure_active,
-                ),
-                poll=make_poll_handler(
                     app.state.db.blobs, app.state.adapters.stt,
                     partial(maybe_start_first_run, settings=settings),
                     settings=settings, ensure_active=ensure_active, advance=advance,

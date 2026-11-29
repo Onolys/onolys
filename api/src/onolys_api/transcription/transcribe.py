@@ -1,16 +1,18 @@
-"""The `transcribe` and `transcribe-poll` steps.
+"""The `transcribe` step: every delivery of an STT job runs the shared `SttPollChain`.
 
-`transcribe` calls `Stt.start` once, stores the handle as `steps.transcribe.stt_operation` (with
-`stt_started`), releases its claim and enqueues the first delayed poll. A retry or redelivery
-finds `stt_operation` and only resumes polling: it never re-submits. (A crash between `start`
-returning and the handle being stored can still submit twice: the provider API offers no
-idempotency key.) Each poll task asks `Stt.poll` once; no result re-enqueues the next poll
-(`{sid}-poll-{n}`, ~15 s apart) until the cap, then `transcription_failed`. The cap is
+The first delivery comes from `validate`. It takes the submission lease (`stt_start_owner`,
+`stt_start_until` on the step), calls `Stt.start` once, stores the handle as
+`steps.transcribe.stt_operation` and queues poll 1 (`{sid}-poll-1`, ~15 s later). A delivery that
+dies mid-submit is recovered after its lease expires, under a fresh task name, instead of
+submitting twice. (A crash between `start` returning and the handle being stored can still
+submit twice: the provider API offers no idempotency key.) Each poll asks `Stt.poll` once; no
+result queues the next poll until the time budget is spent, then `transcription_failed`. The
+budget runs from the moment the session entered `transcribing` and is
 `clamp(factor x audio duration, min, max)` (settings, default 3x, 300 s..1200 s), stored on the
 step as `stt_limit_s`. The next poll is queued BEFORE the provider is asked, so a poll that dies
-(or whose retries run out) cannot break the chain; a failed enqueue fails the request (5xx, Cloud
-Tasks retries the same poll; terminal `transcription_failed` on the last attempt). A chain that
-still stops is failed lazily on read (`sessions/sweep.py`).
+(or whose retries run out) cannot break the chain; a failed enqueue fails the delivery (5xx,
+Cloud Tasks retries it; terminal `transcription_failed` on the last attempt). A chain that still
+stops is failed lazily on read (`sessions/sweep.py`).
 
 A finished transcript is checked (`no_speech`, `speakers_not_separated`), stored (pointer when
 over 500 KB, by the db), and the session moves to `awaiting_input` with `transcript_ready`.
@@ -22,6 +24,7 @@ import json
 import threading
 from collections import Counter
 from collections.abc import Callable
+from datetime import datetime
 from typing import Any
 
 from onolys_engine import Transcript
@@ -36,19 +39,19 @@ from onolys_api.constants import (
     TRANSCRIPT_ID,
 )
 from onolys_api.constants import STT_MIN_SECOND_SPEAKER_SHARE as MIN_SECOND_SPEAKER_SHARE
-from onolys_api.constants import STT_POLL_INTERVAL_S as POLL_INTERVAL_S
-from onolys_api.constants import STT_TIME_LIMIT_S as STT_TIME_LIMIT_S
 from onolys_api.constants import TRANSCRIPT_MIN_WORDS as MIN_WORDS
 from onolys_api.data import docs as data_docs
+from onolys_api.data import paths
 from onolys_api.data.blobs import BlobStore
-from onolys_api.data.store import Db
+from onolys_api.data.models import StepRecord, utcnow
+from onolys_api.data.store import Db, in_transaction, owned
 from onolys_api.errors import AdapterError
 from onolys_api.tasks.errors import RETRYABLE_CODES, Cancelled, PermanentError, RetryableError
 from onolys_api.tasks.handlers import Handler
 from onolys_api.tasks.queue import TaskPayload, TaskQueue
 from onolys_api.tasks.runner import TaskContext
 from onolys_api.transcription import SttAdapter, SttParams, canonical_audio_ref
-from onolys_api.transcription.chain import poll_job
+from onolys_api.transcription.chain import SttEnqueueError, SttJob, SttPollChain
 from onolys_api.transcription.providers import stub_hint
 
 STEP = "transcribe"
@@ -128,64 +131,30 @@ def stt_cap_s(audio_s: float | None, settings: Settings) -> float:
     return min(s.stt_time_limit_s, max(s.stt_cap_min_s, s.stt_cap_factor * audio_s))
 
 
-def _poll_payload(ctx: TaskContext, n: int) -> TaskPayload:
-    return TaskPayload(
-        kind="transcribe-poll", uid=ctx.uid, sid=ctx.sid, n=n, retry=ctx.payload.retry
-    )
+def _update_if_unchanged(
+    db: Db, uid: str, sid: str, expected: SttJob, fields: dict[str, Any]
+) -> bool:
+    """Apply `fields` to the session only if it is still `transcribing` and the stored handle
+    and submission lease are exactly `expected`'s. False: another delivery changed the job."""
+    ref = db.client.document(paths.session(sid))
+
+    def txn_fn(txn) -> bool:
+        snap = owned(ref, uid, transaction=txn)
+        doc = snap.to_dict() or {}
+        rec = (doc.get("steps") or {}).get(STEP) or {}
+        stored = (rec.get("stt_operation"), rec.get("stt_start_owner"), rec.get("stt_start_until"))
+        if doc.get("state") != SESSION_TRANSCRIBING or stored != (
+            expected.handle, expected.start_owner, expected.start_until
+        ):  # fmt: skip
+            return False
+        txn.update(ref, {**{f"steps.{STEP}.{k}": v for k, v in fields.items()},
+                         "updated_at": utcnow()})  # fmt: skip
+        return True
+
+    return in_transaction(db, txn_fn)
 
 
 def make_transcribe_handler(
-    blobs: BlobStore, stt: SttAdapter, *, settings: Settings, ensure_active: Callable
-) -> Handler:
-    """Register with `HandlerSpec(fn, step="transcribe", complete=False)`: the step is marked
-    `done` by the poll that finishes it."""
-
-    def transcribe(ctx: TaskContext) -> None:
-        uid, sid = ctx.uid, ctx.sid
-        session = data_docs.get_session(ctx.db, uid, sid)
-        if session.state == SESSION_CANCELLED:
-            raise Cancelled()
-        if session.state != SESSION_TRANSCRIBING:
-            return
-        rec = session.steps.get(STEP)
-        if rec is None or rec.stt_operation is None:
-            recs = data_docs.list_recordings(ctx.db, uid, sid)
-            if not recs or session.stt is None:
-                raise PermanentError("internal_error")
-            audio = canonical_audio_ref(blobs, uid, sid, recs[0])
-            params = SttParams(
-                provider=session.stt.provider,
-                model=session.stt.model,
-                language=session.stt.language or session.language,
-                options=(
-                    {"stub_hint": stub_hint(session.title)} if settings.adapters == "stub" else {}
-                ),
-            )
-            try:
-                handle = _run(stt.start(audio, params))
-            except AdapterError as e:
-                raise _provider_error(e, ctx) from None
-            ensure_active(ctx.db, blobs, uid, sid)  # cancelled meanwhile: ignore the operation
-            started = ctx.clock()
-            ms = recs[0].duration_ms
-            limit = stt_cap_s(None if ms is None else ms / 1000, settings)
-            data_docs.update_session(ctx.db,
-                uid, sid,
-                {f"steps.{STEP}.stt_operation": handle, f"steps.{STEP}.stt_started": started,
-                 f"steps.{STEP}.stt_limit_s": limit},
-            )  # fmt: skip
-            logs.emit(
-                "stt_started", session_id=sid, step=STEP, request_id=ctx.request_id,
-                stt_operation=operation_name(handle), stt_started=started.isoformat(),
-            )  # fmt: skip
-        # release the claim: a redelivery resumes polling instead of waiting out the lease
-        data_docs.update_session(ctx.db, uid, sid, {f"steps.{STEP}.status": "pending"})
-        ctx.enqueue(_poll_payload(ctx, 1), POLL_INTERVAL_S)  # deduped by name on a resume
-
-    return transcribe
-
-
-def make_poll_handler(
     blobs: BlobStore,
     stt: SttAdapter,
     first_run_hook: FirstRunHook,
@@ -194,9 +163,9 @@ def make_poll_handler(
     ensure_active: Callable,
     advance: Callable,
 ) -> Handler:
-    """Register with `HandlerSpec(fn, step="transcribe", claim=False)`: the step record belongs
-    to `transcribe`; a failure here is recorded on it. The caller supplies lifecycle hooks
-    and the first-run gate bound to its settings (cap, code version)."""
+    """Register with `HandlerSpec(fn, step="transcribe", claim=False)`: the chain's submission
+    lease guards the job, and the step record is finished here. The caller supplies lifecycle
+    hooks and the first-run gate bound to its settings (cap, code version)."""
 
     def finish(ctx: TaskContext) -> None:
         data_docs.update_session(ctx.db,
@@ -205,13 +174,13 @@ def make_poll_handler(
              f"steps.{STEP}.error": None},
         )  # fmt: skip
 
-    def poll(ctx: TaskContext) -> None:
+    def transcribe(ctx: TaskContext) -> None:
         uid, sid = ctx.uid, ctx.sid
         session = data_docs.get_session(ctx.db, uid, sid)
         if session.state == SESSION_CANCELLED:
             raise Cancelled()
-        rec = session.steps.get(STEP)
-        if rec is None or rec.status in ("done", "failed"):
+        rec = session.steps.get(STEP) or StepRecord()
+        if rec.status in ("done", "failed"):
             return
         if session.state == SESSION_AWAITING_INPUT:  # advanced earlier, crashed before the rest
             finish(ctx)
@@ -219,35 +188,81 @@ def make_poll_handler(
             return
         if session.state != SESSION_TRANSCRIBING:
             return
-        if rec.stt_operation is None:
+        recs = data_docs.list_recordings(ctx.db, uid, sid)
+        if not recs or session.stt is None:
             raise PermanentError("internal_error")
+        recording, info = recs[0], session.stt
+        limit = stt_cap_s(
+            None if recording.duration_ms is None else recording.duration_ms / 1000, settings
+        )
+        n = ctx.payload.n or 0
+        queued_at = session.stage_started_at or session.updated_at
+        job = SttJob(
+            queued_at=queued_at, handle=rec.stt_operation,
+            start_owner=rec.stt_start_owner, start_until=rec.stt_start_until,
+        )  # fmt: skip
 
-        n = ctx.payload.n or 1
-        limit = rec.stt_limit_s or settings.stt_time_limit_s
-        started = rec.stt_started or ctx.clock()
-        elapsed = (ctx.clock() - started).total_seconds()
+        async def start() -> str:
+            params = SttParams(
+                provider=info.provider,
+                model=info.model,
+                language=info.language or session.language,
+                options=(
+                    {"stub_hint": stub_hint(session.title)} if settings.adapters == "stub" else {}
+                ),
+            )
+            return await stt.start(canonical_audio_ref(blobs, uid, sid, recording), params)
 
-        async def enqueue_next() -> None:
-            # The shared poll step awaits delivery before it asks the provider.
-            ctx.enqueue(_poll_payload(ctx, n + 1), POLL_INTERVAL_S)
+        async def claim_start(job: SttJob, owner: str, until: datetime) -> bool:
+            return _update_if_unchanged(
+                ctx.db, uid, sid, job,
+                {"stt_start_owner": owner, "stt_start_until": until, "stt_limit_s": limit},
+            )  # fmt: skip
 
+        async def publish_handle(job: SttJob, handle: str) -> bool:
+            if not _update_if_unchanged(ctx.db, uid, sid, job, {"stt_operation": handle}):
+                return False
+            logs.emit(
+                "stt_started", session_id=sid, step=STEP, request_id=ctx.request_id,
+                stt_operation=operation_name(handle),
+            )  # fmt: skip
+            return True
+
+        async def enqueue(next_n: int, delay_s: float, name: str) -> None:
+            ctx.enqueue(
+                TaskPayload(
+                    kind="transcribe", uid=uid, sid=sid, n=next_n, key=name,
+                    retry=ctx.payload.retry,
+                ),
+                delay_s,
+            )  # fmt: skip
+
+        chain = SttPollChain(
+            stt, budget_s=limit, claim_start=claim_start, publish_handle=publish_handle,
+            enqueue=enqueue, now=ctx.clock,
+        )  # fmt: skip
         try:
-            polled = _run(poll_job(
-                stt, rec.stt_operation, elapsed_s=elapsed, budget_s=limit,
-                enqueue_next=enqueue_next,
-            ))
+            delivery = _run(chain.deliver(job, n, start))
+        except SttEnqueueError as e:  # the queue's own error decides retry or fail
+            assert e.__cause__ is not None
+            raise e.__cause__ from None
         except AdapterError as e:
             raise _provider_error(e, ctx) from None
 
-        completion = polled.completion
-        logs.emit(
-            "stt_poll", session_id=sid, step=STEP, request_id=ctx.request_id,
-            stt_operation=operation_name(rec.stt_operation), poll_n=n,
-            elapsed_s=round(elapsed), outcome="pending" if completion is None else "ready",
-        )  # fmt: skip
-        if completion is None:
-            if polled.expired:
-                raise PermanentError("transcription_failed")
+        if delivery.state in ("pending", "done"):
+            logs.emit(
+                "stt_poll", session_id=sid, step=STEP, request_id=ctx.request_id,
+                stt_operation=operation_name(rec.stt_operation), poll_n=n,
+                elapsed_s=round((ctx.clock() - queued_at).total_seconds()),
+                outcome="pending" if delivery.completion is None else "ready",
+            )  # fmt: skip
+        if delivery.state == "lost":  # cancelled or deleted meanwhile, or another delivery won
+            ensure_active(ctx.db, blobs, uid, sid)
+            return
+        if delivery.state == "expired":
+            raise PermanentError("transcription_failed")
+        completion = delivery.completion
+        if completion is None:  # started, recovering or pending: the next delivery is queued
             return
 
         transcript = completion.transcript
@@ -262,4 +277,4 @@ def make_poll_handler(
         finish(ctx)
         first_run_hook(ctx.db, ctx.queue, uid, sid)
 
-    return poll
+    return transcribe

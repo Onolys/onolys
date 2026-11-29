@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import tempfile
 from abc import ABC, abstractmethod
-from collections.abc import Awaitable, Callable
+from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -65,24 +65,6 @@ class SttAdapter(ABC):
     @abstractmethod
     async def poll(self, handle: str) -> SttCompletion | None:
         """Return the completion, or None while still running."""
-
-
-async def poll_stt(
-    adapter: SttAdapter,
-    handle: str,
-    *,
-    elapsed_s: float,
-    budget_s: float,
-    enqueue_next: Callable[[], Awaitable[None]],
-) -> SttCompletion | None:
-    """Queue the next delivery before polling; allow a final result at the time limit.
-
-    The caller stores the handle and decides how pending results, expired budgets and
-    provider or enqueue errors affect its own job. Exceptions propagate unchanged.
-    """
-    if elapsed_s < budget_s:
-        await enqueue_next()
-    return await adapter.poll(handle)
 
 
 def canonical_audio_ref(blobs: BlobStore, uid: str, sid: str, recording: RecordingDoc) -> AudioRef:

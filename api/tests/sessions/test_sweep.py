@@ -39,7 +39,7 @@ def repo(blobs, *, db_factory):
 def seed(repo, settings, n=1, state="running", run_status="running", at=T0, slot=True, **extra):
     """A session in `state` since `at`; for `running` also a run holding the user's cap slot."""
     sid = sid_of(n)
-    steps = {"transcribe": StepRecord(status="pending", stt_started=at, stt_limit_s=60.0)}
+    steps = {"transcribe": StepRecord(status="pending", stt_limit_s=60.0)}
     data_docs.create_session(repo,
         UID, sid,
         SessionDoc(uid=UID, state=state, step="transcribe", steps=steps, created_at=at,
