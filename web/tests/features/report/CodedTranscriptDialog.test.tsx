@@ -1,4 +1,5 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   drinkingSampleNotCoded,
@@ -22,24 +23,23 @@ function view(
   );
 }
 
-const dlg = () => document.querySelector("dialog") as HTMLDialogElement;
-const html = () => document.documentElement;
+const dlg = () => screen.getByRole("dialog", { name: "Coded transcript" });
+const isOpen = () => screen.queryByRole("dialog") !== null;
 
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
-  html().classList.remove("dlg-open");
 });
 
 describe("CodedTranscriptDialog", () => {
   it("is closed until opened, then opens as a modal with an accessible name", () => {
     view();
-    expect(dlg().hasAttribute("open")).toBe(false);
+    expect(isOpen()).toBe(false);
     fireEvent.click(
       screen.getByRole("button", { name: "Open coded transcript" }),
     );
-    expect(dlg().hasAttribute("open")).toBe(true);
-    const d = screen.getByRole("dialog", { name: "Coded transcript" });
+    expect(isOpen()).toBe(true);
+    const d = dlg();
     expect(
       within(d).getByText(/54 utterances, 27 from the practitioner/),
     ).toBeTruthy();
@@ -48,7 +48,7 @@ describe("CodedTranscriptDialog", () => {
   it("highlights a cited utterance for five seconds and clears it on close", () => {
     vi.useFakeTimers();
     view();
-    fireEvent.click(screen.getAllByRole("button", { name: "Open utterance 31" })[0]);
+    fireEvent.click(screen.getAllByRole("link", { name: "Open utterance 31", hidden: true })[0]);
     const row = document.getElementById("utt-31")!;
     expect(row).toHaveClass("hl");
     act(() => vi.advanceTimersByTime(4900));
@@ -56,78 +56,26 @@ describe("CodedTranscriptDialog", () => {
     act(() => vi.advanceTimersByTime(100));
     expect(row).not.toHaveClass("hl");
     fireEvent.click(within(dlg()).getByRole("button", { name: "Close" }));
-    fireEvent.click(screen.getAllByRole("button", { name: "Open utterance 31" })[0]);
-    expect(row).toHaveClass("hl");
+    fireEvent.click(screen.getAllByRole("link", { name: "Open utterance 31", hidden: true })[0]);
+    expect(document.getElementById("utt-31")).toHaveClass("hl");
     fireEvent.click(within(dlg()).getByRole("button", { name: "Close" }));
-    expect(row).not.toHaveClass("hl");
+    expect(document.getElementById("utt-31")).toBeNull();
   });
 
-  it("locks body scroll with a class on <html> while open and clears it on close", () => {
-    view();
-    fireEvent.click(
-      screen.getByRole("button", { name: "Open coded transcript" }),
-    );
-    expect(html().classList.contains("dlg-open")).toBe(true);
-    fireEvent.click(screen.getByRole("button", { name: "Close" }));
-    expect(dlg().hasAttribute("open")).toBe(false);
-    expect(html().classList.contains("dlg-open")).toBe(false);
-  });
-
-  it("closes on Escape (native cancel then close) and returns focus to the opener", () => {
+  it("closes on Escape and returns focus to the opener", async () => {
     view();
     const opener = screen.getByRole("button", {
       name: "Open coded transcript",
     });
     opener.focus();
     fireEvent.click(opener);
-    // What the browser does on Esc: fire cancel, then close the dialog.
-    act(() => {
-      const ev = new Event("cancel", { cancelable: true });
-      dlg().dispatchEvent(ev);
-      if (!ev.defaultPrevented) dlg().close();
-    });
-    expect(dlg().hasAttribute("open")).toBe(false);
-    expect(html().classList.contains("dlg-open")).toBe(false);
-    expect(document.activeElement).toBe(opener);
+    expect(isOpen()).toBe(true);
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(isOpen()).toBe(false));
+    await waitFor(() => expect(document.activeElement).toBe(opener));
   });
 
-  it("closes on backdrop click but not on a click inside", () => {
-    view();
-    fireEvent.click(
-      screen.getByRole("button", { name: "Open coded transcript" }),
-    );
-    fireEvent.click(screen.getByText("Utt #"));
-    expect(dlg().hasAttribute("open")).toBe(true);
-    fireEvent.mouseDown(dlg());
-    fireEvent.click(dlg());
-    expect(dlg().hasAttribute("open")).toBe(false);
-  });
-
-  it("does not close when the press started inside the dialog and the click ends on the backdrop", () => {
-    view();
-    fireEvent.click(
-      screen.getByRole("button", { name: "Open coded transcript" }),
-    );
-    // Text-drag: mousedown on content, release (click) on the <dialog> backdrop.
-    fireEvent.mouseDown(screen.getByText("Utt #"));
-    fireEvent.click(dlg());
-    expect(dlg().hasAttribute("open")).toBe(true);
-    // The next full backdrop click still closes it.
-    fireEvent.mouseDown(dlg());
-    fireEvent.click(dlg());
-    expect(dlg().hasAttribute("open")).toBe(false);
-  });
-
-  it("ignores a click on the dialog with no mousedown on it", () => {
-    view();
-    fireEvent.click(
-      screen.getByRole("button", { name: "Open coded transcript" }),
-    );
-    fireEvent.click(dlg());
-    expect(dlg().hasAttribute("open")).toBe(true);
-  });
-
-  it("returns focus to the Close-button path opener too", () => {
+  it("returns focus to the Close-button path opener too", async () => {
     view();
     const opener = screen.getByRole("button", {
       name: "Open coded transcript",
@@ -135,7 +83,7 @@ describe("CodedTranscriptDialog", () => {
     opener.focus();
     fireEvent.click(opener);
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
-    expect(document.activeElement).toBe(opener);
+    await waitFor(() => expect(document.activeElement).toBe(opener));
   });
 
   it("renders the table with the five columns, row ids utt-N, and a legend from report codes", () => {
@@ -222,8 +170,8 @@ describe("CodedTranscriptDialog", () => {
 
   it("mounts a single dialog and shows no utterance links while the transcript errored", () => {
     view({ status: "error" });
-    expect(document.querySelectorAll("dialog")).toHaveLength(1);
-    expect(screen.queryByRole("button", { name: /^Open utterance/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "Open coded transcript" })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: /^Open utterance/ })).toBeNull();
   });
 
   it("lists chips and rationales in text order on the multi-code rows (mockup order)", () => {

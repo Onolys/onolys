@@ -100,7 +100,7 @@ test.describe("CSP smoke: zero violations under the stack CSP", () => {
     await expect(dlg).toHaveCount(0);
     await expect(opener).toBeFocused();
     // pointed utterance: opens at that row, highlights it
-    const link = page.getByRole("button", { name: /^Open utterance \d+$/ }).first();
+    const link = page.getByRole("link", { name: /^Open utterance \d+$/ }).first();
     await link.scrollIntoViewIfNeeded();
     await link.click();
     await expect(page.locator("dialog[open] .hl")).toHaveCount(1);

@@ -25,7 +25,7 @@ function view(props: Partial<React.ComponentProps<typeof ReportView>> = {}) {
   );
 }
 
-const dlg = () => document.querySelector("dialog") as HTMLDialogElement;
+const dlg = () => screen.getByRole("dialog");
 
 const rowOf = (name: string) => screen.getByRole("row", { name: new RegExp(`^${name}\\b`) });
 
@@ -72,9 +72,9 @@ describe("ReportView", () => {
     view();
     const cct = screen.getAllByRole("listitem").filter((li) => li.hasAttribute("data-global"))[0];
     expect(cct.textContent).not.toContain("Evidence:");
-    expect(within(cct).getAllByRole("button").map((b) => b.textContent)).toEqual(["[18]", "[19]", "[31]", "[40]", "[41]"]);
-    fireEvent.click(within(cct).getByRole("button", { name: "Open utterance 31" }));
-    expect(dlg().hasAttribute("open")).toBe(true);
+    expect(within(cct).getAllByRole("link").map((b) => b.textContent)).toEqual(["[18]", "[19]", "[31]", "[40]", "[41]"]);
+    fireEvent.click(within(cct).getByRole("link", { name: "Open utterance 31" }));
+    expect(dlg()).toBeTruthy();
     expect(scroll.mock.instances[0]).toBe(document.getElementById("utt-31"));
   });
 
@@ -87,7 +87,7 @@ describe("ReportView", () => {
     const cct = screen.getAllByRole("listitem").filter((li) => li.hasAttribute("data-global"))[0];
     expect(cct.textContent).toContain("The response at [18] builds on change talk");
     expect(cct.textContent).not.toMatch(/t40|t999/);
-    expect(within(cct).getAllByRole("button").map((b) => b.textContent)).not.toContain("[999]");
+    expect(within(cct).getAllByRole("link").map((b) => b.textContent)).not.toContain("[999]");
   });
 
   it("keeps ordinary prose intact when arbitrary transcript IDs look like words or scores", () => {
@@ -147,8 +147,8 @@ describe("ReportView", () => {
     expect(within(tips[0]).getByText("Try instead")).toBeTruthy();
     expect(within(tips[0]).getByText("Why it matters")).toBeTruthy();
     expect(tips[0].querySelector("[data-try] [data-eg]")!.textContent).toContain("You'd like to keep wine in your life");
-    fireEvent.click(within(tips[0]).getByRole("button", { name: "Open utterance 25" }));
-    expect(dlg().hasAttribute("open")).toBe(true);
+    fireEvent.click(within(tips[0]).getByRole("link", { name: "Open utterance 25" }));
+    expect(dlg()).toBeTruthy();
     expect(scroll.mock.instances[0]).toBe(document.getElementById("utt-25"));
   });
 
@@ -186,7 +186,7 @@ describe("ReportView", () => {
     view();
     fireEvent.click(screen.getByRole("button", { name: "Open coded transcript" }));
     expect(within(dlg()).getByText(/54 utterances, 27 from the practitioner/)).toBeTruthy();
-    expect(document.querySelectorAll("dialog")).toHaveLength(1);
+    expect(screen.getAllByRole("dialog")).toHaveLength(1);
   });
 
   it("shows counts and totals from the sample, rounding the mean", () => {
@@ -215,9 +215,11 @@ describe("ReportView", () => {
 
   it("shows the transcript count line and button; disabled while loading", () => {
     const { unmount } = view();
-    expect(screen.getAllByText("54 utterances, 27 from the practitioner. Each code shows the reason it was given.")).toHaveLength(2);
+    const line = "54 utterances, 27 from the practitioner. Each code shows the reason it was given.";
+    expect(screen.getAllByText(line)).toHaveLength(1);
     fireEvent.click(screen.getByRole("button", { name: "Open coded transcript" }));
-    expect(dlg().hasAttribute("open")).toBe(true);
+    expect(dlg()).toBeTruthy();
+    expect(screen.getAllByText(line, { exact: true })).toHaveLength(2);
     expect(scroll).not.toHaveBeenCalled();
     unmount();
     view({ turns: { status: "loading" } });
@@ -228,8 +230,8 @@ describe("ReportView", () => {
   it("shows a transcript error with Try again when a retry is given", () => {
     const retry = vi.fn();
     view({ turns: { status: "error", retry } });
-    expect(screen.getAllByText("We couldn't load the transcript.")).toHaveLength(2);
-    fireEvent.click(screen.getAllByRole("button", { name: "Try again" })[0]);
+    expect(screen.getAllByText("We couldn't load the transcript.")).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(retry).toHaveBeenCalled();
   });
 
