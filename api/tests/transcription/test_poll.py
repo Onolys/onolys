@@ -4,9 +4,10 @@ import asyncio
 from unittest.mock import create_autospec
 
 import pytest
+from onolys_engine import Transcript
+
 from onolys_api.errors import AdapterError
 from onolys_api.transcription import SttAdapter, SttCompletion, SttRun, poll_stt
-from onolys_engine import Transcript
 
 pytestmark = pytest.mark.unit
 

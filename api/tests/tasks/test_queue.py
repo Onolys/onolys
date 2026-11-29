@@ -5,6 +5,7 @@ from unittest.mock import MagicMock
 
 import pytest
 from google.api_core.exceptions import AlreadyExists, ServiceUnavailable
+
 from onolys_api import logs
 from onolys_api.config import Settings
 from onolys_api.tasks.queue import CloudTasksQueue, HttpTaskQueue, InProcessQueue, TaskPayload
