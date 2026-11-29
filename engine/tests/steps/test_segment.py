@@ -1,5 +1,6 @@
 """Volley building: uninterrupted subject speech with facilitative input kept inside."""
 
+import itertools
 import json
 
 import pytest
@@ -8,9 +9,9 @@ from helpers.builders import role_turns
 from helpers.demo import make_state
 
 from onolys_engine.constants import EVALUATIONS_DIR
+from onolys_engine.state import RoleTurn
 from onolys_engine.steps.prepare import mark_roles
 from onolys_engine.steps.segment import SegmentParams, build_volleys, parts, volleys
-from onolys_engine.state import RoleTurn
 from onolys_engine.transcript_v1 import Transcript
 
 pytestmark = pytest.mark.unit
@@ -196,7 +197,7 @@ def test_reflection_in_an_earlier_turn_does_not_split_later_answer(tmp_path, las
 def parts_state(tmp_path, texts, speakers=None):
     speakers = speakers or ["A"] * len(texts)
     transcript = Transcript(turns=[
-        {"id": f"t{i}", "speaker": s, "text": t} for i, (s, t) in enumerate(zip(speakers, texts))
+        {"id": f"t{i}", "speaker": s, "text": t} for i, (s, t) in enumerate(zip(speakers, texts, strict=True))
     ])
     state = make_state(tmp_path, transcript=transcript)
     state.turns = [RoleTurn(t, "subject" if t.speaker == "A" else "other") for t in transcript.turns]
@@ -257,7 +258,7 @@ def test_parts_tile_the_turn_modulo_whitespace_and_match_text(tmp_path):
     state = parts_state(tmp_path, [text])
     assert "".join("".join(p.text.split()) for p in state.parts) == "".join(text.split())
     assert all(p.text == text[p.start:p.end] for p in state.parts)
-    assert all(a.end <= b.start for a, b in zip(state.parts, state.parts[1:]))
+    assert all(a.end <= b.start for a, b in itertools.pairwise(state.parts))
 
 
 def test_part_ids_use_transcript_position_and_volley_and_are_stable(tmp_path):

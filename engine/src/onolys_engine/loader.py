@@ -107,7 +107,9 @@ def _resolve_combo(entries: list[Entry], combos_dir: Path) -> ResolvedCombo | No
             f"coder {coder.step.name!r} needs a segment step (segment.volleys or segment.parts)"
         )
     addon = coder.with_.get("addon", NO_ADDON)
-    rows = [c for c in load_combos(combos_dir) if (c.segment, c.coder) == (segment, coder.step.name)]
+    rows = [
+        c for c in load_combos(combos_dir) if (c.segment, c.coder) == (segment, coder.step.name)
+    ]
     match = next((c for c in rows if c.addon == addon), None)
     if match is None:
         allowed = [c.addon for c in rows] or "none (no row for this pair)"

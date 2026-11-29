@@ -179,7 +179,9 @@ def _cut_points(text: str) -> list[int]:
     cuts.update(m.end() for m in _EXCLAIM_END.finditer(text))
     for i, char in enumerate(text):
         if char in ";:":
-            inside_number = 0 < i < len(text) - 1 and text[i - 1].isdigit() and text[i + 1].isdigit()
+            inside_number = (
+                0 < i < len(text) - 1 and text[i - 1].isdigit() and text[i + 1].isdigit()
+            )
             if not inside_number:
                 cuts.add(i + 1)
         elif char in "—–":
@@ -229,7 +231,9 @@ def parts(state: State) -> State:
     """Split each volley's subject turns into parts (sentences, clauses) with exact offsets."""
     position = {t.id: n for n, t in enumerate(state.request.transcript.turns, start=1)}
     state.parts = [
-        Part(f"p{position[turn.id]}.{part_no}", turn.id, volley.id, start, end, turn.text[start:end])
+        Part(
+            f"p{position[turn.id]}.{part_no}", turn.id, volley.id, start, end, turn.text[start:end]
+        )
         for volley in state.volleys
         for turn in volley.turns
         for part_no, (start, end) in enumerate(split_turn(turn.text), start=1)
