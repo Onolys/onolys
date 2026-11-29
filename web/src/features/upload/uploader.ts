@@ -3,7 +3,7 @@
  * the API's `required_headers`; auto-retry with a fresh URL up to 2 times, then the user retries
  * by hand. Jobs live in a module-level registry so they survive navigation to the session page.
  */
-import { UPLOAD_MAX_AUTO_RETRIES, UPLOAD_RETRY_BACKOFF_MS } from "../../constants";
+import { UPLOAD_MAX_AUTO_RETRIES, UPLOAD_MIN_BYTES_PER_S, UPLOAD_MIN_TRANSFER_MS, UPLOAD_RETRY_BACKOFF_MS } from "../../constants";
 import { describeError, type ErrorDescription } from "../../api/errors";
 
 export interface UploadTarget {
@@ -35,12 +35,9 @@ export interface UploadJobOptions {
   delay?: (ms: number) => Promise<void>;
 }
 
-const MIN_TRANSFER_MS = 5 * 60_000;
-const MIN_TRANSFER_BYTES_PER_S = 128 * 1024;
-
 /** Deadline for one PUT: generous (assumes a slow 128 KiB/s link), never under 5 minutes. */
 export function transferTimeoutMs(bytes: number): number {
-  return Math.max(MIN_TRANSFER_MS, Math.ceil(bytes / MIN_TRANSFER_BYTES_PER_S) * 1000);
+  return Math.max(UPLOAD_MIN_TRANSFER_MS, Math.ceil(bytes / UPLOAD_MIN_BYTES_PER_S) * 1000);
 }
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));

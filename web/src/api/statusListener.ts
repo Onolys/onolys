@@ -9,25 +9,25 @@ export interface SessionStatusDoc {
   step: string | null;
   progress: number;
   error_code: string | null;
-  /** The status doc is a Firestore document, not an OpenAPI schema. Absent on docs written before failure kinds were recorded. */
-  error_kind?: FailureKind | null;
-  retries_left?: number | null;
-  counted?: boolean | null;
+  /** The status doc is a Firestore document, not an OpenAPI schema. */
+  error_kind: FailureKind | null;
+  retries_left: number | null;
+  counted: boolean | null;
   latest_report_version: number | null;
   updated_at: string;
-  /** Progress fields: PHI-free numbers and ISO timestamps, absent on older docs. */
+  /** Progress fields: PHI-free numbers and ISO timestamps. */
   /** First entry to `uploading` (a re-run: its start); null before. */
-  started_at?: string | null;
+  started_at: string | null;
   /** When the current state was entered. */
-  stage_started_at?: string | null;
+  stage_started_at: string | null;
   /** Total ms spent in `awaiting_input`. */
-  waited_ms?: number;
+  waited_ms: number;
   /** Recording duration in seconds, set once validated. */
-  audio_s?: number | null;
+  audio_s: number | null;
   /** Base % of the next stage (99 on the last stage); null when there is none. */
-  progress_next?: number | null;
+  progress_next: number | null;
   /** Typical seconds the current stage takes; null when untimed. */
-  stage_expected_s?: number | null;
+  stage_expected_s: number | null;
   transcript_ready: boolean;
   speaker_confirmed: boolean;
   rating_submitted: boolean;

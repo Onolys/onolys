@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { testEmail, uidForEmail } from "./renderApp";
+import { testEmail, uidForEmail } from "tests/helpers/renderApp";
 
 /** Vitest runs test files in parallel against one auth emulator: two files must never share an account. */
 describe("test accounts are isolated per test file", () => {

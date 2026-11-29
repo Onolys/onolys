@@ -7,13 +7,17 @@
     "node": ">=22"
   },
   "scripts": {
+    "copy:theme-init": "node -e \"require('node:fs').copyFileSync(require.resolve('@onolys/common/theme-init.js'),'public/theme-init.js')\"",
+    "predev:local": "npm run copy:theme-init",
+    "predev:live": "npm run copy:theme-init",
+    "prebuild": "npm run copy:theme-init",
     "dev:local": "vite --mode stack",
     "dev:live": "vite --mode live",
     "build": "tsc --noEmit -p . && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit -p .",
     "lint": "eslint .",
-    "test": "firebase emulators:exec --only auth --config ../firebase/firebase.json --project demo-onolys 'vitest run'",
+    "test": "firebase emulators:exec --only auth,firestore --config ../firebase/firebase.json --project demo-onolys 'vitest run'",
     "gen:api": "openapi-typescript ../api/openapi.json -o src/api/schema.d.ts --default-non-nullable false && json2ts -i ../engine/src/onolys_engine/evaluations/miti/schemas/report.schema.json -o src/api/report.d.ts --additionalProperties=false",
     "check:api": "npm run gen:api && git diff --exit-code -- src/api/schema.d.ts src/api/report.d.ts",
     "e2e": "playwright test -c tests/e2e/playwright.config.cjs"

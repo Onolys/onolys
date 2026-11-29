@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { SessionStatusDoc } from "@/api/statusListener";
-import { DEFAULT_EXPECTED_S, deriveProgress, isTimedState } from "@/features/session/progress";
+import { deriveProgress, isTimedState } from "@/features/session/progress";
+import { DEFAULT_STAGE_EXPECTED_S } from "@/constants";
 
 const T0 = Date.parse("2026-11-24T10:00:00Z");
 const iso = (ms: number) => new Date(ms).toISOString();
@@ -14,6 +15,9 @@ function doc(over: Partial<SessionStatusDoc>): SessionStatusDoc {
     progress: 20,
     error_code: null,
     latest_report_version: null,
+    error_kind: null,
+    retries_left: null,
+    counted: null,
     updated_at: iso(T0),
     started_at: iso(T0 - 30_000),
     stage_started_at: iso(T0),
@@ -67,12 +71,12 @@ describe("deriveProgress: timed stage", () => {
   });
 
   it("unknown stage_expected_s uses the default expected duration", () => {
-    const r = deriveProgress(doc({ audio_s: null, stage_expected_s: null }), T0 + DEFAULT_EXPECTED_S * 1000);
+    const r = deriveProgress(doc({ audio_s: null, stage_expected_s: null }), T0 + DEFAULT_STAGE_EXPECTED_S * 1000);
     expect(r.pct).toBe(Math.floor(20 + 19 * (1 - Math.exp(-1))));
   });
 
   it("does not recompute the server's audio_s formula: audio_s without stage_expected_s uses the default", () => {
-    const r = deriveProgress(doc({ audio_s: 400, stage_expected_s: null }), T0 + DEFAULT_EXPECTED_S * 1000);
+    const r = deriveProgress(doc({ audio_s: 400, stage_expected_s: null }), T0 + DEFAULT_STAGE_EXPECTED_S * 1000);
     expect(r.pct).toBe(Math.floor(20 + 19 * (1 - Math.exp(-1))));
   });
 

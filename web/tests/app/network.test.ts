@@ -2,10 +2,10 @@ import { createServer } from "node:http";
 import { once } from "node:events";
 import { describe, expect, it, vi } from "vitest";
 import { getStatusListener } from "@/api/statusListener";
-import { server } from "./server";
-import { respond, usage } from "./api";
-import { statusDoc, statusSource } from "./statusSource";
-import { socket } from "./socket";
+import { server } from "tests/helpers/server";
+import { respond, usage } from "tests/helpers/api";
+import { statusDoc, statusSource } from "tests/helpers/statusSource";
+import { socket } from "tests/helpers/socket";
 import { createRelaySocket } from "@/features/interview/relay/createRelaySocket";
 
 describe("network test seams", () => {

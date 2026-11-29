@@ -1,31 +1,8 @@
-import { readFileSync } from "node:fs";
-import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
-import type { Plugin } from "vite";
 import { configDefaults, defineConfig } from "vitest/config";
 import { cspOf, readHosting } from "./tests/helpers/csp";
-
-/**
- * `index.html` loads `/theme-init.js` as a classic script (CSP forbids inline script). The file belongs to
- * `@onolys/common`, so it is served by the dev server and emitted into the build from the installed package.
- */
-function themeInit(): Plugin {
-  const source = () => readFileSync(createRequire(import.meta.url).resolve("@onolys/common/theme-init.js"));
-  return {
-    name: "onolys-theme-init",
-    configureServer(server) {
-      server.middlewares.use("/theme-init.js", (_req, res) => {
-        res.setHeader("Content-Type", "text/javascript");
-        res.end(source());
-      });
-    },
-    generateBundle() {
-      this.emitFile({ type: "asset", fileName: "theme-init.js", source: source() });
-    },
-  };
-}
 
 /** Preview the hosting CSP; local builds add only their loopback emulator/API connections. */
 function prodCspHeader(mode: string): string {
@@ -43,7 +20,7 @@ function prodCspHeader(mode: string): string {
 }
 
 export default defineConfig(({ mode }) => ({
-  plugins: [react(), tailwindcss(), themeInit()],
+  plugins: [react(), tailwindcss()],
   // Build id for `X-Client-Version`: an explicit VITE_BUILD_SHA wins, else CI's GITHUB_SHA
   // (so no workflow needs an env edit), else `dev`.
   define: {

@@ -21,7 +21,7 @@ tests/ mirrors src/ (app/ api/ features/<x>/); helpers/ (setup, renderApp, csp);
 - Dependency — `git+https://github.com/Onolys/onolys-common.git#v0.4.1` (public repo over HTTPS with committed `dist/`, so installation needs no build). Keep the lockfile `resolved` as `git+https://...`. After `npm i`, npm may rewrite it to `git+ssh://`. Change it back and check `GIT_SSH_COMMAND=false npm ci` still works.
 - It owns the theme, tokens, shared components, the account/theme/footer shell pieces and the whole sign-in feature (`@onolys/common/auth`, `/auth/firebase`, `/auth/testing`). This app keeps only `src/app/createAuthService.ts` (wires the email routes into the Firebase service) and `src/api/useApiClient.ts`.
 - CSS entry — `src/styles/index.css` (cascade layers `theme, base, components, utilities`). Fonts come from `@onolys/common/theme.css`. Keep `build.assetsInlineLimit` default so the font stays a `.woff2` file (CSP).
-- `/theme-init.js` is not in this repo. `vite.config.ts` serves it in dev and emits it into the build from the installed package.
+- `/theme-init.js` is not committed. `npm run copy:theme-init` (run by `predev:*` and `prebuild`) copies it from the installed package into `public/`.
 - Bump with `npm i git+https://github.com/Onolys/onolys-common.git#vX.Y.Z`, fix `resolved` as above, run tests and e2e.
 - For local development against a checkout, use `npm i file:../../onolys-common` (path to your clone), run `npm run build:watch` there. npm symlinks it at `node_modules/@onolys/common`, and the existing `@source "../../node_modules/@onolys/common/dist"` follows that symlink. Restore the git spec and lockfile before committing.
 

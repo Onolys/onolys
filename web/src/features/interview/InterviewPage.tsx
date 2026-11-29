@@ -180,7 +180,7 @@ function InterviewView({ id }: { id: string }) {
       unwrap(await client.POST("/interviews/{id}/end", { params: { path: { id } }, body: { discard: false, client: info } }));
       sessionId.current ??= unwrap(await client.POST("/sessions", { body: { interview_id: id, client: info } })).session.id;
       if (!ratingEnabled() && !goalSaved.current) {
-        // D3c: the goal is the scenario's seeded draft; set it so the first run can start.
+        // The goal is the scenario's seeded draft; set it so the first run can start.
         const data = unwrap(await client.GET("/sessions/{id}/rating", { params: { path: { id: sessionId.current } } }));
         const goal = cardToForm(data.draft?.card ?? data.final?.card).changeGoal;
         if (goal.trim()) {

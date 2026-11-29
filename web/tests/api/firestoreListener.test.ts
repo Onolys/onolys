@@ -1,78 +1,68 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
-
-const fs = vi.hoisted(() => {
-  const state = {
-    next: undefined as ((s: unknown) => void) | undefined,
-    error: undefined as ((e: Error) => void) | undefined,
-    unsub: vi.fn(),
-  };
-  return {
-    state,
-    initializeFirestore: vi.fn<(app: unknown, opts: unknown) => unknown>(() => ({ kind: "db" })),
-    memoryLocalCache: vi.fn(() => ({ kind: "memory" })),
-    connectFirestoreEmulator: vi.fn(),
-    doc: vi.fn((_db: unknown, col: string, id: string) => ({ path: `${col}/${id}` })),
-    onSnapshot: vi.fn((_ref: unknown, next: (s: unknown) => void, error: (e: Error) => void) => {
-      state.next = next;
-      state.error = error;
-      return state.unsub;
-    }),
-  };
-});
-
-vi.mock("firebase/app", () => ({ getApp: () => ({ name: "[DEFAULT]" }) }));
-vi.mock("firebase/firestore", () => ({
-  initializeFirestore: fs.initializeFirestore,
-  memoryLocalCache: fs.memoryLocalCache,
-  connectFirestoreEmulator: fs.connectFirestoreEmulator,
-  doc: fs.doc,
-  onSnapshot: fs.onSnapshot,
-}));
-
+// Runs against the Firestore and Auth emulators (`npm test` starts them): real rules, real listener.
+import { deleteApp, getApps, initializeApp, type FirebaseApp } from "firebase/app";
+import { connectAuthEmulator, createUserWithEmailAndPassword, getAuth } from "firebase/auth";
+import {
+  Timestamp,
+  connectFirestoreEmulator,
+  deleteDoc,
+  doc,
+  initializeFirestore,
+  memoryLocalCache,
+  setDoc,
+  type Firestore,
+} from "firebase/firestore";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { EMULATOR_URL } from "@onolys/common/auth/testing";
 import { failureView } from "@/api/errors";
-import { createFirestoreStatusListener, resetFirestoreForTests } from "@/api/firestoreListener";
+import { createFirestoreStatusListener } from "@/api/firestoreListener";
 import type { SessionStatusDoc } from "@/api/statusListener";
 import { detailToDoc } from "@/features/session/useSessionStatus";
+import { SESSION_STATUS_COLLECTION } from "@/constants";
+import { server } from "tests/helpers/server";
 
-const snap = (data: Record<string, unknown> | null) => ({ exists: () => data !== null, data: () => data });
-const flush = () => new Promise((r) => setTimeout(r, 0));
+const PROJECT = "demo-onolys";
+const EMULATOR = process.env.FIRESTORE_EMULATOR_HOST!;
 
-beforeEach(() => {
-  vi.clearAllMocks();
-  fs.state.next = fs.state.error = undefined;
-  resetFirestoreForTests();
+let uid = "";
+let admin: Firestore;
+let adminApp: FirebaseApp;
+const listener = () => createFirestoreStatusListener({ emulator: EMULATOR });
+let n = 0;
+const nextId = () => `fs-${Date.now()}-${n++}`;
+
+/** Write a status doc the way the server does (Admin-style access that bypasses rules). */
+const put = (sid: string, data: Record<string, unknown>) => setDoc(doc(admin, SESSION_STATUS_COLLECTION, sid), data);
+
+/** Subscribe and wait for the next callback. */
+const first = (sid: string) =>
+  new Promise<{ doc?: SessionStatusDoc | null; error?: Error; off: () => void }>((resolve) => {
+    const off = listener().subscribe(
+      sid,
+      (d) => resolve({ doc: d, off: () => off() }),
+      (error) => resolve({ error, off: () => off() }),
+    );
+  });
+
+beforeAll(async () => {
+  server.close(); // the mock network layer cannot carry Firestore's gRPC connection; this file needs none of it
+  const app = initializeApp({ projectId: PROJECT, apiKey: "test-key" });
+  const auth = getAuth(app);
+  connectAuthEmulator(auth, EMULATOR_URL, { disableWarnings: true });
+  const cred = await createUserWithEmailAndPassword(auth, `fs-${Date.now()}@example.test`, "Passw0rd!x");
+  uid = cred.user.uid;
+  adminApp = initializeApp({ projectId: PROJECT }, "admin");
+  admin = initializeFirestore(adminApp, { localCache: memoryLocalCache() });
+  const [host, port] = EMULATOR.split(":");
+  connectFirestoreEmulator(admin, host, Number(port), { mockUserToken: "owner" });
 });
 
-describe("firestore status listener", () => {
-  it("opens the default database with a memory cache and listens on session_status/{id}", async () => {
-    const l = createFirestoreStatusListener();
-    l.subscribe("s1", vi.fn(), vi.fn());
-    await flush();
-    expect(fs.initializeFirestore).toHaveBeenCalledWith({ name: "[DEFAULT]" }, { localCache: { kind: "memory" } });
-    expect(fs.doc).toHaveBeenCalledWith({ kind: "db" }, "session_status", "s1");
-    expect(fs.connectFirestoreEmulator).not.toHaveBeenCalled();
-  });
+afterAll(async () => {
+  await Promise.all(getApps().map((a) => deleteApp(a)));
+  server.listen(); // the shared teardown closes it again
+});
 
-  it("shares the default database across listener instances", async () => {
-    createFirestoreStatusListener({}).subscribe("s1", vi.fn(), vi.fn());
-    await flush();
-    createFirestoreStatusListener().subscribe("s2", vi.fn(), vi.fn());
-    await flush();
-    expect(fs.initializeFirestore).toHaveBeenCalledTimes(1);
-    expect(fs.doc).toHaveBeenLastCalledWith({ kind: "db" }, "session_status", "s2");
-  });
-
-  it("connects to the emulator host:port when configured, once", async () => {
-    const l = createFirestoreStatusListener({ emulator: "127.0.0.1:8080" });
-    l.subscribe("s1", vi.fn(), vi.fn());
-    l.subscribe("s2", vi.fn(), vi.fn());
-    await flush();
-    expect(fs.connectFirestoreEmulator).toHaveBeenCalledTimes(1);
-    expect(fs.connectFirestoreEmulator).toHaveBeenCalledWith({ kind: "db" }, "127.0.0.1", 8080);
-    expect(fs.initializeFirestore).toHaveBeenCalledTimes(1);
-  });
-
-  const ts = (iso: string) => ({ toDate: () => new Date(iso) });
+describe("firestore status listener (emulator)", () => {
+  const ts = (iso: string) => Timestamp.fromDate(new Date(iso));
   const base = {
     uid: "u1",
     step: null,
@@ -212,28 +202,39 @@ describe("firestore status listener", () => {
     },
   ];
 
+
+  const withUid = <T extends Record<string, unknown>>(o: T): T => ({ ...o, uid }) as T;
+
   it.each(cases)("maps a $name snapshot to a complete status doc (Timestamp -> ISO)", async ({ raw, expected }) => {
-    const onStatus = vi.fn();
-    createFirestoreStatusListener({}).subscribe("s1", onStatus, vi.fn());
-    await flush();
-    fs.state.next!(snap(raw));
-    expect(onStatus).toHaveBeenLastCalledWith(expected);
+    const sid = nextId();
+    await put(sid, withUid(raw));
+    const got = await first(sid);
+    got.off();
+    expect(got.error).toBeUndefined();
+    expect(got.doc).toEqual(withUid(expected));
   });
 
-  it("maps a missing doc to null", async () => {
-    const onStatus = vi.fn();
-    createFirestoreStatusListener({}).subscribe("s1", onStatus, vi.fn());
-    await flush();
-    fs.state.next!(snap(null));
-    expect(onStatus).toHaveBeenLastCalledWith(null);
+  it("delivers later writes, and reports the end of the stream when the doc is deleted", async () => {
+    const sid = nextId();
+    await put(sid, withUid({ ...base, state: "created" }));
+    const seen: (SessionStatusDoc | null)[] = [];
+    const waitFor = (pred: () => boolean) => vi.waitFor(() => expect(pred()).toBe(true), { timeout: 4_000 });
+    let ended = false; // the rules read resource.data, so a deleted doc ends the listen with an error (or null)
+    const off = listener().subscribe(sid, (d) => { seen.push(d); ended = d === null; }, () => { ended = true; });
+    await waitFor(() => seen.at(-1)?.state === "created");
+    await put(sid, withUid({ ...base, state: "uploading", progress: 5 }));
+    await waitFor(() => seen.at(-1)?.state === "uploading");
+    await deleteDoc(doc(admin, SESSION_STATUS_COLLECTION, sid));
+    await waitFor(() => ended);
+    off();
   });
 
   it.each(cases)("live and REST mappers agree for $name (same doc, same failureView)", async ({ raw }) => {
-    const onStatus = vi.fn();
-    createFirestoreStatusListener({}).subscribe("s1", onStatus, vi.fn());
-    await flush();
-    fs.state.next!(snap(raw));
-    const live = onStatus.mock.calls.at(-1)![0] as SessionStatusDoc;
+    const sid = nextId();
+    await put(sid, withUid(raw));
+    const got = await first(sid);
+    got.off();
+    const live = got.doc as SessionStatusDoc;
     const iso = (v: unknown) => (v && typeof v === "object" ? (v as { toDate(): Date }).toDate().toISOString() : v);
     const rest = detailToDoc({
       status: raw.state,
@@ -264,34 +265,24 @@ describe("firestore status listener", () => {
     if (raw.error_kind === "user_file") expect(failureView(live).action).toBe("upload_different");
   });
 
-  it("forwards listener errors such as permission-denied", async () => {
-    const onError = vi.fn();
-    createFirestoreStatusListener({}).subscribe("s1", vi.fn(), onError);
-    await flush();
-    const err = Object.assign(new Error("denied"), { code: "permission-denied" });
-    fs.state.error!(err);
-    expect(onError).toHaveBeenCalledWith(err);
+  it("forwards listener errors such as permission-denied (another user's doc)", async () => {
+    const sid = nextId();
+    await put(sid, { ...base, uid: "someone-else", state: "created" });
+    const got = await first(sid);
+    got.off();
+    expect(got.doc).toBeUndefined();
+    expect(got.error).toMatchObject({ code: "permission-denied" });
   });
 
-  it("unsubscribes the Firestore listener, including when leaving before it attached", async () => {
-    const off = createFirestoreStatusListener({}).subscribe("s1", vi.fn(), vi.fn());
-    await flush();
+  it("stops delivering after unsubscribe", async () => {
+    const sid = nextId();
+    await put(sid, withUid({ ...base, state: "created" }));
+    const onStatus = vi.fn();
+    const off = listener().subscribe(sid, onStatus, vi.fn());
+    await vi.waitFor(() => expect(onStatus).toHaveBeenCalledTimes(1), { timeout: 10_000 });
     off();
-    expect(fs.state.unsub).toHaveBeenCalledTimes(1);
-
-    const early = createFirestoreStatusListener({}).subscribe("s2", vi.fn(), vi.fn());
-    early(); // before the lazy import resolved
-    await flush();
-    expect(fs.onSnapshot).toHaveBeenCalledTimes(1); // never attached for s2
-  });
-
-  it("reports a load failure through onError", async () => {
-    fs.initializeFirestore.mockImplementationOnce(() => {
-      throw new Error("boom");
-    });
-    const onError = vi.fn();
-    createFirestoreStatusListener({}).subscribe("s1", vi.fn(), onError);
-    await flush();
-    expect(onError).toHaveBeenCalledTimes(1);
+    await put(sid, withUid({ ...base, state: "uploading" }));
+    await new Promise((r) => setTimeout(r, 500));
+    expect(onStatus).toHaveBeenCalledTimes(1);
   });
 });

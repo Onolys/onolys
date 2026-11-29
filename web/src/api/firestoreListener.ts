@@ -15,11 +15,6 @@ export interface FirestoreListenerConfig {
 type Firestore = import("firebase/firestore").Firestore;
 let dbPromise: Promise<Firestore> | null = null;
 
-/** Test seam: forget the cached Firestore instance. */
-export function resetFirestoreForTests(): void {
-  dbPromise = null;
-}
-
 function getDb(config: FirestoreListenerConfig): Promise<Firestore> {
   dbPromise ??= (async () => {
     const [{ getApp }, fs] = await Promise.all([import("firebase/app"), import("firebase/firestore")]);

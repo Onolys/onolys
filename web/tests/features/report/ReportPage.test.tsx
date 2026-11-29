@@ -45,7 +45,8 @@ describe("report page", () => {
     expect(await screen.findByText(/Cut down on drinking/)).toBeInTheDocument();
     expect(screen.getAllByText(/MITI 4\.2\.1/).length).toBeGreaterThan(0);
     expect(screen.getByText("rep_x")).toBeInTheDocument();
-    expect(screen.getByText("Report ID:").parentElement?.nextElementSibling).toHaveTextContent("Change goal:");
+    expect(screen.getByText("Report details").closest("details")).toHaveTextContent("rep_x");
+    expect(screen.getByRole("button", { name: "Copy ID" })).toBeInTheDocument();
     expect(screen.queryByText(/Run details/)).toBeNull();
     expect(screen.queryByLabelText("Version")).toBeNull();
     expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual([
@@ -67,7 +68,7 @@ describe("report page", () => {
     const sid = SID;
     await open(sid);
     const btn = await screen.findByRole("button", { name: "Open coded transcript" });
-    expect(screen.getAllByRole("button", { name: /^Open utterance \d+$/ }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("link", { name: /^Open utterance \d+$/ }).length).toBeGreaterThan(0);
     await userEvent.click(btn);
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByRole("table")).toBeInTheDocument();
@@ -86,10 +87,10 @@ describe("report page", () => {
     expect(screen.getByRole("heading", { name: /Feedback/ })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Behaviour counts" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Method & limits" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /^Open utterance/ })).toBeNull();
+    expect(screen.queryByRole("link", { name: /^Open utterance/ })).toBeNull();
     await userEvent.click(retry);
     expect(await screen.findByRole("button", { name: "Open coded transcript" })).toBeEnabled();
-    expect(screen.getAllByRole("button", { name: /^Open utterance \d+$/ }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("link", { name: /^Open utterance \d+$/ }).length).toBeGreaterThan(0);
   });
 
   it("renders the report before the transcript arrives", async () => {

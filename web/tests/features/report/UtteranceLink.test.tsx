@@ -19,7 +19,7 @@ function view() {
 
 /** First link for utterance n (links repeat across globals and tips). */
 const link = (n: number) =>
-  screen.getAllByRole("button", { name: `Open utterance ${n}` })[0];
+  screen.getAllByRole("link", { name: `Open utterance ${n}`, hidden: true })[0];
 
 const row = (n: number) => document.getElementById(`utt-${n}`) as HTMLElement;
 let scroll: ReturnType<typeof vi.fn>;
@@ -32,7 +32,6 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
-  document.documentElement.classList.remove("dlg-open");
 });
 
 const reduced = (on: boolean) =>
@@ -44,18 +43,17 @@ const reduced = (on: boolean) =>
   }));
 
 describe("UtteranceLink", () => {
-  it("is a button labelled with the number and an accessible name", () => {
+  it("is a citation link labelled with the number and an accessible name", () => {
     view();
     const b = link(25);
     expect(b.textContent).toBe("[25]");
-    expect(b.getAttribute("type")).toBe("button");
   });
 
   it("opens the dialog and scrolls row 25 to the centre (smooth by default)", () => {
     reduced(false);
     view();
     fireEvent.click(link(25));
-    expect(document.querySelector("dialog")!.hasAttribute("open")).toBe(true);
+    expect(screen.getByRole("dialog")).toBeTruthy();
     expect(scroll).toHaveBeenCalledTimes(1);
     expect(scroll.mock.instances[0]).toBe(row(25));
     expect(scroll).toHaveBeenCalledWith({

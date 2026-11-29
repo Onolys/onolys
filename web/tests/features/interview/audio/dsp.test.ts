@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { CAPTURE_FRAME_SAMPLES, CaptureFramer, floatToPcm16, PlaybackRing } from "@/features/interview/audio/dsp";
+import { CAPTURE_FRAME_SAMPLES } from "@/constants";
+import { CaptureFramer, floatToPcm16, PlaybackRing } from "@/features/interview/audio/dsp";
 
 describe("floatToPcm16", () => {
   it("scales and clamps", () => {

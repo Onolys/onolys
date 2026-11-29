@@ -5,7 +5,13 @@ import { unwrap } from "../../api/client";
 import type { components } from "../../api/schema";
 import { getStatusListener, normalizeStatusDoc, type SessionStatusDoc } from "../../api/statusListener";
 import { useApiClient } from "../../api/useApiClient";
-import { FALLBACK_POLL_MS, RESUBSCRIBE_DELAYS_MS, STALE_NUDGE_AFTER_BY_STATE, STALE_NUDGE_EVERY_MS } from "../../constants";
+import {
+  FALLBACK_POLL_MS,
+  RESUBSCRIBE_DELAYS_MS,
+  STALE_NUDGE_AFTER_BY_STATE,
+  STALE_NUDGE_EVERY_MS,
+  STATUS_QUIET_CHECK_MS,
+} from "../../constants";
 import { pageLoadError } from "../../api/errors";
 import { deriveProgress, isTimedState, isUploadState, type DerivedProgress } from "./progress";
 
@@ -44,9 +50,6 @@ export function detailToDoc(d: Detail): SessionStatusDoc {
     stage_expected_s: d.stage_expected_s,
   });
 }
-
-/** How often a held-back update is checked for release (the `quiet` ref has no change event). */
-const QUIET_CHECK_MS = 250;
 
 /**
  * Overall progress for a doc, re-derived once a second only while Elapsed or the % can move (timed states, and uploading once started_at is set).
@@ -146,7 +149,7 @@ export function useSessionStatus(id: string, quiet: RefObject<boolean>): StatusV
         if (!h || h.gen !== generation) return;
         if (h.doc === "error" || h.doc === null) drop();
         else apply(h.doc, h.gen);
-      }, QUIET_CHECK_MS);
+      }, STATUS_QUIET_CHECK_MS);
     };
 
     const drop = () => {

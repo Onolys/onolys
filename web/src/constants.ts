@@ -1,3 +1,4 @@
+import { generatePath } from "react-router";
 import type { SessionStatusDoc } from "./api/statusListener";
 
 /** Fixed values with no environment dependence. Per-environment values live in `config.ts`. */
@@ -34,16 +35,16 @@ export const ROUTES = {
   notFound: "*",
 } as const;
 
-export const sessionPath = (id: string) => `/sessions/${id}`;
-export const reportPath = (id: string, version: number | string) => `/sessions/${id}/reports/${version}`;
-export const interviewPath = (id: string) => `/interviews/${id}`;
-/** Matches a report page path (wide layout). */
-export const REPORT_PATH_RE = /^\/sessions\/[^/]+\/reports\/[^/]+$/;
+export const sessionPath = (id: string) => generatePath(ROUTES.session, { id });
+export const reportPath = (id: string, version: number | string) => generatePath(ROUTES.report, { id, version: String(version) });
+export const interviewPath = (id: string) => generatePath(ROUTES.interview, { id });
+/** Matches a report page path (wide layout); built from the `report` route pattern. */
+export const REPORT_PATH_RE = new RegExp(`^${ROUTES.report.replace(/:\w+/g, "[^/]+")}$`);
 
 /** A session stuck in `transcribing` this long gets a `GET /sessions/{id}`, which makes the API settle it. */
 export const STALE_NUDGE_AFTER_MS = 6 * 60_000;
 /**
- * The API settles stuck sessions lazily, on a read (api jobs/stale.py). Per state, how long a stuck session
+ * The API settles stuck sessions lazily, on a read (the api's stuck-session sweep). Per state, how long a stuck session
  * waits before that settles it: uploads = signed-URL lifetime (15 min) + 60 s; validating/running =
  * 2 attempts x (480 s deadline + 60 s lease) + 300 s retry slack. `transcribing` has its own, shorter cap.
  */
@@ -75,3 +76,22 @@ export const INTERVIEW_END_WAIT_MS = 3000;
 export const QUERY_MAX_RETRIES = 1;
 export const QUERY_GC_TIME_MS = 2 * 60 * 1000;
 export const QUERY_STALE_TIME_MS = 0;
+
+/** Seconds the Retry button stays locked after its card mounts. */
+export const RETRY_COUNTDOWN_S = 5;
+/** How often a held-back status update is checked for release. */
+export const STATUS_QUIET_CHECK_MS = 250;
+/** Expected seconds for a timed stage when the server sent no `stage_expected_s`. */
+export const DEFAULT_STAGE_EXPECTED_S = 120;
+/** Sessions fetched per dashboard page. */
+export const SESSIONS_PAGE_SIZE = 20;
+/** One audio PUT never gets a deadline under this. */
+export const UPLOAD_MIN_TRANSFER_MS = 5 * 60_000;
+/** Assumed slow-link speed (128 KiB/s) used to size an upload deadline. */
+export const UPLOAD_MIN_BYTES_PER_S = 128 * 1024;
+/** Interview audio: microphone capture sample rate. */
+export const CAPTURE_RATE = 16000;
+/** Interview audio: model playback sample rate. */
+export const PLAYBACK_RATE = 24000;
+/** 20 ms of audio at the capture rate. */
+export const CAPTURE_FRAME_SAMPLES = 320;

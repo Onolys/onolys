@@ -1,9 +1,6 @@
 /** Pure DSP for the interview audio engine (no AudioContext; unit-testable). Used by the worklets and tests. */
 
-export const CAPTURE_RATE = 16000;
-export const PLAYBACK_RATE = 24000;
-/** 20 ms at 16 kHz. */
-export const CAPTURE_FRAME_SAMPLES = 320;
+import { CAPTURE_FRAME_SAMPLES, CAPTURE_RATE, PLAYBACK_RATE } from "../../../constants";
 
 /** Float [-1, 1] -> PCM16 with clamping (asymmetric scale so +1 -> 32767, -1 -> -32768). */
 export function floatToPcm16(v: number): number {
