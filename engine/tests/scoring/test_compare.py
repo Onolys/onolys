@@ -4,10 +4,10 @@ import pytest
 from helpers.report_fixtures import load
 
 from onolys_engine.constants import EVALUATIONS_DIR
-from onolys_engine.models.report_base import Line
-from onolys_engine.models.report_config import load_report_config
-from onolys_engine.models.result import MitiResult, SummaryStat
+from onolys_engine.report.base import Line
+from onolys_engine.report.config import load_report_config
 from onolys_engine.scoring import compare
+from onolys_engine.scoring.result import MitiResult, SummaryStat
 from onolys_engine.scoring.tone import ToneRules
 
 pytestmark = pytest.mark.unit

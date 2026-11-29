@@ -3,20 +3,38 @@
 import asyncio
 import json
 from pathlib import Path
+from typing import Any
+
+from pydantic import BaseModel, ConfigDict
 
 from .constants import DEFAULT_TIER, EVALUATIONS_DIR, PIPELINE_FILE, ROLE_OTHER
 from .errors import ConfigError, InputError, OutputInvalid
 from .llm.types import MetricsCollector
 from .loader import Pipeline, load_pipeline
-from .models.engine import EngineResult, RunInfo, RunUsage
-from .models.result import CodedSpan
-from .models.volley import RoleTurn
 from .protocol import load_protocol
 from .request import ProtocolInfo, RunOptions, RunRequest
 from .runner import StepCall, run_entries
-from .state import RunCtx, State
+from .scoring.provenance import RunUsage, usage_of
+from .scoring.result import CodedSpan
+from .state import RoleTurn, RunCtx, State
 from .transcript_v1 import Transcript, TranscriptTurn
 from .validate import build_feedback, validate_output
+
+
+class EngineRunInfo(BaseModel):
+    """The run's usage and engine name, plus whatever the pipeline recorded."""
+
+    model_config = ConfigDict(extra="allow")
+
+    engine: str
+    usage: RunUsage
+    validation: dict[str, int] | None = None
+
+
+class EngineResult(BaseModel):
+    output: dict
+    artifacts: Any = None
+    run_info: EngineRunInfo
 
 
 class Engine:
@@ -95,28 +113,16 @@ class Engine:
             if not issues:
                 break
             if attempt == tries:
-                raise OutputInvalid(attempt, issues, _usage(metrics.records[first_record:]))
+                raise OutputInvalid(attempt, issues, usage_of(metrics.records[first_record:]))
             options = options.model_copy(update={"feedback": build_feedback(issues)})
-        run_info = RunInfo(
+        run_info = EngineRunInfo(
             **{
                 **(state.report.get("run_info") or {}),
                 **state.run_info,
                 "engine": self.folder.name,
             },
-            usage=_usage(metrics.records[first_record:]),
+            usage=usage_of(metrics.records[first_record:]),
             validation={"attempts": attempt},
         )
         return EngineResult(output=state.report, artifacts=state.artifacts, run_info=run_info)
 
-
-_COUNTERS = ("input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens")
-
-
-def _usage(records: list[dict]) -> RunUsage:
-    """Calls, tokens and cost of the given metrics records (cost is None if any price is)."""
-    prices = [r["cost_usd"] for r in records]
-    return RunUsage(
-        calls=len(records),
-        cost_usd=None if any(p is None for p in prices) else sum(prices),
-        **{k: sum(r[k] for r in records) for k in _COUNTERS},
-    )

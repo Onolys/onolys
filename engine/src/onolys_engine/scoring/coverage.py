@@ -3,8 +3,8 @@
 import re
 from typing import TypedDict
 
-from onolys_engine.models.result import Instance
-from onolys_engine.models.volley import Volley
+from onolys_engine.scoring.result import Instance
+from onolys_engine.state import Volley
 
 
 class WordCoverage(TypedDict):

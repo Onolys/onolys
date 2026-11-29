@@ -4,7 +4,7 @@ import pytest
 import yaml
 
 from onolys_engine.constants import EVALUATIONS_DIR
-from onolys_engine.models.report_config import (
+from onolys_engine.report.config import (
     ReportConfigError,
     load_report_config,
     parse_report_config,

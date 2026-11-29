@@ -1,7 +1,7 @@
 """Small builders shared by tests: instances, turns and role-marked turns."""
 
-from onolys_engine.models.result import Instance
-from onolys_engine.models.volley import RoleTurn
+from onolys_engine.scoring.result import Instance
+from onolys_engine.state import RoleTurn
 from onolys_engine.transcript_v1 import Transcript, TranscriptTurn
 
 

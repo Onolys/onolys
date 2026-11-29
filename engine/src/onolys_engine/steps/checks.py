@@ -16,8 +16,8 @@ from onolys_engine.constants import (
     SHORT_SESSION_CODE,
 )
 from onolys_engine.errors import InputError, SessionTooLong
-from onolys_engine.models.result import ResultWarning
 from onolys_engine.runner import step
+from onolys_engine.scoring.result import ResultWarning
 from onolys_engine.spans import validate_portion_limits
 from onolys_engine.state import State
 from onolys_engine.steps.prepare import language_of

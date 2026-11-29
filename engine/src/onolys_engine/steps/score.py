@@ -4,10 +4,10 @@ everything comes from the protocol's `items[]`, `rules[]` and `summaries[]`."""
 from typing import Any
 
 from onolys_engine.constants import CAPPED_CODE
-from onolys_engine.models.result import ResultWarning
 from onolys_engine.runner import step
 from onolys_engine.scoring.counts import apply_rules, count_instances
 from onolys_engine.scoring.formulas import compute_summaries
+from onolys_engine.scoring.result import ResultWarning
 from onolys_engine.state import State
 from onolys_engine.steps.prompt import items_of
 

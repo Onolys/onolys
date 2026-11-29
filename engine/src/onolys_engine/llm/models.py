@@ -7,10 +7,8 @@ from pathlib import Path
 
 import yaml
 
-from onolys_engine.constants import EFFORTS, MODELS_ENV, ROUTES_ENV
+from onolys_engine.constants import CACHING_MODES, EFFORTS, MODELS_ENV, ROUTES_ENV
 from onolys_engine.errors import ConfigError
-
-_CACHING = {"none", "provider_implicit", "anthropic_ephemeral"}
 
 
 @dataclass(frozen=True)
@@ -105,7 +103,7 @@ def load_models(path: Path | str | None = None) -> dict[str, Model]:
                 raise ConfigError(f"tier {tier_id!r}: default_effort must be in efforts")
             tiers[tier_id] = Tier(tier_id, tuple(efforts), default)
         caching = entry.get("caching_mode")
-        if not isinstance(caching, str) or caching not in _CACHING:
+        if not isinstance(caching, str) or caching not in CACHING_MODES:
             raise ConfigError(f"model {model_id!r}: invalid caching_mode")
         temperature = entry.get("supports_temperature")
         if not isinstance(temperature, bool):

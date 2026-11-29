@@ -1,7 +1,7 @@
 import pytest
 from helpers.demo import make_state
 
-from onolys_engine.models.result import RunResult
+from onolys_engine.scoring.result import RunResult
 from onolys_engine.steps.aggregate import runs
 
 pytestmark = pytest.mark.unit

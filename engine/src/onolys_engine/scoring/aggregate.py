@@ -4,8 +4,8 @@ import statistics
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from onolys_engine.models.result import Aggregate, Reference, RunResult, Stat, SummaryStat
 from onolys_engine.scoring.formulas import display_digits, label_for
+from onolys_engine.scoring.result import Aggregate, Reference, RunResult, Stat, SummaryStat
 
 
 def _stat(values: list[float]) -> Stat:

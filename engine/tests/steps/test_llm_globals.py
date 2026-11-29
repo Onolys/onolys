@@ -8,10 +8,10 @@ from pydantic import ValidationError
 from onolys_engine.constants import EVALUATIONS_DIR
 from onolys_engine.errors import StepFailed
 from onolys_engine.llm import FixtureClient, LLMBadOutput, MetricsCollector
-from onolys_engine.models.replies import make_globals_response_model
-from onolys_engine.models.volley import RoleTurn
 from onolys_engine.protocol import load_protocol
+from onolys_engine.state import RoleTurn
 from onolys_engine.steps.llm_globals import rate_globals
+from onolys_engine.steps.replies import make_globals_response_model
 from onolys_engine.steps.score import cap
 
 pytestmark = pytest.mark.unit

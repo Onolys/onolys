@@ -7,8 +7,8 @@ from typing import Any, Literal
 from pydantic import ValidationError
 
 from onolys_engine.errors import InvalidCodedSpan
-from onolys_engine.models.result import CodedSpan, ResultWarning
-from onolys_engine.models.run_info import SpanInfo
+from onolys_engine.scoring.provenance import SpanInfo
+from onolys_engine.scoring.result import CodedSpan, ResultWarning
 from onolys_engine.transcript_v1 import Transcript
 
 

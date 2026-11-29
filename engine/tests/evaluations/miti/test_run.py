@@ -16,8 +16,8 @@ from onolys_engine import Engine, RunOptions, RunRequest, Transcript
 from onolys_engine.constants import EVALUATIONS_DIR
 from onolys_engine.errors import AllRunsFailed, InputError, RunAborted, SessionTooLong
 from onolys_engine.llm import FixtureClient, LLMBadOutput, LLMUnavailable, MetricsCollector
-from onolys_engine.models.result import MitiResult
 from onolys_engine.protocol import load_protocol
+from onolys_engine.scoring.result import MitiResult
 
 pytestmark = pytest.mark.unit
 

@@ -8,11 +8,23 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from .constants import DEFAULT_TIER
-from .models.result import GlobalScore, Instance, ResultWarning, Summary
-from .models.volley import RoleTurn, Volley
 from .request import RunRequest
+from .scoring.result import GlobalScore, Instance, ResultWarning, Summary
 from .scoring.span import SpanChoice
-from .transcript_v1 import Transcript
+from .transcript_v1 import Transcript, TranscriptTurn
+
+
+@dataclass(frozen=True)
+class RoleTurn:
+    turn: TranscriptTurn
+    role: str  # "subject" | "other"
+
+
+@dataclass(frozen=True)
+class Volley:
+    id: str  # v1..vN
+    # subject turns, possibly separated by facilitative input from others
+    turns: list[TranscriptTurn]
 
 
 @dataclass

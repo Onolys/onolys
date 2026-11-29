@@ -3,8 +3,8 @@
 import pytest
 from helpers.builders import inst, turn
 
-from onolys_engine.models.volley import Volley
 from onolys_engine.scoring.coverage import coverage
+from onolys_engine.state import Volley
 
 pytestmark = pytest.mark.unit
 

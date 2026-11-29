@@ -165,7 +165,7 @@ def test_multiple_gaps_use_selected_turn_order_and_keep_consecutive_subjects(tmp
     # IDs are opaque; chronology comes from the selected RoleTurns.
     replacements = {rt.turn.id: rt.turn.model_copy(update={"id": f"z{9-i}"})
                     for i, rt in enumerate(state.turns)}
-    from onolys_engine.models.volley import RoleTurn, Volley
+    from onolys_engine.state import RoleTurn, Volley
 
     state.turns = [RoleTurn(replacements[rt.turn.id], rt.role) for rt in state.turns]
     state.volleys = [Volley("v7", [replacements[t.id] for t in state.volleys[0].turns])]

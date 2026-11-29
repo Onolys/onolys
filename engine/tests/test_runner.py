@@ -7,9 +7,9 @@ import pytest
 from onolys_engine.errors import AllRunsFailed, InputError, RunAborted, StepFailed
 from onolys_engine.llm.errors import LLMError
 from onolys_engine.loader import _entries
-from onolys_engine.models.result import ResultWarning
 from onolys_engine.request import RunRequest
 from onolys_engine.runner import run_entries, step
+from onolys_engine.scoring.result import ResultWarning
 from onolys_engine.state import RunCtx, State
 from onolys_engine.transcript_v1 import Transcript
 

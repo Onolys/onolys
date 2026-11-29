@@ -8,9 +8,9 @@ from helpers.report_fixtures import RESULT_SCHEMA as SCHEMA_PATH
 from jsonschema import Draft202012Validator
 from pydantic import ValidationError
 
-from onolys_engine.constants import SCHEMA_VERSION
-from onolys_engine.models.result import WARNING_CODES, MitiResult, result_schema, schema_text
-from onolys_engine.models.run_info import RunInfo
+from onolys_engine.constants import RESULT_WARNING_CODES, SCHEMA_VERSION
+from onolys_engine.scoring.provenance import RunInfo
+from onolys_engine.scoring.result import MitiResult, result_schema, schema_text
 
 pytestmark = pytest.mark.unit
 
@@ -161,14 +161,14 @@ def test_uncounted_reason_requires_uncounted():
 
 
 def test_known_and_pack_defined_warning_codes_accepted(validator):
-    for code in WARNING_CODES:
+    for code in RESULT_WARNING_CODES:
         doc = sample()
         doc["warnings"] = [{"code": code}]
         assert list(validator.iter_errors(doc)) == []
         MitiResult.model_validate(doc)
     assert {"short_session", "quote_not_found", "overlap", "insufficient_evidence", "capped",
             "coded_window", "unknown_speaker", "language_not_validated", "run_failed"} == set(
-        WARNING_CODES)
+        RESULT_WARNING_CODES)
 
 
 def test_run_info_shape_is_core_run_info():
@@ -180,7 +180,7 @@ def test_run_info_shape_is_core_run_info():
 
 def test_committed_schema_in_sync_with_models():
     """The committed schema is generated from the models; regenerate with
-    `python -m onolys_engine.models.result --write` after changing them."""
+    `python -m onolys_engine.scoring.result --write` after changing them."""
     assert SCHEMA_PATH.read_text() == schema_text()
     assert json.loads(SCHEMA_PATH.read_text()) == result_schema()
 

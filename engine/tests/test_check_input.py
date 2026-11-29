@@ -5,7 +5,7 @@ from helpers.builders import session, turn
 
 from onolys_engine import Engine
 from onolys_engine.errors import InvalidCodedSpan, SessionTooLong
-from onolys_engine.models.result import CodedSpan
+from onolys_engine.scoring.result import CodedSpan
 from onolys_engine.transcript_v1 import Transcript
 
 pytestmark = pytest.mark.unit

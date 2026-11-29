@@ -1,6 +1,7 @@
 """The engine's caller-facing names; import them from `onolys_engine`."""
 
 from .constants import LITELLM_LOGGERS, LOG_FIELDS
+from .engine import EngineResult
 from .errors import (
     AllRunsFailed,
     ConfigError,
@@ -22,13 +23,12 @@ from .llm import (
     make_client,
 )
 from .llm.errors import LLMError, LLMRateLimited, LLMTimeout, LLMUnavailable, is_transient
-from .models.engine import EngineResult
-from .models.report_base import Tip
-from .models.result import CodedSpan
-from .models.run_info import SttRun
 from .presets import PresetInfo, list_presets
+from .report.base import Tip
 from .request import ProgressCb, ProtocolInfo, RunOptions, RunRequest, Stage, StageStatus
 from .safe_log import log_event
+from .scoring.provenance import SttRun
+from .scoring.result import CodedSpan
 from .transcript_v1 import Transcript, TranscriptTurn
 
 __all__ = [

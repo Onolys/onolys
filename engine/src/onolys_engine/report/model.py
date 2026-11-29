@@ -1,5 +1,5 @@
 """Typed report. `evaluations/miti/schemas/report.schema.json` is generated from these models
-(`python -m onolys_engine.models.report --write`); a test keeps the two in sync. The model still
+(`python -m onolys_engine.report.model --write`); a test keeps the two in sync. The model still
 holds the rated and partial variants (trimming it is a later cleanup); this engine only builds
 the no-rating one.
 
@@ -15,15 +15,15 @@ from typing import Annotated, Any, Literal
 from pydantic import Field
 
 from onolys_engine.constants import EVALUATIONS_DIR, MITI_EVALUATION, SCHEMA_VERSION
-from onolys_engine.models.report_base import (
+from onolys_engine.report.base import (
     Instance,
     Line,
     ReportModel,
     Tip,
     Warning,
 )
-from onolys_engine.models.result import CodedSpan
-from onolys_engine.models.run_info import RunInfo, SttRun
+from onolys_engine.scoring.provenance import RunInfo, SttRun
+from onolys_engine.scoring.result import CodedSpan
 
 DiffStatus = Literal["agree", "differs", "flagged", "not_rated", "no_onolys_value"]
 ClaimVerdict = Literal[

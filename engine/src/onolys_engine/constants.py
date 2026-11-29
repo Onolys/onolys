@@ -14,6 +14,43 @@ MITI_EVALUATION = "miti"
 
 RUN_FAILED_CODE = "run_failed"
 
+# Usage counters summed over metrics records.
+USAGE_COUNTERS = ("input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens")
+
+# Route settings: how the model is asked for JSON, and how prompts are cached.
+STRUCTURED_OUTPUT_MODES = ("json_object", "json_schema")
+CACHING_MODES = ("none", "provider_implicit", "anthropic_ephemeral")
+
+# Output validation bounds and the feedback sent with a failed answer.
+MAX_ISSUES = 20
+MAX_ISSUE_LENGTH = 200
+SCHEMA_CONFORMANCE_INSTRUCTION = (
+    "Your last answer did not match the schema. Return the complete JSON object; "
+    "every required field present, no extra fields, exact enum values"
+)
+
+# Engine-defined warning codes; packs may define more (any `[a-z][a-z0-9_]*` string).
+RESULT_WARNING_CODES = (
+    "short_session",
+    "quote_not_found",
+    "overlap",
+    "insufficient_evidence",
+    "capped",
+    "coded_window",
+    "unknown_speaker",
+    "language_not_validated",
+    "run_failed",
+)
+
+# Report-level warning codes; the engine's result warnings pass through.
+REPORT_WARNING_CODES = (
+    "reasons_audit_failed",
+    "reason_withheld_tone",
+    "reasons_audit_partial",
+    "tips_failed",
+    "fewer_tips",
+)
+
 # Roles a pipeline step knows: the subject is the person being evaluated, `other` everyone else.
 ROLE_SUBJECT = "subject"
 ROLE_OTHER = "other"

@@ -6,15 +6,15 @@ from `report.yaml`. There is no clinician value here, so every diff is `not_rate
 from collections.abc import Sequence
 
 from onolys_engine.constants import REASON_WITHHELD_TONE_CODE
-from onolys_engine.models.report import (
+from onolys_engine.report.base import Instance, Line, Warning
+from onolys_engine.report.model import (
     Diff,
     Explanation,
     SummaryEntry,
     SummaryReference,
     SummaryValue,
 )
-from onolys_engine.models.report_base import Instance, Line, Warning
-from onolys_engine.models.result import MitiResult, SummaryStat
+from onolys_engine.scoring.result import MitiResult, SummaryStat
 from onolys_engine.scoring.tone import ToneRules
 
 # Engine templates (neutral wording; linted against the banned list by a unit test).

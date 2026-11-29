@@ -14,8 +14,8 @@ from onolys_engine.constants import (
     STATUS_STARTED,
 )
 
-from .models.result import CodedSpan
-from .models.run_info import SttRun
+from .scoring.provenance import SttRun
+from .scoring.result import CodedSpan
 from .transcript_v1 import Transcript
 
 Stage = Literal[STAGE_CODE, STAGE_TIPS, STAGE_ASSEMBLE]

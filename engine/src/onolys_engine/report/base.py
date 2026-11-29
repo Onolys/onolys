@@ -4,18 +4,9 @@ from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from onolys_engine.models.result import WarningCode
+from onolys_engine.constants import REPORT_WARNING_CODES
+from onolys_engine.scoring.result import Offset, WarningCode
 
-# Report-level warning codes; the engine's result warnings pass through.
-WARNING_CODES = (
-    "reasons_audit_failed",
-    "reason_withheld_tone",
-    "reasons_audit_partial",
-    "tips_failed",
-    "fewer_tips",
-)
-
-Offset = Annotated[int, Field(ge=0)]
 
 class ReportModel(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -23,7 +14,7 @@ class ReportModel(BaseModel):
 
 class Warning(ReportModel):  # noqa: A001 - name matches the report format
     code: WarningCode = Field(
-        json_schema_extra={"examples": list(WARNING_CODES)},
+        json_schema_extra={"examples": list(REPORT_WARNING_CODES)},
         description="Report code (see WARNING_CODES), a result warning code or a pack code.",
     )
     item_id: str | None = None

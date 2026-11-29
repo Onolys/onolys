@@ -18,9 +18,9 @@ from onolys_engine.constants import RUN_FAILED_CODE, STATUS_DONE, STATUS_FAILED,
 
 from .errors import AllRunsFailed, InputError, RunAborted, StepFailed
 from .llm.errors import LLMError
-from .models.result import ResultWarning, RunResult
 from .request import ProgressCb
 from .safe_log import log_event
+from .scoring.result import ResultWarning, RunResult
 from .state import State, fresh_run_slots
 
 _FAILURES = (StepFailed, LLMError)

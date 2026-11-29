@@ -11,12 +11,11 @@ from onolys_engine.constants import (
     UNKNOWN_SPEAKER_CODE,
 )
 from onolys_engine.errors import InputError, InvalidCodedSpan
-from onolys_engine.models.result import ResultWarning
-from onolys_engine.models.volley import RoleTurn
 from onolys_engine.runner import step
+from onolys_engine.scoring.result import ResultWarning
 from onolys_engine.scoring.span import select_coded_span
 from onolys_engine.spans import selected_duration_ms
-from onolys_engine.state import State
+from onolys_engine.state import RoleTurn, State
 from onolys_engine.transcript_v1 import Transcript
 
 SUBJECT = ROLE_SUBJECT

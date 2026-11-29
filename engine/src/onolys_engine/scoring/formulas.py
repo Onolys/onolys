@@ -11,7 +11,7 @@ import operator
 from collections.abc import Mapping, Sequence
 from typing import Any, Literal
 
-from onolys_engine.models.result import Reference, Summary
+from onolys_engine.scoring.result import Reference, Summary
 
 _BIN = (ast.Add, ast.Sub, ast.Mult, ast.Div)
 _UNARY = (ast.UAdd, ast.USub)

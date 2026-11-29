@@ -1,5 +1,5 @@
 """Typed, versioned engine output. `evaluations/miti/schemas/miti-result.schema.json` is generated
-from these models (`python -m onolys_engine.models.result --write`); a test keeps the two in sync.
+from these models (`python -m onolys_engine.scoring.result --write`); a test keeps the two in sync.
 
 Protocol-agnostic: item ids, codes and summary ids are free strings defined by the pack."""
 
@@ -18,21 +18,13 @@ from pydantic import (
     model_validator,
 )
 
-from onolys_engine.constants import EVALUATIONS_DIR, MITI_EVALUATION, SCHEMA_VERSION
-from onolys_engine.models.run_info import RunInfo
-
-# Engine-defined warning codes; packs may define more (any `[a-z][a-z0-9_]*` string).
-WARNING_CODES = (
-    "short_session",
-    "quote_not_found",
-    "overlap",
-    "insufficient_evidence",
-    "capped",
-    "coded_window",
-    "unknown_speaker",
-    "language_not_validated",
-    "run_failed",
+from onolys_engine.constants import (
+    EVALUATIONS_DIR,
+    MITI_EVALUATION,
+    RESULT_WARNING_CODES,
+    SCHEMA_VERSION,
 )
+from onolys_engine.scoring.provenance import RunInfo
 
 WarningCode = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_]*$")]
 Offset = Annotated[int, Field(ge=0)]
@@ -44,7 +36,7 @@ class _Model(BaseModel):
 
 class ResultWarning(_Model):
     code: WarningCode = Field(
-        json_schema_extra={"examples": list(WARNING_CODES)},
+        json_schema_extra={"examples": list(RESULT_WARNING_CODES)},
         description="Engine code (see WARNING_CODES) or a pack-defined code.",
     )
     severity: Literal["info", "warning"] = "warning"

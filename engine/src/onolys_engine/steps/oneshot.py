@@ -4,7 +4,6 @@ import json
 
 from onolys_engine.errors import ConfigError
 from onolys_engine.llm import LLMBadOutput, Message, send_json
-from onolys_engine.models.replies import make_oneshot_response_model
 from onolys_engine.runner import step
 from onolys_engine.state import State
 from onolys_engine.steps.llm_code import _render_batch, apply_codes, decode_codes
@@ -20,6 +19,7 @@ from onolys_engine.steps.prompt import (
     read_prompt,
     render,
 )
+from onolys_engine.steps.replies import make_oneshot_response_model
 
 
 @step("llm.oneshot", reads={"turns", "volleys", "request"},

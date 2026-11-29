@@ -8,12 +8,12 @@ import yaml
 from helpers.report_fixtures import MITI, REPORT_SCHEMA, load
 from jsonschema import Draft202012Validator
 
-from onolys_engine.models.report_base import Tip, Warning
-from onolys_engine.models.report_config import load_report_config
-from onolys_engine.models.result import CodedSpan, MitiResult, ResultWarning
-from onolys_engine.models.run_info import RunInfo
 from onolys_engine.protocol import load_protocol
+from onolys_engine.report.base import Tip, Warning
+from onolys_engine.report.config import load_report_config
 from onolys_engine.scoring.compare import METHOD_LIMIT
+from onolys_engine.scoring.provenance import RunInfo
+from onolys_engine.scoring.result import CodedSpan, MitiResult, ResultWarning
 from onolys_engine.steps.report import build_report_no_rating
 from onolys_engine.transcript_v1 import Transcript
 

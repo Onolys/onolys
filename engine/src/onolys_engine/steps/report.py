@@ -7,7 +7,9 @@ from typing import Any
 
 from onolys_engine.constants import REASON_WITHHELD_TONE_CODE, ROLE_SUBJECT, SCHEMA_VERSION
 from onolys_engine.llm.routes import Route, resolve_preset
-from onolys_engine.models.report import (
+from onolys_engine.report.base import Line, Tip, Warning
+from onolys_engine.report.config import ReportConfig, load_report_config
+from onolys_engine.report.model import (
     Aggregates,
     BehaviourEntry,
     ClinicianGlobal,
@@ -24,10 +26,6 @@ from onolys_engine.models.report import (
     RunStats,
     ScorecardRow,
 )
-from onolys_engine.models.report_base import Line, Tip, Warning
-from onolys_engine.models.report_config import ReportConfig, load_report_config
-from onolys_engine.models.result import MitiResult, ProtocolBlock
-from onolys_engine.models.run_info import PackFacts, RunInfo, RunUsage
 from onolys_engine.runner import step
 from onolys_engine.scoring.compare import (
     METHOD_LIMIT,
@@ -36,7 +34,16 @@ from onolys_engine.scoring.compare import (
     onolys_summaries,
     representative_instances,
 )
-from onolys_engine.scoring.provenance import code_version, hash_files, route_facts, usage_of
+from onolys_engine.scoring.provenance import (
+    PackFacts,
+    RunInfo,
+    RunUsage,
+    code_version,
+    hash_files,
+    route_facts,
+    usage_of,
+)
+from onolys_engine.scoring.result import MitiResult, ProtocolBlock
 from onolys_engine.state import State
 from onolys_engine.steps.prepare import language_of
 

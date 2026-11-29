@@ -3,7 +3,7 @@
 import pytest
 
 from onolys_engine.constants import EVALUATIONS_DIR
-from onolys_engine.models.report_config import load_report_config
+from onolys_engine.report.config import load_report_config
 from onolys_engine.scoring.tone import ToneRules
 
 pytestmark = pytest.mark.unit

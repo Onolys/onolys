@@ -51,15 +51,13 @@ from onolys_engine.constants import (
     UNKNOWN_ITEM_CODE,
 )
 from onolys_engine.llm import LLMBadOutput, Message, send_cached
-from onolys_engine.models.replies import TipsResponse, _Proposal
-from onolys_engine.models.report_base import Tip, TipQuote, Warning
-from onolys_engine.models.report_config import load_report_config
-from onolys_engine.models.result import Aggregate, RunResult
-from onolys_engine.models.volley import RoleTurn
+from onolys_engine.report.base import Tip, TipQuote, Warning
+from onolys_engine.report.config import load_report_config
 from onolys_engine.runner import step
 from onolys_engine.scoring.locate import LOCATE_CFG, locate
+from onolys_engine.scoring.result import Aggregate, RunResult
 from onolys_engine.scoring.tone import ToneRules
-from onolys_engine.state import State
+from onolys_engine.state import RoleTurn, State
 from onolys_engine.steps.prepare import language_of, mark_roles
 from onolys_engine.steps.prompt import (
     instruction_variables,
@@ -68,6 +66,7 @@ from onolys_engine.steps.prompt import (
     read_prompt,
     render,
 )
+from onolys_engine.steps.replies import TipsResponse, _Proposal
 
 SYSTEM_MESSAGE = "Propose coaching tips from the rating in the user message."
 

@@ -9,12 +9,7 @@ from itertools import islice
 
 from jsonschema.validators import extend, validator_for
 
-MAX_ISSUES = 20
-MAX_ISSUE_LENGTH = 200
-SCHEMA_CONFORMANCE_INSTRUCTION = (
-    "Your last answer did not match the schema. Return the complete JSON object; "
-    "every required field present, no extra fields, exact enum values"
-)
+from .constants import MAX_ISSUE_LENGTH, MAX_ISSUES, SCHEMA_CONFORMANCE_INSTRUCTION
 
 
 def _strict_integer(_checker, instance) -> bool:

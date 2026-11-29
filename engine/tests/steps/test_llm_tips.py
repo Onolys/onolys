@@ -9,10 +9,9 @@ from helpers.report_fixtures import load
 
 from onolys_engine.constants import EVALUATIONS_DIR
 from onolys_engine.llm import FixtureClient, LLMBadOutput
-from onolys_engine.models.replies import _Proposal
-from onolys_engine.models.report_config import load_report_config
-from onolys_engine.models.result import MitiResult
 from onolys_engine.protocol import load_protocol
+from onolys_engine.report.config import load_report_config
+from onolys_engine.scoring.result import MitiResult
 from onolys_engine.steps.llm_tips import (
     LIMITS_MESSAGE,
     _clinician_turns,
@@ -20,6 +19,7 @@ from onolys_engine.steps.llm_tips import (
     validate_proposals,
 )
 from onolys_engine.steps.prepare import mark_roles
+from onolys_engine.steps.replies import _Proposal
 from onolys_engine.transcript_v1 import Transcript
 
 pytestmark = pytest.mark.unit

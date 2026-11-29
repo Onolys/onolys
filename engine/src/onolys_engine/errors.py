@@ -1,6 +1,7 @@
 """Typed errors shared by all engines. The engines and the API map them to results or HTTP."""
 
 from dataclasses import asdict
+from typing import TYPE_CHECKING
 
 from onolys_engine.constants import (
     INVALID_CODED_SPAN_CODE,
@@ -10,8 +11,10 @@ from onolys_engine.constants import (
     SESSION_TOO_LONG_CODE,
 )
 
-from .models.engine import RunUsage
 from .validate import ValidationIssue
+
+if TYPE_CHECKING:  # the provenance models import the route loader, which imports this module
+    from .scoring.provenance import RunUsage
 
 
 class EngineError(Exception):
@@ -68,7 +71,7 @@ class OutputInvalid(EngineError):
     retryable = False
 
     def __init__(
-        self, attempts: int, issues: list[ValidationIssue], usage: RunUsage | None = None,
+        self, attempts: int, issues: list[ValidationIssue], usage: "RunUsage | None" = None,
     ):
         super().__init__("The engine returned an answer that did not match its schema.")
         self.attempts = attempts

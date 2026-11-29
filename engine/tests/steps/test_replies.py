@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from onolys_engine.models.replies import (
+from onolys_engine.steps.replies import (
     TipsResponse,
     make_code_response_model,
     make_globals_response_model,

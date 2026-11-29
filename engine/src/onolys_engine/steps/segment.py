@@ -9,10 +9,9 @@ from onolys_engine.constants import (
     QUESTION_TAIL_WORDS,
     ROLE_SUBJECT,
 )
-from onolys_engine.models.volley import RoleTurn, Volley
 from onolys_engine.runner import step
 from onolys_engine.scoring.coverage import coverage
-from onolys_engine.state import State
+from onolys_engine.state import RoleTurn, State, Volley
 from onolys_engine.transcript_v1 import TranscriptTurn
 
 

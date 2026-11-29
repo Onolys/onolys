@@ -20,6 +20,7 @@ from typing import Any, Literal
 import yaml
 
 from onolys_engine.constants import (
+    CACHING_MODES,
     COMBO_TIMEOUT_S,
     DEFAULT_BACKOFF_S,
     DEFAULT_CONTEXT_TOKENS,
@@ -37,13 +38,12 @@ from onolys_engine.constants import (
     PROVIDER_ENV,
     RESPONSE_FORMAT_ENV,
     ROUTES_ENV,
+    STRUCTURED_OUTPUT_MODES,
     TIMEOUT_TOKENS,
 )
 from onolys_engine.errors import ConfigError, InputError
 from onolys_engine.llm.models import Model, find_model, load_models
 
-_MODES = ("json_object", "json_schema")
-_CACHING = ("none", "provider_implicit", "anthropic_ephemeral")
 # Routes overridden by LLM_PROVIDER/LLM_MODEL.
 _TEXT_ROUTES = ("cheap", "mid", "strong")
 _FIELDS = {
@@ -66,8 +66,8 @@ _FIELDS = {
 class Route:
     litellm_id: str
     api_key_env: str | None = None
-    structured_output_mode: Literal["json_object", "json_schema"] = "json_object"
-    caching_mode: Literal["none", "provider_implicit", "anthropic_ephemeral"] = "none"
+    structured_output_mode: Literal[*STRUCTURED_OUTPUT_MODES] = "json_object"
+    caching_mode: Literal[*CACHING_MODES] = "none"
     supports_temperature: bool = True
     max_output_tokens: int = DEFAULT_MAX_OUTPUT_TOKENS
     context_tokens: int = DEFAULT_CONTEXT_TOKENS
@@ -252,10 +252,12 @@ def _build(name: str, entry: dict) -> Route:
     if not entry.get("litellm_id"):
         raise ConfigError(f"route {name!r}: `litellm_id` is required")
     route = Route(**entry)
-    if route.structured_output_mode not in _MODES:
-        raise ConfigError(f"route {name!r}: structured_output_mode must be one of {_MODES}")
-    if route.caching_mode not in _CACHING:
-        raise ConfigError(f"route {name!r}: caching_mode must be one of {_CACHING}")
+    if route.structured_output_mode not in STRUCTURED_OUTPUT_MODES:
+        raise ConfigError(
+            f"route {name!r}: structured_output_mode must be one of {STRUCTURED_OUTPUT_MODES}"
+        )
+    if route.caching_mode not in CACHING_MODES:
+        raise ConfigError(f"route {name!r}: caching_mode must be one of {CACHING_MODES}")
     if not isinstance(route.extra_params, dict):
         raise ConfigError(f"route {name!r}: extra_params must be a mapping")
     return replace(route, extra_params=dict(route.extra_params))

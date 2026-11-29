@@ -26,7 +26,7 @@ without a model call. `run()` returns the output, artifacts and provenance.
 
 - `src/onolys_engine/engine.py`, `loader.py`, `runner.py`, `state.py`: load and run steps.
 - `steps/`: registered operations; `scoring/`: counting, aggregation, quote location and provenance.
-- `models/`, `request.py`, `transcript_v1.py`: structured inputs and outputs.
+- `report/`, `request.py`, `transcript_v1.py`: report models and the request/transcript inputs; result and run-provenance models sit in `scoring/`.
 - `llm/`: messages, structured replies, LiteLLM and the shared recording/replay client.
 - `constants.py`: shared roles, stages, errors, text and locate limits, env names and defaults.
 - `evaluations/<name>/`: one pipeline, prompts, schemas, few-shot examples and fixtures.
@@ -65,7 +65,7 @@ uv run --package onolys-engine ruff check engine
 ```
 
 Unit tests mirror source modules under `tests/`, `tests/steps/`, `tests/scoring/`,
-`tests/models/` and `tests/llm/`. Evaluation integration tests live under
+`tests/report/` and `tests/llm/`. Evaluation integration tests live under
 `tests/evaluations/`, tool tests under `tests/tools/`, and shared builders under
 `tests/helpers/`. `test_equivalence.py` replays the recorded provider payload and
 report baselines; `test_golden.py` and the one-shot pipeline tests check full reports.

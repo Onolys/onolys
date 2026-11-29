@@ -11,8 +11,8 @@ from jsonschema import Draft202012Validator
 from pydantic import ValidationError
 
 from onolys_engine.constants import SCHEMA_VERSION
-from onolys_engine.models.report import Report, report_schema, schema_text
-from onolys_engine.models.result import MitiResult
+from onolys_engine.report.model import Report, report_schema, schema_text
+from onolys_engine.scoring.result import MitiResult
 from onolys_engine.transcript_v1 import Transcript
 from onolys_engine.validate import validate_output
 
@@ -101,7 +101,7 @@ def test_malformed_rejected_by_schema_and_models(validator, name):
 
 
 def test_committed_schema_in_sync_with_models():
-    """Regenerate with `python -m onolys_engine.models.report --write`."""
+    """Regenerate with `python -m onolys_engine.report.model --write`."""
     assert SCHEMA_PATH.read_text() == schema_text()
     assert json.loads(SCHEMA_PATH.read_text()) == report_schema()
 
@@ -179,7 +179,7 @@ def test_tips_are_clinician_turns_and_at_least_three(report_doc, transcript):
 
 
 def test_run_info_entries_are_run_info(report_doc):
-    from onolys_engine.models.run_info import RunInfo
+    from onolys_engine.scoring.provenance import RunInfo
 
     ri = report_doc["run_info"]
     assert set(ri) == {"evaluation", "miti"}

@@ -35,7 +35,7 @@ def test_count_step_lists_every_count_item_with_zeros(tmp_path):
 
 
 def test_formulas_step_uses_counts_and_final_global_scores(tmp_path):
-    from onolys_engine.models.result import GlobalScore
+    from onolys_engine.scoring.result import GlobalScore
 
     state = make_state(tmp_path)
     state.counts = {"a": 3, "b": 1, "c": 0}

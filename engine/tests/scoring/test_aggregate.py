@@ -2,8 +2,8 @@
 
 import pytest
 
-from onolys_engine.models.result import GlobalScore, Reference, RunResult, Summary
 from onolys_engine.scoring.aggregate import aggregate, representative_run
+from onolys_engine.scoring.result import GlobalScore, Reference, RunResult, Summary
 
 pytestmark = pytest.mark.unit
 

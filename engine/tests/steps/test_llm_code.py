@@ -10,9 +10,9 @@ from pydantic import ValidationError
 
 from onolys_engine.errors import StepFailed
 from onolys_engine.llm import FixtureClient, LLMBadOutput, MetricsCollector
-from onolys_engine.models.replies import make_code_response_model
-from onolys_engine.models.volley import RoleTurn, Volley
+from onolys_engine.state import RoleTurn, Volley
 from onolys_engine.steps.llm_code import code_batches
+from onolys_engine.steps.replies import make_code_response_model
 from onolys_engine.steps.segment import build_volleys
 
 pytestmark = pytest.mark.unit
@@ -320,7 +320,7 @@ async def test_batch_context_and_turns_are_ordered_uncapped_and_have_no_turn_ids
 
 
 async def test_context_uses_only_selected_span_and_halves_get_their_own_context(tmp_path):
-    from onolys_engine.models.result import CodedSpan
+    from onolys_engine.scoring.result import CodedSpan
     from onolys_engine.steps.prepare import select_span
 
     spec = [("B", "Outside selected span."), ("A", "Outside clinician?")]

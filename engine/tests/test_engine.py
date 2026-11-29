@@ -5,9 +5,11 @@ import json
 import pytest
 
 from onolys_engine import Engine, OutputInvalid
+from onolys_engine.engine import EngineResult, EngineRunInfo
 from onolys_engine.errors import ConfigError, InputError, InvalidCodedSpan
 from onolys_engine.request import CodedSpan, RunOptions, RunRequest
 from onolys_engine.runner import step
+from onolys_engine.scoring.provenance import RunUsage
 from onolys_engine.transcript_v1 import Transcript
 
 TRANSCRIPT = Transcript.model_validate({"turns": [{"id": "t1", "speaker": "a", "text": "hi"}]})
@@ -91,3 +93,15 @@ async def test_invalid_output_without_retry_raises(tmp_path):
     with pytest.raises(OutputInvalid) as info:
         await engine.run(RunRequest(transcript=TRANSCRIPT), RunOptions(request_id="r"))
     assert info.value.attempts == 1
+
+
+def test_result_preserves_artifacts_and_engine_specific_run_info():
+    artifacts = object()
+    usage = RunUsage(input_tokens=4, output_tokens=5, calls=1, cache_read_tokens=2)
+    info = EngineRunInfo(usage=usage, engine="stub", provenance={"version": "1"})
+    result = EngineResult(output={"ok": True}, artifacts=artifacts, run_info=info)
+    assert result.artifacts is artifacts
+    assert result.run_info.model_dump()["provenance"] == {"version": "1"}
+    assert result.run_info.usage.cost_usd is None
+    assert result.run_info.usage.model_dump()["cache_read_tokens"] == 2
+    assert EngineResult(output={}, run_info=info).artifacts is None
