@@ -6,10 +6,8 @@
 
 from onolys_engine.constants import (
     LANGUAGE_NOT_VALIDATED_CODE,
-    MAX_SHOWN_INPUT_TURNS,
     MISSING_PARAM_CODE,
     MS_PER_MINUTE,
-    REFLECTION_BEFORE_CLIENT_SPEECH_CODE,
     ROLE_OTHER,
     ROLE_SUBJECT,
     SESSION_TOO_LONG_CODE,
@@ -87,40 +85,6 @@ def min_turns(state: State, role: str, n: int, severity: str = ERROR) -> State:
         state, f"min_{role}_turns", severity,
         f"fewer than {n} {ROLE_NAMES.get(role, role)} turns ({found})",
     )
-
-
-def _reflection_before_client(turns) -> list[str]:
-    opening = []
-    for rt in turns:
-        if rt.role == ROLE_OTHER:
-            break
-        opening.append(rt.turn.id)
-    return opening
-
-
-@step("checks.client_speaks_first", reads={"turns"}, writes={"warnings"})
-def client_speaks_first(state: State) -> State:
-    """Warn when the subject speaks before any other speech in the span.
-
-    A reflection responds to something the client has just said (manual p. 20), so a volley that
-    opens the span with no earlier client turn cannot hold a valid reflection. Codes are not
-    known at input time, so the structural condition is flagged; the code pass may still code
-    such a volley. Never includes transcript text.
-    """
-    opening = _reflection_before_client(state.turns)
-    if opening:
-        shown = ", ".join(opening[:MAX_SHOWN_INPUT_TURNS])
-        if len(opening) > MAX_SHOWN_INPUT_TURNS:
-            shown += " ..."
-        state.warnings.append(ResultWarning(
-            code=REFLECTION_BEFORE_CLIENT_SPEECH_CODE,
-            severity="info",
-            detail=(
-                f"clinician speech precedes any client speech (turns {shown}); "
-                "reflections there cannot respond to the client"
-            ),
-        ))
-    return state
 
 
 @step("checks.language", reads={"request", "transcript"}, writes={"warnings"})
