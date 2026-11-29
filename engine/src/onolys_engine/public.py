@@ -1,6 +1,10 @@
 """The engine's caller-facing names; import them from `onolys_engine`."""
 
+import re
+from dataclasses import dataclass
+from importlib import resources
 from pathlib import Path
+from typing import Literal
 
 from .constants import EFFORT_ENV, LITELLM_LOGGERS, LOG_FIELDS, MODEL_ENV, PROVIDER_ENV
 from .engine import EngineResult
@@ -38,6 +42,39 @@ from .scoring.span import select_turns
 from .transcript_v1 import Transcript, TranscriptTurn
 
 
+@dataclass(frozen=True)
+class ChangelogEntry:
+    """One engine release: its number, date and tagged lines."""
+
+    version: int
+    date: str
+    lines: list[tuple[Literal["Engine", "Protocol"], str]]
+
+
+_HEADING = re.compile(r"^## engine-v(\d+) — (\d{4}-\d{2}-\d{2})$")
+_LINE = re.compile(r"^- \[(Engine|Protocol)\] (.+)$")
+
+
+def _CHANGELOG_TEXT() -> str:
+    return resources.files("onolys_engine").joinpath("CHANGELOG.md").read_text(encoding="utf-8")
+
+
+def changelog() -> list[ChangelogEntry]:
+    """The shipped engine changelog, newest first."""
+    entries: list[ChangelogEntry] = []
+    for raw in _CHANGELOG_TEXT().splitlines():
+        if m := _HEADING.match(raw):
+            entries.append(ChangelogEntry(int(m.group(1)), m.group(2), []))
+        elif (m := _LINE.match(raw)) and entries:
+            entries[-1].lines.append((m.group(1), m.group(2)))  # type: ignore[arg-type]
+    return entries
+
+
+def engine_version() -> int:
+    """The engine version number N (engine-vN), from the newest changelog entry."""
+    return changelog()[0].version
+
+
 def validate_llm_config(
     routes_file: Path, *, provider: str = "", model: str = "", effort: str = ""
 ) -> None:
@@ -53,6 +90,7 @@ def validate_llm_config(
 
 __all__ = [
     "AllRunsFailed",
+    "ChangelogEntry",
     "CodedSpan",
     "ConfigError",
     "EngineError",
@@ -88,6 +126,8 @@ __all__ = [
     "Tip",
     "Transcript",
     "TranscriptTurn",
+    "changelog",
+    "engine_version",
     "evaluate",
     "find_model",
     "fixture_client",

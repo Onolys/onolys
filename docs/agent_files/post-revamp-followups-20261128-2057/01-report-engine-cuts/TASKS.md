@@ -8,16 +8,16 @@ Source of truth: [PRD.md](PRD.md). Web and engine change together so no dead fie
 
 | # | Task | Depends on | Status |
 |---|---|---|---|
-| 1 | Edit `docs/mission.md` to match the report cuts | none | todo |
-| 2 | Remove `checks.client_speaks_first` and the reflection warning | 1 | todo |
-| 3 | Remove citation + not-official fields; move Method sentences into engine | 2 | todo |
-| 4 | Engine-v2: version bump, CHANGELOG, accessors, parser test, relock | 3 | todo |
-| 5 | Web: regenerate API types, sample, warning text | 3 | todo |
-| 6 | Web: Method becomes Notes; Feedback stops showing warnings | 5 | todo |
-| 7 | Remove the "close this tab" hint | none | todo |
-| 8 | Delete button destructive | none | todo |
-| 9 | `core-rules.md` + `AGENTS.md` pointer (onolys) | 4 | todo |
-| 10 | `core-rules.md` + pointer in eval repo | 9 | todo |
+| 1 | Edit `docs/mission.md` to match the report cuts | none | done |
+| 2 | Remove `checks.client_speaks_first` and the reflection warning | 1 | done |
+| 3 | Remove citation + not-official fields; move Method sentences into engine | 2 | done |
+| 4 | Engine-v2: version bump, CHANGELOG, accessors, parser test, relock | 3 | done |
+| 5 | Web: regenerate API types, sample, warning text | 3 | done |
+| 6 | Web: Method becomes Notes; Feedback stops showing warnings | 5 | done |
+| 7 | Remove the "close this tab" hint | none | done |
+| 8 | Delete button destructive | none | done |
+| 9 | `core-rules.md` + `AGENTS.md` pointer (onolys) | 4 | done |
+| 10 | `core-rules.md` + pointer in eval repo | 9 | done |
 | 11 | After merge: tag `engine-v2` | 4, 6, 7, 8, 9 | todo |
 | 12 | Deploy: purge old stored reports, prod deploy | 11 | todo |
 

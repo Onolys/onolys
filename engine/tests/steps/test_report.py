@@ -11,7 +11,6 @@ from jsonschema import Draft202012Validator
 from onolys_engine.protocol import load_protocol
 from onolys_engine.report.base import Tip, Warning
 from onolys_engine.report.config import load_report_config
-from onolys_engine.scoring.compare import METHOD_LIMIT
 from onolys_engine.scoring.provenance import RunInfo
 from onolys_engine.scoring.result import CodedSpan, MitiResult, ResultWarning
 from onolys_engine.steps.report import build_report_no_rating
@@ -130,12 +129,12 @@ def test_span_reaches_the_header():
     assert r.header.coded_span.start_ms == 60000 and r.header.coded_span.end_ms == 1260000
 
 
-def test_method_comes_from_report_yaml_and_is_not_an_official_coding():
+def test_method_comes_from_report_yaml():
     m = doc()["method"]
     assert m["statement"] == CFG.method.statement
-    assert m["not_official_miti_coding"] is True
-    assert m["limits"][:-1] == CFG.method.limits and m["limits"][-1] == METHOD_LIMIT
-    assert not CFG.tone.lint(m["limits"][-1])
+    assert set(m) == {"statement", "limits"}
+    assert "Compare this reading with your own judgment." in CFG.method.limits
+    assert m["limits"] == CFG.method.limits
 
 
 def test_extra_warnings_are_passed_through_and_deduped():

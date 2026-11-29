@@ -200,7 +200,6 @@ for (const scheme of ["light", "dark"]) {
       await phase("upload", "Keep this tab open until upload finishes");
       await upload.release();
       await expect(page.getByRole("status")).toContainText("Transcribing the recording.");
-      await phase("background", "You can close this tab — we'll keep working");
       await gate(page);
       await phase("waiting", "We'll wait here for your choice");
       expect(await csp.all()).toEqual([]);

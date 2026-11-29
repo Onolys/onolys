@@ -18,7 +18,7 @@ REPORT_YAML = EVALUATIONS_DIR / "miti" / "report.yaml"
 def _good(**over):
     base = {
         "headline": "h", "max_instances_shown": 3,
-        "method": {"statement": "s", "limits": ["l"], "citation": "c"},
+        "method": {"statement": "s", "limits": ["l"]},
         "sections": [{"id": "a", "label": "A", "items": ["x"]}],
         "tone": {"banned": {"phrases": ["nope"]}},
     }
@@ -30,7 +30,7 @@ def test_miti_layout_loads_from_the_evaluation():
     raw = yaml.safe_load(REPORT_YAML.read_text(encoding="utf-8"))
     assert cfg.headline == "Onolys's reading of the session"
     assert [s.id for s in cfg.sections] == [s["id"] for s in raw["sections"]]
-    assert cfg.max_instances_shown >= 1 and cfg.method.limits and cfg.method.citation
+    assert cfg.max_instances_shown >= 1 and cfg.method.limits
     assert all(isinstance(s.enabled, bool) for s in cfg.sections)
     assert cfg.layout()[0] == {
         "section": "globals", "title": "Global ratings",
@@ -51,7 +51,7 @@ def test_disabled_section_is_dropped_from_the_layout():
     (lambda d: d.update(max_instances_shown=0), "max_instances_shown"),
     (lambda d: d.update(max_instances_shown="3"), "max_instances_shown"),
     (lambda d: d.update(method={"statement": "s"}), "method"),
-    (lambda d: d.update(method={"statement": "s", "limits": "no", "citation": "c"}), "limits"),
+    (lambda d: d.update(method={"statement": "s", "limits": "no"}), "limits"),
     (lambda d: d.update(sections=[]), "sections"),
     (lambda d: d.update(sections=[{"id": "a"}]), "label"),
     (lambda d: d.update(sections=[{"id": "a", "label": "A"}, {"id": "a", "label": "B"}]), "duplicate"),

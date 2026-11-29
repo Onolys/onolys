@@ -782,22 +782,11 @@
           },
           "title": "Limits",
           "type": "array"
-        },
-        "not_official_miti_coding": {
-          "const": true,
-          "title": "Not Official Miti Coding",
-          "type": "boolean"
-        },
-        "citation": {
-          "title": "Citation",
-          "type": "string"
         }
       },
       "required": [
         "statement",
-        "limits",
-        "not_official_miti_coding",
-        "citation"
+        "limits"
       ],
       "title": "Method",
       "type": "object"

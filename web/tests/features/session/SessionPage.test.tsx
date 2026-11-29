@@ -226,14 +226,12 @@ describe("session page: status listener", () => {
     expect(status).toHaveTextContent("Waiting for your change goal");
   });
 
-  it("shows run sub-labels, the stay-or-leave copy and elapsed time, then links the report", async () => {
+  it("shows run sub-labels and elapsed time, then links the report", async () => {
     const sid = session({ doc: awaiting({ speaker_confirmed: true }) });
     await open(sid);
     await ready();
-    expect(screen.queryByText(/close this tab/)).not.toBeInTheDocument();
     emit(awaiting({ state: "running", step: "code", speaker_confirmed: true, rating_submitted: true }));
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Coding the session"));
-    expect(screen.getByText(/You can close this tab/)).toBeInTheDocument();
     expect(screen.getByText(/Elapsed \d+:\d\d/)).toBeInTheDocument();
     emit(awaiting({ state: "running", step: "tips", speaker_confirmed: true, rating_submitted: true }));
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Writing tips"));
@@ -968,9 +966,6 @@ describe("session page: processing screen", () => {
     const cases: [SessionStatusDoc["state"], RegExp][] = [
       ["created", /Keep this tab open until upload finishes/],
       ["uploading", /Keep this tab open until upload finishes/],
-      ["validating", /You can close this tab/],
-      ["transcribing", /You can close this tab/],
-      ["running", /You can close this tab/],
       ["awaiting_input", /We'll wait here for your choice/],
     ];
     for (const [state, re] of cases) {
@@ -978,10 +973,6 @@ describe("session page: processing screen", () => {
       expect(await screen.findByText(re)).toBeInTheDocument();
       expect(status).not.toHaveTextContent(re);
       expect(screen.getAllByText(re)).toHaveLength(1);
-    }
-    for (const state of ["report_ready", "failed"] as const) {
-      emit(sid, { state });
-      await waitFor(() => expect(screen.queryByText(/close this tab|Keep this tab open|wait here/)).not.toBeInTheDocument());
     }
   });
 

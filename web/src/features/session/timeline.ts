@@ -20,8 +20,6 @@ export interface Timeline {
   steps: TimelineStep[];
   /** One or more plain lines for the `aria-live` status text. */
   lines: string[];
-  /** Show the run-progress block (elapsed time, bar) once the run has started. */
-  showRunCopy: boolean;
   /** One-line leave/stay hint for the phase; null in terminal states. */
   hint: string | null;
   /** `awaiting_input` stopped by the daily cap: offer Start. */
@@ -60,7 +58,6 @@ function failedAt(code: string | null, transcriptReady: boolean): StepKey {
 }
 
 const HINT_UPLOAD = "Keep this tab open until upload finishes";
-const HINT_BACKGROUND = "You can close this tab — we'll keep working";
 const HINT_WAITING = "We'll wait here for your choice";
 
 /** The one-line leave/stay hint per phase; null for terminal states. */
@@ -70,10 +67,6 @@ function hintFor(state: TimelineInput["state"]): string | null {
     case "uploading":
     case "upload_incomplete":
       return HINT_UPLOAD;
-    case "validating":
-    case "transcribing":
-    case "running":
-      return HINT_BACKGROUND;
     case "awaiting_input":
       return HINT_WAITING;
     default:
@@ -203,5 +196,5 @@ export function deriveTimeline(doc: TimelineInput, opts: TimelineOptions = {}): 
     }
   }
 
-  return { steps, lines, showRunCopy: state === "running", hint: hintFor(state), capReached };
+  return { steps, lines, hint: hintFor(state), capReached };
 }

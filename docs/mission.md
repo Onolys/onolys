@@ -19,13 +19,13 @@ The whole session is coded unless the caller supplies a `coded_span` in millisec
 
 ## The report
 
-The report shows the codes, globals and summary scores with the evidence lines, then the tips. It states its method and limits. Nothing in it changes the recording or the transcript.
+The report shows the codes, globals and summary scores with the evidence lines, then the tips. Its Notes carry method and limits only, with no citation or not-official line. Nothing in it changes the recording or the transcript.
 
 ## Principles
 
 1. **Make codes traceable.** Every code and tip points to transcript lines the reader can inspect.
 2. **Never invent.** No made-up quotations, speakers or timestamps.
-3. **Preserve uncertainty.** Say when evidence is thin or the transcript is unreliable.
+3. **Preserve uncertainty.** Say when evidence is thin or the transcript is unreliable. Exception: the `reflection_before_client_speech` warning is dropped by owner decision (2026-11-29), and is the only warning removed on these grounds.
 4. **Keep human judgment central.** Codes and tips are a second reading to compare with, not a verdict.
 5. **Stay narrow.** MITI 4.2.1 coding only.
 
@@ -41,4 +41,4 @@ The report shows the codes, globals and summary scores with the evidence lines, 
 - Other protocols or other kinds of audit.
 - Checking a clinician's written notes against the session.
 - Scoring a clinician's own rating card. The rating card is stored but a run does not use it.
-- Any claim that Onolys is an official, certified or validated MITI coder. It applies the published MITI 4.2.1 manual (Moyers, Manuel and Ernst, 2014). It is not an official MITI product.
+- Any claim that Onolys is an official, certified or validated MITI coder. The not-official notice and the manual citation are carried by the landing page and terms, not the report.

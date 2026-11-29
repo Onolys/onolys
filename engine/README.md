@@ -22,6 +22,8 @@ evaluation folder. `output_schema()` returns its output contract; `protocol()` r
 manual metadata; `check_input(transcript, coded_span)` runs the pipeline's early checks
 without a model call. `run()` returns the output, artifacts and provenance.
 
+See [CHANGELOG](src/onolys_engine/CHANGELOG.md) for engine releases.
+
 ## Layout
 
 - `src/onolys_engine/engine.py`, `loader.py`, `runner.py`, `state.py`: load and run steps.

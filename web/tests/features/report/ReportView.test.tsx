@@ -38,7 +38,7 @@ describe("ReportView", () => {
       "Feedback: ideas to try",
       "Behaviour counts",
       "Coded transcript",
-      "Method & limits",
+      "Notes",
     ]);
     expect(screen.getByText("Example report from a made-up role-play conversation.")).toBeTruthy();
     expect(screen.queryByText(/Scorecard/i)).toBeNull();
@@ -152,14 +152,17 @@ describe("ReportView", () => {
     expect(scroll.mock.instances[0]).toBe(document.getElementById("utt-25"));
   });
 
-  it("hides Feedback when there are no tips, but shows a warning notice", () => {
-    const none = { ...drinkingSampleReport, tips: [], warnings: [] };
-    const { unmount } = view({ report: none });
+  it("hides Feedback when there are no tips and never shows warnings there", () => {
+    const none = { ...drinkingSampleReport, tips: [], warnings: [{ code: "tips_failed" }] };
+    view({ report: none });
     expect(screen.queryByRole("heading", { name: /Feedback/ })).toBeNull();
-    unmount();
-    view({ report: { ...none, warnings: [{ code: "tips_failed" }] } });
-    expect(screen.getByRole("heading", { name: /Feedback/ })).toBeTruthy();
-    expect(screen.getByText("We couldn't write tips this time.")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Notes" })).toBeTruthy();
+  });
+
+  it("shows no warning text inside Feedback", () => {
+    view({ report: { ...drinkingSampleReport, warnings: [{ code: "tips_failed" }, { code: "short_session" }] } });
+    const fb = document.getElementById("feedback")!;
+    expect(fb.textContent).not.toMatch(/couldn't write tips|shorter than 10 minutes/);
   });
 
   it("totals are round(sum of unrounded means), not the sum of rounded rows", () => {
@@ -235,12 +238,27 @@ describe("ReportView", () => {
     expect(retry).toHaveBeenCalled();
   });
 
-  it("renders method, limits, citation and the not-official note", () => {
+  it("renders Notes last with the engine statement, limits and the short_session warning once", () => {
     view();
-    expect(screen.getByText(/Onolys reads the transcript against the MITI 4.2.1/)).toBeTruthy();
-    expect(screen.getByText(/Tone of voice, pauses/)).toBeTruthy();
-    expect(screen.getByText(/Moyers, T. B./)).toBeTruthy();
-    expect(screen.getByText("Not official MITI coding and cannot be submitted as one.")).toBeTruthy();
+    const heads = screen.getAllByRole("heading", { level: 2 });
+    expect(heads.at(-1)!.textContent).toBe("Notes");
+    const items = within(document.getElementById("notes")!).getAllByRole("listitem").map((li) => li.textContent);
+    const m = drinkingSampleReport.method!;
+    expect(items).toEqual([
+      m.statement,
+      ...m.limits,
+      "This session is shorter than 10 minutes, so global ratings may be harder to judge.",
+    ]);
+    expect(screen.queryByText(/Method\s*&\s*limits/)).toBeNull();
+    expect(screen.queryByText(/citation|not official|not an official/i)).toBeNull();
+  });
+
+  it("dedupes warnings and shows unknown codes as one generic line", () => {
+    const r = { ...drinkingSampleReport, warnings: [{ code: "overlap" }, { code: "overlap" }, { code: "new_a" }, { code: "new_b" }] };
+    view({ report: r });
+    const items = within(document.getElementById("notes")!).getAllByRole("listitem").map((li) => li.textContent);
+    expect(items.filter((t) => t === "Some coded lines overlapped, so only one code was kept for them.")).toHaveLength(1);
+    expect(items.filter((t) => t === "Some parts of this report had a processing note.")).toHaveLength(1);
   });
 
   it("emits no inline style attribute", () => {
@@ -265,30 +283,5 @@ describe("ReportView follow-ups (C14, C15, warnings)", () => {
     const cell = within(row).getAllByRole("cell").at(-1)!;
     expect(cell.textContent).toBe("–");
     expect(within(cell).getByRole("img", { name: "no data" })).toBeTruthy();
-  });
-
-  it("explains per-run engine codes in plain language, once each", () => {
-    const codes = ["quote_not_found", "overlap", "insufficient_evidence", "capped", "reason_withheld_tone"];
-    const r = { ...drinkingSampleReport, warnings: [...codes, "quote_not_found", "reason_withheld_tone"].map((code) => ({ code, item_id: "gi" })) };
-    view({ report: r });
-    const notes = screen.getAllByRole("note");
-    expect(notes).toHaveLength(codes.length);
-    for (const n of notes) expect(n.textContent).not.toMatch(/_|processing note/);
-  });
-
-  it("shows an unknown warning code as a generic note instead of hiding it (once)", () => {
-    const r = { ...drinkingSampleReport, warnings: [{ code: "brand_new_code" }, { code: "another_new_code" }] };
-    view({ report: r });
-    const notes = screen.getAllByRole("note");
-    expect(notes).toHaveLength(1);
-    expect(notes[0]!.textContent).toBe("Some parts of this report had a processing note.");
-  });
-
-  it("shows each applicable sample warning once", async () => {
-    view();
-    expect(screen.getAllByRole("note").map((n) => n.textContent)).toEqual([
-      "This session is shorter than 10 minutes, so global ratings may be harder to judge.",
-      "The practitioner speaks first in this excerpt. Opening reflections have no earlier client speech here to refer to.",
-    ]);
   });
 });

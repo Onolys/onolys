@@ -54,7 +54,7 @@ describe("report page", () => {
       "Feedback: ideas to try",
       "Behaviour counts",
       "Coded transcript",
-      "Method & limits",
+      "Notes",
     ]);
     expect(screen.queryByRole("heading", { name: /Scorecard|disagrees|Your reasons/i })).toBeNull();
     expect(screen.queryByRole("tab")).toBeNull();
@@ -86,7 +86,7 @@ describe("report page", () => {
     expect(screen.getByRole("heading", { name: "At a glance" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: /Feedback/ })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Behaviour counts" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Method & limits" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Notes" })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /^Open utterance/ })).toBeNull();
     await userEvent.click(retry);
     expect(await screen.findByRole("button", { name: "Open coded transcript" })).toBeEnabled();

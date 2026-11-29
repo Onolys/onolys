@@ -1379,10 +1379,8 @@
       "Speaker labels and timestamps come from automatic transcription and can contain errors.",
       "A difference between two readings is a prompt to look at the session again, not a verdict on either one.",
       "Behaviour counts depend on where each utterance is split, so small differences are expected.",
-      "This is Onolys's reading of the session, not an official coding."
-    ],
-    "not_official_miti_coding": true,
-    "citation": "Moyers, T. B., Manuel, J. K., & Ernst, D. (2014). Motivational Interviewing Treatment Integrity Coding Manual 4.2.1."
+      "Compare this reading with your own judgment."
+    ]
   },
   "aggregates": {
     "globals_compared": 0,

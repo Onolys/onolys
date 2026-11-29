@@ -1,4 +1,4 @@
-/** The sections of a report document: At a glance, Feedback, Behaviour counts, coded transcript, Method. */
+/** The sections of a report document: At a glance, Feedback, Behaviour counts, coded transcript, Notes. */
 import type { ReactNode } from "react";
 import { Fragment } from "react";
 import type { components } from "../../api/schema";
@@ -155,8 +155,7 @@ export function Glance({ r, turns }: { r: Report; turns: readonly Turn[] | null 
 
 export function Feedback({ r, turns }: { r: Report; turns: readonly Turn[] | null }) {
   const tips = [...(r.tips ?? [])].sort((a, b) => a.rank - b.rank);
-  const notices = warningNotes(r.warnings);
-  if (tips.length === 0 && notices.length === 0) return null;
+  if (tips.length === 0) return null;
   const index = new Map((turns ?? []).map((t, i) => [t.id, i + 1]));
   return (
     <Section id="feedback" title="Feedback: ideas to try">
@@ -204,11 +203,6 @@ export function Feedback({ r, turns }: { r: Report; turns: readonly Turn[] | nul
           })}
         </ol>
       ) : null}
-      {notices.map((text) => (
-        <p key={text} className={NOTE} role="note">
-          {text}
-        </p>
-      ))}
     </Section>
   );
 }
@@ -313,20 +307,23 @@ export function TranscriptSection({
   );
 }
 
-export function Method({ r }: { r: Report }) {
+export function Notes({ r }: { r: Report }) {
   const m = r.method;
-  if (!m) return null;
+  const items = [
+    ...(m ? [m.statement, ...m.limits] : []),
+    ...(r.header.coded_span ? [`Coded span: ${spanText(r, null)}.`] : []),
+    ...warningNotes(r.warnings),
+  ];
+  if (items.length === 0) return null;
   return (
-    <Section id="method" title="Method & limits">
-      <p>Onolys reads the transcript against the MITI 4.2.1 manual. Compare this reading with your own judgment.</p>
-      {r.header.coded_span ? <p>Coded span: {spanText(r, null)}.</p> : null}
-      <p>Tone of voice, pauses and body language are unavailable. Automatic speaker labels and timestamps may be wrong; utterance splitting affects counts.</p>
-      {m.citation ? <p className="text-[0.8125rem] text-muted-foreground">{m.citation}</p> : null}
-      {m.not_official_miti_coding ? (
-        <p className={NOTE}>
-          Not official MITI coding and cannot be submitted as one.
-        </p>
-      ) : null}
+    <Section id="notes" title="Notes">
+      <ul className="m-0 grid list-disc gap-2 pl-5">
+        {items.map((text) => (
+          <li key={text} className={NOTE}>
+            {text}
+          </li>
+        ))}
+      </ul>
     </Section>
   );
 }

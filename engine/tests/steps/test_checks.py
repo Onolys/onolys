@@ -81,18 +81,6 @@ def test_min_turns_by_role():
         checks.min_turns(state_with(spec), role="other", n=2)
 
 
-def test_client_speaks_first_warns_once_for_the_opening_clinician_turns():
-    state = checks.client_speaks_first(state_with([("A", "a"), ("A", "b"), ("B", "c"), ("A", "d")]))
-    (w,) = state.warnings
-    assert (w.code, w.severity) == ("reflection_before_client_speech", "info")
-    assert "t0" in w.detail and "t1" in w.detail and "t3" not in w.detail
-
-
-def test_client_speaks_first_is_silent_otherwise():
-    assert checks.client_speaks_first(state_with([("B", "a"), ("A", "b")])).warnings == []
-    assert checks.client_speaks_first(state_with([])).warnings == []
-
-
 @pytest.mark.parametrize(("language", "warns"), [("en", False), ("en-US", False), ("de", True)])
 def test_language_warns_when_not_validated(language, warns):
     state = checks.language(state_with(language=language), validated=["en"])

@@ -283,16 +283,15 @@ export const drinkingSampleReport: Report = {
     statement:
       "Onolys reads the transcript against the MITI 4.2.1 coding manual and scores the four global ratings and the behaviour counts. Each code in the transcript shows the reason it was given.",
     limits: [
-      "Onolys reads the transcript only. Tone of voice, pauses and body language are not available to it.",
+      "Onolys reads the transcript only; tone of voice, pauses and body language are not available to it.",
       "Speaker labels and timestamps come from automatic transcription and can contain errors.",
+      "A difference between two readings is a prompt to look at the session again, not a verdict on either one.",
       "Behaviour counts depend on where each utterance is split, so small differences are expected.",
+      "Compare this reading with your own judgment.",
     ],
-    not_official_miti_coding: true,
-    citation:
-      "Moyers, T. B., Manuel, J. K., & Ernst, D. (2014). Motivational Interviewing Treatment Integrity Coding Manual 4.2.1.",
   },
   aggregates: { globals_compared: 0, avg_abs_global_difference: null, within_one_share: null, counts_flagged: null },
-  warnings: [{ code: "short_session" }, { code: "reflection_before_client_speech" }],
+  warnings: [{ code: "short_session" }],
   run_info: {
     evaluation: { engine: "miti", code_version: "mock" },
     miti: {

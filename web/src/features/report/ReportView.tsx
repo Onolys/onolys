@@ -1,6 +1,6 @@
 /**
  * Single-column report document: Header, At a glance, Feedback, Behaviour counts, coded
- * transcript section, Method. Shared by real and sample reports; presentational, no fetching.
+ * transcript section, Notes. Shared by real and sample reports; presentational, no fetching.
  * ReportView owns the coded-transcript dialog: it builds the rows once and mounts the provider, so
  * every utterance link (`useCodedDialog().open(n)`) and the "Open" button reach the same dialog.
  */
@@ -11,7 +11,7 @@ import { buildCodedRows } from "./codedRows";
 import type { TurnsState } from "./codedRows";
 import { H1, formatDate } from "@onolys/common";
 import { CodedTranscriptProvider } from "./CodedTranscriptDialog";
-import { Counts, Feedback, Glance, Method, TranscriptSection } from "./ReportSections";
+import { Counts, Feedback, Glance, Notes, TranscriptSection } from "./ReportSections";
 import { ReportIdDetails } from "./ReportIdDetails";
 import { spanText } from "./reportText";
 
@@ -97,7 +97,7 @@ export function ReportView({
           rows={rows}
           practitioner={practitioner}
         />
-        <Method r={r} />
+        <Notes r={r} />
         {footerSlot}
       </div>
     </CodedTranscriptProvider>
