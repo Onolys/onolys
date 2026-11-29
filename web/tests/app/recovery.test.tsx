@@ -8,12 +8,17 @@ import { ErrorBoundary } from "@/app/ErrorBoundary";
 import { ErrorRecovery } from "@onolys/common";
 import { RouteError } from "@/app/RouteError";
 import { routes } from "@/app/routes";
-import { mockEmitter, server } from "@/mocks/server";
-import { createMemoryStatusEmitter, setStatusListener } from "@/api/statusListener";
+import { enableStrictServer, server } from "tests/helpers/server";
+import type { components } from "@/api/schema";
+import { statusSource } from "tests/helpers/statusSource";
 import { renderApp } from "../helpers/renderApp";
 
 const USER = { email: "rater@clinic.org", verified: true };
-afterEach(() => { vi.restoreAllMocks(); setStatusListener(mockEmitter); });
+const UNAVAILABLE = {
+  status: 503, message: "Service unavailable", request_id: "req-503",
+  details: [{ code: "internal_error", message: "private server details" }],
+} satisfies components["schemas"]["ErrorResponse"];
+afterEach(() => { vi.restoreAllMocks(); });
 
 describe("page recovery", () => {
   it("offers reload and back, showing only a safe status and reference", () => {
@@ -75,7 +80,7 @@ describe("page recovery", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     server.use(http.get("*/v1/sessions", () => status === "network"
       ? HttpResponse.error()
-      : HttpResponse.json({ request_id: "req-503", details: [{ code: "internal_error", message: "private server details" }] }, { status })));
+      : HttpResponse.json(UNAVAILABLE, { status })));
     await renderApp("/sessions", { user: USER });
     expect(await screen.findByRole("heading", { name: "Something went wrong" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Reload page" })).toBeInTheDocument();
@@ -84,21 +89,24 @@ describe("page recovery", () => {
 
   it("recovers an initial session status failure when live updates and API are unavailable", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
-    setStatusListener(createMemoryStatusEmitter({ reportMissing: true }));
-    server.use(http.get("*/v1/sessions/:id", () => HttpResponse.json({}, { status: 503 })));
+    server.use(http.get("*/v1/sessions/s1", () => HttpResponse.json(UNAVAILABLE, { status: 503 })));
     await renderApp("/sessions/s1", { user: USER });
+    await screen.findByRole("heading", { name: "Session" });
+    act(() => { statusSource.remove("s1"); });
     expect(await screen.findByRole("heading", { name: "Something went wrong" }, { timeout: 4000 })).toBeInTheDocument();
     expect(screen.getByText("Error 503")).toBeInTheDocument();
   });
 
   it("keeps usable sessions on a failed background refresh", async () => {
-    let fail = false;
-    server.use(http.get("*/v1/sessions", () => fail
-      ? HttpResponse.json({}, { status: 503 })
-      : HttpResponse.json({ items: [{ id: "s1", title: "Saved session", status: "running", created_at: "2026-11-24T10:00:00Z", latest_report_version: null, error_code: null }] })));
+    const saved = {
+      items: [{ id: "s1", title: "Saved session", status: "running", created_at: "2026-11-24T10:00:00Z", latest_report_version: null, error_code: null }],
+    } satisfies components["schemas"]["SessionList"];
+    server.use(
+      http.get("*/v1/sessions", () => HttpResponse.json(saved), { once: true }),
+      http.get("*/v1/sessions", () => HttpResponse.json(UNAVAILABLE, { status: 503 })),
+    );
     const { queryClient } = await renderApp("/sessions", { user: USER });
     expect(await screen.findByRole("link", { name: "Saved session" })).toBeInTheDocument();
-    fail = true;
     await act(async () => { await queryClient.refetchQueries({ queryKey: ["sessions"] }); });
     expect(screen.getByRole("link", { name: "Saved session" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Reload page" })).toBeNull();
@@ -106,17 +114,26 @@ describe("page recovery", () => {
 
   it("recovers an essential report read without replacing report not-found behavior", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
-    server.use(http.get("*/v1/sessions/:id/reports/:version", () => HttpResponse.json({}, { status: 502 })));
+    const transcript = { turns: [] } satisfies components["schemas"]["TranscriptView"];
+    server.use(
+      http.get("*/v1/sessions/s1/reports/1", () => HttpResponse.json({ ...UNAVAILABLE, status: 502 }, { status: 502 })),
+      http.get("*/v1/sessions/s1/transcript", () => HttpResponse.json(transcript)),
+    );
     await renderApp("/sessions/s1/reports/1", { user: USER });
     expect(await screen.findByRole("heading", { name: "Something went wrong" })).toBeInTheDocument();
     expect(screen.getByText("Error 502")).toBeInTheDocument();
   });
 
   it("keeps a normal 400 query failure local", async () => {
-    server.use(http.get("*/v1/sessions", () => HttpResponse.json({ details: [{ code: "invalid_parameters", message: "bad input" }] }, { status: 400 })));
+    const failure = {
+      status: 400, message: "bad input", details: [{ code: "invalid_parameters", message: "bad input" }],
+    } satisfies components["schemas"]["ErrorResponse"];
+    server.use(http.get("*/v1/sessions", () => HttpResponse.json(failure, { status: 400 })));
     await renderApp("/sessions", { user: USER });
     expect(await screen.findByRole("button", { name: "Try again" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Sessions" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Reload page" })).toBeNull();
   });
 });
+
+enableStrictServer();

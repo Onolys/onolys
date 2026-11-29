@@ -1,8 +1,7 @@
 import { EMULATOR_URL, newTestEmail, TEST_PASSWORD, TEST_PROJECT_ID } from "@onolys/common/auth/testing";
 import { http, HttpResponse } from "msw";
 import { afterEach, describe, expect, it } from "vitest";
-import { uidFromToken } from "@/mocks/handlers";
-import { server } from "@/mocks/server";
+import { enableStrictServer, server } from "tests/helpers/server";
 import { createAuthService } from "@/app/createAuthService";
 
 const ENV = {
@@ -37,9 +36,18 @@ describe("createAuthService email routes", () => {
     await s.signUp(newTestEmail(), TEST_PASSWORD, "/sessions");
     expect(calls).toHaveLength(1);
     expect(calls[0].body).toEqual({ next: "/sessions" });
-    const uid = uidFromToken((calls[0].auth ?? "").replace(/^Bearer /, ""));
+    const sentToken = (calls[0].auth ?? "").replace(/^Bearer /, "");
+    const lookup = await fetch(`${EMULATOR_URL}/identitytoolkit.googleapis.com/v1/accounts:lookup?key=fake-api-key`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ idToken: sentToken }),
+    });
+    expect(lookup.ok).toBe(true);
+    const account: { users: { localId: string }[] } = await lookup.json();
+    const uid = account.users[0]?.localId;
     expect(uid).toBeTruthy();
-    expect(uidFromToken(((await s.getToken()) ?? ""))).toBe(uid);
+    // The real Auth service returns the same token accepted by the emulator for this user.
+    expect(await s.getToken()).toBe(sentToken);
   });
 
   it("the password-reset route gets the address and no token", async () => {
@@ -66,3 +74,5 @@ describe("createAuthService email routes", () => {
     await expect(s.sendVerificationEmail()).rejects.toMatchObject({ code: "email/unavailable" });
   });
 });
+
+enableStrictServer();

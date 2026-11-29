@@ -6,7 +6,8 @@ import { http, HttpResponse } from "msw";
 import { useState } from "react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { describe, expect, it, vi } from "vitest";
-import { server } from "@/mocks/server";
+import { enableStrictServer, server } from "tests/helpers/server";
+import { respond, usage } from "tests/helpers/api";
 import { makeQueryClient } from "@/app/queryClient";
 import { routes } from "@/app/routes";
 import { here, renderApp, signInTestUser, testService } from "../helpers/renderApp";
@@ -63,11 +64,9 @@ describe("token retry and sign-out", () => {
     const service = testService();
     const getToken = vi.spyOn(service, "getToken");
     await signInTestUser(service, USER);
-    let n = 0;
     server.use(
-      http.get(USAGE, () =>
-        ++n === 1 ? new HttpResponse(null, { status: 401 }) : HttpResponse.json({ eval: { day: { used: 0, cap: 20, resets_at: "x" } }, interview: { day: { used: 0, cap: 5, resets_at: "x" } } }),
-      ),
+      http.get(USAGE, () => new HttpResponse(null, { status: 401 }), { once: true }),
+      respond.usage(usage()),
     );
     const { router } = renderWithProbe(service, "/settings");
     expect(await screen.findByText("status 200")).toBeInTheDocument();
@@ -101,14 +100,19 @@ describe("token retry and sign-out", () => {
     let requests = 0;
     const initial = deferred();
     const retries = deferred();
-    server.use(http.get(USAGE, async () => {
-      const request = ++requests;
-      // Keep both requests in flight, including their refreshed retries, before expiring the session.
-      if (request === 2) initial.resolve();
-      if (request === 4) retries.resolve();
-      await (request <= 2 ? initial.promise : retries.promise);
+    // Each one-shot response holds its request until its partner is in flight.
+    const unauthorized = async (barrier: ReturnType<typeof deferred>, release = false) => {
+      requests++;
+      if (release) barrier.resolve();
+      await barrier.promise;
       return new HttpResponse(null, { status: 401 });
-    }));
+    };
+    server.use(
+      http.get(USAGE, () => unauthorized(initial), { once: true }),
+      http.get(USAGE, () => unauthorized(initial, true), { once: true }),
+      http.get(USAGE, () => unauthorized(retries), { once: true }),
+      http.get(USAGE, () => unauthorized(retries, true), { once: true }),
+    );
     const service = testService();
     const getToken = vi.spyOn(service, "getToken");
     await signInTestUser(service, USER);
@@ -138,3 +142,5 @@ describe("token retry and sign-out", () => {
     expect(await service.getToken()).toBeNull();
   });
 });
+
+enableStrictServer();
