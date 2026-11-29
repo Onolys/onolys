@@ -246,7 +246,7 @@ jobs:
 
   api-image:
     needs: changes
-    if: needs.changes.outputs.api == 'true' && github.event_name != 'pull_request'
+    if: needs.changes.outputs.api == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -254,14 +254,15 @@ jobs:
       - name: Image builds and answers /v1/healthz (SERVICE_MODE=combined)
         run: |
           docker build -f api/Dockerfile --build-arg GIT_SHA="$GITHUB_SHA" -t onolys-api:ci .
+          # ROUTES_FILE as on Cloud Run: the provider maps are read beside it (image: /app/config/<env>/).
           docker run -d --name onolys-api -p 8080:8080 -e ENV=local -e SERVICE_MODE=combined \
             -e APP_BASE_URL=http://localhost:5173 \
+            -e ROUTES_FILE=/app/config/staging/routes.yaml \
             onolys-api:ci
+          trap 'docker logs onolys-api; docker rm -f onolys-api' EXIT
           for _ in $(seq 1 30); do curl -sf localhost:8080/v1/healthz && break; sleep 1; done
           curl -sf localhost:8080/v1/healthz \
             | jq -e --arg sha "$GITHUB_SHA" '.service_mode == "combined" and .code_version == $sha'
-          docker logs onolys-api
-          docker rm -f onolys-api
       - name: Prod LLM validator runs in the image exactly as deploy-prod runs it
         run: bash scripts/ci/smoke_prod_llm_validator.sh onolys-api:ci
       - name: Image ships the engine and MITI without protocols

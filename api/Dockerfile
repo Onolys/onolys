@@ -1,7 +1,8 @@
 # syntax=docker/dockerfile:1
 # One image for api, worker and combined mode. Build from the REPO ROOT:
 #   docker build -f api/Dockerfile --build-arg GIT_SHA=$(git rev-parse HEAD) -t onolys-api .
-#   docker run --rm -p 8080:8080 -e ENV=local -e SERVICE_MODE=combined onolys-api
+#   docker run --rm -p 8080:8080 -e ENV=local -e SERVICE_MODE=combined \
+#     -e ROUTES_FILE=/app/config/staging/routes.yaml onolys-api
 # Cloud Run (infra/modules/environment/services.tf) sets PORT, SERVICE_MODE and the rest of the env.
 
 FROM python:3.12-slim-bookworm AS build

@@ -29,8 +29,6 @@ def validate(needs: dict, event: str, elapsed: float) -> list[str]:
         selected = flags.get(flag) == "true"
         if name == "web-e2e":
             selected = selected or flags.get("api") == "true"
-        if event == "pull_request" and name == "api-image":
-            selected = False
         result = needs.get(name, {}).get("result")
         if result != "success" and (selected or result != "skipped"):
             errors.append(f"{name}: {result} (selected={selected})")
