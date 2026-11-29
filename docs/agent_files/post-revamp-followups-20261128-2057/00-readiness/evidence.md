@@ -113,3 +113,21 @@ Date 2026-11-29.
 - `infra/tf.sh prod plan`: No changes. No apply needed (prod already converged; Task 3 same result).
 - `infra/tf.sh staging plan`: No changes.
 - `infra/tf.sh prod validate`: Success. `infra/tf.sh prod fmt -check -recursive`: only flags the git-ignored `prod/live.tfvars` and `staging/live.tfvars` (local override files, not committed config); all tracked files clean.
+
+
+## Task 6 — Post-apply cleanup sweep
+
+Date 2026-11-29. Scoped AC1-7 acceptance sweep by grep; no leftovers, no cleanup edits. `terraform test` not run locally (runs in CI `infra` job).
+
+- AC1 paths absent: `config/`, `infra/isolated-environment/`, root `firebase.json`/`.firebaserc`, `api/firebase.json`, `firestore-rules-test/` all `[ -e ]` false.
+- AC1 grep `git grep -nE "config/(prod|staging|models)|isolated-environment|firestore-rules-test|api/firebase\.json" -- . ':!docs'`: only image-path hits (excepted): `.github/workflows/ci.yml:261`, `api/Dockerfile:5,29-31`, `infra/README.md:72`, `scripts/ci/check_config.sh:14` (all `/app/config/...` or in-image `config/models.yaml`).
+- AC4 grep `git grep -nE "FIRESTORE_DATABASE|firestore_database|database_id" -- . ':!docs'`: only `google_firestore_database` declaration/refs (excepted): `infra/modules/environment/main.tf:10,143,207`, `voice.tf:43`, `infra/tests/environment.tftest.hcl:428,529`. No `FIRESTORE_DATABASE`, no `database_id`. No rollback-selection hits.
+- AC4 `firebase/firebase.json`: single `firestore` config block (rules + indexes); second `firestore` match is the emulator port. Staging has only `(default)` DB (Task 4).
+- AC2: validate success; fmt clean for tracked files (Task 5).
+- AC3: Task 4/5 plans: api env diff only `FIRESTORE_DATABASE` removal (applied).
+- AC5: both plans re-run "No changes" (Task 5).
+- AC6: `infra/scripts` tests: `test_create_test_user.py`, `test_identity_config.py`, `test_seed_secrets.py` (3); `infra/tests/` holds only `environment.tftest.hcl` (no `.tf` text-grep tests).
+- AC7 `git ls-files | grep -i moved` empty; `git grep -nE '^\s*(moved|removed) \{' -- infra` empty.
+- `git grep -nE 'retired_authorized_domains|app_staging_site_id' -- . ':!docs'`: empty.
+- `gh variable list -R Onolys/onolys | grep STAGING_VITE`: only `STAGING_VITE_CONTACT_EMAIL` (no `STAGING_VITE_FIREBASE_*`).
+- `web/.firebaserc` keeps `app-staging` -> `onolys-app-staging` (live deploy target).
