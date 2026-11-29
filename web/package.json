@@ -7,6 +7,10 @@
     "node": ">=22"
   },
   "scripts": {
+    "copy:theme-init": "node -e \"require('node:fs').copyFileSync(require.resolve('@onolys/common/theme-init.js'),'public/theme-init.js')\"",
+    "predev:local": "npm run copy:theme-init",
+    "predev:live": "npm run copy:theme-init",
+    "prebuild": "npm run copy:theme-init",
     "dev:local": "vite --mode stack",
     "dev:live": "vite --mode live",
     "build": "tsc --noEmit -p . && vite build",

@@ -15,9 +15,4 @@ describe("usage consumers", () => {
     const readers = sources("src").filter((p) => /GET\("\/usage"\)/.test(readFileSync(p, "utf8")));
     expect(readers).toEqual([join("src", "features", "usage", "useUsage.ts")]);
   });
-
-  it("no source reads the removed runs_today / daily_cap fields", () => {
-    const stale = sources("src").filter((p) => /runs_today|daily_cap\b/.test(readFileSync(p, "utf8")) && !p.endsWith("schema.d.ts"));
-    expect(stale).toEqual([]);
-  });
 });

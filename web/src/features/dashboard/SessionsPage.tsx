@@ -23,10 +23,9 @@ import { ratingEnabled } from "../../config";
 import { ErrorCard } from "../session/ErrorCard";
 import type { components } from "../../api/schema";
 import { chipFor, sessionsRefetchInterval } from "./chips";
-import { ROUTES, reportPath, sessionPath } from "../../constants";
+import { ROUTES, SESSIONS_PAGE_SIZE, reportPath, sessionPath } from "../../constants";
 
 type SessionListItem = components["schemas"]["SessionListItem"];
-const PAGE = 20;
 const date = formatDate;
 
 export function SessionsPage() {
@@ -41,7 +40,7 @@ export function SessionsPage() {
       sessionsRefetchInterval(q.state.data?.pages.flatMap((p) => p.items)),
     initialPageParam: undefined as string | undefined,
     queryFn: async ({ pageParam }) =>
-      unwrap(await client.GET("/sessions", { params: { query: { limit: PAGE, cursor: pageParam } } })),
+      unwrap(await client.GET("/sessions", { params: { query: { limit: SESSIONS_PAGE_SIZE, cursor: pageParam } } })),
     getNextPageParam: (last) => last.next_cursor ?? undefined,
   });
   const items = sessions.data?.pages.flatMap((p) => p.items) ?? [];
