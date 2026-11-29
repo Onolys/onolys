@@ -154,7 +154,7 @@ def test_no_text_logged(caplog):
     g = ids("global")[0]
     card = {"change_goal": secret, "notes": secret,
             "globals": {g: {"score": 2, "reason": secret, "example": {"text": secret}}}}
-    with caplog.at_level(logging.DEBUG, logger="miti"):
+    with caplog.at_level(logging.DEBUG, logger="onolys_engine"):
         validate_rating(card, True)
         validate_rating({"notes": secret * 1000, "globals": {g: {"score": 99}}}, False)
     assert caplog.records, "expected a validation log event"

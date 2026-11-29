@@ -11,9 +11,9 @@ from collections.abc import Callable, Mapping
 from pathlib import Path
 
 import yaml
-from onolys_engine import ConfigError, Engine, InputError, Transcript
+from onolys_engine import ConfigError, InputError, Transcript, fixture_transcript
 
-from onolys_api.constants import CONFIG_ROOT
+from onolys_api.constants import CONFIG_ROOT, MITI_EVALUATION
 from onolys_api.constants import STT_DEFAULT_RESOURCE as DEFAULT_RESOURCE
 from onolys_api.constants import STT_FILE_NAME as STT_FILE_NAME
 from onolys_api.constants import STT_FIXTURE_VERSION as FIXTURE_ADAPTER_VERSION
@@ -62,15 +62,14 @@ def _dialogue(hint: str) -> list[Word]:
     words = []
     position = 0
     # Begin with the clinician, retaining the established S1 clinician label in previews.
-    source = Engine.load("miti").folder / "fixtures" / "evaluation" / "transcript.json"
-    for turn in json.loads(source.read_text())["turns"][1:]:
-        for token in turn["text"].split():
+    for turn in fixture_transcript(MITI_EVALUATION).turns[1:]:
+        for token in turn.text.split():
             words.append(
                 Word(
                     text=token,
                     start_ms=position,
                     end_ms=position + 400,
-                    speaker="A" if hint == "one_speaker" else turn["speaker"],
+                    speaker="A" if hint == "one_speaker" else turn.speaker,
                 )
             )
             position += 400

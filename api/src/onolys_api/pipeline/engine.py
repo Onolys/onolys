@@ -17,6 +17,7 @@ from onolys_engine import (
     SessionTooLong,
     SttRun,
     Transcript,
+    fixture_client,
     make_client,
 )
 from pydantic import BaseModel, Field
@@ -97,9 +98,7 @@ class RealEvaluation:
         if ctx.metrics is None:
             ctx.metrics = MetricsCollector()
         if self._stub:
-            from onolys_api.pipeline.fixtures import fixture_client
-
-            llm = fixture_client(params.get("preset"), params.get("stub_hint", "ok"))
+            llm = fixture_client(MITI_EVALUATION, params.get("stub_hint", "ok"))
         else:
             llm = self._llm_factory(params.get("preset"))
         request = RunRequest(

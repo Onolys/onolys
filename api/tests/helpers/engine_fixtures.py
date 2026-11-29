@@ -4,10 +4,10 @@ and the one stub client (`FixtureClient`) answering the code, globals and tips c
 import json
 from typing import Any
 
-from onolys_engine import FixtureClient, Transcript
+from onolys_engine import FixtureClient, Transcript, fixture_reply
 
 from helpers.engine_data import FIXTURES
-from onolys_api.pipeline.fixtures import fixture_reply
+from onolys_api.constants import MITI_EVALUATION
 
 EVALUATION = FIXTURES / "evaluation"
 
@@ -45,11 +45,11 @@ def patch_engine(monkeypatch, failures=(), tips_failure=None):
         name = req.response_model.__name__
         if name == "CodeResponse":
             calls["code"] += 1
-            return pending.pop(0) if pending else fixture_reply(req)
+            return pending.pop(0) if pending else fixture_reply(req, MITI_EVALUATION)
         if name == "GlobalsResponse":
-            return fixture_reply(req)
+            return fixture_reply(req, MITI_EVALUATION)
         calls["tips"] += 1
-        return tips_failure if tips_failure is not None else fixture_reply(req)
+        return tips_failure if tips_failure is not None else fixture_reply(req, MITI_EVALUATION)
 
     monkeypatch.setattr(real, "_llm_from_preset", lambda preset: FixtureClient(replies=replies))
     return calls

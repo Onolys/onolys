@@ -11,8 +11,10 @@ from onolys_engine import (
     InputError,
     RunOptions,
     Transcript,
+    fixture_client,
 )
 
+from onolys_api.constants import MITI_EVALUATION
 from onolys_api.pipeline import engine as real
 from onolys_api.pipeline.engine import EvaluationOutput, RealEvaluation
 
@@ -41,7 +43,8 @@ def engine(monkeypatch):
     async def run(self, request, options=None):
         rec.calls.append((request, options))
         return EngineResult(
-            output={"schema_version": "1"}, artifacts={"code": {"x": 1}}, run_info={},
+            output={"schema_version": "1"}, artifacts={"code": {"x": 1}},
+            run_info={"engine": "miti", "usage": {}},
         )
 
     monkeypatch.setattr(Engine, "run", run)
@@ -158,7 +161,8 @@ async def test_engine_failure_propagates_unchanged_without_wrapper_retry(monkeyp
 async def test_validation_metadata_is_preserved_outside_report(monkeypatch):
     async def run(self, request, options=None):
         return EngineResult(
-            output={"schema_version": "1"}, run_info={"validation": {"attempts": 1}}
+            output={"schema_version": "1"},
+            run_info={"engine": "miti", "usage": {}, "validation": {"attempts": 1}},
         )
 
     monkeypatch.setattr(Engine, "run", run)
@@ -207,10 +211,11 @@ async def test_default_factory_honors_chosen_preset(engine, monkeypatch, tmp_pat
 async def test_modes_share_typed_engine_request_and_run_options(engine, adapters, monkeypatch):
     from onolys_api.config import Settings
     from onolys_api.pipeline.engine import RealEvaluation as PipelineEvaluation
-    from onolys_api.pipeline.fixtures import fixture_client
 
     if adapters == "real":
-        monkeypatch.setattr(real, "_llm_from_preset", fixture_client)
+        monkeypatch.setattr(
+            real, "_llm_from_preset", lambda preset: fixture_client(MITI_EVALUATION)
+        )
     caller = ctx()
     callback = lambda stage, status: None  # noqa: E731
     span = {"start_turn": 0, "end_turn": 2}

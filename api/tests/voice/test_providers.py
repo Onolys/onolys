@@ -37,7 +37,7 @@ from onolys_api.voice.providers import (
     validate_voice_config,
 )
 
-log = logging.getLogger("miti")
+log = logging.getLogger("onolys_engine")
 pytestmark = pytest.mark.unit
 
 REPO = pathlib.Path(__file__).resolve().parents[3]

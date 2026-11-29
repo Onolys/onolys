@@ -15,12 +15,12 @@ from .errors import (
     SessionTooLong,
     StepFailed,
 )
+from .fixtures import fixture_client, fixture_reply, fixture_transcript
 from .llm import (
     FixtureClient,
     LLMBadOutput,
     LLMClient,
     LLMConfig,
-    LLMRequest,
     MetricsCollector,
     make_client,
 )
@@ -61,7 +61,6 @@ __all__ = [
     "LLMClient",
     "LLMConfig",
     "LLMError",
-    "LLMRequest",
     "LLMRateLimited",
     "LLMTimeout",
     "LLMUnavailable",
@@ -83,6 +82,9 @@ __all__ = [
     "Tip",
     "Transcript",
     "TranscriptTurn",
+    "fixture_client",
+    "fixture_reply",
+    "fixture_transcript",
     "is_transient",
     "list_presets",
     "log_event",
