@@ -40,7 +40,6 @@ on:
       - web/**
       - engine/**
       - infra/**
-      - config/**
       - pyproject.toml
       - uv.lock
       - .dockerignore

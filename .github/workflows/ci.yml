@@ -46,11 +46,11 @@ jobs:
               - *ci_shared
               - *py_shared
               - 'engine/**'
-              - 'config/**'
+              - 'infra/models.yaml'
+              - 'infra/*/*.yaml'
             api: &api
               - *engine
               - 'api/**'
-              - 'config/**'
               - 'docs/contracts/public/**'
               - 'firebase/**'
             web:

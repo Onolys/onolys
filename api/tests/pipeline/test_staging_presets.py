@@ -1,9 +1,8 @@
 """Staging-only forced-failure presets: config only, no code hooks."""
 
-from pathlib import Path
-
 import pytest
 import yaml
+from helpers.config import CONFIG_ROOT
 from helpers.settings import settings_from_env
 from onolys_engine import ConfigError, list_presets
 
@@ -12,9 +11,8 @@ from onolys_api.pipeline.presets import PresetResolver, UnknownPreset
 
 pytestmark = pytest.mark.unit
 
-ROOT = Path(__file__).resolve().parents[3]
-STAGING = ROOT / "config/staging/routes.yaml"
-PROD = ROOT / "config/prod/routes.yaml"
+STAGING = CONFIG_ROOT / "staging/routes.yaml"
+PROD = CONFIG_ROOT / "prod/routes.yaml"
 BROKEN = ("test-broken-llm",)
 ALL = ("cheap", "mid", "strong")
 

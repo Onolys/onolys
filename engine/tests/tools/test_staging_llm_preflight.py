@@ -6,6 +6,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from helpers.config import CONFIG_ROOT
 
 ROOT = Path(__file__).resolve().parents[3]
 SCRIPT = ROOT / "scripts/ci/validate_staging_llm.py"
@@ -69,7 +70,7 @@ def test_preflight_uses_runtime_validation_and_emits_only_valid_values(
 )
 def test_production_preflight_uses_prod_routes_and_stdout(tmp_path, provider, model, effort, valid):
     result = subprocess.run(
-        [sys.executable, str(SCRIPT), '--environment', 'prod', '--config-root', str(ROOT / 'config'), '--stdout'],
+        [sys.executable, str(SCRIPT), '--environment', 'prod', '--config-root', str(CONFIG_ROOT), '--stdout'],
         env={**os.environ, 'LLM_PROVIDER': provider, 'LLM_MODEL': model, 'LLM_EFFORT': effort},
         capture_output=True, text=True,
     )

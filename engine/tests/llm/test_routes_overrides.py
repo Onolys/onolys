@@ -1,9 +1,8 @@
 """LLM_PROVIDER / LLM_MODEL / LLM_EFFORT overrides of the text routes."""
 
-from pathlib import Path
-
 import pytest
 import yaml
+from helpers.config import CONFIG_ROOT
 
 from onolys_engine.errors import ConfigError
 from onolys_engine.llm.models import load_models
@@ -11,8 +10,7 @@ from onolys_engine.llm.routes import load_registry, output_timeout_s, resolve_pr
 
 pytestmark = pytest.mark.unit
 
-ROOT = Path(__file__).resolve().parents[3]
-MODELS = ROOT / "config/models.yaml"
+MODELS = CONFIG_ROOT / "models.yaml"
 TEXT = ("cheap", "mid", "strong")
 MODEL_MAX = {
     f"{m.provider}/{t}": m.max_output_tokens for m in load_models(MODELS).values() for t in m.tiers

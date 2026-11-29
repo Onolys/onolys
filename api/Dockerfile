@@ -25,7 +25,9 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --system --uid 10001 --create-home onolys
 COPY --from=build /opt/venv /opt/venv
-COPY config /app/config
+COPY infra/models.yaml /app/config/models.yaml
+COPY infra/prod/*.yaml /app/config/prod/
+COPY infra/staging/*.yaml /app/config/staging/
 COPY api/docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 ARG GIT_SHA=dev
 ENV PATH=/opt/venv/bin:$PATH PYTHONUNBUFFERED=1 PORT=8080 GIT_SHA=${GIT_SHA} \

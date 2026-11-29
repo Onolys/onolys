@@ -1,10 +1,9 @@
 """The real app keeps each service's routes and startup responsibilities."""
 
-from pathlib import Path
-
 import httpx
 import pytest
 from fastapi.testclient import TestClient
+from helpers.config import CONFIG_ROOT
 from onolys_engine import ConfigError
 from starlette.websockets import WebSocketDisconnect
 
@@ -112,7 +111,7 @@ def test_deployed_runner_requires_preset_keys(mode, settings, blobs, db_factory,
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     settings = settings.model_copy(update={
         "service_mode": mode, "adapters": "real", "env": "staging",
-        "routes_file": str(Path(__file__).resolve().parents[2] / "config/staging/routes.yaml"),
+        "routes_file": str(CONFIG_ROOT / "staging/routes.yaml"),
     })
     if mode == "api":
         # The public API loads valid routes, without constructing worker providers.

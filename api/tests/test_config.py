@@ -3,6 +3,7 @@ from pathlib import Path
 
 import httpx
 import pytest
+from helpers.config import CONFIG_ROOT
 from helpers.settings import settings_from_env
 from onolys_engine import ConfigError
 
@@ -218,7 +219,7 @@ def test_staging_startup_without_resend_key(*, db_factory):
 
 
 def _api_real_settings():
-    cfg = Path(__file__).resolve().parents[2] / "config"
+    cfg = CONFIG_ROOT
     return Settings(
         env="test", service_mode="api", adapters="real", git_sha="x",
         routes_file=str(cfg / "staging" / "routes.yaml"),
@@ -228,7 +229,7 @@ def _api_real_settings():
 def test_api_mode_real_adapters_bad_llm_override_fails_startup(monkeypatch, blobs, *, db_factory):
     from onolys_api.app import create_app
 
-    monkeypatch.setenv("MODELS_FILE", str(Path(__file__).resolve().parents[2] / "config" / "models.yaml"))
+    monkeypatch.setenv("MODELS_FILE", str(CONFIG_ROOT / "models.yaml"))
     monkeypatch.setenv("LLM_PROVIDER", "anthropic")
     monkeypatch.setenv("LLM_MODEL", "nope")
     with pytest.raises(ConfigError):
@@ -238,7 +239,7 @@ def test_api_mode_real_adapters_bad_llm_override_fails_startup(monkeypatch, blob
 def test_api_mode_real_adapters_valid_or_unset_llm_override_starts_without_keys(monkeypatch, blobs, *, db_factory):
     from onolys_api.app import create_app
 
-    monkeypatch.setenv("MODELS_FILE", str(Path(__file__).resolve().parents[2] / "config" / "models.yaml"))
+    monkeypatch.setenv("MODELS_FILE", str(CONFIG_ROOT / "models.yaml"))
     for k in ("ANTHROPIC_API_KEY", "GEMINI_API_KEY"):
         monkeypatch.delenv(k, raising=False)
     monkeypatch.delenv("LLM_PROVIDER", raising=False)

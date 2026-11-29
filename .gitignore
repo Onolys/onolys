@@ -8,7 +8,7 @@ firestore-debug.log
 
 # mutmut
 api/mutants/
-api/config/
+api/infra/
 api/docs/
 api/engines/
 api/protocols/

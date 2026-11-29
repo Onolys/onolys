@@ -1,19 +1,17 @@
-from pathlib import Path
-
 import pytest
+from helpers.config import CONFIG_ROOT
 
 from onolys_engine.errors import ConfigError
 from onolys_engine.llm.models import load_models
 from onolys_engine.llm.routes import load_registry, resolve_preset
 
 pytestmark = pytest.mark.unit
-ROOT = Path(__file__).resolve().parents[3]
 
 
 @pytest.mark.parametrize("environment", ["staging", "prod"])
 def test_shipped_routes_and_non_test_presets_match_model_capabilities(environment):
-    registry = load_registry(ROOT / f"config/{environment}/routes.yaml", env={})
-    models = load_models(ROOT / "config/models.yaml")
+    registry = load_registry(CONFIG_ROOT / environment / "routes.yaml", env={})
+    models = load_models(CONFIG_ROOT / "models.yaml")
     known = {
         f"{model.provider}/{tier_id}": (model, tier)
         for model in models.values()

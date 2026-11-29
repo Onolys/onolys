@@ -59,7 +59,7 @@ def models_path(
     if path := env.get(MODELS_ENV):
         return Path(path)
     # Deployments select config/<environment>/routes.yaml. Capabilities live above it.
-    routes = Path(routes_file or env.get(ROUTES_ENV) or "config/staging/routes.yaml")
+    routes = Path(routes_file or env.get(ROUTES_ENV) or "infra/staging/routes.yaml")
     return routes.parent.parent / "models.yaml"
 
 

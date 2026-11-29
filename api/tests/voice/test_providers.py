@@ -9,6 +9,7 @@ from types import SimpleNamespace as NS
 
 import pytest
 import yaml
+from helpers.config import CONFIG_ROOT
 from helpers.logging import Capture
 from onolys_engine import ConfigError, InputError
 
@@ -70,7 +71,7 @@ def test_packaged_default_and_location_precedence(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize("env", ["staging", "prod"])
 def test_deployed_config_files_valid(env):
-    cfg = load_voice_config(REPO / "config" / env / "voice_providers.yaml")
+    cfg = load_voice_config(CONFIG_ROOT / env / "voice_providers.yaml")
     entry = cfg["providers"][cfg["default"]]
     assert entry["model"] == "gemini-3.8-live" and entry["voice"] == "Kore"
     assert entry["options"]["location"] == "us-central1"

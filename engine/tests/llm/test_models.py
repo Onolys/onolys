@@ -1,8 +1,8 @@
 from dataclasses import FrozenInstanceError
-from pathlib import Path
 
 import pytest
 import yaml
+from helpers.config import CONFIG_ROOT
 
 from onolys_engine.errors import ConfigError
 from onolys_engine.llm.models import load_models
@@ -114,7 +114,7 @@ def test_missing_or_invalid_yaml_is_config_error(tmp_path):
 
 
 def test_real_config_matches_model_picker_brief():
-    models = load_models(Path(__file__).resolve().parents[3] / "config" / "models.yaml")
+    models = load_models(CONFIG_ROOT / "models.yaml")
     assert set(models) == {"claude", "gemini", "openai"}
     claude = models["claude"]
     assert (claude.label, claude.provider, claude.api_key_env) == ("Claude", "anthropic", "ANTHROPIC_API_KEY")
@@ -136,7 +136,7 @@ def test_real_config_matches_model_picker_brief():
 
 
 def test_openai_catalog_supported_efforts_and_limits():
-    model = load_models(Path(__file__).resolve().parents[3] / "config/models.yaml")["openai"]
+    model = load_models(CONFIG_ROOT / "models.yaml")["openai"]
     assert (model.label, model.provider, model.api_key_env) == ("OpenAI", "openai", "OPENAI_API_KEY")
     assert (model.context_tokens, model.max_output_tokens) == (1050000, 128000)
     assert model.supports_temperature is False and model.caching_mode == "provider_implicit"
@@ -145,3 +145,10 @@ def test_openai_catalog_supported_efforts_and_limits():
         "gpt-6.1-terra": (("none", "low", "medium", "high", "xhigh", "max"), "medium"),
         "gpt-6-luna": (("none", "low", "medium", "high", "xhigh", "max"), "medium"),
     }
+
+
+def test_default_models_load_repository_catalog(monkeypatch):
+    monkeypatch.delenv("MODELS_FILE", raising=False)
+    monkeypatch.delenv("ROUTES_FILE", raising=False)
+    monkeypatch.chdir(CONFIG_ROOT.parent)
+    assert load_models()["openai"].provider == "openai"
