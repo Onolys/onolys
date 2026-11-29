@@ -42,6 +42,7 @@ test.describe("signup", () => {
 
     test("protected routes redirect to /verify-email (next preserved); login/signup redirect there too", async ({ page }) => {
       await signUp(page, "unv2@example.com");
+      await expect(page).toHaveURL(/verify-email/); // account created and signed in before navigating on
       await spa(page, "/sessions/new");
       await expect(page).toHaveURL(/verify-email\?next=%2Fsessions%2Fnew/);
       await spa(page, "/settings");
@@ -58,6 +59,7 @@ test.describe("signup", () => {
 
     test("verifying lands on the dashboard (next restored)", async ({ page }) => {
       await signUp(page, "unv4@example.com");
+      await expect(page).toHaveURL(/verify-email/); // account created and signed in before navigating on
       await spa(page, "/sessions/new");
       await expect(page).toHaveURL(/verify-email\?next=%2Fsessions%2Fnew/);
       // Consume the issued email action in another tab; the original keeps its own next.
