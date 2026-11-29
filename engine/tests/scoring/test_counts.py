@@ -4,7 +4,12 @@ import pytest
 from helpers.builders import inst
 
 from onolys_engine.protocol import load_protocol
-from onolys_engine.scoring.counts import apply_rules, count_instances, merge_codes
+from onolys_engine.scoring.counts import (
+    apply_protocol_rules,
+    apply_rules,
+    count_instances,
+    merge_codes,
+)
 from onolys_engine.scoring.formulas import compute_summaries
 
 pytestmark = pytest.mark.unit
@@ -195,3 +200,29 @@ def test_merge_codes_one_persuasion_slot_permission_wins():
     res = by_id(merge_codes([inst(1, "persuade", turn="t1"),
                              inst(2, "persuade_permission", turn="t2")]))
     assert res["i2"].counted and res["i1"].uncounted_reason == "superseded_by_persuade_permission"
+
+
+def test_merge_codes_keeps_two_codes_on_one_utterance():
+    """Gold turns can hold several codes with no real offsets: only the volley rules apply."""
+    res = by_id(merge_codes([inst(1, "gi", turn="t1"), inst(2, "affirm", turn="t1")]))
+    assert res["i1"].counted and res["i2"].counted
+
+
+def test_merge_codes_default_rules_come_from_the_miti_pipeline_protocol():
+    from onolys_engine.constants import EVALUATIONS_DIR, MITI_EVALUATION
+    from onolys_engine.loader import load_pipeline
+
+    name = load_pipeline(EVALUATIONS_DIR / MITI_EVALUATION).protocol
+    rules = load_protocol(name).data["rules"]
+    instances = [inst(1, "sr", turn="t1"), inst(2, "cr", turn="t2"), inst(3, "gi", turn="t3"),
+                 inst(4, "gi", turn="t4")]
+    volley_only = [r for r in rules if r.get("unit") == "volley"]
+    assert [i.model_dump() for i in merge_codes(instances)] == [
+        i.model_dump() for i in apply_rules(instances, volley_only)
+    ]
+
+
+def test_apply_protocol_rules_still_applies_one_code_per_utterance():
+    rules = load_protocol("miti-4.2.1").data["rules"]
+    res = by_id(apply_protocol_rules([inst(1, "gi", turn="t1"), inst(2, "affirm", turn="t1")], rules))
+    assert res["i2"].uncounted_reason == "second_code_on_utterance"

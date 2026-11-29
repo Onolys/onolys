@@ -11,8 +11,8 @@ from typing import Any
 import yaml
 
 from . import steps  # noqa: F401 - registers the step library
-from .combos import Combo, addon_path, load_combos, read_addon
-from .constants import COMBOS_DIR, NO_ADDON, PIPELINE_FILE
+from .combos import Combo, addon_path, load_combos
+from .constants import CODER_STEPS, COMBOS_DIR, NO_ADDON, PIPELINE_FILE
 from .errors import ConfigError
 from .runner import STEPS, Entry, Parallel, Repeat, StepCall
 
@@ -62,7 +62,7 @@ def _entries(raw_entries: list) -> list[Entry]:
     return out
 
 
-def _calls(entries: list[Entry]) -> list[StepCall]:
+def calls_of(entries: list[Entry]) -> list[StepCall]:
     """Every step call in run order, looking inside `parallel` and `repeat`."""
     out: list[StepCall] = []
     for entry in entries:
@@ -71,16 +71,16 @@ def _calls(entries: list[Entry]) -> list[StepCall]:
         elif isinstance(entry, Parallel):
             out.extend(entry.branches)
         else:
-            out.extend(_calls(entry.body))
+            out.extend(calls_of(entry.body))
     return out
 
 
 def _is_coder(name: str) -> bool:
-    return name in {"llm.code_batches", "llm.oneshot"} or name.startswith("code.")
+    return name in CODER_STEPS or name.startswith("code.")
 
 
 def _resolve_combo(entries: list[Entry], combos_dir: Path) -> ResolvedCombo | None:
-    calls = _calls(entries)
+    calls = calls_of(entries)
     coders = [c for c in calls if _is_coder(c.step.name)]
     if not coders:
         return None
@@ -117,7 +117,8 @@ def _resolve_combo(entries: list[Entry], combos_dir: Path) -> ResolvedCombo | No
         )
     if addon == NO_ADDON:
         return ResolvedCombo(match, "")
-    return ResolvedCombo(match, read_addon(addon, combos_dir), addon_path(addon, combos_dir))
+    path = addon_path(addon, combos_dir)
+    return ResolvedCombo(match, path.read_text(encoding="utf-8"), path)
 
 
 def load_pipeline(folder: Path, combos_dir: Path = COMBOS_DIR) -> Pipeline:

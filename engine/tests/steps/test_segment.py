@@ -230,7 +230,26 @@ def test_parts_split_en_dash_spaced_hyphen_and_etc(tmp_path):
 
 def test_parts_drop_empty_fragments_and_trim(tmp_path):
     state = parts_state(tmp_path, ["  Yes.   ;  ok  "])
-    assert [(p.start, p.end, p.text) for p in state.parts] == [(2, 6, "Yes."), (9, 10, ";"), (12, 14, "ok")]
+    assert [(p.start, p.end, p.text) for p in state.parts] == [(2, 10, "Yes.   ;"), (12, 14, "ok")]
+
+
+@pytest.mark.parametrize(("text", "expected"), [
+    ("oh! i see", ["oh!", "i see"]),
+    ("great! so what", ["great!", "so what"]),
+    ("really? yes", ["really?", "yes"]),
+    ('He said "stop!" then left', ['He said "stop!"', "then left"]),
+    ("fine (really?) ok", ["fine (really?)", "ok"]),
+])
+def test_parts_cut_after_bang_and_question_whatever_the_next_case(tmp_path, text, expected):
+    assert [p.text for p in parts_state(tmp_path, [text]).parts] == expected
+
+
+def test_parts_merge_punctuation_only_pieces_into_a_neighbour(tmp_path):
+    leading = parts_state(tmp_path, ["\u2014 well, yes. ok"]).parts
+    assert [p.text for p in leading] == ["\u2014 well, yes.", "ok"]
+    lone = parts_state(tmp_path, ["so ; ok"]).parts
+    assert [p.text for p in lone] == ["so ;", "ok"]
+    assert all(any(c.isalnum() for c in p.text) for p in leading + lone)
 
 
 def test_parts_tile_the_turn_modulo_whitespace_and_match_text(tmp_path):

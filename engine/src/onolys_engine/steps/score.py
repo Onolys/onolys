@@ -5,7 +5,7 @@ from typing import Any
 
 from onolys_engine.constants import CAPPED_CODE
 from onolys_engine.runner import step
-from onolys_engine.scoring.counts import count_instances, merge_codes
+from onolys_engine.scoring.counts import apply_protocol_rules, count_instances
 from onolys_engine.scoring.formulas import compute_summaries
 from onolys_engine.scoring.result import ResultWarning
 from onolys_engine.state import State
@@ -50,7 +50,9 @@ def cap(state: State) -> State:
 
 @step("rules.apply", reads={"instances"}, writes={"instances"})
 def rules(state: State) -> State:
-    state.instances = merge_codes(state.instances, state.ctx.protocol.data.get("rules", []))
+    state.instances = apply_protocol_rules(
+        state.instances, state.ctx.protocol.data.get("rules", [])
+    )
     return state
 
 

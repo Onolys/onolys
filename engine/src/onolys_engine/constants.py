@@ -9,13 +9,14 @@ COMBOS_DIR = PACKAGE_DIR / "combos"
 COMBOS_FILE = "combos.yaml"
 NO_ADDON = "none"
 SEGMENT_KINDS = ("volley", "parts")
+CODER_STEPS = ("llm.code_batches", "llm.oneshot")  # plus every `code.*` step
+VOLLEY_UNIT = "volley"  # a protocol rule `unit` that merges within one volley
 PIPELINE_FILE = "pipeline.yaml"
 PROTOCOL_FILE = "protocol.yaml"
 DEFINITIONS_DIR = "definitions"
 INSTRUCTIONS_DIR = "instructions"
 FEWSHOT_DIR = "fewshot"
 MITI_EVALUATION = "miti"
-MITI_PROTOCOL = "miti-4.2.1"
 
 RUN_FAILED_CODE = "run_failed"
 

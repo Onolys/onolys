@@ -166,3 +166,19 @@ def test_build_volleys_over_hand_built_turns():
     ]
     volleys = build_volleys(turns, segment_params("miti"))
     assert [[t.id for t in v.turns] for v in volleys] == [["t1", "t3"], ["t5"]]
+
+
+def test_segment_params_finds_volleys_step_inside_repeat(tmp_path, monkeypatch):
+    import yaml
+
+    from onolys_engine import SegmentParams, segment_params
+    from onolys_engine.constants import PIPELINE_FILE
+    from onolys_engine.steps import segment
+
+    folder = tmp_path / "nested"
+    folder.mkdir()
+    knobs = {"min_other_words": 2, "min_other_chars": 4, "break_on": []}
+    steps = [{"repeat": 1, "steps": [{"use": "segment.volleys", "with": knobs}]}]
+    (folder / PIPELINE_FILE).write_text(yaml.safe_dump({"steps": steps}), encoding="utf-8")
+    monkeypatch.setattr(segment, "EVALUATIONS_DIR", tmp_path)
+    assert segment_params("nested") == SegmentParams(2, 4, [])
