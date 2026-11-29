@@ -1,7 +1,6 @@
 """`/v1/interviews`: create (reserves one usage unit), get, end/discard."""
 
 from typing import Annotated
-from uuid import uuid4
 
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, ConfigDict, Field
@@ -10,13 +9,10 @@ from onolys_api.auth.deps import AuthUser, current_user
 from onolys_api.client_info import client_info
 from onolys_api.data.models import ClientInfo, InterviewDoc, InterviewState
 from onolys_api.errors import ApiError, ErrorResponse
-from onolys_api.jobs.interview_sweep import enqueue_sweep
-from onolys_api.jobs.interviews import abandon_open_interviews, settle_interview
 from onolys_api.routes.ids import ResourceId
 from onolys_api.routes.scenarios import ScenarioPublic
-from onolys_api.usage import limits as caps
-from onolys_api.usage.limits import release, start_interview
-from onolys_api.voice.scenarios import public_view
+from onolys_api.voice import interviews
+from onolys_api.voice.interviews import public_view
 
 ERRORS = {"default": {"model": ErrorResponse, "description": "Error"}}
 router = APIRouter(prefix="/interviews", tags=["interviews"], responses=ERRORS)
@@ -86,33 +82,12 @@ def create_interview(
     request: Request, body: CreateInterviewRequest, user: User
 ) -> InterviewResponse:
     state = request.app.state
-    repo, settings, uid = state.repo, state.settings, user.uid
-    scenario = state.scenarios.get(body.scenario_id)
-    if scenario is None:
-        raise ApiError.of(422, "invalid_parameters", "scenario_id: unknown scenario")
-    voice = body.voice or scenario["voice"]
-    if voice not in state.voices:
-        raise ApiError.of(422, "invalid_parameters", "voice: unknown voice")
-
-    now = state.clock()
-    abandon_open_interviews(repo, settings, uid, now)
-    iid = uuid4().hex
-    # one transaction: no open interview left, the cap holds, the unit is counted, the doc exists
-    reservation = start_interview(
-        repo, settings, uid, iid,
-        InterviewDoc(
-            uid=uid, scenario_id=body.scenario_id, voice=voice, created_at=now,
-            reservation_date=caps.utc_date(now), client=client_info(request, body.client),
-        ),
-    )  # fmt: skip
-    try:
-        # a failed enqueue gives the unit back and closes the doc (no unswept interview)
-        enqueue_sweep(getattr(state, "queue", None), settings, uid, iid)
-    except Exception:
-        repo.transition_interview(uid, iid, ("created", "live"), "abandoned")
-        release(repo, uid, reservation, refund=True)
-        raise
-    return _view(request, repo.get_interview(uid, iid))
+    doc = interviews.create_interview(
+        state.repo, state.settings, state.scenarios, state.voices,
+        getattr(state, "queue", None), user.uid, body.scenario_id, body.voice,
+        client_info(request, body.client), state.clock,
+    )
+    return _view(request, doc)
 
 
 @router.get(
@@ -121,18 +96,6 @@ def create_interview(
 )  # fmt: skip
 def get_interview(request: Request, id: ResourceId, user: User) -> InterviewResponse:
     return _view(request, request.app.state.repo.get_interview(user.uid, id))
-
-
-def _merge_client(request: Request, uid: str, iid: str, reported: ClientInfo | None) -> None:
-    """Add what the end call knows (recorder, engine) to the client info stored at create."""
-    repo = request.app.state.repo
-    new = client_info(request, reported)
-    old = repo.get_interview(uid, iid).client
-    # web build and browser are fixed at create; the end call adds the recorder and engine
-    merged = {k: getattr(old, k) or getattr(new, k) for k in ("web_version", "user_agent")}
-    merged |= {k: getattr(new, k) or getattr(old, k) for k in ("recorder_mime", "audio_engine")}
-    if merged != old.model_dump():
-        repo.update_interview(uid, iid, {"client": merged})
 
 
 @router.post(
@@ -147,8 +110,8 @@ def end_interview(
     request: Request, id: ResourceId, user: User, body: EndInterviewRequest | None = None
 ) -> InterviewResponse:
     state = request.app.state
-    state.repo.get_interview(user.uid, id)  # 404 for a foreign or missing id
-    to_state = "abandoned" if body is not None and body.discard else "ended"
-    _merge_client(request, user.uid, id, body.client if body is not None else None)
-    doc = settle_interview(state.repo, state.settings, user.uid, id, to_state, state.clock())
+    doc = interviews.end_interview(
+        state.repo, state.settings, user.uid, id, body is not None and body.discard,
+        client_info(request, body.client if body is not None else None), state.clock,
+    )
     return _view(request, doc)

@@ -12,7 +12,6 @@ from datetime import datetime
 from typing import Any, Literal
 
 from google.cloud import firestore
-from google.cloud.firestore_v1 import FieldFilter
 from onolys_engine import Transcript
 
 from onolys_api import constants as c
@@ -35,17 +34,14 @@ from onolys_api.data.models import (
     TranscriptDoc,
     UsageDoc,
     UserDoc,
-    interview_refundable,
 )
-from onolys_api.data.store import Db, in_transaction
+from onolys_api.data.store import Db
 from onolys_api.data.store import owned as _owned
-from onolys_api.data.store import uid_query as _uid_query
 from onolys_api.pipeline import reservations as pipeline_reservations
 from onolys_api.repo.base import (
     CancelOutcome,
     ChildWrite,
     InterviewLinkOutcome,
-    NotFoundError,
     Page,
     SessionPlan,
     StartOutcome,
@@ -62,8 +58,8 @@ from onolys_api.usage.limits import (
     Kind,
     LimitDefaults,
     ReserveUsageOutcome,
-    decide_reserve,
 )
+from onolys_api.voice import interviews as interview_lifecycle
 
 
 def make_firestore_client(settings: Settings) -> firestore.Client:
@@ -359,31 +355,9 @@ class FirestoreRepo:
     def create_interview_reserved(
         self, uid: str, iid: str, doc: InterviewDoc, defaults: LimitDefaults, max_active: int
     ) -> ReserveUsageOutcome | Literal["open_exists"]:
-        if doc.uid != uid:
-            raise ValueError("document uid does not match the caller")
-        date = doc.reservation_date
-        day_ref = self._client.document(paths.usage(uid, date))
-        user_ref = self._top(c.USERS_COLLECTION, uid)
-        iv_ref = self._top(c.INTERVIEWS_COLLECTION, iid)
-        open_q = _uid_query(
-            self._client.collection(paths.collection(c.INTERVIEWS_COLLECTION)),
-            uid,
-        ).where(filter=FieldFilter("state", "in", ["created", "live"]))
-
-        def txn_fn(txn):
-            if any(True for _ in open_q.get(transaction=txn)):
-                return "open_exists"
-            user = user_ref.get(transaction=txn).to_dict() or {}
-            day = day_ref.get(transaction=txn).to_dict() or {}
-            outcome = decide_reserve(user, day, "interview", defaults, max_active)
-            if outcome != "ok":
-                return outcome
-            field = c.KIND_FIELD["interview"]
-            txn.set(day_ref, {"uid": uid, "date": date, field: day.get(field, 0) + 1}, merge=True)
-            txn.create(iv_ref, doc.to_store())
-            return "ok"
-
-        return in_transaction(self._client, txn_fn)
+        return interview_lifecycle.create_interview_reserved(
+            self._db, uid, iid, doc, defaults, max_active
+        )
 
     def get_interview(self, uid: str, iid: str) -> InterviewDoc:
         return doc_data.get_interview(self._db, uid, iid)
@@ -396,37 +370,9 @@ class FirestoreRepo:
         to_state: InterviewState, fields: dict[str, Any] | None = None,
         refund_rule: tuple[datetime, float] | tuple[datetime, float, int] | None = None,
     ) -> InterviewDoc | None:  # fmt: skip
-        ref = self._top(c.INTERVIEWS_COLLECTION, iid)
-        _owned(ref, uid)
-
-        def txn_fn(txn) -> dict | None:
-            data = ref.get(transaction=txn).to_dict() or {}
-            if data.get("uid") != uid:
-                raise NotFoundError()
-            if data.get("state") not in from_states:
-                return None
-            data = {**data, **(fields or {}), "state": to_state}
-            if refund_rule is not None:
-                data["refunded"] = interview_refundable(data, *refund_rule[:2])
-                if data["refunded"] and len(refund_rule) > 2:
-                    day_ref = self._client.document(paths.usage(uid, data["reservation_date"]))
-                    given = (day_ref.get(transaction=txn).to_dict() or {}).get(
-                        "interview_refunds", 0
-                    )
-                    if given >= refund_rule[2]:
-                        data["refunded"] = False
-                    else:
-                        txn.set(
-                            day_ref,
-                            {"uid": uid, "date": data["reservation_date"],
-                             "interview_refunds": given + 1},
-                            merge=True,
-                        )  # fmt: skip
-            txn.set(ref, data)
-            return data
-
-        data = in_transaction(self._client, txn_fn)
-        return None if data is None else InterviewDoc.model_validate({**data, "id": iid})
+        return interview_lifecycle.transition_interview(
+            self._db, uid, iid, from_states, to_state, fields, refund_rule
+        )
 
     def update_interview(self, uid: str, iid: str, fields: dict[str, Any]) -> None:
         return doc_data.update_interview(self._db, uid, iid, fields)
@@ -434,19 +380,7 @@ class FirestoreRepo:
     def update_interview_if_conn(
         self, uid: str, iid: str, conn_id: str, fields: dict[str, Any]
     ) -> bool:
-        ref = self._top(c.INTERVIEWS_COLLECTION, iid)
-        _owned(ref, uid)
-
-        def txn_fn(txn) -> bool:
-            data = ref.get(transaction=txn).to_dict() or {}
-            if data.get("uid") != uid:
-                raise NotFoundError()
-            if data.get("conn_id") != conn_id:
-                return False
-            txn.set(ref, fields, merge=True)
-            return True
-
-        return in_transaction(self._client, txn_fn)
+        return interview_lifecycle.update_interview_if_conn(self._db, uid, iid, conn_id, fields)
 
     def get_idempotency(self, uid: str, key: str) -> IdempotencyDoc | None:
         return doc_data.get_idempotency(self._db, uid, key)

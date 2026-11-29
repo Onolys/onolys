@@ -4,13 +4,13 @@ from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
-from test_interviews import SCENARIO, SpyRepo, alice_headers
 
 from onolys_api.app import create_app
 from onolys_api.config import Settings
-from onolys_api.jobs.interview_sweep import enqueue_sweep, hard_ceiling_s, sweep_delay_s
 from onolys_api.storage.local import LocalBlobStore
 from onolys_api.tasks.queue import InProcessQueue
+from onolys_api.voice.interviews import enqueue_sweep, hard_ceiling_s, sweep_delay_s
+from voice.test_interviews import SCENARIO, SpyRepo, alice_headers
 
 pytestmark = pytest.mark.unit
 NOW = datetime(2026, 11, 21, 12, 0, tzinfo=UTC)

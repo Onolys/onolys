@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field
 
 from onolys_api.auth.deps import AuthUser, current_user
 from onolys_api.errors import ErrorResponse
-from onolys_api.voice.scenarios import public_view
+from onolys_api.voice.interviews import public_view
 
 ERRORS = {"default": {"model": ErrorResponse, "description": "Error"}}
 router = APIRouter(prefix="/scenarios", tags=["interviews"], responses=ERRORS)

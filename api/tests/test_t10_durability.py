@@ -12,10 +12,10 @@ import httpx
 import pytest
 from helpers.audio import StubTools, alice_headers, tiny_wav
 from helpers.auth import emulator_token
+from helpers.voice import serve
 from log_helpers import render
-from test_voice_relay import Env as VoiceEnv
-from test_voice_relay import connect, expect_close
-from voice_helpers import serve
+from voice.test_relay import Env as VoiceEnv
+from voice.test_relay import connect, expect_close
 
 from onolys_api.app import create_app
 from onolys_api.audio.ffmpeg import ProbeResult

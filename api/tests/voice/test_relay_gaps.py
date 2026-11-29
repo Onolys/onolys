@@ -1,18 +1,18 @@
-"""Voice relay edge paths not covered by test_voice_relay.py: verifier trouble, races between the
+"""Voice relay edge paths not covered by test_relay.py: verifier trouble, races between the
 ownership check and serve, upstream stream end/reopen failure, junk client frames, poll failure."""
 
 import asyncio
 import logging
 
 import pytest
+from helpers.voice import serve
 from log_helpers import render
-from test_voice_relay import TONE, Env, SeqVoice, connect, expect_close, ready
-from voice_helpers import serve
 
 import onolys_api.voice.relay as relay
 from onolys_api.repo.base import NotFoundError
 from onolys_api.voice import AudioOut, Interrupted, TurnComplete
 from onolys_api.voice.providers import FixtureVoice
+from voice.test_relay import TONE, Env, SeqVoice, connect, expect_close, ready
 
 pytestmark = pytest.mark.unit
 NOT_LIVE = {"type": "error", "code": "interview_not_live"}

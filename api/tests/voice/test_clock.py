@@ -4,7 +4,7 @@ import time
 from datetime import UTC
 
 import pytest
-from voice_helpers import ManualClock
+from helpers.voice import ManualClock
 
 from onolys_api.voice.clock import ConnectedTimer, SystemClock
 

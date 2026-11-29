@@ -21,7 +21,6 @@ from starlette.websockets import WebSocketDisconnect, WebSocketState
 from onolys_api import logs
 from onolys_api.data.models import InterviewDoc
 from onolys_api.errors import ApiError
-from onolys_api.jobs.interviews import settle_interview
 from onolys_api.repo.base import NotFoundError
 from onolys_api.voice import (
     AudioOut,
@@ -34,6 +33,7 @@ from onolys_api.voice import (
     VoiceSession,
 )
 from onolys_api.voice.clock import Clock, ConnectedTimer
+from onolys_api.voice.interviews import settle_interview
 from onolys_api.voice.providers import build_system_prompt, load_voice_config, select_voice
 
 router = APIRouter()

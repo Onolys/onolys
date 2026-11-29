@@ -12,8 +12,9 @@ from log_helpers import render
 from onolys_engine import ConfigError
 
 from onolys_api.app import create_app
+from onolys_api.constants import SCENARIO_PUBLIC_FIELDS
+from onolys_api.voice.interviews import load_scenarios, scenarios_dir
 from onolys_api.voice.providers import build_system_prompt
-from onolys_api.voice.scenarios import PUBLIC_FIELDS, load_scenarios, scenarios_dir
 
 pytestmark = pytest.mark.unit
 
@@ -61,7 +62,7 @@ def test_invalid_scenario_fails_load(tmp_path, mutate):
 
 def test_invalid_scenario_fails_app_start(tmp_path, settings, monkeypatch):
     bad = _dir_with(tmp_path, lambda sc: sc.pop("opening_line"))
-    monkeypatch.setattr("onolys_api.voice.scenarios.scenarios_dir", lambda: bad)
+    monkeypatch.setattr("onolys_api.voice.interviews.scenarios_dir", lambda: bad)
     with pytest.raises(ConfigError):
         create_app(settings)
 
@@ -77,7 +78,7 @@ async def test_get_scenarios_public_keys_only(client, sample):
     r = await client.get("/v1/scenarios", headers=auth_headers())
     assert r.status_code == 200
     items = r.json()["scenarios"]
-    assert items and all(set(i) == set(PUBLIC_FIELDS) for i in items)
+    assert items and all(set(i) == set(SCENARIO_PUBLIC_FIELDS) for i in items)
 
     def keys(o):
         if isinstance(o, dict):

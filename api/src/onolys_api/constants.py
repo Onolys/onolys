@@ -333,3 +333,9 @@ RATING_MAX_ISSUE_SEGMENT = 64  # bound echoed unknown keys; never card text
 # Voice provider configuration resources.
 VOICE_FILE_NAME = "voice_providers.yaml"
 VOICE_DEFAULT_RESOURCE = "voice_providers.default.yaml"
+
+# Practice interview settlement and delayed sweep margin.
+INTERVIEW_OPEN_STATES = ("created", "live")
+INTERVIEW_SWEEP_GRACE_S = 60
+SCENARIO_SCHEMA_NAME = "scenario.schema.json"
+SCENARIO_PUBLIC_FIELDS = ("id", "title", "difficulty", "summary", "language", "voice")

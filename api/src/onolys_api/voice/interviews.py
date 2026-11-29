@@ -1,0 +1,295 @@
+"""Practice interview creation, settlement, sweeps and atomic connection ownership."""
+
+import json
+from collections.abc import Callable, Mapping, Sequence
+from datetime import datetime
+from pathlib import Path
+from typing import Any, Literal
+from uuid import uuid4
+
+from google.cloud.firestore_v1 import FieldFilter
+from jsonschema import Draft202012Validator
+from onolys_engine import ConfigError
+
+from onolys_api import constants as c
+from onolys_api import logs
+from onolys_api.config import Settings
+from onolys_api.data import paths
+from onolys_api.data.models import ClientInfo, InterviewDoc, InterviewState, interview_refundable
+from onolys_api.data.store import Db, in_transaction, owned, uid_query
+from onolys_api.errors import ApiError
+from onolys_api.repo.base import NotFoundError, Repo
+from onolys_api.tasks.handlers import Handler
+from onolys_api.tasks.queue import TaskPayload, TaskQueue
+from onolys_api.tasks.runner import TaskContext
+from onolys_api.usage.limits import (
+    LimitDefaults,
+    Reservation,
+    ReserveUsageOutcome,
+    decide_reserve,
+    release,
+    start_interview,
+    utc_date,
+)
+from onolys_api.voice.providers import allowed_voices
+
+
+def settle_interview(
+    repo: Repo,
+    settings: Settings,
+    uid: str,
+    iid: str,
+    to_state: Literal["ended", "abandoned"],
+    now: datetime,
+) -> InterviewDoc:
+    """Move an open interview to `to_state` and settle its usage unit exactly once.
+    Returns the interview as it now is (unchanged when it was already settled)."""
+    doc = repo.transition_interview(
+        uid, iid, c.INTERVIEW_OPEN_STATES, to_state, {"ended_at": now},
+        refund_rule=(now, float(settings.ai_abandon_count_seconds), settings.ai_refunds_per_day),
+    )  # fmt: skip
+    if doc is None:
+        return repo.get_interview(uid, iid)
+    release(repo, uid, Reservation("interview", doc.reservation_date), doc.refunded)
+    return doc
+
+
+def abandon_open_interviews(repo: Repo, settings: Settings, uid: str, now: datetime) -> None:
+    """Lazily abandon every unfinished interview of `uid` (same refund rule)."""
+    for doc in repo.list_open_interviews(uid):
+        settle_interview(repo, settings, uid, doc.id, "abandoned", now)
+
+
+def sweep_delay_s(settings: Settings) -> int:
+    return settings.ai_max_seconds + settings.ai_reconnect_seconds + c.INTERVIEW_SWEEP_GRACE_S
+
+
+def hard_ceiling_s(settings: Settings) -> int:
+    return 2 * (settings.ai_max_seconds + settings.ai_reconnect_seconds)
+
+
+def recheck_delay_s(settings: Settings) -> int:
+    return settings.ai_reconnect_seconds + c.INTERVIEW_SWEEP_GRACE_S
+
+
+def interview_is_alive(doc: InterviewDoc, settings: Settings, now: datetime) -> bool:
+    """Is a still-open interview legitimately in progress (so the sweep must not abandon it)?"""
+    start = doc.live_at if doc.state == "live" and doc.live_at is not None else doc.created_at
+    if (now - start).total_seconds() >= hard_ceiling_s(settings):
+        return False
+    if doc.state == "created":
+        return True
+    ref = doc.disconnected_at if doc.disconnected_at is not None else doc.seen_at
+    if ref is None:
+        return False
+    return (now - ref).total_seconds() <= settings.ai_reconnect_seconds + c.INTERVIEW_SWEEP_GRACE_S
+
+
+def enqueue_sweep(queue: TaskQueue | None, settings: Settings, uid: str, iid: str) -> None:
+    """Schedule the sweep for interview `iid`. No queue configured (local api-only): skipped with
+    a warning, lazy abandon at the next create still covers it. Enqueue errors propagate."""
+    if queue is None:
+        logs.emit("interview_sweep_unscheduled", session_id=iid)
+        return
+    queue.enqueue(TaskPayload(kind="interview-sweep", uid=uid, sid=iid), sweep_delay_s(settings))
+
+
+def make_interview_sweep_handler(settings: Settings, clock: Callable[[], datetime]) -> Handler:
+    def handle(ctx: TaskContext) -> None:
+        # NotFoundError (interview/user gone) is answered 2xx "gone" by the runner
+        now = clock()
+        doc = ctx.repo.get_interview(ctx.uid, ctx.sid)
+        if doc.state in c.INTERVIEW_OPEN_STATES and interview_is_alive(doc, settings, now):
+            n = (ctx.payload.n or 0) + 1
+            ctx.queue.enqueue(
+                TaskPayload(kind="interview-sweep", uid=ctx.uid, sid=ctx.sid, n=n),
+                recheck_delay_s(settings),
+            )
+            logs.emit("interview_sweep_recheck", session_id=ctx.sid, n=n)
+            return
+        # a live interview that lost its client has real recorded time: end it (linkable), as the
+        # relay does for the same case; never-live / stale-checkpoint ones are abandoned
+        went_live = doc.state == "live" and doc.disconnected_at is not None
+        to_state = "ended" if went_live else "abandoned"
+        settle_interview(ctx.repo, settings, ctx.uid, ctx.sid, to_state, now)
+
+    return handle
+
+
+def create_interview(
+    repo: Repo, settings: Settings, scenarios: Mapping[str, dict], voices: Sequence[str],
+    queue: TaskQueue | None, uid: str, scenario_id: str, voice: str | None,
+    client: ClientInfo, clock: Callable[[], datetime],
+) -> InterviewDoc:
+    """Validate the selection and atomically reserve a practice trial, with a delayed sweep."""
+    scenario = scenarios.get(scenario_id)
+    if scenario is None:
+        raise ApiError.of(422, "invalid_parameters", "scenario_id: unknown scenario")
+    voice = voice or scenario["voice"]
+    if voice not in voices:
+        raise ApiError.of(422, "invalid_parameters", "voice: unknown voice")
+    now = clock()
+    abandon_open_interviews(repo, settings, uid, now)
+    iid = uuid4().hex
+    reservation = start_interview(
+        repo, settings, uid, iid,
+        InterviewDoc(
+            uid=uid, scenario_id=scenario_id, voice=voice, created_at=now,
+            reservation_date=utc_date(now), client=client,
+        ),
+    )
+    try:
+        enqueue_sweep(queue, settings, uid, iid)
+    except Exception:
+        repo.transition_interview(uid, iid, ("created", "live"), "abandoned")
+        release(repo, uid, reservation, refund=True)
+        raise
+    return repo.get_interview(uid, iid)
+
+
+def end_interview(
+    repo: Repo, settings: Settings, uid: str, iid: str, discard: bool,
+    client: ClientInfo, clock: Callable[[], datetime],
+) -> InterviewDoc:
+    """Keep create-time provenance, add recorder details and settle an owned trial once."""
+    old = repo.get_interview(uid, iid).client  # foreign and missing ids both return 404
+    merged = {k: getattr(old, k) or getattr(client, k) for k in ("web_version", "user_agent")}
+    merged |= {k: getattr(client, k) or getattr(old, k) for k in ("recorder_mime", "audio_engine")}
+    if merged != old.model_dump():
+        repo.update_interview(uid, iid, {"client": merged})
+    return settle_interview(repo, settings, uid, iid, "abandoned" if discard else "ended", clock())
+
+
+def create_interview_reserved(
+    db: Db, uid: str, iid: str, doc: InterviewDoc, defaults: LimitDefaults, max_active: int
+) -> ReserveUsageOutcome | Literal["open_exists"]:
+    if doc.uid != uid:
+        raise ValueError("document uid does not match the caller")
+    date = doc.reservation_date
+    day_ref = db.client.document(paths.usage(uid, date))
+    user_ref = db.client.document(paths.document(c.USERS_COLLECTION, uid))
+    iv_ref = db.client.document(paths.document(c.INTERVIEWS_COLLECTION, iid))
+    open_q = uid_query(
+        db.client.collection(paths.collection(c.INTERVIEWS_COLLECTION)),
+        uid,
+    ).where(filter=FieldFilter("state", "in", ["created", "live"]))
+
+    def txn_fn(txn):
+        if any(True for _ in open_q.get(transaction=txn)):
+            return "open_exists"
+        user = user_ref.get(transaction=txn).to_dict() or {}
+        day = day_ref.get(transaction=txn).to_dict() or {}
+        outcome = decide_reserve(user, day, "interview", defaults, max_active)
+        if outcome != "ok":
+            return outcome
+        field = c.KIND_FIELD["interview"]
+        txn.set(day_ref, {"uid": uid, "date": date, field: day.get(field, 0) + 1}, merge=True)
+        txn.create(iv_ref, doc.to_store())
+        return "ok"
+
+    return in_transaction(db, txn_fn)
+
+
+def transition_interview(
+    db: Db, uid: str, iid: str, from_states: tuple[InterviewState, ...],
+    to_state: InterviewState, fields: dict[str, Any] | None = None,
+    refund_rule: tuple[datetime, float] | tuple[datetime, float, int] | None = None,
+) -> InterviewDoc | None:  # fmt: skip
+    ref = db.client.document(paths.document(c.INTERVIEWS_COLLECTION, iid))
+    owned(ref, uid)
+
+    def txn_fn(txn) -> dict | None:
+        data = ref.get(transaction=txn).to_dict() or {}
+        if data.get("uid") != uid:
+            raise NotFoundError()
+        if data.get("state") not in from_states:
+            return None
+        data = {**data, **(fields or {}), "state": to_state}
+        if refund_rule is not None:
+            data["refunded"] = interview_refundable(data, *refund_rule[:2])
+            if data["refunded"] and len(refund_rule) > 2:
+                day_ref = db.client.document(paths.usage(uid, data["reservation_date"]))
+                given = (day_ref.get(transaction=txn).to_dict() or {}).get(
+                    "interview_refunds", 0
+                )
+                if given >= refund_rule[2]:
+                    data["refunded"] = False
+                else:
+                    txn.set(
+                        day_ref,
+                        {"uid": uid, "date": data["reservation_date"],
+                         "interview_refunds": given + 1},
+                        merge=True,
+                    )  # fmt: skip
+        txn.set(ref, data)
+        return data
+
+    data = in_transaction(db, txn_fn)
+    return None if data is None else InterviewDoc.model_validate({**data, "id": iid})
+
+
+def update_interview_if_conn(
+    db: Db, uid: str, iid: str, conn_id: str, fields: dict[str, Any]
+) -> bool:
+    ref = db.client.document(paths.document(c.INTERVIEWS_COLLECTION, iid))
+    owned(ref, uid)
+
+    def txn_fn(txn) -> bool:
+        data = ref.get(transaction=txn).to_dict() or {}
+        if data.get("uid") != uid:
+            raise NotFoundError()
+        if data.get("conn_id") != conn_id:
+            return False
+        txn.set(ref, fields, merge=True)
+        return True
+
+    return in_transaction(db, txn_fn)
+
+
+def scenarios_dir() -> Path:
+    return Path(__file__).parent / "data" / "scenarios"
+
+
+def load_scenarios(
+    directory: Path | None = None, voices: list[str] | None = None
+) -> dict[str, dict]:
+    """All scenarios by id. Raises `ConfigError` (path + JSON pointer only, no content)."""
+    d = directory or scenarios_dir()
+    try:
+        validator = Draft202012Validator(
+            json.loads((d / c.SCENARIO_SCHEMA_NAME).read_text("utf-8"))
+        )
+    except (OSError, ValueError) as e:
+        raise ConfigError(f"scenario schema unreadable in {d}") from e
+    allowed = set(voices if voices is not None else allowed_voices())
+    out: dict[str, dict] = {}
+    for path in sorted(d.glob("*.json")):
+        if path.name == c.SCENARIO_SCHEMA_NAME:
+            continue
+        try:
+            sc = json.loads(path.read_text("utf-8"))
+        except (OSError, ValueError) as e:
+            raise ConfigError(f"scenario {path.name}: not readable JSON") from e
+        errors = sorted(validator.iter_errors(sc), key=lambda e: list(e.absolute_path))
+        if errors:  # paths only: messages can quote persona text
+            where = ", ".join("/" + "/".join(str(p) for p in e.absolute_path) for e in errors[:5])
+            raise ConfigError(f"scenario {path.name}: invalid at {where}")
+        if sc["id"] in out:
+            raise ConfigError(f"scenario {path.name}: duplicate id {sc['id']!r}")
+        if sc["voice"] not in allowed:
+            raise ConfigError(
+                f"scenario {path.name}: voice {sc['voice']!r} is not a configured voice"
+            )
+        out[sc["id"]] = sc
+    if not out:
+        raise ConfigError(f"no scenarios found in {d}")
+    return out
+
+
+def public_view(sc: dict[str, Any]) -> dict[str, Any]:
+    """`id,title,difficulty,summary,language,voice` only (never persona, hidden_info, rules)."""
+    pub = sc["public"]
+    return {
+        "id": sc["id"], "title": pub["title"], "difficulty": pub["difficulty"],
+        "summary": pub["summary"], "language": sc["language"], "voice": sc["voice"],
+    }  # fmt: skip

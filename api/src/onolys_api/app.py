@@ -36,7 +36,6 @@ from onolys_api.docs import DESCRIPTION, add_error_responses, make_docs_router
 from onolys_api.email.service import AuthEmailService, make_reset_email_handler
 from onolys_api.errors import ApiError, ErrorDetail, ErrorResponse, error_body
 from onolys_api.factory import build_blobs, build_repo
-from onolys_api.jobs.interview_sweep import make_interview_sweep_handler
 from onolys_api.logs import bind, reset
 from onolys_api.pipeline.presets import PresetResolver
 from onolys_api.pipeline.run import make_run_handler
@@ -69,8 +68,8 @@ from onolys_api.tasks.runner import TaskRunner
 from onolys_api.transcription.transcribe import make_poll_handler, make_transcribe_handler
 from onolys_api.voice import relay as voice_relay
 from onolys_api.voice.clock import SystemClock
+from onolys_api.voice.interviews import load_scenarios, make_interview_sweep_handler
 from onolys_api.voice.providers import allowed_voices, build_voice_adapter, load_voice_config
-from onolys_api.voice.scenarios import load_scenarios
 
 log = logging.getLogger("onolys_api")
 _REQUEST_ID_OK = re.compile(r"^[A-Za-z0-9._-]{1,64}$")

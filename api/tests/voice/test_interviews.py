@@ -11,10 +11,10 @@ from onolys_engine import ConfigError
 from onolys_api.app import create_app
 from onolys_api.config import Settings
 from onolys_api.data.models import InterviewDoc
-from onolys_api.jobs.interviews import settle_interview
 from onolys_api.repo.firestore import FirestoreRepo
 from onolys_api.storage.local import LocalBlobStore
 from onolys_api.usage import limits as caps
+from onolys_api.voice.interviews import settle_interview
 
 pytestmark = pytest.mark.unit
 
