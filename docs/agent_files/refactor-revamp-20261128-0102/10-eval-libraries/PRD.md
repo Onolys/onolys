@@ -108,6 +108,12 @@ onolys-api (tag): data, auth, tasks, transcription (leaf features)   onolys-engi
 2. Agent plans and applies the `(default)` database switch (item 3 above): the named `eval` database and all old run docs are deleted with it; no export or backup.
 3. [RESOLVED 2026-11-28: owner rule] One small eval run per evaluation id after deploy (live LLM/STT): the agent triggers it through the eval API with its own cloud credentials (agents do cloud actions); the owner only if a human sign-in is required.
 
+## Deviations (Phase 4, 2026-11-29)
+1. The old `eval` Firestore database was ABANDONed by Terraform (deletion protection) instead of deleted; it was then deleted manually per isolated-environments.md step 5.
+2. The live authenticated acceptance sweep (one run per evaluation id) was skipped by owner decision; static acceptance checks passed.
+3. Eval Terraform now manages only the eval environment; product staging/prod copies were removed.
+4. The engine does not export `MAX_CHANGE_GOAL_CHARS`; eval keeps its own constant.
+
 ## Risks / Open Questions
 - [RESOLVED: no copies; 06 provides leaf modules] O1: 06 makes `data`, `auth`, `tasks`, `transcription` leaf (no import of routes/sessions/pipeline), accept explicit settings/clients, expose separately named ownerless functions, and ship an in-process queue stub (06 R2b). P4 starts by confirming 06 T10's import-linter leaf contracts (extending 04's boundary config) exist at the `engine-v1` tag (no separate import-graph check here); if the leaf rule does not hold, fix the api, do not copy.
 - [RESOLVED: `engine-v0` then `engine-v1`] O2: eval starts on `engine-v0` (created by 03); `engine-v1` is created by 06 (T10) after it merges, for P4.
