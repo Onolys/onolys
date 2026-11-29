@@ -5,7 +5,13 @@ from typing import Any
 from uuid import uuid4
 
 from onolys_api.config import Settings
-from onolys_api.constants import RATING_MAX_ISSUES, RATING_SCHEMA_VERSION, RATINGS_COLLECTION
+from onolys_api.constants import (
+    RATING_MAX_ISSUES,
+    RATING_SCHEMA_VERSION,
+    RATINGS_COLLECTION,
+    SESSION_CANCELLED,
+    SESSION_REPORT_READY,
+)
 from onolys_api.data import docs as data_docs
 from onolys_api.data import paths
 from onolys_api.data.models import RatingDoc, RatingDraftDoc
@@ -40,7 +46,7 @@ def save_rating(
 ) -> dict[str, Any]:
     """Autosave a draft, or atomically commit the final revision before the first-run hook."""
     session = owned_open(db, uid, sid)
-    if session.state == "cancelled":
+    if session.state == SESSION_CANCELLED:
         raise invalid_state()  # terminal; GET /rating still reads
     now = datetime.now(UTC)
     if not final:
@@ -71,7 +77,7 @@ def save_rating(
         if (
             s.first_run_id
             or s.rating_submitted
-            or s.state == "report_ready"
+            or s.state == SESSION_REPORT_READY
             or s.latest_report_version
         ):
             raise rating_final()

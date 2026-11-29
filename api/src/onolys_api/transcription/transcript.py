@@ -8,7 +8,7 @@ from uuid import uuid4
 from onolys_engine import Transcript
 from pydantic import ValidationError
 
-from onolys_api.constants import TRANSCRIPT_ID, TRANSCRIPTS_COLLECTION
+from onolys_api.constants import SESSION_AWAITING_INPUT, TRANSCRIPT_ID, TRANSCRIPTS_COLLECTION
 from onolys_api.constants import TRANSCRIPT_MAX_SPEAKERS as MAX_SPEAKERS
 from onolys_api.constants import TRANSCRIPT_MAX_TURN_CHARS as MAX_TURN_CHARS
 from onolys_api.constants import TRANSCRIPT_MAX_TURNS as MAX_TURNS
@@ -271,7 +271,7 @@ def store_transcript(
         transition_session(db,
             uid, sid,
             transition_plan(
-                to="awaiting_input", step=None, only_from=("created",),
+                to=SESSION_AWAITING_INPUT, step=None, only_from=("created",),
                 flags={"transcript_ready": True, "speaker_confirmed": clinician is not None},
                 extra_fields={
                     "clinician_speaker": clinician, "stt": None,

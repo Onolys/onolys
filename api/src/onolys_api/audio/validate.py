@@ -37,6 +37,9 @@ from onolys_api.constants import (
     AUDIO_HASH_CHUNK_BYTES,
     AUDIO_SNIFF_BYTES,
     CANONICAL_MIME,
+    SESSION_CANCELLED,
+    SESSION_TRANSCRIBING,
+    SESSION_VALIDATING,
     SHORT_INTERVIEW_WARNING,
     SHORT_WARNING,
 )
@@ -192,7 +195,7 @@ def make_validate_handler(
     def validate(ctx: TaskContext) -> None:
         uid, sid = ctx.uid, ctx.sid
         session = data_docs.get_session(ctx.db, uid, sid)
-        if session.state == "cancelled":  # delivered after a cancel: nothing to do, keep the data
+        if session.state == SESSION_CANCELLED:  # cancelled before delivery: keep the data
             raise Cancelled()
         source = find_source(ctx, session.upload.upload_id if session.upload else None)
         if source is None:
@@ -291,12 +294,12 @@ def make_validate_handler(
         )
         if short[1] and short[0] not in session.warnings:
             data_docs.update_session(ctx.db, uid, sid, {"warnings": [*session.warnings, short[0]]})
-        if session.state == "validating":
+        if session.state == SESSION_VALIDATING:
             # The transcription estimate scales with audio length before advancing.
             data_docs.update_session(ctx.db,
                 uid, sid, {}, status={"audio_s": round(seconds, 1)}
             )
-            advance(ctx.db, uid, sid, to="transcribing", step="transcribe")
+            advance(ctx.db, uid, sid, to=SESSION_TRANSCRIBING, step="transcribe")
         ctx.enqueue(TaskPayload(kind="transcribe", uid=uid, sid=sid, retry=ctx.payload.retry))
 
     return validate

@@ -3,6 +3,12 @@
 from typing import Literal
 
 from onolys_api import constants as c
+from onolys_api.constants import (
+    SESSION_AWAITING_INPUT,
+    SESSION_FAILED,
+    SESSION_REPORT_READY,
+    SESSION_RUNNING,
+)
 from onolys_api.data import paths
 from onolys_api.data.models import RunDoc, StepRecord, error_status_fields, retry_allowed, utcnow
 from onolys_api.data.store import Db, NotFoundError, in_transaction, owned
@@ -32,7 +38,7 @@ def start_first_run(
             raise NotFoundError()
         if sess.get("first_run_id"):
             return "already"
-        if sess.get("state") != "awaiting_input" or not all(
+        if sess.get("state") != SESSION_AWAITING_INPUT or not all(
             sess.get(f)
             for f in (
                 "transcript_ready",
@@ -88,14 +94,14 @@ def start_first_run(
         txn.set(user_ref, {"active_runs": user.get("active_runs", 0) + 1}, merge=True)
         txn.update(
             sref,
-            {"first_run_id": run_id, "state": "running", "step": None, "error": None,
+            {"first_run_id": run_id, "state": SESSION_RUNNING, "step": None, "error": None,
              "updated_at": now, "stage_started_at": now},
         )  # fmt: skip
         txn.set(
             stref,
-            {"state": "running", "step": None, "error_code": None, "uid": uid,
+            {"state": SESSION_RUNNING, "step": None, "error_code": None, "uid": uid,
              "progress": max(status.get("progress", 0), start_progress), "updated_at": now,
-             **entry_fields(sess["state"], sess.get("stage_started_at"), status, "running",
+             **entry_fields(sess["state"], sess.get("stage_started_at"), status, SESSION_RUNNING,
                             None, now)},
             merge=True,
         )  # fmt: skip
@@ -169,7 +175,7 @@ def start_run(
         exempt = (
             bool(sess.get("interview_id"))
             and (not sess.get("first_run_id")
-                 or (sess.get("state") == "failed" and first.get("counted") is False))
+                 or (sess.get("state") == SESSION_FAILED and first.get("counted") is False))
         )  # fmt: skip
         units = n_runs or sess.get("n_runs", 1)
         decided = decide_start(user, usage, defaults, max_active, exempt, units)
@@ -186,12 +192,12 @@ def start_run(
         )  # fmt: skip
         progress = (
             start_progress
-            if sess["state"] in ("report_ready", "failed")
+            if sess["state"] in (SESSION_REPORT_READY, SESSION_FAILED)
             else max(status.get("progress", 0), start_progress)
         )
         now_ = utcnow()
         fields = {
-            "state": "running",
+            "state": SESSION_RUNNING,
             "step": None,
             "error": None,
             "updated_at": now_,
@@ -212,9 +218,9 @@ def start_run(
         txn.update(sref, fields)
         txn.set(
             stref,
-            {"state": "running", "step": None, **error_status_fields(None, 0), "uid": uid,
+            {"state": SESSION_RUNNING, "step": None, **error_status_fields(None, 0), "uid": uid,
              "progress": progress, "updated_at": fields["updated_at"],
-             **entry_fields(sess["state"], sess.get("stage_started_at"), status, "running",
+             **entry_fields(sess["state"], sess.get("stage_started_at"), status, SESSION_RUNNING,
                             None, now_)},
             merge=True,
         )  # fmt: skip

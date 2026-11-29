@@ -27,6 +27,7 @@ from onolys_engine import LITELLM_LOGGERS, LOG_FIELDS
 from starlette.requests import HTTPConnection
 
 from onolys_api.config import Settings
+from onolys_api.constants import FIELD_CAPS, MAX_MESSAGE_CHARS, MAX_VALUE_CHARS
 
 API_FIELDS = frozenset({
     "uid_hash", "session_id", "run_id", "step", "status", "attempt", "duration_ms",
@@ -44,9 +45,6 @@ API_FIELDS = frozenset({
 })  # fmt: skip
 ALLOWED_FIELDS = LOG_FIELDS | API_FIELDS
 
-MAX_MESSAGE_CHARS = 300
-MAX_VALUE_CHARS = 200
-FIELD_CAPS: dict[str, int] = {"provider_error": 300}
 _BLOCKED_PARTS = ("text", "body", "transcript", "excerpt", "message")
 FIRST_PARTY_PREFIXES = ("onolys",)  # our loggers: INFO passes; all others need WARNING
 _HANDLER_MARK = "_onolys_json"

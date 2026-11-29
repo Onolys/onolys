@@ -12,6 +12,7 @@ from typing import Any, Protocol
 
 from onolys_engine import EngineError, InputError
 
+from onolys_api.constants import CHIRP_ADAPTER_VERSION, STT_DEFAULT_LOCATION, STT_GLOBAL_ENDPOINT
 from onolys_api.transcription import (
     AudioRef,
     SttAdapter,
@@ -23,9 +24,6 @@ from onolys_api.transcription import (
     log_submit,
 )
 
-ADAPTER_VERSION = "google-chirp3-1"
-DEFAULT_LOCATION = "us"
-GLOBAL_ENDPOINT = "speech.googleapis.com"
 _MS = timedelta(milliseconds=1)
 
 
@@ -35,12 +33,12 @@ class SttProviderError(EngineError):
 
 def location_endpoint(location: str) -> str:
     """`us` -> `us-speech.googleapis.com`; `global` -> `speech.googleapis.com`."""
-    return GLOBAL_ENDPOINT if location == "global" else f"{location}-{GLOBAL_ENDPOINT}"
+    return STT_GLOBAL_ENDPOINT if location == "global" else f"{location}-{STT_GLOBAL_ENDPOINT}"
 
 
 def resolve_location(params: SttParams) -> tuple[str, str]:
     """Return (location, endpoint); an explicit `options.endpoint` wins over the derived one."""
-    location = params.options.get("location") or DEFAULT_LOCATION
+    location = params.options.get("location") or STT_DEFAULT_LOCATION
     return location, params.options.get("endpoint") or location_endpoint(location)
 
 
@@ -198,10 +196,10 @@ class GoogleChirp3(SttAdapter):
         words, detected = extract_words(response)
         run = SttRun(
             provider="google",
-            model=h.get("model", "chirp_3"),
+            model=h["model"],
             location=h.get("location"),
-            language_requested=h.get("lang", "auto"),
+            language_requested=h["lang"],
             language_detected=detected,
-            adapter_version=ADAPTER_VERSION,
+            adapter_version=CHIRP_ADAPTER_VERSION,
         )
         return words, run

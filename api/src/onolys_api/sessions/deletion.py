@@ -24,6 +24,7 @@ from datetime import datetime
 
 from onolys_api import constants as c
 from onolys_api import logs
+from onolys_api.constants import SESSION_CANCELLED, SESSION_DELETING
 from onolys_api.data import docs as data_docs
 from onolys_api.data import paths
 from onolys_api.data.blobs import BlobStore
@@ -64,8 +65,8 @@ def delete_session_data(
     except NotFoundError:
         session = None  # an earlier attempt already removed it: only storage may be left
     if session is not None:
-        if session.state != "deleting":
-            advance(db, uid, sid, to="deleting")
+        if session.state != SESSION_DELETING:
+            advance(db, uid, sid, to=SESSION_DELETING)
         _release_run_slots(db, uid, sid)
 
     prefixes = session_prefixes(uid, sid)
@@ -113,11 +114,11 @@ def discard_failed_upload(db: Db, uid: str, sid: str, code: str) -> None:
 
     def txn_fn(txn) -> None:
         sess = owned(sref, uid, transaction=txn).to_dict() or {}
-        if sess.get("state") == "deleting":
+        if sess.get("state") == SESSION_DELETING:
             if sess.get("discard_code") is None:
                 raise NotFoundError()  # the Delete path owns it
             return  # our own tombstone from an earlier attempt: resume the cleanup
-        if sess.get("state") == "cancelled":
+        if sess.get("state") == SESSION_CANCELLED:
             raise ConflictError()  # cancel deletes nothing
         owned(stref, uid, missing_ok=True, transaction=txn)
         iid = sess.get("interview_id")
@@ -127,7 +128,7 @@ def discard_failed_upload(db: Db, uid: str, sid: str, code: str) -> None:
         stub = upload_failed_stub(uid, code, now)
         txn.set(stref, stub.to_store())  # overwrite: no leftover fields
         # the exclusive tombstone: `deleting` is terminal (cancel -> 404, advance -> 409)
-        txn.update(sref, {"state": "deleting", "discard_code": code, "updated_at": now})
+        txn.update(sref, {"state": SESSION_DELETING, "discard_code": code, "updated_at": now})
         if iref is not None and iv.get("uid") == uid and iv.get("session_id") == sid:
             state = "ended" if iv.get("state") == "uploaded" else iv.get("state")
             txn.update(iref, {"session_id": None, "state": state})  # the unit links again
@@ -135,7 +136,7 @@ def discard_failed_upload(db: Db, uid: str, sid: str, code: str) -> None:
     in_transaction(db, txn_fn)
     snap = sref.get()  # cleanup only while OUR tombstone is still there
     data = snap.to_dict() or {}
-    if snap.exists and data.get("state") == "deleting" and data.get("discard_code") == code:
+    if snap.exists and data.get("state") == SESSION_DELETING and data.get("discard_code") == code:
         db.client.recursive_delete(sref)  # doc + recordings, runs, ...
 
 
@@ -145,8 +146,8 @@ def request_delete(
 ) -> None:
     """Delete now, scheduling another cleanup attempt if storage or documents fail."""
     session = data_docs.get_session(db, uid, sid)
-    if session.state != "deleting":
-        advance(db, uid, sid, to="deleting")
+    if session.state != SESSION_DELETING:
+        advance(db, uid, sid, to=SESSION_DELETING)
     try:
         delete_session_data(db, blobs, uid, sid, request_id)
     except Exception as e:

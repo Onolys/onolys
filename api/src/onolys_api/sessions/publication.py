@@ -5,6 +5,7 @@ from collections.abc import Callable
 from typing import Any
 
 from onolys_api import constants as c
+from onolys_api.constants import SESSION_DELETING, SESSION_RUNNING
 from onolys_api.data import blobs as blob_data
 from onolys_api.data import paths
 from onolys_api.data.models import ReportDoc, SessionDoc, SessionStatusDoc, utcnow
@@ -49,10 +50,10 @@ def publish_report(
         rep_snap = rep_ref.get(transaction=txn)
         if rep_snap.exists:  # already published (redelivery): nothing to write
             return _load(ReportDoc, rep_snap)
-        if sess.get("state") == "deleting":
+        if sess.get("state") == SESSION_DELETING:
             raise NotFoundError()
         run_snap = run_ref.get(transaction=txn)
-        if sess.get("state") != "running" or not run_snap.exists:
+        if sess.get("state") != SESSION_RUNNING or not run_snap.exists:
             return None  # cancelled / failed under the run: publish nothing
         run = run_snap.to_dict() or {}
         versions = _report_versions(db, sid, txn)

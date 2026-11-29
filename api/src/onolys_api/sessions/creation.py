@@ -10,7 +10,7 @@ from onolys_engine import CodedSpan
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from onolys_api import constants as c
-from onolys_api.constants import IDEMPOTENCY_TTL, UPLOAD_STATES
+from onolys_api.constants import IDEMPOTENCY_TTL, SESSION_CREATED, SESSION_DELETING, UPLOAD_STATES
 from onolys_api.data import docs as data_docs
 from onolys_api.data import paths
 from onolys_api.data.models import (
@@ -79,7 +79,7 @@ def _replay_target_alive(db: Db, uid: str, doc: IdempotencyDoc) -> bool:
     """A replay must not hand back the id of a session that has since been deleted."""
     try:
         sid = doc.response["session"]["id"]
-        return data_docs.get_session(db, uid, sid).state != "deleting"
+        return data_docs.get_session(db, uid, sid).state != SESSION_DELETING
     except (NotFoundError, KeyError, TypeError):
         return False
 
@@ -188,7 +188,7 @@ def create_session(
         data_docs.create_session(db, uid, sid, session, status)
     elif (existing := _create_for_interview(db, scenarios, body, uid, sid, session, status, now)):
         return CreateSessionResponse(session=existing), False  # nothing new was written
-    result = CreateSessionResponse(session=SessionRef(id=sid, status="created"))
+    result = CreateSessionResponse(session=SessionRef(id=sid, status=SESSION_CREATED))
 
     if idempotency_key:
         stored = IdempotencyDoc(

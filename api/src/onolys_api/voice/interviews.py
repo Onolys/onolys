@@ -13,6 +13,12 @@ from onolys_engine import ConfigError
 from onolys_api import constants as c
 from onolys_api import logs
 from onolys_api.config import Settings
+from onolys_api.constants import (
+    INTERVIEW_ABANDONED,
+    INTERVIEW_CREATED,
+    INTERVIEW_LIVE,
+    INTERVIEW_OPEN_STATES,
+)
 from onolys_api.data import docs as data_docs
 from onolys_api.data import paths
 from onolys_api.data.models import ClientInfo, InterviewDoc, InterviewState, interview_refundable
@@ -79,10 +85,11 @@ def recheck_delay_s(settings: Settings) -> int:
 
 def interview_is_alive(doc: InterviewDoc, settings: Settings, now: datetime) -> bool:
     """Is a still-open interview legitimately in progress (so the sweep must not abandon it)?"""
-    start = doc.live_at if doc.state == "live" and doc.live_at is not None else doc.created_at
+    live = doc.state == INTERVIEW_LIVE and doc.live_at is not None
+    start = doc.live_at if live else doc.created_at
     if (now - start).total_seconds() >= hard_ceiling_s(settings):
         return False
-    if doc.state == "created":
+    if doc.state == INTERVIEW_CREATED:
         return True
     ref = doc.disconnected_at if doc.disconnected_at is not None else doc.seen_at
     if ref is None:
@@ -114,7 +121,7 @@ def make_interview_sweep_handler(settings: Settings, clock: Callable[[], datetim
             return
         # a live interview that lost its client has real recorded time: end it (linkable), as the
         # relay does for the same case; never-live / stale-checkpoint ones are abandoned
-        went_live = doc.state == "live" and doc.disconnected_at is not None
+        went_live = doc.state == INTERVIEW_LIVE and doc.disconnected_at is not None
         to_state = "ended" if went_live else "abandoned"
         settle_interview(ctx.db, settings, ctx.uid, ctx.sid, to_state, now)
 
@@ -146,7 +153,7 @@ def create_interview(
     try:
         enqueue_sweep(queue, settings, uid, iid)
     except Exception:
-        transition_interview(db, uid, iid, ("created", "live"), "abandoned")
+        transition_interview(db, uid, iid, INTERVIEW_OPEN_STATES, INTERVIEW_ABANDONED)
         release(db, uid, reservation, refund=True)
         raise
     return data_docs.get_interview(db, uid, iid)
@@ -177,7 +184,7 @@ def create_interview_reserved(
     open_q = uid_query(
         db.client.collection(paths.collection(c.INTERVIEWS_COLLECTION)),
         uid,
-        where=(("state", "in", ["created", "live"]),))
+        where=(("state", "in", list(INTERVIEW_OPEN_STATES)),))
 
     def txn_fn(txn):
         if any(True for _ in open_q.get(transaction=txn)):
@@ -211,7 +218,7 @@ def transition_interview(
         if data.get("state") not in from_states:
             return None
         if expected_conn_id is not None and (
-            data.get("state") != "live" or data.get("conn_id") != expected_conn_id
+            data.get("state") != INTERVIEW_LIVE or data.get("conn_id") != expected_conn_id
         ):
             return None
         data = {**data, **(fields or {}), "state": to_state}
@@ -248,7 +255,7 @@ def update_interview_if_conn(
         data = ref.get(transaction=txn).to_dict() or {}
         if data.get("uid") != uid:
             raise NotFoundError()
-        if data.get("state") != "live" or data.get("conn_id") != conn_id:
+        if data.get("state") != INTERVIEW_LIVE or data.get("conn_id") != conn_id:
             return False
         txn.set(ref, fields, merge=True)
         return True

@@ -14,7 +14,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from onolys_api import logs
 from onolys_api.config import Settings
-from onolys_api.constants import LOCAL_ENVS
+from onolys_api.constants import LOCAL_ENVS, MAX_JSON_BODY_BYTES
 from onolys_api.data.local_blobs import LOCAL_BLOB_ROUTE
 from onolys_api.data.models import ClientInfo
 from onolys_api.errors import ApiError, ErrorDetail, error_body
@@ -64,9 +64,6 @@ class RequestIdMiddleware:
             reset(token)
 
 
-MAX_JSON_BODY_BYTES = (
-    1024 * 1024
-)  # uploads use signed URLs; the largest JSON body is a 256 KiB card
 _NO_STORE_EXEMPT = frozenset({"/v1/healthz", "/v1/docs", "/v1/docs/redoc.standalone.js",
                               "/v1/openapi.json"})  # fmt: skip
 

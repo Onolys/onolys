@@ -6,6 +6,9 @@ from onolys_api.config import Settings
 from onolys_api.constants import (
     SAMPLE_MAX_CHARS,
     SAMPLES_PER_SPEAKER,
+    SESSION_CANCELLED,
+    SESSION_CREATED,
+    SESSION_FAILED,
     SPEAKER_CONFIRM_STATES,
     TRANSCRIPT_ID,
 )
@@ -26,7 +29,7 @@ from onolys_api.transcription.transcript import store_transcript
 def transcript_upload_session(db: Db, uid: str, sid: str) -> SessionDoc:
     """Typed transcripts belong only to newly created, non-interview sessions."""
     session = owned_open(db, uid, sid)
-    if session.state != "created" or session.interview_id:
+    if session.state != SESSION_CREATED or session.interview_id:
         raise invalid_state()
     return session
 
@@ -82,7 +85,7 @@ def confirm_speakers(
 ) -> SessionState:
     """Accept one clinician selection, including identical retries after work starts."""
     session = _ready_session(db, uid, sid)
-    if session.state in ("failed", "cancelled"):
+    if session.state in (SESSION_FAILED, SESSION_CANCELLED):
         raise invalid_state()
     if session.speaker_confirmed:
         if session.clinician_speaker != clinician:

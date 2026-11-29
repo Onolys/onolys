@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from onolys_api.audio import uploads
 from onolys_api.audio.rules import upload_limits
 from onolys_api.auth.deps import AuthUser, current_user
+from onolys_api.constants import SESSION_VALIDATING
 from onolys_api.errors import ERROR_RESPONSES
 from onolys_api.ids import ResourceId
 from onolys_api.sessions.creation import SessionRef
@@ -77,7 +78,7 @@ def complete_upload(id: ResourceId, request: Request, user: User) -> dict[str, S
         getattr(request.app.state, "queue", None), user.uid, id,
         getattr(request.state, "request_id", None),
     )
-    return {"session": SessionRef(id=id, status="validating")}
+    return {"session": SessionRef(id=id, status=SESSION_VALIDATING)}
 
 
 @router.get(

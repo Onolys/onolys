@@ -34,6 +34,10 @@ from onolys_api.constants import (
     MAX_ATTEMPTS,
     MAX_PROGRESS,
     RUN_START_PROGRESS,
+    SESSION_CANCELLED,
+    SESSION_DELETING,
+    SESSION_REPORT_READY,
+    SESSION_RUNNING,
     STAGE_WEIGHTS,
     STAGES,
     TRANSCRIPT_ID,
@@ -76,9 +80,9 @@ def make_run_handler(
                 raise
             # Preserve cancellation/deletion even when the stored snapshot cannot load.
             session = data_docs.get_session(db, uid, sid)
-            if session.state == "deleting":
+            if session.state == SESSION_DELETING:
                 raise NotFoundError() from None
-            if session.state == "cancelled":
+            if session.state == SESSION_CANCELLED:
                 raise Cancelled() from None
             _input_mismatch(sid, run_id)
         date = run_doc.cap_date
@@ -124,9 +128,9 @@ def _release_or_log(db, uid: str, sid: str, run_id: str, code: str, date) -> Non
 def _execute(ctx, blobs, evaluation, run_doc, settings=None) -> None:
     uid, sid, run_id, db= ctx.uid, ctx.sid, run_doc.run_id, ctx.db
     session = data_docs.get_session(db, uid, sid)
-    if session.state == "deleting":
+    if session.state == SESSION_DELETING:
         raise NotFoundError()
-    if session.state == "cancelled":
+    if session.state == SESSION_CANCELLED:
         raise Cancelled()
 
     try:
@@ -185,7 +189,7 @@ def _evaluate(ctx, blobs, evaluation, run_doc, session, settings=None) -> None:
                     status={
                         "step": stage,
                         "stage_started_at": utcnow(),  # web interpolates from here
-                        **stage_fields("running", stage, None),
+                        **stage_fields(SESSION_RUNNING, stage, None),
                     },
                 )
             elif stage not in done:
@@ -198,7 +202,7 @@ def _evaluate(ctx, blobs, evaluation, run_doc, session, settings=None) -> None:
                     status={
                         "progress": max(shown, min(MAX_PROGRESS, total)),
                         "stage_started_at": utcnow(),
-                        **stage_fields("running", after[0] if after else stage, None),
+                        **stage_fields(SESSION_RUNNING, after[0] if after else stage, None),
                     },
                 )
         except (NotFoundError, Cancelled):
@@ -262,11 +266,11 @@ def _evaluate(ctx, blobs, evaluation, run_doc, session, settings=None) -> None:
             "artifacts_prefix": blobs.uri(prefix),
         },
         lambda version: transition_plan(
-            to="report_ready", step=None, latest_report_version=version
+            to=SESSION_REPORT_READY, step=None, latest_report_version=version
         ),
         run_doc.cap_date,
     )  # fmt: skip
     if published is None:
-        if data_docs.get_session(db, uid, sid).state == "cancelled":
+        if data_docs.get_session(db, uid, sid).state == SESSION_CANCELLED:
             raise Cancelled()
         raise PermanentError("internal_error")

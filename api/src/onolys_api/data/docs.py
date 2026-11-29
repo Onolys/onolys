@@ -10,6 +10,7 @@ from google.cloud.firestore_v1 import Increment
 from onolys_engine import Transcript
 
 from onolys_api import constants as c
+from onolys_api.constants import INTERVIEW_OPEN_STATES, SESSION_DELETING
 from onolys_api.data import blobs as blob_data
 from onolys_api.data import paths
 from onolys_api.data.models import (
@@ -141,7 +142,7 @@ def list_sessions(db: Db, uid: str, limit: int = 20, cursor: str | None = None) 
         ),
         limit=max(1, min(limit, c.FIRESTORE_PAGE_LIMIT)),
         cursor=cursor,
-        visible=lambda doc: doc.state != "deleting",
+        visible=lambda doc: doc.state != SESSION_DELETING,
     )
 
 
@@ -372,7 +373,7 @@ def list_open_interviews(db: Db, uid: str) -> list[InterviewDoc]:
         paths.collection(c.INTERVIEWS_COLLECTION),
         InterviewDoc,
         uid,
-        where=(("state", "in", ["created", "live"]),),
+        where=(("state", "in", list(INTERVIEW_OPEN_STATES)),),
     ).items
 
 

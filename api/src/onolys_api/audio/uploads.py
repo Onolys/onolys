@@ -4,9 +4,15 @@ from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 from onolys_api.audio.rules import CANONICAL_TYPES, MAX_UPLOAD_BYTES, resolve_format
+from onolys_api.constants import (
+    READ_URL_TTL_S,
+    SESSION_UPLOAD_INCOMPLETE,
+    SESSION_UPLOADING,
+    SESSION_VALIDATING,
+)
 from onolys_api.data import docs as data_docs
 from onolys_api.data import paths
-from onolys_api.data.blobs import READ_URL_TTL_S, BlobNotFoundError, BlobStore, SignedUpload
+from onolys_api.data.blobs import BlobNotFoundError, BlobStore, SignedUpload
 from onolys_api.data.paths import original_key, staging_key
 from onolys_api.data.store import Db, NotFoundError
 from onolys_api.errors import ApiError
@@ -35,7 +41,7 @@ def request_upload(
     sessions_lifecycle.transition_session(db,
         uid, id,
         transition_plan(
-            to="uploading",
+            to=SESSION_UPLOADING,
             extra_fields={
                 "upload": {
                     "upload_id": upload_id,
@@ -64,7 +70,7 @@ def complete_upload(
         blobs.delete_prefix(paths.upload_prefix(uid, id))
         raise
     if (
-        session.state not in ("uploading", "upload_incomplete", "validating")
+        session.state not in (SESSION_UPLOADING, SESSION_UPLOAD_INCOMPLETE, SESSION_VALIDATING)
         or session.upload is None
     ):
         raise invalid_state()
@@ -72,7 +78,7 @@ def complete_upload(
         raise ApiError.of(409, "invalid_state", "No uploaded audio was found for this session.")
     if queue is None:
         raise ApiError.of(503, "upstream_unavailable", "Service temporarily unavailable.")
-    if session.state in ("uploading", "upload_incomplete"):
+    if session.state in (SESSION_UPLOADING, SESSION_UPLOAD_INCOMPLETE):
         checked = session.upload.upload_id
 
         def still_that_upload(current) -> None:
@@ -81,7 +87,7 @@ def complete_upload(
 
         sessions_lifecycle.transition_session(db,
             uid, id,
-            transition_plan(to="validating", step="validate", guard=still_that_upload),
+            transition_plan(to=SESSION_VALIDATING, step="validate", guard=still_that_upload),
         )
     try:
         queue.enqueue(

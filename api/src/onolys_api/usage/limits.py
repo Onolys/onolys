@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Any, Literal, NamedTuple, NoReturn
 from onolys_api import constants as c
 from onolys_api import logs
 from onolys_api.config import Settings
+from onolys_api.constants import SESSION_AWAITING_INPUT, SESSION_RUNNING, SESSION_TRANSCRIBING
 from onolys_api.data import docs as data_docs
 from onolys_api.errors import ApiError
 
@@ -124,9 +125,9 @@ def decide_cancel(
         raise ValueError(f"state {state!r} cannot be cancelled")
     if interview_id:
         return CancelCharge(0, False)
-    if state == "running":
+    if state == SESSION_RUNNING:
         return CancelCharge(0, bool(run_counted))
-    if state == "awaiting_input" or (state == "transcribing" and stt_operation_set):
+    if state == SESSION_AWAITING_INPUT or (state == SESSION_TRANSCRIBING and stt_operation_set):
         return CancelCharge(1, True)
     return CancelCharge(0, False)
 

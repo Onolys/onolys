@@ -28,7 +28,13 @@ from onolys_engine import Transcript
 
 from onolys_api import logs
 from onolys_api.config import Settings
-from onolys_api.constants import MAX_ATTEMPTS, TRANSCRIPT_ID
+from onolys_api.constants import (
+    MAX_ATTEMPTS,
+    SESSION_AWAITING_INPUT,
+    SESSION_CANCELLED,
+    SESSION_TRANSCRIBING,
+    TRANSCRIPT_ID,
+)
 from onolys_api.constants import STT_MIN_SECOND_SPEAKER_SHARE as MIN_SECOND_SPEAKER_SHARE
 from onolys_api.constants import STT_POLL_INTERVAL_S as POLL_INTERVAL_S
 from onolys_api.constants import STT_TIME_LIMIT_S as STT_TIME_LIMIT_S
@@ -136,9 +142,9 @@ def make_transcribe_handler(
     def transcribe(ctx: TaskContext) -> None:
         uid, sid = ctx.uid, ctx.sid
         session = data_docs.get_session(ctx.db, uid, sid)
-        if session.state == "cancelled":
+        if session.state == SESSION_CANCELLED:
             raise Cancelled()
-        if session.state != "transcribing":
+        if session.state != SESSION_TRANSCRIBING:
             return
         rec = session.steps.get(STEP)
         if rec is None or rec.stt_operation is None:
@@ -201,16 +207,16 @@ def make_poll_handler(
     def poll(ctx: TaskContext) -> None:
         uid, sid = ctx.uid, ctx.sid
         session = data_docs.get_session(ctx.db, uid, sid)
-        if session.state == "cancelled":
+        if session.state == SESSION_CANCELLED:
             raise Cancelled()
         rec = session.steps.get(STEP)
         if rec is None or rec.status in ("done", "failed"):
             return
-        if session.state == "awaiting_input":  # advanced earlier, crashed before the rest
+        if session.state == SESSION_AWAITING_INPUT:  # advanced earlier, crashed before the rest
             finish(ctx)
             first_run_hook(ctx.db, ctx.queue, uid, sid)
             return
-        if session.state != "transcribing":
+        if session.state != SESSION_TRANSCRIBING:
             return
         if rec.stt_operation is None:
             raise PermanentError("internal_error")
@@ -247,7 +253,7 @@ def make_poll_handler(
             raise PermanentError(code)
         ensure_active(ctx.db, blobs, uid, sid)  # cancelled meanwhile: discard the result
         data_docs.put_transcript(ctx.db, uid, sid, TRANSCRIPT_ID, transcript)
-        advance(ctx.db, uid, sid, to="awaiting_input", step=None,
+        advance(ctx.db, uid, sid, to=SESSION_AWAITING_INPUT, step=None,
                 flags={"transcript_ready": True})  # fmt: skip
         finish(ctx)
         first_run_hook(ctx.db, ctx.queue, uid, sid)

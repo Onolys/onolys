@@ -376,7 +376,7 @@ async def test_upstream_unavailable_at_open_then_reconnect_possible(tmp_path, *,
 async def test_persistent_upstream_failure_surfaces_error(tmp_path, monkeypatch, *, db_factory):
     import onolys_api.voice.relay as relay
 
-    monkeypatch.setattr(relay, "REOPEN_BACKOFF_S", 0.05)
+    monkeypatch.setattr(relay, "RELAY_REOPEN_BACKOFF_S", 0.05)
     env = Env(tmp_path, voice=FixtureVoice([TurnComplete()], fail_events_after=0), db_factory=db_factory)
     env.interview()
     async with serve(env.app) as base:
@@ -392,7 +392,7 @@ async def test_upstream_that_closes_right_after_every_open_gives_up_with_error(
     # mirrors the real Gemini adapter: any failure becomes `Closed(reason)` (never an exception)
     import onolys_api.voice.relay as relay
 
-    monkeypatch.setattr(relay, "REOPEN_BACKOFF_S", 0.0)
+    monkeypatch.setattr(relay, "RELAY_REOPEN_BACKOFF_S", 0.0)
     voice = FixtureVoice([Closed("boom")])
     env = Env(tmp_path, voice=voice, db_factory=db_factory)
     env.interview()
@@ -401,7 +401,7 @@ async def test_upstream_that_closes_right_after_every_open_gives_up_with_error(
         await ready(c)
         msgs = await c.drain_json(0.3)
         assert {"type": "error", "code": "upstream_unavailable"} in msgs
-    assert len(voice.opened) == relay.MAX_REOPENS + 1
+    assert len(voice.opened) == relay.RELAY_MAX_REOPENS + 1
     d = env.doc()
     assert d.state == "live" and d.disconnected_at is not None  # re-attach stays possible
 
@@ -409,7 +409,7 @@ async def test_upstream_that_closes_right_after_every_open_gives_up_with_error(
 async def test_reopen_backs_off_between_fruitless_reopens(tmp_path, monkeypatch, *, db_factory):
     import onolys_api.voice.relay as relay
 
-    monkeypatch.setattr(relay, "REOPEN_BACKOFF_S", 0.15)
+    monkeypatch.setattr(relay, "RELAY_REOPEN_BACKOFF_S", 0.15)
     voice = FixtureVoice([Closed("boom")])
     env = Env(tmp_path, voice=voice, db_factory=db_factory)
     env.interview()

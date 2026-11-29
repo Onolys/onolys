@@ -9,10 +9,14 @@ from typing import Any, Protocol
 from google.api_core.exceptions import NotFound
 
 from onolys_api.config import Settings
-from onolys_api.constants import LOCAL_ENVS, MAX_INLINE_BYTES, MAX_UPLOAD_BYTES, UPLOAD_URL_TTL_S
+from onolys_api.constants import (
+    LOCAL_ENVS,
+    MAX_INLINE_BYTES,
+    MAX_UPLOAD_BYTES,
+    READ_URL_TTL_S,
+    UPLOAD_URL_TTL_S,
+)
 from onolys_api.data.models import BlobPointer
-
-READ_URL_TTL_S = 5 * 60
 
 
 class BlobNotFoundError(Exception):

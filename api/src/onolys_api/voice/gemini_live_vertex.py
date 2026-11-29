@@ -14,6 +14,7 @@ from typing import Any
 
 from onolys_engine import log_event
 
+from onolys_api.constants import VOICE_DEFAULT_LOCATION
 from onolys_api.voice import (
     AudioOut,
     Closed,
@@ -26,7 +27,6 @@ from onolys_api.voice import (
     VoiceProviderError,
 )
 
-DEFAULT_LOCATION = "us-central1"
 INPUT_MIME = "audio/pcm;rate=16000"
 
 
@@ -38,7 +38,7 @@ def _default_client(options: dict) -> Any:
     return genai.Client(
         vertexai=True,
         project=options.get("project"),
-        location=options.get("location", DEFAULT_LOCATION),
+        location=options.get("location", VOICE_DEFAULT_LOCATION),
     )
 
 

@@ -11,7 +11,16 @@ from onolys_api import constants as c
 from onolys_api import logs
 from onolys_api.audio.rules import CANONICAL_TYPES
 from onolys_api.config import Settings
-from onolys_api.constants import RUN_START_PROGRESS, STATE_PROGRESS
+from onolys_api.constants import (
+    RUN_START_PROGRESS,
+    SESSION_AWAITING_INPUT,
+    SESSION_DELETING,
+    SESSION_FAILED,
+    SESSION_RUNNING,
+    SESSION_TRANSCRIBING,
+    SESSION_VALIDATING,
+    STATE_PROGRESS,
+)
 from onolys_api.data import docs as data_docs
 from onolys_api.data.blobs import BlobStore
 from onolys_api.data.models import SessionDoc, SessionError, SessionState, retry_allowed
@@ -35,8 +44,8 @@ from onolys_api.usage import limits as caps
 from onolys_api.usage.charge import release_once
 from onolys_api.usage.limits import LimitDefaults
 
-RERUN_STATES = ("awaiting_input",)
-RETRY_STATE = {"validate": "validating", "transcribe": "transcribing"}
+RERUN_STATES = (SESSION_AWAITING_INPUT,)
+RETRY_STATE = {"validate": SESSION_VALIDATING, "transcribe": SESSION_TRANSCRIBING}
 
 
 class RunRequest(BaseModel):
@@ -98,7 +107,7 @@ def maybe_start_first_run(
         )
         counted = release_once(db, uid, sid, run_id, True, date)  # refunds unless it was free
         advance(
-            db, uid, sid, to="failed", step=None,
+            db, uid, sid, to=SESSION_FAILED, step=None,
             error=SessionError(
                 code="upstream_unavailable", step="run",
                 kind=kind_for_code("upstream_unavailable"), counted=counted,
@@ -118,12 +127,12 @@ def create_run(
     Callers may supply a run id; otherwise a fresh one is generated.
     """
     s = data_docs.get_session(db, uid, id)
-    if s.state == "deleting":
+    if s.state == SESSION_DELETING:
         raise NotFoundError()
     retry = retry_max is not None
     if has_final_report(db, uid, id, s.state):
         raise rating_final()
-    allowed = ("failed",) if retry else RERUN_STATES
+    allowed = (SESSION_FAILED,) if retry else RERUN_STATES
     if s.state not in allowed or not (
         s.transcript_ready and s.speaker_confirmed and s.clinician_speaker
     ):
@@ -182,13 +191,13 @@ def create_run(
         )  # fmt: skip
         _compensate(db, uid, id, run_id, date)
         advance(
-            db, uid, id, to="failed", step=None,
+            db, uid, id, to=SESSION_FAILED, step=None,
             error=SessionError(
                 code="upstream_unavailable", step="run", kind=kind_for_code("upstream_unavailable")
             ),
         )  # fmt: skip
         raise ApiError.of(503, "upstream_unavailable", "Could not start the run.") from None
-    return RunStarted(run_id=run_id, session=RunSessionRef(id=id, status="running"))
+    return RunStarted(run_id=run_id, session=RunSessionRef(id=id, status=SESSION_RUNNING))
 
 
 def _compensate(db, uid: str, sid: str, run_id: str, date: str) -> None:
@@ -209,7 +218,7 @@ def retry_session(
 ) -> tuple[SessionState, str | None]:
     """Retry the failed submission, counting the retry only once the state changes."""
     s = data_docs.get_session(db, uid, id)
-    if s.state == "deleting":
+    if s.state == SESSION_DELETING:
         raise NotFoundError()
     cap = c.MAX_SESSION_RETRIES  # the same constant `retries_left` reads
     step = s.error.step if s.error else None
@@ -240,7 +249,7 @@ def retry_session(
         logs.failed("step_failed", session_id=id, step=step, error_code="upstream_unavailable",
                     exc_class=type(e).__name__, request_id=request_id)  # fmt: skip
         advance(
-            db, uid, id, to="failed", step=step,
+            db, uid, id, to=SESSION_FAILED, step=step,
             error=SessionError(
                 code="upstream_unavailable", step=step, kind=kind_for_code("upstream_unavailable")
             ),

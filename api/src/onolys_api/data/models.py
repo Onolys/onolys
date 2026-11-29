@@ -5,16 +5,21 @@
 
 import hashlib
 import json
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from typing import Any, Literal
 
 from onolys_engine import CodedSpan, Transcript
 from pydantic import BaseModel, Field, field_validator
 
-from onolys_api.constants import SESSION_CREATED, SessionState, StatusState
+from onolys_api.constants import (
+    CLIENT_CAPS,
+    SESSION_CREATED,
+    UPLOAD_FAILED_TTL,
+    SessionState,
+    StatusState,
+)
 from onolys_api.transcription import SttRun
 
-UPLOAD_FAILED_TTL = timedelta(days=7)
 InterviewState = Literal["created", "live", "ended", "abandoned", "uploaded"]
 RunStatus = Literal["pending", "running", "done", "failed"]
 StepStatus = Literal["pending", "running", "done", "failed"]
@@ -32,7 +37,6 @@ class Doc(BaseModel):
 
 
 _CONTROL = dict.fromkeys([*range(32), 127])  # str.translate table: drop control characters
-CLIENT_CAPS = {"web_version": 64, "user_agent": 200, "recorder_mime": 100, "audio_engine": 100}
 
 
 class ClientInfo(BaseModel):

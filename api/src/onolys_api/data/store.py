@@ -18,7 +18,7 @@ from google.cloud.firestore_v1 import FieldFilter
 
 from onolys_api import constants as c
 from onolys_api.config import Settings
-from onolys_api.constants import FIRESTORE_TRANSACTION_ATTEMPTS
+from onolys_api.constants import FIRESTORE_TRANSACTION_ATTEMPTS, SESSION_DELETING
 from onolys_api.data import paths
 from onolys_api.data.blobs import BlobStore
 from onolys_api.data.models import Doc
@@ -122,7 +122,7 @@ def _authorized(db: Db, path: str, uid: str, *, transaction=None, writing=False)
     parts = path.split("/")
     if len(parts) > 2 and parts[0] == c.SESSIONS_COLLECTION:
         parent = owned(db.client.document(paths.session(parts[1])), uid, transaction=transaction)
-        if writing and (parent.to_dict() or {}).get("state") == "deleting":
+        if writing and (parent.to_dict() or {}).get("state") == SESSION_DELETING:
             raise NotFoundError()
         return None
     if parts[0] == c.USERS_COLLECTION:

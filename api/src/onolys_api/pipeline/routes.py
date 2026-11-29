@@ -16,6 +16,7 @@ from fastapi import APIRouter, Depends, Path, Request, Response
 from pydantic import BaseModel, Field
 
 from onolys_api.auth.deps import AuthUser, current_user
+from onolys_api.constants import MAX_REPORT_VERSION
 from onolys_api.data import docs as data_docs
 from onolys_api.data.models import (
     OutputValidation,
@@ -55,7 +56,6 @@ class RunList(BaseModel):
     items: list[RunView]
 
 
-MAX_REPORT_VERSION = 1_000_000  # far past any real count; keeps the query clear of int64 overflow
 
 
 class ReportListItem(BaseModel):

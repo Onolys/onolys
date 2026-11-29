@@ -341,7 +341,8 @@ VOICE_FILE_NAME = "voice_providers.yaml"
 VOICE_DEFAULT_RESOURCE = "voice_providers.default.yaml"
 
 # Practice interview settlement and delayed sweep margin.
-INTERVIEW_OPEN_STATES = ("created", "live")
+INTERVIEW_CREATED, INTERVIEW_LIVE, INTERVIEW_ABANDONED = "created", "live", "abandoned"
+INTERVIEW_OPEN_STATES = (INTERVIEW_CREATED, INTERVIEW_LIVE)
 INTERVIEW_SWEEP_GRACE_S = 60
 SCENARIO_SCHEMA_NAME = "scenario.schema.json"
 SCENARIO_PUBLIC_FIELDS = ("id", "title", "difficulty", "summary", "language", "voice")
@@ -350,4 +351,45 @@ SCENARIO_PUBLIC_FIELDS = ("id", "title", "difficulty", "summary", "language", "v
 MAX_TRANSCRIPT_BYTES = 1024 * 1024
 SAMPLES_PER_SPEAKER = 3
 SAMPLE_MAX_CHARS = 300
-SPEAKER_CONFIRM_STATES = ("awaiting_input",)
+SPEAKER_CONFIRM_STATES = (SESSION_AWAITING_INPUT,)
+
+# Voice relay: waits, reconnect limits and frame caps.
+RELAY_AUTH_TIMEOUT_S = 10.0
+# consecutive upstream reopens without any content event (audio, turn, handle)
+RELAY_MAX_REOPENS = 3
+# real-time wait before the 2nd, 3rd... consecutive fruitless reopen
+RELAY_REOPEN_BACKOFF_S = 0.25
+# live-state poll + checkpoint cadence: bounds free time after an End
+RELAY_POLL_INTERVAL_S = 10.0
+RELAY_MAX_TEXT_FRAME_BYTES = 4096  # control frames are tiny `{type: ...}` objects
+# the first frame, read before auth: a Firebase ID token + JSON
+RELAY_MAX_AUTH_FRAME_BYTES = 16 * 1024
+
+# Structured log field caps.
+MAX_MESSAGE_CHARS = 300
+MAX_VALUE_CHARS = 200
+FIELD_CAPS: dict[str, int] = {"provider_error": 300}
+
+# How long a discarded upload's status doc stays, and caps on client-reported fields.
+UPLOAD_FAILED_TTL = timedelta(days=7)
+CLIENT_CAPS = {"web_version": 64, "user_agent": 200, "recorder_mime": 100, "audio_engine": 100}
+
+# Signed read-URL lifetime.
+READ_URL_TTL_S = 5 * 60
+
+# Far past any real report count; keeps the version query clear of int64 overflow.
+MAX_REPORT_VERSION = 1_000_000
+
+# Uploads use signed URLs; the largest JSON body is a 256 KiB rating card.
+MAX_JSON_BODY_BYTES = 1024 * 1024
+
+# Default Vertex location for the live voice provider.
+VOICE_DEFAULT_LOCATION = "us-central1"
+
+# Google Chirp adapter identity, default location and the global endpoint.
+CHIRP_ADAPTER_VERSION = "google-chirp3-1"
+STT_DEFAULT_LOCATION = "us"
+STT_GLOBAL_ENDPOINT = "speech.googleapis.com"
+
+# Public error body schema version.
+ERROR_SCHEMA_VERSION = "0.0.1"

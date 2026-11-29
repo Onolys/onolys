@@ -22,6 +22,9 @@ from onolys_api.constants import (
     LOST_TASK_CODE,
     MAX_ATTEMPTS,
     RETRY_SLACK_S,
+    SESSION_DELETING,
+    SESSION_FAILED,
+    SESSION_RUNNING,
     STALE_MARGIN_S,
     STALE_STATES,
     STEP,
@@ -184,7 +187,7 @@ def fail_stale_session(
     state: str,
     before: datetime,
     error: SessionError | None,
-    to: str = "failed",
+    to: str = SESSION_FAILED,
     release_runs: bool = False,
 ) -> bool:
     sref = db.client.document(paths.session(sid))
@@ -271,8 +274,8 @@ def reconcile_active_runs(db: Db, uid: str) -> int:
         live, leaked = 0, []
         for ref, d in open_runs:
             state = states[ref.parent.parent.id]
-            if state == "deleting" or (
-                state == "running" and d.get("status") in ("pending", "running")
+            if state == SESSION_DELETING or (
+                state == SESSION_RUNNING and d.get("status") in ("pending", "running")
             ):
                 live += 1  # a delete in progress releases its own runs
             else:

@@ -15,6 +15,12 @@ from google.api_core.exceptions import NotFound as GoogleNotFound
 from onolys_api import constants as c
 from onolys_api import logs
 from onolys_api.config import Settings
+from onolys_api.constants import (
+    SESSION_CANCELLED,
+    SESSION_DELETING,
+    SESSION_FAILED,
+    SESSION_RUNNING,
+)
 from onolys_api.data import docs as data_docs
 from onolys_api.data import paths
 from onolys_api.data.blobs import BlobStore
@@ -85,7 +91,7 @@ def confirm_speaker(
     def txn_fn(txn) -> Literal["written", "same", "conflict"]:
         snap = owned(sref, uid, transaction=txn)
         cur = snap.to_dict() or {}
-        if cur.get("state") in ("failed", "cancelled", "deleting"):
+        if cur.get("state") in (SESSION_FAILED, SESSION_CANCELLED, SESSION_DELETING):
             return "conflict"
         if cur.get("speaker_confirmed"):
             return "same" if cur.get("clinician_speaker") == clinician else "conflict"
@@ -125,9 +131,9 @@ def cancel_session(db: Db, uid: str, sid: str, date: str, defaults: LimitDefault
         snap = owned(sref, uid, transaction=txn)
         sess = snap.to_dict() or {}
         state = sess.get("state")
-        if state == "deleting":
+        if state == SESSION_DELETING:
             raise NotFoundError()
-        if state == "cancelled":
+        if state == SESSION_CANCELLED:
             return ("cancelled", bool((sess.get("cancel") or {}).get("counted")))
         if state not in c.CANCELLABLE_STATES:
             return ("invalid",)
@@ -136,7 +142,7 @@ def cancel_session(db: Db, uid: str, sid: str, date: str, defaults: LimitDefault
         usage = usage_ref.get(transaction=txn).to_dict() or {}
         user = user_ref.get(transaction=txn).to_dict() or {}
         run_ref, run = None, None
-        if state == "running":
+        if state == SESSION_RUNNING:
             run_ref, run = _unreleased_run(db, sid, txn)
         run_day = (run.get("cap_date") or date) if run else None
         run_day_ref = db.client.document(paths.usage(uid, run_day)) if run_day else None
@@ -166,13 +172,13 @@ def cancel_session(db: Db, uid: str, sid: str, date: str, defaults: LimitDefault
             )
         txn.update(
             sref,
-            {"state": "cancelled", "updated_at": now, "stage_started_at": now,
+            {"state": SESSION_CANCELLED, "updated_at": now, "stage_started_at": now,
              "cancel": {"counted": charge.counted, "units": charge.units, "at": now}},
         )  # fmt: skip
         txn.set(
             stref,
             {
-                "state": "cancelled",
+                "state": SESSION_CANCELLED,
                 "counted": charge.counted,
                 "uid": uid,
                 "updated_at": now,
@@ -200,7 +206,7 @@ def cancel_session(db: Db, uid: str, sid: str, date: str, defaults: LimitDefault
 def owned_open(db: Db, uid: str, sid: str) -> SessionDoc:
     """Read an owned session, hiding sessions marked for deletion."""
     session = data_docs.get_session(db, uid, sid)
-    if session.state == "deleting":
+    if session.state == SESSION_DELETING:
         raise NotFoundError()
     return session
 
@@ -210,9 +216,9 @@ def ensure_active(db: Db, blobs: BlobStore, uid: str, sid: str) -> None:
     purge every session prefix) if it is gone or deleting."""
     try:
         state = data_docs.get_session(db, uid, sid).state
-        if state == "cancelled":
+        if state == SESSION_CANCELLED:
             raise Cancelled()
-        if state != "deleting":
+        if state != SESSION_DELETING:
             return
     except NotFoundError:
         pass
@@ -232,7 +238,8 @@ def list_sessions(
         raise ApiError.of(422, "invalid_parameters", "cursor: invalid cursor") from None
     now = clock()
     sessions = [settle_if_stale(db, s, now, settings) for s in page.items]
-    return Page(items=[s for s in sessions if s.state != "deleting"], next_cursor=page.next_cursor)
+    visible = [s for s in sessions if s.state != SESSION_DELETING]
+    return Page(items=visible, next_cursor=page.next_cursor)
 
 
 def get_session(
@@ -240,7 +247,7 @@ def get_session(
 ) -> tuple[SessionDoc, SessionStatusDoc]:
     """Settle a stalled session before returning it and its status mirror."""
     session = settle_if_stale(db, data_docs.get_session(db, uid, sid), clock(), settings)
-    if session.state == "deleting":
+    if session.state == SESSION_DELETING:
         raise NotFoundError()
     return session, data_docs.get_status(db, uid, sid)
 
@@ -250,7 +257,7 @@ def request_cancel(
 ) -> bool:
     """Cancel without stale settlement; repeat calls preserve the committed charge."""
     session = data_docs.get_session(db, uid, sid)
-    if session.state == "deleting":
+    if session.state == SESSION_DELETING:
         raise NotFoundError()
     defaults = LimitDefaults.from_settings(settings)
     logs.emit("session_cancel_requested", from_state=session.state)
