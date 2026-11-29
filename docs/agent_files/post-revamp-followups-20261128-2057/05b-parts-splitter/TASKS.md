@@ -8,15 +8,15 @@ Source of truth: [PRD.md](PRD.md). Engine-only. Adds `segment.parts`, the combos
 
 | # | Task | Depends on | Status |
 |---|---|---|---|
-| 1 | `Part` data shape, `State.parts`, pysbd dependency | none | todo |
-| 2 | `segment.parts` step | 1 | todo |
-| 3 | Extract `merge_codes` from `rules.apply` | none | todo |
-| 4 | Public `build_volleys`, `segment_params`, exports | 3 | todo |
-| 5 | Combos table and add-on file lookup | none | todo |
-| 6 | Pipeline load check, `Pipeline.combo` | 2, 5 | todo |
-| 7 | `with.addon` key and add-on prompt injection | 6 | todo |
-| 8 | Regression guard: real pipelines and goldens unchanged | 4, 7 | todo |
-| 9 | Engine version bump, CHANGELOG, relock | 8, 01 merged | todo |
+| 1 | `Part` data shape, `State.parts`, pysbd dependency | none | done |
+| 2 | `segment.parts` step | 1 | done |
+| 3 | Extract `merge_codes` from `rules.apply` | none | done |
+| 4 | Public `build_volleys`, `segment_params`, exports | 3 | done |
+| 5 | Combos table and add-on file lookup | none | done |
+| 6 | Pipeline load check, `Pipeline.combo` | 2, 5 | done |
+| 7 | `with.addon` key and add-on prompt injection | 6 | done |
+| 8 | Regression guard: real pipelines and goldens unchanged | 4, 7 | in-progress |
+| 9 | Engine version bump, CHANGELOG, relock | 8, 01 merged | in-progress |
 | 10 | After merge: tag the engine version | 9 | todo |
 
 ## Task 1 — `Part` data shape, `State.parts`, pysbd dependency
