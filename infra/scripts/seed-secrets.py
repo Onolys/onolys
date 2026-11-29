@@ -1,9 +1,13 @@
-#!/usr/bin/env python3
-"""Write secret VALUES into Secret Manager shells created by Terraform (PRD D9: values never enter state).
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.12"
+# dependencies = ["google-cloud-secret-manager>=2.20"]
+# ///
+"""Write secret VALUES into Secret Manager shells created by Terraform (values never enter Terraform state).
 
 Usage (staging; keys from the environment, never from argv or files in the repo):
   set -a; . ~/.config/onolys/keys.env; set +a
-  python3 infra/scripts/seed-secrets.py --env staging
+  uv run infra/scripts/seed-secrets.py --env staging
   # other provider keys: --map ENVVAR=base-secret-id (repeatable; replaces the default map; written to <base>-{env})
 
 Provider keys are per environment: base id `gemini-api-key` is written to `gemini-api-key-{env}` (default map:
@@ -13,15 +17,16 @@ Idempotent: a new secret version is added only when (a) the secret has no versio
 Special case: `uid-hmac-key-{env}` is random and generated only when it has no version
 (never rotated by re-running). A provider key whose env var is unset keeps its existing
 version; if it has none, the run fails (exit 1). Values are never printed.
-Auth: Application Default Credentials (google-auth), quota project `onolys`.
+Project: derived from --env (prod -> onolys, staging -> onolys-staging); --project overrides.
+Auth: Application Default Credentials; the Secret Manager client library does the calls.
 """
 import argparse
-import base64
 import hmac
 import os
 import secrets
 import sys
 
+PROJECTS = {"prod": "onolys", "staging": "onolys-staging"}  # per infra/<env>/terraform.tfvars
 DEFAULT_MAP = {"GEMINI_API_KEY": "gemini-api-key", "ANTHROPIC_API_KEY": "anthropic-api-key"}
 
 
@@ -66,47 +71,44 @@ def seed(client, *, env, provider_maps, environ):
 
 
 class SecretManager:
-    def __init__(self, project):
-        import google.auth
-        import google.auth.transport.requests as gr
-        import requests
+    """Thin wrapper over google-cloud-secret-manager; pass `client` to inject a stub in tests."""
 
-        self._creds, _ = google.auth.default(scopes=["https://www.googleapis.com/auth/cloud-platform"])
-        self._req = gr.Request()
-        self._http = requests
+    def __init__(self, project, client=None):
+        from google.cloud import secretmanager
+
         self.project = project
+        self._client = client or secretmanager.SecretManagerServiceClient(
+            client_options={"quota_project_id": project})
 
-    def _call(self, method, path, **kw):
-        if not self._creds.valid:
-            self._creds.refresh(self._req)
-        headers = {"Authorization": f"Bearer {self._creds.token}", "x-goog-user-project": self.project}
-        return self._http.request(
-            method, f"https://secretmanager.googleapis.com/v1/projects/{self.project}/secrets/{path}",
-            headers=headers, timeout=30, **kw)
+    def _name(self, sid):
+        return f"projects/{self.project}/secrets/{sid}"
 
     def latest_value(self, sid):
-        r = self._call("GET", f"{sid}/versions/latest:access")
-        if r.status_code in (400, 404, 412):  # 404 is ambiguous: no version, or no secret at all
-            if self._call("GET", sid).status_code == 404:
+        from google.api_core import exceptions
+
+        try:
+            return self._client.access_secret_version(name=f"{self._name(sid)}/versions/latest").payload.data
+        except (exceptions.NotFound, exceptions.FailedPrecondition):
+            # NotFound is ambiguous: no version yet, or no secret at all.
+            try:
+                self._client.get_secret(name=self._name(sid))
+            except exceptions.NotFound:
                 sys.exit(f"{sid}: secret shell does not exist; run terraform apply first")
             return None
-        r.raise_for_status()
-        return base64.b64decode(r.json()["payload"]["data"])
 
     def add_version(self, sid, value):
-        data = base64.b64encode(value).decode()
-        self._call("POST", f"{sid}:addVersion", json={"payload": {"data": data}}).raise_for_status()
+        self._client.add_secret_version(parent=self._name(sid), payload={"data": value})
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--env", required=True, choices=["staging", "prod", "eval"])
-    ap.add_argument("--project", default="onolys")
+    ap.add_argument("--env", required=True, choices=sorted(PROJECTS))
+    ap.add_argument("--project", default=None, help="GCP project; default derived from --env")
     ap.add_argument("--map", action="append", default=[], metavar="ENVVAR=secret-id",
                     help="provider key (repeatable); default GEMINI_API_KEY=gemini-api-key and ANTHROPIC_API_KEY=anthropic-api-key (base id; --env suffix is added)")
     a = ap.parse_args(argv)
     maps = dict(m.split("=", 1) for m in a.map) if a.map else dict(DEFAULT_MAP)
-    rep = seed(SecretManager(a.project), env=a.env, provider_maps=maps, environ=os.environ)
+    rep = seed(SecretManager(a.project or PROJECTS[a.env]), env=a.env, provider_maps=maps, environ=os.environ)
     print("\n".join(rep.lines))
     return 0 if rep.ok else 1
 

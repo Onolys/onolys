@@ -109,7 +109,7 @@ Cloud Run cannot start a revision whose referenced `latest` secret has no enable
 Use the existing seed helper with the explicit project and complete configured provider map, for example:
 
 ```bash
-python3 infra/scripts/seed-secrets.py --project onolys-staging --env staging \
+uv run infra/scripts/seed-secrets.py --project onolys-staging --env staging \
   --map GEMINI_API_KEY=gemini-api-key \
   --map ANTHROPIC_API_KEY=anthropic-api-key \
   --map OPENAI_API_KEY=openai-api-key

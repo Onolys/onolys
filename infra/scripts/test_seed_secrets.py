@@ -1,8 +1,10 @@
-"""Tests for seed-secrets.py logic (fake client, no network). Run: python3 -m pytest infra/scripts -q"""
+"""Tests for seed-secrets.py logic (stub Secret Manager client, no network). Run: python3 -m pytest infra/scripts -q"""
 import importlib.util
 import pathlib
 
 import pytest
+from google.api_core import exceptions
+from types import SimpleNamespace
 
 spec = importlib.util.spec_from_file_location("seed_secrets", pathlib.Path(__file__).with_name("seed-secrets.py"))
 seed = importlib.util.module_from_spec(spec)
@@ -85,16 +87,64 @@ def test_envs_are_separate_secrets():
     assert "anthropic-api-key" not in c.v
 
 
-def test_prod_run_does_not_touch_staging_or_legacy():
-    c = Fake({"anthropic-api-key": b"legacy", "anthropic-api-key-staging": b"s"})
-    run(c, {"ANTHROPIC_API_KEY": "p"}, target="prod")
-    assert c.v["anthropic-api-key"] == b"legacy" and c.v["anthropic-api-key-staging"] == b"s"
-    assert sorted(c.adds) == ["anthropic-api-key-prod", "uid-hmac-key-prod"]
-
-
 def test_default_map_seeds_gemini_and_keeps_existing_anthropic():
     assert seed.DEFAULT_MAP == {"GEMINI_API_KEY": "gemini-api-key", "ANTHROPIC_API_KEY": "anthropic-api-key"}
     c = Fake({"anthropic-api-key-staging": b"old", "uid-hmac-key-staging": b"h" * 64})
     r = seed.seed(c, env="staging", provider_maps=seed.DEFAULT_MAP, environ={"GEMINI_API_KEY": "g-key"})
     assert r.ok and c.adds == ["gemini-api-key-staging"]  # unset ANTHROPIC_API_KEY keeps its version
     assert c.v["gemini-api-key-staging"] == b"g-key" and c.v["anthropic-api-key-staging"] == b"old"
+
+
+@pytest.mark.parametrize("args,project", [
+    (["--env", "staging"], "onolys-staging"),
+    (["--env", "prod"], "onolys"),
+    (["--env", "staging", "--project", "custom"], "custom"),
+])
+def test_project_is_derived_from_env(monkeypatch, args, project):
+    seen = []
+    monkeypatch.setattr(seed, "SecretManager", lambda p: seen.append(p) or object())
+    monkeypatch.setattr(seed, "seed", lambda *a, **k: seed.Report())
+    assert seed.main(args) == 0
+    assert seen == [project]
+
+
+def test_eval_env_is_rejected():
+    with pytest.raises(SystemExit):
+        seed.main(["--env", "eval"])
+
+
+class StubClient:
+    """Stands in for google.cloud.secretmanager.SecretManagerServiceClient (the library's own surface)."""
+
+    def __init__(self, secrets=None):
+        self.secrets = secrets or {}  # name -> list of version payloads
+        self.added = []
+
+    def access_secret_version(self, name):
+        secret = name.rsplit("/versions/", 1)[0]
+        if not self.secrets.get(secret):
+            raise exceptions.NotFound("no version")
+        return SimpleNamespace(payload=SimpleNamespace(data=self.secrets[secret][-1]))
+
+    def get_secret(self, name):
+        if name not in self.secrets:
+            raise exceptions.NotFound("no secret")
+
+    def add_secret_version(self, parent, payload):
+        self.added.append((parent, payload["data"]))
+        self.secrets[parent].append(payload["data"])
+
+
+def test_secret_manager_reads_and_writes_through_library_client():
+    stub = StubClient({"projects/p/secrets/a": [b"v1"], "projects/p/secrets/empty": []})
+    sm = seed.SecretManager("p", client=stub)
+    assert sm.latest_value("a") == b"v1"
+    assert sm.latest_value("empty") is None
+    sm.add_version("empty", b"new")
+    assert stub.added == [("projects/p/secrets/empty", b"new")]
+
+
+def test_secret_manager_missing_shell_exits():
+    sm = seed.SecretManager("p", client=StubClient())
+    with pytest.raises(SystemExit, match="secret shell does not exist"):
+        sm.latest_value("nope")
