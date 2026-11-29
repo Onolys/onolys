@@ -141,12 +141,11 @@ jobs:
       - name: pytest without the emulator (xdist, coverage data)
         run: |
           mkdir -p cov-data
-          uv run --no-sync --package onolys-api pytest api -m "not live and not flaky and not firestore and not nightly" \
+          uv run --no-sync --package onolys-api pytest api -m "not live and not firestore and not nightly" \
             -n 2 --durations=25 --cov=api/src --cov-report=
       - name: OpenAPI and public contracts are up to date
         run: |
-          uv run --no-sync --package onolys-api python -m onolys_api.openapi
-          uv run --no-sync --package onolys-api python -m onolys_api.contracts
+          uv run --no-sync --package onolys-api python api/tools/gen_contracts.py
           git diff --exit-code api/openapi.json docs/contracts/public
       - uses: actions/upload-artifact@v4
         with:
@@ -198,7 +197,7 @@ jobs:
         run: |
           mkdir -p cov-data
           firebase emulators:exec --config api/firebase.json --only firestore,auth --project demo-onolys \
-            'uv run --no-sync --package onolys-api pytest api -m "firestore and not live and not flaky and not nightly" --durations=25 --cov=api/src --cov-report='
+            'uv run --no-sync --package onolys-api pytest api -m "firestore and not live and not nightly" --durations=25 --cov=api/src --cov-report='
       - uses: actions/upload-artifact@v4
         with:
           name: api-coverage-emulator
@@ -236,66 +235,6 @@ jobs:
             uvx --from coverage==7.17.3 coverage report --format=markdown
           } >> "$GITHUB_STEP_SUMMARY"
           uvx --from coverage==7.17.3 coverage report --fail-under=94
-
-  # Slow contention tests run on exact main candidates and nightly; failures remain visible.
-  api-flaky:
-    needs: changes
-    if: needs.changes.outputs.api == 'true' && github.event_name != 'pull_request'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    env:
-      FIREBASE_TOOLS_VERSION: 15.37.0
-    steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
-        with:
-          enable-cache: true
-          cache-dependency-glob: uv.lock
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "21"
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - name: Cache firebase-tools and emulator jars
-        id: fbcache
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.firebase-tools
-            ~/.cache/firebase/emulators
-          key: firebase-${{ runner.os }}-${{ env.FIREBASE_TOOLS_VERSION }}
-      - name: Install firebase-tools (skipped on cache hit)
-        if: steps.fbcache.outputs.cache-hit != 'true'
-        run: npm install --prefix ~/.firebase-tools firebase-tools@${{ env.FIREBASE_TOOLS_VERSION }}
-      - run: echo "$HOME/.firebase-tools/node_modules/.bin" >> "$GITHUB_PATH"
-      - run: uv sync --frozen --package onolys-api
-      # Setup and regression failures both fail the exact-candidate check.
-      - name: Verify firebase-tools is usable
-        run: firebase --version
-      - name: Collect flaky tests (no emulator)
-        id: flaky_collect
-        shell: bash
-        run: |
-          set +e
-          uv run --no-sync --package onolys-api pytest api -m "flaky and not live" --collect-only -q -p no:cacheprovider
-          rc=$?
-          # exit 5 = nothing collected: no flaky tests, skip emulator boot
-          if [ $rc -eq 5 ]; then echo "no flaky tests"; echo "found=false" >> "$GITHUB_OUTPUT"; exit 0; fi
-          if [ $rc -ne 0 ]; then exit $rc; fi
-          echo "found=true" >> "$GITHUB_OUTPUT"
-      - name: pytest contention regressions
-        id: flaky_api
-        if: steps.flaky_collect.outputs.found == 'true'
-        shell: bash
-        run: |
-          set +e
-          firebase emulators:exec --config api/firebase.json --only firestore --project demo-onolys \
-            'uv run --no-sync --package onolys-api pytest api -m "flaky and not live" -p no:cacheprovider --durations=10'
-          rc=$?
-          if [ $rc -eq 5 ]; then echo "no flaky tests"; exit 0; fi
-          exit $rc
 
   api-rules:
     needs: changes
@@ -505,7 +444,7 @@ jobs:
 
   required:
     if: always()
-    needs: [changes, guards, engine, api-unit, api-emulator, api-coverage, api-flaky, api-rules, api-image, web, web-e2e, infra]
+    needs: [changes, guards, engine, api-unit, api-emulator, api-coverage, api-rules, api-image, web, web-e2e, infra]
     runs-on: ubuntu-latest
     timeout-minutes: 1
     permissions:

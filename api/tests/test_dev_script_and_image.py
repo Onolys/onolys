@@ -29,16 +29,27 @@ def free_port() -> int:
 
 
 needs_tools = pytest.mark.skipif(
-    not all(shutil.which(t) for t in ("uv", "ffmpeg", "curl", "jq", "bash")),
-    reason="uv/ffmpeg/curl/jq missing",
+    not all(shutil.which(t) for t in ("uv", "ffmpeg", "curl", "jq", "bash", "java", "firebase")),
+    reason="uv/ffmpeg/curl/jq/java/firebase missing",
 )
 
 
-def test_dev_script_preflight_and_flags():
+def test_dev_script_preflight_and_flags(tmp_path):
     assert DEV.stat().st_mode & stat.S_IXUSR
     env = {**os.environ, "PORT": str(free_port())}
     ok = subprocess.run([str(DEV), "--check"], env=env, capture_output=True, text=True)
-    assert ok.returncode == 0 and "preflight ok" in ok.stdout
+    missing_tools = [tool for tool in ("uv", "curl", "java", "firebase") if not shutil.which(tool)]
+    if missing_tools:
+        assert ok.returncode == 1
+        assert all(f"'{tool}' not found" in ok.stderr for tool in missing_tools)
+    else:
+        assert ok.returncode == 0 and "preflight ok" in ok.stdout
+    missing = subprocess.run(
+        [str(DEV), "--check"],
+        env={**env, "FIREBASE_CONFIG": str(tmp_path / "missing.json")},
+        capture_output=True, text=True,
+    )
+    assert missing.returncode == 1 and "Firebase config not found" in missing.stderr
     bad = subprocess.run([str(DEV), "--nope"], env=env, capture_output=True, text=True)
     assert bad.returncode == 2
     with socket.socket() as s:  # a busy port is a clear preflight failure, not a hang
@@ -54,13 +65,26 @@ def test_dev_script_preflight_and_flags():
 
 
 @pytest.mark.integration
-@pytest.mark.nightly  # ~17s: boots the combined app and runs the quickstart; nightly.yml api-nightly
+@pytest.mark.nightly  # Boots both vendor emulators and runs upload through report_ready.
 @needs_tools
-def test_dev_script_checks_and_runs_combined_quickstart():
+def test_dev_script_checks_and_runs_combined_quickstart(tmp_path):
+    firestore_port, auth_port = free_port(), free_port()
+    config = tmp_path / "firebase.json"
+    config.write_text(json.dumps({"emulators": {
+        "firestore": {"host": "127.0.0.1", "port": firestore_port},
+        "auth": {"host": "127.0.0.1", "port": auth_port},
+        "ui": {"enabled": False},
+        "singleProjectMode": True,
+    }}))
     for _ in range(2):  # free_port() can lose its port to another xdist worker: retry once
         out = subprocess.run(
             [str(DEV), "--quickstart"],
-            env={**os.environ, "PORT": str(free_port()), "UV_NO_SYNC": "1"},
+            env={
+                **os.environ, "PORT": str(free_port()), "UV_NO_SYNC": "1",
+                "FIREBASE_CONFIG": str(config),
+                "FIRESTORE_EMULATOR_HOST": f"127.0.0.1:{firestore_port}",
+                "FIREBASE_AUTH_EMULATOR_HOST": f"127.0.0.1:{auth_port}",
+            },
             capture_output=True,
             text=True,
             timeout=180,

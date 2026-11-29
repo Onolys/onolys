@@ -5,9 +5,8 @@ import json
 import re
 import shutil
 
+import gen_contracts
 import pytest
-
-from onolys_api import openapi
 
 pytestmark = [
     pytest.mark.integration,
@@ -19,7 +18,7 @@ pytestmark = [
 
 
 def quickstart_script() -> str:
-    desc = json.loads(openapi.render())["info"]["description"]
+    desc = json.loads(gen_contracts.render())["info"]["description"]
     blocks = re.findall(r"```bash\n(.*?)```", desc, re.S)
     assert blocks, "no bash block in the description"
     return "\n".join(blocks)

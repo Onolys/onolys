@@ -7,10 +7,11 @@ Local run: `uv run --package onolys-api uvicorn --factory onolys_api.app:create_
 ## OpenAPI (committed contract)
 Regenerate (from repo root), then fail on drift:
 
-    uv run --package onolys-api python -m onolys_api.openapi      # writes api/openapi.json
-    git diff --exit-code api/openapi.json
+    uv run --package onolys-api python api/tools/gen_contracts.py
+    uv run --package onolys-api python api/tools/gen_contracts.py --check
+    git diff --exit-code api/openapi.json docs/contracts/public
 
-`--out PATH` writes elsewhere; `--out -` prints to stdout. Output is deterministic (sorted keys, trailing newline).
+The default writes OpenAPI and public request/response schemas. `--check` checks both without writing. `--out PATH` writes only OpenAPI elsewhere; `--out -` prints only OpenAPI to stdout. Add `--contracts-dir DIR` to also emit public schemas to a temporary directory. Generation needs no emulator or cloud credentials and makes no RPC. Output is deterministic (sorted keys, trailing newline).
 
 ## Audio upload and `validate`
 `POST /v1/sessions/{id}/audio` (signed PUT to `uploads/{uid}/{sid}/{upload_id}`, canonical type in `required_headers`), `POST …/audio/complete` (202, enqueues `validate`), `GET …/audio` (signed read of the original). The `validate` worker step (`jobs/validate.py`) checks size, magic bytes and ffprobe (audio stream, no video, 1 s to the STT provider's `max_audio_s`, 20 min for Chirp 3), moves the object to `{uid}/{sid}/audio/original.{ext}`, transcodes to `canonical.flac` (16 kHz mono) and writes the `recordings/original` doc. It needs `ffmpeg`/`ffprobe` on PATH (in the image; CI `api` job installs them; the real-ffmpeg test is skipped when they are missing). Failure codes: `unsupported_audio` (bad magic bytes, video track), `audio_too_large`, `audio_too_long` (over `max_audio_s` of the session's STT provider entry in `stt_providers.yaml`, 1200 s today), `audio_unreadable` (ffprobe/ffmpeg failure, no audio stream, under 1 s, object missing); each deletes every object of the session's audio. Over-300 MB and unreadable files fail before any transcode. `canonical_audio_ref()` (`audio.py`) builds the `AudioRef` STT receives.
@@ -23,8 +24,12 @@ Reproduce: `uv run --package onolys-api python api/scripts/measure_validate_memo
 `PUT/GET /v1/sessions/{id}/rating` (`routes/rating.py`): `final=false` overwrites one draft doc (size limits only); `final=true` validates and writes a new `ratings/{rating_id}` revision, copies `change_goal`/`coded_span` to the session, sets `rating_submitted`/`has_rating` and calls `maybe_start_first_run`. Firestore only; nothing is written to GCS. Validation is the single function `rating.validate_rating(card, final)`: jsonschema against the canonical SP02 schema, a schema built from `Engine.protocol()` at startup.
 
 ## Local run and image
-One command, combined mode with fakes (no GCP): `api/scripts/dev.sh` (serves on `$PORT`, default 8000; `--quickstart` runs the OpenAPI quickstart against it and exits; `--check` preflights only).
+Install Java 21 and `firebase-tools` (`npm install -g firebase-tools@15.37.0`), plus `uv`, `curl`, `jq` and `ffmpeg`/`ffprobe`.
+
+One command, combined mode with local Firestore and Auth emulators and stub providers: `api/scripts/dev.sh` (serves on `$PORT`, default 8000; `--quickstart` runs the OpenAPI quickstart against it and exits; `--check` preflights only).
+
+`FIREBASE_CONFIG` selects the emulator config (default `api/firebase.json`); Firestore and Auth use ports 8080 and 9099. The script starts both emulators if needed, sets `FIRESTORE_EMULATOR_HOST`, `FIREBASE_AUTH_EMULATOR_HOST` and `AUTH_PROJECT=demo-onolys`, and stops emulators it started on exit. `--quickstart` signs in through the Auth emulator and runs upload through `report_ready`. Set `GCP_PROJECT` to override the local demo project. Web uses `VITE_API_BASE_URL=http://127.0.0.1:8000/v1` and Auth emulator `http://127.0.0.1:9099`.
 
 Image (build from the repo root): `docker build -f api/Dockerfile --build-arg GIT_SHA=$(git rev-parse HEAD) -t onolys-api .` then `docker run --rm -p 8080:8080 -e ENV=local -e SERVICE_MODE=combined -e APP_BASE_URL=http://localhost:5173 onolys-api`. The entrypoint (`api/docker-entrypoint.sh`) accepts `SERVICE_MODE=api|worker|combined` and serves on `$PORT` (Cloud Run injects it). Contains ffmpeg and the vendored Redoc; runs as non-root.
 
-Acceptance: `uv run --package onolys-api pytest api -q -m "not live"` (add `FIRESTORE_EMULATOR_HOST` for the emulator params). `tests/test_acceptance_checklist.py` maps AC1-AC18 to their tests.
+Acceptance with both official emulators: `firebase emulators:exec --config api/firebase.json --only firestore,auth --project demo-onolys 'uv run --package onolys-api pytest api -q -m "not live"'`. Unit-only: `uv run --package onolys-api pytest api -q -m "not live and not firestore and not nightly"`.

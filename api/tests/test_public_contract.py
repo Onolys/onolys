@@ -5,11 +5,11 @@ import json
 import re
 from pathlib import Path
 
+import gen_contracts
 import jsonschema
 import pytest
 from helpers.audio import alice_headers
 
-from onolys_api import contracts, openapi
 from onolys_api.errors import ErrorResponse
 
 pytestmark = pytest.mark.unit
@@ -19,7 +19,7 @@ ALLOWED_PATH_PARAMS = {"id", "run_id", "report_id", "version"}
 
 @pytest.fixture
 def doc(firestore_client) -> dict:
-    return json.loads(openapi.render())
+    return json.loads(gen_contracts.render())
 
 
 def _ops(doc):
@@ -48,7 +48,7 @@ async def test_docs_page_references_no_other_host(client):
 
 
 def test_openapi_is_the_committed_file(doc, firestore_client):
-    assert (ROOT / "api/openapi.json").read_text() == openapi.render()
+    assert (ROOT / "api/openapi.json").read_text() == gen_contracts.render()
 
 
 def test_forbidden_paths_absent_and_path_params_named(doc):
@@ -149,10 +149,10 @@ def test_error_schema_matches_model():
 
 
 def test_contract_files_committed_and_current():
-    for name, text in contracts.render_all().items():
+    for name, text in gen_contracts.render_all().items():
         assert (ROOT / "docs/contracts/public" / name).read_text() == text, name
     assert {"session-detail", "create-session-request", "report-view"} <= {
-        n.removesuffix(".schema.json") for n in contracts.render_all()
+        n.removesuffix(".schema.json") for n in gen_contracts.render_all()
     }
 
 

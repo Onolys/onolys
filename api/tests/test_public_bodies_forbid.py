@@ -2,10 +2,9 @@
 
 import json
 
+import gen_contracts
 import pytest
 from helpers.transcript_upload import Queue, auth_headers, create, document, upload
-
-from onolys_api import openapi
 
 pytestmark = pytest.mark.unit
 
@@ -25,7 +24,7 @@ async def test_create_session_rejects_unknown_field(client):
 
 
 def test_all_request_bodies_forbid_extras(firestore_client):
-    doc = json.loads(openapi.render())
+    doc = json.loads(gen_contracts.render())
     for name, schema in doc["components"]["schemas"].items():
         if name.endswith("Request") and "properties" in schema:
             assert schema.get("additionalProperties") is False, name

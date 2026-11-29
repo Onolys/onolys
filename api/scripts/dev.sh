@@ -10,6 +10,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 PORT="${PORT:-8000}"
+FIREBASE_CONFIG="${FIREBASE_CONFIG:-$ROOT/api/firebase.json}"
 MODE=serve
 
 for arg in "$@"; do
@@ -21,9 +22,13 @@ for arg in "$@"; do
   esac
 done
 
-need=(uv curl)
-[ "$MODE" = quickstart ] && need+=(curl jq ffmpeg)
+need=(uv curl java firebase)
+[ "$MODE" = quickstart ] && need+=(jq ffmpeg)
 failed=0
+if [ ! -f "$FIREBASE_CONFIG" ]; then
+  echo "preflight: Firebase config not found: $FIREBASE_CONFIG" >&2
+  failed=1
+fi
 for tool in "${need[@]}"; do
   command -v "$tool" >/dev/null 2>&1 || { echo "preflight: '$tool' not found on PATH" >&2; failed=1; }
 done
@@ -51,7 +56,6 @@ export GCP_PROJECT="${GCP_PROJECT:-demo-onolys}"
 export AUTH_PROJECT="$GCP_PROJECT"
 export FIRESTORE_EMULATOR_HOST="${FIRESTORE_EMULATOR_HOST:-127.0.0.1:8080}"
 export FIREBASE_AUTH_EMULATOR_HOST="${FIREBASE_AUTH_EMULATOR_HOST:-127.0.0.1:9099}"
-FIREBASE_CONFIG="${FIREBASE_CONFIG:-$ROOT/api/firebase.json}"
 if ! curl -sf "http://$FIREBASE_AUTH_EMULATOR_HOST/" >/dev/null || ! curl -sf "http://$FIRESTORE_EMULATOR_HOST/" >/dev/null; then
   firebase emulators:start --config "$FIREBASE_CONFIG" --only firestore,auth --project "$GCP_PROJECT" >"$WORK/emulators.log" 2>&1 &
   EMULATOR_PID=$!
