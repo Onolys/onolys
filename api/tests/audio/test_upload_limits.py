@@ -1,5 +1,8 @@
 """GET /v1/upload-limits: server-published pre-check limits."""
 
+import logging
+from unittest.mock import Mock
+
 import httpx
 import pytest
 from helpers.auth import emulator_token
@@ -9,6 +12,22 @@ from onolys_api.audio import rules as audio
 from onolys_api.audio.rules import MAX_UPLOAD_BYTES
 from onolys_api.config import Settings
 from onolys_api.storage.local import LocalBlobStore
+
+
+def test_unavailable_preset_falls_back_without_logging_config_text(caplog):
+    presets = Mock()
+    presets.resolve.side_effect = RuntimeError("private preset configuration")
+    settings = Settings(env="test")
+    with caplog.at_level(logging.ERROR):
+        limits = audio.upload_limits(settings, presets)
+    assert limits["max_duration_s"] == audio.DEFAULT_MAX_DURATION_S
+    assert limits["interview_max_duration_s"] == (
+        settings.ai_max_seconds + settings.ai_tolerance_seconds
+    )
+    (record,) = [r for r in caplog.records if r.name == "onolys_api.events"]
+    assert record.getMessage() == "upload_limits_preset_failed"
+    assert record.fields["exc_class"] == "RuntimeError"
+    assert "private preset configuration" not in caplog.text
 
 
 def alice_headers():

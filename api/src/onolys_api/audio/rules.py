@@ -1,5 +1,10 @@
-"""Accepted upload formats, browser MIME aliases and byte signatures."""
+"""Accepted upload formats, byte signatures and published pre-check limits."""
 
+import logging
+from typing import TYPE_CHECKING, Any
+
+from onolys_api import logs
+from onolys_api.config import Settings
 from onolys_api.constants import (
     ACCEPTED_FORMATS as ACCEPTED_FORMATS,
 )
@@ -21,6 +26,9 @@ from onolys_api.constants import (
 from onolys_api.constants import (
     UNKNOWN_DURATION_MARGIN_S as UNKNOWN_DURATION_MARGIN_S,
 )
+
+if TYPE_CHECKING:
+    from onolys_api.pipeline.presets import PresetResolver
 
 _MIME_ALIASES: dict[str, str] = {m: f for f, (ms, _) in ACCEPTED_FORMATS.items() for m in ms}
 _EXT_ALIASES: dict[str, str] = {e: f for f, (_, es) in ACCEPTED_FORMATS.items() for e in es}
@@ -50,3 +58,21 @@ def sniff(head: bytes) -> str | None:
     if head[:3] == b"ID3" or (len(head) >= 2 and head[0] == 0xFF and head[1] & 0xE0 == 0xE0):
         return "mp3"
     return None
+
+
+def upload_limits(settings: Settings, presets: "PresetResolver") -> dict[str, Any]:
+    """Publish the validator limits, using the fallback duration if presets cannot load."""
+    try:
+        stt = presets.resolve(None, "en")[1]  # the default STT preset
+        max_duration_s = presets.max_audio_s(stt.provider, stt.model)
+    except Exception as e:  # noqa: BLE001 - a bad preset config must not break the page's pre-check
+        logs.emit("upload_limits_preset_failed", logging.ERROR, exc_class=type(e).__name__)
+        max_duration_s = DEFAULT_MAX_DURATION_S
+    return dict(
+        max_bytes=MAX_UPLOAD_BYTES,
+        max_duration_s=max_duration_s,
+        interview_max_duration_s=settings.ai_max_seconds + settings.ai_tolerance_seconds,
+        short_warning_s=SHORT_RECORDING_S,
+        extensions=list(ACCEPTED_EXTENSIONS),
+        mime_types=list(ACCEPTED_MIME_TYPES),
+    )

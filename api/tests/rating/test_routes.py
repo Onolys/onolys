@@ -12,7 +12,7 @@ from helpers.auth import emulator_token
 from onolys_api.app import create_app
 from onolys_api.config import Settings
 from onolys_api.data.models import RatingDoc, utcnow
-from onolys_api.routes import rating as rating_routes
+from onolys_api.rating import cards
 from onolys_api.storage.local import LocalBlobStore
 
 pytestmark = pytest.mark.unit
@@ -28,7 +28,7 @@ def repo(tmp_path, *, repo_factory):
 @pytest.fixture
 def hook_calls(monkeypatch):
     calls = []
-    monkeypatch.setattr(rating_routes, "maybe_start_first_run", lambda *a: calls.append(a))
+    monkeypatch.setattr(cards, "maybe_start_first_run", lambda *a: calls.append(a))
     return calls
 
 

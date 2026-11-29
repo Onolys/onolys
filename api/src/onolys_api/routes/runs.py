@@ -24,8 +24,8 @@ from onolys_api.data.models import (
 )
 from onolys_api.errors import ErrorResponse
 from onolys_api.pipeline.start import RunRequest, RunStarted, create_run
-from onolys_api.repo.base import NotFoundError
 from onolys_api.routes.ids import ResourceId
+from onolys_api.sessions.lifecycle import owned_open
 
 ERRORS = {"default": {"model": ErrorResponse, "description": "Error"}}
 router = APIRouter(prefix="/sessions/{id}", tags=["runs"], responses=ERRORS)
@@ -83,15 +83,8 @@ def _view(r: RunDoc) -> RunView:
     )  # fmt: skip
 
 
-def _open(repo, uid: str, id: str) -> SessionDoc:
-    s = repo.get_session(uid, id)
-    if s.state == "deleting":
-        raise NotFoundError()
-    return s
-
-
 def _open_session(request: Request, user: AuthUser, id: str) -> SessionDoc:
-    return _open(request.app.state.repo, user.uid, id)
+    return owned_open(request.app.state.repo, user.uid, id)
 
 
 @router.post(
