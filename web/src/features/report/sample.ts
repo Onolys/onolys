@@ -287,12 +287,9 @@ export const drinkingSampleReport: Report = {
       "Speaker labels and timestamps come from automatic transcription and can contain errors.",
       "Behaviour counts depend on where each utterance is split, so small differences are expected.",
     ],
-    not_official_miti_coding: true,
-    citation:
-      "Moyers, T. B., Manuel, J. K., & Ernst, D. (2014). Motivational Interviewing Treatment Integrity Coding Manual 4.2.1.",
   },
   aggregates: { globals_compared: 0, avg_abs_global_difference: null, within_one_share: null, counts_flagged: null },
-  warnings: [{ code: "short_session" }, { code: "reflection_before_client_speech" }],
+  warnings: [{ code: "short_session" }],
   run_info: {
     evaluation: { engine: "miti", code_version: "mock" },
     miti: {

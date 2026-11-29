@@ -235,12 +235,10 @@ describe("ReportView", () => {
     expect(retry).toHaveBeenCalled();
   });
 
-  it("renders method, limits, citation and the not-official note", () => {
+  it("renders method and limits", () => {
     view();
     expect(screen.getByText(/Onolys reads the transcript against the MITI 4.2.1/)).toBeTruthy();
     expect(screen.getByText(/Tone of voice, pauses/)).toBeTruthy();
-    expect(screen.getByText(/Moyers, T. B./)).toBeTruthy();
-    expect(screen.getByText("Not official MITI coding and cannot be submitted as one.")).toBeTruthy();
   });
 
   it("emits no inline style attribute", () => {
@@ -288,7 +286,6 @@ describe("ReportView follow-ups (C14, C15, warnings)", () => {
     view();
     expect(screen.getAllByRole("note").map((n) => n.textContent)).toEqual([
       "This session is shorter than 10 minutes, so global ratings may be harder to judge.",
-      "The practitioner speaks first in this excerpt. Opening reflections have no earlier client speech here to refer to.",
     ]);
   });
 });

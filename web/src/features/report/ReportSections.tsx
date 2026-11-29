@@ -321,12 +321,6 @@ export function Method({ r }: { r: Report }) {
       <p>Onolys reads the transcript against the MITI 4.2.1 manual. Compare this reading with your own judgment.</p>
       {r.header.coded_span ? <p>Coded span: {spanText(r, null)}.</p> : null}
       <p>Tone of voice, pauses and body language are unavailable. Automatic speaker labels and timestamps may be wrong; utterance splitting affects counts.</p>
-      {m.citation ? <p className="text-[0.8125rem] text-muted-foreground">{m.citation}</p> : null}
-      {m.not_official_miti_coding ? (
-        <p className={NOTE}>
-          Not official MITI coding and cannot be submitted as one.
-        </p>
-      ) : null}
     </Section>
   );
 }

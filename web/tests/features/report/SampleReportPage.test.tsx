@@ -36,7 +36,6 @@ describe("/sample", () => {
     expect(main.queryByText(/^Sample$/)).toBeNull();
     expect(main.getAllByRole("note").map((n) => n.textContent)).toEqual([
       "This session is shorter than 10 minutes, so global ratings may be harder to judge.",
-      "The practitioner speaks first in this excerpt. Opening reflections have no earlier client speech here to refer to.",
     ]);
     expect(main.queryByRole("alert")).toBeNull();
   });

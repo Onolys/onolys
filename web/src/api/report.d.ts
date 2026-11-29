@@ -143,8 +143,6 @@ export type WhyItMatters = string;
 export type Tips = Tip[];
 export type Statement = string;
 export type Limits = string[];
-export type NotOfficialMitiCoding = true;
-export type Citation = string;
 export type GlobalsCompared = number;
 export type AvgAbsGlobalDifference = number | null;
 export type WithinOneShare = number | null;
@@ -397,8 +395,6 @@ export interface TipQuote {
 export interface Method {
   statement: Statement;
   limits: Limits;
-  not_official_miti_coding: NotOfficialMitiCoding;
-  citation: Citation;
 }
 export interface Aggregates {
   globals_compared: GlobalsCompared;

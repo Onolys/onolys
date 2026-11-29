@@ -164,10 +164,7 @@ describe("public sample consistency", () => {
     expect(drinkingSampleReport.header.coded_span).toBeNull();
     expect(drinkingSampleReport.run_info.miti.span).toEqual({ mode: "whole", duration_s: duration, seed: "sample" });
     expect(duration).toBeLessThan(600);
-    expect(drinkingSampleReport.warnings).toEqual([
-      { code: "short_session" },
-      { code: "reflection_before_client_speech" },
-    ]);
+    expect(drinkingSampleReport.warnings).toEqual([{ code: "short_session" }]);
   });
 
   it("keeps every code, global and tip quotation anchored to the source text", () => {
