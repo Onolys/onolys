@@ -2,6 +2,8 @@
 const { defineConfig } = require("@playwright/test");
 const path = require("path");
 
+// Temporary migration switch: Task 6 ports the existing specs, then removes this switch.
+const STACK = process.env.E2E_STACK === "1";
 const PORT = process.env.E2E_PORT || "5173"; // dev:mock server (no CSP): every spec except csp/visual
 const CSP_PORT = process.env.E2E_CSP_PORT || "4173"; // built mock app under the exact prod CSP (`vite preview`, headers from vite.config.ts): csp/visual specs
 const CSP_SPECS = /(csp|visual)\.spec\.cjs$/;
@@ -24,11 +26,46 @@ module.exports = defineConfig({
     viewport: { width: 1280, height: 720 },
     trace: "off",
   },
-  projects: [
+  projects: STACK ? [
+    { name: "e2e", testMatch: "smoke.stack.cjs", use: { baseURL: `http://localhost:${PORT}` } },
+    { name: "csp", testMatch: "csp.stack.cjs", use: { baseURL: `http://localhost:${CSP_PORT}` } },
+  ] : [
     { name: "e2e", testMatch: "*.spec.cjs", testIgnore: CSP_SPECS, use: { baseURL: `http://localhost:${PORT}` } },
     { name: "csp", testMatch: CSP_SPECS, use: { baseURL: `http://localhost:${CSP_PORT}` } },
   ],
-  webServer: [
+  webServer: STACK ? [
+    {
+      command: "bash api/scripts/dev.sh",
+      cwd: path.join(__dirname, "..", "..", ".."),
+      env: {
+        PORT: "8000",
+        GCP_PROJECT: "demo-onolys",
+        APP_BASE_URL: `http://localhost:${PORT}`,
+        CORS_ORIGINS: `http://localhost:${PORT},http://localhost:${CSP_PORT}`,
+        FIRESTORE_EMULATOR_HOST: "127.0.0.1:8080",
+        FIREBASE_AUTH_EMULATOR_HOST: "127.0.0.1:9099",
+      },
+      url: "http://127.0.0.1:8000/v1/healthz",
+      reuseExistingServer: false,
+      // Let Firebase CLI stop its Java child before Playwright kills the server group.
+      gracefulShutdown: { signal: "SIGTERM", timeout: 10_000 },
+      timeout: 120_000,
+    },
+    {
+      command: `npm run dev:local -- --port ${PORT} --strictPort`,
+      cwd: path.join(__dirname, "..", ".."),
+      url: `http://localhost:${PORT}`,
+      reuseExistingServer: false,
+      timeout: 60_000,
+    },
+    {
+      command: `npm run build -- --mode stack --outDir node_modules/.cache/csp-stack-preview --emptyOutDir && npx vite preview --mode stack --outDir node_modules/.cache/csp-stack-preview --port ${CSP_PORT} --strictPort`,
+      cwd: path.join(__dirname, "..", ".."),
+      url: `http://localhost:${CSP_PORT}`,
+      reuseExistingServer: false,
+      timeout: 180_000,
+    },
+  ] : [
     {
       command: `npm run dev:mock -- --port ${PORT} --strictPort`,
       cwd: path.join(__dirname, "..", ".."),

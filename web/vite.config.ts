@@ -39,13 +39,17 @@ function themeInit(): Plugin {
   };
 }
 
-/** The prod hosting entry's CSP (firebase.json target `app`), serialized as served (mock mode adds the Auth emulator to `connect-src`). The Playwright CSP project previews the build under exactly this header. */
+/** Preview the hosting CSP; local builds add only their loopback emulator/API connections. */
 function prodCspHeader(mode: string): string {
   const entry = readHosting().find((h) => h.target === "app");
   if (!entry) throw new Error("firebase.json has no `app` hosting entry");
   const csp = cspOf(entry);
   // The mock build signs in against the local Auth emulator (`.env.mock`), the one origin prod's CSP does not list.
   if (mode === "mock") csp["connect-src"] = [...(csp["connect-src"] ?? []), "http://127.0.0.1:9099"];
+  if (mode === "stack") {
+    csp["connect-src"] = [...(csp["connect-src"] ?? []),
+      "http://127.0.0.1:8000", "http://127.0.0.1:8080", "http://127.0.0.1:9099"];
+  }
   return Object.entries(csp)
     .map(([name, sources]) => [name, ...sources].join(" "))
     .join("; ");

@@ -8,6 +8,7 @@
   },
   "scripts": {
     "dev:mock": "vite --mode mock",
+    "dev:local": "vite --mode stack",
     "dev:live": "vite --mode live",
     "build": "tsc --noEmit -p . && vite build",
     "preview": "vite preview",
