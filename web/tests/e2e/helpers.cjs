@@ -140,9 +140,14 @@ async function uploadSession(page, { title = "Visit 3", rating = false, dbl = fa
   await page.locator("input[type=file]").setInputFiles(FIX("ten-min.mp3"));
   const start = page.getByRole("button", { name: "Start", exact: true });
   await expect(start).toBeEnabled();
+  // Navigation follows POST /sessions then POST /sessions/{id}/audio (NewSessionPage onSuccess); register before the click.
+  const created = page.waitForResponse((r) => r.request().method() === "POST" && r.url() === `${API}/sessions`, { timeout: 30_000 });
+  const audio = page.waitForResponse((r) => r.request().method() === "POST" && /\/v1\/sessions\/[^/]+\/audio$/.test(r.url()), { timeout: 30_000 });
   if (dbl) await start.dblclick();
   else await start.click();
-  await expect(page).toHaveURL(/\/sessions\/(?!new$)[^/]+$/);
+  expect((await created).ok(), "POST /v1/sessions").toBe(true);
+  expect((await audio).ok(), "POST /v1/sessions/{id}/audio").toBe(true);
+  await expect(page).toHaveURL(/\/sessions\/(?!new$)[^/]+$/, { timeout: 30_000 });
   return new URL(page.url()).pathname.split("/")[2];
 }
 
