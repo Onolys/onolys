@@ -1,6 +1,7 @@
 const { test, expect } = require("@playwright/test");
 const { signUpVerified } = require("./helpers.cjs");
 const { accountMenu } = require("./helpers.cjs");
+const { watchCsp } = require("./csp-helpers.cjs");
 
 /** Supply only microphone input; the browser runs real worklets, recorder and network. */
 async function installMicrophone(page) {
@@ -26,6 +27,7 @@ async function installMicrophone(page) {
 }
 
 test("real voice relay authenticates, records and links a charged practice session", async ({ page }, testInfo) => {
+  const csp = await watchCsp(page);
   await installMicrophone(page);
   await page.goto("/");
   const supported = await page.evaluate(() => Boolean(
@@ -129,6 +131,7 @@ test("real voice relay authenticates, records and links a charged practice sessi
     `Interviews: ${after.interview.day.cap - 1} of ${after.interview.day.cap} left today`,
   );
   expect(errors).toEqual([]);
+  expect(await csp.all()).toEqual([]);
   await testInfo.attach("real-voice-relay", {
     body: JSON.stringify({ relay, duration_s: ended.duration_s, sessionLinked: detail.interview_id === interview.interview_id, before, after }),
     contentType: "application/json",

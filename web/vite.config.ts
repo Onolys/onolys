@@ -35,7 +35,7 @@ function prodCspHeader(mode: string): string {
   if (mode === "stack") {
     csp["frame-src"] = [...(csp["frame-src"] ?? []), "http://127.0.0.1:9099"];
     csp["connect-src"] = [...(csp["connect-src"] ?? []),
-      "http://127.0.0.1:8000", "http://127.0.0.1:8080", "http://127.0.0.1:9099"];
+      "http://127.0.0.1:8000", "ws://127.0.0.1:8000", "http://127.0.0.1:8080", "http://127.0.0.1:9099"];
   }
   return Object.entries(csp)
     .map(([name, sources]) => [name, ...sources].join(" "))

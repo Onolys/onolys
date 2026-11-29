@@ -15,11 +15,11 @@ Source of truth: /root/projects/onolys/onolys/.worktrees/refactor/revamp/docs/ag
 | 4 | Port mock-using tests to helpers, batches of at most 5 files; drop `email/rate-limited` (R1, R6) | 3 | done |
 | 5 | e2e config on the real stack, helpers, CSP project (R4, O1) | 3 | done |
 | 6 | Port journeys and mobile/visual specs; interview e2e if voice stub exists (R4, O2-O4) | 4, 5 | done |
-| 7 | CI: `setup-emulators` action, `web-e2e`, nightly (R5) | 5, 6 | todo |
+| 7 | CI: `setup-emulators` action, `web-e2e`, nightly (R5) | 5, 6 | local wiring done, hosted pending |
 | 8 | Delete mocks, fake relay, `tests/flows/`, mock plumbing (R2) | 4, 6 | done |
-| 9 | `dev:local`, `.env.stack`, `.env.example`, privacy guard (R3) | 5 | todo |
-| 10 | `web/` READMEs | 8, 9 | todo |
-| 11 | Final acceptance sweep | 7, 8, 9, 10 | todo |
+| 9 | `dev:local`, `.env.stack`, `.env.example`, privacy guard (R3) | 5 | done locally |
+| 10 | `web/` READMEs | 8, 9 | done |
+| 11 | Final acceptance sweep | 7, 8, 9, 10 | in progress locally, hosted and owner visual pending |
 
 ## Local checkpoint — 2026-11-29 Tasks 4–5
 

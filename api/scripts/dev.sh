@@ -51,6 +51,7 @@ trap cleanup EXIT INT TERM
 
 export ENV=local SERVICE_MODE=combined ADAPTERS=stub GIT_SHA="${GIT_SHA:-dev}"
 export APP_BASE_URL="${APP_BASE_URL:-http://localhost:5173}"
+export CORS_ORIGINS="${CORS_ORIGINS-$APP_BASE_URL}"
 export VOICE_URL="${VOICE_URL:-ws://127.0.0.1:$PORT}"
 export FAKE_BLOB_DIR="$WORK/blobs" FAKE_BLOB_BASE_URL="http://127.0.0.1:$PORT"
 export GCP_PROJECT="${GCP_PROJECT:-demo-onolys}"

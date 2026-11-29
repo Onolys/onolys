@@ -4,7 +4,7 @@ const path = require("path");
 const PORT = process.env.E2E_PORT || "5173";
 const CSP_PORT = process.env.E2E_CSP_PORT || "4173";
 const RATING_PORT = "5174";
-const CSP_SPECS = /(csp|visual)\.spec\.cjs$/;
+const CSP_SPECS = /(csp|visual|interview)\.spec\.cjs$/;
 
 module.exports = defineConfig({
   testDir: __dirname,
