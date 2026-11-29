@@ -14,16 +14,20 @@ from onolys_api.tasks.queue import InProcessQueue
 
 
 @pytest.mark.parametrize("mode", ["api", "worker", "combined", "voice"])
-async def test_service_routes_and_runner(mode, settings, blobs, db_factory):
+@pytest.mark.parametrize("env", ["local", "test"])
+async def test_service_routes_and_runner(mode, env, settings, blobs, db_factory):
     app = create_app(
-        settings.model_copy(update={"service_mode": mode}),
+        settings.model_copy(update={"service_mode": mode, "env": env}),
         db=db_factory(blobs), blobs=blobs,
     )
     public = mode != "voice"
     worker = mode in {"worker", "combined"}
     assert hasattr(app.state, "runner") == worker
     assert hasattr(app.state, "auth_email") == public
-    assert hasattr(app.state, "voice_adapter") == (mode == "voice")
+    relay = mode in {"combined", "voice"}
+    assert hasattr(app.state, "voice_adapter") == relay
+    if mode == "combined":
+        assert app.state.voice_adapter is app.state.adapters.voice
     assert isinstance(getattr(app.state, "queue", None), InProcessQueue) == (mode == "combined")
     if worker:
         assert set(app.state.runner.handlers) == set(KINDS)
@@ -67,7 +71,26 @@ async def test_service_routes_and_runner(mode, settings, blobs, db_factory):
     with TestClient(app) as client, pytest.raises(WebSocketDisconnect) as closed:
         with client.websocket_connect("/v1/voice/i"):
             pytest.fail("unauthorized socket accepted")
-    assert closed.value.code == (4403 if mode == "voice" else 1000)
+    assert closed.value.code == (4403 if relay else 1000)
+
+
+def test_staging_combined_preview_keeps_relay_disabled(settings, blobs, db_factory):
+    app = create_app(
+        settings.model_copy(update={
+            "service_mode": "combined", "env": "staging", "pr_preview": True,
+        }),
+        db=db_factory(blobs), blobs=blobs,
+    )
+    assert hasattr(app.state, "runner")
+    assert hasattr(app.state, "auth_email")
+    assert not hasattr(app.state, "voice_adapter")
+    with TestClient(app) as client:
+        assert client.get("/v1/scenarios").status_code == 401
+        assert client.get("/tasks/sweep").status_code == 405
+        with pytest.raises(WebSocketDisconnect) as closed:
+            with client.websocket_connect("/v1/voice/i"):
+                pytest.fail("staging preview must not mount a relay")
+    assert closed.value.code == 1000
 
 
 @pytest.mark.parametrize("mode", ["api", "worker", "combined", "voice"])

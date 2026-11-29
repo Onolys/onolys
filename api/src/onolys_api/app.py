@@ -83,6 +83,7 @@ class ServiceMode:
     run_tasks: bool = False
     in_process: bool = False
     relay: bool = False
+    local_relay: bool = False
     load_presets: Callable[[PresetResolver], object] | None = None
 
 
@@ -107,7 +108,7 @@ SERVICE_MODES = {
         _PUBLIC_ROUTERS, run_tasks=True, load_presets=PresetResolver.check_keys,
     ),
     "combined": ServiceMode(
-        _PUBLIC_ROUTERS, run_tasks=True, in_process=True,
+        _PUBLIC_ROUTERS, run_tasks=True, in_process=True, local_relay=True,
         load_presets=PresetResolver.check_keys,
     ),
     "voice": ServiceMode(relay=True),
@@ -142,6 +143,7 @@ def create_app(
     app.state.scenarios = load_scenarios(voices=app.state.voices)  # fail at startup if invalid
     rating_schema()  # build the rating-card schema from the public engine protocol at startup
     mode = SERVICE_MODES[settings.service_mode]
+    enable_relay = mode.relay or (mode.local_relay and settings.env in LOCAL_ENVS)
     # the relay never touches audio blobs: no bucket needed there
     if db is None:
         blobs = blobs if blobs is not None else (
@@ -202,11 +204,13 @@ def create_app(
             else:
                 raise ConfigError("WORKER_URL and TASKS_SA are required for the worker")
 
-    if mode.relay:
+    if enable_relay:
         app.state.voice_clock = SystemClock()  # tests replace it
         app.state.voice_connections = {}
         app.state.voice_adapter = (
-            adapters.voice if adapters is not None else build_voice_adapter(settings)
+            app.state.adapters.voice if mode.local_relay else (
+                adapters.voice if adapters is not None else build_voice_adapter(settings)
+            )
         )
 
     install_http(app, settings)
@@ -225,28 +229,28 @@ def create_app(
     async def healthz() -> Healthz:
         return Healthz(service_mode=settings.service_mode, code_version=settings.git_sha)
 
-    if mode.relay:  # the relay serves only its socket and a health check
-        app.include_router(router)
-        app.include_router(voice_relay.router, dependencies=[Depends(logs.bind_session)])
-        return app
+    if not mode.relay:
+        cached: list = []
 
-    cached: list = []
+        def auth_email() -> AuthEmailService:
+            """Built on first use: serve without Resend or Admin SDK set up."""
+            if not cached:
+                service = AuthEmailService(
+                    settings,
+                    auth_links or build_auth_links(settings),
+                    email_sender or build_email_sender(settings),
+                )
+                cached.append(service)
+            return cached[0]
 
-    def auth_email() -> AuthEmailService:
-        """Built on first use: the app starts and serves without Resend or Admin SDK set up."""
-        if not cached:
-            service = AuthEmailService(
-                settings,
-                auth_links or build_auth_links(settings),
-                email_sender or build_email_sender(settings),
-            )
-            cached.append(service)
-        return cached[0]
-
-    app.state.auth_email = auth_email
-    for feature_router, bind_session in mode.routers:
-        router.include_router(feature_router, dependencies=by_id if bind_session else [])
+        app.state.auth_email = auth_email
+        for feature_router, bind_session in mode.routers:
+            router.include_router(feature_router, dependencies=by_id if bind_session else [])
     app.include_router(router)
+    if enable_relay:
+        app.include_router(voice_relay.router, dependencies=by_id)
+    if mode.relay:  # the dedicated relay serves only its socket and a health check
+        return app
     if settings.env in LOCAL_ENVS:
         app.include_router(make_docs_router())
 
