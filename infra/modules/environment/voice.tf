@@ -9,7 +9,6 @@ locals {
     { name = "GCP_PROJECT", value = var.project },
     { name = "GOOGLE_CLOUD_PROJECT", value = var.project },
     { name = "REGION", value = var.region },
-    { name = "FIRESTORE_DATABASE", value = var.database_id },
     { name = "AUTH_PROJECT", value = coalesce(var.auth_project, var.project) },
     { name = "CORS_ORIGINS", value = join(",", var.cors_origins) },
     { name = "VOICE_PROVIDERS_FILE", value = "config/${var.env}/voice_providers.yaml" },
@@ -37,7 +36,7 @@ resource "google_project_iam_member" "voice_datastore_user" {
 
   condition {
     title       = "firestore-${var.env}-only"
-    description = "Only the ${var.database_id} database"
+    description = "Only the (default) database"
     expression  = "resource.name == \"${local.firestore_db_resource}\""
   }
 

@@ -109,7 +109,6 @@ output "web_env_prod" {
     VITE_FIREBASE_APP_ID              = google_firebase_web_app.app.app_id
     VITE_FIREBASE_STORAGE_BUCKET      = data.google_firebase_web_app_config.app.storage_bucket
     VITE_FIREBASE_MESSAGING_SENDER_ID = data.google_firebase_web_app_config.app.messaging_sender_id
-    VITE_FIRESTORE_DATABASE           = "(default)"
     VITE_VOICE_URL                    = replace(module.prod.voice_url, "https://", "wss://")
   }
 }

@@ -3,13 +3,13 @@ data "google_project" "this" {
 }
 
 locals {
-  firestore_db_resource = "projects/${var.project}/databases/${var.database_id}"
+  firestore_db_resource = "projects/${var.project}/databases/(default)"
 }
 
 # --- Firestore (native, location is permanent; PITR off, no backups: PRD R5/D7) ---
 resource "google_firestore_database" "db" {
   project                           = var.project
-  name                              = var.database_id
+  name                              = "(default)"
   location_id                       = var.region
   type                              = "FIRESTORE_NATIVE"
   point_in_time_recovery_enablement = "POINT_IN_TIME_RECOVERY_DISABLED"
@@ -136,7 +136,7 @@ resource "google_project_iam_member" "datastore_user" {
 
   condition {
     title       = "firestore-${var.env}-only"
-    description = "Only the ${var.database_id} database"
+    description = "Only the (default) database"
     expression  = "resource.name == \"${local.firestore_db_resource}\""
   }
 
@@ -198,16 +198,6 @@ resource "google_project_iam_member" "worker_auth_email" {
   project = var.project
   role    = google_project_iam_custom_role.worker_auth_email[0].name
   member  = "serviceAccount:${google_service_account.worker.email}"
-}
-
-# Auth-email rate counters (api/src/onolys_api/email/rate.py) expire via Firestore TTL on `expires_at`.
-resource "google_firestore_field" "email_rate_ttl" {
-  project    = var.project
-  database   = google_firestore_database.db.name
-  collection = "email_rate"
-  field      = "expires_at"
-
-  ttl_config {}
 }
 
 # Status stubs of discarded uploads (api/src/onolys_api/jobs/validate.py, upload_failed) expire

@@ -97,6 +97,9 @@ def test_api_grants_identical_to_origin_main():
                 for grants in (o, c):
                     body = grants.get("stt_agent_viewer", "")
                     grants["stt_agent_viewer"] = body.split('\n  dynamic "condition"')[0]
+            if rel == "main.tf" and t == "google_project_iam_member":
+                # Runtime grants now target each project's default database.
+                o["datastore_user"] = re.sub(r'description = "Only the .*? database"', 'description = "Only the (default) database"', o["datastore_user"])
             o = {k: v for k, v in o.items() if k in c}  # grants retired on this branch drop out of the comparison
             assert o == {k: c.get(k) for k in o}, f"{rel}: {t} grants changed vs origin/main"
 
@@ -121,9 +124,10 @@ def test_voice_env_and_defaults():
     names = set(re.findall(r'\{ name = "(\w+)"', VOICE + shared))
     assert "concat(local.interview_env" in VOICE
     assert "platform_env = concat(local.interview_env" in (MOD / "services.tf").read_text()
-    assert {"VOICE_PROVIDERS_FILE", "GOOGLE_CLOUD_PROJECT", "FIRESTORE_DATABASE", "AUTH_PROJECT", "CORS_ORIGINS", "ENV",
+    assert {"VOICE_PROVIDERS_FILE", "GOOGLE_CLOUD_PROJECT", "AUTH_PROJECT", "CORS_ORIGINS", "ENV",
             "AI_CAP_DAY", "AI_MAX_SECONDS", "AI_WARN_SECONDS", "AI_MIN_SECONDS",
             "AI_TOLERANCE_SECONDS", "AI_MISMATCH_MIN_SECONDS", "AI_MISMATCH_PCT", "AI_ABANDON_COUNT_SECONDS", "AI_RECONNECT_SECONDS", "AI_MIC_GATE"} <= names
+    assert not any(name.startswith("FIRESTORE_") for name in names)
     variables = (MOD / "variables.tf").read_text()
     for var, default in {"ai_max_seconds": 600, "ai_warn_seconds": 480, "ai_min_seconds": 300, "ai_tolerance_seconds": 30,
                          "ai_mismatch_min_seconds": 60, "ai_mismatch_pct": 15,

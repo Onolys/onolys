@@ -44,10 +44,6 @@ output "audio_bucket" {
   value = module.environment.bucket_name
 }
 
-output "database_id" {
-  value = module.environment.database_id
-}
-
 output "api_service_name" {
   value = module.environment.api_service_name
 }
@@ -93,6 +89,5 @@ output "web_env" {
     VITE_FIREBASE_APP_ID              = google_firebase_web_app.this[0].app_id
     VITE_FIREBASE_STORAGE_BUCKET      = data.google_firebase_web_app_config.this[0].storage_bucket
     VITE_FIREBASE_MESSAGING_SENDER_ID = data.google_firebase_web_app_config.this[0].messaging_sender_id
-    VITE_FIRESTORE_DATABASE           = module.environment.database_id
   } : null
 }

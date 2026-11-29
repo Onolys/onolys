@@ -15,11 +15,6 @@ variable "env" {
   }
 }
 
-variable "database_id" {
-  description = "Firestore database id: `staging` for staging, `(default)` for prod."
-  type        = string
-}
-
 variable "delete_protection" {
   description = "Firestore delete protection (on for prod)."
   type        = bool

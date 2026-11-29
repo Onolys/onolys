@@ -25,8 +25,8 @@ run "staging_project_isolation" {
     error_message = "Staging runtime and default identity must use the staging project."
   }
   assert {
-    condition     = output.audio_bucket == "onolys-staging-audio" && output.database_id == "staging"
-    error_message = "Storage/database must be owned by staging with a unique bucket name."
+    condition     = output.audio_bucket == "onolys-staging-audio" && module.environment.firestore_db_resource == "projects/onolys-staging/databases/(default)"
+    error_message = "Staging must own its unique bucket and use its project's default database."
   }
   assert {
     condition     = output.api_service_name == "onolys-api-staging" && output.voice_service_name == "onolys-voice-staging"

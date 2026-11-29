@@ -1,7 +1,3 @@
-output "database_id" {
-  value = google_firestore_database.db.name
-}
-
 output "bucket_name" {
   value = google_storage_bucket.audio.name
 }

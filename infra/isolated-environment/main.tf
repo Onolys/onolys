@@ -58,7 +58,6 @@ module "environment" {
   project              = var.project
   region               = var.region
   env                  = var.environment
-  database_id          = var.environment
   delete_protection    = true
   audio_bucket_name    = coalesce(var.audio_bucket_name, "${var.project}-audio")
   auth_project         = local.auth_project

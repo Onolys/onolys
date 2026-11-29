@@ -72,7 +72,6 @@ module "prod" {
   project                  = var.project
   region                   = var.region
   env                      = "prod"
-  database_id              = "(default)"
   delete_protection        = true
   default_preset           = var.default_preset
   worker_concurrency       = var.worker_concurrency
