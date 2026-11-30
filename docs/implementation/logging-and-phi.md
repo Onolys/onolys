@@ -1,6 +1,6 @@
 # Logging and PHI
 
-Session recordings and transcripts may be sensitive. Code: `engines/core/src/onolys_engine_core/{safe_log,json_logging,log_context}.py`, `api/src/onolys_api/logs.py`. How to find and read the logs: [reference/logging.md](../reference/logging.md).
+Session recordings and transcripts may be sensitive. Code: `engine/src/onolys_engine/safe_log.py`, `api/src/onolys_api/logs.py`. How to find and read the logs: [reference/logging.md](../reference/logging.md).
 
 **Audience:** maintainers and coding agents.
 
@@ -12,4 +12,4 @@ Session recordings and transcripts may be sensitive. Code: `engines/core/src/ono
 - **Exceptions.** Log the class name and a few frame locations, never the message, because a message can hold user data.
 - **Errors in replies.** Error bodies carry fixed messages and a request id, never instance values.
 - **Metrics.** The per-request collector holds no prompt or output text.
-- **Test.** `engines/miti/tests/test_safe_log.py` covers the allowlist and the blocked names; the api has its own log tests under `api/tests/`.
+- **Test.** `engine/tests/test_safe_log.py` covers the allowlist and the blocked names; the api has its own log tests under `api/tests/`.

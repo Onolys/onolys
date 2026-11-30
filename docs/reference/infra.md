@@ -8,9 +8,7 @@ Everything here was checked on 2026-11-20 against `terraform output`, `terraform
 
 One GCP project (`onolys`, number `1054076260967`), region `us-central1`, two environments (`staging`, `prod`) in one Terraform root (`infra/`, state in `gs://onolys-tfstate`, prefix `infra`, Terraform `1.9.8`). Staging and prod are isolated by Firestore database, bucket, queue, service accounts and secrets. One Identity Platform user pool serves both.
 
-> **Per-environment projects.** Production stays in `onolys` and in this legacy root. Staging (`onolys-staging`, `904020682480`) and eval (`onolys-eval`, `976672392004`) live in their own projects through the separate `infra/isolated-environment/` root. Staging is activated by the GitHub var `STAGING_GCP_PROJECT`; eval has no legacy target and always runs in `onolys-eval` (`EVAL_GCP_PROJECT` must be `onolys-eval`). Until staging activation, and for everything this page describes about `*-staging` resources in `onolys`, the legacy layout applies; the old `*-staging` / `*-eval` secrets in `onolys` have been deleted by the owner. See [isolated environments](../implementation/isolated-environments.md).
-
-> **Legacy staging and eval removed from this root.** `module "staging"`, `module "eval"`, `eval.tf`, the `onolys-app-staging` and `onolys-eval-staging` sites and the staging/eval deployer grants are no longer declared in `infra/`. A reviewed `terraform apply` here destroys the old `staging`/`eval` Firestore databases, `*-staging`/`*-eval` Cloud Run services, buckets (incl. `onolys-eval-data-staging`), queues, schedulers, service accounts, IAM and secret shells in `onolys`, and changes nothing in prod. Kept: `deployer-staging` (+ WIF binding, pool/provider, `serviceUsageConsumer`) for deploy-prod `resolve`, the `onolys` registry, prod, and the Identity Platform config (eval hosts are retired from it: eval signs in through `onolys-eval`). `onolys-eval-staging` and `eval.onolys.com` moved to the isolated eval root. Parts of this page that describe the old staging/eval resources are historical; staging and eval now live in `onolys-staging` / `onolys-eval`.
+> **Per-environment projects.** Production stays in `onolys` and in this root. Staging lives in its own project (`onolys-staging`), activated by the GitHub var `STAGING_GCP_PROJECT`. Evaluation infrastructure belongs to the eval repo, [Onolys/onolys-eval](https://github.com/Onolys/onolys-eval).
 
 ```
 Browser -> Hosting site (onolys-app) -> /v1/** rewrite -> Cloud Run onolys-api-prod -> Firestore (default), GCS, Cloud Tasks
@@ -142,7 +140,7 @@ Environments: create `production` with Tejit as required reviewer (all prod jobs
 
 | Variable | Used by | Value (Terraform output) |
 |---|---|---|
-| `WIF_PROVIDER` | deploy-staging, deploy-prod, deploy-eval, `_deploy-cloudrun` | `wif_provider` |
+| `WIF_PROVIDER` | deploy-staging, deploy-prod, `_deploy-cloudrun` | `wif_provider` |
 | `DEPLOYER_STAGING_SA` | same (and the read-only `resolve` step of deploy-prod) | `deployer_staging_email` |
 | `DEPLOYER_PROD_SA` | deploy-prod, `_deploy-cloudrun` | `deployer_prod_email` |
 | `GCP_PROJECT`, `GCP_REGION` | optional; default `onolys`, `us-central1` | leave unset |
@@ -151,49 +149,8 @@ Environments: create `production` with Tejit as required reviewer (all prod jobs
 | `STAGING_VITE_CONTACT_EMAIL`, `PROD_VITE_CONTACT_EMAIL` | optional, web build | owner's contact address |
 | `LLM_PROVIDER`, `LLM_MODEL`, `LLM_EFFORT` | deploy-staging, API and worker | optional staging text-route selection; provider/model paired; model is a catalog tier ID |
 | `PROD_LLM_PROVIDER`, `PROD_LLM_MODEL`, `PROD_LLM_EFFORT` | deploy-prod, API and worker | optional independent production selection; all blank restores the promoted image's prod route defaults |
-| `EVAL_VITE_FIREBASE_API_KEY`, `_AUTH_DOMAIN`, `_APP_ID` | deploy-eval (web build) | isolated eval root's `web_env` output (`VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN` = `onolys-eval.firebaseapp.com`, `VITE_FIREBASE_APP_ID`). Eval never uses the `PROD_VITE_*` values. Any leftover legacy admin-app GitHub variables are unused and can be deleted |
 
-`VITE_FIREBASE_PROJECT_ID` is taken from `GCP_PROJECT`/`onolys` in the prod/staging workflows (`EVAL_GCP_PROJECT` in deploy-eval); `VITE_FIRESTORE_DATABASE` is hard-coded per workflow (see Terraform outputs).
-
-### Isolated staging and eval release targets (opt in)
-
-The current production project is **`onolys`**. The additive isolated targets are **`onolys-staging`** and **`onolys-eval`**; their billing and infrastructure are provisioned separately. These workflow changes create no resources and change no live variables or domains. With `STAGING_GCP_PROJECT` unset, staging releases use the existing project, identities, sites and Firebase apps. Eval has no legacy target any more: `deploy-eval` always requires the `EVAL_*` bundle (it fails before authentication otherwise).
-
-Prepare each bundle at repository level, keeping its project variable unset until the infrastructure, IAM, secrets and Firebase settings have been reviewed and provisioned:
-
-| Variable | Staging value | Eval value |
-|---|---|---|
-| `STAGING_GCP_PROJECT` / `EVAL_GCP_PROJECT` | `onolys-staging` (set last to activate) | `onolys-eval` (set last to activate) |
-| `STAGING_WIF_PROVIDER` / `EVAL_WIF_PROVIDER` | isolated staging root's `wif_provider` | isolated eval root's `wif_provider` |
-| `STAGING_DEPLOYER_SA` / `EVAL_DEPLOYER_SA` | isolated staging root's `deployer_email` in `onolys-staging` | isolated eval root's `deployer_email` in `onolys-eval` |
-| `STAGING_HOSTING_SITE` / `EVAL_HOSTING_SITE` | `onolys-staging-app` (`hosting_site_id`; supported email callback origin) | isolated eval root's `hosting_site_id`, a new site distinct from the legacy sites |
-| `STAGING_PREVIEW_WIF_PROVIDER` / `STAGING_PREVIEW_SA` | isolated staging root's `pr_preview_wif_provider` / `pr_preview_service_account` (needs `enable_pr_previews`; PR previews only) | unused |
-| `STAGING_ISOLATED_VITE_FIREBASE_API_KEY` | new staging Firebase web app SDK API key | unused |
-| `STAGING_ISOLATED_VITE_FIREBASE_AUTH_DOMAIN` | `onolys-staging.firebaseapp.com` | unused |
-| `STAGING_ISOLATED_VITE_FIREBASE_APP_ID` | new staging Firebase web app SDK app ID | unused |
-| `STAGING_ISOLATED_VITE_FIREBASE_STORAGE_BUCKET`, `STAGING_ISOLATED_VITE_FIREBASE_MESSAGING_SENDER_ID` | optional new staging SDK values; never fall back to the legacy app after activation | unused |
-| `EVAL_VITE_FIREBASE_API_KEY` | unused | eval Firebase web app SDK API key (isolated eval root `web_env`) |
-| `EVAL_VITE_FIREBASE_AUTH_DOMAIN` | unused | `onolys-eval.firebaseapp.com` |
-| `EVAL_VITE_FIREBASE_APP_ID` | unused | eval Firebase web app SDK app ID |
-
-The project variable is the activation switch. Preparing the identity, site and isolated Firebase variables alone has no effect. Once activated, an incomplete or invalid bundle fails before cloud authentication, image publication or deployment; the workflow never silently redirects an incomplete active bundle to the old project. Stage the new Firebase values under `STAGING_ISOLATED_VITE_FIREBASE_*`; retain `STAGING_VITE_FIREBASE_*` for the legacy app. `GCP_PROJECT`, `WIF_PROVIDER`, `DEPLOYER_STAGING_SA` and `DEPLOYER_PROD_SA` continue to describe the existing `onolys` project and identities. Keep them unchanged. Region continues to use `GCP_REGION` (default `us-central1`).
-
-After staging activation, app images, Cloud Run, Firestore `staging` rules and Hosting target `app-staging` all use `onolys-staging`. CI creates a project-scoped `.firebaserc` mapping only in its disposable checkout, sets the selected site as the API CORS/email origin and `VITE_APP_HOSTS` email-action destination, and replaces the staging voice CSP origin with that project's provisioned voice URL. Smoke uses `https://onolys-staging-app.web.app`. The new staging runtime must include the admitted callback origin; activate only after these changes and the matching infrastructure are on `main`. PR previews, preview cleanup and preview sweeping follow `STAGING_GCP_PROJECT`: they run in `onolys-staging` (site `STAGING_HOSTING_SITE`) as the limited `pr-preview-staging` identity (`STAGING_PREVIEW_WIF_PROVIDER` / `STAGING_PREVIEW_SA`, pull_request-only provider in its own `github-pr` workload identity pool, separate from the main-only deployer pool `github`) and fail fast when those vars are missing. Existing preview resources in the old project are not touched after activation; finish any desired legacy cleanup before setting `STAGING_GCP_PROJECT`.
-
-After eval activation, its worker/backend images, Cloud Run, Firestore `eval` rules and Hosting target `eval-staging` (mapped to site `onolys-eval-app`) use `onolys-eval` and its project-local deployer. Eval has its own sign-in: Identity Platform (email/password) and a Firebase web app in `onolys-eval`, created by the isolated eval root (`manage_identity = true`, `auth_project = onolys-eval`), so the backend runs with `AUTH_PROJECT=onolys-eval` and the web build uses the `EVAL_VITE_FIREBASE_*` variables above (auth domain `onolys-eval.firebaseapp.com`). The authorized domains in `onolys-eval` are `onolys-eval-app.web.app` and `eval.onolys.com`, declared in Terraform. Eval users are not migrated: the operator creates accounts with `infra/scripts/create-test-user.py` (eval has no self sign-up and sends no email). The `onolys` Firebase app and its authorized domains are no longer involved. See [isolated environments](../implementation/isolated-environments.md#eval-own-sign-in-and-eval-onolyscom) for the apply order and owner steps.
-
-Production writes and the single production approval remain in `onolys`, with the existing production deployer and independent `PROD_LLM_*` settings. Promotion resolves the image and checks staging API/worker/voice revision provenance in the selected staging project. The preapproval resolver intentionally retains the **legacy** `WIF_PROVIDER` + `DEPLOYER_STAGING_SA`: this preserves both manual and `v*` tag promotion without broadening the new main-only staging WIF provider. Before activating staging, grant that legacy resolver read access in `onolys-staging`; production also needs to read the cross-project image:
-
-| Principal | Resource in `onolys-staging` | Required role |
-|---|---|---|
-| existing `DEPLOYER_STAGING_SA` | staging Cloud Run services/project | `roles/run.viewer` (read staging revisions and service state) |
-| existing `DEPLOYER_STAGING_SA` | Artifact Registry repository `onolys`, location `us-central1` (or configured region) | `roles/artifactregistry.reader` |
-| existing `DEPLOYER_PROD_SA` | same Artifact Registry repository | `roles/artifactregistry.reader` |
-| production Cloud Run service agent `service-<onolys-project-number>@serverless-robot-prod.iam.gserviceaccount.com` | same Artifact Registry repository | `roles/artifactregistry.reader` (pulls promoted images into production) |
-
-Apply registry roles on the repository, rather than granting project-wide write access. No new staging/eval deployer receives production write permissions. The workflow still promotes the staging image by digest, validates production LLM settings against that image, and never rebuilds it. Historical promotions after staging activation must have provenance in the newly selected staging project; clearing the activation variable returns provenance lookup to the legacy project. The switch does not copy old registry images or revision history.
-
-Before activation, review/apply the new roots, provision enabled secret versions, confirm all services/sites and cross-project reader grants, and stage the complete repository-variable bundle. Set only the corresponding project variable last, then perform a reviewed release and verify the new `.web.app` site before considering a custom-domain handoff. Clearing the project variable is no longer a rollback to legacy staging: the legacy staging/eval targets in `onolys` are being destroyed (see the legacy apply steps in [isolated environments](../implementation/isolated-environments.md)), so workflows would point at resources that no longer exist. It does not move data or reverse any resources already created in the new project. The live Gemini provider check was removed from Nightly (along with its `nightly-gemini` identity and `github-nightly` pool); run it manually with `api/tests/test_live_real_mode.py -m live`.
+`VITE_FIREBASE_PROJECT_ID` is taken from `GCP_PROJECT`/`onolys` in the prod/staging workflows; `VITE_FIRESTORE_DATABASE` is hard-coded per workflow (see Terraform outputs).
 
 ### Gemini key: Secret Manager is the source
 
@@ -201,17 +158,7 @@ The live Gemini provider check was removed from Nightly (along with its `nightly
 
 Workflows: `deploy-staging.yml` runs after the `CI` workflow succeeds on `main` (also manual). Before cloud authentication, automatic and manual releases verify that the SHA is still current `main` and has successful push CI in this repository. A stale queued run fails rather than rolling back a newer release. `deploy-prod.yml` is manual (`workflow_dispatch`, input `sha` or `version`) or on a `v*` tag. `nightly.yml` runs 06:17 UTC daily.
 
-App staging and eval release independently. `deploy-staging.yml` builds and deploys only the staging app API, worker, voice service, rules and site; its `deploy-staging` lock and smoke checks cover that app release. App failures do not block starting an eval release, and eval infrastructure failures do not fail an app release. Production promotion remains `deploy-prod.yml`: it requires the app image to have run on staging API, worker and voice services, with no eval deployment requirement.
-
-Eval deploys automatically, like staging: `deploy-eval` runs on `workflow_run` of `CI` completing on `main` (and can still be dispatched manually on `main`). Its entry job only proceeds for a successful push-triggered CI run on this repository's own `main`, and releases that run's `head_sha`. It has its own `deploy-eval` concurrency lock, separate from `deploy-staging`, so the two run independently and in parallel. Before cloud authentication it rejects non-main refs, stale SHAs and commits without successful exact-SHA push CI in this repository, using the same admission guard as staging. It does not wait for or trigger an app deployment. Its authenticated preflight checks that `onolys-worker-eval` and `onolys-eval-backend-eval` exist and are accessible before publishing images. A missing/inaccessible service stops the release with infrastructure guidance; it does not create services or widen IAM.
-
-The eval workflow independently builds the worker from `api/Dockerfile` into the existing Artifact Registry repository's **`onolys/eval-worker` package**, and builds `eval/backend/Dockerfile` into `onolys/eval-backend`. It never writes an `onolys/api` image tag. Eval and app workers share runtime Dockerfile, dependency and engine inputs at a given commit, but have separately built image digests and environment settings; matching image digests or deployed app/eval versions are not required. The workflow validates source configuration and the eval worker image configuration by digest, and retains the eval backend image smoke test. Terraform owns the eval worker's mode, routes, secrets and queue settings; staging app LLM overrides are not copied into eval.
-
-Within one eval release, the worker deploys first, then the backend; the site and `firestore:eval` rules/indexes use the same admitted SHA. Both runtime `GIT_SHA` values and all image build provenance use that SHA, replacing Terraform bootstrap values. The eval lock remains held through Hosting, rules and smoke checks. During the first transition, wait for or cancel runs using the old coupled definitions before dispatching either new release: a changed workflow cannot retroactively lock a historical run. Deployment remains sequential, so active eval runs can still fail strict code/configuration drift checks while revisions change. If a release fails between services, correct the failure and re-run or dispatch **deploy-eval** again on current CI-green `main` to restore the pair. The drift guard remains enabled.
-
-Eval releases require the existing eval infrastructure to have been provisioned. If the dedicated services are absent, an infrastructure owner must follow [eval infrastructure activation](#eval-infrastructure-activation): create/import secret shells, seed enabled versions, then review and manually apply the full existing Terraform configuration, including eval runtime/deployer IAM. Confirm the dedicated services are healthy before dispatching eval. This is separate from splitting the release workflows; CI does not apply Terraform, and an existing legacy backend alone does not provision the dedicated eval worker/backend pair.
-
-The eval backend's `api-eval` service account starts and polls Speech-to-Text operations for dataset audio. It receives `roles/speech.client` only when the eval backend is enabled in `env=eval`; staging/prod API grants remain unchanged. The existing worker Speech grants remain in place.
+`deploy-staging.yml` builds and deploys the staging API, worker, voice service, rules and site. Production promotion remains `deploy-prod.yml`: it requires the app image to have run on staging API, worker and voice services.
 
 ## Operating Terraform
 
@@ -235,32 +182,6 @@ uv run infra/scripts/seed-secrets.py --env staging     # also: --env prod
 ```
 
 It creates `uid-hmac-key-{env}` (random, only if missing) and writes the key for each `--map ENVVAR=base-id` (default `GEMINI_API_KEY=gemini-api-key` and `ANTHROPIC_API_KEY=anthropic-api-key`; a key whose variable is unset keeps its existing version) into `<base-id>-{env}`, so `--env staging` and `--env prod` fill different secrets from the key in your shell. Re-running is a no-op unless a value changed.
-
-### Eval infrastructure activation
-
-> Historical: the staging/eval modules this section targets were removed from the legacy root; new staging/eval are managed by `infra/isolated-environment/`.
-
-Cloud Run cannot start revisions whose `latest` secret references have no enabled version. Provision the existing eval configuration in this order, using the operator's existing backend, credentials and ignored tfvars; review each saved plan before applying it:
-
-1. From `infra/`, create a targeted secret-shell plan, inspect it and apply only that reviewed plan. The resource names are existing configuration, not new infrastructure code:
-
-   ```bash
-   terraform plan \
-     -target='module.eval.google_secret_manager_secret.uid_hmac' \
-     -target='module.eval.google_secret_manager_secret.provider' \
-     -target='module.eval.google_secret_manager_secret.eval_allowed_emails[0]' \
-     -out=eval-secret-shells.tfplan
-   terraform show eval-secret-shells.tfplan
-   terraform apply eval-secret-shells.tfplan
-   ```
-
-   The one-time allowlist import was removed because its source secret in `onolys` was deleted; the plan creates a fresh `eval-allowed-emails-eval` shell. Seed the allowlist value separately (see "Eval access": console or `gcloud secrets versions add`); isolated eval lives in `onolys-eval`.
-
-2. `seed-secrets.py` supports only `--env prod|staging`, so add eval secret versions directly: for each of `uid-hmac-key-eval` (random value) and the configured provider-key secrets, run `gcloud secrets versions add <secret-id> --project onolys-eval --data-file=-` with the value on stdin (never as an argument). Verify enabled version metadata for all referenced secrets, including the allowlist. Do not put secret values in command arguments, tfvars, plans or git.
-
-3. From `infra/`, review a full saved plan before applying it. It provisions the dedicated eval Cloud Run worker/backend, database, queue, bucket and service-account/IAM bindings. Preserve currently deployed app SHAs and operator variables as described above, and inspect any staging/production drift before approving. After healthy dedicated services and their IAM are verified, dispatch `deploy-eval` on current CI-green `main`.
-
-The release preflight checks service existence/access only; it does not validate every secret version, provision resources or replace the owner's infrastructure review.
 
 ### Auth-email staging activation (two phases)
 
@@ -332,18 +253,6 @@ Then dispatch `deploy-staging` / `deploy-prod` (or just confirm the new worker r
 
 `deploy-staging.yml` runs after CI via `workflow_run`. That trigger's `branches: [main]` filter matches the head branch name, so a fork PR from a branch named `main` would match, and the deploy job would check out fork code with WIF access. The `build` job therefore requires `workflow_run.event == 'push'`, `head_repository.full_name == github.repository` and `head_branch == 'main'`; every other job `needs` it. The WIF `attribute_condition` in `infra/deployer.tf` only checks the repository; tightening it to a ref is a separate owner apply.
 
-## Eval access
-
-The eval backend allowlist is a comma-separated list of emails in Secret Manager `eval-allowed-emails-{env}` (case-insensitive, spaces around commas ignored). The service reads it as env `EVAL_ALLOWED_EMAILS` (secret ref, `latest`). Anyone signed in but not on the list gets 403; no token gets 401.
-
-Edit in the console: Secret Manager, open `eval-allowed-emails-{env}`, **+ New version**, paste the FULL list (it replaces the old one), Add. A running revision keeps the old value, so deploy a new revision (Cloud Run, **Edit & deploy new revision**, **Deploy**).
-
-Edit from the CLI (value from stdin, never printed or in argv):
-
-```bash
-printf '%s' "a@x.com,b@y.com" | gcloud secrets versions add eval-allowed-emails-{env} --project <project> --data-file=-
-```
-
 ## LLM provider and model
 
 Which provider, model and reasoning effort the text routes (evaluation LLM calls) use, and where to change them.
@@ -358,9 +267,8 @@ Which provider, model and reasoning effort the text routes (evaluation LLM calls
 - **Secret names:** `anthropic-api-key-staging` mounted as `ANTHROPIC_API_KEY` and `gemini-api-key-staging` as `GEMINI_API_KEY` on the worker (Terraform `llm_secrets`; prod uses `-prod`). Nothing to add in Terraform to switch between the two. The worker fails at startup if the key for the selected provider is missing.
 - **Rollback (back to Gemini):** set `LLM_PROVIDER=gemini` and `LLM_MODEL=gemini-4-neon`, clear `LLM_EFFORT` or select a supported Gemini effort, then re-run `deploy-staging`. To drop all overrides, clear all three variables and re-run the deploy; routes.yaml applies again.
 - **Terraform drift:** runtime `LLM_PROVIDER`, `LLM_MODEL` and `LLM_EFFORT` are set by CI on every api/worker deploy and mirrored in Terraform by the `llm_provider`/`llm_model`/`llm_effort` variables (legacy root: blank defaults = `deploy-prod` with no `PROD_LLM_*`; isolated root: `null` omits them, set the live values in its tfvars for staging). If they differ from live, an apply rewrites the env to the Terraform values (the routes.yaml default applies until the next deploy), so refresh the variables from the live service first. After a deploy changes them, the next plan shows drift until the variables are updated. Same pattern as `GIT_SHA` above.
-- **Durable operator tfvars:** on the ops machine, `/root/.cache/onolys-terraform/legacy.tfvars`, `staging.tfvars` and `eval.tfvars` (git-ignored, no secrets) hold each root's non-secret inputs; pass them with `-var-file`. `git_sha` (every root) and `llm_provider`/`llm_model`/`llm_effort` (staging; legacy prod keeps them blank) must be refreshed from the live Cloud Run env after each deploy (`gcloud run services describe ... --format=json`, non-secret env only). Isolated staging also needs no extra blocks for Identity Platform: `multi_tenant` and `sign_in.phone_number` are declared to match the API defaults.
+- **Durable operator tfvars:** on the ops machine, `/root/.cache/onolys-terraform/legacy.tfvars` and `staging.tfvars` (git-ignored, no secrets) hold each root's non-secret inputs; pass them with `-var-file`. `git_sha` (every root) and `llm_provider`/`llm_model`/`llm_effort` (staging; legacy prod keeps them blank) must be refreshed from the live Cloud Run env after each deploy (`gcloud run services describe ... --format=json`, non-secret env only). Isolated staging also needs no extra blocks for Identity Platform: `multi_tenant` and `sign_in.phone_number` are declared to match the API defaults.
 - **Authorized sign-in domains (`onolys`):** `identity-config.py` adds the declared list and removes only `local.retired_authorized_domains` in `infra/identity.tf` (deleted sites: the old app staging site, the admin sites). Firebase defaults and unlisted hosts (preview channels, `onolys.com`) are never removed. To retire another host, add it to that list (and drop it from `authorized_domains`); use `--dry-run` to preview. Eval signs in through its own project, so `eval.onolys.com`, `onolys-eval-staging.web.app` and `onolys-eval-app.web.app` are in the retired list and are removed from `onolys`; `onolys-staging` and `onolys-eval` declare their own hosts in the isolated root.
-- **Eval service:** eval selection remains per run in its UI, independently of both sets of app repository variables. There are no `EVAL_LLM_*` deployment selection variables. The per-run picker reads `models.yaml`; selecting OpenAI resolves `openai/<tier>` through the existing LiteLLM client. Runtime keys must be mounted before executing that provider. It does not require a GitHub Actions secret.
 
 ### OpenAI runtime opt-in
 
@@ -374,18 +282,7 @@ selecting the catalog default.
 
 Owner setup before live OpenAI execution: provide an existing Secret Manager secret
 version and extend the environment's runtime secret map with `OPENAI_API_KEY`.
-For the eval instance, a local tfvars override is:
-
-```hcl
-eval_llm_secrets = {
-  GEMINI_API_KEY    = "gemini-api-key"
-  ANTHROPIC_API_KEY = "anthropic-api-key"
-  OPENAI_API_KEY    = "openai-api-key"
-}
-```
-
-The existing module adds the `-eval` suffix and mounts the value on the eval worker;
-use `llm_secrets` for staging/prod (`-staging`/`-prod`). Keep the existing entries.
+Add the key to `llm_secrets` (`-staging`/`-prod` suffix is added per environment). Keep the existing entries.
 Follow the secret-shell, seed and deployment sequence below. Supply secret values
 through the secure runtime provisioning process; do not put them in tfvars, Git,
 CI variables, logs or examples. The committed maps deliberately retain their current

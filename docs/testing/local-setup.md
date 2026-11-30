@@ -17,6 +17,8 @@ uv sync --all-packages        # from the repo root
 (cd web && npm ci)
 ```
 
+Run the app with the [main app setup](#main-app-web--api); the API alone also has [`api/scripts/dev.sh`](../../api/scripts/dev.sh).
+
 ## Checks
 
 Test suites run in CI, not locally ([infra rules](../rules/infra-rules.md), rule 2); see [running-tests.md](running-tests.md) for the CI job per suite. Fast static checks are fine locally:
@@ -25,10 +27,6 @@ Test suites run in CI, not locally ([infra rules](../rules/infra-rules.md), rule
 uv run --package onolys-engine ruff check engine
 (cd web && npm run typecheck && npm run lint)
 ```
-
-## Retired admin frontend
-
-The former admin backend, root admin launcher and `frontend/` sign-in shell are removed. Product development uses the [main app setup](#main-app-web--api) below; the API alone also has [`api/scripts/dev.sh`](../../api/scripts/dev.sh).
 
 ## Owner live checks
 
