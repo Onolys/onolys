@@ -60,6 +60,15 @@ def fixture_reply(req: LLMRequest, evaluation: str, hint: str = "ok") -> Any:
                 if turn["text"] == original.get(i["turn_id"]) and i["quote"] in turn["text"]
             )
         return {"volleys": [{"volley_id": v, "utterances": u} for v, u in volleys.items()]}
+    if name == "ReflectionsResponse":
+        recorded_label = {i["quote"]: i["code"] for i in recorded["instances"]}
+        return {
+            "items": [
+                {"item": item["item"], "markers": [],
+                 "label": recorded_label.get(item["reflection"], "sr")}
+                for item in user.get("items", [])
+            ]
+        }
     if name == "GlobalsResponse":
         return {
             "globals": {
