@@ -35,6 +35,7 @@ class Pipeline:
     output_retry: int = 0
     raw: dict[str, Any] = field(default_factory=dict)
     combo: "ResolvedCombo | None" = None  # None when the pipeline has no coder
+    n_runs: int | None = None  # when set, the evaluation fixes the number of runs
 
 
 def _step_call(raw: dict) -> StepCall:
@@ -161,6 +162,9 @@ def _resolve_combo(entries: list[Entry], combos_dir: Path) -> ResolvedCombo | No
 def load_pipeline(folder: Path, combos_dir: Path = COMBOS_DIR) -> Pipeline:
     raw = yaml.safe_load((folder / PIPELINE_FILE).read_text(encoding="utf-8"))
     entries = _entries(raw["steps"])
+    n_runs = raw.get("n_runs")
+    if n_runs is not None and (type(n_runs) is not int or n_runs < 1):
+        raise ConfigError("pipeline n_runs must be a positive integer")
     return Pipeline(
         entries=entries,
         protocol=raw.get("protocol"),
@@ -168,4 +172,5 @@ def load_pipeline(folder: Path, combos_dir: Path = COMBOS_DIR) -> Pipeline:
         output_retry=raw.get("output_retry", 0),
         raw=raw,
         combo=_resolve_combo(entries, combos_dir),
+        n_runs=n_runs,
     )

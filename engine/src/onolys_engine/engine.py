@@ -127,6 +127,8 @@ class Engine:
             return await self._run(request, options)
 
     async def _run(self, request: RunRequest, options: RunOptions) -> EngineResult:
+        if self.pipeline.n_runs is not None:
+            request = request.model_copy(update={"n_runs": self.pipeline.n_runs})
         metrics = options.metrics if options.metrics is not None else MetricsCollector()
         first_record = len(metrics.records)  # a caller may keep the collector across runs
         schema = self.output_schema()

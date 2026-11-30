@@ -1,0 +1,25 @@
+protocol: miti-4.2.1
+output_schema: ../miti/schemas/report.schema.json
+n_runs: 1
+steps:
+  - {use: prepare.mark_roles, stage: code}
+  - use: prepare.select_span
+  - {use: checks.portion_words, with: {max: 6000}}
+  - {use: checks.duration_max, with: {minutes: 20, severity: error}}
+  - {use: checks.duration_min, with: {minutes: 10, severity: warn}}
+  - {use: checks.param_required, with: {name: change_goal, severity: error}}
+  - {use: checks.min_turns, with: {role: subject, n: 5, severity: error}}
+  - {use: checks.min_turns, with: {role: other, n: 3, severity: error}}
+  - {use: checks.language, with: {validated: [en]}}
+  - {use: segment.volleys, with: {min_other_words: 3, min_other_chars: 6, break_on: [question]}}
+  - use: segment.parts
+  - repeat: n_runs
+    steps:
+      - {use: code.jev, with: {context_before: 4, context_after: 2}}
+      - use: jev.rate_globals
+      - {use: segment.split_on_reflection, with: {group: reflection}}
+      - use: rules.apply
+      - use: score.count
+      - use: score.formulas
+  - use: aggregate.runs
+  - {use: report.build, stage: assemble, with: {layout: ../miti/report.yaml}}

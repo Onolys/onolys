@@ -16,7 +16,7 @@ Source of truth: [PRD.md](PRD.md). Two repos, in order: onolys engine first (Tas
 | 6 | Engine: report `classifier` block, schema, fixtures, rule 5 line | none | done |
 | 7 | Engine: `code.jev` step | 3, 5, 6 | done |
 | 8 | Engine: `jev.rate_globals` step | 3, 4, 6 | done |
-| 9 | Engine: combos row, `miti-jev` pipeline, end-to-end test, regression guard | 7, 8 | todo |
+| 9 | Engine: combos row, `miti-jev` pipeline, end-to-end test, regression guard | 7, 8 | done |
 | 10 | Engine: version bump, CHANGELOG, relock, staging smoke | 9, 01 merged | todo |
 | 11 | After merge: tag the engine version | 10 | todo |
 | 12 | Eval: constants, report list entry, models.yaml copy, prices, secret map | 11, 05c eval merged | todo |
