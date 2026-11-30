@@ -10,7 +10,7 @@ steps:
   - repeat: n_runs
     steps:
       - parallel:
-          - {use: llm.code_batches, with: {prompt: ../miti/prompts/code.md, fewshot: fewshot/code.json, batch: all, context_turns: 6, max_drop_rate: 0.20, on_bad_output: fail}}
+          - {use: llm.code_batches, with: {prompt: ../miti/prompts/code.md, fewshot: fewshot/code.json, batch: {volleys: all}, context_turns: 6, max_drop_rate: 0.20, on_bad_output: fail}}
           - {use: llm.rate_globals, with: {prompt: ../miti/prompts/globals.md, fewshot: fewshot/globals.json}}
       - {use: segment.split_on_reflection, with: {group: reflection}}
       - use: globals.cap

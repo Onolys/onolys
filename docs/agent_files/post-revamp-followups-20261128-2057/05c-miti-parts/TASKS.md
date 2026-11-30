@@ -8,7 +8,7 @@ Source of truth: [PRD.md](PRD.md). Two repos, in order: onolys engine first (Tas
 
 | # | Task | Depends on | Status |
 |---|---|---|---|
-| 1 | Engine: `batch` mapping parser, hard-cut bare forms | 05b merged | todo |
+| 1 | Engine: `batch` mapping parser, hard-cut bare forms | 05b merged | done |
 | 2 | Engine: part mode from the combo, `max_drop_rate` rule | 1 | todo |
 | 3 | Engine: part-mode render and id-form few-shot at load | 2 | todo |
 | 4 | Engine: id reply model and exact-id decoder | 2 | todo |

@@ -8,7 +8,7 @@ from onolys_engine.loader import load_pipeline
 
 pytestmark = pytest.mark.unit
 
-BATCH = {"prompt": "p.md", "fewshot": "f", "batch": 5, "max_drop_rate": 0.1, "context_turns": 2}
+BATCH = {"prompt": "p.md", "fewshot": "f", "batch": {"volleys": 5}, "max_drop_rate": 0.1, "context_turns": 2}
 
 
 VOLLEYS = {"use": "segment.volleys", "with": {"min_other_words": 3, "min_other_chars": 6,

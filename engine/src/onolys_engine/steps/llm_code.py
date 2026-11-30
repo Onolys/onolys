@@ -8,14 +8,15 @@ dropped without affecting the retry rate. Dropping more than `max_drop_rate` of 
 utterances retries the batch once, then the run fails: no silent partial counts. Rules and
 counting run afterwards (`rules.apply`, `score.count`).
 
-With `batch: all` every volley goes in one request. `on_bad_output: fail` disables
+With `batch: {volleys: all}` every volley goes in one request. `on_bad_output: fail` disables
 schema retries, drop retries and halving; MITI retains the retry behaviour above.
 Token limits, timeouts, sampling and model choice belong to the route; the step sends none.
 """
 
 import json
+from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel
 
@@ -275,23 +276,41 @@ class _Pass:
             ) from exc
 
 
+def _parse_batch(batch: object) -> tuple[Literal["volleys", "parts"], int | Literal["all"]]:
+    """Read the unit and limit from a one-key batch setting."""
+    if isinstance(batch, Mapping) and len(batch) == 1:
+        unit, limit = next(iter(batch.items()))
+        if unit == "volleys" and limit == "all":
+            return "volleys", "all"
+        if type(limit) is int and limit > 0:
+            if unit == "volleys":
+                return "volleys", limit
+            if unit == "parts":
+                return "parts", limit
+    raise ConfigError(
+        "llm.code_batches batch must be {volleys: N}, {volleys: all}, or {parts: N}, "
+        "where N is a positive integer"
+    )
+
+
 @step("llm.code_batches", reads={"turns", "volleys", "request"}, writes={"instances", "coverage"})
 async def code_batches(
-    state: State, prompt: str, fewshot: str, batch: int | str, max_drop_rate: float,
+    state: State, prompt: str, fewshot: str, batch: Mapping[str, object], max_drop_rate: float,
     context_turns: int, on_bad_output: str = "halve", addon: str = NO_ADDON,
 ) -> State:
     """Code every volley for one run. Raises `StepFailed` when the run cannot be trusted. The
     first batch's return marks the cache warm (`ctx.mark_warm`), so other runs can start."""
     if on_bad_output not in {"halve", "fail"}:
         raise ConfigError("llm.code_batches on_bad_output must be halve or fail")
-    if batch != "all" and (not isinstance(batch, int) or batch < 1):
-        raise ConfigError("llm.code_batches batch must be a positive integer or all")
+    unit, limit = _parse_batch(batch)
+    if unit == "parts":
+        raise ConfigError("llm.code_batches batch {parts: N} requires part mode")
     ctx = state.ctx
     runner = _Pass(
         ctx.llm, _prompt(state, prompt, fewshot), ctx.model, max_drop_rate, ctx.metrics,
         ctx.deadline, state.turns, context_turns, on_bad_output,
     )
-    size = max(1, len(state.volleys)) if batch == "all" else batch
+    size = max(1, len(state.volleys)) if limit == "all" else limit
     batches = [state.volleys[i : i + size] for i in range(0, len(state.volleys), size)]
     if not batches:
         ctx.mark_warm()

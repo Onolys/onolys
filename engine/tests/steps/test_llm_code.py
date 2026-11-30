@@ -10,10 +10,11 @@ from helpers.demo import DEMO, demo_folder, make_state, user_json
 from pydantic import ValidationError
 
 from onolys_engine.engine import Engine
-from onolys_engine.errors import StepFailed
+from onolys_engine.errors import ConfigError, StepFailed
 from onolys_engine.llm import FixtureClient, LLMBadOutput, MetricsCollector
 from onolys_engine.loader import load_pipeline
 from onolys_engine.state import RoleTurn, Volley
+from onolys_engine.steps import llm_code
 from onolys_engine.steps.llm_code import code_batches
 from onolys_engine.steps.replies import make_code_response_model
 from onolys_engine.steps.segment import SegmentParams, build_volleys
@@ -21,7 +22,10 @@ from onolys_engine.steps.segment import SegmentParams, build_volleys
 pytestmark = pytest.mark.unit
 
 TEXT = "First thing here. Second thing here."
-ARGS = dict(prompt="prompts/code.md", fewshot="fewshot/code.json", batch=25, context_turns=6, max_drop_rate=0.20)
+ARGS = dict(
+    prompt="prompts/code.md", fewshot="fewshot/code.json", batch={"volleys": 25},
+    context_turns=6, max_drop_rate=0.20,
+)
 
 
 def utt(quote, code="a", rationale="r"):
@@ -74,6 +78,39 @@ def batch_sizes(llm):
     return [len({t["volley_id"] for t in user_json(r)["turns"] if "volley_id" in t}) for r in llm.received]
 
 
+@pytest.mark.parametrize(
+    ("batch", "expected"),
+    [
+        ({"volleys": 25}, ("volleys", 25)),
+        ({"volleys": "all"}, ("volleys", "all")),
+        ({"parts": 1}, ("parts", 1)),
+    ],
+)
+def test_batch_mapping_preserves_the_unit_and_limit(batch, expected):
+    assert llm_code._parse_batch(batch) == expected
+
+
+@pytest.mark.parametrize(
+    "batch",
+    [
+        25, "all", None, [], {}, {"volleys": 25, "parts": 1}, {"unknown": 1},
+        {"volleys": 0}, {"parts": -1}, {"volleys": True}, {"parts": True},
+        {"volleys": 2.0}, {"parts": "1"}, {"parts": "all"},
+    ],
+)
+async def test_invalid_batch_setting_fails_before_sending_a_request(tmp_path, batch):
+    llm = client(lambda req, n: good(req))
+    with pytest.raises(ConfigError, match=r"llm\.code_batches batch"):
+        await run(tmp_path, llm, volleys(1), batch=batch)
+    assert llm.received == []
+
+
+async def test_all_volleys_are_sent_in_a_single_request(tmp_path):
+    llm = client(lambda req, n: good(req))
+    await run(tmp_path, llm, volleys(26), batch={"volleys": "all"})
+    assert batch_sizes(llm) == [26]
+
+
 async def test_request_shape_route_and_no_sampling_params(tmp_path):
     llm = client(lambda req, n: good(req))
     await run(tmp_path, llm, volleys(26))
@@ -105,7 +142,7 @@ async def test_response_model_code_enum():
 
 async def test_batch_size_honoured_and_instance_ids_follow_text_order(tmp_path):
     llm = client(lambda req, n: good(req))
-    state = await run(tmp_path, llm, volleys(5), batch=2)
+    state = await run(tmp_path, llm, volleys(5), batch={"volleys": 2})
     assert batch_sizes(llm) == [2, 2, 1]
     assert [i.volley_id for i in state.instances] == ["v1", "v2", "v3", "v4", "v5"]
     assert [i.id for i in state.instances] == ["i1", "i2", "i3", "i4", "i5"]
@@ -132,7 +169,7 @@ async def test_second_batch_not_started_before_first_returns(tmp_path):
         return await original(req, metrics)
 
     llm._answer = gated
-    task = asyncio.create_task(run(tmp_path, llm, volleys(3), batch=1))
+    task = asyncio.create_task(run(tmp_path, llm, volleys(3), batch={"volleys": 1}))
     for _ in range(20):
         await asyncio.sleep(0)
     assert len(llm.received) == 1  # the warm call goes alone
@@ -146,7 +183,7 @@ async def test_marks_the_cache_warm_after_the_first_batch(tmp_path):
     state.volleys = volleys(2)
     state.turns = [RoleTurn(t, "subject") for v in state.volleys for t in v.turns]
     state.ctx.warmed = asyncio.Event()
-    await code_batches(state, **{**ARGS, "batch": 1})
+    await code_batches(state, **{**ARGS, "batch": {"volleys": 1}})
     assert state.ctx.warmed.is_set()
 
 
@@ -157,7 +194,7 @@ async def test_bad_output_halves_then_retries_each_half(tmp_path):
         return good(req)
 
     llm = client(handler)
-    state = await run(tmp_path, llm, volleys(4), batch=4)
+    state = await run(tmp_path, llm, volleys(4), batch={"volleys": 4})
     assert batch_sizes(llm) == [4, 2, 2] and len(state.instances) == 4
 
 
@@ -169,7 +206,7 @@ async def test_bad_output_in_a_half_fails_the_run(tmp_path):
 
     llm = client(handler)
     with pytest.raises(StepFailed):
-        await run(tmp_path, llm, volleys(4), batch=4)
+        await run(tmp_path, llm, volleys(4), batch={"volleys": 4})
     assert len(llm.received) == 2  # the full batch and the first half; no third try
 
 
@@ -310,7 +347,7 @@ async def test_batch_context_and_turns_are_ordered_uncapped_and_have_no_turn_ids
     turns = role_turns(spec)
     vs = build_volleys(turns, SegmentParams(3, 6, ["question"]))
     llm = client(lambda req, n: good(req, lambda vid: []))
-    await run(tmp_path, llm, vs, batch=1, turns=turns)
+    await run(tmp_path, llm, vs, batch={"volleys": 1}, turns=turns)
     payload = user_json(llm.received[-1])
     assert payload == {
         "context": [{"speaker": "clinician" if t.role == "subject" else "client", "text": t.turn.text}
@@ -355,7 +392,7 @@ async def test_context_only_quote_is_dropped_without_a_retry(tmp_path, source):
         ("A", text + "?"), ("B", "yes"), ("A", TEXT)]
     vs, turns = context_volleys(spec)
     llm = client(lambda req, n: good(req, lambda vid: [utt(text)] if vid == vs[-1].id else []))
-    state = await run(tmp_path, llm, vs, turns=turns, batch=1)
+    state = await run(tmp_path, llm, vs, turns=turns, batch={"volleys": 1})
     assert len(llm.received) == len(vs)
     assert state.instances == [] and [w.code for w in state.warnings] == ["context_quote"]
 
@@ -368,7 +405,7 @@ async def test_context_quote_requires_absence_from_the_actual_batch(tmp_path, ba
                           ("A", " ".join(current))])
     llm = client(lambda req, n: good(req, lambda vid: [
         *(utt(t) for t in current), utt(previous)] if vid == vs[-1].id else []))
-    state = await run(tmp_path, llm, vs, turns=turns, batch=batch)
+    state = await run(tmp_path, llm, vs, turns=turns, batch={"volleys": batch})
     assert len(llm.received) == (2 if batch == 1 else 1)
     assert [w.code for w in state.warnings] == [expected]
     assert [i.quote for i in state.instances] == current
@@ -421,7 +458,7 @@ async def test_coverage_gap_threshold_no_retry_and_uncoded_is_located(tmp_path):
     vs = [Volley(f"v{i}", [turn(f"t{i}", text="word " * words)])
           for i, words in enumerate([39, 40, 40], 1)]
     llm = client(lambda req, n: good(req, lambda vid: [utt("word", None)] if vid == "v3" else []))
-    state = await run(tmp_path, llm, vs, batch=1)
+    state = await run(tmp_path, llm, vs, batch={"volleys": 1})
     assert len(llm.received) == 3
     assert [(w.code, w.severity) for w in state.warnings] == [("coverage_gap", "info")]
     assert "v2" in state.warnings[0].detail
