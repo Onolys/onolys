@@ -134,6 +134,8 @@ def split_on_reflection(state: State, group: str) -> State:
     positions = {rt.turn.id: i for i, rt in enumerate(state.turns)}
     last = {}
     for instance in state.instances:
+        if instance.code is None:
+            continue
         previous = last.get(instance.turn_id)
         if previous is None or (instance.start, instance.end) > (previous.start, previous.end):
             last[instance.turn_id] = instance
