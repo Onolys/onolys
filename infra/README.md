@@ -52,7 +52,7 @@ Canonical outputs replace the former production-specific names:
 
 | Current output | Former production output | Consumer |
 |---|---|---|
-| `deployer_email` | `deployer_prod_email` | `DEPLOYER_PROD_SA` or the staging deployer variable |
+| `deployer_email` | `deployer_prod_email` | `PROD_DEPLOYER_SA` or the staging deployer variable |
 | `web_env` | `web_env_prod` | `PROD_VITE_*` / `STAGING_ISOLATED_VITE_*` |
 | `voice_url` | `voice_url_prod` | Browser voice URL; convert `https://` to `wss://` |
 

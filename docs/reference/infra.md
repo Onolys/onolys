@@ -106,9 +106,9 @@ Run `cd infra && terraform output` (needs ADC; see Operating Terraform).
 
 | Output | Use |
 |---|---|
-| `wif_provider` | GitHub var `WIF_PROVIDER`. Now: `projects/1054076260967/locations/global/workloadIdentityPools/github/providers/github` |
+| `wif_provider` | GitHub var `PROD_WIF_PROVIDER`. Now: `projects/1054076260967/locations/global/workloadIdentityPools/github/providers/github` |
 | `deployer_staging_email` | GitHub var `DEPLOYER_STAGING_SA`. Now: `deployer-staging@onolys.iam.gserviceaccount.com` |
-| `deployer_prod_email` | GitHub var `DEPLOYER_PROD_SA`. Now: `deployer-prod@onolys.iam.gserviceaccount.com` |
+| `deployer_prod_email` | GitHub var `PROD_DEPLOYER_SA`. Now: `deployer-prod@onolys.iam.gserviceaccount.com` |
 | `web_env_prod` | same keys; `VITE_FIRESTORE_DATABASE` = `(default)` |
 | `required_dns_updates` | DNS records the owner adds (next section) |
 | `custom_domain_status` | Hosting verification state per custom domain |
@@ -140,9 +140,9 @@ Environments: create `production` with Tejit as required reviewer (all prod jobs
 
 | Variable | Used by | Value (Terraform output) |
 |---|---|---|
-| `WIF_PROVIDER` | deploy-staging, deploy-prod, `_deploy-cloudrun` | `wif_provider` |
+| `PROD_WIF_PROVIDER` | deploy-staging, deploy-prod, `_deploy-cloudrun` | `wif_provider` |
 | `DEPLOYER_STAGING_SA` | same (and the read-only `resolve` step of deploy-prod) | `deployer_staging_email` |
-| `DEPLOYER_PROD_SA` | deploy-prod, `_deploy-cloudrun` | `deployer_prod_email` |
+| `PROD_DEPLOYER_SA` | deploy-prod, `_deploy-cloudrun` | `deployer_prod_email` |
 | `GCP_PROJECT`, `GCP_REGION` | optional; default `onolys`, `us-central1` | leave unset |
 | `STAGING_VITE_FIREBASE_API_KEY`, `_AUTH_DOMAIN`, `_APP_ID`, `_STORAGE_BUCKET`, `_MESSAGING_SENDER_ID` | deploy-staging (web build) | `web_env_staging` keys `VITE_FIREBASE_*` (same names without the `STAGING_` prefix) |
 | `PROD_VITE_FIREBASE_API_KEY`, `_AUTH_DOMAIN`, `_APP_ID`, `_STORAGE_BUCKET`, `_MESSAGING_SENDER_ID` | deploy-prod (web build) | `web_env_prod` keys |

@@ -23,7 +23,7 @@ output "pr_preview_service_account" {
 }
 
 output "deployer_email" {
-  description = "Canonical deployer output (formerly deployer_prod_email in prod); feeds DEPLOYER_PROD_SA or the staging deployer variable."
+  description = "Canonical deployer output (formerly deployer_prod_email in prod); feeds PROD_DEPLOYER_SA or the staging deployer variable."
   value       = google_service_account.deployer.email
 }
 

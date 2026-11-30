@@ -15,7 +15,7 @@ name: deploy-prod
 #   roll back only by `prod-*` version or `sha`.
 #   The prod-* tags cannot re-trigger this workflow: they do not match `v*`, and tags pushed with GITHUB_TOKEN never trigger workflows.
 # Repo variables (owner sets from Terraform outputs; see docs/reference/infra.md):
-#   WIF_PROVIDER, DEPLOYER_STAGING_SA (read-only resolve step), DEPLOYER_PROD_SA, GCP_PROJECT (optional), GCP_REGION (optional),
+#   PROD_WIF_PROVIDER, DEPLOYER_STAGING_SA (read-only resolve step), PROD_DEPLOYER_SA, GCP_PROJECT (optional), GCP_REGION (optional),
 #   PROD_VITE_FIREBASE_{API_KEY,AUTH_DOMAIN,APP_ID,STORAGE_BUCKET,MESSAGING_SENDER_ID} (Terraform output web_env_prod),
 #   PROD_VITE_CONTACT_EMAIL (optional)
 #   PROD_LLM_PROVIDER + PROD_LLM_MODEL (both or neither), PROD_LLM_EFFORT (optional; validated against the promoted image)
@@ -85,7 +85,7 @@ jobs:
       - id: auth
         uses: google-github-actions/auth@v2
         with:
-          workload_identity_provider: ${{ vars.WIF_PROVIDER }}
+          workload_identity_provider: ${{ vars.PROD_WIF_PROVIDER }}
           service_account: ${{ vars.DEPLOYER_STAGING_SA }}
           token_format: access_token
       - name: Pick the commit (input sha, else prod version tag, else pushed tag commit, else what staging api runs now)
@@ -201,8 +201,8 @@ jobs:
       image: ${{ needs.resolve.outputs.image }}
       region: ${{ vars.GCP_REGION || 'us-central1' }}
       project: ${{ vars.GCP_PROJECT || 'onolys' }}
-      workload_identity_provider: ${{ vars.WIF_PROVIDER }}
-      service_account: ${{ vars.DEPLOYER_PROD_SA }}
+      workload_identity_provider: ${{ vars.PROD_WIF_PROVIDER }}
+      service_account: ${{ vars.PROD_DEPLOYER_SA }}
       git_sha: ${{ needs.resolve.outputs.sha }}
       env_vars: |-
         LLM_PROVIDER=${{ needs.resolve.outputs.llm_provider }}
@@ -222,8 +222,8 @@ jobs:
       image: ${{ needs.resolve.outputs.image }}
       region: ${{ vars.GCP_REGION || 'us-central1' }}
       project: ${{ vars.GCP_PROJECT || 'onolys' }}
-      workload_identity_provider: ${{ vars.WIF_PROVIDER }}
-      service_account: ${{ vars.DEPLOYER_PROD_SA }}
+      workload_identity_provider: ${{ vars.PROD_WIF_PROVIDER }}
+      service_account: ${{ vars.PROD_DEPLOYER_SA }}
       git_sha: ${{ needs.resolve.outputs.sha }}
       env_vars: |-
         LLM_PROVIDER=${{ needs.resolve.outputs.llm_provider }}
@@ -243,8 +243,8 @@ jobs:
       image: ${{ needs.resolve.outputs.image }}
       region: ${{ vars.GCP_REGION || 'us-central1' }}
       project: ${{ vars.GCP_PROJECT || 'onolys' }}
-      workload_identity_provider: ${{ vars.WIF_PROVIDER }}
-      service_account: ${{ vars.DEPLOYER_PROD_SA }}
+      workload_identity_provider: ${{ vars.PROD_WIF_PROVIDER }}
+      service_account: ${{ vars.PROD_DEPLOYER_SA }}
       git_sha: ${{ needs.resolve.outputs.sha }}
       # Same image as the api; the mode comes from SERVICE_MODE (also set by Terraform on the service).
       env_vars: |-
@@ -265,8 +265,8 @@ jobs:
           ref: ${{ needs.resolve.outputs.sha }}
       - uses: google-github-actions/auth@v2
         with:
-          workload_identity_provider: ${{ vars.WIF_PROVIDER }}
-          service_account: ${{ vars.DEPLOYER_PROD_SA }}
+          workload_identity_provider: ${{ vars.PROD_WIF_PROVIDER }}
+          service_account: ${{ vars.PROD_DEPLOYER_SA }}
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -312,8 +312,8 @@ jobs:
           npm run build
       - uses: google-github-actions/auth@v2
         with:
-          workload_identity_provider: ${{ vars.WIF_PROVIDER }}
-          service_account: ${{ vars.DEPLOYER_PROD_SA }}
+          workload_identity_provider: ${{ vars.PROD_WIF_PROVIDER }}
+          service_account: ${{ vars.PROD_DEPLOYER_SA }}
       - name: Deploy to Hosting target app (site onolys-app, app.onolys.com, /v1/** rewrite to onolys-api-prod)
         run: npx --yes firebase-tools@${{ env.FIREBASE_TOOLS_VERSION }} deploy --config web/firebase.json --only hosting:app --project "$PROJECT" --non-interactive
 
