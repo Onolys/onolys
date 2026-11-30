@@ -18,6 +18,10 @@ INSTRUCTIONS_DIR = "instructions"
 FEWSHOT_DIR = "fewshot"
 MITI_EVALUATION = "miti"
 
+JEV_CODE_PROMPT = "prompts/code.md"
+JEV_PART_UNIT = "jev-part"
+JEV_NO_CODE = "none"
+
 RUN_FAILED_CODE = "run_failed"
 
 # Usage counters summed over metrics records.
