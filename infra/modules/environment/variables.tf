@@ -63,7 +63,7 @@ variable "api_max_instances" {
   default = 3
 }
 
-variable "eval_cap_day" {
+variable "session_cap_day" {
   type    = number
   default = 10
 }

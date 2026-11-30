@@ -138,7 +138,7 @@ variable "default_preset" {
   default = "default"
 }
 
-variable "eval_cap_day" {
+variable "session_cap_day" {
   type    = number
   default = 10
 }

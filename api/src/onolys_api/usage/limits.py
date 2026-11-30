@@ -28,7 +28,7 @@ class LimitDefaults:
 
     @classmethod
     def from_settings(cls, s: Settings) -> LimitDefaults:
-        return cls(s.eval_cap_day, s.ai_cap_day)
+        return cls(s.session_cap_day, s.ai_cap_day)
 
     def get(self, kind: Kind, period: Period) -> int:
         return getattr(self, f"{kind}_{period}")

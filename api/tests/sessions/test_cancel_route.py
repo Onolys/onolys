@@ -95,7 +95,7 @@ def test_second_cancel_same_counted_usage_unchanged(repo):  # noqa: F811
 
 def test_cancel_at_cap_succeeds(repo):  # noqa: F811
     uid = _uid()
-    app = mk(repo, eval_cap_day=1)
+    app = mk(repo, session_cap_day=1)
     for _ in range(2):  # the second one is over the cap and still succeeds
         sid = new_session(repo, uid, state="awaiting_input", ready=True)
         r = cancel(app, uid, sid)

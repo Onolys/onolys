@@ -46,7 +46,7 @@ module "environment" {
   worker_max_instances     = var.worker_max_instances
   api_min_instances        = var.api_min_instances
   api_max_instances        = var.api_max_instances
-  eval_cap_day             = var.eval_cap_day
+  session_cap_day          = var.session_cap_day
   llm_secrets              = var.llm_secrets
   stt_secrets              = var.stt_secrets
   git_sha                  = var.git_sha

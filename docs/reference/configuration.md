@@ -23,7 +23,7 @@ Provider keys are the standard variables LiteLLM reads, for example `GEMINI_API_
 | `ROUTES_FILE`, `DEFAULT_PRESET` | empty | Model routes file and preset; see [llm-client.md](../implementation/llm-client.md). |
 | `ENABLED_EXTRA_PRESETS` | empty | Presets besides the default that users may pick. |
 | `MAX_ACTIVE_RUNS` | `1` | Runs in flight per user. |
-| `EVAL_CAP_DAY`, `AI_CAP_DAY` | `10`, `5` | Daily run and AI-interview caps per user. |
+| `SESSION_CAP_DAY`, `AI_CAP_DAY` | `10`, `5` | Daily run and AI-interview caps per user. |
 | `STT_CAP_FACTOR`, `STT_CAP_MIN_S`, `STT_TIME_LIMIT_S` | `3`, `300`, `1200` | STT poll cap is the factor times the audio seconds, clamped to the min and max. |
 | `GIT_SHA` | `dev` | Version stamp. |
 | `UID_HMAC_KEY` | empty | Keys the `uid_hash` log field. Required in staging and prod (Secret Manager `uid-hmac-key-{env}`). |

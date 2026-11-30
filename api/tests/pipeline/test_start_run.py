@@ -112,7 +112,7 @@ def test_manual_start_sets_first_run_id_when_unset(repo):  # noqa: F811
 
 def test_refused_start_reserves_nothing(repo):  # noqa: F811
     queue = RecordingQueue()
-    app = make_client(repo, mk_settings(max_active_runs=2, eval_cap_day=0), queue)
+    app = make_client(repo, mk_settings(max_active_runs=2, session_cap_day=0), queue)
     uid = f"u{uuid.uuid4().hex[:10]}"
     h = {"Authorization": "Bearer " + emulator_token(uid)}
     sid = new_session(repo, uid, state="awaiting_input", ready=True, **READY)
@@ -148,8 +148,8 @@ def _linked_ready(repo, uid, **fields):  # noqa: F811
 def test_linked_first_run_held_by_active_limit_starts_free_via_post_runs(repo):  # noqa: F811
     uid = f"u{uuid.uuid4().hex[:10]}"
     sid = _linked_ready(repo, uid, interview_id="iv1")
-    full = mk_settings(eval_cap_day=0)
-    held = mk_settings(eval_cap_day=0, max_active_runs=0)
+    full = mk_settings(session_cap_day=0)
+    held = mk_settings(session_cap_day=0, max_active_runs=0)
     maybe_start_first_run(repo, RecordingQueue(), uid, sid, held)  # held by MAX_ACTIVE_RUNS
     assert data_docs.get_session(repo, uid, sid).first_run_id is None
     queue = RecordingQueue()
@@ -183,7 +183,7 @@ def test_post_runs_after_a_successful_report_is_refused(repo, fields):  # noqa: 
 
     uid = f"u{uuid.uuid4().hex[:10]}"
     sid = _linked_ready(repo, uid, **fields)
-    app = make_client(repo, mk_settings(eval_cap_day=5), RecordingQueue())
+    app = make_client(repo, mk_settings(session_cap_day=5), RecordingQueue())
     assert _post_run(app, uid, sid).status_code == 202
     (run,) = data_docs.list_runs(repo, uid, sid)
     release_once(repo, uid, sid, run.run_id, False, caps.utc_date())  # the run finished
@@ -233,7 +233,7 @@ def test_post_runs_after_a_bad_file_failure_is_refused(repo, code):  # noqa: F81
 def test_unlinked_post_runs_is_unchanged_counts_and_obeys_the_cap(repo):  # noqa: F811
     uid = f"u{uuid.uuid4().hex[:10]}"
     sid = _linked_ready(repo, uid)
-    assert _post_run(make_client(repo, mk_settings(eval_cap_day=0)), uid, sid).status_code == 429
+    assert _post_run(make_client(repo, mk_settings(session_cap_day=0)), uid, sid).status_code == 429
     r = _post_run(make_client(repo, mk_settings()), uid, sid)
     assert r.status_code == 202
     assert data_docs.get_run(repo, uid, sid, r.json()["run_id"]).counted is True
@@ -258,7 +258,7 @@ def test_n_runs_costs_n_units_and_refunds_all(repo):  # noqa: F811
 
     uid = f"u{uuid.uuid4().hex[:10]}"
     sid = _linked_ready(repo, uid)
-    app = make_client(repo, mk_settings(eval_cap_day=5), RecordingQueue())
+    app = make_client(repo, mk_settings(session_cap_day=5), RecordingQueue())
     with TestClient(app) as c:
         r = c.post(f"/v1/sessions/{sid}/runs", json={"n_runs": 3},
                    headers={"Authorization": "Bearer " + emulator_token(uid)})  # fmt: skip
@@ -274,12 +274,12 @@ def test_n_runs_costs_n_units_and_refunds_all(repo):  # noqa: F811
 def test_n_runs_beyond_the_units_left_is_refused_and_reserves_nothing(repo):  # noqa: F811
     uid = f"u{uuid.uuid4().hex[:10]}"
     sid = _linked_ready(repo, uid)
-    r = _post_run_n(make_client(repo, mk_settings(eval_cap_day=2)), uid, sid, 3)
+    r = _post_run_n(make_client(repo, mk_settings(session_cap_day=2)), uid, sid, 3)
     assert r.status_code == 429, r.text
     assert r.json()["details"][0]["code"] == "daily_cap_reached"
     assert data_docs.list_runs(repo, uid, sid) == []
     assert user_counters(repo, uid, caps.utc_date()) == (0, 0)
-    ok = _post_run_n(make_client(repo, mk_settings(eval_cap_day=3), RecordingQueue()), uid, sid, 3)
+    ok = _post_run_n(make_client(repo, mk_settings(session_cap_day=3), RecordingQueue()), uid, sid, 3)
     assert ok.status_code == 202  # exactly the units left fit
 
 
@@ -313,7 +313,7 @@ def test_try_again_after_failed_free_interview_run_is_free_even_at_eval_cap(repo
     uid = f"u{uuid.uuid4().hex[:10]}"
     date = caps.utc_date()
     sid = _linked_ready(repo, uid, interview_id="iv1", n_runs=2)
-    cap1 = mk_settings(eval_cap_day=1)  # 2 units would not fit: the free run is exempt
+    cap1 = mk_settings(session_cap_day=1)  # 2 units would not fit: the free run is exempt
     maybe_start_first_run(repo, RecordingQueue(), uid, sid, cap1)
     (first,) = data_docs.list_runs(repo, uid, sid)
     assert first.counted is False
@@ -357,6 +357,6 @@ def test_auto_start_held_by_active_run_records_concurrent_runs(repo):  # noqa: F
 def test_auto_start_held_by_day_cap_still_records_daily_cap_reached(repo):  # noqa: F811
     uid = f"u{uuid.uuid4().hex[:10]}"
     sid = _linked_ready(repo, uid)
-    maybe_start_first_run(repo, RecordingQueue(), uid, sid, mk_settings(eval_cap_day=0))
+    maybe_start_first_run(repo, RecordingQueue(), uid, sid, mk_settings(session_cap_day=0))
     assert data_docs.get_session(repo, uid, sid).error.code == "daily_cap_reached"
     assert data_docs.get_status(repo, uid, sid).error_code == "daily_cap_reached"

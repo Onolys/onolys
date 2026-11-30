@@ -181,7 +181,7 @@ def test_second_call_is_a_noop(repo):
 
 @pytest.mark.parametrize(
     ("kw", "code"),
-    [({"eval_cap_day": 0}, "daily_cap_reached"), ({"max_active_runs": 0}, "concurrent_runs")],
+    [({"session_cap_day": 0}, "daily_cap_reached"), ({"max_active_runs": 0}, "concurrent_runs")],
 )
 def test_cap_hit_leaves_awaiting_input_with_error_code_and_leaks_nothing(repo, kw, code):
     uid, queue = "u5" + uuid.uuid4().hex[:6], RecordingQueue()
@@ -210,7 +210,7 @@ def _ready(repo, uid, **fields):
 def test_linked_first_run_is_free_and_works_at_a_full_cap(repo):
     uid, queue = "ux" + uuid.uuid4().hex[:6], RecordingQueue()
     sid = _ready(repo, uid, interview_id="iv1")
-    maybe_start_first_run(repo, queue, uid, sid, mk_settings(eval_cap_day=0))
+    maybe_start_first_run(repo, queue, uid, sid, mk_settings(session_cap_day=0))
     sess = data_docs.get_session(repo, uid, sid)
     assert sess.state == "running" and sess.first_run_id and sess.error is None
     (run,) = data_docs.list_runs(repo, uid, sid)
@@ -242,7 +242,7 @@ def test_unlinked_first_run_counts_one_day(repo):
 @pytest.mark.parametrize(
     "kw,code",
     [
-        ({"eval_cap_day": 0}, "daily_cap_reached"),
+        ({"session_cap_day": 0}, "daily_cap_reached"),
     ],
 )
 def test_auto_start_at_cap_holds_with_the_matching_error_code(repo, kw, code):
@@ -318,7 +318,7 @@ def test_later_post_runs_style_start_counts_one_after_a_free_first_run(repo):
     from onolys_api.usage.limits import LimitDefaults
 
     uid, queue = "ut" + uuid.uuid4().hex[:6], RecordingQueue()
-    s = mk_settings(eval_cap_day=1)
+    s = mk_settings(session_cap_day=1)
     sid = _ready(repo, uid, interview_id="iv1")
     maybe_start_first_run(repo, queue, uid, sid, s)
     (first,) = data_docs.list_runs(repo, uid, sid)
@@ -340,7 +340,7 @@ def test_later_post_runs_style_start_counts_one_after_a_free_first_run(repo):
 
 def test_cap_race_two_sessions_same_user_exactly_one_starts_no_leak(repo):
     uid, queue = "u6" + uuid.uuid4().hex[:6], RecordingQueue()
-    s = mk_settings(eval_cap_day=1)
+    s = mk_settings(session_cap_day=1)
     sids = []
     for _ in range(2):
         sid = new_session(repo, uid, state="awaiting_input", ready=True)

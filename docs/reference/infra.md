@@ -65,7 +65,7 @@ Set by Terraform (`infra/modules/environment/services.tf`). Base service values 
 | `WORKER_URL` | yes | yes | `https://onolys-worker-{env}-1054076260967.us-central1.run.app` (also the OIDC audience) |
 | `ADAPTERS` | yes | yes | `real` |
 | `BLOB_SIGNER_EMAIL` | yes | no | `api-{env}@onolys.iam.gserviceaccount.com` (signs V4 upload/read URLs through IAM `signBlob`) |
-| `EVAL_CAP_DAY` | yes | yes | `10` (per user evaluation runs per UTC day, app-side) |
+| `SESSION_CAP_DAY` | yes | yes | `10` (per user session runs per UTC day, app-side) |
 | `AI_CAP_DAY` | yes | yes | `5` (per user AI interviews per UTC day, app-side) |
 | `ROUTES_FILE` | yes | yes | `config/{env}/routes.yaml` (baked into the image; `stt_providers.yaml` sits next to it) |
 | `DEFAULT_PRESET` | yes | yes | `default` |
@@ -84,7 +84,7 @@ The two cap vars are integers >= 0 (0 disables that kind). There are no monthly 
 
 ## Per-user limits (Firebase console)
 
-Change one user's limits without a deploy. Defaults come from the env vars above (`EVAL_CAP_*`, `AI_CAP_*`).
+Change one user's limits without a deploy. Defaults come from the env vars above (`SESSION_CAP_*`, `AI_CAP_*`).
 
 1. Firebase console > Firestore. Database `(default)` for prod, `staging` for staging.
 2. Find the uid: Authentication > Users, look up the email, copy User UID.
@@ -337,7 +337,7 @@ The code in the failed log line is the public code `to_public` (`api/src/onolys_
 | `rate_limited` | Provider or API rate limit | Wait; if frequent lower load or raise the provider tier, then `worker_max_instances` |
 | `invalid_parameters` | Engine rejected the input (`InputError`) | Not an outage; see the session input; fix the request |
 | `internal_error` | Anything else (pack error, unexpected exception, test fixture miss) | Read `exc_class`, then the trail; likely a bug or bad config (routes file, missing secret); roll back if it started with a deploy |
-| `daily_cap_reached` | Per-user evaluation day cap (`EVAL_CAP_DAY`, 10) or concurrent-run limit (HTTP 429, `period=day`) | Expected; raise the cap for one user in the console (Per-user limits) or the default via `EVAL_CAP_DAY` |
+| `daily_cap_reached` | Per-user session day cap (`SESSION_CAP_DAY`, 10) or concurrent-run limit (HTTP 429, `period=day`) | Expected; raise the cap for one user in the console (Per-user limits) or the default via `SESSION_CAP_DAY` |
 | `interview_cap_reached` | Per-user AI interview day cap (`AI_CAP_DAY`, 5) (HTTP 429, `period=day`) | Expected; raise for one user in the console or the default via `AI_CAP_DAY` |
 
 Other public codes (`unauthenticated`, `not_found`, `invalid_state`, `conflict`, `unsupported_audio`, `audio_too_large`, `audio_too_long`, `audio_unreadable`, `rating_invalid`, ...) are returned to the client as 4xx and are not `status=failed` lines. A rise in 5xx without `failed` lines: filter `httpRequest.status>=500` on `onolys-api-{env}`.
