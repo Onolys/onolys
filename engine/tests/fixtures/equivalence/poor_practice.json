@@ -1611,7 +1611,8 @@
     "code": "capped",
     "item_id": "partnership"
    }
-  ]
+  ],
+  "classifier": null
  },
  "warm_up": {
   "first_code_call": "miti_code:r0:b1",

@@ -1464,5 +1464,6 @@
         "seed": "req-golden"
       }
     }
-  }
+  },
+  "classifier": null
 }

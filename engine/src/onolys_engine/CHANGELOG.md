@@ -1,5 +1,9 @@
 # Engine changelog
 
+## engine-v7 — 2026-11-30
+- [Engine] Require LiteLLM 1.111.0 or later and add classifier decisions to the LLM client. Model capabilities distinguish chat and classifier routes and support a per-model concurrency limit. The miti-jev evaluation uses code.jev to classify transcript parts and jev.rate_globals to rate the four MITI globals. Its report includes classifier decisions and probabilities.
+- [Protocol] Store global rating anchors in the protocol levels and render them into the definitions.
+
 ## engine-v6 — 2026-11-30
 - [Engine] llm.judge_reflections step: after coding, one call re-decides Simple vs Complex Reflection for every utterance coded as a reflection, from the client's words before it, the clinician's turn and the client's reply; it only switches sr <-> cr. The miti pipeline runs it before segment.split_on_reflection.
 - [Protocol] instructions/reflection_rules.md: the manual's complex-reflection markers (p. 21), the sr default when undecided (p. 22) and the manual's SR/CR examples (pp. 21-22), quoted.

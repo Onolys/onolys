@@ -8,16 +8,16 @@ Source of truth: [PRD.md](PRD.md). Two repos, in order: onolys engine first (Tas
 
 | # | Task | Depends on | Status |
 |---|---|---|---|
-| 1 | Engine: LiteLLM constraint loosened, relock | 05b, 05c merged | todo |
-| 2 | Engine: model `kind`, `max_concurrency`, `typesafe` entry | 1 | todo |
-| 3 | Engine: `decide` seam, `LiteLLMClient.decide`, `FixtureClient.decide` | 2 | todo |
-| 4 | Engine: protocol `levels` as single source | none | todo |
-| 5 | Engine: combos `model_kind` column, `check_kind`, load rules | 2 | todo |
-| 6 | Engine: report `classifier` block, schema, fixtures, rule 5 line | none | todo |
-| 7 | Engine: `code.jev` step | 3, 5, 6 | todo |
-| 8 | Engine: `jev.rate_globals` step | 3, 4, 6 | todo |
-| 9 | Engine: combos row, `miti-jev` pipeline, end-to-end test, regression guard | 7, 8 | todo |
-| 10 | Engine: version bump, CHANGELOG, relock, staging smoke | 9, 01 merged | todo |
+| 1 | Engine: LiteLLM constraint loosened, relock | 05b, 05c merged | done |
+| 2 | Engine: model `kind`, `max_concurrency`, `typesafe` entry | 1 | done |
+| 3 | Engine: `decide` seam, `LiteLLMClient.decide`, `FixtureClient.decide` | 2 | done |
+| 4 | Engine: protocol `levels` as single source | none | done |
+| 5 | Engine: combos `model_kind` column, `check_kind`, load rules | 2 | done |
+| 6 | Engine: report `classifier` block, schema, fixtures, rule 5 line | none | done |
+| 7 | Engine: `code.jev` step | 3, 5, 6 | done |
+| 8 | Engine: `jev.rate_globals` step | 3, 4, 6 | done |
+| 9 | Engine: combos row, `miti-jev` pipeline, end-to-end test, regression guard | 7, 8 | done |
+| 10 | Engine: version bump, CHANGELOG, relock, staging smoke | 9, 01 merged | in-progress |
 | 11 | After merge: tag the engine version | 10 | todo |
 | 12 | Eval: constants, report list entry, models.yaml copy, prices, secret map | 11, 05c eval merged | todo |
 | 13 | Eval: run-path kind check and `/options` kind | 12 | todo |
@@ -33,18 +33,22 @@ Done when: `uv lock --check` clean; the engine LLM tests pass on the new lock; `
 
 ## Task 2 — Engine: model `kind`, `max_concurrency`, `typesafe` entry
 Repo: onolys engine. What it is / what it means: R2, Decisions 6, 7. Models carry a kind so chat stages never meet Jev; concurrency is one per-model gate.
-What changes at a high level: `Model.kind` (`chat|classifier`) required, loader error otherwise; optional `max_concurrency`; `route_for_combo` applies it and adds no `reasoning_effort` for a classifier; `_llm_override` rejects a classifier; `/options` returns `kind`. Add the `typesafe` entry (`jev-1.14.0`, efforts `[none]`, concurrency 25, no caching, no temperature) to `infra/models.yaml` (the eval copy is Task 12).
-Done when: tests prove missing/invalid `kind` is rejected, `typesafe` loads, the classifier route has `max_concurrency` 25 and no `reasoning_effort`, `LLM_PROVIDER=typesafe` is rejected, `/options` shows `kind`; existing chat routes are unchanged.
+What changes at a high level: `Model.kind` (`chat|classifier`) required, loader error otherwise; optional `max_concurrency`; `route_for_combo` applies it and omits `reasoning_effort` for a classifier; `_llm_override` rejects a classifier. Add the `typesafe` entry (`jev-1.14.0`, efforts `[none]`, concurrency 25, no caching, no temperature) to `infra/models.yaml`. Eval Task 12 updates its copy and Eval Task 13 exposes `kind` in `/options`.
+Done when: tests prove missing/invalid `kind` is rejected, `typesafe` loads, the classifier route has `max_concurrency` 25 and omits `reasoning_effort`, and `LLM_PROVIDER=typesafe` is rejected. Existing chat routes preserve their behavior.
 
 ## Task 3 — Engine: `decide` seam, `LiteLLMClient.decide`, `FixtureClient.decide`
 Repo: onolys engine. What it is / what it means: R3, R9, Decision 1, O1 (resolved). A thin classifier call beside `send`, over LiteLLM's own `adecisions`; no HTTP client.
 What changes at a high level: `DecisionRequest`/`DecisionResult` types and `LLMClient.decide`. `LiteLLMClient.decide` calls module-level `litellm.adecisions` with the route key, timeout and `num_retries` like `_kwargs`, under the route semaphore and run deadline, records usage and cost (cost `None` if unknown). A missing question, label outside the asked set, or empty probabilities raises `LLMBadOutput` (retried once, then `StepFailed`). `FixtureClient.decide` answers from scripted `replies`.
 Done when: stub-transport tests prove a good reply maps to answers and usage, each bad-reply kind raises `LLMBadOutput`, the semaphore caps in-flight calls at `max_concurrency`, and one metrics record is written per decision; `FixtureClient.decide` tests pass; no `send` test changes.
 
+The stub transport confirmed that LiteLLM 1.111.1 ignores the native retry setting for decisions. The engine handles transient decision retries with the route budget, provider backoff, and run deadline. Invalid answers receive one engine retry. See the [independent review](review-2026-11-30-1435.md) for provider verification.
+
 ## Task 4 — Engine: protocol `levels` as single source
 Repo: onolys engine. What it is / what it means: R6, Decision 4. The 1-5 anchor text becomes data so `jev.rate_globals` can send it without a second copy.
 What changes at a high level: `protocol.yaml` gains one global `levels` block for the 4 globals, text lifted from today's Anchors sentences. The Anchors sentence in the 4 definition files is rendered from `levels` at load, byte-identical if possible; otherwise strip the duplicate prose, render once, and re-record `miti` goldens in the same PR.
 Done when: a test shows each rendered Anchors text equals the `levels` values; `miti` request hashes are unchanged, or goldens are re-recorded and the PR notes the hash move; `[Protocol]` changelog line drafted for Task 10.
+
+Draft for Task 10: `[Protocol] Store global rating anchors in protocol levels and render them into the definitions.`
 
 ## Task 5 — Engine: combos `model_kind` column, `check_kind`, load rules
 Repo: onolys engine. What it is / what it means: R7, Decision 8. The engine-side twin of `kind` in models.yaml, used for the run-path check and pipeline validation.
@@ -75,6 +79,8 @@ Done when: `miti-jev` loads; an end-to-end `FixtureClient` run validates against
 Repo: onolys engine. What it is / what it means: R13, R1. Engine and protocol change bumps the version in the same PR.
 What changes at a high level: rebase on main; take the next engine version N+1 (rebase again if another engine PR lands first); pyproject `0.(N+1).0`. CHANGELOG `[Engine]`: LiteLLM constraint, `decide` seam, `kind`/`max_concurrency`, `code.jev`, `jev.rate_globals`, `miti-jev`, report `classifier`; `[Protocol]`: global `levels` source. Relock root `uv.lock`. Run the product staging smoke/e2e on the relocked lock.
 Done when: 01's CHANGELOG parser test passes with the newest entry equal to the pyproject minor; `engine_version() == N+1`; `uv lock --check` clean; product staging smoke/e2e passes; CI green on the engine PR.
+
+Local release and regression evidence is recorded in [the Task 10 code run](code-2026-11-30-0657.md). Hosted CI and the live product staging smoke are pending on the exact release lock.
 
 ## Task 11 — After merge: tag the engine version
 Repo: onolys engine. What it is / what it means: navigation tag; eval pins by sha.

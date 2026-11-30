@@ -214,6 +214,7 @@ function tip(rank: number, item_id: Code, utt: number, observation: string, titl
 }
 
 export const drinkingSampleReport: Report = {
+  classifier: null,
   schema_version: "0.0.1",
   created_at: "2026-11-20T09:30:00.000Z",
   header: {

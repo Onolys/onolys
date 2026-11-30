@@ -9,7 +9,7 @@ from onolys_engine.llm.errors import LLMError
 from onolys_engine.loader import _entries
 from onolys_engine.request import RunRequest
 from onolys_engine.runner import run_entries, step
-from onolys_engine.scoring.result import ResultWarning
+from onolys_engine.scoring.result import Classifier, ResultWarning
 from onolys_engine.state import RunCtx, State
 from onolys_engine.transcript_v1 import Transcript
 
@@ -48,9 +48,11 @@ def stray(state):
     return state
 
 
-@step("toy.run_probe", writes={"counts"})
+@step("toy.run_probe", writes={"counts", "classifier"})
 def run_probe(state):
     state.counts = {**state.counts, "seen": state.run_index}
+    if state.run_index == 1:
+        state.classifier = Classifier(parts=[], globals={})
     return state
 
 
@@ -138,8 +140,12 @@ async def test_repeat_gives_each_run_a_fresh_scope_and_collects_results():
         {"use": "toy.set_counts", "with": {"value": 9}},
         {"repeat": "n_runs", "steps": [{"use": "toy.run_probe"}]},
     ])
-    state = await run_entries(entries, new_state(n_runs=3))
+    initial = new_state(n_runs=3)
+    initial.classifier = Classifier(parts=[], globals={})
+    state = await run_entries(entries, initial)
     assert [r.run_index for r in state.runs] == [0, 1, 2]
+    assert [r._classifier for r in state.runs] == [None, Classifier(parts=[], globals={}), None]
+    assert all("classifier" not in r.model_dump() for r in state.runs)
     # run scope starts empty: the pre-repeat counts are not visible inside a run
     assert [r.counts for r in state.runs] == [{"seen": 0}, {"seen": 1}, {"seen": 2}]
     assert state.counts == {"v": 9}

@@ -151,6 +151,7 @@ async def _repeat(entry: Repeat, state: State, progress: ProgressCb | None) -> S
             result = RunResult(run_index=i, instances=run.instances, counts=run.counts,
                              globals=run.scores, summaries=run.summaries, warnings=run.warnings)
             result._tip_proposals = run.tip_proposals
+            result._classifier = run.classifier
             return result
         except _FAILURES as exc:
             failures[i] = exc

@@ -1792,6 +1792,7 @@
           "seed": "req-oneshot-split"
         }
       }
-    }
+    },
+    "classifier": null
   }
 }

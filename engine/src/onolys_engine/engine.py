@@ -7,6 +7,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict
 
+from .combos import Combo
 from .constants import DEFAULT_TIER, EVALUATIONS_DIR, PIPELINE_FILE, ROLE_OTHER
 from .errors import ConfigError, InputError, OutputInvalid
 from .llm.types import MetricsCollector
@@ -72,6 +73,12 @@ class Engine:
             return []
         return sorted(p.name for p in EVALUATIONS_DIR.iterdir() if (p / PIPELINE_FILE).is_file())
 
+    @property
+    def combo(self) -> Combo | None:
+        """The matched combination, or None for an evaluation without a coder."""
+        resolved = self.pipeline.combo
+        return resolved.combo if resolved is not None else None
+
     def output_schema(self) -> dict | None:
         if self.pipeline.output_schema is None:
             return None
@@ -120,6 +127,8 @@ class Engine:
             return await self._run(request, options)
 
     async def _run(self, request: RunRequest, options: RunOptions) -> EngineResult:
+        if self.pipeline.n_runs is not None:
+            request = request.model_copy(update={"n_runs": self.pipeline.n_runs})
         metrics = options.metrics if options.metrics is not None else MetricsCollector()
         first_record = len(metrics.records)  # a caller may keep the collector across runs
         schema = self.output_schema()

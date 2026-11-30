@@ -178,6 +178,13 @@ export type StartTurn1 = number | null;
 export type EndTurn1 = number | null;
 export type DurationS = number | null;
 export type Seed = string;
+export type Label4 = string;
+export type Id4 = string;
+export type TurnId4 = string;
+export type Start4 = number;
+export type End4 = number;
+export type Parts = ClassifierPart[];
+export type Label5 = string;
 
 export interface Report {
   schema_version: SchemaVersion;
@@ -195,6 +202,7 @@ export interface Report {
   aggregates: Aggregates;
   warnings: Warnings;
   run_info: ReportRunInfo;
+  classifier?: Classifier | null;
 }
 export interface Header {
   change_goal: ChangeGoal;
@@ -462,4 +470,32 @@ export interface SpanInfo {
   end_turn?: EndTurn1;
   duration_s?: DurationS;
   seed: Seed;
+}
+export interface Classifier {
+  parts: Parts;
+  globals: Globals1;
+}
+/**
+ * One part's decision with code-point offsets into its transcript turn.
+ */
+export interface ClassifierPart {
+  label: Label4;
+  probabilities: Probabilities;
+  id: Id4;
+  turn_id: TurnId4;
+  start: Start4;
+  end: End4;
+}
+export interface Probabilities {
+  [k: string]: number;
+}
+export interface Globals1 {
+  [k: string]: ClassifierDecision;
+}
+export interface ClassifierDecision {
+  label: Label5;
+  probabilities: Probabilities1;
+}
+export interface Probabilities1 {
+  [k: string]: number;
 }

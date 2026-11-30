@@ -10,7 +10,7 @@ from functools import cache
 from typing import Any
 
 from .engine import Engine
-from .llm import FixtureClient, LLMBadOutput, LLMRequest
+from .llm import DecisionRequest, FixtureClient, FixtureMiss, LLMBadOutput, LLMRequest
 from .transcript_v1 import Transcript
 
 
@@ -28,10 +28,12 @@ def fixture_transcript(evaluation: str) -> Transcript:
     return Transcript.model_validate(_fixture_data(evaluation)["transcript"])
 
 
-def fixture_reply(req: LLMRequest, evaluation: str, hint: str = "ok") -> Any:
+def fixture_reply(req: LLMRequest | DecisionRequest, evaluation: str, hint: str = "ok") -> Any:
     """Find only recorded evidence that exists in this request, adapting ids to its turns.
 
     `hint` `code` or `tips` makes that stage fail with bad output, to exercise failure paths."""
+    if isinstance(req, DecisionRequest):
+        raise FixtureMiss("no recorded fixture for classifier decisions")
     name = req.response_model.__name__ if req.response_model else ""
     if (hint == "code" and name in {"CodeResponse", "GlobalsResponse"}) or (
         hint == "tips" and name == "TipsResponse"

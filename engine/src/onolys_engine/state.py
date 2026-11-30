@@ -10,7 +10,7 @@ from typing import Any
 from .combos import Combo
 from .constants import DEFAULT_TIER
 from .request import RunRequest
-from .scoring.result import GlobalScore, Instance, ResultWarning, Summary
+from .scoring.result import Classifier, GlobalScore, Instance, ResultWarning, Summary
 from .scoring.span import SpanChoice
 from .transcript_v1 import Transcript, TranscriptTurn
 
@@ -80,6 +80,7 @@ class State:
     parts: list[Part] = field(default_factory=list)  # run-invariant, set once like volleys
     run_index: int = 0
     instances: list[Instance] = field(default_factory=list)  # [run]
+    classifier: Classifier | None = None  # [run]
     coverage: dict = field(default_factory=dict)  # [run]
     scores: dict[str, GlobalScore] = field(default_factory=dict)  # [run]
     poor_practice: dict[str, bool] = field(default_factory=dict)  # [run] poor practice cited
@@ -99,6 +100,6 @@ class State:
 def fresh_run_slots() -> dict[str, Any]:
     """Empty values for the [run] slots, to start each repeated run clean."""
     return {
-        "instances": [], "coverage": {}, "scores": {}, "poor_practice": {},
+        "instances": [], "classifier": None, "coverage": {}, "scores": {}, "poor_practice": {},
         "counts": {}, "summaries": {}, "tip_proposals": [],
     }

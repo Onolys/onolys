@@ -62,6 +62,11 @@ def test_unknown_provider():
         routes({"LLM_PROVIDER": "unknown", "LLM_MODEL": "gpt-5"})
 
 
+def test_classifier_cannot_override_text_routes():
+    with pytest.raises(ConfigError, match="classifier"):
+        routes({"LLM_PROVIDER": "typesafe", "LLM_MODEL": "jev-1.14.0"})
+
+
 @pytest.mark.parametrize(
     "provider,model",
     [("gemini", "nope"), ("anthropic", "gemini-4-neon"), ("gemini", "claude-sonnet-5-5")],

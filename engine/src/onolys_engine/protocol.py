@@ -2,6 +2,7 @@
 
 Definitions have an optional `## Examples` section as a `- ` list. Instructions and few-shot
 sources retain their exact text, including trailing newlines, for rendering into prompts.
+Global definitions render `{{levels}}` using the protocol's rating descriptions.
 """
 
 from pathlib import Path
@@ -26,9 +27,14 @@ def load_protocol(name: str, root: Path = PROTOCOLS_DIR) -> ProtocolInfo:
     )
     data["instructions"] = {p.stem: p.read_text(encoding="utf-8") for p in instructions}
     data["fewshot"] = {f"{FEWSHOT_DIR}/{p.name}": p.read_text(encoding="utf-8") for p in fewshot}
+    levels = data.get("levels", {})
     for item in data["items"]:
         text = (folder / DEFINITIONS_DIR / f"{item['id']}.md").read_text(encoding="utf-8")
         definition, _, examples = text.partition(EXAMPLES_HEADING)
+        if item["id"] in levels:
+            descriptions = levels[item["id"]]
+            anchors = "; ".join(f"{level} {descriptions[level]}" for level in sorted(descriptions))
+            definition = definition.replace("{{levels}}", anchors)
         item["definition"] = definition.strip()
         item["examples"] = [ln[2:] for ln in examples.splitlines() if ln.startswith("- ")]
     return ProtocolInfo(

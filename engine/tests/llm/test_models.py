@@ -17,6 +17,7 @@ def config():
             "claude": {
                 "label": "Claude",
                 "provider": "anthropic",
+                "kind": "chat",
                 "api_key_env": "ANTHROPIC_API_KEY",
                 "caching_mode": "anthropic_ephemeral",
                 "supports_temperature": False,
@@ -38,6 +39,8 @@ def test_load_valid_models(tmp_path):
     models = load_models(write_config(tmp_path / "models.yaml"))
     model = models["claude"]
     assert model.provider == "anthropic"
+    assert model.kind == "chat"
+    assert model.max_concurrency is None
     assert model.api_key_env == "ANTHROPIC_API_KEY"
     assert model.caching_mode == "anthropic_ephemeral"
     assert model.supports_temperature is False
@@ -66,12 +69,24 @@ def test_reject_default_missing_from_efforts(tmp_path):
         load_models(write_config(tmp_path / "models.yaml", data))
 
 
-@pytest.mark.parametrize("field", ["context_tokens", "max_output_tokens"])
+@pytest.mark.parametrize("field", ["context_tokens", "max_output_tokens", "max_concurrency"])
 @pytest.mark.parametrize("value", [0, -1, True, 1.5, "100"])
 def test_require_positive_integers(tmp_path, field, value):
     data = config()
     data["models"]["claude"][field] = value
     with pytest.raises(ConfigError, match=field):
+        load_models(write_config(tmp_path / "models.yaml", data))
+
+
+@pytest.mark.parametrize("kind", [None, "embedding", ["chat"]])
+def test_model_kind_must_be_chat_or_classifier(tmp_path, kind):
+    data = config()
+    entry = data["models"]["claude"]
+    if kind is None:
+        del entry["kind"]
+    else:
+        entry["kind"] = kind
+    with pytest.raises(ConfigError, match="kind"):
         load_models(write_config(tmp_path / "models.yaml", data))
 
 
@@ -115,7 +130,9 @@ def test_missing_or_invalid_yaml_is_config_error(tmp_path):
 
 def test_real_config_matches_model_picker_brief():
     models = load_models(CONFIG_ROOT / "models.yaml")
-    assert set(models) == {"claude", "gemini", "openai"}
+    assert {model.id for model in models.values() if model.kind == "chat"} == {
+        "claude", "gemini", "openai",
+    }
     claude = models["claude"]
     assert (claude.label, claude.provider, claude.api_key_env) == ("Claude", "anthropic", "ANTHROPIC_API_KEY")
     assert (claude.context_tokens, claude.max_output_tokens, claude.supports_temperature) == (1000000, 128000, False)
@@ -147,6 +164,19 @@ def test_openai_catalog_supported_efforts_and_limits():
     }
 
 
+def test_typesafe_catalog_pins_the_classifier_tier():
+    model = load_models(CONFIG_ROOT / "models.yaml")["typesafe"]
+    assert (model.label, model.provider, model.api_key_env) == (
+        "TypeSafe Jev", "typesafe", "TYPESAFE_API_KEY",
+    )
+    assert model.kind == "classifier"
+    assert model.caching_mode == "none" and model.supports_temperature is False
+    assert (model.context_tokens, model.max_output_tokens, model.max_concurrency) == (65536, 1024, 25)
+    assert list(model.tiers) == ["jev-1.14.0"]
+    tier = model.tiers["jev-1.14.0"]
+    assert tier.efforts == ("none",) and tier.default_effort == "none"
+
+
 def test_default_models_load_repository_catalog(monkeypatch):
     monkeypatch.delenv("MODELS_FILE", raising=False)
     monkeypatch.delenv("ROUTES_FILE", raising=False)
@@ -175,6 +205,33 @@ def test_combo_route_uses_model_capabilities_and_preserves_execution_policy(tmp_
             result.max_retries, result.backoff_s) == ("json_schema", 2, 1, 0.5)
     assert result.extra_params == {"reasoning_effort": "high", "seed": 7}
     assert base.litellm_id == "openai/old" and base.max_output_tokens == 2000
+    assert base.extra_params == {"reasoning_effort": "low", "seed": 7}
+
+
+def test_chat_combo_route_uses_model_concurrency_when_configured(tmp_path):
+    from onolys_engine import Route, route_for_combo
+
+    data = config()
+    data["models"]["claude"]["max_concurrency"] = 6
+    model = load_models(write_config(tmp_path / "models.yaml", data))["claude"]
+    base = Route(litellm_id="openai/old", max_concurrency=2)
+    result = route_for_combo(base, model, "sonnet", "high")
+    assert result.max_concurrency == 6
+    assert result.extra_params == {"reasoning_effort": "high"}
+
+
+def test_classifier_combo_uses_model_concurrency_and_drops_reasoning_effort():
+    from onolys_engine import Route, route_for_combo
+
+    model = load_models(CONFIG_ROOT / "models.yaml")["typesafe"]
+    base = Route(
+        litellm_id="openai/old", max_concurrency=2,
+        extra_params={"reasoning_effort": "low", "seed": 7},
+    )
+    result = route_for_combo(base, model, "jev-1.14.0", "none")
+    assert result.litellm_id == "typesafe/jev-1.14.0"
+    assert result.max_concurrency == 25
+    assert result.extra_params == {"seed": 7}
     assert base.extra_params == {"reasoning_effort": "low", "seed": 7}
 
 

@@ -11,7 +11,7 @@ from onolys_engine.safe_log import log_event, sanitize_provider_text
 
 from .errors import LLMBadOutput, LLMError, LLMRateLimited, LLMTimeout, LLMUnavailable
 from .routes import Route
-from .types import LLMRequest
+from .types import DecisionRequest, LLMRequest
 
 
 def error_kind(exc: BaseException | None) -> str:
@@ -60,11 +60,12 @@ def _safe_provider_message(exc: BaseException, req: LLMRequest, route: Route) ->
 
 
 def record_provider_error(
-    exc: BaseException, req: LLMRequest, route: Route, raised: LLMError
+    exc: BaseException, req: LLMRequest | DecisionRequest, route: Route, raised: LLMError
 ) -> LLMError:
     """Log one `llm_provider_error` WARNING and expose the same fields on the raised error.
 
-    `provider_error` gets the request-aware redaction first, then the generic sanitizer.
+    Chat error text gets request-aware redaction followed by the generic sanitizer.
+    Decisions expose only structured diagnostics because provider text can echo request fragments.
     """
     provider, _, model = route.litellm_id.partition("/")
     fields = {
@@ -72,8 +73,9 @@ def record_provider_error(
         "model": model or None,
         "http_status": provider_status(exc),
         "error_type": type(exc).__name__,
-        "provider_error": sanitize_provider_text(_safe_provider_message(exc, req, route)),
     }
+    if isinstance(req, LLMRequest):
+        fields["provider_error"] = sanitize_provider_text(_safe_provider_message(exc, req, route))
     for name, value in fields.items():
         setattr(raised, name, value)
     # None (e.g. http_status on a timeout) is omitted: clean_value would render it as "None".
@@ -88,7 +90,7 @@ def _is_rate_limit(exc: BaseException) -> bool:
     return provider_status(exc) in (429, 529) or type(exc).__name__ == "RateLimitError"
 
 
-def _retry_after(exc: BaseException) -> float | None:
+def provider_retry_after(exc: BaseException) -> float | None:
     """Seconds from a `retry-after` header (numeric form only), wherever the exception keeps it."""
     holders = (
         getattr(getattr(exc, "response", None), "headers", None),
@@ -109,7 +111,7 @@ def _retry_after(exc: BaseException) -> float | None:
     return None
 
 
-def map_provider_error(exc: Exception, req: LLMRequest, route: Route) -> LLMError:
+def map_provider_error(exc: Exception, req: LLMRequest | DecisionRequest, route: Route) -> LLMError:
     name = type(exc).__name__
     if name in ("Timeout", "APITimeoutError"):
         return record_provider_error(exc, req, route, LLMTimeout("LLM call timed out"))
@@ -118,7 +120,7 @@ def map_provider_error(exc: Exception, req: LLMRequest, route: Route) -> LLMErro
             exc, req, route,
             LLMRateLimited(
                 f"LLM provider rate limited ({provider_status(exc) or name})",
-                retry_after=_retry_after(exc),
+                retry_after=provider_retry_after(exc),
             ),
         )
     err = LLMUnavailable(f"LLM provider error: {name}")

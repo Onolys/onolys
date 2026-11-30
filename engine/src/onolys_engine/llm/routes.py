@@ -124,6 +124,11 @@ def _llm_override(env: dict[str, str], models_path: Path | None) -> dict[str, st
     if not owners:
         raise ConfigError(f"{PROVIDER_ENV}={provider!r} unknown; expected one of {providers}")
     if m := find_model(entries, provider, model):
+        if m.kind == "classifier":
+            raise ConfigError(
+                f"{PROVIDER_ENV}/{MODEL_ENV} require a chat model. "
+                f"{provider}/{model} is a classifier."
+            )
         return {
             "litellm_id": f"{provider}/{model}",
             "api_key_env": m.api_key_env,
@@ -314,6 +319,11 @@ def route_for_combo(base: Route, model: Model, tier: str, effort: str) -> Route:
     """Apply one validated model selection while retaining the route's execution policy."""
     if tier not in model.tiers or effort not in model.tiers[tier].efforts:
         raise InputError("Unknown model tier or unsupported effort.")
+    extra_params = dict(base.extra_params)
+    if model.kind == "classifier":
+        extra_params.pop("reasoning_effort", None)
+    else:
+        extra_params["reasoning_effort"] = effort
     return replace(
         base,
         litellm_id=f"{model.provider}/{tier}",
@@ -323,7 +333,10 @@ def route_for_combo(base: Route, model: Model, tier: str, effort: str) -> Route:
         context_tokens=model.context_tokens,
         max_output_tokens=model.max_output_tokens,
         timeout_s=output_timeout_s(model.max_output_tokens),
-        extra_params={**base.extra_params, "reasoning_effort": effort},
+        max_concurrency=(
+            model.max_concurrency if model.max_concurrency is not None else base.max_concurrency
+        ),
+        extra_params=extra_params,
     )
 
 

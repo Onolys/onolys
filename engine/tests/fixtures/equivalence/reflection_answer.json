@@ -1155,7 +1155,8 @@
    "within_one_share": null,
    "counts_flagged": null
   },
-  "warnings": []
+  "warnings": [],
+  "classifier": null
  },
  "aggregate": {
   "counts": {

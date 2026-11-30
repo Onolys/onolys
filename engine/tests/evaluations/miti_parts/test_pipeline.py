@@ -95,6 +95,7 @@ async def test_part_codes_share_miti_volley_rules_and_report_evidence(part_sessi
     schema = json.loads(REPORT_SCHEMA.read_text(encoding="utf-8"))
     assert engine.output_schema() == schema
     validate(report, schema)
+    assert report["classifier"] is None
     # The short reply after a2 splits its volley, even with an uncoded part after the reflection.
     run, = result.artifacts["code"]["results"]
     assert [(i["turn_id"], i["code"], i["counted"], i["uncounted_reason"], i["volley_id"])

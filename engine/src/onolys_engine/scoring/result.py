@@ -145,9 +145,35 @@ class Summary(_Model):
     reference: Reference | None
 
 
+class ClassifierDecision(_Model):
+    label: str
+    probabilities: dict[str, Annotated[float, Field(ge=0, le=1)]]
+
+
+class ClassifierPart(ClassifierDecision):
+    """One part's decision with code-point offsets into its transcript turn."""
+
+    id: str
+    turn_id: str
+    start: Offset
+    end: Offset
+
+    @model_validator(mode="after")
+    def _check(self):
+        if self.end < self.start:
+            raise ValueError("end < start")
+        return self
+
+
+class Classifier(_Model):
+    parts: list[ClassifierPart]
+    globals: dict[str, ClassifierDecision]
+
+
 class RunResult(_Model):
-    # Early tips follow their run through aggregation, without entering the result contract.
+    # Early tips and classifier decisions follow their run to the report.
     _tip_proposals: list[dict[str, Any]] = PrivateAttr(default_factory=list)
+    _classifier: Classifier | None = PrivateAttr(default=None)
     run_index: Annotated[int, Field(ge=0)]
     instances: list[Instance]
     counts: dict[str, Annotated[int, Field(ge=0)]]

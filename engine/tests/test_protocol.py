@@ -114,6 +114,17 @@ def test_globals_have_a_scale_and_evidence_minimum(miti):
         assert it["scale"] == {"min": 1, "max": 5, "default": 3} and it["evidence_min"] >= 1
 
 
+def test_global_definitions_render_their_levels_as_anchors(miti):
+    levels = miti.data["levels"]
+    assert set(levels) == set(GLOBALS)
+    for global_id, descriptions in levels.items():
+        assert list(descriptions) == [1, 2, 3, 4, 5]
+        definition = item(miti, global_id)["definition"]
+        anchors = re.search(r"Anchors\s+\(manual pp\. \d+-\d+\): (.+)", definition, re.S)[1]
+        expected = "; ".join(f"{level} {descriptions[level]}" for level in range(1, 6))
+        assert anchors.startswith(expected + ".")
+
+
 def test_every_cap_cites_a_manual_page(miti):
     caps = [(i["id"], c) for i in miti.data["items"] for c in i.get("caps", [])]
     assert caps, "manual p. 4 states a ceiling for a 5 with prominent poor practice"

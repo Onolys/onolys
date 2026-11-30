@@ -18,6 +18,11 @@ INSTRUCTIONS_DIR = "instructions"
 FEWSHOT_DIR = "fewshot"
 MITI_EVALUATION = "miti"
 
+JEV_CODE_PROMPT = "prompts/code.md"
+JEV_GLOBALS_UNIT = "jev-globals"
+JEV_PART_UNIT = "jev-part"
+JEV_NO_CODE = "none"
+
 RUN_FAILED_CODE = "run_failed"
 
 # Usage counters summed over metrics records.
@@ -26,6 +31,7 @@ USAGE_COUNTERS = ("input_tokens", "output_tokens", "cache_read_tokens", "cache_w
 # Route settings: how the model is asked for JSON, and how prompts are cached.
 STRUCTURED_OUTPUT_MODES = ("json_object", "json_schema")
 CACHING_MODES = ("none", "provider_implicit", "anthropic_ephemeral")
+MODEL_KINDS = ("chat", "classifier")
 
 # Output validation bounds and the feedback sent with a failed answer.
 MAX_ISSUES = 20

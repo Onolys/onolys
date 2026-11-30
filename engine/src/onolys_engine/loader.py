@@ -1,6 +1,6 @@
 """Read `pipeline.yaml` into runner entries. The load checks: the step exists; the `with` keys
 fit the step function's signature (none unknown, none missing); a pipeline with a coder uses an
-allowed (segment, coder, add-on) combination, and batch settings match that combination.
+allowed (segment, coder, add-on) combination, and its steps and batch settings fit that combination.
 A missing prompt file or unresolved placeholder fails where it is used."""
 
 import inspect
@@ -15,6 +15,7 @@ from .combos import Combo, addon_path, load_combos
 from .constants import CODER_STEPS, COMBOS_DIR, NO_ADDON, PIPELINE_FILE
 from .errors import ConfigError
 from .runner import STEPS, Entry, Parallel, Repeat, StepCall
+from .state import fresh_run_slots
 from .steps.llm_code import _batch_settings
 
 
@@ -35,6 +36,7 @@ class Pipeline:
     output_retry: int = 0
     raw: dict[str, Any] = field(default_factory=dict)
     combo: "ResolvedCombo | None" = None  # None when the pipeline has no coder
+    n_runs: int | None = None  # when set, the evaluation fixes the number of runs
 
 
 def _step_call(raw: dict) -> StepCall:
@@ -87,17 +89,22 @@ def _check_part_inputs(
     """Check part inputs and require every repeated part-coding run to succeed."""
     for entry in entries:
         if isinstance(entry, Repeat):
-            _check_part_inputs(entry.body, available, (*repeats, entry))
+            _check_part_inputs(
+                entry.body, available.difference(fresh_run_slots()), (*repeats, entry),
+            )
             continue
         calls = entry.branches if isinstance(entry, Parallel) else [entry]
         for call in calls:
-            if call.step.name == "segment.parts" and "volleys" not in available:
+            name = call.step.name
+            if name == "segment.parts" and "volleys" not in available:
                 raise ConfigError("segment.volleys must run before segment.parts")
-            if call.step.name == "llm.code_batches":
+            if name in ("llm.code_batches", "code.jev"):
                 if "parts" not in available:
-                    raise ConfigError("segment.parts must run before llm.code_batches in part mode")
+                    raise ConfigError(f"segment.parts must run before {name} in part mode")
                 for repeat in repeats:
                     repeat.require_all_runs = True
+            if name == "jev.rate_globals" and "classifier" not in available:
+                raise ConfigError("code.jev must run before jev.rate_globals in the same run scope")
         available = available.union(*(call.step.writes for call in calls))
 
 
@@ -139,10 +146,14 @@ def _resolve_combo(entries: list[Entry], combos_dir: Path) -> ResolvedCombo | No
             f"combination not allowed: segment {segment!r}, coder {coder.step.name!r}, "
             f"add-on {addon!r}; allowed add-ons for this pair: {allowed}"
         )
+    forbidden_prefix = "llm." if match.model_kind == "classifier" else "jev."
+    for name in names:
+        if name.startswith(forbidden_prefix):
+            raise ConfigError(f"step {name!r} cannot run in a {match.model_kind} pipeline")
+    part_mode = match.segment == "parts"
+    if part_mode:
+        _check_part_inputs(entries)
     if match.coder == "llm.code_batches":
-        part_mode = match.segment == "parts"
-        if part_mode:
-            _check_part_inputs(entries)
         _batch_settings(
             coder.with_["batch"], part_mode=part_mode,
             max_drop_rate=coder.with_.get("max_drop_rate", ...),
@@ -157,6 +168,9 @@ def _resolve_combo(entries: list[Entry], combos_dir: Path) -> ResolvedCombo | No
 def load_pipeline(folder: Path, combos_dir: Path = COMBOS_DIR) -> Pipeline:
     raw = yaml.safe_load((folder / PIPELINE_FILE).read_text(encoding="utf-8"))
     entries = _entries(raw["steps"])
+    n_runs = raw.get("n_runs")
+    if n_runs is not None and (type(n_runs) is not int or n_runs < 1):
+        raise ConfigError("pipeline n_runs must be a positive integer")
     return Pipeline(
         entries=entries,
         protocol=raw.get("protocol"),
@@ -164,4 +178,5 @@ def load_pipeline(folder: Path, combos_dir: Path = COMBOS_DIR) -> Pipeline:
         output_retry=raw.get("output_retry", 0),
         raw=raw,
         combo=_resolve_combo(entries, combos_dir),
+        n_runs=n_runs,
     )

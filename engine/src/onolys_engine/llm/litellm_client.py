@@ -1,18 +1,20 @@
 """LiteLLM-backed client: route-driven kwargs, per-route semaphore, error mapping.
 
-Transport retries (429/5xx/timeouts) are LiteLLM's own (`num_retries`, exponential backoff of its
-own); `Retry-After` is read only to fill `LLMRateLimited.retry_after` on the final error, it is not
-waited on here. This client adds the output-schema retry (up to `1 + route.max_retries` attempts,
-at once) and the run deadline."""
+Chat uses LiteLLM's transport retries and can retry invalid output up to `route.max_retries` times.
+Decisions manage transport retries here and retry malformed answers once. Both honor the run
+deadline.
+"""
 
 from __future__ import annotations
 
 import asyncio
 import json
+import os
 import re
 import sys
 import time
 from collections.abc import Callable
+from math import isfinite
 from typing import TYPE_CHECKING, Any
 
 from pydantic import ValidationError
@@ -24,12 +26,26 @@ from onolys_engine.constants import (
 from onolys_engine.errors import ConfigError
 
 from .config import LLMConfig
-from .errors import LLMBadOutput, LLMTimeout
-from .provider_errors import error_kind, map_provider_error, record_provider_error
+from .decisions import complete_decision
+from .errors import LLMBadOutput, LLMTimeout, is_transient
+from .provider_errors import (
+    error_kind,
+    map_provider_error,
+    provider_retry_after,
+    record_provider_error,
+)
 from .quiet import quiet_litellm
 from .routes import Route, resolve_preset
 from .schema import to_provider_schema
-from .types import LLMRequest, LLMResult, Message, MetricsCollector, Usage
+from .types import (
+    DecisionRequest,
+    DecisionResult,
+    LLMRequest,
+    LLMResult,
+    Message,
+    MetricsCollector,
+    Usage,
+)
 
 if TYPE_CHECKING:
     from litellm import Router
@@ -51,24 +67,27 @@ def _get(obj: Any, name: str, default: Any = 0) -> Any:
     return getattr(obj, name, default)
 
 
-def _usage(resp: Any) -> Usage:
-    u = _get(resp, "usage", None)
-    details = _get(u, "prompt_tokens_details", None)
-    cache_read = _get(u, "cache_read_input_tokens", 0) or _get(details, "cached_tokens", 0)
+def _cost(resp: Any) -> float | None:
     # Unknown/custom models are usable even when LiteLLM has no price for them.
     from litellm import completion_cost
 
     quiet_litellm()
     try:
-        cost = completion_cost(completion_response=resp)
+        return completion_cost(completion_response=resp)
     except Exception:
-        cost = None
+        return None
+
+
+def _usage(resp: Any) -> Usage:
+    u = _get(resp, "usage", None)
+    details = _get(u, "prompt_tokens_details", None)
+    cache_read = _get(u, "cache_read_input_tokens", 0) or _get(details, "cached_tokens", 0)
     return Usage(
         input_tokens=int(_get(u, "prompt_tokens", 0) or 0),
         output_tokens=int(_get(u, "completion_tokens", 0) or 0),
         cache_read_tokens=int(cache_read or 0),
         cache_write_tokens=int(_get(u, "cache_creation_input_tokens", 0) or 0),
-        cost_usd=cost,
+        cost_usd=_cost(resp),
     )
 
 
@@ -149,19 +168,21 @@ class LiteLLMClient:
         return max_tokens, timeout_s
 
     @staticmethod
-    def _attempt_timeout(req: LLMRequest, timeout_s: float) -> float:
+    def _attempt_timeout(req: LLMRequest | DecisionRequest, timeout_s: float) -> float:
         """The route timeout, clamped to what is left of the run deadline (no deadline: as is)."""
         if req.deadline is None:
             return timeout_s
         return max(1.0, min(timeout_s, req.deadline - time.monotonic() - RETRY_MARGIN_S))
 
     @staticmethod
-    def _can_retry(req: LLMRequest, timeout_s: float) -> bool:
+    def _can_retry(
+        req: LLMRequest | DecisionRequest, timeout_s: float, *, delay: float = 0
+    ) -> bool:
         """Whether a retry is worth starting: always without a deadline, else if enough is left."""
         if req.deadline is None:
             return True
         window = min(timeout_s, MIN_ATTEMPT_S)
-        return req.deadline - time.monotonic() >= window + RETRY_MARGIN_S
+        return req.deadline - time.monotonic() >= delay + window + RETRY_MARGIN_S
 
     def _kwargs(self, req: LLMRequest, route: Route, timeout_s: float) -> dict[str, Any]:
         kwargs: dict[str, Any] = {
@@ -177,6 +198,91 @@ class LiteLLMClient:
             kwargs["temperature"] = req.temperature
         kwargs.update(route.extra_params)  # provider quirks live in the route, not in code
         return kwargs
+
+    async def decide(
+        self, req: DecisionRequest, metrics: MetricsCollector | None = None
+    ) -> DecisionResult:
+        route = self._route(req.model)
+        return await complete_decision(
+            req, route.litellm_id, metrics, lambda: self._decision_once(req, route)
+        )
+
+    async def _decision_once(
+        self, req: DecisionRequest, route: Route
+    ) -> tuple[dict[str, object], Usage]:
+        resp = await self._decision_response(req, route)
+        answers = {
+            name: {
+                "choice": _get(answer, "choice", None),
+                "probabilities": _get(answer, "probabilities", None),
+            }
+            for name, answer in (_get(resp, "answers", None) or {}).items()
+            if _get(answer, "type", None) == "choice"
+        }
+        tokens = _get(resp, "usage", None)
+        return answers, Usage(
+            input_tokens=_get(tokens, "input_tokens"),
+            output_tokens=_get(tokens, "output_tokens"),
+            cache_read_tokens=_get(tokens, "cached_tokens"),
+            cache_write_tokens=_get(tokens, "cache_write_tokens"),
+            cost_usd=_cost(resp),
+        )
+
+    async def _decision_response(self, req: DecisionRequest, route: Route) -> Any:
+        import litellm
+        from litellm.llms.base_llm.decisions.transformation import (
+            DecisionsResponseValidationError,
+        )
+
+        # The native response preserves every probability label for the engine validator.
+        questions = {
+            question.name: {
+                "type": "choice",
+                "instructions": question.instructions,
+                "criteria": dict(question.choices),
+            }
+            for question in req.questions
+        }
+        quiet_litellm()
+        api_key = os.environ.get(route.api_key_env) if route.api_key_env else None
+        retries = 0
+        while True:
+            retry_after = None
+            try:
+                async with self._sem(req.model):
+                    timeout_s = self._attempt_timeout(req, route.timeout_s)
+                    async with asyncio.timeout(timeout_s):
+                        return await litellm.adecisions(
+                            model=route.litellm_id,
+                            api_key=api_key,
+                            state=req.input,
+                            questions=questions,
+                            timeout=timeout_s,
+                            # LiteLLM's decisions path leaves transport retries to the caller.
+                            num_retries=0,
+                        )
+            except TimeoutError as exc:
+                failure = record_provider_error(exc, req, route, LLMTimeout("LLM call timed out"))
+            except Exception as exc:
+                # LiteLLM wraps response validation errors as provider 500s.
+                if isinstance(exc, DecisionsResponseValidationError) or isinstance(
+                    exc.__cause__, DecisionsResponseValidationError
+                ):
+                    failure = LLMBadOutput("LLM provider returned an invalid decision response")
+                else:
+                    failure = map_provider_error(exc, req, route)
+                    retry_after = provider_retry_after(exc)
+
+            # Raise outside the exception handler so provider text is absent from the chain.
+            if retries >= route.max_retries or not is_transient(failure):
+                raise failure
+            delay = route.backoff_s * 2**retries
+            if retry_after is not None and isfinite(retry_after):
+                delay = max(delay, retry_after)
+            if not self._can_retry(req, route.timeout_s, delay=delay):
+                raise failure
+            await asyncio.sleep(delay)
+            retries += 1
 
     async def send(self, req: LLMRequest, metrics: MetricsCollector | None = None) -> LLMResult:
         route = self._route(req.model)
@@ -290,7 +396,9 @@ class LiteLLMClient:
         return parsed
 
     @staticmethod
-    def _outer_timeout(req: LLMRequest, timeout_s: float, route: Route) -> float | None:
+    def _outer_timeout(
+        req: LLMRequest, timeout_s: float, route: Route
+    ) -> float | None:
         """Bound the whole call, LiteLLM's own retries included: the run deadline if there is
         one, else every attempt's timeout plus the retries."""
         if req.deadline is not None:

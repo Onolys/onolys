@@ -3,6 +3,7 @@
 from . import (  # noqa: F401 - imported for registration
     aggregate,
     checks,
+    jev,
     llm_code,
     llm_globals,
     llm_reflections,

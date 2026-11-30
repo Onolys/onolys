@@ -15,14 +15,25 @@ from .litellm_client import LiteLLMClient
 from .routes import check_api_keys
 from .schema import to_provider_schema
 from .send import send_cached, send_json
-from .types import LLMClient, LLMRequest, LLMResult, Message, MetricsCollector, Usage
+from .types import (
+    DecisionAnswer,
+    DecisionQuestion,
+    DecisionRequest,
+    DecisionResult,
+    LLMClient,
+    LLMRequest,
+    LLMResult,
+    Message,
+    MetricsCollector,
+    Usage,
+)
 
 if TYPE_CHECKING:
     from litellm import Router
 
 
 def make_client(
-    settings: LLMConfig, *, replies: Callable[[LLMRequest], Any] | None = None,
+    settings: LLMConfig, *, replies: Callable[[LLMRequest | DecisionRequest], Any] | None = None,
     router: Router | None = None,
 ) -> LLMClient:
     """`fixture` and `stub` replay recorded replies; `live` calls the models (and, with env
@@ -39,6 +50,10 @@ def make_client(
 
 
 __all__ = [
+    "DecisionAnswer",
+    "DecisionQuestion",
+    "DecisionRequest",
+    "DecisionResult",
     "LLMConfig",
     "FixtureClient",
     "FixtureMiss",
