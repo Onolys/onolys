@@ -18,7 +18,7 @@ Source of truth: [PRD.md](PRD.md). Two repos, in order: onolys engine first (Tas
 | 8 | Engine: combos row, `segment-parts.md`, `miti-parts` pipeline | 5, 6, 7 | done |
 | 9 | Engine: end-to-end pipeline test and regression guard | 8 | done |
 | 10 | Engine: version bump, CHANGELOG, relock | 9, 01 merged | done |
-| 11 | After merge: tag the engine version | 10 | todo |
+| 11 | After merge: tag the engine version | 10 | done |
 | 12 | Eval: `EVALUATION_IDS`, `LINE_EVALUATIONS`, line gate, report claim | 11 | todo |
 | 13 | Eval: pin bump to the engine merge sha, relock | 11, 06b merged | todo |
 | 14 | Eval: `miti-parts` fixture tests (line, slot, no-reasons display) | 12, 13, 05a merged | todo |
@@ -78,6 +78,8 @@ Done when: 01's CHANGELOG parser test passes with the newest entry equal to the 
 Repo: onolys engine. What it is / what it means: PRD Risks (deferred tag). Eval pins by sha, so the tag is navigation only.
 What changes at a high level: after merge with green CI, tag the merge commit `engine-v(N+1)` and push; record the merge sha for the eval pin.
 Done when: `git ls-remote --tags origin engine-v<N+1>` shows the merge sha; main CI on that sha is green.
+
+Verified `engine-v5` points to `ac4df9c806cb1907537814af01c3f7ef86bb94ca`, the SHA for the eval pin. [Main CI run 46348392126](https://github.com/Onolys/onolys/actions/runs/46348392126) passed on that commit.
 
 ## Task 12 — Eval: `EVALUATION_IDS`, `LINE_EVALUATIONS`, line gate, report claim
 Repo: eval. What it is / what it means: R8, Decision 8. Registers the id; backend `/options`, `eval_cells` Literal, `create_run` and the launch form already read `EVALUATION_IDS`, so no other code.
