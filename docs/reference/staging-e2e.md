@@ -1,25 +1,25 @@
 # Staging end-to-end results (SP09 R6)
 
-> The legacy staging site `onolys-app-staging` named below was retired. Current staging is project `onolys-staging`, site `onolys-staging-app`: https://onolys-staging-app.web.app/. Hosts below are kept as measured.
+> The former staging site `onolys-app-staging` named below was retired. Current staging is project `onolys-staging`, site `onolys-staging-app`: https://onolys-staging-app.web.app/. Hosts below are kept as measured.
 
-Numbers only. Staging env, project `onolys` (legacy shared project; staging now has its own project `onolys-staging` when `STAGING_GCP_PROJECT` is activated, see [isolated environments](../implementation/isolated-environments.md)), 2026-11-20. **Historical record:** measured before the MITI-only engine ([ADR 0025](../decisions/0025-miti-only-lean-engine.md)). A run no longer compares the clinician rating card, so the rating coverage, within-one and global-difference figures below and the `reasons_audit` checks (AC8, retired) describe the old flow; the report is now the no-rating shape (`reasons_audit` skipped). Timings, STT and infra checks still apply. The AC4-AC11 rows stay because `api/tests/test_engine_errors_doc.py` requires them. Task 8 re-run: **the web/API flow is green** (`report_ready`, 67.9 s run). The first run's blockers are resolved (table below).
+Numbers only. Staging env, measured 2026-11-20 on the former shared project `onolys`; staging now runs in its own project `onolys-staging`. **Historical record:** measured before the MITI-only engine ([architecture, Decisions](../architecture.md#decisions)). A run no longer compares the clinician rating card, so the rating coverage, within-one and global-difference figures below and the `reasons_audit` checks (AC8, retired) describe the old flow; the report is now the no-rating shape (`reasons_audit` skipped). Timings, STT and infra checks still apply. The AC4-AC11 rows stay because `api/tests/test_engine_errors_doc.py` requires them. Task 8 re-run: **the web/API flow is green** (`report_ready`, 67.9 s run). The first run's blockers are resolved (table below).
 
 ## Staging config
 
 - `ADAPTERS=real` already live on api and worker (Terraform `platform_env`; no diff in plan).
-- `staging_alerts=true` applied (targeted: `module.staging.google_monitoring_alert_policy.{failed,api_5xx}`, 2 added). The default stays `false`: pass `-var staging_alerts=true` on later applies or the policies are destroyed.
-- `BLOB_SIGNER_EMAIL=api-staging@onolys.iam.gserviceaccount.com` added to the api service (Terraform, targeted apply). It was missing; without it signed-URL calls 500 (`AttributeError: you need a private key`). The apply also dropped the CI labels (`commit-sha`, `managed-by`) from the api revision; `GIT_SHA` kept (set to the deployed sha for the apply). The next CI deploy restores the labels.
+- Staging alert policies (`google_monitoring_alert_policy.{failed,api_5xx}`, 2) were applied for the measured run. They are gated by `alerts_enabled` in `infra/staging/terraform.tfvars` (now `false`; prod `true`).
+- `BLOB_SIGNER_EMAIL=api-staging@onolys-staging.iam.gserviceaccount.com` added to the api service (Terraform, targeted apply). It was missing; without it signed-URL calls 500 (`AttributeError: you need a private key`). The apply also dropped the CI labels (`commit-sha`, `managed-by`) from the api revision; `GIT_SHA` kept (set to the deployed sha for the apply). The next CI deploy restores the labels.
 
 ## Live checks (default preset, `config/staging/routes.yaml`, local run against real providers)
 
 | Check | Result |
 |---|---|
 | LLM route smoke | PASS 6/6 routes; 1.1-1.2 s per route (8.5 s cold first call); 54 in / 9 out tokens |
-| MITI coding check (`onolys_miti.check`, MITI 4.2.1) | PASS; count_mae 0.30 (<=1.5), globals_within_1 1.00, bad_output_rate 0.00, p95 latency 20.3 s (<=90), 21,513 tokens/run (<=120,000); 3 runs, 46 s wall |
+| MITI coding check (`engine/tools/live_check.py`, MITI 4.2.1) | PASS; count_mae 0.30 (<=1.5), globals_within_1 1.00, bad_output_rate 0.00, p95 latency 20.3 s (<=90), 21,513 tokens/run (<=120,000); 3 runs, 46 s wall |
 | Tips check | PASS; tips 5 valid (83% quote-valid of 6); 24 LLM calls, est. cost $0.96 |
 | STT check (real owner sample, 6.7 min, 2 speakers, re-run) | PASS; audio covers 6.7 min (min now 5, owner decision 2026-11-20), 77 turns, 2 speakers, language `en`, offsets monotonic (first run failed on `end_ms=0`, fixed in 21649aa). Wall 176 s for 6.7 min of audio (0.44 s per audio second; the first run took 89 s, so Chirp latency varies about 2x). Input was `audio/canonical.flac` of the staging run below, via `gs://` URI |
 
-Needs the `stt-google` extra to run locally (`uv run --extra stt-google --package onolys-miti ...`).
+Run the MITI check locally with `uv run --package onolys-engine python engine/tools/live_check.py --preset <p>`.
 
 ## Web / API end-to-end (real sample `session1-1.mp3`, 405 s, 9.3 MB)
 
@@ -55,7 +55,7 @@ SP01 p95 gate for 25 min of audio: no p95 value is recorded anywhere to compare 
 |---|---|
 | signed URL `signBlob` 403 `ACCESS_TOKEN_SCOPE_INSUFFICIENT` | Resolved, bad0fd6 (cloud-platform-scoped creds) |
 | `BLOB_SIGNER_EMAIL` unset | Resolved (Terraform, see config) |
-| `google-cloud-speech` missing in api/worker image | Resolved, 929f219 (`onolys-miti[stt-google]`) |
+| `google-cloud-speech` missing in api/worker image | Resolved, 929f219 (`google-cloud-speech` added to the api dependencies) |
 | Chirp word `end_offset` 0 gives `start_ms > end_ms` | Resolved, 21649aa (clamp) |
 | STT gate minimum 10 min vs 6.7 min sample | Resolved, 27713e1 (minimum 5 min, owner decision) |
 
@@ -203,7 +203,7 @@ Written in Task 12. Every value below is copied from a section above; anything n
 | AC5 | PARTIAL. API-key flow with the curl quickstart gave a report. Run doc 53.5 s (run A) and confirm to `report_ready` 54.3 s (run B), both inside the target. Same 6.7-min limit as AC4; run A confirm to report not timed | Task 9 |
 | AC6 | MET. No-rating run B: report with 4 globals, 14 scorecard rows, 5 tips | Task 9 |
 | AC7 | MET on `94c97ec` (not on `a47d593`, which gave `internal_error`). `test-broken-llm`: `failed`, `upstream_unavailable`, 2 attempts, 8.0 s POST to `failed`. "Run again" on `default` gave a report on `a47d593` (run 2, report v2, 42.3 s); it was not repeated after the `94c97ec` failure (the baseline `default` run on `94c97ec` gave `report_ready`, 66.7 s) | Task 10 and re-check |
-| AC8 | Retired. It covered a failing written-reasons check, a path that no longer exists (MITI-only engine); see [ADR 0025](../decisions/0025-miti-only-lean-engine.md) | Task 10 |
+| AC8 | Retired. It covered a failing written-reasons check, a path that no longer exists (MITI-only engine); see [architecture, Decisions](../architecture.md#decisions) | Task 10 |
 | AC9 | MET. LLM route smoke 6/6, MITI coding check PASS, tips check PASS, STT check PASS (6.7 min sample, 176 s wall) | Live checks |
 | AC10 | PARTIAL. Runbook query finds the one `run_failed` line by `request_id` (met). Alert incident opened 71 s after the log line (a47d593 run). Email arrival in the owner inbox: not checked by an agent, owner or orchestrator to confirm. The `94c97ec` failure fell inside the still-open incident, so no new incident | Task 10 and re-check |
 | AC11 | PARTIAL. Hosting forwards `Authorization`, no `/v1` caching: PASS. CSP: 0 violations: PASS. 300 MB `validate`: no OOM, worker memory peak 0.23 of 2 Gi: PASS. Phone check (iOS Safari): PENDING OWNER | Task 11 (a)-(d) |

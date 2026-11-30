@@ -105,7 +105,7 @@ async def test_named_upload_waits_for_speaker_confirmation(client, app, queue):
 
 
 async def test_daily_cap_holds_upload(client, app, queue):
-    app.state.settings = app.state.settings.model_copy(update={'eval_cap_day': 0})
+    app.state.settings = app.state.settings.model_copy(update={'session_cap_day': 0})
     sid = await create(client)
     await client.put(
         f"/v1/sessions/{sid}/rating", headers=auth_headers(), json={"final": True, "card": valid_card()}

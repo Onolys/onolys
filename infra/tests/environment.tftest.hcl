@@ -335,7 +335,7 @@ run "production_project_and_deployer_isolation" {
     error_message = "Production must never create preview identities or grants."
   }
   assert {
-    condition     = length(google_firebase_project.this) == 0 && length(google_firebase_hosting_custom_domain.app) == 1 && google_firebase_hosting_custom_domain.app[0].custom_domain == "app.onolys.com" && length(google_monitoring_notification_channel.owner_email) == 1 && length(google_service_account.deployer_staging) == 1 && length(google_identity_platform_config.this.client) == 1
+    condition     = length(google_service_account.release_resolver) == 0 && length(google_iam_workload_identity_pool_provider.github_resolver) == 0 && length(google_firebase_project.this) == 0 && length(google_firebase_hosting_custom_domain.app) == 1 && google_firebase_hosting_custom_domain.app[0].custom_domain == "app.onolys.com" && length(google_monitoring_notification_channel.owner_email) == 1 && length(google_service_account.deployer_staging) == 1 && length(google_identity_platform_config.this.client) == 1
     error_message = "Production preserves its existing Firebase, domain, notification and identity gates."
   }
   # Real 403 regression: Firebase project-get and rules deployment must be unconditional project grants.
@@ -553,5 +553,25 @@ run "voice_least_privilege_prod" {
       [google_cloud_run_v2_service_iam_member.api_public, google_cloud_run_v2_service_iam_member.worker_tasks_invoker, google_cloud_run_v2_service_iam_member.voice_public]
     ) : grant.member != "serviceAccount:voice@example.invalid"])
     error_message = "Voice must not acquire API/worker, provider-key, Resend, storage, queue, impersonation or other service grants."
+  }
+}
+
+run "staging_release_resolver_is_read_only" {
+  command = plan
+  assert {
+    condition = toset(concat(
+      [for m in google_cloud_run_v2_service_iam_member.release_resolver_viewer : m.role],
+      [for m in google_artifact_registry_repository_iam_member.release_resolver_reader : m.role],
+      [for m in google_project_iam_member.release_resolver_usage : m.role],
+    )) == toset(["roles/run.viewer", "roles/artifactregistry.reader", "roles/serviceusage.serviceUsageConsumer"]) && length(google_cloud_run_v2_service_iam_member.release_resolver_viewer) == 3
+    error_message = "The release resolver holds exactly run.viewer (three services), Artifact Registry reader and serviceUsageConsumer."
+  }
+  assert {
+    condition     = google_iam_workload_identity_pool_provider.github_resolver[0].attribute_condition == "assertion.repository == 'Onolys/onolys' && (assertion.job_workflow_ref == 'Onolys/onolys/.github/workflows/deploy-prod.yml@refs/heads/main' || assertion.job_workflow_ref.startsWith('Onolys/onolys/.github/workflows/deploy-prod.yml@refs/tags/v'))"
+    error_message = "The resolver provider admits only deploy-prod.yml on main or a v* tag."
+  }
+  assert {
+    condition     = !contains(keys(google_iam_workload_identity_pool_provider.github_resolver[0].attribute_mapping), "attribute.repository") && google_iam_workload_identity_pool_provider.github_resolver[0].workload_identity_pool_id == "github-resolver" && google_service_account_iam_member.release_resolver_wif[0].member == "principalSet://iam.googleapis.com/projects/904020682480/locations/global/workloadIdentityPools/github-resolver/attribute.workflow_file/Onolys/onolys/.github/workflows/deploy-prod.yml"
+    error_message = "The resolver uses its own pool, maps no repository attribute, and binds only the deploy-prod workflow file."
   }
 }

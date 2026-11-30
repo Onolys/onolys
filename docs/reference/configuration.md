@@ -1,6 +1,6 @@
 # Configuration
 
-Environment variables for the api and the MITI engine. Sources: `api/src/onolys_api/config.py` (`Settings.from_env`), `api/.env.example`, `engines/core/src/onolys_engine_core/llm/routes.py`. The eval backend has its own list in [backend-api.md](backend-api.md#configuration).
+Environment variables for the api and the MITI engine. Sources: `api/src/onolys_api/config.py` (`Settings.from_env`), `api/.env.example`, `engine/src/onolys_engine/llm/routes.py`.
 
 **Audience:** users.
 
@@ -12,18 +12,18 @@ Provider keys are the standard variables LiteLLM reads, for example `GEMINI_API_
 |---|---|---|
 | `ENV` | none (required) | `local`, `test`, `staging` or `prod`. `local` and `test` are refused on Cloud Run. |
 | `SERVICE_MODE` | `combined` locally, else `api` | `api`, `worker`, `combined` or `voice`. |
-| `PR_PREVIEW` | `false` | Explicit combined preview opt-in; requires `ENV=staging`, `ADAPTERS=stub`, `FIRESTORE_DATABASE=staging`. Deployed auth, HMAC, project, bucket and voice settings remain required. |
+| `PR_PREVIEW` | `false` | Explicit combined preview opt-in; requires `ENV=staging`, `SERVICE_MODE=combined` and `ADAPTERS=stub`. Deployed auth, HMAC, project, bucket and voice settings remain required. |
 | `AUTH_MODE` | `fake` locally, else `idp` | `fake` (`Bearer test:<uid>`, only `local`/`test`) or `idp` (Identity Platform). |
 | `ADAPTERS` | `stub` locally, else `real` | `stub` or `real` STT and LLM adapters. |
 | `GCP_PROJECT`, `REGION`, `AUTH_PROJECT` | empty | Project, region, and the project whose ID tokens are accepted. |
-| `FIRESTORE_DATABASE` | `(default)` | Database name (`staging` in staging). |
+| `FIRESTORE_DATABASE` | `(default)` | Database name. |
 | `AUDIO_BUCKET` | empty | Cloud Storage bucket for audio. |
 | `CORS_ORIGINS` | empty | Comma-separated exact origins. |
 | `TASKS_QUEUE`, `TASKS_SA`, `WORKER_URL` | empty | Cloud Tasks queue, its service account, and the worker URL. |
 | `ROUTES_FILE`, `DEFAULT_PRESET` | empty | Model routes file and preset; see [llm-client.md](../implementation/llm-client.md). |
 | `ENABLED_EXTRA_PRESETS` | empty | Presets besides the default that users may pick. |
 | `MAX_ACTIVE_RUNS` | `1` | Runs in flight per user. |
-| `EVAL_CAP_DAY`, `AI_CAP_DAY` | `10`, `5` | Daily run and AI-interview caps per user. |
+| `SESSION_CAP_DAY`, `AI_CAP_DAY` | `10`, `5` | Daily run and AI-interview caps per user. |
 | `STT_CAP_FACTOR`, `STT_CAP_MIN_S`, `STT_TIME_LIMIT_S` | `3`, `300`, `1200` | STT poll cap is the factor times the audio seconds, clamped to the min and max. |
 | `GIT_SHA` | `dev` | Version stamp. |
 | `UID_HMAC_KEY` | empty | Keys the `uid_hash` log field. Required in staging and prod (Secret Manager `uid-hmac-key-{env}`). |
@@ -47,6 +47,6 @@ STT and voice providers come from `config/{env}/stt_providers.yaml` and `voice_p
 | `MITI_LLM_RECORD` | unset | `1` wraps the live client and writes fixtures for replay. |
 | `MITI_LIVE_PRESET` | unset | Route preset for the live checks. |
 
-Routes used by the engine: `miti_code`, `miti_globals`, `tips`. Details: [engines/miti/README.md](../../engines/miti/README.md).
+Routes used by the engine: `miti_code`, `miti_globals`, `tips`. Details: [engine/README.md](../../engine/README.md).
 
 Staging accepts these LLM settings as GitHub repository variables and passes them to both the API and worker. A predeployment check uses the runtime route loader and the checked-out model capabilities before cloud authentication, image publishing or any deployment. Invalid pairs, unsupported efforts, and values containing whitespace, newlines or env separators fail the build; only validated outputs reach Cloud Run. Production deployment does not consume these repository variables.

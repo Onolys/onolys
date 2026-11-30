@@ -34,7 +34,7 @@ def _settings(**kw) -> Settings:
 
 @pytest.mark.parametrize("kind", ["eval", "interview"])
 def test_past_the_old_monthly_count_but_under_the_daily_cap_still_reserves(repo, kind):
-    u, s = _uid(), _settings(eval_cap_day=10, ai_cap_day=5)
+    u, s = _uid(), _settings(session_cap_day=10, ai_cap_day=5)
     cap = 10 if kind == "eval" else 5
     for i in range(1, 25):  # 24 days at the daily cap: far past the old 100 / 30 monthly caps
         day = NOON - timedelta(days=i)
@@ -45,7 +45,7 @@ def test_past_the_old_monthly_count_but_under_the_daily_cap_still_reserves(repo,
 
 @pytest.mark.parametrize("kind", ["eval", "interview"])
 def test_daily_cap_is_the_only_limit(repo, kind):
-    u, s = _uid(), _settings(eval_cap_day=2, ai_cap_day=2)
+    u, s = _uid(), _settings(session_cap_day=2, ai_cap_day=2)
     for _ in range(2):
         caps.release(repo, u, caps.reserve(repo, s, u, kind, NOON), refund=False)
     with pytest.raises(ApiError) as e:

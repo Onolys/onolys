@@ -1,6 +1,6 @@
 # Logging
 
-How to find the logs of one failed session or API error, and what each log field and `error_code` means. Lines carry ids, codes and numbers, never user content (see [PHI rules](#phi-rules)). Code: `engines/core/src/onolys_engine_core/{json_logging,safe_log,log_context}.py`, `api/src/onolys_api/logs.py`.
+How to find the logs of one failed session or API error, and what each log field and `error_code` means. Lines carry ids, codes and numbers, never user content (see [PHI rules](#phi-rules)). Code: `engine/src/onolys_engine/safe_log.py`, `api/src/onolys_api/logs.py`.
 
 **Audience:** users and the owner on call.
 

@@ -23,7 +23,7 @@ output "pr_preview_service_account" {
 }
 
 output "deployer_email" {
-  description = "Canonical deployer output (formerly deployer_prod_email in prod); feeds DEPLOYER_PROD_SA or the staging deployer variable."
+  description = "Canonical deployer output (formerly deployer_prod_email in prod); feeds PROD_DEPLOYER_SA or the staging deployer variable."
   value       = google_service_account.deployer.email
 }
 
@@ -95,4 +95,14 @@ output "web_env" {
     VITE_FIREBASE_MESSAGING_SENDER_ID = data.google_firebase_web_app_config.this.messaging_sender_id
     VITE_VOICE_URL                    = replace(module.environment.voice_url, "https://", "wss://")
   }
+}
+
+output "release_resolver_wif_provider" {
+  description = "GitHub var STAGING_RESOLVER_WIF_PROVIDER (deploy-prod resolve job)."
+  value       = local.resolver_enabled ? google_iam_workload_identity_pool_provider.github_resolver[0].name : null
+}
+
+output "release_resolver_email" {
+  description = "GitHub var STAGING_RESOLVER_SA (deploy-prod resolve job)."
+  value       = local.resolver_enabled ? google_service_account.release_resolver[0].email : null
 }

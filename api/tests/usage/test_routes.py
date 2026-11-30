@@ -27,7 +27,7 @@ async def api(tmp_path, repo):
         Settings(
             env="test",
             service_mode="combined",
-            eval_cap_day=20,
+            session_cap_day=20,
             ai_cap_day=4,
         ),
         db=repo,

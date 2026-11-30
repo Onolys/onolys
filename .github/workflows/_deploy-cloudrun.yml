@@ -3,7 +3,7 @@ name: _deploy-cloudrun
 # Reusable: deploy ONE Cloud Run service by image digest.
 # Auth is Workload Identity Federation only (no JSON keys): the job impersonates deployer-<env>.
 # Repo variables used (owner sets them from Terraform outputs):
-# Callers pass workload_identity_provider and service_account (prod: vars.WIF_PROVIDER, vars.DEPLOYER_PROD_SA, run in
+# Callers pass workload_identity_provider and service_account (prod: vars.PROD_WIF_PROVIDER, vars.PROD_DEPLOYER_SA, run in
 # GitHub environment `production`; staging: vars.STAGING_WIF_PROVIDER, vars.STAGING_DEPLOYER_SA).
 on:
   workflow_call:

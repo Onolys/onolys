@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, Protocol
 
-from google.api_core.exceptions import NotFound
+from google.api_core.exceptions import NotFound, RequestRangeNotSatisfiable
 
 from onolys_api.constants import (
     MAX_INLINE_BYTES,
@@ -37,6 +37,13 @@ class BlobStore(Protocol):
         self, key: str, data: bytes, content_type: str = "application/octet-stream"
     ) -> None: ...
     def get_bytes(self, key: str) -> bytes: ...
+    def read_range(self, key: str, start: int, length: int) -> bytes:
+        """Up to `length` bytes from `start`; fewer past EOF.
+
+        BlobNotFoundError if missing, even when `length` <= 0.
+        """
+        ...
+
     def download_to(self, key: str, dst: Path) -> None:
         """Stream an object to a local file (BlobNotFoundError if missing)."""
         ...
@@ -112,6 +119,19 @@ class GcsBlobStore:
             return self._bucket.blob(key).download_as_bytes()
         except NotFound:
             raise BlobNotFoundError(key) from None
+
+    def read_range(self, key: str, start: int, length: int) -> bytes:
+        blob = self._bucket.blob(key)
+        if length <= 0:
+            if not blob.exists():
+                raise BlobNotFoundError(key)
+            return b""
+        try:
+            return blob.download_as_bytes(start=start, end=start + length - 1)
+        except NotFound:
+            raise BlobNotFoundError(key) from None
+        except RequestRangeNotSatisfiable:
+            return b""  # start at/after EOF
 
     def download_to(self, key: str, dst: Path) -> None:
         dst.parent.mkdir(parents=True, exist_ok=True)

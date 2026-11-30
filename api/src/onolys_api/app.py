@@ -48,10 +48,14 @@ from onolys_api.tasks.runner import TaskRunner
 from onolys_api.transcription.transcribe import make_transcribe_handler
 from onolys_api.usage import routes as usage_routes
 from onolys_api.voice import relay as voice_relay
-from onolys_api.voice import routes as voice_routes
-from onolys_api.voice.clock import SystemClock
-from onolys_api.voice.interviews import load_scenarios, make_interview_sweep_handler
-from onolys_api.voice.providers import allowed_voices, build_voice_adapter, load_voice_config
+from onolys_api.voice import service as voice_service
+from onolys_api.voice.provider import (
+    SystemClock,
+    allowed_voices,
+    build_voice_adapter,
+    load_voice_config,
+)
+from onolys_api.voice.service import load_scenarios, make_interview_sweep_handler
 
 
 class Healthz(BaseModel):
@@ -94,8 +98,8 @@ _PUBLIC_ROUTERS = (
     (run_routes.runs_router, False),
     (usage_routes.router, False),
     (audio_routes.limits_router, False),
-    (voice_routes.router, False),
-    (voice_routes.interviews_router, True),
+    (voice_service.router, False),
+    (voice_service.interviews_router, True),
 )
 SERVICE_MODES = {
     "api": ServiceMode(_PUBLIC_ROUTERS, load_presets=PresetResolver.public_names),

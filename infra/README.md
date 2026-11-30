@@ -29,10 +29,12 @@ Production retains bucket `onolys-tfstate`, prefix `infra`; staging retains buck
 `onolys-staging-tfstate`, prefix `environment`. These remain separate states;
 selecting an environment does not migrate state between them.
 
-Plan/apply use the selected `terraform.tfvars`, optional ignored
-`infra/<env>/live.tfvars`, and a final selected-environment variable. Set verified
-live overrides for `git_sha`, `llm_*`, and `resend_secret_wired` in that local file
-before planning. Committed values are source defaults, not a record of deployed
+Plan/apply use the selected `terraform.tfvars`, the ignored `infra/<env>/live.tfvars`, and a
+final selected-environment variable. Before `plan|apply|refresh`, `tf.sh` runs
+`scripts/live-tfvars.py <env>`, which reads the live api service through the Cloud Run API
+(ADC, no `gcloud`) and rewrites `live.tfvars` with `git_sha` and `llm_provider|model|effort`
+(deploys own those values; no manual copying). `resend_secret_wired` stays committed in
+`<env>/terraform.tfvars`. Committed values are source defaults, not a record of deployed
 revisions. Keep secret values out of tfvars and state. `scripts/seed-secrets.py` writes values to
 existing Secret Manager shells; `create-test-user.py` and `identity-config.py`
 manage test users and identity policy respectively.
@@ -50,12 +52,14 @@ Canonical outputs replace the former production-specific names:
 
 | Current output | Former production output | Consumer |
 |---|---|---|
-| `deployer_email` | `deployer_prod_email` | `DEPLOYER_PROD_SA` or the staging deployer variable |
+| `deployer_email` | `deployer_prod_email` | `PROD_DEPLOYER_SA` or the staging deployer variable |
 | `web_env` | `web_env_prod` | `PROD_VITE_*` / `STAGING_ISOLATED_VITE_*` |
 | `voice_url` | `voice_url_prod` | Browser voice URL; convert `https://` to `wss://` |
 
-`deployer_staging_email` remains a production-only output for the legacy resolver;
-it is distinct from staging's own `deployer_email`.
+The deploy-prod resolve step uses the staging-only outputs `release_resolver_wif_provider`
+and `release_resolver_email` (GitHub vars `STAGING_RESOLVER_WIF_PROVIDER` and
+`STAGING_RESOLVER_SA`). `deployer_staging_email` (`DEPLOYER_STAGING_SA`) is unused and
+is deleted after resolver verification.
 
 ## Offline checks
 

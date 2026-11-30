@@ -251,3 +251,22 @@ def test_gcs_download_upload_move(tmp_path):
     s.move("a", "b")
     bucket.copy_blob.assert_called_once_with(src, bucket, "b")
     src.delete.assert_called_once()
+
+
+def test_local_read_range_start_length_and_short_reads(store):
+    store.put_bytes("r/k", b"0123456789")
+    assert store.read_range("r/k", 2, 4) == b"2345"
+    assert store.read_range("r/k", 8, 10) == b"89"  # length past EOF -> fewer bytes
+    assert store.read_range("r/k", 20, 4) == b""  # start past EOF
+    assert store.read_range("r/k", 0, 0) == b""
+
+
+def test_local_read_range_missing_key_raises(store):
+    with pytest.raises(BlobNotFoundError):
+        store.read_range("r/missing", 0, 4)
+
+
+@pytest.mark.parametrize("length", [0, -1])
+def test_local_read_range_non_positive_length_missing_key_raises(store, length):
+    with pytest.raises(BlobNotFoundError):
+        store.read_range("r/missing", 0, length)

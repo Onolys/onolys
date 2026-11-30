@@ -69,6 +69,16 @@ class LocalBlobStore:
             raise BlobNotFoundError(key)
         return p.read_bytes()
 
+    def read_range(self, key: str, start: int, length: int) -> bytes:
+        p = self._path(key)
+        if not p.is_file():
+            raise BlobNotFoundError(key)
+        if length <= 0:
+            return b""
+        with p.open("rb") as stream:
+            stream.seek(start)
+            return stream.read(length)
+
     def download_to(self, key: str, dst: Path) -> None:
         p = self._path(key)
         if not p.is_file():

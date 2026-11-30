@@ -543,7 +543,7 @@ async def test_post_runs_state_and_input_checks(env):
 
 async def test_post_runs_cap_429_and_releases(env):
     sid = await env.start(rate=False)
-    env.app.state.settings = env.app.state.settings.model_copy(update={'eval_cap_day': 0})
+    env.app.state.settings = env.app.state.settings.model_copy(update={'session_cap_day': 0})
     r = await env.c.post(f"/v1/sessions/{sid}/runs", json={}, headers=env.h)
     assert r.status_code == 429 and r.json()["details"][0]["code"] == "daily_cap_reached"
     assert data_docs.get_session(env.db, env.uid, sid).state == "awaiting_input"
@@ -551,11 +551,11 @@ async def test_post_runs_cap_429_and_releases(env):
 
 
 async def test_cap_held_first_run_starts_with_post_runs(env):
-    env.app.state.settings = env.app.state.settings.model_copy(update={'eval_cap_day': 0})
+    env.app.state.settings = env.app.state.settings.model_copy(update={'session_cap_day': 0})
     sid = await env.start()
     s = data_docs.get_session(env.db, env.uid, sid)
     assert s.state == "awaiting_input" and s.error.code == "daily_cap_reached"
-    env.app.state.settings = env.app.state.settings.model_copy(update={'eval_cap_day': 20})
+    env.app.state.settings = env.app.state.settings.model_copy(update={'session_cap_day': 20})
     r = await env.c.post(f"/v1/sessions/{sid}/runs", json={}, headers=env.h)
     assert r.status_code == 202
     s = data_docs.get_session(env.db, env.uid, sid)

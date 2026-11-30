@@ -34,7 +34,7 @@ locals {
     { name = "REGION", value = var.region },
     { name = "AUTH_PROJECT", value = coalesce(var.auth_project, var.project) },
     { name = "AUDIO_BUCKET", value = google_storage_bucket.audio.name },
-    { name = "EVAL_CAP_DAY", value = tostring(var.eval_cap_day) },
+    { name = "SESSION_CAP_DAY", value = tostring(var.session_cap_day) },
     { name = "ADAPTERS", value = "real" },
     { name = "TASKS_QUEUE", value = google_cloud_tasks_queue.steps.name },
     { name = "TASKS_SA", value = google_service_account.tasks_invoker.email },

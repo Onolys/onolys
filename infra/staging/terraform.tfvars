@@ -1,4 +1,4 @@
-# Non-secret source values. Keep deployed git_sha/llm_* overrides in ignored live.tfvars.
+# Non-secret source values. git_sha/llm_* come from ignored live.tfvars (infra/scripts/live-tfvars.py, run by tf.sh).
 environment       = "staging"
 project           = "onolys-staging"
 region            = "us-central1"
@@ -54,11 +54,7 @@ api_min_instances             = 0
 api_max_instances             = 3
 alerts_enabled                = false
 enable_pr_previews            = true
-resend_secret_wired           = false
-git_sha                       = "unset"
-llm_provider                  = null
-llm_model                     = null
-llm_effort                    = null
+resend_secret_wired           = true
 wif_attribute_mapping = {
   "google.subject"       = "assertion.sub"
   "attribute.repository" = "assertion.repository"

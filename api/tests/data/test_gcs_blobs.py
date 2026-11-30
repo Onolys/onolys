@@ -3,7 +3,7 @@
 from unittest.mock import MagicMock
 
 import pytest
-from google.api_core.exceptions import NotFound
+from google.api_core.exceptions import NotFound, RequestRangeNotSatisfiable
 
 from onolys_api.data.blobs import BlobNotFoundError, GcsBlobStore
 
@@ -103,3 +103,40 @@ def test_signed_upload_can_require_nonempty_create_only_objects():
     expected = {"x-goog-content-length-range": "1,50", "x-goog-if-generation-match": "0"}
     assert signed["headers"] == expected
     assert upload.headers == {"Content-Type": "audio/wav", **expected}
+
+
+def test_read_range_uses_inclusive_end_and_returns_short_file_bytes():
+    s, _c, bucket = _gcs()
+    bucket.blob.return_value.download_as_bytes.return_value = b"89"
+    assert s.read_range("k", 8, 10) == b"89"
+    bucket.blob.assert_called_with("k")
+    bucket.blob.return_value.download_as_bytes.assert_called_once_with(start=8, end=17)
+
+
+def test_read_range_start_past_eof_returns_empty():
+    s, _c, bucket = _gcs()
+    bucket.blob.return_value.download_as_bytes.side_effect = RequestRangeNotSatisfiable("x")
+    assert s.read_range("k", 100, 4) == b""
+
+
+def test_read_range_zero_length_skips_download():
+    s, _c, bucket = _gcs()
+    bucket.blob.return_value.exists.return_value = True
+    assert s.read_range("k", 0, 0) == b""
+    bucket.blob.return_value.download_as_bytes.assert_not_called()
+
+
+@pytest.mark.parametrize("length", [0, -1])
+def test_read_range_non_positive_length_missing_blob_raises_blob_not_found(length):
+    s, _c, bucket = _gcs()
+    bucket.blob.return_value.exists.return_value = False
+    with pytest.raises(BlobNotFoundError):
+        s.read_range("k", 0, length)
+    bucket.blob.return_value.download_as_bytes.assert_not_called()
+
+
+def test_read_range_missing_blob_raises_blob_not_found():
+    s, _c, bucket = _gcs()
+    bucket.blob.return_value.download_as_bytes.side_effect = NotFound("x")
+    with pytest.raises(BlobNotFoundError):
+        s.read_range("k", 0, 4)

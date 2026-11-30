@@ -16,6 +16,6 @@ Every Firebase email action link (verification, password reset, change of email,
 - Invalid or expired codes show "Link expired" (change/recover) or the existing per-mode messages; other errors show a plain-text mapped message.
 - `continueUrl` is followed only if it is same-origin, or an https URL on a known app host (`app.onolys.com`, `onolys-app.web.app`, `onolys-staging-app.web.app`); otherwise `/`. The retired legacy staging host `onolys-app-staging.web.app` is no longer accepted by the web build or the API.
 
-**Runtime email setup.** The API and reset worker need `APP_BASE_URL`, `EMAIL_FROM`, a Secret Manager reference to `RESEND_API_KEY`, and action-link IAM. See the [two-phase staging activation runbook](infra.md#auth-email-staging-activation-two-phases); production remains off by default.
+**Runtime email setup.** The API and reset worker need `APP_BASE_URL`, `EMAIL_FROM`, a Secret Manager reference to `RESEND_API_KEY`, and action-link IAM. See the [email activation runbook](infra.md#auth-email-activation); production remains off by default.
 
 **Config.** The email action URL (`notification.sendEmail.callbackUri`) is `https://app.onolys.com/auth/action`, set by `infra/scripts/identity-config.py` (`--callback-uri` to override; run by `terraform_data.identity_policy`). Console equivalent: Authentication > Templates > Customize action URL, for each email type (the callbackUri is project-wide, so all action types land on this page).

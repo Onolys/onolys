@@ -308,7 +308,7 @@ def test_run_retry_at_the_day_cap_shows_daily_cap_reached_and_counts_nothing(rep
     uid = _uid()
     queue = RecordingQueue()
     sid = failed(repo, uid, step="run")
-    r = retry(mk(repo, queue, eval_cap_day=0), uid, sid)
+    r = retry(mk(repo, queue, session_cap_day=0), uid, sid)
     assert r.status_code == 429 and code_of(r) == "daily_cap_reached", r.text
     s = data_docs.get_session(repo, uid, sid)
     assert (s.state, s.retry_count) == ("failed", 0)

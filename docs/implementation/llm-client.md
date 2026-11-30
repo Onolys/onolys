@@ -1,6 +1,6 @@
 # LLM client
 
-Every model call goes through one interface. Code: `engines/core/src/onolys_engine_core/llm/`.
+Every model call goes through one interface. Code: `engine/src/onolys_engine/llm/`.
 
 **Audience:** maintainers and coding agents.
 
@@ -16,7 +16,7 @@ Model choice is data. The registry loads `llm/routes.default.yaml`, or the file 
 - `structured_output_mode` (`json_object` or `json_schema`), `caching_mode` (`none`, `provider_implicit`, `anthropic_ephemeral`), `supports_temperature`, `extra_params`.
 - `max_output_tokens`, `context_tokens`, `timeout_s` (a larger request value is clamped), `max_concurrency` (semaphore per route), `max_retries`, `backoff_s`.
 
-A route may be an alias (`miti_code: {alias: mid}`). A `presets:` section bundles route overrides plus an STT key; env `DEFAULT_PRESET` picks one (default `default`). The `MITI_MODEL_*` and `MITI_LLM_RESPONSE_FORMAT` variables override a route's model id and output mode ([configuration.md](../reference/configuration.md#miti-engine)). Staging defaults to Claude Sonnet 5.5 (`ANTHROPIC_API_KEY`) at effort `low`; production defaults to the Google Gemini API (key in `GEMINI_API_KEY`) with `caching_mode: provider_implicit`, `json_object` output, `supports_temperature: false` and `reasoning_effort: low` (Gemini thinks by default and thinking tokens count against `max_tokens`, so this protects small output caps). The `claude` preset switches to Claude Sonnet (`ANTHROPIC_API_KEY`). Adding another provider is a YAML entry, not code. A live check of the routes and the engine: `uv run --package onolys-miti python -m onolys_miti.check --preset <p>` (manual; needs keys). Rationale for routes as data: [ADR 0017](../decisions/0017-workspace-routes-shared-core.md) (superseded in layout by [ADR 0025](../decisions/0025-miti-only-lean-engine.md)).
+A route may be an alias (`miti_code: {alias: mid}`). A `presets:` section bundles route overrides plus an STT key; env `DEFAULT_PRESET` picks one (default `default`). The `MITI_MODEL_*` and `MITI_LLM_RESPONSE_FORMAT` variables override a route's model id and output mode ([configuration.md](../reference/configuration.md#miti-engine)). Staging defaults to Claude Sonnet 5.5 (`ANTHROPIC_API_KEY`) at effort `low`; production defaults to the Google Gemini API (key in `GEMINI_API_KEY`) with `caching_mode: provider_implicit`, `json_object` output, `supports_temperature: false` and `reasoning_effort: low` (Gemini thinks by default and thinking tokens count against `max_tokens`, so this protects small output caps). The `claude` preset switches to Claude Sonnet (`ANTHROPIC_API_KEY`). Adding another provider is a YAML entry, not code. A live check of the routes and the engine: `uv run --package onolys-engine python engine/tools/live_check.py --preset <p>` (manual; needs keys). Rationale for routes as data: [architecture, Decisions](../architecture.md#decisions).
 
 ## Implementations
 
@@ -28,7 +28,7 @@ A route may be an alias (`miti_code: {alias: mid}`). A `presets:` section bundle
 | `StubClient` | Canned answers per call tag, for tests. |
 | `FailingClient` | Always raises, for failure tests. |
 
-`warm_then_fanout()` (`llm/warm.py`) sends one call first so a prompt cache entry exists before parallel calls. Golden fixtures and re-recording: [engines/miti/README.md](../../engines/miti/README.md#golden-fixtures).
+`warm_then_fanout()` (`llm/warm.py`) sends one call first so a prompt cache entry exists before parallel calls. Golden fixtures and re-recording: [engine/README.md](../../engine/README.md#tests-and-checks).
 
 ## Errors
 

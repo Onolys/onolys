@@ -1,6 +1,6 @@
 # Warnings
 
-Warning codes on a MITI result and report. A warning never blocks the report; the session still ends `report_ready`. Messages are fixed templates and never contain transcript text. Sources: `engines/miti/src/onolys_miti/result.py` and `report.py`, which own the code lists and the shape (`code`, `severity`, optional `item_id` and `detail`).
+Warning codes on a MITI result and report. A warning never blocks the report; the session still ends `report_ready`. Messages are fixed templates and never contain transcript text. Sources: `engine/src/onolys_engine/constants.py` (`RESULT_WARNING_CODES`, `REPORT_WARNING_CODES`), `scoring/result.py` and `report/base.py`, which own the code lists and the shape (`code`, `severity`, optional `item_id` and `detail`).
 
 **Audience:** users.
 

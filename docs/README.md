@@ -10,7 +10,6 @@
 | [concepts/](concepts/) | How should I think about this? Behavior that crosses components | Users and contributors |
 | [implementation/](implementation/) | How is this implemented? Private implementation details | Maintainers and coding agents |
 | [reference/](reference/) | What exactly is supported? Precise, lookup-oriented facts | Users |
-| [decisions/](decisions/) | Why is it like this? Architecture decision records | Contributors |
 | [testing/](testing/) | How to test, and what to verify before a release | Contributors |
 | [specs/](specs/) | Normative behavior contracts with acceptance criteria | Contributors and coding agents |
 | [contracts/](contracts/) | Pointer to the generated public API schemas | Web, api, and coding agents |

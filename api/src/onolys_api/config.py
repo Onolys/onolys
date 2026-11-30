@@ -72,7 +72,7 @@ class Settings(BaseSettings):
     fake_blob_base_url: str = ""  # where clients reach local signed URLs; empty = the default
     blob_signer_email: str = ""  # IAM signBlob service account on Cloud Run
     cors_origins: Annotated[tuple[str, ...], NoDecode] = ()
-    eval_cap_day: int = Field(10, ge=0)
+    session_cap_day: int = Field(10, ge=0)
     ai_cap_day: int = Field(5, ge=0)
     max_active_runs: int = Field(1, ge=0)
     tasks_queue: str = ""
