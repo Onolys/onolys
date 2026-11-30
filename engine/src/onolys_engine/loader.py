@@ -80,18 +80,24 @@ def _is_coder(name: str) -> bool:
     return name in CODER_STEPS or name.startswith("code.")
 
 
-def _check_part_inputs(entries: list[Entry], available: frozenset[str] = frozenset()) -> None:
-    """Check that each part producer and consumer can see its inputs."""
+def _check_part_inputs(
+    entries: list[Entry], available: frozenset[str] = frozenset(),
+    repeats: tuple[Repeat, ...] = (),
+) -> None:
+    """Check part inputs and require every repeated part-coding run to succeed."""
     for entry in entries:
         if isinstance(entry, Repeat):
-            _check_part_inputs(entry.body, available)
+            _check_part_inputs(entry.body, available, (*repeats, entry))
             continue
         calls = entry.branches if isinstance(entry, Parallel) else [entry]
         for call in calls:
             if call.step.name == "segment.parts" and "volleys" not in available:
                 raise ConfigError("segment.volleys must run before segment.parts")
-            if call.step.name == "llm.code_batches" and "parts" not in available:
-                raise ConfigError("segment.parts must run before llm.code_batches in part mode")
+            if call.step.name == "llm.code_batches":
+                if "parts" not in available:
+                    raise ConfigError("segment.parts must run before llm.code_batches in part mode")
+                for repeat in repeats:
+                    repeat.require_all_runs = True
         available = available.union(*(call.step.writes for call in calls))
 
 
@@ -140,6 +146,7 @@ def _resolve_combo(entries: list[Entry], combos_dir: Path) -> ResolvedCombo | No
         _batch_settings(
             coder.with_["batch"], part_mode=part_mode,
             max_drop_rate=coder.with_.get("max_drop_rate", ...),
+            on_bad_output=coder.with_.get("on_bad_output", "halve"),
         )
     if addon == NO_ADDON:
         return ResolvedCombo(match, "")

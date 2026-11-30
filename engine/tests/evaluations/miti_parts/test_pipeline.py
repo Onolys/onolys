@@ -7,6 +7,7 @@ from helpers.report_fixtures import REPORT_SCHEMA
 from jsonschema import validate
 
 from onolys_engine import Engine, FixtureClient, RunOptions, RunRequest, Transcript
+from onolys_engine.errors import StepFailed
 
 pytestmark = pytest.mark.unit
 
@@ -62,7 +63,8 @@ def _reply(request):
     raise AssertionError(f"Unexpected model request: {kind}")
 
 
-async def test_part_codes_share_miti_volley_rules_and_report_evidence():
+@pytest.fixture
+def part_session():
     transcript = Transcript(turns=[
         {"id": "a1", "speaker": "A", "text": (
             "The park opens at six. The trail is flat. You want to walk. "
@@ -77,16 +79,17 @@ async def test_part_codes_share_miti_volley_rules_and_report_evidence():
         {"id": "b3", "speaker": "B", "text": "Maybe on Saturday morning."},
         {"id": "a5", "speaker": "A", "text": "Okay."},
     ])
+    return RunRequest(
+        transcript=transcript,
+        speaker_map={"subject": "A", "other": "B"},
+        change_goal="Walk more",
+    )
+
+
+async def test_part_codes_share_miti_volley_rules_and_report_evidence(part_session):
     client = FixtureClient(replies=_reply)
     engine = Engine.load("miti-parts")
-    result = await engine.run(
-        RunRequest(
-            transcript=transcript,
-            speaker_map={"subject": "A", "other": "B"},
-            change_goal="Walk more",
-        ),
-        RunOptions(llm=client),
-    )
+    result = await engine.run(part_session, RunOptions(llm=client))
 
     report = result.output
     schema = json.loads(REPORT_SCHEMA.read_text(encoding="utf-8"))
@@ -154,3 +157,28 @@ async def test_part_codes_share_miti_volley_rules_and_report_evidence():
     assert result.run_info.usage.calls == len(client.received) == 3
     assert report["run_info"]["miti"]["usage"]["calls"] == 2
     assert report["run_info"]["evaluation"]["usage"]["calls"] == 1
+
+
+@pytest.mark.parametrize("n_runs", [1, 2])
+async def test_exhausted_part_retry_fails_the_session(part_session, n_runs):
+    batch_sizes = []
+    model_names = []
+
+    def reply(request):
+        name = request.response_model.__name__
+        model_names.append(name)
+        if name == "PartResponse":
+            turns = json.loads(request.messages[-1].content)["turns"]
+            batch_sizes.append(sum("id" in part for turn in turns for part in turn.get("parts", [])))
+            if n_runs == 1 or len(batch_sizes) > 1:
+                return {"parts": []}
+        return _reply(request)
+
+    client = FixtureClient(replies=reply)
+    engine = Engine.load("miti-parts")
+    with pytest.raises(StepFailed, match="invalid model output"):
+        await engine.run(part_session.model_copy(update={"n_runs": n_runs}), RunOptions(llm=client))
+
+    assert batch_sizes == [11] * n_runs + [5]
+    assert model_names.count("GlobalsResponse") == n_runs
+    assert "TipsResponse" not in model_names

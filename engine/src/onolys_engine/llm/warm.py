@@ -16,4 +16,11 @@ async def warm_then_fanout[T, U](
 ) -> tuple[T, list[U]]:
     """Await `first()`, then run every `rest` call concurrently; results follow input order."""
     warmed = await first()
-    return warmed, list(await asyncio.gather(*(call() for call in rest)))
+    pending = [asyncio.ensure_future(call()) for call in rest]
+    try:
+        results = await asyncio.gather(*pending)
+    except Exception:
+        # Let siblings finish recording their usage before the caller handles the failure.
+        await asyncio.gather(*pending, return_exceptions=True)
+        raise
+    return warmed, list(results)

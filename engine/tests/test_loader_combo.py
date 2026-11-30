@@ -207,3 +207,20 @@ def test_part_coder_requires_parts_available_in_its_scope(tmp_path, placement):
     )
     with pytest.raises(ConfigError, match=r"segment\.parts.*before.*llm\.code_batches"):
         load_pipeline(pipe, combos)
+
+
+def test_part_mode_rejects_fail_without_retry_at_load(tmp_path):
+    coding = coder(max_drop_rate=OMITTED)
+    coding["with"]["on_bad_output"] = "fail"
+    pipe, combos = make(
+        tmp_path, [VOLLEYS, step("segment.parts"), coding],
+        [row("parts", "llm.code_batches", "none")],
+    )
+    with pytest.raises(ConfigError, match=r"on_bad_output.*halve.*part mode"):
+        load_pipeline(pipe, combos)
+
+
+def test_oneshot_split_loads_with_fail_without_retry():
+    pipeline = load_pipeline(EVALUATIONS_DIR / "oneshot-split")
+    (coding,) = [c for c in calls_of(pipeline.entries) if c.step.name == "llm.code_batches"]
+    assert coding.with_["on_bad_output"] == "fail"

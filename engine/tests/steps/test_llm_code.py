@@ -737,13 +737,15 @@ def test_part_decoder_returns_codes_in_batch_order(part_state):
 
 @pytest.mark.parametrize(("ids", "mismatch"), [
     (["p1.1"], r"missing=\['p1\.2'\]"),
-    (["p1.1", "p1.2", "p99.1"], r"unknown=\['p99\.1'\]"),
-    (["p1.1", "p1.2", "p1.2"], r"duplicate=\['p1\.2'\]"),
+    (["p1.1", "p1.2", "PRIVATE_TRANSCRIPT"], r"unknown=1 duplicate=0"),
+    (["p1.1", "p1.2", "p1.2"], r"duplicate=1"),
+    (["p1.1", "PRIVATE_TRANSCRIPT", "PRIVATE_TRANSCRIPT"], r"unknown=1 duplicate=1"),
 ])
 def test_part_decoder_rejects_inexact_id_coverage(part_state, ids, mismatch):
     reply = make_part_response_model(["a"]).model_validate(part_reply(ids))
-    with pytest.raises(LLMBadOutput, match=mismatch):
+    with pytest.raises(LLMBadOutput, match=mismatch) as error:
         llm_code.decode_part_codes(reply, part_state.parts[:2])
+    assert "PRIVATE_TRANSCRIPT" not in str(error.value)
 
 
 async def test_bad_part_reply_halves_the_batch_with_one_shared_schema_and_prefix(part_state):

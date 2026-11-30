@@ -265,8 +265,8 @@ def decode_part_codes(response: Any, batch: list[Part]) -> list[str | None]:
     returned = Counter(item.id for item in response.parts)
     if returned != expected:
         missing = sorted(expected - returned)
-        unknown = sorted(returned.keys() - expected.keys())
-        duplicate = sorted(part_id for part_id, n in returned.items() if n > 1)
+        unknown = len(returned.keys() - expected.keys())
+        duplicate = sum(n > 1 for n in returned.values())
         raise LLMBadOutput(
             f"incomplete part coverage: missing={missing} unknown={unknown} duplicate={duplicate}"
         )
@@ -382,12 +382,17 @@ def _parse_batch(batch: object) -> tuple[Literal["volleys", "parts"], int | Lite
 
 def _batch_settings(
     batch: object, *, part_mode: bool, max_drop_rate: object = ...,
+    on_bad_output: object = "halve",
 ) -> tuple[Literal["volleys", "parts"], int | Literal["all"], float | None]:
     unit, limit = _parse_batch(batch)
     if part_mode:
+        if on_bad_output != "halve":
+            raise ConfigError("llm.code_batches on_bad_output must be halve in part mode")
         if max_drop_rate is not ...:
             raise ConfigError("llm.code_batches max_drop_rate is not allowed in part mode")
         return unit, limit, None
+    if on_bad_output not in ("halve", "fail"):
+        raise ConfigError("llm.code_batches on_bad_output must be halve or fail")
     if unit == "parts":
         raise ConfigError("llm.code_batches batch {parts: N} requires part mode")
     if max_drop_rate is ...:
@@ -432,12 +437,10 @@ async def code_batches(
     on_bad_output: str = "halve", addon: str = NO_ADDON,
 ) -> State:
     """Code one run and mark the cache warm when its first batch returns."""
-    if on_bad_output not in {"halve", "fail"}:
-        raise ConfigError("llm.code_batches on_bad_output must be halve or fail")
     ctx = state.ctx
     part_mode = ctx.combo is not None and ctx.combo.segment == "parts"
     unit, limit, drop_rate = _batch_settings(
-        batch, part_mode=part_mode, max_drop_rate=max_drop_rate,
+        batch, part_mode=part_mode, max_drop_rate=max_drop_rate, on_bad_output=on_bad_output,
     )
     runner = _Pass(
         ctx.llm, _prompt(state, prompt, fewshot, part_mode=part_mode),
