@@ -21,7 +21,7 @@ Source of truth: [PRD.md](PRD.md). Branch off onolys main after 01 and 00 land. 
 | 11 | Release-resolver identity, cutover, remove `deployer_staging` | 9, 10 | in-progress |
 | 12 | Apply `SESSION_CAP_DAY` and `resend_secret_wired` tfvars; plans empty | 8, 9, 11 | done |
 | 13 | Identity config: `CUSTOM_SMTP` sender, staging first | none | done |
-| 14 | Prod Resend activation: apply, sender, `callbackUri`, inbox smoke | 12, 13 | blocked |
+| 14 | Prod Resend activation: apply, sender, `callbackUri`, inbox smoke | 12, 13 | done |
 | 15 | Admin site retirement | 12 | done |
 | 16 | Claude docs rename/delete | none | blocked |
 
@@ -80,6 +80,8 @@ What it is / what it means: R4, Decision 2. `resolve` in deploy-prod gets a read
 What changes at a high level: Add the `release-resolver` SA (`run.viewer`, Artifact Registry reader, `serviceusage.serviceUsageConsumer` only) and its own WIF provider in the staging Terraform. Ordered, each step checked: plan gate then apply staging; set `STAGING_RESOLVER_WIF_PROVIDER` / `STAGING_RESOLVER_SA`; point `resolve` at them with staging `PROJECT`/`REGION`; dispatch deploy-prod (or a dry resolve) until `resolve` is green; then a separate prod apply removing `deployer_staging`, its WIF/usage resources, the output, and AR/run reader entries naming it; drop the doc rows.
 Done when: a tftest plan assertion shows the resolver holds exactly the three roles; a deploy-prod run's `resolve` job passes via the resolver; `grep -rn "DEPLOYER_STAGING_SA\|deployer_staging" .github infra docs` (excluding `agent_files/`) is empty; both plans empty after apply (AC4).
 
+Evidence (2026-11-30): The owner approved the SP06a production run. All eight jobs passed. Removal of the legacy `deployer_staging` identity remains planned. [Run 46359226290](https://github.com/Onolys/onolys/actions/runs/46359226290)
+
 ## Task 12 — Apply `SESSION_CAP_DAY` and `resend_secret_wired` tfvars; plans empty
 What it is / what it means: Applies the already-merged R7 Terraform rename (stale `EVAL_CAP_DAY` env dropped by the apply) and keeps one clean apply sequence after Task 11.
 What changes at a high level: With live-tfvars filled by Task 9, run plan then apply for staging, then prod, one at a time; review that diffs are only the cap env rename. Prod `resend_secret_wired` stays false until Task 14.
@@ -95,6 +97,8 @@ What it is / what it means: R8(b)-(d). Needs OA1 and OA2 done and OA4 for any de
 What changes at a high level: Set `resend_secret_wired = { prod = true }` in `infra/prod/terraform.tfvars`, plan gate, apply (worker env, accessor, `workerAuthEmail_prod` role). Run Task 13's sender setup on prod, then patch `callbackUri` to `https://app.onolys.com/auth/action`. Agent triggers reset, verification and change-email for a test user and reads the test mailbox through the Gmail connector.
 Done when: `identity-config.py --check` is ok, sender method is CUSTOM_SMTP, worker revision healthy, prod plan empty; the three mails arrive from the custom sender with links at `app.onolys.com/auth/action` (AC8).
 
+Closure (2026-11-30): The owner closed Task 14 and will verify later. Firebase Auth retains its hosted callback. Verification of the change-email and recover-email links and the three inbox deliveries is deferred. See [OA7 and OA9](../owner-actions.md).
+
 ## Task 15 — Admin site retirement
 What it is / what it means: R11. Close the retired admin frontend's leftovers; order matters so nothing dangles.
 What changes at a high level: In `infra/identity.tf` remove `admin.onolys.com`, `onolys-admin.web.app`, `onolys-admin-staging.web.app` from authorized domains; plan gate; apply staging then prod. Only after that: delete Firebase Hosting sites `onolys-admin` and `onolys-admin-staging` via the Hosting API (ADC) and the `admin.onolys.com` DNS record (OA6 if unreachable). Delete finished items from `docs/agent_files/owner-follow-ups.md` in the main checkout, and the file if empty.
@@ -105,8 +109,11 @@ What it is / what it means: R12. Housekeeping the agent tries itself.
 What changes at a high level: With the Claude Docs tools rename "Onolys code structure: rules draft" to "Onolys revamp: rules and changes" and delete "Onolys MITI engine: redesign notes". If refused, record OA8.
 Done when: both docs verified by a read or search (renamed, deleted), or the refusal is recorded against OA8 (AC12).
 
+Evidence (2026-11-30): The authenticated Claude Docs connector denied reads of both artifact IDs. Rename and deletion remain blocked on workspace access. See [OA8](../owner-actions.md).
+
 ## Owner-only steps (not tasks)
 - OA1: Resend account and `onolys.com` domain verification (DNS records only if the agent cannot edit DNS); needed by Task 14.
 - OA2: paste the sending-only Resend key into `resend-api-key-prod`; needed by Tasks 13-14 (staging key reuse only if the owner says so).
-- OA4: approve the `production` run of deploy-prod used in Task 11 verification and any prod deploy here.
-- Fallbacks only if the agent's attempt fails: OA6 (DNS record, Task 15), OA7 (console SMTP sender, Task 13), OA8 (Claude docs, Task 16).
+- OA4: Owner approval for the SP06a production run used in Task 11 verification is complete.
+- OA7 and OA9: Firebase callback and inbox verification are deferred.
+- OA6 is the DNS fallback for Task 15. OA8 tracks the remaining Claude workspace access for Task 16.
