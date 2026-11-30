@@ -1,0 +1,59 @@
+{
+  "items": [
+    {
+      "item": 0,
+      "markers": [
+        {
+          "marker": "added_content",
+          "reason": "Synthetic golden stub: confirms the code pass label."
+        }
+      ],
+      "label": "cr"
+    },
+    {
+      "item": 1,
+      "markers": [],
+      "label": "sr"
+    },
+    {
+      "item": 2,
+      "markers": [],
+      "label": "sr"
+    },
+    {
+      "item": 3,
+      "markers": [
+        {
+          "marker": "added_content",
+          "reason": "Synthetic golden stub: confirms the code pass label."
+        }
+      ],
+      "label": "cr"
+    },
+    {
+      "item": 4,
+      "markers": [
+        {
+          "marker": "added_content",
+          "reason": "Synthetic golden stub: confirms the code pass label."
+        }
+      ],
+      "label": "cr"
+    },
+    {
+      "item": 5,
+      "markers": [
+        {
+          "marker": "added_content",
+          "reason": "Synthetic golden stub: confirms the code pass label."
+        }
+      ],
+      "label": "cr"
+    },
+    {
+      "item": 6,
+      "markers": [],
+      "label": "sr"
+    }
+  ]
+}

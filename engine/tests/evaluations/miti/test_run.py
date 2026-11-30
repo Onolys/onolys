@@ -66,24 +66,32 @@ def code_reply(req):
     return out
 
 
+def reflections_reply(req):
+    """Confirm the code pass's sr/cr label for every reflection the judge is asked about."""
+    labels = {u["quote"]: u["code"] for v in CODE["volleys"] for u in v["utterances"]}
+    items = json.loads(req.messages[-1].content)["items"]
+    return {"items": [{"item": i["item"], "markers": [], "label": labels[i["reflection"]]}
+                      for i in items]}
+
+
 class Replies:
     """Answers by response type; `code`/`globals`/`tips` override one, and are called with the
     request and the 1-based count of calls of that type."""
 
     def __init__(self, **handlers):
         self.handlers = handlers
-        self.count = {"code": 0, "globals": 0, "tips": 0}
+        self.count = {"code": 0, "globals": 0, "tips": 0, "reflections": 0}
 
     def __call__(self, req):
-        kind = {"CodeResponse": "code", "GlobalsResponse": "globals", "TipsResponse": "tips"}[
-            req.response_model.__name__
-        ]
+        kind = {"CodeResponse": "code", "GlobalsResponse": "globals", "TipsResponse": "tips",
+                "ReflectionsResponse": "reflections"}[req.response_model.__name__]
         self.count[kind] += 1
         handler = self.handlers.get(kind)
         if handler is not None:
             return handler(req, self.count[kind])
         return {"code": lambda: code_reply(req), "globals": lambda: copy.deepcopy(GLOBALS),
-                "tips": lambda: {"tips": TIPS}}[kind]()
+                "tips": lambda: {"tips": TIPS},
+                "reflections": lambda: reflections_reply(req)}[kind]()
 
 
 def client(**handlers):
@@ -347,8 +355,8 @@ async def test_a_reused_collector_counts_only_the_current_run():
     metrics = MetricsCollector()
     first = await go(metrics=metrics)
     second = await go(metrics=metrics)
-    assert first.run_info.usage.calls == second.run_info.usage.calls == 3
-    assert len(metrics.records) == 6
+    assert first.run_info.usage.calls == second.run_info.usage.calls == 4  # + reflection judge
+    assert len(metrics.records) == 8
 
 
 async def test_usage_survives_a_failed_run_in_the_callers_collector():

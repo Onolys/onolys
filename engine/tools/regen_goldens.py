@@ -47,7 +47,8 @@ def _user(req: LLMRequest) -> dict:
 
 
 def _kind(req: LLMRequest) -> str:
-    return {"CodeResponse": "code", "GlobalsResponse": "globals", "TipsResponse": "tips"}[
+    return {"CodeResponse": "code", "GlobalsResponse": "globals", "TipsResponse": "tips",
+            "ReflectionsResponse": "reflections"}[
         req.response_model.__name__
     ]
 
@@ -99,6 +100,7 @@ def regenerate(*, responses: Path | None = None) -> list[Path]:
             key=lambda v: min(int(x["volley_id"].removeprefix("v")) for x in v["volleys"]),
         ),
         "globals": [v for v in old.values() if "globals" in v],
+        "reflections": [v for v in old.values() if "items" in v],
     }
     report = json.loads(REPORT.read_text())
     code_seen = 0
@@ -115,6 +117,8 @@ def regenerate(*, responses: Path | None = None) -> list[Path]:
             response = overrides[req.unit]
         elif kind == "globals" and stubs["globals"]:
             response = stubs["globals"][0]
+        elif kind == "reflections" and stubs["reflections"]:
+            response = stubs["reflections"][0]
         elif kind == "code" and code_seen < len(stubs["code"]):
             response = stubs["code"][code_seen]
             code_seen += 1

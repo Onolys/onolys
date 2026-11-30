@@ -16,7 +16,7 @@ from pathlib import Path
 from onolys_engine import Engine, RunOptions, RunRequest, Transcript
 from onolys_engine.constants import EVALUATIONS_DIR
 from onolys_engine.llm import FixtureClient, LLMRequest, Message
-from onolys_engine.steps.replies import TipsResponse
+from onolys_engine.steps.replies import ReflectionsResponse, TipsResponse
 from onolys_engine.steps.replies import make_code_response_model as code_model
 from onolys_engine.steps.replies import make_globals_response_model as globals_model
 
@@ -42,9 +42,10 @@ VOLATILE_TOP = ("created_at", "request_id", "run_info")
 VOLATILE_HEADER = ("code_version", "params", "models", "preset", "stt")
 
 _KIND_BY_SCHEMA = {"CodeResponse": "miti_code", "GlobalsResponse": "miti_globals",
-                   "TipsResponse": "tips"}
+                   "TipsResponse": "tips", "ReflectionsResponse": "miti_reflections"}
 _SCHEMA_BY_KIND = {
     "miti_code": code_model(["x"]), "miti_globals": globals_model(["x"]), "tips": TipsResponse,
+    "miti_reflections": ReflectionsResponse,
 }
 
 
