@@ -11,7 +11,7 @@ Source of truth: [PRD.md](PRD.md). Two repos, in order: onolys engine first (Tas
 | 1 | Engine: LiteLLM constraint loosened, relock | 05b, 05c merged | done |
 | 2 | Engine: model `kind`, `max_concurrency`, `typesafe` entry | 1 | done |
 | 3 | Engine: `decide` seam, `LiteLLMClient.decide`, `FixtureClient.decide` | 2 | done |
-| 4 | Engine: protocol `levels` as single source | none | todo |
+| 4 | Engine: protocol `levels` as single source | none | done |
 | 5 | Engine: combos `model_kind` column, `check_kind`, load rules | 2 | todo |
 | 6 | Engine: report `classifier` block, schema, fixtures, rule 5 line | none | todo |
 | 7 | Engine: `code.jev` step | 3, 5, 6 | todo |
@@ -47,6 +47,8 @@ The stub transport confirmed that LiteLLM 1.111.1 makes one HTTP call on a TypeS
 Repo: onolys engine. What it is / what it means: R6, Decision 4. The 1-5 anchor text becomes data so `jev.rate_globals` can send it without a second copy.
 What changes at a high level: `protocol.yaml` gains one global `levels` block for the 4 globals, text lifted from today's Anchors sentences. The Anchors sentence in the 4 definition files is rendered from `levels` at load, byte-identical if possible; otherwise strip the duplicate prose, render once, and re-record `miti` goldens in the same PR.
 Done when: a test shows each rendered Anchors text equals the `levels` values; `miti` request hashes are unchanged, or goldens are re-recorded and the PR notes the hash move; `[Protocol]` changelog line drafted for Task 10.
+
+Draft for Task 10: `[Protocol] Store global rating anchors in protocol levels and render them into the definitions.`
 
 ## Task 5 — Engine: combos `model_kind` column, `check_kind`, load rules
 Repo: onolys engine. What it is / what it means: R7, Decision 8. The engine-side twin of `kind` in models.yaml, used for the run-path check and pipeline validation.

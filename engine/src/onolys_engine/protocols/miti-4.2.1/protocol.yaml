@@ -19,6 +19,64 @@ speaker_roles:
 groups:
   reflection: &reflection [sr, cr]
 
+# Keep the line breaks in the descriptions for the rendered definitions.
+levels:
+  cct:
+    1: |-
+      no explicit attention to or preference for the client's language
+      in favor of changing
+    2: sporadic attention, frequently misses opportunities
+    3: |-
+      often attends but
+      misses some opportunities
+    4: consistently attends and makes efforts to encourage it
+    5: |-
+      marked
+      and consistent effort to increase the depth, strength, or momentum of the client's language in
+      favor of change
+  sst:
+    1: |-
+      consistently
+      facilitates the frequency or depth of arguments for the status quo
+    2: |-
+      usually explores or
+      responds to the status quo
+    3: |-
+      gives preference to status-quo language but shows some shifting
+      away
+    4: typically avoids an emphasis on status-quo language
+    5: |-
+      marked and consistent effort to
+      decrease the depth, strength, or momentum of status-quo language
+  partnership:
+    1: actively assumes the expert role, partnership absent
+    2: |-
+      superficially
+      responds to opportunities to collaborate
+    3: |-
+      incorporates the client's contributions in a
+      lukewarm or erratic fashion
+    4: |-
+      fosters collaboration and power sharing so the client's
+      contributions impact the session
+    5: |-
+      actively fosters and encourages power sharing so the
+      client's contributions substantially influence the session
+  empathy:
+    1: |-
+      little or no attention
+      to the client's perspective
+    2: sporadic efforts, understanding may be inaccurate
+    3: |-
+      actively
+      trying to understand, with modest success
+    4: |-
+      active and repeated efforts, accurate understanding
+      mostly limited to explicit content
+    5: |-
+      deep understanding of the client's point of view, not just
+      what has been stated but what the client means and has not yet said
+
 items:
   # ---- global ratings (manual pp. 4-12) ----
   - id: cct
