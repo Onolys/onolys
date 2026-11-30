@@ -135,7 +135,7 @@ def _onolys_view(runs: list[RunResult], aggregate: Aggregate) -> dict[str, Any]:
                 "turn_id": i.turn_id,
                 "code": i.code,
                 "quote": i.quote,
-                "rationale": i.rationale,
+                **({"rationale": i.rationale} if i.rationale else {}),
             }
             for i in run.instances
             if i.counted
