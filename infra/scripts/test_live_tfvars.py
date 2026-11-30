@@ -45,3 +45,36 @@ def test_prod_shape_blank_llm_env_vars_are_kept_as_empty_strings():
 
 def test_read_tfvar():
     assert lt.read_tfvar('project           = "onolys-staging"\nregion = "us-central1"\n', "project") == "onolys-staging"
+
+
+def test_fetch_service_404_returns_none(monkeypatch):
+    import sys
+    import types
+    import urllib.error
+
+    creds = types.SimpleNamespace(token="t", refresh=lambda request: None)
+    google = types.ModuleType("google")
+    auth = types.ModuleType("google.auth")
+    auth.default = lambda scopes: (creds, "p")
+    transport = types.ModuleType("google.auth.transport")
+    requests = types.ModuleType("google.auth.transport.requests")
+    requests.Request = lambda: None
+    google.auth, auth.transport, transport.requests = auth, transport, requests
+    for name, mod in (("google", google), ("google.auth", auth), ("google.auth.transport", transport), ("google.auth.transport.requests", requests)):
+        monkeypatch.setitem(sys.modules, name, mod)
+
+    def not_found(req, timeout):
+        raise urllib.error.HTTPError(req.full_url, 404, "Not Found", {}, None)
+
+    monkeypatch.setattr(lt.urllib.request, "urlopen", not_found)
+    assert lt.fetch_service("p", "r", "onolys-api-staging") is None
+
+
+def test_main_missing_service_warns_and_writes_nothing(tmp_path, monkeypatch, capsys):
+    (tmp_path / "staging").mkdir()
+    (tmp_path / "staging" / "terraform.tfvars").write_text('project = "p"\nregion = "r"\n')
+    monkeypatch.setattr(lt, "INFRA", tmp_path)
+    monkeypatch.setattr(lt, "fetch_service", lambda project, region, name: None)
+    assert lt.main(["staging"]) == 0
+    assert not (tmp_path / "staging" / "live.tfvars").exists()
+    assert "onolys-api-staging not found" in capsys.readouterr().err

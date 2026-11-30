@@ -7,12 +7,13 @@ Usage (ADC, no gcloud; infra/tf.sh runs this before plan|apply|refresh):
 Deploy workflows own GIT_SHA and LLM_* on every deploy; Terraform keeps the variables, and this fills them from the
 live service so plans stop drifting. The output file is git-ignored. `resend_secret_wired` is NOT written here: it
 stays committed in <env>/terraform.tfvars. Project and region come from <env>/terraform.tfvars; the service is
-`onolys-api-<env>`. Dependencies: stdlib + google-auth (already used by the other infra scripts).
+`onolys-api-<env>`; if that service does not exist yet (404, bootstrap) nothing is written and the variable defaults apply. Dependencies: stdlib + google-auth (already used by the other infra scripts).
 """
 import json
 import pathlib
 import re
 import sys
+import urllib.error
 import urllib.request
 
 INFRA = pathlib.Path(__file__).resolve().parent.parent
@@ -55,8 +56,13 @@ def fetch_service(project, region, name):
         f"https://run.googleapis.com/v2/projects/{project}/locations/{region}/services/{name}",
         headers={"Authorization": f"Bearer {creds.token}", "x-goog-user-project": project},
     )
-    with urllib.request.urlopen(req, timeout=60) as r:
-        return json.load(r)
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r:
+            return json.load(r)
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            return None  # service not created yet (bootstrap)
+        raise
 
 
 def main(argv):
@@ -65,7 +71,11 @@ def main(argv):
         return 2
     env = argv[0]
     text = (INFRA / env / "terraform.tfvars").read_text()
-    service = fetch_service(read_tfvar(text, "project"), read_tfvar(text, "region"), f"onolys-api-{env}")
+    name = f"onolys-api-{env}"
+    service = fetch_service(read_tfvar(text, "project"), read_tfvar(text, "region"), name)
+    if service is None:
+        print(f"warning: {name} not found (404); live.tfvars not written, variable defaults apply", file=sys.stderr)
+        return 0
     out = INFRA / env / "live.tfvars"
     out.write_text(render(service))
     print(f"wrote {out}", file=sys.stderr)
