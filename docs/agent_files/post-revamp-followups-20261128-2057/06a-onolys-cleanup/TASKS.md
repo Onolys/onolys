@@ -8,22 +8,22 @@ Source of truth: [PRD.md](PRD.md). Branch off onolys main after 01 and 00 land. 
 
 | # | Task | Depends on | Status |
 |---|---|---|---|
-| 1 | Rewrite `architecture.md`, fold ADRs, delete `docs/decisions/` | none | todo |
-| 2 | Drop eval docs, fix stale `engines/` paths, retire admin section in `local-setup.md` | 1 | todo |
-| 3 | Voice: merge adapter modules into `provider.py` | none | todo |
-| 4 | Voice: merge `interviews` + `routes` into `service.py` | 3 | todo |
-| 5 | Voice: `relay.py` imports, `__init__` docstring, test_relay, line-count check | 4 | todo |
-| 6 | `BlobStore.read_range` | none | todo |
-| 7 | Export `MAX_CHANGE_GOAL_CHARS` (next engine version) | 01 merged | todo |
-| 8 | Rename `EVAL_CAP_DAY` to `SESSION_CAP_DAY` (code, Terraform, docs) | none | todo |
-| 9 | `live-tfvars.py` and `tf.sh` auto-fill | none | todo |
-| 10 | WIF/SA var rename in workflows and docs; single-cut var move | none | todo |
-| 11 | Release-resolver identity, cutover, remove `deployer_staging` | 9, 10 | todo |
-| 12 | Apply `SESSION_CAP_DAY` and `resend_secret_wired` tfvars; plans empty | 8, 9, 11 | todo |
-| 13 | Identity config: `CUSTOM_SMTP` sender, staging first | none | todo |
-| 14 | Prod Resend activation: apply, sender, `callbackUri`, inbox smoke | 12, 13 | todo |
-| 15 | Admin site retirement | 12 | todo |
-| 16 | Claude docs rename/delete | none | todo |
+| 1 | Rewrite `architecture.md`, fold ADRs, delete `docs/decisions/` | none | done |
+| 2 | Drop eval docs, fix stale `engines/` paths, retire admin section in `local-setup.md` | 1 | done |
+| 3 | Voice: merge adapter modules into `provider.py` | none | done |
+| 4 | Voice: merge `interviews` + `routes` into `service.py` | 3 | done |
+| 5 | Voice: `relay.py` imports, `__init__` docstring, test_relay, line-count check | 4 | done |
+| 6 | `BlobStore.read_range` | none | done |
+| 7 | Export `MAX_CHANGE_GOAL_CHARS` (next engine version) | 01 merged | done |
+| 8 | Rename `EVAL_CAP_DAY` to `SESSION_CAP_DAY` (code, Terraform, docs) | none | done |
+| 9 | `live-tfvars.py` and `tf.sh` auto-fill | none | done |
+| 10 | WIF/SA var rename in workflows and docs; single-cut var move | none | done |
+| 11 | Release-resolver identity, cutover, remove `deployer_staging` | 9, 10 | in-progress |
+| 12 | Apply `SESSION_CAP_DAY` and `resend_secret_wired` tfvars; plans empty | 8, 9, 11 | done |
+| 13 | Identity config: `CUSTOM_SMTP` sender, staging first | none | done |
+| 14 | Prod Resend activation: apply, sender, `callbackUri`, inbox smoke | 12, 13 | blocked |
+| 15 | Admin site retirement | 12 | done |
+| 16 | Claude docs rename/delete | none | blocked |
 
 ## Task 1 — Rewrite `architecture.md`, fold ADRs, delete `docs/decisions/`
 What it is / what it means: R1. Architecture doc must match the real layout so coding rule 13 (one architecture doc instead of ADRs) is true.

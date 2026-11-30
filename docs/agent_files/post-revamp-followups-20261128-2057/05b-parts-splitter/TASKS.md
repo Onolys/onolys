@@ -17,7 +17,7 @@ Source of truth: [PRD.md](PRD.md). Engine-only. Adds `segment.parts`, the combos
 | 7 | `with.addon` key and add-on prompt injection | 6 | done |
 | 8 | Regression guard: real pipelines and goldens unchanged | 4, 7 | done |
 | 9 | Engine version bump, CHANGELOG, relock | 8, 01 merged | done |
-| 10 | After merge: tag the engine version | 9 | todo |
+| 10 | After merge: tag the engine version | 9 | done |
 
 ## Task 1 — `Part` data shape, `State.parts`, pysbd dependency
 What it is / what it means: R2, Decisions 2 and 7. Parts are the unit later coders label; the data shape and the sentence library must exist before the step.

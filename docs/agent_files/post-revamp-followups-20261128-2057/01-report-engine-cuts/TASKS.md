@@ -18,8 +18,8 @@ Source of truth: [PRD.md](PRD.md). Web and engine change together so no dead fie
 | 8 | Delete button destructive | none | done |
 | 9 | `core-rules.md` + `AGENTS.md` pointer (onolys) | 4 | done |
 | 10 | `core-rules.md` + pointer in eval repo | 9 | done |
-| 11 | After merge: tag `engine-v2` | 4, 6, 7, 8, 9 | todo |
-| 12 | Deploy: purge old stored reports, prod deploy | 11 | todo |
+| 11 | After merge: tag `engine-v2` | 4, 6, 7, 8, 9 | done |
+| 12 | Deploy: purge old stored reports, prod deploy | 11 | done |
 
 ## Task 1 — Edit `docs/mission.md` to match the report cuts
 What it is / what it means: R7 (owner, 2026-11-29). The mission governs, so it changes first in the PR; later tasks must not contradict it.
