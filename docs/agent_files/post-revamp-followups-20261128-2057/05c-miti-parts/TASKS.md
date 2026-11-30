@@ -16,7 +16,7 @@ Source of truth: [PRD.md](PRD.md). Two repos, in order: onolys engine first (Tas
 | 6 | Engine: `llm.tips` accepts empty rationale | none | done |
 | 7 | Engine: `split_on_reflection` ignores null-coded instances | none | done |
 | 8 | Engine: combos row, `segment-parts.md`, `miti-parts` pipeline | 5, 6, 7 | done |
-| 9 | Engine: end-to-end pipeline test and regression guard | 8 | todo |
+| 9 | Engine: end-to-end pipeline test and regression guard | 8 | done |
 | 10 | Engine: version bump, CHANGELOG, relock | 9, 01 merged | todo |
 | 11 | After merge: tag the engine version | 10 | todo |
 | 12 | Eval: `EVALUATION_IDS`, `LINE_EVALUATIONS`, line gate, report claim | 11 | todo |
