@@ -55,3 +55,24 @@ async def test_first_failure_propagates_and_rest_never_start():
     with pytest.raises(ValueError):
         await warm_then_fanout(first, [other])
     assert started == []
+
+
+async def test_fanout_drains_siblings_before_propagating_failure():
+    sibling_started = asyncio.Event()
+    sibling_finished = asyncio.Event()
+
+    async def first():
+        return 1
+
+    async def fail():
+        await sibling_started.wait()
+        raise ValueError("boom")
+
+    async def sibling():
+        sibling_started.set()
+        await asyncio.sleep(0.01)
+        sibling_finished.set()
+
+    with pytest.raises(ValueError, match="boom"):
+        await warm_then_fanout(first, [fail, sibling])
+    assert sibling_finished.is_set()

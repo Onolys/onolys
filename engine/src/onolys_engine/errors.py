@@ -51,7 +51,7 @@ class SessionTooLong(EngineError):
 
 
 class StepFailed(EngineError):
-    """A pipeline step could not finish its work. In a repeated run the run is excluded."""
+    """A pipeline step could not finish its work."""
 
     code = RUN_FAILED_CODE
 

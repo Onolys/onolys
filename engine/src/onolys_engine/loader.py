@@ -1,7 +1,7 @@
 """Read `pipeline.yaml` into runner entries. The load checks: the step exists; the `with` keys
-fit the step function's signature (none unknown, none missing); and a pipeline with a coder uses
-an allowed (segment, coder, add-on) combination from the combos table. Anything else (a missing
-prompt file, an unresolved placeholder) fails where it is used."""
+fit the step function's signature (none unknown, none missing); a pipeline with a coder uses an
+allowed (segment, coder, add-on) combination, and batch settings match that combination.
+A missing prompt file or unresolved placeholder fails where it is used."""
 
 import inspect
 from dataclasses import dataclass, field
@@ -15,6 +15,7 @@ from .combos import Combo, addon_path, load_combos
 from .constants import CODER_STEPS, COMBOS_DIR, NO_ADDON, PIPELINE_FILE
 from .errors import ConfigError
 from .runner import STEPS, Entry, Parallel, Repeat, StepCall
+from .steps.llm_code import _batch_settings
 
 
 @dataclass(frozen=True)
@@ -79,6 +80,27 @@ def _is_coder(name: str) -> bool:
     return name in CODER_STEPS or name.startswith("code.")
 
 
+def _check_part_inputs(
+    entries: list[Entry], available: frozenset[str] = frozenset(),
+    repeats: tuple[Repeat, ...] = (),
+) -> None:
+    """Check part inputs and require every repeated part-coding run to succeed."""
+    for entry in entries:
+        if isinstance(entry, Repeat):
+            _check_part_inputs(entry.body, available, (*repeats, entry))
+            continue
+        calls = entry.branches if isinstance(entry, Parallel) else [entry]
+        for call in calls:
+            if call.step.name == "segment.parts" and "volleys" not in available:
+                raise ConfigError("segment.volleys must run before segment.parts")
+            if call.step.name == "llm.code_batches":
+                if "parts" not in available:
+                    raise ConfigError("segment.parts must run before llm.code_batches in part mode")
+                for repeat in repeats:
+                    repeat.require_all_runs = True
+        available = available.union(*(call.step.writes for call in calls))
+
+
 def _resolve_combo(entries: list[Entry], combos_dir: Path) -> ResolvedCombo | None:
     calls = calls_of(entries)
     coders = [c for c in calls if _is_coder(c.step.name)]
@@ -116,6 +138,15 @@ def _resolve_combo(entries: list[Entry], combos_dir: Path) -> ResolvedCombo | No
         raise ConfigError(
             f"combination not allowed: segment {segment!r}, coder {coder.step.name!r}, "
             f"add-on {addon!r}; allowed add-ons for this pair: {allowed}"
+        )
+    if match.coder == "llm.code_batches":
+        part_mode = match.segment == "parts"
+        if part_mode:
+            _check_part_inputs(entries)
+        _batch_settings(
+            coder.with_["batch"], part_mode=part_mode,
+            max_drop_rate=coder.with_.get("max_drop_rate", ...),
+            on_bad_output=coder.with_.get("on_bad_output", "halve"),
         )
     if addon == NO_ADDON:
         return ResolvedCombo(match, "")

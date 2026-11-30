@@ -8,16 +8,16 @@ Source of truth: [PRD.md](PRD.md). Two repos, in order: onolys engine first (Tas
 
 | # | Task | Depends on | Status |
 |---|---|---|---|
-| 1 | Engine: `batch` mapping parser, hard-cut bare forms | 05b merged | todo |
-| 2 | Engine: part mode from the combo, `max_drop_rate` rule | 1 | todo |
-| 3 | Engine: part-mode render and id-form few-shot at load | 2 | todo |
-| 4 | Engine: id reply model and exact-id decoder | 2 | todo |
-| 5 | Engine: part instances, `apply_codes` extends | 3, 4 | todo |
-| 6 | Engine: `llm.tips` accepts empty rationale | none | todo |
-| 7 | Engine: `split_on_reflection` ignores null-coded instances | none | todo |
-| 8 | Engine: combos row, `segment-parts.md`, `miti-parts` pipeline | 5, 6, 7 | todo |
-| 9 | Engine: end-to-end pipeline test and regression guard | 8 | todo |
-| 10 | Engine: version bump, CHANGELOG, relock | 9, 01 merged | todo |
+| 1 | Engine: `batch` mapping parser, hard-cut bare forms | 05b merged | done |
+| 2 | Engine: part mode from the combo, `max_drop_rate` rule | 1 | done |
+| 3 | Engine: part-mode render and id-form few-shot at load | 2 | done |
+| 4 | Engine: id reply model and exact-id decoder | 2 | done |
+| 5 | Engine: part instances, `apply_codes` extends | 3, 4 | done |
+| 6 | Engine: `llm.tips` accepts empty rationale | none | done |
+| 7 | Engine: `split_on_reflection` ignores null-coded instances | none | done |
+| 8 | Engine: combos row, `segment-parts.md`, `miti-parts` pipeline | 5, 6, 7 | done |
+| 9 | Engine: end-to-end pipeline test and regression guard | 8 | done |
+| 10 | Engine: version bump, CHANGELOG, relock | 9, 01 merged | done |
 | 11 | After merge: tag the engine version | 10 | todo |
 | 12 | Eval: `EVALUATION_IDS`, `LINE_EVALUATIONS`, line gate, report claim | 11 | todo |
 | 13 | Eval: pin bump to the engine merge sha, relock | 11, 06b merged | todo |

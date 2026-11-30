@@ -68,6 +68,7 @@ class Repeat:
     count: str  # name of the request field holding the number of runs
     body: list["Entry"]
     stage: str | None = None
+    require_all_runs: bool = False
 
 
 Entry = StepCall | Parallel | Repeat
@@ -164,6 +165,8 @@ async def _repeat(entry: Repeat, state: State, progress: ProgressCb | None) -> S
     for i in sorted(failures):  # run order, not completion order
         detail = f"run {i} failed: {type(failures[i]).__name__}"
         state.warnings.append(ResultWarning(code=RUN_FAILED_CODE, detail=detail))
+    if entry.require_all_runs and failures:
+        raise failures[min(failures)]
     if not state.runs:
         raise AllRunsFailed(f"all {n} run(s) failed") from failures[min(failures)]
     return state

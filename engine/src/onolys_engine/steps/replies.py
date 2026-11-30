@@ -2,7 +2,7 @@
 
 from typing import Literal
 
-from pydantic import BaseModel, create_model
+from pydantic import BaseModel, ConfigDict, create_model
 
 
 def make_code_response_model(codes: list[str]) -> type[BaseModel]:
@@ -17,6 +17,20 @@ def make_code_response_model(codes: list[str]) -> type[BaseModel]:
         utterances=(list[utterance], ...),  # type: ignore[valid-type]
     )
     return create_model("CodeResponse", volleys=(list[volley], ...))  # type: ignore[valid-type]
+
+
+def make_part_response_model(codes: list[str]) -> type[BaseModel]:
+    """Response model with a plain id and a MITI count code or null for each part."""
+    code_type = Literal[tuple(codes)] | None  # type: ignore[valid-type]
+    config = ConfigDict(extra="forbid")
+    part = create_model(
+        "PartCode", __config__=config, id=(str, ...), code=(code_type, ...),
+    )
+    return create_model(
+        "PartResponse",
+        __config__=config,
+        parts=(list[part], ...),  # type: ignore[valid-type]
+    )
 
 
 def make_globals_response_model(ids: list[str]) -> type[BaseModel]:

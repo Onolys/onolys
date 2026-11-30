@@ -3,12 +3,15 @@
 import pytest
 import yaml
 
+from onolys_engine import Engine
+from onolys_engine.combos import Combo
+from onolys_engine.constants import EVALUATIONS_DIR
 from onolys_engine.errors import ConfigError
-from onolys_engine.loader import load_pipeline
+from onolys_engine.loader import calls_of, load_pipeline
 
 pytestmark = pytest.mark.unit
 
-BATCH = {"prompt": "p.md", "fewshot": "f", "batch": 5, "max_drop_rate": 0.1, "context_turns": 2}
+BATCH = {"prompt": "p.md", "fewshot": "f", "batch": {"volleys": 5}, "max_drop_rate": 0.1, "context_turns": 2}
 
 
 VOLLEYS = {"use": "segment.volleys", "with": {"min_other_words": 3, "min_other_chars": 6,
@@ -19,8 +22,17 @@ def step(name, **with_):
     return {"use": name, "with": with_} if with_ else {"use": name}
 
 
-def coder(addon=None):
+OMITTED = object()
+
+
+def coder(addon=None, *, batch=None, max_drop_rate=0.1):
     with_ = dict(BATCH)
+    if batch is not None:
+        with_["batch"] = batch
+    if max_drop_rate is OMITTED:
+        del with_["max_drop_rate"]
+    else:
+        with_["max_drop_rate"] = max_drop_rate
     if addon is not None:
         with_["addon"] = addon
     return step("llm.code_batches", **with_)
@@ -45,7 +57,7 @@ def row(segment, coder_name, addon):
 def test_allowed_triple_loads_and_exposes_addon_text(tmp_path):
     pipe, combos = make(
         tmp_path,
-        [VOLLEYS, step("segment.parts"), coder("a.md")],
+        [VOLLEYS, step("segment.parts"), coder("a.md", max_drop_rate=OMITTED)],
         [row("parts", "llm.code_batches", "a.md")],
         {"a.md": "extra words\n"},
     )
@@ -118,13 +130,97 @@ def test_no_coder_is_not_checked(tmp_path):
 
 
 def test_real_pipelines_still_load():
-    from onolys_engine.constants import EVALUATIONS_DIR
-
     for name in ("miti", "oneshot-single", "oneshot-split"):
-        assert load_pipeline(EVALUATIONS_DIR / name).combo is not None, name
+        assert Engine.load(name).pipeline.combo is not None, name
 
 
-def test_real_parts_with_code_batches_fails_naming_pair(tmp_path):
-    pipe, _ = make(tmp_path, [VOLLEYS, step("segment.parts"), coder()], [])
-    with pytest.raises(ConfigError, match=r"parts.*llm\.code_batches"):
-        load_pipeline(pipe)
+def test_miti_parts_loads_with_its_addon_and_shared_report():
+    engine = Engine.load("miti-parts")
+    assert "miti-parts" in Engine.evaluations()
+    resolved = engine.pipeline.combo
+    assert resolved.combo == Combo("parts", "llm.code_batches", "segment-parts.md")
+    assert resolved.addon_text and resolved.addon_text == resolved.addon_file.read_text(
+        encoding="utf-8"
+    )
+
+    miti = Engine.load("miti")
+    assert engine.output_schema() == miti.output_schema()
+    for call in calls_of(engine.pipeline.entries):
+        for key in ("prompt", "report", "layout"):
+            if key in call.with_:
+                assert (engine.folder / call.with_[key]).is_file()
+
+
+@pytest.mark.parametrize("addon", [None, "wrong.md"], ids=["omitted", "wrong"])
+def test_miti_parts_rejects_wrong_addon_naming_the_pair(tmp_path, addon):
+    pipeline = load_pipeline(EVALUATIONS_DIR / "miti-parts")
+    coding = next(call for call in calls_of(pipeline.entries) if call.step.name == "llm.code_batches")
+    if addon is None:
+        del coding.with_["addon"]
+    else:
+        coding.with_["addon"] = addon
+    (tmp_path / "pipeline.yaml").write_text(yaml.safe_dump(pipeline.raw), encoding="utf-8")
+    with pytest.raises(ConfigError, match=r"parts.*llm\.code_batches.*allowed.*segment-parts\.md"):
+        load_pipeline(tmp_path)
+
+
+@pytest.mark.parametrize(
+    ("segment", "batch", "drop_rate", "error"),
+    [
+        ("volley", {"volleys": 2}, 0.0, None),
+        ("volley", {"volleys": "all"}, OMITTED, "required.*max_drop_rate|max_drop_rate.*required"),
+        ("volley", {"parts": 1}, 0.1, "batch.*requires part mode"),
+        ("parts", {"parts": 1}, OMITTED, None),
+        ("parts", {"volleys": 2}, OMITTED, None),
+        ("parts", {"volleys": "all"}, OMITTED, None),
+        ("parts", {"parts": 1}, 0.0, "max_drop_rate.*not allowed"),
+        ("parts", {"parts": 1}, None, "max_drop_rate.*not allowed"),
+    ],
+)
+def test_batch_config_is_checked_against_the_resolved_combo(
+    tmp_path, segment, batch, drop_rate, error,
+):
+    steps = [VOLLEYS]
+    if segment == "parts":
+        steps.append(step("segment.parts"))
+    steps.append(coder(batch=batch, max_drop_rate=drop_rate))
+    pipe, combos = make(tmp_path, steps, [row(segment, "llm.code_batches", "none")])
+    if error:
+        with pytest.raises(ConfigError, match=error):
+            load_pipeline(pipe, combos)
+    else:
+        assert load_pipeline(pipe, combos).combo.combo.segment == segment
+
+
+@pytest.mark.parametrize("placement", ["after_coder", "parallel_sibling", "inside_repeat"])
+def test_part_coder_requires_parts_available_in_its_scope(tmp_path, placement):
+    parts = step("segment.parts")
+    coding = coder(max_drop_rate=OMITTED)
+    if placement == "after_coder":
+        tail = [coding, parts]
+    elif placement == "parallel_sibling":
+        tail = [{"parallel": [parts, coding]}]
+    else:
+        tail = [{"repeat": "n_runs", "steps": [parts]}, coding]
+    pipe, combos = make(
+        tmp_path, [VOLLEYS, *tail], [row("parts", "llm.code_batches", "none")],
+    )
+    with pytest.raises(ConfigError, match=r"segment\.parts.*before.*llm\.code_batches"):
+        load_pipeline(pipe, combos)
+
+
+def test_part_mode_rejects_fail_without_retry_at_load(tmp_path):
+    coding = coder(max_drop_rate=OMITTED)
+    coding["with"]["on_bad_output"] = "fail"
+    pipe, combos = make(
+        tmp_path, [VOLLEYS, step("segment.parts"), coding],
+        [row("parts", "llm.code_batches", "none")],
+    )
+    with pytest.raises(ConfigError, match=r"on_bad_output.*halve.*part mode"):
+        load_pipeline(pipe, combos)
+
+
+def test_oneshot_split_loads_with_fail_without_retry():
+    pipeline = load_pipeline(EVALUATIONS_DIR / "oneshot-split")
+    (coding,) = [c for c in calls_of(pipeline.entries) if c.step.name == "llm.code_batches"]
+    assert coding.with_["on_bad_output"] == "fail"

@@ -230,6 +230,27 @@ async def test_prompt_has_no_clinician_rating_or_comparison(transcript, result):
     assert req.temperature == 0.0 and req.unit == "tips"
 
 
+@pytest.mark.parametrize("rationale", ["", "Intended code: seek_collab (synthetic)."])
+async def test_prompt_uses_the_instance_quote_with_optional_rationale(transcript, result, rationale):
+    run_result = result.results[0]
+    uncoded, counted, *other_instances = run_result.instances
+    run_result = run_result.model_copy(update={
+        "instances": [uncoded, counted.model_copy(update={"rationale": rationale}), *other_instances]
+    })
+    _, sent = await run([good(3)], transcript, result.model_copy(update={"results": [run_result]}))
+
+    instances = user_json(sent[0])["onolys"]["instances"]
+    evidence = [i for i in instances if i["turn_id"] == "t2"]
+    expected = {
+        "turn_id": "t2",
+        "code": "seek_collab",
+        "quote": "Is it all right if we spend our time on that?",
+    }
+    if rationale:
+        expected["rationale"] = rationale
+    assert evidence == [expected]
+
+
 async def test_deadline_reaches_both_attempts(transcript, result):
     sent = []
 

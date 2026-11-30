@@ -112,7 +112,7 @@ def reflection_state(tmp_path, spec, codes):
     state.turns = role_turns(spec)
     state.volleys = build_volleys(state.turns, SegmentParams(3, 6, BREAK))
     state.instances = [
-        inst(i, code, turn=tid, start=start, end=end)
+        inst(i, code, turn=tid, start=start, end=end, counted=code is not None)
         for i, (tid, start, end, code) in enumerate(codes)
     ]
     return state
@@ -145,11 +145,11 @@ def test_reflection_answer_adds_a_counting_slot_and_recomputes_coverage(tmp_path
 @pytest.mark.parametrize("codes,expected", [
     ([("t0", 0, 4, "gi"), ("t2", 0, 4, "sr")], [["t0", "t2"]]),
     ([("t0", 0, 4, "sr"), ("t0", 5, 9, "gi"), ("t2", 0, 4, "sr")], [["t0", "t2"]]),
-    ([("t0", 5, 9, None), ("t0", 0, 4, "sr"), ("t2", 0, 4, "sr")], [["t0", "t2"]]),
+    ([("t0", 5, 9, None), ("t0", 0, 4, "sr"), ("t2", 0, 4, "sr")], [["t0"], ["t2"]]),
     ([("t0", 5, 9, "cr"), ("t0", 0, 4, "gi"), ("t2", 0, 4, "sr")], [["t0"], ["t2"]]),
     ([("t2", 0, 4, "sr")], [["t0", "t2"]]),
 ])
-def test_only_last_utterance_in_preceding_turn_can_split(tmp_path, codes, expected):
+def test_only_last_coded_utterance_in_preceding_turn_can_split(tmp_path, codes, expected):
     from onolys_engine.steps.segment import split_on_reflection
 
     state = reflection_state(tmp_path, [("A", "aaaa bbbb"), ("B", "yeah"), ("A", "cccc")], codes)

@@ -2,3 +2,4 @@
 # addon: a file in this folder, or `none`.
 - {segment: volley, coder: llm.code_batches, addon: none}
 - {segment: volley, coder: llm.oneshot, addon: none}
+- {segment: parts, coder: llm.code_batches, addon: segment-parts.md}

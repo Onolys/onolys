@@ -1,21 +1,25 @@
 """`llm.code_batches`: the model proposes utterances and codes, code verifies them.
 
-Volleys are sent in batches (`batch` per call). The first batch goes alone, so later batches (and
-later runs) can read the prompt cache it wrote. A truncated or invalid response (`LLMBadOutput`)
-halves the batch and retries each half once. Each quote is located inside its volley's turn
-text; unlocatable or overlapping utterances are dropped with a warning. Context-only quotes are
-dropped without affecting the retry rate. Dropping more than `max_drop_rate` of the remaining
-utterances retries the batch once, then the run fails: no silent partial counts. Rules and
-counting run afterwards (`rules.apply`, `score.count`).
+Volleys or parts are sent in batches. The first batch goes alone, so later batches and runs can
+read the prompt cache it wrote. A truncated or invalid response (`LLMBadOutput`) halves the batch
+and retries each half once. Part replies must cover the batch ids exactly.
 
-With `batch: all` every volley goes in one request. `on_bad_output: fail` disables
+In volley mode each quote is located inside its volley's turn text. Unlocatable or overlapping
+utterances are dropped with a warning. Context-only quotes do not affect the retry rate.
+Dropping more than `max_drop_rate` of the remaining utterances retries the batch once, then the
+run fails. Rules and counting run afterwards (`rules.apply`, `score.count`).
+
+With `batch: {volleys: all}` every volley goes in one request. `on_bad_output: fail` disables
 schema retries, drop retries and halving; MITI retains the retry behaviour above.
 Token limits, timeouts, sampling and model choice belong to the route; the step sends none.
 """
 
 import json
+from collections import Counter, defaultdict
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any
+from types import EllipsisType
+from typing import Any, Literal, cast
 
 from pydantic import BaseModel
 
@@ -39,7 +43,8 @@ from onolys_engine.runner import step
 from onolys_engine.scoring.coverage import coverage
 from onolys_engine.scoring.locate import locate
 from onolys_engine.scoring.result import Instance, ResultWarning
-from onolys_engine.state import RoleTurn, State, Volley
+from onolys_engine.state import Part, RoleTurn, State, Volley
+from onolys_engine.steps.part_prompt import render_part_turn
 from onolys_engine.steps.prepare import language_of
 from onolys_engine.steps.prompt import (
     codes_block,
@@ -51,11 +56,14 @@ from onolys_engine.steps.prompt import (
     render,
     with_addon,
 )
-from onolys_engine.steps.replies import make_code_response_model
+from onolys_engine.steps.replies import make_code_response_model, make_part_response_model
 from onolys_engine.text_limits import clip
 from onolys_engine.transcript_v1 import TranscriptTurn
 
 SYSTEM_MESSAGE = "Code the clinician volleys in the user message."
+PART_SYSTEM_MESSAGE = "Code the clinician parts in the user message."
+
+type _Batch = list[Volley] | list[Part]
 
 
 @dataclass(frozen=True)
@@ -64,19 +72,30 @@ class _Prompt:
 
     prefixes: list[str]
     response_model: type[BaseModel]
+    system_message: str
 
 
-def _prompt(state: State, prompt: str, fewshot: str) -> _Prompt:
+def _prompt_prefix(state: State, prompt: str, fewshot: str, *, schema: str) -> str:
+    ctx = state.ctx
+    data = ctx.protocol.data
+    part_examples = ctx.part_fewshot
+    framing = render(
+        read_prompt(ctx, prompt),
+        output_format=schema,
+        codes=codes_block(data),
+        fewshot_code=fewshot_block(data["fewshot"][fewshot]) if part_examples is None else "",
+        **instruction_variables(data, "coding"),
+    )
+    prefix = with_addon(ctx, framing)
+    return f"{prefix}\n\n{part_examples}" if part_examples else prefix
+
+
+def _prompt(state: State, prompt: str, fewshot: str, *, part_mode: bool) -> _Prompt:
     data = state.ctx.protocol.data
     codes = [i["id"] for i in items_of(data, "count")]
-    response_model = make_code_response_model(codes)
-    prefix = with_addon(state.ctx, render(
-        read_prompt(state.ctx, prompt),
-        output_format=output_format(response_model),
-        codes=codes_block(data),
-        fewshot_code=fewshot_block(data["fewshot"][fewshot]),
-        **instruction_variables(data, "coding"),
-    ))
+    make_response_model = make_part_response_model if part_mode else make_code_response_model
+    response_model = make_response_model(codes)
+    prefix = _prompt_prefix(state, prompt, fewshot, schema=output_format(response_model))
     language = language_of(state)
     header = [
         "## Session",
@@ -84,16 +103,33 @@ def _prompt(state: State, prompt: str, fewshot: str) -> _Prompt:
     ]
     if state.request.change_goal:
         header.append(f"Change goal: {state.request.change_goal}")
-    header.append("Quotes stay in the transcript's language; rationales are in English.")
-    return _Prompt([prefix, "\n".join(header)], response_model)
+    if not part_mode:
+        header.append("Quotes stay in the transcript's language; rationales are in English.")
+    system_message = PART_SYSTEM_MESSAGE if part_mode else SYSTEM_MESSAGE
+    return _Prompt([prefix, "\n".join(header)], response_model, system_message)
 
 
 def _render_batch(
-    turns: list[RoleTurn], batch: list[Volley], context_turns: int, *, whole_span: bool = False,
+    turns: list[RoleTurn], batch: _Batch, context_turns: int, *,
+    parts: list[Part] | None = None, whole_span: bool = False,
 ) -> dict:
     """Show recent read-only turns, then the selected batch in conversation order."""
-    owned = {t.id: v.id for v in batch for t in v.turns}
-    positions = [i for i, rt in enumerate(turns) if rt.turn.id in owned]
+    owned: dict[str, str] = {}
+    active_ids: set[str] = set()
+    active_turn_parts: dict[str, list[Part]] = defaultdict(list)
+    if batch and isinstance(batch[0], Part):
+        assert parts is not None
+        active = cast(list[Part], batch)
+        active_ids = {part.id for part in active}
+        active_turns = {part.turn_id for part in active}
+        for part in parts:
+            if part.turn_id in active_turns:
+                active_turn_parts[part.turn_id].append(part)
+    else:
+        owned = {t.id: v.id for v in cast(list[Volley], batch) for t in v.turns}
+    positions = [
+        i for i, rt in enumerate(turns) if rt.turn.id in owned or rt.turn.id in active_turn_parts
+    ]
     first, last = (0, len(turns) - 1) if whole_span else (positions[0], positions[-1])
 
     def text(rt: RoleTurn) -> dict[str, str]:
@@ -101,12 +137,15 @@ def _render_batch(
                 "speaker": "clinician" if rt.role == ROLE_SUBJECT else "client",
                 "text": rt.turn.text}
 
+    def batch_turn(rt: RoleTurn) -> dict:
+        turn_id = rt.turn.id
+        if turn_id in active_turn_parts:
+            return render_part_turn(active_turn_parts[turn_id], active_ids)
+        return {**text(rt), **({"volley_id": owned[turn_id]} if turn_id in owned else {})}
+
     return {
         "context": [text(rt) for rt in turns[max(0, first - context_turns):first]],
-        "turns": [
-            {**text(rt), **({"volley_id": owned[rt.turn.id]} if rt.turn.id in owned else {})}
-            for rt in turns[first:last + 1]
-        ],
+        "turns": [batch_turn(rt) for rt in turns[first:last + 1]],
     }
 
 
@@ -117,6 +156,15 @@ class _Attempt:
     warnings: list[ResultWarning]
     total: int
     dropped: int
+
+
+@dataclass
+class _PartAttempt:
+    parts: list[Part]
+    codes: list[str | None]
+
+
+type _BatchAttempt = _Attempt | _PartAttempt
 
 
 def _locate_volley(
@@ -211,26 +259,56 @@ def decode_codes(response: Any, batch: list[Volley], context_texts: list[str]) -
     return _Attempt(by_volley, warnings, total, dropped)
 
 
+def decode_part_codes(response: Any, batch: list[Part]) -> list[str | None]:
+    """Check exact part coverage and return the codes in the order sent."""
+    expected = Counter(part.id for part in batch)
+    returned = Counter(item.id for item in response.parts)
+    if returned != expected:
+        missing = sorted(expected - returned)
+        unknown = len(returned.keys() - expected.keys())
+        duplicate = sum(n > 1 for n in returned.values())
+        raise LLMBadOutput(
+            f"incomplete part coverage: missing={missing} unknown={unknown} duplicate={duplicate}"
+        )
+    by_id = {item.id: item.code for item in response.parts}
+    return [by_id[part.id] for part in batch]
+
+
+def instance_from_part(part: Part, code: str | None) -> Instance:
+    """Build evidence from a part's exact transcript span before assigning instance ids."""
+    return Instance(
+        id="",
+        volley_id=part.volley_id,
+        turn_id=part.turn_id,
+        start=part.start,
+        end=part.end,
+        quote=part.text,
+        code=code,
+        counted=code is not None,
+        uncounted_reason=UNCODED if code is None else None,
+        rationale="",
+    )
+
+
 class _Pass:
     def __init__(
-        self, client: LLMClient, prompt: _Prompt, model: str, max_drop_rate: float,
+        self, client: LLMClient, prompt: _Prompt, model: str, max_drop_rate: float | None,
         metrics: MetricsCollector | None, deadline: float | None,
         turns: list[RoleTurn], context_turns: int, on_bad_output: str,
+        *, parts: list[Part] | None = None,
     ) -> None:
         self.turns, self.context_turns = turns, context_turns
+        self.parts = parts
         self.fail_on_bad_output = on_bad_output == "fail"
         self.client, self.prompt, self.model = client, prompt, model
         self.max_drop_rate, self.metrics, self.deadline = max_drop_rate, metrics, deadline
 
-    async def _attempt(self, batch: list[Volley]) -> _Attempt:
-        payload = _render_batch(self.turns, batch, self.context_turns)
-        context_texts = [t["text"] for t in payload["context"]] + [
-            t["text"] for t in payload["turns"] if "volley_id" not in t
-        ]
+    async def _attempt(self, batch: _Batch) -> _BatchAttempt:
+        payload = _render_batch(self.turns, batch, self.context_turns, parts=self.parts)
         res = await send_cached(
             self.client,
             self.prompt.prefixes,
-            [Message("system", SYSTEM_MESSAGE),
+            [Message("system", self.prompt.system_message),
              Message("user", json.dumps(payload, ensure_ascii=False))],
             self.prompt.response_model,
             model=self.model,
@@ -239,34 +317,44 @@ class _Pass:
             unit=f"{batch[0].id}-{batch[-1].id}",
             retry_bad_output=not self.fail_on_bad_output,
         )
-        return decode_codes(res.parsed, batch, context_texts)
+        if isinstance(batch[0], Part):
+            parts = cast(list[Part], batch)
+            return _PartAttempt(parts, decode_part_codes(res.parsed, parts))
 
-    async def _checked(self, batch: list[Volley]) -> _Attempt:
+        context_texts = [t["text"] for t in payload["context"]] + [
+            t["text"] for t in payload["turns"] if "volley_id" not in t
+        ]
+        return decode_codes(res.parsed, cast(list[Volley], batch), context_texts)
+
+    async def _checked(self, batch: _Batch) -> _BatchAttempt:
         """One call; over the drop rate -> one more call of the same batch; still over -> fail."""
+        rate = self.max_drop_rate
         for _ in range(BAD_OUTPUT_RETRIES + 1):
             a = await self._attempt(batch)
-            if a.total == 0 or a.dropped / a.total <= self.max_drop_rate:
+            if (isinstance(a, _PartAttempt) or rate is None
+                    or a.total == 0 or a.dropped / a.total <= rate):
                 return a
         raise StepFailed(
             f"batch {batch[0].id}-{batch[-1].id}: {a.dropped} of {a.total} utterances dropped "
             "after one retry"
         )
 
-    async def batch(self, batch: list[Volley]) -> list[_Attempt]:
+    async def batch(self, batch: _Batch) -> list[_BatchAttempt]:
         if self.fail_on_bad_output:
             attempt = await self._attempt(batch)
-            if attempt.total and attempt.dropped / attempt.total > self.max_drop_rate:
+            if (isinstance(attempt, _Attempt) and self.max_drop_rate is not None
+                    and attempt.total and attempt.dropped / attempt.total > self.max_drop_rate):
                 raise LLMBadOutput("too many utterance quotes could not be located")
             return [attempt]
         try:
             return [await self._checked(batch)]
         except LLMBadOutput:
-            if len(batch) == 1:  # nothing to halve: retry the single volley once
+            if len(batch) == 1:  # nothing to halve: retry the single unit once
                 return [await self._once(batch)]
             mid = len(batch) // 2
             return [await self._once(batch[:mid]), await self._once(batch[mid:])]
 
-    async def _once(self, part: list[Volley]) -> _Attempt:
+    async def _once(self, part: _Batch) -> _BatchAttempt:
         try:
             return await self._checked(part)
         except LLMBadOutput as exc:
@@ -275,30 +363,97 @@ class _Pass:
             ) from exc
 
 
-@step("llm.code_batches", reads={"turns", "volleys", "request"}, writes={"instances", "coverage"})
-async def code_batches(
-    state: State, prompt: str, fewshot: str, batch: int | str, max_drop_rate: float,
-    context_turns: int, on_bad_output: str = "halve", addon: str = NO_ADDON,
-) -> State:
-    """Code every volley for one run. Raises `StepFailed` when the run cannot be trusted. The
-    first batch's return marks the cache warm (`ctx.mark_warm`), so other runs can start."""
-    if on_bad_output not in {"halve", "fail"}:
-        raise ConfigError("llm.code_batches on_bad_output must be halve or fail")
-    if batch != "all" and (not isinstance(batch, int) or batch < 1):
-        raise ConfigError("llm.code_batches batch must be a positive integer or all")
-    ctx = state.ctx
-    runner = _Pass(
-        ctx.llm, _prompt(state, prompt, fewshot), ctx.model, max_drop_rate, ctx.metrics,
-        ctx.deadline, state.turns, context_turns, on_bad_output,
+def _parse_batch(batch: object) -> tuple[Literal["volleys", "parts"], int | Literal["all"]]:
+    """Read the unit and limit from a one-key batch setting."""
+    if isinstance(batch, Mapping) and len(batch) == 1:
+        unit, limit = next(iter(batch.items()))
+        if unit == "volleys" and limit == "all":
+            return "volleys", "all"
+        if type(limit) is int and limit > 0:
+            if unit == "volleys":
+                return "volleys", limit
+            if unit == "parts":
+                return "parts", limit
+    raise ConfigError(
+        "llm.code_batches batch must be {volleys: N}, {volleys: all}, or {parts: N}, "
+        "where N is a positive integer"
     )
-    size = max(1, len(state.volleys)) if batch == "all" else batch
-    batches = [state.volleys[i : i + size] for i in range(0, len(state.volleys), size)]
+
+
+def _batch_settings(
+    batch: object, *, part_mode: bool, max_drop_rate: object = ...,
+    on_bad_output: object = "halve",
+) -> tuple[Literal["volleys", "parts"], int | Literal["all"], float | None]:
+    unit, limit = _parse_batch(batch)
+    if part_mode:
+        if on_bad_output != "halve":
+            raise ConfigError("llm.code_batches on_bad_output must be halve in part mode")
+        if max_drop_rate is not ...:
+            raise ConfigError("llm.code_batches max_drop_rate is not allowed in part mode")
+        return unit, limit, None
+    if on_bad_output not in ("halve", "fail"):
+        raise ConfigError("llm.code_batches on_bad_output must be halve or fail")
+    if unit == "parts":
+        raise ConfigError("llm.code_batches batch {parts: N} requires part mode")
+    if max_drop_rate is ...:
+        raise ConfigError("llm.code_batches max_drop_rate is required in volley mode")
+    if not isinstance(max_drop_rate, (int, float)):
+        raise ConfigError("llm.code_batches max_drop_rate must be a number")
+    return unit, limit, max_drop_rate
+
+
+def _chunks[T](items: list[T], limit: int | Literal["all"]) -> list[list[T]]:
+    if limit == "all":
+        return [items] if items else []
+    return [items[i : i + limit] for i in range(0, len(items), limit)]
+
+
+def _build_batches(
+    state: State, unit: Literal["volleys", "parts"], limit: int | Literal["all"],
+    *, part_mode: bool,
+) -> list[_Batch]:
+    if unit == "parts":
+        return list(_chunks(state.parts, limit))
+
+    volley_batches = _chunks(state.volleys, limit)
+    if not part_mode:
+        return list(volley_batches)
+
+    parts_by_volley: dict[str, list[Part]] = defaultdict(list)
+    for part in state.parts:
+        parts_by_volley[part.volley_id].append(part)
+    part_batches = [
+        [part for volley in batch for part in parts_by_volley[volley.id]]
+        for batch in volley_batches
+    ]
+    return [batch for batch in part_batches if batch]
+
+
+@step("llm.code_batches", reads={"turns", "volleys", "parts", "request"},
+      writes={"instances", "coverage"})
+async def code_batches(
+    state: State, prompt: str, fewshot: str, batch: Mapping[str, object],
+    context_turns: int, max_drop_rate: float | EllipsisType = ...,
+    on_bad_output: str = "halve", addon: str = NO_ADDON,
+) -> State:
+    """Code one run and mark the cache warm when its first batch returns."""
+    ctx = state.ctx
+    part_mode = ctx.combo is not None and ctx.combo.segment == "parts"
+    unit, limit, drop_rate = _batch_settings(
+        batch, part_mode=part_mode, max_drop_rate=max_drop_rate, on_bad_output=on_bad_output,
+    )
+    runner = _Pass(
+        ctx.llm, _prompt(state, prompt, fewshot, part_mode=part_mode),
+        ctx.model, drop_rate, ctx.metrics, ctx.deadline, state.turns, context_turns, on_bad_output,
+        parts=state.parts if part_mode else None,
+    )
+    batches = _build_batches(state, unit, limit, part_mode=part_mode)
     if not batches:
         ctx.mark_warm()
-        state.coverage = coverage([], [])
+        state.coverage = coverage(state.volleys, [])
         return state
 
-    async def warm_call() -> list[_Attempt]:
+    async def warm_call() -> list[_BatchAttempt]:
         out = await runner.batch(batches[0])
         ctx.mark_warm()
         return out
@@ -307,16 +462,20 @@ async def code_batches(
         warm_call, [(lambda b=b: runner.batch(b)) for b in batches[1:]]
     )
     attempts = [a for group in [first, *rest] for a in group]
-
     return apply_codes(state, attempts)
 
 
-def apply_codes(state: State, attempts: list[_Attempt]) -> State:
+def apply_codes(state: State, attempts: Sequence[_BatchAttempt]) -> State:
     """Store verified instances and their coverage in transcript order."""
-    by_volley: dict[str, list[Instance]] = {}
-    for a in attempts:
-        by_volley.update(a.by_volley)
-        state.warnings.extend(a.warnings)
+    by_volley: dict[str, list[Instance]] = defaultdict(list)
+    for attempt in attempts:
+        if isinstance(attempt, _PartAttempt):
+            for part, code in zip(attempt.parts, attempt.codes, strict=True):
+                by_volley[part.volley_id].append(instance_from_part(part, code))
+        else:
+            for volley_id, batch_instances in attempt.by_volley.items():
+                by_volley[volley_id].extend(batch_instances)
+            state.warnings.extend(attempt.warnings)
     instances: list[Instance] = []
     for v in state.volleys:
         for inst in by_volley.get(v.id, []):
