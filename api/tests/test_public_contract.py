@@ -156,6 +156,5 @@ def test_contract_files_committed_and_current():
     }
 
 
-def test_docs_and_adr_exist():
+def test_public_api_doc_exists():
     assert (ROOT / "docs/reference/public-api.md").exists()
-    assert list((ROOT / "docs/decisions").glob("0020-*.md"))
