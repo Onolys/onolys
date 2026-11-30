@@ -23,7 +23,7 @@ Source of truth: [PRD.md](PRD.md). Branch off onolys main after 01 and 00 land. 
 | 13 | Identity config: `CUSTOM_SMTP` sender, staging first | none | done |
 | 14 | Prod Resend activation: apply, sender, `callbackUri`, inbox smoke | 12, 13 | done |
 | 15 | Admin site retirement | 12 | done |
-| 16 | Claude docs rename/delete | none | blocked |
+| 16 | Claude docs rename/delete | none | skipped (owner decision) |
 
 ## Task 1 — Rewrite `architecture.md`, fold ADRs, delete `docs/decisions/`
 What it is / what it means: R1. Architecture doc must match the real layout so coding rule 13 (one architecture doc instead of ADRs) is true.
@@ -109,11 +109,11 @@ What it is / what it means: R12. Housekeeping the agent tries itself.
 What changes at a high level: With the Claude Docs tools rename "Onolys code structure: rules draft" to "Onolys revamp: rules and changes" and delete "Onolys MITI engine: redesign notes". If refused, record OA8.
 Done when: both docs verified by a read or search (renamed, deleted), or the refusal is recorded against OA8 (AC12).
 
-Evidence (2026-11-30): The authenticated Claude Docs connector denied reads of both artifact IDs. Rename and deletion remain blocked on workspace access. See [OA8](../owner-actions.md).
+Closure (2026-11-30): The owner skipped this task. See [OA8](../owner-actions.md).
 
 ## Owner-only steps (not tasks)
 - OA1: Resend account and `onolys.com` domain verification (DNS records only if the agent cannot edit DNS); needed by Task 14.
 - OA2: paste the sending-only Resend key into `resend-api-key-prod`; needed by Tasks 13-14 (staging key reuse only if the owner says so).
 - OA4: Owner approval for the SP06a production run used in Task 11 verification is complete.
 - OA7 and OA9: Firebase callback and inbox verification are deferred.
-- OA6 is the DNS fallback for Task 15. OA8 tracks the remaining Claude workspace access for Task 16.
+- OA6 is the DNS fallback for Task 15.
