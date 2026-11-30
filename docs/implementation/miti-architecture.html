@@ -27,7 +27,7 @@ code{font-family:var(--mono);font-size:13px;background:var(--accent-soft);paddin
 </head>
 <body><div class="wrap">
 <h1>MITI engine: how a session is coded</h1>
-<p class="sub">Current as of engine-v6 (#97). Covers the <code>miti</code> evaluation in <code>engine/</code>. Update this page with every change to its pipeline, prompts, protocol text or model-calling steps (the <code>miti-prompt-iteration</code> skill).</p>
+<p class="sub">Current as of engine-v7 (#101). Covers the <code>miti</code> evaluation in <code>engine/</code>. Update this page with every change to its pipeline, prompts, protocol text or model-calling steps (the <code>miti-prompt-iteration</code> skill).</p>
 <nav><a href="#map">Pipeline map</a><a href="#steps">Steps</a><a href="#files">Prompts and protocol</a><a href="#context">What the model sees</a><a href="#judge">Reflection judge</a><a href="#sources">Rule sources</a><a href="#limits">Known limits</a><a href="#others">Other evaluations</a></nav>
 
 <h2 id="map">Pipeline map (<code>evaluations/miti/pipeline.yaml</code>)</h2>
@@ -76,6 +76,7 @@ code{font-family:var(--mono);font-size:13px;background:var(--accent-soft);paddin
 <h2 id="files">Prompts and protocol text (one source each)</h2>
 <table><thead><tr><th style="width:36%">File (under <code>engine/src/onolys_engine/</code>)</th><th>Used by</th></tr></thead><tbody>
 <tr><td><code>protocols/miti-4.2.1/definitions/*.md</code></td><td>Every prompt that shows code or global definitions (the judge shows sr and cr only).</td></tr>
+<tr><td><code>protocols/miti-4.2.1/protocol.yaml</code> (<code>levels</code>)</td><td>Global rating anchors (1&ndash;5), rendered into the global definitions (engine-v7).</td></tr>
 <tr><td><code>protocols/miti-4.2.1/instructions/coding_rules.md</code></td><td>Code pass and one-shot coding.</td></tr>
 <tr><td><code>protocols/miti-4.2.1/instructions/reflection_rules.md</code> <span class="chip new">v6</span></td><td>Reflection judge: the manual's four CR markers (p. 21), sr default (p. 22), the manual's SR/CR examples (pp. 21–22).</td></tr>
 <tr><td><code>protocols/miti-4.2.1/instructions/globals_rules.md</code>, <code>tips_rules.md</code>, <code>disclaimer.md</code></td><td>Globals, tips, all prompts.</td></tr>
@@ -125,6 +126,7 @@ code{font-family:var(--mono);font-size:13px;background:var(--accent-soft);paddin
 <h2 id="others">Other evaluations</h2>
 <table><tbody>
 <tr><td style="width:24%"><code>miti-parts</code></td><td>Same as <code>miti</code> but codes pre-split sentence parts (<code>segment.parts</code>). No reflection judge yet (not measured there).</td></tr>
+<tr><td><code>miti-jev</code></td><td>A classifier model instead of the chat code pass: <code>code.jev</code> classifies each sentence part with 4 turns of context before and 2 after, and <code>jev.rate_globals</code> rates the four globals; one run, 20-minute cap, no tips, no reflection judge (engine-v7).</td></tr>
 <tr><td><code>oneshot-single</code>, <code>oneshot-split</code></td><td>Whole-span coding in one or two calls; share <code>coding_rules.md</code> and the definitions; no reflection judge.</td></tr>
 </tbody></table>
 </div></body></html>
