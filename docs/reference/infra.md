@@ -58,7 +58,7 @@ Set by Terraform (`infra/modules/environment/services.tf`). Base service values 
 | `ENV` | yes | yes | `staging` / `prod` |
 | `GCP_PROJECT`, `AUTH_PROJECT` | yes | yes | `onolys` |
 | `REGION` | yes | yes | `us-central1` |
-| `FIRESTORE_DATABASE` | yes | yes | `staging` / `(default)` |
+| `FIRESTORE_DATABASE` | yes | yes | `(default)` |
 | `AUDIO_BUCKET` | yes | yes | `onolys-audio-{env}` |
 | `TASKS_QUEUE` | yes | yes | `steps-{env}` |
 | `TASKS_SA` | yes | yes | `tasks-invoker-{env}@onolys.iam.gserviceaccount.com` |

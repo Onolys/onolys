@@ -16,7 +16,7 @@ Provider keys are the standard variables LiteLLM reads, for example `GEMINI_API_
 | `AUTH_MODE` | `fake` locally, else `idp` | `fake` (`Bearer test:<uid>`, only `local`/`test`) or `idp` (Identity Platform). |
 | `ADAPTERS` | `stub` locally, else `real` | `stub` or `real` STT and LLM adapters. |
 | `GCP_PROJECT`, `REGION`, `AUTH_PROJECT` | empty | Project, region, and the project whose ID tokens are accepted. |
-| `FIRESTORE_DATABASE` | `(default)` | Database name (`staging` in staging). |
+| `FIRESTORE_DATABASE` | `(default)` | Database name. |
 | `AUDIO_BUCKET` | empty | Cloud Storage bucket for audio. |
 | `CORS_ORIGINS` | empty | Comma-separated exact origins. |
 | `TASKS_QUEUE`, `TASKS_SA`, `WORKER_URL` | empty | Cloud Tasks queue, its service account, and the worker URL. |
