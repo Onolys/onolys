@@ -6,7 +6,7 @@ requires-python = ">=3.12,<3.13"
 dependencies = [
   "pydantic>=2.7",
   "pyyaml>=6",
-  "litellm>=1.50",
+  "litellm>=1.111.0",
   "tenacity>=9",  # LiteLLM's undeclared runtime dep for num_retries; not used by our code
   "jsonschema>=4.22",
   "rapidfuzz>=3.14.6",

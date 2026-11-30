@@ -8,7 +8,7 @@ Source of truth: [PRD.md](PRD.md). Two repos, in order: onolys engine first (Tas
 
 | # | Task | Depends on | Status |
 |---|---|---|---|
-| 1 | Engine: LiteLLM constraint loosened, relock | 05b, 05c merged | todo |
+| 1 | Engine: LiteLLM constraint loosened, relock | 05b, 05c merged | done |
 | 2 | Engine: model `kind`, `max_concurrency`, `typesafe` entry | 1 | todo |
 | 3 | Engine: `decide` seam, `LiteLLMClient.decide`, `FixtureClient.decide` | 2 | todo |
 | 4 | Engine: protocol `levels` as single source | none | todo |

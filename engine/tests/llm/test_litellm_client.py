@@ -24,6 +24,12 @@ from onolys_engine.llm import (
 pytestmark = pytest.mark.unit
 
 
+def test_litellm_provides_async_decisions():
+    from litellm import adecisions
+
+    assert callable(adecisions)
+
+
 class Out(BaseModel):
     answer: str
 
