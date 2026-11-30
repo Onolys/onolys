@@ -10,7 +10,7 @@ Onolys codes a session against MITI 4.2.1 and returns a report with tips. It has
 web/ --/v1--> api/ (api | worker | combined) --> engine/ (onolys_engine)
                 |   `-- voice service (SERVICE_MODE=voice) --> Gemini Live
                 `-- Firestore, Cloud Storage, Cloud Tasks, speech-to-text
-infra/ (Terraform: GCP project, staging + prod)
+infra/ (Terraform: one root, staging + prod projects)
 ```
 
 ## Layout
@@ -80,12 +80,12 @@ Why the design is the way it is. Each section is one former ADR.
 
 - Firebase Hosting serves `web/dist`; `/v1/**` is rewritten to Cloud Run before the `**` fallback, so the API needs no CORS. `web/firebase.json` has one hosting entry per target.
 - A strict CSP allows only the known hosts (API, Auth, Firestore, Cloud Storage, Google sign-in); no inline styles or scripts.
-- No analytics, and no `localStorage`, `sessionStorage`, IndexedDB or cookies for session data. Vitest tests under `web/src/hosting/` assert the rewrite order, CSP and headers.
+- No analytics, and no `localStorage`, `sessionStorage`, IndexedDB or cookies for session data. Vitest tests (CSP helper in `web/tests/helpers/csp.ts`) assert the rewrite order, CSP and headers.
 - The mock service worker is for `dev:mock` only and is kept out of `dist/`.
 
-### Infrastructure: one GCP project, Terraform, two environments (was ADR 0022)
+### Infrastructure: one GCP project per environment, Terraform (was ADR 0022)
 
-- Terraform with state in GCS, run locally with ADC. One project, two environments: Firestore named DB `staging` plus `(default)` for prod, with per-environment buckets, queues, service accounts and secrets.
+- Terraform with state in GCS, run locally with ADC. Two environments, each in its own GCP project (prod `onolys`, staging `onolys-staging`) with its own `(default)` Firestore database, bucket, queue, service accounts and secrets. One Terraform root (`infra/`) with `prod/` and `staging/` environment directories, run via `infra/tf.sh <env>`.
 - Region `us-central1`, except speech-to-text in the `us` multi-region (Chirp 3). No data-residency claim is made.
 - Same-origin API through Hosting rewrites. Deploys use Workload Identity Federation, one deployer service account per environment; prod trusts only the `production` GitHub environment.
 - Prod promotion reuses the image digest that ran in staging after manual approval; rollback dispatches `deploy-prod` with an earlier version.

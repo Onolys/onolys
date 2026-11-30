@@ -56,8 +56,10 @@ Canonical outputs replace the former production-specific names:
 | `web_env` | `web_env_prod` | `PROD_VITE_*` / `STAGING_ISOLATED_VITE_*` |
 | `voice_url` | `voice_url_prod` | Browser voice URL; convert `https://` to `wss://` |
 
-`deployer_staging_email` remains a production-only output for the legacy resolver;
-it is distinct from staging's own `deployer_email`.
+The deploy-prod resolve step uses the staging-only outputs `release_resolver_wif_provider`
+and `release_resolver_email` (GitHub vars `STAGING_RESOLVER_WIF_PROVIDER` and
+`STAGING_RESOLVER_SA`). `deployer_staging_email` (`DEPLOYER_STAGING_SA`) is unused and
+is deleted after resolver verification.
 
 ## Offline checks
 

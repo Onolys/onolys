@@ -15,7 +15,7 @@ Numbers only. Staging env, project `onolys` (legacy shared project; staging now 
 | Check | Result |
 |---|---|
 | LLM route smoke | PASS 6/6 routes; 1.1-1.2 s per route (8.5 s cold first call); 54 in / 9 out tokens |
-| MITI coding check (`onolys_miti.check`, MITI 4.2.1) | PASS; count_mae 0.30 (<=1.5), globals_within_1 1.00, bad_output_rate 0.00, p95 latency 20.3 s (<=90), 21,513 tokens/run (<=120,000); 3 runs, 46 s wall |
+| MITI coding check (`engine/tools/live_check.py`, MITI 4.2.1) | PASS; count_mae 0.30 (<=1.5), globals_within_1 1.00, bad_output_rate 0.00, p95 latency 20.3 s (<=90), 21,513 tokens/run (<=120,000); 3 runs, 46 s wall |
 | Tips check | PASS; tips 5 valid (83% quote-valid of 6); 24 LLM calls, est. cost $0.96 |
 | STT check (real owner sample, 6.7 min, 2 speakers, re-run) | PASS; audio covers 6.7 min (min now 5, owner decision 2026-11-20), 77 turns, 2 speakers, language `en`, offsets monotonic (first run failed on `end_ms=0`, fixed in 21649aa). Wall 176 s for 6.7 min of audio (0.44 s per audio second; the first run took 89 s, so Chirp latency varies about 2x). Input was `audio/canonical.flac` of the staging run below, via `gs://` URI |
 
