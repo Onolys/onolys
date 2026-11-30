@@ -272,3 +272,76 @@ def test_staging_check_remedy_targets_same_project_and_callback(monkeypatch, cap
         ic.main(["--project", "onolys-staging", "--callback-uri", callback, "--check"])
     assert exc.value.code == 1
     assert f"--project onolys-staging --callback-uri {callback}" in capsys.readouterr().err
+
+
+SECRET = "re_TESTSECRETVALUE123"
+SMTP_LIVE = {
+    "notification": {
+        "sendEmail": {
+            "method": "CUSTOM_SMTP",
+            "callbackUri": CB,
+            "smtp": {"senderEmail": "no-reply@onolys.com", "host": "smtp.resend.com", "port": 465, "username": "resend"},
+        }
+    }
+}
+
+
+def test_smtp_body_shape():
+    assert ic.smtp_body("pw") == {
+        "notification": {
+            "sendEmail": {
+                "method": "CUSTOM_SMTP",
+                "smtp": {
+                    "senderEmail": "no-reply@onolys.com",
+                    "host": "smtp.resend.com",
+                    "port": 465,
+                    "username": "resend",
+                    "password": "pw",
+                    "securityMode": "SSL",
+                },
+            }
+        }
+    }
+
+
+def test_ensure_smtp_patches_when_default_and_never_prints_secret(capsys):
+    c = Fake({"notification": {"sendEmail": {"method": "DEFAULT"}}})
+    ic.ensure_smtp(c, lambda: SECRET)
+    mask, body = c.patches[0]
+    assert mask == "notification.sendEmail.method,notification.sendEmail.smtp"
+    assert body["notification"]["sendEmail"]["smtp"]["password"] == SECRET
+    out = capsys.readouterr()
+    assert SECRET not in out.out + out.err
+
+
+def test_ensure_smtp_idempotent_and_skips_secret_read():
+    c = Fake(SMTP_LIVE)
+
+    def boom():
+        raise AssertionError("secret must not be read when in sync")
+
+    ic.ensure_smtp(c, boom)
+    assert c.patches == []
+
+
+def test_ensure_with_smtp_runs_sender_before_callback(capsys):
+    c = Fake({})
+    ic.ensure(c, read_secret=lambda: SECRET)
+    masks = [m for m, _ in c.patches]
+    assert masks.index("notification.sendEmail.method,notification.sendEmail.smtp") < masks.index(ic.CALLBACK_MASK)
+    out = capsys.readouterr()
+    assert SECRET not in out.out + out.err
+
+
+def test_dry_run_redacts_password(capsys):
+    c = ic.DryRun(Fake({}))
+    c.patch(ic.SMTP_MASK, ic.smtp_body(SECRET))
+    out = capsys.readouterr().out
+    assert SECRET not in out and "***" in out
+
+
+def test_check_reports_sender_state(capsys):
+    assert ic.check(Fake(SMTP_LIVE)) == 0
+    assert "sender: CUSTOM_SMTP (smtp.resend.com:465, no-reply@onolys.com)" in capsys.readouterr().out
+    assert ic.check(Fake({})) == 1
+    assert "sender: DEFAULT (no smtp config)" in capsys.readouterr().out
