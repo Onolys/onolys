@@ -4,10 +4,11 @@ import os
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Literal
 
 import yaml
 
-from onolys_engine.constants import CACHING_MODES, EFFORTS, MODELS_ENV, ROUTES_ENV
+from onolys_engine.constants import CACHING_MODES, EFFORTS, MODEL_KINDS, MODELS_ENV, ROUTES_ENV
 from onolys_engine.errors import ConfigError
 
 
@@ -23,12 +24,14 @@ class Model:
     id: str
     label: str
     provider: str
+    kind: Literal[*MODEL_KINDS]
     api_key_env: str
     caching_mode: str
     supports_temperature: bool
     context_tokens: int
     max_output_tokens: int
     tiers: dict[str, Tier]
+    max_concurrency: int | None = None
 
 
 def _mapping(value: object, name: str) -> dict:
@@ -82,6 +85,14 @@ def load_models(path: Path | str | None = None) -> dict[str, Model]:
     for model_id, raw in entries.items():
         model_id = _text(model_id, "model id")
         entry = _mapping(raw, f"model {model_id!r}")
+        kind = entry.get("kind")
+        if kind not in MODEL_KINDS:
+            raise ConfigError(f"model {model_id!r}: kind must be one of {MODEL_KINDS}")
+        max_concurrency = (
+            _positive_int(entry["max_concurrency"], f"{model_id}.max_concurrency")
+            if "max_concurrency" in entry
+            else None
+        )
         tiers = {}
         for tier_id, raw_tier in _mapping(entry.get("tiers"), f"{model_id}.tiers").items():
             tier_id = _text(tier_id, "tier id")
@@ -112,6 +123,7 @@ def load_models(path: Path | str | None = None) -> dict[str, Model]:
             id=model_id,
             label=_text(entry.get("label"), f"{model_id}.label"),
             provider=_text(entry.get("provider"), f"{model_id}.provider"),
+            kind=kind,
             api_key_env=_text(entry.get("api_key_env"), f"{model_id}.api_key_env"),
             caching_mode=caching,
             supports_temperature=temperature,
@@ -120,6 +132,7 @@ def load_models(path: Path | str | None = None) -> dict[str, Model]:
                 entry.get("max_output_tokens"), f"{model_id}.max_output_tokens"
             ),
             tiers=tiers,
+            max_concurrency=max_concurrency,
         )
     return models
 

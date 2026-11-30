@@ -26,6 +26,7 @@ USAGE_COUNTERS = ("input_tokens", "output_tokens", "cache_read_tokens", "cache_w
 # Route settings: how the model is asked for JSON, and how prompts are cached.
 STRUCTURED_OUTPUT_MODES = ("json_object", "json_schema")
 CACHING_MODES = ("none", "provider_implicit", "anthropic_ephemeral")
+MODEL_KINDS = ("chat", "classifier")
 
 # Output validation bounds and the feedback sent with a failed answer.
 MAX_ISSUES = 20

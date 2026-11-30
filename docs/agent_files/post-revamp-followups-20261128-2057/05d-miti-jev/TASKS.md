@@ -9,7 +9,7 @@ Source of truth: [PRD.md](PRD.md). Two repos, in order: onolys engine first (Tas
 | # | Task | Depends on | Status |
 |---|---|---|---|
 | 1 | Engine: LiteLLM constraint loosened, relock | 05b, 05c merged | done |
-| 2 | Engine: model `kind`, `max_concurrency`, `typesafe` entry | 1 | todo |
+| 2 | Engine: model `kind`, `max_concurrency`, `typesafe` entry | 1 | done |
 | 3 | Engine: `decide` seam, `LiteLLMClient.decide`, `FixtureClient.decide` | 2 | todo |
 | 4 | Engine: protocol `levels` as single source | none | todo |
 | 5 | Engine: combos `model_kind` column, `check_kind`, load rules | 2 | todo |
@@ -33,8 +33,8 @@ Done when: `uv lock --check` clean; the engine LLM tests pass on the new lock; `
 
 ## Task 2 — Engine: model `kind`, `max_concurrency`, `typesafe` entry
 Repo: onolys engine. What it is / what it means: R2, Decisions 6, 7. Models carry a kind so chat stages never meet Jev; concurrency is one per-model gate.
-What changes at a high level: `Model.kind` (`chat|classifier`) required, loader error otherwise; optional `max_concurrency`; `route_for_combo` applies it and adds no `reasoning_effort` for a classifier; `_llm_override` rejects a classifier; `/options` returns `kind`. Add the `typesafe` entry (`jev-1.14.0`, efforts `[none]`, concurrency 25, no caching, no temperature) to `infra/models.yaml` (the eval copy is Task 12).
-Done when: tests prove missing/invalid `kind` is rejected, `typesafe` loads, the classifier route has `max_concurrency` 25 and no `reasoning_effort`, `LLM_PROVIDER=typesafe` is rejected, `/options` shows `kind`; existing chat routes are unchanged.
+What changes at a high level: `Model.kind` (`chat|classifier`) required, loader error otherwise; optional `max_concurrency`; `route_for_combo` applies it and omits `reasoning_effort` for a classifier; `_llm_override` rejects a classifier. Add the `typesafe` entry (`jev-1.14.0`, efforts `[none]`, concurrency 25, no caching, no temperature) to `infra/models.yaml`. Eval Task 12 updates its copy and Eval Task 13 exposes `kind` in `/options`.
+Done when: tests prove missing/invalid `kind` is rejected, `typesafe` loads, the classifier route has `max_concurrency` 25 and omits `reasoning_effort`, and `LLM_PROVIDER=typesafe` is rejected. Existing chat routes preserve their behavior.
 
 ## Task 3 — Engine: `decide` seam, `LiteLLMClient.decide`, `FixtureClient.decide`
 Repo: onolys engine. What it is / what it means: R3, R9, Decision 1, O1 (resolved). A thin classifier call beside `send`, over LiteLLM's own `adecisions`; no HTTP client.
