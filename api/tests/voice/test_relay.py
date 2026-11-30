@@ -270,9 +270,13 @@ async def test_client_end_records_duration_and_settles(tmp_path, *, db_factory):
 # ---- reconnect ----
 
 
-async def _drop_and_return(env, base, gap_s, first_s=100):
+async def _drop_and_return(env, base, gap_s, first_s=100, *, handle=None):
     c = await connect(base)
     await ready(c)
+    for _ in range(250):  # let the upstream's handle checkpoint land before the clock moves
+        if handle is None or env.doc().resumption_handle == handle:
+            break
+        await asyncio.sleep(0.02)
     await env.clock.advance(first_s)
     await c.ws.close()
     for _ in range(100):
@@ -294,7 +298,7 @@ async def test_reconnect_within_window_resumes_with_elapsed_and_handle(tmp_path,
     env = Env(tmp_path, voice=voice, db_factory=db_factory)
     env.interview()
     async with serve(env.app) as base:
-        c2 = await _drop_and_return(env, base, gap_s=59)
+        c2 = await _drop_and_return(env, base, gap_s=59, handle="h-1")
         r = await ready(c2)
         assert r["resumed"] is True and r["elapsed_s"] == 100.0
         assert voice.opened[1].resumption_handle == "h-1"
