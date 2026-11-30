@@ -17,8 +17,8 @@ Source of truth: [PRD.md](PRD.md). Two repos, in order: onolys engine first (Tas
 | 7 | Engine: `code.jev` step | 3, 5, 6 | done |
 | 8 | Engine: `jev.rate_globals` step | 3, 4, 6 | done |
 | 9 | Engine: combos row, `miti-jev` pipeline, end-to-end test, regression guard | 7, 8 | done |
-| 10 | Engine: version bump, CHANGELOG, relock, staging smoke | 9, 01 merged | in-progress |
-| 11 | After merge: tag the engine version | 10 | todo |
+| 10 | Engine: version bump, CHANGELOG, relock, staging smoke | 9, 01 merged | done |
+| 11 | After merge: tag the engine version | 10 | done |
 | 12 | Eval: constants, report list entry, models.yaml copy, prices, secret map | 11, 05c eval merged | todo |
 | 13 | Eval: run-path kind check and `/options` kind | 12 | todo |
 | 14 | Eval: `NewRun` kind filter and mixed-kind block | 13 | todo |
@@ -80,12 +80,14 @@ Repo: onolys engine. What it is / what it means: R13, R1. Engine and protocol ch
 What changes at a high level: rebase on main; take the next engine version N+1 (rebase again if another engine PR lands first); pyproject `0.(N+1).0`. CHANGELOG `[Engine]`: LiteLLM constraint, `decide` seam, `kind`/`max_concurrency`, `code.jev`, `jev.rate_globals`, `miti-jev`, report `classifier`; `[Protocol]`: global `levels` source. Relock root `uv.lock`. Run the product staging smoke/e2e on the relocked lock.
 Done when: 01's CHANGELOG parser test passes with the newest entry equal to the pyproject minor; `engine_version() == N+1`; `uv lock --check` clean; product staging smoke/e2e passes; CI green on the engine PR.
 
-Local release and regression evidence is recorded in [the Task 10 code run](code-2026-11-30-0657.md). Hosted CI and the live product staging smoke are pending on the exact release lock.
+The engine PR CI, main CI and live staging smoke passed. See [the engine release record](code-2026-11-30-0657.md) for the release lock and workflow evidence.
 
 ## Task 11 — After merge: tag the engine version
 Repo: onolys engine. What it is / what it means: navigation tag; eval pins by sha.
 What changes at a high level: after merge with green CI, tag the merge commit `engine-v(N+1)`, push, and record the merge sha for the eval pin.
 Done when: `git ls-remote --tags origin engine-v<N+1>` shows the merge sha; main CI on that sha is green.
+
+The remote lightweight tag `engine-v7` points to `b40cf8a8c6346a18a61fc32bc4de85500475bb58`, the merge commit for [PR #101](https://github.com/Onolys/onolys/pull/101). Use this SHA for both eval pins in Task 15. [Main CI](https://github.com/Onolys/onolys/actions/runs/46441790937) passed on that commit.
 
 ## Task 12 — Eval: constants, report list entry, models.yaml copy, prices, secret map
 Repo: eval. What it is / what it means: R12, R9. Registers the id and the Jev model and prices the calls.
