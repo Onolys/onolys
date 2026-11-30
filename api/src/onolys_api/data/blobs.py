@@ -38,7 +38,10 @@ class BlobStore(Protocol):
     ) -> None: ...
     def get_bytes(self, key: str) -> bytes: ...
     def read_range(self, key: str, start: int, length: int) -> bytes:
-        """Up to `length` bytes from `start`; fewer past EOF; BlobNotFoundError if missing (even when `length` <= 0)."""
+        """Up to `length` bytes from `start`; fewer past EOF.
+
+        BlobNotFoundError if missing, even when `length` <= 0.
+        """
         ...
 
     def download_to(self, key: str, dst: Path) -> None:
