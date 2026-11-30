@@ -15,6 +15,7 @@ from .combos import Combo, addon_path, load_combos
 from .constants import CODER_STEPS, COMBOS_DIR, NO_ADDON, PIPELINE_FILE
 from .errors import ConfigError
 from .runner import STEPS, Entry, Parallel, Repeat, StepCall
+from .state import fresh_run_slots
 from .steps.llm_code import _batch_settings
 
 
@@ -88,17 +89,22 @@ def _check_part_inputs(
     """Check part inputs and require every repeated part-coding run to succeed."""
     for entry in entries:
         if isinstance(entry, Repeat):
-            _check_part_inputs(entry.body, available, (*repeats, entry))
+            _check_part_inputs(
+                entry.body, available.difference(fresh_run_slots()), (*repeats, entry),
+            )
             continue
         calls = entry.branches if isinstance(entry, Parallel) else [entry]
         for call in calls:
-            if call.step.name == "segment.parts" and "volleys" not in available:
+            name = call.step.name
+            if name == "segment.parts" and "volleys" not in available:
                 raise ConfigError("segment.volleys must run before segment.parts")
-            if call.step.name == "llm.code_batches":
+            if name in ("llm.code_batches", "code.jev"):
                 if "parts" not in available:
-                    raise ConfigError("segment.parts must run before llm.code_batches in part mode")
+                    raise ConfigError(f"segment.parts must run before {name} in part mode")
                 for repeat in repeats:
                     repeat.require_all_runs = True
+            if name == "jev.rate_globals" and "classifier" not in available:
+                raise ConfigError("code.jev must run before jev.rate_globals in the same run scope")
         available = available.union(*(call.step.writes for call in calls))
 
 
@@ -144,10 +150,10 @@ def _resolve_combo(entries: list[Entry], combos_dir: Path) -> ResolvedCombo | No
     for name in names:
         if name.startswith(forbidden_prefix):
             raise ConfigError(f"step {name!r} cannot run in a {match.model_kind} pipeline")
+    part_mode = match.segment == "parts"
+    if part_mode:
+        _check_part_inputs(entries)
     if match.coder == "llm.code_batches":
-        part_mode = match.segment == "parts"
-        if part_mode:
-            _check_part_inputs(entries)
         _batch_settings(
             coder.with_["batch"], part_mode=part_mode,
             max_drop_rate=coder.with_.get("max_drop_rate", ...),

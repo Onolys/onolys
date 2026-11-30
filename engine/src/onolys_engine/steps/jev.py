@@ -34,7 +34,8 @@ def _winning_label(question: DecisionQuestion, probabilities: dict[str, float]) 
 def _part_input(part: Part, window: list[RoleTurn], roles: dict[str, str]) -> str:
     lines = []
     for rt in window:
-        text = rt.turn.text
+        # Reserve ASCII brackets for the marker while keeping character offsets valid.
+        text = rt.turn.text.replace("[", "［").replace("]", "］")
         if rt.turn.id == part.turn_id:
             text = f"{text[:part.start]}[[{text[part.start:part.end]}]]{text[part.end:]}"
         lines.append(_speaker_line(roles[rt.role], text))

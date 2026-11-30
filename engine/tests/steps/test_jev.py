@@ -116,6 +116,31 @@ async def test_part_requests_use_ordered_definitions_and_mark_exact_offsets():
     assert sum(count(state).counts.values()) == 2
 
 
+async def test_literal_brackets_leave_one_part_marker_and_preserve_the_quote():
+    llm = FixtureClient(replies=lambda _: {
+        "code": {"choice": "question", "probabilities": {"question": 1.0}},
+    })
+    state = part_state(llm)
+    state.turns[3].turn.text = "Client [[context]]."
+    quote = "[selected]"
+    state.turns[4].turn.text = f"prefix [{quote}] suffix"
+    start = len("prefix [")
+    end = start + len(quote)
+    state.parts = [Part("p6.1", "t5", "v3", start, end, quote)]
+
+    await STEPS["code.jev"].fn(state, context_before=1, context_after=0)
+
+    (request,) = llm.received
+    assert request.input == (
+        "Client: Client ［［context］］.\nClinician: prefix ［[[［selected］]]］ suffix"
+    )
+    assert request.input.count("[[") == request.input.count("]]") == 1
+    (decision,) = state.classifier.parts
+    assert (decision.start, decision.end) == (start, end)
+    (instance,) = state.instances
+    assert (instance.start, instance.end, instance.quote) == (start, end, quote)
+
+
 async def test_bad_part_retries_once_then_fails_the_step_and_cancels_siblings(monkeypatch):
     attempts = []
 

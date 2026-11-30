@@ -8,7 +8,7 @@ from onolys_engine.combos import Combo
 from onolys_engine.constants import EVALUATIONS_DIR
 from onolys_engine.errors import ConfigError
 from onolys_engine.loader import calls_of, load_pipeline
-from onolys_engine.runner import STEPS, Step
+from onolys_engine.runner import STEPS, Repeat, Step
 
 pytestmark = pytest.mark.unit
 
@@ -257,6 +257,48 @@ def test_part_mode_rejects_fail_without_retry_at_load(tmp_path):
     )
     with pytest.raises(ConfigError, match=r"on_bad_output.*halve.*part mode"):
         load_pipeline(pipe, combos)
+
+
+JEV_CODER = step("code.jev", context_before=4, context_after=2)
+JEV_GLOBALS = step("jev.rate_globals")
+PARTS = step("segment.parts")
+
+
+@pytest.mark.parametrize(
+    ("tail", "error"),
+    [
+        ([JEV_CODER, PARTS], r"segment\.parts.*before.*code\.jev"),
+        ([{"parallel": [PARTS, JEV_CODER]}], r"segment\.parts.*before.*code\.jev"),
+        ([{"repeat": "n_runs", "steps": [PARTS]}, JEV_CODER],
+         r"segment\.parts.*before.*code\.jev"),
+        ([PARTS, JEV_GLOBALS, JEV_CODER], r"code\.jev.*before.*jev\.rate_globals"),
+        ([PARTS, {"parallel": [JEV_CODER, JEV_GLOBALS]}],
+         r"code\.jev.*before.*jev\.rate_globals"),
+        ([PARTS, {"repeat": "n_runs", "steps": [JEV_CODER]}, JEV_GLOBALS],
+         r"code\.jev.*before.*jev\.rate_globals"),
+        ([PARTS, JEV_CODER, {"repeat": "n_runs", "steps": [JEV_GLOBALS]}],
+         r"code\.jev.*before.*jev\.rate_globals"),
+    ],
+)
+def test_jev_requires_inputs_available_in_its_scope(tmp_path, tail, error):
+    pipe, combos = make(
+        tmp_path, [VOLLEYS, *tail], [row("parts", "code.jev", "none", "classifier")],
+    )
+    with pytest.raises(ConfigError, match=error):
+        load_pipeline(pipe, combos)
+
+
+def test_jev_consumes_outputs_of_completed_parallel_blocks_and_requires_all_runs(tmp_path):
+    pipe, combos = make(
+        tmp_path,
+        [VOLLEYS, {"parallel": [PARTS]}, {
+            "repeat": "n_runs", "steps": [{"parallel": [JEV_CODER]}, JEV_GLOBALS],
+        }],
+        [row("parts", "code.jev", "none", "classifier")],
+    )
+    for pipeline in (load_pipeline(pipe, combos), Engine.load("miti-jev").pipeline):
+        (repeat,) = (entry for entry in pipeline.entries if isinstance(entry, Repeat))
+        assert repeat.require_all_runs
 
 
 def test_oneshot_split_loads_with_fail_without_retry():
