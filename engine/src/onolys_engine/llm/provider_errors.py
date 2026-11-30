@@ -33,22 +33,14 @@ def provider_status(exc: BaseException) -> int | None:
     return code if isinstance(code, int) else None
 
 
-def _safe_provider_message(
-    exc: BaseException, req: LLMRequest | DecisionRequest, route: Route
-) -> str:
+def _safe_provider_message(exc: BaseException, req: LLMRequest, route: Route) -> str:
     """Keep short provider diagnostics while removing credentials and request text."""
     message = str(exc)
     for marker in PROVIDER_ECHO_MARKERS:  # drop echoed request content before anything else
         cut = message.find(marker)
         if cut != -1:
             message = message[:cut] + "[REQUEST ECHO REMOVED]"
-    if isinstance(req, DecisionRequest):
-        sensitive = [req.input]
-        for question in req.questions:
-            sensitive.append(question.instructions)
-            sensitive.extend(description for _, description in question.choices)
-    else:
-        sensitive = [m.content for m in req.messages]
+    sensitive = [m.content for m in req.messages]
     sensitive.extend(
         value for name, value in os.environ.items()
         if value and (name == route.api_key_env or any(
@@ -72,7 +64,8 @@ def record_provider_error(
 ) -> LLMError:
     """Log one `llm_provider_error` WARNING and expose the same fields on the raised error.
 
-    `provider_error` gets the request-aware redaction first, then the generic sanitizer.
+    Chat error text gets request-aware redaction followed by the generic sanitizer.
+    Decisions expose only structured diagnostics because provider text can echo request fragments.
     """
     provider, _, model = route.litellm_id.partition("/")
     fields = {
@@ -80,8 +73,9 @@ def record_provider_error(
         "model": model or None,
         "http_status": provider_status(exc),
         "error_type": type(exc).__name__,
-        "provider_error": sanitize_provider_text(_safe_provider_message(exc, req, route)),
     }
+    if isinstance(req, LLMRequest):
+        fields["provider_error"] = sanitize_provider_text(_safe_provider_message(exc, req, route))
     for name, value in fields.items():
         setattr(raised, name, value)
     # None (e.g. http_status on a timeout) is omitted: clean_value would render it as "None".
@@ -96,7 +90,7 @@ def _is_rate_limit(exc: BaseException) -> bool:
     return provider_status(exc) in (429, 529) or type(exc).__name__ == "RateLimitError"
 
 
-def _retry_after(exc: BaseException) -> float | None:
+def provider_retry_after(exc: BaseException) -> float | None:
     """Seconds from a `retry-after` header (numeric form only), wherever the exception keeps it."""
     holders = (
         getattr(getattr(exc, "response", None), "headers", None),
@@ -126,7 +120,7 @@ def map_provider_error(exc: Exception, req: LLMRequest | DecisionRequest, route:
             exc, req, route,
             LLMRateLimited(
                 f"LLM provider rate limited ({provider_status(exc) or name})",
-                retry_after=_retry_after(exc),
+                retry_after=provider_retry_after(exc),
             ),
         )
     err = LLMUnavailable(f"LLM provider error: {name}")

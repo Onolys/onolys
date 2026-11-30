@@ -2,6 +2,7 @@
 
 import asyncio
 import time
+import traceback
 
 import httpx
 import pytest
@@ -15,7 +16,9 @@ from onolys_engine.llm import (
     LiteLLMClient,
     LLMBadOutput,
     LLMConfig,
+    LLMRateLimited,
     LLMTimeout,
+    LLMUnavailable,
     MetricsCollector,
 )
 from onolys_engine.llm.routes import Route
@@ -61,14 +64,20 @@ def stub_transport(monkeypatch, response):
 
     async def post(self, url, **kwargs):
         calls.append((url, kwargs))
-        return httpx.Response(200, json=response(len(calls)), request=httpx.Request("POST", url))
+        reply = response(len(calls))
+        status, body, headers = reply if isinstance(reply, tuple) else (200, reply, {})
+        return httpx.Response(
+            status, json=body, headers=headers, request=httpx.Request("POST", url)
+        ).raise_for_status()
 
     monkeypatch.setattr(AsyncHTTPHandler, "post", post)
     return calls
 
 
 async def test_decision_uses_typesafe_transport_and_records_usage(monkeypatch):
-    calls = stub_transport(monkeypatch, lambda _: provider_reply())
+    response = provider_reply()
+    response["usage"].update(cached_tokens=4, cache_write_tokens=5)
+    calls = stub_transport(monkeypatch, lambda _: response)
     metrics = MetricsCollector()
 
     result = await client(max_retries=3).decide(request(), metrics)
@@ -77,6 +86,7 @@ async def test_decision_uses_typesafe_transport_and_records_usage(monkeypatch):
     assert result.model == "typesafe/jev-1.14.0"
     assert result.attempts == 1
     assert (result.usage.input_tokens, result.usage.output_tokens) == (83, 1)
+    assert (result.usage.cache_read_tokens, result.usage.cache_write_tokens) == (4, 5)
     assert result.usage.cost_usd > 0
     assert len(metrics.records) == 1
     assert metrics.records[0]["unit"] == "jev-part"
@@ -101,8 +111,12 @@ async def test_decision_uses_typesafe_transport_and_records_usage(monkeypatch):
         provider_reply(choice="foreign"),
         provider_reply(probabilities={}),
         provider_reply(probabilities={"foreign": 1.0}),
+        provider_reply(probabilities={"Q": 0.6, "none": 0.2, "foreign": 0.2}),
     ],
-    ids=["missing-answer", "unknown-choice", "empty-probabilities", "unknown-probability-label"],
+    ids=[
+        "missing-answer", "unknown-choice", "empty-probabilities", "unknown-probability-label",
+        "unknown-with-known-probability-labels",
+    ],
 )
 async def test_invalid_decision_retries_once_then_raises(monkeypatch, response):
     calls = stub_transport(monkeypatch, lambda _: response)
@@ -116,6 +130,125 @@ async def test_invalid_decision_retries_once_then_raises(monkeypatch, response):
     assert metrics.records[0]["error_kind"] == "bad_output"
     assert metrics.records[0]["attempts"] == 2
     assert metrics.records[0]["input_tokens"] == 166
+
+
+@pytest.mark.parametrize("null", [False, True], ids=["missing", "null"])
+async def test_decision_retries_sdk_validation_failure_once(monkeypatch, null):
+    response = provider_reply()
+    if null:
+        response["answers"]["code"]["probabilities"] = None
+    else:
+        del response["answers"]["code"]["probabilities"]
+    calls = stub_transport(monkeypatch, lambda _: response)
+    metrics = MetricsCollector()
+
+    with pytest.raises(LLMBadOutput) as raised:
+        await client(max_retries=3, backoff_s=0).decide(request(), metrics)
+
+    assert len(calls) == 2
+    assert raised.value.__cause__ is None
+    assert raised.value.__context__ is None
+    assert len(metrics.records) == 1
+    assert metrics.records[0]["error_kind"] == "bad_output"
+
+
+async def test_decision_retries_transient_transport_and_bad_output_separately(monkeypatch):
+    replies = iter([
+        (429, {"error": "slow down"}, {"Retry-After": "0"}),
+        (503, {"error": "unavailable"}, {}),
+        provider_reply(choice="foreign"),
+        provider_reply(),
+    ])
+    calls = stub_transport(monkeypatch, lambda _: next(replies))
+    metrics = MetricsCollector()
+
+    result = await client(max_retries=2, backoff_s=0).decide(request(), metrics)
+
+    assert len(calls) == 4
+    assert result.attempts == 2
+    assert result.usage.input_tokens == 166
+    assert len(metrics.records) == 1
+    assert metrics.records[0]["ok"] is True
+
+
+async def test_decision_caps_transient_transport_retries(monkeypatch):
+    calls = stub_transport(monkeypatch, lambda _: (503, {"error": "unavailable"}, {}))
+
+    with pytest.raises(LLMUnavailable):
+        await client(max_retries=2, backoff_s=0).decide(request())
+
+    assert len(calls) == 3
+
+
+async def test_decision_provider_diagnostics_exclude_response_text(monkeypatch, caplog):
+    sensitive = "hello and upstream-only credential"
+    calls = stub_transport(monkeypatch, lambda _: (400, {"error": sensitive}, {}))
+    metrics = MetricsCollector()
+
+    with pytest.raises(LLMUnavailable) as raised:
+        await client(max_retries=3, backoff_s=0).decide(request(), metrics)
+
+    err = raised.value
+    assert len(calls) == 1
+    assert len(metrics.records) == 1
+    assert (err.provider, err.model, err.http_status) == ("typesafe", "jev-1.14.0", 400)
+    assert err.error_type
+    assert err.provider_error is None
+    assert err.__cause__ is None
+    assert err.__context__ is None
+    fields = [record.fields for record in caplog.records if record.getMessage() == "llm_provider_error"]
+    assert fields == [{
+        "provider": "typesafe",
+        "model": "jev-1.14.0",
+        "http_status": 400,
+        "error_type": err.error_type,
+    }]
+    trace = "".join(traceback.format_exception(err))
+    assert "hello" not in trace
+    assert "upstream-only credential" not in trace
+
+
+async def test_decision_skips_retry_after_when_deadline_leaves_no_room(monkeypatch):
+    calls = stub_transport(
+        monkeypatch, lambda _: (429, {"error": "slow down"}, {"Retry-After": "30"})
+    )
+
+    with pytest.raises(LLMRateLimited) as raised:
+        await client(max_retries=3, backoff_s=0).decide(request(deadline=time.monotonic() + 25))
+
+    assert len(calls) == 1
+    assert raised.value.retry_after == 30
+
+
+async def test_decision_honors_retry_after_outside_semaphore_and_cancels(monkeypatch):
+    replies = iter([(503, {"error": "unavailable"}, {"Retry-After": "3"}), provider_reply()])
+    calls = stub_transport(monkeypatch, lambda _: next(replies))
+    backing_off = asyncio.Event()
+    release = asyncio.Event()
+    real_sleep = asyncio.sleep
+
+    async def sleep(delay):
+        if delay == 3:
+            backing_off.set()
+            await release.wait()
+        else:
+            await real_sleep(delay)
+
+    monkeypatch.setattr(asyncio, "sleep", sleep)
+    c = client(max_concurrency=1, max_retries=1, backoff_s=0.25)
+    metrics = MetricsCollector()
+    retrying = asyncio.create_task(c.decide(request(), metrics))
+    try:
+        await asyncio.wait_for(backing_off.wait(), timeout=2)
+        await asyncio.wait_for(c.decide(request()), timeout=2)
+    finally:
+        retrying.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await retrying
+
+    assert len(calls) == 2
+    assert len(metrics.records) == 1
+    assert metrics.records[0]["error_kind"] == "cancelled"
 
 
 async def test_bad_output_retry_recovers_and_unknown_cost_stays_unknown(monkeypatch):
@@ -149,10 +282,7 @@ async def test_transport_retries_route_args_and_deadline_include_semaphore_wait(
         started.set()
         await release.wait()
         return {
-            "answers": [{
-                "type": "choice", "name": "code", "choice": "Q",
-                "probabilities": [{"value": "Q", "probability": 1.0}],
-            }],
+            "answers": {"code": {"type": "choice", "choice": "Q", "probabilities": {"Q": 1.0}}},
             "usage": {"input_tokens": 83, "output_tokens": 1},
         }
 
@@ -167,7 +297,7 @@ async def test_transport_retries_route_args_and_deadline_include_semaphore_wait(
         with pytest.raises(LLMTimeout):
             await c.decide(waiting, metrics)
         assert len(calls) == 1
-        assert calls[0]["num_retries"] == 4
+        assert calls[0]["num_retries"] == 0
         assert calls[0]["api_key"] == "route-key-for-test"
         assert calls[0]["model"] == "typesafe/jev-1.14.0"
         assert metrics.records[0]["error_kind"] == "timeout"
