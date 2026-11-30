@@ -23,6 +23,9 @@ esac
 
 case "$command" in
   plan|apply|destroy|refresh|console|test)
+    case "$command" in
+      plan|apply|refresh) python3 "$infra_dir/scripts/live-tfvars.py" "$environment" ;;
+    esac
     variables=("-var-file=$env_dir/terraform.tfvars")
     if [ -f "$env_dir/live.tfvars" ]; then variables+=("-var-file=$env_dir/live.tfvars"); fi
     exec "${terraform[@]}" "$command" "${variables[@]}" "$@" "-var=environment=$environment"
