@@ -12,7 +12,7 @@ Source of truth: [PRD.md](PRD.md). Two repos, in order: onolys engine first (Tas
 | 2 | Engine: part mode from the combo, `max_drop_rate` rule | 1 | done |
 | 3 | Engine: part-mode render and id-form few-shot at load | 2 | done |
 | 4 | Engine: id reply model and exact-id decoder | 2 | done |
-| 5 | Engine: part instances, `apply_codes` extends | 3, 4 | todo |
+| 5 | Engine: part instances, `apply_codes` extends | 3, 4 | done |
 | 6 | Engine: `llm.tips` accepts empty rationale | none | todo |
 | 7 | Engine: `split_on_reflection` ignores null-coded instances | none | todo |
 | 8 | Engine: combos row, `segment-parts.md`, `miti-parts` pipeline | 5, 6, 7 | todo |

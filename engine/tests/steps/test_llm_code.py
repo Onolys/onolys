@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+from dataclasses import replace
 
 import pytest
 import yaml
@@ -788,13 +789,43 @@ async def test_persistent_wrong_part_id_fails_after_one_retry(part_state, size, 
     assert [len(part_request_ids(req)) for req in llm.received] == sent
 
 
-async def test_part_step_uses_the_shared_warm_path_and_awaits_instance_construction(part_state):
+async def test_part_step_uses_the_shared_warm_path(part_state):
     llm = client(lambda req, n: part_reply(part_request_ids(req)))
     part_state.ctx.llm = llm
     part_state.ctx.warmed = asyncio.Event()
     args = {k: v for k, v in ARGS.items() if k != "max_drop_rate"}
-    with pytest.raises(StepFailed, match="part codes require instance construction"):
-        await code_batches(part_state, **{**args, "batch": {"parts": 2}})
+    await code_batches(part_state, **{**args, "batch": {"parts": 2}})
     assert part_state.ctx.warmed.is_set()
     assert llm.events == [("start", 0), ("end", 0), ("start", 1), ("end", 1)]
     assert [part_request_ids(req) for req in llm.received] == [["p1.1", "p1.2"], ["p2.1", "p2.2"]]
+
+
+async def test_part_instances_keep_transcript_order_when_batches_cut_a_volley(part_state):
+    def handler(req, n):
+        first, second = part_request_ids(req)
+        return {"parts": [{"id": second, "code": None}, {"id": first, "code": "a"}]}
+
+    part_state.ctx.llm = client(handler)
+    part_state.volleys = [Volley("v1", [rt.turn for rt in part_state.turns])]
+    part_state.parts = [replace(part, volley_id="v1") for part in part_state.parts]
+    args = {k: v for k, v in ARGS.items() if k != "max_drop_rate"}
+    state = await code_batches(part_state, **{**args, "batch": {"parts": 2}})
+
+    assert [part_request_ids(req) for req in state.ctx.llm.received] == [
+        ["p1.1", "p1.2"], ["p2.1", "p2.2"],
+    ]
+    assert [(i.id, i.turn_id, i.start, i.end, i.quote, i.volley_id) for i in state.instances] == [
+        ("i1", "t0", 0, 17, "First thing here.", "v1"),
+        ("i2", "t0", 18, 36, "Second thing here.", "v1"),
+        ("i3", "t1", 0, 17, "First thing here.", "v1"),
+        ("i4", "t1", 18, 36, "Second thing here.", "v1"),
+    ]
+    assert [(i.code, i.counted, i.uncounted_reason, i.rationale) for i in state.instances] == [
+        ("a", True, None, ""),
+        (None, False, "uncoded", ""),
+        ("a", True, None, ""),
+        (None, False, "uncoded", ""),
+    ]
+    assert state.coverage["covered_words"] == state.coverage["clinician_words"] == 12
+    assert state.coverage["residual_words"] == 0
+    assert state.warnings == []

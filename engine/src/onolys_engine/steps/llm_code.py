@@ -16,7 +16,7 @@ Token limits, timeouts, sampling and model choice belong to the route; the step 
 
 import json
 from collections import Counter, defaultdict
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from types import EllipsisType
 from typing import Any, Literal, cast
@@ -274,6 +274,22 @@ def decode_part_codes(response: Any, batch: list[Part]) -> list[str | None]:
     return [by_id[part.id] for part in batch]
 
 
+def instance_from_part(part: Part, code: str | None) -> Instance:
+    """Build evidence from a part's exact transcript span before assigning instance ids."""
+    return Instance(
+        id="",
+        volley_id=part.volley_id,
+        turn_id=part.turn_id,
+        start=part.start,
+        end=part.end,
+        quote=part.text,
+        code=code,
+        counted=code is not None,
+        uncounted_reason=UNCODED if code is None else None,
+        rationale="",
+    )
+
+
 class _Pass:
     def __init__(
         self, client: LLMClient, prompt: _Prompt, model: str, max_drop_rate: float | None,
@@ -443,18 +459,20 @@ async def code_batches(
         warm_call, [(lambda b=b: runner.batch(b)) for b in batches[1:]]
     )
     attempts = [a for group in [first, *rest] for a in group]
-
-    if part_mode:
-        raise StepFailed("part codes require instance construction")
-    return apply_codes(state, cast(list[_Attempt], attempts))
+    return apply_codes(state, attempts)
 
 
-def apply_codes(state: State, attempts: list[_Attempt]) -> State:
+def apply_codes(state: State, attempts: Sequence[_BatchAttempt]) -> State:
     """Store verified instances and their coverage in transcript order."""
-    by_volley: dict[str, list[Instance]] = {}
-    for a in attempts:
-        by_volley.update(a.by_volley)
-        state.warnings.extend(a.warnings)
+    by_volley: dict[str, list[Instance]] = defaultdict(list)
+    for attempt in attempts:
+        if isinstance(attempt, _PartAttempt):
+            for part, code in zip(attempt.parts, attempt.codes, strict=True):
+                by_volley[part.volley_id].append(instance_from_part(part, code))
+        else:
+            for volley_id, batch_instances in attempt.by_volley.items():
+                by_volley[volley_id].extend(batch_instances)
+            state.warnings.extend(attempt.warnings)
     instances: list[Instance] = []
     for v in state.volleys:
         for inst in by_volley.get(v.id, []):
