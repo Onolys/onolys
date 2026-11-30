@@ -37,7 +37,7 @@ PRIVACY = {"enableImprovedEmailPrivacy": True}
 DEFAULT_CALLBACK_URI = "https://app.onolys.com/auth/action"
 CALLBACK_MASK = "notification.sendEmail.callbackUri"
 SMTP_MASK = "notification.sendEmail.method,notification.sendEmail.smtp"
-SMTP_HOST, SMTP_PORT, SMTP_USER = "smtp.resend.com", 465, "resend"
+SMTP_HOST, SMTP_PORT, SMTP_USER = "smtp.resend.com", 587, "resend"
 DEFAULT_SMTP_DOMAIN = "onolys.com"
 
 
@@ -47,12 +47,12 @@ def smtp_body(password, domain=DEFAULT_SMTP_DOMAIN):
             "sendEmail": {
                 "method": "CUSTOM_SMTP",
                 "smtp": {
-                    "senderEmail": f"no-reply@{domain}",
+                    "senderEmail": f"noreply@{domain}",
                     "host": SMTP_HOST,
                     "port": SMTP_PORT,
                     "username": SMTP_USER,
                     "password": password,
-                    "securityMode": "SSL",
+                    "securityMode": "START_TLS",
                 },
             }
         }
@@ -68,7 +68,8 @@ def sender_state(cfg, domain=DEFAULT_SMTP_DOMAIN):
         and smtp.get("host") == SMTP_HOST
         and smtp.get("port") == SMTP_PORT
         and smtp.get("username") == SMTP_USER
-        and smtp.get("senderEmail") == f"no-reply@{domain}"
+        and smtp.get("securityMode") == "START_TLS"
+        and smtp.get("senderEmail") == f"noreply@{domain}"
     )
     return send.get("method") or "DEFAULT", ok
 
@@ -123,7 +124,7 @@ def check(client, callback_uri=DEFAULT_CALLBACK_URI, project=PROJECT, smtp_domai
     method, smtp_ok = sender_state(cfg, smtp_domain)
     smtp = ((cfg.get("notification") or {}).get("sendEmail") or {}).get("smtp") or {}
     live = f"{smtp.get('host')}:{smtp.get('port')}, {smtp.get('senderEmail')}" if smtp else "no smtp config"
-    print(f"sender: {method} ({live})" + ("" if smtp_ok else f" [differs from expected {SMTP_HOST}:{SMTP_PORT}, no-reply@{smtp_domain}]"))
+    print(f"sender: {method} ({live})" + ("" if smtp_ok else f" [differs from expected {SMTP_HOST}:{SMTP_PORT}, noreply@{smtp_domain}]"))
     actual = ((cfg.get("notification") or {}).get("sendEmail") or {}).get("callbackUri")
     if actual == callback_uri:
         print(f"ok: {CALLBACK_MASK} = {actual}")
@@ -238,7 +239,7 @@ def main(argv=None):
     ap.add_argument("--callback-uri", metavar="URL", help="email action URL (verify/reset links)")
     ap.add_argument("--domains-only", action="store_true", help="skip the policy check (fast path for CI preview deploys)")
     ap.add_argument("--smtp-secret", metavar="SECRET", help="Secret Manager secret (in --project) holding the Resend key: also set the sender to CUSTOM_SMTP")
-    ap.add_argument("--smtp-domain", default=DEFAULT_SMTP_DOMAIN, help="verified sender domain (sender is no-reply@DOMAIN)")
+    ap.add_argument("--smtp-domain", default=DEFAULT_SMTP_DOMAIN, help="verified sender domain (sender is noreply@DOMAIN)")
     ap.add_argument("--check", action="store_true", help="read-only: exit 1 if the live callbackUri differs from the expected URL")
     args = ap.parse_args(argv)
     if args.project != PROJECT and args.callback_uri is None and (args.check or not args.domains_only):

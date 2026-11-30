@@ -280,7 +280,7 @@ SMTP_LIVE = {
         "sendEmail": {
             "method": "CUSTOM_SMTP",
             "callbackUri": CB,
-            "smtp": {"senderEmail": "no-reply@onolys.com", "host": "smtp.resend.com", "port": 465, "username": "resend"},
+            "smtp": {"senderEmail": "noreply@onolys.com", "host": "smtp.resend.com", "port": 587, "username": "resend", "securityMode": "START_TLS"},
         }
     }
 }
@@ -292,12 +292,12 @@ def test_smtp_body_shape():
             "sendEmail": {
                 "method": "CUSTOM_SMTP",
                 "smtp": {
-                    "senderEmail": "no-reply@onolys.com",
+                    "senderEmail": "noreply@onolys.com",
                     "host": "smtp.resend.com",
-                    "port": 465,
+                    "port": 587,
                     "username": "resend",
                     "password": "pw",
-                    "securityMode": "SSL",
+                    "securityMode": "START_TLS",
                 },
             }
         }
@@ -342,6 +342,6 @@ def test_dry_run_redacts_password(capsys):
 
 def test_check_reports_sender_state(capsys):
     assert ic.check(Fake(SMTP_LIVE)) == 0
-    assert "sender: CUSTOM_SMTP (smtp.resend.com:465, no-reply@onolys.com)" in capsys.readouterr().out
+    assert "sender: CUSTOM_SMTP (smtp.resend.com:587, noreply@onolys.com)" in capsys.readouterr().out
     assert ic.check(Fake({})) == 1
     assert "sender: DEFAULT (no smtp config)" in capsys.readouterr().out
