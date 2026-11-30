@@ -76,12 +76,14 @@ with the manual-faithfulness prompt edits plus the judge scored 0.683 (no gain o
 Implemented as `llm.judge_reflections` (engine-v5): one call per run, after `llm.code_batches`,
 before `segment.split_on_reflection`; rules in `protocols/miti-4.2.1/instructions/reflection_rules.md`.
 
-## Differences from the version that was measured
-- The shipped rules add two manual quotes the offline judge did not have: simple reflections "may
-  mark very important or intense client emotions, but do not go far beyond the client's original
-  statement", and summaries "may be coded as simple reflections if the clinician does not use the
-  summary to add an additional point or direction" (manual pp. 20-21). They target the judge's
-  over-reading of intensity and plain summaries (8 of its 10 new errors).
-- Context: two client turns before the reflection from anywhere earlier in the selected span (the
-  offline script looked back four turns), the clinician's whole turn, and the client's next turn.
-- Not yet measured end to end: one full run of main + judge (code pass + judge) needs approval.
+## What ships vs what was measured
+- The shipped rules match the measured judge: the manual's four complex-reflection markers (p. 21),
+  the sr default when undecided (p. 22), the "intense client emotions" sr note (pp. 20-21) and the
+  manual's four SR/CR example sets (pp. 21-22), with two client turns before each reflection.
+- Tried and dropped (2026-11-30, one judge-only pass on the same saved reflections): six client
+  turns before plus a manual quote that plain summaries are simple. F1 0.665 vs 0.693 for the
+  measured judge (CR read as SR rose 13 -> 25), so neither ships. The two changes were made
+  together, so their separate effects are unknown.
+- Small remaining difference: the measured script looked back four turns for the two client turns;
+  the step takes the last two client turns before the reflection.
+- Not yet measured end to end inside a full pipeline run; run fresh evals after deploy.

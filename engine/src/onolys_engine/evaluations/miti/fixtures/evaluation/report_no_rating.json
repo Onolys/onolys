@@ -7,7 +7,7 @@
     "protocol": {
       "id": "miti",
       "version": "4.2.1",
-      "pack_hash": "4f07355ea99f9343",
+      "pack_hash": "9874fe49e847f928",
       "label": "MITI 4.2.1"
     },
     "language": "en",
@@ -1407,7 +1407,7 @@
       "pack": {
         "id": "miti",
         "version": "4.2.1",
-        "hash": "4f07355ea99f9343"
+        "hash": "9874fe49e847f928"
       },
       "prompt_hashes": {
         "prompts/tips.md": "3feb0a903832f09f",
@@ -1441,7 +1441,7 @@
       "pack": {
         "id": "miti",
         "version": "4.2.1",
-        "hash": "4f07355ea99f9343"
+        "hash": "9874fe49e847f928"
       },
       "prompt_hashes": {
         "prompts/code.md": "5fb4381338264638",

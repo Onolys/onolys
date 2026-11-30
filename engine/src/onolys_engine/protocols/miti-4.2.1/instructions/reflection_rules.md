@@ -16,9 +16,8 @@ Complex (cr); never change it to another code.
 4. Label `cr` only when at least one marker applies. Otherwise label `sr`: "When a coder cannot
    distinguish between a simple and complex reflection (including for summaries), the default is
    to code a Simple Reflection" (manual p. 22). Simple reflections "may mark very important or
-   intense client emotions, but do not go far beyond the client's original statement", and
-   summaries "may be coded as simple reflections if the clinician does not use the summary to add
-   an additional point or direction" (manual pp. 20-21).
+   intense client emotions, but do not go far beyond the client's original statement" (manual
+   pp. 20-21).
 
 ## Manual examples (manual pp. 21-22)
 Client: "This is her third speeding ticket in three months. Our insurance is going to go through the roof. I could just kill her. Can't she see we need that money for other things?"
@@ -32,7 +31,9 @@ Client: "Are you kidding? I've had the classes, I've had the videos, I've had th
 Client: "My mother is driving me crazy. She says she wants to remain independent, but she calls me four times a day with trivial questions. Then she gets mad when I give her advice."
 - "Things are very stressful with your mother." -> sr
 - "You're having a hard time figuring out what your mother really wants." -> cr
+- "Are you having a hard time figuring out what your mother really wants?" -> question
 
 Client: "I'm so tired of being told what to do. No one understands how difficult this is for me."
+- "Is this overwhelming you?" -> question
 - "You are angry and frustrated." -> cr
 - "It's hard for people around you to get it." -> cr
