@@ -7,6 +7,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict
 
+from .combos import Combo
 from .constants import DEFAULT_TIER, EVALUATIONS_DIR, PIPELINE_FILE, ROLE_OTHER
 from .errors import ConfigError, InputError, OutputInvalid
 from .llm.types import MetricsCollector
@@ -71,6 +72,12 @@ class Engine:
         if not EVALUATIONS_DIR.is_dir():
             return []
         return sorted(p.name for p in EVALUATIONS_DIR.iterdir() if (p / PIPELINE_FILE).is_file())
+
+    @property
+    def combo(self) -> Combo | None:
+        """The matched combination, or None for an evaluation without a coder."""
+        resolved = self.pipeline.combo
+        return resolved.combo if resolved is not None else None
 
     def output_schema(self) -> dict | None:
         if self.pipeline.output_schema is None:

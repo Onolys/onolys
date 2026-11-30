@@ -1,6 +1,6 @@
 """Read `pipeline.yaml` into runner entries. The load checks: the step exists; the `with` keys
 fit the step function's signature (none unknown, none missing); a pipeline with a coder uses an
-allowed (segment, coder, add-on) combination, and batch settings match that combination.
+allowed (segment, coder, add-on) combination, and its steps and batch settings fit that combination.
 A missing prompt file or unresolved placeholder fails where it is used."""
 
 import inspect
@@ -139,6 +139,10 @@ def _resolve_combo(entries: list[Entry], combos_dir: Path) -> ResolvedCombo | No
             f"combination not allowed: segment {segment!r}, coder {coder.step.name!r}, "
             f"add-on {addon!r}; allowed add-ons for this pair: {allowed}"
         )
+    forbidden_prefix = "llm." if match.model_kind == "classifier" else "jev."
+    for name in names:
+        if name.startswith(forbidden_prefix):
+            raise ConfigError(f"step {name!r} cannot run in a {match.model_kind} pipeline")
     if match.coder == "llm.code_batches":
         part_mode = match.segment == "parts"
         if part_mode:

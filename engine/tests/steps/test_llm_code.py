@@ -548,8 +548,10 @@ def addon_engine(tmp_path, addon):
     """An Engine over a temp combos table; `addon` names the add-on (None for no add-on)."""
     combos = tmp_path / "combos"
     combos.mkdir()
-    rows = [{"segment": "volley", "coder": "llm.code_batches", "addon": "extra.md"},
-            {"segment": "volley", "coder": "llm.code_batches", "addon": "none"}]
+    rows = [
+        {"segment": "volley", "coder": "llm.code_batches", "addon": name, "model_kind": "chat"}
+        for name in ("extra.md", "none")
+    ]
     (combos / "combos.yaml").write_text(yaml.safe_dump(rows))
     (combos / "extra.md").write_text("EXTRA RULES", encoding="utf-8")
     pipe = tmp_path / "pipe"
@@ -630,7 +632,8 @@ async def test_loaded_part_mode_selects_parts_before_any_model_call(tmp_path):
     combos = tmp_path / "combos"
     combos.mkdir()
     (combos / "combos.yaml").write_text(
-        "- {segment: parts, coder: llm.code_batches, addon: none}\n", encoding="utf-8",
+        "- {segment: parts, coder: llm.code_batches, addon: none, model_kind: chat}\n",
+        encoding="utf-8",
     )
     folder = demo_folder(tmp_path / "parts")
     args = {k: v for k, v in ARGS.items() if k != "max_drop_rate"}
@@ -696,7 +699,7 @@ def part_state(tmp_path):
     state = make_state(demo_folder(tmp_path, **{
         "prompts/code.md": "{{ output_format }}",
     }))
-    state.ctx.combo = Combo("parts", "llm.code_batches", "segment-parts.md")
+    state.ctx.combo = Combo("parts", "llm.code_batches", "segment-parts.md", "chat")
     state.ctx.addon_name = "segment-parts.md"
     state.ctx.addon_text = "Return one code for each active part."
     state.ctx.part_fewshot = "## Examples of coded parts"

@@ -28,7 +28,8 @@ def part_evaluation(tmp_path, monkeypatch):
     combos = tmp_path / "combos"
     combos.mkdir()
     (combos / "combos.yaml").write_text(
-        "- {segment: parts, coder: llm.code_batches, addon: part.md}\n", encoding="utf-8",
+        "- {segment: parts, coder: llm.code_batches, addon: part.md, model_kind: chat}\n",
+        encoding="utf-8",
     )
     (combos / "part.md").write_text(ADDON, encoding="utf-8")
     folder = tmp_path / "parts"

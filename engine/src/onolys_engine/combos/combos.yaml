@@ -1,5 +1,5 @@
 # The allowed (segment, coder, addon) combinations. A check only: never supplies a value.
 # addon: a file in this folder, or `none`.
-- {segment: volley, coder: llm.code_batches, addon: none}
-- {segment: volley, coder: llm.oneshot, addon: none}
-- {segment: parts, coder: llm.code_batches, addon: segment-parts.md}
+- {segment: volley, coder: llm.code_batches, addon: none, model_kind: chat}
+- {segment: volley, coder: llm.oneshot, addon: none, model_kind: chat}
+- {segment: parts, coder: llm.code_batches, addon: segment-parts.md, model_kind: chat}

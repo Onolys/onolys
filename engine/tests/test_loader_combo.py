@@ -8,6 +8,7 @@ from onolys_engine.combos import Combo
 from onolys_engine.constants import EVALUATIONS_DIR
 from onolys_engine.errors import ConfigError
 from onolys_engine.loader import calls_of, load_pipeline
+from onolys_engine.runner import STEPS, Step
 
 pytestmark = pytest.mark.unit
 
@@ -50,8 +51,8 @@ def make(tmp_path, steps, rows=(), addons=None):
     return pipe, combos
 
 
-def row(segment, coder_name, addon):
-    return {"segment": segment, "coder": coder_name, "addon": addon}
+def row(segment, coder_name, addon, model_kind="chat"):
+    return {"segment": segment, "coder": coder_name, "addon": addon, "model_kind": model_kind}
 
 
 def test_allowed_triple_loads_and_exposes_addon_text(tmp_path):
@@ -127,18 +128,56 @@ def test_two_coders(tmp_path):
 def test_no_coder_is_not_checked(tmp_path):
     pipe, combos = make(tmp_path, [VOLLEYS], [])
     assert load_pipeline(pipe, combos).combo is None
+    assert Engine.load(pipe).combo is None
+
+
+@pytest.fixture
+def classifier_steps(monkeypatch):
+    for name in ("code.test_classifier", "jev.test_globals", "llm.test_globals"):
+        monkeypatch.setitem(STEPS, name, Step(name, lambda state: state, frozenset(), frozenset()))
+
+
+@pytest.mark.parametrize(
+    ("model_kind", "coding_step", "globals_step"),
+    [
+        ("chat", "llm.code_batches", "jev.test_globals"),
+        ("classifier", "code.test_classifier", "llm.test_globals"),
+    ],
+)
+def test_pipeline_rejects_a_step_for_the_wrong_model_kind(
+    tmp_path, classifier_steps, model_kind, coding_step, globals_step,
+):
+    coding = coder() if coding_step == "llm.code_batches" else step(coding_step)
+    pipe, combos = make(
+        tmp_path,
+        [VOLLEYS, coding, {"repeat": 1, "steps": [{"parallel": [step(globals_step)]}]}],
+        [row("volley", coding_step, "none", model_kind)],
+    )
+    with pytest.raises(ConfigError) as exc:
+        load_pipeline(pipe, combos)
+    assert model_kind in str(exc.value) and globals_step in str(exc.value)
+
+
+def test_classifier_pipeline_allows_jev_steps(tmp_path, classifier_steps):
+    pipe, combos = make(
+        tmp_path,
+        [VOLLEYS, step("code.test_classifier"), step("jev.test_globals")],
+        [row("volley", "code.test_classifier", "none", "classifier")],
+    )
+    assert load_pipeline(pipe, combos).combo.combo.model_kind == "classifier"
 
 
 def test_real_pipelines_still_load():
-    for name in ("miti", "oneshot-single", "oneshot-split"):
-        assert Engine.load(name).pipeline.combo is not None, name
+    for name in ("miti", "miti-parts", "oneshot-single", "oneshot-split"):
+        combo = Engine.load(name).combo
+        assert combo is not None and combo.model_kind == "chat", name
 
 
 def test_miti_parts_loads_with_its_addon_and_shared_report():
     engine = Engine.load("miti-parts")
     assert "miti-parts" in Engine.evaluations()
     resolved = engine.pipeline.combo
-    assert resolved.combo == Combo("parts", "llm.code_batches", "segment-parts.md")
+    assert resolved.combo == Combo("parts", "llm.code_batches", "segment-parts.md", "chat")
     assert resolved.addon_text and resolved.addon_text == resolved.addon_file.read_text(
         encoding="utf-8"
     )
