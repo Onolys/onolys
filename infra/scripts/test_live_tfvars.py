@@ -25,9 +25,22 @@ def test_full_env_renders_four_values():
     assert "resend" not in out.lower()
 
 
-def test_missing_or_blank_llm_is_null_and_missing_sha_is_unset():
-    out = lt.render(service([{"name": "LLM_PROVIDER", "value": ""}]))
+def test_absent_llm_is_null_and_missing_sha_is_unset():
+    out = lt.render(service([{"name": "ENV", "value": "prod"}]))
     assert out.splitlines()[1:] == ['git_sha = "unset"', "llm_provider = null", "llm_model = null", "llm_effort = null"]
+
+
+def test_prod_shape_blank_llm_env_vars_are_kept_as_empty_strings():
+    # Prod deploys set LLM_PROVIDER/MODEL/EFFORT to "" (blank PROD_LLM_* vars clear overrides); the env vars exist on the
+    # service, so Terraform must keep them (null would plan a drop of all three on api and worker).
+    out = lt.render(service([
+        {"name": "GIT_SHA", "value": "543091f9"},
+        {"name": "LLM_PROVIDER", "value": ""},
+        {"name": "LLM_MODEL", "value": ""},
+        {"name": "EVAL_CAP_DAY", "value": "10"},
+        {"name": "LLM_EFFORT", "value": ""},
+    ]))
+    assert out.splitlines()[1:] == ['git_sha = "543091f9"', 'llm_provider = ""', 'llm_model = ""', 'llm_effort = ""']
 
 
 def test_read_tfvar():
