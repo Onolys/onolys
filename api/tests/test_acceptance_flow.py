@@ -208,6 +208,6 @@ async def test_combined_staging_auto_runs_stub_flow_to_report(blobs, tmp_path, m
 
     assert isinstance(options.llm, FixtureClient)
     assert {r.response_model.__name__ for r in options.llm.received} == {
-        "CodeResponse", "GlobalsResponse", "TipsResponse"
+        "CodeResponse", "GlobalsResponse", "ReflectionsResponse", "TipsResponse"
     }
     assert len(request.transcript.turns) >= 8
