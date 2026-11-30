@@ -1,14 +1,14 @@
 # Staging end-to-end results (SP09 R6)
 
-> The legacy staging site `onolys-app-staging` named below was retired. Current staging is project `onolys-staging`, site `onolys-staging-app`: https://onolys-staging-app.web.app/. Hosts below are kept as measured.
+> The former staging site `onolys-app-staging` named below was retired. Current staging is project `onolys-staging`, site `onolys-staging-app`: https://onolys-staging-app.web.app/. Hosts below are kept as measured.
 
-Numbers only. Staging env, project `onolys` (legacy shared project; staging now has its own project `onolys-staging` when `STAGING_GCP_PROJECT` is activated), 2026-11-20. **Historical record:** measured before the MITI-only engine ([architecture, Decisions](../architecture.md#decisions)). A run no longer compares the clinician rating card, so the rating coverage, within-one and global-difference figures below and the `reasons_audit` checks (AC8, retired) describe the old flow; the report is now the no-rating shape (`reasons_audit` skipped). Timings, STT and infra checks still apply. The AC4-AC11 rows stay because `api/tests/test_engine_errors_doc.py` requires them. Task 8 re-run: **the web/API flow is green** (`report_ready`, 67.9 s run). The first run's blockers are resolved (table below).
+Numbers only. Staging env, measured 2026-11-20 on the former shared project `onolys`; staging now runs in its own project `onolys-staging`. **Historical record:** measured before the MITI-only engine ([architecture, Decisions](../architecture.md#decisions)). A run no longer compares the clinician rating card, so the rating coverage, within-one and global-difference figures below and the `reasons_audit` checks (AC8, retired) describe the old flow; the report is now the no-rating shape (`reasons_audit` skipped). Timings, STT and infra checks still apply. The AC4-AC11 rows stay because `api/tests/test_engine_errors_doc.py` requires them. Task 8 re-run: **the web/API flow is green** (`report_ready`, 67.9 s run). The first run's blockers are resolved (table below).
 
 ## Staging config
 
 - `ADAPTERS=real` already live on api and worker (Terraform `platform_env`; no diff in plan).
-- `staging_alerts=true` applied (targeted: `module.staging.google_monitoring_alert_policy.{failed,api_5xx}`, 2 added). The default stays `false`: pass `-var staging_alerts=true` on later applies or the policies are destroyed.
-- `BLOB_SIGNER_EMAIL=api-staging@onolys.iam.gserviceaccount.com` added to the api service (Terraform, targeted apply). It was missing; without it signed-URL calls 500 (`AttributeError: you need a private key`). The apply also dropped the CI labels (`commit-sha`, `managed-by`) from the api revision; `GIT_SHA` kept (set to the deployed sha for the apply). The next CI deploy restores the labels.
+- Staging alert policies (`google_monitoring_alert_policy.{failed,api_5xx}`, 2) were applied for the measured run. They are gated by `alerts_enabled` in `infra/staging/terraform.tfvars` (now `false`; prod `true`).
+- `BLOB_SIGNER_EMAIL=api-staging@onolys-staging.iam.gserviceaccount.com` added to the api service (Terraform, targeted apply). It was missing; without it signed-URL calls 500 (`AttributeError: you need a private key`). The apply also dropped the CI labels (`commit-sha`, `managed-by`) from the api revision; `GIT_SHA` kept (set to the deployed sha for the apply). The next CI deploy restores the labels.
 
 ## Live checks (default preset, `config/staging/routes.yaml`, local run against real providers)
 
@@ -19,7 +19,7 @@ Numbers only. Staging env, project `onolys` (legacy shared project; staging now 
 | Tips check | PASS; tips 5 valid (83% quote-valid of 6); 24 LLM calls, est. cost $0.96 |
 | STT check (real owner sample, 6.7 min, 2 speakers, re-run) | PASS; audio covers 6.7 min (min now 5, owner decision 2026-11-20), 77 turns, 2 speakers, language `en`, offsets monotonic (first run failed on `end_ms=0`, fixed in 21649aa). Wall 176 s for 6.7 min of audio (0.44 s per audio second; the first run took 89 s, so Chirp latency varies about 2x). Input was `audio/canonical.flac` of the staging run below, via `gs://` URI |
 
-Needs the `stt-google` extra to run locally (`uv run --extra stt-google --package onolys-miti ...`).
+Run the MITI check locally with `uv run --package onolys-engine python engine/tools/live_check.py --preset <p>`.
 
 ## Web / API end-to-end (real sample `session1-1.mp3`, 405 s, 9.3 MB)
 
@@ -55,7 +55,7 @@ SP01 p95 gate for 25 min of audio: no p95 value is recorded anywhere to compare 
 |---|---|
 | signed URL `signBlob` 403 `ACCESS_TOKEN_SCOPE_INSUFFICIENT` | Resolved, bad0fd6 (cloud-platform-scoped creds) |
 | `BLOB_SIGNER_EMAIL` unset | Resolved (Terraform, see config) |
-| `google-cloud-speech` missing in api/worker image | Resolved, 929f219 (`onolys-miti[stt-google]`) |
+| `google-cloud-speech` missing in api/worker image | Resolved, 929f219 (`google-cloud-speech` added to the api dependencies) |
 | Chirp word `end_offset` 0 gives `start_ms > end_ms` | Resolved, 21649aa (clamp) |
 | STT gate minimum 10 min vs 6.7 min sample | Resolved, 27713e1 (minimum 5 min, owner decision) |
 

@@ -142,12 +142,15 @@ Environments: create `production` with Tejit as required reviewer (all prod jobs
 
 | Variable | Used by | Value (Terraform output) |
 |---|---|---|
-| `PROD_WIF_PROVIDER` | deploy-staging, deploy-prod, `_deploy-cloudrun` | `wif_provider` |
+| `PROD_WIF_PROVIDER` | deploy-prod, `_deploy-cloudrun` | `wif_provider` |
+| `STAGING_WIF_PROVIDER`, `STAGING_DEPLOYER_SA` | deploy-staging, deploy-prod, `_deploy-cloudrun` | staging `wif_provider`, `deployer_email` |
+| `STAGING_GCP_PROJECT`, `STAGING_GCP_REGION`, `STAGING_HOSTING_SITE` | deploy-staging, deploy-prod, previews | `onolys-staging`, region (optional, deploy-prod only), `onolys-staging-app` |
+| `STAGING_PREVIEW_WIF_PROVIDER`, `STAGING_PREVIEW_SA` | pr-preview, pr-preview-cleanup | `pr_preview_wif_provider`, `pr_preview_service_account` |
 | `STAGING_RESOLVER_WIF_PROVIDER`, `STAGING_RESOLVER_SA` | `resolve` step of deploy-prod (read-only) | staging `release_resolver_wif_provider`, `release_resolver_email` |
 | `DEPLOYER_STAGING_SA` | unused; deleted after resolver verification | `deployer_staging_email` |
 | `PROD_DEPLOYER_SA` | deploy-prod, `_deploy-cloudrun` | prod `deployer_email` |
 | `GCP_PROJECT`, `GCP_REGION` | optional; default `onolys`, `us-central1` | leave unset |
-| `STAGING_VITE_FIREBASE_API_KEY`, `_AUTH_DOMAIN`, `_APP_ID`, `_STORAGE_BUCKET`, `_MESSAGING_SENDER_ID` | deploy-staging (web build) | staging `web_env` keys `VITE_FIREBASE_*` (same names without the `STAGING_` prefix) |
+| `STAGING_ISOLATED_VITE_FIREBASE_API_KEY`, `_AUTH_DOMAIN`, `_APP_ID`, `_STORAGE_BUCKET`, `_MESSAGING_SENDER_ID` | deploy-staging, deploy-prod, pr-preview (web build) | staging `web_env` keys `VITE_FIREBASE_*` (same names without the `STAGING_ISOLATED_` prefix) |
 | `PROD_VITE_FIREBASE_API_KEY`, `_AUTH_DOMAIN`, `_APP_ID`, `_STORAGE_BUCKET`, `_MESSAGING_SENDER_ID` | deploy-prod (web build) | prod `web_env` keys |
 | `STAGING_VITE_CONTACT_EMAIL`, `PROD_VITE_CONTACT_EMAIL` | optional, web build | owner's contact address |
 | `LLM_PROVIDER`, `LLM_MODEL`, `LLM_EFFORT` | deploy-staging, API and worker | optional staging text-route selection; provider/model paired; model is a catalog tier ID |
