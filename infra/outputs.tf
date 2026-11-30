@@ -27,10 +27,6 @@ output "deployer_email" {
   value       = google_service_account.deployer.email
 }
 
-output "deployer_staging_email" {
-  value = local.is_prod ? google_service_account.deployer_staging[0].email : null
-}
-
 output "hosting_site_id" {
   value = google_firebase_hosting_site.this.site_id
 }

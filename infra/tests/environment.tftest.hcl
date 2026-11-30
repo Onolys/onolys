@@ -127,16 +127,21 @@ run "staging_project_isolation" {
 run "promotion_readers_are_explicit" {
   command = plan
   variables {
-    cloud_run_reader_members = ["serviceAccount:deployer-staging@onolys.iam.gserviceaccount.com"]
     artifact_registry_reader_members = [
-      "serviceAccount:deployer-staging@onolys.iam.gserviceaccount.com",
       "serviceAccount:deployer-prod@onolys.iam.gserviceaccount.com",
       "serviceAccount:service-1054076260967@serverless-robot-prod.iam.gserviceaccount.com",
     ]
   }
   assert {
-    condition     = length(google_cloud_run_v2_service_iam_member.provenance_reader) == 3 && length(google_artifact_registry_repository_iam_member.reader) == 3
-    error_message = "Resolver reads must be explicitly scoped to the three stage services and this image repository."
+    condition     = length(google_cloud_run_v2_service_iam_member.provenance_reader) == 0
+    error_message = "The staging resolver owns release provenance reads."
+  }
+  assert {
+    condition = toset(keys(google_artifact_registry_repository_iam_member.reader)) == toset([
+      "serviceAccount:deployer-prod@onolys.iam.gserviceaccount.com",
+      "serviceAccount:service-1054076260967@serverless-robot-prod.iam.gserviceaccount.com",
+    ])
+    error_message = "Only the production deployer and Cloud Run service agent need external staging image access."
   }
 }
 
@@ -219,7 +224,7 @@ run "staging_has_no_custom_domain" {
     error_message = "Staging keeps open sign-up (no client permissions block)."
   }
   assert {
-    condition     = length(google_firebase_hosting_custom_domain.app) == 0 && length(google_monitoring_notification_channel.owner_email) == 0 && length(google_service_account.deployer_staging) == 0 && length(google_firebase_project.this) == 1
+    condition     = length(google_firebase_hosting_custom_domain.app) == 0 && length(google_monitoring_notification_channel.owner_email) == 0 && length(google_firebase_project.this) == 1
     error_message = "Staging must initialize its Firebase project without prod's domain or notifications."
   }
 }
@@ -335,7 +340,7 @@ run "production_project_and_deployer_isolation" {
     error_message = "Production must never create preview identities or grants."
   }
   assert {
-    condition     = length(google_service_account.release_resolver) == 0 && length(google_iam_workload_identity_pool_provider.github_resolver) == 0 && length(google_firebase_project.this) == 0 && length(google_firebase_hosting_custom_domain.app) == 1 && google_firebase_hosting_custom_domain.app[0].custom_domain == "app.onolys.com" && length(google_monitoring_notification_channel.owner_email) == 1 && length(google_service_account.deployer_staging) == 1 && length(google_identity_platform_config.this.client) == 1
+    condition     = length(google_service_account.release_resolver) == 0 && length(google_iam_workload_identity_pool_provider.github_resolver) == 0 && length(google_firebase_project.this) == 0 && length(google_firebase_hosting_custom_domain.app) == 1 && google_firebase_hosting_custom_domain.app[0].custom_domain == "app.onolys.com" && length(google_monitoring_notification_channel.owner_email) == 1 && length(google_identity_platform_config.this.client) == 1
     error_message = "Production preserves its existing Firebase, domain, notification and identity gates."
   }
   # Real 403 regression: Firebase project-get and rules deployment must be unconditional project grants.
