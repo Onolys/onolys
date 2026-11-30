@@ -92,6 +92,13 @@ SP04 approach (see commit 4139add1 `04-docs-pass/PRD.md`): delete stale pages, r
 | Docs rebuild uses code + current docs only (owner) | Read old agent_files from history | Clean slate |
 | Docs rules land in PR 1 (Claude) | Land with docs project | Audit checks against them |
 | Start only after all current work merged, incl. onolys #98; then rebase onto main (owner) | Start now | Avoid double work |
+| Any `onolys/` path eval imports (api, engine, web) triggers eval deploy; infra, docs, root config do not (owner) | Only engine/api | Eval web aliases into `onolys/web` |
+| No other PRs open during PR 1; owner handles it (owner) | Parallel PRs | PR 1 moves every folder |
+| Datasets copied into public repo in PR 1; licences not a blocker (owner) | Hold datasets out | Owner sorts licences after |
+| PR 1 copies needed GitHub secrets/WIF to `Onolys/onolys`; old repos archived only after first green eval deploy from merged repo (owner) | Archive at merge | Safe cutover |
+| One move commit; one root `.github/workflows/` with `prod-*` / `eval-*` prefixes; one uv workspace + one lock; eval may import `onolys/` api, engine, web; import guard is a CI script; eval keeps its current GCP project/deploy target; root AGENTS.md/CLAUDE.md absorb eval's (Claude) | Alternatives left to design | Builder-check answers |
+| Projects 2 and 3 get scope-level PRDs now; this branch's folder survives the agent_files deletion (Claude) | Task-level now | Audit output decides fixes |
+| Left to dev-design: jscpd thresholds/ignores, models.yaml union, `.dockerignore`, `endpoint` storage/backfill (Claude) | Decide now | Design detail |
 
 ## Goals / non-goals / anti-goals
 - Goals: engine edits visible to eval locally with no push; no cross deploys; one rules folder and one docs tree; audit catches anything odd, unsafe, duplicated, dead or off-mission; docs match code.
@@ -104,6 +111,7 @@ SP04 approach (see commit 4139add1 `04-docs-pass/PRD.md`): delete stale pages, r
 - Landing: copy needed common pieces in.
 - Approve eval objective and audit report.
 - Merge onolys #98 and other current work before PR 1 starts.
+- Repo admin may need to add GitHub secrets/WIF bindings to `Onolys/onolys`.
 
 ## Open risks
 - PR 1 is large: mitigate by one commit per task and a CI green gate per task.
