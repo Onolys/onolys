@@ -18,7 +18,7 @@ Source of truth: [PRD.md](PRD.md). Branch off onolys main after 01 and 00 land. 
 | 8 | Rename `EVAL_CAP_DAY` to `SESSION_CAP_DAY` (code, Terraform, docs) | none | done |
 | 9 | `live-tfvars.py` and `tf.sh` auto-fill | none | done |
 | 10 | WIF/SA var rename in workflows and docs; single-cut var move | none | done |
-| 11 | Release-resolver identity, cutover, remove `deployer_staging` | 9, 10 | in-progress |
+| 11 | Release-resolver identity, cutover, remove `deployer_staging` | 9, 10 | done |
 | 12 | Apply `SESSION_CAP_DAY` and `resend_secret_wired` tfvars; plans empty | 8, 9, 11 | done |
 | 13 | Identity config: `CUSTOM_SMTP` sender, staging first | none | done |
 | 14 | Prod Resend activation: apply, sender, `callbackUri`, inbox smoke | 12, 13 | done |
@@ -80,7 +80,11 @@ What it is / what it means: R4, Decision 2. `resolve` in deploy-prod gets a read
 What changes at a high level: Add the `release-resolver` SA (`run.viewer`, Artifact Registry reader, `serviceusage.serviceUsageConsumer` only) and its own WIF provider in the staging Terraform. Ordered, each step checked: plan gate then apply staging; set `STAGING_RESOLVER_WIF_PROVIDER` / `STAGING_RESOLVER_SA`; point `resolve` at them with staging `PROJECT`/`REGION`; dispatch deploy-prod (or a dry resolve) until `resolve` is green; then a separate prod apply removing `deployer_staging`, its WIF/usage resources, the output, and AR/run reader entries naming it; drop the doc rows.
 Done when: a tftest plan assertion shows the resolver holds exactly the three roles; a deploy-prod run's `resolve` job passes via the resolver; `grep -rn "DEPLOYER_STAGING_SA\|deployer_staging" .github infra docs` (excluding `agent_files/`) is empty; both plans empty after apply (AC4).
 
-Evidence (2026-11-30): The owner approved the SP06a production run. All eight jobs passed. Removal of the legacy `deployer_staging` identity remains planned. [Run 46359226290](https://github.com/Onolys/onolys/actions/runs/46359226290)
+On 2026-11-30, the owner-approved production release passed all eight jobs, including `resolve` via the staging release resolver. PR #100 merged at `d5405ee08d359816fb5a3abaaf1a036d7e3198fa`, and that exact commit passed main CI and staging deployment. [Production release](https://github.com/Onolys/onolys/actions/runs/46359226290) · [PR #100](https://github.com/Onolys/onolys/pull/100) · [Main CI](https://github.com/Onolys/onolys/actions/runs/46364328277) · [Staging deployment](https://github.com/Onolys/onolys/actions/runs/46364848656)
+
+Staging Terraform removed the legacy account's three Cloud Run viewer grants and Artifact Registry reader grant. The staging API revision `onolys-api-staging-00103-xv8` kept the deployed image and code SHA, set `SESSION_CAP_DAY=10`, and dropped `EVAL_CAP_DAY` and `FIRESTORE_DATABASE`. The revision received 100% of the primary staging API traffic, with tagged preview routing preserved. Hosting's health check returned the merge SHA.
+
+Production Terraform removed the legacy service account, its WIF and service usage grants, and the obsolete output. Both Terraform plans reported no changes after apply. Live IAM confirmed the old account was absent. The resolver retained its workflow-restricted WIF binding and its `roles/run.viewer`, `roles/artifactregistry.reader`, and `roles/serviceusage.serviceUsageConsumer` grants. The obsolete repository variable `DEPLOYER_STAGING_SA` was deleted and its absence verified.
 
 ## Task 12 — Apply `SESSION_CAP_DAY` and `resend_secret_wired` tfvars; plans empty
 What it is / what it means: Applies the already-merged R7 Terraform rename (stale `EVAL_CAP_DAY` env dropped by the apply) and keeps one clean apply sequence after Task 11.
