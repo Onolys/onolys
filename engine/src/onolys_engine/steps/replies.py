@@ -47,6 +47,23 @@ def make_globals_response_model(ids: list[str]) -> type[BaseModel]:
     return create_model("GlobalsResponse", globals=(holder, ...))
 
 
+class _Marker(BaseModel):
+    marker: str
+    reason: str
+
+
+class _Reflection(BaseModel):
+    item: int
+    markers: list[_Marker]
+    label: Literal["sr", "cr"]
+
+
+class ReflectionsResponse(BaseModel):
+    """The reflection judge's reply: per item, the complex-reflection markers found, then sr/cr."""
+
+    items: list[_Reflection]
+
+
 class _Quote(BaseModel):
     turn_id: str
     text: str

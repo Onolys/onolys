@@ -275,5 +275,44 @@
     "why_it_matters": "Open phrasing invites the client's own reasons for change."
    }
   ]
+ },
+ "miti_reflections:r0": {
+  "items": [
+   {
+    "item": 0,
+    "markers": [],
+    "label": "cr"
+   },
+   {
+    "item": 1,
+    "markers": [],
+    "label": "sr"
+   },
+   {
+    "item": 2,
+    "markers": [],
+    "label": "sr"
+   },
+   {
+    "item": 3,
+    "markers": [],
+    "label": "cr"
+   },
+   {
+    "item": 4,
+    "markers": [],
+    "label": "cr"
+   },
+   {
+    "item": 5,
+    "markers": [],
+    "label": "cr"
+   },
+   {
+    "item": 6,
+    "markers": [],
+    "label": "sr"
+   }
+  ]
  }
 }

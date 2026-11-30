@@ -153,5 +153,19 @@
         "why_it_matters": "An open question can invite the client to describe options."
       }
     ]
+  },
+  "miti_reflections:r0": {
+    "items": [
+      {
+        "item": 0,
+        "markers": [],
+        "label": "sr"
+      },
+      {
+        "item": 1,
+        "markers": [],
+        "label": "sr"
+      }
+    ]
   }
 }

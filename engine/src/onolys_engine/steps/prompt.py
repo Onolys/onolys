@@ -59,9 +59,12 @@ def items_of(protocol_data: dict[str, Any], kind: str) -> list[dict[str, Any]]:
     return [i for i in protocol_data["items"] if i["kind"] == kind]
 
 
-def codes_block(protocol_data: dict[str, Any]) -> str:
+def codes_block(protocol_data: dict[str, Any], ids: list[str] | None = None) -> str:
+    """Count definitions from the protocol, all of them or only `ids`."""
     lines = ["## Codes"]
     for item in items_of(protocol_data, "count"):
+        if ids is not None and item["id"] not in ids:
+            continue
         lines.append(f"- {item['id']} ({item['label']}): {' '.join(item['definition'].split())}")
         for ex in item.get("examples", []):
             lines.append(f'    - example: "{ex}"')

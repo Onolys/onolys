@@ -18,6 +18,7 @@ steps:
       - parallel:
           - {use: llm.code_batches, with: {prompt: prompts/code.md, fewshot: fewshot/code.json, batch: {volleys: 25}, context_turns: 6, max_drop_rate: 0.20}}
           - {use: llm.rate_globals, with: {prompt: prompts/globals.md, fewshot: fewshot/globals.json}}
+      - {use: llm.judge_reflections, with: {prompt: prompts/reflections.md, group: reflection}}
       - {use: segment.split_on_reflection, with: {group: reflection}}
       - use: globals.cap
       - use: rules.apply

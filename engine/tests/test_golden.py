@@ -62,7 +62,7 @@ async def test_recorded_files_are_keyed_by_the_requests_the_engine_sends():
         for r in client.received
         if r.response_model.__name__ != "TipsResponse"
     }
-    assert sent == {p.stem for p in GOLD.glob("*.json")} and len(sent) == 2
+    assert sent == {p.stem for p in GOLD.glob("*.json")} and len(sent) == 3  # code, globals, reflection judge
 
 
 async def test_tips_without_a_recording_still_come_from_the_given_replies():

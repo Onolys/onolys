@@ -24,7 +24,7 @@ async def test_reflection_answer_matches_hand_written_oracle(tmp_path):
             grouped[instance["volley_id"]].append(instance["turn_id"])
     assert list(grouped) == oracle["split_volleys"]["ids"]
     assert list(grouped.values()) == oracle["split_volleys"]["turn_ids"]
-    assert len(client.received) == 3
+    assert len(client.received) == 4  # code, globals, reflection judge, tips
 
 
 async def test_repeated_runs_code_the_same_original_volleys():
@@ -33,7 +33,7 @@ async def test_repeated_runs_code_the_same_original_volleys():
     def reply(req):
         name = req.response_model.__name__
         key = {"CodeResponse": "miti_code:r0:b1", "GlobalsResponse": "miti_globals:r0:g",
-               "TipsResponse": "tips:r0"}[name]
+               "TipsResponse": "tips:r0", "ReflectionsResponse": "miti_reflections:r0"}[name]
         return replies[key]
 
     client = FixtureClient(replies=reply)
@@ -43,7 +43,7 @@ async def test_repeated_runs_code_the_same_original_volleys():
         change_goal="walk during lunch breaks", n_runs=3), RunOptions(llm=client))
     assert [r["counts"]["sr"] for r in result.artifacts["code"]["results"]] == [2, 2, 2]
     coding = [r for r in client.received if r.response_model.__name__ == "CodeResponse"]
-    assert len(coding) == 3 and len(client.received) == 7
+    assert len(coding) == 3 and len(client.received) == 10  # 3 x (code, globals, judge) + tips
     assert len({FixtureClient.key_for(r) for r in coding}) == 1
     assert all({t["volley_id"] for t in json.loads(r.messages[-1].content)["turns"]
                 if "volley_id" in t} == {"v1", "v2", "v3", "v4"} for r in coding)

@@ -1,5 +1,9 @@
 # Engine changelog
 
+## engine-v6 — 2026-11-30
+- [Engine] llm.judge_reflections step: after coding, one call re-decides Simple vs Complex Reflection for every utterance coded as a reflection, from the client's words before it, the clinician's turn and the client's reply; it only switches sr <-> cr. The miti pipeline runs it before segment.split_on_reflection.
+- [Protocol] instructions/reflection_rules.md: the manual's complex-reflection markers (p. 21), the sr default when undecided (p. 22) and the manual's SR/CR examples (pp. 21-22), quoted.
+
 ## engine-v5 — 2026-11-30
 - [Engine] Add the miti-parts evaluation and part-ID coding in llm.code_batches.
 - [Engine] Fail the miti-parts session when a repeated run exhausts its coding retries.

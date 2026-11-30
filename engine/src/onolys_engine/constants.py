@@ -94,6 +94,12 @@ BAD_OUTPUT_RETRIES = 1
 # The globals step makes the whole call this many times (the client already retries each one
 # up to `1 + route.max_retries` attempts); a truncated reply fails at once.
 GLOBALS_ROUNDS = 2
+# The reflection judge (SR vs CR) makes its call at most this many times, like globals.
+REFLECTION_ROUNDS = 2
+# Read-only context the reflection judge sees around each reflection (whitespace words).
+REFLECTION_CLIENT_TURNS_BEFORE = 2
+REFLECTION_WORDS_BEFORE = 150
+REFLECTION_WORDS_AFTER = 60
 
 DEFAULT_MAX_OUTPUT_TOKENS = 16000
 DEFAULT_CONTEXT_TOKENS = 1_000_000
