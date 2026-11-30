@@ -13,7 +13,7 @@ from onolys_engine.engine import Engine
 from onolys_engine.errors import ConfigError, StepFailed
 from onolys_engine.llm import FixtureClient, LLMBadOutput, MetricsCollector
 from onolys_engine.loader import load_pipeline
-from onolys_engine.state import RoleTurn, Volley
+from onolys_engine.state import Part, RoleTurn, Volley
 from onolys_engine.steps import llm_code
 from onolys_engine.steps.llm_code import code_batches
 from onolys_engine.steps.replies import make_code_response_model
@@ -588,3 +588,66 @@ async def test_no_addon_leaves_prompt_and_hashes_unchanged(tmp_path):
     with_addon_req, _ = await addon_run(tmp_path / "b", "extra.md")
     stripped = next(m.content for m in with_addon_req.messages if m.cache)
     assert stripped == first + "\n\nEXTRA RULES"
+
+
+@pytest.mark.parametrize(
+    ("batch", "expected_ids"),
+    [
+        ({"volleys": 2}, [["p1.1", "p1.2", "p2.1"], ["p3.1", "p3.2"]]),
+        ({"volleys": "all"}, [["p1.1", "p1.2", "p2.1", "p3.1", "p3.2"]]),
+        ({"parts": 2}, [["p1.1", "p1.2"], ["p2.1", "p3.1"], ["p3.2"]]),
+        ({"parts": 1}, [["p1.1"], ["p1.2"], ["p2.1"], ["p3.1"], ["p3.2"]]),
+    ],
+)
+def test_part_batches_keep_transcript_order_by_volley_or_by_part(tmp_path, batch, expected_ids):
+    state = make_state(tmp_path)
+    state.volleys = volleys(3)
+    state.parts = [
+        Part("p1.1", "t0", "v1", 0, 17, "First thing here."),
+        Part("p1.2", "t0", "v1", 18, 36, "Second thing here."),
+        Part("p2.1", "t1", "v2", 0, 36, TEXT),
+        Part("p3.1", "t2", "v3", 0, 17, "First thing here."),
+        Part("p3.2", "t2", "v3", 18, 36, "Second thing here."),
+    ]
+    unit, limit = llm_code._parse_batch(batch)
+    batches = llm_code._build_batches(state, unit, limit, part_mode=True)
+    assert [[part.id for part in parts] for parts in batches] == expected_ids
+
+
+@pytest.mark.parametrize("batch", [{"volleys": 2}, {"volleys": "all"}, {"parts": 2}])
+def test_part_batching_skips_empty_batches(tmp_path, batch):
+    state = make_state(tmp_path)
+    state.volleys = volleys(1)
+    unit, limit = llm_code._parse_batch(batch)
+    assert llm_code._build_batches(state, unit, limit, part_mode=True) == []
+
+
+async def test_loaded_part_mode_selects_parts_before_any_model_call(tmp_path):
+    from onolys_engine.request import RunOptions, RunRequest
+
+    combos = tmp_path / "combos"
+    combos.mkdir()
+    (combos / "combos.yaml").write_text(
+        "- {segment: parts, coder: llm.code_batches, addon: none}\n", encoding="utf-8",
+    )
+    folder = demo_folder(tmp_path / "parts")
+    args = {k: v for k, v in ARGS.items() if k != "max_drop_rate"}
+    args["batch"] = {"parts": 1}
+    steps = [
+        {"use": "segment.volleys",
+         "with": {"min_other_words": 3, "min_other_chars": 6, "break_on": ["question"]}},
+        {"use": "segment.parts"},
+        {"use": "llm.code_batches", "with": args},
+    ]
+    (folder / "pipeline.yaml").write_text(yaml.safe_dump({"steps": steps}), encoding="utf-8")
+    engine = Engine(folder, load_pipeline(folder, combos), DEMO)
+    llm = client(lambda req, n: good(req))
+    state = engine._state(
+        RunRequest(transcript=make_state(tmp_path).transcript), RunOptions(llm=llm), None,
+    )
+    state.ctx.warmed = asyncio.Event()
+    state.volleys = volleys(1)
+    state.turns = [RoleTurn(state.volleys[0].turns[0], "subject")]
+    out = await code_batches(state, **args)
+    assert llm.received == []
+    assert out.instances == [] and state.ctx.warmed.is_set()

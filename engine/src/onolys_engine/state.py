@@ -7,6 +7,7 @@ import asyncio
 from dataclasses import dataclass, field
 from typing import Any
 
+from .combos import Combo
 from .constants import DEFAULT_TIER
 from .request import RunRequest
 from .scoring.result import GlobalScore, Instance, ResultWarning, Summary
@@ -58,6 +59,7 @@ class RunCtx:
     addon_name: str = ""
     addon_text: str = ""
     addon_hash: str = ""
+    combo: Combo | None = None  # the validated segmentation and coder
     # Metrics records before the first call of the tips stage (code calls come first).
     records_before_tips: int | None = None
 

@@ -70,12 +70,13 @@ class Engine:
         return self._protocol
 
     def _state(self, request: RunRequest, options: RunOptions, metrics) -> State:
+        resolved = self.pipeline.combo
         ctx = RunCtx(
             llm=options.llm, metrics=metrics, request_id=options.request_id,
             deadline=options.deadline, feedback=options.feedback,
             protocol=self._protocol, folder=self.folder, model=request.model or DEFAULT_TIER,
+            combo=resolved.combo if resolved else None,
         )
-        resolved = self.pipeline.combo
         if resolved is not None and resolved.addon_file is not None:
             ctx.addon_name, ctx.addon_text = resolved.combo.addon, resolved.addon_text
             ctx.addon_hash = hash_files([resolved.addon_file])

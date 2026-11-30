@@ -19,8 +19,17 @@ def step(name, **with_):
     return {"use": name, "with": with_} if with_ else {"use": name}
 
 
-def coder(addon=None):
+OMITTED = object()
+
+
+def coder(addon=None, *, batch=None, max_drop_rate=0.1):
     with_ = dict(BATCH)
+    if batch is not None:
+        with_["batch"] = batch
+    if max_drop_rate is OMITTED:
+        del with_["max_drop_rate"]
+    else:
+        with_["max_drop_rate"] = max_drop_rate
     if addon is not None:
         with_["addon"] = addon
     return step("llm.code_batches", **with_)
@@ -45,7 +54,7 @@ def row(segment, coder_name, addon):
 def test_allowed_triple_loads_and_exposes_addon_text(tmp_path):
     pipe, combos = make(
         tmp_path,
-        [VOLLEYS, step("segment.parts"), coder("a.md")],
+        [VOLLEYS, step("segment.parts"), coder("a.md", max_drop_rate=OMITTED)],
         [row("parts", "llm.code_batches", "a.md")],
         {"a.md": "extra words\n"},
     )
@@ -128,3 +137,48 @@ def test_real_parts_with_code_batches_fails_naming_pair(tmp_path):
     pipe, _ = make(tmp_path, [VOLLEYS, step("segment.parts"), coder()], [])
     with pytest.raises(ConfigError, match=r"parts.*llm\.code_batches"):
         load_pipeline(pipe)
+
+
+@pytest.mark.parametrize(
+    ("segment", "batch", "drop_rate", "error"),
+    [
+        ("volley", {"volleys": 2}, 0.0, None),
+        ("volley", {"volleys": "all"}, OMITTED, "required.*max_drop_rate|max_drop_rate.*required"),
+        ("volley", {"parts": 1}, 0.1, "batch.*requires part mode"),
+        ("parts", {"parts": 1}, OMITTED, None),
+        ("parts", {"volleys": 2}, OMITTED, None),
+        ("parts", {"volleys": "all"}, OMITTED, None),
+        ("parts", {"parts": 1}, 0.0, "max_drop_rate.*not allowed"),
+        ("parts", {"parts": 1}, None, "max_drop_rate.*not allowed"),
+    ],
+)
+def test_batch_config_is_checked_against_the_resolved_combo(
+    tmp_path, segment, batch, drop_rate, error,
+):
+    steps = [VOLLEYS]
+    if segment == "parts":
+        steps.append(step("segment.parts"))
+    steps.append(coder(batch=batch, max_drop_rate=drop_rate))
+    pipe, combos = make(tmp_path, steps, [row(segment, "llm.code_batches", "none")])
+    if error:
+        with pytest.raises(ConfigError, match=error):
+            load_pipeline(pipe, combos)
+    else:
+        assert load_pipeline(pipe, combos).combo.combo.segment == segment
+
+
+@pytest.mark.parametrize("placement", ["after_coder", "parallel_sibling", "inside_repeat"])
+def test_part_coder_requires_parts_available_in_its_scope(tmp_path, placement):
+    parts = step("segment.parts")
+    coding = coder(max_drop_rate=OMITTED)
+    if placement == "after_coder":
+        tail = [coding, parts]
+    elif placement == "parallel_sibling":
+        tail = [{"parallel": [parts, coding]}]
+    else:
+        tail = [{"repeat": "n_runs", "steps": [parts]}, coding]
+    pipe, combos = make(
+        tmp_path, [VOLLEYS, *tail], [row("parts", "llm.code_batches", "none")],
+    )
+    with pytest.raises(ConfigError, match=r"segment\.parts.*before.*llm\.code_batches"):
+        load_pipeline(pipe, combos)
