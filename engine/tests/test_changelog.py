@@ -33,18 +33,27 @@ def test_lines_are_tagged():
 def test_newest_matches_package_minor():
     minor = int(importlib.metadata.version("onolys-engine").split(".")[1])
     assert changelog()[0].version == minor
-    assert engine_version() == minor == 4
+    assert engine_version() == minor == 5
 
 
 def test_changelog_parses_entries():
-    entries = changelog()
-    assert [e.version for e in entries] == [4, 3, 2, 1]
-    assert entries[0] == ChangelogEntry(
+    current, v4, v3, v2, v1 = changelog()
+    assert current == ChangelogEntry(
+        5,
+        "2026-11-30",
+        [
+            ("Engine", "Add the miti-parts evaluation and part-ID coding in llm.code_batches."),
+            ("Engine", "Require a batch mapping keyed by volleys or parts."),
+            ("Engine", "Ignore uncoded instances when splitting volleys on reflections."),
+            ("Protocol", "Add segment-parts.md and generate part-ID few-shot replies from existing examples."),
+        ],
+    )
+    assert v4 == ChangelogEntry(
         4,
         "2026-11-30",
         [("Engine", "public MAX_CHANGE_GOAL_CHARS (4000)")],
     )
-    assert entries[1] == ChangelogEntry(
+    assert v3 == ChangelogEntry(
         3,
         "2026-11-29",
         [
@@ -53,7 +62,7 @@ def test_changelog_parses_entries():
             ("Engine", "public build_volleys, merge_codes, segment_params"),
         ],
     )
-    assert entries[2] == ChangelogEntry(
+    assert v2 == ChangelogEntry(
         2,
         "2026-11-29",
         [
@@ -69,7 +78,9 @@ def test_changelog_parses_entries():
             ),
         ],
     )
-    assert entries[3].lines == [("Engine", "Baseline: revamp engine (tag engine-v1).")]
+    assert v1 == ChangelogEntry(
+        1, "2026-11-29", [("Engine", "Baseline: revamp engine (tag engine-v1).")],
+    )
 
 
 def test_max_change_goal_chars_exported():

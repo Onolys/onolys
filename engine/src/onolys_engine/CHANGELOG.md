@@ -1,5 +1,11 @@
 # Engine changelog
 
+## engine-v5 — 2026-11-30
+- [Engine] Add the miti-parts evaluation and part-ID coding in llm.code_batches.
+- [Engine] Require a batch mapping keyed by volleys or parts.
+- [Engine] Ignore uncoded instances when splitting volleys on reflections.
+- [Protocol] Add segment-parts.md and generate part-ID few-shot replies from existing examples.
+
 ## engine-v4 — 2026-11-30
 - [Engine] public MAX_CHANGE_GOAL_CHARS (4000)
 
