@@ -3,8 +3,11 @@
 import pytest
 import yaml
 
+from onolys_engine import Engine
+from onolys_engine.combos import Combo
+from onolys_engine.constants import EVALUATIONS_DIR
 from onolys_engine.errors import ConfigError
-from onolys_engine.loader import load_pipeline
+from onolys_engine.loader import calls_of, load_pipeline
 
 pytestmark = pytest.mark.unit
 
@@ -127,16 +130,38 @@ def test_no_coder_is_not_checked(tmp_path):
 
 
 def test_real_pipelines_still_load():
-    from onolys_engine.constants import EVALUATIONS_DIR
-
     for name in ("miti", "oneshot-single", "oneshot-split"):
-        assert load_pipeline(EVALUATIONS_DIR / name).combo is not None, name
+        assert Engine.load(name).pipeline.combo is not None, name
 
 
-def test_real_parts_with_code_batches_fails_naming_pair(tmp_path):
-    pipe, _ = make(tmp_path, [VOLLEYS, step("segment.parts"), coder()], [])
-    with pytest.raises(ConfigError, match=r"parts.*llm\.code_batches"):
-        load_pipeline(pipe)
+def test_miti_parts_loads_with_its_addon_and_shared_report():
+    engine = Engine.load("miti-parts")
+    assert "miti-parts" in Engine.evaluations()
+    resolved = engine.pipeline.combo
+    assert resolved.combo == Combo("parts", "llm.code_batches", "segment-parts.md")
+    assert resolved.addon_text and resolved.addon_text == resolved.addon_file.read_text(
+        encoding="utf-8"
+    )
+
+    miti = Engine.load("miti")
+    assert engine.output_schema() == miti.output_schema()
+    for call in calls_of(engine.pipeline.entries):
+        for key in ("prompt", "report", "layout"):
+            if key in call.with_:
+                assert (engine.folder / call.with_[key]).is_file()
+
+
+@pytest.mark.parametrize("addon", [None, "wrong.md"], ids=["omitted", "wrong"])
+def test_miti_parts_rejects_wrong_addon_naming_the_pair(tmp_path, addon):
+    pipeline = load_pipeline(EVALUATIONS_DIR / "miti-parts")
+    coding = next(call for call in calls_of(pipeline.entries) if call.step.name == "llm.code_batches")
+    if addon is None:
+        del coding.with_["addon"]
+    else:
+        coding.with_["addon"] = addon
+    (tmp_path / "pipeline.yaml").write_text(yaml.safe_dump(pipeline.raw), encoding="utf-8")
+    with pytest.raises(ConfigError, match=r"parts.*llm\.code_batches.*allowed.*segment-parts\.md"):
+        load_pipeline(tmp_path)
 
 
 @pytest.mark.parametrize(

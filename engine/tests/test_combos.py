@@ -9,10 +9,11 @@ from onolys_engine.errors import ConfigError
 pytestmark = pytest.mark.unit
 
 
-def test_real_table_has_the_two_volley_rows():
+def test_real_table_has_volley_and_part_rows():
     assert load_combos() == [
         Combo("volley", "llm.code_batches", "none"),
         Combo("volley", "llm.oneshot", "none"),
+        Combo("parts", "llm.code_batches", "segment-parts.md"),
     ]
 
 
