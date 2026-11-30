@@ -10,7 +10,7 @@ Source of truth: [PRD.md](PRD.md). Two repos, in order: onolys engine first (Tas
 |---|---|---|---|
 | 1 | Engine: LiteLLM constraint loosened, relock | 05b, 05c merged | done |
 | 2 | Engine: model `kind`, `max_concurrency`, `typesafe` entry | 1 | done |
-| 3 | Engine: `decide` seam, `LiteLLMClient.decide`, `FixtureClient.decide` | 2 | todo |
+| 3 | Engine: `decide` seam, `LiteLLMClient.decide`, `FixtureClient.decide` | 2 | done |
 | 4 | Engine: protocol `levels` as single source | none | todo |
 | 5 | Engine: combos `model_kind` column, `check_kind`, load rules | 2 | todo |
 | 6 | Engine: report `classifier` block, schema, fixtures, rule 5 line | none | todo |
@@ -40,6 +40,8 @@ Done when: tests prove missing/invalid `kind` is rejected, `typesafe` loads, the
 Repo: onolys engine. What it is / what it means: R3, R9, Decision 1, O1 (resolved). A thin classifier call beside `send`, over LiteLLM's own `adecisions`; no HTTP client.
 What changes at a high level: `DecisionRequest`/`DecisionResult` types and `LLMClient.decide`. `LiteLLMClient.decide` calls module-level `litellm.adecisions` with the route key, timeout and `num_retries` like `_kwargs`, under the route semaphore and run deadline, records usage and cost (cost `None` if unknown). A missing question, label outside the asked set, or empty probabilities raises `LLMBadOutput` (retried once, then `StepFailed`). `FixtureClient.decide` answers from scripted `replies`.
 Done when: stub-transport tests prove a good reply maps to answers and usage, each bad-reply kind raises `LLMBadOutput`, the semaphore caps in-flight calls at `max_concurrency`, and one metrics record is written per decision; `FixtureClient.decide` tests pass; no `send` test changes.
+
+The stub transport confirmed that LiteLLM 1.111.1 makes one HTTP call on a TypeSafe 429 even with `num_retries=3`. The client passes the route's retry setting, and retry behavior on transport errors requires support from LiteLLM. Invalid answers receive one engine retry.
 
 ## Task 4 — Engine: protocol `levels` as single source
 Repo: onolys engine. What it is / what it means: R6, Decision 4. The 1-5 anchor text becomes data so `jev.rate_globals` can send it without a second copy.

@@ -61,6 +61,41 @@ class LLMResult:
     attempts: int = 1
 
 
+@dataclass(frozen=True)
+class DecisionQuestion:
+    """One named choice question with ordered (label, description) pairs."""
+
+    name: str
+    instructions: str
+    choices: list[tuple[str, str]]
+
+
+@dataclass(frozen=True)
+class DecisionRequest:
+    """One classifier call using a named route and an optional monotonic deadline."""
+
+    model: str
+    input: str
+    questions: list[DecisionQuestion]
+    unit: str | None = None
+    deadline: float | None = None
+
+
+@dataclass(frozen=True)
+class DecisionAnswer:
+    choice: str
+    probabilities: dict[str, float]
+
+
+@dataclass
+class DecisionResult:
+    answers: dict[str, DecisionAnswer]
+    usage: Usage = field(default_factory=Usage)
+    latency_ms: float = 0.0
+    model: str = ""
+    attempts: int = 1
+
+
 class MetricsCollector:
     """Append-only per-request call log. Holds no prompt or output text."""
 
@@ -74,7 +109,7 @@ class MetricsCollector:
 
     def record(
         self,
-        req: LLMRequest,
+        req: LLMRequest | DecisionRequest,
         model: str,
         usage: Usage,
         latency_ms: float,
@@ -129,8 +164,12 @@ class MetricsCollector:
 
 
 class LLMClient(Protocol):
-    """The single lowest seam: send one request, get the parsed reply."""
+    """The lowest seam for parsed chat replies and classifier decisions."""
 
     async def send(
         self, req: LLMRequest, metrics: MetricsCollector | None = None
     ) -> LLMResult: ...
+
+    async def decide(
+        self, req: DecisionRequest, metrics: MetricsCollector | None = None
+    ) -> DecisionResult: ...

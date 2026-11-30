@@ -11,7 +11,7 @@ from onolys_engine.safe_log import log_event, sanitize_provider_text
 
 from .errors import LLMBadOutput, LLMError, LLMRateLimited, LLMTimeout, LLMUnavailable
 from .routes import Route
-from .types import LLMRequest
+from .types import DecisionRequest, LLMRequest
 
 
 def error_kind(exc: BaseException | None) -> str:
@@ -33,14 +33,22 @@ def provider_status(exc: BaseException) -> int | None:
     return code if isinstance(code, int) else None
 
 
-def _safe_provider_message(exc: BaseException, req: LLMRequest, route: Route) -> str:
+def _safe_provider_message(
+    exc: BaseException, req: LLMRequest | DecisionRequest, route: Route
+) -> str:
     """Keep short provider diagnostics while removing credentials and request text."""
     message = str(exc)
     for marker in PROVIDER_ECHO_MARKERS:  # drop echoed request content before anything else
         cut = message.find(marker)
         if cut != -1:
             message = message[:cut] + "[REQUEST ECHO REMOVED]"
-    sensitive = [m.content for m in req.messages]
+    if isinstance(req, DecisionRequest):
+        sensitive = [req.input]
+        for question in req.questions:
+            sensitive.append(question.instructions)
+            sensitive.extend(description for _, description in question.choices)
+    else:
+        sensitive = [m.content for m in req.messages]
     sensitive.extend(
         value for name, value in os.environ.items()
         if value and (name == route.api_key_env or any(
@@ -60,7 +68,7 @@ def _safe_provider_message(exc: BaseException, req: LLMRequest, route: Route) ->
 
 
 def record_provider_error(
-    exc: BaseException, req: LLMRequest, route: Route, raised: LLMError
+    exc: BaseException, req: LLMRequest | DecisionRequest, route: Route, raised: LLMError
 ) -> LLMError:
     """Log one `llm_provider_error` WARNING and expose the same fields on the raised error.
 
@@ -109,7 +117,7 @@ def _retry_after(exc: BaseException) -> float | None:
     return None
 
 
-def map_provider_error(exc: Exception, req: LLMRequest, route: Route) -> LLMError:
+def map_provider_error(exc: Exception, req: LLMRequest | DecisionRequest, route: Route) -> LLMError:
     name = type(exc).__name__
     if name in ("Timeout", "APITimeoutError"):
         return record_provider_error(exc, req, route, LLMTimeout("LLM call timed out"))

@@ -8,14 +8,23 @@ import asyncio
 import hashlib
 import json
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 
 from pydantic import BaseModel
 
-from .errors import FixtureMiss
-from .types import LLMClient, LLMRequest, LLMResult, MetricsCollector, Usage
+from .decisions import complete_decision
+from .errors import FixtureMiss, LLMBadOutput
+from .types import (
+    DecisionRequest,
+    DecisionResult,
+    LLMClient,
+    LLMRequest,
+    LLMResult,
+    MetricsCollector,
+    Usage,
+)
 
 _SAFE_KEY = re.compile(r"^[A-Za-z0-9._-]+$")
 
@@ -26,7 +35,9 @@ class FixtureClient:
     `inner` is given, the live client (its reply is recorded under that key).
 
     `received` lists the requests in the order the calls started; `events` is the timeline of
-    `("start", i)` and `("end", i)` over indexes of `received`."""
+    `("start", i)` and `("end", i)` over indexes of `received`. Scripted classifier replies
+    map question names to answers with a choice and probabilities. Recording mode passes
+    decisions through to the live client."""
 
     def __init__(
         self,
@@ -34,11 +45,11 @@ class FixtureClient:
         *,
         inner: LLMClient | None = None,
         error: BaseException | None = None,
-        replies: Callable[[LLMRequest], Any] | None = None,
+        replies: Callable[[LLMRequest | DecisionRequest], Any] | None = None,
     ) -> None:
         self._dir = Path(fixture_dir) if fixture_dir is not None else None
         self._inner, self._error, self._replies = inner, error, replies
-        self.received: list[LLMRequest] = []
+        self.received: list[LLMRequest | DecisionRequest] = []
         self.events: list[tuple[str, int]] = []
 
     @staticmethod
@@ -64,6 +75,32 @@ class FixtureClient:
             return await self._answer(req, metrics)
         finally:
             self.events.append(("end", index))
+
+    async def decide(
+        self, req: DecisionRequest, metrics: MetricsCollector | None = None
+    ) -> DecisionResult:
+        index = len(self.received)
+        self.received.append(req)
+        self.events.append(("start", index))
+        try:
+            if self._error is None and self._replies is None and self._inner is not None:
+                return await self._inner.decide(req, metrics)
+            return await complete_decision(req, "fixture", metrics, lambda: self._decide_once(req))
+        finally:
+            self.events.append(("end", index))
+
+    async def _decide_once(self, req: DecisionRequest) -> tuple[Mapping[str, object], Usage]:
+        await asyncio.sleep(0)
+        if self._error is not None:
+            raise self._error
+        reply = self._replies(req) if self._replies is not None else None
+        if isinstance(reply, BaseException):
+            raise reply
+        if reply is None:
+            raise FixtureMiss("no scripted reply for decision")
+        if not isinstance(reply, Mapping):
+            raise LLMBadOutput("Scripted decision reply must map question names to answers")
+        return reply, Usage()
 
     async def _answer(self, req: LLMRequest, metrics: MetricsCollector | None) -> LLMResult:
         if self._error is not None:
