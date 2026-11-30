@@ -60,6 +60,7 @@ class RunCtx:
     addon_text: str = ""
     addon_hash: str = ""
     combo: Combo | None = None  # the validated segmentation and coder
+    part_fewshot: str | None = None  # rendered examples for the part coder
     # Metrics records before the first call of the tips stage (code calls come first).
     records_before_tips: int | None = None
 

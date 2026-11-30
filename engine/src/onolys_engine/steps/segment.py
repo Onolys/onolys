@@ -226,16 +226,22 @@ def split_turn(text: str) -> list[tuple[int, int]]:
     return spans
 
 
+def split_parts(text: str, turn_id: str, turn_no: int, volley_id: str) -> list[Part]:
+    """Build parts with stable ids from a turn's transcript position and exact text."""
+    return [
+        Part(f"p{turn_no}.{part_no}", turn_id, volley_id, start, end, text[start:end])
+        for part_no, (start, end) in enumerate(split_turn(text), start=1)
+    ]
+
+
 @step("segment.parts", reads={"turns", "volleys"}, writes={"parts"})
 def parts(state: State) -> State:
     """Split each volley's subject turns into parts (sentences, clauses) with exact offsets."""
     position = {t.id: n for n, t in enumerate(state.request.transcript.turns, start=1)}
     state.parts = [
-        Part(
-            f"p{position[turn.id]}.{part_no}", turn.id, volley.id, start, end, turn.text[start:end]
-        )
+        part
         for volley in state.volleys
         for turn in volley.turns
-        for part_no, (start, end) in enumerate(split_turn(turn.text), start=1)
+        for part in split_parts(turn.text, turn.id, position[turn.id], volley.id)
     ]
     return state

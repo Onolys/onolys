@@ -651,3 +651,39 @@ async def test_loaded_part_mode_selects_parts_before_any_model_call(tmp_path):
     out = await code_batches(state, **args)
     assert llm.received == []
     assert out.instances == [] and state.ctx.warmed.is_set()
+
+
+def test_part_batch_renders_context_and_only_its_active_ids():
+    turns = role_turns([
+        ("B", "Too far back."),
+        ("A", "Earlier clinician speech."),
+        ("B", "Recent client speech."),
+        ("A", "First. Second. Third."),
+        ("B", "Interleaved client."),
+        ("A", "Interleaved clinician."),
+        ("A", "Last."),
+        ("B", "After the batch."),
+    ])
+    parts = [
+        Part("p2.1", "t1", "v1", 0, 25, "Earlier clinician speech."),
+        Part("p4.1", "t3", "v2", 0, 6, "First."),
+        Part("p4.2", "t3", "v2", 7, 14, "Second."),
+        Part("p4.3", "t3", "v2", 15, 21, "Third."),
+        Part("p6.1", "t5", "v2", 0, 22, "Interleaved clinician."),
+        Part("p7.1", "t6", "v2", 0, 5, "Last."),
+    ]
+    rendered = llm_code._render_batch(turns, [parts[2], parts[5]], 2, parts=parts)
+    assert rendered == {
+        "context": [
+            {"speaker": "clinician", "text": "Earlier clinician speech."},
+            {"speaker": "client", "text": "Recent client speech."},
+        ],
+        "turns": [
+            {"speaker": "clinician", "parts": [
+                {"text": "First."}, {"id": "p4.2", "text": "Second."}, {"text": "Third."},
+            ]},
+            {"speaker": "client", "text": "Interleaved client."},
+            {"speaker": "clinician", "text": "Interleaved clinician."},
+            {"speaker": "clinician", "parts": [{"id": "p7.1", "text": "Last."}]},
+        ],
+    }

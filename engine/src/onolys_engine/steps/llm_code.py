@@ -43,6 +43,7 @@ from onolys_engine.scoring.coverage import coverage
 from onolys_engine.scoring.locate import locate
 from onolys_engine.scoring.result import Instance, ResultWarning
 from onolys_engine.state import Part, RoleTurn, State, Volley
+from onolys_engine.steps.part_prompt import render_part_turn
 from onolys_engine.steps.prepare import language_of
 from onolys_engine.steps.prompt import (
     codes_block,
@@ -71,17 +72,26 @@ class _Prompt:
     response_model: type[BaseModel]
 
 
+def _prompt_prefix(state: State, prompt: str, fewshot: str, *, schema: str) -> str:
+    ctx = state.ctx
+    data = ctx.protocol.data
+    part_examples = ctx.part_fewshot
+    framing = render(
+        read_prompt(ctx, prompt),
+        output_format=schema,
+        codes=codes_block(data),
+        fewshot_code=fewshot_block(data["fewshot"][fewshot]) if part_examples is None else "",
+        **instruction_variables(data, "coding"),
+    )
+    prefix = with_addon(ctx, framing)
+    return f"{prefix}\n\n{part_examples}" if part_examples else prefix
+
+
 def _prompt(state: State, prompt: str, fewshot: str) -> _Prompt:
     data = state.ctx.protocol.data
     codes = [i["id"] for i in items_of(data, "count")]
     response_model = make_code_response_model(codes)
-    prefix = with_addon(state.ctx, render(
-        read_prompt(state.ctx, prompt),
-        output_format=output_format(response_model),
-        codes=codes_block(data),
-        fewshot_code=fewshot_block(data["fewshot"][fewshot]),
-        **instruction_variables(data, "coding"),
-    ))
+    prefix = _prompt_prefix(state, prompt, fewshot, schema=output_format(response_model))
     language = language_of(state)
     header = [
         "## Session",
@@ -94,11 +104,26 @@ def _prompt(state: State, prompt: str, fewshot: str) -> _Prompt:
 
 
 def _render_batch(
-    turns: list[RoleTurn], batch: list[Volley], context_turns: int, *, whole_span: bool = False,
+    turns: list[RoleTurn], batch: _Batch, context_turns: int, *,
+    parts: list[Part] | None = None, whole_span: bool = False,
 ) -> dict:
     """Show recent read-only turns, then the selected batch in conversation order."""
-    owned = {t.id: v.id for v in batch for t in v.turns}
-    positions = [i for i, rt in enumerate(turns) if rt.turn.id in owned]
+    owned: dict[str, str] = {}
+    active_ids: set[str] = set()
+    active_turn_parts: dict[str, list[Part]] = defaultdict(list)
+    if batch and isinstance(batch[0], Part):
+        assert parts is not None
+        active = cast(list[Part], batch)
+        active_ids = {part.id for part in active}
+        active_turns = {part.turn_id for part in active}
+        for part in parts:
+            if part.turn_id in active_turns:
+                active_turn_parts[part.turn_id].append(part)
+    else:
+        owned = {t.id: v.id for v in cast(list[Volley], batch) for t in v.turns}
+    positions = [
+        i for i, rt in enumerate(turns) if rt.turn.id in owned or rt.turn.id in active_turn_parts
+    ]
     first, last = (0, len(turns) - 1) if whole_span else (positions[0], positions[-1])
 
     def text(rt: RoleTurn) -> dict[str, str]:
@@ -106,12 +131,15 @@ def _render_batch(
                 "speaker": "clinician" if rt.role == ROLE_SUBJECT else "client",
                 "text": rt.turn.text}
 
+    def batch_turn(rt: RoleTurn) -> dict:
+        turn_id = rt.turn.id
+        if turn_id in active_turn_parts:
+            return render_part_turn(active_turn_parts[turn_id], active_ids)
+        return {**text(rt), **({"volley_id": owned[turn_id]} if turn_id in owned else {})}
+
     return {
         "context": [text(rt) for rt in turns[max(0, first - context_turns):first]],
-        "turns": [
-            {**text(rt), **({"volley_id": owned[rt.turn.id]} if rt.turn.id in owned else {})}
-            for rt in turns[first:last + 1]
-        ],
+        "turns": [batch_turn(rt) for rt in turns[first:last + 1]],
     }
 
 

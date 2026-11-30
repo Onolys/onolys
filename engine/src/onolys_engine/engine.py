@@ -10,13 +10,14 @@ from pydantic import BaseModel, ConfigDict
 from .constants import DEFAULT_TIER, EVALUATIONS_DIR, PIPELINE_FILE, ROLE_OTHER
 from .errors import ConfigError, InputError, OutputInvalid
 from .llm.types import MetricsCollector
-from .loader import Pipeline, load_pipeline
+from .loader import Pipeline, calls_of, load_pipeline
 from .protocol import load_protocol
 from .request import ProtocolInfo, RunOptions, RunRequest
 from .runner import StepCall, run_entries
 from .scoring.provenance import RunUsage, hash_files, usage_of
 from .scoring.result import CodedSpan
 from .state import RoleTurn, RunCtx, State
+from .steps.part_prompt import load_part_fewshot
 from .transcript_v1 import Transcript, TranscriptTurn
 from .validate import build_feedback, validate_output
 
@@ -38,8 +39,12 @@ class EngineResult(BaseModel):
 
 
 class Engine:
-    def __init__(self, folder: Path, pipeline: Pipeline, protocol: ProtocolInfo | None):
+    def __init__(
+        self, folder: Path, pipeline: Pipeline, protocol: ProtocolInfo | None, *,
+        part_fewshot: str | None = None,
+    ):
         self.folder, self.pipeline, self._protocol = folder, pipeline, protocol
+        self._part_fewshot = part_fewshot
 
     @classmethod
     def load(cls, evaluation: str | Path) -> "Engine":
@@ -51,7 +56,15 @@ class Engine:
             raise InputError(f"unknown evaluation {str(evaluation)!r}")
         pipeline = load_pipeline(folder)
         protocol = load_protocol(pipeline.protocol) if pipeline.protocol else None
-        return cls(folder, pipeline, protocol)
+        part_fewshot = None
+        if pipeline.combo is not None:
+            combo = pipeline.combo.combo
+            if (combo.segment, combo.coder) == ("parts", "llm.code_batches"):
+                if protocol is None:
+                    raise ConfigError("llm.code_batches in part mode requires a protocol")
+                coder = next(c for c in calls_of(pipeline.entries) if c.step.name == combo.coder)
+                part_fewshot = load_part_fewshot(protocol.data, coder.with_["fewshot"])
+        return cls(folder, pipeline, protocol, part_fewshot=part_fewshot)
 
     @staticmethod
     def evaluations() -> list[str]:
@@ -75,7 +88,7 @@ class Engine:
             llm=options.llm, metrics=metrics, request_id=options.request_id,
             deadline=options.deadline, feedback=options.feedback,
             protocol=self._protocol, folder=self.folder, model=request.model or DEFAULT_TIER,
-            combo=resolved.combo if resolved else None,
+            combo=resolved.combo if resolved else None, part_fewshot=self._part_fewshot,
         )
         if resolved is not None and resolved.addon_file is not None:
             ctx.addon_name, ctx.addon_text = resolved.combo.addon, resolved.addon_text
