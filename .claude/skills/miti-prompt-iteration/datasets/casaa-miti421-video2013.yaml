@@ -1,0 +1,44 @@
+dataset_id: casaa-miti421-video2013
+source: 'Session metadata from eval/datasets/casaa-miti421-video2013/manifest.yaml
+  (removed from main in #86); transcripts and gold live only in ~/.cache/onolys-eval.'
+sessions:
+- session_id: confirmed-smoker
+  clinician_labels:
+  - I
+  change_goal: Tobacco cessation
+  coded_span: null
+- session_id: rounder
+  clinician_labels:
+  - P
+  change_goal: Stop drinking
+  coded_span: null
+- session_id: my-father-also-hit-me
+  clinician_labels:
+  - I
+  change_goal: Parenting skills to avoid child abuse
+  coded_span: null
+- session_id: overuse-of-directing
+  clinician_labels:
+  - I
+  change_goal: Smoking
+  coded_span: null
+- session_id: overuse-of-following
+  clinician_labels:
+  - I
+  change_goal: Smoking
+  coded_span: null
+- session_id: suspiscious-smoker
+  clinician_labels:
+  - I
+  change_goal: Smoking
+  coded_span: null
+- session_id: living-with-diabetes
+  clinician_labels:
+  - I
+  change_goal: Diabetes management
+  coded_span: null
+- session_id: orientation-to-a-parenting-class
+  clinician_labels:
+  - I
+  change_goal: Orientation to parenting class
+  coded_span: null

@@ -1,0 +1,64 @@
+dataset_id: casaa-miti-practice
+source: 'Session metadata from eval/datasets/casaa-miti-practice/manifest.yaml (removed
+  from main in #86); transcripts and gold live only in ~/.cache/onolys-eval.'
+sessions:
+- session_id: manuel-1
+  clinician_labels:
+  - P
+  change_goal: Reduce drinking
+  coded_span: null
+- session_id: manuel-2
+  clinician_labels:
+  - P
+  change_goal: Reduce marijuana use
+  coded_span: null
+- session_id: manuel-3
+  clinician_labels:
+  - P
+  change_goal: Diet and exercise changes
+  coded_span: null
+- session_id: manuel-4
+  clinician_labels:
+  - P
+  change_goal: Quit smoking
+  coded_span: null
+- session_id: manuel-5
+  clinician_labels:
+  - P
+  change_goal: Reduce drinking and avoid further DWIs
+  coded_span: null
+- session_id: have-you-ever-been-a-smoker
+  clinician_labels:
+  - P
+  change_goal: Quit smoking
+  coded_span: null
+- session_id: hawaii-every-month
+  clinician_labels:
+  - P
+  change_goal: Lifestyle changes for silent reflux (diet, weight)
+  coded_span: null
+- session_id: i-guess-i-dont-have-a-choice
+  clinician_labels:
+  - P
+  change_goal: Substance use after a failed workplace drug test
+  coded_span: null
+- session_id: maybe-hell-take-my-kids
+  clinician_labels:
+  - P
+  change_goal: Reduce drinking
+  coded_span: null
+- session_id: should-i-really-be-honest
+  clinician_labels:
+  - P
+  change_goal: Substance use after a failed workplace drug test
+  coded_span: null
+- session_id: now-i-only-wear-yoga-pants
+  clinician_labels:
+  - P
+  change_goal: Lifestyle changes for silent reflux (diet, weight)
+  coded_span: null
+- session_id: emmys-first-encounter
+  clinician_labels:
+  - P
+  change_goal: Decide what, if anything, to change about an abusive relationship
+  coded_span: null
