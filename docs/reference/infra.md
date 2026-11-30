@@ -2,7 +2,7 @@
 
 **Audience:** the owner and agents who operate, deploy and debug Onolys on GCP.
 
-Everything here was checked on 2026-11-20 against `terraform output`, `terraform show` (state), the Cloud Run API and Cloud Logging (`entries:list`). Terraform is the source of truth: if this page and `infra/` disagree, `infra/` wins, then fix this page. Why the choices were made: [ADR 0022](../decisions/0022-infra-gcp-terraform-two-environments.md).
+Everything here was checked on 2026-11-20 against `terraform output`, `terraform show` (state), the Cloud Run API and Cloud Logging (`entries:list`). Terraform is the source of truth: if this page and `infra/` disagree, `infra/` wins, then fix this page. Why the choices were made: [architecture, Decisions](../architecture.md#decisions).
 
 ## Overview
 

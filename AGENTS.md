@@ -15,7 +15,6 @@ Never invent quotations, speaker identities, or timestamps.
 | `docs/concepts/` | How should I think about this? Behavior that crosses components | Users and contributors |
 | `docs/implementation/` | How is this implemented? Private implementation details | Maintainers and coding agents |
 | `docs/reference/` | What exactly is supported? Precise, lookup-oriented facts | Users |
-| `docs/decisions/` | Why is it like this? Architecture decision records | Contributors |
 | `docs/testing/` | How to test, and what to verify before a release | Contributors |
 | `docs/specs/` | Normative behavior contracts with acceptance criteria | Contributors and coding agents |
 | `docs/contracts/` | Pointer to the generated public API schemas (`public/`) | Web, api, and coding agents |

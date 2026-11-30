@@ -1,66 +1,114 @@
 # Architecture
 
-High-level design: how the system fits together.
+High-level design: how the system fits together. This is the one design doc; there are no ADRs (coding rule 13). Update it when the design changes.
 
 **Audience:** everyone.
 
-Onolys has a web app, a public API with a background worker, one MITI engine on a shared engine core, and an internal evaluation site.
+Onolys codes a session against MITI 4.2.1 and returns a report with tips. It has a web app, a public API with a background worker and a voice service, one engine package, and Terraform infrastructure. The evaluation site lives in a separate repo.
 
 ```
-web app --/v1--> api (+ worker) --registry--> MitiEngine (onolys_miti)
-                    |                           |-- onolys_engine_core (LLM, transcript, context)
-                    |                           |-- speech-to-text
-                    |                           `-- voice (Gemini Live)
-                    `-- Firestore, Cloud Storage, Cloud Tasks
-eval site --/v1--> eval backend --onolys_api.auth + eval allowlist--> Identity Platform + allowlist
+web/ --/v1--> api/ (api | worker | combined) --> engine/ (onolys_engine)
+                |   `-- voice service (SERVICE_MODE=voice) --> Gemini Live
+                `-- Firestore, Cloud Storage, Cloud Tasks, speech-to-text
+infra/ (Terraform: GCP project, staging + prod)
 ```
 
-## Shared engine core: `onolys_engine_core`
+## Layout
 
-[`engines/core/`](../engines/core/pyproject.toml) holds transcript types and parsing,
-`RunContext`, LLM clients and route presets, safe logging, output validation, and the
-`Engine` interface and registry. It imports no MITI code; an AST boundary test enforces
-that separation. API and eval import these shared types directly from
-`onolys_engine_core`, without compatibility re-exports in `onolys_miti`.
-
-Each engine declares its output schema and runs asynchronously, returning an
-`EngineResult` with output, artifacts and usage metadata. The API explicitly registers
-MITI in `onolys_api.engines`; `PROD_ENGINE` selects the engine (default `miti`). Engine
-and preset listings mark the configured production choices; `DEFAULT_PRESET` selects
-the production route preset.
-
-## Engine: `onolys_miti`
-
-[`engines/miti/`](../engines/miti/README.md) is a Python package with MITI 4.2.1 built in. It holds the MITI definition, prompts, fixtures and report schema (`src/onolys_miti/data/`), the coding and tips passes, and audio adapters used by the api:
-
-| Part | Job |
+| Path | What it is |
 |---|---|
-| `run_miti(...)` | Transcript in, no-rating report out. Passes: `code`, `tips`, `assemble`. |
-| `MitiEngine` | Adapts `run_miti` to the core `Engine` interface and declares the report schema. |
-| `stt/` | Speech-to-text providers (Google Chirp, fixture). |
-| `voice/` | The Gemini Live adapter for the AI practice interview. |
-
-Models propose; code checks quotes against the transcript and computes the scores.
-
-## API and worker: `onolys_api`
-
-[`api/`](../api/README.md) serves the public `/v1` API ([reference](reference/public-api.md), [schemas](contracts/)). One image runs as `api`, `worker` or `combined` (`SERVICE_MODE`). A session goes: create, upload audio, validate, transcribe, confirm speakers, run, report. The run resolves `MitiEngine` through the registry and calls its `run` method. The api also relays the AI practice interview ([ADR 0024](decisions/0024-ai-practice-interview-gemini-live-relay.md)). Auth is Identity Platform ID tokens or API keys; data is in Firestore and Cloud Storage.
-
-The API image includes core and MITI wheels. It copies the eval workspace manifest for
-frozen dependency resolution, without installing eval or shipping datasets. CI has a
-separate core job for lint, offline tests and the import boundary. A core change also
-runs MITI, API and eval checks through workspace dependency flags.
+| [`web/`](../web/README.md) | React + TypeScript app |
+| [`api/`](../api/README.md) | `onolys_api`: public `/v1` API, worker, voice service |
+| [`engine/`](../engine/README.md) | `onolys_engine`: the MITI engine |
+| [`infra/`](../infra/README.md) | Terraform for GCP, two environments |
+| [`docs/`](README.md) | This documentation |
 
 ## Web app: `web/`
 
-A React + TypeScript app. It talks to the api on the same origin (`/v1`), listens to session status in Firestore, and renders the report. Hosting and CSP: [ADR 0021](decisions/0021-web-app-hosting-and-sharing.md). It validates nothing about MITI itself; the api and engine own the report shape.
+A React + TypeScript app. It talks to the api on the same origin (`/v1`), listens to session status in Firestore, and renders the report. It validates nothing about MITI itself; the api and engine own the report shape.
 
-## Evaluation auth and retired admin frontend
+## API: `api/` (`onolys_api`)
 
-The evaluation backend reuses the prod api auth (`onolys_api.auth` `IdTokenVerifier` / `verify_claims`) to verify Identity Platform tokens, plus an eval email allowlist (`EVAL_ALLOWED_EMAILS`, `eval/backend` `allowlist.py`). See [shared auth](reference/backend-api.md). The former admin backend source and deployment workflow have been retired. The admin frontend (`frontend/`, the legacy sign-in shell) has been removed from the repo; its cloud resources and the `admin.onolys.com` auth domain still exist until the owner retires them. [ADR 0023](decisions/0023-admin-deployment-and-auth.md) records the original deployment design.
+[`api/`](../api/README.md) serves the public `/v1` API ([reference](reference/public-api.md), [schemas](contracts/)). One image, one codebase; `SERVICE_MODE` picks the role (`api/src/onolys_api/app.py`):
 
-## Infrastructure
+| Mode | Job |
+|---|---|
+| `api` | HTTP API only |
+| `worker` | Runs queued steps (Cloud Tasks) |
+| `combined` | Both in one process (local, tests) |
+| `voice` | AI practice interview relay (WebSocket) |
 
-GCP with Terraform, staging and prod: [reference/infra.md](reference/infra.md), [ADR 0022](decisions/0022-infra-gcp-terraform-two-environments.md).
+A session goes: create, upload audio, validate, transcribe, confirm speakers, run, report. Pipeline code is in `api/src/onolys_api/pipeline/`, speech-to-text in `transcription/`, auth (Identity Platform ID tokens or API keys) in `auth/`. Data is in Firestore and Cloud Storage.
 
-More: [implementation/](implementation/), [decisions/](decisions/), [testing/](testing/).
+The voice package is `api/src/onolys_api/voice/` (`provider.py` the Gemini Live provider, `relay.py` the relay, `service.py` the service and interview routes). It runs as its own Cloud Run service.
+
+## Engine: `engine/` (`onolys_engine`)
+
+[`engine/`](../engine/README.md) is a Python package with MITI 4.2.1 built in. `Engine.load(name)` loads an evaluation and `run` takes a transcript and returns a report.
+
+| Part | Job |
+|---|---|
+| `src/onolys_engine/steps/` | Registered pipeline steps (segment, code, globals, tips, score, report) |
+| `src/onolys_engine/evaluations/` | Pipelines with prompts, schemas and fixtures: `miti`, `oneshot-single`, `oneshot-split` |
+| `src/onolys_engine/protocols/miti-4.2.1/` | Manual definitions, counting rules, caps, summary formulas |
+| `src/onolys_engine/llm/` | Model routes, structured replies, LiteLLM and replay clients |
+| `src/onolys_engine/scoring/`, `report/` | Counting, quote location, provenance, report models |
+
+Models propose; code checks quotes against the transcript and computes the scores. Changes are listed in the [engine CHANGELOG](../engine/src/onolys_engine/CHANGELOG.md).
+
+## Infrastructure: `infra/`
+
+GCP with Terraform, staging and prod: [reference/infra.md](reference/infra.md).
+
+## Evaluation
+
+The evaluation site and its datasets live in a separate repo, [Onolys/onolys-eval](https://github.com/Onolys/onolys-eval). It calls the public API and imports `onolys_engine`; it owns its own docs.
+
+## Decisions
+
+Why the design is the way it is. Each section is one former ADR.
+
+### Public `/v1` API contract (was ADR 0020)
+
+- The FastAPI models generate `api/openapi.json` (`python -m onolys_api.openapi`); it is committed and CI fails on a diff. `docs/contracts/public/*.schema.json` are generated from the same models (`python -m onolys_api.contracts`) and checked the same way.
+- Every operation has a fixed camelCase `operationId`; path ids are `{id}`, `{run_id}`, `{version}`.
+- Every operation lists its error statuses as one `ErrorResponse`; `details[]` has optional `field` and `issue`, paths only, never card content.
+- `GET /v1/openapi.json` and `GET /v1/docs` (Redoc) need no auth. The Redoc bundle is vendored, not CDN-hosted. The quickstart is a script in the OpenAPI description and a test runs it.
+- `Idempotency-Key` is declared on `POST /sessions` only.
+
+### Web app hosting and privacy (was ADR 0021)
+
+- Firebase Hosting serves `web/dist`; `/v1/**` is rewritten to Cloud Run before the `**` fallback, so the API needs no CORS. `web/firebase.json` has one hosting entry per target.
+- A strict CSP allows only the known hosts (API, Auth, Firestore, Cloud Storage, Google sign-in); no inline styles or scripts.
+- No analytics, and no `localStorage`, `sessionStorage`, IndexedDB or cookies for session data. Vitest tests under `web/src/hosting/` assert the rewrite order, CSP and headers.
+- The mock service worker is for `dev:mock` only and is kept out of `dist/`.
+
+### Infrastructure: one GCP project, Terraform, two environments (was ADR 0022)
+
+- Terraform with state in GCS, run locally with ADC. One project, two environments: Firestore named DB `staging` plus `(default)` for prod, with per-environment buckets, queues, service accounts and secrets.
+- Region `us-central1`, except speech-to-text in the `us` multi-region (Chirp 3). No data-residency claim is made.
+- Same-origin API through Hosting rewrites. Deploys use Workload Identity Federation, one deployer service account per environment; prod trusts only the `production` GitHub environment.
+- Prod promotion reuses the image digest that ran in staging after manual approval; rollback dispatches `deploy-prod` with an earlier version.
+- No backups or PITR (so "delete removes everything" holds); prod DB delete-protection is on. Secret values are seeded by script, never in Terraform state. Failures alert by email.
+
+### AI practice interview: Gemini Live via server-side relay (was ADR 0024)
+
+- Gemini is an owner-approved exception to the Claude-only rule, for the client voice only. Rating and evaluation stay on Claude.
+- A server-side relay owns the persona prompt, hidden info, response rules and the 600 s clock, so the persona never reaches the browser.
+- A separate Cloud Run service `onolys-voice-{env}` (`SERVICE_MODE=voice`); the browser connects straight to its `wss` URL because Hosting rewrites time out at 60 s.
+- Auth is the first WebSocket frame (`{type:"auth", id_token}`) plus an `Origin` check. The relay stores the resumption handle so upstream drops and short client drops reconnect.
+
+### MITI-only lean engine (was ADR 0025)
+
+- One engine with MITI 4.2.1 hardcoded: definitions, prompts, fixtures, report schema, routes. No pluggable protocol packs.
+- Run stages are coding, tips and assembly; the rating endpoints stay but a run does not compare the rating card.
+- Everything older (extra engines, protocol packs, the old admin review UI, ADRs 0001-0016) was deleted. The archive tag `iaudit-archive` (commit `1cc7321`) holds the last commit with all of it.
+
+### Superseded
+
+- ADR 0017 (uv workspace, shared `onolys_core`, route registry): the shared core and the per-engine workspace members are gone; there is one `engine/` package.
+- ADR 0018 (protocol packs as data, three code hooks): dropped; MITI is a fixed file set in the engine.
+- ADR 0019 (evaluation engine, concern suppression): dropped with the evidence, protocol and clinician engines.
+- ADR 0023 (admin deployment and auth): dropped; the admin site and backend are retired.
+
+More: [implementation/](implementation/), [testing/](testing/).
