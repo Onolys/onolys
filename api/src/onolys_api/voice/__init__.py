@@ -1,2 +1,2 @@
-"""AI-interview server: `provider` (voice adapters, clock, prompts), `interviews` (service),
-`relay` (websocket) and `routes`."""
+"""AI-interview server: `provider` (voice adapters, clock, prompts), `service` (interview
+lifecycle and routes) and `relay` (websocket)."""

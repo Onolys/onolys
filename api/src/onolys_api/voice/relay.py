@@ -32,7 +32,6 @@ from onolys_api.constants import (
 from onolys_api.data import docs
 from onolys_api.data.models import InterviewDoc
 from onolys_api.data.store import NotFoundError
-from onolys_api.errors import ApiError
 from onolys_api.voice import service
 from onolys_api.voice.provider import (
     AudioOut,
@@ -131,8 +130,6 @@ class Relay:
             return None
         try:
             user = await _io(self.ws.app.state.auth.authenticate, token, None)
-        except ApiError:
-            return None
         except Exception:  # noqa: BLE001  (verifier/network trouble: treat as unauthenticated)
             return None
         return user.uid
@@ -338,8 +335,7 @@ class Relay:
         }
         try:
             return await _io(
-                service.update_interview_if_conn, self.db, self.uid, self.iid,
-                self.conn_id, fields
+                service.update_interview_if_conn, self.db, self.uid, self.iid, self.conn_id, fields
             )
         except NotFoundError:
             return False
