@@ -19,6 +19,7 @@ FEWSHOT_DIR = "fewshot"
 MITI_EVALUATION = "miti"
 
 JEV_CODE_PROMPT = "prompts/code.md"
+JEV_GLOBALS_UNIT = "jev-globals"
 JEV_PART_UNIT = "jev-part"
 JEV_NO_CODE = "none"
 

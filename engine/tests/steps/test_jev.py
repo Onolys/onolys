@@ -1,4 +1,4 @@
-"""Scripted classifier decisions for transcript parts."""
+"""Scripted classifier decisions for transcript parts and globals."""
 
 import asyncio
 
@@ -8,19 +8,26 @@ from helpers.demo import make_state
 
 from onolys_engine.constants import EVALUATIONS_DIR
 from onolys_engine.errors import StepFailed
-from onolys_engine.llm import DecisionRequest, FixtureClient, LLMBadOutput, MetricsCollector
+from onolys_engine.llm import (
+    DecisionRequest,
+    FixtureClient,
+    LLMBadOutput,
+    LLMTimeout,
+    MetricsCollector,
+)
 from onolys_engine.protocol import load_protocol
 from onolys_engine.runner import STEPS
 from onolys_engine.scoring.provenance import hash_files
+from onolys_engine.scoring.result import Classifier, ClassifierPart
 from onolys_engine.state import Part
 from onolys_engine.steps.prepare import mark_roles_step, select_span
-from onolys_engine.steps.score import count
+from onolys_engine.steps.score import cap, count
 from onolys_engine.transcript_v1 import Transcript
 
 pytestmark = pytest.mark.unit
 
 
-def part_state(llm):
+def part_state(llm, **request):
     turns = [turn(f"t{i}", "A" if i % 2 else "B", f"Turn {i}.") for i in range(11)]
     turns[5].text = "Repeat. Repeat."
     state = make_state(
@@ -31,6 +38,7 @@ def part_state(llm):
         transcript=Transcript(turns=turns),
         speaker_map={"subject": "A", "other": "B"},
         coded_span={"start_turn": 1, "end_turn": 10},
+        **request,
     )
     state.ctx.model = "jev-route"
     state.parts = [
@@ -142,7 +150,91 @@ async def test_bad_part_retries_once_then_fails_the_step_and_cancels_siblings(mo
     assert isinstance(cause, ExceptionGroup)
     assert any(isinstance(exc, LLMBadOutput) for exc in cause.exceptions)
     assert attempts == [llm.received[0]] * 2
-    assert siblings_started == siblings_cancelled == llm.received[1:]
+    assert siblings_started == llm.received[1:]
+    assert all(req in siblings_cancelled for req in siblings_started)
     assert len(siblings_cancelled) == 2
     assert state.instances == []
     assert state.classifier is None
+
+
+@pytest.mark.parametrize("change_goal", ["Walk after dinner.", None])
+async def test_globals_rate_the_selected_span_in_one_decision(change_goal):
+    unit = STEPS["jev.rate_globals"]
+    assert unit.reads == {"turns", "request", "classifier"}
+    assert unit.writes == {"scores", "poor_practice", "classifier"}
+    replies = {
+        "cct": {"choice": "4", "probabilities": {"4": 0.2, "5": 0.8}},
+        "sst": {"choice": "2", "probabilities": {"2": 1.0}},
+        "partnership": {"choice": "3", "probabilities": {"3": 1.0}},
+        "empathy": {"choice": "4", "probabilities": {"4": 1.0}},
+    }
+    llm = FixtureClient(replies=lambda _: replies)
+    state = part_state(llm, change_goal=change_goal)
+    state.ctx.deadline = asyncio.get_running_loop().time() + 5
+    parts = [ClassifierPart(
+        id="p6.1", turn_id="t5", start=0, end=7, label="none", probabilities={"none": 1.0}
+    )] if change_goal else []
+    if parts:
+        state.classifier = Classifier(parts=parts, globals={})
+
+    await unit.fn(state)
+
+    req, = llm.received
+    assert isinstance(req, DecisionRequest)
+    assert (req.model, req.unit, req.deadline) == ("jev-route", "jev-globals", state.ctx.deadline)
+    transcript = (
+        "Clinician: Turn 1.\nClient: Turn 2.\nClinician: Turn 3.\nClient: Turn 4.\n"
+        "Clinician: Repeat. Repeat.\nClient: Turn 6.\nClinician: Turn 7.\n"
+        "Client: Turn 8.\nClinician: Turn 9."
+    )
+    assert req.input == (f"Change goal: {change_goal}\n\n{transcript}" if change_goal else transcript)
+
+    data = state.ctx.protocol.data
+    items = [item for item in data["items"] if item["kind"] == "global"]
+    assert [q.name for q in req.questions] == ["cct", "sst", "partnership", "empathy"]
+    for question, item in zip(req.questions, items, strict=True):
+        assert question.instructions == item["definition"]
+        assert question.choices == [(str(n), data["levels"][item["id"]][n]) for n in range(1, 6)]
+
+    assert state.poor_practice == dict.fromkeys(replies, False)
+    assert state.classifier.parts == parts
+    cap(state)
+    assert state.warnings == []
+    assert len(state.ctx.metrics.records) == 1
+    levels = {"cct": 5, "sst": 2, "partnership": 3, "empathy": 4}
+    assert {gid: score.model_dump() for gid, score in state.scores.items()} == {
+        gid: {"score": level, "raw_score": level, "source": "model", "reason": "", "evidence": []}
+        for gid, level in levels.items()
+    }
+    assert {gid: decision.model_dump() for gid, decision in state.classifier.globals.items()} == {
+        gid: {"label": str(level), "probabilities": replies[gid]["probabilities"]}
+        for gid, level in levels.items()
+    }
+
+
+@pytest.mark.parametrize("expired", [False, True])
+async def test_globals_fail_after_bad_output_retry_or_expired_deadline(expired):
+    attempts = []
+
+    def bad_reply(req):
+        attempts.append(req)
+        return {"cct": {"choice": "5", "probabilities": {"5": 1.0}}}
+
+    llm = FixtureClient(replies=bad_reply)
+    state = part_state(llm)
+    existing = Classifier(parts=[], globals={})
+    state.classifier = existing
+    if expired:
+        state.ctx.deadline = asyncio.get_running_loop().time() - 1
+
+    with pytest.raises(StepFailed, match=r"jev\.rate_globals") as err:
+        await STEPS["jev.rate_globals"].fn(state)
+
+    assert isinstance(err.value.__cause__, LLMTimeout if expired else LLMBadOutput)
+    assert len(llm.received) == 1
+    assert attempts == llm.received * (0 if expired else 2)
+    record, = state.ctx.metrics.records
+    assert record["attempts"] == len(attempts)
+    assert not record["ok"]
+    assert state.classifier is existing
+    assert state.scores == state.poor_practice == {}

@@ -1,9 +1,10 @@
-"""Classify each clinician part using its surrounding turns."""
+"""Classify clinician parts in context and rate globals across the selected turns."""
 
 import asyncio
 
 from onolys_engine.constants import (
     JEV_CODE_PROMPT,
+    JEV_GLOBALS_UNIT,
     JEV_NO_CODE,
     JEV_PART_UNIT,
     ROLE_OTHER,
@@ -12,10 +13,22 @@ from onolys_engine.constants import (
 from onolys_engine.errors import StepFailed
 from onolys_engine.llm import DecisionQuestion, DecisionRequest, LLMError
 from onolys_engine.runner import step
-from onolys_engine.scoring.result import Classifier, ClassifierPart
+from onolys_engine.scoring.result import Classifier, ClassifierDecision, ClassifierPart, GlobalScore
 from onolys_engine.state import Part, RoleTurn, State
 from onolys_engine.steps.llm_code import instance_from_part
 from onolys_engine.steps.prompt import items_of, read_prompt, role_label
+
+
+def _speaker_line(speaker: str, text: str) -> str:
+    return f"{speaker.capitalize()}: " + " ".join(text.splitlines())
+
+
+def _winning_label(question: DecisionQuestion, probabilities: dict[str, float]) -> str:
+    # max keeps the first tied label, so iterate in the requested order.
+    return max(
+        (label for label, _ in question.choices if label in probabilities),
+        key=probabilities.__getitem__,
+    )
 
 
 def _part_input(part: Part, window: list[RoleTurn], roles: dict[str, str]) -> str:
@@ -24,7 +37,7 @@ def _part_input(part: Part, window: list[RoleTurn], roles: dict[str, str]) -> st
         text = rt.turn.text
         if rt.turn.id == part.turn_id:
             text = f"{text[:part.start]}[[{text[part.start:part.end]}]]{text[part.end:]}"
-        lines.append(f"{roles[rt.role]}: " + " ".join(text.splitlines()))
+        lines.append(_speaker_line(roles[rt.role], text))
     return "\n".join(lines)
 
 
@@ -37,7 +50,7 @@ async def code_jev(state: State, context_before: int, context_after: int) -> Sta
     choices = [(item["id"], item["definition"]) for item in items_of(data, "count")]
     choices.append((JEV_NO_CODE, none_description))
     question = DecisionQuestion(name="code", instructions=instructions, choices=choices)
-    roles = {role: role_label(data, role).capitalize() for role in (ROLE_SUBJECT, ROLE_OTHER)}
+    roles = {role: role_label(data, role) for role in (ROLE_SUBJECT, ROLE_OTHER)}
     turn_indexes = {rt.turn.id: i for i, rt in enumerate(state.turns)}
 
     async def classify(part: Part) -> ClassifierPart:
@@ -52,14 +65,9 @@ async def code_jev(state: State, context_before: int, context_after: int) -> Sta
         )
         result = await ctx.llm.decide(request, ctx.metrics)
         probabilities = result.answers[question.name].probabilities
-        # max keeps the first tied label, so iterate in protocol order.
-        label = max(
-            (label for label, _ in choices if label in probabilities),
-            key=probabilities.__getitem__,
-        )
         return ClassifierPart(
             id=part.id, turn_id=part.turn_id, start=part.start, end=part.end,
-            label=label, probabilities=probabilities,
+            label=_winning_label(question, probabilities), probabilities=probabilities,
         )
 
     try:
@@ -77,4 +85,53 @@ async def code_jev(state: State, context_before: int, context_after: int) -> Sta
         instances.append(instance)
     state.instances = instances
     state.classifier = Classifier(parts=decisions, globals={})
+    return state
+
+
+@step(
+    "jev.rate_globals", reads={"turns", "request", "classifier"},
+    writes={"scores", "poor_practice", "classifier"},
+)
+async def rate_globals(state: State) -> State:
+    """Rate every global from the selected span in one classifier request."""
+    ctx = state.ctx
+    data = ctx.protocol.data
+    questions = []
+    for item in items_of(data, "global"):
+        levels = data["levels"][item["id"]]
+        questions.append(DecisionQuestion(
+            name=item["id"],
+            instructions=item["definition"],
+            choices=[(str(level), description) for level, description in sorted(levels.items())],
+        ))
+
+    transcript = "\n".join(
+        _speaker_line(role_label(data, rt.role), rt.turn.text) for rt in state.turns
+    )
+    if goal := state.request.change_goal:
+        transcript = f"Change goal: {goal}\n\n{transcript}"
+    request = DecisionRequest(
+        model=ctx.model, input=transcript, questions=questions,
+        unit=JEV_GLOBALS_UNIT, deadline=ctx.deadline,
+    )
+    try:
+        result = await ctx.llm.decide(request, ctx.metrics)
+    except LLMError as exc:
+        raise StepFailed("jev.rate_globals could not rate the globals") from exc
+
+    decisions = {}
+    scores = {}
+    for question in questions:
+        probabilities = result.answers[question.name].probabilities
+        label = _winning_label(question, probabilities)
+        level = int(label)
+        decisions[question.name] = ClassifierDecision(label=label, probabilities=probabilities)
+        scores[question.name] = GlobalScore(
+            score=level, raw_score=level, source="model", reason="", evidence=[],
+        )
+
+    parts = state.classifier.parts if state.classifier is not None else []
+    state.classifier = Classifier(parts=parts, globals=decisions)
+    state.scores = scores
+    state.poor_practice = dict.fromkeys(scores, False)
     return state
