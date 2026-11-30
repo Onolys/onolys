@@ -9,6 +9,7 @@ from helpers.builders import role_turns, turn
 from helpers.demo import DEMO, demo_folder, make_state, user_json
 from pydantic import ValidationError
 
+from onolys_engine.combos import Combo
 from onolys_engine.engine import Engine
 from onolys_engine.errors import ConfigError, StepFailed
 from onolys_engine.llm import FixtureClient, LLMBadOutput, MetricsCollector
@@ -16,7 +17,7 @@ from onolys_engine.loader import load_pipeline
 from onolys_engine.state import Part, RoleTurn, Volley
 from onolys_engine.steps import llm_code
 from onolys_engine.steps.llm_code import code_batches
-from onolys_engine.steps.replies import make_code_response_model
+from onolys_engine.steps.replies import make_code_response_model, make_part_response_model
 from onolys_engine.steps.segment import SegmentParams, build_volleys
 
 pytestmark = pytest.mark.unit
@@ -687,3 +688,113 @@ def test_part_batch_renders_context_and_only_its_active_ids():
             {"speaker": "clinician", "parts": [{"id": "p7.1", "text": "Last."}]},
         ],
     }
+
+
+@pytest.fixture
+def part_state(tmp_path):
+    state = make_state(demo_folder(tmp_path, **{
+        "prompts/code.md": "{{ output_format }}",
+    }))
+    state.ctx.combo = Combo("parts", "llm.code_batches", "segment-parts.md")
+    state.ctx.addon_name = "segment-parts.md"
+    state.ctx.addon_text = "Return one code for each active part."
+    state.ctx.part_fewshot = "## Examples of coded parts"
+    state.volleys = volleys(2)
+    state.turns = [RoleTurn(v.turns[0], "subject") for v in state.volleys]
+    state.parts = [
+        Part("p1.1", "t0", "v1", 0, 17, "First thing here."),
+        Part("p1.2", "t0", "v1", 18, 36, "Second thing here."),
+        Part("p2.1", "t1", "v2", 0, 17, "First thing here."),
+        Part("p2.2", "t1", "v2", 18, 36, "Second thing here."),
+    ]
+    return state
+
+
+def part_reply(ids):
+    return {"parts": [{"id": part_id, "code": None} for part_id in ids]}
+
+
+def part_request_ids(req):
+    return [part["id"] for turn in user_json(req)["turns"]
+            for part in turn.get("parts", []) if "id" in part]
+
+
+def part_runner(state, llm):
+    prompt = llm_code._prompt(state, "prompts/code.md", "fewshot/code.json", part_mode=True)
+    return llm_code._Pass(
+        llm, prompt, "mid", None, None, None, state.turns, 6, "halve", parts=state.parts,
+    )
+
+
+def test_part_decoder_returns_codes_in_batch_order(part_state):
+    batch = part_state.parts[:2]
+    reply = make_part_response_model(["a"]).model_validate({
+        "parts": [{"id": "p1.2", "code": None}, {"id": "p1.1", "code": "a"}],
+    })
+    assert llm_code.decode_part_codes(reply, batch) == ["a", None]
+
+
+@pytest.mark.parametrize(("ids", "mismatch"), [
+    (["p1.1"], r"missing=\['p1\.2'\]"),
+    (["p1.1", "p1.2", "p99.1"], r"unknown=\['p99\.1'\]"),
+    (["p1.1", "p1.2", "p1.2"], r"duplicate=\['p1\.2'\]"),
+])
+def test_part_decoder_rejects_inexact_id_coverage(part_state, ids, mismatch):
+    reply = make_part_response_model(["a"]).model_validate(part_reply(ids))
+    with pytest.raises(LLMBadOutput, match=mismatch):
+        llm_code.decode_part_codes(reply, part_state.parts[:2])
+
+
+async def test_bad_part_reply_halves_the_batch_with_one_shared_schema_and_prefix(part_state):
+    def handler(req, n):
+        if n == 1:
+            return part_reply(["p9.1"])
+        first, second = part_request_ids(req)
+        return {"parts": [{"id": second, "code": None}, {"id": first, "code": "a"}]}
+
+    llm = client(handler)
+    attempts = await part_runner(part_state, llm).batch(part_state.parts)
+    assert [attempt.codes for attempt in attempts] == [["a", None], ["a", None]]
+    assert [part_request_ids(req) for req in llm.received] == [
+        ["p1.1", "p1.2", "p2.1", "p2.2"], ["p1.1", "p1.2"], ["p2.1", "p2.2"],
+    ]
+    schemas = [req.response_model.model_json_schema() for req in llm.received]
+    assert schemas[0] == schemas[1] == schemas[2]
+    prefixes = [[m.content for m in req.messages if m.cache] for req in llm.received]
+    assert prefixes[0] == prefixes[1] == prefixes[2]
+    assert '"parts"' in prefixes[0][0]
+    assert prefixes[0][0].endswith(
+        "Return one code for each active part.\n\n## Examples of coded parts",
+    )
+    assert llm.received[0].messages[-2].content == "Code the clinician parts in the user message."
+
+
+async def test_single_part_bad_reply_is_retried_once(part_state):
+    llm = client(lambda req, n: part_reply([] if n == 1 else ["p1.1"]))
+    (attempt,) = await part_runner(part_state, llm).batch(part_state.parts[:1])
+    assert attempt.codes == [None]
+    assert [part_request_ids(req) for req in llm.received] == [["p1.1"], ["p1.1"]]
+    assert user_json(llm.received[0])["turns"][0]["parts"] == [
+        {"id": "p1.1", "text": "First thing here."}, {"text": "Second thing here."},
+    ]
+
+
+@pytest.mark.parametrize(("size", "sent"), [(1, [1, 1]), (4, [4, 2])])
+async def test_persistent_wrong_part_id_fails_after_one_retry(part_state, size, sent):
+    llm = client(lambda req, n: part_reply(["p9.1"]))
+    with pytest.raises(StepFailed) as err:
+        await part_runner(part_state, llm).batch(part_state.parts[:size])
+    assert isinstance(err.value.__cause__, LLMBadOutput)
+    assert [len(part_request_ids(req)) for req in llm.received] == sent
+
+
+async def test_part_step_uses_the_shared_warm_path_and_awaits_instance_construction(part_state):
+    llm = client(lambda req, n: part_reply(part_request_ids(req)))
+    part_state.ctx.llm = llm
+    part_state.ctx.warmed = asyncio.Event()
+    args = {k: v for k, v in ARGS.items() if k != "max_drop_rate"}
+    with pytest.raises(StepFailed, match="part codes require instance construction"):
+        await code_batches(part_state, **{**args, "batch": {"parts": 2}})
+    assert part_state.ctx.warmed.is_set()
+    assert llm.events == [("start", 0), ("end", 0), ("start", 1), ("end", 1)]
+    assert [part_request_ids(req) for req in llm.received] == [["p1.1", "p1.2"], ["p2.1", "p2.2"]]

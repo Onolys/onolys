@@ -1,12 +1,13 @@
 """`llm.code_batches`: the model proposes utterances and codes, code verifies them.
 
-Volleys are sent in batches (`batch` per call). The first batch goes alone, so later batches (and
-later runs) can read the prompt cache it wrote. A truncated or invalid response (`LLMBadOutput`)
-halves the batch and retries each half once. Each quote is located inside its volley's turn
-text; unlocatable or overlapping utterances are dropped with a warning. Context-only quotes are
-dropped without affecting the retry rate. Dropping more than `max_drop_rate` of the remaining
-utterances retries the batch once, then the run fails: no silent partial counts. Rules and
-counting run afterwards (`rules.apply`, `score.count`).
+Volleys or parts are sent in batches. The first batch goes alone, so later batches and runs can
+read the prompt cache it wrote. A truncated or invalid response (`LLMBadOutput`) halves the batch
+and retries each half once. Part replies must cover the batch ids exactly.
+
+In volley mode each quote is located inside its volley's turn text. Unlocatable or overlapping
+utterances are dropped with a warning. Context-only quotes do not affect the retry rate.
+Dropping more than `max_drop_rate` of the remaining utterances retries the batch once, then the
+run fails. Rules and counting run afterwards (`rules.apply`, `score.count`).
 
 With `batch: {volleys: all}` every volley goes in one request. `on_bad_output: fail` disables
 schema retries, drop retries and halving; MITI retains the retry behaviour above.
@@ -14,7 +15,7 @@ Token limits, timeouts, sampling and model choice belong to the route; the step 
 """
 
 import json
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Mapping
 from dataclasses import dataclass
 from types import EllipsisType
@@ -55,11 +56,12 @@ from onolys_engine.steps.prompt import (
     render,
     with_addon,
 )
-from onolys_engine.steps.replies import make_code_response_model
+from onolys_engine.steps.replies import make_code_response_model, make_part_response_model
 from onolys_engine.text_limits import clip
 from onolys_engine.transcript_v1 import TranscriptTurn
 
 SYSTEM_MESSAGE = "Code the clinician volleys in the user message."
+PART_SYSTEM_MESSAGE = "Code the clinician parts in the user message."
 
 type _Batch = list[Volley] | list[Part]
 
@@ -70,6 +72,7 @@ class _Prompt:
 
     prefixes: list[str]
     response_model: type[BaseModel]
+    system_message: str
 
 
 def _prompt_prefix(state: State, prompt: str, fewshot: str, *, schema: str) -> str:
@@ -87,10 +90,11 @@ def _prompt_prefix(state: State, prompt: str, fewshot: str, *, schema: str) -> s
     return f"{prefix}\n\n{part_examples}" if part_examples else prefix
 
 
-def _prompt(state: State, prompt: str, fewshot: str) -> _Prompt:
+def _prompt(state: State, prompt: str, fewshot: str, *, part_mode: bool) -> _Prompt:
     data = state.ctx.protocol.data
     codes = [i["id"] for i in items_of(data, "count")]
-    response_model = make_code_response_model(codes)
+    make_response_model = make_part_response_model if part_mode else make_code_response_model
+    response_model = make_response_model(codes)
     prefix = _prompt_prefix(state, prompt, fewshot, schema=output_format(response_model))
     language = language_of(state)
     header = [
@@ -99,8 +103,10 @@ def _prompt(state: State, prompt: str, fewshot: str) -> _Prompt:
     ]
     if state.request.change_goal:
         header.append(f"Change goal: {state.request.change_goal}")
-    header.append("Quotes stay in the transcript's language; rationales are in English.")
-    return _Prompt([prefix, "\n".join(header)], response_model)
+    if not part_mode:
+        header.append("Quotes stay in the transcript's language; rationales are in English.")
+    system_message = PART_SYSTEM_MESSAGE if part_mode else SYSTEM_MESSAGE
+    return _Prompt([prefix, "\n".join(header)], response_model, system_message)
 
 
 def _render_batch(
@@ -150,6 +156,15 @@ class _Attempt:
     warnings: list[ResultWarning]
     total: int
     dropped: int
+
+
+@dataclass
+class _PartAttempt:
+    parts: list[Part]
+    codes: list[str | None]
+
+
+type _BatchAttempt = _Attempt | _PartAttempt
 
 
 def _locate_volley(
@@ -244,29 +259,40 @@ def decode_codes(response: Any, batch: list[Volley], context_texts: list[str]) -
     return _Attempt(by_volley, warnings, total, dropped)
 
 
+def decode_part_codes(response: Any, batch: list[Part]) -> list[str | None]:
+    """Check exact part coverage and return the codes in the order sent."""
+    expected = Counter(part.id for part in batch)
+    returned = Counter(item.id for item in response.parts)
+    if returned != expected:
+        missing = sorted(expected - returned)
+        unknown = sorted(returned.keys() - expected.keys())
+        duplicate = sorted(part_id for part_id, n in returned.items() if n > 1)
+        raise LLMBadOutput(
+            f"incomplete part coverage: missing={missing} unknown={unknown} duplicate={duplicate}"
+        )
+    by_id = {item.id: item.code for item in response.parts}
+    return [by_id[part.id] for part in batch]
+
+
 class _Pass:
     def __init__(
         self, client: LLMClient, prompt: _Prompt, model: str, max_drop_rate: float | None,
         metrics: MetricsCollector | None, deadline: float | None,
         turns: list[RoleTurn], context_turns: int, on_bad_output: str,
+        *, parts: list[Part] | None = None,
     ) -> None:
         self.turns, self.context_turns = turns, context_turns
+        self.parts = parts
         self.fail_on_bad_output = on_bad_output == "fail"
         self.client, self.prompt, self.model = client, prompt, model
         self.max_drop_rate, self.metrics, self.deadline = max_drop_rate, metrics, deadline
 
-    async def _attempt(self, batch: _Batch) -> _Attempt:
-        if isinstance(batch[0], Part):
-            raise StepFailed("part coding requires the part prompt and response decoder")
-        volleys = cast(list[Volley], batch)
-        payload = _render_batch(self.turns, volleys, self.context_turns)
-        context_texts = [t["text"] for t in payload["context"]] + [
-            t["text"] for t in payload["turns"] if "volley_id" not in t
-        ]
+    async def _attempt(self, batch: _Batch) -> _BatchAttempt:
+        payload = _render_batch(self.turns, batch, self.context_turns, parts=self.parts)
         res = await send_cached(
             self.client,
             self.prompt.prefixes,
-            [Message("system", SYSTEM_MESSAGE),
+            [Message("system", self.prompt.system_message),
              Message("user", json.dumps(payload, ensure_ascii=False))],
             self.prompt.response_model,
             model=self.model,
@@ -275,24 +301,32 @@ class _Pass:
             unit=f"{batch[0].id}-{batch[-1].id}",
             retry_bad_output=not self.fail_on_bad_output,
         )
-        return decode_codes(res.parsed, volleys, context_texts)
+        if isinstance(batch[0], Part):
+            parts = cast(list[Part], batch)
+            return _PartAttempt(parts, decode_part_codes(res.parsed, parts))
 
-    async def _checked(self, batch: _Batch) -> _Attempt:
+        context_texts = [t["text"] for t in payload["context"]] + [
+            t["text"] for t in payload["turns"] if "volley_id" not in t
+        ]
+        return decode_codes(res.parsed, cast(list[Volley], batch), context_texts)
+
+    async def _checked(self, batch: _Batch) -> _BatchAttempt:
         """One call; over the drop rate -> one more call of the same batch; still over -> fail."""
         rate = self.max_drop_rate
         for _ in range(BAD_OUTPUT_RETRIES + 1):
             a = await self._attempt(batch)
-            if rate is None or a.total == 0 or a.dropped / a.total <= rate:
+            if (isinstance(a, _PartAttempt) or rate is None
+                    or a.total == 0 or a.dropped / a.total <= rate):
                 return a
         raise StepFailed(
             f"batch {batch[0].id}-{batch[-1].id}: {a.dropped} of {a.total} utterances dropped "
             "after one retry"
         )
 
-    async def batch(self, batch: _Batch) -> list[_Attempt]:
+    async def batch(self, batch: _Batch) -> list[_BatchAttempt]:
         if self.fail_on_bad_output:
             attempt = await self._attempt(batch)
-            if (self.max_drop_rate is not None
+            if (isinstance(attempt, _Attempt) and self.max_drop_rate is not None
                     and attempt.total and attempt.dropped / attempt.total > self.max_drop_rate):
                 raise LLMBadOutput("too many utterance quotes could not be located")
             return [attempt]
@@ -304,7 +338,7 @@ class _Pass:
             mid = len(batch) // 2
             return [await self._once(batch[:mid]), await self._once(batch[mid:])]
 
-    async def _once(self, part: _Batch) -> _Attempt:
+    async def _once(self, part: _Batch) -> _BatchAttempt:
         try:
             return await self._checked(part)
         except LLMBadOutput as exc:
@@ -390,8 +424,9 @@ async def code_batches(
         batch, part_mode=part_mode, max_drop_rate=max_drop_rate,
     )
     runner = _Pass(
-        ctx.llm, _prompt(state, prompt, fewshot), ctx.model, drop_rate, ctx.metrics,
-        ctx.deadline, state.turns, context_turns, on_bad_output,
+        ctx.llm, _prompt(state, prompt, fewshot, part_mode=part_mode),
+        ctx.model, drop_rate, ctx.metrics, ctx.deadline, state.turns, context_turns, on_bad_output,
+        parts=state.parts if part_mode else None,
     )
     batches = _build_batches(state, unit, limit, part_mode=part_mode)
     if not batches:
@@ -399,7 +434,7 @@ async def code_batches(
         state.coverage = coverage(state.volleys, [])
         return state
 
-    async def warm_call() -> list[_Attempt]:
+    async def warm_call() -> list[_BatchAttempt]:
         out = await runner.batch(batches[0])
         ctx.mark_warm()
         return out
@@ -409,7 +444,9 @@ async def code_batches(
     )
     attempts = [a for group in [first, *rest] for a in group]
 
-    return apply_codes(state, attempts)
+    if part_mode:
+        raise StepFailed("part codes require instance construction")
+    return apply_codes(state, cast(list[_Attempt], attempts))
 
 
 def apply_codes(state: State, attempts: list[_Attempt]) -> State:
