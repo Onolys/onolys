@@ -30,6 +30,7 @@ CACHING_MODES = ("none", "provider_implicit", "anthropic_ephemeral")
 # Output validation bounds and the feedback sent with a failed answer.
 MAX_ISSUES = 20
 MAX_ISSUE_LENGTH = 200
+MAX_CHANGE_GOAL_CHARS = 4000  # cap on an eval change-goal text; exported, not enforced here
 SCHEMA_CONFORMANCE_INSTRUCTION = (
     "Your last answer did not match the schema. Return the complete JSON object; "
     "every required field present, no extra fields, exact enum values"

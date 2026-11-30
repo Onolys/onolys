@@ -1,5 +1,8 @@
 # Engine changelog
 
+## engine-v4 — 2026-11-30
+- [Engine] public MAX_CHANGE_GOAL_CHARS (4000)
+
 ## engine-v3 — 2026-11-29
 - [Engine] segment.parts step
 - [Engine] combos table + pipeline load check (segment x coder)

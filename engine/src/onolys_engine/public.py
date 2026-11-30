@@ -6,7 +6,14 @@ from importlib import resources
 from pathlib import Path
 from typing import Literal
 
-from .constants import EFFORT_ENV, LITELLM_LOGGERS, LOG_FIELDS, MODEL_ENV, PROVIDER_ENV
+from .constants import (
+    EFFORT_ENV,
+    LITELLM_LOGGERS,
+    LOG_FIELDS,
+    MAX_CHANGE_GOAL_CHARS,
+    MODEL_ENV,
+    PROVIDER_ENV,
+)
 from .engine import EngineResult
 from .errors import (
     AllRunsFailed,
@@ -111,6 +118,7 @@ __all__ = [
     "LLMUnavailable",
     "LITELLM_LOGGERS",
     "LOG_FIELDS",
+    "MAX_CHANGE_GOAL_CHARS",
     "MetricsCollector",
     "Model",
     "OutputInvalid",
