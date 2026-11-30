@@ -17,7 +17,7 @@ Source of truth: [PRD.md](PRD.md). Two repos, in order: onolys engine first (Tas
 | 7 | Engine: `code.jev` step | 3, 5, 6 | done |
 | 8 | Engine: `jev.rate_globals` step | 3, 4, 6 | done |
 | 9 | Engine: combos row, `miti-jev` pipeline, end-to-end test, regression guard | 7, 8 | done |
-| 10 | Engine: version bump, CHANGELOG, relock, staging smoke | 9, 01 merged | todo |
+| 10 | Engine: version bump, CHANGELOG, relock, staging smoke | 9, 01 merged | in-progress |
 | 11 | After merge: tag the engine version | 10 | todo |
 | 12 | Eval: constants, report list entry, models.yaml copy, prices, secret map | 11, 05c eval merged | todo |
 | 13 | Eval: run-path kind check and `/options` kind | 12 | todo |
@@ -79,6 +79,8 @@ Done when: `miti-jev` loads; an end-to-end `FixtureClient` run validates against
 Repo: onolys engine. What it is / what it means: R13, R1. Engine and protocol change bumps the version in the same PR.
 What changes at a high level: rebase on main; take the next engine version N+1 (rebase again if another engine PR lands first); pyproject `0.(N+1).0`. CHANGELOG `[Engine]`: LiteLLM constraint, `decide` seam, `kind`/`max_concurrency`, `code.jev`, `jev.rate_globals`, `miti-jev`, report `classifier`; `[Protocol]`: global `levels` source. Relock root `uv.lock`. Run the product staging smoke/e2e on the relocked lock.
 Done when: 01's CHANGELOG parser test passes with the newest entry equal to the pyproject minor; `engine_version() == N+1`; `uv lock --check` clean; product staging smoke/e2e passes; CI green on the engine PR.
+
+Local release and regression evidence is recorded in [the Task 10 code run](code-2026-11-30-0657.md). Hosted CI and the live product staging smoke are pending on the exact release lock.
 
 ## Task 11 — After merge: tag the engine version
 Repo: onolys engine. What it is / what it means: navigation tag; eval pins by sha.

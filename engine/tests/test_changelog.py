@@ -33,13 +33,15 @@ def test_lines_are_tagged():
 def test_newest_matches_package_minor():
     minor = int(importlib.metadata.version("onolys-engine").split(".")[1])
     assert changelog()[0].version == minor
-    assert engine_version() == minor == 6
+    assert engine_version() == minor == 7
 
 
 def test_changelog_parses_entries():
-    current, v5, v4, v3, v2, v1 = changelog()
-    assert current.version == 6
+    current, v6, v5, v4, v3, v2, v1 = changelog()
+    assert current.version == 7
     assert [tag for tag, _ in current.lines] == ["Engine", "Protocol"]
+    assert v6.version == 6
+    assert [tag for tag, _ in v6.lines] == ["Engine", "Protocol"]
     assert v5 == ChangelogEntry(
         5,
         "2026-11-30",
