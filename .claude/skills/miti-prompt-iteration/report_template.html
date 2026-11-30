@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MITI Iteration Report</title>
+<!-- Template for one iteration of the miti-prompt-iteration skill. Replace every {{...}};
+     delete guidance comments. Keep the file out of git if it quotes session text. -->
+<style>
+:root{--bg:#fbfaf7;--panel:#fff;--ink:#1d1f23;--muted:#6a6f78;--line:#e4e1da;--accent:#2f6f8f;--accent-soft:#e3eff5;
+--ok:#2e7d4f;--ok-soft:#e4f3ea;--warn:#9a6a00;--warn-soft:#fbf1d9;--bad:#a63d32;--bad-soft:#f8e3e0;--mono:ui-monospace,Menlo,Consolas,monospace}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#16181b;--panel:#1e2125;--ink:#e7e7e4;--muted:#9aa0a8;--line:#33373d;
+--accent:#7fb6d3;--accent-soft:#1f3340;--ok:#7fcf9d;--ok-soft:#1c3226;--warn:#e3bd5d;--warn-soft:#3a2f14;--bad:#ef8f84;--bad-soft:#3d2220}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif}
+.wrap{max-width:1040px;margin:0 auto;padding:24px 16px 80px}h1{font-size:27px;margin:0 0 4px}h2{font-size:21px;margin:36px 0 10px;scroll-margin-top:90px}
+.note,.sub{color:var(--muted)}.note{font-size:13px}
+nav{position:sticky;top:0;background:var(--bg);border-bottom:1px solid var(--line);margin:16px -16px 0;padding:8px 16px;display:flex;flex-wrap:wrap;gap:6px}
+nav a{font-size:13px;color:var(--accent);text-decoration:none;padding:3px 9px;border:1px solid var(--line);border-radius:99px;background:var(--panel)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 16px;margin:10px 0}
+table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:14px;margin:8px 0}
+th,td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top;overflow-wrap:anywhere}
+th{color:var(--muted);font-size:13px}td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+.chip{display:inline-block;font-size:12px;font-weight:600;padding:1px 8px;border-radius:99px}
+.ok{background:var(--ok-soft);color:var(--ok)}.warn{background:var(--warn-soft);color:var(--warn)}.bad{background:var(--bad-soft);color:var(--bad)}.info{background:var(--accent-soft);color:var(--accent)}
+code{font-family:var(--mono);font-size:13px;background:var(--accent-soft);padding:1px 5px;border-radius:4px}
+</style>
+</head>
+<body><div class="wrap">
+<h1>{{Iteration title}}</h1>
+<p class="sub">{{date}} · branch <code>{{branch}}</code> · engine {{engine-vN / commit}} · model {{model/effort}} · data {{dataset, sessions}}</p>
+<nav><a href="#tldr">TL;DR</a><a href="#experiments">Experiments</a><a href="#codes">Per code</a><a href="#buckets">Buckets</a><a href="#examples">Examples</a><a href="#changes">Changes</a><a href="#expect">Expected</a><a href="#architecture">Architecture</a><a href="#costs">Costs &amp; next</a></nav>
+
+<h2 id="tldr">TL;DR</h2>
+<div class="card">{{Decision in one sentence. Spend: $x of $y approved (n runs). Best version and its paired gain with the session-bootstrap interval.}}</div>
+
+<h2 id="experiments">Experiments (gains and losses)</h2>
+<!-- One row per measured version. Δ is the paired micro-F1 difference vs the baseline. -->
+<table><thead><tr><th style="width:24%">Version</th><th>What changed (one change)</th><th class="n">P</th><th class="n">R</th><th class="n">F1</th><th class="n">Δ F1 [95% CI, sessions]</th><th class="n">Cost</th><th>Kept?</th></tr></thead><tbody>
+<tr><td>Baseline</td><td>{{commit}}</td><td class="n"></td><td class="n"></td><td class="n"></td><td class="n">—</td><td class="n"></td><td>—</td></tr>
+<tr><td>{{v1}}</td><td>{{change, manual page}}</td><td class="n"></td><td class="n"></td><td class="n"></td><td class="n">{{+0.000 [ , ]}}</td><td class="n"></td><td><span class="chip ok">kept</span> / <span class="chip bad">dropped</span></td></tr>
+</tbody></table>
+
+<h2 id="codes">Per code: precision / recall / F1</h2>
+<table><thead><tr><th>Code</th><th class="n">n</th><th class="n">Baseline</th><th class="n">{{version}}</th></tr></thead><tbody>
+<tr><td>{{code}}</td><td class="n"></td><td class="n">{{P / R / F1}}</td><td class="n"></td></tr>
+</tbody></table>
+
+<h2 id="buckets">Top error buckets (human → engine)</h2>
+<table><thead><tr><th>Bucket</th><th class="n">Baseline</th><th class="n">{{version}}</th><th>Verdict</th></tr></thead><tbody>
+<tr><td>{{cr->sr}}</td><td class="n"></td><td class="n"></td><td>{{fixed / not fixed / worse}}</td></tr>
+</tbody></table>
+
+<h2 id="examples">Examples</h2>
+<!-- From the measured version. Fixed, broken, still wrong; spread across sessions. -->
+<div class="card"><div class="note"><code>{{session · turn}}</code></div>
+<div class="note">Client before: “…{{text}}”</div><div><b>“{{utterance}}”</b></div><div class="note">Client after: “{{text}}”</div>
+<div><span class="chip info">human {{code}}</span> <span class="chip bad">before {{code}}</span> <span class="chip ok">now {{code}}</span></div>
+<div class="note">Model's reason: {{reason}}</div></div>
+
+<h2 id="changes">Changes, flagged</h2>
+<table><thead><tr><th style="width:30%">Change</th><th>Type</th><th>Manual basis (quoted, page)</th><th>Overfitting risk</th></tr></thead><tbody>
+<tr><td>{{file: change}}</td><td>{{prompt / protocol / context / architecture / config}}</td><td>{{"quote" (p. N)}}</td><td>{{low / medium / high: why}}</td></tr>
+</tbody></table>
+
+<h2 id="expect">Expected improvement</h2>
+<div class="card">{{What ships, the measured paired gain and interval, which buckets move, caveats (single runs, held-out size, differences between measured and shipped).}}</div>
+
+<h2 id="architecture">Architecture</h2>
+<div class="card">{{Pipeline map with new or changed steps marked; link docs/implementation/miti-architecture.html, which must be updated in the same PR.}}</div>
+
+<h2 id="costs">Costs and next steps</h2>
+<table><thead><tr><th>Ledger</th><th class="n">Runs</th><th class="n">Spent</th><th class="n">Cap</th></tr></thead><tbody>
+<tr><td>{{ledger file}}</td><td class="n"></td><td class="n"></td><td class="n"></td></tr>
+</tbody></table>
+<ol><li>{{next step; if it spends: runs and cap, needs approval}}</li></ol>
+</div></body></html>

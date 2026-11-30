@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MITI Engine Architecture</title>
+<!-- Kept current by the miti-prompt-iteration skill: update in the same PR as any change to the
+     miti pipeline, prompts, protocol text or model-calling steps. No dataset or session text here. -->
+<style>
+:root{--bg:#fbfaf7;--panel:#fff;--ink:#1d1f23;--muted:#6a6f78;--line:#e4e1da;--accent:#2f6f8f;--accent-soft:#e3eff5;--ok:#2e7d4f;--ok-soft:#e4f3ea;
+--warn:#9a6a00;--warn-soft:#fbf1d9;--bad:#a63d32;--bad-soft:#f8e3e0;--llm:#6b4fa3;--llm-soft:#efe9f8;--mono:ui-monospace,Menlo,Consolas,monospace}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#16181b;--panel:#1e2125;--ink:#e7e7e4;--muted:#9aa0a8;--line:#33373d;--accent:#7fb6d3;
+--accent-soft:#1f3340;--ok:#7fcf9d;--ok-soft:#1c3226;--warn:#e3bd5d;--warn-soft:#3a2f14;--bad:#ef8f84;--bad-soft:#3d2220;--llm:#b79cf0;--llm-soft:#2b2440}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif}
+.wrap{max-width:1040px;margin:0 auto;padding:24px 16px 80px}h1{font-size:27px;margin:0 0 4px}h2{font-size:21px;margin:36px 0 10px;scroll-margin-top:90px}
+.sub,.note{color:var(--muted)}.note{font-size:13px}
+nav{position:sticky;top:0;background:var(--bg);border-bottom:1px solid var(--line);margin:16px -16px 0;padding:8px 16px;display:flex;flex-wrap:wrap;gap:6px}
+nav a{font-size:13px;color:var(--accent);text-decoration:none;padding:3px 9px;border:1px solid var(--line);border-radius:99px;background:var(--panel)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 16px;margin:10px 0}
+table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:14px;margin:8px 0}
+th,td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top;overflow-wrap:anywhere}
+th{color:var(--muted);font-size:13px}td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+code{font-family:var(--mono);font-size:13px;background:var(--accent-soft);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+.chip{display:inline-block;font-size:12px;font-weight:600;padding:1px 8px;border-radius:99px}
+.llm{background:var(--llm-soft);color:var(--llm)}.det{background:var(--ok-soft);color:var(--ok)}.warn{background:var(--warn-soft);color:var(--warn)}.bad{background:var(--bad-soft);color:var(--bad)}.new{background:var(--accent-soft);color:var(--accent)}
+</style>
+</head>
+<body><div class="wrap">
+<h1>MITI engine: how a session is coded</h1>
+<p class="sub">Current as of engine-v6 (#97). Covers the <code>miti</code> evaluation in <code>engine/</code>. Update this page with every change to its pipeline, prompts, protocol text or model-calling steps (the <code>miti-prompt-iteration</code> skill).</p>
+<nav><a href="#map">Pipeline map</a><a href="#steps">Steps</a><a href="#files">Prompts and protocol</a><a href="#context">What the model sees</a><a href="#judge">Reflection judge</a><a href="#sources">Rule sources</a><a href="#limits">Known limits</a><a href="#others">Other evaluations</a></nav>
+
+<h2 id="map">Pipeline map (<code>evaluations/miti/pipeline.yaml</code>)</h2>
+<div class="card" style="padding:8px">
+<svg viewBox="0 0 1000 360" width="100%" role="img" aria-label="miti pipeline" style="display:block;font-family:system-ui,sans-serif">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="var(--muted)"/></marker></defs>
+<style>.b rect{stroke-width:1.3}.b text{font-size:12px;fill:var(--ink)}.b .h{font-weight:700;font-size:13px}.c rect{fill:var(--ok-soft);stroke:var(--ok)}.m rect{fill:var(--llm-soft);stroke:var(--llm)}.n rect{stroke-width:2.8}.l{stroke:var(--muted);stroke-width:1.4;fill:none}.t{font-size:11px;font-weight:700;fill:var(--accent)}.k{font-size:12px;font-weight:700;fill:var(--muted)}</style>
+<text class="k" x="10" y="20">ONCE PER SESSION</text>
+<g class="b c"><rect x="10" y="32" width="190" height="78" rx="8"/><text class="h" x="22" y="54">Prepare + checks</text><text x="22" y="72">roles, span, ≤25 min,</text><text x="22" y="88">≤6,000 words, change goal</text></g>
+<path class="l" d="M200,71 L230,71" marker-end="url(#a)"/>
+<g class="b c"><rect x="230" y="32" width="190" height="78" rx="8"/><text class="h" x="242" y="54">segment.volleys</text><text x="242" y="72">client input &lt;3 words stays;</text><text x="242" y="88">answer to "?" ends volley</text></g>
+<text class="k" x="10" y="140">PER RUN (n_runs)</text>
+<path class="l" d="M325,110 L325,150 L105,150 L105,160" marker-end="url(#a)"/>
+<g class="b m"><rect x="10" y="160" width="190" height="78" rx="8"/><text class="h" x="22" y="182">llm.code_batches</text><text x="22" y="200">25 volleys / call; codes +</text><text x="22" y="216">verbatim quotes, located</text></g>
+<g class="b m"><rect x="10" y="252" width="190" height="62" rx="8"/><text class="h" x="22" y="274">llm.rate_globals</text><text x="22" y="292">4 globals, whole span</text></g>
+<text x="210" y="290" font-size="11" fill="var(--muted)">(parallel)</text>
+<path class="l" d="M200,199 L240,199" marker-end="url(#a)"/>
+<g class="b m n"><rect x="240" y="160" width="200" height="78" rx="8"/><text class="h" x="252" y="182">llm.judge_reflections</text><text x="252" y="200">re-decides sr vs cr for</text><text x="252" y="216">reflections only</text><text class="t" x="252" y="232">NEW engine-v6</text></g>
+<path class="l" d="M440,199 L470,199" marker-end="url(#a)"/>
+<g class="b c"><rect x="470" y="160" width="170" height="78" rx="8"/><text class="h" x="482" y="182">split_on_reflection</text><text x="482" y="200">answered reflection</text><text x="482" y="216">ends a volley</text></g>
+<path class="l" d="M640,199 L670,199" marker-end="url(#a)"/>
+<g class="b c"><rect x="670" y="160" width="150" height="78" rx="8"/><text class="h" x="682" y="182">cap, rules, count</text><text x="682" y="200">once per volley;</text><text x="682" y="216">SR|CR, P|PwP slots</text></g>
+<path class="l" d="M820,199 L850,199" marker-end="url(#a)"/>
+<g class="b c"><rect x="850" y="160" width="140" height="78" rx="8"/><text class="h" x="862" y="182">score.formulas</text><text x="862" y="200">summary scores</text></g>
+<path class="l" d="M920,238 L920,270" marker-end="url(#a)"/>
+<g class="b c"><rect x="700" y="270" width="100" height="50" rx="8"/><text class="h" x="712" y="292">aggregate</text><text x="712" y="308">over runs</text></g>
+<g class="b m"><rect x="820" y="270" width="80" height="50" rx="8"/><text class="h" x="832" y="292">llm.tips</text><text x="832" y="308">≤5</text></g>
+<g class="b c"><rect x="910" y="270" width="80" height="50" rx="8"/><text class="h" x="920" y="292">report</text><text x="920" y="308">build</text></g>
+<path class="l" d="M800,295 L820,295" marker-end="url(#a)"/><path class="l" d="M900,295 L910,295" marker-end="url(#a)"/>
+</svg>
+<p class="note" style="margin:4px 8px"><span class="chip llm">model call</span> <span class="chip det">code</span> Thick border: changed in the latest engine version.</p>
+</div>
+
+<h2 id="steps">Steps</h2>
+<table><thead><tr><th style="width:24%">Step</th><th>What it does</th><th style="width:22%">Source</th></tr></thead><tbody>
+<tr><td><code>prepare.*</code>, <code>checks.*</code></td><td>Speaker roles, coded span, input limits (25 min, 6,000 words, change goal, minimum turns, language).</td><td><code>steps/prepare.py</code>, <code>steps/checks.py</code></td></tr>
+<tr><td><code>segment.volleys</code></td><td>Clinician speech between real client turns. Client input under 3 words stays inside the volley unless it answers a question (manual p. 15).</td><td><code>steps/segment.py</code></td></tr>
+<tr><td><code>llm.code_batches</code> <span class="chip llm">model</span></td><td>Splits each volley into utterances, codes each (or null) with a verbatim quote and a rationale. Quotes are located in the transcript; unlocatable ones are dropped; a batch dropping over 20% is retried.</td><td><code>steps/llm_code.py</code>, <code>prompts/code.md</code></td></tr>
+<tr><td><code>llm.rate_globals</code> <span class="chip llm">model</span></td><td>Rates CCT, SST, Partnership, Empathy (1–5) for the whole span, with quoted evidence; never sees the counts.</td><td><code>steps/llm_globals.py</code>, <code>prompts/globals.md</code></td></tr>
+<tr><td><code>llm.judge_reflections</code> <span class="chip llm">model</span> <span class="chip new">v6</span></td><td>One call per run over every utterance coded sr/cr. The judge names the manual's complex-reflection markers, then labels sr or cr (sr when undecided). Code switches only sr ↔ cr; a switched instance takes the judge's reason.</td><td><code>steps/llm_reflections.py</code>, <code>prompts/reflections.md</code></td></tr>
+<tr><td><code>segment.split_on_reflection</code></td><td>A short client reply to a final coded reflection ends the volley (manual p. 15), so answered reflections each count.</td><td><code>steps/segment.py</code></td></tr>
+<tr><td><code>globals.cap</code>, <code>rules.apply</code>, <code>score.*</code></td><td>Caps a 5 to 4 when poor practice is cited; once per volley per code; one reflection slot (CR wins) and one persuasion slot (PwP wins); counts and summary formulas (manual pp. 13, 32–33).</td><td><code>protocol.yaml</code>, <code>scoring/</code></td></tr>
+<tr><td><code>aggregate.runs</code>, <code>llm.tips</code> <span class="chip llm">model</span>, <code>report.build</code></td><td>Mean and range across runs; up to 5 quoted tips; the report.</td><td><code>steps/</code>, <code>report.yaml</code></td></tr>
+</tbody></table>
+
+<h2 id="files">Prompts and protocol text (one source each)</h2>
+<table><thead><tr><th style="width:36%">File (under <code>engine/src/onolys_engine/</code>)</th><th>Used by</th></tr></thead><tbody>
+<tr><td><code>protocols/miti-4.2.1/definitions/*.md</code></td><td>Every prompt that shows code or global definitions (the judge shows sr and cr only).</td></tr>
+<tr><td><code>protocols/miti-4.2.1/instructions/coding_rules.md</code></td><td>Code pass and one-shot coding.</td></tr>
+<tr><td><code>protocols/miti-4.2.1/instructions/reflection_rules.md</code> <span class="chip new">v6</span></td><td>Reflection judge: the manual's four CR markers (p. 21), sr default (p. 22), the manual's SR/CR examples (pp. 21–22).</td></tr>
+<tr><td><code>protocols/miti-4.2.1/instructions/globals_rules.md</code>, <code>tips_rules.md</code>, <code>disclaimer.md</code></td><td>Globals, tips, all prompts.</td></tr>
+<tr><td><code>protocols/miti-4.2.1/fewshot/code.json</code>, <code>globals.json</code>, <code>tips.md</code></td><td>Synthetic examples for code, globals, tips.</td></tr>
+<tr><td><code>evaluations/miti/prompts/{code,globals,reflections,tips}.md</code></td><td>Framing templates that pull in the above.</td></tr>
+</tbody></table>
+
+<h2 id="context">What the model sees</h2>
+<table><thead><tr><th style="width:20%">Call</th><th>Input</th></tr></thead><tbody>
+<tr><td>Code pass</td><td>Change goal; 6 read-only turns before the batch; every turn of the batch in order, client turns read-only (so short "yes" replies and each volley's following reply are visible); up to 25 volleys per call.</td></tr>
+<tr><td>Globals</td><td>Change goal and the whole coded span, both speakers.</td></tr>
+<tr><td>Reflection judge</td><td>Per reflection: the client's last 2 turns before it (≤150 words), the clinician's whole turn, the utterance, the client's next turn (≤60 words).</td></tr>
+<tr><td>Tips</td><td>The engine's reading (counts, globals, summaries) and clinician turns with the client turn before each.</td></tr>
+</tbody></table>
+
+<h2 id="judge">Reflection judge (engine-v6)</h2>
+<div class="card">
+<p><b>Why:</b> the code pass coded many complex reflections as simple. It was the largest single error type against human MITI coding (CASAA practice sessions), and adding the manual's SR/CR examples to the main prompt did not move it. A focused second look works where the main prompt does not: one question at a time, evidence (a named marker) before a label, and tight context.</p>
+<p><b>Measured offline</b> (12 CASAA practice sessions, Claude Sonnet 5.5, single runs, line level against human gold):</p>
+<table><thead><tr><th>Version</th><th class="n">Precision</th><th class="n">Recall</th><th class="n">F1</th><th class="n">CR read as SR</th><th class="n">SR read as CR</th></tr></thead><tbody>
+<tr><td>engine-v4 main</td><td class="n">0.654</td><td class="n">0.635</td><td class="n">0.644</td><td class="n">40</td><td class="n">4</td></tr>
+<tr><td>+ reflection judge (shipped rules)</td><td class="n"><b>0.703</b></td><td class="n"><b>0.684</b></td><td class="n"><b>0.693</b></td><td class="n">13</td><td class="n">13</td></tr>
+<tr><td>+ judge with 6 client turns and a "plain summaries are simple" quote (dropped)</td><td class="n">0.674</td><td class="n">0.656</td><td class="n">0.665</td><td class="n">25</td><td class="n">12</td></tr>
+</tbody></table>
+<p class="note">Paired gain of the shipped judge: +0.049 F1, session-bootstrap 95% interval +0.020 to +0.081; 7 sessions better, 0 worse. Not yet confirmed inside a full pipeline run after deploy. Cost: one short call per run (about $0.02 per session on Sonnet 5.5).</p>
+<p><b>Manual examples the judge is given</b> (manual p. 21). Client: "This is her third speeding ticket in three months…" → "You're furious about this." is <b>sr</b>; "This is the last straw for you." is <b>cr</b>.</p>
+</div>
+
+<h2 id="sources">Rule sources: manual or engineering</h2>
+<table><thead><tr><th style="width:44%">Rule</th><th style="width:22%">Source</th><th>Enforced by</th></tr></thead><tbody>
+<tr><td>Each code once per volley; one reflection slot (CR wins); one persuasion slot</td><td>manual pp. 13, 22</td><td>code</td></tr>
+<tr><td>PwP wins over Persuade in the same utterance / across utterances</td><td>manual p. 20 / engineering extension</td><td>prompt + code</td></tr>
+<tr><td>Facilitative input stays in the volley; an answer to a question or reflection may end it</td><td>manual p. 15 (approximated: &lt;3 words, "?", coded reflection)</td><td>code</td></tr>
+<tr><td>GI when undecided vs Persuade; SR when undecided vs CR; no code when undecided Confront vs Reflection</td><td>manual pp. 17, 22, 30</td><td>prompt</td></tr>
+<tr><td>"Prefer null over a weak code" (listed under "from the manual")</td><td><b>engineering</b>; the manual's rule covers MI-adherent codes only (pp. 23, 25)</td><td>prompt</td></tr>
+<tr><td>Globals start at 3; 5 capped to 4 with poor practice cited</td><td>manual p. 4 / engineering hard cap</td><td>prompt / code</td></tr>
+<tr><td>Reflection judge: CR only with a named marker</td><td>manual pp. 20–22</td><td>prompt + code</td></tr>
+</tbody></table>
+
+<h2 id="limits">Known limits</h2>
+<ul>
+  <li><b>Subtle complex reflections:</b> about a quarter of human-CR lines (CR recall 0.74) the judge still reads as simple. These are short reflections where the manual's "sr when undecided" default and the human coders' practice differ. A second trained coder would set the ceiling.</li>
+  <li><b>Confront:</b> high precision, under half recall. The manual says Confront is mostly recognised by voice tone (p. 30), which a transcript does not carry.</li>
+  <li><b>Manual vs coder:</b> where human coding departs from the manual (e.g. "What do you make of this information?" is Seeking Collaboration in the manual, p. 27), the engine follows the manual.</li>
+</ul>
+
+<h2 id="others">Other evaluations</h2>
+<table><tbody>
+<tr><td style="width:24%"><code>miti-parts</code></td><td>Same as <code>miti</code> but codes pre-split sentence parts (<code>segment.parts</code>). No reflection judge yet (not measured there).</td></tr>
+<tr><td><code>oneshot-single</code>, <code>oneshot-split</code></td><td>Whole-span coding in one or two calls; share <code>coding_rules.md</code> and the definitions; no reflection judge.</td></tr>
+</tbody></table>
+</div></body></html>

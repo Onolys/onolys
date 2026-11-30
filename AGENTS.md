@@ -33,6 +33,8 @@ Agents changing CI, workflows, or infra, or running tests, must also read and fo
 
 All agents must also read and follow `docs/rules/core-rules.md` every time, before changing engine code, protocol, or dataset items.
 
+Agents changing how MITI is coded or rated (prompts under `engine/src/onolys_engine/evaluations/*/prompts`, protocol text under `protocols/miti-4.2.1`, the `miti` pipeline YAML, or engine steps that call the model) must invoke the `miti-prompt-iteration` skill (`.claude/skills/miti-prompt-iteration/`), follow it, and update `docs/implementation/miti-architecture.html` in the same PR.
+
 ## Agent-generated files
 
 All agent-generated, branch-related files (PRDs, task lists, reviews, plans, notes) go under `docs/agent_files/<branch-name-timestamp>/`.
