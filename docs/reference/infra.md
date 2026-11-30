@@ -62,7 +62,7 @@ Set by Terraform (`infra/modules/environment/services.tf`). Base service values 
 | `AUDIO_BUCKET` | yes | yes | `onolys-audio-{env}` |
 | `TASKS_QUEUE` | yes | yes | `steps-{env}` |
 | `TASKS_SA` | yes | yes | `tasks-invoker-{env}@<project>.iam.gserviceaccount.com` |
-| `WORKER_URL` | yes | yes | `https://onolys-worker-{env}-1054076260967.us-central1.run.app` (also the OIDC audience) |
+| `WORKER_URL` | yes | yes | `https://onolys-worker-<env>-<project-number>.us-central1.run.app` (`<project-number>` is that env's own GCP project number; region `us-central1`) (also the OIDC audience) |
 | `ADAPTERS` | yes | yes | `real` |
 | `BLOB_SIGNER_EMAIL` | yes | no | `api-{env}@<project>.iam.gserviceaccount.com` (signs V4 upload/read URLs through IAM `signBlob`) |
 | `SESSION_CAP_DAY` | yes | yes | `10` (per user session runs per UTC day, app-side) |
@@ -110,12 +110,9 @@ Run `infra/tf.sh <env> output` (needs ADC; see Operating Terraform).
 | `deployer_email` | Deployer service account of the selected environment (`PROD_DEPLOYER_SA` for prod). `deployer_staging_email` feeds the unused `DEPLOYER_STAGING_SA` var. |
 | `release_resolver_wif_provider` | GitHub var `STAGING_RESOLVER_WIF_PROVIDER` (staging only). |
 | `release_resolver_email` | GitHub var `STAGING_RESOLVER_SA` (staging only): `release-resolver@onolys-staging`, roles `run.viewer` on the 3 services, `artifactregistry.reader`, `serviceusage.serviceUsageConsumer`. |
-
 | `web_env` | `VITE_FIREBASE_*` and `VITE_VOICE_URL` for the selected environment (`PROD_VITE_*` / `STAGING_VITE_*` vars) |
 | `required_dns_updates` | DNS records the owner adds (next section) |
 | `custom_domain_status` | Hosting verification state per custom domain |
-
-
 
 The browser API key is public by design (a Firebase web key); it is not restricted yet (After launch).
 
@@ -238,7 +235,6 @@ through the secure runtime provisioning process; do not put them in tfvars, Git,
 CI variables, logs or examples. The committed maps deliberately retain their current
 defaults so deployment does not depend on a new, unpopulated secret.
 
-
 ## Adding an LLM or STT provider
 
 1. **tfvars line.** The committed default already holds the two shipped providers (`GEMINI_API_KEY = "gemini-api-key"` for the evaluation routes, `ANTHROPIC_API_KEY = "anthropic-api-key"` for the `claude` preset). For a further provider, in a `terraform.tfvars` (local, not committed) extend the map, keeping the default entries (shown here with the optional `OPENAI_API_KEY`):
@@ -249,7 +245,7 @@ defaults so deployment does not depend on a new, unpopulated secret.
      OPENAI_API_KEY    = "openai-api-key"
    }
    ```
-   STT keys go in `stt_secrets` (empty by default; Google STT uses the worker service account, not a key). The tfvars value is the BASE id; the module creates `<base>-staging` and `<base>-prod`. `terraform plan` must show exactly two new secret shells (one per env), their accessor bindings (that env's worker only) and one env ref per worker; existing resources unchanged. As in the cutover above, create the shells first with a `-target` apply, seed, then do the full apply, otherwise the new revision references a secret with no version.
+   STT keys go in `stt_secrets` (empty by default; Google STT uses the worker service account, not a key). The tfvars are committed in `infra/<env>/terraform.tfvars` (edit both `infra/staging/` and `infra/prod/`). The value is the BASE id; the module creates one secret shell named `<base>-<env>` per env. Each env has its own plan (`infra/tf.sh <env> plan`), which must show exactly ONE new secret shell (`<base>-<env>`), its accessor binding (that env's worker only) and one env ref on that worker; existing resources unchanged. Create the shell first with a `-target` apply, seed (step 2), then do the full apply, otherwise the new revision references a secret with no version.
 2. **Seed the value** per env, with that env's own key: `GEMINI_API_KEY=<staging key> uv run infra/scripts/seed-secrets.py --env staging` (the default map covers Gemini and Anthropic; for another provider add `--map ENVVAR=base-id` and pass every `--map` you want checked), then the same with the prod key and `--env prod`. Pass every `--map` you want checked; unset variables keep their existing version.
 3. **Route.** Add a route (or preset) in `config/{staging,prod}/routes.yaml` with `litellm_id: <provider>/<model>` and `api_key_env: <ENVVAR>` (the map key; shipped routes use `GEMINI_API_KEY`). For STT, add a provider under `providers:` in `config/{env}/stt_providers.yaml`, then point `default`, `by_language` or a preset's `stt` at it.
 4. **Ship.** PR, merge to `main` (deploys staging), then dispatch `deploy-prod`. The new secret is only mounted on a new revision, which the deploy creates. CI fails if a config file is missing for an env.
