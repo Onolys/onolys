@@ -138,25 +138,3 @@ resource "google_cloud_run_v2_service_iam_member" "provenance_reader" {
   role     = "roles/run.viewer"
   member   = each.value.member
 }
-
-# Production keeps this tag-capable identity for the staging provenance resolver.
-resource "google_service_account" "deployer_staging" {
-  count        = local.is_prod ? 1 : 0
-  project      = var.project
-  account_id   = "deployer-staging"
-  display_name = "Onolys GitHub deployer (staging + PR previews)"
-}
-
-resource "google_service_account_iam_member" "deployer_staging_wif" {
-  count              = local.is_prod ? 1 : 0
-  service_account_id = google_service_account.deployer_staging[0].name
-  role               = "roles/iam.workloadIdentityUser"
-  member             = "principalSet://iam.googleapis.com/${local.wif_pool_root}/${google_iam_workload_identity_pool.github.workload_identity_pool_id}/attribute.repository/${var.github_repository}"
-}
-
-resource "google_project_iam_member" "deployer_staging_usage" {
-  count   = local.is_prod ? 1 : 0
-  project = var.project
-  role    = "roles/serviceusage.serviceUsageConsumer"
-  member  = "serviceAccount:${google_service_account.deployer_staging[0].email}"
-}

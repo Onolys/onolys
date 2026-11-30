@@ -65,9 +65,7 @@ deployer_indexes_condition = {
   description = "Only this isolated environment database"
   quote       = "'"
 }
-cloud_run_reader_members = ["serviceAccount:deployer-staging@onolys.iam.gserviceaccount.com"]
 artifact_registry_reader_members = [
-  "serviceAccount:deployer-staging@onolys.iam.gserviceaccount.com",
   "serviceAccount:deployer-prod@onolys.iam.gserviceaccount.com",
   "serviceAccount:service-1054076260967@serverless-robot-prod.iam.gserviceaccount.com",
 ]

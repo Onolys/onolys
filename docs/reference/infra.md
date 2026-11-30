@@ -107,7 +107,7 @@ Run `infra/tf.sh <env> output` (needs ADC; see Operating Terraform).
 | Output | Use |
 |---|---|
 | `wif_provider` | GitHub var `PROD_WIF_PROVIDER`. Now: `projects/1054076260967/locations/global/workloadIdentityPools/github/providers/github` |
-| `deployer_email` | Deployer service account of the selected environment (`PROD_DEPLOYER_SA` for prod). `deployer_staging_email` feeds the unused `DEPLOYER_STAGING_SA` var. |
+| `deployer_email` | Deployer service account of the selected environment (`PROD_DEPLOYER_SA` for prod). |
 | `release_resolver_wif_provider` | GitHub var `STAGING_RESOLVER_WIF_PROVIDER` (staging only). |
 | `release_resolver_email` | GitHub var `STAGING_RESOLVER_SA` (staging only): `release-resolver@onolys-staging`, roles `run.viewer` on the 3 services, `artifactregistry.reader`, `serviceusage.serviceUsageConsumer`. |
 | `web_env` | `VITE_FIREBASE_*` and `VITE_VOICE_URL` for the selected environment (`PROD_VITE_*` / `STAGING_VITE_*` vars) |
@@ -144,7 +144,6 @@ Environments: create `production` with Tejit as required reviewer (all prod jobs
 | `STAGING_GCP_PROJECT`, `STAGING_GCP_REGION`, `STAGING_HOSTING_SITE` | deploy-staging, deploy-prod, previews | `onolys-staging`, region (optional, deploy-prod only), `onolys-staging-app` |
 | `STAGING_PREVIEW_WIF_PROVIDER`, `STAGING_PREVIEW_SA` | pr-preview, pr-preview-cleanup | `pr_preview_wif_provider`, `pr_preview_service_account` |
 | `STAGING_RESOLVER_WIF_PROVIDER`, `STAGING_RESOLVER_SA` | `resolve` step of deploy-prod (read-only) | staging `release_resolver_wif_provider`, `release_resolver_email` |
-| `DEPLOYER_STAGING_SA` | unused; deleted after resolver verification | `deployer_staging_email` |
 | `PROD_DEPLOYER_SA` | deploy-prod, `_deploy-cloudrun` | prod `deployer_email` |
 | `GCP_PROJECT`, `GCP_REGION` | optional; default `onolys`, `us-central1` | leave unset |
 | `STAGING_ISOLATED_VITE_FIREBASE_API_KEY`, `_AUTH_DOMAIN`, `_APP_ID`, `_STORAGE_BUCKET`, `_MESSAGING_SENDER_ID` | deploy-staging, deploy-prod, pr-preview (web build) | staging `web_env` keys `VITE_FIREBASE_*` (same names without the `STAGING_ISOLATED_` prefix) |

@@ -58,8 +58,7 @@ Canonical outputs replace the former production-specific names:
 
 The deploy-prod resolve step uses the staging-only outputs `release_resolver_wif_provider`
 and `release_resolver_email` (GitHub vars `STAGING_RESOLVER_WIF_PROVIDER` and
-`STAGING_RESOLVER_SA`). `deployer_staging_email` (`DEPLOYER_STAGING_SA`) is unused and
-is deleted after resolver verification.
+`STAGING_RESOLVER_SA`).
 
 ## Offline checks
 
