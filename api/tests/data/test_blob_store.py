@@ -264,3 +264,9 @@ def test_local_read_range_start_length_and_short_reads(store):
 def test_local_read_range_missing_key_raises(store):
     with pytest.raises(BlobNotFoundError):
         store.read_range("r/missing", 0, 4)
+
+
+@pytest.mark.parametrize("length", [0, -1])
+def test_local_read_range_non_positive_length_missing_key_raises(store, length):
+    with pytest.raises(BlobNotFoundError):
+        store.read_range("r/missing", 0, length)

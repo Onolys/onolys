@@ -121,7 +121,17 @@ def test_read_range_start_past_eof_returns_empty():
 
 def test_read_range_zero_length_skips_download():
     s, _c, bucket = _gcs()
+    bucket.blob.return_value.exists.return_value = True
     assert s.read_range("k", 0, 0) == b""
+    bucket.blob.return_value.download_as_bytes.assert_not_called()
+
+
+@pytest.mark.parametrize("length", [0, -1])
+def test_read_range_non_positive_length_missing_blob_raises_blob_not_found(length):
+    s, _c, bucket = _gcs()
+    bucket.blob.return_value.exists.return_value = False
+    with pytest.raises(BlobNotFoundError):
+        s.read_range("k", 0, length)
     bucket.blob.return_value.download_as_bytes.assert_not_called()
 
 

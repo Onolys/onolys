@@ -38,7 +38,7 @@ class BlobStore(Protocol):
     ) -> None: ...
     def get_bytes(self, key: str) -> bytes: ...
     def read_range(self, key: str, start: int, length: int) -> bytes:
-        """Up to `length` bytes from `start`; fewer past EOF; BlobNotFoundError if missing."""
+        """Up to `length` bytes from `start`; fewer past EOF; BlobNotFoundError if missing (even when `length` <= 0)."""
         ...
 
     def download_to(self, key: str, dst: Path) -> None:
@@ -118,10 +118,13 @@ class GcsBlobStore:
             raise BlobNotFoundError(key) from None
 
     def read_range(self, key: str, start: int, length: int) -> bytes:
+        blob = self._bucket.blob(key)
         if length <= 0:
+            if not blob.exists():
+                raise BlobNotFoundError(key)
             return b""
         try:
-            return self._bucket.blob(key).download_as_bytes(start=start, end=start + length - 1)
+            return blob.download_as_bytes(start=start, end=start + length - 1)
         except NotFound:
             raise BlobNotFoundError(key) from None
         except RequestRangeNotSatisfiable:
