@@ -163,7 +163,8 @@ def build_report_no_rating(
         aggregates=Aggregates(globals_compared=0, avg_abs_global_difference=None,
                               within_one_share=None, counts_flagged=None),
         warnings=final_warnings,
-        run_info=ReportRunInfo(evaluation=eval_info, miti=result.run_info))
+        run_info=ReportRunInfo(evaluation=eval_info, miti=result.run_info),
+        classifier=rep._classifier)
 
 
 def _route_facts(state: State) -> dict:

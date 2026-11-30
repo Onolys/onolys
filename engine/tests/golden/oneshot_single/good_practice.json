@@ -1705,6 +1705,7 @@
           "seed": "req-oneshot"
         }
       }
-    }
+    },
+    "classifier": null
   }
 }

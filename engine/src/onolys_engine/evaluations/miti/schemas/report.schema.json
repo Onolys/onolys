@@ -234,6 +234,102 @@
       "title": "BehaviourEntry",
       "type": "object"
     },
+    "Classifier": {
+      "additionalProperties": false,
+      "properties": {
+        "parts": {
+          "items": {
+            "$ref": "#/$defs/ClassifierPart"
+          },
+          "title": "Parts",
+          "type": "array"
+        },
+        "globals": {
+          "additionalProperties": {
+            "$ref": "#/$defs/ClassifierDecision"
+          },
+          "title": "Globals",
+          "type": "object"
+        }
+      },
+      "required": [
+        "parts",
+        "globals"
+      ],
+      "title": "Classifier",
+      "type": "object"
+    },
+    "ClassifierDecision": {
+      "additionalProperties": false,
+      "properties": {
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "probabilities": {
+          "additionalProperties": {
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          },
+          "title": "Probabilities",
+          "type": "object"
+        }
+      },
+      "required": [
+        "label",
+        "probabilities"
+      ],
+      "title": "ClassifierDecision",
+      "type": "object"
+    },
+    "ClassifierPart": {
+      "additionalProperties": false,
+      "description": "One part's decision with code-point offsets into its transcript turn.",
+      "properties": {
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "probabilities": {
+          "additionalProperties": {
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          },
+          "title": "Probabilities",
+          "type": "object"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "turn_id": {
+          "title": "Turn Id",
+          "type": "string"
+        },
+        "start": {
+          "minimum": 0,
+          "title": "Start",
+          "type": "integer"
+        },
+        "end": {
+          "minimum": 0,
+          "title": "End",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "label",
+        "probabilities",
+        "id",
+        "turn_id",
+        "start",
+        "end"
+      ],
+      "title": "ClassifierPart",
+      "type": "object"
+    },
     "ClinicianExample": {
       "additionalProperties": false,
       "properties": {
@@ -1760,6 +1856,17 @@
     },
     "run_info": {
       "$ref": "#/$defs/ReportRunInfo"
+    },
+    "classifier": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Classifier"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     }
   },
   "required": [

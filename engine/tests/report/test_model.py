@@ -100,6 +100,25 @@ def test_malformed_rejected_by_schema_and_models(validator, name):
         Report.model_validate(doc)
 
 
+@pytest.mark.parametrize("value", [None, {
+    "parts": [{
+        "id": "p1.1", "turn_id": "t1", "start": 0, "end": 2,
+        "label": "none", "probabilities": {"none": 0.8, "sr": 0.2},
+    }],
+    "globals": {"empathy": {"label": "3", "probabilities": {"3": 1.0}}},
+}])
+def test_classifier_accepts_null_or_decisions(validator, report_doc, value):
+    doc = {**report_doc, "classifier": value}
+    validator.validate(doc)
+    assert Report.model_validate(doc).model_dump(mode="json")["classifier"] == value
+
+
+def test_report_without_classifier_validates(validator, report_doc):
+    doc = {key: value for key, value in report_doc.items() if key != "classifier"}
+    validator.validate(doc)
+    assert Report.model_validate(doc).classifier is None
+
+
 def test_committed_schema_in_sync_with_models():
     """Regenerate with `python -m onolys_engine.report.model --write`."""
     assert SCHEMA_PATH.read_text() == schema_text()
@@ -120,9 +139,9 @@ def test_types_load_from_schema_keys():
     assert keys == {
         "schema_version", "request_id", "created_at", "header", "layout", "scorecard", "globals",
         "behaviours", "summaries", "reasons_audit", "tips", "method", "aggregates", "warnings",
-        "run_info",
+        "run_info", "classifier",
     }
-    assert set(schema["required"]) == keys - {"request_id"}
+    assert set(schema["required"]) == keys - {"request_id", "classifier"}
     assert set(schema["$defs"]["Header"]["properties"]) == {
         "change_goal", "protocol", "language", "coded_span", "subject_speaker", "n_runs",
         "models", "stt", "preset", "code_version", "params", "has_clinician_rating",

@@ -23,7 +23,7 @@ from onolys_engine.report.base import (
     Warning,
 )
 from onolys_engine.scoring.provenance import RunInfo, SttRun
-from onolys_engine.scoring.result import CodedSpan
+from onolys_engine.scoring.result import Classifier, CodedSpan
 
 DiffStatus = Literal["agree", "differs", "flagged", "not_rated", "no_onolys_value"]
 ClaimVerdict = Literal[
@@ -221,6 +221,7 @@ class Report(ReportModel):
     aggregates: Aggregates
     warnings: list[Warning]
     run_info: ReportRunInfo
+    classifier: Classifier | None = None
 
 
 def report_schema() -> dict[str, Any]:

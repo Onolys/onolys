@@ -13,7 +13,7 @@ Source of truth: [PRD.md](PRD.md). Two repos, in order: onolys engine first (Tas
 | 3 | Engine: `decide` seam, `LiteLLMClient.decide`, `FixtureClient.decide` | 2 | done |
 | 4 | Engine: protocol `levels` as single source | none | done |
 | 5 | Engine: combos `model_kind` column, `check_kind`, load rules | 2 | done |
-| 6 | Engine: report `classifier` block, schema, fixtures, rule 5 line | none | todo |
+| 6 | Engine: report `classifier` block, schema, fixtures, rule 5 line | none | done |
 | 7 | Engine: `code.jev` step | 3, 5, 6 | todo |
 | 8 | Engine: `jev.rate_globals` step | 3, 4, 6 | todo |
 | 9 | Engine: combos row, `miti-jev` pipeline, end-to-end test, regression guard | 7, 8 | todo |

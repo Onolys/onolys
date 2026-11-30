@@ -12,7 +12,7 @@ from onolys_engine.protocol import load_protocol
 from onolys_engine.report.base import Tip, Warning
 from onolys_engine.report.config import load_report_config
 from onolys_engine.scoring.provenance import RunInfo
-from onolys_engine.scoring.result import CodedSpan, MitiResult, ResultWarning
+from onolys_engine.scoring.result import Classifier, CodedSpan, MitiResult, ResultWarning
 from onolys_engine.steps.report import build_report_no_rating
 from onolys_engine.transcript_v1 import Transcript
 
@@ -60,6 +60,27 @@ def test_matches_the_golden_payload_apart_from_provenance():
         for k in ("models", "preset", "code_version", "params", "protocol"):
             d["header"].pop(k)
     assert got == want
+
+
+def test_classifier_is_null_for_a_run_without_decisions():
+    assert doc()["classifier"] is None
+
+
+def test_classifier_comes_from_the_representative_run():
+    result = inputs()["result"]
+    first = result.results[0]
+    representative = first.model_copy(update={"run_index": 1})
+    representative._classifier = Classifier.model_validate({
+        "parts": [{
+            "id": "p2.1", "turn_id": "t2", "start": 1, "end": 4,
+            "label": "none", "probabilities": {"none": 0.8, "sr": 0.2},
+        }],
+        "globals": {"empathy": {"label": "3", "probabilities": {"3": 1.0}}},
+    })
+    result.results = [first, representative]
+    result.aggregate.representative_run = 1
+
+    assert doc(result=result)["classifier"] == representative._classifier.model_dump()
 
 
 def test_run_info_has_an_evaluation_and_a_miti_part():
