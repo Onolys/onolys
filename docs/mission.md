@@ -1,5 +1,7 @@
 # Onolys MITI: mission and scope
 
+**Audience:** clinicians, counselors, and contributors.
+
 ## Who it is for
 
 Clinicians and counselors who use motivational interviewing (MI) and want to see how a recorded session reads against the MITI coding scheme.
@@ -15,7 +17,9 @@ The user uploads a session recording (or runs an AI practice interview). Onolys 
 
 The user also states a **change goal** for the session. The report then gives **basic tips**: a few short suggestions for the next session, each quoting the transcript.
 
-The whole session is coded unless the caller supplies a `coded_span` in milliseconds or zero-based turn indices (both half-open ranges). The coded portion must be at most 25 minutes and 6,000 words; longer portions require a narrower `coded_span`.
+Recordings can be up to 20 minutes long, as set by the [speech-to-text provider configuration](../onolys/infra/stt_providers.yaml). The upload check uses the full recording duration before a coded span is applied. For a longer recording, trim the file before uploading it.
+
+The whole session is coded unless the caller supplies a `coded_span` in milliseconds or zero-based turn indices (both half-open ranges). The coded portion must contain at most 6,000 words and, when timestamps are available, cover at most 25 minutes; longer portions require a narrower `coded_span`.
 
 ## The report
 

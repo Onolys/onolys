@@ -8,12 +8,11 @@ Warning codes on a MITI result and report. A warning never blocks the report; th
 
 | Code | Emitted when |
 |---|---|
-| `short_session` | The coded portion is shorter than 10 minutes in any evaluation. |
+| `short_session` | The coded portion has timestamps and covers less than 10 minutes. |
 | `quote_not_found` | A quote a model returned could not be found in the transcript, so that evidence line or code was dropped. |
 | `overlap` | A coded utterance repeats text already coded earlier in the same volley. |
 | `insufficient_evidence` | A global rating had fewer located quotes than required; it was reset to the scale default. |
 | `capped` | A MITI cap lowered a global score (`source: capped`; the raw score is kept). |
-| `span_ignored` | A coded span was requested but the transcript has no timestamps, so the whole transcript was used. |
 | `unknown_speaker` | A speaker could not be mapped to clinician or client and was treated as other. |
 | `language_not_validated` | Any evaluation runs with a language code outside the `en` prefix. |
 | `run_failed` | One of several runs failed and was excluded from the result. |
@@ -28,6 +27,6 @@ Warning codes on a MITI result and report. A warning never blocks the report; th
 | `fewer_tips` | Fewer than three valid tips were produced. |
 | `reason_withheld_tone` | A model-written reason for an item failed the tone check and was withheld; the evidence lines are kept (`item_id` set). |
 
-Packs (the MITI definition) may add codes of the form `[a-z][a-z0-9_]*`. A missing change goal or too few clinician or client turns stops a production run with `invalid_parameters`. Exceeding the coded portion limits stops it with `session_too_long`. See the [API error table](public-api.md#engine-errors).
+Packs (the MITI definition) may add codes of the form `[a-z][a-z0-9_]*`. A missing change goal or too few clinician or client turns stops a production run with `invalid_parameters`. Exceeding the [coded-portion limits](../mission.md#what-it-does) stops the run with `session_too_long`. An uploaded recording over 20 minutes fails validation with `audio_too_long` before coding. The recording limit comes from `max_audio_s` in the [speech-to-text provider configuration](../../onolys/infra/stt_providers.yaml).
 
 The web report's Notes also state how many coded instances could not be placed in the loaded transcript because their turn or span was invalid. The behaviour table still shows the counts from the report.

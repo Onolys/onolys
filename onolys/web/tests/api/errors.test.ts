@@ -59,7 +59,12 @@ describe("messageForCode", () => {
     expect(messageForCode("empty_transcript", { limits })).toContain("at least 75 words");
     expect(messageForCode("transcript_too_large")).toContain("Upload a smaller file.");
     expect(messageForCode("empty_transcript")).toContain("Upload a longer transcript.");
-    expect(messageForCode("audio_too_long", { limits })).toContain("the duration limit for this session");
+    expect(messageForCode("audio_too_long", { limits })).toBe(
+      "This recording is too long to upload. Upload a shorter recording.",
+    );
+    expect(messageForCode("audio_too_long", { audioDurationLimit: 1200 })).toBe(
+      "Recordings can be up to 20 minutes long. Upload a shorter recording.",
+    );
   });
 
   it("has no monthly cap any more (unknown code -> generic)", () => {

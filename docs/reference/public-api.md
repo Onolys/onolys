@@ -126,7 +126,7 @@ The two cap codes carry `period` (always `day`) in `details[]` (optional field).
 
 `cap` is the effective cap (per-user overrides included); `used` may exceed it after a cap is lowered. `resets_at` is the next UTC midnight. The first evaluation run of an AI-interview-linked session is free (does not count) but still takes a concurrent-run slot.
 
-Failures found by the worker (not an HTTP error) appear as `error.code` on the session: `unsupported_audio`, `audio_too_long`, `interview_too_long` (interview audio longer than `AI_MAX_SECONDS` + `AI_TOLERANCE_SECONDS`, 630 s by default) (recording over 20 minutes, the Chirp 3 batch limit; set by `max_audio_s` on the STT provider in `stt_providers.yaml`), `audio_unreadable`, `no_speech`, `speakers_not_separated`, `transcription_failed`, `upstream_unavailable`, `deadline_exceeded`.
+Failures found by the worker (not an HTTP error) appear as `error.code` on the session: `unsupported_audio`, `audio_too_long` (recording over the 20-minute upload limit set by `max_audio_s` in the [speech-to-text provider configuration](../../onolys/infra/stt_providers.yaml)), `interview_too_long` (interview audio longer than `AI_MAX_SECONDS` + `AI_TOLERANCE_SECONDS`, 630 s by default), `audio_unreadable`, `no_speech`, `speakers_not_separated`, `transcription_failed`, `upstream_unavailable`, `deadline_exceeded`.
 
 ## AI practice interviews
 

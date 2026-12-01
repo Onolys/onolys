@@ -19,7 +19,7 @@ const MESSAGES = {
   invalid_coded_span: "The coded range is invalid. Check the range and try again.",
   unsupported_audio:
     "We can't use this file type. Choose a supported recording format.",
-  audio_too_long: "This recording exceeds the duration limit for this session. Upload a shorter one.",
+  audio_too_long: "This recording is too long to upload. Upload a shorter recording.",
   audio_too_large:
     "This recording is larger than the upload limit. Upload a smaller file.",
   audio_unreadable: "We couldn't read this audio file. Try exporting it again.",
@@ -93,7 +93,7 @@ export function messageForCode(code: string | undefined, ctx: MessageContext = {
   }
   const { limits, audioDurationLimit } = ctx;
   if (code === "audio_too_long" && audioDurationLimit !== undefined) {
-    return `This recording is longer than ${formatMinutes(audioDurationLimit)} minutes. Upload a shorter one.`;
+    return `Recordings can be up to ${formatMinutes(audioDurationLimit)} minutes long. Upload a shorter recording.`;
   }
   if (limits && isUploadLimitError(code)) return LIMIT_MESSAGES[code](limits);
   return MESSAGES[code];

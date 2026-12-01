@@ -770,7 +770,7 @@ describe("session page: upload failed", () => {
     await ready();
     act(() => statusSource.emit(sid, stub("audio_too_long")));
     const card = await screen.findByRole("alert");
-    expect(card).toHaveTextContent("Upload failed: This recording exceeds the duration limit for this session. Upload a shorter one. Choose a different file.");
+    expect(card).toHaveTextContent("Upload failed: This recording is too long to upload. Upload a shorter recording. Choose a different file.");
     expect(card).toHaveTextContent(`Reference: ${sid}`);
     expect(screen.getByRole("link", { name: /choose a different file/i })).toHaveAttribute("href", "/sessions/new");
     expect(screen.queryByRole("button", { name: /delete session/i })).not.toBeInTheDocument();
