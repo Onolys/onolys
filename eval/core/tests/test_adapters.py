@@ -27,7 +27,6 @@ def test_report_maps_exact_authorable_values(report):
                    "question": 6, "sr": 2, "cr": 4, "affirm": 2,
                    "seek_collab": 2, "emphasize_autonomy": 2, "confront": 0},
         "globals": {"cct": 4, "sst": 4, "partnership": 5, "empathy": 4},
-        "summaries": {},
     }
 
 

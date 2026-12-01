@@ -24,7 +24,7 @@ class PDFLayout(Contract):
 # BCP-47 language tag of the transcripts, e.g. "en", "fr", "pt-BR".
 Language = Annotated[str, StringConstraints(pattern=r"^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$")]
 SourceMedia = Literal["audio", "video", "transcript"]
-TranscriptOrigin = Literal["human", "auto_captions", "translated", "stt_ours"]
+TranscriptOrigin = Literal["human", "auto_captions"]
 
 
 def _unique_media(media):

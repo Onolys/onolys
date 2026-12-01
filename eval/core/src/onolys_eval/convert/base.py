@@ -23,7 +23,7 @@ from urllib.parse import unquote
 
 import yaml
 
-from ..contracts import Contract, HttpURL, Nonempty, TimeSpan
+from ..contracts import Contract, Nonempty, TimeSpan
 from ..fetch import default_cache, require_external_path
 from ..gold import COUNT_IDS, CountId, Gold
 from ..manifest import DatasetManifest, SessionManifest
@@ -42,7 +42,6 @@ class Mapping(Contract):
     # Count ids the dataset labels (integers, 0 when absent); the rest are null.
     # Omitted = every count is labeled; [] = none is.
     labeled: list[CountId] | None = None
-    source_urls: list[HttpURL] = []
     label_scheme: Nonempty | None = None
     label_source: Nonempty | None = None
 
@@ -144,10 +143,6 @@ class Converter:
         """Member name to bytes for every file in the archive."""
         with zipfile.ZipFile(path) as archive:
             return {n: archive.read(n) for n in archive.namelist() if not n.endswith("/")}
-
-    @staticmethod
-    def read_json(path: Path):
-        return json.loads(path.read_text(encoding="utf-8"))
 
     @staticmethod
     def read_html(path: Path) -> str:

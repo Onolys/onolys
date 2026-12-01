@@ -15,7 +15,6 @@ MAPPING = {
     "labels": {"Ask": "question", "Mirror": "sr"},
     "ignored_labels": ["Chat"],
     "labeled": ["question", "sr"],
-    "source_urls": ["https://example.org/tiny.csv"],
     "label_scheme": "Tiny scheme",
     "label_source": "Tiny annotators",
 }
@@ -116,7 +115,6 @@ def test_mapping_loads_every_table(env):
     assert mapping.labels == {"Ask": "question", "Mirror": "sr"}
     assert mapping.ignored_labels == ["Chat"]
     assert mapping.labeled == ["question", "sr"]
-    assert mapping.source_urls == ["https://example.org/tiny.csv"]
     assert (mapping.label_scheme, mapping.label_source) == ("Tiny scheme", "Tiny annotators")
 
 
@@ -313,8 +311,6 @@ def test_missing_source_file_asks_for_fetch(tiny, env):
 def test_file_helpers(tmp_path):
     (tmp_path / "a.csv").write_text("x;y\n1;2\n")
     assert Converter.read_csv(tmp_path / "a.csv", delimiter=";") == [{"x": "1", "y": "2"}]
-    (tmp_path / "a.json").write_text('{"k": [1]}')
-    assert Converter.read_json(tmp_path / "a.json") == {"k": [1]}
     with zipfile.ZipFile(tmp_path / "a.zip", "w") as archive:
         archive.writestr("dir/", "")
         archive.writestr("dir/f.txt", "hi")

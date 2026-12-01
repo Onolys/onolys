@@ -7,11 +7,12 @@ the local cache. `onolys-eval upload <id>` writes the resolved manifest to
 `datasets/<id>/manifest.json` and writes `transcript.json` and `gold.json` under
 `datasets/<id>/<session>/` in the private dataset bucket. The uploader includes
 the coded and uncoded PDFs for PDF sources and includes reference audio if the
-session manifest provides an `audio_url`. Uploads and `run --source bucket`
-require `GCP_PROJECT` and `DATASETS_BUCKET`.
+session manifest provides an `audio_url`. Uploads require `GCP_PROJECT` and
+`DATASETS_BUCKET`. Start evaluation runs from the eval site.
 
 Eval uses MITI evaluations for every dataset. The manifest's `source_format`
-selects the converter.
+selects the converter. Converted `gold.v1` files include `quality_label`,
+`label_source` and `label_scheme`. A missing metadata value is written as `null`.
 
 | Format | Dataset | Converter |
 |---|---|---|
@@ -151,7 +152,7 @@ Terms: unless noted, reuse terms are not separately confirmed and every dataset 
 - Gaps: `seek_collab` is `null` (no such label). Warn and Direct count as `persuade` (owner decision, same as WA/DI in `automisc-human`). Total with this mapping: 13,383 mapped sentences, 3,428 labeled but not mapped, 450 unresolved . Some dialogues have only unmapped or unresolved labels, so all their mapped counts are 0. No globals, no summaries, no quality label. `miti_version: null`; `label_scheme`: "Welivita & Pu MI labels mapped to MITI counts (partial)". The per-session manifest `notes` give the mapped / unmapped / unresolved sentence counts. Change goals are a generic "Not stated" (curated).
 - Overlaps: none recorded.
 - Terms: CC BY-NC-SA 3.0 (non-commercial, share-alike, attribution). Cite the paper and read its ethics section (Reddit users are anonymous; do not try to identify them). Internal non-commercial evaluation only.
-- Catalog and picker with 2,000 sessions: the committed manifest is under 1 KB (`sessions_from_source: true`; sessions are derived from the fetched CSV by `welivita.derive_sessions` at `convert`, `upload` and CLI `run` time, and the full list is written only to the bucket `manifest.json`, which keeps the repo file under the 200,000-byte guard). The bucket manifest is about 0.75 MB and `GET /v1/datasets` reads and validates every manifest on each call (a failure in one gives 503 for all); `GET /v1/datasets/welivita-mi` returns 2,000 session rows and lists all 4,001 objects under the prefix. The new-run picker shows a "Sessions to run: N of TOTAL" slider (1 to TOTAL, default min(50, TOTAL)) that selects the first N sessions in manifest order.
+- Catalog and picker with 2,000 sessions: the committed manifest is under 1 KB (`sessions_from_source: true`; sessions are derived from the fetched CSV by `welivita.derive_sessions` during `convert` and `upload`, and the full list is written only to the bucket `manifest.json`, which keeps the repo file under the 200,000-byte guard). The bucket manifest is about 0.75 MB and `GET /v1/datasets` reads and validates every manifest on each call (a failure in one gives 503 for all); `GET /v1/datasets/welivita-mi` returns 2,000 session rows and lists all 4,001 objects under the prefix. The new-run picker shows a "Sessions to run: N of TOTAL" slider (1 to TOTAL, default min(50, TOTAL)) that selects the first N sessions in manifest order.
 
 ## phac-en
 
