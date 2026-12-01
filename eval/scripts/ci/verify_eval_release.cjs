@@ -13,7 +13,7 @@ module.exports = async function verifyEvalRelease({ github, context, sha }) {
     throw new Error('Release SHA is no longer current main; dispatch the release workflow on current main after CI succeeds.');
   }
   const { data } = await github.rest.actions.listWorkflowRuns({
-    owner, repo, workflow_id: 'ci.yml', head_sha: sha, branch: 'main', event: 'push', status: 'completed', per_page: 100,
+    owner, repo, workflow_id: 'eval-ci.yml', head_sha: sha, branch: 'main', event: 'push', status: 'completed', per_page: 100,
   });
   const tested = data.workflow_runs.some(run =>
     run.head_sha === sha && run.head_branch === 'main' && run.event === 'push' &&

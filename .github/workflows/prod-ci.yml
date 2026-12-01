@@ -402,6 +402,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Validate every selected job and PR execution budget
         env:
+          GATE_PIPELINE: prod
           CI_NEEDS: ${{ toJSON(needs) }}
           CI_EVENT: ${{ github.event_name }}
           GH_TOKEN: ${{ github.token }}
