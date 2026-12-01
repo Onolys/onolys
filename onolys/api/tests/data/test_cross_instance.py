@@ -109,6 +109,8 @@ def test_publish_report_after_a_cancel_from_another_instance_stores_nothing(repo
     """The report is published only while the session is still `running`."""
     from onolys_api.data.models import ReportDoc, RunDoc
     from onolys_api.sessions.state import transition_plan
+    from onolys_api.tasks.claims import RunAttempt
+    from onolys_api.tasks.errors import Cancelled
     from onolys_api.usage.limits import LimitDefaults
 
     uid, sid = f"u-{uuid.uuid4().hex[:10]}", f"s-{uuid.uuid4().hex[:10]}"
@@ -125,14 +127,19 @@ def test_publish_report_after_a_cancel_from_another_instance_stores_nothing(repo
             uid=uid,
             session_id=sid,
             run_id="r1",
+            status="running",
+            attempts=1,
         ),
     )
     sessions_lifecycle.cancel_session(repos[1], uid, sid, caps.utc_date(), LimitDefaults(10, 5))
-    out = sessions_publication.publish_report(repos[0],
-        uid, sid, "r1", ReportDoc(version=0, run_id="r1", report={"k": 1}), {"stage": None},
-        lambda v: transition_plan(to="report_ready", latest_report_version=v), None,
-    )  # fmt: skip
-    assert out is None and data_docs.list_reports(repos[2], uid, sid) == []
+    with pytest.raises(Cancelled):
+        sessions_publication.publish_report(
+            RunAttempt(repos[0], uid, sid, "r1", 1),
+            ReportDoc(version=0, run_id="r1", report={"k": 1}),
+            {"stage": None},
+            lambda v: transition_plan(to="report_ready", latest_report_version=v),
+        )
+    assert data_docs.list_reports(repos[2], uid, sid) == []
 
 
 def test_discard_failed_upload_unlinks_the_interview(repos):

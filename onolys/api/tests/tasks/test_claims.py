@@ -63,6 +63,7 @@ def test_claim_step_released_to_pending_is_claimable_again(repo):
 
 def test_claim_run_lifecycle(repo):
     uid, sid = seed(repo)
+    data_docs.update_session(repo, uid, sid, {"state": "running"}, status={"state": "running"})
     run_id = f"run-{uuid.uuid4().hex[:8]}"
     now = datetime.now(UTC)
     data_docs.create_run(repo,

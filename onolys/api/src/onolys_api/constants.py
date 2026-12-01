@@ -59,7 +59,8 @@ REPORT_BLOB_KEY = "{uid}/{sid}/reports/{report_id}.json"
 MAX_INLINE_BYTES = 500 * 1024
 
 RUN_BLOB_PREFIX = "{uid}/{sid}/runs/{run_id}/"
-ARTIFACT_BLOB_KEY = "{uid}/{sid}/runs/{run_id}/{name}.json"
+RUN_ATTEMPT_BLOB_PREFIX = "{run_prefix}attempts/{attempt}-{candidate}/"
+ARTIFACT_BLOB_KEY = "{prefix}{name}.json"
 
 # Session state names and their Pydantic Literal aliases.
 SessionState = Literal[

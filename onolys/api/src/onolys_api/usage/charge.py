@@ -54,21 +54,6 @@ def release_once(
         return None
 
 
-def release_failed_run(db, uid: str, sid: str, run_id: str, kind: str, date: str | None):
-    """Release a run that ended in a failure of `kind`, refunding per `should_refund`."""
-    try:
-        llm_started = data_docs.get_run(db, uid, sid, run_id).llm_started
-    except ValidationError as exc:
-        if kind != "permanent_internal" or not invalid_run_snapshot(exc):
-            raise
-        # The raw storage transaction needs no RunDoc. A system failure always refunds.
-        release_run_slot(db, uid, sid, run_id, True, date)
-        return False
-    except NotFoundError:
-        return None  # nothing to refund on a vanished run
-    return release_once(db, uid, sid, run_id, should_refund(kind, llm_started), date)
-
-
 def reserve_usage(
     db: Db, uid: str, kind: Kind, date: str, defaults: LimitDefaults, max_active: int
 ) -> ReserveUsageOutcome:
@@ -109,6 +94,22 @@ def release_usage(db: Db, uid: str, kind: Kind, date: str, refund: bool, units: 
     in_transaction(db, txn_fn)
 
 
+def read_run_usage(db, txn, uid, run, date=None):
+    """Read the usage documents for the run's reserved day."""
+    day_key = run.get("cap_date") or date
+    user_ref = db.client.document(paths.document(c.USERS_COLLECTION, uid))
+    user = user_ref.get(transaction=txn).to_dict() or {}
+    day_ref = db.client.document(paths.usage(uid, day_key)) if day_key else None
+    day = (day_ref.get(transaction=txn).to_dict() or {}) if day_ref else {}
+    return user_ref, user, day_ref, day
+
+
+def run_unit_kept(run: dict, has_day: bool, refund: bool) -> bool | None:
+    if run.get("released"):
+        return run.get("unit_kept")
+    return run.get("counted", True) and not (has_day and refund)
+
+
 def release_run_in_transaction(
     txn, run_ref, run: dict, user_ref, user: dict, day_ref, day: dict, refund: bool
 ) -> bool:
@@ -118,7 +119,9 @@ def release_run_in_transaction(
         return False
     counted = run.get("counted", True)
     refunded = day_ref is not None and refund and counted
-    txn.update(run_ref, {"released": True, "unit_kept": counted and not refunded})
+    txn.update(
+        run_ref, {"released": True, "unit_kept": run_unit_kept(run, day_ref is not None, refund)},
+    )
     if day_ref is not None:
         if user.get("active_runs", 0) > 0:
             txn.set(user_ref, {"active_runs": user["active_runs"] - 1}, merge=True)
@@ -136,7 +139,6 @@ def release_run_slot(
     """Release a run once, using its pinned usage day ahead of the fallback date."""
     owned(db.client.document(paths.session(sid)), uid)
     run_ref = db.client.document(paths.child(sid, c.RUNS_COLLECTION, run_id))
-    user_ref = db.client.document(paths.document(c.USERS_COLLECTION, uid))
 
     def txn_fn(txn) -> bool:
         run_snap = run_ref.get(transaction=txn)
@@ -145,11 +147,8 @@ def release_run_slot(
         run = run_snap.to_dict() or {}
         if run.get("released"):
             return False
-        day_key = run.get("cap_date") or date
-        user = user_ref.get(transaction=txn).to_dict() or {}
-        day_ref = db.client.document(paths.usage(uid, day_key)) if day_key else None
-        day = (day_ref.get(transaction=txn).to_dict() or {}) if day_ref else {}
-        return release_run_in_transaction(txn, run_ref, run, user_ref, user, day_ref, day, refund)
+        usage = read_run_usage(db, txn, uid, run, date)
+        return release_run_in_transaction(txn, run_ref, run, *usage, refund)
 
     try:
         return in_transaction(db, txn_fn)

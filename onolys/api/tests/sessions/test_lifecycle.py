@@ -10,6 +10,7 @@ from onolys_api.data import paths
 from onolys_api.data.models import ReportDoc, RunDoc, SessionDoc, SessionStatusDoc
 from onolys_api.data.store import NotFoundError
 from onolys_api.sessions import deletion, lifecycle, publication, sweep
+from onolys_api.tasks.claims import RunAttempt
 from onolys_api.usage.limits import LimitDefaults
 
 
@@ -23,7 +24,7 @@ def test_foreign_status_mirror_is_never_overwritten(db_factory, blobs, operation
         uid, sid, SessionDoc(uid=uid, state=state, stage_started_at=now - timedelta(days=1)),
         SessionStatusDoc(uid=uid, state=state),
     )
-    data_docs.create_run(repo, uid, sid, "run", RunDoc(uid=uid, session_id=sid, run_id="run", change_goal="goal", clinician_speaker="A", language="en", transcript_sha256="sha"))
+    data_docs.create_run(repo, uid, sid, "run", RunDoc(uid=uid, session_id=sid, run_id="run", change_goal="goal", clinician_speaker="A", language="en", transcript_sha256="sha", status="running", attempts=1))
     mirror = db.client.document(paths.document(c.SESSION_STATUS_COLLECTION, sid))
     mirror.update({"uid": "other-owner"})
     before = mirror.get().to_dict()
@@ -34,8 +35,9 @@ def test_foreign_status_mirror_is_never_overwritten(db_factory, blobs, operation
         "transition": lambda: lifecycle.transition_session(db, uid, sid, plan),
         "speaker": lambda: lifecycle.confirm_speaker(db, uid, sid, "A", (state,)),
         "publish": lambda: publication.publish_report(
-            db, uid, sid, "run", ReportDoc(version=1, run_id="run", report={"text": "x" * 600_000}),
-            {"status": "done"}, lambda version: plan, None,
+            RunAttempt(db, uid, sid, "run", 1),
+            ReportDoc(version=1, run_id="run", report={"text": "x" * 600_000}),
+            {}, lambda version: plan,
         ),
         "cancel": lambda: lifecycle.cancel_session(db, uid, sid, "2026-11-28", LimitDefaults(10, 5)),
         "stale": lambda: sweep.fail_stale_session(db, uid, sid, state, now, None),

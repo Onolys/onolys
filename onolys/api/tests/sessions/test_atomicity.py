@@ -24,6 +24,8 @@ from onolys_api.sessions import deletion as sessions_deletion
 from onolys_api.sessions import lifecycle as sessions_lifecycle
 from onolys_api.sessions import publication as sessions_publication
 from onolys_api.sessions import state as m
+from onolys_api.tasks.claims import RunAttempt
+from onolys_api.tasks.errors import Cancelled, Superseded
 from onolys_api.usage import limits as caps
 from onolys_api.usage.limits import LimitDefaults
 
@@ -119,16 +121,18 @@ def run_doc(repo, run_id="r1"):
             run_id=run_id,
             session_id=SID,
             cap_date="2026-11-20",
+            status="running",
+            attempts=1,
         ),
     )
 
 
 def publish(repo, run_id="r1", report=None):
-    return sessions_publication.publish_report(repo,
-        UID, SID, run_id, ReportDoc(version=0, run_id=run_id, report=report or {"k": 1}),
+    return sessions_publication.publish_report(
+        RunAttempt(repo, UID, SID, run_id, 1),
+        ReportDoc(version=0, run_id=run_id, report=report or {"k": 1}),
         {"stage": None, "run_info": {"a": 1}},
         lambda v: m.transition_plan(to="report_ready", step=None, latest_report_version=v),
-        None,
     )  # fmt: skip
 
 
@@ -148,7 +152,8 @@ def test_publish_after_a_cancel_stores_nothing(repo):
     make(repo)
     run_doc(repo)
     sessions_lifecycle.cancel_session(repo, UID, SID, caps.utc_date(), D)
-    assert publish(repo) is None
+    with pytest.raises(Cancelled):
+        publish(repo)
     assert data_docs.list_reports(repo, UID, SID) == []
     assert data_docs.get_session(repo, UID, SID).state == "cancelled"
 
@@ -167,10 +172,10 @@ def test_publish_twice_keeps_the_first_report(repo):
     make(repo)
     run_doc(repo)
     first = publish(repo, report={"k": 1})
-    again = publish(repo, report={"k": 2})
-    assert first is not None and again is not None
+    with pytest.raises(Superseded):
+        publish(repo, report={"k": 2})
     (listed,) = data_docs.list_reports(repo, UID, SID)
-    assert listed.version == first.version == again.version == 1
+    assert listed.version == first.version == 1
     assert data_docs.get_report_by_version(repo, UID, SID, listed.version).report == {"k": 1}
 
 

@@ -22,6 +22,7 @@ from onolys_api.data.models import (
 from onolys_api.rating.cards import save_rating
 from onolys_api.sessions.publication import publish_report
 from onolys_api.sessions.state import transition_plan
+from onolys_api.tasks.claims import RunAttempt
 
 
 @pytest.fixture
@@ -68,17 +69,17 @@ def create_running_run(repo, uid, sid, run_id):
         RunDoc(
             change_goal="g", clinician_speaker="S1", language="en",
             transcript_sha256="test-hash", uid=uid, session_id=sid, run_id=run_id,
-            status="running", counted=False,
+            status="running", attempts=1, counted=False,
         ),
     )
 
 
 def publish_fixture_report(repo, uid, sid, run_id, payload):
     return publish_report(
-        repo, uid, sid, run_id, ReportDoc(version=0, run_id=run_id, report=payload),
-        {"status": "done", "ended": datetime.now(UTC)},
+        RunAttempt(repo, uid, sid, run_id, 1),
+        ReportDoc(version=0, run_id=run_id, report=payload),
+        {},
         lambda version: transition_plan(to="report_ready", step=None, latest_report_version=version),
-        None,
     )
 
 

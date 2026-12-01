@@ -1,7 +1,7 @@
 """Handler wrapper for queue tasks. One retry rule, no app-level retry loop.
 
 Per delivery: claim the step/run record (lease = deadline + 60 s), run the handler, then
-- success: record `done` (an unclaimed handler such as `transcribe` finishes its own step);
+- success: record `done` (the run publishes and completes its claim in one transaction);
 - PermanentError: record `failed` + error code, answer 2xx (no retry);
 - any other exception: `error_map.to_public` picks the public code and retry rule;
 - RetryableError / TimeoutError: if another attempt is left (the claim counter < MAX_ATTEMPTS;
@@ -9,7 +9,7 @@ Per delivery: claim the step/run record (lease = deadline + 60 s), run the handl
   Cloud Tasks retries; on the last attempt record `failed` and answer 2xx.
 Duplicate deliveries find `done`/`failed` and do nothing; a live lease always answers 503 (a dropped
 task is recovered by the stale check on read and by the server sweep, `sessions/sweep.py`).
-Every session transition goes through `advance`, which mirrors session_status.
+Session transitions mirror session_status. Run mutations require the current numbered claim.
 Logs carry codes and ids only, never text.
 """
 
@@ -18,6 +18,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
+from onolys_api import constants as c
 from onolys_api import logs
 from onolys_api.constants import DEADLINE_S, LEASE_GRACE_S, MAX_ATTEMPTS
 from onolys_api.data import docs as data_docs
@@ -30,6 +31,7 @@ from onolys_api.tasks.errors import (
     Cancelled,
     PermanentError,
     RetryableError,
+    Superseded,
     TaskError,
     UploadFailedError,
     kind_for_code,
@@ -37,7 +39,6 @@ from onolys_api.tasks.errors import (
 )
 from onolys_api.tasks.handlers import HandlerSpec
 from onolys_api.tasks.queue import TaskPayload, TaskQueue
-from onolys_api.usage.charge import release_failed_run
 
 
 @dataclass
@@ -61,6 +62,13 @@ class TaskContext:
     def request_id(self) -> str | None:
         return self.payload.request_id
 
+    @property
+    def run_attempt(self) -> tasks_claims.RunAttempt:
+        assert self.payload.run_id
+        return tasks_claims.RunAttempt(
+            self.db, self.uid, self.sid, self.payload.run_id, self.attempt,
+        )
+
     def remaining_s(self) -> float:
         return (self.deadline - self.clock()).total_seconds()
 
@@ -78,7 +86,10 @@ class TaskContext:
 @dataclass(frozen=True)
 class TaskResult:
     status_code: int
-    outcome: str  # done | duplicate | busy | retry | failed | gone | cancelled | skipped
+    outcome: str
+
+
+type FailRun = Callable[[tasks_claims.RunAttempt, str, str, datetime, BaseException | None], None]
 
 
 class TaskRunner:
@@ -90,12 +101,14 @@ class TaskRunner:
         *,
         handlers: Mapping[str, HandlerSpec],
         advance: Callable[..., None],
+        fail_run: FailRun | None = None,
     ) -> None:
         self.db = db
         self.queue = queue
         self.clock = clock
         self.handlers = dict(handlers)
         self.advance = advance
+        self.fail_run = fail_run
         self._deadline_s: float = DEADLINE_S
         if hasattr(queue, "bind"):
             queue.bind(lambda p, retry: self.handle(p, retry).status_code)
@@ -130,6 +143,13 @@ class TaskRunner:
         last = attempt >= MAX_ATTEMPTS
         now = self.clock()
         lease_s = self._deadline_s + LEASE_GRACE_S
+        if spec.scope == "run" and not payload.run_id:
+            logs.failed(
+                "run_failed", session_id=payload.sid, step=spec.step or "run",
+                error_code="internal_error", exc_class=PermanentError.__name__,
+                request_id=payload.request_id,
+            )  # fmt: skip
+            return TaskResult(200, "failed")
         try:
             if spec.claim:
                 claim = self._claim(spec, payload, now, lease_s)
@@ -145,28 +165,31 @@ class TaskRunner:
                 payload, self.db, self.queue, attempt,
                 now + timedelta(seconds=self._deadline_s), self.clock,
             )  # fmt: skip
-            try:
-                spec.fn(ctx)
-            except TimeoutError:
-                raise RetryableError("deadline_exceeded") from None
-            if spec.claim:
-                self._mark_done(spec, payload)
-            return TaskResult(200, "done")
+            return self._execute(spec, ctx, last)
         except NotFoundError:
-            return TaskResult(200, "gone")  # session deleted: nothing left to do
+            return TaskResult(200, "gone")
         except Cancelled:
             return self._cancelled(spec, payload)
-        except TaskError as e:
-            if self._is_cancelled(payload):  # a late error must not overwrite the cancel
-                return self._cancelled(spec, payload)
-            return self._on_error(spec, payload, e, last)
+        except Superseded:
+            return TaskResult(200, "superseded")
+
+    def _execute(self, spec: HandlerSpec, ctx: TaskContext, last: bool) -> TaskResult:
+        try:
+            spec.fn(ctx)
+        except (NotFoundError, Cancelled, Superseded):
+            raise
         except Exception as e:
-            if self._is_cancelled(payload):  # backstop: e.g. `advance` -> invalid_state
-                return self._cancelled(spec, payload)
+            if spec.scope != "run" and self._is_cancelled(ctx.payload):
+                return self._cancelled(spec, ctx.payload)
+            if isinstance(e, TaskError):
+                return self._on_error(spec, ctx, e, last)
             stage = "stt" if spec.step == "transcribe" else "run"
             code, retryable = to_public(e, stage)
             err = RetryableError(code) if retryable else PermanentError(code)
-            return self._on_error(spec, payload, err, last, e)
+            return self._on_error(spec, ctx, err, last, e)
+        if spec.claim and spec.complete_claim:
+            self._record(spec, ctx, status="done", ended=self.clock(), error=None)
+        return TaskResult(200, "done")
 
     def _is_cancelled(self, p: TaskPayload) -> bool:
         try:
@@ -182,81 +205,71 @@ class TaskRunner:
 
     def _claim(self, spec: HandlerSpec, p: TaskPayload, now: datetime, lease_s: float):
         if spec.scope == "run":
-            if not p.run_id:
-                raise PermanentError("internal_error")
+            assert p.run_id
             return tasks_claims.claim_run(self.db, p.uid, p.sid, p.run_id, now, lease_s)
         assert spec.step
         return tasks_claims.claim_step(self.db, p.uid, p.sid, spec.step, now, lease_s)
 
-    def _record(self, spec: HandlerSpec, p: TaskPayload, **fields) -> None:
+    def _record(self, spec: HandlerSpec, ctx: TaskContext, **fields) -> None:
         if spec.scope == "run":
-            if p.run_id:
-                data_docs.update_run(self.db, p.uid, p.sid, p.run_id, fields)
+            ctx.run_attempt.update(**fields)
         elif spec.step:
             data_docs.update_session(self.db,
-                p.uid, p.sid, {f"steps.{spec.step}.{k}": v for k, v in fields.items()}
+                ctx.uid, ctx.sid, {f"steps.{spec.step}.{k}": v for k, v in fields.items()}
             )
 
-    def _mark_done(self, spec: HandlerSpec, p: TaskPayload) -> None:
-        self._record(spec, p, status="done", ended=self.clock(), error=None)
-
     def _on_error(
-        self, spec: HandlerSpec, p: TaskPayload, e: TaskError, last: bool,
+        self, spec: HandlerSpec, ctx: TaskContext, e: TaskError, last: bool,
         cause: BaseException | None = None,
     ) -> TaskResult:  # fmt: skip
-        # the class name of the underlying exception (never its message)
+        p = ctx.payload
         exc_class = type(cause or e.__context__ or e).__name__
         if e.retryable and not last:
-            if spec.claim:  # release so the retry can claim it again
-                self._safe(self._record, spec, p, status="pending", error=e.code)
+            if spec.claim:
+                if spec.scope == "run":
+                    self._record(spec, ctx, status="pending", error=e.code)
+                else:
+                    self._safe(self._record, spec, ctx, status="pending", error=e.code)
             logs.emit(
                 "task_retry", logging.WARNING, session_id=p.sid, run_id=p.run_id,
                 step=spec.step or "run", error_code=e.code, exc_class=exc_class,
                 request_id=p.request_id,
             )  # fmt: skip
             return TaskResult(503, "retry")
-        self._fail(spec, p, e.code, exc_class, bookkeeping=not isinstance(e, UploadFailedError))
+        self._fail(spec, ctx, e, exc_class, cause)
         return TaskResult(200, "failed")
 
     def _fail(
-        self, spec: HandlerSpec, p: TaskPayload, code: str, exc_class: str, bookkeeping: bool = True
+        self, spec: HandlerSpec, ctx: TaskContext, error: TaskError, exc_class: str,
+        cause: BaseException | None,
     ) -> None:
-        if not bookkeeping:  # the session is gone (an upload failure): nothing to mark
-            # a routine user-file rejection, not a system failure: its own WARNING line, so
-            # the prod `status=failed` alert only fires for failures we must act on
+        p, code = ctx.payload, error.code
+        label = spec.step or "run"
+        if isinstance(error, UploadFailedError):
             logs.emit(
                 "upload_rejected", logging.WARNING, status="rejected", session_id=p.sid,
-                step=spec.step or "run", error_code=code, exc_class=exc_class,
-                request_id=p.request_id,
+                step=label, error_code=code, exc_class=exc_class, request_id=p.request_id,
             )  # fmt: skip
             return
+        if spec.scope == "run":
+            assert self.fail_run is not None
+            self.fail_run(ctx.run_attempt, label, code, self.clock(), cause)
         logs.failed(
             "run_failed" if spec.scope == "run" else "step_failed", session_id=p.sid,
-            run_id=p.run_id, step=spec.step or "run", error_code=code, exc_class=exc_class,
+            run_id=p.run_id, step=label, error_code=code, exc_class=exc_class,
             request_id=p.request_id,
         )  # fmt: skip
-        if self._is_cancelled(p):  # never write `failed` over `cancelled`
+        if spec.scope == "run" or self._is_cancelled(p):
             return
-        self._safe(self._record, spec, p, status="failed", ended=self.clock(), error=code)
-        label = spec.step or "run"
+        self._safe(self._record, spec, ctx, status="failed", ended=self.clock(), error=code)
         counted = None
-        if spec.scope == "run" and p.run_id:  # the refund already ran in `run.py`
-            # backstop: if that release failed, try again; a no-op when it already ran
-            def release_and_count():
-                nonlocal counted
-                counted = release_failed_run(
-                    self.db, p.uid, p.sid, p.run_id, kind_for_code(code), None
-                )
-
-            self._safe(release_and_count)
-        elif spec.scope != "run":  # interview sessions are never counted
-            try:
-                if data_docs.get_session(self.db, p.uid, p.sid).interview_id:
-                    counted = False
-            except NotFoundError:
-                pass
+        try:
+            if data_docs.get_session(self.db, p.uid, p.sid).interview_id:
+                counted = False
+        except NotFoundError:
+            pass
         self._safe(
-            self.advance, self.db, p.uid, p.sid, to="failed", step=label,
+            self.advance, self.db, p.uid, p.sid, to=c.SESSION_FAILED, step=label,
             error=SessionError(code=code, step=label, kind=kind_for_code(code), counted=counted),
         )  # fmt: skip
 

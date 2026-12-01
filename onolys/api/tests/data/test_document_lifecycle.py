@@ -36,7 +36,8 @@ from onolys_api.data.models import (
 )
 from onolys_api.data.store import ConflictError, NotFoundError
 from onolys_api.rating.cards import read_rating, save_rating
-from onolys_api.sessions import lifecycle, publication
+from onolys_api.sessions import lifecycle
+from onolys_api.tasks import claims as tasks_claims
 
 blobs = document_builders.blobs
 
@@ -529,7 +530,7 @@ def test_child_write_rechecks_parent_owner_inside_transaction(repo, monkeypatch,
     write = _child_writes(repo, uid, sid)[name]
     module, operation = {
         "rating": (lifecycle, "in_transaction"),
-        "report": (publication, "in_transaction"),
+        "report": (tasks_claims, "in_transaction"),
     }.get(name, (data_docs, "_create_child"))
     transact = getattr(module, operation)
 

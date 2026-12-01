@@ -18,10 +18,11 @@ from helpers.engine_fixtures import TRANSCRIPT, patch_engine
 from onolys_api.app import create_app
 from onolys_api.constants import TRANSCRIPT_ID
 from onolys_api.data import docs as data_docs
+from onolys_api.data import paths
 from onolys_api.factory import Adapters
 from onolys_api.pipeline.engine import RealEvaluation
 from onolys_api.transcription.providers import FixtureStt
-from pipeline.test_run import CARD, ROUTES
+from pipeline.test_run import CARD, ROUTES, artifact_prefix
 
 pytestmark = pytest.mark.integration
 FILES = ("code", "tips")
@@ -101,9 +102,9 @@ async def test_submitted_card_run_leaves_artifacts_run_info_and_header(env):
     assert data_docs.get_session(env.db, env.uid, sid).state == "report_ready"
     (run,) = data_docs.list_runs(env.db, env.uid, sid)
     assert run.status == "done"
-    for name in FILES:
-        assert env.blobs.exists(f"{env.uid}/{sid}/runs/{run.run_id}/{name}.json"), name
-    assert run.artifacts_prefix.endswith(f"{sid}/runs/{run.run_id}/")
+    prefix = artifact_prefix(env, run)
+    assert prefix.startswith(f"{paths.run_prefix(env.uid, sid, run.run_id)}attempts/1-")
+    assert env.blobs.list_keys(prefix) == [paths.artifact_key(prefix, name) for name in FILES]
     ri = run.run_info
     assert ri["evaluation"]["code_version"] == "abc123"
     assert ri["evaluation"]["preset"] == "default"
@@ -127,8 +128,7 @@ async def test_no_rating_run_leaves_the_same_artifacts(env):
     sid = await env.run(None)
     (run,) = data_docs.list_runs(env.db, env.uid, sid)
     assert run.status == "done"
-    base = f"{env.uid}/{sid}/runs/{run.run_id}"
-    assert env.blobs.exists(f"{base}/code.json") and env.blobs.exists(f"{base}/tips.json")
-    assert not env.blobs.exists(f"{base}/old.json")
+    prefix = artifact_prefix(env, run)
+    assert env.blobs.list_keys(prefix) == [paths.artifact_key(prefix, name) for name in FILES]
     report = (await env.c.get(f"/v1/sessions/{sid}/reports/1", headers=env.h)).json()["report"]
     assert report["scorecard"] and report["run_info"]

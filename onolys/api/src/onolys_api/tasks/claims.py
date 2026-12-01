@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Literal
 
-from onolys_api.constants import RUNS_COLLECTION
+from google.cloud.firestore_v1 import DocumentSnapshot, Transaction
+
+from onolys_api import constants as c
 from onolys_api.data import paths
 from onolys_api.data.store import Db, NotFoundError, in_transaction, owned
+from onolys_api.tasks.errors import Cancelled, Superseded
 
 ClaimOutcome = Literal["claimed", "done", "failed", "busy"]
 
@@ -60,19 +64,25 @@ def claim_step(db: Db, uid: str, sid: str, step: str, now: datetime, lease_s: fl
     return in_transaction(db, txn_fn)
 
 
-def claim_run(db: Db, uid: str, sid: str, run_id: str, now: datetime, lease_s: float) -> Claim:
-    owned(db.client.document(paths.session(sid)), uid)
-    ref = db.client.document(paths.child(sid, RUNS_COLLECTION, run_id))
+def _owned_run(db: Db, uid: str, sid: str, run_id: str, txn: Transaction):
+    session = owned(db.client.document(paths.session(sid)), uid, transaction=txn)
+    if session.get("state") == c.SESSION_DELETING:
+        raise NotFoundError()
+    run_ref = db.client.document(paths.child(sid, c.RUNS_COLLECTION, run_id))
+    run = owned(run_ref, uid, transaction=txn)
+    return session, run
 
+
+def claim_run(db: Db, uid: str, sid: str, run_id: str, now: datetime, lease_s: float) -> Claim:
     def txn_fn(txn) -> Claim:
-        snap = ref.get(transaction=txn)
-        if not snap.exists:
-            raise NotFoundError()
-        d = snap.to_dict() or {}
+        session, run = _owned_run(db, uid, sid, run_id, txn)
+        d = run.to_dict() or {}
         claim = decide_claim(d.get("status"), d.get("started"), d.get("attempts", 0), now, lease_s)
+        if claim.outcome in ("claimed", "busy"):
+            _require_running_session(session)
         if claim.outcome == "claimed":
             txn.update(
-                ref,
+                run.reference,
                 {
                     "status": "running",
                     "attempts": claim.attempts,
@@ -83,3 +93,38 @@ def claim_run(db: Db, uid: str, sid: str, run_id: str, now: datetime, lease_s: f
         return claim
 
     return in_transaction(db, txn_fn)
+
+
+def _require_running_session(session: DocumentSnapshot) -> None:
+    state = session.get("state")
+    if state == c.SESSION_CANCELLED:
+        raise Cancelled()
+    if state != c.SESSION_RUNNING:
+        raise Superseded()
+
+
+@dataclass(frozen=True)
+class RunAttempt:
+    db: Db
+    uid: str
+    sid: str
+    run_id: str
+    number: int
+
+    def commit[T](
+        self, effect: Callable[[Transaction, DocumentSnapshot, DocumentSnapshot], T],
+    ) -> T:
+        """Check the claim and apply its effect in one transaction."""
+        return in_transaction(self.db, lambda txn: self._apply(txn, effect))
+
+    def _apply(self, txn, effect):
+        session, run = _owned_run(self.db, self.uid, self.sid, self.run_id, txn)
+        if run.get("attempts") != self.number:
+            raise Superseded()
+        _require_running_session(session)
+        if run.get("status") != "running":
+            raise Superseded()
+        return effect(txn, session, run)
+
+    def update(self, **fields) -> None:
+        self.commit(lambda txn, _session, run: txn.update(run.reference, fields))

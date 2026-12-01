@@ -40,6 +40,10 @@ A React + TypeScript app. It talks to the api on the same origin (`/v1`), listen
 
 A session goes: create, upload audio, validate, transcribe, confirm speakers, run, report. Pipeline code is in `onolys/api/src/onolys_api/pipeline/`, speech-to-text in `transcription/`, auth (Identity Platform ID tokens or API keys) in `auth/`. Data is in Firestore and Cloud Storage.
 
+Each evaluation delivery claims a numbered attempt. Its Firestore transactions check the owned session and the current running attempt before writing progress or changing the run. A delivery that loses its claim acknowledges the task without changing the newer attempt's records or charge.
+
+A successful publication commits the report, completed run, status mirror, and slot release together. The worker stages artifacts under a unique directory within the run's storage prefix and records the accepted directory on the run. A rejected publication removes its own staged files. Terminal failures commit the run and session errors together with the slot release and any refund.
+
 The voice package is `onolys/api/src/onolys_api/voice/` (`provider.py` the Gemini Live provider, `relay.py` the relay, `service.py` the service and interview routes). It runs as its own Cloud Run service.
 
 ## Engine: `onolys/engine/` (`onolys_engine`)

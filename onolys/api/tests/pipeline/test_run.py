@@ -4,7 +4,7 @@
 import json
 import time
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import httpx
@@ -16,11 +16,13 @@ from helpers.providers import RecordingEvaluation
 
 from onolys_api.app import create_app
 from onolys_api.data import docs as data_docs
+from onolys_api.data import paths
 from onolys_api.errors import AdapterError
 from onolys_api.factory import Adapters
-from onolys_api.pipeline.run import release_once
+from onolys_api.pipeline import run as run_pipeline
 from onolys_api.sessions import lifecycle as sessions_lifecycle
 from onolys_api.sessions import publication as sessions_publication
+from onolys_api.tasks import claims as tasks_claims
 from onolys_api.transcription.providers import FixtureStt
 from onolys_api.usage import charge as usage_charge
 from onolys_api.usage import limits as caps
@@ -33,40 +35,22 @@ ROUTES = (
 )
 
 
-def spy(monkeypatch, repo):
+def spy(monkeypatch):
     """Record every `session_status` progress/step write on any repo, in order."""
     recorded = SimpleNamespace(progress=[], steps=[])
-    orig = data_docs.update_session
 
-    def update_session(db, uid, sid, fields, status=None):
-        if db is repo and status and "progress" in status:
-            recorded.progress.append(status["progress"])
-        if db is repo and status and "step" in status:
-            recorded.steps.append(status["step"])
-        orig(db, uid, sid, fields, status=status)
+    def spy_write(write):
+        def wrapped(txn, sref, stref, uid, fields, status, now):
+            if "progress" in status:
+                recorded.progress.append(status["progress"])
+            if "step" in status:
+                recorded.steps.append(status["step"])
+            write(txn, sref, stref, uid, fields, status, now)
 
-    monkeypatch.setattr(data_docs, "update_session", update_session)
+        return wrapped
 
-    orig_publish = sessions_publication.publish_report
-
-    def publish_report(db, uid, sid, run_id, doc, run_fields, plan_for, date):
-        if db is not repo:
-            return orig_publish(db, uid, sid, run_id, doc, run_fields, plan_for, date)
-        # Firestore writes the final status inside its transaction, not via update_session.
-        def record(version):
-            plan = plan_for(version)
-
-            def wrapped(s, st):
-                result = plan(s, st)
-                if result and result[1] and "progress" in result[1]:
-                    recorded.progress.append(result[1]["progress"])
-                return result
-
-            return wrapped
-
-        return orig_publish(db, uid, sid, run_id, doc, run_fields, record, date)
-
-    monkeypatch.setattr(sessions_publication, "publish_report", publish_report)
+    for module in (run_pipeline, sessions_publication):
+        monkeypatch.setattr(module, "write_session_in_transaction", spy_write(module.write_session_in_transaction))
     return recorded
 
 
@@ -157,7 +141,7 @@ async def env(settings, blobs, tmp_path, monkeypatch, *, db_factory):
         "providers:\n  base: {provider: p1, model: m1, max_audio_s: 1200}\ndefault: base\nby_language: {}\n"
     )
     repo = db_factory(blobs)
-    recorded = spy(monkeypatch, repo)
+    recorded = spy(monkeypatch)
     stt, ev = FixtureStt(), RecordingEvaluation()
     app = create_app(
         settings.model_copy(update={'extra_presets': ("fast",), 'routes_file': str(routes)}),
@@ -202,7 +186,7 @@ async def test_full_stub_flow_reaches_report_ready_with_progress_table(env):
     assert run.rating_id and run.run_info
     assert run.artifacts_prefix
     for name in ("code", "tips"):
-        assert env.blobs.exists(f"{env.uid}/{sid}/runs/{run.run_id}/{name}.json")
+        assert env.blobs.exists(paths.artifact_key(artifact_prefix(env, run), name))
     assert env.counters() == (0, 1)  # released once, no refund (the LLM was called)
 
     r = await env.c.get(f"/v1/sessions/{sid}/reports/1", headers=env.h)
@@ -255,21 +239,30 @@ async def test_code_failure_fails_run_and_session_and_refunds_the_system_failure
     assert (await env.c.get(f"/v1/sessions/{sid}/reports/1", headers=env.h)).status_code == 404
 
 
-async def test_a_release_failure_on_the_final_attempt_is_retried_by_the_worker(env, monkeypatch):
+async def test_failed_run_and_refund_roll_back_together(env, monkeypatch):
     sid = await env.start("[fail:code]")
-    real, n = usage_charge.release_run_slot, []
+    runner = env.app.state.runner
+    payload = env.q.pending.pop()
+    release = usage_charge.release_run_in_transaction
 
-    def flaky(db, *a, **kw):
-        n.append(1)
-        if len(n) == 1:
-            raise RuntimeError("firestore down")  # the in-handler release
-        return real(db, *a, **kw)
+    def fail_before_commit(*args, **kwargs):
+        release(*args, **kwargs)
+        raise RuntimeError("Firestore write did not commit")
 
-    monkeypatch.setattr(usage_charge, "release_run_slot", flaky)
-    env.drain()
-    assert data_docs.get_session(env.db, env.uid, sid).state == "failed"
+    with monkeypatch.context() as patch:
+        patch.setattr(usage_charge, "release_run_in_transaction", fail_before_commit)
+        with pytest.raises(RuntimeError, match="did not commit"):
+            runner.handle(payload)
+
     (run,) = data_docs.list_runs(env.db, env.uid, sid)
-    assert run.released is True and env.counters()[0] == 0  # no leaked cap slot
+    assert run.status == "running" and not run.released and env.counters() == (1, 1)
+    assert data_docs.get_session(env.db, env.uid, sid).state == "running"
+    assert data_docs.get_status(env.db, env.uid, sid).state == "running"
+
+    monkeypatch.setattr(runner, "clock", lambda: run.started + timedelta(hours=1))
+    assert runner.handle(payload).outcome == "failed"
+    (run,) = data_docs.list_runs(env.db, env.uid, sid)
+    assert run.status == "failed" and run.released and env.counters() == (0, 0)
 
 
 async def test_try_again_after_a_failure_reuses_transcript_and_stored_rating(env):
@@ -367,7 +360,7 @@ async def test_retry_within_the_task_refunds_once_never_twice(env):
     assert run.llm_started is True and run.released is True
     assert env.counters() == (0, 0)  # refunded once (a double refund would clamp or go negative)
     for _ in range(2):  # a redelivered release is a no-op
-        release_once(env.db, env.uid, sid, run.run_id, True, run.cap_date)
+        usage_charge.release_once(env.db, env.uid, sid, run.run_id, True, run.cap_date)
     assert env.counters() == (0, 0)
 
 
@@ -470,12 +463,12 @@ async def test_publish_failure_leaves_no_visible_report_and_the_retry_publishes(
     swap_eval(env, ev)
     orig, boom = sessions_publication.publish_report, []
 
-    def publish_report(db, uid, sid, *a, **kw):
+    def publish_report(attempt, *a, **kw):
         if not boom:  # the worker dies before the publication commits
             boom.append(1)
             raise AdapterError("upstream_unavailable")
-        assert data_docs.list_reports(env.db, uid, sid) == []  # nothing was visible in between
-        return orig(db, uid, sid, *a, **kw)
+        assert data_docs.list_reports(env.db, attempt.uid, attempt.sid) == []
+        return orig(attempt, *a, **kw)
 
     monkeypatch.setattr(sessions_publication, "publish_report", publish_report)
     sid = await env.finished()
@@ -664,26 +657,130 @@ async def test_interview_first_run_failure_is_never_counted(env):
     assert env.counters() == (0, 0)
 
 
-async def test_cancel_after_the_last_active_check_publishes_no_report(env, monkeypatch):
-    """A cancel landing between the final `ensure_active` and the publication wins."""
-    import inspect
-
-    from onolys_api.pipeline import run as run_mod
+async def test_cancel_during_artifact_staging_publishes_no_report(env, monkeypatch):
     from onolys_api.usage.limits import LimitDefaults
 
-    real = run_mod.ensure_active
+    sid = await env.start()
+    (run,) = data_docs.list_runs(env.db, env.uid, sid)
+    prefix = paths.run_prefix(env.uid, sid, run.run_id)
+    put = env.blobs.put_bytes
 
-    def late_cancel(repo, blobs, uid, sid):
-        real(repo, blobs, uid, sid)
-        if inspect.stack()[1].function == "_evaluate":  # the check right before the publication
-            sessions_lifecycle.cancel_session(repo, uid, sid, caps.utc_date(), LimitDefaults(10, 5))
+    def late_cancel(key, data, content_type):
+        put(key, data, content_type)
+        if key.startswith(prefix) and key.endswith("code.json"):
+            sessions_lifecycle.cancel_session(env.db, env.uid, sid, caps.utc_date(), LimitDefaults(10, 5))
 
-    monkeypatch.setattr(run_mod, "ensure_active", late_cancel)
-    sid = await env.finished()
+    monkeypatch.setattr(env.blobs, "put_bytes", late_cancel)
+    env.drain()
     assert data_docs.list_reports(env.db, env.uid, sid) == []
+    assert env.blobs.list_keys(prefix) == []
     s = data_docs.get_session(env.db, env.uid, sid)
     assert s.state == "cancelled" and s.latest_report_version is None
-    assert env.counters()[0] == 0  # the slot is free
+    assert env.counters() == (0, 1)
+
+
+def artifact_prefix(env, run):
+    return run.artifacts_prefix.removeprefix(env.blobs.uri(""))
+
+
+async def test_late_publication_cleans_only_losing_report_and_artifacts(env, monkeypatch, caplog):
+    class DistinctReports(BigEval):
+        async def run(self, *a, **kw):
+            out = await super().run(*a, **kw)
+            out.report["method"]["limits"].append(f"attempt {self.calls}")
+            out.artifacts["code"] = {"attempt": self.calls}
+            return out
+
+    swap_eval(env, DistinctReports())
+    sid = await env.start()
+    runner = env.app.state.runner
+    payload = env.q.pending.pop()
+    run_prefix = paths.run_prefix(env.uid, sid, payload.run_id)
+    put = env.blobs.put_bytes
+    initial_time = runner.clock()
+    newer = []
+
+    def publish_winner_before_loser_finishes_staging(key, data, content_type):
+        put(key, data, content_type)
+        if key.startswith(run_prefix) and not newer:
+            newer.append(None)
+            monkeypatch.setattr(runner, "clock", lambda: initial_time + timedelta(hours=1))
+            newer[0] = runner.handle(payload)
+
+    monkeypatch.setattr(env.blobs, "put_bytes", publish_winner_before_loser_finishes_staging)
+    late = runner.handle(payload)
+    assert (late.status_code, late.outcome) == (200, "superseded")
+    assert newer[0].outcome == "done"
+    (run,) = data_docs.list_runs(env.db, env.uid, sid)
+    assert (run.attempts, run.status, run.released, run.unit_kept) == (2, "done", True, True)
+    assert env.counters() == (0, 1)
+    (report,) = data_docs.list_reports(env.db, env.uid, sid)
+    assert report.version == 1 and report.pointer is not None
+    stored = data_docs.get_report(env.db, env.uid, sid, run.run_id)
+    assert stored.report["method"]["limits"][-1] == "attempt 2"
+    assert env.blobs.list_keys(f"{env.uid}/{sid}/reports/") == [report.pointer.key]
+    prefix = artifact_prefix(env, run)
+    assert prefix.startswith(f"{run_prefix}attempts/2-")
+    key = paths.artifact_key(prefix, "code")
+    assert json.loads(env.blobs.get_bytes(key)) == {"attempt": 2}
+    assert env.blobs.list_keys(run_prefix) == [key, paths.artifact_key(prefix, "tips")]
+    assert "run_failed" not in caplog.text
+
+
+@pytest.mark.parametrize("late_effect", ["stage", "progress", "metrics", "failure"])
+async def test_reclaimed_attempt_cannot_update_evaluation_state(env, late_effect, caplog):
+    from helpers.engine_fixtures import call_record
+    from onolys_engine import InputError, MetricsCollector
+
+    class Reclaimed(RecordingEvaluation):
+        async def run(self, ctx, transcript, speaker_map, params, progress_cb=None):
+            run = data_docs.get_run(env.db, env.uid, sid, payload.run_id)
+            claim = tasks_claims.claim_run(
+                env.db, env.uid, sid, run.run_id, run.started + timedelta(hours=1), 540,
+            )
+            assert claim.attempts == 2
+            tasks_claims.RunAttempt(env.db, env.uid, sid, run.run_id, 2).update(
+                run_info={"metrics": {"newer_attempt": True}},
+            )
+            if late_effect == "metrics":
+                ctx.metrics = MetricsCollector()
+                ctx.metrics.records.append(call_record(input_tokens=11, cost_usd=0.02))
+            if late_effect in {"metrics", "failure"}:
+                raise InputError("fixture failure")
+            progress_cb("code", "started" if late_effect == "stage" else "done")
+            raise AssertionError("the progress write should have lost the claim")
+
+    swap_eval(env, Reclaimed())
+    sid = await env.start()
+    payload = env.q.pending.pop()
+    before = data_docs.get_status(env.db, env.uid, sid)
+    result = env.app.state.runner.handle(payload)
+    assert (result.status_code, result.outcome) == (200, "superseded")
+    run = data_docs.get_run(env.db, env.uid, sid, payload.run_id)
+    assert run.status == "running" and run.run_info == {"metrics": {"newer_attempt": True}}
+    assert data_docs.get_status(env.db, env.uid, sid) == before
+    assert data_docs.get_session(env.db, env.uid, sid).state == "running"
+    assert env.counters() == (1, 1)
+    assert "run_failed" not in caplog.text
+
+
+async def test_reclaimed_attempt_cannot_mark_llm_started(env, monkeypatch):
+    sid = await env.start()
+    payload = env.q.pending.pop()
+    read_run = data_docs.get_run
+
+    def reclaim_after_inputs_are_loaded(db, uid, sid, run_id):
+        run = read_run(db, uid, sid, run_id)
+        claim = tasks_claims.claim_run(db, uid, sid, run_id, run.started + timedelta(hours=1), 540)
+        assert claim.attempts == 2
+        return run
+
+    monkeypatch.setattr(data_docs, "get_run", reclaim_after_inputs_are_loaded)
+    result = env.app.state.runner.handle(payload)
+    assert (result.status_code, result.outcome) == (200, "superseded")
+    run = read_run(env.db, env.uid, sid, payload.run_id)
+    assert run.attempts == 2 and run.llm_started is False and env.evaluation.calls == 0
+    assert env.counters() == (1, 1)
 
 
 async def test_failed_run_persists_completed_call_metrics(env):
