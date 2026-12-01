@@ -1,6 +1,6 @@
 const { test, expect, devices } = require("@playwright/test");
 const { signUp, spa, openUpload, hasHScroll, accountMenu } = require("./helpers.cjs");
-const { verifyEmail, observeApi, uploadSession, confirmSpeaker, expectReport } = require("./helpers.cjs");
+const { verifyEmail, observeApi, uploadSession, confirmSpeaker, expectReport, expectReportTableLayout } = require("./helpers.cjs");
 
 async function shot(page, name) {
   if (process.env.E2E_SHOTS !== "1") return;
@@ -57,6 +57,7 @@ test.describe("mobile (iPhone 13 viewport)", () => {
     // The real local Engine can complete between frames. Coding copy is covered by
     // SessionPage's run-sub-label test and the visual processing browser proof.
     await expectReport(page, sid);
+    await expectReportTableLayout(page, true);
     await expect(page.getByRole("heading", { name: "At a glance" })).toBeVisible();
     await expect(page.getByText(/Difference|Where Onolys disagrees/)).toHaveCount(0);
     await expect(page.getByRole("columnheader", { name: "You", exact: true })).toHaveCount(0);

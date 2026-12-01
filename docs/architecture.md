@@ -27,6 +27,8 @@ onolys/infra/ (Terraform: one root, staging + prod projects)
 
 A React + TypeScript app. It talks to the api on the same origin (`/v1`), listens to session status in Firestore, and renders the report. It validates nothing about MITI itself; the api and engine own the report shape.
 
+Product and eval tables use the shared design-system table. Cells wrap, and narrow viewports stack rows with visible column labels. The native table keeps column and row-group associations across both layouts.
+
 ## API: `onolys/api/` (`onolys_api`)
 
 [`onolys/api/`](../onolys/api/README.md) serves the public `/v1` API ([reference](reference/public-api.md), [schemas](contracts/)). One image, one codebase; `SERVICE_MODE` picks the role (`onolys/api/src/onolys_api/app.py`):

@@ -100,9 +100,11 @@ it('ComboValueTable: 4 combos keep item + first combo, mark the other combos low
  const cells = [...view.container.querySelectorAll('tbody tr:first-child td')];
  expect(cells.map(c => c.classList.contains('ui-col-low'))).toEqual([false, false, true, true, true]);
  expect(cells.every(c => c.getAttribute('data-label'))).toBe(true);
+ expect(cells.map(cell => cell.getAttribute('headers'))).toEqual(heads.map(head => head.id));
+ expect(cells[0].querySelector('.ui-table-cell-label')?.getAttribute('aria-hidden')).toBe('true');
  const base = readFileSync(resolve(process.cwd(), '../../onolys/web/src/design-system/styles/base.css'), 'utf8');
  expect(base).toMatch(/@media \(max-width: 1000px\)\s*\{\s*\.ui-table \.ui-col-low\s*\{\s*display:\s*none/);
- expect(base).toMatch(/@media \(max-width: 760px\)\s*\{[^]*\.ui-table tr[^{]*\{[^}]*\}[^]*td::before\s*\{\s*content:\s*attr\(data-label\)/);
+ expect(base).toMatch(/@media \(max-width: 760px\)\s*\{[^]*\.ui-table tr[^{]*\{[^}]*\}[^]*\.ui-table-cell-label::before\s*\{\s*content:\s*attr\(data-label\)/);
  expect(base).toMatch(/\.ui-table td\.ui-col-low\s*\{\s*display:\s*grid/);
 });
 
@@ -127,7 +129,7 @@ it('Run history keeps its core columns visible and uses the shared 1000px and 76
  expect(view.queryByRole('region')).toBeNull();
  const base = readFileSync(resolve(process.cwd(), '../../onolys/web/src/design-system/styles/base.css'), 'utf8');
  expect(base).toMatch(/@media \(max-width: 1000px\)\s*\{\s*\.ui-table \.ui-col-low\s*\{\s*display:\s*none/);
- expect(base).toMatch(/@media \(max-width: 760px\)\s*\{[^]*\.ui-table tr[^{]*\{[^}]*\}[^]*td::before\s*\{\s*content:\s*attr\(data-label\)/);
+ expect(base).toMatch(/@media \(max-width: 760px\)\s*\{[^]*\.ui-table tr[^{]*\{[^}]*\}[^]*\.ui-table-cell-label::before\s*\{\s*content:\s*attr\(data-label\)/);
  const historyStyles = css('../runs.css');
  expect(historyStyles).toMatch(/\.history \.ui-table thead \{[^}]*clip-path: none/);
  expect(historyStyles).toMatch(/@media \(max-width: 760px\)\s*\{\s*\.history \.ui-table td\.ui-col-low\s*\{\s*display:\s*none/);
