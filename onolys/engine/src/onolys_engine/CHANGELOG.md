@@ -1,5 +1,9 @@
 # Engine changelog
 
+## engine-v11 — 2026-12-01
+- [Engine] A routes file is required: `load_registry`, `resolve_preset`, `allowed_presets` and `list_presets` raise `ConfigError` when neither the argument nor `ROUTES_FILE` names one. The packaged default routes and the `claude` preset (`DEFAULT_ROUTES`, `DEFAULT_PRESETS`) are removed; `onolys/infra/<env>/routes.yaml` is the one source, and a file defines every route and preset it uses (including `default`).
+- [Engine] `segment.volleys` has one default policy (3 words, 6 characters, break on a question) in `constants.py`; the five evaluation pipelines no longer repeat it, and `SegmentParams` and `segment_params` return the same effective values.
+
 ## engine-v10 — 2026-12-01
 - [Engine] Remove route aliases, the retired `miti_code`, `miti_globals`, `tips` and `oneshot` routes, and the `LLM_RESPONSE_FORMAT` and `LLM_RECORD` settings. `LLMConfig` has no `llm_mode` or `fixture_dir`; `make_client` always builds the live client and tests build `FixtureClient` directly, which no longer records. Presets must exist: the default preset is always defined and an unknown preset is an `InputError`.
 - [Engine] Remove the never-emitted `coded_window` warning and `default` global source from the result and report schemas, the unused `State.coverage`, metrics stages and counters, the `locate` hint, `formulas.check`, unused report config keys (`headline`, `max_instances_shown`, section `enabled`), and the `llm.oneshot` `on_bad_output` and `addon` parameters.

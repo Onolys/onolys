@@ -37,7 +37,8 @@ See [CHANGELOG](src/onolys_engine/CHANGELOG.md) for engine releases.
 
 Evaluation policy such as duration, word and batch limits and tolerated drop rate lives
 in the pipeline. Model capabilities and optional deployment overrides come from
-`MODELS_FILE` and `ROUTES_FILE`; defaults live in `constants.py`. `LLM_PROVIDER` and
+`MODELS_FILE` and `ROUTES_FILE` (required; the engine has no built-in routes). The default
+`segment.volleys` policy lives in `constants.py`; a pipeline names a value only to override it. `LLM_PROVIDER` and
 `LLM_MODEL` select a model together and `LLM_EFFORT` selects effort. `DEFAULT_PRESET`
 selects a preset. Tests build `FixtureClient` directly; it never falls back to the network.
 

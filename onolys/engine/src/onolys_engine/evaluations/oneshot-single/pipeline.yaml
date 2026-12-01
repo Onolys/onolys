@@ -6,7 +6,7 @@ steps:
   - {use: checks.duration_max, with: {minutes: 25, severity: error}}
   - {use: checks.portion_words, with: {max: 6000}}
   - {use: checks.param_required, with: {name: change_goal, severity: error}}
-  - {use: segment.volleys, with: {min_other_words: 3, min_other_chars: 6, break_on: [question]}}
+  - use: segment.volleys
   - repeat: n_runs
     steps:
       - {use: llm.oneshot, with: {prompt: prompts/oneshot.md, max_tokens: 64000, max_drop_rate: 0.20}}

@@ -11,7 +11,7 @@ steps:
   - {use: checks.min_turns, with: {role: subject, n: 5, severity: error}}
   - {use: checks.min_turns, with: {role: other, n: 3, severity: error}}
   - {use: checks.language, with: {validated: [en]}}
-  - {use: segment.volleys, with: {min_other_words: 3, min_other_chars: 6, break_on: [question]}}
+  - use: segment.volleys
   - use: segment.parts
   - repeat: n_runs
     steps:

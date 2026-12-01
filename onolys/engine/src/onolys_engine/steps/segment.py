@@ -3,7 +3,7 @@ input of others kept inside it (manual pp.13, 15-16)."""
 
 import re
 import unicodedata
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import pysbd
 
@@ -14,6 +14,9 @@ from onolys_engine.constants import (
     QUESTION_TAIL_WORDS,
     ROLE_SUBJECT,
     SENTENCE_END_ABBREVIATIONS,
+    VOLLEY_BREAK_ON,
+    VOLLEY_MIN_OTHER_CHARS,
+    VOLLEY_MIN_OTHER_WORDS,
 )
 from onolys_engine.errors import ConfigError, InputError
 from onolys_engine.runner import step
@@ -64,9 +67,9 @@ def _asks_question(text: str) -> bool:
 class SegmentParams:
     """The `segment.volleys` knobs of an evaluation's pipeline."""
 
-    min_other_words: int
-    min_other_chars: int
-    break_on: list[str]
+    min_other_words: int = VOLLEY_MIN_OTHER_WORDS
+    min_other_chars: int = VOLLEY_MIN_OTHER_CHARS
+    break_on: list[str] = field(default_factory=lambda: list(VOLLEY_BREAK_ON))
 
 
 def segment_params(evaluation: str) -> SegmentParams:
@@ -113,7 +116,10 @@ def build_volleys(turns: list[RoleTurn], params: SegmentParams) -> list[Volley]:
 
 @step("segment.volleys", reads={"turns"}, writes={"volleys"})
 def volleys(
-    state: State, min_other_words: int, min_other_chars: int, break_on: list[str]
+    state: State,
+    min_other_words: int = VOLLEY_MIN_OTHER_WORDS,
+    min_other_chars: int = VOLLEY_MIN_OTHER_CHARS,
+    break_on: list[str] = list(VOLLEY_BREAK_ON),  # noqa: B006 (never mutated)
 ) -> State:
     state.volleys = build_volleys(
         state.turns, SegmentParams(min_other_words, min_other_chars, break_on)

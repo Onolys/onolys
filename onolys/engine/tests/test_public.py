@@ -138,17 +138,19 @@ def test_segment_and_merge_helpers_are_public():
         assert hasattr(onolys_engine, name)
 
 
-def test_segment_params_match_the_miti_pipeline():
+def test_every_pipeline_uses_the_one_default_volley_policy():
     import yaml
 
     from onolys_engine import SegmentParams, segment_params
     from onolys_engine.constants import EVALUATIONS_DIR, PIPELINE_FILE
 
-    raw = yaml.safe_load((EVALUATIONS_DIR / "miti" / PIPELINE_FILE).read_text(encoding="utf-8"))
-    knobs = next(e["with"] for e in raw["steps"] if e.get("use") == "segment.volleys")
-    assert segment_params("miti") == SegmentParams(
-        knobs["min_other_words"], knobs["min_other_chars"], knobs["break_on"]
-    )
+    assert SegmentParams() == SegmentParams(3, 6, ["question"])
+    for folder in sorted(p for p in EVALUATIONS_DIR.iterdir() if (p / PIPELINE_FILE).is_file()):
+        raw = yaml.safe_load((folder / PIPELINE_FILE).read_text(encoding="utf-8"))
+        calls = [e for e in raw["steps"] if e.get("use") == "segment.volleys"]
+        assert all("with" not in c for c in calls), f"{folder.name} repeats the volley policy"
+        if calls:
+            assert segment_params(folder.name) == SegmentParams()
 
 
 def test_build_volleys_over_hand_built_turns():

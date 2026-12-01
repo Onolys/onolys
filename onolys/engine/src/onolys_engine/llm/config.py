@@ -9,7 +9,7 @@ from .routes import Route
 class LLMConfig:
     """Model choice, limits and provider quirks live in routes, not here.
 
-    `routes` None: the registry (packaged YAML or ROUTES_FILE) resolved for `preset`
+    `routes` None: the registry (the ROUTES_FILE YAML) resolved for `preset`
     (None: DEFAULT_PRESET). An engine may pass its own routes to override the file.
     """
 

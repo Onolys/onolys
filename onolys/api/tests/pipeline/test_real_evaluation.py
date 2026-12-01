@@ -1,10 +1,12 @@
 """The real Evaluation adapter runs the MITI engine once; no live calls."""
 
+import os
 import re
 import time
 from pathlib import Path
 
 import pytest
+import yaml
 from onolys_engine import (
     Engine,
     EngineResult,
@@ -105,7 +107,7 @@ async def test_unknown_preset_is_input_error_and_no_engine_call(engine):
 
 
 async def test_default_llm_factory_builds_a_client_from_preset(engine, monkeypatch):
-    monkeypatch.setenv("GEMINI_API_KEY", "k")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "k")
     await RealEvaluation().run(ctx(), transcript(), SPEAKERS, PARAMS)
     assert hasattr(engine.calls[0][1].llm, "send")
 
@@ -198,10 +200,12 @@ async def test_injected_client_factory_receives_the_chosen_preset(engine):
 
 
 async def test_default_factory_honors_chosen_preset(engine, monkeypatch, tmp_path):
+    data = yaml.safe_load(Path(os.environ["ROUTES_FILE"]).read_text())
+    data["presets"]["selected"] = {"routes": {"mid": {"litellm_id": "example/chosen"}}}
     routes = tmp_path / "routes.yaml"
-    routes.write_text("presets:\n  selected:\n    routes:\n      mid: {litellm_id: 'example/chosen'}\n")
+    routes.write_text(yaml.safe_dump(data))
     monkeypatch.setenv("ROUTES_FILE", str(routes))
-    monkeypatch.setenv("GEMINI_API_KEY", "k")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "k")
     await RealEvaluation().run(ctx(), transcript(), SPEAKERS, {**PARAMS, "preset": "selected"})
     assert engine.calls[0][1].llm.routes["mid"].litellm_id == "example/chosen"
 

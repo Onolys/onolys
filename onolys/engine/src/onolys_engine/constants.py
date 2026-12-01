@@ -109,38 +109,11 @@ DEFAULT_MAX_CONCURRENCY = 8
 DEFAULT_MAX_RETRIES = 3
 DEFAULT_BACKOFF_S = 2
 
-_GEMINI = {
-    "litellm_id": "gemini/gemini-4-hydrogen",
-    "api_key_env": "GEMINI_API_KEY",
-    "structured_output_mode": "json_object",
-    "caching_mode": "provider_implicit",
-    "supports_temperature": False,
-    "max_output_tokens": DEFAULT_MAX_OUTPUT_TOKENS,
-    "context_tokens": DEFAULT_CONTEXT_TOKENS,
-    "timeout_s": DEFAULT_TIMEOUT_S,
-    "max_concurrency": DEFAULT_MAX_CONCURRENCY,
-    "max_retries": DEFAULT_MAX_RETRIES,
-    "backoff_s": DEFAULT_BACKOFF_S,
-    "extra_params": {"reasoning_effort": "low"},
-}
-_CLAUDE = {
-    **_GEMINI,
-    "litellm_id": "anthropic/claude-sonnet-5-5",
-    "api_key_env": "ANTHROPIC_API_KEY",
-    "caching_mode": "anthropic_ephemeral",
-    "extra_params": {},
-}
-# Default routes, used when env ROUTES_FILE is unset; a routes file overrides only what differs.
-# Every default route runs on the Gemini API; the `claude` preset flips them to Claude Sonnet.
-DEFAULT_ROUTES: dict[str, dict] = {
-    "cheap": dict(_GEMINI),
-    "mid": {**_GEMINI, "litellm_id": "gemini/gemini-4-neon"},
-    "strong": {**_GEMINI, "litellm_id": "gemini/gemini-4-neon"},
-}
-DEFAULT_PRESETS: dict[str, dict] = {
-    "default": {"routes": {}},
-    "claude": {"routes": {name: dict(_CLAUDE) for name in ("cheap", "mid", "strong")}},
-}
+# `segment.volleys` default policy; a pipeline names a value only for an intentional override.
+VOLLEY_MIN_OTHER_WORDS = 3
+VOLLEY_MIN_OTHER_CHARS = 6
+VOLLEY_BREAK_ON = ("question",)
+
 # Free text limits (code points).
 TITLE_MAX = 80  # short idea titles (prompt: 3-8 words)
 SENTENCE_MAX = 300  # one sentence: rationale, reason, why_it_matters
