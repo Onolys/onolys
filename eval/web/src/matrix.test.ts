@@ -25,9 +25,9 @@ describe('client selection planning matches the shared server fixture', () => {
 
 describe('engine and model kind compatibility', () => {
   const engines: EngineOption[] = [
-    { id: 'miti', endpoint: 'miti', engine: 'miti', label: 'MITI', prod: true, model_kind: 'chat' },
-    { id: 'oneshot-single', endpoint: 'miti', engine: 'oneshot-single', label: 'One-shot single', prod: false, model_kind: 'chat' },
-    { id: 'miti-jev', endpoint: 'miti', engine: 'miti-jev', label: 'MITI Jev', prod: false, model_kind: 'classifier' },
+    { id: 'miti', engine: 'miti', label: 'MITI', prod: true, model_kind: 'chat' },
+    { id: 'oneshot-single', engine: 'oneshot-single', label: 'One-shot single', prod: false, model_kind: 'chat' },
+    { id: 'miti-jev', engine: 'miti-jev', label: 'MITI Jev', prod: false, model_kind: 'classifier' },
   ];
   const models: ModelOption[] = [
     { id: 'claude', label: 'Claude', kind: 'chat', context_tokens: 1000, max_output_tokens: 100, tiers: [{ id: 'sonnet', efforts: ['none', 'low'], default_effort: 'low' }] },

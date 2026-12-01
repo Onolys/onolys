@@ -57,9 +57,6 @@ it('clears the previous user view and checks access again when the UID changes',
       gateChecks += 1;
       return new Response('{}', { status: gateChecks === 1 ? 200 : 403 });
     }
-    if (String(input).includes('/options')) {
-      return new Response(JSON.stringify({ endpoints: ['miti'] }));
-    }
     return new Response(JSON.stringify({
       runs: [{ run_id: 'private-run', can_manage: true, name: 'Private run', input: { upload_id: 'private-upload' },
         status: 'queued', created_at: '2026-01-01T00:00:00Z', session_count: 1, repeats: 1,
@@ -272,7 +269,6 @@ it.each([
     const data = {
       '/v1/me': {},
       '/v1/options': {
-        endpoints: ['miti'],
         engines: defaults.engines.map(id => ({ id, label: id, engine: id, prod: id === 'miti', model_kind: 'chat' })),
         models: [{ id: 'claude', label: 'Claude', kind: 'chat', context_tokens: 1000, max_output_tokens: 100, tiers: [{ id: 'sonnet', efforts: ['low'], default_effort: 'low' }] }],
         defaults: { dataset: defaults, upload: defaults },

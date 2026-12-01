@@ -7,7 +7,7 @@ from typing import Literal
 from fastapi import APIRouter, HTTPException, Request
 from onolys_api.data.blobs import BlobNotFoundError, BlobStore
 from onolys_engine import ConfigError, Engine, find_model, resolve_preset
-from onolys_eval.constants import ENDPOINTS, Endpoint
+from onolys_eval.constants import EVALUATION_IDS
 from onolys_eval.manifest import DatasetManifest, SessionManifest
 from pydantic import BaseModel, ValidationError
 
@@ -23,7 +23,6 @@ IDENTIFIER = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*\Z")
 
 class EngineOption(BaseModel):
     id: str
-    endpoint: Endpoint
     label: str
     engine: str
     model_kind: ModelKind
@@ -65,7 +64,6 @@ class ModeDefaults(BaseModel):
 
 
 class OptionsResponse(BaseModel):
-    endpoints: list[Endpoint]
     engines: list[EngineOption]
     models: list[ModelOption]
     defaults: ModeDefaults
@@ -73,7 +71,6 @@ class OptionsResponse(BaseModel):
 
 class DatasetMetadata(BaseModel):
     dataset_id: str
-    endpoint: Endpoint
     title: str
     license_note: str
     source_page: str
@@ -120,7 +117,6 @@ def _upload(request: Request, upload_id: str) -> dict:
 @router.get("/options", response_model=OptionsResponse, response_model_exclude_none=True)
 def options(
     request: Request, mode: Literal["dataset", "upload"] = "dataset", upload_id: str | None = None,
-    endpoint: Endpoint | None = None,
 ) -> OptionsResponse:
     if mode == "upload" and upload_id is not None:
         _upload(request, upload_id)
@@ -128,14 +124,14 @@ def options(
     services = request.app.state.services
     try:
         engines = []
-        for name, owner in ((n, ep) for ep, names in ENDPOINTS.items() for n in names):
+        for name in EVALUATION_IDS:
             engine = Engine.load(name)
             combo = engine.combo
             if combo is None:
                 raise ConfigError(f"Evaluation {name!r} has no model kind.")
             prod = name == config.prod_engine
             engines.append(EngineOption(
-                id=name, endpoint=owner, label=name + (" (prod)" if prod else ""), engine=name,
+                id=name, label=name + (" (prod)" if prod else ""), engine=name,
                 prod=prod, version=engine.protocol().version, model_kind=combo.model_kind,
             ))
         models = [ModelOption(
@@ -160,14 +156,9 @@ def options(
         raise HTTPException(503, "Engine options unavailable.") from None
     defaults = SelectionDefaults(engines=[config.prod_engine], selection=selection, label=label)
     return OptionsResponse(
-        endpoints=list(ENDPOINTS), engines=_in_endpoint(engines, endpoint), models=models,
+        engines=engines, models=models,
         defaults=ModeDefaults(dataset=defaults, upload=defaults),
     )
-
-
-def _in_endpoint(items, endpoint):
-    """Absent endpoint = all endpoints."""
-    return items if endpoint is None else [i for i in items if i.endpoint == endpoint]
 
 
 class DatasetInvalid(ValueError):
@@ -209,7 +200,7 @@ def read_dataset(bucket: BlobStore, dataset_id: str) -> DatasetManifest:
 
 
 @router.get("/datasets", response_model=DatasetListResponse)
-def datasets(request: Request, endpoint: Endpoint | None = None) -> DatasetListResponse:
+def datasets(request: Request) -> DatasetListResponse:
     try:
         bucket = request.app.state.services.datasets
         keys = sorted(bucket.list_keys("datasets/"))
@@ -232,7 +223,7 @@ def datasets(request: Request, endpoint: Endpoint | None = None) -> DatasetListR
             ))
         except Exception as exc:
             errors.append(DatasetError(dataset_id=dataset_id, reason=log_failure(exc, dataset_id)))
-    return DatasetListResponse(datasets=_in_endpoint(manifests, endpoint), errors=errors)
+    return DatasetListResponse(datasets=manifests, errors=errors)
 
 
 @router.get("/datasets/{dataset_id}", response_model=DatasetDetail)

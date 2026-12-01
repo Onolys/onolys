@@ -3,7 +3,7 @@
 import re
 
 from onolys_engine import MAX_CHANGE_GOAL_CHARS
-from onolys_eval.constants import ENDPOINTS, Endpoint
+from onolys_eval.constants import EVALUATION_IDS
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, model_validator
 
 from onolys_eval_backend.catalog import IDENTIFIER
@@ -58,7 +58,6 @@ class RunMetadata(BaseModel):
 
 class RunRequest(RunMetadata):
     model_config = ConfigDict(extra="forbid")
-    endpoint: Endpoint
     input: InputRef
     engines: list[str] = Field(min_length=1)
     selection: Selection = Field(default_factory=Selection)
@@ -74,7 +73,7 @@ class RunRequest(RunMetadata):
         if (
             self.repeats not in (1, 3)
             or len(set(self.engines)) != len(self.engines)
-            or not set(self.engines) <= set(ENDPOINTS[self.endpoint])
+            or not set(self.engines) <= set(EVALUATION_IDS)
         ):
             raise ValueError("Invalid run selection")
         if self.share_reference and not self.input.dataset_id:

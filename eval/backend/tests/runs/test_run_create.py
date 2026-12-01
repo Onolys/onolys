@@ -94,12 +94,6 @@ def test_same_inputs_reuse_one_session_across_runs(services):
     assert len(sessions_of(services)) == 1
 
 
-def test_launch_stores_the_requested_endpoint(services):
-    c = client(services=services)
-    row = start(c).json()["runs"][0]
-    assert services.repository.get_run(row["run_id"])["endpoint"] == "miti"
-
-
 def test_rerun_reuses_pinned_sid_and_keeps_response_shape(services):
     c = client(services=services)
     rid = start(c, name="Orig").json()["runs"][0]["run_id"]
@@ -115,7 +109,6 @@ def test_rerun_reuses_pinned_sid_and_keeps_response_shape(services):
     assert new["model_kind"] == old["model_kind"] == "chat"
     assert new["session_set_hash"] == old["session_set_hash"]
     assert new["dedupe_key"] == old["dedupe_key"]
-    assert new["endpoint"] == old["endpoint"] == "miti"
     assert new["launch_id"] == r.json()["launch_id"] != old["launch_id"]
     assert r.json()["run_id"] != rid and services.repository.get_run(rid) == old
     assert len(services.repository.list_runs()) == 2
@@ -249,7 +242,7 @@ def test_worst_case_group_doc_is_under_one_mib():
     doc = build_run_doc(
         name="n" * 200, description="d" * 4000, input={"dataset_id": "d", "session_ids": ["s"]},
         created_by="a@example.com", created_at="2026-11-25T00:00:00+00:00", launch_id="L",
-        endpoint="miti", engine="miti", combo={"model": "claude", "tier": "t", "effort": "low"},
+        engine="miti", combo={"model": "claude", "tier": "t", "effort": "low"},
         combo_key="claude/t/low", model_kind="chat", route_snapshot={"litellm_id": "x" * 40},
         repeats=3,
         eval_git_sha="a" * 40, protocol_version="1", engine_version=1, engine_git_sha="a" * 40,

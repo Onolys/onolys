@@ -24,10 +24,11 @@ const data: CompareLineTable = { rows: [
  { session_id: 'another-id', human: { aligned: 1 }, runs: scores },
  { session_id: 'all', human: { aligned: 5 }, runs: scores },
 ] };
+const labels = { 'saved/id': 'Saved session', 'another-id': 'Second session' };
 const state = { view: 'compare' as const, tab: 'lines', runs: keys, session: 'saved/id', turn: 't2' };
 
 it('collapses the four-run comparison and marks the current session', () => {
- const view = render(<LineTable data={data} state={state} labels={{ 'saved/id': 'Saved session' }} legend={legend} navigate={vi.fn()} />);
+ const view = render(<LineTable data={data} state={state} labels={labels} legend={legend} navigate={vi.fn()} />);
  const toggle = screen.getByRole('button', { name: 'Agreement by session' });
  expect(toggle.getAttribute('aria-expanded')).toBe('false');
  fireEvent.click(toggle);
@@ -36,9 +37,9 @@ it('collapses the four-run comparison and marks the current session', () => {
  const row = within(table).getByRole('row', { name: /Saved session/ });
  expect(within(row).getAllByRole('cell').map(cell => cell.textContent)).toEqual(['Saved session', '4 lines', '75% 4 lines', '0% 4 lines', '100% 1 line', 'n/a no line output']);
  expect(within(row).getByRole('link').getAttribute('aria-current')).toBe('true');
- expect(within(table).getByRole('link', { name: 'another-id' }).getAttribute('aria-current')).toBeNull();
+ expect(within(table).getByRole('link', { name: 'Second session' }).getAttribute('aria-current')).toBeNull();
  expect(within(table).getByRole('link', { name: 'All' })).toBeTruthy();
- view.rerender(<LineTable data={data} state={{ ...state, session: 'all' }} legend={legend} navigate={vi.fn()} />);
+ view.rerender(<LineTable data={data} state={{ ...state, session: 'all' }} labels={labels} legend={legend} navigate={vi.fn()} />);
  expect(within(table).getByRole('link', { name: 'All' }).getAttribute('aria-current')).toBe('true');
  fireEvent.click(toggle);
  expect(screen.queryByRole('table', { name: 'Agreement by session' })).toBeNull();
@@ -46,7 +47,7 @@ it('collapses the four-run comparison and marks the current session', () => {
 
 it('opens a session from any cell and uses a stable URL for the focusable session link', () => {
  const navigate = vi.fn();
- render(<LineTable data={data} state={state} labels={{ 'another-id': 'Second session' }} legend={legend} navigate={navigate} />);
+ render(<LineTable data={data} state={state} labels={labels} legend={legend} navigate={navigate} />);
  fireEvent.click(screen.getByRole('button', { name: 'Agreement by session' }));
  const row = screen.getByRole('row', { name: /Second session/ });
  const link = within(row).getByRole('link', { name: 'Second session' });
@@ -64,6 +65,6 @@ it('opens a session from any cell and uses a stable URL for the focusable sessio
 });
 
 it('hides the entire panel for missing human line labels', () => {
- render(<LineTable data={{ rows: [], missing: 'human' }} state={state} legend={legend} navigate={vi.fn()} />);
+ render(<LineTable data={{ rows: [], missing: 'human' }} state={state} labels={{}} legend={legend} navigate={vi.fn()} />);
  expect(screen.queryByRole('button', { name: 'Agreement by session' })).toBeNull();
 });

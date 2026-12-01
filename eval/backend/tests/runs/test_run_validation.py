@@ -1,7 +1,7 @@
 """Run creation rejects bad input before any write."""
 
 import pytest
-from helpers.app import client
+from helpers.app import AUTH, client
 from helpers.runs import SEL1, SEL2, SELECTION_JEV, queued, saved_upload, start
 
 
@@ -15,7 +15,7 @@ from helpers.runs import SEL1, SEL2, SELECTION_JEV, queued, saved_upload, start
         {"input": {"dataset_id": "synthetic", "session_ids": ["missing"]}},
         {"coded_span": {"start_turn": 0, "end_turn": 1}},
         {"engines": ["miti", "miti"]},
-        {"endpoint": "nope"},
+        {"endpoint": "miti"},
     ],
 )
 def test_bad_selection_never_writes(services, overrides):
@@ -87,3 +87,22 @@ def test_model_kind_mismatch_rejects_whole_launch_before_writes(
     assert services.repository.list_runs() == {} and queued(services) == []
     assert list(services.repository.sessions.stream()) == []
     assert (services.blobs.list_keys(""), services.datasets.list_keys("")) == before
+
+
+def test_launch_and_history_use_miti_evaluations_without_an_endpoint(services):
+    c = client(services=services)
+    response = c.post(
+        "/v1/runs",
+        headers=AUTH,
+        json={
+            "input": {"dataset_id": "synthetic", "session_ids": ["one"]},
+            "engines": ["miti"],
+            "selection": SEL1,
+        },
+    )
+    assert response.status_code == 200, response.text
+    run_id = response.json()["runs"][0]["run_id"]
+    history = c.get("/v1/runs", headers=AUTH)
+    assert history.status_code == 200
+    assert set(row["run_id"] for row in history.json()["runs"]) == {run_id}
+    assert history.json()["runs"][0]["engine"] == "miti"

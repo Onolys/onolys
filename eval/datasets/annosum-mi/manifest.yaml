@@ -1,5 +1,4 @@
 dataset_id: annosum-mi
-endpoint: miti
 title: 'AnnoSUM-MI: AnnoMI sessions with expert MITI-style ratings (131 transcripts)'
 license_note: No licence file in repo; internal evaluation only; licence request sent to authors
 source_page: https://github.com/vsrana-ai/AnnoSUM-MI

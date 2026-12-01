@@ -15,7 +15,7 @@ export interface CompareUrlState {
 }
 
 const drilldown = ['combo', 'code', 'metric', 'session', 'globals', 'turn', 'only'] as const;
-const keys = ['run', 'runs', 'view', 'tab', 'combos', ...drilldown] as const;
+const keys = ['run', 'runs', 'view', 'tab', ...drilldown] as const;
 const uniqueRuns = (runs: string[]) => [...new Set(runs.filter(Boolean))];
 
 export function parseCompareUrl(search: string | URLSearchParams): CompareUrlState {

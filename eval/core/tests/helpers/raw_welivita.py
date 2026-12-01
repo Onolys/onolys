@@ -47,7 +47,7 @@ def csv_text(rows):
 
 def generated_manifest(**changes):
     data = {"dataset_id": "welivita-mi", "title": "t", "license_note": "l", "source_page": "https://example.org",
-            "miti_version": None, "endpoint": "miti", "source_media": ["transcript"], "source_format": "welivita_csv",
+            "miti_version": None, "source_media": ["transcript"], "source_format": "welivita_csv",
             "source_files": ["https://example.org/MI%20Dataset.csv"], "sessions": []}
     return DatasetManifest.model_validate({**data, "sessions_from_source": True, **changes})
 

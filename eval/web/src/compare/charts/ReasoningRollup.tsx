@@ -11,7 +11,7 @@ type Cache=Map<string,PanelCache>;
 export type HumanCount={value:number|null;n:number;na:{reason:string}|null};
 const unavailable=(na:HumanCount['na'])=>`n/a${na?` - ${na.reason}`:''}`;
 type Api=CompareTabProps<unknown>['api'];
-function ReasoningPanel({code,combo,letter,count,api,runs,cache,labels}:{labels?:SessionLabels;cache:Cache;code:string;combo?:string;letter:string;count:number|undefined;api:Api;runs:string[]}) {
+function ReasoningPanel({code,combo,letter,count,api,runs,cache,labels}:{labels:SessionLabels;cache:Cache;code:string;combo?:string;letter:string;count:number|undefined;api:Api;runs:string[]}) {
  const cacheKey=`${code}|${combo??'human'}`;
  const known=cache.get(cacheKey);
  const [snippets,setSnippets]=useState<Snippet[]>(known?.snippets??[]);
@@ -48,7 +48,7 @@ function ReasoningPanel({code,combo,letter,count,api,runs,cache,labels}:{labels?
 }
 
 /** Reasoning roll-up: collapsed accordion per code (Human count + combo snippets). Panels mount, and fetch, only when a code is expanded. */
-export function ReasoningRollup({codes,human,rationaleCounts,combos,letter,api,runs,labels}:{labels?:SessionLabels;codes:string[];human:Record<string,HumanCount>;rationaleCounts:Record<string,Record<string,number>>;combos:string[];letter:(key:string)=>string;api:Api;runs:string[]}) {
+export function ReasoningRollup({codes,human,rationaleCounts,combos,letter,api,runs,labels}:{labels:SessionLabels;codes:string[];human:Record<string,HumanCount>;rationaleCounts:Record<string,Record<string,number>>;combos:string[];letter:(key:string)=>string;api:Api;runs:string[]}) {
  // Loaded pages survive collapsing a code; the cache lives in state and is reset when the selected combos change.
  const selectedKey=runs.join(',');
  const [store,setStore]=useState<{key:string;cache:Cache}>(()=>({key:selectedKey,cache:new Map()}));

@@ -5,7 +5,9 @@ import { History, RunView } from './Runs';
 import { PartialBadge } from './RunStatus';
 import { createEvalApi, type RunDetail } from './api';
 afterEach(cleanup);
-const saved = (patch: Partial<RunDetail> = {}): RunDetail => ({ can_manage: true, run_id: 'r1', name: 'Morning', status: 'partial', created_at: '2026-11-23T10:00:00Z', input: { dataset_id: 'saved', session_ids: ['s1'] }, endpoint: 'miti', launch_id: 'launch', engine: 'miti', combo: { model: 'claude', tier: 'sonnet', effort: 'low' }, combo_key: 'claude/sonnet/low', session_count: 1, session_set_hash: 'hash', repeats: 1, total_units: 9, completed_units: 8, done_units: 3, failed_units: 2, cancelled_units: 3, usage: { input_tokens: 0, output_tokens: 0 }, cost_usd_est: null, unpriced_units: 0, engine_version: 5, engine_git_sha: 'test-sha', eval_git_sha: 'eval-sha', units: [], ...patch });
+const combo = { model: 'claude', tier: 'sonnet', effort: 'low' };
+const unitMetadata = { combo, combo_key: 'claude/sonnet/low', repeat: 0, error: null };
+const saved = (patch: Partial<RunDetail> = {}): RunDetail => ({ can_manage: true, run_id: 'r1', name: 'Morning', status: 'partial', created_at: '2026-11-23T10:00:00Z', input: { dataset_id: 'saved', session_ids: ['s1'] }, launch_id: 'launch', engine: 'miti', combo, combo_key: 'claude/sonnet/low', session_count: 1, session_set_hash: 'hash', repeats: 1, total_units: 9, completed_units: 8, done_units: 3, failed_units: 2, cancelled_units: 3, usage: { input_tokens: 0, output_tokens: 0 }, cost_usd_est: null, unpriced_units: 0, engine_version: 5, engine_git_sha: 'test-sha', eval_git_sha: 'eval-sha', units: [], ...patch });
 it.each(['detail', 'history'])('%s shows each partial/cancelled variant with API done counters', async page => {
  for (const [patch, expected] of [
   [{ cancelled_at: '2026-11-23T12:34:00Z' }, `Partial — cancelled at ${new Date('2026-11-23T12:34:00Z').toLocaleString()}, 3 of 9 runs done`],
@@ -31,9 +33,9 @@ it('short partial badge is a compact pill with the detail outside it', () => {
 });
 it('shows running units with their stage, queued units without one, and live run progress', async () => {
  const run = saved({ status: 'running', total_units: 3, done_units: 1, running_units: 1, queued_units: 1, units: [
-  { unit_id: 'u1', session_id: 's1', engine: 'miti', status: 'done' },
-  { unit_id: 'u2', session_id: 's1', engine: 'miti', status: 'running', stage: 'coding' },
-  { unit_id: 'u3', session_id: 's2', engine: 'miti', status: 'queued' }] });
+  { ...unitMetadata, unit_id: 'u1', session_id: 's1', engine: 'miti', status: 'done' },
+  { ...unitMetadata, unit_id: 'u2', session_id: 's1', engine: 'miti', status: 'running', stage: 'coding' },
+  { ...unitMetadata, unit_id: 'u3', session_id: 's2', engine: 'miti', status: 'queued' }] });
  const api = { ...createEvalApi('', vi.fn()), run: vi.fn().mockResolvedValue(run), runs: vi.fn().mockResolvedValue({ runs: [run] }) };
  const detail = render(<RunView api={api} runId="r1" />); await act(async () => {});
  expect(screen.getByRole('status', { name: 'Run status' }).textContent).toBe('Running1 of 3 done1 running1 queued2 failed3 cancelled');

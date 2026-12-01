@@ -9,7 +9,7 @@ import './run.css';
 import { StatusChip, NOTE } from '@ds';
 
 /** Danger-chip badge for a failed unit; opens the error popup (catalog explanation, fix hint, copyable ids, per-unit Logs link). */
-export function UnitErrorBadge({ unit, code }: { unit: RunUnit; code?: string }) {
+export function UnitErrorBadge({ unit, code }: { unit: RunUnit; code: string }) {
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const info = describeError(code);

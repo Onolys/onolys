@@ -20,14 +20,6 @@
       "collectionGroup": "eval_runs",
       "queryScope": "COLLECTION",
       "fields": [
-        { "fieldPath": "endpoint", "order": "ASCENDING" },
-        { "fieldPath": "created_at", "order": "DESCENDING" }
-      ]
-    },
-    {
-      "collectionGroup": "eval_runs",
-      "queryScope": "COLLECTION",
-      "fields": [
         {"fieldPath": "owner_uid", "order": "ASCENDING"},
         {"fieldPath": "created_at", "order": "DESCENDING"}
       ]
@@ -36,25 +28,7 @@
       "collectionGroup": "eval_runs",
       "queryScope": "COLLECTION",
       "fields": [
-        {"fieldPath": "owner_uid", "order": "ASCENDING"},
-        {"fieldPath": "endpoint", "order": "ASCENDING"},
-        {"fieldPath": "created_at", "order": "DESCENDING"}
-      ]
-    },
-    {
-      "collectionGroup": "eval_runs",
-      "queryScope": "COLLECTION",
-      "fields": [
         {"fieldPath": "share_reference", "order": "ASCENDING"},
-        {"fieldPath": "created_at", "order": "DESCENDING"}
-      ]
-    },
-    {
-      "collectionGroup": "eval_runs",
-      "queryScope": "COLLECTION",
-      "fields": [
-        {"fieldPath": "share_reference", "order": "ASCENDING"},
-        {"fieldPath": "endpoint", "order": "ASCENDING"},
         {"fieldPath": "created_at", "order": "DESCENDING"}
       ]
     }

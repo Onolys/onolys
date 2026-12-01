@@ -10,7 +10,8 @@ the coded and uncoded PDFs for PDF sources and includes reference audio if the
 session manifest provides an `audio_url`. Uploads and `run --source bucket`
 require `GCP_PROJECT` and `DATASETS_BUCKET`.
 
-The manifest's `source_format` selects the converter.
+Eval uses MITI evaluations for every dataset. The manifest's `source_format`
+selects the converter.
 
 | Format | Dataset | Converter |
 |---|---|---|

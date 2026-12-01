@@ -192,7 +192,7 @@ def _models(services, combos):
 def _create_runs(services, scenario, prefix, engine_version):
     combos = scenario["combos"]
     body = RunRequest(
-        endpoint="miti", name=scenario["name"], language=scenario["language"], repeats=scenario["repeats"],
+        name=scenario["name"], language=scenario["language"], repeats=scenario["repeats"],
         input={"dataset_id": scenario["dataset_id"],
                "session_ids": [s["dataset_session_id"] for s in scenario["sessions"]]},
         engines=scenario["engines"], allow_duplicates=True,

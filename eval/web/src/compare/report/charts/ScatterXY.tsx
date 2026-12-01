@@ -67,7 +67,7 @@ function ErrorVsLength({ rows, combos, options }: ChartProps<Options>) {
       {series.map(s => <g key={s.key} data-length-series={s.key} color={comboColor(comboIndex(combos, s.key))}>
         {s.points.length > 1 && <polyline points={s.points.map(p => `${x(at(p))},${y(p.value!)}`).join(' ')} fill="none" stroke="currentColor" strokeOpacity={0.4} strokeWidth={2} />}
         {s.points.map(p => <g key={p.session} data-length-point={`${p.session}-${p.combo}`} data-x={at(p)} data-shape={comboShape(comboIndex(combos, s.key))} transform={`translate(${x(at(p)) - 8} ${y(p.value!) - 8}) scale(1.33)`}>
-          <title>{`${labels?.[p.session!] ?? p.session}, ${nm(p.combo)}: ${at(p)} ${axis}, Count error ${p.value}, n=${p.n}, ${p.repeats} repeats`}</title>
+          <title>{`${labels[p.session!]}, ${nm(p.combo)}: ${at(p)} ${axis}, Count error ${p.value}, n=${p.n}, ${p.repeats} repeats`}</title>
           <path d={SHAPES[comboShape(comboIndex(combos, s.key))]} fill="currentColor" fillOpacity={0.85} /></g>)}
       </g>)}
     </svg> : <p className="chart-empty">No session length results available</p>}

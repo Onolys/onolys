@@ -1,7 +1,6 @@
 # Verified 2026-11-24 against https://github.com/Advanced-Reality-Lab/MI-TAGS (README, sample CSVs).
 # Only transcripts + labels derived from the two public sample CSVs are stored (private cache/bucket).
 dataset_id: mi-tags-sample
-endpoint: miti
 title: MI-TAGS public sample (2 sessions) — MITI 4.2
 license_note: Public GitHub sample (repo declares no license; full set is gated by an access form). Internal evaluation use only; owner to confirm terms before any redistribution.
 source_page: https://github.com/Advanced-Reality-Lab/MI-TAGS
