@@ -53,8 +53,10 @@ async def test_values_match_constants(ctx):
     assert set(body) == {
         "max_bytes", "max_duration_s", "interview_max_duration_s", "short_warning_s",
         "extensions", "mime_types", "transcript_max_bytes", "transcript_min_words",
-        "session_title_max_chars",
+        "session_title_max_chars", "coded_max_duration_s", "coded_max_words",
     }  # fmt: skip
+    assert body["coded_max_duration_s"] == constants.CODED_MAX_DURATION_S
+    assert body["coded_max_words"] == constants.CODED_MAX_WORDS
     assert body["transcript_max_bytes"] == constants.MAX_TRANSCRIPT_BYTES
     assert body["transcript_min_words"] == constants.TRANSCRIPT_MIN_WORDS
     assert body["session_title_max_chars"] == constants.SESSION_TITLE_MAX_CHARS
