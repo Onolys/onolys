@@ -49,7 +49,10 @@ test.describe("mobile (iPhone 13 viewport)", () => {
     await expect(page.getByRole("heading", { name: "New session", exact: true })).toBeVisible();
     await shot(page, "m-new-session");
     expect(await hasHScroll(page), "new session").toBe(false);
-    const sid = await uploadSession(page);
+    const sid = await uploadSession(page, {
+      // The fixture STT ends at 4:06.
+      codedSpan: { start: "00:00", end: "04:06", body: { start_ms: 0, end_ms: 246_000 } },
+    });
     await expect(page.getByRole("button", { name: "This is the clinician" }).first()).toBeVisible({ timeout: 30_000 });
     await shot(page, "m-session-speakers");
     expect(await hasHScroll(page), "session/speaker gate").toBe(false);
@@ -57,6 +60,7 @@ test.describe("mobile (iPhone 13 viewport)", () => {
     // The real local Engine can complete between frames. Coding copy is covered by
     // SessionPage's run-sub-label test and the visual processing browser proof.
     await expectReport(page, sid);
+    await expect(page.getByText("0:00 to 4:06", { exact: true })).toBeVisible();
     await expectReportTableLayout(page, true);
     await expect(page.getByRole("heading", { name: "At a glance" })).toBeVisible();
     await expect(page.getByText(/Difference|Where Onolys disagrees/)).toHaveCount(0);

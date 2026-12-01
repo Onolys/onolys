@@ -23,14 +23,14 @@ export function CodedSpanFields({ start, end, onStart, onEnd, disabled, issue, m
       <div className="grid grid-cols-2 gap-4">
         <Field label="Span start (mm:ss)">
           {(id) => (
-            <Input id={id} type="text" inputMode="numeric" placeholder="00:00" value={start}
+            <Input id={id} type="text" inputMode="text" placeholder="00:00" value={start}
               aria-invalid={issue ? true : undefined} aria-describedby={issue ? "coded-span-issue" : undefined}
               onChange={(e) => onStart(e.target.value)} />
           )}
         </Field>
         <Field label="Span end (mm:ss)">
           {(id) => (
-            <Input id={id} type="text" inputMode="numeric" placeholder="10:00" value={end}
+            <Input id={id} type="text" inputMode="text" placeholder="10:00" value={end}
               aria-invalid={issue ? true : undefined} aria-describedby={issue ? "coded-span-issue" : undefined}
               onChange={(e) => onEnd(e.target.value)} />
           )}

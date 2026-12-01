@@ -139,17 +139,31 @@ async function requireOkResponse(response, route) {
   throw new Error(`${route} returned ${response.status()}: ${body.slice(0, 300)}`);
 }
 
-async function uploadSession(page, { title = "Visit 3", dbl = false } = {}) {
+async function uploadSession(page, { title = "Visit 3", dbl = false, codedSpan } = {}) {
   await openUpload(page);
   await page.getByLabel(/Title/i).fill(title);
   await page.getByLabel("Change goal", { exact: true }).fill("Walk more in the evenings");
   await page.locator("input[type=file]").setInputFiles(FIX("ten-min.mp3"));
+  if (codedSpan) {
+    const spanStart = page.getByLabel("Span start (mm:ss)");
+    const spanEnd = page.getByLabel("Span end (mm:ss)");
+    await expect(spanStart).toHaveAttribute("inputmode", "text");
+    await expect(spanEnd).toHaveAttribute("inputmode", "text");
+    await spanStart.fill(codedSpan.start);
+    await spanEnd.fill(codedSpan.start);
+    await expect(page.getByRole("alert")).toHaveText("The end must be after the start.");
+    await expect(page.getByRole("button", { name: "Start", exact: true })).toBeDisabled();
+    await spanEnd.fill(codedSpan.end);
+  }
   const start = page.getByRole("button", { name: "Start", exact: true });
   await expect(start).toBeEnabled();
   // Register both waits before clicking. Check each response as it arrives so a failed create is
   // reported immediately even when no audio request follows.
   const created = page.waitForResponse((r) => r.request().method() === "POST" && r.url() === `${API}/sessions`, { timeout: 30_000 })
-    .then((response) => requireOkResponse(response, "POST /v1/sessions"));
+    .then(async (response) => {
+      await requireOkResponse(response, "POST /v1/sessions");
+      if (codedSpan) expect(response.request().postDataJSON().coded_span).toEqual(codedSpan.body);
+    });
   const audio = page.waitForResponse((r) => r.request().method() === "POST" && /\/v1\/sessions\/[^/]+\/audio$/.test(r.url()), { timeout: 30_000 })
     .then((response) => requireOkResponse(response, "POST /v1/sessions/{id}/audio"));
   await Promise.all([created, audio, dbl ? start.dblclick() : start.click()]);

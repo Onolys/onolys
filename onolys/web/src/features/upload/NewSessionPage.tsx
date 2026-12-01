@@ -245,7 +245,7 @@ export function NewSessionPage() {
             setSpanEnd(v);
             if (invalidSpan) submit.reset();
           }}
-          disabled={savedId !== null}
+          disabled={submit.isPending || savedId !== null}
           issue={spanStart.trim() || spanEnd.trim() ? spanMessage : undefined}
           maxMinutes={limits ? formatMinutes(limits.coded_max_duration_s) : undefined}
         />
