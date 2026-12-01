@@ -33,7 +33,11 @@ def test_run_summary_exposes_the_single_engine_combo_and_identity_fields(service
     for old in ("engines", "combos", "selection", "engine_versions", "resolved_combos",
                 "base_preset", "combo_keys", "combo_labels"):
         assert old not in summary
-    assert detail(c, rid)["combo_key"] == saved["combo_key"]
+    projected = detail(c, rid)
+    assert projected["combo_key"] == saved["combo_key"]
+    assert projected["input"] == summary["input"] == saved["input"]
+    assert projected["running_units"] == 0 and projected["queued_units"] > 0
+    assert "route_snapshot" not in projected and "route_snapshot" not in summary
 
 
 def test_unit_shape_ids_and_never_inline_output(services):

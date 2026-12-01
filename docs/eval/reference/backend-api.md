@@ -22,7 +22,7 @@ TypeScript endpoint types and shared run states, limits, and error guidance to
 [eval web's generated files](../../../eval/web/src/generated/). The browser calls
 the API with `openapi-fetch` and validates Compare responses before rendering.
 CI checks that changes to the backend or web leave both generated files current.
-The [shared matrix cases](../../../eval/fixtures/) cover the client preview and
+The [shared matrix cases](../../../eval/fixtures/selection_cases.json) cover the client preview and
 backend run-size rules.
 
 ## Authentication

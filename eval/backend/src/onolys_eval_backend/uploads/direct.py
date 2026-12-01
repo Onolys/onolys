@@ -19,11 +19,13 @@ from starlette.datastructures import UploadFile
 from onolys_eval_backend.constants import (
     MAX_GOLD_BYTES,
     MAX_TRANSCRIPT_BYTES,
+    MAX_UPLOAD_LANGUAGE_CHARS,
     UPLOADS_PREFIX,
 )
 from onolys_eval_backend.storage import write_json
 from onolys_eval_backend.uploads.common import UploadResponse, bundle, error, response, utc_now
 from onolys_eval_backend.uploads.validation import (
+    UPLOAD_SPAN,
     bounded_form,
     transcript_metadata,
     validate_gold,
@@ -31,6 +33,13 @@ from onolys_eval_backend.uploads.validation import (
 )
 
 router = APIRouter()
+_FORM_FIELDS = {
+    "file": {"type": "string", "format": "binary"},
+    "gold": {"type": "string", "format": "binary"},
+    "change_goal": {"type": "string", "maxLength": MAX_CHANGE_GOAL_CHARS},
+    "language": {"type": "string", "minLength": 1, "maxLength": MAX_UPLOAD_LANGUAGE_CHARS},
+    "coded_span": {"type": "string", "description": "JSON encoded coded span."},
+}
 
 
 @router.post(
@@ -40,13 +49,7 @@ router = APIRouter()
         "schema": {
             "type": "object",
             "required": ["file"],
-            "properties": {
-                "file": {"type": "string", "format": "binary"},
-                "gold": {"type": "string", "format": "binary"},
-                "change_goal": {"type": "string", "maxLength": MAX_CHANGE_GOAL_CHARS},
-                "language": {"type": "string", "minLength": 1, "maxLength": 64},
-                "coded_span": {"type": "string", "description": "JSON encoded coded span."},
-            },
+            "properties": _FORM_FIELDS,
             "additionalProperties": False,
         }
     }}}},
@@ -54,13 +57,7 @@ router = APIRouter()
 async def upload(request: Request):
     form = await bounded_form(request)
     try:
-        if len(form) != len(form.multi_items()) or set(form) - {
-            "file",
-            "gold",
-            "change_goal",
-            "language",
-            "coded_span",
-        }:
+        if len(form) != len(form.multi_items()) or set(form) - _FORM_FIELDS.keys():
             error(422, "upload_invalid", "Invalid upload fields.")
         file, gold_file = form.get("file"), form.get("gold")
         if not isinstance(file, UploadFile) or (
@@ -82,17 +79,14 @@ async def upload(request: Request):
             not isinstance(change_goal, str)
             or not isinstance(language, str)
             or len(change_goal) > MAX_CHANGE_GOAL_CHARS
-            or not 1 <= len(language) <= 64
+            or not 1 <= len(language) <= MAX_UPLOAD_LANGUAGE_CHARS
         ):
             error(422, "upload_invalid", "Invalid change goal or language.")
         span_value = form.get("coded_span")
         span = json.loads(span_value) if span_value else None
         # Validate shape now, and bounds against the real transcript before it is ready.
         if span is not None:
-            from onolys_eval.contracts import CodedSpan
-            from pydantic import TypeAdapter
-
-            validated_span = TypeAdapter(CodedSpan).validate_python(span)
+            validated_span = UPLOAD_SPAN.validate_python(span)
             span = validated_span.model_dump() if validated_span is not None else None
         transcript = (
             parse_transcript_txt(raw)

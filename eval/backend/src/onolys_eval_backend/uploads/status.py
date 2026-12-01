@@ -26,6 +26,7 @@ from onolys_eval_backend.uploads.stt_state import TRANSCRIBE_TIMEOUT, stt_job, t
 from onolys_eval_backend.uploads.validation import transcript_metadata
 
 router = APIRouter()
+_SPEAKER_FIELD = "clinician_speaker"
 
 
 @router.get("/v1/uploads/{upload_id}", response_model=UploadResponse)
@@ -45,8 +46,8 @@ async def get_upload(upload_id: str, request: Request):
     "/v1/uploads/{upload_id}/speakers",
     response_model=UploadResponse,
     openapi_extra={"requestBody": {"required": True, "content": {"application/json": {
-        "schema": {"type": "object", "required": ["clinician_speaker"],
-                   "properties": {"clinician_speaker": {"type": "string"}}},
+        "schema": {"type": "object", "required": [_SPEAKER_FIELD],
+                   "properties": {_SPEAKER_FIELD: {"type": "string"}}},
     }}}},
 )
 async def pick_speaker(upload_id: str, request: Request):
@@ -57,7 +58,7 @@ async def pick_speaker(upload_id: str, request: Request):
         body = await request.json()
     except ValueError:
         error(422, "speaker_invalid", "Choose an observed speaker.")
-    speaker = body.get("clinician_speaker") if isinstance(body, dict) else None
+    speaker = body.get(_SPEAKER_FIELD) if isinstance(body, dict) else None
     if not isinstance(speaker, str) or speaker not in {row["speaker"] for row in saved["speakers"]}:
         error(422, "speaker_invalid", "Choose an observed speaker.")
     services = bundle(request)

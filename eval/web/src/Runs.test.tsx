@@ -176,7 +176,7 @@ it('shows the cancelling note and hides Cancel when the run summary says cancel_
 });
 it('history loads more using the server cursor, retains rows on failure and retries that page', async () => {
   const runs = vi.fn().mockResolvedValueOnce({ runs: [summary()], next_cursor: 'page2' }).mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ runs: [{ ...summary(), run_id: 'r2' }], next_cursor: null });
-  render(<History api={{ ...createEvalApi('', vi.fn()), runs }} onOpen={vi.fn()} />);
+  renderHistory({ runs });
   await screen.findByRole('link', { name: 'saved' });
   fireEvent.click(screen.getByRole('button', { name: 'Load more' })); await screen.findByText('offline');
   expect(screen.getAllByRole('link', { name: 'saved' })[0]).toBeTruthy();
@@ -212,7 +212,7 @@ it('history formats the run date for the locale instead of showing raw ISO', asy
 it('shows the engine version and short SHA with the full SHA in the tooltip', async () => {
  const sha = 'abcdef0123456789abcdef0123456789abcdef01';
  const runs = vi.fn().mockResolvedValue({ runs: [{ ...summary(), engine_git_sha: sha }] });
- render(<History api={{ ...createEvalApi('', vi.fn()), runs }} onOpen={vi.fn()} />);
+ renderHistory({ runs });
  const version = await screen.findByText('engine-v5');
  const cell = version.closest('td');
  expect(cell?.textContent).toContain('abcdef0');
@@ -275,12 +275,15 @@ it('a keyboard sort loads all history pages and orders cost numerically', async 
  fireEvent.keyDown(cost, { key: ' ' });
  expect(ordered()).toEqual(['?run=r1', '?run=r2']);
 });
+function renderHistory(api: Partial<EvalApi>) {
+ return render(<History api={{ ...createEvalApi('', vi.fn()), ...api }} onOpen={vi.fn()} />);
+}
 it('automatically drains every history page for a filter and aborts the active page on unmount', async () => {
  let pageSignal: AbortSignal | undefined;
  const runs = vi.fn().mockResolvedValueOnce({ runs: [summary()], next_cursor: 'p2' })
    .mockResolvedValueOnce({ runs: [{ ...summary(), run_id: 'r2' }], next_cursor: 'p3' })
    .mockImplementationOnce((signal: AbortSignal) => { pageSignal = signal; return new Promise(() => {}); });
- const view = render(<History api={{ ...createEvalApi('', vi.fn()), runs }} onOpen={vi.fn()} />);
+ const view = renderHistory({ runs });
  await screen.findByRole('link', { name: 'saved' });
  fireEvent.change(screen.getByLabelText('Filter Status'), { target: { value: 'DONE' } });
  await screen.findByText('Loading full history for search, filters and sorting…');
@@ -292,7 +295,7 @@ it('full-history search keeps partial rows on a failed page and retries the same
  const runs = vi.fn().mockResolvedValueOnce({ runs: [summary()], next_cursor: 'p2' })
    .mockRejectedValueOnce(new Error('Page unavailable'))
    .mockResolvedValueOnce({ runs: [{ ...summary(), run_id: 'r2' }], next_cursor: null });
- render(<History api={{ ...createEvalApi('', vi.fn()), runs }} onOpen={vi.fn()} />);
+ renderHistory({ runs });
  await screen.findByRole('link', { name: 'saved' });
  fireEvent.change(screen.getByLabelText('Search history'), { target: { value: 'saved' } });
  expect((await screen.findByRole('alert')).textContent).toContain('Results are incomplete');
@@ -353,23 +356,23 @@ const openActions = async (name = 'saved') => {
 };
 it.each([false, undefined])('omits write actions without a true management capability (%s)', async can_manage => {
  const sources = ['running', 'done'].map(status => ({ ...summary(), status, can_manage }));
- const api = { ...createEvalApi('', vi.fn()), runs: vi.fn().mockResolvedValue({ runs: [sources[0]] }) };
- const view = render(<History api={api} onOpen={vi.fn()} />);
+ const runs = vi.fn().mockResolvedValue({ runs: [sources[0]] });
+ const view = renderHistory({ runs });
  await openActions();
  await screen.findByRole('menuitem', { name: 'Details' });
  expect(screen.queryByRole('menuitem', { name: 'Re-run' })).toBeNull();
  expect(screen.queryByRole('menuitem', { name: 'Cancel run' })).toBeNull();
  view.unmount();
- api.runs.mockResolvedValue({ runs: [sources[1]] });
- render(<History api={api} onOpen={vi.fn()} />);
+ runs.mockResolvedValue({ runs: [sources[1]] });
+ renderHistory({ runs });
  await openActions();
  await screen.findByRole('menuitem', { name: 'Details' });
  expect(screen.queryByRole('menuitem', { name: 'Delete' })).toBeNull();
 });
 it('shows Delete only for terminal runs', async () => {
  for (const [status, enabled] of [['done', true], ['partial', true], ['failed', true], ['cancelled', true], ['queued', false], ['running', false], ['deleting', false]] as const) {
-  const api = { ...createEvalApi('', vi.fn()), runs: vi.fn().mockResolvedValue({ runs: [{ ...summary(), status }] }) };
-  const view = render(<History api={api} onOpen={vi.fn()} />);
+  const runs = vi.fn().mockResolvedValue({ runs: [{ ...summary(), status }] });
+  const view = renderHistory({ runs });
   await openActions();
   await screen.findByRole('menuitem', { name: 'Details' });
   expect(Boolean(screen.queryByRole('menuitem', { name: 'Delete' }))).toBe(enabled);
@@ -378,8 +381,7 @@ it('shows Delete only for terminal runs', async () => {
 });
 it('Delete confirm states counts and what stays, posts the run id, then shows deleting', async () => {
  const deleteRun = vi.fn().mockResolvedValue({ run_id: 'r1', status: 'deleting' });
- const api = { ...createEvalApi('', vi.fn()), runs: vi.fn().mockResolvedValue({ runs: [summary()] }), deleteRun };
- render(<History api={api} onOpen={vi.fn()} />);
+ renderHistory({ runs: vi.fn().mockResolvedValue({ runs: [summary()] }), deleteRun });
  await openActions();
  fireEvent.click(await screen.findByRole('menuitem', { name: 'Delete' }));
  const dialog = await screen.findByRole('alertdialog', { name: /Delete run/ });
@@ -395,8 +397,7 @@ it('Delete confirm states counts and what stays, posts the run id, then shows de
 });
 it('Delete shows a run_active refusal and keeps the row', async () => {
  const deleteRun = vi.fn().mockRejectedValue(new ApiError('Run is still active.', 409));
- const api = { ...createEvalApi('', vi.fn()), runs: vi.fn().mockResolvedValue({ runs: [summary()] }), deleteRun };
- render(<History api={api} onOpen={vi.fn()} />);
+ renderHistory({ runs: vi.fn().mockResolvedValue({ runs: [summary()] }), deleteRun });
  await openActions();
  fireEvent.click(await screen.findByRole('menuitem', { name: 'Delete' }));
  fireEvent.click(within(await screen.findByRole('alertdialog', { name: /Delete run/ })).getByRole('button', { name: 'Delete' }));

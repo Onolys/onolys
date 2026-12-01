@@ -14,6 +14,7 @@ from pydantic import ValidationError
 
 from onolys_eval_backend.constants import (
     MAX_GOLD_BYTES,
+    MAX_UPLOAD_LANGUAGE_CHARS,
     SIGNED_URL_TTL_S,
     UPLOADS_PREFIX,
 )
@@ -28,9 +29,21 @@ from onolys_eval_backend.uploads.common import (
     utc_now,
 )
 from onolys_eval_backend.uploads.stt_state import ensure_audio_dispatch
-from onolys_eval_backend.uploads.validation import validate_gold
+from onolys_eval_backend.uploads.validation import UPLOAD_SPAN, validate_gold
 
 router = APIRouter()
+# FastAPI also registers the span components through the typed run request.
+_span_schema = UPLOAD_SPAN.json_schema(ref_template="#/components/schemas/{model}")
+_span_schema.pop("$defs", None)
+_AUDIO_FIELDS = {
+    "filename": {"type": "string"},
+    "content_type": {"type": "string"},
+    "size": {"type": "integer", "minimum": 1, "maximum": MAX_UPLOAD_BYTES},
+    "change_goal": {"type": "string", "maxLength": MAX_CHANGE_GOAL_CHARS},
+    "language": {"type": "string", "minLength": 1, "maxLength": MAX_UPLOAD_LANGUAGE_CHARS},
+    "coded_span": _span_schema,
+    "gold": {"description": "Gold label JSON. The service validates its contents."},
+}
 
 
 @router.post(
@@ -40,19 +53,7 @@ router = APIRouter()
         "schema": {
             "type": "object",
             "required": ["filename", "size"],
-            "properties": {
-                "filename": {"type": "string"},
-                "content_type": {"type": "string"},
-                "size": {"type": "integer", "minimum": 1, "maximum": MAX_UPLOAD_BYTES},
-                "change_goal": {"type": "string", "maxLength": MAX_CHANGE_GOAL_CHARS},
-                "language": {"type": "string", "minLength": 1, "maxLength": 64},
-                "coded_span": {"anyOf": [
-                    {"$ref": "#/components/schemas/TimeSpan"},
-                    {"$ref": "#/components/schemas/TurnSpan"},
-                    {"type": "null"},
-                ]},
-                "gold": {"description": "Gold label JSON. The service validates its contents."},
-            },
+            "properties": _AUDIO_FIELDS,
             "additionalProperties": False,
         },
     }}}},
@@ -67,9 +68,7 @@ async def start_audio_upload(request: Request):
         body = await request.json()
     except ValueError:
         error(422, "upload_invalid", "A JSON body is required.")
-    if not isinstance(body, dict) or set(body) - {
-        "filename", "content_type", "size", "change_goal", "language", "coded_span", "gold",
-    }:
+    if not isinstance(body, dict) or set(body) - _AUDIO_FIELDS.keys():
         error(422, "upload_invalid", "Invalid upload fields.")
     ext = Path(str(body.get("filename") or "")).suffix.lower()
     media = str(body.get("content_type") or "").split(";", 1)[0].strip().lower()
@@ -86,16 +85,13 @@ async def start_audio_upload(request: Request):
         not isinstance(change_goal, str)
         or not isinstance(language, str)
         or len(change_goal) > MAX_CHANGE_GOAL_CHARS
-        or not 1 <= len(language) <= 64
+        or not 1 <= len(language) <= MAX_UPLOAD_LANGUAGE_CHARS
     ):
         error(422, "upload_invalid", "Invalid change goal or language.")
     try:
         span = body.get("coded_span")
         if span is not None:
-            from onolys_eval.contracts import CodedSpan
-            from pydantic import TypeAdapter
-
-            validated = TypeAdapter(CodedSpan).validate_python(span)
+            validated = UPLOAD_SPAN.validate_python(span)
             span = validated.model_dump() if validated is not None else None
         gold = None
         if body.get("gold") is not None:

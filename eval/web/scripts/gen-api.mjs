@@ -7,7 +7,7 @@ import openapiTS, { astToString } from 'openapi-typescript';
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const target = new URL('../src/generated/', import.meta.url);
 const schema = JSON.parse(execFileSync('uv', [
-  'run', '--no-sync', '--package', 'onolys-eval-backend', 'python', '-m', 'onolys_eval_backend.openapi',
+  'run', '--no-sync', '--package', 'onolys-eval-backend', 'python', 'eval/backend/tools/gen_contract.py',
 ], { cwd: root, encoding: 'utf8', env: { ...process.env, LITELLM_LOCAL_MODEL_COST_MAP: 'True' } }));
 
 const header = '// Generated from the eval backend OpenAPI by npm run gen:api.\n';

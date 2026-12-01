@@ -1,6 +1,6 @@
 # Eval web
 
-The allowlisted MITI 4.2.1 evaluation app. This independent Vite + React + TypeScript app uses the prod sign-in code from `web/src/auth` through `@prod-auth`. React and Firebase resolve to one copy. Every route, including Compare deep links, requires sign-in and a successful backend access check before it loads evaluation data. There is no auth bypass.
+The allowlisted MITI 4.2.1 evaluation app. This independent Vite + React + TypeScript app uses the product design system’s sign-in code through `@ds/auth`. React and Firebase resolve to one copy. Every route, including Compare deep links, requires sign-in and a successful backend access check before it loads evaluation data. There is no auth bypass.
 
 Set these public build settings in `.env.local` in this directory or export them in the shell. Run `npm ci`, then `npm run dev`. The dev server and build validate the settings before starting.
 

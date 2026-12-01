@@ -1,0 +1,39 @@
+"""Browser schema generation runs without a backend deployment or cloud credentials."""
+
+import json
+import runpy
+from pathlib import Path
+
+import google.auth
+from onolys_api.constants import MAX_UPLOAD_BYTES
+
+from onolys_eval_backend.constants import MAX_UNITS
+
+GENERATOR = Path(__file__).resolve().parents[1] / "tools" / "gen_contract.py"
+
+
+def test_offline_generator_writes_the_browser_contract(monkeypatch, capsys):
+    def unexpected_credentials(*args, **kwargs):
+        raise AssertionError("Schema generation must not look up cloud credentials")
+
+    monkeypatch.delenv("GOOGLE_APPLICATION_CREDENTIALS", raising=False)
+    monkeypatch.setattr(google.auth, "default", unexpected_credentials)
+    runpy.run_path(str(GENERATOR), run_name="__main__")
+    schema = json.loads(capsys.readouterr().out)
+
+    assert all(path.startswith("/v1/") for path in schema["paths"])
+    for path, model in (
+        ("/v1/runs", "RunHistory"),
+        ("/v1/runs/{run_id}", "RunDetail"),
+        ("/v1/compare/reasoning", "CompareReasoning"),
+        ("/v1/compare/reports/{tab_id}", "Report"),
+    ):
+        response = schema["paths"][path]["get"]["responses"]["200"]["content"]
+        assert response["application/json"]["schema"]["$ref"].endswith(f"/{model}")
+
+    audio = schema["paths"]["/v1/uploads/audio"]["post"]["requestBody"]["content"]
+    assert audio["application/json"]["schema"]["properties"]["size"]["maximum"] == (
+        MAX_UPLOAD_BYTES
+    )
+    assert schema["x-eval-web"]["MAX_UNITS"] == MAX_UNITS
+    assert "provider_unavailable" in schema["x-eval-web"]["ERROR_CATALOG"]
