@@ -32,6 +32,8 @@ const WARNING_TEXT: Record<string, string> = {
   tips_failed: "We couldn't write tips this time.",
   // Per-run engine codes (they can repeat per item; the notes below show each message once).
   quote_not_found: "Some quotes could not be matched to the transcript, so they were left out.",
+  unknown_speaker: "Some utterances had an unknown speaker and were treated as coming from someone other than the practitioner.",
+  language_not_validated: "This coding system has not been validated for the session's language. Interpret the results with care.",
   overlap: "Some coded lines overlapped, so only one code was kept for them.",
   insufficient_evidence: "For some items there was not enough evidence in the transcript to be sure.",
   capped: "Some scores were limited because the evidence was thin.",
@@ -41,7 +43,7 @@ const WARNING_TEXT: Record<string, string> = {
 const GENERIC_WARNING = "Some parts of this report had a processing note.";
 /** Plain-language notes for the report's warnings: known codes by their text, unknown ones as one generic line, each message once. */
 export const warningNotes = (warnings: Report["warnings"]): string[] => [
-  ...new Set((warnings ?? []).map((w) => WARNING_TEXT[w.code] ?? GENERIC_WARNING)),
+  ...new Set((warnings ?? []).map((w) => Object.hasOwn(WARNING_TEXT, w.code) ? WARNING_TEXT[w.code] : GENERIC_WARNING)),
 ];
 export const GROUPS: {
   title: string;

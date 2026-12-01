@@ -23,7 +23,7 @@ import { CodeChip } from "./CodeChip";
 import { useCodedDialog } from "./codedDialogContext";
 import { UtteranceLink } from "./UtteranceLink";
 import { GlobalComment } from "./GlobalComment";
-import { CELL, FORMULA, GLOBAL_LABEL, GROUPS, LABEL, STATUS, TBL, TH, spanText, warningNotes } from "./reportText";
+import { CELL, FORMULA, GLOBAL_LABEL, GROUPS, LABEL, STATUS, TBL, TH, warningNotes } from "./reportText";
 
 type Turn = components["schemas"]["TranscriptTurn"];
 
@@ -317,7 +317,6 @@ export function Notes({ r, unplaced }: { r: Report; unplaced: number }) {
   const m = r.method;
   const items = [
     ...(m ? [m.statement, ...m.limits] : []),
-    ...(r.header.coded_span ? [`Coded span: ${spanText(r, null)}.`] : []),
     ...warningNotes(r.warnings),
     ...(unplaced > 0 ? [`${unplaced} coded ${unplaced === 1 ? "instance" : "instances"} could not be placed in the transcript.`] : []),
   ];
