@@ -58,6 +58,11 @@ it.each([[404,'not_found','Run not found'],[409,'no_completed_runs','No complete
  expect(await screen.findByText(text)).toBeTruthy(); expect(screen.getByRole('link',{name:status===404?'History':'Back to run'})).toBeTruthy();
 });
 
+it('explains mixed_endpoints instead of showing a raw error',async()=>{
+ const client={...api(),compareReport:vi.fn().mockRejectedValue(new ApiError('mixed',422,'mixed_endpoints'))};
+ render(<CompareApp api={client} state={state('overview',['r1','r2'])} navigate={vi.fn()}/>);
+ expect(await screen.findByText('These runs use different endpoints and cannot be compared. Choose runs from one endpoint.')).toBeTruthy();
+});
 it('handles a tab-local transcript conflict and aborts in-flight requests on unmount',async()=>{
  const client={...api(),compareLines:vi.fn().mockRejectedValue(new ApiError('conflict',409,'transcript_changed'))};
  const view=render(<CompareApp api={client} state={{...state('lines'),session:linesFixture.session_id}} navigate={vi.fn()}/>);

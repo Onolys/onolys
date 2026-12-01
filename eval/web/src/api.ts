@@ -1,12 +1,15 @@
 import { createCompareApi, type CompareApi } from './compare/compareApi';
+/** Endpoint id (e.g. `miti`); the server's `options.endpoints` is the source of truth. */
+export type Endpoint = string;
 export type Mode = 'dataset' | 'upload';
 export type CodedSpan = { start_turn: number; end_turn: number } | { start_ms: number; end_ms: number };
 export type ModelKind = 'chat' | 'classifier';
-export interface EngineOption { id: string; label: string; engine: string; model_kind: ModelKind; config?: string; prod: boolean; version?: string }
+export interface EngineOption { id: string; endpoint: Endpoint; label: string; engine: string; model_kind: ModelKind; config?: string; prod: boolean; version?: string }
 export interface Selection { models: string[]; tiers: string[]; efforts: string[] }
 export interface Combo { model: string; tier: string; effort: string }
 export interface ModelOption { id: string; label: string; kind: ModelKind; context_tokens: number; max_output_tokens: number; tiers: { id: string; efforts: string[]; default_effort: string }[] }
 export interface Options {
+  endpoints: Endpoint[];
   engines: EngineOption[];
   models: ModelOption[];
   defaults: Record<Mode, { engines: string[]; selection: Selection; label: string }>;
@@ -27,6 +30,7 @@ export interface Upload {
 }
 export interface UploadInput { file: File; gold?: File; change_goal: string; language: string; coded_span?: CodedSpan }
 export interface RunInput {
+  endpoint: Endpoint;
   name?: string | null;
   description?: string | null;
   input: { dataset_id: string; session_ids: string[] } | { upload_id: string };
@@ -42,7 +46,7 @@ export type RunStatus = 'queued' | 'running' | 'done' | 'partial' | 'failed' | '
 export interface RunSummary {
   run_id: string; launch_id: string; status: RunStatus; created_at: string;
   name?: string | null; description?: string | null; input: RunInput['input'];
-  engine: string; combo: Combo; combo_key: string; repeats: RunInput['repeats'];
+  endpoint: Endpoint; engine: string; combo: Combo; combo_key: string; repeats: RunInput['repeats'];
   session_count: number; session_set_hash: string;
   change_goal?: string | null; language?: string | null; coded_span?: CodedSpan | null;
   cancel_requested?: boolean | null; cancelled_at?: string | null;
@@ -69,14 +73,14 @@ export interface EngineChangelog {
 export interface EvalApi extends CompareApi {
   engineChangelog(after: number, upto: number, signal?: AbortSignal): Promise<EngineChangelog>;
   me(): Promise<unknown>;
-  runs(signal?: AbortSignal, cursor?: string): Promise<{ runs: RunSummary[]; next_cursor?: string | null }>;
+  runs(signal?: AbortSignal, cursor?: string, endpoint?: Endpoint): Promise<{ runs: RunSummary[]; next_cursor?: string | null }>;
   run(id: string, signal?: AbortSignal): Promise<RunDetail>;
   output(runId: string, unitId: string, signal?: AbortSignal): Promise<unknown>;
   cancel(id: string): Promise<{ run_id: string; status: RunStatus; cancelled_at?: string | null }>;
   deleteRun(id: string): Promise<{ run_id: string; status: RunStatus }>;
   rerun(id: string): Promise<RerunResult>;
-  options(mode: Mode, uploadId?: string): Promise<Options>;
-  datasets(): Promise<{ datasets: DatasetMetadata[] }>;
+  options(mode: Mode, uploadId?: string, endpoint?: Endpoint): Promise<Options>;
+  datasets(endpoint?: Endpoint): Promise<{ datasets: DatasetMetadata[] }>;
   dataset(id: string): Promise<Dataset>;
   upload(input: UploadInput): Promise<Upload>;
   getUpload(id: string, signal?: AbortSignal): Promise<Upload>;
@@ -120,18 +124,22 @@ export function createEvalApi(base: string, fetcher: typeof fetch, storageFetch:
   };
   const json = (value: unknown): RequestInit => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(value) });
   const id = encodeURIComponent;
+  const query = (params: Record<string, string | undefined>) => {
+    const pairs = Object.entries(params).filter((entry): entry is [string, string] => !!entry[1]).map(([key, value]) => `${key}=${id(value)}`);
+    return pairs.length ? `?${pairs.join('&')}` : '';
+  };
   return {
     ...createCompareApi(request),
     me: () => request('/me'),
     engineChangelog: (after, upto, signal) => request(`/engine/changelog?after=${after}&upto=${upto}`, { signal }),
-    runs: (signal, cursor) => request(`/runs${cursor ? `?cursor=${id(cursor)}` : ''}`, { signal }),
+    runs: (signal, cursor, endpoint) => request(`/runs${query({ cursor, endpoint })}`, { signal }),
     run: (runId, signal) => request(`/runs/${id(runId)}`, { signal }),
     output: (runId, unitId, signal) => request(`/runs/${id(runId)}/units/${id(unitId)}/output`, { signal }),
     cancel: runId => request(`/runs/${id(runId)}/cancel`, json({})),
     deleteRun: runId => request(`/runs/${id(runId)}/delete`, json({ confirm_run_id: runId })),
     rerun: runId => request(`/runs/${id(runId)}/rerun`, { method: 'POST' }),
-    options: (mode, uploadId) => request(`/options?mode=${mode}${uploadId ? `&upload_id=${id(uploadId)}` : ''}`),
-    datasets: () => request('/datasets'),
+    options: (mode, uploadId, endpoint) => request(`/options${query({ mode, upload_id: uploadId, endpoint })}`),
+    datasets: endpoint => request(`/datasets${query({ endpoint })}`),
     dataset: datasetId => request(`/datasets/${id(datasetId)}`),
     upload: async input => {
       const multipart = () => {

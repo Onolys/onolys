@@ -1,7 +1,8 @@
 import { useEffect, useId, useRef, useState, type SyntheticEvent } from 'react';
 import { Badge, Button, Checkbox, NOTE, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, Input, SlowStartNotice, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@ds';
 import { DataTable, type Column } from './ui/DataTable';
-import { ApiError } from './api';
+import { ApiError, type Endpoint } from './api';
+import { EndpointSelect, useEndpoint } from './endpoint';
 import { CancelRunDialog, CancellationNote, canCancelRun, isActiveRun, mergeRunStatus } from './CancelRunDialog';
 import { PartialBadge, partialStatusText } from './RunStatus';
 import { RunConfigDialog, savedConfiguration } from './RunConfigDialog';
@@ -163,6 +164,8 @@ export function History({ api, onOpen = openRun, onNavigate = navigateEval }: { 
   const [nextCursor, setNextCursor] = useState<string | null>();
   const [loading, setLoading] = useState(true);
   const [source, setSource] = useState(api);
+  const [endpointList, setEndpointList] = useState<Endpoint[]>();
+  const [endpoint, chooseEndpoint] = useEndpoint(endpointList);
   const [query, setQuery] = useState('');
   const [filters, setFilters] = useState<Record<string, string>>({});
   const [from, setFrom] = useState(''), [to, setTo] = useState('');
@@ -180,15 +183,20 @@ export function History({ api, onOpen = openRun, onNavigate = navigateEval }: { 
     setSource(api); setRuns(undefined); setCursor(undefined); setNextCursor(undefined); setLoading(true); setError(''); setSelected([]);
   }
   useEffect(() => {
+    let active = true;
+    api.options('dataset').then(result => { if (active) setEndpointList(result.endpoints); }).catch(() => undefined);
+    return () => { active = false; };
+  }, [api]);
+  useEffect(() => {
     const controller = new AbortController();
-    api.runs(controller.signal, cursor).then(value => {
+    api.runs(controller.signal, cursor, endpoint).then(value => {
       if (controller.signal.aborted) return;
       if (value.next_cursor && value.next_cursor === cursor) throw new Error('History returned the same page cursor. Please retry.');
       setRuns(previous => cursor ? [...(previous ?? []), ...value.runs.filter(run => !previous?.some(old => old.run_id === run.run_id))] : value.runs);
       setNextCursor(value.next_cursor ?? null); setLoading(false);
     }).catch(e => { if (!controller.signal.aborted) { setError(errorMessage(e)); setLoading(false); } });
     return () => controller.abort();
-  }, [api, attempt, cursor]);
+  }, [api, attempt, cursor, endpoint]);
   const activeIds = JSON.stringify((runs ?? []).filter(isActiveRun).map(run => run.run_id));
   useEffect(() => {
     const ids = JSON.parse(activeIds) as string[];
@@ -263,6 +271,7 @@ export function History({ api, onOpen = openRun, onNavigate = navigateEval }: { 
         onDelete={(target, trigger) => { deleteTrigger.current = trigger; setDeleteError(''); setToDelete(target); }} /> },
   ];
   return <section className="history"><h1>History</h1>
+    <EndpointSelect endpoints={endpointList} value={endpoint} onChange={next => { if (next === endpoint) return; chooseEndpoint(next); setRuns(undefined); setCursor(undefined); setNextCursor(undefined); setLoading(true); setError(''); setSelected([]); }} />
     <label htmlFor={`${filterId}-search`} className="history-search">Search history<Input id={`${filterId}-search`} type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Search saved settings, names, descriptions…" /></label>
     <fieldset className="history-filters"><legend>Filter history</legend>
       <label htmlFor={`${filterId}-from`}>Date from<Input id={`${filterId}-from`} type="date" value={from} onChange={event => setFrom(event.target.value)} /></label><label htmlFor={`${filterId}-to`}>Date to<Input id={`${filterId}-to`} type="date" value={to} onChange={event => setTo(event.target.value)} /></label>

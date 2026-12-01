@@ -30,6 +30,7 @@ export function comboLetter(index:number):string {
 function Failure({error,runId,navigate,retry}:{error:unknown;runId?:string;navigate:CompareNavigate;retry:()=>void}) {
  if(error instanceof ApiError && error.status===404)return <div role="alert"><p>Run not found</p><EvalLink state={{view:'history'}} navigate={navigate}>History</EvalLink></div>;
  if(error instanceof ApiError && error.status===409 && ['no_completed_runs','not_finished'].includes(error.code??''))return <div role="alert"><p>No completed runs to compare yet</p>{runId?<EvalLink state={{view:'run',run:runId}} navigate={navigate}>Back to run</EvalLink>:<EvalLink state={{view:'history'}} navigate={navigate}>History</EvalLink>}</div>;
+ if(error instanceof ApiError && error.status===422 && error.code==='mixed_endpoints')return <div role="alert"><p>These runs use different endpoints and cannot be compared. Choose runs from one endpoint.</p></div>;
  if(error instanceof ApiError && error.status===409 && error.code==='transcript_changed')return <div role="alert"><p>The saved transcript changed since this run; lines cannot be shown.</p></div>;
  return <div role="alert"><p>{error instanceof Error ? error.message : 'Could not load comparison. Please try again.'}</p><Button onClick={retry}>Retry</Button></div>;
 }

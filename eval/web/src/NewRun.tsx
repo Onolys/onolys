@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { Badge, Button, Checkbox, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Input, Select, SlowStartNotice, Textarea } from '@ds';
 import { sourceLine, originalMedia } from './sourceMedia';
-import { DuplicateRunsError, type CodedSpan, type Dataset, type DatasetMetadata, type DuplicateRun, type EvalApi, type Mode, type Options, type RunInput, type Selection, type Upload, type UploadInput } from './api';
+import { DuplicateRunsError, type CodedSpan, type Dataset, type DatasetMetadata, type DuplicateRun, type Endpoint, type EvalApi, type Mode, type Options, type RunInput, type Selection, type Upload, type UploadInput } from './api';
+import { EndpointSelect, useEndpoint } from './endpoint';
 import { buildCompareUrl } from './compare/compareUrl';
 import { MAX_UNITS } from './constants';
 import { comboKey, countText, effortsFor, modelChoices, modelMap, planCount, restrictSelection, skippedText, tiersFor, tooLargeMessage, validateSelection } from './matrix';
@@ -24,6 +25,8 @@ export function NewRun({ api, onLaunchCreated }: { api: EvalApi; onLaunchCreated
   const [description, setDescription] = useState('');
   const [mode, setMode] = useState<Mode>('dataset');
   const [options, setOptions] = useState<Options>();
+  const [endpointList, setEndpointList] = useState<Endpoint[]>();
+  const [endpoint, chooseEndpoint] = useEndpoint(endpointList);
   const [optionsLoading, setOptionsLoading] = useState(true);
   const [datasets, setDatasets] = useState<DatasetMetadata[]>([]);
   const [datasetId, setDatasetId] = useState('');
@@ -56,8 +59,9 @@ export function NewRun({ api, onLaunchCreated }: { api: EvalApi; onLaunchCreated
 
   useEffect(() => {
     let active = true;
-    api.options(mode, mode === 'upload' ? uploadId : undefined).then(result => {
+    api.options(mode, mode === 'upload' ? uploadId : undefined, endpoint).then(result => {
       if (!active) return;
+      setEndpointList(result.endpoints);
       const defaults = result.defaults[mode];
       const choices = modelChoices(result, defaults.engines);
       setOptions(result);
@@ -66,17 +70,17 @@ export function NewRun({ api, onLaunchCreated }: { api: EvalApi; onLaunchCreated
       setOptionsLoading(false);
     }).catch(e => { if (active) { setErrorKind('load'); setError(message(e)); setOptions(undefined); setEngines([]); setSelection(emptySelection); setOptionsLoading(false); } });
     return () => { active = false; };
-  }, [api, mode, uploadId, loadAttempt]);
+  }, [api, mode, uploadId, endpoint, loadAttempt]);
 
   useEffect(() => {
     let active = true;
-    api.datasets().then(result => {
+    api.datasets(endpoint).then(result => {
       if (!active) return;
       setDatasets(result.datasets);
       setDatasetId(current => result.datasets.some(d => d.dataset_id === current) ? current : (result.datasets[0]?.dataset_id ?? ''));
     }).catch(e => { if (active) { setErrorKind('load'); setError(message(e)); } });
     return () => { active = false; };
-  }, [api, loadAttempt]);
+  }, [api, endpoint, loadAttempt]);
 
   useEffect(() => {
     if (!datasetId || mode !== 'dataset') return;
@@ -182,6 +186,7 @@ export function NewRun({ api, onLaunchCreated }: { api: EvalApi; onLaunchCreated
   const startRun = () => {
     if (!canStart) return;
     const input: RunInput = {
+      endpoint,
       input: mode === 'dataset' ? { dataset_id: datasetId, session_ids: sessionIds } : { upload_id: upload!.upload_id },
       engines, selection, repeats, ...runDetails,
       ...(mode === 'upload' ? { change_goal: goal.trim(), language: language.trim(), ...(codedSpan ? { coded_span: codedSpan } : {}) } : {}),
@@ -196,6 +201,7 @@ export function NewRun({ api, onLaunchCreated }: { api: EvalApi; onLaunchCreated
     {error && <div role="alert"><p>{error}</p>{errorKind === 'action' ? <Button type="button" disabled={busy} onClick={() => { const action = lastAction.current; if (action) void mutate(action); else setError(''); }}>Retry</Button> : <Button type="button" disabled={busy} onClick={() => { setError(''); setOptionsLoading(true); setLoadAttempt(n => n + 1); }}>Reload choices</Button>}</div>}
     <form aria-busy={busy} onSubmit={event => { event.preventDefault(); startRun(); }}>
       {busy && <p role="status">Working…</p>}
+      <EndpointSelect endpoints={endpointList} value={endpoint} disabled={busy} onChange={next => { if (next === endpoint) return; chooseEndpoint(next); setOptions(undefined); setOptionsLoading(true); setEngines([]); setSelection(emptySelection); setDataset(undefined); setSessionLimit(0); setError(''); }} />
       <fieldset disabled={busy}><legend>Run details</legend>
         <label>Name (optional)<Input value={name} maxLength={200} onChange={event => setName(event.target.value)} /></label>
         <label>Description (optional)<Textarea value={description} maxLength={4000} rows={3} onChange={event => setDescription(event.target.value)} /></label>

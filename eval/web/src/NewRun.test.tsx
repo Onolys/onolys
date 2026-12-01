@@ -13,11 +13,12 @@ const duplicates = ['done', 'running', 'queued'].map(status => ({
   ...createdRun, run_id: status + '/run', status, created_at: '2026-11-23T10:00:00Z', engine_version: 5,
 }));
 const options: Options = {
+  endpoints: ['miti'],
   engines: [
-    { id: 'miti', engine: 'miti', label: 'MITI lean (prod)', prod: true, model_kind: 'chat' },
-    { id: 'oneshot-single', engine: 'oneshot-single', label: 'One-shot single', prod: false, model_kind: 'chat' },
-    { id: 'oneshot-split', engine: 'oneshot-split', label: 'One-shot split', prod: false, model_kind: 'chat' },
-    { id: 'miti-jev', engine: 'miti-jev', label: 'MITI Jev', prod: false, model_kind: 'classifier' },
+    { id: 'miti', endpoint: 'miti', engine: 'miti', label: 'MITI lean (prod)', prod: true, model_kind: 'chat' },
+    { id: 'oneshot-single', endpoint: 'miti', engine: 'oneshot-single', label: 'One-shot single', prod: false, model_kind: 'chat' },
+    { id: 'oneshot-split', endpoint: 'miti', engine: 'oneshot-split', label: 'One-shot split', prod: false, model_kind: 'chat' },
+    { id: 'miti-jev', endpoint: 'miti', engine: 'miti-jev', label: 'MITI Jev', prod: false, model_kind: 'classifier' },
   ],
   models: [
     ...Object.entries(fixture.models).map(([id, tiers]) => ({ id, label: id === 'claude' ? 'Claude' : 'Gemini', kind: 'chat' as const, context_tokens: 1000, max_output_tokens: 100, tiers: Object.entries(tiers).map(([tier, efforts]) => ({ id: tier, efforts, default_effort: 'low' })) })),
@@ -106,7 +107,7 @@ describe('new run', () => {
     expect(checked('Claude')).toBe(true); expect(checked('claude-sonnet-5-5')).toBe(true); expect(checked('low')).toBe(true);
     expect(screen.getByText('2 units = 2 sessions x 1 engines x 1 combos x 1 repeats')).toBeTruthy();
     fireEvent.click(start());
-    await waitFor(() => expect(api.start).toHaveBeenCalledWith({ input: { dataset_id: 'sample', session_ids: ['s1', 's2'] }, engines: ['miti'], selection: sonnetLow, repeats: 1 }));
+    await waitFor(() => expect(api.start).toHaveBeenCalledWith({ endpoint: 'miti', input: { dataset_id: 'sample', session_ids: ['s1', 's2'] }, engines: ['miti'], selection: sonnetLow, repeats: 1 }));
     expect(onLaunchCreated).toHaveBeenCalledWith(['run-1']);
   });
   it('blocks mixed engine kinds and keeps the chat choices when the classifier is removed', async () => {
@@ -443,4 +444,47 @@ it('cancels the duplicate dialog without another launch and restores focus to St
   await waitFor(() => expect(document.activeElement).toBe(trigger));
   expect(fetcher).toHaveBeenCalledOnce();
   expect(onLaunchCreated).not.toHaveBeenCalled();
+});
+
+describe('endpoint selector', () => {
+  const twoEndpoints: Options = {
+    ...options, endpoints: ['miti', 'other'],
+    engines: [...options.engines, { id: 'other-engine', endpoint: 'other', engine: 'other-engine', label: 'Other engine', prod: false, model_kind: 'chat' }],
+  };
+  const scoped = (endpoint?: string): Options => ({ ...twoEndpoints, engines: twoEndpoints.engines.filter(e => !endpoint || e.endpoint === endpoint) });
+  afterEach(() => { window.history.replaceState({}, '', '/'); });
+
+  it('is hidden with one endpoint and requests send endpoint=miti', async () => {
+    const { api } = await mount();
+    expect(screen.queryByLabelText('Endpoint')).toBeNull();
+    expect(api.options).toHaveBeenLastCalledWith('dataset', undefined, 'miti');
+    expect(api.datasets).toHaveBeenLastCalledWith('miti');
+    fireEvent.click(start());
+    await waitFor(() => expect(api.start).toHaveBeenCalled());
+    expect(api.start.mock.calls[0][0]).toMatchObject({ endpoint: 'miti' });
+  });
+
+  it('with two endpoints scopes engines, datasets and the launch, and keeps state in the URL', async () => {
+    const api = makeApi();
+    api.options.mockImplementation(async (_mode: string, _upload?: string, endpoint?: string) => scoped(endpoint));
+    render(<NewRun api={api} onLaunchCreated={vi.fn()} />);
+    const select = await screen.findByLabelText('Endpoint') as HTMLSelectElement;
+    expect(select.value).toBe('miti');
+    fireEvent.change(select, { target: { value: 'other' } });
+    await waitFor(() => expect(api.options).toHaveBeenLastCalledWith('dataset', undefined, 'other'));
+    expect(api.datasets).toHaveBeenLastCalledWith('other');
+    expect(new URLSearchParams(window.location.search).get('endpoint')).toBe('other');
+    await waitFor(() => expect(screen.getByLabelText('Endpoint')).toBeTruthy());
+    expect(screen.queryByText('MITI lean (prod)')).toBeNull();
+    expect(screen.getByText('Other engine')).toBeTruthy();
+  });
+
+  it('reads the selected endpoint from the URL', async () => {
+    window.history.replaceState({}, '', '/?endpoint=other');
+    const api = makeApi();
+    api.options.mockResolvedValue(twoEndpoints);
+    render(<NewRun api={api} onLaunchCreated={vi.fn()} />);
+    expect((await screen.findByLabelText('Endpoint') as HTMLSelectElement).value).toBe('other');
+    expect(api.options).toHaveBeenCalledWith('dataset', undefined, 'other');
+  });
 });
