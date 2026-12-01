@@ -27,9 +27,9 @@ date: 2026-12-01
 | --- | --- | ---: | --- | --- |
 | 01 | Security | 20 | A09 | todo |
 | 02 | Dead and compatibility | 34 | 01 merged | todo |
-| 03 | Duplicates | 33 | 02 merged | todo |
+| 03 | Duplicates | 32 | 02 merged | todo |
 | 03a | Make jscpd blocking in a dedicated PR | — | 03 merged, with zero configured duplicates | todo |
-| 04 | Rules and reliability | 74 | 03a merged | todo |
+| 04 | Rules and reliability | 73 | 03a merged | todo |
 | 05 | Mission and eval objective | 8 | 04 merged | todo |
 | 06 | Make jscpd blocking in a dedicated PR | 03 and 05 merged, with zero configured duplicates | todo |
 | 07 | Docs rebuild | 06 merged | todo |
