@@ -5,7 +5,9 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from onolys_api.data import docs as data_docs
-from onolys_api.data.models import RunDoc, SessionDoc, SessionStatusDoc
+from onolys_api.data.models import SessionDoc, SessionStatusDoc
+from onolys_api.runs import docs as run_docs
+from onolys_api.runs.docs import RunDoc
 from onolys_api.sessions import sweep as sessions_sweep
 from onolys_api.sessions.sweep import run_sweep
 from onolys_api.usage import charge as usage_charge
@@ -51,7 +53,7 @@ def test_active_users_cannot_starve_later_leaked_user_across_instances(pair, set
     for uid in ("a-live", "b-live", "z-leak"):
         reserve(first, settings, uid)
         session(first, uid, uid, "running" if uid != "z-leak" else "failed")
-        data_docs.create_run(first,
+        run_docs.create_run(first,
             uid,
             uid,
             "run",

@@ -18,8 +18,8 @@ from pipeline.test_first_run import (
     user_counters,
 )
 
-from onolys_api.data import docs as data_docs
 from onolys_api.pipeline.start import maybe_start_first_run
+from onolys_api.runs import docs as run_docs
 from onolys_api.usage import limits as caps
 from onolys_api.usage.charge import release_once, should_refund
 
@@ -51,7 +51,7 @@ def _ready(repo, uid, **fields):  # noqa: F811
 def _start(repo, uid, **fields):  # noqa: F811
     sid = _ready(repo, uid, **fields)
     maybe_start_first_run(repo, RecordingQueue(), uid, sid, mk_settings(max_active_runs=3))
-    (run,) = data_docs.list_runs(repo, uid, sid)
+    (run,) = run_docs.list_runs(repo, uid, sid)
     return sid, run
 
 
@@ -60,7 +60,7 @@ def test_release_with_refund_reports_unit_not_kept_and_refunds_once(repo):  # no
     sid, run = _start(repo, uid)
     assert user_counters(repo, uid, date) == (1, 1)
     assert release_once(repo, uid, sid, run.run_id, True, date) is False  # not kept
-    assert data_docs.get_run(repo, uid, sid, run.run_id).unit_kept is False
+    assert run_docs.get_run(repo, uid, sid, run.run_id).unit_kept is False
     assert user_counters(repo, uid, date) == (0, 0)
     assert release_once(repo, uid, sid, run.run_id, True, date) is False  # double call: same answer
     assert user_counters(repo, uid, date) == (0, 0)
@@ -87,7 +87,7 @@ def test_release_without_refund_keeps_the_unit(repo):  # noqa: F811
     uid, date = "uk" + uuid.uuid4().hex[:6], caps.utc_date()
     sid, run = _start(repo, uid)
     assert release_once(repo, uid, sid, run.run_id, False, date) is True
-    assert data_docs.get_run(repo, uid, sid, run.run_id).unit_kept is True
+    assert run_docs.get_run(repo, uid, sid, run.run_id).unit_kept is True
     assert user_counters(repo, uid, date) == (0, 1)
     assert release_once(repo, uid, sid, run.run_id, True, date) is True  # stored answer, no refund
     assert user_counters(repo, uid, date) == (0, 1)

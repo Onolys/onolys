@@ -17,6 +17,8 @@ from pipeline.test_run import BigEval, Env, swap_eval
 
 from onolys_api.data import docs as data_docs
 from onolys_api.data.store import NotFoundError
+from onolys_api.reports import docs as report_docs
+from onolys_api.runs import docs as run_docs
 from onolys_api.sessions.deletion import delete_session_data
 from onolys_api.usage import charge as usage_charge
 
@@ -91,7 +93,7 @@ async def test_full_flow_delete_leaves_nothing_anywhere(env, caplog):
     # every bucket prefix family is populated before the delete
     for part in ("/audio/original", "/audio/canonical.flac", "/transcript", "/reports/", "/runs/"):
         assert any(part in k for k in before), (part, before)
-    assert len(data_docs.list_runs(env.db, env.uid, sid)) == 2
+    assert len(run_docs.list_runs(env.db, env.uid, sid)) == 2
     docs = remaining_docs(env, sid)
     for coll in ("recordings", "transcripts", "ratings", "runs", "reports"):
         assert any(f"/{coll}/" in p for p in docs), (coll, docs)
@@ -303,14 +305,14 @@ async def test_delete_after_alive_check_leaves_no_report_doc_or_blob(monkeypatch
     """DELETE lands after the run's last alive check, right before `put_report` (big report)."""
     swap_eval(env, BigEval())
     holder: dict = {}
-    real = data_docs.list_reports
+    real = report_docs.list_reports
 
     def list_then_delete(db, uid, sid):
         out = real(db, uid, sid)  # the run reads versions just before writing the report
         delete_session_data(env.db, env.blobs, uid, sid)
         return out
 
-    monkeypatch.setattr(data_docs, "list_reports", list_then_delete)
+    monkeypatch.setattr(report_docs, "list_reports", list_then_delete)
     sid = holder["sid"] = await env.start()
     env.drain()
     assert session_blob_keys(env, sid) == []

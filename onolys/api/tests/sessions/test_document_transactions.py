@@ -9,12 +9,10 @@ from helpers.document_builders import T_OLD, seed, seed_state
 from helpers.firestore import session_paths
 
 from onolys_api.data import docs as data_docs
-from onolys_api.data.models import (
-    RecordingDoc,
-    RunDoc,
-    SessionError,
-)
+from onolys_api.data.models import RecordingDoc, SessionError
 from onolys_api.data.store import NotFoundError
+from onolys_api.runs import docs as run_docs
+from onolys_api.runs.docs import RunDoc
 from onolys_api.sessions import deletion as sessions_deletion
 from onolys_api.sessions import lifecycle as sessions_lifecycle
 from onolys_api.sessions import sweep as sessions_sweep
@@ -102,7 +100,7 @@ def test_discard_failed_upload_leaves_only_a_data_free_stub(repo):
     uid, sid = seed(repo)
     now = datetime.now(UTC)
     data_docs.add_recording(repo, uid, sid, "original", RecordingDoc(gcs_uri="gs://b/x"))
-    data_docs.create_run(repo,
+    run_docs.create_run(repo,
         uid,
         sid,
         "run1",

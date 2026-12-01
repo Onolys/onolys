@@ -8,10 +8,12 @@ from helpers.audio import MAGIC, StubTools, alice_headers
 from onolys_api.app import create_app
 from onolys_api.audio.ffmpeg import ProbeResult
 from onolys_api.data import docs as data_docs
-from onolys_api.data.models import InterviewDoc
 from onolys_api.data.store import NotFoundError
 from onolys_api.sessions import creation as sessions_creation
+from onolys_api.usage import docs as usage_docs
 from onolys_api.usage import limits as caps
+from onolys_api.voice import docs as interview_docs
+from onolys_api.voice.docs import InterviewDoc
 
 pytestmark = pytest.mark.unit
 SCENARIO = "sample-drinking-ambivalent"
@@ -37,7 +39,7 @@ async def api(settings, repo, blobs):
 
 
 def interview(repo, iid="iv1", uid="alice", state="ended", **kw):
-    data_docs.create_interview(repo,
+    interview_docs.create_interview(repo,
         uid,
         iid,
         InterviewDoc(
@@ -64,8 +66,8 @@ async def test_links_ended_interview_and_prefills_everything(api, repo):
         "en-US",
         "Evening drinking, unsure it's a problem",
     )
-    assert data_docs.get_interview(repo, "alice", iid).session_id == sid
-    assert data_docs.get_interview(repo, "alice", iid).state == "ended"  # `uploaded` only on audio/complete
+    assert interview_docs.get_interview(repo, "alice", iid).session_id == sid
+    assert interview_docs.get_interview(repo, "alice", iid).state == "ended"  # `uploaded` only on audio/complete
     detail = (await api.get(f"/v1/sessions/{sid}", headers=alice_headers())).json()
     assert detail["interview_id"] == iid
     # the draft is returned by GET rating, with no final
@@ -77,7 +79,7 @@ async def test_refunded_interview_cannot_be_linked(api, repo):
     iid = interview(repo, refunded=True)
     r = await link(api, iid)
     assert r.status_code == 409 and r.json()["details"][0]["code"] == "invalid_state"
-    assert data_docs.get_interview(repo, "alice", iid).session_id is None
+    assert interview_docs.get_interview(repo, "alice", iid).session_id is None
 
 
 async def test_list_tags_interview_sessions(api, repo):
@@ -111,7 +113,7 @@ async def test_non_ended_interview_is_409_invalid_state(api, repo, state):
     iid = interview(repo, state=state)
     r = await link(api, iid)
     assert r.status_code == 409 and r.json()["details"][0]["code"] == "invalid_state"
-    assert data_docs.get_interview(repo, "alice", iid).session_id is None
+    assert interview_docs.get_interview(repo, "alice", iid).session_id is None
     assert data_docs.list_sessions(repo, "alice").items == []
 
 
@@ -120,7 +122,7 @@ async def test_foreign_or_unknown_interview_is_404_and_untouched(api, repo):
     for target in (iid, "nope"):
         r = await link(api, target)
         assert r.status_code == 404 and r.json()["details"][0]["code"] == "not_found"
-    assert data_docs.get_interview(repo, "bob", iid).session_id is None
+    assert interview_docs.get_interview(repo, "bob", iid).session_id is None
 
 
 async def test_link_retry_returns_same_session_without_creating_a_duplicate(api, repo):
@@ -129,7 +131,7 @@ async def test_link_retry_returns_same_session_without_creating_a_duplicate(api,
     assert first.status_code == 202
     second = await link(api, iid)
     assert second.status_code == 202 and second.json() == first.json()
-    assert data_docs.get_interview(repo, "alice", iid).session_id == first.json()["session"]["id"]
+    assert interview_docs.get_interview(repo, "alice", iid).session_id == first.json()["session"]["id"]
     assert len(data_docs.list_sessions(repo, "alice").items) == 1
 
 
@@ -139,7 +141,7 @@ async def test_link_retry_after_upload_stage_is_409_conflict(api, repo):
     data_docs.update_session(repo, "alice", sid, {"state": "validating"}, status={"state": "validating"})
     response = await link(api, iid)
     assert response.status_code == 409 and response.json()["details"][0]["code"] == "conflict"
-    assert data_docs.get_interview(repo, "alice", iid).session_id == sid
+    assert interview_docs.get_interview(repo, "alice", iid).session_id == sid
     assert len(data_docs.list_sessions(repo, "alice").items) == 1
 
 
@@ -151,7 +153,7 @@ async def test_same_idempotency_key_for_different_interview_is_409_conflict(api,
     response = await link(api, second_iid, headers=headers)
     assert first.status_code == 202
     assert response.status_code == 409 and response.json()["details"][0]["code"] == "conflict"
-    assert data_docs.get_interview(repo, "alice", second_iid).session_id is None
+    assert interview_docs.get_interview(repo, "alice", second_iid).session_id is None
     assert len(data_docs.list_sessions(repo, "alice").items) == 1
 
 
@@ -175,7 +177,7 @@ async def test_link_is_atomic_under_a_race(repo):
         out = list(ex.map(go, range(2)))
     assert sorted(out) == ["already_linked", "linked"]
     (session,) = data_docs.list_sessions(repo, "alice").items
-    assert data_docs.get_interview(repo, "alice", iid).session_id == session.id
+    assert interview_docs.get_interview(repo, "alice", iid).session_id == session.id
 
 
 async def test_idempotent_replay_returns_same_session(api, repo):
@@ -258,7 +260,7 @@ async def test_250s_plain_upload_still_short_recording(settings, repo, blobs):
 async def test_audio_complete_marks_interview_uploaded(settings, repo, blobs):
     iid = interview(repo)
     await upload(settings, repo, blobs, 400.0, iid)
-    assert data_docs.get_interview(repo, "alice", iid).state == "uploaded"
+    assert interview_docs.get_interview(repo, "alice", iid).state == "uploaded"
 
 
 async def test_failed_validation_unlinks_the_interview_so_the_unit_can_relink(
@@ -266,7 +268,7 @@ async def test_failed_validation_unlinks_the_interview_so_the_unit_can_relink(
 ):
     iid = interview(repo)
     await upload(settings, repo, blobs, 640.0, iid)
-    iv = data_docs.get_interview(repo, "alice", iid)  # back to `ended`, unlinked (not lost)
+    iv = interview_docs.get_interview(repo, "alice", iid)  # back to `ended`, unlinked (not lost)
     assert (iv.state, iv.session_id) == ("ended", None)
 
 
@@ -300,5 +302,5 @@ async def test_linked_upload_beyond_the_threshold_stops_as_our_error(
         "internal_error", "permanent_internal", False, 0,
     )  # fmt: skip
     assert blobs.list_keys(f"alice/{sid}/audio/")  # data kept (the audio passed validation)
-    assert data_docs.get_usage(repo, "alice", caps.utc_date()).runs == 0
+    assert usage_docs.get_usage(repo, "alice", caps.utc_date()).runs == 0
     assert (data_docs.get_user(repo, "alice") is None) or data_docs.get_user(repo, "alice").active_runs == 0

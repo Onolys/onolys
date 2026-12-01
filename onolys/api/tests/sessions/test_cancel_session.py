@@ -21,9 +21,11 @@ from onolys_api.data.store import NotFoundError
 from onolys_api.pipeline import reservations as pipeline_reservations
 from onolys_api.pipeline.reservations import StartPolicy
 from onolys_api.pipeline.start import maybe_start_first_run
+from onolys_api.runs import docs as run_docs
 from onolys_api.sessions import lifecycle as sessions_lifecycle
 from onolys_api.tasks import claims as tasks_claims
 from onolys_api.usage import charge as usage_charge
+from onolys_api.usage import docs as usage_docs
 from onolys_api.usage import limits as caps
 from onolys_api.usage.charge import release_once
 from onolys_api.usage.limits import LimitDefaults
@@ -47,7 +49,7 @@ def _running(repo, uid, **fields):  # noqa: F811
     sid = new_session(repo, uid, state="awaiting_input", ready=True, **READY, **fields)
     set_flags(repo, uid, sid, rating_submitted=True)
     maybe_start_first_run(repo, RecordingQueue(), uid, sid, mk_settings(max_active_runs=3))
-    (run,) = data_docs.list_runs(repo, uid, sid)
+    (run,) = run_docs.list_runs(repo, uid, sid)
     return sid, run
 
 
@@ -75,7 +77,7 @@ def test_each_state_outcome_and_charge(repo, state, op, units):  # noqa: F811
     assert s.stage_started_at is not None
     st = data_docs.get_status(repo, uid, sid)
     assert (st.state, st.counted) == ("cancelled", bool(units))
-    assert data_docs.get_usage(repo, uid, date).runs == units
+    assert usage_docs.get_usage(repo, uid, date).runs == units
     # nothing deleted: the transcript blob/doc is intact
     assert len(data_docs.get_transcript(repo, uid, sid, "current").transcript.turns) > 0
 
@@ -84,7 +86,7 @@ def test_interview_session_is_never_charged(repo):  # noqa: F811
     uid, date = _uid(), caps.utc_date()
     sid = new_session(repo, uid, state="awaiting_input", ready=True, interview_id="i" * 32)
     assert _cancel(repo, uid, sid, date) == ("cancelled", False)
-    assert data_docs.get_usage(repo, uid, date).runs == 0
+    assert usage_docs.get_usage(repo, uid, date).runs == 0
 
 
 def test_second_cancel_is_idempotent_and_returns_stored_counted(repo):  # noqa: F811
@@ -93,7 +95,7 @@ def test_second_cancel_is_idempotent_and_returns_stored_counted(repo):  # noqa: 
     assert _cancel(repo, uid, sid, date) == ("cancelled", True)
     at = data_docs.get_session(repo, uid, sid).cancel.at
     assert _cancel(repo, uid, sid, date) == ("cancelled", True)
-    assert data_docs.get_usage(repo, uid, date).runs == 1
+    assert usage_docs.get_usage(repo, uid, date).runs == 1
     assert data_docs.get_session(repo, uid, sid).cancel.at == at
 
 
@@ -103,7 +105,7 @@ def test_finished_states_are_invalid_and_untouched(repo, state):  # noqa: F811
     sid = new_session(repo, uid, state=state, ready=True)
     assert _cancel(repo, uid, sid, date) == ("invalid",)
     assert data_docs.get_session(repo, uid, sid).state == state
-    assert data_docs.get_usage(repo, uid, date).runs == 0
+    assert usage_docs.get_usage(repo, uid, date).runs == 0
 
 
 def test_deleting_foreign_and_missing_are_not_found(repo):  # noqa: F811
@@ -125,7 +127,7 @@ def test_over_cap_cancel_still_increments(repo):  # noqa: F811
         usage_charge.release_usage(repo, uid, "eval", date, refund=False)
     sid = new_session(repo, uid, state="awaiting_input", ready=True)
     assert _cancel(repo, uid, sid, date) == ("cancelled", True)
-    assert data_docs.get_usage(repo, uid, date).runs == D.eval_day + 1
+    assert usage_docs.get_usage(repo, uid, date).runs == D.eval_day + 1
 
 
 def test_running_cancel_releases_slot_without_refund_and_fails_run(repo):  # noqa: F811
@@ -134,7 +136,7 @@ def test_running_cancel_releases_slot_without_refund_and_fails_run(repo):  # noq
     assert user_counters(repo, uid, date) == (1, 1)
     assert _cancel(repo, uid, sid, date) == ("cancelled", True)  # the run's `counted`
     assert user_counters(repo, uid, date) == (0, 1)  # slot back, unit kept, no second charge
-    got = data_docs.get_run(repo, uid, sid, run.run_id)
+    got = run_docs.get_run(repo, uid, sid, run.run_id)
     assert (got.status, got.error, got.released, got.unit_kept) == (
         "failed",
         "cancelled",
@@ -148,7 +150,7 @@ def test_running_cancel_releases_slot_without_refund_and_fails_run(repo):  # noq
     assert claim.outcome != "claimed"
     # the data is intact
     assert len(data_docs.get_transcript(repo, uid, sid, "current").transcript.turns) > 0
-    assert [r.run_id for r in data_docs.list_runs(repo, uid, sid)] == [run.run_id]
+    assert [r.run_id for r in run_docs.list_runs(repo, uid, sid)] == [run.run_id]
 
 
 def test_running_exempt_interview_run_reports_not_counted(repo):  # noqa: F811
@@ -191,4 +193,4 @@ def test_cancelled_session_cannot_start_a_run(repo):  # noqa: F811
         StartPolicy(allowed_states=("awaiting_input", "report_ready", "failed")),
     )
     assert out == "not_ready"
-    assert data_docs.list_runs(repo, uid, sid) == []
+    assert run_docs.list_runs(repo, uid, sid) == []

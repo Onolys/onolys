@@ -9,8 +9,9 @@ from onolys_api import constants as c
 from onolys_api import logs
 from onolys_api.data import blobs as blob_data
 from onolys_api.data import paths
-from onolys_api.data.models import ReportDoc, SessionDoc, SessionStatusDoc, utcnow
+from onolys_api.data.models import SessionDoc, SessionStatusDoc, utcnow
 from onolys_api.data.store import Db, NotFoundError, load, owned
+from onolys_api.reports.docs import ReportDoc
 from onolys_api.sessions.lifecycle import SessionPlan, write_session_in_transaction
 from onolys_api.tasks.claims import RunAttempt
 from onolys_api.tasks.errors import Cancelled, Superseded

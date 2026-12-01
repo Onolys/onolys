@@ -9,20 +9,18 @@ import pytest
 
 from onolys_api.data import docs as data_docs
 from onolys_api.data.local_blobs import LocalBlobStore
-from onolys_api.data.models import (
-    InterviewDoc,
-    RatingDraftDoc,
-    SessionDoc,
-    SessionStatusDoc,
-)
+from onolys_api.data.models import SessionDoc, SessionStatusDoc
 from onolys_api.data.store import NotFoundError
 from onolys_api.errors import ApiError
+from onolys_api.rating.docs import RatingDraftDoc
 from onolys_api.sessions import creation as sessions_creation
 from onolys_api.sessions import deletion as sessions_deletion
 from onolys_api.sessions import lifecycle as sessions_lifecycle
 from onolys_api.sessions import state as m
 from onolys_api.usage import limits as caps
 from onolys_api.usage.limits import LimitDefaults
+from onolys_api.voice import docs as interview_docs
+from onolys_api.voice.docs import InterviewDoc
 
 pytestmark = pytest.mark.unit
 UID, SID = "u1", "s1"
@@ -105,14 +103,14 @@ def test_delete_mark_after_cancel_is_allowed(repo):
 def test_discard_unlinks_the_interview_so_it_can_link_again(repo):
     now = datetime.now(UTC)
     iid = uuid.uuid4().hex
-    data_docs.create_interview(repo,
+    interview_docs.create_interview(repo,
         UID, iid,
         InterviewDoc(uid=UID, scenario_id="s", voice="v", state="uploaded", reservation_date="d",
                      session_id=SID, ended_at=now),
     )  # fmt: skip
     make(repo, state="validating", interview_id=iid)
     sessions_deletion.discard_failed_upload(repo, UID, SID, "audio_too_long")
-    iv = data_docs.get_interview(repo, UID, iid)
+    iv = interview_docs.get_interview(repo, UID, iid)
     assert (iv.state, iv.session_id) == ("ended", None)
     out = sessions_creation.create_session_for_interview(repo,
         UID, iid, "s2", SessionDoc(uid=UID, interview_id=iid), SessionStatusDoc(uid=UID),

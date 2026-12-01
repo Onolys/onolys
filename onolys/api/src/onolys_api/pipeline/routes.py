@@ -17,16 +17,13 @@ from pydantic import BaseModel, Field
 
 from onolys_api.auth.deps import AuthUser, current_user
 from onolys_api.constants import MAX_REPORT_VERSION
-from onolys_api.data import docs as data_docs
-from onolys_api.data.models import (
-    OutputValidation,
-    RunDoc,
-    SessionDoc,
-    SttInfo,
-)
+from onolys_api.data.models import SessionDoc, SttInfo
 from onolys_api.errors import ERROR_RESPONSES
 from onolys_api.ids import ResourceId
 from onolys_api.pipeline.start import RunRequest, RunStarted, create_run
+from onolys_api.reports import docs as report_docs
+from onolys_api.runs import docs as run_docs
+from onolys_api.runs.docs import OutputValidation, RunDoc
 from onolys_api.sessions.lifecycle import owned_open
 
 router = APIRouter(prefix="/sessions/{id}", tags=["runs"], responses=ERROR_RESPONSES)
@@ -121,7 +118,7 @@ def start_run(
 )
 def list_runs(id: ResourceId, request: Request, user: User) -> RunList:
     _open_session(request, user, id)
-    runs = data_docs.list_runs(request.app.state.db, user.uid, id)
+    runs = run_docs.list_runs(request.app.state.db, user.uid, id)
     return RunList(items=[_view(r) for r in runs])
 
 
@@ -133,7 +130,7 @@ def list_runs(id: ResourceId, request: Request, user: User) -> RunList:
 )
 def get_run(run_id: ResourceId, request: Request, user: User) -> RunView:
     db= request.app.state.db
-    run = data_docs.get_run_by_id(db, user.uid, run_id)
+    run = run_docs.get_run_by_id(db, user.uid, run_id)
     _open_session(request, user, run.session_id)
     return _view(run)
 
@@ -146,7 +143,7 @@ def get_run(run_id: ResourceId, request: Request, user: User) -> RunView:
 )
 def list_reports(id: ResourceId, request: Request, user: User) -> ReportList:
     _open_session(request, user, id)
-    docs = data_docs.list_reports(request.app.state.db, user.uid, id)
+    docs = report_docs.list_reports(request.app.state.db, user.uid, id)
     return ReportList(
         items=[
             ReportListItem(version=d.version, report_id=d.id, run_id=d.run_id,
@@ -171,7 +168,7 @@ def get_report(
     user: User,
 ):
     _open_session(request, user, id)
-    d = data_docs.get_report_by_version(request.app.state.db, user.uid, id, version)
+    d = report_docs.get_report_by_version(request.app.state.db, user.uid, id, version)
     response.headers["Cache-Control"] = "private, no-store"
     assert d.report is not None
     return ReportView(

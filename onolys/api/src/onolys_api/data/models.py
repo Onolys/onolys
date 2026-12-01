@@ -15,13 +15,11 @@ from onolys_api import constants as c
 from onolys_api.constants import (
     CLIENT_CAPS,
     FAILURE_TRANSIENT,
-    INTERVIEW_CREATED,
     SESSION_CREATED,
     SESSION_FAILED,
     TASK_PENDING,
     UPLOAD_FAILED_TTL,
     FailureKind,
-    InterviewState,
     SessionState,
     StatusState,
     TaskStatus,
@@ -59,13 +57,6 @@ class ClientInfo(BaseModel):
             return None
         out = v.translate(_CONTROL).strip()[: CLIENT_CAPS[info.field_name]]
         return out or None
-
-
-class RelayInfo(BaseModel):
-    """Which voice relay build served an interview; written by the relay at connect."""
-
-    relay_version: str | None = None  # GIT_SHA
-    relay_revision: str | None = None  # K_REVISION
 
 
 class BlobPointer(BaseModel):
@@ -257,127 +248,9 @@ class TranscriptDoc(Doc):
         )
 
 
-class RatingDoc(Doc):
-    """One final revision (`ratings/{rating_id}`). Firestore only."""
-
-    card: dict[str, Any]
-    no_rating: bool = False
-    has_rating: bool = True
-    schema_version: str = ""
-    created_at: datetime = Field(default_factory=utcnow)
-
-
-class RatingDraftDoc(Doc):
-    """The single autosaved draft (`ratings/draft`), overwritten in place."""
-
-    card: dict[str, Any]
-    updated_at: datetime = Field(default_factory=utcnow)
-
-
-class OutputValidationIssue(BaseModel):
-    path: str
-    message: str
-
-
-class OutputValidation(BaseModel):
-    attempts: int = Field(ge=1, le=2)
-    first_issues: list[OutputValidationIssue] = Field(default_factory=list, max_length=10)
-
-
-class RunDoc(Doc):
-    change_goal: str = Field(max_length=MAX_CHANGE_GOAL_CHARS)
-    clinician_speaker: str
-    language: str
-    transcript_sha256: str
-    coded_span: CodedSpan | None = None
-    uid: str
-    session_id: str
-    run_id: str
-    n_runs: int = 1
-    preset: str | None = None
-    rating_id: str | None = None
-    stt: SttInfo | None = None
-    code_version: str = ""
-    status: TaskStatus = TASK_PENDING
-    attempts: int = 0
-    stage: str | None = None
-    started: datetime | None = None
-    ended: datetime | None = None
-    error: str | None = None
-    run_info: dict[str, Any] | None = None
-    validation: OutputValidation | None = None
-    artifacts_prefix: str | None = None
-    cap_date: str | None = None  # UTC day the cap slot was reserved on
-    counted: bool = True  # False: run did not consume an eval slot (exempt first run)
-    units: int = 1  # usage units charged when `counted` (= n_runs); a refund gives all back
-    released: bool = False  # the cap slot was handed back: guards double release
-    llm_started: bool = False  # the evaluation was called on some attempt: a unit is spent
-    unit_kept: bool | None = None  # set on release: a unit of the limit stays spent (None: open)
-
-
-class ReportDoc(Doc):
-    version: int
-    run_id: str
-    report: dict[str, Any] | None = None  # None when stored out of line (pointer set)
-    pointer: BlobPointer | None = None
-    report_schema_version: str = ""
-    created_at: datetime = Field(default_factory=utcnow)
-
-
-class ApiKeyDoc(Doc):
-    uid: str
-    hash: str
-    created: datetime = Field(default_factory=utcnow)
-    revoked_at: datetime | None = None
-    last_used_at: datetime | None = None
-
-
-class UsageDoc(Doc):
-    uid: str = ""
-    date: str = ""
-    runs: int = 0  # eval count (the stored field name)
-    interviews: int = 0  # absent until the first interview of the day (eval writes create the doc)
-    interview_refunds: int = 0  # short-interview refunds given this day (capped)
-
-
 class IdempotencyDoc(Doc):
     body_hash: str
     response: dict[str, Any]
     created_at: datetime = Field(default_factory=utcnow)
 
 
-class InterviewDoc(Doc):
-    """`interviews/{id}`. `state`: created -> live -> ended|abandoned -> uploaded.
-    `duration_s` and `live` are written by the voice relay; `reservation_date` is the UTC day key
-    of the usage reservation, used for its one refund."""
-
-    uid: str
-    scenario_id: str
-    voice: str
-    state: InterviewState = INTERVIEW_CREATED
-    created_at: datetime = Field(default_factory=utcnow)
-    reservation_date: str
-    duration_s: float | None = None
-    ended_at: datetime | None = None
-    session_id: str | None = None  # set once, with the session, by `create_session_for_interview`
-    # written by the voice relay only; never in any response
-    resumption_handle: str | None = None
-    disconnected_at: datetime | None = None
-    seen_at: datetime | None = None  # last relay checkpoint (a live relay refreshes it ~10 s)
-    live_at: datetime | None = None  # first created -> live transition (the sweep ceiling's start)
-    conn_id: str | None = None  # connection lease: the newest relay connection owns the interview
-    refunded: bool = False  # set with the settle transition: a refunded interview never links
-    connects: int = 0  # relay connections that went live; capped by AI_MAX_CONNECTS
-    client: ClientInfo = Field(default_factory=ClientInfo)  # web build / browser / recorder
-    relay: RelayInfo | None = None  # relay build that last served it (written at connect)
-
-
-def interview_refundable(data: dict[str, Any], now: datetime, threshold_s: float) -> bool:
-    """Refund rule for a settling interview: the best known elapsed time is under
-    `threshold_s`. A still-connected relay's last checkpoint is aged by `now - seen_at`, so a stale
-    `duration_s` cannot be used to dodge the charge. `created` (never live) is 0 s."""
-    elapsed = float(data.get("duration_s") or 0.0)
-    seen = data.get("seen_at")
-    if seen is not None and data.get("disconnected_at") is None:
-        elapsed += max(0.0, (now - seen).total_seconds())
-    return elapsed < threshold_s

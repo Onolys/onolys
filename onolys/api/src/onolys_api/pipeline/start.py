@@ -27,6 +27,7 @@ from onolys_api.errors import ApiError
 from onolys_api.pipeline import reservations as pipeline_reservations
 from onolys_api.pipeline.engine import validate_coded_input
 from onolys_api.pipeline.presets import PresetResolver, UnknownPreset
+from onolys_api.runs import docs as run_docs
 from onolys_api.sessions import sweep as sessions_sweep
 from onolys_api.sessions.creation import SessionRef
 from onolys_api.sessions.state import (
@@ -91,7 +92,7 @@ def maybe_start_first_run(
             error_code=c.ERROR_UPSTREAM_UNAVAILABLE, exc_class=type(e).__name__,
             request_id=request_id,
         )  # fmt: skip
-        data_docs.update_run(
+        run_docs.update_run(
             db, uid, sid, run_id, {"status": c.TASK_FAILED, "error": c.ERROR_UPSTREAM_UNAVAILABLE}
         )
         counted = release_once(db, uid, sid, run_id, True, date)  # refunds unless it was free
@@ -129,7 +130,7 @@ def create_run(
     preset, n_runs = s.preset, body.n_runs
     span = s.coded_span
     if retry:
-        prior = data_docs.list_runs(db, uid, id)
+        prior = run_docs.list_runs(db, uid, id)
         if prior:
             preset, n_runs = prior[-1].preset, prior[-1].n_runs
             span = prior[-1].coded_span
@@ -194,7 +195,7 @@ def create_run(
 def _compensate(db, uid: str, sid: str, run_id: str, date: str) -> None:
     """The run never started: mark it failed and give the slot (and the day's count) back."""
     try:
-        data_docs.update_run(
+        run_docs.update_run(
             db, uid, sid, run_id, {"status": c.TASK_FAILED, "error": c.ERROR_UPSTREAM_UNAVAILABLE}
         )
     except NotFoundError:

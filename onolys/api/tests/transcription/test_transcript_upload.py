@@ -12,6 +12,7 @@ from onolys_api.data import docs as data_docs
 from onolys_api.data.models import transcript_sha256
 from onolys_api.data.store import NotFoundError
 from onolys_api.sessions import lifecycle as sessions_lifecycle
+from onolys_api.usage import docs as usage_docs
 from onolys_api.usage import limits as caps
 
 pytestmark = pytest.mark.unit
@@ -40,7 +41,7 @@ async def test_upload_gate_and_normalized_storage(client, app, queue, kind):
     t = data_docs.get_transcript(app.state.db, "upload-user", sid, "current").transcript
     assert t.language is None and len(t.turns) == 2
     assert not queue.calls
-    assert data_docs.get_usage(app.state.db, "upload-user", caps.utc_date()).runs == 0
+    assert usage_docs.get_usage(app.state.db, "upload-user", caps.utc_date()).runs == 0
 
 
 @pytest.mark.parametrize("large_body", [False, True])
@@ -87,10 +88,10 @@ async def test_first_run_accounts_exact_n_runs(client, app, queue, before):
     s = data_docs.get_session(app.state.db, "upload-user", sid)
     assert s.state == "running" and s.first_run_id
     assert len(queue.calls) == 1 and queue.calls[0].kind == "run"
-    assert data_docs.get_usage(app.state.db, "upload-user", caps.utc_date()).runs == 3
+    assert usage_docs.get_usage(app.state.db, "upload-user", caps.utc_date()).runs == 3
     again = await upload(client, sid, json.dumps(document()))
     assert again.status_code == 409
-    assert data_docs.get_usage(app.state.db, "upload-user", caps.utc_date()).runs == 3
+    assert usage_docs.get_usage(app.state.db, "upload-user", caps.utc_date()).runs == 3
 
 
 async def test_named_upload_waits_for_speaker_confirmation(client, app, queue):
@@ -106,7 +107,7 @@ async def test_named_upload_waits_for_speaker_confirmation(client, app, queue):
         f"/v1/sessions/{sid}/speakers/confirm", headers=auth_headers(), json={"clinician_speaker": "Pat"}
     )
     assert r.status_code == 202 and r.json()["session"]["status"] == "running"
-    assert data_docs.get_usage(app.state.db, "upload-user", caps.utc_date()).runs == 1
+    assert usage_docs.get_usage(app.state.db, "upload-user", caps.utc_date()).runs == 1
 
 
 async def test_daily_cap_holds_upload(client, app, queue):
@@ -120,7 +121,7 @@ async def test_daily_cap_holds_upload(client, app, queue):
     s = data_docs.get_session(app.state.db, "upload-user", sid)
     assert s.state == "awaiting_input" and s.error.code == "daily_cap_reached"
     assert not queue.calls
-    assert data_docs.get_usage(app.state.db, "upload-user", caps.utc_date()).runs == 0
+    assert usage_docs.get_usage(app.state.db, "upload-user", caps.utc_date()).runs == 0
 
 
 @pytest.mark.parametrize(

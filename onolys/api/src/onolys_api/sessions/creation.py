@@ -19,17 +19,13 @@ from onolys_api.constants import (
 )
 from onolys_api.data import docs as data_docs
 from onolys_api.data import paths
-from onolys_api.data.models import (
-    ClientInfo,
-    IdempotencyDoc,
-    RatingDraftDoc,
-    SessionDoc,
-    SessionStatusDoc,
-)
+from onolys_api.data.models import ClientInfo, IdempotencyDoc, SessionDoc, SessionStatusDoc
 from onolys_api.data.store import ConflictError, Db, NotFoundError, in_transaction, owned
 from onolys_api.errors import ApiError
 from onolys_api.pipeline.presets import PresetResolver, UnknownPreset
+from onolys_api.rating.docs import RatingDraftDoc
 from onolys_api.transcription.transcript import is_supported_language
+from onolys_api.voice import docs as interview_docs
 
 InterviewLinkOutcome = Literal["linked", "not_ended", "already_linked", "refunded"]
 
@@ -96,7 +92,7 @@ def _replay(doc: IdempotencyDoc, body_hash: str) -> tuple[CreateSessionResponse,
 
 
 def _interview_scenario(db: Db, scenarios: Mapping[str, dict], uid: str, iid: str) -> dict:
-    interview = data_docs.get_interview(db, uid, iid)  # NotFoundError -> 404
+    interview = interview_docs.get_interview(db, uid, iid)  # NotFoundError -> 404
     scenario = scenarios.get(interview.scenario_id)
     if scenario is None:
         raise ApiError.of(422, "invalid_parameters", "interview_id: its scenario is gone")
@@ -137,7 +133,7 @@ def _create_for_interview(
 
 def _linked_session(db: Db, uid: str, iid: str) -> SessionRef | None:
     try:
-        sid = data_docs.get_interview(db, uid, iid).session_id
+        sid = interview_docs.get_interview(db, uid, iid).session_id
         s = data_docs.get_session(db, uid, sid) if sid else None
     except NotFoundError:
         return None
@@ -203,7 +199,7 @@ def create_session(
             # lost a race with the same key: drop our session, answer with the winner's
             data_docs.delete_session(db, uid, sid)
             if body.interview_id is not None:  # give the interview back: this call linked nothing
-                data_docs.update_interview(db, uid, body.interview_id, {"session_id": None})
+                interview_docs.update_interview(db, uid, body.interview_id, {"session_id": None})
             winner = data_docs.get_idempotency(db, uid, idempotency_key)
             if winner is not None:
                 return _replay(winner, body_hash)

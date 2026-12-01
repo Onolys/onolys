@@ -14,11 +14,13 @@ from onolys_api.audio.ffmpeg import ProbeResult
 from onolys_api.constants import MAX_UPLOAD_BYTES
 from onolys_api.data import docs as data_docs
 from onolys_api.data.store import NotFoundError
+from onolys_api.runs import docs as run_docs
 from onolys_api.sessions import deletion as sessions_deletion
 from onolys_api.sessions.deletion import delete_session_data
 from onolys_api.tasks.errors import PermanentError
 from onolys_api.tasks.handlers import HANDLER_SPECS, HandlerSpec
 from onolys_api.tasks.queue import TaskPayload
+from onolys_api.usage import docs as usage_docs
 
 pytestmark = pytest.mark.unit
 INFRA = Path(__file__).resolve().parents[3] / "infra/modules/runtime-core/main.tf"
@@ -62,13 +64,13 @@ async def test_file_check_failure_discards_session_and_keeps_only_a_stub(
     settings, repo, blobs, name
 ):
     data, tools, size, code = CASES[name]
-    before = data_docs.get_usage(repo, "alice", "2026-01-01")
+    before = usage_docs.get_usage(repo, "alice", "2026-01-01")
     if code == "audio_too_large":  # the staged object is over the limit (never uploaded for real)
         real_size = blobs.size
         blobs.size = lambda k: MAX_UPLOAD_BYTES + 1 if k.startswith("uploads/") else real_size(k)  # type: ignore[method-assign]
     app, sid = await run_validate(settings, repo, blobs, data, tools, size=size)
     assert_discarded(repo, blobs, sid, code)
-    assert data_docs.get_usage(repo, "alice", "2026-01-01") == before  # nothing counted
+    assert usage_docs.get_usage(repo, "alice", "2026-01-01") == before  # nothing counted
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c:
         assert (await c.get(f"/v1/sessions/{sid}", headers=alice_headers())).status_code == 404
         listed = (await c.get("/v1/sessions", headers=alice_headers())).json()
@@ -83,7 +85,7 @@ async def test_discard_removes_recordings_and_runs_too(repo):
 
     data_docs.create_session(repo, "alice", "s1", SessionDoc(uid="alice"), SessionStatusDoc(uid="alice"))
     data_docs.add_recording(repo, "alice", "s1", "original", RecordingDoc(gcs_uri="gs://b/x"))
-    data_docs.create_run(repo,
+    run_docs.create_run(repo,
         "alice",
         "s1",
         "r1",

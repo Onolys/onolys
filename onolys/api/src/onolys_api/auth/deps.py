@@ -19,6 +19,8 @@ from pydantic import BaseModel
 
 from onolys_api import constants as c
 from onolys_api import logs
+from onolys_api.auth import api_keys
+from onolys_api.auth.api_keys import ApiKeyDoc
 from onolys_api.auth.verify import EmailNotVerified, FirebaseVerifier, InvalidToken
 from onolys_api.config import Settings
 from onolys_api.constants import (
@@ -30,7 +32,6 @@ from onolys_api.constants import (
 )
 from onolys_api.data import docs as data_docs
 from onolys_api.data import paths
-from onolys_api.data.models import ApiKeyDoc
 from onolys_api.data.store import ConflictError, Db, in_transaction, uid_query
 from onolys_api.errors import ApiError
 
@@ -78,7 +79,7 @@ class ApiKeyCreated(BaseModel):
 
 
 def api_key_info(db: Db, uid: str) -> ApiKeyInfo:
-    doc = data_docs.active_api_key(db, uid)
+    doc = api_keys.active_api_key(db, uid)
     if doc is None:
         return ApiKeyInfo(active=False)
     return ApiKeyInfo(
@@ -171,7 +172,7 @@ class Authenticator:
         if parsed is None:
             raise _unauthenticated()
         key_id, secret = parsed
-        doc = data_docs.lookup_api_key_for_auth(self._db, key_id)
+        doc = api_keys.lookup_api_key_for_auth(self._db, key_id)
         # always compare, so unknown ids and wrong secrets take the same path
         stored = doc.hash if doc is not None else "0" * 64
         ok = secret_matches(secret, stored)
@@ -180,7 +181,7 @@ class Authenticator:
         now = datetime.now(UTC)
         if doc.last_used_at is None or now - doc.last_used_at >= API_KEY_LAST_USED_EVERY:
             try:
-                data_docs.mark_api_key_used(self._db, doc.uid, key_id, now)
+                api_keys.mark_api_key_used(self._db, doc.uid, key_id, now)
             except Exception as e:  # noqa: BLE001 - best effort: a metadata write never fails auth
                 logs.emit("api_key_last_used_failed", logging.WARNING, exc_class=type(e).__name__)
         return AuthUser(doc.uid, "api_key")
