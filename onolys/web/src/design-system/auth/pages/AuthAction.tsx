@@ -1,14 +1,15 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import { useAuth } from "../AuthProvider";
-import { MIN_PASSWORD_LENGTH, errorCode, mapAuthError } from "../errors";
-import type { EmailChangeInfo, EmailChangeKind } from "../types";
+import { MIN_PASSWORD_LENGTH, errorCode } from "../errors";
+import type { EmailChangeKind } from "../types";
 import { Alert, AlertDescription } from "../../ui/alert";
 import { Button } from "../../ui/button";
 import { AUTH_PATHS, H1, LINK, NOTE } from "../../constants";
-import { ErrorSummary, FORM, STACK, Field, StatusNote } from "./parts";
+import { ErrorSummary, FORM, PASSWORD_HINT, STACK, Field, StatusNote } from "./parts";
 import type { LoginState } from "./Login";
 import { useFormError } from "./useFormError";
+import { isExpiredCode, useCodeCheck } from "./useCodeCheck";
 
 /**
  * In-app handler for Firebase email links (verify email, reset password, change of email, recover email). Firebase's hosted handler
@@ -34,8 +35,6 @@ export function resolveContinue(raw: string | null, allowedHosts: readonly strin
   }
   return home;
 }
-
-const EXPIRED = new Set(["auth/invalid-action-code", "auth/expired-action-code"]);
 
 const NO_HOSTS: readonly string[] = [];
 
@@ -89,7 +88,7 @@ function VerifyEmailAction({ oobCode, continueUrl, hosts }: { oobCode: string; c
     const settle = (o: "same" | "other" | "dead") => live && setChecked({ key: checkKey, owner: o });
     service.checkEmailVerificationCode(oobCode).then(
       (email) => settle(userEmail !== null && email.toLowerCase() === userEmail.toLowerCase() ? "same" : "other"),
-      (err) => settle(EXPIRED.has(errorCode(err) ?? "") ? "dead" : "other"),
+      (err) => settle(isExpiredCode(err) ? "dead" : "other"),
     );
     return () => {
       live = false;
@@ -106,7 +105,7 @@ function VerifyEmailAction({ oobCode, continueUrl, hosts }: { oobCode: string; c
       setDone(true);
     } catch (err) {
       const code = errorCode(err) ?? "";
-      if (EXPIRED.has(code)) setFailure(code);
+      if (isExpiredCode(err)) setFailure(code);
       else form.fail(err);
     } finally {
       setBusy(false);
@@ -190,34 +189,11 @@ function CheckFailed({ message, onRetry }: { message: string; onRetry: () => voi
 
 function ResetPasswordAction({ oobCode }: { oobCode: string }) {
   const { service } = useAuth();
-  const [email, setEmail] = useState<string | null>(null);
-  const [invalid, setInvalid] = useState(false);
-  const [checkError, setCheckError] = useState<string | null>(null);
-  const [attempt, setAttempt] = useState(0);
   const [busy, setBusy] = useState(false);
   const navigate = useNavigate();
   const form = useFormError();
-
-  // Checking the code does not consume it, so this is safe on load.
-  useEffect(() => {
-    let live = true;
-    service.verifyPasswordResetCode(oobCode).then(
-      (e) => live && setEmail(e),
-      (err) => {
-        if (!live) return;
-        if (EXPIRED.has(errorCode(err) ?? "")) setInvalid(true);
-        else setCheckError(mapAuthError(errorCode(err)).message);
-      },
-    );
-    return () => {
-      live = false;
-    };
-  }, [service, oobCode, attempt]);
-
-  function retryCheck() {
-    setCheckError(null);
-    setAttempt((n) => n + 1);
-  }
+  const check = useCallback(() => service.verifyPasswordResetCode(oobCode), [service, oobCode]);
+  const { value: email, invalid, error: checkError, retry: retryCheck, expire } = useCodeCheck(check);
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -233,7 +209,7 @@ function ResetPasswordAction({ oobCode }: { oobCode: string }) {
       // Login shows "Password updated" and prefills the email.
       void navigate(AUTH_PATHS.login, { replace: true, state: { email: email ?? undefined, passwordUpdated: true } satisfies LoginState });
     } catch (err) {
-      if (EXPIRED.has(errorCode(err) ?? "")) setInvalid(true);
+      if (isExpiredCode(err)) expire();
       else form.fail(err);
     } finally {
       setBusy(false);
@@ -263,7 +239,7 @@ function ResetPasswordAction({ oobCode }: { oobCode: string }) {
           Resetting the password for <strong>{email}</strong>.
         </p>
         <Field label="New password" id="reset-password" name="password" type="password" autoComplete="new-password" required minLength={MIN_PASSWORD_LENGTH} />
-        <p className={NOTE}>At least {MIN_PASSWORD_LENGTH} characters. No other rules.</p>
+        <p className={NOTE}>{PASSWORD_HINT}</p>
         <Button type="submit" disabled={busy}>
           Update password
         </Button>
@@ -280,10 +256,8 @@ const COPY: Record<EmailChangeKind, { title: string; button: string; doneTitle: 
 function EmailChangeAction({ mode, oobCode, continueUrl, hosts }: { mode: EmailChangeKind; oobCode: string; continueUrl: string | null; hosts: readonly string[] }) {
   const { service } = useAuth();
   const navigate = useNavigate();
-  const [info, setInfo] = useState<EmailChangeInfo | null>(null);
-  const [invalid, setInvalid] = useState(false);
-  const [checkError, setCheckError] = useState<string | null>(null);
-  const [attempt, setAttempt] = useState(0);
+  const check = useCallback(() => service.checkEmailChangeCode(oobCode, mode), [service, oobCode, mode]);
+  const { value: info, invalid, error: checkError, retry: retryCheck, expire } = useCodeCheck(check);
   const [busy, setBusy] = useState(false);
   const [signedIn, setSignedIn] = useState<boolean | null>(null); // null until applied
   const [resetSent, setResetSent] = useState(false);
@@ -292,26 +266,6 @@ function EmailChangeAction({ mode, oobCode, continueUrl, hosts }: { mode: EmailC
   const copy = COPY[mode];
 
   // Checking the code does not consume it, so this is safe on load. Applying waits for a click.
-  useEffect(() => {
-    let live = true;
-    service.checkEmailChangeCode(oobCode, mode).then(
-      (i) => live && setInfo(i),
-      (err) => {
-        if (!live) return;
-        if (EXPIRED.has(errorCode(err) ?? "")) setInvalid(true);
-        else setCheckError(mapAuthError(errorCode(err)).message);
-      },
-    );
-    return () => {
-      live = false;
-    };
-  }, [service, oobCode, mode, attempt]);
-
-  function retryCheck() {
-    setCheckError(null);
-    setAttempt((n) => n + 1);
-  }
-
   async function apply() {
     form.clear();
     setBusy(true);
@@ -319,7 +273,7 @@ function EmailChangeAction({ mode, oobCode, continueUrl, hosts }: { mode: EmailC
       const result = await service.applyEmailChange(oobCode);
       setSignedIn(result.signedIn);
     } catch (err) {
-      if (EXPIRED.has(errorCode(err) ?? "")) setInvalid(true);
+      if (isExpiredCode(err)) expire();
       else form.fail(err);
     } finally {
       setBusy(false);

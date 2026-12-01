@@ -3,12 +3,12 @@ import { createAuthFetch } from "./authFetch";
 
 const res = (status: number) => new Response("{}", { status });
 function setup(statuses: number[]) {
-  const base = vi.fn(async (_u: RequestInfo | URL, _i?: RequestInit) => res(statuses.shift() ?? 200));
+  const base = vi.fn(async (_r: Request) => res(statuses.shift() ?? 200));
   const getToken = vi.fn(async (force?: boolean) => (force ? "fresh" : "old"));
   const onUnauthorized = vi.fn();
   const onForbidden = vi.fn();
   const f = createAuthFetch({ fetch: base as unknown as typeof fetch, getToken, onUnauthorized, onForbidden });
-  const auth = (i: number) => new Headers(base.mock.calls[i]![1]!.headers).get("Authorization");
+  const auth = (i: number) => base.mock.calls[i]![0].headers.get("Authorization");
   return { f, base, getToken, onUnauthorized, onForbidden, auth };
 }
 
@@ -18,7 +18,7 @@ describe("createAuthFetch", () => {
     const r = await s.f("https://x/v1/audit", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
     expect(r.status).toBe(200);
     expect(s.auth(0)).toBe("Bearer old");
-    expect(new Headers(s.base.mock.calls[0]![1]!.headers).get("Content-Type")).toBe("application/json");
+    expect(s.base.mock.calls[0]![0].headers.get("Content-Type")).toBe("application/json");
     expect(s.getToken).toHaveBeenCalledWith(false);
   });
 

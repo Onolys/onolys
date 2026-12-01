@@ -6,6 +6,9 @@ import { navigateEval } from './evalNavigation';
 import { Root } from './Root';
 import { signedInService, signedOutService } from './testAuth';
 
+/** The shared replay hands the base fetch a Request, not a URL string. */
+const reqUrl = (input: RequestInfo | URL) => (input instanceof Request ? input.url : String(input));
+
 afterEach(() => { cleanup(); window.history.replaceState({}, '', '/'); });
 it.each(['/', '/?runs=r1&view=compare&tab=overview'])('never calls the API while signed out at %s', async path => {
   window.history.replaceState({}, '', path);
@@ -34,11 +37,11 @@ it('a repeated 401 offers sign-in recovery after exactly one token refresh', asy
   expect(signOut).toHaveBeenCalledOnce();
 });
 it('loads New run only after an allowed /me response', async () => {
-  const baseFetch = vi.fn(async (input: RequestInfo | URL) => new Response(JSON.stringify(String(input).endsWith('/me') ? {} : String(input).includes('/options') ? { engines: [], models: [], defaults: { engines: [], selection: { models: [], tiers: [], efforts: [] }, label: '' } } : { datasets: [], errors: [] })));
+  const baseFetch = vi.fn(async (input: RequestInfo | URL) => new Response(JSON.stringify(reqUrl(input).endsWith('/me') ? {} : reqUrl(input).includes('/options') ? { engines: [], models: [], defaults: { engines: [], selection: { models: [], tiers: [], efforts: [] }, label: '' } } : { datasets: [], errors: [] })));
   render(<Root service={await signedInService()} baseFetch={baseFetch} />);
   expect(await screen.findByRole('heading', { name: 'New run' })).toBeTruthy();
   await waitFor(() => expect(baseFetch.mock.calls.length).toBe(3));
-  expect(String(baseFetch.mock.calls[0][0])).toContain('/v1/me');
+  expect(reqUrl(baseFetch.mock.calls[0][0])).toContain('/v1/me');
 });
 it('clears the previous user view and checks access again when the UID changes', async () => {
   const account = (uid: string): AuthUser => ({
@@ -54,7 +57,7 @@ it('clears the previous user view and checks access again when the UID changes',
   vi.spyOn(service, 'getToken').mockResolvedValue('synthetic');
   let gateChecks = 0;
   const baseFetch = vi.fn(async (input: RequestInfo | URL) => {
-    if (String(input).endsWith('/me')) {
+    if (reqUrl(input).endsWith('/me')) {
       gateChecks += 1;
       return new Response('{}', { status: gateChecks === 1 ? 200 : 403 });
     }
@@ -138,7 +141,7 @@ it('keeps New run hidden on server errors and offers Retry', async () => {
 it('restores an existing backend run from its URL after reload and handles browser navigation', async () => {
   window.history.replaceState({}, '', '/?run=saved%2Frun');
   const baseFetch = vi.fn(async (input: RequestInfo | URL) => {
-    const path = String(input);
+    const path = reqUrl(input);
     return new Response(JSON.stringify(path.endsWith('/me') ? {} : path.includes('/runs/') ? {
       run_id: 'saved/run', can_manage: true, status: 'done', completed_units: 0, total_units: 0, failed_units: 0, cancelled_units: 0,
       usage: { input_tokens: 0, output_tokens: 0 }, cost_usd_est: 0, unpriced_units: 0, units: [],
@@ -149,8 +152,8 @@ it('restores an existing backend run from its URL after reload and handles brows
   });
   const view = render(<Root service={await signedInService()} baseFetch={baseFetch} />);
   expect(await screen.findByRole('heading', { name: 'Run - saved/run' })).toBeTruthy();
-  expect(baseFetch.mock.calls.some(call => String(call[0]).endsWith('/v1/runs/saved%2Frun'))).toBe(true);
-  expect(baseFetch.mock.calls.some(call => String(call[0]).includes('/datasets'))).toBe(false);
+  expect(baseFetch.mock.calls.some(call => reqUrl(call[0]).endsWith('/v1/runs/saved%2Frun'))).toBe(true);
+  expect(baseFetch.mock.calls.some(call => reqUrl(call[0]).includes('/datasets'))).toBe(false);
   window.history.pushState({}, '', '/?view=history');
   window.dispatchEvent(new PopStateEvent('popstate'));
   expect(await screen.findByRole('heading', { name: 'History' })).toBeTruthy();
@@ -193,7 +196,7 @@ it('opens Compare separately and restores tab URL navigation and browser back',a
  const overview=reportFixture('overview'), analysis=reportFixture('analysis');
  window.history.replaceState({},'', '/?runs=r1&view=compare&tab=overview');
  const baseFetch=vi.fn(async(input:RequestInfo|URL)=>{
-  const path=new URL(String(input),'https://eval').pathname;return new Response(JSON.stringify(path.endsWith('/reports')?{evaluation:'miti',tabs:[{id:'overview',title:'Overview'},{id:'more-analysis',title:'More analysis'}],codes:[]}:path.includes('/reports/overview')?overview:path.includes('/reports/more-analysis')?analysis:path.endsWith('/me')?{}:{run_id:'r1',status:'done',input:{dataset_id:'saved',session_ids:['s1']},units:[]}));
+  const path=new URL(reqUrl(input),'https://eval').pathname;return new Response(JSON.stringify(path.endsWith('/reports')?{evaluation:'miti',tabs:[{id:'overview',title:'Overview'},{id:'more-analysis',title:'More analysis'}],codes:[]}:path.includes('/reports/overview')?overview:path.includes('/reports/more-analysis')?analysis:path.endsWith('/me')?{}:{run_id:'r1',status:'done',input:{dataset_id:'saved',session_ids:['s1']},units:[]}));
  });
  render(<Root service={await signedInService()} baseFetch={baseFetch}/>);
  expect(await screen.findByRole('heading',{name:'Compare - Synthetic lines'})).toBeTruthy();expect(screen.queryByRole('heading',{name:'Unit progress'})).toBeNull();
@@ -261,9 +264,9 @@ it.each([
   const launch = { launch_id: 'launch', runs: defaults.engines.map((engine, index) => ({
     run_id: `run-${index}`, status: 'queued', engine, combo_key: 'claude/sonnet/low',
   })) };
-  const baseFetch = vi.fn<typeof fetch>(async (input, init) => {
-    const path = new URL(String(input), window.location.href).pathname;
-    if (path === '/v1/runs' && init?.method === 'POST') {
+  const baseFetch = vi.fn<typeof fetch>(async input => {
+    const path = new URL(reqUrl(input), window.location.href).pathname;
+    if (path === '/v1/runs' && input instanceof Request && input.method === 'POST') {
       receivedLaunch();
       return delayed;
     }

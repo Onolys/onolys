@@ -4,6 +4,7 @@
  * forced-refresh retry on 401 before signalling sign-out.
  */
 import createClient from "openapi-fetch";
+import { createAuthReplayFetch, type TokenProvider } from "../design-system/auth/authReplay";
 import { apiBaseUrlOverride } from "../config";
 import { WEB_VERSION } from "./buildInfo";
 import { parseErrorBody } from "./errors";
@@ -15,9 +16,6 @@ export const DEFAULT_BASE_URL = "/v1";
 export function apiBaseUrl(): string {
   return new URL(apiBaseUrlOverride() ?? DEFAULT_BASE_URL, window.location.origin).href.replace(/\/$/, "");
 }
-
-/** `forceRefresh` maps to Firebase `getIdToken(true)`; null = signed out. */
-export type TokenProvider = (forceRefresh?: boolean) => Promise<string | null>;
 
 export interface ApiClientOptions {
   baseUrl?: string;
@@ -38,36 +36,19 @@ function isCreateSession(request: Request, baseUrl: string): boolean {
   return path === `${base}/sessions`;
 }
 
-function withToken(request: Request, token: string | null): Request {
-  const next = new Request(request);
-  next.headers.set(CLIENT_VERSION_HEADER, WEB_VERSION);
-  if (token) next.headers.set("Authorization", `Bearer ${token}`);
-  else next.headers.delete("Authorization");
-  return next;
-}
-
 export function createApiClient(opts: ApiClientOptions) {
   const baseUrl = opts.baseUrl ?? DEFAULT_BASE_URL;
-  const doFetch = opts.fetch ?? ((r: Request) => globalThis.fetch(r));
-
-  const authedFetch = async (input: Request): Promise<Response> => {
-    // The key is only meaningful on create; strip it everywhere else.
-    if (isCreateSession(input, baseUrl)) {
-      if (!input.headers.has(IDEMPOTENCY_HEADER)) {
-        input.headers.set(IDEMPOTENCY_HEADER, globalThis.crypto.randomUUID());
-      }
-    } else {
-      input.headers.delete(IDEMPOTENCY_HEADER);
-    }
-
-    const replay = input.clone(); // body is single-use
-    const first = await doFetch(withToken(input, await opts.getToken(false)));
-    if (first.status !== 401) return first;
-
-    const second = await doFetch(withToken(replay, await opts.getToken(true)));
-    if (second.status === 401) opts.onSessionExpired();
-    return second;
-  };
+  const authedFetch = createAuthReplayFetch({
+    send: opts.fetch ?? ((r: Request) => globalThis.fetch(r)),
+    getToken: opts.getToken,
+    onSessionExpired: opts.onSessionExpired,
+    prepare: (request) => {
+      request.headers.set(CLIENT_VERSION_HEADER, WEB_VERSION);
+      // The key is only meaningful on create; strip it everywhere else.
+      if (!isCreateSession(request, baseUrl)) request.headers.delete(IDEMPOTENCY_HEADER);
+      else if (!request.headers.has(IDEMPOTENCY_HEADER)) request.headers.set(IDEMPOTENCY_HEADER, globalThis.crypto.randomUUID());
+    },
+  });
 
   return createClient<ApiPaths>({ baseUrl, fetch: authedFetch });
 }
