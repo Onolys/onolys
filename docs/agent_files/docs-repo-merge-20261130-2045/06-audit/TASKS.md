@@ -68,7 +68,7 @@ Keep report uncertainty caveats specific and use the same per-line capability in
 
 ### 07 Docs rebuild
 
-The path-only API test in [F-199](../../chore-audit-20261201-0350/report.md#finding-f-199) is pending for `fix/audit-final`. Update the scripts README link when the setup guide moves in the docs rebuild. Follow the [07 PRD](../07-docs-rebuild/PRD.md). Apply the docs findings against the final code, refresh the current architecture and source references, and verify links, indexes, accepted setup commands and documentation rules in CI. Include the docs associated with each earlier code change in that change's PR.
+The path-only API test in [F-199](../../chore-audit-20261201-0350/report.md#finding-f-199) was removed on `fix/audit-final` in `6698091b`. Update the scripts README link when the setup guide moves in the docs rebuild. Follow the [07 PRD](../07-docs-rebuild/PRD.md). Apply the docs findings against the final code, refresh the current architecture and source references, and verify links, indexes, accepted setup commands and documentation rules in CI. Include the docs associated with each earlier code change in that change's PR.
 
 Carried items: docs still hardcode Firebase CLI 15.37.0 (`docs/testing/local-setup.md`, `onolys/web/README.md`, `onolys/web/tests/e2e/README.md`, `onolys/api/README.md`); point them at `.github/firebase-tools-version` (U09, [#157](https://github.com/Onolys/onolys/pull/157)).
 
