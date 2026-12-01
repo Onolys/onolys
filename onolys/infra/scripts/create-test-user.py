@@ -22,7 +22,6 @@ import getpass
 import json
 import os
 import secrets
-import string
 import sys
 import urllib.request
 
