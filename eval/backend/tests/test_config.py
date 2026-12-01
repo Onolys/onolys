@@ -39,12 +39,21 @@ def test_native_settings_use_worker_audience_without_product_credentials():
 @pytest.mark.parametrize("name", [
     "ENV", "REGION", "AUDIO_BUCKET", "WORKER_URL", "TASKS_QUEUE",
     "TASKS_SA", "DATASETS_BUCKET", "AUTH_PROJECT", "GCP_PROJECT", "TASKS_OIDC_AUDIENCE",
-    "ROUTES_FILE", "PROD_ROUTES_FILE", "DEFAULT_PRESET", "UID_HMAC_KEY", "ALLOWED_EMAILS",
+    "ROUTES_FILE", "DEFAULT_PRESET", "UID_HMAC_KEY", "ALLOWED_EMAILS",
 ])
 def test_missing_cloud_setting_fails_closed(name):
     env = {key: value for key, value in VALUES.items() if key != name}
     with pytest.raises(ValidationError, match=name):
         EvalConfig(**env)
+
+
+def test_prod_routes_default_to_the_image_file_and_can_be_overridden(monkeypatch):
+    monkeypatch.delenv("PROD_ROUTES_FILE", raising=False)
+    required = {key: value for key, value in VALUES.items() if key != "PROD_ROUTES_FILE"}
+    assert EvalConfig(**required).prod_routes_file == "/app/config/prod/routes.yaml"
+    monkeypatch.setenv("PROD_ROUTES_FILE", "/tmp/reviewed-prod/routes.yaml")
+    assert EvalConfig(**required).prod_routes_file == "/tmp/reviewed-prod/routes.yaml"
+    assert EvalConfig(**VALUES).prod_routes_file == VALUES["PROD_ROUTES_FILE"]
 
 
 def test_reads_the_environment_and_keyword_arguments_win(monkeypatch):

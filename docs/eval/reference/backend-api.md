@@ -82,7 +82,7 @@ including authorization errors and unexpected server errors.
 | `WORKER_URL` | Required | Private worker base URL |
 | `TASKS_OIDC_AUDIENCE` | Required | Expected task token audience, set to `WORKER_URL` in Cloud Run |
 | `DEFAULT_PRESET`, `ROUTES_FILE` | Required | Configured route profile and YAML file used to resolve run routes |
-| `PROD_ROUTES_FILE` | Required | Prod routes file (`config/prod/routes.yaml`, from `onolys/infra/prod/routes.yaml`). Its `DEFAULT_PRESET` `mid` route sets the default model selection labelled "(prod)"; runs never execute on it |
+| `PROD_ROUTES_FILE` | `/app/config/prod/routes.yaml` in the eval image | Overrides the prod routes file used to label the default model selection "(prod)". Execution uses `ROUTES_FILE` |
 | `PRICES_FILE` | Required (set in the image) | Path to `onolys/infra/prices.yaml`, the price book used to estimate run cost |
 | `GIT_SHA` | Git HEAD in a source checkout for run identity | Release commit recorded in run identity and structured logs |
 | `MAX_PER_PROVIDER` | Required, set by infra | Maximum in-flight evaluation cells per provider |

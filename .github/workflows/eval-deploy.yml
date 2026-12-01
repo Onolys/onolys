@@ -144,7 +144,7 @@ jobs:
           required = {
               'ENV', 'GCP_PROJECT', 'REGION', 'AUTH_PROJECT', 'AUDIO_BUCKET',
               'DATASETS_BUCKET', 'TASKS_QUEUE', 'TASKS_SA', 'WORKER_URL', 'MAX_PER_PROVIDER',
-              'TASKS_OIDC_AUDIENCE', 'DEFAULT_PRESET', 'ROUTES_FILE', 'PROD_ROUTES_FILE', 'CORS_ORIGINS',
+              'TASKS_OIDC_AUDIENCE', 'DEFAULT_PRESET', 'ROUTES_FILE', 'CORS_ORIGINS',
           }
           environments = []
           for service in (os.environ['WORKER_SERVICE'], 'onolys-eval-backend-eval'):
