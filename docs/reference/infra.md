@@ -142,7 +142,7 @@ Configure `production` for Cloud Run and Rules, and `production-hosting` for Hos
 
 The staging and production deployers each use the `github` Workload Identity pool and provider in their own GCP project. The provider checks the `Onolys/onolys` repository and the top-level `workflow_ref`, including when a deployment job calls `_deploy-cloudrun.yml`.
 
-The staging build and production resolver share the [staging registry action](../../.github/actions/auth-staging-registry/action.yml). It validates the staging release target before authenticating as the staging deployer for the build or the read-only staging resolver for production promotion.
+The staging build and production resolver share the [staging registry action](../../.github/actions/auth-staging-registry/action.yml). It validates the staging release target before authenticating as the staging deployer for the build or the read-only staging resolver for production promotion. The production resolver keeps its workflow checkout for the authentication cleanup and reads the resolved commit from a separate worktree.
 
 | Deployer | Top-level workflow | GitHub event and ref |
 |---|---|---|
