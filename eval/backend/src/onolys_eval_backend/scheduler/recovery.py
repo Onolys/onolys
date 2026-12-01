@@ -12,6 +12,7 @@ from onolys_eval_backend.constants import (
     SWEEP_PAGE_SIZE,
     TICK_DELAY_S,
 )
+from onolys_eval_backend.logs import emit
 
 logger = logging.getLogger(__name__)
 
@@ -101,9 +102,10 @@ def run_sweep(services, cursor: str | None = None) -> int:
                     )
             else:
                 ensure_tick(services, saved.id, doc)
-        except Exception:
-            logger.exception(
-                "eval_sweep_group_failed", extra={"json_fields": {"eval_run_id": saved.id}}
+        except Exception as exc:
+            emit(
+                logger, "eval_sweep_group_failed", logging.ERROR,
+                eval_run_id=saved.id, exc_class=type(exc).__name__,
             )
     if page.next_cursor:
         epoch = int(utc_now().timestamp() // STALE_TICK_S)

@@ -33,6 +33,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from onolys_eval_backend.constants import CELL_LEASE_S, REPORT_PREFIX
 from onolys_eval_backend.eval_sessions import canonical_sha256, read_transcript
+from onolys_eval_backend.logs import emit
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/tasks")
@@ -114,7 +115,7 @@ class CellWorker:
             if cell is None:
                 return "missing"
             fields = {"run_id": cell_id, "eval_run_id": cell.eval_run_id}
-            logger.info("cell_started", extra={"json_fields": {**fields, "attempt": cell.attempt}})
+            emit(logger, "cell_started", **fields, attempt=cell.attempt)
             try:
                 session = await asyncio.to_thread(repo.get_session, cell.sid)
                 if session is None:
@@ -163,8 +164,7 @@ class CellWorker:
             except TRANSIENT_STORAGE:
                 pass  # The bounded sweep recovers an expired lease after an ongoing outage.
             raise
-        logger.info("cell_finished", extra={"json_fields": {
-            **fields, "status": updates["status"], "saved": bool(saved)}})
+        emit(logger, "cell_finished", **fields, status=updates["status"], saved=bool(saved))
         return updates["status"] if saved else "stale"
 
 

@@ -6,6 +6,7 @@ import logging
 from onolys_eval.adapters import report_scores
 
 from onolys_eval_backend.constants import ZERO_USAGE
+from onolys_eval_backend.logs import emit
 from onolys_eval_backend.scheduler.plan import plan_cells
 
 logger = logging.getLogger(__name__)
@@ -76,7 +77,7 @@ def _scores(services, cell):
         if report is not None:
             return report_scores(report).model_dump(mode="json"), []
     except (KeyError, ValueError, TypeError):
-        logger.warning("scores_unavailable", extra={"json_fields": {"run_id": cell["run_id"]}})
+        emit(logger, "scores_unavailable", logging.WARNING, run_id=cell["run_id"])
     return None, ["Scores unavailable: the report could not be scored."]
 
 

@@ -1,0 +1,38 @@
+"""Eval's policy for content-free event codes, identifiers and counters."""
+
+import logging
+
+from onolys_api.log_privacy import PhiFilter, install_handler, make_handler
+from onolys_engine import LOG_FIELDS
+
+# The engine can log a provider message in the product. In eval, keep only its diagnostic codes
+# and metrics, alongside the eval backend's own event fields.
+_ALLOWED_FIELDS = (LOG_FIELDS - {"provider_error", "failure"}) | {
+    "attempt",
+    "cell",
+    "dataset_id",
+    "email_hash",
+    "error_code",
+    "eval_run_id",
+    "n",
+    "saved",
+}
+
+
+def configure_logging(code_version: str = "dev") -> None:
+    install_handler(
+        make_handler(
+            PhiFilter(
+                code_version,
+                allowed_fields=_ALLOWED_FIELDS,
+                event_loggers=("onolys_eval_backend.", "onolys_engine"),
+            )
+        ),
+        route_uvicorn=True,
+    )
+
+
+def emit(logger: logging.Logger, event: str, level: int = logging.INFO, **fields) -> None:
+    """Log a fixed event name and content-free fields."""
+    kept = {name: value for name, value in fields.items() if value is not None}
+    logger.log(level, event, extra={"fields": kept})

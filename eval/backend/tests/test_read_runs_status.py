@@ -91,7 +91,7 @@ def test_failed_run_exposes_error_code_in_summary_and_detail(services):
     assert detail(c, rid)["error"] == {"code": "enqueue_failed"}
 
 
-def test_enqueue_failure_logs_exception_message(services, caplog):
+def test_enqueue_failure_logs_code_and_class_without_provider_text(services, caplog):
     import logging
 
     def boom(*args, **kwargs):
@@ -102,7 +102,9 @@ def test_enqueue_failure_logs_exception_message(services, caplog):
     with caplog.at_level(logging.ERROR):
         rid, _ = make_run(c)
     assert detail(c, rid)["status"] == "failed"
-    assert any("403 queue denied" in r.getMessage() for r in caplog.records)
+    (record,) = (r for r in caplog.records if r.getMessage() == "tick_enqueue_failed")
+    assert record.fields == {"eval_run_id": rid, "exc_class": "PermissionError"}
+    assert "403 queue denied" not in caplog.text
 
 
 def test_storage_retry_keeps_one_unit_and_exposes_native_attempt(services):

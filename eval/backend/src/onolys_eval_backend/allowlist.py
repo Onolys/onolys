@@ -14,6 +14,8 @@ from typing import Any, Protocol
 from onolys_api.auth import EmailNotVerified, InvalidToken
 from onolys_api.errors import ApiError
 
+from onolys_eval_backend.logs import emit
+
 log = logging.getLogger("onolys_eval_backend.allowlist")
 
 
@@ -65,24 +67,26 @@ class AllowlistMiddleware:
         try:
             claims = await asyncio.to_thread(self.verifier.verify_claims, token)
         except EmailNotVerified:
-            log.info("eval auth denied: email not verified")
+            emit(log, "eval_auth_denied", error_code="email_unverified")
             return await deny(send, 403, "email_unverified", "Not allowed.")
         except InvalidToken:
-            log.info("eval auth denied: invalid token")
+            emit(log, "eval_auth_denied", error_code="unauthenticated")
             return await deny(send, 401, "unauthenticated", "Authentication required.")
         except ApiError:  # the verifier raises only 503, when the signing keys are unreachable
-            log.warning("eval auth: signing keys unavailable")
+            emit(
+                log, "eval_auth_unavailable", logging.WARNING, error_code="upstream_unavailable"
+            )
             return await deny(send, 503, "upstream_unavailable", "Service temporarily unavailable.")
         uid = claims.get("sub")
         if not isinstance(uid, str) or not uid.strip():
             return await deny(send, 401, "unauthenticated", "Authentication required.")
         email = claims.get("email")
         if not isinstance(email, str) or not email:
-            log.info("eval auth denied: email not verified")
+            emit(log, "eval_auth_denied", error_code="email_unverified")
             return await deny(send, 403, "email_unverified", "Not allowed.")
         email = email.strip().lower()
         if email not in self.allowed:
-            log.info("eval auth denied: not on allowlist")
+            emit(log, "eval_auth_denied", error_code="not_allowlisted")
             return await deny(send, 403, "not_allowlisted", "Not allowed.")
         scope.setdefault("state", {}).update(user_uid=uid, user_email=email)
         await self.app(scope, receive, send)

@@ -32,6 +32,17 @@ access to the Terraform-managed dataset bucket. When using an external
 `datasets_source_bucket`, the bucket owner grants read access to both
 runtime identities. Recordings and result artifacts use `AUDIO_BUCKET`.
 
+## Runtime logging
+
+The backend and worker send structured JSON to stderr. An event such as
+`tick_enqueue_failed` includes the eval run ID, exception class and release commit.
+The log handler keeps allowlisted diagnostic fields and suppresses provider
+messages, exception text, tracebacks, and request metadata attached to app log
+records. Uvicorn errors use the same handler. The deployed server disables
+Uvicorn access logs.
+[Eval log policy](../../../eval/backend/src/onolys_eval_backend/logs.py) ·
+[Shared logging filters](../../../onolys/api/src/onolys_api/log_privacy.py)
+
 ## Release configuration
 
 Set these seven GitHub repository variables for the eval workflow.

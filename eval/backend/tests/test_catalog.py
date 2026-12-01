@@ -207,9 +207,9 @@ def test_one_bad_manifest_keeps_list_and_reports_error(catalog_services, change,
     assert [d["dataset_id"] for d in body["datasets"]] == ["good"]
     assert [e["dataset_id"] for e in body["errors"]] == ["synthetic"]
     assert set(body["errors"][0]) == {"dataset_id", "reason"} and body["errors"][0]["reason"]
-    records = [r for r in caplog.records if r.getMessage() == "dataset catalog failed"]
-    assert [r.dataset_id for r in records] == ["synthetic"]
-    assert records[0].exc_info is not None
+    records = [r for r in caplog.records if r.getMessage() == "dataset_catalog_failed"]
+    assert [r.fields["dataset_id"] for r in records] == ["synthetic"]
+    assert records[0].fields["exc_class"] in {"ValidationError", "DatasetInvalid"}
     assert "must-never-leak" not in response.text
     assert "must-never-leak" not in caplog.text
 
@@ -230,8 +230,8 @@ def test_bad_manifest_detail_is_503_and_logged(catalog_services, change, caplog)
         response = client(catalog_services).get("/v1/datasets/synthetic", headers=AUTH)
     assert response.status_code == 503
     assert response.json() == {"detail": "Dataset catalog unavailable."}
-    records = [r for r in caplog.records if r.getMessage() == "dataset catalog failed"]
-    assert [r.dataset_id for r in records] == ["synthetic"]
+    records = [r for r in caplog.records if r.getMessage() == "dataset_catalog_failed"]
+    assert [r.fields["dataset_id"] for r in records] == ["synthetic"]
     assert "must-never-leak" not in caplog.text
 
 
@@ -282,8 +282,9 @@ def test_bucket_failures_never_expose_details(catalog_services, caplog):
         response = client(catalog_services).get("/v1/datasets", headers=AUTH)
     assert response.status_code == 503
     assert response.json() == {"detail": "Dataset catalog unavailable."}
-    assert "private paths" not in str(caplog.records[0].exc_info[1])
-    assert [r.getMessage() for r in caplog.records] == ["dataset catalog failed"]
+    assert caplog.records[0].fields["exc_class"] == "RuntimeError"
+    assert "private paths" not in caplog.text
+    assert [r.getMessage() for r in caplog.records] == ["dataset_catalog_failed"]
 
 
 def test_all_shipped_engine_options_use_public_protocol_metadata(services):
