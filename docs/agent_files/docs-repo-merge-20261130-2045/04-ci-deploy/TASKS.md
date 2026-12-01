@@ -16,9 +16,9 @@ Source of truth: docs/agent_files/docs-repo-merge-20261130-2045/04-ci-deploy/PRD
 | 6 | Catalog 503 root cause (dev-bug) | 01 | done |
 | 7 | Catalog backend: errors list, logging, tests | 6, 03 | done |
 | 8 | Eval web error banner | 7, 02, 03 | done |
-| 9 | Pre-merge live steps and dry-run verification | 3, 4, 5, 7, 8 | todo |
-| 10 | Merge PR 1 and first deploy watch (post-merge) | 9 | todo |
-| 11 | Post-merge no-op deploy check and cutover record (post-merge) | 10 | todo |
+| 9 | Pre-merge live steps and dry-run verification | 3, 4, 5, 7, 8 | deferred (live; owner said no live runs) |
+| 10 | Merge PR 1 and first deploy watch (post-merge) | 9 | deferred (post-merge) |
+| 11 | Post-merge no-op deploy check and cutover record (post-merge) | 10 | deferred (post-merge) |
 | 12 | Final acceptance walk | 1-11 | todo |
 
 ## Task 1 — path-filters.yml and case-table test
@@ -28,7 +28,7 @@ Done when: The test passes for every matrix row. Breaking one pattern on purpose
 
 ## Task 2 — Prod workflows and merged deploy workflow
 What it is / what it means: Product pipeline renamed and gated for the merged tree (PRD R1, R2, R3, Decision 4).
-What changes at a high level: Rename to `prod-ci` (jobs `prod-*`, `changes` job, `prod-required` always-pass gate, main-push concurrency `cancel-in-progress: false`), `prod-deploy-staging` (`workflows: [prod-ci]`, `scope` job diffing against the Cloud Run `GIT_SHA`, fail open), `prod-deploy-prod` (rename only), `prod-nightly`, `prod-pr-preview(-cleanup)` (paths re-rooted, never `eval/**`). One `_deploy-cloudrun.yml` with input `environment`. Rename `required_gate.py` `JOB_FLAGS` and update its tests. Build paths use root context; `setup-emulators` firebase path to `onolys/firebase`. Both deploy workflows get `workflow_dispatch` `dry_run` (default true) and `base`; dry run only writes the scope decision to the summary.
+What changes at a high level: Rename to `prod-ci` (jobs `prod-*`, `changes` job, `prod-required` always-pass gate, main-push concurrency `cancel-in-progress: false`), `prod-deploy-staging` (`workflows: [prod-ci]`, `scope` (via `_deploy-scope.yml`) diffing against the last green run of the workflow on main, fail open), `prod-deploy-prod` (rename only), `prod-nightly`, `prod-pr-preview(-cleanup)` (paths re-rooted, never `eval/**`). One `_deploy-cloudrun.yml` with input `environment`. Rename `required_gate.py` `JOB_FLAGS` and update its tests. Build paths use root context; `setup-emulators` firebase path to `onolys/firebase`. Both deploy workflows get `workflow_dispatch` `dry_run` (default true) and `base`; dry run only writes the scope decision to the summary.
 Done when: actionlint passes. Gate script tests pass. A dry run on the branch prints the scope decision without building or authenticating.
 
 ## Task 3 — Eval workflows, shards, scope gate
