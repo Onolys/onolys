@@ -47,6 +47,35 @@ class EvalSession(Doc):
     clinician_speaker: str
 
 
+# Launch inputs that may differ between runs being compared: the experiment itself. Compare
+# discloses them (combo labels, engine, repeats) and never rejects on them.
+EXPERIMENT_INPUTS = ("engine", "combo", "repeats")
+
+
+def comparison_identity(session: EvalSession) -> dict:
+    """The pinned inputs the cells actually use; the one projection behind run equivalence.
+
+    Two runs compare only when every session has equal identity here: item, transcript and
+    gold content, selected span, language, clinician speaker and change goal."""
+    return {
+        "source": session.source,
+        "item": session.dataset_id if session.source == "dataset" else session.dataset_session_id,
+        "dataset_session_id": session.dataset_session_id,
+        "transcript_sha256": session.transcript_ref.sha256,
+        "gold_sha256": session.gold_ref.sha256 if session.gold_ref else None,
+        "coded_span": session.coded_span.model_dump() if session.coded_span else None,
+        "language": session.language,
+        "clinician_speaker": session.clinician_speaker,
+        "change_goal": session.change_goal,
+    }
+
+
+def session_set_hash(sessions: list[EvalSession]) -> str:
+    """Order-independent hash of the sessions' comparison identities."""
+    identities = [comparison_identity(session) for session in sessions]
+    return canonical_sha256(sorted(identities, key=canonical_bytes))
+
+
 @dataclass(frozen=True)
 class SessionSource:
     dataset_id: str | None
