@@ -65,8 +65,9 @@ class CellOps:
     def finish_cell(self, cell_id: str, owner: str, attempt: int, updates: dict, **kwargs) -> bool:
         return eval_cells.finish_cell(self.db, cell_id, owner, attempt, updates, **kwargs)
 
-    def retry_cell(self, cell_id: str, owner: str, attempt: int | None = None) -> bool:
-        return eval_cells.retry_cell(self.db, cell_id, owner, attempt)
+    def retry_cell(self, cell_id: str, owner: str, attempt: int | None = None,
+                   usage: dict | None = None) -> bool:
+        return eval_cells.retry_cell(self.db, cell_id, owner, attempt, usage)
 
     def get_report(self, cell_id: str) -> dict | None:
         cell = self.get_cell(cell_id)

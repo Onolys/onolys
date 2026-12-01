@@ -80,3 +80,20 @@ def test_enqueue_outage_preserves_handle_for_retry(native_services, monkeypatch)
     monkeypatch.setattr(services.queue, "enqueue", original)
     asyncio.run(dispatch_transcribe(services, {"upload_id": uid}))
     assert services.stt_factory("fixture").submits == 1
+
+
+def test_provider_failure_is_logged_without_content(native_services, monkeypatch, caplog):
+    services = native_services
+    uid = seed(services)
+    adapter = services.stt_factory("fixture")
+
+    async def start(*args, **kwargs):
+        raise RuntimeError("synthetic-private-content")
+
+    monkeypatch.setattr(adapter, "start", start)
+    with caplog.at_level("ERROR"):
+        asyncio.run(dispatch_transcribe(services, {"upload_id": uid}))
+    assert services.repository.get_upload(uid)["error"]["code"] == "transcription_failed"
+    (record,) = (r for r in caplog.records if r.message == "transcribe_failed")
+    assert record.fields == {"upload_id": uid, "exc_class": "RuntimeError"}
+    assert "synthetic-private-content" not in caplog.text

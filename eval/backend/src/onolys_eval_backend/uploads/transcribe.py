@@ -1,6 +1,7 @@
 """Asynchronous transcription task: one poll per delivery."""
 
 import asyncio
+import logging
 from dataclasses import replace
 from uuid import uuid4
 
@@ -16,11 +17,13 @@ from onolys_eval_backend.constants import (
     TRANSCRIBE_DEADLINE_S,
     UPLOADS_PREFIX,
 )
+from onolys_eval_backend.logs import emit
 from onolys_eval_backend.storage import read_json, write_json
 from onolys_eval_backend.uploads.common import bundle, discard_candidate, error, utc_now
 from onolys_eval_backend.uploads.stt_state import TRANSCRIBE_TIMEOUT, stt_job, transition
 from onolys_eval_backend.uploads.validation import transcript_metadata, validate_gold, validate_span
 
+logger = logging.getLogger(__name__)
 router = APIRouter()
 
 
@@ -103,7 +106,9 @@ async def dispatch_transcribe(services, body: dict):
             await _finish_transcription(services, uid, current, saved, delivery.completion)
     except SttEnqueueError:
         raise  # Delivery stays retryable; it must not become a provider failure.
-    except Exception:
+    except Exception as exc:
+        emit(logger, "transcribe_failed", logging.ERROR,
+             upload_id=uid, exc_class=type(exc).__name__)
         await transition(services, uid, current, {
             "status": "failed",
             "error": {"code": "transcription_failed", "message": "Transcription failed."},
