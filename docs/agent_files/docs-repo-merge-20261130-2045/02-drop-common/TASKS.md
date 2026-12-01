@@ -8,13 +8,13 @@ Source of truth: docs/agent_files/docs-repo-merge-20261130-2045/02-drop-common/P
 
 | # | Task | Depends on | Status |
 |---|---|---|---|
-| 1 | Copy common source into `design-system/` | 01 | todo |
-| 2 | Product wiring: alias, imports, lint boundary, deps | 1 | todo |
-| 3 | Move common tests into product tests | 2 | todo |
-| 4 | Eval-only controls to `eval/web/src/ui/` | 2 | todo |
-| 5 | Eval web wiring: alias, dedupe, CSS, deps | 2, 4 | todo |
-| 6 | Remove `@onolys/common` and package tooling | 3, 5 | todo |
-| 7 | Final verification | 6 | todo |
+| 1 | Copy common source into `design-system/` | 01 | done |
+| 2 | Product wiring: alias, imports, lint boundary, deps | 1 | done |
+| 3 | Move common tests into product tests | 2 | done |
+| 4 | Eval-only controls to `eval/web/src/ui/` | 2 | done |
+| 5 | Eval web wiring: alias, dedupe, CSS, deps | 2, 4 | done |
+| 6 | Remove `@onolys/common` and package tooling | 3, 5 | done |
+| 7 | Final verification | 6 | done |
 
 ## Task 1 — Copy common source
 What it is / what it means: One plain copy of the UI source (PRD R1, R2, Decisions 1, 8). Layout mirrors common's `src`, so no edits to content.
