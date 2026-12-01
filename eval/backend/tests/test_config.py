@@ -20,6 +20,12 @@ VALUES = {
 }
 
 
+@pytest.fixture(autouse=True)
+def no_ambient_routes_file(monkeypatch):
+    """Config tests pass every setting as an argument; the suite-wide engine ROUTES_FILE must not fill gaps."""
+    monkeypatch.delenv("ROUTES_FILE", raising=False)
+
+
 def test_native_settings_use_worker_audience_without_product_credentials():
     config = EvalConfig(**VALUES)
     assert isinstance(config, BaseSettings)

@@ -13,15 +13,15 @@ Use [06 Audit R11](../PRD.md), the [master tasks](../TASKS.md), and the [ranked 
 | D02 | Product API runtime helpers | F-135, F-136, F-137 | D01 | done · [#131](https://github.com/Onolys/onolys/pull/131) |
 | D03 | Engine report and coded-span contract | F-067, F-070, F-083, F-174 | D02 | done · [#133](https://github.com/Onolys/onolys/pull/133) |
 | D04 | Engine routes and inactive runtime paths | F-068, F-069, F-142 | D03 | done · [#136](https://github.com/Onolys/onolys/pull/136) |
-| D05 | Product routes, rating UI and exports | F-081, F-084, F-085 | D03 | todo |
-| D06 | Shared design-system exports | F-082 | D05 | todo |
+| D05 | Product routes, rating UI and exports | F-081, F-084, F-085 | D03 | done · #140 (+ #143 follow-ups) |
+| D06 | Shared design-system exports | F-082 | D05 | done · #142 |
 | D07 | Eval signed recordings and transcript intake | F-090 | 01 | done · [#127](https://github.com/Onolys/onolys/pull/127) |
 | D08 | Eval MITI endpoint and run display | F-091, F-092, F-180 | D07 | done · [#130](https://github.com/Onolys/onolys/pull/130) |
 | D09 | Eval repository, runtime settings and indexes | F-074, F-075, F-144, F-145 | D08 | done · [#132](https://github.com/Onolys/onolys/pull/132) |
 | D10 | Eval dataset formats and CLI | F-088, F-089, F-178 | D09 | done · [#134](https://github.com/Onolys/onolys/pull/134) |
-| D11 | Eval compare fixtures and old gold guards | F-179 | D10 | todo |
-| D12 | Eval web exports and CSS | F-093, F-094 | D08, D06 | todo |
-| D13 | Release and E2E setup | F-035, F-176 | D05, D09, D12 | todo |
+| D11 | Eval compare fixtures and old gold guards | F-179 | D10 | done · #138 (+ #139) |
+| D12 | Eval web exports and CSS | F-093, F-094 | D08, D06 | done · #144 |
+| D13 | Release and E2E setup | F-035, F-176 | D05, D09, D12 | done · #145 |
 
 ## D01 — Product API persistence and public errors
 
