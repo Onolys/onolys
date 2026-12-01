@@ -37,8 +37,8 @@ test("real voice relay authenticates, records and links a charged practice sessi
 
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
-  // Observe native WebSocket events without intercepting the relay. Never retain ID tokens.
-  const relay = { connections: 0, sent: [], received: [], authenticated: false, audioUp: 0, audioDown: 0, closed: false };
+  // Observe native WebSocket frames. The real server sends ready only after authenticating the upgrade.
+  const relay = { connections: 0, sent: [], received: [], audioUp: 0, audioDown: 0, closed: false };
   page.on("websocket", (socket) => {
     if (!/^ws:\/\/127\.0\.0\.1:8000\/v1\/voice\//.test(socket.url())) return;
     relay.connections += 1;
@@ -46,7 +46,6 @@ test("real voice relay authenticates, records and links a charged practice sessi
       if (typeof payload !== "string") { relay.audioUp += payload.length; return; }
       const frame = JSON.parse(payload);
       relay.sent.push(frame.type);
-      if (frame.type === "auth") relay.authenticated = typeof frame.id_token === "string" && frame.id_token.length > 0;
     });
     socket.on("framereceived", ({ payload }) => {
       if (typeof payload !== "string") { relay.audioDown += payload.length; return; }
@@ -85,8 +84,7 @@ test("real voice relay authenticates, records and links a charged practice sessi
   await page.getByRole("button", { name: "Start talking", exact: true }).click();
   await expect(page.getByRole("status")).toHaveText("Listening");
   await expect.poll(() => relay.ready).toMatchObject({ type: "ready", resumed: false, max_s: interview.limits.max_s });
-  expect(relay.sent[0]).toBe("auth");
-  expect(relay.authenticated).toBe(true);
+  expect(relay.sent).toEqual([]);
   await expect.poll(() => relay.audioUp).toBeGreaterThan(0);
   await expect.poll(() => relay.audioDown).toBeGreaterThan(0);
 
@@ -109,7 +107,7 @@ test("real voice relay authenticates, records and links a charged practice sessi
   expect(ended.state).toBe("ended");
   expect(ended.duration_s).toBeGreaterThanOrEqual(30);
   await expect.poll(() => relay.closed).toBe(true);
-  expect(relay.sent).toEqual(["auth", "end"]);
+  expect(relay.sent).toEqual(["end"]);
   expect(relay.connections).toBe(1);
   expect(relay.received).not.toContain("error");
 

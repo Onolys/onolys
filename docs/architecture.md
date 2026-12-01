@@ -96,7 +96,7 @@ Why the design is the way it is. Each section is one former ADR.
 - Gemini is an owner-approved exception to the Claude-only rule, for the client voice only. Rating and evaluation stay on Claude.
 - A server-side relay owns the persona prompt, hidden info, response rules and the 600 s clock, so the persona never reaches the browser.
 - A separate Cloud Run service `onolys-voice-{env}` (`SERVICE_MODE=voice`); the browser connects straight to its `wss` URL because Hosting rewrites time out at 60 s.
-- Auth is the first WebSocket frame (`{type:"auth", id_token}`) plus an `Origin` check. The relay stores the resumption handle so upstream drops and short client drops reconnect.
+- The relay checks `Origin` and verifies the Firebase ID token in the WebSocket subprotocol offer before upgrading. The relay stores the resumption handle so upstream drops and short client drops reconnect.
 
 ### MITI-only lean engine (was ADR 0025)
 

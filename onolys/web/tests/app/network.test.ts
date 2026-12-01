@@ -47,10 +47,12 @@ describe("network test seams", () => {
 
   it("intercepts a real WebSocket on the same server", async () => {
     const relay = socket("ws://localhost/relay");
-    server.use(relay.addEventListener("connection", ({ client }) => {
+    server.use(relay.addEventListener("connection", ({ client, info }) => {
+      expect(info.protocols).toEqual(["onolys-voice", "firebase.fixture-token"]);
+      expect(client.url.toString()).toBe("ws://localhost/relay");
       client.addEventListener("message", ({ data }) => client.send(data));
     }));
-    const client = createRelaySocket("ws://localhost/relay");
+    const client = createRelaySocket("ws://localhost/relay", "fixture-token");
     expect(client.binaryType).toBe("arraybuffer");
     try {
       await new Promise<void>((resolve, reject) => {
