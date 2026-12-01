@@ -32,7 +32,7 @@ export interface Report { title: string; sections: ReportSection[]; meta: Report
 export interface ChartProps<O = Record<string, unknown>> {
   rows: ReportRow[]; options: O; combos: ComboLegendEntry[]; cohort: Cohort | null; notes: string[];
   /** Display name per Compare item ID. */
-  labels?: Record<string, string>;
+  labels: Record<string, string>;
 }
 export interface ChartDef<O = Record<string, unknown>> {
   id: string;

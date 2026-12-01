@@ -30,7 +30,7 @@ function followRow(event: MouseEvent<HTMLDivElement>) {
 export function LineTable({ data, state, labels, legend, navigate }: {
  data: CompareLineTable;
  state: CompareUrlState;
- labels?: SessionLabels;
+ labels: SessionLabels;
  legend: ComboLegendEntry[];
  navigate: CompareNavigate;
 }) {

@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[3]
 def manifest_data():
     return {
         "dataset_id": "synthetic", "title": "Synthetic", "license_note": "Test only",
-        "source_page": "https://example.org", "miti_version": "4.2.1", "endpoint": "miti",
+        "source_page": "https://example.org", "miti_version": "4.2.1",
         "source_media": ["video", "transcript"],
         "sessions": [{"session_id": "one", "title": "One",
                       "coded_url": "https://example.org/coded.pdf",

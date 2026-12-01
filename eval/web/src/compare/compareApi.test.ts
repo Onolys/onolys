@@ -184,3 +184,12 @@ it('rejects a malformed saved global tip', async () => {
  const api = createEvalApi('', vi.fn().mockResolvedValue(new Response(JSON.stringify(payload))));
  await expect(api.compareGlobals(runs, 'all', 'cct')).rejects.toBeInstanceOf(ComparePayloadError);
 });
+
+
+it('rejects a report without the session labels used in Compare', async () => {
+ const report=reportFixture('overview');
+ const meta={...report.meta,session_labels:undefined};
+ const fetcher=vi.fn().mockResolvedValue(new Response(JSON.stringify({...report,meta})));
+ const api=createEvalApi('',fetcher);
+ await expect(api.compareReport(runs,'overview')).rejects.toBeInstanceOf(ComparePayloadError);
+});

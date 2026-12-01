@@ -8,10 +8,10 @@ from compare.data import SCENARIOS
 from helpers.app import AUTH, client
 from helpers.snapshots import CompactJSONSnapshotExtension, ignore_elapsed_s, round_floats
 from onolys_engine import Engine
-from onolys_eval.constants import ENDPOINTS, EVALUATION_IDS
+from onolys_eval.constants import EVALUATION_IDS
 from onolys_eval.gold import COUNT_IDS
 
-from onolys_eval_backend.reports import REPORTS_DIR, load_reports
+from onolys_eval_backend.reports import load_reports
 
 
 @pytest.fixture
@@ -54,13 +54,10 @@ tabs:
 def test_shipped_reports_load():
     reports = load_reports()
     assert set(reports) == set(EVALUATION_IDS)
-    assert {r.id for r in reports.values()} == {"miti"}
+    assert reports["miti"].id == "miti"
     assert reports["miti-parts"] is reports["miti"]
     assert reports["miti-jev"] is reports["miti"]
-    assert {p.stem for p in REPORTS_DIR.glob("*.yaml")} == set(ENDPOINTS)
-    for stem, evaluations in ENDPOINTS.items():
-        assert set(reports[evaluations[0]].evaluations) == set(evaluations)
-        assert reports[evaluations[0]].id == stem
+    assert set(reports["miti"].evaluations) == set(EVALUATION_IDS)
     assert [t.id for t in reports["miti"].tabs] == ["overview", "deep-dive", "more-analysis"]
     sections = {s.id: s for t in reports["miti"].tabs for s in t.sections}
     assert set(sections) == {
@@ -98,15 +95,15 @@ def test_duplicate_ids_are_a_load_error(tmp_path, duplicate):
         load_reports(tmp_path)
 
 
-def test_stem_must_be_an_endpoint(tmp_path):
+def test_unexpected_report_file_is_a_load_error(tmp_path):
     write(tmp_path, "mine", MINIMAL.format(metrics="count_error"))
-    with pytest.raises(ValueError, match="mine.yaml.*not an endpoint"):
+    with pytest.raises(ValueError, match="Unexpected report files: mine.yaml"):
         load_reports(tmp_path)
 
 
-def test_missing_endpoint_report_is_a_load_error(tmp_path):
+def test_missing_miti_report_is_a_load_error(tmp_path):
     tmp_path.mkdir(exist_ok=True)
-    with pytest.raises(ValueError, match="no report for endpoint.*miti"):
+    with pytest.raises(ValueError, match="Missing report file: miti.yaml"):
         load_reports(tmp_path)
 
 
@@ -114,7 +111,7 @@ def test_missing_endpoint_report_is_a_load_error(tmp_path):
     ("miti, oneshot-single, oneshot-split", "miti, oneshot-single"),
     ("miti-jev]", "miti-jev, unknown]"),
     ("miti-jev]", "miti-jev, miti]")])
-def test_evaluations_must_equal_the_endpoint_list(tmp_path, replace):
+def test_evaluations_must_match_the_catalog(tmp_path, replace):
     write(tmp_path, "miti", MINIMAL.format(metrics="count_error").replace(*replace))
     with pytest.raises(ValueError, match="miti.yaml.*evaluations must equal"):
         load_reports(tmp_path)
@@ -129,7 +126,6 @@ def test_unknown_key_is_a_load_error(tmp_path):
 def test_new_report_is_one_yaml_with_no_code(tmp_path, served, monkeypatch):
     from onolys_eval_backend import app
     write(tmp_path, "miti", MINIMAL.format(metrics="count_error, ops_cost"))
-    assert {r.id for r in load_reports(tmp_path).values()} == {"miti"}
     monkeypatch.setattr(app, "load_reports", lambda: load_reports(tmp_path))
     get, _, _, seeded = served("counts_golden")
     assert get().json()["evaluation"] == "miti"

@@ -31,7 +31,7 @@ function Grid({ rows, options, combos }: ChartProps<Options>) {
   if (!ids.length) return <p className="chart-empty">No results available</p>;
   const groups = ids.some(kindOf) ? GROUPS.map(g => ({ title: g.title, ids: ids.filter(id => g.kinds.includes(kindOf(id) ?? ''))})).filter(g => g.ids.length)
     : [{ title: '', ids }];
-  const label = (id: string) => (by === 'session' ? labels?.[id] ?? id : itemLabel(id));
+  const label = (id: string) => (by === 'session' ? labels[id] : itemLabel(id));
   return <div className="chart-grid-wrap">
     <table className="chart-grid" aria-label={by === 'session' ? 'Count error by interview' : 'Metric heatmap'}>
       <thead><tr><th className="chart-row-label" scope="col">{by === 'session' ? 'Session' : 'Metric'}</th>{showHuman && <th scope="col">Human</th>}

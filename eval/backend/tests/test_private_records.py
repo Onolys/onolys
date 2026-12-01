@@ -51,7 +51,7 @@ def test_private_run_history_compare_and_mutations(services, monkeypatch):
     shared = start(alice, share_reference=True).json()["runs"][0]["run_id"]
     private = start(alice, allow_duplicates=True).json()["runs"][0]["run_id"]
     services.repository.create_group("unowned-shared", {
-        "created_at": "2100-01-01T00:00:00+00:00", "status": "done", "endpoint": "miti",
+        "created_at": "2100-01-01T00:00:00+00:00", "status": "done",
         "share_reference": True, "input": {"dataset_id": "synthetic"},
         "created_by": "bob@example.com",
     })
@@ -78,10 +78,10 @@ def test_private_run_history_compare_and_mutations(services, monkeypatch):
     assert shared_view.headers["cache-control"] == "private, no-store"
 
     bob_only = start(bob, allow_duplicates=True).json()["runs"][0]["run_id"]
-    page = bob.get("/v1/runs?limit=1&endpoint=miti", headers=AUTH).json()
+    page = bob.get("/v1/runs?limit=1", headers=AUTH).json()
     assert [row["run_id"] for row in page["runs"]] == [bob_only]
     page = bob.get("/v1/runs", headers=AUTH, params={
-        "cursor": page["next_cursor"], "limit": 1, "endpoint": "miti",
+        "cursor": page["next_cursor"], "limit": 1,
     }).json()
     assert [row["run_id"] for row in page["runs"]] == [shared]
     assert page["next_cursor"] is None

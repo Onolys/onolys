@@ -154,7 +154,7 @@ def create_cell(services, **overrides):
 def manifest():
     return {
         "dataset_id": "synthetic", "title": "Synthetic", "license_note": "Test only",
-        "source_page": "https://example.org", "miti_version": "4.2.1", "endpoint": "miti",
+        "source_page": "https://example.org", "miti_version": "4.2.1",
         "source_media": ["video", "transcript"], "transcript_origin": "human",
         "labels_summary": "MITI counts", "overlaps_with": [{"dataset_id": "other", "note": "Shared"}],
         "sessions": [{"session_id": "one", "title": "One",

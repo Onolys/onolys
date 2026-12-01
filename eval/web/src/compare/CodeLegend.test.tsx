@@ -30,6 +30,6 @@ it('renders the API legend in the tabs and in Line view', async () => {
  expect(screen.getAllByRole('button', { name: 'Code legend' })).toHaveLength(1);
 });
 it('LineFilters code options match the API list', () => {
- render(<LineFilters state={{ view: 'compare', runs: ['r1'] }} sessionId="s" sessions={[]} codes={codes} differing={0} change={vi.fn()} />);
+ render(<LineFilters state={{ view: 'compare', runs: ['r1'] }} sessionId="s" labels={{}} sessions={[]} codes={codes} differing={0} change={vi.fn()} />);
  for (const label of ['Human code', 'Prediction code']) expect([...(screen.getByLabelText(label) as HTMLSelectElement).options].map(o => o.value).filter(Boolean)).toEqual(['gi', 'sr', 'none']);
 });

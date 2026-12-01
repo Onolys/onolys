@@ -6,8 +6,10 @@ import { unitLogsUrl } from './logsUrl';
 import { UnitErrorBadge } from './UnitErrorDialog';
 
 afterEach(cleanup);
-const unit = (patch: Partial<RunUnit> = {}): RunUnit => ({ unit_id: 'abc123', session_id: 's1', engine: 'miti', status: 'failed', stage: 'coding', error: { code: 'invalid_parameters' }, ...patch });
-const show = (u = unit()) => render(<UnitErrorBadge unit={u} code={typeof u.error === 'string' ? u.error : u.error?.code} />);
+const combo = { model: 'claude', tier: 'sonnet', effort: 'low' };
+const unitMetadata = { combo, combo_key: 'claude/sonnet/low', repeat: 0, error: null };
+const unit = (patch: Partial<RunUnit> = {}): RunUnit => ({ ...unitMetadata, unit_id: 'abc123', session_id: 's1', engine: 'miti', status: 'failed', stage: 'coding', error: { code: 'invalid_parameters' }, ...patch });
+const show = (u = unit()) => render(<UnitErrorBadge unit={u} code={u.error!.code} />);
 const open = () => { const b = screen.getByRole('button', { name: /error details/i }); fireEvent.click(b); return b; };
 
 it('badge is a danger chip button showing the error code', () => {

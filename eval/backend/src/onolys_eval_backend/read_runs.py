@@ -7,7 +7,6 @@ import logging
 from datetime import datetime
 
 from fastapi import APIRouter, HTTPException, Query, Request
-from onolys_eval.constants import Endpoint
 
 from onolys_eval_backend import eval_view
 from onolys_eval_backend.access import owned_by, require_run, valid_record_id
@@ -27,7 +26,6 @@ SUMMARY_FIELDS = (
     "cancelled_at",
     "input",
     "launch_id",
-    "endpoint",
     "engine",
     "combo",
     "combo_key",
@@ -82,12 +80,11 @@ def history(
     request: Request,
     limit: int = Query(100, ge=1, le=200),
     cursor: str | None = Query(None, max_length=512),
-    endpoint: Endpoint | None = None,
 ):
     """Newest first. `next_cursor` (null on the last page) continues the listing."""
     repository = request.app.state.services.repository
     runs, more = repository.list_runs_page(
-        request.state.user_uid, limit, _decode_cursor(cursor) if cursor else None, endpoint=endpoint
+        request.state.user_uid, limit, _decode_cursor(cursor) if cursor else None
     )
     last = list(runs.items())[-1] if runs else None
     return {

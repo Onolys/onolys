@@ -57,7 +57,7 @@ class ServiceEvalRunSource:
                  "provider": model.split("/")[0],
                  **{key: doc[key] for key in (
                      "engine", "engine_version", "status", "failed_units")}}
-        keys = ("status", "endpoint", "session_set_hash", "session_count", "repeats",
+        keys = ("status", "session_set_hash", "session_count", "repeats",
                 "cancelled_at")
         return {**{key: doc[key] for key in keys},
                 "name": doc.get("name"), "dataset_id": doc["input"].get("dataset_id"),

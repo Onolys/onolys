@@ -10,7 +10,6 @@ import './run.css';
 
 const errorMessage = (error: unknown) => error instanceof Error ? error.message : 'Could not load run. Please try again.';
 const STATUS_TONE: Record<string, ChipTone> = { done: 'done', failed: 'failed', running: 'progress', queued: 'neutral', cancelled: 'muted' };
-export const unitErrorCode = (unit: RunUnit) => typeof unit.error === 'string' ? unit.error : unit.error?.code;
 
 function UnitOutput({ api, runId, unit }: { api: EvalApi; runId: string; unit: RunUnit }) {
   const [open, setOpen] = useState(false);
@@ -52,20 +51,19 @@ function UnitFilters({ units, modelOf, setFilter }: { units: readonly RunUnit[];
 
 /** Unit progress: searchable, filterable, sortable fixed-layout table. Failed units show an error badge; done units open their output in a popup. */
 export function UnitTable({ api, runId, run }: { api: EvalApi; runId: string; run: RunDetail }) {
-  const comboOf = (unit: RunUnit) => unit.combo ?? run.combo;
-  const modelOf = (unit: RunUnit) => comboOf(unit).model || '';
-  const attempt = (unit: RunUnit) => unit.repeat == null ? null : `${unit.repeat + 1} / ${run.repeats}`;
-  const result = (unit: RunUnit) => unit.error ? unitErrorCode(unit) || 'unknown' : unit.status === 'done' ? 'Output' : null;
+  const modelOf = (unit: RunUnit) => unit.combo.model;
+  const attempt = (unit: RunUnit) => `${unit.repeat + 1} / ${run.repeats}`;
+  const result = (unit: RunUnit) => unit.error?.code ?? (unit.status === 'done' ? 'Output' : null);
   const columns: Column<RunUnit>[] = [
     { key: 'session', width: '14%', header: 'Session', value: u => u.session_id },
     { key: 'engine', width: '9%', header: 'Engine', value: u => u.engine },
-    { key: 'model', width: '14%', header: 'Model', value: u => modelOf(u) || null, render: u => modelOf(u) || '—' },
-    { key: 'tier', width: '7%', header: 'Tier', priority: 'low', value: u => comboOf(u).tier || null, render: u => comboOf(u).tier || '—' },
-    { key: 'effort', width: '9%', header: 'Effort', priority: 'low', value: u => comboOf(u).effort || null, render: u => comboOf(u).effort || '—' },
-    { key: 'attempt', width: '10%', header: 'Attempt', value: attempt, render: u => attempt(u) ?? '—' },
+    { key: 'model', width: '14%', header: 'Model', value: modelOf },
+    { key: 'tier', width: '7%', header: 'Tier', priority: 'low', value: u => u.combo.tier },
+    { key: 'effort', width: '9%', header: 'Effort', priority: 'low', value: u => u.combo.effort },
+    { key: 'attempt', width: '10%', header: 'Attempt', value: attempt },
     { key: 'status', width: '13%', header: 'Status', value: u => u.status, render: u => <StatusChip tone={STATUS_TONE[u.status] ?? 'neutral'}>{u.status === 'running' && <Loader2 aria-hidden="true" className="run-spin" />}{u.status}</StatusChip> },
     { key: 'stage', width: '8%', header: 'Stage', priority: 'low', value: u => u.stage || null, render: u => u.stage || '—' },
-    { key: 'result', width: '16%', header: 'Result', value: result, render: u => u.error ? <UnitErrorBadge unit={u} code={unitErrorCode(u)} />
+    { key: 'result', width: '16%', header: 'Result', value: result, render: u => u.error ? <UnitErrorBadge unit={u} code={u.error.code} />
       : u.status === 'done' ? <UnitOutput api={api} runId={runId} unit={u} /> : '—' },
   ];
   return <section className="run-units" aria-label="Unit progress">

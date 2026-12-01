@@ -19,6 +19,7 @@ const openReasoning=async()=>fireEvent.click(await screen.findByRole('button',{n
 const testCodes=['affirm','confront','cr','emphasize_autonomy','gi','persuade','persuade_permission','question','seek_collab','sr','none','multi'].map(id=>({id,label:id,definition:''}));
 function props() {
  const data=structuredClone(linesFixture) as CompareLines, report=reportFixture('overview');
+ report.meta.session_labels={...data.session_labels,'uploaded-real-id':'uploaded-real-id'};
  report.meta.header.line_sessions=[{session_id:linesFixture.session_id,matched_lines:5},{session_id:'uploaded-real-id',matched_lines:8}];
  const second={...structuredClone(data),session_id:'uploaded-real-id'} as CompareLines;
  const popup=structuredClone(turnFixture) as CompareTurn;
