@@ -6,25 +6,33 @@ mock_provider "google" {
 }
 mock_provider "google-beta" {}
 
+variables {
+  project              = "onolys-eval"
+  region               = "us-central1"
+  database_id          = "(default)"
+  auth_project         = "onolys-eval"
+  audio_bucket_name    = "onolys-eval-audio"
+  datasets_bucket      = "onolys-eval-datasets"
+  speech_object_prefix = "eval-uploads/"
+  cors_origins         = ["https://eval.onolys.com"]
+  worker_concurrency   = 2
+  worker_max_instances = 4
+  llm_secrets          = { OPENAI_API_KEY = "openai-api-key" }
+  stt_secrets          = { DEEPGRAM_API_KEY = "deepgram-api-key" }
+  secret_versions = {
+    UID_HMAC_KEY     = "31"
+    ALLOWED_EMAILS   = "32"
+    OPENAI_API_KEY   = "33"
+    DEEPGRAM_API_KEY = "34"
+  }
+  eval_max_per_provider = 2
+}
+
 # A mocked apply makes computed service-account emails available for the wiring assertions.
 run "eval_worker_runtime_boundary" {
   command = apply
   module {
     source = "../modules/environment"
-  }
-  variables {
-    project               = "onolys-eval"
-    region                = "us-central1"
-    database_id           = "(default)"
-    auth_project          = "onolys-eval"
-    audio_bucket_name     = "onolys-eval-audio"
-    datasets_bucket       = "onolys-eval-datasets"
-    speech_object_prefix  = "eval-uploads/"
-    cors_origins          = ["https://eval.onolys.com"]
-    worker_concurrency    = 2
-    worker_max_instances  = 4
-    llm_secrets           = {}
-    eval_max_per_provider = 2
   }
   override_resource {
     target = google_service_account.api
@@ -61,4 +69,40 @@ run "eval_worker_runtime_boundary" {
     )
     error_message = "The eval worker requires same-project delivery to its default URL, internal ingress and the dedicated OIDC invoker. Its public frontend uses the backend."
   }
+  assert {
+    condition = {
+      for entry in google_cloud_run_v2_service.eval_backend.template[0].containers[0].env :
+      entry.name => entry.value_source[0].secret_key_ref[0].version if length(entry.value_source) > 0
+    } == { UID_HMAC_KEY = "31", ALLOWED_EMAILS = "32" }
+    error_message = "The eval backend must pin the HMAC and allowlist versions."
+  }
+  assert {
+    condition = {
+      for entry in google_cloud_run_v2_service.worker.template[0].containers[0].env :
+      entry.name => entry.value_source[0].secret_key_ref[0].version if length(entry.value_source) > 0
+    } == { UID_HMAC_KEY = "31", ALLOWED_EMAILS = "32", OPENAI_API_KEY = "33", DEEPGRAM_API_KEY = "34" }
+    error_message = "The eval worker must share the backend's pins and pin each enabled provider key."
+  }
+}
+
+run "eval_rejects_missing_provider_pin" {
+  command = plan
+  module {
+    source = "../modules/environment"
+  }
+  variables {
+    secret_versions = { UID_HMAC_KEY = "31", ALLOWED_EMAILS = "32", OPENAI_API_KEY = "33" }
+  }
+  expect_failures = [var.secret_versions]
+}
+
+run "eval_rejects_nonpositive_allowlist_pin" {
+  command = plan
+  module {
+    source = "../modules/environment"
+  }
+  variables {
+    secret_versions = { UID_HMAC_KEY = "31", ALLOWED_EMAILS = "0", OPENAI_API_KEY = "33", DEEPGRAM_API_KEY = "34" }
+  }
+  expect_failures = [var.secret_versions]
 }

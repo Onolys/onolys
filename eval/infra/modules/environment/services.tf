@@ -70,7 +70,7 @@ resource "google_cloud_run_v2_service" "worker" {
         value_source {
           secret_key_ref {
             secret  = google_secret_manager_secret.uid_hmac.secret_id
-            version = "latest"
+            version = var.secret_versions["UID_HMAC_KEY"]
           }
         }
       }
@@ -79,7 +79,7 @@ resource "google_cloud_run_v2_service" "worker" {
         value_source {
           secret_key_ref {
             secret  = google_secret_manager_secret.eval_allowed_emails.secret_id
-            version = "latest"
+            version = var.secret_versions["ALLOWED_EMAILS"]
           }
         }
       }
@@ -104,7 +104,7 @@ resource "google_cloud_run_v2_service" "worker" {
           value_source {
             secret_key_ref {
               secret  = google_secret_manager_secret.provider[env.key].secret_id
-              version = "latest"
+              version = var.secret_versions[env.key]
             }
           }
         }
@@ -172,7 +172,7 @@ resource "google_cloud_run_v2_service" "eval_backend" {
         value_source {
           secret_key_ref {
             secret  = google_secret_manager_secret.uid_hmac.secret_id
-            version = "latest"
+            version = var.secret_versions["UID_HMAC_KEY"]
           }
         }
       }
@@ -185,7 +185,7 @@ resource "google_cloud_run_v2_service" "eval_backend" {
         value_source {
           secret_key_ref {
             secret  = google_secret_manager_secret.eval_allowed_emails.secret_id
-            version = "latest"
+            version = var.secret_versions["ALLOWED_EMAILS"]
           }
         }
       }

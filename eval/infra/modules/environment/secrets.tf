@@ -38,7 +38,8 @@ resource "google_secret_manager_secret_iam_member" "eval_worker_allowed_emails" 
 
 locals {
   # Keys are the env-var names (known at plan time); values the BASE secret ids (`-eval` suffix added below).
-  worker_provider_secrets = merge(var.llm_secrets, var.stt_secrets)
+  worker_provider_secrets  = merge(var.llm_secrets, var.stt_secrets)
+  required_secret_versions = concat(["UID_HMAC_KEY", "ALLOWED_EMAILS"], keys(local.worker_provider_secrets))
 }
 
 resource "google_secret_manager_secret" "provider" {

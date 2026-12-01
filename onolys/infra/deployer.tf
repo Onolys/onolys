@@ -122,11 +122,10 @@ resource "google_project_iam_member" "deployer_firebase_project_get" {
 }
 
 resource "google_project_iam_member" "deployer" {
-  for_each = toset([
+  for_each = toset(concat([
     "roles/serviceusage.serviceUsageConsumer",
-    "roles/firebasehosting.admin",
     "roles/firebaserules.admin",
-  ])
+  ], local.is_prod ? [] : ["roles/firebasehosting.admin"]))
   project = var.project
   role    = each.value
   member  = local.deployer_member

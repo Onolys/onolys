@@ -135,3 +135,13 @@ output "eval_cors_origins" {
   description = "Browser origins the eval backend accepts: the Hosting site, the eval custom domain and local dev."
   value       = local.eval_cors_origins
 }
+
+output "hosting_wif_provider" {
+  description = "GitHub repository variable EVAL_HOSTING_WIF_PROVIDER."
+  value       = module.hosting_publisher.wif_provider
+}
+
+output "hosting_publisher_email" {
+  description = "GitHub repository variable EVAL_HOSTING_SA."
+  value       = module.hosting_publisher.service_account
+}

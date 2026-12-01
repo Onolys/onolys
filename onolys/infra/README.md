@@ -29,6 +29,11 @@ Production retains bucket `onolys-tfstate`, prefix `infra`; staging retains buck
 `onolys-staging-tfstate`, prefix `environment`. These remain separate states;
 selecting an environment does not migrate state between them.
 
+For plan and apply, supply the selected environment's reviewed JSON version map in
+`TF_VAR_secret_versions`. It contains the HMAC version, each wired provider key's version
+and the Resend version when mail is enabled. See the
+[secret rollout and rollback procedure](../../docs/reference/infra.md#pinning-and-rotating-cloud-run-secrets).
+
 Plan/apply use the selected `terraform.tfvars`, the ignored `infra/<env>/live.tfvars`, and a
 final selected-environment variable. Before `plan|apply|refresh`, `tf.sh` runs
 `scripts/live-tfvars.py <env>`, which reads the live api service through the Cloud Run API
