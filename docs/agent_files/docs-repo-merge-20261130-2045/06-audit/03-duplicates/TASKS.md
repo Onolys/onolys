@@ -24,7 +24,7 @@ Source recheck on main at `12af6764` (D01–D04, D07–D10 merged; D05, D06, D11
 | U11 | Authenticated fetch replay and auth pages | F-019, F-050 | D06, U10 | done · [#158](https://github.com/Onolys/onolys/pull/158) |
 | U12 | Design-system tables and product report duplicates | F-038, F-154 | D06, D12, U11 | done · [#162](https://github.com/Onolys/onolys/pull/162) |
 | U13 | Product web MITI catalog and shared feature code | F-021, F-172 | D05, U12 | done · [#163](https://github.com/Onolys/onolys/pull/163) |
-| U14 | Eval web design-system reuse, clipboard and local helpers | F-042, F-045, F-022, F-157 | U12, U13 | todo |
+| U14 | Eval web design-system reuse, clipboard and local helpers | F-042, F-045, F-022, F-157 | U12, U13 | done · [#166](https://github.com/Onolys/onolys/pull/166) |
 | U15 | Eval web config, API types and test setup | F-055, F-056, F-161 | U14, U06 | todo |
 | U16 | 03a: make the jscpd CI check blocking | — | U01–U15 | todo |
 
