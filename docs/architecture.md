@@ -62,7 +62,7 @@ GCP with Terraform, staging and prod: [reference/infra.md](reference/infra.md).
 
 ## Evaluation
 
-The evaluation site and its datasets live in a separate repo, [Onolys/onolys-eval](https://github.com/Onolys/onolys-eval). It calls the public API and imports `onolys_engine`; it owns its own docs.
+The evaluation site and its datasets live in `eval/` of this repo. It calls the public API and imports `onolys_engine`.
 
 ## Decisions
 

@@ -97,5 +97,5 @@ Enforcement: the reviewer reads these rules against the diff. Rule 18 is also ch
     - Enforcement: `jscpd` in CI. Report-only until the audit fixes clean the repo, then blocking. Until it blocks, the reviewer applies this rule by reading.
 
 19. **One source of truth for config.** (Block)
-    - Do: each config value lives in one file. Product config lives under `onolys/` (for example `onolys/infra/models.yaml`). Config only eval needs lives under `eval/`. Eval reads product config from `onolys/`.
-    - Don't: keep a copy of a product config file under `eval/`, or the same value in two files.
+    - Do: each config value lives in one file. All config lives under `onolys/` (for example `onolys/infra/{models,prices}.yaml`). `eval/` keeps only its report YAMLs and dataset data. Eval reads config from `onolys/`.
+    - Don't: keep a config file or value under `eval/`, or the same value in two files.

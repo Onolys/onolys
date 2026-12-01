@@ -1,7 +1,15 @@
 # Task 5 cutover runbook (deferred live steps)
 
 Run after the Terraform commit is on the PR, BEFORE the first merged `eval-deploy`. Use `/root/google-cloud-sdk/bin/gcloud`.
-Order: 1 -> 2 -> 3. Step 1 and 2 must precede merge-triggered deploy (WIF auth fails otherwise).
+Order: 0 -> 1 -> 2 -> 3. Step 1 and 2 must precede merge-triggered deploy (WIF auth fails otherwise).
+
+## 0. Live data (before the first merged eval deploy)
+Commands and rationale: 03-config-endpoint/TASKS.md Task 5. Checklist:
+- Runs backfill: every `eval_runs` doc has `endpoint`.
+- Deploy `eval/firestore.indexes.json`; wait until composite index (endpoint ASC, created_at DESC) is READY:
+  `/root/google-cloud-sdk/bin/gcloud firestore indexes composite list --project onolys-eval`
+- Re-upload manifests with `endpoint` (`eval upload <id>`).
+- Delete `gs://onolys-eval-datasets/datasets/midas-es/` and `datasets/phac-fr/` (owner decision: non-English dropped).
 
 ## Read-only findings (2026-12-01)
 - `eval-*.yml` reads: EVAL_GCP_PROJECT, EVAL_WIF_PROVIDER, EVAL_DEPLOYER_SA, EVAL_HOSTING_SITE, EVAL_VITE_FIREBASE_{API_KEY,AUTH_DOMAIN,APP_ID}, GCP_REGION (optional).

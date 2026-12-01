@@ -3,8 +3,9 @@
 Eval runs in GCP project `onolys-eval` (project number `976672392004`), with
 Terraform state at `gs://onolys-eval-tfstate/environment`. The Terraform root
 is `infra/isolated-environment/` and accepts only this project. The
-`github_repository` input defaults to `Onolys/onolys-eval`, which the deployer
-Workload Identity Federation binding trusts. The site uses Hosting target
+`github_repository` input defaults to `Onolys/onolys`, which the deployer
+Workload Identity Federation binding trusts. The deploy identity is limited to
+`.github/workflows/eval-deploy.yml` on `main`. The site uses Hosting target
 `eval` and serves `onolys-eval-app.web.app` and `eval.onolys.com`.
 [Terraform reference](../../../eval/infra/isolated-environment/README.md)
 

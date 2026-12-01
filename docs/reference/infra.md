@@ -8,7 +8,7 @@ Everything here was checked on 2026-11-20 against `terraform output`, `terraform
 
 Two GCP projects, one per environment: prod in `onolys` (number `1054076260967`), staging in `onolys-staging`. Region `us-central1`. Each project uses its `(default)` Firestore database and its own bucket, queue, service accounts, secrets and Identity Platform pool. One Terraform root (`onolys/infra/`) with environment directories `onolys/infra/prod/` and `onolys/infra/staging/`, run through `onolys/infra/tf.sh <env>` (state in `gs://onolys-tfstate` prefix `infra` for prod and `gs://onolys-staging-tfstate` prefix `environment` for staging; Terraform version in `onolys/infra/.terraform-version`).
 
-> Evaluation infrastructure belongs to the eval repo, [Onolys/onolys-eval](https://github.com/Onolys/onolys-eval).
+> Evaluation infrastructure lives in `eval/infra/` of this repo.
 
 ```
 Browser -> Hosting site (onolys-app) -> /v1/** rewrite -> Cloud Run onolys-api-prod -> Firestore (default), GCS, Cloud Tasks
