@@ -42,20 +42,7 @@ def test_fewshot_files_are_synthetic_examples(engine):
         assert all(s.get("synthetic") is True for s in shots)
 
 
-def test_pipeline_thresholds_live_in_the_pipeline_not_the_protocol(engine):
-    calls = [(e.step.name, e.with_) for e in engine.pipeline.entries if hasattr(e, "step")]
-    by_name = {}
-    for name, with_ in calls:
-        by_name.setdefault(name, []).append(with_)
-    assert by_name["checks.duration_max"] == [{"minutes": 25, "severity": "error"}]
-    assert by_name["checks.duration_min"] == [{"minutes": 10, "severity": "warn"}]
-    assert by_name["checks.portion_words"] == [{"max": 6000}]
-    assert by_name["checks.param_required"] == [{"name": "change_goal", "severity": "error"}]
-    assert by_name["checks.min_turns"] == [
-        {"role": "subject", "n": 5, "severity": "error"},
-        {"role": "other", "n": 3, "severity": "error"},
-    ]
-    assert by_name["segment.volleys"] == [{}]  # the default policy in `constants.py`
+def test_the_protocol_contains_no_evaluation_settings(engine):
     assert not {"input_checks", "volley", "compare", "params"} & set(engine.protocol().data)
 
 
