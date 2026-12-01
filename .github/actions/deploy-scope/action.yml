@@ -1,8 +1,9 @@
 name: Deploy scope
 description: >
-  Decide whether a deploy has anything to ship: diff HEAD against the commit(s) the service runs now with the shared
-  .github/path-filters.yml and report whether the pipeline's area flag changed. Fails open (deploy=true) when the
-  running commit is unknown or not an ancestor. Needs a full-history checkout of the head commit. Never builds or authenticates.
+  Decide whether a deploy has anything to ship: diff head against the last green run of this deploy workflow on main
+  (a run is green only after Hosting, rules and smoke passed, so a partial failure self-heals) with the shared
+  .github/path-filters.yml and report whether the pipeline's area flag changed. Fails open (deploy=true) when there is
+  no base. Needs a full-history checkout of head and `actions: read`. Never builds or authenticates.
 inputs:
   area:
     description: Area flag in .github/path-filters.yml (prod | eval)
@@ -10,12 +11,11 @@ inputs:
   head:
     description: Full SHA being considered for deploy
     required: true
-  candidates:
-    description: Space-separated SHAs the service(s) run now (the oldest is the diff base). Empty = unknown, fail open.
-    required: false
-    default: ''
+  workflow:
+    description: This deploy workflow's file name (its last green run on main is the diff base)
+    required: true
   base_override:
-    description: Explicit diff base (manual sample runs). Wins over candidates.
+    description: Explicit diff base (hex SHA, manual sample runs). Wins over the last green run.
     required: false
     default: ''
   label:
@@ -27,7 +27,7 @@ inputs:
     default: 'false'
 outputs:
   deploy:
-    description: 'true when the area changed since the running commit, or the base is unknown'
+    description: 'true when the area changed since the last green deploy, or there is no base'
     value: ${{ steps.decide.outputs.deploy }}
   base:
     description: Diff base used (empty when failing open)
@@ -36,12 +36,12 @@ runs:
   using: composite
   steps:
     - id: base
-      shell: bash
-      env:
-        HEAD_SHA: ${{ inputs.head }}
-        CANDIDATES: ${{ inputs.candidates }}
-        OVERRIDE: ${{ inputs.base_override }}
-      run: python3 scripts/ci/deploy_scope.py base --head "$HEAD_SHA" --candidates "$CANDIDATES" --override "$OVERRIDE" >> "$GITHUB_OUTPUT"
+      uses: ./.github/actions/last-green-base
+      with:
+        workflow: ${{ inputs.workflow }}
+        head: ${{ inputs.head }}
+        event: workflow_run # manual dispatch runs (dry runs included) are never "green"
+        override: ${{ inputs.base_override }}
     - id: filter
       if: steps.base.outputs.base != ''
       uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3

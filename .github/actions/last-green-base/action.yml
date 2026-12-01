@@ -1,0 +1,39 @@
+name: Last green base
+description: >
+  Find the diff base: the head commit of the most recent successful run of a workflow on main (GitHub API, needs the
+  caller job to grant `actions: read`). Fails open (empty base) when there is none, the API fails, or the commit is not
+  an ancestor of head. Needs a full-history checkout of the head commit. See scripts/ci/last_green.py.
+inputs:
+  workflow:
+    description: Workflow file name whose last green run on main is the base (for example prod-ci.yml)
+    required: true
+  head:
+    description: Full SHA being considered
+    required: true
+  event:
+    description: Only count runs triggered by this event (for example push or workflow_run). Empty = any.
+    required: false
+    default: ''
+  override:
+    description: Explicit base (hex SHA, manual sample runs). Wins over the API lookup.
+    required: false
+    default: ''
+outputs:
+  base:
+    description: Full SHA of the diff base, empty when failing open
+    value: ${{ steps.base.outputs.base }}
+  reason:
+    description: Why this base was chosen (fixed text and SHAs only)
+    value: ${{ steps.base.outputs.reason }}
+runs:
+  using: composite
+  steps:
+    - id: base
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        HEAD_SHA: ${{ inputs.head }}
+        WORKFLOW: ${{ inputs.workflow }}
+        EVENT: ${{ inputs.event }}
+        OVERRIDE: ${{ inputs.override }}
+      run: python3 scripts/ci/last_green.py base --head "$HEAD_SHA" --workflow "$WORKFLOW" --event "$EVENT" --override "$OVERRIDE" >> "$GITHUB_OUTPUT"

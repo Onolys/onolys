@@ -11,6 +11,7 @@ shared: &shared
   - 'scripts/ci/**'
   - '.github/actions/**'
   - '.github/workflows/_deploy-cloudrun.yml'
+  - '.github/workflows/_deploy-scope.yml'
   - '.github/path-filters.yml'
   - 'onolys/infra/models.yaml'
   - 'onolys/infra/prices.yaml'

@@ -1,6 +1,6 @@
 {
-  "path": ["onolys", "eval"],
-  "format": ["python", "typescript", "tsx", "javascript"],
+  "path": ["onolys", "eval", "scripts", ".github"],
+  "format": ["python", "typescript", "tsx", "javascript", "bash", "yaml"],
   "minLines": 10,
   "minTokens": 80,
   "reporters": ["console", "json"],

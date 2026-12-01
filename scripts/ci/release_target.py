@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Validate explicit release target bundles and create local Hosting target mappings.
 
-Staging always runs isolated (STAGING_GCP_PROJECT required).
-No cloud commands or credentials are used here.
+Staging and eval always run isolated (STAGING_GCP_PROJECT / EVAL_GCP_PROJECT required; each role reads only its own
+prefixed variables). No cloud commands or credentials are used here.
 """
 import argparse
 import json
@@ -12,11 +12,12 @@ import re
 import sys
 
 
+FIREBASE_PREFIX = {'staging': 'STAGING_ISOLATED_VITE_FIREBASE_', 'eval': 'EVAL_VITE_FIREBASE_'}
+
+
 def validate(role: str, env: dict[str, str]) -> None:
     prefix = role.upper()
     project = env.get(f'{prefix}_GCP_PROJECT', '')
-    if not project:
-        raise ValueError(f'{prefix}_GCP_PROJECT must be onolys-{role}')
     if project != f'onolys-{role}':
         raise ValueError(f'{prefix}_GCP_PROJECT must be onolys-{role}')
     values = {field: env.get(f'{prefix}_{field}', '') for field in ('WIF_PROVIDER', 'DEPLOYER_SA', 'HOSTING_SITE')}
@@ -27,15 +28,16 @@ def validate(role: str, env: dict[str, str]) -> None:
         raise ValueError(f'{prefix}_WIF_PROVIDER must be a full workload identity provider resource name')
     if not re.fullmatch(r'[a-z][a-z0-9-]*@' + re.escape(project) + r'\.iam\.gserviceaccount\.com', values['DEPLOYER_SA']):
         raise ValueError(f'{prefix}_DEPLOYER_SA must belong to {project}')
-    if role == 'staging':
-        for field in ('API_KEY', 'AUTH_DOMAIN', 'APP_ID'):
-            value = env.get(f'STAGING_ISOLATED_VITE_FIREBASE_{field}', '')
-            if not value or any(char.isspace() for char in value):
-                raise ValueError(f'STAGING_ISOLATED_VITE_FIREBASE_{field} is required for isolated staging')
-        if env['STAGING_ISOLATED_VITE_FIREBASE_AUTH_DOMAIN'] != 'onolys-staging.firebaseapp.com':
-            raise ValueError('Isolated staging must use its own Firebase auth domain')
-        if not re.fullmatch(r'1:[0-9]+:web:[a-z0-9]+', env['STAGING_ISOLATED_VITE_FIREBASE_APP_ID']):
-            raise ValueError('Isolated staging needs a Firebase web app ID')
+    # Each role signs in through its own project's Firebase web app.
+    firebase = FIREBASE_PREFIX[role]
+    for field in ('API_KEY', 'AUTH_DOMAIN', 'APP_ID'):
+        value = env.get(f'{firebase}{field}', '')
+        if not value or any(char.isspace() for char in value):
+            raise ValueError(f'{firebase}{field} is required for isolated {role}')
+    if env[f'{firebase}AUTH_DOMAIN'] != f'onolys-{role}.firebaseapp.com':
+        raise ValueError(f'Isolated {role} must use its own Firebase auth domain')
+    if not re.fullmatch(r'1:[0-9]+:web:[a-z0-9]+', env[f'{firebase}APP_ID']):
+        raise ValueError(f'Isolated {role} needs its own Firebase web app ID')
     site = values['HOSTING_SITE']
     if role == 'staging' and site != 'onolys-staging-app':
         raise ValueError('STAGING_HOSTING_SITE must be onolys-staging-app (the supported callback origin)')
@@ -108,6 +110,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest='command', required=True)
     sub.add_parser('staging')
+    sub.add_parser('eval')
     sub.add_parser('preview')
     sub.add_parser('preview-cleanup')
     voice = sub.add_parser('voice')

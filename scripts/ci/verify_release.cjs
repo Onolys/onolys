@@ -1,6 +1,10 @@
-// Runs before any cloud authentication in the serialized app release.
+// Runs before any cloud authentication in a serialized app or eval release. `workflow` is the CI workflow file whose
+// push run on main must have passed for this exact SHA (prod-ci.yml or eval-ci.yml).
 // Checking current main also rejects a stale workflow_run/manual run queued after a newer release.
-module.exports = async function verifyStagingRelease({ github, context, sha }) {
+module.exports = async function verifyRelease({ github, context, sha, workflow }) {
+  if (!/^[a-z-]+-ci\.yml$/.test(workflow || '')) {
+    throw new Error('Release needs the CI workflow file name (for example prod-ci.yml).');
+  }
   if (!['workflow_run', 'workflow_dispatch'].includes(context.eventName) || context.ref !== 'refs/heads/main') {
     throw new Error('Releases must run on this repository main.');
   }
@@ -13,7 +17,7 @@ module.exports = async function verifyStagingRelease({ github, context, sha }) {
     throw new Error('Release SHA is no longer current main; dispatch the release workflow on current main after CI succeeds.');
   }
   const { data } = await github.rest.actions.listWorkflowRuns({
-    owner, repo, workflow_id: 'prod-ci.yml', head_sha: sha, branch: 'main', event: 'push', status: 'completed', per_page: 100,
+    owner, repo, workflow_id: workflow, head_sha: sha, branch: 'main', event: 'push', status: 'completed', per_page: 100,
   });
   const tested = data.workflow_runs.some(run =>
     run.head_sha === sha && run.head_branch === 'main' && run.event === 'push' &&

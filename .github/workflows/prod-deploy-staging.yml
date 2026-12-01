@@ -1,10 +1,11 @@
 name: prod-deploy-staging
 
 # Merge to main -> staging (includes a config guard). Runs after prod-ci completes on main.
-# `scope` diffs the head commit against the commit the staging Cloud Run services run now (env GIT_SHA, set by every
-# deploy) with .github/path-filters.yml and fails open (deploy) when that commit is unknown. Build and deploy need it.
+# `scope` diffs the head commit against the last green run of THIS workflow on main (the GitHub API; a run is only green
+# after Hosting, rules and smoke passed, so a partial failure self-heals) with .github/path-filters.yml and fails open
+# (deploy) when there is none. Build and deploy need it; the scope job holds no cloud credentials.
 # workflow_dispatch: dry_run (default true) only runs `scope` and writes its decision to the job summary: no build, no
-# authentication. `base` overrides the running commit (sample SHAs). Set dry_run=false to really deploy.
+# authentication. `base` overrides the diff base (hex SHA, sample runs). Set dry_run=false to really deploy.
 # Repo variables (owner sets from Terraform outputs; see docs/reference/infra.md):
 #   STAGING_GCP_PROJECT, STAGING_WIF_PROVIDER, STAGING_DEPLOYER_SA, STAGING_HOSTING_SITE, GCP_REGION (optional, default us-central1),
 #   STAGING_ISOLATED_VITE_FIREBASE_{API_KEY,AUTH_DOMAIN,APP_ID,STORAGE_BUCKET,MESSAGING_SENDER_ID}, STAGING_VITE_CONTACT_EMAIL (optional)
@@ -21,7 +22,7 @@ on:
         type: boolean
         default: true
       base:
-        description: Diff base commit (full SHA). Empty = the commit staging runs now (read from Cloud Run)
+        description: Diff base commit (hex SHA). Empty = the head commit of the last green run of this workflow on main
         type: string
         required: false
         default: ""
@@ -42,63 +43,22 @@ env:
 jobs:
   scope:
     # workflow_run `branches` matches the head branch NAME, so a fork PR from a branch called `main` would pass it.
-    # Require a push-triggered CI run on this repo's own main before building/deploying that SHA.
+    # Require a push-triggered CI run on this repo's own main. The reusable gate fails when that CI run did not pass.
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'workflow_run' &&
-      github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.event == 'push' &&
       github.event.workflow_run.head_repository.full_name == github.repository &&
       github.event.workflow_run.head_branch == 'main')
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
     permissions:
       contents: read
-      id-token: write
-    env:
-      DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
-      BASE_INPUT: ${{ github.event_name == 'workflow_dispatch' && inputs.base || '' }}
-    outputs:
-      deploy: ${{ steps.scope.outputs.deploy }}
-      dry_run: ${{ env.DRY_RUN }}
-    steps:
-      - id: head
-        env:
-          RUN_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
-        run: echo "sha=$RUN_SHA" >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ steps.head.outputs.sha }}
-          fetch-depth: 0
-      # Read the running commit only on a real run without a base override. Dry runs never authenticate.
-      # Any failure leaves `shas` empty and the scope gate fails open (deploy).
-      - id: auth
-        if: env.DRY_RUN != 'true' && env.BASE_INPUT == ''
-        continue-on-error: true
-        uses: google-github-actions/auth@v2
-        with:
-          workload_identity_provider: ${{ vars.STAGING_WIF_PROVIDER }}
-          service_account: ${{ vars.STAGING_DEPLOYER_SA }}
-      - id: running
-        if: steps.auth.outcome == 'success'
-        continue-on-error: true
-        run: |
-          shas=""
-          for svc in onolys-api-staging onolys-worker-staging onolys-voice-staging; do
-            sha="$(gcloud run services describe "$svc" --region "$REGION" --project "$PROJECT" --format=json \
-              | jq -r '.spec.template.spec.containers[0].env[] | select(.name=="GIT_SHA") | .value')" || { shas=""; break; }
-            shas="$shas $sha"
-          done
-          echo "shas=$shas" >> "$GITHUB_OUTPUT"
-      - id: scope
-        uses: ./.github/actions/deploy-scope
-        with:
-          area: prod
-          head: ${{ steps.head.outputs.sha }}
-          candidates: ${{ steps.running.outputs.shas }}
-          base_override: ${{ env.BASE_INPUT }}
-          label: prod-deploy-staging
-          dry_run: ${{ env.DRY_RUN }}
+      actions: read
+    uses: ./.github/workflows/_deploy-scope.yml
+    with:
+      area: prod
+      workflow: prod-deploy-staging.yml
+      dry_run: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+      base: ${{ github.event_name == 'workflow_dispatch' && inputs.base || '' }}
 
   build:
     needs: scope
@@ -132,8 +92,8 @@ jobs:
           RELEASE_SHA: ${{ steps.vars.outputs.sha }}
         with:
           script: |
-            const verify = require('./scripts/ci/verify_staging_release.cjs');
-            await verify({github, context, sha: process.env.RELEASE_SHA});
+            const verify = require('./scripts/ci/verify_release.cjs');
+            await verify({github, context, sha: process.env.RELEASE_SHA, workflow: 'prod-ci.yml'});
       - name: Config guard (source tree)
         run: bash scripts/ci/check_config.sh
       - uses: astral-sh/setup-uv@v5

@@ -2,10 +2,11 @@ name: eval-deploy
 
 # Eval release: runs after eval-ci is green on main (or manually). Worker, backend, site and rules share one trusted
 # commit and this eval-only lock.
-# `scope` diffs the head commit against the commit the eval Cloud Run services run now (env GIT_SHA, set by every deploy)
-# with .github/path-filters.yml and fails open (deploy) when that commit is unknown. Build and deploy need it.
+# `scope` diffs the head commit against the last green run of THIS workflow on main (the GitHub API; a run is only green
+# after Hosting, rules and smoke passed, so a partial failure self-heals) with .github/path-filters.yml and fails open
+# (deploy) when there is none. Build and deploy need it; the scope job holds no cloud credentials.
 # workflow_dispatch: dry_run (default true) only runs `scope` and writes its decision to the job summary: no build, no
-# authentication. `base` overrides the running commit (sample SHAs). Set dry_run=false to really deploy.
+# authentication. `base` overrides the diff base (hex SHA, sample runs). Set dry_run=false to really deploy.
 # Repo variables (EVAL_* only; the unprefixed WIF_PROVIDER and friends belong to prod):
 #   EVAL_GCP_PROJECT, EVAL_WIF_PROVIDER, EVAL_DEPLOYER_SA, EVAL_HOSTING_SITE, EVAL_VITE_FIREBASE_{API_KEY,AUTH_DOMAIN,APP_ID},
 #   GCP_REGION (optional, shared, default us-central1). GitHub environment: eval.
@@ -21,7 +22,7 @@ on:
         type: boolean
         default: true
       base:
-        description: Diff base commit (full SHA). Empty = the commit eval runs now (read from Cloud Run)
+        description: Diff base commit (hex SHA). Empty = the head commit of the last green run of this workflow on main
         type: string
         required: false
         default: ""
@@ -42,67 +43,26 @@ env:
 jobs:
   scope:
     # workflow_run `branches` matches the head branch NAME, so a fork PR from a branch called `main` would pass it.
-    # Require a push-triggered CI run on this repo's own main before building/deploying that SHA.
+    # Require a push-triggered CI run on this repo's own main. The reusable gate fails when that CI run did not pass.
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'workflow_run' &&
-      github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.event == 'push' &&
       github.event.workflow_run.head_repository.full_name == github.repository &&
       github.event.workflow_run.head_branch == 'main')
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
     permissions:
       contents: read
-      id-token: write
-    env:
-      DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
-      BASE_INPUT: ${{ github.event_name == 'workflow_dispatch' && inputs.base || '' }}
-    outputs:
-      deploy: ${{ steps.scope.outputs.deploy }}
-      dry_run: ${{ env.DRY_RUN }}
-    steps:
-      - id: head
-        env:
-          RUN_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
-        run: echo "sha=$RUN_SHA" >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ steps.head.outputs.sha }}
-          fetch-depth: 0
-      # Read the running commit only on a real run without a base override. Dry runs never authenticate.
-      # Any failure leaves `shas` empty and the scope gate fails open (deploy).
-      - id: auth
-        if: env.DRY_RUN != 'true' && env.BASE_INPUT == ''
-        continue-on-error: true
-        uses: google-github-actions/auth@v2
-        with:
-          workload_identity_provider: ${{ vars.EVAL_WIF_PROVIDER }}
-          service_account: ${{ vars.EVAL_DEPLOYER_SA }}
-      - id: running
-        if: steps.auth.outcome == 'success'
-        continue-on-error: true
-        run: |
-          shas=""
-          for svc in onolys-worker-eval onolys-eval-backend-eval; do
-            sha="$(gcloud run services describe "$svc" --region "$REGION" --project "$PROJECT" --format=json \
-              | jq -r '.spec.template.spec.containers[0].env[] | select(.name=="GIT_SHA") | .value')" || { shas=""; break; }
-            shas="$shas $sha"
-          done
-          echo "shas=$shas" >> "$GITHUB_OUTPUT"
-      - id: scope
-        uses: ./.github/actions/deploy-scope
-        with:
-          area: eval
-          head: ${{ steps.head.outputs.sha }}
-          candidates: ${{ steps.running.outputs.shas }}
-          base_override: ${{ env.BASE_INPUT }}
-          label: eval-deploy
-          dry_run: ${{ env.DRY_RUN }}
+      actions: read
+    uses: ./.github/workflows/_deploy-scope.yml
+    with:
+      area: eval
+      workflow: eval-deploy.yml
+      dry_run: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+      base: ${{ github.event_name == 'workflow_dispatch' && inputs.base || '' }}
 
   build:
     needs: scope
-    if: needs.scope.outputs.deploy == 'true' && needs.scope.outputs.dry_run != 'true'
+    if: github.ref == 'refs/heads/main' && needs.scope.outputs.deploy == 'true' && needs.scope.outputs.dry_run != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: eval
@@ -131,20 +91,20 @@ jobs:
           RELEASE_SHA: ${{ steps.vars.outputs.sha }}
         with:
           script: |
-            const verify = require('./eval/scripts/ci/verify_eval_release.cjs');
-            await verify({github, context, sha: process.env.RELEASE_SHA});
+            const verify = require('./scripts/ci/verify_release.cjs');
+            await verify({github, context, sha: process.env.RELEASE_SHA, workflow: 'eval-ci.yml'});
       - name: Config guard (source tree)
-        run: bash eval/scripts/ci/check_config.sh
+        run: bash scripts/ci/check_config.sh --profile eval
       - name: Validate isolated eval release target before cloud authentication
         env:
-          GCP_PROJECT: ${{ vars.EVAL_GCP_PROJECT }}
-          WIF_PROVIDER: ${{ vars.EVAL_WIF_PROVIDER }}
-          DEPLOYER_SA: ${{ vars.EVAL_DEPLOYER_SA }}
-          HOSTING_SITE: ${{ vars.EVAL_HOSTING_SITE }}
-          VITE_FIREBASE_API_KEY: ${{ vars.EVAL_VITE_FIREBASE_API_KEY }}
-          VITE_FIREBASE_AUTH_DOMAIN: ${{ vars.EVAL_VITE_FIREBASE_AUTH_DOMAIN }}
-          VITE_FIREBASE_APP_ID: ${{ vars.EVAL_VITE_FIREBASE_APP_ID }}
-        run: python3 eval/scripts/ci/release_target.py eval
+          EVAL_GCP_PROJECT: ${{ vars.EVAL_GCP_PROJECT }}
+          EVAL_WIF_PROVIDER: ${{ vars.EVAL_WIF_PROVIDER }}
+          EVAL_DEPLOYER_SA: ${{ vars.EVAL_DEPLOYER_SA }}
+          EVAL_HOSTING_SITE: ${{ vars.EVAL_HOSTING_SITE }}
+          EVAL_VITE_FIREBASE_API_KEY: ${{ vars.EVAL_VITE_FIREBASE_API_KEY }}
+          EVAL_VITE_FIREBASE_AUTH_DOMAIN: ${{ vars.EVAL_VITE_FIREBASE_AUTH_DOMAIN }}
+          EVAL_VITE_FIREBASE_APP_ID: ${{ vars.EVAL_VITE_FIREBASE_APP_ID }}
+        run: python3 scripts/ci/release_target.py eval
       - id: auth
         uses: google-github-actions/auth@v2
         with:
@@ -232,7 +192,7 @@ jobs:
       - name: Config guard (inside the shared eval image, by digest)
         env:
           IMAGE: ${{ steps.vars.outputs.repo }}@${{ steps.push.outputs.digest }}
-        run: bash eval/scripts/ci/check_config.sh --image "$IMAGE"
+        run: bash scripts/ci/check_config.sh --profile eval --image "$IMAGE"
       - name: Image has no onolys/web or docs content (by digest)
         env:
           IMAGE: ${{ steps.vars.outputs.repo }}@${{ steps.push.outputs.digest }}
@@ -313,7 +273,7 @@ jobs:
           workload_identity_provider: ${{ vars.EVAL_WIF_PROVIDER }}
           service_account: ${{ vars.EVAL_DEPLOYER_SA }}
       - name: Configure the selected project Hosting target
-        run: python3 eval/scripts/ci/release_target.py hosting eval/firebase.json "$PROJECT" eval "$HOSTING_SITE"
+        run: python3 scripts/ci/release_target.py hosting eval/firebase.json "$PROJECT" eval "$HOSTING_SITE"
       - name: Deploy only eval Hosting
         run: npx --yes firebase-tools@${{ env.FIREBASE_TOOLS_VERSION }} deploy --config eval/firebase.json --only "hosting:eval" --project "$PROJECT" --non-interactive
 

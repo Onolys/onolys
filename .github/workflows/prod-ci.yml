@@ -16,53 +16,33 @@ permissions:
 
 jobs:
   # Routing comes from the shared .github/path-filters.yml (no `on.paths`: a workflow skipped by paths leaves a required
-  # check pending). PR: flags from the PR diff. Push to main: the area is "touched" when the push (github.event.before..sha)
-  # changed anything this pipeline cares about; then every job is forced, otherwise every job is skipped and
-  # prod-required still passes. workflow_call (nightly): everything runs.
+  # check pending). PR: flags from the PR diff. Push to main: the area is "touched" when anything this pipeline cares
+  # about changed since the last green prod-ci run on main (not just this push, so a failed commit is never skipped by a
+  # later unrelated one); then every job is forced, otherwise every job is skipped and prod-required still passes.
+  # workflow_call (nightly): everything runs. Logic: .github/actions/ci-changes.
   changes:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: read
       pull-requests: read
+      actions: read
     outputs:
-      prod: ${{ steps.flags.outputs.prod }}
-      engine: ${{ steps.flags.outputs.engine }}
-      api: ${{ steps.flags.outputs.api }}
-      web: ${{ steps.flags.outputs.web }}
-      infra: ${{ steps.flags.outputs.infra }}
-      rules: ${{ steps.flags.outputs.rules }}
+      prod: ${{ fromJSON(steps.changes.outputs.flags).prod }}
+      engine: ${{ fromJSON(steps.changes.outputs.flags).engine }}
+      api: ${{ fromJSON(steps.changes.outputs.flags).api }}
+      web: ${{ fromJSON(steps.changes.outputs.flags).web }}
+      infra: ${{ fromJSON(steps.changes.outputs.flags).infra }}
+      rules: ${{ fromJSON(steps.changes.outputs.flags).rules }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: ${{ github.event_name == 'push' && 0 || 1 }}
-      - id: filter
-        if: github.event_name == 'pull_request' || github.event_name == 'push'
-        continue-on-error: true # fail open: an unreadable diff runs everything
-        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+      - id: changes
+        uses: ./.github/actions/ci-changes
         with:
-          filters: .github/path-filters.yml
-          base: ${{ github.event_name == 'push' && github.event.before || '' }}
-          list-files: none
-      - id: flags
-        env:
-          EVENT: ${{ github.event_name }}
-          FILTER_OK: ${{ steps.filter.outcome == 'success' }}
-          FILTER: ${{ toJSON(steps.filter.outputs) }}
-        run: |
-          flag() { jq -r --arg f "$1" '.[$f]' <<<"$FILTER"; }
-          if [ "$EVENT" = "pull_request" ] && [ "$FILTER_OK" = "true" ]; then
-            echo "prod=$(flag prod)" >>"$GITHUB_OUTPUT"
-            for f in engine api web infra rules; do echo "$f=$(flag "$f")" >>"$GITHUB_OUTPUT"; done
-            exit 0
-          fi
-          area=true
-          if [ "$EVENT" = "push" ] && [ "$FILTER_OK" = "true" ]; then
-            area=false
-            for f in prod engine api web infra rules; do [ "$(flag "$f")" != "true" ] || area=true; done
-          fi
-          echo "prod=$area" >>"$GITHUB_OUTPUT"
-          for f in engine api web infra rules; do echo "$f=$area" >>"$GITHUB_OUTPUT"; done
+          flags: prod engine api web infra rules
+          workflow: prod-ci.yml
 
   prod-guards:
     needs: changes
@@ -71,13 +51,13 @@ jobs:
     timeout-minutes: 4
     steps:
       - uses: actions/checkout@v4
-      - name: CI script tests (required_gate, deploy_scope)
-        run: python3 -m unittest discover -s scripts/ci -p 'test_*.py'
+      - name: CI script tests (required_gate, last_green, release_target)
+        # Explicit list: repo-checks runs the import-guard tests, and path-filter tests have their own job.
+        run: python3 -m unittest scripts/ci/test_required_gate.py scripts/ci/test_last_green.py scripts/ci/test_release_target.py
       - name: No LLM/STT keys in PR workflows
         run: python3 scripts/ci/check_no_llm_keys_in_pr_workflows.py
       - name: Config guard
-        run: |
-          bash scripts/ci/check_config.sh
+        run: bash scripts/ci/check_config.sh
 
   # One job covers both evaluations in the engine package.
   prod-engine:

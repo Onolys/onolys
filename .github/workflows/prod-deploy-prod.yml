@@ -14,10 +14,6 @@ name: prod-deploy-prod
 #   Set sha OR version, not both. `v*` = optional human release trigger; `prod-*` = bot record of each successful deploy;
 #   roll back only by `prod-*` version or `sha`.
 #   The prod-* tags cannot re-trigger this workflow: they do not match `v*`, and tags pushed with GITHUB_TOKEN never trigger workflows.
-# Dry run (workflow_dispatch dry_run, default true): only runs `scope`, which diffs the target commit (input sha, else this
-#   ref) against `base` with .github/path-filters.yml and writes the decision to the job summary. No resolve, no
-#   authentication, no deploy. Real promotions need dry_run=false (tag pushes are never dry). The promotion itself has no path
-#   gate: prod ships the exact staging image. With `base` empty the decision is a fail-open "deploy".
 # Repo variables (owner sets from Terraform outputs; see docs/reference/infra.md):
 #   PROD_WIF_PROVIDER, STAGING_RESOLVER_WIF_PROVIDER + STAGING_RESOLVER_SA (read-only resolve step; STAGING_GCP_PROJECT, STAGING_GCP_REGION optional), PROD_DEPLOYER_SA, GCP_PROJECT (optional), GCP_REGION (optional),
 #   PROD_VITE_FIREBASE_{API_KEY,AUTH_DOMAIN,APP_ID,STORAGE_BUCKET,MESSAGING_SENDER_ID} (Terraform output web_env_prod),
@@ -40,15 +36,6 @@ on:
         type: string
         required: false
         default: ""
-      dry_run:
-        description: Only print the scope decision (no resolve, no authentication, no deploy)
-        type: boolean
-        default: true
-      base:
-        description: Diff base commit (full SHA) for the dry-run scope decision
-        type: string
-        required: false
-        default: ""
   push:
     tags:
       - 'v*'
@@ -66,35 +53,7 @@ env:
   FIREBASE_TOOLS_VERSION: 15.37.0
 
 jobs:
-  scope:
-    # Dry run only: reports whether the target commit changed the prod area since `base`. Never authenticates.
-    if: github.event_name == 'workflow_dispatch' && inputs.dry_run
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: read
-    outputs:
-      deploy: ${{ steps.scope.outputs.deploy }}
-    steps:
-      - id: head
-        env:
-          INPUT_SHA: ${{ inputs.sha }}
-        run: echo "sha=${INPUT_SHA:-$GITHUB_SHA}" >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - run: git checkout --detach "${{ steps.head.outputs.sha }}"
-      - id: scope
-        uses: ./.github/actions/deploy-scope
-        with:
-          area: prod
-          head: ${{ steps.head.outputs.sha }}
-          base_override: ${{ inputs.base }}
-          label: prod-deploy-prod
-          dry_run: 'true'
-
   resolve:
-    if: github.event_name != 'workflow_dispatch' || !inputs.dry_run
     # Registry and staging provenance are read using the staging project and identity.
     env:
       PROJECT: ${{ vars.STAGING_GCP_PROJECT }}

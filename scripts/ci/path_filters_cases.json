@@ -23,6 +23,7 @@
   {"name": "scripts/ci", "files": ["scripts/ci/required_gate.py"], "expect": {"prod": true, "eval": true, "docs": false}},
   {"name": "composite action", "files": [".github/actions/setup-emulators/action.yml"], "expect": {"prod": true, "eval": true, "docs": false}},
   {"name": "_deploy-cloudrun.yml", "files": [".github/workflows/_deploy-cloudrun.yml"], "expect": {"prod": true, "eval": true, "docs": false}},
+  {"name": "_deploy-scope.yml", "files": [".github/workflows/_deploy-scope.yml"], "expect": {"prod": true, "eval": true, "docs": false}},
   {"name": "path-filters.yml", "files": [".github/path-filters.yml"], "expect": {"prod": true, "eval": true, "docs": false}},
   {"name": "eval + docs diff", "files": ["eval/backend/src/x.py", "docs/y.md"], "expect": {"prod": false, "eval": true, "docs": true}},
   {"name": "empty diff", "files": [], "expect": {"prod": false, "eval": false, "docs": false}}
