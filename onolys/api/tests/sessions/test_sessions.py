@@ -104,7 +104,8 @@ async def test_invalid_bodies_are_422(client, body):
 
 
 async def test_allowlisted_preset_applies_its_stt_key(tmp_path, blobs, settings, *, db_factory):
-    routes = tmp_path / "routes.yaml"
+    (tmp_path / "env").mkdir(exist_ok=True)
+    routes = tmp_path / "env" / "routes.yaml"
     routes.write_text(
         "cheap: &s {litellm_id: anthropic/x, api_key_env: K}\nmid: *s\nstrong: *s\n"
         "presets:\n  default: {routes: {}}\n  fast: {routes: {}, stt: alt}\n"

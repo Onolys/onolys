@@ -195,7 +195,8 @@ async def test_missing_object_audio_unreadable(settings, repo, blobs):
 
 async def test_limit_comes_from_the_provider_config(settings, repo, blobs, tmp_path, monkeypatch):
     """`max_audio_s` on the STT provider entry is the one limit: a chunking provider can raise it."""
-    (tmp_path / "routes.yaml").write_text(
+    (tmp_path / "env").mkdir(exist_ok=True)
+    (tmp_path / "env" / "routes.yaml").write_text(
         "presets:\n  default: {routes: {}}\n", encoding="utf-8"
     )
     (tmp_path / "stt_providers.yaml").write_text(
@@ -203,7 +204,7 @@ async def test_limit_comes_from_the_provider_config(settings, repo, blobs, tmp_p
         "default: p\nby_language: {}\n",
         encoding="utf-8",
     )
-    s2 = settings.model_copy(update={'routes_file': str(tmp_path / "routes.yaml")})
+    s2 = settings.model_copy(update={'routes_file': str(tmp_path / "env" / "routes.yaml")})
     tools = StubTools(probe=ProbeResult(duration_s=25 * 60.0, audio_streams=1))
     _, sid = await run_validate(s2, repo, blobs, MAGIC["wav"], tools)
     assert data_docs.get_session(repo, "alice", sid).state == "transcribing"

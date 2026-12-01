@@ -18,13 +18,14 @@ providers:
   fallback: {provider: fixture, model: fallback}
   configured: {provider: google, model: configured-chirp, options: {location: eu}}
 """)
+    (tmp_path / "env").mkdir()
     services = EvalServices(
-        EvalConfig(**{**ENV, "ROUTES_FILE": str(tmp_path / "routes.yaml")})
+        EvalConfig(**{**ENV, "ROUTES_FILE": str(tmp_path / "env" / "routes.yaml")})
     )
-    (tmp_path / "routes.yaml").write_text(
+    (tmp_path / "env" / "routes.yaml").write_text(
         "mid: {litellm_id: openai/fixture}\npresets:\n  configured-prod:\n    routes: {}\n    stt: configured\n"
     )
-    services.routes = load_registry(tmp_path / "routes.yaml", env={})
+    services.routes = load_registry(tmp_path / "env" / "routes.yaml", env={})
     params = services.stt_params("fr")
     assert params.provider == "google" and params.model == "configured-chirp"
     assert params.language == "fr" and params.diarization is True
@@ -74,11 +75,29 @@ def test_default_english_maps_to_supported_google_stt_locale_only(
     (tmp_path / "stt_providers.yaml").write_text(
         f"default: selected\nproviders:\n  selected: {{provider: {provider}, model: chirp_3}}\n"
     )
+    (tmp_path / "env").mkdir()
     services = EvalServices(
-        EvalConfig(**{**ENV, "ROUTES_FILE": str(tmp_path / "routes.yaml")})
+        EvalConfig(**{**ENV, "ROUTES_FILE": str(tmp_path / "env" / "routes.yaml")})
     )
-    (tmp_path / "routes.yaml").write_text(
+    (tmp_path / "env" / "routes.yaml").write_text(
         "mid: {litellm_id: openai/fixture}\npresets:\n  configured-prod:\n    routes: {}\n    stt: selected\n"
     )
-    services.routes = load_registry(tmp_path / "routes.yaml", env={})
+    services.routes = load_registry(tmp_path / "env" / "routes.yaml", env={})
     assert services.stt_params(language).language == expected
+
+
+def test_a_missing_stt_map_beside_the_routes_file_is_a_config_error(tmp_path):
+    import pytest
+    from helpers.app import ENV
+    from onolys_engine import ConfigError
+
+    from onolys_eval_backend.services import EvalServices
+
+    (tmp_path / "env").mkdir()
+    (tmp_path / "env" / "routes.yaml").write_text(
+        "mid: {litellm_id: openai/fixture}\npresets:\n  configured-prod:\n    routes: {}\n"
+    )
+    services = EvalServices(EvalConfig(**{**ENV, "ROUTES_FILE": str(tmp_path / "env" / "routes.yaml")}))
+    services.routes = load_registry(tmp_path / "env" / "routes.yaml", env={})
+    with pytest.raises(ConfigError, match="stt_providers.yaml not found"):
+        services.stt_params("en")

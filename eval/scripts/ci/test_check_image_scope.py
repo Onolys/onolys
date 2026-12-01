@@ -11,7 +11,9 @@ _spec.loader.exec_module(scope)
 
 CLEAN = [
     "/app/config/models.yaml",
+    "/app/config/routes-base.yaml",
     "/app/config/staging/routes.yaml",
+    "/app/config/stt_providers.yaml",
     "/opt/venv/lib/python3.12/site-packages/onolys_eval/__init__.py",
     "/opt/venv/lib/python3.12/site-packages/onolys_engine/evaluations/miti/pipeline.yaml",
     # Third-party packages may ship their own docs/web folders; only our trees are checked.

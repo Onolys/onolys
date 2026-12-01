@@ -16,10 +16,10 @@ APP_HOSTS = frozenset({
 })
 
 
-# Provider maps (stt_providers.yaml, voice_providers.yaml) live next to the env's routes file
-# (infra/<env>/); the image copies them to config/<env>/. Without ROUTES_FILE (local dev and tests
-# run from a checkout) the staging files are used.
-LOCAL_CONFIG_DIR = Path(__file__).resolve().parents[3] / "infra" / "staging"
+# Provider maps (stt_providers.yaml, voice_providers.yaml) live once in infra/ beside models.yaml,
+# one directory above each env's routes file (image: /app/config/). Without ROUTES_FILE (local dev
+# and tests run from a checkout) the infra/ files are used.
+LOCAL_CONFIG_DIR = Path(__file__).resolve().parents[3] / "infra"
 
 # User-visible retries of a transient failure; not environment-configurable.
 MAX_SESSION_RETRIES = 3

@@ -1,4 +1,4 @@
-# Voice provider map (prod). Located like stt_providers.yaml; see the engine voice selector.
+# Voice provider map shared by prod and staging; one directory above each env routes file (image: /app/config). See the engine voice selector.
 providers:
   gemini_live:
     provider: gemini_live_vertex

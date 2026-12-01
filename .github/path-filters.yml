@@ -4,7 +4,7 @@
 # Anchors keep every package flag transitive. Edit a pattern -> update the case table.
 
 # Routes to BOTH pipelines: one root lock, the shared CI/deploy machinery, and the four
-# onolys/infra config files the eval image bakes in (models, prices, staging routes/stt).
+# onolys/infra config files the eval image bakes in (models, prices, shared route base and stt map, staging routes).
 shared: &shared
   - 'pyproject.toml'
   - 'uv.lock'
@@ -18,7 +18,8 @@ shared: &shared
   - 'onolys/infra/models.yaml'
   - 'onolys/infra/prices.yaml'
   - 'onolys/infra/staging/routes.yaml'
-  - 'onolys/infra/staging/stt_providers.yaml'
+  - 'onolys/infra/routes-base.yaml'
+  - 'onolys/infra/stt_providers.yaml'
 
 # Code the eval image/web consume from the product tree.
 onolys_shared_code: &onolys_shared_code
@@ -52,6 +53,7 @@ engine: &engine
   - 'onolys/engine/**'
   - 'onolys/infra/models.yaml'
   - 'onolys/infra/*/*.yaml'
+  - 'onolys/infra/*.yaml'
   - '.github/workflows/prod-*'
 api: &api
   - *engine

@@ -84,9 +84,9 @@ class EvalServices:
         _, extra = resolve_preset(
             self.config.default_preset, self.routes, {"DEFAULT_PRESET": self.config.default_preset}
         )
-        path = Path(self.config.routes_file).parent / "stt_providers.yaml"
+        # The shared loader finds the map beside the routes file; a missing map is a ConfigError.
         params = select_stt(
-            extra.get("stt"), language, config=load_stt_config(path if path.is_file() else None)
+            extra.get("stt"), language, config=load_stt_config(routes_file=self.config.routes_file)
         )
         if params.provider == "google" and params.language == "en":
             return params.model_copy(update={"language": "en-US"})
