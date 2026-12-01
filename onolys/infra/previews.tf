@@ -1,4 +1,4 @@
-# PR previews (staging only): a dedicated, limited identity for pull_request workflows (pr-preview*.yml). Separate from the
+# PR previews (staging only): a dedicated, limited identity for pull_request workflows (prod-pr-preview*.yml). Separate from the
 # main-only deployer: its own WIF POOL + provider admitting only same-repo pull_request events, and grants only what a preview
 # needs (tagged no-traffic revision of the api service + template restore, image push, Hosting channels). No worker/voice/
 # Firestore rules or indexes grants. The preview revision runs as the api runtime SA, so preview code CAN read the secrets that

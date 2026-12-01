@@ -16,7 +16,7 @@ and the committed provider lock file. Never use the product's state backend for 
 
 Initialize the eval state backend with `backend-eval.hcl` and set up
 `environment-eval.tfvars` using the files under `examples/`. Remove any `git_sha`
-assignment from your operator tfvars. The `deploy-eval` workflow owns `GIT_SHA`
+assignment from your operator tfvars. The `eval-deploy` workflow owns `GIT_SHA`
 on both services. Before each plan or apply, `live-tfvars.py` reads it from
 `onolys-eval-backend-eval` and writes the ignored `live.tfvars` file. The script
 uses Application Default Credentials with Cloud Run read access and requires

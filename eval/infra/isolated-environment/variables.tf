@@ -81,5 +81,5 @@ variable "placeholder_image" {
 
 variable "github_repository" {
   type    = string
-  default = "Onolys/onolys-eval"
+  default = "Onolys/onolys"
 }

@@ -1,11 +1,11 @@
-# Release resolver (staging only): a read-only identity for deploy-prod's `resolve` job. It reads staging provenance (Cloud Run
+# Release resolver (staging only): a read-only identity for prod-deploy-prod's `resolve` job. It reads staging provenance (Cloud Run
 # revisions) and the staging image repository before the prod approval gate. Own WIF POOL + provider, because a principalSet
 # binds every provider in its pool: sharing the deployer pool would let the resolver token reach the deployer, and the reverse.
 # The provider maps no attribute.repository, so a resolver token can match only the workflow_file binding below (the file part of job_workflow_ref). It admits only
-# the deploy-prod.yml workflow file on main (dispatch) or a v* tag (the workflow's tag trigger), never another workflow or branch.
+# the prod-deploy-prod.yml workflow file on main (dispatch) or a v* tag (the workflow's tag trigger), never another workflow or branch.
 locals {
   resolver_enabled  = !local.is_prod
-  resolver_workflow = "${var.github_repository}/.github/workflows/deploy-prod.yml"
+  resolver_workflow = "${var.github_repository}/.github/workflows/prod-deploy-prod.yml"
   resolver_member   = local.resolver_enabled ? "serviceAccount:${google_service_account.release_resolver[0].email}" : null
 }
 

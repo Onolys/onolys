@@ -61,7 +61,7 @@ variable "default_preset" {
 }
 
 variable "git_sha" {
-  description = "Current GIT_SHA set by deploy-eval. Defaults to unset for initial provisioning."
+  description = "Current GIT_SHA set by eval-deploy. Defaults to unset for initial provisioning."
   type        = string
   default     = "unset"
 }

@@ -94,11 +94,11 @@ output "web_env" {
 }
 
 output "release_resolver_wif_provider" {
-  description = "GitHub var STAGING_RESOLVER_WIF_PROVIDER (deploy-prod resolve job)."
+  description = "GitHub var STAGING_RESOLVER_WIF_PROVIDER (prod-deploy-prod resolve job)."
   value       = local.resolver_enabled ? google_iam_workload_identity_pool_provider.github_resolver[0].name : null
 }
 
 output "release_resolver_email" {
-  description = "GitHub var STAGING_RESOLVER_SA (deploy-prod resolve job)."
+  description = "GitHub var STAGING_RESOLVER_SA (prod-deploy-prod resolve job)."
   value       = local.resolver_enabled ? google_service_account.release_resolver[0].email : null
 }

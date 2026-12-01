@@ -36,7 +36,7 @@ run "eval_project_with_own_identity" {
     error_message = "Default eval buckets must be newly owned by the eval project."
   }
   assert {
-    condition     = google_iam_workload_identity_pool_provider.github.attribute_condition == "assertion.repository=='Onolys/onolys-eval' && assertion.ref=='refs/heads/main'"
+    condition     = google_iam_workload_identity_pool_provider.github.attribute_condition == "assertion.repository=='Onolys/onolys' && assertion.ref=='refs/heads/main'"
     error_message = "The deployer must trust only this repository's main branch."
   }
 }
