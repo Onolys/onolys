@@ -4,12 +4,12 @@ from pathlib import Path
 
 PACKAGE_DIR = Path(__file__).parent
 EVALUATIONS_DIR = PACKAGE_DIR / "evaluations"
+SHARED_DIR = EVALUATIONS_DIR / "shared"  # prompts, report layout, schemas of several evaluations
 PROTOCOLS_DIR = PACKAGE_DIR / "protocols"
 COMBOS_DIR = PACKAGE_DIR / "combos"
 COMBOS_FILE = "combos.yaml"
 NO_ADDON = "none"
 SEGMENT_KINDS = ("volley", "parts")
-CODER_STEPS = ("llm.code_batches", "llm.oneshot")  # plus every `code.*` step
 VOLLEY_UNIT = "volley"  # a protocol rule `unit` that merges within one volley
 PIPELINE_FILE = "pipeline.yaml"
 PROTOCOL_FILE = "protocol.yaml"
@@ -37,7 +37,7 @@ MODEL_KINDS = ("chat", "classifier")
 # Output validation bounds and the feedback sent with a failed answer.
 MAX_ISSUES = 20
 MAX_ISSUE_LENGTH = 200
-MAX_CHANGE_GOAL_CHARS = 4000  # cap on an eval change-goal text; exported, not enforced here
+MAX_CHANGE_GOAL_CHARS = 4000  # cap on a change-goal text; `RunRequest` rejects longer text
 SCHEMA_CONFORMANCE_INSTRUCTION = (
     "Your last answer did not match the schema. Return the complete JSON object; "
     "every required field present, no extra fields, exact enum values"
@@ -65,12 +65,14 @@ REPORT_WARNING_CODES = (
 # Roles a pipeline step knows: the subject is the person being evaluated, `other` everyone else.
 ROLE_SUBJECT = "subject"
 ROLE_OTHER = "other"
+UNKNOWN_SPEAKER = "unknown"  # a transcript turn whose speaker is not known
 
 # Progress stages.
 STAGE_CODE = "code"
 STAGE_TIPS = "tips"
 STAGE_ASSEMBLE = "assemble"
 
+WHOLE_SPAN_CONTEXT_TURNS = 0  # a whole-span batch already holds every turn: no extra context
 MS_PER_MINUTE = 60_000
 
 # Coded portion limits and MITI input checks.

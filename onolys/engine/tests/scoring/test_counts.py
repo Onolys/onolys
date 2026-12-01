@@ -226,3 +226,27 @@ def test_apply_protocol_rules_still_applies_one_code_per_utterance():
     rules = load_protocol("miti-4.2.1").data["rules"]
     res = by_id(apply_protocol_rules([inst(1, "gi", turn="t1"), inst(2, "affirm", turn="t1")], rules))
     assert res["i2"].uncounted_reason == "second_code_on_utterance"
+
+
+def test_rule_kinds_are_registered_by_name():
+    from onolys_engine.scoring.counts import RULES
+
+    assert set(RULES) == {"one_code_per_utterance", "max_per_unit", "exclusive_group"}
+
+
+def test_a_registered_rule_kind_applies_and_an_unknown_one_is_rejected():
+    from onolys_engine.scoring import counts
+
+    @counts.rule_kind("toy_drop_gi")
+    def drop_gi(instances, rule):
+        for i in instances:
+            if i.code == "gi":
+                counts._down(i, "toy")
+
+    try:
+        out = apply_rules([inst(1, "gi", turn="t1")], [{"kind": "toy_drop_gi"}])
+        assert out[0].uncounted_reason == "toy"
+    finally:
+        del counts.RULES["toy_drop_gi"]
+    with pytest.raises(ValueError, match="unknown rule kind: toy_drop_gi"):
+        apply_rules([inst(1, "gi", turn="t1")], [{"kind": "toy_drop_gi"}])

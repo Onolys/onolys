@@ -263,12 +263,12 @@ async def test_report_hashes_shared_framing_after_parallel_repeated_runs():
         request(transcript(1), n_runs=3), RunOptions(llm=FixtureClient(replies=reply)),
     )
     folder = EVALUATIONS_DIR / "oneshot-split"
-    sources = [f"../miti/prompts/{name}.md" for name in ("code", "globals", "tips")]
+    sources = [f"../shared/prompts/{name}.md" for name in ("code", "globals", "tips")]
     info = result.output["run_info"]
     assert info["miti"]["prompt_hashes"] == {
         name: hash_files([folder / name]) for name in sources
     }
     assert info["evaluation"]["prompt_hashes"] == {
-        name: hash_files([folder / name]) for name in (sources[-1], "../miti/report.yaml")
+        name: hash_files([folder / name]) for name in (sources[-1], "../shared/report.yaml")
     }
     assert result.artifacts["code"]["run_info"]["prompt_hashes"] == info["miti"]["prompt_hashes"]

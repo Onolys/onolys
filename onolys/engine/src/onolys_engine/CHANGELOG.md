@@ -1,5 +1,11 @@
 # Engine changelog
 
+## engine-v17 — 2026-12-01
+- [Engine] `RunRequest.change_goal` is limited to `MAX_CHANGE_GOAL_CHARS` (4000); longer text is rejected, never truncated. The product API (rating card, session and run records) and eval's session records use the same cap.
+- [Engine] Rule kinds register by name (`@rule_kind`) and steps declare their needs in `@step` metadata (`needs`, `segment`, `coder`, `check_with`); the loader and `Engine.load` no longer name steps. `llm.oneshot` takes its few-shot files in `with: fewshot`. The reflection judge's label choices come from the protocol's reflection group. Report output is unchanged.
+- [Engine] Prompts, the report layout and the schemas that several evaluations use move to `evaluations/shared/`. The MITI Parts prompt is its own file with part-mode rules and no override add-on text (`combos/segment-parts.md` is removed); the shared opening line and the decision rules are protocol instruction files. Provider error text goes through one redaction pass.
+- [Protocol] Split `coding_rules` into `coding_rules`, `decision_rules` and `coding_output_rules`; add `preamble` and `part_coding_rules` instructions. The volley prompts read the same except that the "prefer fewer splits" line sits with the splitting rule.
+
 ## engine-v16 — 2026-12-01
 - [Engine] The package root exports `Engine`, types and errors only. Step and scoring helpers that eval rebuilds pipelines from (`build_volleys`, `segment_params`, `merge_codes`, `select_turns`, `evaluate`, `label_for`, route and model loaders, `RoleTurn`, `SegmentParams`) move to the named set in `onolys_engine.support`. Unused exports `Volley`, `ProtocolInfo`, `StageStatus` and `LLMClient` are removed. Reports are unchanged.
 

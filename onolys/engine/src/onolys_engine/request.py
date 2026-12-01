@@ -6,6 +6,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field
 
 from onolys_engine.constants import (
+    MAX_CHANGE_GOAL_CHARS,
     STAGE_ASSEMBLE,
     STAGE_CODE,
     STAGE_TIPS,
@@ -26,7 +27,7 @@ ProgressCb = Callable[[Stage, StageStatus], None]
 class RunRequest(BaseModel):
     transcript: Transcript
     speaker_map: dict[str, str] = Field(default_factory=dict)
-    change_goal: str | None = None
+    change_goal: str | None = Field(default=None, max_length=MAX_CHANGE_GOAL_CHARS)
     language: str | None = None
     coded_span: CodedSpan | None = None
     n_runs: int = 1

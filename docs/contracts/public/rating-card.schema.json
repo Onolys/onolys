@@ -5,6 +5,7 @@
   "additionalProperties": false,
   "properties": {
     "change_goal": {
+      "maxLength": 4000,
       "type": [
         "string",
         "null"

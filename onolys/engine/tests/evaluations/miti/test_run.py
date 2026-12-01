@@ -367,11 +367,12 @@ async def test_usage_survives_a_failed_run_in_the_callers_collector():
 async def test_provenance_lists_the_prompt_files_and_the_route_used():
     out = await go()
     miti_hashes = set(out.output["run_info"]["miti"]["prompt_hashes"])
-    assert {"prompts/code.md", "prompts/globals.md"} <= miti_hashes
+    assert {"../shared/prompts/code.md", "../shared/prompts/globals.md"} <= miti_hashes
     # Shared instructions and examples now contribute to the protocol pack hash.
     assert out.output["run_info"]["miti"]["pack"]["hash"] == Engine.load("miti").protocol().hash
     evaluation = out.output["run_info"]["evaluation"]
-    assert "prompts/tips.md" in evaluation["prompt_hashes"] and "report.yaml" in evaluation["prompt_hashes"]
+    assert "../shared/prompts/tips.md" in evaluation["prompt_hashes"]
+    assert "../shared/report.yaml" in evaluation["prompt_hashes"]
     [route] = evaluation["routes"].values()
     assert route["litellm_id"] == route["provider"] == "fixture"
     assert route["temperature_effective"] is None
@@ -383,15 +384,16 @@ async def test_a_changed_prompt_changes_its_hash_only(tmp_path):
 
     folder = tmp_path / "miti"
     shutil.copytree(EVALUATIONS_DIR / "miti", folder, ignore=shutil.ignore_patterns("fixtures"))
+    shutil.copytree(EVALUATIONS_DIR / "shared", tmp_path / "shared")
     before = (await go()).output["run_info"]["miti"]["prompt_hashes"]
-    prompt = folder / "prompts/code.md"
+    prompt = tmp_path / "shared/prompts/code.md"
     prompt.write_text(prompt.read_text() + "\nExtra instruction.\n")
     out = await Engine.load(folder).run(
         RunRequest(transcript=transcript(), speaker_map=SMAP, change_goal=GOAL),
         RunOptions(llm=FixtureClient(replies=Replies()), request_id="req-1"),
     )
     after = out.output["run_info"]["miti"]["prompt_hashes"]
-    assert {k for k in before if before[k] != after[k]} == {"prompts/code.md"}
+    assert {k for k in before if before[k] != after[k]} == {"../shared/prompts/code.md"}
 
 
 async def test_logs_hold_no_transcript_text(caplog):

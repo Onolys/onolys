@@ -13,10 +13,10 @@ from onolys_api.transcription.transcript import (
     session_language,
     validate_transcript_input,
 )
-from onolys_engine import CodedSpan, Engine, Transcript
+from onolys_engine import MAX_CHANGE_GOAL_CHARS, CodedSpan, Engine, Transcript
 from onolys_eval.constants import DEFAULT_EVALUATION
 from onolys_eval.gold import Gold
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from onolys_eval_backend.constants import GOLD_PREFIX, TRANSCRIPT_PREFIX
 from onolys_eval_backend.storage import read_json
@@ -50,7 +50,7 @@ class EvalSession(Doc):
     dataset_session_id: str
     source: Literal["dataset", "upload"]
     title: str | None = None
-    change_goal: str | None = None
+    change_goal: str | None = Field(default=None, max_length=MAX_CHANGE_GOAL_CHARS)
     coded_span: CodedSpan | None = None
     language: str
     clinician_speaker: str

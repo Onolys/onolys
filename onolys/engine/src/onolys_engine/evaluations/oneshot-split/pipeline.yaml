@@ -1,5 +1,5 @@
 protocol: miti-4.2.1
-output_schema: ../miti/schemas/report.schema.json
+output_schema: ../shared/schemas/report.schema.json
 steps:
   - {use: prepare.mark_roles, stage: code}
   - use: prepare.select_span
@@ -9,13 +9,13 @@ steps:
   - repeat: n_runs
     steps:
       - parallel:
-          - {use: llm.code_batches, with: {prompt: ../miti/prompts/code.md, fewshot: fewshot/code.json, batch: {volleys: all}, context_turns: 6, max_drop_rate: 0.20, on_bad_output: fail}}
-          - {use: llm.rate_globals, with: {prompt: ../miti/prompts/globals.md, fewshot: fewshot/globals.json}}
+          - {use: llm.code_batches, with: {prompt: ../shared/prompts/code.md, fewshot: fewshot/code.json, batch: {volleys: all}, context_turns: 6, max_drop_rate: 0.20, on_bad_output: fail}}
+          - {use: llm.rate_globals, with: {prompt: ../shared/prompts/globals.md, fewshot: fewshot/globals.json}}
       - {use: segment.split_on_reflection, with: {group: reflection}}
       - use: globals.cap
       - use: rules.apply
       - use: score.count
       - use: score.formulas
   - use: aggregate.runs
-  - {use: llm.tips, stage: tips, with: {prompt: ../miti/prompts/tips.md, keep: 5, report: ../miti/report.yaml}}
-  - {use: report.build, stage: assemble, with: {layout: ../miti/report.yaml}}
+  - {use: llm.tips, stage: tips, with: {prompt: ../shared/prompts/tips.md, keep: 5, report: ../shared/report.yaml}}
+  - {use: report.build, stage: assemble, with: {layout: ../shared/report.yaml}}

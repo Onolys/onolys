@@ -12,7 +12,7 @@ from onolys_engine.report.config import (
 
 pytestmark = pytest.mark.unit
 
-REPORT_YAML = EVALUATIONS_DIR / "miti" / "report.yaml"
+REPORT_YAML = EVALUATIONS_DIR / "shared" / "report.yaml"
 
 
 def _good(**over):

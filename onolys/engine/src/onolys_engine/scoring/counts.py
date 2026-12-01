@@ -10,11 +10,25 @@ Reason strings (engine-derived, so protocols need not name them):
 - `exclusive_group`         -> `superseded_by_<winning code>`
 """
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from typing import Any
 
 from onolys_engine.constants import EVALUATIONS_DIR, MITI_EVALUATION, VOLLEY_UNIT
 from onolys_engine.scoring.result import Instance
+
+type RuleFn = Callable[[list[Instance], Mapping[str, Any]], None]
+
+RULES: dict[str, RuleFn] = {}  # rule kind -> function, filled by `@rule_kind`
+
+
+def rule_kind(kind: str) -> Callable[[RuleFn], RuleFn]:
+    """Register `fn(instances, rule)` as the handler of protocol rule kind `kind`."""
+
+    def register(fn: RuleFn) -> RuleFn:
+        RULES[kind] = fn
+        return fn
+
+    return register
 
 
 def _down(inst: Instance, reason: str) -> None:
@@ -26,7 +40,8 @@ def _live(instances: Iterable[Instance]) -> list[Instance]:
     return [i for i in instances if i.counted and i.code is not None]
 
 
-def _one_code_per_utterance(instances: list[Instance]) -> None:
+@rule_kind("one_code_per_utterance")
+def _one_code_per_utterance(instances: list[Instance], rule: Mapping[str, Any]) -> None:
     seen: set[tuple[str, int, int]] = set()
     for i in _live(instances):
         key = (i.turn_id, i.start, i.end)
@@ -36,6 +51,7 @@ def _one_code_per_utterance(instances: list[Instance]) -> None:
             seen.add(key)
 
 
+@rule_kind("max_per_unit")
 def _max_per_unit(instances: list[Instance], rule: Mapping[str, Any]) -> None:
     """`code: any` caps each distinct code separately (a volley earns each code once)."""
     n, code = int(rule["n"]), rule["code"]
@@ -50,6 +66,7 @@ def _max_per_unit(instances: list[Instance], rule: Mapping[str, Any]) -> None:
             taken[key] = taken.get(key, 0) + 1
 
 
+@rule_kind("exclusive_group")
 def _exclusive_group(instances: list[Instance], rule: Mapping[str, Any]) -> None:
     group = list(rule["codes"])
     precedence = list(rule.get("precedence") or [])
@@ -72,16 +89,11 @@ def apply_rules(
 ) -> list[Instance]:
     """Apply `rules` in order. Returns new instances (input untouched) in the same order."""
     out = [i.model_copy(deep=True) for i in instances]
-    for rule in rules:
-        kind = rule["kind"]
-        if kind == "one_code_per_utterance":
-            _one_code_per_utterance(out)
-        elif kind == "max_per_unit":
-            _max_per_unit(out, rule)
-        elif kind == "exclusive_group":
-            _exclusive_group(out, rule)
-        else:
+    for spec in rules:
+        kind = spec["kind"]
+        if kind not in RULES:
             raise ValueError(f"unknown rule kind: {kind}")
+        RULES[kind](out, spec)
     # Re-validate: `counted`/`uncounted_reason` were mutated in place.
     return [Instance.model_validate(i.model_dump()) for i in out]
 

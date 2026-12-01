@@ -57,7 +57,7 @@ def _prompt_prefixes(
         output_format=output_format(response_model),
         globals=globals_block(data),
         fewshot_globals=fewshot_block(data["fewshot"][fewshot], name=fewshot),
-        **instruction_variables(data, "globals"),
+        **instruction_variables(data),
     )
     language = language_of(state)
     header = [

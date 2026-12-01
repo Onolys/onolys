@@ -129,7 +129,7 @@ describe("public sample content", () => {
 });
 
 const repoRoot = resolve(__dirname, "../../../..");
-const schema = JSON.parse(readFileSync(resolve(repoRoot, "engine/src/onolys_engine/evaluations/miti/schemas/report.schema.json"), "utf8"));
+const schema = JSON.parse(readFileSync(resolve(repoRoot, "engine/src/onolys_engine/evaluations/shared/schemas/report.schema.json"), "utf8"));
 const validate = new Ajv2020({ allErrors: true, strict: false }).compile(schema);
 
 const reports: [string, unknown][] = [

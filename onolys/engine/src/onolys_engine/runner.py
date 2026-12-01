@@ -33,18 +33,29 @@ class Step:
     reads: frozenset[str]
     writes: frozenset[str]
     early: bool = False  # also run by `Engine.check_input`, before any model call
+    needs: frozenset[str] = frozenset()  # slots an earlier step of the run scope must have written
+    segment: str | None = None  # the segment kind this step produces (`volley`, `parts`)
+    coder: bool = False  # codes the transcript; a pipeline has at most one
+    check_with: Callable[..., None] | None = None  # load check: fn(with_, *, part_mode)
 
 
 STEPS: dict[str, Step] = {}
 
 
 def step(name: str, reads: set[str] | frozenset[str] = frozenset(),
-         writes: set[str] | frozenset[str] = frozenset(), early: bool = False):
+         writes: set[str] | frozenset[str] = frozenset(), early: bool = False, *,
+         needs: set[str] | frozenset[str] = frozenset(), segment: str | None = None,
+         coder: bool = False, check_with: Callable[..., None] | None = None):
     """Register `fn(state, **with) -> state` as step `name`. `early` steps need no roles and no
-    model, so `Engine.check_input` runs them to reject bad input before a run."""
+    model, so `Engine.check_input` runs them to reject bad input before a run. The loader reads
+    the rest: `needs` slots must be written by an earlier step, `segment` and `coder` place the
+    step in a (segment, coder, add-on) combination, `check_with` validates the step's `with:`."""
 
     def register(fn):
-        STEPS[name] = Step(name, fn, frozenset(reads), frozenset(writes), early)
+        STEPS[name] = Step(
+            name, fn, frozenset(reads), frozenset(writes), early,
+            frozenset(needs), segment, coder, check_with,
+        )
         return fn
 
     return register

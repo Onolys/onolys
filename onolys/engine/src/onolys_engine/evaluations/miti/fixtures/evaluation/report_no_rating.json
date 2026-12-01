@@ -7,7 +7,7 @@
     "protocol": {
       "id": "miti",
       "version": "4.2.1",
-      "pack_hash": "4800c09cce5c7147",
+      "pack_hash": "e0ac2673e0243776",
       "label": "MITI 4.2.1"
     },
     "language": "en",
@@ -15,7 +15,7 @@
     "subject_speaker": "A",
     "n_runs": 1,
     "models": {
-      "mid": "gemini/gemini-4-neon"
+      "mid": "fixture"
     },
     "stt": null,
     "preset": null,
@@ -1082,22 +1082,22 @@
       "preset": null,
       "routes": {
         "mid": {
-          "litellm_id": "gemini/gemini-4-neon",
-          "provider": "gemini",
-          "structured_output_mode": "json_object",
+          "litellm_id": "fixture",
+          "provider": "fixture",
+          "structured_output_mode": "json_schema",
           "temperature_effective": null,
-          "params_hash": "e17ed971b54d79ec"
+          "params_hash": "44136fa355b3678a"
         }
       },
       "stt": null,
       "pack": {
         "id": "miti",
         "version": "4.2.1",
-        "hash": "4800c09cce5c7147"
+        "hash": "e0ac2673e0243776"
       },
       "prompt_hashes": {
-        "prompts/tips.md": "3feb0a903832f09f",
-        "report.yaml": "ed132c99b84f4596"
+        "../shared/prompts/tips.md": "3feb0a903832f09f",
+        "../shared/report.yaml": "ed132c99b84f4596"
       },
       "n_runs": 1,
       "usage": {
@@ -1116,24 +1116,24 @@
       "preset": null,
       "routes": {
         "mid": {
-          "litellm_id": "gemini/gemini-4-neon",
-          "provider": "gemini",
-          "structured_output_mode": "json_object",
+          "litellm_id": "fixture",
+          "provider": "fixture",
+          "structured_output_mode": "json_schema",
           "temperature_effective": null,
-          "params_hash": "e17ed971b54d79ec"
+          "params_hash": "44136fa355b3678a"
         }
       },
       "stt": null,
       "pack": {
         "id": "miti",
         "version": "4.2.1",
-        "hash": "4800c09cce5c7147"
+        "hash": "e0ac2673e0243776"
       },
       "prompt_hashes": {
-        "prompts/code.md": "5fb4381338264638",
-        "prompts/globals.md": "55ca203e586d8423",
-        "prompts/reflections.md": "0e2e0c91d3754b9a",
-        "prompts/tips.md": "3feb0a903832f09f"
+        "../shared/prompts/code.md": "601c252791a52228",
+        "../shared/prompts/globals.md": "f60adb2d8fb2b793",
+        "../shared/prompts/reflections.md": "dbe52429c35581d1",
+        "../shared/prompts/tips.md": "3feb0a903832f09f"
       },
       "n_runs": 1,
       "usage": {

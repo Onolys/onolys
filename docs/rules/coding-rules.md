@@ -23,7 +23,7 @@ Enforcement: the reviewer reads these rules against the diff. Detected duplicate
    ```
 
 4. **One folder per evaluation type; one pipeline YAML per evaluation.** (Block)
-   - Do: `evaluations/miti/{pipeline.yaml,prompts/,fewshot/}`; shared protocols in `protocols/`.
+   - Do: `evaluations/miti/{pipeline.yaml,fewshot/}`; prompts, report layout and schemas that several evaluations use in `evaluations/shared/`; shared protocols in `protocols/`.
    - Don't: use a base pipeline plus override files.
 
 5. **Package boundary: engine = `Engine.run` plus one public types module.** (Block)

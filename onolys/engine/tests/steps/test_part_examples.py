@@ -7,7 +7,7 @@ import pytest
 import yaml
 
 from onolys_engine import engine as engine_module
-from onolys_engine.constants import EVALUATIONS_DIR, PROTOCOLS_DIR
+from onolys_engine.constants import PROTOCOLS_DIR, SHARED_DIR
 from onolys_engine.engine import Engine
 from onolys_engine.errors import ConfigError
 from onolys_engine.loader import load_pipeline
@@ -41,7 +41,7 @@ def part_evaluation(tmp_path, monkeypatch):
              "with": {"min_other_words": 3, "min_other_chars": 6, "break_on": ["question"]}},
             {"use": "segment.parts"},
             {"repeat": 1, "steps": [{"parallel": [{"use": "llm.code_batches", "with": {
-                "prompt": str(EVALUATIONS_DIR / "miti" / "prompts" / "code.md"),
+                "prompt": str(SHARED_DIR / "prompts" / "code.md"),
                 "fewshot": FEWSHOT,
                 "batch": {"parts": 1},
                 "context_turns": 6,
@@ -61,7 +61,7 @@ def test_loaded_examples_use_transcript_part_ids_and_come_after_addon(part_evalu
 
     # The run uses the preconverted examples even if the raw source is unavailable.
     del engine.protocol().data["fewshot"][FEWSHOT]
-    prompt = str(EVALUATIONS_DIR / "miti" / "prompts" / "code.md")
+    prompt = str(SHARED_DIR / "prompts" / "code.md")
     prefix = llm_code._prompt_prefix(state, prompt, FEWSHOT, schema="PART RESPONSE SCHEMA")
     framing, examples = prefix.split("## Examples\n")
     assert framing.startswith("<!-- DRAFT") and framing.rstrip().endswith(ADDON)
@@ -142,7 +142,7 @@ def test_examples_match_within_their_volley_and_fill_unmentioned_parts(
     monkeypatch.setattr(engine_module, "load_protocol", lambda name: load_protocol(name, protocols))
     engine = Engine.load(part_evaluation)
     state = engine._state(RunRequest(transcript=Transcript(turns=[])), RunOptions(), None)
-    prompt = str(EVALUATIONS_DIR / "miti" / "prompts" / "code.md")
+    prompt = str(SHARED_DIR / "prompts" / "code.md")
     prefix = llm_code._prompt_prefix(state, prompt, FEWSHOT, schema="PART RESPONSE SCHEMA")
     _, body = prefix.split("\nInput:\n")
     in_json, out_json = body.split("\nOutput:\n")

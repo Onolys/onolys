@@ -4,7 +4,7 @@ import json
 
 import pytest
 import yaml
-from helpers.report_fixtures import MITI, REPORT_SCHEMA, load
+from helpers.report_fixtures import REPORT_SCHEMA, SHARED, load
 from jsonschema import Draft202012Validator
 
 from onolys_engine.protocol import load_protocol
@@ -19,7 +19,7 @@ pytestmark = pytest.mark.unit
 
 CREATED_AT = "2026-11-20T00:00:00Z"
 PROTOCOL = load_protocol("miti-4.2.1")
-CFG = load_report_config(MITI / "report.yaml")
+CFG = load_report_config(SHARED / "report.yaml")
 
 
 def inputs():
@@ -90,7 +90,7 @@ def test_run_info_has_an_evaluation_and_a_miti_part():
 
 
 def test_layout_follows_report_yaml():
-    want = yaml.safe_load((MITI / "report.yaml").read_text(encoding="utf-8"))["sections"]
+    want = yaml.safe_load((SHARED / "report.yaml").read_text(encoding="utf-8"))["sections"]
     got = doc()["layout"]
     assert [e["section"] for e in got] == [s["id"] for s in want]
     assert [e["title"] for e in got] == [s["label"] for s in want]

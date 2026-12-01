@@ -45,7 +45,7 @@ def judged(*items):
 
 
 def state_with(llm, insts=None):
-    state = make_state(MITI, llm=llm, protocol=load_protocol("miti-4.2.1"), change_goal="walk")
+    state = make_state(EVALUATIONS_DIR / "shared", llm=llm, protocol=load_protocol("miti-4.2.1"), change_goal="walk")
     state.turns = role_turns(TURNS)
     state.instances = instances() if insts is None else insts
     return state
@@ -120,3 +120,17 @@ def test_miti_judges_reflections_after_coding_and_before_the_reflection_split():
     steps = yaml.safe_load((MITI / "pipeline.yaml").read_text("utf-8"))["steps"]
     body = [s.get("use") for s in next(s for s in steps if "repeat" in s)["steps"]]
     assert body.index("llm.judge_reflections") == body.index("segment.split_on_reflection") - 1
+
+
+def test_label_choices_come_from_the_protocol_group():
+    from pydantic import ValidationError
+
+    from onolys_engine.steps.replies import make_reflections_response_model
+
+    group = load_protocol("miti-4.2.1").data["groups"]["reflection"]
+    model = make_reflections_response_model(list(group))
+    assert model.model_json_schema()["$defs"]["_Reflection"]["properties"]["label"]["enum"] == group
+    other = make_reflections_response_model(["x", "y"])
+    other.model_validate({"items": [{"item": 0, "markers": [], "label": "x"}]})
+    with pytest.raises(ValidationError):
+        other.model_validate({"items": [{"item": 0, "markers": [], "label": "sr"}]})

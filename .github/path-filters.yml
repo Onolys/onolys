@@ -69,7 +69,7 @@ web:
   - 'onolys/web/**'
   - 'onolys/firebase/firebase.json'
   - 'onolys/api/openapi.json'
-  - 'onolys/engine/src/onolys_engine/evaluations/miti/schemas/report.schema.json'
+  - 'onolys/engine/src/onolys_engine/evaluations/shared/schemas/report.schema.json'
   - 'onolys/engine/src/onolys_engine/evaluations/miti/fixtures/evaluation/**'
 infra:
   - *shared

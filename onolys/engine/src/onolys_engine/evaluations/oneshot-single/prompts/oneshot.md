@@ -7,6 +7,10 @@ or timestamps. Do not diagnose or judge clinical correctness.
 
 {{ coding_rules }}
 
+{{ decision_rules }}
+
+{{ coding_output_rules }}
+
 {{ codes }}
 
 {{ fewshot_code }}

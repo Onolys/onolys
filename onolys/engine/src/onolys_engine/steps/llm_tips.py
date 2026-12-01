@@ -67,7 +67,7 @@ from onolys_engine.steps.prompt import (
     read_prompt,
     render,
 )
-from onolys_engine.steps.replies import TipsResponse, _Proposal
+from onolys_engine.steps.replies import Proposal, TipsResponse
 
 SYSTEM_MESSAGE = "Propose coaching tips from the rating in the user message."
 
@@ -86,7 +86,7 @@ LIMITS_MESSAGE = (
 )
 
 
-def _too_long(p: _Proposal) -> bool:
+def _too_long(p: Proposal) -> bool:
     """A field over its limit: the tip is dropped and re-proposed (like `alternative_too_long`)."""
     return (
         len(p.title or "") > TITLE_MAX
@@ -157,7 +157,7 @@ def _onolys_view(runs: list[RunResult], aggregate: Aggregate) -> dict[str, Any]:
 
 
 def validate_proposals(
-    proposals: list[_Proposal], turns: list[dict[str, Any]], items: list[dict[str, Any]],
+    proposals: list[Proposal], turns: list[dict[str, Any]], items: list[dict[str, Any]],
     rules: ToneRules, keep: int,
 ) -> tuple[list[Tip], list[dict[str, Any]]]:
     """Valid tips (first five, ranked) and the violations `[{index, code}]` of the rest."""
@@ -231,7 +231,7 @@ def _items_of_protocol(state: State) -> list[dict[str, Any]]:
     return state.ctx.protocol.data["items"]
 
 
-async def _propose(state: State, prompt: str, user: dict[str, Any]) -> list[_Proposal]:
+async def _propose(state: State, prompt: str, user: dict[str, Any]) -> list[Proposal]:
     ctx = state.ctx
     data = ctx.protocol.data
     prefix = render(
@@ -242,7 +242,7 @@ async def _propose(state: State, prompt: str, user: dict[str, Any]) -> list[_Pro
             f"fewshot_{key.removeprefix('fewshot/').removesuffix('.md')}": value
             for key, value in data.get("fewshot", {}).items() if key.endswith(".md")
         },
-        **instruction_variables(data, "tips"),
+        **instruction_variables(data),
     )
     language = language_of(state)
     header = f"## Session\nTranscript language: {'unspecified' if language == 'und' else language}"
@@ -273,7 +273,7 @@ async def tips(state: State, prompt: str, keep: int, report: str) -> State:
     items = _items_of_protocol(state)
     rules = load_report_config(ctx.folder / report).tone
     proposals: list[dict[str, Any]] = []
-    parsed: list[_Proposal] = []
+    parsed: list[Proposal] = []
     valid: list[Tip] = []
     violations: list[dict[str, Any]] = []
     for attempt in range(BAD_OUTPUT_RETRIES + 1):
@@ -308,7 +308,7 @@ def _validated(state: State, valid: list[Tip], proposals: list[dict[str, Any]]) 
 @step("tips.validate", reads={"tip_proposals", "turns"}, writes={"tips", "tip_warnings"})
 def validate_tips(state: State, keep: int, report: str) -> State:
     """Validate early model proposals against the selected clinician turns, with no call."""
-    parsed = [_Proposal.model_validate(p) for p in state.tip_proposals[:MAX_TIPS_PROPOSED]]
+    parsed = [Proposal.model_validate(p) for p in state.tip_proposals[:MAX_TIPS_PROPOSED]]
     proposals = [p.model_dump() for p in parsed]
     valid, _ = validate_proposals(
         parsed, _clinician_turns(state), _items_of_protocol(state),

@@ -8,7 +8,7 @@ import json
 from datetime import UTC, datetime
 from typing import Any
 
-from onolys_engine import CodedSpan, SttRun, Transcript
+from onolys_engine import MAX_CHANGE_GOAL_CHARS, CodedSpan, SttRun, Transcript
 from pydantic import BaseModel, Field, field_validator
 
 from onolys_api import constants as c
@@ -158,7 +158,7 @@ class SessionDoc(Doc):
     step: str | None = None
     language: str = "auto"
     stt: SttInfo | None = None
-    change_goal: str | None = None
+    change_goal: str | None = Field(default=None, max_length=MAX_CHANGE_GOAL_CHARS)
     coded_span: CodedSpan | None = None
     n_runs: int = 1
     preset: str | None = None
@@ -285,7 +285,7 @@ class OutputValidation(BaseModel):
 
 
 class RunDoc(Doc):
-    change_goal: str
+    change_goal: str = Field(max_length=MAX_CHANGE_GOAL_CHARS)
     clinician_speaker: str
     language: str
     transcript_sha256: str
