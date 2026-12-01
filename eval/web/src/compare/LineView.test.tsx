@@ -341,7 +341,7 @@ it('lists sessions by dataset session name, falling back to the id, while option
 });
 
 const allProps=()=>{const p=props();return {...p,state:{...p.state,session:'all'}};};
-const allData=(p:ReturnType<typeof props>)=>({sessions:[p.data,p.second]});
+const allData=(p:ReturnType<typeof props>)=>({sessions:[p.data,p.second],unavailable:[]});
 it('All lists lines from every session under a session heading',()=>{
  const p=allProps();render(<LineView {...p} data={allData(p)}/>);
  expect(screen.getAllByRole('table')).toHaveLength(2);expect(screen.getByRole('heading',{name:'syn-01'})).toBeTruthy();expect(screen.getByRole('heading',{name:'uploaded-real-id'})).toBeTruthy();
