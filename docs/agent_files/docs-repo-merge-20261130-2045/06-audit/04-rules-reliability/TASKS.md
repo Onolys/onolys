@@ -51,7 +51,7 @@ Source recheck on main at `03664d29` (stage 03 U01–U08 merged, U07 in #153 aft
 | R27 | Eval web: constants and boot configuration | F-044, F-120 | U07, U15, R26 | done (fix/audit-final) |
 | R28 | Eval web: errors, display and structured values | F-121, F-181, F-182, F-183, F-184, F-192, F-193 | R27 | done (fix/audit-final) |
 | R29 | Structured failed-combo code | F-185 | R16, R28 | done (fix/audit-final) |
-| R30 | Eval web: feature folders and test layout | F-057, F-095, F-122 | U10, U15, R25–R29 | todo |
+| R30 | Eval web: feature folders and test layout | F-057, F-095, F-122 | U10, U15, R25–R29 | done (fix/audit-final) |
 | R31 | CI: mobile upload emulator failure | F-063 | U09 | done · [#178](https://github.com/Onolys/onolys/pull/178) |
 
 Task count: 31. Finding count: 76 (2 closed, 2 partly closed, 72 open).

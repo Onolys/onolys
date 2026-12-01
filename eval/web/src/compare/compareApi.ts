@@ -1,6 +1,6 @@
 import type { Client } from 'openapi-fetch';
 import type { components, paths } from '../generated/schema';
-import { responseData } from '../transport/responseData';
+import { responseData } from '../responseData';
 
 type Schema = components['schemas'];
 export type CompareCoverage = Schema['CompareCoverage'];

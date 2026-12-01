@@ -14,7 +14,7 @@ from onolys_engine import PriceBook
 from onolys_eval.metrics.lines import no_line_output
 from onolys_eval.summary.run_report import parse_report
 
-FIXTURES = Path(__file__).resolve().parents[2] / "web/src/compare/fixtures"
+FIXTURES = Path(__file__).resolve().parents[2] / "web/tests/fixtures"
 REPORTS = Path(__file__).resolve().parent / "compare/fixtures"
 ENDPOINTS = {
     "report-overview": "reports/overview",
