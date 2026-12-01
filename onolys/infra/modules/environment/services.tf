@@ -5,6 +5,7 @@
 # (git_sha, llm_provider, llm_model, llm_effort; see docs/reference/infra.md "Terraform drift").
 
 locals {
+  # Same-project Cloud Tasks and Scheduler reach internal ingress via the default run.app URL.
   worker_url = "https://onolys-worker-${var.env}-${data.google_project.this.number}.${var.region}.run.app"
   routes_env = [
     { name = "ROUTES_FILE", value = "config/${var.env}/routes.yaml" },
@@ -167,6 +168,7 @@ resource "google_cloud_run_v2_service" "api" {
   depends_on = [
     google_secret_manager_secret_iam_member.hmac,
     google_secret_manager_secret_iam_member.resend_api,
+    google_project_iam_member.auth_email,
   ]
 }
 
@@ -174,7 +176,7 @@ resource "google_cloud_run_v2_service" "worker" {
   project             = var.project
   location            = var.region
   name                = "onolys-worker-${var.env}"
-  ingress             = "INGRESS_TRAFFIC_ALL"
+  ingress             = "INGRESS_TRAFFIC_INTERNAL_ONLY"
   deletion_protection = false
 
   template {
@@ -294,7 +296,7 @@ resource "google_cloud_run_v2_service" "worker" {
     google_secret_manager_secret_iam_member.hmac,
     google_secret_manager_secret_iam_member.worker_provider,
     google_secret_manager_secret_iam_member.resend_worker,
-    google_project_iam_member.worker_auth_email,
+    google_project_iam_member.auth_email,
   ]
 }
 

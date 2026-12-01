@@ -7,7 +7,8 @@ locals {
   # The product API uses ENV=staging for non-production deployments. Eval loads its routes
   # and STT providers from config/staging/.
   product_env = "staging"
-  worker_url  = "https://onolys-worker-eval-${data.google_project.this.number}.${var.region}.run.app"
+  # Same-project Cloud Tasks and Scheduler reach internal ingress via the default run.app URL.
+  worker_url = "https://onolys-worker-eval-${data.google_project.this.number}.${var.region}.run.app"
   # Deterministic run.app URL (same pattern as worker_url); the backend verifies Cloud Tasks OIDC against it.
   eval_backend_url = "https://onolys-eval-backend-eval-${data.google_project.this.number}.${var.region}.run.app"
   routes_env = [
@@ -36,7 +37,7 @@ resource "google_cloud_run_v2_service" "worker" {
   project             = var.project
   location            = var.region
   name                = "onolys-worker-eval"
-  ingress             = "INGRESS_TRAFFIC_ALL"
+  ingress             = "INGRESS_TRAFFIC_INTERNAL_ONLY"
   deletion_protection = false
 
   template {

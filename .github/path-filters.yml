@@ -34,6 +34,7 @@ prod:
 eval:
   - *shared
   - *onolys_shared_code
+  - 'onolys/infra/modules/api-signed-url/**'
   - 'eval/**'
   - '.github/workflows/eval-*'
 
@@ -95,6 +96,7 @@ eval-web:
   - 'eval/firebase.json'
 eval-infra:
   - *shared
+  - 'onolys/infra/modules/api-signed-url/**'
   - '.github/workflows/eval-*'
   - 'eval/infra/**'
   - 'eval/scripts/**'

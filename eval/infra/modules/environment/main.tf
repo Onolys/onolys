@@ -166,11 +166,16 @@ resource "google_service_account_iam_member" "tasks_invoker_user" {
   member             = "serviceAccount:${each.value}"
 }
 
-# api signs V4 URLs as itself.
-resource "google_service_account_iam_member" "api_self_token_creator" {
-  service_account_id = google_service_account.api.name
-  role               = "roles/iam.serviceAccountTokenCreator"
-  member             = "serviceAccount:${google_service_account.api.email}"
+module "api_signed_url" {
+  source = "../../../../onolys/infra/modules/api-signed-url"
+
+  project         = var.project
+  service_account = google_service_account.api
+}
+
+moved {
+  from = google_service_account_iam_member.api_self_token_creator
+  to   = module.api_signed_url.google_service_account_iam_member.sign_as_self
 }
 
 # Status stubs of discarded uploads expire 7 days after the failure via Firestore TTL on `expire_at`;
