@@ -185,7 +185,6 @@
         "source": {
           "enum": [
             "model",
-            "default",
             "capped"
           ],
           "title": "Source",
@@ -400,7 +399,6 @@
             "overlap",
             "insufficient_evidence",
             "capped",
-            "coded_window",
             "unknown_speaker",
             "language_not_validated",
             "run_failed"

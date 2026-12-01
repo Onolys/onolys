@@ -719,12 +719,6 @@ fixtures:
       quote: Whether you try this is entirely your decision.
       code: emphasize_autonomy
       rationale: 'Manual pp.27–28: explicit client control over decisions.'
-    pre_alignment:
-      count_delta:
-        persuade: 1
-      persuasion_double_count_volleys:
-      - v26
-      reason: Before the shared persuasion slot was added (manual p.13), the pack counted both. Hand instances deliberately propose both codes on distinct v26 utterances. Target is one permission count; the audit exposes one extra Persuade until alignment.
   sparse_evidence:
     transcript: sparse_evidence.json
     params: sparse_evidence.params.json

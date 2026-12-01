@@ -707,14 +707,7 @@
     "code_version": "unknown",
     "preset": null,
     "routes": {
-      "miti_code": {
-        "litellm_id": "anthropic/claude-sonnet-5-5",
-        "provider": "anthropic",
-        "structured_output_mode": "json_object",
-        "temperature_effective": null,
-        "params_hash": "6656172429332cca"
-      },
-      "miti_globals": {
+      "mid": {
         "litellm_id": "anthropic/claude-sonnet-5-5",
         "provider": "anthropic",
         "structured_output_mode": "json_object",

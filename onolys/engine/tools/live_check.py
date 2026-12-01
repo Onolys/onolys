@@ -145,7 +145,7 @@ def load_thresholds() -> dict[str, Any]:
 
 
 def live_client(preset: str | None = None):
-    return make_client(LLMConfig(llm_mode="live", preset=preset))
+    return make_client(LLMConfig(preset=preset))
 
 
 async def run_quality(client, thresholds: dict[str, Any] | None = None) -> Quality:

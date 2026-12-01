@@ -81,7 +81,7 @@ class Explanation(ReportModel):
 
 class OnolysGlobal(ReportModel):
     score: int | None
-    source: Literal["model", "default", "capped"] | None
+    source: Literal["model", "capped"] | None
     reason: str | None = None
     evidence: list[Line]
 

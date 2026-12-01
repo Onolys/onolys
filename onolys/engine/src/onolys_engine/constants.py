@@ -49,7 +49,6 @@ RESULT_WARNING_CODES = (
     "overlap",
     "insufficient_evidence",
     "capped",
-    "coded_window",
     "unknown_speaker",
     "language_not_validated",
     "run_failed",
@@ -79,8 +78,6 @@ UNCODED = "uncoded"  # `uncounted_reason` of an utterance the model gave no code
 # `locate` (quote -> offsets) fuzzy-match knobs.
 LOCATE_FUZZY_THRESHOLD = 90
 LOCATE_FUZZY_MIN_LEN = 12
-
-# Context shown with each volley.
 
 # A volley with at least this many clinician words and no located utterance is a coverage gap.
 COVERAGE_GAP_WORDS = 40
@@ -167,13 +164,11 @@ MAX_FIRST_ISSUES = 10
 ROUTES_ENV = "ROUTES_FILE"
 DEFAULT_PRESET_ENV = "DEFAULT_PRESET"
 DEFAULT_PRESET_NAME = "default"
-RESPONSE_FORMAT_ENV = "LLM_RESPONSE_FORMAT"
 PROVIDER_ENV = "LLM_PROVIDER"
 MODEL_ENV = "LLM_MODEL"
 EFFORT_ENV = "LLM_EFFORT"
 COMBO_TIMEOUT_S = 300  # per 64000 output tokens
 TIMEOUT_TOKENS = 64000
-RECORD_ENV = "LLM_RECORD"
 LITELLM_LOGGERS = ("litellm", "LiteLLM", "LiteLLM Router", "LiteLLM Proxy")
 MAX_CACHE_BREAKPOINTS = 2
 RETRY_MARGIN_S = 1.0

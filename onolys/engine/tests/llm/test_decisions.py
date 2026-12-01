@@ -40,7 +40,7 @@ def client(**kwargs):
     route = Route(
         "typesafe/jev-1.14.0", api_key_env="TEST_DECISION_KEY", timeout_s=20, **kwargs
     )
-    return LiteLLMClient(LLMConfig(llm_mode="live", routes={"classifier": route}))
+    return LiteLLMClient(LLMConfig(routes={"classifier": route}))
 
 
 def provider_reply(choice="Q", probabilities=None):

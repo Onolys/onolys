@@ -5,6 +5,7 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
+from .errors import InputError
 from .llm.routes import (
     RouteRegistry,
     allowed_presets,
@@ -26,14 +27,16 @@ class PresetInfo(BaseModel):
 def list_presets(
     source: Path | RouteRegistry | None = None, prod_name: str | None = None
 ) -> list[PresetInfo]:
-    """List every preset, plus the default one if the routes file does not name it. `source` is
+    """List every preset. `source` is
     a routes file (None: ROUTES_FILE or the packaged one); `prod_name` marks the default preset
     (None: env DEFAULT_PRESET, else `default`). API/eval callers apply their own availability
     filters."""
     registry = source if isinstance(source, RouteRegistry) else load_registry(source)
     selected = prod_name or default_preset_name()
+    if selected not in registry.presets:
+        raise InputError(f"unknown preset {selected!r}")
     catalog = []
-    for name in sorted({*allowed_presets(registry), selected}):
+    for name in allowed_presets(registry):
         routes, extra = resolve_preset(name, registry)
         catalog.append(
             PresetInfo(

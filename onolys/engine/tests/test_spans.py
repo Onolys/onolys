@@ -55,12 +55,8 @@ def test_partial_timing_duration_uses_maximum_end_and_minimum_start():
     assert selected_duration_ms(tx, list(reversed(tx.turns)), span) == 3000
 
 
-@pytest.mark.parametrize("words,duration,allowed", [
-    (6000, 1_500_000, True),
-    (6001, 1_500_000, False),
-    (6000, 1_500_001, False),
-])
-def test_selected_portion_limits_are_inclusive(words, duration, allowed):
+@pytest.mark.parametrize("words,allowed", [(6000, True), (6001, False)])
+def test_selected_portion_limits_are_inclusive(words, allowed):
     from onolys_engine.errors import SessionTooLong
     from onolys_engine.spans import validate_portion_limits
 
@@ -68,14 +64,7 @@ def test_selected_portion_limits_are_inclusive(words, duration, allowed):
         {"id": "a", "speaker": "T", "text": "word\t\n" * words},
     ]})
     if allowed:
-        validate_portion_limits(tx.turns, duration, max_duration_ms=1_500_000, max_words=6000)
+        validate_portion_limits(tx.turns, max_words=6000)
     else:
         with pytest.raises(SessionTooLong, match="narrower coded_span"):
-            validate_portion_limits(tx.turns, duration, max_duration_ms=1_500_000, max_words=6000)
-
-
-def test_portion_limit_policy_must_be_supplied_by_the_pipeline():
-    from onolys_engine.spans import validate_portion_limits
-
-    with pytest.raises(TypeError):
-        validate_portion_limits(transcript().turns, 4000)
+            validate_portion_limits(tx.turns, max_words=6000)

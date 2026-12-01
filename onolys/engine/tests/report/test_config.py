@@ -17,7 +17,6 @@ REPORT_YAML = EVALUATIONS_DIR / "miti" / "report.yaml"
 
 def _good(**over):
     base = {
-        "headline": "h", "max_instances_shown": 3,
         "method": {"statement": "s", "limits": ["l"]},
         "sections": [{"id": "a", "label": "A", "items": ["x"]}],
         "tone": {"banned": {"phrases": ["nope"]}},
@@ -28,10 +27,8 @@ def _good(**over):
 def test_miti_layout_loads_from_the_evaluation():
     cfg = load_report_config(REPORT_YAML)
     raw = yaml.safe_load(REPORT_YAML.read_text(encoding="utf-8"))
-    assert cfg.headline == "Onolys's reading of the session"
     assert [s.id for s in cfg.sections] == [s["id"] for s in raw["sections"]]
-    assert cfg.max_instances_shown >= 1 and cfg.method.limits
-    assert all(isinstance(s.enabled, bool) for s in cfg.sections)
+    assert cfg.method.limits
     assert cfg.layout()[0] == {
         "section": "globals", "title": "Global ratings",
         "items": ["cct", "sst", "partnership", "empathy"],
@@ -39,17 +36,7 @@ def test_miti_layout_loads_from_the_evaluation():
     assert cfg.tone.phrases and cfg.tone.patterns
 
 
-def test_disabled_section_is_dropped_from_the_layout():
-    cfg = parse_report_config(_good(sections=[
-        {"id": "a", "label": "A", "items": ["x"]},
-        {"id": "b", "label": "B", "enabled": False}]))
-    assert [e["section"] for e in cfg.layout()] == ["a"]
-
-
 @pytest.mark.parametrize("mutate,needle", [
-    (lambda d: d.pop("headline"), "headline"),
-    (lambda d: d.update(max_instances_shown=0), "max_instances_shown"),
-    (lambda d: d.update(max_instances_shown="3"), "max_instances_shown"),
     (lambda d: d.update(method={"statement": "s"}), "method"),
     (lambda d: d.update(method={"statement": "s", "limits": "no"}), "limits"),
     (lambda d: d.update(sections=[]), "sections"),
@@ -76,4 +63,4 @@ def test_non_mapping_bad_yaml_and_missing_file(tmp_path):
     with pytest.raises(ReportConfigError, match="not found"):
         load_report_config(tmp_path / "nope.yaml")
     p.write_text(yaml.safe_dump(_good()), encoding="utf-8")
-    assert load_report_config(p).headline == "h"
+    assert load_report_config(p).method.statement == "s"

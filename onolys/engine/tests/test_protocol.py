@@ -8,7 +8,7 @@ import yaml
 from onolys_engine.constants import PROTOCOLS_DIR
 from onolys_engine.protocol import load_protocol
 from onolys_engine.request import ProtocolInfo
-from onolys_engine.scoring.formulas import check
+from onolys_engine.scoring.formulas import names
 from onolys_engine.scoring.provenance import hash_files
 
 pytestmark = pytest.mark.unit
@@ -170,7 +170,7 @@ def test_summaries_match_the_manual_and_use_only_known_ids(miti):
     assert "reference" not in by_id["total_mia"] and "reference" not in by_id["total_mina"]
     ids = {i["id"] for i in miti.data["items"]}
     for s in by_id.values():
-        assert check(s["expr"]) <= ids
+        assert names(s["expr"]) <= ids
 
 
 def test_report_layout_only_lists_known_ids(miti):

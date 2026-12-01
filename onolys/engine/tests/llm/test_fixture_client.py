@@ -1,11 +1,9 @@
 """`FixtureClient`, the one no-network client, and `make_client`."""
 
 import asyncio
-import json
 
 import pytest
-from helpers.litellm_capture import client as live_client
-from helpers.litellm_capture import mock_reply, route
+from helpers.litellm_capture import route
 from pydantic import BaseModel
 
 from onolys_engine.errors import ConfigError
@@ -105,62 +103,23 @@ async def test_events_show_warm_up_finishing_before_the_fan_out_starts():
     assert {e for e in c.events[2:4]} == {("start", 1), ("start", 2)}
 
 
-async def test_record_mode_stores_the_live_reply_and_replays_it(tmp_path):
-    inner = live_client({"mid": route(mock_reply('{"answer": "live"}'))})
-    r = req(model="mid")
-    recorded = await FixtureClient(tmp_path, inner=inner).send(r)
-    assert type(recorded.parsed) is Out and recorded.parsed.answer == "live"
-    path = tmp_path / f"{FixtureClient.key_for(r)}.json"
-    assert json.loads(path.read_text()) == {"answer": "live"}
-    assert (await FixtureClient(tmp_path).send(r)).parsed == Out(answer="live")
-
-
-async def test_record_mode_replays_existing_files_without_calling_the_live_client(tmp_path):
-    r = req()
-    (tmp_path / f"{FixtureClient.key_for(r)}.json").write_text('{"answer": "kept"}')
-    inner = FixtureClient(error=AssertionError("live client must not be called"))
-    assert (await FixtureClient(tmp_path, inner=inner).send(r)).parsed.answer == "kept"
-    assert inner.received == []
-
-
 async def test_concurrent_calls_interleave():
     c = FixtureClient(replies=lambda r: {"answer": "x"})
     await asyncio.gather(c.send(req("a")), c.send(req("b")))
     assert [e for e in c.events[:2]] == [("start", 0), ("start", 1)]
 
 
-def test_make_client_modes(tmp_path, monkeypatch):
-    monkeypatch.delenv("LLM_RECORD", raising=False)
-    for mode in ("stub", "fixture"):
-        assert isinstance(make_client(LLMConfig(llm_mode=mode, fixture_dir=str(tmp_path))), FixtureClient)
-    monkeypatch.setenv("GEMINI_API_KEY", "k")
-    assert isinstance(make_client(LLMConfig(llm_mode="live")), LiteLLMClient)
-
-
-def test_make_client_live_records_under_llm_record(tmp_path, monkeypatch):
-    monkeypatch.setenv("GEMINI_API_KEY", "k")
-    monkeypatch.setenv("LLM_RECORD", "1")
-    made = make_client(LLMConfig(llm_mode="live", fixture_dir=str(tmp_path)))
-    assert isinstance(made, FixtureClient) and isinstance(made._inner, LiteLLMClient)
-
-
-def test_make_client_live_checks_api_keys_but_replay_modes_do_not(monkeypatch, tmp_path):
+def test_make_client_checks_configured_api_keys(monkeypatch):
     monkeypatch.delenv("MY_KEY", raising=False)
     routes = {"mid": route(api_key_env="MY_KEY")}
     with pytest.raises(ConfigError, match="MY_KEY"):
-        make_client(LLMConfig(llm_mode="live", routes=routes))
+        make_client(LLMConfig(routes=routes))
     monkeypatch.setenv("MY_KEY", "x")
-    assert isinstance(make_client(LLMConfig(llm_mode="live", routes=routes)), LiteLLMClient)
-    monkeypatch.delenv("MY_KEY")
-    make_client(LLMConfig(llm_mode="stub", routes=routes))
-    make_client(LLMConfig(llm_mode="fixture", fixture_dir=str(tmp_path), routes=routes))
+    assert isinstance(make_client(LLMConfig(routes=routes)), LiteLLMClient)
 
 
-async def test_make_client_forwards_fixture_reply_callback():
+async def test_fixture_reply_callback_receives_the_request():
     request = req("synthetic request")
-    made = make_client(
-        LLMConfig(llm_mode="stub"), replies=lambda received: {"answer": received.messages[-1].content}
-    )
-    assert isinstance(made, FixtureClient)
-    assert (await made.send(request)).parsed == Out(answer="synthetic request")
-    assert made.received == [request]
+    client = FixtureClient(replies=lambda received: {"answer": received.messages[-1].content})
+    assert (await client.send(request)).parsed == Out(answer="synthetic request")
+    assert client.received == [request]

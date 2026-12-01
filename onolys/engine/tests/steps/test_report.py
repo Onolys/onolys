@@ -1,7 +1,6 @@
 """`build_report`: schema validity, run info, parity with the golden."""
 
 import json
-from dataclasses import replace
 
 import pytest
 import yaml
@@ -95,12 +94,6 @@ def test_layout_follows_report_yaml():
     got = doc()["layout"]
     assert [e["section"] for e in got] == [s["id"] for s in want]
     assert [e["title"] for e in got] == [s["label"] for s in want]
-
-
-def test_disabled_section_is_left_out_of_the_layout():
-    secs = [replace(s, enabled=False) if s.id == "tips" else s for s in CFG.sections]
-    r = build_report(**{**inputs(), "cfg": replace(CFG, sections=secs)})
-    assert "tips" not in [e.section for e in r.layout]
 
 
 def test_explanations_are_onolys_only():

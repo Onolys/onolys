@@ -36,7 +36,7 @@ These need a key, spend money and are not run by agents.
 
 - [ ] **b. Engine live check.** `set -a; . ~/.config/onolys/keys.env; set +a`, then `uv run --package onolys-engine python onolys/engine/tools/live_check.py --preset <p>`. It runs the synthetic fixtures against the limits in `fixtures/thresholds.yaml` and checks that tips quote the transcript. Note the cost. A deliberate manual run: it needs real keys, so CI cannot run it.
 - [ ] **c. Live provider tests.** `uv run --package onolys-engine pytest onolys/engine -m live -s` (needs keys; manual for the same reason).
-- [ ] **d. Refresh recordings (only if prompts changed).** Re-record golden fixtures with `LLM_RECORD=1` on a live run (see [onolys/engine/README.md](../../onolys/engine/README.md#tests-and-checks)), commit only synthetic recordings, and let CI (`engine` job) confirm the offline replay.
+- [ ] **d. Refresh golden fixtures (only if prompts changed).** Regenerate them offline with `onolys/engine/tools/regen_goldens.py` (see [onolys/engine/README.md](../../onolys/engine/README.md#tests-and-checks)), commit only synthetic fixtures, and let CI (`engine` job) confirm the replay.
 - [ ] **e. End to end.** Run the main app (below), upload a short recording, confirm speakers, and read the report and tips.
 
 Then the rest of [pre-release-checklist.md](pre-release-checklist.md).

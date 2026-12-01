@@ -128,7 +128,7 @@ class Evidence(_Model):
 
 class GlobalScore(_Model):
     score: int
-    source: Literal["model", "default", "capped"]
+    source: Literal["model", "capped"]
     raw_score: int
     reason: str
     evidence: list[Evidence]

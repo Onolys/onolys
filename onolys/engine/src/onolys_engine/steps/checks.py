@@ -61,9 +61,7 @@ def duration_min(state: State, minutes: float, severity: str = "warn") -> State:
 
 @step("checks.portion_words", reads={"turns"}, writes=set(), early=True)
 def portion_words(state: State, max: int) -> State:  # noqa: A002 - the pipeline key is `max`
-    validate_portion_limits(
-        [rt.turn for rt in state.turns], _duration(state), max_duration_ms=None, max_words=max
-    )
+    validate_portion_limits([rt.turn for rt in state.turns], max_words=max)
     return state
 
 

@@ -17,7 +17,6 @@ from onolys_engine.constants import (
 )
 from onolys_engine.errors import ConfigError, InputError
 from onolys_engine.runner import step
-from onolys_engine.scoring.coverage import coverage
 from onolys_engine.state import Part, RoleTurn, State, Volley
 from onolys_engine.transcript_v1 import TranscriptTurn
 
@@ -123,7 +122,7 @@ def volleys(
 
 
 @step("segment.split_on_reflection", reads={"turns", "volleys", "instances"},
-      writes={"volleys", "instances", "coverage"})
+      writes={"volleys", "instances"})
 def split_on_reflection(state: State, group: str) -> State:
     """End a volley at a client reply to the preceding turn's final coded reflection.
 
@@ -160,7 +159,6 @@ def split_on_reflection(state: State, group: str) -> State:
     state.volleys = result
     state.instances = [instance.model_copy(update={"volley_id": destination[instance.turn_id]})
                        for instance in state.instances]
-    state.coverage = coverage(state.volleys, state.instances)
     return state
 
 

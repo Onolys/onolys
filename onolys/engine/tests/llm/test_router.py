@@ -58,7 +58,6 @@ def router(content='{"answer": "ok"}', *, mock_response=None):
 @pytest.mark.parametrize("factory", [make_client, LiteLLMClient])
 async def test_router_alias_uses_existing_parsing_limits_and_usage(factory, monkeypatch, call_log):
     monkeypatch.delenv("UNSET_EVAL_ROUTER_API_KEY", raising=False)
-    monkeypatch.delenv("LLM_RECORD", raising=False)
     metrics = MetricsCollector()
     client = factory(settings(), router=router())
     result = await client.send(request(), metrics)

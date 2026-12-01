@@ -262,8 +262,6 @@ async def test_located_offsets_text_and_uncoded_evidence(tmp_path):
     assert (second.start, second.end) == (18, 37)
     assert second.quote == "Delta epsilon zeta."  # the turn's text, not the model's
     assert second.code is None and second.counted is False and second.uncounted_reason == "uncoded"
-    assert state.coverage["covered_words"] == state.coverage["clinician_words"] == 6
-    assert state.coverage["residual_words"] == 0
 
 
 async def test_overlapping_quotes_are_dropped_and_fail_the_run_past_the_rate(tmp_path):
@@ -464,24 +462,20 @@ async def test_coverage_gap_threshold_no_retry_and_uncoded_is_located(tmp_path):
     assert len(llm.received) == 3
     assert [(w.code, w.severity) for w in state.warnings] == [("coverage_gap", "info")]
     assert "v2" in state.warnings[0].detail
-    assert state.coverage["clinician_words"] == 119 and state.coverage["covered_words"] == 1
-    assert [v["residual_words"] for v in state.coverage["volleys"]] == [39, 40, 39]
 
 
-async def test_coverage_uses_only_the_accepted_attempt_and_all_clinician_turns(tmp_path):
+async def test_coverage_gap_uses_only_the_accepted_attempt_and_all_clinician_turns(tmp_path):
     v = Volley("v1", [turn("t1", text="one two"), turn("t2", text="three " * 38)])
     llm = client(lambda req, n: good(req, lambda vid: [utt("one two"), utt("invented text")] if n == 1 else []))
     state = await run(tmp_path, llm, [v])
     assert len(llm.received) == 2 and state.instances == []
     assert [(w.code, w.severity) for w in state.warnings] == [("coverage_gap", "info")]
-    assert state.coverage["clinician_words"] == state.coverage["residual_words"] == 40
 
 
-async def test_no_volleys_means_no_calls_and_zero_coverage(tmp_path):
+async def test_no_volleys_means_no_calls(tmp_path):
     llm = client(lambda req, n: good(req))
     state = await run(tmp_path, llm, [])
     assert llm.received == [] and state.warnings == []
-    assert state.coverage == {"clinician_words": 0, "covered_words": 0, "residual_words": 0, "volleys": []}
 
 
 async def test_context_only_gap_stays_info_without_retry(tmp_path):
@@ -831,6 +825,4 @@ async def test_part_instances_keep_transcript_order_when_batches_cut_a_volley(pa
         ("a", True, None, ""),
         (None, False, "uncoded", ""),
     ]
-    assert state.coverage["covered_words"] == state.coverage["clinician_words"] == 12
-    assert state.coverage["residual_words"] == 0
     assert state.warnings == []

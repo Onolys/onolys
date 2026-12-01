@@ -171,7 +171,7 @@ def validate_proposals(
         text = by_id.get(p.quote.turn_id)
         m = None
         if text is not None and p.quote.text:
-            m = locate(text, p.quote.text, None)
+            m = locate(text, p.quote.text)
         if len(valid) >= keep:
             break
         if p.item_id not in item_ids:

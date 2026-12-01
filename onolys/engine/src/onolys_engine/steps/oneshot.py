@@ -2,8 +2,6 @@
 
 import json
 
-from onolys_engine.constants import NO_ADDON
-from onolys_engine.errors import ConfigError
 from onolys_engine.llm import LLMBadOutput, Message, send_json
 from onolys_engine.runner import step
 from onolys_engine.state import State
@@ -25,12 +23,9 @@ from onolys_engine.steps.replies import make_oneshot_response_model
 
 
 @step("llm.oneshot", reads={"turns", "volleys", "request"},
-      writes={"instances", "coverage", "scores", "poor_practice", "tip_proposals"})
-async def oneshot(state: State, prompt: str, max_tokens: int, on_bad_output: str,
-                  max_drop_rate: float, addon: str = NO_ADDON) -> State:
+      writes={"instances", "scores", "poor_practice", "tip_proposals"})
+async def oneshot(state: State, prompt: str, max_tokens: int, max_drop_rate: float) -> State:
     """Ask once for codes, globals and tips; invalid output fails without recoding."""
-    if on_bad_output != "fail":
-        raise ConfigError("llm.oneshot requires on_bad_output: fail")
     ctx, data = state.ctx, state.ctx.protocol.data
     model = make_oneshot_response_model(
         [i["id"] for i in items_of(data, "count")],

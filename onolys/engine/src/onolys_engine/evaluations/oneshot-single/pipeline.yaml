@@ -9,7 +9,7 @@ steps:
   - {use: segment.volleys, with: {min_other_words: 3, min_other_chars: 6, break_on: [question]}}
   - repeat: n_runs
     steps:
-      - {use: llm.oneshot, with: {prompt: prompts/oneshot.md, max_tokens: 64000, on_bad_output: fail, max_drop_rate: 0.20}}
+      - {use: llm.oneshot, with: {prompt: prompts/oneshot.md, max_tokens: 64000, max_drop_rate: 0.20}}
       - {use: segment.split_on_reflection, with: {group: reflection}}
       - use: globals.cap
       - use: rules.apply

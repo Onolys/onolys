@@ -26,12 +26,14 @@ def test_eval_keeps_no_config_copies():
         assert (REPO / path).is_file()
 
 
-def test_merged_staging_routes_carry_the_eval_entries():
+def test_staging_config_defines_three_tiers_and_the_forced_failure_preset():
     data = yaml.safe_load(ROUTES_YAML.read_text())
-    assert {"miti_code", "miti_globals", "tips", "oneshot"} <= set(data)
+    tiers = {"cheap", "mid", "strong"}
+    assert {name for name in data if not name.startswith("_") and name != "presets"} == tiers
     presets = data["presets"]
-    assert "oneshot" in presets["claude"]["routes"]
-    assert {"test-broken-llm", "test-broken-tiers"} <= set(presets)
+    assert set(presets["claude"]["routes"]) == tiers
+    assert all(BROKEN_ON_PURPOSE in preset["litellm_id"]
+               for preset in presets["test-broken-llm"]["routes"].values())
 
 
 def test_route_litellm_ids_exist_in_models_yaml():

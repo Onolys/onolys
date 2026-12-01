@@ -42,11 +42,6 @@ def names(expr: str) -> set[str]:
     return {n.id for n in ast.walk(parse(expr)) if isinstance(n, ast.Name)}
 
 
-def check(expr: str) -> set[str]:
-    """Parse-time check used by tests: raises FormulaError, returns referenced ids."""
-    return names(expr)
-
-
 _OPS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul,
         ast.Div: operator.truediv}
 

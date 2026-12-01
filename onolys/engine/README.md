@@ -29,7 +29,7 @@ See [CHANGELOG](src/onolys_engine/CHANGELOG.md) for engine releases.
 - `src/onolys_engine/engine.py`, `loader.py`, `runner.py`, `state.py`: load and run steps.
 - `steps/`: registered operations; `scoring/`: counting, aggregation, quote location and provenance.
 - `report/`, `request.py`, `transcript_v1.py`: report models and the request/transcript inputs; result and run-provenance models sit in `scoring/`.
-- `llm/`: messages, structured replies, LiteLLM and the shared recording/replay client.
+- `llm/`: messages, structured replies, the LiteLLM client and the fixture client.
 - `constants.py`: shared roles, stages, errors, text and locate limits, env names and defaults.
 - `evaluations/<name>/`: one pipeline, prompts, schemas, few-shot examples and fixtures.
 - `protocols/miti-4.2.1/`: manual definitions, counting rules, caps and summary formulas.
@@ -38,9 +38,8 @@ See [CHANGELOG](src/onolys_engine/CHANGELOG.md) for engine releases.
 Evaluation policy such as duration, word and batch limits and tolerated drop rate lives
 in the pipeline. Model capabilities and optional deployment overrides come from
 `MODELS_FILE` and `ROUTES_FILE`; defaults live in `constants.py`. `LLM_PROVIDER` and
-`LLM_MODEL` select a model together, `LLM_EFFORT` selects effort, `LLM_RESPONSE_FORMAT`
-selects structured output and `LLM_RECORD=1` records replies. `DEFAULT_PRESET` selects
-a preset. Replay never falls back to the network.
+`LLM_MODEL` select a model together and `LLM_EFFORT` selects effort. `DEFAULT_PRESET`
+selects a preset. Tests build `FixtureClient` directly; it never falls back to the network.
 
 ## Public imports
 

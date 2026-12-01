@@ -26,21 +26,19 @@ mid:
   structured_output_mode: json_schema
   caching_mode: none
   extra_params: {}
-cheap: {alias: mid}
-strong: {alias: mid}
 presets:
   default: {routes: {}}
   fast:
     stt: google_chirp3
     routes:
       mid: {litellm_id: vertex_ai/gemini-2.5-flash}
-      strong: {alias: cheap}
+      strong: {max_concurrency: 2}
 """
 
 
 @pytest.fixture(autouse=True)
 def clean_env(monkeypatch):
-    for v in ("ROUTES_FILE", "DEFAULT_PRESET", "LLM_RESPONSE_FORMAT"):
+    for v in ("ROUTES_FILE", "DEFAULT_PRESET"):
         monkeypatch.delenv(v, raising=False)
 
 
@@ -80,7 +78,8 @@ def test_a_routes_file_overrides_only_what_it_defines(tmp_path, monkeypatch):
     assert mid.litellm_id == "vertex_ai/gemini-2.5-pro"
     assert mid.structured_output_mode == "json_schema" and mid.caching_mode == "none"
     assert mid.extra_params == {} and mid.api_key_env is None
-    assert routes["cheap"] == routes["strong"] == mid  # aliases
+    assert routes["cheap"].litellm_id == HYDROGEN
+    assert routes["strong"].litellm_id == NEON
     # the file did not define a `claude` preset, so the constant one is still there
     assert "claude" in allowed_presets()
 
@@ -99,7 +98,8 @@ def test_preset_overrides_merge_into_routes_and_carry_extra_keys(tmp_path, monke
     assert extra == {"stt": "google_chirp3"}
     assert routes["mid"].litellm_id == "vertex_ai/gemini-2.5-flash"
     assert routes["mid"].structured_output_mode == "json_schema"  # merged, not replaced
-    assert routes["strong"] == routes["cheap"] == routes["mid"]  # aliases follow the override
+    assert routes["strong"].litellm_id == NEON and routes["strong"].max_concurrency == 2
+    assert routes["cheap"].litellm_id == HYDROGEN
     assert resolve_preset("default")[0]["mid"].litellm_id == "vertex_ai/gemini-2.5-pro"
     monkeypatch.setenv("DEFAULT_PRESET", "fast")
     assert resolve_preset()[1] == {"stt": "google_chirp3"}
@@ -118,12 +118,6 @@ def test_preset_keeps_unknown_keys_in_extra():
     assert Preset(routes={}).extra == {}
 
 
-def test_response_format_env_applies_to_every_route(monkeypatch):
-    monkeypatch.setenv("LLM_RESPONSE_FORMAT", "json_schema")
-    routes, _ = resolve_preset()
-    assert all(r.structured_output_mode == "json_schema" for r in routes.values())
-
-
 def test_check_api_keys_names_the_missing_variable():
     routes, _ = resolve_preset()
     with pytest.raises(ConfigError, match="GEMINI_API_KEY"):
@@ -136,8 +130,6 @@ def test_check_api_keys_names_the_missing_variable():
     [
         "mid: {litellm_id: a, structured_output_mode: tool}",
         "mid: {litellm_id: a, caching_mode: weird}",
-        "mid: {alias: nope}",
-        "mid: {alias: strong}\nstrong: {alias: mid}",
         "mid: {litellm_id: a, bogus: 1}",
         "mid: {max_retries: 1}",
         "mid: {litellm_id: a}\npresets: {p: {routes: {zzz: {timeout_s: 1}}}}",
