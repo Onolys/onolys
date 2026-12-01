@@ -16,6 +16,7 @@ from onolys_eval_backend.constants import (
 from onolys_eval_backend.constants import (
     TERMINAL_RUN_STATES,
 )
+from onolys_eval_backend.logs import emit
 from onolys_eval_backend.scheduler.plan import provider_of
 
 router = APIRouter()
@@ -45,9 +46,10 @@ def run_delete(services, eval_run_id: str, n: int) -> str:
     try:
         _delete_all(services, doc)
         repository.delete_run(eval_run_id)  # (4) the group doc, last
-    except Exception:
-        logger.exception(
-            "eval_run_delete_failed", extra={"json_fields": {"eval_run_id": eval_run_id, "n": n}}
+    except Exception as exc:
+        emit(
+            logger, "eval_run_delete_failed", logging.ERROR,
+            eval_run_id=eval_run_id, n=n, exc_class=type(exc).__name__,
         )
         repository.update_run(eval_run_id, {"delete_error": "internal_error", "delete_n": n})
         if n < MAX_ATTEMPTS:
@@ -56,7 +58,7 @@ def run_delete(services, eval_run_id: str, n: int) -> str:
                 task_id=f"{eval_run_id}-delete-{n + 1}",
             )
         return "failed"
-    logger.info("eval_run_deleted", extra={"json_fields": {"eval_run_id": eval_run_id}})
+    emit(logger, "eval_run_deleted", eval_run_id=eval_run_id)
     return "deleted"
 
 
@@ -74,10 +76,11 @@ def delete_run(request: Request, run_id: str, body: dict):
         })
     n = int(doc.get("delete_n") or 0) + 1
     repository.update_run(run_id, {"status": "deleting", "delete_n": n, "delete_error": None})
-    logger.info(
+    emit(
+        logger,
         "eval_run_delete_requested",
-        extra={"json_fields": {"eval_run_id": run_id,
-                               "email_hash": _email_hash(services, request.state.user_email)}},
+        eval_run_id=run_id,
+        email_hash=_email_hash(services, request.state.user_email),
     )
     services.queue.enqueue(
         "delete", {"eval_run_id": run_id, "n": n}, task_id=f"{run_id}-delete-{n}",

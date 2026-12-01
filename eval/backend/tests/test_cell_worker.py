@@ -28,8 +28,9 @@ def test_real_fixture_engine_finishes_native_cell_once(native_services, caplog):
     executor = worker(services)
     with caplog.at_level("INFO"):
         assert asyncio.run(executor.execute(cell.cell_id)) == "done"
-    logged = [r.json_fields for r in caplog.records if hasattr(r, "json_fields")]
-    assert {f["run_id"] for f in logged} == {cell.cell_id}
+    logged = [r for r in caplog.records if r.message in {"cell_started", "cell_finished"}]
+    assert {r.message for r in logged} == {"cell_started", "cell_finished"}
+    assert {r.fields["run_id"] for r in logged} == {cell.cell_id}
     result = services.repository.get_cell(cell.cell_id)
     assert result.status == "done" and result.attempt == 1
     assert result.report or result.report_pointer

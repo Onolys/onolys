@@ -23,6 +23,7 @@ from onolys_eval_backend.constants import (
 )
 from onolys_eval_backend.costs import CostEstimate, PriceBook, estimate_route_cost
 from onolys_eval_backend.eval_sessions import canonical_sha256
+from onolys_eval_backend.logs import emit
 
 logger = logging.getLogger(__name__)
 
@@ -88,10 +89,12 @@ def _group(snapshots):
                          for field in ("done_units", "total_units")}}
 
 
-def _tip_failure(engine: str, error: InvalidReportTip) -> ParsedRun:
-    reason = str(error)
-    logger.warning("%s", reason)
-    return ParsedRun(engine=engine, status="unparseable", reason=reason)
+def _tip_failure(engine: str, run_id: str, error: InvalidReportTip) -> ParsedRun:
+    emit(
+        logger, "report_tip_invalid", logging.WARNING,
+        run_id=run_id, exc_class=type(error).__name__,
+    )
+    return ParsedRun(engine=engine, status="unparseable", reason=str(error))
 
 
 def verify_tip_quotes(parsed: ParsedRun, run_id: str, turns: Sequence[TurnView]) -> ParsedRun:
@@ -104,7 +107,7 @@ def verify_tip_quotes(parsed: ParsedRun, run_id: str, turns: Sequence[TurnView])
         text = clinician_text.get(quote.turn_id, "")
         if (not quote.text or not 0 <= quote.start < quote.end <= len(text)
                 or text[quote.start:quote.end] != quote.text):
-            return _tip_failure(parsed.engine, InvalidReportTip(run_id, index))
+            return _tip_failure(parsed.engine, run_id, InvalidReportTip(run_id, index))
     return parsed
 
 
@@ -193,7 +196,7 @@ class CompareLoader:
             try:
                 parsed = parse_report(engine, report, run_id=rid)
             except InvalidReportTip as exc:
-                parsed = _tip_failure(engine, exc)
+                parsed = _tip_failure(engine, rid, exc)
             if sid not in transcripts:
                 transcripts[sid] = self.source.transcript(sid)
             try:

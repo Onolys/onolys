@@ -239,4 +239,5 @@ def test_compare_excludes_unreadable_cell_when_a_report_tip_is_invalid(native_se
         "repeat": 0,
         "reason": "unparseable",
     } in response.json()["meta"]["excluded"]
-    assert any(cell_id in record.message and "tip[0]" in record.message for record in caplog.records)
+    (record,) = (r for r in caplog.records if r.message == "report_tip_invalid")
+    assert record.fields == {"run_id": cell_id, "exc_class": "InvalidReportTip"}

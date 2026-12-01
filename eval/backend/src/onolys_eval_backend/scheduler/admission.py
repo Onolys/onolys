@@ -14,6 +14,7 @@ from onolys_eval_backend.constants import (
     TERMINAL_CELL_STATES as RUN_TERMINAL,
 )
 from onolys_eval_backend.eval_cells import EvalCell, RouteSnapshot
+from onolys_eval_backend.logs import emit
 from onolys_eval_backend.scheduler.plan import (
     cell_key,
     cell_refs,
@@ -55,7 +56,7 @@ def isolated(
         raise
     except Exception as error:
         doc.update(backup)
-        logger.exception("tick_cell_error", extra={"json_fields": {"cell": key}})
+        emit(logger, "tick_cell_error", logging.ERROR, cell=key, exc_class=type(error).__name__)
         wait = doc["cells_wait"].setdefault(key, {"internal_retries": 0})
         wait["handler_errors"] = wait.get("handler_errors", 0) + 1
         entry = doc["sessions"][sid]
@@ -80,8 +81,7 @@ def _create(services, doc, eval_run_id, sid, cell, run_id) -> bool:
     if not services.repository.admit_cell(eval_run_id, doc["_tick_owner"], planned):
         return False
     services.queue.enqueue("cell", {"cell_id": run_id}, task_id=f"{run_id}-attempt-1")
-    logger.info("cell_admitted", extra={"json_fields": {
-        "run_id": run_id, "eval_run_id": eval_run_id}})
+    emit(logger, "cell_admitted", run_id=run_id, eval_run_id=eval_run_id)
     return True
 
 
@@ -155,9 +155,10 @@ def sweep_slots(services, doc: dict, eval_run_id: str) -> None:
                 dead = _holder_dead(services, owner_doc, run_id)
             except LookupError:
                 dead = True  # the owning session was removed: no cell can still be active
-            except Exception:
-                logger.exception(
-                    "tick_slot_lookup_error", extra={"json_fields": {"run_id": run_id}}
+            except Exception as exc:
+                emit(
+                    logger, "tick_slot_lookup_error", logging.ERROR,
+                    run_id=run_id, exc_class=type(exc).__name__,
                 )
                 continue  # one unreadable holder must not stop unrelated providers/sessions
             if dead:

@@ -34,8 +34,10 @@ from tasks.test_worker import SID, UID, payload, runner_with
 from onolys_api import logs
 from onolys_api.app import create_app
 from onolys_api.config import Settings
+from onolys_api.constants import MAX_MESSAGE_CHARS, MAX_VALUE_CHARS
 from onolys_api.data.local_blobs import LocalBlobStore
 from onolys_api.http import RequestIdMiddleware
+from onolys_api.log_privacy import PhiFilter, has_handler
 from onolys_api.logs import ALLOWED_FIELDS
 from onolys_api.tasks.errors import PermanentError, RetryableError
 from onolys_api.tasks.queue import TaskPayload
@@ -492,12 +494,12 @@ def test_voice_entrypoint_configures_structured_logging(blobs, *, db_factory):
     root = logging.getLogger()
     for h in [h for h in root.handlers if getattr(h, "_onolys_json", False)]:
         root.removeHandler(h)
-    assert not logs.has_handler(root)
+    assert not has_handler(root)
     create_app(
         Settings(env="test", service_mode="voice", cors_origins=()),
         db=db_factory(LocalBlobStore(blobs.root if hasattr(blobs, "root") else None)),
     )
-    assert logs.has_handler(root)
+    assert has_handler(root)
 
 
 # --- logging e2e ---
@@ -677,7 +679,7 @@ def test_phi_filter_drops_text_like_and_unknown_fields_and_caps_values(cfg):
     )
     (d,) = cfg()
     assert SENTINEL not in json.dumps(d)
-    assert len(d["request_id"]) == logs.MAX_VALUE_CHARS and len(d["provider_error"]) == 300
+    assert len(d["request_id"]) == MAX_VALUE_CHARS and len(d["provider_error"]) == 300
     assert d["calls"] == 2
 
 
@@ -720,13 +722,13 @@ def test_exception_reduced_to_class_name_for_all_loggers(cfg):
 def test_message_is_one_line_and_capped(cfg):
     logging.getLogger("onolys_engine").info("y" * 1000)
     (d,) = cfg()
-    assert d["logger"] == "onolys_engine" and len(d["message"]) == logs.MAX_MESSAGE_CHARS
+    assert d["logger"] == "onolys_engine" and len(d["message"]) == MAX_MESSAGE_CHARS
 
 
 def test_filter_is_safe_to_run_twice_on_one_record():
     rec = logging.LogRecord("onolys_engine", logging.INFO, "f", 1, "ev", None, None)
     rec.fields = {"request_id": "r", "calls": 1}
-    f = logs.PhiFilter("v")
+    f = PhiFilter("v", allowed_fields=ALLOWED_FIELDS)
     assert f.filter(rec) and f.filter(rec)
     assert rec.json_fields == {"event": "ev", "request_id": "r", "calls": 1, "code_version": "v"}
 

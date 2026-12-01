@@ -11,6 +11,7 @@ from onolys_eval.constants import Endpoint
 
 from onolys_eval_backend import eval_view
 from onolys_eval_backend.access import owned_by, require_run, valid_record_id
+from onolys_eval_backend.logs import emit
 from onolys_eval_backend.runs.create import rerun_saved
 from onolys_eval_backend.runs.models import ModelKindMismatch, RerunRequest, SavedInputUnavailable
 from onolys_eval_backend.scheduler.recovery import ensure_tick
@@ -103,9 +104,10 @@ def run_detail(request: Request, run_id: str):
     if owned_by(run, uid):
         try:  # Safety net for the owner's stalled tick chain.
             ensure_tick(services, run_id, run)
-        except Exception:
-            logger.exception(
-                "tick_reenqueue_failed", extra={"json_fields": {"eval_run_id": run_id}}
+        except Exception as exc:
+            emit(
+                logger, "tick_reenqueue_failed", logging.ERROR,
+                eval_run_id=run_id, exc_class=type(exc).__name__,
             )
     units = eval_view.build_units(services, run)
     # Outputs are fetched through /units/{id}/output; compare has dedicated read routes.

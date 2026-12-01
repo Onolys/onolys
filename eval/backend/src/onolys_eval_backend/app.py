@@ -1,11 +1,7 @@
 """Eval app factory: CORS -> user/task auth -> routes, with injectable services."""
 
-import logging
-import sys
-
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from google.cloud.logging.handlers import StructuredLogHandler
 from onolys_api.auth.cache import NoStoreMiddleware
 from starlette.middleware.errors import ServerErrorMiddleware
 
@@ -13,17 +9,9 @@ from onolys_eval_backend.allowlist import ClaimsVerifier
 from onolys_eval_backend.auth import EvalAuthMiddleware, TokenVerifier
 from onolys_eval_backend.compare.cache import CompareCache
 from onolys_eval_backend.config import EvalConfig
+from onolys_eval_backend.logs import configure_logging
 from onolys_eval_backend.reports import load_reports
 from onolys_eval_backend.services import EvalServices
-
-
-def configure_logging() -> None:
-    """Emit JSON log lines on stdout, which Cloud Run turns into `jsonPayload` (the `json_fields`
-    passed on a log call, such as `run_id`, become top-level fields)."""
-    root = logging.getLogger()
-    root.setLevel(logging.INFO)
-    if not any(isinstance(h, StructuredLogHandler) for h in root.handlers):
-        root.addHandler(StructuredLogHandler(stream=sys.stdout))
 
 
 def create_app(
@@ -49,7 +37,7 @@ def create_app(
 
     if config is None:
         config = EvalConfig()
-    configure_logging()
+    configure_logging(config.git_sha)
     app = FastAPI(title="Onolys eval backend", docs_url=None, redoc_url=None, openapi_url=None)
     # Routers access these through request.app.state; construction performs no cloud I/O.
     app.state.config = config
@@ -85,7 +73,7 @@ def create_app(
     app.add_middleware(
         EvalAuthMiddleware, config=config, verifier=verifier, task_verifier=task_verifier
     )
-    # Generate generic 500s inside the CORS and cache layers before letting Starlette log the error.
+    # Generate generic 500s inside CORS and cache layers before the server logs the exception.
     app.add_middleware(ServerErrorMiddleware)
     app.add_middleware(
         CORSMiddleware,

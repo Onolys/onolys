@@ -46,7 +46,7 @@ target-version = "py312"
 select = ["E", "F", "I", "UP", "B", "TID251"]
 
 # Eval imports only the pinned API's data/auth/tasks/transcription leaf packages, plus its
-# `errors` (the 503 the verifiers raise) and `constants` (shared limits).
+# `errors` (verifier 503s), `constants` (shared limits), and `log_privacy` (shared filters).
 # Ruff also rejects accidentally restoring any removed product-worker imports.
 [tool.ruff.lint.flake8-tidy-imports.banned-api]
 "onolys_api.adapters".msg = "Use only onolys_api data/auth/tasks/transcription leaves."

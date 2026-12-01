@@ -4,12 +4,13 @@ import json
 import logging
 
 from onolys_api import logs
+from onolys_api.log_privacy import FirstPartyInfoFilter
 
 
 def render(record: logging.LogRecord) -> str:
     """Run `record` through the real handler's filters and `StructuredLogHandler` format."""
     handler = logs.make_handler()
-    handler.filters = [f for f in handler.filters if not isinstance(f, logs.FirstPartyInfoFilter)]
+    handler.filters = [f for f in handler.filters if not isinstance(f, FirstPartyInfoFilter)]
     if not handler.filter(record):
         return ""
     return handler.format(record)

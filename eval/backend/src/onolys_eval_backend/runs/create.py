@@ -18,6 +18,7 @@ from onolys_eval_backend.eval_sessions import (
     canonical_sha256,
     ensure_session,
 )
+from onolys_eval_backend.logs import emit
 from onolys_eval_backend.matrix import (
     combo_key,
     plan_units,
@@ -57,13 +58,9 @@ def _enqueue_tick(services, rid):
             "tick", {"eval_run_id": rid, "n": 1}, task_id=f"{rid}-tick-1"
         )
     except Exception as exc:
-        # No exc_info: the JSON log filter reduces exception records to the class name. The
-        # message of a Cloud Tasks API error carries no run content, so log it (bounded).
-        logger.error(
-            "tick_enqueue_failed: %s: %s",
-            type(exc).__name__,
-            str(exc)[:200],
-            extra={"json_fields": {"eval_run_id": rid}},
+        emit(
+            logger, "tick_enqueue_failed", logging.ERROR,
+            eval_run_id=rid, exc_class=type(exc).__name__,
         )
         services.repository.update_run(
             rid, {"status": "failed", "finished_at": now(), "error": {"code": "enqueue_failed"}}

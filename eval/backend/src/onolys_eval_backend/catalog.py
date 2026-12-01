@@ -13,6 +13,7 @@ from pydantic import BaseModel, ValidationError
 
 from onolys_eval_backend.access import owned_upload
 from onolys_eval_backend.constants import ModelKind
+from onolys_eval_backend.logs import emit
 from onolys_eval_backend.storage import read_json
 
 logger = logging.getLogger(__name__)
@@ -173,10 +174,6 @@ class DatasetInvalid(ValueError):
     """A catalog problem whose message is fixed text, safe to show and log."""
 
 
-class CatalogFailure(Exception):
-    """Log-safe stand-in for a catalog exception: type and locations, never input values."""
-
-
 def failure_reason(exc: Exception) -> str:
     """Short reason with no manifest content (pydantic messages echo input values)."""
     if isinstance(exc, ValidationError):
@@ -190,14 +187,15 @@ def failure_reason(exc: Exception) -> str:
 
 
 def log_failure(exc: Exception, dataset_id: str | None) -> str:
-    """Log the failure with its traceback but only the safe reason as message; return the reason."""
-    reason = failure_reason(exc)
-    logger.exception(
-        "dataset catalog failed",
-        extra={"dataset_id": dataset_id, "error_type": type(exc).__name__, "reason": reason},
-        exc_info=(CatalogFailure, CatalogFailure(reason), exc.__traceback__),
+    """Log the failure code and class; return the reason for the catalog response."""
+    emit(
+        logger,
+        "dataset_catalog_failed",
+        logging.ERROR,
+        dataset_id=dataset_id if dataset_id and IDENTIFIER.fullmatch(dataset_id) else None,
+        exc_class=type(exc).__name__,
     )
-    return reason
+    return failure_reason(exc)
 
 
 def read_dataset(bucket: BlobStore, dataset_id: str) -> DatasetManifest:
