@@ -64,7 +64,6 @@ def _cells(services, doc, *, sessions=None):
                     "run_info": {**cell.run_info, "usage": {**ZERO_USAGE, **(usage or {})},
                                  "cost_usd_est": price} if cell else None,
                     "gold_ref": gold_ref,
-                    "usage_revision": len(cell.attempt_usage) if cell else 0,
                 }
                 out.append((projected, plan, entry, cell))
     return out
