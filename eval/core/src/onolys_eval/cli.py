@@ -1,9 +1,12 @@
 """Command line tools for preparing MITI reference datasets."""
 
 import argparse
-import re
 from collections.abc import Sequence
 from pathlib import Path
+
+from pydantic import TypeAdapter, ValidationError
+
+from .contracts import Identifier
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -25,7 +28,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             command.add_argument("--allow-warnings", action="store_true")
 
     args = parser.parse_args(argv)
-    if re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", args.dataset) is None:
+    try:
+        TypeAdapter(Identifier).validate_python(args.dataset)
+    except ValidationError:
         parser.error("Invalid dataset identifier")
     if args.command == "convert":
         from .convert import convert_dataset
@@ -37,9 +42,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         except (OSError, ValueError, KeyError) as error:
             parser.error(str(error))
 
+    from .convert import manifest_path_for
     from .manifest import load_manifest
 
-    manifest_path = Path(__file__).resolve().parents[3] / "datasets" / args.dataset / "manifest.yaml"
+    manifest_path = manifest_path_for(args.dataset)
     try:
         manifest = load_manifest(manifest_path)
         if args.command == "upload":

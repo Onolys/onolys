@@ -5,6 +5,7 @@ from onolys_api.data.blobs import BlobNotFoundError
 
 from onolys_eval_backend.access import owned_upload
 from onolys_eval_backend.catalog import read_dataset
+from onolys_eval_backend.constants import DATASETS_PREFIX
 from onolys_eval_backend.eval_sessions import (
     EvalSession,
     SessionSource,
@@ -22,7 +23,7 @@ def dataset_sources(services, body):
     sources = []
     for sid in ref.session_ids:
         session = sessions[sid]
-        base = f"datasets/{ref.dataset_id}/{sid}"
+        base = f"{DATASETS_PREFIX}{ref.dataset_id}/{sid}"
         has_gold = f"{base}/gold.json" in services.datasets.list_keys(f"{base}/gold.json")
         sources.append(
             SessionSource(

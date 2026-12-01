@@ -63,3 +63,16 @@ def test_dataset_transfer_dispatches_the_validated_manifest(monkeypatch, tmp_pat
     assert calls == [(dataset, tmp_path)]
     expected = "reference assets cached" if operation == "fetch" else "uploaded 3 objects"
     assert expected in capsys.readouterr().out
+
+
+def test_cli_ids_use_the_contract_pattern_and_manifest_path(monkeypatch):
+    import onolys_eval.manifest as manifest_module
+    from onolys_eval.convert import manifest_path_for
+
+    seen = []
+    monkeypatch.setattr(manifest_module, "load_manifest", lambda path: seen.append(path) or 1 / 0)
+    with pytest.raises(SystemExit):
+        main(["fetch", "Bad_ID"])
+    with pytest.raises(ZeroDivisionError):
+        main(["fetch", "good-id"])
+    assert seen == [manifest_path_for("good-id")]
