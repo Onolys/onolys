@@ -7,9 +7,10 @@ import httpx
 import pytest
 from helpers.auth import emulator_token
 
-from onolys_api import audio_formats as audio
 from onolys_api.app import create_app
+from onolys_api.audio import rules as audio
 from onolys_api.audio.rules import MAX_UPLOAD_BYTES
+from onolys_api.audio_formats import sniff
 from onolys_api.config import Settings
 from onolys_api.data.local_blobs import LocalBlobStore
 
@@ -75,7 +76,7 @@ async def test_served_types_equal_what_sniff_accepts(ctx):
     c, _, _ = ctx
     body = (await c.get("/v1/upload-limits", headers=alice_headers())).json()
     sniffable = {
-        audio.sniff(h)
+        sniff(h)
         for h in (
             b"RIFF\0\0\0\0WAVE", b"OggS", b"\x1a\x45\xdf\xa3", b"\0\0\0\0ftyp", b"ID3", b"\xff\xfb",
         )
