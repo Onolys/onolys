@@ -355,3 +355,14 @@ def test_catalog_lists_committed_public_datasets(services):
     assert rows["phac-en"]["label_scheme"] == "none" and rows["phac-en"]["source_media"] == ["video", "transcript"]
     assert rows["phac-en"]["labels_summary"] == "No human labels (transcript only)"
     assert rows["phac-en"]["language"] == "en" and "Government of Canada" in rows["phac-en"]["license_note"]
+
+
+def test_options_return_one_default_selection_for_all_inputs(services):
+    c = client(services)
+    dataset = c.get("/v1/options", headers=AUTH)
+    upload = c.get("/v1/options?mode=upload", headers=AUTH)
+    assert dataset.status_code == upload.status_code == 200
+    defaults = dataset.json()["defaults"]
+    assert defaults["engines"] == ["miti"]
+    assert defaults["selection"] == SELECTION
+    assert upload.json()["defaults"] == defaults

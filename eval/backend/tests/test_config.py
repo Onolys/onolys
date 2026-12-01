@@ -100,3 +100,8 @@ def test_audit_secret_is_available_without_printing_its_value():
     config = EvalConfig(**VALUES)
     assert config.uid_hmac_key.get_secret_value() == VALUES["UID_HMAC_KEY"]
     assert VALUES["UID_HMAC_KEY"] not in repr(config)
+
+
+def test_capacity_is_required_from_runtime_environment():
+    with pytest.raises(ValidationError, match="MAX_PER_PROVIDER"):
+        EvalConfig(**{key: value for key, value in VALUES.items() if key != "MAX_PER_PROVIDER"})
