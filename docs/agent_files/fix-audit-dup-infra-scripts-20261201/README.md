@@ -1,0 +1,12 @@
+# U08 infra scripts: test users, secret seeding, live tfvars
+
+Built on U02 and U04 (main at 5132d8e6).
+
+| Finding | Change | Checks |
+| --- | --- | --- |
+| [F-030](../chore-audit-20261201-0350/report.md#finding-f-030) | `onolys/infra/scripts/create-test-user.py` is the one CLI and test file. `project_errors` and `main` take an explicit `allowed_projects`. `eval/infra/scripts/create-test-user.py` is now a 25-line entry point that passes `{"onolys-eval"}`; the duplicate copy and its test file are deleted. | Common tests plus new tests that the eval entry point refuses staging, prod and others (exit 2, nothing created). |
+| [F-031](../chore-audit-20261201-0350/report.md#finding-f-031) | `seed-secrets.py` (SDK-backed) gains `--env eval` (project `onolys-eval`) and `--allowlist` (writes `eval-allowed-emails-eval` from `ALLOWED_EMAILS`, same idempotent compare). The eval REST copy is deleted, so there is one provider map, one version comparison and one Secret Manager client. `--allowlist` is refused for prod and staging; `--env eval` rejects any other `--project`. | Moved allowlist tests; CLI scope tests. |
+| [F-032](../chore-audit-20261201-0350/report.md#finding-f-032) | `live-tfvars.py` takes `prod`, `staging` or `eval`. One reader (`fetch_service`), one `render(service, mapping)` and one `write_live_tfvars(project, region, service, output, mapping, missing_ok)`. Eval keeps its project, service, `--region`, git_sha-only mapping, `eval/infra/isolated-environment/live.tfvars` output and exit-1 on 404 (no write); prod and staging keep warn-and-exit-0. The eval copy is deleted. | Existing tests plus eval target, output path, 404 and `--region` tests. |
+
+Defaults taken: eval stays restricted through a thin entry point for the account tool (the product CLI also allows staging), but seed-secrets and live-tfvars use eval as a target of the one CLI since each already isolates target selection. Eval operators now call `onolys/infra/scripts/seed-secrets.py --env eval` and `onolys/infra/scripts/live-tfvars.py eval`; the two commands in the eval README and isolated-environments doc were repointed (the broader script docs rewrite stays in F-124). The eval script tests only ever ran by hand, so the merged tests now run in the existing prod-ci "Infra script tests (offline)" step via the engine env (`google-cloud-secret-manager` kept in D04). No cloud calls, no Terraform.
+- Review (one reviewer): APPROVE; should-fix path filter + header applied

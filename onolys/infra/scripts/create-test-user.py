@@ -33,9 +33,10 @@ MIN_LEN = 8  # identity-config.py POLICY minPasswordLength
 SYMBOLS = "!@#$%^&*-_"
 
 
-def project_errors(project):
-    if project.strip().lower() not in ALLOWED_PROJECTS:
-        return [f"refusing project {project!r}; allowed: {', '.join(sorted(ALLOWED_PROJECTS))}"]
+def project_errors(project, allowed=None):
+    allowed = ALLOWED_PROJECTS if allowed is None else allowed
+    if project.strip().lower() not in allowed:
+        return [f"refusing project {project!r}; allowed: {', '.join(sorted(allowed))}"]
     return []
 
 
@@ -112,7 +113,8 @@ class Client:
         self._call(f"{self.base}:update", update_payload(uid, password))
 
 
-def main(argv=None, client=None, env=None, prompt=prompt_password):
+def main(argv=None, client=None, env=None, prompt=prompt_password, allowed_projects=None):
+    """`allowed_projects` narrows ALLOWED_PROJECTS for a restricted entry point (eval/infra/scripts/create-test-user.py)."""
     env = os.environ if env is None else env
     ap = argparse.ArgumentParser()
     ap.add_argument("--email", help="default: test-onolys-<8 hex>@onolys.com")
@@ -121,7 +123,7 @@ def main(argv=None, client=None, env=None, prompt=prompt_password):
     ap.add_argument("--update", action="store_true", help="if the user exists, set its password and mark it verified")
     ap.add_argument("--project", default=DEFAULT_PROJECT)
     args = ap.parse_args(argv)
-    errs = project_errors(args.project)
+    errs = project_errors(args.project, allowed_projects)
     if errs:
         print("error: " + "; ".join(errs), file=sys.stderr)
         return 2

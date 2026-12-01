@@ -71,6 +71,7 @@ infra:
   - '.github/workflows/prod-*'
   - 'onolys/infra/**/*.{tf,tfvars,hcl}'
   - 'onolys/infra/{scripts,tests}/**'
+  - 'eval/infra/scripts/**'
 rules:
   - *shared
   - '.github/workflows/prod-*'
