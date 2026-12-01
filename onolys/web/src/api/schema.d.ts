@@ -1275,6 +1275,16 @@ export interface components {
         };
         /** UploadLimits */
         UploadLimits: {
+            /**
+             * Coded Max Duration S
+             * @description Longest coded portion, seconds
+             */
+            coded_max_duration_s: number;
+            /**
+             * Coded Max Words
+             * @description Most words in a coded portion
+             */
+            coded_max_words: number;
             /** Extensions */
             extensions: string[];
             /** Interview Max Duration S */

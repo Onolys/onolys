@@ -2,6 +2,16 @@
   "$id": "upload-limits.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "properties": {
+    "coded_max_duration_s": {
+      "description": "Longest coded portion, seconds",
+      "title": "Coded Max Duration S",
+      "type": "integer"
+    },
+    "coded_max_words": {
+      "description": "Most words in a coded portion",
+      "title": "Coded Max Words",
+      "type": "integer"
+    },
     "extensions": {
       "items": {
         "type": "string"
@@ -54,7 +64,9 @@
     "mime_types",
     "transcript_max_bytes",
     "transcript_min_words",
-    "session_title_max_chars"
+    "session_title_max_chars",
+    "coded_max_duration_s",
+    "coded_max_words"
   ],
   "title": "UploadLimits",
   "type": "object"

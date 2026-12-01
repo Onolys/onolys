@@ -14,7 +14,8 @@ const MESSAGES = {
   transcript_invalid: "We couldn't read this transcript. Check its format and upload it again.",
   transcript_too_large: "This transcript is larger than the upload limit. Upload a smaller file.",
   empty_transcript: "The transcript needs more dialogue. Upload a longer transcript.",
-  session_too_long: "This session is too long to code. Upload a shorter recording or transcript.",
+  session_too_long:
+    "This session is too long to code. Upload a shorter recording or transcript, or set a narrower coded span on New session.",
   invalid_coded_span: "The coded range is invalid. Check the range and try again.",
   unsupported_audio:
     "We can't use this file type. Choose a supported recording format.",
@@ -67,6 +68,8 @@ const LIMIT_MESSAGES = {
     `We can't use this file type. Choose a recording in ${formatUploadTypes(limits.extensions)} format.`,
   audio_too_large: (limits: UploadLimits) =>
     `This file is over ${formatUploadSize(limits.max_bytes)}. Upload a smaller file.`,
+  session_too_long: (limits: UploadLimits) =>
+    `The coded part is over ${formatMinutes(limits.coded_max_duration_s)} minutes or ${limits.coded_max_words.toLocaleString("en-US")} words. Upload a shorter recording or transcript, or set a narrower coded span on New session.`,
   interview_too_long: (limits: UploadLimits) =>
     `This interview recording is longer than ${formatMinutes(limits.interview_max_duration_s)} minutes. Start a new practice interview.`,
 } satisfies Partial<Record<ErrorCode, (limits: UploadLimits) => string>>;

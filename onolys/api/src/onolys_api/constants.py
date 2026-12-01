@@ -109,8 +109,12 @@ ERROR_DEADLINE_EXCEEDED = "deadline_exceeded"
 ERROR_TRANSCRIPTION_FAILED = "transcription_failed"
 ERROR_INTERNAL = "internal_error"
 RETRYABLE_CODES = (ERROR_UPSTREAM_UNAVAILABLE, ERROR_DEADLINE_EXCEEDED, "rate_limited")
+# Mission limits of one coded portion; the engine enforces them (tests pin both sides together).
+CODED_MAX_DURATION_S = 25 * 60
+CODED_MAX_WORDS = 6000
 SESSION_TOO_LONG_MESSAGE = (
-    "The coded portion exceeds 25 minutes or 6000 words; supply a narrower coded_span."
+    f"The coded portion exceeds {CODED_MAX_DURATION_S // 60} minutes or {CODED_MAX_WORDS} words; "
+    "supply a narrower coded_span."
 )
 
 # Usage quotas and their refusal states.

@@ -50,7 +50,7 @@ The contract is [`onolys/api/openapi.json`](../../onolys/api/openapi.json) (gene
 
 `operationId`s are stable: client generators key on them.
 
-The upload limits response includes accepted audio `extensions` and `mime_types`, the recording `max_bytes`, the default English speech-to-text route's `max_duration_s`, `interview_max_duration_s`, and the advisory `short_warning_s`. It also returns `transcript_max_bytes`, `transcript_min_words`, and `session_title_max_chars`. The browser uses these values for guidance and prechecks. Upload validation applies the limits for the session's selected speech-to-text route. [Upload limits schema](../contracts/public/upload-limits.schema.json)
+The upload limits response includes accepted audio `extensions` and `mime_types`, the recording `max_bytes`, the default English speech-to-text route's `max_duration_s`, `interview_max_duration_s`, and the advisory `short_warning_s`. It also returns `transcript_max_bytes`, `transcript_min_words`, `session_title_max_chars`, and the coded-portion limits `coded_max_duration_s` and `coded_max_words`. The New session form accepts an optional `coded_span` (start and end in milliseconds, half-open) and uses these limits to check it. The browser uses these values for guidance and prechecks. Upload validation applies the limits for the session's selected speech-to-text route. [Upload limits schema](../contracts/public/upload-limits.schema.json)
 
 ## Cancel
 

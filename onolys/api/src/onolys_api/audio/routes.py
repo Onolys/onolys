@@ -10,6 +10,8 @@ from onolys_api.audio import uploads
 from onolys_api.audio.rules import upload_limits
 from onolys_api.auth.deps import AuthUser, current_user
 from onolys_api.constants import (
+    CODED_MAX_DURATION_S,
+    CODED_MAX_WORDS,
     MAX_TRANSCRIPT_BYTES,
     SESSION_TITLE_MAX_CHARS,
     SESSION_VALIDATING,
@@ -112,6 +114,8 @@ class UploadLimits(BaseModel):
     transcript_max_bytes: int
     transcript_min_words: int
     session_title_max_chars: int
+    coded_max_duration_s: int = Field(description="Longest coded portion, seconds")
+    coded_max_words: int = Field(description="Most words in a coded portion")
 
 
 @limits_router.get(
@@ -123,4 +127,6 @@ def get_upload_limits(request: Request, user: User) -> UploadLimits:
         transcript_max_bytes=MAX_TRANSCRIPT_BYTES,
         transcript_min_words=TRANSCRIPT_MIN_WORDS,
         session_title_max_chars=SESSION_TITLE_MAX_CHARS,
+        coded_max_duration_s=CODED_MAX_DURATION_S,
+        coded_max_words=CODED_MAX_WORDS,
     )
