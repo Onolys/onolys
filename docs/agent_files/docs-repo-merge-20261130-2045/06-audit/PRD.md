@@ -1,5 +1,5 @@
 ---
-status: draft
+status: approved
 summary: Whole-repo audit after PR 1 - past agent_files deleted first, eval objective drafted and owner-approved, 8 Opus auditors (max 2 at once) check rules, mission fit, duplicates, dead/legacy code and security, one ranked report, owner approval, then fix PRs grouped by area and jscpd flipped to blocking.
 date: 2026-11-30
 ---
@@ -151,10 +151,10 @@ Audit folder: `docs/agent_files/<branch-slug>-<timestamp>/` with `objective.md`,
 - Owner: GitHub-side settings the audit cannot see from code (branch protection, secret scanning, Actions settings): the report lists them as owner checks.
 
 ## Risks / Open Questions
-- [OPEN] Audit PR contents: the PR only holds the deletion commit, `objective.md`, partials and report. Default: yes, one docs-only PR ("PR 2"), merged before fix PRs.
-- [OPEN] Security severity bar for blocking fix PR 1 before others merge. Default: S1 and S2 only; S3/S4 security ride with the security PR but do not hold it.
-- [OPEN] Are findings that need a live check (cannot be confirmed statically) listed as findings or only owner checks? Default: owner checks, plus a finding at Info.
-- [DEFERRED] Tasks per fix PR: generated after G2.
+- [RESOLVED: owner-approved default] One docs-only audit PR holds the deletion commit, objective, independent review, partials, report and audit tracking. Merge it before the fix PRs.
+- [RESOLVED: owner-approved default] Address confirmed S1/S2 security issues first. S3/S4 findings stay in the security group. All actionable severities are in scope.
+- [RESOLVED: owner-approved default] Put live-only verification under Owner checks with an Info entry when it has source evidence. The owner checks are resolved for shipping. Live execution is deferred.
+- [RESOLVED: owner-approved default] G1 and G2 use the approved defaults. Track the ordered remediation groups in TASKS.md and generate each fix PR's tasks at the start of its group. The 07 docs rebuild follows remediation and the jscpd gate change.
 - Risk: auditors miss runtime-only bugs. Mitigation: owner checks section; they are named, not guessed.
 - Risk: report huge. Mitigation: cap partials to evidence-backed items; A10 groups low-severity repeats into one row listing all locations.
 - Risk: rule changes in PR 1 not yet matched by code (rules 18, 19 mostly). Expected; those are the findings.
