@@ -19,7 +19,7 @@ date: 2026-12-01
 | A06 | Wave 3: A5 eval web and A6 docs and rules | A05 | done | `94250d0e`, `3f76ba6e` |
 | A07 | Waves 4–5: A7 duplicates, A8 app security, A9 infrastructure security | A06 | done | `c31c4dfd`, `508519ad`, `4545e676` |
 | A08 | Wave 6: A10 synthesize ranked findings and resolve G2 | A03–A07 | done | [Report](../../chore-audit-20261201-0350/report.md) |
-| A09 | Verify and merge the audit PR | A08 | in progress | [Independent verification](../../chore-audit-20261201-0350/independent-verification-2026-12-01.md). The pull request records required checks and merge status. |
+| A09 | Verify and merge the audit PR | A08 | in progress | [Independent verification](../../chore-audit-20261201-0350/independent-verification-2026-12-01.md). [Audit PR #105](https://github.com/Onolys/onolys/pull/105) records required checks and merge status. |
 
 ## Remediation after the audit PR
 
