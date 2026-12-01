@@ -125,6 +125,14 @@ def test_model_input_uses_same_limits():
     assert_error(lambda: validate_transcript_input(data), "empty_transcript", "turns", "required")
 
 
+@pytest.mark.parametrize("language", [None, "en", "fr"])
+def test_upload_distinguishes_omitted_and_declared_language(language):
+    data = payload()
+    if language is not None:
+        data["language"] = language
+    assert validate_transcript_input(data).language == language
+
+
 @pytest.mark.parametrize(("data", "field", "issue"), [
     ({}, "turns", "required"),
     ({"turns": "private"}, "turns", "invalid_type"),
@@ -157,7 +165,10 @@ def test_invalid_session_language_tags(tag):
 
 @pytest.mark.parametrize(
     "requested, detected, expected",
-    [("fr-FR", "en", "fr-FR"), ("auto", "ja", "ja"), ("auto", None, "en"), ("", "yue", "yue")],
+    [
+        ("fr-FR", "en", "fr-FR"), ("auto", "ja", "ja"), ("auto", None, "auto"),
+        ("", "yue", "yue"), ("", None, "auto"), ("auto", "", "auto"),
+    ],
 )
 def test_stored_language_keeps_the_request_before_detection(requested, detected, expected):
     from onolys_api.transcription.transcript import session_language

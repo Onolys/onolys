@@ -74,7 +74,7 @@ async def upload(request: Request):
             error(413, "upload_too_large", "Input file exceeds the size limit.")
         if not raw:
             error(422, "upload_invalid", "The input file is empty.")
-        change_goal, language = form.get("change_goal", ""), form.get("language", "en")
+        change_goal, language = form.get("change_goal", ""), form.get("language", "auto")
         if (
             not isinstance(change_goal, str)
             or not isinstance(language, str)
@@ -140,8 +140,9 @@ async def upload(request: Request):
         )
         await asyncio.to_thread(services.repository.create_upload, uid, saved)
         return response(uid, saved)
+    except TranscriptInputError as exc:
+        error(422, "upload_invalid", exc.message)
     except (
-        TranscriptInputError,
         InvalidCodedSpan,
         SessionTooLong,
         ValidationError,

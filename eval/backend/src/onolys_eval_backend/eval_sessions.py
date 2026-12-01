@@ -8,6 +8,7 @@ from typing import Literal
 from onolys_api.data.blobs import BlobNotFoundError
 from onolys_api.data.models import Doc
 from onolys_api.transcription.transcript import (
+    TranscriptInputError,
     inferred_clinician_speaker,
     session_language,
     validate_transcript_input,
@@ -87,8 +88,11 @@ def read_transcript(blobs, session: EvalSession) -> Transcript:
 
 def ensure_session(services, source: SessionSource) -> str:
     reader = services.datasets if source.source == "dataset" else services.audio_bucket
-    transcript = validate_transcript_input(read_json(reader, source.transcript_path))
-    clinician = inferred_clinician_speaker(transcript)
+    try:
+        transcript = validate_transcript_input(read_json(reader, source.transcript_path))
+        clinician = inferred_clinician_speaker(transcript)
+    except TranscriptInputError as error:
+        raise SessionImportError(error.message) from None
     if clinician is None or not any(t.role == "client" for t in transcript.turns):
         raise SessionImportError("Unresolved speakers")
     span = CodedSpan.model_validate(source.coded_span) if source.coded_span else None

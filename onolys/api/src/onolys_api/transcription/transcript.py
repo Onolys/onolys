@@ -86,6 +86,9 @@ def validate_transcript_input(value: object) -> Transcript:
             "turns",
             "required",
         )
+    if "language" not in transcript.model_fields_set:
+        # Preserve an omitted upload language even though the model defaults to English.
+        return transcript.model_copy(update={"language": None})
     return transcript
 
 
@@ -132,16 +135,14 @@ def speaker_samples(
 
 
 def inferred_clinician_speaker(transcript: Transcript) -> str | None:
-    """Resolve fully supplied roles; partial roles still require the speaker gate.
-
-    Transport-independent so the transcript module can move to core. Multiple
-    clinician labels are rejected even when other turns have missing roles.
-    """
+    """Reject incompatible explicit roles and leave partial roles for confirmation."""
     clinicians = {turn.speaker for turn in transcript.turns if turn.role == "clinician"}
     if len(clinicians) > 1:
         raise _invalid(
             "turns", "invalid", "The transcript may identify only one clinician speaker."
         )
+    if any(turn.role == "client" and turn.speaker in clinicians for turn in transcript.turns):
+        raise _invalid("turns", "invalid", "A speaker cannot be both clinician and client.")
     if not clinicians or any(turn.role is None for turn in transcript.turns):
         return None
     return next(iter(clinicians))
@@ -274,10 +275,10 @@ def is_supported_language(tag: str) -> bool:
 
 
 def session_language(session_language: str, transcript_language: str | None) -> str:
-    """A language the user chose stays; only `auto` takes the transcript's, else `en`."""
+    """Prefer the selected language, then the transcript language, then `auto`."""
     if session_language not in ("", "auto"):
         return session_language
-    return transcript_language or "en"
+    return transcript_language or "auto"
 
 
 def store_transcript(

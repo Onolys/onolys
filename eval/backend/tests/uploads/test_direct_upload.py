@@ -46,6 +46,17 @@ def test_unknown_speakers_need_observed_pick(services):
     assert read_json(services.audio_bucket, saved["transcript_path"])["turns"][1]["role"] == "client"
 
 
+def test_conflicting_speaker_roles_reject_transcript_upload_before_writes(services):
+    data = transcript()
+    data["turns"].append({**data["turns"][0], "id": "t3", "role": "client"})
+    response = upload(client(services=services), raw=json.dumps(data).encode())
+    assert response.status_code == 422, response.text
+    error = response.json()["error"]
+    assert error["code"] == "upload_invalid"
+    assert error["message"] == "A speaker cannot be both clinician and client."
+    assert services.audio_bucket.list_keys("") == [] and services.enqueued == []
+
+
 @pytest.mark.parametrize(
     "name,mime,data,extra,status",
     [

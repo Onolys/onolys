@@ -36,20 +36,24 @@ async def test_upload_gate_and_normalized_storage(client, app, queue, kind):
     assert s.speaker_confirmed == (kind in ("json", "tc"))
     assert s.clinician_speaker == ({"json": "Therapist", "tc": "T"}.get(kind))
     assert s.stt is None
+    assert s.language == "auto"
     t = data_docs.get_transcript(app.state.db, "upload-user", sid, "current").transcript
-    assert t.language == "en" and len(t.turns) == 2
+    assert t.language is None and len(t.turns) == 2
     assert not queue.calls
     assert data_docs.get_usage(app.state.db, "upload-user", caps.utc_date()).runs == 0
 
 
 @pytest.mark.parametrize("large_body", [False, True])
-@pytest.mark.parametrize("session_language,transcript_language", [("auto", None), ("de", "fr")])
+@pytest.mark.parametrize(
+    "requested,declared,session_language,run_language",
+    [("auto", None, "auto", "auto"), ("auto", "fr", "fr", "fr"), ("de", "fr", "de", "fr")],
+)
 async def test_upload_persists_hash_and_effective_language(
-    client, app, queue, large_body, session_language, transcript_language
+    client, app, queue, large_body, requested, declared, session_language, run_language
 ):
-    sid = await create(client, language=session_language)
+    sid = await create(client, language=requested)
     doc = document()
-    doc["language"] = transcript_language
+    doc["language"] = declared
     if large_body:
         # Stay within the upload word limit while exceeding inline byte storage.
         doc["turns"] = [
@@ -61,7 +65,8 @@ async def test_upload_persists_hash_and_effective_language(
     raw = data_docs.get_transcript(app.state.db, "upload-user", sid, "current", resolve=False)
     resolved = data_docs.get_transcript(app.state.db, "upload-user", sid, "current")
     assert (raw.pointer is not None) == large_body
-    assert raw.language == (transcript_language or ("en" if session_language == "auto" else session_language))
+    assert data_docs.get_session(app.state.db, "upload-user", sid).language == session_language
+    assert raw.language == run_language
     assert raw.sha256 == transcript_sha256(resolved.transcript)
 
 
@@ -171,6 +176,24 @@ async def test_two_clinicians_rejected(client, queue):
     doc["turns"][1]["role"] = "clinician"
     r = await upload(client, sid, json.dumps(doc))
     assert r.status_code == 422 and r.json()["details"][0]["code"] == "transcript_invalid"
+
+
+@pytest.mark.parametrize("extra_role", ["client", None])
+async def test_conflicting_roles_rejected_even_with_unlabeled_turns(client, app, queue, extra_role):
+    sid = await create(client)
+    doc = document()
+    doc["turns"].append({**doc["turns"][0], "id": "t3", "role": "client"})
+    doc["turns"][1]["role"] = extra_role
+    response = await upload(client, sid, json.dumps(doc))
+    assert response.status_code == 422, response.text
+    detail = response.json()["details"][0]
+    assert (detail["code"], detail["field"], detail["issue"]) == (
+        "transcript_invalid", "turns", "invalid",
+    )
+    assert not data_docs.get_session(app.state.db, "upload-user", sid).transcript_ready
+    with pytest.raises(NotFoundError):
+        data_docs.get_transcript(app.state.db, "upload-user", sid, "current")
+    assert not queue.calls
 
 
 async def test_auth_owner_media_and_state(client, app, queue):
