@@ -60,12 +60,18 @@ def miti_engine() -> Engine:
     return Engine.load(MITI_EVALUATION)
 
 
-def validate_coded_input(transcript: Transcript, span: CodedSpan | None) -> None:
-    """Reject an invalid selection before reserving a run or calling a model."""
+def coded_input_error(transcript: Transcript, span: CodedSpan | None) -> str | None:
+    """Get the public failure code before reserving a run or calling a model."""
     try:
         miti_engine().check_input(transcript, span)
     except (InvalidCodedSpan, SessionTooLong) as exc:
-        raise ApiError.of(422, exc.code, PUBLIC_MESSAGES[exc.code]) from None
+        return exc.code
+    return None
+
+
+def validate_coded_input(transcript: Transcript, span: CodedSpan | None) -> None:
+    if code := coded_input_error(transcript, span):
+        raise ApiError.of(422, code, PUBLIC_MESSAGES[code])
 
 
 def _llm_from_preset(preset: str | None) -> Any:
