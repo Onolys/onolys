@@ -1,0 +1,400 @@
+{
+  "syn-01": {
+    "body": {
+      "combos": [
+        {
+          "combo_key": "eval-no_labels_phac",
+          "effort": "low",
+          "engine": "miti",
+          "engine_version": 1,
+          "failed_units": 0,
+          "label": "claude/synthetic-large/low (engine-v1) · Run 1",
+          "model": "claude",
+          "status": "done",
+          "tier": "synthetic-large"
+        },
+        {
+          "combo_key": "eval-no_labels_phac-1",
+          "effort": "low",
+          "engine": "miti",
+          "engine_version": 1,
+          "failed_units": 0,
+          "label": "openai/synthetic-mid/low (engine-v1) · Run 1",
+          "model": "openai",
+          "status": "done",
+          "tier": "synthetic-mid"
+        },
+        {
+          "combo_key": "eval-no_labels_phac-2",
+          "effort": "low",
+          "engine": "oneshot-single",
+          "engine_version": 1,
+          "failed_units": 0,
+          "label": "claude/synthetic-large/low (engine-v1) · Run 2",
+          "model": "claude",
+          "status": "done",
+          "tier": "synthetic-large"
+        },
+        {
+          "combo_key": "eval-no_labels_phac-3",
+          "effort": "low",
+          "engine": "oneshot-single",
+          "engine_version": 1,
+          "failed_units": 0,
+          "label": "openai/synthetic-mid/low (engine-v1) · Run 2",
+          "model": "openai",
+          "status": "done",
+          "tier": "synthetic-mid"
+        }
+      ],
+      "coverage": {
+        "cancelled_at": null,
+        "eval_status": "done",
+        "runs_done": 8,
+        "runs_total": 8
+      },
+      "dataset_notes": [],
+      "disagreement": {},
+      "excluded": [],
+      "globals": {
+        "combos": {
+          "eval-no_labels_phac": [
+            {
+              "cct": 5,
+              "empathy": 5,
+              "partnership": 3,
+              "sst": 4
+            }
+          ],
+          "eval-no_labels_phac-1": [
+            {
+              "cct": 5,
+              "empathy": 5,
+              "partnership": 3,
+              "sst": 4
+            }
+          ],
+          "eval-no_labels_phac-2": [
+            {
+              "cct": 5,
+              "empathy": 5,
+              "partnership": 3,
+              "sst": 4
+            }
+          ],
+          "eval-no_labels_phac-3": [
+            {
+              "cct": 5,
+              "empathy": 5,
+              "partnership": 3,
+              "sst": 4
+            }
+          ]
+        },
+        "human": {}
+      },
+      "gold": {
+        "coded_span": {
+          "end_turn": 9,
+          "start_turn": 0
+        },
+        "counts": {},
+        "globals": {},
+        "quality_label": null,
+        "utterance_codes": null
+      },
+      "has_human": false,
+      "lanes": {},
+      "missing": "human",
+      "pairing": {
+        "of": 2,
+        "paired": 2
+      },
+      "run_ids": [
+        "eval-no_labels_phac",
+        "eval-no_labels_phac-1",
+        "eval-no_labels_phac-2",
+        "eval-no_labels_phac-3"
+      ],
+      "session_id": "item:syn-01",
+      "session_labels": {
+        "item:syn-01": "syn-01",
+        "item:syn-02": "syn-02"
+      },
+      "turns": [
+        {
+          "end_ms": 9000,
+          "id": "t1",
+          "is_clinician": true,
+          "speaker": "A",
+          "start_ms": 0,
+          "text": "Synthetic clinician turn 1. Synthetic statement t1-1. Synthetic statement t1-2. Synthetic statement t1-3. Synthetic statement t1-4. Synthetic statement t1-5."
+        },
+        {
+          "end_ms": 19000,
+          "id": "t2",
+          "is_clinician": false,
+          "speaker": "B",
+          "start_ms": 10000,
+          "text": "Synthetic client turn 2."
+        },
+        {
+          "end_ms": 29000,
+          "id": "t3",
+          "is_clinician": true,
+          "speaker": "A",
+          "start_ms": 20000,
+          "text": "Synthetic clinician turn 3. Synthetic statement t3-1."
+        },
+        {
+          "end_ms": 39000,
+          "id": "t4",
+          "is_clinician": false,
+          "speaker": "B",
+          "start_ms": 30000,
+          "text": "Synthetic client turn 4."
+        },
+        {
+          "end_ms": 49000,
+          "id": "t5",
+          "is_clinician": true,
+          "speaker": "A",
+          "start_ms": 40000,
+          "text": "Synthetic clinician turn 5. Synthetic statement t5-1."
+        },
+        {
+          "end_ms": 59000,
+          "id": "t6",
+          "is_clinician": false,
+          "speaker": "B",
+          "start_ms": 50000,
+          "text": "Synthetic client turn 6."
+        },
+        {
+          "end_ms": null,
+          "id": "padding-clinician-0",
+          "is_clinician": true,
+          "speaker": "A",
+          "start_ms": null,
+          "text": "Synthetic clinician padding 0."
+        },
+        {
+          "end_ms": null,
+          "id": "padding-client-0",
+          "is_clinician": false,
+          "speaker": "B",
+          "start_ms": null,
+          "text": "Synthetic client padding turn."
+        },
+        {
+          "end_ms": null,
+          "id": "padding-clinician-1",
+          "is_clinician": true,
+          "speaker": "A",
+          "start_ms": null,
+          "text": "Synthetic clinician padding 1."
+        }
+      ]
+    },
+    "status": 200
+  },
+  "syn-02": {
+    "body": {
+      "combos": [
+        {
+          "combo_key": "eval-no_labels_phac",
+          "effort": "low",
+          "engine": "miti",
+          "engine_version": 1,
+          "failed_units": 0,
+          "label": "claude/synthetic-large/low (engine-v1) · Run 1",
+          "model": "claude",
+          "status": "done",
+          "tier": "synthetic-large"
+        },
+        {
+          "combo_key": "eval-no_labels_phac-1",
+          "effort": "low",
+          "engine": "miti",
+          "engine_version": 1,
+          "failed_units": 0,
+          "label": "openai/synthetic-mid/low (engine-v1) · Run 1",
+          "model": "openai",
+          "status": "done",
+          "tier": "synthetic-mid"
+        },
+        {
+          "combo_key": "eval-no_labels_phac-2",
+          "effort": "low",
+          "engine": "oneshot-single",
+          "engine_version": 1,
+          "failed_units": 0,
+          "label": "claude/synthetic-large/low (engine-v1) · Run 2",
+          "model": "claude",
+          "status": "done",
+          "tier": "synthetic-large"
+        },
+        {
+          "combo_key": "eval-no_labels_phac-3",
+          "effort": "low",
+          "engine": "oneshot-single",
+          "engine_version": 1,
+          "failed_units": 0,
+          "label": "openai/synthetic-mid/low (engine-v1) · Run 2",
+          "model": "openai",
+          "status": "done",
+          "tier": "synthetic-mid"
+        }
+      ],
+      "coverage": {
+        "cancelled_at": null,
+        "eval_status": "done",
+        "runs_done": 8,
+        "runs_total": 8
+      },
+      "dataset_notes": [],
+      "disagreement": {},
+      "excluded": [],
+      "globals": {
+        "combos": {
+          "eval-no_labels_phac": [
+            {
+              "cct": 4,
+              "empathy": 4,
+              "partnership": 5,
+              "sst": 3
+            }
+          ],
+          "eval-no_labels_phac-1": [
+            {
+              "cct": 4,
+              "empathy": 4,
+              "partnership": 5,
+              "sst": 3
+            }
+          ],
+          "eval-no_labels_phac-2": [
+            {
+              "cct": 4,
+              "empathy": 4,
+              "partnership": 5,
+              "sst": 3
+            }
+          ],
+          "eval-no_labels_phac-3": [
+            {
+              "cct": 4,
+              "empathy": 4,
+              "partnership": 5,
+              "sst": 3
+            }
+          ]
+        },
+        "human": {}
+      },
+      "gold": {
+        "coded_span": {
+          "end_turn": 9,
+          "start_turn": 0
+        },
+        "counts": {},
+        "globals": {},
+        "quality_label": null,
+        "utterance_codes": null
+      },
+      "has_human": false,
+      "lanes": {},
+      "missing": "human",
+      "pairing": {
+        "of": 2,
+        "paired": 2
+      },
+      "run_ids": [
+        "eval-no_labels_phac",
+        "eval-no_labels_phac-1",
+        "eval-no_labels_phac-2",
+        "eval-no_labels_phac-3"
+      ],
+      "session_id": "item:syn-02",
+      "session_labels": {
+        "item:syn-01": "syn-01",
+        "item:syn-02": "syn-02"
+      },
+      "turns": [
+        {
+          "end_ms": 9000,
+          "id": "t1",
+          "is_clinician": true,
+          "speaker": "A",
+          "start_ms": 0,
+          "text": "Synthetic clinician turn 1. Synthetic statement t1-1. Synthetic statement t1-2. Synthetic statement t1-3. Synthetic statement t1-4. Synthetic statement t1-5."
+        },
+        {
+          "end_ms": 19000,
+          "id": "t2",
+          "is_clinician": false,
+          "speaker": "B",
+          "start_ms": 10000,
+          "text": "Synthetic client turn 2."
+        },
+        {
+          "end_ms": 29000,
+          "id": "t3",
+          "is_clinician": true,
+          "speaker": "A",
+          "start_ms": 20000,
+          "text": "Synthetic clinician turn 3. Synthetic statement t3-1."
+        },
+        {
+          "end_ms": 39000,
+          "id": "t4",
+          "is_clinician": false,
+          "speaker": "B",
+          "start_ms": 30000,
+          "text": "Synthetic client turn 4."
+        },
+        {
+          "end_ms": 49000,
+          "id": "t5",
+          "is_clinician": true,
+          "speaker": "A",
+          "start_ms": 40000,
+          "text": "Synthetic clinician turn 5. Synthetic statement t5-1."
+        },
+        {
+          "end_ms": 59000,
+          "id": "t6",
+          "is_clinician": false,
+          "speaker": "B",
+          "start_ms": 50000,
+          "text": "Synthetic client turn 6."
+        },
+        {
+          "end_ms": null,
+          "id": "padding-clinician-0",
+          "is_clinician": true,
+          "speaker": "A",
+          "start_ms": null,
+          "text": "Synthetic clinician padding 0. Synthetic statement padding-clinician-0-1."
+        },
+        {
+          "end_ms": null,
+          "id": "padding-client-0",
+          "is_clinician": false,
+          "speaker": "B",
+          "start_ms": null,
+          "text": "Synthetic client padding turn."
+        },
+        {
+          "end_ms": null,
+          "id": "padding-clinician-1",
+          "is_clinician": true,
+          "speaker": "A",
+          "start_ms": null,
+          "text": "Synthetic clinician padding 1. Synthetic statement padding-clinician-1-1."
+        }
+      ]
+    },
+    "status": 200
+  }
+}

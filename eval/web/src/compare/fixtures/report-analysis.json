@@ -1,0 +1,805 @@
+{
+ "meta": {
+  "cohorts": {
+   "affirm": {
+    "of": 2,
+    "paired": 2
+   },
+   "cct": {
+    "of": 2,
+    "paired": 2
+   },
+   "confront": {
+    "of": 2,
+    "paired": 2
+   },
+   "cr": {
+    "of": 2,
+    "paired": 2
+   },
+   "empathy": {
+    "of": 2,
+    "paired": 2
+   },
+   "emphasize_autonomy": {
+    "of": 2,
+    "paired": 2
+   },
+   "gi": {
+    "of": 2,
+    "paired": 2
+   },
+   "partnership": {
+    "of": 2,
+    "paired": 2
+   },
+   "pct_cr": {
+    "of": 2,
+    "paired": 2
+   },
+   "persuade": {
+    "of": 2,
+    "paired": 2
+   },
+   "persuade_permission": {
+    "of": 2,
+    "paired": 2
+   },
+   "question": {
+    "of": 2,
+    "paired": 2
+   },
+   "reflection_question_ratio": {
+    "of": 2,
+    "paired": 2
+   },
+   "relational": {
+    "of": 2,
+    "paired": 2
+   },
+   "seek_collab": {
+    "of": 2,
+    "paired": 2
+   },
+   "sr": {
+    "of": 2,
+    "paired": 2
+   },
+   "sst": {
+    "of": 2,
+    "paired": 2
+   },
+   "technical": {
+    "of": 2,
+    "paired": 2
+   },
+   "total_mia": {
+    "of": 2,
+    "paired": 2
+   },
+   "total_mina": {
+    "of": 2,
+    "paired": 2
+   }
+  },
+  "combos": [
+   {
+    "combo_key": "eval-lines",
+    "effort": "low",
+    "engine": "miti",
+    "engine_version": 1,
+    "failed_units": 0,
+    "label": "claude/synthetic-large/low",
+    "model": "claude",
+    "status": "done",
+    "tier": "synthetic-large"
+   },
+   {
+    "combo_key": "eval-lines-1",
+    "effort": "low",
+    "engine": "miti",
+    "engine_version": 1,
+    "failed_units": 0,
+    "label": "openai/synthetic-mid/low",
+    "model": "openai",
+    "status": "done",
+    "tier": "synthetic-mid"
+   }
+  ],
+  "coverage": {
+   "cancelled_at": null,
+   "eval_status": "done",
+   "runs_done": 12,
+   "runs_total": 12
+  },
+  "excluded": [],
+  "has_human": true,
+  "header": {
+   "coverage": {
+    "cancelled_at": null,
+    "eval_status": "done",
+    "runs_done": 12,
+    "runs_total": 12
+   },
+   "dataset_id": "casaa-miti421-video2013",
+   "label_coverage": {
+    "counts": [
+     "gi",
+     "persuade",
+     "persuade_permission",
+     "question",
+     "sr",
+     "cr",
+     "affirm",
+     "seek_collab",
+     "emphasize_autonomy",
+     "confront"
+    ],
+    "globals": [
+     "cct",
+     "sst",
+     "partnership",
+     "empathy"
+    ],
+    "line_labels": true
+   },
+   "line_sessions": [
+    {
+     "matched_lines": 5,
+     "session_id": "item:syn-01"
+    },
+    {
+     "matched_lines": 4,
+     "session_id": "item:syn-02"
+    }
+   ],
+   "name": "Synthetic lines",
+   "pairing": {
+    "of": 2,
+    "paired": 2
+   },
+   "progress": {
+    "done_units": 12,
+    "total_units": 12
+   },
+   "repeats": 3,
+   "sessions": 2
+  },
+  "pairing": {
+   "of": 2,
+   "paired": 2
+  },
+  "run_ids": [
+   "eval-lines",
+   "eval-lines-1"
+  ],
+  "session_labels": {
+   "item:syn-01": "syn-01",
+   "item:syn-02": "syn-02"
+  }
+ },
+ "sections": [
+  {
+   "caption": "",
+   "chart": {
+    "use": "text.clauses",
+    "with": {}
+   },
+   "cohort": null,
+   "collapsed": false,
+   "id": "analysis-verdict",
+   "notes": [],
+   "rows": [
+    {
+     "best": true,
+     "combo": "eval-lines-1",
+     "extra": {
+      "claims": [
+       {
+        "combo": "eval-lines-1",
+        "metric": "count_error",
+        "n": 2,
+        "value": 0.0
+       }
+      ],
+      "text": "Lowest Count error: openai/synthetic-mid/low (0.0; 2 sessions)."
+     },
+     "item": null,
+     "metric": "verdict",
+     "n": 2,
+     "na": null,
+     "of": 0,
+     "repeats": 0,
+     "session": null,
+     "value": 0.0
+    }
+   ],
+   "title": "Verdict"
+  },
+  {
+   "caption": "",
+   "chart": {
+    "use": "scatter.xy",
+    "with": {}
+   },
+   "cohort": null,
+   "collapsed": false,
+   "id": "frontier",
+   "notes": [],
+   "rows": [
+    {
+     "best": false,
+     "combo": "eval-lines",
+     "extra": {
+      "bias": -0.8333333333333333,
+      "codes_labeled": 10,
+      "codes_total": 10,
+      "mean": null,
+      "within_tolerance": null
+     },
+     "item": null,
+     "metric": "count_error",
+     "n": 2,
+     "na": null,
+     "of": 2,
+     "repeats": 3,
+     "session": null,
+     "value": 1.4999999999999998
+    },
+    {
+     "best": true,
+     "combo": "eval-lines-1",
+     "extra": {
+      "bias": 0.0,
+      "codes_labeled": 10,
+      "codes_total": 10,
+      "mean": null,
+      "within_tolerance": null
+     },
+     "item": null,
+     "metric": "count_error",
+     "n": 2,
+     "na": null,
+     "of": 2,
+     "repeats": 3,
+     "session": null,
+     "value": 0.0
+    },
+    {
+     "best": true,
+     "combo": "eval-lines-1",
+     "extra": {
+      "cost_n": 6,
+      "count_error": 0.0,
+      "status": "points"
+     },
+     "item": null,
+     "metric": "frontier",
+     "n": 2,
+     "na": null,
+     "of": 0,
+     "repeats": 0,
+     "session": null,
+     "value": 0.01615
+    },
+    {
+     "best": false,
+     "combo": "eval-lines",
+     "extra": {
+      "cost_n": 6,
+      "count_error": 1.4999999999999998,
+      "status": "dominated"
+     },
+     "item": null,
+     "metric": "frontier",
+     "n": 2,
+     "na": null,
+     "of": 0,
+     "repeats": 0,
+     "session": null,
+     "value": 0.05295
+    }
+   ],
+   "title": "Cost against count error"
+  },
+  {
+   "caption": "",
+   "chart": {
+    "use": "table.ranked",
+    "with": {}
+   },
+   "cohort": null,
+   "collapsed": false,
+   "id": "reliability",
+   "notes": [],
+   "rows": [
+    {
+     "best": true,
+     "combo": "eval-lines",
+     "extra": {
+      "observed": {
+       "max": 4.0,
+       "min": 4.0,
+       "n": 6
+      }
+     },
+     "item": "technical",
+     "metric": "level_agreement",
+     "n": 2,
+     "na": null,
+     "of": 0,
+     "repeats": 0,
+     "session": null,
+     "value": 1.0
+    },
+    {
+     "best": true,
+     "combo": "eval-lines",
+     "extra": {
+      "observed": {
+       "max": 4.0,
+       "min": 4.0,
+       "n": 6
+      }
+     },
+     "item": "relational",
+     "metric": "level_agreement",
+     "n": 2,
+     "na": null,
+     "of": 0,
+     "repeats": 0,
+     "session": null,
+     "value": 1.0
+    },
+    {
+     "best": true,
+     "combo": "eval-lines",
+     "extra": {
+      "observed": {
+       "max": 1.0,
+       "min": 0.5,
+       "n": 6
+      }
+     },
+     "item": "pct_cr",
+     "metric": "level_agreement",
+     "n": 2,
+     "na": null,
+     "of": 0,
+     "repeats": 0,
+     "session": null,
+     "value": 1.0
+    },
+    {
+     "best": true,
+     "combo": "eval-lines",
+     "extra": {
+      "observed": {
+       "max": 2.0,
+       "min": 1.0,
+       "n": 6
+      }
+     },
+     "item": "reflection_question_ratio",
+     "metric": "level_agreement",
+     "n": 2,
+     "na": null,
+     "of": 0,
+     "repeats": 0,
+     "session": null,
+     "value": 1.0
+    },
+    {
+     "best": true,
+     "combo": "eval-lines-1",
+     "extra": {
+      "observed": {
+       "max": 4.0,
+       "min": 4.0,
+       "n": 6
+      }
+     },
+     "item": "technical",
+     "metric": "level_agreement",
+     "n": 2,
+     "na": null,
+     "of": 0,
+     "repeats": 0,
+     "session": null,
+     "value": 1.0
+    },
+    {
+     "best": true,
+     "combo": "eval-lines-1",
+     "extra": {
+      "observed": {
+       "max": 4.0,
+       "min": 4.0,
+       "n": 6
+      }
+     },
+     "item": "relational",
+     "metric": "level_agreement",
+     "n": 2,
+     "na": null,
+     "of": 0,
+     "repeats": 0,
+     "session": null,
+     "value": 1.0
+    },
+    {
+     "best": true,
+     "combo": "eval-lines-1",
+     "extra": {
+      "observed": {
+       "max": 0.5,
+       "min": 0.5,
+       "n": 6
+      }
+     },
+     "item": "pct_cr",
+     "metric": "level_agreement",
+     "n": 2,
+     "na": null,
+     "of": 0,
+     "repeats": 0,
+     "session": null,
+     "value": 1.0
+    },
+    {
+     "best": true,
+     "combo": "eval-lines-1",
+     "extra": {
+      "observed": {
+       "max": 2.0,
+       "min": 1.0,
+       "n": 6
+      }
+     },
+     "item": "reflection_question_ratio",
+     "metric": "level_agreement",
+     "n": 2,
+     "na": null,
+     "of": 0,
+     "repeats": 0,
+     "session": null,
+     "value": 1.0
+    },
+    {
+     "best": true,
+     "combo": "eval-lines",
+     "extra": {
+      "agree": 8
+     },
+     "item": "globals",
+     "metric": "repeat_agreement",
+     "n": 8,
+     "na": null,
+     "of": 0,
+     "repeats": 0,
+     "session": null,
+     "value": 1.0
+    },
+    {
+     "best": false,
+     "combo": "eval-lines",
+     "extra": {
+      "agree": 5
+     },
+     "item": "lines",
+     "metric": "repeat_agreement",
+     "n": 9,
+     "na": null,
+     "of": 0,
+     "repeats": 0,
+     "session": null,
+     "value": 0.5555555555555556
+    },
+    {
+     "best": true,
+     "combo": "eval-lines-1",
+     "extra": {
+      "agree": 8
+     },
+     "item": "globals",
+     "metric": "repeat_agreement",
+     "n": 8,
+     "na": null,
+     "of": 0,
+     "repeats": 0,
+     "session": null,
+     "value": 1.0
+    },
+    {
+     "best": true,
+     "combo": "eval-lines-1",
+     "extra": {
+      "agree": 9
+     },
+     "item": "lines",
+     "metric": "repeat_agreement",
+     "n": 9,
+     "na": null,
+     "of": 0,
+     "repeats": 0,
+     "session": null,
+     "value": 1.0
+    },
+    {
+     "best": true,
+     "combo": "eval-lines",
+     "extra": {
+      "cell": []
+     },
+     "item": null,
+     "metric": "ops_failures",
+     "n": 1,
+     "na": null,
+     "of": 0,
+     "repeats": 0,
+     "session": null,
+     "value": 0
+    },
+    {
+     "best": true,
+     "combo": "eval-lines-1",
+     "extra": {
+      "cell": []
+     },
+     "item": null,
+     "metric": "ops_failures",
+     "n": 1,
+     "na": null,
+     "of": 0,
+     "repeats": 0,
+     "session": null,
+     "value": 0
+    },
+    {
+     "best": true,
+     "combo": "eval-lines",
+     "extra": {
+      "cell": {
+       "mean_seconds": 75.0,
+       "n": 6,
+       "retried_runs": 0
+      }
+     },
+     "item": null,
+     "metric": "ops_time",
+     "n": 6,
+     "na": null,
+     "of": 0,
+     "repeats": 0,
+     "session": null,
+     "value": 75.0
+    },
+    {
+     "best": true,
+     "combo": "eval-lines-1",
+     "extra": {
+      "cell": {
+       "mean_seconds": 75.0,
+       "n": 6,
+       "retried_runs": 0
+      }
+     },
+     "item": null,
+     "metric": "ops_time",
+     "n": 6,
+     "na": null,
+     "of": 0,
+     "repeats": 0,
+     "session": null,
+     "value": 75.0
+    }
+   ],
+   "title": "Reliability"
+  },
+  {
+   "caption": "",
+   "chart": {
+    "use": "heatmap.grid",
+    "with": {
+     "cols": "combo",
+     "rows": "session"
+    }
+   },
+   "cohort": null,
+   "collapsed": true,
+   "id": "grid",
+   "notes": [],
+   "rows": [
+    {
+     "best": false,
+     "combo": "eval-lines",
+     "extra": {
+      "codes_labeled": 10,
+      "observed": {
+       "max": 3,
+       "min": 1,
+       "n": 3
+      }
+     },
+     "item": null,
+     "metric": "interview_miss",
+     "n": 1,
+     "na": null,
+     "of": 0,
+     "repeats": 3,
+     "session": "item:syn-01",
+     "value": 2.3333333333333335
+    },
+    {
+     "best": true,
+     "combo": "eval-lines-1",
+     "extra": {
+      "codes_labeled": 10,
+      "observed": {
+       "max": 0,
+       "min": 0,
+       "n": 3
+      }
+     },
+     "item": null,
+     "metric": "interview_miss",
+     "n": 1,
+     "na": null,
+     "of": 0,
+     "repeats": 3,
+     "session": "item:syn-01",
+     "value": 0.0
+    },
+    {
+     "best": false,
+     "combo": "eval-lines",
+     "extra": {
+      "codes_labeled": 10,
+      "observed": {
+       "max": 1,
+       "min": 0,
+       "n": 3
+      }
+     },
+     "item": null,
+     "metric": "interview_miss",
+     "n": 1,
+     "na": null,
+     "of": 0,
+     "repeats": 3,
+     "session": "item:syn-02",
+     "value": 0.6666666666666666
+    },
+    {
+     "best": true,
+     "combo": "eval-lines-1",
+     "extra": {
+      "codes_labeled": 10,
+      "observed": {
+       "max": 0,
+       "min": 0,
+       "n": 3
+      }
+     },
+     "item": null,
+     "metric": "interview_miss",
+     "n": 1,
+     "na": null,
+     "of": 0,
+     "repeats": 3,
+     "session": "item:syn-02",
+     "value": 0.0
+    }
+   ],
+   "title": "Count error by interview"
+  },
+  {
+   "caption": "",
+   "chart": {
+    "use": "scatter.xy",
+    "with": {}
+   },
+   "cohort": null,
+   "collapsed": true,
+   "id": "error-vs-length",
+   "notes": [],
+   "rows": [
+    {
+     "best": false,
+     "combo": "eval-lines",
+     "extra": {
+      "turns": 11,
+      "words": 53
+     },
+     "item": null,
+     "metric": "error_vs_length",
+     "n": 1,
+     "na": null,
+     "of": 0,
+     "repeats": 3,
+     "session": "item:syn-01",
+     "value": 2.3333333333333335
+    },
+    {
+     "best": true,
+     "combo": "eval-lines-1",
+     "extra": {
+      "turns": 11,
+      "words": 53
+     },
+     "item": null,
+     "metric": "error_vs_length",
+     "n": 1,
+     "na": null,
+     "of": 0,
+     "repeats": 3,
+     "session": "item:syn-01",
+     "value": 0.0
+    },
+    {
+     "best": false,
+     "combo": "eval-lines",
+     "extra": {
+      "turns": 9,
+      "words": 39
+     },
+     "item": null,
+     "metric": "error_vs_length",
+     "n": 1,
+     "na": null,
+     "of": 0,
+     "repeats": 3,
+     "session": "item:syn-02",
+     "value": 0.6666666666666666
+    },
+    {
+     "best": true,
+     "combo": "eval-lines-1",
+     "extra": {
+      "turns": 9,
+      "words": 39
+     },
+     "item": null,
+     "metric": "error_vs_length",
+     "n": 1,
+     "na": null,
+     "of": 0,
+     "repeats": 3,
+     "session": "item:syn-02",
+     "value": 0.0
+    }
+   ],
+   "title": "Error against session length"
+  },
+  {
+   "caption": "",
+   "chart": {
+    "use": "stat.tiles",
+    "with": {}
+   },
+   "cohort": null,
+   "collapsed": true,
+   "id": "baseline",
+   "notes": [],
+   "rows": [
+    {
+     "best": false,
+     "combo": "",
+     "extra": {},
+     "item": null,
+     "metric": "baseline",
+     "n": 0,
+     "na": {
+      "reason": "needs a second human coder, not in this dataset"
+     },
+     "of": 0,
+     "repeats": 0,
+     "session": null,
+     "value": null
+    }
+   ],
+   "title": "Human baseline"
+  }
+ ],
+ "title": "More analysis"
+}
