@@ -133,6 +133,12 @@ async function api(page, path, { method = "GET", data } = {}) {
   return page.request.fetch(`${API}${path}`, { method, data, headers: { authorization } });
 }
 
+async function requireOkResponse(response, route) {
+  if (response.ok()) return;
+  const body = await response.text();
+  throw new Error(`${route} returned ${response.status()}: ${body.slice(0, 300)}`);
+}
+
 async function uploadSession(page, { title = "Visit 3", dbl = false } = {}) {
   await openUpload(page);
   await page.getByLabel(/Title/i).fill(title);
@@ -140,14 +146,13 @@ async function uploadSession(page, { title = "Visit 3", dbl = false } = {}) {
   await page.locator("input[type=file]").setInputFiles(FIX("ten-min.mp3"));
   const start = page.getByRole("button", { name: "Start", exact: true });
   await expect(start).toBeEnabled();
-  // Navigation follows POST /sessions then POST /sessions/{id}/audio (NewSessionPage onSuccess); register before the click.
-  const createdP = page.waitForResponse((r) => r.request().method() === "POST" && r.url() === `${API}/sessions`, { timeout: 30_000 });
-  const audioP = page.waitForResponse((r) => r.request().method() === "POST" && /\/v1\/sessions\/[^/]+\/audio$/.test(r.url()), { timeout: 30_000 });
-  if (dbl) await start.dblclick();
-  else await start.click();
-  const [created, audio] = await Promise.all([createdP, audioP]);
-  expect(created.ok(), "POST /v1/sessions").toBe(true);
-  expect(audio.ok(), "POST /v1/sessions/{id}/audio").toBe(true);
+  // Register both waits before clicking. Check each response as it arrives so a failed create is
+  // reported immediately even when no audio request follows.
+  const created = page.waitForResponse((r) => r.request().method() === "POST" && r.url() === `${API}/sessions`, { timeout: 30_000 })
+    .then((response) => requireOkResponse(response, "POST /v1/sessions"));
+  const audio = page.waitForResponse((r) => r.request().method() === "POST" && /\/v1\/sessions\/[^/]+\/audio$/.test(r.url()), { timeout: 30_000 })
+    .then((response) => requireOkResponse(response, "POST /v1/sessions/{id}/audio"));
+  await Promise.all([created, audio, dbl ? start.dblclick() : start.click()]);
   await expect(page).toHaveURL(/\/sessions\/(?!new$)[^/]+$/, { timeout: 30_000 });
   return new URL(page.url()).pathname.split("/")[2];
 }

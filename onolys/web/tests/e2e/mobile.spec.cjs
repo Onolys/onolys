@@ -30,7 +30,7 @@ test.describe("mobile (iPhone 13 viewport)", () => {
     expect(box.height).toBeLessThan(130);
   });
 
-  test("verify-email, dashboard, new session, session, report, settings, interview: no horizontal scroll", async ({ page }) => {
+  test("verify-email, dashboard, new session, session, report, settings, interview: no horizontal scroll @smoke", async ({ page }) => {
     observeApi(page);
     const verification = page.waitForResponse((response) =>
       response.request().method() === "POST" && response.url().endsWith("/v1/auth/email/verification"));
