@@ -75,4 +75,6 @@ def resolve_cost(usage: Any, model: str, prices: PriceBook | None = None) -> flo
     try:
         return (prices or price_book()).estimate(usage, model).cost_usd
     except Exception:  # missing or broken price data must never block a run
-        return None
+        reported = (usage.get("cost_usd") if isinstance(usage, Mapping)
+                    else getattr(usage, "cost_usd", None))
+        return None if reported is None else float(reported)
