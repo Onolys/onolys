@@ -1,5 +1,6 @@
 """App factory. One codebase, SERVICE_MODE=api|worker|combined|voice."""
 
+import importlib.util
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -10,7 +11,7 @@ from onolys_engine import ConfigError
 from pydantic import BaseModel
 
 from onolys_api import logs
-from onolys_api.api_docs import DESCRIPTION, add_error_responses, make_docs_router
+from onolys_api.api_docs import DESCRIPTION, add_error_responses
 from onolys_api.audio import routes as audio_routes
 from onolys_api.audio.ffmpeg import AudioTools, FfmpegTools
 from onolys_api.audio.validate import make_validate_handler
@@ -229,7 +230,10 @@ def create_app(
         app.include_router(voice_relay.router, dependencies=by_id)
     if mode.relay:  # the dedicated relay serves only its socket and a health check
         return app
-    if settings.env in LOCAL_ENVS:
+    # The docs module is dev-only and absent from the wheel and image (pyproject.toml excludes it).
+    if settings.env in LOCAL_ENVS and importlib.util.find_spec("onolys_api.dev_docs"):
+        from onolys_api.dev_docs import make_docs_router
+
         app.include_router(make_docs_router())
 
     def openapi_with_errors() -> dict:

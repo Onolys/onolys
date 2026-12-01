@@ -20,7 +20,7 @@ COPY onolys/api/pyproject.toml onolys/api/pyproject.toml
 COPY eval/core/pyproject.toml eval/core/pyproject.toml
 COPY eval/backend/pyproject.toml eval/backend/pyproject.toml
 RUN uv sync --frozen --no-dev --package onolys-api --no-install-workspace
-# Source: engine (protocol, evaluations, schemas and fixtures in its wheel), and api (vendored Redoc in static/).
+# Source: engine (protocol, evaluations, schemas and fixtures in its wheel), and api (its wheel omits the dev-only docs).
 COPY onolys/engine onolys/engine
 COPY onolys/api/src onolys/api/src
 RUN uv sync --frozen --no-dev --no-editable --package onolys-api
