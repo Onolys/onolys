@@ -4,7 +4,7 @@ import sys
 import pytest
 
 
-@pytest.mark.parametrize("command", [[], ["fetch"], ["convert"], ["upload"], ["run"]])
+@pytest.mark.parametrize("command", [[], ["fetch"], ["convert"], ["upload"]])
 def test_module_help(command):
     result = subprocess.run(
         [sys.executable, "-m", "onolys_eval", *command, "--help"],
@@ -13,8 +13,7 @@ def test_module_help(command):
     assert result.returncode == 0, result.stderr
     assert "usage:" in result.stdout
     if not command:
-        for name in ("fetch", "convert", "upload", "run"):
-            assert name in result.stdout
+        assert "{fetch,convert,upload}" in result.stdout
 
 
 def test_console_entry_point_help():

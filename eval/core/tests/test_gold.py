@@ -132,10 +132,15 @@ def test_partial_summaries_validated_only_from_present_inputs():
         Gold.model_validate(invented)
 
 
-def test_full_gold_summaries_still_enforced_and_unchanged_dump():
+def test_full_gold_serializes_the_same_metadata_fields_as_partial_gold():
     data = gold_data()
     gold = Gold.model_validate(data)
-    assert gold.model_dump(mode="json", by_alias=True)["summaries"] == data["summaries"]
+    assert gold.model_dump(mode="json", by_alias=True) == {
+        **data,
+        "quality_label": None,
+        "label_source": None,
+        "label_scheme": None,
+    }
     data["summaries"]["total_mia"] = 99
     with pytest.raises(ValidationError, match="summaries"):
         Gold.model_validate(data)
