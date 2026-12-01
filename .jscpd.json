@@ -3,6 +3,7 @@
   "format": ["python", "typescript", "tsx", "javascript", "bash", "yaml"],
   "minLines": 10,
   "minTokens": 80,
+  "threshold": 0,
   "reporters": ["console", "json"],
   "output": "jscpd-report",
   "gitignore": true,
