@@ -1,8 +1,9 @@
-"""Upload validation: audio types and signatures, transcript and gold checks, bounded multipart."""
+"""Upload validation: transcript and gold checks, bounded multipart."""
 
 from onolys_api.request_body import BodyTooLarge, bounded_stream
 from onolys_api.transcription.transcript import (
     inferred_clinician_speaker,
+    speaker_samples,
 )
 from onolys_engine import CodedSpan, Engine
 from onolys_eval.constants import DEFAULT_EVALUATION
@@ -13,26 +14,16 @@ from onolys_eval_backend.constants import (
 )
 from onolys_eval_backend.uploads.common import error
 
-AUDIO_TYPES = {
-    ".mp3": {"audio/mpeg", "audio/mp3", "audio/x-mp3", "audio/mpeg3"},
-    ".wav": {"audio/wav", "audio/x-wav", "audio/wave", "audio/vnd.wave"},
-    ".m4a": {"audio/mp4", "audio/x-m4a", "audio/m4a"},
-    ".webm": {"audio/webm"},
-    ".ogg": {"audio/ogg", "application/ogg"},
-}
-
 
 def transcript_metadata(transcript):
     clinician = inferred_clinician_speaker(transcript)
-    speakers = {}
-    for turn in transcript.turns:
-        samples = speakers.setdefault(turn.speaker, [])
-        if len(samples) < 3:
-            samples.append(turn.text)
     return {
         "status": "ready" if clinician else "awaiting_speakers",
         "clinician_speaker": clinician,
-        "speakers": [{"speaker": label, "samples": samples} for label, samples in speakers.items()],
+        "speakers": [
+            {"speaker": s["speaker"], "samples": s["samples"]}
+            for s in speaker_samples(transcript, skip_unknown=False, max_chars=None)
+        ],
     }
 
 
@@ -49,16 +40,6 @@ def validate_gold(gold, transcript):
     ids = {turn.id for turn in transcript.turns}
     if any(row.turn_id not in ids for row in gold.utterance_codes or []):
         error(422, "gold_invalid", "Gold refers to an unknown transcript turn.")
-
-
-def audio_matches(ext, head):
-    return {
-        ".wav": head[:4] == b"RIFF" and head[8:12] == b"WAVE",
-        ".mp3": head[:3] == b"ID3" or (len(head) >= 2 and head[0] == 255 and head[1] & 224 == 224),
-        ".m4a": head[4:8] == b"ftyp",
-        ".webm": head[:4] == b"\x1aE\xdf\xa3",
-        ".ogg": head[:4] == b"OggS",
-    }.get(ext, False)
 
 
 async def bounded_form(request):

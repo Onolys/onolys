@@ -23,7 +23,7 @@ from onolys_api.sessions import lifecycle as sessions_lifecycle
 from onolys_api.sessions.lifecycle import owned_open
 from onolys_api.sessions.state import invalid_state, transition_plan
 from onolys_api.tasks.queue import TaskQueue
-from onolys_api.transcription.transcript import store_transcript
+from onolys_api.transcription.transcript import speaker_samples, store_transcript
 
 
 def transcript_upload_session(db: Db, uid: str, sid: str) -> SessionDoc:
@@ -63,15 +63,9 @@ def _transcript(db: Db, uid: str, sid: str) -> Transcript:
 
 
 def _speakers(transcript: Transcript) -> list[dict]:
-    out: dict[str, dict] = {}
-    for turn in transcript.turns:
-        if turn.speaker == "unknown":
-            continue
-        info = out.setdefault(turn.speaker, dict(speaker=turn.speaker, turn_count=0, samples=[]))
-        info["turn_count"] += 1
-        if len(info["samples"]) < SAMPLES_PER_SPEAKER:
-            info["samples"].append(turn.text[:SAMPLE_MAX_CHARS])
-    return list(out.values())
+    return speaker_samples(
+        transcript, skip_unknown=True, max_chars=SAMPLE_MAX_CHARS, per_speaker=SAMPLES_PER_SPEAKER
+    )
 
 
 def get_speakers(db: Db, uid: str, sid: str) -> tuple[list[dict], str | None]:

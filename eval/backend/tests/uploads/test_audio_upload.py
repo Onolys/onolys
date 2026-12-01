@@ -8,10 +8,10 @@ import httpx
 import pytest
 from helpers.app import AUTH, ENV, client
 from helpers.uploads import start_direct, transcript, upload_recording
+from onolys_api.constants import MAX_UPLOAD_BYTES
 from onolys_engine import MAX_CHANGE_GOAL_CHARS
 
 from onolys_eval_backend.config import EvalConfig
-from onolys_eval_backend.constants import MAX_AUDIO_BYTES
 from onolys_eval_backend.storage import read_json
 
 
@@ -54,7 +54,7 @@ def test_direct_audio_upload_signed_url_then_complete_enqueues_transcription(ser
     assert set(body["upload"]) == {"url", "method", "headers"}
     assert body["upload"]["headers"] == {
         "Content-Type": "audio/wav",
-        "x-goog-content-length-range": f"1,{MAX_AUDIO_BYTES}",
+        "x-goog-content-length-range": f"1,{MAX_UPLOAD_BYTES}",
         "x-goog-if-generation-match": "0",
     }
     assert services.repository.get_upload(uid)["owner_uid"] == "alice"

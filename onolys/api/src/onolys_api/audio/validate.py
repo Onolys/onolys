@@ -29,8 +29,8 @@ from onolys_api.audio.rules import (
     MIN_DURATION_S,
     SHORT_RECORDING_S,
     UNKNOWN_DURATION_MARGIN_S,
-    sniff,
 )
+from onolys_api.audio_formats import sniff
 from onolys_api.config import Settings
 from onolys_api.constants import (
     AUDIO_CHECK_EVENT,
