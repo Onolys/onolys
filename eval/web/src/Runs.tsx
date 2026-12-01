@@ -193,7 +193,7 @@ export function History({ api, onOpen = openRun, onNavigate = navigateEval }: { 
       if (controller.signal.aborted) return;
       if (value.next_cursor && value.next_cursor === cursor) throw new Error('History returned the same page cursor. Please retry.');
       setRuns(previous => cursor ? [...(previous ?? []), ...value.runs.filter(run => !previous?.some(old => old.run_id === run.run_id))] : value.runs);
-      setNextCursor(value.next_cursor ?? null); setLoading(false);
+      setNextCursor(value.next_cursor ?? null); setLoading(false); setError('');
     }).catch(e => { if (!controller.signal.aborted) { setError(errorMessage(e)); setLoading(false); } });
     return () => controller.abort();
   }, [api, attempt, cursor, endpoint]);

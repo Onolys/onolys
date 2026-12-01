@@ -487,10 +487,25 @@ describe('endpoint selector', () => {
     expect((await screen.findByLabelText('Endpoint') as HTMLSelectElement).value).toBe('other');
     expect(api.options).toHaveBeenCalledWith('dataset', undefined, 'other');
   });
+
+  it('ignores an unknown ?endpoint= and never requests it', async () => {
+    window.history.replaceState({}, '', '/?endpoint=bogus');
+    const { api } = await mount();
+    expect(api.options).toHaveBeenCalledWith('dataset', undefined, 'miti');
+    expect(api.options.mock.calls.some(call => call[2] === 'bogus')).toBe(false);
+    expect(api.datasets.mock.calls.some(call => call[0] === 'bogus')).toBe(false);
+  });
 });
 
 describe('NewRun dataset errors banner', () => {
   const good = { dataset_id: 'sample', title: 'Sample dataset', source_media: ['video', 'transcript'], transcript_origin: 'human', labels_summary: 'MITI counts', miti_version: '4.2.1' };
+  it('does not crash when the datasets response has no errors field', async () => {
+    const api = makeApi();
+    api.datasets.mockResolvedValue({ datasets: [good] });
+    render(<NewRun api={api} onLaunchCreated={vi.fn()} />);
+    expect(await screen.findByRole('option', { name: /Sample dataset/ })).toBeTruthy();
+    expect(screen.queryByText(/failed to load/i)).toBeNull();
+  });
   it('shows no banner when errors is empty', async () => {
     await mount();
     expect(screen.queryByText(/failed to load/i)).toBeNull();

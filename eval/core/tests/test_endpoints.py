@@ -1,12 +1,13 @@
 """ENDPOINTS: the single endpoint list, tied to engine evaluation folders and manifests."""
 from collections import Counter
+from typing import get_args
 
 import pytest
 import yaml
 from helpers.contract_data import ROOT
 from onolys_engine import Engine
 
-from onolys_eval.constants import ENDPOINTS, EVALUATION_IDS
+from onolys_eval.constants import ENDPOINTS, EVALUATION_IDS, Endpoint
 from onolys_eval.manifest import load_manifest
 
 MANIFESTS = sorted((ROOT / "datasets").glob("*/manifest.yaml"))
@@ -14,6 +15,10 @@ MANIFESTS = sorted((ROOT / "datasets").glob("*/manifest.yaml"))
 
 def test_endpoints_is_miti_only():
     assert set(ENDPOINTS) == {"miti"}
+
+
+def test_endpoint_literal_matches_endpoints_keys():
+    assert set(get_args(Endpoint)) == set(ENDPOINTS)
 
 
 def test_every_evaluation_is_in_exactly_one_endpoint():

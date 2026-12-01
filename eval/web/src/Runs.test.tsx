@@ -438,3 +438,24 @@ it('history endpoint selector scopes the run list and keeps state in the URL', a
   expect(new URLSearchParams(window.location.search).get('endpoint')).toBe('other');
   window.history.replaceState({}, '', '/');
 });
+
+it('history ignores an unknown ?endpoint= and requests miti', async () => {
+  window.history.replaceState({}, '', '/?endpoint=bogus');
+  try {
+    const runs = vi.fn().mockResolvedValue({ runs: [summary()] });
+    const options = vi.fn().mockResolvedValue({ endpoints: ['miti'], engines: [], models: [], defaults: {} });
+    render(<History api={{ ...createEvalApi('', vi.fn()), runs, options }} onOpen={vi.fn()} />);
+    await screen.findByRole('link', { name: 'saved' });
+    expect(runs.mock.calls.every(call => call[2] === 'miti')).toBe(true);
+  } finally { window.history.replaceState({}, '', '/'); }
+});
+it('history clears a stale error once a valid request succeeds', async () => {
+  window.history.replaceState({}, '', '/?endpoint=other');
+  try {
+    const runs = vi.fn().mockRejectedValueOnce(new Error('boom-first')).mockResolvedValue({ runs: [summary()] });
+    const options = vi.fn().mockResolvedValue({ endpoints: ['miti', 'other'], engines: [], models: [], defaults: {} });
+    render(<History api={{ ...createEvalApi('', vi.fn()), runs, options }} onOpen={vi.fn()} />);
+    await screen.findByRole('link', { name: 'saved' });
+    expect(screen.queryByText(/boom-first/)).toBeNull();
+  } finally { window.history.replaceState({}, '', '/'); }
+});
