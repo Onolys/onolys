@@ -209,6 +209,21 @@ uv run onolys/infra/scripts/seed-secrets.py --env staging     # also: --env prod
 
 It creates `uid-hmac-key-{env}` (random, only if missing) and writes the key for each `--map ENVVAR=base-id` (default `GEMINI_API_KEY=gemini-api-key` and `ANTHROPIC_API_KEY=anthropic-api-key`; a key whose variable is unset keeps its existing version) into `<base-id>-{env}`, so `--env staging` and `--env prod` fill different secrets from the key in your shell. Re-running is a no-op unless a value changed.
 
+### Pinning and rotating Cloud Run secrets
+
+Supply a separately reviewed `TF_VAR_secret_versions` JSON object for each environment before running Terraform. Each key is a Cloud Run environment variable name. Each value is a positive Secret Manager version number for that project's secret. For example, this is the shape for a product environment with the default provider keys and Resend disabled. Replace the illustrative numbers with reviewed version IDs.
+
+```bash
+export TF_VAR_secret_versions='{"UID_HMAC_KEY":"21","GEMINI_API_KEY":"22","ANTHROPIC_API_KEY":"23","OPENAI_API_KEY":"24"}'
+```
+
+Product requires `UID_HMAC_KEY`, every configured `llm_secrets` or `stt_secrets` key and, when `resend_secret_wired` is true, `RESEND_API_KEY`. The API, worker and voice relay share the HMAC pin. The API and worker also share the Resend pin. Eval has its own [Terraform inputs](../../eval/infra/isolated-environment/README.md#plan-and-apply). Keep each map in operator configuration for its own environment. Use Secret Manager version metadata to confirm the IDs are enabled. Store and seed payloads separately.
+
+1. For the first pinning apply, select the existing intended versions to keep credentials and HMAC output stable. When rotating a credential, create and verify the replacement in the same project. Keep the prior Secret Manager version and underlying credential usable through the rollback window. A change to the HMAC payload changes log pseudonyms and eval deletion audit hashes.
+2. Keep image releases paused during the change. Review the full environment plan and apply the complete version map together. Terraform updates the service templates in that environment but Cloud Run rolls each service separately. For a shared pin, schedule a maintenance window and let in-flight work drain if consumers must change without overlap.
+3. Verify the numbered references on the ready revisions and on every revision still receiving traffic. Product API traffic can be pinned to a previous release revision. Point all traffic at the intended revision before resuming releases. Verify the affected application flow and the matching versions on all consumers. Image workflows inherit the service's secret configuration and do not apply Terraform or read `TF_VAR_secret_versions`.
+4. To roll back a pin, restore the prior version map, review and apply it together, and verify effective traffic again. A rollback to old revisions is safe only if they carry the same reviewed numeric version set for the intended rollback and those versions are still usable. An image rollback alone does not restore secret versions. Retire the superseded versions after traffic and in-flight work have moved and the rollback window has closed.
+
 ### Auth-email activation
 
 Verification is sent by the API; password-reset requests enqueue a durable `reset-email` task and the worker generates the action link and sends through Resend. The API can also send a reset as a fallback if enqueueing fails. Both need the email settings and the same environment's Resend key. Identity Platform is per project, so each environment has its own user pool.
@@ -217,8 +232,8 @@ Verification is sent by the API; password-reset requests enqueue a durable `rese
 
 1. Create the secret shell only: `onolys/infra/tf.sh <env> apply -target=module.environment.google_secret_manager_secret.resend` (with `resend_secret_wired = false`).
 2. The owner verifies the Resend sending domain, creates a sending-only key and seeds a version: `RESEND_API_KEY=<key> uv run onolys/infra/scripts/seed-secrets.py --env <env> --map RESEND_API_KEY=resend-api-key` (supply the value through the environment, never a command line, tfvars or plan). Confirm version metadata only.
-3. Set `resend_secret_wired = true` in `onolys/infra/<env>/terraform.tfvars`, then `onolys/infra/tf.sh <env> plan`, review that only email wiring and the two services change, and `onolys/infra/tf.sh <env> apply`.
-4. Verify healthy api and worker revisions, effective traffic, verification delivery and queued reset delivery with an owner-controlled account. `latest` secret values resolve when a revision starts; rotate by deploying fresh revisions.
+3. Add the enabled `RESEND_API_KEY` version ID to `TF_VAR_secret_versions` and set `resend_secret_wired = true` in `onolys/infra/<env>/terraform.tfvars`, then `onolys/infra/tf.sh <env> plan`, review that only email wiring and the two services change, and `onolys/infra/tf.sh <env> apply`.
+4. Verify healthy api and worker revisions, effective traffic, verification delivery and queued reset delivery with an owner-controlled account.
 
 ## Deploy workflow guard (fork safety)
 
@@ -269,10 +284,11 @@ defaults so deployment does not depend on a new, unpopulated secret.
      OPENAI_API_KEY    = "openai-api-key"
    }
    ```
-   STT keys go in `stt_secrets` (empty by default; Google STT uses the worker service account, not a key). The tfvars are committed in `onolys/infra/<env>/terraform.tfvars` (edit both `onolys/infra/staging/` and `onolys/infra/prod/`). The value is the BASE id; the module creates one secret shell named `<base>-<env>` per env. Each env has its own plan (`onolys/infra/tf.sh <env> plan`), which must show exactly ONE new secret shell (`<base>-<env>`), its accessor binding (that env's worker only) and one env ref on that worker; existing resources unchanged. Create the shell first with a `-target` apply, seed (step 2), then do the full apply, otherwise the new revision references a secret with no version.
+   STT keys go in `stt_secrets` (empty by default; Google STT uses the worker service account, not a key). The tfvars are committed in `onolys/infra/<env>/terraform.tfvars` (edit both `onolys/infra/staging/` and `onolys/infra/prod/`). The value is the BASE id; the module creates one secret shell named `<base>-<env>` per env. Create the secret shell first with a `-target` apply. Seed it before reviewing the full plan for the worker's new accessor binding and numbered reference.
 2. **Seed the value** per env, with that env's own key: `GEMINI_API_KEY=<staging key> uv run onolys/infra/scripts/seed-secrets.py --env staging` (the default map covers Gemini and Anthropic; for another provider add `--map ENVVAR=base-id` and pass every `--map` you want checked), then the same with the prod key and `--env prod`. Pass every `--map` you want checked; unset variables keep their existing version.
-3. **Route.** Add a route (or preset) in `config/{staging,prod}/routes.yaml` with `litellm_id: <provider>/<model>` and `api_key_env: <ENVVAR>` (the map key; shipped routes use `GEMINI_API_KEY`). For STT, add a provider under `providers:` in `config/{env}/stt_providers.yaml`, then point `default`, `by_language` or a preset's `stt` at it.
-4. **Ship.** PR, merge to `main` (deploys staging), then dispatch `deploy-prod`. The new secret is only mounted on a new revision, which the deploy creates. CI fails if a config file is missing for an env.
+3. **Pin and apply.** Add the enabled version ID for the new key to that environment's `TF_VAR_secret_versions` map. Review and apply Terraform before releasing a route that uses it.
+4. **Route.** Add a route (or preset) in `config/{staging,prod}/routes.yaml` with `litellm_id: <provider>/<model>` and `api_key_env: <ENVVAR>` (the map key; shipped routes use `GEMINI_API_KEY`). For STT, add a provider under `providers:` in `config/{env}/stt_providers.yaml`, then point `default`, `by_language` or a preset's `stt` at it.
+5. **Ship.** Merge the route or provider change after the Terraform rollout. The image release inherits the numbered reference from the service. CI fails if a config file is missing for an env.
 
 ## Runbook: a user reports a failed session
 

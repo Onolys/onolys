@@ -49,6 +49,7 @@ module "environment" {
   session_cap_day          = var.session_cap_day
   llm_secrets              = var.llm_secrets
   stt_secrets              = var.stt_secrets
+  secret_versions          = var.secret_versions
   git_sha                  = var.git_sha
   llm_provider             = var.llm_provider
   llm_model                = var.llm_model

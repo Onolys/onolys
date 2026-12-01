@@ -181,6 +181,12 @@ variable "stt_secrets" {
   default = {}
 }
 
+variable "secret_versions" {
+  description = "Secret Manager version numbers keyed by the Cloud Run environment variable name."
+  type        = map(string)
+  nullable    = false
+}
+
 variable "llm_secrets" {
   type = map(string)
   default = {

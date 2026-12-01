@@ -15,6 +15,14 @@ override_data {
 variables {
   project         = "onolys-eval"
   hosting_site_id = "onolys-eval-app"
+  secret_versions = {
+    UID_HMAC_KEY      = "31"
+    ALLOWED_EMAILS    = "32"
+    GEMINI_API_KEY    = "33"
+    ANTHROPIC_API_KEY = "34"
+    OPENAI_API_KEY    = "35"
+    TYPESAFE_API_KEY  = "36"
+  }
 }
 
 run "eval_project_with_own_identity" {
