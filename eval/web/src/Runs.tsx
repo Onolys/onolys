@@ -18,7 +18,7 @@ import { errorMessage } from './ui/errorMessage';
 import type { EvalApi, RunDetail, RunSummary } from './api';
 
 const terminal = (status: string) => !isActiveStatus(status);
-const deletable = (status: string) => TERMINAL_RUN_STATES.includes(status);
+const deletable = (status: string) => TERMINAL_RUN_STATES.some(value => value === status);
 const statusLabel = (run: RunSummary, cancelRequested = false) => cancelRequested && !terminal(run.status) ? 'cancelling' : partialStatusText(run) ?? (run.status === 'cancelled' ? (run.done_units > 0 ? 'Cancelled' : 'Cancelled — no units completed') : run.status);
 const localDate = (iso: string) => {
   const date = new Date(iso);

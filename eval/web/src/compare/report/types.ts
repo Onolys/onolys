@@ -1,32 +1,14 @@
 import type { ComponentType, ReactNode } from 'react';
-import type { CompareCommon, LineMatch } from '../compareApi';
+import type { components } from '../../generated/schema';
 import type { ComboLegendEntry } from '../compareTypes';
 
-export type NA = { reason: string } | null;
-/** One uniform metric row, exactly as the backend serves it. Raw per-row data (dots, grids, confusion) rides in `extra`. */
-export interface ReportRow {
-  metric: string; combo: string; item: string | null; session: string | null;
-  value: number | null; n: number; of: number; repeats: number; na: NA; best: boolean;
-  extra: Record<string, unknown>;
-}
-export interface Cohort { paired: number; of: number }
-export interface ReportSection {
-  id: string; title: string; caption: string; chart: { use: string; with: Record<string, unknown> };
-  collapsed: boolean; rows: ReportRow[]; cohort: Cohort | null; notes: string[];
-}
-/** Cohort-level fields the tabs use for the header, combo legend and exclusions. */
-export interface ReportMeta extends CompareCommon {
-  header: {
-    name: string | null; dataset_id: string | null; sessions: number; repeats: number;
-    progress: { done_units: number; total_units: number };
-    line_sessions?: LineMatch[];
-    pairing: Cohort;
-    label_coverage: { counts: string[]; globals: string[]; line_labels: boolean } | null;
-    coverage: CompareCommon['coverage'];
-  };
-  cohorts: Record<string, Cohort>;
-}
-export interface Report { title: string; sections: ReportSection[]; meta: ReportMeta }
+type Schema = components['schemas'];
+export type NA = Schema['ReportRow']['na'];
+export type ReportRow = Schema['ReportRow'];
+export type Cohort = Schema['ComparePairing'];
+export type ReportSection = Schema['ReportSection'];
+export type ReportMeta = Schema['ReportMeta'];
+export type Report = Schema['Report'];
 
 /** What every chart receives: the section's rows, its `with` options, the combo legend, the cohort and notes. */
 export interface ChartProps<O = Record<string, unknown>> {

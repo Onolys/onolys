@@ -14,6 +14,7 @@ from onolys_eval_backend.constants import (
 )
 from onolys_eval_backend.storage import read_json, write_json
 from onolys_eval_backend.uploads.common import (
+    UploadResponse,
     bundle,
     discard_candidate,
     error,
@@ -25,9 +26,10 @@ from onolys_eval_backend.uploads.stt_state import TRANSCRIBE_TIMEOUT, stt_job, t
 from onolys_eval_backend.uploads.validation import transcript_metadata
 
 router = APIRouter()
+_SPEAKER_FIELD = "clinician_speaker"
 
 
-@router.get("/v1/uploads/{upload_id}")
+@router.get("/v1/uploads/{upload_id}", response_model=UploadResponse)
 async def get_upload(upload_id: str, request: Request):
     saved = await read_upload(request, upload_id)
     if saved["status"] == "transcribing" and (
@@ -40,7 +42,14 @@ async def get_upload(upload_id: str, request: Request):
     return response(upload_id, saved)
 
 
-@router.post("/v1/uploads/{upload_id}/speakers")
+@router.post(
+    "/v1/uploads/{upload_id}/speakers",
+    response_model=UploadResponse,
+    openapi_extra={"requestBody": {"required": True, "content": {"application/json": {
+        "schema": {"type": "object", "required": [_SPEAKER_FIELD],
+                   "properties": {_SPEAKER_FIELD: {"type": "string"}}},
+    }}}},
+)
 async def pick_speaker(upload_id: str, request: Request):
     saved = await read_upload(request, upload_id)
     if saved["status"] not in {"ready", "awaiting_speakers"}:
@@ -49,7 +58,7 @@ async def pick_speaker(upload_id: str, request: Request):
         body = await request.json()
     except ValueError:
         error(422, "speaker_invalid", "Choose an observed speaker.")
-    speaker = body.get("clinician_speaker") if isinstance(body, dict) else None
+    speaker = body.get(_SPEAKER_FIELD) if isinstance(body, dict) else None
     if not isinstance(speaker, str) or speaker not in {row["speaker"] for row in saved["speakers"]}:
         error(422, "speaker_invalid", "Choose an observed speaker.")
     services = bundle(request)

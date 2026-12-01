@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
-import type { CompareAllLines, CompareLines, CompareLineTable, CompareTurn, ModelLane, ReportCode } from './compareApi';
+import type { CompareAllLines, CompareLines, CompareLineTable, CompareTurn, ReportCode } from './compareApi';
 import { ALL_SESSIONS } from './compareUrl';
 import { comboIndex, comboLetterOf } from './report/helpers';
 import { sessionLabel } from './sessionLabel';
@@ -10,6 +10,7 @@ import { LinePopup } from './line/LinePopup';
 import { SessionRatings } from './line/SessionRatings';
 import { LineTable } from './LineTable';
 import { LINE_MULTI, LINE_NONE } from '../constants';
+import { humanLane, isModelLane } from './compareApi';
 import './lineView.css';
 const category=(value:string[])=>value.length>1?LINE_MULTI:value[0]??LINE_NONE;
 const same=(a:string[],b:string[])=>a.length===b.length&&a.every(code=>b.includes(code));
@@ -49,8 +50,11 @@ function LineLanes({data,meta,state,navigate,legend,api,codes}:LineLanesProps) {
  const index=(key:string)=>comboIndex(legend,key);
  /** Per-session rows after the code / prediction / only-disagree filters; the same filters apply to every session. */
  const derive=(d:CompareLines)=>{
-  const human=d.lanes.human??{};
-  const lane=(key:string)=>d.lanes[key] as ModelLane|undefined;
+  const human=humanLane(d.lanes);
+  const lane=(key:string)=>{
+   const value=d.lanes[key];
+   return isModelLane(value)?value:undefined;
+  };
   const unavailable=(key:string,turnId:string)=>{
    const item=lane(key);
    if(item?.missing)return item.missing;

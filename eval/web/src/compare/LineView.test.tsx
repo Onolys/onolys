@@ -1,3 +1,4 @@
+import { humanLane } from './compareApi';
 // @vitest-environment jsdom
 import { readFileSync } from 'node:fs';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -147,7 +148,7 @@ it('keeps verified global quotes for a quote-only lane alongside saved reasons f
 });
 
 it('preserves transcript, absent Human vs labelled none, missing lanes and scoped globals',async()=>{
- const p=props();p.data.lanes.human!.t3=[];const view=render(<LineView {...p}/>);
+ const p=props();humanLane(p.data.lanes).t3=[];const view=render(<LineView {...p}/>);
  expect(view.container.querySelector('[data-turn="t2"] [data-human]')?.textContent).toBe('');expect(view.container.querySelector('[data-turn="t3"] [data-human]')?.textContent).toBe('none');
  expect(view.container.querySelector('[data-turn="t5"] [data-transcript]')?.textContent).toBe(p.data.turns[3].text);expect(screen.getAllByText('no line-level output').length).toBeGreaterThan(0);
  openRatings();await openReasoning();expect(await screen.findByText(/Exact global reason/)).toHaveProperty('textContent','Exact global reason.\nMore.');
@@ -193,7 +194,7 @@ it('paginates global reasons once per page, preserves old pages and isolates a r
  render(<LineView {...p}/>);openRatings();expect(await screen.findByText('Global reasons unavailable')).toBeTruthy();fireEvent.click(screen.getByRole('button',{name:'Retry'}));await openReasoning();await screen.findByText(/Exact global reason/);fireEvent.click(screen.getByRole('button',{name:'Load more global reasons'}));await screen.findByText('Second page');expect(screen.getByText(/Exact global reason/)).toBeTruthy();expect(p.api.compareReasoning).toHaveBeenLastCalledWith(p.state.runs,expect.objectContaining({session:linesFixture.session_id,kind:'global',cursor:'page2'}),expect.any(AbortSignal));expect(p.api.compareTurn).not.toHaveBeenCalled();
 });
 it('filters none and multi against explicit Human labels and selected prediction repeats',()=>{
- const p=props();p.data.lanes.human!.t3=[];
+ const p=props();humanLane(p.data.lanes).t3=[];
  const view=render(<LineView {...p} state={{...p.state,code:'none'}}/>);expect(screen.getByRole('button',{name:'Inspect turn t3'})).toBeTruthy();expect(screen.queryByRole('button',{name:'Inspect turn t2'})).toBeNull();
  view.rerender(<LineView {...p} state={{...p.state,code:'multi',metric:'multi',combo:p.data.combos[0].combo_key}}/>);expect(screen.getByRole('button',{name:'Inspect turn t7'})).toBeTruthy();expect(screen.queryByRole('button',{name:'Inspect turn t3'})).toBeNull();
  view.rerender(<LineView {...p} state={{...p.state,code:'sr',metric:'cr',combo:p.data.combos[0].combo_key,only:'disagree'}}/>);expect(screen.getByRole('button',{name:'Inspect turn t5'})).toBeTruthy();expect(screen.queryByRole('button',{name:'Inspect turn t7'})).toBeNull();
@@ -212,7 +213,7 @@ it('preserves nonempty popup rationale and verified quote verbatim',async()=>{
  render(<LineView {...p} state={{...p.state,turn:'t5'}}/>);expect(await screen.findByText(/Exact reason/)).toHaveProperty('textContent','Exact reason.\n  whitespace.');expect(screen.getByText('Saved text.',{selector:'blockquote'})).toBeTruthy();
 });
 it('keeps cancelled, failed and empty turn lanes out of agreement ',()=>{
- const p=props(),first=p.data.combos[0];p.data.combos=Array.from({length:3},(_,i)=>({...first,combo_key:`c${i}`}));p.legend=p.data.combos.map((combo,i)=>({combo,letter:String.fromCharCode(65+i),label:combo.combo_key}));p.data.lanes.human!.t3=[];
+ const p=props(),first=p.data.combos[0];p.data.combos=Array.from({length:3},(_,i)=>({...first,combo_key:`c${i}`}));p.legend=p.data.combos.map((combo,i)=>({combo,letter:String.fromCharCode(65+i),label:combo.combo_key}));humanLane(p.data.lanes).t3=[];
  for(const combo of p.data.combos)p.data.lanes[combo.combo_key]={missing:null,n:1,repeats:1,repeat_indices:[0],reasons:{},supports_reasons:true,turns:{t3:[[]]}};
  p.data.lanes.c0={missing:null,n:0,repeats:0,repeat_indices:[],reasons:{},supports_reasons:true,turns:{t3:[]}};p.data.lanes.c1={missing:null,n:0,repeats:0,repeat_indices:[],reasons:{},supports_reasons:true,turns:{}};p.data.lanes.c2={missing:null,n:1,repeats:1,repeat_indices:[0],reasons:{},supports_reasons:true,turns:{t3:[]}};
  p.state.runs=p.data.combos.map(combo=>combo.combo_key);

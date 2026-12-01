@@ -16,11 +16,11 @@ it('loads the drill-down projections with the selected runs and endpoint-specifi
  ] as const) {
   fetcher.mockResolvedValueOnce(new Response(JSON.stringify(payload)));
   expect(await call()).toEqual(payload);
-  const [url,init]=fetcher.mock.calls.at(-1)!;
-  const parsed=new URL(String(url));
+  const [request]=fetcher.mock.calls.at(-1)!;
+  const parsed=new URL(request.url);
   expect(parsed.pathname).toBe(`/v1/compare/${path}`);
   expect(Object.fromEntries(parsed.searchParams)).toEqual({runs:'r1,r2',...filters});
-  expect(init.signal).toBe(signal);
+  expect(request.signal).toBeInstanceOf(AbortSignal);
  }
 });
 
@@ -30,7 +30,7 @@ it.each([[404,'not_found'],[409,'transcript_changed'],[409,'no_completed_runs'],
  try {await api.compareReport(runs,'overview');} catch(error) {expect(error).toBeInstanceOf(ApiError);}
 });
 it('aborts only the supplied request and preserves AbortError',async()=>{
- const fetcher=vi.fn((_url,init)=>new Promise((_resolve,reject)=>init.signal.addEventListener('abort',()=>reject(new DOMException('Aborted','AbortError')))));
+ const fetcher=vi.fn((request: Request)=>new Promise((_resolve,reject)=>request.signal.addEventListener('abort',()=>reject(new DOMException('Aborted','AbortError')))));
  const api=createEvalApi('',fetcher as unknown as typeof fetch); const first=new AbortController(), second=new AbortController();
  const a=api.compareReport(runs,'overview',first.signal); const b=api.compareReport(runs,'analysis',second.signal); const checked=expect(a).rejects.toMatchObject({name:'AbortError'});
  first.abort(); await checked; expect(second.signal.aborted).toBe(false); const checkedB=expect(b).rejects.toMatchObject({name:'AbortError'}); second.abort(); await checkedB;
@@ -49,7 +49,7 @@ it('loads every session\'s lines from /compare/lines and checks each payload',as
  const fetcher=vi.fn().mockResolvedValue(new Response(JSON.stringify({sessions:[lines]})));
  const api=createEvalApi('https://eval',fetcher);
  expect((await api.compareAllLines(runs)).sessions).toHaveLength(1);
- const parsed=new URL(String(fetcher.mock.calls[0][0]));expect(parsed.pathname).toBe('/v1/compare/lines');expect(Object.fromEntries(parsed.searchParams)).toEqual({runs:'r1,r2',session:'all'});
+ const parsed=new URL(fetcher.mock.calls[0][0].url);expect(parsed.pathname).toBe('/v1/compare/lines');expect(Object.fromEntries(parsed.searchParams)).toEqual({runs:'r1,r2',session:'all'});
 });
 it.each([null,{}, {sessions:'bad'}, {sessions:[{}]}])('rejects malformed all-lines payload %j',async payload=>{
  const api=createEvalApi('',vi.fn().mockResolvedValue(new Response(JSON.stringify(payload))));
@@ -58,8 +58,8 @@ it.each([null,{}, {sessions:'bad'}, {sessions:[{}]}])('rejects malformed all-lin
 it('scopes global reasoning by session and kind with the existing cursor',async()=>{
  const fetcher=vi.fn().mockResolvedValue(new Response(JSON.stringify(reasoning))),api=createEvalApi('https://eval',fetcher),signal=new AbortController().signal;
  await api.compareReasoning(runs,{session:'upload/1',kind:'global',cursor:'next'},signal);
- const query=new URL(String(fetcher.mock.calls[0][0])).searchParams;
- expect(query.get('session')).toBe('upload/1');expect(query.get('kind')).toBe('global');expect(query.get('cursor')).toBe('next');expect(fetcher.mock.calls[0][1].signal).toBe(signal);
+ const query=new URL(fetcher.mock.calls[0][0].url).searchParams;
+ expect(query.get('session')).toBe('upload/1');expect(query.get('kind')).toBe('global');expect(query.get('cursor')).toBe('next');expect(fetcher.mock.calls[0][0].signal).toBeInstanceOf(AbortSignal);
 });
 it.each([{session_id:'s',matched_lines:'5'},{session_id:1,matched_lines:0}])('rejects malformed line session choices %j',async row=>{
  const report=reportFixture('overview');
@@ -108,8 +108,8 @@ it('loads a report through the authenticated request with the selected runs and 
  const report=reportFixture('deep-dive');
  fetcher.mockResolvedValueOnce(new Response(JSON.stringify(report)));
  expect(await api.compareReport(runs,'deep-dive',signal)).toEqual(report);
- const [url,init]=fetcher.mock.calls.at(-1)!; const parsed=new URL(String(url));
- expect(parsed.pathname).toBe('/v1/compare/reports/deep-dive');expect(Object.fromEntries(parsed.searchParams)).toEqual({runs:'r1,r2'});expect(init.signal).toBe(signal);
+ const [request]=fetcher.mock.calls.at(-1)!; const parsed=new URL(request.url);
+ expect(parsed.pathname).toBe('/v1/compare/reports/deep-dive');expect(Object.fromEntries(parsed.searchParams)).toEqual({runs:'r1,r2'});expect(request.signal).toBeInstanceOf(AbortSignal);
  const broken={...report,meta:{...report.meta,header:undefined}};
  fetcher.mockResolvedValueOnce(new Response(JSON.stringify(broken)));
  await expect(api.compareReport(runs,'deep-dive')).rejects.toBeInstanceOf(ComparePayloadError);
@@ -119,8 +119,8 @@ it('discovers report ids and titles through the authenticated transport',async()
  const reports={evaluation:'miti',tabs:[{id:'custom-insights',title:'Custom insights'}],codes:[{id:'gi',label:'Giving information',definition:'Providing information.'}]};
  const fetcher=vi.fn().mockResolvedValue(new Response(JSON.stringify(reports))),api=createEvalApi('https://eval',fetcher),signal=new AbortController().signal;
  expect(await api.compareReports(runs,signal)).toEqual(reports);
- expect(fetcher.mock.calls[0][0]).toBe('https://eval/v1/compare/reports?runs=r1%2Cr2');
- expect(fetcher.mock.calls[0][1].signal).toBe(signal);
+ expect(fetcher.mock.calls[0][0].url).toBe('https://eval/v1/compare/reports?runs=r1%2Cr2');
+ expect(fetcher.mock.calls[0][0].signal).toBeInstanceOf(AbortSignal);
 });
 it.each([null,{}, {evaluation:'miti',tabs:{} ,codes:[]}, {evaluation:'miti',tabs:[{id:'custom',title:1}],codes:[]}, {evaluation:'miti',tabs:[],codes:[{id:'gi',label:'Giving information',definition:1}]} , {reports:[]}])('rejects malformed discovery payload %j',async payload=>{
  const api=createEvalApi('',vi.fn().mockResolvedValue(new Response(JSON.stringify(payload))));
@@ -135,9 +135,9 @@ it('loads the agreement table for the selected runs with the supplied signal', a
  const api = createEvalApi('https://eval/', fetcher);
  const signal = new AbortController().signal;
  expect(await api.compareLineTable(runs, signal)).toEqual(payload);
- const [url, init] = fetcher.mock.calls[0];
- expect(url).toBe('https://eval/v1/compare/line-table?runs=r1%2Cr2');
- expect(init.signal).toBe(signal);
+ const [request] = fetcher.mock.calls[0];
+ expect(request.url).toBe('https://eval/v1/compare/line-table?runs=r1%2Cr2');
+ expect(request.signal).toBeInstanceOf(AbortSignal);
 });
 
 it('accepts the agreement table missing note', async () => {
@@ -163,11 +163,11 @@ it('requests saved global repeats for the supplied session and globals', async (
  const api = createEvalApi('https://eval', fetcher);
  const signal = new AbortController().signal;
  expect(await api.compareGlobals(runs, 's/1', 'cct,empathy', signal)).toEqual(payload);
- const [url, init] = fetcher.mock.calls[0];
- const parsed = new URL(String(url));
+ const [request] = fetcher.mock.calls[0];
+ const parsed = new URL(request.url);
  expect(parsed.pathname).toBe('/v1/compare/globals');
  expect(Object.fromEntries(parsed.searchParams)).toEqual({ runs: 'r1,r2', session: 's/1', globals: 'cct,empathy' });
- expect(init.signal).toBe(signal);
+ expect(request.signal).toBeInstanceOf(AbortSignal);
 });
 
 it('rejects a malformed saved global tip', async () => {

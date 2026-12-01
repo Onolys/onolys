@@ -2,15 +2,16 @@
 
 import re
 
-from onolys_engine import MAX_CHANGE_GOAL_CHARS
+from onolys_engine import MAX_CHANGE_GOAL_CHARS, CodedSpan
 from onolys_eval.constants import EVALUATION_IDS
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator, model_validator
 
 from onolys_eval_backend.catalog import IDENTIFIER
 from onolys_eval_backend.constants import (
     MAX_DESCRIPTION_CHARS,
     MAX_RUN_NAME_CHARS,
 )
+from onolys_eval_backend.runs.responses import Repeats
 
 
 class InputRef(BaseModel):
@@ -61,18 +62,24 @@ class RunRequest(RunMetadata):
     input: InputRef
     engines: list[str] = Field(min_length=1)
     selection: Selection = Field(default_factory=Selection)
-    repeats: StrictInt = 1
+    repeats: Repeats = 1
     allow_duplicates: StrictBool = False
     share_reference: StrictBool = False
     change_goal: str | None = Field(default=None, min_length=1, max_length=MAX_CHANGE_GOAL_CHARS)
     language: str | None = Field(default=None, min_length=1, max_length=64)
-    coded_span: dict | None = None
+    coded_span: CodedSpan | None = None
+
+    @field_validator("repeats", mode="before")
+    @classmethod
+    def check_repeats(cls, value):
+        if type(value) is not int:
+            raise ValueError("Invalid repeat count")
+        return value
 
     @model_validator(mode="after")
     def check_selection(self):
         if (
-            self.repeats not in (1, 3)
-            or len(set(self.engines)) != len(self.engines)
+            len(set(self.engines)) != len(self.engines)
             or not set(self.engines) <= set(EVALUATION_IDS)
         ):
             raise ValueError("Invalid run selection")

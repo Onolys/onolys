@@ -57,7 +57,7 @@ def upload_sources(services, body, owner_uid):
             transcript_path=upload["transcript_path"],
             gold_path=upload["gold_path"] if has_gold else None,
             change_goal=body.change_goal or upload.get("change_goal"),
-            coded_span=body.coded_span
+            coded_span=body.coded_span.model_dump()
             if body.coded_span is not None
             else upload.get("coded_span"),
             language=body.language or upload.get("language"),

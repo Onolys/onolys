@@ -13,6 +13,7 @@ from onolys_eval_backend.access import owned_by, require_run, valid_record_id
 from onolys_eval_backend.logs import emit
 from onolys_eval_backend.runs.create import rerun_saved
 from onolys_eval_backend.runs.models import ModelKindMismatch, RerunRequest, SavedInputUnavailable
+from onolys_eval_backend.runs.responses import RerunResult, RunDetail, RunHistory
 from onolys_eval_backend.scheduler.recovery import ensure_tick
 
 router = APIRouter()
@@ -75,7 +76,7 @@ def _encode_cursor(created_at, rid):
     return base64.urlsafe_b64encode(json.dumps([created_at, rid]).encode()).decode()
 
 
-@router.get("/v1/runs")
+@router.get("/v1/runs", response_model=RunHistory)
 def history(
     request: Request,
     limit: int = Query(100, ge=1, le=200),
@@ -93,7 +94,7 @@ def history(
     }
 
 
-@router.get("/v1/runs/{run_id}")
+@router.get("/v1/runs/{run_id}", response_model=RunDetail)
 def run_detail(request: Request, run_id: str):
     services = request.app.state.services
     uid = request.state.user_uid
@@ -119,7 +120,7 @@ def run_detail(request: Request, run_id: str):
     }
 
 
-@router.get("/v1/runs/{run_id}/units/{unit_id}/output")
+@router.get("/v1/runs/{run_id}/units/{unit_id}/output", response_model=dict[str, object])
 def unit_output(request: Request, run_id: str, unit_id: str):
     services = request.app.state.services
     run = require_run(services.repository, run_id, request.state.user_uid)
@@ -130,7 +131,7 @@ def unit_output(request: Request, run_id: str, unit_id: str):
     return output
 
 
-@router.post("/v1/runs/{run_id}/rerun")
+@router.post("/v1/runs/{run_id}/rerun", response_model=RerunResult)
 def rerun(request: Request, run_id: str, body: RerunRequest | None = None):
     services = request.app.state.services
     saved = require_run(services.repository, run_id, request.state.user_uid, write=True)

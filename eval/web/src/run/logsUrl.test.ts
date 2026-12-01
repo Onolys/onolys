@@ -1,16 +1,19 @@
-import { describe, expect, it } from 'vitest';
-import { LOGS_DURATION, LOGS_PROJECT, LOGS_SERVICE, MAX_LOGS_IDS, isWorkerRunId, runLogsUrl, unitLogsUrl } from './logsUrl';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { isWorkerRunId, runLogsUrl, unitLogsUrl } from './logsUrl';
 
 const base = 'https://console.cloud.google.com/logs/query;query=';
-const tail = `;duration=${LOGS_DURATION}?project=${LOGS_PROJECT}`;
+const tail = ';duration=P14D?project=eval-logging-test';
 const q = (s: string) => encodeURIComponent(s).replace(/[!'()*~]/g, c => '%' + c.charCodeAt(0).toString(16).toUpperCase());
 
 describe('logsUrl', () => {
-  it('constants', () => {
-    expect([LOGS_PROJECT, LOGS_SERVICE, LOGS_DURATION, MAX_LOGS_IDS]).toEqual(['onolys-eval', 'onolys-worker-eval', 'P14D', 40]);
+  beforeEach(() => {
+    vi.stubEnv('VITE_EVAL_LOG_PROJECT', 'eval-logging-test');
+    vi.stubEnv('VITE_EVAL_WORKER_SERVICE', 'eval-worker-alt');
   });
-  it('builds the exact URL for one unit', () => {
-    expect(unitLogsUrl('abc123')).toBe(`${base}${q('resource.type="cloud_run_revision" AND resource.labels.service_name="onolys-worker-eval" AND jsonPayload.run_id="abc123"')}${tail}`);
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('builds the exact unit URL for the configured logging target', () => {
+    expect(unitLogsUrl('abc123')).toBe(`${base}${q('resource.type="cloud_run_revision" AND resource.labels.service_name="eval-worker-alt" AND jsonPayload.run_id="abc123"')}${tail}`);
     expect(unitLogsUrl('abc123')).toContain('%22abc123%22');
     expect(unitLogsUrl('abc123')).not.toMatch(/ /);
   });
@@ -24,7 +27,7 @@ describe('logsUrl', () => {
   });
   it('ORs several ids at run level', () => {
     const r = runLogsUrl(['a', 'b', 'c'])!;
-    expect(r.url).toBe(`${base}${q('resource.type="cloud_run_revision" AND resource.labels.service_name="onolys-worker-eval" AND jsonPayload.run_id=("a" OR "b" OR "c")')}${tail}`);
+    expect(r.url).toBe(`${base}${q('resource.type="cloud_run_revision" AND resource.labels.service_name="eval-worker-alt" AND jsonPayload.run_id=("a" OR "b" OR "c")')}${tail}`);
     expect(r).toMatchObject({ truncated: false, used: 3, total: 3 });
   });
   it('percent-encodes parentheses so the Cloud Console does not drop the OR group', () => {

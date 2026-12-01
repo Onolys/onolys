@@ -42,10 +42,14 @@ it.each(['detail', 'history'])('%s retries cancellation errors and handles 409 w
  fireEvent.click(within(screen.getByRole('alert')).getByRole('button', { name: 'Retry' })); await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull()); expect(screen.queryByRole('alert')).toBeNull(); expect(screen.queryByText(/cancelling/)).toBeNull(); expect(api.cancel).toHaveBeenCalledTimes(2);
 });
 it('history refreshes active rows through GETs every 3 seconds then stops and aborts on unmount', async () => {
- vi.useFakeTimers(); const hits = () => fetcher.mock.calls; const fetcher = vi.fn().mockImplementation((url: string) => Promise.resolve(new Response(JSON.stringify(url.endsWith('/runs') || url.includes('/runs?') ? { runs: [run()] } : run('done')))));
+ vi.useFakeTimers(); const hits = () => fetcher.mock.calls; const fetcher = vi.fn().mockImplementation((request: Request) => Promise.resolve(new Response(JSON.stringify(request.url.endsWith('/runs') || request.url.includes('/runs?') ? { runs: [run()] } : run('done')))));
  const view = render(<History api={createEvalApi('', fetcher)} onOpen={vi.fn()} />); await act(async () => {}); expect(hits()).toHaveLength(1);
  await act(async () => { await vi.advanceTimersByTimeAsync(2999); }); expect(hits()).toHaveLength(1); await act(async () => { await vi.advanceTimersByTimeAsync(1); }); expect(hits()).toHaveLength(2); expect(screen.getByText('done')).toBeTruthy();
- await act(async () => { await vi.advanceTimersByTimeAsync(9000); }); expect(hits()).toHaveLength(2); expect(hits().every(call => !call[1]?.method || call[1].method === 'GET')).toBe(true); view.unmount(); expect(hits()[0][1].signal.aborted).toBe(true);
+ await act(async () => { await vi.advanceTimersByTimeAsync(9000); });
+ expect(hits()).toHaveLength(2);
+ expect(hits().every(([request]) => request.method === 'GET')).toBe(true);
+ view.unmount();
+ expect(hits()[0][0].signal.aborted).toBe(true);
 });
 it('hides cancellation when already requested and aborts an in-flight history refresh', async () => {
  vi.useFakeTimers(); const api = apiFor({ ...run(), cancel_requested: true }); api.run.mockImplementation(() => new Promise(() => {})); const view = render(<History api={api} onOpen={vi.fn()} />); await act(async () => {});
@@ -53,11 +57,11 @@ it('hides cancellation when already requested and aborts an in-flight history re
  await act(async () => { await vi.advanceTimersByTimeAsync(3000); }); const signal = api.run.mock.calls[0][1] as AbortSignal; view.unmount(); expect(signal.aborted).toBe(true);
 });
 it('uses one cancel POST for duplicate confirm clicks and accepts a terminal no-op response', async () => {
- const fetcher = vi.fn().mockImplementation((_url: string, init?: RequestInit) => Promise.resolve(new Response(JSON.stringify(init?.method === 'POST' ? { run_id: 'r1', status: 'done' } : fetcher.mock.calls.length === 1 ? run() : run('done')))));
+ const fetcher = vi.fn().mockImplementation((request: Request) => Promise.resolve(new Response(JSON.stringify(request.method === 'POST' ? { run_id: 'r1', status: 'done' } : fetcher.mock.calls.length === 1 ? run() : run('done')))));
  render(<RunView api={createEvalApi('', fetcher)} runId="r1" />); await openCancel('detail');
  const confirm = within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Cancel run' }); fireEvent.click(confirm); fireEvent.click(confirm);
  await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
- const posts = fetcher.mock.calls.filter(call => call[1]?.method === 'POST'); expect(posts).toHaveLength(1); expect(posts[0][0]).toBe('/v1/runs/r1/cancel'); expect(screen.getByText('Done')).toBeTruthy(); expect(screen.queryByRole('alert')).toBeNull();
+ const posts = fetcher.mock.calls.filter(call => call[0].method === 'POST'); expect(posts).toHaveLength(1); expect(new URL(posts[0][0].url).pathname).toBe('/v1/runs/r1/cancel'); expect(screen.getByText('Done')).toBeTruthy(); expect(screen.queryByRole('alert')).toBeNull();
 });
 
 it('posts Re-run directly from History and opens the new run without a dialog', async () => {
@@ -73,7 +77,10 @@ it('posts Re-run directly from History and opens the new run without a dialog', 
  fireEvent.keyDown(item, { key: 'Enter' });
  expect(screen.queryByRole('alertdialog')).toBeNull();
  await waitFor(() => expect(onOpen).toHaveBeenCalledExactlyOnceWith('rerun-id'));
- expect(fetcher.mock.calls.slice(1)).toEqual([['/v1/runs/r1/rerun', { method: 'POST' }]]);
+ expect(fetcher.mock.calls.slice(1).map(([input]) => {
+  const request = input as Request;
+  return [new URL(request.url).pathname, request.method];
+ })).toEqual([['/v1/runs/r1/rerun', 'POST']]);
  expect(screen.getByRole('button', { name: 'Actions for Morning' })).toBeTruthy();
  expect(screen.queryByRole('alertdialog')).toBeNull();
 });

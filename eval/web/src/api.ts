@@ -1,91 +1,47 @@
-import { createCompareApi, type CompareApi } from './compare/compareApi';
-export type Mode = 'dataset' | 'upload';
-export type CodedSpan = { start_turn: number; end_turn: number } | { start_ms: number; end_ms: number };
-export type ModelKind = 'chat' | 'classifier';
-export interface EngineOption { id: string; label: string; engine: string; model_kind: ModelKind; config?: string; prod: boolean; version?: string }
-export interface Selection { models: string[]; tiers: string[]; efforts: string[] }
-export interface Combo { model: string; tier: string; effort: string }
-export interface ModelOption { id: string; label: string; kind: ModelKind; context_tokens: number; max_output_tokens: number; tiers: { id: string; efforts: string[]; default_effort: string }[] }
-export interface Options {
-  engines: EngineOption[];
-  models: ModelOption[];
-  defaults: { engines: string[]; selection: Selection; label: string };
-}
-export type SourceMedia = 'audio' | 'video' | 'transcript';
-export type TranscriptOrigin = 'human' | 'auto_captions';
-export interface DatasetMetadata {
-  dataset_id: string; title: string;
-  source_media?: SourceMedia[]; transcript_origin?: TranscriptOrigin; labels_summary?: string; miti_version?: string | null; label_scheme?: string; language?: string;
-}
-export interface DatasetError { dataset_id: string; reason: string }
-export interface Dataset extends DatasetMetadata { sessions: { session_id: string; title: string; has_gold?: boolean; coded_span?: CodedSpan }[] }
-export interface Upload {
-  upload_id: string;
-  status: 'awaiting_upload' | 'ready' | 'awaiting_speakers' | 'transcribing' | 'failed';
-  has_gold: boolean;
-  speakers: { speaker: string; samples: string[] }[];
-  error?: { code: string; message: string };
-}
-export interface UploadInput { file: File; gold?: File; change_goal: string; language: string; coded_span?: CodedSpan }
-export interface RunInput {
-  name?: string | null;
-  description?: string | null;
-  input: { dataset_id: string; session_ids: string[] } | { upload_id: string };
-  engines: string[];
-  selection: Selection;
-  repeats: 1 | 3;
-  change_goal?: string;
-  language?: string;
+import createClient, { type RequestBodyOption } from 'openapi-fetch';
+import { createCompareApi } from './compare/compareApi';
+import { MAX_GOLD_BYTES, MAX_UPLOAD_BYTES } from './generated/metadata';
+import type { components, paths } from './generated/schema';
+import { responseData } from './transport/responseData';
+
+type Schema = components['schemas'];
+type OptionsQuery = NonNullable<paths['/v1/options']['get']['parameters']['query']>;
+export type Mode = NonNullable<OptionsQuery['mode']>;
+export type ModelKind = Schema['ModelOption']['kind'];
+export type EngineOption = Schema['EngineOption'];
+export type Selection = Schema['ComboSelection'];
+export type Combo = Schema['Combo'];
+export type ModelOption = Schema['ModelOption'];
+export type Options = Schema['OptionsResponse'];
+export type DatasetMetadata = Schema['DatasetMetadata'];
+export type SourceMedia = NonNullable<DatasetMetadata['source_media']>[number];
+export type TranscriptOrigin = NonNullable<DatasetMetadata['transcript_origin']>;
+export type DatasetError = Schema['DatasetError'];
+export type Dataset = Schema['DatasetDetail'];
+export type Upload = Schema['UploadResponse'];
+type AudioUpload = paths['/v1/uploads/audio']['post']['requestBody']['content']['application/json'];
+export type CodedSpan = NonNullable<AudioUpload['coded_span']>;
+
+type MultipartUpload = paths['/v1/uploads']['post']['requestBody']['content']['multipart/form-data'];
+/** Form state carries a parsed span until the multipart serializer encodes it. */
+export interface UploadInput extends Omit<MultipartUpload, 'coded_span' | 'change_goal' | 'language'> {
+  change_goal: string;
+  language: string;
   coded_span?: CodedSpan;
-  allow_duplicates?: boolean;
-  share_reference?: boolean;
 }
-export type RunStatus = 'queued' | 'running' | 'done' | 'partial' | 'failed' | 'cancelled' | 'deleting';
-export interface RunSummary {
-  run_id: string; launch_id: string; status: RunStatus; created_at: string;
-  name?: string | null; description?: string | null; input: RunInput['input'];
-  can_manage: boolean;
-  engine: string; combo: Combo; combo_key: string; repeats: RunInput['repeats'];
-  session_count: number; session_set_hash: string;
-  change_goal?: string | null; language?: string | null; coded_span?: CodedSpan | null;
-  cancel_requested?: boolean | null; cancelled_at?: string | null;
-  total_units: number; running_units?: number; queued_units?: number; completed_units: number; done_units: number; failed_units: number; cancelled_units: number;
-  usage: { input_tokens: number; output_tokens: number; cost_usd?: number | null; calls?: number };
-  cost_usd_est: number | null; unpriced_units: number; error?: { code: string } | null;
-  engine_version: number; engine_git_sha: string; eval_git_sha: string;
-}
-export interface RunUnit {
- unit_id: string; session_id: string; engine: string; combo: Combo; combo_key: string; repeat: number;
- status: Exclude<RunStatus, 'partial' | 'deleting'>; stage?: string; error: { code: string; message?: string } | null; output?: unknown;
-}
-export interface RunDetail extends RunSummary { units: RunUnit[] }
-interface CreatedRun { run_id: string; engine: string; combo_key: string; status: RunStatus }
-export interface LaunchResult { launch_id: string; runs: CreatedRun[] }
-export interface RerunResult extends CreatedRun { launch_id: string }
-export interface DuplicateRun extends Omit<CreatedRun, 'status'> {
-  status: 'done' | 'queued' | 'running'; created_at: string; engine_version: number;
-}
-export interface EngineChangelog {
-  installed: number;
-  entries: { version: number; date: string; lines: { tag: 'Engine' | 'Protocol'; text: string }[] }[];
-}
-export interface EvalApi extends CompareApi {
-  engineChangelog(after: number, upto: number, signal?: AbortSignal): Promise<EngineChangelog>;
-  me(): Promise<unknown>;
-  runs(signal?: AbortSignal, cursor?: string): Promise<{ runs: RunSummary[]; next_cursor?: string | null }>;
-  run(id: string, signal?: AbortSignal): Promise<RunDetail>;
-  output(runId: string, unitId: string, signal?: AbortSignal): Promise<unknown>;
-  cancel(id: string): Promise<{ run_id: string; status: RunStatus; cancelled_at?: string | null }>;
-  deleteRun(id: string): Promise<{ run_id: string; status: RunStatus }>;
-  rerun(id: string): Promise<RerunResult>;
-  options(mode: Mode, uploadId?: string): Promise<Options>;
-  datasets(): Promise<{ datasets: DatasetMetadata[]; errors: DatasetError[] }>;
-  dataset(id: string): Promise<Dataset>;
-  upload(input: UploadInput): Promise<Upload>;
-  getUpload(id: string, signal?: AbortSignal): Promise<Upload>;
-  speakers(id: string, speaker: string): Promise<Upload>;
-  start(input: RunInput): Promise<LaunchResult>;
-}
+export type RunStatus = Schema['RunSummary']['status'];
+export type RunSummary = Schema['RunSummary'];
+export type RunUnit = Schema['RunUnit'];
+export type RunDetail = Schema['RunDetail'];
+export type RunInput = RequestBodyOption<paths['/v1/runs']['post']>['body'] & Pick<RunSummary, 'input' | 'repeats'> & {
+  selection: Selection;
+};
+export type LaunchResult = Schema['LaunchResult'];
+export type RerunResult = Schema['RerunResult'];
+export type DuplicateRun = Schema['DuplicateRun'];
+export type EngineChangelog = Schema['ChangelogResponse'];
+export type EvalApi = ReturnType<typeof createEvalApi>;
+
 const text = (value: unknown) => typeof value === 'string' && value.trim() ? value : undefined;
 /** Message from an error body: `{error:{message}}`, FastAPI `{detail: str}` or `{detail:{message}}`; a list `detail` (422) maps to a fixed text because it echoes request input. */
 export function errorText(body: unknown, status: number): string {
@@ -106,24 +62,24 @@ export class DuplicateRunsError extends ApiError {
     super('Duplicate runs', 409, 'duplicate_runs');
   }
 }
-export function createEvalApi(base: string, fetcher: typeof fetch, storageFetch: typeof fetch = (input, init) => fetch(input, init)): EvalApi {
-  // Only retain pending attempts for this form object. Completed attempts can be collected.
-  const pending = new WeakMap<UploadInput, { upload_id: string; upload: { url: string; method: string; headers: Record<string, string> }; written: boolean }>();
-  const request = async <T>(path: string, init?: RequestInit): Promise<T> => {
-    const response = await fetcher(`${base.replace(/\/$/, '')}/v1${path}`, init);
-    if (!response.ok) {
-      const body = await response.json().catch(() => null);
-      const detail = body?.error ?? body?.detail;
-      if (response.status === 409 && detail?.code === 'duplicate_runs' && Array.isArray(detail.matches)) {
-        throw new DuplicateRunsError(detail.matches);
-      }
-      throw new ApiError(errorText(body, response.status), response.status, typeof detail?.code === 'string' ? detail.code : undefined);
+export function createEvalApi(base: string, fetcher: typeof fetch, storageFetch: typeof fetch = (input, init) => fetch(input, init)) {
+  const baseUrl = new URL(base || '/', globalThis.location?.href).href.replace(/\/$/, '');
+  const client = createClient<paths>({ baseUrl, fetch: fetcher });
+  client.use({ async onResponse({ response }) {
+    if (response.ok) return;
+    const body = await response.json().catch(() => null);
+    const detail = body?.error ?? body?.detail;
+    if (response.status === 409 && detail?.code === 'duplicate_runs' && Array.isArray(detail.matches)) {
+      throw new DuplicateRunsError(detail.matches);
     }
-    return response.json() as Promise<T>;
-  };
-  const recordingRequest = async <T>(path: string, init: RequestInit, stage: 'prepare' | 'complete') => {
+    throw new ApiError(errorText(body, response.status), response.status, typeof detail?.code === 'string' ? detail.code : undefined);
+  } });
+
+  // Only retain pending attempts for this form object. Completed attempts can be collected.
+  const pending = new WeakMap<UploadInput, Schema['AudioUploadResponse'] & { written: boolean }>();
+  const recordingRequest = async <T>(request: () => Promise<T>, stage: 'prepare' | 'complete') => {
     try {
-      return await request<T>(path, init);
+      return await request();
     } catch (error) {
       const message = `Could not ${stage} the recording upload.`;
       if (error instanceof ApiError) {
@@ -132,46 +88,57 @@ export function createEvalApi(base: string, fetcher: typeof fetch, storageFetch:
       throw new Error(`${message} Retry the upload.`, { cause: error });
     }
   };
-  const json = (value: unknown): RequestInit => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(value) });
-  const id = encodeURIComponent;
-  const query = (params: Record<string, string | undefined>) => {
-    const pairs = Object.entries(params).filter((entry): entry is [string, string] => !!entry[1]).map(([key, value]) => `${key}=${id(value)}`);
-    return pairs.length ? `?${pairs.join('&')}` : '';
-  };
   return {
-    ...createCompareApi(request),
-    me: () => request('/me'),
-    engineChangelog: (after, upto, signal) => request(`/engine/changelog?after=${after}&upto=${upto}`, { signal }),
-    runs: (signal, cursor) => request(`/runs${query({ cursor })}`, { signal }),
-    run: (runId, signal) => request(`/runs/${id(runId)}`, { signal }),
-    output: (runId, unitId, signal) => request(`/runs/${id(runId)}/units/${id(unitId)}/output`, { signal }),
-    cancel: runId => request(`/runs/${id(runId)}/cancel`, json({})),
-    deleteRun: runId => request(`/runs/${id(runId)}/delete`, json({ confirm_run_id: runId })),
-    rerun: runId => request(`/runs/${id(runId)}/rerun`, { method: 'POST' }),
-    options: (mode, uploadId) => request(`/options${query({ mode, upload_id: uploadId })}`),
-    datasets: () => request('/datasets'),
-    dataset: datasetId => request(`/datasets/${id(datasetId)}`),
-    upload: async input => {
+    ...createCompareApi(client),
+    me: () => responseData(client.GET('/v1/me')),
+    engineChangelog: (after: number, upto: number, signal?: AbortSignal) =>
+      responseData(client.GET('/v1/engine/changelog', { params: { query: { after, upto } }, signal })),
+    runs: (signal?: AbortSignal, cursor?: string) =>
+      responseData(client.GET('/v1/runs', { params: { query: { cursor } }, signal })),
+    run: (run_id: string, signal?: AbortSignal) =>
+      responseData(client.GET('/v1/runs/{run_id}', { params: { path: { run_id } }, signal })),
+    output: (run_id: string, unit_id: string, signal?: AbortSignal) =>
+      responseData(client.GET('/v1/runs/{run_id}/units/{unit_id}/output', { params: { path: { run_id, unit_id } }, signal })),
+    cancel: (run_id: string) =>
+      responseData(client.POST('/v1/runs/{run_id}/cancel', { params: { path: { run_id } } })),
+    deleteRun: (run_id: string) =>
+      responseData(client.POST('/v1/runs/{run_id}/delete', { params: { path: { run_id } }, body: { confirm_run_id: run_id } })),
+    rerun: (run_id: string) =>
+      responseData(client.POST('/v1/runs/{run_id}/rerun', { params: { path: { run_id } } })),
+    options: (mode: Mode, upload_id?: string) =>
+      responseData(client.GET('/v1/options', { params: { query: { mode, upload_id } } })),
+    datasets: () => responseData(client.GET('/v1/datasets')),
+    dataset: (dataset_id: string) =>
+      responseData(client.GET('/v1/datasets/{dataset_id}', { params: { path: { dataset_id } } })),
+    upload: async (input: UploadInput): Promise<Upload> => {
       if (!/\.(mp3|wav|m4a|webm|ogg)$/i.test(input.file.name)) {
-        const body = new FormData();
-        body.set('file', input.file);
-        if (input.gold) body.set('gold', input.gold);
-        body.set('change_goal', input.change_goal); body.set('language', input.language);
-        if (input.coded_span) body.set('coded_span', JSON.stringify(input.coded_span));
-        return request<Upload>('/uploads', { method: 'POST', body });
+        return responseData(client.POST('/v1/uploads', {
+          body: { ...input, coded_span: input.coded_span ? JSON.stringify(input.coded_span) : undefined },
+          bodySerializer(values) {
+            const form = new FormData();
+            for (const [field, value] of Object.entries(values)) {
+              if (value !== undefined) form.set(field, value);
+            }
+            return form;
+          },
+        }));
       }
 
-      if (input.file.size > 300 * 1024 * 1024) throw new Error('Recordings must be at most 300 MiB.');
+      if (input.file.size > MAX_UPLOAD_BYTES) {
+        throw new Error(`Recordings must be at most ${MAX_UPLOAD_BYTES / 1024 ** 2} MiB.`);
+      }
       let saved = pending.get(input);
       if (!saved) {
-        if (input.gold && input.gold.size > 1024 * 1024) throw new Error('Gold file must be at most 1 MiB.');
+        if (input.gold && input.gold.size > MAX_GOLD_BYTES) {
+          throw new Error(`Gold file must be at most ${MAX_GOLD_BYTES / 1024 ** 2} MiB.`);
+        }
         let gold: unknown;
         try { gold = input.gold ? JSON.parse(await input.gold.text()) : undefined; }
         catch { throw new Error('Gold file must contain valid JSON.'); }
-        const started = await recordingRequest<{ upload_id: string; upload: { url: string; method: string; headers: Record<string, string> } }>('/uploads/audio', json({
+        const started = await recordingRequest(() => responseData(client.POST('/v1/uploads/audio', { body: {
           filename: input.file.name, content_type: input.file.type, size: input.file.size,
-          change_goal: input.change_goal, language: input.language, coded_span: input.coded_span, ...(gold === undefined ? {} : { gold }),
-        }), 'prepare');
+          change_goal: input.change_goal, language: input.language, coded_span: input.coded_span, gold,
+        } })), 'prepare');
         saved = { ...started, written: false };
         pending.set(input, saved);
       }
@@ -193,7 +160,10 @@ export function createEvalApi(base: string, fetcher: typeof fetch, storageFetch:
         saved.written = true;
       }
       try {
-        const completed = await recordingRequest<Upload>(`/uploads/${id(saved.upload_id)}/complete`, json({}), 'complete');
+        const upload_id = saved.upload_id;
+        const completed = await recordingRequest(() => responseData(client.POST(
+          '/v1/uploads/{upload_id}/complete', { params: { path: { upload_id } } },
+        )), 'complete');
         pending.delete(input);
         return completed;
       } catch (error) {
@@ -201,8 +171,12 @@ export function createEvalApi(base: string, fetcher: typeof fetch, storageFetch:
         throw error;
       }
     },
-    getUpload: (uploadId, signal) => request(`/uploads/${id(uploadId)}`, { signal }),
-    speakers: (uploadId, speaker) => request(`/uploads/${id(uploadId)}/speakers`, json({ clinician_speaker: speaker })),
-    start: input => request('/runs', json(input)),
+    getUpload: (upload_id: string, signal?: AbortSignal) =>
+      responseData(client.GET('/v1/uploads/{upload_id}', { params: { path: { upload_id } }, signal })),
+    speakers: (upload_id: string, clinician_speaker: string) =>
+      responseData(client.POST('/v1/uploads/{upload_id}/speakers', {
+        params: { path: { upload_id } }, body: { clinician_speaker },
+      })),
+    start: (input: RunInput) => responseData(client.POST('/v1/runs', { body: input })),
   };
 }
