@@ -5,15 +5,22 @@ resource "google_iam_workload_identity_pool" "github" {
   depends_on                = [google_project_service.api]
 }
 
+locals {
+  # Only the eval deploy workflow, run from main, may impersonate the deployer. `workflow_ref` is the top-level
+  # (caller) workflow, so jobs in the reusable _deploy-cloudrun.yml it calls match too, while any other workflow does not.
+  deploy_workflow = "${var.github_repository}/.github/workflows/eval-deploy.yml"
+}
+
 resource "google_iam_workload_identity_pool_provider" "github" {
   project                            = var.project
   workload_identity_pool_id          = google_iam_workload_identity_pool.github.workload_identity_pool_id
   workload_identity_pool_provider_id = "github"
-  attribute_condition                = "assertion.repository=='${var.github_repository}' && assertion.ref=='refs/heads/main'"
+  attribute_condition                = "assertion.repository=='${var.github_repository}' && assertion.ref=='refs/heads/main' && assertion.workflow_ref=='${local.deploy_workflow}@refs/heads/main'"
   attribute_mapping = {
-    "google.subject"       = "assertion.sub"
-    "attribute.repository" = "assertion.repository"
-    "attribute.ref"        = "assertion.ref"
+    "google.subject"          = "assertion.sub"
+    "attribute.repository"    = "assertion.repository"
+    "attribute.ref"           = "assertion.ref"
+    "attribute.workflow_file" = "assertion.workflow_ref.extract('{file}@')"
   }
   oidc {
     issuer_uri = "https://token.actions.githubusercontent.com"
@@ -39,7 +46,7 @@ locals {
 resource "google_service_account_iam_member" "deployer_wif" {
   service_account_id = google_service_account.deployer.name
   role               = "roles/iam.workloadIdentityUser"
-  member             = "principalSet://iam.googleapis.com/${local.wif_pool_root}/${google_iam_workload_identity_pool.github.workload_identity_pool_id}/attribute.repository/${var.github_repository}"
+  member             = "principalSet://iam.googleapis.com/${local.wif_pool_root}/${google_iam_workload_identity_pool.github.workload_identity_pool_id}/attribute.workflow_file/${local.deploy_workflow}"
 }
 
 locals {
