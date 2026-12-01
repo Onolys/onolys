@@ -889,6 +889,8 @@ export type components = {
              * @enum {string}
              */
             model_kind: "chat" | "classifier";
+            /** Note */
+            note?: string | null;
             /**
              * Prod
              * @default false

@@ -28,6 +28,7 @@ class EngineOption(BaseModel):
     engine: str
     model_kind: ModelKind
     config: str | None = None
+    note: str | None = None
     prod: bool = False
     version: str | None = None
 
@@ -131,9 +132,16 @@ def options(
             if combo is None:
                 raise ConfigError(f"Evaluation {name!r} has no model kind.")
             prod = name == DEFAULT_EVALUATION
+            note = None
+            if name == "miti-jev":
+                note = (
+                    "Classifier probabilities produce global ratings without reasons or evidence. "
+                    "This evaluation omits global rating caps and tips."
+                )
             engines.append(EngineOption(
                 id=name, label=name + (" (prod)" if prod else ""), engine=name,
                 prod=prod, version=engine.protocol().version, model_kind=combo.model_kind,
+                note=note,
             ))
         models = [ModelOption(
             id=m.id, label=m.label, kind=m.kind, context_tokens=m.context_tokens,

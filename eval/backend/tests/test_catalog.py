@@ -296,6 +296,9 @@ def test_all_shipped_engine_options_use_public_protocol_metadata(services):
     for entry in ai:
         assert entry["version"] == Engine.load(entry["id"]).protocol().version
         assert entry["engine"] == entry["id"]
+    assert "without reasons or evidence" in ai[-1]["note"]
+    assert "omits global rating caps and tips" in ai[-1]["note"]
+    assert all("note" not in entry for entry in ai[:-1])
 
 
 def test_native_repository_and_blob_composition_use_explicit_project(services):
