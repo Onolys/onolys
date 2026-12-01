@@ -79,7 +79,7 @@ def claim_run(db: Db, uid: str, sid: str, run_id: str, now: datetime, lease_s: f
         d = run.to_dict() or {}
         claim = decide_claim(d.get("status"), d.get("started"), d.get("attempts", 0), now, lease_s)
         if claim.outcome in ("claimed", "busy"):
-            _require_running_session(session)
+            _require_active_run(session, run)
         if claim.outcome == "claimed":
             txn.update(
                 run.reference,
@@ -95,11 +95,11 @@ def claim_run(db: Db, uid: str, sid: str, run_id: str, now: datetime, lease_s: f
     return in_transaction(db, txn_fn)
 
 
-def _require_running_session(session: DocumentSnapshot) -> None:
+def _require_active_run(session: DocumentSnapshot, run: DocumentSnapshot) -> None:
     state = session.get("state")
     if state == c.SESSION_CANCELLED:
         raise Cancelled()
-    if state != c.SESSION_RUNNING:
+    if state != c.SESSION_RUNNING or (run.to_dict() or {}).get("released"):
         raise Superseded()
 
 
@@ -121,7 +121,7 @@ class RunAttempt:
         session, run = _owned_run(self.db, self.uid, self.sid, self.run_id, txn)
         if run.get("attempts") != self.number:
             raise Superseded()
-        _require_running_session(session)
+        _require_active_run(session, run)
         if run.get("status") != "running":
             raise Superseded()
         return effect(txn, session, run)

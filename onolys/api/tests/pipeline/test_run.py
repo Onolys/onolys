@@ -714,8 +714,10 @@ async def test_late_publication_cleans_only_losing_report_and_artifacts(env, mon
     (run,) = data_docs.list_runs(env.db, env.uid, sid)
     assert (run.attempts, run.status, run.released, run.unit_kept) == (2, "done", True, True)
     assert env.counters() == (0, 1)
-    (report,) = data_docs.list_reports(env.db, env.uid, sid)
-    assert report.version == 1 and report.pointer is not None
+    (listed,) = data_docs.list_reports(env.db, env.uid, sid)
+    assert listed.version == 1
+    report = data_docs.get_report(env.db, env.uid, sid, run.run_id, resolve=False)
+    assert report.pointer is not None
     stored = data_docs.get_report(env.db, env.uid, sid, run.run_id)
     assert stored.report["method"]["limits"][-1] == "attempt 2"
     assert env.blobs.list_keys(f"{env.uid}/{sid}/reports/") == [report.pointer.key]

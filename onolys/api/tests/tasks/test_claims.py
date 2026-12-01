@@ -11,6 +11,7 @@ from onolys_api.data import docs as data_docs
 from onolys_api.data.models import RunDoc
 from onolys_api.data.store import NotFoundError
 from onolys_api.tasks import claims as tasks_claims
+from onolys_api.tasks.errors import Superseded
 
 blobs = document_builders.blobs
 
@@ -86,6 +87,26 @@ def test_claim_run_lifecycle(repo):
     assert tasks_claims.claim_run(repo, uid, sid, run_id, now, LEASE).outcome == "busy"
     data_docs.update_run(repo, uid, sid, run_id, {"status": "done"})
     assert tasks_claims.claim_run(repo, uid, sid, run_id, now, LEASE).outcome == "done"
+
+
+def test_a_released_run_cannot_write_to_a_running_session(repo):
+    from helpers.document_builders import create_running_run
+
+    uid, sid = seed(repo)
+    create_running_run(repo, uid, sid, "old")
+    data_docs.update_run(repo, uid, sid, "old", {"released": True})
+    create_running_run(repo, uid, sid, "current")
+
+    with pytest.raises(Superseded):
+        tasks_claims.RunAttempt(repo, uid, sid, "old", 1).update(llm_started=True)
+    with pytest.raises(Superseded):
+        tasks_claims.claim_run(repo, uid, sid, "old", datetime.now(UTC), LEASE)
+    assert data_docs.get_run(repo, uid, sid, "old").llm_started is False
+
+    # A free run still owns a slot until it is settled.
+    tasks_claims.RunAttempt(repo, uid, sid, "current", 1).update(llm_started=True)
+    current = data_docs.get_run(repo, uid, sid, "current")
+    assert current.llm_started and not current.counted and not current.released
 
 
 def test_claim_is_uid_scoped(repo):
