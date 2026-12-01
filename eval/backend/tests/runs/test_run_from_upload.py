@@ -6,7 +6,7 @@ import pytest
 from helpers.app import AUTH, client
 from helpers.repository import list_runs
 from helpers.runs import queued, saved_upload, start
-from helpers.uploads import transcript, upload
+from helpers.uploads import gold, transcript, upload
 
 from onolys_eval_backend.eval_sessions import read_transcript
 from onolys_eval_backend.uploads.common import read_json, write_json
@@ -87,24 +87,26 @@ def test_run_uses_transcript_language_if_upload_omits_language(services, languag
 
 def test_upload_readiness_and_override_snapshot(services):
     saved_upload(services, has_gold=True)
+    span = {"start_turn": 0, "end_turn": 1}
+    write_json(services.audio_bucket, "uploads/saved/gold.json", {**gold(), "coded_span": span})
     c = client(services=services)
     response = start(
         c,
         input={"upload_id": "saved"},
         change_goal="override goal",
         language="fr",
-        coded_span={"start_turn": 0, "end_turn": 1},
+        coded_span=span,
     )
     assert response.status_code == 200, response.text
     rid = response.json()["runs"][0]["run_id"]
     doc = services.repository.get_run(rid)
     assert (doc["change_goal"], doc["language"]) == ("override goal", "fr")
-    assert doc["coded_span"] == {"start_turn": 0, "end_turn": 1}
+    assert doc["coded_span"] == span
     ((sid, entry),) = doc["sessions"].items()
     assert entry["dataset_session_id"] == "saved"
     session = services.repository.get_session(sid)
     assert session.change_goal == "override goal" and session.language == "fr"
-    assert session.coded_span.model_dump() == {"start_turn": 0, "end_turn": 1}
+    assert session.coded_span.model_dump() == span
     assert session.gold_ref is not None  # gold copied once (the compare-time reference)
     # The session snapshot is immutable: corrupting the upload cannot change it.
     write_json(services.audio_bucket, "uploads/saved/transcript.json", {"corrupted": True})

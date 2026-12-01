@@ -59,7 +59,8 @@ def test_duplicate_check_filters_run_status(services, status, expected):
     ("coded_span", {"start_turn": 0, "end_turn": 1}),
 ])
 def test_upload_overrides_change_dedupe_key_and_session_set(services, field, value):
-    saved_upload(services, has_gold=True)
+    # Test a span change on a transcript-only upload so the gold identity stays constant.
+    saved_upload(services, has_gold=field != "coded_span")
     c = client(services=services)
     base = {"input": {"upload_id": "saved"}}
     a, a_sids = make_run(c, **base)
@@ -76,7 +77,7 @@ def test_upload_overrides_change_dedupe_key_and_session_set(services, field, val
     ("coded_span", {"start_turn": 0, "end_turn": 1}),
 ])
 def test_saved_upload_default_changes_dedupe_key_but_rerun_keeps_pins(services, field, value):
-    saved_upload(services, has_gold=True)
+    saved_upload(services, has_gold=field != "coded_span")
     c = client(services=services)
     repo = services.repository
     selection = {"input": {"upload_id": "saved"}}
