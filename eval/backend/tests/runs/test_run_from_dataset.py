@@ -99,6 +99,7 @@ def test_dataset_full_session_null_span_is_pinned_as_null(services):
     source = read_json(services.datasets, "datasets/synthetic/manifest.json")
     source["sessions"][0]["coded_span"] = None
     write_json(services.datasets, "datasets/synthetic/manifest.json", source)
+    write_json(services.datasets, "datasets/synthetic/one/gold.json", {**gold(), "coded_span": None})
     response = start(client(services=services))
     assert response.status_code == 200, response.text
     run = services.repository.get_run(response.json()["runs"][0]["run_id"])

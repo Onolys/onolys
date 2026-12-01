@@ -357,3 +357,25 @@ def test_options_return_one_default_selection_for_all_inputs(services):
     assert defaults["engines"] == ["miti"]
     assert defaults["selection"] == SELECTION
     assert upload.json()["defaults"] == defaults
+
+
+@pytest.mark.parametrize(("found", "status", "failure_class"), [
+    (None, 404, "absent"), (RuntimeError("store down"), 503, "infrastructure"),
+])
+def test_unavailable_upload_is_logged_with_its_failure_class(
+    catalog_services, monkeypatch, caplog, found, status, failure_class
+):
+    def lookup(*args):
+        if found is None:
+            return None
+        raise found
+
+    monkeypatch.setattr("onolys_eval_backend.catalog.owned_upload", lookup)
+    with caplog.at_level("WARNING"):
+        response = client(catalog_services).get(
+            "/v1/options?mode=upload&upload_id=missing", headers=AUTH)
+    assert response.status_code == status
+    (record,) = [r for r in caplog.records if r.getMessage() == "request_unavailable"]
+    assert record.fields["operation"] == "upload_lookup"
+    assert record.fields["failure_class"] == failure_class
+    assert "store down" not in caplog.text

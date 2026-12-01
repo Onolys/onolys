@@ -86,6 +86,32 @@ def read_transcript(blobs, session: EvalSession) -> Transcript:
     return Transcript.model_validate(data)
 
 
+def resolve_gold(reader, source: SessionSource, transcript: Transcript, span) -> Gold | None:
+    """The gold for a labeled input, or None for a transcript-only input (no gold path).
+
+    Discovery advertised this gold, so a missing object fails the import. A gold with no span
+    covers the full session and so only fits a full-session run."""
+    if not source.gold_path:
+        return None
+    try:
+        gold = Gold.model_validate(read_json(reader, source.gold_path))
+    except BlobNotFoundError:
+        raise SessionImportError("Gold for this session is no longer available") from None
+    if source.dataset_id and (
+        gold.dataset_id != source.dataset_id or gold.session_id != source.dataset_session_id
+    ):
+        raise SessionImportError("Gold identity mismatch")
+    turn_ids = {t.id for t in transcript.turns}
+    if any(row.turn_id not in turn_ids for row in gold.utterance_codes or []):
+        raise SessionImportError("Gold refers to an unknown transcript turn")
+    gold_span = (
+        CodedSpan.model_validate(gold.coded_span.model_dump()) if gold.coded_span else None
+    )
+    if gold_span != span:
+        raise SessionImportError("Gold span does not match the selected span")
+    return gold
+
+
 def ensure_session(services, source: SessionSource) -> str:
     reader = services.datasets if source.source == "dataset" else services.audio_bucket
     try:
@@ -97,27 +123,12 @@ def ensure_session(services, source: SessionSource) -> str:
         raise SessionImportError("Unresolved speakers")
     span = CodedSpan.model_validate(source.coded_span) if source.coded_span else None
     Engine.load(DEFAULT_EVALUATION).check_input(transcript, span)
-    gold_ref = None
-    if source.gold_path:
-        try:
-            gold = Gold.model_validate(read_json(reader, source.gold_path))
-        except BlobNotFoundError:
-            gold = None
-        if gold is not None:
-            if source.dataset_id and (
-                gold.dataset_id != source.dataset_id
-                or gold.session_id != source.dataset_session_id
-            ):
-                raise SessionImportError("Gold identity mismatch")
-            if any(row.turn_id not in {t.id for t in transcript.turns}
-                   for row in gold.utterance_codes or []):
-                raise SessionImportError("Gold refers to an unknown transcript turn")
-            Engine.load(DEFAULT_EVALUATION).check_input(
-                transcript, CodedSpan.model_validate(gold.coded_span.model_dump())
-            )
-            gold_ref = _pin(
-                services.blobs, GOLD_PREFIX, gold.model_dump(mode="json", by_alias=True)
-            )
+    gold = resolve_gold(reader, source, transcript, span)
+    gold_ref = (
+        _pin(services.blobs, GOLD_PREFIX, gold.model_dump(mode="json", by_alias=True))
+        if gold is not None
+        else None
+    )
     transcript_ref = _pin(services.blobs, TRANSCRIPT_PREFIX, transcript.model_dump(mode="json"))
     inputs = {
         "dataset_id": source.dataset_id,

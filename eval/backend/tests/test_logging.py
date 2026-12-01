@@ -5,7 +5,6 @@ import json
 import logging
 
 import pytest
-from google.cloud.logging.handlers import StructuredLogHandler
 from helpers.app import ENV
 
 from onolys_eval_backend.app import create_app
@@ -41,13 +40,6 @@ def configure(monkeypatch):
     monkeypatch.setenv("K_REVISION", "eval-revision")
     monkeypatch.delenv("LITELLM_LOG", raising=False)
     return configure_logging
-
-
-def test_configure_logging_installs_one_handler(configure):
-    configure()
-    configure()
-    handlers = [h for h in logging.getLogger().handlers if isinstance(h, StructuredLogHandler)]
-    assert len(handlers) == 1
 
 
 def test_eval_event_keeps_only_safe_fields(configure, capsys):

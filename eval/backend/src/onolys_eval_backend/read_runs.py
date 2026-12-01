@@ -10,7 +10,7 @@ from fastapi import APIRouter, HTTPException, Query, Request
 
 from onolys_eval_backend import eval_view
 from onolys_eval_backend.access import owned_by, require_run, valid_record_id
-from onolys_eval_backend.logs import emit
+from onolys_eval_backend.logs import emit, log_unavailable
 from onolys_eval_backend.runs.create import rerun_saved
 from onolys_eval_backend.runs.models import ModelKindMismatch, RerunRequest, SavedInputUnavailable
 from onolys_eval_backend.runs.responses import RerunResult, RunDetail, RunHistory
@@ -141,10 +141,14 @@ def rerun(request: Request, run_id: str, body: RerunRequest | None = None):
             request.state.user_email, request.state.user_uid,
         )
     except ModelKindMismatch as error:
+        log_unavailable(logger, "rerun", "invalid", error, run_id=run_id)
         raise HTTPException(422, error.detail) from None
     except SavedInputUnavailable as error:
+        log_unavailable(logger, "rerun", "absent", error, run_id=run_id)
         raise HTTPException(409, str(error)) from None
-    except (ValueError, KeyError):
+    except (ValueError, KeyError) as error:
+        log_unavailable(logger, "rerun", "invalid", error, run_id=run_id)
         raise HTTPException(422, "Invalid saved run configuration.") from None
-    except Exception:
+    except Exception as error:
+        log_unavailable(logger, "rerun", "infrastructure", error, run_id=run_id)
         raise HTTPException(503, "Run creation unavailable.") from None
