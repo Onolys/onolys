@@ -16,7 +16,6 @@ COPY onolys/engine onolys/engine
 COPY onolys/api/src onolys/api/src
 COPY eval/core/src eval/core/src
 COPY eval/backend/src eval/backend/src
-COPY eval/backend/prices.yaml eval/backend/prices.yaml
 RUN uv sync --frozen --no-dev --no-editable --package onolys-eval-backend
 
 FROM python:3.12-slim-bookworm
@@ -25,9 +24,13 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --system --uid 10001 --create-home onolys
 COPY --from=build /opt/venv /opt/venv
-COPY eval/config /app/config
+COPY onolys/infra/models.yaml /app/config/models.yaml
+COPY onolys/infra/prices.yaml /app/config/prices.yaml
+COPY onolys/infra/staging/routes.yaml /app/config/staging/routes.yaml
+COPY onolys/infra/staging/stt_providers.yaml /app/config/staging/stt_providers.yaml
 ARG GIT_SHA=dev
 ENV PATH=/opt/venv/bin:$PATH PYTHONUNBUFFERED=1 PORT=8080 ENV=staging \
+    PRICES_FILE=/app/config/prices.yaml \
     GIT_SHA=${GIT_SHA} \
     LITELLM_LOCAL_MODEL_COST_MAP=True
 WORKDIR /app

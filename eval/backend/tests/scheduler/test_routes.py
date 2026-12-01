@@ -1,18 +1,17 @@
 """Immutable selection snapshots retain the engine's full execution route."""
-from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from helpers.paths import MODELS_YAML, ROUTES_YAML
 from onolys_engine import InputError, load_models, load_registry
 
 from onolys_eval_backend.scheduler.routes import route_snapshot
 
 
 def services():
-    root = Path(__file__).resolve().parents[3]
     return SimpleNamespace(
-        models=load_models(root / "config/models.yaml"),
-        routes=load_registry(root / "config/staging/routes.yaml", env={}),
+        models=load_models(MODELS_YAML),
+        routes=load_registry(ROUTES_YAML, env={}),
     )
 
 

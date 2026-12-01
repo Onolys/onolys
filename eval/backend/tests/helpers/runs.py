@@ -6,24 +6,23 @@ from pathlib import Path
 import pytest
 from helpers.app import AUTH
 from helpers.native import manifest
+from helpers.paths import MODELS_YAML, ROUTES_YAML
 from helpers.uploads import gold, transcript
 from onolys_engine import load_models, load_registry
 
 from onolys_eval_backend.storage import write_json
 
-REPO_CONFIG = Path(__file__).parents[3] / "config"
-
 
 @pytest.fixture
 def eval_routes(tmp_path, monkeypatch):
     """Real route/model files (the worker's drift check reads them) plus the test preset names."""
-    text = (REPO_CONFIG / "staging" / "routes.yaml").read_text()
+    text = ROUTES_YAML.read_text()
     extra = "presets:\n  configured-prod:\n    routes: {}\n"
     assert "presets:\n" in text
     path = tmp_path / "routes.yaml"
     path.write_text(text.replace("presets:\n", extra, 1))
     monkeypatch.setenv("ROUTES_FILE", str(path))
-    monkeypatch.setenv("MODELS_FILE", str(REPO_CONFIG / "models.yaml"))
+    monkeypatch.setenv("MODELS_FILE", str(MODELS_YAML))
 
 
 @pytest.fixture
@@ -35,7 +34,7 @@ def configure_services(s):
     path = Path(os.environ["ROUTES_FILE"])
     s.config = s.config.model_copy(update={"routes_file": str(path)})
     s.routes = load_registry(path, env={})
-    s.models = load_models(REPO_CONFIG / "models.yaml")
+    s.models = load_models(MODELS_YAML)
     s.enqueue_calls = []
     enqueue = s.queue.enqueue
 

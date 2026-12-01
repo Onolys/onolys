@@ -7,17 +7,13 @@ import pytest
 from fastapi.testclient import TestClient
 from helpers.app import AUTH, ENV, Verifier
 from helpers.native import manifest
+from helpers.paths import MODELS_YAML, ROUTES_YAML
 from helpers.runs import configure_services
 from onolys_engine import Engine, RouteRegistry, load_models, load_registry, resolve_preset
 
 from onolys_eval_backend import create_app
 from onolys_eval_backend.config import EvalConfig
 from onolys_eval_backend.storage import write_json
-
-MODELS_YAML = Path(__file__).resolve().parents[2] / "config" / "models.yaml"
-STAGING_ROUTES = Path(__file__).resolve().parents[2] / "config" / "staging" / "routes.yaml"
-
-
 
 
 @pytest.fixture
@@ -81,7 +77,7 @@ def test_options_models_match_models_yaml(services):
 
 
 def test_default_selection_equals_resolved_mid_route_of_staging_config(services):
-    registry = load_registry(STAGING_ROUTES, env={})
+    registry = load_registry(ROUTES_YAML, env={})
     mid = resolve_preset("default", registry, {})[0]["mid"]
     services.routes = registry
     data = client(services, DEFAULT_PRESET="default").get("/v1/options", headers=AUTH).json()
@@ -269,8 +265,6 @@ def test_catalog_lists_wider_label_schemes(services):
 
 
 def test_catalog_lists_committed_public_datasets(services):
-    from pathlib import Path
-
     from onolys_eval.manifest import load_manifest
     root = Path(__file__).resolve().parents[2] / "datasets"
     for ident in ("casaa-miti-practice", "mi-tags-sample", "annomi", "hlqc", "automisc-human", "welivita-mi", "phac-en"):

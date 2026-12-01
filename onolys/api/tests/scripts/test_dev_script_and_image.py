@@ -181,7 +181,7 @@ def test_dockerfile_copies_workspace_manifests_and_required_sources(dockerfile):
         assert "COPY onolys/infra/models.yaml /app/config/models.yaml" in code
     else:
         assert eval_sources == eval_manifests | {
-            "eval/core/src", "eval/backend/src", "eval/backend/prices.yaml", "eval/config",
+            "eval/core/src", "eval/backend/src",
         }
-        assert "COPY eval/config /app/config" in code
+        assert "COPY onolys/infra/models.yaml /app/config/models.yaml" in code
         assert not re.search(r"\bapt-get install[^\n]*\bgit\b", code)

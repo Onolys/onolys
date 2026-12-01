@@ -11,6 +11,12 @@
 !onolys/api/pyproject.toml
 !onolys/api/src/
 !onolys/api/src/**
+!onolys/infra/
+!onolys/infra/models.yaml
+!onolys/infra/prices.yaml
+!onolys/infra/staging/
+!onolys/infra/staging/routes.yaml
+!onolys/infra/staging/stt_providers.yaml
 !eval/
 !eval/core/
 !eval/core/pyproject.toml
@@ -18,13 +24,8 @@
 !eval/core/src/**
 !eval/backend/
 !eval/backend/pyproject.toml
-!eval/backend/prices.yaml
 !eval/backend/src/
 !eval/backend/src/**
-!eval/config/
-!eval/config/models.yaml
-!eval/config/staging/
-!eval/config/staging/*.yaml
 **/.git
 .worktrees
 **/__pycache__

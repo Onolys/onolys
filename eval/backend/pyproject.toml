@@ -38,9 +38,6 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["src/onolys_eval_backend"]
 
-[tool.hatch.build.targets.wheel.force-include]
-"prices.yaml" = "onolys_eval_backend/prices.yaml"
-
 [tool.ruff]
 line-length = 100
 target-version = "py312"

@@ -1,7 +1,7 @@
 """Load backend pricing configuration and project pinned cell usage."""
 
+import os
 from collections.abc import Mapping
-from importlib.resources import files
 from pathlib import Path
 
 import yaml
@@ -12,13 +12,8 @@ from onolys_eval.metrics.prices import PriceBook as TokenPriceBook
 class PriceBook(TokenPriceBook):
     @classmethod
     def from_yaml(cls, path: str | Path | None = None) -> 'PriceBook':
-        if path is None:
-            resource = files('onolys_eval_backend').joinpath('prices.yaml')
-            # Editable source checkouts keep the hand-maintained file at backend root.
-            text = (resource.read_text() if resource.is_file()
-                    else Path(__file__).resolve().parents[2].joinpath('prices.yaml').read_text())
-        else:
-            text = Path(path).read_text()
+        # Single source: onolys/infra/prices.yaml (image: /app/config/prices.yaml) via PRICES_FILE.
+        text = Path(path or os.environ['PRICES_FILE']).read_text()
         data = yaml.safe_load(text) or {}
         return cls(data.get('models', {}))
 
