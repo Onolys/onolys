@@ -5,8 +5,9 @@ import pytest
 from helpers.repository import list_runs
 from onolys_api.data.blobs import BlobNotFoundError
 from onolys_api.data.local_blobs import LocalBlobStore
+from onolys_engine import PriceBook
 
-from onolys_eval_backend.costs import PriceBook, estimate_route_cost
+from onolys_eval_backend.costs import estimate_route_cost
 from onolys_eval_backend.storage import read_json, write_json
 
 
@@ -208,3 +209,29 @@ def test_openai_fallback_rates_have_official_source_and_snapshot(model, input_ra
     assert cost.cost_usd == pytest.approx(input_rate + output_rate)
     assert cost.is_estimate is True and cost.rate_as_of == "2026-11-25"
     assert cost.source.startswith(f"https://developers.openai.com/api/docs/models/{model}")
+
+
+def test_engine_scheduler_and_report_price_the_same_usage_alike(monkeypatch):
+    from types import SimpleNamespace
+
+    from onolys_engine.llm import prices as price_source
+    from onolys_engine.llm.litellm_client import _usage
+
+    from onolys_eval_backend.scheduler.state import _cost
+
+    monkeypatch.setenv("PRICES_FILE", str(Path(__file__).resolve().parents[3]
+                                          / "onolys/infra/prices.yaml"))
+    price_source.price_book.cache_clear()
+    book = PriceBook.from_yaml()
+    for model, expected in (("typesafe/jev-1.14.0", 0.00105), ("unpriced/never-listed", None)):
+        resp = SimpleNamespace(usage=SimpleNamespace(prompt_tokens=25_000, completion_tokens=500))
+        engine = _usage(resp, model)
+        run = SimpleNamespace(usage={"input_tokens": 25_000, "output_tokens": 500, "calls": 1,
+                                     "cost_usd": None})
+        cell = {"route_snapshot": {"route": {"litellm_id": model}}, "usage": run.usage}
+        report = estimate_route_cost(book, cell).cost_usd
+        scheduler, unpriced = _cost(SimpleNamespace(prices=book), run, model)
+        assert engine.cost_usd == report == (expected if expected is None else pytest.approx(expected))
+        assert scheduler == (expected or 0.0) or scheduler == pytest.approx(expected)
+        assert unpriced is (expected is None)
+    price_source.price_book.cache_clear()

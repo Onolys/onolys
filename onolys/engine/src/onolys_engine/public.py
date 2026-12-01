@@ -37,6 +37,7 @@ from .llm import (
 )
 from .llm.errors import LLMError, LLMRateLimited, LLMTimeout, LLMUnavailable, is_transient
 from .llm.models import Model, find_model, load_models, models_path
+from .llm.prices import CostEstimate, PriceBook, resolve_cost
 from .llm.routes import Route, RouteRegistry, load_registry, resolve_preset, route_for_combo
 from .presets import PresetInfo, list_presets
 from .report.base import Tip
@@ -103,6 +104,7 @@ __all__ = [
     "ChangelogEntry",
     "CodedSpan",
     "ConfigError",
+    "CostEstimate",
     "EngineError",
     "EngineResult",
     "FixtureClient",
@@ -123,6 +125,7 @@ __all__ = [
     "Model",
     "OutputInvalid",
     "PresetInfo",
+    "PriceBook",
     "ProgressCb",
     "ProtocolInfo",
     "Route",
@@ -158,6 +161,7 @@ __all__ = [
     "make_client",
     "merge_codes",
     "models_path",
+    "resolve_cost",
     "resolve_preset",
     "route_for_combo",
     "segment_params",

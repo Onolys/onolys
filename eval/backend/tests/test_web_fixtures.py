@@ -10,10 +10,9 @@ import pytest
 from compare import builder
 from helpers.app import AUTH, client
 from helpers.compare_seed import seed
+from onolys_engine import PriceBook
 from onolys_eval.metrics.lines import no_line_output
 from onolys_eval.summary.run_report import parse_report
-
-from onolys_eval_backend.costs import PriceBook
 
 FIXTURES = Path(__file__).resolve().parents[2] / "web/src/compare/fixtures"
 REPORTS = Path(__file__).resolve().parent / "compare/fixtures"

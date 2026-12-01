@@ -135,6 +135,7 @@ LOG_FIELDS: frozenset[str] = frozenset({
 PROVIDER_ERROR_MAX_CHARS = 300
 MAX_FIRST_ISSUES = 10
 ROUTES_ENV = "ROUTES_FILE"
+PRICES_ENV = "PRICES_FILE"
 EXTENDS_KEY = "extends"  # routes file key naming its shared base file
 DEFAULT_PRESET_ENV = "DEFAULT_PRESET"
 DEFAULT_PRESET_NAME = "default"
