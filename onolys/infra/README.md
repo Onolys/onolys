@@ -76,8 +76,9 @@ python3 -m pytest infra/scripts -q
 
 Validate/test initialize with `-backend=false`; Terraform tests use mocked providers
 and plan assertions. The three Python test files exercise the retained scripts.
-Runtime YAML is baked into the image under `/app/config/<env>/` and
-`/app/config/models.yaml`; repository paths are `infra/<env>/` and `infra/models.yaml`.
+Runtime YAML is baked into the image under `/app/config/` (`models.yaml`, `routes-base.yaml`,
+`stt_providers.yaml`, `voice_providers.yaml`) and `/app/config/<env>/routes.yaml`; repository paths
+are `infra/*.yaml` and `infra/<env>/routes.yaml`.
 
 ## Post-merge migration gates
 

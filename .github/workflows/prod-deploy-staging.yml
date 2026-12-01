@@ -131,7 +131,7 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
       - name: Config guard (inside the pushed image, by digest)
-        # Runs: docker run --rm --entrypoint test <image@digest> -s /app/config/<env>/<file>.yaml for each file.
+        # Runs: docker run --rm --entrypoint test <image@digest> -s /app/config/<file>.yaml for each file.
         env:
           IMAGE: ${{ steps.vars.outputs.repo }}@${{ steps.push.outputs.digest }}
         run: bash scripts/ci/check_config.sh --image "$IMAGE"
