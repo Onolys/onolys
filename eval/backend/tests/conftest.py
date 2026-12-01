@@ -16,6 +16,14 @@ def settings_come_from_arguments(monkeypatch):
         monkeypatch.delenv(field.validation_alias, raising=False)
 
 
+@pytest.fixture(scope="session", autouse=True)
+def routes_file_for_seeded_worlds():
+    """The session-scoped compare world runs the engine before any per-test setup."""
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv("ROUTES_FILE", str(ROUTES_YAML))
+        yield
+
+
 @pytest.fixture(autouse=True)
 def config_files_come_from_onolys_infra(monkeypatch):
     """Eval owns no config copies; code reads models and prices from the product files by env path."""
