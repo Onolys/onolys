@@ -1,4 +1,4 @@
-/* CSS entry. Cascade order: theme, base (Tailwind preflight + @onolys/common base), components, utilities. Only the design system styles the app. */
+/* CSS entry. Cascade order: theme, base (Tailwind preflight + design-system base), components, utilities. Only the design system styles the app. */
 @layer theme, base, components, utilities;
 @import "tailwindcss";
 @import "@ds/styles/theme.css";

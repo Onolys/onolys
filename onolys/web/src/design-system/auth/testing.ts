@@ -1,5 +1,5 @@
 /**
- * `@onolys/common/auth/testing`: drive the real Firebase service against the Auth emulator in tests.
+ * `design-system/auth/testing`: drive the real Firebase service against the Auth emulator in tests.
  * Plain functions over the Firebase SDK and the emulator's documented REST API; no fake service.
  * Run the tests under `firebase emulators:exec --only auth --project demo-onolys`. Needs the optional peer `firebase`.
  * Not part of the app runtime: it is the one source file the privacy guard skips (it talks to the emulator over HTTP).

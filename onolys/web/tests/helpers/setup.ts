@@ -26,7 +26,7 @@ const hasDom = typeof window !== "undefined";
 if (hasDom && !Element.prototype.scrollIntoView)
   Element.prototype.scrollIntoView = vi.fn();
 
-// Radix (via @onolys/common) needs these jsdom lacks: ResizeObserver, matchMedia, pointer capture, DOMRect.
+// Radix (via the design system) needs these jsdom lacks: ResizeObserver, matchMedia, pointer capture, DOMRect.
 if (typeof globalThis.ResizeObserver === "undefined") {
   globalThis.ResizeObserver = class ResizeObserver {
     observe() {}

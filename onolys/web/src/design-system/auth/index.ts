@@ -1,4 +1,4 @@
-/** `@onolys/common/auth`: provider-neutral sign-in (provider, guards, pages). Needs react-router and @tanstack/react-query. */
+/** `design-system/auth`: provider-neutral sign-in (provider, guards, pages). Needs react-router and @tanstack/react-query. */
 export { AUTH_PATHS } from "../constants";
 export { AuthProvider, useAuth, phaseOf, type AuthContextValue, type AuthPhase } from "./AuthProvider";
 export { PublicOnly, RequireUnverified, RequireVerified } from "./guards";

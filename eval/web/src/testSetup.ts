@@ -1,4 +1,4 @@
-// Radix (via @onolys/common Checkbox) needs ResizeObserver, which jsdom lacks (same stand-in the shared package's tests use).
+// Radix (via the design-system Checkbox) needs ResizeObserver, which jsdom lacks (same stand-in as the product tests).
 if (typeof globalThis.ResizeObserver === 'undefined') {
   globalThis.ResizeObserver = class ResizeObserver {
     observe() {}

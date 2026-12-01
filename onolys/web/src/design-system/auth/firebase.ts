@@ -1,5 +1,5 @@
 /**
- * `@onolys/common/auth/firebase`: the Firebase implementation of `AuthService` (modular `firebase/*` only).
+ * `design-system/auth/firebase`: the Firebase implementation of `AuthService` (modular `firebase/*` only).
  * This and `testing.ts` are the only files that import `firebase`. Needs the optional peer `firebase`.
  */
 import { initializeApp } from "firebase/app";
@@ -49,7 +49,7 @@ export interface EmailApi {
 export interface FirebaseServiceOptions {
   /** The email routes, or `null` for none: both email flows then reject `email/unavailable` (sign-up still works). */
   emailApi: EmailApi | null;
-  /** Auth emulator URL. Set only by tests (see `@onolys/common/auth/testing`); production passes none. */
+  /** Auth emulator URL. Set only by tests (see `design-system/auth/testing`); production passes none. */
   emulatorUrl?: string;
 }
 

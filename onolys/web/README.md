@@ -13,17 +13,15 @@ tests/ mirrors src/ (app/ api/ features/<x>/); helpers/ (setup, renderApp, csp);
 ```
 
 - `constants.ts` holds fixed values (Firestore collection, trusted app hosts, retry/stale/poll numbers, default contact address) and `ROUTES`, the only place a web URL path is written. `config.ts` alone reads `import.meta.env`.
-- Dependency rule — `features/*` import `api/`, `constants.ts`, `config.ts` and `@onolys/common`. `app/` imports features. A feature never imports `app/` or another feature except through a named export of the owning feature.
+- Dependency rule — `features/*` import `api/`, `constants.ts`, `config.ts` and `@ds`. `app/` imports features. A feature never imports `app/` or another feature except through a named export of the owning feature.
 - Tests import source with the `@/` alias (`src`). `src/` keeps relative imports.
 
-## Design system and sign-in (`@onolys/common`)
+## Design system and sign-in (`src/design-system`, alias `@ds`)
 
-- Dependency — `git+https://github.com/Onolys/onolys-common.git#v0.4.2` (public repo over HTTPS with committed `dist/`, so installation needs no build). Keep the lockfile `resolved` as `git+https://...`. After `npm i`, npm may rewrite it to `git+ssh://`. Change it back and check `GIT_SSH_COMMAND=false npm ci` still works.
-- It owns the theme, tokens, shared components, the account/theme/footer shell pieces and the whole sign-in feature (`@onolys/common/auth`, `/auth/firebase`, `/auth/testing`). This app keeps only `src/app/createAuthService.ts` (wires the email routes into the Firebase service) and `src/api/useApiClient.ts`.
-- CSS entry — `src/styles/index.css` (cascade layers `theme, base, components, utilities`). Fonts come from `@onolys/common/theme.css`. Keep `build.assetsInlineLimit` default so the font stays a `.woff2` file (CSP).
-- `/theme-init.js` is not committed. `npm run copy:theme-init` (run by `predev:*` and `prebuild`) copies it from the installed package into `public/`.
-- Bump with `npm i git+https://github.com/Onolys/onolys-common.git#vX.Y.Z`, fix `resolved` as above, run tests and e2e.
-- For local development against a checkout, use `npm i file:../../onolys-common` (path to your clone), run `npm run build:watch` there. npm symlinks it at `node_modules/@onolys/common`, and the existing `@source "../../node_modules/@onolys/common/dist"` follows that symlink. Restore the git spec and lockfile before committing.
+- Source — `src/design-system/` lives in this repo and is shared with `eval/web` through the `@ds` alias (no npm package, no version bump).
+- It owns the theme, tokens, shared components, the account/theme/footer shell pieces and the whole sign-in feature (`@ds/auth`, `@ds/auth/firebase`, `@ds/auth/testing`). This app keeps only `src/app/createAuthService.ts` (wires the email routes into the Firebase service) and `src/api/useApiClient.ts`.
+- CSS entry — `src/styles/index.css` (cascade layers `theme, base, components, utilities`). Fonts come from `src/design-system/styles/theme.css`. Keep `build.assetsInlineLimit` default so the font stays a `.woff2` file (CSP).
+- `/theme-init.js` is not committed. `npm run copy:theme-init` (run by `predev:*` and `prebuild`) copies it from `src/design-system/theme-init.js` into `public/`.
 
 ## Local development
 

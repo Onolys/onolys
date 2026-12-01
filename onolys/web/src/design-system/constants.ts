@@ -6,7 +6,7 @@ export const THEME_STORAGE_KEY = "onolys-theme";
 /** How long a request stays pending before the "server is waking up" note appears. */
 export const SLOW_START_MS = 2000;
 
-/** Fixed sign-in routes served by `@onolys/common/auth`. Apps mount the pages at exactly these paths. */
+/** Fixed sign-in routes served by `design-system/auth`. Apps mount the pages at exactly these paths. */
 export const AUTH_PATHS = {
   login: "/login",
   signup: "/signup",

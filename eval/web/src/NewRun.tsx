@@ -14,7 +14,7 @@ const toggle = (values: string[], value: string) => values.includes(value) ? val
 
 const DEFAULT_SESSIONS = 50;
 
-/** Labelled @onolys/common checkbox (as in prod forms). */
+/** Labelled design-system checkbox (as in prod forms). */
 function Check({ checked, disabled, onChange, children }: { checked: boolean; disabled?: boolean; onChange: (checked: boolean) => void; children: React.ReactNode }) {
   return <label><Checkbox className="size-5 min-h-5 min-w-5" checked={checked} disabled={disabled} onCheckedChange={value => onChange(value === true)} />{children}</label>;
 }

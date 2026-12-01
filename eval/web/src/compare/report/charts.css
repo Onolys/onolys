@@ -1,4 +1,4 @@
-/* The one stylesheet for every report chart. Colours come from the @onolys/common tokens (fallbacks mirror them). No horizontal scroll. */
+/* The one stylesheet for every report chart. Colours come from the shared design-system tokens (fallbacks mirror them). No horizontal scroll. */
 .report-view { min-width: 0; display: grid; gap: 1rem; }
 .report-view > h2 { margin: 0; }
 .report-section { min-width: 0; }

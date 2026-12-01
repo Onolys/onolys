@@ -1,4 +1,4 @@
-/** Provider-neutral auth seam. Implemented by the Firebase service in `@onolys/common/auth/firebase`. */
+/** Provider-neutral auth seam. Implemented by the Firebase service in `design-system/auth/firebase`. */
 
 export interface AuthUser {
   uid: string;
