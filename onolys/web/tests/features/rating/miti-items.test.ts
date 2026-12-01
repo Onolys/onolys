@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildCard, emptyForm, type RatingForm } from "@/features/rating/card";
-import schema from "../../../../docs/contracts/public/rating-card.schema.json";
+import schema from "../../../../../docs/contracts/public/rating-card.schema.json";
 import { COUNTS, GLOBALS, LIMITS } from "@/features/rating/miti-items";
 
 type Schema = { type?: string | string[]; properties?: Record<string, Schema>; additionalProperties?: boolean; minimum?: number; maximum?: number; maxLength?: number };

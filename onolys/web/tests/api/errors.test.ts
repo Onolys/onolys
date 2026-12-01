@@ -177,7 +177,7 @@ describe("describeError", () => {
 describe("enum parity with the public schema", () => {
   const schema = JSON.parse(
     readFileSync(
-      resolve(process.cwd(), "../docs/contracts/public/public-error-response.schema.json"),
+      resolve(process.cwd(), "../../docs/contracts/public/public-error-response.schema.json"),
       "utf8",
     ),
   );

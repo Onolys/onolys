@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Guard: infra/models.yaml and infra/{staging,prod}/{routes,stt_providers,voice_providers}.yaml must be non-empty.
+# Guard: product models, routes, STT providers and voice providers under onolys/infra/ must be non-empty.
 #   check_config.sh                  # check the source tree (ROOT, default: repo root)
 #   check_config.sh --image <ref>    # also check inside a built image (/app/config/...)
 # Image mode runs `docker run --rm --entrypoint test <ref> -s /app/config/<env>/<file>`.
 set -uo pipefail
 ROOT="${ROOT:-$(cd "$(dirname "$0")/../.." && pwd)}"
-source_dir=infra
+source_dir=onolys/infra
 image=""
 if [[ "${1:-}" == "--image" ]]; then image="${2:?--image needs an image reference}"; fi
 rc=0

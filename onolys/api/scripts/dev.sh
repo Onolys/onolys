@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
 # Run the API locally in combined mode with local Firestore and Auth emulators.
 # Local blobs, in-process queue and stub providers need no cloud credentials.
-# Usage: api/scripts/dev.sh [--check] [--quickstart]
+# Usage: onolys/api/scripts/dev.sh [--check] [--quickstart]
 #   (none)        serve on $PORT (default 8000) until Ctrl-C
 #   --quickstart  start, run the quickstart curl script from the OpenAPI description, stop
 #   --check       preflight only (tools and free port), then exit
 # Sign in through the Auth emulator to obtain a bearer token.
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 PORT="${PORT:-8000}"
-FIREBASE_CONFIG="${FIREBASE_CONFIG:-$ROOT/firebase/firebase.json}"
+FIREBASE_CONFIG="${FIREBASE_CONFIG:-$ROOT/onolys/firebase/firebase.json}"
 MODE=serve
 
 for arg in "$@"; do
