@@ -25,7 +25,7 @@ async function installMicrophone(page) {
   });
 }
 
-test("real voice relay authenticates, records and links a charged practice session", async ({ page }, testInfo) => {
+test("real voice relay authenticates, records and links a charged practice session @smoke", async ({ page }, testInfo) => {
   const csp = await watchCsp(page);
   observeApi(page);
   await installMicrophone(page);
