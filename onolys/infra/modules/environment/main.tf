@@ -166,38 +166,56 @@ resource "google_service_account_iam_member" "tasks_invoker_user" {
   member             = "serviceAccount:${each.value}"
 }
 
-# api signs V4 URLs as itself.
-resource "google_service_account_iam_member" "api_self_token_creator" {
-  service_account_id = google_service_account.api.name
-  role               = "roles/iam.serviceAccountTokenCreator"
-  member             = "serviceAccount:${google_service_account.api.email}"
+module "api_signed_url" {
+  source = "../api-signed-url"
+
+  project         = var.project
+  service_account = google_service_account.api
 }
 
-# api generates verify/reset links Start broad, narrow after smoke.
-# Gated with the Resend wiring so an environment without email gets no extra IAM.
-resource "google_project_iam_member" "api_firebaseauth_admin" {
-  count   = var.resend_secret_wired ? 1 : 0
-  project = var.project
-  role    = "roles/firebaseauth.admin"
-  member  = "serviceAccount:${google_service_account.api.email}"
+moved {
+  from = google_service_account_iam_member.api_self_token_creator
+  to   = module.api_signed_url.google_service_account_iam_member.sign_as_self
 }
 
-# The worker only generates password-reset action links (accounts:sendOobCode);
-# it does not need Firebase user/config management or service-account signing.
-resource "google_project_iam_custom_role" "worker_auth_email" {
+# The API verifies account status and issues action links. The queued reset
+# handler uses the same adapter to check whether the account is disabled.
+resource "google_project_iam_custom_role" "auth_email" {
   count       = var.resend_secret_wired ? 1 : 0
   project     = var.project
-  role_id     = "workerAuthEmail_${var.env}"
-  title       = "Worker auth email links (${var.env})"
-  description = "Generate Firebase password-reset action links for the email worker."
-  permissions = ["firebaseauth.users.sendEmail"]
+  role_id     = "authEmail_${var.env}"
+  title       = "Firebase account lookup and action links (${var.env})"
+  permissions = ["firebaseauth.users.get", "firebaseauth.users.sendEmail"]
+
+  lifecycle {
+    create_before_destroy = true
+  }
 }
 
-resource "google_project_iam_member" "worker_auth_email" {
-  count   = var.resend_secret_wired ? 1 : 0
-  project = var.project
-  role    = google_project_iam_custom_role.worker_auth_email[0].name
-  member  = "serviceAccount:${google_service_account.worker.email}"
+moved {
+  from = google_project_iam_custom_role.worker_auth_email[0]
+  to   = google_project_iam_custom_role.auth_email[0]
+}
+
+resource "google_project_iam_member" "auth_email" {
+  for_each = var.resend_secret_wired ? local.runtime_sas : {}
+  project  = var.project
+  role     = google_project_iam_custom_role.auth_email[0].name
+  member   = "serviceAccount:${each.value}"
+
+  lifecycle {
+    create_before_destroy = true
+  }
+}
+
+moved {
+  from = google_project_iam_member.api_firebaseauth_admin[0]
+  to   = google_project_iam_member.auth_email["api"]
+}
+
+moved {
+  from = google_project_iam_member.worker_auth_email[0]
+  to   = google_project_iam_member.auth_email["worker"]
 }
 
 # Status stubs of discarded uploads (api/src/onolys_api/jobs/validate.py, upload_failed) expire

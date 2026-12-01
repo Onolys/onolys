@@ -389,25 +389,53 @@ run "voice_least_privilege_staging" {
     condition     = google_secret_manager_secret_iam_member.voice_hmac.project == var.project && google_secret_manager_secret_iam_member.voice_hmac.secret_id == "uid-hmac-key-${var.env}" && google_secret_manager_secret_iam_member.voice_hmac.role == "roles/secretmanager.secretAccessor" && google_secret_manager_secret_iam_member.voice_hmac.member == "serviceAccount:voice@example.invalid" && length(google_secret_manager_secret_iam_member.voice_hmac.condition) == 0
     error_message = "Voice may read only its environment's UID HMAC secret."
   }
+  assert {
+    condition = (
+      toset(google_project_iam_custom_role.auth_email[0].permissions) == toset(["firebaseauth.users.get", "firebaseauth.users.sendEmail"]) &&
+      google_project_iam_custom_role.auth_email[0].project == var.auth_project &&
+      toset([for grant in google_project_iam_member.auth_email : grant.member]) == toset(["serviceAccount:api@example.invalid", "serviceAccount:worker@example.invalid"]) &&
+      alltrue([for grant in google_project_iam_member.auth_email : grant.project == var.auth_project && grant.role == google_project_iam_custom_role.auth_email[0].name])
+    )
+    error_message = "Only the email-enabled API and reset worker need account lookup and action-link permissions in this Auth project."
+  }
+  assert {
+    condition     = module.api_signed_url.member == "serviceAccount:api@example.invalid"
+    error_message = "Only the product API runtime signs URLs."
+  }
+  assert {
+    condition = (
+      google_cloud_run_v2_service.worker.ingress == "INGRESS_TRAFFIC_INTERNAL_ONLY" &&
+      google_cloud_run_v2_service.worker.invoker_iam_disabled != true &&
+      google_cloud_run_v2_service.worker.project == google_cloud_tasks_queue.steps.project &&
+      google_cloud_run_v2_service.worker.project == google_cloud_scheduler_job.sweep.project &&
+      google_cloud_run_v2_service_iam_member.worker_tasks_invoker.name == google_cloud_run_v2_service.worker.name &&
+      google_cloud_run_v2_service_iam_member.worker_tasks_invoker.role == "roles/run.invoker" &&
+      google_cloud_run_v2_service_iam_member.worker_tasks_invoker.member == "serviceAccount:tasks_invoker@example.invalid" &&
+      google_cloud_scheduler_job.sweep.http_target[0].uri == "https://onolys-worker-staging-904020682480.${var.region}.run.app/tasks/sweep" &&
+      google_cloud_scheduler_job.sweep.http_target[0].oidc_token[0].audience == trimsuffix(google_cloud_scheduler_job.sweep.http_target[0].uri, "/tasks/sweep") &&
+      google_cloud_scheduler_job.sweep.http_target[0].oidc_token[0].service_account_email == "tasks_invoker@example.invalid" &&
+      one([for setting in google_cloud_run_v2_service.api.template[0].containers[0].env : setting.value if setting.name == "WORKER_URL"]) == google_cloud_scheduler_job.sweep.http_target[0].oidc_token[0].audience &&
+      google_cloud_run_v2_service.api.ingress == "INGRESS_TRAFFIC_ALL"
+    )
+    error_message = "The worker requires same-project delivery to its default URL, internal ingress and the dedicated OIDC invoker. The API needs public ingress."
+  }
   # Terraform 1.9 has no reflection over every resource of a type: inspect all existing
   # grant collections in this module, including optional email and provider-secret grants.
   assert {
     condition = alltrue([for grant in concat(
       values(google_project_iam_member.datastore_user),
-      google_project_iam_member.api_firebaseauth_admin,
-      google_project_iam_member.worker_auth_email,
+      values(google_project_iam_member.auth_email),
       [google_project_iam_member.worker_speech_client],
       values(google_storage_bucket_iam_member.object_admin),
       [google_storage_bucket_iam_member.stt_agent_viewer],
       values(google_cloud_tasks_queue_iam_member.enqueuer),
       values(google_service_account_iam_member.tasks_invoker_user),
-      [google_service_account_iam_member.api_self_token_creator],
       [google_secret_manager_secret_iam_member.resend_api],
       google_secret_manager_secret_iam_member.resend_worker,
       values(google_secret_manager_secret_iam_member.hmac),
       values(google_secret_manager_secret_iam_member.worker_provider),
       [google_cloud_run_v2_service_iam_member.api_public, google_cloud_run_v2_service_iam_member.worker_tasks_invoker, google_cloud_run_v2_service_iam_member.voice_public]
-    ) : grant.member != "serviceAccount:voice@example.invalid"])
+    ) : grant.member != "serviceAccount:voice@example.invalid"]) && module.api_signed_url.member != "serviceAccount:voice@example.invalid"
     error_message = "Voice must not acquire API/worker, provider-key, Resend, storage, queue, impersonation or other service grants."
   }
 }
@@ -495,21 +523,37 @@ run "voice_least_privilege_prod" {
   assert {
     condition = alltrue([for grant in concat(
       values(google_project_iam_member.datastore_user),
-      google_project_iam_member.api_firebaseauth_admin,
-      google_project_iam_member.worker_auth_email,
+      values(google_project_iam_member.auth_email),
       [google_project_iam_member.worker_speech_client],
       values(google_storage_bucket_iam_member.object_admin),
       [google_storage_bucket_iam_member.stt_agent_viewer],
       values(google_cloud_tasks_queue_iam_member.enqueuer),
       values(google_service_account_iam_member.tasks_invoker_user),
-      [google_service_account_iam_member.api_self_token_creator],
       [google_secret_manager_secret_iam_member.resend_api],
       google_secret_manager_secret_iam_member.resend_worker,
       values(google_secret_manager_secret_iam_member.hmac),
       values(google_secret_manager_secret_iam_member.worker_provider),
       [google_cloud_run_v2_service_iam_member.api_public, google_cloud_run_v2_service_iam_member.worker_tasks_invoker, google_cloud_run_v2_service_iam_member.voice_public]
-    ) : grant.member != "serviceAccount:voice@example.invalid"])
+    ) : grant.member != "serviceAccount:voice@example.invalid"]) && module.api_signed_url.member != "serviceAccount:voice@example.invalid"
     error_message = "Voice must not acquire API/worker, provider-key, Resend, storage, queue, impersonation or other service grants."
+  }
+}
+
+run "product_without_resend_has_no_auth_email_grants" {
+  command = plan
+  module {
+    source = "./modules/environment"
+  }
+  variables {
+    project             = "onolys"
+    env                 = "prod"
+    auth_project        = "onolys"
+    resend_secret_wired = false
+    stt_secrets         = { DEEPGRAM_API_KEY = "deepgram-api-key" }
+  }
+  assert {
+    condition     = length(google_project_iam_custom_role.auth_email) == 0 && length(google_project_iam_member.auth_email) == 0
+    error_message = "A runtime without Resend must have zero Auth email grants."
   }
 }
 
@@ -530,5 +574,32 @@ run "staging_release_resolver_is_read_only" {
   assert {
     condition     = !contains(keys(google_iam_workload_identity_pool_provider.github_resolver[0].attribute_mapping), "attribute.repository") && google_iam_workload_identity_pool_provider.github_resolver[0].workload_identity_pool_id == "github-resolver" && google_service_account_iam_member.release_resolver_wif[0].member == "principalSet://iam.googleapis.com/projects/904020682480/locations/global/workloadIdentityPools/github-resolver/attribute.workflow_file/Onolys/onolys/.github/workflows/prod-deploy-prod.yml"
     error_message = "The resolver uses its own pool, maps no repository attribute, and binds only the deploy-prod workflow file."
+  }
+}
+
+run "api_signer_has_only_self_blob_signing" {
+  command = apply
+
+  module {
+    source = "./modules/api-signed-url"
+  }
+
+  variables {
+    project = "onolys-test"
+    service_account = {
+      name  = "projects/onolys-test/serviceAccounts/test-api@onolys-test.iam.gserviceaccount.com"
+      email = "test-api@onolys-test.iam.gserviceaccount.com"
+    }
+  }
+
+  assert {
+    condition = (
+      google_project_iam_custom_role.sign_blob.project == var.project &&
+      toset(google_project_iam_custom_role.sign_blob.permissions) == toset(["iam.serviceAccounts.signBlob"]) &&
+      google_service_account_iam_member.sign_as_self.role == google_project_iam_custom_role.sign_blob.name &&
+      google_service_account_iam_member.sign_as_self.service_account_id == var.service_account.name &&
+      google_service_account_iam_member.sign_as_self.member == "serviceAccount:${var.service_account.email}"
+    )
+    error_message = "V4 URL signing must grant only signBlob on the API service account to that same account."
   }
 }
