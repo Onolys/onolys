@@ -154,7 +154,7 @@ describe("public sample consistency", () => {
   it("records the whole fictional session and its short-session warning", () => {
     const duration = Math.ceil(Math.max(...drinkingSampleTurns.map((t) => t.end_ms ?? t.start_ms ?? 0)) / 1000);
     expect(drinkingSampleReport.header.coded_span).toBeNull();
-    expect(drinkingSampleReport.run_info.miti.span).toEqual({ mode: "whole", duration_s: duration, seed: "sample" });
+    expect(drinkingSampleReport.run_info.miti.span).toEqual({ mode: "whole", duration_s: duration });
     expect(duration).toBeLessThan(600);
     expect(drinkingSampleReport.warnings).toEqual([{ code: "short_session" }]);
   });
