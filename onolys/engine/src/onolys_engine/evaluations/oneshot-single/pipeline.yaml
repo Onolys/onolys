@@ -3,9 +3,8 @@ output_schema: ../miti/schemas/report.schema.json
 steps:
   - {use: prepare.mark_roles, stage: code}
   - use: prepare.select_span
-  - {use: checks.duration_max, with: {minutes: 25, severity: error}}
-  - {use: checks.portion_words, with: {max: 6000}}
-  - {use: checks.param_required, with: {name: change_goal, severity: error}}
+  - {use: checks.portion_limits, with: {duration_first: true}}
+  - use: checks.change_goal
   - use: segment.volleys
   - repeat: n_runs
     steps:

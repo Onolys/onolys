@@ -1,5 +1,8 @@
 # Engine changelog
 
+## engine-v14 — 2026-12-01
+- [Engine] All five pipelines use shared coded-portion and change-goal checks. MITI, MITI Parts and Jev share the short-session, turn-count and language checks. The duration limits, error order and warnings are unchanged.
+
 ## engine-v13 — 2026-12-01
 - [Engine] A routes file may name a shared base with `extends: <relative path>`. The file's route entries are laid over the base entry of the same name field by field, and its presets replace base presets of the same name; the base may not extend another file. `onolys/infra/routes-base.yaml` holds the shared Gemini routes and the `default` and `claude` presets for prod and staging.
 

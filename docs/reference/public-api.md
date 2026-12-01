@@ -162,7 +162,7 @@ What a failed run or transcription turns into (`api/src/onolys_api/adapters/erro
 | `invalid_coded_span` | Invalid or unavailable transcript range | no | `user_file` | No | Choose a valid span (time ranges require timestamps) |
 | `session_too_long` | Coded portion exceeds 25 minutes or 6,000 words | no | `user_file` | No | Supply a narrower `coded_span` |
 | `output_invalid` | Engine result does not match its output schema | no | `permanent_internal` | No | Start a new session; no invalid report is stored |
-| `invalid_parameters` | `InputError`: MITI input checks (too long, no change goal, too few clinician or client turns), unknown preset | no | `user_file` | No | Upload a different file or start a new session (a failed session cannot be re-run or retried with other input) |
+| `invalid_parameters` | `InputError`: MITI input checks (no change goal, too few clinician or client turns), unknown preset | no | `user_file` | No | Upload a different file or start a new session (a failed session cannot be re-run or retried with other input) |
 | `upstream_unavailable` | LLM unavailable, timeout or rate limited after the engine's own retries (transient `LLMError`); a transient STT provider error on any attempt | yes | `transient` | Yes | Press Try again |
 | `deadline_exceeded` | Internal run deadline passed, `TimeoutError` | yes | `transient` | Yes | Press Try again |
 | `transcription_failed` | STT permanent error; no result within the poll limit | no | `user_file` | No | Upload a different file |
