@@ -27,8 +27,9 @@ date: 2026-12-01
 | --- | --- | ---: | --- | --- |
 | 01 | Security | 20 | A09 | todo |
 | 02 | Dead and compatibility | 34 | 01 merged | todo |
-| 03 | Duplicates | 32 | 02 merged | todo |
-| 04 | Rules and reliability | 73 | 03 merged | todo |
+| 03 | Duplicates | 33 | 02 merged | todo |
+| 03a | Make jscpd blocking in a dedicated PR | — | 03 merged, with zero configured duplicates | todo |
+| 04 | Rules and reliability | 74 | 03a merged | todo |
 | 05 | Mission and eval objective | 8 | 04 merged | todo |
 | 06 | Make jscpd blocking in a dedicated PR | 03 and 05 merged, with zero configured duplicates | todo |
 | 07 | Docs rebuild | 06 merged | todo |
@@ -45,6 +46,10 @@ Remove legacy contracts, branches, settings, aliases, test-only symbols and para
 
 Reconcile shared code, provider and route configuration, and reusable UI and CI behavior using one maintained source for each shared decision. Preserve independent environment permissions, input scope and current product/eval behavior. Verify representative consumers and rerun the configured duplicate scan. Mark findings already closed by earlier removals.
 
+### 03a Make jscpd blocking
+
+Measure the configured threshold on the consolidated tree. Once it returns zero actionable configured matches, update the existing CI check in a dedicated PR. Verify that CI fails for a controlled duplicate in a disposable check and passes on the branch. Keep the scanner configuration and exclusions in review scope.
+
 ### 04 Rules and reliability
 
 Fix the independently verified product upload race, transcription client, hidden errors, rules violations, unsupported defaults and evidence-backed quality issues. Use regression tests for interleavings, provider stubs, failure classification, responsive views and eval contract cases. Identify the mobile and scale-shard causes through existing CI logs. Verify affected behavior using local static checks and existing CI test jobs.
@@ -52,10 +57,6 @@ Fix the independently verified product upload race, transcription client, hidden
 ### 05 Mission and eval objective
 
 Align configured input limits and the user-facing coded-span control with the approved scope. Make reference compatibility and comparison equivalence explicit and preserve traceable metrics and predictions. Use synthetic cases for equivalent and incompatible comparisons and check error states, citeable evidence and unchanged output for supported inputs.
-
-### 06 Make jscpd blocking
-
-Measure the configured threshold on the consolidated tree. Once it returns zero actionable configured matches, update the existing CI check in a dedicated PR. Verify that CI fails for a controlled duplicate in a disposable check and passes on the branch. Keep the scanner configuration and exclusions in review scope.
 
 ### 07 Docs rebuild
 
