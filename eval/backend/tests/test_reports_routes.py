@@ -1,5 +1,4 @@
 """Compare route contract and privacy tests over synthetic scenarios in the real stores."""
-from copy import deepcopy
 
 import pytest
 from compare.builder import Scenario, combo_key
@@ -226,13 +225,8 @@ def repeat_gap(routes):
     scenario = load_scenario("lines")
     first_session = scenario["sessions"][0]["dataset_session_id"]
     first_combo = combo_key("A")
-    first, second = [cell for cell in scenario["cells"]
-                     if cell["session"] == first_session and cell["combo"] == first_combo]
-    third = deepcopy(second)
-    third["repeat"] = 2
-    scenario["repeats"] = 3
-    scenario["cells"].extend([{**deepcopy(cell), "repeat": 2} for cell in scenario["cells"]
-                              if cell["repeat"] == 1 and cell is not second] + [third])
+    first, second, third = [cell for cell in scenario["cells"]
+                            if cell["session"] == first_session and cell["combo"] == first_combo]
     first.update(status="failed", error="synthetic_failure", report=None)
     for repeat, cell in enumerate((second, third), start=2):
         report = cell["report"]
