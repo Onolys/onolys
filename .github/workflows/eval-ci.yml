@@ -205,6 +205,14 @@ jobs:
     if: needs.changes.outputs.eval-web == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    env:
+      VITE_EVAL_API_URL: https://eval-api.example.test
+      VITE_FIREBASE_PROJECT_ID: demo-onolys
+      VITE_FIREBASE_API_KEY: public-test-key
+      VITE_FIREBASE_AUTH_DOMAIN: demo-onolys.firebaseapp.com
+      VITE_FIREBASE_APP_ID: '1:123:web:abc'
+      VITE_EVAL_LOG_PROJECT: eval-ci-project
+      VITE_EVAL_WORKER_SERVICE: eval-ci-worker
     defaults:
       run:
         working-directory: eval/web
@@ -224,10 +232,33 @@ jobs:
       - run: npm run lint
       - run: npm run build
 
+  eval-api-contract:
+    needs: changes
+    if: needs.changes.outputs.eval-backend == 'true' || needs.changes.outputs.eval-web == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
+        with:
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: eval/web/package-lock.json
+      - run: uv sync --frozen --package onolys-eval-backend
+      - run: npm ci --ignore-scripts
+        working-directory: eval/web
+      - name: Check generated eval API types and metadata
+        run: npm run gen:api -- --check
+        working-directory: eval/web
+
   # Always runs (even when nothing was selected) so the required check never stays pending.
   eval-required:
     if: always()
-    needs: [changes, eval-guards, eval-infra, eval-core, eval-backend, eval-backend-emulators, eval-image, eval-web]
+    needs: [changes, eval-guards, eval-infra, eval-core, eval-backend, eval-backend-emulators, eval-image, eval-web, eval-api-contract]
     runs-on: ubuntu-latest
     timeout-minutes: 1
     permissions:

@@ -2,11 +2,40 @@
 
 import asyncio
 from datetime import UTC, datetime
+from typing import Literal, NotRequired, TypedDict
 
 from fastapi import HTTPException
 from fastapi.responses import JSONResponse
 
 from onolys_eval_backend.access import owned_upload
+
+
+class UploadSpeaker(TypedDict):
+    speaker: str
+    samples: list[str]
+
+
+class UploadError(TypedDict):
+    code: str
+    message: str
+
+
+class UploadResponse(TypedDict):
+    upload_id: str
+    status: Literal["awaiting_upload", "ready", "awaiting_speakers", "transcribing", "failed"]
+    has_gold: bool
+    speakers: list[UploadSpeaker]
+    error: NotRequired[UploadError]
+
+
+class UploadTarget(TypedDict):
+    url: str
+    method: str
+    headers: dict[str, str]
+
+
+class AudioUploadResponse(UploadResponse):
+    upload: UploadTarget
 
 
 def utc_now():

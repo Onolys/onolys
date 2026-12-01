@@ -44,7 +44,9 @@ EVAL = Pipeline(
         "eval-core": "eval-core",
         "eval-backend": "eval-backend", "eval-backend-emulators": "eval-backend", "eval-image": "eval-backend",
         "eval-web": "eval-web",
+        "eval-api-contract": "eval-web",
     },
+    extra_flags={"eval-api-contract": "eval-backend"},
 )
 PIPELINES = {"prod": PROD, "eval": EVAL}
 

@@ -6,6 +6,25 @@ The API base is the Cloud Run URL of `onolys-eval-backend-eval`. The release
 workflow passes it to the web build as `VITE_EVAL_API_URL`. Cloud Tasks and Cloud
 Scheduler call the private `onolys-worker-eval` service. [Deployment reference](../implementation/isolated-environments.md)
 
+## Browser contract
+
+From the repository root, install the locked eval backend and web dependencies
+and generate the browser client contract.
+
+```bash
+uv sync --frozen --package onolys-eval-backend
+npm --prefix eval/web ci
+npm --prefix eval/web run gen:api
+```
+
+The generator reads the FastAPI app's OpenAPI schema offline. It writes the
+TypeScript endpoint types and shared run states, limits, and error guidance to
+[eval web's generated files](../../../eval/web/src/generated/). The browser calls
+the API with `openapi-fetch` and validates Compare responses before rendering.
+CI checks that changes to the backend or web leave both generated files current.
+The [shared matrix cases](../../../eval/fixtures/selection_cases.json) cover the client preview and
+backend run-size rules.
+
 ## Authentication
 
 Every `/v1/*` request and `/healthz` require

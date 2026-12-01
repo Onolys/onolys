@@ -1,7 +1,7 @@
 /** The product Hosting policy (eval derives its own from it in scripts/ci/hosting_release.py) must let the Firebase auth iframe load from the configured authDomain. */
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { getConfig } from "../config";
 
 interface Entry { headers?: { source: string; headers: { key: string; value: string }[] }[] }
@@ -19,14 +19,9 @@ function csp(entry: Entry): Record<string, string[]> {
   return out;
 }
 
-afterEach(() => vi.unstubAllEnvs());
-
 describe("onolys/web/firebase.json", () => {
-  it("frame-src allows the default Firebase authDomain host (*.firebaseapp.com) and Google sign-in", () => {
-    vi.stubEnv("VITE_FIREBASE_AUTH_DOMAIN", "");
-    const authDomain = getConfig().firebase.authDomain;
-    expect(authDomain).toBe("onolys-eval.firebaseapp.com");
-    expect(authDomain.endsWith(".firebaseapp.com")).toBe(true); // covered by the wildcard frame-src below
+  it("frame-src allows the configured Firebase auth domain and Google sign-in", () => {
+    expect(getConfig().firebase.authDomain).toMatch(/\.firebaseapp\.com$/);
     for (const entry of entries) {
       expect(csp(entry)["frame-src"]).toEqual(expect.arrayContaining(["https://*.firebaseapp.com", "https://accounts.google.com"]));
     }

@@ -21,11 +21,14 @@ from onolys_eval_backend.runs.models import (
     RunInputError,
     RunRequest,
 )
+from onolys_eval_backend.runs.responses import CancelResult, DuplicateRunsResponse, LaunchResult
 
 router = APIRouter()
 
 
-@router.post("/v1/runs")
+@router.post(
+    "/v1/runs", response_model=LaunchResult, responses={409: {"model": DuplicateRunsResponse}},
+)
 def post_run(request: Request, body: RunRequest):
     try:
         launch_id, runs = create_run(
@@ -52,7 +55,7 @@ def post_run(request: Request, body: RunRequest):
         raise HTTPException(503, "Run creation unavailable.") from None
 
 
-@router.post("/v1/runs/{run_id}/cancel")
+@router.post("/v1/runs/{run_id}/cancel", response_model=CancelResult)
 def cancel_run(request: Request, run_id: str):
     """Set this run's cancellation flag so the tick can cancel unstarted cells.
 

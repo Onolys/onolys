@@ -16,6 +16,7 @@ from onolys_eval_backend.constants import (
     RUNS_COLLECTION,
     SESSIONS_COLLECTION,
     TERMINAL_CELL_STATES,
+    StoredCellStatus,
 )
 from onolys_eval_backend.eval_sessions import canonical_sha256
 
@@ -39,7 +40,7 @@ class EvalCell(Doc):
     route_snapshot: RouteSnapshot
     git_sha: str
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
-    status: Literal["pending", "running", "done", "failed", "cancelled"] = "pending"
+    status: StoredCellStatus = "pending"
     attempt: int = Field(default=0, ge=0)
     retry: int = Field(default=0, ge=0)
     max_attempts: int = Field(default=CELL_MAX_ATTEMPTS, ge=1)

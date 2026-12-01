@@ -24,6 +24,17 @@ from onolys_eval_backend.compare.data import CompareData
 from onolys_eval_backend.compare.global_view import session_globals, verified_evidence
 from onolys_eval_backend.compare.loader import CompareLoader, CompareProjection
 from onolys_eval_backend.compare.request import fail, load_saved_view, load_view
+from onolys_eval_backend.compare.responses import (
+    CompareAllLines,
+    CompareGlobals,
+    CompareLineMatches,
+    CompareLines,
+    CompareLineTable,
+    CompareReasoning,
+    CompareTurn,
+    Report,
+    Reports,
+)
 from onolys_eval_backend.reports import evaluate
 
 compare_router = APIRouter(prefix="/v1/compare")
@@ -70,7 +81,7 @@ def _codes():
          "definition": "More than one count code assigned to this turn."}]
 
 
-@compare_router.get("/reports")
+@compare_router.get("/reports", response_model=Reports)
 def list_reports(request: Request, data: CompareView):
     family = _report_file(request, data)
     return {"evaluation": family.id,
@@ -78,7 +89,7 @@ def list_reports(request: Request, data: CompareView):
             "codes": _codes()}
 
 
-@compare_router.get("/reports/{tab_id}")
+@compare_router.get("/reports/{tab_id}", response_model=Report)
 def get_report(request: Request, tab_id: str, data: CompareView):
     family = _report_file(request, data)
     tab = next((tab for tab in family.tabs if tab.id == tab_id), None)
@@ -122,7 +133,7 @@ def _human_notes(v, code, session):
     return rows
 
 
-@compare_router.get("/reasoning")
+@compare_router.get("/reasoning", response_model=CompareReasoning)
 def reasoning(v: CompareView, code: str | None = None, combo: str | None = None,
               session: str | None = None, kind: str | None = None,
               cursor: str | None = Query(None, max_length=2048)):
@@ -207,12 +218,12 @@ def _session_lines(v, sid):
             if v.projection.group.get("dataset_id") in DATASET_NOTES else []}
 
 
-@compare_router.get("/line-matches")
+@compare_router.get("/line-matches", response_model=CompareLineMatches)
 def line_matches(v: CompareView):
     return {"sessions": _line_matches(v)}
 
 
-@compare_router.get("/line-table")
+@compare_router.get("/line-table", response_model=CompareLineTable)
 def get_line_table(request: Request, v: CompareView):
     if _report_file(request, v).id != LINE_TABLE_EVALUATION:
         fail(422, "unsupported_evaluation")
@@ -230,14 +241,14 @@ def _all_sessions(projection, build):
     return {"sessions": sessions}
 
 
-@compare_router.get("/lines")
+@compare_router.get("/lines", response_model=CompareLines | CompareAllLines)
 def lines(v: CompareView, session: str | None = None):
     if session not in (None, "all"):
         return _session_lines(v, session)
     return _all_sessions(v.projection, lambda sid: _session_lines(v, sid))
 
 
-@compare_router.get("/globals")
+@compare_router.get("/globals", response_model=CompareGlobals)
 def globals_view(view: SavedView, session: str | None = None,
                  global_ids: str | None = Query(None, alias="globals")):
     selected = global_ids.split(",") if global_ids else GLOBAL_IDS
@@ -254,7 +265,7 @@ def globals_view(view: SavedView, session: str | None = None,
     return _all_sessions(projection, build)
 
 
-@compare_router.get("/turn")
+@compare_router.get("/turn", response_model=CompareTurn)
 def turn_popup(v: CompareView, session: str, turn_id: str):
     s, turns = _session(v, session)
     turn = next((t for t in turns if t.id == turn_id), None)

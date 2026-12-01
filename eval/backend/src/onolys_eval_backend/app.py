@@ -1,5 +1,7 @@
 """Eval app factory: CORS -> user/task auth -> routes, with injectable services."""
 
+from typing import Literal, TypedDict
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -16,6 +18,10 @@ from onolys_eval_backend.constants import MAX_JSON_BODY_BYTES
 from onolys_eval_backend.logs import configure_logging
 from onolys_eval_backend.reports import load_reports
 from onolys_eval_backend.services import EvalServices
+
+
+class Ok(TypedDict):
+    status: Literal["ok"]
 
 
 def _body_limit_exempt(scope: Scope) -> bool:
@@ -79,11 +85,11 @@ def create_app(
     bind_local_tasks(app.state.services)
 
     @app.get("/v1/me")
-    async def me() -> dict[str, str]:
+    async def me() -> Ok:
         return {"status": "ok"}
 
     @app.get("/healthz")
-    async def health() -> dict[str, str]:
+    async def health() -> Ok:
         return {"status": "ok"}
 
     app.add_middleware(

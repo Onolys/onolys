@@ -71,8 +71,10 @@ lists composite indexes in the database selected by `eval/firebase/firebase.json
 and waits up to five minutes for every declared composite index to reach
 `READY`. It matches the collection, query scope and ordered field definition.
 The worker and backend rollout starts only after the check passes. The SPA
-build checks out that exact SHA and uses the new backend URL and the eval
-Firebase app. It runs without OIDC or a deployment environment. The protected
+build checks out that exact SHA and validates its settings for the deployed
+backend URL, the eval Firebase app and the log links. Those links use the
+release's project and the service name passed to the worker rollout. The build
+runs without OIDC or a deployment environment. The protected
 Hosting job validates the build artifact and publishes its static output with
 the reviewed Hosting policy and an exact backend origin in the CSP. If the
 index check times out, inspect the reported index states and

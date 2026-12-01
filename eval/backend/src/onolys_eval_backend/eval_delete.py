@@ -17,6 +17,7 @@ from onolys_eval_backend.constants import (
     TERMINAL_RUN_STATES,
 )
 from onolys_eval_backend.logs import emit
+from onolys_eval_backend.runs.responses import DeleteRequest, SavedRun
 from onolys_eval_backend.scheduler.plan import provider_of
 
 router = APIRouter()
@@ -62,10 +63,10 @@ def run_delete(services, eval_run_id: str, n: int) -> str:
     return "deleted"
 
 
-@router.post("/v1/runs/{run_id}/delete", status_code=202)
-def delete_run(request: Request, run_id: str, body: dict):
+@router.post("/v1/runs/{run_id}/delete", status_code=202, response_model=SavedRun)
+def delete_run(request: Request, run_id: str, body: DeleteRequest):
     services = request.app.state.services
-    if body.get("confirm_run_id") != run_id:
+    if body.confirm_run_id != run_id:
         raise HTTPException(422, "confirm_run_id must equal the run id.")
     repository = services.repository
     doc = require_run(repository, run_id, request.state.user_uid, write=True)

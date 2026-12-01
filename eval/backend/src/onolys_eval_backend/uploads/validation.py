@@ -7,12 +7,16 @@ from onolys_api.transcription.transcript import (
 )
 from onolys_engine import CodedSpan, Engine
 from onolys_eval.constants import DEFAULT_EVALUATION
+from onolys_eval.contracts import CodedSpan as UploadCodedSpan
+from pydantic import TypeAdapter
 from starlette.formparsers import MultiPartException, MultiPartParser
 
 from onolys_eval_backend.constants import (
     MAX_BODY_BYTES,
 )
 from onolys_eval_backend.uploads.common import error
+
+UPLOAD_SPAN = TypeAdapter(UploadCodedSpan)
 
 
 def transcript_metadata(transcript):
