@@ -294,7 +294,8 @@ def test_all_lines_matches_every_session_payload(routes, name, with_gold, select
     response = c(base + "/lines", params=params, headers=AUTH)
     assert response.status_code == 200, response.text
     payload = response.json()
-    assert set(payload) == {"sessions"}
+    assert set(payload) == {"sessions", "unavailable"}
+    assert payload["unavailable"] == []
     assert [session["session_id"] for session in payload["sessions"]] == seeded.items
     for session in payload["sessions"]:
         sibling = c(base + "/lines", params={**params, "session": session["session_id"]})
@@ -395,6 +396,7 @@ def test_reasoning_human_notes_are_aligned_verbatim_filtered_and_bounded(routes)
         gold["utterance_codes"].append({"turn_id": tid, "codes": ["question"],
                                         "note": f"Human note {i}"})
     spec["coded_span"] = {"start_turn": 1, "end_turn": len(turns)}
+    gold["coded_span"] = spec["coded_span"]
     seeded, _, c, base = routes(scenario=scenario)
     sid = seeded.items[0]
     notes, cursor = [], None
