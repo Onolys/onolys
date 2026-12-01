@@ -83,7 +83,7 @@ Why the design is the way it is. Each section is one former ADR.
 - The FastAPI models generate `onolys/api/openapi.json` (`python -m onolys_api.openapi`); it is committed and CI fails on a diff. `docs/contracts/public/*.schema.json` are generated from the same models (`python -m onolys_api.contracts`) and checked the same way.
 - Every operation has a fixed camelCase `operationId`; path ids are `{id}`, `{run_id}`, `{version}`.
 - Every operation lists its error statuses as one `ErrorResponse`; `details[]` has optional `field` and `issue`, paths only, never card content.
-- `GET /v1/openapi.json` and `GET /v1/docs` (Redoc) need no auth. The Redoc bundle is vendored, not CDN-hosted. The quickstart is a script in the OpenAPI description and a test runs it.
+- A local or test service run from the source checkout serves `GET /v1/openapi.json` and `GET /v1/docs` (Redoc) without authentication. Redoc is loaded from the source checkout, and the API wheel and image exclude the docs router and assets. The quickstart is a script in the OpenAPI description and a test runs it.
 - `Idempotency-Key` is declared on `POST /sessions` only.
 
 ### Web app hosting and privacy (was ADR 0021)

@@ -43,7 +43,7 @@ One command, combined mode with local Firestore and Auth emulators and stub prov
 
 `FIREBASE_CONFIG` selects the emulator config (default `firebase/firebase.json`); Firestore and Auth use ports 8080 and 9099. The script starts both emulators if needed, sets `FIRESTORE_EMULATOR_HOST`, `FIREBASE_AUTH_EMULATOR_HOST` and `AUTH_PROJECT=demo-onolys`, and stops emulators it started on exit. `--quickstart` signs in through the Auth emulator and runs upload through `report_ready`. Set `GCP_PROJECT` to override the local demo project. Web uses `VITE_API_BASE_URL=http://127.0.0.1:8000/v1` and Auth emulator `http://127.0.0.1:9099`.
 
-Image (build from the repo root): `docker build -f api/Dockerfile --build-arg GIT_SHA=$(git rev-parse HEAD) -t onolys-api .` then `docker run --rm -p 8080:8080 -e ENV=local -e SERVICE_MODE=combined -e APP_BASE_URL=http://localhost:5173 onolys-api`. The entrypoint (`api/docker-entrypoint.sh`) accepts `SERVICE_MODE=api|worker|combined` and serves on `$PORT` (Cloud Run injects it). Contains ffmpeg and the vendored Redoc; runs as non-root.
+Image (build from the repo root): `docker build -f api/Dockerfile --build-arg GIT_SHA=$(git rev-parse HEAD) -t onolys-api .` then `docker run --rm -p 8080:8080 -e ENV=local -e SERVICE_MODE=combined -e APP_BASE_URL=http://localhost:5173 onolys-api`. The entrypoint (`api/docker-entrypoint.sh`) accepts `SERVICE_MODE=api|worker|combined` and serves on `$PORT` (Cloud Run injects it). The image contains ffmpeg and runs as non-root. The Redoc page and OpenAPI route are available when running the local or test service from the source checkout. The image and wheel exclude the documentation assets.
 
 From the repo root, install the API workspace and run the same bounded selections as CI:
 
