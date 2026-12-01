@@ -3,7 +3,7 @@ import type { KeyboardEvent, ReactNode } from "react";
 import { useTableState, type Cell, type SortDir } from "./useTableState";
 import { Badge, Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@ds";
 
-export type RowTone = "danger" | "warning" | "success";
+export type RowTone = "danger";
 export type Column<T> = {
   key: string;
   header: string;

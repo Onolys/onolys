@@ -65,8 +65,6 @@
 .ui-table td { padding: .45rem .6rem; border-bottom: 1px solid var(--border, #d3dbda); vertical-align: top; overflow: hidden; }
 .ui-cell { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ui-row-danger td { background: var(--score-low-bg); }
-.ui-row-warning td { background: var(--score-fair-bg); }
-.ui-row-success td { background: var(--score-good-bg); }
 .ui-table-empty td { color: var(--muted-foreground); text-align: center; }
 @media (max-width: 1000px) { .ui-table .ui-col-low { display: none; } }
 @media (max-width: 760px) {
