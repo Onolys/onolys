@@ -123,9 +123,8 @@ async def test_healthz_needs_no_auth(client):
 
 
 def _key(client_repo, secret="S" * 43, kid="0123456789abcdef", **doc):
-    data_docs.create_api_key(client_repo,
-        "alice", kid, ApiKeyDoc(uid="alice", hash=hash_secret(secret), **doc)
-    )
+    key = ApiKeyDoc(uid="alice", hash=hash_secret(secret), **doc)
+    deps.rotate_api_key(client_repo, "alice", kid, key, key.created)
     return f"onolys_{kid}_{secret}"
 
 

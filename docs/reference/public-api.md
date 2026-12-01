@@ -10,7 +10,7 @@ The contract is [`onolys/api/openapi.json`](../../onolys/api/openapi.json) (gene
 - Auth: `Authorization: Bearer <Identity Platform ID token>` or `X-API-Key: onolys_<id>_<secret>` (`POST /v1/api-key`; one active key; the secret is shown once).
 - Mutations return at once. Calls that start work return `202`; the session `status` then moves `created` → `uploading` → `validating` → `transcribing` → `awaiting_input` → `running` → `report_ready` (or `failed`, or `cancelled` after `POST /sessions/{id}/cancel`). Poll `GET /sessions/{id}`.
 - Path ids are `{id}` (session), `{run_id}` and `{version}` (report version, an integer: the public report address). `{report_id}` is reserved for the stored report id and is not used in a path today.
-- `POST /sessions` takes an `Idempotency-Key` header (1-128 chars). The same key and body within 24 h replays the first response (header `Idempotent-Replayed: true`); the same key with a different body is `409 conflict`. No other endpoint stores keys.
+- `POST /sessions` takes an `Idempotency-Key` header (1-128 chars). For the same account, the same key and body within 24 h replays the first response (header `Idempotent-Replayed: true`); the same key with a different body is `409 conflict`. No other endpoint stores keys.
 - Every response carries `X-Request-ID` (an inbound one of up to 64 safe characters is honoured).
 - CORS: `app.onolys.com` (and staging, localhost in dev); headers `Authorization`, `X-API-Key`, `Idempotency-Key`, `Content-Type`.
 - Not in the API: presets listing, dashboard aggregates, a top-level reports collection.

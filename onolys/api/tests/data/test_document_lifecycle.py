@@ -11,28 +11,32 @@ from helpers.document_builders import (
     CHILD_WRITES,
     DeleteOnPut,
     _child_writes,
+    create_running_run,
     mk_session,
     new_ids,
+    publish_fixture_report,
     seed,
     transcript,
 )
 from helpers.firestore import session_paths
 
+from onolys_api.config import Settings
 from onolys_api.constants import MAX_INLINE_BYTES
 from onolys_api.data import docs as data_docs
+from onolys_api.data import paths
 from onolys_api.data.local_blobs import LocalBlobStore
 from onolys_api.data.models import (
     IdempotencyDoc,
-    RatingDoc,
     RatingDraftDoc,
     RecordingDoc,
-    ReportDoc,
     RunDoc,
     StepRecord,
     TranscriptDoc,
     transcript_sha256,
 )
 from onolys_api.data.store import ConflictError, NotFoundError
+from onolys_api.rating.cards import read_rating, save_rating
+from onolys_api.sessions import lifecycle, publication
 
 blobs = document_builders.blobs
 
@@ -225,28 +229,21 @@ def test_transcript_factory_hashes_content_and_resolves_language():
     assert transcript_sha256(changed) != a.sha256
 
 
-def test_ratings_revisions_draft_and_latest(repo):
+def test_read_rating_returns_final_and_latest_draft(repo):
     uid, sid = seed(repo)
-    assert data_docs.latest_rating(repo, uid, sid) is None
-    assert data_docs.get_rating_draft(repo, uid, sid) is None
-    t0 = datetime.now(UTC)
-    data_docs.put_rating_revision(repo,
-        uid, sid, "rt1", RatingDoc(card={"a": 1}, no_rating=False, created_at=t0)
-    )
-    data_docs.put_rating_revision(repo,
-        uid,
-        sid,
-        "rt2",
-        RatingDoc(card={"a": 2}, no_rating=False, created_at=t0 + timedelta(seconds=1)),
-    )
-    data_docs.put_rating_draft(repo, uid, sid, RatingDraftDoc(card={"d": 1}, updated_at=t0))
-    data_docs.put_rating_draft(repo, uid, sid, RatingDraftDoc(card={"d": 2}, updated_at=t0))
-    latest = data_docs.latest_rating(repo, uid, sid)
-    assert latest.id == "rt2" and latest.card == {"a": 2}
-    assert data_docs.get_rating(repo, uid, sid, "rt1").card == {"a": 1}
-    assert data_docs.get_rating_draft(repo, uid, sid).card == {"d": 2}
-    with pytest.raises(NotFoundError):
-        data_docs.get_rating(repo, uid, sid, "draft")  # the draft doc is not a revision
+    settings = Settings(env="test")
+    assert read_rating(repo, uid, sid) == (None, None)
+
+    save_rating(repo, None, settings, uid, sid, {"notes": "early"}, final=False)
+    saved = save_rating(repo, None, settings, uid, sid, {"change_goal": "g"}, final=True)
+    final, draft = read_rating(repo, uid, sid)
+    assert final.id == saved["rating_id"] and final.card == {"change_goal": "g"}
+    assert draft is None
+
+    save_rating(repo, None, settings, uid, sid, {"notes": "later"}, final=False)
+    save_rating(repo, None, settings, uid, sid, {"notes": "latest"}, final=False)
+    final, draft = read_rating(repo, uid, sid)
+    assert final.id == saved["rating_id"] and draft.card == {"notes": "latest"}
 
 
 def test_runs_create_update_list_and_lookup_by_id(repo):
@@ -298,54 +295,32 @@ def test_runs_create_update_list_and_lookup_by_id(repo):
 
 def test_reports_small_inline_big_pointer_and_by_version(repo, blobs):
     uid, sid = seed(repo)
-    now = datetime.now(UTC)
-    small = ReportDoc(version=1, run_id="r1", report={"k": "v"}, created_at=now)
-    data_docs.put_report(repo, uid, sid, "rp1", small)
+    create_running_run(repo, uid, sid, "r1")
+    small = publish_fixture_report(repo, uid, sid, "r1", {"k": "v"})
+    create_running_run(repo, uid, sid, "r2")
     big_payload = {"blob": "y" * (MAX_INLINE_BYTES + 10)}
-    data_docs.put_report(repo,
-        uid,
-        sid,
-        "rp2",
-        ReportDoc(
-            version=2,
-            run_id="r2",
-            report=big_payload,
-            created_at=now + timedelta(seconds=1),
-        ),
-    )
-    raw2 = data_docs.get_report(repo, uid, sid, "rp2", resolve=False)
-    assert raw2.report is None and raw2.pointer.key == f"{uid}/{sid}/reports/rp2.json"
-    assert data_docs.get_report(repo, uid, sid, "rp2").report == big_payload
-    assert data_docs.get_report(repo, uid, sid, "rp1", resolve=False).pointer is None
+    big = publish_fixture_report(repo, uid, sid, "r2", big_payload)
+    assert (small.id, small.version, big.id, big.version) == ("r1", 1, "r2", 2)
+    raw2 = data_docs.get_report(repo, uid, sid, "r2", resolve=False)
+    assert raw2.report is None and raw2.pointer.key.startswith(f"{uid}/{sid}/reports/r2-")
+    assert blobs.list_keys("") == [raw2.pointer.key]
+    assert data_docs.get_report(repo, uid, sid, "r2").report == big_payload
+    assert data_docs.get_report(repo, uid, sid, "r1", resolve=False).pointer is None
     assert [r.version for r in data_docs.list_reports(repo, uid, sid)] == [1, 2]
-    assert data_docs.get_report_by_version(repo, uid, sid, 2).id == "rp2"
+    assert data_docs.get_report_by_version(repo, uid, sid, 2).id == "r2"
     with pytest.raises(NotFoundError):
         data_docs.get_report_by_version(repo, uid, sid, 3)
 
 
 def test_delete_session_removes_doc_status_and_every_subcollection(repo):
     uid, sid = seed(repo)
-    now = datetime.now(UTC)
     data_docs.add_recording(repo, uid, sid, "r1", RecordingDoc(gcs_uri="gs://b/x"))
     data_docs.put_transcript(repo, uid, sid, "tr1", transcript())
-    data_docs.put_rating_revision(repo, uid, sid, "rt1", RatingDoc(card={}, created_at=now))
-    data_docs.put_rating_draft(repo, uid, sid, RatingDraftDoc(card={}, updated_at=now))
-    data_docs.create_run(repo,
-        uid,
-        sid,
-        "run1",
-        RunDoc(
-            change_goal="",
-            clinician_speaker="S1",
-            language="en",
-            transcript_sha256="test-hash",
-            uid=uid,
-            session_id=sid,
-            run_id="run1",
-            started=now,
-        ),
-    )
-    data_docs.put_report(repo, uid, sid, "rp1", ReportDoc(version=1, run_id="run1", report={}, created_at=now))
+    settings = Settings(env="test")
+    save_rating(repo, None, settings, uid, sid, {"change_goal": "g"}, final=True)
+    save_rating(repo, None, settings, uid, sid, {"notes": "draft"}, final=False)
+    create_running_run(repo, uid, sid, "run1")
+    assert publish_fixture_report(repo, uid, sid, "run1", {}) is not None
     assert data_docs.delete_session(repo, uid, sid) is True
     with pytest.raises(NotFoundError):
         data_docs.get_session(repo, uid, sid)
@@ -379,13 +354,14 @@ def test_delete_racing_a_big_write_leaves_no_doc_and_no_blob(db_factory, tmp_pat
     blobs = DeleteOnPut(tmp_path / "race", bucket="test-bucket")
     repo = db_factory(blobs)
     uid, sid = seed(repo)
-    big = {"x": "y" * (MAX_INLINE_BYTES + 10)}
     from onolys_api.sessions.deletion import delete_session_data
 
+    if kind == "report":
+        create_running_run(repo, uid, sid, "r")
     blobs.hook = lambda: delete_session_data(repo, blobs, uid, sid)
     with pytest.raises(NotFoundError):
         if kind == "report":
-            data_docs.put_report(repo, uid, sid, "rp1", ReportDoc(version=1, run_id="r", report=big))
+            publish_fixture_report(repo, uid, sid, "r", {"x": "y" * (MAX_INLINE_BYTES + 10)})
         else:
             data_docs.put_transcript(repo, uid, sid, "tr1", transcript(text="z" * (MAX_INLINE_BYTES + 10)))
     assert session_paths(repo, sid) == []
@@ -440,24 +416,11 @@ def test_two_user_cross_uid_reads_and_writes_are_not_found(repo):
     now = datetime.now(UTC)
     data_docs.add_recording(repo, a, sid, "r1", RecordingDoc(gcs_uri="gs://b/x"))
     data_docs.put_transcript(repo, a, sid, "tr1", transcript())
-    data_docs.put_rating_revision(repo, a, sid, "rt1", RatingDoc(card={}, created_at=now))
-    data_docs.put_rating_draft(repo, a, sid, RatingDraftDoc(card={}, updated_at=now))
-    data_docs.create_run(repo,
-        a,
-        sid,
-        "run1",
-        RunDoc(
-            change_goal="",
-            clinician_speaker="S1",
-            language="en",
-            transcript_sha256="test-hash",
-            uid=a,
-            session_id=sid,
-            run_id="run1",
-            started=now,
-        ),
-    )
-    data_docs.put_report(repo, a, sid, "rp1", ReportDoc(version=1, run_id="run1", report={}, created_at=now))
+    settings = Settings(env="test")
+    save_rating(repo, None, settings, a, sid, {"change_goal": "g"}, final=True)
+    save_rating(repo, None, settings, a, sid, {"notes": "draft"}, final=False)
+    create_running_run(repo, a, sid, "run1")
+    assert publish_fixture_report(repo, a, sid, "run1", {}) is not None
 
     calls = {
         "get_session": lambda: data_docs.get_session(repo, b, sid),
@@ -467,22 +430,23 @@ def test_two_user_cross_uid_reads_and_writes_are_not_found(repo):
         "add_recording": lambda: data_docs.add_recording(repo, b, sid, "r9", RecordingDoc(gcs_uri="g")),
         "get_transcript": lambda: data_docs.get_transcript(repo, b, sid, "tr1"),
         "put_transcript": lambda: data_docs.put_transcript(repo, b, sid, "tr9", transcript()),
-        "get_rating": lambda: data_docs.get_rating(repo, b, sid, "rt1"),
+        "read_rating": lambda: read_rating(repo, b, sid),
         "latest_rating": lambda: data_docs.latest_rating(repo, b, sid),
         "get_rating_draft": lambda: data_docs.get_rating_draft(repo, b, sid),
         "put_rating_draft": lambda: data_docs.put_rating_draft(repo,
             b, sid, RatingDraftDoc(card={}, updated_at=now)
         ),
-        "put_rating_revision": lambda: data_docs.put_rating_revision(repo,
-            b, sid, "rt9", RatingDoc(card={}, created_at=now)
+        "save_rating": lambda: save_rating(
+            repo, None, settings, b, sid, {"change_goal": "g"}, final=True
         ),
         "get_run": lambda: data_docs.get_run(repo, b, sid, "run1"),
         "update_run": lambda: data_docs.update_run(repo, b, sid, "run1", {"status": "failed"}),
         "list_runs": lambda: data_docs.list_runs(repo, b, sid),
         "get_run_by_id": lambda: data_docs.get_run_by_id(repo, b, "run1"),
-        "get_report": lambda: data_docs.get_report(repo, b, sid, "rp1"),
+        "get_report": lambda: data_docs.get_report(repo, b, sid, "run1"),
         "get_report_by_version": lambda: data_docs.get_report_by_version(repo, b, sid, 1),
         "list_reports": lambda: data_docs.list_reports(repo, b, sid),
+        "publish_report": lambda: publish_fixture_report(repo, b, sid, "run1", {}),
         "delete_session": lambda: data_docs.delete_session(repo, b, sid),
     }
     for call in calls.values():
@@ -498,7 +462,7 @@ def test_two_user_cross_uid_reads_and_writes_are_not_found(repo):
     # owner still intact after the failed attacks
     assert data_docs.get_session(repo, a, sid).title == "A's"
     assert data_docs.get_rating_draft(repo, a, sid) is not None
-    assert data_docs.get_run(repo, a, sid, "run1").status == "pending"
+    assert data_docs.get_run(repo, a, sid, "run1").status == "done"
 
 
 def test_missing_session_and_foreign_session_look_identical(repo):
@@ -542,19 +506,38 @@ def test_idempotency_delete_is_scoped_and_repeatable(repo):
     assert data_docs.put_idempotency(repo, uid, "k1", doc) is True
 
 
+@pytest.mark.parametrize("stored_uid", [None, "someone-else"])
+def test_idempotency_read_and_delete_require_explicit_owner(repo, stored_uid):
+    uid, _ = new_ids()
+    ref = repo.client.document(paths.idempotency(uid, "k1"))
+    record = IdempotencyDoc(body_hash="b", response={"id": "s1"}).to_store()
+    if stored_uid is not None:
+        record["uid"] = stored_uid
+    ref.create(record)
+
+    with pytest.raises(NotFoundError):
+        data_docs.get_idempotency(repo, uid, "k1")
+    with pytest.raises(NotFoundError):
+        data_docs.delete_idempotency(repo, uid, "k1")
+    assert ref.get().exists
+
+
 @pytest.mark.parametrize("name", CHILD_WRITES)
 def test_child_write_rechecks_parent_owner_inside_transaction(repo, monkeypatch, name):
     uid, sid = seed(repo)
+    before = sorted(session_paths(repo, sid))
     write = _child_writes(repo, uid, sid)[name]
-    from onolys_api.data import docs
-
-    create_child = docs._create_child
+    module, operation = {
+        "rating": (lifecycle, "in_transaction"),
+        "report": (publication, "in_transaction"),
+    }.get(name, (data_docs, "_create_child"))
+    transact = getattr(module, operation)
 
     def change_owner_before_transaction(*args, **kwargs):
         repo.client.document(f"sessions/{sid}").update({"uid": "other-owner"})
-        return create_child(*args, **kwargs)
+        return transact(*args, **kwargs)
 
-    monkeypatch.setattr(docs, "_create_child", change_owner_before_transaction)
+    monkeypatch.setattr(module, operation, change_owner_before_transaction)
     with pytest.raises(NotFoundError):
         write()
-    assert sorted(session_paths(repo, sid)) == [f"session_status/{sid}", f"sessions/{sid}"]
+    assert sorted(session_paths(repo, sid)) == before

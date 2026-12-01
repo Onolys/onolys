@@ -144,14 +144,6 @@ def test_transaction_accepts_shared_db_handle(db):
     assert ref.get().get("value") == 1
 
 
-def test_named_idempotency_read_accepts_uid_bound_document_without_uid(db):
-    from onolys_api.data import docs, paths
-
-    db.client.document(paths.idempotency("owner", "key")).set({"body_hash": "hash", "response": {}})
-    assert docs.get_idempotency(db, "owner", "key").body_hash == "hash"
-    assert docs.get_idempotency(db, "foreign", "key") is None
-
-
 @pytest.mark.parametrize("uid", [None, "", False, 1, {}])
 def test_owned_operations_reject_invalid_caller_uid(db, uid):
     db.client.document("examples/null-owner").set({"uid": None})

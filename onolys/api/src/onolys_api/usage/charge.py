@@ -46,7 +46,7 @@ def release_once(
     `released` flag and moves the counters, so a crash or a concurrent caller can neither leak
     the slot nor refund twice. Returns whether a unit of the user's limit was kept (the run was
     counted and not refunded; stored on the run doc, so a repeat call answers the same), or None
-    when the run is gone or was released before this field existed."""
+    when the run is gone."""
     try:
         release_run_slot(db, uid, sid, run_id, refund, date)
         return data_docs.get_run(db, uid, sid, run_id).unit_kept

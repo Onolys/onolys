@@ -19,21 +19,15 @@ class AdapterError(EngineError):
 
 # Mirrors the enum of docs/contracts/public/public-error-response.schema.json.
 ERROR_CODES = (
-    "invalid_json",
     "unsupported_media_type",
-    "schema_violation",
     "empty_transcript",
     "invalid_coded_span",
     "session_too_long",
     "transcript_invalid",
     "transcript_too_large",
-    "empty_assessment",
-    "duplicate_ids",
     "invalid_parameters",
     "output_invalid",
     "body_too_large",
-    "too_many_turns",
-    "too_many_sections",
     "rate_limited",
     "not_found",
     "method_not_allowed",
@@ -42,12 +36,7 @@ ERROR_CODES = (
     "upstream_unavailable",
     "deadline_exceeded",
     "internal_error",
-    # input and run errors
-    "missing_parameter",
-    "unknown_pack",
-    "input_rejected",
     "run_failed",
-    # new in the public API
     "unauthenticated",
     "forbidden",
     "invalid_state",

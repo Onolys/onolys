@@ -4,7 +4,7 @@ import logging
 from datetime import UTC, datetime
 
 import pytest
-from helpers.email import EMAIL, RESET, Env
+from helpers.email import RESET, Env
 from helpers.logging import render
 
 from onolys_api.email.service import make_reset_email_handler, reset_payload
@@ -52,15 +52,9 @@ def test_independent_reset_requests_inside_the_same_window_get_distinct_tasks():
     second = reset_payload("A@x.org ", "same-request-id")
     third = reset_payload("a@x.org", None)
     assert len({task_name(first), task_name(second), task_name(third)}) == 3
+    assert first.n is None
+    assert task_name(first) == f"reset-{first.key}"
     assert task_name(first) == task_name(TaskPayload.model_validate_json(first.model_dump_json()))
-
-
-def test_already_queued_reset_payload_keeps_its_delivery_key():
-    payload = TaskPayload.model_validate({
-        "kind": "reset-email", "uid": "-", "sid": "reset-email", "email": EMAIL,
-        "key": "6da5cb2de60fb34fc7296836", "n": 2992536, "request_id": "old-request",
-    })
-    assert task_name(payload) == "reset-6da5cb2de60fb34fc7296836-2992536"
 
 
 async def test_two_resets_inside_ten_minutes_send_once_each_with_queue_replay(blobs, auth_emulator, db_factory):

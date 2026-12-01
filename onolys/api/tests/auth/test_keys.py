@@ -64,14 +64,15 @@ def test_api_keys_one_active_revoke_and_lookup(db_factory, blobs):
     uid = "u-" + uuid.uuid4().hex
     kid = uuid.uuid4().hex[:8]
     now = datetime.now(UTC)
-    data_docs.create_api_key(repo, uid, kid, ApiKeyDoc(uid=uid, hash="h" * 64, created=now))
+    key = ApiKeyDoc(uid=uid, hash="h" * 64, created=now)
+    rotate_api_key(repo, uid, kid, key, now)
     with pytest.raises(ConflictError):
-        data_docs.create_api_key(repo, uid, kid, ApiKeyDoc(uid=uid, hash="h" * 64, created=now))
+        rotate_api_key(repo, uid, kid, key, now)
     assert data_docs.lookup_api_key_for_auth(repo, kid).uid == uid  # unscoped: auth bootstrap by key id
     assert data_docs.active_api_key(repo, uid).id == kid
     data_docs.mark_api_key_used(repo, uid, kid, now)
     assert data_docs.lookup_api_key_for_auth(repo, kid).last_used_at is not None
-    data_docs.revoke_api_key(repo, uid, kid, now)
+    revoke_active_api_keys(repo, uid, now)
     assert data_docs.active_api_key(repo, uid) is None
     assert data_docs.lookup_api_key_for_auth(repo, kid).revoked_at is not None
     assert data_docs.lookup_api_key_for_auth(repo, "nope") is None

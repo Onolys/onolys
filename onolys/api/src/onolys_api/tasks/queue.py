@@ -3,7 +3,7 @@
 Task names make enqueue idempotent inside Cloud Tasks' dedup window: `{sid}-validate`,
 `{sid}-transcribe`, `{sid}-poll-{n}`, `{sid}-recover-{owner}` (the last two are `transcribe` tasks
 named by their `key`), `{run_id}-run`, `{sid}-delete[-{epoch_s}]`,
-`{sid}-interview-sweep[-{n}]` (`sid` holds the interview id there), `reset-{key}-{n}`
+`{sid}-interview-sweep[-{n}]` (`sid` holds the interview id there), `reset-{key}`
 (password-reset email: `key` is an opaque request key; retries retain the same name,
 which never carries the address). A user-visible retry of a step adds `-r{retry}` (validate,
 transcribe, polls, recoveries) so Cloud Tasks does not drop it as a repeat.
@@ -42,9 +42,9 @@ class TaskPayload(BaseModel):
 
 def task_name(p: TaskPayload) -> str:
     if p.kind == "reset-email":
-        if not p.key or p.n is None:
-            raise ValueError("reset-email task needs key and n")
-        return f"reset-{p.key}-{p.n}"
+        if not p.key:
+            raise ValueError("reset-email task needs key")
+        return f"reset-{p.key}"
     if p.kind == "run":
         if not p.run_id:
             raise ValueError("run task needs run_id")

@@ -114,13 +114,10 @@ class AuthEmailService:
 
 
 def reset_payload(email: str, request_id: str | None) -> TaskPayload:
-    """Give each request an opaque delivery key, retained by queue retries and fallback.
-
-    Keep the task shape and name format so already queued deliveries retain their keys.
-    """
+    """Give each request an opaque delivery key, retained by queue retries and fallback."""
     return TaskPayload(
         kind="reset-email", uid="-", sid="reset-email", email=email,
-        key=uuid4().hex, n=0, request_id=request_id,
+        key=uuid4().hex, request_id=request_id,
     )  # fmt: skip
 
 

@@ -7,10 +7,10 @@ from datetime import UTC, datetime
 import pytest
 from onolys_engine import Transcript, TranscriptTurn
 
+from onolys_api.config import Settings
 from onolys_api.data import docs as data_docs
 from onolys_api.data.local_blobs import LocalBlobStore
 from onolys_api.data.models import (
-    RatingDoc,
     RatingDraftDoc,
     RecordingDoc,
     ReportDoc,
@@ -19,6 +19,9 @@ from onolys_api.data.models import (
     SessionStatusDoc,
     StepRecord,
 )
+from onolys_api.rating.cards import save_rating
+from onolys_api.sessions.publication import publish_report
+from onolys_api.sessions.state import transition_plan
 
 
 @pytest.fixture
@@ -58,16 +61,37 @@ def transcript(n=3, text="hello"):
     )
 
 
+def create_running_run(repo, uid, sid, run_id):
+    data_docs.update_session(repo, uid, sid, {"state": "running"}, status={"state": "running"})
+    data_docs.create_run(
+        repo, uid, sid, run_id,
+        RunDoc(
+            change_goal="g", clinician_speaker="S1", language="en",
+            transcript_sha256="test-hash", uid=uid, session_id=sid, run_id=run_id,
+            status="running", counted=False,
+        ),
+    )
+
+
+def publish_fixture_report(repo, uid, sid, run_id, payload):
+    return publish_report(
+        repo, uid, sid, run_id, ReportDoc(version=0, run_id=run_id, report=payload),
+        {"status": "done", "ended": datetime.now(UTC)},
+        lambda version: transition_plan(to="report_ready", step=None, latest_report_version=version),
+        None,
+    )
+
+
 def _child_writes(repo, uid, sid):
     """Every create-style child write, as (name, callable)."""
     now = datetime.now(UTC)
     return {
         "recording": lambda: data_docs.add_recording(repo, uid, sid, "r1", RecordingDoc(gcs_uri="gs://b/x")),
         "transcript": lambda: data_docs.put_transcript(repo, uid, sid, "tr1", transcript()),
-        "rating": lambda: data_docs.put_rating_revision(repo, uid, sid, "rt1", RatingDoc(card={}, created_at=now)),
+        "rating": lambda: save_rating(repo, None, Settings(env="test"), uid, sid, {"change_goal": "g"}, final=True),
         "draft": lambda: data_docs.put_rating_draft(repo, uid, sid, RatingDraftDoc(card={}, updated_at=now)),
         "run": lambda: data_docs.create_run(repo, uid, sid, "run1", RunDoc(change_goal="", clinician_speaker="S1", language="en", transcript_sha256="test-hash", uid=uid, session_id=sid, run_id="run1")),
-        "report": lambda: data_docs.put_report(repo, uid, sid, "rp1", ReportDoc(version=1, run_id="run1", report={}, created_at=now)),
+        "report": lambda: publish_fixture_report(repo, uid, sid, "run1", {}),
     }  # fmt: skip
 
 

@@ -8,13 +8,14 @@ import uuid
 import httpx
 import pytest
 from helpers.auth import emulator_token
+from helpers.firestore import session_paths
 
 from onolys_api.app import create_app
 from onolys_api.config import Settings
 from onolys_api.data import docs as data_docs
 from onolys_api.data.local_blobs import LocalBlobStore
-from onolys_api.data.models import RatingDoc, utcnow
 from onolys_api.rating import cards
+from onolys_api.sessions import lifecycle
 
 pytestmark = pytest.mark.unit
 
@@ -195,7 +196,8 @@ async def test_final_creates_revision_and_updates_session(env, hook_calls):
     r = await put(c, h, sid, {"final": True, "card": card()})
     assert r.status_code == 202
     rid = r.json()["rating_id"]
-    doc = data_docs.get_rating(repo, uid, sid, rid)
+    doc, _ = cards.read_rating(repo, uid, sid)
+    assert doc.id == rid
     assert doc.card["change_goal"] == "cut back on drinking" and doc.no_rating is False
     s = data_docs.get_session(repo, uid, sid)
     assert s.rating_submitted and s.has_rating
@@ -270,7 +272,8 @@ async def test_no_rating_flag(env):
     c, h, repo, uid, sid = env
     r = await put(c, h, sid, {"final": True, "no_rating": True, "card": {"change_goal": "g"}})
     assert r.status_code == 202
-    doc = data_docs.get_rating(repo, uid, sid, r.json()["rating_id"])
+    doc, _ = cards.read_rating(repo, uid, sid)
+    assert doc.id == r.json()["rating_id"]
     assert doc.no_rating is True and doc.has_rating is False
     s = data_docs.get_session(repo, uid, sid)
     assert s.rating_submitted is True and s.has_rating is False and s.change_goal == "g"
@@ -290,7 +293,8 @@ async def test_empty_final_card_detected_as_no_rating(env):
     }
     r = await put(c, h, sid, {"final": True, "card": empty})
     assert r.status_code == 202
-    assert data_docs.get_rating(repo, uid, sid, r.json()["rating_id"]).no_rating is True
+    doc, _ = cards.read_rating(repo, uid, sid)
+    assert doc.id == r.json()["rating_id"] and doc.no_rating is True
     s = data_docs.get_session(repo, uid, sid)
     assert s.rating_submitted is True and s.has_rating is False
     # a submitted rating is final, even a "no rating" one
@@ -377,24 +381,26 @@ async def test_openapi_has_rating_and_no_upload_or_parse(firestore_client):
 async def test_two_racing_final_ratings_the_second_conflicts_and_adds_no_revision(monkeypatch, env):
     """A competing submit commits between the route's check and its write."""
     c, h, repo, uid, sid = env
-    rid = "rev-winner"
-    orig_list = data_docs.list_reports
-    fired = []
+    transition = lifecycle.transition_session
+    winner = None
 
-    def list_then_race(db, u, s):  # runs inside the route's final-check (old and new code alike)
-        out = orig_list(db, u, s)
-        if not fired:
-            fired.append(1)
-            data_docs.put_rating_revision(repo, u, s, rid, RatingDoc(card=card(), created_at=utcnow()))
-            data_docs.update_session(repo,
-                u, s, {"rating_submitted": True}, status={"rating_submitted": True}
-            )
-        return out
+    def submit_before_transition(*args, **kwargs):
+        nonlocal winner
+        monkeypatch.setattr(lifecycle, "transition_session", transition)
+        winner = cards.save_rating(
+            repo, None, Settings(env="test"), uid, sid, card(change_goal="winner"), final=True
+        )
+        return transition(*args, **kwargs)
 
-    monkeypatch.setattr(data_docs, "list_reports", list_then_race)
+    monkeypatch.setattr(lifecycle, "transition_session", submit_before_transition)
     r = await c.put(f"/v1/sessions/{sid}/rating", json={"final": True, "card": card()}, headers=h)
     assert r.status_code == 409 and r.json()["details"][0]["code"] == "rating_final", r.text
-    assert data_docs.latest_rating(repo, uid, sid).id == rid  # no second revision
+    final, draft = cards.read_rating(repo, uid, sid)
+    assert final.id == winner["rating_id"] and final.card["change_goal"] == "winner"
+    assert draft is None
+    assert [p for p in session_paths(repo, sid) if p.startswith(f"sessions/{sid}/ratings/")] == [
+        f"sessions/{sid}/ratings/{final.id}"
+    ]
 
 
 async def test_first_run_started_after_route_read_blocks_final_in_transaction(monkeypatch, env, hook_calls):

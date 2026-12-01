@@ -10,7 +10,7 @@ import jsonschema
 import pytest
 from helpers.audio import alice_headers
 
-from onolys_api.errors import ErrorResponse
+from onolys_api.errors import ERROR_CODES, ErrorResponse
 
 pytestmark = pytest.mark.unit
 ROOT = Path(__file__).resolve().parents[3]
@@ -146,6 +146,7 @@ def test_error_schema_matches_model():
     assert set(item) == {"code", "message", "field", "issue", "period"}
     model = ErrorResponse.model_json_schema()["$defs"]["ErrorDetailModel"]["properties"]
     assert set(model) == set(item)
+    assert item["code"]["enum"] == model["code"]["enum"] == list(ERROR_CODES)
 
 
 def test_contract_files_committed_and_current():
