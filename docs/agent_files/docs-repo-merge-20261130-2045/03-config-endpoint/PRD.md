@@ -85,6 +85,7 @@ Seam with 01: 01 keeps the eval copy and the `COPY eval/config` line; 03 removes
 | 6 | Datasets | Manifest `endpoint` field | No tag; derive from `miti_version` | Needed to scope list; `miti_version` is null for HLQC |
 | 7 | Selector | Hidden while one endpoint | Always shown | No visible change per brief |
 | 8 | stt file (and routes, prices) | Single copy in `onolys/infra`; eval copies via image `COPY`; eval keeps only report YAMLs (owner 2026-12-01) | Keep eval copies | Owner decision supersedes the earlier lock; one source for all config |
+| 9 | Eval Firebase deploy files | Stay in `eval/` (owner 2026-12-01; eval files in `eval/`, onolys files in `onolys/`) | Move to `onolys/` | Owner principle |
 
 ## Agent steps (owner decision 2026-12-01: run by implementing agents with available credentials, gcloud and gh; not the owner)
 1. Before deploying merged eval: run the backfill (`eval_runs`, add `endpoint="miti"` where missing). Old code tolerates the extra field [verify at build: `_Record` model allows extras].
@@ -95,7 +96,7 @@ Seam with 01: 01 keeps the eval copy and the `COPY eval/config` line; 03 removes
 ## Risks / Open Questions
 - [OPEN-1] Eval must redeploy when `onolys/infra/models.yaml` changes (the file is baked into the image). Default: 04 adds that single file to the eval deploy path filter. [RESOLVED: all four moved config files are eval deploy trigger paths (owner 2026-12-01)]
 - [OPEN-2] [RESOLVED: eval `stt_providers.yaml` copy deleted; routes and prices also move to `onolys/`; eval keeps only report YAMLs (owner 2026-12-01)]
-- Judgement call: eval `firebase.json`, `firestore.indexes.json`, `firestore.rules` stay in `eval/` as eval-project deploy files, not runtime config. Flag if the owner wants them moved.
+- [RESOLVED: owner 2026-12-01] eval `firebase.json`, `firestore.indexes.json`, `firestore.rules` stay in `eval/` (eval-project deploy files). Principle: eval files live in `eval/`, onolys files in `onolys/`.
 - Routes merge conflicts: none clashing by key (eval only adds entries) but headers/comments differ and prod keeps Gemini defaults while staging/eval use Claude; merge touches `infra/staging/routes.yaml` only.
 - [OPEN-3] Brief says engine pattern `evaluations/<endpoint>/`; reality is flat evaluation ids under `evaluations/`. Default: leave folders, endpoint is eval-side mapping. Restructure deferred.
 - [OPEN-4] `PROD_ENGINE` (default selection) is one value; per-endpoint defaults need a map. [DEFERRED: second endpoint.]

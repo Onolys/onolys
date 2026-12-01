@@ -94,7 +94,7 @@ SP04 approach (see commit 4139add1 `04-docs-pass/PRD.md`): delete stale pages, r
 | Start only after all current work merged, incl. onolys #98; then rebase onto main (owner) | Start now | Avoid double work |
 | Any `onolys/` path eval imports (api, engine, web) triggers eval deploy; infra, docs, root config do not (owner) | Only engine/api | Eval web aliases into `onolys/web` |
 | No other PRs open during PR 1; owner handles it (owner) | Parallel PRs | PR 1 moves every folder |
-| Datasets copied into public repo in PR 1; licences not a blocker (owner) | Hold datasets out | Owner sorts licences after |
+| Datasets copied into public repo in PR 1; licences not a blocker (owner) | Hold datasets out | Licences closed (owner 2026-12-01) |
 | PR 1 copies needed GitHub secrets/WIF to `Onolys/onolys`; old repos archived only after first green eval deploy from merged repo (owner) | Archive at merge | Safe cutover |
 | One move commit; one root `.github/workflows/` with `prod-*` / `eval-*` prefixes; one uv workspace + one lock; eval may import `onolys/` api, engine, web; import guard is a CI script; eval keeps its current GCP project/deploy target; root AGENTS.md/CLAUDE.md absorb eval's (Claude) | Alternatives left to design | Builder-check answers |
 | Projects 2 and 3 get scope-level PRDs now; this branch's folder survives the agent_files deletion (Claude) | Task-level now | Audit output decides fixes |
@@ -106,7 +106,7 @@ SP04 approach (see commit 4139add1 `04-docs-pass/PRD.md`): delete stale pages, r
 - Anti-goals: eval code reachable from prod; a product change deploying eval code that breaks prod or vice versa; back-compat shims kept "just in case"; docs rewritten twice.
 
 ## Owner follow-ups
-- Dataset licences in a public repo (AnnoMI, CASAA, HLQC, overrides, others).
+- Dataset licences in a public repo: [RESOLVED: closed, legal ok (owner 2026-12-01)].
 - Archive `Onolys/onolys-eval` and `Onolys/onolys-common` after the move.
 - Landing: copy needed common pieces in.
 - Approve eval objective and audit report.

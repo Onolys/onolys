@@ -42,6 +42,7 @@ flowchart LR
 ## 4. Cross-cutting seams
 - Shared UI path: `onolys/web/src/design-system/` (02) is the `<shared-ui-dir>` for rule 15 (05 R7).
 - Config single source: everything except eval report YAMLs (and dataset data) lives in `onolys/` (`infra/{models,prices}.yaml`, `infra/staging/{routes,stt_providers}.yaml`); eval image copies them; all four are eval deploy triggers (03 OPEN-1/2, 04 filter).
+- [RESOLVED: owner 2026-12-01] Eval Firebase deploy files (`firebase.json`, `firestore.rules`, `firestore.indexes.json`) stay in `eval/`. Principle: eval files live in `eval/`, onolys files in `onolys/` (01 R1, 03 R1).
 - Catalog returns partial list + `errors` list; eval web shows an error banner naming failing datasets (04 R9; new response field touches eval web types).
 - Link check excludes `docs/agent_files/**` (04 R7; matches docs-rules scope in 05).
 - 04 adds `repo-checks.yml` (shared checks) besides `prod-*` / `eval-*`; flagged deviation from prefix lock.
@@ -56,7 +57,7 @@ flowchart LR
 ## 5. Open questions
 | Id | Question | Default | Owner? |
 |---|---|---|---|
-| 01-1 | Copy `eval/datasets` as-is (licences)? | Copy as-is; `test_repo_guard` stays | Owner (licences) |
+| 01-1 | Copy `eval/datasets` as-is (licences)? | RESOLVED: copy as-is (licences closed, legal ok, owner 2026-12-01); `test_repo_guard` stays | No |
 | 01-2 | One `.dockerignore` or two? | Two; revisit if no BuildKit in CI (verify in 04) | No |
 | 01-3 | Combined `uv lock` bumps prod pins (litellm/openai)? | Seed from product lock; accept only eval-forced changes | No |
 | 01-4 | `engine_identity` = whole-repo SHA differs per eval-only commit | Accept; 03 may add path-scoped hash | No |
@@ -88,10 +89,9 @@ Note: 04 has no OPEN-2 (numbering gap in PRD). Deferred items are in the PRDs.
 ## 6. Owner manual steps
 - After first green merged `eval-deploy`: archive `Onolys/onolys-eval` and `onolys-common`; delete old repo vars.
 - Later: enable required checks / `main` ruleset (suggested `prod-required`, `eval-required`, `repo-required`).
-- Dataset licences (AnnoMI, CASAA, HLQC, overrides, others).
-- 01: delete local debris in primary checkout (`eval/.venv`, `engines/`, `frontend/`, old `eval/*`); `uv sync` at root, `npm ci` in `onolys/web` and `eval/web`.
+- Dataset licences: [RESOLVED: closed, legal ok (owner 2026-12-01)].
 - 02: landing repo copies needed common pieces itself.
 - 06: approve eval objective (G1), report + owner decisions (G2); run live checks; rotate any exposed secret; check GitHub-side settings (branch protection, secret scanning, Actions).
 - 07: review eval concept pages, MITI wording, clinical examples; confirm `mission.md` needs only stale-fact edits.
 
-Agent-run (owner decision 2026-12-01; gcloud at `/root/google-cloud-sdk/bin/gcloud`, `gh`): WIF Terraform change + apply, GitHub environment `eval`, `EVAL_*` vars/secrets, 03 backfill + Firestore index + manifest re-upload, catalog root-cause fixes. Owner only does what `gh`/`gcloud` cannot.
+Agent-run (owner decision 2026-12-01; 01 local debris cleanup + `uv sync` + `npm ci` in primary checkout; gcloud at `/root/google-cloud-sdk/bin/gcloud`, `gh`): WIF Terraform change + apply, GitHub environment `eval`, `EVAL_*` vars/secrets, 03 backfill + Firestore index + manifest re-upload, catalog root-cause fixes. Owner only does what `gh`/`gcloud` cannot.

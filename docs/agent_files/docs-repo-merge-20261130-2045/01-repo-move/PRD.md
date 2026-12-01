@@ -41,7 +41,7 @@ eval/    core/ backend/ web/ config/ datasets/ fixtures/ infra/ tools/ scripts/
 | `.gitignore` | root keeps; eval's becomes `eval/.gitignore` (raw/, `*.cache`, terraform, tfplan) | nested gitignore is anchored to its folder, no merge conflicts |
 | firebase | product: `onolys/firebase/`, `onolys/web/firebase.json`+`.firebaserc`; eval: `eval/firebase.json`, `.firebaserc`, `firestore.*` | two different Firebase projects (R6); no root firebase.json |
 
-**Name collision `eval/` stub:** in git there is nothing to delete. `git ls-files eval` is empty in the worktree [verified]. The "stub" is untracked local debris in the primary checkout only (`eval/.venv`, `eval/core/.ruff_cache`, `eval/datasets/{synthetic,tofueval}`, plus `engines/`, `frontend/`) [verified: `ls /root/projects/onolys/onolys/eval`]. Delete them in the primary checkout after merge; never copy into `eval/`. Git history still has the old `eval/` tracked content (`git log -- eval` shows #82/#84/#86); irrelevant, none exists at the branch base.
+**Name collision `eval/` stub:** in git there is nothing to delete. `git ls-files eval` is empty in the worktree [verified]. The "stub" is untracked local debris in the primary checkout only (`eval/.venv`, `eval/core/.ruff_cache`, `eval/datasets/{synthetic,tofueval}`, plus `engines/`, `frontend/`) [verified: `ls /root/projects/onolys/onolys/eval`]. Never copy them into `eval/`. Cleanup is agent work (R8). Git history still has the old `eval/` tracked content (`git log -- eval` shows #82/#84/#86); irrelevant, none exists at the branch base.
 
 ### R2 Move commit
 One commit: `git mv` product folders into `onolys/`, then copy eval (`rsync -a --exclude .git --exclude docs --exclude node_modules --exclude .venv --exclude dist --exclude '.*_cache' --exclude __pycache__ --exclude uv.lock --exclude pyproject.toml --exclude AGENTS.md --exclude CLAUDE.md --exclude .github`). Path-fix edits go in a **second** commit so `git log --follow` / rename detection stays clean. Eval docs: `docs/{reference,implementation}/*` -> `docs/eval/{reference,implementation}/` (3 + 1 files). Eval `docs/rules/` and `docs/agent_files/` not copied. Eval's old root `.github/`, `pyproject.toml`, `uv.lock`, `AGENTS.md` are inputs to 04 / R3 / R7, not copied.
@@ -92,6 +92,9 @@ Eval keeps its project: `.firebaserc` `default: onolys-eval`, hosting target `ev
 ### R7 Instruction files
 Root `AGENTS.md` keeps product content, adds an Eval section absorbing eval's AGENTS.md (scope line, "read core rules before changing dataset items", eval reference links, firestore deny-all note) and drops the "pinned to commit SHA / config copies synced by hand" bullets. Layout table paths prefixed (`onolys/engine/README.md`). `CLAUDE.md` stays `@AGENTS.md`. Eval's AGENTS/CLAUDE not copied. Rule-file references stay `docs/rules/*` (05 edits text).
 
+### R8 Local cleanup (agent work, owner decision 2026-12-01)
+After merge, the implementing agent: deletes untracked debris in the primary checkout `/root/projects/onolys/onolys` (`eval/.venv`, `engines/`, `frontend/`, old `eval/*`), runs `uv sync` at root, then `npm ci` in `onolys/web` and `eval/web`.
+
 ## Architecture
 ```mermaid
 flowchart LR
@@ -121,9 +124,8 @@ Import direction is one-way: `eval/` -> `onolys/`. Nothing in `onolys/` imports 
 | 10 | Eval scripts | `eval/scripts/` | merge into root scripts | name clashes |
 
 ## Manual steps
-- After merge: delete local debris in primary checkout (`eval/.venv`, `engines/`, `frontend/`, old `eval/*`).
-- Reinstall: `uv sync` at repo root; `npm ci` in `onolys/web` and `eval/web`.
-- Owner: dataset licences, GitHub secrets/WIF (04), archiving old repos (after first green eval deploy).
+- Local debris cleanup and reinstall: agent work, see R8.
+- Owner: GitHub secrets/WIF (04), archiving old repos (after first green eval deploy). Dataset licences: [RESOLVED: closed, legal ok (owner 2026-12-01)].
 
 ## Risks / Open Questions
 - [OPEN-1] `eval/datasets` (336 KB, 29 tracked files) copied as decided; `docs/` ignore of `**/raw/` kept in `eval/.gitignore`. Default: copy as-is, tests guard (`test_repo_guard`) stays.
