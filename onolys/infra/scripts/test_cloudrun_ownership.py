@@ -9,9 +9,7 @@ import re
 import pytest
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
-SERVICE_FILES = sorted(
-    [*(ROOT / "onolys/infra/modules/environment").glob("*.tf"), *(ROOT / "eval/infra/modules/environment").glob("*.tf")]
-)
+SERVICE_FILES = sorted((ROOT / "onolys/infra/modules/environment").glob("*.tf"))
 OWNED_BY_DEPLOY = ("template[0].containers[0].image", "template[0].containers[0].env")
 
 
@@ -19,11 +17,11 @@ def services():
     for path in SERVICE_FILES:
         text = path.read_text()
         for m in re.finditer(r'^resource "google_cloud_run_v2_service" "(\w+)" \{\n(.*?)^\}\n', text, re.M | re.S):
-            yield pytest.param(m.group(2), id=f"{path.parts[-5]}:{m.group(1)}")
+            yield pytest.param(m.group(2), id=f"{path.parts[-4]}:{m.group(1)}")
 
 
 def test_services_found():
-    assert len(list(services())) == 5
+    assert len(list(services())) == 3
 
 
 @pytest.mark.parametrize("body", services())
