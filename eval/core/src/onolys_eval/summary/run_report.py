@@ -15,6 +15,7 @@ from ..constants import EVALUATION_IDS
 
 REASON_UNKNOWN_ENGINE = "unknown_engine"
 REASON_SCHEMA = "schema_mismatch"
+REASON_REPORT_MISSING = "report_missing"
 REASON_NON_INTEGER_COUNT = "non_integer_count"
 REASON_NULL_GLOBAL = "null_global"
 

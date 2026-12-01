@@ -231,14 +231,16 @@ def get_line_table(request: Request, v: CompareView):
 
 
 def _all_sessions(projection, build):
-    sessions = []
+    sessions, unavailable = [], []
     for sid in projection.sessions:
         try:
             sessions.append(build(sid))
         except HTTPException as exc:
             if exc.status_code not in (404, 409):  # changed transcript or missing source
                 raise
-    return {"sessions": sessions}
+            detail = exc.detail if isinstance(exc.detail, dict) else {}
+            unavailable.append({"session_id": sid, "reason": detail.get("code", "unavailable")})
+    return {"sessions": sessions, "unavailable": unavailable}
 
 
 @compare_router.get("/lines", response_model=CompareLines | CompareAllLines)

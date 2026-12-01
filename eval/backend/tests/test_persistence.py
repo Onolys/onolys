@@ -240,3 +240,16 @@ def test_engine_scheduler_and_report_price_the_same_usage_alike(monkeypatch):
         assert scheduler == (expected or 0.0) or scheduler == pytest.approx(expected)
         assert unpriced is (expected is None)
     price_source.price_book.cache_clear()
+
+
+def test_unpriced_cell_logs_a_safe_diagnostic(caplog):
+    from types import SimpleNamespace
+
+    from onolys_eval_backend.scheduler.state import _cost
+
+    run = SimpleNamespace(usage={"input_tokens": 1, "cost_usd": None}, cell_id="cell-1")
+    with caplog.at_level("WARNING"):
+        _, unpriced = _cost(SimpleNamespace(prices=PriceBook.from_yaml()), run, "unpriced/never-listed")
+    assert unpriced
+    record = next(r for r in caplog.records if r.getMessage() == "cell_unpriced")
+    assert record.fields == {"model": "unpriced/never-listed", "cell": "cell-1"}

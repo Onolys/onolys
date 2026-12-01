@@ -537,6 +537,8 @@ export type components = {
         CompareAllLines: {
             /** Sessions */
             sessions: components["schemas"]["CompareLines"][];
+            /** Unavailable */
+            unavailable: components["schemas"]["SessionUnavailable"][];
         };
         /** CompareCombo */
         CompareCombo: {
@@ -1603,6 +1605,13 @@ export type components = {
             /** Label */
             label: string;
             selection: components["schemas"]["ComboSelection"];
+        };
+        /** SessionUnavailable */
+        SessionUnavailable: {
+            /** Reason */
+            reason: string;
+            /** Session Id */
+            session_id: string;
         };
         /** Snippet */
         Snippet: {

@@ -5,6 +5,7 @@ from datetime import UTC, datetime
 
 import pytest
 from compare.data import load_scenario
+from google.cloud.firestore import DELETE_FIELD
 from helpers.compare_edits import (
     RecordingSource,
     change_gold,
@@ -203,6 +204,15 @@ def test_lines_reverify_transcript_even_after_terminal_cache_hit(mutable):
     assert loader.load(list(reversed(ids))) is loaded
     with pytest.raises(TranscriptChanged):
         loader.session_turns(loaded, sid)
+
+
+def test_missing_report_is_reported_as_missing_not_schema_mismatch(mutable):
+    seeded, _, loader = mutable
+    cell_id = seeded.cell_id(0, "miti", "A")
+    edit_cell(seeded, cell_id, {"report": DELETE_FIELD, "report_pointer": DELETE_FIELD})
+    reasons = {r.cell["cell_id"] if "cell_id" in r.cell else r.parsed.reason: r.parsed.reason
+               for r in loader.load(seeded.keys).runs if r.parsed.status == "unparseable"}
+    assert set(reasons.values()) == {"report_missing"}
 
 
 def test_service_source_rejects_oversized_plan_before_reading_run_docs(mutable):

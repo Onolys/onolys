@@ -9,7 +9,12 @@ from typing import Any
 from onolys_engine import CostEstimate, PriceBook
 from onolys_eval.metrics.operations import final_attempts
 from onolys_eval.summary.gold_view import GoldProjection, project_gold
-from onolys_eval.summary.run_report import InvalidReportTip, ParsedRun, parse_report
+from onolys_eval.summary.run_report import (
+    REASON_REPORT_MISSING,
+    InvalidReportTip,
+    ParsedRun,
+    parse_report,
+)
 from onolys_eval.summary.source import EvalRunSource, SourceNotFound
 from onolys_eval.summary.transcript_view import TranscriptChanged, TurnView, project_transcript
 
@@ -186,9 +191,11 @@ class CompareLoader:
             try:
                 report = self.source.report(sid, rid)
             except SourceNotFound:
-                report = {}
+                report = None
             try:
-                parsed = parse_report(engine, report, run_id=rid)
+                parsed = (
+                    ParsedRun(engine=engine, status="unparseable", reason=REASON_REPORT_MISSING)
+                    if report is None else parse_report(engine, report, run_id=rid))
             except InvalidReportTip as exc:
                 parsed = _tip_failure(engine, rid, exc)
             if sid not in transcripts:

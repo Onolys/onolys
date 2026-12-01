@@ -63,3 +63,8 @@ def test_committed_manifest_is_valid():
     assert manifest.transcript_origin == "auto_captions" and manifest.miti_version is None
     assert len(manifest.sessions) == 258
     assert {m.dataset_id for m in manifest.overlaps_with} >= {"automisc-human"}
+
+
+def test_undecodable_transcript_bytes_fail_with_the_member_name(tmp_path):
+    with pytest.raises(ValueError, match=r"high_001 is not valid UTF-8"):
+        convert(tmp_path, {"high_001": b"T:\tSynthetic \xff\n"}, {"high_001": "high"})

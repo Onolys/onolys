@@ -213,6 +213,7 @@ def test_inline_reasons_keep_repeats_and_sessions_separate_and_popup_keeps_its_s
             [{"code": "question", "quote": "clinician", "rationale": rationale, "withheld": False}],
             [{"code": "question", "quote": None, "rationale": "", "withheld": True}],
         ]
+        assert response.json()["unavailable"] == []
         popup = c(base + "/turn", params={"runs": key, "session": sid, "turn_id": "t3"})
         assert popup.status_code == 200
         assert {"session_id": sid, "combo_key": key, "repeat": 1, "turn_id": "t3",
@@ -327,6 +328,8 @@ def test_all_lines_errors_match_session_lines(routes):
     assert response.status_code == 200
     assert [s["session_id"] for s in response.json()["sessions"]] == [
         sid for i, sid in enumerate(seeded.items) if i != 1]
+    assert response.json()["unavailable"] == [
+        {"session_id": seeded.items[1], "reason": "transcript_changed"}]
 
 
 @pytest.mark.parametrize("limit", ["max_runs", "max_attempts"])

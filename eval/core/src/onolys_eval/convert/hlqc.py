@@ -28,12 +28,19 @@ class HlqcConverter(Converter):
         rows = self.parse_csv(members[_ROOT + "labels.csv"].decode("utf-8-sig"))
         labels = {row["id"]: row["label"] for row in rows}
         transcripts = {name.rsplit("/", 1)[1].replace("_", "-"): (
-            name.rsplit("/", 1)[1], data.decode("utf-8", "replace"))
+            name.rsplit("/", 1)[1], self._decode(name, data))
             for name, data in members.items() if name.startswith(_ROOT + "transcripts/")}
         for ident, label in labels.items():
             if label not in ("high", "low") or not ident.startswith(label + "_"):
                 raise ValueError(f"Label {label!r} does not match id {ident!r}")
         return labels, transcripts
+
+    @staticmethod
+    def _decode(name, data):
+        try:
+            return data.decode("utf-8")
+        except UnicodeDecodeError as error:
+            raise ValueError(f"Transcript {name.rsplit('/', 1)[1]} is not valid UTF-8") from error
 
     def quality(self, source, session):
         return source[0][source[1][session.session_id][0]]
