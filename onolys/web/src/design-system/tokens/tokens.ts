@@ -73,6 +73,13 @@ const light = {
   "role-supporting": "#176d30",
   "role-contradicting": "#c62828",
   "role-qualifying": "#9c4708",
+  "chart-1": "#0b5f5a",
+  "chart-2": "#b45309",
+  "chart-3": "#1d4f91",
+  "chart-4": "#7a3f98",
+  "chart-5": "#a3185f",
+  "chart-6": "#4d7c0f",
+  "chart-7": "#0e7490",
   selected: "#e5e7eb",
   "shadow-sm": "0 1px 2px rgb(23 28 28 / 0.08)",
   shadow: "0 4px 12px rgb(23 28 28 / 0.12)",
@@ -130,6 +137,13 @@ const dark = {
   "role-supporting": "#8edda5",
   "role-contradicting": "#f29b9b",
   "role-qualifying": "#f3c27d",
+  "chart-1": "#5fc4b8",
+  "chart-2": "#f0a25a",
+  "chart-3": "#7fb0f0",
+  "chart-4": "#c79ae0",
+  "chart-5": "#f08cbc",
+  "chart-6": "#9fd24f",
+  "chart-7": "#4cc9e0",
   selected: "#233e3a",
   "shadow-sm": "0 1px 2px rgb(0 0 0 / 0.24)",
   shadow: "0 4px 12px rgb(0 0 0 / 0.32)",
@@ -186,6 +200,9 @@ export const contrastPairs: readonly ContrastPair[] = [
   ] as const).map(([foreground, background]) => ({ foreground, background, usage: "text" as const })),
   ...evidenceColors.flatMap((foreground) => contentSurfaces.map((background) =>
     ({ foreground, background, usage: "text" as const }))),
+  ...([1, 2, 3, 4, 5, 6, 7] as const).flatMap((n) =>
+    (["background", "card"] as const).map((background) =>
+      ({ foreground: `chart-${n}` as const, background, usage: "ui" as const }))),
   ...(["footer-bg", "tone-footer"] as const).flatMap((background) =>
     (["footer-text", "footer-link", "footer-muted"] as const).map((foreground) =>
       ({ foreground, background, usage: "text" as const }))),

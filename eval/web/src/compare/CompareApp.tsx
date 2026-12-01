@@ -143,10 +143,10 @@ export function CompareApp({api,state,navigate}:{api:EvalApi;state:CompareUrlSta
  return <section className="compare-app">{data&&<ComparisonHeader key={runsKey} api={api} data={data.meta} run={run?.run_id===runId?run:undefined} runId={runId} navigate={navigate} legend={legend} cohorts={coverage}/>}
  {pick}
  {data?<>
- <div role="tablist" aria-label="Compare screens">{tabs.map((item,index)=><button key={item.id} ref={node=>{tabRefs.current[index]=node;}} type="button" role="tab" id={`compare-tab-${item.id}`} aria-selected={tab===item.id} aria-controls="compare-panel" tabIndex={tab===item.id?0:-1} onClick={()=>navigate({...activeState,tab:item.id})} onKeyDown={event=>{
+ <div role="tablist" aria-label="Compare screens">{tabs.map((item,index)=><Button key={item.id} ref={node=>{tabRefs.current[index]=node;}} type="button" role="tab" variant={tab===item.id?'default':'secondary'} id={`compare-tab-${item.id}`} aria-selected={tab===item.id} aria-controls="compare-panel" tabIndex={tab===item.id?0:-1} onClick={()=>navigate({...activeState,tab:item.id})} onKeyDown={event=>{
   let next:number;if(event.key==='ArrowRight')next=(index+1)%tabs.length;else if(event.key==='ArrowLeft')next=(index+tabs.length-1)%tabs.length;else if(event.key==='Home')next=0;else if(event.key==='End')next=tabs.length-1;else return;
   event.preventDefault();tabRefs.current[next]?.focus();navigate({...activeState,tab:tabs[next].id});
- }}>{item.label}</button>)}</div>
+ }}>{item.label}</Button>)}</div>
  <CodeLegend codes={reports?.codes??[]}/>
  <div role="tabpanel" id="compare-panel" aria-labelledby={`compare-tab-${tab}`} tabIndex={0}>{lineView||globalView||tabFailure||(!active?loadingTab:tab==='deep-dive'?<DeepDive {...props} meta={data.meta} codes={reports?.codes??[]} data={active as Report}/>:<ReportView key={tab} report={active as Report} legend={legend} state={activeState} navigate={navigate}/>)}</div></>:cohort?.error?<Failure error={cohort.error} runId={runId} navigate={navigate} retry={retryOverview}/>:<p role="status">Loading Compare…</p>}</section>;
 }

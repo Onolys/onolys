@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Button, NOTE, Spinner, StatusChip, type ChipTone, DataTable, type Column } from '@ds';
+import { Button, NOTE, Select, Spinner, StatusChip, type ChipTone, DataTable, type Column } from '@ds';
 import type { EvalApi, RunDetail, RunUnit } from '../api';
 import { JsonDialog } from '../JsonViewer';
 import { CopyField } from '../ui/CopyField';
@@ -37,9 +37,9 @@ function UnitFilters({ units, modelOf, setFilter }: { units: readonly RunUnit[];
     setFilter(next.status || next.engine || next.model ? unit => (!next.status || unit.status === next.status) && (!next.engine || unit.engine === next.engine) && (!next.model || modelOf(unit) === next.model) : null);
   };
   const select = (key: keyof Filters, label: string, all: string, items: string[]) =>
-    <select className="run-filter" aria-label={label} value={values[key]} onChange={e => change(key)(e.target.value)}>
+    <Select className="run-filter" aria-label={label} value={values[key]} onChange={e => change(key)(e.target.value)}>
       <option value="">{all}</option>{items.map(item => <option key={item} value={item}>{item}</option>)}
-    </select>;
+    </Select>;
   return <>
     {select('status', 'Filter by status', 'All statuses', options(unit => unit.status))}
     {select('engine', 'Filter by engine', 'All engines', options(unit => unit.engine))}

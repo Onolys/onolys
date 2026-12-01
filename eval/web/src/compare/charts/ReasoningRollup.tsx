@@ -4,7 +4,7 @@ import type { CompareTabProps } from '../compareTypes';
 import { naText } from '../report/helpers';
 import { sessionLabel, type SessionLabels } from '../sessionLabel';
 import '../deepDive.css';
-import { NOTE, Disclosure } from '@ds';
+import { Button, NOTE, Disclosure } from '@ds';
 
 interface PanelCache{snippets:Snippet[];notes:{session_id:string;turn_id:string;note:string}[];cursor:string|null|undefined}
 type Cache=Map<string,PanelCache>;
@@ -42,7 +42,7 @@ function ReasoningPanel({code,combo,letter,count,api,runs,cache,labels}:{labels:
    {snippet.evidence?.map((evidence,i)=><blockquote key={i}>{evidence.turn_id}: {evidence.quote}</blockquote>)}
   </article>)}
   {loading&&<p role="status">Loading reasoning…</p>}{error&&<p role="alert">{error}</p>}
-  {(cursor!==null||error)&&<button type="button" disabled={loading} aria-label={error?`Retry reasoning ${code} ${letter}`:cursor===undefined?combo?`Load reasoning ${code} ${letter}`:`Load human notes ${code}`:undefined} onClick={()=>void load()}>{error?'Retry':cursor===undefined?combo?'Load reasoning':'Load human notes':'Load more'}</button>}
+  {(cursor!==null||error)&&<Button type="button" variant="outline" size="sm" disabled={loading} aria-label={error?`Retry reasoning ${code} ${letter}`:cursor===undefined?combo?`Load reasoning ${code} ${letter}`:`Load human notes ${code}`:undefined} onClick={()=>void load()}>{error?'Retry':cursor===undefined?combo?'Load reasoning':'Load human notes':'Load more'}</Button>}
  </section>;
 }
 
