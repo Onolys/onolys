@@ -24,15 +24,6 @@ it('loads the drill-down projections with the selected runs and endpoint-specifi
  }
 });
 
-it('loads compact line matches for the selected cohort', async () => {
- const payload={sessions:[{session_id:'s1',matched_lines:7},{session_id:'s2',matched_lines:null}]};
- const fetcher=vi.fn().mockResolvedValueOnce(new Response(JSON.stringify(payload)));
- const api=createEvalApi('https://eval/',fetcher);
- expect(await api.compareLineMatches(runs)).toEqual(payload);
- const url=new URL(String(fetcher.mock.calls[0][0]));
- expect(url.pathname).toBe('/v1/compare/line-matches');
- expect(url.searchParams.get('runs')).toBe('r1,r2');
-});
 it.each([[404,'not_found'],[409,'transcript_changed'],[409,'no_completed_runs'],[409,'not_finished'],[422,'runs_not_comparable'],[422,'too_many_runs']])('retains HTTP %s and error code %s',async (status,code)=>{
  const api=createEvalApi('',vi.fn().mockResolvedValue(new Response(JSON.stringify({detail:{code,message:'saved message'}}),{status:Number(status)})));
  await expect(api.compareReport(runs,'overview')).rejects.toMatchObject({name:'ApiError',status,code,message:'saved message'});

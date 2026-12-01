@@ -2,7 +2,8 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { AuthUser } from '@ds/auth';
 import { afterEach, expect, it, vi } from 'vitest';
-import { navigateEval, Root } from './Root';
+import { navigateEval } from './evalNavigation';
+import { Root } from './Root';
 import { signedInService, signedOutService } from './testAuth';
 
 afterEach(() => { cleanup(); window.history.replaceState({}, '', '/'); });

@@ -40,12 +40,3 @@ export function JsonDialog({ open, onOpenChange, title, description, extra, valu
     </DialogContent>
   </Dialog>;
 }
-
-/** A "View JSON" button that opens `value` in a JsonDialog. Never renders the JSON inline. */
-export function JsonViewer({ value, title, label = 'View JSON' }: { value: unknown; title: string; label?: string }) {
-  const [open, setOpen] = useState(false);
-  return <>
-    <Button type="button" variant="outline" size="sm" onClick={() => setOpen(true)}>{label}</Button>
-    <JsonDialog open={open} onOpenChange={setOpen} title={title} value={value} />
-  </>;
-}

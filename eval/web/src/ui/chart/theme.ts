@@ -23,8 +23,6 @@ export function plotBox(width: number, height: number, gutter: { top: number; ri
 export const COMBO_PALETTE = ["#0b5f5a", "#b45309", "#1d4f91", "#7a3f98", "#a3185f", "#4d7c0f", "#0e7490"] as const;
 export const COMBO_SHAPES = ["circle", "square", "triangle", "diamond", "cross", "star", "hexagon"] as const;
 export type ComboShape = (typeof COMBO_SHAPES)[number];
-/** Human reference series (not a combo). */
-export const HUMAN_COLOR = "#171c1c";
 
 export const comboColor = (index: number) => COMBO_PALETTE[index % COMBO_PALETTE.length];
 export const comboShape = (index: number): ComboShape => COMBO_SHAPES[index % COMBO_SHAPES.length];

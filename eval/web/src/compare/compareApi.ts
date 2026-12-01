@@ -61,7 +61,6 @@ export interface GlobalSession {
 }
 export interface CompareGlobals { sessions: GlobalSession[] }
 export interface LineMatch { session_id: string; matched_lines: number | null }
-export interface CompareLineMatches { sessions: LineMatch[] }
 export interface LineAgreementCell { value: number | null; aligned: number; na?: { reason: string } }
 export interface LineAgreementRow {
  session_id: string;
@@ -82,7 +81,6 @@ export interface CompareApi {
  compareReports(runIds:string[],signal?:AbortSignal):Promise<Reports>;
  compareReport(runIds:string[],reportId:string,signal?:AbortSignal):Promise<Report>;
  compareGlobals(runIds:string[],sessionId:string,globals:string,signal?:AbortSignal):Promise<CompareGlobals>;
- compareLineMatches(runIds:string[],signal?:AbortSignal):Promise<CompareLineMatches>;
  compareLineTable(runIds:string[],signal?:AbortSignal):Promise<CompareLineTable>;
  compareReasoning(runIds:string[],options?:CompareOptions,signal?:AbortSignal):Promise<CompareReasoning>;
  compareLines(runIds:string[],sessionId:string,signal?:AbortSignal):Promise<CompareLines>;
@@ -174,11 +172,6 @@ export function createCompareApi(request:<T>(path:string,init?:RequestInit)=>Pro
    const value=await fetchCompare(runs,'globals',{session,globals},signal);
    if(!globalResults(value))throw new ComparePayloadError();
    return value as CompareGlobals;
-  },
-  compareLineMatches:async(runs,signal)=>{
-   const value=await fetchCompare(runs,'line-matches',{},signal);
-   if(!shape({sessions:array(lineMatch)})(value))throw new ComparePayloadError();
-   return value as CompareLineMatches;
   },
   compareLineTable:async(runs,signal)=>{
    const value=await fetchCompare(runs,'line-table',{},signal);

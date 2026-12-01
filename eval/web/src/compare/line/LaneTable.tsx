@@ -1,11 +1,10 @@
-import { LINE_NONE, MAX_COMPARE_COMBOS } from '../../constants';
+import { LINE_NONE } from '../../constants';
 import { ComboTag } from '../../ui/ComboTag';
 import type { ModelLane } from '../compareApi';
 import '../lineView.css';
 import { StatusChip, NOTE } from '@ds';
 
 export interface LaneTurn { id: string; speaker: string; is_clinician: boolean; text: string }
-export const MAX_LANES = MAX_COMPARE_COMBOS;
 /** Speaker chip text: a bare id like A/B becomes "Speaker A" so it is never mistaken for a combo tag letter; names/roles pass through. */
 export const speakerLabel = (speaker: string) => (speaker.length <= 2 ? `Speaker ${speaker}` : speaker);
 export const laneLabel = (value: string[]) => value.length ? value.join(', ') : LINE_NONE;

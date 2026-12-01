@@ -9,12 +9,11 @@ afterEach(cleanup);
 const table = <table><caption>Values</caption><tbody><tr><th scope="row">A</th><td>2</td></tr></tbody></table>;
 
 it("ChartFrame shows title, one-sentence caption, legend slot and chart", () => {
-  const { container } = render(<ChartFrame title="Cost vs accuracy" caption="Lower is better." legend={<span>LEGEND</span>} table={table}><svg aria-label="plot" /></ChartFrame>);
+  render(<ChartFrame title="Cost vs accuracy" caption="Lower is better." legend={<span>LEGEND</span>} table={table}><svg aria-label="plot" /></ChartFrame>);
   expect(screen.getByRole("heading", { name: "Cost vs accuracy" })).toBeTruthy();
   expect(screen.getByText("Lower is better.")).toBeTruthy();
   expect(screen.getByText("LEGEND")).toBeTruthy();
   expect(screen.getByLabelText("plot")).toBeTruthy();
-  expect(container.querySelector(".table-scroll")).toBeNull();
 });
 
 it("ChartFrame keeps the data table behind a collapsed 'Show data' disclosure", () => {

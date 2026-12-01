@@ -144,7 +144,7 @@ Preserve: display wording, timing and manual-copy fallback; `comboLetter` behavi
 
 ## U15 — Eval web config, API types and test setup
 
-Unify: deployment-specific log and auth settings in `eval/web/src/run/logsUrl.ts` and `config.ts` become validated build settings per environment (F-055). Replace the hand-written API mirrors in `api.ts`, `compare/compareApi.ts`, `matrix.ts`, `run/errorCatalog.ts` and `constants.ts` with types generated from the eval backend OpenAPI, using `openapi-fetch` (already a dependency); serve the error catalog and plan count from the backend or keep `matrix.ts` with the shared fixture per owner decision 4 (F-056). Use one setup helper for the `RunView` cases in `eval/web/src/Runs.test.tsx` (F-161).
+Unify: deployment-specific log and auth settings in `eval/web/src/run/logsUrl.ts` and `config.ts` become validated build settings per environment (F-055). Replace the hand-written API mirrors in `api.ts`, `compare/compareApi.ts`, `matrix.ts`, `run/errorCatalog.ts` and `constants.ts` with types generated from the eval backend OpenAPI, using `openapi-fetch` (D12 removes it from eval web; add it back here); serve the error catalog and plan count from the backend or keep `matrix.ts` with the shared fixture per owner decision 4 (F-056). Use one setup helper for the `RunView` cases in `eval/web/src/Runs.test.tsx` (F-161).
 
 Single source: the eval backend OpenAPI; build settings per environment.
 

@@ -17,7 +17,6 @@ import { Shell } from './Shell';
 import { createAuthFetch } from './transport/authFetch';
 import { Button, ErrorRecovery, SlowStartNotice } from '@ds';
 
-export { navigateEval } from './evalNavigation';
 const browserFetch: typeof fetch = (input, init) => fetch(input, init);
 export function Root({ service, baseFetch = browserFetch }: { service: AuthService; baseFetch?: typeof fetch }) {
   const [queryClient] = useState(() => new QueryClient());
