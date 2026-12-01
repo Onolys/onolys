@@ -47,8 +47,7 @@ COMBOS = {
 # Import needs at least 50 words in the transcript. One closing client turn after the coded span
 # carries them, so the coded turns (and every count, quote and length measured on them) stay
 # exactly "Synthetic clinician turn N." / "Synthetic client turn N.".
-FILLER = " ".join(["Placeholder words only pad this synthetic transcript to the minimum length "
-                   "that import requires."] * 4)
+FILLER = " ".join(["Placeholder words only pad this synthetic transcript to the minimum length that import requires."] * 4)
 
 
 def combo_key(letter):
