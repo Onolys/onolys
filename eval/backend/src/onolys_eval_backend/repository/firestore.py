@@ -100,14 +100,6 @@ class FirestoreEvalRepository(LeaseOps, CellOps):
     def delete_run(self, run_id):
         self.runs.document(run_id).delete()
 
-    def list_runs(self, limit=100):
-        if limit < 1:
-            raise ValueError('limit must be positive')
-        page = query_unowned(
-            self.db, self.runs.id, _Record, order=(("created_at", "DESCENDING"),), limit=limit
-        )
-        return {doc.id: doc.model_dump(mode="json", exclude={"id"}) for doc in page.items}
-
     def find_duplicate_runs(self, dedupe_key: str, uid: str) -> list[dict]:
         fields = ("combo_key", "engine", "status", "created_at", "engine_version")
         page = query_unowned(
@@ -124,7 +116,7 @@ class FirestoreEvalRepository(LeaseOps, CellOps):
             for doc in page.items
         ]
 
-    def list_runs_page(self, uid: str, limit=100, after=None, endpoint=None):
+    def list_runs_page(self, uid: str, limit=100, after=None):
         """Merge the owner's and shared reference results in one stable cursor order."""
         if limit < 1:
             raise ValueError("limit must be positive")
@@ -132,12 +124,11 @@ class FirestoreEvalRepository(LeaseOps, CellOps):
             "created_at": after[0],
             "__name__": self.runs.document(after[1]),
         }
-        endpoint_filter = (("endpoint", "==", endpoint),) if endpoint else ()
         candidates = {}
         for field, value in (("owner_uid", uid), ("share_reference", True)):
             page = query_unowned(
                 self.db, self.runs.id, _Record,
-                where=((field, "==", value), *endpoint_filter),
+                where=((field, "==", value),),
                 order=(("created_at", "DESCENDING"), ("__name__", "DESCENDING")),
                 limit=limit + 1, cursor=cursor,
                 visible=lambda doc: can_read_run(doc.model_extra, uid),

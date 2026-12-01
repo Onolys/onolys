@@ -60,24 +60,22 @@ including authorization errors and unexpected server errors.
 | `AUDIO_BUCKET` | Required in Cloud Run | Uploaded recordings and eval artifacts |
 | `UID_HMAC_KEY` | Required | Key for hashing user identifiers |
 | `TASKS_QUEUE`, `TASKS_SA` | Required | Cloud Tasks queue and OIDC invoker identity |
-| `SERVICE_URL`, `WORKER_URL` | Required | Public backend and private worker base URLs |
+| `WORKER_URL` | Required | Private worker base URL |
 | `TASKS_OIDC_AUDIENCE` | Required | Expected task token audience, set to `WORKER_URL` in Cloud Run |
 | `DEFAULT_PRESET`, `ROUTES_FILE` | Required | Configured route profile and YAML file used to derive launch defaults and resolve run routes |
 | `PRICES_FILE` | Required (set in the image) | Path to `onolys/infra/prices.yaml`, the price book used to estimate run cost |
-| `PROD_ENGINE` | `miti` | Evaluation used for the default launch selection |
-| `GIT_SHA` | `dev` | Eval release commit recorded as `eval_git_sha` when a run launches |
-| `MAX_PER_PROVIDER` | `2` | Maximum in-flight evaluation cells per provider |
-| `INTERNAL_RETRIES` | `1` | Retry allowance in the cell's LLM router |
-| `CELL_TIMEOUT_S` | `840` seconds | Evaluation cell deadline |
-| `ROUTER_ALLOWED_FAILS` | `5` | LLM router failure threshold for cooldown |
-| `ROUTER_COOLDOWN_S` | `30` seconds | LLM router cooldown duration |
+| `GIT_SHA` | Git HEAD in a source checkout for run identity | Release commit recorded in run identity and structured logs |
+| `MAX_PER_PROVIDER` | Required, set by infra | Maximum in-flight evaluation cells per provider |
 | `BLOB_SIGNER_EMAIL` | Empty | Service account used to sign storage uploads |
 | `FAKE_BLOB_DIR`, `FAKE_BLOB_BASE_URL` | Empty | Local blob storage directory and base URL for local signed upload targets |
+
+The cell deadline is 840 seconds. The LLM router allows one internal retry and
+opens a 30-second cooldown after its five-failure threshold.
 
 ## Routes
 
 The comparison routes take a `runs` query parameter with up to four
-comma-separated run IDs from the same session set and the same endpoint (mixed endpoints give 422 `mixed_endpoints`).
+comma-separated run IDs from the same session set.
 
 To upload a recording of up to 300 MiB, start it with `POST /v1/uploads/audio`,
 send the recording bytes using the returned signed PUT URL and headers, then
@@ -94,23 +92,23 @@ with a total request limit of 2 MiB plus 64 KiB. Exceeding a limit returns 413
 |---|---|---|
 | `GET` | `/healthz` | Return service status to an authenticated user |
 | `GET` | `/v1/me` | Confirm Firebase and allowlist access |
-| `GET` | `/v1/options` | List `endpoints` and evaluations (`miti`, `oneshot-single`, `oneshot-split`, `miti-parts`, `miti-jev`; each `engines[].endpoint` names its endpoint), models with their tiers and efforts, and defaults for dataset and upload modes. Optional `endpoint` query keeps only that endpoint's engines |
-| `GET` | `/v1/datasets` | List datasets and original-source metadata, including each dataset's `endpoint`. Optional `endpoint` query keeps only that endpoint's datasets. Returns `datasets` plus `errors: [{dataset_id, reason}]`, one entry per dataset whose manifest fails to load (short reason, no manifest content; the list still returns 200). A bucket listing failure gives 503 |
+| `GET` | `/v1/options` | List MITI evaluations (`miti`, `oneshot-single`, `oneshot-split`, `miti-parts`, `miti-jev`), their compatible model kinds, models with their tiers and efforts, and one default selection shared by dataset and upload inputs |
+| `GET` | `/v1/datasets` | List datasets and original-source metadata. Returns `datasets` plus `errors: [{dataset_id, reason}]`, one entry per dataset whose manifest fails to load (short reason, no manifest content; the list still returns 200). A bucket listing failure gives 503 |
 | `GET` | `/v1/datasets/{dataset_id}` | List sessions, gold availability and coded spans for a dataset. A dataset whose manifest fails to load gives 503 `Dataset catalog unavailable.` |
 | `POST` | `/v1/uploads` | Upload a JSON or plain-text transcript with optional gold and session settings as multipart form data |
 | `POST` | `/v1/uploads/audio` | Start browser audio upload and return a signed storage target |
 | `POST` | `/v1/uploads/{upload_id}/complete` | Verify the stored recording and queue transcription |
 | `GET` | `/v1/uploads/{upload_id}` | Read upload status and available speaker samples |
 | `POST` | `/v1/uploads/{upload_id}/speakers` | Confirm the clinician speaker and prepare the transcript |
-| `POST` | `/v1/runs` | Launch one run per engine and valid model/tier/effort combination. The body requires `endpoint`; an engine outside that endpoint gives 422 `Invalid run selection`. Returns `launch_id` and `runs`. Matching runs yield 409 `duplicate_runs` unless `allow_duplicates` is set |
-| `GET` | `/v1/runs` | List run history with cursor pagination. Optional `endpoint` query filters the history (absent = all endpoints). Each run summary carries `endpoint` |
-| `GET` | `/v1/runs/{run_id}` | Read progress, units, configuration, versions and usage for one run |
+| `POST` | `/v1/runs` | Launch one run per engine and valid model/tier/effort combination. Unknown evaluation IDs give 422 `Invalid run selection`. Returns `launch_id` and `runs`. Matching runs yield 409 `duplicate_runs` unless `allow_duplicates` is set |
+| `GET` | `/v1/runs` | List runs owned by the signed-in account and shared reference runs, with cursor pagination |
+| `GET` | `/v1/runs/{run_id}` | Read progress, units, configuration, versions and usage for one run. Each unit includes its combo, combo key, zero-based repeat and error object or null |
 | `GET` | `/v1/runs/{run_id}/units/{unit_id}/output` | Read the stored output JSON for a completed unit |
 | `POST` | `/v1/runs/{run_id}/cancel` | Request cancellation of work that has yet to start |
-| `POST` | `/v1/runs/{run_id}/rerun` | Create one run using the saved input, route configuration and endpoint |
+| `POST` | `/v1/runs/{run_id}/rerun` | Create one run using the saved input, MITI evaluation and route configuration |
 | `POST` | `/v1/runs/{run_id}/delete` | Accept asynchronous deletion of a finished run with `confirm_run_id` in the body. Returns 202 |
 | `GET` | `/v1/compare/reports` | List YAML-defined report tabs and MITI codes for the selected evaluations, including `miti-parts` and `miti-jev` |
-| `GET` | `/v1/compare/reports/{tab_id}` | Render one report tab with metrics and coverage. `miti-parts` and `miti-jev` support line and slot agreement when aligned human labels are available |
+| `GET` | `/v1/compare/reports/{tab_id}` | Render one report tab with metrics, coverage and session display labels. `miti-parts` and `miti-jev` support line and slot agreement when aligned human labels are available |
 | `GET` | `/v1/compare/reasoning` | Page through rationale snippets, evidence and eligible human notes |
 | `GET` | `/v1/compare/line-matches` | Return aligned line counts by session |
 | `GET` | `/v1/compare/line-table` | Return MITI line agreement and aligned counts per session and run |

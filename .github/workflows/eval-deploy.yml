@@ -139,7 +139,7 @@ jobs:
           from pathlib import Path
           required = {
               'ENV', 'GCP_PROJECT', 'REGION', 'AUTH_PROJECT', 'AUDIO_BUCKET',
-              'DATASETS_BUCKET', 'TASKS_QUEUE', 'TASKS_SA', 'WORKER_URL', 'SERVICE_URL',
+              'DATASETS_BUCKET', 'TASKS_QUEUE', 'TASKS_SA', 'WORKER_URL', 'MAX_PER_PROVIDER',
               'TASKS_OIDC_AUDIENCE', 'DEFAULT_PRESET', 'ROUTES_FILE', 'CORS_ORIGINS',
           }
           environments = []
@@ -196,7 +196,7 @@ jobs:
           echo "$EXPECTED_GIT_SHA" | grep -Eq '^[0-9a-f]{40}$'
           docker run --rm --network none --entrypoint python \
             -e "EXPECTED_GIT_SHA=$EXPECTED_GIT_SHA" "$IMAGE" -c \
-            "import os; from onolys_eval_backend.runs.versions import engine_identity; i = engine_identity(); assert isinstance(i['engine_version'], int) and i['engine_version'] >= 2, i; assert i['engine_git_sha'] == os.environ['EXPECTED_GIT_SHA'], i; print('engine identity ok', i)"
+            "import os; from onolys_eval_backend.runs.versions import engine_identity; i = engine_identity(os.environ['GIT_SHA']); assert isinstance(i['engine_version'], int) and i['engine_version'] >= 2, i; assert i['engine_git_sha'] == os.environ['EXPECTED_GIT_SHA'], i; print('engine identity ok', i)"
       - name: Config guard (inside the shared eval image, by digest)
         env:
           IMAGE: ${{ steps.vars.outputs.repo }}@${{ steps.push.outputs.digest }}

@@ -33,7 +33,7 @@ it('a repeated 401 offers sign-in recovery after exactly one token refresh', asy
   expect(signOut).toHaveBeenCalledOnce();
 });
 it('loads New run only after an allowed /me response', async () => {
-  const baseFetch = vi.fn(async (input: RequestInfo | URL) => new Response(JSON.stringify(String(input).endsWith('/me') ? {} : String(input).includes('/options') ? { engines: [], models: [], defaults: { dataset: { engines: [], selection: { models: [], tiers: [], efforts: [] }, label: '' }, upload: { engines: [], selection: { models: [], tiers: [], efforts: [] }, label: '' } } } : { datasets: [], errors: [] })));
+  const baseFetch = vi.fn(async (input: RequestInfo | URL) => new Response(JSON.stringify(String(input).endsWith('/me') ? {} : String(input).includes('/options') ? { engines: [], models: [], defaults: { engines: [], selection: { models: [], tiers: [], efforts: [] }, label: '' } } : { datasets: [], errors: [] })));
   render(<Root service={await signedInService()} baseFetch={baseFetch} />);
   expect(await screen.findByRole('heading', { name: 'New run' })).toBeTruthy();
   await waitFor(() => expect(baseFetch.mock.calls.length).toBe(3));
@@ -56,9 +56,6 @@ it('clears the previous user view and checks access again when the UID changes',
     if (String(input).endsWith('/me')) {
       gateChecks += 1;
       return new Response('{}', { status: gateChecks === 1 ? 200 : 403 });
-    }
-    if (String(input).includes('/options')) {
-      return new Response(JSON.stringify({ endpoints: ['miti'] }));
     }
     return new Response(JSON.stringify({
       runs: [{ run_id: 'private-run', can_manage: true, name: 'Private run', input: { upload_id: 'private-upload' },
@@ -272,10 +269,9 @@ it.each([
     const data = {
       '/v1/me': {},
       '/v1/options': {
-        endpoints: ['miti'],
         engines: defaults.engines.map(id => ({ id, label: id, engine: id, prod: id === 'miti', model_kind: 'chat' })),
         models: [{ id: 'claude', label: 'Claude', kind: 'chat', context_tokens: 1000, max_output_tokens: 100, tiers: [{ id: 'sonnet', efforts: ['low'], default_effort: 'low' }] }],
-        defaults: { dataset: defaults, upload: defaults },
+        defaults,
       },
       '/v1/datasets': { datasets: [{ dataset_id: 'sample', title: 'Sample' }], errors: [] },
       '/v1/datasets/sample': { dataset_id: 'sample', title: 'Sample', sessions: [{ session_id: 's1' }] },

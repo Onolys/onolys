@@ -77,7 +77,7 @@ class EvalServices:
 
         with self._worker_lock:
             if self._worker is None:
-                self._worker = CellWorker(self.repository, self.config)
+                self._worker = CellWorker(self.repository)
             return self._worker
 
     def stt_params(self, language):

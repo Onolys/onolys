@@ -31,7 +31,14 @@ from onolys_engine import (
 )
 from pydantic import BaseModel, ConfigDict, Field
 
-from onolys_eval_backend.constants import CELL_LEASE_S, REPORT_PREFIX
+from onolys_eval_backend.constants import (
+    CELL_LEASE_S,
+    CELL_TIMEOUT_S,
+    REPORT_PREFIX,
+    ROUTER_ALLOWED_FAILS,
+    ROUTER_COOLDOWN_S,
+    ROUTER_INTERNAL_RETRIES,
+)
 from onolys_eval_backend.eval_sessions import canonical_sha256, read_transcript
 from onolys_eval_backend.logs import emit
 
@@ -65,9 +72,9 @@ def _error_code(error):
 
 
 class CellWorker:
-    def __init__(self, repository, config, *, llm_factory=None, engine_loader=Engine.load,
+    def __init__(self, repository, *, llm_factory=None, engine_loader=Engine.load,
                  clock=lambda: datetime.now(UTC)):
-        self.repository, self.config = repository, config
+        self.repository = repository
         self.llm_factory, self.engine_loader, self.clock = llm_factory, engine_loader, clock
         self._router = None
         self._router_lock = RLock()
@@ -79,9 +86,9 @@ class CellWorker:
         with self._router_lock:
             if self._router is None:
                 self._router = Router(
-                    model_list=[], num_retries=self.config.internal_retries,
-                    allowed_fails=self.config.router_allowed_fails,
-                    cooldown_time=self.config.router_cooldown_s,
+                    model_list=[], num_retries=ROUTER_INTERNAL_RETRIES,
+                    allowed_fails=ROUTER_ALLOWED_FAILS,
+                    cooldown_time=ROUTER_COOLDOWN_S,
                 )
             return self._router
 
@@ -135,7 +142,7 @@ class CellWorker:
                 llm = await asyncio.to_thread(self._llm, cell)
                 result = await engine.run(request, RunOptions(
                     llm=llm, metrics=metrics, request_id=cell.cell_id,
-                    deadline=asyncio.get_running_loop().time() + self.config.cell_timeout_s,
+                    deadline=asyncio.get_running_loop().time() + CELL_TIMEOUT_S,
                 ))
                 jsonschema.validate(result.output, schema)
                 key = (f"{REPORT_PREFIX}/{cell.cell_id}/{cell.attempt}/"

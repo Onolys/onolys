@@ -72,7 +72,6 @@ def start(c, **overrides):
         "/v1/runs",
         headers=AUTH,
         json={
-            "endpoint": "miti",
             "input": {"dataset_id": "synthetic", "session_ids": ["one"]},
             "engines": ["miti"],
             "selection": SEL1,

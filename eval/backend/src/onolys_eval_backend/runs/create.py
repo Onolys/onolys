@@ -1,7 +1,6 @@
 """Create a launch by pinning its sessions and queuing each run."""
 
 import logging
-import os
 from datetime import UTC, datetime
 from uuid import uuid4
 
@@ -32,7 +31,7 @@ from onolys_eval_backend.runs.models import (
     SavedInputUnavailable,
 )
 from onolys_eval_backend.runs.sources import dataset_sources, pinned_sessions, upload_sources
-from onolys_eval_backend.runs.versions import checkout_sha, engine_identity
+from onolys_eval_backend.runs.versions import engine_identity
 from onolys_eval_backend.scheduler.routes import route_snapshot
 
 logger = logging.getLogger(__name__)
@@ -43,13 +42,9 @@ def now():
     return datetime.now(UTC).isoformat()
 
 
-def _git_sha():
-    # Deploy builds inject GIT_SHA; source checkouts resolve git without a shell.
-    value = os.environ.get("GIT_SHA") or os.environ.get("COMMIT_SHA")
-    if value:
-        return value
-    sha = checkout_sha()
-    return sha if sha is not None else "unknown"
+def _provenance(git_sha: str | None) -> dict:
+    identity = engine_identity(git_sha)
+    return {**identity, "eval_git_sha": identity["engine_git_sha"]}
 
 
 def _enqueue_tick(services, rid):
@@ -117,7 +112,6 @@ def _run_doc(
         created_by=created_by,
         created_at=now(),
         launch_id=launch_id,
-        endpoint=settings["endpoint"],
         engine=engine,
         combo=combo,
         combo_key=combo_key(combo),
@@ -201,7 +195,7 @@ def create_run(services, config, body, created_by, owner_uid):
     ]
     session_set_hash = _session_set(sessions)
     launch_id = uuid4().hex
-    provenance = {**engine_identity(), "eval_git_sha": _git_sha()}
+    provenance = _provenance(config.git_sha)
     settings = body.model_dump()
     settings["input"] = ref.model_dump(exclude_none=True)
     docs = []
@@ -228,7 +222,7 @@ def create_run(services, config, body, created_by, owner_uid):
     return launch_id, [_persist_run(services, doc) for doc in docs]
 
 
-def rerun_saved(services, saved, body, created_by, owner_uid):
+def rerun_saved(services, config, saved, body, created_by, owner_uid):
     """Queue one fresh run with the saved route and verified pinned sessions."""
     ref = InputRef.model_validate(saved["input"])
     name = saved["engine"]
@@ -246,8 +240,7 @@ def rerun_saved(services, saved, body, created_by, owner_uid):
         raise SavedInputUnavailable("The saved input sessions have changed. Create a new run.")
     snapshot = RouteSnapshot.model_validate(saved["route_snapshot"])
     provenance = {
-        **engine_identity(),
-        "eval_git_sha": _git_sha(),
+        **_provenance(config.git_sha),
         "protocol_version": str(engine.protocol().version),
     }
     settings = {**saved, "share_reference": False}

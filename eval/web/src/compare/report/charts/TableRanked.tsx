@@ -87,7 +87,7 @@ const reps = (row: ReportRow) => (Array.isArray(row.extra.values) ? (row.extra.v
 function perSessionPivot({ rows, combos, labels }: ChartProps<Options>): PivotSpec {
   const ratings = rows.filter(r => r.metric === 'global_ratings' && r.session && r.item);
   const keyOf = (r: ReportRow) => `${r.session}|${r.item}`;
-  const items = uniq(ratings.map(keyOf)).map(key => { const r = ratings.find(x => keyOf(x) === key)!; return { key, label: `${labels?.[r.session!] ?? r.session} · ${itemLabel(r.item!)}` }; });
+  const items = uniq(ratings.map(keyOf)).map(key => { const r = ratings.find(x => keyOf(x) === key)!; return { key, label: `${labels[r.session!]} · ${itemLabel(r.item!)}` }; });
   const series = uniq(ratings.map(r => r.combo)).filter(k => combos.some(c => c.combo.combo_key === k));
   return {
     itemHeader: 'Session · global', columnLabels: { [HUMAN]: 'Human' }, items, combos: [HUMAN, ...series],

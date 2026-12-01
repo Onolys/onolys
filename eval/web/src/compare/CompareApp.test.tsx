@@ -18,7 +18,7 @@ const discovered = {evaluation:'miti',tabs:[{id:'overview',title:'Overview'},{id
 const api = () => ({...createEvalApi('',vi.fn()), compareReports:vi.fn().mockResolvedValue(discovered), run:vi.fn().mockRejectedValue(new Error('detail unavailable')), compareReport:vi.fn(async(_r:string[],id:string)=>reportFixture(id==='more-analysis'?'analysis':id as 'overview')), compareLineTable:vi.fn().mockResolvedValue({rows:[],missing:'human'})});
 const calls = (client:ReturnType<typeof api>, id:string) => client.compareReport.mock.calls.filter(c=>c[1]===id);
 it('renders overview header, cohorts and stable letters beyond Z',async()=>{
- const partial=withMeta(meta=>{meta.header.progress={done_units:11,total_units:15};Object.assign(meta.coverage,{eval_status:'partial',runs_done:3,runs_total:8});meta.excluded=[{session_id:'s1',combo_key:null,reason:'cancelled'}];});
+ const partial=withMeta(meta=>{meta.header.progress={done_units:11,total_units:15};Object.assign(meta.coverage,{eval_status:'partial',runs_done:3,runs_total:8});meta.session_labels.s1='First interview';meta.excluded=[{session_id:'s1',combo_key:null,reason:'cancelled'}];});
  const client={...api(),compareReport:vi.fn().mockResolvedValue(partial)};
  render(<CompareApp api={client} state={state()} navigate={vi.fn()}/>);
  expect(screen.getByRole('status').textContent).toContain('Loading');
@@ -28,7 +28,7 @@ it('renders overview header, cohorts and stable letters beyond Z',async()=>{
  expect(screen.getByText('4 globals')).toBeTruthy();
  expect(screen.getByText(/Partial — 11 of 15 runs done/)).toBeTruthy();
  expect(screen.getByText('3 of 8 runs done')).toBeTruthy();
- expect(screen.getByText('s1: cancelled')).toBeTruthy();
+ expect(screen.getByText('First interview: cancelled')).toBeTruthy();
  expect(screen.getByRole('link',{name:'Back to history'}).getAttribute('href')).toBe('?view=history');
  expect(screen.getByText('20 of 20 complete')).toBeTruthy();
  expect([0,25,26,27,51,52].map(comboLetter)).toEqual(['A','Z','AA','AB','AZ','BA']);
@@ -58,11 +58,6 @@ it.each([[404,'not_found','Run not found'],[409,'no_completed_runs','No complete
  expect(await screen.findByText(text)).toBeTruthy(); expect(screen.getByRole('link',{name:status===404?'History':'Back to run'})).toBeTruthy();
 });
 
-it('explains mixed_endpoints instead of showing a raw error',async()=>{
- const client={...api(),compareReport:vi.fn().mockRejectedValue(new ApiError('mixed',422,'mixed_endpoints'))};
- render(<CompareApp api={client} state={state('overview',['r1','r2'])} navigate={vi.fn()}/>);
- expect(await screen.findByText('These runs use different endpoints and cannot be compared. Choose runs from one endpoint.')).toBeTruthy();
-});
 it('handles a tab-local transcript conflict and aborts in-flight requests on unmount',async()=>{
  const client={...api(),compareLines:vi.fn().mockRejectedValue(new ApiError('conflict',409,'transcript_changed'))};
  const view=render(<CompareApp api={client} state={{...state('lines'),session:linesFixture.session_id}} navigate={vi.fn()}/>);

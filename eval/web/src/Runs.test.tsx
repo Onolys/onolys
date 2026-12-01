@@ -4,8 +4,10 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { History, RunView } from './Runs';
 import { ApiError, createEvalApi, type RunDetail, type RunSummary } from './api';
 afterEach(() => { cleanup(); vi.useRealTimers(); });
-const summary = (): RunSummary => ({ can_manage: true, run_id: 'r1', status: 'done', created_at: '2026-11-23T10:00:00Z', input: { dataset_id: 'saved', session_ids: ['s1'] }, endpoint: 'miti', launch_id: 'launch', engine: 'miti', combo: { model: 'claude', tier: 'sonnet', effort: 'low' }, combo_key: 'claude/sonnet/low', session_count: 1, session_set_hash: 'hash', repeats: 3, total_units: 4, completed_units: 4, done_units: 3, failed_units: 1, cancelled_units: 0, usage: { input_tokens: 10, output_tokens: 4 }, cost_usd_est: .012, unpriced_units: 1, engine_version: 5, engine_git_sha: 'abc123', eval_git_sha: 'eval-sha' });
-const detail = (status: RunDetail['status'] = 'done'): RunDetail => ({ ...summary(), status, units: [{ unit_id: 'u1', session_id: 's1', engine: 'miti', combo_key: 'claude/sonnet/low', repeat: 0, status: 'done', stage: 'saved' }, { unit_id: 'u3', session_id: 's1', engine: 'miti', combo_key: 'claude/sonnet/low', repeat: 2, status: 'failed' }] });
+const combo = { model: 'claude', tier: 'sonnet', effort: 'low' };
+const unitMetadata = { combo, combo_key: 'claude/sonnet/low', repeat: 0, error: null };
+const summary = (): RunSummary => ({ can_manage: true, run_id: 'r1', status: 'done', created_at: '2026-11-23T10:00:00Z', input: { dataset_id: 'saved', session_ids: ['s1'] }, launch_id: 'launch', engine: 'miti', combo, combo_key: 'claude/sonnet/low', session_count: 1, session_set_hash: 'hash', repeats: 3, total_units: 4, completed_units: 4, done_units: 3, failed_units: 1, cancelled_units: 0, usage: { input_tokens: 10, output_tokens: 4 }, cost_usd_est: .012, unpriced_units: 1, engine_version: 5, engine_git_sha: 'abc123', eval_git_sha: 'eval-sha' });
+const detail = (status: RunDetail['status'] = 'done'): RunDetail => ({ ...summary(), status, units: [{ ...unitMetadata, unit_id: 'u1', session_id: 's1', engine: 'miti', repeat: 0, status: 'done', stage: 'saved' }, { ...unitMetadata, unit_id: 'u3', session_id: 's1', engine: 'miti', repeat: 2, status: 'failed', error: { code: 'internal_error' } }] });
 it('provenance shows identities and the saved combo', async () => {
  const run = detail();
  render(<RunView api={{ ...createEvalApi('', vi.fn()), run: vi.fn().mockResolvedValue(run) }} runId="r1" />);
@@ -433,44 +435,14 @@ it.each([
  expect(params.has('launch')).toBe(false);
 });
 
-it('history shows no endpoint selector with one endpoint and requests endpoint=miti', async () => {
-  const runs = vi.fn().mockResolvedValue({ runs: [summary()] });
-  const options = vi.fn().mockResolvedValue({ endpoints: ['miti'], engines: [], models: [], defaults: {} });
-  render(<History api={{ ...createEvalApi('', vi.fn()), runs, options }} onOpen={vi.fn()} />);
-  await screen.findByRole('link', { name: 'saved' });
-  expect(screen.queryByLabelText('Endpoint')).toBeNull();
-  expect(runs.mock.calls[0][2]).toBe('miti');
-});
-it('history endpoint selector scopes the run list and keeps state in the URL', async () => {
-  const runs = vi.fn().mockResolvedValue({ runs: [summary()] });
-  const options = vi.fn().mockResolvedValue({ endpoints: ['miti', 'other'], engines: [], models: [], defaults: {} });
-  render(<History api={{ ...createEvalApi('', vi.fn()), runs, options }} onOpen={vi.fn()} />);
-  const select = await screen.findByLabelText('Endpoint') as HTMLSelectElement;
-  await waitFor(() => expect(runs).toHaveBeenCalled());
-  expect(runs.mock.calls.at(-1)![2]).toBe('miti');
-  fireEvent.change(select, { target: { value: 'other' } });
-  await waitFor(() => expect(runs.mock.calls.at(-1)![2]).toBe('other'));
-  expect(new URLSearchParams(window.location.search).get('endpoint')).toBe('other');
-  window.history.replaceState({}, '', '/');
-});
-
-it('history ignores an unknown ?endpoint= and requests miti', async () => {
-  window.history.replaceState({}, '', '/?endpoint=bogus');
-  try {
-    const runs = vi.fn().mockResolvedValue({ runs: [summary()] });
-    const options = vi.fn().mockResolvedValue({ endpoints: ['miti'], engines: [], models: [], defaults: {} });
-    render(<History api={{ ...createEvalApi('', vi.fn()), runs, options }} onOpen={vi.fn()} />);
-    await screen.findByRole('link', { name: 'saved' });
-    expect(runs.mock.calls.every(call => call[2] === 'miti')).toBe(true);
-  } finally { window.history.replaceState({}, '', '/'); }
-});
-it('history clears a stale error once a valid request succeeds', async () => {
-  window.history.replaceState({}, '', '/?endpoint=other');
-  try {
-    const runs = vi.fn().mockRejectedValueOnce(new Error('boom-first')).mockResolvedValue({ runs: [summary()] });
-    const options = vi.fn().mockResolvedValue({ endpoints: ['miti', 'other'], engines: [], models: [], defaults: {} });
-    render(<History api={{ ...createEvalApi('', vi.fn()), runs, options }} onOpen={vi.fn()} />);
-    await screen.findByRole('link', { name: 'saved' });
-    expect(screen.queryByText(/boom-first/)).toBeNull();
-  } finally { window.history.replaceState({}, '', '/'); }
+it('shows a history failure and retries without loading run options', async () => {
+  const runs = vi.fn().mockRejectedValueOnce(new Error('History unavailable')).mockResolvedValue({ runs: [summary()] });
+  const options = vi.fn();
+  render(<History api={{ ...createEvalApi('', vi.fn()), runs, options }} />);
+  expect(await screen.findByText('History unavailable')).toBeTruthy();
+  expect(options).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Retry history' }));
+  expect(await screen.findByRole('link', { name: 'saved' })).toBeTruthy();
+  expect(runs).toHaveBeenCalledTimes(2);
+  expect(screen.queryByText('History unavailable')).toBeNull();
 });

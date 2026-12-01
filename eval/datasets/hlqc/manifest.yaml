@@ -1,5 +1,4 @@
 dataset_id: hlqc
-endpoint: miti
 title: 'HLQC: high and low quality counseling (258 transcripts)'
 license_note: Public download from the authors' page (web.eecs.umich.edu/~mihalcea) with no stated license. Internal evaluation use only; owner to confirm terms before any redistribution.
 source_page: https://aclanthology.org/P19-1088/

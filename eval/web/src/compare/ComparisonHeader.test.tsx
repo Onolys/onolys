@@ -76,9 +76,9 @@ it('Excluded card lists the failed combo with its error code', () => {
  expect(within(card).getByText('all runs failed')).toBeTruthy();
 });
 it('Excluded card lists non-combo exclusions by reason', () => {
- show({ ...base, excluded: [{ session_id: 's1', combo_key: null, reason: 'cancelled' }] } as ReportMeta);
+ show({ ...base, session_labels: { ...base.session_labels, s1: 'First interview' }, excluded: [{ session_id: 's1', combo_key: null, reason: 'cancelled' }] } as ReportMeta);
  const card = screen.getByText('Excluded').closest('.ui-summary') as HTMLElement;
- expect(within(card).getByText('s1: cancelled')).toBeTruthy();
+ expect(within(card).getByText('First interview: cancelled')).toBeTruthy();
 });
 it('Excluded card names the dataset session, not the internal id', () => {
  show({ ...base, session_labels: { s1: 'high-001' }, excluded: [{ session_id: 's1', combo_key: null, reason: 'cancelled' }] } as ReportMeta);

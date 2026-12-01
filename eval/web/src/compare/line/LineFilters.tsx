@@ -6,7 +6,7 @@ import { codeText } from '../CodeLegend';
 
 /** Line view filters, reason visibility, and the differing-lines count. */
 export function LineFilters({ state, sessionId, sessions, labels, codes, differing, comboLabel, reasons, change }: {
- state: CompareUrlState; sessionId: string; labels?: SessionLabels; sessions: LineMatch[]; codes: ReportCode[];
+ state: CompareUrlState; sessionId: string; labels: SessionLabels; sessions: LineMatch[]; codes: ReportCode[];
  differing: number; comboLabel?: string; reasons?: { shown: boolean; setShown: (shown: boolean) => void };
  change: (next: Partial<CompareUrlState>) => void;
 }) {

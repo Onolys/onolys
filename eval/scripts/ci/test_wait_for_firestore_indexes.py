@@ -15,7 +15,6 @@ DEFINITION = {
     "queryScope": "COLLECTION",
     "fields": [
         {"fieldPath": "owner_uid", "order": "ASCENDING"},
-        {"fieldPath": "endpoint", "order": "ASCENDING"},
         {"fieldPath": "created_at", "order": "DESCENDING"},
     ],
 }

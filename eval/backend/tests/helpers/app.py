@@ -20,8 +20,7 @@ ENV = {
     "UID_HMAC_KEY": "test-hmac-key",
     "TASKS_QUEUE": "projects/test/locations/europe-west1/queues/eval-runs",
     "TASKS_SA": "tasks@onolys-test.iam.gserviceaccount.com",
-    "SERVICE_URL": "https://eval-backend.example",
-    "PROD_ENGINE": "miti",
+    "MAX_PER_PROVIDER": "2",
     "DEFAULT_PRESET": "configured-prod",
     "ROUTES_FILE": "/config/routes.yaml",
 }

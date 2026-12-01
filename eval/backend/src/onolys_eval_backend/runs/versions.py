@@ -1,6 +1,5 @@
 """Engine identity stored on every run at creation."""
 
-import os
 import re
 import subprocess
 from pathlib import Path
@@ -20,9 +19,9 @@ def checkout_sha(*, cwd: Path | None = None) -> str | None:
         return None
 
 
-def engine_identity() -> dict:
+def engine_identity(git_sha: str | None = None) -> dict:
     """Return the public engine version and the monorepo commit recorded on runs."""
-    sha = os.environ.get("GIT_SHA")
+    sha = git_sha
     if sha is None:
         sha = checkout_sha(cwd=Path(__file__).resolve().parent)
         if sha is None:

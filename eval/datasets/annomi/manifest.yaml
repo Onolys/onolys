@@ -1,5 +1,4 @@
 dataset_id: annomi
-endpoint: miti
 title: 'AnnoMI: expert-annotated MI demonstrations (133 transcripts, high/low quality)'
 license_note: Public GitHub release (uccollab/AnnoMI); the repo declares no license and the README gives no reuse statement. Transcripts of public YouTube/Vimeo demo videos. Internal evaluation use only; owner to confirm terms before any redistribution.
 source_page: https://github.com/uccollab/AnnoMI

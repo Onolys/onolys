@@ -192,7 +192,7 @@ def _models(services, combos):
 def _create_runs(services, scenario, prefix, engine_version):
     combos = scenario["combos"]
     body = RunRequest(
-        endpoint="miti", name=scenario["name"], language=scenario["language"], repeats=scenario["repeats"],
+        name=scenario["name"], language=scenario["language"], repeats=scenario["repeats"],
         input={"dataset_id": scenario["dataset_id"],
                "session_ids": [s["dataset_session_id"] for s in scenario["sessions"]]},
         engines=scenario["engines"], allow_duplicates=True,
@@ -209,7 +209,7 @@ def _create_runs(services, scenario, prefix, engine_version):
         patch.setattr(services, "models", _models(services, combos))
         patch.setattr(create, "uuid4", lambda: SimpleNamespace(hex=next(ids)))
         patch.setattr(create, "now", lambda: CREATED_AT)
-        patch.setattr(create, "engine_identity", lambda: provenance)
+        patch.setattr(create, "engine_identity", lambda _git_sha: provenance)
         config = services.config.model_copy(update={"default_preset": "default"})
         _, runs = create.create_run(services, config, body, "synthetic@example.test", "alice")
     return {(run["engine"], run["combo_key"]): run["run_id"] for run in runs}
@@ -242,7 +242,7 @@ async def _execute(services, cell, outcomes) -> datetime | None:
                                usage=delivery.get("usage"), error=delivery.get("error"),
                                stopped=stopped)
 
-    worker = CellWorker(services.repository, services.config,
+    worker = CellWorker(services.repository,
                         llm_factory=llm_factory, clock=lambda: next(stamps))
     for _ in outcomes[:-1]:
         with pytest.raises(ServiceUnavailable):

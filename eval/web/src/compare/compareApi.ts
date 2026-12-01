@@ -13,8 +13,8 @@ export interface CompareCombo {
 }
 export interface CompareCommon {
  run_ids:string[];pairing:ComparePairing;has_human:boolean;combos:CompareCombo[];coverage:CompareCoverage;
- /** Display name (dataset session id) per internal session id; absent on older servers, so use `sessionLabel`. */
- session_labels?:Record<string,string>;
+ /** Display name (dataset session ID) per internal session ID. */
+ session_labels:Record<string,string>;
  excluded:{session_id:string;combo_key:string|null;reason:string;repeat?:number;metric?:string}[];
 }
 export interface Snippet {session_id:string;combo_key:string;repeat:number;rationale:string;withheld:boolean;turn_id?:string;quote?:string|null;quote_verified?:boolean;evidence?:{turn_id:string;quote:string}[]}
@@ -127,7 +127,7 @@ const popupLane=shape({missing:nullable(string),codes:array(strings),rationales:
 const laneReason=shape({code:string,quote:nullable(string)},{rationale:string,withheld:boolean});
 const modelLane=shape({missing:nullable(string),n:number,repeats:number,repeat_indices:array(number),turns:record(array(strings)),supports_reasons:boolean,reasons:record(array(array(laneReason)))});
 const lineLanes:Check=value=>object(value)&&Object.entries(value).every(([key,lane])=>key==='human'?record(strings)(lane):modelLane(lane));
-const common=shape({run_ids:strings,pairing,has_human:boolean,coverage,excluded},{session_labels:record(string)});
+const common=shape({run_ids:strings,pairing,has_human:boolean,coverage,excluded,session_labels:record(string)});
 const progress=shape({done_units:number,total_units:number});
 
 const projections:Record<'reasoning'|'lines'|'turn',Check>={

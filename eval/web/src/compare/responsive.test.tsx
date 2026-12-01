@@ -190,7 +190,7 @@ it('hides secondary scores inside each global at medium widths and keeps every s
 
 it('applies the shared responsive columns to Agreement by session with four runs', () => {
  const data = { rows: [{ session_id: 's1', human: { aligned: 4 }, runs: Object.fromEntries(fourRuns.map(key => [key, { value: 0.75, aligned: 4 }])) }] };
- const view = render(<LineTable data={data} state={fourRunState} legend={fourRunLegend} navigate={vi.fn()} />);
+ const view = render(<LineTable data={data} state={fourRunState} labels={{ s1: 'First session' }} legend={fourRunLegend} navigate={vi.fn()} />);
  fireEvent.click(view.getByRole('button', { name: 'Agreement by session' }));
  expectScoreTableColumns(view.getByRole('table', { name: 'Agreement by session' }), ['Session', 'Human', 'Combo A']);
  expect(view.queryByRole('region')).toBeNull();

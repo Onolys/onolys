@@ -75,7 +75,7 @@ function LineLanes({data,meta,state,navigate,legend,api,codes}:LineLanesProps) {
  if(single&&derived[0].unusable)return <p>no line-level output (human)</p>;
  const active=popup?.key===popupKey?popup:undefined;
  const differingCount=derived.reduce((sum,item)=>sum+item.differing,0);
- const labels=first?.session_labels??meta.session_labels;
+ const labels=meta.session_labels;
  const inspect=(sessionId:string)=>(id:string,trigger:HTMLElement)=>{returnFocus.current=trigger;navigate({...state,view:'compare',tab:'lines',session:sessionId,turn:id});};
  const filtering=Boolean(state.code||state.metric||state.only);
  const section=(d:CompareLines,item:ReturnType<typeof derive>)=><Fragment key={d.session_id}>

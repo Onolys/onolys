@@ -30,7 +30,6 @@ def group(services, engine=EVALUATION_IDS[0], *, sessions=1, repeats=1, model_id
     model = services.models[model_id] if model_id else next(iter(services.models.values()))
     tier = next(iter(model.tiers.values()))
     body = RunRequest(
-        endpoint="miti",
         input={"dataset_id": dataset_id, "session_ids": [s["dataset_session_id"] for s in specs]},
         name="Synthetic", engines=[engine], repeats=repeats,
         selection={"models": [model.id], "tiers": [tier.id], "efforts": [tier.default_effort]},
@@ -51,7 +50,7 @@ def reply(request):
 def finish(services, cell, status="done", *, error=None, usage=None):
     """Deliver one admitted cell using scripted LLM output and synthetic usage."""
     failure = (error or "provider_error") if status == "failed" else None
-    worker = CellWorker(services.repository, services.config, llm_factory=lambda saved:
+    worker = CellWorker(services.repository, llm_factory=lambda saved:
                         ScriptedFixture(saved.engine, report={}, usage=usage, error=failure))
     assert asyncio.run(worker.execute(cell.cell_id)) == status
     return services.repository.get_cell(cell.cell_id)

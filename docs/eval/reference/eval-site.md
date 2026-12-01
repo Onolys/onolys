@@ -25,7 +25,8 @@ If you see **Session expired**, select **Sign out** and sign in again.
    `T:` for the clinician and `C:` for the client. When the upload asks you to
    identify the clinician, review the speaker samples and confirm the label.
    Your uploads and the runs they produce are private to your account.
-3. Select **Engines**, **Models**, **Tiers** and **Efforts**. Each model has its
+3. Select the **Engines** to run on the MITI input, then select **Models**,
+   **Tiers** and **Efforts**. Each model has its
    own tiers, and each tier lists its supported efforts. Select `miti-parts`
    to assign codes to parts within clinician turns with a chat model. Select
    `miti-jev` to classify parts and rate globals with **TypeSafe Jev**.

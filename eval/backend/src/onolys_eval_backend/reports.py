@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import Any
 
 import yaml
-from onolys_eval.constants import ENDPOINTS
+from onolys_eval.constants import EVALUATION_IDS
 from onolys_eval.metrics import lines, operations, reliability, report_metrics  # noqa: F401  (register)
 from onolys_eval.metrics.registry import METRICS, MetricResult, run_metric
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -71,31 +71,23 @@ class ReportFile(_Model):
 
 
 def load_reports(directory: Path = REPORTS_DIR) -> dict[str, ReportFile]:
-    """Load report files keyed by evaluation id.
-
-    Each file stem must be an `ENDPOINTS` key and its `evaluations` must equal that endpoint's list.
-    """
-    reports: dict[str, ReportFile] = {}
-    stems: set[str] = set()
-    for path in sorted(directory.glob("*.yaml")):
-        if path.stem not in ENDPOINTS:
-            raise ValueError(
-                f"{path.name}: {path.stem!r} is not an endpoint ({', '.join(ENDPOINTS)})")
-        try:
-            document = yaml.safe_load(path.read_text())
-            report = ReportFile.model_validate({**document, "id": path.stem})
-        except (ValueError, TypeError) as exc:
-            raise ValueError(f"{path.name}: {exc}") from exc
-        expected = ENDPOINTS[path.stem]
-        if sorted(report.evaluations) != sorted(expected):
-            raise ValueError(f"{path.name}: evaluations must equal the {path.stem!r} endpoint's "
-                             f"list {list(expected)}, got {report.evaluations}")
-        stems.add(path.stem)
-        reports.update(dict.fromkeys(report.evaluations, report))
-    missing = set(ENDPOINTS) - stems
-    if missing:
-        raise ValueError(f"no report for endpoint: {', '.join(sorted(missing))}")
-    return reports
+    """Load the MITI report and index it by the evaluations that it covers."""
+    path = directory / "miti.yaml"
+    unexpected = sorted(file.name for file in directory.glob("*.yaml") if file != path)
+    if unexpected:
+        raise ValueError(f"Unexpected report files: {', '.join(unexpected)}. Use miti.yaml.")
+    if not path.is_file():
+        raise ValueError(f"Missing report file: {path.name}.")
+    try:
+        document = yaml.safe_load(path.read_text())
+        report = ReportFile.model_validate({**document, "id": path.stem})
+    except (ValueError, TypeError) as exc:
+        raise ValueError(f"{path.name}: {exc}") from exc
+    if sorted(report.evaluations) != sorted(EVALUATION_IDS):
+        raise ValueError(
+            f"{path.name}: evaluations must equal {list(EVALUATION_IDS)}, got {report.evaluations}"
+        )
+    return dict.fromkeys(report.evaluations, report)
 
 
 def evaluate(report: ReportTab, data, combos: list[str]) -> dict[str, Any]:

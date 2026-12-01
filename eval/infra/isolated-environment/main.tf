@@ -72,23 +72,22 @@ locals {
 module "environment" {
   source = "../modules/environment"
 
-  project               = var.project
-  region                = var.region
-  database_id           = "(default)"
-  delete_protection     = true
-  audio_bucket_name     = coalesce(var.audio_bucket_name, "${var.project}-audio")
-  auth_project          = local.auth_project
-  speech_object_prefix  = "eval-uploads/"
-  cors_origins          = local.eval_cors_origins
-  worker_concurrency    = 2
-  worker_max_instances  = 4
-  llm_secrets           = var.llm_secrets
-  stt_secrets           = var.stt_secrets
-  secret_versions       = var.secret_versions
-  git_sha               = var.git_sha
-  placeholder_image     = var.placeholder_image
-  datasets_bucket       = local.datasets_bucket
-  eval_max_per_provider = 2
+  project              = var.project
+  region               = var.region
+  database_id          = "(default)"
+  delete_protection    = true
+  audio_bucket_name    = coalesce(var.audio_bucket_name, "${var.project}-audio")
+  auth_project         = local.auth_project
+  speech_object_prefix = "eval-uploads/"
+  cors_origins         = local.eval_cors_origins
+  worker_concurrency   = 2
+  worker_max_instances = 4
+  llm_secrets          = var.llm_secrets
+  stt_secrets          = var.stt_secrets
+  secret_versions      = var.secret_versions
+  git_sha              = var.git_sha
+  placeholder_image    = var.placeholder_image
+  datasets_bucket      = local.datasets_bucket
 
   depends_on = [google_project_service.api, terraform_data.state_identity]
 }

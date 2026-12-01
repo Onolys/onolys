@@ -11,7 +11,6 @@ def write_dataset(services, dataset_id, sessions, *, change_goal, with_gold=True
         "license_note": "Test only",
         "source_page": "https://example.org",
         "miti_version": "4.2.1",
-        "endpoint": "miti",
         "source_media": ["transcript"],
         "source_format": "annomi_csv",
         "source_files": ["https://example.org/synthetic.csv"],
