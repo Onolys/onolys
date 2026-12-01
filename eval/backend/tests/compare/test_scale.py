@@ -14,7 +14,7 @@ def test_499_runs_payload_cache_and_cold_timing(isolated_world, monkeypatch):
     assert len(scenario["cells"]) == 499
     seeded = isolated_world.seed(scenario)
     source = RecordingSource(ServiceEvalRunSource(seeded.services, "alice"))
-    monkeypatch.setattr(compare_request, "ServiceEvalRunSource", lambda services: source)
+    monkeypatch.setattr(compare_request, "ServiceEvalRunSource", lambda services, uid: source)
     c = client(services=seeded.services)
     path = f"/v1/compare/reports/overview?runs={seeded.eval_run_id}"
     started = perf_counter()
@@ -29,7 +29,9 @@ def test_499_runs_payload_cache_and_cold_timing(isolated_world, monkeypatch):
     assert all(set(row) == {"session_id", "matched_lines"} for row in choices)
     before = len(source.calls)
     assert c.get(path, headers=AUTH).json() == response.json()
-    assert [call[0] for call in source.calls[before:]] == ["eval_run", "cells"]
+    assert [call[0] for call in source.calls[before:]] == [
+        "authorize_runs", "eval_run", "cells",
+    ]
     print(f"499-run cold compute: {elapsed:.3f}s; overview: {len(response.content):,} bytes")
     # Every document is read from the emulator here, so this budget is a sanity bound; real
     # cold loading after deployment remains an owner measurement.

@@ -30,7 +30,7 @@ def routes(compare_world, isolated_world, monkeypatch):
             seeded = compare_world.shared(name, with_gold=with_gold)
         source = RecordingSource(ServiceEvalRunSource(seeded.services, "alice"))
         if record:
-            monkeypatch.setattr(compare_request, "ServiceEvalRunSource", lambda services: source)
+            monkeypatch.setattr(compare_request, "ServiceEvalRunSource", lambda services, uid: source)
         c = client(services=seeded.services)
 
         def get(path, *, params=None, headers=AUTH):
