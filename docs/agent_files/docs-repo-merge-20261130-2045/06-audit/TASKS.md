@@ -26,7 +26,7 @@ date: 2026-12-01
 | Order | Group | Findings | Depends on | Status |
 | --- | --- | ---: | --- | --- |
 | 01 | Security | 20 | A09 | in progress |
-| 02 | Dead and compatibility | 34 | 01 merged | todo |
+| 02 | [Dead and compatibility](02-dead-compatibility/TASKS.md) | 34 | 01 merged | todo |
 | 03 | Duplicates | 32 | 02 merged | todo |
 | 03a | Make jscpd blocking in a dedicated PR | — | 03 merged, with zero configured duplicates | todo |
 | 04 | Rules and reliability | 76 | 03a merged | todo |
@@ -42,6 +42,8 @@ Address the S2 private-input, preview isolation and deploy trust boundaries firs
 | Offline mobile Auth startup | Enables browser verification of the preview replacement | [#107](https://github.com/Onolys/onolys/pull/107) merged as `83e6d573`. Product web CI passed the mobile dialog smoke test and its check that emulator Auth initialization makes no Google script request. The separate mobile upload investigation in F-063 remains open. |
 | PR preview and cleanup retirement | F-002, F-003 | [#108](https://github.com/Onolys/onolys/pull/108) removes the privileged workflows, preview-only runtime and Terraform IAM declarations. Its CI checks cover mocked Terraform, API configuration and CORS, and synthetic browser journeys. See the [boundary review](../../fix-audit-preview-boundary-20261201/README.md). Effective staging IAM and cleanup of surviving cloud preview resources are deferred to the owner. |
 
+See the [stage 01 closure map](security-closure.md) for merged findings and remaining work.
+
 ### 02 Dead and compatibility
 
 Remove legacy contracts, branches, settings, aliases, test-only symbols and parallel entry points tracked by the report. Use the approved defaults and preserve the current supported input, report and dataset workflows. Regenerate affected contracts and fixtures. Exercise the surviving paths, including signed recordings and transcript input. Apply core rules for any engine or dataset changes.
@@ -56,7 +58,7 @@ Measure the configured threshold on the consolidated tree. Once it returns zero 
 
 ### 04 Rules and reliability
 
-Fence stale product worker effects, validate conflicting speaker roles, preserve eval usage across retries, and clean up rejected report blobs. Fix the independently verified product upload race, transcription client, hidden errors, rules violations, unsupported defaults and evidence-backed quality issues. Use regression tests for interleavings, provider stubs, failure classification, responsive views and eval contract cases. Identify the mobile and scale-shard causes through existing CI logs. Verify affected behavior using local static checks and existing CI test jobs.
+Fence stale product worker effects, validate conflicting speaker roles, preserve eval usage across retries, and clean up rejected report blobs. Fix the independently verified product upload race, transcription client, hidden errors, rules violations, unsupported defaults and evidence-backed quality issues. Use regression tests for interleavings, provider stubs, failure classification, responsive views and eval contract cases. Investigate the mobile upload failure through existing CI logs. F-064's scale-shard finding closed earlier in #106. See the [closure evidence](security-closure.md). Verify affected behavior using local static checks and existing CI test jobs.
 
 ### 05 Mission and eval objective
 
