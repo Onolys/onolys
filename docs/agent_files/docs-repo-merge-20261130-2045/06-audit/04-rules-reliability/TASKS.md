@@ -22,7 +22,7 @@ Source recheck on main at `03664d29` (stage 03 U01–U08 merged, U07 in #153 aft
 
 | Task | Scope | Findings | Depends on | Status |
 | --- | --- | --- | --- | --- |
-| R01 | Product API: fence stale worker effects | F-194 | 03a | todo |
+| R01 | Product API: fence stale worker effects | F-194 | 03a | done · [#174](https://github.com/Onolys/onolys/pull/174) |
 | R02 | Product API: upload cleanup race | F-004 | 03a | todo |
 | R03 | Transcription client, language rule and conflicting speaker roles | F-007, F-109, F-195 | 03a | todo |
 | R04 | Product API: hidden errors, silent defaults and optional queue | F-108, F-110, F-164, F-165 | R01, R02 | todo |
@@ -65,6 +65,8 @@ Fix: run claiming increments the attempt (`onolys/api/src/onolys_api/tasks/claim
 Single source: one attempt check shared by the claim, complete, fail and publish paths.
 
 Preserve: one-time charges, retry counts, progress resets, cancel handling and existing result shapes. Verify with tests for lease expiry, reclaim, late failure and late publication in the product API CI jobs.
+
+Verification covers late completion, retry, failure, progress and metrics after reclaim, plus the usage rollback and publication artifact race. The Firestore emulator exercises these cases in product API CI.
 
 ## R02 — Product API: upload cleanup race
 

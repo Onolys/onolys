@@ -24,7 +24,8 @@ from onolys_api.data.local_blobs import LocalBlobStore
     (lambda: paths.session_prefix("u", "s"), "u/s/"),
     (lambda: paths.upload_prefix("u", "s"), "uploads/u/s/"),
     (lambda: paths.run_prefix("u", "s", "r"), "u/s/runs/r/"),
-    (lambda: paths.artifact_key("u", "s", "r", "code"), "u/s/runs/r/code.json"),
+    (lambda: paths.run_attempt_prefix("u", "s", "r", 2, "abc"), "u/s/runs/r/attempts/2-abc/"),
+    (lambda: paths.artifact_key("u/s/runs/r/attempts/2-abc/", "code"), "u/s/runs/r/attempts/2-abc/code.json"),
     (lambda: paths.audio_prefix("u", "s"), "u/s/audio/"),
 ])
 def test_existing_addresses(actual, expected):

@@ -31,7 +31,7 @@ from onolys_api.factory import Adapters, build_adapters, build_db
 from onolys_api.http import install_http
 from onolys_api.pipeline import routes as run_routes
 from onolys_api.pipeline.presets import PresetResolver
-from onolys_api.pipeline.run import make_run_handler
+from onolys_api.pipeline.run import fail_run_attempt, make_run_handler
 from onolys_api.pipeline.start import maybe_start_first_run
 from onolys_api.rating import routes as rating_routes
 from onolys_api.rating.validate import rating_schema
@@ -160,6 +160,7 @@ def create_app(
             app.state.db,
             queue or _NoQueue(),
             advance=advance,
+            fail_run=fail_run_attempt,
             handlers=task_handlers(
                 validate=make_validate_handler(
                     app.state.db.blobs, audio_tools or FfmpegTools(),
@@ -171,7 +172,7 @@ def create_app(
                     settings=settings, ensure_active=ensure_active, advance=advance,
                 ),
                 run=make_run_handler(
-                    app.state.db.blobs, lambda: app.state.adapters.evaluation, settings,
+                    lambda: app.state.adapters.evaluation, settings,
                 ),
                 delete=make_delete_handler(app.state.db.blobs),
                 interview_sweep=make_interview_sweep_handler(settings, lambda: app.state.clock()),

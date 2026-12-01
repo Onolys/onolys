@@ -47,6 +47,12 @@ ChildWrite = tuple[str, dict[str, Any], bool]
 SessionPlan = Callable[[SessionDoc, SessionStatusDoc], tuple[dict[str, Any], dict[str, Any]] | None]
 
 
+def write_session_in_transaction(txn, sref, stref, uid, fields, status_fields, now) -> None:
+    """Write a session and its owned status mirror after the transaction's reads."""
+    txn.update(sref, {**fields, "updated_at": now})
+    txn.set(stref, {**status_fields, "uid": uid, "updated_at": now}, merge=True)
+
+
 def transition_session(
     db: Db, uid: str, sid: str, plan: SessionPlan, children: tuple[ChildWrite, ...] = ()
 ) -> None:
@@ -68,8 +74,7 @@ def transition_session(
             return
         s_fields, st_fields = result
         now = utcnow()
-        txn.update(sref, {**s_fields, "updated_at": now})
-        txn.set(stref, {**st_fields, "uid": uid, "updated_at": now}, merge=True)
+        write_session_in_transaction(txn, sref, stref, uid, s_fields, st_fields, now)
         for ref, data, _ in refs:
             txn.set(ref, data)
 

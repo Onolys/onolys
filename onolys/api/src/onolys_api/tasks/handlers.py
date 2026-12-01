@@ -19,6 +19,7 @@ class HandlerSpec:
     step: str | None = None  # step record name; also the session step label
     scope: Literal["step", "run"] = "step"
     claim: bool = True  # False: a task that guards itself or needs no session/run claim
+    complete_claim: bool = True  # The run handler completes atomically with its report.
 
 
 def task_handlers(
@@ -34,7 +35,7 @@ def task_handlers(
     return {
         "validate": HandlerSpec(validate, step="validate"),
         "transcribe": HandlerSpec(transcribe, step="transcribe", claim=False),
-        "run": HandlerSpec(run, scope="run"),
+        "run": HandlerSpec(run, scope="run", complete_claim=False),
         "delete": HandlerSpec(delete, claim=False),
         "interview-sweep": HandlerSpec(interview_sweep, claim=False),
         "reset-email": HandlerSpec(reset_email, claim=False),

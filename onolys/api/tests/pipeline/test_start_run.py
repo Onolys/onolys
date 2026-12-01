@@ -179,7 +179,7 @@ def test_linked_post_runs_still_obeys_the_active_limit(repo):  # noqa: F811
 @pytest.mark.parametrize("fields", [{}, {"interview_id": "iv1"}], ids=["upload", "interview"])
 def test_post_runs_after_a_successful_report_is_refused(repo, fields):  # noqa: F811
     """The interview flow includes exactly one rating, so a linked session is no different."""
-    from onolys_api.pipeline.run import release_once
+    from onolys_api.usage.charge import release_once
 
     uid = f"u{uuid.uuid4().hex[:10]}"
     sid = _linked_ready(repo, uid, **fields)
@@ -252,7 +252,7 @@ def test_session_detail_exposes_interview_id(repo):  # noqa: F811
 
 
 def test_n_runs_costs_n_units_and_refunds_all(repo):  # noqa: F811
-    from onolys_api.pipeline.run import release_once
+    from onolys_api.usage.charge import release_once
 
     uid = f"u{uuid.uuid4().hex[:10]}"
     sid = _linked_ready(repo, uid)
@@ -298,7 +298,7 @@ def test_auto_first_run_costs_the_session_n_runs(repo):  # noqa: F811
 
 
 def _fail_system(repo_, uid, sid, run_id):
-    from onolys_api.pipeline.run import release_once
+    from onolys_api.usage.charge import release_once
 
     data_docs.update_run(repo_, uid, sid, run_id, {"status": "failed", "error": "upstream_unavailable"})
     release_once(repo_, uid, sid, run_id, True, caps.utc_date())  # refund: free run, nothing given

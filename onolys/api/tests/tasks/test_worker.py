@@ -11,8 +11,10 @@ from onolys_engine import ConfigError
 from onolys_api.app import create_app
 from onolys_api.auth.verify import GoogleInvokerVerifier
 from onolys_api.config import Settings
+from onolys_api.constants import LEASE_GRACE_S
 from onolys_api.data import docs as data_docs
 from onolys_api.data.models import RunDoc, SessionDoc, SessionStatusDoc
+from onolys_api.pipeline.run import fail_run_attempt
 from onolys_api.sessions.state import advance
 from onolys_api.tasks import claims as tasks_claims
 from onolys_api.tasks.errors import PermanentError, RetryableError
@@ -63,7 +65,8 @@ def runner_with(repo, fn, kind="validate", **spec_kw):
     spec_kw.setdefault("step", kind if kind != "run" else "run")
     spec_kw.setdefault("scope", "run" if kind == "run" else "step")
     runner = TaskRunner(
-        repo, InProcessQueue(), handlers={kind: HandlerSpec(fn, **spec_kw)}, advance=advance
+        repo, InProcessQueue(), handlers={kind: HandlerSpec(fn, **spec_kw)},
+        advance=advance, fail_run=fail_run_attempt,
     )
     return runner
 
@@ -228,10 +231,37 @@ def test_run_scope_claims_run_record_and_fails_session(repo):
 
 
 def test_run_success_marks_done(repo):
+    data_docs.update_session(repo, UID, SID, {"state": "running"}, status={"state": "running"})
     runner = runner_with(repo, lambda ctx: None, kind="run")
     runner.handle(payload("run", run_id=RUN), retry_count=0)
     r = data_docs.get_run(repo, UID, SID, RUN)
     assert r.status == "done" and r.ended is not None
+
+
+
+@pytest.mark.parametrize("error", [None, RetryableError, PermanentError])
+def test_late_run_delivery_cannot_change_the_new_claim(repo, caplog, error):
+    data_docs.update_session(repo, UID, SID, {"state": "running"}, status={"state": "running"})
+
+    def fn(ctx):
+        lease = runner._deadline_s + LEASE_GRACE_S
+        newer = tasks_claims.claim_run(
+            repo, UID, SID, RUN, ctx.clock() + timedelta(seconds=lease + 1), lease
+        )
+        assert newer.outcome == "claimed" and newer.attempts == 2
+        if error is not None:
+            raise error("upstream_unavailable")
+
+    runner = runner_with(repo, fn, kind="run")
+    result = runner.handle(payload("run", run_id=RUN))
+    assert (result.status_code, result.outcome) == (200, "superseded")
+    run = data_docs.get_run(repo, UID, SID, RUN)
+    assert (run.status, run.attempts, run.error, run.ended, run.released) == (
+        "running", 2, None, None, False,
+    )
+    assert data_docs.get_session(repo, UID, SID).state == "running"
+    assert data_docs.get_status(repo, UID, SID).state == "running"
+    assert "run_failed" not in caplog.text and "task_retry" not in caplog.text
 
 
 def test_handler_gets_deadline_request_id_and_can_enqueue(repo):
@@ -485,6 +515,6 @@ def test_handler_table_preserves_claim_and_completion_policy():
     assert handlers["transcribe"] == HandlerSpec(
         functions["transcribe"], step="transcribe", claim=False
     )
-    assert handlers["run"] == HandlerSpec(functions["run"], scope="run")
+    assert handlers["run"] == HandlerSpec(functions["run"], scope="run", complete_claim=False)
     for kind in ("delete", "interview-sweep", "reset-email"):
         assert handlers[kind] == HandlerSpec(functions[kind], claim=False)

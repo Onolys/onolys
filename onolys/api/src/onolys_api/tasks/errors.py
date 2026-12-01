@@ -36,6 +36,10 @@ class Cancelled(RunAborted):
     failure. Not a TaskError: it is neither retried nor recorded."""
 
 
+class Superseded(RunAborted):
+    """The run no longer belongs to this delivery's claim."""
+
+
 class TaskError(Exception):
     retryable = False
 

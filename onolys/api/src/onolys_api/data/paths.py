@@ -82,5 +82,11 @@ def run_prefix(uid: str, sid: str, run_id: str) -> str:
     return c.RUN_BLOB_PREFIX.format(uid=uid, sid=sid, run_id=run_id)
 
 
-def artifact_key(uid: str, sid: str, run_id: str, name: str) -> str:
-    return c.ARTIFACT_BLOB_KEY.format(uid=uid, sid=sid, run_id=run_id, name=name)
+def run_attempt_prefix(uid: str, sid: str, run_id: str, attempt: int, candidate: str) -> str:
+    return c.RUN_ATTEMPT_BLOB_PREFIX.format(
+        run_prefix=run_prefix(uid, sid, run_id), attempt=attempt, candidate=candidate,
+    )
+
+
+def artifact_key(prefix: str, name: str) -> str:
+    return c.ARTIFACT_BLOB_KEY.format(prefix=prefix, name=name)
