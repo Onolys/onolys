@@ -19,7 +19,7 @@ def services():
     for path in SERVICE_FILES:
         text = path.read_text()
         for m in re.finditer(r'^resource "google_cloud_run_v2_service" "(\w+)" \{\n(.*?)^\}\n', text, re.M | re.S):
-            yield pytest.param(m.group(2), id=f"{path.parts[-4]}:{m.group(1)}")
+            yield pytest.param(m.group(2), id=f"{path.parts[-5]}:{m.group(1)}")
 
 
 def test_services_found():

@@ -138,8 +138,8 @@ resource "google_cloud_run_v2_service" "api" {
     ignore_changes = [
       template[0].containers[0].image,
       template[0].containers[0].env, # deploy-owned: env and secret refs (provider v6 models env as a set, so it is ignored whole)
-      template[0].revision, # named per release by CI (pin_traffic)
-      template[0].containers[0].name,
+      # The template revision name is NOT ignored here: CI pins api traffic to a named revision, and ignoring it
+      # makes Terraform send that name back on any template update (409 "different configuration already exists").
       client,
       scaling, # service-level block the API fills with zeros (perpetual diff); per-revision scaling is set in template
       client_version,
