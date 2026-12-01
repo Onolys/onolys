@@ -96,8 +96,9 @@ def test_excluded_unparseable_not_started_and_missing_code():
     cells = [cell(sid="a"), cell(sid="b", status="queued", started=None, ended=None),
              cell(sid="c", status="running"), cell(sid="d", status="failed")]
     ex = ops.excluded(ops.final_attempts(cells), unparseable={("a", "c", 1)})
-    assert [(e["session_id"], e["reason"]) for e in ex] == [
-        ("a", "unparseable"), ("b", "not_started"), ("c", "not_started"), ("d", "failed:unknown")]
+    assert [(e["session_id"], e["reason"], e.get("failed_code")) for e in ex] == [
+        ("a", "unparseable", None), ("b", "not_started", None), ("c", "not_started", None),
+        ("d", "failed", "unknown")]
 
 
 def test_split_parsed_groups_by_session_and_drops_unparseable():

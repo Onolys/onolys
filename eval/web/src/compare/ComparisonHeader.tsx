@@ -50,7 +50,7 @@ export function ComparisonHeader({ api, data, run, runId, legend, cohorts }: {
  const cov = data.coverage;
  const failed = failedCombos(data);
  const letter = (key: string) => legend.find(item => item.combo.combo_key === key)?.letter ?? key;
- const otherExcluded = data.excluded.filter(item => !(item.combo_key && item.reason.startsWith('failed:')));
+ const otherExcluded = data.excluded.filter(item => !(item.combo_key && item.failed_code));
  const excludedItems = [...failed.map(item => ({ key: item.combo_key, text: `${letter(item.combo_key)}: ${item.code}`, tone: 'failed' as const })),
   ...[...new Map(otherExcluded.map(item => [`${item.session_id}|${item.combo_key}|${item.reason}`, item])).values()].map(item => ({ key: `${item.session_id}|${item.combo_key}|${item.reason}`, text: `${item.combo_key ? `${letter(item.combo_key)}: ` : `${sessionLabel(data.session_labels, item.session_id)}: `}${item.reason}`, tone: 'muted' as const }))];
  const total = failed.length + otherExcluded.length;

@@ -106,26 +106,28 @@ def operational(cells: Sequence[Mapping[str, Any]], combos: Sequence[Mapping[str
     return out
 
 
-def _reason(c: Mapping[str, Any], unparseable: Collection[CellKey]) -> str | None:
+def _reason(c: Mapping[str, Any], unparseable: Collection[CellKey]) -> tuple[str, str | None] | None:
+    """(reason, failed_code): the code is set only for a failed run."""
     status = c["status"]
     if status == "done":
-        return "unparseable" if _key(c) in unparseable else None
+        return ("unparseable", None) if _key(c) in unparseable else None
     if status == "failed":
-        return f"failed:{_error_code(c)}"
+        return "failed", _error_code(c)
     if status == "cancelled":
-        return "cancelled"
-    return "not_started" if status in _NOT_STARTED else f"failed:{status}"
+        return "cancelled", None
+    return ("not_started", None) if status in _NOT_STARTED else ("failed", status)
 
 
 def excluded(final: Iterable[Mapping[str, Any]], unparseable: Collection[CellKey] = ()
              ) -> list[dict[str, Any]]:
-    """Final-attempt cells not compared: {session_id, combo_key, repeat, reason}."""
+    """Final-attempt cells not compared: {session_id, combo_key, repeat, reason[, failed_code]}."""
     out = []
     for c in final:
-        reason = _reason(c, unparseable)
-        if reason:
+        found = _reason(c, unparseable)
+        if found:
+            reason, code = found
             out.append({"session_id": c["sid"], "combo_key": c["combo_key"], "repeat": c["repeat"],
-                        "reason": reason})
+                        "reason": reason, **({"failed_code": code} if code else {})})
     return out
 
 

@@ -214,9 +214,10 @@ export function History({ api, onOpen }: { api: EvalApi; onOpen?: (id: string) =
     return haystack.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase());
   });
   const sessionHash = runs?.find(run => run.run_id === selected[0])?.session_set_hash;
+  const differentSessions = (run: RunSummary) => sessionHash !== undefined && sessionHash !== run.session_set_hash;
   const selectDisabled = (run: RunSummary) => {
     if (!hasResults(run)) return 'No finished results';
-    if (sessionHash !== undefined && sessionHash !== run.session_set_hash) return 'different sessions';
+    if (differentSessions(run)) return 'different sessions';
     if (selected.length >= MAX_COMPARE_COMBOS && !selected.includes(run.run_id)) return `Compare up to ${MAX_COMPARE_COMBOS} runs`;
     return undefined;
   };
@@ -240,7 +241,7 @@ export function History({ api, onOpen }: { api: EvalApi; onOpen?: (id: string) =
     { key: 'select', header: 'Select', width: '5%', value: () => null, sortable: false, render: run => {
       const reason = selectDisabled(run);
       return <Checkbox aria-label={`Select ${runName(run)}`} checked={selected.includes(run.run_id)}
-        className="history-select" aria-disabled={Boolean(reason)} title={reason} onCheckedChange={checked => {
+        className="history-select" aria-disabled={Boolean(reason)} data-different-sessions={differentSessions(run) || undefined} title={reason} onCheckedChange={checked => {
           if (reason) return;
           setSelected(previous => checked ? [...previous, run.run_id] : previous.filter(id => id !== run.run_id));
         }} />;

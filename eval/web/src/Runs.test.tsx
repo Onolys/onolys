@@ -449,6 +449,8 @@ it('selects up to four finished runs with the same sessions and opens them toget
  fireEvent.click(select('a'));
  expect(select('other').getAttribute('aria-disabled')).toBe('true');
  expect(select('other').getAttribute('title')).toBe('different sessions');
+ expect(select('other').hasAttribute('data-different-sessions')).toBe(true);
+ expect(select('failed').hasAttribute('data-different-sessions')).toBe(false);
  fireEvent.click(select('other'));
  expect(select('other').getAttribute('aria-checked')).toBe('false');
  expect(screen.getByText('1 selected')).toBeTruthy();

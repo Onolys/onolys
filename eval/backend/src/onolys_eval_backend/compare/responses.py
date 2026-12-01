@@ -45,6 +45,7 @@ class Exclusion(TypedDict):
     reason: str
     repeat: NotRequired[int]
     metric: NotRequired[str]
+    failed_code: NotRequired[str]  # error code of a failed run (reason == "failed")
 
 
 class CompareEnvelope(TypedDict):

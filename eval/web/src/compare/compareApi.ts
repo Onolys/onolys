@@ -55,7 +55,7 @@ const strings=array(string), numericRecord=record(number);
 const na=nullable(shape({reason:string}));
 const coverage=shape({eval_status:string,cancelled_at:nullable(string),runs_done:number,runs_total:number});
 const combo=shape({combo_key:string,label:string,engine:string,engine_version:number,status:string,failed_units:number,model:nullable(string),tier:nullable(string),effort:nullable(string)});
-const excluded=array(shape({session_id:string,combo_key:nullable(string),reason:string},{repeat:number,metric:string}));
+const excluded=array(shape({session_id:string,combo_key:nullable(string),reason:string},{repeat:number,metric:string,failed_code:string}));
 const pairing=shape({paired:number,of:number});
 const cohorts=record(pairing);
 const lineMatch=shape({session_id:string,matched_lines:nullable(number)});
