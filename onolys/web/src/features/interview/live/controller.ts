@@ -5,7 +5,12 @@
  * connection: the same URL is retried for `reconnectWindowMs`; the recorder is paused meanwhile and resumed on
  * every `ready`, so the recording holds only connected time (matches the relay clock and the server limit).
  */
-import { INTERVIEW_RECONNECT_WINDOW_MS, INTERVIEW_RETRY_DELAY_MS, INTERVIEW_END_WAIT_MS } from "../../../constants";
+import {
+  INTERVIEW_END_WAIT_MS,
+  INTERVIEW_RECONNECT_WINDOW_MS,
+  INTERVIEW_RETRY_DELAY_MS,
+  INTERVIEW_TOKEN_WAIT_MS,
+} from "../../../constants";
 import type { AudioEngine } from "../audio/engine";
 import { createRelaySocket } from "../relay/createRelaySocket";
 import type { RelaySocket } from "../relay/createRelaySocket";
@@ -72,6 +77,7 @@ export function createLiveController(opts: ControllerOptions): LiveController {
   let disposed = false;
   let firstDropAt: number | null = null;
   let contentSeen = true; // false from `ready` until the first audio / ai_speaking frame
+  let stopTokenWait: (() => void) | undefined;
   let retryTimer: ReturnType<typeof setTimeout> | undefined;
   let baseElapsed = 0;
   let baseAt = Date.now();
@@ -86,6 +92,7 @@ export function createLiveController(opts: ControllerOptions): LiveController {
   };
 
   const terminal = (phase: "ended" | "error", errorCode: string | null = null) => {
+    stopTokenWait?.();
     if (retryTimer) clearTimeout(retryTimer);
     retryTimer = undefined;
     set({ phase, errorCode, aiSpeaking: false });
@@ -99,13 +106,35 @@ export function createLiveController(opts: ControllerOptions): LiveController {
     }
   };
 
+  const waitForToken = async (waitMs: number) => {
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    const deadline = new Promise<undefined>((resolve) => {
+      stopTokenWait = () => resolve(undefined);
+      timeout = setTimeout(stopTokenWait, waitMs);
+    });
+    try {
+      return await Promise.race([deadline, opts.getToken()]);
+    } finally {
+      clearTimeout(timeout);
+      stopTokenWait = undefined;
+    }
+  };
+
   const connect = async () => {
     if (disposed || ending) return;
+    retryTimer = undefined;
     relayReady = false;
+    const now = Date.now();
+    const waitMs = firstDropAt === null
+      ? INTERVIEW_TOKEN_WAIT_MS
+      : Math.min(INTERVIEW_TOKEN_WAIT_MS, firstDropAt + windowMs - now);
+    if (waitMs <= 0) return terminal("error", "connection_lost");
+
     let s: RelaySocket;
     try {
-      const token = await opts.getToken();
+      const token = await waitForToken(waitMs);
       if (disposed || ending) return;
+      if (token === undefined || Date.now() >= now + waitMs) return dropped();
       if (!token) {
         terminal("error", "signed_out");
         return;
@@ -175,10 +204,11 @@ export function createLiveController(opts: ControllerOptions): LiveController {
     relayReady = false;
     const now = Date.now();
     firstDropAt ??= now;
-    if (now - firstDropAt >= windowMs) return terminal("error", "connection_lost");
+    const remainingMs = firstDropAt + windowMs - now;
+    if (remainingMs <= 0) return terminal("error", "connection_lost");
     opts.engine.pauseRecording();
     set({ phase: "reconnecting" });
-    retryTimer = setTimeout(() => void connect(), retryMs);
+    if (!disposed && !ending) retryTimer = setTimeout(() => void connect(), Math.min(retryMs, remainingMs));
   };
 
   return {
@@ -219,6 +249,7 @@ export function createLiveController(opts: ControllerOptions): LiveController {
     },
     dispose() {
       disposed = true;
+      stopTokenWait?.();
       if (retryTimer) clearTimeout(retryTimer);
       const s = socket;
       socket = undefined;

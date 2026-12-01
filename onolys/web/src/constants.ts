@@ -69,6 +69,7 @@ export const UPLOAD_RETRY_BACKOFF_MS = 1000;
 export const RATING_AUTOSAVE_RETRY_MS = 5000;
 export const VOICE_RELAY_SUBPROTOCOL = "onolys-voice";
 export const VOICE_RELAY_FIREBASE_PROTOCOL_PREFIX = "firebase.";
+export const INTERVIEW_TOKEN_WAIT_MS = 10_000;
 export const INTERVIEW_RECONNECT_WINDOW_MS = 60_000;
 export const INTERVIEW_RETRY_DELAY_MS = 1000;
 export const INTERVIEW_END_WAIT_MS = 3000;
