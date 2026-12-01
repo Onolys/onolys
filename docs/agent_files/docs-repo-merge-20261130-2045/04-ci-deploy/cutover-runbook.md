@@ -38,7 +38,7 @@ gcloud iam service-accounts get-iam-policy deployer-eval@onolys-eval.iam.gservic
 # only eval-deploy.yml on main may impersonate deployer-eval; other workflows (eval-ci) get no GCP auth
 ```
 
-## 2. Resolver WIF (project onolys-staging; renamed workflow file) - NOT applied: targeted plan also updates Cloud Run api/voice/worker (drops deploy-owned env); see cutover-evidence.md H
+## 2. Resolver WIF (project onolys-staging; renamed workflow file) - APPLIED 2026-12-01 after PR #161 (Terraform no longer touches Cloud Run env); see cutover-evidence.md I. The targeted plan/apply also needs all moved-resource targets (Terraform prints them).
 Staging plan also shows unrelated api service drift; target only the resolver resources.
 ```sh
 cd onolys/infra
