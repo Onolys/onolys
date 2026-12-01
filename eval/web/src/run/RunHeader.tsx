@@ -2,7 +2,7 @@ import { Settings, SquareArrowOutUpRight } from 'lucide-react';
 import { useId, type ReactNode } from 'react';
 import { Button } from '@ds';
 import type { RunDetail } from '../api';
-import { canCancelRun } from '../CancelRunDialog';
+import { canCancelRun } from './CancelRunDialog';
 import { CompareLink } from '../compare/CompareLink';
 import { COMPARABLE_RUN_STATES } from '../constants';
 import { CopyField } from '../ui/CopyField';

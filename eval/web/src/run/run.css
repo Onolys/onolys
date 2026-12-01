@@ -41,3 +41,4 @@
 .run-error-fix { display: flex; gap: .45rem; align-items: flex-start; padding: .45rem .65rem; border-radius: calc(var(--radius) - 2px); background: var(--secondary); color: var(--primary); }
 .run-error-fix svg { width: 1rem; height: 1rem; flex: none; margin-top: .1rem; }
 .run-error-body .run-logs { justify-self: start; }
+.run-detail { min-width: 0; overflow-wrap: anywhere; }

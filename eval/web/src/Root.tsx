@@ -7,15 +7,16 @@ import { AuthProvider, Login, PublicOnly, RequireUnverified, RequireVerified, us
 import { ApiError, createEvalApi } from './api';
 import { parseCompareUrl } from './compare/compareUrl';
 import { createEvalQueryClient } from './queries';
-import { History, RunView } from './Runs';
+import { History } from './history/History';
+import { RunView } from './run/RunView';
 import { CompareApp } from './compare/CompareApp';
 import { useEvalNavigate, type CompareNavigate } from './compare/CompareLink';
 import { getConfig } from './config';
-import { NewRun } from './NewRun';
+import { NewRun } from './new-run/NewRun';
 import { ErrorBoundary } from './ErrorBoundary';
 import { NoAccess } from './NoAccess';
 import { Shell } from './Shell';
-import { createAuthFetch } from './transport/authFetch';
+import { createAuthFetch } from './authFetch';
 import { Button, ErrorRecovery, SlowStartNotice } from '@ds';
 
 const browserFetch: typeof fetch = (input, init) => fetch(input, init);

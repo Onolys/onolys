@@ -3,7 +3,7 @@ import { createCompareApi } from './compare/compareApi';
 import { AUDIO_NAME_PATTERN } from './constants';
 import { MAX_GOLD_BYTES, MAX_UPLOAD_BYTES } from './generated/metadata';
 import type { components, paths } from './generated/schema';
-import { responseData } from './transport/responseData';
+import { responseData } from './responseData';
 
 type Schema = components['schemas'];
 type OptionsQuery = NonNullable<paths['/v1/options']['get']['parameters']['query']>;

@@ -2,7 +2,7 @@
   "extends": "../../onolys/web/config/tsconfig.base.json",
   "compilerOptions": {
     "types": ["vite/client", "node"],
-    "paths": { "@ds": ["../../onolys/web/src/design-system/index.ts"], "@ds/*": ["../../onolys/web/src/design-system/*"], "react-router": ["./node_modules/react-router/dist/production/index.d.ts"], "*": ["./node_modules/@types/*", "./node_modules/*"] }
+    "paths": { "@/*": ["./src/*"], "tests/*": ["./tests/*"], "@ds": ["../../onolys/web/src/design-system/index.ts"], "@ds/*": ["../../onolys/web/src/design-system/*"], "react-router": ["./node_modules/react-router/dist/production/index.d.ts"], "*": ["./node_modules/@types/*", "./node_modules/*"] }
   },
-  "include": ["src", "vite.config.ts"]
+  "include": ["src", "tests", "vite.config.ts"]
 }
