@@ -14,7 +14,7 @@ import { UnitTable } from './run/UnitTable';
 import { RunStatusChips } from './run/RunStatusChips';
 import { formatEstimatedCost, UsageTiles } from './run/UsageTiles';
 import { AlertsStrip } from './run/AlertsStrip';
-import { COMPARABLE_RUN_STATES, MAX_COMPARE_COMBOS, TERMINAL_RUN_STATES, isActiveStatus } from './constants';
+import { COMPARABLE_RUN_STATES, MAX_COMPARE_COMBOS, MAX_POLL_MS, POLL_MS, TERMINAL_RUN_STATES, isActiveStatus } from './constants';
 import { errorMessage } from './ui/errorMessage';
 import type { EvalApi, RunDetail, RunSummary } from './api';
 
@@ -25,7 +25,6 @@ const localDate = (iso: string) => {
   const date = new Date(iso);
   return Number.isNaN(date.getTime()) ? '' : `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 };
-const POLL_MS = 3000, MAX_POLL_MS = 30000;
 const pollBackoff = (failures: number) => Math.min(POLL_MS * 2 ** failures, MAX_POLL_MS);
 const inputName = (run: RunSummary) => 'dataset_id' in run.input ? run.input.dataset_id : run.input.upload_id;
 

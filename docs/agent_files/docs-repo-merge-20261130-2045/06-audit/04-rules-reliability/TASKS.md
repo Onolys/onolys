@@ -48,7 +48,7 @@ Source recheck on main at `03664d29` (stage 03 U01–U08 merged, U07 in #153 aft
 | R24 | Product web: wording, test hygiene and button labels | F-155, F-156, F-175, F-177 | R21, R22 | done (fix/audit-final) |
 | R25 | Eval web: design-system tokens and controls | F-040, F-041, F-123 | U14, R23 | done (fix/audit-final) |
 | R26 | Eval web: query hooks and router | F-043, F-054 | R25 | done (fix/audit-final) |
-| R27 | Eval web: constants and boot configuration | F-044, F-120 | U07, U15, R26 | todo |
+| R27 | Eval web: constants and boot configuration | F-044, F-120 | U07, U15, R26 | done (fix/audit-final) |
 | R28 | Eval web: errors, display and structured values | F-121, F-181, F-182, F-183, F-184, F-192, F-193 | R27 | todo |
 | R29 | Structured failed-combo code | F-185 | R16, R28 | todo |
 | R30 | Eval web: feature folders and test layout | F-057, F-095, F-122 | U10, U15, R25–R29 | todo |

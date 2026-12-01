@@ -9,6 +9,7 @@ import type { ReportMeta } from './report/types';
 import { EvalLink } from './CompareLink';
 import { EngineChangesDialog } from './EngineChangesDialog';
 import { failedCombos } from './failedCombos';
+import { MITI_COUNT_CODES } from '../constants';
 import type { ComboLegendEntry } from './compareTypes';
 import { sessionLabel } from './sessionLabel';
 import './comparisonHeader.css';
@@ -18,7 +19,7 @@ const SHOWN_INCOMPLETE = 3;
 function Labels({ data }: { data: ReportMeta }) {
  const labels = data.header.label_coverage;
  if (!labels) return <StatusChip tone="muted">No human labels</StatusChip>;
- return <>{labels.counts.length > 0 && <StatusChip tone="done">{labels.counts.length === 10 ? 'All 10 counts' : `${labels.counts.length} counts`}</StatusChip>}
+ return <>{labels.counts.length > 0 && <StatusChip tone="done">{labels.counts.length === MITI_COUNT_CODES ? `All ${MITI_COUNT_CODES} counts` : `${labels.counts.length} counts`}</StatusChip>}
   {labels.globals.length > 0 && <StatusChip tone="done">{labels.globals.length} globals</StatusChip>}</>;
 }
 

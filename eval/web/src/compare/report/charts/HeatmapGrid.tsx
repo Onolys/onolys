@@ -8,7 +8,7 @@ import { comboIndex, comboLetterOf, itemLabel, metricLabel, num, pivotRows, roun
 import { registerChart } from '../registry';
 import type { ChartProps, ReportRow } from '../types';
 import { Button, StatusChip, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@ds';
-import { LINE_MULTI } from '../../../constants';
+import { COUNT_TOLERANCE, GLOBAL_TOLERANCE, LINE_MULTI } from '../../../constants';
 
 interface Options { rows?: 'item' | 'session'; cols?: 'combo'; cell?: 'confusion' }
 const GROUPS: { title: string; kinds: string[] }[] = [
@@ -62,7 +62,7 @@ function Grid({ rows, options, combos }: ChartProps<Options>) {
     </Table>
     {by === 'item' && <ul className="chart-legend-list" aria-label="Heatmap legend">
       <li>Number: average miss vs human</li><li>(±n): signed bias (+ over-counts, − under-counts)</li>
-      <li><span className="chart-swatch within-tolerance" />within tolerance (0.6 lines / 0.4 points)</li><li><span className="chart-swatch is-best" />green: best in row</li>
+      <li><span className="chart-swatch within-tolerance" />within tolerance ({COUNT_TOLERANCE} lines / {GLOBAL_TOLERANCE} points)</li><li><span className="chart-swatch is-best" />green: best in row</li>
     </ul>}
     {failed.size > 0 && <StatusChip tone="failed">Failed combos are excluded from best</StatusChip>}
   </div>;
