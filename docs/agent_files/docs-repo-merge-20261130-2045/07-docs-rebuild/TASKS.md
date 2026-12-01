@@ -1,23 +1,23 @@
 ---
-status: draft
+status: in-progress
 summary: Six tasks (S01-S06) - five section commits (shared, onolys concepts, onolys reference/implementation/testing, eval, indexes/AGENTS) plus final verification for the docs rebuild.
 date: 2026-12-01
 ---
 # Tasks: 07 Docs rebuild
 Source of truth: docs/agent_files/docs-repo-merge-20261130-2045/07-docs-rebuild/PRD.md. Task IDs use the `S` prefix (S01..) to avoid clashing with stage 02's numbering.
 
-**Start gate:** 07 starts only after the 06 audit single PR (branch `fix/audit-final`) merges. Branch fresh off `main` then; re-verify every PRD "Problem" fact against the code first.
+**Start gate:** [Audit PR #185](https://github.com/Onolys/onolys/pull/185) merged into `main` at `8598152d`. The docs rebuild branches from that commit and verifies its claims against the merged code.
 
 **Rules for all tasks:** docs-only (no code, schema, prompt or config change; `docs/contracts/public/*.json` untouched). Facts come from code, config, tests and current docs, not `agent_files/` or git history. Follow `docs/rules/docs-rules.md`. One commit per task S01-S05 (the PRD's one-commit-per-section risk note). Keep a claim log (claim -> file:line or command) for the PR description, not committed. **Firebase CLI version:** wherever docs mention the Firebase CLI version, reference `.github/firebase-tools-version` (deploy jobs read that file); never hardcode a firebase-tools version number.
 
 | # | Task | Depends on | Status |
 |---|---|---|---|
-| S01 | Shared section: architecture, mission check, rule 13, contracts README | none | todo |
-| S02 | Onolys concepts | S01 | todo |
-| S03 | Onolys reference, implementation, testing | S01 | todo |
-| S04 | Eval section | S01 | todo |
-| S05 | Indexes, root README, AGENTS.md | S02, S03, S04 | todo |
-| S06 | Final verification and claim log | S05 | todo |
+| S01 | Shared section: architecture, mission check, rule 13, contracts README | none | implemented · CI pending |
+| S02 | Onolys concepts | S01 | implemented · CI pending |
+| S03 | Onolys reference, implementation, testing | S01 | implemented · CI pending |
+| S04 | Eval section | S01 | implemented · CI pending |
+| S05 | Indexes, root README, AGENTS.md | S02, S03, S04 | implemented · CI pending |
+| S06 | Final verification and claim log | S05 | static checks and diagrams verified · CI pending |
 
 ## Task S01 — Shared section
 What it is / what it means: The top-level pages every reader hits first (PRD R2, R4, R6). Commit 1 of 5.

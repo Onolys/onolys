@@ -37,7 +37,7 @@ names, including the retry suffix for a user retry and the poll or recovery key
 for transcription. The worker uses the table's failure stage to classify errors.
 
 ## Local run and image
-Install Java 21 and `firebase-tools` (`npm install -g firebase-tools@15.37.0`), plus `uv`, `curl`, `jq` and `ffmpeg`/`ffprobe`.
+Install Java 21, uv, curl, jq and ffmpeg/ffprobe. From the repository root, install the Firebase CLI with `npm install --global "firebase-tools@$(cat .github/firebase-tools-version)"`. [Firebase CLI pin](../../.github/firebase-tools-version)
 
 One command, combined mode with local Firestore and Auth emulators and stub providers: `api/scripts/dev.sh` (serves on `$PORT`, default 8000; `--quickstart` runs the OpenAPI quickstart against it and exits; `--check` preflights only).
 

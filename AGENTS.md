@@ -11,15 +11,12 @@ Never invent quotations, speaker identities, or timestamps.
 | Path | Purpose | Audience |
 |---|---|---|
 | `docs/mission.md` | Governing mission and scope | Everyone |
-| `docs/architecture.md` | High-level design: how the system fits together | Everyone |
-| `docs/concepts/` | How should I think about this? Behavior that crosses components | Users and contributors |
-| `docs/implementation/` | How is this implemented? Private implementation details | Maintainers and coding agents |
-| `docs/reference/` | What exactly is supported? Precise, lookup-oriented facts | Users |
-| `docs/testing/` | How to test, and what to verify before a release | Contributors |
-| `docs/specs/` | Normative behavior contracts with acceptance criteria | Contributors and coding agents |
-| `docs/contracts/` | Pointer to the generated public API schemas (`public/`) | Web, api, and coding agents |
-| `docs/rules/` | Coding rules for all code; design rules for UI; infra rules for CI and tests; docs rules for `docs/` | Contributors and coding agents |
-| `docs/agent_files/` | Branch-scoped agent artifacts, one folder per branch | Coding agents |
+| `docs/architecture.md` | Product and eval design, how they fit | Everyone |
+| `docs/onolys/{concepts,implementation,reference,testing}/` | Product docs by kind | Users, contributors, agents |
+| `docs/eval/{concepts,implementation,reference}/` | Eval-site docs by kind | Contributors, agents |
+| `docs/contracts/` | Generated API schemas | Contributors, agents |
+| `docs/rules/` | Coding, core, design, infra, and docs rules | Contributors, agents |
+| `docs/agent_files/` | Branch-scoped agent artifacts | Coding agents |
 
 The [MITI engine](onolys/engine/README.md) lives in `onolys/engine/` (`evaluations/miti`, `protocols/miti-4.2.1`). The product API, web app, infrastructure, and Firebase files live under `onolys/api/`, `onolys/web/`, `onolys/infra/`, and `onolys/firebase/`.
 

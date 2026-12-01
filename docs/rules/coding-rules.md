@@ -1,5 +1,7 @@
 # Coding rules
 
+**Audience:** contributors and coding agents.
+
 Apply to all code in this repo (`onolys/` and `eval/`; Python and TypeScript). Read before changing code. Numbers are stable; PRDs and reviews cite "rule N".
 
 Enforcement: the reviewer reads these rules against the diff. Detected duplicates under rule 18 also block CI. **Block** = structural, must be fixed; **Flag** = style or convention, raise it; **Defer** = stated, not applied yet. Task specs say "follow `docs/rules/coding-rules.md`".
@@ -64,9 +66,9 @@ Enforcement: the reviewer reads these rules against the diff. Detected duplicate
     - Do: say what it does, and why if not obvious.
     - Don't: reference spec or planning ids (`PRD R6`, `SP09`, `FX46`).
 
-13. **One `architecture.md`, kept current, instead of ADRs.** (Defer)
+13. **One `architecture.md`, kept current, instead of ADRs.** (Flag)
     - Do: update it when the design changes.
-    - Don't: add new ADRs. Not applied during the revamp (docs are frozen); this rule takes effect after.
+    - Don't: add new ADRs.
 
 14. **Tests mirror source; behaviour-named files.** (Flag)
     - Do: `src/x/audio/validate.py` -> `tests/audio/test_validate.py`; `onolys/web/src/features/x` -> `onolys/web/tests/features/x`. Shared helpers in `tests/helpers/`.

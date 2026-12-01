@@ -1,5 +1,7 @@
 # Frontend design rules
 
+**Audience:** contributors and coding agents.
+
 Apply to every UI: `onolys/web/` and `eval/web/`. Read before changing frontend code.
 
 ## Rules

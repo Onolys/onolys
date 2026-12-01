@@ -1,11 +1,33 @@
-# Contracts
+# Product API contracts
 
-Audience: API and web contributors.
+**Audience:** API and web contributors.
 
-Machine-readable schemas for the public `/v1` API live in [public/](public/). Nothing else is kept here.
+Start with the [OpenAPI contract](../../onolys/api/openapi.json) for endpoint methods, statuses and request and response shapes. The [public schemas](public/) describe product requests, responses, rating cards and errors. The [MITI report schema](../../onolys/engine/src/onolys_engine/evaluations/shared/schemas/report.schema.json) describes the report inside the report response. The [transcript schema](../../onolys/engine/src/onolys_engine/data/transcript.v1.schema.json) describes a structured transcript upload.
 
-- The api generates them from its request and response models: `uv run --frozen --package onolys-api python onolys/api/tools/gen_contracts.py` (`--check` verifies them). The error schema, `public-error-response.schema.json`, is hand-written. CI fails if `onolys/api/openapi.json` or `public/` drift from the code.
-- The web app generates its client types from `onolys/api/openapi.json` (`npm run gen:api` in `onolys/web/`, output `onolys/web/src/api/schema.d.ts`), and the report types from the MITI report schema.
-- The MITI report schema ships with the engine: `onolys/engine/src/onolys_engine/evaluations/shared/schemas/report.schema.json` ([engine README](../../onolys/engine/README.md)).
+## Generate and verify
 
-Rules and behavior (auth, errors, idempotency): [reference/public-api.md](../reference/public-api.md). Why: [architecture, Decisions](../architecture.md#decisions).
+From the repository root, run:
+
+```sh
+uv run --frozen --package onolys-api python onolys/api/tools/gen_contracts.py
+```
+
+[The generator](../../onolys/api/tools/gen_contracts.py) writes OpenAPI and the model-derived public JSON schemas. Add `--check` to detect stale files without writing changes. The [public error response schema](public/public-error-response.schema.json) is maintained by hand and checked against the API error model in CI. The [web generation script](../../onolys/web/package.json) reads OpenAPI and the engine report schema to generate its TypeScript definitions.
+
+## Error response
+
+| Field | Meaning |
+| --- | --- |
+| `schema_version` | Error envelope version. |
+| `status` | The HTTP status, repeated in the body. |
+| `message` | Public error summary. |
+| `request_id` | Request identifier, when available. |
+| `details[]` | One or more entries with `code` and `message`. Use the code to select client behavior. An entry may also carry a field path in `field`, a validation reason in `issue`, or the usage period in `period`. |
+
+A field path uses slash-separated keys, such as `globals/cct/reason`. A dollar sign (`$`) indicates the entire input. Error messages and paths omit submitted values.
+
+## Spans and transcript evidence
+
+- The `coded_span` field accepts either `start_ms` and `end_ms` as integer milliseconds, or `start_turn` and `end_turn` as zero-based turn indices. Supply one complete pair. Both ranges include the start and exclude the end. A turn range from 1 to 3 selects the second and third turns.
+- Time ranges require timestamps and keep whole turns that overlap the range, as well as untimed turns in a partly timed transcript. A first run without a selected span uses the whole transcript. An explicit null span on a subsequent run also selects the whole transcript.
+- `turn_id` identifies a transcript turn. In a report instance, evidence item or tip quote, `start` and `end` are Unicode code point offsets into that turn’s text. In the walking fixture, the Seeking Collaboration quote starts at offset 22 and ends at offset 67 in `t2`. [Report fixture](../../onolys/engine/src/onolys_engine/evaluations/miti/fixtures/evaluation/report_no_rating.json)

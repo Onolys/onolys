@@ -1,109 +1,42 @@
-# Isolated eval project
+# Isolated eval environment
 
-Eval runs in GCP project `onolys-eval` (project number `976672392004`), with
-Terraform state at `gs://onolys-eval-tfstate/environment`. The Terraform root
-is `infra/isolated-environment/` and accepts only this project. The
-`github_repository` input defaults to `Onolys/onolys`, which the deployer
-Workload Identity Federation binding trusts. The general deploy identity is limited to
-`.github/workflows/eval-deploy.yml` on `main` in the `eval` GitHub environment. The
-protected `eval-hosting` environment has a separate Hosting publisher. The site serves `onolys-eval-app.web.app` and `eval.onolys.com`.
-[Terraform reference](../../../eval/infra/isolated-environment/README.md)
+Audience: contributors and deployment maintainers.
 
-## Runtime and data
+An eval launch starts at the public Cloud Run backend, `onolys-eval-backend-eval`. The backend pins its inputs in eval storage and queues work for the private `onolys-worker-eval` service. Both services run the same image digest. The separate eval Terraform root accepts only the [eval project](../../../eval/infra/isolated-environment/variables.tf).
 
-`deploy-eval` builds `backend/Dockerfile` once and deploys the same image
-digest and `GIT_SHA` to `onolys-worker-eval` and `onolys-eval-backend-eval`.
-The public backend uses Firebase sign-in and the email allowlist. Cloud Tasks
-and Cloud Scheduler send OIDC-authenticated work to the worker, which is
-private under Cloud Run IAM. Cloud Scheduler calls `/tasks/sweep` for bounded
-stale-work reconciliation. [API routes and settings](../reference/backend-api.md)
-
-Both services use `ENV=staging` and load routing and transcription
-configuration in `config/staging/`. The shared `onolys-api` runtime accepts
-`local`, `test`, `staging` and `prod`, with `staging` for deployed non-production
-services. Terraform sets `MAX_PER_PROVIDER` on both services and defaults to two
-in-flight eval cells per provider. Both services
-mount matching numbered versions of `ALLOWED_EMAILS` and `UID_HMAC_KEY`. The
-worker mounts provider credentials from the Terraform-owned `llm_secrets` and
-`stt_secrets` maps of Secret Manager IDs. The operator supplies the eval
-`TF_VAR_secret_versions` map before applying Terraform.
-[Version inputs and rollout](../../../eval/infra/isolated-environment/README.md#plan-and-apply)
-[Runtime configuration](../../../eval/infra/modules/environment/services.tf)
-
-Eval uses the Firebase project's `(default)` Firestore database with
-server-side access through the Admin SDK. Runtime identities have read
-access to the Terraform-managed dataset bucket. When using an external
-`datasets_source_bucket`, the bucket owner grants read access to both
-runtime identities. Recordings and result artifacts use `AUDIO_BUCKET`.
-
-## Runtime logging
-
-The backend and worker send structured JSON to stderr. An event such as
-`tick_enqueue_failed` includes the eval run ID, exception class and release commit.
-The log handler keeps allowlisted diagnostic fields and suppresses provider
-messages, exception text, tracebacks, and request metadata attached to app log
-records. Uvicorn errors use the same handler. The deployed server disables
-Uvicorn access logs.
-[Eval log policy](../../../eval/backend/src/onolys_eval_backend/logs.py) ·
-[Shared logging filters](../../../onolys/api/src/onolys_api/log_privacy.py)
-
-## Release configuration
-
-Set these GitHub repository variables for the eval workflow.
-
-| Variable | Value |
+| Component | Ownership and behavior |
 |---|---|
-| `EVAL_GCP_PROJECT` | `onolys-eval` |
-| `EVAL_WIF_PROVIDER` | Workload Identity Federation provider resource name |
-| `EVAL_DEPLOYER_SA` | Deployment service account email |
-| `EVAL_HOSTING_SITE` | Eval Firebase Hosting site ID |
-| `EVAL_HOSTING_WIF_PROVIDER` | Terraform output `hosting_wif_provider` |
-| `EVAL_HOSTING_SA` | Terraform output `hosting_publisher_email` |
-| `EVAL_VITE_FIREBASE_API_KEY` | Eval Firebase web app API key |
-| `EVAL_VITE_FIREBASE_AUTH_DOMAIN` | Eval Firebase web app auth domain |
-| `EVAL_VITE_FIREBASE_APP_ID` | Eval Firebase web app ID |
+| Cloud Run, queues, buckets, identities and secret references | Terraform provisions the service shells, access and runtime settings. The deployment workflow releases the image and preserves the reviewed runtime configuration. |
+| Firebase identity and Firestore | The web app uses the eval Firebase project. The server uses the default Firestore database. Firestore denies direct browser reads and writes. |
+| Reference datasets | Both services can read the dedicated dataset bucket. With an external source bucket, its owner grants those runtime identities read access. |
+| Upload and output blobs | The services write artifacts to `AUDIO_BUCKET`. |
+| Task identity | Cloud Tasks and the periodic Scheduler call the private worker using OIDC. The scheduler sweeps stale work. |
+| Routing and pricing | Both services execute with the configured eval routes. The image includes the product production route file for the catalog label and the bundled price book for cost estimates. |
 
-`GCP_REGION` defaults to `us-central1`. The workflow admits only current
-`main` with a successful push CI run for the exact commit. It checks that
-the `(default)` database and both services have the expected runtime
-configuration, then deploys the Firestore rules and indexes. The workflow
-lists composite indexes in the database selected by `eval/firebase/firebase.json`
-and waits up to five minutes for every declared composite index to reach
-`READY`. It matches the collection, query scope and ordered field definition.
-The worker and backend rollout starts only after the check passes. The SPA
-build checks out that exact SHA and validates its settings for the deployed
-backend URL, the eval Firebase app and the log links. Those links use the
-release's project and the service name passed to the worker rollout. The build
-runs without OIDC or a deployment environment. The protected
-Hosting job validates the build artifact and publishes its static output with
-the reviewed Hosting policy and an exact backend origin in the CSP. If the
-index check times out, inspect the reported index states and
-rerun the release after Firestore finishes building the indexes. Manual
-dispatch uses the same release checks.
-[Deployment workflow](../../../.github/workflows/eval-deploy.yml)
+See [service configuration](../../../eval/infra/modules/environment/services.tf), [Firestore rules](../../../eval/firebase/firestore.rules) and the [Terraform root](../../../eval/infra/isolated-environment/README.md). The default in-flight capacity is two cells per provider. Both services use matching pinned versions for the email allowlist and UID HMAC key. The worker also needs the provider credentials for its configured routes.
 
-When releasing a backend that adds a composite index, the release operator
-must apply the Firestore indexes first and verify that the new indexes are
-ready before deploying the backend. Firestore builds indexes asynchronously
-after it accepts the index definitions.
-[Eval index definitions](../../../eval/firebase/firestore.indexes.json)
+## Releases and logs
 
-The deployment workflow owns the image, `GIT_SHA` and live env of both services; Terraform ignores them.
-[Terraform commands](../../../eval/infra/isolated-environment/README.md#plan-and-apply)
+The [eval release workflow](../../../.github/workflows/eval-deploy.yml) verifies successful push CI for the exact current main commit and checks that the eval services are provisioned. It deploys Firestore rules and indexes and waits for the declared indexes to become ready before updating the worker and backend. The web build validates the API and Firebase settings. A separate publisher in the protected `eval-hosting` environment releases the built app using the reviewed Hosting policy and exact backend origin.
 
-## Hosting cutover (owner)
+The Firebase CLI version comes from [the repository pin](../../../.github/firebase-tools-version). Use the Terraform root's [plan and apply guide](../../../eval/infra/isolated-environment/README.md#plan-and-apply) for owner-managed infrastructure. The release workflow and Terraform describe the authorized deployment steps and configuration.
 
-1. Create `eval-hosting` with required reviewers and a custom deployment policy allowing only the `main` branch.
-2. Review and apply the eval Terraform plan. It provisions the publisher in its own `github-hosting` pool, restricts the general deployer to the `eval` environment and removes that deployer's Hosting administration. The CLI publisher has project-level Firebase Hosting administration, API Keys Viewer and Service Usage Consumer. The release workflow selects the configured eval site.
-3. Set `EVAL_HOSTING_WIF_PROVIDER` and `EVAL_HOSTING_SA` from the outputs. Preflight checks the variable shape and the GitHub environment before building the backend image.
-4. Enable the eval release workflow only after the eval project, secrets and deployment settings are reviewed. On the first authorized release, verify index readiness, approve `eval-hosting`, and confirm the anonymous API and Hosting CSP smoke checks pass.
+The services write structured logs with allowlisted fields. For example, a failed enqueue records the eval run ID, the exception class and release commit. Provider messages and request metadata are filtered. The deployed server disables Uvicorn access logs. [Eval log policy](../../../eval/backend/src/onolys_eval_backend/logs.py), [shared privacy filter](../../../onolys/api/src/onolys_api/log_privacy.py).
 
-## Eval accounts
+## CI and local checks
 
-Create verified email/password users in the eval project with
-`eval/infra/scripts/create-test-user.py --email tester@example.com`. The script
-prompts for a password, supports `--generate`, and requires `--update` to
-reset an existing account. Seed the comma-separated `ALLOWED_EMAILS` value
-with `onolys/infra/scripts/seed-secrets.py --env eval --allowlist`, which writes to
-`eval-allowed-emails-eval`. Share account credentials out of band.
-[Operator scripts](../../../eval/infra/scripts/)
+Run suites through [Eval CI](../../../.github/workflows/eval-ci.yml). It runs eval core and backend unit tests, shards backend integration under the Firestore and Auth emulators, runs browser tests under Auth, and verifies the generated browser contract. The emulator jobs use [the eval Firebase config](../../../eval/firebase/firebase.json) and the [Firebase CLI pin](../../../.github/firebase-tools-version).
+
+From the repository root, run these static or help checks without using a live service.
+
+```sh
+uv sync --frozen --package onolys-eval-backend
+uv run --no-sync --package onolys-eval-backend ruff check eval/backend
+uv run --no-sync --package onolys-eval-backend pytest --help
+npm --prefix eval/web ci --ignore-scripts
+npm --prefix eval/web run typecheck
+npm --prefix eval/web run lint
+npm --prefix eval/web run gen:api -- --check
+```
+
+CI runs `pytest eval/core/tests -m "not live"` for the core package and selects emulator-backed backend tests using `-m emulator --strict-markers`. The browser job runs `npm test` under the Auth emulator. The [fixture replay guide](../../../eval/fixtures/compare/README.md) explains how its synthetic inputs exercise scheduler and Compare behavior.

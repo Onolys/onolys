@@ -1,5 +1,7 @@
 # Core rules
 
+**Audience:** contributors and coding agents.
+
 Apply to every change in this repo. Read before changing engine code, protocol, or dataset items. Numbers are stable; PRDs and reviews cite "rule N".
 
 Enforcement: no CI check. The reviewer reads these rules against the diff.

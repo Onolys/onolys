@@ -1,16 +1,15 @@
-# Docs
+# Onolys documentation
 
-| Path | Purpose | Audience |
-|---|---|---|
-| [mission.md](mission.md) | Governing mission and scope | Everyone |
-| [rules/coding-rules.md](rules/coding-rules.md) | Coding rules for all code: structure, code shape, docs and tests | Contributors and coding agents |
-| [rules/design-rules.md](rules/design-rules.md) | Frontend design rules for every UI (`onolys/web/`) | Contributors and coding agents |
-| [rules/infra-rules.md](rules/infra-rules.md) | Infra rules: CI job time budget, run tests in CI not locally | Contributors and coding agents |
-| [architecture.md](architecture.md) | High-level design: how the system fits together | Everyone |
-| [concepts/](concepts/) | How should I think about this? Behavior that crosses components | Users and contributors |
-| [implementation/](implementation/) | How is this implemented? Private implementation details | Maintainers and coding agents |
-| [reference/](reference/) | What exactly is supported? Precise, lookup-oriented facts | Users |
-| [testing/](testing/) | How to test, and what to verify before a release | Contributors |
-| [specs/](specs/) | Normative behavior contracts with acceptance criteria | Contributors and coding agents |
-| [contracts/](contracts/) | Pointer to the generated public API schemas | Web, api, and coding agents |
-| [agent_files/](agent_files/) | Branch-scoped agent artifacts, one folder per branch | Coding agents |
+**Audience:** clinicians, contributors, and coding agents.
+
+Start with the [mission](mission.md) for the scope and limits of MITI coding. Read the [architecture](architecture.md) to see how the product and evaluation site fit together. Then follow the guide for the area you are working on.
+
+| Guide | What it covers |
+| --- | --- |
+| [Mission](mission.md) | What Onolys codes and how to use the report. |
+| [Architecture](architecture.md) | The product and eval systems, with a worked example from the walking fixture. |
+| [Product](onolys/README.md) | MITI coding, reports, API reference, and local product setup. |
+| [Eval](eval/README.md) | Datasets, configurations, comparisons, metrics, and the isolated environment. |
+| [Contracts](contracts/README.md) | Generated product API schemas, errors, spans, and evidence fields. |
+| [Rules](rules/README.md) | Standards for code, engine, UI, infrastructure, and docs. |
+| [Agent files](agent_files/) | Branch-specific planning and review artifacts. |

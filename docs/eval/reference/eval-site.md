@@ -1,130 +1,37 @@
 # Evaluation site
 
-Audience: eval users
+Audience: eval users.
 
-Sign in with a verified, allowlisted account to compare MITI coding across
-engine configurations and against available human labels. Eval accounts are
-issued by the operator in the separate `onolys-eval` Firebase project.
-[Open the eval site](https://onolys-eval-app.web.app)
+To compare two model settings on the same reference input, open **New run**, select a dataset and set **Sessions to run**. The slider selects the first N sessions in manifest order. Select compatible settings for both combos within the same launch, then compare their saved runs from **History**.
 
-If you see **Session expired**, select **Sign out** and sign in again.
+## Access and inputs
 
-## Launch a run
+Sign in at [the eval site](https://onolys-eval-app.web.app) with a verified, allowlisted account in the separate eval Firebase project. If the site reports an expired session, sign out and sign in again.
 
-1. Open **New Run**. In **Dataset** mode, choose a dataset and use **Sessions to
-   run** to take the first N sessions in manifest order. The picker shows the
-   source media and available labels. Select **Share run results with other
-   eval users** to let other allowlisted accounts view the results. The
-   option is off by default. [Dataset reference](eval-datasets.md)
-2. In **Upload** mode, choose one audio file (`.mp3`, `.wav`, `.m4a`, `.webm` or
-   `.ogg`), a `transcript.v1` JSON file or a UTF-8 `.txt` transcript. Recordings
-   up to 300 MiB upload directly to storage. Keep the page open while the recording
-   uploads. If a step fails, the upload form shows which step to retry. You can
-   attach optional `gold.v1` human labels. Enter a change goal and language and,
-   if needed, set a coded span in turns or milliseconds. In plain text, use
-   `T:` for the clinician and `C:` for the client. When the upload asks you to
-   identify the clinician, review the speaker samples and confirm the label.
-   Your uploads and the runs they produce are private to your account.
-3. Select the **Engines** to run on the MITI input, then select **Models**,
-   **Tiers** and **Efforts**. Each model has its
-   own tiers, and each tier lists its supported efforts. Select `miti-parts`
-   to assign codes to parts within clinician turns with a chat model. Select
-   `miti-jev` to classify parts and rate globals with **TypeSafe Jev**.
-   The form disables models that do not match the selected evaluations.
-   Start separate runs for chat and classifier evaluations. The preview shows
-   valid combinations, skipped combinations and planned units. The site
-   gets its options and mode-specific defaults from `GET /v1/options`. The
-   defaults use the configured production evaluation and resolved `mid`
-   route, identified with **(prod)**. [API reference](backend-api.md)
-4. Choose **1** or **3** under **Runs per cell**. A launch creates a separate
-   run for each engine and valid model/tier/effort combination. Units within
-   each run are the selected sessions multiplied by repeats. The whole
-   launch can have up to **499 units**. Human labels come from dataset or
-   uploaded gold and serve as a reference in Compare.
-5. Click **Start run**. If saved queued, running or completed runs match
-   the sessions and settings, **Duplicate runs** lists the matches. Open
-   one of them, cancel the dialog, or choose **Run all anyway** to repeat
-   the entire launch.
-
-Cloud Tasks schedules the units, and the eval worker runs each cell through
-`CellWorker` with the pinned engine. A single-run launch opens its details
-page. A multi-run launch returns to History. Work continues after the browser
-closes.
-
-## Find and manage runs
-
-**History** shows your runs and shared reference runs. Each row lists the
-dataset or upload, number
-of sessions, evaluation, model and tier, effort and repeats, engine version,
-status, failures and estimated cost. Use search, date and column filters,
-or sorting to find a run.
-
-Only the account that launched a run can rerun, cancel, or delete it.
-Rerunning a shared reference run creates a private run.
-
-| Action | Behavior |
+| Mode | What to provide |
 |---|---|
-| **Open** | Opens Compare for a finished run with completed units. For other runs it opens the details and progress page. |
-| **Details** | Opens progress, usage, the saved configuration and individual unit results. |
-| **Re-run** | Starts a new run with the saved sessions, model route and repeats using the currently installed engine. Changed or missing saved input or an incompatible model kind prevents the rerun. |
-| **Cancel run** | Stops work that has yet to start. A claimed unit can finish, and finished results stay available. |
-| **Delete** | Removes a finished run, its units, reports and output files after confirmation. Datasets, gold and saved sessions stay available. |
+| **Dataset** | Select a dataset and session count. The picker shows source media and available labels. Use **Share run results with other eval users** only when the reference run should be visible to other allowlisted accounts. |
+| **Upload** | Choose a recording, `transcript.v1` JSON, or UTF-8 plain text. Enter the change goal. Supply optional `gold.v1` labels, language and coded span as needed. For plain text, prefix clinician and client lines with `T:` and `C:`. Confirm the clinician when prompted. |
 
-Select up to four finished runs with completed units and the same saved
-session set, then click **Compare**. A partial or cancelled run is eligible
-when it has completed units. Run details expose the saved engine version,
-engine source commit and eval release commit.
+For signed recording uploads, keep the page open through upload and confirmation. This flow supports files up to 300 MiB. Choose **Prepare upload** to start. If you attach gold, keep the transcript selection and the gold's coded span the same. Runs from uploads are private. See [upload routes and limits](backend-api.md#upload-and-launch-details).
 
-Open **Config** to copy the saved run settings. Open **View JSON** on a
-completed unit to copy its saved output. If clipboard access fails, select the
-output text to copy it manually. In **Config**, expand **Show raw JSON** first.
+## Launch and manage results
 
-## Read a comparison
+1. Select **Engines**, **Models**, **Tiers** and **Efforts**. Launch chat and classifier evaluations separately when their kinds are incompatible. The catalog marks the production default **(prod)**.
+2. Choose **1** or **3** under **Runs per cell**. The preview shows valid and skipped combinations and the planned units. A launch can have up to 499 units.
+3. Choose **Start run**. If **Duplicate runs** lists saved matches, open an existing run or choose **Run all anyway** to repeat the launch.
+4. A single saved run opens its details. A multi-run launch returns to **History**. The worker continues after the page closes.
 
-The [MITI report definition](../../../eval/backend/src/onolys_eval_backend/reports/miti.yaml)
-supplies **Overview**, **Deep dive** and **More analysis**. The comparison header
-identifies selected runs, and the run chips control which results are included.
+| History action | Result |
+|---|---|
+| **Open** | Opens Compare when the finished run has completed units. Otherwise opens run details. |
+| **Details** | Shows saved configuration, progress, unit outputs and usage. Open **Config** or **View JSON** to inspect saved values. |
+| **Re-run** | Starts a private run with the saved route, sessions and repeats using the installed engine. |
+| **Cancel run** | Stops units that have yet to start. Completed results remain available. |
+| **Delete** | Queues removal of the finished run and its outputs after confirmation. |
 
-- **Overview** shows the leaderboard, verdict and metric heatmap.
-- **Deep dive** shows global ratings, line and slot agreement, confusion and rationales.
-- **More analysis** shows cost against count error, reliability, error by interview and session length, and the human baseline.
+## Inspect a comparison
 
-Human labels can cover only some codes or globals. Missing labels and
-unavailable engine outputs show as missing where applicable. For metrics that
-require paired values, only successful results with both values are included.
-Use the reported sample counts when comparing scores across cohorts.
+Select up to four eligible runs in **History** and choose **Compare**. In **Overview**, check pairing and the count-error verdict. Use **Deep dive** for line, slot and global evidence, and **More analysis** for cost, reliability and the human baseline. Switch the **Globals** chips or select a turn in **Line view** for individual evidence and any available human notes. The same coded input can give several different answers across repeats.
 
-### Global view
-
-Choose **All sessions** for a searchable score matrix, or select one session to
-see its scores and evidence. The **Globals** chips filter Cultivating Change Talk,
-Softening Sustain Talk, Partnership and Empathy. Expand a session's details to
-see saved reasons, evidence quotes and any tips, grouped by run and repeat.
-Unavailable ratings or reasons have an accompanying status when one was saved.
-`miti-jev` shows global scores and saves empty reasons and tips. It has no global cap and no tips step because the classifier gives probabilities only. All five evaluations run the same input checks (25 minutes, 6,000 words, minimum turns), so a session is accepted or rejected the same way in each.
-
-### Line view
-
-Open **Agreement by session** to see aligned human-line counts and per-run
-agreement percentages for each session and for **All**. A cell can show **n/a**
-with a reason, such as missing line output. Select a row to open its transcript
-evidence below. Use the filters to focus on particular codes or disagreements,
-and select a turn to inspect the human code and saved engine evidence where
-available.
-
-For `miti-parts` and `miti-jev`, line agreement uses the combined codes from
-all parts of each clinician turn. Slot agreement uses the same fixed
-transcript volleys as `miti`. The turn popup shows each saved part as a quote.
-The saved `miti-jev` unit output includes each part's and global's classifier
-probabilities.
-
-### Engine changes and cost
-
-When the selected runs use different engine versions, the comparison header
-shows **Engine differs**. Choose **Show changes** to read the installed
-engine's versioned Engine and Protocol notes between the compared versions.
-
-Token totals are input plus output tokens. Cost marked `~$` is an estimate
-based on provider-reported cost when available, otherwise on bundled model
-prices. Unknown prices remain unpriced. Speech transcription is excluded.
-Queue concurrency limits simultaneous work and there is no total spend cap.
+The line table displays n/a with a reason when an output cannot be scored. Jev supplies classifier probabilities in saved unit output and leaves global reasons, evidence and tips empty. In a multi-version comparison, **Show changes** displays engine release notes. [Compare guide](../concepts/compare.md), [metrics](../concepts/metrics.md).
