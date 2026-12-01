@@ -55,7 +55,8 @@ def write_session_in_transaction(txn, sref, stref, uid, fields, status_fields, n
 
 def transition_session(
     db: Db, uid: str, sid: str, plan: SessionPlan, children: tuple[ChildWrite, ...] = ()
-) -> None:
+) -> SessionDoc | None:
+    """Apply the plan and return the prior session from the transaction that committed it."""
     sref = db.client.document(paths.session(sid))
     stref = db.client.document(paths.document(c.SESSION_STATUS_COLLECTION, sid))
     refs = []
@@ -63,22 +64,24 @@ def transition_session(
         coll, doc_id = rel.split("/")
         refs.append((db.client.document(paths.child(sid, coll, doc_id)), data, exclusive))
 
-    def txn_fn(txn) -> None:
+    def txn_fn(txn) -> SessionDoc | None:
         snap = owned(sref, uid, transaction=txn)
         stsnap = owned(stref, uid, transaction=txn)
         for ref, _, exclusive in refs:
             if exclusive and ref.get(transaction=txn).exists:
                 raise ConflictError()
-        result = plan(_load(SessionDoc, snap), _load(SessionStatusDoc, stsnap))
+        session = _load(SessionDoc, snap)
+        result = plan(session, _load(SessionStatusDoc, stsnap))
         if result is None:
-            return
+            return None
         s_fields, st_fields = result
         now = utcnow()
         write_session_in_transaction(txn, sref, stref, uid, s_fields, st_fields, now)
         for ref, data, _ in refs:
             txn.set(ref, data)
+        return session
 
-    in_transaction(db, txn_fn)
+    return in_transaction(db, txn_fn)
 
 
 def confirm_speaker(

@@ -35,10 +35,8 @@ def request_upload(
     owned_open(db, uid, id)
     upload_id = uuid4().hex
     canonical = CANONICAL_TYPES[fmt]
-    # ONE transaction: the move to `uploading` and the new `upload` commit together, so a
-    # concurrent `complete` either validated the old upload first (this is then a 409) or sees the
-    # new one and refuses. 409 invalid_state unless created|uploading|upload_incomplete.
-    sessions_lifecycle.transition_session(db,
+    # Commit the state change and reservation together so completion can check the same upload ID.
+    previous = sessions_lifecycle.transition_session(db,
         uid, id,
         transition_plan(
             to=SESSION_UPLOADING,
@@ -52,8 +50,9 @@ def request_upload(
             },
         ),
     )  # fmt: skip
-    # a fresh URL replaces every earlier one: also sweeps strays a stale signed URL wrote
-    blobs.delete_prefix(paths.upload_prefix(uid, id))
+    # A later reservation can already have staged its recording by the time cleanup runs.
+    if previous is not None and previous.upload is not None:
+        blobs.delete(staging_key(uid, id, previous.upload.upload_id))
     signed = blobs.signed_upload(staging_key(uid, id, upload_id), canonical, MAX_UPLOAD_BYTES)
     return signed, upload_id
 
