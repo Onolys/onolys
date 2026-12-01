@@ -231,7 +231,7 @@ class TaskRunner:
         cause: BaseException | None = None,
     ) -> TaskResult:  # fmt: skip
         p = ctx.payload
-        exc_class = logs.exception_class(cause or e)
+        exc_class = type(cause or e.__context__ or e).__name__
         if e.retryable and not last:
             if spec.claim:
                 if spec.scope == "run":

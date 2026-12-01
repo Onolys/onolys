@@ -73,8 +73,9 @@ def test_manual_start_vs_auto_first_run_exactly_one_run(repo):  # noqa: F811
         app = make_client(repo, s, queue)
         uid = f"u{uuid.uuid4().hex[:10]}"
         h = {"Authorization": "Bearer " + emulator_token(uid)}
-        sid = new_session(repo, uid, state="awaiting_input", ready=True, **READY)
+        sid = new_session(repo, uid, state="awaiting_input", ready=True)
         rate(repo, uid, sid)
+        set_flags(repo, uid, sid, **READY)
         barrier = threading.Barrier(2)
 
         def auto(sid=sid, uid=uid, queue=queue, barrier=barrier):
@@ -208,10 +209,14 @@ def test_post_runs_on_a_failed_session_with_an_older_report_is_refused(repo):  #
 
 def test_try_again_after_a_system_failure_reuses_the_stored_rating(repo):  # noqa: F811
     uid = f"u{uuid.uuid4().hex[:10]}"
-    sid = new_session(repo, uid, state="awaiting_input", ready=True, **READY)
+    sid = new_session(repo, uid, state="awaiting_input", ready=True)
     rid = rate(repo, uid, sid)
-    data_docs.update_session(repo,
-        uid, sid, {"state": "failed", "error": {"code": "upstream_unavailable", "step": "run", "kind": "transient"}}
+    set_flags(repo, uid, sid, **READY)
+    data_docs.update_session(
+        repo, uid, sid, {
+            "state": "failed",
+            "error": {"code": "upstream_unavailable", "step": "run", "kind": "transient"},
+        },
     )
     r = _post_retry(make_client(repo, mk_settings(), RecordingQueue()), uid, sid)
     assert r.status_code == 202, r.text

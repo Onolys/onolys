@@ -211,6 +211,7 @@ async def test_api_starts_without_app_base_url_verify_503_reset_logged(blobs, ca
             assert r.json()["details"][0]["code"] == "email_unavailable"
             r = await c.post(RESET, json={"email": auth_emulator.email()})
             assert (r.status_code, r.text) == (202, "{}")
+        app.state.queue.drain()
     assert sender.messages == []
     outs = [json.loads(render(x)).get("outcome") for x in caplog.records
             if x.name == "onolys_api.events" and '"email_kind": "reset"' in render(x)]  # fmt: skip

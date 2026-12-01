@@ -14,11 +14,13 @@ from onolys_api.sessions.inputs import (
     read_transcript,
     transcript_upload_session,
 )
+from onolys_api.tasks.queue import InProcessQueue
 from onolys_api.transcription.transcript import decode_transcript
 
 
 def test_uploaded_roles_are_hidden_until_confirmed(db_factory, blobs, settings):
     repo = db_factory(blobs)
+    queue = InProcessQueue()
     now = utcnow()
     data_docs.create_session(repo,
         "owner", "session", SessionDoc(uid="owner", created_at=now, updated_at=now),
@@ -27,13 +29,13 @@ def test_uploaded_roles_are_hidden_until_confirmed(db_factory, blobs, settings):
     session = transcript_upload_session(repo, "owner", "session")
     transcript, clinician = decode_transcript(json.dumps(document(False)).encode(), "application/json")
     assert persist_transcript(
-        repo, blobs, None, settings, "owner", "session", session, transcript, clinician
+        repo, blobs, queue, settings, "owner", "session", session, transcript, clinician
     ) == "awaiting_input"
     read, selected = read_transcript(repo, "owner", "session")
     assert selected is None
     assert all(turn.role is None for turn in read.turns)
     assert confirm_speakers(
-        repo, None, settings, "owner", "session", "Therapist"
+        repo, queue, settings, "owner", "session", "Therapist"
     ) == "awaiting_input"
     read, selected = read_transcript(repo, "owner", "session")
     assert selected == "Therapist"
