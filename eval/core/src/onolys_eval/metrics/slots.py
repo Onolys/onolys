@@ -4,14 +4,8 @@ from collections.abc import Collection, Iterable, Mapping, Sequence, Set
 from dataclasses import dataclass, field
 from statistics import mean
 
-from onolys_engine import (
-    Instance,
-    RoleTurn,
-    TranscriptTurn,
-    build_volleys,
-    merge_codes,
-    segment_params,
-)
+from onolys_engine import Instance, TranscriptTurn
+from onolys_engine.support import RoleTurn, build_volleys, merge_codes, segment_params
 
 from ..constants import DEFAULT_EVALUATION
 from ..summary.projections import ParsedRun, TurnView

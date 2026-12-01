@@ -6,7 +6,8 @@ from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Request
 from onolys_api.data.blobs import BlobNotFoundError, BlobStore
-from onolys_engine import ConfigError, Engine, find_model, resolve_preset
+from onolys_engine import ConfigError, Engine
+from onolys_engine.support import find_model, resolve_preset
 from onolys_eval.constants import DEFAULT_EVALUATION, EVALUATION_IDS
 from onolys_eval.manifest import DatasetManifest, SessionManifest
 from pydantic import BaseModel, ValidationError, create_model

@@ -64,12 +64,15 @@ names declared in `public.py`. The API boundary is enforced by the import-linter
 contract in `api/pyproject.toml`, including all engine submodules.
 
 The engine-facing surface is `Engine`, `RunRequest`, `RunOptions`, `EngineResult`,
-`Transcript`, `TranscriptTurn`, `CodedSpan`, `ProtocolInfo`, `Tip`, `PresetInfo`,
-`list_presets`, `ProgressCb`, `Stage`, `StageStatus`, `LLMClient`, `make_client`,
+`Transcript`, `TranscriptTurn`, `CodedSpan`, `Tip`, `PresetInfo`,
+`list_presets`, `ProgressCb`, `Stage`, `make_client`,
 `LOG_FIELDS`, `log_event`, the engine and LLM error classes, and `is_transient`.
 
 Also public, because the api builds on them: `LLMConfig`, `FixtureClient`, `MetricsCollector`
 (`make_client`, `RunOptions` and the stub client), and `SttRun` (a `RunRequest` field).
+
+Eval alone also imports the named helper set in `onolys_engine.support` (volleys, merged codes,
+turn selection, formulas, route and model catalog loaders); its `__all__` is the one list.
 
 ## Tests and checks
 

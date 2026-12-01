@@ -7,7 +7,8 @@ from threading import Lock
 
 from onolys_api.data.blobs import BlobStore, build_blobs
 from onolys_api.transcription.providers import FixtureStt, RealStt, load_stt_config, select_stt
-from onolys_engine import PriceBook, load_models, load_registry, models_path, resolve_preset
+from onolys_engine import PriceBook
+from onolys_engine.support import load_models, load_registry, models_path, resolve_preset
 
 from onolys_eval_backend.config import EvalConfig
 from onolys_eval_backend.queue import TaskQueue

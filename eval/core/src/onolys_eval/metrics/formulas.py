@@ -1,7 +1,8 @@
 """Protocol definitions loaded once; evaluating scores performs no I/O."""
 from collections.abc import Mapping
 
-from onolys_engine import Engine, evaluate
+from onolys_engine import Engine
+from onolys_engine.support import evaluate
 
 from ..constants import DEFAULT_EVALUATION
 

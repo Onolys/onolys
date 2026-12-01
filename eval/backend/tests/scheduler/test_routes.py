@@ -3,7 +3,8 @@ from types import SimpleNamespace
 
 import pytest
 from helpers.paths import MODELS_YAML, ROUTES_YAML
-from onolys_engine import InputError, load_models, load_registry
+from onolys_engine import InputError
+from onolys_engine.support import load_models, load_registry
 
 from onolys_eval_backend.scheduler.routes import route_snapshot
 

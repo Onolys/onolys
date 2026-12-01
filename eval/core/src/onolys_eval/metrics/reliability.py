@@ -8,7 +8,7 @@ units with at least two successful repeats. No confidence intervals or composite
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from onolys_engine import label_for
+from onolys_engine.support import label_for
 
 from ..gold import COUNT_IDS, GLOBAL_IDS
 from .agreement import NOT_LABELED, SessionInput

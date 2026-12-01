@@ -3,7 +3,8 @@ import json
 from pathlib import Path
 
 import pytest
-from onolys_engine import Engine, evaluate
+from onolys_engine import Engine
+from onolys_engine.support import evaluate
 from pydantic import ValidationError
 
 from onolys_eval.gold import COUNT_IDS, GLOBAL_IDS, compute_summaries

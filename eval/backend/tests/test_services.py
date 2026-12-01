@@ -3,7 +3,7 @@
 import pytest
 from helpers.app import AUTH, client
 from helpers.uploads import Stt, local_queue
-from onolys_engine import load_registry
+from onolys_engine.support import load_registry
 
 from onolys_eval_backend.config import EvalConfig
 
