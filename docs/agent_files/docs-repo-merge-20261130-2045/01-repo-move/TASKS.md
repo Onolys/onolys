@@ -15,7 +15,7 @@ Source of truth: docs/agent_files/docs-repo-merge-20261130-2045/01-repo-move/PRD
 | 5 | Web, script and firebase path fixes | 1 | done |
 | 6 | Dockerfiles and dockerignore re-rooted | 2, 4 | done |
 | 7 | Instruction files and docs links | 1 | done |
-| 8 | Local cleanup, reinstall, final verification | 3, 4, 5, 6, 7 | todo |
+| 8 | Local cleanup, reinstall, final verification | 3, 4, 5, 6, 7 | deferred (owner follow-up) |
 
 ## Task 1 — Move commit
 What it is / what it means: The single mechanical commit (PRD R1, R2, Decisions 1, 3, 4, 5, 10). Nothing is edited, so git rename detection and `git log --follow` stay clean.
@@ -53,6 +53,6 @@ What changes at a high level: Root `AGENTS.md` gets prefixed layout paths and an
 Done when: A link check over `docs/` finds no broken relative links. The R5 verification grep returns only in-folder refs outside `.github/workflows` and `docs/agent_files` (AC 7). `docs/rules/*` references are unchanged.
 
 ## Task 8 — Local cleanup, reinstall, final verification
-What it is / what it means: Agent-owned cleanup after merge (R8, owner decision 2026-12-01) plus the end-to-end acceptance pass. The cleanup acts on the primary checkout, so run it only once the changes are merged there.
-What changes at a high level: Delete untracked debris in `/root/projects/onolys/onolys` (`eval/.venv`, `engines/`, `frontend/`, old `eval/*`). Run `uv sync` at root, then `npm ci` in `onolys/web` and `eval/web`. Then walk the acceptance criteria.
-Done when: Fresh `uv sync` and both `npm ci` runs succeed. Per-package tests for the four members, both web suites and the path grep are green (AC 1-7). Any gap is listed as a follow-up for 02, 04 or 07.
+The owner will handle primary checkout cleanup and the end-to-end acceptance pass after the checkout is updated to merged main. This is a follow-up and does not gate implementation.
+Review untracked files in `/root/projects/onolys/onolys` and remove confirmed move debris. Run `uv sync` at root, then `npm ci` in `onolys/web` and `eval/web`. Walk the acceptance criteria using the [repo verification rules](../../../rules/infra-rules.md).
+Done when: Fresh `uv sync` and both `npm ci` runs succeed. CI verifies the four packages and both web suites, and the path grep is clean (AC 1-7). Any gap is listed as a follow-up for 02, 04 or 07.

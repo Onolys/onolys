@@ -13,7 +13,7 @@ Brief and full decision log: [brainstorm.md](brainstorm.md).
 | 01 | repo-move | PR 1 | 1 | none | One move commit: product under `onolys/`, eval copied fresh to `eval/`, one uv workspace + lock, root-context Dockerfiles, path fixes | [PRD](01-repo-move/PRD.md) |
 | 05 | rules | PR 1 | 1 | none (independent; task order after 02/04 for names) | Rule 2 rewrite, new rules 18 (no dup) and 19 (config), `docs-rules.md`, core rule 1, wording fixes | [PRD](05-rules/PRD.md) |
 | 02 | drop-common | PR 1 | 2 | 01 | `@onolys/common` source into `onolys/web/src/design-system/` (`@ds` alias); eval web aliases it; eval-only controls to `eval/web/src/ui/` | [PRD](02-drop-common/PRD.md) |
-| 03 | config-endpoint | PR 1 | 2 | 01 | One config copy in `onolys/infra/` (models, routes, stt, prices; eval keeps report YAMLs only), eval `endpoint` field (`miti`), selector, backfill | [PRD](03-config-endpoint/PRD.md) |
+| 03 | config-endpoint | PR 1 | 2 | 01 | One config copy in `onolys/infra/` (models, routes, stt, prices; eval keeps report YAMLs only). D08 superseded the original endpoint field and selector. | [PRD](03-config-endpoint/PRD.md) |
 | 04 | ci-deploy | PR 1 | 3 | 01, 02, 03 | Path-split workflows, deploy gate, import guard, jscpd report, link check, secrets/WIF | [PRD](04-ci-deploy/PRD.md) |
 | 06 | audit | PR 2+ | 4 | PR 1 merged (04), 05 | Delete old `agent_files`, whole-repo audit, ranked report, fix PRs by area, jscpd flip to blocking | [PRD](06-audit/PRD.md) |
 | 07 | docs-rebuild | later | 5 | 06 fixes | Rebuild single `docs/` tree SP04-style per `docs-rules.md` | [PRD](07-docs-rebuild/PRD.md) |
@@ -34,7 +34,7 @@ flowchart LR
 - One public repo `Onolys/onolys`: `onolys/`, `eval/`, shared `docs/`. Eval copied fresh, no history, no its `agent_files`. Archive `onolys-eval`/`onolys-common` only after first green merged eval deploy.
 - `onolys-common` removed; no npm workspaces; eval web uses Vite alias + tsconfig paths. Eval Python uses local workspace deps (no rev pin).
 - CI/deploy split by path; `onolys/{api,engine,web}` also trigger eval deploy; import guard keeps prod free of eval.
-- Config single source; eval `endpoint` field (`miti` only), existing runs backfilled.
+- Config single source. The original eval `endpoint` field and backfill plan were superseded by [D08](https://github.com/Onolys/onolys/pull/130) and the [recorded live data work](03-config-endpoint/TASKS.md#task-5--live-data-steps).
 - Rules: no size number, no-duplicates Block (jscpd report-only, then blocking after audit), new docs-rules, one rules folder.
 - Order: PR 1 -> audit -> fixes -> docs. Audit by Opus high agents (max 2), no live runs, deletes old agent_files first, removes all dead/legacy/back-compat code, full security pass.
 - Nothing starts until all current work (incl. onolys #98) is merged; no other PRs open during PR 1.
@@ -87,11 +87,13 @@ flowchart LR
 Note: 04 has no OPEN-2 (numbering gap in PRD). Deferred items are in the PRDs.
 
 ## 6. Owner manual steps
-- After first green merged `eval-deploy`: archive `Onolys/onolys-eval` and `onolys-common`; delete old repo vars.
+Owner follow-ups are deferred and do not gate implementation or its PRs. The operational order and prior evidence are in the [cutover runbook](04-ci-deploy/cutover-runbook.md).
+
+- After the first green `eval-deploy` from merged `main`: archive `Onolys/onolys-eval` and `onolys-common` and delete old repo variables.
 - Later: enable required checks / `main` ruleset (suggested `prod-required`, `eval-required`, `repo-required`).
 - Dataset licences: [RESOLVED: closed, legal ok (owner 2026-12-01)].
 - 02: landing repo copies needed common pieces itself.
-- 06: approve eval objective (G1), report + owner decisions (G2); run live checks; rotate any exposed secret; check GitHub-side settings (branch protection, secret scanning, Actions).
-- 07: review eval concept pages, MITI wording, clinical examples; confirm `mission.md` needs only stale-fact edits.
+- 06: G1 and G2 were resolved using the approved defaults in [audit PR #105](https://github.com/Onolys/onolys/pull/105). The owner will run live checks, rotate any exposed secret, and review GitHub-side settings (branch protection, secret scanning and Actions).
+- 07: review eval concept pages, MITI wording and clinical examples, and confirm any stale-fact edits to `mission.md`. See the [docs rebuild PRD](07-docs-rebuild/PRD.md#manual-steps).
 
-Agent-run (owner decision 2026-12-01; 01 local debris cleanup + `uv sync` + `npm ci` in primary checkout; gcloud at `/root/google-cloud-sdk/bin/gcloud`, `gh`): WIF Terraform change + apply, GitHub environment `eval`, `EVAL_*` vars/secrets, 03 backfill + Firestore index + manifest re-upload, catalog root-cause fixes. Owner only does what `gh`/`gcloud` cannot.
+The owner will also handle [primary checkout cleanup and final verification](01-repo-move/TASKS.md#task-8--local-cleanup-reinstall-final-verification), [config verification](03-config-endpoint/TASKS.md#task-6--final-verification) and the remaining [deployment and acceptance checks](04-ci-deploy/cutover-runbook.md#deferred-owner-follow-ups). Prior work on WIF, the GitHub eval environment and variables, and live data is recorded in the [cutover evidence](04-ci-deploy/cutover-evidence.md).

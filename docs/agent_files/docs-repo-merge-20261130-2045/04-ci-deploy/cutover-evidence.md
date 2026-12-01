@@ -1,5 +1,7 @@
 # Cutover evidence (2026-12-01)
 
+This records prior operations and read-only observations. Sections E and F record earlier stopped plans. Sections H and I record the subsequent eval WIF and targeted staging resolver applies. See the [runbook](cutover-runbook.md#deferred-owner-follow-ups) for the remaining owner checks.
+
 ## A. Old eval run data (project onolys-eval)
 - Firestore (default): 0 collections / 0 docs found (`eval_runs`, `eval_cells`, `eval_sessions`, `eval_slots`, `eval_uploads` all empty). Nothing to delete or backfill.
 - GCS `onolys-eval-audio`: deleted `eval/` (26 objects, old per-run artifacts) and `gold/` (12 pinned gold objects). Bucket now empty.
