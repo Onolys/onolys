@@ -65,13 +65,13 @@ const last = () => FakeXhr.all[FakeXhr.all.length - 1]!;
 
 const noDelay = async () => undefined;
 
-function make(opts: { fresh?: number; delay?: (ms: number) => Promise<void>; file?: Blob } = {}) {
+function make(opts: { first?: UploadTarget; fresh?: number; delay?: (ms: number) => Promise<void>; file?: Blob } = {}) {
   let n = opts.fresh ?? 1;
   const requestTarget = vi.fn(async () => target(++n));
   const complete = vi.fn(async () => undefined);
   const job = new UploadJob({
     file: opts.file ?? file,
-    first: target(1),
+    first: opts.first ?? target(1),
     delay: opts.delay ?? noDelay,
     requestTarget,
     complete,
@@ -126,7 +126,7 @@ describe("UploadJob", () => {
     const { job, requestTarget, complete } = make();
     void job.start();
     await tick();
-    last().finish(403);
+    last().finish(503);
     await tick();
     expect(FakeXhr.all).toHaveLength(2);
     expect(last().url).toBe("https://up.example/u2");
@@ -139,8 +139,67 @@ describe("UploadJob", () => {
     await tick();
     expect(FakeXhr.all).toHaveLength(3);
     expect(requestTarget).toHaveBeenCalledTimes(2);
-    expect(job.getState().phase).toBe("failed");
+    expect(job.getState()).toMatchObject({ phase: "failed", error: { code: "upload_unavailable" } });
     expect(complete).not.toHaveBeenCalled();
+  });
+
+  it.each(["X-Goog-Date=20181026T181309Z&X-Goog-Expires=900", "m=PUT&exp=1"])("replaces an expired signed target (%s)", async (query) => {
+    const first = { ...target(1), upload_url: `https://up.example/u1?${query}` };
+    const { job, requestTarget } = make({ first });
+    const running = job.start();
+    last().finish(403);
+    await tick();
+    expect(requestTarget).toHaveBeenCalledOnce();
+    expect(last().url).toBe(target(2).upload_url);
+    last().finish(200);
+    await running;
+    expect(job.getState().phase).toBe("done");
+  });
+
+  it.each([400, 403, 404, 413, 415])("does not retry storage rejection %i", async (status) => {
+    const { job, requestTarget } = make();
+    const running = job.start();
+    last().finish(status);
+    await running;
+    expect(requestTarget).not.toHaveBeenCalled();
+    expect(job.getState()).toMatchObject({ phase: "failed", error: { code: "upload_rejected" } });
+  });
+
+  it("keeps a safe typed error from target renewal and does not retry permanent rejections", async () => {
+    const { job, requestTarget } = make();
+    requestTarget.mockRejectedValueOnce(new ApiError(422, "unsupported_audio", [{ code: "unsupported_audio", message: "private data" }]));
+    const running = job.start();
+    last().fail();
+    await running;
+    expect(requestTarget).toHaveBeenCalledOnce();
+    expect(job.getState()).toMatchObject({ phase: "failed", error: { code: "unsupported_audio", message: messageForCode("unsupported_audio") } });
+  });
+
+  it("treats an aborted transfer as cancelled without replacing the target", async () => {
+    const { job, requestTarget, complete } = make();
+    const running = job.start();
+    last().abort();
+    await running;
+    expect(requestTarget).not.toHaveBeenCalled();
+    expect(complete).not.toHaveBeenCalled();
+    expect(job.getState().phase).toBe("cancelled");
+  });
+
+  it("keeps the file for a restarted upload when a cancelled PUT had just resolved", async () => {
+    const { job, complete } = make();
+    const cancelled = job.start();
+    last().finish(200);
+    job.cancel();
+    const restarted = job.retry();
+    await cancelled;
+    await tick();
+
+    expect(job.holdsFile).toBe(true);
+    expect(complete).not.toHaveBeenCalled();
+    expect(last().body).toBe(file);
+    last().finish(200);
+    await restarted;
+    expect(complete).toHaveBeenCalledOnce();
   });
 
   it("succeeds when the second try works", async () => {

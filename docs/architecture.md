@@ -42,6 +42,8 @@ A session goes: create, upload audio, validate, transcribe, confirm speakers, ru
 
 Reissuing a recording upload replaces the active reservation in a Firestore transaction. Cleanup removes only the staged object for the upload ID that transaction replaced. Validation and session deletion sweep the staging prefix. A bucket lifecycle rule expires leftover uploads.
 
+The web uploader requests a fresh URL after a temporary transfer or target request failure, up to two automatic retries. It also replaces an expired signed target. A permanent rejection shows an error, and cancellation stops the upload. If live session status cannot be read, the web app polls the session API while it reconnects the Firestore listener.
+
 Each evaluation delivery claims a numbered attempt. Its Firestore transactions check the owned session and the current running attempt before writing progress or changing the run. A delivery that loses its claim acknowledges the task without changing the newer attempt's records or charge.
 
 A successful publication commits the report, completed run, status mirror, and slot release together. The worker stages artifacts under a unique directory within the run's storage prefix and records the accepted directory on the run. A rejected publication removes its own staged files. Terminal failures commit the run and session errors together with the slot release and any refund.

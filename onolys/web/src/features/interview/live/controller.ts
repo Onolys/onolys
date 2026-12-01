@@ -55,6 +55,38 @@ export interface LiveController {
 
 const OPEN = 1;
 
+interface RelayMessage {
+  type: string;
+  elapsed_s?: number;
+  max_s?: number;
+  warn_s?: number;
+  on?: boolean;
+  code?: string;
+}
+
+function readRelayMessage(data: string): RelayMessage | null {
+  let msg: RelayMessage;
+  try {
+    msg = JSON.parse(data) as RelayMessage;
+  } catch {
+    return null;
+  }
+  switch (msg?.type) {
+    case "ready":
+      return [msg.elapsed_s, msg.max_s, msg.warn_s].every((n) => n === undefined || (Number.isFinite(n) && n >= 0)) ? msg : null;
+    case "ai_speaking":
+      return typeof msg.on === "boolean" ? msg : null;
+    case "error":
+      return msg.code === undefined || typeof msg.code === "string" ? msg : null;
+    case "interrupted":
+    case "warn":
+    case "time_up":
+      return msg;
+    default:
+      return null;
+  }
+}
+
 export function createLiveController(opts: ControllerOptions): LiveController {
   const windowMs = opts.reconnectWindowMs ?? INTERVIEW_RECONNECT_WINDOW_MS;
   const retryMs = opts.retryDelayMs ?? INTERVIEW_RETRY_DELAY_MS;
@@ -152,10 +184,9 @@ export function createLiveController(opts: ControllerOptions): LiveController {
         opts.engine.playPcm24k(ev.data as ArrayBuffer);
         return;
       }
-      let msg: { type?: string; resumed?: boolean; elapsed_s?: number; max_s?: number; warn_s?: number; code?: string };
-      try {
-        msg = JSON.parse(ev.data);
-      } catch {
+      const msg = readRelayMessage(ev.data);
+      if (!msg) {
+        console.warn("Ignored an invalid interview relay message.");
         return;
       }
       switch (msg.type) {
@@ -169,7 +200,7 @@ export function createLiveController(opts: ControllerOptions): LiveController {
           break;
         case "ai_speaking":
           noteContent();
-          set({ aiSpeaking: Boolean((msg as { on?: boolean }).on) });
+          set({ aiSpeaking: msg.on === true });
           break;
         case "interrupted":
           opts.engine.flush();

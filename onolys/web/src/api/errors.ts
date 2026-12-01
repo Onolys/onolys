@@ -20,6 +20,11 @@ const MESSAGES = {
   audio_too_large:
     "This file is over 300 MB. Export it as m4a or mp3 and upload that instead.",
   audio_unreadable: "We couldn't read this audio file. Try exporting it again as m4a or mp3.",
+  upload_network: "The connection dropped during the upload. Check your connection and try again.",
+  upload_timeout: "The upload timed out. Try uploading again.",
+  upload_target_expired: "The upload link expired. Retry the upload to get a new link.",
+  upload_unavailable: "The upload service is busy right now. Try again in a minute.",
+  upload_rejected: "The upload service rejected this recording. Try uploading again.",
   no_speech: "We couldn't hear enough speech in this recording",
   speakers_not_separated: "We couldn't tell the two speakers apart in this recording",
   transcription_failed: "Transcription didn't finish",

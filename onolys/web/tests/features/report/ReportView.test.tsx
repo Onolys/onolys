@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { drinkingSampleNotCoded, drinkingSampleReport, drinkingSampleTurns } from "@/features/report/sample";
 import { formatDate } from "@ds";
@@ -53,6 +54,19 @@ describe("ReportView", () => {
     expect(screen.getByText("MITI 4.2.1")).toBeTruthy();
     expect(screen.getByText("Full conversation (54 utterances)")).toBeTruthy();
     expect(screen.getByText(formatDate("2026-11-20T09:30:00.000Z"))).toBeTruthy();
+  });
+
+  it("shows how to copy a report ID manually when the clipboard rejects", async () => {
+    const user = userEvent.setup();
+    const clipboard = vi.spyOn(navigator.clipboard, "writeText").mockRejectedValue(new Error("private browser detail"));
+    try {
+      view({ reportId: "report-id" });
+      await user.click(screen.getByText("Report details"));
+      await user.click(screen.getByRole("button", { name: "Copy ID" }));
+      expect(await screen.findByText("Could not copy. Select the text to copy it manually.")).toBeVisible();
+    } finally {
+      clipboard.mockRestore();
+    }
   });
 
   it("shows the four globals with value and reason", () => {
@@ -258,6 +272,19 @@ describe("ReportView", () => {
     ]);
     expect(screen.queryByText(/Method\s*&\s*limits/)).toBeNull();
     expect(screen.queryByText(/citation|not official|not an official/i)).toBeNull();
+  });
+
+  it("discloses unplaced coded instances in Notes while preserving the behaviour count", () => {
+    const report = structuredClone(drinkingSampleReport);
+    const question = report.behaviours!.find((b) => b.item_id === "question")!;
+    question.instances![0].turn_id = "missing";
+    question.instances![1].end = 1_000_000;
+    view({ report });
+
+    const notes = within(document.getElementById("notes")!);
+    expect(notes.getByText("2 coded instances could not be placed in the transcript.")).toBeInTheDocument();
+    const counts = within(screen.getByRole("table", { name: "Behaviour counts" }));
+    expect(counts.getByRole("row", { name: /Question 7$/ })).toBeInTheDocument();
   });
 
   it("dedupes warnings and shows unknown codes as one generic line", () => {

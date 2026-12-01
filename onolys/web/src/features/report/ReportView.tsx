@@ -42,11 +42,11 @@ export function ReportView({
   notCoded,
 }: ReportViewProps) {
   const list = turns.status === "ready" ? turns.turns : null;
-  const rows = useMemo(
+  const { rows, unplaced } = useMemo(
     () =>
       turns.status === "ready"
         ? buildCodedRows(turns.turns, r, { notCoded })
-        : [],
+        : { rows: [], unplaced: 0 },
     [turns, r, notCoded],
   );
   const practitioner = useMemo(
@@ -97,7 +97,7 @@ export function ReportView({
           rows={rows}
           practitioner={practitioner}
         />
-        <Notes r={r} />
+        <Notes r={r} unplaced={unplaced} />
         {footerSlot}
       </div>
     </CodedTranscriptProvider>

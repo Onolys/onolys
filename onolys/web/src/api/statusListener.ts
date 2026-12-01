@@ -1,6 +1,7 @@
 /** Status-subscription seam backed by Firestore in the app. */
 import type { FailureKind } from "./errors";
 import type { SessionState } from "./types";
+import { SESSION_STATUS_STATES } from "../constants";
 
 export interface SessionStatusDoc {
   uid: string;
@@ -34,8 +35,11 @@ export interface SessionStatusDoc {
 }
 
 const isoOrNull = (v: unknown): string | null => {
-  if (typeof v === "string") return v;
-  if (v && typeof (v as { toDate?: unknown }).toDate === "function") return (v as { toDate(): Date }).toDate().toISOString();
+  if (typeof v === "string") return Number.isFinite(Date.parse(v)) ? v : null;
+  if (v && typeof (v as { toDate?: unknown }).toDate === "function") {
+    const date = (v as { toDate(): Date }).toDate();
+    return Number.isFinite(date.getTime()) ? date.toISOString() : null;
+  }
   return null;
 };
 const numOrNull = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
@@ -46,17 +50,24 @@ const numOrNull = (v: unknown): number | null => (typeof v === "number" && Numbe
  * add a field to `SessionStatusDoc` here and both paths carry it.
  */
 export function normalizeStatusDoc(d: Record<string, unknown>): SessionStatusDoc {
+  const { state } = d;
+  const progress = numOrNull(d.progress);
+  const updatedAt = isoOrNull(d.updated_at);
+  if (typeof state !== "string" || !Object.hasOwn(SESSION_STATUS_STATES, state)
+      || progress === null || progress < 0 || progress > 100 || updatedAt === null) {
+    throw new Error("Invalid session status document.");
+  }
   return {
     uid: String(d.uid ?? ""),
-    state: d.state as SessionStatusDoc["state"],
+    state: state as SessionStatusDoc["state"],
     step: typeof d.step === "string" ? d.step : null,
-    progress: Number(d.progress ?? 0),
+    progress,
     error_code: typeof d.error_code === "string" ? d.error_code : null,
     error_kind: typeof d.error_kind === "string" ? (d.error_kind as FailureKind) : null,
     retries_left: numOrNull(d.retries_left),
     counted: typeof d.counted === "boolean" ? d.counted : null,
     latest_report_version: numOrNull(d.latest_report_version),
-    updated_at: isoOrNull(d.updated_at) ?? new Date(0).toISOString(),
+    updated_at: updatedAt,
     started_at: isoOrNull(d.started_at),
     stage_started_at: isoOrNull(d.stage_started_at),
     waited_ms: numOrNull(d.waited_ms) ?? 0,

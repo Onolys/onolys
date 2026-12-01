@@ -395,6 +395,14 @@ describe("session page: change goal recovery", () => {
     expect(mutations).toEqual([]);
   });
 
+  it("reports a draft read failure and keeps the change goal field available", async () => {
+    const sid = session();
+    server.use(http.get(endpoint("/rating"), () => new HttpResponse(null, { status: 503 })));
+    await open(sid);
+    expect(await screen.findByRole("alert")).toHaveTextContent("We couldn't load the saved change goal.");
+    expect(screen.getByLabelText("Change goal")).toBeEnabled();
+  });
+
   it("does not show the fallback once submitted", async () => {
     const sid = session({ doc: awaiting({ rating_submitted: true }), rating: finalRating("g"), speakers: speakerView });
     await open(sid);
