@@ -10,13 +10,12 @@ from helpers.litellm_capture import client as mock_client
 from helpers.litellm_capture import mock_reply, route
 
 from onolys_engine import Engine, FixtureClient, RunOptions, RunRequest, Transcript
-from onolys_engine.constants import EVALUATIONS_DIR
 from onolys_engine.errors import AllRunsFailed
 from onolys_engine.llm import LLMBadOutput, MetricsCollector
 from onolys_engine.validate import validate_output
 
 GOLDENS = Path(__file__).resolve().parents[2] / "golden/oneshot_single"
-FIXTURES = EVALUATIONS_DIR / "miti/fixtures"
+FIXTURES = Path(__file__).resolve().parents[2] / "fixtures/miti"
 
 
 def empty_reply(request):

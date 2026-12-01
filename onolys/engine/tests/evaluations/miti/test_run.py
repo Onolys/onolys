@@ -7,6 +7,7 @@ import asyncio
 import copy
 import json
 import logging
+from pathlib import Path
 
 import jsonschema
 import pytest
@@ -27,7 +28,8 @@ from onolys_engine.scoring.result import MitiResult
 
 pytestmark = pytest.mark.unit
 
-FIX = EVALUATIONS_DIR / "miti" / "fixtures"
+FIX = Path(__file__).resolve().parents[2] / "fixtures" / "miti"
+PACKAGED = EVALUATIONS_DIR / "miti" / "fixtures" / "evaluation"
 GOLD = FIX / "golden" / "good_practice"
 SMAP = {"subject": "A", "other": "B"}
 GOAL = "walk more during the working week"

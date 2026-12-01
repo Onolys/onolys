@@ -1,9 +1,10 @@
 """Golden parity: the engine on good_practice, with code and globals replayed from the recorded
-replies (`fixtures/golden/good_practice`, stored under the key of the request they answer) and
+replies (`tests/fixtures/miti/golden/good_practice`, stored under the key of the request they answer) and
 tips answered with the golden report's own tips, equals `report_no_rating.json` after masking
 the provenance."""
 
 import json
+from pathlib import Path
 
 import pytest
 from helpers.equivalence import masked
@@ -15,9 +16,10 @@ from onolys_engine.validate import validate_output
 
 pytestmark = pytest.mark.unit
 
-FIX = EVALUATIONS_DIR / "miti" / "fixtures"
+FIX = Path(__file__).resolve().parent / "fixtures" / "miti"
+PACKAGED = EVALUATIONS_DIR / "miti" / "fixtures" / "evaluation"
 GOLD = FIX / "golden" / "good_practice"
-GOLDEN_REPORT = json.loads((FIX / "evaluation" / "report_no_rating.json").read_text("utf-8"))
+GOLDEN_REPORT = json.loads((PACKAGED / "report_no_rating.json").read_text("utf-8"))
 SMAP = {"subject": "A", "other": "B"}
 GOAL = "walk more during the working week"
 

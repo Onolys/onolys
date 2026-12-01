@@ -3,7 +3,7 @@
 Run from the repo root:  uv run --package onolys-engine python engine/tools/regen_goldens.py
 
 The engine runs the good_practice fixture against a client that records the requests it
-receives; the reply files in `fixtures/golden/good_practice/` are then stored under the key of the
+receives; the reply files in `tests/fixtures/miti/golden/good_practice/` are then stored under the key of the
 request each answers (`FixtureClient.key_for`), reusing the response bytes. No model is called.
 `--responses` supplies `{unit: response}` (a code batch's unit like `v1-v25`, or `globals`) after
 hand edits when volleys merge or batches change. Every reply is validated against its schema
@@ -26,9 +26,9 @@ from onolys_engine import Engine, RunOptions, RunRequest, Transcript  # noqa: E4
 from onolys_engine.constants import EVALUATIONS_DIR  # noqa: E402
 from onolys_engine.llm import FixtureClient, LLMRequest  # noqa: E402
 
-FIX = EVALUATIONS_DIR / "miti" / "fixtures"
+FIX = Path(__file__).resolve().parents[1] / "tests" / "fixtures" / "miti"
 GOLD = FIX / "golden" / "good_practice"
-REPORT = FIX / "evaluation" / "report_no_rating.json"
+REPORT = EVALUATIONS_DIR / "miti" / "fixtures" / "evaluation" / "report_no_rating.json"
 SPEAKER_MAP = {"subject": "A", "other": "B"}
 REQUEST_ID = "req-golden"
 CODE_VERSION = "fixture-build"

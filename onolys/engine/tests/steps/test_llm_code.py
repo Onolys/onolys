@@ -507,14 +507,15 @@ async def test_rationale_at_the_limit_is_untouched(tmp_path):
 
 
 def test_batch_edge_reads_the_expected_six_turns_before_the_second_batch():
+    from pathlib import Path
+
     import yaml
 
-    from onolys_engine.constants import EVALUATIONS_DIR
     from onolys_engine.steps.llm_code import render_batch
     from onolys_engine.steps.prepare import mark_roles
     from onolys_engine.transcript_v1 import Transcript
 
-    folder = EVALUATIONS_DIR / "miti" / "fixtures"
+    folder = Path(__file__).resolve().parents[1] / "fixtures" / "miti"
     spec = yaml.safe_load((folder / "expected.yaml").read_text())["fixtures"]["batch_edge"]
     transcript = Transcript.model_validate(json.loads((folder / spec["transcript"]).read_text()))
     turns, _ = mark_roles(transcript, {"subject": "A", "other": "B"})

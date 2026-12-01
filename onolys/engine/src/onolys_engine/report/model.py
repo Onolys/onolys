@@ -1,12 +1,11 @@
 """Typed report. `evaluations/shared/schemas/report.schema.json` is generated from these models
-(`python -m onolys_engine.report.model --write`).
+(`tools/write_schemas.py --write`).
 
 Item ids, summary ids and section ids are free strings defined by the protocol.
 Quotes are copied into the report with `{turn_id, start, end}` (code-point offsets into the turn's
 text), so a report is self-contained."""
 
 import json
-import sys
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
@@ -160,11 +159,3 @@ def schema_text() -> str:
 
 def schema_path() -> Path:
     return SHARED_DIR / "schemas" / "report.schema.json"
-
-
-if __name__ == "__main__":
-    if "--write" in sys.argv:
-        schema_path().write_text(schema_text())
-    else:
-        sys.stdout.write(schema_text())
-

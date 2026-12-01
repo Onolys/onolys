@@ -1,5 +1,8 @@
 # Engine changelog
 
+## engine-v18 — 2026-12-01
+- [Engine] The wheel ships only the runtime fixtures (`fixtures/evaluation/{transcript,miti_result,report_no_rating}.json`). Test data (goldens, synthetic sessions, expected and threshold files) moves to `onolys/engine/tests/fixtures/miti/`, and the schema writer is `onolys/engine/tools/write_schemas.py` instead of `__main__` blocks in `report/model.py` and `scoring/result.py`. Reports are unchanged.
+
 ## engine-v17 — 2026-12-01
 - [Engine] `RunRequest.change_goal` is limited to `MAX_CHANGE_GOAL_CHARS` (4000); longer text is rejected, never truncated. The product API (rating card, session and run records) and eval's session records use the same cap.
 - [Engine] Rule kinds register by name (`@rule_kind`) and steps declare their needs in `@step` metadata (`needs`, `segment`, `coder`, `check_with`); the loader and `Engine.load` no longer name steps. `llm.oneshot` takes its few-shot files in `with: fewshot`. The reflection judge's label choices come from the protocol's reflection group. Report output is unchanged.

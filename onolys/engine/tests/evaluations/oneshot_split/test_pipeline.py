@@ -16,7 +16,7 @@ from onolys_engine.llm import LLMBadOutput, MetricsCollector
 from onolys_engine.validate import validate_output
 
 GOLDENS = Path(__file__).resolve().parents[2] / "golden/oneshot_split"
-FIXTURES = EVALUATIONS_DIR / "miti/fixtures"
+FIXTURES = Path(__file__).resolve().parents[2] / "fixtures/miti"
 
 
 def transcript(n=30):
@@ -39,7 +39,7 @@ def reply(req):
                                 "poor_practice_cited": []}
                             for i in ("cct", "sst", "partnership", "empathy")}}
     if req.response_model.__name__ == "TipsResponse":
-        report = json.loads((FIXTURES / "evaluation/report_no_rating.json").read_text())
+        report = json.loads((EVALUATIONS_DIR / "miti/fixtures/evaluation/report_no_rating.json").read_text())
         return {"tips": [{**t, "quote": {"turn_id": t["quote"]["turn_id"],
                                          "text": t["quote"]["text"]}} for t in report["tips"]]}
     turns = json.loads(req.messages[-1].content)["turns"]

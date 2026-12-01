@@ -101,7 +101,7 @@ def test_report_without_classifier_validates(validator, report_doc):
 
 
 def test_committed_schema_in_sync_with_models():
-    """Regenerate with `python -m onolys_engine.report.model --write`."""
+    """Regenerate with `tools/write_schemas.py --write`."""
     assert SCHEMA_PATH.read_text() == schema_text()
     assert json.loads(SCHEMA_PATH.read_text()) == report_schema()
 

@@ -2,13 +2,13 @@
 
 import itertools
 import json
+from pathlib import Path
 
 import pytest
 import yaml
 from helpers.builders import role_turns
 from helpers.demo import make_state
 
-from onolys_engine.constants import EVALUATIONS_DIR
 from onolys_engine.state import RoleTurn
 from onolys_engine.steps.prepare import mark_roles
 from onolys_engine.steps.segment import SegmentParams, build_volleys, parts, volleys
@@ -71,7 +71,7 @@ def test_question_before_multiple_client_turns_breaks():
 
 
 def test_hand_fixture_volley_groups():
-    fix = EVALUATIONS_DIR / "miti" / "fixtures"
+    fix = Path(__file__).resolve().parents[1] / "fixtures" / "miti"
     checked = 0
     for spec in yaml.safe_load((fix / "expected.yaml").read_text())["fixtures"].values():
         if "volleys" not in spec:

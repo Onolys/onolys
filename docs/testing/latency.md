@@ -6,7 +6,7 @@ What is measured and where it is recorded. Staging numbers (upload to transcript
 
 ## Engine limit
 
-`onolys/engine/tools/live_check.py` fails when the 95th percentile wall time of one run is over 90 s, or tokens per run are over 120,000 (`fixtures/thresholds.yaml`). It needs a key; run it with the live checks in [local-setup.md](local-setup.md#owner-live-checks).
+`onolys/engine/tools/live_check.py` fails when the 95th percentile wall time of one run is over 90 s, or tokens per run are over 120,000 (`tests/fixtures/miti/thresholds.yaml`). It needs a key; run it with the live checks in [local-setup.md](local-setup.md#owner-live-checks).
 
 ## Routes
 
