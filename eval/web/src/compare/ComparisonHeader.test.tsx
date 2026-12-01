@@ -69,7 +69,7 @@ it('has no Show all toggle when all coverage fits', () => {
 });
 it('Excluded card lists the failed combo with its error code', () => {
  const [first] = base.combos;
- const failed = { ...base, combos: [{ ...first, status: 'failed', failed_units: 4 }, ...base.combos.slice(1)], excluded: [0, 1].flatMap(repeat => ['s1', 's2'].map(session_id => ({ session_id, combo_key: first.combo_key, repeat, reason: 'failed:invalid_parameters' }))) } as ReportMeta;
+ const failed = { ...base, combos: [{ ...first, status: 'failed', failed_units: 4 }, ...base.combos.slice(1)], excluded: [0, 1].flatMap(repeat => ['s1', 's2'].map(session_id => ({ session_id, combo_key: first.combo_key, repeat, reason: 'failed', failed_code: 'invalid_parameters' }))) } as ReportMeta;
  show(failed);
  const card = screen.getByText('Excluded').closest('.ui-stat') as HTMLElement;
  expect(within(card).getByText('1')).toBeTruthy();

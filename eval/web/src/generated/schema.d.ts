@@ -913,6 +913,8 @@ export type components = {
         Exclusion: {
             /** Combo Key */
             combo_key: string | null;
+            /** Failed Code */
+            failed_code?: string;
             /** Metric */
             metric?: string;
             /** Reason */

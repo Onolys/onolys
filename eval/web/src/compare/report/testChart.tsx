@@ -15,7 +15,7 @@ export const failAll = (report: Report, combo: string, code = 'invalid_parameter
   report.meta.combos = report.meta.combos.map(entry => entry.combo_key === combo
     ? { ...entry, status: 'failed', failed_units: failedUnits }
     : entry);
-  report.meta.excluded = Array.from({ length: failedUnits }, (_, i) => ({ session_id: `s${i}`, combo_key: combo, reason: `failed:${code}` }));
+  report.meta.excluded = Array.from({ length: failedUnits }, (_, i) => ({ session_id: `s${i}`, combo_key: combo, reason: 'failed', failed_code: code }));
 };
 
 /** Render one section of a shipped-shape report through ReportView (so the card, legend and table twin are included). */

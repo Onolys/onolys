@@ -59,7 +59,10 @@ function LineLanes({data,meta,state,navigate,legend,api,codes}:LineLanesProps) {
   const unavailable=(key:string,turnId:string)=>{
    const item=lane(key);
    if(item?.missing)return item.missing;
-   if(!item||item.n===0||item.repeats===0)return d.excluded.find(row=>row.session_id===d.session_id&&row.combo_key===key)?.reason??'no completed runs';
+   if(!item||item.n===0||item.repeats===0){
+    const row=d.excluded.find(row=>row.session_id===d.session_id&&row.combo_key===key);
+    return row?(row.failed_code?`failed: ${row.failed_code}`:row.reason):'no completed runs';
+   }
    return item.turns[turnId]?.length?null:'no line-level output for this turn';
   };
   const laneDisagrees=(key:string,turnId:string)=>human[turnId]!==undefined&&!unavailable(key,turnId)&&Boolean(lane(key)?.turns[turnId]?.some(row=>!same(row,human[turnId])));
