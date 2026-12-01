@@ -11,3 +11,4 @@ export { ForgotPassword, RESET_CONFIRMATION } from "./pages/ForgotPassword";
 export { Login, type LoginState } from "./pages/Login";
 export { Signup } from "./pages/Signup";
 export { RESEND_COOLDOWN_SECONDS, VerifyEmail, resetResendCooldowns } from "./pages/VerifyEmail";
+export { createAuthReplayFetch, type AuthReplayOptions, type TokenProvider } from "./authReplay";

@@ -1,9 +1,11 @@
 import { useEffect, useRef, type ComponentProps, type ReactNode } from "react";
 import { Link } from "react-router";
 import { Alert, AlertDescription } from "../../ui/alert";
+import { Button } from "../../ui/button";
 import { Input } from "../../ui/input";
 import { Field as OnolysField } from "../../components/field";
-import type { MappedAuthError } from "../errors";
+import { MIN_PASSWORD_LENGTH, type MappedAuthError } from "../errors";
+import type { useFormError } from "./useFormError";
 import { AUTH_PATHS, LINK } from "../../constants";
 import { withNext } from "../next";
 
@@ -54,4 +56,27 @@ export function StatusNote({ children }: { children: ReactNode }) {
 /** Label + Input pair on the shared Field; `id` links them so the accessible name stays the label text. */
 export function Field({ label, id, ...input }: { label: string; id: string } & ComponentProps<typeof Input>) {
   return <OnolysField label={label} id={id}>{(fieldId) => <Input id={fieldId} {...input} />}</OnolysField>;
+}
+
+type Form = ReturnType<typeof useFormError>;
+
+/** Email input wired to the form's error state; ids differ per flow. */
+export function EmailField({ id, formError, ...input }: { id: string; formError: Form } & Omit<ComponentProps<typeof Input>, "id">) {
+  return <Field label="Email" id={id} name="email" type="email" autoComplete="email" required {...formError.fieldProps("email")} {...input} />;
+}
+
+/** Password input wired to the form's error state; `name` picks the field (password or confirm), the caller sets autocomplete. */
+export function PasswordField({ id, formError, name = "password", ...input }: { id: string; formError: Form; name?: "password" | "confirm"; label: string } & Omit<ComponentProps<typeof Input>, "id" | "name">) {
+  return <Field id={id} name={name} type="password" required {...formError.fieldProps(name)} {...input} />;
+}
+
+/** Set-a-password hint shown under new-password fields. */
+export const PASSWORD_HINT = `At least ${MIN_PASSWORD_LENGTH} characters. No other rules.`;
+
+export function GoogleButton({ busy, onClick }: { busy: boolean; onClick: () => void }) {
+  return (
+    <Button type="button" variant="outline" disabled={busy} onClick={onClick}>
+      Continue with Google
+    </Button>
+  );
 }
