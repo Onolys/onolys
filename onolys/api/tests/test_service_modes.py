@@ -73,25 +73,6 @@ async def test_service_routes_and_runner(mode, env, settings, blobs, db_factory)
     assert closed.value.code == (4403 if relay else 1000)
 
 
-def test_staging_combined_preview_keeps_relay_disabled(settings, blobs, db_factory):
-    app = create_app(
-        settings.model_copy(update={
-            "service_mode": "combined", "env": "staging", "pr_preview": True,
-        }),
-        db=db_factory(blobs), blobs=blobs,
-    )
-    assert hasattr(app.state, "runner")
-    assert hasattr(app.state, "auth_email")
-    assert not hasattr(app.state, "voice_adapter")
-    with TestClient(app) as client:
-        assert client.get("/v1/scenarios").status_code == 401
-        assert client.get("/tasks/sweep").status_code == 405
-        with pytest.raises(WebSocketDisconnect) as closed:
-            with client.websocket_connect("/v1/voice/i"):
-                pytest.fail("staging preview must not mount a relay")
-    assert closed.value.code == 1000
-
-
 @pytest.mark.parametrize("mode", ["api", "worker", "combined", "voice"])
 def test_real_mode_preset_loading(mode, settings, blobs, db_factory, tmp_path):
     settings = settings.model_copy(update={
@@ -105,7 +86,7 @@ def test_real_mode_preset_loading(mode, settings, blobs, db_factory, tmp_path):
             create_app(settings, db=db_factory(blobs), blobs=blobs)
 
 
-@pytest.mark.parametrize("mode", ["api", "worker", "combined"])
+@pytest.mark.parametrize("mode", ["api", "worker"])
 def test_deployed_runner_requires_preset_keys(mode, settings, blobs, db_factory, monkeypatch):
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)

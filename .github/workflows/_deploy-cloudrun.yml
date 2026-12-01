@@ -53,9 +53,7 @@ on:
         type: string
         default: ''
       pin_traffic:
-        description: >-
-          Name the revision <service>-<sha7>-<run number>-<attempt> and send it 100% of traffic explicitly. Use on a service that
-          also receives no-traffic tagged preview revisions: they can leave traffic pinned, and "latest" could be a preview.
+        description: Name the release revision and send it 100% of service traffic explicitly.
         required: false
         type: boolean
         default: false

@@ -151,13 +151,9 @@ jobs:
       workload_identity_provider: ${{ vars.STAGING_WIF_PROVIDER }}
       service_account: ${{ vars.STAGING_DEPLOYER_SA }}
       git_sha: ${{ needs.build.outputs.sha }}
-      # PR previews (prod-pr-preview.yml) are no-traffic tagged revisions of THIS service and edit its template (combined mode,
-      # stub adapters, CORS for the channel, CPU always allocated). Re-specify every key they override so none leaks
-      # into staging (values mirror onolys/infra/modules/environment/services.tf for env=staging; CORS = the hosting site, vars.STAGING_HOSTING_SITE, + localhost),
-      # and pin traffic to this revision by name.
+      # Keep the staging API profile and shift traffic to this release's named revision.
       env_vars: |-
         SERVICE_MODE=api
-        PR_PREVIEW=false
         ADAPTERS=real
         CORS_ORIGINS=https://${{ vars.STAGING_HOSTING_SITE }}.web.app\,http://localhost:5173
         APP_BASE_URL=https://${{ vars.STAGING_HOSTING_SITE }}.web.app
@@ -168,28 +164,6 @@ jobs:
       flags: --cpu-throttling
       pin_traffic: true
     secrets: inherit
-
-  sweep-previews:
-    # Orphan PR-preview revisions whose cleanup could not delete them (Cloud Run keeps the newest revision). Never fatal.
-    needs: [build, deploy-api]
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: read
-      id-token: write
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ needs.build.outputs.sha }}
-      - uses: google-github-actions/auth@v2
-        with:
-          workload_identity_provider: ${{ vars.STAGING_WIF_PROVIDER }}
-          service_account: ${{ vars.STAGING_DEPLOYER_SA }}
-      - name: Delete untagged non-latest preview revisions (non-fatal)
-        env:
-          GCP_PROJECT: ${{ env.PROJECT }}
-          GCP_REGION: ${{ env.REGION }}
-        run: bash scripts/ci/pr_preview.sh sweep || echo "::warning::preview revision sweep failed"
 
   deploy-worker:
     needs: [build, deploy-api]

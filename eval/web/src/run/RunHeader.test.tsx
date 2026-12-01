@@ -7,7 +7,7 @@ import { buildCompareUrl } from '../compare/compareUrl';
 import { runLogsUrl } from './logsUrl';
 
 afterEach(cleanup);
-const run = (patch: Partial<RunDetail> = {}): RunDetail => ({ run_id: 'run_7f3a91c2e8b4', name: 'Pilot 4', description: 'Two engines on AnnoMI', status: 'running', created_at: '2026-11-23T10:00:00Z', input: { dataset_id: 'saved', session_ids: ['s1'] }, endpoint: 'miti', launch_id: 'launch', engine: 'miti', combo: { model: 'claude', tier: 'sonnet', effort: 'low' }, combo_key: 'claude/sonnet/low', session_count: 1, session_set_hash: 'hash', repeats: 1, total_units: 2, completed_units: 0, done_units: 0, failed_units: 0, cancelled_units: 0, usage: { input_tokens: 0, output_tokens: 0 }, cost_usd_est: 0, unpriced_units: 0, engine_version: 5, engine_git_sha: 'test-sha', eval_git_sha: 'eval-sha', units: [{ unit_id: 'abc123', session_id: 's1', engine: 'miti', status: 'running' }, { unit_id: 'def456', session_id: 's1', engine: 'miti', status: 'queued' }], ...patch });
+const run = (patch: Partial<RunDetail> = {}): RunDetail => ({ can_manage: true, run_id: 'run_7f3a91c2e8b4', name: 'Pilot 4', description: 'Two engines on AnnoMI', status: 'running', created_at: '2026-11-23T10:00:00Z', input: { dataset_id: 'saved', session_ids: ['s1'] }, endpoint: 'miti', launch_id: 'launch', engine: 'miti', combo: { model: 'claude', tier: 'sonnet', effort: 'low' }, combo_key: 'claude/sonnet/low', session_count: 1, session_set_hash: 'hash', repeats: 1, total_units: 2, completed_units: 0, done_units: 0, failed_units: 0, cancelled_units: 0, usage: { input_tokens: 0, output_tokens: 0 }, cost_usd_est: 0, unpriced_units: 0, engine_version: 5, engine_git_sha: 'test-sha', eval_git_sha: 'eval-sha', units: [{ unit_id: 'abc123', session_id: 's1', engine: 'miti', status: 'running' }, { unit_id: 'def456', session_id: 's1', engine: 'miti', status: 'queued' }], ...patch });
 const setup = (r: RunDetail, handlers: Partial<Parameters<typeof RunHeader>[0]> = {}) => render(<RunHeader run={r} onConfig={vi.fn()} onRerun={vi.fn()} onCancel={vi.fn()} onNavigate={vi.fn()} {...handlers} />);
 
 it('title is exactly "Run - <name>" with a muted description', () => {
@@ -59,6 +59,12 @@ it('Config / Rerun… / Cancel buttons call back; Compare is a link when results
   view.unmount();
   setup(run({ status: 'done', done_units: 1 }), { onNavigate });
   fireEvent.click(screen.getByRole('link', { name: 'Compare' })); expect(onNavigate).toHaveBeenCalled();
+});
+it('shows only read actions for a shared reference run', () => {
+  setup(run({ can_manage: false, status: 'running' }));
+  expect(screen.getByRole('button', { name: 'Config' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Rerun…' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Cancel run' })).toBeNull();
 });
 it.each(['queued', 'running'] as const)('Cancel shown for %s; hidden once cancel requested', status => {
   setup(run({ status })); expect(screen.getByRole('button', { name: 'Cancel run' })).toBeTruthy();

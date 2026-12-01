@@ -12,12 +12,9 @@ Usage (ADC, project and quota project default to `onolys`):
 
 Idempotent: PATCHes only when the live config differs. Domains are removed ONLY when named with --remove-domain
 (Terraform passes its explicit "retired" list); Firebase's defaults (localhost, <project>.firebaseapp.com,
-<project>.web.app) are never removed, a host that is also added is kept, and anything else (preview channel hosts,
-console-added domains) is left alone.
+<project>.web.app) are never removed, a host that is also added is kept, and unlisted hosts are left alone.
 Terraform runs it (with the base domain list) when this file or the lists change
-(terraform_data.identity_policy). Preview channel hosts are added by the preview workflow with
---domains-only: the wildcard `onolys-app-staging--pr-*.web.app` is rejected by the API
-(INVALID_AUTHORIZED_DOMAIN), see docs/reference/testing.md "Preview auth domains".
+(terraform_data.identity_policy).
 """
 import argparse
 import json
@@ -237,7 +234,7 @@ def main(argv=None):
     ap.add_argument("--remove-domain", action="append", default=[], metavar="HOST", help="retire HOST from authorised domains (never Firebase defaults)")
     ap.add_argument("--dry-run", action="store_true", help="print the PATCHes instead of sending them")
     ap.add_argument("--callback-uri", metavar="URL", help="email action URL (verify/reset links)")
-    ap.add_argument("--domains-only", action="store_true", help="skip the policy check (fast path for CI preview deploys)")
+    ap.add_argument("--domains-only", action="store_true", help="change authorized domains only")
     ap.add_argument("--smtp-secret", metavar="SECRET", help="Secret Manager secret (in --project) holding the Resend key: also set the sender to CUSTOM_SMTP")
     ap.add_argument("--smtp-domain", default=DEFAULT_SMTP_DOMAIN, help="verified sender domain (sender is noreply@DOMAIN)")
     ap.add_argument("--check", action="store_true", help="read-only: exit 1 if the live callbackUri differs from the expected URL")

@@ -1,9 +1,10 @@
 """Shared request-side loading for the report and compare routes."""
 from fastapi import HTTPException, Request
+from onolys_eval.summary.source import SourceNotFound
 
 from onolys_eval_backend.compare.data import load_compare_data, load_projection
 from onolys_eval_backend.compare.errors import CompareError
-from onolys_eval_backend.compare.loader import CompareLoader
+from onolys_eval_backend.compare.loader import CompareLoader, validate_run_ids
 from onolys_eval_backend.compare.source import ServiceEvalRunSource
 from onolys_eval_backend.constants import MAX_COMPARE_RUNS
 
@@ -18,9 +19,16 @@ def _selection(request: Request, runs: str):
     if len(request.query_params.getlist("runs")) > 1:
         fail(422, "invalid_runs")
     services = request.app.state.services
-    loader = CompareLoader(ServiceEvalRunSource(services), services.prices,
-                           request.app.state.compare_cache)
-    return loader, runs.split(",", MAX_COMPARE_RUNS)
+    run_ids = runs.split(",", MAX_COMPARE_RUNS)
+    source = ServiceEvalRunSource(services, request.state.user_uid)
+    try:
+        validate_run_ids(run_ids)
+        source.authorize_runs(run_ids)
+    except CompareError as error:
+        fail(error.status, error.code)
+    except SourceNotFound:
+        fail(404, "not_found")
+    return CompareLoader(source, services.prices, request.app.state.compare_cache), run_ids
 
 
 def load_view(request: Request, runs: str = ""):

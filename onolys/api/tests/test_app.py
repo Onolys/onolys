@@ -1,11 +1,10 @@
 """App startup wiring: what `create_app` builds (or refuses) for a given configuration."""
 
-import httpx
 import pytest
 from helpers.config import CONFIG_ROOT
 from helpers.settings import settings_from_env
 from onolys_engine import ConfigError
-from test_config import DEPLOYED, PREVIEW
+from test_config import DEPLOYED
 
 from onolys_api.config import Settings
 
@@ -65,16 +64,3 @@ def test_api_mode_real_adapters_valid_or_unset_llm_override_starts_without_keys(
     monkeypatch.setenv("LLM_PROVIDER", "anthropic")
     monkeypatch.setenv("LLM_MODEL", "claude-sonnet-5-5")
     create_app(_api_real_settings(), db=db_factory(blobs), blobs=blobs)
-
-
-async def test_preview_starts_with_in_process_tasks_and_idp(blobs, *, db_factory):
-    from onolys_api.app import create_app
-    from onolys_api.tasks.queue import InProcessQueue
-
-    settings = settings_from_env(PREVIEW)
-    app = create_app(settings, db=db_factory(blobs), blobs=blobs)
-    assert isinstance(app.state.queue, InProcessQueue)
-    async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=app), base_url="http://preview"
-    ) as client:
-        assert (await client.get("/v1/healthz")).status_code == 200

@@ -168,7 +168,7 @@ class FirebaseAuthLinks:
 def build_email_sender(settings: Settings) -> EmailSender:
     if settings.resend_api_key:
         return ResendEmailSender(settings.resend_api_key, settings.email_from)
-    if settings.env in {"local", "test"} or settings.pr_preview:
+    if settings.env in {"local", "test"}:
         return RecordingSender()
     return UnconfiguredEmailSender()
 

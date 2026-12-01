@@ -126,6 +126,7 @@ async def upload(request: Request):
             "coded_span": span,
             "content_type": media or sorted(allowed[ext])[0],
             "created_by": request.state.user_email,
+            "owner_uid": request.state.user_uid,
             "created_at": datetime.now(UTC).isoformat(),
             **metadata,
         }

@@ -53,6 +53,12 @@ configuration, then deploys the worker, backend, Hosting, and Firestore
 rules and indexes. Manual dispatch uses the same release checks.
 [Deployment workflow](../../../.github/workflows/eval-deploy.yml)
 
+When releasing a backend that adds a composite index, the release operator
+must apply the Firestore indexes first and verify that the new indexes are
+ready before deploying the backend. Firestore builds indexes asynchronously
+after it accepts the index definitions.
+[Eval index definitions](../../../eval/firestore.indexes.json)
+
 The deployment workflow owns `GIT_SHA` for both services.
 `infra/scripts/live-tfvars.py` reads it from the deployed backend via
 Application Default Credentials and writes the ignored

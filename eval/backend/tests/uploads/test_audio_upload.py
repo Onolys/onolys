@@ -114,7 +114,7 @@ def test_slow_storage_does_not_block_other_requests(services):
 
     services.audio_bucket.put_bytes = slow
     app = create_app(EvalConfig(**ENV), services=services, task_verifier=Verifier(TASK_CLAIMS),
-        verifier=Verifier({"email": "alice@example.com", "email_verified": True}),
+        verifier=Verifier({"sub": "alice", "email": "alice@example.com", "email_verified": True}),
     )
     import asyncio
 

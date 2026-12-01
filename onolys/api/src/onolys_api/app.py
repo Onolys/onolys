@@ -16,7 +16,7 @@ from onolys_api.audio.ffmpeg import AudioTools, FfmpegTools
 from onolys_api.audio.validate import make_validate_handler
 from onolys_api.auth import routes as api_key_routes
 from onolys_api.auth.deps import Authenticator
-from onolys_api.auth.verify import GoogleInvokerVerifier, InvalidToken
+from onolys_api.auth.verify import GoogleInvokerVerifier
 from onolys_api.config import Settings
 from onolys_api.constants import LOCAL_ENVS
 from onolys_api.data.blobs import BlobStore
@@ -62,11 +62,6 @@ class Healthz(BaseModel):
     status: str = "ok"
     service_mode: str
     code_version: str
-
-
-class _RejectAllOidc:
-    def verify(self, token: str) -> str:
-        raise InvalidToken
 
 
 class _NoQueue:
@@ -191,9 +186,6 @@ def create_app(
                 app.state.oidc = oidc_verifier or GoogleInvokerVerifier(
                     settings.worker_url, settings.tasks_sa
                 )
-            elif mode.in_process:
-                # tasks run in process (no Cloud Tasks): /tasks/* stays mounted but trusts nobody
-                app.state.oidc = _RejectAllOidc()
             else:
                 raise ConfigError("WORKER_URL and TASKS_SA are required for the worker")
 

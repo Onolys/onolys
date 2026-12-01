@@ -35,7 +35,7 @@ def test_history_paginates_past_default_cap_with_stable_cursor(services):
     for i in range(7):
         repository.create_group(
             f"r{i}",
-            {"created_at": f"2026-01-01T00:00:0{i}+00:00", "input": {}},
+            {"created_at": f"2026-01-01T00:00:0{i}+00:00", "input": {}, "owner_uid": "alice"},
         )
     c = client(services=services)
     seen, cursor = [], None

@@ -2,7 +2,7 @@
 const { test, expect, devices } = require("@playwright/test");
 const { spa, accountMenu } = require("./helpers.cjs");
 const { signUpVerified, observeApi, uploadSession, confirmSpeaker, expectReport } = require("./helpers.cjs");
-const { watchCsp } = require("./csp-helpers.cjs");
+const { shotTo, watchCsp } = require("./csp-helpers.cjs");
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 const { defaultBrowserType, ...iphone } = devices["iPhone 13"];
@@ -88,10 +88,18 @@ test.describe("CSP smoke: zero violations under the stack CSP", () => {
 
   test("coded-transcript dialog at mobile viewport: open, pointed scroll/highlight, focus return @smoke", async ({ browser, baseURL }) => {
     const ctx = await browser.newContext({ ...iphone, isMobile: process.env.E2E_BROWSER !== "firefox", deviceScaleFactor: 1, baseURL });
+    // Firebase's mobile Auth startup must stay offline in the emulator stack.
+    const googleRequests = [];
+    await ctx.route("https://apis.google.com/**", (route) => {
+      googleRequests.push(route.request().url());
+      return route.abort();
+    });
     const page = await ctx.newPage();
     const csp = await watchCsp(page);
     await page.goto("/sample");
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(page.getByRole("banner").getByRole("link", { name: "Log in", exact: true })).toBeVisible();
+    expect(googleRequests).toEqual([]);
     const opener = page.getByRole("button", { name: "Open coded transcript" });
     await opener.click();
     const dlg = page.getByRole("dialog", { name: "Coded transcript" });
@@ -104,6 +112,7 @@ test.describe("CSP smoke: zero violations under the stack CSP", () => {
     await link.scrollIntoViewIfNeeded();
     await link.click();
     await expect(dlg.locator(".hl")).toHaveCount(1);
+    await shotTo(page, "mobile-coded-transcript", csp, { fullPage: false });
     await page.keyboard.press("Escape");
     await expect(dlg).toHaveCount(0);
     await expect(link).toBeFocused();

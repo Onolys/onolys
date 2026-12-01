@@ -62,7 +62,7 @@ def _dialogue(hint: str) -> list[Word]:
         return []
     words = []
     position = 0
-    # Begin with the clinician, retaining the established S1 clinician label in previews.
+    # Begin with the clinician, retaining the fixture's S1 clinician label.
     for turn in fixture_transcript(MITI_EVALUATION).turns[1:]:
         for token in turn.text.split():
             words.append(

@@ -4,7 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { History, RunView } from './Runs';
 import { ApiError, createEvalApi, type RunDetail, type RunSummary } from './api';
 afterEach(() => { cleanup(); vi.useRealTimers(); });
-const summary = (): RunSummary => ({ run_id: 'r1', status: 'done', created_at: '2026-11-23T10:00:00Z', input: { dataset_id: 'saved', session_ids: ['s1'] }, endpoint: 'miti', launch_id: 'launch', engine: 'miti', combo: { model: 'claude', tier: 'sonnet', effort: 'low' }, combo_key: 'claude/sonnet/low', session_count: 1, session_set_hash: 'hash', repeats: 3, total_units: 4, completed_units: 4, done_units: 3, failed_units: 1, cancelled_units: 0, usage: { input_tokens: 10, output_tokens: 4 }, cost_usd_est: .012, unpriced_units: 1, engine_version: 5, engine_git_sha: 'abc123', eval_git_sha: 'eval-sha' });
+const summary = (): RunSummary => ({ can_manage: true, run_id: 'r1', status: 'done', created_at: '2026-11-23T10:00:00Z', input: { dataset_id: 'saved', session_ids: ['s1'] }, endpoint: 'miti', launch_id: 'launch', engine: 'miti', combo: { model: 'claude', tier: 'sonnet', effort: 'low' }, combo_key: 'claude/sonnet/low', session_count: 1, session_set_hash: 'hash', repeats: 3, total_units: 4, completed_units: 4, done_units: 3, failed_units: 1, cancelled_units: 0, usage: { input_tokens: 10, output_tokens: 4 }, cost_usd_est: .012, unpriced_units: 1, engine_version: 5, engine_git_sha: 'abc123', eval_git_sha: 'eval-sha' });
 const detail = (status: RunDetail['status'] = 'done'): RunDetail => ({ ...summary(), status, units: [{ unit_id: 'u1', session_id: 's1', engine: 'miti', combo_key: 'claude/sonnet/low', repeat: 0, status: 'done', stage: 'saved' }, { unit_id: 'u3', session_id: 's1', engine: 'miti', combo_key: 'claude/sonnet/low', repeat: 2, status: 'failed' }] });
 it('provenance shows identities and the saved combo', async () => {
  const run = detail();
@@ -305,6 +305,21 @@ const openActions = async (name = 'saved') => {
  await screen.findByRole('link', { name });
  fireEvent.keyDown(screen.getByRole('button', { name: `Actions for ${name}` }), { key: 'Enter' });
 };
+it.each([false, undefined])('omits write actions without a true management capability (%s)', async can_manage => {
+ const sources = ['running', 'done'].map(status => ({ ...summary(), status, can_manage }));
+ const api = { ...createEvalApi('', vi.fn()), runs: vi.fn().mockResolvedValue({ runs: [sources[0]] }) };
+ const view = render(<History api={api} onOpen={vi.fn()} />);
+ await openActions();
+ await screen.findByRole('menuitem', { name: 'Details' });
+ expect(screen.queryByRole('menuitem', { name: 'Re-run' })).toBeNull();
+ expect(screen.queryByRole('menuitem', { name: 'Cancel run' })).toBeNull();
+ view.unmount();
+ api.runs.mockResolvedValue({ runs: [sources[1]] });
+ render(<History api={api} onOpen={vi.fn()} />);
+ await openActions();
+ await screen.findByRole('menuitem', { name: 'Details' });
+ expect(screen.queryByRole('menuitem', { name: 'Delete' })).toBeNull();
+});
 it('shows Delete only for terminal runs', async () => {
  for (const [status, enabled] of [['done', true], ['partial', true], ['failed', true], ['cancelled', true], ['queued', false], ['running', false], ['deleting', false]] as const) {
   const api = { ...createEvalApi('', vi.fn()), runs: vi.fn().mockResolvedValue({ runs: [{ ...summary(), status }] }) };

@@ -19,13 +19,13 @@ date: 2026-12-01
 | A06 | Wave 3: A5 eval web and A6 docs and rules | A05 | done | `94250d0e`, `3f76ba6e` |
 | A07 | Waves 4–5: A7 duplicates, A8 app security, A9 infrastructure security | A06 | done | `c31c4dfd`, `508519ad`, `4545e676` |
 | A08 | Wave 6: A10 synthesize ranked findings and resolve G2 | A03–A07 | done | [Report](../../chore-audit-20261201-0350/report.md) |
-| A09 | Verify and merge the audit PR | A08 | in progress | [Independent verification](../../chore-audit-20261201-0350/independent-verification-2026-12-01.md). [Audit PR #105](https://github.com/Onolys/onolys/pull/105) records required checks and merge status. |
+| A09 | Verify and merge the audit PR | A08 | done | [Independent verification](../../chore-audit-20261201-0350/independent-verification-2026-12-01.md). [Audit PR #105](https://github.com/Onolys/onolys/pull/105) merged as `0a185638`. |
 
 ## Remediation after the audit PR
 
 | Order | Group | Findings | Depends on | Status |
 | --- | --- | ---: | --- | --- |
-| 01 | Security | 20 | A09 | todo |
+| 01 | Security | 20 | A09 | in progress |
 | 02 | Dead and compatibility | 34 | 01 merged | todo |
 | 03 | Duplicates | 32 | 02 merged | todo |
 | 03a | Make jscpd blocking in a dedicated PR | — | 03 merged, with zero configured duplicates | todo |
@@ -36,6 +36,11 @@ date: 2026-12-01
 ### 01 Security
 
 Address the S2 private-input, preview isolation and deploy trust boundaries first. Close the S3/S4 application and infrastructure issues in scoped PRs, with defensive evidence and synthetic inputs. Use authorization, negative-path and privacy regression tests for app changes. Validate infrastructure and CI changes statically and in authorized non-live CI. Run the security review for each security PR.
+
+| Scope | Findings or dependency | Verification |
+| --- | --- | --- |
+| Offline mobile Auth startup | Enables browser verification of the preview replacement | [#107](https://github.com/Onolys/onolys/pull/107) merged as `83e6d573`. Product web CI passed the mobile dialog smoke test and its check that emulator Auth initialization makes no Google script request. The separate mobile upload investigation in F-063 remains open. |
+| PR preview and cleanup retirement | F-002, F-003 | [#108](https://github.com/Onolys/onolys/pull/108) removes the privileged workflows, preview-only runtime and Terraform IAM declarations. Its CI checks cover mocked Terraform, API configuration and CORS, and synthetic browser journeys. See the [boundary review](../../fix-audit-preview-boundary-20261201/README.md). Effective staging IAM and cleanup of surviving cloud preview resources are deferred to the owner. |
 
 ### 02 Dead and compatibility
 

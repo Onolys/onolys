@@ -8,7 +8,7 @@ Enforcement: no CI check. The reviewer reads these rules against the diff. Task 
 
 1. **Every parallel CI test job finishes in under 5 minutes.**
    - Do: keep each test or guard job that runs on PRs and main under 5 minutes wall clock: the `prod-*` jobs in `.github/workflows/prod-ci.yml` (including `prod-guards`), the `eval-*` jobs in `.github/workflows/eval-ci.yml` (including `eval-guards`), and the `repo-import-guard`, `repo-duplicates`, `repo-docs-links`, `repo-path-filters` and `repo-actionlint` jobs in `.github/workflows/repo-checks.yml`, plus any new category. When a category gets slower, split or shard it into parallel jobs.
-   - Don't: raise `timeout-minutes` or let one job grow past 5 minutes. This does not apply to nightly jobs (`.github/workflows/prod-nightly.yml`) or to the deploy workflows (`prod-deploy-staging.yml`, `prod-deploy-prod.yml`, `eval-deploy.yml`, `prod-pr-preview.yml`): they may run longer and are not timed. Fix them if they break.
+   - Don't: raise `timeout-minutes` or let one job grow past 5 minutes. This does not apply to nightly jobs (`.github/workflows/prod-nightly.yml`) or to the deploy workflows (`prod-deploy-staging.yml`, `prod-deploy-prod.yml`, `eval-deploy.yml`): they may run longer and are not timed. Fix them if they break.
 
 2. **Run tests in CI, not locally.**
    - Do: push the branch, let CI run the test suites, then read the CI results. Fast static checks (typecheck, lint) are fine locally.

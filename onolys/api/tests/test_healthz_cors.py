@@ -104,8 +104,13 @@ async def test_deployed_cors_does_not_allow_the_upload_headers(settings, blobs, 
 
     from onolys_api.app import create_app
 
-    s = settings.model_copy(update={'env': "staging", 'uid_hmac_key': "k", 'auth_project': "p"})
-    app = create_app(s, db=db_factory(blobs), blobs=blobs)
+    staging_settings = settings.model_copy(update={
+        "env": "staging",
+        "service_mode": "api",
+        "uid_hmac_key": "k",
+        "auth_project": "demo-onolys",
+    })
+    app = create_app(staging_settings, db=db_factory(blobs), blobs=blobs)
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c:
         r = await c.options("/v1/healthz", headers=UPLOAD_PREFLIGHT)
     assert r.status_code == 400

@@ -38,7 +38,7 @@ def catalog_services(tmp_path):
 def client(services=None, **env):
     return TestClient(create_app(
         EvalConfig(**{**ENV, **env}),
-        verifier=Verifier({"email": "alice@example.com", "email_verified": True}),
+        verifier=Verifier({"sub": "alice", "email": "alice@example.com", "email_verified": True}),
         services=services,
     ))
 
@@ -141,7 +141,7 @@ def test_miti_production_flag_follows_config(services):
 
 @pytest.mark.parametrize("has_gold", [False, True])
 def test_upload_gold_does_not_change_engine_choices(services, has_gold):
-    services.repository.create_upload("saved", {"has_gold": has_gold})
+    services.repository.create_upload("saved", {"has_gold": has_gold, "owner_uid": "alice"})
     c = client(services)
     data = c.get("/v1/options?mode=upload&upload_id=saved&has_gold=true", headers=AUTH).json()
     assert [e["id"] for e in data["engines"]] == [

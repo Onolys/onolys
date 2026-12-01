@@ -60,4 +60,4 @@ Fixtures live in `fixtures/` and include `ten-min.mp3`, `one-min.wav` and `notau
 
 ## CI
 
-PRs run the smoke command above. Other CI events run the complete suite. Nightly also runs the full suite with `E2E_BROWSER=firefox` and `E2E_BROWSER=webkit` after installing the matching pinned browsers and dependencies. Firefox uses mobile viewport and touch checks with `isMobile` disabled. Clipboard permission grants apply only to Chromium. Other engines use the Copy button user activation.
+PRs affecting the app run the smoke subset in `prod-web-e2e` with `E2E_SHOTS=1`. Download `web-e2e-results` on the workflow run to see screenshots of sign-in, Settings, sample and synthetic session reports, and the coded transcript dialog at phone width. The runner uses Firebase emulators and provider stubs. Other CI events run the complete suite. Nightly also runs the full suite with `E2E_BROWSER=firefox` and `E2E_BROWSER=webkit` after installing the matching pinned browsers and dependencies. Firefox uses mobile viewport and touch checks with `isMobile` disabled. Clipboard permission grants apply only to Chromium. Other engines use the Copy button user activation.

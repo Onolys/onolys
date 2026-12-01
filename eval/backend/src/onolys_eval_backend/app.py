@@ -6,6 +6,8 @@ import sys
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from google.cloud.logging.handlers import StructuredLogHandler
+from onolys_api.auth.cache import NoStoreMiddleware
+from starlette.middleware.errors import ServerErrorMiddleware
 
 from onolys_eval_backend.allowlist import ClaimsVerifier
 from onolys_eval_backend.auth import EvalAuthMiddleware, TokenVerifier
@@ -83,6 +85,8 @@ def create_app(
     app.add_middleware(
         EvalAuthMiddleware, config=config, verifier=verifier, task_verifier=task_verifier
     )
+    # Generate generic 500s inside the CORS and cache layers before letting Starlette log the error.
+    app.add_middleware(ServerErrorMiddleware)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=list(config.cors_origins),
@@ -90,4 +94,5 @@ def create_app(
         allow_headers=["authorization", "content-type"],
         allow_credentials=False,
     )
+    app.add_middleware(NoStoreMiddleware)
     return app
