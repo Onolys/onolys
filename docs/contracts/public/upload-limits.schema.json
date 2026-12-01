@@ -1,0 +1,61 @@
+{
+  "$id": "upload-limits.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "extensions": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Extensions",
+      "type": "array"
+    },
+    "interview_max_duration_s": {
+      "title": "Interview Max Duration S",
+      "type": "number"
+    },
+    "max_bytes": {
+      "title": "Max Bytes",
+      "type": "integer"
+    },
+    "max_duration_s": {
+      "title": "Max Duration S",
+      "type": "number"
+    },
+    "mime_types": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Mime Types",
+      "type": "array"
+    },
+    "session_title_max_chars": {
+      "title": "Session Title Max Chars",
+      "type": "integer"
+    },
+    "short_warning_s": {
+      "title": "Short Warning S",
+      "type": "number"
+    },
+    "transcript_max_bytes": {
+      "title": "Transcript Max Bytes",
+      "type": "integer"
+    },
+    "transcript_min_words": {
+      "title": "Transcript Min Words",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "max_bytes",
+    "max_duration_s",
+    "interview_max_duration_s",
+    "short_warning_s",
+    "extensions",
+    "mime_types",
+    "transcript_max_bytes",
+    "transcript_min_words",
+    "session_title_max_chars"
+  ],
+  "title": "UploadLimits",
+  "type": "object"
+}

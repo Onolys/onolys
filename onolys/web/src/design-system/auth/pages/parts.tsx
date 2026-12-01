@@ -4,9 +4,9 @@ import { Alert, AlertDescription } from "../../ui/alert";
 import { Button } from "../../ui/button";
 import { Input } from "../../ui/input";
 import { Field as OnolysField } from "../../components/field";
-import { MIN_PASSWORD_LENGTH, type MappedAuthError } from "../errors";
+import type { MappedAuthError } from "../errors";
 import type { useFormError } from "./useFormError";
-import { AUTH_PATHS, LINK } from "../../constants";
+import { AUTH_PATHS, MIN_PASSWORD_LENGTH, LINK } from "../../constants";
 import { withNext } from "../next";
 
 export const ERROR_ID = "form-error";

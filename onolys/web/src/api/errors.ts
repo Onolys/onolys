@@ -5,21 +5,23 @@
  */
 import type { components } from "./schema";
 import type { SessionStatusDoc } from "./statusListener";
+import type { UploadLimits } from "./types";
+import { formatMinutes, formatUploadSize, formatUploadTypes } from "./uploadLimits";
 
 export const GENERIC_MESSAGE = "Something went wrong. Please try again.";
 
 const MESSAGES = {
   transcript_invalid: "We couldn't read this transcript. Check its format and upload it again.",
-  transcript_too_large: "This transcript is over 1 MB. Upload a smaller file.",
-  empty_transcript: "The transcript needs at least 50 words. Upload a longer transcript.",
+  transcript_too_large: "This transcript is larger than the upload limit. Upload a smaller file.",
+  empty_transcript: "The transcript needs more dialogue. Upload a longer transcript.",
   session_too_long: "This session is too long to code. Upload a shorter recording or transcript.",
   invalid_coded_span: "The coded range is invalid. Check the range and try again.",
   unsupported_audio:
-    "We can't use this file type. Upload an mp3, wav, m4a, webm or ogg recording.",
-  audio_too_long: "This recording is longer than 20 minutes. Upload a shorter one.",
+    "We can't use this file type. Choose a supported recording format.",
+  audio_too_long: "This recording exceeds the duration limit for this session. Upload a shorter one.",
   audio_too_large:
-    "This file is over 300 MB. Export it as m4a or mp3 and upload that instead.",
-  audio_unreadable: "We couldn't read this audio file. Try exporting it again as m4a or mp3.",
+    "This recording is larger than the upload limit. Upload a smaller file.",
+  audio_unreadable: "We couldn't read this audio file. Try exporting it again.",
   upload_network: "The connection dropped during the upload. Check your connection and try again.",
   upload_timeout: "The upload timed out. Try uploading again.",
   upload_target_expired: "The upload link expired. Retry the upload to get a new link.",
@@ -56,9 +58,29 @@ function isKnown(code: string | undefined): code is ErrorCode {
   return code !== undefined && Object.hasOwn(MESSAGES, code);
 }
 
+const LIMIT_MESSAGES = {
+  transcript_too_large: (limits: UploadLimits) =>
+    `This transcript is over ${formatUploadSize(limits.transcript_max_bytes)}. Upload a smaller file.`,
+  empty_transcript: (limits: UploadLimits) =>
+    `The transcript needs at least ${limits.transcript_min_words.toLocaleString("en-US")} words. Upload a longer transcript.`,
+  unsupported_audio: (limits: UploadLimits) =>
+    `We can't use this file type. Choose a recording in ${formatUploadTypes(limits.extensions)} format.`,
+  audio_too_large: (limits: UploadLimits) =>
+    `This file is over ${formatUploadSize(limits.max_bytes)}. Upload a smaller file.`,
+  interview_too_long: (limits: UploadLimits) =>
+    `This interview recording is longer than ${formatMinutes(limits.interview_max_duration_s)} minutes. Start a new practice interview.`,
+} satisfies Partial<Record<ErrorCode, (limits: UploadLimits) => string>>;
+
+export function isUploadLimitError(code: string | null | undefined): code is keyof typeof LIMIT_MESSAGES {
+  return typeof code === "string" && Object.hasOwn(LIMIT_MESSAGES, code);
+}
+
 export interface MessageContext {
   /** Reset time (a time of day) for the eval cap code, already formatted. */
   resetsAt?: string;
+  limits?: UploadLimits;
+  /** Exact duration used for the current check. Other sessions can use another STT provider. */
+  audioDurationLimit?: number;
 }
 
 export function messageForCode(code: string | undefined, ctx: MessageContext = {}): string {
@@ -66,6 +88,11 @@ export function messageForCode(code: string | undefined, ctx: MessageContext = {
   if (code === "daily_cap_reached" && ctx.resetsAt) {
     return `You've reached today's limit. You can start the rating after ${ctx.resetsAt}.`;
   }
+  const { limits, audioDurationLimit } = ctx;
+  if (code === "audio_too_long" && audioDurationLimit !== undefined) {
+    return `This recording is longer than ${formatMinutes(audioDurationLimit)} minutes. Upload a shorter one.`;
+  }
+  if (limits && isUploadLimitError(code)) return LIMIT_MESSAGES[code](limits);
   return MESSAGES[code];
 }
 
@@ -99,12 +126,12 @@ const INTERNAL_MESSAGE = `Something went wrong on our side. ${NOT_COUNTED} Pleas
  * What a failed session's card says and offers, driven by the server's `error_kind`
  * (no code lists here). No kind, or an unknown kind, reads as a permanent internal failure.
  */
-export function failureView(doc: FailureDoc): FailureView {
+export function failureView(doc: FailureDoc, ctx: MessageContext = {}): FailureView {
   const code = doc.error_code ?? undefined;
   switch (doc.error_kind) {
     case "transient":
       if ((doc.retries_left ?? 0) > 0) {
-        return { action: "retry", message: messageForCode(code), note: NOT_COUNTED };
+        return { action: "retry", message: messageForCode(code, ctx), note: NOT_COUNTED };
       }
       return {
         action: "new_session",
@@ -113,7 +140,7 @@ export function failureView(doc: FailureDoc): FailureView {
     case "user_file":
       return {
         action: "upload_different",
-        message: messageForCode(code),
+        message: messageForCode(code, ctx),
         note: doc.counted === true ? "This counted toward your limit." : undefined,
       };
     default:

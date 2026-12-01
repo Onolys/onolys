@@ -4,11 +4,9 @@ import { useAuth } from "../AuthProvider";
 import { readNext } from "../next";
 import { Alert, AlertDescription } from "../../ui/alert";
 import { Button } from "../../ui/button";
-import { AUTH_PATHS, H1 } from "../../constants";
+import { AUTH_PATHS, H1, RESEND_COOLDOWN_SECONDS } from "../../constants";
 import { ErrorSummary, StatusNote } from "./parts";
 import { useFormError } from "./useFormError";
-
-export const RESEND_COOLDOWN_SECONDS = 60;
 
 /**
  * Resend cooldown end times, in memory only (the privacy policy keeps app data out of browser storage).

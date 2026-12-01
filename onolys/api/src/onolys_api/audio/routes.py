@@ -9,7 +9,12 @@ from pydantic import BaseModel, ConfigDict, Field
 from onolys_api.audio import uploads
 from onolys_api.audio.rules import upload_limits
 from onolys_api.auth.deps import AuthUser, current_user
-from onolys_api.constants import SESSION_VALIDATING
+from onolys_api.constants import (
+    MAX_TRANSCRIPT_BYTES,
+    SESSION_TITLE_MAX_CHARS,
+    SESSION_VALIDATING,
+    TRANSCRIPT_MIN_WORDS,
+)
 from onolys_api.errors import ERROR_RESPONSES
 from onolys_api.ids import ResourceId
 from onolys_api.sessions.creation import SessionRef
@@ -104,10 +109,18 @@ class UploadLimits(BaseModel):
     short_warning_s: float
     extensions: list[str]
     mime_types: list[str]
+    transcript_max_bytes: int
+    transcript_min_words: int
+    session_title_max_chars: int
 
 
 @limits_router.get(
     "", operation_id="getUploadLimits", response_model=UploadLimits, summary="Upload limits"
 )
 def get_upload_limits(request: Request, user: User) -> UploadLimits:
-    return UploadLimits(**upload_limits(request.app.state.settings, request.app.state.presets))
+    return UploadLimits(
+        **upload_limits(request.app.state.settings, request.app.state.presets),
+        transcript_max_bytes=MAX_TRANSCRIPT_BYTES,
+        transcript_min_words=TRANSCRIPT_MIN_WORDS,
+        session_title_max_chars=SESSION_TITLE_MAX_CHARS,
+    )

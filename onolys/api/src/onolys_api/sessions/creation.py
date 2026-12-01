@@ -38,7 +38,7 @@ class CreateSessionRequest(BaseModel):
     language: str = Field("auto", description="BCP-47 tag or `auto`")
     n_runs: int = Field(1, ge=1, le=5)
     preset: str | None = Field(None, max_length=64, description="Allowlisted preset name")
-    title: str | None = Field(None, max_length=200)
+    title: str | None = Field(None, max_length=c.SESSION_TITLE_MAX_CHARS)
     interview_id: str | None = Field(
         None,
         min_length=1,

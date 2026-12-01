@@ -9,9 +9,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { Link, Navigate, useParams } from "react-router";
 import { unwrap } from "../../api/client";
-import { cancelErrorMessage, describeError, failureView } from "../../api/errors";
+import { cancelErrorMessage, describeError, failureView, isUploadLimitError } from "../../api/errors";
 import type { SessionStatusDoc } from "../../api/statusListener";
 import { useApiClient } from "../../api/useApiClient";
+import { useUploadLimits } from "../../api/useUploadLimits";
 import { codePointLength, sliceCodePoints } from "@/shared/codepoints";
 import { blockingPeriod, formatBlockingReset } from "../usage/usage";
 import { USAGE_KEY, useUsage } from "../usage/useUsage";
@@ -24,7 +25,7 @@ import { UploadFailedView } from "./UploadFailedView";
 import { GoalSlot, SpeakerGateSlot, UploadSlot } from "./slots";
 import { deriveTimeline } from "./timeline";
 import { useProgress, useSessionStatus } from "./useSessionStatus";
-import { ROUTES, reportPath } from "../../constants";
+import { ROUTES, SESSION_GOAL_HEADING_CHARS, reportPath } from "../../constants";
 
 const NOT_FOUND_MESSAGE = "We couldn't find this session. It may have been deleted, or the link may be mistyped.";
 
@@ -52,6 +53,7 @@ function SessionView({ id }: { id: string }) {
   // This tab's upload byte fraction (UploadSlot), so the bar moves during the upload.
   const [uploadFraction, setUploadFraction] = useState<number | null>(null);
   const progress = useProgress(doc, uploadFraction);
+  const limits = useUploadLimits(isUploadLimitError(doc?.error_code));
 
   const needsUsage =
     doc !== null && doc.error_code === "daily_cap_reached";
@@ -80,7 +82,7 @@ function SessionView({ id }: { id: string }) {
   });
   const savedGoal = rating.data?.final?.card?.change_goal ?? rating.data?.draft?.card?.change_goal;
   const goal = typeof savedGoal === "string" ? savedGoal.trim() : "";
-  const label = detail.data?.title?.trim() || (goal ? `${sliceCodePoints(goal, 0, 20)}${codePointLength(goal) > 20 ? "…" : ""}` : "");
+  const label = detail.data?.title?.trim() || (goal ? `${sliceCodePoints(goal, 0, SESSION_GOAL_HEADING_CHARS)}${codePointLength(goal) > SESSION_GOAL_HEADING_CHARS ? "…" : ""}` : "");
   const heading = label ? `Session - ${label}` : "Session";
   const freeFirstRun = firstStartHeld && Boolean(detail.data?.free_run);
 
@@ -142,7 +144,7 @@ function SessionView({ id }: { id: string }) {
     return (
       <div className={PAGE}>
         <h1 className={H1}>{heading}</h1>
-        <UploadFailedView code={doc.error_code} reference={id} />
+        <UploadFailedView code={doc.error_code} reference={id} limits={limits} />
       </div>
     );
   }
@@ -150,7 +152,7 @@ function SessionView({ id }: { id: string }) {
   const cancelled = doc?.state === "cancelled" || cancel.isSuccess;
   const cancelledCounted = doc?.state === "cancelled" ? doc.counted : cancel.data?.counted;
   const timeline = doc ? deriveTimeline(doc, { resetsAt }) : null;
-  const failure = doc?.state === "failed" ? failureView(doc) : null;
+  const failure = doc?.state === "failed" ? failureView(doc, { limits }) : null;
   const runError = run.error ? describeError(run.error, { resetsAt }) : null;
   const retryError = retry.error ? describeError(retry.error) : null;
 

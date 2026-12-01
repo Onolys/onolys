@@ -26,10 +26,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Link, useBlocker, useLocation, useNavigate, useParams } from "react-router";
 import { unwrap } from "../../api/client";
-import { ApiError, describeError, pageLoadError } from "../../api/errors";
+import { ApiError, describeError, isUploadLimitError, pageLoadError } from "../../api/errors";
 import type { Schemas } from "../../api/types";
 import { useAuth } from "@ds/auth";
 import { useApiClient } from "../../api/useApiClient";
+import { useUploadLimits } from "../../api/useUploadLimits";
 import { goalFromCard } from "@/shared/goal";
 import { saveGoal } from "@/shared/SetupFields";
 import { ErrorCard } from "@/shared/ErrorCard";
@@ -221,6 +222,8 @@ function InterviewView({ id }: { id: string }) {
     },
   });
 
+  const limits = useUploadLimits(finish.error instanceof ApiError && isUploadLimitError(finish.error.code));
+
   const evaluate = () => {
     if (finishing.current) return;
     finishing.current = true;
@@ -296,7 +299,7 @@ function InterviewView({ id }: { id: string }) {
   const elapsed = ctl?.elapsed() ?? 0;
   const maxS = live?.maxS ?? iv.limits.max_s;
   const err = finish.error ?? discard.error;
-  const e = err ? describeError(err) : null;
+  const e = err ? describeError(err, { limits }) : null;
   const minutesLeft = live ? Math.max(1, Math.round((live.maxS - live.warnS) / 60)) : 2;
 
   return (
@@ -340,7 +343,7 @@ function InterviewView({ id }: { id: string }) {
             {finish.isPending ? <p>Saving your recording…</p> : null}
           </div>
           {live?.phase === "error" ? <Notice role="alert">{LOST[live.errorCode ?? "relay_error"] ?? LOST.relay_error}</Notice> : null}
-          {e ? <ErrorCard code={e.code} reference={e.requestId} /> : null}
+          {e ? <ErrorCard code={e.code} message={e.message} reference={e.requestId} /> : null}
           <div className={ACTIONS}>
             <Button type="button" disabled={busy} onClick={evaluate}>
               {finish.isError ? "Try again" : "End interview"}

@@ -14,12 +14,13 @@ import { saveGoal, SetupFields } from "@/shared/SetupFields";
 import { ErrorCard } from "@/shared/ErrorCard";
 import { DEFAULT_LANGUAGE, LANGUAGES } from "./config";
 import { FileNotices } from "./FileNotices";
-import { fileExtension, limitsNote, validateTranscriptFile } from "./precheck";
+import { audioAccept, fileAccept, formatUploadSize, formatUploadTypes, limitsNote } from "../../api/uploadLimits";
+import { fileExtension, validateTranscriptFile } from "./precheck";
 import { prepareUpload } from "./startUpload";
 import { getJob } from "./uploader";
 import { useFilePick } from "./useFilePick";
-import { useUploadLimits } from "./useUploadLimits";
-import { sessionPath } from "../../constants";
+import { useUploadLimits } from "../../api/useUploadLimits";
+import { sessionPath, TRANSCRIPT_FILE_EXTENSIONS } from "../../constants";
 
 /** A 4xx the user must fix in the input (not auth, rate limit or a timeout, which a retry can clear). */
 function isTerminalPrepareError(e: unknown): boolean {
@@ -34,7 +35,7 @@ export function NewSessionPage() {
   const from = params.get("from");
 
   const [source, setSource] = useState<"audio" | "transcript">("audio");
-  const filePick = useFilePick(source);
+  const filePick = useFilePick(source, limits);
   const { file, pick } = filePick;
   const [language, setLanguage] = useState<string>(DEFAULT_LANGUAGE);
   const [typedTitle, setTypedTitle] = useState<string | null>(null);
@@ -132,7 +133,7 @@ export function NewSessionPage() {
   };
 
   const invalidGoal = submit.error instanceof ApiError && submit.error.code === "rating_invalid";
-  const err = submit.error && !invalidGoal ? describeError(submit.error) : null;
+  const err = submit.error && !invalidGoal ? describeError(submit.error, { limits }) : null;
   const goalOk = goalBlocker(goal) === undefined;
   const canSubmit = filePick.ready && goalOk && !submit.isPending;
 
@@ -184,15 +185,15 @@ export function NewSessionPage() {
                 id={id}
                 key={source}
                 type="file"
-                accept={source === "audio" ? ".mp3,.wav,.m4a,.webm,.ogg,audio/*" : ".json,.txt"}
+                accept={source === "audio" ? audioAccept(limits) : fileAccept(TRANSCRIPT_FILE_EXTENSIONS)}
                 onChange={(e) => void pick(e.target.files?.[0])}
               />
             )}
           </Field>
           <p className={NOTE}>
             {source === "audio"
-              ? `Drop a file here or choose one. mp3, wav, m4a, webm or ogg${limits ? `, ${limitsNote(limits)}` : ""}.`
-              : "Drop a file here or choose one. json or txt transcript, up to 1 MB."}
+              ? `Choose an audio recording${limits ? ` in ${formatUploadTypes(limits.extensions)} format, ${limitsNote(limits)}` : ""}.`
+              : `Choose a ${formatUploadTypes(TRANSCRIPT_FILE_EXTENSIONS)} transcript${limits ? `, up to ${formatUploadSize(limits.transcript_max_bytes)}` : ""}.`}
           </p>
           {file ? <p className={NOTE}>{file.name}</p> : null}
         </div>
@@ -212,7 +213,7 @@ export function NewSessionPage() {
         </Field>
 
         <Field label="Title (optional)">
-          {(id) => <Input id={id} type="text" maxLength={200} value={title} onChange={(e) => setTypedTitle(e.target.value)} />}
+          {(id) => <Input id={id} type="text" maxLength={limits?.session_title_max_chars} value={title} onChange={(e) => setTypedTitle(e.target.value)} />}
         </Field>
 
         <SetupFields
@@ -225,7 +226,7 @@ export function NewSessionPage() {
           issue={invalidGoal ? goalIssue : undefined}
         />
 
-        {err ? <ErrorCard code={err.code} reference={err.requestId} /> : null}
+        {err ? <ErrorCard code={err.code} message={err.message} reference={err.requestId} /> : null}
 
         <div>
           <Button type="submit" disabled={!canSubmit}>

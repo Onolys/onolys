@@ -1,10 +1,9 @@
 import { useState, type FormEvent } from "react";
 import { Link, useLocation } from "react-router";
 import { useAuth } from "../AuthProvider";
-import { MIN_PASSWORD_LENGTH } from "../errors";
 import { readNext, withNext } from "../next";
 import { Button } from "../../ui/button";
-import { AUTH_PATHS, H1, LINK, NOTE } from "../../constants";
+import { AUTH_PATHS, MIN_PASSWORD_LENGTH, H1, LINK, NOTE } from "../../constants";
 import { EmailField, ErrorSummary, FORM, GoogleButton, PASSWORD_HINT, PasswordField } from "./parts";
 import { emailProblem, useAuthSubmit } from "./useAuthSubmit";
 

@@ -301,7 +301,8 @@ BATCH = 25
 DELETING_GRACE_S = 600
 STALE_STATES = (*UPLOAD_STATES, *FAILURES)
 
-# Session creation replay retention and header validation.
+# Session creation limits and request replay.
+SESSION_TITLE_MAX_CHARS = 200
 IDEMPOTENCY_TTL = timedelta(hours=24)
 MAX_KEY_LEN = 200
 

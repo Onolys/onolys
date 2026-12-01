@@ -22,7 +22,8 @@ export function reportView(overrides: Partial<Schemas["ReportView"]> = {}): Sche
 export function uploadLimits(overrides: Partial<Schemas["UploadLimits"]> = {}): Schemas["UploadLimits"] {
   return {
     max_bytes: 1024 * 1024, max_duration_s: 60, interview_max_duration_s: 60,
-    short_warning_s: 10, extensions: ["mp3"], mime_types: ["audio/mpeg"],
+    short_warning_s: 10, transcript_max_bytes: 1024 * 1024, transcript_min_words: 50,
+    session_title_max_chars: 200, extensions: ["mp3"], mime_types: ["audio/mpeg"],
     ...overrides,
   };
 }

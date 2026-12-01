@@ -39,7 +39,7 @@ The contract is [`onolys/api/openapi.json`](../../onolys/api/openapi.json) (gene
 | `GET /sessions/{id}/runs` · `GET /runs/{run_id}` | `listRuns`, `getRun` | Run status and `run_info` |
 | `GET /sessions/{id}/reports` | `listReports` | Report versions |
 | `GET /sessions/{id}/reports/{version}` | `getReport` | One report |
-| `GET /upload-limits` | `getUploadLimits` | Accepted audio limits (Bearer or API key): `max_bytes`, `max_duration_s`, `interview_max_duration_s`, `short_warning_s`, `extensions`, `mime_types` |
+| `GET /upload-limits` | `getUploadLimits` | Accepted audio formats and input limits for recordings, transcript uploads, and session titles (Bearer or API key) |
 | `GET /scenarios` | `listScenarios` | Practice-client scenarios (public fields only) plus the selectable voices |
 | `POST /interviews` | `createInterview` | Start an AI practice interview (`scenario_id`, optional `voice`) |
 | `GET /interviews/{id}` | `getInterview` | Interview state and elapsed duration |
@@ -49,6 +49,8 @@ The contract is [`onolys/api/openapi.json`](../../onolys/api/openapi.json) (gene
 | `POST /auth/email/password-reset` | `sendPasswordResetEmail` | No auth; body `{email}`; always `202 {}` (known, unknown, disabled and failed sends look the same) |
 
 `operationId`s are stable: client generators key on them.
+
+The upload limits response includes accepted audio `extensions` and `mime_types`, the recording `max_bytes`, the default English speech-to-text route's `max_duration_s`, `interview_max_duration_s`, and the advisory `short_warning_s`. It also returns `transcript_max_bytes`, `transcript_min_words`, and `session_title_max_chars`. The browser uses these values for guidance and prechecks. Upload validation applies the limits for the session's selected speech-to-text route. [Upload limits schema](../contracts/public/upload-limits.schema.json)
 
 ## Cancel
 
@@ -185,11 +187,11 @@ The same script is the intro of local/test `/v1/docs`; a test runs it against a 
 ## Regenerating
 
 ```
-uv run --package onolys-api python -m onolys_api.openapi     # onolys/api/openapi.json
-uv run --package onolys-api python -m onolys_api.contracts   # docs/contracts/public/*.schema.json
+uv run --frozen --package onolys-api python onolys/api/tools/gen_contracts.py
+npm --prefix onolys/web run gen:api
 ```
 
-CI job `api` regenerates both and fails on any diff.
+Product API CI verifies OpenAPI and the public schemas. Product web CI checks the generated TypeScript types.
 
 ### Caller-selected coding span
 
