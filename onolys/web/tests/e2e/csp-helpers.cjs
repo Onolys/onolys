@@ -50,10 +50,14 @@ async function axeGate(page) {
     .map((v) => `${v.id} (${v.impact}) x${v.nodes.length}: ${v.nodes.slice(0, 4).map((n) => n.target.join(" ") + " :: " + (n.any[0] && n.any[0].message || "")).join(" | ")}`);
 }
 
-async function shotTo(page, name, csp) {
+async function shotTo(page, name, csp, { fullPage = true } = {}) {
   if (process.env.E2E_SHOTS !== "1") return;
   fs.mkdirSync(SHOTS, { recursive: true });
-  const shoot = () => page.screenshot({ path: path.join(SHOTS, `${name}.png`), fullPage: true });
+  const shoot = () => page.screenshot({
+    path: path.join(SHOTS, `${name}.png`),
+    fullPage,
+    animations: "disabled",
+  });
   await (csp ? csp.ignoreStyleInjectionDuring(shoot) : shoot());
 }
 

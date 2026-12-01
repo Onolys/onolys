@@ -112,7 +112,7 @@ test.describe("CSP smoke: zero violations under the stack CSP", () => {
     await link.scrollIntoViewIfNeeded();
     await link.click();
     await expect(dlg.locator(".hl")).toHaveCount(1);
-    await shotTo(page, "mobile-coded-transcript", csp);
+    await shotTo(page, "mobile-coded-transcript", csp, { fullPage: false });
     await page.keyboard.press("Escape");
     await expect(dlg).toHaveCount(0);
     await expect(link).toBeFocused();
