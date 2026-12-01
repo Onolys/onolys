@@ -371,7 +371,7 @@ describe("New session form: change goal + one submit (flag off)", () => {
     await choose(mp3());
     await goal("Walk more");
     await userEvent.click(start());
-    expect(await screen.findByText(/too long/i)).toBeInTheDocument();
+    expect(await screen.findByText("Shorten the change goal and try again.")).toBeInTheDocument();
     expect(audio()).toHaveLength(0);
     expect(here(router)).toBe("/sessions/new");
   });
