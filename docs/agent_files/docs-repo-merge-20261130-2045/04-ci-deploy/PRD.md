@@ -16,10 +16,10 @@ Merged repo, two independent pipelines. Product: `prod-ci`, `prod-deploy-staging
 - Eval deploy identity lives in the old repo. `Onolys/onolys-eval` vars `GCP_PROJECT WIF_PROVIDER DEPLOYER_SA HOSTING_SITE VITE_FIREBASE_*`, environment `eval` [verified: `gh variable list`]. WIF provider condition is `assertion.repository=='Onolys/onolys-eval' && ref=='refs/heads/main'` [verified: `eval/infra/isolated-environment/deployer.tf:12`], so the new repo cannot deploy until Terraform changes.
 - Eval CI job `eval-backend-emulators` takes ~9.5 min on the latest green run (19:52:45 to 20:02:19), over infra rule 1 (5 min) [verified: `gh run view`].
 - Nothing enforces "no `eval/` imports in `onolys/`", duplicate code, or doc links today.
-- Deployed eval returns HTTP 503 "Dataset catalog unavailable." [verified: user report; `catalog.py:180,199` `except Exception` swallows the cause].
+- Deployed eval returns HTTP 503 "Dataset catalog unavailable." [verified: user report; `catalog.py:180,199` `except Exception` swallows the cause]. After 03, a required manifest `endpoint` makes old bucket manifests fail validation.
 
 ## Goals / Non-Goals
-**Goals:** path-split CI and deploy per matrix below; import guard; jscpd report-only; link check; secrets/WIF cutover list; required-check names; catalog 503 root-caused and logged; infra-rules compliance.
+**Goals:** path-split CI and deploy per matrix below; import guard; jscpd report-only; link check; secrets/WIF cutover (agent-run); catalog 503 root-caused and logged; infra-rules compliance.
 **Non-Goals:** flipping jscpd to blocking (06); rule text (05); per-component eval deploys; eval nightly or eval PR previews; changing eval's GCP project; Terraform for prod/staging.
 
 ## Requirements
@@ -46,8 +46,8 @@ Rows are changed paths; columns are what runs. "CI" = test jobs; "Deploy" = main
 | `eval/**` | no | yes | yes | no | yes | no |
 | `onolys/api/**`, `onolys/engine/**` | yes | yes | yes | yes | yes | tag only |
 | `onolys/web/**` | yes | yes (eval web) | yes | yes | yes | tag only |
-| `onolys/infra/models.yaml` | yes | yes | yes | yes | yes | tag only |
-| other `onolys/**` (infra tf, firebase, scripts) | yes | no | yes | yes | no | tag only |
+| `onolys/infra/{models,prices}.yaml`, `onolys/infra/staging/{routes,stt_providers}.yaml` (config moved by 03) | yes | yes | yes | yes | yes | tag only |
+| other `onolys/**` (infra tf, firebase, scripts; not the four config files above) | yes | no | yes | yes | no | tag only |
 | `pyproject.toml`, `uv.lock` (one lock) | yes | yes | yes | yes | yes | tag only |
 | `.dockerignore` (root, api image only) | yes | no | yes | yes | no | tag only |
 | `docs/**` only | no | no | links + jscpd | no | no | no |
@@ -87,7 +87,7 @@ Unit-tested with fixtures (violating and clean) beside the existing script tests
 - Infra rule 1: every PR job under 5 min. `eval-backend-emulators` (~9.5 min) is split into parallel shards by test directory (2 or 3, measured) before merge. New jobs (guard, links, jscpd, filter test) are seconds to 2 min. `timeout-minutes: 5` stays on all. Nightly may exceed. Rule 2 (tests in CI): no change.
 - Rule 1 job list for 05 to paste: `prod-engine, prod-api-unit, prod-api-emulator, prod-api-coverage, prod-api-rules, prod-api-image, prod-web, prod-web-e2e, prod-infra`; `eval-guards, eval-infra, eval-core, eval-backend, eval-backend-emulators (shards), eval-image, eval-web`; `repo-import-guard, repo-duplicates, repo-docs-links, repo-path-filters, repo-actionlint`.
 - `required_gate.py` `JOB_FLAGS` renamed to match, and an eval equivalent (or one parametrised script) for `eval-required`.
-- Required checks today: none. `Onolys/onolys` ruleset `main` (squash only, linear history) has `required_status_checks: []` and `enforcement: disabled`; `Onolys/onolys-eval` ruleset `main` is active with `[]` [verified: `gh api rulesets`]. No name to preserve. Recommend requiring `prod-required`, `eval-required`, `repo-required` (each always runs) once green. `prod-tags` ruleset (`refs/tags/prod-*`) unchanged.
+- Required checks: not a deliverable (owner decision 2026-12-01; owner enables the ruleset later). Suggested check names then: `prod-required`, `eval-required`, `repo-required`.
 
 ### R8 Secrets / vars / WIF inventory
 No GitHub secrets exist in either repo; everything is repository variables [verified: `gh secret list` empty]. `Onolys/onolys` already holds the eval set under an `EVAL_` prefix (seeded 2026-11-25/26); values match the old repo [verified].
@@ -102,15 +102,16 @@ No GitHub secrets exist in either repo; everything is repository variables [veri
 | region | `GCP_REGION` | `GCP_REGION` (fallback `us-central1`) | absent, default used |
 | GitHub environment `eval` | exists | absent (only `copilot`, `production`, `staging`) | **missing** |
 Trap: `Onolys/onolys` already has an unprefixed `WIF_PROVIDER` that is prod's. `eval-deploy` must read only `EVAL_*` or it authenticates against the wrong pool.
-WIF: attribute condition and principalSet in `eval/infra/isolated-environment` are pinned to repo `Onolys/onolys-eval` [verified]; no `gcloud` here, live state not checked [OPEN-3].
+WIF: attribute condition and principalSet in `eval/infra/isolated-environment` are pinned to repo `Onolys/onolys-eval` [verified]. [RESOLVED OPEN-3: gcloud IS installed at `/root/google-cloud-sdk/bin/gcloud` (not on PATH; call by full path or add to PATH), authenticated as the owner account, default project `onolys-staging`; pass `--project` explicitly for the eval project (`onolys-eval`). Implementing agents use it for logs, IAM, WIF checks and changes (owner 2026-12-01).]
+Agent work (owner decision 2026-12-01; not owner steps), done with gcloud and gh before the first merged eval deploy: (1) WIF Terraform change in `eval/infra/isolated-environment` (`github_repository = "Onolys/onolys"`) plus apply, then confirm provider condition and SA binding; (2) create GitHub environment `eval` on `Onolys/onolys` (deployment branch `main` only) via `gh api`; (3) confirm `EVAL_*` vars, optionally add `GCP_REGION`; (4) run 03's agent steps (backfill, Firestore index, manifest re-upload); (5) set any other secrets/vars needed. Only a step `gh` cannot do (repo-admin UI) goes to the owner.
 
 ### R9 Catalog 503 debug (task in the eval deploy cutover; run via dev-bug)
 Symptom: `GET /v1/datasets` (and `/v1/datasets/{id}`) -> 503 "Dataset catalog unavailable." The handlers catch every exception, so the cause is invisible.
-Read-only findings so far (no `gcloud` on this machine, so Cloud Run logs and bucket IAM are unchecked):
+Read-only findings so far (Cloud Run logs and bucket IAM not yet checked; use `/root/google-cloud-sdk/bin/gcloud`):
 - `BlobStore.list_keys` exists in the deployed pin `b40cf8a8` [verified: `git show b40cf8a8:api/src/onolys_api/data/blobs.py:59`], so the #10 `Bucket`->`BlobStore` change is not an `AttributeError`.
 - `eval.onolys.com` serves the SPA; `/v1/datasets` on that host returns the SPA HTML (200), so the API is on the Cloud Run URL, not the hosting origin. Logs must be read there.
-Ranked suspects: (1) bucket manifest fails `DatasetManifest.model_validate` (schema drift from eval #10-#12; and, after 03, a required `endpoint` that old bucket manifests lack, which is the same 503); (2) runtime SA lacks `storage.objects.list/get` on the datasets bucket; (3) a prefix directory not matching `IDENTIFIER` (`catalog.py:17`) or a `dataset_id` != folder name (`read_dataset`, line 158), since one bad dataset fails the whole list.
-Required work: (a) `gcloud logging read` on `onolys-eval-backend-eval`, resource `cloud_run_revision`, around a request, to get the real exception; `gcloud storage ls gs://<datasets bucket>/datasets/` and `buckets get-iam-policy`; (b) fix the root cause (data, IAM via eval Terraform, or code); (c) change both handlers to `logger.exception("dataset catalog failed", extra={dataset_id})` (type, message, bucket key; no manifest body, no PHI) while still returning 503; (d) a regression test: bad manifest -> 503 and a log record; one bad dataset in the list must not hide valid ones is a behaviour decision [OPEN-4, default: skip the bad one, log it]. Order matters: the 03 manifest re-upload (03 manual step 3) precedes the first merged-repo eval deploy.
+Ranked suspects: (1) bucket manifest fails `DatasetManifest.model_validate` (schema drift from eval #10-#12; and, after 03, a required `endpoint` that old bucket manifests lack, which is the same 503); (2) runtime SA lacks `storage.objects.list/get` on the datasets bucket; (3) a prefix directory not matching `IDENTIFIER` (`catalog.py:17`) or a `dataset_id` != folder name (`read_dataset`, line 158), since one bad dataset fails the whole list today.
+Required work: (a) `gcloud logging read` on `onolys-eval-backend-eval`, resource `cloud_run_revision`, around a request, to get the real exception; `gcloud storage ls gs://<datasets bucket>/datasets/` and `buckets get-iam-policy`; (b) fix the root cause (data, IAM via eval Terraform, or code); (c) log the real exception server-side in both handlers: `logger.exception("dataset catalog failed", extra={dataset_id})` (type, message, bucket key; no manifest body, no PHI). (d) Behaviour [RESOLVED OPEN-4: one broken dataset must not hide the list (owner 2026-12-01)]: `GET /v1/datasets` returns the good datasets plus an `errors` list of `{dataset_id, reason}` (short reason, no PHI), HTTP 200; the eval web shows the good datasets and an error banner at the top of the screen naming the failing datasets. `GET /v1/datasets/{id}` for a broken dataset returns an error (503 "Dataset catalog unavailable.") with the exception logged. The API response shape change (new `errors` field) touches eval web (types in `api.ts` plus the banner component), owned by 04's catalog task. (e) Regression tests: one bad manifest among good ones -> list returns the good ones plus an `errors` entry and a log record; detail endpoint on the bad one -> error and log record; web test for the banner. Order matters: the 03 manifest re-upload (03 agent step 3) precedes the first merged-repo eval deploy.
 
 ## Architecture
 ```
@@ -140,25 +141,20 @@ Dockerignore (01 [OPEN-2]): every image build in CI and deploy goes through Buil
 | 11 | Eval vars | `EVAL_*` repo vars; environment `eval` | Unprefixed | `WIF_PROVIDER` is already prod's |
 | 12 | Old repos | Archive only after first green merged eval deploy | At merge | Locked brief |
 
-## Manual steps (owner / admin)
-1. Terraform (eval project, `eval/infra/isolated-environment`): set `github_repository = "Onolys/onolys"`, apply; confirm the WIF provider condition and SA binding accept the new repo. Before merging PR 1.
-2. Create GitHub environment `eval` on `Onolys/onolys`, deployment branch `main` only.
-3. Confirm `EVAL_*` vars (above) and optionally add `GCP_REGION`.
-4. Run 03's pre-deploy steps (run backfill, firestore index, re-upload manifests) before the first eval deploy.
-5. After first green `eval-deploy` from the merged repo: archive `Onolys/onolys-eval` and `onolys-common`; delete the old repo's vars.
-6. Enable the `main` ruleset on `Onolys/onolys` (currently disabled) and add required checks `prod-required`, `eval-required`, `repo-required`.
-7. If catalog root cause is bucket IAM or data, apply/fix (Terraform, upload) with admin rights.
+## Manual steps (owner)
+1. After first green `eval-deploy` from the merged repo: archive `Onolys/onolys-eval` and `onolys-common`; delete the old repo's vars.
+2. Anything `gh`/`gcloud` cannot do (repo-admin UI only): agent records it, owner does it. WIF Terraform, GitHub environment `eval`, vars/secrets, 03's backfill/index/manifest re-upload and catalog root-cause fixes are agent work (R8, R9).
 
 ## Risks / Open Questions
 - Misfire: eval change deploys prod or vice versa. Mitigation R4; `scope` fails open only to deploy the right target.
 - First merged deploy fires both chains and a failed WIF auth marks eval red; mitigated by step 1 before merge; recover with `workflow_dispatch`.
 - [OPEN-1] jscpd `minLines`/`minTokens`/ignore of `tests`. Default: 10/80, tests ignored; tune against the merged tree; 06 owns blocking.
-- [OPEN-3] WIF binding and Cloud Run state not verified (`gcloud` missing). Default: owner or the implementing agent checks with credentials in task 1.
-- [OPEN-4] Should one broken dataset hide the list? Default: skip and log.
+- [RESOLVED OPEN-3: gcloud available at `/root/google-cloud-sdk/bin/gcloud`, owner account, `--project` explicit (owner 2026-12-01)]; implementing agents verify WIF binding and Cloud Run state in task 1.
+- [RESOLVED OPEN-4: list returns good datasets plus `errors`; web shows banner naming failing datasets; detail endpoint errors for a broken dataset (owner 2026-12-01)]
 - [OPEN-5] Eval emulator shard count. Default: split by test directory, measure; 2 if each shard under 5 min.
 - [OPEN-6] `eval-deploy` is whole-pipeline (worker, backend, site, firestore) on any eval trigger. [DEFERRED] per-component gating.
 - [RESOLVED: link-check scope] Excludes `docs/agent_files/**`.
-- [RESOLVED: models.yaml] Single file `onolys/infra/models.yaml` is in the `eval` filter (03 OPEN-1).
+- [RESOLVED: config files] `onolys/infra/{models,prices}.yaml` and `onolys/infra/staging/{routes,stt_providers}.yaml` are in the `eval` filter (03 OPEN-1, owner 2026-12-01).
 
 ## Acceptance Criteria
 1. `ls .github/workflows` shows only `prod-*`, `eval-*`, `repo-checks.yml`, `_deploy-cloudrun.yml`; `actionlint` passes.
@@ -168,5 +164,5 @@ Dockerignore (01 [OPEN-2]): every image build in CI and deploy goes through Buil
 5. `repo-duplicates` posts a report (artifact + summary) and exits 0 with duplicates present; `repo-docs-links` fails on a broken relative link and ignores `docs/agent_files/`.
 6. Every PR job under 5 minutes, including all emulator shards.
 7. After merge: first `eval-deploy` is green from `Onolys/onolys`; a later `docs/`-only commit deploys nothing.
-8. `GET /v1/datasets` returns 200 on eval.onolys.com's backend; an induced bad manifest logs the real exception (no manifest content) and returns 503; regression test exists.
+8. `GET /v1/datasets` returns 200 on eval.onolys.com's backend; an induced bad manifest yields the good datasets plus an `errors` entry, logs the real exception (no manifest content), and the web shows the error banner; detail endpoint on the bad dataset errors; regression tests exist.
 9. `check_import_direction`, jscpd and link-check names appear in 05's infra-rules rule 1 list.

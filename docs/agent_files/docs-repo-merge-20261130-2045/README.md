@@ -13,7 +13,7 @@ Brief and full decision log: [brainstorm.md](brainstorm.md).
 | 01 | repo-move | PR 1 | 1 | none | One move commit: product under `onolys/`, eval copied fresh to `eval/`, one uv workspace + lock, root-context Dockerfiles, path fixes | [PRD](01-repo-move/PRD.md) |
 | 05 | rules | PR 1 | 1 | none (independent; task order after 02/04 for names) | Rule 2 rewrite, new rules 18 (no dup) and 19 (config), `docs-rules.md`, core rule 1, wording fixes | [PRD](05-rules/PRD.md) |
 | 02 | drop-common | PR 1 | 2 | 01 | `@onolys/common` source into `onolys/web/src/design-system/` (`@ds` alias); eval web aliases it; eval-only controls to `eval/web/src/ui/` | [PRD](02-drop-common/PRD.md) |
-| 03 | config-endpoint | PR 1 | 2 | 01 | One `models.yaml` (`onolys/infra/`), eval `endpoint` field (`miti`), selector, backfill | [PRD](03-config-endpoint/PRD.md) |
+| 03 | config-endpoint | PR 1 | 2 | 01 | One config copy in `onolys/infra/` (models, routes, stt, prices; eval keeps report YAMLs only), eval `endpoint` field (`miti`), selector, backfill | [PRD](03-config-endpoint/PRD.md) |
 | 04 | ci-deploy | PR 1 | 3 | 01, 02, 03 | Path-split workflows, deploy gate, import guard, jscpd report, link check, secrets/WIF | [PRD](04-ci-deploy/PRD.md) |
 | 06 | audit | PR 2+ | 4 | PR 1 merged (04), 05 | Delete old `agent_files`, whole-repo audit, ranked report, fix PRs by area, jscpd flip to blocking | [PRD](06-audit/PRD.md) |
 | 07 | docs-rebuild | later | 5 | 06 fixes | Rebuild single `docs/` tree SP04-style per `docs-rules.md` | [PRD](07-docs-rebuild/PRD.md) |
@@ -41,7 +41,8 @@ flowchart LR
 
 ## 4. Cross-cutting seams
 - Shared UI path: `onolys/web/src/design-system/` (02) is the `<shared-ui-dir>` for rule 15 (05 R7).
-- `onolys/infra/models.yaml` is an eval deploy trigger (03 OPEN-1 resolved in 04 filter).
+- Config single source: everything except eval report YAMLs (and dataset data) lives in `onolys/` (`infra/{models,prices}.yaml`, `infra/staging/{routes,stt_providers}.yaml`); eval image copies them; all four are eval deploy triggers (03 OPEN-1/2, 04 filter).
+- Catalog returns partial list + `errors` list; eval web shows an error banner naming failing datasets (04 R9; new response field touches eval web types).
 - Link check excludes `docs/agent_files/**` (04 R7; matches docs-rules scope in 05).
 - 04 adds `repo-checks.yml` (shared checks) besides `prod-*` / `eval-*`; flagged deviation from prefix lock.
 - Root `pyproject.toml`/`uv.lock` trigger both pipelines (04 vs 01 R3).
@@ -63,13 +64,13 @@ flowchart LR
 | 02-1 | Tailwind `@import "@ds/..."` may ignore Vite alias in eval CSS | Try alias; else relative path | No |
 | 02-2 | `components.json` (shadcn CLI) | Drop | No |
 | 02-3 | Does `v0.5.0` tag equal common `main`? | Copy `main`; diff at copy time | No |
-| 03-1 | Eval must redeploy when `models.yaml` changes | 04 adds file to eval filter (resolved) | No |
-| 03-2 | Eval `stt_providers.yaml` identical to product's | Keep eval-owned; revisit | No |
+| 03-1 | Eval must redeploy when moved config changes | RESOLVED: 04 adds all four moved files (`models`, `prices`, staging `routes`, `stt_providers`) to eval filter | No |
+| 03-2 | Eval `stt_providers.yaml` identical to product's | RESOLVED (owner 2026-12-01): eval copy deleted; all config except report YAMLs lives in `onolys/` | No |
 | 03-3 | Engine folders flat, not `evaluations/<endpoint>/` | Leave; endpoint is eval-side mapping | No |
 | 03-4 | `PROD_ENGINE` default per endpoint | Deferred to 2nd endpoint | No |
 | 04-1 | jscpd `minLines`/`minTokens`/ignores | 10/80, tests ignored; tune; 06 owns blocking | No |
-| 04-3 | WIF binding and Cloud Run state unverified (no `gcloud`) | Owner/agent checks with creds in task 1 | Owner/admin |
-| 04-4 | One broken dataset hides the list? | Skip and log | No |
+| 04-3 | WIF binding and Cloud Run state unverified | RESOLVED (owner 2026-12-01): gcloud at `/root/google-cloud-sdk/bin/gcloud`, owner account; agents check in task 1 | No |
+| 04-4 | One broken dataset hides the list? | RESOLVED (owner 2026-12-01): list returns good datasets + `errors`; web banner; detail errors | No |
 | 04-5 | Eval emulator shard count | Split by test dir; 2 if each shard < 5 min | No |
 | 04-6 | `eval-deploy` is whole-pipeline on any eval trigger | Deferred (per-component gating) | No |
 | 05-1 | Exact shared-ui path for rule 15 | 02's `onolys/web/src/design-system/` | No |
@@ -85,16 +86,8 @@ flowchart LR
 Note: 04 has no OPEN-2 (numbering gap in PRD). Deferred items are in the PRDs.
 
 ## 6. Owner manual steps
-- Before PR 1 merges: merge onolys #98 and other work; no other PRs open.
-- 04: Terraform in `eval/infra/isolated-environment`: `github_repository = "Onolys/onolys"`, apply, confirm WIF condition + SA binding (before merging PR 1).
-- 04: Create GitHub environment `eval` (branch `main` only); confirm `EVAL_*` vars (optional `GCP_REGION`); copy needed secrets/WIF.
-- 04: Enable `main` ruleset on `Onolys/onolys`; required checks `prod-required`, `eval-required`, `repo-required`.
-- 04: If catalog 503 root cause is bucket IAM/data, fix with admin rights.
-- 03 (before first eval deploy): run backfill (`endpoint="miti"` on `eval_runs`); `firebase deploy --only firestore:indexes`; re-upload dataset manifests (`eval upload <id>`); delete runs that still error.
 - After first green merged `eval-deploy`: archive `Onolys/onolys-eval` and `onolys-common`; delete old repo vars.
-- 01: delete local debris in primary checkout (`eval/.venv`, `engines/`, `frontend/`, old `eval/*`); `uv sync` at root, `npm ci` in `onolys/web` and `eval/web`.
-- 01/brainstorm: dataset licences (AnnoMI, CASAA, HLQC, overrides, others).
-- 02: landing repo copies needed common pieces itself.
-- 06: approve eval objective (G1), report + owner decisions (G2); run live checks; rotate any exposed secret; check GitHub-side settings (branch protection, secret scanning, Actions).
-- 07: review eval concept pages, MITI wording, clinical examples; confirm `mission.md` needs only stale-fact edits.
-- 05: none.
+- Later: enable required checks / `main` ruleset (suggested `prod-required`, `eval-required`, `repo-required`).
+- Dataset licences (AnnoMI, CASAA, HLQC, overrides, others).
+
+Agent-run (owner decision 2026-12-01; gcloud at `/root/google-cloud-sdk/bin/gcloud`, `gh`): WIF Terraform change + apply, GitHub environment `eval`, `EVAL_*` vars/secrets, 03 backfill + Firestore index + manifest re-upload, catalog root-cause fixes. Owner only does what `gh`/`gcloud` cannot.
