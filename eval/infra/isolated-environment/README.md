@@ -6,7 +6,7 @@ production are owned by `Onolys/onolys` and are not defined here; the root refus
 The shared resources live in `../modules/environment`.
 Examples are in `examples/`; state buckets and credentials are configured separately.
 
-See [runtime settings and staged rollout](../../docs/implementation/isolated-environments.md).
+See [runtime settings and staged rollout](../../../docs/eval/implementation/isolated-environments.md).
 No apply, database deletion or deployment is automatic from this source checkout.
 
 CI runs formatting, validation and provider-mocked plan assertions. Use Terraform 1.9.8
@@ -25,10 +25,10 @@ uses Application Default Credentials with Cloud Run read access and requires
 Run from the repository root.
 
 ```sh
-terraform -chdir=infra/isolated-environment init -backend-config=backend-eval.hcl
-python3 infra/scripts/live-tfvars.py && terraform -chdir=infra/isolated-environment plan \
+terraform -chdir=eval/infra/isolated-environment init -backend-config=backend-eval.hcl
+python3 eval/infra/scripts/live-tfvars.py && terraform -chdir=eval/infra/isolated-environment plan \
   -var-file=environment-eval.tfvars -var-file=live.tfvars
-python3 infra/scripts/live-tfvars.py && terraform -chdir=infra/isolated-environment apply \
+python3 eval/infra/scripts/live-tfvars.py && terraform -chdir=eval/infra/isolated-environment apply \
   -var-file=environment-eval.tfvars -var-file=live.tfvars
 ```
 
@@ -37,4 +37,4 @@ script with `--region`. For initial provisioning before the backend service
 exists, omit the script and `-var-file=live.tfvars` to use the Terraform default.
 
 Terraform owns `llm_secrets`, a map from environment variable names to Secret
-Manager base IDs. Seed secret values separately with `infra/scripts/seed-secrets.py`.
+Manager base IDs. Seed secret values separately with `eval/infra/scripts/seed-secrets.py`.
