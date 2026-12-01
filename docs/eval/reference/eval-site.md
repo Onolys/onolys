@@ -1,5 +1,7 @@
 # Evaluation site
 
+Audience: eval users
+
 Sign in with a verified, allowlisted account to compare MITI coding across
 engine configurations and against available human labels. Eval accounts are
 issued by the operator in the separate `onolys-eval` Firebase project.
@@ -9,13 +11,16 @@ issued by the operator in the separate `onolys-eval` Firebase project.
 
 1. Open **New Run**. In **Dataset** mode, choose a dataset and use **Sessions to
    run** to take the first N sessions in manifest order. The picker shows the
-   source media and available labels. [Dataset reference](eval-datasets.md)
+   source media and available labels. Select **Share run results with other
+   eval users** to let other allowlisted accounts view the results. The
+   option is off by default. [Dataset reference](eval-datasets.md)
 2. In **Upload** mode, choose one audio file (`.mp3`, `.wav`, `.m4a`, `.webm` or
    `.ogg`), a `transcript.v1` JSON file or a UTF-8 `.txt` transcript. You can
    attach optional `gold.v1` human labels. Enter a change goal and language and,
    if needed, set a coded span in turns or milliseconds. In plain text, use
    `T:` for the clinician and `C:` for the client. When the upload asks you to
    identify the clinician, review the speaker samples and confirm the label.
+   Your uploads and the runs they produce are private to your account.
 3. Select **Engines**, **Models**, **Tiers** and **Efforts**. Each model has its
    own tiers, and each tier lists its supported efforts. Select `miti-parts`
    to assign codes to parts within clinician turns with a chat model. Select
@@ -43,10 +48,14 @@ closes.
 
 ## Find and manage runs
 
-**History** shows one row per saved run, with its dataset or upload, number
+**History** shows your runs and shared reference runs. Each row lists the
+dataset or upload, number
 of sessions, evaluation, model and tier, effort and repeats, engine version,
 status, failures and estimated cost. Use search, date and column filters,
 or sorting to find a run.
+
+Only the account that launched a run can rerun, cancel, or delete it.
+Rerunning a shared reference run creates a private run.
 
 | Action | Behavior |
 |---|---|

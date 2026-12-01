@@ -64,6 +64,7 @@ class RunRequest(RunMetadata):
     selection: Selection = Field(default_factory=Selection)
     repeats: StrictInt = 1
     allow_duplicates: StrictBool = False
+    share_reference: StrictBool = False
     change_goal: str | None = Field(default=None, min_length=1, max_length=MAX_CHANGE_GOAL_CHARS)
     language: str | None = Field(default=None, min_length=1, max_length=64)
     coded_span: dict | None = None
@@ -76,6 +77,8 @@ class RunRequest(RunMetadata):
             or not set(self.engines) <= set(ENDPOINTS[self.endpoint])
         ):
             raise ValueError("Invalid run selection")
+        if self.share_reference and not self.input.dataset_id:
+            raise ValueError("Only reference dataset runs can be shared")
         if self.input.dataset_id and self.coded_span is not None:
             raise ValueError("Dataset spans come from the manifest")
         return self

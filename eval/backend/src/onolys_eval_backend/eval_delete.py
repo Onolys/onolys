@@ -6,6 +6,7 @@ import logging
 
 from fastapi import APIRouter, HTTPException, Request
 
+from onolys_eval_backend.access import require_run
 from onolys_eval_backend.constants import (
     DELETE_MAX_ATTEMPTS as MAX_ATTEMPTS,
 )
@@ -65,9 +66,7 @@ def delete_run(request: Request, run_id: str, body: dict):
     if body.get("confirm_run_id") != run_id:
         raise HTTPException(422, "confirm_run_id must equal the run id.")
     repository = services.repository
-    doc = repository.get_run(run_id)
-    if doc is None:
-        raise HTTPException(404, "Run not found.")
+    doc = require_run(repository, run_id, request.state.user_uid, write=True)
     if doc.get("status") not in TERMINAL_RUN_STATES | {"deleting"}:
         raise HTTPException(409, {
             "code": "run_active",

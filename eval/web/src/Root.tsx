@@ -39,6 +39,11 @@ function EvalUnverified() {
   </div>;
 }
 function AllowedApp({ baseFetch }: { baseFetch: typeof fetch }) {
+  const { user } = useAuth();
+  return user ? <AuthenticatedApp key={user.uid} baseFetch={baseFetch} /> : null;
+}
+
+function AuthenticatedApp({ baseFetch }: { baseFetch: typeof fetch }) {
   const { service, signOut } = useAuth();
   const [denied, setDenied] = useState<{ code?: string } | null>(null);
   const api = useMemo(() => createEvalApi(getConfig().evalApiUrl, createAuthFetch({

@@ -25,6 +25,7 @@ export function NewRun({ api, onLaunchCreated }: { api: EvalApi; onLaunchCreated
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [mode, setMode] = useState<Mode>('dataset');
+  const [shareReference, setShareReference] = useState(false);
   const [options, setOptions] = useState<Options>();
   const [endpointList, setEndpointList] = useState<Endpoint[]>();
   const [endpoint, chooseEndpoint] = useEndpoint(endpointList);
@@ -122,7 +123,7 @@ export function NewRun({ api, onLaunchCreated }: { api: EvalApi; onLaunchCreated
   };
   const changeMode = (next: Mode) => {
     if (mode === next) return;
-    setMode(next); setOptions(undefined); setOptionsLoading(true); setEngines([]); setSelection(emptySelection); setError('');
+    setMode(next); setShareReference(false); setOptions(undefined); setOptionsLoading(true); setEngines([]); setSelection(emptySelection); setError('');
     setDataset(undefined); setSessionLimit(0);
   };
   const datasetReady = !!dataset && dataset.dataset_id === datasetId;
@@ -191,6 +192,7 @@ export function NewRun({ api, onLaunchCreated }: { api: EvalApi; onLaunchCreated
       endpoint,
       input: mode === 'dataset' ? { dataset_id: datasetId, session_ids: sessionIds } : { upload_id: upload!.upload_id },
       engines, selection, repeats, ...runDetails,
+      ...(mode === 'dataset' && shareReference ? { share_reference: true } : {}),
       ...(mode === 'upload' ? { change_goal: goal.trim(), language: language.trim(), ...(codedSpan ? { coded_span: codedSpan } : {}) } : {}),
     };
     launchRun(input);
@@ -204,7 +206,7 @@ export function NewRun({ api, onLaunchCreated }: { api: EvalApi; onLaunchCreated
     {error && <div role="alert"><p>{error}</p>{errorKind === 'action' ? <Button type="button" disabled={busy} onClick={() => { const action = lastAction.current; if (action) void mutate(action); else setError(''); }}>Retry</Button> : <Button type="button" disabled={busy} onClick={() => { setError(''); setOptionsLoading(true); setLoadAttempt(n => n + 1); }}>Reload choices</Button>}</div>}
     <form aria-busy={busy} onSubmit={event => { event.preventDefault(); startRun(); }}>
       {busy && <p role="status">Working…</p>}
-      <EndpointSelect endpoints={endpointList} value={endpoint} disabled={busy} onChange={next => { if (next === endpoint) return; chooseEndpoint(next); setOptions(undefined); setOptionsLoading(true); setEngines([]); setSelection(emptySelection); setDataset(undefined); setSessionLimit(0); setError(''); }} />
+      <EndpointSelect endpoints={endpointList} value={endpoint} disabled={busy} onChange={next => { if (next === endpoint) return; chooseEndpoint(next); setShareReference(false); setOptions(undefined); setOptionsLoading(true); setEngines([]); setSelection(emptySelection); setDataset(undefined); setSessionLimit(0); setError(''); }} />
       <fieldset disabled={busy}><legend>Run details</legend>
         <label>Name (optional)<Input value={name} maxLength={200} onChange={event => setName(event.target.value)} /></label>
         <label>Description (optional)<Textarea value={description} maxLength={4000} rows={3} onChange={event => setDescription(event.target.value)} /></label>
@@ -212,7 +214,8 @@ export function NewRun({ api, onLaunchCreated }: { api: EvalApi; onLaunchCreated
       <fieldset disabled={busy}><legend>Input</legend>
         <div className="choice-row">{(['dataset', 'upload'] as const).map(value => <label key={value}><input type="radio" name="mode" checked={mode === value} onChange={() => changeMode(value)} />{value === 'dataset' ? 'Dataset' : 'Upload'}</label>)}</div>
         {mode === 'dataset' ? <>
-          <label>Choose dataset<Select value={datasetId} onChange={event => { setDatasetId(event.target.value); setDataset(undefined); setSessionLimit(0); setError(''); }}><option value="" disabled>Select a dataset</option>{datasets.map(d => <option key={d.dataset_id} value={d.dataset_id}>{d.title} ({originalMedia(d.source_media)})</option>)}</Select></label>
+          <Check checked={shareReference} onChange={setShareReference}>Share run results with other eval users</Check>
+          <label>Choose dataset<Select value={datasetId} onChange={event => { setDatasetId(event.target.value); setShareReference(false); setDataset(undefined); setSessionLimit(0); setError(''); }}><option value="" disabled>Select a dataset</option>{datasets.map(d => <option key={d.dataset_id} value={d.dataset_id}>{d.title} ({originalMedia(d.source_media)})</option>)}</Select></label>
           {selectedDataset && <dl className="dataset-source" data-testid="dataset-source">{sourceLine(selectedDataset).split(' · ').map(line => { const separator = line.indexOf(':'); return <div key={line}><dt>{separator >= 0 ? line.slice(0, separator) : 'MITI version'}</dt><dd>{separator >= 0 ? line.slice(separator + 2) : line}</dd></div>; })}</dl>}
           {datasetReady && totalSessions > 0 && <label className="session-limit">Sessions to run: {shownLimit} of {totalSessions}<input type="range" style={{ '--range-fill': `${totalSessions <= 1 ? 100 : (shownLimit - 1) / (totalSessions - 1) * 100}%` } as CSSProperties} min={1} max={totalSessions} step={1} value={shownLimit} aria-valuetext={`${shownLimit} of ${totalSessions} sessions`} onChange={event => setSessionLimit(Number(event.target.value))} /></label>}
         </> : <>

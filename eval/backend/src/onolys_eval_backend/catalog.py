@@ -11,6 +11,7 @@ from onolys_eval.constants import ENDPOINTS, Endpoint
 from onolys_eval.manifest import DatasetManifest, SessionManifest
 from pydantic import BaseModel, ValidationError
 
+from onolys_eval_backend.access import owned_upload
 from onolys_eval_backend.constants import ModelKind
 from onolys_eval_backend.storage import read_json
 
@@ -104,10 +105,10 @@ class DatasetDetail(DatasetManifest):
 
 
 def _upload(request: Request, upload_id: str) -> dict:
-    if not re.fullmatch(r"[A-Za-z0-9_-]+", upload_id):
-        raise HTTPException(404, "Upload not found.")
     try:
-        upload = request.app.state.services.repository.get_upload(upload_id)
+        upload = owned_upload(
+            request.app.state.services.repository, upload_id, request.state.user_uid
+        )
     except Exception:
         raise HTTPException(503, "Upload unavailable.") from None
     if upload is None:

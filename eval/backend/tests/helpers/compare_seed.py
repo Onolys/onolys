@@ -210,7 +210,7 @@ def _create_runs(services, scenario, prefix, engine_version):
         patch.setattr(create, "now", lambda: CREATED_AT)
         patch.setattr(create, "engine_identity", lambda: provenance)
         config = services.config.model_copy(update={"default_preset": "default"})
-        _, runs = create.create_run(services, config, body, "synthetic@example.test")
+        _, runs = create.create_run(services, config, body, "synthetic@example.test", "alice")
     return {(run["engine"], run["combo_key"]): run["run_id"] for run in runs}
 
 

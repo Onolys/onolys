@@ -13,7 +13,7 @@ def test_499_runs_payload_cache_and_cold_timing(isolated_world, monkeypatch):
     scenario = builder.scale(n_sessions=499, combos=("A",)).to_dict()
     assert len(scenario["cells"]) == 499
     seeded = isolated_world.seed(scenario)
-    source = RecordingSource(ServiceEvalRunSource(seeded.services))
+    source = RecordingSource(ServiceEvalRunSource(seeded.services, "alice"))
     monkeypatch.setattr(compare_request, "ServiceEvalRunSource", lambda services: source)
     c = client(services=seeded.services)
     path = f"/v1/compare/reports/overview?runs={seeded.eval_run_id}"

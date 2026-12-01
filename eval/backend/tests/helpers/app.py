@@ -58,7 +58,7 @@ def client(*, claims=None, **kwargs):
     return TestClient(
         create_app(
             EvalConfig(**ENV),
-            verifier=Verifier(claims or {"email": "alice@example.com", "email_verified": True}),
+            verifier=Verifier(claims or {"sub": "alice", "email": "alice@example.com", "email_verified": True}),
             task_verifier=Verifier(TASK_CLAIMS),
             **kwargs,
         )

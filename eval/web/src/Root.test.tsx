@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import type { AuthUser } from '@ds/auth';
 import { afterEach, expect, it, vi } from 'vitest';
 import { navigateEval, Root } from './Root';
 import { signedInService, signedOutService } from './testAuth';
@@ -32,6 +33,44 @@ it('loads New run only after an allowed /me response', async () => {
   await waitFor(() => expect(baseFetch.mock.calls.length).toBe(3));
   expect(String(baseFetch.mock.calls[0][0])).toContain('/v1/me');
 });
+it('clears the previous user view and checks access again when the UID changes', async () => {
+  const account = (uid: string): AuthUser => ({
+    uid, email: 'allowed@example.test', emailVerified: true, displayName: null,
+  });
+  const service = signedOutService();
+  let report = (_user: AuthUser | null) => {};
+  vi.spyOn(service, 'onAuthStateChanged').mockImplementation(callback => {
+    report = callback;
+    callback(account('first'));
+    return () => {};
+  });
+  vi.spyOn(service, 'getToken').mockResolvedValue('synthetic');
+  let gateChecks = 0;
+  const baseFetch = vi.fn(async (input: RequestInfo | URL) => {
+    if (String(input).endsWith('/me')) {
+      gateChecks += 1;
+      return new Response('{}', { status: gateChecks === 1 ? 200 : 403 });
+    }
+    if (String(input).includes('/options')) {
+      return new Response(JSON.stringify({ endpoints: ['miti'] }));
+    }
+    return new Response(JSON.stringify({
+      runs: [{ run_id: 'private-run', can_manage: true, name: 'Private run', input: { upload_id: 'private-upload' },
+        status: 'queued', created_at: '2026-01-01T00:00:00Z', session_count: 1, repeats: 1,
+        engine: 'miti', combo: { model: 'test', tier: 'test', effort: 'low' }, total_units: 1,
+        failed_units: 0, done_units: 0, usage: { calls: 0 }, cost_usd_est: 0,
+        engine_version: 1, engine_git_sha: 'test-sha' }],
+    }));
+  });
+  window.history.replaceState({}, '', '/?view=history');
+  render(<Root service={service} baseFetch={baseFetch} />);
+  await screen.findByRole('button', { name: 'Actions for Private run' });
+  act(() => report(account('second')));
+  expect(await screen.findByText('No access')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Actions for Private run' })).toBeNull();
+  expect(gateChecks).toBe(2);
+});
+
 it('keeps New run hidden on server errors and offers Retry', async () => {
   const baseFetch = vi.fn().mockResolvedValue(new Response('{}', { status: 500 }));
   render(<Root service={await signedInService()} baseFetch={baseFetch} />);
@@ -43,7 +82,7 @@ it('restores an existing backend run from its URL after reload and handles brows
   const baseFetch = vi.fn(async (input: RequestInfo | URL) => {
     const path = String(input);
     return new Response(JSON.stringify(path.endsWith('/me') ? {} : path.includes('/runs/') ? {
-      run_id: 'saved/run', status: 'done', completed_units: 0, total_units: 0, failed_units: 0, cancelled_units: 0,
+      run_id: 'saved/run', can_manage: true, status: 'done', completed_units: 0, total_units: 0, failed_units: 0, cancelled_units: 0,
       usage: { input_tokens: 0, output_tokens: 0 }, cost_usd_est: 0, unpriced_units: 0, units: [],
       launch_id: 'launch', created_at: '2026-11-23T10:00:00Z', input: { upload_id: 'saved-upload' },
       engine: 'miti', combo: { model: 'claude', tier: 'sonnet', effort: 'low' }, combo_key: 'claude/sonnet/low',

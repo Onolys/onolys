@@ -73,6 +73,9 @@ class AllowlistMiddleware:
         except ApiError:  # the verifier raises only 503, when the signing keys are unreachable
             log.warning("eval auth: signing keys unavailable")
             return await deny(send, 503, "upstream_unavailable", "Service temporarily unavailable.")
+        uid = claims.get("sub")
+        if not isinstance(uid, str) or not uid.strip():
+            return await deny(send, 401, "unauthenticated", "Authentication required.")
         email = claims.get("email")
         if not isinstance(email, str) or not email:
             log.info("eval auth denied: email not verified")
@@ -81,5 +84,5 @@ class AllowlistMiddleware:
         if email not in self.allowed:
             log.info("eval auth denied: not on allowlist")
             return await deny(send, 403, "not_allowlisted", "Not allowed.")
-        scope.setdefault("state", {})["user_email"] = email
+        scope.setdefault("state", {}).update(user_uid=uid, user_email=email)
         await self.app(scope, receive, send)

@@ -108,6 +108,20 @@ def verify_tip_quotes(parsed: ParsedRun, run_id: str, turns: Sequence[TurnView])
     return parsed
 
 
+def validate_run_ids(run_ids: Sequence[str]) -> None:
+    if len(run_ids) > MAX_COMPARE_RUNS:
+        raise CompareError(422, "too_many_runs")
+    if (
+        not run_ids
+        or any(
+            len(rid) > MAX_RUN_ID_CHARS or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]*", rid)
+            for rid in run_ids
+        )
+        or len(set(run_ids)) != len(run_ids)
+    ):
+        raise CompareError(422, "invalid_runs")
+
+
 class CompareLoader:
     def __init__(self, source: EvalRunSource, prices: PriceBook,
                  cache: CompareCache | None = None, max_runs: int = MAX_UNITS,
@@ -117,17 +131,7 @@ class CompareLoader:
         self.max_runs, self.max_attempts = max_runs, max_attempts
 
     def load(self, run_ids: Sequence[str]) -> CompareProjection:
-        if len(run_ids) > MAX_COMPARE_RUNS:
-            raise CompareError(422, "too_many_runs")
-        if (
-            not run_ids
-            or any(
-                len(rid) > MAX_RUN_ID_CHARS or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]*", rid)
-                for rid in run_ids
-            )
-            or len(set(run_ids)) != len(run_ids)
-        ):
-            raise CompareError(422, "invalid_runs")
+        validate_run_ids(run_ids)
         # Keep projection order and duplicate labels independent of request order.
         snapshots = {rid: self.source.eval_run(rid) for rid in sorted(run_ids)}
         statuses = {rid: run["status"] for rid, run in snapshots.items()}
