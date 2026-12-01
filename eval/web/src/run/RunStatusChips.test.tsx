@@ -45,9 +45,9 @@ it('cancel requested shows a Cancelling chip', () => {
 it('progress bar value is finished units over total', () => {
   render(<RunStatusChips run={run({ completed_units: 1 })} />);
   const bar = screen.getByRole('progressbar', { name: 'Run progress' });
-  expect(bar.getAttribute('aria-valuenow')).toBe('33'); expect(bar.getAttribute('aria-valuemin')).toBe('0'); expect(bar.getAttribute('aria-valuemax')).toBe('100');
+  expect((bar as HTMLProgressElement).value).toBe(33); expect((bar as HTMLProgressElement).max).toBe(100);
   cleanup(); render(<RunStatusChips run={run({ total_units: 0, completed_units: 0 })} />);
-  expect(screen.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('0');
+  expect((screen.getByRole('progressbar') as HTMLProgressElement).value).toBe(0);
 });
 
 it('usage tiles show tokens, cost, started and the muted STT note', () => {
@@ -55,7 +55,7 @@ it('usage tiles show tokens, cost, started and the muted STT note', () => {
   expect(screen.getByText('Input tokens').nextElementSibling!.textContent).toBe('12,345');
   expect(screen.getByText('Output tokens').nextElementSibling!.textContent).toBe('4');
   expect(screen.getByText('Est. cost').nextElementSibling!.textContent).toBe('~$0.0123');
-  expect(screen.getByText('Started')).toBeTruthy(); expect(screen.getByText(/Elapsed 5m 12s/)).toBeTruthy();
+  expect(screen.getByText('Started')).toBeTruthy(); expect(screen.getByText('Elapsed 5m 12s')).toBeTruthy();
   const note = screen.getByText('Cost is an estimate. Speech-to-text is not included.');
   expect(note.className).toContain('text-muted-foreground');
 });
@@ -72,7 +72,7 @@ it('unpriced units are explained in a popover behind the cost tile', () => {
 });
 it('elapsed stops at cancelled_at and is hidden for finished runs without an end time', () => {
   render(<UsageTiles run={run({ status: 'partial', cancelled_at: '2026-11-23T10:02:00Z' })} now={Date.parse('2026-11-23T11:00:00Z')} />);
-  expect(screen.getByText(/Elapsed 2m 0s/)).toBeTruthy(); cleanup();
+  expect(screen.getByText('Elapsed 2m 0s')).toBeTruthy(); cleanup();
   render(<UsageTiles run={run({ status: 'done' })} now={Date.parse('2026-11-23T11:00:00Z')} />);
   expect(screen.queryByText(/Elapsed/)).toBeNull();
 });

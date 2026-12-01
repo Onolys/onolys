@@ -1,5 +1,5 @@
 import { useRef, useState, type RefObject } from 'react';
-import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@ds';
+import { Button, ConfirmDialog } from '@ds';
 import { isActiveStatus } from './constants';
 import { ApiError, type EvalApi, type RunDetail, type RunSummary } from './api';
 
@@ -29,17 +29,16 @@ export function CancelRunDialog({ api, run, onClose, onUpdated, returnFocus }: {
       try { const reply = await api.cancel(run.run_id); requested = isActiveRun(reply); }
       catch (e) { if (!(e instanceof ApiError && e.status === 409)) throw e; }
       const fresh = await api.run(run.run_id);
-      onUpdated({ ...fresh, cancel_requested: isActiveRun(fresh) && Boolean(requested || fresh.cancel_requested) });
+      onUpdated(mergeRunStatus({ ...fresh, cancel_requested: requested }, fresh));
       onClose();
     } catch (e) { setError(e instanceof Error ? e.message : 'Could not cancel run. Please try again.'); }
     finally { lock.current = false; setPending(false); }
   };
-  return <Dialog open={run !== null} onOpenChange={open => { if (!open) close(); }}>
-    <DialogContent onCloseAutoFocus={event => { event.preventDefault(); returnFocus.current?.focus(); }}>
-      <DialogHeader><DialogTitle>Stop this eval run?</DialogTitle><DialogDescription>Runs already finished are kept and can be compared. Runs already in progress will finish; no new runs start.</DialogDescription></DialogHeader>
-      {pending && <p role="status">cancelling</p>}
-      {error && <div role="alert">{error}<Button disabled={pending} onClick={() => void confirm()}>Retry</Button></div>}
-      <DialogFooter><Button variant="ghost" disabled={pending} onClick={close}>Keep running</Button><Button disabled={pending} onClick={() => void confirm()}>Cancel run</Button></DialogFooter>
-    </DialogContent>
-  </Dialog>;
+  return <ConfirmDialog open={run !== null} busy={pending} title="Stop this eval run?"
+    description="Runs already finished are kept and can be compared. Runs already in progress will finish; no new runs start."
+    confirmLabel="Cancel run" cancelLabel="Keep running" confirmVariant="default"
+    onConfirm={() => void confirm()} onCancel={close} onClosed={() => returnFocus.current?.focus()}>
+    {pending && <p role="status">cancelling</p>}
+    {error && <div role="alert">{error}<Button disabled={pending} onClick={() => void confirm()}>Retry</Button></div>}
+  </ConfirmDialog>;
 }

@@ -26,4 +26,9 @@ export type ComboShape = (typeof COMBO_SHAPES)[number];
 
 export const comboColor = (index: number) => COMBO_PALETTE[index % COMBO_PALETTE.length];
 export const comboShape = (index: number): ComboShape => COMBO_SHAPES[index % COMBO_SHAPES.length];
-export const comboLetter = (index: number) => String.fromCharCode(65 + (index % 26));
+/** A, B, … Z, then AA, AB, … (spreadsheet columns) so a 27th combo never repeats A. */
+export const comboLetter = (index: number): string => {
+  let result = "";
+  for (let n = index + 1; n > 0; n = Math.floor((n - 1) / 26)) result = String.fromCharCode(65 + (n - 1) % 26) + result;
+  return result;
+};

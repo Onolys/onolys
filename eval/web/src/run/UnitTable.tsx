@@ -1,13 +1,12 @@
 import { useEffect, useState } from 'react';
-import { Button, NOTE, StatusChip, type ChipTone, DataTable, type Column } from '@ds';
-import { Loader2 } from 'lucide-react';
+import { Button, NOTE, Spinner, StatusChip, type ChipTone, DataTable, type Column } from '@ds';
 import type { EvalApi, RunDetail, RunUnit } from '../api';
 import { JsonDialog } from '../JsonViewer';
 import { CopyField } from '../ui/CopyField';
+import { errorMessage } from '../ui/errorMessage';
 import { UnitErrorBadge } from './UnitErrorDialog';
 import './run.css';
 
-const errorMessage = (error: unknown) => error instanceof Error ? error.message : 'Could not load run. Please try again.';
 const STATUS_TONE: Record<string, ChipTone> = { done: 'done', failed: 'failed', running: 'progress', queued: 'neutral', cancelled: 'muted' };
 
 function UnitOutput({ api, runId, unit }: { api: EvalApi; runId: string; unit: RunUnit }) {
@@ -60,7 +59,7 @@ export function UnitTable({ api, runId, run }: { api: EvalApi; runId: string; ru
     { key: 'tier', width: '7%', header: 'Tier', priority: 'low', value: u => u.combo.tier },
     { key: 'effort', width: '9%', header: 'Effort', priority: 'low', value: u => u.combo.effort },
     { key: 'attempt', width: '10%', header: 'Attempt', value: attempt },
-    { key: 'status', width: '13%', header: 'Status', value: u => u.status, render: u => <StatusChip tone={STATUS_TONE[u.status] ?? 'neutral'}>{u.status === 'running' && <Loader2 aria-hidden="true" className="run-spin" />}{u.status}</StatusChip> },
+    { key: 'status', width: '13%', header: 'Status', value: u => u.status, render: u => <StatusChip tone={STATUS_TONE[u.status] ?? 'neutral'}>{u.status === 'running' && <Spinner />}{u.status}</StatusChip> },
     { key: 'stage', width: '8%', header: 'Stage', priority: 'low', value: u => u.stage || null, render: u => u.stage || '—' },
     { key: 'result', width: '16%', header: 'Result', value: result, render: u => u.error ? <UnitErrorBadge unit={u} code={u.error.code} />
       : u.status === 'done' ? <UnitOutput api={api} runId={runId} unit={u} /> : '—' },

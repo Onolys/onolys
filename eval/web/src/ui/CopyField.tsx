@@ -1,4 +1,4 @@
-import { CopyButton } from "./CopyButton";
+import { CopyButton } from "@ds";
 import "./ui.css";
 
 /** Labelled read-only value (e.g. an ID) with a copy action. Values live here, never in button labels. */

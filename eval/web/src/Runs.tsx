@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type SyntheticEvent } from 'react';
-import { Badge, Button, Checkbox, NOTE, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, Input, SlowStartNotice, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger, DataTable, type Column } from '@ds';
+import { Badge, Button, Checkbox, NOTE, ConfirmDialog, formatDate, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, Input, SlowStartNotice, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger, DataTable, type Column } from '@ds';
 import { ApiError } from './api';
 import { CancelRunDialog, CancellationNote, canCancelRun, isActiveRun, mergeRunStatus } from './CancelRunDialog';
 import { PartialBadge, partialStatusText } from './RunStatus';
@@ -14,13 +14,12 @@ import { formatEstimatedCost, UsageTiles } from './run/UsageTiles';
 import { AlertsStrip } from './run/AlertsStrip';
 import { COMPARABLE_RUN_STATES, MAX_COMPARE_COMBOS, TERMINAL_RUN_STATES, isActiveStatus } from './constants';
 import { navigateEval } from './evalNavigation';
+import { errorMessage } from './ui/errorMessage';
 import type { EvalApi, RunDetail, RunSummary } from './api';
 
-const errorMessage = (error: unknown) => error instanceof Error ? error.message : 'Could not load run. Please try again.';
 const terminal = (status: string) => !isActiveStatus(status);
 const deletable = (status: string) => TERMINAL_RUN_STATES.includes(status);
 const statusLabel = (run: RunSummary, cancelRequested = false) => cancelRequested && !terminal(run.status) ? 'cancelling' : partialStatusText(run) ?? (run.status === 'cancelled' ? (run.done_units > 0 ? 'Cancelled' : 'Cancelled — no units completed') : run.status);
-const dateText = (iso: string) => { const date = new Date(iso); return Number.isNaN(date.getTime()) ? iso : date.toLocaleString(); };
 const localDate = (iso: string) => {
   const date = new Date(iso);
   return Number.isNaN(date.getTime()) ? '' : `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
@@ -87,7 +86,7 @@ function HistoryStatus({ run }: { run: RunSummary }) {
 }
 
 const historyColumns: Column<RunSummary>[] = [
-  { key: 'date', header: 'Date', width: '11%', value: run => run.created_at, render: run => <time dateTime={run.created_at}>{dateText(run.created_at)}</time> },
+  { key: 'date', header: 'Date', width: '11%', value: run => run.created_at, render: run => <time dateTime={run.created_at}>{formatDate(run.created_at, { time: true })}</time> },
   { key: 'dataset', header: 'Dataset', width: '9%', priority: 'low', value: inputName },
   { key: 'sessions', header: 'Sessions', width: '6%', value: run => run.session_count },
   { key: 'engine', header: 'Evaluation type', width: '11%', value: run => run.engine },
@@ -218,7 +217,7 @@ export function History({ api, onOpen = openRun, onNavigate = navigateEval }: { 
     if ((from && date < from) || (to && date > to)) return false;
     if (filterColumns.some(column => filters[column.key] && !String(column.value(run) ?? '').toLocaleLowerCase().includes(filters[column.key].toLocaleLowerCase()))) return false;
     if (!query.trim()) return true;
-    const haystack = `${JSON.stringify(savedConfiguration(run))} ${historyColumns.map(column => column.value(run)).join(' ')} ${dateText(run.created_at)}`;
+    const haystack = `${JSON.stringify(savedConfiguration(run))} ${historyColumns.map(column => column.value(run)).join(' ')} ${formatDate(run.created_at, { time: true })}`;
     return haystack.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase());
   });
   const sessionHash = runs?.find(run => run.run_id === selected[0])?.session_set_hash;
@@ -285,13 +284,10 @@ export function History({ api, onOpen = openRun, onNavigate = navigateEval }: { 
     {nextCursor && !error && <Button disabled={loading} onClick={() => { setLoading(true); setCursor(nextCursor); }}>Load more</Button>}
     {exhaustive && !loading && !nextCursor && !error && <p role="status">All {runs?.length ?? 0} saved runs searched.</p>}
     <CancelRunDialog api={api} run={toCancel} returnFocus={cancelTrigger} onClose={() => setToCancel(null)} onUpdated={fresh => setRuns(previous => previous?.map(old => old.run_id === fresh.run_id ? fresh : old))} />
-    <Dialog open={toDelete !== null} onOpenChange={open => { if (!open && !deleting) setToDelete(null); }}>
-      <DialogContent onCloseAutoFocus={event => { event.preventDefault(); deleteTrigger.current?.focus(); }}>
-        <DialogHeader><DialogTitle>Delete run {toDelete?.name || (toDelete ? inputName(toDelete) : '')}?</DialogTitle>
-          <DialogDescription>{toDelete && `${toDelete.total_units} units, ${toDelete.done_units} reports, ${toDelete.done_units} output files; datasets, gold and sessions stay. This cannot be undone.`}</DialogDescription></DialogHeader>
-        {deleteError && <div role="alert">{deleteError}</div>}
-        <DialogFooter><Button variant="ghost" disabled={deleting} onClick={() => setToDelete(null)}>Cancel</Button><Button variant="destructive" disabled={deleting} onClick={() => void confirmDelete()}>Delete</Button></DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <ConfirmDialog open={toDelete !== null} busy={deleting} title={`Delete run ${toDelete?.name || (toDelete ? inputName(toDelete) : '')}?`}
+      description={toDelete && `${toDelete.total_units} units, ${toDelete.done_units} reports, ${toDelete.done_units} output files; datasets, gold and sessions stay. This cannot be undone.`}
+      confirmLabel="Delete" onConfirm={() => void confirmDelete()} onCancel={() => setToDelete(null)} onClosed={() => deleteTrigger.current?.focus()}>
+      {deleteError && <div role="alert">{deleteError}</div>}
+    </ConfirmDialog>
   </section>;
 }

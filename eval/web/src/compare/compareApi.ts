@@ -2,7 +2,6 @@ import type { CodedSpan, RunStatus } from '../api';
 import type { Report } from './report/types';
 /** Relative to the existing authenticated /v1 request transport. */
 export const COMPARE_PREFIX = '/compare';
-export type NA = { reason: string } | null;
 export interface CompareCoverage {
  eval_status: RunStatus; cancelled_at: string | null; runs_done: number; runs_total: number;
 }

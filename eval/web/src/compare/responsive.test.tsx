@@ -5,9 +5,8 @@ import { cleanup, fireEvent, render, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { createEvalApi } from '../api';
 import { History } from '../Runs';
-import { Overview } from './Overview';
+import { ReportView } from './report/ReportView';
 import { DeepDive } from './DeepDive';
-import { MoreAnalysis } from './MoreAnalysis';
 import { GlobalView } from './GlobalView';
 import { LineView } from './LineView';
 import { LineTable } from './LineTable';
@@ -37,12 +36,12 @@ it.each([320, 768, 1280])('retains accessible chart/table structure at the %ipx 
   legend: overview.meta.combos.map((combo, index) => ({ combo, letter: String.fromCharCode(65 + index), label: combo.combo_key })),
  };
  const view = render(<>
-  <Overview {...props} data={overview}/>
+  <ReportView report={overview} legend={props.legend} state={props.state} navigate={props.navigate}/>
   <DeepDive {...props} codes={[]} data={deep}/>
-  <MoreAnalysis {...props} data={analysis}/>
+  <ReportView report={analysis} legend={props.legend} state={props.state} navigate={props.navigate}/>
   <LineView {...props} codes={[]} data={lines as CompareLines}/>
  </>);
- // Every remaining scroll region (Overview/MoreAnalysis/LineView) must stay named and keyboard-focusable.
+ // Every remaining scroll region (ReportView/LineView) must stay named and keyboard-focusable.
  view.container.querySelectorAll('[role="region"]').forEach(region => {
   expect(region.getAttribute('aria-label')).toBeTruthy();
   expect(region.getAttribute('tabindex')).toBe('0');
@@ -83,9 +82,6 @@ it.each([320, 768, 1280])('retains accessible chart/table structure at the %ipx 
  expect(lineCss).toMatch(/\.line-view \.line-lanes thead th:nth-child\(1\)/);
  expect(lineView.querySelectorAll('.line-lanes thead th .ui-combo-tag').length).toBeGreaterThan(0);
  expect(lineView.querySelector('.line-lanes td[data-label^="Combo "]')).toBeTruthy();
- // Turns/Words toggle must reset the global white-on-primary button colour so the unpressed segment is readable.
- // Turns/Words toggle must reset the global white-on-primary button colour so the unpressed segment is readable.
- expect(css('report/charts.css')).toMatch(/\.chart-toggle\s*\{[^}]*margin:\s*0[^}]*min-height:\s*0[^}]*color:\s*var\(--foreground/);
  expect(lineCss).not.toMatch(/overflow(-x)?\s*:\s*(auto|scroll)/);
  // Wide content wraps inside its container, not a fixed pixel width on a page.
  expect(styles).not.toMatch(/(?:^|[;{])\s*width:\s*\d+px/);

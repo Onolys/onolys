@@ -1,14 +1,14 @@
-import { Ban, Clock, Loader2 } from 'lucide-react';
+import { Ban, Clock } from 'lucide-react';
 import type { RunSummary } from '../api';
 import { isActiveRun } from '../CancelRunDialog';
 import './run.css';
-import { StatusChip, type ChipTone } from '@ds';
+import { Progress, Spinner, StatusChip, type ChipTone } from '@ds';
 
 const OVERALL: Record<string, { label: string; tone: ChipTone }> = {
   queued: { label: 'Queued', tone: 'neutral' }, running: { label: 'Running', tone: 'progress' }, done: { label: 'Done', tone: 'done' },
   partial: { label: 'Partial', tone: 'wait' }, failed: { label: 'Failed', tone: 'failed' }, cancelled: { label: 'Cancelled', tone: 'muted' }, deleting: { label: 'Deleting', tone: 'muted' },
 };
-const spin = <Loader2 aria-hidden="true" className="run-spin" />;
+const spin = <Spinner />;
 
 /** One chip per state (zero counts muted) plus a progress bar. Overall chip first; running/queued only while the run is active. */
 export function RunStatusChips({ run }: { run: RunSummary }) {
@@ -27,6 +27,6 @@ export function RunStatusChips({ run }: { run: RunSummary }) {
       <StatusChip tone={tone(run.failed_units, 'failed')}>{`${run.failed_units} failed`}</StatusChip>
       <StatusChip tone={run.cancelled_units === 0 ? 'muted' : 'neutral'}><Ban aria-hidden="true" />{`${run.cancelled_units} cancelled`}</StatusChip>
     </div>
-    <div className="run-progress" role="progressbar" aria-label="Run progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} title={`${percent}% finished`}><i style={{ width: `${percent}%` }} /></div>
+    <Progress aria-label="Run progress" value={percent} title={`${percent}% finished`} />
   </div>;
 }
