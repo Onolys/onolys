@@ -13,7 +13,7 @@ from helpers.audio import alice_headers
 from onolys_api.errors import ErrorResponse
 
 pytestmark = pytest.mark.unit
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 ALLOWED_PATH_PARAMS = {"id", "run_id", "report_id", "version"}
 
 
@@ -48,7 +48,7 @@ async def test_docs_page_references_no_other_host(client):
 
 
 def test_openapi_is_the_committed_file(doc, firestore_client):
-    assert (ROOT / "api/openapi.json").read_text() == gen_contracts.render()
+    assert (ROOT / "onolys/api/openapi.json").read_text() == gen_contracts.render()
 
 
 def test_forbidden_paths_absent_and_path_params_named(doc):

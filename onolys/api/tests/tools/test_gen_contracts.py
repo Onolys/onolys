@@ -1,4 +1,4 @@
-"""`python api/tools/gen_contracts.py`: write mode, --check mode, staleness detection."""
+"""`python onolys/api/tools/gen_contracts.py`: write mode, --check mode, staleness detection."""
 
 import json
 

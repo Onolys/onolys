@@ -63,7 +63,7 @@ engine source commit and eval release commit.
 
 ## Read a comparison
 
-The [MITI report definition](../../backend/src/onolys_eval_backend/reports/miti.yaml)
+The [MITI report definition](../../../eval/backend/src/onolys_eval_backend/reports/miti.yaml)
 supplies **Overview**, **Deep dive** and **More analysis**. The comparison header
 identifies selected runs, and the run chips control which results are included.
 

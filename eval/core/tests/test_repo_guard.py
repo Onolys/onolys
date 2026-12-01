@@ -6,9 +6,8 @@ from pathlib import Path
 import pytest
 
 MAX_FILE_BYTES = 200_000
-# Generated dependency lockfiles (npm, uv) grow with their dependency trees. Keep these
-# exact files exempt from the data-size cap; dataset content rules still apply.
-GENERATED_DEPENDENCY_LOCKS = {"web/package-lock.json", "uv.lock"}
+# The generated web lockfile grows with its dependency tree. Exempt it from the size cap.
+GENERATED_DEPENDENCY_LOCKS = {"web/package-lock.json"}
 
 
 def assert_eval_files_safe(repo: Path) -> None:
@@ -52,8 +51,9 @@ def test_guard_rejects_tracked_dataset_content(synthetic_repo, name):
         assert_eval_files_safe(synthetic_repo)
 
 
-def test_guard_rejects_oversized_tracked_file(synthetic_repo):
-    track(synthetic_repo, "example/oversized.txt", b"x" * (MAX_FILE_BYTES + 1))
+@pytest.mark.parametrize("name", ["example/oversized.txt", "uv.lock"])
+def test_guard_rejects_oversized_tracked_file(synthetic_repo, name):
+    track(synthetic_repo, name, b"x" * (MAX_FILE_BYTES + 1))
     with pytest.raises(AssertionError, match="over 200000 bytes"):
         assert_eval_files_safe(synthetic_repo)
 

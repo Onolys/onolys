@@ -118,7 +118,7 @@ def test_preview_flag_rejects_other_profiles_and_keeps_dependencies(override, ma
 
 
 def test_preview_workflow_overrides_produce_valid_configuration():
-    root = Path(__file__).resolve().parents[2]
+    root = Path(__file__).resolve().parents[3]
     overrides = subprocess.check_output(
         ["bash", str(root / "scripts/ci/pr_preview.sh"), "env-overrides", "stub",
          "abcdef1234567890", "https://onolys-app-staging--pr-58-x.web.app"],

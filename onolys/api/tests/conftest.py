@@ -11,7 +11,7 @@ from onolys_api.config import Settings
 from onolys_api.data.local_blobs import LocalBlobStore
 
 SCHEMA = (
-    Path(__file__).resolve().parents[2] / "docs/contracts/public/public-error-response.schema.json"
+    Path(__file__).resolve().parents[3] / "docs/contracts/public/public-error-response.schema.json"
 )
 
 

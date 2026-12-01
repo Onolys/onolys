@@ -14,26 +14,26 @@ The manifest's `source_format` selects the converter.
 
 | Format | Dataset | Converter |
 |---|---|---|
-| `pdf` (default) | Both CASAA sets | [pdf.py](../../core/src/onolys_eval/convert/pdf.py) |
-| `mitags_csv` | `mi-tags-sample` | [mitags.py](../../core/src/onolys_eval/convert/mitags.py) |
-| `annomi_csv` | `annomi` | [annomi.py](../../core/src/onolys_eval/convert/annomi.py) |
-| `hlqc_zip` | `hlqc` | [hlqc.py](../../core/src/onolys_eval/convert/hlqc.py) |
-| `automisc_zip` | `automisc-human` | [automisc.py](../../core/src/onolys_eval/convert/automisc.py) |
-| `welivita_csv` | `welivita-mi` | [welivita.py](../../core/src/onolys_eval/convert/welivita.py) |
-| `phac_html` | `phac-en` | [phac.py](../../core/src/onolys_eval/convert/phac.py) |
-| `annosum_csv` | `annosum-mi` | [annosum.py](../../core/src/onolys_eval/convert/annosum.py) |
+| `pdf` (default) | Both CASAA sets | [pdf.py](../../../eval/core/src/onolys_eval/convert/pdf.py) |
+| `mitags_csv` | `mi-tags-sample` | [mitags.py](../../../eval/core/src/onolys_eval/convert/mitags.py) |
+| `annomi_csv` | `annomi` | [annomi.py](../../../eval/core/src/onolys_eval/convert/annomi.py) |
+| `hlqc_zip` | `hlqc` | [hlqc.py](../../../eval/core/src/onolys_eval/convert/hlqc.py) |
+| `automisc_zip` | `automisc-human` | [automisc.py](../../../eval/core/src/onolys_eval/convert/automisc.py) |
+| `welivita_csv` | `welivita-mi` | [welivita.py](../../../eval/core/src/onolys_eval/convert/welivita.py) |
+| `phac_html` | `phac-en` | [phac.py](../../../eval/core/src/onolys_eval/convert/phac.py) |
+| `annosum_csv` | `annosum-mi` | [annosum.py](../../../eval/core/src/onolys_eval/convert/annosum.py) |
 
 `source_media`, `transcript_origin`, `labels_summary`, `label_scheme` and
 `miti_version` describe the source material. A session can override
 `source_media`. `overlaps_with` records datasets sharing interviews. PDF
 manifests list coded and uncoded URLs per session. Other formats declare
 `source_files` and can set `sessions_from_source: true` to derive the session
-list from fetched files. [Manifest schema](../../core/src/onolys_eval/manifest.py)
+list from fetched files. [Manifest schema](../../../eval/core/src/onolys_eval/manifest.py)
 
 Gold can contain partial counts, globals or turn codes. A missing or null
 label leaves that value unavailable for comparison. An explicit zero means
 the count was measured as zero. Assign a new item ID when its human labels
-or transcript change. [Core rules](../rules/core-rules.md)
+or transcript change. [Core rules](../../rules/core-rules.md)
 
 Terms: unless noted, reuse terms are not separately confirmed and every dataset is for internal evaluation only. Change goals marked "curated" were written from the transcript and await owner review.
 

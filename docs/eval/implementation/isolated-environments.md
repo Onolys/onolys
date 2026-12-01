@@ -6,7 +6,7 @@ is `infra/isolated-environment/` and accepts only this project. The
 `github_repository` input defaults to `Onolys/onolys-eval`, which the deployer
 Workload Identity Federation binding trusts. The site uses Hosting target
 `eval` and serves `onolys-eval-app.web.app` and `eval.onolys.com`.
-[Terraform reference](../../infra/isolated-environment/README.md)
+[Terraform reference](../../../eval/infra/isolated-environment/README.md)
 
 ## Runtime and data
 
@@ -23,7 +23,7 @@ configuration in `config/staging/`. The shared `onolys-api` runtime accepts
 services. The shared environment includes `MAX_PER_PROVIDER`, and both services
 mount `ALLOWED_EMAILS` and `UID_HMAC_KEY`. The worker mounts provider credentials
 from the Terraform-owned `llm_secrets` map of Secret Manager IDs.
-[Runtime configuration](../../infra/modules/environment/services.tf)
+[Runtime configuration](../../../eval/infra/modules/environment/services.tf)
 
 Eval uses the Firebase project's `(default)` Firestore database with
 server-side access through the Admin SDK. Runtime identities have read
@@ -50,14 +50,14 @@ Set these seven GitHub repository variables for the eval workflow.
 the `(default)` database and both services have the expected runtime
 configuration, then deploys the worker, backend, Hosting, and Firestore
 rules and indexes. Manual dispatch uses the same release checks.
-[Deployment workflow](../../.github/workflows/deploy-eval.yml)
+[Deployment workflow](../../../.github/workflows/eval-deploy.yml)
 
 The deployment workflow owns `GIT_SHA` for both services.
 `infra/scripts/live-tfvars.py` reads it from the deployed backend via
 Application Default Credentials and writes the ignored
 `infra/isolated-environment/live.tfvars`. Generate that file before each
 Terraform plan or apply. Keep the operator's `environment-eval.tfvars` free
-of `git_sha`. [Terraform commands](../../infra/isolated-environment/README.md#plan-and-apply)
+of `git_sha`. [Terraform commands](../../../eval/infra/isolated-environment/README.md#plan-and-apply)
 
 ## Settings rename rollout
 
@@ -77,4 +77,4 @@ prompts for a password, supports `--generate`, and requires `--update` to
 reset an existing account. Seed the comma-separated `ALLOWED_EMAILS` value
 with `infra/scripts/seed-secrets.py --env eval --allowlist`, which writes to
 `eval-allowed-emails-eval`. Share account credentials out of band.
-[Operator scripts](../../infra/scripts/)
+[Operator scripts](../../../eval/infra/scripts/)

@@ -14,7 +14,7 @@ from onolys_eval_backend.config import EvalConfig
 
 def test_api_reference_matches_registered_routes():
     app = create_app(EvalConfig(**ENV))
-    reference_path = Path(__file__).resolve().parents[2] / "docs/reference/backend-api.md"
+    reference_path = Path(__file__).resolve().parents[3] / "docs/eval/reference/backend-api.md"
     documented = set(re.findall(
         r"^\| `([A-Z]+)` \| `(/[^ `]+)` \|",
         reference_path.read_text(encoding="utf-8"),

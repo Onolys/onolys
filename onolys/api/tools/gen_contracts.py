@@ -40,8 +40,8 @@ from onolys_api.sessions.routes import (
     SessionList,
 )
 
-ROOT = Path(__file__).resolve().parents[2]
-DEFAULT_OUT = ROOT / "api/openapi.json"
+ROOT = Path(__file__).resolve().parents[3]
+DEFAULT_OUT = ROOT / "onolys/api/openapi.json"
 OUT_DIR = ROOT / "docs/contracts/public"
 MODELS: dict[str, type[BaseModel]] = {
     "create-session-request": CreateSessionRequest,

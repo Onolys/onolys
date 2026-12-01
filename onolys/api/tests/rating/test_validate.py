@@ -217,7 +217,7 @@ def test_has_content_matches_engine_no_rating():
         assert rating_mod.has_content(c) is (not is_no_rating(c))
 
 
-REPO = Path(__file__).resolve().parents[3]
+REPO = Path(__file__).resolve().parents[4]
 
 
 def test_schema_is_the_published_rating_card_contract():
