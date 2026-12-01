@@ -1,12 +1,15 @@
-# syntax=docker/dockerfile:1
+# syntax=docker/dockerfile:1@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
 # One image for api, worker and combined mode. Build from the REPO ROOT:
 #   docker build -f onolys/api/Dockerfile --build-arg GIT_SHA=$(git rev-parse HEAD) -t onolys-api .
 #   docker run --rm -p 8080:8080 -e ENV=local -e SERVICE_MODE=combined \
 #     -e ROUTES_FILE=/app/config/staging/routes.yaml onolys-api
 # Cloud Run (onolys/infra/modules/environment/services.tf) sets PORT, SERVICE_MODE and the rest of the env.
 
-FROM python:3.12-slim-bookworm AS build
-ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never \
+# Docker Official Image multi-platform index. See docs/implementation/container-images.md.
+FROM docker.io/library/python:3.12.16-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64 AS base
+
+FROM base AS build
+ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=hardlink UV_PYTHON_DOWNLOADS=never \
     UV_PROJECT_ENVIRONMENT=/opt/venv PIP_DISABLE_PIP_VERSION_CHECK=1
 RUN pip install --no-cache-dir uv==0.13.4
 WORKDIR /src
@@ -22,11 +25,19 @@ COPY onolys/engine onolys/engine
 COPY onolys/api/src onolys/api/src
 RUN uv sync --frozen --no-dev --no-editable --package onolys-api
 
-FROM python:3.12-slim-bookworm
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends ffmpeg \
+FROM base
+# An interrupted BuildKit layer is discarded, so skip APT/dpkg disk syncs while installing.
+# Remove the helper in the same layer so it stays out of the runtime image.
+RUN apt-get update -o APT::Update::Error-Mode=any \
+    && apt-get install -y --no-install-recommends eatmydata \
+    && eatmydata apt-get install -y --no-install-recommends ffmpeg=7:5.1.9-0+deb12u1 \
+    && eatmydata apt-get install -y --only-upgrade libpam-modules libpam-modules-bin libpam-runtime libpam0g zlib1g \
+    && apt-get purge -y eatmydata libeatmydata1 \
+    && dpkg-query -W -f='${binary:Package}\t${Version}\n' > /usr/local/share/debian-packages.tsv \
     && rm -rf /var/lib/apt/lists/* \
-    && useradd --system --uid 10001 --create-home onolys
+    && useradd --system --uid 10001 --create-home onolys \
+    && /usr/local/bin/python -m pip uninstall --yes pip \
+    && rm -r /usr/local/lib/python3.12/ensurepip
 COPY --from=build /opt/venv /opt/venv
 COPY onolys/infra/models.yaml /app/config/models.yaml
 COPY onolys/infra/prod/*.yaml /app/config/prod/

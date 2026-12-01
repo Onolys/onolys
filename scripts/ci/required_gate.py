@@ -29,7 +29,7 @@ PROD = Pipeline(
     job_flags={
         "prod-engine": "engine",
         "prod-api-unit": "api", "prod-api-emulator": "api", "prod-api-coverage": "api",
-        "prod-api-rules": "rules", "prod-api-image": "api",
+        "prod-api-rules": "rules", "prod-api-image-build": "api", "prod-api-image": "api",
         "prod-web": "web", "prod-web-e2e": "web", "prod-infra": "infra",
     },
     extra_flags={"prod-web-e2e": "api"},
