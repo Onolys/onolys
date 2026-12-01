@@ -12,7 +12,7 @@ Use [06 Audit R11](../PRD.md), the [master tasks](../TASKS.md), and the [ranked 
 | D01 | Product API persistence and public errors | F-023, F-065, F-066, F-138 | 01 | done · [#128](https://github.com/Onolys/onolys/pull/128) |
 | D02 | Product API runtime helpers | F-135, F-136, F-137 | D01 | done · [#131](https://github.com/Onolys/onolys/pull/131) |
 | D03 | Engine report and coded-span contract | F-067, F-070, F-083, F-174 | D02 | done · [#133](https://github.com/Onolys/onolys/pull/133) |
-| D04 | Engine routes and inactive runtime paths | F-068, F-069, F-142 | D03 | todo |
+| D04 | Engine routes and inactive runtime paths | F-068, F-069, F-142 | D03 | done · [#136](https://github.com/Onolys/onolys/pull/136) |
 | D05 | Product routes, rating UI and exports | F-081, F-084, F-085 | D03 | todo |
 | D06 | Shared design-system exports | F-082 | D05 | todo |
 | D07 | Eval signed recordings and transcript intake | F-090 | 01 | done · [#127](https://github.com/Onolys/onolys/pull/127) |
@@ -42,6 +42,8 @@ Remove the rated, partial and comparison-only report fields and fixtures. Keep c
 ## D04 — Engine routes and inactive runtime paths
 
 Remove route aliases and retired per-task routes, unused recording/response-format env knobs and fixture mode switches. Use the fixture client directly in tests. Delete inactive metrics, report configuration, warnings, preset branches, test-only helpers, fixture metadata and the unused dev dependency identified in F-142. Reconcile definitions that D03 already removed. Bump the engine version and changelog and relock. Verify current route selection, supported model payloads, fixture-driven MITI runs, and generated warnings and output. Update route and local setup docs in the same PR.
+
+D04 merged as `bdfa6ce4` with green product, eval and repository gates. The `google-cloud-secret-manager` dev dependency stays because the infra script tests import it. See the [implementation record](../../../fix-audit-engine-runtime-20261201/README.md).
 
 ## D05 — Product routes, rating UI and exports
 
