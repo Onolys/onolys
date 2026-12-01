@@ -11,14 +11,14 @@ Use [06 Audit R11](../PRD.md), the [master tasks](../TASKS.md), and the [ranked 
 | --- | --- | --- | --- | --- |
 | D01 | Product API persistence and public errors | F-023, F-065, F-066, F-138 | 01 | done · [#128](https://github.com/Onolys/onolys/pull/128) |
 | D02 | Product API runtime helpers | F-135, F-136, F-137 | D01 | done · [#131](https://github.com/Onolys/onolys/pull/131) |
-| D03 | Engine report and coded-span contract | F-067, F-070, F-083, F-174 | D02 | in progress · [implementation](../../../fix-audit-engine-report-span-20261201/README.md) |
+| D03 | Engine report and coded-span contract | F-067, F-070, F-083, F-174 | D02 | done · [#133](https://github.com/Onolys/onolys/pull/133) |
 | D04 | Engine routes and inactive runtime paths | F-068, F-069, F-142 | D03 | todo |
 | D05 | Product routes, rating UI and exports | F-081, F-084, F-085 | D03 | todo |
 | D06 | Shared design-system exports | F-082 | D05 | todo |
 | D07 | Eval signed recordings and transcript intake | F-090 | 01 | done · [#127](https://github.com/Onolys/onolys/pull/127) |
-| D08 | Eval MITI endpoint and run display | F-091, F-092, F-180 | D07 | todo |
-| D09 | Eval repository, runtime settings and indexes | F-074, F-075, F-144, F-145 | D08 | todo |
-| D10 | Eval dataset formats and CLI | F-088, F-089, F-178 | D09 | todo |
+| D08 | Eval MITI endpoint and run display | F-091, F-092, F-180 | D07 | done · [#130](https://github.com/Onolys/onolys/pull/130) |
+| D09 | Eval repository, runtime settings and indexes | F-074, F-075, F-144, F-145 | D08 | done · [#132](https://github.com/Onolys/onolys/pull/132) |
+| D10 | Eval dataset formats and CLI | F-088, F-089, F-178 | D09 | done · [#134](https://github.com/Onolys/onolys/pull/134) |
 | D11 | Eval compare fixtures and old gold guards | F-179 | D10 | todo |
 | D12 | Eval web exports and CSS | F-093, F-094 | D08, D06 | todo |
 | D13 | Release and E2E setup | F-035, F-176 | D05, D09, D12 | todo |
@@ -68,6 +68,8 @@ Remove the product-only index entries, keeping current eval history queries and 
 ## D10 — Eval dataset formats and CLI
 
 Remove the old full-gold serialization shim and the duplicate single-engine run command, leaving supported fetch, conversion and upload tooling. Remove the reported inactive metrics, converter and origin options. Regenerate affected tracked dataset metadata and fixtures offline. Confirm full and partial gold remain meaningful and record fingerprint changes for the deferred owner re-upload. Apply the core dataset ID rule when changing transcripts or labels. Cover converters, manifest hydration, canonical gold output and dataset CLI commands in eval CI.
+
+D10 merged as `41ee84da64dae683c4d6f4d2b853736ca27d05d1` ([#134](https://github.com/Onolys/onolys/pull/134)). Deferred owner re-upload: every real dataset's gold hash changes on re-convert (full gold now dumps the same keys as partial, adding null metadata keys; labels unchanged, so no new dataset ID). New runs on existing sessions get a new `gold_ref`/session id until re-upload, so Compare will not line up with old runs. Fixture fingerprints (sha256 of canonical gold, first 16 hex, old -> new): automisc-human/smoking-abc123 2d037db1bb78e8f4 -> a4483d11457a1166; casaa-miti-practice/clean 590ab769d98e8d92 -> 7204085145c4aade; casaa-miti-practice/unknown 7d5479ab37603cb2 -> 622b259e4ae01593; mi-tags-sample/mystery-video 97984d0613bcac90 -> c507c25d149179f8; mi-tags-sample/other-video 8893ba83446a6ace -> fe3c85ca71e72f8e; mi-tags-sample/synthetic-video 18ff1cb62a056080 -> 2f1dd2c5e7bfee4b; phac-en/alcohol 5e1481d2035de876 -> 3fb190c3af58abfe; phac-en/smoking 3571c935dd960e40 -> e5840fb801456c04; welivita-mi/counsel-chat-7 ecce4dcca2132365 -> 52c38896f6867f81; welivita-mi/red-123-somesub 606bafa5fb3a8951 -> 56e183001d260338. Real-dataset hashes need the local cache and are produced at re-convert time.
 
 ## D11 — Eval compare fixtures and old gold guards
 
