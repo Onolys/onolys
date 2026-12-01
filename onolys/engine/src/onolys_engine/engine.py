@@ -11,7 +11,7 @@ from .combos import Combo
 from .constants import DEFAULT_TIER, EVALUATIONS_DIR, PIPELINE_FILE, ROLE_OTHER
 from .errors import ConfigError, InputError, OutputInvalid
 from .llm.types import MetricsCollector
-from .loader import Pipeline, coder_call, load_pipeline
+from .loader import Pipeline, calls_of, coder_call, load_pipeline
 from .protocol import load_protocol
 from .request import ProtocolInfo, RunOptions, RunRequest
 from .runner import StepCall, run_entries
@@ -75,6 +75,11 @@ class Engine:
         """The matched combination, or None for an evaluation without a coder."""
         resolved = self.pipeline.combo
         return resolved.combo if resolved is not None else None
+
+    @property
+    def requires_change_goal(self) -> bool:
+        """Whether a run without a change goal is rejected (a step of the pipeline requires it)."""
+        return any(call.step.requires_change_goal for call in calls_of(self.pipeline.entries))
 
     def output_schema(self) -> dict | None:
         if self.pipeline.output_schema is None:

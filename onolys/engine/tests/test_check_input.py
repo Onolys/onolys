@@ -86,3 +86,9 @@ def test_a_time_span_on_an_untimed_transcript_is_invalid(engine):
     t = Transcript(turns=[turn(f"t{i}", "AB"[i % 2]) for i in range(6)])
     with pytest.raises(InvalidCodedSpan, match="timestamps"):
         engine.check_input(t, CodedSpan(start_ms=0, end_ms=60_000))
+
+
+def test_every_evaluation_declares_the_change_goal_requirement():
+    from onolys_engine import Engine
+
+    assert all(Engine.load(name).requires_change_goal for name in Engine.evaluations())
