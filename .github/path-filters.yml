@@ -38,6 +38,9 @@ eval:
   - *shared
   - *onolys_shared_code
   - 'onolys/infra/modules/api-signed-url/**'
+  - 'onolys/infra/modules/runtime-core/**'
+  - 'onolys/infra/modules/runtime-secrets/**'
+  - 'onolys/infra/modules/deployer-access/**'
   - 'eval/**'
   - '.github/workflows/eval-*'
 
@@ -91,17 +94,19 @@ eval-backend:
   - *eval_core
   - 'onolys/api/**'
   - 'eval/backend/**'
-  - 'eval/firebase.json'
-  - 'eval/firestore.*'
+  - 'eval/firebase/**'
 eval-web:
   - *shared
   - '.github/workflows/eval-*'
   - 'onolys/web/**'
   - 'eval/web/**'
-  - 'eval/firebase.json'
+  - 'eval/firebase/firebase.json'
 eval-infra:
   - *shared
   - 'onolys/infra/modules/api-signed-url/**'
+  - 'onolys/infra/modules/runtime-core/**'
+  - 'onolys/infra/modules/runtime-secrets/**'
+  - 'onolys/infra/modules/deployer-access/**'
   - '.github/workflows/eval-*'
   - 'eval/infra/**'
   - 'eval/scripts/**'

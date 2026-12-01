@@ -37,15 +37,13 @@ resource "google_project_iam_member" "voice_datastore_user" {
   condition {
     title       = "firestore-${var.env}-only"
     description = "Only the (default) database"
-    expression  = "resource.name == \"${local.firestore_db_resource}\""
+    expression  = "resource.name == \"${module.core.firestore_db_resource}\""
   }
-
-  depends_on = [google_firestore_database.db]
 }
 
 resource "google_secret_manager_secret_iam_member" "voice_hmac" {
   project   = var.project
-  secret_id = google_secret_manager_secret.uid_hmac.secret_id
+  secret_id = module.secrets.uid_hmac_secret_id
   role      = "roles/secretmanager.secretAccessor"
   member    = "serviceAccount:${google_service_account.voice.email}"
 }
@@ -91,7 +89,7 @@ resource "google_cloud_run_v2_service" "voice" {
         name = "UID_HMAC_KEY"
         value_source {
           secret_key_ref {
-            secret  = google_secret_manager_secret.uid_hmac.secret_id
+            secret  = module.secrets.uid_hmac_secret_id
             version = var.secret_versions["UID_HMAC_KEY"]
           }
         }

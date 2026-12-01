@@ -104,7 +104,7 @@ def test_prices_typesafe_cell_usage_with_bundled_rates():
 
 def test_history_index():
     root = Path(__file__).resolve().parents[2]
-    indexes = json.loads((root / 'firestore.indexes.json').read_text())
+    indexes = json.loads((root / 'firebase' / 'firestore.indexes.json').read_text())
     assert any(i['collectionGroup'] == 'eval_runs' and i['fieldPath'] == 'created_at'
                and {'order': 'DESCENDING', 'queryScope': 'COLLECTION'} in i['indexes']
                for i in indexes['fieldOverrides'])

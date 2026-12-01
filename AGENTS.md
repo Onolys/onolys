@@ -29,7 +29,7 @@ The scope of `eval/` is the MITI evaluation site. It contains the CLI and metric
 
 - Read the [core rules](docs/rules/core-rules.md) before changing protocol or dataset items.
 - See the [eval site](docs/eval/reference/eval-site.md), [backend API](docs/eval/reference/backend-api.md), [datasets](docs/eval/reference/eval-datasets.md), and [isolated environment](docs/eval/implementation/isolated-environments.md).
-- Eval's [Firestore rules](eval/firestore.rules) deny all client access. The backend uses the Admin SDK. [Eval's Firebase config](eval/firebase.json) uses Hosting target `eval` and the default Firestore database.
+- Eval's [Firestore rules](eval/firebase/firestore.rules) deny all client access. The backend uses the Admin SDK. [Eval's Firebase config](eval/firebase/firebase.json) holds only Firestore rules, indexes and emulators for the default database. Its Hosting policy derives from `onolys/web/firebase.json` in `scripts/ci/hosting_release.py`.
 
 ## Rules
 

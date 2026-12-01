@@ -1,13 +1,14 @@
 # Secret shells only; values are written by onolys/infra/scripts/seed-secrets.py so they never enter state.
 # Provider-key shells (llm_secrets/stt_secrets) are per environment: `<base>-eval`.
 
-resource "google_secret_manager_secret" "uid_hmac" {
-  project   = var.project
-  secret_id = "uid-hmac-key-eval"
+module "secrets" {
+  source = "../../../../onolys/infra/modules/runtime-secrets"
 
-  replication {
-    auto {}
-  }
+  project          = var.project
+  env              = "eval"
+  runtime_sas      = module.core.runtime_sas
+  worker_sa_email  = module.core.worker_sa_email
+  provider_secrets = local.worker_provider_secrets
 }
 
 # Eval allowlist: shell only, value copied out of band / onolys/infra/scripts/seed-secrets.py --env eval --allowlist.
@@ -25,7 +26,7 @@ resource "google_secret_manager_secret_iam_member" "eval_allowed_emails" {
   project   = var.project
   secret_id = google_secret_manager_secret.eval_allowed_emails.secret_id
   role      = "roles/secretmanager.secretAccessor"
-  member    = "serviceAccount:${google_service_account.api.email}"
+  member    = "serviceAccount:${module.core.api_sa_email}"
 }
 
 # The private worker runs the same allowlisted app without any public invoker grant.
@@ -33,37 +34,29 @@ resource "google_secret_manager_secret_iam_member" "eval_worker_allowed_emails" 
   project   = var.project
   secret_id = google_secret_manager_secret.eval_allowed_emails.secret_id
   role      = "roles/secretmanager.secretAccessor"
-  member    = "serviceAccount:${google_service_account.worker.email}"
+  member    = "serviceAccount:${module.core.worker_sa_email}"
 }
 
 locals {
-  # Keys are the env-var names (known at plan time); values the BASE secret ids (`-eval` suffix added below).
-  worker_provider_secrets  = merge(var.llm_secrets, var.stt_secrets)
   required_secret_versions = concat(["UID_HMAC_KEY", "ALLOWED_EMAILS"], keys(local.worker_provider_secrets))
 }
 
-resource "google_secret_manager_secret" "provider" {
-  for_each  = local.worker_provider_secrets
-  project   = var.project
-  secret_id = "${each.value}-eval"
-
-  replication {
-    auto {}
-  }
+moved {
+  from = google_secret_manager_secret.uid_hmac
+  to   = module.secrets.google_secret_manager_secret.uid_hmac
 }
 
-resource "google_secret_manager_secret_iam_member" "hmac" {
-  for_each  = local.runtime_sas
-  project   = var.project
-  secret_id = google_secret_manager_secret.uid_hmac.secret_id
-  role      = "roles/secretmanager.secretAccessor"
-  member    = "serviceAccount:${each.value}"
+moved {
+  from = google_secret_manager_secret.provider
+  to   = module.secrets.google_secret_manager_secret.provider
 }
 
-resource "google_secret_manager_secret_iam_member" "worker_provider" {
-  for_each  = local.worker_provider_secrets
-  project   = var.project
-  secret_id = google_secret_manager_secret.provider[each.key].secret_id
-  role      = "roles/secretmanager.secretAccessor"
-  member    = "serviceAccount:${google_service_account.worker.email}"
+moved {
+  from = google_secret_manager_secret_iam_member.hmac
+  to   = module.secrets.google_secret_manager_secret_iam_member.hmac
+}
+
+moved {
+  from = google_secret_manager_secret_iam_member.worker_provider
+  to   = module.secrets.google_secret_manager_secret_iam_member.worker_provider
 }

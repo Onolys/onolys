@@ -38,10 +38,10 @@ locals {
     { name = "GCP_PROJECT", value = var.project },
     { name = "REGION", value = var.region },
     { name = "AUTH_PROJECT", value = coalesce(var.auth_project, var.project) },
-    { name = "AUDIO_BUCKET", value = google_storage_bucket.audio.name },
+    { name = "AUDIO_BUCKET", value = module.core.bucket_name },
     { name = "ADAPTERS", value = "real" },
-    { name = "TASKS_QUEUE", value = google_cloud_tasks_queue.steps.name },
-    { name = "TASKS_SA", value = google_service_account.tasks_invoker.email },
+    { name = "TASKS_QUEUE", value = module.core.queue_name },
+    { name = "TASKS_SA", value = module.core.tasks_invoker_sa_email },
     { name = "WORKER_URL", value = local.worker_url },
   ])
 }
@@ -54,7 +54,7 @@ resource "google_cloud_run_v2_service" "api" {
   deletion_protection = false
 
   template {
-    service_account                  = google_service_account.api.email
+    service_account                  = module.core.api_sa_email
     timeout                          = "60s"
     max_instance_request_concurrency = 80
 
@@ -86,13 +86,13 @@ resource "google_cloud_run_v2_service" "api" {
         # V4 signed URLs on Cloud Run have no private key: GcsBlobStore signs through IAM signBlob as this SA
         # (api_self_token_creator grants it). Without it the upload-URL call fails with a 500.
         name  = "BLOB_SIGNER_EMAIL"
-        value = google_service_account.api.email
+        value = module.core.api_sa_email
       }
       env {
         name = "UID_HMAC_KEY"
         value_source {
           secret_key_ref {
-            secret  = google_secret_manager_secret.uid_hmac.secret_id
+            secret  = module.secrets.uid_hmac_secret_id
             version = var.secret_versions["UID_HMAC_KEY"]
           }
         }
@@ -169,7 +169,7 @@ resource "google_cloud_run_v2_service" "api" {
   }
 
   depends_on = [
-    google_secret_manager_secret_iam_member.hmac,
+    module.secrets,
     google_secret_manager_secret_iam_member.resend_api,
     google_project_iam_member.auth_email,
   ]
@@ -183,7 +183,7 @@ resource "google_cloud_run_v2_service" "worker" {
   deletion_protection = false
 
   template {
-    service_account                  = google_service_account.worker.email
+    service_account                  = module.core.worker_sa_email
     timeout                          = "900s"
     max_instance_request_concurrency = var.worker_concurrency
 
@@ -215,7 +215,7 @@ resource "google_cloud_run_v2_service" "worker" {
         name = "UID_HMAC_KEY"
         value_source {
           secret_key_ref {
-            secret  = google_secret_manager_secret.uid_hmac.secret_id
+            secret  = module.secrets.uid_hmac_secret_id
             version = var.secret_versions["UID_HMAC_KEY"]
           }
         }
@@ -271,7 +271,7 @@ resource "google_cloud_run_v2_service" "worker" {
           name = env.key
           value_source {
             secret_key_ref {
-              secret  = google_secret_manager_secret.provider[env.key].secret_id
+              secret  = module.secrets.provider_secret_ids[env.key]
               version = var.secret_versions[env.key]
             }
           }
@@ -296,8 +296,7 @@ resource "google_cloud_run_v2_service" "worker" {
   }
 
   depends_on = [
-    google_secret_manager_secret_iam_member.hmac,
-    google_secret_manager_secret_iam_member.worker_provider,
+    module.secrets,
     google_secret_manager_secret_iam_member.resend_worker,
     google_project_iam_member.auth_email,
   ]
@@ -317,5 +316,5 @@ resource "google_cloud_run_v2_service_iam_member" "worker_tasks_invoker" {
   location = var.region
   name     = google_cloud_run_v2_service.worker.name
   role     = "roles/run.invoker"
-  member   = "serviceAccount:${google_service_account.tasks_invoker.email}"
+  member   = "serviceAccount:${module.core.tasks_invoker_sa_email}"
 }

@@ -1,29 +1,29 @@
 output "bucket_name" {
-  value = google_storage_bucket.audio.name
+  value = module.core.bucket_name
 }
 
 output "queue_name" {
-  value = google_cloud_tasks_queue.steps.name
+  value = module.core.queue_name
 }
 
 output "queue_id" {
-  value = google_cloud_tasks_queue.steps.id
+  value = module.core.queue_id
 }
 
 output "api_sa_email" {
-  value = google_service_account.api.email
+  value = module.core.api_sa_email
 }
 
 output "worker_sa_email" {
-  value = google_service_account.worker.email
+  value = module.core.worker_sa_email
 }
 
 output "tasks_invoker_sa_email" {
-  value = google_service_account.tasks_invoker.email
+  value = module.core.tasks_invoker_sa_email
 }
 
 output "stt_service_agent_email" {
-  value = google_project_service_identity.speech.email
+  value = module.core.stt_service_agent_email
 }
 
 output "api_url" {
@@ -43,7 +43,7 @@ output "worker_service_name" {
 }
 
 output "firestore_db_resource" {
-  value = local.firestore_db_resource
+  value = module.core.firestore_db_resource
 }
 
 output "voice_url" {
