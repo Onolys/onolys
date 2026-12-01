@@ -10,10 +10,10 @@ Shared areas: 02 touches `eval/web` build config (package.json, vite/tsconfig); 
 
 | # | Task | Depends on | Status |
 |---|---|---|---|
-| 1 | Single-source config in `onolys/infra` | 01 | todo |
-| 2 | `ENDPOINTS` in eval core, manifests, report check | 01 | todo |
-| 3 | Backend endpoint field, filters, index | 2 | todo |
-| 4 | Web endpoint selector | 3 | todo |
+| 1 | Single-source config in `onolys/infra` | 01 | done |
+| 2 | `ENDPOINTS` in eval core, manifests, report check | 01 | done |
+| 3 | Backend endpoint field, filters, index | 2 | done |
+| 4 | Web endpoint selector | 3 | done |
 | 5 | Live data steps (backfill, index, manifests) | 3; executed by 04 Task 9 (pre-merge, from the branch, before the first merged eval deploy) | todo |
 | 6 | Final verification | 1, 3, 4, 5 | todo |
 
