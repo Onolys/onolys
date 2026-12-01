@@ -1,7 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Button, NOTE, StatusChip, type ChipTone } from '@ds';
-import { DataTable, type Column } from '../../ui/DataTable';
-import { Disclosure } from '../../ui/Disclosure';
+import { Button, NOTE, StatusChip, type ChipTone, DataTable, type Column, Disclosure } from '@ds';
 import { ComboTag } from '../../ui/ComboTag';
 import type { CompareLines, CompareReasoning } from '../compareApi';
 import type { CompareTabProps } from '../compareTypes';

@@ -1,5 +1,4 @@
-import { Badge, NOTE } from '@ds';
-import { DataTable, type Column } from '../../ui/DataTable';
+import { Badge, NOTE, DataTable, type Column } from '@ds';
 import { comboColor } from '../../ui/chart';
 import type { ComboLegendEntry } from '../compareTypes';
 import { comboIndex, comboLetterOf } from './helpers';

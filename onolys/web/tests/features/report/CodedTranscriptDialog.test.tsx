@@ -191,7 +191,7 @@ describe("CodedTranscriptDialog", () => {
       expect(
         [...row.querySelectorAll("[data-codes] [data-code]")].map((c) => c.textContent),
       ).toEqual(chips);
-      const why = [...row.querySelectorAll("td:last-child > div")].map(
+      const why = [...row.querySelectorAll("td:last-child .ui-cell > div")].map(
         (d) => d.textContent!.split(":")[0],
       );
       expect(why).toEqual(chips);
@@ -200,17 +200,14 @@ describe("CodedTranscriptDialog", () => {
 });
 
 describe("CodedTranscriptDialog on narrow screens (C18)", () => {
-  it("stacks each row below 640px so the Why text is never cut off, and labels every cell", () => {
+  it("uses the shared stacking DataTable and labels every cell", () => {
     view();
     fireEvent.click(screen.getByRole("button", { name: "Open coded transcript" }));
     const d = dlg();
-    const table = d.querySelector("table")!;
-    expect(table.className).toMatch(/max-\[640px\]:block/);
+    expect(d.querySelector("table")!.className).toMatch(/ui-table /);
     const row = d.querySelector("#utt-25")!;
-    expect(row.className).toMatch(/max-\[640px\]:block/);
     const cells = [...row.querySelectorAll("td")];
     expect(cells.map((c) => c.getAttribute("data-label"))).toEqual(["Utt #", "Speaker", "Utterance", "Code(s)", "Why"]);
-    for (const c of cells) expect(c.className).toMatch(/max-\[640px\]:block/);
-    expect(cells[4]!.className).toMatch(/max-\[640px\]:before:/);
+    expect(d.querySelector("[data-slot=table-container]")).toBeNull();
   });
 });

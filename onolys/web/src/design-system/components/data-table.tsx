@@ -1,7 +1,8 @@
 import { ArrowDown, ArrowUp, Search } from "lucide-react";
 import type { KeyboardEvent, ReactNode } from "react";
-import { useTableState, type Cell, type SortDir } from "./useTableState";
-import { Badge, Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@ds";
+import { useTableState, type Cell, type SortDir } from "../lib/use-table-state";
+import { Badge } from "../ui/badge";
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "../ui/table";
 
 export type RowTone = "danger";
 export type Column<T> = {
@@ -21,8 +22,14 @@ export type Column<T> = {
 const ariaSort = (dir: SortDir | undefined) => (dir === "asc" ? "ascending" : dir === "desc" ? "descending" : "none");
 
 /** Fixed-layout, searchable, sortable table. Headers are plain th (no buttons); no horizontal scroll: cells wrap/ellipsize with a title, low-priority columns hide, and below 760px rows stack into cards. */
-export function DataTable<T>({ rows, columns, rowKey, rowTone, filters, searchLabel = "Search", empty = "No matching rows.", ariaLabel, searchThreshold = 10 }: {
+export function DataTable<T>({ rows, columns, rowKey, rowId, rowTone, filters, searchLabel = "Search", empty = "No matching rows.", ariaLabel, searchThreshold = 10, wrapCells = false, stickyHeader = false }: {
   rows: readonly T[]; columns: readonly Column<T>[]; rowKey: (row: T) => string;
+  /** Optional DOM id for each row, so callers can scroll to and highlight one. */
+  rowId?: (row: T) => string;
+  /** Let cell text wrap instead of truncating (reading tables such as transcripts). */
+  wrapCells?: boolean;
+  /** Keep the header row visible while the surrounding container scrolls vertically. */
+  stickyHeader?: boolean;
   rowTone?: (row: T) => RowTone | undefined; filters?: ReactNode | ((ctl: { setFilter: (fn: ((row: T) => boolean) | null) => void }) => ReactNode); searchLabel?: string; empty?: string; ariaLabel?: string;
   /** The search box shows only when there are more rows than this (default 10). Use 0 to always show it, Infinity to never show it. */
   searchThreshold?: number;
@@ -39,7 +46,7 @@ export function DataTable<T>({ rows, columns, rowKey, rowTone, filters, searchLa
       </label> : null}
       {filters ? <div className="ui-table-filters">{typeof filters === "function" ? filters({ setFilter }) : filters}</div> : null}
     </div> : null}
-    <Table scrollable={false} className="ui-table" aria-label={ariaLabel}>
+    <Table scrollable={false} className={`ui-table${wrapCells ? " ui-table-wrap-cells" : ""}${stickyHeader ? " ui-table-sticky" : ""}`} aria-label={ariaLabel}>
       <TableHeader><TableRow>
         {columns.map((c) => {
           const sortable = c.sortable !== false;
@@ -57,7 +64,7 @@ export function DataTable<T>({ rows, columns, rowKey, rowTone, filters, searchLa
       <TableBody>
         {visible.map((row) => {
           const tone = rowTone?.(row);
-          return <TableRow key={rowKey(row)} className={tone ? `ui-row-${tone}` : undefined}>
+          return <TableRow key={rowKey(row)} id={rowId?.(row)} className={tone ? `ui-row-${tone}` : undefined}>
             {columns.map((c) => {
               const v = c.value(row);
               const title = v == null || v === "" ? undefined : String(v);

@@ -5,8 +5,7 @@ import { useReportContext } from '../context';
 import { comboIndex, comboLabelOf, comboLetterOf, fmtRow, itemLabel, metricLabel, num, pivotRows, round2, uniq } from '../helpers';
 import { registerChart } from '../registry';
 import type { ChartProps, PivotSpec, ReportRow } from '../types';
-import { StatusChip } from '@ds';
-import { DataTable, type Column } from '../../../ui/DataTable';
+import { StatusChip, DataTable, type Column } from '@ds';
 import { ComboValueTable } from '../ComboValueTable';
 import { HUMAN } from '../../../constants';
 

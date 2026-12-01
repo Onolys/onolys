@@ -1,7 +1,6 @@
-// @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it } from "vitest";
-import { Disclosure } from "./Disclosure";
+import { Disclosure } from "@ds";
 
 afterEach(cleanup);
 

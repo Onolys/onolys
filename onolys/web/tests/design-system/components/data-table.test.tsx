@@ -1,13 +1,12 @@
-// @vitest-environment jsdom
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, it } from "vitest";
-import { DataTable, type Column } from "./DataTable";
+import { DataTable, type Column } from "@ds";
 
 afterEach(cleanup);
 
-const baseCss = () => readFileSync(resolve(import.meta.dirname, "../../../../onolys/web/src/design-system/styles/base.css"), "utf8");
+const baseCss = () => readFileSync(resolve(import.meta.dirname, "../../../src/design-system/styles/base.css"), "utf8");
 const rows = [{ id: "b", name: "Beta", score: 20 }, { id: "a", name: "Alpha", score: 3 }, { id: "n", name: "Missing", score: null }];
 const columns: Column<typeof rows[number]>[] = [
   { key: "name", header: "Item", value: r => r.name },
@@ -68,9 +67,16 @@ it("DataTable renders the shared Table with no scroll container and contains no 
   expect(screen.getByRole("table", { name: "Ratings" }).getAttribute("data-slot")).toBe("table");
   expect(container.querySelector('[data-slot="table-container"]')).toBeNull();
   expect(container.innerHTML).not.toMatch(/overflow-x|overflow(?:\s*:\s*|\s*[-=]\s*)(?:auto|scroll)/);
-  const source = readFileSync(resolve(import.meta.dirname, "DataTable.tsx"), "utf8");
+  const source = readFileSync(resolve(import.meta.dirname, "../../../src/design-system/components/data-table.tsx"), "utf8");
   expect(source).not.toMatch(/overflow-x|overflow\s*:\s*(?:auto|scroll)/);
   const css = baseCss();
   const tableRules = css.slice(css.indexOf("/* DataTable:"));
   expect(tableRules).not.toMatch(/overflow-x|overflow\s*:\s*(?:auto|scroll)/);
+});
+
+it("DataTable gives rows ids and opts in to wrapping cells and a sticky header", () => {
+  const { container } = render(<DataTable rows={rows} columns={columns} rowKey={r => r.id} rowId={r => `row-${r.id}`} wrapCells stickyHeader searchThreshold={Infinity} />);
+  expect(container.querySelector("tr#row-a")).not.toBeNull();
+  expect(container.querySelector("table")?.className).toMatch(/ui-table-wrap-cells.*ui-table-sticky/);
+  expect(baseCss()).toContain(".ui-table-wrap-cells .ui-cell { white-space: normal");
 });

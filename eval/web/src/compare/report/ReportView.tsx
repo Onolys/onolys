@@ -1,5 +1,4 @@
 import { useEffect, useMemo, type ReactNode } from 'react';
-import { Disclosure } from '../../ui/Disclosure';
 import { failedCombos } from '../failedCombos';
 import type { CompareNavigate } from '../CompareLink';
 import type { ComboLegendEntry } from '../compareTypes';
@@ -9,6 +8,7 @@ import { ReportCtx, type ReportContext } from './context';
 import './registerCharts';
 import { getChart } from './registry';
 import type { Report } from './types';
+import { Disclosure } from '@ds';
 
 /** Draws a report: one card per section, looping the sections; the chart comes from the registry by `chart.use`. No per-report code. */
 export function ReportView({ report, legend, state, navigate, footer }: { report: Report; legend: ComboLegendEntry[]; state: CompareUrlState; navigate: CompareNavigate; footer?: ReactNode }) {
