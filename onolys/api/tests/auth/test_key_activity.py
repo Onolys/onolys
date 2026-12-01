@@ -16,8 +16,8 @@ pytestmark = pytest.mark.unit
 
 
 async def test_last_used_write_failure_does_not_fail_the_request(api, repo, monkeypatch):
-    from onolys_api.auth.deps import new_key, rotate_api_key
     from onolys_api.auth.api_keys import ApiKeyDoc
+    from onolys_api.auth.deps import new_key, rotate_api_key
 
     key_id, full, digest = new_key()
     doc = ApiKeyDoc(uid=UID, hash=digest)
