@@ -88,10 +88,18 @@ test.describe("CSP smoke: zero violations under the stack CSP", () => {
 
   test("coded-transcript dialog at mobile viewport: open, pointed scroll/highlight, focus return @smoke", async ({ browser, baseURL }) => {
     const ctx = await browser.newContext({ ...iphone, isMobile: process.env.E2E_BROWSER !== "firefox", deviceScaleFactor: 1, baseURL });
+    // Firebase's mobile Auth startup must stay offline in the emulator stack.
+    const googleRequests = [];
+    await ctx.route("https://apis.google.com/**", (route) => {
+      googleRequests.push(route.request().url());
+      return route.abort();
+    });
     const page = await ctx.newPage();
     const csp = await watchCsp(page);
     await page.goto("/sample");
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(page.getByRole("banner").getByRole("link", { name: "Log in", exact: true })).toBeVisible();
+    expect(googleRequests).toEqual([]);
     const opener = page.getByRole("button", { name: "Open coded transcript" });
     await opener.click();
     const dlg = page.getByRole("dialog", { name: "Coded transcript" });
