@@ -3,7 +3,7 @@
 Run after the Terraform commit is on the PR, BEFORE the first merged `eval-deploy`. Use `/root/google-cloud-sdk/bin/gcloud`.
 Order: 0 -> 1 -> 2 -> 3. Step 1 and 2 must precede merge-triggered deploy (WIF auth fails otherwise).
 
-## 0. Live data (before the first merged eval deploy)
+## 0. Live data (before the first merged eval deploy) - DONE 2026-12-01 (see cutover-evidence.md)
 Commands and rationale: 03-config-endpoint/TASKS.md Task 5. Checklist:
 - Runs backfill: every `eval_runs` doc has `endpoint`.
 - Deploy `eval/firestore.indexes.json`; wait until composite index (endpoint ASC, created_at DESC) is READY:
@@ -18,7 +18,7 @@ Commands and rationale: 03-config-endpoint/TASKS.md Task 5. Checklist:
 - Unprefixed `WIF_PROVIDER` is prod's; eval workflows do not read it.
 - Plans (read-only, -lock=false) clean: eval = 1 provider condition in-place + 1 deployer_wif IAM member replace. Staging = resolver provider condition in-place + release_resolver_wif replace; plus unrelated api Cloud Run drift (`revision`/`name` -> null, noise).
 
-## 1. Eval WIF (project onolys-eval)
+## 1. Eval WIF (project onolys-eval) - BLOCKED, not applied (full plan 10 add/3 change/3 destroy; see cutover-evidence.md). Script path is now `python3 onolys/infra/scripts/live-tfvars.py eval`; `TF_VAR_secret_versions` is required.
 ```sh
 cd eval/infra/isolated-environment
 cp examples/backend-eval.hcl.example backend-eval.hcl
@@ -38,7 +38,7 @@ gcloud iam service-accounts get-iam-policy deployer-eval@onolys-eval.iam.gservic
 # only eval-deploy.yml on main may impersonate deployer-eval; other workflows (eval-ci) get no GCP auth
 ```
 
-## 2. Resolver WIF (project onolys-staging; renamed workflow file)
+## 2. Resolver WIF (project onolys-staging; renamed workflow file) - BLOCKED, not applied (targeted plan also forces moved IAM replaces; see cutover-evidence.md)
 Staging plan also shows unrelated api service drift; target only the resolver resources.
 ```sh
 cd onolys/infra
@@ -53,7 +53,7 @@ gcloud iam workload-identity-pools providers describe github-resolver --workload
 ```
 Prod root has no resolver (resolver_enabled = !is_prod); nothing to apply there.
 
-## 3. GitHub environment `eval` (main only)
+## 3. GitHub environment `eval` (main only) - DONE 2026-12-01
 ```sh
 gh api -X PUT repos/Onolys/onolys/environments/eval \
   -F 'deployment_branch_policy[protected_branches]=false' \
@@ -64,7 +64,7 @@ gh api repos/Onolys/onolys/environments/eval/deployment-branch-policies   # expe
 ```
 Do not touch required checks or rulesets.
 
-## 4. Vars
+## 4. Vars - DONE 2026-12-01 (GCP_REGION=us-central1)
 All EVAL_* present. Optional (default us-central1 applies if skipped):
 ```sh
 gh variable set GCP_REGION -R Onolys/onolys --body us-central1
