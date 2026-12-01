@@ -252,5 +252,3 @@ class IdempotencyDoc(Doc):
     body_hash: str
     response: dict[str, Any]
     created_at: datetime = Field(default_factory=utcnow)
-
-
