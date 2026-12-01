@@ -295,7 +295,9 @@ describe("ReportView", () => {
       "This session is shorter than 10 minutes, so global ratings may be harder to judge.",
     ]);
     expect(screen.queryByText(/Method\s*&\s*limits/)).toBeNull();
-    expect(screen.queryByText(/citation|not official|not an official/i)).toBeNull();
+    const notes = within(document.getElementById("notes")!);
+    expect(notes.queryByText(/Moyers|Manuel|Ernst|citation|not official|not an official/i)).toBeNull();
+    expect(notes.queryByRole("link", { name: /Coding Manual/ })).toBeNull();
   });
 
   it("discloses unplaced coded instances in Notes while preserving the behaviour count", () => {

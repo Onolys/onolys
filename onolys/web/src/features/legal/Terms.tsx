@@ -12,6 +12,14 @@ export function Terms() {
         gives no clinical or medical advice.
       </p>
 
+      <p>
+        Moyers, T. B., Manuel, J. K., &amp; Ernst, D. <cite>
+          <a href="https://casaa.unm.edu/assets/docs/miti4_21.pdf">
+            Motivational Interviewing Treatment Integrity Coding Manual 4.2.1
+          </a>
+        </cite> (revised June 2015). University of New Mexico, Center on Alcoholism, Substance Abuse, and Addictions (CASAA).
+      </p>
+
       <h2>Role-play or de-identified content only</h2>
       <p>Upload only role-play or de-identified recordings and transcripts. Do not upload real patient health information.</p>
 

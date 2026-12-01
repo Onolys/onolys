@@ -22,6 +22,15 @@ describe("legal pages", () => {
     await h1(heading);
   });
 
+  it("attributes the MITI 4.2.1 manual in Terms", async () => {
+    await renderApp("/terms");
+    await h1("Terms of Service");
+    const main = within(screen.getByRole("main"));
+    const manual = main.getByRole("link", { name: "Motivational Interviewing Treatment Integrity Coding Manual 4.2.1" });
+    expect(manual).toHaveAttribute("href", "https://casaa.unm.edu/assets/docs/miti4_21.pdf");
+    expect(manual.closest("p")).toHaveTextContent(/Moyers.*Manuel.*Ernst.*revised June 2015/);
+  });
+
   it("privacy page states the four data-control commitments", async () => {
     await renderApp("/privacy");
     await h1("Privacy Policy");
