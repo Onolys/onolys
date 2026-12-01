@@ -64,7 +64,6 @@ variables {
   api_min_instances             = 0
   api_max_instances             = 3
   alerts_enabled                = false
-  enable_pr_previews            = false
   resend_secret_wired           = false
   git_sha                       = "unset"
   llm_provider                  = null
@@ -163,57 +162,15 @@ run "never_manage_external_identity" {
   expect_failures = [var.auth_project]
 }
 
-run "previews_disabled_by_default" {
+run "staging_deployer_is_main_only" {
   command = plan
-  assert {
-    condition     = length(google_service_account.pr_preview) == 0 && length(google_iam_workload_identity_pool_provider.github_pr) == 0 && length(google_iam_workload_identity_pool.github_pr) == 0 && output.pr_preview_service_account == null && output.pr_preview_wif_provider == null
-    error_message = "Preview identity must be opt-in."
-  }
-}
-
-run "staging_previews_limited_identity" {
-  command = plan
-  variables {
-    enable_pr_previews = true
-  }
-  assert {
-    condition     = length(google_service_account.pr_preview) == 1 && google_service_account.pr_preview[0].account_id == "pr-preview-staging"
-    error_message = "Enabled staging creates the dedicated preview service account."
-  }
-  assert {
-    condition     = google_iam_workload_identity_pool_provider.github_pr[0].attribute_condition == "assertion.repository == 'Onolys/onolys' && assertion.event_name == 'pull_request'"
-    error_message = "Preview provider must admit only same-repo pull_request events."
-  }
   assert {
     condition     = google_iam_workload_identity_pool_provider.github.attribute_condition == "assertion.repository=='Onolys/onolys' && assertion.ref=='refs/heads/main'"
-    error_message = "The deployer provider must stay main-only."
-  }
-  assert {
-    condition     = google_cloud_run_v2_service_iam_member.pr_preview_api[0].name == "onolys-api-staging" && google_cloud_run_v2_service_iam_member.pr_preview_api[0].role == "roles/run.developer" && google_service_account_iam_member.pr_preview_runtime[0].role == "roles/iam.serviceAccountUser"
-    error_message = "Run developer only on the api service; actAs only the api runtime SA."
-  }
-  assert {
-    condition     = toset(keys(google_project_iam_member.pr_preview)) == toset(["roles/serviceusage.serviceUsageConsumer", "roles/firebasehosting.admin"])
-    error_message = "Project-level preview roles are limited to Hosting and API usage."
-  }
-}
-
-run "preview_and_deployer_identities_use_separate_pools" {
-  command = plan
-  variables {
-    enable_pr_previews = true
+    error_message = "The staging deployer provider must stay main-only."
   }
   assert {
     condition     = google_service_account_iam_member.deployer_wif.member == "principalSet://iam.googleapis.com/projects/904020682480/locations/global/workloadIdentityPools/github/attribute.repository/Onolys/onolys"
-    error_message = "The deployer binding must match only the main-only pool."
-  }
-  assert {
-    condition     = google_service_account_iam_member.pr_preview_wif[0].member == "principalSet://iam.googleapis.com/projects/904020682480/locations/global/workloadIdentityPools/github-pr/attribute.repository/Onolys/onolys"
-    error_message = "The preview binding must match only the preview pool."
-  }
-  assert {
-    condition     = google_iam_workload_identity_pool_provider.github.workload_identity_pool_id == "github" && google_iam_workload_identity_pool_provider.github_pr[0].workload_identity_pool_id == "github-pr"
-    error_message = "A pool principalSet matches every provider in its pool: previews and the deployer must not share a pool."
+    error_message = "The staging deployer binding must match its main-only pool."
   }
 }
 
@@ -308,8 +265,6 @@ run "production_project_and_deployer_isolation" {
       description = "Only the (default) database"
       quote       = "\""
     }
-    # Even an explicit opt-in cannot create previews in prod.
-    enable_pr_previews = true
   }
   override_data {
     target = data.google_project.this
@@ -334,10 +289,6 @@ run "production_project_and_deployer_isolation" {
   assert {
     condition     = google_iam_workload_identity_pool_provider.github.attribute_condition == "assertion.repository=='Onolys/onolys'" && google_iam_workload_identity_pool_provider.github.attribute_mapping["attribute.environment"] == "assertion.environment"
     error_message = "Production federation must preserve the repository filter and environment attribute."
-  }
-  assert {
-    condition     = length(google_service_account.pr_preview) == 0 && length(google_iam_workload_identity_pool.github_pr) == 0 && length(google_iam_workload_identity_pool_provider.github_pr) == 0 && length(google_project_iam_member.pr_preview) == 0 && output.pr_preview_service_account == null && output.pr_preview_wif_provider == null
-    error_message = "Production must never create preview identities or grants."
   }
   assert {
     condition     = length(google_service_account.release_resolver) == 0 && length(google_iam_workload_identity_pool_provider.github_resolver) == 0 && length(google_firebase_project.this) == 0 && length(google_firebase_hosting_custom_domain.app) == 1 && google_firebase_hosting_custom_domain.app[0].custom_domain == "app.onolys.com" && length(google_monitoring_notification_channel.owner_email) == 1 && length(google_identity_platform_config.this.client) == 1

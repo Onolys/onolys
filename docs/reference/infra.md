@@ -71,7 +71,7 @@ Set by Terraform (`onolys/infra/modules/environment/services.tf`). Base service 
 | `DEFAULT_PRESET` | yes | yes | `default` |
 | `CORS_ORIGINS` | yes | no | staging `https://onolys-staging-app.web.app,http://localhost:5173`; prod `https://app.onolys.com` |
 | `UID_HMAC_KEY` | yes | yes | secret ref `uid-hmac-key-{env}` (keys the `uid_hash` log field) |
-| `APP_BASE_URL` | yes | when activated | staging `https://onolys-staging-app.web.app`, prod `https://app.onolys.com` (module var `app_base_url`; `deploy-staging.yml` re-sets it on the api). The worker receives it only when `resend_secret_wired[env]` is true. Optional for `Settings`: when unset the service starts and `POST /v1/auth/email/verification` answers 503 `email_unavailable` (password reset stays 202 and logs `outcome=unconfigured`). When set it must be an HTTPS origin on a known app host or startup fails. The PR preview does not set it, so verification answers 503 and reset retains its generic 202 |
+| `APP_BASE_URL` | yes | when activated | staging `https://onolys-staging-app.web.app`, prod `https://app.onolys.com` (module var `app_base_url`; `deploy-staging.yml` re-sets it on the api). The worker receives it only when `resend_secret_wired[env]` is true. Optional for `Settings`: when unset the service starts and `POST /v1/auth/email/verification` answers 503 `email_unavailable` (password reset stays 202 and logs `outcome=unconfigured`). When set it must be an HTTPS origin on a known app host or startup fails. |
 | `EMAIL_FROM` | yes | when activated | `Onolys <no-reply@onolys.com>` (module var `email_from`; also in `deploy-staging.yml`) |
 | `RESEND_API_KEY` | when activated | when activated | secret ref `resend-api-key-{env}`, only when root map var `resend_secret_wired[env]` is true (default false for both; a revision fails if the secret has no version). Without it verification answers 503 `email_unavailable`; reset still returns generic 202 and its delivery logs `outcome=unconfigured` |
 | `GEMINI_API_KEY` (evaluation LLM) and `ANTHROPIC_API_KEY` (only for the `claude` preset) | no | yes | secret refs `gemini-api-key-{env}` and `anthropic-api-key-{env}` (one ref per `llm_secrets` / `stt_secrets` entry, always the env's own secret; staging and prod use separate provider keys) |
@@ -141,12 +141,11 @@ Environments: create `production` with Tejit as required reviewer (all prod jobs
 |---|---|---|
 | `PROD_WIF_PROVIDER` | deploy-prod, `_deploy-cloudrun` | `wif_provider` |
 | `STAGING_WIF_PROVIDER`, `STAGING_DEPLOYER_SA` | deploy-staging, deploy-prod, `_deploy-cloudrun` | staging `wif_provider`, `deployer_email` |
-| `STAGING_GCP_PROJECT`, `STAGING_GCP_REGION`, `STAGING_HOSTING_SITE` | deploy-staging, deploy-prod, previews | `onolys-staging`, region (optional, deploy-prod only), `onolys-staging-app` |
-| `STAGING_PREVIEW_WIF_PROVIDER`, `STAGING_PREVIEW_SA` | pr-preview, pr-preview-cleanup | `pr_preview_wif_provider`, `pr_preview_service_account` |
+| `STAGING_GCP_PROJECT`, `STAGING_GCP_REGION`, `STAGING_HOSTING_SITE` | deploy-staging, deploy-prod | `onolys-staging`, region (optional, deploy-prod only), `onolys-staging-app` |
 | `STAGING_RESOLVER_WIF_PROVIDER`, `STAGING_RESOLVER_SA` | `resolve` step of deploy-prod (read-only) | staging `release_resolver_wif_provider`, `release_resolver_email` |
 | `PROD_DEPLOYER_SA` | deploy-prod, `_deploy-cloudrun` | prod `deployer_email` |
 | `GCP_PROJECT`, `GCP_REGION` | optional; default `onolys`, `us-central1` | leave unset |
-| `STAGING_ISOLATED_VITE_FIREBASE_API_KEY`, `_AUTH_DOMAIN`, `_APP_ID`, `_STORAGE_BUCKET`, `_MESSAGING_SENDER_ID` | deploy-staging, deploy-prod, pr-preview (web build) | staging `web_env` keys `VITE_FIREBASE_*` (same names without the `STAGING_ISOLATED_` prefix) |
+| `STAGING_ISOLATED_VITE_FIREBASE_API_KEY`, `_AUTH_DOMAIN`, `_APP_ID`, `_STORAGE_BUCKET`, `_MESSAGING_SENDER_ID` | deploy-staging, deploy-prod (web build) | staging `web_env` keys `VITE_FIREBASE_*` (same names without the `STAGING_ISOLATED_` prefix) |
 | `PROD_VITE_FIREBASE_API_KEY`, `_AUTH_DOMAIN`, `_APP_ID`, `_STORAGE_BUCKET`, `_MESSAGING_SENDER_ID` | deploy-prod (web build) | prod `web_env` keys |
 | `STAGING_VITE_CONTACT_EMAIL`, `PROD_VITE_CONTACT_EMAIL` | optional, web build | owner's contact address |
 | `LLM_PROVIDER`, `LLM_MODEL`, `LLM_EFFORT` | deploy-staging, API and worker | optional staging text-route selection; provider/model paired; model is a catalog tier ID |
@@ -161,6 +160,12 @@ The live Gemini provider check is not part of Nightly; run it manually with `api
 Workflows: `deploy-staging.yml` runs after the `CI` workflow succeeds on `main` (also manual). Before cloud authentication, automatic and manual releases verify that the SHA is still current `main` and has successful push CI in this repository. A stale queued run fails rather than rolling back a newer release. `deploy-prod.yml` is manual (`workflow_dispatch`, input `sha` or `version`) or on a `v*` tag. `nightly.yml` runs 06:17 UTC daily.
 
 `deploy-staging.yml` builds and deploys the staging API, worker, voice service, rules and site. Production promotion remains `deploy-prod.yml`: it requires the app image to have run on staging API, worker and voice services.
+
+## Pull request browser previews
+
+The [Playwright smoke job](testing.md#pull-request-browser-previews) publishes screenshots from synthetic data on an emulator stack. Staging serves the main release independently of pull request tests.
+
+Cloud deprovisioning requires an owner-operated staging Terraform apply. Review the plan for removal of the PR preview federation pool and provider, service account, and IAM grants. Inspect the staging API service template and remove obsolete preview tags and revisions, and check the staging Hosting site and Identity Platform for obsolete channels and authorized domains. Remove the corresponding preview identity variables from GitHub after verifying the retirement.
 
 ## Operating Terraform
 
@@ -214,7 +219,7 @@ Which provider, model and reasoning effort the text routes (evaluation LLM calls
 - **Rollback (back to Gemini):** set `LLM_PROVIDER=gemini` and `LLM_MODEL=gemini-4-neon`, clear `LLM_EFFORT` or select a supported Gemini effort, then re-run `deploy-staging`. To drop all overrides, clear all three variables and re-run the deploy; routes.yaml applies again.
 - **Terraform drift:** runtime `LLM_PROVIDER`, `LLM_MODEL` and `LLM_EFFORT` are set by CI on every api/worker deploy and mirrored in Terraform by the `llm_provider`/`llm_model`/`llm_effort` variables. `live-tfvars.py` (run by `tf.sh`) fills them from the live service: absent becomes `null` (no override), blank becomes `""`. Running terraform directly (not through `tf.sh`) would rewrite the env to the variable defaults, so use `tf.sh`. Same pattern as `GIT_SHA` above.
 - **Operator tfvars:** each environment's non-secret inputs are committed in `onolys/infra/<env>/terraform.tfvars`; `onolys/infra/<env>/live.tfvars` is generated by `tf.sh` from the live Cloud Run env after each deploy, so nothing is refreshed by hand. Secret values never enter tfvars.
-- **Authorized sign-in domains:** `identity-config.py` adds the declared list and removes only `local.retired_authorized_domains` in `onolys/infra/identity.tf`. Firebase defaults and unlisted hosts (preview channels, `onolys.com`) are never removed. To retire another host, add it to that list (and drop it from `authorized_domains`); use `--dry-run` to preview. Each environment project declares its own hosts.
+- **Authorized sign-in domains:** `identity-config.py` adds the declared list and removes only `local.retired_authorized_domains` in `onolys/infra/identity.tf`. Firebase defaults and unlisted hosts (such as `onolys.com`) are never removed. To retire another host, add it to that list (and drop it from `authorized_domains`); use `--dry-run` to preview. Each environment project declares its own hosts.
 
 ### OpenAI runtime opt-in
 
@@ -323,9 +328,8 @@ Details (from `.github/workflows/deploy-prod.yml`): Actions > deploy-prod > Run 
 
 **(a) Worker `max-instances`: KEEP 3 (prod and staging).** Evidence: the Anthropic rate tier (owner step 7a) is not recorded anywhere (`docs/implementation/infra-staging-first-apply.md`: "unknown, owner to confirm"). SP09 measured N=1 only: no back-off, every run 1 attempt, 42-68 s to `report_ready` (default preset, 8,486 in / 1,303 out tokens); N=6 parallel is not measured; no real prod runs exist yet. Worker memory is not a constraint (`validate` peak 0.23 of 2 GiB). Decision: `worker_max_instances` stays 3, so the queue cap stays 6 (2 x 3). To raise: once the tier is confirmed and an N>1 staging run shows no 429 / back-off, set `worker_max_instances` (tfvar); the dispatch cap follows as 2 x new max, then confirm `maxConcurrentDispatches` with the Cloud Tasks API.
 
-**(b) Preview-channel authorised domain (vs SP00 task 9): wildcard REJECTED.** `onolys-app-staging--pr-*.web.app` returns `400 INVALID_AUTHORIZED_DOMAIN` (checked 2026-11-20, `testing.md` "Preview auth domains"); this is not retried. SP00 task 9 fallback (add each channel host through the Identity Toolkit API) exists as `onolys/infra/scripts/identity-config.py --domains-only --add-domain HOST` (add-only; Terraform ignores `authorized_domains` drift) but is not wired into the preview workflow. Owner decision 2026-11-21: Google sign-in on previews is not needed (email/password works there), so no workflow step and no `firebaseauth.admin` on the preview deployer. Live list today: `localhost`, `onolys.firebaseapp.com`, `onolys.web.app`, `app.onolys.com`, `onolys-app.web.app`, `onolys-app-staging.web.app`; no `pr-*` host. Closed (won't-fix, owner).
 
-**(c) Hosting `/v1` pass-through: SP09's acceptance, referenced only.** `staging-e2e.md` Task 11(a): Hosting forwards `Authorization`, `/v1` not cached (`no-cache`, no `HIT`/`Age`), AC11 there. Spot check today: `/v1/healthz` returns 200 through `app.onolys.com`, `onolys-app.web.app` and `onolys-app-staging.web.app`.
+**(b) Hosting `/v1` pass-through: SP09's acceptance, referenced only.** `staging-e2e.md` Task 11(a): Hosting forwards `Authorization`, `/v1` not cached (`no-cache`, no `HIT`/`Age`), AC11 there. Spot check today: `/v1/healthz` returns 200 through `app.onolys.com`, `onolys-app.web.app` and `onolys-app-staging.web.app`.
 
 ### Owner confirmations (2026-11-21)
 

@@ -14,14 +14,6 @@ output "wif_provider" {
   value = google_iam_workload_identity_pool_provider.github.name
 }
 
-output "pr_preview_wif_provider" {
-  value = local.preview_enabled ? google_iam_workload_identity_pool_provider.github_pr[0].name : null
-}
-
-output "pr_preview_service_account" {
-  value = local.preview_enabled ? google_service_account.pr_preview[0].email : null
-}
-
 output "deployer_email" {
   description = "Canonical deployer output (formerly deployer_prod_email in prod); feeds PROD_DEPLOYER_SA or the staging deployer variable."
   value       = google_service_account.deployer.email

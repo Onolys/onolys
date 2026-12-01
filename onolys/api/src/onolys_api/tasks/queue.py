@@ -187,7 +187,7 @@ class InProcessQueue[T]:
     """Combined/local/test queue: calls the handler wrapper directly, no HTTP. It supplies the
     Cloud Tasks behavior (name dedup, one retry on 5xx), which is the queue's job, not the app's.
 
-    `auto=True` (every env but test: local dev, PR previews) delivers each task on a background
+    `auto=True` (local development) delivers each task on a background
     timer; otherwise tasks wait in `pending` until `drain()` (tests)."""
 
     def __init__(
@@ -240,7 +240,7 @@ class InProcessQueue[T]:
 
 def build_queue(settings: Settings) -> TaskQueue | None:
     if settings.service_mode == "combined":
-        return InProcessQueue(auto=settings.env != "test")
+        return InProcessQueue(auto=settings.env == "local")
     if settings.tasks_queue:
         return CloudTasksQueue(settings)
     return None

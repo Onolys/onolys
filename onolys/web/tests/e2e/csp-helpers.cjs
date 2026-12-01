@@ -51,6 +51,7 @@ async function axeGate(page) {
 }
 
 async function shotTo(page, name, csp) {
+  if (process.env.E2E_SHOTS !== "1") return;
   fs.mkdirSync(SHOTS, { recursive: true });
   const shoot = () => page.screenshot({ path: path.join(SHOTS, `${name}.png`), fullPage: true });
   await (csp ? csp.ignoreStyleInjectionDuring(shoot) : shoot());

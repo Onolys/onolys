@@ -138,13 +138,13 @@ def test_resend_errors_are_safe(monkeypatch, response):
 
 
 @pytest.mark.parametrize("adapters", ["stub", "real"])
-@pytest.mark.parametrize("env,preview", [("test", False), ("local", False), ("staging", True)])
-def test_email_endpoint_selection_ignores_provider_mode(adapters, env, preview):
+@pytest.mark.parametrize("env", ["test", "local"])
+def test_local_email_endpoint_selection_ignores_provider_mode(adapters, env):
     from onolys_api.email.providers import RecordingSender, ResendEmailSender, build_email_sender
 
-    settings = Settings(env=env, adapters=adapters, pr_preview=preview)
+    settings = Settings(env=env, adapters=adapters)
     assert isinstance(build_email_sender(settings), RecordingSender)
-    settings = Settings(env=env, adapters=adapters, pr_preview=preview, resend_api_key="test-key")
+    settings = Settings(env=env, adapters=adapters, resend_api_key="test-key")
     assert isinstance(build_email_sender(settings), ResendEmailSender)
 
 

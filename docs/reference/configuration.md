@@ -11,8 +11,7 @@ Provider keys are the standard variables LiteLLM reads, for example `GEMINI_API_
 | Variable | Default | Meaning |
 |---|---|---|
 | `ENV` | none (required) | `local`, `test`, `staging` or `prod`. `local` and `test` are refused on Cloud Run. |
-| `SERVICE_MODE` | `combined` locally, else `api` | `api`, `worker`, `combined` or `voice`. |
-| `PR_PREVIEW` | `false` | Explicit combined preview opt-in; requires `ENV=staging`, `SERVICE_MODE=combined` and `ADAPTERS=stub`. Deployed auth, HMAC, project, bucket and voice settings remain required. |
+| `SERVICE_MODE` | `combined` for local/test, `api` for staging/prod | Selects the API, worker, voice relay or combined mode. Combined mode is for local/test. |
 | `AUTH_MODE` | `fake` locally, else `idp` | `fake` (`Bearer test:<uid>`, only `local`/`test`) or `idp` (Identity Platform). |
 | `ADAPTERS` | `stub` locally, else `real` | `stub` or `real` STT and LLM adapters. |
 | `GCP_PROJECT`, `REGION`, `AUTH_PROJECT` | empty | Project, region, and the project whose ID tokens are accepted. |

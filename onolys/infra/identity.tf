@@ -13,7 +13,7 @@ resource "google_identity_platform_config" "this" {
   project            = var.project
   authorized_domains = local.authorized_domains
 
-  # The identity script preserves preview hosts while managing explicit additions/removals.
+  # The identity script preserves unlisted hosts while managing explicit additions/removals.
   lifecycle {
     ignore_changes = [authorized_domains]
   }

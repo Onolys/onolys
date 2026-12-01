@@ -2,7 +2,7 @@
 const { test, expect, devices } = require("@playwright/test");
 const { spa, accountMenu } = require("./helpers.cjs");
 const { signUpVerified, observeApi, uploadSession, confirmSpeaker, expectReport } = require("./helpers.cjs");
-const { watchCsp } = require("./csp-helpers.cjs");
+const { shotTo, watchCsp } = require("./csp-helpers.cjs");
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 const { defaultBrowserType, ...iphone } = devices["iPhone 13"];
@@ -104,6 +104,7 @@ test.describe("CSP smoke: zero violations under the stack CSP", () => {
     await link.scrollIntoViewIfNeeded();
     await link.click();
     await expect(dlg.locator(".hl")).toHaveCount(1);
+    await shotTo(page, "mobile-coded-transcript", csp);
     await page.keyboard.press("Escape");
     await expect(dlg).toHaveCount(0);
     await expect(link).toBeFocused();

@@ -210,8 +210,8 @@ def test_staging_cli_uses_project_callback_and_protects_defaults(monkeypatch, mo
     project = "onolys-staging"
     callback = "https://onolys-staging-app.web.app/auth/action"
     defaults = ["localhost", f"{project}.firebaseapp.com", f"{project}.web.app"]
-    preview = "onolys-staging-app--pr-42.web.app"
-    client = Fake({"authorizedDomains": defaults + [preview, "retired.example"]})
+    unlisted = "unlisted.example"
+    client = Fake({"authorizedDomains": defaults + [unlisted, "retired.example"]})
     selected = []
 
     def factory(project=ic.PROJECT):
@@ -239,7 +239,7 @@ def test_staging_cli_uses_project_callback_and_protects_defaults(monkeypatch, mo
         assert client.patches == []
         return
     domains = next(body["authorizedDomains"] for mask, body in client.patches if mask == "authorizedDomains")
-    assert domains == defaults + [preview, "new.example"]
+    assert domains == defaults + [unlisted, "new.example"]
     if mode == "ensure":
         assert (ic.CALLBACK_MASK, {"notification": {"sendEmail": {"callbackUri": callback}}}) in client.patches
         assert client.patches[0][1] == {"passwordPolicyConfig": ic.POLICY, "emailPrivacyConfig": ic.PRIVACY}
@@ -261,8 +261,8 @@ def test_nondefault_project_requires_explicit_callback_before_connecting(monkeyp
 def test_nondefault_domains_only_does_not_require_callback(monkeypatch):
     client = Fake({})
     monkeypatch.setattr(ic, "Client", lambda project: client)
-    ic.main(["--project", "onolys-staging", "--domains-only", "--add-domain", "preview.web.app"])
-    assert client.patches == [("authorizedDomains", {"authorizedDomains": ["preview.web.app"]})]
+    ic.main(["--project", "onolys-staging", "--domains-only", "--add-domain", "custom.example"])
+    assert client.patches == [("authorizedDomains", {"authorizedDomains": ["custom.example"]})]
 
 
 def test_staging_check_remedy_targets_same_project_and_callback(monkeypatch, capsys):

@@ -62,7 +62,6 @@ class Settings(BaseSettings):
 
     env: str = "test"
     service_mode: str = "combined"
-    pr_preview: bool = False  # staging-only combined mode with stub providers
     adapters: str = "stub"
     gcp_project: str = ""
     region: str = ""
@@ -121,7 +120,7 @@ class Settings(BaseSettings):
             return tuple(item.strip() for item in value.split(",") if item.strip())
         return value
 
-    @field_validator("pr_preview", "ai_mic_gate", mode="before")
+    @field_validator("ai_mic_gate", mode="before")
     @classmethod
     def normalize_flag(cls, value):
         if isinstance(value, str):
@@ -161,15 +160,6 @@ class Settings(BaseSettings):
         ):
             if value not in allowed:
                 raise ConfigError(f"{name} must be one of {', '.join(allowed)}")
-        if self.pr_preview and not (
-            self.env == "staging"
-            and self.service_mode == "combined"
-            and self.adapters == "stub"
-        ):
-            raise ConfigError(
-                "PR_PREVIEW requires ENV=staging, SERVICE_MODE=combined, "
-                "ADAPTERS=stub"
-            )
         if self.env not in LOCAL_ENVS and not self.uid_hmac_key:
             raise ConfigError("UID_HMAC_KEY is required when ENV is staging or prod")
         if self.app_base_url:  # unset is allowed: auth-email endpoints then answer 503
@@ -184,18 +174,14 @@ class Settings(BaseSettings):
                 raise ConfigError("VOICE_URL must be a wss:// base URL without a trailing slash")
 
         if self.env not in LOCAL_ENVS:
-            if self.service_mode == "combined" and not self.pr_preview:
-                raise ConfigError(
-                    "SERVICE_MODE=combined requires local/test or an explicit staging PR_PREVIEW"
-                )
-            if self.adapters == "real" or self.pr_preview:
+            if self.service_mode == "combined":
+                raise ConfigError("SERVICE_MODE=combined requires ENV=local or test")
+            if self.adapters == "real":
                 required = ["GCP_PROJECT", "REGION", "AUTH_PROJECT"]
                 if self.service_mode in ("api", "worker"):
                     required += ["AUDIO_BUCKET", "TASKS_QUEUE", "TASKS_SA", "WORKER_URL"]
-                if self.service_mode == "api" or self.pr_preview:
+                if self.service_mode == "api":
                     required += ["VOICE_URL"]
-                if self.pr_preview:
-                    required += ["AUDIO_BUCKET"]
                 for name in required:
                     if not getattr(self, name.lower()).strip():
                         raise ConfigError(f"{name} is required for deployed {self.service_mode}")
