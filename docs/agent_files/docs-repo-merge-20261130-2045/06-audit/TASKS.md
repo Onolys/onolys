@@ -30,7 +30,7 @@ date: 2026-12-01
 | 03 | [Duplicates](03-duplicates/TASKS.md) | 32 | 02 merged | in progress |
 | 03a | Make jscpd blocking in a dedicated PR | — | 03 merged, with zero configured duplicates | todo |
 | 04 | [Rules and reliability](04-rules-reliability/TASKS.md) | 76 | 03a merged | todo |
-| 05 | Mission and eval objective | 10 | 04 merged | todo |
+| 05 | [Mission and eval objective](05-mission-eval/TASKS.md) | 10 | 04 merged | todo |
 | 07 | Docs rebuild | 27 | 05 merged | todo |
 
 ### 01 Security
@@ -67,6 +67,8 @@ Keep report uncertainty caveats specific and use the same per-line capability in
 ### 07 Docs rebuild
 
 Before the docs-only PR, resolve the path-only API test and plan the scripts README link change for the new setup path. See [F-199](../../chore-audit-20261201-0350/report.md#finding-f-199). Follow the [07 PRD](../07-docs-rebuild/PRD.md). Apply the docs findings against the final code, refresh the current architecture and source references, and verify links, indexes, accepted setup commands and documentation rules in CI. Include the docs associated with each earlier code change in that change's PR.
+
+Carried items: docs still hardcode Firebase CLI 15.37.0 (`docs/testing/local-setup.md`, `onolys/web/README.md`, `onolys/web/tests/e2e/README.md`, `onolys/api/README.md`); point them at `.github/firebase-tools-version` (U09, [#157](https://github.com/Onolys/onolys/pull/157)).
 
 ## Tracking and verification
 
