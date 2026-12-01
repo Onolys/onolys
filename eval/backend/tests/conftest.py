@@ -14,6 +14,8 @@ def settings_come_from_arguments(monkeypatch):
     """Settings read the environment; tests pass them as arguments, never from the shell."""
     for field in EvalConfig.model_fields.values():
         monkeypatch.delenv(field.validation_alias, raising=False)
+    # The engine reads ROUTES_FILE itself (it requires one); the deletion above must not remove it.
+    monkeypatch.setenv("ROUTES_FILE", str(ROUTES_YAML))
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -27,7 +29,6 @@ def routes_file_for_seeded_worlds():
 @pytest.fixture(autouse=True)
 def config_files_come_from_onolys_infra(monkeypatch):
     """Eval owns no config copies; code reads models and prices from the product files by env path."""
-    monkeypatch.setenv("ROUTES_FILE", str(ROUTES_YAML))  # the engine requires a routes file
     monkeypatch.setenv("MODELS_FILE", str(MODELS_YAML))
     monkeypatch.setenv("PRICES_FILE", str(PRICES_YAML))
 
