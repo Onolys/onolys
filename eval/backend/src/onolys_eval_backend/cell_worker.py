@@ -17,7 +17,7 @@ from google.api_core.exceptions import (
     ServiceUnavailable,
     TooManyRequests,
 )
-from onolys_api.data.blobs import pack
+from onolys_api.data.blobs import drop, pack
 from onolys_engine import (
     ConfigError,
     Engine,
@@ -108,6 +108,18 @@ class CellWorker:
             ))
         return make_client(LLMConfig(routes={alias: route}), router=shared)
 
+    async def _drop_unreferenced(self, cell_id, pointer):
+        """Remove an attempt's report blob unless a committed result references it."""
+        try:
+            current = await asyncio.to_thread(self.repository.get_cell, cell_id)
+            if current is not None and current.report_pointer and \
+                    current.report_pointer.key == pointer.key:
+                return
+            await asyncio.to_thread(drop, self.repository.db.blobs, pointer)
+        except Exception as error:
+            emit(logger, "report_blob_cleanup_failed", logging.WARNING,
+                 run_id=cell_id, exc_class=type(error).__name__)
+
     async def execute(self, cell_id: str) -> str:
         repo, owner, now = self.repository, uuid4().hex, self.clock()
         outcome = await asyncio.to_thread(
@@ -115,7 +127,7 @@ class CellWorker:
         )
         if outcome != "claimed":
             return outcome
-        cell = None
+        cell, pointer = None, None
         metrics, started = MetricsCollector(), monotonic()
         try:
             cell = await asyncio.to_thread(repo.get_cell, cell_id)
@@ -157,16 +169,24 @@ class CellWorker:
             except TRANSIENT_STORAGE:
                 raise
             except Exception as error:
+                emit(logger, "cell_failed", logging.ERROR, **fields,
+                     error_code=_error_code(error), exc_class=type(error).__name__)
                 updates = {"status": "failed", "error": {"code": _error_code(error)},
                            "usage": _usage(metrics), "report": None, "report_pointer": None}
             updates["timing"] = {"elapsed_s": round(monotonic() - started, 3)}
-            saved = await asyncio.to_thread(
-                repo.finish_cell, cell_id, owner, cell.attempt, updates, now=self.clock()
-            )
+            saved = False
+            try:
+                saved = await asyncio.to_thread(
+                    repo.finish_cell, cell_id, owner, cell.attempt, updates, now=self.clock()
+                )
+            finally:
+                if pointer is not None and not saved:
+                    await self._drop_unreferenced(cell_id, pointer)
         except TRANSIENT_STORAGE:
             try:
                 await asyncio.to_thread(
-                    repo.retry_cell, cell_id, owner, cell.attempt if cell else None
+                    repo.retry_cell, cell_id, owner, cell.attempt if cell else None,
+                    _usage(metrics),
                 )
             except TRANSIENT_STORAGE:
                 pass  # The bounded sweep recovers an expired lease after an ongoing outage.

@@ -6,10 +6,12 @@ from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from google.api_core.exceptions import ServiceUnavailable
 from helpers.native import create_cell
 from onolys_engine import Engine, fixture_client
 
 from onolys_eval_backend.cell_worker import CellWorker
+from onolys_eval_backend.constants import REPORT_PREFIX
 from onolys_eval_backend.eval_cells import RouteSnapshot
 
 pytestmark = pytest.mark.emulator
@@ -180,3 +182,86 @@ def test_live_completion_keeps_report_after_parent_cancellation_request(native_s
     assert repo.finish_cell(cell.cell_id, "worker", 1, {"status": "done", "report": report})
     saved = repo.get_cell(cell.cell_id)
     assert saved.status == "done" and saved.report == report
+
+
+def _force_blob(monkeypatch):
+    """Store every report as a blob so attempt keys are observable."""
+    from onolys_api.data.blobs import BlobPointer
+
+    from onolys_eval_backend import cell_worker
+
+    def pack(blobs, key, payload):
+        data = json.dumps(payload).encode()
+        blobs.put_bytes(key, data, "application/json")
+        return BlobPointer(key=key, uri=blobs.uri(key), size_bytes=len(data))
+
+    monkeypatch.setattr(cell_worker, "pack", pack)
+
+
+def test_usage_from_a_storage_retried_attempt_is_recorded_once(native_services, monkeypatch):
+    repo = native_services.repository
+    cell = create_cell(native_services)
+    executor = worker(native_services)
+    real = repo.finish_cell
+
+    def flaky(*args, **kwargs):
+        monkeypatch.setattr(repo, "finish_cell", real)
+        raise ServiceUnavailable("storage unavailable")
+
+    monkeypatch.setattr(repo, "finish_cell", flaky)
+    with pytest.raises(ServiceUnavailable):
+        asyncio.run(executor.execute(cell.cell_id))
+    retried = repo.get_cell(cell.cell_id)
+    assert retried.status == "pending" and retried.attempt == 1
+    first = retried.usage["calls"]
+    assert first > 0
+    assert asyncio.run(executor.execute(cell.cell_id)) == "done"
+    saved = repo.get_cell(cell.cell_id)
+    assert saved.attempt == 2 and saved.usage["calls"] >= 2 * first
+
+
+def test_merge_usage_adds_attempts_and_keeps_unknown_cost_unknown():
+    from onolys_eval_backend.eval_cells import merge_usage
+
+    first = {"calls": 1, "input_tokens": 5, "output_tokens": 2, "cost_usd": 0.5}
+    assert merge_usage({}, first) == first
+    assert merge_usage(first, {}) == first
+    assert merge_usage(first, {"calls": 2, "input_tokens": 1, "cost_usd": 0.25}) == {
+        "calls": 3, "input_tokens": 6, "output_tokens": 2, "cost_usd": 0.75,
+    }
+    assert merge_usage(first, {"calls": 1, "cost_usd": None})["cost_usd"] is None
+
+
+def test_rejected_attempt_removes_its_report_blob(native_services, monkeypatch):
+    repo = native_services.repository
+    cell = create_cell(native_services)
+    _force_blob(monkeypatch)
+    monkeypatch.setattr(repo, "finish_cell", lambda *args, **kwargs: False)
+    assert asyncio.run(worker(native_services).execute(cell.cell_id)) == "stale"
+    assert repo.db.blobs.list_keys(f"{REPORT_PREFIX}/{cell.cell_id}/") == []
+
+
+def test_committed_report_blob_survives_cleanup(native_services, monkeypatch):
+    repo = native_services.repository
+    cell = create_cell(native_services)
+    _force_blob(monkeypatch)
+    assert asyncio.run(worker(native_services).execute(cell.cell_id)) == "done"
+    saved = repo.get_cell(cell.cell_id)
+    assert repo.db.blobs.exists(saved.report_pointer.key)
+    # A duplicate delivery that lost the race must not delete the committed blob.
+    pointer = saved.report_pointer
+    asyncio.run(worker(native_services)._drop_unreferenced(cell.cell_id, pointer))
+    assert repo.db.blobs.exists(pointer.key)
+
+
+def test_engine_failure_logs_code_and_class_without_content(native_services, caplog):
+    cell = create_cell(native_services)
+    executor = CellWorker(
+        native_services.repository,
+        llm_factory=lambda cell: fixture_client(cell.engine, "code"),
+    )
+    with caplog.at_level("ERROR"):
+        assert asyncio.run(executor.execute(cell.cell_id)) == "failed"
+    (record,) = (r for r in caplog.records if r.message == "cell_failed")
+    assert record.fields["run_id"] == cell.cell_id
+    assert set(record.fields) == {"run_id", "eval_run_id", "error_code", "exc_class"}

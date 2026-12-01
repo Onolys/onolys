@@ -146,6 +146,25 @@ def claim_cell(db: Db, cell_id: str, owner: str, now: datetime, until: datetime)
     return in_transaction(db, claim)
 
 
+_USAGE_FIELDS = ("calls", "input_tokens", "output_tokens", "cache_read_tokens",
+                 "cache_write_tokens")
+
+
+def merge_usage(prior: dict | None, new: dict | None) -> dict:
+    """Add one attempt's usage to the usage already recorded for earlier attempts."""
+    if not prior:
+        return dict(new or {})
+    if not new:
+        return dict(prior)
+    out = {k: (prior.get(k) or 0) + (new.get(k) or 0)
+           for k in _USAGE_FIELDS if k in prior or k in new}
+    if "cost_usd" in prior or "cost_usd" in new:
+        costs = (prior.get("cost_usd"), new.get("cost_usd"))
+        known = all(isinstance(c, (int, float)) for c in costs)
+        out["cost_usd"] = sum(costs) if known else None
+    return out
+
+
 def finish_cell(
     db: Db, cell_id: str, owner: str, attempt: int, updates: dict,
     *, now: datetime | None = None,
@@ -169,6 +188,8 @@ def finish_cell(
                 or not cell.lease_until or cell.lease_until <= stamp):
             return False
         result = {**updates, "ended": stamp, "lease_owner": None, "lease_until": None}
+        if cell.usage and "usage" in updates:
+            result["usage"] = merge_usage(cell.usage, updates["usage"])
         # Validate before writing so malformed result fields cannot poison subsequent reads.
         EvalCell.model_validate({**cell.model_dump(), **result})
         txn.update(ref, result)
@@ -177,7 +198,9 @@ def finish_cell(
     return in_transaction(db, finish)
 
 
-def retry_cell(db: Db, cell_id: str, owner: str, attempt: int | None = None) -> bool:
+def retry_cell(db: Db, cell_id: str, owner: str, attempt: int | None = None,
+               usage: dict | None = None) -> bool:
+    """Release a cell for another attempt, recording the usage this attempt incurred."""
     ref = db.client.collection(CELLS_COLLECTION).document(cell_id)
 
     def release(txn):
@@ -188,7 +211,10 @@ def retry_cell(db: Db, cell_id: str, owner: str, attempt: int | None = None) -> 
         if (cell.status != "running" or cell.lease_owner != owner
                 or (attempt is not None and cell.attempt != attempt)):
             return False
-        txn.update(ref, {"status": "pending", "lease_owner": None, "lease_until": None})
+        released = {"status": "pending", "lease_owner": None, "lease_until": None}
+        if usage and usage.get("calls"):
+            released["usage"] = merge_usage(cell.usage, usage)
+        txn.update(ref, released)
         return True
 
     return in_transaction(db, release)

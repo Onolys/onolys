@@ -16,6 +16,7 @@ _ALLOWED_FIELDS = (LOG_FIELDS - {"provider_error", "failure"}) | {
     "eval_run_id",
     "n",
     "saved",
+    "upload_id",
 }
 
 
