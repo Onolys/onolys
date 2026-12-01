@@ -278,7 +278,7 @@ export function History({ api, onOpen }: { api: EvalApi; onOpen?: (id: string) =
     {exhaustive && !loading && !list.hasNextPage && !error && <p role="status">All {runs?.length ?? 0} saved runs searched.</p>}
     <CancelRunDialog api={api} run={toCancel} returnFocus={cancelTrigger} onClose={() => setToCancel(null)} onUpdated={fresh => patchRuns(old => old.run_id === fresh.run_id ? fresh : old)} />
     <ConfirmDialog open={toDelete !== null} busy={deleting} title={`Delete run ${toDelete?.name || (toDelete ? inputName(toDelete) : '')}?`}
-      description={toDelete && `${toDelete.total_units} units, ${toDelete.done_units} reports, ${toDelete.done_units} output files; datasets, gold and sessions stay. This cannot be undone.`}
+      description={toDelete && `${toDelete.total_units} units, ${toDelete.done_units} saved reports (each is one output file); datasets, gold and sessions stay. This cannot be undone.`}
       confirmLabel="Delete" onConfirm={() => void confirmDelete()} onCancel={() => setToDelete(null)} onClosed={() => deleteTrigger.current?.focus()}>
       {deleteError && <div role="alert">{deleteError}</div>}
     </ConfirmDialog>

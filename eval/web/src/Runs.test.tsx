@@ -391,7 +391,7 @@ it('Delete confirm states counts and what stays, posts the run id, then shows de
  await openActions();
  fireEvent.click(await screen.findByRole('menuitem', { name: 'Delete' }));
  const dialog = await screen.findByRole('alertdialog', { name: /Delete run/ });
- expect(dialog.textContent).toContain('4 units, 3 reports, 3 output files; datasets, gold and sessions stay');
+ expect(dialog.textContent).toContain('4 units, 3 saved reports (each is one output file); datasets, gold and sessions stay');
  expect(deleteRun).not.toHaveBeenCalled();
  fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
  expect(deleteRun).not.toHaveBeenCalled();

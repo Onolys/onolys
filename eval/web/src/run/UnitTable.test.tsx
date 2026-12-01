@@ -92,3 +92,17 @@ it('gives short sortable headers enough width not to truncate (Tier, Effort, Att
   const total = screen.getAllByRole('columnheader').reduce((sum, h) => sum + parseFloat(h.style.width), 0);
   expect(total).toBe(100);
 });
+it('View JSON shows codes and globals formatted, with raw JSON behind a disclosure', async () => {
+  const output = { behaviours: [{ item_id: 'RE', instances_total: 4 }], globals: [{ item_id: 'empathy', onolys: { score: 3 } }, { item_id: 'evoc', onolys: { score: null } }] };
+  const api = { ...createEvalApi('', vi.fn()), output: vi.fn().mockResolvedValue(output) };
+  show(run(), api);
+  const row = screen.getAllByRole('row').find(r => r.textContent?.includes('s2'))!;
+  fireEvent.click(within(row).getByRole('button', { name: 'View JSON' }));
+  await act(async () => {});
+  const dialog = screen.getByRole('dialog', { name: 'Unit output' });
+  expect(within(within(dialog).getByRole('region', { name: 'Codes' })).getByText('RE').nextSibling?.textContent).toBe('4');
+  expect(within(within(dialog).getByRole('region', { name: 'Globals' })).getByText('evoc').nextSibling?.textContent).toBe('n/a');
+  expect(within(dialog).queryByText(/"instances_total"/)).toBeNull();
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Raw JSON' }));
+  expect(within(dialog).getByText(/"instances_total": 4/)).toBeTruthy();
+});

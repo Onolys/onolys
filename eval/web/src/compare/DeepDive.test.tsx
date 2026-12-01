@@ -54,6 +54,13 @@ it('shows verified quotes without a withheld label when the evaluation has no ra
   expect(panel.queryByText('withheld')).toBeNull();
   expect(panel.getByRole('heading', { name: 'A · n/a rationales' })).toBeTruthy();
 });
+it('keeps a null rationale count as n/a instead of 0', async () => {
+  const p = props();
+  const key = p.data.meta.combos[0].combo_key;
+  p.data.sections.flatMap(s => s.rows).filter(r => r.metric === 'rationale_count' && r.item === 'question' && r.combo === key).forEach(r => { r.value = null; });
+  render(<DeepDive {...p} />); openCode('question');
+  expect(screen.getByRole('heading', { name: 'A · n/a rationales' })).toBeTruthy();
+});
 it('shows the Human count and n for each code from the report', async () => {
   const p = props(); render(<DeepDive {...p} />); openCode('question');
   const row = p.data.sections.flatMap(s => s.rows).find(r => r.metric === 'item_miss' && r.item === 'question')!;

@@ -17,6 +17,13 @@ it('error boundary replaces a crashing child with the generic page and hides the
   expect(screen.getByRole('alert')).toBeTruthy();
   quiet.mockRestore();
 });
+it('error boundary logs the caught render error', () => {
+  const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  const Boom = () => { throw new Error('secret detail'); };
+  render(<ErrorBoundary><Boom /></ErrorBoundary>);
+  expect(log.mock.calls.some(call => call[0] === 'Render error caught by ErrorBoundary' && (call[1] as Error).message === 'secret detail')).toBe(true);
+  log.mockRestore();
+});
 it('error boundary recovers when its reset key changes', () => {
   const quiet = vi.spyOn(console, 'error').mockImplementation(() => undefined);
   let broken = true;

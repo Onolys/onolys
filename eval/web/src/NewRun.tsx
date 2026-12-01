@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Badge, Button, Checkbox, formatDate, Input, RadioGroup, RadioGroupItem, Select, SlowStartNotice, Textarea } from '@ds';
-import { sourceLine, originalMedia } from './sourceMedia';
+import { Badge, Button, NOTE, Checkbox, formatDate, Input, RadioGroup, RadioGroupItem, Select, SlowStartNotice, Textarea } from '@ds';
+import { sourceFields, originalMedia } from './sourceMedia';
 import { DuplicateRunsError, type CodedSpan, type Dataset, type DatasetError, type DatasetMetadata, type DuplicateRun, type EvalApi, type Mode, type Options, type RunInput, type Selection, type Upload, type UploadInput } from './api';
 import { apiKey } from './queries';
 import { AppDialog } from './ui/AppDialog';
@@ -201,22 +201,22 @@ export function NewRun({ api, onLaunchCreated }: { api: EvalApi; onLaunchCreated
         {mode === 'dataset' ? <>
           <Check checked={shareReference} onChange={setShareReference}>Share run results with other eval users</Check>
           <label>Choose dataset<Select value={datasetId} onChange={event => { setDatasetId(event.target.value); setShareReference(false); setDataset(undefined); setSessionLimit(0); setError(''); }}><option value="" disabled>Select a dataset</option>{datasets.map(d => <option key={d.dataset_id} value={d.dataset_id}>{d.title} ({originalMedia(d.source_media)})</option>)}</Select></label>
-          {selectedDataset && <dl className="dataset-source" data-testid="dataset-source">{sourceLine(selectedDataset).split(' · ').map(line => { const separator = line.indexOf(':'); return <div key={line}><dt>{separator >= 0 ? line.slice(0, separator) : 'MITI version'}</dt><dd>{separator >= 0 ? line.slice(separator + 2) : line}</dd></div>; })}</dl>}
+          {selectedDataset && <dl className="dataset-source" data-testid="dataset-source">{sourceFields(selectedDataset).map(field => <div key={field.label}><dt>{field.label}</dt><dd>{field.value}</dd></div>)}</dl>}
           {datasetReady && totalSessions > 0 && <label className="session-limit">Sessions to run: {shownLimit} of {totalSessions}<input type="range" style={{ '--range-fill': `${totalSessions <= 1 ? 100 : (shownLimit - 1) / (totalSessions - 1) * 100}%` } as CSSProperties} min={1} max={totalSessions} step={1} value={shownLimit} aria-valuetext={`${shownLimit} of ${totalSessions} sessions`} onChange={event => setSessionLimit(Number(event.target.value))} /></label>}
         </> : <>
           <label>Session file<Input type="file" accept={UPLOAD_ACCEPT} onChange={event => { invalidateUpload(); setFile(event.target.files?.[0]); }} /></label>
-          <p>Recordings up to {MAX_UPLOAD_MIB} MiB upload directly to storage. Keep this page open while the recording uploads.</p>
+          <p className={NOTE}>Recordings up to {MAX_UPLOAD_MIB} MiB upload directly to storage. Keep this page open while the recording uploads.</p>
           <label>Gold file (optional)<Input type="file" accept=".json,application/json" onChange={event => { invalidateUpload(); setGold(event.target.files?.[0]); }} /></label>
           <label>Change goal<Input value={goal} maxLength={MAX_GOAL_CHARS} onChange={event => { invalidateUpload(); setGoal(event.target.value); }} /></label><small>{goal.length} / {MAX_GOAL_CHARS}</small>
           <label>Language<Input value={language} placeholder="e.g. en" onChange={event => { invalidateUpload(); setLanguage(event.target.value); }} /></label>
           <Check checked={overrideSpan} onChange={value => { invalidateUpload(); setOverrideSpan(value); }}>Override coded portion</Check>
-          {overrideSpan && <fieldset><legend>Coded portion</legend><p>Start is included; end is excluded. Turn numbers start at zero.</p>
+          {overrideSpan && <fieldset><legend>Coded portion</legend><p className={NOTE}>Start is included; end is excluded. Turn numbers start at zero.</p>
             <label>Measure in<Select value={spanUnit} onChange={event => { invalidateUpload(); setSpanUnit(event.target.value); }}><option value="turns">Transcript turns</option><option value="ms">Milliseconds</option></Select></label>
             <label>Start<Input type="number" min="0" step="1" value={spanStart} onChange={event => { invalidateUpload(); setSpanStart(event.target.value); }} /></label>
             <label>End<Input type="number" min="1" step="1" value={spanEnd} onChange={event => { invalidateUpload(); setSpanEnd(event.target.value); }} /></label>
             {!spanValid && <p>Enter whole numbers with end greater than start.</p>}
           </fieldset>}
-          {gold && overrideSpan && <p>Human scores keep the coded portion in the gold file if it differs from your chosen portion.</p>}
+          {gold && overrideSpan && <p className={NOTE}>Human scores keep the coded portion in the gold file if it differs from your chosen portion.</p>}
           <Button type="button" disabled={!canPrepare} onClick={saveUpload}>{busy && !upload ? 'Preparing…' : 'Prepare upload'}</Button>
           {upload?.status === 'transcribing' && <p role="status">Transcribing recording…</p>}{pollError && <p role="status">Could not check transcription status ({pollError}). Still trying…</p>}
           {upload?.status === 'ready' && <p role="status">Upload ready: {file?.name}</p>}
@@ -235,7 +235,7 @@ export function NewRun({ api, onLaunchCreated }: { api: EvalApi; onLaunchCreated
       <fieldset disabled={busy || optionsLoading || choices.mixed}><legend>Efforts</legend>{efforts.map(e => <Check key={e} checked={selection.efforts.includes(e)} onChange={() => toggleEffort(e)}>{e}</Check>)}</fieldset>
       </div>
       <label>Runs per cell<Select disabled={busy} value={repeats} onChange={event => setRepeats(Number(event.target.value) as 1 | 3)}><option value="1">1</option><option value="3">3</option></Select></label>
-      <p>Each repeat codes the same session again with each selected engine and model configuration. Choose 3 to compare variation between attempts.</p>
+      <p className={NOTE}>Each repeat codes the same session again with each selected engine and model configuration. Choose 3 to compare variation between attempts.</p>
       <p className="planned" aria-live="polite">{countText(plan)}</p>
       {combos.length > 0 && <details><summary>Combos ({combos.length})</summary><ul>{combos.map(c => <li key={comboKey(c)}>{comboKey(c)}</li>)}</ul></details>}
       {dropped.length > 0 && <ul aria-label="Skipped combos" className="mb-4">{skippedText(dropped).map(t => <li key={t}>{t}</li>)}</ul>}

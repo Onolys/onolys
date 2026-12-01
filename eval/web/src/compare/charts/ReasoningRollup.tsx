@@ -9,7 +9,7 @@ import { SNIPPET_PAGE_SIZE } from '../../constants';
 
 export type HumanCount={value:number|null;n:number;na:{reason:string}|null};
 type Api=CompareTabProps<unknown>['api'];
-function ReasoningPanel({code,combo,letter,count,api,runs,labels}:{labels:SessionLabels;code:string;combo?:string;letter:string;count:number|undefined;api:Api;runs:string[]}) {
+function ReasoningPanel({code,combo,letter,count,api,runs,labels}:{labels:SessionLabels;code:string;combo?:string;letter:string;count:number|null|undefined;api:Api;runs:string[]}) {
  // Pages stay cached while a code is collapsed, and are keyed by the selected runs so a new selection starts fresh.
  const reasoning=useInfiniteQuery({
   queryKey:['compare-reasoning',apiKey(api),runs.join(','),code,combo??'human'],
@@ -27,7 +27,7 @@ function ReasoningPanel({code,combo,letter,count,api,runs,labels}:{labels:Sessio
  const failure=reasoning.error;
  const error=failure?(failure instanceof Error?failure.message:'Could not load reasoning.'):undefined;
  const load=()=>void (pages?reasoning.fetchNextPage():reasoning.refetch());
- return <section className="deep-reasoning-panel" aria-label={`${code} ${letter} reasoning`}><h5>{combo?`${letter} · ${count===undefined?'n/a':count} rationales`:'Human notes'}</h5>
+ return <section className="deep-reasoning-panel" aria-label={`${code} ${letter} reasoning`}><h5>{combo?`${letter} · ${count==null?'n/a':count} rationales`:'Human notes'}</h5>
   {!combo&&notes.map((note,index)=><article key={index}><p>{sessionLabel(labels,note.session_id)} · {note.turn_id}</p><p className="deep-verbatim">{note.note===''?'withheld':note.note}</p></article>)}
   {!combo&&cursor===null&&!notes.length&&<p>No gold notes present</p>}
   {snippets.map((snippet,index)=><article key={index}>
@@ -42,7 +42,7 @@ function ReasoningPanel({code,combo,letter,count,api,runs,labels}:{labels:Sessio
 }
 
 /** Reasoning roll-up: collapsed accordion per code (Human count + combo snippets). Panels mount, and fetch, only when a code is expanded. */
-export function ReasoningRollup({codes,human,rationaleCounts,combos,letter,api,runs,labels}:{labels:SessionLabels;codes:string[];human:Record<string,HumanCount>;rationaleCounts:Record<string,Record<string,number>>;combos:string[];letter:(key:string)=>string;api:Api;runs:string[]}) {
+export function ReasoningRollup({codes,human,rationaleCounts,combos,letter,api,runs,labels}:{labels:SessionLabels;codes:string[];human:Record<string,HumanCount>;rationaleCounts:Record<string,Record<string,number|null>>;combos:string[];letter:(key:string)=>string;api:Api;runs:string[]}) {
  return <section className="deep-reasoning"><h3 className="deep-section-title">Reasoning roll-up</h3>
   <Disclosure label="Show reasoning roll-up">
    <p className={`${NOTE} mt-2`}>Snippets load when a code is opened, up to {SNIPPET_PAGE_SIZE} per page.</p>
