@@ -281,7 +281,7 @@ jobs:
             cat coverage-summary.txt
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
-      - run: npm run build
+      - run: npm run build -- --mode stack
 
   # Browser evidence from the isolated emulator stack; blocking for web and API changes.
   prod-web-e2e:

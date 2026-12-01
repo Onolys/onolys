@@ -43,7 +43,7 @@ describe("settings", () => {
     expect(await main().findByText("20 of 20 left today")).toBeInTheDocument();
     expect(main().getByText("5 of 5 left today")).toBeInTheDocument();
     expect(main().getByText(/account removal/i)).toBeInTheDocument();
-    expect(main().getByRole("link", { name: "tejitpabari99@gmail.com" })).toHaveAttribute("href", "mailto:tejitpabari99@gmail.com");
+    expect(main().getByRole("link", { name: "support@example.test" })).toHaveAttribute("href", "mailto:support@example.test");
     expect(main().getByText(/deleting a session removes/i)).toBeInTheDocument();
     expect(main().queryAllByText(/api key|use the api|curl|api docs/i)).toHaveLength(0);
     expect(main().queryByRole("button", { name: "Sign out" })).toBeNull();

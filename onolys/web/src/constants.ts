@@ -6,9 +6,6 @@ import type { SessionStatusDoc } from "./api/statusListener";
 /** Firestore collection holding the PHI-free live status doc of each session. */
 export const SESSION_STATUS_COLLECTION = "session_status";
 
-/** Contact address used when `VITE_CONTACT_EMAIL` is unset (the one the landing-page footer already shows). */
-export const DEFAULT_CONTACT_EMAIL = "tejitpabari99@gmail.com";
-
 /** App hosts a sign-in email link may return to when it was sent from another environment. */
 export const DEFAULT_APP_HOSTS = ["app.onolys.com", "onolys-app.web.app", "onolys-staging-app.web.app"];
 
