@@ -1,5 +1,9 @@
 # Engine changelog
 
+## engine-v19 — 2026-12-01
+- [Engine] One input-check block (`evaluations/shared/input_checks.yaml`, pulled in with `include:`) runs in every evaluation, with the mission limits: 25 minutes and 6,000 words (words checked first), short-session warning, change goal, minimum turns and language warning. `miti-jev` no longer caps at 20 minutes, and `oneshot-single` and `oneshot-split` now also reject too few turns and warn on short sessions and unvalidated languages. They check words before duration, as the other three do. `checks.portion_limits` loses `max_minutes` and `duration_first`; `checks.change_goal` is no longer a step.
+- [Engine] `miti-jev` stays without `globals.cap` and a tips step by design: its globals come from classifier probabilities and carry empty `reason` and `evidence`, so there is nothing to cap against or to base tips on. This differs from the other evaluations and is recorded here and in the eval catalog.
+
 ## engine-v18 — 2026-12-01
 - [Engine] The wheel ships only the runtime fixtures (`fixtures/evaluation/{transcript,miti_result,report_no_rating}.json`). Test data (goldens, synthetic sessions, expected and threshold files) moves to `onolys/engine/tests/fixtures/miti/`, and the schema writer is `onolys/engine/tools/write_schemas.py` instead of `__main__` blocks in `report/model.py` and `scoring/result.py`. Reports are unchanged.
 

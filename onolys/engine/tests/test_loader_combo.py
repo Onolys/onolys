@@ -1,5 +1,7 @@
 """Combo load check: segment + coder + add-on must be a row of the combos table."""
 
+import shutil
+
 import pytest
 import yaml
 
@@ -196,9 +198,12 @@ def test_miti_parts_rejects_an_addon_naming_the_pair(tmp_path):
     pipeline = load_pipeline(EVALUATIONS_DIR / "miti-parts")
     coding = next(call for call in calls_of(pipeline.entries) if call.step.name == "llm.code_batches")
     coding.with_["addon"] = "wrong.md"
-    (tmp_path / "pipeline.yaml").write_text(yaml.safe_dump(pipeline.raw), encoding="utf-8")
+    folder = tmp_path / "evaluation"
+    folder.mkdir()
+    shutil.copytree(EVALUATIONS_DIR / "shared", tmp_path / "shared")
+    (folder / "pipeline.yaml").write_text(yaml.safe_dump(pipeline.raw), encoding="utf-8")
     with pytest.raises(ConfigError, match=r"parts.*llm\.code_batches.*allowed.*none"):
-        load_pipeline(tmp_path)
+        load_pipeline(folder)
 
 
 @pytest.mark.parametrize(

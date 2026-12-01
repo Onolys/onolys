@@ -3,8 +3,7 @@ output_schema: ../shared/schemas/report.schema.json
 steps:
   - {use: prepare.mark_roles, stage: code}
   - use: prepare.select_span
-  - {use: checks.portion_limits, with: {duration_first: true}}
-  - use: checks.change_goal
+  - include: ../shared/input_checks.yaml
   - use: segment.volleys
   - repeat: n_runs
     steps:

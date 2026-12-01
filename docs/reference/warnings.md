@@ -8,14 +8,14 @@ Warning codes on a MITI result and report. A warning never blocks the report; th
 
 | Code | Emitted when |
 |---|---|
-| `short_session` | The coded portion is shorter than 10 minutes in `miti`, `miti-parts` or `miti-jev`. |
+| `short_session` | The coded portion is shorter than 10 minutes in any evaluation. |
 | `quote_not_found` | A quote a model returned could not be found in the transcript, so that evidence line or code was dropped. |
 | `overlap` | A coded utterance repeats text already coded earlier in the same volley. |
 | `insufficient_evidence` | A global rating had fewer located quotes than required; it was reset to the scale default. |
 | `capped` | A MITI cap lowered a global score (`source: capped`; the raw score is kept). |
 | `span_ignored` | A coded span was requested but the transcript has no timestamps, so the whole transcript was used. |
 | `unknown_speaker` | A speaker could not be mapped to clinician or client and was treated as other. |
-| `language_not_validated` | `miti`, `miti-parts` or `miti-jev` runs with a language code outside the `en` prefix. |
+| `language_not_validated` | Any evaluation runs with a language code outside the `en` prefix. |
 | `run_failed` | One of several runs failed and was excluded from the result. |
 | `reflection_judgment_missing` | The reflection review omitted one or more items. Their original codes and reasons are kept. |
 | `text_truncated` | A model-written reason or an evidence list was shortened to fit the report limits. |
