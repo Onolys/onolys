@@ -15,16 +15,18 @@ import json
 
 from onolys_engine.constants import (
     REFLECTION_CLIENT_TURNS_BEFORE,
+    REFLECTION_JUDGMENT_MISSING_CODE,
     REFLECTION_ROUNDS,
     REFLECTION_WORDS_AFTER,
     REFLECTION_WORDS_BEFORE,
     ROLE_SUBJECT,
     SENTENCE_MAX,
+    TEXT_TRUNCATED_CODE,
 )
 from onolys_engine.errors import StepFailed
 from onolys_engine.llm import LLMBadOutput, Message, send_cached
 from onolys_engine.runner import step
-from onolys_engine.scoring.result import Instance
+from onolys_engine.scoring.result import Instance, ResultWarning
 from onolys_engine.state import State
 from onolys_engine.steps.prompt import (
     codes_block,
@@ -78,7 +80,7 @@ def _prefix(state: State, prompt: str, group: list[str]) -> str:
     )
 
 
-@step("llm.judge_reflections", reads={"turns", "instances"}, writes={"instances"})
+@step("llm.judge_reflections", reads={"turns", "instances"}, writes={"instances", "warnings"})
 async def judge_reflections(state: State, prompt: str, group: str) -> State:
     """Re-decide sr vs cr for this run's reflections. Raises `StepFailed` when the reply cannot
     be trusted after one more call."""
@@ -109,13 +111,26 @@ def apply_judgements(
     """Switch sr <-> cr where the judge disagrees; items it skipped keep their code."""
     verdicts = {j.item: j for j in response.items}
     changed: dict[int, Instance] = {}
+    omitted = 0
     for n, inst in enumerate(reflections):
         verdict = verdicts.get(n)
-        if verdict is None or verdict.label == inst.code:
+        if verdict is None:
+            omitted += 1
+            continue
+        if verdict.label == inst.code:
             continue
         reason = verdict.markers[0].reason if verdict.markers else NO_MARKER_REASON
-        changed[id(inst)] = inst.model_copy(
-            update={"code": verdict.label, "rationale": clip(reason, SENTENCE_MAX)[0]}
-        )
+        rationale, truncated = clip(reason, SENTENCE_MAX)
+        if truncated:
+            state.warnings.append(ResultWarning(
+                code=TEXT_TRUNCATED_CODE, severity="info", item_id=verdict.label,
+                detail=f"Reflection reason cut to {SENTENCE_MAX} characters",
+            ))
+        changed[id(inst)] = inst.model_copy(update={"code": verdict.label, "rationale": rationale})
+    if omitted:
+        state.warnings.append(ResultWarning(
+            code=REFLECTION_JUDGMENT_MISSING_CODE,
+            detail=f"Reflection judge omitted {omitted} item(s). Their original codes were kept.",
+        ))
     state.instances = [changed.get(id(i), i) for i in state.instances]
     return state

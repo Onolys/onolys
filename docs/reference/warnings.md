@@ -17,12 +17,14 @@ Warning codes on a MITI result and report. A warning never blocks the report; th
 | `unknown_speaker` | A speaker could not be mapped to clinician or client and was treated as other. |
 | `language_not_validated` | `miti`, `miti-parts` or `miti-jev` runs with a language code outside the `en` prefix. |
 | `run_failed` | One of several runs failed and was excluded from the result. |
+| `reflection_judgment_missing` | The reflection review omitted one or more items. Their original codes and reasons are kept. |
+| `text_truncated` | A model-written reason or an evidence list was shortened to fit the report limits. |
 
 ## Report-only warnings
 
 | Code | Emitted when |
 |---|---|
-| `tips_failed` | The tips call failed; the report ships with no tips. |
+| `tips_failed` | The tips provider had a transient failure or the bad-output retry ended with no parsed proposals. The report publishes with no tips. |
 | `fewer_tips` | Fewer than three valid tips were produced. |
 | `reason_withheld_tone` | A model-written reason for an item failed the tone check and was withheld; the evidence lines are kept (`item_id` set). |
 

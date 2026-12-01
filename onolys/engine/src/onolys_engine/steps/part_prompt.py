@@ -110,4 +110,4 @@ def load_part_fewshot(data: dict[str, Any], name: str) -> str:
             converted.append(_convert_example(payload, reply))
         except (ConfigError, KeyError, TypeError, ValidationError) as exc:
             raise ConfigError(f"{name} example {n}: {exc}") from exc
-    return fewshot_block(json.dumps(converted))
+    return fewshot_block(json.dumps(converted), name=name)

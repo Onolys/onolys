@@ -6,7 +6,9 @@ import traceback
 
 import httpx
 import pytest
+from litellm.exceptions import ModelNotMappedError
 from litellm.llms.custom_httpx.http_handler import AsyncHTTPHandler
+from litellm.types.decisions import DecisionsResponse
 
 from onolys_engine.llm import (
     DecisionAnswer,
@@ -251,13 +253,22 @@ async def test_decision_honors_retry_after_outside_semaphore_and_cancels(monkeyp
     assert metrics.records[0]["error_kind"] == "cancelled"
 
 
+async def test_decision_without_provider_usage_stays_unpriced(monkeypatch):
+    response = provider_reply()
+    del response["usage"]
+    stub_transport(monkeypatch, lambda _: response)
+    result = await client().decide(request())
+    assert result.answers["code"].choice == "Q"
+    assert result.usage.cost_usd is None
+
+
 async def test_bad_output_retry_recovers_and_unknown_cost_stays_unknown(monkeypatch):
     stub_transport(
         monkeypatch, lambda count: provider_reply(choice="foreign" if count == 1 else "Q")
     )
 
     def unpriced(**kwargs):
-        raise ValueError("unknown model")
+        raise ModelNotMappedError("unknown model")
 
     monkeypatch.setattr("litellm.completion_cost", unpriced)
     metrics = MetricsCollector()
@@ -281,10 +292,8 @@ async def test_transport_retries_route_args_and_deadline_include_semaphore_wait(
         calls.append(kwargs)
         started.set()
         await release.wait()
-        return {
-            "answers": {"code": {"type": "choice", "choice": "Q", "probabilities": {"Q": 1.0}}},
-            "usage": {"input_tokens": 83, "output_tokens": 1},
-        }
+        reply = provider_reply(probabilities={"Q": 1.0})
+        return DecisionsResponse.model_validate({**reply, "model": kwargs["model"]})
 
     monkeypatch.setattr("litellm.adecisions", decide)
     monkeypatch.setenv("TEST_DECISION_KEY", "route-key-for-test")

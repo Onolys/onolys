@@ -11,6 +11,7 @@ from typing import Any
 from jinja2 import Environment, StrictUndefined
 from pydantic import BaseModel
 
+from onolys_engine.errors import ConfigError
 from onolys_engine.scoring.provenance import hash_files
 from onolys_engine.state import RunCtx
 
@@ -89,13 +90,21 @@ def items_block(protocol_data: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
-def fewshot_block(source: str) -> str:
-    """Format few-shot examples from a JSON list of `{input, output}`."""
-    raw = json.loads(source)
+def fewshot_block(source: str, *, name: str) -> str:
+    """Format few-shot examples from a JSON list of input and output objects."""
+    try:
+        raw = json.loads(source)
+    except json.JSONDecodeError as exc:
+        location = f"line {exc.lineno}, column {exc.colno}"
+        raise ConfigError(f"{name}: invalid JSON at {location}") from None
+    if not isinstance(raw, list):
+        raise ConfigError(f"{name}: expected a list of few-shot examples")
     blocks = []
     for n, ex in enumerate(raw, 1):
-        if not isinstance(ex, dict) or "input" not in ex or "output" not in ex:
-            continue
+        if not isinstance(ex, dict) or not all(
+            isinstance(ex.get(key), dict) for key in ("input", "output")
+        ):
+            raise ConfigError(f"{name} example {n}: expected input and output objects")
         inp, out = ex["input"], ex["output"]
         inp = json.dumps(inp, ensure_ascii=False, indent=2)
         out = json.dumps(out, ensure_ascii=False, indent=2)

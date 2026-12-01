@@ -56,7 +56,7 @@ def _prompt_prefixes(
         read_prompt(state.ctx, prompt),
         output_format=output_format(response_model),
         globals=globals_block(data),
-        fewshot_globals=fewshot_block(data["fewshot"][fewshot]),
+        fewshot_globals=fewshot_block(data["fewshot"][fewshot], name=fewshot),
         **instruction_variables(data, "globals"),
     )
     language = language_of(state)
