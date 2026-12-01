@@ -127,8 +127,9 @@ variable "default_preset" {
 }
 
 variable "session_cap_day" {
-  type    = number
-  default = 10
+  description = "Override of the app's SESSION_CAP_DAY default; null omits the env var."
+  type        = number
+  default     = null
 }
 
 variable "alerts_enabled" {

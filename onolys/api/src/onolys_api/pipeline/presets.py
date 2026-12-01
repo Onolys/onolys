@@ -12,7 +12,6 @@ from pathlib import Path
 
 from onolys_engine import ConfigError, PresetInfo, list_presets
 
-from onolys_api.audio.rules import DEFAULT_MAX_DURATION_S
 from onolys_api.config import Settings
 from onolys_api.constants import LOCAL_ENVS
 from onolys_api.data.models import SttInfo
@@ -91,9 +90,11 @@ class PresetResolver:
         return name, SttInfo(provider=params.provider, model=params.model, language=params.language)
 
     def max_audio_s(self, provider: str | None, model: str | None) -> float:
-        """Longest audio the session STT takes (`max_audio_s` on its entry, else 20 min)."""
+        """Longest audio the session STT takes: `max_audio_s` on its stt_providers.yaml entry."""
         _, stt_config = self._load()
         for entry in stt_config["providers"].values():
             if entry.get("provider") == provider and entry.get("model") == model:
-                return float(entry.get("max_audio_s", DEFAULT_MAX_DURATION_S))
-        return DEFAULT_MAX_DURATION_S
+                if "max_audio_s" not in entry:
+                    raise ConfigError(f"stt provider {provider}/{model} has no max_audio_s")
+                return float(entry["max_audio_s"])
+        raise ConfigError(f"no stt provider entry for {provider}/{model}")

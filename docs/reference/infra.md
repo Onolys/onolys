@@ -80,6 +80,8 @@ Set by Terraform (`onolys/infra/modules/environment/services.tf`). Base service 
 
 There are no STT env vars. No model id appears in infra.
 
+The app owns the defaults (`Settings` in `config.py`). The module variables for `SESSION_CAP_DAY`, `AI_*` default to `null`, which omits the env var; set one in an environment's tfvars only to override it for that environment (prod and staging set none today). STT poll cap settings and `max_audio_s` (`stt_providers.yaml`) are not Terraform inputs.
+
 The two cap vars are integers >= 0 (0 disables that kind). There are no monthly caps: one daily limit per flow (evaluation, AI interview). The old single daily-run-cap var and the `EVAL_CAP_MONTH` / `AI_CAP_MONTH` vars were removed; a leftover value on a service is ignored. `MAX_ACTIVE_RUNS` (concurrent evaluation runs per user) defaults to `1`: one run at a time; `users/{uid}.max_active_runs` overrides per user.
 
 ## Per-user limits (Firebase console)

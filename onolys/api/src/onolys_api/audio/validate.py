@@ -24,7 +24,6 @@ from onolys_api import logs
 from onolys_api.audio.ffmpeg import AudioTools, ProbeResult, ToolError
 from onolys_api.audio.rules import (
     CANONICAL_TYPES,
-    DEFAULT_MAX_DURATION_S,
     MAX_UPLOAD_BYTES,
     MIN_DURATION_S,
     SHORT_RECORDING_S,
@@ -123,7 +122,7 @@ def _sha256(path: Path) -> str:
 def make_validate_handler(
     blobs: BlobStore,
     tools: AudioTools,
-    max_audio_s: Callable[[str | None, str | None], float] | None = None,
+    max_audio_s: Callable[[str | None, str | None], float],
     settings: Settings | None = None,
 ) -> Handler:
     """`max_audio_s(provider, model)` gives the longest accepted audio for the session's STT.
@@ -206,9 +205,9 @@ def make_validate_handler(
             raise fail(ctx, "audio_unreadable")
         src_key, moved = source
         stt = session.stt
-        limit = (
-            max_audio_s(stt.provider, stt.model) if max_audio_s and stt else DEFAULT_MAX_DURATION_S
-        )
+        if stt is None:
+            raise PermanentError("internal_error")
+        limit = max_audio_s(stt.provider, stt.model)
 
         too_long = "audio_too_long"
         if session.interview_id:  # an AI interview recording: its own, tighter ceiling

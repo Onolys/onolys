@@ -1,18 +1,13 @@
 """Accepted upload formats, byte signatures and published pre-check limits."""
 
-import logging
 from typing import TYPE_CHECKING, Any
 
-from onolys_api import logs
 from onolys_api.config import Settings
 from onolys_api.constants import (
     ACCEPTED_FORMATS as ACCEPTED_FORMATS,
 )
 from onolys_api.constants import (
     CANONICAL_TYPES as CANONICAL_TYPES,
-)
-from onolys_api.constants import (
-    DEFAULT_MAX_DURATION_S as DEFAULT_MAX_DURATION_S,
 )
 from onolys_api.constants import (
     MAX_UPLOAD_BYTES as MAX_UPLOAD_BYTES,
@@ -46,13 +41,9 @@ def resolve_format(content_type: str | None, filename_ext: str | None) -> str | 
 
 
 def upload_limits(settings: Settings, presets: "PresetResolver") -> dict[str, Any]:
-    """Publish the validator limits, using the fallback duration if presets cannot load."""
-    try:
-        stt = presets.resolve(None, "en")[1]  # the default STT preset
-        max_duration_s = presets.max_audio_s(stt.provider, stt.model)
-    except Exception as e:  # noqa: BLE001 - a bad preset config must not break the page's pre-check
-        logs.emit("upload_limits_preset_failed", logging.ERROR, exc_class=type(e).__name__)
-        max_duration_s = DEFAULT_MAX_DURATION_S
+    """Publish the validator limits; the duration is the default STT provider's `max_audio_s`."""
+    stt = presets.resolve(None, "en")[1]  # the default STT preset
+    max_duration_s = presets.max_audio_s(stt.provider, stt.model)
     return dict(
         max_bytes=MAX_UPLOAD_BYTES,
         max_duration_s=max_duration_s,
