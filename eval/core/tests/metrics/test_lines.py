@@ -135,3 +135,15 @@ def test_registered_line_detail_carries_scores_and_notes():
         "macro_f1": 1, "confusion": {"question": {"question": 1}}, "multi": 0,
         "codes_labeled": list(L), "missing": None,
     }
+
+
+@pytest.mark.parametrize("engine", ["oneshot-single", "oneshot-split"])
+def test_oneshot_with_parsed_predictions_is_unavailable_in_aggregate_and_drilldown(engine):
+    """A oneshot run carries per-turn predictions (has_lines) yet is never scored by line metrics."""
+    from onolys_eval.metrics.line_drilldown import turn_lane
+    r = ParsedRun(engine, "ok", None, turn_codes={"t1": frozenset({"question"})}, has_lines=True)
+    h = human({"t1": ["question"]})
+    m = compute_line_metrics([sess("s", h, turns(2), O=[r])], ["O"], L)
+    assert m.combos["O"].lane == NO_LINE_OUTPUT and m.combos["O"].line_accuracy is None
+    lane = turn_lane(h.utterance_codes[0], {"question": 1}, [r], engine, "t1")
+    assert lane["missing"] == NO_LINE_OUTPUT
