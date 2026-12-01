@@ -91,7 +91,7 @@ class ServiceEvalRunSource:
         return self._cells[eval_run_id]
 
     def _session(self, sid):
-        session = self._sessions.get(sid)
+        session = self._sessions.get(sid) or self.services.repository.get_session(sid)
         if session is None:
             raise SourceNotFound(sid)
         return session
