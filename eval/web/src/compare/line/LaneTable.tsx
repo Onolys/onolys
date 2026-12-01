@@ -9,20 +9,28 @@ export interface LaneTurn { id: string; speaker: string; is_clinician: boolean; 
 export const speakerLabel = (speaker: string) => (speaker.length <= 2 ? `Speaker ${speaker}` : speaker);
 export const laneLabel = (value: string[]) => value.length ? value.join(', ') : LINE_NONE;
 
+export function HumanQualityLabel({ value }: { value: string | null }) {
+ return <span className={`${NOTE} line-verbatim block font-normal normal-case`}>Quality label: {value ?? 'n/a'}</span>;
+}
+
 /**
  * Transcript lane table: turn, speaker chip, text, human lane, one column per combo lane (at most 4; the Combo lanes filter picks which).
  * The first selected combo stays visible at medium widths. On narrow screens all lanes are stacked in cards.
  */
-export function LaneTable({ turns, selected, human, lane, showReasons, letter, index, unavailable, isDisagreement, inspect, setTrigger }: {
+export function LaneTable({ turns, selected, human, qualityLabel, lane, showReasons, letter, index, unavailable, isDisagreement, inspect, setTrigger }: {
  turns: LaneTurn[]; selected: string[]; index: (key: string) => number; human: Record<string, string[]>; lane: (key: string) => ModelLane | undefined; showReasons: boolean;
+ qualityLabel: string | null;
  letter: (key: string) => string; unavailable: (key: string, turnId: string) => string | null;
  isDisagreement: (turnId: string) => boolean;
  inspect: (turnId: string, trigger: HTMLElement) => void; setTrigger: (turnId: string, node: HTMLButtonElement | null) => void;
 }) {
  return <div className="line-lanes">
   <Table>
-   <caption className="py-3 text-left">Transcript and saved line codes</caption>
-   <TableHeader><TableRow><TableHead scope="col">Turn</TableHead><TableHead scope="col">Speaker</TableHead><TableHead scope="col">Transcript</TableHead><TableHead scope="col">Human</TableHead>{selected.map((key, position) => (
+   <caption className="py-3 text-left">
+    Transcript and saved line codes
+    <span className="line-mobile-quality" aria-hidden="true"><HumanQualityLabel value={qualityLabel} /></span>
+   </caption>
+   <TableHeader><TableRow><TableHead scope="col">Turn</TableHead><TableHead scope="col">Speaker</TableHead><TableHead scope="col">Transcript</TableHead><TableHead scope="col">Human <HumanQualityLabel value={qualityLabel} /></TableHead>{selected.map((key, position) => (
     <TableHead scope="col" key={key} className={position > 0 ? 'line-lane-low' : undefined}><ComboTag index={index(key)} letter={letter(key)} /></TableHead>
    ))}</TableRow></TableHeader>
    <TableBody>{turns.map(turn => {

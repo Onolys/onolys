@@ -204,7 +204,7 @@ it('hides secondary transcript lanes at 1000px and restores their inline reasons
  const index = (key: string) => fourRuns.indexOf(key);
  const view = render(<div className="line-view">
   <LaneTable turns={[{ id: 't1', speaker: 'A', is_clinician: true, text: 'A transcript line.' }]}
-   selected={fourRuns} human={{ t1: ['sr'] }} lane={key => lanes.get(key)} showReasons index={index}
+   selected={fourRuns} human={{ t1: ['sr'] }} qualityLabel={null} lane={key => lanes.get(key)} showReasons index={index}
    letter={key => fourRunLegend[index(key)].letter} unavailable={() => null} isDisagreement={() => false}
    inspect={vi.fn()} setTrigger={vi.fn()} />
  </div>);

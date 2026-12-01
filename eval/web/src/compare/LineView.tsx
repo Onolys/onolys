@@ -6,7 +6,7 @@ import { comboIndex, comboLetterOf } from './report/helpers';
 import { sessionLabel } from './sessionLabel';
 import type { CompareTabProps } from './compareTypes';
 import { LineFilters } from './line/LineFilters';
-import { LaneTable } from './line/LaneTable';
+import { HumanQualityLabel, LaneTable } from './line/LaneTable';
 import { LinePopup } from './line/LinePopup';
 import { SessionRatings } from './line/SessionRatings';
 import { LineTable } from './LineTable';
@@ -79,8 +79,8 @@ function LineLanes({data,meta,state,navigate,legend,api,codes}:LineLanesProps) {
  };
  const derived=sessions.map(derive);
  const canToggleReasons=derived.some(item=>selected.some(key=>item.lane(key)?.supports_reasons));
- if(single&&!single.has_human)return <p className={NOTE}>no human reference</p>;
- if(single&&derived[0].unusable)return <p className={NOTE}>no line-level output (human)</p>;
+ const sessionOnly=Boolean(single&&derived[0].unusable);
+ if(sessionOnly&&single?.gold.quality_label===null)return <UnavailableHuman data={single}/>;
  const active=popup?.key===popupKey?popup:undefined;
  const differingCount=derived.reduce((sum,item)=>sum+item.differing,0);
  const labels=meta.session_labels;
@@ -88,17 +88,24 @@ function LineLanes({data,meta,state,navigate,legend,api,codes}:LineLanesProps) {
  const filtering=Boolean(state.code||state.metric||state.only);
  const section=(d:CompareLines,item:ReturnType<typeof derive>)=><Fragment key={d.session_id}>
   {all&&<h3>{sessionLabel(labels,d.session_id)}</h3>}
-  {item.unusable?<p className={NOTE}>{d.has_human?'no line-level output (human)':'no human reference'}</p>:<>
-   <LaneTable turns={item.turns} selected={selected} human={item.human} lane={item.lane} showReasons={!canToggleReasons||showReasons} letter={letter} index={index} unavailable={item.unavailable} isDisagreement={id=>item.isDisagreement(id)} inspect={inspect(d.session_id)} setTrigger={(id,node)=>{triggers.current[id]=node;}}/>
+  {item.unusable?<UnavailableHuman data={d}/>:<>
+   <LaneTable turns={item.turns} selected={selected} human={item.human} qualityLabel={d.gold.quality_label} lane={item.lane} showReasons={!canToggleReasons||showReasons} letter={letter} index={index} unavailable={item.unavailable} isDisagreement={id=>item.isDisagreement(id)} inspect={inspect(d.session_id)} setTrigger={(id,node)=>{triggers.current[id]=node;}}/>
    {d.dataset_notes.map((note,i)=><p key={i} className={`line-verbatim ${NOTE}`}>{note}</p>)}
    <SessionRatings key={`${d.session_id}-${keys}`} data={d} api={api} selected={selected} letter={letter} index={index}
     supportsReasons={key=>item.lane(key)?.supports_reasons !== false}/></>}
  </Fragment>;
- return <><LineFilters state={state} sessionId={all?ALL_SESSIONS:first.session_id} sessions={meta.header.line_sessions??sessions.map(d=>({session_id:d.session_id,matched_lines:null}))} labels={labels} codes={codes} differing={differingCount} comboLabel={state.combo?letter(state.combo):undefined} reasons={canToggleReasons?{shown:showReasons,setShown:setShowReasons}:undefined} change={change}/>
+ return <><LineFilters sessionOnly={sessionOnly} state={state} sessionId={all?ALL_SESSIONS:first.session_id} sessions={meta.header.line_sessions??sessions.map(d=>({session_id:d.session_id,matched_lines:null}))} labels={labels} codes={codes} differing={differingCount} comboLabel={state.combo?letter(state.combo):undefined} reasons={canToggleReasons?{shown:showReasons,setShown:setShowReasons}:undefined} change={change}/>
  {sessions.map((d,i)=>all&&filtering&&derived[i].turns.length===0&&!derived[i].unusable?null:section(d,derived[i]))}
  {all&&filtering&&derived.every(item=>item.turns.length===0&&!item.unusable)&&<p>No matching lines</p>}
  <LinePopup turnId={single?state.turn:undefined} selected={selected} letter={letter} index={index} loaded={active}
   supportsReasons={key=>derived[0]?.lane(key)?.supports_reasons !== false}
   unavailable={single?derived[0].unavailable:()=>null} retry={()=>setAttempt(n=>n+1)} onClose={()=>navigate({...state,turn:undefined})} returnFocus={returnFocus}/>
+ </>;
+}
+
+function UnavailableHuman({ data }: { data: CompareLines }) {
+ return <>
+  <div className="text-sm"><strong>Human</strong><HumanQualityLabel value={data.gold.quality_label} /></div>
+  <p className={NOTE}>{data.has_human ? 'no line-level output (human)' : 'no human reference'}</p>
  </>;
 }

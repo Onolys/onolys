@@ -10,6 +10,7 @@ import { createEvalApi } from '@/api';
 import { LineView } from '@/compare/LineView';
 import { CompareApp } from '@/compare/CompareApp';
 import type { CompareLines, CompareTurn, ModelLane } from '@/compare/compareApi';
+import hlqcFixture from '../../../backend/tests/compare/__snapshots__/test_goldens/test_session_lines_match_golden[no_labels_hlqc].json';
 import linesFixture from 'tests/fixtures/lines.json';
 import jevFixture from 'tests/fixtures/miti-jev.json';
 import partsFixture from 'tests/fixtures/miti-parts.json';
@@ -32,6 +33,30 @@ function props() {
  const api={...createEvalApi('',vi.fn()),compareReports:vi.fn().mockResolvedValue({evaluation:'miti',tabs:[{id:'overview',title:'Overview'},{id:'deep-dive',title:'Deep dive'},{id:'more-analysis',title:'More analysis'}],codes:[]}),compareLineTable:vi.fn().mockResolvedValue({rows:[],missing:'human'}),run:vi.fn().mockRejectedValue(new Error('unused')),compareReport:vi.fn(async()=>report),compareLines:vi.fn().mockResolvedValue(data),compareAllLines:vi.fn().mockResolvedValue({sessions:[data,second]}),compareTurn:vi.fn().mockResolvedValue(popup),compareReasoning:vi.fn().mockResolvedValue({...linesFixture,groups:[{code:'empathy',snippets:[{session_id:data.session_id,combo_key:data.combos[0].combo_key,repeat:1,rationale:'Exact global reason.\nMore.',withheld:false,evidence:[{turn_id:'t3',quote:'Synthetic clinician turn 3.'}]}]}],next_cursor:null})};
  return {data,second,report,get meta(){return report.meta;},api,state:{view:'compare' as const,runs:data.run_ids,tab:'lines' as const,session:data.session_id},navigate:vi.fn(),legend:data.combos.map((combo,index)=>({combo,letter:String.fromCharCode(65+index),label:combo.combo_key})),codes:testCodes};
 }
+it('shows n/a in the human lane header when the session has no quality label', () => {
+ const p = props();
+ render(<LineView {...p} />);
+ expect(screen.getByRole('columnheader', { name: 'Human Quality label: n/a' })).toBeTruthy();
+});
+
+it.each([
+ ['high', hlqcFixture['syn-01'].body],
+ ['low', hlqcFixture['syn-02'].body],
+] as const)('shows the HLQC %s quality label without human line codes', (quality, data) => {
+ const p = props();
+ p.meta.header.line_sessions = Object.values(hlqcFixture).map(({ body }) => ({
+  session_id: body.session_id, matched_lines: 0,
+ }));
+ render(<LineView {...p} data={data as CompareLines} state={{ ...p.state, session: data.session_id }} />);
+ expect(screen.getByText(`Quality label: ${quality}`)).toBeTruthy();
+ expect(screen.getByText('no line-level output (human)')).toBeTruthy();
+ expect(screen.queryByRole('table')).toBeNull();
+ expect(screen.queryByLabelText('Human code')).toBeNull();
+ const otherSession = quality === 'high' ? 'syn-02' : 'syn-01';
+ fireEvent.change(screen.getByLabelText('Session'), { target: { value: otherSession } });
+ expect(p.navigate).toHaveBeenCalledWith(expect.objectContaining({ session: otherSession }));
+});
+
 it('shows inline reasons in repeat order and toggles them locally without changing the popup', async () => {
  const p=props(), [key,quoteKey]=p.state.runs;
  const lane=p.data.lanes[key] as ModelLane, quoteLane=p.data.lanes[quoteKey] as ModelLane;
@@ -353,6 +378,15 @@ it('All lists lines from every session under a session heading',()=>{
  expect(screen.queryByText(reason)).toBeNull();
  expect((screen.getByLabelText('Session') as HTMLSelectElement).value).toBe('all');expect(screen.getByRole('option',{name:'All sessions'})).toBeTruthy();
 });
+it('keeps quality labels with their own session in All', () => {
+ const p = allProps();
+ p.data.gold.quality_label = 'high';
+ render(<LineView {...p} data={allData(p)} />);
+ const [first, second] = screen.getAllByRole('table');
+ expect(within(first).getByRole('columnheader', { name: 'Human Quality label: high' })).toBeTruthy();
+ expect(within(second).getByRole('columnheader', { name: 'Human Quality label: n/a' })).toBeTruthy();
+});
+
 it('All applies code, prediction and disagreement filters across every session',()=>{
  const p=allProps();const key=p.data.combos[0].combo_key,lane=p.second.lanes[key] as {turns:Record<string,string[][]>};
  lane.turns.t11=[['gi'],['gi']];// session 2 predicts gi on its gi line, so only session 1 has a gi/none mismatch
