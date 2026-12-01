@@ -28,5 +28,3 @@ npm run build
 ```
 
 Tests use fake auth, fake fetch and [synthetic SP06 response fixtures](src/compare/fixtures/README.md); they make no paid/provider calls. Coverage includes cancellation and focus return, tab keyboard navigation, URL drill-downs, missing/partial/skipped states, popup text preservation, chart captions/table twins, and structural CSS/scroll checks for 320, 768 and 1,280 px. jsdom cannot verify layout, visual clipping or screen-reader output. The owner records the browser check at those widths after deployment and runs the first real eval. Agents do not deploy or run live evaluations.
-
-The [initial API contract](../../docs/agent_files/feat-miti-eval-20261123-0026/05-eval-site/api-ui-contract.md) describes the original run flow; the [SP07 specification](../../docs/agent_files/session-report-ux-20261124-1738/07-compare-screens/PRD.md) describes Compare and its current acceptance criteria.

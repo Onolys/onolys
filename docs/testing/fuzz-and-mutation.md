@@ -1,7 +1,5 @@
 # Property/fuzz and mutation tests
 
-Added by the 2026-11-21 full-app review (`docs/agent_files/review-full-app-20261121/findings-fuzz-mutation.md`).
-
 Tests run in CI, not locally ([infra rules](../rules/infra-rules.md), rule 2). The review's hypothesis, fast-check, schemathesis-smoke, mutmut and Stryker suites and their config (`api/tests/test_fuzz_review.py`, `web/src/__fuzz_review__/`, `[tool.mutmut]`, `stryker.conf.json`) are no longer in the tree, and no CI or nightly job runs property or mutation tests. If you add one, put it in `ci.yml` (under 5 minutes) or `nightly.yml`, not in a local runbook.
 
 ## On-demand schemathesis run
