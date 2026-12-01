@@ -21,7 +21,9 @@ if (
     this.dispatchEvent(new Event("close"));
   };
 }
-if (!Element.prototype.scrollIntoView)
+// `// @vitest-environment node` files (fs/browser-driving design-system tests) have no DOM to shim.
+const hasDom = typeof window !== "undefined";
+if (hasDom && !Element.prototype.scrollIntoView)
   Element.prototype.scrollIntoView = vi.fn();
 
 // Radix (via @onolys/common) needs these jsdom lacks: ResizeObserver, matchMedia, pointer capture, DOMRect.
@@ -32,7 +34,7 @@ if (typeof globalThis.ResizeObserver === "undefined") {
     disconnect() {}
   };
 }
-if (typeof window.matchMedia !== "function") {
+if (hasDom && typeof window.matchMedia !== "function") {
   window.matchMedia = (query: string) =>
     ({
       matches: false,
@@ -45,9 +47,9 @@ if (typeof window.matchMedia !== "function") {
       dispatchEvent: () => false,
     }) as MediaQueryList;
 }
-if (!Element.prototype.hasPointerCapture) Element.prototype.hasPointerCapture = () => false;
-if (!Element.prototype.setPointerCapture) Element.prototype.setPointerCapture = () => {};
-if (!Element.prototype.releasePointerCapture) Element.prototype.releasePointerCapture = () => {};
+if (hasDom && !Element.prototype.hasPointerCapture) Element.prototype.hasPointerCapture = () => false;
+if (hasDom && !Element.prototype.setPointerCapture) Element.prototype.setPointerCapture = () => {};
+if (hasDom && !Element.prototype.releasePointerCapture) Element.prototype.releasePointerCapture = () => {};
 if (typeof globalThis.DOMRect === "undefined") {
   globalThis.DOMRect = class DOMRect {
     constructor(
