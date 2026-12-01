@@ -12,7 +12,7 @@ src/   main.tsx  constants.ts  config.ts  styles/
 tests/ mirrors src/ (app/ api/ features/<x>/); helpers/ (setup, renderApp, csp); e2e/ (Playwright)
 ```
 
-- `constants.ts` holds fixed values (Firestore collection, trusted app hosts, retry/stale/poll numbers, default contact address) and `ROUTES`, the only place a web URL path is written. `config.ts` alone reads `import.meta.env`.
+- `constants.ts` holds fixed values (Firestore collection, trusted app hosts, retry/stale/poll numbers) and `ROUTES`, the only place a web URL path is written. `config.ts` alone reads `import.meta.env`.
 - Dependency rule — `features/*` import `api/`, `constants.ts`, `config.ts` and `@ds`. `app/` imports features. A feature never imports `app/` or another feature except through a named export of the owning feature.
 - Tests import source with the `@/` alias (`src`). `src/` keeps relative imports.
 
@@ -46,7 +46,9 @@ npm --prefix web run dev:local -- --port 5173 --strictPort
 
 `dev:local` reads `.env.stack`, which contains public dummy Firebase identifiers and loopback API, Auth and Firestore endpoints. Sign up through the app, read your account’s `oobCode` from the [local Auth action-code endpoint](http://127.0.0.1:9099/emulator/v1/projects/demo-onolys/oobCodes), then open `http://localhost:5173/auth/action?mode=verifyEmail&oobCode=<code>` to verify and continue. The API uses local blobs, an in-process queue and stub STT, LLM and voice providers. Upload audio to reach a report, or open `/sample`.
 
-`dev:live` reads live-mode settings. Copy `.env.example` to `.env.local` and fill in live Firebase identifiers when using that mode. Keep optional emulator fields empty in the example.
+`dev:live` reads live-mode settings. Copy `.env.example` to `.env.local` and fill in live Firebase identifiers and the designated public support address in `VITE_CONTACT_EMAIL` when using that mode. Keep optional emulator fields empty in the example.
+
+The default `npm run build` requires `VITE_CONTACT_EMAIL` for deployments. The `stack` and `test` modes configure a reserved `example.test` address for local development and CI.
 
 ## Tests
 
@@ -56,7 +58,7 @@ npm --prefix web run dev:local -- --port 5173 --strictPort
 npm --prefix web test
 npm --prefix web run typecheck
 npm --prefix web run lint
-npm --prefix web run build
+npm --prefix web run build -- --mode stack
 npm --prefix web run check:api
 ```
 

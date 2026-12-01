@@ -13,3 +13,4 @@ jscpd-report/
 !/onolys/api/.env.example
 !/onolys/web/.env.example
 !/onolys/web/.env.stack
+!/onolys/web/.env.test

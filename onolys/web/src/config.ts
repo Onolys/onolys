@@ -1,10 +1,7 @@
-import { DEFAULT_APP_HOSTS, DEFAULT_CONTACT_EMAIL } from "./constants";
+import { DEFAULT_APP_HOSTS } from "./constants";
 
-/**
- * Public contact address: footer, legal pages and Settings account-removal requests. `VITE_CONTACT_EMAIL`
- * overrides the default, which is the address the landing-page footer already shows.
- */
-export const CONTACT_EMAIL: string = import.meta.env.VITE_CONTACT_EMAIL || DEFAULT_CONTACT_EMAIL;
+/** Public support address for the footer, legal pages, and Settings account-removal requests. */
+export const CONTACT_EMAIL: string = import.meta.env.VITE_CONTACT_EMAIL;
 
 /**
  * Build-time switch for every clinician-rating UI (`VITE_RATING_ENABLED`, absent = off). A function, not a
