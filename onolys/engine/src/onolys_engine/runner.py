@@ -37,6 +37,7 @@ class Step:
     segment: str | None = None  # the segment kind this step produces (`volley`, `parts`)
     coder: bool = False  # codes the transcript; a pipeline has at most one
     check_with: Callable[..., None] | None = None  # load check: fn(with_, *, part_mode)
+    requires_change_goal: bool = False  # rejects a run without a change goal
 
 
 STEPS: dict[str, Step] = {}
@@ -45,7 +46,8 @@ STEPS: dict[str, Step] = {}
 def step(name: str, reads: set[str] | frozenset[str] = frozenset(),
          writes: set[str] | frozenset[str] = frozenset(), early: bool = False, *,
          needs: set[str] | frozenset[str] = frozenset(), segment: str | None = None,
-         coder: bool = False, check_with: Callable[..., None] | None = None):
+         coder: bool = False, check_with: Callable[..., None] | None = None,
+         requires_change_goal: bool = False):
     """Register `fn(state, **with) -> state` as step `name`. `early` steps need no roles and no
     model, so `Engine.check_input` runs them to reject bad input before a run. The loader reads
     the rest: `needs` slots must be written by an earlier step, `segment` and `coder` place the
@@ -54,7 +56,7 @@ def step(name: str, reads: set[str] | frozenset[str] = frozenset(),
     def register(fn):
         STEPS[name] = Step(
             name, fn, frozenset(reads), frozenset(writes), early,
-            frozenset(needs), segment, coder, check_with,
+            frozenset(needs), segment, coder, check_with, requires_change_goal,
         )
         return fn
 

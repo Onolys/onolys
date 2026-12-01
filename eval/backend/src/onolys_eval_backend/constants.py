@@ -61,4 +61,3 @@ MANIFEST_FILENAME = "manifest.json"
 REPORT_PAGE_SIZE = 50
 COMPARE_CACHE_MAX_ENTRIES = 16
 COMPARE_CACHE_TTL_S = 10.0
-CHANGE_GOAL_STEP = "checks.change_goal"  # the engine step that requires a change goal
