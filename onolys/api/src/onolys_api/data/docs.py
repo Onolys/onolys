@@ -72,11 +72,6 @@ def _create_child(
     operation(db, ref.path, data, uid)
 
 
-def _drop_pointer(db: Db, pointer) -> None:
-    if pointer is not None:
-        db.blobs.delete(pointer.key)
-
-
 def get_user(db: Db, uid: str) -> UserDoc | None:
     return _optional(db, paths.document(c.USERS_COLLECTION, uid), UserDoc, uid)
 
@@ -174,7 +169,7 @@ def put_transcript(db: Db, uid: str, sid: str, tid: str, transcript: Transcript)
     try:
         _create_child(db, uid, sid, ref, doc.to_store(), exclusive=False)
     except NotFoundError:
-        _drop_pointer(db, pointer)  # the session went away while the blob was written
+        blob_data.drop(db.blobs, pointer)  # the session went away while the blob was written
         raise
 
 

@@ -31,6 +31,7 @@ from onolys_api.pipeline import reservations as pipeline_reservations
 from onolys_api.pipeline.engine import validate_coded_input
 from onolys_api.pipeline.presets import PresetResolver, UnknownPreset
 from onolys_api.sessions import sweep as sessions_sweep
+from onolys_api.sessions.creation import SessionRef
 from onolys_api.sessions.state import (
     advance,
     check_transition,
@@ -58,14 +59,9 @@ class RunRequest(BaseModel):
     preset: str | None = Field(None, max_length=64, description="Allowlisted; LLM routes only")
 
 
-class RunSessionRef(BaseModel):
-    id: str
-    status: SessionState
-
-
 class RunStarted(BaseModel):
     run_id: str
-    session: RunSessionRef
+    session: SessionRef
 
 
 def maybe_start_first_run(
@@ -79,9 +75,10 @@ def maybe_start_first_run(
     date = caps.utc_date()
     outcome = start_with_repair(
         db, uid,
-        lambda: pipeline_reservations.start_first_run(db,
+        lambda: pipeline_reservations.start_run(db,
             uid, sid, run_id, date, LimitDefaults.from_settings(settings),
             settings.max_active_runs, settings.git_sha, RUN_START_PROGRESS,
+            pipeline_reservations.FIRST_RUN,
         ),
     )  # fmt: skip
     if outcome != "started":
@@ -163,9 +160,12 @@ def create_run(
         db, uid,
         lambda: pipeline_reservations.start_run(db,
             uid, id, run_id, date, LimitDefaults.from_settings(settings),
-            settings.max_active_runs, settings.git_sha, RUN_START_PROGRESS, allowed, n_runs,
-            preset, coded_span=span.model_dump(exclude_none=True) if span else None,
-            retry_max=retry_max,
+            settings.max_active_runs, settings.git_sha, RUN_START_PROGRESS,
+            pipeline_reservations.StartPolicy(
+                allowed_states=allowed, n_runs=n_runs, preset=preset,
+                coded_span=span.model_dump(exclude_none=True) if span else None,
+                retry_max=retry_max,
+            ),
         ),
     )  # fmt: skip
     if outcome == "not_ready":
@@ -197,7 +197,7 @@ def create_run(
             ),
         )  # fmt: skip
         raise ApiError.of(503, "upstream_unavailable", "Could not start the run.") from None
-    return RunStarted(run_id=run_id, session=RunSessionRef(id=id, status=SESSION_RUNNING))
+    return RunStarted(run_id=run_id, session=SessionRef(id=id, status=SESSION_RUNNING))
 
 
 def _compensate(db, uid: str, sid: str, run_id: str, date: str) -> None:

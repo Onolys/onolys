@@ -31,9 +31,9 @@ def ready(repo, operation):
 def reserve(repo, uid, sid, operation):
     args = (repo, uid, sid, "run", DATE, LimitDefaults(10, 5), 3, "sha", 45)
     if operation == "first":
-        return reservations.start_first_run(*args)
+        return reservations.start_run(*args, reservations.FIRST_RUN)
     if operation == "manual":
-        return reservations.start_run(*args, ("awaiting_input",), None, None)
+        return reservations.start_run(*args, reservations.StartPolicy())
     return reservations.retry_step(repo, uid, sid, "transcribe", "transcribing", 3, 30)
 
 

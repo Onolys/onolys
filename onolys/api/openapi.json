@@ -339,7 +339,7 @@
             "type": "string"
           },
           "session": {
-            "$ref": "#/components/schemas/ConfirmSessionRef"
+            "$ref": "#/components/schemas/SessionRef"
           }
         },
         "required": [
@@ -347,37 +347,6 @@
           "clinician_speaker"
         ],
         "title": "ConfirmResponse",
-        "type": "object"
-      },
-      "ConfirmSessionRef": {
-        "properties": {
-          "id": {
-            "title": "Id",
-            "type": "string"
-          },
-          "status": {
-            "enum": [
-              "created",
-              "uploading",
-              "validating",
-              "transcribing",
-              "awaiting_input",
-              "running",
-              "report_ready",
-              "failed",
-              "deleting",
-              "upload_incomplete",
-              "cancelled"
-            ],
-            "title": "Status",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "status"
-        ],
-        "title": "ConfirmSessionRef",
         "type": "object"
       },
       "CreateInterviewRequest": {
@@ -1230,37 +1199,6 @@
         "title": "RunRequest",
         "type": "object"
       },
-      "RunSessionRef": {
-        "properties": {
-          "id": {
-            "title": "Id",
-            "type": "string"
-          },
-          "status": {
-            "enum": [
-              "created",
-              "uploading",
-              "validating",
-              "transcribing",
-              "awaiting_input",
-              "running",
-              "report_ready",
-              "failed",
-              "deleting",
-              "upload_incomplete",
-              "cancelled"
-            ],
-            "title": "Status",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "status"
-        ],
-        "title": "RunSessionRef",
-        "type": "object"
-      },
       "RunStarted": {
         "properties": {
           "run_id": {
@@ -1268,7 +1206,7 @@
             "type": "string"
           },
           "session": {
-            "$ref": "#/components/schemas/RunSessionRef"
+            "$ref": "#/components/schemas/SessionRef"
           }
         },
         "required": [

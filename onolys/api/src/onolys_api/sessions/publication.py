@@ -15,11 +15,6 @@ from onolys_api.sessions.lifecycle import SessionPlan
 from onolys_api.usage import charge as usage_charge
 
 
-def _drop_pointer(db: Db, pointer) -> None:
-    if pointer is not None:
-        db.blobs.delete(pointer.key)
-
-
 def _report_versions(db: Db, sid: str, txn) -> list[int]:
     """Read report versions after checking their parent owner in the transaction."""
     coll = db.client.collection(paths.child_collection(sid, c.REPORTS_COLLECTION))
@@ -79,8 +74,8 @@ def publish_report(
     try:
         out = in_transaction(db, txn_fn)
     except NotFoundError:
-        _drop_pointer(db, pointer)
+        blob_data.drop(db.blobs, pointer)
         raise
     if out is None or out.pointer != pointer:
-        _drop_pointer(db, pointer)  # not published (or someone else's report won)
+        blob_data.drop(db.blobs, pointer)  # not published (or someone else's report won)
     return out

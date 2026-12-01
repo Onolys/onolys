@@ -11,6 +11,7 @@ from pydantic import ValidationError
 from onolys_api.data import docs as data_docs
 from onolys_api.data.models import BlobPointer, RunDoc, TranscriptDoc
 from onolys_api.pipeline import reservations as pipeline_reservations
+from onolys_api.pipeline.reservations import StartPolicy
 from onolys_api.usage import charge as usage_charge
 from onolys_api.usage.limits import LimitDefaults
 from pipeline.test_first_run import new_session, repo, user_counters  # noqa: F401
@@ -26,8 +27,10 @@ def raw(repo, path, value):
 def start(repo, uid, sid, entry, rid="r1", **kw):
     args = (uid, sid, rid, DATE, D, 5, "test-version", 45)
     if entry == "first":
-        return pipeline_reservations.start_first_run(repo, *args)
-    return pipeline_reservations.start_run(repo, *args, ("awaiting_input", "failed"), None, None, **kw)
+        return pipeline_reservations.start_run(repo, *args, pipeline_reservations.FIRST_RUN)
+    return pipeline_reservations.start_run(
+        repo, *args, StartPolicy(allowed_states=("awaiting_input", "failed"), **kw)
+    )
 
 
 def ready(repo):

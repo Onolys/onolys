@@ -617,17 +617,7 @@ export interface components {
         ConfirmResponse: {
             /** Clinician Speaker */
             clinician_speaker: string;
-            session: components["schemas"]["ConfirmSessionRef"];
-        };
-        /** ConfirmSessionRef */
-        ConfirmSessionRef: {
-            /** Id */
-            id: string;
-            /**
-             * Status
-             * @enum {string}
-             */
-            status: "created" | "uploading" | "validating" | "transcribing" | "awaiting_input" | "running" | "report_ready" | "failed" | "deleting" | "upload_incomplete" | "cancelled";
+            session: components["schemas"]["SessionRef"];
         };
         /** CreateInterviewRequest */
         CreateInterviewRequest: {
@@ -959,21 +949,11 @@ export interface components {
              */
             preset?: string | null;
         };
-        /** RunSessionRef */
-        RunSessionRef: {
-            /** Id */
-            id: string;
-            /**
-             * Status
-             * @enum {string}
-             */
-            status: "created" | "uploading" | "validating" | "transcribing" | "awaiting_input" | "running" | "report_ready" | "failed" | "deleting" | "upload_incomplete" | "cancelled";
-        };
         /** RunStarted */
         RunStarted: {
             /** Run Id */
             run_id: string;
-            session: components["schemas"]["RunSessionRef"];
+            session: components["schemas"]["SessionRef"];
         };
         /** RunView */
         RunView: {

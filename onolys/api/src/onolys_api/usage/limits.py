@@ -7,6 +7,8 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any, Literal, NamedTuple, NoReturn
 
+from pydantic import BaseModel
+
 from onolys_api import constants as c
 from onolys_api import logs
 from onolys_api.config import Settings
@@ -18,7 +20,7 @@ if TYPE_CHECKING:
     from onolys_api.data.store import Db
 
 Kind = Literal["eval", "interview"]
-Period = Literal["day"]
+Window = Literal["day"]
 
 
 @dataclass(frozen=True)
@@ -30,7 +32,7 @@ class LimitDefaults:
     def from_settings(cls, s: Settings) -> LimitDefaults:
         return cls(s.session_cap_day, s.ai_cap_day)
 
-    def get(self, kind: Kind, period: Period) -> int:
+    def get(self, kind: Kind, period: Window) -> int:
         return getattr(self, f"{kind}_{period}")
 
 
@@ -38,11 +40,11 @@ def _valid(v: Any) -> bool:
     return isinstance(v, int) and not isinstance(v, bool) and v >= 0
 
 
-def _warn(kind: Kind, period: Period) -> None:
+def _warn(kind: Kind, period: Window) -> None:
     logs.emit("limit_override_ignored", logging.WARNING, step=f"{kind}.{period}", outcome="ignored")
 
 
-def effective_cap(user: dict[str, Any] | None, kind: Kind, period: Period, d: LimitDefaults) -> int:
+def effective_cap(user: dict[str, Any] | None, kind: Kind, period: Window, d: LimitDefaults) -> int:
     """`limits.<kind>.<period>` > default.
 
     A malformed leaf (non-int, bool, negative) is ignored with a value-free warning: never raises.
@@ -119,7 +121,7 @@ def decide_cancel(
 ) -> CancelCharge:
     """Charge for a user cancel: pure, so the rule is testable without a
     database. `run_counted` is the reserved run's `counted` (None: no run reserved).
-    Interview-linked sessions (same exempt predicate as `start_first_run`) cost 0 everywhere.
+    Interview-linked sessions (same exempt predicate as `start_run`) cost 0 everywhere.
     `running` adds 0 (the run's slot was charged at start) and reports the run's `counted`."""
     if state not in c.CANCELLABLE_STATES:
         raise ValueError(f"state {state!r} cannot be cancelled")
@@ -138,20 +140,17 @@ class Reservation:
     date: str  # UTC day key the reservation was counted on
 
 
-@dataclass(frozen=True)
-class PeriodUsage:
+class Period(BaseModel):
     used: int
     cap: int
     resets_at: datetime
 
 
-@dataclass(frozen=True)
-class KindUsage:
-    day: PeriodUsage
+class KindUsage(BaseModel):
+    day: Period
 
 
-@dataclass(frozen=True)
-class UsageView:
+class Usage(BaseModel):
     eval: KindUsage
     interview: KindUsage
 
@@ -193,7 +192,7 @@ def release(db: Db, uid: str, reservation: Reservation, refund: bool) -> None:
     charge.release_usage(db, uid, reservation.kind, reservation.date, refund)
 
 
-def usage_view(db: Db, settings: Settings, uid: str, now: datetime | None = None) -> UsageView:
+def usage_view(db: Db, settings: Settings, uid: str, now: datetime | None = None) -> Usage:
     """Used / cap / resets_at per kind (UTC day), per-user overrides applied."""
     user = data_docs.get_user(db, uid)
     user_d = user.model_dump() if user is not None else None
@@ -202,8 +201,9 @@ def usage_view(db: Db, settings: Settings, uid: str, now: datetime | None = None
     reset = resets_at(now)
 
     def kind_usage(kind: Kind, used: int) -> KindUsage:
-        return KindUsage(PeriodUsage(used, effective_cap(user_d, kind, "day", defaults), reset))
+        cap = effective_cap(user_d, kind, "day", defaults)
+        return KindUsage(day=Period(used=used, cap=cap, resets_at=reset))
 
-    return UsageView(
+    return Usage(
         eval=kind_usage("eval", day.runs), interview=kind_usage("interview", day.interviews)
     )

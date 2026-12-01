@@ -1,4 +1,4 @@
-"""Cancel vs `start_first_run` race.
+"""Cancel vs first-run reservation race.
 
 One transaction wins. Run wins: cancel then reports the run's `counted` and releases the slot.
 Cancel wins: the run start returns `not_ready` and nothing is reserved. The poll-vs-cancel race
@@ -37,7 +37,9 @@ def _ready(repo, uid):  # noqa: F811
 
 
 def _start(repo, uid, sid, date):  # noqa: F811
-    return pipeline_reservations.start_first_run(repo, uid, sid, "r1", date, D, 3, "v", 10)
+    return pipeline_reservations.start_run(
+        repo, uid, sid, "r1", date, D, 3, "v", 10, pipeline_reservations.FIRST_RUN
+    )
 
 
 def test_run_wins_then_cancel_reports_counted_and_releases(repo):  # noqa: F811
