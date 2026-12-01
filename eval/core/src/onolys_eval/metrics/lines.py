@@ -12,7 +12,7 @@ from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-from ..constants import LINE_EVALUATIONS
+from ..constants import supports_lines
 from ..gold import COUNT_IDS
 from ..summary.gold_view import GoldProjection
 from ..summary.projections import ParsedRun, TurnView
@@ -78,10 +78,10 @@ def confusion_cell(gold: Collection[str], pred: Collection[str]) -> tuple[str, s
 
 
 def no_line_output(runs: Sequence[ParsedRun], engine: str | None = None) -> bool:
-    """True when line-level scoring does not apply: a run has no line output, or (when the
-    combo's `engine` is given) the evaluation does not provide line output."""
-    return any(not r.has_lines for r in runs) or (
-        engine is not None and engine not in LINE_EVALUATIONS)
+    """True when line-level scoring does not apply: a run has no line output, or its evaluation
+    (the combo's `engine`, else the run's own) does not provide line output. One rule for
+    aggregate metrics and drill-down."""
+    return any(not r.has_lines or not supports_lines(engine or r.engine) for r in runs)
 
 
 def _score_repeat(aligned, run: ParsedRun, universe: frozenset[str], order: Sequence[str]):
