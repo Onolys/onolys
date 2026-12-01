@@ -34,6 +34,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from onolys_eval_backend.constants import (
     CELL_LEASE_S,
     CELL_TIMEOUT_S,
+    DOC_ID_PATTERN,
     REPORT_PREFIX,
     ROUTER_ALLOWED_FAILS,
     ROUTER_COOLDOWN_S,
@@ -197,7 +198,7 @@ class CellWorker:
 
 class CellTask(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    cell_id: str = Field(pattern=r"^[A-Za-z0-9_-]+$")
+    cell_id: str = Field(pattern=f"^{DOC_ID_PATTERN}$")
 
 
 @router.post("/cell")

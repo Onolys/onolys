@@ -5,10 +5,11 @@ from datetime import UTC, datetime
 from uuid import uuid4
 
 from onolys_engine import ConfigError, Engine, InputError
+from onolys_engine.loader import calls_of
 from onolys_eval.constants import EVALUATION_IDS
 from pydantic import TypeAdapter
 
-from onolys_eval_backend.constants import ModelKind
+from onolys_eval_backend.constants import CHANGE_GOAL_STEP, ModelKind
 from onolys_eval_backend.eval_cells import RouteSnapshot
 from onolys_eval_backend.eval_group import build_run_doc, session_entry
 from onolys_eval_backend.eval_sessions import (
@@ -149,6 +150,11 @@ def _persist_run(services, doc):
     }
 
 
+def requires_change_goal(engine: Engine) -> bool:
+    """Whether the engine's own pipeline declares the change-goal check step."""
+    return any(call.step.name == CHANGE_GOAL_STEP for call in calls_of(engine.pipeline.entries))
+
+
 def _check_model_kind(engine_name: str, engine: Engine, model_id: str, kind: ModelKind) -> None:
     combo = engine.combo
     if combo is None:
@@ -184,7 +190,7 @@ def create_run(services, config, body, created_by, owner_uid):
 
     sources = (dataset_sources(services, body) if ref.dataset_id
                else upload_sources(services, body, owner_uid))
-    if any(e.startswith("oneshot") for e in engines) and any(
+    if any(requires_change_goal(e) for e in loaded_engines.values()) and any(
         not (src.change_goal or "").strip() for src in sources
     ):
         raise RunInputError("A change goal is required for the one-shot engine.")

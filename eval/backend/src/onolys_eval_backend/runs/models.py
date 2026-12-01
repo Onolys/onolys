@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator, 
 
 from onolys_eval_backend.catalog import IDENTIFIER
 from onolys_eval_backend.constants import (
+    DOC_ID_PATTERN,
     MAX_DESCRIPTION_CHARS,
     MAX_RUN_NAME_CHARS,
 )
@@ -24,7 +25,7 @@ class InputRef(BaseModel):
     def one_source(self):
         if self.upload_id is not None:
             if (
-                not re.fullmatch(r"[A-Za-z0-9_-]+", self.upload_id)
+                not re.fullmatch(DOC_ID_PATTERN, self.upload_id)
                 or self.dataset_id is not None
                 or self.session_ids is not None
             ):

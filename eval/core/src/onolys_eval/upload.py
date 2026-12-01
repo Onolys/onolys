@@ -5,6 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from .canonical import canonical_sha256
+from .constants import UPLOAD_WORKERS
 from .convert import resolve_sessions
 from .convert.base import label_coverage, load_mapping
 from .fetch import default_cache, require_external_path
@@ -98,7 +99,7 @@ def upload_dataset(
         bucket.blob(name).upload_from_filename(str(path), content_type=content_type)
 
     # Thousand-session datasets: upload objects concurrently; the listing manifest stays last.
-    with ThreadPoolExecutor(max_workers=16) as pool:
+    with ThreadPoolExecutor(max_workers=UPLOAD_WORKERS) as pool:
         list(pool.map(put, assets))
     mapping = load_mapping(manifest.dataset_id)
     published = PublishedManifest(

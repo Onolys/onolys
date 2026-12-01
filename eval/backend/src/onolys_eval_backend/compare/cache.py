@@ -7,7 +7,11 @@ from typing import Any
 
 from cachetools import TLRUCache
 
-from onolys_eval_backend.constants import TERMINAL_RUN_STATES
+from onolys_eval_backend.constants import (
+    COMPARE_CACHE_MAX_ENTRIES,
+    COMPARE_CACHE_TTL_S,
+    TERMINAL_RUN_STATES,
+)
 from onolys_eval_backend.eval_sessions import canonical_sha256
 
 type ProjectionKey = tuple[tuple[str, ...], str]
@@ -28,7 +32,8 @@ class _Entry:
 
 
 class CompareCache:
-    def __init__(self, max_entries: int = 16, ttl: float = 10.0,
+    def __init__(self, max_entries: int = COMPARE_CACHE_MAX_ENTRIES,
+                 ttl: float = COMPARE_CACHE_TTL_S,
                  clock: Callable[[], float] = monotonic):
         if max_entries < 1 or ttl <= 0:
             raise ValueError("Cache size and TTL must be positive")

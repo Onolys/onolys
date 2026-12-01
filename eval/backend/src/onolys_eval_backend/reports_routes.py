@@ -34,6 +34,7 @@ from onolys_eval_backend.compare.responses import (
     Report,
     Reports,
 )
+from onolys_eval_backend.constants import REPORT_PAGE_SIZE
 from onolys_eval_backend.reports import evaluate
 
 compare_router = APIRouter(prefix="/v1/compare")
@@ -165,7 +166,7 @@ def reasoning(v: CompareView, code: str | None = None, combo: str | None = None,
     if combo is None and kind is None:
         rows.extend(_human_notes(v, code, session))
     grouped = {}
-    for metric, section, snippet in rows[offset:offset + 50]:
+    for metric, section, snippet in rows[offset:offset + REPORT_PAGE_SIZE]:
         group = grouped.setdefault(metric, {"code": metric, "snippets": []})
         group.setdefault(section, []).append(snippet)
     next_cursor = base64.urlsafe_b64encode(json.dumps({"scope": scope, "offset": offset + 50})

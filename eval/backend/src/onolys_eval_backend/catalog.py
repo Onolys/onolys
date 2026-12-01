@@ -8,18 +8,18 @@ from fastapi import APIRouter, HTTPException, Request
 from onolys_api.data.blobs import BlobNotFoundError, BlobStore
 from onolys_engine import ConfigError, Engine
 from onolys_engine.support import find_model, resolve_preset
-from onolys_eval.constants import DEFAULT_EVALUATION, EVALUATION_IDS
+from onolys_eval.constants import DEFAULT_EVALUATION, EVALUATION_IDS, IDENTIFIER_PATTERN
 from onolys_eval.manifest import DatasetManifest, PublishedManifest, SessionManifest
 from pydantic import BaseModel, ValidationError, create_model
 
 from onolys_eval_backend.access import owned_upload
-from onolys_eval_backend.constants import ModelKind
+from onolys_eval_backend.constants import DATASETS_PREFIX, MANIFEST_FILENAME, ModelKind
 from onolys_eval_backend.logs import emit, log_unavailable
 from onolys_eval_backend.storage import read_json
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/v1")
-IDENTIFIER = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*\Z")
+IDENTIFIER = re.compile(IDENTIFIER_PATTERN + r"\Z")
 
 
 class EngineOption(BaseModel):
@@ -195,7 +195,7 @@ def log_failure(exc: Exception, dataset_id: str | None) -> str:
 def read_dataset(bucket: BlobStore, dataset_id: str) -> PublishedManifest:
     """Validate both the dataset metadata and its identity against the bucket directory."""
     manifest = PublishedManifest.model_validate(
-        read_json(bucket, f"datasets/{dataset_id}/manifest.json")
+        read_json(bucket, f"{DATASETS_PREFIX}{dataset_id}/{MANIFEST_FILENAME}")
     )
     if manifest.dataset_id != dataset_id:
         raise DatasetInvalid("Dataset identity mismatch")
@@ -206,14 +206,14 @@ def read_dataset(bucket: BlobStore, dataset_id: str) -> PublishedManifest:
 def datasets(request: Request) -> DatasetListResponse:
     try:
         bucket = request.app.state.services.datasets
-        keys = sorted(bucket.list_keys("datasets/"))
+        keys = sorted(bucket.list_keys(DATASETS_PREFIX))
     except Exception as exc:
         log_failure(exc, None)
         raise HTTPException(503, "Dataset catalog unavailable.") from None
     manifests, errors = [], []
     for path in keys:
         parts = path.split("/")
-        if len(parts) != 3 or parts[2] != "manifest.json":
+        if len(parts) != 3 or parts[2] != MANIFEST_FILENAME:
             continue
         dataset_id = parts[1]
         try:
@@ -236,10 +236,10 @@ def dataset_detail(request: Request, dataset_id: str) -> DatasetDetail:
     try:
         bucket = request.app.state.services.datasets
         manifest = read_dataset(bucket, dataset_id)
-        objects = set(bucket.list_keys(f"datasets/{dataset_id}/"))
+        objects = set(bucket.list_keys(f"{DATASETS_PREFIX}{dataset_id}/"))
         sessions = [DatasetSession(
             **session.model_dump(),
-            has_gold=f"datasets/{dataset_id}/{session.session_id}/gold.json" in objects,
+            has_gold=f"{DATASETS_PREFIX}{dataset_id}/{session.session_id}/gold.json" in objects,
         ) for session in manifest.sessions]
         return DatasetDetail(
             **manifest.model_dump(exclude={"sessions", *PUBLISHED_ONLY_FIELDS}), sessions=sessions)

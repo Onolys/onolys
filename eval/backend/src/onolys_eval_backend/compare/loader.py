@@ -25,6 +25,7 @@ from onolys_eval_backend.constants import (
     MAX_COMPARE_RUNS,
     MAX_RUN_ID_CHARS,
     MAX_UNITS,
+    RUN_ID_PATTERN,
     TERMINAL_RUN_STATES,
 )
 from onolys_eval_backend.costs import estimate_route_cost
@@ -118,7 +119,7 @@ def validate_run_ids(run_ids: Sequence[str]) -> None:
     if (
         not run_ids
         or any(
-            len(rid) > MAX_RUN_ID_CHARS or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]*", rid)
+            len(rid) > MAX_RUN_ID_CHARS or not re.fullmatch(RUN_ID_PATTERN, rid)
             for rid in run_ids
         )
         or len(set(run_ids)) != len(run_ids)

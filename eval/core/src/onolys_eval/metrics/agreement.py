@@ -4,6 +4,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
+from ..constants import COUNT_TOLERANCE, GLOBAL_TOLERANCE
 from ..gold import COUNT_IDS, GLOBAL_IDS
 from ..summary.gold_view import GoldProjection
 from .comparison import PartialScores, compare
@@ -21,8 +22,6 @@ if TYPE_CHECKING:  # run_report -> adapters -> comparison: annotation only, no i
 # then missed against the human's. A repeat with an undefined ratio (division by zero) makes that
 # session n/a for that combo and metric; it is reported in `excluded`, never counted as 0.
 
-COUNT_TOLERANCE = 0.6  # lines, inclusive
-GLOBAL_TOLERANCE = 0.4  # points, inclusive
 COUNT_ERROR = "count_error"
 
 NOT_LABELED = "not labeled in this dataset"
