@@ -277,6 +277,7 @@ jobs:
         with:
           artifact-ids: ${{ needs.prod-api-image-build.outputs.artifact }}
           path: ${{ runner.temp }}/candidate
+          merge-multiple: true # Put the one selected artifact directly in the target directory.
       - name: Verify the candidate archive hash
         run: |
           [[ "$IMAGE_ID" =~ ^sha256:[a-f0-9]{64}$ && "$CONFIG_ID" =~ ^sha256:[a-f0-9]{64}$ && "$ARCHIVE_SHA" =~ ^[a-f0-9]{64}$ ]]
