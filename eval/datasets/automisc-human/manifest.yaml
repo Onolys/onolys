@@ -1,4 +1,5 @@
 dataset_id: automisc-human
+endpoint: miti
 title: AutoMISC human-coded subsets (10 HLQC + 10 smoking-chatbot conversations)
 license_note: 'Public GitHub repo (cimhasgithub/AutoMISC); GitHub reports no license. Paper: https://aclanthology.org/2025.nlpai4health-main.4/ (says code and annotated datasets are released, states no data license). HLQC text is the HLQC corpus; smoking transcripts come from a chatbot study. Internal evaluation use only; owner to confirm terms before any redistribution.'
 source_page: https://github.com/cimhasgithub/AutoMISC

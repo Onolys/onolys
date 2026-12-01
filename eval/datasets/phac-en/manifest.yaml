@@ -1,4 +1,5 @@
 dataset_id: phac-en
+endpoint: miti
 title: PHAC primary-care MI teaching scenarios (4 videos, English)
 license_note: 'Government of Canada terms (https://www.canada.ca/en/transparency/terms.html): non-commercial reuse is allowed with attribution; commercial redistribution needs written permission. Internal evaluation use only.'
 source_page: https://www.canada.ca/en/public-health/services/chronic-diseases/videos-on-supporting-behaviour-change.html

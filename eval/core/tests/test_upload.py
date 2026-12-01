@@ -126,7 +126,7 @@ def test_upload_publishes_the_derived_session_list(tmp_path):
     manifest = DatasetManifest.model_validate({
         'dataset_id': 'welivita-mi', 'title': 't', 'license_note': 'l',
         'source_page': 'https://example.org',
-        'miti_version': None, 'source_media': ['transcript'], 'source_format': 'welivita_csv',
+        'miti_version': None, 'endpoint': 'miti', 'source_media': ['transcript'], 'source_format': 'welivita_csv',
         'source_files': ['https://example.org/MI%20Dataset.csv'], 'sessions_from_source': True})
     assert CONVERTERS['welivita_csv']().convert(manifest, tmp_path)[0] == 0
     client = FakeClient()

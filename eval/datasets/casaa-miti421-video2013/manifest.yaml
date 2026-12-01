@@ -1,6 +1,7 @@
 # Metadata verified against the CASAA MITI page and coded PDFs on 2026-11-23.
 # Source PDFs and extracted text are retained only in the private, external cache.
 dataset_id: casaa-miti421-video2013
+endpoint: miti
 title: CASAA 2013 Helping People Change video series — MITI 4.2.1
 license_note: Internal use only; reuse terms confirmed OK by owner.
 source_page: https://casaa.unm.edu/tools/miti.html

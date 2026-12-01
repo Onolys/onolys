@@ -6,7 +6,7 @@ from typing import Literal
 from fastapi import APIRouter, HTTPException, Request
 from onolys_api.data.blobs import BlobNotFoundError, BlobStore
 from onolys_engine import ConfigError, Engine, find_model, resolve_preset
-from onolys_eval.constants import EVALUATION_IDS
+from onolys_eval.constants import EVALUATION_IDS, Endpoint
 from onolys_eval.manifest import DatasetManifest, SessionManifest
 from pydantic import BaseModel
 
@@ -67,6 +67,7 @@ class OptionsResponse(BaseModel):
 
 class DatasetMetadata(BaseModel):
     dataset_id: str
+    endpoint: Endpoint
     title: str
     license_note: str
     source_page: str

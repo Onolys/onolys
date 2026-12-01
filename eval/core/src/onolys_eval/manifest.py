@@ -5,6 +5,7 @@ from typing import Annotated, Literal
 import yaml
 from pydantic import Field, StringConstraints, model_validator
 
+from .constants import Endpoint
 from .contracts import CodedSpan, Contract, HttpURL, Identifier, Nonempty
 
 
@@ -69,6 +70,7 @@ class SessionManifest(Contract):
 class DatasetManifest(Contract):
     dataset_id: Identifier
     title: Nonempty
+    endpoint: Endpoint
     license_note: Nonempty
     source_page: HttpURL
     # null = labels are not MITI-coded (e.g. MISC or AnnoMI codes mapped to MITI).

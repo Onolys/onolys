@@ -3,6 +3,7 @@
 # Coded PDFs are headed "MITI 4" / "Miti 4 Coding Training Series" with no minor version printed,
 # so miti_version is "4.0" with an explicit label_scheme; owner to confirm.
 dataset_id: casaa-miti-practice
+endpoint: miti
 title: CASAA MITI 4 coding-training practice sessions (role-plays)
 license_note: Internal use only; public CASAA training materials, reuse terms not separately confirmed.
 source_page: https://casaa.unm.edu/tools/miti.html

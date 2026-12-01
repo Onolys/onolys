@@ -75,7 +75,7 @@ def session_spec(name, **extra):
 def make_manifest(sessions=("s1", "s2"), span=None, **extra):
     manifest = DatasetManifest.model_validate({
         "dataset_id": "tiny", "title": "t", "license_note": "l",
-        "source_page": "https://example.org", "miti_version": None,
+        "source_page": "https://example.org", "miti_version": None, "endpoint": "miti",
         "source_media": ["transcript"], "source_format": "annomi_csv",
         "source_files": ["https://example.org/tiny.csv"],
         "sessions": [session_spec(name, coded_span=span) for name in sessions], **extra})

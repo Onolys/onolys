@@ -29,7 +29,7 @@ def session(session_id, labels, **extra) -> dict:
 def manifest(dataset_id, source_format, source_files, sessions, **extra) -> DatasetManifest:
     return DatasetManifest.model_validate({
         "dataset_id": dataset_id, "title": "t", "license_note": "l",
-        "source_page": "https://example.org", "miti_version": None,
+        "source_page": "https://example.org", "miti_version": None, "endpoint": "miti",
         "source_media": ["video", "transcript"], "source_format": source_format,
         "source_files": source_files, "sessions": sessions, **extra})
 

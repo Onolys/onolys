@@ -72,7 +72,7 @@ def test_missing_page_asks_for_fetch(tmp_path):
 
 def test_manifest_language_default_and_validation():
     base = {"dataset_id": "ds", "title": "t", "license_note": "l", "source_page": "https://e.org",
-            "miti_version": None, "source_media": ["transcript"], "source_format": "phac_html",
+            "miti_version": None, "endpoint": "miti", "source_media": ["transcript"], "source_format": "phac_html",
             "source_files": ["https://e.org/a.html"],
             "sessions": [{"session_id": "s", "title": "a", "clinician_labels": ["x"],
                           "code_header": None, "change_goal": "x", "change_goal_source": "curated",

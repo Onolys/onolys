@@ -16,7 +16,7 @@ spec.loader.exec_module(new_dataset)
 
 DATASET_FIELDS = {
     "dataset_id": "tiny", "title": "Tiny synthetic set", "license_note": "Synthetic.",
-    "source_page": "https://example.org", "miti_version": None, "source_media": ["transcript"],
+    "source_page": "https://example.org", "miti_version": None, "endpoint": "miti", "source_media": ["transcript"],
     "source_format": "tiny_csv", "source_files": ["https://example.org/tiny.csv"]}
 LONG = " ".join(["word"] * 2500)
 ROWS = ("session,speaker,text\n"
