@@ -29,7 +29,7 @@ date: 2026-12-01
 | 02 | [Dead and compatibility](02-dead-compatibility/TASKS.md) | 34 | 01 merged | done |
 | 03 | [Duplicates](03-duplicates/TASKS.md) | 32 | 02 merged | in progress |
 | 03a | Make jscpd blocking in a dedicated PR | — | 03 merged, with zero configured duplicates | todo |
-| 04 | Rules and reliability | 76 | 03a merged | todo |
+| 04 | [Rules and reliability](04-rules-reliability/TASKS.md) | 76 | 03a merged | todo |
 | 05 | Mission and eval objective | 10 | 04 merged | todo |
 | 07 | Docs rebuild | 27 | 05 merged | todo |
 
