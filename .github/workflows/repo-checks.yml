@@ -73,15 +73,23 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Check offline links with Lychee v0.18.1
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           tmp_dir="$(mktemp -d "$RUNNER_TEMP/lychee.XXXXXX")"
           trap 'rm -rf "$tmp_dir"' EXIT
           archive="$tmp_dir/lychee.tar.gz"
-          # Official x86_64 Linux GNU release asset. Use the API to obtain a fresh download redirect.
-          curl --fail --show-error --silent --location \
-            --retry 3 --retry-all-errors --retry-max-time 90 --connect-timeout 10 --max-time 20 \
-            --header 'Accept: application/octet-stream' --output "$archive" \
-            "https://api.github.com/repos/lycheeverse/lychee/releases/assets/228204737?run=$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          download() {
+            curl --fail --show-error --silent --location \
+              --retry 2 --retry-all-errors --retry-max-time 25 --connect-timeout 5 --max-time 15 \
+              --output "$archive" "$@"
+          }
+          # Try the tagged release URL first, then obtain a fresh redirect from the API.
+          if ! download "https://github.com/lycheeverse/lychee/releases/download/lychee-v0.18.1/lychee-x86_64-unknown-linux-gnu.tar.gz"; then
+            download --header "Authorization: Bearer $GH_TOKEN" \
+              --header 'Accept: application/octet-stream' \
+              "https://api.github.com/repos/lycheeverse/lychee/releases/assets/228204737?run=$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          fi
           printf '0d48569e2dc11c1917fa98321dfd7aa675fba03b79f41e8e74afa3223e30d379  %s\n' "$archive" |
             sha256sum --check
           tar -xzf "$archive" -C "$tmp_dir" lychee
