@@ -30,7 +30,7 @@ def fail_cell(doc: dict, entry: dict, cell: dict, cells: list[dict], code: str) 
     _advance(entry, cells)
 
 
-def fold_session(services, doc: dict, sid: str, cells: list[dict], run=None) -> None:
+def fold_session(services, doc: dict, sid: str, cells: list[dict], run=None) -> str | None:
     """Advance one terminal native cell exactly once under the group lease."""
     entry = doc["sessions"][sid]
     run = run or services.repository.get_cell(entry["active_run_id"])
@@ -40,8 +40,6 @@ def fold_session(services, doc: dict, sid: str, cells: list[dict], run=None) -> 
     ref["status"] = run.status
     if run.error:
         ref["error"] = run.error["code"]
-    if not run.usage_accounted:
-        services.repository.account_cell_usage(run.cell_id, services.prices)
     entry["active_run_id"] = None
     entry["state"] = "pending"
     entry["cursor"] += 1
@@ -50,6 +48,7 @@ def fold_session(services, doc: dict, sid: str, cells: list[dict], run=None) -> 
     doc["failed_units"] += int(run.status == "failed")
     doc["cancelled_units"] += int(run.status == "cancelled")
     _advance(entry, cells)
+    return run.cell_id
 
 
 def record_started(entry, cell, run_id, attempt):
@@ -100,7 +99,7 @@ def cancel_cells(doc: dict, cells: list[dict]) -> None:
             _advance(entry, cells)
 
 
-# Usage is claimed and posted transactionally by the cell, independently of tick progress.
+# The save transaction adds usage from fresh cell reads to the current totals.
 STATE_KEYS = (
     "sessions", "cells_wait", "completed_units",
     "done_units", "failed_units", "cancelled_units", "status",

@@ -65,7 +65,6 @@ class EvalCell(Doc):
     usage: dict[str, Any] = Field(default_factory=dict)
     attempt_owners: dict[str, str] = Field(default_factory=dict)
     attempt_usage: dict[str, dict[str, Any]] = Field(default_factory=dict)
-    usage_accounted: bool = False
     usage_cost_usd: float = 0.0
     usage_unpriced: bool = False
     timing: dict[str, float] = Field(default_factory=dict)
@@ -194,44 +193,64 @@ def _cost(usage: dict, cell_id: str, model: str, prices: PriceBook | None) -> tu
     return (estimate or 0.0), estimate is None
 
 
-def _legacy_folded(cell: EvalCell, parent: dict) -> bool:
-    """Old scheduler ticks credited usage when they saved this terminal cell reference."""
-    refs = parent.get("sessions", {}).get(cell.sid, {}).get("runs", ())
-    return any(ref["run_id"] == cell.cell_id and ref["status"] in TERMINAL_CELL_STATES
+def _already_folded(parent: dict, sid: str, cell_id: str) -> bool:
+    """Usage and the terminal run reference are committed together by the tick."""
+    refs = parent.get("sessions", {}).get(sid, {}).get("runs", ())
+    return any(ref["run_id"] == cell_id and ref["status"] in TERMINAL_CELL_STATES
                and ref.get("error") != "scheduler_error" for ref in refs)
 
 
-def _account_usage(txn, parent_ref, parent, cell, attempt_usage, prices) -> dict:
-    """Credit usage in the same transaction as its cell ledger entry."""
-    if parent.get("status") not in ACTIVE_RUN_STATES | TERMINAL_RUN_STATES:
-        return {}
-    accounted = cell.usage_accounted or _legacy_folded(cell, parent)
+def _group_totals(parent: dict, usage: dict, cost: float, unpriced: bool) -> dict:
+    prior = parent.get("usage", {**ZERO_USAGE, "cost_usd": 0.0})
+    return {
+        "usage": {key: value for key, value in merge_usage(prior, usage).items()
+                  if key in ZERO_USAGE or key == "cost_usd"},
+        "cost_usd_est": parent.get("cost_usd_est", 0.0) + cost,
+        "unpriced_units": parent.get("unpriced_units", 0) + int(unpriced),
+    }
+
+
+def _attempt_totals(cell: EvalCell, usage: dict, already_folded: bool,
+                    prices: PriceBook | None) -> tuple[dict, float, bool]:
     model = cell.route_snapshot.route.litellm_id
-    if cell.usage_accounted:
+    if cell.attempt_usage:
         prior_cost, prior_unpriced = cell.usage_cost_usd, cell.usage_unpriced
-    elif cell.usage or accounted or attempt_usage is None:
+    elif cell.usage or already_folded:
         prior_cost, prior_unpriced = _cost(cell.usage, cell.cell_id, model, prices)
     else:
         prior_cost, prior_unpriced = 0.0, False
-    new_cost, new_unpriced = (
-        _cost(attempt_usage, cell.cell_id, model, prices) if attempt_usage else (0.0, False)
-    )
-    usage = merge_usage(cell.usage, attempt_usage)
-    cost = prior_cost + new_cost
-    unpriced = prior_unpriced or new_unpriced
+    cost, unpriced = _cost(usage, cell.cell_id, model, prices)
+    updates = {"usage": merge_usage(cell.usage, usage), "usage_cost_usd": prior_cost + cost,
+               "usage_unpriced": prior_unpriced or unpriced}
+    return updates, cost, unpriced and not prior_unpriced
 
-    raw_delta = attempt_usage if accounted else usage
-    total_usage = merge_usage(parent.get("usage", {**ZERO_USAGE, "cost_usd": 0.0}), raw_delta)
-    # A late unpriced attempt changes the per-cell count only the first time.
-    newly_unpriced = int(unpriced) - int(accounted and prior_unpriced)
-    txn.update(parent_ref, {
-        "usage": {key: value for key, value in total_usage.items()
-                  if key in ZERO_USAGE or key == "cost_usd"},
-        "cost_usd_est": parent.get("cost_usd_est", 0.0) + (new_cost if accounted else cost),
-        "unpriced_units": parent.get("unpriced_units", 0) + newly_unpriced,
-    })
-    return {"usage": usage, "usage_accounted": True,
-            "usage_cost_usd": cost, "usage_unpriced": unpriced}
+
+def folded_cell_snapshots(client, transaction, cells, folded_ids):
+    """Read only accounting fields, so inline report sizes never bound a tick transaction."""
+    if not folded_ids:
+        return []
+    fields = ("eval_run_id", "sid", "status", "usage", "attempt_usage", "usage_cost_usd",
+              "usage_unpriced", "route_snapshot.route.litellm_id")
+    refs = [cells.document(cell_id) for cell_id in dict.fromkeys(folded_ids)]
+    return list(client.get_all(refs, field_paths=fields, transaction=transaction))
+
+
+def fold_cell_usage(snapshots, run_id: str, parent: dict, prices: PriceBook | None) -> dict:
+    """Accrue terminal cells from transaction snapshots and preserve earlier tick credits."""
+    totals = {}
+    for snap in snapshots:
+        cell = snap.to_dict() or {}
+        if (cell.get("eval_run_id") != run_id or cell.get("status") not in TERMINAL_CELL_STATES
+                or _already_folded(parent, cell["sid"], snap.id)):
+            continue
+        usage = cell.get("usage") or {}
+        if cell.get("attempt_usage"):
+            cost, unpriced = cell["usage_cost_usd"], cell["usage_unpriced"]
+        else:
+            model = cell["route_snapshot"]["route"]["litellm_id"]
+            cost, unpriced = _cost(usage, snap.id, model, prices)
+        totals = _group_totals(totals or parent, usage, cost, unpriced)
+    return totals
 
 
 def _save_attempt(
@@ -257,13 +276,16 @@ def _save_attempt(
             stamp is None or (cell.lease_until is not None and cell.lease_until > stamp)
         )
         changes = dict(updates) if live else {}
-        if usage and any(usage.values()) and key not in cell.attempt_usage:
-            credit = _account_usage(txn, parent_ref, parent, cell, usage, prices)
-            if credit:
-                changes.update(
-                    credit, attempt_usage={**cell.attempt_usage, key: usage},
-                    attempt_owners={**cell.attempt_owners, key: owner},
-                )
+        parent_exists = parent.get("status") in ACTIVE_RUN_STATES | TERMINAL_RUN_STATES
+        if parent_exists and usage and any(usage.values()) and key not in cell.attempt_usage:
+            folded = _already_folded(parent, cell.sid, cell.cell_id)
+            totals, cost, newly_unpriced = _attempt_totals(cell, usage, folded, prices)
+            changes.update(
+                totals, attempt_usage={**cell.attempt_usage, key: usage},
+                attempt_owners={**cell.attempt_owners, key: owner},
+            )
+            if folded:
+                txn.update(parent_ref, _group_totals(parent, usage, cost, newly_unpriced))
         if changes:
             EvalCell.model_validate({**cell.model_dump(), **changes})
             txn.update(ref, changes)
@@ -291,26 +313,6 @@ def retry_cell(db: Db, cell_id: str, owner: str, attempt: int | None = None,
     return _save_attempt(db, cell_id, owner, attempt, {
         "status": "pending", "lease_owner": None, "lease_until": None,
     }, usage, prices=prices)
-
-
-def account_cell_usage(db: Db, cell_id: str, prices: PriceBook) -> None:
-    """Reconcile cells carried over from before worker-side usage accounting."""
-    ref = db.client.collection(CELLS_COLLECTION).document(cell_id)
-
-    def account(txn):
-        snap = ref.get(transaction=txn)
-        if not snap.exists:
-            return
-        cell = EvalCell.model_validate(snap.to_dict())
-        if cell.usage_accounted or cell.status not in TERMINAL_CELL_STATES:
-            return
-        parent_ref = db.client.collection(RUNS_COLLECTION).document(cell.eval_run_id)
-        parent = parent_ref.get(transaction=txn).to_dict() or {}
-        changes = _account_usage(txn, parent_ref, parent, cell, None, prices)
-        if changes:
-            txn.update(ref, changes)
-
-    in_transaction(db, account)
 
 
 class CellOps:
@@ -344,9 +346,6 @@ class CellOps:
     def retry_cell(self, cell_id: str, owner: str, attempt: int | None = None,
                    usage: dict | None = None, **kwargs) -> bool:
         return retry_cell(self.db, cell_id, owner, attempt, usage, **kwargs)
-
-    def account_cell_usage(self, cell_id: str, prices: PriceBook) -> None:
-        account_cell_usage(self.db, cell_id, prices)
 
     def get_report(self, cell_id: str) -> dict | None:
         cell = self.get_cell(cell_id)

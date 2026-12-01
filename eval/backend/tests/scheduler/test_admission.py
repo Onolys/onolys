@@ -91,7 +91,8 @@ def test_terminal_router_failure_advances_without_repeating_paid_cell(native_ser
     assert (saved["done_units"], saved["failed_units"]) == (2, 1)
 
 
-def test_late_usage_is_visible_after_terminal_fold_and_is_not_replayed(native_services):
+@pytest.mark.parametrize("before_save", [True, False])
+def test_late_usage_is_visible_across_terminal_fold(native_services, monkeypatch, before_save):
     s, stamp = native_services, datetime.now(UTC)
     repo = s.repository
     rid = group(s)
@@ -104,10 +105,19 @@ def test_late_usage_is_visible_after_terminal_fold_and_is_not_replayed(native_se
     paid = {"calls": 1, "input_tokens": 5, "output_tokens": 2, "cost_usd": .25}
     final = {"status": "done", "report": {"kept": True}, "usage": paid}
     assert repo.finish_cell(cell.cell_id, "new", 2, final, now=later)
-    assert tick(s, rid) == "ran"
-
     stale = {"status": "failed", "error": {"code": "late"}, "usage": paid}
-    assert not repo.finish_cell(cell.cell_id, "old", 1, stale, now=later)
+    if before_save:
+        save_tick = repo.save_tick
+
+        def write_before_fold(run_id, owner, updates, folded_ids, prices):
+            if folded_ids:
+                assert not repo.finish_cell(cell.cell_id, "old", 1, stale, now=later)
+            return save_tick(run_id, owner, updates, folded_ids, prices)
+
+        monkeypatch.setattr(repo, "save_tick", write_before_fold)
+    assert tick(s, rid) == "ran"
+    if not before_save:
+        assert not repo.finish_cell(cell.cell_id, "old", 1, stale, now=later)
     assert not repo.retry_cell(cell.cell_id, "old", 1, paid)
     assert not repo.retry_cell(cell.cell_id, "new", 2, paid)
     saved = repo.get_cell(cell.cell_id)
@@ -136,7 +146,7 @@ def test_unfolded_legacy_usage_is_accounted_once_with_the_next_attempt(native_se
     saved = repo.get_cell(cell.cell_id)
     assert saved.usage == {"calls": 3, "input_tokens": 15, "output_tokens": 3, "cost_usd": .50}
     assert saved.attempt_usage == {"2": new}
-    assert repo.get_run(rid)["usage"] == saved.usage
+    assert repo.get_run(rid)["usage"]["calls"] == 0
     assert tick(s, rid) == "ran"
     rolled_up = repo.get_run(rid)
     assert rolled_up["status"] == "done"

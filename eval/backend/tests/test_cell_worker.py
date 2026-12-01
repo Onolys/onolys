@@ -286,4 +286,3 @@ def test_uncertain_finish_commit_replay_retains_the_report_and_charges_once(
     assert saved.status == "done"
     assert saved.attempt_usage == {"1": saved.usage}
     assert repo.db.blobs.exists(saved.report_pointer.key)
-    assert repo.get_run(cell.eval_run_id)["usage"]["calls"] == saved.usage["calls"]

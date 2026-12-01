@@ -46,7 +46,7 @@ def _cells(services, doc, *, sessions=None):
                 cell = native.get(ref["run_id"])
                 usage = cell.usage if cell else None
                 litellm_id = doc["route_snapshot"]["route"]["litellm_id"]
-                if cell and cell.usage_accounted:
+                if cell and cell.attempt_usage:
                     price = None if cell.usage_unpriced else cell.usage_cost_usd
                 else:
                     price = services.prices.estimate(usage or {}, litellm_id).cost_usd

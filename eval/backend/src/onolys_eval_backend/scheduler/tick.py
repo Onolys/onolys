@@ -38,11 +38,14 @@ from onolys_eval_backend.scheduler.state import (
 )
 
 
-def _save(services, eval_run_id: str, doc: dict) -> None:
+def _save(services, eval_run_id: str, doc: dict, folded_ids=()) -> None:
     updates = {k: doc[k] for k in STATE_KEYS if k in doc}
     if "finished_at" in doc:
         updates["finished_at"] = doc["finished_at"]
-    if not services.repository.save_tick(eval_run_id, doc["_tick_owner"], updates):
+    prices = services.prices if folded_ids else None
+    if not services.repository.save_tick(
+        eval_run_id, doc["_tick_owner"], updates, folded_ids, prices
+    ):
         raise TickOwnershipLost()
 
 
@@ -132,10 +135,13 @@ def _run_owned_tick(services, eval_run_id, doc):
             else:
                 cell = cells[doc["sessions"][sid]["cursor"]]
                 doc["cells_wait"].get(cell_key(sid, cell), {}).pop("handler_errors", None)
+    folded_ids = []
     for _, sid, run in sorted(terminal, key=lambda item: (item[0], item[1])):  # by `ended`
         fold = partial(fold_session, services, doc, sid, cells, run)
-        isolated(services, doc, sid, cells, fold)
-    _save(services, eval_run_id, doc)
+        folded = isolated(services, doc, sid, cells, fold)
+        if folded:
+            folded_ids.append(folded)
+    _save(services, eval_run_id, doc, folded_ids)
     sweep_slots(services, doc, eval_run_id)
 
     # (4) re-read cancellation before every admission; the cell transaction also checks it.

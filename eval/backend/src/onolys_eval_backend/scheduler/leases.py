@@ -7,6 +7,7 @@ from onolys_eval_backend.constants import (
     ACTIVE_RUN_STATES,
     TERMINAL_RUN_STATES,
 )
+from onolys_eval_backend.eval_cells import fold_cell_usage, folded_cell_snapshots
 from onolys_eval_backend.eval_group import read_record
 
 
@@ -78,14 +79,16 @@ class LeaseOps:
 
         return in_transaction(self.db, claim)
 
-    def save_tick(self, run_id, owner, updates):
+    def save_tick(self, run_id, owner, updates, folded_ids=(), prices=None):
         ref = self.runs.document(run_id)
 
         def save(transaction):
+            folded = folded_cell_snapshots(self.client, transaction, self.cells, folded_ids)
             run = ref.get(transaction=transaction).to_dict() or {}
             if run.get('tick_owner') != owner or run.get('status') not in ACTIVE_RUN_STATES:
                 return False
-            transaction.update(ref, _respect_cancel(run, updates))
+            totals = fold_cell_usage(folded, run_id, run, prices)
+            transaction.update(ref, _respect_cancel(run, {**updates, **totals}))
             return True
 
         return in_transaction(self.db, save)
