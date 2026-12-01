@@ -1,4 +1,3 @@
-# Get the deployed SHA from Cloud Run with live-tfvars.py before planning.
 github_repository = "Onolys/onolys"
 project           = "onolys-eval"
 hosting_site_id   = "onolys-eval-app"

@@ -74,12 +74,6 @@ variable "default_preset" {
   default     = "default"
 }
 
-variable "git_sha" {
-  description = "Current GIT_SHA set by eval-deploy. Defaults to unset for initial provisioning."
-  type        = string
-  default     = "unset"
-}
-
 variable "datasets_bucket" {
   description = "Read-only dataset bucket for both eval services."
   type        = string

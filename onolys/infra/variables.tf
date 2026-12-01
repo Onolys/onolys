@@ -157,26 +157,6 @@ variable "placeholder_image" {
   default = "us-docker.pkg.dev/cloudrun/container/hello"
 }
 
-variable "git_sha" {
-  type    = string
-  default = "unset"
-}
-
-variable "llm_provider" {
-  type    = string
-  default = null
-}
-
-variable "llm_model" {
-  type    = string
-  default = null
-}
-
-variable "llm_effort" {
-  type    = string
-  default = null
-}
-
 variable "stt_secrets" {
   type    = map(string)
   default = {}

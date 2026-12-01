@@ -1,8 +1,7 @@
-# Cloud Run shells. The image is owned by CI after first create (ignore_changes).
-# GIT_SHA and LLM_PROVIDER/LLM_MODEL/LLM_EFFORT are set by the deploy workflows on every deploy. Provider v6 models
-# `env` as a SET, so a single entry cannot be ignored (env[0] is rejected) and ignoring all of env would also hide
-# secret-ref (Resend/provider key) changes. They are therefore variables: pass the live values on plan/apply
-# (git_sha, llm_provider, llm_model, llm_effort; see docs/reference/infra.md "Terraform drift").
+# Cloud Run shells. Terraform owns the shell, IAM and scaling; the deploy workflows own the image and, after first
+# create, the container env and secret refs (ignore_changes). The env blocks below only seed a new service. Provider v6
+# models `env` as a SET, so single entries cannot be ignored; the whole block is. Change live env or secret refs with
+# a deploy (env_vars/flags) or `gcloud run services update`, not Terraform (see docs/reference/infra.md "Cloud Run ownership").
 
 locals {
   # Same-project Cloud Tasks and Scheduler reach internal ingress via the default run.app URL.
@@ -23,12 +22,6 @@ locals {
     { name = "AI_ABANDON_COUNT_SECONDS", value = tostring(var.ai_abandon_count_seconds) },
     { name = "AI_RECONNECT_SECONDS", value = tostring(var.ai_reconnect_seconds) },
     { name = "AI_MIC_GATE", value = tostring(var.ai_mic_gate) },
-  ] : e if e.value != null]
-  # Deploy-managed LLM overrides (api and worker only; the voice service does not take them). null omits.
-  llm_env = [for e in [
-    { name = "LLM_PROVIDER", value = var.llm_provider },
-    { name = "LLM_MODEL", value = var.llm_model },
-    { name = "LLM_EFFORT", value = var.llm_effort },
   ] : e if e.value != null]
   session_env = [for e in [
     { name = "SESSION_CAP_DAY", value = tostring(var.session_cap_day) },
@@ -74,10 +67,6 @@ resource "google_cloud_run_v2_service" "api" {
         cpu_idle = true
       }
 
-      env {
-        name  = "GIT_SHA"
-        value = var.git_sha
-      }
       env {
         name  = "SERVICE_MODE"
         value = "api"
@@ -129,13 +118,6 @@ resource "google_cloud_run_v2_service" "api" {
         value = "wss://${local.voice_host}"
       }
       dynamic "env" {
-        for_each = local.llm_env
-        content {
-          name  = env.value.name
-          value = env.value.value
-        }
-      }
-      dynamic "env" {
         for_each = local.platform_env
         content {
           name  = env.value.name
@@ -155,6 +137,7 @@ resource "google_cloud_run_v2_service" "api" {
   lifecycle {
     ignore_changes = [
       template[0].containers[0].image,
+      template[0].containers[0].env, # deploy-owned: env and secret refs (provider v6 models env as a set, so it is ignored whole)
       # The template revision name is NOT ignored here: CI pins api traffic to a named revision, and ignoring it
       # makes Terraform send that name back on any template update (409 "different configuration already exists").
       client,
@@ -204,10 +187,6 @@ resource "google_cloud_run_v2_service" "worker" {
       }
 
       env {
-        name  = "GIT_SHA"
-        value = var.git_sha
-      }
-      env {
         name  = "SERVICE_MODE"
         value = "worker"
       }
@@ -245,13 +224,6 @@ resource "google_cloud_run_v2_service" "worker" {
         }
       }
       dynamic "env" {
-        for_each = local.llm_env
-        content {
-          name  = env.value.name
-          value = env.value.value
-        }
-      }
-      dynamic "env" {
         for_each = local.platform_env
         content {
           name  = env.value.name
@@ -283,6 +255,7 @@ resource "google_cloud_run_v2_service" "worker" {
   lifecycle {
     ignore_changes = [
       template[0].containers[0].image,
+      template[0].containers[0].env, # deploy-owned: env and secret refs (provider v6 models env as a set, so it is ignored whole)
       template[0].revision,
       client,
       scaling, # service-level block the API fills with zeros (perpetual diff); per-revision scaling is set in template

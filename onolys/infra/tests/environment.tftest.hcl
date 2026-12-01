@@ -63,10 +63,6 @@ variables {
   api_max_instances             = 3
   alerts_enabled                = false
   resend_secret_wired           = false
-  git_sha                       = "unset"
-  llm_provider                  = null
-  llm_model                     = null
-  llm_effort                    = null
   deployer_indexes_condition = {
     title       = "environment-database-only"
     description = "Only this isolated environment database"
@@ -258,10 +254,6 @@ run "production_project_and_deployer_isolation" {
     api_max_instances             = 10
     alerts_enabled                = true
     resend_secret_wired           = false
-    git_sha                       = "unset"
-    llm_provider                  = ""
-    llm_model                     = ""
-    llm_effort                    = ""
     deployer_indexes_condition = {
       title       = "firestore-prod-only"
       description = "Only the (default) database"
@@ -322,6 +314,31 @@ run "production_project_and_deployer_isolation" {
   assert {
     condition     = length(module.hosting_publisher) == 1 && !contains(keys(module.deployer_access.project_grants), "roles/firebasehosting.admin")
     error_message = "Only the dedicated publisher should have permission to update production Hosting."
+  }
+}
+
+# Keep before any apply run: env is deploy-owned (ignore_changes), so an already-applied service keeps its seeded env.
+run "product_without_resend_has_no_auth_email_grants" {
+  command = plan
+  module {
+    source = "./modules/environment"
+  }
+  variables {
+    project             = "onolys"
+    env                 = "prod"
+    auth_project        = "onolys"
+    resend_secret_wired = false
+  }
+  assert {
+    condition     = length(google_project_iam_custom_role.auth_email) == 0 && length(google_project_iam_member.auth_email) == 0
+    error_message = "A runtime without Resend must have zero Auth email grants."
+  }
+  assert {
+    condition = alltrue([
+      for service in [google_cloud_run_v2_service.api, google_cloud_run_v2_service.worker] :
+      !contains([for entry in service.template[0].containers[0].env : entry.name], "RESEND_API_KEY")
+    ])
+    error_message = "Product must plan without a Resend version or reference when the feature is disabled."
   }
 }
 
@@ -592,30 +609,6 @@ run "voice_least_privilege_prod" {
       [google_cloud_run_v2_service_iam_member.api_public, google_cloud_run_v2_service_iam_member.worker_tasks_invoker, google_cloud_run_v2_service_iam_member.voice_public]
     ) : grant.member != "serviceAccount:voice@example.invalid"]) && module.core.api_signed_url_member != "serviceAccount:voice@example.invalid"
     error_message = "Voice must not acquire API/worker, provider-key, Resend, storage, queue, impersonation or other service grants."
-  }
-}
-
-run "product_without_resend_has_no_auth_email_grants" {
-  command = plan
-  module {
-    source = "./modules/environment"
-  }
-  variables {
-    project             = "onolys"
-    env                 = "prod"
-    auth_project        = "onolys"
-    resend_secret_wired = false
-  }
-  assert {
-    condition     = length(google_project_iam_custom_role.auth_email) == 0 && length(google_project_iam_member.auth_email) == 0
-    error_message = "A runtime without Resend must have zero Auth email grants."
-  }
-  assert {
-    condition = alltrue([
-      for service in [google_cloud_run_v2_service.api, google_cloud_run_v2_service.worker] :
-      !contains([for entry in service.template[0].containers[0].env : entry.name], "RESEND_API_KEY")
-    ])
-    error_message = "Product must plan without a Resend version or reference when the feature is disabled."
   }
 }
 

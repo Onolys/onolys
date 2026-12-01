@@ -85,7 +85,6 @@ module "environment" {
   llm_secrets          = var.llm_secrets
   stt_secrets          = var.stt_secrets
   secret_versions      = var.secret_versions
-  git_sha              = var.git_sha
   placeholder_image    = var.placeholder_image
   datasets_bucket      = local.datasets_bucket
 

@@ -78,10 +78,6 @@ resource "google_cloud_run_v2_service" "voice" {
       }
 
       env {
-        name  = "GIT_SHA"
-        value = var.git_sha
-      }
-      env {
         name  = "SERVICE_MODE"
         value = "voice"
       }
@@ -107,6 +103,7 @@ resource "google_cloud_run_v2_service" "voice" {
   lifecycle {
     ignore_changes = [
       template[0].containers[0].image,
+      template[0].containers[0].env, # deploy-owned: env and secret refs (provider v6 models env as a set, so it is ignored whole)
       template[0].revision,
       client,
       scaling, # service-level block the API fills with zeros (perpetual diff); per-revision scaling is set in template
