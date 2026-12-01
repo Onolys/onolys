@@ -1,6 +1,7 @@
 """The shipped MITI evaluation folder: its files exist, parse and fit together."""
 
 import json
+from pathlib import Path
 
 import pytest
 import yaml
@@ -29,7 +30,7 @@ def test_the_evaluation_is_listed_and_its_protocol_loads(engine):
 
 def test_expected_files_are_present():
     for rel in (
-        "pipeline.yaml", "fixtures/expected.yaml", "fixtures/thresholds.yaml",
+        "pipeline.yaml",
     ):
         assert (FOLDER / rel).is_file(), rel
     for rel in (
@@ -108,6 +109,6 @@ def test_the_output_schema_is_valid_and_matches_the_engines(engine):
 
 
 def test_fixture_thresholds_have_every_limit():
-    limits = yaml.safe_load((FOLDER / "fixtures/thresholds.yaml").read_text())
+    limits = yaml.safe_load((Path(__file__).resolve().parents[2] / "fixtures/miti/thresholds.yaml").read_text())
     assert {"count_mae_max", "globals_within_1_min", "bad_output_rate_max", "p95_latency_s_max",
             "tokens_per_run_max"} <= set(limits)

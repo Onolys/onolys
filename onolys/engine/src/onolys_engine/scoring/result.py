@@ -1,10 +1,9 @@
 """Typed, versioned engine output. `evaluations/shared/schemas/miti-result.schema.json` is generated
-from these models (`python -m onolys_engine.scoring.result --write`); a test keeps the two in sync.
+from these models (`tools/write_schemas.py --write`); a test keeps the two in sync.
 
 Protocol-agnostic: item ids, codes and summary ids are free strings defined by the pack."""
 
 import json
-import sys
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
@@ -242,10 +241,3 @@ def schema_text() -> str:
 
 def schema_path() -> Path:
     return SHARED_DIR / "schemas" / "miti-result.schema.json"
-
-
-if __name__ == "__main__":
-    if "--write" in sys.argv:
-        schema_path().write_text(schema_text())
-    else:
-        sys.stdout.write(schema_text())

@@ -34,7 +34,7 @@ See [CHANGELOG](src/onolys_engine/CHANGELOG.md) for engine releases.
 - `constants.py`: shared roles, stages, errors, text and locate limits, env names and defaults.
 - `evaluations/<name>/`: one pipeline, prompts, schemas, few-shot examples and fixtures.
 - `protocols/miti-4.2.1/`: manual definitions, counting rules, caps and summary formulas.
-- `tools/`: `regen_goldens.py`, `live_check.py`; these are not shipped.
+- `tools/`: `regen_goldens.py`, `live_check.py`, `write_schemas.py`; these are not shipped. Only `evaluations/miti/fixtures/evaluation/{transcript,miti_result,report_no_rating}.json` ship as fixtures; test data lives in `tests/fixtures/`.
 
 Pipelines select the shared checks in `steps/checks.py`. All five require a change goal
 during the run and cap the selected portion at 6,000 words. The duration cap is 25 minutes,

@@ -34,7 +34,7 @@ Source recheck on main at `03664d29` (stage 03 U01–U08 merged, U07 in #153 aft
 | R10 | Engine: tips and reflection failure handling | F-008, F-168 | 03a | done · [#173](https://github.com/Onolys/onolys/pull/173) |
 | R11 | Engine public surface | F-113 | R07, R10 | done (fix/audit-final) |
 | R12 | Engine: registries, literals, prompt assets and change-goal cap | F-052, F-114, F-143, F-169 | R11 | done (fix/audit-final) |
-| R13 | Engine wheel contents | F-071 | R12 | todo |
+| R13 | Engine wheel contents | F-071 | R12 | done (fix/audit-final) |
 | R14 | Eval backend: cell usage across retries and failure logs | F-073, F-197 | R11 | done (fix/audit-final) |
 | R15 | Eval backend: gold, span and unavailable-state errors | F-006, F-072, F-134 | R03, R14 | done (fix/audit-final) |
 | R16 | Eval backend and core: typed unavailable states and source decoding | F-162 | R15 | done (fix/audit-final) |

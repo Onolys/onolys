@@ -3,6 +3,7 @@
 import pytest
 from helpers.tools import load_tool
 
+from onolys_engine.constants import EVALUATIONS_DIR, MITI_EVALUATION
 from onolys_engine.transcript_v1 import Transcript
 
 check = load_tool("live_check")
@@ -145,7 +146,7 @@ async def test_run_tips_runs_the_engine_on_good_practice_with_replayed_replies()
 
     from onolys_engine.llm import FixtureClient
 
-    golden = json.loads((check.FIX / "evaluation" / "report_no_rating.json").read_text())
+    golden = json.loads((EVALUATIONS_DIR / MITI_EVALUATION / "fixtures/evaluation/report_no_rating.json").read_text())
 
     def replies(req):
         if req.response_model.__name__ == "TipsResponse":

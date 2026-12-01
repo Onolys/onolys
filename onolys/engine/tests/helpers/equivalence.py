@@ -14,7 +14,6 @@ import re
 from pathlib import Path
 
 from onolys_engine import Engine, RunOptions, RunRequest, Transcript
-from onolys_engine.constants import EVALUATIONS_DIR
 from onolys_engine.llm import FixtureClient, LLMRequest, Message
 from onolys_engine.steps.replies import TipsResponse, make_reflections_response_model
 from onolys_engine.steps.replies import make_code_response_model as code_model
@@ -23,7 +22,7 @@ from onolys_engine.steps.replies import make_globals_response_model as globals_m
 TESTS = Path(__file__).resolve().parents[1]
 OUT = TESTS / "fixtures" / "equivalence"
 RESPONSES = OUT / "responses"
-FIX = EVALUATIONS_DIR / "miti" / "fixtures"
+FIX = Path(__file__).resolve().parents[1] / "fixtures" / "miti"
 REQUEST_ID = "req-equivalence"
 SPEAKER_MAP = {"subject": "A", "other": "B"}
 
