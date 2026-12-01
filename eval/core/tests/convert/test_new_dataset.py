@@ -6,6 +6,7 @@ from unittest.mock import patch
 import pytest
 import yaml
 
+from onolys_eval import manifest as manifest_module
 from onolys_eval.convert.base import CONVERTERS, Converter
 from onolys_eval.manifest import load_manifest
 
@@ -26,7 +27,9 @@ ROWS = ("session,speaker,text\n"
 
 @pytest.fixture
 def tiny():
-    with patch.dict(CONVERTERS):
+    # Manifests validate against the static SOURCE_FORMATS, so the temporary format joins it too.
+    with patch.dict(CONVERTERS), patch.object(
+            manifest_module, "SOURCE_FORMATS", manifest_module.SOURCE_FORMATS | {"tiny_csv"}):
         class Tiny(Converter):
             source_format = "tiny_csv"
 
