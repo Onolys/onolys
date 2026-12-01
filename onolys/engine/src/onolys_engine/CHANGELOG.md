@@ -1,5 +1,8 @@
 # Engine changelog
 
+## engine-v21 — 2026-12-01
+- [Engine] The public surface exports `MITI_MAX_CODED_MINUTES` (25) and `MITI_MAX_CODED_WORDS` (6,000), the coded-portion limits the input checks enforce. The product API serves them from here instead of keeping its own copy. Behavior is unchanged.
+
 ## engine-v20 — 2026-12-01
 - [Engine] `Engine.requires_change_goal` tells callers whether a run needs a change goal; steps declare it with `@step(requires_change_goal=True)`. Eval's launch check uses it instead of looking for the removed `checks.change_goal` step, so launches again reject sources without a goal. Every evaluation requires one through the shared input checks.
 

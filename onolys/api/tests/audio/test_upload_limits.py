@@ -5,6 +5,7 @@ from unittest.mock import Mock
 import httpx
 import pytest
 from helpers.auth import emulator_token
+from onolys_engine import MITI_MAX_CODED_MINUTES, MITI_MAX_CODED_WORDS
 
 from onolys_api import constants
 from onolys_api.app import create_app
@@ -55,8 +56,8 @@ async def test_values_match_constants(ctx):
         "extensions", "mime_types", "transcript_max_bytes", "transcript_min_words",
         "session_title_max_chars", "coded_max_duration_s", "coded_max_words",
     }  # fmt: skip
-    assert body["coded_max_duration_s"] == constants.CODED_MAX_DURATION_S
-    assert body["coded_max_words"] == constants.CODED_MAX_WORDS
+    assert body["coded_max_duration_s"] == MITI_MAX_CODED_MINUTES * 60
+    assert body["coded_max_words"] == MITI_MAX_CODED_WORDS
     assert body["transcript_max_bytes"] == constants.MAX_TRANSCRIPT_BYTES
     assert body["transcript_min_words"] == constants.TRANSCRIPT_MIN_WORDS
     assert body["session_title_max_chars"] == constants.SESSION_TITLE_MAX_CHARS

@@ -5,6 +5,8 @@ from datetime import timedelta
 from pathlib import Path
 from typing import Literal, get_args
 
+from onolys_engine import MITI_MAX_CODED_MINUTES, MITI_MAX_CODED_WORDS
+
 ENV_LOCAL, ENV_TEST, ENV_PROD = "local", "test", "prod"
 LOCAL_ENVS = (ENV_LOCAL, ENV_TEST)
 ENVS = (*LOCAL_ENVS, "staging", ENV_PROD)
@@ -109,11 +111,8 @@ ERROR_DEADLINE_EXCEEDED = "deadline_exceeded"
 ERROR_TRANSCRIPTION_FAILED = "transcription_failed"
 ERROR_INTERNAL = "internal_error"
 RETRYABLE_CODES = (ERROR_UPSTREAM_UNAVAILABLE, ERROR_DEADLINE_EXCEEDED, "rate_limited")
-# Mission limits of one coded portion; the engine enforces them (tests pin both sides together).
-CODED_MAX_DURATION_S = 25 * 60
-CODED_MAX_WORDS = 6000
 SESSION_TOO_LONG_MESSAGE = (
-    f"The coded portion exceeds {CODED_MAX_DURATION_S // 60} minutes or {CODED_MAX_WORDS} words; "
+    f"The coded portion exceeds {MITI_MAX_CODED_MINUTES} minutes or {MITI_MAX_CODED_WORDS} words; "
     "supply a narrower coded_span."
 )
 

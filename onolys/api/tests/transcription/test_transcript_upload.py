@@ -304,6 +304,7 @@ async def test_an_over_limit_coded_portion_is_session_too_long_and_a_narrow_span
     wide = await create(client, coded_span={"start_ms": 0, "end_ms": 26 * 60_000})
     r = await upload(client, wide, long)
     assert (r.status_code, r.json()["details"][0]["code"]) == (422, "session_too_long")
+
     edge = await create(client, coded_span={"start_ms": 0, "end_ms": 25 * 60_000})
     assert (await upload(client, edge, long)).status_code == 202
     whole = await create(client)
@@ -311,13 +312,15 @@ async def test_an_over_limit_coded_portion_is_session_too_long_and_a_narrow_span
     assert (r.status_code, r.json()["details"][0]["code"]) == (422, "session_too_long")
 
 
-async def test_the_published_coded_limits_are_the_engine_limits(client):
-    """Pin `constants.CODED_MAX_*` (served by /upload-limits) to what the engine enforces."""
-    from onolys_api import constants
+async def test_the_published_word_limit_matches_transcript_validation(client):
+    from onolys_engine import MITI_MAX_CODED_WORDS
 
-    assert constants.CODED_MAX_DURATION_S == 25 * 60
-    edge = {"turns": [{"id": "t1", "speaker": "A", "text": " ".join(["w"] * (constants.CODED_MAX_WORDS - 1)), "role": "clinician"},
-                      {"id": "t2", "speaker": "B", "text": "w", "role": "client"}]}
+    edge = {
+        "turns": [
+            {"id": "t1", "speaker": "A", "text": " ".join(["w"] * (MITI_MAX_CODED_WORDS - 1)), "role": "clinician"},
+            {"id": "t2", "speaker": "B", "text": "w", "role": "client"},
+        ],
+    }
     assert (await upload(client, await create(client), json.dumps(edge))).status_code == 202
     edge["turns"][1]["text"] = "w w"
     r = await upload(client, await create(client), json.dumps(edge))

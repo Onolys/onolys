@@ -11,6 +11,8 @@ from .constants import (
     LITELLM_LOGGERS,
     LOG_FIELDS,
     MAX_CHANGE_GOAL_CHARS,
+    MITI_MAX_CODED_MINUTES,
+    MITI_MAX_CODED_WORDS,
     MODEL_ENV,
     PROVIDER_ENV,
 )
@@ -114,6 +116,8 @@ __all__ = [
     "LITELLM_LOGGERS",
     "LOG_FIELDS",
     "MAX_CHANGE_GOAL_CHARS",
+    "MITI_MAX_CODED_MINUTES",
+    "MITI_MAX_CODED_WORDS",
     "MetricsCollector",
     "Model",
     "OutputInvalid",

@@ -4,14 +4,13 @@ from datetime import datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request
+from onolys_engine import MITI_MAX_CODED_MINUTES, MITI_MAX_CODED_WORDS
 from pydantic import BaseModel, ConfigDict, Field
 
 from onolys_api.audio import uploads
 from onolys_api.audio.rules import upload_limits
 from onolys_api.auth.deps import AuthUser, current_user
 from onolys_api.constants import (
-    CODED_MAX_DURATION_S,
-    CODED_MAX_WORDS,
     MAX_TRANSCRIPT_BYTES,
     SESSION_TITLE_MAX_CHARS,
     SESSION_VALIDATING,
@@ -127,6 +126,6 @@ def get_upload_limits(request: Request, user: User) -> UploadLimits:
         transcript_max_bytes=MAX_TRANSCRIPT_BYTES,
         transcript_min_words=TRANSCRIPT_MIN_WORDS,
         session_title_max_chars=SESSION_TITLE_MAX_CHARS,
-        coded_max_duration_s=CODED_MAX_DURATION_S,
-        coded_max_words=CODED_MAX_WORDS,
+        coded_max_duration_s=MITI_MAX_CODED_MINUTES * 60,
+        coded_max_words=MITI_MAX_CODED_WORDS,
     )
