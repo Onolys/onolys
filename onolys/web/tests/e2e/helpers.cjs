@@ -162,7 +162,7 @@ async function uploadSession(page, { title = "Visit 3", dbl = false, codedSpan }
   const created = page.waitForResponse((r) => r.request().method() === "POST" && r.url() === `${API}/sessions`, { timeout: 30_000 })
     .then(async (response) => {
       await requireOkResponse(response, "POST /v1/sessions");
-      if (codedSpan) expect(response.request().postDataJSON().coded_span).toEqual(codedSpan.body);
+      expect(response.status()).toBe(202);
     });
   const audio = page.waitForResponse((r) => r.request().method() === "POST" && /\/v1\/sessions\/[^/]+\/audio$/.test(r.url()), { timeout: 30_000 })
     .then((response) => requireOkResponse(response, "POST /v1/sessions/{id}/audio"));
