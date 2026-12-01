@@ -122,7 +122,7 @@ def test_compare_exposes_repeat_shortfall_even_when_all_interviews_pair(native_s
     if status == "cancelled":
         scenario["cancelled_at"] = "2026-11-25T01:00:00Z"
     for cell in scenario["cells"]:
-        if cell["repeat"] == 1:
+        if cell["repeat"] >= 1:
             cell.update(status="failed" if status == "partial" else "cancelled",
                         error="invalid_parameters" if status == "partial" else None)
     incomplete = seed(native_services, scenario, eval_run_id="compare-incomplete")

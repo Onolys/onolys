@@ -76,7 +76,8 @@ def test_all_text_is_plainly_synthetic(scenario):
     for session in scenario["sessions"]:
         *coded, closing = session["transcript"]["turns"]
         for turn in coded:
-            assert re.fullmatch(r"Synthetic (clinician|client) turn \d+\.", turn["text"])
+            assert re.fullmatch(r"Synthetic ((clinician|client) turn \d+|clinician padding \d+|client padding turn)\."
+                                r"( Synthetic statement [\w-]+\.)*", turn["text"])
         assert closing["text"].startswith("Synthetic client turn ")
     for cell in scenario["cells"]:
         report = cell["report"] or {}

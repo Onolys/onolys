@@ -82,7 +82,7 @@ def test_pending_cancellation_has_fixture_timestamp(isolated_world):
     scenario["cancelled_at"] = "2026-11-25T01:00:00Z"
     sid = scenario["sessions"][0]["dataset_session_id"]
     for delivery in scenario["cells"]:
-        if delivery["repeat"] == 1 and delivery["session"] == sid:
+        if delivery["repeat"] >= 1 and delivery["session"] == sid:
             delivery["status"] = "cancelled"
     seeded = isolated_world.seed(scenario)
     repository = seeded.services.repository

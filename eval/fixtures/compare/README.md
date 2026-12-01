@@ -11,6 +11,8 @@ Each `<scenario>.json` describes the engine x combo grid of one eval run: group 
 `name`, `dataset_id`, `status`, `cancelled_at`, `repeats`, `change_goal`, `language`), `engines`,
 `combos` (model, tier, effort, litellm_id), `sessions` (title, coded span, transcript, gold),
 `cells` (one recorded outcome each, with the `engines` that recorded it, report inline) and `prices`.
+Scenarios are engine-ready: `builder.engine_ready` pads speaker turns, spreads counts over distinct
+volleys and gives each proposed utterance a distinct quote, so the pinned engine scores them as written.
 MITI reports are the minimal subset the compare code reads (behaviours, globals, instances), not
 the full `report.schema.json`.
 
