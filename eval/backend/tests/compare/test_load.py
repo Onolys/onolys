@@ -15,6 +15,7 @@ from helpers.compare_edits import (
 )
 from helpers.compare_seed import when
 from jsonschema.validators import validator_for
+from onolys_api.data.blobs import BlobPointer
 from onolys_engine import Engine, PriceBook
 from onolys_eval.metrics.operations import final_attempts
 from onolys_eval.summary.source import SourceNotFound
@@ -205,13 +206,28 @@ def test_lines_reverify_transcript_even_after_terminal_cache_hit(mutable):
         loader.session_turns(loaded, sid)
 
 
-def test_missing_report_is_reported_as_missing_not_schema_mismatch(mutable):
+@pytest.mark.parametrize("pointer", [False, True])
+def test_missing_report_is_reported_as_missing_not_schema_mismatch(mutable, pointer):
     seeded, _, loader = mutable
     cell_id = seeded.cell_id(0, "miti", "A")
-    edit_cell(seeded, cell_id, {"report": DELETE_FIELD, "report_pointer": DELETE_FIELD})
-    reasons = {r.cell["cell_id"] if "cell_id" in r.cell else r.parsed.reason: r.parsed.reason
+    path = f"eval-reports/{cell_id}/missing.json"
+    ref = BlobPointer(key=path, uri=seeded.services.blobs.uri(path), size_bytes=100)
+    edit_cell(seeded, cell_id, {"report": DELETE_FIELD,
+                               "report_pointer": ref.model_dump() if pointer else DELETE_FIELD})
+    reasons = {r.cell["run_id"]: r.parsed.reason
                for r in loader.load(seeded.keys).runs if r.parsed.status == "unparseable"}
-    assert set(reasons.values()) == {"report_missing"}
+    assert reasons == {cell_id: "report_missing"}
+
+
+def test_report_read_propagates_unexpected_storage_errors(mutable, monkeypatch):
+    seeded, _, loader = mutable
+
+    def fail(_run_id):
+        raise RuntimeError("Storage unavailable")
+
+    monkeypatch.setattr(seeded.services.repository, "get_report", fail)
+    with pytest.raises(RuntimeError, match="Storage unavailable"):
+        loader.load(seeded.keys)
 
 
 def test_service_source_rejects_oversized_plan_before_reading_run_docs(mutable):

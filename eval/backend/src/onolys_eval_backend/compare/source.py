@@ -111,7 +111,10 @@ class ServiceEvalRunSource:
 
     def report(self, sid: str, run_id: str) -> dict[str, Any]:
         self.run_doc(sid, run_id)
-        report = self.services.repository.get_report(run_id)
+        try:
+            report = self.services.repository.get_report(run_id)
+        except BlobNotFoundError as exc:
+            raise SourceNotFound(run_id) from exc
         if report is None:
             raise SourceNotFound(run_id)
         return {"report": report}
