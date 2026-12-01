@@ -1,5 +1,5 @@
-import type { AuthService } from '@onolys/common/auth';
-import { createTestAuthService, signOutTestServices, signUpTestUser } from '@onolys/common/auth/testing';
+import type { AuthService } from '@ds/auth';
+import { createTestAuthService, signOutTestServices, signUpTestUser } from '@ds/auth/testing';
 import { afterEach } from 'vitest';
 
 afterEach(signOutTestServices);

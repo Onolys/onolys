@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Button, StatusChip } from '@onolys/common';
+import { Button, StatusChip } from '@ds';
 import { Disclosure } from '../ui/Disclosure';
 import type { EvalApi, RunDetail } from '../api';
 import { engineVersionLabel } from '../run/engineVersion';

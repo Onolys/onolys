@@ -2,7 +2,7 @@ import { Ban, Clock, Loader2 } from 'lucide-react';
 import type { RunSummary } from '../api';
 import { isActiveRun } from '../CancelRunDialog';
 import './run.css';
-import { StatusChip, type ChipTone } from '@onolys/common';
+import { StatusChip, type ChipTone } from '@ds';
 
 const OVERALL: Record<string, { label: string; tone: ChipTone }> = {
   queued: { label: 'Queued', tone: 'neutral' }, running: { label: 'Running', tone: 'progress' }, done: { label: 'Done', tone: 'done' },

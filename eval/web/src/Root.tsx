@@ -3,7 +3,7 @@ import './app.css';
 import { useEffect, useMemo, useState } from 'react';
 import { BrowserRouter, Route, Routes } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { AuthProvider, Login, PublicOnly, RequireUnverified, RequireVerified, useAuth, type AuthService } from '@onolys/common/auth';
+import { AuthProvider, Login, PublicOnly, RequireUnverified, RequireVerified, useAuth, type AuthService } from '@ds/auth';
 import { createEvalApi } from './api';
 import { parseCompareUrl } from './compare/compareUrl';
 import { navigateEval } from './evalNavigation';
@@ -15,7 +15,7 @@ import { ErrorBoundary } from './ErrorBoundary';
 import { NoAccess } from './NoAccess';
 import { Shell } from './Shell';
 import { createAuthFetch } from './transport/authFetch';
-import { Button, ErrorRecovery, SlowStartNotice } from '@onolys/common';
+import { Button, ErrorRecovery, SlowStartNotice } from '@ds';
 
 export { navigateEval } from './evalNavigation';
 const browserFetch: typeof fetch = (input, init) => fetch(input, init);

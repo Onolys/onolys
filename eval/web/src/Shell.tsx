@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Outlet, useLocation } from 'react-router';
-import { AccountMenu, AppHeader, Footer, NAV_LINK, SkipLink, ThemeToggle } from '@onolys/common';
-import { useAuth, useSignOut } from '@onolys/common/auth';
+import { AccountMenu, AppHeader, Footer, NAV_LINK, SkipLink, ThemeToggle } from '@ds';
+import { useAuth, useSignOut } from '@ds/auth';
 import { ErrorBoundary } from './ErrorBoundary';
 
 /** Eval page chrome: header, nav and account menu around the routed content. */

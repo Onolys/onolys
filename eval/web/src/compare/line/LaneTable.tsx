@@ -2,7 +2,7 @@ import { LINE_NONE, MAX_COMPARE_COMBOS } from '../../constants';
 import { ComboTag } from '../../ui/ComboTag';
 import type { ModelLane } from '../compareApi';
 import '../lineView.css';
-import { StatusChip, NOTE } from '@onolys/common';
+import { StatusChip, NOTE } from '@ds';
 
 export interface LaneTurn { id: string; speaker: string; is_clinician: boolean; text: string }
 export const MAX_LANES = MAX_COMPARE_COMBOS;

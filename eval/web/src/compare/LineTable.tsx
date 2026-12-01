@@ -1,5 +1,5 @@
 import type { MouseEvent } from 'react';
-import { NOTE } from '@onolys/common';
+import { NOTE } from '@ds';
 import { DataTable, type Column } from '../ui/DataTable';
 import { Disclosure } from '../ui/Disclosure';
 import { NO_LINE_OUTPUT } from '../constants';

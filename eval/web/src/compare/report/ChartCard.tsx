@@ -4,7 +4,7 @@ import { comboLabelOf, comboTag, naText } from './helpers';
 import { ComboValueTable } from './ComboValueTable';
 import type { ChartProps, PivotSpec } from './types';
 import './charts.css';
-import { NOTE } from '@onolys/common';
+import { NOTE } from '@ds';
 
 /** The one card every chart sits in: title, caption, combo legend, n/a reasons, cohort line, notes, and the table twin built from the chart's pivot spec. */
 export function ChartCard({ title, caption, props, pivot, legend, children }: { title: string; caption: string; props: ChartProps; pivot: PivotSpec; legend?: ReactNode; children: ReactNode }) {

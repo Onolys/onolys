@@ -1,7 +1,7 @@
 @layer theme, base, components, utilities;
 @import "tailwindcss";
-@import "@onolys/common/theme.css";
-@source "../node_modules/@onolys/common/dist";
+@import "@ds/styles/theme.css";
+@source "../../../onolys/web/src/design-system";
 @layer components {
 .eval-main h1 { font-size: 1.5rem; font-weight: 600; line-height: var(--leading-heading); margin: 0 0 1rem; }
 .eval-main h2 { font-size: 1.25rem; font-weight: 600; margin: 1.5rem 0 .75rem; }

@@ -1,5 +1,5 @@
 import { useRef, useState, type RefObject } from 'react';
-import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@onolys/common';
+import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@ds';
 import { isActiveStatus } from './constants';
 import { ApiError, type EvalApi, type RunDetail, type RunSummary } from './api';
 

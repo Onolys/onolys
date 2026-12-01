@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { NOTE, Select } from '@onolys/common';
+import { NOTE, Select } from '@ds';
 import { DataTable, type Column } from '../ui/DataTable';
 import { Disclosure } from '../ui/Disclosure';
 import { ToggleChipGroup } from '../ui/ToggleChipGroup';

@@ -1,5 +1,5 @@
 import { Component, type ReactNode } from 'react';
-import { ErrorRecovery } from '@onolys/common';
+import { ErrorRecovery } from '@ds';
 
 
 /** Catches render failures below it. `standalone` adds its own main landmark (used when the shell itself may be gone). */

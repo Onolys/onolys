@@ -3,7 +3,7 @@ import type { RunSummary } from '../api';
 import { isActiveStatus } from '../constants';
 import { StatTile } from '../ui/StatTile';
 import './run.css';
-import { NOTE } from '@onolys/common';
+import { NOTE } from '@ds';
 import { Disclosure } from '../ui/Disclosure';
 
 export const formatEstimatedCost = (cost: number | null) => cost == null ? '—' : `~$${cost.toFixed(4)}`;

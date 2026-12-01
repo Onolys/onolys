@@ -6,7 +6,7 @@ import { comboIndex, comboLetterOf, metricLabel, naText, num, pivotRows, usd } f
 import { layoutLabels } from '../labelLayout';
 import { registerChart } from '../registry';
 import type { ChartProps, ReportRow } from '../types';
-import { StatusChip } from '@onolys/common';
+import { StatusChip } from '@ds';
 
 type Options = { x?: 'turns' | 'words' };
 const W = 640, H = 340;

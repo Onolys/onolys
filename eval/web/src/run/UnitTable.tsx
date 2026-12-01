@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Button, NOTE, StatusChip, type ChipTone } from '@onolys/common';
+import { Button, NOTE, StatusChip, type ChipTone } from '@ds';
 import { DataTable, type Column } from '../ui/DataTable';
 import { Loader2 } from 'lucide-react';
 import type { EvalApi, RunDetail, RunUnit } from '../api';

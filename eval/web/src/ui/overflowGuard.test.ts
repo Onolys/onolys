@@ -47,6 +47,6 @@ it("no css or inline style under the eval UI sources scrolls horizontally", () =
 });
 
 it("the shared table styles used by the Global and Line score tables have no horizontal scroll", () => {
-  const base = resolve(src, "../node_modules/@onolys/common/dist/base.css");
+  const base = resolve(src, "../../../onolys/web/src/design-system/styles/base.css");
   expect(findHorizontalScroll(readFileSync(base, "utf8"))).toEqual([]);
 });

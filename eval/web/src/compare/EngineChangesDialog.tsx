@@ -1,5 +1,5 @@
 import { useEffect, useState, type RefObject } from 'react';
-import { NOTE, Select, StatusChip } from '@onolys/common';
+import { NOTE, Select, StatusChip } from '@ds';
 import type { EngineChangelog, EvalApi } from '../api';
 import { engineVersionLabel } from '../run/engineVersion';
 import { AppDialog } from '../ui/AppDialog';

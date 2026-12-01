@@ -1,6 +1,6 @@
 import { ALL_SESSIONS, type CompareUrlState } from '../compareUrl';
 import { sessionLabel, type SessionLabels } from '../sessionLabel';
-import { StatusChip } from '@onolys/common';
+import { StatusChip } from '@ds';
 import type { LineMatch, ReportCode } from '../compareApi';
 import { codeText } from '../CodeLegend';
 

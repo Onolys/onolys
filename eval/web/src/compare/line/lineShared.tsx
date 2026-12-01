@@ -1,4 +1,4 @@
-import { Button } from '@onolys/common';
+import { Button } from '@ds';
 import { ApiError } from '../../api';
 import type { Snippet } from '../compareApi';
 

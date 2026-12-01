@@ -5,7 +5,7 @@ import type { CompareTurn } from '../compareApi';
 import { ErrorNotice, Snippets } from './lineShared';
 import { laneLabel } from './LaneTable';
 import '../lineView.css';
-import { StatusChip } from '@onolys/common';
+import { StatusChip } from '@ds';
 
 const codeSet = (codes: string[]) => [...new Set(codes)].sort().join('\u0000');
 

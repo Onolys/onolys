@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Button } from '@onolys/common';
+import { Button } from '@ds';
 import { ApiError, type EvalApi, type RunDetail } from '../api';
 import type { CompareAllLines, CompareGlobals, CompareLines, CompareLineTable, Reports } from './compareApi';
 import { LINE_TABLE_EVALUATION } from '../constants';

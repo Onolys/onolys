@@ -104,7 +104,7 @@ it('ComboValueTable: 4 combos keep item + first combo, mark the other combos low
  const cells = [...view.container.querySelectorAll('tbody tr:first-child td')];
  expect(cells.map(c => c.classList.contains('ui-col-low'))).toEqual([false, false, true, true, true]);
  expect(cells.every(c => c.getAttribute('data-label'))).toBe(true);
- const base = readFileSync(resolve(process.cwd(), 'node_modules/@onolys/common/dist/base.css'), 'utf8');
+ const base = readFileSync(resolve(process.cwd(), '../../onolys/web/src/design-system/styles/base.css'), 'utf8');
  expect(base).toMatch(/@media \(max-width: 1000px\)\s*\{\s*\.ui-table \.ui-col-low\s*\{\s*display:\s*none/);
  expect(base).toMatch(/@media \(max-width: 760px\)\s*\{[^]*\.ui-table tr[^{]*\{[^}]*\}[^]*td::before\s*\{\s*content:\s*attr\(data-label\)/);
  expect(base).toMatch(/\.ui-table td\.ui-col-low\s*\{\s*display:\s*grid/);
@@ -129,7 +129,7 @@ it('Run history keeps its core columns visible and uses the shared 1000px and 76
  expect(cells.every(cell => cell.getAttribute('data-label'))).toBe(true);
  expect(heads.reduce((sum, head) => sum + Number.parseFloat(head.style.width), 0)).toBe(100);
  expect(view.queryByRole('region')).toBeNull();
- const base = readFileSync(resolve(process.cwd(), 'node_modules/@onolys/common/dist/base.css'), 'utf8');
+ const base = readFileSync(resolve(process.cwd(), '../../onolys/web/src/design-system/styles/base.css'), 'utf8');
  expect(base).toMatch(/@media \(max-width: 1000px\)\s*\{\s*\.ui-table \.ui-col-low\s*\{\s*display:\s*none/);
  expect(base).toMatch(/@media \(max-width: 760px\)\s*\{[^]*\.ui-table tr[^{]*\{[^}]*\}[^]*td::before\s*\{\s*content:\s*attr\(data-label\)/);
  const historyStyles = css('../runs.css');

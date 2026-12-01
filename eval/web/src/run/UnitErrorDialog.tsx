@@ -6,7 +6,7 @@ import { CopyField } from '../ui/CopyField';
 import { describeError } from './errorCatalog';
 import { unitLogsUrl } from './logsUrl';
 import './run.css';
-import { StatusChip, NOTE } from '@onolys/common';
+import { StatusChip, NOTE } from '@ds';
 
 /** Danger-chip badge for a failed unit; opens the error popup (catalog explanation, fix hint, copyable ids, per-unit Logs link). */
 export function UnitErrorBadge({ unit, code }: { unit: RunUnit; code?: string }) {

@@ -2,7 +2,7 @@ import { useReportContext } from '../context';
 import { comboLetterOf, pivotRows } from '../helpers';
 import { registerChart } from '../registry';
 import type { ChartProps } from '../types';
-import { StatusChip, NOTE } from '@onolys/common';
+import { StatusChip, NOTE } from '@ds';
 
 type Claim = { metric: string; combo: string; n: number };
 const claims = (v: unknown) => (Array.isArray(v) ? (v as Claim[]) : []);

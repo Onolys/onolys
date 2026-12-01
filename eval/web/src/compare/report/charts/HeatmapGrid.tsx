@@ -6,7 +6,7 @@ import { useReportContext } from '../context';
 import { comboIndex, comboLetterOf, itemLabel, metricLabel, num, pivotRows, round2, signed, uniq } from '../helpers';
 import { registerChart } from '../registry';
 import type { ChartProps, ReportRow } from '../types';
-import { StatusChip } from '@onolys/common';
+import { StatusChip } from '@ds';
 import { LINE_MULTI } from '../../../constants';
 
 interface Options { rows?: 'item' | 'session'; cols?: 'combo'; cell?: 'confusion' }

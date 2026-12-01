@@ -11,7 +11,7 @@
     "isolatedModules": true,
     "skipLibCheck": true,
     "types": ["vite/client", "node"],
-    "paths": { "@ds": ["../../onolys/web/src/design-system/index.ts"], "@ds/*": ["../../onolys/web/src/design-system/*"], "*": ["./node_modules/@types/*", "./node_modules/*"] }
+    "paths": { "@ds": ["../../onolys/web/src/design-system/index.ts"], "@ds/*": ["../../onolys/web/src/design-system/*"], "react-router": ["./node_modules/react-router/dist/production/index.d.ts"], "*": ["./node_modules/@types/*", "./node_modules/*"] }
   },
   "include": ["src", "vite.config.ts"]
 }

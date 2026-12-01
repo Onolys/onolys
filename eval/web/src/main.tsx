@@ -1,5 +1,5 @@
 import { createRoot } from 'react-dom/client';
-import { createFirebaseAuthService } from '@onolys/common/auth/firebase';
+import { createFirebaseAuthService } from '@ds/auth/firebase';
 import { redirectToCanonicalHost } from './canonicalHost';
 import { getConfig } from './config';
 import { Root } from './Root';

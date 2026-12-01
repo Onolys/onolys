@@ -5,7 +5,7 @@ import { useReportContext } from '../context';
 import { comboIndex, comboLabelOf, comboLetterOf, fmtRow, itemLabel, metricLabel, num, pivotRows, round2, uniq } from '../helpers';
 import { registerChart } from '../registry';
 import type { ChartProps, PivotSpec, ReportRow } from '../types';
-import { StatusChip } from '@onolys/common';
+import { StatusChip } from '@ds';
 import { DataTable, type Column } from '../../../ui/DataTable';
 import { ComboValueTable } from '../ComboValueTable';
 import { HUMAN } from '../../../constants';
