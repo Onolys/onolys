@@ -14,6 +14,7 @@ export function SetupFallback({ sessionId }: { sessionId: string }) {
   const client = useApiClient();
   const [goal, setGoal] = useState("");
   const [issue, setIssue] = useState<string | undefined>();
+  const [prefillFailed, setPrefillFailed] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -23,10 +24,12 @@ export function SetupFallback({ sessionId }: { sessionId: string }) {
     void (async () => {
       try {
         const data = unwrap(await client.GET("/sessions/{id}/rating", { params: { path: { id: sessionId } } }));
+        if (!live) return;
+        setPrefillFailed(false);
         const g = goalFromCard(data.draft?.card ?? data.final?.card);
-        if (live && g) setGoal((cur) => (cur === "" ? g : cur));
+        if (g) setGoal((cur) => (cur === "" ? g : cur));
       } catch {
-        /* no draft: the field stays empty */
+        if (live) setPrefillFailed(true);
       }
     })();
     return () => {
@@ -57,6 +60,7 @@ export function SetupFallback({ sessionId }: { sessionId: string }) {
 
   return (
     <form className="grid gap-3" onSubmit={(e) => void onContinue(e)} noValidate>
+      {prefillFailed ? <ErrorNote role="alert">We couldn't load the saved change goal. Enter it below to continue.</ErrorNote> : null}
       <SetupFields goal={goal} onGoal={(v) => setGoal(v)} issue={issue} />
       {error ? <ErrorNote role="alert">{error}</ErrorNote> : null}
       <div>

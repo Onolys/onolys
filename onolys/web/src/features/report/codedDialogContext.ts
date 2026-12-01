@@ -5,7 +5,10 @@ export interface CodedDialogApi {
   open: (n?: number) => void;
 }
 
-/** Default is a no-op: the dialog itself is provided by an ancestor. */
-export const CodedDialogContext = createContext<CodedDialogApi>({ open: () => {} });
+export const CodedDialogContext = createContext<CodedDialogApi | null>(null);
 
-export const useCodedDialog = (): CodedDialogApi => useContext(CodedDialogContext);
+export function useCodedDialog(): CodedDialogApi {
+  const dialog = useContext(CodedDialogContext);
+  if (!dialog) throw new Error("Coded transcript dialog is unavailable.");
+  return dialog;
+}

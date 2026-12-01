@@ -5,6 +5,20 @@ import type { SessionStatusDoc } from "./api/statusListener";
 
 /** Firestore collection holding the PHI-free live status doc of each session. */
 export const SESSION_STATUS_COLLECTION = "session_status";
+export const SESSION_STATUS_STATES = {
+  created: true,
+  uploading: true,
+  validating: true,
+  transcribing: true,
+  awaiting_input: true,
+  running: true,
+  report_ready: true,
+  failed: true,
+  deleting: true,
+  upload_incomplete: true,
+  cancelled: true,
+  upload_failed: true,
+} satisfies Record<SessionStatusDoc["state"], true>;
 
 /** Longest change goal the API accepts (`rating_invalid` past it). */
 export const CHANGE_GOAL_MAX = 1000;

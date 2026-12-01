@@ -5,7 +5,7 @@
  * `VITE_FIRESTORE_EMULATOR` (`host:port`). `firebase/firestore` loads lazily.
  */
 import { SESSION_STATUS_COLLECTION } from "../constants";
-import { normalizeStatusDoc, type StatusListener } from "./statusListener";
+import { normalizeStatusDoc, type SessionStatusDoc, type StatusListener } from "./statusListener";
 
 export interface FirestoreListenerConfig {
   /** `host:port` of the Firestore emulator; omit in deployed builds. */
@@ -44,7 +44,16 @@ export function createFirestoreStatusListener(config: FirestoreListenerConfig = 
           if (cancelled) return;
           off = onSnapshot(
             doc(db, SESSION_STATUS_COLLECTION, sessionId),
-            (snap) => onStatus(snap.exists() ? normalizeStatusDoc(snap.data() as Record<string, unknown>) : null),
+            (snap) => {
+              let status: SessionStatusDoc | null;
+              try {
+                status = snap.exists() ? normalizeStatusDoc(snap.data()) : null;
+              } catch (err) {
+                onError(err instanceof Error ? err : new Error("Could not read live session status."));
+                return;
+              }
+              onStatus(status);
+            },
             (err) => onError(err),
           );
         } catch (e) {

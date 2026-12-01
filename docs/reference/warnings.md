@@ -29,3 +29,5 @@ Warning codes on a MITI result and report. A warning never blocks the report; th
 | `reason_withheld_tone` | A model-written reason for an item failed the tone check and was withheld; the evidence lines are kept (`item_id` set). |
 
 Packs (the MITI definition) may add codes of the form `[a-z][a-z0-9_]*`. A missing change goal or too few clinician or client turns stops a production run with `invalid_parameters`. Exceeding the coded portion limits stops it with `session_too_long`. See the [API error table](public-api.md#engine-errors).
+
+The web report's Notes also state how many coded instances could not be placed in the loaded transcript because their turn or span was invalid. The behaviour table still shows the counts from the report.

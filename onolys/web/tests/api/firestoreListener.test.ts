@@ -272,6 +272,15 @@ describe("firestore status listener (emulator)", () => {
     expect(got.error).toMatchObject({ code: "permission-denied" });
   });
 
+  it.each([{ state: "unknown" }, { progress: "40" }, { updated_at: "unknown" }])("forwards malformed status documents (%j) to the error callback", async (malformed) => {
+    const sid = nextId();
+    await put(sid, withUid({ ...base, state: "created", ...malformed }));
+    const got = await first(sid);
+    got.off();
+    expect(got.doc).toBeUndefined();
+    expect(got.error?.message).toBe("Invalid session status document.");
+  });
+
   it("stops delivering after unsubscribe", async () => {
     const sid = nextId();
     await put(sid, withUid({ ...base, state: "created" }));

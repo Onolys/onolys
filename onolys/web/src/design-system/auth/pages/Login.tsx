@@ -19,13 +19,14 @@ export function Login({ showSignup = true, showForgot = true, showGoogle = true,
   const { search, state } = useLocation();
   const from = (state ?? {}) as LoginState;
   const { busy, form, submit, google } = useAuthSubmit();
+  const { fail } = form;
 
   // A failed redirect sign-in (mobile Google) lands back here with no other trace.
   useEffect(() => {
     void service.consumeRedirectError().then((code) => {
-      if (code) form.fail({ code });
-    });
-  }, [service]);
+      if (code) fail({ code });
+    }).catch(fail);
+  }, [service, fail]);
 
   function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();

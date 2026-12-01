@@ -58,6 +58,25 @@ afterEach(async () => {
 });
 
 describe("live controller reconnect", () => {
+  it("reports malformed relay data without exposing it or blocking a valid message", async () => {
+    const { c, connections } = await setup();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      const { client } = connections[0];
+      client.send("{invalid data");
+      client.send("null");
+      client.send(JSON.stringify({ type: "ready", elapsed_s: "bad number" }));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(warn.mock.calls).toEqual(Array.from({ length: 3 }, () => ["Ignored an invalid interview relay message."]));
+      expect(c.getState().phase).toBe("connecting");
+      client.send(JSON.stringify(ready(false)));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(c.getState().phase).toBe("live");
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
   it("resumes the recorder on a non-resumed ready after a first-connect drop", async () => {
     const getToken = vi.fn(async () => "second-token").mockResolvedValueOnce("first-token");
     const { c, connections, engine, changed } = await setup(getToken);

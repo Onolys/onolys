@@ -1,10 +1,10 @@
 /**
  * App-level uploader. One PUT of the whole object with XMLHttpRequest, sending exactly
- * the API's `required_headers`; auto-retry with a fresh URL up to 2 times, then the user retries
- * by hand. Jobs live in a module-level registry so they survive navigation to the session page.
+ * the API's `required_headers`. Temporary failures and expired targets retry with a fresh URL.
+ * Jobs live in a module-level registry so they survive navigation to the session page.
  */
 import { UPLOAD_MAX_AUTO_RETRIES, UPLOAD_MIN_BYTES_PER_S, UPLOAD_MIN_TRANSFER_MS, UPLOAD_RETRY_BACKOFF_MS } from "../../constants";
-import { describeError, type ErrorDescription } from "../../api/errors";
+import { ApiError, describeError, messageForCode, type ErrorDescription } from "../../api/errors";
 
 export interface UploadTarget {
   upload_url: string;
@@ -19,7 +19,7 @@ export interface UploadState {
   total: number;
   /** 0 for the first PUT, 1 and 2 for the automatic retries. */
   attempt: number;
-  /** Why the last `complete()` failed (the mapped API error), when it did. */
+  /** Safe description of the last target, transfer, or completion failure. */
   error?: ErrorDescription;
 }
 
@@ -41,6 +41,37 @@ export function transferTimeoutMs(bytes: number): number {
 }
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+type TransferCode = "upload_network" | "upload_timeout" | "upload_target_expired" | "upload_unavailable" | "upload_rejected";
+
+class TransferError extends Error {
+  constructor(readonly code: TransferCode) {
+    super(messageForCode(code));
+  }
+}
+
+const transientStatus = (status: number) => status === 408 || status === 429 || (status >= 500 && status < 600);
+const isAbort = (error: unknown) =>
+  typeof error === "object" && error !== null && "name" in error && error.name === "AbortError";
+
+/** The local blob server and Cloud Storage both encode expiry in the signed URL. */
+function targetExpired(query: URLSearchParams): boolean {
+  const local = query.get("exp");
+  if (query.get("m") === "PUT" && local && /^\d+$/.test(local)) return Date.now() > Number(local) * 1000;
+
+  const signedAt = query.get("X-Goog-Date")?.match(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/);
+  const seconds = query.get("X-Goog-Expires");
+  if (!signedAt || !seconds || !/^\d+$/.test(seconds)) return false;
+  const [, year, month, day, hour, minute, second] = signedAt;
+  const expires = Date.parse(`${year}-${month}-${day}T${hour}:${minute}:${second}Z`) + Number(seconds) * 1000;
+  return Date.now() > expires;
+}
+
+function transferRejection(status: number, query: URLSearchParams): TransferError {
+  if (status === 403 && targetExpired(query)) return new TransferError("upload_target_expired");
+  if (status === 408) return new TransferError("upload_timeout");
+  return new TransferError(transientStatus(status) ? "upload_unavailable" : "upload_rejected");
+}
 
 export class UploadJob {
   private state: UploadState;
@@ -107,9 +138,10 @@ export class UploadJob {
   cancel(): void {
     if (!this.active) return;
     this.run++;
-    this.set({ phase: "cancelled" });
-    this.xhr?.abort();
+    const xhr = this.xhr;
     this.xhr = null;
+    xhr?.abort();
+    this.set({ phase: "cancelled" });
   }
 
   private async upload(id: number): Promise<void> {
@@ -117,18 +149,28 @@ export class UploadJob {
     for (let attempt = 0; attempt <= UPLOAD_MAX_AUTO_RETRIES; attempt++) {
       try {
         const target = this.first ?? (await this.opts.requestTarget());
-        this.first = undefined;
         if (id !== this.run) return;
+        this.first = undefined; // once a target is used, a retry reserves a fresh one
         this.set({ attempt, loaded: 0 });
+        if (id !== this.run) return;
         await this.put(target, id);
+        if (id !== this.run) return;
         this.uploaded = true;
         this.file = null; // the bytes are stored: release the File (a retry only calls complete())
         break;
-      } catch {
-        this.first = undefined; // a used or expired URL is never reused
+      } catch (e) {
         if (id !== this.run) return;
-        if (attempt === UPLOAD_MAX_AUTO_RETRIES) {
-          this.set({ phase: "failed" });
+        if (isAbort(e)) {
+          this.set({ phase: "cancelled" });
+          return;
+        }
+        // Fetch rejects a target request with TypeError on transport failures.
+        const err = e instanceof TypeError ? new TransferError("upload_network") : e;
+        const retry = err instanceof TransferError ? err.code !== "upload_rejected"
+          : err instanceof ApiError && transientStatus(err.status);
+        if (!retry || attempt === UPLOAD_MAX_AUTO_RETRIES) {
+          const error = err instanceof TransferError ? { code: err.code, message: err.message } : describeError(err);
+          this.set({ phase: "failed", error });
           return;
         }
         await (this.opts.delay ?? sleep)(UPLOAD_RETRY_BACKOFF_MS * 2 ** attempt);
@@ -145,7 +187,9 @@ export class UploadJob {
       await this.opts.complete();
       if (id === this.run) this.set({ phase: "done" });
     } catch (e) {
-      if (id === this.run) this.set({ phase: "failed", error: describeError(e) });
+      if (id !== this.run) return;
+      if (isAbort(e)) this.set({ phase: "cancelled" });
+      else this.set({ phase: "failed", error: describeError(e) });
     }
   }
 
@@ -154,18 +198,28 @@ export class UploadJob {
       const xhr = this.opts.createXhr ? this.opts.createXhr() : new XMLHttpRequest();
       this.xhr = xhr;
       const file = this.file;
-      if (!file) return reject(new Error("file released"));
-      xhr.open("PUT", target.upload_url);
-      xhr.timeout = transferTimeoutMs(file.size); // a stall reaches ontimeout and the retry path
-      for (const [k, v] of Object.entries(target.required_headers)) xhr.setRequestHeader(k, v);
+      if (!file) return reject(new TransferError("upload_rejected"));
+      let query: URLSearchParams;
+      try {
+        query = new URL(target.upload_url, window.location.href).searchParams;
+        xhr.open("PUT", target.upload_url);
+        xhr.timeout = transferTimeoutMs(file.size);
+        for (const [k, v] of Object.entries(target.required_headers)) xhr.setRequestHeader(k, v);
+      } catch {
+        return reject(new TransferError("upload_rejected"));
+      }
       xhr.upload.onprogress = (e) => {
         if (id === this.run && e.lengthComputable) this.set({ loaded: e.loaded, total: e.total });
       };
-      xhr.onload = () => (xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new Error(`PUT ${xhr.status}`)));
-      xhr.onerror = () => reject(new Error("network"));
-      xhr.ontimeout = () => reject(new Error("timeout"));
-      xhr.onabort = () => reject(new Error("aborted"));
-      xhr.send(file);
+      xhr.onload = () => (xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(transferRejection(xhr.status, query)));
+      xhr.onerror = () => reject(new TransferError("upload_network"));
+      xhr.ontimeout = () => reject(new TransferError("upload_timeout"));
+      xhr.onabort = () => reject(new DOMException("Upload aborted.", "AbortError"));
+      try {
+        xhr.send(file);
+      } catch {
+        reject(new TransferError("upload_rejected"));
+      }
     });
   }
 }

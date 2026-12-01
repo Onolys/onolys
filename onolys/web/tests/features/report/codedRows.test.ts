@@ -21,7 +21,7 @@ const tr = turns as never;
 describe("buildCodedRows", () => {
   it("joins several codes on one turn in instance (text) order, not behaviour order, with rationales", () => {
     // Behaviours listed in pack order (cr before emphasize_autonomy) but the text order is reversed.
-    const rows = buildCodedRows(
+    const { rows } = buildCodedRows(
       tr,
       report([
         beh("cr", [inst("t4", 24, 47, "a", "reflects")]),
@@ -40,44 +40,46 @@ describe("buildCodedRows", () => {
     const r = buildCodedRows(
       tr,
       report([beh("sr", [inst("t4", 0, 5, "a", "one")]), beh("cr", [inst("t4", 0, 9, "b", "two")])]),
-    )[3];
+    ).rows[3];
     expect(r.codes.map((c) => c.item_id)).toEqual(["sr", "cr"]);
     expect(r.why).toEqual(["one", "two"]);
   });
 
   it("client turn with no codes is not flagged uncoded", () => {
-    const r = buildCodedRows(tr, report([]))[1];
+    const r = buildCodedRows(tr, report([])).rows[1];
     expect(r).toMatchObject({ speaker: "C", codes: [], why: [], uncoded: false, notCoded: false });
   });
 
   it("flags an uncoded practitioner turn, and 'Not coded' only when in opts.notCoded", () => {
-    const plain = buildCodedRows(tr, report([]));
+    const { rows: plain } = buildCodedRows(tr, report([]));
     expect(plain[2]).toMatchObject({ uncoded: true, notCoded: false });
-    const nc = buildCodedRows(tr, report([]), { notCoded: new Set(["t3"]) });
+    const { rows: nc } = buildCodedRows(tr, report([]), { notCoded: new Set(["t3"]) });
     expect(nc[2]).toMatchObject({ uncoded: true, notCoded: true });
     expect(nc[0]).toMatchObject({ uncoded: true, notCoded: false });
   });
 
-  it("drops an instance whose turn is missing, without breaking other rows", () => {
-    const rows = buildCodedRows(tr, report([beh("sr", [inst("gone", 0, 3, "x"), inst("t1", 0, 5, "y")])]));
+  it("counts a missing turn without breaking other rows", () => {
+    const { rows, unplaced } = buildCodedRows(tr, report([beh("sr", [inst("gone", 0, 3, "x"), inst("t1", 0, 5, "y")])]));
+    expect(unplaced).toBe(1);
     expect(rows).toHaveLength(5);
     expect(rows[0].codes.map((c) => c.item_id)).toEqual(["sr"]);
   });
 
-  it("skips an instance with a bad span", () => {
-    const rows = buildCodedRows(
+  it("counts each instance with a bad span", () => {
+    const { rows, unplaced } = buildCodedRows(
       tr,
       report([beh("sr", [inst("t1", 5, 2, "a"), inst("t1", -1, 3, "b"), inst("t1", 0, 999, "c"), inst("t1", 0, 4, "d")])]),
     );
+    expect(unplaced).toBe(3);
     expect(rows[0].codes).toHaveLength(1);
     expect(rows[0].why).toEqual(["r"]);
   });
 
   it("falls back to the raw speaker id when role is null; subject speaker counts as practitioner", () => {
-    const rows = buildCodedRows(tr, report([]));
+    const { rows } = buildCodedRows(tr, report([]));
     expect(rows[4].speaker).toBe("spk_9");
     expect(rows[4].uncoded).toBe(false);
-    const rows2 = buildCodedRows(
+    const { rows: rows2 } = buildCodedRows(
       [{ id: "a", speaker: "spk_0", role: null, text: "hi there" }] as never,
       report([], "spk_0"),
     );
@@ -85,12 +87,12 @@ describe("buildCodedRows", () => {
   });
 
   it("falls back to the item id for unknown codes", () => {
-    const r = buildCodedRows(tr, report([beh("zzz", [inst("t1", 0, 3, "a")])]))[0];
+    const r = buildCodedRows(tr, report([beh("zzz", [inst("t1", 0, 3, "a")])])).rows[0];
     expect(r.codes[0]).toEqual({ item_id: "zzz" });
   });
 
   it("recomputes counts from rows (dropped and bad-span instances do not count)", () => {
-    const rows = buildCodedRows(
+    const { rows } = buildCodedRows(
       tr,
       report([
         beh("sr", [inst("t1", 0, 4, "a"), inst("t4", 0, 4, "b"), inst("gone", 0, 1, "c"), inst("t4", 9, 1, "d")]),

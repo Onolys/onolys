@@ -296,12 +296,13 @@ export function TranscriptSection({
   );
 }
 
-export function Notes({ r }: { r: Report }) {
+export function Notes({ r, unplaced }: { r: Report; unplaced: number }) {
   const m = r.method;
   const items = [
     ...(m ? [m.statement, ...m.limits] : []),
     ...(r.header.coded_span ? [`Coded span: ${spanText(r, null)}.`] : []),
     ...warningNotes(r.warnings),
+    ...(unplaced > 0 ? [`${unplaced} coded ${unplaced === 1 ? "instance" : "instances"} could not be placed in the transcript.`] : []),
   ];
   if (items.length === 0) return null;
   return (

@@ -6,6 +6,7 @@ import {
   drinkingSampleTurns,
 } from "@/features/report/sample";
 import { ReportView } from "@/features/report/ReportView";
+import { UtteranceLink } from "@/features/report/UtteranceLink";
 
 function view() {
   return render(
@@ -43,6 +44,10 @@ const reduced = (on: boolean) =>
   }));
 
 describe("UtteranceLink", () => {
+  it("surfaces a missing coded transcript provider", () => {
+    expect(() => render(<UtteranceLink n={25} />)).toThrow("Coded transcript dialog is unavailable.");
+  });
+
   it("is a citation link labelled with the number and an accessible name", () => {
     view();
     const b = link(25);
