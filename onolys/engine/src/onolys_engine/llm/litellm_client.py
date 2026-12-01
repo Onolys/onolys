@@ -224,6 +224,8 @@ class LiteLLMClient:
             if _get(answer, "type", None) == "choice"
         }
         tokens = _get(resp, "usage", None)
+        if tokens is None:
+            return answers, Usage()
         usage = Usage(
             input_tokens=_get(tokens, "input_tokens"),
             output_tokens=_get(tokens, "output_tokens"),

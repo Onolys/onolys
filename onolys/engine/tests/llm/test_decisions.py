@@ -252,6 +252,15 @@ async def test_decision_honors_retry_after_outside_semaphore_and_cancels(monkeyp
     assert metrics.records[0]["error_kind"] == "cancelled"
 
 
+async def test_decision_without_provider_usage_stays_unpriced(monkeypatch):
+    response = provider_reply()
+    del response["usage"]
+    stub_transport(monkeypatch, lambda _: response)
+    result = await client().decide(request())
+    assert result.answers["code"].choice == "Q"
+    assert result.usage.cost_usd is None
+
+
 async def test_bad_output_retry_recovers_and_unknown_cost_stays_unknown(monkeypatch):
     stub_transport(
         monkeypatch, lambda count: provider_reply(choice="foreign" if count == 1 else "Q")
