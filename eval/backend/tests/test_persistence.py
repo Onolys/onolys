@@ -214,6 +214,8 @@ def test_openai_fallback_rates_have_official_source_and_snapshot(model, input_ra
 def test_engine_scheduler_and_report_price_the_same_usage_alike(monkeypatch):
     from types import SimpleNamespace
 
+    from litellm import ModelResponse
+
     from onolys_engine.llm import prices as price_source
     from onolys_engine.llm.litellm_client import _usage
 
@@ -224,7 +226,11 @@ def test_engine_scheduler_and_report_price_the_same_usage_alike(monkeypatch):
     price_source.price_book.cache_clear()
     book = PriceBook.from_yaml()
     for model, expected in (("typesafe/jev-1.14.0", 0.00105), ("unpriced/never-listed", None)):
-        resp = SimpleNamespace(usage=SimpleNamespace(prompt_tokens=25_000, completion_tokens=500))
+        # A response with no published price exercises the route's shared fallback rate.
+        resp = ModelResponse(
+            model="openai/unpriced-test-model",
+            usage={"prompt_tokens": 25_000, "completion_tokens": 500},
+        )
         engine = _usage(resp, model)
         run = SimpleNamespace(usage={"input_tokens": 25_000, "output_tokens": 500, "calls": 1,
                                      "cost_usd": None})

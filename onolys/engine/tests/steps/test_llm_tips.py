@@ -235,7 +235,7 @@ async def test_tips_propagates_permanent_llm_errors_with_safe_context(
         await run([failure], transcript, result)
     assert caught.value is failure
     [note] = failure.__notes__
-    assert "tips" in note and "mid" in note and diagnostic in note
+    assert note.startswith("Tips step failed on route 'mid'") and diagnostic in note
     assert "private provider diagnostic" not in note
 
 
@@ -350,7 +350,8 @@ async def test_title_at_the_limit_is_kept(transcript, result):
 
 
 async def test_more_than_seven_proposals_are_capped_in_the_artifact(transcript, result):
-    many = [tip("cct", "t4", alt=f"Option {k} in plain words.") for k in range(30)]
+    extras = [tip("cct", "t4", alt=f"Option {k} in plain words.") for k in range(27)]
+    many = [*good(3), *extras]
     state, _ = await run([many], transcript, result)
     assert len(state.tips.proposals) == 7
 

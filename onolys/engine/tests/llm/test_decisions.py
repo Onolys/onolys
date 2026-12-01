@@ -8,6 +8,7 @@ import httpx
 import pytest
 from litellm.exceptions import ModelNotMappedError
 from litellm.llms.custom_httpx.http_handler import AsyncHTTPHandler
+from litellm.types.decisions import DecisionsResponse
 
 from onolys_engine.llm import (
     DecisionAnswer,
@@ -291,10 +292,8 @@ async def test_transport_retries_route_args_and_deadline_include_semaphore_wait(
         calls.append(kwargs)
         started.set()
         await release.wait()
-        return {
-            "answers": {"code": {"type": "choice", "choice": "Q", "probabilities": {"Q": 1.0}}},
-            "usage": {"input_tokens": 83, "output_tokens": 1},
-        }
+        reply = provider_reply(probabilities={"Q": 1.0})
+        return DecisionsResponse.model_validate({**reply, "model": kwargs["model"]})
 
     monkeypatch.setattr("litellm.adecisions", decide)
     monkeypatch.setenv("TEST_DECISION_KEY", "route-key-for-test")
