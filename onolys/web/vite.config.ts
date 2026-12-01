@@ -3,6 +3,7 @@ import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { loadEnv } from "vite";
 import { configDefaults, defineConfig } from "vitest/config";
+import { sharedWebBuild } from "./config/vite.base";
 import { cspOf, readHosting } from "./tests/helpers/csp";
 
 /** Preview the hosting CSP; local builds add only their loopback emulator/API connections. */
@@ -46,7 +47,9 @@ export default defineConfig(({ mode, isPreview }) => {
     },
     // `vite preview` only: the dev server has no CSP, so the e2e `csp` project builds and previews with the prod header.
     preview: { headers: { "Content-Security-Policy": prodCspHeader(mode) } },
-    resolve: { alias: { "@ds": resolve(import.meta.dirname, "src/design-system"), "@": resolve(import.meta.dirname, "src"), tests: resolve(import.meta.dirname, "tests") } },
+    ...sharedWebBuild(import.meta.dirname, {
+      alias: { "@": resolve(import.meta.dirname, "src"), tests: resolve(import.meta.dirname, "tests") },
+    }),
     test: {
       coverage: { enabled: process.env.WEB_TEST_COVERAGE === "1", reporter: ["text-summary"] },
       environment: "jsdom",

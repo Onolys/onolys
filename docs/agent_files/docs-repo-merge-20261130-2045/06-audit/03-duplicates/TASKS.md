@@ -20,7 +20,7 @@ Source recheck on main at `12af6764` (D01–D04, D07–D10 merged; D05, D06, D11
 | U07 | Terraform environment module and eval Firebase config | F-013, F-033 | U04, U05 | done · [#153](https://github.com/Onolys/onolys/pull/153) |
 | U08 | Infra scripts: test users, secret seeding, live tfvars | F-030, F-031, F-032 | 02 | done · [#150](https://github.com/Onolys/onolys/pull/150) |
 | U09 | Firebase CLI pin in workflows | F-034 | D13, U07 | todo |
-| U10 | Shared web build policy | F-020 | D12, U07 | todo |
+| U10 | Shared web build policy | F-020 | D12, U07 | done · [#156](https://github.com/Onolys/onolys/pull/156) |
 | U11 | Authenticated fetch replay and auth pages | F-019, F-050 | D06, U10 | todo |
 | U12 | Design-system tables and product report duplicates | F-038, F-154 | D06, D12, U11 | todo |
 | U13 | Product web MITI catalog and shared feature code | F-021, F-172 | D05, U12 | todo |
