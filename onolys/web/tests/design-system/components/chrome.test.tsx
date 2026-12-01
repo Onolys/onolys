@@ -5,7 +5,7 @@ import { AppHeader } from "@ds/components/app-header";
 import { Footer } from "@ds/components/footer";
 import { UsageMeter } from "@ds/components/usage-meter";
 import { SkipLink } from "@ds/components/skip-link";
-import { Page, Section } from "@ds/components/page";
+import { Section } from "@ds/components/page";
 
 function RouterLink({ to, children }: { to: string; children: ReactNode }) {
   return <a href={to} data-router-link="true">{children}</a>;
@@ -48,10 +48,8 @@ it("renders Footer content and caller-owned links in semantic landmarks", () => 
   expect(within(navigation).getByRole("link", { name: "Privacy" })).toHaveAttribute("href", "/privacy");
 });
 
-it("renders Page and a named Section as main and region landmarks", () => {
-  render(<Page><Section aria-labelledby="details"><h2 id="details">Details</h2></Section></Page>);
-  expect(screen.getByRole("main")).toHaveAttribute("id", "main");
-  expect(screen.getByRole("main")).toHaveAttribute("tabindex", "-1");
+it("renders a named Section as a region landmark", () => {
+  render(<Section aria-labelledby="details"><h2 id="details">Details</h2></Section>);
   expect(screen.getByRole("region", { name: "Details" })).toContainElement(screen.getByRole("heading", { name: "Details" }));
 });
 
@@ -98,7 +96,7 @@ describe("UsageMeter", () => {
 
 describe("SkipLink", () => {
   it("keeps a fragment href and focuses the main target when activated", () => {
-    render(<><SkipLink /><Page>Content</Page></>);
+    render(<><SkipLink /><main id="main" tabIndex={-1}>Content</main></>);
     const link = screen.getByRole("link", { name: "Skip to main content" });
     expect(link).toHaveAttribute("href", "#main");
     fireEvent.click(link);
@@ -124,7 +122,7 @@ describe("SkipLink", () => {
 
   it("honors a caller-prevented click", () => {
     const handler = vi.fn((event) => event.preventDefault());
-    render(<><SkipLink onClick={handler} /><Page>Content</Page></>);
+    render(<><SkipLink onClick={handler} /><main id="main" tabIndex={-1}>Content</main></>);
     const link = screen.getByRole("link", { name: "Skip to main content" });
     link.focus();
     fireEvent.click(link);

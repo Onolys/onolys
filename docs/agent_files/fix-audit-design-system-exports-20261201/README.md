@@ -1,0 +1,9 @@
+# D06 shared design-system exports
+
+| Finding | Change | Checks |
+| --- | --- | --- |
+| [F-082](../chore-audit-20261201-0350/report.md#finding-f-082) | Scanned both apps (`onolys/web`, `eval/web`) for every name imported from `@ds`. Deleted the components nothing consumes: `AlertDialogAction`, `AlertDialogMedia`, `AlertDialogTrigger`, `AlertTitle`, `CardAction`, `CardTitle`, `DialogClose`, `DialogTrigger`, the dropdown checkbox, radio, group, portal, shortcut and submenu parts, `TableCaption`, `TableFooter`, and `Page`, plus the class names that only styled them. Deleted `.ui-row-warning` and `.ui-row-success`; the eval `RowTone` type is now `"danger"`, the only tone any table sets. `index.ts` now exports only what the apps import. `cn`, `badgeVariants`, `buttonVariants`, the theme helpers, `useSlowPending`, the layout and timing constants, the `*Props` types and `ThemePreference` stay at their private source files for the retained components and their tests. | Product and eval typecheck and lint pass. Product build passes. Eval build passes. Product design-system unit tests (overlay, keyboard, table, 44px target and CSP browser tests) and the full eval vitest run pass except the files that need the Firebase emulator. GitHub CI covers those. |
+
+Tests that kept the deleted pieces alive were removed or rewritten: checked and radio menu items, `AlertTitle`, `CardTitle`, `TableCaption`, `AUTH_PATHS` from the root, and the `Page` landmark. Dialog and alert tests now open through controlled state with a plain `Button`, since the trigger parts are gone. Radix no longer returns focus to a removed trigger there, so those two assertions went. The dropdown trigger still returns focus and is still tested.
+
+`Checkbox` and the dropdown menu, trigger, content and item stay: `eval/web/src/Runs.tsx` uses them.

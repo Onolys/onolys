@@ -29,14 +29,15 @@ describe("built controls under style-src self", () => {
       import React from 'react';
       import { createRoot } from 'react-dom/client';
       import { Select as RawSelect } from 'radix-ui';
-      import { Button, Dialog, DialogTrigger, DialogContent, DialogTitle, DialogDescription,
-        AlertDialog, AlertDialogTrigger, AlertDialogContent, AlertDialogTitle, AlertDialogDescription,
-        AlertDialogCancel, DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem,
-        Select } from '${join(ds, "index.ts")}';
+      import { Button, Dialog, DialogContent, DialogTitle, DialogDescription,
+        AlertDialog, AlertDialogContent, AlertDialogTitle, AlertDialogDescription,
+        AlertDialogCancel, Select, DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from '${join(ds, "index.ts")}';
+      function OpenableDialog() { const [open, setOpen] = React.useState(false); return <Dialog open={open} onOpenChange={setOpen}><Button onClick={() => setOpen(true)}>Open dialog</Button><DialogContent><DialogTitle>Preferences</DialogTitle><DialogDescription>Update settings.</DialogDescription><Button>First</Button><Button>Last</Button></DialogContent></Dialog>; }
+      function OpenableAlert() { const [open, setOpen] = React.useState(false); return <AlertDialog open={open} onOpenChange={setOpen}><Button onClick={() => setOpen(true)}>Open alert</Button><AlertDialogContent><AlertDialogTitle>Confirm removal</AlertDialogTitle><AlertDialogDescription>Remove this item?</AlertDialogDescription><AlertDialogCancel>Cancel</AlertDialogCancel></AlertDialogContent></AlertDialog>; }
       import './style.css';
       createRoot(document.getElementById('root')).render(<>
-        <Dialog><DialogTrigger asChild><Button>Open dialog</Button></DialogTrigger><DialogContent><DialogTitle>Preferences</DialogTitle><DialogDescription>Update settings.</DialogDescription><Button>First</Button><Button>Last</Button></DialogContent></Dialog>
-        <AlertDialog><AlertDialogTrigger asChild><Button>Open alert</Button></AlertDialogTrigger><AlertDialogContent><AlertDialogTitle>Confirm removal</AlertDialogTitle><AlertDialogDescription>Remove this item?</AlertDialogDescription><AlertDialogCancel>Cancel</AlertDialogCancel></AlertDialogContent></AlertDialog>
+        <OpenableDialog />
+        <OpenableAlert />
         <DropdownMenu><DropdownMenuTrigger asChild><Button>Open menu</Button></DropdownMenuTrigger><DropdownMenuContent><DropdownMenuItem>Profile</DropdownMenuItem></DropdownMenuContent></DropdownMenu>
         <Select aria-label="Language" defaultValue="en"><option value="en">English</option><option value="fr">French</option></Select>
         <RawSelect.Root><RawSelect.Trigger aria-label="Raw Radix select"><RawSelect.Value placeholder="Choose raw" /></RawSelect.Trigger><RawSelect.Portal><RawSelect.Content><RawSelect.Viewport><RawSelect.Item value="one"><RawSelect.ItemText>One</RawSelect.ItemText></RawSelect.Item></RawSelect.Viewport></RawSelect.Content></RawSelect.Portal></RawSelect.Root>
