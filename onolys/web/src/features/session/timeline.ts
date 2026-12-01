@@ -1,12 +1,11 @@
 /**
  * Session timeline derived from `state` + flags. There is no per-gate
- * state: speaker and rating are flags, and `awaiting_input` is the one wait state.
+ * state: the speaker and the change goal are flags, and `awaiting_input` is the one wait state.
  */
 import { messageForCode } from "../../api/errors";
-import { ratingEnabled } from "../../config";
 import type { SessionStatusDoc } from "../../api/statusListener";
 
-export type StepKey = "upload" | "transcribe" | "speaker" | "rating" | "run" | "report";
+export type StepKey = "upload" | "transcribe" | "speaker" | "run" | "report";
 export type StepStatus = "done" | "current" | "pending" | "failed";
 
 export interface TimelineStep {
@@ -35,12 +34,10 @@ const LABELS: Record<StepKey, string> = {
   upload: "Upload",
   transcribe: "Transcribe",
   speaker: "Confirm speaker",
-  rating: "Your rating",
   run: "Onolys scoring",
   report: "Report",
 };
 const ORDER = Object.keys(LABELS) as StepKey[];
-export const STEP_LABELS = ORDER.map((k) => LABELS[k]);
 
 const RUN_SUBLABELS: Record<string, string> = {
   code: "Coding the session",
@@ -77,12 +74,9 @@ function hintFor(state: TimelineInput["state"]): string | null {
 export interface TimelineOptions {
   /** Reset time for the cap message, already formatted for display. */
   resetsAt?: string;
-  /** Show the "Your rating" step; off drops it. Defaults to the build flag. */
-  ratingEnabled?: boolean;
 }
 
 export function deriveTimeline(doc: TimelineInput, opts: TimelineOptions = {}): Timeline {
-  const rating = opts.ratingEnabled ?? ratingEnabled();
   const { state, transcript_ready: tr, speaker_confirmed: sp, rating_submitted: rt } = doc;
   const inputs = state === "awaiting_input";
   const afterTranscribe = inputs || state === "running" || state === "report_ready";
@@ -93,7 +87,6 @@ export function deriveTimeline(doc: TimelineInput, opts: TimelineOptions = {}): 
     upload: "pending",
     transcribe: "pending",
     speaker: "pending",
-    rating: "pending",
     run: "pending",
     report: "pending",
   };
@@ -119,7 +112,6 @@ export function deriveTimeline(doc: TimelineInput, opts: TimelineOptions = {}): 
 
     // Gates come from the flags alone.
     status.speaker = sp || state === "report_ready" ? "done" : inputs ? "current" : "pending";
-    status.rating = rt || state === "report_ready" ? "done" : inputs ? "current" : "pending";
     if (state === "running") status.run = "current";
     if (state === "report_ready") {
       status.run = "done";
@@ -127,7 +119,7 @@ export function deriveTimeline(doc: TimelineInput, opts: TimelineOptions = {}): 
     }
   }
 
-  const steps: TimelineStep[] = ORDER.filter((key) => key !== "rating" || rating).map((key) => ({
+  const steps: TimelineStep[] = ORDER.map((key) => ({
     key,
     label: LABELS[key],
     status: status[key],
@@ -169,7 +161,7 @@ export function deriveTimeline(doc: TimelineInput, opts: TimelineOptions = {}): 
       }
       lines = [];
       if (!sp) lines.push("Confirm who the clinician is");
-      if (!rt) lines.push(rating ? "Waiting for your rating" : "Waiting for your change goal");
+      if (!rt) lines.push("Waiting for your change goal");
       if (lines.length === 0) lines.push("Starting the rating.");
       break;
     }

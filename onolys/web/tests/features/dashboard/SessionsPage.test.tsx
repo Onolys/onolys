@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { apiBaseUrl } from "@/api/client";
 import type { components } from "@/api/schema";
 import { server } from "tests/helpers/server";
@@ -181,15 +181,6 @@ describe("sessions page: freshness", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Load more" }));
     expect(await screen.findByRole("alert")).toBeInTheDocument();
     expect(main().getByRole("link", { name: "Session a1" })).toBeInTheDocument();
-  });
-});
-
-describe("sessions page: empty state, rating flag on", () => {
-  afterEach(() => vi.unstubAllEnvs());
-  it("keeps the comparison sentence", async () => {
-    vi.stubEnv("VITE_RATING_ENABLED", "true");
-    await render({ user: USER });
-    expect(await main().findByText(/agrees with your own rating/i)).toBeInTheDocument();
   });
 });
 

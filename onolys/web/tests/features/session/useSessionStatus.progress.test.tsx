@@ -42,7 +42,6 @@ const docOf = (state: SessionStatusDoc["state"], over: Partial<SessionStatusDoc>
   transcript_ready: false,
   speaker_confirmed: false,
   rating_submitted: false,
-  has_rating: false,
   ...over,
 });
 const detailOf = (d: SessionStatusDoc) => ({
@@ -82,12 +81,6 @@ describe("useSessionStatus: progress", () => {
     const p = deriveProgress(docFrom(result.current), NOW);
     expect(p.elapsedMs).toBe(180_000);
     expect(p.pct).toBeGreaterThanOrEqual(20);
-  });
-
-  it("running: runStartedAt comes from started_at after a reload", () => {
-    const { result } = mount();
-    act(() => emitter.emit("s1", docOf("running", { progress: 45, progress_next: 85 })));
-    expect(result.current.phase === "live" && result.current.runStartedAt).toBe(NOW - 180_000);
   });
 
   it("a fallback-poll doc behaves the same (real updated_at, same Elapsed)", async () => {

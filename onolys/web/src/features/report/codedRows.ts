@@ -71,13 +71,6 @@ export function buildCodedRows(turns: readonly Turn[], report: Report, opts: Cod
   });
 }
 
-/** Per-code counts recomputed from the rows (what the table shows). */
-export function countsFromRows(rows: readonly CodedRow[]): Record<string, number> {
-  const out: Record<string, number> = {};
-  for (const r of rows) for (const c of r.codes) out[c.item_id] = (out[c.item_id] ?? 0) + 1;
-  return out;
-}
-
 /** Sorted unique 1-based utterance numbers for a global's evidence lines; unknown turn ids skipped. */
 export function evidenceUtterances(global: GlobalEntry, turns: readonly Turn[]): number[] {
   const index = new Map(turns.map((t, i) => [t.id, i + 1]));

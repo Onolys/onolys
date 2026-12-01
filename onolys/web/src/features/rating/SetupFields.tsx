@@ -1,23 +1,11 @@
-/**
- * Session setup on the upload screen: one required "Change goal" field, shown only
- * while the rating UI is off. Reuses the card helpers for validation and the PUT payload; the
- * rating card itself is untouched. The coded span is never sent (the engine picks it).
- */
+/** The required "Change goal" field, shared by the upload screen and the session-page recovery form. */
 import { Label, Textarea } from "@ds";
 import { useId } from "react";
 import { unwrap } from "../../api/client";
 import { ApiError } from "../../api/errors";
 import type { ApiClient } from "../../api/client";
-import { LIMITS } from "./miti-items";
-import { buildCard, emptyForm, localIssues, softCount, type Card } from "./card";
-
-const formFor = (goal: string) => ({ ...emptyForm(), changeGoal: goal });
-
-/** Local blockers for the goal (blank). Empty object when fine. */
-export const goalIssues = (goal: string) => localIssues(formFor(goal), { noRating: true });
-
-/** Final no-rating card carrying only the goal. */
-export const goalCard = (goal: string): Card => buildCard(formFor(goal), { noRating: true });
+import { CHANGE_GOAL_MAX } from "../../constants";
+import { goalCard, softCount } from "./goal";
 
 /**
  * Save the goal as the final no-rating card. 409 `rating_final` (already final) counts as done;
@@ -47,7 +35,7 @@ export interface SetupFieldsProps {
 
 export function SetupFields({ goal, onGoal, disabled, issue }: SetupFieldsProps) {
   const id = useId();
-  const c = softCount(goal, LIMITS.item);
+  const c = softCount(goal, CHANGE_GOAL_MAX);
   return (
     <div className="grid gap-1">
       <Label htmlFor={id} className="min-h-0 text-base font-semibold">

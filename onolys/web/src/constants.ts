@@ -6,6 +6,9 @@ import type { SessionStatusDoc } from "./api/statusListener";
 /** Firestore collection holding the PHI-free live status doc of each session. */
 export const SESSION_STATUS_COLLECTION = "session_status";
 
+/** Longest change goal the API accepts (`rating_invalid` past it). */
+export const CHANGE_GOAL_MAX = 1000;
+
 /** App hosts a sign-in email link may return to when it was sent from another environment. */
 export const DEFAULT_APP_HOSTS = ["app.onolys.com", "onolys-app.web.app", "onolys-staging-app.web.app"];
 
@@ -28,7 +31,6 @@ export const ROUTES = {
   privacy: "/privacy",
   terms: "/terms",
   sample: "/sample",
-  sampleReportAlias: "/sample-report",
   notFound: "*",
 } as const;
 

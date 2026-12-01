@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { deriveTimeline, STEP_LABELS, type TimelineInput } from "@/features/session/timeline";
+import { describe, expect, it } from "vitest";
+import { deriveTimeline, type TimelineInput } from "@/features/session/timeline";
 
 type SessionState = TimelineInput["state"];
 
@@ -28,7 +28,7 @@ const T = { transcript_ready: true };
 const S = { speaker_confirmed: true };
 const R = { rating_submitted: true };
 
-// Steps (rating on): upload, transcribe, speaker, rating, run, report.
+// Steps: upload, transcribe, speaker, run, report.
 // d = done, c = current, p = pending, f = failed.
 type Row = [
   name: string,
@@ -40,44 +40,44 @@ type Row = [
 ];
 
 const ROWS: Row[] = [
-  ["created", "created", {}, {}, "cppppp", ["Getting ready to upload your recording."]],
-  ["created, rating already filled", "created", R, {}, "cppdpp", ["Getting ready to upload your recording."]],
-  ["uploading", "uploading", {}, {}, "cppppp", ["Uploading your recording."]],
-  ["validating", "validating", {}, {}, "dcpppp", ["Checking your audio."]],
-  ["validating, rating filled early", "validating", R, {}, "dcpdpp", ["Checking your audio."]],
-  ["transcribing", "transcribing", {}, {}, "dcpppp", ["Transcribing the recording."]],
-  ["transcribing, rating filled early", "transcribing", R, {}, "dcpdpp", ["Transcribing the recording."]],
+  ["created", "created", {}, {}, "cpppp", ["Getting ready to upload your recording."]],
+  ["created, goal already filled", "created", R, {}, "cpppp", ["Getting ready to upload your recording."]],
+  ["uploading", "uploading", {}, {}, "cpppp", ["Uploading your recording."]],
+  ["validating", "validating", {}, {}, "dcppp", ["Checking your audio."]],
+  ["validating, goal filled early", "validating", R, {}, "dcppp", ["Checking your audio."]],
+  ["transcribing", "transcribing", {}, {}, "dcppp", ["Transcribing the recording."]],
+  ["transcribing, goal filled early", "transcribing", R, {}, "dcppp", ["Transcribing the recording."]],
   [
-    "awaiting_input: speaker and rating missing",
+    "awaiting_input: speaker and goal missing",
     "awaiting_input",
     T,
     {},
-    "ddccpp",
-    ["Confirm who the clinician is", "Waiting for your rating"],
+    "ddcpp",
+    ["Confirm who the clinician is", "Waiting for your change goal"],
   ],
-  ["awaiting_input: speaker missing", "awaiting_input", { ...T, ...R }, {}, "ddcdpp", ["Confirm who the clinician is"]],
-  ["awaiting_input: rating missing", "awaiting_input", { ...T, ...S }, {}, "dddcpp", ["Waiting for your rating"]],
-  ["awaiting_input: all in, starting", "awaiting_input", { ...T, ...S, ...R }, {}, "ddddpp", ["Starting the rating."]],
+  ["awaiting_input: speaker missing", "awaiting_input", { ...T, ...R }, {}, "ddcpp", ["Confirm who the clinician is"]],
+  ["awaiting_input: goal missing", "awaiting_input", { ...T, ...S }, {}, "dddpp", ["Waiting for your change goal"]],
+  ["awaiting_input: all in, starting", "awaiting_input", { ...T, ...S, ...R }, {}, "dddpp", ["Starting the rating."]],
   [
     "awaiting_input: cap reached",
     "awaiting_input",
     { ...T, ...S, ...R },
     { error_code: "daily_cap_reached" },
-    "ddddpp",
+    "dddpp",
     ["You've reached today's limit. You can start the rating after 9:00 AM."],
   ],
-  ["running, code", "running", { ...T, ...S, ...R }, { step: "code" }, "ddddcp", ["Coding the session"]],
-  ["running, tips", "running", { ...T, ...S, ...R }, { step: "tips" }, "ddddcp", ["Writing tips"]],
-  ["running, assemble", "running", { ...T, ...S, ...R }, { step: "assemble" }, "ddddcp", ["Building the report"]],
-  ["running, no step yet", "running", { ...T, ...S, ...R }, { step: null }, "ddddcp", ["Coding the session"]],
-  ["running, unknown step", "running", { ...T, ...S, ...R }, { step: "zzz" }, "ddddcp", ["Coding the session"]],
-  ["report_ready", "report_ready", { ...T, ...S, ...R }, {}, "dddddd", ["Your report is ready."]],
+  ["running, code", "running", { ...T, ...S, ...R }, { step: "code" }, "dddcp", ["Coding the session"]],
+  ["running, tips", "running", { ...T, ...S, ...R }, { step: "tips" }, "dddcp", ["Writing tips"]],
+  ["running, assemble", "running", { ...T, ...S, ...R }, { step: "assemble" }, "dddcp", ["Building the report"]],
+  ["running, no step yet", "running", { ...T, ...S, ...R }, { step: null }, "dddcp", ["Coding the session"]],
+  ["running, unknown step", "running", { ...T, ...S, ...R }, { step: "zzz" }, "dddcp", ["Coding the session"]],
+  ["report_ready", "report_ready", { ...T, ...S, ...R }, {}, "ddddd", ["Your report is ready."]],
   [
     "failed, file-check code, pre-transcript",
     "failed",
     {},
     { error_code: "audio_unreadable" },
-    "dfpppp",
+    "dfppp",
     ["This session couldn't be completed."],
   ],
   [
@@ -85,7 +85,7 @@ const ROWS: Row[] = [
     "failed",
     {},
     { error_code: "no_speech" },
-    "dfpppp",
+    "dfppp",
     ["This session couldn't be completed."],
   ],
   [
@@ -93,7 +93,7 @@ const ROWS: Row[] = [
     "failed",
     {},
     { error_code: "speakers_not_separated" },
-    "dfpppp",
+    "dfppp",
     ["This session couldn't be completed."],
   ],
   [
@@ -101,28 +101,25 @@ const ROWS: Row[] = [
     "failed",
     { ...T, ...S, ...R },
     { error_code: "internal_error", step: null },
-    "ddddfp",
+    "dddfp",
     ["This session couldn't be completed."],
   ],
   [
-    "failed during run, rating missing",
+    "failed during run, goal missing",
     "failed",
     { ...T, ...S },
     { error_code: "upstream_unavailable" },
-    "dddpfp",
+    "dddfp",
     ["This session couldn't be completed."],
   ],
-  ["deleting", "deleting", { ...T, ...S, ...R }, {}, "pppppp", ["Deleting this session."]],
-  ["upload_incomplete", "upload_incomplete", {}, {}, "cppppp", ["Your upload didn't finish. Pick the file again to resume, or delete this session."]],
-  ["cancelled", "cancelled", { ...T, ...S, ...R }, {}, "pppppp", ["This session was cancelled."]],
-  ["upload_failed", "upload_failed", {}, {}, "pppppp", ["This session couldn't be completed."]],
+  ["deleting", "deleting", { ...T, ...S, ...R }, {}, "ppppp", ["Deleting this session."]],
+  ["upload_incomplete", "upload_incomplete", {}, {}, "cpppp", ["Your upload didn't finish. Pick the file again to resume, or delete this session."]],
+  ["cancelled", "cancelled", { ...T, ...S, ...R }, {}, "ppppp", ["This session was cancelled."]],
+  ["upload_failed", "upload_failed", {}, {}, "ppppp", ["This session couldn't be completed."]],
 ];
 
-const ON_KEYS = ["upload", "transcribe", "speaker", "rating", "run", "report"];
-const ON_LABELS = ["Upload", "Transcribe", "Confirm speaker", "Your rating", "Onolys scoring", "Report"];
-const OFF_KEYS = ON_KEYS.filter((k) => k !== "rating");
-const OFF_LABELS = ON_LABELS.filter((l) => l !== "Your rating");
-const dropRating = (statuses: string) => statuses.slice(0, 3) + statuses.slice(4);
+const KEYS = ["upload", "transcribe", "speaker", "run", "report"];
+const LABELS = ["Upload", "Transcribe", "Confirm speaker", "Onolys scoring", "Report"];
 const doc = (state: SessionState, flags: Partial<Flags>, extra: { step?: string | null; error_code?: string | null }) => ({
   state,
   step: extra.step ?? null,
@@ -131,44 +128,18 @@ const doc = (state: SessionState, flags: Partial<Flags>, extra: { step?: string 
   ...flags,
 });
 
-describe("deriveTimeline: table (rating flag on)", () => {
+describe("deriveTimeline: table", () => {
   it.each(ROWS)("%s", (_name, state, flags, extra, statuses, lines) => {
-    const t = deriveTimeline(doc(state, flags, extra), { resetsAt: "9:00 AM", ratingEnabled: true });
-    expect(t.steps.map((s) => s.key)).toEqual(ON_KEYS);
-    expect(t.steps.map((s) => s.label)).toEqual(ON_LABELS);
+    const t = deriveTimeline(doc(state, flags, extra), { resetsAt: "9:00 AM" });
+    expect(t.steps.map((s) => s.key)).toEqual(KEYS);
+    expect(t.steps.map((s) => s.label)).toEqual(LABELS);
     expect(t.steps.map((s) => s.status[0]).join("")).toBe(statuses);
     expect(t.lines).toEqual(lines);
   });
 
-  it("keeps the label list in step order", () => {
-    expect(STEP_LABELS).toEqual(["Upload", "Transcribe", "Confirm speaker", "Your rating", "Onolys scoring", "Report"]);
-  });
-});
-
-describe("deriveTimeline: table (rating flag off)", () => {
-  afterEach(() => vi.unstubAllEnvs());
-
-  it.each(ROWS)("%s", (_name, state, flags, extra, statuses, lines) => {
-    const t = deriveTimeline(doc(state, flags, extra), { resetsAt: "9:00 AM", ratingEnabled: false });
-    expect(t.steps.map((s) => s.key)).toEqual(OFF_KEYS);
-    expect(t.steps.map((s) => s.label)).toEqual(OFF_LABELS);
-    expect(t.steps.map((s) => s.status[0]).join("")).toBe(dropRating(statuses));
-    expect(t.lines).toEqual(lines.map((l) => (l === "Waiting for your rating" ? "Waiting for your change goal" : l)));
-  });
-
   it("awaiting input with the goal missing reads 'Waiting for your change goal'", () => {
-    const t = deriveTimeline(doc("awaiting_input", { ...T, ...S }, {}), { ratingEnabled: false });
+    const t = deriveTimeline(doc("awaiting_input", { ...T, ...S }, {}));
     expect(t.lines).toEqual(["Waiting for your change goal"]);
-  });
-
-  it("defaults to the env flag: off when absent, on when VITE_RATING_ENABLED=true", () => {
-    const d = doc("awaiting_input", { ...T, ...S }, {});
-    vi.stubEnv("VITE_RATING_ENABLED", "");
-    expect(deriveTimeline(d).lines).toEqual(["Waiting for your change goal"]);
-    expect(deriveTimeline(d).steps.map((s) => s.key)).toEqual(OFF_KEYS);
-    vi.stubEnv("VITE_RATING_ENABLED", "true");
-    expect(deriveTimeline(d).lines).toEqual(["Waiting for your rating"]);
-    expect(deriveTimeline(d).steps.map((s) => s.key)).toEqual(ON_KEYS);
   });
 });
 
@@ -180,7 +151,7 @@ describe("deriveTimeline: sub-labels", () => {
     ["awaiting_input", "transcribe", undefined],
     ["failed", "transcribe", undefined],
   ] as const)("%s puts %j sub-label on %s only", (state, key, sub) => {
-    const t = deriveTimeline(doc(state, { ...T }, {}), { ratingEnabled: false });
+    const t = deriveTimeline(doc(state, { ...T }, {}), {});
     expect(t.steps.find((s) => s.key === key)?.subLabel).toBe(sub);
     expect(t.steps.filter((s) => s.subLabel)).toHaveLength(sub ? 1 : 0);
   });
@@ -222,16 +193,15 @@ describe("deriveTimeline: every state x flag combination", () => {
   );
 
   it.each(combos)("%o has coherent steps and copy", (c) => {
-    for (const ratingOn of bools) {
-      const t = deriveTimeline({ ...c, step: null, error_code: null }, { ratingEnabled: ratingOn });
-      expect(t.steps).toHaveLength(ratingOn ? 6 : 5);
+    {
+      const t = deriveTimeline({ ...c, step: null, error_code: null });
+      expect(t.steps).toHaveLength(5);
       expect(t.lines.length).toBeGreaterThan(0);
       expect(t.lines.every((l) => l.trim().length > 0)).toBe(true);
       const byKey = Object.fromEntries(t.steps.map((s) => [s.key, s.status]));
       const terminalPending = ["deleting", "cancelled", "upload_failed"].includes(c.state);
       if (!terminalPending) {
         if (c.speaker_confirmed) expect(byKey.speaker).toBe("done");
-        if (ratingOn && c.rating_submitted) expect(byKey.rating).toBe("done");
       } else {
         expect(t.steps.every((s) => s.status === "pending")).toBe(true);
       }
@@ -241,8 +211,7 @@ describe("deriveTimeline: every state x flag combination", () => {
       const copy = t.lines.join(" ");
       if (c.state === "awaiting_input") {
         expect(copy.includes("Confirm who the clinician is")).toBe(!c.speaker_confirmed);
-        const wait = ratingOn ? "Waiting for your rating" : "Waiting for your change goal";
-        expect(copy.includes(wait)).toBe(!c.rating_submitted);
+        expect(copy.includes("Waiting for your change goal")).toBe(!c.rating_submitted);
       }
       expect(copy).not.toMatch(/Check audio|Session setup|under 5 minutes/);
     }

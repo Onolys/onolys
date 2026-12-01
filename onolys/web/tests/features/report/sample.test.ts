@@ -4,7 +4,8 @@ import Ajv2020 from "ajv/dist/2020";
 import { describe, expect, it } from "vitest";
 import type { Line, Report } from "@/api/report";
 import { drinkingSampleNotCoded, drinkingSampleReport, drinkingSampleTurns } from "@/features/report/sample";
-import { buildCodedRows, countsFromRows, evidenceUtterances } from "@/features/report/codedRows";
+import { countsFromRows } from "tests/helpers/countsFromRows";
+import { buildCodedRows, evidenceUtterances } from "@/features/report/codedRows";
 
 const cpSlice = (text: string, start: number, end: number) =>
   Array.from(text).slice(start, end).join("");

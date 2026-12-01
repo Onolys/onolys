@@ -18,7 +18,7 @@ import { deriveProgress, isTimedState, isUploadState, type DerivedProgress } fro
 export type StatusView =
   | { phase: "loading" }
   /** Doc from the live listener. */
-  | { phase: "live"; doc: SessionStatusDoc; runStartedAt: number | null }
+  | { phase: "live"; doc: SessionStatusDoc }
   /**
    * The listener is down; `GET /sessions/{id}` is polled meanwhile. `exhausted`: the resubscribe
    * retries ran out (the poll goes on, but the page tells the user live updates stopped).
@@ -176,16 +176,7 @@ export function useSessionStatus(id: string, quiet: RefObject<boolean>): StatusV
       const [doc, nextFloor] = keepMax(floorRef.current, incoming);
       floorRef.current = nextFloor;
       setFloor(nextFloor);
-      setView((prev) => ({
-        phase: "live",
-        doc,
-        runStartedAt:
-          doc.state !== "running"
-            ? null
-            : prev.phase === "live" && prev.doc.state === "running" && prev.runStartedAt !== null
-              ? prev.runStartedAt
-              : Date.parse(doc.started_at ?? "") || Date.parse(doc.updated_at) || Date.now(),
-      }));
+      setView({ phase: "live", doc });
     };
 
     const connect = () => {

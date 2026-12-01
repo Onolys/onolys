@@ -72,7 +72,6 @@ describe("firestore status listener (emulator)", () => {
     transcript_ready: false,
     speaker_confirmed: false,
     rating_submitted: false,
-    has_rating: false,
     updated_at: "2026-01-02T03:04:05.000Z",
   };
   const cases: { name: string; raw: Record<string, unknown>; expected: Record<string, unknown> }[] = [
@@ -256,7 +255,6 @@ describe("firestore status listener (emulator)", () => {
         transcript_ready: raw.transcript_ready,
         speaker_confirmed: raw.speaker_confirmed,
         rating_submitted: raw.rating_submitted,
-        has_rating: raw.has_rating,
       },
     } as unknown as Parameters<typeof detailToDoc>[0]);
     expect({ ...live, uid: "" }).toEqual(rest); // REST detail carries no uid

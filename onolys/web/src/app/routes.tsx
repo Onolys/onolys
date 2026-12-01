@@ -15,7 +15,7 @@ import { Terms } from "../features/legal/Terms";
 import { Layout } from "./Layout";
 import { RouteError } from "./RouteError";
 import { Settings } from "../features/settings/Settings";
-import * as P from "./placeholders";
+import { NotFound } from "./NotFound";
 
 export const routes: RouteObject[] = [
   {
@@ -53,8 +53,7 @@ export const routes: RouteObject[] = [
         { path: ROUTES.privacy, element: <PrivacyPolicy /> },
         { path: ROUTES.terms, element: <Terms /> },
         { path: ROUTES.sample, element: <SampleReportPage /> },
-        { path: ROUTES.sampleReportAlias, element: <Navigate to={ROUTES.sample} replace /> },
-        { path: ROUTES.notFound, element: <P.NotFound /> },
+        { path: ROUTES.notFound, element: <NotFound /> },
         ],
       },
     ],

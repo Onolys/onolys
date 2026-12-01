@@ -61,6 +61,13 @@ test.describe("signed-out gating", () => {
     await shot(page, "so-404");
   });
 
+  test("the old /sample-report path is not found; /sample renders the report", async ({ page }) => {
+    await page.goto("/sample-report");
+    await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();
+    await page.goto("/sample");
+    await expect(page.getByRole("heading", { level: 1, name: "Sample report" })).toBeVisible();
+  });
+
   test("404 page for signed-out users does not offer 'Back to your sessions'", async ({ page }) => {
     await page.goto("/nope");
     await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();

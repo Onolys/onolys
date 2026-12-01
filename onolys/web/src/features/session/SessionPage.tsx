@@ -21,7 +21,7 @@ import { DeleteSession } from "./DeleteSession";
 import { ErrorCard } from "./ErrorCard";
 import { RetryButton } from "./RetryButton";
 import { UploadFailedView } from "./UploadFailedView";
-import { RatingCardSlot, SpeakerGateSlot, UploadSlot } from "./slots";
+import { GoalSlot, SpeakerGateSlot, UploadSlot } from "./slots";
 import { deriveTimeline } from "./timeline";
 import { useProgress, useSessionStatus } from "./useSessionStatus";
 import { ROUTES, reportPath } from "../../constants";
@@ -269,7 +269,7 @@ function SessionView({ id }: { id: string }) {
           {runError ? <ErrorCard code={runError.code} reference={runError.requestId} resetsAt={resetsAt} /> : null}
 
           {doc.state === "created" || doc.state === "uploading" || doc.state === "upload_incomplete" ? <UploadSlot sessionId={id} doc={doc} onFraction={setUploadFraction} /> : null}
-          {doc.state !== "deleting" ? <RatingCardSlot sessionId={id} doc={doc} readOnly={doc.rating_submitted || doc.state === "running" || doc.state === "failed" || doc.state === "report_ready"} /> : null}
+          <GoalSlot sessionId={id} doc={doc} />
           {doc.transcript_ready && !doc.speaker_confirmed && doc.state === "awaiting_input" ? (
             <SpeakerGateSlot sessionId={id} doc={doc} />
           ) : null}

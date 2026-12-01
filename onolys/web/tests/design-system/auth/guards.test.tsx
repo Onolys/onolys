@@ -24,12 +24,6 @@ describe("guards", () => {
     expect(here(router)).toBe("/sample");
   });
 
-  it("/sample-report redirects to /sample", async () => {
-    const { router } = await renderAuthApp("/sample-report");
-    await h1("Sample report");
-    expect(here(router)).toBe("/sample");
-  });
-
   it("an unverified user cannot reach / and is sent to /verify-email", async () => {
     const { router, email } = await renderAuthApp("/", { user: { verified: false } });
     await h1("Verify your email");

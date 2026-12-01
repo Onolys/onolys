@@ -30,8 +30,7 @@ import { ApiError, describeError, pageLoadError } from "../../api/errors";
 import type { Schemas } from "../../api/types";
 import { useAuth } from "@ds/auth";
 import { useApiClient } from "../../api/useApiClient";
-import { ratingEnabled } from "../../config";
-import { cardToForm } from "../rating/card";
+import { goalFromCard } from "../rating/goal";
 import { saveGoal } from "../rating/SetupFields";
 import { ErrorCard } from "../session/ErrorCard";
 import { prepareUpload } from "../upload/startUpload";
@@ -178,10 +177,10 @@ function InterviewView({ id }: { id: string }) {
       engineRef.current?.close();
       unwrap(await client.POST("/interviews/{id}/end", { params: { path: { id } }, body: { discard: false, client: info } }));
       sessionId.current ??= unwrap(await client.POST("/sessions", { body: { interview_id: id, client: info } })).session.id;
-      if (!ratingEnabled() && !goalSaved.current) {
+      if (!goalSaved.current) {
         // The goal is the scenario's seeded draft; set it so the first run can start.
         const data = unwrap(await client.GET("/sessions/{id}/rating", { params: { path: { id: sessionId.current } } }));
-        const goal = cardToForm(data.draft?.card ?? data.final?.card).changeGoal;
+        const goal = goalFromCard(data.draft?.card ?? data.final?.card);
         if (goal.trim()) {
           try {
             await saveGoal(client, sessionId.current, goal);

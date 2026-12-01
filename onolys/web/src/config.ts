@@ -4,12 +4,6 @@ import { DEFAULT_APP_HOSTS } from "./constants";
 export const CONTACT_EMAIL: string = import.meta.env.VITE_CONTACT_EMAIL;
 
 /**
- * Build-time switch for every clinician-rating UI (`VITE_RATING_ENABLED`, absent = off). A function, not a
- * constant, so tests can `vi.stubEnv` it.
- */
-export const ratingEnabled = (): boolean => import.meta.env.VITE_RATING_ENABLED === "true";
-
-/**
  * Hosts (besides this origin) an email-action continue link may send the user back to: the Firebase auth domain plus the
  * comma-separated hostnames in `VITE_APP_HOSTS` (the three Onolys app hosts when that is unset or empty), lowercase.
  */

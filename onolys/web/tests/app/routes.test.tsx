@@ -96,4 +96,12 @@ describe("route table", () => {
     await renderApp("/nope/nothing");
     expect(await screen.findByRole("heading", { level: 1, name: "Page not found" })).toBeInTheDocument();
   });
+
+  it("serves the sample at /sample only; the old /sample-report path is not found", async () => {
+    await renderApp("/sample");
+    expect(await screen.findByRole("heading", { level: 1, name: "Sample report" })).toBeInTheDocument();
+    cleanup();
+    await renderApp("/sample-report");
+    expect(await screen.findByRole("heading", { level: 1, name: "Page not found" })).toBeInTheDocument();
+  });
 });

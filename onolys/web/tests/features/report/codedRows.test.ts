@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { buildCodedRows, countsFromRows, evidenceUtterances } from "@/features/report/codedRows";
+import { countsFromRows } from "tests/helpers/countsFromRows";
+import { buildCodedRows, evidenceUtterances } from "@/features/report/codedRows";
 
 type T = { id: string; speaker: string; role?: "clinician" | "client" | null; text: string };
 const turns: T[] = [
