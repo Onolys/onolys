@@ -264,9 +264,9 @@ it.each([
   const launch = { launch_id: 'launch', runs: defaults.engines.map((engine, index) => ({
     run_id: `run-${index}`, status: 'queued', engine, combo_key: 'claude/sonnet/low',
   })) };
-  const baseFetch = vi.fn<typeof fetch>(async (input, init) => {
+  const baseFetch = vi.fn<typeof fetch>(async input => {
     const path = new URL(reqUrl(input), window.location.href).pathname;
-    if (path === '/v1/runs' && init?.method === 'POST') {
+    if (path === '/v1/runs' && input instanceof Request && input.method === 'POST') {
       receivedLaunch();
       return delayed;
     }
