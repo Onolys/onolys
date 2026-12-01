@@ -6,13 +6,14 @@ In the shipped walking-session fixture, speaker A is the clinician and the chang
 
 ## Product
 
-A session starts with a recording, a transcript, or an AI practice interview. A recording goes through upload checks and speech-to-text. A transcript can go directly to the speaker-confirmation step. The API starts the first run when the transcript, clinician selection and change goal are ready. The worker runs the engine and saves the report. The browser shows progress and opens the report when it is ready.
+A session starts with a recording, a transcript, or an AI practice interview. A recording goes through upload checks and speech-to-text. A transcript can go directly to the speaker-confirmation step. The API starts the first run when the transcript, clinician selection and change goal are ready. The worker runs the engine and saves the report. The browser shows progress and opens the report when it is ready. During a practice interview, the browser uses the product API to create and end the interview and upload the recording. It exchanges live audio with the voice relay, which uses Firestore directly for interview state.
 
 ```mermaid
 flowchart TD
     Web["Product web app"] --> Api["Product API"]
-    Web --> Voice["Practice interview relay"]
-    Voice --> Api
+    Web -->|Live audio| Voice["Practice interview relay"]
+    Voice --> State["Interview state in Firestore"]
+    Api --> State
     Api -->|Recording| Stt["Validate and transcribe"]
     Api -->|Transcript upload| Gate["Transcript, speaker and goal ready"]
     Stt --> Gate
@@ -31,7 +32,7 @@ flowchart TD
 
 ## Eval
 
-The evaluation site uses the same engine to compare model configurations on saved or uploaded sessions. A run records the selected input and combinations of engine and model settings. Each cell runs one session with one combination and repeat index. Compare reads saved outputs and, when available, human reference labels. The walking fixture illustrates what a coded output looks like. In an eval comparison, the presence of that type of output and the available human labels determine which metrics can be shown.
+The evaluation site uses the same engine to compare model configurations on saved or uploaded sessions. A launch creates one saved run per selected evaluation and compatible model combination. A run records the pinned inputs and repeat count. Each cell handles one session and one repeat for that run. Compare reads saved outputs and, when available, human reference labels. The walking fixture illustrates what a coded output looks like. In an eval comparison, the presence of that type of output and the available human labels determine which metrics can be shown.
 
 ```mermaid
 flowchart TD

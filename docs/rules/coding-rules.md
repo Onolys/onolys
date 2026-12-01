@@ -1,5 +1,7 @@
 # Coding rules
 
+**Audience:** contributors and coding agents.
+
 Apply to all code in this repo (`onolys/` and `eval/`; Python and TypeScript). Read before changing code. Numbers are stable; PRDs and reviews cite "rule N".
 
 Enforcement: the reviewer reads these rules against the diff. Detected duplicates under rule 18 also block CI. **Block** = structural, must be fixed; **Flag** = style or convention, raise it; **Defer** = stated, not applied yet. Task specs say "follow `docs/rules/coding-rules.md`".

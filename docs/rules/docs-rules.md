@@ -1,5 +1,7 @@
 # Docs rules
 
+**Audience:** contributors and coding agents.
+
 Apply to every page under `docs/` except `docs/agent_files/`. Read before writing or changing docs. Numbers are stable; PRDs and reviews cite "rule N".
 
 Enforcement: reviewer reads these rules against the diff. Rule 8 is also checked in CI. **Block** = must be fixed; **Flag** = raise it.

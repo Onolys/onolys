@@ -4,7 +4,7 @@ Run real-browser journeys against the local API, Firestore and Auth emulators. E
 
 ## Prerequisites and commands
 
-Install Node 22+, Java 21, firebase-tools 15.37.0, Python 3.12, uv and ffmpeg. From the repository root, install dependencies and the pinned Playwright browser.
+Install Node 22+, Java 21, Python 3.12, uv, ffmpeg, and the Firebase CLI at the [repository pin](../../../../.github/firebase-tools-version). The [local setup guide](../../../../docs/onolys/testing/local-setup.md#prerequisites) shows the install command. From the repository root, install dependencies and the pinned Playwright browser.
 
 ```sh
 npm --prefix web ci

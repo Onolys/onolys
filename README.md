@@ -4,7 +4,7 @@ Onolys codes a recorded counseling session against MITI 4.2.1 and gives the clin
 
 [Mission](docs/mission.md) · [Docs](docs/README.md) · [Engine](onolys/engine/README.md) · [Web app](onolys/web/) · [API](onolys/api/README.md) · [Architecture](docs/architecture.md)
 
-Getting started: [local setup](docs/testing/local-setup.md).
+Start with [local product setup](docs/onolys/testing/local-setup.md). For eval, see the [eval documentation](docs/eval/README.md).
 
 ## Claude Code skills (thepass)
 

@@ -1,5 +1,7 @@
 # Infra rules
 
+**Audience:** contributors and coding agents.
+
 Apply to CI, workflows, infra, and running tests. Read before changing `.github/workflows/`, `onolys/infra/`, `eval/infra/`, or running any test suite. Numbers are stable; PRDs and reviews cite "rule N".
 
 Enforcement: no CI check. The reviewer reads these rules against the diff. Task specs say "follow `docs/rules/infra-rules.md`".
