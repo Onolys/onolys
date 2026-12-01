@@ -5,6 +5,7 @@ from datetime import UTC, datetime
 
 import pytest
 from compare.data import load_scenario
+from google.cloud.firestore import DELETE_FIELD
 from helpers.compare_edits import (
     RecordingSource,
     change_gold,
@@ -14,6 +15,7 @@ from helpers.compare_edits import (
 )
 from helpers.compare_seed import when
 from jsonschema.validators import validator_for
+from onolys_api.data.blobs import BlobPointer
 from onolys_engine import Engine, PriceBook
 from onolys_eval.metrics.operations import final_attempts
 from onolys_eval.summary.source import SourceNotFound
@@ -22,9 +24,8 @@ from onolys_eval.summary.transcript_view import TranscriptChanged
 from onolys_eval_backend.compare.cache import CompareCache
 from onolys_eval_backend.compare.data import load_compare_data
 from onolys_eval_backend.compare.errors import CompareError, GoldHashMismatch, ReadLimitExceeded
-from onolys_eval_backend.compare.loader import CompareLoader
+from onolys_eval_backend.compare.loader import CompareLoader, estimate_route_cost
 from onolys_eval_backend.compare.source import ServiceEvalRunSource
-from onolys_eval_backend.costs import estimate_route_cost
 
 
 def loader_over(seeded, cache=None):
@@ -203,6 +204,30 @@ def test_lines_reverify_transcript_even_after_terminal_cache_hit(mutable):
     assert loader.load(list(reversed(ids))) is loaded
     with pytest.raises(TranscriptChanged):
         loader.session_turns(loaded, sid)
+
+
+@pytest.mark.parametrize("pointer", [False, True])
+def test_missing_report_is_reported_as_missing_not_schema_mismatch(mutable, pointer):
+    seeded, _, loader = mutable
+    cell_id = seeded.cell_id(0, "miti", "A")
+    path = f"eval-reports/{cell_id}/missing.json"
+    ref = BlobPointer(key=path, uri=seeded.services.blobs.uri(path), size_bytes=100)
+    edit_cell(seeded, cell_id, {"report": DELETE_FIELD,
+                               "report_pointer": ref.model_dump() if pointer else DELETE_FIELD})
+    reasons = {r.cell["run_id"]: r.parsed.reason
+               for r in loader.load(seeded.keys).runs if r.parsed.status == "unparseable"}
+    assert reasons == {cell_id: "report_missing"}
+
+
+def test_report_read_propagates_unexpected_storage_errors(mutable, monkeypatch):
+    seeded, _, loader = mutable
+
+    def fail(_run_id):
+        raise RuntimeError("Storage unavailable")
+
+    monkeypatch.setattr(seeded.services.repository, "get_report", fail)
+    with pytest.raises(RuntimeError, match="Storage unavailable"):
+        loader.load(seeded.keys)
 
 
 def test_service_source_rejects_oversized_plan_before_reading_run_docs(mutable):

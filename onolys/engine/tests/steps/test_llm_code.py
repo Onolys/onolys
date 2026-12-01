@@ -507,19 +507,20 @@ async def test_rationale_at_the_limit_is_untouched(tmp_path):
 
 
 def test_batch_edge_reads_the_expected_six_turns_before_the_second_batch():
+    from pathlib import Path
+
     import yaml
 
-    from onolys_engine.constants import EVALUATIONS_DIR
-    from onolys_engine.steps.llm_code import _render_batch
+    from onolys_engine.steps.llm_code import render_batch
     from onolys_engine.steps.prepare import mark_roles
     from onolys_engine.transcript_v1 import Transcript
 
-    folder = EVALUATIONS_DIR / "miti" / "fixtures"
+    folder = Path(__file__).resolve().parents[1] / "fixtures" / "miti"
     spec = yaml.safe_load((folder / "expected.yaml").read_text())["fixtures"]["batch_edge"]
     transcript = Transcript.model_validate(json.loads((folder / spec["transcript"]).read_text()))
     turns, _ = mark_roles(transcript, {"subject": "A", "other": "B"})
     vs = build_volleys(turns, SegmentParams(3, 6, ["question"]))
-    payload = _render_batch(turns, vs[25:], 6)
+    payload = render_batch(turns, vs[25:], 6)
     expected = [rt for rt in turns if rt.turn.id in spec["batch_context_turn_ids"]]
     assert [rt.turn.id for rt in expected] == spec["batch_context_turn_ids"]
     assert payload["context"] == [
@@ -671,7 +672,7 @@ def test_part_batch_renders_context_and_only_its_active_ids():
         Part("p6.1", "t5", "v2", 0, 22, "Interleaved clinician."),
         Part("p7.1", "t6", "v2", 0, 5, "Last."),
     ]
-    rendered = llm_code._render_batch(turns, [parts[2], parts[5]], 2, parts=parts)
+    rendered = llm_code.render_batch(turns, [parts[2], parts[5]], 2, parts=parts)
     assert rendered == {
         "context": [
             {"speaker": "clinician", "text": "Earlier clinician speech."},

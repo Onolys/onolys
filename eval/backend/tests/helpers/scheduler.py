@@ -11,7 +11,7 @@ from onolys_eval.constants import EVALUATION_IDS
 
 from onolys_eval_backend.cell_worker import CellWorker
 from onolys_eval_backend.runs.create import create_run
-from onolys_eval_backend.runs.models import RunRequest
+from onolys_eval_backend.runs.responses import RunRequest
 from onolys_eval_backend.scheduler.tick import run_tick
 
 

@@ -14,9 +14,10 @@ from helpers.scripted_reply import ScriptedFixture
 from onolys_engine import PriceBook
 
 from onolys_eval_backend.cell_worker import CellWorker
+from onolys_eval_backend.constants import HANDLER_ERROR_LIMIT
 from onolys_eval_backend.eval_cells import EvalCell, RouteSnapshot
 from onolys_eval_backend.runs import create
-from onolys_eval_backend.runs.models import RunRequest
+from onolys_eval_backend.runs.responses import RunRequest
 from onolys_eval_backend.scheduler import admission, recovery, state, tick
 from onolys_eval_backend.scheduler.plan import provider_of, run_id_for
 
@@ -132,7 +133,8 @@ async def _execute(services, cell, outcomes) -> datetime | None:
                                stopped=stopped)
 
     worker = CellWorker(services.repository,
-                        llm_factory=llm_factory, clock=lambda: next(stamps))
+                        llm_factory=llm_factory, clock=lambda: next(stamps),
+                        prices=services.prices)
     for _ in outcomes[:-1]:
         with pytest.raises(ServiceUnavailable):
             await worker.execute(cell.cell_id)
@@ -178,6 +180,7 @@ def _drive(services, scenario, rid, outcomes):
     capacity = len(holders) + (len(expected) if interrupted else len(saved["sessions"]))
     tasks = services.queue.transport.pending
     observed = set()
+    idle_ticks = 0
     sid_labels = {sid: entry["dataset_session_id"]
                   for sid, entry in saved["sessions"].items()}
     with pytest.MonkeyPatch.context() as patch:
@@ -193,6 +196,7 @@ def _drive(services, scenario, rid, outcomes):
                 rollup_at = max(rollup_at, when(cancel_at))
             doc = repository.get_run(rid)
             if doc["status"] not in {"queued", "running"}:
+                assert expected <= observed, f"Compare fixture missed cells in {rid}: {expected - observed}"
                 return
             delivery = next(task for task in tasks if task.kind == "tick"
                             and task.payload == {"eval_run_id": rid, "n": doc["tick_seq"]})
@@ -216,10 +220,16 @@ def _drive(services, scenario, rid, outcomes):
                 observed.add(key)
             if jobs:
                 rollup_at = asyncio.run(_consume(services, jobs, rollup_at))
+                idle_ticks = 0
             elif scenario["status"] == "running" and expected <= observed:
                 return
-            elif repository.get_run(rid)["status"] in {"queued", "running"}:
-                raise AssertionError(f"Compare fixture stalled in {rid}: {expected - observed}")
+            else:
+                # One tick can defer all admissions after an isolated repository error.
+                # Allow the scheduler's retry budget, then fail if no cell was delivered.
+                idle_ticks += 1
+                assert idle_ticks <= HANDLER_ERROR_LIMIT, (
+                    f"Compare fixture stalled in {rid}: {expected - observed}"
+                )
 
 
 def _launch(services, scenario, prefix, with_gold, engine_version):

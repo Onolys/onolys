@@ -9,7 +9,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from onolys_engine import Transcript, select_turns
+from onolys_engine import Transcript
+from onolys_engine.support import select_turns
 
 
 class TranscriptChanged(Exception):

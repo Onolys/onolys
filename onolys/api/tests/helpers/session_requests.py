@@ -7,10 +7,8 @@ import pytest
 
 from helpers.auth import emulator_token
 from onolys_api.app import create_app
-from onolys_api.data import docs as data_docs
-from onolys_api.data.models import (
-    InterviewDoc,
-)
+from onolys_api.voice import docs as interview_docs
+from onolys_api.voice.docs import InterviewDoc
 
 UID = "alice"
 
@@ -47,7 +45,7 @@ async def api(settings, repo, blobs):
 
 
 def interview(repo, iid="a1b2c3d4" + "0" * 24, state="ended", **kw):
-    data_docs.create_interview(repo,
+    interview_docs.create_interview(repo,
         UID, iid,
         InterviewDoc(uid=UID, scenario_id=SCENARIO, voice="Kore", state=state,
                      reservation_date="2026-11-21", **kw),

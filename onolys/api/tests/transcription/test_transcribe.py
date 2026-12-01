@@ -17,6 +17,7 @@ from onolys_api.data.models import (
 from onolys_api.data.paths import canonical_key
 from onolys_api.data.store import NotFoundError
 from onolys_api.errors import AdapterError
+from onolys_api.runs.docs import list_runs
 from onolys_api.tasks.queue import TaskPayload, task_name
 from onolys_api.transcription import Word
 from onolys_api.transcription import transcribe as tr
@@ -51,6 +52,7 @@ def test_start_passes_canonical_audio_and_session_params(blobs, *, db_factory):
 
 def test_polls_until_ready_then_awaiting_input(make_env, blobs, *, db_factory):
     env = Env(blobs, fixture_stt(blobs, {"A": 60, "B": 60}, polls_before_ready=2), db_factory=db_factory)
+    data_docs.update_session(env.db, UID, SID, {"coded_span": {"start_turn": 0, "end_turn": 2}})
     env.start()
     env.run_polls()
     # poll 3 queued poll 4 before it found the transcript; poll 4 then found the step done
@@ -72,6 +74,25 @@ def test_polls_until_ready_then_awaiting_input(make_env, blobs, *, db_factory):
     assert s.stt.run.adapter_version == "fixture-1"
 
 
+@pytest.mark.parametrize(("span", "counts", "code"), [
+    ({"start_ms": 500_000, "end_ms": 510_000}, {"A": 60, "B": 60}, "invalid_coded_span"),
+    (None, {"A": 3_100, "B": 3_100}, "session_too_long"),
+])
+def test_invalid_coded_audio_skips_the_first_run(make_env, span, counts, code):
+    env = make_env(counts)
+    data_docs.update_session(env.db, UID, SID, {"coded_span": span})
+    env.start()
+    env.run_polls()
+
+    session = env.session
+    assert session.state == "failed"
+    assert session.error.code == code
+    assert not session.transcript_ready
+    assert env.stt.submits == 1
+    assert env.hook_calls == []
+    assert list_runs(env.db, UID, SID) == []
+
+
 def test_three_speakers_reach_the_gate(make_env):
     env = make_env({"A": 100, "B": 60, "C": 20})  # smallest has 11%, second has 33%
     env.start()
@@ -84,7 +105,8 @@ def test_three_speakers_reach_the_gate(make_env):
 
 
 def test_large_transcript_is_stored_as_a_pointer(make_env):
-    env = make_env({"A": 60_000, "B": 60_000})
+    env = make_env({"S": 60, "A": 60_000, "B": 60_000})
+    data_docs.update_session(env.db, UID, SID, {"coded_span": {"start_turn": 0, "end_turn": 1}})
     env.start()
     env.run_polls()
     raw = data_docs.get_transcript(env.db, UID, SID, TRANSCRIPT_ID, resolve=False)
@@ -360,7 +382,7 @@ def test_every_poll_logs_number_elapsed_and_operation(blobs, caplog, *, db_facto
         env.start()
         env.run_polls()
     op = tr.operation_name(env.session.steps["transcribe"].stt_operation)
-    polls = _events(caplog, "stt_poll")
+    polls = [d for d in _events(caplog, "stt_poll") if "poll_n" in d]
     assert [(d["poll_n"], d["elapsed_s"], d["outcome"]) for d in polls] == [
         (1, 15, "pending"), (2, 30, "pending"), (3, 45, "ready"),
     ]  # fmt: skip

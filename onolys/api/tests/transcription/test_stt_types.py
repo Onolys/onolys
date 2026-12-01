@@ -2,10 +2,10 @@
 
 
 import pytest
-from onolys_engine import Transcript
+from onolys_engine import SttRun, Transcript
 from pydantic import ValidationError
 
-from onolys_api.transcription import AudioRef, SttAdapter, SttCompletion, SttParams, SttRun, Word
+from onolys_api.transcription import AudioRef, SttAdapter, SttCompletion, SttParams, Word
 
 pytestmark = pytest.mark.unit
 

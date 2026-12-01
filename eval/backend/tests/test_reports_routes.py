@@ -8,7 +8,6 @@ from helpers.compare_edits import (
     RecordingSource,
     add_attempt,
     change_transcript,
-    drop_cost_and_price,
     edit_group,
     edit_report,
 )
@@ -213,6 +212,7 @@ def test_inline_reasons_keep_repeats_and_sessions_separate_and_popup_keeps_its_s
             [{"code": "question", "quote": "clinician", "rationale": rationale, "withheld": False}],
             [{"code": "question", "quote": None, "rationale": "", "withheld": True}],
         ]
+        assert response.json()["unavailable"] == []
         popup = c(base + "/turn", params={"runs": key, "session": sid, "turn_id": "t3"})
         assert popup.status_code == 200
         assert {"session_id": sid, "combo_key": key, "repeat": 1, "turn_id": "t3",
@@ -293,7 +293,8 @@ def test_all_lines_matches_every_session_payload(routes, name, with_gold, select
     response = c(base + "/lines", params=params, headers=AUTH)
     assert response.status_code == 200, response.text
     payload = response.json()
-    assert set(payload) == {"sessions"}
+    assert set(payload) == {"sessions", "unavailable"}
+    assert payload["unavailable"] == []
     assert [session["session_id"] for session in payload["sessions"]] == seeded.items
     for session in payload["sessions"]:
         sibling = c(base + "/lines", params={**params, "session": session["session_id"]})
@@ -327,6 +328,8 @@ def test_all_lines_errors_match_session_lines(routes):
     assert response.status_code == 200
     assert [s["session_id"] for s in response.json()["sessions"]] == [
         sid for i, sid in enumerate(seeded.items) if i != 1]
+    assert response.json()["unavailable"] == [
+        {"session_id": seeded.items[1], "reason": "transcript_changed"}]
 
 
 @pytest.mark.parametrize("limit", ["max_runs", "max_attempts"])
@@ -392,6 +395,7 @@ def test_reasoning_human_notes_are_aligned_verbatim_filtered_and_bounded(routes)
         gold["utterance_codes"].append({"turn_id": tid, "codes": ["question"],
                                         "note": f"Human note {i}"})
     spec["coded_span"] = {"start_turn": 1, "end_turn": len(turns)}
+    gold["coded_span"] = spec["coded_span"]
     seeded, _, c, base = routes(scenario=scenario)
     sid = seeded.items[0]
     notes, cursor = [], None
@@ -454,15 +458,17 @@ def test_report_meta_carries_dataset_session_labels(routes):
     assert response.json()["meta"]["session_labels"] == seeded.labels
 
 
-def test_unpriced_and_no_usage_are_na_cost(routes):
-    seeded, _, c, base = routes(own=True)
-    for cell in seeded.services.repository.list_cells(seeded.eval_run_id):
-        if cell.engine == "miti":
-            drop_cost_and_price(seeded, cell.cell_id)
-    data = c(reports(base) + "/overview", headers=AUTH).json()
-    row = next(r for section in data["sections"] for r in section["rows"]
-               if r["metric"] == "ops_cost" and r["combo"] == seeded.key("miti", "A"))
-    assert row["extra"]["cell"]["na"]
+def test_unpriced_attempt_usage_is_na_cost(routes):
+    seeded, _, c, base = routes("twelve_sessions")
+    key = seeded.key("miti", "U")
+    response = c(reports(base) + "/overview", params={"runs": key}, headers=AUTH)
+    assert response.status_code == 200, response.text
+    row = next(r for section in response.json()["sections"] for r in section["rows"]
+               if r["metric"] == "ops_cost" and r["combo"] == key)
+    assert row["extra"]["cell"] == {
+        "n": 12, "total_usd": None, "per_run_usd": None,
+        "na": {"reason": "no price for mistral/synthetic-unpriced"},
+    }
 
 
 TIP = {
@@ -692,3 +698,12 @@ def test_globals_validates_tips_only_after_a_changed_transcript_is_restored(rout
     failed = restored.json()["sessions"][0]["runs"][key][0]
     assert failed == {"repeat": 0, "globals": {}, "reasons": {}, "tips": [],
                       "na": {"reason": f"Run {cell} has an invalid tip[0]"}}
+
+
+def test_report_header_and_line_notes_come_from_the_dataset_manifest(routes):
+    seeded, _, c, base = routes("annomi_partial")
+    header = c(reports(base) + "/overview").json()["meta"]["header"]
+    assert header["label_coverage"] == {
+        "counts": ["gi", "question", "sr", "cr"], "globals": [], "line_labels": True}
+    lines = c(base + "/lines", params={"session": next(iter(seeded.labels))}).json()
+    assert len(lines["dataset_notes"]) == 1 and "majority vote" in lines["dataset_notes"][0]

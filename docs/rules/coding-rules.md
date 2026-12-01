@@ -23,12 +23,13 @@ Enforcement: the reviewer reads these rules against the diff. Detected duplicate
    ```
 
 4. **One folder per evaluation type; one pipeline YAML per evaluation.** (Block)
-   - Do: `evaluations/miti/{pipeline.yaml,prompts/,fewshot/}`; shared protocols in `protocols/`.
+   - Do: `evaluations/miti/{pipeline.yaml,fewshot/}`; prompts, report layout and schemas that several evaluations use in `evaluations/shared/`; shared protocols in `protocols/`.
    - Don't: use a base pipeline plus override files.
 
 5. **Package boundary: engine = `Engine.run` plus one public types module.** (Block)
    - Do: keep product features (STT, voice, rating, scenarios) in the product; import only the public surface: `from onolys_engine import Engine, EngineError`.
    - Don't: reach into internals such as `onolys_engine.steps.prepare`.
+   - Sanctioned helpers beyond `Engine.run`, all exported from the package root: `make_client`, `LLMConfig`, `fixture_client` (build the engine's model client), `list_presets`, `PresetInfo` (preset catalog), `fixture_transcript` (fixture STT), `fixture_reply` (scripted fixture replies in tests), `is_transient` (retry classification), `LOG_FIELDS`, `LITELLM_LOGGERS` (log privacy). Eval alone may also import the named helper set in `onolys_engine.support` (`__all__` lists it). Anything else, including `log_event`, is not imported: the product logs through `onolys_api.logs.emit`.
    - Allowed exception: eval-only optional fields in the shared report contract (e.g. `classifier`), which must be null in the product.
 
 6. **Dev tools live in `tools/` and are not shipped.** (Flag)

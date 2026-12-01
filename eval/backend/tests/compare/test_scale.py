@@ -31,13 +31,28 @@ def test_499_runs_payload_cache_and_cold_timing(native_services, monkeypatch):
     assert len(choices) == 499
     assert all(set(row) == {"session_id", "matched_lines"} for row in choices)
     before = len(source.calls)
+    repository = native_services.repository
+    get_sessions = repository.get_sessions
+    batches = []
+
+    def record_batch(sids):
+        batches.append(tuple(sids))
+        return get_sessions(sids)
+
+    def unexpected_session_read(sid):
+        raise AssertionError(f"Unexpected individual session read: {sid}")
+
+    monkeypatch.setattr(repository, "get_sessions", record_batch)
+    monkeypatch.setattr(repository, "get_session", unexpected_session_read)
     warm_started = perf_counter()
     cached = c.get(path, headers=AUTH)
     warm_elapsed = perf_counter() - warm_started
     assert cached.json() == response.json()
     assert [call[0] for call in source.calls[before:]] == [
-        "authorize_runs", "eval_run", "cells",
+        "authorize_runs", "eval_run", "cells", "dataset_info",
     ]
+    assert len(batches) == 1
+    assert len(batches[0]) == len(set(batches[0])) == 499
     print(f"499-run setup: {seed_started - setup_started:.3f}s; seed: {started - seed_started:.3f}s; "
           f"cold: {elapsed:.3f}s; warm: {warm_elapsed:.3f}s; overview: {len(response.content):,} bytes")
     # Every document is read from the emulator here, so this budget is a sanity bound; real

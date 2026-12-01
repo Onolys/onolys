@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Button, CopyButton } from '@ds';
+import { Button, CopyButton, Disclosure } from '@ds';
 import { AppDialog } from './ui/AppDialog';
 import { JsonBlock } from './ui/JsonBlock';
 
@@ -13,6 +13,8 @@ type JsonDialogProps = {
   description?: string;
   /** Extra content between the header and the JSON (e.g. a copyable id). */
   extra?: ReactNode;
+  /** Formatted view of the value. When set, the raw JSON moves into a secondary disclosure. */
+  summary?: ReactNode;
   /** The JSON value to show. Ignored while `loading` or `error` is set. */
   value?: unknown;
   loading?: boolean;
@@ -21,7 +23,7 @@ type JsonDialogProps = {
 };
 
 /** A modal for saved JSON with a wrapped, scrollable code block and a copy action. */
-export function JsonDialog({ open, onOpenChange, title, description, extra, value, loading, error, onRetry }: JsonDialogProps) {
+export function JsonDialog({ open, onOpenChange, title, description, extra, summary, value, loading, error, onRetry }: JsonDialogProps) {
   const json = loading || error ? '' : prettyJson(value);
   return <AppDialog open={open} onOpenChange={onOpenChange} title={title} wide
     description={description ?? 'Pretty-printed JSON. Scroll to read it, or copy it.'}
@@ -30,6 +32,7 @@ export function JsonDialog({ open, onOpenChange, title, description, extra, valu
     {extra}
     {error ? <div role="alert" className="grid gap-2"><p>{error}</p>{onRetry && <div><Button type="button" onClick={onRetry}>Retry JSON</Button></div>}</div>
       : loading ? <p role="status">Loading JSON…</p>
-        : <JsonBlock json={json} label={`${title} (JSON)`} testId="json-scroll" />}
+        : summary ? <>{summary}<Disclosure label="Raw JSON"><JsonBlock json={json} label={`${title} (JSON)`} testId="json-scroll" /></Disclosure></>
+          : <JsonBlock json={json} label={`${title} (JSON)`} testId="json-scroll" />}
   </AppDialog>;
 }

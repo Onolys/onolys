@@ -64,7 +64,7 @@ const ROWS: Row[] = [
     { ...T, ...S, ...R },
     { error_code: "daily_cap_reached" },
     "dddpp",
-    ["You've reached today's limit. You can start the rating after 9:00 AM."],
+    ["You've reached today's limit. You can start the coding run after 9:00 AM."],
   ],
   ["running, code", "running", { ...T, ...S, ...R }, { step: "code" }, "dddcp", ["Coding the session"]],
   ["running, tips", "running", { ...T, ...S, ...R }, { step: "tips" }, "dddcp", ["Writing tips"]],
@@ -239,7 +239,7 @@ describe("deriveTimeline: extras", () => {
       { resetsAt: "3:00 PM" },
     );
     expect(t.capReached).toBe(true);
-    expect(t.lines).toEqual(["You already have a rating running. Wait for it to finish."]);
+    expect(t.lines).toEqual(["You already have a coding run in progress. Wait for it to finish."]);
     expect(t.lines.join(" ")).not.toMatch(/limit|3:00/i);
   });
 

@@ -171,7 +171,7 @@ describe("New session form", () => {
     seconds = 26 * 60;
     await choose(mp3());
     await goal();
-    expect(await screen.findByRole("alert")).toHaveTextContent("longer than 20 minutes");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Recordings can be up to 20 minutes long. Upload a shorter recording.");
     expect(screen.getByRole("button", { name: /start/i })).toBeDisabled();
     seconds = 5 * 60;
     await choose(new File([new Uint8Array(100)], "short.mp3", { type: "audio/mpeg" }));
@@ -314,12 +314,63 @@ describe("New session form: change goal + one submit (flag off)", () => {
   });
   afterEach(() => server.events.removeAllListeners());
 
-  it("has a required Change goal and no time-range or setup-screen fields", async () => {
+  it("has a required Change goal, an optional coded span and no setup-screen fields", async () => {
     await open();
     expect(screen.getByLabelText(/change goal/i)).toBeInTheDocument();
-    expect(screen.queryByLabelText(/from|to \(|time range|coded/i)).toBeNull();
+    expect(screen.queryByLabelText(/time range/i)).toBeNull();
     expect(screen.queryByRole("button", { name: /save setup/i })).toBeNull();
     expect(screen.getAllByRole("button", { name: /start|save/i })).toHaveLength(1);
+  });
+
+
+  it("sends a coded span in milliseconds and keeps it out of the rating card", async () => {
+    audioSuccess();
+    const { router } = await open();
+    await choose(mp3());
+    await goal();
+    await userEvent.type(screen.getByLabelText("Span start (mm:ss)"), "01:30");
+    await userEvent.type(screen.getByLabelText("Span end (mm:ss)"), "11:30");
+    await userEvent.click(start());
+    await arrived(router);
+    expect(mine()[0]?.body).toEqual({ language: "auto", coded_span: { start_ms: 90_000, end_ms: 690_000 } });
+    expect(JSON.stringify(rating()[0]?.body)).not.toMatch(/span/);
+  });
+
+  it("codes the whole session when the span is blank", async () => {
+    audioSuccess();
+    const { router } = await open();
+    await choose(mp3());
+    await goal();
+    await userEvent.click(start());
+    await arrived(router);
+    expect(mine()[0]?.body).toEqual({ language: "auto" });
+  });
+
+  it("blocks Start with a message for an inverted or over-limit span and makes no request", async () => {
+    await open();
+    await choose(mp3());
+    await goal();
+    await userEvent.type(screen.getByLabelText("Span start (mm:ss)"), "10:00");
+    await userEvent.type(screen.getByLabelText("Span end (mm:ss)"), "05:00");
+    expect(await screen.findByRole("alert")).toHaveTextContent(/end must be after/i);
+    expect(start()).toBeDisabled();
+    await userEvent.clear(screen.getByLabelText("Span end (mm:ss)"));
+    await userEvent.type(screen.getByLabelText("Span end (mm:ss)"), "40:00");
+    expect(await screen.findByRole("alert")).toHaveTextContent(/at most 25 minutes/i);
+    expect(start()).toBeDisabled();
+    expect(calls.filter((c) => c.m === "POST")).toHaveLength(0);
+  });
+
+  it("shows the server's invalid_coded_span at the field, not as a card", async () => {
+    server.use(http.post(`${BASE}/sessions`, () => errorResponse(422, "invalid_coded_span"), { once: true }));
+    await open();
+    await choose(mp3());
+    await goal();
+    await userEvent.type(screen.getByLabelText("Span start (mm:ss)"), "00:00");
+    await userEvent.type(screen.getByLabelText("Span end (mm:ss)"), "01:00");
+    await userEvent.click(start());
+    expect(await screen.findByRole("alert")).toHaveTextContent(/check the coded span/i);
+    expect(screen.getByLabelText("Span start (mm:ss)")).toHaveAttribute("aria-invalid", "true");
   });
 
   it("keeps the goal field without an unsupported character cap", async () => {
@@ -466,7 +517,7 @@ describe("Transcript upload", () => {
   });
   it.each([
     ['transcript_invalid', /couldn't read this transcript/i], ['transcript_too_large', /over 1 MB/i],
-    ['empty_transcript', /at least 50 words/i], ['session_too_long', /upload a shorter/i],
+    ['empty_transcript', /at least 50 words/i], ['session_too_long', /25 minutes or 6,000 words.*narrower coded span/i],
   ] as const)("shows the shared error card for %s", async (code, message) => {
     acceptSession();
     const removed = vi.fn();

@@ -1,14 +1,14 @@
 import { useState } from 'react';
 import { ComboTag } from '../../../ui/ComboTag';
 import { EvalLink } from '../../CompareLink';
-import { buildCompareUrl, type CompareUrlState } from '../../compareUrl';
+import type { CompareUrlState } from '../../compareUrl';
 import { useReportContext } from '../context';
 import { ToggleChipGroup } from '../../../ui/ToggleChipGroup';
 import { comboIndex, comboLetterOf, itemLabel, metricLabel, num, pivotRows, round2, signed, uniq } from '../helpers';
 import { registerChart } from '../registry';
 import type { ChartProps, ReportRow } from '../types';
-import { StatusChip } from '@ds';
-import { LINE_MULTI } from '../../../constants';
+import { Button, StatusChip, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@ds';
+import { COUNT_TOLERANCE, GLOBAL_TOLERANCE, LINE_MULTI } from '../../../constants';
 
 interface Options { rows?: 'item' | 'session'; cols?: 'combo'; cell?: 'confusion' }
 const GROUPS: { title: string; kinds: string[] }[] = [
@@ -18,7 +18,7 @@ const mean = (values: number[]) => values.reduce((a, b) => a + b, 0) / values.le
 type Human = { values?: { session_id: string; value: number }[] };
 
 function Grid({ rows, options, combos }: ChartProps<Options>) {
-  const { failed, navigate, state, labels } = useReportContext();
+  const { failed, state, labels } = useReportContext();
   const by = options.rows === 'session' ? 'session' : 'item';
   const ids = uniq(rows.map(r => r[by]).filter((v): v is string => Boolean(v)));
   const cols = combos.filter(c => rows.some(r => r.combo === c.combo.combo_key));
@@ -34,35 +34,35 @@ function Grid({ rows, options, combos }: ChartProps<Options>) {
     : [{ title: '', ids }];
   const label = (id: string) => (by === 'session' ? labels[id] : itemLabel(id));
   return <div className="chart-grid-wrap">
-    <table className="chart-grid" aria-label={by === 'session' ? 'Count error by interview' : 'Metric heatmap'}>
-      <thead><tr><th className="chart-row-label" scope="col">{by === 'session' ? 'Session' : 'Metric'}</th>{showHuman && <th scope="col">Human</th>}
+    <Table className="chart-grid" aria-label={by === 'session' ? 'Count error by interview' : 'Metric heatmap'}>
+      <TableHeader><TableRow><TableHead className="chart-row-label" scope="col">{by === 'session' ? 'Session' : 'Metric'}</TableHead>{showHuman && <TableHead scope="col">Human</TableHead>}
         {cols.map(c => { const key = c.combo.combo_key, fail = failed.get(key);
-          return <th scope="col" key={key} className={fail ? 'is-failed' : undefined}>{fail || by === 'session' ? c.letter : <EvalLink state={drill(key)} navigate={navigate}>{c.letter}</EvalLink>}
-            {fail && <small>failed</small>}</th>; })}</tr></thead>
-      <tbody>{groups.map(g => [
-        g.title ? <tr key={`g-${g.title}`} className="chart-group"><th scope="rowgroup" colSpan={cols.length + 1 + (showHuman ? 1 : 0)}>{g.title}</th></tr> : null,
+          return <TableHead scope="col" key={key} className={fail ? 'is-failed' : undefined}>{fail || by === 'session' ? c.letter : <EvalLink state={drill(key)}>{c.letter}</EvalLink>}
+            {fail && <small>failed</small>}</TableHead>; })}</TableRow></TableHeader>
+      <TableBody>{groups.map(g => [
+        g.title ? <TableRow key={`g-${g.title}`} className="chart-group"><TableHead scope="rowgroup" colSpan={cols.length + 1 + (showHuman ? 1 : 0)}>{g.title}</TableHead></TableRow> : null,
         ...g.ids.map(id => {
           const human = humanOf(id);
-          return <tr key={id} data-item={by === 'item' ? id : undefined}>
-            <th className="chart-row-label" scope="row">{label(id)}</th>
-            {showHuman && <td className="chart-human">{human?.values?.length ? String(round2(mean(human.values.map(v => v.value)))) : 'n/a'}</td>}
+          return <TableRow key={id} data-item={by === 'item' ? id : undefined}>
+            <TableHead className="chart-row-label" scope="row">{label(id)}</TableHead>
+            {showHuman && <TableCell className="chart-human">{human?.values?.length ? String(round2(mean(human.values.map(v => v.value)))) : 'n/a'}</TableCell>}
             {cols.map(c => {
               const key = c.combo.combo_key, r = cell(id, key), bad = failed.has(key);
-              if (!r) return <td key={key} className="chart-cell">n/a</td>;
+              if (!r) return <TableCell key={key} className="chart-cell">n/a</TableCell>;
               const best = r.best && !bad && !r.na, within = r.extra.within_tolerance === true && kindOf(id) !== 'ratio' && !r.na && !bad;
               const bias = !bad && !r.na && num(r.extra.bias) !== null ? signed(num(r.extra.bias)!) : null;
-              const next = open(key, id), href = buildCompareUrl(next, window.location.search);
-              return <td key={key} title={best ? 'Best in row' : r.of ? `paired ${r.n} of ${r.of} · ${r.repeats} repeats` : undefined} className={`chart-cell${within ? ' within-tolerance' : ''}${best ? ' is-best' : ''}${bad ? ' is-failed' : ''}`}>
-                <a href={href} aria-label={`${label(id)}, ${c.letter}: open ${by === 'session' ? 'Line view' : 'Deep dive'}`} onClick={e => { if (e.button === 0 && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) { e.preventDefault(); navigate(next); } }}>
+              const next = open(key, id);
+              return <TableCell key={key} title={best ? 'Best in row' : r.of ? `paired ${r.n} of ${r.of} · ${r.repeats} repeats` : undefined} className={`chart-cell${within ? ' within-tolerance' : ''}${best ? ' is-best' : ''}${bad ? ' is-failed' : ''}`}>
+                <EvalLink state={next} aria-label={`${label(id)}, ${c.letter}: open ${by === 'session' ? 'Line view' : 'Deep dive'}`}>
                   {bad ? <strong title="n/a: all runs failed">—</strong> : r.na || r.value === null ? <><strong>n/a</strong><small>{r.na?.reason}</small></> : <><strong>{String(round2(r.value))}</strong>{bias !== null && <span className="chart-bias"> ({bias})</span>}{by === 'session' && <small>n={r.n} · {r.repeats} repeats</small>}</>}
-                </a>{best && <span className="ui-sr">best in row</span>}</td>;
+                </EvalLink>{best && <span className="ui-sr">best in row</span>}</TableCell>;
             })}
-          </tr>;
-        })])}</tbody>
-    </table>
+          </TableRow>;
+        })])}</TableBody>
+    </Table>
     {by === 'item' && <ul className="chart-legend-list" aria-label="Heatmap legend">
       <li>Number: average miss vs human</li><li>(±n): signed bias (+ over-counts, − under-counts)</li>
-      <li><span className="chart-swatch within-tolerance" />within tolerance (0.6 lines / 0.4 points)</li><li><span className="chart-swatch is-best" />green: best in row</li>
+      <li><span className="chart-swatch within-tolerance" />within tolerance ({COUNT_TOLERANCE} lines / {GLOBAL_TOLERANCE} points)</li><li><span className="chart-swatch is-best" />green: best in row</li>
     </ul>}
     {failed.size > 0 && <StatusChip tone="failed">Failed combos are excluded from best</StatusChip>}
   </div>;
@@ -83,7 +83,8 @@ function ConfusionGrid({ rows, combos }: ChartProps<Options>) {
   const go = (code: string, metric: string) => navigate({ ...state, view: 'compare', tab: 'lines', combo: current.combo, code, metric, session: 'all', turn: undefined, only: 'disagree' });
   const shade = (value: number, total: number, agree: boolean) => {
     if (value <= 0) return undefined; const share = total > 0 ? value / total : 0;
-    return agree ? { background: `rgba(23,91,66,${(0.15 + share * 0.55).toFixed(2)})`, color: share > 0.45 ? '#fff' : undefined } : { background: `rgba(180,83,9,${(0.1 + share * 0.5).toFixed(2)})` };
+    const pct = (agree ? 15 + share * 55 : 10 + share * 50).toFixed(0);
+    return { background: `color-mix(in srgb, var(${agree ? '--score-good' : '--score-fair'}) ${pct}%, transparent)`, color: agree && share > 0.45 ? 'var(--score-good-bg)' : undefined };
   };
   return <div className="chart-confusion-wrap">
     <ToggleChipGroup single label="Confusion combo" value={[current.combo]} onValueChange={([combo]) => setChoice(combo)} items={usable.map(r => ({ value: r.combo, children: <ComboTag index={comboIndex(combos, r.combo)} letter={comboLetterOf(combos, r.combo)} /> }))} />
@@ -92,8 +93,8 @@ function ConfusionGrid({ rows, combos }: ChartProps<Options>) {
       <div role="row" className="chart-conf-row"><span role="columnheader" className="chart-conf-head">Human / {letter}</span>{preds.map(c => <span key={c} role="columnheader" className="chart-conf-head">{c}</span>)}</div>
       {humans.map(h => { const total = preds.reduce((s, c) => s + (conf[h][c] ?? 0), 0);
         return <div key={h} role="row" className="chart-conf-row"><span role="rowheader" className="chart-conf-head chart-conf-rowhead">{h}</span>{preds.map(p => { const v = round2(conf[h][p] ?? 0);
-          return <span key={p} role="cell" className="chart-conf-cell"><button type="button" data-confusion-value={v} disabled={v === 0} style={shade(v, total, h === p)} aria-label={`Human ${h}, ${letter} ${p}: ${v}`} onClick={() => go(h, p)}>{v}</button></span>; })}</div>; })}
-      <div role="row" className="chart-conf-row"><span role="rowheader" className="chart-conf-head chart-conf-rowhead">multi (multiple codes on either side)</span><span role="cell" className="chart-conf-cell"><button type="button" data-confusion-multi data-confusion-value={round2(multi)} disabled={!multi} aria-label={`Multi-code lines, ${letter}: ${round2(multi)}`} onClick={() => go(LINE_MULTI, LINE_MULTI)}>{round2(multi)}</button></span></div>
+          return <span key={p} role="cell" className="chart-conf-cell"><span className="chart-conf-value" style={shade(v, total, h === p)}><strong>{v}</strong><Button type="button" variant="ghost" size="xs" data-confusion-value={v} disabled={v === 0} aria-label={`Human ${h}, ${letter} ${p}: ${v}`} onClick={() => go(h, p)}>Show lines</Button></span></span>; })}</div>; })}
+      <div role="row" className="chart-conf-row"><span role="rowheader" className="chart-conf-head chart-conf-rowhead">multi (multiple codes on either side)</span><span role="cell" className="chart-conf-cell"><span className="chart-conf-value"><strong>{round2(multi)}</strong><Button type="button" variant="ghost" size="xs" data-confusion-multi data-confusion-value={round2(multi)} disabled={!multi} aria-label={`Multi-code lines, ${letter}: ${round2(multi)}`} onClick={() => go(LINE_MULTI, LINE_MULTI)}>Show lines</Button></span></span></div>
     </div>
     <StatusChip tone="neutral">Multi-code lines are kept in their own row so totals match.</StatusChip>
   </div>;

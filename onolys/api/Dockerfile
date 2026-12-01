@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
-# One image for api, worker and combined mode. Build from the REPO ROOT:
+# One image for api, worker, combined and voice mode. Build from the REPO ROOT:
 #   docker build -f onolys/api/Dockerfile --build-arg GIT_SHA=$(git rev-parse HEAD) -t onolys-api .
 #   docker run --rm -p 8080:8080 -e ENV=local -e SERVICE_MODE=combined \
 #     -e ROUTES_FILE=/app/config/staging/routes.yaml onolys-api
@@ -20,7 +20,7 @@ COPY onolys/api/pyproject.toml onolys/api/pyproject.toml
 COPY eval/core/pyproject.toml eval/core/pyproject.toml
 COPY eval/backend/pyproject.toml eval/backend/pyproject.toml
 RUN uv sync --frozen --no-dev --package onolys-api --no-install-workspace
-# Source: engine (protocol, evaluations, schemas and fixtures in its wheel), and api (vendored Redoc in static/).
+# Source: engine (protocol, evaluations, schemas and fixtures in its wheel), and api (its wheel omits the dev-only docs).
 COPY onolys/engine onolys/engine
 COPY onolys/api/src onolys/api/src
 RUN uv sync --frozen --no-dev --no-editable --package onolys-api

@@ -2,9 +2,9 @@
 
     uv run --package onolys-engine python engine/tools/live_check.py [--preset NAME] [--skip-tips]
 
-Quality: runs the synthetic fixtures of `evaluations/miti/fixtures/expected.yaml` once each, in
+Quality: runs the synthetic fixtures of `tests/fixtures/miti/expected.yaml` once each, in
 sequence (so latency is not distorted), and compares with the expected counts and global ranges
-and the limits in `fixtures/thresholds.yaml`: per-code count MAE, globals within 1 point,
+and the limits in `tests/fixtures/miti/thresholds.yaml`: per-code count MAE, globals within 1 point,
 bad-output/retry rate, p95 run latency, tokens per run.
 Tips: `good_practice` end to end; at least 3 tips whose quote really sits in its turn text.
 Exit 0 only when every check passes. Never prints text, quotes or keys.
@@ -18,17 +18,17 @@ import os
 import sys
 import time
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 import yaml
 
 from onolys_engine import Engine, RunOptions, RunRequest, Transcript
-from onolys_engine.constants import EVALUATIONS_DIR, MITI_EVALUATION
+from onolys_engine.constants import MIN_TIPS, MITI_EVALUATION
 from onolys_engine.llm import LLMConfig, MetricsCollector, make_client
 
-FIX = EVALUATIONS_DIR / MITI_EVALUATION / "fixtures"
+FIX = Path(__file__).resolve().parents[1] / "tests" / "fixtures" / "miti"
 TIPS_UNIT = "tips"  # `unit` of the tips call in the metrics records
-MIN_TIPS = 3
 # metric -> (threshold key, "max" = must not exceed, "min" = must reach)
 LIMITS: dict[str, tuple[str, str]] = {
     "count_mae": ("count_mae_max", "max"),

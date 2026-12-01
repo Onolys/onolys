@@ -1,4 +1,4 @@
-/** New-session page: the two landing cards, AI interview and rate a recording, with usage and cap behaviour. */
+/** New-session page: the two landing cards, AI interview and code a recording, with usage and cap behaviour. */
 import { Button, Card, CardContent, CardDescription, CardFooter, CardHeader, Section, H1, PAGE, Notice } from "@ds";
 import { Link } from "react-router";
 import { useAuth } from "@ds/auth";
@@ -57,7 +57,7 @@ export function NewSessionChooser() {
           <Card className="w-full">
             <CardHeader>
               <h2 id="card-upload" className={TITLE}>
-                Rate a recording
+                Code a recording
               </h2>
               <CardDescription>Bring a session you recorded.</CardDescription>
             </CardHeader>

@@ -34,7 +34,7 @@ def run(args, client, capsys, env=None, prompt=None):
 
 def test_generated_email_format(capsys):
     c = Fake()
-    rc, out = run([], c, capsys)
+    rc, _out = run([], c, capsys)
     assert rc == 0
     assert re.fullmatch(r"test-onolys-[0-9a-f]{8}@onolys\.com", c.created[0][0])
 
@@ -98,7 +98,7 @@ def test_existing_email_errors_without_modifying(capsys):
 
 def test_update_sets_password_and_verified_on_existing(capsys):
     c = Fake(existing={"a@b.co"})
-    rc, out = run(["--email", "a@b.co", "--update", "--password", "longEnough1"], c, capsys)
+    rc, _out = run(["--email", "a@b.co", "--update", "--password", "longEnough1"], c, capsys)
     assert rc == 0 and c.updated == [("uid-a@b.co", "longEnough1")] and c.created == []
 
 

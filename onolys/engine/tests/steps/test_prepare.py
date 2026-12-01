@@ -34,6 +34,7 @@ def test_unknown_speaker_treated_as_other_with_one_warning():
     turns, warnings = mark_roles(t, SM)
     assert [rt.role for rt in turns] == ["subject", "other", "other", "other"]
     assert [w.code for w in warnings] == ["unknown_speaker"]
+    assert warnings[0].affected_turn_count == 2
     assert "t1" in warnings[0].detail and "t2" in warnings[0].detail
 
 

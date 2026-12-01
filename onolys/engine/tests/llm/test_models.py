@@ -187,7 +187,8 @@ def test_no_models_file_and_no_routes_file_is_a_config_error(monkeypatch):
 
 
 def test_combo_route_uses_model_capabilities_and_preserves_execution_policy(tmp_path):
-    from onolys_engine import Route, route_for_combo
+    from onolys_engine import Route
+    from onolys_engine.support import route_for_combo
 
     model = load_models(write_config(tmp_path / "models.yaml"))["claude"]
     base = Route(
@@ -211,7 +212,8 @@ def test_combo_route_uses_model_capabilities_and_preserves_execution_policy(tmp_
 
 
 def test_chat_combo_route_uses_model_concurrency_when_configured(tmp_path):
-    from onolys_engine import Route, route_for_combo
+    from onolys_engine import Route
+    from onolys_engine.support import route_for_combo
 
     data = config()
     data["models"]["claude"]["max_concurrency"] = 6
@@ -223,7 +225,8 @@ def test_chat_combo_route_uses_model_concurrency_when_configured(tmp_path):
 
 
 def test_classifier_combo_uses_model_concurrency_and_drops_reasoning_effort():
-    from onolys_engine import Route, route_for_combo
+    from onolys_engine import Route
+    from onolys_engine.support import route_for_combo
 
     model = load_models(CONFIG_ROOT / "models.yaml")["typesafe"]
     base = Route(
@@ -239,7 +242,8 @@ def test_classifier_combo_uses_model_concurrency_and_drops_reasoning_effort():
 
 @pytest.mark.parametrize("tier,effort", [("missing", "high"), ("sonnet", "medium")])
 def test_combo_route_rejects_unknown_tier_or_unsupported_effort(tmp_path, tier, effort):
-    from onolys_engine import InputError, Route, route_for_combo
+    from onolys_engine import InputError, Route
+    from onolys_engine.support import route_for_combo
 
     model = load_models(write_config(tmp_path / "models.yaml"))["claude"]
     with pytest.raises(InputError):

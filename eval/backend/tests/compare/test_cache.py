@@ -65,3 +65,17 @@ def test_concurrent_readers_and_writers_keep_cache_usable():
         list(executor.map(exercise, range(8)))
     cache.put({"last": "done"}, [], "available")
     assert cache.get({"last": "done"}, []) == "available"
+
+
+@pytest.mark.parametrize("updated", [
+    {"usage": {"calls": 2}, "cost_usd_est": 0.25},
+    {"usage": {"calls": 1}, "cost_usd_est": 0.50},
+])
+def test_late_usage_invalidates_a_terminal_projection(updated):
+    cache = CompareCache()
+    statuses = {"r": "done"}
+    first = {**cell("cell"), "run_info": {"usage": {"calls": 1}, "cost_usd_est": 0.25}}
+
+    cache.put(statuses, [first], "before")
+    assert cache.get(statuses, [first]) == "before"
+    assert cache.get(statuses, [{**first, "run_info": updated}]) is None

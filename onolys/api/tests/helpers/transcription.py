@@ -15,9 +15,10 @@ from onolys_api.data.models import (
 )
 from onolys_api.data.paths import canonical_key
 from onolys_api.errors import AdapterError
+from onolys_api.pipeline.engine import coded_input_error
 from onolys_api.sessions.lifecycle import ensure_active
 from onolys_api.sessions.state import advance
-from onolys_api.tasks.handlers import HandlerSpec
+from onolys_api.tasks.handlers import HANDLER_SPECS
 from onolys_api.tasks.queue import InProcessQueue, TaskPayload, task_name
 from onolys_api.tasks.runner import TaskRunner
 from onolys_api.transcription import AudioRef, SttAdapter, SttParams, Word
@@ -97,17 +98,16 @@ class Env:
             self.queue,
             self.clock,
             handlers={
-                "transcribe": HandlerSpec(
+                "transcribe": HANDLER_SPECS["transcribe"].bind(
                     make_transcribe_handler(
                         blobs,
                         stt,
                         self.hook,
                         settings=configured,
+                        coded_input_error=coded_input_error,
                         ensure_active=ensure_active,
                         advance=advance_hook or advance,
                     ),
-                    step="transcribe",
-                    claim=False,
                 ),
             },
             advance=advance,

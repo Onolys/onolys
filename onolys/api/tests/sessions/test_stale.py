@@ -9,11 +9,14 @@ from helpers.auth import emulator_token
 
 from onolys_api.app import create_app
 from onolys_api.config import Settings
+from onolys_api.constants import UPLOAD_URL_TTL_S
 from onolys_api.data import docs as data_docs
-from onolys_api.data.blobs import UPLOAD_URL_TTL_S
-from onolys_api.data.models import RunDoc, SessionDoc, SessionStatusDoc, StepRecord
+from onolys_api.data.models import SessionDoc, SessionStatusDoc, StepRecord
+from onolys_api.runs import docs as run_docs
+from onolys_api.runs.docs import RunDoc
 from onolys_api.sessions import sweep as sessions_sweep
 from onolys_api.sessions.sweep import STALE_MARGIN_S
+from onolys_api.usage import docs as usage_docs
 from onolys_api.usage.limits import reserve
 
 pytestmark = pytest.mark.unit
@@ -129,27 +132,27 @@ async def test_stuck_validating_is_failed(client, repo, clock):
 async def test_stuck_running_is_failed_and_releases_the_slot(client, repo, clock):
     """A crashed worker leaves `running` + an unreleased run: fail it, hand the slot back."""
     seed(repo, state="running")
-    data_docs.create_run(repo, "alice", S1, "r1", RunDoc(change_goal="", clinician_speaker="S1", language="en", transcript_sha256="test-hash", uid="alice", session_id=S1, run_id="r1",
+    run_docs.create_run(repo, "alice", S1, "r1", RunDoc(change_goal="", clinician_speaker="S1", language="en", transcript_sha256="test-hash", uid="alice", session_id=S1, run_id="r1",
                                                 status="running", cap_date="2026-01-01"))  # fmt: skip
     clock.now = T0 + timedelta(hours=1)
     body = (await get(client)).json()
     assert body["status"] == "failed" and body["error"] == {"code": "deadline_exceeded"}
-    run = data_docs.get_run(repo, "alice", S1, "r1")
+    run = run_docs.get_run(repo, "alice", S1, "r1")
     assert (run.status, run.released) == ("failed", True)
 
 
 async def test_worker_crash_refunds_the_unit(client, repo, clock, monkeypatch):
     """Owner decision: a system failure (worker crash) refunds, even after the LLM started."""
     seed(repo, state="running")
-    data_docs.create_run(repo, "alice", S1, "r1", RunDoc(change_goal="", clinician_speaker="S1", language="en", transcript_sha256="test-hash", uid="alice", session_id=S1, run_id="r1",
+    run_docs.create_run(repo, "alice", S1, "r1", RunDoc(change_goal="", clinician_speaker="S1", language="en", transcript_sha256="test-hash", uid="alice", session_id=S1, run_id="r1",
                                                 status="running", cap_date="2026-01-01",
                                                 llm_started=True))  # fmt: skip
     assert reserve(repo, Settings(env="test"), "alice", "eval", T0).date == "2026-01-01"
     clock.now = T0 + timedelta(hours=1)
     await get(client)
-    run = data_docs.get_run(repo, "alice", S1, "r1")
+    run = run_docs.get_run(repo, "alice", S1, "r1")
     assert (run.released, run.unit_kept) == (True, False)  # refunded, in the failing transaction
-    assert data_docs.get_usage(repo, "alice", "2026-01-01").runs == 0
+    assert usage_docs.get_usage(repo, "alice", "2026-01-01").runs == 0
 
 
 async def test_later_writes_do_not_delay_the_stale_cutoff(client, repo, clock):

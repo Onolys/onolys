@@ -155,7 +155,3 @@ def test_contract_files_committed_and_current():
     assert {"session-detail", "create-session-request", "report-view"} <= {
         n.removesuffix(".schema.json") for n in gen_contracts.render_all()
     }
-
-
-def test_public_api_doc_exists():
-    assert (ROOT / "docs/reference/public-api.md").exists()

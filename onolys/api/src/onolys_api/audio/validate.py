@@ -1,7 +1,7 @@
 """The `validate` step: bytes in safely, one canonical format out.
 
-Checks in order: object size, magic bytes, ffprobe (audio stream, no video, 1 s to the
-STT provider's `max_audio_s`).
+Checks in order: object size, magic bytes, ffprobe (audio stream, no video, at least 1 s, at
+most the STT provider's `max_audio_s`; an AI interview recording has its own, tighter ceiling).
 A passing upload moves to `{uid}/{sid}/audio/original.{ext}`, is transcoded to
 `canonical.flac` (16 kHz mono), the staged object is deleted, the recording doc is written,
 and `transcribe` is enqueued. A file-check failure (`audio_unreadable`,
@@ -22,13 +22,6 @@ from pathlib import Path
 
 from onolys_api import logs
 from onolys_api.audio.ffmpeg import AudioTools, ProbeResult, ToolError
-from onolys_api.audio.rules import (
-    CANONICAL_TYPES,
-    MAX_UPLOAD_BYTES,
-    MIN_DURATION_S,
-    SHORT_RECORDING_S,
-    UNKNOWN_DURATION_MARGIN_S,
-)
 from onolys_api.audio_formats import sniff
 from onolys_api.config import Settings
 from onolys_api.constants import (
@@ -40,16 +33,21 @@ from onolys_api.constants import (
     AUDIO_HASH_CHUNK_BYTES,
     AUDIO_SNIFF_BYTES,
     CANONICAL_MIME,
+    CANONICAL_TYPES,
+    MAX_UPLOAD_BYTES,
+    MIN_DURATION_S,
     SESSION_CANCELLED,
     SESSION_TRANSCRIBING,
     SESSION_VALIDATING,
     SHORT_INTERVIEW_WARNING,
+    SHORT_RECORDING_S,
     SHORT_WARNING,
+    UNKNOWN_DURATION_MARGIN_S,
 )
 from onolys_api.data import docs as data_docs
 from onolys_api.data import paths
 from onolys_api.data.blobs import BlobNotFoundError, BlobStore
-from onolys_api.data.models import ClientInfo, InterviewDoc, RecordingDoc
+from onolys_api.data.models import ClientInfo, RecordingDoc
 from onolys_api.data.paths import canonical_key, original_key, staging_key
 from onolys_api.data.store import ConflictError, NotFoundError
 from onolys_api.sessions.deletion import discard_upload_data
@@ -59,6 +57,8 @@ from onolys_api.tasks.errors import Cancelled, PermanentError, UploadFailedError
 from onolys_api.tasks.handlers import Handler
 from onolys_api.tasks.queue import TaskPayload
 from onolys_api.tasks.runner import TaskContext
+from onolys_api.voice import docs as interview_docs
+from onolys_api.voice.docs import InterviewDoc
 
 
 def _r1(value: float | None) -> float | None:
@@ -172,7 +172,7 @@ def make_validate_handler(
         further from it than `max(AI_MISMATCH_MIN_SECONDS, AI_MISMATCH_PCT % of relay)`. Logs the
         one `interview_audio_check` line; unknown relay duration or interview proceeds."""
         try:
-            iv = data_docs.get_interview(ctx.db, ctx.uid, session.interview_id)
+            iv = interview_docs.get_interview(ctx.db, ctx.uid, session.interview_id)
         except NotFoundError:
             iv = None
         recorded = iv.duration_s if iv else None

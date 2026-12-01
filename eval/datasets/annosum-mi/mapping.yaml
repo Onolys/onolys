@@ -5,3 +5,6 @@ labels: {question: question}
 labeled: [question]
 label_scheme: "AnnoSUM-MI: AnnoMI question label and expert empathy rating (partial)"
 label_source: AnnoSUM-MI expert annotations (human; no LLM output)
+labeled_globals: [empathy]
+dataset_notes:
+  - "AnnoMI codes are per utterance and several annotators may disagree; gold takes the majority vote per utterance, so line labels are coarser than MITI coding."

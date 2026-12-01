@@ -77,7 +77,7 @@ export function ReportView({
           ) : null}
           {headerSlot}
           {reportId ? <ReportIdDetails id={reportId} /> : null}
-          {!reportId ? <ul className="m-0 flex list-none flex-wrap gap-x-5 gap-y-1 p-0 text-[0.8125rem] text-muted-foreground">
+          <ul className="m-0 flex list-none flex-wrap gap-x-5 gap-y-1 p-0 text-[0.8125rem] text-muted-foreground">
             <li>
               <b className="font-medium text-foreground">Protocol</b> {r.header.protocol.label}
             </li>
@@ -87,7 +87,7 @@ export function ReportView({
             <li>
               <b className="font-medium text-foreground">Date</b> {formatDate(r.created_at)}
             </li>
-          </ul> : null}
+          </ul>
         </header>
         <Glance r={r} turns={list} />
         <Feedback r={r} turns={list} />

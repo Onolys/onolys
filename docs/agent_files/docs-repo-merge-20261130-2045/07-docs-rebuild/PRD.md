@@ -118,9 +118,9 @@ Also fix the engine README link and any "docs are frozen" wording.
 The owner will review the eval concept pages (objective and dataset descriptions), MITI wording and clinical examples, and confirm any stale-fact edits to `mission.md`. These reviews are deferred follow-ups and do not gate implementation or merge. The governing mission wording and scope still apply, and edits to `mission.md` are limited to stale facts.
 
 ## Risks / Open Questions
-- [OPEN-1] Delete vs keep `infra.md` / `staging-e2e.md` detail. Default: keep one `onolys/reference/infra.md` of facts verifiable in Terraform/workflows; drop procedures that only repeat workflow files.
-- [OPEN-2] Doc edits in audit fix PRs. Default: yes, minimal, per docs-rules 9; 07 rewrites anyway.
-- [OPEN-3] Page split for shared vs per-section `testing/`. Default: `onolys/testing/` only; eval test commands live in `eval/implementation/`.
+- [RESOLVED: auto default - keep one page] [OPEN-1] Delete vs keep `infra.md` / `staging-e2e.md` detail. Default: keep one `onolys/reference/infra.md` of facts verifiable in Terraform/workflows; drop procedures that only repeat workflow files.
+- [RESOLVED: auto default - yes] [OPEN-2] Doc edits in audit fix PRs. Default: yes, minimal, per docs-rules 9; 07 rewrites anyway.
+- [RESOLVED: auto default - onolys/testing only] [OPEN-3] Page split for shared vs per-section `testing/`. Default: `onolys/testing/` only; eval test commands live in `eval/implementation/`.
 - [RESOLVED: auto default] Rule 13 handled in R6.
 - [DEFERRED] Interactive diagrams; docs for the landing repo.
 - Risk: audit fixes change code late -> re-verify claim log at PR time; run grep checks last.

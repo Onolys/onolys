@@ -11,10 +11,12 @@ import { ApiError, describeError } from "../../api/errors";
 import { useApiClient } from "../../api/useApiClient";
 import { goalIssue as goalBlocker, goalIssueFromApi } from "@/shared/goal";
 import { saveGoal, SetupFields } from "@/shared/SetupFields";
+import { CodedSpanFields } from "@/shared/CodedSpanFields";
+import { codedSpanBody, codedSpanIssue, codedSpanIssueFromApi } from "@/shared/codedSpan";
 import { ErrorCard } from "@/shared/ErrorCard";
 import { DEFAULT_LANGUAGE, LANGUAGES } from "./config";
 import { FileNotices } from "./FileNotices";
-import { audioAccept, fileAccept, formatUploadSize, formatUploadTypes, limitsNote } from "../../api/uploadLimits";
+import { audioAccept, fileAccept, formatMinutes, formatUploadSize, formatUploadTypes, limitsNote } from "../../api/uploadLimits";
 import { fileExtension, validateTranscriptFile } from "./precheck";
 import { prepareUpload } from "./startUpload";
 import { getJob } from "./uploader";
@@ -41,6 +43,8 @@ export function NewSessionPage() {
   const [typedTitle, setTypedTitle] = useState<string | null>(null);
   const [goal, setGoal] = useState("");
   const [goalIssue, setGoalIssue] = useState<string | undefined>();
+  const [spanStart, setSpanStart] = useState("");
+  const [spanEnd, setSpanEnd] = useState("");
   // Session ids whose final no-rating card is already stored (a retry must not PUT again).
   const goalSaved = useRef(new Set<string>());
   // The session whose goal is stored: the field locks so a later edit can't be silently dropped.
@@ -70,7 +74,8 @@ export function NewSessionPage() {
   const submit = useMutation({
     mutationFn: async (f: File) => {
       const trimmed = title.trim();
-      const body = { language, ...(trimmed ? { title: trimmed } : {}) };
+      const codedSpan = codedSpanBody(spanStart, spanEnd);
+      const body = { language, ...(trimmed ? { title: trimmed } : {}), ...(codedSpan ? { coded_span: codedSpan } : {}) };
       const bodyKey = JSON.stringify(body);
       if (source === "transcript") await validateTranscriptFile(f); // before a session exists
       if (!created.current || created.current.body !== bodyKey) {
@@ -133,9 +138,12 @@ export function NewSessionPage() {
   };
 
   const invalidGoal = submit.error instanceof ApiError && submit.error.code === "rating_invalid";
-  const err = submit.error && !invalidGoal ? describeError(submit.error, { limits }) : null;
+  const invalidSpan = submit.error instanceof ApiError && submit.error.code === "invalid_coded_span";
+  const err = submit.error && !invalidGoal && !invalidSpan ? describeError(submit.error, { limits }) : null;
   const goalOk = goalBlocker(goal) === undefined;
-  const canSubmit = filePick.ready && goalOk && !submit.isPending;
+  const spanBlocker = codedSpanIssue(spanStart, spanEnd, limits);
+  const spanMessage = spanBlocker ?? (invalidSpan ? codedSpanIssueFromApi(submit.error as ApiError) : undefined);
+  const canSubmit = filePick.ready && goalOk && spanBlocker === undefined && !submit.isPending;
 
   return (
     <div className={PAGE}>
@@ -224,6 +232,22 @@ export function NewSessionPage() {
             setGoalIssue(undefined);
           }}
           issue={invalidGoal ? goalIssue : undefined}
+        />
+
+        <CodedSpanFields
+          start={spanStart}
+          end={spanEnd}
+          onStart={(v) => {
+            setSpanStart(v);
+            if (invalidSpan) submit.reset();
+          }}
+          onEnd={(v) => {
+            setSpanEnd(v);
+            if (invalidSpan) submit.reset();
+          }}
+          disabled={submit.isPending || savedId !== null}
+          issue={spanStart.trim() || spanEnd.trim() ? spanMessage : undefined}
+          maxMinutes={limits ? formatMinutes(limits.coded_max_duration_s) : undefined}
         />
 
         {err ? <ErrorCard code={err.code} message={err.message} reference={err.requestId} /> : null}

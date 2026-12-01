@@ -11,7 +11,7 @@ from .combos import Combo
 from .constants import DEFAULT_TIER, EVALUATIONS_DIR, PIPELINE_FILE, ROLE_OTHER
 from .errors import ConfigError, InputError, OutputInvalid
 from .llm.types import MetricsCollector
-from .loader import Pipeline, calls_of, load_pipeline
+from .loader import Pipeline, calls_of, coder_call, load_pipeline
 from .protocol import load_protocol
 from .request import ProtocolInfo, RunOptions, RunRequest
 from .runner import StepCall, run_entries
@@ -58,12 +58,11 @@ class Engine:
         pipeline = load_pipeline(folder)
         protocol = load_protocol(pipeline.protocol) if pipeline.protocol else None
         part_fewshot = None
-        if pipeline.combo is not None:
-            combo = pipeline.combo.combo
-            if (combo.segment, combo.coder) == ("parts", "llm.code_batches"):
+        coder = coder_call(pipeline.entries)
+        if pipeline.combo is not None and pipeline.combo.combo.segment == "parts" and coder:
+            if "fewshot" in coder.with_:  # a coder that reads protocol examples gets part ones
                 if protocol is None:
-                    raise ConfigError("llm.code_batches in part mode requires a protocol")
-                coder = next(c for c in calls_of(pipeline.entries) if c.step.name == combo.coder)
+                    raise ConfigError(f"{coder.step.name} in part mode requires a protocol")
                 part_fewshot = load_part_fewshot(protocol.data, coder.with_["fewshot"])
         return cls(folder, pipeline, protocol, part_fewshot=part_fewshot)
 
@@ -76,6 +75,11 @@ class Engine:
         """The matched combination, or None for an evaluation without a coder."""
         resolved = self.pipeline.combo
         return resolved.combo if resolved is not None else None
+
+    @property
+    def requires_change_goal(self) -> bool:
+        """Whether a run without a change goal is rejected (a step of the pipeline requires it)."""
+        return any(call.step.requires_change_goal for call in calls_of(self.pipeline.entries))
 
     def output_schema(self) -> dict | None:
         if self.pipeline.output_schema is None:

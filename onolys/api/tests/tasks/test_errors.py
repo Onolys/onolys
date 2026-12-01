@@ -35,6 +35,7 @@ from test_logs import failed
 from onolys_api.constants import MAX_ATTEMPTS
 from onolys_api.data import docs as data_docs
 from onolys_api.errors import ERROR_CODES, AdapterError
+from onolys_api.runs import docs as run_docs
 from onolys_api.tasks.errors import (
     KIND_BY_CODE,
     PUBLIC_MESSAGES,
@@ -42,7 +43,7 @@ from onolys_api.tasks.errors import (
     classify,
     to_public,
 )
-from onolys_api.transcription.providers import SttProviderError
+from onolys_api.transcription.google_chirp import SttProviderError
 from tasks import test_worker
 from tasks.test_worker import SID, payload, runner_with
 
@@ -156,6 +157,16 @@ def test_message_is_never_the_exception_message():
     assert SECRET not in PUBLIC_MESSAGES[code]
 
 
+def test_worker_uses_failure_stage_from_the_handler_policy(repo):
+    def reject(_ctx):
+        raise InvalidArgument(SECRET)
+
+    runner = runner_with(repo, reject, failure_stage="stt")
+    assert runner.handle(payload()).outcome == "failed"
+    session = data_docs.get_session(repo, test_worker.UID, SID)
+    assert session.error.step == "validate" and session.error.code == TRANSCRIBE
+
+
 # ---- through the handler wrapper: one `status=failed` line, exc_class only, no text ----
 
 
@@ -222,7 +233,7 @@ async def test_stubbed_engine_failure_maps_through_run_and_status_body(env, capl
         sid = await env.finished()
     s = data_docs.get_session(env.db, env.uid, sid)
     assert s.state == "failed" and s.error.code == code
-    (run,) = data_docs.list_runs(env.db, env.uid, sid)
+    (run,) = run_docs.list_runs(env.db, env.uid, sid)
     assert run.status == "failed" and run.error == code
     (f,) = failed(caplog)
     assert (f["error_code"], f["exc_class"]) == (code, type(make()).__name__)
@@ -337,6 +348,6 @@ def test_every_session_state_is_a_valid_status_state():
     """StatusState derives from SessionState: a new session state must validate in status docs."""
     from typing import get_args
 
-    from onolys_api.data.models import SessionState, StatusState
+    from onolys_api.constants import SessionState, StatusState
 
     assert set(get_args(SessionState)) | {"upload_failed"} == set(get_args(StatusState))

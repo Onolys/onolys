@@ -27,24 +27,20 @@ def _duration(state: State) -> int | None:
     return state.span.selected_duration_ms if state.span else None
 
 
-def _require_duration_limit(state: State, max_minutes: int) -> None:
+def _require_duration_limit(state: State) -> None:
     duration = _duration(state)
-    if duration is not None and duration > max_minutes * MS_PER_MINUTE:
+    if duration is not None and duration > MITI_MAX_CODED_MINUTES * MS_PER_MINUTE:
         raise SessionTooLong(
-            f"duration_max: session longer than {max_minutes:g} min; supply a narrower coded_span"
+            f"duration_max: session longer than {MITI_MAX_CODED_MINUTES:g} min; "
+            "supply a narrower coded_span"
         )
 
 
 @step("checks.portion_limits", reads={"span", "turns"}, early=True)
-def portion_limits(
-    state: State, max_minutes: int = MITI_MAX_CODED_MINUTES, duration_first: bool = False,
-) -> State:
-    """Reject an oversized coded portion in the evaluation's limit-check order."""
-    if duration_first:
-        _require_duration_limit(state, max_minutes)
+def portion_limits(state: State) -> State:
+    """Reject an oversized coded portion: words first, then duration."""
     validate_portion_limits([rt.turn for rt in state.turns], max_words=MITI_MAX_CODED_WORDS)
-    if not duration_first:
-        _require_duration_limit(state, max_minutes)
+    _require_duration_limit(state)
     return state
 
 
@@ -59,7 +55,6 @@ def short_session(state: State) -> State:
     return state
 
 
-@step("checks.change_goal", reads={"request"})
 def require_change_goal(state: State) -> State:
     if not state.request.change_goal:
         raise InputError("change_goal: parameter 'change_goal' is required")
@@ -74,7 +69,8 @@ def _require_turns(state: State, role: str, minimum: int) -> None:
         )
 
 
-@step("checks.miti_readiness", reads={"request", "transcript", "turns"}, writes={"warnings"})
+@step("checks.miti_readiness", reads={"request", "transcript", "turns"}, writes={"warnings"},
+      requires_change_goal=True)
 def miti_readiness(state: State) -> State:
     """Require a change goal and enough turns, then warn about unvalidated languages."""
     require_change_goal(state)

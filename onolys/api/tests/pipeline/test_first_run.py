@@ -26,8 +26,11 @@ from onolys_api.pipeline import reservations as pipeline_reservations
 from onolys_api.pipeline.reservations import StartPolicy
 from onolys_api.pipeline.start import maybe_start_first_run
 from onolys_api.rating.cards import save_rating
+from onolys_api.reports import docs as report_docs
+from onolys_api.runs import docs as run_docs
 from onolys_api.sessions.state import advance
 from onolys_api.tasks.queue import TaskPayload
+from onolys_api.usage import docs as usage_docs
 from onolys_api.usage import limits as caps
 
 pytestmark = pytest.mark.unit
@@ -104,7 +107,7 @@ def set_flags(repo, uid, sid, **flags):
 
 def user_counters(repo, uid, date):
     u = data_docs.get_user(repo, uid)
-    return (u.active_runs if u else 0), data_docs.get_usage(repo, uid, date).runs
+    return (u.active_runs if u else 0), usage_docs.get_usage(repo, uid, date).runs
 
 
 def make_client(repo, settings=None, queue=None):
@@ -136,7 +139,7 @@ def test_starts_run_when_all_three_inputs_present(repo):
     assert sess.state == "running" and sess.first_run_id
     st = data_docs.get_status(repo, uid, sid)
     assert st.state == "running" and st.progress == 45 and st.error_code is None
-    (run,) = data_docs.list_runs(repo, uid, sid)
+    (run,) = run_docs.list_runs(repo, uid, sid)
     assert run.run_id == sess.first_run_id and run.status == "pending"
     assert (run.rating_id, run.n_runs, run.preset, run.code_version) == (rid, 1, "p1", "sha-test")
     assert run.stt == SttInfo(provider="x", model="m", language="en")
@@ -157,7 +160,7 @@ def test_nothing_starts_while_an_input_is_missing(repo, missing):
     set_flags(repo, uid, sid, **flags)
     maybe_start_first_run(repo, queue, uid, sid, mk_settings())
     assert data_docs.get_session(repo, uid, sid).state == "awaiting_input"
-    assert data_docs.list_runs(repo, uid, sid) == [] and queue.calls == []
+    assert run_docs.list_runs(repo, uid, sid) == [] and queue.calls == []
     assert user_counters(repo, uid, caps.utc_date()) == (0, 0)
 
 
@@ -166,7 +169,7 @@ def test_no_rating_revision_still_starts_with_null_rating_id(repo):
     sid = new_session(repo, uid, state="awaiting_input", ready=True)
     set_flags(repo, uid, sid, speaker_confirmed=True, clinician_speaker="S1", rating_submitted=True)
     maybe_start_first_run(repo, queue, uid, sid, mk_settings())
-    (run,) = data_docs.list_runs(repo, uid, sid)
+    (run,) = run_docs.list_runs(repo, uid, sid)
     assert run.rating_id is None
 
 
@@ -176,7 +179,7 @@ def test_second_call_is_a_noop(repo):
     set_flags(repo, uid, sid, speaker_confirmed=True, clinician_speaker="S1", rating_submitted=True)
     for _ in range(3):
         maybe_start_first_run(repo, queue, uid, sid, mk_settings())
-    assert len(data_docs.list_runs(repo, uid, sid)) == 1 and len(queue.runs) == 1
+    assert len(run_docs.list_runs(repo, uid, sid)) == 1 and len(queue.runs) == 1
     assert user_counters(repo, uid, caps.utc_date()) == (1, 1)
 
 
@@ -193,7 +196,7 @@ def test_cap_hit_leaves_awaiting_input_with_error_code_and_leaks_nothing(repo, k
     assert sess.state == "awaiting_input" and sess.first_run_id is None
     assert sess.error is not None and sess.error.code == code
     assert data_docs.get_status(repo, uid, sid).error_code == code
-    assert data_docs.list_runs(repo, uid, sid) == [] and queue.calls == []
+    assert run_docs.list_runs(repo, uid, sid) == [] and queue.calls == []
     assert user_counters(repo, uid, caps.utc_date()) == (0, 0)
     # the cap clears: the next trigger starts the run and clears the code
     maybe_start_first_run(repo, queue, uid, sid, mk_settings())
@@ -214,7 +217,7 @@ def test_linked_first_run_is_free_and_works_at_a_full_cap(repo):
     maybe_start_first_run(repo, queue, uid, sid, mk_settings(session_cap_day=0))
     sess = data_docs.get_session(repo, uid, sid)
     assert sess.state == "running" and sess.first_run_id and sess.error is None
-    (run,) = data_docs.list_runs(repo, uid, sid)
+    (run,) = run_docs.list_runs(repo, uid, sid)
     assert run.counted is False and len(queue.runs) == 1
     # usage unchanged, but it holds an active slot
     assert user_counters(repo, uid, caps.utc_date()) == (1, 0)
@@ -227,7 +230,7 @@ def test_linked_first_run_is_blocked_by_max_active_runs(repo):
     sess = data_docs.get_session(repo, uid, sid)
     assert sess.state == "awaiting_input" and sess.first_run_id is None
     assert sess.error is not None and sess.error.code == "concurrent_runs"
-    assert data_docs.list_runs(repo, uid, sid) == [] and queue.calls == []
+    assert run_docs.list_runs(repo, uid, sid) == [] and queue.calls == []
     assert user_counters(repo, uid, caps.utc_date()) == (0, 0)
 
 
@@ -235,7 +238,7 @@ def test_unlinked_first_run_counts_one_day(repo):
     uid, queue = "uz" + uuid.uuid4().hex[:6], RecordingQueue()
     sid = _ready(repo, uid)
     maybe_start_first_run(repo, queue, uid, sid, mk_settings())
-    (run,) = data_docs.list_runs(repo, uid, sid)
+    (run,) = run_docs.list_runs(repo, uid, sid)
     assert run.counted is True
     assert user_counters(repo, uid, caps.utc_date()) == (1, 1)
 
@@ -253,7 +256,7 @@ def test_auto_start_at_cap_holds_with_the_matching_error_code(repo, kw, code):
     sess = data_docs.get_session(repo, uid, sid)
     assert sess.state == "awaiting_input" and sess.error.code == code
     assert data_docs.get_status(repo, uid, sid).error_code == code
-    assert data_docs.list_runs(repo, uid, sid) == [] and queue.calls == []
+    assert run_docs.list_runs(repo, uid, sid) == [] and queue.calls == []
     assert user_counters(repo, uid, caps.utc_date()) == (0, 0)
 
 
@@ -267,7 +270,7 @@ def test_exempt_release_frees_the_slot_but_never_refunds(repo):
     sid = _ready(repo, uid, interview_id="iv1")
     maybe_start_first_run(repo, queue, uid, sid, mk_settings())
     assert user_counters(repo, uid, date) == (1, 1)
-    (run,) = data_docs.list_runs(repo, uid, sid)
+    (run,) = run_docs.list_runs(repo, uid, sid)
     release_once(repo, uid, sid, run.run_id, True, date)  # asks for a refund; exempt: none
     assert user_counters(repo, uid, date) == (0, 1)
     release_once(repo, uid, sid, run.run_id, True, date)  # exactly once
@@ -277,7 +280,7 @@ def test_exempt_release_frees_the_slot_but_never_refunds(repo):
 def _counted_run(repo, uid, queue):
     sid = _ready(repo, uid)
     maybe_start_first_run(repo, queue, uid, sid, mk_settings(max_active_runs=2))
-    (run,) = data_docs.list_runs(repo, uid, sid)
+    (run,) = run_docs.list_runs(repo, uid, sid)
     assert run.counted and not run.released
     return sid, run
 
@@ -291,7 +294,7 @@ def test_release_persists_the_flag_and_releases_exactly_once(repo):
     _counted_run(repo, uid, queue)  # a second run: a stray second release would eat its slot
     assert user_counters(repo, uid, date) == (2, 2)
     release_once(repo, uid, sid, run.run_id, True, date)
-    assert data_docs.get_run(repo, uid, sid, run.run_id).released is True
+    assert run_docs.get_run(repo, uid, sid, run.run_id).released is True
     assert user_counters(repo, uid, date) == (1, 1)
     release_once(repo, uid, sid, run.run_id, True, date)
     assert user_counters(repo, uid, date) == (1, 1)
@@ -322,7 +325,7 @@ def test_later_post_runs_style_start_counts_one_after_a_free_first_run(repo):
     s = mk_settings(session_cap_day=1)
     sid = _ready(repo, uid, interview_id="iv1")
     maybe_start_first_run(repo, queue, uid, sid, s)
-    (first,) = data_docs.list_runs(repo, uid, sid)
+    (first,) = run_docs.list_runs(repo, uid, sid)
     data_docs.update_session(repo, uid, sid, {"state": "report_ready", "clinician_speaker": "S1"})
     from onolys_api.usage.charge import release_once
 
@@ -332,7 +335,7 @@ def test_later_post_runs_style_start_counts_one_after_a_free_first_run(repo):
         uid, sid, "r2", caps.utc_date(), d, 5, "sha", 45, StartPolicy(allowed_states=("report_ready",))
     )
     assert out == "started"
-    assert data_docs.get_run(repo, uid, sid, "r2").counted is True
+    assert run_docs.get_run(repo, uid, sid, "r2").counted is True
     assert user_counters(repo, uid, caps.utc_date()) == (1, 1)
     # now the day cap (1) is spent for real
     out = pipeline_reservations.start_run(repo, uid, sid, "r3", caps.utc_date(), d, 5, "sha", 45, StartPolicy(allowed_states=("running",)))
@@ -370,7 +373,7 @@ def test_enqueue_failure_after_commit_fails_the_run_and_refunds(repo):
     sess = data_docs.get_session(repo, uid, sid)
     assert sess.state == "failed" and sess.error is not None
     assert sess.error.code == "upstream_unavailable"
-    (run,) = data_docs.list_runs(repo, uid, sid)
+    (run,) = run_docs.list_runs(repo, uid, sid)
     assert run.status == "failed"
     assert user_counters(repo, uid, caps.utc_date()) == (0, 0)
 
@@ -395,7 +398,7 @@ def _land(repo, queue, settings, uid, sid, which):
 
 def _assert_one_run(repo, queue, uid, sid):
     sess = data_docs.get_session(repo, uid, sid)
-    runs = data_docs.list_runs(repo, uid, sid)
+    runs = run_docs.list_runs(repo, uid, sid)
     assert len(runs) == 1 and len(queue.runs) == 1
     assert sess.first_run_id == runs[0].run_id == queue.runs[0].run_id
     assert sess.state == "running"
@@ -531,15 +534,15 @@ async def test_confirm_in_report_ready_is_refused_and_changes_nothing(env):
     create_running_run(repo, uid, sid, "run0")
     set_flags(repo, uid, sid, first_run_id="run0")
     assert publish_fixture_report(repo, uid, sid, "run0", {"k": "v"}) is not None
-    before = data_docs.get_report(repo, uid, sid, "run0")
-    runs_before = data_docs.list_runs(repo, uid, sid)
+    before = report_docs.get_report(repo, uid, sid, "run0")
+    runs_before = run_docs.list_runs(repo, uid, sid)
     r = await c.post(f"/v1/sessions/{sid}/speakers/confirm", json={"clinician_speaker": "S2"},
                      headers=h)  # fmt: skip
     assert r.status_code == 409 and r.json()["details"][0]["code"] == "invalid_state"
     s = data_docs.get_session(repo, uid, sid)
     assert (s.clinician_speaker, s.state, s.first_run_id) == ("S1", "report_ready", "run0")
-    assert data_docs.get_report(repo, uid, sid, "run0") == before
-    assert data_docs.list_runs(repo, uid, sid) == runs_before and queue.calls == []
+    assert report_docs.get_report(repo, uid, sid, "run0") == before
+    assert run_docs.list_runs(repo, uid, sid) == runs_before and queue.calls == []
 
 
 @pytest.mark.parametrize("state", ["failed", "cancelled", "deleting"])

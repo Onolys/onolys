@@ -12,15 +12,16 @@ from onolys_eval_backend.constants import (
     TRANSCRIBE_DEADLINE_S,
     UPLOADS_PREFIX,
 )
-from onolys_eval_backend.storage import read_json, write_json
 from onolys_eval_backend.uploads.common import (
     UploadResponse,
     bundle,
     discard_candidate,
     error,
+    read_json,
     read_upload,
     response,
     utc_now,
+    write_json,
 )
 from onolys_eval_backend.uploads.stt_state import TRANSCRIBE_TIMEOUT, stt_job, transition
 from onolys_eval_backend.uploads.validation import transcript_metadata

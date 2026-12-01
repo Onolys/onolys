@@ -50,10 +50,10 @@ def output_format(response_model: type[BaseModel]) -> str:
     return json.dumps(response_model.model_json_schema(), ensure_ascii=False, indent=2)
 
 
-def instruction_variables(protocol_data: dict[str, Any], kind: str) -> dict[str, str]:
-    """Shared behavioral rules and the disclaimer for a prompt; missing fragments stay undefined."""
-    instructions = protocol_data.get("instructions", {})
-    return {n: instructions[n] for n in (f"{kind}_rules", "disclaimer") if n in instructions}
+def instruction_variables(protocol_data: dict[str, Any]) -> dict[str, str]:
+    """The protocol's instruction files by name (`preamble`, `coding_rules`, `disclaimer`, ...);
+    a prompt uses the ones it names, and a name it uses but the protocol lacks stays undefined."""
+    return dict(protocol_data.get("instructions", {}))
 
 
 def items_of(protocol_data: dict[str, Any], kind: str) -> list[dict[str, Any]]:

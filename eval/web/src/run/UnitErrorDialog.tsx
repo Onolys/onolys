@@ -6,7 +6,7 @@ import { CopyField } from '../ui/CopyField';
 import { describeError } from './errorCatalog';
 import { unitLogsUrl } from './logsUrl';
 import './run.css';
-import { StatusChip, NOTE } from '@ds';
+import { Button, StatusChip, NOTE } from '@ds';
 
 /** Danger-chip badge for a failed unit; opens the error popup (catalog explanation, fix hint, copyable ids, per-unit Logs link). */
 export function UnitErrorBadge({ unit, code }: { unit: RunUnit; code: string }) {
@@ -15,7 +15,7 @@ export function UnitErrorBadge({ unit, code }: { unit: RunUnit; code: string }) 
   const info = describeError(code);
   const logs = unitLogsUrl(unit.unit_id);
   return <>
-    <button type="button" ref={trigger} className="run-error-badge" aria-label="View error details" onClick={() => setOpen(true)}><StatusChip tone="failed" className="font-mono">{info.code || 'unknown'}</StatusChip></button>
+    <span className="run-error-badge"><StatusChip tone="failed" className="font-mono">{info.code || 'unknown'}</StatusChip> <Button type="button" ref={trigger} variant="outline" size="sm" className="run-compact" aria-label="View error details" onClick={() => setOpen(true)}>Details</Button></span>
     <AppDialog open={open} onOpenChange={setOpen} title={`Unit ${unit.unit_id} failed`} returnFocus={trigger}
       description="This unit did not finish. Here is what the error code means and what to try next.">
       <div className="run-error-body">

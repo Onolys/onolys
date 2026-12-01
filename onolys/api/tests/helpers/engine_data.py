@@ -4,4 +4,4 @@ from onolys_engine import Engine
 
 MITI_DIR = Engine.load("miti").folder
 FIXTURES = MITI_DIR / "fixtures"
-REPORT_SCHEMA = MITI_DIR / "schemas" / "report.schema.json"
+REPORT_SCHEMA = MITI_DIR.parent / "shared" / "schemas" / "report.schema.json"

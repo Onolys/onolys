@@ -58,13 +58,15 @@
       "excluded": [
         {
           "combo_key": "eval-twelve_sessions",
-          "reason": "failed:run_failed",
+          "failed_code": "run_failed",
+          "reason": "failed",
           "repeat": 0,
           "session_id": "item:syn-05"
         },
         {
           "combo_key": "eval-twelve_sessions-3",
-          "reason": "failed:run_failed",
+          "failed_code": "run_failed",
+          "reason": "failed",
           "repeat": 0,
           "session_id": "item:syn-05"
         },
@@ -349,13 +351,15 @@
       "excluded": [
         {
           "combo_key": "eval-twelve_sessions",
-          "reason": "failed:run_failed",
+          "failed_code": "run_failed",
+          "reason": "failed",
           "repeat": 0,
           "session_id": "item:syn-05"
         },
         {
           "combo_key": "eval-twelve_sessions-3",
-          "reason": "failed:run_failed",
+          "failed_code": "run_failed",
+          "reason": "failed",
           "repeat": 0,
           "session_id": "item:syn-05"
         },
@@ -656,13 +660,15 @@
       "excluded": [
         {
           "combo_key": "eval-twelve_sessions",
-          "reason": "failed:run_failed",
+          "failed_code": "run_failed",
+          "reason": "failed",
           "repeat": 0,
           "session_id": "item:syn-05"
         },
         {
           "combo_key": "eval-twelve_sessions-3",
-          "reason": "failed:run_failed",
+          "failed_code": "run_failed",
+          "reason": "failed",
           "repeat": 0,
           "session_id": "item:syn-05"
         },
@@ -979,13 +985,15 @@
       "excluded": [
         {
           "combo_key": "eval-twelve_sessions",
-          "reason": "failed:run_failed",
+          "failed_code": "run_failed",
+          "reason": "failed",
           "repeat": 0,
           "session_id": "item:syn-05"
         },
         {
           "combo_key": "eval-twelve_sessions-3",
-          "reason": "failed:run_failed",
+          "failed_code": "run_failed",
+          "reason": "failed",
           "repeat": 0,
           "session_id": "item:syn-05"
         },
@@ -1270,13 +1278,15 @@
       "excluded": [
         {
           "combo_key": "eval-twelve_sessions",
-          "reason": "failed:run_failed",
+          "failed_code": "run_failed",
+          "reason": "failed",
           "repeat": 0,
           "session_id": "item:syn-05"
         },
         {
           "combo_key": "eval-twelve_sessions-3",
-          "reason": "failed:run_failed",
+          "failed_code": "run_failed",
+          "reason": "failed",
           "repeat": 0,
           "session_id": "item:syn-05"
         },
@@ -1563,13 +1573,15 @@
       "excluded": [
         {
           "combo_key": "eval-twelve_sessions",
-          "reason": "failed:run_failed",
+          "failed_code": "run_failed",
+          "reason": "failed",
           "repeat": 0,
           "session_id": "item:syn-05"
         },
         {
           "combo_key": "eval-twelve_sessions-3",
-          "reason": "failed:run_failed",
+          "failed_code": "run_failed",
+          "reason": "failed",
           "repeat": 0,
           "session_id": "item:syn-05"
         },
@@ -1870,13 +1882,15 @@
       "excluded": [
         {
           "combo_key": "eval-twelve_sessions",
-          "reason": "failed:run_failed",
+          "failed_code": "run_failed",
+          "reason": "failed",
           "repeat": 0,
           "session_id": "item:syn-05"
         },
         {
           "combo_key": "eval-twelve_sessions-3",
-          "reason": "failed:run_failed",
+          "failed_code": "run_failed",
+          "reason": "failed",
           "repeat": 0,
           "session_id": "item:syn-05"
         },
@@ -2193,13 +2207,15 @@
       "excluded": [
         {
           "combo_key": "eval-twelve_sessions",
-          "reason": "failed:run_failed",
+          "failed_code": "run_failed",
+          "reason": "failed",
           "repeat": 0,
           "session_id": "item:syn-05"
         },
         {
           "combo_key": "eval-twelve_sessions-3",
-          "reason": "failed:run_failed",
+          "failed_code": "run_failed",
+          "reason": "failed",
           "repeat": 0,
           "session_id": "item:syn-05"
         },
@@ -2500,13 +2516,15 @@
       "excluded": [
         {
           "combo_key": "eval-twelve_sessions",
-          "reason": "failed:run_failed",
+          "failed_code": "run_failed",
+          "reason": "failed",
           "repeat": 0,
           "session_id": "item:syn-05"
         },
         {
           "combo_key": "eval-twelve_sessions-3",
-          "reason": "failed:run_failed",
+          "failed_code": "run_failed",
+          "reason": "failed",
           "repeat": 0,
           "session_id": "item:syn-05"
         },
@@ -2791,13 +2809,15 @@
       "excluded": [
         {
           "combo_key": "eval-twelve_sessions",
-          "reason": "failed:run_failed",
+          "failed_code": "run_failed",
+          "reason": "failed",
           "repeat": 0,
           "session_id": "item:syn-05"
         },
         {
           "combo_key": "eval-twelve_sessions-3",
-          "reason": "failed:run_failed",
+          "failed_code": "run_failed",
+          "reason": "failed",
           "repeat": 0,
           "session_id": "item:syn-05"
         },
@@ -3098,13 +3118,15 @@
       "excluded": [
         {
           "combo_key": "eval-twelve_sessions",
-          "reason": "failed:run_failed",
+          "failed_code": "run_failed",
+          "reason": "failed",
           "repeat": 0,
           "session_id": "item:syn-05"
         },
         {
           "combo_key": "eval-twelve_sessions-3",
-          "reason": "failed:run_failed",
+          "failed_code": "run_failed",
+          "reason": "failed",
           "repeat": 0,
           "session_id": "item:syn-05"
         },
@@ -3421,13 +3443,15 @@
       "excluded": [
         {
           "combo_key": "eval-twelve_sessions",
-          "reason": "failed:run_failed",
+          "failed_code": "run_failed",
+          "reason": "failed",
           "repeat": 0,
           "session_id": "item:syn-05"
         },
         {
           "combo_key": "eval-twelve_sessions-3",
-          "reason": "failed:run_failed",
+          "failed_code": "run_failed",
+          "reason": "failed",
           "repeat": 0,
           "session_id": "item:syn-05"
         },

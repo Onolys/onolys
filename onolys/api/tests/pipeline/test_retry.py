@@ -23,6 +23,8 @@ from onolys_api.data.models import SessionError
 from onolys_api.data.paths import original_key, staging_key
 from onolys_api.pipeline.presets import PresetResolver
 from onolys_api.pipeline.start import retry_session
+from onolys_api.runs import docs as run_docs
+from onolys_api.runs.docs import RunDoc
 from onolys_api.sessions.state import TRANSITIONS, advance
 from onolys_api.tasks.errors import RetryableError, kind_for_code
 from onolys_api.tasks.queue import TaskPayload, task_name
@@ -278,7 +280,6 @@ def test_validate_with_the_staged_copy_gone_is_409_and_counts_nothing(repo):  # 
 
 
 def test_run_re_enters_running_with_the_same_submission(repo):  # noqa: F811
-    from onolys_api.data.models import RunDoc
 
     uid = _uid()
     queue = RecordingQueue()
@@ -289,12 +290,12 @@ def test_run_re_enters_running_with_the_same_submission(repo):  # noqa: F811
                    uid=uid, session_id=sid, run_id="old", preset="p-old", n_runs=2,
                    status="failed", coded_span={"start_ms": 1000, "end_ms": 5000},
                    rating_id=rid, counted=True, released=True)  # fmt: skip
-    data_docs.create_run(repo, uid, sid, "old", prior)
+    run_docs.create_run(repo, uid, sid, "old", prior)
     r = retry(mk(repo, queue), uid, sid)
     assert r.status_code == 202, r.text
     new_id = r.json()["run_id"]
     assert new_id != "old" and r.json()["session"] == {"id": sid, "status": "running"}
-    run = data_docs.get_run(repo, uid, sid, new_id)
+    run = run_docs.get_run(repo, uid, sid, new_id)
     assert (run.preset, run.n_runs, run.units, run.rating_id) == ("p-old", 2, 2, rid)
     assert run.coded_span is not None and run.coded_span.start_ms == 1000
     s = data_docs.get_session(repo, uid, sid)
@@ -313,7 +314,7 @@ def test_run_retry_at_the_day_cap_shows_daily_cap_reached_and_counts_nothing(rep
     assert r.status_code == 429 and code_of(r) == "daily_cap_reached", r.text
     s = data_docs.get_session(repo, uid, sid)
     assert (s.state, s.retry_count) == ("failed", 0)
-    assert not queue.calls and data_docs.list_runs(repo, uid, sid) == []
+    assert not queue.calls and run_docs.list_runs(repo, uid, sid) == []
 
 
 def test_run_retry_enqueue_failure_gives_the_slot_back_and_fails_again(repo):  # noqa: F811
@@ -347,7 +348,7 @@ def test_post_runs_on_a_failed_session_is_409(repo, code):  # noqa: F811
     with TestClient(mk(repo, queue)) as c:
         r = c.post(f"/v1/sessions/{sid}/runs", json={}, headers=_hdr(uid))
     assert r.status_code == 409 and code_of(r) == "invalid_state", r.text
-    assert data_docs.list_runs(repo, uid, sid) == [] and not queue.calls
+    assert run_docs.list_runs(repo, uid, sid) == [] and not queue.calls
     assert data_docs.get_session(repo, uid, sid).retry_count == 0
 
 

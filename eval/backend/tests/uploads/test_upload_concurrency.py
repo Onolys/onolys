@@ -7,7 +7,7 @@ from helpers.app import AUTH, client
 from helpers.uploads import transcript, upload_recording
 from onolys_api.transcription.chain import SttEnqueueError
 
-from onolys_eval_backend.storage import read_json, write_json
+from onolys_eval_backend.uploads.common import read_json, write_json
 
 
 def pending(services):
@@ -179,7 +179,7 @@ def test_firestore_upload_field_comparisons_are_atomic(tmp_path):
 
     from google.cloud import firestore
 
-    from onolys_eval_backend.repository.firestore import FirestoreEvalRepository
+    from onolys_eval_backend.app import FirestoreEvalRepository
 
     if not os.environ.get("FIRESTORE_EMULATOR_HOST"):
         pytest.skip("Firestore emulator required")

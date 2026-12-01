@@ -4,13 +4,15 @@ from fastapi import HTTPException
 from onolys_api.data.blobs import BlobNotFoundError
 
 from onolys_eval_backend.access import owned_upload
-from onolys_eval_backend.catalog import read_dataset
+from onolys_eval_backend.catalog import dataset_gold_hashes, read_dataset
+from onolys_eval_backend.constants import DATASETS_PREFIX
 from onolys_eval_backend.eval_sessions import (
     EvalSession,
     SessionSource,
     read_transcript,
+    session_fingerprint,
 )
-from onolys_eval_backend.runs.models import SavedInputUnavailable
+from onolys_eval_backend.runs.responses import SavedInputUnavailable
 
 
 def dataset_sources(services, body):
@@ -19,11 +21,11 @@ def dataset_sources(services, body):
     sessions = {s.session_id: s for s in manifest.sessions}
     if any(sid not in sessions for sid in ref.session_ids):
         raise ValueError("Unknown dataset session")
+    gold_hashes = dataset_gold_hashes(services.datasets, manifest)
     sources = []
     for sid in ref.session_ids:
         session = sessions[sid]
-        base = f"datasets/{ref.dataset_id}/{sid}"
-        has_gold = f"{base}/gold.json" in services.datasets.list_keys(f"{base}/gold.json")
+        base = f"{DATASETS_PREFIX}{ref.dataset_id}/{sid}"
         sources.append(
             SessionSource(
                 dataset_id=ref.dataset_id,
@@ -31,7 +33,8 @@ def dataset_sources(services, body):
                 source="dataset",
                 title=session.title,
                 transcript_path=f"{base}/transcript.json",
-                gold_path=f"{base}/gold.json" if has_gold else None,
+                gold_path=f"{base}/gold.json" if sid in gold_hashes else None,
+                gold_sha256=gold_hashes.get(sid),
                 change_goal=session.change_goal,
                 coded_span=session.coded_span.model_dump() if session.coded_span else None,
                 language=body.language,
@@ -65,8 +68,8 @@ def upload_sources(services, body, owner_uid):
     ]
 
 
-def pinned_sessions(services, ref, pinned) -> list[EvalSession]:
-    """Read the original sessions in order and verify their pinned transcripts."""
+def saved_sessions(ref, pinned, sessions_by_id) -> list[EvalSession]:
+    """Read the saved sessions in order and verify their pinned metadata."""
     gone = "A saved input session is no longer available. Create a new run."
     entries = sorted(pinned.items(), key=lambda item: item[1]["order"])
     expected = ref.session_ids if ref.dataset_id else [ref.upload_id]
@@ -76,16 +79,36 @@ def pinned_sessions(services, ref, pinned) -> list[EvalSession]:
     changed = "A saved input transcript has changed. Create a new run."
     sessions = []
     for sid, entry in entries:
-        session = services.repository.get_session(sid)
-        if session is None or session.sid != sid:
+        session = sessions_by_id.get(sid)
+        if session is None:
             raise SavedInputUnavailable(gone)
         if session.transcript_ref.sha256 != entry["transcript_sha256"]:
             raise SavedInputUnavailable(changed)
+        fingerprint = session_fingerprint(session)
+        if (
+            session.sid != sid or session.sid != fingerprint[:32]
+            or session.input_sha256 != fingerprint
+            or session.dataset_session_id != entry["dataset_session_id"]
+            or session.source != ("dataset" if ref.dataset_id else "upload")
+            or session.dataset_id != ref.dataset_id
+        ):
+            raise SavedInputUnavailable("A saved input session has changed. Create a new run.")
+        sessions.append(session)
+    return sessions
+
+
+def pinned_sessions(services, ref, pinned) -> list[EvalSession]:
+    """Read the original sessions and verify their pinned transcript blobs."""
+    sessions = saved_sessions(ref, pinned, services.repository.get_sessions(pinned))
+    for session in sessions:
         try:
             read_transcript(services.blobs, session)
         except BlobNotFoundError:
-            raise SavedInputUnavailable(gone) from None
+            raise SavedInputUnavailable(
+                "A saved input session is no longer available. Create a new run."
+            ) from None
         except ValueError:
-            raise SavedInputUnavailable(changed) from None
-        sessions.append(session)
+            raise SavedInputUnavailable(
+                "A saved input transcript has changed. Create a new run."
+            ) from None
     return sessions

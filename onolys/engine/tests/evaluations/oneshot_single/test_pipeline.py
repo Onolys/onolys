@@ -5,18 +5,18 @@ import time
 from pathlib import Path
 
 import pytest
+from helpers.builders import session
 from helpers.equivalence import masked
 from helpers.litellm_capture import client as mock_client
 from helpers.litellm_capture import mock_reply, route
 
 from onolys_engine import Engine, FixtureClient, RunOptions, RunRequest, Transcript
-from onolys_engine.constants import EVALUATIONS_DIR
 from onolys_engine.errors import AllRunsFailed
 from onolys_engine.llm import LLMBadOutput, MetricsCollector
 from onolys_engine.validate import validate_output
 
 GOLDENS = Path(__file__).resolve().parents[2] / "golden/oneshot_single"
-FIXTURES = EVALUATIONS_DIR / "miti/fixtures"
+FIXTURES = Path(__file__).resolve().parents[2] / "fixtures/miti"
 
 
 def empty_reply(request):
@@ -75,7 +75,7 @@ async def test_invalid_provider_reply_fails_once_with_usage_and_deadline(mock):
     deadline = time.monotonic() + 30
     with pytest.raises(AllRunsFailed):
         await Engine.load("oneshot-single").run(
-            RunRequest(transcript=Transcript(turns=[]), change_goal="walk", model="mid",
+            RunRequest(transcript=session(900), change_goal="walk", model="mid",
                        speaker_map={"subject": "A"}),
             RunOptions(llm=llm, metrics=metrics, deadline=deadline),
         )
@@ -99,7 +99,7 @@ async def test_bad_reply_fails_without_retry_or_halving(failure):
                 {"quote": "made up quote", "code": "sr", "rationale": "invented"}]
         return result
     client = FixtureClient(replies=reply)
-    transcript = Transcript(turns=[{"id": "t1", "speaker": "A", "text": "Hello there."}])
+    transcript = session(900)
     with pytest.raises(AllRunsFailed):
         await Engine.load("oneshot-single").run(
             RunRequest(transcript=transcript, change_goal="walk", speaker_map={"subject": "A"}),
@@ -134,19 +134,20 @@ async def test_oversized_portion_fails_before_model_call(span, words, duration):
 
 
 @pytest.mark.parametrize("span,timed,duration,words", [
-    (None, True, 1_500_000, 5999),
-    ({"start_turn": 1, "end_turn": 2}, True, 3_600_000, 6001),
-    ({"start_ms": 3_599_999, "end_ms": 3_600_000}, True, 3_600_000, 6001),
-    ({"start_turn": 1, "end_turn": 2}, False, 3_600_000, 6001),
+    (None, True, 1_500_000, 5992),
+    ({"start_turn": 1, "end_turn": 9}, True, 3_600_000, 6001),
+    ({"start_ms": 3_599_992, "end_ms": 3_600_000}, True, 3_600_000, 6001),
+    ({"start_turn": 1, "end_turn": 9}, False, 3_600_000, 6001),
 ])
 async def test_boundary_and_narrow_portions_pass(span, timed, duration, words):
-    turns = [
-        {"id": "a", "speaker": "A", "text": "word " * words},
-        {"id": "b", "speaker": "B", "text": "selected"},
+    # One long turn, then the 5 clinician and 3 client turns the selected portion needs.
+    turns = [{"id": "a", "speaker": "A", "text": "word " * words}] + [
+        {"id": f"s{i}", "speaker": "A" if i < 5 else "B", "text": "selected"} for i in range(8)
     ]
     if timed:
-        turns[0].update(start_ms=0, end_ms=duration - 1)
-        turns[1].update(start_ms=duration - 1, end_ms=duration)
+        turns[0].update(start_ms=0, end_ms=duration - 8)
+        for i, t in enumerate(turns[1:]):
+            t.update(start_ms=duration - 8 + i, end_ms=duration - 7 + i)
     transcript = Transcript.model_validate({"duration_ms": duration, "turns": turns})
     before = transcript.model_dump()
     client = FixtureClient(replies=empty_reply)

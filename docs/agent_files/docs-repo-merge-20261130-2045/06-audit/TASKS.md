@@ -29,9 +29,9 @@ date: 2026-12-01
 | 02 | [Dead and compatibility](02-dead-compatibility/TASKS.md) | 34 | 01 merged | done |
 | 03 | [Duplicates](03-duplicates/TASKS.md) | 32 | 02 merged | done · [closure in #171](https://github.com/Onolys/onolys/pull/171) |
 | 03a | Make jscpd blocking in a dedicated PR | — | 03 merged, with zero configured duplicates | done · [#171](https://github.com/Onolys/onolys/pull/171) |
-| 04 | [Rules and reliability](04-rules-reliability/TASKS.md) | 76 | 03a merged | todo |
-| 05 | [Mission and eval objective](05-mission-eval/TASKS.md) | 10 | 04 merged | todo |
-| 07 | Docs rebuild | 27 | 05 merged | todo |
+| 04 | [Rules and reliability](04-rules-reliability/TASKS.md) | 76 | 03a merged | implemented · `fix/audit-final` CI and merge pending |
+| 05 | [Mission and eval objective](05-mission-eval/TASKS.md) | 10 | 04 changes on branch | implemented · `fix/audit-final` CI and merge pending |
+| 07 | Docs rebuild | 27 | `fix/audit-final` merged | todo |
 
 ### 01 Security
 
@@ -54,9 +54,11 @@ Reconcile shared code, provider and route configuration, and reusable UI and CI 
 
 ### 03a Make jscpd blocking
 
-The pinned scan found zero clones on [main at `a3ba4099`](https://github.com/Onolys/onolys/actions/runs/46721629883/job/142908305378). [#171](https://github.com/Onolys/onolys/pull/171) makes the check blocking. See [U16](03-duplicates/TASKS.md#u16--03a-make-the-jscpd-ci-check-blocking) for the clean and duplicate CI results. Stage 04 is next.
+The pinned scan found zero clones on [main at `a3ba4099`](https://github.com/Onolys/onolys/actions/runs/46721629883/job/142908305378). [#171](https://github.com/Onolys/onolys/pull/171) makes the check blocking. See [U16](03-duplicates/TASKS.md#u16--03a-make-the-jscpd-ci-check-blocking) for the clean and duplicate CI results.
 
 ### 04 Rules and reliability
+
+One PR from `fix/audit-final` will carry the remaining stage 04 changes and all of stage 05. GitHub CI and merge are pending.
 
 Fence stale product worker effects, validate conflicting speaker roles, preserve eval usage across retries, and clean up rejected report blobs. Fix the independently verified product upload race, transcription client, hidden errors, rules violations, unsupported defaults and evidence-backed quality issues. Use regression tests for interleavings, provider stubs, failure classification, responsive views and eval contract cases. Investigate the mobile upload failure through existing CI logs. F-064's scale-shard finding closed earlier in #106. See the [closure evidence](security-closure.md). Verify affected behavior using local static checks and existing CI test jobs.
 
@@ -66,10 +68,10 @@ Keep report uncertainty caveats specific and use the same per-line capability in
 
 ### 07 Docs rebuild
 
-Before the docs-only PR, resolve the path-only API test and plan the scripts README link change for the new setup path. See [F-199](../../chore-audit-20261201-0350/report.md#finding-f-199). Follow the [07 PRD](../07-docs-rebuild/PRD.md). Apply the docs findings against the final code, refresh the current architecture and source references, and verify links, indexes, accepted setup commands and documentation rules in CI. Include the docs associated with each earlier code change in that change's PR.
+The path-only API test in [F-199](../../chore-audit-20261201-0350/report.md#finding-f-199) was removed on `fix/audit-final` in `6698091b`. Update the scripts README link when the setup guide moves in the docs rebuild. Follow the [07 PRD](../07-docs-rebuild/PRD.md). Apply the docs findings against the final code, refresh the current architecture and source references, and verify links, indexes, accepted setup commands and documentation rules in CI. Include the docs associated with each earlier code change in that change's PR.
 
 Carried items: docs still hardcode Firebase CLI 15.37.0 (`docs/testing/local-setup.md`, `onolys/web/README.md`, `onolys/web/tests/e2e/README.md`, `onolys/api/README.md`); point them at `.github/firebase-tools-version` (U09, [#157](https://github.com/Onolys/onolys/pull/157)).
 
 ## Tracking and verification
 
-Create fix tasks per scoped PR and list every finding it addresses. A finding is closed when the PR merges and applicable verification passes. Record the merged PR and verification in the report or its linked fix tracker. Run scoped regression tests through the repo's CI, and use the existing merge gates for each PR. Start the next group after its dependency merges. Deferred owner checks, including [live cutover verification](../04-ci-deploy/cutover-runbook.md#deferred-owner-follow-ups) and [docs review](../07-docs-rebuild/PRD.md#manual-steps), do not gate these PRs or the docs rebuild.
+Create fix tasks per scoped PR and list every finding it addresses. A finding is closed when the PR merges and applicable verification passes. Record the merged PR and verification in the report or its linked fix tracker. Run scoped regression tests through the repo's CI, and use the existing merge gates for each PR. Start the docs rebuild after the combined stage 04 and 05 PR merges. Deferred owner checks, including [live cutover verification](../04-ci-deploy/cutover-runbook.md#deferred-owner-follow-ups) and [docs review](../07-docs-rebuild/PRD.md#manual-steps), do not gate these PRs or the docs rebuild.

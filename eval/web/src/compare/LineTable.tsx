@@ -2,7 +2,7 @@ import type { MouseEvent } from 'react';
 import { NOTE, DataTable, type Column, Disclosure } from '@ds';
 import { NO_LINE_OUTPUT } from '../constants';
 import type { CompareLineTable, LineAgreementCell, LineAgreementRow } from './compareApi';
-import { EvalLink, type CompareNavigate } from './CompareLink';
+import { EvalLink } from './CompareLink';
 import type { ComboLegendEntry } from './compareTypes';
 import { ALL_SESSIONS, type CompareUrlState } from './compareUrl';
 import { comboLetterOf, pct } from './report/helpers';
@@ -25,12 +25,11 @@ function followRow(event: MouseEvent<HTMLDivElement>) {
  event.target.closest('tbody tr')?.querySelector<HTMLAnchorElement>('a')?.click();
 }
 
-export function LineTable({ data, state, labels, legend, navigate }: {
+export function LineTable({ data, state, labels, legend }: {
  data: CompareLineTable;
  state: CompareUrlState;
  labels: SessionLabels;
  legend: ComboLegendEntry[];
- navigate: CompareNavigate;
 }) {
  if (data.missing) return null;
  const label = ({ session_id }: LineAgreementRow) => session_id === ALL_SESSIONS ? 'All' : sessionLabel(labels, session_id);
@@ -38,7 +37,7 @@ export function LineTable({ data, state, labels, legend, navigate }: {
   {
    key: 'session', header: 'Session', value: label,
    render: row => <EvalLink state={{ ...state, view: 'compare', tab: 'lines', session: row.session_id, turn: undefined }}
-    navigate={navigate} aria-current={row.session_id === state.session ? 'true' : undefined}>{label(row)}</EvalLink>,
+    aria-current={row.session_id === state.session ? 'true' : undefined}>{label(row)}</EvalLink>,
   },
   { key: 'human', header: 'Human', value: row => row.human.aligned, render: row => count(row.human.aligned) },
   ...(state.runs ?? []).map((key, index): Column<LineAgreementRow> => ({

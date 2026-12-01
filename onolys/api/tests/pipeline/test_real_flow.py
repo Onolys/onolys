@@ -24,7 +24,10 @@ from onolys_api.constants import TRANSCRIPT_ID
 from onolys_api.data import docs as data_docs
 from onolys_api.factory import build_adapters
 from onolys_api.pipeline.engine import RealEvaluation
+from onolys_api.reports import docs as report_docs
+from onolys_api.runs import docs as run_docs
 from onolys_api.transcription.providers import FixtureStt, RealStt, uri_hash
+from onolys_api.usage import docs as usage_docs
 
 pytestmark = pytest.mark.integration
 ROUTES = (
@@ -143,7 +146,7 @@ async def test_real_flow_reaches_report_ready_with_a_no_rating_report(make_env, 
     s = await env.status(sid)
     assert (s["status"], s["progress"], s["latest_report_version"]) == ("report_ready", 100, 1)
     assert env.engine.code_calls == 1
-    (run,) = data_docs.list_runs(env.db, env.uid, sid)
+    (run,) = run_docs.list_runs(env.db, env.uid, sid)
     assert run.validation.attempts == 1
     report = (await env.c.get(f"/v1/sessions/{sid}/reports/1", headers=env.h)).json()["report"]
     assert len(report["scorecard"]) == 14
@@ -240,17 +243,17 @@ async def test_real_invalid_lean_result_fails_once_with_safe_detail(make_env, mo
     monkeypatch.setattr(Engine, "run", record_run)
     sid = await env.to_awaiting_input()
     await env.run(sid, valid_card())
-    (run,) = data_docs.list_runs(env.db, env.uid, sid)
+    (run,) = run_docs.list_runs(env.db, env.uid, sid)
     detail = (await env.c.get(f"/v1/runs/{run.run_id}", headers=env.h)).json()
     assert run.status == "failed" and run.error == "output_invalid"
     assert run.released and data_docs.get_session(env.db, env.uid, sid).error.counted is False
     assert data_docs.get_user(env.db, env.uid).active_runs == 0
-    assert data_docs.get_usage(env.db, env.uid, run.cap_date).runs == 0
+    assert usage_docs.get_usage(env.db, env.uid, run.cap_date).runs == 0
     assert len(calls) == 1 and run.attempts == 1
     assert detail["validation"]["attempts"] == 1
     assert all(set(issue) == {"path", "message"} for issue in detail["validation"]["first_issues"])
     assert 0 < len(detail["validation"]["first_issues"]) <= 10
     assert detail["run_info"]["usage"]["calls"] >= 3
     assert "PHI-secret-output" not in json.dumps(detail) + caplog.text + str(run.model_dump())
-    assert data_docs.list_reports(env.db, env.uid, sid) == []
+    assert report_docs.list_reports(env.db, env.uid, sid) == []
     assert not any(env.app.state.db.blobs.root.glob(f"{env.uid}/{sid}/runs/**/*"))

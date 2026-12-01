@@ -1,7 +1,7 @@
 import { TriangleAlert } from 'lucide-react';
 import type { RunDetail } from '../api';
-import { CancellationNote, isActiveRun } from '../CancelRunDialog';
-import { PartialBadge, RunErrorNote, runErrorMessage } from '../RunStatus';
+import { CancellationNote, isActiveRun } from './CancelRunDialog';
+import { PartialBadge, RunErrorNote, runErrorMessage } from './RunStatus';
 import './run.css';
 
 /** Merges run-level notices: cancel requested, partial, run error. Renders nothing when there are none. */

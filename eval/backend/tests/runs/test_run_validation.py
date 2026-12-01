@@ -107,3 +107,11 @@ def test_launch_and_history_use_miti_evaluations_without_an_endpoint(services):
     assert history.status_code == 200
     assert set(row["run_id"] for row in history.json()["runs"]) == {run_id}
     assert history.json()["runs"][0]["engine"] == "miti"
+
+
+def test_every_evaluation_requires_a_change_goal_through_the_engine():
+    from onolys_engine import Engine
+
+    required = {name: Engine.load(name).requires_change_goal for name in Engine.evaluations()}
+    assert set(required) >= {"miti", "miti-jev", "oneshot-single", "oneshot-split"}
+    assert all(required.values())  # the shared input checks require a goal in every evaluation

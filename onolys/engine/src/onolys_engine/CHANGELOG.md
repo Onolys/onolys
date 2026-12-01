@@ -1,5 +1,30 @@
 # Engine changelog
 
+## engine-v22 — 2026-12-01
+- [Engine] Unknown-speaker warnings include the number of affected utterances in the report. The report omits raw warning details and turn IDs.
+
+## engine-v21 — 2026-12-01
+- [Engine] The public surface exports `MITI_MAX_CODED_MINUTES` (25) and `MITI_MAX_CODED_WORDS` (6,000), the coded-portion limits the input checks enforce. The product API serves them from here instead of keeping its own copy. Behavior is unchanged.
+
+## engine-v20 — 2026-12-01
+- [Engine] `Engine.requires_change_goal` tells callers whether a run needs a change goal; steps declare it with `@step(requires_change_goal=True)`. Eval's launch check uses it instead of looking for the removed `checks.change_goal` step, so launches again reject sources without a goal. Every evaluation requires one through the shared input checks.
+
+## engine-v19 — 2026-12-01
+- [Engine] One input-check block (`evaluations/shared/input_checks.yaml`, pulled in with `include:`) runs in every evaluation, with the mission limits: 25 minutes and 6,000 words (words checked first), short-session warning, change goal, minimum turns and language warning. `miti-jev` no longer caps at 20 minutes, and `oneshot-single` and `oneshot-split` now also reject too few turns and warn on short sessions and unvalidated languages. They check words before duration, as the other three do. `checks.portion_limits` loses `max_minutes` and `duration_first`; `checks.change_goal` is no longer a step.
+- [Engine] `miti-jev` stays without `globals.cap` and a tips step by design: its globals come from classifier probabilities and carry empty `reason` and `evidence`, so there is nothing to cap against or to base tips on. This differs from the other evaluations and is recorded here and in the eval catalog.
+
+## engine-v18 — 2026-12-01
+- [Engine] The wheel ships only the runtime fixtures (`fixtures/evaluation/{transcript,miti_result,report_no_rating}.json`). Test data (goldens, synthetic sessions, expected and threshold files) moves to `onolys/engine/tests/fixtures/miti/`, and the schema writer is `onolys/engine/tools/write_schemas.py` instead of `__main__` blocks in `report/model.py` and `scoring/result.py`. Reports are unchanged.
+
+## engine-v17 — 2026-12-01
+- [Engine] `RunRequest.change_goal` is limited to `MAX_CHANGE_GOAL_CHARS` (4000); longer text is rejected, never truncated. The product API (rating card, session and run records) and eval's session records use the same cap.
+- [Engine] Rule kinds register by name (`@rule_kind`) and steps declare their needs in `@step` metadata (`needs`, `segment`, `coder`, `check_with`); the loader and `Engine.load` no longer name steps. `llm.oneshot` takes its few-shot files in `with: fewshot`. The reflection judge's label choices come from the protocol's reflection group. Report output is unchanged.
+- [Engine] Prompts, the report layout and the schemas that several evaluations use move to `evaluations/shared/`. The MITI Parts prompt is its own file with part-mode rules and no override add-on text (`combos/segment-parts.md` is removed); the shared opening line and the decision rules are protocol instruction files. Provider error text goes through one redaction pass.
+- [Protocol] Split `coding_rules` into `coding_rules`, `decision_rules` and `coding_output_rules`; add `preamble` and `part_coding_rules` instructions. The volley prompts read the same except that the "prefer fewer splits" line sits with the splitting rule.
+
+## engine-v16 — 2026-12-01
+- [Engine] The package root exports `Engine`, types and errors only. Step and scoring helpers that eval rebuilds pipelines from (`build_volleys`, `segment_params`, `merge_codes`, `select_turns`, `evaluate`, `label_for`, route and model loaders, `RoleTurn`, `SegmentParams`) move to the named set in `onolys_engine.support`. Unused exports `Volley`, `ProtocolInfo`, `StageStatus` and `LLMClient` are removed. Reports are unchanged.
+
 ## engine-v15 — 2026-12-01
 - [Engine] Keep the tips fallback for transient provider failures and exhausted bad-output retries. Let permanent provider, configuration and programming errors fail the run.
 - [Engine] Warn when the reflection judge omits an item or a replacement reason is shortened. Reject malformed few-shot examples with their file and example number. Record fixture routes explicitly and use the shared price resolver when LiteLLM has no pricing entry.

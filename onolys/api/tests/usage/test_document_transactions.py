@@ -11,6 +11,7 @@ from helpers.document_builders import new_ids
 
 from onolys_api.data import docs as data_docs
 from onolys_api.usage import charge as usage_charge
+from onolys_api.usage import docs as usage_docs
 from onolys_api.usage.limits import LimitDefaults
 
 blobs = document_builders.blobs
@@ -33,12 +34,12 @@ def _reserve_in_parallel(repo, u, kinds, defaults, max_active=1000):
 
 def test_usage_increments_atomically_per_uid_date(repo):
     uid, _ = new_ids()
-    assert data_docs.get_usage(repo, uid, "2026-11-20").runs == 0
+    assert usage_docs.get_usage(repo, uid, "2026-11-20").runs == 0
     for _ in range(3):
         assert usage_charge.reserve_usage(repo, uid, "eval", "2026-11-20", LimitDefaults(5, 5), 5) == "ok"
-    assert data_docs.get_usage(repo, uid, "2026-11-20").runs == 3
-    assert data_docs.get_usage(repo, new_ids()[0], "2026-11-20").runs == 0
-    assert data_docs.get_usage(repo, uid, "2026-11-21").runs == 0
+    assert usage_docs.get_usage(repo, uid, "2026-11-20").runs == 3
+    assert usage_docs.get_usage(repo, new_ids()[0], "2026-11-20").runs == 0
+    assert usage_docs.get_usage(repo, uid, "2026-11-21").runs == 0
 
 
 @pytest.mark.parametrize(
@@ -74,7 +75,7 @@ def test_parallel_reserve_day_cap_3_per_kind(repo, kind):
         assert usage_charge.reserve_usage(repo, u, kind, "2026-11-20", defaults, 1000) == "ok"
     outs = _reserve_in_parallel(repo, u, [kind] * 2, defaults)
     assert outs.count("ok") == 1 and outs.count("day_cap") == 1
-    day = data_docs.get_usage(repo, u, "2026-11-20")
+    day = usage_docs.get_usage(repo, u, "2026-11-20")
     assert day.runs + day.interviews == 3
 
 
@@ -82,7 +83,7 @@ def test_parallel_reserve_mixed_kinds(repo):
     u = f"u-{uuid.uuid4().hex[:8]}"
     outs = _reserve_in_parallel(repo, u, ["eval", "interview"] * 2, LimitDefaults(1, 1))
     assert outs.count("ok") == 2 and outs.count("day_cap") == 2
-    day = data_docs.get_usage(repo, u, "2026-11-20")
+    day = usage_docs.get_usage(repo, u, "2026-11-20")
     assert (day.runs, day.interviews) == (1, 1)
     assert data_docs.get_user(repo, u).active_runs == 1
 
@@ -92,8 +93,8 @@ def test_reserve_usage_refusal_writes_nothing_and_release_floors_at_zero(repo):
     d = LimitDefaults(1, 1)
     assert usage_charge.reserve_usage(repo, u, "eval", day, d, 5) == "ok"
     assert usage_charge.reserve_usage(repo, u, "eval", day, d, 5) == "day_cap"
-    assert data_docs.get_usage(repo, u, day).runs == 1
+    assert usage_docs.get_usage(repo, u, day).runs == 1
     usage_charge.release_usage(repo, u, "eval", day, refund=True)
     usage_charge.release_usage(repo, u, "eval", day, refund=True)
-    assert data_docs.get_usage(repo, u, day).runs == 0
+    assert usage_docs.get_usage(repo, u, day).runs == 0
     assert data_docs.get_user(repo, u).active_runs == 0

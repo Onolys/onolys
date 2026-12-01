@@ -73,9 +73,9 @@ def build_report(
     count_ids = [i["id"] for i in items if i["kind"] == "count"]
 
     # Top-level result warnings, then every run's own (quote_not_found, overlap,
-    # insufficient_evidence, capped, ...). The report `Warning` carries code + item only.
+    # insufficient_evidence, capped, ...). Keep structured counts and omit raw details.
     out_warnings: list[Warning] = [
-        Warning(code=w.code, item_id=w.item_id)
+        Warning(code=w.code, item_id=w.item_id, affected_turn_count=w.affected_turn_count)
         for w in [*result.warnings, *(w for r in result.results for w in r.warnings)]
     ]
     scorecard: list[ScorecardRow] = []

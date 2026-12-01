@@ -40,8 +40,10 @@ class PhacConverter(Converter):
 
     def build(self, source, session, files):
         transcript, gold = super().build(source, session, files)
-        # Parse warnings are reported and fail the exit status, but gold stays warning-free.
-        gold.parse.warnings.clear()
+        # Parse warnings stay on the converter (reported, fail the exit status); gold gets
+        # its own empty list, so it stays warning-free without erasing the report lines.
+        if gold is not None:
+            gold.parse.warnings = []
         return transcript, gold
 
     def turns(self, source, session):

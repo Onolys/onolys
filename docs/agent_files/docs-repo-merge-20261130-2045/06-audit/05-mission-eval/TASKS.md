@@ -1,15 +1,15 @@
 ---
-status: draft
-summary: Scoped stage 05 PRs covering all 10 mission and eval objective findings, none closed yet
+status: in-progress
+summary: Stage 05 mission and eval objective findings implemented on fix/audit-final
 date: 2026-12-01
 ---
 # Tasks for 05 Mission and eval objective
 
-Use [06 Audit](../PRD.md), the [master tasks](../TASKS.md), the [ranked report and approved defaults](../../../chore-audit-20261201-0350/report.md) (owner decisions [OD-3](../../../chore-audit-20261201-0350/report.md#od-3), [OD-5](../../../chore-audit-20261201-0350/report.md#od-5), [OD-7](../../../chore-audit-20261201-0350/report.md#od-7)), the [approved objective](../../../chore-audit-20261201-0350/objective.md), [mission](../../../../mission.md) and `docs/rules/*.md`. Start after stage 04 merges. Each row is a scoped PR. Branch each PR off current main, and merge the prerequisite and any PR that touches the same files before starting the dependent PR. Use the existing product, eval and repository CI gates. Local runs are typecheck and lint only; push and let CI run the tests.
+Use [06 Audit](../PRD.md), the [master tasks](../TASKS.md), the [ranked report and approved defaults](../../../chore-audit-20261201-0350/report.md) (owner decisions [OD-3](../../../chore-audit-20261201-0350/report.md#od-3), [OD-5](../../../chore-audit-20261201-0350/report.md#od-5), [OD-7](../../../chore-audit-20261201-0350/report.md#od-7)), the [approved objective](../../../chore-audit-20261201-0350/objective.md), [mission](../../../../mission.md) and `docs/rules/*.md`. Stage 05 is implemented on `fix/audit-final` with the remaining stage 04 changes for a single PR. GitHub CI and merge are pending.
 
-Source recheck on main at `d9d53f0a` (stages 01 to 02 merged, stage 03 U01 to U10 merged, U09 in #157 and U10 in #156). Findings are the 10 with fix group "05 Mission and eval objective": F-005, F-086, F-112, F-115, F-116, F-125, F-186, F-191, F-196, F-198. None is closed by stages 01 to 03; each is still open at its cited lines (line numbers may have drifted). F-006 is listed under OD-5 but belongs to stage 04 (R15) and is not in this stage. For every task, re-read the cited lines first and drop any part an earlier PR already changed. Core rules apply: an engine or protocol change bumps the engine version, the changelog and the root `uv.lock` in the same PR (rule 1); a change to a dataset item's labels or transcript gives it a new id (rule 2). Comparison identity changes (M01) can invalidate stored fingerprints; record that in the PR.
+Source recheck on main at `d9d53f0a` (stages 01 to 02 merged, stage 03 U01 to U10 merged, U09 in #157 and U10 in #156). Findings are the 10 with fix group "05 Mission and eval objective": F-005, F-086, F-112, F-115, F-116, F-125, F-186, F-191, F-196, F-198. None was closed by stages 01 to 03. At that recheck, each was still open at its cited lines (line numbers may have drifted). F-006 is listed under OD-5 but belongs to stage 04 (R15) and is not in this stage. For every task, re-read the cited lines first and drop any part an earlier PR already changed. Core rules apply: an engine or protocol change bumps the engine version, the changelog and the root `uv.lock` in the same PR (rule 1); a change to a dataset item's labels or transcript gives it a new id (rule 2). Comparison identity changes (M01) can invalidate stored fingerprints; record that in the PR.
 
-## Findings already closed
+## Findings already closed at the source recheck
 
 | Finding | Status | PR and evidence |
 | --- | --- | --- |
@@ -19,19 +19,19 @@ Source recheck on main at `d9d53f0a` (stages 01 to 02 merged, stage 03 U01 to U1
 
 | Task | Scope | Findings | Depends on | Status |
 | --- | --- | --- | --- | --- |
-| M01 | Eval backend: canonical comparison identity | F-005 | R03, R15, R16, R18, R20 | todo |
-| M02 | Eval core: one per-engine scoring and evidence capability | F-196 | R18, R20 | todo |
-| M03 | Engine: one input-check block for every evaluation | F-112 | R13 | todo |
-| M04 | Eval backend: prod label from canonical route inputs | F-115 | R15, R19, R20, R27 | todo |
-| M05 | Product API and web: optional coded span at session input | F-116 | R05, R09, R21, R22, R24 | todo |
-| M06 | Mission: state the audio ingestion cap | F-125 | M05, R21 | todo |
-| M07 | Product web: specific report caveats and span meta line | F-191, F-198 | R24, M03 | todo |
-| M08 | Product web: manual citation in Terms | F-086 | R24 | todo |
-| M09 | Eval web: show the quality label in the Line view | F-186 | R28, R30 | todo |
+| M01 | Eval backend: canonical comparison identity | F-005 | R03, R15, R16, R18, R20 | implemented · `990f1712` |
+| M02 | Eval core: one per-engine scoring and evidence capability | F-196 | R18, R20 | implemented · `06e1d38b` |
+| M03 | Engine: one input-check block for every evaluation | F-112 | R13 | implemented · `0532545c` |
+| M04 | Eval backend: prod label from canonical route inputs | F-115 | R15, R19, R20, R27 | implemented · `3ae26b18` |
+| M05 | Product API and web: optional coded span at session input | F-116 | R05, R09, R21, R22, R24 | implemented · `c3b94bed` |
+| M06 | Mission: state the audio ingestion cap | F-125 | M05, R21 | implemented · `3b8de086`, `33dfc80e` |
+| M07 | Product web: specific report caveats and span meta line | F-191, F-198 | R24, M03 | implemented · `97c55700` |
+| M08 | Product web: manual citation in Terms | F-086 | R24 | implemented · `ee42f325` |
+| M09 | Eval web: show the quality label in the Line view | F-186 | R28, R30 | implemented · `81cd4c9d` |
 
-Task count: 9. Finding count: 10 (0 closed, 10 open).
+Task count: 9. Finding count: 10. Closure awaits GitHub CI and merge.
 
-Order and pairs (two at a time, different areas, no shared files or prerequisite): M01+M03, M02+M08, M04+M05, M06+M09, M07 alone. M03 bumps the engine version, so it runs before any other engine change in this stage. M05 changes the API contract and web together and M06 states its result, so M06 follows. Stage 04 file overlap: R03, R15, R16 and R18 with M01 (`eval_sessions.py`, `compare/loader.py`, `runs/create.py`); R18 and R20 with M02 (`constants.py`, metrics layout); R12 and R13 with M03 (engine pipelines, version series); R15, R19 and R27 with M04 (`catalog.py`, backend image, eval Firebase and boot config); R05, R09, R21, R22 and R24 with M05 and M07 (rating schema, API data models, upload limits, web wording); R28 and R30 with M09 (eval web display and layout). All of these are merged before this stage starts, so the entries matter only if the gate is relaxed or a rebase is needed.
+Original implementation order and pairs (two at a time, different areas, no shared files or prerequisite): M01+M03, M02+M08, M04+M05, M06+M09, M07 alone. M03 bumps the engine version, so it runs before any other engine change in this stage. M05 changes the API contract and web together and M06 states its result, so M06 follows. Stage 04 file overlap: R03, R15, R16 and R18 with M01 (`eval_sessions.py`, `compare/loader.py`, `runs/create.py`); R18 and R20 with M02 (`constants.py`, metrics layout); R12 and R13 with M03 (engine pipelines, version series); R15, R19 and R27 with M04 (`catalog.py`, backend image, eval Firebase and boot config); R05, R09, R21, R22 and R24 with M05 and M07 (rating schema, API data models, upload limits, web wording); R28 and R30 with M09 (eval web display and layout). The prerequisites are either merged or earlier commits on `fix/audit-final`.
 
 ## M01 — Eval backend: canonical comparison identity
 

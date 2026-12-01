@@ -104,7 +104,7 @@ async function signOutViaSettings(page) {
   await expect(page.getByRole("heading", { name: "Settings" })).toBeFocused(); // menu close must not steal page-change focus
   await accountMenu(page, "Sign out");
 }
-/** From the New Session chooser (nav "New Session"), open the upload page via the "Rate a recording" card. */
+/** From the New Session chooser (nav "New Session"), open the upload page via the "Code a recording" card. */
 async function openUpload(page) {
   await page.locator("header nav a", { hasText: "New Session" }).click();
   await page.getByRole("main").getByRole("link", { name: "New session", exact: true }).click();
@@ -139,22 +139,47 @@ async function requireOkResponse(response, route) {
   throw new Error(`${route} returned ${response.status()}: ${body.slice(0, 300)}`);
 }
 
-async function uploadSession(page, { title = "Visit 3", dbl = false } = {}) {
+async function uploadSession(page, { title = "Visit 3", dbl = false, codedSpan } = {}) {
   await openUpload(page);
   await page.getByLabel(/Title/i).fill(title);
   await page.getByLabel("Change goal", { exact: true }).fill("Walk more in the evenings");
   await page.locator("input[type=file]").setInputFiles(FIX("ten-min.mp3"));
+  if (codedSpan) {
+    const spanStart = page.getByLabel("Span start (mm:ss)");
+    const spanEnd = page.getByLabel("Span end (mm:ss)");
+    await expect(spanStart).toHaveAttribute("inputmode", "text");
+    await expect(spanEnd).toHaveAttribute("inputmode", "text");
+    await spanStart.fill(codedSpan.start);
+    await spanEnd.fill(codedSpan.start);
+    await expect(page.getByRole("alert")).toHaveText("The end must be after the start.");
+    await expect(page.getByRole("button", { name: "Start", exact: true })).toBeDisabled();
+    await spanEnd.fill(codedSpan.end);
+  }
   const start = page.getByRole("button", { name: "Start", exact: true });
   await expect(start).toBeEnabled();
   // Register both waits before clicking. Check each response as it arrives so a failed create is
   // reported immediately even when no audio request follows.
   const created = page.waitForResponse((r) => r.request().method() === "POST" && r.url() === `${API}/sessions`, { timeout: 30_000 })
-    .then((response) => requireOkResponse(response, "POST /v1/sessions"));
+    .then(async (response) => {
+      await requireOkResponse(response, "POST /v1/sessions");
+      expect(response.status()).toBe(202);
+    });
   const audio = page.waitForResponse((r) => r.request().method() === "POST" && /\/v1\/sessions\/[^/]+\/audio$/.test(r.url()), { timeout: 30_000 })
     .then((response) => requireOkResponse(response, "POST /v1/sessions/{id}/audio"));
   await Promise.all([created, audio, dbl ? start.dblclick() : start.click()]);
   await expect(page).toHaveURL(/\/sessions\/(?!new$)[^/]+$/, { timeout: 30_000 });
   return new URL(page.url()).pathname.split("/")[2];
+}
+
+async function expectReportTableLayout(page, stacked) {
+  for (const name of ["Summary scores", "Behaviour counts"]) {
+    const table = page.getByRole("table", { name });
+    await expect(table).toHaveCSS("display", stacked ? "block" : "table");
+    const label = table.locator(".ui-table-cell-label").first();
+    if (stacked) await expect(label).toBeVisible();
+    else await expect(label).toBeHidden();
+    expect(await table.evaluate((element) => element.scrollWidth <= element.clientWidth + 1), name).toBe(true);
+  }
 }
 
 async function confirmSpeaker(page) {
@@ -181,4 +206,4 @@ async function firestore(page, path, fields) {
   return response.json();
 }
 
-module.exports = { SHOTS, FIX, PW, shot, collect, field, emailFor, verifyEmail, confirmVerified, signUp, signUpVerified, spa, openUpload, accountMenu, signOutViaSettings, navLinks, hasHScroll, path_, observeApi, api, uploadSession, confirmSpeaker, expectReport, firestore };
+module.exports = { SHOTS, FIX, PW, shot, collect, field, emailFor, verifyEmail, confirmVerified, signUp, signUpVerified, spa, openUpload, accountMenu, signOutViaSettings, navLinks, hasHScroll, path_, observeApi, api, uploadSession, expectReportTableLayout, confirmSpeaker, expectReport, firestore };

@@ -22,6 +22,8 @@ from starlette.websockets import WebSocketDisconnect, WebSocketState
 
 from onolys_api import logs
 from onolys_api.constants import (
+    INTERVIEW_ABANDONED,
+    INTERVIEW_ENDED,
     INTERVIEW_LIVE,
     INTERVIEW_OPEN_STATES,
     RELAY_AUTH_TIMEOUT_S,
@@ -33,11 +35,11 @@ from onolys_api.constants import (
     RELAY_REOPEN_BACKOFF_S,
     RELAY_SUBPROTOCOL,
 )
-from onolys_api.data import docs
-from onolys_api.data.models import InterviewDoc
 from onolys_api.data.store import NotFoundError
 from onolys_api.errors import ApiError
+from onolys_api.voice import docs as interview_docs
 from onolys_api.voice import service
+from onolys_api.voice.docs import InterviewDoc
 from onolys_api.voice.provider import (
     AudioOut,
     Clock,
@@ -50,7 +52,6 @@ from onolys_api.voice.provider import (
     VoiceProviderError,
     VoiceSession,
     build_system_prompt,
-    load_voice_config,
     select_voice,
 )
 from onolys_api.voice.service import settle_interview
@@ -146,7 +147,7 @@ class Relay:
             language=sc["language"],
             system_prompt=build_system_prompt(sc),
             resumption_handle=self.handle,
-            config=load_voice_config(),
+            config=self.ws.app.state.voice_config,
         )
 
     async def run(self) -> None:
@@ -163,7 +164,7 @@ class Relay:
         await self.ws.accept(subprotocol=RELAY_SUBPROTOCOL)
         self.uid = uid
         try:  # ownership first: a non-owner must not even cut the owner's socket
-            await _io(docs.get_interview, self.db, uid, self.iid)
+            await _io(interview_docs.get_interview, self.db, uid, self.iid)
         except NotFoundError:
             await self.fail("interview_not_found", CLOSE_NOT_FOUND)  # same for foreign and missing
             return
@@ -190,7 +191,7 @@ class Relay:
     async def _serve(self, conn: Connection) -> None:
         settings = self.settings
         try:
-            doc = await _io(docs.get_interview, self.db, self.uid, self.iid)
+            doc = await _io(interview_docs.get_interview, self.db, self.uid, self.iid)
         except NotFoundError:
             await self.fail("interview_not_found", CLOSE_NOT_FOUND)  # same for foreign and missing
             return
@@ -208,7 +209,7 @@ class Relay:
             # never went live and the picker has been open too long: refundable, not a live
             # interview (the sweep's ceiling would cut it off mid-call)
             await _io(
-                settle_interview, self.db, settings, self.uid, self.iid, "abandoned",
+                settle_interview, self.db, settings, self.uid, self.iid, INTERVIEW_ABANDONED,
                 self.clock.wall(),
             )  # fmt: skip
             await self.fail("interview_not_live", CLOSE_NOT_LIVE)
@@ -217,14 +218,14 @@ class Relay:
             gap = (self.clock.wall() - doc.disconnected_at).total_seconds()
             if gap > settings.ai_reconnect_seconds:  # too late: the interview ends as it was
                 await _io(
-                    settle_interview, self.db, settings, self.uid, self.iid, "ended",
+                    settle_interview, self.db, settings, self.uid, self.iid, INTERVIEW_ENDED,
                     self.clock.wall(),
                 )  # fmt: skip
                 await self.fail("interview_not_live", CLOSE_NOT_LIVE)
                 return
         if doc.connects >= settings.ai_max_connects:  # a reconnect loop: end it as it stands
             await _io(
-                settle_interview, self.db, settings, self.uid, self.iid, "ended",
+                settle_interview, self.db, settings, self.uid, self.iid, INTERVIEW_ENDED,
                 self.clock.wall(),
             )  # fmt: skip
             await self.fail("interview_not_live", CLOSE_NOT_LIVE)
@@ -346,7 +347,7 @@ class Relay:
 
     async def _finish(self, duration_s: float) -> None:
         await _io(
-            settle_interview, self.db, self.settings, self.uid, self.iid, "ended",
+            settle_interview, self.db, self.settings, self.uid, self.iid, INTERVIEW_ENDED,
             self.clock.wall(), duration_s, self.conn_id or None,
         )  # fmt: skip
 
@@ -463,7 +464,7 @@ class Relay:
         while True:
             await self.clock.sleep(RELAY_POLL_INTERVAL_S)
             try:
-                doc = await _io(docs.get_interview, self.db, self.uid, self.iid)
+                doc = await _io(interview_docs.get_interview, self.db, self.uid, self.iid)
             except NotFoundError:
                 raise _Fatal("not_live") from None
             if doc.state != INTERVIEW_LIVE or doc.conn_id != self.conn_id:

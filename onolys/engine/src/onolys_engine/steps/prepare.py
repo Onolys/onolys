@@ -8,6 +8,7 @@ from onolys_engine.constants import (
     MAX_SHOWN_INPUT_TURNS,
     ROLE_OTHER,
     ROLE_SUBJECT,
+    UNKNOWN_SPEAKER,
     UNKNOWN_SPEAKER_CODE,
 )
 from onolys_engine.errors import InputError
@@ -38,7 +39,7 @@ def mark_roles(
         if t.speaker == subject:
             out.append(RoleTurn(t, SUBJECT))
             continue
-        if t.speaker == "unknown" or (other is not None and t.speaker != other):
+        if t.speaker == UNKNOWN_SPEAKER or (other is not None and t.speaker != other):
             unknown.append(t.id)
         out.append(RoleTurn(t, OTHER))
     warnings = []
@@ -49,6 +50,7 @@ def mark_roles(
         warnings.append(
             ResultWarning(
                 code=UNKNOWN_SPEAKER_CODE,
+                affected_turn_count=len(unknown),
                 detail=f"{len(unknown)} turn(s) with unknown speaker treated as other: {shown}",
             )
         )

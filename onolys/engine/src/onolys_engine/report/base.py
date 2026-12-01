@@ -2,7 +2,7 @@
 
 from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, PositiveInt, model_validator
 
 from onolys_engine.constants import REPORT_WARNING_CODES
 from onolys_engine.scoring.result import Offset, WarningCode
@@ -18,6 +18,9 @@ class Warning(ReportModel):  # noqa: A001 - name matches the report format
         description="Report code (see WARNING_CODES), a result warning code or a pack code.",
     )
     item_id: str | None = None
+    affected_turn_count: PositiveInt | None = Field(
+        default=None, exclude_if=lambda value: value is None,
+    )
 
 
 class Line(BaseModel):

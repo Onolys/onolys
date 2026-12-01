@@ -12,6 +12,7 @@ from onolys_api.data import docs as data_docs
 from onolys_api.data.models import transcript_sha256
 from onolys_api.data.store import NotFoundError
 from onolys_api.sessions import lifecycle as sessions_lifecycle
+from onolys_api.usage import docs as usage_docs
 from onolys_api.usage import limits as caps
 
 pytestmark = pytest.mark.unit
@@ -40,7 +41,7 @@ async def test_upload_gate_and_normalized_storage(client, app, queue, kind):
     t = data_docs.get_transcript(app.state.db, "upload-user", sid, "current").transcript
     assert t.language is None and len(t.turns) == 2
     assert not queue.calls
-    assert data_docs.get_usage(app.state.db, "upload-user", caps.utc_date()).runs == 0
+    assert usage_docs.get_usage(app.state.db, "upload-user", caps.utc_date()).runs == 0
 
 
 @pytest.mark.parametrize("large_body", [False, True])
@@ -87,10 +88,10 @@ async def test_first_run_accounts_exact_n_runs(client, app, queue, before):
     s = data_docs.get_session(app.state.db, "upload-user", sid)
     assert s.state == "running" and s.first_run_id
     assert len(queue.calls) == 1 and queue.calls[0].kind == "run"
-    assert data_docs.get_usage(app.state.db, "upload-user", caps.utc_date()).runs == 3
+    assert usage_docs.get_usage(app.state.db, "upload-user", caps.utc_date()).runs == 3
     again = await upload(client, sid, json.dumps(document()))
     assert again.status_code == 409
-    assert data_docs.get_usage(app.state.db, "upload-user", caps.utc_date()).runs == 3
+    assert usage_docs.get_usage(app.state.db, "upload-user", caps.utc_date()).runs == 3
 
 
 async def test_named_upload_waits_for_speaker_confirmation(client, app, queue):
@@ -106,7 +107,7 @@ async def test_named_upload_waits_for_speaker_confirmation(client, app, queue):
         f"/v1/sessions/{sid}/speakers/confirm", headers=auth_headers(), json={"clinician_speaker": "Pat"}
     )
     assert r.status_code == 202 and r.json()["session"]["status"] == "running"
-    assert data_docs.get_usage(app.state.db, "upload-user", caps.utc_date()).runs == 1
+    assert usage_docs.get_usage(app.state.db, "upload-user", caps.utc_date()).runs == 1
 
 
 async def test_daily_cap_holds_upload(client, app, queue):
@@ -120,7 +121,7 @@ async def test_daily_cap_holds_upload(client, app, queue):
     s = data_docs.get_session(app.state.db, "upload-user", sid)
     assert s.state == "awaiting_input" and s.error.code == "daily_cap_reached"
     assert not queue.calls
-    assert data_docs.get_usage(app.state.db, "upload-user", caps.utc_date()).runs == 0
+    assert usage_docs.get_usage(app.state.db, "upload-user", caps.utc_date()).runs == 0
 
 
 @pytest.mark.parametrize(
@@ -268,3 +269,59 @@ async def test_racing_transcript_put_cannot_overwrite_the_winner(monkeypatch, cl
     assert r.status_code == 409, r.text
     t = data_docs.get_transcript(repo, "upload-user", sid, "current").transcript
     assert t.turns[0].text.startswith("winner")  # the loser did not overwrite it
+
+
+def _timed(minutes):
+    """Two timed turns covering `minutes` in total."""
+    half = minutes * 30_000
+    doc = document()
+    doc["turns"][0].update(start_ms=0, end_ms=half)
+    doc["turns"][1].update(start_ms=half, end_ms=2 * half)
+    return doc
+
+
+@pytest.mark.parametrize("span", [{"start_ms": 0, "end_ms": 60_000}, {"start_turn": 0, "end_turn": 1}])
+async def test_a_valid_coded_span_at_session_input_is_stored_and_accepted(client, app, queue, span):
+    sid = await create(client, coded_span=span)
+    r = await upload(client, sid, json.dumps(_timed(40)))
+    assert r.status_code == 202, r.text
+    stored = data_docs.get_session(app.state.db, "upload-user", sid).coded_span
+    assert stored.model_dump(exclude_none=True) == span
+
+
+@pytest.mark.parametrize("span", [
+    {"start_ms": 5000, "end_ms": 5000}, {"start_ms": 9000, "end_ms": 1000},
+    {"start_turn": 3, "end_turn": 1}, {"start_ms": 0}, {"start_ms": 0, "end_ms": 1, "start_turn": 0, "end_turn": 1},
+])
+async def test_an_inverted_or_incomplete_coded_span_is_invalid_coded_span(client, span):
+    r = await client.post("/v1/sessions", headers=auth_headers(), json={"coded_span": span})
+    assert r.status_code == 422
+    assert r.json()["details"][0]["code"] == "invalid_coded_span"
+
+
+async def test_an_over_limit_coded_portion_is_session_too_long_and_a_narrow_span_is_not(client):
+    long = json.dumps(_timed(40))
+    wide = await create(client, coded_span={"start_ms": 0, "end_ms": 26 * 60_000})
+    r = await upload(client, wide, long)
+    assert (r.status_code, r.json()["details"][0]["code"]) == (422, "session_too_long")
+
+    edge = await create(client, coded_span={"start_ms": 0, "end_ms": 25 * 60_000})
+    assert (await upload(client, edge, long)).status_code == 202
+    whole = await create(client)
+    r = await upload(client, whole, long)
+    assert (r.status_code, r.json()["details"][0]["code"]) == (422, "session_too_long")
+
+
+async def test_the_published_word_limit_matches_transcript_validation(client):
+    from onolys_engine import MITI_MAX_CODED_WORDS
+
+    edge = {
+        "turns": [
+            {"id": "t1", "speaker": "A", "text": " ".join(["w"] * (MITI_MAX_CODED_WORDS - 1)), "role": "clinician"},
+            {"id": "t2", "speaker": "B", "text": "w", "role": "client"},
+        ],
+    }
+    assert (await upload(client, await create(client), json.dumps(edge))).status_code == 202
+    edge["turns"][1]["text"] = "w w"
+    r = await upload(client, await create(client), json.dumps(edge))
+    assert (r.status_code, r.json()["details"][0]["code"]) == (422, "session_too_long")

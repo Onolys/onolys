@@ -1,5 +1,6 @@
 """Eval run routes: create and cancel."""
 
+import logging
 from datetime import UTC, datetime
 
 from fastapi import APIRouter, HTTPException, Request
@@ -10,20 +11,24 @@ from onolys_eval_backend.access import require_run
 from onolys_eval_backend.eval_sessions import (
     SessionImportError,
 )
+from onolys_eval_backend.logs import log_unavailable
 from onolys_eval_backend.matrix import (
     RunTooLarge,
     SelectionError,
 )
 from onolys_eval_backend.runs.create import create_run
-from onolys_eval_backend.runs.models import (
+from onolys_eval_backend.runs.responses import (
+    CancelResult,
     DuplicateRuns,
+    DuplicateRunsResponse,
+    LaunchResult,
     ModelKindMismatch,
     RunInputError,
     RunRequest,
 )
-from onolys_eval_backend.runs.responses import CancelResult, DuplicateRunsResponse, LaunchResult
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 
 
 @router.post(
@@ -46,12 +51,16 @@ def post_run(request: Request, body: RunRequest):
     except ModelKindMismatch as error:
         raise HTTPException(422, error.detail) from None
     except (RunInputError, SessionImportError) as error:
+        log_unavailable(logger, "run_create", "invalid", error)
         raise HTTPException(422, str(error)) from None
     except DuplicateRuns as error:
         raise HTTPException(409, {"code": "duplicate_runs", "matches": error.matches}) from None
-    except (ValueError, BlobNotFoundError, InputError, InvalidCodedSpan, SessionTooLong):
+    except (ValueError, BlobNotFoundError, InputError, InvalidCodedSpan, SessionTooLong) as error:
+        absent = isinstance(error, BlobNotFoundError)
+        log_unavailable(logger, "run_create", "absent" if absent else "invalid", error)
         raise HTTPException(422, "Invalid run selection or input.") from None
-    except Exception:
+    except Exception as error:
+        log_unavailable(logger, "run_create", "infrastructure", error)
         raise HTTPException(503, "Run creation unavailable.") from None
 
 

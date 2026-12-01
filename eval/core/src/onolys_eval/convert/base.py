@@ -25,8 +25,8 @@ import yaml
 
 from ..contracts import Contract, Nonempty, TimeSpan
 from ..fetch import default_cache, require_external_path
-from ..gold import COUNT_IDS, CountId, Gold
-from ..manifest import DatasetManifest, SessionManifest
+from ..gold import COUNT_IDS, GLOBAL_IDS, CountId, GlobalId, Gold
+from ..manifest import DatasetManifest, LabelCoverage, SessionManifest
 
 DATASETS_DIR = Path(__file__).resolve().parents[4] / "datasets"
 CONVERTERS: dict[str, type["Converter"]] = {}
@@ -42,6 +42,11 @@ class Mapping(Contract):
     # Count ids the dataset labels (integers, 0 when absent); the rest are null.
     # Omitted = every count is labeled; [] = none is.
     labeled: list[CountId] | None = None
+    # Global ids the dataset labels, and whether it has per-line codes (same defaults: all).
+    labeled_globals: list[GlobalId] | None = None
+    line_labels: bool = True
+    # Notes shown with the dataset's line metrics; published in the bucket manifest.
+    dataset_notes: list[Nonempty] = []
     label_scheme: Nonempty | None = None
     label_source: Nonempty | None = None
 
@@ -51,6 +56,14 @@ def load_mapping(dataset_id: str, datasets_dir: Path = DATASETS_DIR) -> Mapping:
     if not path.exists():
         return Mapping()
     return Mapping.model_validate(yaml.safe_load(path.read_text()) or {})
+
+
+def label_coverage(mapping: Mapping) -> LabelCoverage:
+    """What the mapping says the dataset labels (omitted lists mean every id)."""
+    return LabelCoverage(
+        counts=list(COUNT_IDS if mapping.labeled is None else mapping.labeled),
+        globals=list(GLOBAL_IDS if mapping.labeled_globals is None else mapping.labeled_globals),
+        line_labels=mapping.line_labels)
 
 
 class Converter:

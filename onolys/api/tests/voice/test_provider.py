@@ -42,7 +42,7 @@ from onolys_api.voice.provider import (
     validate_voice_config,
 )
 
-log = logging.getLogger("onolys_engine")
+log = logging.getLogger("onolys_api.events")
 pytestmark = pytest.mark.unit
 
 REPO = pathlib.Path(__file__).resolve().parents[3]

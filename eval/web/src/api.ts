@@ -1,8 +1,9 @@
 import createClient, { type RequestBodyOption } from 'openapi-fetch';
 import { createCompareApi } from './compare/compareApi';
+import { AUDIO_NAME_PATTERN } from './constants';
 import { MAX_GOLD_BYTES, MAX_UPLOAD_BYTES } from './generated/metadata';
 import type { components, paths } from './generated/schema';
-import { responseData } from './transport/responseData';
+import { responseData } from './responseData';
 
 type Schema = components['schemas'];
 type OptionsQuery = NonNullable<paths['/v1/options']['get']['parameters']['query']>;
@@ -111,7 +112,7 @@ export function createEvalApi(base: string, fetcher: typeof fetch, storageFetch:
     dataset: (dataset_id: string) =>
       responseData(client.GET('/v1/datasets/{dataset_id}', { params: { path: { dataset_id } } })),
     upload: async (input: UploadInput): Promise<Upload> => {
-      if (!/\.(mp3|wav|m4a|webm|ogg)$/i.test(input.file.name)) {
+      if (!AUDIO_NAME_PATTERN.test(input.file.name)) {
         return responseData(client.POST('/v1/uploads', {
           body: { ...input, coded_span: input.coded_span ? JSON.stringify(input.coded_span) : undefined },
           bodySerializer(values) {

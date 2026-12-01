@@ -12,6 +12,7 @@ from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 from onolys_api.constants import (
     ADAPTER_KINDS,
     APP_HOSTS,
+    ENV_TEST,
     ENVS,
     LOCAL_CONFIG_DIR,
     LOCAL_ENVS,
@@ -60,7 +61,7 @@ class Settings(BaseSettings):
         frozen=True, alias_generator=str.upper, populate_by_name=True,
     )
 
-    env: str = "test"
+    env: str = ENV_TEST
     service_mode: str = "combined"
     adapters: str = "stub"
     gcp_project: str = ""
@@ -148,10 +149,10 @@ class Settings(BaseSettings):
             settings = cls(**{k: v for k, v in defaults.items() if k.upper() not in os.environ})
         except ValidationError as exc:
             raise ConfigError(str(exc)) from exc
-        settings.validate()
+        settings.check()
         return settings
 
-    def validate(self) -> None:
+    def check(self) -> None:
         for name, value, allowed in (
             ("ENV", self.env, ENVS),
             ("SERVICE_MODE", self.service_mode, SERVICE_MODES),

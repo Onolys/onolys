@@ -1,38 +1,33 @@
-import { useEffect, useRef, useState } from 'react';
-import type { Snippet } from '../compareApi';
+import { useInfiniteQuery } from '@tanstack/react-query';
+import { apiKey } from '../../queries';
 import type { CompareTabProps } from '../compareTypes';
 import { naText } from '../report/helpers';
 import { sessionLabel, type SessionLabels } from '../sessionLabel';
 import '../deepDive.css';
-import { NOTE, Disclosure } from '@ds';
+import { Button, NOTE, Disclosure } from '@ds';
+import { SNIPPET_PAGE_SIZE } from '../../constants';
 
-interface PanelCache{snippets:Snippet[];notes:{session_id:string;turn_id:string;note:string}[];cursor:string|null|undefined}
-type Cache=Map<string,PanelCache>;
 export type HumanCount={value:number|null;n:number;na:{reason:string}|null};
 type Api=CompareTabProps<unknown>['api'];
-function ReasoningPanel({code,combo,letter,count,api,runs,cache,labels}:{labels:SessionLabels;cache:Cache;code:string;combo?:string;letter:string;count:number|undefined;api:Api;runs:string[]}) {
- const cacheKey=`${code}|${combo??'human'}`;
- const known=cache.get(cacheKey);
- const [snippets,setSnippets]=useState<Snippet[]>(known?.snippets??[]);
- const [notes,setNotes]=useState<{session_id:string;turn_id:string;note:string}[]>(known?.notes??[]);
- const [cursor,setCursor]=useState<string|null|undefined>(known?.cursor);
- const [loading,setLoading]=useState(known===undefined);
- const [error,setError]=useState<string>();
- const pending=useRef<AbortController|null>(null);
- const run=async()=>{
-  if(pending.current)return;
-  const controller=new AbortController();pending.current=controller;
-  try {
-   const page=await api.compareReasoning(runs,{code,combo,cursor:cursor??undefined},controller.signal);
-   if(!controller.signal.aborted){setSnippets(previous=>[...previous,...page.groups.filter(group=>group.code===code).flatMap(group=>group.snippets).filter(snippet=>snippet.combo_key===combo)]);setNotes(previous=>[...previous,...page.groups.filter(group=>group.code===code).flatMap(group=>group.human_notes??[])]);setCursor(page.next_cursor);}
-  }catch(reason){if(!controller.signal.aborted)setError(reason instanceof Error?reason.message:'Could not load reasoning.');}
-  finally{if(!controller.signal.aborted){setLoading(false);pending.current=null;}}
- };
- useEffect(()=>{if(!loading&&!error&&cursor!==undefined)cache.set(cacheKey,{snippets,notes,cursor});},[cache,cacheKey,snippets,notes,cursor,loading,error]);
- const load=()=>{setLoading(true);setError(undefined);return run();};
- // eslint-disable-next-line react-hooks/set-state-in-effect, react-hooks/exhaustive-deps
- useEffect(()=>{if(cache.get(cacheKey)===undefined)void run();return()=>{pending.current?.abort();pending.current=null;};},[]);
- return <section className="deep-reasoning-panel" aria-label={`${code} ${letter} reasoning`}><h5>{combo?`${letter} · ${count===undefined?'n/a':count} rationales`:'Human notes'}</h5>
+function ReasoningPanel({code,combo,letter,count,api,runs,labels}:{labels:SessionLabels;code:string;combo?:string;letter:string;count:number|null|undefined;api:Api;runs:string[]}) {
+ // Pages stay cached while a code is collapsed, and are keyed by the selected runs so a new selection starts fresh.
+ const reasoning=useInfiniteQuery({
+  queryKey:['compare-reasoning',apiKey(api),runs.join(','),code,combo??'human'],
+  initialPageParam:undefined as string|undefined,
+  queryFn:({pageParam,signal})=>api.compareReasoning(runs,{code,combo,cursor:pageParam},signal),
+  getNextPageParam:last=>last.next_cursor??undefined,
+  staleTime:Infinity,
+ });
+ const pages=reasoning.data?.pages;
+ const groups=pages?.flatMap(page=>page.groups.filter(group=>group.code===code))??[];
+ const snippets=groups.flatMap(group=>group.snippets).filter(snippet=>snippet.combo_key===combo);
+ const notes=groups.flatMap(group=>group.human_notes??[]);
+ const cursor:string|null|undefined=pages?(reasoning.hasNextPage?pages[pages.length-1].next_cursor:null):undefined;
+ const loading=reasoning.isFetching;
+ const failure=reasoning.error;
+ const error=failure?(failure instanceof Error?failure.message:'Could not load reasoning.'):undefined;
+ const load=()=>void (pages?reasoning.fetchNextPage():reasoning.refetch());
+ return <section className="deep-reasoning-panel" aria-label={`${code} ${letter} reasoning`}><h5>{combo?`${letter} · ${count==null?'n/a':count} rationales`:'Human notes'}</h5>
   {!combo&&notes.map((note,index)=><article key={index}><p>{sessionLabel(labels,note.session_id)} · {note.turn_id}</p><p className="deep-verbatim">{note.note===''?'withheld':note.note}</p></article>)}
   {!combo&&cursor===null&&!notes.length&&<p>No gold notes present</p>}
   {snippets.map((snippet,index)=><article key={index}>
@@ -42,21 +37,16 @@ function ReasoningPanel({code,combo,letter,count,api,runs,cache,labels}:{labels:
    {snippet.evidence?.map((evidence,i)=><blockquote key={i}>{evidence.turn_id}: {evidence.quote}</blockquote>)}
   </article>)}
   {loading&&<p role="status">Loading reasoning…</p>}{error&&<p role="alert">{error}</p>}
-  {(cursor!==null||error)&&<button type="button" disabled={loading} aria-label={error?`Retry reasoning ${code} ${letter}`:cursor===undefined?combo?`Load reasoning ${code} ${letter}`:`Load human notes ${code}`:undefined} onClick={()=>void load()}>{error?'Retry':cursor===undefined?combo?'Load reasoning':'Load human notes':'Load more'}</button>}
+  {(cursor!==null||error)&&<Button type="button" variant="outline" size="sm" disabled={loading} aria-label={error?`Retry reasoning ${code} ${letter}`:cursor===undefined?combo?`Load reasoning ${code} ${letter}`:`Load human notes ${code}`:undefined} onClick={()=>load()}>{error?'Retry':cursor===undefined?combo?'Load reasoning':'Load human notes':'Load more'}</Button>}
  </section>;
 }
 
 /** Reasoning roll-up: collapsed accordion per code (Human count + combo snippets). Panels mount, and fetch, only when a code is expanded. */
-export function ReasoningRollup({codes,human,rationaleCounts,combos,letter,api,runs,labels}:{labels:SessionLabels;codes:string[];human:Record<string,HumanCount>;rationaleCounts:Record<string,Record<string,number>>;combos:string[];letter:(key:string)=>string;api:Api;runs:string[]}) {
- // Loaded pages survive collapsing a code; the cache lives in state and is reset when the selected combos change.
- const selectedKey=runs.join(',');
- const [store,setStore]=useState<{key:string;cache:Cache}>(()=>({key:selectedKey,cache:new Map()}));
- let cache=store.cache;
- if(store.key!==selectedKey){cache=new Map();setStore({key:selectedKey,cache});}
+export function ReasoningRollup({codes,human,rationaleCounts,combos,letter,api,runs,labels}:{labels:SessionLabels;codes:string[];human:Record<string,HumanCount>;rationaleCounts:Record<string,Record<string,number|null>>;combos:string[];letter:(key:string)=>string;api:Api;runs:string[]}) {
  return <section className="deep-reasoning"><h3 className="deep-section-title">Reasoning roll-up</h3>
   <Disclosure label="Show reasoning roll-up">
-   <p className={`${NOTE} mt-2`}>Snippets load when a code is opened, up to 50 per page.</p>
-   {codes.map(code=><Disclosure key={code} label={code}><div className="deep-reasoning-columns"><section aria-label={`${code} Human`}><h5>Human</h5><p>Count: {human[code]?.value??naText(human[code]?.na??null)} · n={human[code]?.n??0}</p><ReasoningPanel key={`h-${runs.join(',')}`} code={code} letter="Human" count={undefined} api={api} runs={runs} cache={cache} labels={labels}/></section>{combos.map(key=><ReasoningPanel key={`${key}-${runs.join(',')}`} code={code} combo={key} letter={letter(key)} count={rationaleCounts[code]?.[key]} api={api} runs={runs} cache={cache} labels={labels}/>)}</div></Disclosure>)}
+   <p className={`${NOTE} mt-2`}>Snippets load when a code is opened, up to {SNIPPET_PAGE_SIZE} per page.</p>
+   {codes.map(code=><Disclosure key={code} label={code}><div className="deep-reasoning-columns"><section aria-label={`${code} Human`}><h5>Human</h5><p>Count: {human[code]?.value??naText(human[code]?.na??null)} · n={human[code]?.n??0}</p><ReasoningPanel key={`h-${runs.join(',')}`} code={code} letter="Human" count={undefined} api={api} runs={runs} labels={labels}/></section>{combos.map(key=><ReasoningPanel key={`${key}-${runs.join(',')}`} code={code} combo={key} letter={letter(key)} count={rationaleCounts[code]?.[key]} api={api} runs={runs} labels={labels}/>)}</div></Disclosure>)}
   </Disclosure>
  </section>;
 }

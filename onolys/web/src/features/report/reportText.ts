@@ -24,7 +24,7 @@ export const STATUS: Record<string, { text: string; tone: ChipTone }> = {
 };
 export const TH = "text-xs font-semibold uppercase tracking-wider text-muted-foreground";
 export const TBL = "rounded-md border border-border";
-export const CELL = "whitespace-normal align-top";
+export const CELL = "align-top";
 export const LABEL = "block text-[0.6875rem] font-semibold uppercase tracking-widest text-muted-foreground";
 const WARNING_TEXT: Record<string, string> = {
   short_session: "This session is shorter than 10 minutes, so global ratings may be harder to judge.",
@@ -32,6 +32,8 @@ const WARNING_TEXT: Record<string, string> = {
   tips_failed: "We couldn't write tips this time.",
   // Per-run engine codes (they can repeat per item; the notes below show each message once).
   quote_not_found: "Some quotes could not be matched to the transcript, so they were left out.",
+  unknown_speaker: "Some utterances had an unknown speaker and were treated as coming from someone other than the practitioner.",
+  language_not_validated: "This coding system has not been validated for the session's language. Interpret the results with care.",
   overlap: "Some coded lines overlapped, so only one code was kept for them.",
   insufficient_evidence: "For some items there was not enough evidence in the transcript to be sure.",
   capped: "Some scores were limited because the evidence was thin.",
@@ -40,9 +42,18 @@ const WARNING_TEXT: Record<string, string> = {
 };
 const GENERIC_WARNING = "Some parts of this report had a processing note.";
 /** Plain-language notes for the report's warnings: known codes by their text, unknown ones as one generic line, each message once. */
-export const warningNotes = (warnings: Report["warnings"]): string[] => [
-  ...new Set((warnings ?? []).map((w) => WARNING_TEXT[w.code] ?? GENERIC_WARNING)),
-];
+export function warningNotes(warnings: Report["warnings"]): string[] {
+  const entries = warnings ?? [];
+  const affected = entries.find(({ code, affected_turn_count: count }) =>
+    code === "unknown_speaker" && typeof count === "number" && Number.isSafeInteger(count) && count > 0
+  )?.affected_turn_count;
+  return [...new Set(entries.map(({ code }) => {
+    const note = Object.hasOwn(WARNING_TEXT, code) ? WARNING_TEXT[code] : GENERIC_WARNING;
+    return code === "unknown_speaker" && affected
+      ? `${note} ${affected} ${affected === 1 ? "utterance" : "utterances"} affected in the transcript.`
+      : note;
+  }))];
+}
 export const GROUPS: {
   title: string;
   ids: string[];

@@ -34,15 +34,16 @@ See [CHANGELOG](src/onolys_engine/CHANGELOG.md) for engine releases.
 - `constants.py`: shared roles, stages, errors, text and locate limits, env names and defaults.
 - `evaluations/<name>/`: one pipeline, prompts, schemas, few-shot examples and fixtures.
 - `protocols/miti-4.2.1/`: manual definitions, counting rules, caps and summary formulas.
-- `tools/`: `regen_goldens.py`, `live_check.py`; these are not shipped.
+- `tools/`: `regen_goldens.py`, `live_check.py`, `write_schemas.py`; these are not shipped. Only `evaluations/miti/fixtures/evaluation/{transcript,miti_result,report_no_rating}.json` ship as fixtures; test data lives in `tests/fixtures/`.
 
-Pipelines select the shared checks in `steps/checks.py`. All five require a change goal
-during the run and cap the selected portion at 6,000 words. The duration cap is 25 minutes,
-with a 20-minute override in `miti-jev`. The oneshot evaluations check duration before word
-count. The other three check word count first, warn below 10 minutes, require at least five
-clinician and three client turns, and warn for language codes outside the `en` prefix
-(case-insensitive). Preflight selects the span and runs the duration and word checks without requiring
-a change goal or speaker roles.
+Every pipeline pulls in one input-check block, `evaluations/shared/input_checks.yaml`
+(`- include: ../shared/input_checks.yaml`), so a session passes or fails identically in all five
+evaluations. It caps the selected portion at 6,000 words and 25 minutes (words checked first),
+warns below 10 minutes, requires a change goal, at least five clinician and three client turns,
+and warns for language codes outside the `en` prefix (case-insensitive). Preflight selects the
+span and runs the duration and word checks without requiring a change goal or speaker roles.
+`miti-jev` keeps no `globals.cap` and no tips step: its globals come from the classifier's
+probabilities and carry no reason or evidence text.
 
 Batch limits and tolerated drop rate live in the pipeline. Model capabilities and optional
 deployment overrides come from
@@ -64,12 +65,15 @@ names declared in `public.py`. The API boundary is enforced by the import-linter
 contract in `api/pyproject.toml`, including all engine submodules.
 
 The engine-facing surface is `Engine`, `RunRequest`, `RunOptions`, `EngineResult`,
-`Transcript`, `TranscriptTurn`, `CodedSpan`, `ProtocolInfo`, `Tip`, `PresetInfo`,
-`list_presets`, `ProgressCb`, `Stage`, `StageStatus`, `LLMClient`, `make_client`,
+`Transcript`, `TranscriptTurn`, `CodedSpan`, `Tip`, `PresetInfo`,
+`list_presets`, `ProgressCb`, `Stage`, `make_client`,
 `LOG_FIELDS`, `log_event`, the engine and LLM error classes, and `is_transient`.
 
 Also public, because the api builds on them: `LLMConfig`, `FixtureClient`, `MetricsCollector`
 (`make_client`, `RunOptions` and the stub client), and `SttRun` (a `RunRequest` field).
+
+Eval alone also imports the named helper set in `onolys_engine.support` (volleys, merged codes,
+turn selection, formulas, route and model catalog loaders); its `__all__` is the one list.
 
 ## Tests and checks
 

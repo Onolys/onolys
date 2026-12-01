@@ -37,6 +37,10 @@ class EvalRunSource(Protocol):
     def gold(self, sha256: str) -> dict[str, Any]:
         """Gold JSON stored at eval bucket `gold/<sha256>`."""
 
+    def dataset_info(self, dataset_id: str | None) -> dict[str, Any]:
+        """{label_coverage: {counts, globals, line_labels} | None, dataset_notes: [str]} from the
+        uploaded dataset manifest; coverage None when the dataset or its coverage is unknown."""
+
 
 @runtime_checkable
 class PriceLookup(Protocol):

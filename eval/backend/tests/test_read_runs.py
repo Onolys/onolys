@@ -16,7 +16,7 @@ from helpers.read_runs import (
 )
 
 from onolys_eval_backend import eval_view
-from onolys_eval_backend.storage import write_json
+from onolys_eval_backend.uploads.common import write_json
 
 pytestmark = pytest.mark.emulator
 

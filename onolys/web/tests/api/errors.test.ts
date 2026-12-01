@@ -59,7 +59,12 @@ describe("messageForCode", () => {
     expect(messageForCode("empty_transcript", { limits })).toContain("at least 75 words");
     expect(messageForCode("transcript_too_large")).toContain("Upload a smaller file.");
     expect(messageForCode("empty_transcript")).toContain("Upload a longer transcript.");
-    expect(messageForCode("audio_too_long", { limits })).toContain("the duration limit for this session");
+    expect(messageForCode("audio_too_long", { limits })).toBe(
+      "This recording is too long to upload. Upload a shorter recording.",
+    );
+    expect(messageForCode("audio_too_long", { audioDurationLimit: 1200 })).toBe(
+      "Recordings can be up to 20 minutes long. Upload a shorter recording.",
+    );
   });
 
   it("has no monthly cap any more (unknown code -> generic)", () => {
@@ -73,7 +78,7 @@ describe("messageForCode", () => {
 
   it("concurrent_runs: tells the user to wait for the running rating", () => {
     expect(messageForCode("concurrent_runs")).toBe(
-      "You already have a rating running. Wait for it to finish.",
+      "You already have a coding run in progress. Wait for it to finish.",
     );
   });
 
@@ -283,6 +288,8 @@ describe("session_too_long copy (C20)", () => {
     const msg = messageForCode("session_too_long");
     expect(msg).not.toMatch(/coded_span|API/);
     expect(msg).toMatch(/shorter/i);
+    expect(msg).toMatch(/narrower coded span/i);
+    expect(messageForCode("session_too_long", { limits: uploadLimits() })).toMatch(/25 minutes or 6,000 words/);
   });
 });
 

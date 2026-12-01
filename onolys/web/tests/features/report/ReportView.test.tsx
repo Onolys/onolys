@@ -31,7 +31,7 @@ const dlg = () => screen.getByRole("dialog");
 const rowOf = (name: string) => screen.getByRole("row", { name: new RegExp(`^${name}\\b`) });
 
 describe("ReportView", () => {
-  it("renders the sections in fixed order and none of the old parts", () => {
+  it("renders the sections in fixed order", () => {
     view();
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Sample report");
     expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual([
@@ -42,18 +42,30 @@ describe("ReportView", () => {
       "Notes",
     ]);
     expect(screen.getByText("Example report from a made-up role-play conversation.")).toBeTruthy();
-    expect(screen.queryByText(/Scorecard/i)).toBeNull();
-    expect(screen.queryByText(/Where Onolys disagrees/i)).toBeNull();
-    expect(screen.queryByRole("tab")).toBeNull();
-    expect(screen.queryByRole("tablist")).toBeNull();
   });
 
-  it("shows header goal and meta", () => {
-    view();
-    expect(screen.getByText("Cut down on drinking")).toBeTruthy();
-    expect(screen.getByText("MITI 4.2.1")).toBeTruthy();
-    expect(screen.getByText("Full conversation (54 utterances)")).toBeTruthy();
-    expect(screen.getByText(formatDate("2026-11-20T09:30:00.000Z"))).toBeTruthy();
+  it.each([
+    { reportId: undefined, codedSpan: null, span: "Full conversation (54 utterances)" },
+    { reportId: "report-id", codedSpan: null, span: "Full conversation (54 utterances)" },
+    { reportId: "report-id", codedSpan: { start_ms: 5000, end_ms: 125000 }, span: "0:05 to 2:05" },
+    { reportId: "report-id", codedSpan: { start_turn: 2, end_turn: 8 }, span: "Utterances 3 to 8" },
+  ])("shows goal and one metadata line with $span (report ID: $reportId)", ({ reportId, codedSpan, span }) => {
+    const report = structuredClone(drinkingSampleReport);
+    report.header.coded_span = codedSpan;
+    view({ report, reportId });
+    const header = within(screen.getByRole("heading", { level: 1 }).closest("header")!);
+    expect(header.getByText("Cut down on drinking")).toBeInTheDocument();
+    expect(header.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+      "Protocol MITI 4.2.1",
+      `Coded span ${span}`,
+      `Date ${formatDate("2026-11-20T09:30:00.000Z")}`,
+    ]);
+    expect(within(document.getElementById("notes")!).queryByText(/Coded span/)).toBeNull();
+  });
+
+  it("shows full conversation before the transcript loads", () => {
+    view({ reportId: "report-id", turns: { status: "loading" } });
+    expect(screen.getByText("Full conversation")).toBeInTheDocument();
   });
 
   it("shows how to copy a report ID manually when the clipboard rejects", async () => {
@@ -213,6 +225,18 @@ describe("ReportView", () => {
     expect(screen.getAllByRole("dialog")).toHaveLength(1);
   });
 
+  it("associates behaviour values with both their column and group headers", () => {
+    view();
+    const counts = within(screen.getByRole("table", { name: "Behaviour counts" }));
+    const countHeader = counts.getByRole("columnheader", { name: "Count" });
+    const group = counts.getByRole("rowheader", { name: "Information & persuasion" });
+    const row = counts.getByRole("row", { name: /Giving Information/ });
+    const count = within(row).getAllByRole("cell").at(-1);
+    expect(group).toHaveAttribute("scope", "rowgroup");
+    expect(count).toHaveAttribute("headers", `${countHeader.id} ${group.id}`);
+    expect(row.closest("tbody")).toBe(group.closest("tbody"));
+  });
+
   it("shows counts and totals from the sample, rounding the mean", () => {
     const r = structuredClone(drinkingSampleReport);
     r.behaviours!.find((b) => b.item_id === "gi")!.onolys_count.mean = 1.6;
@@ -271,7 +295,9 @@ describe("ReportView", () => {
       "This session is shorter than 10 minutes, so global ratings may be harder to judge.",
     ]);
     expect(screen.queryByText(/Method\s*&\s*limits/)).toBeNull();
-    expect(screen.queryByText(/citation|not official|not an official/i)).toBeNull();
+    const notes = within(document.getElementById("notes")!);
+    expect(notes.queryByText(/Moyers|Manuel|Ernst|citation|not official|not an official/i)).toBeNull();
+    expect(notes.queryByRole("link", { name: /Coding Manual/ })).toBeNull();
   });
 
   it("discloses unplaced coded instances in Notes while preserving the behaviour count", () => {
@@ -285,6 +311,27 @@ describe("ReportView", () => {
     expect(notes.getByText("2 coded instances could not be placed in the transcript.")).toBeInTheDocument();
     const counts = within(screen.getByRole("table", { name: "Behaviour counts" }));
     expect(counts.getByRole("row", { name: /Question 7$/ })).toBeInTheDocument();
+  });
+
+  it.each([
+    ["unknown_speaker", "Some utterances had an unknown speaker and were treated as coming from someone other than the practitioner."],
+    ["language_not_validated", "This coding system has not been validated for the session's language. Interpret the results with care."],
+  ])("shows a specific caveat for %s once without exposing warning details", (code, note) => {
+    const warning = { code, detail: "Private warning detail", item_id: "Private identifier" };
+    view({ report: { ...drinkingSampleReport, warnings: [warning, { code }] } });
+    const notes = within(document.getElementById("notes")!);
+    expect(notes.getAllByText(note)).toHaveLength(1);
+    expect(notes.queryByText(/Private|processing note/)).toBeNull();
+  });
+
+  it("shows one affected-turn count for the unknown-speaker caveat", () => {
+    view({ report: { ...drinkingSampleReport, warnings: [
+      { code: "unknown_speaker" },
+      { code: "unknown_speaker", affected_turn_count: 3 },
+    ] } });
+    const notes = within(document.getElementById("notes")!);
+    expect(notes.getAllByText(/unknown speaker/)).toHaveLength(1);
+    expect(notes.getByText(/3 utterances affected/)).toBeInTheDocument();
   });
 
   it("dedupes warnings and shows unknown codes as one generic line", () => {

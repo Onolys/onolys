@@ -16,7 +16,7 @@ from onolys_engine.llm import LLMBadOutput, MetricsCollector
 from onolys_engine.validate import validate_output
 
 GOLDENS = Path(__file__).resolve().parents[2] / "golden/oneshot_split"
-FIXTURES = EVALUATIONS_DIR / "miti/fixtures"
+FIXTURES = Path(__file__).resolve().parents[2] / "fixtures/miti"
 
 
 def transcript(n=30):
@@ -39,13 +39,17 @@ def reply(req):
                                 "poor_practice_cited": []}
                             for i in ("cct", "sst", "partnership", "empathy")}}
     if req.response_model.__name__ == "TipsResponse":
-        report = json.loads((FIXTURES / "evaluation/report_no_rating.json").read_text())
+        report = json.loads((EVALUATIONS_DIR / "miti/fixtures/evaluation/report_no_rating.json").read_text())
         return {"tips": [{**t, "quote": {"turn_id": t["quote"]["turn_id"],
                                          "text": t["quote"]["text"]}} for t in report["tips"]]}
     turns = json.loads(req.messages[-1].content)["turns"]
-    return {"volleys": [{"volley_id": t["volley_id"], "utterances": [
+    first = {}
+    for t in turns:
+        if "volley_id" in t:
+            first.setdefault(t["volley_id"], t)
+    return {"volleys": [{"volley_id": v, "utterances": [
         {"quote": t["text"], "code": "question", "rationale": "Question."}]
-    } for t in turns if "volley_id" in t]}
+    } for v, t in first.items()]}
 
 
 async def test_recorded_parallel_reading_then_one_tips_call_and_report():
@@ -118,8 +122,8 @@ async def test_provider_code_validation_is_not_retried(mock):
     metrics = MetricsCollector()
     llm = mock_client({"mid": route(mock, max_retries=2)})
     with pytest.raises(AllRunsFailed):
-        await Engine.load("oneshot-split").run(request(transcript(1)), RunOptions(llm=llm, metrics=metrics))
-    code = [r for r in metrics.records if r["unit"] == "v1-v1"]
+        await Engine.load("oneshot-split").run(request(transcript(5)), RunOptions(llm=llm, metrics=metrics))
+    code = [r for r in metrics.records if r["unit"].startswith("v1-")]
     assert len(code) == 1
     assert code[0]["attempts"] == 1
     assert code[0]["ok"] is False
@@ -189,7 +193,7 @@ async def test_repeats_aggregate_and_tips_use_middle_representative_reading(eval
 
     client = FixtureClient(replies=varied)
     engine = Engine.load(evaluation)
-    result = await engine.run(request(transcript(3), n_runs=3), RunOptions(llm=client))
+    result = await engine.run(request(transcript(5), n_runs=3), RunOptions(llm=client))
     artifact = result.artifacts["code"]
     assert [r["run_index"] for r in artifact["results"]] == [0, 1, 2]
     assert artifact["aggregate"]["representative_run"] == 1
@@ -216,21 +220,25 @@ async def test_repeats_aggregate_and_tips_use_middle_representative_reading(eval
 
 
 async def test_narrow_selected_portion_uses_shared_limits_and_both_readings():
+    selected = [
+        {"id": f"s{i}", "speaker": "A" if i < 5 else "B", "text": "Would walking help?",
+         "start_ms": 3_599_992 + i, "end_ms": 3_599_993 + i}
+        for i in range(8)
+    ]
     tr = Transcript.model_validate({"duration_ms": 3_600_000, "turns": [
         {"id": "excluded", "speaker": "A", "text": "word " * 6001,
-         "start_ms": 0, "end_ms": 3_599_999},
-        {"id": "selected", "speaker": "A", "text": "Would walking help?",
-         "start_ms": 3_599_999, "end_ms": 3_600_000},
+         "start_ms": 0, "end_ms": 3_599_992},
+        *selected,
     ]})
     client = FixtureClient(replies=reply)
     await Engine.load("oneshot-split").run(
         RunRequest.model_validate({**request(tr).model_dump(),
-                                   "coded_span": {"start_turn": 1, "end_turn": 2}}),
+                                   "coded_span": {"start_turn": 1, "end_turn": 9}}),
         RunOptions(llm=client),
     )
     for req in client.received[:2]:
         payload = json.loads(req.messages[-1].content)
-        assert [t["text"] for t in payload["turns"]] == ["Would walking help?"]
+        assert {t["text"] for t in payload["turns"]} == {"Would walking help?"}
 
 
 async def test_shared_globals_and_insufficient_tips_retries_are_preserved():
@@ -247,7 +255,7 @@ async def test_shared_globals_and_insufficient_tips_retries_are_preserved():
         return reply(req)
 
     client = FixtureClient(replies=retry)
-    result = await Engine.load("oneshot-split").run(request(transcript(1)), RunOptions(llm=client))
+    result = await Engine.load("oneshot-split").run(request(transcript(5)), RunOptions(llm=client))
     kinds = [r.response_model.__name__ for r in client.received]
     assert kinds.count("CodeResponse") == 1
     assert kinds.count("GlobalsResponse") == 2
@@ -260,15 +268,15 @@ async def test_report_hashes_shared_framing_after_parallel_repeated_runs():
     from onolys_engine.scoring.provenance import hash_files
 
     result = await Engine.load("oneshot-split").run(
-        request(transcript(1), n_runs=3), RunOptions(llm=FixtureClient(replies=reply)),
+        request(transcript(5), n_runs=3), RunOptions(llm=FixtureClient(replies=reply)),
     )
     folder = EVALUATIONS_DIR / "oneshot-split"
-    sources = [f"../miti/prompts/{name}.md" for name in ("code", "globals", "tips")]
+    sources = [f"../shared/prompts/{name}.md" for name in ("code", "globals", "tips")]
     info = result.output["run_info"]
     assert info["miti"]["prompt_hashes"] == {
         name: hash_files([folder / name]) for name in sources
     }
     assert info["evaluation"]["prompt_hashes"] == {
-        name: hash_files([folder / name]) for name in (sources[-1], "../miti/report.yaml")
+        name: hash_files([folder / name]) for name in (sources[-1], "../shared/report.yaml")
     }
     assert result.artifacts["code"]["run_info"]["prompt_hashes"] == info["miti"]["prompt_hashes"]

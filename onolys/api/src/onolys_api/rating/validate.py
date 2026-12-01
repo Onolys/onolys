@@ -9,9 +9,10 @@ from functools import cache
 from typing import Any
 
 from jsonschema import Draft202012Validator
-from onolys_engine import log_event
+from onolys_engine import MAX_CHANGE_GOAL_CHARS
 from pydantic import BaseModel
 
+from onolys_api import logs
 from onolys_api.constants import (
     MAX_CARD_BYTES,
     RATING_MAX_ISSUE_SEGMENT,
@@ -71,7 +72,7 @@ def validate_rating(obj: Any, final: bool) -> list[Issue]:
         goal = obj.get("change_goal")
         if final and (not isinstance(goal, str) or not goal.strip()):
             issues.append(Issue(path="change_goal", code="required"))
-    log_event("rating_validated", final=final, issues=len(issues))
+    logs.emit("rating_validated", final=final, issues=len(issues))
     if card_size(obj) > MAX_CARD_BYTES:
         issues.insert(0, Issue(path="", code="too_large"))
     return issues
@@ -142,7 +143,7 @@ def build_rating_schema(protocol: dict[str, Any]) -> dict[str, Any]:
         "type": "object",
         "additionalProperties": False,
         "properties": {
-            "change_goal": _nullable("string"),
+            "change_goal": _nullable("string", maxLength=MAX_CHANGE_GOAL_CHARS),
             "globals": globals_,
             "counts": counts,
             "notes": _nullable("string", maxLength=RATING_MAX_NOTES),
@@ -162,8 +163,3 @@ def rating_schema() -> dict[str, Any]:
 def card_size(obj: Any) -> int:
     """The stored card size in UTF-8 JSON bytes, including unknown keys."""
     return len(json.dumps(obj, ensure_ascii=False, default=str).encode())
-
-
-def has_content(card: dict[str, Any]) -> bool:
-    """True when any score, count or non-blank notes make this a rating."""
-    return not is_no_rating(card)

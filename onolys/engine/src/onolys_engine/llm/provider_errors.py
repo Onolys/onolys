@@ -1,12 +1,9 @@
 """Provider failures: mapping a provider or timeout exception to a typed `LLMError`, with the
 redacted diagnostics logged and set on it (see `safe_log`)."""
 
-import json
 import logging
 import os
-import re
 
-from onolys_engine.constants import PROVIDER_ECHO_MARKERS, PROVIDER_ERROR_MAX_CHARS
 from onolys_engine.safe_log import log_event, sanitize_provider_text
 
 from .errors import LLMBadOutput, LLMError, LLMRateLimited, LLMTimeout, LLMUnavailable
@@ -33,30 +30,16 @@ def provider_status(exc: BaseException) -> int | None:
     return code if isinstance(code, int) else None
 
 
-def _safe_provider_message(exc: BaseException, req: LLMRequest, route: Route) -> str:
-    """Keep short provider diagnostics while removing credentials and request text."""
-    message = str(exc)
-    for marker in PROVIDER_ECHO_MARKERS:  # drop echoed request content before anything else
-        cut = message.find(marker)
-        if cut != -1:
-            message = message[:cut] + "[REQUEST ECHO REMOVED]"
-    sensitive = [m.content for m in req.messages]
-    sensitive.extend(
+def _request_secrets(req: LLMRequest, route: Route) -> list[str]:
+    """Texts that must never reach a log: the request messages and secret-looking env values."""
+    secrets = [m.content for m in req.messages]
+    secrets.extend(
         value for name, value in os.environ.items()
         if value and (name == route.api_key_env or any(
             part in name.upper() for part in ("KEY", "TOKEN", "SECRET", "PASSWORD", "CREDENTIAL")
         ))
     )
-    forms = {f for s in sensitive if s for f in (s, repr(s)[1:-1], json.dumps(s)[1:-1])}
-    for value in sorted(forms, key=len, reverse=True):
-        message = message.replace(value, "[REDACTED]")
-    message = re.sub(r"(?i)\bBearer\s+[^\s,'\"}]+", "Bearer [REDACTED]", message)
-    message = re.sub(
-        r"(?i)([\"']?(?:api[_-]?key|x-api-key|x-goog-api-key|access_token|key)"
-        r"[\"']?\s*[:=]\s*)[\"']?[^\s,}\"'&]+",
-        r"\1[REDACTED]", message,
-    )
-    return message[:PROVIDER_ERROR_MAX_CHARS]
+    return secrets
 
 
 def record_provider_error(
@@ -64,7 +47,7 @@ def record_provider_error(
 ) -> LLMError:
     """Log one `llm_provider_error` WARNING and expose the same fields on the raised error.
 
-    Chat error text gets request-aware redaction followed by the generic sanitizer.
+    Chat error text goes through the one sanitizer, with the request text and env secrets named.
     Decisions expose only structured diagnostics because provider text can echo request fragments.
     """
     provider, _, model = route.litellm_id.partition("/")
@@ -75,7 +58,9 @@ def record_provider_error(
         "error_type": type(exc).__name__,
     }
     if isinstance(req, LLMRequest):
-        fields["provider_error"] = sanitize_provider_text(_safe_provider_message(exc, req, route))
+        fields["provider_error"] = sanitize_provider_text(
+            str(exc), secrets=_request_secrets(req, route)
+        )
     for name, value in fields.items():
         setattr(raised, name, value)
     # None (e.g. http_status on a timeout) is omitted: clean_value would render it as "None".

@@ -7,7 +7,11 @@ from typing import Any
 
 from cachetools import TLRUCache
 
-from onolys_eval_backend.constants import TERMINAL_RUN_STATES
+from onolys_eval_backend.constants import (
+    COMPARE_CACHE_MAX_ENTRIES,
+    COMPARE_CACHE_TTL_S,
+    TERMINAL_RUN_STATES,
+)
 from onolys_eval_backend.eval_sessions import canonical_sha256
 
 type ProjectionKey = tuple[tuple[str, ...], str]
@@ -15,10 +19,14 @@ type ProjectionKey = tuple[tuple[str, ...], str]
 
 def projection_key(statuses: Mapping[str, str],
                    cells: Sequence[Mapping[str, Any]]) -> ProjectionKey:
-    stamp = sorted((c["combo_key"], c["sid"], c["repeat"], c["attempt"],
-                    c.get("run_id") or "", c["status"], c.get("ended") or "")
-                   for c in cells)
-    return tuple(sorted(statuses)), canonical_sha256([dict(statuses), stamp])
+    stamp = []
+    for c in cells:
+        info = c.get("run_info") or {}
+        # Late attempts can change usage or price after the cell's terminal timestamp.
+        cost_stamp = canonical_sha256([info.get("usage"), info.get("cost_usd_est")])
+        stamp.append((c["combo_key"], c["sid"], c["repeat"], c["attempt"],
+                      c.get("run_id") or "", c["status"], c.get("ended") or "", cost_stamp))
+    return tuple(sorted(statuses)), canonical_sha256([dict(statuses), sorted(stamp)])
 
 
 @dataclass
@@ -28,7 +36,8 @@ class _Entry:
 
 
 class CompareCache:
-    def __init__(self, max_entries: int = 16, ttl: float = 10.0,
+    def __init__(self, max_entries: int = COMPARE_CACHE_MAX_ENTRIES,
+                 ttl: float = COMPARE_CACHE_TTL_S,
                  clock: Callable[[], float] = monotonic):
         if max_entries < 1 or ttl <= 0:
             raise ValueError("Cache size and TTL must be positive")

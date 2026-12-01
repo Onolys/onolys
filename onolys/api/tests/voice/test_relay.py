@@ -20,11 +20,12 @@ from starlette.websockets import WebSocketDisconnect, WebSocketState
 import onolys_api.voice.relay as relay
 from onolys_api.app import create_app
 from onolys_api.config import Settings
-from onolys_api.data import docs as data_docs
 from onolys_api.data.local_blobs import LocalBlobStore
-from onolys_api.data.models import InterviewDoc
 from onolys_api.data.store import NotFoundError
+from onolys_api.usage import docs as usage_docs
+from onolys_api.voice import docs as interview_docs
 from onolys_api.voice import service as voice_service
+from onolys_api.voice.docs import InterviewDoc
 from onolys_api.voice.provider import (
     AudioOut,
     Closed,
@@ -74,7 +75,7 @@ class Env:
         self.app.state.voice_clock = self.clock
 
     def interview(self, uid="alice", iid="i1", state="created", **kw):
-        data_docs.create_interview(self.db,
+        interview_docs.create_interview(self.db,
             uid, iid,
             InterviewDoc(
                 uid=uid, scenario_id=SCENARIO, voice="Kore", state=state, created_at=T0,
@@ -83,7 +84,7 @@ class Env:
         )  # fmt: skip
 
     def doc(self, uid="alice", iid="i1"):
-        return data_docs.get_interview(self.db, uid, iid)
+        return interview_docs.get_interview(self.db, uid, iid)
 
 
 class Client:
@@ -612,7 +613,7 @@ async def test_stale_connection_lease_closes_the_older_connection(tmp_path, *, d
     async with serve(env.app) as base:
         c = await connect(base)
         await ready(c)
-        data_docs.update_interview(env.db, "alice", "i1", {"conn_id": "another-instance"})
+        interview_docs.update_interview(env.db, "alice", "i1", {"conn_id": "another-instance"})
         await env.clock.advance(10)
         msgs = await c.drain_json(0.15)
         assert {"type": "error", "code": "interview_not_live"} in msgs
@@ -630,7 +631,7 @@ async def test_superseded_connections_final_checkpoint_does_not_mark_the_new_own
         c = await connect(base)
         await ready(c)
         await env.clock.advance(5)
-        data_docs.update_interview(env.db, "alice", "i1", {"conn_id": "another-instance"})
+        interview_docs.update_interview(env.db, "alice", "i1", {"conn_id": "another-instance"})
         await c.ws.close()  # the old connection sees a client drop and writes its final checkpoint
         await asyncio.sleep(0.1)
     d = env.doc()
@@ -643,7 +644,7 @@ async def test_poll_checkpoint_clears_a_stale_disconnected_at(tmp_path, *, db_fa
     async with serve(env.app) as base:
         c = await connect(base)
         await ready(c)
-        data_docs.update_interview(env.db, "alice", "i1", {"disconnected_at": T0})
+        interview_docs.update_interview(env.db, "alice", "i1", {"disconnected_at": T0})
         await advance_checkpoints(env, 10)
         assert env.doc().disconnected_at is None
         await c.ws.close()
@@ -825,7 +826,7 @@ async def test_relay_finish_atomically_guards_duration_and_lease(tmp_path, db_fa
     doc = env.doc()
     if lease == "new-owner":
         assert (doc.state, doc.duration_s, doc.seen_at) == ("live", 10, T0)
-        assert data_docs.get_usage(env.db, "alice", "2026-11-21").interview_refunds == 0
+        assert usage_docs.get_usage(env.db, "alice", "2026-11-21").interview_refunds == 0
     else:
         assert (doc.state, doc.duration_s, doc.seen_at, doc.refunded) == (
             "ended",
@@ -942,7 +943,7 @@ async def test_interview_vanishing_between_ownership_check_and_serve(
 ):
     env = Env(tmp_path, db_factory=db_factory)
     env.interview()
-    get_interview = data_docs.get_interview
+    get_interview = interview_docs.get_interview
     calls = 0
 
     def vanish_after_ownership(db, uid, iid):
@@ -953,7 +954,7 @@ async def test_interview_vanishing_between_ownership_check_and_serve(
                 raise NotFoundError()
         return get_interview(db, uid, iid)
 
-    monkeypatch.setattr(data_docs, "get_interview", vanish_after_ownership)
+    monkeypatch.setattr(interview_docs, "get_interview", vanish_after_ownership)
     async with serve(env.app) as base:
         c = await connect(base)
         assert await c.recv_json() == {"type": "error", "code": "interview_not_found"}
@@ -1152,7 +1153,7 @@ async def test_poll_finding_the_interview_gone_closes_not_live(tmp_path, monkeyp
         def gone(db, *a, **k):
             raise NotFoundError()
 
-        monkeypatch.setattr(data_docs, "get_interview", gone)
+        monkeypatch.setattr(interview_docs, "get_interview", gone)
         await env.clock.advance(10)
         msgs = await c.drain_json(0.15)
         assert NOT_LIVE in msgs

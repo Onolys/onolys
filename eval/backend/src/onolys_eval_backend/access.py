@@ -5,9 +5,11 @@ from collections.abc import Mapping
 
 from fastapi import HTTPException
 
+from onolys_eval_backend.constants import DOC_ID_PATTERN
+
 
 def valid_record_id(value: str) -> bool:
-    return re.fullmatch(r"[A-Za-z0-9_-]+", value) is not None
+    return re.fullmatch(DOC_ID_PATTERN, value) is not None
 
 
 def owned_by(record: Mapping | None, uid: str) -> bool:

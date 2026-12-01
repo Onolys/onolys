@@ -1,0 +1,27 @@
+@layer components {
+.history { min-width: 0; overflow-wrap: anywhere; }
+.history-search { display: grid; gap: .4rem; max-width: 44rem; }
+.history-filters { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .6rem 1rem; }
+.history-filters label { display: grid; margin: 0; gap: .35rem; }
+.history-compare, .history-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
+.history-compare { margin: .75rem 0; }
+.history .ui-table a { color: var(--primary); text-decoration: underline; text-underline-offset: .15rem; }
+.history-select[aria-disabled=true] { opacity: .5; cursor: not-allowed; }
+@media (max-width: 1000px) { .history-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 420px) { .history-filters { grid-template-columns: minmax(0, 1fr); } }
+}
+/* Keep history-specific overrides with the shared table's unlayered styles. */
+.history .ui-th-label { white-space: normal; }
+.history .ui-table [data-slot=badge],
+.history .ui-table td[data-label="Status"] .ui-cell { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+@media (max-width: 760px) {
+  .history .ui-table td.ui-col-low { display: none; }
+  .history .ui-table thead { display: block; position: static; width: auto; height: auto; overflow: visible; clip-path: none; }
+  .history .ui-table thead tr { display: flex; flex-wrap: wrap; width: auto; }
+  .history .ui-table th:not([aria-sort]), .history .ui-table th.ui-col-low { display: none; }
+  .history .ui-table th[aria-sort] { flex: 0 1 max-content; }
+}
+.ui-config { display: grid; gap: 1rem; min-width: 0; }
+.ui-config-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: .5rem; }
+.ui-config-heading { margin: 0 0 .4rem; font-size: .95rem; }
+.ui-config-combo { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; min-width: 0; overflow-wrap: anywhere; }

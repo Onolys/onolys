@@ -29,7 +29,6 @@ from onolys_api.constants import (
     TRANSCRIBE_PER_AUDIO_S,
     TRANSITIONS,
 )
-from onolys_api.data import docs as data_docs
 from onolys_api.data.models import (
     SessionDoc,
     SessionError,
@@ -39,6 +38,7 @@ from onolys_api.data.models import (
 )
 from onolys_api.data.store import Db, NotFoundError
 from onolys_api.errors import ApiError
+from onolys_api.reports import docs as report_docs
 
 _KEEP: Any = object()
 
@@ -55,7 +55,7 @@ def rating_final() -> ApiError:
 
 def has_final_report(db, uid: str, sid: str, state: str) -> bool:
     """A successful report (or a version from earlier data) makes the rating final."""
-    return state == c.SESSION_REPORT_READY or bool(data_docs.list_reports(db, uid, sid))
+    return state == c.SESSION_REPORT_READY or bool(report_docs.list_reports(db, uid, sid))
 
 
 def check_transition(current: str, to: str) -> None:

@@ -25,7 +25,8 @@ from pydantic import BaseModel
 
 from onolys_api import logs
 from onolys_api.config import Settings
-from onolys_api.constants import DISPATCH_DEADLINE_S, MAX_ATTEMPTS, TaskKind
+from onolys_api.constants import DISPATCH_DEADLINE_S, ENV_LOCAL, MAX_ATTEMPTS, TaskKind
+from onolys_api.tasks.handlers import HANDLER_SPECS
 
 
 class TaskPayload(BaseModel):
@@ -41,24 +42,7 @@ class TaskPayload(BaseModel):
 
 
 def task_name(p: TaskPayload) -> str:
-    if p.kind == "reset-email":
-        if not p.key:
-            raise ValueError("reset-email task needs key")
-        return f"reset-{p.key}"
-    if p.kind == "run":
-        if not p.run_id:
-            raise ValueError("run task needs run_id")
-        return f"{p.run_id}-run"
-    # a user-visible retry re-enters a step whose task name Cloud Tasks has already seen: its
-    # tasks (and the polls after it) carry the retry number so the name is new
-    suffix = f"-r{p.retry}" if p.retry else ""
-    if p.kind == "transcribe" and p.key:  # a later delivery of the STT chain: "poll-3", "recover-x"
-        return f"{p.sid}-{p.key}{suffix}"
-    if p.kind == "interview-sweep" and p.n:
-        return f"{p.sid}-interview-sweep-{p.n}"  # a re-check: the first sweep's name is spent
-    if p.kind == "delete" and p.n:
-        return f"{p.sid}-delete-{p.n}"  # a repeated DELETE: the first task's name is spent
-    return f"{p.sid}-{p.kind}{suffix}"
+    return HANDLER_SPECS[p.kind].name(p)
 
 
 class Queue[T](Protocol):
@@ -240,4 +224,4 @@ class InProcessQueue[T]:
 def build_queue(settings: Settings) -> TaskQueue:
     if settings.service_mode != "combined" and settings.tasks_queue:
         return CloudTasksQueue(settings)
-    return InProcessQueue(auto=settings.env == "local" and settings.service_mode != "voice")
+    return InProcessQueue(auto=settings.env == ENV_LOCAL and settings.service_mode != "voice")

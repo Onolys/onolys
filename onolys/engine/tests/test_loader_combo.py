@@ -1,5 +1,7 @@
 """Combo load check: segment + coder + add-on must be a row of the combos table."""
 
+import shutil
+
 import pytest
 import yaml
 
@@ -112,7 +114,7 @@ def test_parts_before_volleys(tmp_path):
         tmp_path, [step("segment.parts"), VOLLEYS, coder()],
         [row("parts", "llm.code_batches", "none")],
     )
-    with pytest.raises(ConfigError, match=r"segment\.parts.*segment\.volleys"):
+    with pytest.raises(ConfigError, match=r"segment\.volleys.*before.*segment\.parts"):
         load_pipeline(pipe, combos)
 
 
@@ -134,7 +136,9 @@ def test_no_coder_is_not_checked(tmp_path):
 @pytest.fixture
 def classifier_steps(monkeypatch):
     for name in ("code.test_classifier", "jev.test_globals", "llm.test_globals"):
-        monkeypatch.setitem(STEPS, name, Step(name, lambda state: state, frozenset(), frozenset()))
+        monkeypatch.setitem(STEPS, name, Step(
+            name, lambda state: state, frozenset(), frozenset(), coder=name.startswith("code."),
+        ))
 
 
 @pytest.mark.parametrize(
@@ -173,14 +177,14 @@ def test_real_pipelines_still_load():
         assert combo is not None and combo.model_kind == "chat", name
 
 
-def test_miti_parts_loads_with_its_addon_and_shared_report():
+def test_miti_parts_loads_with_its_own_prompt_and_shared_report():
     engine = Engine.load("miti-parts")
     assert "miti-parts" in Engine.evaluations()
     resolved = engine.pipeline.combo
-    assert resolved.combo == Combo("parts", "llm.code_batches", "segment-parts.md", "chat")
-    assert resolved.addon_text and resolved.addon_text == resolved.addon_file.read_text(
-        encoding="utf-8"
-    )
+    assert resolved.combo == Combo("parts", "llm.code_batches", "none", "chat")
+    assert resolved.addon_text == ""
+    prompt = (engine.folder / "prompts/code.md").read_text(encoding="utf-8")
+    assert "supersede" not in prompt and "quote" not in prompt.lower()
 
     miti = Engine.load("miti")
     assert engine.output_schema() == miti.output_schema()
@@ -190,17 +194,16 @@ def test_miti_parts_loads_with_its_addon_and_shared_report():
                 assert (engine.folder / call.with_[key]).is_file()
 
 
-@pytest.mark.parametrize("addon", [None, "wrong.md"], ids=["omitted", "wrong"])
-def test_miti_parts_rejects_wrong_addon_naming_the_pair(tmp_path, addon):
+def test_miti_parts_rejects_an_addon_naming_the_pair(tmp_path):
     pipeline = load_pipeline(EVALUATIONS_DIR / "miti-parts")
     coding = next(call for call in calls_of(pipeline.entries) if call.step.name == "llm.code_batches")
-    if addon is None:
-        del coding.with_["addon"]
-    else:
-        coding.with_["addon"] = addon
-    (tmp_path / "pipeline.yaml").write_text(yaml.safe_dump(pipeline.raw), encoding="utf-8")
-    with pytest.raises(ConfigError, match=r"parts.*llm\.code_batches.*allowed.*segment-parts\.md"):
-        load_pipeline(tmp_path)
+    coding.with_["addon"] = "wrong.md"
+    folder = tmp_path / "evaluation"
+    folder.mkdir()
+    shutil.copytree(EVALUATIONS_DIR / "shared", tmp_path / "shared")
+    (folder / "pipeline.yaml").write_text(yaml.safe_dump(pipeline.raw), encoding="utf-8")
+    with pytest.raises(ConfigError, match=r"parts.*llm\.code_batches.*allowed.*none"):
+        load_pipeline(folder)
 
 
 @pytest.mark.parametrize(
@@ -305,3 +308,31 @@ def test_oneshot_split_loads_with_fail_without_retry():
     pipeline = load_pipeline(EVALUATIONS_DIR / "oneshot-split")
     (coding,) = [c for c in calls_of(pipeline.entries) if c.step.name == "llm.code_batches"]
     assert coding.with_["on_bad_output"] == "fail"
+
+
+def _toy_steps(monkeypatch, **needs):
+    for name, (writes, need) in needs.items():
+        monkeypatch.setitem(
+            STEPS, name, Step(name, lambda state: state, frozenset(), frozenset(writes),
+                              needs=frozenset(need)),
+        )
+
+
+def test_a_step_needs_come_from_its_metadata(tmp_path, monkeypatch):
+    _toy_steps(monkeypatch, **{"toy.make": ({"counts"}, set()), "toy.use": (set(), {"counts"})})
+    pipe, combos = make(tmp_path, [step("toy.use")])
+    with pytest.raises(ConfigError, match=r"toy\.make.* must run before toy\.use"):
+        load_pipeline(pipe, combos)
+    ok = tmp_path / "ok"
+    ok.mkdir()
+    pipe, combos = make(ok, [step("toy.make"), step("toy.use")])
+    assert load_pipeline(pipe, combos).combo is None
+
+
+def test_real_steps_declare_what_the_loader_checks():
+    assert STEPS["segment.parts"].needs == {"volleys"} and STEPS["segment.parts"].segment == "parts"
+    assert STEPS["segment.volleys"].segment == "volley"
+    assert {n for n, s in STEPS.items() if s.coder} == {
+        "llm.code_batches", "llm.oneshot", "code.jev",
+    }
+    assert STEPS["llm.code_batches"].check_with is not None

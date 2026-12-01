@@ -6,8 +6,8 @@ export function failedCombos(data: Pick<ReportMeta, 'excluded' | 'combos'>): Fai
  const combos = new Map(data.combos.map(combo => [combo.combo_key, combo]));
  const found = new Map<string, FailedCombo>();
  for (const item of data.excluded) {
-  if (!item.combo_key || !item.reason.startsWith('failed:')) continue;
-  const entry = found.get(item.combo_key) ?? { combo_key: item.combo_key, code: item.reason.slice('failed:'.length), runs: 0, all: false };
+  if (!item.combo_key || !item.failed_code) continue;
+  const entry = found.get(item.combo_key) ?? { combo_key: item.combo_key, code: item.failed_code, runs: 0, all: false };
   entry.runs += 1; entry.all = combos.get(item.combo_key)?.status === 'failed'; found.set(item.combo_key, entry);
  }
  return [...found.values()];

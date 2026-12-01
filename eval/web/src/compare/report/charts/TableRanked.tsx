@@ -7,7 +7,7 @@ import { registerChart } from '../registry';
 import type { ChartProps, PivotSpec, ReportRow } from '../types';
 import { StatusChip, DataTable, type Column } from '@ds';
 import { ComboValueTable } from '../ComboValueTable';
-import { HUMAN } from '../../../constants';
+import { HUMAN, MITI_COUNT_CODES } from '../../../constants';
 
 interface Options { sort?: string; order?: 'asc' | 'desc'; per?: 'per_code' | 'per_session' }
 const failureList = (row: ReportRow) => (Array.isArray(row.extra.cell) ? (row.extra.cell as { code: string; count: number }[]) : []);
@@ -26,7 +26,7 @@ function Cell({ row }: { row: ReportRow | undefined }) {
 }
 
 function ByCombo({ rows, options, combos }: ChartProps<Options>) {
-  const { failed, navigate, state } = useReportContext();
+  const { failed, state } = useReportContext();
   const cols = uniq(rows.filter(r => r.combo).map(colKey));
   const head = new Map(rows.map(r => [colKey(r), r]));
   const keys = uniq(rows.map(r => r.combo).filter(Boolean));
@@ -40,7 +40,7 @@ function ByCombo({ rows, options, combos }: ChartProps<Options>) {
     { key: 'combo', header: 'Combo', value: r => comboLetterOf(combos, r.combo), render: r => {
       const tag = <ComboTag index={comboIndex(combos, r.combo)} letter={comboLetterOf(combos, r.combo)} />;
       const fail = failed.get(r.combo);
-      return <>{fail ? tag : <EvalLink state={drill(r.combo)} navigate={navigate}>{tag}</EvalLink>}<small className="chart-label" title={comboLabelOf(combos, r.combo)}>{comboLabelOf(combos, r.combo)}</small>
+      return <>{fail ? tag : <EvalLink state={drill(r.combo)}>{tag}</EvalLink>}<small className="chart-label" title={comboLabelOf(combos, r.combo)}>{comboLabelOf(combos, r.combo)}</small>
         {fail && <StatusChip tone="failed">failed</StatusChip>}</>;
     } },
     ...cols.map((c): Column<ComboRow> => {
@@ -74,7 +74,7 @@ function perCodePivot({ rows, combos }: ChartProps<Options>): PivotSpec {
       return { value: st.f1, text: stat(st.f1), bar: st.f1, note: `P ${stat(st.p)} · R ${stat(st.r)}` };
     },
     notes: [
-      `${labeled} of 10 codes labeled. Precision: when the combo says X, how often the human agreed. Recall: of the human's X ${recall}, how many it found. F1 is low if either is low.`,
+      `${labeled} of ${MITI_COUNT_CODES} codes labeled. Precision: when the combo says X, how often the human agreed. Recall: of the human's X ${recall}, how many it found. F1 is low if either is low.`,
       series.map(s => { const r = rows.find(x => x.combo === s.combo.combo_key)!; return `${s.letter}: n=${r.n} sessions · ${num(r.extra.aligned) ?? 0} aligned ${aligned} · ${r.repeats} repeats`; }).join('  |  '),
     ],
   };

@@ -23,6 +23,20 @@ export default await baseEslintConfig({
       },
     },
     {
+      // Single reader of GET /usage: everything else goes through useUsage().
+      files: ["src/**/*.{ts,tsx}"],
+      ignores: ["src/features/usage/useUsage.ts"],
+      rules: {
+        "no-restricted-syntax": [
+          "error",
+          {
+            selector: "CallExpression[callee.property.name='GET'][arguments.0.value='/usage']",
+            message: "Read usage through useUsage(); it is the only GET /usage consumer.",
+          },
+        ],
+      },
+    },
+    {
       // Playwright e2e specs are CommonJS (.cjs) run by node.
       files: ["tests/e2e/**/*.cjs"],
       languageOptions: { sourceType: "commonjs", globals: globals.node },

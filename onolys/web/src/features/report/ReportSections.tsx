@@ -1,6 +1,6 @@
 /** The sections of a report document: At a glance, Feedback, Behaviour counts, coded transcript, Notes. */
 import type { ReactNode } from "react";
-import { Fragment } from "react";
+import { useId } from "react";
 import type { components } from "../../api/schema";
 import type { Report } from "../../api/report";
 import type { CodedRow, TurnsState } from "./codedRows";
@@ -23,9 +23,19 @@ import { CodeChip } from "./CodeChip";
 import { useCodedDialog } from "./codedDialogContext";
 import { UtteranceLink } from "./UtteranceLink";
 import { GlobalComment } from "./GlobalComment";
-import { CELL, FORMULA, GLOBAL_LABEL, GROUPS, LABEL, STATUS, TBL, TH, spanText, warningNotes } from "./reportText";
+import { CELL, FORMULA, GLOBAL_LABEL, GROUPS, LABEL, STATUS, TBL, TH, warningNotes } from "./reportText";
 
 type Turn = components["schemas"]["TranscriptTurn"];
+
+const SUMMARY_LABELS = { score: "Summary score", value: "Value", fair: "Fair", good: "Good", status: "Status" };
+const COUNT_LABELS = { code: "Code", behaviour: "Behaviour", count: "Count" };
+
+function tableCellLabels<K extends string>(tableId: string, labels: Record<K, string>) {
+  return (key: K, groupId?: string) => ({
+    label: labels[key],
+    headers: groupId ? `${tableId}-${key} ${groupId}` : `${tableId}-${key}`,
+  });
+}
 
 function TitledSection({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (
@@ -53,6 +63,8 @@ const valueText = (id: string, v: number | null | undefined) => {
 };
 
 export function Glance({ r, turns }: { r: Report; turns: readonly Turn[] | null }) {
+  const summaryId = useId();
+  const summaryCell = tableCellLabels(summaryId, SUMMARY_LABELS);
   const labels = new Map((r.scorecard ?? []).map((s) => [s.item_id, s.label]));
   return (
     <TitledSection id="glance" title="At a glance">
@@ -97,11 +109,11 @@ export function Glance({ r, turns }: { r: Report; turns: readonly Turn[] | null 
         <Table aria-label="Summary scores">
           <TableHeader>
             <TableRow className="bg-muted hover:bg-muted">
-              <TableHead className={TH}>Summary score</TableHead>
-              <TableHead className={`${TH} text-right`}>Value</TableHead>
-              <TableHead className={`${TH} text-right`}>Fair</TableHead>
-              <TableHead className={`${TH} text-right`}>Good</TableHead>
-              <TableHead className={TH}>Status</TableHead>
+              {Object.entries(SUMMARY_LABELS).map(([key, label]) => (
+                <TableHead key={key} id={`${summaryId}-${key}`} className={key === "score" || key === "status" ? TH : `${TH} text-right`}>
+                  {label}
+                </TableHead>
+              ))}
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -110,7 +122,7 @@ export function Glance({ r, turns }: { r: Report; turns: readonly Turn[] | null 
               const st = ref ? STATUS[s.onolys.label ?? ""] : undefined;
               return (
                 <TableRow key={s.id}>
-                  <TableCell className={CELL}>
+                  <TableCell className={CELL} {...summaryCell("score")}>
                     {s.label}
                     {FORMULA[s.id] ? (
                       <>
@@ -119,14 +131,14 @@ export function Glance({ r, turns }: { r: Report; turns: readonly Turn[] | null 
                       </>
                     ) : null}
                   </TableCell>
-                  <TableCell className={`${CELL} text-right`}>{valueText(s.id, s.onolys.value)}</TableCell>
-                  <TableCell className={`${CELL} text-right`}>
+                  <TableCell className={`${CELL} text-right`} {...summaryCell("value")}>{valueText(s.id, s.onolys.value)}</TableCell>
+                  <TableCell className={`${CELL} text-right`} {...summaryCell("fair")}>
                     {ref ? valueText(s.id, ref.fair) : "–"}
                   </TableCell>
-                  <TableCell className={`${CELL} text-right`}>
+                  <TableCell className={`${CELL} text-right`} {...summaryCell("good")}>
                     {ref ? valueText(s.id, ref.good) : "–"}
                   </TableCell>
-                  <TableCell className={CELL}>
+                  <TableCell className={CELL} {...summaryCell("status")}>
                     {!ref ? (
                       <span className="text-muted-foreground">No reference level</span>
                     ) : st ? (
@@ -197,6 +209,8 @@ export function Feedback({ r, turns }: { r: Report; turns: readonly Turn[] | nul
 }
 
 export function Counts({ r }: { r: Report }) {
+  const countsId = useId();
+  const countCell = tableCellLabels(countsId, COUNT_LABELS);
   // Keep the unrounded means: a total is round(sum of means), not the sum of the rounded rows.
   // A behaviour with no onolys_count has no data: it is left out (shown as a dash), never counted as 0.
   const means = new Map<string, number>();
@@ -215,38 +229,41 @@ export function Counts({ r }: { r: Report }) {
         <Table aria-label="Behaviour counts">
           <TableHeader>
             <TableRow className="bg-muted hover:bg-muted">
-              <TableHead className={TH}>Code</TableHead>
-              <TableHead className={TH}>Behaviour</TableHead>
-              <TableHead className={`${TH} text-right`}>Count</TableHead>
+              {Object.entries(COUNT_LABELS).map(([key, label]) => (
+                <TableHead key={key} id={`${countsId}-${key}`} className={key === "count" ? `${TH} text-right` : TH}>
+                  {label}
+                </TableHead>
+              ))}
             </TableRow>
           </TableHeader>
-          <TableBody>
-            {GROUPS.map((g) => (
-              <Fragment key={g.title}>
+          {GROUPS.map((g, index) => {
+            const groupId = `${countsId}-group-${index}`;
+            return (
+              <TableBody key={g.title}>
                 <TableRow className="bg-muted hover:bg-muted">
-                  <TableCell colSpan={3} className={`${TH} py-1.5`}>
+                  <TableHead id={groupId} scope="rowgroup" colSpan={Object.keys(COUNT_LABELS).length} className={`${TH} h-auto py-1.5`}>
                     {g.title}
-                  </TableCell>
+                  </TableHead>
                 </TableRow>
                 {g.ids.map((id) => (
                   <TableRow key={id}>
-                    <TableCell className={CELL}>
+                    <TableCell className={CELL} {...countCell("code", groupId)}>
                       <CodeChip id={id} />
                     </TableCell>
-                    <TableCell className={CELL}>{CODE_META[id]?.label ?? id}</TableCell>
-                    <TableCell className={`${CELL} text-right`}>{counts.get(id) ?? NO_DATA}</TableCell>
+                    <TableCell className={CELL} {...countCell("behaviour", groupId)}>{CODE_META[id]?.label ?? id}</TableCell>
+                    <TableCell className={`${CELL} text-right`} {...countCell("count", groupId)}>{counts.get(id) ?? NO_DATA}</TableCell>
                   </TableRow>
                 ))}
                 {g.total ? (
                   <TableRow className="bg-muted font-semibold">
                     <TableCell />
-                    <TableCell className={CELL}>{g.total.label}</TableCell>
-                    <TableCell className={`${CELL} text-right`}>{sum(g.total.ids)}</TableCell>
+                    <TableCell className={CELL} {...countCell("behaviour", groupId)}>{g.total.label}</TableCell>
+                    <TableCell className={`${CELL} text-right`} {...countCell("count", groupId)}>{sum(g.total.ids)}</TableCell>
                   </TableRow>
                 ) : null}
-              </Fragment>
-            ))}
-          </TableBody>
+              </TableBody>
+            );
+          })}
         </Table>
       </div>
     </TitledSection>
@@ -300,7 +317,6 @@ export function Notes({ r, unplaced }: { r: Report; unplaced: number }) {
   const m = r.method;
   const items = [
     ...(m ? [m.statement, ...m.limits] : []),
-    ...(r.header.coded_span ? [`Coded span: ${spanText(r, null)}.`] : []),
     ...warningNotes(r.warnings),
     ...(unplaced > 0 ? [`${unplaced} coded ${unplaced === 1 ? "instance" : "instances"} could not be placed in the transcript.`] : []),
   ];

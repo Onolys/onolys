@@ -8,7 +8,7 @@ from helpers.upload_requests import RecordingQueue, _lines, _make_session  # noq
 
 from onolys_api.sessions.state import advance
 from onolys_api.tasks.errors import PermanentError, UploadFailedError
-from onolys_api.tasks.handlers import HandlerSpec
+from onolys_api.tasks.handlers import HANDLER_SPECS
 from onolys_api.tasks.queue import TaskPayload
 from onolys_api.tasks.runner import TaskRunner
 
@@ -24,7 +24,7 @@ def test_user_file_rejection_logs_a_warning_not_status_failed(blobs, caplog, *, 
     runner = TaskRunner(
         repo,
         RecordingQueue(),
-        handlers={"validate": HandlerSpec(reject, step="validate")},
+        handlers={"validate": HANDLER_SPECS["validate"].bind(reject)},
         advance=advance,
     )
     sid = _make_session(repo)
@@ -46,7 +46,7 @@ def test_a_real_failure_still_logs_status_failed(blobs, caplog, *, db_factory):
     runner = TaskRunner(
         repo,
         RecordingQueue(),
-        handlers={"validate": HandlerSpec(boom, step="validate")},
+        handlers={"validate": HANDLER_SPECS["validate"].bind(boom)},
         advance=advance,
     )
     sid = _make_session(repo)

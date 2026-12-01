@@ -82,11 +82,11 @@ def test_oneshot_lane_and_missing_human_hlqc_phac():
     assert none.missing == "human" and none.combos == {}
 
 
-def test_dataset_notes_annomi_and_agreement():
+def test_dataset_notes_and_agreement():
     h = human({"t1": ["question"]})
     s = [sess("s", h, turns(2), A=[run({"t1": ["question"]})])]
-    assert compute_line_metrics(s, ["A"], L, dataset_id="annomi").dataset_notes
-    assert not compute_line_metrics(s, ["A"], L, dataset_id="casaa-miti-practice").dataset_notes
+    assert compute_line_metrics(s, ["A"], L, ["a note"]).dataset_notes == ["a note"]
+    assert compute_line_metrics(s, ["A"], L).dataset_notes == []
     rs = [run({"t1": ["question"]}), run({"t1": ["sr"]}), run({})]
     assert turn_agreement({"question"}, rs, "t1", L) == {"k": 1, "r": 3}
 
@@ -135,3 +135,15 @@ def test_registered_line_detail_carries_scores_and_notes():
         "macro_f1": 1, "confusion": {"question": {"question": 1}}, "multi": 0,
         "codes_labeled": list(L), "missing": None,
     }
+
+
+@pytest.mark.parametrize("engine", ["oneshot-single", "oneshot-split"])
+def test_oneshot_with_parsed_predictions_is_unavailable_in_aggregate_and_drilldown(engine):
+    """A oneshot run carries per-turn predictions (has_lines) yet is never scored by line metrics."""
+    from onolys_eval.metrics.line_drilldown import turn_lane
+    r = ParsedRun(engine, "ok", None, turn_codes={"t1": frozenset({"question"})}, has_lines=True)
+    h = human({"t1": ["question"]})
+    m = compute_line_metrics([sess("s", h, turns(2), O=[r])], ["O"], L)
+    assert m.combos["O"].lane == NO_LINE_OUTPUT and m.combos["O"].line_accuracy is None
+    lane = turn_lane(h.utterance_codes[0], {"question": 1}, [r], engine, "t1")
+    assert lane["missing"] == NO_LINE_OUTPUT

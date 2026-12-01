@@ -8,7 +8,7 @@ from onolys_engine.scoring.tone import ToneRules
 
 pytestmark = pytest.mark.unit
 
-REPORT_YAML = EVALUATIONS_DIR / "miti" / "report.yaml"
+REPORT_YAML = EVALUATIONS_DIR / "shared" / "report.yaml"
 
 
 @pytest.fixture(scope="module")

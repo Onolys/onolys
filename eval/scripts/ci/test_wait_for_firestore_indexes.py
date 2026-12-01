@@ -5,7 +5,6 @@ import subprocess
 from pathlib import Path
 
 import pytest
-
 import wait_for_firestore_indexes as gate
 
 PROJECT = "example-eval"

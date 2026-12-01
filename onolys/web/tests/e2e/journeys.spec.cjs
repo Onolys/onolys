@@ -101,7 +101,7 @@ test("default journey: real daily cap holds auto-start with reset time, then man
   const limits = (day) => ({ limits: { mapValue: { fields: { eval: { mapValue: { fields: { day: { integerValue: String(day) } } } } } } } });
   await firestore(page, `users/${uid}`, limits(0));
   await confirmSpeaker(page);
-  await expect(page.getByRole("status")).toContainText(/You've reached today's limit\. You can start the rating after .+\./);
+  await expect(page.getByRole("status")).toContainText(/You've reached today's limit\. You can start the coding run after .+\./);
   expect((await (await api(page, `/sessions/${sid}/runs`)).json()).items).toHaveLength(0);
   await firestore(page, `users/${uid}`, limits(20));
   await page.reload();

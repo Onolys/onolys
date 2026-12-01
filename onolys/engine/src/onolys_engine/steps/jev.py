@@ -42,7 +42,8 @@ def _part_input(part: Part, window: list[RoleTurn], roles: dict[str, str]) -> st
     return "\n".join(lines)
 
 
-@step("code.jev", reads={"parts", "turns", "request"}, writes={"instances", "classifier"})
+@step("code.jev", reads={"parts", "turns", "request"}, writes={"instances", "classifier"},
+      needs={"parts"}, coder=True)
 async def code_jev(state: State, context_before: int, context_after: int) -> State:
     """Classify all parts concurrently and publish their decisions in transcript order."""
     ctx = state.ctx
@@ -91,7 +92,7 @@ async def code_jev(state: State, context_before: int, context_after: int) -> Sta
 
 @step(
     "jev.rate_globals", reads={"turns", "request", "classifier"},
-    writes={"scores", "poor_practice", "classifier"},
+    writes={"scores", "poor_practice", "classifier"}, needs={"classifier"},
 )
 async def rate_globals(state: State) -> State:
     """Rate every global from the selected span in one classifier request."""

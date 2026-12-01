@@ -1,6 +1,4 @@
 """Provider-neutral STT types, word normalization and the canonical audio reference.
-
-`SttRun` (the provenance model the report carries) is defined by the engine; re-exported here.
 """
 
 from __future__ import annotations
@@ -8,11 +6,10 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from typing import TYPE_CHECKING
 
-from onolys_engine import SttRun, Transcript, TranscriptTurn, log_event
+from onolys_engine import SttRun, Transcript, TranscriptTurn
 from pydantic import BaseModel
 
-from onolys_api.constants import CANONICAL_MIME
-from onolys_api.constants import STT_MAX_GAP_MS as DEFAULT_MAX_GAP_MS
+from onolys_api.constants import CANONICAL_MIME, STT_MAX_GAP_MS
 from onolys_api.data.paths import canonical_key
 
 if TYPE_CHECKING:
@@ -84,7 +81,7 @@ def _last_seen(word: Word) -> int:
     return max(word.start_ms, word.end_ms) if word.end_ms is not None else word.start_ms
 
 
-def words_to_turns(words: list[Word], max_gap_ms: int = DEFAULT_MAX_GAP_MS) -> list[TranscriptTurn]:
+def words_to_turns(words: list[Word], max_gap_ms: int = STT_MAX_GAP_MS) -> list[TranscriptTurn]:
     """Group words into turns: new turn on speaker change or a gap above `max_gap_ms`.
 
     Speaker labels are normalised to S1..Sn by first appearance.
@@ -126,7 +123,9 @@ def _audio_ms(words: list[Word]) -> int | None:
 
 
 def log_submit(handle: str, audio: AudioRef, params: SttParams) -> None:
-    log_event(
+    from onolys_api import logs  # deferred: logs imports the Google logging SDK
+
+    logs.emit(
         "stt_submit",
         step="submit",
         stt_provider=params.provider,
@@ -139,12 +138,14 @@ def log_submit(handle: str, audio: AudioRef, params: SttParams) -> None:
 
 def finish_poll(handle: str, got: tuple[list[Word], SttRun] | None) -> SttCompletion | None:
     """Turn a provider's fetched words into the completion (None while still running)."""
+    from onolys_api import logs  # deferred, as in `log_submit`
+
     if got is None:
-        log_event("stt_poll", step="poll", status="running", job_id=handle)
+        logs.emit("stt_poll", step="poll", status="running", job_id=handle)
         return None
     words, run = got
-    turns = words_to_turns(words, DEFAULT_MAX_GAP_MS)
-    log_event(
+    turns = words_to_turns(words, STT_MAX_GAP_MS)
+    logs.emit(
         "stt_done",
         step="done",
         status="done",

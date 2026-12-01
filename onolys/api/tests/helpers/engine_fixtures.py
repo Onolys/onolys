@@ -28,7 +28,7 @@ def load(name: str) -> Any:
 TRANSCRIPT = Transcript.model_validate(load("transcript.json"))
 RESULT = load("miti_result.json")
 REPORT = load("report_no_rating.json")
-SUBJECT = load("speaker_map.json")["subject"]
+SUBJECT = "A"  # the clinician speaker id in the packaged transcript
 RUN = RESULT["results"][0]
 
 

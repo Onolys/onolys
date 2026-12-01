@@ -13,9 +13,10 @@ from onolys_eval_backend.eval_cells import RouteSnapshot
 from onolys_eval_backend.eval_group import build_run_doc, session_entry
 from onolys_eval_backend.eval_sessions import (
     EvalSession,
-    canonical_bytes,
     canonical_sha256,
     ensure_session,
+    matches_saved_set,
+    session_set_hash,
 )
 from onolys_eval_backend.logs import emit
 from onolys_eval_backend.matrix import (
@@ -23,7 +24,7 @@ from onolys_eval_backend.matrix import (
     plan_units,
     validate_selection,
 )
-from onolys_eval_backend.runs.models import (
+from onolys_eval_backend.runs.responses import (
     DuplicateRuns,
     InputRef,
     ModelKindMismatch,
@@ -60,20 +61,6 @@ def _enqueue_tick(services, rid):
         services.repository.update_run(
             rid, {"status": "failed", "finished_at": now(), "error": {"code": "enqueue_failed"}}
         )
-
-
-def _session_set(sessions: list[EvalSession]) -> str:
-    identities = [
-        (
-            session.source,
-            session.dataset_id if session.source == "dataset" else session.dataset_session_id,
-            session.dataset_session_id,
-            session.transcript_ref.sha256,
-            session.gold_ref.sha256 if session.gold_ref else None,
-        )
-        for session in sessions
-    ]
-    return canonical_sha256(sorted(identities, key=canonical_bytes))
 
 
 def _run_doc(
@@ -184,16 +171,16 @@ def create_run(services, config, body, created_by, owner_uid):
 
     sources = (dataset_sources(services, body) if ref.dataset_id
                else upload_sources(services, body, owner_uid))
-    if any(e.startswith("oneshot") for e in engines) and any(
+    if any(e.requires_change_goal for e in loaded_engines.values()) and any(
         not (src.change_goal or "").strip() for src in sources
     ):
-        raise RunInputError("A change goal is required for the one-shot engine.")
+        raise RunInputError("A change goal is required for this evaluation.")
 
     snapshots = [route_snapshot(services, config.default_preset, combo) for combo in combos]
     sessions = [
         services.repository.get_session(ensure_session(services, source)) for source in sources
     ]
-    session_set_hash = _session_set(sessions)
+    set_hash = session_set_hash(sessions)
     launch_id = uuid4().hex
     provenance = _provenance(config.git_sha)
     settings = body.model_dump()
@@ -207,7 +194,7 @@ def create_run(services, config, body, created_by, owner_uid):
                 model_kind=model_kinds[combo["model"]], snapshot=snapshot,
                 provenance={**provenance, "protocol_version": protocol_version},
                 launch_id=launch_id, created_by=created_by, owner_uid=owner_uid,
-                sessions=sessions, session_set_hash=session_set_hash,
+                sessions=sessions, session_set_hash=set_hash,
             ))
 
     # Check the whole launch before writing its first run. Concurrent launches may both pass.
@@ -235,8 +222,8 @@ def rerun_saved(services, config, saved, body, created_by, owner_uid):
     _check_model_kind(name, engine, model_id, model_kind)
 
     sessions = pinned_sessions(services, ref, saved.get("sessions") or {})
-    session_set_hash = _session_set(sessions)
-    if session_set_hash != saved["session_set_hash"]:
+    set_hash = session_set_hash(sessions)
+    if not matches_saved_set(sessions, set_hash, saved["session_set_hash"]):
         raise SavedInputUnavailable("The saved input sessions have changed. Create a new run.")
     snapshot = RouteSnapshot.model_validate(saved["route_snapshot"])
     provenance = {
@@ -250,6 +237,6 @@ def rerun_saved(services, config, saved, body, created_by, owner_uid):
     doc = _run_doc(
         settings, engine=name, combo=combo, model_kind=model_kind, snapshot=snapshot,
         provenance=provenance, launch_id=launch_id, created_by=created_by, owner_uid=owner_uid,
-        sessions=sessions, session_set_hash=session_set_hash,
+        sessions=sessions, session_set_hash=set_hash,
     )
     return {"launch_id": launch_id, **_persist_run(services, doc)}

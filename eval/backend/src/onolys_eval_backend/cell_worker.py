@@ -17,7 +17,7 @@ from google.api_core.exceptions import (
     ServiceUnavailable,
     TooManyRequests,
 )
-from onolys_api.data.blobs import pack
+from onolys_api.data.blobs import drop, pack
 from onolys_engine import (
     ConfigError,
     Engine,
@@ -34,6 +34,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from onolys_eval_backend.constants import (
     CELL_LEASE_S,
     CELL_TIMEOUT_S,
+    DOC_ID_PATTERN,
     REPORT_PREFIX,
     ROUTER_ALLOWED_FAILS,
     ROUTER_COOLDOWN_S,
@@ -73,8 +74,9 @@ def _error_code(error):
 
 class CellWorker:
     def __init__(self, repository, *, llm_factory=None, engine_loader=Engine.load,
-                 clock=lambda: datetime.now(UTC)):
+                 clock=lambda: datetime.now(UTC), prices=None):
         self.repository = repository
+        self.prices = prices
         self.llm_factory, self.engine_loader, self.clock = llm_factory, engine_loader, clock
         self._router = None
         self._router_lock = RLock()
@@ -108,6 +110,18 @@ class CellWorker:
             ))
         return make_client(LLMConfig(routes={alias: route}), router=shared)
 
+    async def _drop_unreferenced(self, cell_id, pointer):
+        """Remove an attempt's report blob unless a committed result references it."""
+        try:
+            current = await asyncio.to_thread(self.repository.get_cell, cell_id)
+            if current is not None and current.report_pointer and \
+                    current.report_pointer.key == pointer.key:
+                return
+            await asyncio.to_thread(drop, self.repository.db.blobs, pointer)
+        except Exception as error:
+            emit(logger, "report_blob_cleanup_failed", logging.WARNING,
+                 run_id=cell_id, exc_class=type(error).__name__)
+
     async def execute(self, cell_id: str) -> str:
         repo, owner, now = self.repository, uuid4().hex, self.clock()
         outcome = await asyncio.to_thread(
@@ -115,12 +129,14 @@ class CellWorker:
         )
         if outcome != "claimed":
             return outcome
-        cell = None
+        cell, pointer = None, None
         metrics, started = MetricsCollector(), monotonic()
         try:
             cell = await asyncio.to_thread(repo.get_cell, cell_id)
             if cell is None:
                 return "missing"
+            if cell.lease_owner != owner:
+                return "stale"
             fields = {"run_id": cell_id, "eval_run_id": cell.eval_run_id}
             emit(logger, "cell_started", **fields, attempt=cell.attempt)
             try:
@@ -157,17 +173,27 @@ class CellWorker:
             except TRANSIENT_STORAGE:
                 raise
             except Exception as error:
+                emit(logger, "cell_failed", logging.ERROR, **fields,
+                     error_code=_error_code(error), exc_class=type(error).__name__)
                 updates = {"status": "failed", "error": {"code": _error_code(error)},
                            "usage": _usage(metrics), "report": None, "report_pointer": None}
             updates["timing"] = {"elapsed_s": round(monotonic() - started, 3)}
             saved = await asyncio.to_thread(
-                repo.finish_cell, cell_id, owner, cell.attempt, updates, now=self.clock()
+                repo.finish_cell, cell_id, owner, cell.attempt, updates,
+                now=self.clock(), prices=self.prices,
             )
+            if pointer is not None and not saved:
+                await self._drop_unreferenced(cell_id, pointer)
         except TRANSIENT_STORAGE:
             try:
                 await asyncio.to_thread(
-                    repo.retry_cell, cell_id, owner, cell.attempt if cell else None
+                    repo.retry_cell, cell_id, owner, cell.attempt if cell else None,
+                    _usage(metrics), prices=self.prices,
                 )
+                # This transaction either released the claim or verified it was already gone.
+                # A finish with a lost response can now safely leave its committed blob in place.
+                if pointer is not None:
+                    await self._drop_unreferenced(cell_id, pointer)
             except TRANSIENT_STORAGE:
                 pass  # The bounded sweep recovers an expired lease after an ongoing outage.
             raise
@@ -177,7 +203,7 @@ class CellWorker:
 
 class CellTask(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    cell_id: str = Field(pattern=r"^[A-Za-z0-9_-]+$")
+    cell_id: str = Field(pattern=f"^{DOC_ID_PATTERN}$")
 
 
 @router.post("/cell")

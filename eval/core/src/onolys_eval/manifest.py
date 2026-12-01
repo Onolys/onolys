@@ -6,6 +6,12 @@ import yaml
 from pydantic import Field, StringConstraints, model_validator
 
 from .contracts import CodedSpan, Contract, HttpURL, Identifier, Nonempty
+from .gold import CountId, GlobalId
+
+# Every ``convert.CONVERTERS`` key (a core test keeps the two equal). Listed here so the
+# service image can validate manifests without shipping the dataset-prep converters.
+SOURCE_FORMATS = frozenset({"pdf", "annomi_csv", "annosum_csv", "automisc_zip", "hlqc_zip",
+                            "mitags_csv", "phac_html", "welivita_csv"})
 
 
 class PDFLayout(Contract):
@@ -95,11 +101,9 @@ class DatasetManifest(Contract):
 
     @model_validator(mode="after")
     def unique_sessions(self):
-        from .convert.base import CONVERTERS  # lazy: the converters import this module
-
-        if self.source_format not in CONVERTERS:
+        if self.source_format not in SOURCE_FORMATS:
             raise ValueError(f"Unknown source_format {self.source_format!r}; "
-                             f"known: {sorted(CONVERTERS)}")
+                             f"known: {sorted(SOURCE_FORMATS)}")
         _unique_media(self.source_media)
         if self.sessions_from_source:
             if self.sessions or self.source_format == "pdf":
@@ -121,3 +125,27 @@ class DatasetManifest(Contract):
 def load_manifest(path: str | Path) -> DatasetManifest:
     """Read a YAML manifest and reject invalid fields before any dataset I/O."""
     return DatasetManifest.model_validate(yaml.safe_load(Path(path).read_text()))
+
+
+class LabelCoverage(Contract):
+    """What a dataset's human gold labels: count ids, global ids, and per-line codes."""
+    counts: list[CountId]
+    globals: list[GlobalId]
+    line_labels: bool
+
+
+Sha256 = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
+
+
+class PublishedManifest(DatasetManifest):
+    """The bucket ``manifest.json``: the dataset manifest plus what upload derives.
+
+    ``label_coverage`` and ``dataset_notes`` come from ``mapping.yaml``; ``gold_sha256`` is the
+    canonical hash of each session's uploaded gold, so a changed gold under a reused id is caught
+    (core rule 2). The backend reads all three here instead of keeping its own tables.
+    """
+    # Absent in manifests published before these fields existed: coverage is then unknown
+    # (never guessed) until the dataset is uploaded again.
+    label_coverage: LabelCoverage | None = None
+    dataset_notes: list[Nonempty] = Field(default_factory=list)
+    gold_sha256: dict[Identifier, Sha256] = Field(default_factory=dict)

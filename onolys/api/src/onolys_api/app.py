@@ -1,5 +1,6 @@
 """App factory. One codebase, SERVICE_MODE=api|worker|combined|voice."""
 
+import importlib.util
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -10,7 +11,7 @@ from onolys_engine import ConfigError
 from pydantic import BaseModel
 
 from onolys_api import logs
-from onolys_api.api_docs import DESCRIPTION, add_error_responses, make_docs_router
+from onolys_api.api_docs import DESCRIPTION, add_error_responses
 from onolys_api.audio import routes as audio_routes
 from onolys_api.audio.ffmpeg import AudioTools, FfmpegTools
 from onolys_api.audio.validate import make_validate_handler
@@ -30,6 +31,7 @@ from onolys_api.errors import ERROR_RESPONSES
 from onolys_api.factory import Adapters, build_adapters, build_db
 from onolys_api.http import install_http
 from onolys_api.pipeline import routes as run_routes
+from onolys_api.pipeline.engine import coded_input_error
 from onolys_api.pipeline.presets import PresetResolver
 from onolys_api.pipeline.run import fail_run_attempt, make_run_handler
 from onolys_api.pipeline.start import maybe_start_first_run
@@ -126,6 +128,7 @@ def create_app(
     app.state.settings = settings
     app.state.clock = lambda: datetime.now(UTC)  # tests replace it
     voice_cfg = load_voice_config()
+    app.state.voice_config = voice_cfg  # the relay reuses it for every connection
     app.state.voices = allowed_voices(voice_cfg)  # what `POST /interviews {voice}` may name
     app.state.scenarios = load_scenarios(voices=app.state.voices)  # fail at startup if invalid
     rating_schema()  # build the rating-card schema from the public engine protocol at startup
@@ -160,7 +163,8 @@ def create_app(
                 transcribe=make_transcribe_handler(
                     app.state.db.blobs, app.state.adapters.stt,
                     partial(maybe_start_first_run, settings=settings),
-                    settings=settings, ensure_active=ensure_active, advance=advance,
+                    settings=settings, coded_input_error=coded_input_error,
+                    ensure_active=ensure_active, advance=advance,
                 ),
                 run=make_run_handler(
                     lambda: app.state.adapters.evaluation, settings,
@@ -228,7 +232,10 @@ def create_app(
         app.include_router(voice_relay.router, dependencies=by_id)
     if mode.relay:  # the dedicated relay serves only its socket and a health check
         return app
-    if settings.env in LOCAL_ENVS:
+    # The docs module is dev-only and absent from the wheel and image (pyproject.toml excludes it).
+    if settings.env in LOCAL_ENVS and importlib.util.find_spec("onolys_api.dev_docs"):
+        from onolys_api.dev_docs import make_docs_router
+
         app.include_router(make_docs_router())
 
     def openapi_with_errors() -> dict:

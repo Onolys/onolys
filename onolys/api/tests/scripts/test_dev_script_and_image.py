@@ -102,8 +102,7 @@ def test_dockerfile_matches_the_cloud_run_contract():
     assert "ffmpeg" in df, "the validate step needs ffmpeg/ffprobe in the image"
     assert re.search(r"^ARG GIT_SHA", df, re.M) and "GIT_SHA=${GIT_SHA}" in df
     assert 'ENTRYPOINT ["docker-entrypoint.sh"]' in df and "USER onolys" in df
-    assert "COPY onolys/api/src onolys/api/src" in df  # carries static/redoc.standalone.js (vendored Redoc)
-    assert (API / "src/onolys_api/static/redoc.standalone.js").is_file()
+    assert "COPY onolys/api/src onolys/api/src" in df
     assert "uv sync --frozen" in df and "--package onolys-api" in df
     ignore = (REPO / ".dockerignore").read_text().split()
     assert {"**/.git", ".worktrees", "**/node_modules", "**/.venv"} <= set(ignore)
@@ -176,3 +175,18 @@ def test_dockerfile_copies_workspace_manifests_and_required_sources():
     foreign = {p for p in copy_sources if any(p == m or p.startswith(f"{m}/") for m in members - {"onolys/api", "onolys/engine"})}
     assert foreign == {f"{m}/pyproject.toml" for m in members - {"onolys/api", "onolys/engine"}}
     assert "COPY onolys/infra/models.yaml /app/config/models.yaml" in code
+
+
+def test_wheel_omits_the_dev_only_docs(tmp_path):
+    """The image installs the wheel: vendored Redoc and the docs router stay out of it."""
+    import subprocess
+    import zipfile
+
+    subprocess.run(
+        ["uv", "build", "--wheel", "--out-dir", str(tmp_path)],
+        cwd=API, check=True, capture_output=True, timeout=300,
+    )
+    (wheel,) = tmp_path.glob("onolys_api-*.whl")
+    names = zipfile.ZipFile(wheel).namelist()
+    assert "onolys_api/app.py" in names and "onolys_api/api_docs.py" in names
+    assert not [n for n in names if "static/" in n or "redoc" in n or n.endswith("dev_docs.py")]

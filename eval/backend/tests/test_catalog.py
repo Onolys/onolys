@@ -7,15 +7,17 @@ import pytest
 from fastapi.testclient import TestClient
 from helpers.app import AUTH, ENV, Verifier
 from helpers.native import manifest
-from helpers.paths import MODELS_YAML, ROUTES_YAML
+from helpers.paths import MODELS_YAML, PROD_ROUTES_YAML, ROUTES_YAML
 from helpers.runs import configure_services
 from onolys_api.data.local_blobs import LocalBlobStore
-from onolys_engine import Engine, RouteRegistry, load_models, load_registry, resolve_preset
+from onolys_engine import Engine, RouteRegistry
+from onolys_engine.support import load_models, load_registry, resolve_preset
 
 from onolys_eval_backend import create_app
+from onolys_eval_backend.app import EvalServices
+from onolys_eval_backend.catalog import read_dataset
 from onolys_eval_backend.config import EvalConfig
-from onolys_eval_backend.services import EvalServices
-from onolys_eval_backend.storage import write_json
+from onolys_eval_backend.uploads.common import write_json
 
 
 @pytest.fixture
@@ -63,11 +65,11 @@ def test_options_exact_ids_and_miti_default(services):
     assert oneshot["version"]
     assert data["defaults"] == {
         "engines": ["miti"], "selection": SELECTION,
-        "label": "Claude / claude-sonnet-5-5 / low (prod)",
+        "label": "Gemini / gemini-4-neon / low (prod)",
     }
 
 
-SELECTION = {"models": ["claude"], "tiers": ["claude-sonnet-5-5"], "efforts": ["low"]}
+SELECTION = {"models": ["gemini"], "tiers": ["gemini-4-neon"], "efforts": ["low"]}
 
 
 def test_options_models_match_models_yaml(services):
@@ -85,21 +87,42 @@ def test_options_models_match_models_yaml(services):
     }
 
 
-def test_default_selection_equals_resolved_mid_route_of_staging_config(services):
-    registry = load_registry(ROUTES_YAML, env={})
+def test_default_selection_equals_resolved_mid_route_of_prod_config(services):
+    registry = load_registry(PROD_ROUTES_YAML, env={})
     mid = resolve_preset("default", registry, {})[0]["mid"]
-    services.routes = registry
+    services.prod_routes = registry
     data = client(services, DEFAULT_PRESET="default").get("/v1/options", headers=AUTH).json()
     tier = mid.litellm_id.split("/", 1)[1]
     effort = mid.extra_params["reasoning_effort"]
     sel = data["defaults"]["selection"]
-    assert sel == {"models": ["claude"], "tiers": [tier], "efforts": [effort]}
+    assert sel == {"models": ["gemini"], "tiers": [tier], "efforts": [effort]}
     assert data["defaults"]["label"].endswith(f"{tier} / {effort} (prod)")
 
 
+def test_prod_label_ignores_staging_routes_that_execution_uses(services):
+    staging_mid = resolve_preset("default", load_registry(ROUTES_YAML, env={}), {})[0]["mid"]
+    assert staging_mid.litellm_id.startswith("anthropic/")
+    data = client(services).get("/v1/options", headers=AUTH).json()
+    assert data["defaults"]["selection"]["models"] == ["gemini"]
+    assert "claude" not in data["defaults"]["label"].lower()
+
+
+def test_prod_label_follows_a_synthetic_prod_routes_file(services, tmp_path):
+    prod = tmp_path / "synthetic-prod.yaml"
+    prod.write_text(
+        "mid:\n  litellm_id: openai/gpt-6.1-sol\n  extra_params: {reasoning_effort: high}\n"
+        "presets:\n  configured-prod: {}\n"
+    )
+    services.prod_routes = load_registry(prod, env={})
+    data = client(services).get("/v1/options", headers=AUTH).json()
+    assert data["defaults"]["selection"] == {
+        "models": ["openai"], "tiers": ["gpt-6.1-sol"], "efforts": ["high"]}
+    assert data["defaults"]["label"] == "OpenAI / gpt-6.1-sol / high (prod)"
+
+
 def test_default_selection_follows_a_preset_overriding_mid(services):
-    services.routes = RouteRegistry(services.routes.raw_routes, {
-        "configured-prod": replace(services.routes.presets["configured-prod"], routes={"mid": {
+    services.prod_routes = RouteRegistry(services.prod_routes.raw_routes, {
+        "configured-prod": replace(services.prod_routes.presets["configured-prod"], routes={"mid": {
             "litellm_id": "gemini/gemini-4-neon", "extra_params": {"reasoning_effort": "high"},
         }}),
     })
@@ -110,7 +133,7 @@ def test_default_selection_follows_a_preset_overriding_mid(services):
 
 
 def test_mid_route_outside_models_yaml_makes_options_unavailable(services):
-    services.routes = RouteRegistry({"mid": {"litellm_id": "anthropic/unknown-tier"}}, {})
+    services.prod_routes = RouteRegistry({"mid": {"litellm_id": "anthropic/unknown-tier"}}, {})
     response = client(services, DEFAULT_PRESET="default").get("/v1/options", headers=AUTH)
     assert response.status_code == 503
     assert response.json() == {"detail": "Engine options unavailable."}
@@ -236,7 +259,7 @@ def test_default_composition_is_lazy_but_usable_without_cloud(tmp_path, monkeypa
         "presets:\n  configured-prod: {}\n"
     )
     monkeypatch.setenv("MODELS_FILE", str(MODELS_YAML))
-    c = client(ROUTES_FILE=str(routes))
+    c = client(ROUTES_FILE=str(routes), PROD_ROUTES_FILE=str(routes))
     assert c.app.state.services is not None
     assert c.get("/v1/datasets").status_code == 401
     response = c.get("/v1/options?mode=dataset", headers=AUTH)
@@ -245,8 +268,8 @@ def test_default_composition_is_lazy_but_usable_without_cloud(tmp_path, monkeypa
     assert {"miti-parts", "miti-jev"} <= {engine["id"] for engine in options["engines"]}
     jev = next(model for model in options["models"] if model["id"] == "typesafe")
     assert jev["tiers"] == [{"id": "jev-1.14.0", "efforts": ["none"], "default_effort": "none"}]
-    registry = c.app.state.services.routes
-    assert c.app.state.services.routes is registry
+    registry = c.app.state.services.prod_routes
+    assert c.app.state.services.prod_routes is registry
     assert Engine.load("oneshot-single").output_schema()
 
 
@@ -273,6 +296,9 @@ def test_all_shipped_engine_options_use_public_protocol_metadata(services):
     for entry in ai:
         assert entry["version"] == Engine.load(entry["id"]).protocol().version
         assert entry["engine"] == entry["id"]
+    assert "without reasons or evidence" in ai[-1]["note"]
+    assert "omits global rating caps and tips" in ai[-1]["note"]
+    assert all("note" not in entry for entry in ai[:-1])
 
 
 def test_native_repository_and_blob_composition_use_explicit_project(services):
@@ -356,3 +382,55 @@ def test_options_return_one_default_selection_for_all_inputs(services):
     assert defaults["engines"] == ["miti"]
     assert defaults["selection"] == SELECTION
     assert upload.json()["defaults"] == defaults
+
+
+@pytest.mark.parametrize(("found", "status", "failure_class"), [
+    (None, 404, "absent"), (RuntimeError("store down"), 503, "infrastructure"),
+])
+def test_unavailable_upload_is_logged_with_its_failure_class(
+    catalog_services, monkeypatch, caplog, found, status, failure_class
+):
+    def lookup(*args):
+        if found is None:
+            return None
+        raise found
+
+    monkeypatch.setattr("onolys_eval_backend.catalog.owned_upload", lookup)
+    with caplog.at_level("WARNING"):
+        response = client(catalog_services).get(
+            "/v1/options?mode=upload&upload_id=missing", headers=AUTH)
+    assert response.status_code == status
+    (record,) = [r for r in caplog.records if r.getMessage() == "request_unavailable"]
+    assert record.fields["operation"] == "upload_lookup"
+    assert record.fields["failure_class"] == failure_class
+    assert "store down" not in caplog.text
+
+
+def test_published_fields_are_read_but_not_served_by_the_catalog(catalog_services):
+    published = {**manifest(), "label_coverage": {"counts": ["question"], "globals": [], "line_labels": True},
+                 "dataset_notes": ["A note."], "gold_sha256": {"one": "a" * 64}}
+    write_json(catalog_services.datasets, "datasets/synthetic/manifest.json", published)
+    read = read_dataset(catalog_services.datasets, "synthetic")
+    assert read.label_coverage.counts == ["question"] and read.dataset_notes == ["A note."]
+    detail = client(catalog_services).get("/v1/datasets/synthetic", headers=AUTH).json()
+    assert detail["sessions"][0]["has_gold"] is True
+    assert not {"label_coverage", "dataset_notes", "gold_sha256"} & detail.keys()
+
+
+def test_dataset_info_comes_from_the_published_manifest(catalog_services):
+    from types import SimpleNamespace
+
+    from onolys_eval_backend.compare.source import ServiceEvalRunSource
+    write_json(catalog_services.datasets, "datasets/synthetic/manifest.json", {
+        **manifest(), "label_coverage": {"counts": ["gi"], "globals": ["empathy"], "line_labels": False},
+        "dataset_notes": ["A note."]})
+    write_json(catalog_services.datasets, "datasets/older/manifest.json",
+               {**manifest(), "dataset_id": "older"})
+    source = ServiceEvalRunSource(SimpleNamespace(datasets=catalog_services.datasets), "alice")
+    assert source.dataset_info("synthetic") == {
+        "label_coverage": {"counts": ["gi"], "globals": ["empathy"], "line_labels": False},
+        "dataset_notes": ["A note."]}
+    unknown = {"label_coverage": None, "dataset_notes": []}
+    assert source.dataset_info("older") == unknown   # published before coverage was recorded
+    assert source.dataset_info("absent") == unknown
+    assert source.dataset_info(None) == unknown

@@ -12,7 +12,7 @@ from onolys_engine.scoring.tone import ToneRules
 
 pytestmark = pytest.mark.unit
 
-RULES = load_report_config(EVALUATIONS_DIR / "miti" / "report.yaml").tone
+RULES = load_report_config(EVALUATIONS_DIR / "shared" / "report.yaml").tone
 
 
 def test_templates_pass_the_tone_lint():

@@ -1,10 +1,13 @@
 """Write synthetic dataset inputs for the real run creation path."""
 
-from onolys_eval_backend.storage import write_json
+from onolys_eval.convert.base import label_coverage, load_mapping
+
+from onolys_eval_backend.uploads.common import write_json
 
 
 def write_dataset(services, dataset_id, sessions, *, change_goal, with_gold=True):
     base = f"datasets/{dataset_id}"
+    mapping = load_mapping(dataset_id)
     write_json(services.datasets, f"{base}/manifest.json", {
         "dataset_id": dataset_id,
         "title": "Synthetic dataset",
@@ -14,6 +17,9 @@ def write_dataset(services, dataset_id, sessions, *, change_goal, with_gold=True
         "source_media": ["transcript"],
         "source_format": "annomi_csv",
         "source_files": ["https://example.org/synthetic.csv"],
+        # What upload derives from the committed mapping.yaml (all labeled when there is none).
+        "label_coverage": label_coverage(mapping).model_dump(),
+        "dataset_notes": mapping.dataset_notes,
         "sessions": [
             {
                 "session_id": spec["dataset_session_id"],

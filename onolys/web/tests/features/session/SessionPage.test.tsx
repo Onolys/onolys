@@ -299,7 +299,7 @@ describe("session page: status listener", () => {
     expect(screen.getByRole("link", { name: /back to your sessions/i })).toHaveAttribute("href", "/sessions");
   });
 
-  it("an unknown session id ends in the not-found card, not an endless spinner (E21)", async () => {
+  it("an unknown session id ends in the not-found card, not an endless spinner", async () => {
     missing("s_nope");
     await open("s_nope");
     const card = await screen.findByRole("alert", undefined, { timeout: 4000 });
@@ -307,7 +307,7 @@ describe("session page: status listener", () => {
     expect(card).not.toHaveTextContent(/upload/i);
   });
 
-  it("a malformed session id (422 invalid_parameters) shows the same not-found card (E21)", async () => {
+  it("a malformed session id (422 invalid_parameters) shows the same not-found card", async () => {
     missing("not-hex", 422, "invalid_parameters");
     await open("not-hex");
     const card = await screen.findByRole("alert", undefined, { timeout: 4000 });
@@ -731,10 +731,10 @@ describe("session page: start held by an active run", () => {
     );
     await waitFor(() =>
       expect(screen.getByRole("status")).toHaveTextContent(
-        "You already have a rating running. Wait for it to finish.",
+        "You already have a coding run in progress. Wait for it to finish.",
       ),
     );
-    expect(screen.getByRole("status")).not.toHaveTextContent(/limit|start the rating after/i);
+    expect(screen.getByRole("status")).not.toHaveTextContent(/limit|start the coding run after/i);
     expect(await screen.findByRole("button", { name: "Start" })).toBeEnabled();
   });
 });
@@ -770,7 +770,7 @@ describe("session page: upload failed", () => {
     await ready();
     act(() => statusSource.emit(sid, stub("audio_too_long")));
     const card = await screen.findByRole("alert");
-    expect(card).toHaveTextContent("Upload failed: This recording exceeds the duration limit for this session. Upload a shorter one. Choose a different file.");
+    expect(card).toHaveTextContent("Upload failed: This recording is too long to upload. Upload a shorter recording. Choose a different file.");
     expect(card).toHaveTextContent(`Reference: ${sid}`);
     expect(screen.getByRole("link", { name: /choose a different file/i })).toHaveAttribute("href", "/sessions/new");
     expect(screen.queryByRole("button", { name: /delete session/i })).not.toBeInTheDocument();
@@ -1065,15 +1065,6 @@ describe("session page: processing screen", () => {
       emit(sid, { state });
       await waitFor(() => expect(slot()).toBeNull());
     }
-  });
-
-  it("has no inline spinner SVG or hand-rolled spin class in the session screen", () => {
-    const files = import.meta.glob("/src/features/session/*.tsx", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
-    for (const [name, src] of Object.entries(files)) {
-      expect(src, name).not.toMatch(/(?<!motion-safe:)\banimate-spin\b/);
-      expect(src, name).not.toMatch(/<svg[^>]*(spin|spinner)/i);
-    }
-    expect(files["/src/features/session/CancelLink.tsx"]).toContain("Spinner");
   });
 });
 

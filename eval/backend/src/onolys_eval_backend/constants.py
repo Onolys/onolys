@@ -53,3 +53,11 @@ MAX_RUN_NAME_CHARS = 200
 SIGNED_URL_TTL_S = 900
 TRANSCRIBE_DEADLINE_S = 2 * 3600
 ZERO_USAGE = {"input_tokens": 0, "output_tokens": 0, "calls": 0}
+
+DOC_ID_PATTERN = r"[A-Za-z0-9_-]+"  # upload, run, cell and unit ids
+RUN_ID_PATTERN = r"[A-Za-z0-9][A-Za-z0-9_-]*"
+DATASETS_PREFIX = "datasets/"
+MANIFEST_FILENAME = "manifest.json"
+REPORT_PAGE_SIZE = 50
+COMPARE_CACHE_MAX_ENTRIES = 16
+COMPARE_CACHE_TTL_S = 10.0

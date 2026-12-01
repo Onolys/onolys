@@ -1,6 +1,5 @@
 """Named document operations using shared ownership, queries, and writes."""
 
-from datetime import datetime
 from typing import Any
 
 from google.api_core.exceptions import Aborted, AlreadyExists
@@ -9,22 +8,15 @@ from google.cloud import firestore
 from onolys_engine import Transcript
 
 from onolys_api import constants as c
-from onolys_api.constants import INTERVIEW_OPEN_STATES, SESSION_DELETING
+from onolys_api.constants import SESSION_DELETING
 from onolys_api.data import blobs as blob_data
 from onolys_api.data import paths
 from onolys_api.data.models import (
-    ApiKeyDoc,
     IdempotencyDoc,
-    InterviewDoc,
-    RatingDoc,
-    RatingDraftDoc,
     RecordingDoc,
-    ReportDoc,
-    RunDoc,
     SessionDoc,
     SessionStatusDoc,
     TranscriptDoc,
-    UsageDoc,
     UserDoc,
     utcnow,
 )
@@ -37,35 +29,34 @@ from onolys_api.data.store import (
     get_doc,
     query,
     set_doc,
-    update_doc,
 )
 from onolys_api.data.store import load as _load
 from onolys_api.data.store import owned as _owned
 
 
-def _top(db: Db, name: str, doc_id: str):
+def top_ref(db: Db, name: str, doc_id: str):
     return db.client.document(paths.document(name, doc_id))
 
 
-def _child(db: Db, parent, name: str, doc_id: str):
+def child_ref(db: Db, parent, name: str, doc_id: str):
     return db.client.document(paths.document(name, doc_id, parent.path))
 
 
 def _owned_session(db: Db, uid: str, sid: str, missing_ok: bool = False):
-    ref = _top(db, c.SESSIONS_COLLECTION, sid)
+    ref = top_ref(db, c.SESSIONS_COLLECTION, sid)
     return ref, _owned(ref, uid, missing_ok)
 
 
 def _owned_status(db: Db, uid: str, sid: str, missing_ok: bool = False):
-    ref = _top(db, c.SESSION_STATUS_COLLECTION, sid)
+    ref = top_ref(db, c.SESSION_STATUS_COLLECTION, sid)
     return ref, _owned(ref, uid, missing_ok)
 
 
-def _session_ref(db: Db, uid: str, sid: str):
+def session_ref(db: Db, uid: str, sid: str):
     return _owned_session(db, uid, sid)[0]
 
 
-def _create_child(
+def create_child(
     db: Db, uid: str, sid: str, ref, data: dict[str, Any], *, exclusive: bool
 ) -> None:
     operation = create_doc if exclusive else set_doc
@@ -73,7 +64,7 @@ def _create_child(
 
 
 def get_user(db: Db, uid: str) -> UserDoc | None:
-    return _optional(db, paths.document(c.USERS_COLLECTION, uid), UserDoc, uid)
+    return optional_doc(db, paths.document(c.USERS_COLLECTION, uid), UserDoc, uid)
 
 
 def ensure_user(db: Db, uid: str) -> UserDoc:
@@ -90,8 +81,8 @@ def create_session(
 ) -> None:
     if session.uid != uid or status.uid != uid:
         raise ValueError("document uid does not match the caller")
-    sref = _top(db, c.SESSIONS_COLLECTION, sid)
-    stref = _top(db, c.SESSION_STATUS_COLLECTION, sid)
+    sref = top_ref(db, c.SESSIONS_COLLECTION, sid)
+    stref = top_ref(db, c.SESSION_STATUS_COLLECTION, sid)
     if sref.get().exists or stref.get().exists:
         raise ConflictError()
     batch = db.client.batch()
@@ -119,7 +110,7 @@ def update_session(
     batch = db.client.batch()
     batch.update(sref, {**fields, "updated_at": now})
     if status is not None:
-        stref = _top(db, c.SESSION_STATUS_COLLECTION, sid)
+        stref = top_ref(db, c.SESSION_STATUS_COLLECTION, sid)
         batch.set(stref, {**status, "uid": uid, "updated_at": now}, merge=True)
     Retry(predicate=if_exception_type(Aborted))(batch.commit)()
 
@@ -151,8 +142,8 @@ def delete_session(db: Db, uid: str, sid: str) -> bool:
 
 
 def add_recording(db: Db, uid: str, sid: str, rid: str, rec: RecordingDoc) -> None:
-    ref = _child(db, _session_ref(db, uid, sid), c.RECORDINGS_COLLECTION, rid)
-    _create_child(db, uid, sid, ref, rec.to_store(), exclusive=False)
+    ref = child_ref(db, session_ref(db, uid, sid), c.RECORDINGS_COLLECTION, rid)
+    create_child(db, uid, sid, ref, rec.to_store(), exclusive=False)
 
 
 def list_recordings(db: Db, uid: str, sid: str) -> list[RecordingDoc]:
@@ -160,14 +151,14 @@ def list_recordings(db: Db, uid: str, sid: str) -> list[RecordingDoc]:
 
 
 def put_transcript(db: Db, uid: str, sid: str, tid: str, transcript: Transcript) -> None:
-    ref = _child(db, _session_ref(db, uid, sid), c.TRANSCRIPTS_COLLECTION, tid)
+    ref = child_ref(db, session_ref(db, uid, sid), c.TRANSCRIPTS_COLLECTION, tid)
     session_language = get_session(db, uid, sid).language
     pointer = blob_data.pack(
         db.blobs, paths.transcript_key(uid, sid), transcript.model_dump(mode="json")
     )
     doc = TranscriptDoc.build(transcript, pointer, session_language)
     try:
-        _create_child(db, uid, sid, ref, doc.to_store(), exclusive=False)
+        create_child(db, uid, sid, ref, doc.to_store(), exclusive=False)
     except NotFoundError:
         blob_data.drop(db.blobs, pointer)  # the session went away while the blob was written
         raise
@@ -178,153 +169,6 @@ def get_transcript(db: Db, uid: str, sid: str, tid: str, resolve: bool = True) -
     if resolve and doc.pointer is not None:
         doc.transcript = Transcript.model_validate(blob_data.unpack(db.blobs, doc.pointer))
     return doc
-
-
-def latest_rating(db: Db, uid: str, sid: str) -> RatingDoc | None:
-    page = query(
-        db,
-        paths.child_collection(sid, c.RATINGS_COLLECTION),
-        RatingDoc,
-        uid,
-        order=(("created_at", firestore.Query.DESCENDING),),
-        limit=1,
-    )
-    return next((doc for doc in page.items if doc.id != c.RATING_DRAFT_ID), None)
-
-
-def put_rating_draft(db: Db, uid: str, sid: str, draft: RatingDraftDoc) -> None:
-    ref = _child(db, _session_ref(db, uid, sid), c.RATINGS_COLLECTION, c.RATING_DRAFT_ID)
-    _create_child(db, uid, sid, ref, draft.to_store(), exclusive=False)
-
-
-def get_rating_draft(db: Db, uid: str, sid: str) -> RatingDraftDoc | None:
-    _session_ref(db, uid, sid)
-    return _optional(
-        db, paths.child(sid, c.RATINGS_COLLECTION, c.RATING_DRAFT_ID), RatingDraftDoc, uid
-    )
-
-
-def create_run(db: Db, uid: str, sid: str, run_id: str, run: RunDoc) -> None:
-    if run.uid != uid:
-        raise ValueError("document uid does not match the caller")
-    ref = _child(db, _session_ref(db, uid, sid), c.RUNS_COLLECTION, run_id)
-    _create_child(db, uid, sid, ref, run.to_store(), exclusive=True)
-
-
-def get_run(db: Db, uid: str, sid: str, run_id: str) -> RunDoc:
-    return get_doc(db, paths.child(sid, c.RUNS_COLLECTION, run_id), RunDoc, uid)
-
-
-def update_run(db: Db, uid: str, sid: str, run_id: str, fields: dict[str, Any]) -> None:
-    update_doc(db, paths.child(sid, c.RUNS_COLLECTION, run_id), fields, uid)
-
-
-def list_runs(db: Db, uid: str, sid: str) -> list[RunDoc]:
-    return sorted(
-        query(db, paths.child_collection(sid, c.RUNS_COLLECTION), RunDoc, uid).items,
-        key=lambda r: (r.started or utcnow(), r.run_id),
-    )
-
-
-def get_run_by_id(db: Db, uid: str, run_id: str) -> RunDoc:
-    page = query(
-        db, c.RUNS_COLLECTION, RunDoc, uid, group=True, where=(("run_id", "==", run_id),), limit=1
-    )
-    if not page.items:
-        raise NotFoundError()
-    return page.items[0]
-
-
-def _resolve_report(db: Db, doc: ReportDoc, resolve: bool) -> ReportDoc:
-    if resolve and doc.pointer is not None:
-        doc.report = blob_data.unpack(db.blobs, doc.pointer)
-    return doc
-
-
-def get_report(db: Db, uid: str, sid: str, report_id: str, resolve: bool = True) -> ReportDoc:
-    return _resolve_report(
-        db, get_doc(db, paths.child(sid, c.REPORTS_COLLECTION, report_id), ReportDoc, uid), resolve
-    )
-
-
-def get_report_by_version(
-    db: Db, uid: str, sid: str, version: int, resolve: bool = True
-) -> ReportDoc:
-    page = query(
-        db,
-        paths.child_collection(sid, c.REPORTS_COLLECTION),
-        ReportDoc,
-        uid,
-        where=(("version", "==", version),),
-        limit=1,
-    )
-    if not page.items:
-        raise NotFoundError()
-    return _resolve_report(db, page.items[0], resolve)
-
-
-def list_reports(db: Db, uid: str, sid: str) -> list[ReportDoc]:
-    return sorted(
-        query(
-            db,
-            paths.child_collection(sid, c.REPORTS_COLLECTION),
-            ReportDoc,
-            uid,
-            projection=["version", "run_id", "created_at", "report_schema_version"],
-        ).items,
-        key=lambda r: r.version,
-    )
-
-
-def lookup_api_key_for_auth(db: Db, keyid: str) -> ApiKeyDoc | None:
-    snap = _top(db, c.API_KEYS_COLLECTION, keyid).get()
-    return _load(ApiKeyDoc, snap) if snap.exists else None
-
-
-def active_api_key(db: Db, uid: str) -> ApiKeyDoc | None:
-    return next(
-        iter(
-            query(
-                db,
-                paths.collection(c.API_KEYS_COLLECTION),
-                ApiKeyDoc,
-                uid,
-                where=(("revoked_at", "==", None),),
-                limit=1,
-            ).items
-        ),
-        None,
-    )
-
-
-def mark_api_key_used(db: Db, uid: str, keyid: str, at: datetime) -> None:
-    update_doc(db, paths.document(c.API_KEYS_COLLECTION, keyid), {"last_used_at": at}, uid)
-
-
-def get_usage(db: Db, uid: str, date: str) -> UsageDoc:
-    return _optional(db, paths.usage(uid, date), UsageDoc, uid) or UsageDoc(uid=uid, date=date)
-
-
-def create_interview(db: Db, uid: str, iid: str, doc: InterviewDoc) -> None:
-    create_doc(db, paths.document(c.INTERVIEWS_COLLECTION, iid), doc.to_store(), uid)
-
-
-def get_interview(db: Db, uid: str, iid: str) -> InterviewDoc:
-    return get_doc(db, paths.document(c.INTERVIEWS_COLLECTION, iid), InterviewDoc, uid)
-
-
-def list_open_interviews(db: Db, uid: str) -> list[InterviewDoc]:
-    return query(
-        db,
-        paths.collection(c.INTERVIEWS_COLLECTION),
-        InterviewDoc,
-        uid,
-        where=(("state", "in", list(INTERVIEW_OPEN_STATES)),),
-    ).items
-
-
-def update_interview(db: Db, uid: str, iid: str, fields: dict[str, Any]) -> None:
-    update_doc(db, paths.document(c.INTERVIEWS_COLLECTION, iid), fields, uid)
 
 
 def get_idempotency(db: Db, uid: str, key: str) -> IdempotencyDoc | None:
@@ -348,5 +192,5 @@ def delete_idempotency(db: Db, uid: str, key: str) -> None:
         db.client.document(paths.idempotency(uid, key)).delete()
 
 
-def _optional(db: Db, path: str, model, uid: str):
+def optional_doc(db: Db, path: str, model, uid: str):
     return get_doc(db, path, model, uid, missing_ok=True)

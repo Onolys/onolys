@@ -3,8 +3,8 @@
 import json
 
 from helpers.app import AUTH
-from onolys_api.transcription import SttCompletion, SttRun
-from onolys_engine import Transcript
+from onolys_api.transcription import SttCompletion
+from onolys_engine import SttRun, Transcript
 
 from onolys_eval_backend.config import EvalConfig
 from onolys_eval_backend.queue import TaskQueue

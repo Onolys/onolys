@@ -41,7 +41,7 @@ describe("checkFile (pre-checks from served limits)", () => {
 
   it("blocks over the served max duration, in minutes from the served value", () => {
     expect(checkFile(f("a.mp3"), 30 * 60 + 1, LIMITS).blocked).toBe(
-      "This recording is longer than 30 minutes. Upload a shorter one.",
+      "Recordings can be up to 30 minutes long. Upload a shorter recording.",
     );
     expect(checkFile(f("a.mp3"), 30 * 60, LIMITS)).toEqual(OK);
   });

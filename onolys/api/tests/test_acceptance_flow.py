@@ -172,7 +172,7 @@ async def test_combined_local_auto_runs_stub_flow_to_report(blobs, tmp_path, mon
         return await original_run(self, request, options)
 
     monkeypatch.setattr(Engine, "run", run_engine)
-    monkeypatch.setattr(transcribe, "POLL_INTERVAL_S", 0.05)  # the real delayed poll is 15 s
+    monkeypatch.setattr(transcribe, "STT_POLL_INTERVAL_S", 0.05)  # the real delayed poll is 15 s
 
     (tmp_path / "env").mkdir(exist_ok=True)
     routes = tmp_path / "env" / "routes.yaml"

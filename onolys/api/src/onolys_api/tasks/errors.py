@@ -12,7 +12,7 @@ inherit from `EngineError`.
 on every attempt (the file is not at fault).
 """
 
-from typing import Literal, NamedTuple
+from typing import NamedTuple
 
 from google.api_core import exceptions as gexc
 from onolys_engine import (
@@ -26,9 +26,22 @@ from onolys_engine import (
     is_transient,
 )
 
-from onolys_api.transcription.providers import SttProviderError
-
-RETRYABLE_CODES = ("upstream_unavailable", "deadline_exceeded", "rate_limited")
+from onolys_api.constants import (
+    ERROR_DEADLINE_EXCEEDED,
+    ERROR_INTERNAL,
+    ERROR_TRANSCRIPTION_FAILED,
+    ERROR_UPSTREAM_UNAVAILABLE,
+    FAILURE_PERMANENT,
+    FAILURE_TRANSIENT,
+    FAILURE_USER_FILE,
+    RETRYABLE_CODES,
+    SESSION_TOO_LONG_MESSAGE,
+    TASK_FAILURE_STT,
+    TASK_RUN,
+    FailureKind,
+    TaskFailureStage,
+)
+from onolys_api.transcription.google_chirp import SttProviderError
 
 
 class Cancelled(RunAborted):
@@ -62,64 +75,52 @@ class RetryableError(TaskError):
     retryable = True
 
 
-Stage = Literal["validate", "stt", "run"]
-Kind = Literal["transient", "permanent_internal", "user_file"]
-TRANSIENT, PERMANENT, USER_FILE = "transient", "permanent_internal", "user_file"
-
-
 class Failure(NamedTuple):
     code: str
-    kind: Kind
+    kind: FailureKind
 
-
-UPSTREAM = "upstream_unavailable"
-DEADLINE = "deadline_exceeded"
-TRANSCRIPTION = "transcription_failed"
-INTERNAL = "internal_error"
 
 PUBLIC_MESSAGES = {
     "output_invalid": "The engine returned an answer that did not match its schema.",
     "invalid_coded_span": (
         "Choose a valid coded_span within the transcript; time spans require timestamps."
     ),
-    "session_too_long": (
-        "The coded portion exceeds 25 minutes or 6000 words; supply a narrower coded_span."
-    ),
+    "session_too_long": SESSION_TOO_LONG_MESSAGE,
     "invalid_parameters": "The request could not be run with this input.",
-    UPSTREAM: "A service we depend on is unavailable. Run again shortly.",
-    DEADLINE: "The run took too long. Run again.",
-    TRANSCRIPTION: "The recording could not be transcribed. Upload a different file.",
+    ERROR_UPSTREAM_UNAVAILABLE: "A service we depend on is unavailable. Run again shortly.",
+    ERROR_DEADLINE_EXCEEDED: "The run took too long. Run again.",
+    ERROR_TRANSCRIPTION_FAILED: "The recording could not be transcribed. Upload a different file.",
     "no_speech": "No usable speech was found in the recording.",
     "speakers_not_separated": "The speakers could not be told apart in the recording.",
     "rate_limited": "Too many requests. Try again shortly.",
-    INTERNAL: "Something went wrong on our side. Run again.",
+    ERROR_INTERNAL: "Something went wrong on our side. Run again.",
 }
 
 # public code -> kind (one table; fills `SessionError.kind` at every write site)
-KIND_BY_CODE: dict[str, Kind] = {
-    UPSTREAM: TRANSIENT,
-    DEADLINE: TRANSIENT,
-    "rate_limited": TRANSIENT,
-    INTERNAL: PERMANENT,
-    "output_invalid": PERMANENT,
-    "invalid_coded_span": USER_FILE,
-    "session_too_long": USER_FILE,
-    "invalid_parameters": USER_FILE,
-    TRANSCRIPTION: USER_FILE,
-    "no_speech": USER_FILE,
-    "speakers_not_separated": USER_FILE,
+KIND_BY_CODE: dict[str, FailureKind] = {
+    ERROR_UPSTREAM_UNAVAILABLE: FAILURE_TRANSIENT,
+    ERROR_DEADLINE_EXCEEDED: FAILURE_TRANSIENT,
+    "rate_limited": FAILURE_TRANSIENT,
+    ERROR_INTERNAL: FAILURE_PERMANENT,
+    "output_invalid": FAILURE_PERMANENT,
+    "invalid_coded_span": FAILURE_USER_FILE,
+    "session_too_long": FAILURE_USER_FILE,
+    "invalid_parameters": FAILURE_USER_FILE,
+    ERROR_TRANSCRIPTION_FAILED: FAILURE_USER_FILE,
+    "no_speech": FAILURE_USER_FILE,
+    "speakers_not_separated": FAILURE_USER_FILE,
 }
 
 
-def kind_for_code(code: str | None) -> Kind:
+def kind_for_code(code: str | None) -> FailureKind:
     """The kind of a stored error code; an unknown or missing code is `permanent_internal`:
     never offer a retry that cannot help."""
-    return KIND_BY_CODE.get(code or "", PERMANENT)
+    return KIND_BY_CODE.get(code or "", FAILURE_PERMANENT)
 
 
 # AdapterError codes that already are public codes
 _ADAPTER_CODES = frozenset(
-    {UPSTREAM, DEADLINE, "rate_limited", TRANSCRIPTION, "no_speech", "speakers_not_separated"}
+    {*RETRYABLE_CODES, ERROR_TRANSCRIPTION_FAILED, "no_speech", "speakers_not_separated"}
 )
 
 _GOOGLE_TRANSIENT = (
@@ -141,38 +142,41 @@ def _failure(code: str) -> Failure:
     return Failure(code, KIND_BY_CODE[code])
 
 
-def to_public(exc: BaseException, stage: Stage = "run") -> tuple[str, bool]:
+def to_public(exc: BaseException, stage: TaskFailureStage = TASK_RUN) -> tuple[str, bool]:
     """Public error code and whether another attempt may help (the caller applies the attempt
     limit)."""
     f = classify(exc, stage)
-    return f.code, f.kind == TRANSIENT
+    return f.code, f.kind == FAILURE_TRANSIENT
 
 
-def classify(exc: BaseException, stage: Stage = "run") -> Failure:
+def classify(exc: BaseException, stage: TaskFailureStage = TASK_RUN) -> Failure:
     # Provider failures use stable codes without carrying provider response text.
     from onolys_api.errors import AdapterError
 
     if isinstance(exc, AdapterError):
-        return _failure(exc.code if exc.code in _ADAPTER_CODES else INTERNAL)
+        return _failure(exc.code if exc.code in _ADAPTER_CODES else ERROR_INTERNAL)
     if isinstance(exc, OutputInvalid):
         return _failure("output_invalid")
     if isinstance(exc, (InvalidCodedSpan, SessionTooLong)):
         return _failure(exc.code)
     if isinstance(exc, InputError):
         return _failure("invalid_parameters")
-    if stage == "stt":
+    if stage == TASK_FAILURE_STT:
         if isinstance(exc, SttProviderError):
-            return _failure(UPSTREAM if _stt_transient(exc) else TRANSCRIPTION)
+            code = (
+                ERROR_UPSTREAM_UNAVAILABLE if _stt_transient(exc) else ERROR_TRANSCRIPTION_FAILED
+            )
+            return _failure(code)
         if _stt_transient(exc):
-            return _failure(UPSTREAM)
+            return _failure(ERROR_UPSTREAM_UNAVAILABLE)
         if isinstance(exc, gexc.InvalidArgument):
-            return _failure(TRANSCRIPTION)
+            return _failure(ERROR_TRANSCRIPTION_FAILED)
     if isinstance(exc, _GOOGLE_TRANSIENT):  # validate/run read GCS and Firestore: a blip retries
-        return _failure(UPSTREAM)
+        return _failure(ERROR_UPSTREAM_UNAVAILABLE)
     if isinstance(exc, LLMError):
         return _classify_llm(exc)
     if isinstance(exc, TimeoutError):
-        return _failure(DEADLINE)
+        return _failure(ERROR_DEADLINE_EXCEEDED)
     if isinstance(exc, EngineError):
         # an engine that wrapped a provider failure (AllRunsFailed from LLMUnavailable)
         # keeps it as `__cause__`/`__context__`: classify it like the direct LLM error
@@ -180,8 +184,8 @@ def classify(exc: BaseException, stage: Stage = "run") -> Failure:
         if cause is not None:
             return _classify_llm(cause)
         # CodePassFailed / GlobalsPassFailed / AllRunsFailed without a provider cause
-        return _failure(INTERNAL)
-    return _failure(INTERNAL)
+        return _failure(ERROR_INTERNAL)
+    return _failure(ERROR_INTERNAL)
 
 
 def _llm_cause(exc: BaseException) -> LLMError | None:
@@ -197,4 +201,4 @@ def _llm_cause(exc: BaseException) -> LLMError | None:
 
 def _classify_llm(exc: LLMError) -> Failure:
     # status/type rules live in the engine `is_transient`; FixtureMiss/LLMBadOutput are permanent
-    return _failure(UPSTREAM if is_transient(exc) else INTERNAL)
+    return _failure(ERROR_UPSTREAM_UNAVAILABLE if is_transient(exc) else ERROR_INTERNAL)

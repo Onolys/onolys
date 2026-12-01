@@ -6,6 +6,7 @@ from helpers.read_runs import detail, make_run
 from helpers.repository import list_runs
 from helpers.runs import queued, start
 
+from onolys_eval_backend.eval_sessions import legacy_session_set_hash
 from onolys_eval_backend.runs import create
 
 
@@ -63,6 +64,28 @@ def test_rerun_uses_current_engine_and_preserves_existing_settings(services, mon
     assert new["dedupe_key"] != old["dedupe_key"]
     assert row["engine"] == new["engine"] and row["combo_key"] == new["combo_key"]
     assert row["status"] == "queued" and row["launch_id"] == new["launch_id"]
+
+
+@pytest.mark.parametrize("corrupted", [False, True])
+def test_rerun_verifies_legacy_sessions_and_saves_current_hash(services, corrupted):
+    c = client(services=services)
+    rid, sids = make_run(c)
+    repository = services.repository
+    saved = repository.get_run(rid)
+    session = repository.get_session(sids["one"])
+    repository.update_run(rid, {"session_set_hash": legacy_session_set_hash([session])})
+    if corrupted:
+        repository.sessions.document(session.sid).update({"change_goal": "Tampered goal"})
+
+    response = c.post(f"/v1/runs/{rid}/rerun", headers=AUTH)
+    if corrupted:
+        assert response.status_code == 409, response.text
+        assert len(list_runs(repository)) == 1
+    else:
+        assert response.status_code == 200, response.text
+        rerun = repository.get_run(response.json()["run_id"])
+        assert rerun["session_set_hash"] == saved["session_set_hash"]
+        assert rerun["sessions"] == saved["sessions"]
 
 
 def test_rerun_rejects_a_malformed_versioned_snapshot(services):

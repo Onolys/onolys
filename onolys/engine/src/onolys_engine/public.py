@@ -11,6 +11,8 @@ from .constants import (
     LITELLM_LOGGERS,
     LOG_FIELDS,
     MAX_CHANGE_GOAL_CHARS,
+    MITI_MAX_CODED_MINUTES,
+    MITI_MAX_CODED_WORDS,
     MODEL_ENV,
     PROVIDER_ENV,
 )
@@ -30,26 +32,20 @@ from .fixtures import fixture_client, fixture_reply, fixture_transcript
 from .llm import (
     FixtureClient,
     LLMBadOutput,
-    LLMClient,
     LLMConfig,
     MetricsCollector,
     make_client,
 )
 from .llm.errors import LLMError, LLMRateLimited, LLMTimeout, LLMUnavailable, is_transient
-from .llm.models import Model, find_model, load_models, models_path
+from .llm.models import Model
 from .llm.prices import CostEstimate, PriceBook, resolve_cost
-from .llm.routes import Route, RouteRegistry, load_registry, resolve_preset, route_for_combo
+from .llm.routes import Route, RouteRegistry, load_registry
 from .presets import PresetInfo, list_presets
 from .report.base import Tip
-from .request import ProgressCb, ProtocolInfo, RunOptions, RunRequest, Stage, StageStatus
+from .request import ProgressCb, RunOptions, RunRequest, Stage
 from .safe_log import log_event
-from .scoring.counts import merge_codes
-from .scoring.formulas import evaluate, label_for
 from .scoring.provenance import SttRun
 from .scoring.result import CodedSpan, Instance
-from .scoring.span import select_turns
-from .state import RoleTurn, Volley
-from .steps.segment import SegmentParams, build_volleys, segment_params
 from .transcript_v1 import Transcript, TranscriptTurn
 
 
@@ -66,14 +62,14 @@ _HEADING = re.compile(r"^## engine-v(\d+) — (\d{4}-\d{2}-\d{2})$")
 _LINE = re.compile(r"^- \[(Engine|Protocol)\] (.+)$")
 
 
-def _CHANGELOG_TEXT() -> str:
+def _changelog_text() -> str:
     return resources.files("onolys_engine").joinpath("CHANGELOG.md").read_text(encoding="utf-8")
 
 
 def changelog() -> list[ChangelogEntry]:
     """The shipped engine changelog, newest first."""
     entries: list[ChangelogEntry] = []
-    for raw in _CHANGELOG_TEXT().splitlines():
+    for raw in _changelog_text().splitlines():
         if m := _HEADING.match(raw):
             entries.append(ChangelogEntry(int(m.group(1)), m.group(2), []))
         elif (m := _LINE.match(raw)) and entries:
@@ -112,7 +108,6 @@ __all__ = [
     "Instance",
     "InvalidCodedSpan",
     "LLMBadOutput",
-    "LLMClient",
     "LLMConfig",
     "LLMError",
     "LLMRateLimited",
@@ -121,50 +116,35 @@ __all__ = [
     "LITELLM_LOGGERS",
     "LOG_FIELDS",
     "MAX_CHANGE_GOAL_CHARS",
+    "MITI_MAX_CODED_MINUTES",
+    "MITI_MAX_CODED_WORDS",
     "MetricsCollector",
     "Model",
     "OutputInvalid",
     "PresetInfo",
     "PriceBook",
     "ProgressCb",
-    "ProtocolInfo",
     "Route",
-    "RoleTurn",
     "RouteRegistry",
     "RunAborted",
     "RunOptions",
     "RunRequest",
-    "SegmentParams",
     "SessionTooLong",
     "Stage",
-    "StageStatus",
     "StepFailed",
     "SttRun",
     "Tip",
     "Transcript",
     "TranscriptTurn",
-    "Volley",
-    "build_volleys",
     "changelog",
     "engine_version",
-    "evaluate",
-    "find_model",
     "fixture_client",
     "fixture_reply",
     "fixture_transcript",
     "is_transient",
-    "label_for",
     "list_presets",
-    "load_models",
-    "load_registry",
     "log_event",
     "make_client",
-    "merge_codes",
-    "models_path",
     "resolve_cost",
-    "resolve_preset",
-    "route_for_combo",
-    "segment_params",
-    "select_turns",
     "validate_llm_config",
 ]

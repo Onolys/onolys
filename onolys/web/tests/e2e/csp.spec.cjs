@@ -1,5 +1,5 @@
 const { test, expect } = require("@playwright/test");
-const { FIX, openUpload, signUpVerified } = require("./helpers.cjs");
+const { FIX, openUpload, signUpVerified, expectReportTableLayout } = require("./helpers.cjs");
 const { shotTo, watchCsp } = require("./csp-helpers.cjs");
 
 test("stack build: signup, real session and sample have zero CSP violations @smoke", async ({ page }) => {
@@ -13,6 +13,7 @@ test("stack build: signup, real session and sample have zero CSP violations @smo
   await page.getByRole("button", { name: "This is the clinician" }).first().click();
   await expect(page).toHaveURL(/\/sessions\/[^/]+\/reports\/1$/, { timeout: 60_000 });
   await expect(page.getByRole("button", { name: "Open coded transcript" })).toBeVisible();
+  await expectReportTableLayout(page, false);
   expect(await csp.all()).toEqual([]);
   await shotTo(page, "session-report", csp);
   await page.goto("/sample");

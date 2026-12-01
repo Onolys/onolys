@@ -4,7 +4,7 @@ import re
 import pytest
 
 from onolys_engine import ChangelogEntry, changelog, engine_version
-from onolys_engine.public import _CHANGELOG_TEXT
+from onolys_engine.public import _changelog_text
 
 pytestmark = pytest.mark.unit
 
@@ -12,7 +12,7 @@ _HEADING = re.compile(r"^## engine-v(\d+) — \d{4}-\d{2}-\d{2}$")
 
 
 def _headings() -> list[str]:
-    return [ln for ln in _CHANGELOG_TEXT().splitlines() if ln.startswith("## ")]
+    return [ln for ln in _changelog_text().splitlines() if ln.startswith("## ")]
 
 
 def test_headings_match_format_and_descend():
@@ -25,7 +25,7 @@ def test_headings_match_format_and_descend():
 
 
 def test_lines_are_tagged():
-    for ln in _CHANGELOG_TEXT().splitlines():
+    for ln in _changelog_text().splitlines():
         if ln.startswith("- "):
             assert ln.startswith(("- [Engine] ", "- [Protocol] ")), ln
 

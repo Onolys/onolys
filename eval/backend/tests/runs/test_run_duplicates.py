@@ -9,7 +9,7 @@ from helpers.repository import list_runs
 from helpers.runs import SEL1, SEL2, queued, saved_upload, start
 
 from onolys_eval_backend.runs import create
-from onolys_eval_backend.storage import read_json, write_json
+from onolys_eval_backend.uploads.common import read_json, write_json
 
 
 def test_launch_collects_all_matches_before_writing_any_runs(services):
@@ -58,15 +58,16 @@ def test_duplicate_check_filters_run_status(services, status, expected):
     ("change_goal", "different goal"),
     ("coded_span", {"start_turn": 0, "end_turn": 1}),
 ])
-def test_upload_overrides_change_dedupe_key_and_keep_session_set(services, field, value):
-    saved_upload(services, has_gold=True)
+def test_upload_overrides_change_dedupe_key_and_session_set(services, field, value):
+    # Test a span change on a transcript-only upload so the gold identity stays constant.
+    saved_upload(services, has_gold=field != "coded_span")
     c = client(services=services)
     base = {"input": {"upload_id": "saved"}}
     a, a_sids = make_run(c, **base)
     b, b_sids = make_run(c, **base, **{field: value})
     assert a_sids != b_sids
     old, new = (services.repository.get_run(rid) for rid in (a, b))
-    assert new["session_set_hash"] == old["session_set_hash"]
+    assert new["session_set_hash"] != old["session_set_hash"]
     assert new["dedupe_key"] != old["dedupe_key"]
 
 
@@ -76,7 +77,7 @@ def test_upload_overrides_change_dedupe_key_and_keep_session_set(services, field
     ("coded_span", {"start_turn": 0, "end_turn": 1}),
 ])
 def test_saved_upload_default_changes_dedupe_key_but_rerun_keeps_pins(services, field, value):
-    saved_upload(services, has_gold=True)
+    saved_upload(services, has_gold=field != "coded_span")
     c = client(services=services)
     repo = services.repository
     selection = {"input": {"upload_id": "saved"}}
@@ -86,7 +87,7 @@ def test_saved_upload_default_changes_dedupe_key_but_rerun_keeps_pins(services, 
     second_id, second_sids = make_run(c, **selection)
     first, second = (repo.get_run(run_id) for run_id in (first_id, second_id))
     assert second_sids != first_sids
-    assert second["session_set_hash"] == first["session_set_hash"]
+    assert second["session_set_hash"] != first["session_set_hash"]
     assert second["dedupe_key"] != first["dedupe_key"]
 
     response = c.post(f"/v1/runs/{first_id}/rerun", headers=AUTH)
@@ -100,7 +101,7 @@ def test_saved_upload_default_changes_dedupe_key_but_rerun_keeps_pins(services, 
     ("change_goal", "changed manifest goal"),
     ("coded_span", {"start_turn": 0, "end_turn": 1}),
 ])
-def test_manifest_settings_for_each_item_affect_only_dedupe_key(services, field, value):
+def test_manifest_settings_for_each_item_change_dedupe_key_and_session_set(services, field, value):
     two_session_services(services)
     c = client(services=services)
     repo = services.repository
@@ -115,7 +116,7 @@ def test_manifest_settings_for_each_item_affect_only_dedupe_key(services, field,
     first, second = (repo.get_run(run_id) for run_id in (first_id, second_id))
     assert first_sids["one"] == second_sids["one"]
     assert first_sids["two"] != second_sids["two"]
-    assert second["session_set_hash"] == first["session_set_hash"]
+    assert second["session_set_hash"] != first["session_set_hash"]
     assert second["dedupe_key"] != first["dedupe_key"]
 
 
@@ -142,7 +143,7 @@ def test_explicit_effective_settings_are_duplicates_of_omitted_defaults(services
     assert queued(services) == queue_before
 
 
-def test_dataset_language_override_keeps_item_set(services):
+def test_dataset_language_override_changes_session_set(services):
     c = client(services=services)
     a, a_sids = make_run(c)
     b, b_sids = make_run(c, language="en")
@@ -150,7 +151,7 @@ def test_dataset_language_override_keeps_item_set(services):
     assert services.repository.get_session(a_sids["one"]).language == "auto"
     assert services.repository.get_session(b_sids["one"]).language == "en"
     old, new = (services.repository.get_run(rid) for rid in (a, b))
-    assert new["session_set_hash"] == old["session_set_hash"]
+    assert new["session_set_hash"] != old["session_set_hash"]
     assert new["dedupe_key"] != old["dedupe_key"]
 
 

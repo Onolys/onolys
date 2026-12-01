@@ -36,7 +36,6 @@ from onolys_api.data import docs as data_docs
 from onolys_api.data import paths
 from onolys_api.data.blobs import BlobNotFoundError
 from onolys_api.data.models import (
-    ReportDoc,
     SessionDoc,
     SessionError,
     SessionStatusDoc,
@@ -45,6 +44,8 @@ from onolys_api.data.models import (
 )
 from onolys_api.data.store import NotFoundError, load, owned
 from onolys_api.pipeline.engine import Evaluation
+from onolys_api.reports.docs import ReportDoc
+from onolys_api.runs import docs as run_docs
 from onolys_api.sessions import publication as sessions_publication
 from onolys_api.sessions.lifecycle import write_session_in_transaction
 from onolys_api.sessions.state import stage_fields, transition_plan
@@ -52,10 +53,8 @@ from onolys_api.tasks.claims import RunAttempt
 from onolys_api.tasks.errors import Cancelled, PermanentError, Superseded, kind_for_code
 from onolys_api.tasks.handlers import Handler
 from onolys_api.tasks.runner import TaskContext
-from onolys_api.transcription.transcribe import _run as run_coro
+from onolys_api.transcription.transcribe import run_sync
 from onolys_api.usage import charge as usage_charge
-
-ARTIFACTS = ("code", "tips")
 
 
 def _dumps(obj: Any) -> bytes:
@@ -70,7 +69,7 @@ def make_run_handler(
     def run(ctx: TaskContext) -> None:
         claim = ctx.run_attempt
         try:
-            run_doc = data_docs.get_run(ctx.db, ctx.uid, ctx.sid, claim.run_id)
+            run_doc = run_docs.get_run(ctx.db, ctx.uid, ctx.sid, claim.run_id)
         except ValidationError as exc:
             if not usage_charge.invalid_run_snapshot(exc):
                 raise
@@ -83,7 +82,7 @@ def make_run_handler(
 def _input_mismatch(sid: str, run_id: str) -> NoReturn:
     logs.emit("run_input_invalid", logging.ERROR, reason="run_input_mismatch",
               session_id=sid, run_id=run_id)
-    raise PermanentError("internal_error") from None
+    raise PermanentError(c.ERROR_INTERNAL) from None
 
 
 def _evaluate(ctx, evaluation, run_doc, settings=None) -> None:
@@ -158,7 +157,7 @@ def _evaluate(ctx, evaluation, run_doc, settings=None) -> None:
     claim.update(llm_started=True)
     # Preserve call accounting before the worker maps the original engine exception.
     try:
-        out = run_coro(
+        out = run_sync(
             evaluation.run(
                 rctx, transcript, {"subject": run_doc.clinician_speaker},
                 params, progress_cb,
@@ -198,7 +197,7 @@ def _evaluate(ctx, evaluation, run_doc, settings=None) -> None:
         ),
         artifacts={
             name: _dumps(out.artifacts[name])
-            for name in ARTIFACTS
+            for name in c.RUN_ARTIFACT_NAMES
             if out.artifacts.get(name) is not None
         },
     )
@@ -224,7 +223,7 @@ def fail_run_attempt(
         fields, status_fields = transition_plan(to=c.SESSION_FAILED, step=label, error=error)(
             load(SessionDoc, session), load(SessionStatusDoc, status),
         )
-        run_fields = {"status": "failed", "ended": now, "error": code}
+        run_fields = {"status": c.TASK_FAILED, "ended": now, "error": code}
         if isinstance(cause, OutputInvalid):
             run_fields["validation"] = cause.validation
             if cause.usage is not None:

@@ -8,27 +8,26 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from onolys_api import constants as c
 from onolys_api import logs
-from onolys_api.audio.rules import CANONICAL_TYPES
 from onolys_api.config import Settings
 from onolys_api.constants import (
+    CANONICAL_TYPES,
     RUN_START_PROGRESS,
-    SESSION_AWAITING_INPUT,
     SESSION_DELETING,
     SESSION_FAILED,
     SESSION_RUNNING,
-    SESSION_TRANSCRIBING,
-    SESSION_VALIDATING,
     STATE_PROGRESS,
+    SessionState,
 )
 from onolys_api.data import docs as data_docs
 from onolys_api.data.blobs import BlobStore
-from onolys_api.data.models import SessionDoc, SessionError, SessionState, retry_allowed
+from onolys_api.data.models import SessionDoc, SessionError, retry_allowed
 from onolys_api.data.paths import original_key, staging_key
 from onolys_api.data.store import Db, NotFoundError
 from onolys_api.errors import ApiError
 from onolys_api.pipeline import reservations as pipeline_reservations
 from onolys_api.pipeline.engine import validate_coded_input
 from onolys_api.pipeline.presets import PresetResolver, UnknownPreset
+from onolys_api.runs import docs as run_docs
 from onolys_api.sessions import sweep as sessions_sweep
 from onolys_api.sessions.creation import SessionRef
 from onolys_api.sessions.state import (
@@ -43,9 +42,6 @@ from onolys_api.tasks.queue import TaskPayload, TaskQueue
 from onolys_api.usage import limits as caps
 from onolys_api.usage.charge import release_once
 from onolys_api.usage.limits import LimitDefaults
-
-RERUN_STATES = (SESSION_AWAITING_INPUT,)
-RETRY_STATE = {"validate": SESSION_VALIDATING, "transcribe": SESSION_TRANSCRIBING}
 
 
 class RunRequest(BaseModel):
@@ -88,22 +84,23 @@ def maybe_start_first_run(
         return
     try:
         queue.enqueue(
-            TaskPayload(kind="run", uid=uid, sid=sid, run_id=run_id, request_id=request_id)
+            TaskPayload(kind=c.TASK_RUN, uid=uid, sid=sid, run_id=run_id, request_id=request_id)
         )
     except Exception as e:
         logs.failed(
-            "run_failed", session_id=sid, run_id=run_id, step="run",
-            error_code="upstream_unavailable", exc_class=type(e).__name__, request_id=request_id,
+            "run_failed", session_id=sid, run_id=run_id, step=c.TASK_RUN,
+            error_code=c.ERROR_UPSTREAM_UNAVAILABLE, exc_class=type(e).__name__,
+            request_id=request_id,
         )  # fmt: skip
-        data_docs.update_run(
-            db, uid, sid, run_id, {"status": "failed", "error": "upstream_unavailable"}
+        run_docs.update_run(
+            db, uid, sid, run_id, {"status": c.TASK_FAILED, "error": c.ERROR_UPSTREAM_UNAVAILABLE}
         )
         counted = release_once(db, uid, sid, run_id, True, date)  # refunds unless it was free
         advance(
             db, uid, sid, to=SESSION_FAILED, step=None,
             error=SessionError(
-                code="upstream_unavailable", step="run",
-                kind=kind_for_code("upstream_unavailable"), counted=counted,
+                code=c.ERROR_UPSTREAM_UNAVAILABLE, step=c.TASK_RUN,
+                kind=kind_for_code(c.ERROR_UPSTREAM_UNAVAILABLE), counted=counted,
             ),
         )  # fmt: skip
 
@@ -125,7 +122,7 @@ def create_run(
     retry = retry_max is not None
     if has_final_report(db, uid, id, s.state):
         raise rating_final()
-    allowed = (SESSION_FAILED,) if retry else RERUN_STATES
+    allowed = (SESSION_FAILED,) if retry else c.MANUAL_RUN_STATES
     if s.state not in allowed or not (
         s.transcript_ready and s.speaker_confirmed and s.clinician_speaker
     ):
@@ -133,7 +130,7 @@ def create_run(
     preset, n_runs = s.preset, body.n_runs
     span = s.coded_span
     if retry:
-        prior = data_docs.list_runs(db, uid, id)
+        prior = run_docs.list_runs(db, uid, id)
         if prior:
             preset, n_runs = prior[-1].preset, prior[-1].n_runs
             span = prior[-1].coded_span
@@ -144,7 +141,7 @@ def create_run(
             raise ApiError.of(422, "invalid_parameters", f"preset: {e}") from None
     if "coded_span" in body.model_fields_set:
         span = body.coded_span
-    transcript = data_docs.get_transcript(db, uid, id, "current").transcript
+    transcript = data_docs.get_transcript(db, uid, id, c.TRANSCRIPT_ID).transcript
     if transcript is None:
         raise invalid_state()
     validate_coded_input(transcript, span)
@@ -173,32 +170,33 @@ def create_run(
     try:
         queue.enqueue(
             TaskPayload(
-                kind="run", uid=uid, sid=id, run_id=run_id,
+                kind=c.TASK_RUN, uid=uid, sid=id, run_id=run_id,
                 request_id=request_id,
             )
         )  # fmt: skip
     except Exception as e:
         logs.failed(
-            "run_failed", session_id=id, run_id=run_id, step="run",
-            error_code="upstream_unavailable", exc_class=type(e).__name__,
+            "run_failed", session_id=id, run_id=run_id, step=c.TASK_RUN,
+            error_code=c.ERROR_UPSTREAM_UNAVAILABLE, exc_class=type(e).__name__,
             request_id=request_id,
         )  # fmt: skip
         _compensate(db, uid, id, run_id, date)
         advance(
             db, uid, id, to=SESSION_FAILED, step=None,
             error=SessionError(
-                code="upstream_unavailable", step="run", kind=kind_for_code("upstream_unavailable")
+                code=c.ERROR_UPSTREAM_UNAVAILABLE, step=c.TASK_RUN,
+                kind=kind_for_code(c.ERROR_UPSTREAM_UNAVAILABLE),
             ),
         )  # fmt: skip
-        raise ApiError.of(503, "upstream_unavailable", "Could not start the run.") from None
+        raise ApiError.of(503, c.ERROR_UPSTREAM_UNAVAILABLE, "Could not start the run.") from None
     return RunStarted(run_id=run_id, session=SessionRef(id=id, status=SESSION_RUNNING))
 
 
 def _compensate(db, uid: str, sid: str, run_id: str, date: str) -> None:
     """The run never started: mark it failed and give the slot (and the day's count) back."""
     try:
-        data_docs.update_run(
-            db, uid, sid, run_id, {"status": "failed", "error": "upstream_unavailable"}
+        run_docs.update_run(
+            db, uid, sid, run_id, {"status": c.TASK_FAILED, "error": c.ERROR_UPSTREAM_UNAVAILABLE}
         )
     except NotFoundError:
         pass
@@ -217,18 +215,18 @@ def retry_session(
     cap = c.MAX_SESSION_RETRIES  # the same constant `retries_left` reads
     step = s.error.step if s.error else None
     if (
-        step not in ("run", *RETRY_STATE)
+        step not in (c.TASK_RUN, *c.RETRY_STEP_STATES)
         or not retry_allowed(s.model_dump(), cap, step)
         or has_final_report(db, uid, id, s.state)
     ):
         raise invalid_state()
-    if step == "run":
+    if step == c.TASK_RUN:
         started = create_run(db, queue, settings, presets, uid, id, RunRequest(),
                              retry_max=cap, request_id=request_id)
-        return "running", started.run_id
-    to = RETRY_STATE[step]
+        return SESSION_RUNNING, started.run_id
+    to = c.RETRY_STEP_STATES[step]
     check_transition(s.state, to)
-    if step == "validate" and not _upload_still_there(blobs, uid, id, s):
+    if step == c.TASK_VALIDATE and not _upload_still_there(blobs, uid, id, s):
         raise invalid_state()
     if not pipeline_reservations.retry_step(db, uid, id, step, to, cap, STATE_PROGRESS[to]):
         raise invalid_state()  # lost a race: another retry won, or the session moved on
@@ -238,15 +236,18 @@ def retry_session(
     try:
         queue.enqueue(TaskPayload(kind=step, uid=uid, sid=id, request_id=request_id, retry=retries))  # type: ignore[arg-type]
     except Exception as e:
-        logs.failed("step_failed", session_id=id, step=step, error_code="upstream_unavailable",
-                    exc_class=type(e).__name__, request_id=request_id)  # fmt: skip
+        logs.failed(
+            "step_failed", session_id=id, step=step, error_code=c.ERROR_UPSTREAM_UNAVAILABLE,
+            exc_class=type(e).__name__, request_id=request_id,
+        )
         advance(
             db, uid, id, to=SESSION_FAILED, step=step,
             error=SessionError(
-                code="upstream_unavailable", step=step, kind=kind_for_code("upstream_unavailable")
+                code=c.ERROR_UPSTREAM_UNAVAILABLE, step=step,
+                kind=kind_for_code(c.ERROR_UPSTREAM_UNAVAILABLE),
             ),
         )  # fmt: skip
-        raise ApiError.of(503, "upstream_unavailable", "Could not start the retry.") from None
+        raise ApiError.of(503, c.ERROR_UPSTREAM_UNAVAILABLE, "Could not start the retry.") from None
     return to, None  # type: ignore[return-value]
 
 

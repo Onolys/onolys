@@ -141,7 +141,7 @@ async def test_a_caller_coded_span_reaches_the_engine_unchanged(engine, coded_sp
 
 
 async def test_session_stt_provenance_passes_outside_transcript(engine):
-    from onolys_api.transcription import SttRun
+    from onolys_engine import SttRun
 
     run = SttRun(provider="fixture", model="fixture", language_requested="en",
                  adapter_version="fixture-1").model_dump()

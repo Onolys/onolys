@@ -2,17 +2,17 @@
 
 Only a user/file fault after the model started is ever counted; interview-linked runs are never
 counted (they are created `counted=False`, so a release never gives anything back for them).
-`should_refund` and `release_once` are the public helpers the eval run path reuses; both are
-run-end only.
+`should_refund` (used by the run task) and `release_once` (used by session deletion) are the
+public helpers; both are run-end only.
 """
 
 from google.api_core.exceptions import NotFound as GoogleNotFound
 from pydantic import ValidationError
 
 from onolys_api import constants as c
-from onolys_api.data import docs as data_docs
 from onolys_api.data import paths
 from onolys_api.data.store import Db, NotFoundError, in_transaction, owned
+from onolys_api.runs import docs as run_docs
 from onolys_api.usage.limits import (
     Kind,
     LimitDefaults,
@@ -34,7 +34,7 @@ def should_refund(kind: str, llm_started: bool) -> bool:
     """A system failure (`transient`, `permanent_internal`) always refunds, whether or not the
     model was called. A `user_file` failure refunds only if no attempt called the evaluation
     (`llm_started` on the run doc, persisted across attempts)."""
-    if kind == "user_file":
+    if kind == c.FAILURE_USER_FILE:
         return not llm_started
     return True
 
@@ -49,7 +49,7 @@ def release_once(
     when the run is gone."""
     try:
         release_run_slot(db, uid, sid, run_id, refund, date)
-        return data_docs.get_run(db, uid, sid, run_id).unit_kept
+        return run_docs.get_run(db, uid, sid, run_id).unit_kept
     except NotFoundError:  # session deleted under the run: the delete already freed the slot
         return None
 

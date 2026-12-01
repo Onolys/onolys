@@ -6,7 +6,7 @@ from pathlib import Path
 
 import yaml
 from helpers.paths import INFRA, MODELS_YAML, PRICES_YAML, ROUTES_YAML
-from onolys_engine import load_registry
+from onolys_engine.support import load_registry
 
 REPO = INFRA.parents[1]
 DOCKERFILE = REPO / "eval/backend/Dockerfile"
@@ -15,6 +15,7 @@ CONFIG_FILES = {
     "onolys/infra/models.yaml": "/app/config/models.yaml",
     "onolys/infra/routes-base.yaml": "/app/config/routes-base.yaml",
     "onolys/infra/staging/routes.yaml": "/app/config/staging/routes.yaml",
+    "onolys/infra/prod/routes.yaml": "/app/config/prod/routes.yaml",
     "onolys/infra/stt_providers.yaml": "/app/config/stt_providers.yaml",
     "onolys/infra/prices.yaml": "/app/config/prices.yaml",
 }
@@ -96,3 +97,32 @@ def test_dockerignore_allows_the_config_files():
 def test_prices_file_is_not_packaged():
     assert "prices.yaml" not in (REPO / "eval/backend/pyproject.toml").read_text()
     assert PRICES_YAML.is_file() and isinstance(PRICES_YAML, Path)
+
+
+PREP_TOOLS = ("convert", "fetch.py", "upload.py", "cli.py", "__main__.py")
+
+
+def test_image_drops_dataset_prep_tools_the_service_never_imports():
+    code = re.sub(r"^\s*#.*$", "", DOCKERFILE.read_text(), flags=re.M)
+    for tool in PREP_TOOLS:
+        assert re.search(rf"rm -rf [^\n]*\b{re.escape(tool)}\b", code), tool
+    assert "/opt/venv/bin/onolys-eval" in code
+
+
+def test_service_runs_without_the_dataset_prep_tools():
+    import subprocess
+    import sys
+    script = (
+        "import importlib.abc, sys\n"
+        "class Block(importlib.abc.MetaPathFinder):\n"
+        "    def find_spec(self, name, path=None, target=None):\n"
+        "        if name.split('.')[:2] in (['onolys_eval', 'convert'], ['onolys_eval', 'fetch'],\n"
+        "                                    ['onolys_eval', 'upload'], ['onolys_eval', 'cli']):\n"
+        "            raise ImportError(name)\n"
+        "sys.meta_path.insert(0, Block())\n"
+        "import onolys_eval_backend.app\n"
+        "from onolys_eval.manifest import PublishedManifest\n"
+        "assert PublishedManifest.model_fields\n"
+    )
+    done = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr

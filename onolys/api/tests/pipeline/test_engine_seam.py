@@ -8,6 +8,7 @@ from helpers.providers import RecordingEvaluation
 
 from onolys_api.data import docs as data_docs
 from onolys_api.pipeline.engine import Evaluation, RealEvaluation
+from onolys_api.reports import docs as report_docs
 from pipeline.test_run import env, swap_eval  # noqa: F401,F811
 
 pytestmark = pytest.mark.integration
@@ -64,7 +65,7 @@ async def test_rating_ignored(env):  # noqa: F811
     assert "rating" not in with_card["params"] and "rating" not in cap.seen["params"]
 
     def body(sid):
-        rep = dict(data_docs.get_report_by_version(env.db, env.uid, sid, 1).report)
+        rep = dict(report_docs.get_report_by_version(env.db, env.uid, sid, 1).report)
         rep.pop("request_id", None)
         rep["header"] = {**rep["header"], "change_goal": ""}  # only the card carries a goal
         rep.pop("created_at", None)
@@ -82,7 +83,7 @@ async def test_caller_span_reaches_worker_and_report(env, span):  # noqa: F811
     swap_eval(env, cap)
     sid = await env.finished(coded_span=span)
     assert cap.seen["params"]["coded_span"] == span
-    report = data_docs.get_report_by_version(env.db, env.uid, sid, 1).report
+    report = report_docs.get_report_by_version(env.db, env.uid, sid, 1).report
     assert report["header"]["coded_span"] == span
     assert report["run_info"]["miti"]["span"]["mode"] == "explicit"
     for key, value in span.items():

@@ -101,7 +101,7 @@ see its scores and evidence. The **Globals** chips filter Cultivating Change Tal
 Softening Sustain Talk, Partnership and Empathy. Expand a session's details to
 see saved reasons, evidence quotes and any tips, grouped by run and repeat.
 Unavailable ratings or reasons have an accompanying status when one was saved.
-`miti-jev` shows global scores and saves empty reasons and tips.
+`miti-jev` shows global scores and saves empty reasons and tips. It has no global cap and no tips step because the classifier gives probabilities only. All five evaluations run the same input checks (25 minutes, 6,000 words, minimum turns), so a session is accepted or rejected the same way in each.
 
 ### Line view
 

@@ -1,6 +1,6 @@
 import { Ban, Clock } from 'lucide-react';
 import type { RunSummary } from '../api';
-import { isActiveRun } from '../CancelRunDialog';
+import { isActiveRun } from './CancelRunDialog';
 import './run.css';
 import { Progress, Spinner, StatusChip, type ChipTone } from '@ds';
 

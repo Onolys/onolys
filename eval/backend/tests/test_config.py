@@ -17,6 +17,7 @@ VALUES = {
     "CORS_ORIGINS": "https://eval.example", "MAX_PER_PROVIDER": "2",
     "DATASETS_BUCKET": "datasets", "ALLOWED_EMAILS": "a@example.com",
     "ROUTES_FILE": "config/staging/routes.yaml", "DEFAULT_PRESET": "configured-prod",
+    "PROD_ROUTES_FILE": "config/prod/routes.yaml",
 }
 
 
@@ -44,6 +45,15 @@ def test_missing_cloud_setting_fails_closed(name):
     env = {key: value for key, value in VALUES.items() if key != name}
     with pytest.raises(ValidationError, match=name):
         EvalConfig(**env)
+
+
+def test_prod_routes_default_to_the_image_file_and_can_be_overridden(monkeypatch):
+    monkeypatch.delenv("PROD_ROUTES_FILE", raising=False)
+    required = {key: value for key, value in VALUES.items() if key != "PROD_ROUTES_FILE"}
+    assert EvalConfig(**required).prod_routes_file == "/app/config/prod/routes.yaml"
+    monkeypatch.setenv("PROD_ROUTES_FILE", "/tmp/reviewed-prod/routes.yaml")
+    assert EvalConfig(**required).prod_routes_file == "/tmp/reviewed-prod/routes.yaml"
+    assert EvalConfig(**VALUES).prod_routes_file == VALUES["PROD_ROUTES_FILE"]
 
 
 def test_reads_the_environment_and_keyword_arguments_win(monkeypatch):
@@ -78,7 +88,7 @@ def test_provider_capacity_must_be_positive(bad):
 def test_local_blob_directory_uses_supported_shared_factory(tmp_path):
     from onolys_api.data.local_blobs import LocalBlobStore
 
-    from onolys_eval_backend.services import EvalServices
+    from onolys_eval_backend.app import EvalServices
 
     config = EvalConfig(**{
         **VALUES, "ENV": "local", "AUDIO_BUCKET": "", "FAKE_BLOB_DIR": str(tmp_path),

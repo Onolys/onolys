@@ -20,12 +20,13 @@ from onolys_api.config import Settings
 from onolys_api.constants import (
     INTERVIEW_ABANDONED,
     INTERVIEW_CREATED,
+    INTERVIEW_ENDED,
     INTERVIEW_LIVE,
     INTERVIEW_OPEN_STATES,
+    InterviewState,
 )
-from onolys_api.data import docs as data_docs
 from onolys_api.data import paths
-from onolys_api.data.models import ClientInfo, InterviewDoc, InterviewState, interview_refundable
+from onolys_api.data.models import ClientInfo
 from onolys_api.data.store import Db, NotFoundError, in_transaction, owned, uid_query
 from onolys_api.errors import ERROR_RESPONSES, ApiError
 from onolys_api.http import client_info
@@ -37,11 +38,13 @@ from onolys_api.usage.limits import (
     LimitDefaults,
     Reservation,
     ReserveUsageOutcome,
-    _refuse,
     decide_reserve,
+    refuse_cap,
     release,
     utc_date,
 )
+from onolys_api.voice import docs as interview_docs
+from onolys_api.voice.docs import InterviewDoc, interview_refundable
 from onolys_api.voice.provider import allowed_voices
 
 
@@ -66,15 +69,15 @@ def settle_interview(
         expected_conn_id=expected_conn_id,
     )  # fmt: skip
     if doc is None:
-        return data_docs.get_interview(db, uid, iid)
+        return interview_docs.get_interview(db, uid, iid)
     release(db, uid, Reservation("interview", doc.reservation_date), doc.refunded)
     return doc
 
 
 def abandon_open_interviews(db: Db, settings: Settings, uid: str, now: datetime) -> None:
     """Lazily abandon every unfinished interview of `uid` (same refund rule)."""
-    for doc in data_docs.list_open_interviews(db, uid):
-        settle_interview(db, settings, uid, doc.id, "abandoned", now)
+    for doc in interview_docs.list_open_interviews(db, uid):
+        settle_interview(db, settings, uid, doc.id, INTERVIEW_ABANDONED, now)
 
 
 def sweep_delay_s(settings: Settings) -> int:
@@ -112,7 +115,7 @@ def make_interview_sweep_handler(settings: Settings, clock: Callable[[], datetim
     def handle(ctx: TaskContext) -> None:
         # NotFoundError (interview/user gone) is answered 2xx "gone" by the runner
         now = clock()
-        doc = data_docs.get_interview(ctx.db, ctx.uid, ctx.sid)
+        doc = interview_docs.get_interview(ctx.db, ctx.uid, ctx.sid)
         if doc.state in c.INTERVIEW_OPEN_STATES and interview_is_alive(doc, settings, now):
             n = (ctx.payload.n or 0) + 1
             ctx.queue.enqueue(
@@ -124,7 +127,7 @@ def make_interview_sweep_handler(settings: Settings, clock: Callable[[], datetim
         # a live interview that lost its client has real recorded time: end it (linkable), as the
         # relay does for the same case; never-live / stale-checkpoint ones are abandoned
         went_live = doc.state == INTERVIEW_LIVE and doc.disconnected_at is not None
-        to_state = "ended" if went_live else "abandoned"
+        to_state = INTERVIEW_ENDED if went_live else INTERVIEW_ABANDONED
         settle_interview(ctx.db, settings, ctx.uid, ctx.sid, to_state, now)
 
     return handle
@@ -158,7 +161,7 @@ def create_interview(
         transition_interview(db, uid, iid, INTERVIEW_OPEN_STATES, INTERVIEW_ABANDONED)
         release(db, uid, reservation, refund=True)
         raise
-    return data_docs.get_interview(db, uid, iid)
+    return interview_docs.get_interview(db, uid, iid)
 
 
 def end_interview(
@@ -166,12 +169,14 @@ def end_interview(
     client: ClientInfo, clock: Callable[[], datetime],
 ) -> InterviewDoc:
     """Keep create-time provenance, add recorder details and settle an owned trial once."""
-    old = data_docs.get_interview(db, uid, iid).client  # foreign and missing ids both return 404
+    # foreign and missing ids both return 404
+    old = interview_docs.get_interview(db, uid, iid).client
     merged = {k: getattr(old, k) or getattr(client, k) for k in ("web_version", "user_agent")}
     merged |= {k: getattr(client, k) or getattr(old, k) for k in ("recorder_mime", "audio_engine")}
     if merged != old.model_dump():
-        data_docs.update_interview(db, uid, iid, {"client": merged})
-    return settle_interview(db, settings, uid, iid, "abandoned" if discard else "ended", clock())
+        interview_docs.update_interview(db, uid, iid, {"client": merged})
+    to_state = INTERVIEW_ABANDONED if discard else INTERVIEW_ENDED
+    return settle_interview(db, settings, uid, iid, to_state, clock())
 
 
 def create_interview_reserved(
@@ -207,7 +212,7 @@ def create_interview_reserved(
 def transition_interview(
     db: Db, uid: str, iid: str, from_states: tuple[InterviewState, ...],
     to_state: InterviewState, fields: dict[str, Any] | None = None,
-    refund_rule: tuple[datetime, float] | tuple[datetime, float, int] | None = None,
+    refund_rule: tuple[datetime, float, int] | None = None,
     expected_conn_id: str | None = None,
 ) -> InterviewDoc | None:  # fmt: skip
     ref = db.client.document(paths.document(c.INTERVIEWS_COLLECTION, iid))
@@ -226,7 +231,7 @@ def transition_interview(
         data = {**data, **(fields or {}), "state": to_state}
         if refund_rule is not None:
             data["refunded"] = interview_refundable(data, *refund_rule[:2])
-            if data["refunded"] and len(refund_rule) > 2:
+            if data["refunded"]:
                 day_ref = db.client.document(paths.usage(uid, data["reservation_date"]))
                 given = (day_ref.get(transaction=txn).to_dict() or {}).get(
                     "interview_refunds", 0
@@ -326,7 +331,7 @@ def start_interview(
         return Reservation("interview", doc.reservation_date)
     if outcome == "open_exists":
         raise ApiError.of(409, "conflict", "Another interview is already starting.")
-    _refuse("interview", outcome)
+    refuse_cap("interview", outcome)
 
 
 router = APIRouter(prefix="/scenarios", tags=["interviews"], responses=ERROR_RESPONSES)
@@ -418,7 +423,8 @@ def _view(request: Request, doc: InterviewDoc) -> InterviewResponse:
     summary="Start a practice interview (counts one usage unit)",
     description=(
         "Reserves one interview unit first (429 `interview_cap_reached` with `period` when "
-        "spent); the unit is given back if the interview ends or is abandoned under 30 seconds. "
+        "spent); the unit is given back if the interview ends or is abandoned within "
+        "`AI_ABANDON_COUNT_SECONDS` (default 30 seconds). "
         "An earlier unfinished interview is abandoned first."
     ),
 )  # fmt: skip
@@ -439,7 +445,7 @@ def post_interview(
     summary="An interview's state and elapsed time",
 )  # fmt: skip
 def read_interview(request: Request, id: ResourceId, user: User) -> InterviewResponse:
-    return _view(request, data_docs.get_interview(request.app.state.db, user.uid, id))
+    return _view(request, interview_docs.get_interview(request.app.state.db, user.uid, id))
 
 
 @interviews_router.post(

@@ -5,6 +5,7 @@ from helpers.compare_edits import edit_report
 from helpers.compare_seed import seed
 
 from onolys_eval_backend.compare.cache import CompareCache
+from onolys_eval_backend.eval_sessions import legacy_session_set_hash
 
 
 def selections(services, count, *, omit_last=False):
@@ -13,23 +14,21 @@ def selections(services, count, *, omit_last=False):
         scenario = load_scenario("lines")
         scenario["engines"] = ["miti"]
         scenario["combos"] = scenario["combos"][:1]
-        scenario["change_goal"] += f" {i}"
-        if i == 1:
-            scenario["sessions"][0]["coded_span"] = {"start_turn": 2, "end_turn": 11}
         if omit_last and i == 1:
             scenario["status"] = "partial"
             last = scenario["sessions"][-1]["dataset_session_id"]
             for cell in scenario["cells"]:
                 if cell["session"] == last:
                     cell.update(status="failed", error="provider_error")
-        runs.append(seed(services, scenario, eval_run_id=f"compare-test-{i}", engine_version=i + 1))
+        run = seed(services, scenario, eval_run_id=f"compare-test-{i}", engine_version=i + 1)
+        runs.append(run)
     return runs
 
 
 @pytest.mark.parametrize("count", [1, 2, 3, 4])
 def test_compares_same_items_across_launch_settings(native_services, count):
     runs = selections(native_services, count, omit_last=True)
-    assert count == 1 or runs[0].sids != runs[1].sids
+    assert all(run.sids == runs[0].sids for run in runs)
     ids = [run.eval_run_id for run in runs]
     http = client(services=native_services)
     params = {"runs": ",".join(reversed(ids))}
@@ -85,7 +84,7 @@ def test_compares_same_items_across_launch_settings(native_services, count):
         assert turn.json()["combos"][ids[1]]["missing"] == "no result"
 
 
-def test_line_comparison_uses_common_span_and_distinguishes_same_version_runs(native_services):
+def test_line_comparison_distinguishes_same_version_runs(native_services):
     first, second = selections(native_services, 2)
     repository = native_services.repository
     repository.update_run(second.eval_run_id, {"engine_version": 1})
@@ -96,7 +95,10 @@ def test_line_comparison_uses_common_span_and_distinguishes_same_version_runs(na
     }, headers=AUTH)
     assert response.status_code == 200, response.text
     payload = response.json()
-    assert [turn["id"] for turn in payload["turns"]] == [f"t{i}" for i in range(3, 12)]
+    spec = first.scenario["sessions"][0]
+    span = spec["coded_span"]
+    expected = spec["transcript"]["turns"][span["start_turn"]:span["end_turn"]]
+    assert [turn["id"] for turn in payload["turns"]] == [turn["id"] for turn in expected]
     assert len({combo["label"] for combo in payload["combos"]}) == 2
     labels = {combo["combo_key"]: combo["label"] for combo in payload["combos"]}
     assert labels[ids[0]].endswith("(engine-v1) · Run 1")
@@ -141,7 +143,6 @@ def test_compare_exposes_repeat_shortfall_even_when_all_interviews_pair(native_s
 def test_interview_can_be_opened_by_same_id_after_dropping_anchor_run(native_services):
     first, second = selections(native_services, 2)
     http = client(services=native_services)
-    assert first.sids != second.sids
     params = {"runs": f"{first.eval_run_id},{second.eval_run_id}"}
     report = http.get("/v1/compare/reports/overview", params=params, headers=AUTH)
     assert report.status_code == 200, report.text
@@ -237,3 +238,57 @@ def test_compare_excludes_unreadable_cell_when_a_report_tip_is_invalid(native_se
     } in response.json()["meta"]["excluded"]
     (record,) = (r for r in caplog.records if r.message == "report_tip_invalid")
     assert record.fields == {"run_id": cell_id, "exc_class": "InvalidReportTip"}
+
+
+def _mark_legacy(run):
+    repository = run.services.repository
+    sessions = [repository.get_session(sid) for sid in run.sids]
+    repository.update_run(run.eval_run_id, {"session_set_hash": legacy_session_set_hash(sessions)})
+
+
+def test_compare_accepts_legacy_and_current_hashes_for_same_inputs(native_services):
+    first, second = selections(native_services, 2)
+    _mark_legacy(first)
+    response = client(services=native_services).get(
+        "/v1/compare/reports/overview",
+        params={"runs": f"{first.eval_run_id},{second.eval_run_id}"}, headers=AUTH)
+    assert response.status_code == 200, response.text
+
+
+@pytest.mark.parametrize("change", ["change_goal", "language", "coded_span"])
+def test_compare_rejects_legacy_runs_over_different_session_inputs(native_services, change):
+    scenario = load_scenario("lines")
+    scenario["engines"] = ["miti"]
+    scenario["combos"] = scenario["combos"][:1]
+    if change == "coded_span":
+        # Use transcript-only runs, so the legacy comparison inputs stay identical.
+        first = seed(native_services, scenario, eval_run_id="compare-original", with_gold=False)
+        scenario["sessions"][0]["coded_span"] = {"start_turn": 2, "end_turn": 11}
+    else:
+        first = selections(native_services, 1)[0]
+        scenario[change] = "a different goal" if change == "change_goal" else "fr"
+    other = seed(native_services, scenario, eval_run_id="compare-variant",
+                 with_gold=change != "coded_span")
+    for run in (first, other):
+        _mark_legacy(run)
+    repository = native_services.repository
+    assert repository.get_run(first.eval_run_id)["session_set_hash"] == repository.get_run(
+        other.eval_run_id)["session_set_hash"]
+    response = client(services=native_services).get(
+        "/v1/compare/reports/overview",
+        params={"runs": f"{first.eval_run_id},{other.eval_run_id}"}, headers=AUTH)
+    assert response.status_code == 422, response.text
+    assert response.json()["error"]["code"] == "runs_not_comparable"
+
+
+def test_compare_discloses_experiment_differences(native_services):
+    scenario = load_scenario("lines")
+    scenario["engines"] = ["oneshot-single"]
+    scenario["combos"] = scenario["combos"][:1]
+    first = selections(native_services, 1)[0]
+    other = seed(native_services, scenario, eval_run_id="compare-experiment")
+    response = client(services=native_services).get(
+        "/v1/compare/reports/overview",
+        params={"runs": f"{first.eval_run_id},{other.eval_run_id}"}, headers=AUTH)
+    assert response.status_code == 200, response.text
+    assert {c["engine"] for c in response.json()["meta"]["combos"]} == {"miti", "oneshot-single"}

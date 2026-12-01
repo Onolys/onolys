@@ -7,18 +7,14 @@ import pytest
 from helpers.transcription import SID, UID, Env, words
 from onolys_engine import ConfigError
 
+from onolys_api.constants import ERROR_INTERNAL
 from onolys_api.data import docs as data_docs
 from onolys_api.data.models import RecordingDoc
 from onolys_api.data.paths import canonical_key
-from onolys_api.tasks.errors import INTERNAL, to_public
+from onolys_api.tasks.errors import to_public
 from onolys_api.transcription import AudioRef, SttParams, canonical_audio_ref
-from onolys_api.transcription.providers import (
-    DEFAULT_REGISTRY,
-    FixtureStt,
-    GoogleChirp3,
-    RealStt,
-    uri_hash,
-)
+from onolys_api.transcription.google_chirp import GoogleChirp3
+from onolys_api.transcription.providers import DEFAULT_REGISTRY, FixtureStt, RealStt, uri_hash
 
 pytestmark = pytest.mark.unit
 URI = "gs://b/u1/s1/audio/canonical.flac"
@@ -50,7 +46,7 @@ async def test_unknown_provider_is_a_config_error_mapped_to_internal_error():
     stt = RealStt({"fixture": lambda: fixture_for()})
     with pytest.raises(ConfigError) as ei:
         await stt.start(audio(), PARAMS.model_copy(update={"provider": "nope"}))
-    assert to_public(ei.value, "stt") == (INTERNAL, False)
+    assert to_public(ei.value, "stt") == (ERROR_INTERNAL, False)
     with pytest.raises(ConfigError):
         await stt.poll(json.dumps({"provider": "nope", "handle": "x"}))
     with pytest.raises(ConfigError):

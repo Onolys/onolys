@@ -1,14 +1,19 @@
 """Shared API configuration and behavior constants."""
 
+import re
 from datetime import timedelta
 from pathlib import Path
 from typing import Literal, get_args
 
-ENVS = ("local", "test", "staging", "prod")
+from onolys_engine import MITI_MAX_CODED_MINUTES, MITI_MAX_CODED_WORDS
+
+ENV_LOCAL, ENV_TEST, ENV_PROD = "local", "test", "prod"
+LOCAL_ENVS = (ENV_LOCAL, ENV_TEST)
+ENVS = (*LOCAL_ENVS, "staging", ENV_PROD)
 SERVICE_MODES = ("api", "worker", "combined", "voice")
 ADAPTER_KINDS = ("stub", "real")
 MITI_EVALUATION = "miti"
-LOCAL_ENVS = ("local", "test")
+TEST_PRESET_PREFIX = "test-"  # forced-failure presets: every env except prod
 # The web's DEFAULT_APP_HOSTS (onolys/web/src/constants.ts) is the same list;
 # tests/test_app_hosts.py keeps them equal. Also in docs/reference/web-email-actions.md.
 APP_HOSTS = frozenset({
@@ -61,6 +66,8 @@ MAX_INLINE_BYTES = 500 * 1024
 RUN_BLOB_PREFIX = "{uid}/{sid}/runs/{run_id}/"
 RUN_ATTEMPT_BLOB_PREFIX = "{run_prefix}attempts/{attempt}-{candidate}/"
 ARTIFACT_BLOB_KEY = "{prefix}{name}.json"
+RUN_ARTIFACT_NAMES = ("code", "tips")
+LOCAL_BLOB_ROUTE = "/v1/_fake_blob"
 
 # Session state names and their Pydantic Literal aliases.
 SessionState = Literal[
@@ -93,6 +100,22 @@ STATES: tuple[str, ...] = get_args(SessionState)
     SESSION_CANCELLED,
 ) = STATES
 
+# Runs and claimed worker steps have the same persisted status values.
+TaskStatus = Literal["pending", "running", "done", "failed"]
+TASK_PENDING, TASK_RUNNING, TASK_DONE, TASK_FAILED = get_args(TaskStatus)
+FailureKind = Literal["transient", "permanent_internal", "user_file"]
+FAILURE_TRANSIENT, FAILURE_PERMANENT, FAILURE_USER_FILE = get_args(FailureKind)
+
+ERROR_UPSTREAM_UNAVAILABLE = "upstream_unavailable"
+ERROR_DEADLINE_EXCEEDED = "deadline_exceeded"
+ERROR_TRANSCRIPTION_FAILED = "transcription_failed"
+ERROR_INTERNAL = "internal_error"
+RETRYABLE_CODES = (ERROR_UPSTREAM_UNAVAILABLE, ERROR_DEADLINE_EXCEEDED, "rate_limited")
+SESSION_TOO_LONG_MESSAGE = (
+    f"The coded portion exceeds {MITI_MAX_CODED_MINUTES} minutes or {MITI_MAX_CODED_WORDS} words; "
+    "supply a narrower coded_span."
+)
+
 # Usage quotas and their refusal states.
 
 # Kind -> usage-doc counter field. `runs` is the stored eval count.
@@ -112,11 +135,14 @@ CONCURRENT_MESSAGE = "Too many runs in progress."
 INTERVIEW_DAILY_MESSAGE = "Daily AI interview limit reached."
 
 AUTH_CLOCK_SKEW_S = 10
+API_KEY_PREFIX = "onolys"
+API_KEY_RE = re.compile(rf"^{API_KEY_PREFIX}_([0-9a-f]{{16}})_([A-Za-z0-9_-]{{43}})$")
 # Throttle `last_used_at` writes to the API-key doc.
 API_KEY_LAST_USED_EVERY = timedelta(minutes=1)
 # Users whose user doc a process already ensured: bound and refresh interval.
 SEEN_USERS_MAX = 10_000
 SEEN_USERS_TTL_S = 3600
+RESEND_EMAIL_URL = "https://api.resend.com/emails"
 
 # Audio upload policy and bounded media processing.
 MAX_UPLOAD_BYTES = 300 * 1024 * 1024
@@ -175,6 +201,18 @@ TRANSCRIPT_MAX_TURNS = 5_000
 TRANSCRIPT_MAX_TURN_CHARS = 20_000
 TRANSCRIPT_MAX_SPEAKERS = 8
 TRANSCRIPT_MIN_WORDS = 50
+TRANSCRIPT_LANGUAGE_RE = re.compile(r"^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8}){0,3}$")
+
+
+PRIMARY_TRANSCRIPT_LANGUAGES = frozenset(
+    "aa ab ae af ak am an ar as av ay az ba be bg bh bi bm bn bo br bs ca ce ch co cr cs cu cv cy "
+    "da de dv dz ee el en eo es et eu fa ff fi fj fo fr fy ga gd gl gn gu gv ha he hi ho hr ht hu "
+    "hy hz ia id ie ig ii ik io is it iu ja jv ka kg ki kj kk kl km kn ko kr ks ku kv kw ky la lb "
+    "lg li ln lo lt lu lv mg mh mi mk ml mn mr ms mt my na nb nd ne ng nl nn no nr nv ny oc oj om "
+    "or os pa pi pl ps pt qu rm rn ro ru rw sa sc sd se sg si sk sl sm sn so sq sr ss st su sv sw "
+    "ta te tg th ti tk tl tn to tr ts tt tw ty ug uk ur uz ve vi vo wa wo xh yi yo za zh zu "
+    "fil yue".split()
+)
 STT_MIN_SECOND_SPEAKER_SHARE = 0.10
 STT_POLL_INTERVAL_S = 15.0
 STT_START_LEASE_S = 120.0  # how long one delivery owns submitting a job to the provider
@@ -266,8 +304,8 @@ NEXT_STATE = {
     SESSION_AWAITING_INPUT: SESSION_RUNNING,
 }
 
-# the one server table of typical stage durations (seconds). Placeholders, except
-# transcription, which scales with the recording (see `stage_expected_s`).
+# the one server table of typical stage durations (seconds), shown to users as expected waits;
+# rough estimates, not measured. Transcription scales with the recording (see `stage_expected_s`).
 STAGE_EXPECTED_S: dict[str, int] = {
     SESSION_UPLOADING: 30,
     SESSION_VALIDATING: 15,
@@ -282,21 +320,27 @@ TRANSCRIBE_MIN_S, TRANSCRIBE_MAX_S = 30, 600
 # Task delivery kinds and the Cloud Tasks HTTP deadline.
 TaskKind = Literal["validate", "transcribe", "run", "delete", "interview-sweep", "reset-email"]
 KINDS: tuple[str, ...] = get_args(TaskKind)
+(
+    TASK_VALIDATE, TASK_TRANSCRIBE, TASK_RUN, TASK_DELETE, TASK_INTERVIEW_SWEEP, TASK_RESET_EMAIL,
+) = KINDS
+TaskFailureStage = Literal["validate", "stt", "run"]
+TASK_FAILURE_STT = "stt"
 DISPATCH_DEADLINE_S = 600
 
 # Recovery limits shared by workers and session sweeps.
 MAX_ATTEMPTS = 2  # the Cloud Tasks queue's one automatic retry
-DEADLINE_S = 8 * 60
-RUN_DEADLINE_S = 8 * 60  # whole evaluation; a shorter task context deadline wins
+TASK_DEADLINE_S = 8 * 60  # handler and evaluation budget, before lease grace
 LEASE_GRACE_S = 60
 UPLOAD_URL_TTL_S = 900
 STALE_MARGIN_S = 60
 RETRY_SLACK_S = 300
-STEP = "transcribe"
-LOST_TASK_CODE = "deadline_exceeded"
-FAILURES = {SESSION_TRANSCRIBING: STEP, SESSION_VALIDATING: "validate", SESSION_RUNNING: "run"}
+FAILURES = {
+    SESSION_TRANSCRIBING: TASK_TRANSCRIBE, SESSION_VALIDATING: TASK_VALIDATE,
+    SESSION_RUNNING: TASK_RUN,
+}
+RETRY_STEP_STATES = {TASK_VALIDATE: SESSION_VALIDATING, TASK_TRANSCRIBE: SESSION_TRANSCRIBING}
+MANUAL_RUN_STATES = (SESSION_AWAITING_INPUT,)
 UPLOAD_STATES = (SESSION_CREATED, SESSION_UPLOADING)
-UPLOAD_INCOMPLETE = SESSION_UPLOAD_INCOMPLETE
 BATCH = 25
 DELETING_GRACE_S = 600
 STALE_STATES = (*UPLOAD_STATES, *FAILURES)
@@ -319,7 +363,10 @@ RATING_MAX_ISSUES = 20
 VOICE_FILE_NAME = "voice_providers.yaml"
 
 # Practice interview settlement and delayed sweep margin.
-INTERVIEW_CREATED, INTERVIEW_LIVE, INTERVIEW_ABANDONED = "created", "live", "abandoned"
+InterviewState = Literal["created", "live", "ended", "abandoned", "uploaded"]
+INTERVIEW_CREATED, INTERVIEW_LIVE, INTERVIEW_ENDED, INTERVIEW_ABANDONED, INTERVIEW_UPLOADED = (
+    get_args(InterviewState)
+)
 INTERVIEW_OPEN_STATES = (INTERVIEW_CREATED, INTERVIEW_LIVE)
 INTERVIEW_SWEEP_GRACE_S = 60
 SCENARIO_SCHEMA_NAME = "scenario.schema.json"

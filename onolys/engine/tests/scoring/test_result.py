@@ -180,7 +180,7 @@ def test_run_info_shape_is_core_run_info():
 
 def test_committed_schema_in_sync_with_models():
     """The committed schema is generated from the models; regenerate with
-    `python -m onolys_engine.scoring.result --write` after changing them."""
+    `tools/write_schemas.py --write` after changing them."""
     assert SCHEMA_PATH.read_text() == schema_text()
     assert json.loads(SCHEMA_PATH.read_text()) == result_schema()
 

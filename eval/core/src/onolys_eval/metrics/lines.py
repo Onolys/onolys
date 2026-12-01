@@ -12,7 +12,7 @@ from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-from ..constants import LINE_EVALUATIONS
+from ..constants import supports_lines
 from ..gold import COUNT_IDS
 from ..summary.gold_view import GoldProjection
 from ..summary.projections import ParsedRun, TurnView
@@ -24,9 +24,6 @@ NONE = "none"
 MULTI = "multi"
 MISSING_HUMAN = "human"
 NO_HUMAN_LINE_LABELS = "no human line labels"
-_ANNOMI_NOTE = ("AnnoMI codes are per utterance and several annotators may disagree; gold takes "
-                "the majority vote per utterance, so line labels are coarser than MITI coding.")
-DATASET_NOTES = {"annomi": _ANNOMI_NOTE, "annosum-mi": _ANNOMI_NOTE}
 
 
 @dataclass(frozen=True)
@@ -81,10 +78,10 @@ def confusion_cell(gold: Collection[str], pred: Collection[str]) -> tuple[str, s
 
 
 def no_line_output(runs: Sequence[ParsedRun], engine: str | None = None) -> bool:
-    """True when line-level scoring does not apply: a run has no line output, or (when the
-    combo's `engine` is given) the evaluation does not provide line output."""
-    return any(not r.has_lines for r in runs) or (
-        engine is not None and engine not in LINE_EVALUATIONS)
+    """True when line-level scoring does not apply: a run has no line output, or its evaluation
+    (the combo's `engine`, else the run's own) does not provide line output. One rule for
+    aggregate metrics and drill-down."""
+    return any(not r.has_lines or not supports_lines(engine or r.engine) for r in runs)
 
 
 def _score_repeat(aligned, run: ParsedRun, universe: frozenset[str], order: Sequence[str]):
@@ -126,11 +123,10 @@ def _session_score(aligned, runs: Sequence[ParsedRun], universe, order):
 
 
 def compute_line_metrics(sessions: Sequence[LineSession], combos: Sequence[str],
-                         codes_labeled: Sequence[str], dataset_id: str | None = None) -> LineMetrics:
+                         codes_labeled: Sequence[str],
+                         dataset_notes: Sequence[str] = ()) -> LineMetrics:
     """Line metrics over the requested `combos`; `codes_labeled` is the universe of coded labels."""
-    out = LineMetrics(codes_labeled=tuple(codes_labeled))
-    if dataset_id in DATASET_NOTES:
-        out.dataset_notes.append(DATASET_NOTES[dataset_id])
+    out = LineMetrics(codes_labeled=tuple(codes_labeled), dataset_notes=list(dataset_notes))
     labeled = [s for s in sessions if s.human.utterance_codes is not None]
     if not labeled:
         out.missing = MISSING_HUMAN
@@ -181,7 +177,7 @@ def line_cohort(data) -> tuple[list[str], list[str], list[LineSession]]:
 def line_result(data) -> LineMetrics:
     """Line metrics of the paired cohort (`data` is a CompareData)."""
     codes, active, paired = line_cohort(data)
-    return compute_line_metrics(paired, active, codes, data.projection.group.get("dataset_id"))
+    return compute_line_metrics(paired, active, codes, data.dataset_notes)
 
 
 def line_na_reason(result: LineMetrics, line: ComboLines | None) -> str:

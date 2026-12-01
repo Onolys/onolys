@@ -7,8 +7,11 @@ import pytest
 from onolys_api import constants as c
 from onolys_api.data import docs as data_docs
 from onolys_api.data import paths
-from onolys_api.data.models import ReportDoc, RunDoc, SessionDoc, SessionStatusDoc
+from onolys_api.data.models import SessionDoc, SessionStatusDoc
 from onolys_api.data.store import NotFoundError
+from onolys_api.reports.docs import ReportDoc
+from onolys_api.runs import docs as run_docs
+from onolys_api.runs.docs import RunDoc
 from onolys_api.sessions import deletion, lifecycle, publication, sweep
 from onolys_api.tasks.claims import RunAttempt
 from onolys_api.usage.limits import LimitDefaults
@@ -24,7 +27,7 @@ def test_foreign_status_mirror_is_never_overwritten(db_factory, blobs, operation
         uid, sid, SessionDoc(uid=uid, state=state, stage_started_at=now - timedelta(days=1)),
         SessionStatusDoc(uid=uid, state=state),
     )
-    data_docs.create_run(repo, uid, sid, "run", RunDoc(uid=uid, session_id=sid, run_id="run", change_goal="goal", clinician_speaker="A", language="en", transcript_sha256="sha", status="running", attempts=1))
+    run_docs.create_run(repo, uid, sid, "run", RunDoc(uid=uid, session_id=sid, run_id="run", change_goal="goal", clinician_speaker="A", language="en", transcript_sha256="sha", status="running", attempts=1))
     mirror = db.client.document(paths.document(c.SESSION_STATUS_COLLECTION, sid))
     mirror.update({"uid": "other-owner"})
     before = mirror.get().to_dict()

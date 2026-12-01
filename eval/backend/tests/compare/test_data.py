@@ -26,8 +26,11 @@ def test_slot_rows_use_the_paired_cohort_and_opaque_run_ids():
     miss = ParsedRun("miti", "ok", None, has_lines=True)
     paired = {keys[0]: [match], keys[1]: [miss]}
     unpaired = {keys[0]: [miss]}
+    loader = Mock(spec=CompareLoader)
+    loader.source = Mock()  # set in `__init__`, so `spec` does not list it
+    loader.source.dataset_info.return_value = {"dataset_notes": {}}
     data = CompareData(
-        loader=Mock(spec=CompareLoader),
+        loader=loader,
         projection=CompareProjection({}, {}, (), ()),
         combos=[],
         keys=keys,

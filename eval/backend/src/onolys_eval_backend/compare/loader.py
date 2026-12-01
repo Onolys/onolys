@@ -2,14 +2,19 @@
 import logging
 import re
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Any
 
 from onolys_engine import CostEstimate, PriceBook
 from onolys_eval.metrics.operations import final_attempts
 from onolys_eval.summary.gold_view import GoldProjection, project_gold
-from onolys_eval.summary.run_report import InvalidReportTip, ParsedRun, parse_report
+from onolys_eval.summary.run_report import (
+    REASON_REPORT_MISSING,
+    InvalidReportTip,
+    ParsedRun,
+    parse_report,
+)
 from onolys_eval.summary.source import EvalRunSource, SourceNotFound
 from onolys_eval.summary.transcript_view import TranscriptChanged, TurnView, project_transcript
 
@@ -20,13 +25,23 @@ from onolys_eval_backend.constants import (
     MAX_COMPARE_RUNS,
     MAX_RUN_ID_CHARS,
     MAX_UNITS,
+    RUN_ID_PATTERN,
     TERMINAL_RUN_STATES,
 )
-from onolys_eval_backend.costs import estimate_route_cost
 from onolys_eval_backend.eval_sessions import canonical_sha256
 from onolys_eval_backend.logs import emit
 
 logger = logging.getLogger(__name__)
+
+
+def estimate_route_cost(prices: PriceBook, run_doc: Mapping) -> CostEstimate:
+    """Price saved cell usage with its pinned route; provider cost (even 0) wins."""
+    usage = run_doc.get('usage') or {}
+    if run_doc.get("attempt_usage"):
+        estimate = None if run_doc["usage_unpriced"] else run_doc["usage_cost_usd"]
+        return CostEstimate(estimate, usage.get("cost_usd") is None)
+    route = run_doc['route_snapshot']['route']
+    return prices.estimate(usage, route.get('litellm_id', ''))
 
 
 @dataclass(frozen=True)
@@ -113,7 +128,7 @@ def validate_run_ids(run_ids: Sequence[str]) -> None:
     if (
         not run_ids
         or any(
-            len(rid) > MAX_RUN_ID_CHARS or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]*", rid)
+            len(rid) > MAX_RUN_ID_CHARS or not re.fullmatch(RUN_ID_PATTERN, rid)
             for rid in run_ids
         )
         or len(set(run_ids)) != len(run_ids)
@@ -186,9 +201,11 @@ class CompareLoader:
             try:
                 report = self.source.report(sid, rid)
             except SourceNotFound:
-                report = {}
+                report = None
             try:
-                parsed = parse_report(engine, report, run_id=rid)
+                parsed = (
+                    ParsedRun(engine=engine, status="unparseable", reason=REASON_REPORT_MISSING)
+                    if report is None else parse_report(engine, report, run_id=rid))
             except InvalidReportTip as exc:
                 parsed = _tip_failure(engine, rid, exc)
             if sid not in transcripts:

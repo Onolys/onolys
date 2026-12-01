@@ -235,10 +235,10 @@ describe("landing cards", () => {
     const u = userEvent.setup();
     const { router } = await open("/");
     const interviewCard = within(await main().findByRole("region", { name: /Practise with an AI client/ }));
-    expect(await interviewCard.findByRole("button", { name: "5 of 5 left today" })).toHaveTextContent("5/5");
+    expect(await interviewCard.findByRole("group", { name: "5 of 5 left today" })).toHaveTextContent("5/5");
     expect(interviewCard.queryByText(/this month/)).toBeNull();
-    const rate = within(main().getByRole("region", { name: "Rate a recording" }));
-    expect(rate.getByRole("button", { name: "20 of 20 left today" })).toHaveTextContent("20/20");
+    const rate = within(main().getByRole("region", { name: "Code a recording" }));
+    expect(rate.getByRole("group", { name: "20 of 20 left today" })).toHaveTextContent("20/20");
     expect(rate.getByRole("link", { name: "New session" })).toHaveAttribute("href", "/sessions/new");
     await u.click(interviewCard.getByRole("link", { name: "Start AI Interview" }));
     expect(here(router)).toBe("/interviews/new");

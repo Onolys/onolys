@@ -246,7 +246,7 @@ describe("UploadJob", () => {
   });
 });
 
-describe("UploadJob hardening (C12, C13, LM-14)", () => {
+describe("UploadJob hardening", () => {
   it("C13: automatic retries back off exponentially instead of firing back to back", async () => {
     const gates: Array<() => void> = [];
     const delay = vi.fn(() => new Promise<void>((r) => gates.push(r)));
@@ -284,7 +284,7 @@ describe("UploadJob hardening (C12, C13, LM-14)", () => {
     expect(job.getState().phase).toBe("cancelled");
   });
 
-  it("LM-14: sets a transfer deadline that scales with the file size", async () => {
+  it("sets a transfer deadline that scales with the file size", async () => {
     expect(transferTimeoutMs(1000)).toBe(5 * 60_000);
     expect(transferTimeoutMs(300 * 1024 * 1024)).toBe(2_400_000);
     const { job } = make();
@@ -293,7 +293,7 @@ describe("UploadJob hardening (C12, C13, LM-14)", () => {
     expect(last().timeout).toBe(5 * 60_000);
   });
 
-  it("LM-14: releases the File once the transfer is done, even when complete() fails", async () => {
+  it("releases the File once the transfer is done, even when complete() fails", async () => {
     const { job, complete } = make();
     complete.mockRejectedValueOnce(new Error("boom"));
     expect(job.holdsFile).toBe(true);
@@ -308,7 +308,7 @@ describe("UploadJob hardening (C12, C13, LM-14)", () => {
     expect(job.getState().phase).toBe("done");
   });
 
-  it("LM-14: a settled job is evicted once nothing observes it; dropJob removes any job", async () => {
+  it("a settled job is evicted once nothing observes it; dropJob removes any job", async () => {
     const { job } = make();
     registerJob("s-evict", job);
     const off = job.subscribe(() => undefined);
@@ -328,7 +328,7 @@ describe("UploadJob hardening (C12, C13, LM-14)", () => {
     expect(getJob("s-drop")).toBeUndefined();
   });
 
-  it("LM-14: registering a job sweeps finished jobs nobody observes", async () => {
+  it("registering a job sweeps finished jobs nobody observes", async () => {
     const { job } = make();
     registerJob("s-old", job);
     void job.start();

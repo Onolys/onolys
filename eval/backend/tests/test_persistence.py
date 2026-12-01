@@ -7,8 +7,8 @@ from onolys_api.data.blobs import BlobNotFoundError
 from onolys_api.data.local_blobs import LocalBlobStore
 from onolys_engine import PriceBook
 
-from onolys_eval_backend.costs import estimate_route_cost
-from onolys_eval_backend.storage import read_json, write_json
+from onolys_eval_backend.compare.loader import estimate_route_cost
+from onolys_eval_backend.uploads.common import read_json, write_json
 
 
 def test_blob_layout(tmp_path):
@@ -171,7 +171,7 @@ def test_firestore_pagination_survives_deleted_cursor(tmp_path):
 
     from google.cloud import firestore
 
-    from onolys_eval_backend.repository.firestore import FirestoreEvalRepository
+    from onolys_eval_backend.app import FirestoreEvalRepository
 
     if not os.environ.get("FIRESTORE_EMULATOR_HOST"):
         pytest.skip("Firestore emulator required")
@@ -212,13 +212,11 @@ def test_openai_fallback_rates_have_official_source_and_snapshot(model, input_ra
 
 
 def test_engine_scheduler_and_report_price_the_same_usage_alike(monkeypatch):
-    from types import SimpleNamespace
-
     from litellm import ModelResponse
     from onolys_engine.llm import prices as price_source
     from onolys_engine.llm.litellm_client import _usage
 
-    from onolys_eval_backend.scheduler.state import _cost
+    from onolys_eval_backend.eval_cells import _cost
 
     monkeypatch.setenv("PRICES_FILE", str(Path(__file__).resolve().parents[3]
                                           / "onolys/infra/prices.yaml"))
@@ -231,12 +229,22 @@ def test_engine_scheduler_and_report_price_the_same_usage_alike(monkeypatch):
             usage={"prompt_tokens": 25_000, "completion_tokens": 500},
         )
         engine = _usage(resp, model)
-        run = SimpleNamespace(usage={"input_tokens": 25_000, "output_tokens": 500, "calls": 1,
-                                     "cost_usd": None})
-        cell = {"route_snapshot": {"route": {"litellm_id": model}}, "usage": run.usage}
+        usage = {"input_tokens": 25_000, "output_tokens": 500, "calls": 1, "cost_usd": None}
+        cell = {"route_snapshot": {"route": {"litellm_id": model}}, "usage": usage}
         report = estimate_route_cost(book, cell).cost_usd
-        scheduler, unpriced = _cost(SimpleNamespace(prices=book), run, model)
+        scheduler, unpriced = _cost(usage, "cell-1", model, book)
         assert engine.cost_usd == report == (expected if expected is None else pytest.approx(expected))
         assert scheduler == (expected or 0.0) or scheduler == pytest.approx(expected)
         assert unpriced is (expected is None)
     price_source.price_book.cache_clear()
+
+
+def test_unpriced_cell_logs_a_safe_diagnostic(caplog):
+    from onolys_eval_backend.eval_cells import _cost
+
+    with caplog.at_level("WARNING"):
+        _, unpriced = _cost({"input_tokens": 1, "cost_usd": None}, "cell-1",
+                            "unpriced/never-listed", PriceBook.from_yaml())
+    assert unpriced
+    record = next(r for r in caplog.records if r.getMessage() == "cell_unpriced")
+    assert record.fields == {"model": "unpriced/never-listed", "cell": "cell-1"}

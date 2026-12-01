@@ -45,6 +45,7 @@ class Exclusion(TypedDict):
     reason: str
     repeat: NotRequired[int]
     metric: NotRequired[str]
+    failed_code: NotRequired[str]  # error code of a failed run (reason == "failed")
 
 
 class CompareEnvelope(TypedDict):
@@ -153,8 +154,14 @@ class CompareLines(CompareCommon):
     dataset_notes: list[str]
 
 
+class SessionUnavailable(TypedDict):
+    session_id: str
+    reason: str
+
+
 class CompareAllLines(TypedDict):
     sessions: list[CompareLines]
+    unavailable: list[SessionUnavailable]
 
 
 class GlobalReason(TypedDict):

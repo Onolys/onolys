@@ -31,6 +31,7 @@ from onolys_api.data.blobs import BlobStore
 from onolys_api.data.models import upload_failed_stub, utcnow
 from onolys_api.data.store import ConflictError, Db, NotFoundError, in_transaction, owned
 from onolys_api.errors import ApiError
+from onolys_api.runs import docs as run_docs
 from onolys_api.sessions.state import advance
 from onolys_api.tasks.errors import RetryableError, TaskError
 from onolys_api.tasks.handlers import Handler
@@ -48,7 +49,7 @@ def session_prefixes(uid: str, sid: str) -> tuple[str, str]:
 
 
 def _release_run_slots(db: Db, uid: str, sid: str) -> None:
-    for run in data_docs.list_runs(db, uid, sid):
+    for run in run_docs.list_runs(db, uid, sid):
         if run.released or run.status not in ("pending", "running"):
             continue  # finished runs already gave their slot back
         # a run that never started (no attempt) has not called the LLM: refund its daily count

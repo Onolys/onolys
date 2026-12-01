@@ -9,18 +9,17 @@ import pytest
 from helpers.transcription import run_stt_fixture
 from onolys_engine import InputError
 
-from onolys_api.transcription import AudioRef, SttParams, Word
-from onolys_api.transcription.google_chirp import _SdkBackend
-from onolys_api.transcription.providers import (
+from onolys_api.transcription import AudioRef, SttParams, Word, words_to_turns
+from onolys_api.transcription.google_chirp import (
     GoogleChirp3,
     SttProviderError,
+    _SdkBackend,
     build_batch_request,
     extract_words,
     location_endpoint,
     resolve_location,
-    select_stt,
-    words_to_turns,
 )
+from onolys_api.transcription.providers import select_stt
 
 pytestmark = pytest.mark.unit
 

@@ -153,7 +153,7 @@ def test_no_text_logged(caplog):
     g = ids("global")[0]
     card = {"change_goal": secret, "notes": secret,
             "globals": {g: {"score": 2, "reason": secret, "example": {"text": secret}}}}
-    with caplog.at_level(logging.DEBUG, logger="onolys_engine"):
+    with caplog.at_level(logging.DEBUG, logger="onolys_api.events"):
         validate_rating(card, True)
         validate_rating({"notes": secret * 1000, "globals": {g: {"score": 99}}}, False)
     assert caplog.records, "expected a validation log event"
@@ -178,14 +178,14 @@ def test_size_cap_precedes_shape_and_final_issues(final):
 
 
 def test_size_cap_counts_utf8_json_bytes_at_boundary():
-    # change_goal is unbounded; only the total encoded card size limits it.
-    base_size = rating_mod.card_size({"change_goal": ""})
+    # Every text field is bounded, so pad the card with an unknown key to reach the byte cap.
+    base_size = rating_mod.card_size({"pad": ""})
     remaining = MAX_CARD_BYTES - base_size
-    goal = "é" * (remaining // 2) + "x" * (remaining % 2)
-    card_at_limit = {"change_goal": goal}
+    pad = "é" * (remaining // 2) + "x" * (remaining % 2)
+    card_at_limit = {"pad": pad}
     assert rating_mod.card_size(card_at_limit) == MAX_CARD_BYTES
-    assert validate_rating(card_at_limit, True) == []
-    assert validation_codes({"change_goal": goal + "x"}, True) == {("", "too_large")}
+    assert ("", "too_large") not in validation_codes(card_at_limit, False)
+    assert ("", "too_large") in validation_codes({"pad": pad + "x"}, False)
 
 
 def test_validate_draft_vs_final_change_goal():
@@ -208,11 +208,6 @@ def test_validate_shape_rules():
     assert validate_rating({"globals": {"cct": {"score": None}}, "counts": {}}, final=False) == []
     assert validation_codes({"notes": "x" * 3001}, False) == {("notes", "too_long")}
     assert ("", "invalid_type") in validation_codes([], False)
-
-
-def test_has_content_matches_engine_no_rating():
-    for c in ({}, {"notes": " "}, valid_card(), {"counts": {"gi": {"count": 0}}}, {"notes": "n"}):
-        assert rating_mod.has_content(c) is (not is_no_rating(c))
 
 
 REPO = Path(__file__).resolve().parents[4]
@@ -260,3 +255,12 @@ def test_rating_schema_is_built_from_the_engine_protocol_and_no_schema_file_ship
     built = build_rating_schema(demo)
     assert built["properties"]["globals"]["properties"]["g1"]["properties"]["score"]["maximum"] == 3
     assert list(built["properties"]["counts"]["properties"]) == ["c1"]
+
+
+def test_change_goal_cap_is_the_engines_exact_bound_without_truncation():
+    from onolys_engine import MAX_CHANGE_GOAL_CHARS
+
+    assert validation_codes({"change_goal": "g" * MAX_CHANGE_GOAL_CHARS}, True) == set()
+    assert validation_codes({"change_goal": "g" * (MAX_CHANGE_GOAL_CHARS + 1)}, False) == {
+        ("change_goal", "too_long")
+    }

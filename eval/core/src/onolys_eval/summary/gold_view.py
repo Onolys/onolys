@@ -1,44 +1,12 @@
-"""Gold projection: allowed fields only, plus the per-dataset label coverage table.
+"""Gold projection: allowed fields only.
 
 Pure. Never carries `source` (URLs, hashes) or `parse` warnings. Missing or null counts/globals
-mean "not labeled" and are omitted from the projection. Coverage is derived from the dataset
-dataset ``mapping.yaml`` ``labeled`` lists (the backend image has no ``datasets/`` folder to
-read them from); a test keeps this table equal to those files.
-"""
+mean "not labeled" and are omitted from the projection."""
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from ..gold import COUNT_IDS, GLOBAL_IDS, Gold
-
-
-@dataclass(frozen=True)
-class LabelCoverage:
-    counts: tuple[str, ...]
-    globals: tuple[str, ...]
-    line_labels: bool
-
-
-_MITI = LabelCoverage(tuple(COUNT_IDS), tuple(GLOBAL_IDS), True)
-_NO_SEEK = tuple(k for k in COUNT_IDS if k != "seek_collab")
-# Per dataset: what human gold labels. No dataset here has a second human coder.
-LABEL_COVERAGE: dict[str, LabelCoverage] = {
-    "casaa-miti421-video2013": _MITI,
-    "casaa-miti-practice": _MITI,
-    "mi-tags-sample": LabelCoverage(
-        ("gi", "persuade", "question", "sr", "cr", "affirm", "confront"), tuple(GLOBAL_IDS), True),
-    "automisc-human": LabelCoverage(_NO_SEEK, (), True),
-    "welivita-mi": LabelCoverage(_NO_SEEK, (), True),
-    "annomi": LabelCoverage(("gi", "question", "sr", "cr"), (), True),
-    "annosum-mi": LabelCoverage(("question",), ("empathy",), True),
-    "hlqc": LabelCoverage((), (), False),
-    "phac-en": LabelCoverage((), (), False),
-}
-
-
-def label_coverage(dataset_id: str) -> LabelCoverage | None:
-    """Coverage for a dataset, or None when the dataset is not in the table (never guessed)."""
-    return LABEL_COVERAGE.get(dataset_id)
+from ..gold import Gold
 
 
 @dataclass(frozen=True)

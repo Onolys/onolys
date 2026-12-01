@@ -6,19 +6,20 @@ from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Request
 from onolys_api.data.blobs import BlobNotFoundError, BlobStore
-from onolys_engine import ConfigError, Engine, find_model, resolve_preset
-from onolys_eval.constants import DEFAULT_EVALUATION, EVALUATION_IDS
-from onolys_eval.manifest import DatasetManifest, SessionManifest
+from onolys_engine import ConfigError, Engine
+from onolys_engine.support import find_model, resolve_preset
+from onolys_eval.constants import DEFAULT_EVALUATION, EVALUATION_IDS, IDENTIFIER_PATTERN
+from onolys_eval.manifest import DatasetManifest, PublishedManifest, SessionManifest
 from pydantic import BaseModel, ValidationError, create_model
 
 from onolys_eval_backend.access import owned_upload
-from onolys_eval_backend.constants import ModelKind
-from onolys_eval_backend.logs import emit
-from onolys_eval_backend.storage import read_json
+from onolys_eval_backend.constants import DATASETS_PREFIX, MANIFEST_FILENAME, ModelKind
+from onolys_eval_backend.logs import emit, log_unavailable
+from onolys_eval_backend.uploads.common import read_json
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/v1")
-IDENTIFIER = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*\Z")
+IDENTIFIER = re.compile(IDENTIFIER_PATTERN + r"\Z")
 
 
 class EngineOption(BaseModel):
@@ -27,6 +28,7 @@ class EngineOption(BaseModel):
     engine: str
     model_kind: ModelKind
     config: str | None = None
+    note: str | None = None
     prod: bool = False
     version: str | None = None
 
@@ -77,6 +79,11 @@ DatasetMetadata = create_model(
 )
 
 
+# Fields upload derives; the catalog API does not serve them.
+PUBLISHED_ONLY_FIELDS = frozenset(
+    PublishedManifest.model_fields.keys() - DatasetManifest.model_fields.keys())
+
+
 class DatasetError(BaseModel):
     dataset_id: str
     reason: str
@@ -100,9 +107,11 @@ def _upload(request: Request, upload_id: str) -> dict:
         upload = owned_upload(
             request.app.state.services.repository, upload_id, request.state.user_uid
         )
-    except Exception:
+    except Exception as exc:
+        log_unavailable(logger, "upload_lookup", "infrastructure", exc)
         raise HTTPException(503, "Upload unavailable.") from None
     if upload is None:
+        log_unavailable(logger, "upload_lookup", "absent")
         raise HTTPException(404, "Upload not found.")
     return upload
 
@@ -123,9 +132,16 @@ def options(
             if combo is None:
                 raise ConfigError(f"Evaluation {name!r} has no model kind.")
             prod = name == DEFAULT_EVALUATION
+            note = None
+            if name == "miti-jev":
+                note = (
+                    "Classifier probabilities produce global ratings without reasons or evidence. "
+                    "This evaluation omits global rating caps and tips."
+                )
             engines.append(EngineOption(
                 id=name, label=name + (" (prod)" if prod else ""), engine=name,
                 prod=prod, version=engine.protocol().version, model_kind=combo.model_kind,
+                note=note,
             ))
         models = [ModelOption(
             id=m.id, label=m.label, kind=m.kind, context_tokens=m.context_tokens,
@@ -133,10 +149,11 @@ def options(
             tiers=[TierOption(id=t.id, efforts=list(t.efforts), default_effort=t.default_effort)
                    for t in m.tiers.values()],
         ) for m in services.models.values()]
-        # Default combo = resolved `mid` route; never advertise an unmapped or test selection.
+        # Default combo = the `mid` route of the prod routes file (execution uses `routes_file`);
+        # never advertise an unmapped or test selection.
         if config.default_preset.startswith("test-"):
             raise ValueError("Unavailable production selection")
-        mid = resolve_preset(config.default_preset, services.routes)[0]["mid"]
+        mid = resolve_preset(config.default_preset, services.prod_routes, {})[0]["mid"]
         provider, _, tier = mid.litellm_id.partition("/")
         model = find_model(services.models, provider, tier)
         effort = mid.extra_params.get("reasoning_effort")
@@ -144,7 +161,10 @@ def options(
             raise ValueError("Unavailable production selection")
         selection = ComboSelection(models=[model.id], tiers=[tier], efforts=[effort])
         label = f"{model.label} / {tier} / {effort} (prod)"
-    except Exception:
+    except Exception as exc:
+        # Configuration the app ships with is invalid; anything else is an unavailable store.
+        invalid = isinstance(exc, ConfigError | ValueError | KeyError)
+        log_unavailable(logger, "engine_options", "invalid" if invalid else "infrastructure", exc)
         raise HTTPException(503, "Engine options unavailable.") from None
     defaults = SelectionDefaults(engines=[DEFAULT_EVALUATION], selection=selection, label=label)
     return OptionsResponse(
@@ -181,28 +201,40 @@ def log_failure(exc: Exception, dataset_id: str | None) -> str:
     return failure_reason(exc)
 
 
-def read_dataset(bucket: BlobStore, dataset_id: str) -> DatasetManifest:
+def read_dataset(bucket: BlobStore, dataset_id: str) -> PublishedManifest:
     """Validate both the dataset metadata and its identity against the bucket directory."""
-    manifest = DatasetManifest.model_validate(
-        read_json(bucket, f"datasets/{dataset_id}/manifest.json")
+    manifest = PublishedManifest.model_validate(
+        read_json(bucket, f"{DATASETS_PREFIX}{dataset_id}/{MANIFEST_FILENAME}")
     )
     if manifest.dataset_id != dataset_id:
         raise DatasetInvalid("Dataset identity mismatch")
     return manifest
 
 
+def dataset_gold_hashes(bucket: BlobStore, manifest: PublishedManifest) -> dict[str, str | None]:
+    """List labeled sessions and their published hashes, if available."""
+    if "gold_sha256" in manifest.model_fields_set:
+        return dict(manifest.gold_sha256)
+
+    # Older manifests omitted the map, so discover gold by object presence for those only.
+    prefix = f"{DATASETS_PREFIX}{manifest.dataset_id}/"
+    objects = set(bucket.list_keys(prefix))
+    return {session.session_id: None for session in manifest.sessions
+            if f"{prefix}{session.session_id}/gold.json" in objects}
+
+
 @router.get("/datasets", response_model=DatasetListResponse)
 def datasets(request: Request) -> DatasetListResponse:
     try:
         bucket = request.app.state.services.datasets
-        keys = sorted(bucket.list_keys("datasets/"))
+        keys = sorted(bucket.list_keys(DATASETS_PREFIX))
     except Exception as exc:
         log_failure(exc, None)
         raise HTTPException(503, "Dataset catalog unavailable.") from None
     manifests, errors = [], []
     for path in keys:
         parts = path.split("/")
-        if len(parts) != 3 or parts[2] != "manifest.json":
+        if len(parts) != 3 or parts[2] != MANIFEST_FILENAME:
             continue
         dataset_id = parts[1]
         try:
@@ -225,13 +257,15 @@ def dataset_detail(request: Request, dataset_id: str) -> DatasetDetail:
     try:
         bucket = request.app.state.services.datasets
         manifest = read_dataset(bucket, dataset_id)
-        objects = set(bucket.list_keys(f"datasets/{dataset_id}/"))
+        labeled = dataset_gold_hashes(bucket, manifest)
         sessions = [DatasetSession(
             **session.model_dump(),
-            has_gold=f"datasets/{dataset_id}/{session.session_id}/gold.json" in objects,
+            has_gold=session.session_id in labeled,
         ) for session in manifest.sessions]
-        return DatasetDetail(**manifest.model_dump(exclude={"sessions"}), sessions=sessions)
+        return DatasetDetail(
+            **manifest.model_dump(exclude={"sessions", *PUBLISHED_ONLY_FIELDS}), sessions=sessions)
     except BlobNotFoundError:
+        log_unavailable(logger, "dataset_detail", "absent", dataset_id=dataset_id)
         raise HTTPException(404, "Dataset not found.") from None
     except Exception as exc:
         log_failure(exc, dataset_id)

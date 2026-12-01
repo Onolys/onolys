@@ -4,7 +4,7 @@ import json
 
 import pytest
 import yaml
-from helpers.report_fixtures import MITI, REPORT_SCHEMA, load
+from helpers.report_fixtures import REPORT_SCHEMA, SHARED, load
 from jsonschema import Draft202012Validator
 
 from onolys_engine.protocol import load_protocol
@@ -19,7 +19,7 @@ pytestmark = pytest.mark.unit
 
 CREATED_AT = "2026-11-20T00:00:00Z"
 PROTOCOL = load_protocol("miti-4.2.1")
-CFG = load_report_config(MITI / "report.yaml")
+CFG = load_report_config(SHARED / "report.yaml")
 
 
 def inputs():
@@ -90,7 +90,7 @@ def test_run_info_has_an_evaluation_and_a_miti_part():
 
 
 def test_layout_follows_report_yaml():
-    want = yaml.safe_load((MITI / "report.yaml").read_text(encoding="utf-8"))["sections"]
+    want = yaml.safe_load((SHARED / "report.yaml").read_text(encoding="utf-8"))["sections"]
     got = doc()["layout"]
     assert [e["section"] for e in got] == [s["id"] for s in want]
     assert [e["title"] for e in got] == [s["label"] for s in want]
@@ -138,6 +138,20 @@ def test_method_comes_from_report_yaml():
 def test_extra_warnings_are_passed_through_and_deduped():
     w = [Warning(code="fewer_tips"), Warning(code="fewer_tips")]
     assert [x["code"] for x in doc(warnings=w)["warnings"]].count("fewer_tips") == 1
+
+
+def test_unknown_speaker_warning_carries_the_count_without_raw_details():
+    result = inputs()["result"]
+    warning = ResultWarning(
+        code="unknown_speaker", affected_turn_count=2, detail="raw speaker and utterance IDs",
+    )
+    updated = result.model_copy(update={"warnings": [warning]})
+    payload = doc(result=updated)
+    saved = next(w for w in payload["warnings"] if w["code"] == "unknown_speaker")
+
+    assert saved == {"code": "unknown_speaker", "item_id": None, "affected_turn_count": 2}
+    validator = Draft202012Validator(json.loads(REPORT_SCHEMA.read_text(encoding="utf-8")))
+    validator.validate(payload)
 
 
 def _with_run(result, **update):

@@ -7,13 +7,8 @@ from fastapi import APIRouter, Depends, Header, Query, Request, Response
 from pydantic import BaseModel, Field
 
 from onolys_api.auth.deps import AuthUser, current_user
-from onolys_api.constants import MAX_KEY_LEN
-from onolys_api.data.models import (
-    FailureKind,
-    SessionCancel,
-    SessionDoc,
-    SessionState,
-)
+from onolys_api.constants import MAX_KEY_LEN, FailureKind, SessionState
+from onolys_api.data.models import SessionCancel, SessionDoc
 from onolys_api.errors import ERROR_RESPONSES
 from onolys_api.http import client_info
 from onolys_api.ids import ResourceId
@@ -163,8 +158,9 @@ def create_session(
     summary="The caller's sessions, newest first (in-flight and failed included)",
     description=(
         "Not strictly read-only: a session whose pipeline has stalled past its deadline is marked "
-        "`failed` here (lazily, in a transaction that yields to a finished task), so no sweeper "
-        "job is needed. Sessions being deleted are skipped without shortening the page. "
+        "`failed` here (lazily, in a transaction that yields to a finished task), in addition to "
+        "the scheduled server sweep. Sessions being deleted are skipped without shortening "
+        "the page. "
         "`next_cursor` is an opaque position and stays valid if its session is deleted."
     ),
 )

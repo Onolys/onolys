@@ -114,7 +114,7 @@ def build_volleys(turns: list[RoleTurn], params: SegmentParams) -> list[Volley]:
     return volleys
 
 
-@step("segment.volleys", reads={"turns"}, writes={"volleys"})
+@step("segment.volleys", reads={"turns"}, writes={"volleys"}, segment="volley")
 def volleys(
     state: State,
     min_other_words: int = VOLLEY_MIN_OTHER_WORDS,
@@ -240,7 +240,8 @@ def split_parts(text: str, turn_id: str, turn_no: int, volley_id: str) -> list[P
     ]
 
 
-@step("segment.parts", reads={"turns", "volleys"}, writes={"parts"})
+@step("segment.parts", reads={"turns", "volleys"}, writes={"parts"}, needs={"volleys"},
+      segment="parts")
 def parts(state: State) -> State:
     """Split each volley's subject turns into parts (sentences, clauses) with exact offsets."""
     position = {t.id: n for n, t in enumerate(state.request.transcript.turns, start=1)}

@@ -20,6 +20,11 @@ COPY onolys/api/src onolys/api/src
 COPY eval/core/src eval/core/src
 COPY eval/backend/src eval/backend/src
 RUN uv sync --frozen --no-dev --no-editable --package onolys-eval-backend
+# The service never uses the dataset-prep tools of the core package; keep them out of the image.
+RUN cd /opt/venv/lib/python3.12/site-packages/onolys_eval \
+    && rm -rf convert fetch.py upload.py cli.py __main__.py \
+       __pycache__/fetch.* __pycache__/upload.* __pycache__/cli.* __pycache__/__main__.* \
+    && rm -f /opt/venv/bin/onolys-eval
 
 FROM base
 RUN apt-get update -o APT::Update::Error-Mode=any \
@@ -35,6 +40,7 @@ COPY onolys/infra/models.yaml /app/config/models.yaml
 COPY onolys/infra/prices.yaml /app/config/prices.yaml
 COPY onolys/infra/routes-base.yaml /app/config/routes-base.yaml
 COPY onolys/infra/staging/routes.yaml /app/config/staging/routes.yaml
+COPY onolys/infra/prod/routes.yaml /app/config/prod/routes.yaml
 COPY onolys/infra/stt_providers.yaml /app/config/stt_providers.yaml
 ARG GIT_SHA=dev
 ENV PATH=/opt/venv/bin:$PATH PYTHONUNBUFFERED=1 PORT=8080 ENV=staging \

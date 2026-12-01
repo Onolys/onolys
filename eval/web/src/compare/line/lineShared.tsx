@@ -2,8 +2,10 @@ import { Button } from '@ds';
 import { ApiError } from '../../api';
 import type { Snippet } from '../compareApi';
 
+export const changedTranscriptMessage = 'The saved transcript changed since this run; lines cannot be shown.';
+
 export function ErrorNotice({ error, retry }: { error: unknown; retry: () => void }) {
- return <div role="alert">{error instanceof ApiError && error.code === 'transcript_changed' ? 'The saved transcript changed since this run; lines cannot be shown.' : error instanceof Error ? error.message : 'Could not load saved output.'}<Button onClick={retry}>Retry</Button></div>;
+ return <div role="alert">{error instanceof ApiError && error.code === 'transcript_changed' ? changedTranscriptMessage : error instanceof Error ? error.message : 'Could not load saved output.'}<Button onClick={retry}>Retry</Button></div>;
 }
 /** Show verified evidence and, when supported, the saved rationale verbatim. */
 export function Snippets({ snippets, showRationale = true }: { snippets: Snippet[]; showRationale?: boolean }) {

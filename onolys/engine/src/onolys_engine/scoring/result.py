@@ -1,10 +1,9 @@
-"""Typed, versioned engine output. `evaluations/miti/schemas/miti-result.schema.json` is generated
-from these models (`python -m onolys_engine.scoring.result --write`); a test keeps the two in sync.
+"""Typed, versioned engine output. `evaluations/shared/schemas/miti-result.schema.json` is generated
+from these models (`tools/write_schemas.py --write`); a test keeps the two in sync.
 
 Protocol-agnostic: item ids, codes and summary ids are free strings defined by the pack."""
 
 import json
-import sys
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
@@ -12,6 +11,7 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    PositiveInt,
     PrivateAttr,
     StringConstraints,
     model_serializer,
@@ -19,10 +19,9 @@ from pydantic import (
 )
 
 from onolys_engine.constants import (
-    EVALUATIONS_DIR,
-    MITI_EVALUATION,
     RESULT_WARNING_CODES,
     SCHEMA_VERSION,
+    SHARED_DIR,
 )
 from onolys_engine.scoring.provenance import RunInfo
 
@@ -42,6 +41,9 @@ class ResultWarning(_Model):
     severity: Literal["info", "warning"] = "warning"
     item_id: str | None = None
     detail: str | None = None
+    affected_turn_count: PositiveInt | None = Field(
+        default=None, exclude_if=lambda value: value is None,
+    )
 
 
 class ProtocolBlock(_Model):
@@ -242,11 +244,4 @@ def schema_text() -> str:
 
 
 def schema_path() -> Path:
-    return EVALUATIONS_DIR / MITI_EVALUATION / "schemas" / "miti-result.schema.json"
-
-
-if __name__ == "__main__":
-    if "--write" in sys.argv:
-        schema_path().write_text(schema_text())
-    else:
-        sys.stdout.write(schema_text())
+    return SHARED_DIR / "schemas" / "miti-result.schema.json"

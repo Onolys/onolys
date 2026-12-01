@@ -537,6 +537,8 @@ export type components = {
         CompareAllLines: {
             /** Sessions */
             sessions: components["schemas"]["CompareLines"][];
+            /** Unavailable */
+            unavailable: components["schemas"]["SessionUnavailable"][];
         };
         /** CompareCombo */
         CompareCombo: {
@@ -887,6 +889,8 @@ export type components = {
              * @enum {string}
              */
             model_kind: "chat" | "classifier";
+            /** Note */
+            note?: string | null;
             /**
              * Prod
              * @default false
@@ -911,6 +915,8 @@ export type components = {
         Exclusion: {
             /** Combo Key */
             combo_key: string | null;
+            /** Failed Code */
+            failed_code?: string;
             /** Metric */
             metric?: string;
             /** Reason */
@@ -1603,6 +1609,13 @@ export type components = {
             /** Label */
             label: string;
             selection: components["schemas"]["ComboSelection"];
+        };
+        /** SessionUnavailable */
+        SessionUnavailable: {
+            /** Reason */
+            reason: string;
+            /** Session Id */
+            session_id: string;
         };
         /** Snippet */
         Snippet: {

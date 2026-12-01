@@ -1,6 +1,7 @@
 """The shipped MITI evaluation folder: its files exist, parse and fit together."""
 
 import json
+from pathlib import Path
 
 import pytest
 import yaml
@@ -14,6 +15,7 @@ from onolys_engine.steps.prompt import render
 pytestmark = pytest.mark.unit
 
 FOLDER = EVALUATIONS_DIR / "miti"
+SHARED = EVALUATIONS_DIR / "shared"
 
 
 @pytest.fixture(scope="module")
@@ -28,11 +30,14 @@ def test_the_evaluation_is_listed_and_its_protocol_loads(engine):
 
 def test_expected_files_are_present():
     for rel in (
-        "pipeline.yaml", "report.yaml", "prompts/code.md", "prompts/globals.md", "prompts/tips.md",
-        "schemas/report.schema.json",
-        "schemas/miti-result.schema.json", "fixtures/expected.yaml", "fixtures/thresholds.yaml",
+        "pipeline.yaml",
     ):
         assert (FOLDER / rel).is_file(), rel
+    for rel in (
+        "report.yaml", "prompts/code.md", "prompts/globals.md", "prompts/tips.md",
+        "schemas/report.schema.json", "schemas/miti-result.schema.json",
+    ):
+        assert (SHARED / rel).is_file(), rel
 
 
 def test_fewshot_files_are_synthetic_examples(engine):
@@ -70,20 +75,20 @@ def test_prompts_render_with_their_placeholders_and_nothing_else():
     protocol = load_protocol("miti-4.2.1").data
     from onolys_engine.steps import prompt
 
-    code = render((FOLDER / "prompts/code.md").read_text(), codes=prompt.codes_block(protocol),
-                  fewshot_code="", output_format="", **prompt.instruction_variables(protocol, "coding"))
-    globals_ = render((FOLDER / "prompts/globals.md").read_text(),
+    code = render((SHARED / "prompts/code.md").read_text(), codes=prompt.codes_block(protocol),
+                  fewshot_code="", output_format="", **prompt.instruction_variables(protocol))
+    globals_ = render((SHARED / "prompts/globals.md").read_text(),
                       globals=prompt.globals_block(protocol), fewshot_globals="", output_format="",
-                      **prompt.instruction_variables(protocol, "globals"))
-    tips = render((FOLDER / "prompts/tips.md").read_text(), items=prompt.items_block(protocol),
+                      **prompt.instruction_variables(protocol))
+    tips = render((SHARED / "prompts/tips.md").read_text(), items=prompt.items_block(protocol),
                   fewshot_tips=protocol["fewshot"]["fewshot/tips.md"], output_format="",
-                  **prompt.instruction_variables(protocol, "tips"))
+                  **prompt.instruction_variables(protocol))
     assert "{{" not in code + globals_ + tips
     assert "## Codes" in code and "## Globals" in globals_ and "## Items" in tips
 
 
 def test_globals_prompt_requires_behavior_evidence_for_low_scores():
-    text = (FOLDER / "prompts/globals.md").read_text() + load_protocol("miti-4.2.1").data["instructions"]["globals_rules"]
+    text = (SHARED / "prompts/globals.md").read_text() + load_protocol("miti-4.2.1").data["instructions"]["globals_rules"]
     assert "Low scores need evidence of clinician behavior that meets the low-score anchors." in text
     assert "Start from the default 3" in text
     assert "Rate four global dimensions" in text
@@ -100,10 +105,10 @@ def test_tips_prompt_states_concrete_change_and_example_wording():
 def test_the_output_schema_is_valid_and_matches_the_engines(engine):
     schema = engine.output_schema()
     Draft202012Validator.check_schema(schema)
-    assert schema == json.loads((FOLDER / "schemas/report.schema.json").read_text())
+    assert schema == json.loads((SHARED / "schemas/report.schema.json").read_text())
 
 
 def test_fixture_thresholds_have_every_limit():
-    limits = yaml.safe_load((FOLDER / "fixtures/thresholds.yaml").read_text())
+    limits = yaml.safe_load((Path(__file__).resolve().parents[2] / "fixtures/miti/thresholds.yaml").read_text())
     assert {"count_mae_max", "globals_within_1_min", "bad_output_rate_max", "p95_latency_s_max",
             "tokens_per_run_max"} <= set(limits)

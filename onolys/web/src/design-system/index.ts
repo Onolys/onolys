@@ -24,6 +24,7 @@ export { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuIte
 export { Input } from "./ui/input";
 export { Label } from "./ui/label";
 export { Progress } from "./ui/progress";
+export { RadioGroup, RadioGroupItem } from "./ui/radio-group";
 export { Select } from "./ui/select";
 export { Separator } from "./ui/separator";
 export { Skeleton } from "./ui/skeleton";

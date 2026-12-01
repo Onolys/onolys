@@ -25,7 +25,7 @@ export function Settings() {
         {usage.data ? (
           <>
             <p>
-              Ratings: <UsageLeft kind="eval" period="day" />
+              Coding runs: <UsageLeft kind="eval" period="day" />
               {formatResetTime(usage.data.eval.day.resets_at)
                 ? `. Daily limit resets at ${formatResetTime(usage.data.eval.day.resets_at)}`
                 : ""}

@@ -24,7 +24,7 @@ def test_a_normal_session_passes_preflight_without_a_goal_or_roles(engine):
 
 
 def test_duration_boundary(engine):
-    limit = 20 if engine.folder.name == "miti-jev" else 25
+    limit = 25
     engine.check_input(session(limit * 60), None)
     with pytest.raises(SessionTooLong, match=rf"duration_max: session longer than {limit} min") as err:
         engine.check_input(session(limit * 60 + 1), None)
@@ -47,11 +47,7 @@ def test_word_limit_only_counts_the_selected_turns(engine):
 async def test_error_precedence_for_an_overlong_and_overword_portion(engine):
     transcript = session(1800)
     transcript.turns[0].text = " ".join(["word"] * 6001)
-    expected = (
-        "duration_max: session longer than 25 min"
-        if engine.folder.name.startswith("oneshot-")
-        else "coded portion exceeds 6000 words"
-    )
+    expected = "coded portion exceeds 6000 words"
 
     with pytest.raises(SessionTooLong, match=expected):
         engine.check_input(transcript, None)
@@ -90,3 +86,9 @@ def test_a_time_span_on_an_untimed_transcript_is_invalid(engine):
     t = Transcript(turns=[turn(f"t{i}", "AB"[i % 2]) for i in range(6)])
     with pytest.raises(InvalidCodedSpan, match="timestamps"):
         engine.check_input(t, CodedSpan(start_ms=0, end_ms=60_000))
+
+
+def test_every_evaluation_declares_the_change_goal_requirement():
+    from onolys_engine import Engine
+
+    assert all(Engine.load(name).requires_change_goal for name in Engine.evaluations())

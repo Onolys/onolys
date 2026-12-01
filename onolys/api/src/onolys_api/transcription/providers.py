@@ -1,4 +1,4 @@
-"""STT word grouping, fixture provider, selection and registry.
+"""STT fixture provider, selection and registry (word grouping is in `transcription/__init__`).
 
 The Chirp SDK implementation stays in google_chirp to keep its request/response
 handling together; all callers select providers through this module.
@@ -10,45 +10,30 @@ from collections.abc import Callable, Mapping
 from pathlib import Path
 
 import yaml
-from onolys_engine import ConfigError, InputError, fixture_transcript
+from onolys_engine import ConfigError, InputError, SttRun, fixture_transcript
 
 from onolys_api.config import provider_config_path
-from onolys_api.constants import MITI_EVALUATION, STUB_HINT_KEY
-from onolys_api.constants import STT_FILE_NAME as STT_FILE_NAME
-from onolys_api.constants import STT_FIXTURE_VERSION as FIXTURE_ADAPTER_VERSION
-from onolys_api.constants import STUB_FAIL_CODE as FAIL_CODE
-from onolys_api.constants import STUB_FAIL_NO_SPEECH as FAIL_NO_SPEECH
-from onolys_api.constants import STUB_FAIL_SPEAKERS as FAIL_SPEAKERS
-from onolys_api.constants import STUB_FAIL_TIPS as FAIL_TIPS
-from onolys_api.constants import STUB_FAIL_TRANSCRIPTION as FAIL_TRANSCRIPTION
+from onolys_api.constants import (
+    MITI_EVALUATION,
+    STT_FILE_NAME,
+    STT_FIXTURE_VERSION,
+    STUB_FAIL_CODE,
+    STUB_FAIL_NO_SPEECH,
+    STUB_FAIL_SPEAKERS,
+    STUB_FAIL_TIPS,
+    STUB_FAIL_TRANSCRIPTION,
+    STUB_HINT_KEY,
+)
 from onolys_api.transcription import (
     AudioRef,
     SttAdapter,
     SttCompletion,
     SttParams,
-    SttRun,
     Word,
     finish_poll,
     log_submit,
-    words_to_turns,
 )
-from onolys_api.transcription.google_chirp import (
-    GoogleBackend,
-    GoogleChirp3,
-    SttProviderError,
-    build_batch_request,
-    extract_words,
-    location_endpoint,
-    resolve_location,
-)
-
-__all__ = [
-    "AudioRef", "DEFAULT_REGISTRY", "FixtureStt",
-    "GoogleBackend", "GoogleChirp3", "RealStt", "STT_FILE_NAME",
-    "SttProviderError", "build_batch_request", "extract_words", "load_stt_config",
-    "location_endpoint", "resolve_location", "select_stt",
-    "stub_hint", "uri_hash", "words_to_turns",
-]
+from onolys_api.transcription.google_chirp import GoogleChirp3
 
 
 def uri_hash(uri: str) -> str:
@@ -126,7 +111,7 @@ class FixtureStt(SttAdapter):
             language_detected=(
                 ("en" if lang == "auto" else lang) if self._fixtures is None else None
             ),
-            adapter_version=FIXTURE_ADAPTER_VERSION,
+            adapter_version=STT_FIXTURE_VERSION,
         )
         return [w.model_copy() for w in words], run
 
@@ -161,11 +146,11 @@ def select_stt(
 def stub_hint(title: str | None) -> str:
     """Reduce a local failure marker to one non-sensitive fixture option."""
     for marker, hint in (
-        (FAIL_NO_SPEECH, "no_speech"),
-        (FAIL_SPEAKERS, "one_speaker"),
-        (FAIL_TRANSCRIPTION, "transcription_failed"),
-        (FAIL_CODE, "code"),
-        (FAIL_TIPS, "tips"),
+        (STUB_FAIL_NO_SPEECH, "no_speech"),
+        (STUB_FAIL_SPEAKERS, "one_speaker"),
+        (STUB_FAIL_TRANSCRIPTION, "transcription_failed"),
+        (STUB_FAIL_CODE, "code"),
+        (STUB_FAIL_TIPS, "tips"),
     ):
         if marker in (title or ""):
             return hint

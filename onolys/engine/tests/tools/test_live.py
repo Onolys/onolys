@@ -6,7 +6,7 @@
 Env: LIVE_PRESET picks the route preset (default: the default preset).
 
 - quality: the synthetic fixtures run once each, in sequence (so latency is not distorted),
-  compared with `fixtures/expected.yaml` and the limits in `fixtures/thresholds.yaml`.
+  compared with `tests/fixtures/miti/expected.yaml` and the limits in `tests/fixtures/miti/thresholds.yaml`.
 - tips: good_practice end to end; at least 3 tips whose quote really sits in its transcript turn.
 Never prints text, quotes or keys.
 """
