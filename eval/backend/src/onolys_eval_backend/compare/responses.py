@@ -153,8 +153,14 @@ class CompareLines(CompareCommon):
     dataset_notes: list[str]
 
 
+class SessionUnavailable(TypedDict):
+    session_id: str
+    reason: str
+
+
 class CompareAllLines(TypedDict):
     sessions: list[CompareLines]
+    unavailable: list[SessionUnavailable]
 
 
 class GlobalReason(TypedDict):

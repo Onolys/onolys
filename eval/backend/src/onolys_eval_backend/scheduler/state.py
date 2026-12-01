@@ -1,9 +1,14 @@
 """Group rollups and cancellation account for each terminal cell once."""
+import logging
+
 from onolys_engine import resolve_cost
 
 from onolys_eval_backend.constants import TERMINAL_CELL_STATES as RUN_TERMINAL
+from onolys_eval_backend.logs import emit
 from onolys_eval_backend.scheduler.plan import cell_key, cell_refs
 from onolys_eval_backend.scheduler.recovery import utc_now
+
+logger = logging.getLogger(__name__)
 
 
 def _advance(entry: dict, cells: list[dict]) -> None:
@@ -43,6 +48,10 @@ def _add_usage(total: dict, usage: dict | None) -> dict:
 
 def _cost(services, run, litellm_id: str) -> tuple[float, bool]:
     cost = resolve_cost(run.usage or {}, litellm_id, services.prices)
+    if cost is None:
+        # The run is counted unpriced; the diagnostic names only the route and cell.
+        emit(logger, "cell_unpriced", logging.WARNING, model=litellm_id,
+             cell=getattr(run, "cell_id", None))
     return (cost or 0.0), cost is None
 
 
