@@ -25,7 +25,15 @@ def selections(services, count, *, omit_last=False):
             for cell in scenario["cells"]:
                 if cell["session"] == last:
                     cell.update(status="failed", error="provider_error")
-        runs.append(seed(services, scenario, eval_run_id=f"compare-test-{i}", engine_version=i + 1))
+        run = seed(services, scenario, eval_run_id=f"compare-test-{i}", engine_version=i + 1)
+        if runs:
+            # Differing goal and span now make a different session set. These tests cover
+            # compare over runs that already share one (hash from before canonical identity).
+            services.repository.update_run(run.eval_run_id, {
+                "session_set_hash": services.repository.get_run(runs[0].eval_run_id)[
+                    "session_set_hash"],
+            })
+        runs.append(run)
     return runs
 
 
@@ -240,3 +248,39 @@ def test_compare_excludes_unreadable_cell_when_a_report_tip_is_invalid(native_se
     } in response.json()["meta"]["excluded"]
     (record,) = (r for r in caplog.records if r.message == "report_tip_invalid")
     assert record.fields == {"run_id": cell_id, "exc_class": "InvalidReportTip"}
+
+
+def _rerun_with(native_services, **changes):
+    first = selections(native_services, 1)[0]
+    scenario = load_scenario("lines")
+    scenario["engines"] = ["miti"]
+    scenario["combos"] = scenario["combos"][:1]
+    scenario["change_goal"] += " 0"
+    scenario.update(changes)
+    return first, seed(native_services, scenario, eval_run_id="compare-variant")
+
+
+@pytest.mark.parametrize("change", ["change_goal", "language"])
+def test_compare_rejects_runs_over_different_session_inputs(native_services, change):
+    value = "a different goal" if change == "change_goal" else "fr"
+    scenario_change = {"change_goal": value} if change == "change_goal" else {"language": value}
+    first, other = _rerun_with(native_services, **scenario_change)
+    response = client(services=native_services).get(
+        "/v1/compare/reports/overview",
+        params={"runs": f"{first.eval_run_id},{other.eval_run_id}"}, headers=AUTH)
+    assert response.status_code == 422, response.text
+    assert response.json()["error"]["code"] == "runs_not_comparable"
+
+
+def test_compare_discloses_experiment_differences(native_services):
+    scenario = load_scenario("lines")
+    scenario["engines"] = ["oneshot-single"]
+    scenario["combos"] = scenario["combos"][:1]
+    scenario["change_goal"] += " 0"
+    first = selections(native_services, 1)[0]
+    other = seed(native_services, scenario, eval_run_id="compare-experiment")
+    response = client(services=native_services).get(
+        "/v1/compare/reports/overview",
+        params={"runs": f"{first.eval_run_id},{other.eval_run_id}"}, headers=AUTH)
+    assert response.status_code == 200, response.text
+    assert {c["engine"] for c in response.json()["meta"]["combos"]} == {"miti", "oneshot-single"}
