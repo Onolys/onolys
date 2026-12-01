@@ -135,17 +135,30 @@ class EvalPipeline(unittest.TestCase):
     def test_job_names_match_prd_rule_1_list(self):
         self.assertEqual(
             set(gate.EVAL.job_flags),
-            {"eval-infra", "eval-core", "eval-backend", "eval-backend-emulators", "eval-image", "eval-web"},
+            {
+                "eval-infra", "eval-core", "eval-backend", "eval-backend-emulators",
+                "eval-image", "eval-web", "eval-api-contract",
+            },
         )
 
     def test_nothing_selected_passes(self):
         self.assertEqual(gate.validate(needs(eval_flags("false"), pipeline=gate.EVAL), "pull_request", 0, gate.EVAL), [])
 
-    def test_web_only_pr_runs_only_web_and_guards(self):
+    def test_web_only_pr_runs_web_contract_and_guards(self):
         flags = {**eval_flags("false"), "eval": "true", "eval-web": "true"}
         self.assertEqual(gate.validate(needs(flags, pipeline=gate.EVAL), "pull_request", 0, gate.EVAL), [])
         errors = gate.validate(needs(flags, {"eval-web": "skipped"}, gate.EVAL), "pull_request", 0, gate.EVAL)
         self.assertEqual(errors, ["eval-web: skipped (selected=True)"])
+
+    def test_missing_contract_check_fails_web_and_backend_prs(self):
+        for package in ("eval-web", "eval-backend"):
+            with self.subTest(package=package):
+                flags = {**eval_flags("false"), "eval": "true", package: "true"}
+                errors = gate.validate(
+                    needs(flags, {"eval-api-contract": "skipped"}, gate.EVAL),
+                    "pull_request", 0, gate.EVAL,
+                )
+                self.assertEqual(errors, ["eval-api-contract: skipped (selected=True)"])
 
     def test_failed_emulator_shard_aggregate_is_reported(self):
         errors = gate.validate(needs(eval_flags("true"), {"eval-backend-emulators": "failure"}, gate.EVAL), "push", 0, gate.EVAL)
