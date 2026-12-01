@@ -5,10 +5,12 @@
 # ///
 """Write secret VALUES into Secret Manager shells created by Terraform (values never enter Terraform state).
 
-Usage (staging; keys from the environment, never from argv or files in the repo):
+Usage (staging or eval; keys from the environment, never from argv or files in the repo):
   set -a; . ~/.config/onolys/keys.env; set +a
-  uv run infra/scripts/seed-secrets.py --env staging
+  uv run infra/scripts/seed-secrets.py --env staging        # also: --env prod, --env eval
   # other provider keys: --map ENVVAR=base-secret-id (repeatable; replaces the default map; written to <base>-{env})
+  # eval allowlist:      ALLOWED_EMAILS="a@x.com,b@y.com" uv run infra/scripts/seed-secrets.py --env eval --allowlist
+  #                      (eval only; writes eval-allowed-emails-eval, same idempotent rule, fails if unset and never seeded)
 
 Provider keys are per environment: base id `gemini-api-key` is written to `gemini-api-key-{env}` (default map:
 GEMINI_API_KEY, the evaluation LLM, and ANTHROPIC_API_KEY, kept for the `claude` routes preset).
@@ -17,7 +19,8 @@ Idempotent: a new secret version is added only when (a) the secret has no versio
 Special case: `uid-hmac-key-{env}` is random and generated only when it has no version
 (never rotated by re-running). A provider key whose env var is unset keeps its existing
 version; if it has none, the run fails (exit 1). Values are never printed.
-Project: derived from --env (prod -> onolys, staging -> onolys-staging); --project overrides.
+Project: derived from --env (prod -> onolys, staging -> onolys-staging, eval -> onolys-eval); --project overrides
+prod and staging, but eval is pinned to onolys-eval.
 Auth: Application Default Credentials; the Secret Manager client library does the calls.
 """
 import argparse
@@ -26,7 +29,8 @@ import os
 import secrets
 import sys
 
-PROJECTS = {"prod": "onolys", "staging": "onolys-staging"}  # per infra/<env>/terraform.tfvars
+PROJECTS = {"prod": "onolys", "staging": "onolys-staging", "eval": "onolys-eval"}  # per <env>/terraform.tfvars
+EVAL_ENV = "eval"  # the only env with an allowlist secret; its project cannot be overridden
 DEFAULT_MAP = {"GEMINI_API_KEY": "gemini-api-key", "ANTHROPIC_API_KEY": "anthropic-api-key"}
 
 
@@ -50,7 +54,7 @@ def _put(client, rep, sid, value: bytes):
         rep.add(sid, "created" if cur is None else "new version")
 
 
-def seed(client, *, env, provider_maps, environ):
+def seed(client, *, env, provider_maps, environ, allowlist=False):
     rep = Report()
     hmac_id = f"uid-hmac-key-{env}"
     if client.latest_value(hmac_id) is None:
@@ -67,6 +71,15 @@ def seed(client, *, env, provider_maps, environ):
             rep.add(sid, f"unchanged ({name} not set)")
         else:
             rep.add(sid, f"MISSING: set {name}", fail=True)
+    if allowlist:
+        sid = f"eval-allowed-emails-{env}"
+        val = environ.get("ALLOWED_EMAILS")
+        if val:
+            _put(client, rep, sid, val.encode())
+        elif client.latest_value(sid) is None:
+            rep.add(sid, "MISSING: set ALLOWED_EMAILS", fail=True)
+        else:
+            rep.add(sid, "unchanged (ALLOWED_EMAILS not set)")
     return rep
 
 
@@ -106,9 +119,15 @@ def main(argv=None):
     ap.add_argument("--project", default=None, help="GCP project; default derived from --env")
     ap.add_argument("--map", action="append", default=[], metavar="ENVVAR=secret-id",
                     help="provider key (repeatable); default GEMINI_API_KEY=gemini-api-key and ANTHROPIC_API_KEY=anthropic-api-key (base id; --env suffix is added)")
+    ap.add_argument("--allowlist", action="store_true", help="eval only: also seed eval-allowed-emails-eval from ALLOWED_EMAILS")
     a = ap.parse_args(argv)
+    if a.allowlist and a.env != EVAL_ENV:
+        ap.error("--allowlist applies to --env eval only")
+    if a.env == EVAL_ENV and a.project not in (None, PROJECTS[EVAL_ENV]):
+        ap.error(f"--env eval is restricted to project {PROJECTS[EVAL_ENV]}")
     maps = dict(m.split("=", 1) for m in a.map) if a.map else dict(DEFAULT_MAP)
-    rep = seed(SecretManager(a.project or PROJECTS[a.env]), env=a.env, provider_maps=maps, environ=os.environ)
+    rep = seed(SecretManager(a.project or PROJECTS[a.env]), env=a.env, provider_maps=maps, environ=os.environ,
+                allowlist=a.allowlist)
     print("\n".join(rep.lines))
     return 0 if rep.ok else 1
 

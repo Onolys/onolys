@@ -114,3 +114,27 @@ def test_weak_password_rejected(capsys):
     assert rc != 0
     assert "password" in out.err.lower()
     assert c.created == []
+
+
+EVAL_ENTRY = pathlib.Path(__file__).resolve().parents[3] / "eval" / "infra" / "scripts" / "create-test-user.py"
+
+
+def load_eval_entry():
+    spec = importlib.util.spec_from_file_location("eval_create_test_user", EVAL_ENTRY)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+@pytest.mark.parametrize("project", ["onolys-staging", "onolys", "onolys-prod", ""])
+def test_eval_entry_point_stays_restricted_to_eval(project, capsys):
+    c = Fake()
+    rc = load_eval_entry().main(["--project", project, "--email", "a@b.co", "--password", "Sup3rSecret!"], client=c, env={})
+    assert rc == 2 and "allowed: onolys-eval" in capsys.readouterr().err
+    assert c.created == [] and c.updated == []
+
+
+def test_eval_entry_point_creates_in_eval(capsys):
+    c = Fake()
+    rc = load_eval_entry().main(["--email", "a@b.co", "--password", "Sup3rSecret!"], client=c, env={})
+    assert rc == 0 and c.created == [("a@b.co", "Sup3rSecret!")]

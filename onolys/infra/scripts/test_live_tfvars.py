@@ -2,6 +2,8 @@
 import importlib.util
 import pathlib
 
+import pytest
+
 spec = importlib.util.spec_from_file_location("live_tfvars", pathlib.Path(__file__).with_name("live-tfvars.py"))
 lt = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(lt)
@@ -78,3 +80,49 @@ def test_main_missing_service_warns_and_writes_nothing(tmp_path, monkeypatch, ca
     assert lt.main(["staging"]) == 0
     assert not (tmp_path / "staging" / "live.tfvars").exists()
     assert "onolys-api-staging not found" in capsys.readouterr().err
+
+
+def test_eval_renders_only_the_deployed_sha():
+    out = lt.render(service([
+        {"name": "GIT_SHA", "value": "abc123"},
+        {"name": "LLM_MODEL", "value": "fixture-model"},
+        {"name": "ALLOWED_EMAILS", "valueSource": {"secretKeyRef": {"secret": "fixture-secret", "version": "latest"}}},
+    ]), lt.EVAL_MAPPING)
+    assert out.splitlines()[1:] == ['git_sha = "abc123"']
+
+
+def test_eval_target_is_pinned_and_keeps_its_output_path(tmp_path, monkeypatch):
+    calls = {}
+
+    def fetch(project, region, name):
+        calls.update(project=project, region=region, name=name)
+        return service([{"name": "GIT_SHA", "value": "abc123"}])
+
+    monkeypatch.setattr(lt, "EVAL_INFRA", tmp_path)
+    (tmp_path / "isolated-environment").mkdir()
+    monkeypatch.setattr(lt, "fetch_service", fetch)
+    assert lt.main(["eval"]) == 0
+    assert calls == {"project": "onolys-eval", "region": "us-central1", "name": "onolys-eval-backend-eval"}
+    assert (tmp_path / "isolated-environment" / "live.tfvars").read_text().splitlines()[1:] == ['git_sha = "abc123"']
+    assert lt.main(["eval", "--region", "europe-west1"]) == 0 and calls["region"] == "europe-west1"
+
+
+def test_eval_missing_service_fails_without_replacing_output(tmp_path, monkeypatch, capsys):
+    out = tmp_path / "isolated-environment" / "live.tfvars"
+    out.parent.mkdir()
+    out.write_text('git_sha = "old-sha"\n')
+    monkeypatch.setattr(lt, "EVAL_INFRA", tmp_path)
+    monkeypatch.setattr(lt, "fetch_service", lambda project, region, name: None)
+    assert lt.main(["eval"]) == 1
+    assert "onolys-eval-backend-eval not found" in capsys.readouterr().err
+    assert out.read_text() == 'git_sha = "old-sha"\n'
+
+
+def test_region_flag_is_eval_only(monkeypatch, capsys):
+    monkeypatch.setattr(lt, "fetch_service", lambda *a: pytest.fail("must not call"))
+    assert lt.main(["staging", "--region", "r"]) == 2
+    assert "eval only" in capsys.readouterr().err
+
+
+def test_real_eval_output_path_is_in_the_eval_tree():
+    assert lt.EVAL_INFRA.parts[-2:] == ("eval", "infra")

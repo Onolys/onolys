@@ -1,4 +1,4 @@
-# Secret shells only; values are written by infra/scripts/seed-secrets.py so they never enter state.
+# Secret shells only; values are written by onolys/infra/scripts/seed-secrets.py so they never enter state.
 # Provider-key shells (llm_secrets/stt_secrets) are per environment: `<base>-eval`.
 
 resource "google_secret_manager_secret" "uid_hmac" {
@@ -10,7 +10,7 @@ resource "google_secret_manager_secret" "uid_hmac" {
   }
 }
 
-# Eval allowlist: shell only, value copied out of band / seed-secrets.py --allowlist.
+# Eval allowlist: shell only, value copied out of band / onolys/infra/scripts/seed-secrets.py --env eval --allowlist.
 resource "google_secret_manager_secret" "eval_allowed_emails" {
   project   = var.project
   secret_id = "eval-allowed-emails-eval"

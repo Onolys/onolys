@@ -87,7 +87,7 @@ after it accepts the index definitions.
 [Eval index definitions](../../../eval/firestore.indexes.json)
 
 The deployment workflow owns `GIT_SHA` for both services.
-`infra/scripts/live-tfvars.py` reads it from the deployed backend via
+`onolys/infra/scripts/live-tfvars.py eval` reads it from the deployed backend via
 Application Default Credentials and writes the ignored
 `infra/isolated-environment/live.tfvars`. Generate that file before each
 Terraform plan or apply. Keep the operator's `environment-eval.tfvars` free
@@ -103,9 +103,9 @@ of `git_sha`. [Terraform commands](../../../eval/infra/isolated-environment/READ
 ## Eval accounts
 
 Create verified email/password users in the eval project with
-`infra/scripts/create-test-user.py --email tester@example.com`. The script
+`eval/infra/scripts/create-test-user.py --email tester@example.com`. The script
 prompts for a password, supports `--generate`, and requires `--update` to
 reset an existing account. Seed the comma-separated `ALLOWED_EMAILS` value
-with `infra/scripts/seed-secrets.py --env eval --allowlist`, which writes to
+with `onolys/infra/scripts/seed-secrets.py --env eval --allowlist`, which writes to
 `eval-allowed-emails-eval`. Share account credentials out of band.
 [Operator scripts](../../../eval/infra/scripts/)

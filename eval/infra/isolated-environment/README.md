@@ -39,9 +39,9 @@ Run from the repository root.
 
 ```sh
 terraform -chdir=eval/infra/isolated-environment init -backend-config=backend-eval.hcl
-python3 eval/infra/scripts/live-tfvars.py && terraform -chdir=eval/infra/isolated-environment plan \
+python3 onolys/infra/scripts/live-tfvars.py eval && terraform -chdir=eval/infra/isolated-environment plan \
   -var-file=environment-eval.tfvars -var-file=live.tfvars
-python3 eval/infra/scripts/live-tfvars.py && terraform -chdir=eval/infra/isolated-environment apply \
+python3 onolys/infra/scripts/live-tfvars.py eval && terraform -chdir=eval/infra/isolated-environment apply \
   -var-file=environment-eval.tfvars -var-file=live.tfvars
 ```
 
@@ -51,4 +51,4 @@ exists, omit the script and `-var-file=live.tfvars` to use the Terraform default
 
 Terraform owns `llm_secrets` and `stt_secrets`, which map environment variable names
 to Secret Manager base IDs. Provision secret shells before seeding them and applying
-the full service configuration. Seed secret values separately with `eval/infra/scripts/seed-secrets.py`.
+the full service configuration. Seed secret values separately with `onolys/infra/scripts/seed-secrets.py --env eval`.

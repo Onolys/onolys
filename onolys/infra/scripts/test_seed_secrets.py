@@ -69,6 +69,7 @@ def test_cli_passes_environment_and_provider_map(monkeypatch, environment):
         "env": environment,
         "provider_maps": {"CUSTOM_KEY": "custom-key"},
         "environ": seed.os.environ,
+        "allowlist": False,
     }
 
 
@@ -108,9 +109,44 @@ def test_project_is_derived_from_env(monkeypatch, args, project):
     assert seen == [project]
 
 
-def test_eval_env_is_rejected():
-    with pytest.raises(SystemExit):
-        seed.main(["--env", "eval"])
+def eval_run(c, env, **kw):
+    return seed.seed(c, env="eval", provider_maps={"ANTHROPIC_API_KEY": "anthropic-api-key"}, environ=env, **kw)
+
+
+def test_allowlist_only_when_requested():
+    c = Fake()
+    eval_run(c, {"ANTHROPIC_API_KEY": "k", "ALLOWED_EMAILS": "a@x.com"})
+    assert "eval-allowed-emails-eval" not in c.v
+    eval_run(c, {"ANTHROPIC_API_KEY": "k", "ALLOWED_EMAILS": "a@x.com"}, allowlist=True)
+    assert c.v["eval-allowed-emails-eval"] == b"a@x.com"
+    assert c.v["anthropic-api-key-eval"] == b"k" and "uid-hmac-key-eval" in c.v
+
+
+def test_allowlist_missing_fails_and_existing_kept():
+    assert not eval_run(Fake(), {"ANTHROPIC_API_KEY": "k"}, allowlist=True).ok
+    c = Fake({"eval-allowed-emails-eval": b"keep"})
+    assert eval_run(c, {"ANTHROPIC_API_KEY": "k"}, allowlist=True).ok
+    assert c.v["eval-allowed-emails-eval"] == b"keep"
+
+
+def test_cli_eval_targets_eval_project_with_allowlist(monkeypatch):
+    seen, calls = [], {}
+    monkeypatch.setattr(seed, "SecretManager", lambda p: seen.append(p) or object())
+    monkeypatch.setattr(seed, "seed", lambda client, **kw: calls.update(kw) or seed.Report())
+    assert seed.main(["--env", "eval", "--allowlist"]) == 0
+    assert seen == ["onolys-eval"] and calls["env"] == "eval" and calls["allowlist"] is True
+
+
+@pytest.mark.parametrize("args", [
+    ["--env", "eval", "--project", "onolys-staging"],  # eval stays pinned to its own project
+    ["--env", "staging", "--allowlist"],  # eval-only setting
+    ["--env", "prod", "--allowlist"],
+])
+def test_cli_keeps_eval_scoped(monkeypatch, args):
+    monkeypatch.setattr(seed, "SecretManager", lambda p: pytest.fail("must not connect"))
+    with pytest.raises(SystemExit) as e:
+        seed.main(args)
+    assert e.value.code == 2
 
 
 class StubClient:
