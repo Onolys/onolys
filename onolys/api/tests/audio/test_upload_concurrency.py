@@ -7,7 +7,9 @@ import pytest
 from helpers.audio import alice_headers, tiny_wav
 from helpers.upload_requests import RecordingQueue, _staged_session  # noqa: F401
 
+from onolys_api.audio import uploads
 from onolys_api.data import docs as data_docs
+from onolys_api.data.paths import staging_key
 from onolys_api.sessions import lifecycle as sessions_lifecycle
 
 pytestmark = pytest.mark.unit
@@ -66,6 +68,39 @@ async def test_complete_refuses_when_a_new_upload_replaced_the_checked_one(setti
     assert r.status_code == 409 and r.json()["details"][0]["code"] == "invalid_state"
     assert data_docs.get_session(repo, "alice", sid).state == "uploading"  # not stuck in validating
     assert q.payloads == []  # no validate task for an upload that is gone
+
+
+async def test_delayed_reissue_keeps_the_newer_staged_upload(settings, blobs, monkeypatch, *, db_factory):
+    repo = db_factory(blobs)
+    recording = tiny_wav()
+    _, client, sid, original_id = await _staged_session(settings, repo, blobs, recording)
+    transition = sessions_lifecycle.transition_session
+    newer_id = None
+
+    def commit_then_stage_newer_upload(db, uid, sid, plan, children=()):
+        nonlocal newer_id
+        previous = transition(db, uid, sid, plan, children)
+        # The first reissue has committed. Finish a second reissue and its PUT before
+        # letting the first reissue proceed to storage cleanup.
+        monkeypatch.setattr(sessions_lifecycle, "transition_session", transition)
+        _, newer_id = uploads.request_upload(db, blobs, uid, sid, "audio/wav", "wav", len(recording))
+        blobs.put_bytes(staging_key(uid, sid, newer_id), recording)
+        return previous
+
+    monkeypatch.setattr(sessions_lifecycle, "transition_session", commit_then_stage_newer_upload)
+    reissued = await client.post(
+        f"/v1/sessions/{sid}/audio",
+        json={"content_type": "audio/wav", "size_bytes": len(recording)},
+        headers=alice_headers(),
+    )
+    completed = await client.post(f"/v1/sessions/{sid}/audio/complete", headers=alice_headers())
+    await client.aclose()
+
+    assert reissued.status_code == 200, reissued.text
+    assert newer_id is not None and newer_id != reissued.json()["upload_id"]
+    assert not blobs.exists(staging_key("alice", sid, original_id))
+    assert blobs.exists(staging_key("alice", sid, newer_id))
+    assert completed.status_code == 202, completed.text
 
 
 async def test_request_upload_sets_state_and_upload_in_one_write(settings, blobs, monkeypatch, *, db_factory):

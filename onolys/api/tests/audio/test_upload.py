@@ -6,6 +6,7 @@ from helpers.audio import MAGIC, StubTools, alice_headers, bob_headers
 from onolys_api.app import create_app
 from onolys_api.audio.rules import MAX_UPLOAD_BYTES
 from onolys_api.data import docs as data_docs
+from onolys_api.data.paths import staging_key, upload_prefix
 
 pytestmark = pytest.mark.unit
 
@@ -106,13 +107,16 @@ async def test_second_request_gets_fresh_url_and_drops_old_staged_object(client,
     assert blobs.list_keys(f"uploads/alice/{sid}/") == []
 
 
-async def test_reissue_sweeps_every_earlier_staged_object(client, blobs):
-    """An object a stale signed URL wrote after an earlier reissue is swept too."""
+async def test_reissue_cleans_up_only_the_reservation_it_replaces(client, blobs):
     sid = await new_session(client)
-    await request_upload(client, sid, content_type="audio/wav")
-    blobs.put_bytes(f"uploads/alice/{sid}/stray-from-old-url", MAGIC["wav"])
-    await request_upload(client, sid, content_type="audio/wav")
-    assert blobs.list_keys(f"uploads/alice/{sid}/") == []
+    first = (await request_upload(client, sid, content_type="audio/wav")).json()
+    second = (await request_upload(client, sid, content_type="audio/wav")).json()
+    old_key = staging_key("alice", sid, first["upload_id"])
+    blobs.put_bytes(old_key, MAGIC["wav"])  # a late PUT from an already superseded URL
+    blobs.put_bytes(staging_key("alice", sid, second["upload_id"]), MAGIC["wav"])
+    reissued = await request_upload(client, sid, content_type="audio/wav")
+    assert reissued.status_code == 200, reissued.text
+    assert blobs.list_keys(upload_prefix("alice", sid)) == [old_key]
 
 
 async def test_upload_not_allowed_once_validating(client):
