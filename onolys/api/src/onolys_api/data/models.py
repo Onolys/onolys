@@ -342,7 +342,6 @@ class UsageDoc(Doc):
     runs: int = 0  # eval count (the stored field name)
     interviews: int = 0  # absent until the first interview of the day (eval writes create the doc)
     interview_refunds: int = 0  # short-interview refunds given this day (capped)
-    tokens: int = 0
 
 
 class IdempotencyDoc(Doc):

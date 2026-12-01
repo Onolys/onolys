@@ -8,11 +8,13 @@ import pytest
 from helpers.auth import emulator_token
 
 from onolys_api.app import create_app
+from onolys_api.config import Settings
 from onolys_api.data import docs as data_docs
 from onolys_api.data.blobs import UPLOAD_URL_TTL_S
 from onolys_api.data.models import RunDoc, SessionDoc, SessionStatusDoc, StepRecord
 from onolys_api.sessions import sweep as sessions_sweep
 from onolys_api.sessions.sweep import STALE_MARGIN_S
+from onolys_api.usage.limits import reserve_run
 
 pytestmark = pytest.mark.unit
 
@@ -142,7 +144,7 @@ async def test_worker_crash_refunds_the_unit(client, repo, clock, monkeypatch):
     data_docs.create_run(repo, "alice", S1, "r1", RunDoc(change_goal="", clinician_speaker="S1", language="en", transcript_sha256="test-hash", uid="alice", session_id=S1, run_id="r1",
                                                 status="running", cap_date="2026-01-01",
                                                 llm_started=True))  # fmt: skip
-    data_docs.add_usage(repo, "alice", "2026-01-01", runs=1)  # the unit the run spent
+    assert reserve_run(repo, Settings(env="test"), "alice", T0) == "2026-01-01"
     clock.now = T0 + timedelta(hours=1)
     await get(client)
     run = data_docs.get_run(repo, "alice", S1, "r1")

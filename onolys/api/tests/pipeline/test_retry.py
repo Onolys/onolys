@@ -10,6 +10,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 from helpers.auth import emulator_token
+from helpers.document_builders import create_running_run, publish_fixture_report
 from starlette.testclient import TestClient
 from tasks.test_worker import SID, UID, runner_with
 from tasks.test_worker import repo as worker_repo  # noqa: F401  (fixture)
@@ -195,15 +196,15 @@ def test_not_failed_is_409(repo, state):  # noqa: F811
 
 
 def test_finalized_rating_is_409(repo):  # noqa: F811
-    from datetime import UTC, datetime
-
-    from onolys_api.data.models import ReportDoc
-
     uid = _uid()
-    sid = failed(repo, uid, step="run")
-    data_docs.put_report(repo, uid, sid, "r1", ReportDoc(
-        run_id="x", version=1, report_schema_version="1", report={}, created_at=datetime.now(UTC)
-    ))  # fmt: skip
+    sid = new_session(repo, uid, state="awaiting_input", ready=True, **READY)
+    create_running_run(repo, uid, sid, "r1")
+    assert publish_fixture_report(repo, uid, sid, "r1", {}) is not None
+    data_docs.update_session(
+        repo, uid, sid,
+        {"state": "failed", "error": {"code": TRANSIENT, "step": "run", "kind": "transient"}},
+        status={"state": "failed", "error_code": TRANSIENT},
+    )
     r = retry(mk(repo), uid, sid)
     assert r.status_code == 409 and code_of(r) == "invalid_state", r.text
     assert data_docs.get_session(repo, uid, sid).retry_count == 0

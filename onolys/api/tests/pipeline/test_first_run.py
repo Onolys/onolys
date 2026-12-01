@@ -13,6 +13,7 @@ import httpx
 import pytest
 from helpers.auth import emulator_token
 from helpers.cards import valid_card
+from helpers.document_builders import create_running_run, publish_fixture_report
 from onolys_engine import Transcript, TranscriptTurn
 from starlette.testclient import TestClient
 
@@ -20,9 +21,10 @@ from onolys_api.app import create_app
 from onolys_api.config import Settings
 from onolys_api.data import docs as data_docs
 from onolys_api.data.local_blobs import LocalBlobStore
-from onolys_api.data.models import RatingDoc, ReportDoc, SttInfo
+from onolys_api.data.models import SttInfo
 from onolys_api.pipeline import reservations as pipeline_reservations
 from onolys_api.pipeline.start import maybe_start_first_run
+from onolys_api.rating.cards import save_rating
 from onolys_api.sessions.state import advance
 from onolys_api.tasks.queue import TaskPayload
 from onolys_api.usage import limits as caps
@@ -91,11 +93,8 @@ def new_session(repo, uid, *, state="transcribing", ready=False, speakers=("S1",
 
 
 def rate(repo, uid, sid) -> str:
-    rid = uuid.uuid4().hex
-    data_docs.put_rating_revision(repo,
-        uid, sid, rid, RatingDoc(card={"change_goal": "g"}, created_at=datetime.now(UTC))
-    )
-    return rid
+    saved = save_rating(repo, None, mk_settings(), uid, sid, {"change_goal": "g"}, final=True)
+    return saved["rating_id"]
 
 
 def set_flags(repo, uid, sid, **flags):
@@ -130,7 +129,7 @@ def test_starts_run_when_all_three_inputs_present(repo):
     uid, queue, s = "u1" + uuid.uuid4().hex[:6], RecordingQueue(), mk_settings()
     sid = new_session(repo, uid, state="awaiting_input", ready=True, clinician_speaker="S1")
     rid = rate(repo, uid, sid)
-    set_flags(repo, uid, sid, speaker_confirmed=True, clinician_speaker="S1", rating_submitted=True)
+    set_flags(repo, uid, sid, speaker_confirmed=True, clinician_speaker="S1")
     maybe_start_first_run(repo, queue, uid, sid, s)
     sess = data_docs.get_session(repo, uid, sid)
     assert sess.state == "running" and sess.first_run_id
@@ -150,8 +149,9 @@ def test_starts_run_when_all_three_inputs_present(repo):
 def test_nothing_starts_while_an_input_is_missing(repo, missing):
     uid, queue = "u2" + uuid.uuid4().hex[:6], RecordingQueue()
     sid = new_session(repo, uid, state="awaiting_input", ready=True)
-    rate(repo, uid, sid)
-    flags = {"transcript_ready": True, "speaker_confirmed": True, "rating_submitted": True}
+    if missing != "rating_submitted":
+        rate(repo, uid, sid)
+    flags = {"transcript_ready": True, "speaker_confirmed": True}
     flags[missing] = False
     set_flags(repo, uid, sid, **flags)
     maybe_start_first_run(repo, queue, uid, sid, mk_settings())
@@ -395,8 +395,8 @@ def _land(repo, queue, settings, uid, sid, which):
     elif which == "speaker":
         set_flags(repo, uid, sid, speaker_confirmed=True, clinician_speaker="S1")
     else:
-        rate(repo, uid, sid)
-        set_flags(repo, uid, sid, rating_submitted=True)
+        save_rating(repo, queue, settings, uid, sid, {"change_goal": "g"}, final=True)
+        return
     maybe_start_first_run(repo, queue, uid, sid, settings)
 
 
@@ -533,18 +533,20 @@ async def test_confirm_unknown_speaker_422_and_wrong_state_409(env):
 async def test_confirm_in_report_ready_is_refused_and_changes_nothing(env):
     """No rerun is possible in `report_ready`, so relabelling is refused."""
     c, h, repo, uid, queue = env
-    sid = new_session(repo, uid, state="report_ready", ready=True, clinician_speaker="S1",
-                      speaker_confirmed=True, rating_submitted=True, first_run_id="run0",
-                      latest_report_version=1)  # fmt: skip
-    data_docs.put_report(repo, uid, sid, "rep1", ReportDoc(version=1, run_id="run0", report={"k": "v"}))
-    before = data_docs.get_report(repo, uid, sid, "rep1")
+    sid = new_session(repo, uid, ready=True, clinician_speaker="S1", speaker_confirmed=True)
+    rate(repo, uid, sid)
+    create_running_run(repo, uid, sid, "run0")
+    set_flags(repo, uid, sid, first_run_id="run0")
+    assert publish_fixture_report(repo, uid, sid, "run0", {"k": "v"}) is not None
+    before = data_docs.get_report(repo, uid, sid, "run0")
+    runs_before = data_docs.list_runs(repo, uid, sid)
     r = await c.post(f"/v1/sessions/{sid}/speakers/confirm", json={"clinician_speaker": "S2"},
                      headers=h)  # fmt: skip
     assert r.status_code == 409 and r.json()["details"][0]["code"] == "invalid_state"
     s = data_docs.get_session(repo, uid, sid)
     assert (s.clinician_speaker, s.state, s.first_run_id) == ("S1", "report_ready", "run0")
-    assert data_docs.get_report(repo, uid, sid, "rep1") == before
-    assert data_docs.list_runs(repo, uid, sid) == [] and queue.calls == []
+    assert data_docs.get_report(repo, uid, sid, "run0") == before
+    assert data_docs.list_runs(repo, uid, sid) == runs_before and queue.calls == []
 
 
 @pytest.mark.parametrize("state", ["failed", "cancelled", "deleting"])

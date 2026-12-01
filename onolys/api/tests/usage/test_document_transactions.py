@@ -34,9 +34,10 @@ def _reserve_in_parallel(repo, u, kinds, defaults, max_active=1000):
 def test_usage_increments_atomically_per_uid_date(repo):
     uid, _ = new_ids()
     assert data_docs.get_usage(repo, uid, "2026-11-20").runs == 0
-    data_docs.add_usage(repo, uid, "2026-11-20", runs=1)
-    u = data_docs.add_usage(repo, uid, "2026-11-20", runs=2, tokens=50)
-    assert u.runs == 3 and u.tokens == 50
+    for _ in range(3):
+        assert usage_charge.reserve_usage(repo, uid, "eval", "2026-11-20", LimitDefaults(5, 5), 5) == "ok"
+    assert data_docs.get_usage(repo, uid, "2026-11-20").runs == 3
+    assert data_docs.get_usage(repo, new_ids()[0], "2026-11-20").runs == 0
     assert data_docs.get_usage(repo, uid, "2026-11-21").runs == 0
 
 

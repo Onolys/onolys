@@ -11,6 +11,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 from helpers.auth import emulator_token
+from helpers.document_builders import create_running_run, publish_fixture_report
 from starlette.testclient import TestClient
 
 from onolys_api.data import docs as data_docs
@@ -73,7 +74,6 @@ def test_manual_start_vs_auto_first_run_exactly_one_run(repo):  # noqa: F811
         uid = f"u{uuid.uuid4().hex[:10]}"
         h = {"Authorization": "Bearer " + emulator_token(uid)}
         sid = new_session(repo, uid, state="awaiting_input", ready=True, **READY)
-        set_flags(repo, uid, sid, rating_submitted=True)
         rate(repo, uid, sid)
         barrier = threading.Barrier(2)
 
@@ -194,23 +194,21 @@ def test_post_runs_after_a_successful_report_is_refused(repo, fields):  # noqa: 
 
 
 def test_post_runs_on_a_failed_session_with_an_older_report_is_refused(repo):  # noqa: F811
-    from datetime import UTC, datetime
-
-    from onolys_api.data.models import ReportDoc
-
     uid = f"u{uuid.uuid4().hex[:10]}"
     sid = _linked_ready(repo, uid)
-    data_docs.put_report(repo, uid, sid, "r1", ReportDoc(
-        run_id="x", version=1, report_schema_version="1", report={}, created_at=datetime.now(UTC)
-    ))  # fmt: skip
-    data_docs.update_session(repo, uid, sid, {"state": "failed", "error": {"code": "internal_error"}})
+    create_running_run(repo, uid, sid, "r1")
+    assert publish_fixture_report(repo, uid, sid, "r1", {}) is not None
+    data_docs.update_session(
+        repo, uid, sid, {"state": "failed", "error": {"code": "internal_error"}},
+        status={"state": "failed", "error_code": "internal_error"},
+    )
     r = _post_run(make_client(repo, mk_settings(), RecordingQueue()), uid, sid)
     assert r.status_code == 409 and r.json()["details"][0]["code"] == "rating_final", r.text
 
 
 def test_try_again_after_a_system_failure_reuses_the_stored_rating(repo):  # noqa: F811
     uid = f"u{uuid.uuid4().hex[:10]}"
-    sid = _linked_ready(repo, uid)
+    sid = new_session(repo, uid, state="awaiting_input", ready=True, **READY)
     rid = rate(repo, uid, sid)
     data_docs.update_session(repo,
         uid, sid, {"state": "failed", "error": {"code": "upstream_unavailable", "step": "run", "kind": "transient"}}

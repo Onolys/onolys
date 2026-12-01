@@ -6,7 +6,6 @@ from typing import Any
 from google.api_core.exceptions import Aborted, AlreadyExists
 from google.api_core.retry import Retry, if_exception_type
 from google.cloud import firestore
-from google.cloud.firestore_v1 import Increment
 from onolys_engine import Transcript
 
 from onolys_api import constants as c
@@ -186,19 +185,6 @@ def get_transcript(db: Db, uid: str, sid: str, tid: str, resolve: bool = True) -
     return doc
 
 
-def put_rating_revision(db: Db, uid: str, sid: str, rating_id: str, doc: RatingDoc) -> None:
-    if rating_id == c.RATING_DRAFT_ID:
-        raise ValueError("reserved rating id")
-    ref = _child(db, _session_ref(db, uid, sid), c.RATINGS_COLLECTION, rating_id)
-    _create_child(db, uid, sid, ref, doc.to_store(), exclusive=True)
-
-
-def get_rating(db: Db, uid: str, sid: str, rating_id: str) -> RatingDoc:
-    if rating_id == c.RATING_DRAFT_ID:
-        raise NotFoundError()
-    return get_doc(db, paths.child(sid, c.RATINGS_COLLECTION, rating_id), RatingDoc, uid)
-
-
 def latest_rating(db: Db, uid: str, sid: str) -> RatingDoc | None:
     page = query(
         db,
@@ -254,18 +240,6 @@ def get_run_by_id(db: Db, uid: str, run_id: str) -> RunDoc:
     return page.items[0]
 
 
-def put_report(db: Db, uid: str, sid: str, report_id: str, doc: ReportDoc) -> None:
-    ref = _child(db, _session_ref(db, uid, sid), c.REPORTS_COLLECTION, report_id)
-    payload = doc.report or {}
-    pointer = blob_data.pack(db.blobs, paths.report_key(uid, sid, report_id), payload)
-    stored = doc.model_copy(update={"report": None if pointer else doc.report, "pointer": pointer})
-    try:
-        _create_child(db, uid, sid, ref, stored.to_store(), exclusive=False)
-    except NotFoundError:
-        _drop_pointer(db, pointer)
-        raise
-
-
 def _resolve_report(db: Db, doc: ReportDoc, resolve: bool) -> ReportDoc:
     if resolve and doc.pointer is not None:
         doc.report = blob_data.unpack(db.blobs, doc.pointer)
@@ -312,10 +286,6 @@ def lookup_api_key_for_auth(db: Db, keyid: str) -> ApiKeyDoc | None:
     return _load(ApiKeyDoc, snap) if snap.exists else None
 
 
-def create_api_key(db: Db, uid: str, keyid: str, doc: ApiKeyDoc) -> None:
-    create_doc(db, paths.document(c.API_KEYS_COLLECTION, keyid), doc.to_store(), uid)
-
-
 def active_api_key(db: Db, uid: str) -> ApiKeyDoc | None:
     return next(
         iter(
@@ -332,27 +302,12 @@ def active_api_key(db: Db, uid: str) -> ApiKeyDoc | None:
     )
 
 
-def revoke_api_key(db: Db, uid: str, keyid: str, at: datetime) -> None:
-    update_doc(db, paths.document(c.API_KEYS_COLLECTION, keyid), {"revoked_at": at}, uid)
-
-
 def mark_api_key_used(db: Db, uid: str, keyid: str, at: datetime) -> None:
     update_doc(db, paths.document(c.API_KEYS_COLLECTION, keyid), {"last_used_at": at}, uid)
 
 
 def get_usage(db: Db, uid: str, date: str) -> UsageDoc:
     return _optional(db, paths.usage(uid, date), UsageDoc, uid) or UsageDoc(uid=uid, date=date)
-
-
-def add_usage(db: Db, uid: str, date: str, runs: int = 0, tokens: int = 0) -> UsageDoc:
-    set_doc(
-        db,
-        paths.usage(uid, date),
-        {"uid": uid, "date": date, "runs": Increment(runs), "tokens": Increment(tokens)},
-        uid,
-        merge=True,
-    )
-    return get_doc(db, paths.usage(uid, date), UsageDoc, uid)
 
 
 def get_usage_doc(db: Db, uid: str, date: str) -> UsageDoc:
@@ -382,11 +337,9 @@ def update_interview(db: Db, uid: str, iid: str, fields: dict[str, Any]) -> None
 
 
 def get_idempotency(db: Db, uid: str, key: str) -> IdempotencyDoc | None:
-    # The hash includes uid; older records need not carry a uid field.
-    snap = db.client.document(paths.idempotency(uid, key)).get()
-    if snap.exists and (snap.to_dict() or {}).get("uid", uid) != uid:
-        raise NotFoundError()
-    return _load(IdempotencyDoc, snap) if snap.exists else None
+    ref = db.client.document(paths.idempotency(uid, key))
+    snap = _owned(ref, uid, missing_ok=True)
+    return _load(IdempotencyDoc, snap) if snap is not None else None
 
 
 def put_idempotency(db: Db, uid: str, key: str, doc: IdempotencyDoc) -> bool:

@@ -119,7 +119,9 @@ def test_deleting_foreign_and_missing_are_not_found(repo):  # noqa: F811
 
 def test_over_cap_cancel_still_increments(repo):  # noqa: F811
     uid, date = _uid(), caps.utc_date()
-    data_docs.add_usage(repo, uid, date, runs=D.eval_day)  # at the cap
+    for _ in range(D.eval_day):
+        assert usage_charge.reserve_usage(repo, uid, "eval", date, D, 1) == "ok"
+        usage_charge.release_usage(repo, uid, "eval", date, refund=False)
     sid = new_session(repo, uid, state="awaiting_input", ready=True)
     assert _cancel(repo, uid, sid, date) == ("cancelled", True)
     assert data_docs.get_usage(repo, uid, date).runs == D.eval_day + 1
