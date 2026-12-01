@@ -1,4 +1,4 @@
-# Non-secret source values. git_sha/llm_* come from ignored live.tfvars (infra/scripts/live-tfvars.py, run by tf.sh).
+# Non-secret source values.
 environment       = "prod"
 project           = "onolys"
 region            = "us-central1"

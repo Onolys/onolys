@@ -86,12 +86,8 @@ ready before deploying the backend. Firestore builds indexes asynchronously
 after it accepts the index definitions.
 [Eval index definitions](../../../eval/firebase/firestore.indexes.json)
 
-The deployment workflow owns `GIT_SHA` for both services.
-`onolys/infra/scripts/live-tfvars.py eval` reads it from the deployed backend via
-Application Default Credentials and writes the ignored
-`infra/isolated-environment/live.tfvars`. Generate that file before each
-Terraform plan or apply. Keep the operator's `environment-eval.tfvars` free
-of `git_sha`. [Terraform commands](../../../eval/infra/isolated-environment/README.md#plan-and-apply)
+The deployment workflow owns the image, `GIT_SHA` and live env of both services; Terraform ignores them.
+[Terraform commands](../../../eval/infra/isolated-environment/README.md#plan-and-apply)
 
 ## Hosting cutover (owner)
 

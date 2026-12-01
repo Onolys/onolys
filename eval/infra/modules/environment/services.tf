@@ -1,7 +1,7 @@
-# Cloud Run shells. The image is owned by CI after first create (ignore_changes).
-# GIT_SHA is set by the deploy workflows on every deploy. Provider v6 models `env` as a SET, so a single entry
-# cannot be ignored (env[0] is rejected) and ignoring all of env would also hide secret-ref changes. It is
-# therefore a variable: pass the live value on plan/apply (git_sha).
+# Cloud Run shells. Terraform owns the shell, IAM and scaling; the deploy workflows own the image and, after first
+# create, the container env and secret refs (ignore_changes). The env blocks below only seed a new service. Provider v6
+# models `env` as a SET, so single entries cannot be ignored; the whole block is. Change live env or secret refs with
+# a deploy (env_vars/flags) or `gcloud run services update`, not Terraform (see docs/reference/infra.md "Cloud Run ownership").
 
 locals {
   # The product API uses ENV=staging for non-production deployments. Eval loads its routes
@@ -60,10 +60,6 @@ resource "google_cloud_run_v2_service" "worker" {
       }
 
       env {
-        name  = "GIT_SHA"
-        value = var.git_sha
-      }
-      env {
         name = "UID_HMAC_KEY"
         value_source {
           secret_key_ref {
@@ -113,6 +109,7 @@ resource "google_cloud_run_v2_service" "worker" {
   lifecycle {
     ignore_changes = [
       template[0].containers[0].image,
+      template[0].containers[0].env, # deploy-owned: env and secret refs (provider v6 models env as a set, so it is ignored whole)
       template[0].revision,
       client,
       scaling, # service-level block the API fills with zeros (perpetual diff); per-revision scaling is set in template
@@ -161,10 +158,6 @@ resource "google_cloud_run_v2_service" "eval_backend" {
       }
 
       env {
-        name  = "GIT_SHA"
-        value = var.git_sha
-      }
-      env {
         name = "UID_HMAC_KEY"
         value_source {
           secret_key_ref {
@@ -206,6 +199,7 @@ resource "google_cloud_run_v2_service" "eval_backend" {
   lifecycle {
     ignore_changes = [
       template[0].containers[0].image,
+      template[0].containers[0].env, # deploy-owned: env and secret refs (provider v6 models env as a set, so it is ignored whole)
       template[0].revision,
       client,
       scaling,

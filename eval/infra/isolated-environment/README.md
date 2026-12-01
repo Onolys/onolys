@@ -16,12 +16,8 @@ and the committed provider lock file. Never use the product's state backend for 
 ## Plan and apply
 
 Initialize the eval state backend with `backend-eval.hcl` and set up
-`environment-eval.tfvars` using the files under `examples/`. Remove any `git_sha`
-assignment from your operator tfvars. The `eval-deploy` workflow owns `GIT_SHA`
-on both services. Before each plan or apply, `live-tfvars.py` reads it from
-`onolys-eval-backend-eval` and writes the ignored `live.tfvars` file. The script
-uses Application Default Credentials with Cloud Run read access and requires
-`google-auth` and `requests`.
+`environment-eval.tfvars` using the files under `examples/`. The `eval-deploy` workflow owns the
+services' image, `GIT_SHA` and live env; Terraform ignores them, so plans do not need live values.
 
 Set `TF_VAR_secret_versions` to an eval-only JSON object keyed by environment
 variable name. Supply the reviewed positive version IDs for `UID_HMAC_KEY`,
@@ -40,15 +36,11 @@ Run from the repository root.
 
 ```sh
 terraform -chdir=eval/infra/isolated-environment init -backend-config=backend-eval.hcl
-python3 onolys/infra/scripts/live-tfvars.py eval && terraform -chdir=eval/infra/isolated-environment plan \
-  -var-file=environment-eval.tfvars -var-file=live.tfvars
-python3 onolys/infra/scripts/live-tfvars.py eval && terraform -chdir=eval/infra/isolated-environment apply \
-  -var-file=environment-eval.tfvars -var-file=live.tfvars
+terraform -chdir=eval/infra/isolated-environment plan \
+  -var-file=environment-eval.tfvars
+terraform -chdir=eval/infra/isolated-environment apply \
+  -var-file=environment-eval.tfvars
 ```
-
-If the Terraform `region` differs from `us-central1`, pass that region to the
-script with `--region`. For initial provisioning before the backend service
-exists, omit the script and `-var-file=live.tfvars` to use the Terraform default.
 
 Terraform owns `llm_secrets` and `stt_secrets`, which map environment variable names
 to Secret Manager base IDs. Provision secret shells before seeding them and applying

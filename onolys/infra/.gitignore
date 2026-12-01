@@ -1,4 +1,2 @@
 .terraform/
 *.tfstate*
-prod/live.tfvars
-staging/live.tfvars

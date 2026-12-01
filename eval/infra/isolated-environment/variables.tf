@@ -73,12 +73,6 @@ variable "stt_secrets" {
   default = {}
 }
 
-variable "git_sha" {
-  description = "Live GIT_SHA from live.tfvars. Defaults to unset for initial provisioning."
-  type        = string
-  default     = "unset"
-}
-
 variable "placeholder_image" {
   description = "Bootstrap image; application images and deployment are a separate rollout."
   type        = string
