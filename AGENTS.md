@@ -18,7 +18,7 @@ Never invent quotations, speaker identities, or timestamps.
 | `docs/testing/` | How to test, and what to verify before a release | Contributors |
 | `docs/specs/` | Normative behavior contracts with acceptance criteria | Contributors and coding agents |
 | `docs/contracts/` | Pointer to the generated public API schemas (`public/`) | Web, api, and coding agents |
-| `docs/rules/` | Coding rules for all code; design rules for UI; infra rules for CI and tests | Contributors and coding agents |
+| `docs/rules/` | Coding rules for all code; design rules for UI; infra rules for CI and tests; docs rules for `docs/` | Contributors and coding agents |
 | `docs/agent_files/` | Branch-scoped agent artifacts, one folder per branch | Coding agents |
 
 The [MITI engine](onolys/engine/README.md) lives in `onolys/engine/` (`evaluations/miti`, `protocols/miti-4.2.1`). The product API, web app, infrastructure, and Firebase files live under `onolys/api/`, `onolys/web/`, `onolys/infra/`, and `onolys/firebase/`.
@@ -35,11 +35,13 @@ The scope of `eval/` is the MITI evaluation site. It contains the CLI and metric
 
 All agents must read and follow `docs/rules/coding-rules.md` every time, before changing code.
 
-Agents working on UI (`web/`, any UI) must also read and follow `docs/rules/design-rules.md`.
+Agents working on UI (`onolys/web/`, `eval/web/`, any UI) must also read and follow `docs/rules/design-rules.md`.
 
 Agents changing CI, workflows, or infra, or running tests, must also read and follow `docs/rules/infra-rules.md`.
 
 All agents must also read and follow `docs/rules/core-rules.md` every time, before changing engine code, protocol, or dataset items.
+
+Anyone writing or changing anything under `docs/` (except `docs/agent_files/`) must also read and follow `docs/rules/docs-rules.md`.
 
 ## Agent-generated files
 
