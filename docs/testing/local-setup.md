@@ -14,27 +14,27 @@ Set up every component, run the app locally, and work through the owner live che
 
 ```bash
 uv sync --all-packages        # from the repo root
-(cd web && npm ci)
+(cd onolys/web && npm ci)
 ```
 
-Run the app with the [main app setup](#main-app-web--api); the API alone also has [`api/scripts/dev.sh`](../../api/scripts/dev.sh).
+Run the app with the [main app setup](#main-app-web--api); the API alone also has [`onolys/api/scripts/dev.sh`](../../onolys/api/scripts/dev.sh).
 
 ## Checks
 
 Test suites run in CI, not locally ([infra rules](../rules/infra-rules.md), rule 2); see [running-tests.md](running-tests.md) for the CI job per suite. Fast static checks are fine locally:
 
 ```bash
-uv run --package onolys-engine ruff check engine
-(cd web && npm run typecheck && npm run lint)
+uv run --package onolys-engine ruff check onolys/engine
+(cd onolys/web && npm run typecheck && npm run lint)
 ```
 
 ## Owner live checks
 
 These need a key, spend money and are not run by agents.
 
-- [ ] **b. Engine live check.** `set -a; . ~/.config/onolys/keys.env; set +a`, then `uv run --package onolys-engine python engine/tools/live_check.py --preset <p>`. It runs the synthetic fixtures against the limits in `fixtures/thresholds.yaml` and checks that tips quote the transcript. Note the cost. A deliberate manual run: it needs real keys, so CI cannot run it.
-- [ ] **c. Live provider tests.** `uv run --package onolys-engine pytest engine -m live -s` (needs keys; manual for the same reason).
-- [ ] **d. Refresh recordings (only if prompts changed).** Re-record golden fixtures with `LLM_RECORD=1` on a live run (see [engine/README.md](../../engine/README.md#tests-and-checks)), commit only synthetic recordings, and let CI (`engine` job) confirm the offline replay.
+- [ ] **b. Engine live check.** `set -a; . ~/.config/onolys/keys.env; set +a`, then `uv run --package onolys-engine python onolys/engine/tools/live_check.py --preset <p>`. It runs the synthetic fixtures against the limits in `fixtures/thresholds.yaml` and checks that tips quote the transcript. Note the cost. A deliberate manual run: it needs real keys, so CI cannot run it.
+- [ ] **c. Live provider tests.** `uv run --package onolys-engine pytest onolys/engine -m live -s` (needs keys; manual for the same reason).
+- [ ] **d. Refresh recordings (only if prompts changed).** Re-record golden fixtures with `LLM_RECORD=1` on a live run (see [onolys/engine/README.md](../../onolys/engine/README.md#tests-and-checks)), commit only synthetic recordings, and let CI (`engine` job) confirm the offline replay.
 - [ ] **e. End to end.** Run the main app (below), upload a short recording, confirm speakers, and read the report and tips.
 
 Then the rest of [pre-release-checklist.md](pre-release-checklist.md).
@@ -52,22 +52,22 @@ Manual fallback:
 
 ## Main app (web + api)
 
-Applies to `web/` and `api/`. Needs node 22, `uv`, java 21. Install: `(cd web && npm ci)` and `uv sync --all-packages` from the repo root.
+Applies to `onolys/web/` and `onolys/api/`. Needs node 22, `uv`, java 21. Install: `(cd onolys/web && npm ci)` and `uv sync --all-packages` from the repo root.
 
-**Mode A: web mock (MSW + fake auth).** `cd web && npm run dev:mock` serves `http://localhost:5173` with the API in-browser. No backend or login: sign up with any email and password (auto-verified, in memory, lost on reload).
+**Mode A: web mock (MSW + fake auth).** `cd onolys/web && npm run dev:mock` serves `http://localhost:5173` with the API in-browser. No backend or login: sign up with any email and password (auto-verified, in memory, lost on reload).
 
 **Mode B: Firestore emulator + api (stub adapters) + web live.** For running the app by hand, not for running tests (tests run in CI). Real Firebase Auth cannot run locally (no Auth emulator wiring), so use `AUTH_MODE=fake` on the api (`Bearer test:<uid>`) and `VITE_AUTH_MODE=fake` on the web. Open the app as `localhost`, not `127.0.0.1` (api CORS).
 
-Terminal 1, Firestore emulator (from repo root; firestore on 8081):
+Terminal 1, Firestore emulator on port 8080, from the repo root.
 
 ```bash
-npx -y firebase-tools@15.37.0 emulators:start --only firestore --project demo-onolys
+npx -y firebase-tools@15.37.0 emulators:start --config onolys/firebase/firebase.json --only firestore --project demo-onolys
 ```
 
-Terminal 2, api on port 8000 (`mkdir -p /tmp/onolys-blobs` first; env vars are in `api/.env.example`):
+Terminal 2, api on port 8000 (`mkdir -p /tmp/onolys-blobs` first; env vars are in `onolys/api/.env.example`):
 
 ```bash
-FIRESTORE_EMULATOR_HOST=127.0.0.1:8081 ENV=local SERVICE_MODE=combined AUTH_MODE=fake ADAPTERS=stub \
+FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 ENV=local SERVICE_MODE=combined AUTH_MODE=fake ADAPTERS=stub \
 GCP_PROJECT=demo-onolys AUTH_PROJECT=demo-onolys FIRESTORE_DATABASE='(default)' \
 APP_BASE_URL=http://localhost:5173 CORS_ORIGINS=http://localhost:5173 FAKE_BLOB_DIR=/tmp/onolys-blobs FAKE_BLOB_BASE_URL=http://127.0.0.1:8000 \
 uv run --package onolys-api uvicorn --factory onolys_api.app:create_app --host 127.0.0.1 --port 8000
@@ -78,8 +78,8 @@ Without `FIRESTORE_EMULATOR_HOST`, `ENV=local` uses the in-memory FakeRepo. Comb
 Terminal 3, web live on port 5173 (no vite proxy, hence the absolute API URL):
 
 ```bash
-cd web && VITE_USE_MOCKS=false VITE_AUTH_MODE=fake VITE_API_BASE_URL=http://127.0.0.1:8000/v1 \
-VITE_FIRESTORE_EMULATOR=127.0.0.1:8081 VITE_FIREBASE_PROJECT_ID=demo-onolys VITE_FIRESTORE_DATABASE='(default)' \
+cd onolys/web && VITE_USE_MOCKS=false VITE_AUTH_MODE=fake VITE_API_BASE_URL=http://127.0.0.1:8000/v1 \
+VITE_FIRESTORE_EMULATOR=127.0.0.1:8080 VITE_FIREBASE_PROJECT_ID=demo-onolys VITE_FIRESTORE_DATABASE='(default)' \
 npm run dev:live
 ```
 
@@ -87,4 +87,8 @@ Check: `GET :8000/v1/healthz` returns `{"status":"ok",...}`; `GET /v1/sessions` 
 
 Not available locally: real auth, real STT/LLM (stub adapters; `ADAPTERS=real` needs GCP creds), the voice relay websocket, the Hosting `/v1` rewrite. The audio `validate` step needs ffmpeg/ffprobe on PATH.
 
-E2E (Playwright, `web/e2e_review`): see its README. Screenshots only with `E2E_SHOTS=1`.
+For Playwright E2E, see the [test README](../../onolys/web/tests/e2e/README.md). Screenshots only with `E2E_SHOTS=1`.
+
+## Eval Firebase
+
+The [product config](../../onolys/firebase/firebase.json) and [eval config](../../eval/firebase.json) both use port 8080 for Firestore and 9099 for Auth. Run one emulator stack at a time. Run eval Firebase deploy commands from `eval/`, where its `firebase.json` resolves the Hosting directory `web/dist`.

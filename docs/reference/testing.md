@@ -4,7 +4,7 @@ How to write tests in every package, and where they run. One convention for all.
 
 **Audience:** contributors.
 
-Package paths below use `engine/`; the other Python package (`api`) follows the same layout.
+Package paths below use `onolys/engine/`; the other Python package (`api`) follows the same layout.
 
 ## Markers (Python, pytest)
 
@@ -32,22 +32,22 @@ Select with `-m`. `-m` on the command line overrides the default `addopts` value
 
 ## Fixtures
 
-- Shared: the fake and fixture clients in `engine/src/onolys_engine/` (LLM fixture clients) and the api's `FakeRepo`.
+- Shared: the fake and fixture clients in `onolys/engine/src/onolys_engine/` (LLM fixture clients) and the api's `FakeRepo`.
 - Package-local: `tests/conftest.py`.
 - Synthetic data only. No real audio or PHI in the repo.
 
 ## Where tests run
 
-CI (`.github/workflows/ci.yml`) runs every suite: `engine` (ruff + pytest, `-m "not live"`), `api-unit` (no emulator), `api-emulator` (Firestore and Auth emulators), `api-rules`, `api-coverage` (combined coverage gate), `web` (typecheck, lint, vitest with the Auth emulator, build) and `web-e2e` (Playwright, `web/tests/e2e`). Each job stays under 5 minutes. Nightly adds longer runs (`.github/workflows/nightly.yml`).
+CI (`.github/workflows/ci.yml`) runs every suite: `engine` (ruff + pytest, `-m "not live"`), `api-unit` (no emulator), `api-emulator` (Firestore and Auth emulators), `api-rules`, `api-coverage` (combined coverage gate), `web` (typecheck, lint, vitest with the Auth emulator, build) and `web-e2e` (Playwright, `onolys/web/tests/e2e`). Each job stays under 5 minutes. Nightly adds longer runs (`.github/workflows/nightly.yml`).
 
 Locally, run only fast static checks:
 
 ```bash
-uv run --package onolys-engine ruff check engine
-(cd web && npm run typecheck && npm run lint)
+uv run --package onolys-engine ruff check onolys/engine
+(cd onolys/web && npm run typecheck && npm run lint)
 ```
 
-`live` tests need real provider keys, so CI never runs them. Run them only as a deliberate manual check: `uv run --package onolys-engine pytest engine -m live -s`.
+`live` tests need real provider keys, so CI never runs them. Run them only as a deliberate manual check: `uv run --package onolys-engine pytest onolys/engine -m live -s`.
 
 Web uses vitest, Testing Library and MSW; browser e2e is Playwright.
 
@@ -55,7 +55,7 @@ Web uses vitest, Testing Library and MSW; browser e2e is Playwright.
 
 The route focus regression runs in the ordinary blocking suite (`routes.focus.test.tsx`), without retries. It navigates through a same-tab SPA link and waits for the focus effect. CI does not silently ignore failed tests.
 
-Python API contention tests use `@pytest.mark.flaky` or `FLAKY_FIRESTORE_TESTS` in `api/tests/conftest.py`. They run serially with the emulator on exact main candidates and nightly, and failures fail the workflow. PR CI retains the complete ordinary unit/emulator suite and the combined 94% API coverage gate; only contention/nightly/live selections are excluded.
+Python API contention tests use `@pytest.mark.flaky` or `FLAKY_FIRESTORE_TESTS` in `onolys/api/tests/conftest.py`. They run serially with the emulator on exact main candidates and nightly, and failures fail the workflow. PR CI retains the complete ordinary unit/emulator suite and the combined 94% API coverage gate; only contention/nightly/live selections are excluded.
 
 ### CI tiers
 
@@ -98,7 +98,7 @@ Branch protection (require `CI` checks on `main`) is an owner step.
 Staging PR previews (Hosting channels on the staging site `onolys-staging-app`; the checks below were made on the retired legacy site `onolys-app-staging`) need their host in the Identity Platform authorised domains, or sign-in fails there. Checked live 2026-11-20 (SP06 task 6): the wildcard `onolys-app-staging--pr-*.web.app` is **rejected** by the API (`400 INVALID_AUTHORIZED_DOMAIN : ... should only contain the valid domain`). So the preview workflow must add each channel host after `firebase hosting:channel:deploy` reports it:
 
 ```
-python3 infra/scripts/identity-config.py --domains-only --add-domain <channel-host>
+python3 onolys/infra/scripts/identity-config.py --domains-only --add-domain <channel-host>
 ```
 
 - Auth: ADC for the Identity Platform project that owns the app's sign-in. Previews and staging run in the isolated `onolys-staging` project with its own user pool (not shared with prod); eval has its own pool in `onolys-eval`. The staging deployer SA needs Identity Platform admin: `roles/firebaseauth.admin`.
@@ -123,7 +123,7 @@ PR #35 preview: web `onolys-app-staging--pr-35-kkj34ogl.web.app`, API tag `pr-35
 The API rejects unverified emails, so a normal signup cannot sign in without the verify link. Create a pre-verified user instead (ADC; default project `onolys-eval`; for PR previews and staging pass `--project onolys-staging`; only `onolys-eval` and `onolys-staging` are accepted, anything else exits 2):
 
 ```
-python3 infra/scripts/create-test-user.py --project onolys-staging [--email EMAIL] [--generate] [--update]   # password: $ONOLYS_ACCOUNT_PASSWORD or prompt
+python3 onolys/infra/scripts/create-test-user.py --project onolys-staging [--email EMAIL] [--generate] [--update]   # password: $ONOLYS_ACCOUNT_PASSWORD or prompt
 ```
 
 It prints `email:` and `project:`, and `password:` only when the password was generated (`--generate`, or no `--email`, and no `$ONOLYS_ACCOUNT_PASSWORD`/`--password` given); default email `test-onolys-<8 hex>@onolys.com`. An existing email exits non-zero and is not modified. Open the PR preview (or staging) `/login` and sign in with email and password. Google sign-in does not work on previews (see above).

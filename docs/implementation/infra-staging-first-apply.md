@@ -1,6 +1,6 @@
 # Staging first apply: verification record (SP06 Task 8)
 
-Date: 2026-11-20. Project `onolys`, env `staging`. Re-run any time: `python3 infra/scripts/check-staging.py [--egress]` (ADC, no gcloud; tests: `python3 -m pytest infra/scripts -q`). Final reference doc `docs/reference/infra.md` should link here.
+Date: 2026-11-20. Project `onolys`, env `staging`. Re-run any time: `python3 infra/scripts/check-staging.py [--egress]` (ADC, no gcloud; tests: `python3 -m pytest onolys/infra/scripts -q`). Final reference doc `docs/reference/infra.md` should link here.
 
 | Check | Result |
 |---|---|

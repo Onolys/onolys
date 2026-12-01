@@ -21,7 +21,15 @@ Never invent quotations, speaker identities, or timestamps.
 | `docs/rules/` | Coding rules for all code; design rules for UI; infra rules for CI and tests | Contributors and coding agents |
 | `docs/agent_files/` | Branch-scoped agent artifacts, one folder per branch | Coding agents |
 
-The [MITI engine](engine/README.md) lives in `engine/` (`evaluations/miti`, `protocols/miti-4.2.1`).
+The [MITI engine](onolys/engine/README.md) lives in `onolys/engine/` (`evaluations/miti`, `protocols/miti-4.2.1`). The product API, web app, infrastructure, and Firebase files live under `onolys/api/`, `onolys/web/`, `onolys/infra/`, and `onolys/firebase/`.
+
+## Eval
+
+The scope of `eval/` is the MITI evaluation site. It contains the CLI and metrics (`eval/core/`), FastAPI backend (`eval/backend/`), React app (`eval/web/`), datasets (`eval/datasets/`), and fixtures (`eval/fixtures/`).
+
+- Read the [core rules](docs/rules/core-rules.md) before changing protocol or dataset items.
+- See the [eval site](docs/eval/reference/eval-site.md), [backend API](docs/eval/reference/backend-api.md), [datasets](docs/eval/reference/eval-datasets.md), and [isolated environment](docs/eval/implementation/isolated-environments.md).
+- Eval's [Firestore rules](eval/firestore.rules) deny all client access. The backend uses the Admin SDK. [Eval's Firebase config](eval/firebase.json) uses Hosting target `eval` and the default Firestore database.
 
 ## Rules
 

@@ -1,8 +1,8 @@
 # Transcript format: transcript.v1
 
 `transcript.v1` is the JSON shape for a session transcript. Its source of truth is
-`Transcript` in `engine/src/onolys_engine/transcript_v1.py`. The generated JSON
-Schema ships at `engine/src/onolys_engine/data/transcript.v1.schema.json`.
+`Transcript` in `onolys/engine/src/onolys_engine/transcript_v1.py`. The generated JSON
+Schema ships at `onolys/engine/src/onolys_engine/data/transcript.v1.schema.json`.
 The format name is not a field in the JSON object.
 
 | Transcript field | Type | Required | Meaning |
@@ -54,7 +54,7 @@ uv run --package onolys-engine python - <<'PY'
 import json
 from pathlib import Path
 from onolys_engine.transcript_v1 import Transcript
-path = Path("engine/src/onolys_engine/data/transcript.v1.schema.json")
+path = Path("onolys/engine/src/onolys_engine/data/transcript.v1.schema.json")
 path.write_text(
     json.dumps(Transcript.model_json_schema(), indent=2, ensure_ascii=False) + "\n",
     encoding="utf-8",
@@ -62,7 +62,7 @@ path.write_text(
 PY
 ```
 
-`engine/tests/test_transcript_v1.py` regenerates and compares the exact file content,
+`onolys/engine/tests/test_transcript_v1.py` regenerates and compares the exact file content,
 so the engine tests fail when the committed schema drifts from the model.
 
 STT output uses the same model. Missing provider speaker labels use `unknown`, an explicit

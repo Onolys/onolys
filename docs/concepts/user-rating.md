@@ -6,7 +6,7 @@ How should I think about the clinician's own rating of a session? What users can
 
 ## What is offered today
 
-Clinician self-rating is not offered. The web flag `VITE_RATING_ENABLED` is off in every build (`web/.env.example` sets it to `false`, and no deploy workflow sets it), and the rating card code is dormant.
+Clinician self-rating is not offered. The web flag `VITE_RATING_ENABLED` is off in every build (`onolys/web/.env.example` sets it to `false`, and no deploy workflow sets it), and the rating card code is dormant.
 
 With the flag off, the only input a user gives is:
 
