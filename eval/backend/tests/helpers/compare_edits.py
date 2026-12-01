@@ -4,7 +4,6 @@ import json
 from datetime import timedelta
 from uuid import uuid4
 
-from google.cloud.firestore import DELETE_FIELD
 from helpers.compare_seed import Seeded, builder
 
 from onolys_eval_backend.scheduler.plan import run_id_for
@@ -22,12 +21,6 @@ def edit_report(seeded: Seeded, cell_id: str, change) -> None:
 
 def edit_group(seeded: Seeded, updates: dict) -> None:
     seeded.services.repository.update_run(seeded.eval_run_id, updates)
-
-
-def drop_cost_and_price(seeded: Seeded, cell_id: str) -> None:
-    """Make a cell unpriceable: an unknown model and no provider-reported cost."""
-    edit_cell(seeded, cell_id, {"route_snapshot.route.litellm_id": "unknown",
-                                "usage.cost_usd": DELETE_FIELD})
 
 
 def _rewrite(seeded: Seeded, path: str, change) -> None:

@@ -8,7 +8,6 @@ from helpers.compare_edits import (
     RecordingSource,
     add_attempt,
     change_transcript,
-    drop_cost_and_price,
     edit_group,
     edit_report,
 )
@@ -459,15 +458,17 @@ def test_report_meta_carries_dataset_session_labels(routes):
     assert response.json()["meta"]["session_labels"] == seeded.labels
 
 
-def test_unpriced_and_no_usage_are_na_cost(routes):
-    seeded, _, c, base = routes(own=True)
-    for cell in seeded.services.repository.list_cells(seeded.eval_run_id):
-        if cell.engine == "miti":
-            drop_cost_and_price(seeded, cell.cell_id)
-    data = c(reports(base) + "/overview", headers=AUTH).json()
-    row = next(r for section in data["sections"] for r in section["rows"]
-               if r["metric"] == "ops_cost" and r["combo"] == seeded.key("miti", "A"))
-    assert row["extra"]["cell"]["na"]
+def test_unpriced_attempt_usage_is_na_cost(routes):
+    seeded, _, c, base = routes("twelve_sessions")
+    key = seeded.key("miti", "U")
+    response = c(reports(base) + "/overview", params={"runs": key}, headers=AUTH)
+    assert response.status_code == 200, response.text
+    row = next(r for section in response.json()["sections"] for r in section["rows"]
+               if r["metric"] == "ops_cost" and r["combo"] == key)
+    assert row["extra"]["cell"] == {
+        "n": 12, "total_usd": None, "per_run_usd": None,
+        "na": {"reason": "no price for mistral/synthetic-unpriced"},
+    }
 
 
 TIP = {
