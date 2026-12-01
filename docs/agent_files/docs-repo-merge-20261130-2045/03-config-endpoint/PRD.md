@@ -94,12 +94,12 @@ Seam with 01: 01 keeps the eval copy and the `COPY eval/config` line; 03 removes
 4. Delete any run that still errors on load.
 
 ## Risks / Open Questions
-- [OPEN-1] Eval must redeploy when `onolys/infra/models.yaml` changes (the file is baked into the image). Default: 04 adds that single file to the eval deploy path filter. [RESOLVED: all four moved config files are eval deploy trigger paths (owner 2026-12-01)]
-- [OPEN-2] [RESOLVED: eval `stt_providers.yaml` copy deleted; routes and prices also move to `onolys/`; eval keeps only report YAMLs (owner 2026-12-01)]
+- OPEN-1 Eval must redeploy when `onolys/infra/models.yaml` changes (the file is baked into the image). Default: 04 adds that single file to the eval deploy path filter. [RESOLVED: all four moved config files are eval deploy trigger paths (owner 2026-12-01)]
+- OPEN-2 [RESOLVED: eval `stt_providers.yaml` copy deleted; routes and prices also move to `onolys/`; eval keeps only report YAMLs (owner 2026-12-01)]
 - [RESOLVED: owner 2026-12-01] eval `firebase.json`, `firestore.indexes.json`, `firestore.rules` stay in `eval/` (eval-project deploy files). Principle: eval files live in `eval/`, onolys files in `onolys/`.
 - Routes merge conflicts: none clashing by key (eval only adds entries) but headers/comments differ and prod keeps Gemini defaults while staging/eval use Claude; merge touches `infra/staging/routes.yaml` only.
-- [OPEN-3] Brief says engine pattern `evaluations/<endpoint>/`; reality is flat evaluation ids under `evaluations/`. Default: leave folders, endpoint is eval-side mapping. Restructure deferred.
-- [OPEN-4] `PROD_ENGINE` (default selection) is one value; per-endpoint defaults need a map. [DEFERRED: second endpoint.]
+- [RESOLVED: default - leave folders, endpoint is eval-side mapping, restructure deferred (owner 2026-12-01)] Brief says engine pattern `evaluations/<endpoint>/`; reality is flat evaluation ids under `evaluations/`. Default: leave folders, endpoint is eval-side mapping. Restructure deferred.
+- [RESOLVED: default - single value now, per-endpoint map deferred to second endpoint (owner 2026-12-01)] `PROD_ENGINE` (default selection) is one value; per-endpoint defaults need a map. [DEFERRED: second endpoint.]
 - Risk: backfill missed, then run list errors. Mitigation: step 1 ordering; deletion fallback.
 - Risk: route-body duplication (anchors) stays. Mitigation: R2 test checks ids exist; real dedupe in audit.
 

@@ -32,7 +32,7 @@ Common `main` = `20f5416` = 0.5.0. 0.5.0 over 0.4.2 is additive only: `ToggleChi
 | Unused (drop) | `Tabs*` (`tabs.tsx`), `ScoreBadge` (`score-badge.tsx`) | 0 importers in both apps, 0 internal use [verified: grep in `onolys-ui/src`] |
 | Unused sub-exports (keep) | extra family parts (`DialogClose`, `CardTitle`, `AlertDialogMedia`, `DropdownMenuSub*` ...) and helpers `applyTheme readTheme ...` (used by `ThemeToggle`/`theme-init`) | whole components stay complete; fine-grained pruning is 06 |
 
-### R2. Target folder (answers 05's [OPEN])
+### R2. Target folder (answers 05's open item on the shared UI dir)
 **`onolys/web/src/design-system/`**, a sibling of `app/`, `api/`, `features/`. Not under `features/`: it is not a feature, it is the base every feature uses (coding rule 1: by feature, shared base separate). Layout mirrors common's `src`, so moves are plain copies:
 ```
 design-system/
@@ -112,9 +112,9 @@ One React: shared files sit under `onolys/web`, so a bare `import "react"` could
 - Owner: nothing else; no secrets or infra change.
 
 ## Risks / Open Questions
-- [OPEN] Tailwind `@import "@ds/styles/theme.css"` may not honour the Vite alias in eval's CSS entry. Default: try alias; if the build fails, use a relative path (`../../../onolys/web/src/design-system/styles/theme.css`). Acceptance builds eval and checks a shared-component class exists in the CSS.
-- [OPEN] `components.json` (shadcn CLI config). Default: drop; recreate if someone needs the CLI.
-- [OPEN] Whether `v0.5.0` tag equals `main`. Default: copy `main`; diff at copy time.
+- [RESOLVED: default - try alias; if the build fails, use the relative path (owner 2026-12-01)] Tailwind `@import "@ds/styles/theme.css"` may not honour the Vite alias in eval's CSS entry. Default: try alias; if the build fails, use a relative path (`../../../onolys/web/src/design-system/styles/theme.css`). Acceptance builds eval and checks a shared-component class exists in the CSS.
+- [RESOLVED: default - drop; recreate if someone needs the CLI (owner 2026-12-01)] `components.json` (shadcn CLI config). Default: drop; recreate if someone needs the CLI.
+- [RESOLVED: default - copy `main`; diff at copy time (owner 2026-12-01)] Whether `v0.5.0` tag equals `main`. Default: copy `main`; diff at copy time.
 - Risk: two installed `node_modules` on a dev machine give two Reacts if `dedupe` misses a package. Mitigation: dedupe list in R5 plus a test in eval that renders one shared component with a hook inside eval's tree.
 - Risk: Vite dev server blocks files outside root. Mitigation: `server.fs.allow`.
 - Risk: product `tests/` now larger (~1,100 lines of config tests removed, component tests added); emulator tests run slower. Accepted.

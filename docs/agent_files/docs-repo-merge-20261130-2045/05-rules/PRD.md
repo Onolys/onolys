@@ -158,9 +158,9 @@ Files touched, one rules folder, no new tooling:
 None for the owner.
 
 ## Risks / Open Questions
-- [OPEN] Exact `<shared-ui-dir>` path in `onolys/web` for rule 15: from 02. Default: whatever 02's PRD names; 05's task runs after it.
-- [OPEN] Final workflow and job names for infra rule 1: from 04 (`prod-*`/`eval-*`). Default: edit the infra header/rule 1 last, copying 04's names.
-- [OPEN] Link-check scope: does CI skip `docs/agent_files/`? 05 states docs-rules exempt it; 04 must match.
+- [RESOLVED: default - `onolys/web/src/design-system/` (02 R2) (owner 2026-12-01)] Exact `<shared-ui-dir>` path in `onolys/web` for rule 15: from 02. Default: whatever 02's PRD names; 05's task runs after it.
+- [RESOLVED: default - 04's names: `prod-ci`, `prod-deploy-staging`, `prod-deploy-prod`, `prod-nightly`, `prod-pr-preview`, `eval-ci`, `eval-deploy`, `repo-checks.yml`; jobs `prod-*`, `eval-*`, `repo-duplicates`, `repo-docs-links` (owner 2026-12-01)] Final workflow and job names for infra rule 1: from 04 (`prod-*`/`eval-*`). Default: edit the infra header/rule 1 last, copying 04's names.
+- [RESOLVED: default - link check excludes `docs/agent_files/**` (04 R7) (owner 2026-12-01)] Link-check scope: does CI skip `docs/agent_files/`? 05 states docs-rules exempt it; 04 must match.
 - [DEFERRED] Rule 13 says docs are frozen "during the revamp"; 07 should decide if it still applies.
 - [RESOLVED: auto default] Rule tags and numbering as in Decisions.
 - Risk: jscpd flags many existing duplicates in report-only; rule 18 is Block in the text. Mitigation: staging sentence in the rule.

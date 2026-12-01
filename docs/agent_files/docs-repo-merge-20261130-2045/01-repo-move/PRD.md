@@ -60,7 +60,7 @@ Root `pyproject.toml`: `members = ["onolys/engine", "onolys/api", "eval/core", "
 | `api/Dockerfile` | `onolys/api/Dockerfile` | manifests: `pyproject.toml uv.lock` + 4 member `pyproject.toml` (all workspace members must exist for uv); source: `onolys/engine`, `onolys/api/src`; runtime: `onolys/infra/models.yaml`, `onolys/infra/{prod,staging}/*.yaml`, `onolys/api/docker-entrypoint.sh` |
 | `backend/Dockerfile` | `eval/backend/Dockerfile` | manifests: same 5; source: `onolys/engine`, `onolys/api/src`, `eval/core/src`, `eval/backend/src`, `eval/backend/prices.yaml`; runtime: `eval/config` -> `/app/config`; drops `apt git` (no git dep any more) |
 - `uv sync --frozen --no-dev --package <x>` keeps `--no-editable`; the api image installs without the eval members' source but needs their manifests.
-- `.dockerignore`: root file stays the allow-list style for the api image, re-pathed (`onolys/infra/**` with the same `!` exceptions, `eval`, `onolys/web`, `docs`, `.github`, `onolys/firebase`, tests, datasets). `eval/backend/Dockerfile.dockerignore` is kept and re-pathed; BuildKit prefers `<Dockerfile>.dockerignore` over the root file [verified: eval already relies on it]. The two images need opposite allow-lists, so one file would be fragile. [OPEN-2]
+- `.dockerignore`: root file stays the allow-list style for the api image, re-pathed (`onolys/infra/**` with the same `!` exceptions, `eval`, `onolys/web`, `docs`, `.github`, `onolys/firebase`, tests, datasets). `eval/backend/Dockerfile.dockerignore` is kept and re-pathed; BuildKit prefers `<Dockerfile>.dockerignore` over the root file [verified: eval already relies on it]. The two images need opposite allow-lists, so one file would be fragile. [RESOLVED: default - two files; revisit only if BuildKit is not used in CI (owner 2026-12-01)]
 - `api/tests/scripts/test_dev_script_and_image.py` parses root `pyproject.toml` members and `.dockerignore` and asserts the Dockerfile copies each member; update member globs and `REPO` to repo root [verified: lines 17-22, 160-164].
 
 ### R5 Path-breakage inventory (all outside `.github/workflows`)
@@ -128,11 +128,11 @@ Import direction is one-way: `eval/` -> `onolys/`. Nothing in `onolys/` imports 
 - Owner: GitHub secrets/WIF (04), archiving old repos (after first green eval deploy). Dataset licences: [RESOLVED: closed, legal ok (owner 2026-12-01)].
 
 ## Risks / Open Questions
-- [OPEN-1] `eval/datasets` (336 KB, 29 tracked files) copied as decided; `docs/` ignore of `**/raw/` kept in `eval/.gitignore`. Default: copy as-is, tests guard (`test_repo_guard`) stays.
-- [OPEN-2] Single `.dockerignore` vs two. Default: two (R4); revisit if BuildKit is not used in CI (legacy builder ignores `Dockerfile.dockerignore`) [verify in 04].
-- [OPEN-3] Combined `uv lock` could bump product prod pins (litellm/openai). Default: seed from product lock, accept only eval-forced changes.
-- [OPEN-4] `engine_identity` semantics: engine SHA now = whole-repo commit, so runs from different eval-only commits show different "engine" SHAs. Default: accept; 03 may add path-scoped hash.
-- [OPEN-5] Both Firebase emulators bind 8080/9099; CI jobs run separately so fine; local dev conflict only. Default: document.
+- [RESOLVED: default - copy as-is, `test_repo_guard` stays (owner 2026-12-01)] `eval/datasets` (336 KB, 29 tracked files) copied as decided; `docs/` ignore of `**/raw/` kept in `eval/.gitignore`. Default: copy as-is, tests guard (`test_repo_guard`) stays.
+- [RESOLVED: default - two files (R4); revisit if BuildKit is not used in CI, verify in 04 (owner 2026-12-01)] Single `.dockerignore` vs two. Default: two (R4); revisit if BuildKit is not used in CI (legacy builder ignores `Dockerfile.dockerignore`) [verify in 04].
+- [RESOLVED: default - seed from product lock, accept only eval-forced changes (owner 2026-12-01)] Combined `uv lock` could bump product prod pins (litellm/openai). Default: seed from product lock, accept only eval-forced changes.
+- [RESOLVED: default - accept; 03 may add path-scoped hash (owner 2026-12-01)] `engine_identity` semantics: engine SHA now = whole-repo commit, so runs from different eval-only commits show different "engine" SHAs. Default: accept; 03 may add path-scoped hash.
+- [RESOLVED: default - document the local-dev port conflict (owner 2026-12-01)] Both Firebase emulators bind 8080/9099; CI jobs run separately so fine; local dev conflict only. Default: document.
 - [DEFERRED] Docs content rewrite -> 07; workflows, secrets -> 04; `onolys-common` -> 02.
 - Risk: stale `eval/web` `package-lock.json` still resolves `@onolys/common` from git; unchanged until 02.
 

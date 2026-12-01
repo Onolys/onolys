@@ -78,7 +78,7 @@ Unit-tested with fixtures (violating and clean) beside the existing script tests
 
 ### R6 jscpd (report-only)
 `.jscpd.json` at root, `jscpd@4.0.5` via `npx` (5.x exists; 4.0.5 is old enough and pinned).
-- `format`: python, typescript, tsx, javascript. `minLines` 10, `minTokens` 80 [OPEN-1: tune on the merged tree].
+- `format`: python, typescript, tsx, javascript. `minLines` 10, `minTokens` 80 [RESOLVED: default - 10/80, tune on the merged tree (owner 2026-12-01)].
 - `ignore`: `**/node_modules/**`, `**/dist/**`, `**/.venv/**`, `docs/**`, `**/datasets/**`, `**/fixtures/**`, `**/tests/**` (first report), `**/*.d.ts` (generated `schema.d.ts`/`report.d.ts`), `**/package-lock.json`, `uv.lock`, `**/openapi.json`, `**/generated/**`.
 - No `threshold`, job never fails on duplicates (`repo-duplicates`). Output: console, `jscpd-report/jscpd-report.json` uploaded with `actions/upload-artifact` (14 days), and the markdown table appended to `$GITHUB_STEP_SUMMARY`. 06 sets `threshold` (and drops tests from ignore if wanted) to make it blocking; no workflow restructuring needed.
 
@@ -123,7 +123,7 @@ main push, CI green
 tag v* / dispatch -> prod-deploy-prod (resolve staging SHA, promote)
 Docker: `docker build -f onolys/api/Dockerfile .` and `-f eval/backend/Dockerfile .` (context = root)
 ```
-Dockerignore (01 [OPEN-2]): every image build in CI and deploy goes through BuildKit (`docker/setup-buildx-action` + `build-push-action` in staging, preview and eval deploys [verified]; `docker build` in `api-image` and `eval-image` jobs uses the runner's default BuildKit on ubuntu-latest, with `DOCKER_BUILDKIT=1` set explicitly in those two steps to be safe). BuildKit prefers `<Dockerfile>.dockerignore`, so two files stay: root `.dockerignore` (api) and `eval/backend/Dockerfile.dockerignore`. [RESOLVED OPEN-2: keep two; add a CI assertion that the eval image has no `onolys/web` or `docs` content.]
+Dockerignore (01 open item 2, resolved): every image build in CI and deploy goes through BuildKit (`docker/setup-buildx-action` + `build-push-action` in staging, preview and eval deploys [verified]; `docker build` in `api-image` and `eval-image` jobs uses the runner's default BuildKit on ubuntu-latest, with `DOCKER_BUILDKIT=1` set explicitly in those two steps to be safe). BuildKit prefers `<Dockerfile>.dockerignore`, so two files stay: root `.dockerignore` (api) and `eval/backend/Dockerfile.dockerignore`. [RESOLVED OPEN-2: keep two; add a CI assertion that the eval image has no `onolys/web` or `docs` content.]
 
 ## Decisions
 | # | Decision | Choice | Alternatives considered | Why |
@@ -148,11 +148,11 @@ Dockerignore (01 [OPEN-2]): every image build in CI and deploy goes through Buil
 ## Risks / Open Questions
 - Misfire: eval change deploys prod or vice versa. Mitigation R4; `scope` fails open only to deploy the right target.
 - First merged deploy fires both chains and a failed WIF auth marks eval red; mitigated by step 1 before merge; recover with `workflow_dispatch`.
-- [OPEN-1] jscpd `minLines`/`minTokens`/ignore of `tests`. Default: 10/80, tests ignored; tune against the merged tree; 06 owns blocking.
+- [RESOLVED: default - 10/80, tests ignored, tune against the merged tree; 06 owns blocking (owner 2026-12-01)] jscpd `minLines`/`minTokens`/ignore of `tests`. Default: 10/80, tests ignored; tune against the merged tree; 06 owns blocking.
 - [RESOLVED OPEN-3: gcloud available at `/root/google-cloud-sdk/bin/gcloud`, owner account, `--project` explicit (owner 2026-12-01)]; implementing agents verify WIF binding and Cloud Run state in task 1.
 - [RESOLVED OPEN-4: list returns good datasets plus `errors`; web shows banner naming failing datasets; detail endpoint errors for a broken dataset (owner 2026-12-01)]
-- [OPEN-5] Eval emulator shard count. Default: split by test directory, measure; 2 if each shard under 5 min.
-- [OPEN-6] `eval-deploy` is whole-pipeline (worker, backend, site, firestore) on any eval trigger. [DEFERRED] per-component gating.
+- [RESOLVED: default - split by test directory, measure; 2 shards if each under 5 min (owner 2026-12-01)] Eval emulator shard count. Default: split by test directory, measure; 2 if each shard under 5 min.
+- [RESOLVED: default - whole-pipeline on any eval trigger; per-component gating stays [DEFERRED] (owner 2026-12-01)] `eval-deploy` is whole-pipeline (worker, backend, site, firestore) on any eval trigger. [DEFERRED] per-component gating.
 - [RESOLVED: link-check scope] Excludes `docs/agent_files/**`.
 - [RESOLVED: config files] `onolys/infra/{models,prices}.yaml` and `onolys/infra/staging/{routes,stt_providers}.yaml` are in the `eval` filter (03 OPEN-1, owner 2026-12-01).
 
