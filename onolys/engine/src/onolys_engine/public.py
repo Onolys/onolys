@@ -26,7 +26,6 @@ from .errors import (
     SessionTooLong,
     StepFailed,
 )
-from .llm.prices import CostEstimate, PriceBook, resolve_cost
 from .fixtures import fixture_client, fixture_reply, fixture_transcript
 from .llm import (
     FixtureClient,
@@ -38,6 +37,7 @@ from .llm import (
 )
 from .llm.errors import LLMError, LLMRateLimited, LLMTimeout, LLMUnavailable, is_transient
 from .llm.models import Model, find_model, load_models, models_path
+from .llm.prices import CostEstimate, PriceBook, resolve_cost
 from .llm.routes import Route, RouteRegistry, load_registry, resolve_preset, route_for_combo
 from .presets import PresetInfo, list_presets
 from .report.base import Tip

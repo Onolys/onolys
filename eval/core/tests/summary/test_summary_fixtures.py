@@ -5,11 +5,10 @@ import socket
 import pytest
 from compare import builder
 from compare.data import HERE, SCENARIOS, load_scenario
-from onolys_engine import Transcript
+from onolys_engine import PriceBook, Transcript
 
 from onolys_eval.adapters import report_scores
 from onolys_eval.gold import Gold
-from onolys_engine import PriceBook
 from onolys_eval.summary.source import PriceLookup
 
 

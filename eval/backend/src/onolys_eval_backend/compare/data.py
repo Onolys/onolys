@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from functools import cached_property
 from typing import Any
 
+from onolys_engine import PriceBook
 from onolys_eval.metrics.agreement import NOT_LABELED, SessionInput, compute_metrics
 from onolys_eval.metrics.lines import LineSession, line_cohort, line_result
 from onolys_eval.metrics.operations import (
@@ -20,7 +21,6 @@ from onolys_eval.summary.source import SourceNotFound
 
 from onolys_eval_backend.compare.errors import CompareError, GoldHashMismatch, ReadLimitExceeded
 from onolys_eval_backend.compare.loader import CompareLoader, CompareProjection
-from onolys_engine import PriceBook
 
 NO_LINE_LABELS = "no human line labels"
 

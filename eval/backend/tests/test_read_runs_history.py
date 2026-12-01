@@ -58,9 +58,9 @@ def test_history_rejects_bad_limit_or_cursor(services, params):
 
 def test_factory_prices_are_lazy_without_cloud(services):
     from helpers.app import ENV
+    from onolys_engine import PriceBook
 
     from onolys_eval_backend.config import EvalConfig
-    from onolys_engine import PriceBook
     from onolys_eval_backend.services import EvalServices
 
     factory = EvalServices(EvalConfig(**ENV))

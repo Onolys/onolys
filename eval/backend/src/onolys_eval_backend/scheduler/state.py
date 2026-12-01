@@ -1,5 +1,6 @@
 """Group rollups and cancellation account for each terminal cell once."""
 from onolys_engine import resolve_cost
+
 from onolys_eval_backend.constants import TERMINAL_CELL_STATES as RUN_TERMINAL
 from onolys_eval_backend.scheduler.plan import cell_key, cell_refs
 from onolys_eval_backend.scheduler.recovery import utc_now

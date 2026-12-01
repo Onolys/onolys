@@ -14,7 +14,7 @@ from helpers.compare_edits import (
 )
 from helpers.compare_seed import when
 from jsonschema.validators import validator_for
-from onolys_engine import Engine
+from onolys_engine import Engine, PriceBook
 from onolys_eval.metrics.operations import final_attempts
 from onolys_eval.summary.source import SourceNotFound
 from onolys_eval.summary.transcript_view import TranscriptChanged
@@ -24,7 +24,6 @@ from onolys_eval_backend.compare.data import load_compare_data
 from onolys_eval_backend.compare.errors import CompareError, GoldHashMismatch, ReadLimitExceeded
 from onolys_eval_backend.compare.loader import CompareLoader
 from onolys_eval_backend.compare.source import ServiceEvalRunSource
-from onolys_engine import PriceBook
 from onolys_eval_backend.costs import estimate_route_cost
 
 
