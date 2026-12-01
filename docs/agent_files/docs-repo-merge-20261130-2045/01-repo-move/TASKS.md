@@ -8,9 +8,9 @@ Source of truth: docs/agent_files/docs-repo-merge-20261130-2045/01-repo-move/PRD
 
 | # | Task | Depends on | Status |
 |---|---|---|---|
-| 1 | Move commit: product into `onolys/`, eval copied into `eval/` | none | todo |
-| 2 | One uv workspace and one lock | 1 | todo |
-| 3 | `engine_identity` from `GIT_SHA` | 2 | todo |
+| 1 | Move commit: product into `onolys/`, eval copied into `eval/` | none | done |
+| 2 | One uv workspace and one lock | 1 | done |
+| 3 | `engine_identity` from `GIT_SHA` | 2 | in-progress |
 | 4 | Python path fixes (api, eval, scripts) | 2 | todo |
 | 5 | Web, script and firebase path fixes | 1 | todo |
 | 6 | Dockerfiles and dockerignore re-rooted | 2, 4 | todo |

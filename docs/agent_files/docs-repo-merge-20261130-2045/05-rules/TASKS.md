@@ -8,9 +8,9 @@ Source of truth: /root/projects/onolys/onolys/.worktrees/docs/repo-merge/docs/ag
 
 | # | Task | Depends on | Status |
 |---|---|---|---|
-| 1 | Rule 2 rewrite and coding-rules header | none | todo |
-| 2 | Append rules 18 and 19 | 1 | todo |
-| 3 | New docs-rules.md | none | todo |
+| 1 | Rule 2 rewrite and coding-rules header | none | done |
+| 2 | Append rules 18 and 19 | 1 | done |
+| 3 | New docs-rules.md | none | done |
 | 4 | Core rule 1 root-lock wording | 01 (move) | todo |
 | 5 | Rule 15 rewrite and coding path fixes | 01 (move), 02 (drop-common), 2 | todo |
 | 6 | Design and infra header/rule fixes | 01 (move), 04 (ci-deploy) | todo |
