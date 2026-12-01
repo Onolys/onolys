@@ -3,6 +3,7 @@ import { ComboTag } from '../../../ui/ComboTag';
 import { EvalLink } from '../../CompareLink';
 import { buildCompareUrl, type CompareUrlState } from '../../compareUrl';
 import { useReportContext } from '../context';
+import { ToggleChipGroup } from '../../../ui/ToggleChipGroup';
 import { comboIndex, comboLetterOf, itemLabel, metricLabel, num, pivotRows, round2, signed, uniq } from '../helpers';
 import { registerChart } from '../registry';
 import type { ChartProps, ReportRow } from '../types';
@@ -85,7 +86,7 @@ function ConfusionGrid({ rows, combos }: ChartProps<Options>) {
     return agree ? { background: `rgba(23,91,66,${(0.15 + share * 0.55).toFixed(2)})`, color: share > 0.45 ? '#fff' : undefined } : { background: `rgba(180,83,9,${(0.1 + share * 0.5).toFixed(2)})` };
   };
   return <div className="chart-confusion-wrap">
-    <div className="chart-toggles" role="group" aria-label="Confusion combo">{usable.map(r => <button key={r.combo} type="button" className={`chart-toggle${r.combo === current.combo ? ' is-on' : ''}`} aria-pressed={r.combo === current.combo} onClick={() => setChoice(r.combo)}><ComboTag index={comboIndex(combos, r.combo)} letter={comboLetterOf(combos, r.combo)} /></button>)}</div>
+    <ToggleChipGroup single label="Confusion combo" value={[current.combo]} onValueChange={([combo]) => setChoice(combo)} items={usable.map(r => ({ value: r.combo, children: <ComboTag index={comboIndex(combos, r.combo)} letter={comboLetterOf(combos, r.combo)} /> }))} />
     <p className="chart-caption">Rows are human codes, columns are {letter}&apos;s codes; {num(current.extra.aligned) ?? 0} aligned lines over {current.n} sessions.</p>
     <div className="chart-confusion" role="table" aria-label="Confusion grid" style={{ ['--cols' as string]: preds.length }}>
       <div role="row" className="chart-conf-row"><span role="columnheader" className="chart-conf-head">Human / {letter}</span>{preds.map(c => <span key={c} role="columnheader" className="chart-conf-head">{c}</span>)}</div>

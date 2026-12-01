@@ -1,16 +1,17 @@
-import { Badge } from '@ds';
+import { Badge, formatDate } from '@ds';
 import type { RunSummary } from './api';
+import { ERROR_CATALOG } from './run/errorCatalog';
 
 export type PartialRunStatus = Pick<RunSummary, 'status' | 'cancelled_at' | 'done_units' | 'total_units'>;
-const dateText = (iso: string) => { const date = new Date(iso); return Number.isNaN(date.getTime()) ? iso : date.toLocaleString(); };
 export function partialStatusText(run: PartialRunStatus): string | null {
   if (run.status !== 'partial') return null;
-  return `Partial — ${run.cancelled_at ? `cancelled at ${dateText(run.cancelled_at)}, ` : ''}${run.done_units} of ${run.total_units} runs done`;
+  return `Partial — ${run.cancelled_at ? `cancelled at ${formatDate(run.cancelled_at, { time: true })}, ` : ''}${run.done_units} of ${run.total_units} runs done`;
 }
-const runErrorText: Record<string, string> = { enqueue_failed: 'Run failed to start: could not queue it for processing. Rerun to try again.' };
+const RUN_START_FAILURE = 'enqueue_failed';
 export function runErrorMessage(run: Pick<RunSummary, 'status' | 'error'>): string | null {
   if (run.status !== 'failed' || !run.error) return null;
-  return runErrorText[run.error.code] ?? `Run failed: ${run.error.code}`;
+  if (run.error.code === RUN_START_FAILURE) { const entry = ERROR_CATALOG[RUN_START_FAILURE]; return `${entry.explanation} ${entry.fix}`; }
+  return `Run failed: ${run.error.code}`;
 }
 export function RunErrorNote({ run }: { run: Pick<RunSummary, 'status' | 'error'> }) {
   const message = runErrorMessage(run);

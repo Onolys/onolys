@@ -13,11 +13,11 @@ async function openCancel(page: string) {
 }
 it.each(['detail', 'history'])('%s confirms cancellation with dialog focus and returns focus after Escape without a POST', async page => {
  const api = apiFor(); render(page === 'detail' ? <RunView api={api} runId="r1" /> : <History api={api} onOpen={vi.fn()} />);
- const trigger = await openCancel(page); const dialog = await screen.findByRole('dialog', { name: 'Stop this eval run?' });
+ const trigger = await openCancel(page); const dialog = await screen.findByRole('alertdialog', { name: 'Stop this eval run?' });
  expect(dialog.textContent).toContain('Runs already finished are kept and can be compared. Runs already in progress will finish; no new runs start.');
  await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
- const close = within(dialog).getByRole('button', { name: 'Close' }); close.focus(); fireEvent.keyDown(close, { key: 'Tab' }); expect(dialog.contains(document.activeElement)).toBe(true);
- fireEvent.keyDown(document.activeElement!, { key: 'Escape' }); await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull()); await waitFor(() => expect(document.activeElement).toBe(trigger)); expect(api.cancel).not.toHaveBeenCalled();
+ const close = within(dialog).getByRole('button', { name: 'Keep running' }); close.focus(); fireEvent.keyDown(close, { key: 'Tab' }); expect(dialog.contains(document.activeElement)).toBe(true);
+ fireEvent.keyDown(document.activeElement!, { key: 'Escape' }); await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull()); await waitFor(() => expect(document.activeElement).toBe(trigger)); expect(api.cancel).not.toHaveBeenCalled();
 });
 it.each(['queued', 'running', 'done', 'partial', 'failed', 'cancelled', 'deleting'] as const)('offers cancel only on active %s runs', async status => {
  const api = apiFor(run(status)); const view = render(<RunView api={api} runId="r1" />); await act(async () => {});
@@ -30,7 +30,7 @@ it.each(['detail', 'history'])('%s guards duplicate cancel clicks, shows pending
  vi.useFakeTimers({ shouldAdvanceTime: true }); // real-time ticking for waitFor; the 3 s poll is advanced by hand
  const api = apiFor(); api.cancel.mockImplementation(() => new Promise(r => { resolve = r; }));
  render(page === 'detail' ? <RunView api={api} runId="r1" /> : <History api={api} onOpen={vi.fn()} />); await openCancel(page);
- const confirm = within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel run' }); fireEvent.click(confirm); fireEvent.click(confirm); expect(api.cancel).toHaveBeenCalledExactlyOnceWith('r1');
+ const confirm = within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Cancel run' }); fireEvent.click(confirm); fireEvent.click(confirm); expect(api.cancel).toHaveBeenCalledExactlyOnceWith('r1');
  await act(async () => { resolve({ run_id: 'r1', status: 'running' }); });
  expect(screen.getByText('Cancelled — runs already in progress will finish; no new runs start.')).toBeTruthy(); expect(screen.getByText(/^cancelling$/i)).toBeTruthy();
  api.run.mockResolvedValue(run('done')); await act(async () => { await vi.advanceTimersByTimeAsync(3000); }); await waitFor(() => expect(screen.queryByText('Cancelled — runs already in progress will finish; no new runs start.')).toBeNull());
@@ -38,8 +38,8 @@ it.each(['detail', 'history'])('%s guards duplicate cancel clicks, shows pending
 it.each(['detail', 'history'])('%s retries cancellation errors and handles 409 with a fresh read', async page => {
  const api = apiFor(); api.cancel.mockRejectedValueOnce(new Error('offline')).mockRejectedValueOnce(new ApiError('Already finished', 409));
  render(page === 'detail' ? <RunView api={api} runId="r1" /> : <History api={api} onOpen={vi.fn()} />); await openCancel(page);
- fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cancel run' })); expect((await screen.findByRole('alert')).textContent).toContain('offline'); api.run.mockResolvedValue(run('done'));
- fireEvent.click(within(screen.getByRole('alert')).getByRole('button', { name: 'Retry' })); await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull()); expect(screen.queryByRole('alert')).toBeNull(); expect(screen.queryByText(/cancelling/)).toBeNull(); expect(api.cancel).toHaveBeenCalledTimes(2);
+ fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Cancel run' })); expect((await screen.findByRole('alert')).textContent).toContain('offline'); api.run.mockResolvedValue(run('done'));
+ fireEvent.click(within(screen.getByRole('alert')).getByRole('button', { name: 'Retry' })); await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull()); expect(screen.queryByRole('alert')).toBeNull(); expect(screen.queryByText(/cancelling/)).toBeNull(); expect(api.cancel).toHaveBeenCalledTimes(2);
 });
 it('history refreshes active rows through GETs every 3 seconds then stops and aborts on unmount', async () => {
  vi.useFakeTimers(); const hits = () => fetcher.mock.calls; const fetcher = vi.fn().mockImplementation((url: string) => Promise.resolve(new Response(JSON.stringify(url.endsWith('/runs') || url.includes('/runs?') ? { runs: [run()] } : run('done')))));
@@ -55,8 +55,8 @@ it('hides cancellation when already requested and aborts an in-flight history re
 it('uses one cancel POST for duplicate confirm clicks and accepts a terminal no-op response', async () => {
  const fetcher = vi.fn().mockImplementation((_url: string, init?: RequestInit) => Promise.resolve(new Response(JSON.stringify(init?.method === 'POST' ? { run_id: 'r1', status: 'done' } : fetcher.mock.calls.length === 1 ? run() : run('done')))));
  render(<RunView api={createEvalApi('', fetcher)} runId="r1" />); await openCancel('detail');
- const confirm = within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel run' }); fireEvent.click(confirm); fireEvent.click(confirm);
- await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+ const confirm = within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Cancel run' }); fireEvent.click(confirm); fireEvent.click(confirm);
+ await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
  const posts = fetcher.mock.calls.filter(call => call[1]?.method === 'POST'); expect(posts).toHaveLength(1); expect(posts[0][0]).toBe('/v1/runs/r1/cancel'); expect(screen.getByText('Done')).toBeTruthy(); expect(screen.queryByRole('alert')).toBeNull();
 });
 
@@ -71,9 +71,9 @@ it('posts Re-run directly from History and opens the new run without a dialog', 
  const item = await screen.findByRole('menuitem', { name: 'Re-run' });
  item.focus();
  fireEvent.keyDown(item, { key: 'Enter' });
- expect(screen.queryByRole('dialog')).toBeNull();
+ expect(screen.queryByRole('alertdialog')).toBeNull();
  await waitFor(() => expect(onOpen).toHaveBeenCalledExactlyOnceWith('rerun-id'));
  expect(fetcher.mock.calls.slice(1)).toEqual([['/v1/runs/r1/rerun', { method: 'POST' }]]);
  expect(screen.getByRole('button', { name: 'Actions for Morning' })).toBeTruthy();
- expect(screen.queryByRole('dialog')).toBeNull();
+ expect(screen.queryByRole('alertdialog')).toBeNull();
 });

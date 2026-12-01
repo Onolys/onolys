@@ -8,13 +8,18 @@ import { JsonDialog, prettyJson } from './JsonViewer';
 afterEach(cleanup);
 const value = { alpha: 1, nested: { list: [1, 2, 3] } };
 
-it('Copy writes the pretty JSON to the clipboard and confirms', async () => {
+it('Copy writes the pretty JSON and clears feedback when the dialog reopens', async () => {
   const writeText = vi.fn().mockResolvedValue(undefined);
+  const onOpenChange = vi.fn();
   Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
-  render(<JsonDialog open onOpenChange={vi.fn()} title="Payload" value={value} />);
+  const { rerender } = render(<JsonDialog open onOpenChange={onOpenChange} title="Payload" value={value} />);
   fireEvent.click(await screen.findByRole('button', { name: 'Copy' }));
   expect(await screen.findByText('Copied.')).toBeTruthy();
   expect(writeText).toHaveBeenCalledWith(prettyJson(value));
+  rerender(<JsonDialog open={false} onOpenChange={onOpenChange} title="Payload" value={value} />);
+  expect(screen.queryByRole('dialog')).toBeNull();
+  rerender(<JsonDialog open onOpenChange={onOpenChange} title="Payload" value={value} />);
+  expect((await screen.findByRole('status')).textContent).toBe('');
 });
 it('reports a failed copy', async () => {
   Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: vi.fn().mockRejectedValue(new Error('no')) } });
@@ -37,13 +42,13 @@ it('shows the JSON in a keyboard-focusable monospace block that wraps and scroll
   const scroll = (await screen.findByTestId('json-scroll')) as HTMLElement;
   expect(scroll.tabIndex).toBe(0);
   expect(scroll.querySelector('pre')).toBeTruthy();
-  const css = readFileSync(resolve(import.meta.dirname, 'runs.css'), 'utf8');
-  const rule = css.match(/\.eval-config-json \{[^}]*\}/)![0];
+  const css = readFileSync(resolve(import.meta.dirname, 'ui/ui.css'), 'utf8');
+  const rule = css.match(/\.ui-json \{[^}]*\}/)![0];
   expect(rule).toMatch(/max-height: \d+dvh/);
   expect(rule).toMatch(/overflow-y: auto/);
   expect(rule).toMatch(/overflow-x: hidden/);
   expect(rule).toMatch(/white-space: pre-wrap;/);
-  expect(css).toMatch(/\.eval-config-json pre \{[^}]*monospace/);
+  expect(css).toMatch(/\.ui-json pre \{[^}]*monospace/);
 });
 it('Esc and the close button ask to close the dialog', async () => {
   const onOpenChange = vi.fn();

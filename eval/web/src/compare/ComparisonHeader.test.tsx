@@ -27,16 +27,16 @@ it('falls back to the run id when the run has no name', () => {
 });
 it('renders four summary cards from the payload', () => {
  show(base);
- const sessions = screen.getByText('Sessions').closest('.ui-summary') as HTMLElement;
+ const sessions = screen.getByText('Sessions').closest('.ui-stat') as HTMLElement;
  expect(within(sessions).getByText('2')).toBeTruthy();
  expect(within(sessions).getByText('3 attempts each')).toBeTruthy();
- const labels = screen.getByText('Human labels').closest('.ui-summary') as HTMLElement;
+ const labels = screen.getByText('Human labels').closest('.ui-stat') as HTMLElement;
  expect(within(labels).getByText('All 10 counts')).toBeTruthy();
  expect(within(labels).getByText('4 globals')).toBeTruthy();
- const coverage = screen.getByText('Coverage').closest('.ui-summary') as HTMLElement;
+ const coverage = screen.getByText('Coverage').closest('.ui-stat') as HTMLElement;
  expect(within(coverage).getByText('12 of 12 runs done')).toBeTruthy();
  expect(within(coverage).getByText('20 of 20 complete').dataset.tone).toBe('done');
- const excluded = screen.getByText('Excluded').closest('.ui-summary') as HTMLElement;
+ const excluded = screen.getByText('Excluded').closest('.ui-stat') as HTMLElement;
  expect(within(excluded).getByText('0')).toBeTruthy();
  expect(within(excluded).getByText('Nothing excluded')).toBeTruthy();
 });
@@ -53,7 +53,7 @@ it('shows the partial badge and measured coverage', () => {
 });
 it('marks incomplete coverage amber, listing at most three and hiding the rest behind Show all', () => {
  show(incomplete(5));
- const coverage = screen.getByText('Coverage').closest('.ui-summary') as HTMLElement;
+ const coverage = screen.getByText('Coverage').closest('.ui-stat') as HTMLElement;
  const amber = within(coverage).getAllByText(/paired 0 of 2/);
  expect(amber).toHaveLength(3);
  amber.forEach(chip => expect(chip.dataset.tone).toBe('wait'));
@@ -70,19 +70,19 @@ it('Excluded card lists the failed combo with its error code', () => {
  const [first] = base.combos;
  const failed = { ...base, combos: [{ ...first, status: 'failed', failed_units: 4 }, ...base.combos.slice(1)], excluded: [0, 1].flatMap(repeat => ['s1', 's2'].map(session_id => ({ session_id, combo_key: first.combo_key, repeat, reason: 'failed:invalid_parameters' }))) } as ReportMeta;
  show(failed);
- const card = screen.getByText('Excluded').closest('.ui-summary') as HTMLElement;
+ const card = screen.getByText('Excluded').closest('.ui-stat') as HTMLElement;
  expect(within(card).getByText('1')).toBeTruthy();
  expect(within(card).getByText('A: invalid_parameters').dataset.tone).toBe('failed');
  expect(within(card).getByText('all runs failed')).toBeTruthy();
 });
 it('Excluded card lists non-combo exclusions by reason', () => {
  show({ ...base, session_labels: { ...base.session_labels, s1: 'First interview' }, excluded: [{ session_id: 's1', combo_key: null, reason: 'cancelled' }] } as ReportMeta);
- const card = screen.getByText('Excluded').closest('.ui-summary') as HTMLElement;
+ const card = screen.getByText('Excluded').closest('.ui-stat') as HTMLElement;
  expect(within(card).getByText('First interview: cancelled')).toBeTruthy();
 });
 it('Excluded card names the dataset session, not the internal id', () => {
  show({ ...base, session_labels: { s1: 'high-001' }, excluded: [{ session_id: 's1', combo_key: null, reason: 'cancelled' }] } as ReportMeta);
- const card = screen.getByText('Excluded').closest('.ui-summary') as HTMLElement;
+ const card = screen.getByText('Excluded').closest('.ui-stat') as HTMLElement;
  expect(within(card).getByText('high-001: cancelled')).toBeTruthy();
  expect(within(card).queryByText(/s1:/)).toBeNull();
 });

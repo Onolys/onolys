@@ -18,11 +18,6 @@
 .run-cancel { color: var(--destructive, #8a3030); }
 .run-status { display: grid; gap: .45rem; }
 .run-chips { display: flex; flex-wrap: wrap; gap: .35rem .45rem; }
-.run-spin { animation: run-spin 1s linear infinite; }
-@keyframes run-spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .run-spin { animation: none; } }
-.run-progress { height: .4rem; border-radius: 999px; background: var(--ui-info-bg, #e8f0fb); overflow: hidden; }
-.run-progress i { display: block; height: 100%; background: var(--ui-info, #1d4f91); border-radius: 999px; transition: width .3s; }
 .run-usage { margin: .6rem 0; min-width: 0; }
 .run-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .5rem; }
 .run-tiles .ui-stat { padding: .4rem .65rem; }

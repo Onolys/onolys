@@ -1,9 +1,9 @@
-import { Copy } from 'lucide-react';
-import { useState, type RefObject } from 'react';
-import { Button, StatusChip, Disclosure } from '@ds';
+import type { RefObject } from 'react';
+import { CopyButton, StatusChip, Disclosure } from '@ds';
 import type { RunSummary } from './api';
 import { prettyJson } from './JsonViewer';
 import { AppDialog } from './ui/AppDialog';
+import { JsonBlock } from './ui/JsonBlock';
 import { StatTile } from './ui/StatTile';
 
 /** The saved public configuration, without unit output or private storage references. */
@@ -19,13 +19,12 @@ const dash = '—';
 
 /** Shared "Config" popup (run page, History): key-fact tiles, combo, raw JSON behind a disclosure, Copy. */
 export function RunConfigDialog({ run, onClose, returnFocus }: { run: RunSummary | null; onClose: () => void; returnFocus: RefObject<HTMLElement | null> }) {
-  const [status, setStatus] = useState('');
   const json = run ? prettyJson(savedConfiguration(run)) : '';
-  const copy = () => { void Promise.resolve().then(() => navigator.clipboard.writeText(json)).then(() => setStatus('Copied.')).catch(() => setStatus('Could not copy. Expand the raw JSON and select it to copy manually.')); };
-  const onOpenChange = (open: boolean) => { if (!open) { setStatus(''); onClose(); } };
+  const onOpenChange = (open: boolean) => { if (!open) onClose(); };
   return <AppDialog open={run !== null} onOpenChange={onOpenChange} title="Run configuration" returnFocus={returnFocus}
     description={run ? <>Saved with run <code>{run.run_id}</code></> : undefined}
-    footer={<><span role="status" className="ui-config-status">{status}</span><Button type="button" variant="outline" onClick={copy}><Copy aria-hidden="true" />Copy</Button></>}>
+    footer={<CopyButton value={json} feedback="status" size="default"
+      failureMessage="Could not copy. Expand the raw JSON and select it to copy manually." />}>
     {run && <div className="ui-config">
       <div className="ui-config-tiles">
         <StatTile label="Dataset" value={'dataset_id' in run.input ? run.input.dataset_id : 'Uploaded recording'} />
@@ -39,7 +38,7 @@ export function RunConfigDialog({ run, onClose, returnFocus }: { run: RunSummary
         <StatusChip className="font-mono">{run.engine}</StatusChip><strong>{run.combo.model}</strong>
         <StatusChip tone="neutral">{run.combo.tier}</StatusChip><StatusChip tone="neutral">{run.combo.effort}</StatusChip>
       </div></div>
-      <Disclosure label="Show raw JSON"><div className="eval-config-json" role="textbox" aria-readonly="true" aria-multiline="true" tabIndex={0} aria-label="Run configuration (JSON)"><pre>{json}</pre></div></Disclosure>
+      <Disclosure label="Show raw JSON"><JsonBlock json={json} label="Run configuration (JSON)" /></Disclosure>
     </div>}
   </AppDialog>;
 }

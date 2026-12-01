@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Snippet } from '../compareApi';
 import type { CompareTabProps } from '../compareTypes';
+import { naText } from '../report/helpers';
 import { sessionLabel, type SessionLabels } from '../sessionLabel';
 import '../deepDive.css';
 import { NOTE, Disclosure } from '@ds';
@@ -8,7 +9,6 @@ import { NOTE, Disclosure } from '@ds';
 interface PanelCache{snippets:Snippet[];notes:{session_id:string;turn_id:string;note:string}[];cursor:string|null|undefined}
 type Cache=Map<string,PanelCache>;
 export type HumanCount={value:number|null;n:number;na:{reason:string}|null};
-const unavailable=(na:HumanCount['na'])=>`n/a${na?` - ${na.reason}`:''}`;
 type Api=CompareTabProps<unknown>['api'];
 function ReasoningPanel({code,combo,letter,count,api,runs,cache,labels}:{labels:SessionLabels;cache:Cache;code:string;combo?:string;letter:string;count:number|undefined;api:Api;runs:string[]}) {
  const cacheKey=`${code}|${combo??'human'}`;
@@ -56,7 +56,7 @@ export function ReasoningRollup({codes,human,rationaleCounts,combos,letter,api,r
  return <section className="deep-reasoning"><h3 className="deep-section-title">Reasoning roll-up</h3>
   <Disclosure label="Show reasoning roll-up">
    <p className={`${NOTE} mt-2`}>Snippets load when a code is opened, up to 50 per page.</p>
-   {codes.map(code=><Disclosure key={code} label={code}><div className="deep-reasoning-columns"><section aria-label={`${code} Human`}><h5>Human</h5><p>Count: {human[code]?.value??unavailable(human[code]?.na??null)} · n={human[code]?.n??0}</p><ReasoningPanel key={`h-${runs.join(',')}`} code={code} letter="Human" count={undefined} api={api} runs={runs} cache={cache} labels={labels}/></section>{combos.map(key=><ReasoningPanel key={`${key}-${runs.join(',')}`} code={code} combo={key} letter={letter(key)} count={rationaleCounts[code]?.[key]} api={api} runs={runs} cache={cache} labels={labels}/>)}</div></Disclosure>)}
+   {codes.map(code=><Disclosure key={code} label={code}><div className="deep-reasoning-columns"><section aria-label={`${code} Human`}><h5>Human</h5><p>Count: {human[code]?.value??naText(human[code]?.na??null)} · n={human[code]?.n??0}</p><ReasoningPanel key={`h-${runs.join(',')}`} code={code} letter="Human" count={undefined} api={api} runs={runs} cache={cache} labels={labels}/></section>{combos.map(key=><ReasoningPanel key={`${key}-${runs.join(',')}`} code={code} combo={key} letter={letter(key)} count={rationaleCounts[code]?.[key]} api={api} runs={runs} cache={cache} labels={labels}/>)}</div></Disclosure>)}
   </Disclosure>
  </section>;
 }

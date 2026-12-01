@@ -4,7 +4,7 @@ import type { EvalApi, RunDetail } from '../api';
 import { engineVersionLabel } from '../run/engineVersion';
 import { PartialBadge } from '../RunStatus';
 import { RunConfigDialog } from '../RunConfigDialog';
-import { SummaryCard } from '../ui/SummaryCard';
+import { StatTile } from '../ui/StatTile';
 import type { ReportMeta } from './report/types';
 import { EvalLink, type CompareNavigate } from './CompareLink';
 import { EngineChangesDialog } from './EngineChangesDialog';
@@ -67,10 +67,10 @@ export function ComparisonHeader({ api, data, run, runId, navigate, legend, coho
     {run && <Button type="button" variant="outline" size="sm" onClick={event => { trigger.current = event.currentTarget; setConfig(run); }}>Config</Button>}</div>
   </div>
   <div className="compare-cards">
-   <SummaryCard title="Sessions" value={data.header.sessions} sub={runId ? `${data.header.repeats} attempts each` : `${data.combos.length} runs compared`}/>
-   <SummaryCard title="Human labels" value={<span className="compare-chips"><Labels data={data}/></span>}/>
-   <SummaryCard title="Coverage" value={<CoverageChips cohorts={cohorts ?? data.cohorts}/>} sub={`${cov.runs_done} of ${cov.runs_total} runs done`}/>
-   <SummaryCard title="Excluded" value={total} sub={<>{excludedItems.length > 0 && <span className="compare-chips">{excludedItems.map(item => <StatusChip key={item.key} tone={item.tone}>{item.text}</StatusChip>)}</span>}<span>{sub}</span></>}/>
+   <StatTile label="Sessions" value={data.header.sessions} sub={runId ? `${data.header.repeats} attempts each` : `${data.combos.length} runs compared`}/>
+   <StatTile label="Human labels" value={<span className="compare-chips"><Labels data={data}/></span>}/>
+   <StatTile label="Coverage" value={<CoverageChips cohorts={cohorts ?? data.cohorts}/>} sub={`${cov.runs_done} of ${cov.runs_total} runs done`}/>
+   <StatTile label="Excluded" value={total} sub={<>{excludedItems.length > 0 && <span className="compare-chips">{excludedItems.map(item => <StatusChip key={item.key} tone={item.tone}>{item.text}</StatusChip>)}</span>}<span>{sub}</span></>}/>
   </div>
   {enginesDiffer && <EngineChangesDialog load={api.engineChangelog} after={after} upto={upto} open={showChanges}
    onClose={() => setShowChanges(false)} returnFocus={changesTrigger} />}

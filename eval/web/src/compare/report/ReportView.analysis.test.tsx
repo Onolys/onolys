@@ -1,15 +1,14 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { createEvalApi } from '../api';
-import { MoreAnalysis } from './MoreAnalysis';
-import { parseCompareUrl } from './compareUrl';
-import { failAll, legendOf } from './report/testChart';
-import { reportFixture } from './testReports';
+import { ReportView } from './ReportView';
+import { parseCompareUrl } from '../compareUrl';
+import { failAll, legendOf } from './testChart';
+import { reportFixture } from '../testReports';
 afterEach(cleanup);
 function show(data = reportFixture('analysis')) {
  const navigate = vi.fn();
- const view = render(<MoreAnalysis data={data} meta={data.meta} state={parseCompareUrl('?runs=r1&view=compare&tab=more-analysis')} navigate={navigate} legend={legendOf(data)} api={createEvalApi('',vi.fn())}/>);
+ const view = render(<ReportView report={data} legend={legendOf(data)} state={parseCompareUrl('?runs=r1&view=compare&tab=more-analysis')} navigate={navigate}/>);
  return {navigate,view};
 }
 it('shows verdict, cost against count error and reliability by default; the rest sits behind verb toggles', () => {

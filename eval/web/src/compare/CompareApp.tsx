@@ -10,13 +10,12 @@ import { ALL_SESSIONS, type CompareUrlState } from './compareUrl';
 import { ComboSelector } from './ComboSelector';
 import { failedCombos, type FailedCombo } from './failedCombos';
 import { ComparisonHeader } from './ComparisonHeader';
-import { Overview } from './Overview';
 import { DeepDive } from './DeepDive';
-import { MoreAnalysis } from './MoreAnalysis';
 import { ReportView } from './report/ReportView';
 import { CodeLegend } from './CodeLegend';
 import { GlobalView, selectedGlobals } from './GlobalView';
 import { LineView } from './LineView';
+import { comboLetter } from '../ui/chart/theme';
 import './compare.css';
 
 type Projection = Report | CompareLines | CompareAllLines | CompareGlobals;
@@ -24,9 +23,6 @@ type Entry<T> = {data?:T;error?:unknown};
 type Cohort = { overview: Report; reports: Reports };
 type Candidate = { legend: ComboLegendEntry; failure?: FailedCombo };
 
-export function comboLetter(index:number):string {
- let result='';for(let n=index+1;n>0;n=Math.floor((n-1)/26))result=String.fromCharCode(65+(n-1)%26)+result;return result;
-}
 function Failure({error,runId,navigate,retry}:{error:unknown;runId?:string;navigate:CompareNavigate;retry:()=>void}) {
  if(error instanceof ApiError && error.status===404)return <div role="alert"><p>Run not found</p><EvalLink state={{view:'history'}} navigate={navigate}>History</EvalLink></div>;
  if(error instanceof ApiError && error.status===409 && ['no_completed_runs','not_finished'].includes(error.code??''))return <div role="alert"><p>No completed runs to compare yet</p>{runId?<EvalLink state={{view:'run',run:runId}} navigate={navigate}>Back to run</EvalLink>:<EvalLink state={{view:'history'}} navigate={navigate}>History</EvalLink>}</div>;
@@ -152,5 +148,5 @@ export function CompareApp({api,state,navigate}:{api:EvalApi;state:CompareUrlSta
   event.preventDefault();tabRefs.current[next]?.focus();navigate({...activeState,tab:tabs[next].id});
  }}>{item.label}</button>)}</div>
  <CodeLegend codes={reports?.codes??[]}/>
- <div role="tabpanel" id="compare-panel" aria-labelledby={`compare-tab-${tab}`} tabIndex={0}>{lineView||globalView||tabFailure||(tab==='overview'&&active?<Overview {...props} meta={data.meta} data={active as Report}/>:!active?loadingTab:tab==='deep-dive'?<DeepDive {...props} meta={data.meta} codes={reports?.codes??[]} data={active as Report}/>:tab==='more-analysis'?<MoreAnalysis {...props} meta={data.meta} data={active as Report}/>:<ReportView report={active as Report} legend={legend} state={activeState} navigate={navigate}/>)}</div></>:cohort?.error?<Failure error={cohort.error} runId={runId} navigate={navigate} retry={retryOverview}/>:<p role="status">Loading Compare…</p>}</section>;
+ <div role="tabpanel" id="compare-panel" aria-labelledby={`compare-tab-${tab}`} tabIndex={0}>{lineView||globalView||tabFailure||(!active?loadingTab:tab==='deep-dive'?<DeepDive {...props} meta={data.meta} codes={reports?.codes??[]} data={active as Report}/>:<ReportView key={tab} report={active as Report} legend={legend} state={activeState} navigate={navigate}/>)}</div></>:cohort?.error?<Failure error={cohort.error} runId={runId} navigate={navigate} retry={retryOverview}/>:<p role="status">Loading Compare…</p>}</section>;
 }

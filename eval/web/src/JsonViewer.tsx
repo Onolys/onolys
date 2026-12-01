@@ -1,5 +1,7 @@
-import { useState, type ReactNode } from 'react';
-import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@ds';
+import type { ReactNode } from 'react';
+import { Button, CopyButton } from '@ds';
+import { AppDialog } from './ui/AppDialog';
+import { JsonBlock } from './ui/JsonBlock';
 
 /** Pretty-printed text for any JSON value (JSON.stringify returns undefined for functions and undefined). */
 export const prettyJson = (value: unknown) => JSON.stringify(value, null, 2) ?? '';
@@ -16,27 +18,18 @@ type JsonDialogProps = {
   loading?: boolean;
   error?: string;
   onRetry?: () => void;
-  onCloseAutoFocus?: (event: Event) => void;
 };
 
-/** The one place JSON is shown: a modal with a scrollable monospace block (both axes), Copy, and the dialog's close button. Esc closes it. */
-export function JsonDialog({ open, onOpenChange, title, description, extra, value, loading, error, onRetry, onCloseAutoFocus }: JsonDialogProps) {
-  const [status, setStatus] = useState('');
+/** A modal for saved JSON with a wrapped, scrollable code block and a copy action. */
+export function JsonDialog({ open, onOpenChange, title, description, extra, value, loading, error, onRetry }: JsonDialogProps) {
   const json = loading || error ? '' : prettyJson(value);
-  const change = (next: boolean) => { if (!next) setStatus(''); onOpenChange(next); };
-  return <Dialog open={open} onOpenChange={change}>
-    <DialogContent onCloseAutoFocus={onCloseAutoFocus} className="eval-config-dialog flex w-[90vw] max-w-[52rem] flex-col sm:max-w-[52rem]">
-      <DialogHeader><DialogTitle>{title}</DialogTitle><DialogDescription>{description ?? 'Pretty-printed JSON. Scroll to read it, or copy it.'}</DialogDescription></DialogHeader>
-      {extra}
-      {error ? <div role="alert" className="grid gap-2"><p>{error}</p>{onRetry && <div><Button type="button" onClick={onRetry}>Retry JSON</Button></div>}</div>
-        : loading ? <p role="status">Loading JSON…</p>
-          : <div className="eval-config-json" data-testid="json-scroll" role="textbox" aria-readonly="true" aria-multiline="true" tabIndex={0} aria-label={`${title} (JSON)`}><pre>{json}</pre></div>}
-      <DialogFooter>
-        <span role="status">{status}</span>
-        <Button type="button" variant="outline" disabled={!json} onClick={() => {
-          void Promise.resolve().then(() => navigator.clipboard.writeText(json)).then(() => setStatus('Copied.')).catch(() => setStatus('Could not copy. Select the JSON to copy it manually.'));
-        }}>Copy</Button>
-      </DialogFooter>
-    </DialogContent>
-  </Dialog>;
+  return <AppDialog open={open} onOpenChange={onOpenChange} title={title} wide
+    description={description ?? 'Pretty-printed JSON. Scroll to read it, or copy it.'}
+    footer={<CopyButton value={json} disabled={!json} feedback="status" size="default" showIcon={false}
+      failureMessage="Could not copy. Select the JSON to copy it manually." />}>
+    {extra}
+    {error ? <div role="alert" className="grid gap-2"><p>{error}</p>{onRetry && <div><Button type="button" onClick={onRetry}>Retry JSON</Button></div>}</div>
+      : loading ? <p role="status">Loading JSON…</p>
+        : <JsonBlock json={json} label={`${title} (JSON)`} testId="json-scroll" />}
+  </AppDialog>;
 }

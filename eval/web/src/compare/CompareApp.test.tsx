@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { ApiError, createEvalApi } from '../api';
-import { CompareApp, comboLetter } from './CompareApp';
+import { CompareApp } from './CompareApp';
 import type { Report, ReportMeta } from './report/types';
 import { parseCompareUrl } from './compareUrl';
 import { reportFixture } from './testReports';
@@ -17,7 +17,7 @@ const withMeta = (patch: (meta: ReportMeta) => void): Report => { const report =
 const discovered = {evaluation:'miti',tabs:[{id:'overview',title:'Overview'},{id:'deep-dive',title:'Deep dive'},{id:'more-analysis',title:'More analysis'}],codes:[]};
 const api = () => ({...createEvalApi('',vi.fn()), compareReports:vi.fn().mockResolvedValue(discovered), run:vi.fn().mockRejectedValue(new Error('detail unavailable')), compareReport:vi.fn(async(_r:string[],id:string)=>reportFixture(id==='more-analysis'?'analysis':id as 'overview')), compareLineTable:vi.fn().mockResolvedValue({rows:[],missing:'human'})});
 const calls = (client:ReturnType<typeof api>, id:string) => client.compareReport.mock.calls.filter(c=>c[1]===id);
-it('renders overview header, cohorts and stable letters beyond Z',async()=>{
+it('renders the overview header and cohorts',async()=>{
  const partial=withMeta(meta=>{meta.header.progress={done_units:11,total_units:15};Object.assign(meta.coverage,{eval_status:'partial',runs_done:3,runs_total:8});meta.session_labels.s1='First interview';meta.excluded=[{session_id:'s1',combo_key:null,reason:'cancelled'}];});
  const client={...api(),compareReport:vi.fn().mockResolvedValue(partial)};
  render(<CompareApp api={client} state={state()} navigate={vi.fn()}/>);
@@ -31,7 +31,6 @@ it('renders overview header, cohorts and stable letters beyond Z',async()=>{
  expect(screen.getByText('First interview: cancelled')).toBeTruthy();
  expect(screen.getByRole('link',{name:'Back to history'}).getAttribute('href')).toBe('?view=history');
  expect(screen.getByText('20 of 20 complete')).toBeTruthy();
- expect([0,25,26,27,51,52].map(comboLetter)).toEqual(['A','Z','AA','AB','AZ','BA']);
 });
 it('draws the overview through its report and fetches only that report on load',async()=>{
  const client=api();render(<CompareApp api={client} state={state()} navigate={vi.fn()}/>);

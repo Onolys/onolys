@@ -1,15 +1,14 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { createEvalApi } from '../api';
-import { Overview } from './Overview';
-import { parseCompareUrl } from './compareUrl';
-import { failAll, legendOf } from './report/testChart';
-import { reportFixture } from './testReports';
+import { ReportView } from './ReportView';
+import { parseCompareUrl } from '../compareUrl';
+import { failAll, legendOf } from './testChart';
+import { reportFixture } from '../testReports';
 afterEach(cleanup);
 function show(data = reportFixture('overview')) {
  const navigate = vi.fn();
- render(<Overview data={data} meta={data.meta} state={parseCompareUrl('?runs=r1&view=compare')} navigate={navigate} legend={legendOf(data)} api={createEvalApi('',vi.fn())}/>);
+ render(<ReportView report={data} legend={legendOf(data)} state={parseCompareUrl('?runs=r1&view=compare')} navigate={navigate}/>);
  return navigate;
 }
 it('draws the overview report: leaderboard, verbatim verdict with n, heatmap collapsed behind a toggle',()=>{
