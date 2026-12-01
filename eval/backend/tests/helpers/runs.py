@@ -8,7 +8,7 @@ from helpers.app import AUTH
 from helpers.native import manifest
 from helpers.paths import MODELS_YAML, ROUTES_YAML
 from helpers.uploads import gold, transcript
-from onolys_engine import load_models, load_registry
+from onolys_engine.support import load_models, load_registry
 
 from onolys_eval_backend.storage import write_json
 

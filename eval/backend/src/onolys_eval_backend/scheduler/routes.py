@@ -1,5 +1,6 @@
 """Build a complete immutable execution route from one validated model selection."""
-from onolys_engine import InputError, resolve_preset, route_for_combo
+from onolys_engine import InputError
+from onolys_engine.support import resolve_preset, route_for_combo
 
 from onolys_eval_backend.eval_cells import RouteSnapshot
 

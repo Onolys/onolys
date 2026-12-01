@@ -1,5 +1,8 @@
 # Engine changelog
 
+## engine-v16 — 2026-12-01
+- [Engine] The package root exports `Engine`, types and errors only. Step and scoring helpers that eval rebuilds pipelines from (`build_volleys`, `segment_params`, `merge_codes`, `select_turns`, `evaluate`, `label_for`, route and model loaders, `RoleTurn`, `SegmentParams`) move to the named set in `onolys_engine.support`. Unused exports `Volley`, `ProtocolInfo`, `StageStatus` and `LLMClient` are removed. Reports are unchanged.
+
 ## engine-v15 — 2026-12-01
 - [Engine] Keep the tips fallback for transient provider failures and exhausted bad-output retries. Let permanent provider, configuration and programming errors fail the run.
 - [Engine] Warn when the reflection judge omits an item or a replacement reason is shortened. Reject malformed few-shot examples with their file and example number. Record fixture routes explicitly and use the shared price resolver when LiteLLM has no pricing entry.

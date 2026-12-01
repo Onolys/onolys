@@ -2,7 +2,8 @@
 from types import SimpleNamespace
 
 import pytest
-from onolys_engine import RoleTurn, TranscriptTurn, build_volleys, segment_params
+from onolys_engine import TranscriptTurn
+from onolys_engine.support import RoleTurn, build_volleys, segment_params
 
 from onolys_eval.metrics import report_metrics  # noqa: F401  (registers the metrics)
 from onolys_eval.metrics.lines import NO_LINE_OUTPUT, LineSession

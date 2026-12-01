@@ -64,10 +64,8 @@ def test_validate_llm_config_uses_the_given_environments_routes(provider, model,
 
 
 def test_public_catalog_loaders_and_summary_arithmetic():
-    from onolys_engine import (
-        Model,
-        Route,
-        RouteRegistry,
+    from onolys_engine import Model, Route, RouteRegistry
+    from onolys_engine.support import (
         evaluate,
         find_model,
         label_for,
@@ -99,7 +97,8 @@ def test_public_catalog_loaders_and_summary_arithmetic():
     ({"start_ms": 1999, "end_ms": 3000}, ["b", "c", "d"]),
 ])
 def test_public_turn_selector_keeps_half_open_boundaries_and_untimed_turns(span, ids):
-    from onolys_engine import Transcript, select_turns
+    from onolys_engine import Transcript
+    from onolys_engine.support import select_turns
 
     transcript = Transcript.model_validate({"turns": [
         {"id": "a", "speaker": "T", "text": "first", "start_ms": 0, "end_ms": 1000},
@@ -121,28 +120,47 @@ def test_public_turn_selector_keeps_half_open_boundaries_and_untimed_turns(span,
     ({"id": "a", "speaker": "T", "text": "first"}, {"start_turn": 0, "end_turn": 2}),
 ])
 def test_public_turn_selector_rejects_invalid_or_empty_time_selection(turn, span):
-    from onolys_engine import InvalidCodedSpan, Transcript, select_turns
+    from onolys_engine import InvalidCodedSpan, Transcript
+    from onolys_engine.support import select_turns
 
     with pytest.raises(InvalidCodedSpan):
         select_turns(Transcript.model_validate({"turns": [turn]}), span)
 
 
-def test_segment_and_merge_helpers_are_public():
+def test_root_surface_is_engine_types_and_errors_without_step_internals():
     import onolys_engine
 
     for name in (
-        "build_volleys", "merge_codes", "segment_params", "SegmentParams", "Volley", "RoleTurn",
-        "Instance",
+        "Engine", "RunRequest", "EngineResult", "EngineError", "Transcript", "Instance",
+        "make_client", "list_presets", "fixture_reply",
     ):
         assert name in onolys_engine.__all__
-        assert hasattr(onolys_engine, name)
+    for name in (
+        "Volley", "ProtocolInfo", "StageStatus", "LLMClient", "SegmentParams", "RoleTurn",
+        "build_volleys", "segment_params", "merge_codes", "select_turns", "evaluate",
+        "label_for", "load_registry", "resolve_preset", "route_for_combo", "find_model",
+        "load_models", "models_path",
+    ):
+        assert name not in onolys_engine.__all__
+        assert not hasattr(onolys_engine, name)
+
+
+def test_support_module_lists_the_helper_set_eval_uses():
+    from onolys_engine import support
+
+    assert set(support.__all__) == {
+        "RoleTurn", "SegmentParams", "build_volleys", "evaluate", "find_model",
+        "label_for", "load_models", "load_registry", "merge_codes", "models_path",
+        "resolve_preset", "route_for_combo", "segment_params", "select_turns",
+    }
+    assert all(hasattr(support, name) for name in support.__all__)
 
 
 def test_every_pipeline_uses_the_one_default_volley_policy():
     import yaml
 
-    from onolys_engine import SegmentParams, segment_params
     from onolys_engine.constants import EVALUATIONS_DIR, PIPELINE_FILE
+    from onolys_engine.support import SegmentParams, segment_params
 
     assert SegmentParams() == SegmentParams(3, 6, ["question"])
     for folder in sorted(p for p in EVALUATIONS_DIR.iterdir() if (p / PIPELINE_FILE).is_file()):
@@ -154,7 +172,8 @@ def test_every_pipeline_uses_the_one_default_volley_policy():
 
 
 def test_build_volleys_over_hand_built_turns():
-    from onolys_engine import RoleTurn, TranscriptTurn, build_volleys, segment_params
+    from onolys_engine import TranscriptTurn
+    from onolys_engine.support import RoleTurn, build_volleys, segment_params
 
     def turn(i, text):
         return TranscriptTurn(id=f"t{i}", speaker="s", text=text)
@@ -173,9 +192,9 @@ def test_build_volleys_over_hand_built_turns():
 def test_segment_params_finds_volleys_step_inside_repeat(tmp_path, monkeypatch):
     import yaml
 
-    from onolys_engine import SegmentParams, segment_params
     from onolys_engine.constants import PIPELINE_FILE
     from onolys_engine.steps import segment
+    from onolys_engine.support import SegmentParams, segment_params
 
     folder = tmp_path / "nested"
     folder.mkdir()
