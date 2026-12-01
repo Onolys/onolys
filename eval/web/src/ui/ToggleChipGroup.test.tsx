@@ -35,3 +35,14 @@ describe("ToggleChipGroup", () => {
     expect(change).toHaveBeenCalledTimes(2);
   });
 });
+
+describe("ToggleChipGroup single", () => {
+  it("selects exactly the clicked chip", () => {
+    const change = vi.fn();
+    render(<ToggleChipGroup single label="Axis" value={["turns"]} onValueChange={change} items={[{ value: "turns", children: "Turns" }, { value: "words", children: "Words" }]} />);
+    fireEvent.click(screen.getByRole("button", { name: "Words" }));
+    expect(change).toHaveBeenLastCalledWith(["words"]);
+    fireEvent.click(screen.getByRole("button", { name: "Turns" }));
+    expect(change).toHaveBeenLastCalledWith(["turns"]);
+  });
+});

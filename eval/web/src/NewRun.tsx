@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { Badge, Button, Checkbox, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Input, Select, SlowStartNotice, Textarea } from '@ds';
+import { Badge, Button, Checkbox, formatDate, Input, Select, SlowStartNotice, Textarea } from '@ds';
 import { sourceLine, originalMedia } from './sourceMedia';
 import { DuplicateRunsError, type CodedSpan, type Dataset, type DatasetError, type DatasetMetadata, type DuplicateRun, type EvalApi, type Mode, type Options, type RunInput, type Selection, type Upload, type UploadInput } from './api';
+import { AppDialog } from './ui/AppDialog';
 import { DatasetErrorBanner } from './DatasetErrorBanner';
 import { buildCompareUrl } from './compare/compareUrl';
 import { MAX_UNITS } from './constants';
@@ -251,38 +252,33 @@ export function NewRun({ api, onLaunchCreated }: { api: EvalApi; onLaunchCreated
       {tooLarge ? <p role="status">{tooLargeMessage(unitCount)}</p> : options && validation.error !== undefined && <p role="status">{validation.error}</p>}
       <Button ref={startButton} type="submit" disabled={!canStart}>{busy && upload?.status === 'ready' ? 'Working…' : 'Start run'}</Button>
     </form>
-    <Dialog open={duplicates !== null} onOpenChange={open => { if (!open) setDuplicates(null); }}>
-      <DialogContent onCloseAutoFocus={event => { event.preventDefault(); startButton.current?.focus(); }}>
-        <DialogHeader>
-          <DialogTitle>Duplicate runs</DialogTitle>
-          <DialogDescription>These runs already use the same sessions and settings. Open an existing run or start the entire launch again.</DialogDescription>
-        </DialogHeader>
-        <ul className="max-h-[50vh] space-y-3 overflow-y-auto">
-          {duplicates?.matches.map(match => {
-            const href = buildCompareUrl(match.status === 'done'
-              ? { view: 'compare', runs: [match.run_id] }
-              : { view: 'run', run: match.run_id }, window.location.search);
-            return <li key={match.run_id} className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1 border-b pb-2">
-              <div className="min-w-0">
-                <p className="break-words">{match.engine} · {match.combo_key}</p>
-                <p className="text-sm text-muted-foreground"><time dateTime={match.created_at}>{new Date(match.created_at).toLocaleString()}</time> · Engine version {match.engine_version}</p>
-              </div>
-              <div className="flex items-center gap-2">
-                <Badge variant="secondary">{match.status}</Badge>
-                <a className="underline" href={href} target="_blank" rel="noopener noreferrer">Open</a>
-              </div>
-            </li>;
-          })}
-        </ul>
-        <DialogFooter>
-          <Button type="button" variant="ghost" onClick={() => setDuplicates(null)}>Cancel</Button>
-          <Button type="button" onClick={() => {
-            if (!duplicates) return;
-            setDuplicates(null);
-            launchRun({ ...duplicates.input, allow_duplicates: true });
-          }}>Run all anyway</Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <AppDialog open={duplicates !== null} onOpenChange={open => { if (!open) setDuplicates(null); }} title="Duplicate runs" returnFocus={startButton}
+      description="These runs already use the same sessions and settings. Open an existing run or start the entire launch again."
+      footer={<>
+        <Button type="button" variant="ghost" onClick={() => setDuplicates(null)}>Cancel</Button>
+        <Button type="button" onClick={() => {
+          if (!duplicates) return;
+          setDuplicates(null);
+          launchRun({ ...duplicates.input, allow_duplicates: true });
+        }}>Run all anyway</Button>
+      </>}>
+      <ul className="max-h-[50vh] space-y-3 overflow-y-auto">
+        {duplicates?.matches.map(match => {
+          const href = buildCompareUrl(match.status === 'done'
+            ? { view: 'compare', runs: [match.run_id] }
+            : { view: 'run', run: match.run_id }, window.location.search);
+          return <li key={match.run_id} className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1 border-b pb-2">
+            <div className="min-w-0">
+              <p className="break-words">{match.engine} · {match.combo_key}</p>
+              <p className="text-sm text-muted-foreground"><time dateTime={match.created_at}>{formatDate(match.created_at, { time: true })}</time> · Engine version {match.engine_version}</p>
+            </div>
+            <div className="flex items-center gap-2">
+              <Badge variant="secondary">{match.status}</Badge>
+              <a className="underline" href={href} target="_blank" rel="noopener noreferrer">Open</a>
+            </div>
+          </li>;
+        })}
+      </ul>
+    </AppDialog>
   </section>;
 }

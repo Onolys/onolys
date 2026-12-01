@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { ComboTag, SHAPES } from '../../../ui/ComboTag';
 import { Axis, CHART_COLORS, CHART_GUTTER, comboColor, comboShape, linearScale, plotBox } from '../../../ui/chart';
 import { useReportContext } from '../context';
+import { ToggleChipGroup } from '../../../ui/ToggleChipGroup';
 import { comboIndex, comboLetterOf, metricLabel, naText, num, pivotRows, usd } from '../helpers';
 import { layoutLabels } from '../labelLayout';
 import { registerChart } from '../registry';
@@ -59,7 +60,7 @@ function ErrorVsLength({ rows, combos, options }: ChartProps<Options>) {
   const yTicks = y.ticks(5);
   const nm = (k: string) => comboLetterOf(combos, k);
   return <>
-    <div className="chart-toggles" role="group" aria-label="Length axis">{(['turns', 'words'] as const).map(a => <button type="button" key={a} className="chart-toggle" aria-pressed={axis === a} onClick={() => setAxis(a)}>{a === 'turns' ? 'Turns' : 'Words'}</button>)}</div>
+    <ToggleChipGroup single label="Length axis" value={[axis]} onValueChange={([next]) => setAxis(next)} items={[{ value: 'turns', children: 'Turns' }, { value: 'words', children: 'Words' }]} />
     {pts.length ? <svg viewBox={`0 0 ${W} 300`} role="img" aria-label="Error vs length scatter" className="chart-svg">
       {yTicks.map(t => <line key={t} x1={box.left} x2={box.left + box.width} y1={y(t)} y2={y(t)} stroke={CHART_COLORS.grid} strokeDasharray="3 4" />)}
       <Axis orientation="left" scale={y} tickValues={yTicks} left={CHART_GUTTER.left} label="Count error (lower is better)" />

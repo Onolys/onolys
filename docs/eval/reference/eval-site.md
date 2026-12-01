@@ -75,6 +75,10 @@ session set, then click **Compare**. A partial or cancelled run is eligible
 when it has completed units. Run details expose the saved engine version,
 engine source commit and eval release commit.
 
+Open **Config** to copy the saved run settings. Open **View JSON** on a
+completed unit to copy its saved output. If clipboard access fails, select the
+output text to copy it manually. In **Config**, expand **Show raw JSON** first.
+
 ## Read a comparison
 
 The [MITI report definition](../../../eval/backend/src/onolys_eval_backend/reports/miti.yaml)

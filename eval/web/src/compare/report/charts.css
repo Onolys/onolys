@@ -11,10 +11,6 @@
 .chart-svg { display: block; width: 100%; height: auto; max-height: 24rem; overflow: visible; }
 .chart-excluded { list-style: none; margin: .6rem 0 0; padding: 0; display: grid; gap: .25rem; font-size: .8rem; color: var(--ui-muted-fg); }
 .chart-excluded li { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
-.chart-toggles { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: .5rem; }
-.chart-toggle { margin: 0; min-height: 0; color: var(--foreground, #171c1c); font: inherit; font-size: .8125rem; font-weight: 550; padding: .2rem .7rem; border-radius: 999px; border: 1px solid var(--border-strong, #6e7e7c); background: var(--card, #fff); cursor: pointer; }
-.chart-toggle[aria-pressed="true"], .chart-toggle.is-on { background: var(--tone, #e4f2ef); border-color: var(--primary, #0b5f5a); }
-.chart-toggle:focus-visible { outline: 2px solid var(--ring, #0b5f5a); outline-offset: 2px; }
 .chart-caption { margin: .2rem 0 .6rem; font-size: .85rem; color: var(--ui-muted-fg); }
 
 /* table.ranked */

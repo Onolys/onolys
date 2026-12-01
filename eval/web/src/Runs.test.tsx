@@ -55,7 +55,7 @@ it('refreshes terminal cancellation details before stopping polling', async () =
   render(<RunView api={api} runId="r1" />);
   await act(async () => {});
   fireEvent.click(screen.getByRole('button', { name: 'Cancel run' }));
-  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel run' }));
+  fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Cancel run' }));
   await act(async () => {});
   expect(api.cancel).toHaveBeenCalledWith('r1');
   expect(api.run).toHaveBeenCalledTimes(2);
@@ -73,7 +73,7 @@ it('keeps polling after cancellation while in-flight work runs, then shows final
   await act(async () => {});
   expect(screen.queryByRole('button', { name: 'View JSON' })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Cancel run' }));
-  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel run' }));
+  fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Cancel run' }));
   await act(async () => {});
   expect(api.run).toHaveBeenCalledTimes(2);
   await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
@@ -338,14 +338,14 @@ it('Delete confirm states counts and what stays, posts the run id, then shows de
  render(<History api={api} onOpen={vi.fn()} />);
  await openActions();
  fireEvent.click(await screen.findByRole('menuitem', { name: 'Delete' }));
- const dialog = await screen.findByRole('dialog', { name: /Delete run/ });
+ const dialog = await screen.findByRole('alertdialog', { name: /Delete run/ });
  expect(dialog.textContent).toContain('4 units, 3 reports, 3 output files; datasets, gold and sessions stay');
  expect(deleteRun).not.toHaveBeenCalled();
  fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
  expect(deleteRun).not.toHaveBeenCalled();
  await openActions();
  fireEvent.click(await screen.findByRole('menuitem', { name: 'Delete' }));
- fireEvent.click(within(await screen.findByRole('dialog', { name: /Delete run/ })).getByRole('button', { name: 'Delete' }));
+ fireEvent.click(within(await screen.findByRole('alertdialog', { name: /Delete run/ })).getByRole('button', { name: 'Delete' }));
  await waitFor(() => expect(deleteRun).toHaveBeenCalledExactlyOnceWith('r1'));
  await waitFor(() => expect(screen.getByText('deleting')).toBeTruthy());
 });
@@ -355,7 +355,7 @@ it('Delete shows a run_active refusal and keeps the row', async () => {
  render(<History api={api} onOpen={vi.fn()} />);
  await openActions();
  fireEvent.click(await screen.findByRole('menuitem', { name: 'Delete' }));
- fireEvent.click(within(await screen.findByRole('dialog', { name: /Delete run/ })).getByRole('button', { name: 'Delete' }));
+ fireEvent.click(within(await screen.findByRole('alertdialog', { name: /Delete run/ })).getByRole('button', { name: 'Delete' }));
  expect((await screen.findByRole('alert')).textContent).toContain('Run is still active.');
  expect(screen.getByText('done')).toBeTruthy();
 });
