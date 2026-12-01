@@ -93,4 +93,4 @@ For Playwright E2E, see the [test README](../../onolys/web/tests/e2e/README.md).
 
 ## Eval Firebase
 
-The [product config](../../onolys/firebase/firebase.json) and [eval config](../../eval/firebase.json) both use port 8080 for Firestore and 9099 for Auth. Run one emulator stack at a time. Run eval Firebase deploy commands from `eval/`, where its `firebase.json` resolves the Hosting directory `web/dist`.
+The [product config](../../onolys/firebase/firebase.json) and [eval config](../../eval/firebase/firebase.json) both use port 8080 for Firestore and 9099 for Auth. Run one emulator stack at a time. Pass `--config eval/firebase/firebase.json` to run eval emulators or deploy its Firestore rules.

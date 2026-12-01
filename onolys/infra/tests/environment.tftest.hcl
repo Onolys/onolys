@@ -92,15 +92,15 @@ run "staging_project_isolation" {
   # Real 403 regression: Firebase project-get and rules deployment must be unconditional project grants.
   # Root role.name / SA email references are unknown in a fresh Terraform 1.9 plan.
   assert {
-    condition     = google_project_iam_custom_role.firebase_project_get.project == var.project && google_project_iam_custom_role.firebase_project_get.role_id == "firebaseProjectGet" && toset(google_project_iam_custom_role.firebase_project_get.permissions) == toset(["firebase.projects.get"])
+    condition     = module.deployer_access.firebase_project_get_role.project == var.project && module.deployer_access.firebase_project_get_role.role_id == "firebaseProjectGet" && toset(module.deployer_access.firebase_project_get_role.permissions) == toset(["firebase.projects.get"])
     error_message = "The Firebase custom role must contain exactly firebase.projects.get in this project."
   }
   assert {
-    condition     = google_project_iam_member.deployer_firebase_project_get.project == var.project && length(google_project_iam_member.deployer_firebase_project_get.condition) == 0
+    condition     = module.deployer_access.firebase_project_get_grant.project == var.project && length(module.deployer_access.firebase_project_get_grant.condition) == 0
     error_message = "The deployer must read its Firebase project unconditionally."
   }
   assert {
-    condition     = google_project_iam_member.deployer["roles/firebaserules.admin"].project == var.project && google_project_iam_member.deployer["roles/firebaserules.admin"].role == "roles/firebaserules.admin" && length(google_project_iam_member.deployer["roles/firebaserules.admin"].condition) == 0
+    condition     = module.deployer_access.project_grants["roles/firebaserules.admin"].project == var.project && module.deployer_access.project_grants["roles/firebaserules.admin"].role == "roles/firebaserules.admin" && length(module.deployer_access.project_grants["roles/firebaserules.admin"].condition) == 0
     error_message = "Rules deployment needs unconditional project access; resource-name conditions caused a real 403."
   }
 
@@ -181,7 +181,7 @@ run "staging_deployer_trusts_only_main_release_workflow" {
     error_message = "The staging deployer binding must identify the top-level staging release workflow in its own pool."
   }
   assert {
-    condition     = length(module.hosting_publisher) == 0 && contains(keys(google_project_iam_member.deployer), "roles/firebasehosting.admin")
+    condition     = length(module.hosting_publisher) == 0 && contains(keys(module.deployer_access.project_grants), "roles/firebasehosting.admin")
     error_message = "The staging release continues to use its own staging deployer for Hosting."
   }
 }
@@ -308,19 +308,19 @@ run "production_project_and_deployer_isolation" {
   # Real 403 regression: Firebase project-get and rules deployment must be unconditional project grants.
   # Root role.name / SA email references are unknown in a fresh Terraform 1.9 plan.
   assert {
-    condition     = google_project_iam_custom_role.firebase_project_get.project == var.project && google_project_iam_custom_role.firebase_project_get.role_id == "firebaseProjectGet" && toset(google_project_iam_custom_role.firebase_project_get.permissions) == toset(["firebase.projects.get"])
+    condition     = module.deployer_access.firebase_project_get_role.project == var.project && module.deployer_access.firebase_project_get_role.role_id == "firebaseProjectGet" && toset(module.deployer_access.firebase_project_get_role.permissions) == toset(["firebase.projects.get"])
     error_message = "The Firebase custom role must contain exactly firebase.projects.get in this project."
   }
   assert {
-    condition     = google_project_iam_member.deployer_firebase_project_get.project == var.project && length(google_project_iam_member.deployer_firebase_project_get.condition) == 0
+    condition     = module.deployer_access.firebase_project_get_grant.project == var.project && length(module.deployer_access.firebase_project_get_grant.condition) == 0
     error_message = "The deployer must read its Firebase project unconditionally."
   }
   assert {
-    condition     = google_project_iam_member.deployer["roles/firebaserules.admin"].project == var.project && google_project_iam_member.deployer["roles/firebaserules.admin"].role == "roles/firebaserules.admin" && length(google_project_iam_member.deployer["roles/firebaserules.admin"].condition) == 0
+    condition     = module.deployer_access.project_grants["roles/firebaserules.admin"].project == var.project && module.deployer_access.project_grants["roles/firebaserules.admin"].role == "roles/firebaserules.admin" && length(module.deployer_access.project_grants["roles/firebaserules.admin"].condition) == 0
     error_message = "Rules deployment needs unconditional project access; resource-name conditions caused a real 403."
   }
   assert {
-    condition     = length(module.hosting_publisher) == 1 && !contains(keys(google_project_iam_member.deployer), "roles/firebasehosting.admin")
+    condition     = length(module.hosting_publisher) == 1 && !contains(keys(module.deployer_access.project_grants), "roles/firebasehosting.admin")
     error_message = "Only the dedicated publisher should have permission to update production Hosting."
   }
 }
@@ -328,19 +328,19 @@ run "production_project_and_deployer_isolation" {
 run "voice_computed_fixtures_staging" {
   command = apply
   override_resource {
-    target = google_service_account.api
+    target = module.core.google_service_account.api
     values = { email = "api@example.invalid", name = "projects/onolys-test/serviceAccounts/test-api@onolys-test.iam.gserviceaccount.com" }
   }
   override_resource {
-    target = google_service_account.worker
+    target = module.core.google_service_account.worker
     values = { email = "worker@example.invalid", name = "projects/onolys-test/serviceAccounts/worker@onolys-test.iam.gserviceaccount.com" }
   }
   override_resource {
-    target = google_service_account.tasks_invoker
+    target = module.core.google_service_account.tasks_invoker
     values = { email = "tasks_invoker@example.invalid", name = "projects/onolys-test/serviceAccounts/tasks-invoker@onolys-test.iam.gserviceaccount.com" }
   }
   override_resource {
-    target = google_project_service_identity.speech
+    target = module.core.google_project_service_identity.speech
     values = { email = "speech@example.invalid" }
   }
   module {
@@ -370,19 +370,19 @@ run "voice_computed_fixtures_staging" {
 run "voice_least_privilege_staging" {
   command = plan
   override_resource {
-    target = google_service_account.api
+    target = module.core.google_service_account.api
     values = { email = "api@example.invalid", name = "projects/onolys-test/serviceAccounts/test-api@onolys-test.iam.gserviceaccount.com" }
   }
   override_resource {
-    target = google_service_account.worker
+    target = module.core.google_service_account.worker
     values = { email = "worker@example.invalid", name = "projects/onolys-test/serviceAccounts/worker@onolys-test.iam.gserviceaccount.com" }
   }
   override_resource {
-    target = google_service_account.tasks_invoker
+    target = module.core.google_service_account.tasks_invoker
     values = { email = "tasks_invoker@example.invalid", name = "projects/onolys-test/serviceAccounts/tasks-invoker@onolys-test.iam.gserviceaccount.com" }
   }
   override_resource {
-    target = google_project_service_identity.speech
+    target = module.core.google_project_service_identity.speech
     values = { email = "speech@example.invalid" }
   }
   module {
@@ -412,7 +412,7 @@ run "voice_least_privilege_staging" {
     error_message = "Voice needs only the expected unconditional Vertex project grant."
   }
   assert {
-    condition     = google_firestore_database.db.name == "(default)" && google_firestore_database.db.project == var.project && google_project_iam_member.voice_datastore_user.project == var.project && google_project_iam_member.voice_datastore_user.role == "roles/datastore.user" && google_project_iam_member.voice_datastore_user.member == "serviceAccount:voice@example.invalid" && length(google_project_iam_member.voice_datastore_user.condition) == 1 && google_project_iam_member.voice_datastore_user.condition[0].expression == "resource.name == \"projects/${var.project}/databases/(default)\""
+    condition     = module.core.database.name == "(default)" && module.core.database.project == var.project && google_project_iam_member.voice_datastore_user.project == var.project && google_project_iam_member.voice_datastore_user.role == "roles/datastore.user" && google_project_iam_member.voice_datastore_user.member == "serviceAccount:voice@example.invalid" && length(google_project_iam_member.voice_datastore_user.condition) == 1 && google_project_iam_member.voice_datastore_user.condition[0].expression == "resource.name == \"projects/${var.project}/databases/(default)\""
     error_message = "Voice Firestore access must be restricted to this project's exact default database."
   }
   assert {
@@ -429,22 +429,22 @@ run "voice_least_privilege_staging" {
     error_message = "Only the email-enabled API and reset worker need account lookup and action-link permissions in this Auth project."
   }
   assert {
-    condition     = module.api_signed_url.member == "serviceAccount:api@example.invalid"
+    condition     = module.core.api_signed_url_member == "serviceAccount:api@example.invalid"
     error_message = "Only the product API runtime signs URLs."
   }
   assert {
     condition = (
       google_cloud_run_v2_service.worker.ingress == "INGRESS_TRAFFIC_INTERNAL_ONLY" &&
       google_cloud_run_v2_service.worker.invoker_iam_disabled != true &&
-      google_cloud_run_v2_service.worker.project == google_cloud_tasks_queue.steps.project &&
-      google_cloud_run_v2_service.worker.project == google_cloud_scheduler_job.sweep.project &&
+      google_cloud_run_v2_service.worker.project == module.core.queue.project &&
+      google_cloud_run_v2_service.worker.project == module.core.sweep_job.project &&
       google_cloud_run_v2_service_iam_member.worker_tasks_invoker.name == google_cloud_run_v2_service.worker.name &&
       google_cloud_run_v2_service_iam_member.worker_tasks_invoker.role == "roles/run.invoker" &&
       google_cloud_run_v2_service_iam_member.worker_tasks_invoker.member == "serviceAccount:tasks_invoker@example.invalid" &&
-      google_cloud_scheduler_job.sweep.http_target[0].uri == "https://onolys-worker-staging-904020682480.${var.region}.run.app/tasks/sweep" &&
-      google_cloud_scheduler_job.sweep.http_target[0].oidc_token[0].audience == trimsuffix(google_cloud_scheduler_job.sweep.http_target[0].uri, "/tasks/sweep") &&
-      google_cloud_scheduler_job.sweep.http_target[0].oidc_token[0].service_account_email == "tasks_invoker@example.invalid" &&
-      one([for setting in google_cloud_run_v2_service.api.template[0].containers[0].env : setting.value if setting.name == "WORKER_URL"]) == google_cloud_scheduler_job.sweep.http_target[0].oidc_token[0].audience &&
+      module.core.sweep_job.http_target[0].uri == "https://onolys-worker-staging-904020682480.${var.region}.run.app/tasks/sweep" &&
+      module.core.sweep_job.http_target[0].oidc_token[0].audience == trimsuffix(module.core.sweep_job.http_target[0].uri, "/tasks/sweep") &&
+      module.core.sweep_job.http_target[0].oidc_token[0].service_account_email == "tasks_invoker@example.invalid" &&
+      one([for setting in google_cloud_run_v2_service.api.template[0].containers[0].env : setting.value if setting.name == "WORKER_URL"]) == module.core.sweep_job.http_target[0].oidc_token[0].audience &&
       google_cloud_run_v2_service.api.ingress == "INGRESS_TRAFFIC_ALL" &&
       length([for entry in google_cloud_run_v2_service.api.template[0].containers[0].env : entry.name if entry.name == "SESSION_CAP_DAY" || startswith(entry.name, "AI_")]) == 0
     )
@@ -475,19 +475,13 @@ run "voice_least_privilege_staging" {
   # grant collections in this module, including optional email and provider-secret grants.
   assert {
     condition = alltrue([for grant in concat(
-      values(google_project_iam_member.datastore_user),
+      module.core.grants,
       values(google_project_iam_member.auth_email),
-      [google_project_iam_member.worker_speech_client],
-      values(google_storage_bucket_iam_member.object_admin),
-      [google_storage_bucket_iam_member.stt_agent_viewer],
-      values(google_cloud_tasks_queue_iam_member.enqueuer),
-      values(google_service_account_iam_member.tasks_invoker_user),
       [google_secret_manager_secret_iam_member.resend_api],
       google_secret_manager_secret_iam_member.resend_worker,
-      values(google_secret_manager_secret_iam_member.hmac),
-      values(google_secret_manager_secret_iam_member.worker_provider),
+      module.secrets.grants,
       [google_cloud_run_v2_service_iam_member.api_public, google_cloud_run_v2_service_iam_member.worker_tasks_invoker, google_cloud_run_v2_service_iam_member.voice_public]
-    ) : grant.member != "serviceAccount:voice@example.invalid"]) && module.api_signed_url.member != "serviceAccount:voice@example.invalid"
+    ) : grant.member != "serviceAccount:voice@example.invalid"]) && module.core.api_signed_url_member != "serviceAccount:voice@example.invalid"
     error_message = "Voice must not acquire API/worker, provider-key, Resend, storage, queue, impersonation or other service grants."
   }
 }
@@ -495,19 +489,19 @@ run "voice_least_privilege_staging" {
 run "voice_computed_fixtures_prod" {
   command = apply
   override_resource {
-    target = google_service_account.api
+    target = module.core.google_service_account.api
     values = { email = "api@example.invalid", name = "projects/onolys-test/serviceAccounts/test-api@onolys-test.iam.gserviceaccount.com" }
   }
   override_resource {
-    target = google_service_account.worker
+    target = module.core.google_service_account.worker
     values = { email = "worker@example.invalid", name = "projects/onolys-test/serviceAccounts/worker@onolys-test.iam.gserviceaccount.com" }
   }
   override_resource {
-    target = google_service_account.tasks_invoker
+    target = module.core.google_service_account.tasks_invoker
     values = { email = "tasks_invoker@example.invalid", name = "projects/onolys-test/serviceAccounts/tasks-invoker@onolys-test.iam.gserviceaccount.com" }
   }
   override_resource {
-    target = google_project_service_identity.speech
+    target = module.core.google_project_service_identity.speech
     values = { email = "speech@example.invalid" }
   }
   module {
@@ -537,19 +531,19 @@ run "voice_computed_fixtures_prod" {
 run "voice_least_privilege_prod" {
   command = plan
   override_resource {
-    target = google_service_account.api
+    target = module.core.google_service_account.api
     values = { email = "api@example.invalid", name = "projects/onolys-test/serviceAccounts/test-api@onolys-test.iam.gserviceaccount.com" }
   }
   override_resource {
-    target = google_service_account.worker
+    target = module.core.google_service_account.worker
     values = { email = "worker@example.invalid", name = "projects/onolys-test/serviceAccounts/worker@onolys-test.iam.gserviceaccount.com" }
   }
   override_resource {
-    target = google_service_account.tasks_invoker
+    target = module.core.google_service_account.tasks_invoker
     values = { email = "tasks_invoker@example.invalid", name = "projects/onolys-test/serviceAccounts/tasks-invoker@onolys-test.iam.gserviceaccount.com" }
   }
   override_resource {
-    target = google_project_service_identity.speech
+    target = module.core.google_project_service_identity.speech
     values = { email = "speech@example.invalid" }
   }
   module {
@@ -579,7 +573,7 @@ run "voice_least_privilege_prod" {
     error_message = "Voice needs only the expected unconditional Vertex project grant."
   }
   assert {
-    condition     = google_firestore_database.db.name == "(default)" && google_firestore_database.db.project == var.project && google_project_iam_member.voice_datastore_user.project == var.project && google_project_iam_member.voice_datastore_user.role == "roles/datastore.user" && google_project_iam_member.voice_datastore_user.member == "serviceAccount:voice@example.invalid" && length(google_project_iam_member.voice_datastore_user.condition) == 1 && google_project_iam_member.voice_datastore_user.condition[0].expression == "resource.name == \"projects/${var.project}/databases/(default)\""
+    condition     = module.core.database.name == "(default)" && module.core.database.project == var.project && google_project_iam_member.voice_datastore_user.project == var.project && google_project_iam_member.voice_datastore_user.role == "roles/datastore.user" && google_project_iam_member.voice_datastore_user.member == "serviceAccount:voice@example.invalid" && length(google_project_iam_member.voice_datastore_user.condition) == 1 && google_project_iam_member.voice_datastore_user.condition[0].expression == "resource.name == \"projects/${var.project}/databases/(default)\""
     error_message = "Voice Firestore access must be restricted to this project's exact default database."
   }
   assert {
@@ -590,19 +584,13 @@ run "voice_least_privilege_prod" {
   # grant collections in this module, including optional email and provider-secret grants.
   assert {
     condition = alltrue([for grant in concat(
-      values(google_project_iam_member.datastore_user),
+      module.core.grants,
       values(google_project_iam_member.auth_email),
-      [google_project_iam_member.worker_speech_client],
-      values(google_storage_bucket_iam_member.object_admin),
-      [google_storage_bucket_iam_member.stt_agent_viewer],
-      values(google_cloud_tasks_queue_iam_member.enqueuer),
-      values(google_service_account_iam_member.tasks_invoker_user),
       [google_secret_manager_secret_iam_member.resend_api],
       google_secret_manager_secret_iam_member.resend_worker,
-      values(google_secret_manager_secret_iam_member.hmac),
-      values(google_secret_manager_secret_iam_member.worker_provider),
+      module.secrets.grants,
       [google_cloud_run_v2_service_iam_member.api_public, google_cloud_run_v2_service_iam_member.worker_tasks_invoker, google_cloud_run_v2_service_iam_member.voice_public]
-    ) : grant.member != "serviceAccount:voice@example.invalid"]) && module.api_signed_url.member != "serviceAccount:voice@example.invalid"
+    ) : grant.member != "serviceAccount:voice@example.invalid"]) && module.core.api_signed_url_member != "serviceAccount:voice@example.invalid"
     error_message = "Voice must not acquire API/worker, provider-key, Resend, storage, queue, impersonation or other service grants."
   }
 }

@@ -3,7 +3,8 @@
 This root manages the `onolys-eval` project only: eval backend and worker Cloud Run services, Cloud Tasks,
 buckets, Firestore database, Hosting site, identity, secrets, IAM and the deployer identity. Product staging and
 production are owned by `Onolys/onolys` and are not defined here; the root refuses any project other than `onolys-eval`.
-The shared resources live in `../modules/environment`.
+The eval services live in `../modules/environment`; its data plane, secret shells and deployer grants come from
+`onolys/infra/modules/{runtime-core,runtime-secrets,deployer-access}` with eval inputs.
 Examples are in `examples/`; state buckets and credentials are configured separately.
 
 See [runtime settings and staged rollout](../../../docs/eval/implementation/isolated-environments.md).

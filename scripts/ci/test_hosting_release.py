@@ -108,6 +108,42 @@ class HostingConfigTests(unittest.TestCase):
                 prepare_hosting(root, "eval", "onolys-eval-app", origin + "/other", path)
 
 
+    def test_eval_policy_is_the_product_policy_with_only_eval_csp_origins(self):
+        root = Path(__file__).resolve().parents[2]
+        origin = "https://eval-abcd.us-central1.run.app"
+        product = json.loads((root / "onolys/web/firebase.json").read_text())["hosting"][0]
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp)
+            prepare_hosting(root, "eval", "onolys-eval-app", origin, path)
+            policy = json.loads((path / "firebase.json").read_text())["hosting"]
+        self.assertEqual(policy["ignore"], product["ignore"])
+        self.assertEqual(policy["rewrites"], [{"source": "**", "destination": "/index.html"}])
+        by_source = {rule["source"]: rule["headers"] for rule in policy["headers"]}
+        shared = {rule["source"]: rule["headers"] for rule in product["headers"]}
+        self.assertEqual(by_source["/assets/**"], shared["/assets/**"])
+        csp = {header["key"]: header["value"] for header in by_source["**"]}
+        product_csp = {header["key"]: header["value"] for header in shared["**"]}
+        self.assertEqual({k: v for k, v in csp.items() if k != "Content-Security-Policy"},
+                         {k: v for k, v in product_csp.items() if k != "Content-Security-Policy"})
+        self.assertEqual(
+            csp["Content-Security-Policy"],
+            "default-src 'self'; script-src 'self' https://apis.google.com; connect-src 'self' " + origin
+            + " https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://storage.googleapis.com;"
+            " frame-src 'self' https://accounts.google.com https://*.firebaseapp.com; img-src 'self' data:;"
+            " style-src 'self'; frame-ancestors 'none'",
+        )
+
+    def test_eval_firebase_config_has_no_hosting_and_the_product_emulators(self):
+        root = Path(__file__).resolve().parents[2]
+        eval_config = json.loads((root / "eval/firebase/firebase.json").read_text())
+        product = json.loads((root / "onolys/firebase/firebase.json").read_text())
+        self.assertNotIn("hosting", eval_config)
+        self.assertEqual(eval_config["emulators"], product["emulators"])
+        self.assertEqual(eval_config["firestore"], product["firestore"])
+        rules = (root / "eval/firebase/firestore.rules").read_text()
+        self.assertEqual(rules.count("allow "), 1)
+        self.assertIn("allow read, write: if false;", rules)
+
 
 class HostingSetupTests(unittest.TestCase):
     def test_accepts_only_the_dedicated_provider_and_project_account(self):

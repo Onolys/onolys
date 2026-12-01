@@ -13,20 +13,28 @@ from zipfile import BadZipFile, ZipFile
 
 
 ROOT = Path(__file__).resolve().parents[2]
-TARGETS = {
-    "prod": ("onolys", "onolys/web/firebase.json", "app"),
-    "eval": ("onolys-eval", "eval/firebase.json", "eval"),
-}
+# Project per role. Both roles derive their Hosting policy from the canonical `app` entry in
+# `onolys/web/firebase.json`; eval overrides only the CSP origins (see `eval_policy`).
+TARGETS = {"prod": "onolys", "eval": "onolys-eval"}
+HOSTING_CONFIG = "onolys/web/firebase.json"
+HOSTING_TARGET = "app"
 MAX_ARCHIVE_SIZE = 100 * 1024 * 1024
 MAX_FILES = 2000
 ROOT_FILES = {"index.html", "theme-init.js", "boot-recovery.js"}
 ASSET = re.compile(r"assets/[A-Za-z0-9_-][A-Za-z0-9._-]*\.(?:js|mjs|css|json|svg|png|jpe?g|webp|avif|ico|gif|woff2?|ttf|otf|mp3|ogg|wav|mp4|webm|wasm)")
 ORIGIN = re.compile(r"https://[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*\.run\.app")
 EVAL_ORIGIN = "__EVAL_BACKEND_ORIGIN__"
+# Eval inputs to the shared Hosting policy: the browser may call its own backend, Firebase Auth and signed GCS
+# uploads. It has no Firestore listener, voice relay or audio playback.
+EVAL_CSP_DIRECTIVES = {
+    "connect-src": ["'self'", EVAL_ORIGIN, "https://identitytoolkit.googleapis.com",
+                    "https://securetoken.googleapis.com", "https://storage.googleapis.com"],
+    "media-src": None,
+}
 
 
 def validate_target(role: str, project: str, provider: str, account: str) -> None:
-    expected_project = TARGETS[role][0]
+    expected_project = TARGETS[role]
     if project != expected_project:
         raise ValueError(f"{role} Hosting requires project {expected_project}")
     if not re.fullmatch(r"projects/[0-9]+/locations/global/workloadIdentityPools/github-hosting/providers/github-hosting", provider):
@@ -108,14 +116,40 @@ def extract_dist(archive: Path, digest: str, dist: Path) -> None:
                 shutil.copyfileobj(source, output)
 
 
+def eval_policy(policy: dict) -> dict:
+    """Derive eval's Hosting policy from the product one: no API rewrite and eval's CSP directives."""
+    rewrites = [rule for rule in policy["rewrites"] if "run" not in rule]
+    headers = json.loads(json.dumps(policy["headers"]))
+    changed = 0
+    for rule in headers:
+        for header in rule["headers"]:
+            if header["key"] != "Content-Security-Policy":
+                continue
+            directives = {}
+            for part in header["value"].split("; "):
+                name, _, sources = part.partition(" ")
+                directives[name] = sources
+            for name, sources in EVAL_CSP_DIRECTIVES.items():
+                if sources is None:
+                    directives.pop(name, None)
+                else:
+                    directives[name] = " ".join(sources)
+            header["value"] = "; ".join(f"{name} {sources}" for name, sources in directives.items())
+            changed += 1
+    if changed != 1:
+        raise ValueError("Expected exactly one Content-Security-Policy header in the product Hosting policy")
+    return {**policy, "rewrites": rewrites, "headers": headers}
+
+
 def prepare_hosting(root: Path, role: str, site: str, backend_url: str, publish_dir: Path) -> None:
-    _, config_path, target = TARGETS[role]
     if not re.fullmatch(r"[a-z0-9][a-z0-9-]{2,28}[a-z0-9]", site) or (role == "prod" and site != "onolys-app"):
         raise ValueError(f"Unexpected Hosting site for {role}")
-    config = json.loads((root / config_path).read_text())
-    entry, = (entry for entry in config["hosting"] if entry.get("target") == target)
+    config = json.loads((root / HOSTING_CONFIG).read_text())
+    entry, = (entry for entry in config["hosting"] if entry.get("target") == HOSTING_TARGET)
     # Keep this a static CLI deploy, even if the trusted config later gains other targets or hooks.
     policy = {key: entry[key] for key in ("ignore", "rewrites", "headers")}
+    if role == "eval":
+        policy = eval_policy(policy)
     config_text = json.dumps({"hosting": {"site": site, "public": "dist", **policy}}, indent=2)
     if role == "eval":
         origin = backend_url.removesuffix("/")

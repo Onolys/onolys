@@ -21,7 +21,7 @@ from onolys_api.tasks.handlers import HandlerSpec
 from onolys_api.tasks.queue import TaskPayload
 
 pytestmark = pytest.mark.unit
-INFRA = Path(__file__).resolve().parents[3] / "infra/modules/environment/main.tf"
+INFRA = Path(__file__).resolve().parents[3] / "infra/modules/runtime-core/main.tf"
 
 
 @pytest.fixture
