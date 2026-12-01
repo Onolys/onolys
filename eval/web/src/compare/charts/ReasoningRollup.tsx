@@ -5,6 +5,7 @@ import { naText } from '../report/helpers';
 import { sessionLabel, type SessionLabels } from '../sessionLabel';
 import '../deepDive.css';
 import { Button, NOTE, Disclosure } from '@ds';
+import { SNIPPET_PAGE_SIZE } from '../../constants';
 
 export type HumanCount={value:number|null;n:number;na:{reason:string}|null};
 type Api=CompareTabProps<unknown>['api'];
@@ -44,7 +45,7 @@ function ReasoningPanel({code,combo,letter,count,api,runs,labels}:{labels:Sessio
 export function ReasoningRollup({codes,human,rationaleCounts,combos,letter,api,runs,labels}:{labels:SessionLabels;codes:string[];human:Record<string,HumanCount>;rationaleCounts:Record<string,Record<string,number>>;combos:string[];letter:(key:string)=>string;api:Api;runs:string[]}) {
  return <section className="deep-reasoning"><h3 className="deep-section-title">Reasoning roll-up</h3>
   <Disclosure label="Show reasoning roll-up">
-   <p className={`${NOTE} mt-2`}>Snippets load when a code is opened, up to 50 per page.</p>
+   <p className={`${NOTE} mt-2`}>Snippets load when a code is opened, up to {SNIPPET_PAGE_SIZE} per page.</p>
    {codes.map(code=><Disclosure key={code} label={code}><div className="deep-reasoning-columns"><section aria-label={`${code} Human`}><h5>Human</h5><p>Count: {human[code]?.value??naText(human[code]?.na??null)} · n={human[code]?.n??0}</p><ReasoningPanel key={`h-${runs.join(',')}`} code={code} letter="Human" count={undefined} api={api} runs={runs} labels={labels}/></section>{combos.map(key=><ReasoningPanel key={`${key}-${runs.join(',')}`} code={code} combo={key} letter={letter(key)} count={rationaleCounts[code]?.[key]} api={api} runs={runs} labels={labels}/>)}</div></Disclosure>)}
   </Disclosure>
  </section>;

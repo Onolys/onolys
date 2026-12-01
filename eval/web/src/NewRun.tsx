@@ -7,16 +7,12 @@ import { apiKey } from './queries';
 import { AppDialog } from './ui/AppDialog';
 import { DatasetErrorBanner } from './DatasetErrorBanner';
 import { buildCompareUrl } from './compare/compareUrl';
-import { MAX_UNITS } from './constants';
+import { DEFAULT_SESSIONS, MAX_DESCRIPTION_CHARS, MAX_GOAL_CHARS, MAX_NAME_CHARS, MAX_POLL_MS, MAX_UNITS, MAX_UPLOAD_MIB, POLL_MS, UPLOAD_ACCEPT } from './constants';
 import { comboKey, countText, effortsFor, modelChoices, modelMap, planCount, restrictSelection, skippedText, tiersFor, tooLargeMessage, validateSelection } from './matrix';
 
 const emptySelection: Selection = { models: [], tiers: [], efforts: [] };
 const message = (error: unknown) => error instanceof Error ? error.message : 'Something went wrong. Please try again.';
-const POLL_MS = 3000, MAX_POLL_MS = 30000;
-const MAX_GOAL = 4000; // RunRequest.change_goal limit
 const toggle = (values: string[], value: string) => values.includes(value) ? values.filter(v => v !== value) : [...values, value];
-
-const DEFAULT_SESSIONS = 50;
 
 /** Labelled design-system checkbox (as in prod forms). */
 function Check({ checked, disabled, onChange, children }: { checked: boolean; disabled?: boolean; onChange: (checked: boolean) => void; children: React.ReactNode }) {
@@ -197,8 +193,8 @@ export function NewRun({ api, onLaunchCreated }: { api: EvalApi; onLaunchCreated
     <form aria-busy={busy} onSubmit={event => { event.preventDefault(); startRun(); }}>
       {busy && <p role="status">Working…</p>}
       <fieldset disabled={busy}><legend>Run details</legend>
-        <label>Name (optional)<Input value={name} maxLength={200} onChange={event => setName(event.target.value)} /></label>
-        <label>Description (optional)<Textarea value={description} maxLength={4000} rows={3} onChange={event => setDescription(event.target.value)} /></label>
+        <label>Name (optional)<Input value={name} maxLength={MAX_NAME_CHARS} onChange={event => setName(event.target.value)} /></label>
+        <label>Description (optional)<Textarea value={description} maxLength={MAX_DESCRIPTION_CHARS} rows={3} onChange={event => setDescription(event.target.value)} /></label>
       </fieldset>
       <fieldset disabled={busy}><legend>Input</legend>
         <RadioGroup className="choice-row" aria-label="Input source" value={mode} onValueChange={value => changeMode(value as Mode)}>{(['dataset', 'upload'] as const).map(value => <label key={value}><RadioGroupItem value={value} />{value === 'dataset' ? 'Dataset' : 'Upload'}</label>)}</RadioGroup>
@@ -208,10 +204,10 @@ export function NewRun({ api, onLaunchCreated }: { api: EvalApi; onLaunchCreated
           {selectedDataset && <dl className="dataset-source" data-testid="dataset-source">{sourceLine(selectedDataset).split(' · ').map(line => { const separator = line.indexOf(':'); return <div key={line}><dt>{separator >= 0 ? line.slice(0, separator) : 'MITI version'}</dt><dd>{separator >= 0 ? line.slice(separator + 2) : line}</dd></div>; })}</dl>}
           {datasetReady && totalSessions > 0 && <label className="session-limit">Sessions to run: {shownLimit} of {totalSessions}<input type="range" style={{ '--range-fill': `${totalSessions <= 1 ? 100 : (shownLimit - 1) / (totalSessions - 1) * 100}%` } as CSSProperties} min={1} max={totalSessions} step={1} value={shownLimit} aria-valuetext={`${shownLimit} of ${totalSessions} sessions`} onChange={event => setSessionLimit(Number(event.target.value))} /></label>}
         </> : <>
-          <label>Session file<Input type="file" accept=".mp3,.wav,.m4a,.webm,.ogg,.json,.txt" onChange={event => { invalidateUpload(); setFile(event.target.files?.[0]); }} /></label>
-          <p>Recordings up to 300 MiB upload directly to storage. Keep this page open while the recording uploads.</p>
+          <label>Session file<Input type="file" accept={UPLOAD_ACCEPT} onChange={event => { invalidateUpload(); setFile(event.target.files?.[0]); }} /></label>
+          <p>Recordings up to {MAX_UPLOAD_MIB} MiB upload directly to storage. Keep this page open while the recording uploads.</p>
           <label>Gold file (optional)<Input type="file" accept=".json,application/json" onChange={event => { invalidateUpload(); setGold(event.target.files?.[0]); }} /></label>
-          <label>Change goal<Input value={goal} maxLength={MAX_GOAL} onChange={event => { invalidateUpload(); setGoal(event.target.value); }} /></label><small>{goal.length} / {MAX_GOAL}</small>
+          <label>Change goal<Input value={goal} maxLength={MAX_GOAL_CHARS} onChange={event => { invalidateUpload(); setGoal(event.target.value); }} /></label><small>{goal.length} / {MAX_GOAL_CHARS}</small>
           <label>Language<Input value={language} placeholder="e.g. en" onChange={event => { invalidateUpload(); setLanguage(event.target.value); }} /></label>
           <Check checked={overrideSpan} onChange={value => { invalidateUpload(); setOverrideSpan(value); }}>Override coded portion</Check>
           {overrideSpan && <fieldset><legend>Coded portion</legend><p>Start is included; end is excluded. Turn numbers start at zero.</p>
