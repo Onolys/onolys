@@ -5,13 +5,14 @@ from copy import deepcopy
 import pytest
 from helpers.contract_data import gold_data, manifest_data
 
+from onolys_eval.gold import COUNT_IDS, GLOBAL_IDS
 from onolys_eval.manifest import DatasetManifest
 from onolys_eval.upload import upload_dataset
 
 
 class FakeClient:
-    def __init__(self):
-        self.objects = {}
+    def __init__(self, objects=None):
+        self.objects = dict(objects or {})
         self.buckets = []
 
     def bucket(self, name):
@@ -22,6 +23,12 @@ class FakeClient:
         objects = self.objects
 
         class Blob:
+            def exists(self):
+                return name in objects
+
+            def download_as_bytes(self):
+                return objects[name][0]
+
             def upload_from_filename(self, filename, *, content_type):
                 from pathlib import Path
                 objects[name] = (Path(filename).read_bytes(), content_type)
@@ -69,7 +76,9 @@ def test_exact_layout_and_rendered_manifest(tmp_path):
     assert set(client.objects) == {prefix + name for name in [
         'manifest.json', 'one/transcript.json', 'one/gold.json',
         'one/raw/coded.pdf', 'one/raw/uncoded.pdf', 'one/raw/audio.mp3']}
-    assert json.loads(client.objects[prefix + 'manifest.json'][0]) == manifest.model_dump(mode='json')
+    published = json.loads(client.objects[prefix + 'manifest.json'][0])
+    extra = {'label_coverage', 'dataset_notes', 'gold_sha256'}
+    assert {k: v for k, v in published.items() if k not in extra} == manifest.model_dump(mode='json')
     assert client.objects[prefix + 'one/raw/audio.mp3'][1] == 'audio/mpeg'
 
 
@@ -153,3 +162,54 @@ def test_adc_client_and_bucket_follow_isolated_eval_configuration(tmp_path, monk
     upload_dataset(manifest, tmp_path)
     assert projects == ['onolys-eval']
     assert client.buckets == ['onolys-eval-datasets']
+
+
+def test_manifest_records_coverage_notes_and_gold_sha_per_session(tmp_path):
+    from onolys_eval.canonical import canonical_sha256
+    client = FakeClient()
+    upload_dataset(dataset(tmp_path, second=True), tmp_path, client=client)
+    published = json.loads(client.objects['datasets/synthetic/manifest.json'][0])
+    # No mapping.yaml for this id: every count and global is labeled, with line labels.
+    assert published['label_coverage'] == {
+        'counts': list(COUNT_IDS), 'globals': list(GLOBAL_IDS), 'line_labels': True}
+    assert published['dataset_notes'] == []
+    gold = json.loads((tmp_path / 'synthetic/one/gold.json').read_text())
+    assert published['gold_sha256']['one'] == canonical_sha256(gold)
+    assert set(published['gold_sha256']) == {'one', 'two'}
+
+
+def test_reupload_of_unchanged_gold_is_accepted(tmp_path):
+    client = FakeClient()
+    manifest = dataset(tmp_path)
+    upload_dataset(manifest, tmp_path, client=client)
+    upload_dataset(manifest, tmp_path, client=FakeClient(client.objects))
+
+
+def test_changed_gold_under_an_existing_id_is_refused_before_any_write(tmp_path):
+    manifest = dataset(tmp_path)
+    first = FakeClient()
+    upload_dataset(manifest, tmp_path, client=first)
+    gold_path = tmp_path / 'synthetic/one/gold.json'
+    gold = json.loads(gold_path.read_text())
+    gold['source']['sha256'] = 'b' * 64
+    gold_path.write_text(json.dumps(gold))
+    second = FakeClient(first.objects)
+    before = dict(second.objects)
+    with pytest.raises(ValueError, match='one.*new session id'):
+        upload_dataset(manifest, tmp_path, client=second)
+    assert second.objects == before
+
+
+def test_changed_gold_is_caught_for_a_manifest_published_without_shas(tmp_path):
+    manifest = dataset(tmp_path)
+    first = FakeClient()
+    upload_dataset(manifest, tmp_path, client=first)
+    old = json.loads(first.objects['datasets/synthetic/manifest.json'][0])
+    del old['gold_sha256']
+    first.objects['datasets/synthetic/manifest.json'] = (json.dumps(old).encode(), 'application/json')
+    gold_path = tmp_path / 'synthetic/one/gold.json'
+    gold = json.loads(gold_path.read_text())
+    gold['source']['sha256'] = 'c' * 64
+    gold_path.write_text(json.dumps(gold))
+    with pytest.raises(ValueError, match='new session id'):
+        upload_dataset(manifest, tmp_path, client=FakeClient(first.objects))

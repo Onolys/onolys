@@ -1,7 +1,7 @@
 """The `eval_runs/{id}` doc: one engine x one combo, the rollup record of a run.
 
 Run refs are embedded (no units subcollection). The doc is bounded by `MAX_UNITS` cells x at
-most 8 attempts, which stays well under Firestore's 1 MiB document limit.
+most `CELL_MAX_ATTEMPTS` attempts, which stays well under Firestore's 1 MiB document limit.
 """
 
 from onolys_eval_backend.constants import ZERO_USAGE, ModelKind

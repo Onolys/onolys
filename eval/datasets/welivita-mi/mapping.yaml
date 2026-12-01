@@ -19,3 +19,4 @@ ignored_labels: [Support, Self-Disclose, Other]
 labeled: [gi, persuade, persuade_permission, question, sr, cr, affirm, emphasize_autonomy, confront]
 label_scheme: Welivita & Pu MI labels mapped to MITI counts (partial)
 label_source: Welivita & Pu human annotations (final agreed label)
+labeled_globals: []

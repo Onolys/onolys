@@ -7,7 +7,6 @@ from compare.data import load_scenario
 
 from onolys_eval.summary.projections import (
     TranscriptChanged,
-    label_coverage,
     parse_report,
     project_gold,
     project_transcript,
@@ -113,26 +112,6 @@ def test_gold_projection_no_labels_hlqc():
     g = project_gold(src["sessions"][0]["gold"])
     assert g.counts == {} and g.globals == {} and g.utterance_codes is None
     assert g.quality_label in ("high", "low")
-
-
-def test_label_coverage_table():
-    c = label_coverage("casaa-miti421-video2013")
-    assert len(c.counts) == 10 and len(c.globals) == 4 and c.line_labels
-    assert set(label_coverage("annomi").counts) == {"question", "sr", "cr", "gi"}
-    assert label_coverage("annomi").globals == ()
-    assert "seek_collab" not in label_coverage("automisc-human").counts
-    assert len(label_coverage("welivita-mi").counts) == 9
-    assert label_coverage("annosum-mi").globals == ("empathy",)
-    assert not label_coverage("hlqc").line_labels and label_coverage("hlqc").counts == ()
-    assert label_coverage("mi-tags-sample").counts.__len__() == 7
-    assert label_coverage("nope-unknown") is None
-
-
-def test_label_coverage_matches_the_dataset_mappings():
-    from onolys_eval.convert.base import load_mapping
-    for dataset_id in ("mi-tags-sample", "automisc-human", "welivita-mi", "annomi",
-                       "annosum-mi", "hlqc"):
-        assert tuple(load_mapping(dataset_id).labeled) == label_coverage(dataset_id).counts, dataset_id
 
 
 def _tx(name="lines"):

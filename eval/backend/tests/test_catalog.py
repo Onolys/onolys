@@ -14,6 +14,7 @@ from onolys_engine import Engine, RouteRegistry
 from onolys_engine.support import load_models, load_registry, resolve_preset
 
 from onolys_eval_backend import create_app
+from onolys_eval_backend.catalog import read_dataset
 from onolys_eval_backend.config import EvalConfig
 from onolys_eval_backend.services import EvalServices
 from onolys_eval_backend.storage import write_json
@@ -379,3 +380,32 @@ def test_unavailable_upload_is_logged_with_its_failure_class(
     assert record.fields["operation"] == "upload_lookup"
     assert record.fields["failure_class"] == failure_class
     assert "store down" not in caplog.text
+
+
+def test_published_fields_are_read_but_not_served_by_the_catalog(catalog_services):
+    published = {**manifest(), "label_coverage": {"counts": ["question"], "globals": [], "line_labels": True},
+                 "dataset_notes": ["A note."], "gold_sha256": {"one": "a" * 64}}
+    write_json(catalog_services.datasets, "datasets/synthetic/manifest.json", published)
+    read = read_dataset(catalog_services.datasets, "synthetic")
+    assert read.label_coverage.counts == ["question"] and read.dataset_notes == ["A note."]
+    detail = client(catalog_services).get("/v1/datasets/synthetic", headers=AUTH).json()
+    assert not {"label_coverage", "dataset_notes", "gold_sha256"} & detail.keys()
+
+
+def test_dataset_info_comes_from_the_published_manifest(catalog_services):
+    from types import SimpleNamespace
+
+    from onolys_eval_backend.compare.source import ServiceEvalRunSource
+    write_json(catalog_services.datasets, "datasets/synthetic/manifest.json", {
+        **manifest(), "label_coverage": {"counts": ["gi"], "globals": ["empathy"], "line_labels": False},
+        "dataset_notes": ["A note."]})
+    write_json(catalog_services.datasets, "datasets/older/manifest.json",
+               {**manifest(), "dataset_id": "older"})
+    source = ServiceEvalRunSource(SimpleNamespace(datasets=catalog_services.datasets), "alice")
+    assert source.dataset_info("synthetic") == {
+        "label_coverage": {"counts": ["gi"], "globals": ["empathy"], "line_labels": False},
+        "dataset_notes": ["A note."]}
+    unknown = {"label_coverage": None, "dataset_notes": []}
+    assert source.dataset_info("older") == unknown   # published before coverage was recorded
+    assert source.dataset_info("absent") == unknown
+    assert source.dataset_info(None) == unknown

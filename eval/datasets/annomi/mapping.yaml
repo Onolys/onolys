@@ -8,3 +8,6 @@ labels: {question: question, simple: sr, complex: cr, information: gi}
 labeled: [gi, question, sr, cr]
 label_scheme: AnnoMI codes mapped to MITI counts (partial)
 label_source: AnnoMI expert annotators (AnnoMI-full.csv)
+labeled_globals: []
+dataset_notes:
+  - "AnnoMI codes are per utterance and several annotators may disagree; gold takes the majority vote per utterance, so line labels are coarser than MITI coding."

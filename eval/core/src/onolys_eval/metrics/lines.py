@@ -24,9 +24,6 @@ NONE = "none"
 MULTI = "multi"
 MISSING_HUMAN = "human"
 NO_HUMAN_LINE_LABELS = "no human line labels"
-_ANNOMI_NOTE = ("AnnoMI codes are per utterance and several annotators may disagree; gold takes "
-                "the majority vote per utterance, so line labels are coarser than MITI coding.")
-DATASET_NOTES = {"annomi": _ANNOMI_NOTE, "annosum-mi": _ANNOMI_NOTE}
 
 
 @dataclass(frozen=True)
@@ -126,11 +123,10 @@ def _session_score(aligned, runs: Sequence[ParsedRun], universe, order):
 
 
 def compute_line_metrics(sessions: Sequence[LineSession], combos: Sequence[str],
-                         codes_labeled: Sequence[str], dataset_id: str | None = None) -> LineMetrics:
+                         codes_labeled: Sequence[str],
+                         dataset_notes: Sequence[str] = ()) -> LineMetrics:
     """Line metrics over the requested `combos`; `codes_labeled` is the universe of coded labels."""
-    out = LineMetrics(codes_labeled=tuple(codes_labeled))
-    if dataset_id in DATASET_NOTES:
-        out.dataset_notes.append(DATASET_NOTES[dataset_id])
+    out = LineMetrics(codes_labeled=tuple(codes_labeled), dataset_notes=list(dataset_notes))
     labeled = [s for s in sessions if s.human.utterance_codes is not None]
     if not labeled:
         out.missing = MISSING_HUMAN
@@ -181,7 +177,7 @@ def line_cohort(data) -> tuple[list[str], list[str], list[LineSession]]:
 def line_result(data) -> LineMetrics:
     """Line metrics of the paired cohort (`data` is a CompareData)."""
     codes, active, paired = line_cohort(data)
-    return compute_line_metrics(paired, active, codes, data.projection.group.get("dataset_id"))
+    return compute_line_metrics(paired, active, codes, data.dataset_notes)
 
 
 def line_na_reason(result: LineMetrics, line: ComboLines | None) -> str:

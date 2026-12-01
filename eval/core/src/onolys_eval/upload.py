@@ -4,10 +4,12 @@ import os
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+from .canonical import canonical_sha256
 from .convert import resolve_sessions
+from .convert.base import label_coverage, load_mapping
 from .fetch import default_cache, require_external_path
 from .gold import load_gold
-from .manifest import DatasetManifest
+from .manifest import DatasetManifest, PublishedManifest
 
 
 def _require_env(name: str) -> str:
@@ -27,6 +29,20 @@ def datasets_bucket() -> str:
     return _require_env("DATASETS_BUCKET")
 
 
+def _published_gold_shas(bucket, prefix: str, session_ids) -> dict[str, str]:
+    """Gold hash of each already-published session: the manifest's, else its gold blob's."""
+    manifest_blob = bucket.blob(prefix + "manifest.json")
+    if not manifest_blob.exists():
+        return {}
+    recorded = json.loads(manifest_blob.download_as_bytes()).get("gold_sha256") or {}
+    shas = {sid: recorded[sid] for sid in session_ids if sid in recorded}
+    for sid in session_ids:
+        gold_blob = bucket.blob(f"{prefix}{sid}/gold.json")
+        if sid not in shas and gold_blob.exists():
+            shas[sid] = canonical_sha256(json.loads(gold_blob.download_as_bytes()))
+    return shas
+
+
 def upload_dataset(
     manifest: DatasetManifest, cache: str | Path | None = None, *, client=None,
 ) -> int:
@@ -39,11 +55,12 @@ def upload_dataset(
     manifest = resolve_sessions(manifest, cache_path)
     dataset_path = cache_path / manifest.dataset_id
     prefix = f"datasets/{manifest.dataset_id}/"
-    assets = []
+    assets, gold_shas = [], {}
     for session in manifest.sessions:
         session_path = dataset_path / session.session_id
         gold_path = require_external_path(session_path / "gold.json")
         gold = load_gold(gold_path)
+        gold_shas[session.session_id] = canonical_sha256(json.loads(gold_path.read_text()))
         if (gold.dataset_id, gold.session_id) != (manifest.dataset_id, session.session_id):
             raise ValueError(f"Gold identity mismatch: {session.session_id}")
         if gold.parse.warnings:
@@ -68,6 +85,13 @@ def upload_dataset(
 
         client = storage.Client(project=project)
     bucket = client.bucket(bucket_name)
+    changed = sorted(
+        sid for sid, sha in _published_gold_shas(bucket, prefix, gold_shas).items()
+        if gold_shas[sid] != sha)
+    if changed:
+        raise ValueError(
+            f"Gold changed for published session id(s) {', '.join(changed)}; "
+            "changed labels or transcript need a new session id (core rule 2)")
 
     def put(asset):
         name, path, content_type = asset
@@ -76,8 +100,12 @@ def upload_dataset(
     # Thousand-session datasets: upload objects concurrently; the listing manifest stays last.
     with ThreadPoolExecutor(max_workers=16) as pool:
         list(pool.map(put, assets))
+    mapping = load_mapping(manifest.dataset_id)
+    published = PublishedManifest(
+        **manifest.model_dump(), label_coverage=label_coverage(mapping),
+        dataset_notes=mapping.dataset_notes, gold_sha256=gold_shas)
     bucket.blob(prefix + "manifest.json").upload_from_string(
-        json.dumps(manifest.model_dump(mode="json"), indent=2) + "\n",
+        json.dumps(published.model_dump(mode="json"), indent=2) + "\n",
         content_type="application/json",
     )
     return len(assets) + 1

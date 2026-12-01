@@ -302,7 +302,7 @@ def build_session(manifest: DatasetManifest, session: SessionManifest,
     for key, printed in coded.printed_counts.items():
         if counts[key] != printed:
             warnings.append(f"printed-count-mismatch: {key}: derived={counts[key]} printed={printed}")
-    transcript = {"language": "en", "turns": turns}
+    transcript = {"language": manifest.language, "turns": turns}
     if any(w.startswith(("globals-missing:", "globals-out-of-range:")) for w in warnings):
         return transcript, None, warnings
     gold = Gold.model_validate({

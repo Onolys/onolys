@@ -1,6 +1,5 @@
 """Import immutable eval inputs with content-addressed transcript and gold blobs."""
 
-import hashlib
 import json
 from dataclasses import dataclass
 from typing import Literal
@@ -14,6 +13,7 @@ from onolys_api.transcription.transcript import (
     validate_transcript_input,
 )
 from onolys_engine import MAX_CHANGE_GOAL_CHARS, CodedSpan, Engine, Transcript
+from onolys_eval.canonical import canonical_bytes, canonical_sha256
 from onolys_eval.constants import DEFAULT_EVALUATION
 from onolys_eval.gold import Gold
 from pydantic import BaseModel, Field
@@ -24,16 +24,6 @@ from onolys_eval_backend.storage import read_json
 
 class SessionImportError(ValueError):
     """An input problem with a message safe to show."""
-
-
-def canonical_bytes(obj) -> bytes:
-    return json.dumps(
-        obj, sort_keys=True, ensure_ascii=False, separators=(",", ":"), allow_nan=False
-    ).encode()
-
-
-def canonical_sha256(obj) -> str:
-    return hashlib.sha256(canonical_bytes(obj)).hexdigest()
 
 
 class BlobRef(BaseModel):

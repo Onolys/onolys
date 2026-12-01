@@ -35,11 +35,10 @@ def line_table(data):
         return {"rows": [], "missing": MISSING_HUMAN}
 
     codes, keys, paired = line_cohort(data)
-    dataset = data.projection.group.get("dataset_id")
     universe = frozenset(codes)
     rows = []
     for session in data.line_sessions:
-        result = compute_line_metrics([session], keys, codes, dataset)
+        result = compute_line_metrics([session], keys, codes, data.dataset_notes)
         rows.append(_row(session.session_id, len(aligned(session, universe)), result, keys))
 
     human_count = sum(len(aligned(session, universe)) for session in paired)

@@ -38,7 +38,7 @@ Source recheck on main at `03664d29` (stage 03 U01–U08 merged, U07 in #153 aft
 | R14 | Eval backend: cell usage across retries and failure logs | F-073, F-197 | R11 | done (fix/audit-final) |
 | R15 | Eval backend: gold, span and unavailable-state errors | F-006, F-072, F-134 | R03, R14 | done (fix/audit-final) |
 | R16 | Eval backend and core: typed unavailable states and source decoding | F-162 | R15 | done (fix/audit-final) |
-| R17 | Eval dataset manifest: label coverage, notes, gold sha and text | F-039, F-119, F-133 | R16 | todo |
+| R17 | Eval dataset manifest: label coverage, notes, gold sha and text | F-039, F-119, F-133 | R16 | done (fix/audit-final) |
 | R18 | Eval backend and core: literals and engine-declared change goal | F-017, F-171 | R12, R17 | todo |
 | R19 | Eval backend image contents | F-170 | R17 | todo |
 | R20 | Eval backend: feature layout | F-053 | R14–R19 | todo |

@@ -9,7 +9,7 @@ from onolys_api.data.blobs import BlobNotFoundError, BlobStore
 from onolys_engine import ConfigError, Engine
 from onolys_engine.support import find_model, resolve_preset
 from onolys_eval.constants import DEFAULT_EVALUATION, EVALUATION_IDS
-from onolys_eval.manifest import DatasetManifest, SessionManifest
+from onolys_eval.manifest import DatasetManifest, PublishedManifest, SessionManifest
 from pydantic import BaseModel, ValidationError, create_model
 
 from onolys_eval_backend.access import owned_upload
@@ -76,6 +76,11 @@ DatasetMetadata = create_model(
        if name in _CATALOG_FIELDS},
     session_count=(int, ...),
 )
+
+
+# Fields upload derives; the catalog API does not serve them.
+PUBLISHED_ONLY_FIELDS = frozenset(
+    PublishedManifest.model_fields.keys() - DatasetManifest.model_fields.keys())
 
 
 class DatasetError(BaseModel):
@@ -187,9 +192,9 @@ def log_failure(exc: Exception, dataset_id: str | None) -> str:
     return failure_reason(exc)
 
 
-def read_dataset(bucket: BlobStore, dataset_id: str) -> DatasetManifest:
+def read_dataset(bucket: BlobStore, dataset_id: str) -> PublishedManifest:
     """Validate both the dataset metadata and its identity against the bucket directory."""
-    manifest = DatasetManifest.model_validate(
+    manifest = PublishedManifest.model_validate(
         read_json(bucket, f"datasets/{dataset_id}/manifest.json")
     )
     if manifest.dataset_id != dataset_id:
@@ -236,7 +241,8 @@ def dataset_detail(request: Request, dataset_id: str) -> DatasetDetail:
             **session.model_dump(),
             has_gold=f"datasets/{dataset_id}/{session.session_id}/gold.json" in objects,
         ) for session in manifest.sessions]
-        return DatasetDetail(**manifest.model_dump(exclude={"sessions"}), sessions=sessions)
+        return DatasetDetail(
+            **manifest.model_dump(exclude={"sessions", *PUBLISHED_ONLY_FIELDS}), sessions=sessions)
     except BlobNotFoundError:
         log_unavailable(logger, "dataset_detail", "absent", dataset_id=dataset_id)
         raise HTTPException(404, "Dataset not found.") from None
