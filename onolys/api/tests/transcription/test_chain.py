@@ -5,10 +5,10 @@ from datetime import UTC, datetime, timedelta
 from unittest.mock import create_autospec
 
 import pytest
-from onolys_engine import Transcript
+from onolys_engine import SttRun, Transcript
 
 from onolys_api.errors import AdapterError
-from onolys_api.transcription import SttAdapter, SttCompletion, SttRun
+from onolys_api.transcription import SttAdapter, SttCompletion
 from onolys_api.transcription.chain import SttEnqueueError, SttJob, SttPollChain, poll_job
 
 pytestmark = pytest.mark.unit

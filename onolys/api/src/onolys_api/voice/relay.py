@@ -22,6 +22,8 @@ from starlette.websockets import WebSocketDisconnect, WebSocketState
 
 from onolys_api import logs
 from onolys_api.constants import (
+    INTERVIEW_ABANDONED,
+    INTERVIEW_ENDED,
     INTERVIEW_LIVE,
     INTERVIEW_OPEN_STATES,
     RELAY_AUTH_TIMEOUT_S,
@@ -208,7 +210,7 @@ class Relay:
             # never went live and the picker has been open too long: refundable, not a live
             # interview (the sweep's ceiling would cut it off mid-call)
             await _io(
-                settle_interview, self.db, settings, self.uid, self.iid, "abandoned",
+                settle_interview, self.db, settings, self.uid, self.iid, INTERVIEW_ABANDONED,
                 self.clock.wall(),
             )  # fmt: skip
             await self.fail("interview_not_live", CLOSE_NOT_LIVE)
@@ -217,14 +219,14 @@ class Relay:
             gap = (self.clock.wall() - doc.disconnected_at).total_seconds()
             if gap > settings.ai_reconnect_seconds:  # too late: the interview ends as it was
                 await _io(
-                    settle_interview, self.db, settings, self.uid, self.iid, "ended",
+                    settle_interview, self.db, settings, self.uid, self.iid, INTERVIEW_ENDED,
                     self.clock.wall(),
                 )  # fmt: skip
                 await self.fail("interview_not_live", CLOSE_NOT_LIVE)
                 return
         if doc.connects >= settings.ai_max_connects:  # a reconnect loop: end it as it stands
             await _io(
-                settle_interview, self.db, settings, self.uid, self.iid, "ended",
+                settle_interview, self.db, settings, self.uid, self.iid, INTERVIEW_ENDED,
                 self.clock.wall(),
             )  # fmt: skip
             await self.fail("interview_not_live", CLOSE_NOT_LIVE)
@@ -346,7 +348,7 @@ class Relay:
 
     async def _finish(self, duration_s: float) -> None:
         await _io(
-            settle_interview, self.db, self.settings, self.uid, self.iid, "ended",
+            settle_interview, self.db, self.settings, self.uid, self.iid, INTERVIEW_ENDED,
             self.clock.wall(), duration_s, self.conn_id or None,
         )  # fmt: skip
 

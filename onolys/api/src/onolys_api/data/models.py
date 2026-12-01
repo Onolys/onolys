@@ -6,23 +6,26 @@
 import hashlib
 import json
 from datetime import UTC, datetime
-from typing import Any, Literal
+from typing import Any
 
-from onolys_engine import CodedSpan, Transcript
+from onolys_engine import CodedSpan, SttRun, Transcript
 from pydantic import BaseModel, Field, field_validator
 
 from onolys_api.constants import (
     CLIENT_CAPS,
+    FAILURE_TRANSIENT,
+    INTERVIEW_CREATED,
+    MAX_SESSION_RETRIES,
     SESSION_CREATED,
+    SESSION_FAILED,
+    TASK_PENDING,
     UPLOAD_FAILED_TTL,
+    FailureKind,
+    InterviewState,
     SessionState,
     StatusState,
+    TaskStatus,
 )
-from onolys_api.transcription import SttRun
-
-InterviewState = Literal["created", "live", "ended", "abandoned", "uploaded"]
-RunStatus = Literal["pending", "running", "done", "failed"]
-StepStatus = Literal["pending", "running", "done", "failed"]
 
 
 def utcnow() -> datetime:
@@ -89,7 +92,7 @@ class SttInfo(BaseModel):
 
 
 class StepRecord(BaseModel):
-    status: StepStatus = "pending"
+    status: TaskStatus = TASK_PENDING
     attempts: int = 0
     started: datetime | None = None
     ended: datetime | None = None
@@ -109,19 +112,14 @@ class UploadInfo(BaseModel):
     size_bytes: int
 
 
-FailureKind = Literal["transient", "permanent_internal", "user_file"]
-
-
 def error_status_fields(error: "SessionError | None", retry_count: int) -> dict[str, Any]:
     """The status-doc mirror of a session error: `error_code`, `error_kind`, `counted`,
     `retries_left` (retries still allowed when the kind is transient, else 0). One place for
     every writer (advance, fail_stale_session in both repos)."""
-    from onolys_api.constants import MAX_SESSION_RETRIES
-
     if error is None:
         return {"error_code": None, "error_kind": None, "retries_left": 0, "counted": None}
     kind = error.kind
-    left = max(0, MAX_SESSION_RETRIES - retry_count) if kind == "transient" else 0
+    left = max(0, MAX_SESSION_RETRIES - retry_count) if kind == FAILURE_TRANSIENT else 0
     return {"error_code": error.code, "error_kind": kind, "retries_left": left,
             "counted": error.counted}  # fmt: skip
 
@@ -130,10 +128,10 @@ def retry_allowed(sess: dict[str, Any], max_retries: int, step: str | None = Non
     """The one retry rule on a stored session dict, for the db transactions: `failed`, a
     `transient` error, room under the cap, and the failed
     `step` when the caller names one."""
-    if sess.get("state") != "failed" or not sess.get("error"):
+    if sess.get("state") != SESSION_FAILED or not sess.get("error"):
         return False
     err = SessionError.model_validate(sess["error"])
-    if err.kind != "transient" or sess.get("retry_count", 0) >= max_retries:
+    if err.kind != FAILURE_TRANSIENT or sess.get("retry_count", 0) >= max_retries:
         return False
     return step is None or err.step == step
 
@@ -300,7 +298,7 @@ class RunDoc(Doc):
     rating_id: str | None = None
     stt: SttInfo | None = None
     code_version: str = ""
-    status: RunStatus = "pending"
+    status: TaskStatus = TASK_PENDING
     attempts: int = 0
     stage: str | None = None
     started: datetime | None = None
@@ -356,7 +354,7 @@ class InterviewDoc(Doc):
     uid: str
     scenario_id: str
     voice: str
-    state: InterviewState = "created"
+    state: InterviewState = INTERVIEW_CREATED
     created_at: datetime = Field(default_factory=utcnow)
     reservation_date: str
     duration_s: float | None = None

@@ -23,7 +23,7 @@ from onolys_engine import (
 from pydantic import BaseModel, Field
 
 from onolys_api.config import Settings
-from onolys_api.constants import MITI_EVALUATION, RUN_DEADLINE_S, STUB_HINT_KEY
+from onolys_api.constants import MITI_EVALUATION, STUB_HINT_KEY, TASK_DEADLINE_S
 from onolys_api.errors import ApiError
 from onolys_api.tasks.errors import PUBLIC_MESSAGES
 
@@ -95,7 +95,7 @@ class RealEvaluation:
         n_runs = params.get("n_runs")
         if type(n_runs) is not int or n_runs < 1:
             raise ValueError("n_runs must be a positive integer")
-        deadline = time.monotonic() + RUN_DEADLINE_S
+        deadline = time.monotonic() + TASK_DEADLINE_S
         if ctx.deadline is not None:
             deadline = min(deadline, ctx.deadline)
         if ctx.metrics is None:

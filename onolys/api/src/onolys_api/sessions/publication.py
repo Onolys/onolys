@@ -58,7 +58,7 @@ def publish_report(
         usage_charge.release_run_in_transaction(txn, run_snap.reference, run, *usage, False)
         txn.update(run_snap.reference, {
             **run_fields,
-            "status": "done",
+            "status": c.TASK_DONE,
             "ended": now,
             "error": None,
             "artifacts_prefix": db.blobs.uri(prefix),

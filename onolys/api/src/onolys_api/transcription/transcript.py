@@ -9,15 +9,18 @@ from onolys_engine import Transcript
 from pydantic import ValidationError
 
 from onolys_api.constants import (
+    PRIMARY_TRANSCRIPT_LANGUAGES,
     SAMPLES_PER_SPEAKER,
     SESSION_AWAITING_INPUT,
+    SESSION_CREATED,
     TRANSCRIPT_ID,
+    TRANSCRIPT_LANGUAGE_RE,
+    TRANSCRIPT_MAX_SPEAKERS,
+    TRANSCRIPT_MAX_TURN_CHARS,
+    TRANSCRIPT_MAX_TURNS,
+    TRANSCRIPT_MIN_WORDS,
     TRANSCRIPTS_COLLECTION,
 )
-from onolys_api.constants import TRANSCRIPT_MAX_SPEAKERS as MAX_SPEAKERS
-from onolys_api.constants import TRANSCRIPT_MAX_TURN_CHARS as MAX_TURN_CHARS
-from onolys_api.constants import TRANSCRIPT_MAX_TURNS as MAX_TURNS
-from onolys_api.constants import TRANSCRIPT_MIN_WORDS as MIN_WORDS
 from onolys_api.data import blobs as large
 from onolys_api.data import paths
 from onolys_api.data.models import SessionDoc, TranscriptDoc
@@ -66,20 +69,20 @@ def validate_transcript_input(value: object) -> Transcript:
     except ValidationError as error:
         raise _schema_error(error) from None
 
-    if len(transcript.turns) > MAX_TURNS:
+    if len(transcript.turns) > TRANSCRIPT_MAX_TURNS:
         raise _invalid("turns", "too_large", "The transcript may contain at most 5,000 turns.")
     speakers = set()
     words = 0
     for index, turn in enumerate(transcript.turns):
-        if len(turn.text) > MAX_TURN_CHARS:
+        if len(turn.text) > TRANSCRIPT_MAX_TURN_CHARS:
             raise _invalid(
                 f"turns/{index}/text", "too_long", "A turn may contain at most 20,000 characters."
             )
         speakers.add(turn.speaker)
         words += len(turn.text.split())
-    if len(speakers) > MAX_SPEAKERS:
+    if len(speakers) > TRANSCRIPT_MAX_SPEAKERS:
         raise _invalid("turns", "too_large", "The transcript may contain at most 8 speakers.")
-    if words < MIN_WORDS:
+    if words < TRANSCRIPT_MIN_WORDS:
         raise TranscriptInputError(
             "empty_transcript",
             "The transcript must contain at least 50 words.",
@@ -254,23 +257,10 @@ def parse_transcript_txt(source: str | bytes) -> Transcript:
     return validate_transcript_input({"turns": turns})
 
 
-_BCP47 = re.compile(r"^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8}){0,3}$")
-
-
-PRIMARY_LANGUAGES = frozenset(
-    "aa ab ae af ak am an ar as av ay az ba be bg bh bi bm bn bo br bs ca ce ch co cr cs cu cv cy "
-    "da de dv dz ee el en eo es et eu fa ff fi fj fo fr fy ga gd gl gn gu gv ha he hi ho hr ht hu "
-    "hy hz ia id ie ig ii ik io is it iu ja jv ka kg ki kj kk kl km kn ko kr ks ku kv kw ky la lb "
-    "lg li ln lo lt lu lv mg mh mi mk ml mn mr ms mt my na nb nd ne ng nl nn no nr nv ny oc oj om "
-    "or os pa pi pl ps pt qu rm rn ro ru rw sa sc sd se sg si sk sl sm sn so sq sr ss st su sv sw "
-    "ta te tg th ti tk tl tn to tr ts tt tw ty ug uk ur uz ve vi vo wa wo xh yi yo za zh zu "
-    "fil yue".split()
-)
-
-
 def is_supported_language(tag: str) -> bool:
     return tag == "auto" or (
-        bool(_BCP47.match(tag)) and tag.split("-", 1)[0].lower() in PRIMARY_LANGUAGES
+        bool(TRANSCRIPT_LANGUAGE_RE.match(tag))
+        and tag.split("-", 1)[0].lower() in PRIMARY_TRANSCRIPT_LANGUAGES
     )
 
 
@@ -299,7 +289,7 @@ def store_transcript(
         transition_session(db,
             uid, sid,
             transition_plan(
-                to=SESSION_AWAITING_INPUT, step=None, only_from=("created",),
+                to=SESSION_AWAITING_INPUT, step=None, only_from=(SESSION_CREATED,),
                 flags={"transcript_ready": True, "speaker_confirmed": clinician is not None},
                 extra_fields={
                     "clinician_speaker": clinician, "stt": None,

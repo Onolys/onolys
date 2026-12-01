@@ -23,7 +23,7 @@ from pydantic import ValidationError
 
 from onolys_api import constants as c
 from onolys_api import logs
-from onolys_api.constants import DEADLINE_S, LEASE_GRACE_S, MAX_ATTEMPTS
+from onolys_api.constants import LEASE_GRACE_S, MAX_ATTEMPTS, TASK_DEADLINE_S
 from onolys_api.data import docs as data_docs
 from onolys_api.data.models import SessionError
 from onolys_api.data.store import Db, NotFoundError
@@ -40,7 +40,7 @@ from onolys_api.tasks.errors import (
     kind_for_code,
     to_public,
 )
-from onolys_api.tasks.handlers import HandlerSpec
+from onolys_api.tasks.handlers import HandlerSpec, TaskHandler
 from onolys_api.tasks.queue import InProcessQueue, TaskPayload, TaskQueue
 
 
@@ -102,7 +102,7 @@ class TaskRunner:
         queue: TaskQueue,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
         *,
-        handlers: Mapping[str, HandlerSpec],
+        handlers: Mapping[c.TaskKind, TaskHandler],
         advance: Callable[..., None],
         fail_run: FailRun | None = None,
     ) -> None:
@@ -112,7 +112,7 @@ class TaskRunner:
         self.handlers = dict(handlers)
         self.advance = advance
         self.fail_run = fail_run
-        self._deadline_s: float = DEADLINE_S
+        self._deadline_s: float = TASK_DEADLINE_S
         if isinstance(queue, InProcessQueue):
             queue.bind(lambda p, retry: self.handle(p, retry).status_code)
 
@@ -123,17 +123,17 @@ class TaskRunner:
 
         Interview tasks carry the interview id in `sid`, so it is bound as `session_id`.
         """
-        spec = self.handlers.get(payload.kind)
+        handler = self.handlers.get(payload.kind)
         with log_context(
             session_id=payload.sid,
             run_id=payload.run_id,
             request_id=payload.request_id,
-            step=(spec.step if spec else None) or payload.kind,
+            step=(handler.spec.step if handler else None) or payload.kind,
         ):
-            return self._handle(spec, payload, retry_count)
+            return self._handle(handler, payload, retry_count)
 
-    def _handle(self, spec: HandlerSpec | None, payload: TaskPayload, retry_count: int):
-        if spec is None:
+    def _handle(self, handler: TaskHandler | None, payload: TaskPayload, retry_count: int):
+        if handler is None:
             logs.emit(
                 "no_handler",
                 logging.ERROR,
@@ -142,6 +142,7 @@ class TaskRunner:
                 step=payload.kind,
             )
             return TaskResult(200, "skipped")  # nothing a retry could fix
+        spec = handler.spec
         attempt = retry_count + 1  # un-claimed tasks (transcribe): Cloud Tasks' own counter
         last = attempt >= MAX_ATTEMPTS
         now = self.clock()
@@ -149,7 +150,7 @@ class TaskRunner:
         if spec.scope == "run" and not payload.run_id:
             logs.failed(
                 "run_failed", session_id=payload.sid, step=spec.step or "run",
-                error_code="internal_error", exc_class=PermanentError.__name__,
+                error_code=c.ERROR_INTERNAL, exc_class=PermanentError.__name__,
                 request_id=payload.request_id,
             )  # fmt: skip
             return TaskResult(200, "failed")
@@ -168,7 +169,7 @@ class TaskRunner:
                 payload, self.db, self.queue, attempt,
                 now + timedelta(seconds=self._deadline_s), self.clock,
             )  # fmt: skip
-            return self._execute(spec, ctx, last)
+            return self._execute(handler, ctx, last)
         except NotFoundError:
             return TaskResult(200, "gone")
         except Cancelled:
@@ -176,9 +177,10 @@ class TaskRunner:
         except Superseded:
             return TaskResult(200, "superseded")
 
-    def _execute(self, spec: HandlerSpec, ctx: TaskContext, last: bool) -> TaskResult:
+    def _execute(self, handler: TaskHandler, ctx: TaskContext, last: bool) -> TaskResult:
+        spec = handler.spec
         try:
-            spec.fn(ctx)
+            handler.fn(ctx)
         except (NotFoundError, Cancelled, Superseded):
             raise
         except Exception as e:
@@ -186,12 +188,11 @@ class TaskRunner:
                 return self._cancelled(spec, ctx.payload)
             if isinstance(e, TaskError):
                 return self._on_error(spec, ctx, e, last)
-            stage = "stt" if spec.step == "transcribe" else "run"
-            code, retryable = to_public(e, stage)
+            code, retryable = to_public(e, spec.failure_stage)
             err = RetryableError(code) if retryable else PermanentError(code)
             return self._on_error(spec, ctx, err, last, e)
         if spec.claim and spec.complete_claim:
-            self._record(spec, ctx, status="done", ended=self.clock(), error=None)
+            self._record(spec, ctx, status=c.TASK_DONE, ended=self.clock(), error=None)
         return TaskResult(200, "done")
 
     def _is_cancelled(self, p: TaskPayload) -> bool:
@@ -235,9 +236,9 @@ class TaskRunner:
         if e.retryable and not last:
             if spec.claim:
                 if spec.scope == "run":
-                    self._record(spec, ctx, status="pending", error=e.code)
+                    self._record(spec, ctx, status=c.TASK_PENDING, error=e.code)
                 else:
-                    self._safe(self._record, spec, ctx, status="pending", error=e.code)
+                    self._safe(self._record, spec, ctx, status=c.TASK_PENDING, error=e.code)
             logs.emit(
                 "task_retry", logging.WARNING, session_id=p.sid, run_id=p.run_id,
                 step=spec.step or "run", error_code=e.code, exc_class=exc_class,
@@ -269,7 +270,7 @@ class TaskRunner:
         )  # fmt: skip
         if spec.scope == "run" or self._is_cancelled(p):
             return
-        self._safe(self._record, spec, ctx, status="failed", ended=self.clock(), error=code)
+        self._safe(self._record, spec, ctx, status=c.TASK_FAILED, ended=self.clock(), error=code)
         counted = None
         try:
             if data_docs.get_session(self.db, p.uid, p.sid).interview_id:

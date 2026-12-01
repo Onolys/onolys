@@ -8,6 +8,7 @@ from firebase_admin.auth import EmailNotFoundError, UserDisabledError, UserNotFo
 from firebase_admin.exceptions import FirebaseError
 
 from onolys_api.config import Settings
+from onolys_api.constants import LOCAL_ENVS, RESEND_EMAIL_URL
 from onolys_api.errors import AdapterError
 
 
@@ -73,7 +74,7 @@ class ResendEmailSender:
             headers["Idempotency-Key"] = idempotency_key
         try:
             response = requests.post(
-                "https://api.resend.com/emails",
+                RESEND_EMAIL_URL,
                 headers=headers,
                 json={
                     "from": self._sender,
@@ -169,7 +170,7 @@ class FirebaseAuthLinks:
 def build_email_sender(settings: Settings) -> EmailSender:
     if settings.resend_api_key:
         return ResendEmailSender(settings.resend_api_key, settings.email_from)
-    if settings.env in {"local", "test"}:
+    if settings.env in LOCAL_ENVS:
         return RecordingSender()
     return UnconfiguredEmailSender()
 

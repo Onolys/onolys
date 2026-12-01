@@ -4,7 +4,7 @@ import pytest
 from helpers.audio import MAGIC, StubTools, alice_headers, bob_headers
 
 from onolys_api.app import create_app
-from onolys_api.audio.rules import MAX_UPLOAD_BYTES
+from onolys_api.constants import MAX_UPLOAD_BYTES
 from onolys_api.data import docs as data_docs
 from onolys_api.data.paths import staging_key, upload_prefix
 

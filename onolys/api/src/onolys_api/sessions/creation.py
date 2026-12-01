@@ -10,7 +10,13 @@ from onolys_engine import CodedSpan
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from onolys_api import constants as c
-from onolys_api.constants import IDEMPOTENCY_TTL, SESSION_CREATED, SESSION_DELETING, UPLOAD_STATES
+from onolys_api.constants import (
+    IDEMPOTENCY_TTL,
+    SESSION_CREATED,
+    SESSION_DELETING,
+    UPLOAD_STATES,
+    SessionState,
+)
 from onolys_api.data import docs as data_docs
 from onolys_api.data import paths
 from onolys_api.data.models import (
@@ -18,7 +24,6 @@ from onolys_api.data.models import (
     IdempotencyDoc,
     RatingDraftDoc,
     SessionDoc,
-    SessionState,
     SessionStatusDoc,
 )
 from onolys_api.data.store import ConflictError, Db, NotFoundError, in_transaction, owned
@@ -222,7 +227,7 @@ def create_session_for_interview(
         data = snap.to_dict() or {}
         if not snap.exists or data.get("uid") != uid:
             raise NotFoundError()
-        if data.get("state") != "ended":
+        if data.get("state") != c.INTERVIEW_ENDED:
             return "not_ended"
         if data.get("refunded"):
             return "refunded"

@@ -12,13 +12,8 @@ from onolys_api.data.models import RecordingDoc
 from onolys_api.data.paths import canonical_key
 from onolys_api.tasks.errors import INTERNAL, to_public
 from onolys_api.transcription import AudioRef, SttParams, canonical_audio_ref
-from onolys_api.transcription.providers import (
-    DEFAULT_REGISTRY,
-    FixtureStt,
-    GoogleChirp3,
-    RealStt,
-    uri_hash,
-)
+from onolys_api.transcription.google_chirp import GoogleChirp3
+from onolys_api.transcription.providers import DEFAULT_REGISTRY, FixtureStt, RealStt, uri_hash
 
 pytestmark = pytest.mark.unit
 URI = "gs://b/u1/s1/audio/canonical.flac"

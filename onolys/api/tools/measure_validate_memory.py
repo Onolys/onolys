@@ -31,7 +31,7 @@ from onolys_api.data.models import SessionDoc, SessionStatusDoc, SttInfo, Upload
 from onolys_api.data.paths import staging_key
 from onolys_api.data.store import Db
 from onolys_api.sessions.state import advance
-from onolys_api.tasks.handlers import HandlerSpec
+from onolys_api.tasks.handlers import HANDLER_SPECS
 from onolys_api.tasks.queue import InProcessQueue, TaskPayload
 from onolys_api.tasks.runner import TaskRunner
 
@@ -73,11 +73,10 @@ def main() -> None:
             repo,
             InProcessQueue(),
             handlers={
-                "validate": HandlerSpec(
+                "validate": HANDLER_SPECS["validate"].bind(
                     make_validate_handler(
                         blobs, FfmpegTools(), lambda provider, model: 1200.0, Settings(env="local"),
                     ),
-                    step="validate",
                 )
             },
             advance=advance,

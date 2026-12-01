@@ -55,8 +55,6 @@ from onolys_api.tasks.runner import TaskContext
 from onolys_api.transcription.transcribe import _run as run_coro
 from onolys_api.usage import charge as usage_charge
 
-ARTIFACTS = ("code", "tips")
-
 
 def _dumps(obj: Any) -> bytes:
     return json.dumps(obj, ensure_ascii=False, default=str).encode()
@@ -83,7 +81,7 @@ def make_run_handler(
 def _input_mismatch(sid: str, run_id: str) -> NoReturn:
     logs.emit("run_input_invalid", logging.ERROR, reason="run_input_mismatch",
               session_id=sid, run_id=run_id)
-    raise PermanentError("internal_error") from None
+    raise PermanentError(c.ERROR_INTERNAL) from None
 
 
 def _evaluate(ctx, evaluation, run_doc, settings=None) -> None:
@@ -198,7 +196,7 @@ def _evaluate(ctx, evaluation, run_doc, settings=None) -> None:
         ),
         artifacts={
             name: _dumps(out.artifacts[name])
-            for name in ARTIFACTS
+            for name in c.RUN_ARTIFACT_NAMES
             if out.artifacts.get(name) is not None
         },
     )
@@ -224,7 +222,7 @@ def fail_run_attempt(
         fields, status_fields = transition_plan(to=c.SESSION_FAILED, step=label, error=error)(
             load(SessionDoc, session), load(SessionStatusDoc, status),
         )
-        run_fields = {"status": "failed", "ended": now, "error": code}
+        run_fields = {"status": c.TASK_FAILED, "ended": now, "error": code}
         if isinstance(cause, OutputInvalid):
             run_fields["validation"] = cause.validation
             if cause.usage is not None:

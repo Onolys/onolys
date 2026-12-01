@@ -42,7 +42,7 @@ from onolys_api.tasks.errors import (
     classify,
     to_public,
 )
-from onolys_api.transcription.providers import SttProviderError
+from onolys_api.transcription.google_chirp import SttProviderError
 from tasks import test_worker
 from tasks.test_worker import SID, payload, runner_with
 
@@ -154,6 +154,16 @@ def test_every_mapped_code_is_a_public_code_with_fixed_message():
 def test_message_is_never_the_exception_message():
     code, _ = to_public(InputError(SECRET))
     assert SECRET not in PUBLIC_MESSAGES[code]
+
+
+def test_worker_uses_failure_stage_from_the_handler_policy(repo):
+    def reject(_ctx):
+        raise InvalidArgument(SECRET)
+
+    runner = runner_with(repo, reject, failure_stage="stt")
+    assert runner.handle(payload()).outcome == "failed"
+    session = data_docs.get_session(repo, test_worker.UID, SID)
+    assert session.error.step == "validate" and session.error.code == TRANSCRIBE
 
 
 # ---- through the handler wrapper: one `status=failed` line, exc_class only, no text ----
@@ -337,6 +347,6 @@ def test_every_session_state_is_a_valid_status_state():
     """StatusState derives from SessionState: a new session state must validate in status docs."""
     from typing import get_args
 
-    from onolys_api.data.models import SessionState, StatusState
+    from onolys_api.constants import SessionState, StatusState
 
     assert set(get_args(SessionState)) | {"upload_failed"} == set(get_args(StatusState))

@@ -18,7 +18,7 @@ from onolys_api.pipeline.run import fail_run_attempt
 from onolys_api.sessions.state import advance
 from onolys_api.tasks import claims as tasks_claims
 from onolys_api.tasks.errors import PermanentError, RetryableError
-from onolys_api.tasks.handlers import HandlerSpec, task_handlers
+from onolys_api.tasks.handlers import HANDLER_SPECS, HandlerSpec, task_handlers
 from onolys_api.tasks.queue import (
     CloudTasksQueue,
     InProcessQueue,
@@ -64,8 +64,9 @@ def payload(kind="validate", **kw):
 def runner_with(repo, fn, kind="validate", **spec_kw):
     spec_kw.setdefault("step", kind if kind != "run" else "run")
     spec_kw.setdefault("scope", "run" if kind == "run" else "step")
+    spec_kw.setdefault("failure_stage", HANDLER_SPECS[kind].failure_stage)
     runner = TaskRunner(
-        repo, InProcessQueue(), handlers={kind: HandlerSpec(fn, **spec_kw)},
+        repo, InProcessQueue(), handlers={kind: HandlerSpec(**spec_kw).bind(fn)},
         advance=advance, fail_run=fail_run_attempt,
     )
     return runner
@@ -75,11 +76,26 @@ def runner_with(repo, fn, kind="validate", **spec_kw):
 
 
 def test_task_names():
-    assert task_name(payload("validate")) == "s1-validate"
-    assert task_name(payload("transcribe")) == "s1-transcribe"
-    assert task_name(payload("transcribe", n=3, key="poll-3")) == "s1-poll-3"
-    assert task_name(payload("transcribe", n=0, key="recover-x", retry=1)) == "s1-recover-x-r1"
-    assert task_name(payload("run", run_id="r1")) == "r1-run"
+    tasks = [
+        (payload("validate"), "s1-validate"),
+        (payload("validate", retry=2), "s1-validate-r2"),
+        (payload("transcribe"), "s1-transcribe"),
+        (payload("transcribe", n=3, key="poll-3"), "s1-poll-3"),
+        (payload("transcribe", n=0, key="recover-x", retry=1), "s1-recover-x-r1"),
+        (payload("run", run_id="r1"), "r1-run"),
+        (payload("delete"), "s1-delete"),
+        (payload("delete", n=123, retry=2), "s1-delete-123"),
+        (payload("interview-sweep"), "s1-interview-sweep"),
+        (payload("interview-sweep", n=2), "s1-interview-sweep-2"),
+        (payload("reset-email", key="opaque"), "reset-opaque"),
+    ]
+    assert [task_name(task) for task, _ in tasks] == [expected for _, expected in tasks]
+
+
+@pytest.mark.parametrize(("kind", "missing"), [("run", "run_id"), ("reset-email", "key")])
+def test_invalid_task_name_requires_the_task_identifier(kind, missing):
+    with pytest.raises(ValueError, match=missing):
+        task_name(payload(kind))
 
 
 # ---- retry semantics ----
@@ -174,7 +190,7 @@ def test_concurrent_delivery_busy_then_lease_expiry_reclaims(repo):
         repo,
         InProcessQueue(),
         clock=lambda: later,
-        handlers={"validate": HandlerSpec(lambda ctx: calls.append(2), step="validate")},
+        handlers={"validate": HANDLER_SPECS["validate"].bind(lambda ctx: calls.append(2))},
         advance=advance,
     )
     assert runner2.handle(payload(), retry_count=0).status_code == 200 and calls == [2]
@@ -396,7 +412,7 @@ async def _post(app, kind="validate", body=None, headers=None):
 @pytest.fixture
 def worker_app(worker_settings, repo, blobs):
     app = create_app(worker_settings, db=repo, blobs=blobs, oidc_verifier=verifier())
-    app.state.runner.handlers["validate"] = HandlerSpec(lambda ctx: None, step="validate")
+    app.state.runner.handlers["validate"] = HANDLER_SPECS["validate"].bind(lambda ctx: None)
     return app
 
 
@@ -426,7 +442,7 @@ async def test_worker_route_returns_503_then_200_on_retry_header(worker_settings
         if ctx.attempt == 1:
             raise RetryableError("upstream_unavailable")
 
-    app.state.runner.handlers["validate"] = HandlerSpec(fn, step="validate")
+    app.state.runner.handlers["validate"] = HANDLER_SPECS["validate"].bind(fn)
     h = {"Authorization": f"Bearer {mint()}"}
     assert (await _post(app, headers=h)).status_code == 503
     assert (await _post(app, headers={**h, "X-CloudTasks-TaskRetryCount": "1"})).status_code == 200
@@ -449,7 +465,7 @@ async def test_worker_route_unknown_kind_404_and_hidden_from_schema(worker_app):
 async def test_oidc_bypassed_only_in_local_test(env, repo, blobs):
     s = Settings(env=env, service_mode="combined")
     app = create_app(s, db=repo, blobs=blobs)
-    app.state.runner.handlers["validate"] = HandlerSpec(lambda ctx: None, step="validate")
+    app.state.runner.handlers["validate"] = HANDLER_SPECS["validate"].bind(lambda ctx: None)
     assert (await _post(app)).status_code == 200
 
 
@@ -463,7 +479,7 @@ def test_in_process_queue_calls_runner_directly(repo, blobs, mode):
     s = Settings(env="test", service_mode=mode)
     app = create_app(s, db=repo, blobs=blobs)
     calls = []
-    app.state.runner.handlers["validate"] = HandlerSpec(lambda ctx: calls.append(1), step="validate")
+    app.state.runner.handlers["validate"] = HANDLER_SPECS["validate"].bind(lambda ctx: calls.append(1))
     app.state.queue.enqueue(payload())
     app.state.queue.drain()
     assert calls == [1]
@@ -494,7 +510,7 @@ def test_combined_queue_auto_delivers_in_background_with_runner_mapping(repo, bl
         gate.wait(5)
         done.set()
 
-    app.state.runner.handlers["validate"] = HandlerSpec(handler, step="validate")
+    app.state.runner.handlers["validate"] = HANDLER_SPECS["validate"].bind(handler)
     app.state.queue.enqueue(payload())  # returns at once: the handler is still blocked
     assert not done.is_set()
     gate.set()
@@ -511,11 +527,16 @@ def test_handler_table_preserves_claim_and_completion_policy():
         interview_sweep=functions["interview-sweep"], reset_email=functions["reset-email"],
     )
     assert tuple(handlers) == KINDS
-    assert all(spec.fn is functions[kind] for kind, spec in handlers.items())
-    assert handlers["validate"] == HandlerSpec(functions["validate"], step="validate")
-    assert handlers["transcribe"] == HandlerSpec(
-        functions["transcribe"], step="transcribe", claim=False
-    )
-    assert handlers["run"] == HandlerSpec(functions["run"], scope="run", complete_claim=False)
-    for kind in ("delete", "interview-sweep", "reset-email"):
-        assert handlers[kind] == HandlerSpec(functions[kind], claim=False)
+    assert all(handler.fn is functions[kind] for kind, handler in handlers.items())
+    assert all(handler.spec is HANDLER_SPECS[kind] for kind, handler in handlers.items())
+    assert [
+        (spec.step, spec.scope, spec.claim, spec.complete_claim, spec.failure_stage)
+        for spec in HANDLER_SPECS.values()
+    ] == [
+        ("validate", "step", True, True, "run"),
+        ("transcribe", "step", False, True, "stt"),
+        (None, "run", True, False, "run"),
+        (None, "step", False, True, "run"),
+        (None, "step", False, True, "run"),
+        (None, "step", False, True, "run"),
+    ]

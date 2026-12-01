@@ -23,7 +23,7 @@ from onolys_api.sessions.lifecycle import ensure_active
 from onolys_api.sessions.state import advance
 from onolys_api.sessions.sweep import settle_if_stale
 from onolys_api.tasks.errors import Cancelled, PermanentError, RetryableError
-from onolys_api.tasks.handlers import HandlerSpec
+from onolys_api.tasks.handlers import HANDLER_SPECS
 from onolys_api.tasks.queue import InProcessQueue, TaskPayload
 from onolys_api.tasks.runner import TaskRunner
 from onolys_api.usage import limits as caps
@@ -80,7 +80,7 @@ def _runner(repo, fn):
     runner = TaskRunner(
         repo,
         InProcessQueue(),
-        handlers={"validate": HandlerSpec(fn, step="validate")},
+        handlers={"validate": HANDLER_SPECS["validate"].bind(fn)},
         advance=advance,
     )
     return runner

@@ -30,9 +30,12 @@ def decide_claim(
     status: str | None, started: datetime | None, attempts: int, now: datetime, lease_s: float
 ) -> Claim:
     """Shared claim rule. A `running` record older than the lease is re-claimable."""
-    if status in ("done", "failed"):
+    if status in (c.TASK_DONE, c.TASK_FAILED):
         return Claim(status, attempts)  # type: ignore[arg-type]
-    if status == "running" and started is not None and now < started + timedelta(seconds=lease_s):
+    if (
+        status == c.TASK_RUNNING and started is not None
+        and now < started + timedelta(seconds=lease_s)
+    ):
         return Claim("busy", attempts)
     return Claim("claimed", attempts + 1)
 
@@ -53,7 +56,7 @@ def claim_step(db: Db, uid: str, sid: str, step: str, now: datetime, lease_s: fl
             txn.update(
                 ref,
                 {
-                    f"steps.{step}.status": "running",
+                    f"steps.{step}.status": c.TASK_RUNNING,
                     f"steps.{step}.attempts": claim.attempts,
                     f"steps.{step}.started": now,
                     f"steps.{step}.error": None,
@@ -84,7 +87,7 @@ def claim_run(db: Db, uid: str, sid: str, run_id: str, now: datetime, lease_s: f
             txn.update(
                 run.reference,
                 {
-                    "status": "running",
+                    "status": c.TASK_RUNNING,
                     "attempts": claim.attempts,
                     "started": now,
                     "error": None,
@@ -122,7 +125,7 @@ class RunAttempt:
         if run.get("attempts") != self.number:
             raise Superseded()
         _require_active_run(session, run)
-        if run.get("status") != "running":
+        if run.get("status") != c.TASK_RUNNING:
             raise Superseded()
         return effect(txn, session, run)
 

@@ -7,13 +7,20 @@ from jsonschema import Draft202012Validator
 from onolys_engine import AllRunsFailed, InputError, RunOptions, Transcript
 
 from onolys_api.config import Settings
-from onolys_api.constants import STUB_HINT_KEY
+from onolys_api.constants import (
+    STUB_FAIL_CODE,
+    STUB_FAIL_NO_SPEECH,
+    STUB_FAIL_SPEAKERS,
+    STUB_FAIL_TIPS,
+    STUB_FAIL_TRANSCRIPTION,
+    STUB_HINT_KEY,
+)
 from onolys_api.errors import AdapterError
 from onolys_api.factory import build_adapters
 from onolys_api.pipeline.engine import RealEvaluation
-from onolys_api.transcription import AudioRef, SttParams, Word
+from onolys_api.transcription import AudioRef, SttParams, Word, words_to_turns
 from onolys_api.transcription import providers as p
-from onolys_api.transcription.providers import FixtureStt, uri_hash, words_to_turns
+from onolys_api.transcription.providers import FixtureStt, uri_hash
 
 pytestmark = pytest.mark.unit
 
@@ -71,17 +78,17 @@ async def test_stt_poll_not_ready_then_ready_without_resubmit():
 
 
 async def test_stt_no_speech():
-    assert (await transcribe(FixtureStt(), f"x {p.FAIL_NO_SPEECH}")).turns == []
+    assert (await transcribe(FixtureStt(), f"x {STUB_FAIL_NO_SPEECH}")).turns == []
 
 
 async def test_stt_one_speaker():
-    t = await transcribe(FixtureStt(), p.FAIL_SPEAKERS)
+    t = await transcribe(FixtureStt(), STUB_FAIL_SPEAKERS)
     assert {x.speaker for x in t.turns} == {"S1"}
 
 
 async def test_stt_transcription_failed():
     a = FixtureStt()
-    h = await a.start(AUDIO, sparams(p.FAIL_TRANSCRIPTION))
+    h = await a.start(AUDIO, sparams(STUB_FAIL_TRANSCRIPTION))
     with pytest.raises(AdapterError) as e:
         await a.poll(h)
     assert e.value.code == "transcription_failed"
@@ -181,14 +188,14 @@ async def test_progress_every_stage_started_then_terminal():
 async def test_inject_code_failed():
     ev: list = []
     with pytest.raises(AllRunsFailed):
-        await evaluate(f"t {p.FAIL_CODE}", events=ev)
+        await evaluate(f"t {STUB_FAIL_CODE}", events=ev)
     assert ("code", "failed") in ev
     assert ("assemble", "started") not in ev
 
 
 async def test_inject_tips_failed_partial_report():
     ev: list = []
-    o = await evaluate(p.FAIL_TIPS, events=ev)
+    o = await evaluate(STUB_FAIL_TIPS, events=ev)
     assert not list(REPORT.iter_errors(o.report))
     assert o.report["tips"] == [] and "tips_failed" in {w["code"] for w in o.report["warnings"]}
     assert ("tips", "failed") in ev and ("assemble", "done") in ev

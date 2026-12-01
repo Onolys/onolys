@@ -6,20 +6,83 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal
 
+from onolys_api.constants import (
+    TASK_DELETE,
+    TASK_FAILURE_STT,
+    TASK_INTERVIEW_SWEEP,
+    TASK_RESET_EMAIL,
+    TASK_RUN,
+    TASK_TRANSCRIBE,
+    TASK_VALIDATE,
+    TaskFailureStage,
+    TaskKind,
+)
+
 if TYPE_CHECKING:
+    from onolys_api.tasks.queue import TaskPayload
     from onolys_api.tasks.runner import TaskContext
 
 
 Handler = Callable[["TaskContext"], None]
 
 
+def _step_name(payload: TaskPayload, label: str | None = None) -> str:
+    suffix = f"-r{payload.retry}" if payload.retry else ""
+    return f"{payload.sid}-{label or payload.kind}{suffix}"
+
+
+def _transcription_name(payload: TaskPayload) -> str:
+    return _step_name(payload, payload.key)
+
+
+def _numbered_name(payload: TaskPayload) -> str:
+    if payload.n:
+        return f"{payload.sid}-{payload.kind}-{payload.n}"
+    return _step_name(payload)
+
+
+def _run_name(payload: TaskPayload) -> str:
+    if not payload.run_id:
+        raise ValueError("run task needs run_id")
+    return f"{payload.run_id}-{payload.kind}"
+
+
+def _reset_name(payload: TaskPayload) -> str:
+    if not payload.key:
+        raise ValueError("reset-email task needs key")
+    return f"reset-{payload.key}"
+
+
 @dataclass(frozen=True)
 class HandlerSpec:
-    fn: Handler
     step: str | None = None  # step record name; also the session step label
     scope: Literal["step", "run"] = "step"
     claim: bool = True  # False: a task that guards itself or needs no session/run claim
     complete_claim: bool = True  # The run handler completes atomically with its report.
+    failure_stage: TaskFailureStage = TASK_RUN
+    name: Callable[[TaskPayload], str] = _step_name
+
+    def bind(self, fn: Handler) -> TaskHandler:
+        return TaskHandler(fn, self)
+
+
+@dataclass(frozen=True)
+class TaskHandler:
+    fn: Handler
+    spec: HandlerSpec
+
+
+HANDLER_SPECS: dict[TaskKind, HandlerSpec] = {
+    TASK_VALIDATE: HandlerSpec(step=TASK_VALIDATE),
+    TASK_TRANSCRIBE: HandlerSpec(
+        step=TASK_TRANSCRIBE, claim=False, failure_stage=TASK_FAILURE_STT,
+        name=_transcription_name,
+    ),
+    TASK_RUN: HandlerSpec(scope="run", complete_claim=False, name=_run_name),
+    TASK_DELETE: HandlerSpec(claim=False, name=_numbered_name),
+    TASK_INTERVIEW_SWEEP: HandlerSpec(claim=False, name=_numbered_name),
+    TASK_RESET_EMAIL: HandlerSpec(claim=False, name=_reset_name),
+}
 
 
 def task_handlers(
@@ -30,13 +93,14 @@ def task_handlers(
     delete: Handler,
     interview_sweep: Handler,
     reset_email: Handler,
-) -> dict[str, HandlerSpec]:
-    """Bind the six feature functions to their claim and completion policies."""
-    return {
-        "validate": HandlerSpec(validate, step="validate"),
-        "transcribe": HandlerSpec(transcribe, step="transcribe", claim=False),
-        "run": HandlerSpec(run, scope="run", complete_claim=False),
-        "delete": HandlerSpec(delete, claim=False),
-        "interview-sweep": HandlerSpec(interview_sweep, claim=False),
-        "reset-email": HandlerSpec(reset_email, claim=False),
+) -> dict[TaskKind, TaskHandler]:
+    """Bind the feature functions to the policies shared with the queue."""
+    functions = {
+        TASK_VALIDATE: validate,
+        TASK_TRANSCRIBE: transcribe,
+        TASK_RUN: run,
+        TASK_DELETE: delete,
+        TASK_INTERVIEW_SWEEP: interview_sweep,
+        TASK_RESET_EMAIL: reset_email,
     }
+    return {kind: spec.bind(functions[kind]) for kind, spec in HANDLER_SPECS.items()}

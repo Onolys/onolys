@@ -22,13 +22,6 @@ from pathlib import Path
 
 from onolys_api import logs
 from onolys_api.audio.ffmpeg import AudioTools, ProbeResult, ToolError
-from onolys_api.audio.rules import (
-    CANONICAL_TYPES,
-    MAX_UPLOAD_BYTES,
-    MIN_DURATION_S,
-    SHORT_RECORDING_S,
-    UNKNOWN_DURATION_MARGIN_S,
-)
 from onolys_api.audio_formats import sniff
 from onolys_api.config import Settings
 from onolys_api.constants import (
@@ -40,11 +33,16 @@ from onolys_api.constants import (
     AUDIO_HASH_CHUNK_BYTES,
     AUDIO_SNIFF_BYTES,
     CANONICAL_MIME,
+    CANONICAL_TYPES,
+    MAX_UPLOAD_BYTES,
+    MIN_DURATION_S,
     SESSION_CANCELLED,
     SESSION_TRANSCRIBING,
     SESSION_VALIDATING,
     SHORT_INTERVIEW_WARNING,
+    SHORT_RECORDING_S,
     SHORT_WARNING,
+    UNKNOWN_DURATION_MARGIN_S,
 )
 from onolys_api.data import docs as data_docs
 from onolys_api.data import paths
