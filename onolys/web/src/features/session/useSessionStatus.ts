@@ -219,10 +219,11 @@ export function useSessionStatus(id: string, quiet: RefObject<boolean>): StatusV
     throwOnError: (error, query) => view.phase === "loading" && pageLoadError(error, query),
     refetchInterval: FALLBACK_POLL_MS,
     queryFn: async () => unwrap(await client.GET("/sessions/{id}", { params: { path: { id } } })),
+    select: detailToDoc,
   });
 
   const [fallbackDoc, fallbackFloor] = useMemo(
-    () => (poll.data ? keepMax(floor, detailToDoc(poll.data)) : [null, floor]),
+    () => (poll.data ? keepMax(floor, poll.data) : [null, floor]),
     [poll.data, floor],
   );
   if (fallbackFloor !== floor) {

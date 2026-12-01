@@ -51,7 +51,8 @@ class TransferError extends Error {
 }
 
 const transientStatus = (status: number) => status === 408 || status === 429 || (status >= 500 && status < 600);
-const isAbort = (error: unknown) => error instanceof Error && error.name === "AbortError";
+const isAbort = (error: unknown) =>
+  typeof error === "object" && error !== null && "name" in error && error.name === "AbortError";
 
 /** The local blob server and Cloud Storage both encode expiry in the signed URL. */
 function targetExpired(query: URLSearchParams): boolean {

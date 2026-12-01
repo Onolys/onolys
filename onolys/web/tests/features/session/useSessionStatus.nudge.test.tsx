@@ -1,4 +1,5 @@
 import { createMemoryStatusEmitter } from "tests/helpers/statusSource";
+import { sessionDetail } from "tests/helpers/api";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderHook, act } from "@testing-library/react";
 import { createElement, type ReactNode } from "react";
@@ -50,7 +51,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date("2026-11-20T10:00:00Z"));
   get.mockReset();
-  get.mockResolvedValue({ data: {}, response: { ok: true } });
+  get.mockResolvedValue({ data: sessionDetail(), response: { ok: true } });
   emitter.clear();
   setStatusListener(emitter);
 });
@@ -175,7 +176,7 @@ describe("useSessionStatus: updates held back while quiet (drop)", () => {
   });
 
   it("replays a held listener error as a drop (fallback) once quiet clears", async () => {
-    get.mockResolvedValue({ data: { status: "awaiting_input", progress: 50, flags: {} }, response: { ok: true } });
+    get.mockResolvedValue({ data: detail, response: { ok: true } });
     const { result } = mount();
     act(() => emitter.emit("s1", doc("awaiting_input")));
     quiet.current = true;
@@ -189,10 +190,19 @@ describe("useSessionStatus: updates held back while quiet (drop)", () => {
   });
 });
 
-const detail = { status: "awaiting_input", progress: 50, flags: { transcript_ready: true } };
+const detail = sessionDetail({ status: "awaiting_input", progress: 50,
+  flags: { transcript_ready: true, speaker_confirmed: false, rating_submitted: false, has_rating: false } });
 const flush = () => act(async () => void (await vi.advanceTimersByTimeAsync(0)));
 
 describe("useSessionStatus: listener drop", () => {
+  it("reports a malformed REST fallback response as an error without throwing from render", async () => {
+    get.mockResolvedValue({ data: { ...detail, updated_at: "bad timestamp" }, response: { ok: true } });
+    const { result } = mount();
+    act(() => emitter.emitError("s1", new Error("down")));
+    await flush();
+    expect(result.current).toMatchObject({ phase: "error", error: { code: "unknown" } });
+  });
+
   it("polls the detail while down, resubscribes with backoff, and goes live again", async () => {
     get.mockResolvedValue({ data: detail, response: { ok: true } });
     const subscribe = vi.spyOn(emitter, "subscribe");
