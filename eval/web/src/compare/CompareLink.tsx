@@ -1,14 +1,18 @@
-import type { AnchorHTMLAttributes, MouseEvent, ReactNode } from 'react';
+import { useCallback, type ComponentProps } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router';
 import type { RunSummary } from '../api';
 import { buildCompareUrl, type CompareUrlState } from './compareUrl';
 export type CompareNavigate = (state: CompareUrlState, replace?: boolean) => void;
-export function EvalLink({ state, navigate, children, ...props }: { state: CompareUrlState; navigate: CompareNavigate; children: ReactNode } & Omit<AnchorHTMLAttributes<HTMLAnchorElement>, 'href'>) {
- const href = buildCompareUrl(state, window.location.search);
- const activate = (event: MouseEvent<HTMLAnchorElement>) => {
-  if (event.button === 0 && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey) { event.preventDefault(); navigate(state); }
- };
- return <a {...props} href={href} onClick={activate}>{children}</a>;
+/** Programmatic navigation to an eval view: keeps unrelated query parameters and pushes (or replaces) a history entry. */
+export function useEvalNavigate(): CompareNavigate {
+ const navigate = useNavigate();
+ const { search } = useLocation();
+ return useCallback((state, replace = false) => navigate({ search: buildCompareUrl(state, search) }, { replace }), [navigate, search]);
 }
-export function CompareLink({ run, navigate, ...props }: { run: Pick<RunSummary,'run_id'>; navigate: CompareNavigate } & Omit<AnchorHTMLAttributes<HTMLAnchorElement>, 'href' | 'children'>) {
- return <EvalLink state={{runs:[run.run_id],view:'compare',tab:'overview'}} navigate={navigate} {...props}>Compare</EvalLink>;
+export function EvalLink({ state, ...props }: { state: CompareUrlState } & Omit<ComponentProps<typeof Link>, 'to'>) {
+ const { search } = useLocation();
+ return <Link {...props} to={{ search: buildCompareUrl(state, search) }} />;
+}
+export function CompareLink({ run, ...props }: { run: Pick<RunSummary,'run_id'> } & Omit<ComponentProps<typeof Link>, 'to' | 'children'>) {
+ return <EvalLink state={{runs:[run.run_id],view:'compare',tab:'overview'}} {...props}>Compare</EvalLink>;
 }

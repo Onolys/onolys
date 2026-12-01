@@ -26,7 +26,7 @@ export function LineView({data,agreement,agreementFailure,fallback,...props}:Omi
  const session=props.state.session??single?.session_id??(data?ALL_SESSIONS:undefined);
  return <section className="line-view">
   <h2>Line view</h2>
-  {agreement&&<LineTable data={agreement} state={{...props.state,session}} labels={props.meta.session_labels} legend={props.legend} navigate={props.navigate}/>}
+  {agreement&&<LineTable data={agreement} state={{...props.state,session}} labels={props.meta.session_labels} legend={props.legend}/>}
   {agreementFailure}
   {data?<LineLanes {...props} data={data}/>:fallback}
  </section>;

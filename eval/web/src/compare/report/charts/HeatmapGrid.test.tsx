@@ -1,19 +1,21 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, expect, it } from 'vitest';
+import { currentLocation } from '../../../testRender';
+import { parseCompareUrl } from '../../compareUrl';
 import { dataTwin, failAll, openData, showSection } from '../testChart';
 
 afterEach(cleanup);
 
 it('draws items by combo, grouped, with the best cell marked and links into Deep dive', () => {
-  const { navigate, report } = showSection('overview', 'heatmap');
+  const { report } = showSection('overview', 'heatmap');
   const table = screen.getByRole('table', { name: 'Metric heatmap' });
   expect(within(table).getByText('Behavior counts')).toBeTruthy();
   expect(within(table).getByText('Globals')).toBeTruthy();
   expect(within(table).getByText('R:Q')).toBeTruthy();
   expect(table.querySelector('.is-best')).toBeTruthy();
   fireEvent.click(within(table).getByRole('link', { name: 'sr, A: open Deep dive' }));
-  expect(navigate).toHaveBeenCalledWith(expect.objectContaining({ tab: 'deep-dive', runs: [report.meta.run_ids[0]], metric: 'sr' }));
+  expect(parseCompareUrl(currentLocation().split('?')[1])).toMatchObject({ tab: 'deep-dive', runs: [report.meta.run_ids[0]], metric: 'sr' });
 });
 it('table twin pivots the rows: one row per item, one column per combo', () => {
   const { section } = showSection('overview', 'heatmap');
@@ -29,10 +31,10 @@ it('shows n/a with the reason and a dash for failed combos', () => {
   expect(screen.getAllByTitle('n/a: all runs failed').length).toBeGreaterThan(0);
 });
 it('session rows open that session in Line view', () => {
-  const { navigate, section } = showSection('analysis', 'grid');
+  const { section } = showSection('analysis', 'grid');
   const table = screen.getByRole('table', { name: 'Count error by interview' });
   fireEvent.click(within(table).getAllByRole('link', { name: /open Line view/ })[0]);
-  expect(navigate).toHaveBeenCalledWith(expect.objectContaining({ tab: 'lines', session: section.rows[0].session }));
+  expect(parseCompareUrl(currentLocation().split('?')[1])).toMatchObject({ tab: 'lines', session: section.rows[0].session });
 });
 it('confusion mode switches combo and opens the matching lines', () => {
   const { navigate, report } = showSection('deep-dive', 'confusion');

@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { currentLocation, render } from './testRender';
 import type { ComponentProps } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { History, RunView } from './Runs';
@@ -13,11 +14,10 @@ const detail = (status: RunDetail['status'] = 'done'): RunDetail => ({ ...summar
 function renderRunView({
   saved = detail(),
   runId = saved.run_id,
-  onNavigate,
   ...endpoints
-}: { saved?: RunDetail } & Partial<Pick<ComponentProps<typeof RunView>, 'runId' | 'onNavigate'>> & Partial<EvalApi> = {}) {
+}: { saved?: RunDetail } & Partial<Pick<ComponentProps<typeof RunView>, 'runId'>> & Partial<EvalApi> = {}) {
   const api = { ...createEvalApi('', vi.fn()), run: vi.fn().mockResolvedValue(saved), ...endpoints };
-  return render(<RunView api={api} runId={runId} onNavigate={onNavigate} />);
+  return render(<RunView api={api} runId={runId} />);
 }
 
 it('provenance shows identities and the saved combo', async () => {
@@ -49,7 +49,14 @@ it('polls at 3s, stops terminal, loads JSON lazily as escaped text and aborts un
   expect(output).toHaveBeenCalledWith('r1', 'u1', expect.any(AbortSignal));
   expect(screen.getByText(/<img src=x/)).toBeTruthy();
   expect(document.querySelector('img')).toBeNull();
+  view.unmount();
+});
+it('aborts an in-flight run status request on unmount', async () => {
+  const run = vi.fn((_id: string, _signal?: AbortSignal) => new Promise<never>(() => {}));
+  const view = renderRunView({ run });
+  await act(async () => {});
   const signal = run.mock.calls[0][1] as AbortSignal;
+  expect(signal.aborted).toBe(false);
   view.unmount();
   expect(signal.aborted).toBe(true);
 });
@@ -181,7 +188,7 @@ it('history loads more using the server cursor, retains rows on failure and retr
   fireEvent.click(screen.getByRole('button', { name: 'Load more' })); await screen.findByText('offline');
   expect(screen.getAllByRole('link', { name: 'saved' })[0]).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Retry history' })); await act(async () => {});
-  expect(screen.getAllByRole('link', { name: 'saved' }).map(link => link.getAttribute('href'))).toEqual(['?run=r1', '?run=r2']);
+  expect(screen.getAllByRole('link', { name: 'saved' }).map(link => link.getAttribute('href'))).toEqual(['/?run=r1', '/?run=r2']);
   expect(runs.mock.calls[1][1]).toBe('page2'); expect(runs.mock.calls[2][1]).toBe('page2');
   expect(screen.getAllByRole('link', { name: 'saved' })[0]).toBeTruthy(); expect(screen.queryByRole('button', { name: 'Load more' })).toBeNull();
 });
@@ -200,7 +207,7 @@ it('aborts stale history requests on API change and ignores late results', async
   view.rerender(<History api={fresh} onOpen={vi.fn()} />); await screen.findByRole('link', { name: 'saved' });
   expect(old.runs.mock.calls[0][0].aborted).toBe(true);
   await act(async () => { resolve({ runs: [summary()], next_cursor: null }); }); expect(screen.getAllByRole('link', { name: 'saved' })).toHaveLength(1);
-  expect(screen.getByRole('link', { name: 'saved' }).getAttribute('href')).toBe('?run=fresh');
+  expect(screen.getByRole('link', { name: 'saved' }).getAttribute('href')).toBe('/?run=fresh');
 });
 it('history formats the run date for the locale instead of showing raw ISO', async () => {
   const api = { ...createEvalApi('', vi.fn()), runs: vi.fn().mockResolvedValue({ runs: [summary()] }) };
@@ -246,12 +253,11 @@ it('history searches the complete saved configuration across cursor pages withou
  expect(screen.queryAllByRole('link')).toHaveLength(0);
 });
 it('history uses native run links with ordinary-click SPA navigation', async () => {
- const onOpen = vi.fn();
- render(<History api={{ ...createEvalApi('', vi.fn()), runs: vi.fn().mockResolvedValue({ runs: [summary()] }) }} onOpen={onOpen} />);
+ render(<History api={{ ...createEvalApi('', vi.fn()), runs: vi.fn().mockResolvedValue({ runs: [summary()] }) }} />);
  const link = await screen.findByRole('link', { name: 'saved' });
  expect(link.getAttribute('href')).toContain('?run=r1');
- fireEvent.click(link, { ctrlKey: true }); expect(onOpen).not.toHaveBeenCalled();
- fireEvent.click(link); expect(onOpen).toHaveBeenCalledExactlyOnceWith('r1');
+ fireEvent.click(link, { ctrlKey: true }); expect(currentLocation()).toBe('/');
+ fireEvent.click(link); expect(currentLocation()).toBe('/?run=r1');
  expect(screen.queryByRole('columnheader', { name: 'ID' })).toBeNull();
 });
 it('detail names runs and labels unit configuration and repeated attempts in a compact table', async () => {
@@ -271,9 +277,9 @@ it('a keyboard sort loads all history pages and orders cost numerically', async 
  fireEvent.keyDown(cost, { key: 'Enter' });
  await screen.findByText('All 2 saved runs searched.');
  const ordered = () => screen.getAllByRole('link', { name: 'saved' }).map(link => link.getAttribute('href'));
- expect(ordered()).toEqual(['?run=r2', '?run=r1']);
+ expect(ordered()).toEqual(['/?run=r2', '/?run=r1']);
  fireEvent.keyDown(cost, { key: ' ' });
- expect(ordered()).toEqual(['?run=r1', '?run=r2']);
+ expect(ordered()).toEqual(['/?run=r1', '/?run=r2']);
 });
 function renderHistory(api: Partial<EvalApi>) {
  return render(<History api={{ ...createEvalApi('', vi.fn()), ...api }} onOpen={vi.fn()} />);
@@ -414,11 +420,10 @@ it('deleteRun posts confirm_run_id to /runs/{id}/delete', async () => {
 });
 it.each(['done','partial','queued','running','failed','cancelled','deleting'] as const)('offers Compare only with finished results: %s',async status=>{
  const run={...detail(status),run_id:`entry-${status}`};
- const onNavigate=vi.fn();
- const view=renderRunView({ saved: run, onNavigate });
+ const view=renderRunView({ saved: run });
  await act(async()=>{});
  if(status==='done'||status==='partial'||status==='cancelled'){
-  const link=screen.getByRole('link',{name:'Compare'});expect(link.getAttribute('href')).toContain(`view=compare&runs=entry-${status}&tab=overview`);fireEvent.click(link);expect(onNavigate).toHaveBeenCalledWith({runs:[run.run_id],view:'compare',tab:'overview'});
+  const link=screen.getByRole('link',{name:'Compare'});expect(link.getAttribute('href')).toContain(`view=compare&runs=entry-${status}&tab=overview`);fireEvent.click(link);expect(currentLocation()).toContain(`runs=entry-${status}`);
  }else{expect(screen.queryByRole('link',{name:'Compare'})).toBeNull();const off=screen.getByRole('button',{name:'Compare'});expect((off as HTMLButtonElement).disabled).toBe(true);expect(off.getAttribute('title')).toBe('Compare opens when the run has finished results');}
  view.unmount();
 });
@@ -458,7 +463,7 @@ it('selects up to four finished runs with the same sessions and opens them toget
  const originalUrl = window.location.href;
  try {
   fireEvent.click(compare);
-  const params = new URLSearchParams(window.location.search);
+  const params = new URLSearchParams(currentLocation().split('?')[1]);
   expect(params.get('view')).toBe('compare');
   expect(params.get('runs')).toBe('a,b,c,e');
   expect(params.has('run')).toBe(false);
@@ -475,7 +480,7 @@ it.each([
  const api = { ...createEvalApi('', vi.fn()), runs: vi.fn().mockResolvedValue({ runs: [{ ...summary(), status, done_units }] }) };
  render(<History api={api} onOpen={vi.fn()} />);
  const link = await screen.findByRole('link', { name: 'Open' });
- const params = new URLSearchParams(link.getAttribute('href')!);
+ const params = new URL(link.getAttribute('href')!, 'http://eval.test').searchParams;
  expect(params.get(compare ? 'runs' : 'run')).toBe('r1');
  expect(params.get('view')).toBe(compare ? 'compare' : null);
  expect(params.has(compare ? 'run' : 'runs')).toBe(false);

@@ -2,7 +2,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { AuthUser } from '@ds/auth';
 import { afterEach, expect, it, vi } from 'vitest';
-import { navigateEval } from './evalNavigation';
 import { Root } from './Root';
 import { signedInService, signedOutService } from './testAuth';
 
@@ -185,12 +184,6 @@ it('signed-out login page is the prod login and still never calls the API', asyn
   expect(baseFetch).not.toHaveBeenCalled();
 });
 
-it('preserves compare drill-down state during pushState navigation', () => {
- navigateEval({runs:['r1','r2'], view:'compare', tab:'lines', combo:'r2', session:'s1', turn:'t3', only:'disagree'});
- expect(new URLSearchParams(window.location.search).get('view')).toBe('compare');
- expect(new URLSearchParams(window.location.search).get('session')).toBe('s1');
- expect(new URLSearchParams(window.location.search).get('runs')).toBe('r1,r2');
-});
 it('opens Compare separately and restores tab URL navigation and browser back',async()=>{
  const {reportFixture}=await import('./compare/testReports');
  const overview=reportFixture('overview'), analysis=reportFixture('analysis');
@@ -295,4 +288,38 @@ it.each([
   await act(async () => { respond(new Response(JSON.stringify(launch))); });
   expect(window.location.search).toBe(accountChanges ? '' : '?view=history');
   expect(screen.getByRole('heading', { name: accountChanges ? 'New run' : 'History' })).toBeTruthy();
+});
+
+it('moves between pages with router links and the browser back button', async () => {
+  const service = signedOutService();
+  vi.spyOn(service, 'onAuthStateChanged').mockImplementation(callback => {
+    callback({ uid: 'first', email: 'allowed@example.test', emailVerified: true, displayName: null });
+    return () => {};
+  });
+  vi.spyOn(service, 'getToken').mockResolvedValue('first');
+  const selection = { models: ['claude'], tiers: ['sonnet'], efforts: ['low'] };
+  const defaults = { engines: ['miti'], selection, label: 'Default' };
+  const data: Record<string, unknown> = {
+    '/v1/me': {},
+    '/v1/options': {
+      engines: [{ id: 'miti', label: 'miti', engine: 'miti', prod: true, model_kind: 'chat' }],
+      models: [{ id: 'claude', label: 'Claude', kind: 'chat', context_tokens: 1000, max_output_tokens: 100, tiers: [{ id: 'sonnet', efforts: ['low'], default_effort: 'low' }] }],
+      defaults,
+    },
+    '/v1/datasets': { datasets: [{ dataset_id: 'sample', title: 'Sample' }], errors: [] },
+    '/v1/datasets/sample': { dataset_id: 'sample', title: 'Sample', sessions: [{ session_id: 's1' }] },
+    '/v1/runs': { runs: [] },
+  };
+  const baseFetch = vi.fn<typeof fetch>(async input => new Response(JSON.stringify(data[new URL(reqUrl(input), window.location.href).pathname])));
+  window.history.replaceState({}, '', '/?view=history');
+  render(<Root service={service} baseFetch={baseFetch} />);
+  await screen.findByRole('heading', { name: 'History' });
+  expect(screen.getByRole('link', { name: 'History' }).getAttribute('aria-current')).toBe('page');
+  fireEvent.click(screen.getByRole('link', { name: 'New Run' }));
+  await screen.findByRole('slider');
+  expect(window.location.search).toBe('');
+  expect(screen.getByRole('link', { name: 'New Run' }).getAttribute('aria-current')).toBe('page');
+  act(() => window.history.back());
+  await screen.findByRole('heading', { name: 'History' });
+  expect(window.location.search).toBe('?view=history');
 });

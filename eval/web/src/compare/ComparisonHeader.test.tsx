@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, screen, within } from '@testing-library/react';
+import { render } from '../testRender';
 import { afterEach, expect, it, vi } from 'vitest';
 import { createEvalApi } from '../api';
 import type { ReportMeta } from './report/types';
@@ -8,7 +9,7 @@ import { reportFixture } from './testReports';
 afterEach(cleanup);
 const base = reportFixture('overview').meta;
 const legend = base.combos.map((combo, index) => ({ combo, letter: String.fromCharCode(65 + index), label: combo.combo_key }));
-const show = (data: ReportMeta, extra: Record<string, unknown> = {}) => render(<ComparisonHeader api={createEvalApi('', vi.fn())} data={data} runId="r1" navigate={vi.fn()} legend={legend} {...extra}/>);
+const show = (data: ReportMeta, extra: Record<string, unknown> = {}) => render(<ComparisonHeader api={createEvalApi('', vi.fn())} data={data} runId="r1" legend={legend} {...extra}/>);
 const incomplete = (n: number) => ({
  ...base, cohorts: Object.fromEntries(Object.keys(base.cohorts).map((k, i) => [k, { paired: i < n ? 0 : 2, of: 2 }])),
 }) as ReportMeta;
@@ -16,7 +17,7 @@ const incomplete = (n: number) => ({
 it('titles the page exactly "Compare - <name>" with a Back to run link and no jumbled text', () => {
  show(base);
  expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Compare - Synthetic lines');
- expect(screen.getByRole('link', { name: 'Back to run' }).getAttribute('href')).toBe('?run=r1');
+ expect(screen.getByRole('link', { name: 'Back to run' }).getAttribute('href')).toBe('/?run=r1');
  expect(screen.queryByText(/^Human labels:/)).toBeNull();
  expect(screen.queryByText(/^gi: paired/)).toBeNull();
  expect(screen.queryByText(/^Coverage:/)).toBeNull();

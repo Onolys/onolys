@@ -6,7 +6,7 @@ import { PartialBadge } from '../RunStatus';
 import { RunConfigDialog } from '../RunConfigDialog';
 import { StatTile } from '../ui/StatTile';
 import type { ReportMeta } from './report/types';
-import { EvalLink, type CompareNavigate } from './CompareLink';
+import { EvalLink } from './CompareLink';
 import { EngineChangesDialog } from './EngineChangesDialog';
 import { failedCombos } from './failedCombos';
 import type { ComboLegendEntry } from './compareTypes';
@@ -34,8 +34,8 @@ function CoverageChips({ cohorts }: { cohorts: ReportMeta['cohorts'] }) {
 }
 
 /** Title, partial badge and four compact summary cards. Full coverage sits behind "Show all"; Config opens the saved-configuration popup. */
-export function ComparisonHeader({ api, data, run, runId, navigate, legend, cohorts }: {
- api: Pick<EvalApi, 'engineChangelog'>; data: ReportMeta; run?: RunDetail; runId?: string; navigate: CompareNavigate; legend: ComboLegendEntry[];
+export function ComparisonHeader({ api, data, run, runId, legend, cohorts }: {
+ api: Pick<EvalApi, 'engineChangelog'>; data: ReportMeta; run?: RunDetail; runId?: string; legend: ComboLegendEntry[];
  cohorts?: ReportMeta['cohorts'];
 }) {
  const [config, setConfig] = useState<RunDetail | null>(null);
@@ -56,7 +56,7 @@ export function ComparisonHeader({ api, data, run, runId, navigate, legend, coho
  const sub = failed.length ? (failed.every(item => item.all) ? 'all runs failed' : 'some runs failed') : excludedItems.length ? 'not compared' : 'Nothing excluded';
  return <header className="compare-header">
   <div className="compare-title">
-   <div className="compare-title-row"><EvalLink state={runId ? { view: 'run', run: runId } : { view: 'history' }} navigate={navigate} className="compare-back"><span aria-hidden="true">←</span> {runId ? 'Back to run' : 'Back to history'}</EvalLink>
+   <div className="compare-title-row"><EvalLink state={runId ? { view: 'run', run: runId } : { view: 'history' }} className="compare-back"><span aria-hidden="true">←</span> {runId ? 'Back to run' : 'Back to history'}</EvalLink>
     <h1>{runId ? `Compare - ${data.header.name || runId}` : 'Compare runs'}</h1>
     <PartialBadge run={{ status: cov.eval_status, cancelled_at: cov.cancelled_at, ...data.header.progress }}/>
     {data.header.pairing.paired < data.header.pairing.of && <StatusChip tone="muted">paired on {data.header.pairing.paired} of {data.header.pairing.of} sessions</StatusChip>}

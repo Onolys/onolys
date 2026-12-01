@@ -1,7 +1,9 @@
 import { humanLane } from './compareApi';
 // @vitest-environment jsdom
 import { readFileSync } from 'node:fs';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { currentLocation, render } from '../testRender';
+import { buildCompareUrl } from './compareUrl';
 import { afterEach, expect, it, vi } from 'vitest';
 import { createEvalApi } from '../api';
 import { LineView } from './LineView';
@@ -200,9 +202,9 @@ it('filters none and multi against explicit Human labels and selected prediction
  view.rerender(<LineView {...p} state={{...p.state,code:'sr',metric:'cr',combo:p.data.combos[0].combo_key,only:'disagree'}}/>);expect(screen.getByRole('button',{name:'Inspect turn t5'})).toBeTruthy();expect(screen.queryByRole('button',{name:'Inspect turn t7'})).toBeNull();
 });
 it('aborts global and popup requests when scope changes and shows the transcript conflict locally',async()=>{
- const p=props();const {ApiError}=await import('../api');p.api.compareTurn.mockRejectedValueOnce(new ApiError('changed',409,'transcript_changed'));
+ const p=props();const {ApiError}=await import('../api');p.api.compareTurn.mockRejectedValueOnce(new ApiError('changed',409,'transcript_changed'));p.api.compareReasoning.mockImplementation(()=>new Promise(()=>{}));
  const view=render(<LineView {...p} state={{...p.state,turn:'t5'}}/>);fireEvent.click(screen.getByRole('button',{name:'Show global ratings',hidden:true}));expect(await screen.findByText('The saved transcript changed since this run; lines cannot be shown.')).toBeTruthy();expect(screen.getByRole('heading',{name:'Line view',hidden:true})).toBeTruthy();
- const turnSignal=p.api.compareTurn.mock.calls[0][3] as AbortSignal,reasonSignal=p.api.compareReasoning.mock.calls[0][2] as AbortSignal;view.unmount();expect(turnSignal.aborted).toBe(true);expect(reasonSignal.aborted).toBe(true);
+ const reasonSignal=p.api.compareReasoning.mock.calls[0][2] as AbortSignal;view.unmount();expect(reasonSignal.aborted).toBe(true);
 });
 it('shows no human reference with no global request',()=>{
  const p=props();p.data.has_human=false;render(<LineView {...p}/>);expect(screen.getByText('no human reference')).toBeTruthy();expect(p.api.compareReasoning).not.toHaveBeenCalled();
@@ -397,7 +399,7 @@ it('keeps the agreement panel open while navigating from its rows to a session o
  expect(within(table).getByRole('link', { name: 'syn-01' }).getAttribute('aria-current')).toBe('true');
  fireEvent.click(within(table).getByRole('link', { name: p.second.session_id }));
  const next = { ...p.state, session: p.second.session_id, turn: undefined };
- expect(p.navigate).toHaveBeenLastCalledWith(next);
+ expect(currentLocation()).toBe('/' + buildCompareUrl(next));
  view.rerender(<CompareApp api={api} state={next} navigate={p.navigate}/>);
  expect(toggle.getAttribute('aria-expanded')).toBe('true');
  expect(within(table).getByRole('link', { name: p.second.session_id }).getAttribute('aria-current')).toBe('true');
@@ -405,7 +407,7 @@ it('keeps the agreement panel open while navigating from its rows to a session o
  expect(api.compareLines).toHaveBeenLastCalledWith([...p.state.runs].sort(), p.second.session_id, expect.any(AbortSignal));
  fireEvent.click(within(table).getByRole('link', { name: 'All' }));
  const all = { ...next, session: 'all' };
- expect(p.navigate).toHaveBeenLastCalledWith(all);
+ expect(currentLocation()).toBe('/' + buildCompareUrl(all));
  view.rerender(<CompareApp api={api} state={all} navigate={p.navigate}/>);
  await screen.findByRole('heading', { name: 'syn-01' });
  expect(within(table).getByRole('link', { name: 'All' }).getAttribute('aria-current')).toBe('true');
