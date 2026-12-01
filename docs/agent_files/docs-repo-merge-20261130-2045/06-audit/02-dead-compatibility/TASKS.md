@@ -15,7 +15,7 @@ Use [06 Audit R11](../PRD.md), the [master tasks](../TASKS.md), and the [ranked 
 | D04 | Engine routes and inactive runtime paths | F-068, F-069, F-142 | D03 | todo |
 | D05 | Product routes, rating UI and exports | F-081, F-084, F-085 | D03 | todo |
 | D06 | Shared design-system exports | F-082 | D05 | todo |
-| D07 | Eval signed recordings and transcript intake | F-090 | D04 | todo |
+| D07 | Eval signed recordings and transcript intake | F-090 | 01 | todo |
 | D08 | Eval MITI endpoint and run display | F-091, F-092, F-180 | D07 | todo |
 | D09 | Eval repository, runtime settings and indexes | F-074, F-075, F-144, F-145 | D08 | todo |
 | D10 | Eval dataset formats and CLI | F-088, F-089, F-178 | D09 | todo |

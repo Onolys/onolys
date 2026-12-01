@@ -25,8 +25,8 @@ date: 2026-12-01
 
 | Order | Group | Findings | Depends on | Status |
 | --- | --- | ---: | --- | --- |
-| 01 | Security | 20 | A09 | in progress |
-| 02 | [Dead and compatibility](02-dead-compatibility/TASKS.md) | 34 | 01 merged | todo |
+| 01 | Security | 20 | A09 | done |
+| 02 | [Dead and compatibility](02-dead-compatibility/TASKS.md) | 34 | 01 merged | in progress |
 | 03 | Duplicates | 32 | 02 merged | todo |
 | 03a | Make jscpd blocking in a dedicated PR | — | 03 merged, with zero configured duplicates | todo |
 | 04 | Rules and reliability | 76 | 03a merged | todo |
