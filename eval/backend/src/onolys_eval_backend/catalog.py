@@ -8,8 +8,8 @@ from fastapi import APIRouter, HTTPException, Request
 from onolys_api.data.blobs import BlobNotFoundError, BlobStore
 from onolys_engine import ConfigError, Engine, find_model, resolve_preset
 from onolys_eval.constants import DEFAULT_EVALUATION, EVALUATION_IDS
-from onolys_eval.manifest import DatasetManifest, SessionManifest, TranscriptOrigin
-from pydantic import BaseModel, ValidationError
+from onolys_eval.manifest import DatasetManifest, SessionManifest
+from pydantic import BaseModel, ValidationError, create_model
 
 from onolys_eval_backend.access import owned_upload
 from onolys_eval_backend.constants import ModelKind
@@ -64,19 +64,17 @@ class OptionsResponse(BaseModel):
     defaults: SelectionDefaults
 
 
-class DatasetMetadata(BaseModel):
-    dataset_id: str
-    title: str
-    license_note: str
-    source_page: str
-    miti_version: Literal["4.2.1", "4.2", "4.0"] | None
-    label_scheme: str | None = None
-    source_media: list[Literal["audio", "video", "transcript"]]
-    transcript_origin: TranscriptOrigin | None = None
-    labels_summary: str | None = None
-    language: str = "en"
-    overlaps_with: list[dict[str, str]] = []
-    session_count: int
+# Catalog entry: the manifest's descriptive fields (types, constraints, defaults) plus a count.
+_CATALOG_FIELDS = (
+    "dataset_id", "title", "license_note", "source_page", "miti_version", "label_scheme",
+    "source_media", "transcript_origin", "labels_summary", "language", "overlaps_with",
+)
+DatasetMetadata = create_model(
+    "DatasetMetadata",
+    **{name: (info.annotation, info) for name, info in DatasetManifest.model_fields.items()
+       if name in _CATALOG_FIELDS},
+    session_count=(int, ...),
+)
 
 
 class DatasetError(BaseModel):

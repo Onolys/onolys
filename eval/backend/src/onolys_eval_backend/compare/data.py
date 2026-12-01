@@ -20,7 +20,7 @@ from onolys_eval.summary.source import SourceNotFound
 
 from onolys_eval_backend.compare.errors import CompareError, GoldHashMismatch, ReadLimitExceeded
 from onolys_eval_backend.compare.loader import CompareLoader, CompareProjection
-from onolys_eval_backend.costs import PriceBook
+from onolys_engine import PriceBook
 
 NO_LINE_LABELS = "no human line labels"
 

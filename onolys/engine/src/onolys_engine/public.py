@@ -26,6 +26,7 @@ from .errors import (
     SessionTooLong,
     StepFailed,
 )
+from .llm.prices import CostEstimate, PriceBook, resolve_cost
 from .fixtures import fixture_client, fixture_reply, fixture_transcript
 from .llm import (
     FixtureClient,
@@ -103,6 +104,7 @@ __all__ = [
     "ChangelogEntry",
     "CodedSpan",
     "ConfigError",
+    "CostEstimate",
     "EngineError",
     "EngineResult",
     "FixtureClient",
@@ -123,6 +125,7 @@ __all__ = [
     "Model",
     "OutputInvalid",
     "PresetInfo",
+    "PriceBook",
     "ProgressCb",
     "ProtocolInfo",
     "Route",
@@ -158,6 +161,7 @@ __all__ = [
     "make_client",
     "merge_codes",
     "models_path",
+    "resolve_cost",
     "resolve_preset",
     "route_for_combo",
     "segment_params",

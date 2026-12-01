@@ -19,13 +19,11 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from onolys_eval.constants import EVALUATION_IDS
+from onolys_eval.gold import COUNT_IDS, GLOBAL_IDS
 
 from compare.data import SCENARIOS
 
 BASE = datetime(2026, 11, 20, 10, 0, tzinfo=UTC)
-COUNT_IDS = ("gi", "persuade", "persuade_permission", "question", "sr", "cr", "affirm",
-             "seek_collab", "emphasize_autonomy", "confront")
-GLOBAL_IDS = ("cct", "sst", "partnership", "empathy")
 PRICES = {
     "claude/synthetic-large": {"input_usd_per_million": 3.0, "output_usd_per_million": 15.0},
     "openai/synthetic-mid": {"input_usd_per_million": 1.0, "output_usd_per_million": 4.0},

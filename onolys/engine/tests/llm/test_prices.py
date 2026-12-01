@@ -2,7 +2,7 @@
 
 import pytest
 
-from onolys_eval.metrics.prices import CostEstimate, PriceBook
+from onolys_engine import CostEstimate, PriceBook
 
 
 def test_reported_zero_wins_over_unknown_model():

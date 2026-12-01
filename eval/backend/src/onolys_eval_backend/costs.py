@@ -1,21 +1,8 @@
-"""Load backend pricing configuration and project pinned cell usage."""
+"""Project pinned cell usage onto the engine's price resolver."""
 
-import os
 from collections.abc import Mapping
-from pathlib import Path
 
-import yaml
-from onolys_eval.metrics.prices import CostEstimate
-from onolys_eval.metrics.prices import PriceBook as TokenPriceBook
-
-
-class PriceBook(TokenPriceBook):
-    @classmethod
-    def from_yaml(cls, path: str | Path | None = None) -> 'PriceBook':
-        # Single source: onolys/infra/prices.yaml (image: /app/config/prices.yaml) via PRICES_FILE.
-        text = Path(path or os.environ['PRICES_FILE']).read_text()
-        data = yaml.safe_load(text) or {}
-        return cls(data.get('models', {}))
+from onolys_engine import CostEstimate, PriceBook
 
 
 def estimate_route_cost(prices: PriceBook, run_doc: Mapping) -> CostEstimate:

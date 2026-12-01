@@ -9,7 +9,7 @@ from onolys_engine import Transcript
 
 from onolys_eval.adapters import report_scores
 from onolys_eval.gold import Gold
-from onolys_eval.metrics.prices import PriceBook
+from onolys_engine import PriceBook
 from onolys_eval.summary.source import PriceLookup
 
 
