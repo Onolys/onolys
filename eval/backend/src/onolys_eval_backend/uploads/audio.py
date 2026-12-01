@@ -18,14 +18,45 @@ from onolys_eval_backend.constants import (
     UPLOADS_PREFIX,
 )
 from onolys_eval_backend.storage import write_json
-from onolys_eval_backend.uploads.common import bundle, error, read_upload, response, utc_now
+from onolys_eval_backend.uploads.common import (
+    AudioUploadResponse,
+    UploadResponse,
+    bundle,
+    error,
+    read_upload,
+    response,
+    utc_now,
+)
 from onolys_eval_backend.uploads.stt_state import ensure_audio_dispatch
 from onolys_eval_backend.uploads.validation import validate_gold
 
 router = APIRouter()
 
 
-@router.post("/v1/uploads/audio")
+@router.post(
+    "/v1/uploads/audio",
+    response_model=AudioUploadResponse,
+    openapi_extra={"requestBody": {"required": True, "content": {"application/json": {
+        "schema": {
+            "type": "object",
+            "required": ["filename", "size"],
+            "properties": {
+                "filename": {"type": "string"},
+                "content_type": {"type": "string"},
+                "size": {"type": "integer", "minimum": 1, "maximum": MAX_UPLOAD_BYTES},
+                "change_goal": {"type": "string", "maxLength": MAX_CHANGE_GOAL_CHARS},
+                "language": {"type": "string", "minLength": 1, "maxLength": 64},
+                "coded_span": {"anyOf": [
+                    {"$ref": "#/components/schemas/TimeSpan"},
+                    {"$ref": "#/components/schemas/TurnSpan"},
+                    {"type": "null"},
+                ]},
+                "gold": {"description": "Gold label JSON. The service validates its contents."},
+            },
+            "additionalProperties": False,
+        },
+    }}}},
+)
 async def start_audio_upload(request: Request):
     """Direct-to-bucket recording upload: avoids Cloud Run's 32 MiB request cap and RAM use.
 
@@ -122,7 +153,7 @@ async def start_audio_upload(request: Request):
     }
 
 
-@router.post("/v1/uploads/{upload_id}/complete")
+@router.post("/v1/uploads/{upload_id}/complete", response_model=UploadResponse)
 async def complete_audio_upload(upload_id: str, request: Request):
     saved = await read_upload(request, upload_id)
     if saved["status"] != "awaiting_upload":

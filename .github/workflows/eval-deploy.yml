@@ -39,6 +39,7 @@ env:
   PROJECT: ${{ vars.EVAL_GCP_PROJECT }}
   HOSTING_SITE: ${{ vars.EVAL_HOSTING_SITE }}
   REGION: ${{ vars.GCP_REGION || 'us-central1' }}
+  WORKER_SERVICE: onolys-worker-eval
 
 jobs:
   scope:
@@ -65,6 +66,7 @@ jobs:
       id-token: write
     outputs:
       sha: ${{ steps.vars.outputs.sha }}
+      worker_service: ${{ steps.vars.outputs.worker_service }}
       image: ${{ steps.vars.outputs.repo }}@${{ steps.push.outputs.digest }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -86,8 +88,11 @@ jobs:
         env:
           RUN_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
         run: |
-          echo "sha=$RUN_SHA" >> "$GITHUB_OUTPUT"
-          echo "repo=${REGION}-docker.pkg.dev/${PROJECT}/onolys/eval-backend" >> "$GITHUB_OUTPUT"
+          {
+            echo "sha=$RUN_SHA"
+            echo "worker_service=$WORKER_SERVICE"
+            echo "repo=${REGION}-docker.pkg.dev/${PROJECT}/onolys/eval-backend"
+          } >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ steps.vars.outputs.sha }}
@@ -121,7 +126,7 @@ jobs:
       - uses: google-github-actions/setup-gcloud@e427ad8a34f8676edf47cf7d7925499adf3eb74f # v2.2.1
       - name: Check eval services are provisioned and accessible before publishing images
         run: |
-          for service in onolys-worker-eval onolys-eval-backend-eval; do
+          for service in "$WORKER_SERVICE" onolys-eval-backend-eval; do
             if ! gcloud run services describe "$service" --project "$PROJECT" --region "$REGION" --format='value(metadata.name)'; then
               echo "::error::Eval service $service is missing or inaccessible. An infrastructure owner must review/apply the eval Terraform (eval/infra) and verify eval IAM and secret versions. This workflow only releases provisioned services."
               exit 1
@@ -130,7 +135,7 @@ jobs:
       - name: Require the reviewed default database and shared runtime configuration
         run: |
           gcloud firestore databases describe --database='(default)' --project "$PROJECT" --format='value(name)'
-          for service in onolys-worker-eval onolys-eval-backend-eval; do
+          for service in "$WORKER_SERVICE" onolys-eval-backend-eval; do
             gcloud run services describe "$service" --project "$PROJECT" --region "$REGION" --format=json > "$RUNNER_TEMP/$service.json"
           done
           python3 - <<'PY'
@@ -142,7 +147,7 @@ jobs:
               'TASKS_OIDC_AUDIENCE', 'DEFAULT_PRESET', 'ROUTES_FILE', 'CORS_ORIGINS',
           }
           environments = []
-          for service in ('onolys-worker-eval', 'onolys-eval-backend-eval'):
+          for service in (os.environ['WORKER_SERVICE'], 'onolys-eval-backend-eval'):
               doc = json.loads((Path(os.environ['RUNNER_TEMP']) / f'{service}.json').read_text())
               entries = {item['name']: item for item in doc['spec']['template']['spec']['containers'][0]['env']}
               missing = required - entries.keys()
@@ -214,7 +219,7 @@ jobs:
     uses: ./.github/workflows/_deploy-cloudrun.yml
     with:
       environment: eval
-      service: onolys-worker-eval
+      service: ${{ needs.build.outputs.worker_service }}
       image: ${{ needs.build.outputs.image }}
       git_sha: ${{ needs.build.outputs.sha }}
       # Both services receive exactly the same digest and source SHA; Terraform owns runtime settings.
@@ -251,7 +256,7 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: eval/web/package-lock.json
-      - name: Build eval SPA with deployed API URL and the eval project's own Firebase app
+      - name: Build eval SPA with the deployed API, Firebase app, and logging target
         working-directory: eval/web
         env:
           VITE_EVAL_API_URL: ${{ needs.deploy-backend.outputs.url }}
@@ -259,10 +264,9 @@ jobs:
           VITE_FIREBASE_API_KEY: ${{ vars.EVAL_VITE_FIREBASE_API_KEY }}
           VITE_FIREBASE_AUTH_DOMAIN: ${{ vars.EVAL_VITE_FIREBASE_AUTH_DOMAIN }}
           VITE_FIREBASE_APP_ID: ${{ vars.EVAL_VITE_FIREBASE_APP_ID }}
+          VITE_EVAL_LOG_PROJECT: ${{ env.PROJECT }}
+          VITE_EVAL_WORKER_SERVICE: ${{ needs.build.outputs.worker_service }}
         run: |
-          for v in VITE_EVAL_API_URL VITE_FIREBASE_API_KEY VITE_FIREBASE_AUTH_DOMAIN VITE_FIREBASE_APP_ID; do
-            [ -n "${!v}" ] || { echo "missing build variable $v" >&2; exit 1; }
-          done
           npm ci
           npm run build
       - name: Upload only the built static files

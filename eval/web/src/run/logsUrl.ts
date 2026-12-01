@@ -1,15 +1,19 @@
-/** Cloud Logging deep links for eval units. The worker (backend cell_worker.py) logs JSON lines with `run_id` set to the unit's cell id, which is the unit's `unit_id`. The eval group id is NOT in worker logs. Units with no cell yet carry placeholder ids (`cell-…`, `human-…`) that never appear in logs, so they are skipped. */
-export const LOGS_PROJECT = 'onolys-eval';
-export const LOGS_SERVICE = 'onolys-worker-eval';
-export const LOGS_DURATION = 'P14D';
+import { getConfig } from '../config';
+
+/** Cloud Logging deep links use the cell's run ID. Units with no cell yet carry placeholder IDs. */
+const LOGS_DURATION = 'P14D';
 /** Max run ids in one run-level query, to stay under URL limits. */
-export const MAX_LOGS_IDS = 40;
+const MAX_LOGS_IDS = 40;
 
 const BASE = 'https://console.cloud.google.com/logs/query';
 const quote = (id: string) => `"${id.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
 /** encodeURIComponent leaves ( ) ' ! * ~ raw; the Cloud Console treats parentheses in the URL as its own state syntax and drops the query, so encode them too. */
 const enc = (s: string) => encodeURIComponent(s).replace(/[!'()*~]/g, c => '%' + c.charCodeAt(0).toString(16).toUpperCase());
-const url = (filter: string) => `${BASE};query=${enc(`resource.type="cloud_run_revision" AND resource.labels.service_name=${quote(LOGS_SERVICE)} AND ${filter}`)};duration=${LOGS_DURATION}?project=${LOGS_PROJECT}`;
+function url(filter: string): string {
+  const { project, workerService } = getConfig().logging;
+  const query = `resource.type="cloud_run_revision" AND resource.labels.service_name=${quote(workerService)} AND ${filter}`;
+  return `${BASE};query=${enc(query)};duration=${LOGS_DURATION}?project=${project}`;
+}
 
 export const isWorkerRunId = (id: string | null | undefined): id is string => !!id && !id.startsWith('cell-') && !id.startsWith('human-');
 

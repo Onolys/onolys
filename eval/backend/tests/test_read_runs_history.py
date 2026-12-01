@@ -32,12 +32,17 @@ def test_history_provenance_and_private_snapshot_paths(services):
 
 def test_history_paginates_past_default_cap_with_stable_cursor(services):
     repository = services.repository
-    for i in range(7):
-        repository.create_group(
-            f"r{i}",
-            {"created_at": f"2026-01-01T00:00:0{i}+00:00", "input": {}, "owner_uid": "alice"},
-        )
     c = client(services=services)
+    source_id, _ = make_run(c)
+    source = repository.get_run(source_id)
+    repository.delete_run(source_id)
+    for i in range(7):
+        run_id = f"r{i}"
+        repository.create_group(run_id, {
+            **source,
+            "eval_run_id": run_id,
+            "created_at": f"2026-01-01T00:00:0{i}+00:00",
+        })
     seen, cursor = [], None
     while True:
         params = {"limit": 3, **({"cursor": cursor} if cursor else {})}

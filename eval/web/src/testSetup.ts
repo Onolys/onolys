@@ -6,3 +6,10 @@ if (typeof globalThis.ResizeObserver === 'undefined') {
     disconnect() {}
   };
 }
+
+// Node tests exercise relative eval API URLs with a browser-like origin.
+if (!globalThis.location) {
+  Object.defineProperty(globalThis, 'location', {
+    configurable: true, value: new URL('http://localhost/'),
+  });
+}

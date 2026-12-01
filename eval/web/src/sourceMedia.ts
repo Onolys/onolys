@@ -15,7 +15,8 @@ export function originalMedia(media: SourceMedia[] = []): string {
 }
 
 /** One-line description: Original / Transcript origin / Labels / MITI version. */
-export function sourceLine(d: DatasetMetadata): string {
+export function sourceLine(d: Partial<Pick<DatasetMetadata,
+  'source_media' | 'transcript_origin' | 'labels_summary' | 'miti_version' | 'label_scheme' | 'language'>>): string {
   const parts = [`Original: ${originalMedia(d.source_media)}`];
   if (d.transcript_origin) parts.push(`Transcript: ${ORIGIN_LABEL[d.transcript_origin]}`);
   if (d.labels_summary) parts.push(`Labels: ${d.labels_summary}`);

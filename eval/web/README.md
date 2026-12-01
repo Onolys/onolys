@@ -2,7 +2,17 @@
 
 The allowlisted MITI 4.2.1 evaluation app. This independent Vite + React + TypeScript app uses the prod sign-in code from `web/src/auth` through `@prod-auth`. React and Firebase resolve to one copy. Every route, including Compare deep links, requires sign-in and a successful backend access check before it loads evaluation data. There is no auth bypass.
 
-Run `npm ci`, then `npm run dev`. Configure `VITE_EVAL_API_URL` with the eval backend origin and the prod Firebase web-app values (auth domain `eval.onolys.com`) as `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`, and `VITE_FIREBASE_APP_ID`. Put local values in `.env.local` (ignored).
+Set these public build settings in `.env.local` in this directory or export them in the shell. Run `npm ci`, then `npm run dev`. The dev server and build validate the settings before starting.
+
+| Setting | Value |
+| --- | --- |
+| `VITE_EVAL_API_URL` | Eval backend origin. Use HTTPS, an HTTP loopback origin, or `/` for same-origin API routing in Vite dev. |
+| `VITE_FIREBASE_API_KEY` | Eval Firebase web app API key |
+| `VITE_FIREBASE_AUTH_DOMAIN` | Eval Firebase web app auth hostname |
+| `VITE_FIREBASE_PROJECT_ID` | Eval Firebase project ID |
+| `VITE_FIREBASE_APP_ID` | Eval Firebase web app ID |
+| `VITE_EVAL_LOG_PROJECT` | Google Cloud project ID for the worker's logs |
+| `VITE_EVAL_WORKER_SERVICE` | Cloud Run worker service name for the log links |
 
 Sign-up, email verification and password reset happen in the prod app (https://app.onolys.com). Accounts need a verified email and a spot on the eval access list; a 403 shows “No access” with sign out.
 
@@ -18,13 +28,11 @@ shows the paired session count when some sessions lack results.
 
 Charts use SVG/CSS without a chart dependency. Each has a “How to read” caption and a semantic table twin. Wide tables have labelled keyboard-focusable scroll regions, and heatmap row labels stay sticky. The leaderboard stacks below 760 px. Transcript text, rationale and evidence come from saved data; absent labels and withheld reasoning retain their explicit states.
 
-Run the complete offline verification from this directory:
+Run the static checks from this directory.
 
 ```sh
 npm run typecheck
 npm run lint
-npm test
-npm run build
 ```
 
-Tests use fake auth, fake fetch and [synthetic SP06 response fixtures](src/compare/fixtures/README.md); they make no paid/provider calls. Coverage includes cancellation and focus return, tab keyboard navigation, URL drill-downs, missing/partial/skipped states, popup text preservation, chart captions/table twins, and structural CSS/scroll checks for 320, 768 and 1,280 px. jsdom cannot verify layout, visual clipping or screen-reader output. The owner records the browser check at those widths after deployment and runs the first real eval. Agents do not deploy or run live evaluations.
+The eval web CI job runs the tests with the Firebase Auth emulator and builds the app with synthetic settings. Tests use [synthetic response fixtures](src/compare/fixtures/README.md) and make no paid provider calls. Coverage includes cancellation and focus return, tab keyboard navigation, URL drill-downs, missing/partial/skipped states, popup text preservation, chart captions/table twins, and structural CSS/scroll checks for 320, 768 and 1,280 px. jsdom cannot verify layout, visual clipping or screen-reader output. The owner records the browser check at those widths after deployment and runs the first real eval. Agents do not deploy or run live evaluations.

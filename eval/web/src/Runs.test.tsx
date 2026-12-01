@@ -1,16 +1,27 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import type { ComponentProps } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { History, RunView } from './Runs';
-import { ApiError, createEvalApi, type RunDetail, type RunSummary } from './api';
+import { ApiError, createEvalApi, type EvalApi, type RunDetail, type RunSummary } from './api';
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 const combo = { model: 'claude', tier: 'sonnet', effort: 'low' };
 const unitMetadata = { combo, combo_key: 'claude/sonnet/low', repeat: 0, error: null };
 const summary = (): RunSummary => ({ can_manage: true, run_id: 'r1', status: 'done', created_at: '2026-11-23T10:00:00Z', input: { dataset_id: 'saved', session_ids: ['s1'] }, launch_id: 'launch', engine: 'miti', combo, combo_key: 'claude/sonnet/low', session_count: 1, session_set_hash: 'hash', repeats: 3, total_units: 4, completed_units: 4, done_units: 3, failed_units: 1, cancelled_units: 0, usage: { input_tokens: 10, output_tokens: 4 }, cost_usd_est: .012, unpriced_units: 1, engine_version: 5, engine_git_sha: 'abc123', eval_git_sha: 'eval-sha' });
 const detail = (status: RunDetail['status'] = 'done'): RunDetail => ({ ...summary(), status, units: [{ ...unitMetadata, unit_id: 'u1', session_id: 's1', engine: 'miti', repeat: 0, status: 'done', stage: 'saved' }, { ...unitMetadata, unit_id: 'u3', session_id: 's1', engine: 'miti', repeat: 2, status: 'failed', error: { code: 'internal_error' } }] });
+
+function renderRunView({
+  saved = detail(),
+  runId = saved.run_id,
+  onNavigate,
+  ...endpoints
+}: { saved?: RunDetail } & Partial<Pick<ComponentProps<typeof RunView>, 'runId' | 'onNavigate'>> & Partial<EvalApi> = {}) {
+  const api = { ...createEvalApi('', vi.fn()), run: vi.fn().mockResolvedValue(saved), ...endpoints };
+  return render(<RunView api={api} runId={runId} onNavigate={onNavigate} />);
+}
+
 it('provenance shows identities and the saved combo', async () => {
- const run = detail();
- render(<RunView api={{ ...createEvalApi('', vi.fn()), run: vi.fn().mockResolvedValue(run) }} runId="r1" />);
+ renderRunView();
  await act(async () => {});
  fireEvent.click(screen.getByRole('button', { name: 'Config' }));
  fireEvent.click(screen.getByRole('button', { name: 'Show raw JSON' }));
@@ -18,71 +29,91 @@ it('provenance shows identities and the saved combo', async () => {
  expect(screen.getByText(/"combo_key": "claude\/sonnet\/low"/)).toBeTruthy();
 });
 it('does not render the removed embedded comparison or summary', async () => {
- render(<RunView api={{...createEvalApi('', vi.fn()), run:vi.fn().mockResolvedValue(detail())}} runId="r1" />);
+ renderRunView();
  await screen.findByRole('heading', {name:'Run - r1'}); expect(screen.queryByRole('tab', {name:'Summary'})).toBeNull(); expect(screen.queryByRole('heading', {name:'Compare'})).toBeNull();
 });
 it('polls at 3s, stops terminal, loads JSON lazily as escaped text and aborts unmount', async () => {
- vi.useFakeTimers(); const api = {...createEvalApi('',vi.fn()), run:vi.fn().mockResolvedValueOnce(detail('running')).mockResolvedValue(detail()), output:vi.fn().mockResolvedValue({text:'<img src=x onerror=alert(1)>'})}; const view=render(<RunView api={api} runId="r1"/>); await act(async()=>{}); expect(api.run).toHaveBeenCalledTimes(1); await act(async()=>{await vi.advanceTimersByTimeAsync(3000)}); expect(api.run).toHaveBeenCalledTimes(2); await act(async()=>{await vi.advanceTimersByTimeAsync(9000)}); expect(api.run).toHaveBeenCalledTimes(2); expect(api.output).not.toHaveBeenCalled(); fireEvent.click(screen.getByRole('button',{name:'View JSON'})); await act(async()=>{}); expect(api.output).toHaveBeenCalledWith('r1','u1',expect.any(AbortSignal)); expect(screen.getByText(/<img src=x/)).toBeTruthy(); expect(document.querySelector('img')).toBeNull(); const signal=api.run.mock.calls[0][1] as AbortSignal; view.unmount(); expect(signal.aborted).toBe(true);
+  vi.useFakeTimers();
+  const run = vi.fn().mockResolvedValueOnce(detail('running')).mockResolvedValue(detail());
+  const output = vi.fn().mockResolvedValue({ text: '<img src=x onerror=alert(1)>' });
+  const view = renderRunView({ run, output });
+  await act(async () => {});
+  expect(run).toHaveBeenCalledTimes(1);
+  await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
+  expect(run).toHaveBeenCalledTimes(2);
+  await act(async () => { await vi.advanceTimersByTimeAsync(9000); });
+  expect(run).toHaveBeenCalledTimes(2);
+  expect(output).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'View JSON' }));
+  await act(async () => {});
+  expect(output).toHaveBeenCalledWith('r1', 'u1', expect.any(AbortSignal));
+  expect(screen.getByText(/<img src=x/)).toBeTruthy();
+  expect(document.querySelector('img')).toBeNull();
+  const signal = run.mock.calls[0][1] as AbortSignal;
+  view.unmount();
+  expect(signal.aborted).toBe(true);
 });
 it('loads spilled JSON lazily from the detail wire shape with output and private ref omitted', async () => {
   const saved = detail();
   expect(saved.units[0]).not.toHaveProperty('output');
   expect(saved.units[0]).not.toHaveProperty('output_ref');
-  const api = { ...createEvalApi('', vi.fn()), run: vi.fn().mockResolvedValue(saved), output: vi.fn().mockResolvedValue({ stored: true }) };
-  render(<RunView api={api} runId="r1" />);
+  const output = vi.fn().mockResolvedValue({ stored: true });
+  renderRunView({ saved, output });
   await act(async () => {});
-  expect(api.output).not.toHaveBeenCalled();
+  expect(output).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: 'View JSON' }));
   await act(async () => {});
-  expect(api.output).toHaveBeenCalledExactlyOnceWith('r1', 'u1', expect.any(AbortSignal));
+  expect(output).toHaveBeenCalledExactlyOnceWith('r1', 'u1', expect.any(AbortSignal));
   expect(screen.getByText(/"stored": true/)).toBeTruthy();
 });
-it.each([null, false, 0, ''])('renders inline JSON %j without fetching', async output => {
+it.each([null, false, 0, ''])('renders inline JSON %j without fetching', async inlineOutput => {
   const saved = detail();
-  saved.units[0] = { ...saved.units[0], output };
-  const api = { ...createEvalApi('', vi.fn()), run: vi.fn().mockResolvedValue(saved), output: vi.fn() };
-  render(<RunView api={api} runId="r1" />);
+  saved.units[0] = { ...saved.units[0], output: inlineOutput };
+  const output = vi.fn();
+  renderRunView({ saved, output });
   await act(async () => {});
   fireEvent.click(screen.getByRole('button', { name: 'View JSON' }));
   await act(async () => {});
-  expect(api.output).not.toHaveBeenCalled();
-  expect(within(screen.getByRole('dialog', { name: 'Unit output' })).getByTestId('json-scroll').textContent).toBe(JSON.stringify(output, null, 2));
+  expect(output).not.toHaveBeenCalled();
+  expect(within(screen.getByRole('dialog', { name: 'Unit output' })).getByTestId('json-scroll').textContent).toBe(JSON.stringify(inlineOutput, null, 2));
 });
 it('refreshes terminal cancellation details before stopping polling', async () => {
   vi.useFakeTimers();
   const cancelled = { ...detail('cancelled'), done_units: 0, completed_units: 4, cancelled_units: 2, units: [{ ...detail().units[0], unit_id: 'cancelled-unit', status: 'cancelled' as const }] };
-  const api = { ...createEvalApi('', vi.fn()), run: vi.fn().mockResolvedValueOnce(detail('running')).mockResolvedValue(cancelled), cancel: vi.fn().mockResolvedValue({ run_id: 'r1', status: 'cancelled' }) };
-  render(<RunView api={api} runId="r1" />);
+  const run = vi.fn().mockResolvedValueOnce(detail('running')).mockResolvedValue(cancelled);
+  const cancel = vi.fn().mockResolvedValue({ run_id: 'r1', status: 'cancelled' });
+  renderRunView({ run, cancel });
   await act(async () => {});
   fireEvent.click(screen.getByRole('button', { name: 'Cancel run' }));
   fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Cancel run' }));
   await act(async () => {});
-  expect(api.cancel).toHaveBeenCalledWith('r1');
-  expect(api.run).toHaveBeenCalledTimes(2);
+  expect(cancel).toHaveBeenCalledWith('r1');
+  expect(run).toHaveBeenCalledTimes(2);
   expect(screen.getByRole('status', { name: 'Run status' }).textContent).toBe('Cancelled0 of 4 done1 failed2 cancelled');
   expect(screen.queryByRole('button', { name: 'View JSON' })).toBeNull();
   await act(async () => { await vi.advanceTimersByTimeAsync(6000); });
-  expect(api.run).toHaveBeenCalledTimes(2);
+  expect(run).toHaveBeenCalledTimes(2);
 });
 it('keeps polling after cancellation while in-flight work runs, then shows final outputs and costs', async () => {
   vi.useFakeTimers();
   const pending = { ...detail('running'), completed_units: 0, units: [{ ...detail().units[0], status: 'running' as const }], cost_usd_est: 0 };
   const done = { ...detail('done'), cost_usd_est: 0.25 };
-  const api = { ...createEvalApi('', vi.fn()), run: vi.fn().mockResolvedValueOnce(pending).mockResolvedValueOnce(pending).mockResolvedValue(done), cancel: vi.fn().mockResolvedValue({ run_id: 'r1', status: 'running' }) };
-  render(<RunView api={api} runId="r1" />);
+  const run = vi.fn().mockResolvedValueOnce(pending).mockResolvedValueOnce(pending).mockResolvedValue(done);
+  const cancel = vi.fn().mockResolvedValue({ run_id: 'r1', status: 'running' });
+  renderRunView({ run, cancel });
   await act(async () => {});
   expect(screen.queryByRole('button', { name: 'View JSON' })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Cancel run' }));
   fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Cancel run' }));
   await act(async () => {});
-  expect(api.run).toHaveBeenCalledTimes(2);
+  expect(run).toHaveBeenCalledTimes(2);
   await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
-  expect(api.run).toHaveBeenCalledTimes(3);
+  expect(run).toHaveBeenCalledTimes(3);
   expect(screen.getByRole('status', { name: 'Run status' }).textContent).toBe('Done3 of 4 done1 failed0 cancelled');
   expect(screen.getByRole('button', { name: 'View JSON' })).toBeTruthy();
   expect(screen.getByText(/~\$0.2500/)).toBeTruthy();
   await act(async () => { await vi.advanceTimersByTimeAsync(9000); });
-  expect(api.run).toHaveBeenCalledTimes(3);
+  expect(run).toHaveBeenCalledTimes(3);
 });
 it('history Re-run posts the saved id and opens the new run directly', async () => {
  const onOpen = vi.fn();
@@ -96,35 +127,48 @@ it('history Re-run posts the saved id and opens the new run directly', async () 
  expect(screen.queryByRole('dialog')).toBeNull();
 });
 it.each(['done', 'partial', 'failed', 'cancelled'] as const)('does not poll terminal %s runs', async status => {
- vi.useFakeTimers(); const api={...createEvalApi('',vi.fn()),run:vi.fn().mockResolvedValue(detail(status))}; render(<RunView api={api} runId="r1"/>); await act(async()=>{}); await act(async()=>{await vi.advanceTimersByTimeAsync(9000)}); expect(api.run).toHaveBeenCalledTimes(1); expect(screen.queryByRole('button',{name:'Cancel run'})).toBeNull();
+  vi.useFakeTimers();
+  const run = vi.fn().mockResolvedValue(detail(status));
+  renderRunView({ run });
+  await act(async () => {});
+  await act(async () => { await vi.advanceTimersByTimeAsync(9000); });
+  expect(run).toHaveBeenCalledTimes(1);
+  expect(screen.queryByRole('button', { name: 'Cancel run' })).toBeNull();
 });
-it('aborts in-flight progress requests on unmount and never schedules another poll', async()=>{
- vi.useFakeTimers(); let resolve!: (value:RunDetail)=>void; const api={...createEvalApi('',vi.fn()),run:vi.fn().mockImplementation(()=>new Promise<RunDetail>(r=>{resolve=r}))}; const view=render(<RunView api={api} runId="r1"/>); const signal=api.run.mock.calls[0][1] as AbortSignal; view.unmount(); expect(signal.aborted).toBe(true); await act(async()=>{resolve(detail('running')); await vi.advanceTimersByTimeAsync(9000)}); expect(api.run).toHaveBeenCalledTimes(1);
+it('aborts in-flight progress requests on unmount and never schedules another poll', async () => {
+  vi.useFakeTimers();
+  let resolve!: (value: RunDetail) => void;
+  const run = vi.fn().mockImplementation(() => new Promise<RunDetail>(finish => { resolve = finish; }));
+  const view = renderRunView({ run });
+  const signal = run.mock.calls[0][1] as AbortSignal;
+  view.unmount();
+  expect(signal.aborted).toBe(true);
+  await act(async () => { resolve(detail('running')); await vi.advanceTimersByTimeAsync(9000); });
+  expect(run).toHaveBeenCalledTimes(1);
 });
 
 it('keeps polling with backoff after a failed status poll and shows a non-blocking error', async () => {
   vi.useFakeTimers();
-  const api = { ...createEvalApi('', vi.fn()), run: vi.fn().mockRejectedValueOnce(new Error('net down')).mockRejectedValueOnce(new Error('net down')).mockResolvedValueOnce(detail('running')).mockResolvedValue(detail()) };
-  render(<RunView api={api} runId="r1" />);
+  const run = vi.fn().mockRejectedValueOnce(new Error('net down')).mockRejectedValueOnce(new Error('net down')).mockResolvedValueOnce(detail('running')).mockResolvedValue(detail());
+  renderRunView({ run });
   await act(async () => {});
-  expect(api.run).toHaveBeenCalledTimes(1);
+  expect(run).toHaveBeenCalledTimes(1);
   expect(screen.getByText(/net down/)).toBeTruthy();
   await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
-  expect(api.run).toHaveBeenCalledTimes(2);
+  expect(run).toHaveBeenCalledTimes(2);
   await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
-  expect(api.run).toHaveBeenCalledTimes(2);
+  expect(run).toHaveBeenCalledTimes(2);
   await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
-  expect(api.run).toHaveBeenCalledTimes(3);
+  expect(run).toHaveBeenCalledTimes(3);
   expect(screen.queryByText(/net down/)).toBeNull();
   expect(screen.getByRole('button', { name: 'Cancel run' })).toBeTruthy();
   await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
-  expect(api.run).toHaveBeenCalledTimes(4);
+  expect(run).toHaveBeenCalledTimes(4);
   expect(screen.queryByRole('button', { name: 'Cancel run' })).toBeNull();
 });
 it('shows the cancelling note and hides Cancel when the run summary says cancel_requested', async () => {
   vi.useFakeTimers();
-  const api = { ...createEvalApi('', vi.fn()), run: vi.fn().mockResolvedValue({ ...detail('running'), cancel_requested: true }) };
-  render(<RunView api={api} runId="r1" />);
+  renderRunView({ saved: { ...detail('running'), cancel_requested: true } });
   await act(async () => {});
   expect(screen.queryByRole('button', { name: 'Cancel run' })).toBeNull();
   expect(screen.getByText('Cancelled — runs already in progress will finish; no new runs start.')).toBeTruthy();
@@ -143,7 +187,7 @@ it('history loads more using the server cursor, retains rows on failure and retr
 });
 it('stops polling a structured HTTP 404 until an explicit retry', async () => {
   vi.useFakeTimers(); const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response('{"detail":"Run not found"}', { status: 404 }));
-  render(<RunView api={createEvalApi('', fetcher)} runId="missing" />); await act(async () => {});
+  renderRunView({ ...createEvalApi('', fetcher), runId: 'missing' }); await act(async () => {});
   await act(async () => { await vi.advanceTimersByTimeAsync(90000); }); expect(fetcher).toHaveBeenCalledTimes(1);
   expect(screen.getByRole('alert').textContent).not.toContain('Still trying');
   fireEvent.click(screen.getByRole('button', { name: 'Retry run status' })); await act(async () => {}); expect(fetcher).toHaveBeenCalledTimes(2);
@@ -212,7 +256,7 @@ it('history uses native run links with ordinary-click SPA navigation', async () 
 });
 it('detail names runs and labels unit configuration and repeated attempts in a compact table', async () => {
  const run = { ...detail(), name: 'Morning', combo: { model: 'claude', tier: 'sonnet', effort: 'high' }, combo_key: 'claude/sonnet/high', units: detail().units.map(unit => ({ ...unit, combo: { model: 'claude', tier: 'sonnet', effort: 'high' }, combo_key: 'claude/sonnet/high' })) };
- render(<RunView api={{ ...createEvalApi('', vi.fn()), run: vi.fn().mockResolvedValue(run) }} runId="r1" />);
+ renderRunView({ saved: run });
  await screen.findByRole('heading', { name: 'Run - Morning' });
  const table = screen.getByRole('table');
  expect(table.textContent).toContain('sonnet'); expect(table.textContent).toContain('1 / 3'); expect(table.textContent).toContain('3 / 3');
@@ -261,7 +305,7 @@ it('full-history search keeps partial rows on a failed page and retries the same
 it('config omits private run references and offers manual copying on clipboard failure', async () => {
  const run = { ...detail(), output_ref: 'private-storage-location', description: '<script>unsafe</script>' };
  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: vi.fn().mockRejectedValue(new Error('denied')) } });
- render(<RunView api={{ ...createEvalApi('', vi.fn()), run: vi.fn().mockResolvedValue(run) }} runId="r1" />);
+ renderRunView({ saved: run });
  fireEvent.click(await screen.findByRole('button', { name: 'Config' }));
  const dialog = screen.getByRole('dialog');
  fireEvent.click(within(dialog).getByRole('button', { name: 'Show raw JSON' }));
@@ -273,7 +317,7 @@ it('config omits private run references and offers manual copying on clipboard f
 });
 
 it.each(['Escape', 'Close'])('restores focus to detail Config after %s dismissal', async dismissal => {
- render(<RunView api={{ ...createEvalApi('', vi.fn()), run: vi.fn().mockResolvedValue(detail()) }} runId="r1" />);
+ renderRunView();
  const trigger = await screen.findByRole('button', { name: 'Config' });
  trigger.focus(); fireEvent.click(trigger);
  const dialog = await screen.findByRole('dialog');
@@ -360,15 +404,17 @@ it('Delete shows a run_active refusal and keeps the row', async () => {
  expect(screen.getByText('done')).toBeTruthy();
 });
 it('deleteRun posts confirm_run_id to /runs/{id}/delete', async () => {
- const fetcher = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ run_id: 'r 1', status: 'deleting' }) });
- await createEvalApi('https://x', fetcher as unknown as typeof fetch).deleteRun('r 1');
- expect(fetcher).toHaveBeenCalledWith('https://x/v1/runs/r%201/delete', expect.objectContaining({ method: 'POST', body: JSON.stringify({ confirm_run_id: 'r 1' }) }));
+ const fetcher = vi.fn<typeof fetch>().mockResolvedValue(Response.json({ run_id: 'r 1', status: 'deleting' }, { status: 202 }));
+ await createEvalApi('https://x', fetcher).deleteRun('r 1');
+ const request = fetcher.mock.calls[0][0] as Request;
+ expect(request.url).toBe('https://x/v1/runs/r%201/delete');
+ expect(request.method).toBe('POST');
+ expect(await request.json()).toEqual({ confirm_run_id: 'r 1' });
 });
 it.each(['done','partial','queued','running','failed','cancelled','deleting'] as const)('offers Compare only with finished results: %s',async status=>{
  const run={...detail(status),run_id:`entry-${status}`};
- const client={...createEvalApi('',vi.fn()),run:vi.fn().mockResolvedValue(run),runs:vi.fn().mockResolvedValue({runs:[run]})};
  const onNavigate=vi.fn();
- const view=render(<RunView api={client} runId={run.run_id} onNavigate={onNavigate}/>);
+ const view=renderRunView({ saved: run, onNavigate });
  await act(async()=>{});
  if(status==='done'||status==='partial'||status==='cancelled'){
   const link=screen.getByRole('link',{name:'Compare'});expect(link.getAttribute('href')).toContain(`view=compare&runs=entry-${status}&tab=overview`);fireEvent.click(link);expect(onNavigate).toHaveBeenCalledWith({runs:[run.run_id],view:'compare',tab:'overview'});

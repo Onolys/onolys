@@ -27,7 +27,10 @@ it('loads the selected interval on demand and offers all or one version newest f
  fireEvent.click(screen.getByRole('button', { name: 'Show changes' }));
  const dialog = within(await screen.findByRole('dialog', { name: 'Engine changes' }));
  const select = await dialog.findByRole<HTMLSelectElement>('combobox', { name: 'Version' });
- expect(fetcher).toHaveBeenCalledExactlyOnceWith('https://eval.test/v1/engine/changelog?after=0&upto=3', { signal: expect.any(AbortSignal) });
+ expect(fetcher).toHaveBeenCalledTimes(1);
+ expect(fetcher.mock.calls[0][0]).toMatchObject({
+  url: 'https://eval.test/v1/engine/changelog?after=0&upto=3', signal: expect.any(AbortSignal),
+ });
  expect(dialog.queryByText(/Some engine versions are missing from the changelog/)).toBeNull();
  expect(select.selectedOptions[0].textContent).toBe('All changes');
  expect(dialog.getAllByRole('option').map(option => option.textContent)).toEqual(['All changes', 'engine-v3', 'engine-v2']);
@@ -64,7 +67,10 @@ it('checks whether history is available for engine version zero', async () => {
  fireEvent.click(screen.getByRole('button', { name: 'Show changes' }));
  const dialog = within(await screen.findByRole('dialog', { name: 'Engine changes' }));
  await dialog.findByRole('combobox', { name: 'Version' });
- expect(fetcher).toHaveBeenCalledExactlyOnceWith('https://eval.test/v1/engine/changelog?after=-1&upto=3', { signal: expect.any(AbortSignal) });
+ expect(fetcher).toHaveBeenCalledTimes(1);
+ expect(fetcher.mock.calls[0][0]).toMatchObject({
+  url: 'https://eval.test/v1/engine/changelog?after=-1&upto=3', signal: expect.any(AbortSignal),
+ });
  expect(dialog.queryByText(/Some engine versions are missing from the changelog/)).toBeNull();
  expect(dialog.getAllByRole('option').map(option => option.textContent)).toEqual(['All changes', 'engine-v3', 'engine-v2', 'engine-v1']);
 });

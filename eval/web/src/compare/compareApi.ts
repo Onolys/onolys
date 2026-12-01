@@ -1,91 +1,45 @@
-import type { CodedSpan, RunStatus } from '../api';
-import type { Report } from './report/types';
-/** Relative to the existing authenticated /v1 request transport. */
-export const COMPARE_PREFIX = '/compare';
-export interface CompareCoverage {
- eval_status: RunStatus; cancelled_at: string | null; runs_done: number; runs_total: number;
+import type { Client } from 'openapi-fetch';
+import type { components, paths } from '../generated/schema';
+import { responseData } from '../transport/responseData';
+
+type Schema = components['schemas'];
+export type CompareCoverage = Schema['CompareCoverage'];
+export type ComparePairing = Schema['ComparePairing'];
+export type CompareCombo = Schema['CompareCombo'];
+export type Snippet = Schema['Snippet'];
+export type CompareReasoning = Schema['CompareReasoning'];
+export type TranscriptTurn = Schema['TranscriptTurn'];
+export type LaneReason = Schema['LaneReason'];
+export type ModelLane = Schema['ModelLane'];
+export type CompareLines = Schema['CompareLines'];
+/** The reserved human lane contains codes directly by turn id. */
+export function humanLane(lanes: CompareLines['lanes']): Record<string, string[]> {
+  const human = lanes.human;
+  return human && !isModelLane(human) ? human : {};
 }
-export interface ComparePairing { paired: number; of: number }
-export interface CompareCombo {
- combo_key:string; label:string; engine:string; engine_version:number; status:RunStatus; failed_units:number;
- model:string|null; tier:string|null; effort:string|null;
+
+export function isModelLane(lane: CompareLines['lanes'][string] | undefined): lane is ModelLane {
+  return lane !== undefined && typeof lane.supports_reasons === 'boolean';
 }
-export interface CompareCommon {
- run_ids:string[];pairing:ComparePairing;has_human:boolean;combos:CompareCombo[];coverage:CompareCoverage;
- /** Display name (dataset session ID) per internal session ID. */
- session_labels:Record<string,string>;
- excluded:{session_id:string;combo_key:string|null;reason:string;repeat?:number;metric?:string}[];
-}
-export interface Snippet {session_id:string;combo_key:string;repeat:number;rationale:string;withheld:boolean;turn_id?:string;quote?:string|null;quote_verified?:boolean;evidence?:{turn_id:string;quote:string}[]}
-export interface CompareReasoning extends CompareCommon {groups:{code:string;snippets:Snippet[];human_notes?:{session_id:string;turn_id:string;note:string}[]}[];next_cursor:string|null}
-export interface TranscriptTurn {id:string;speaker:string;is_clinician:boolean;text:string;start_ms?:number|null;end_ms?:number|null}
-export interface LaneReason {code:string;quote:string|null;rationale?:string;withheld?:boolean}
-export interface ModelLane {
- missing:string|null;n:number;repeats:number;repeat_indices:number[];turns:Record<string,string[][]>;
- supports_reasons:boolean;reasons:Record<string,LaneReason[][]>;
-}
-export interface CompareLines extends CompareCommon {
- session_id:string;turns:TranscriptTurn[];gold:{coded_span?:CodedSpan|null;counts:Record<string,number>;globals:Record<string,number>;quality_label:string|null;utterance_codes:{turn_id:string;codes:string[];note:string|null}[]|null};missing:string|null;
- // The human lane is a turn-to-code map; model lanes contain repeat code sets.
- lanes:{human?:Record<string,string[]>} & Record<string,ModelLane|Record<string,string[]>|undefined>;
- disagreement:Record<string,boolean>;globals:{human:Record<string,number>;combos:Record<string,Record<string,number>[]>};dataset_notes:string[];
-}
-/** `GET /compare/lines`: every session's line payload, same shape as the per-session route. */
-export interface CompareAllLines {sessions:CompareLines[]}
-export interface GlobalReason {
- reason?: string;
- withheld?: boolean;
- evidence: {turn_id: string; quote: string}[];
-}
-export interface GlobalTip {
- rank: number;
- title?: string;
- item_id: string;
- observation: string;
- quote: {turn_id: string; start: number; end: number; text: string};
- alternative: string;
- why_it_matters: string;
-}
-export interface GlobalRepeat {
- repeat: number;
- globals: Record<string, number>;
- reasons: Record<string, GlobalReason>;
- tips: GlobalTip[];
- na?: {reason: string};
-}
-export interface GlobalSession {
- session_id: string;
- human: Record<string, number>;
- runs: Record<string, GlobalRepeat[]>;
-}
-export interface CompareGlobals { sessions: GlobalSession[] }
-export interface LineMatch { session_id: string; matched_lines: number | null }
-export interface LineAgreementCell { value: number | null; aligned: number; na?: { reason: string } }
-export interface LineAgreementRow {
- session_id: string;
- human: { aligned: number };
- runs: Record<string, LineAgreementCell>;
-}
-export interface CompareLineTable { rows: LineAgreementRow[]; missing?: string }
-/** Unlike the other projections, the popup's `combos` is a keyed lane map. */
-export interface CompareTurn extends Omit<CompareCommon,'combos'> {
- session_id:string;turn_id:string;text:string;human:{codes:string[];note:string|null}|null;missing:string|null;
- combos:Record<string,{missing:string|null;codes:string[][];rationales:Snippet[];agree:{k:number;r:number}|null}>;
-}
-export interface CompareOptions {code?:string;combo?:string;cursor?:string;session?:string;kind?:'global'}
-export interface ReportSummary {id:string;title:string}
-export interface ReportCode {id:string;label:string;definition:string}
-export interface Reports {evaluation:string;tabs:ReportSummary[];codes:ReportCode[]}
-export interface CompareApi {
- compareReports(runIds:string[],signal?:AbortSignal):Promise<Reports>;
- compareReport(runIds:string[],reportId:string,signal?:AbortSignal):Promise<Report>;
- compareGlobals(runIds:string[],sessionId:string,globals:string,signal?:AbortSignal):Promise<CompareGlobals>;
- compareLineTable(runIds:string[],signal?:AbortSignal):Promise<CompareLineTable>;
- compareReasoning(runIds:string[],options?:CompareOptions,signal?:AbortSignal):Promise<CompareReasoning>;
- compareLines(runIds:string[],sessionId:string,signal?:AbortSignal):Promise<CompareLines>;
- compareAllLines(runIds:string[],signal?:AbortSignal):Promise<CompareAllLines>;
- compareTurn(runIds:string[],sessionId:string,turnId:string,signal?:AbortSignal):Promise<CompareTurn>;
-}
+
+export type CompareAllLines = Schema['CompareAllLines'];
+export type GlobalReason = Schema['GlobalReason'];
+export type GlobalRepeat = Schema['GlobalRepeat'];
+export type GlobalSession = Schema['GlobalSession'];
+export type CompareGlobals = Schema['CompareGlobals'];
+export type LineMatch = Schema['LineMatch'];
+export type LineAgreementCell = Schema['LineAgreementCell'];
+export type LineAgreementRow = Schema['LineAgreementRow'];
+export type CompareLineTable = Schema['CompareLineTable'];
+export type CompareTurn = Schema['CompareTurn'];
+export type ReportSummary = Schema['ReportSummary'];
+export type ReportCode = Schema['ReportCode'];
+export type Reports = Schema['Reports'];
+export type GlobalTip = Schema['GlobalRepeat']['tips'][number];
+type ReasoningQuery = NonNullable<paths['/v1/compare/reasoning']['get']['parameters']['query']>;
+export type CompareOptions = Readonly<Omit<ReasoningQuery, 'runs' | 'kind'> & { kind?: 'global' }>;
+export type CompareApi = ReturnType<typeof createCompareApi>;
+
 export class ComparePayloadError extends Error {constructor(){super('The server returned an invalid compare response. Please retry.');this.name='ComparePayloadError';}}
 const object = (v:unknown): v is Record<string,unknown> => v !== null && typeof v === 'object' && !Array.isArray(v);
 /** Validate the collections and scalar types used by renderers, without deriving metrics. */
@@ -143,47 +97,60 @@ const reportMeta=shape({
  cohorts,
 });
 const reportShape=shape({title:string,sections:array(shape({id:string,title:string,caption:string,chart:shape({use:string,with:object}),collapsed:boolean,rows:array(reportRow),cohort:nullable(pairing),notes:strings})),meta:value=>common(value)&&reportMeta(value)&&object(value)&&array(combo)(value.combos)});
-function checked<T>(value:unknown,kind:keyof typeof projections):T {
- if(!common(value)||!projections[kind](value)||!object(value)||(kind!=='turn'&&!array(combo)(value.combos)))throw new ComparePayloadError();
- return value as T;
+function checked<T>(value: T, check: Check): T {
+  if (!check(value)) throw new ComparePayloadError();
+  return value;
 }
-export function createCompareApi(request:<T>(path:string,init?:RequestInit)=>Promise<T>):CompareApi {
- const fetchCompare = (runs:string[],path:string,options:CompareOptions & {turn_id?:string;globals?:string}={},signal?:AbortSignal):Promise<unknown> => {
-  const query = new URLSearchParams({runs:runs.join(',')});
-  for (const key of ['code','combo','cursor','session','kind','turn_id','globals'] as const) {
-   const value = options[key];
-   if (value) query.set(key,value);
-  }
-  return request<unknown>(`${COMPARE_PREFIX}/${path}?${query}`,{signal});
- };
- return {
-  compareReports:async(runs,signal)=>{
-   const value=await fetchCompare(runs,'reports',{},signal);
-   if(!shape({evaluation:string,tabs:array(shape({id:string,title:string})),codes:array(shape({id:string,label:string,definition:string}))})(value))throw new ComparePayloadError();
-   return value as unknown as Reports;
-  },
-  compareReport:async(runs,id,signal)=>{
-   const value=await fetchCompare(runs,`reports/${encodeURIComponent(id)}`,{},signal);
-   if(!reportShape(value))throw new ComparePayloadError();
-   return value as Report;
-  },
-  compareGlobals:async(runs,session,globals,signal)=>{
-   const value=await fetchCompare(runs,'globals',{session,globals},signal);
-   if(!globalResults(value))throw new ComparePayloadError();
-   return value as CompareGlobals;
-  },
-  compareLineTable:async(runs,signal)=>{
-   const value=await fetchCompare(runs,'line-table',{},signal);
-   if(!lineAgreementTable(value))throw new ComparePayloadError();
-   return value as CompareLineTable;
-  },
-  compareAllLines:async(runs,signal)=>{
-   const value=await fetchCompare(runs,'lines',{session:'all'},signal);
-   if(!object(value)||!Array.isArray(value.sessions))throw new ComparePayloadError();
-   return {sessions:value.sessions.map(item=>checked<CompareLines>(item,'lines'))};
-  },
-  compareReasoning:async(runs,options,signal)=>checked<CompareReasoning>(await fetchCompare(runs,'reasoning',options,signal),'reasoning'),
-  compareLines:async(runs,session,signal)=>checked<CompareLines>(await fetchCompare(runs,'lines',{session},signal),'lines'),
-  compareTurn:async(runs,session,turn_id,signal)=>checked<CompareTurn>(await fetchCompare(runs,'turn',{session,turn_id},signal),'turn'),
- };
+
+const projection = (kind: keyof typeof projections): Check => value =>
+  common(value) && projections[kind](value) && object(value) &&
+  (kind === 'turn' || array(combo)(value.combos));
+const reports = shape({
+  evaluation: string,
+  tabs: array(shape({ id: string, title: string })),
+  codes: array(shape({ id: string, label: string, definition: string })),
+});
+
+export function createCompareApi(client: Client<paths>) {
+  const runQuery = (runs: string[]) => ({ runs: runs.join(',') });
+  return {
+    compareReports: async (runs: string[], signal?: AbortSignal) =>
+      checked(await responseData(client.GET('/v1/compare/reports', {
+        params: { query: runQuery(runs) }, signal,
+      })), reports),
+    compareReport: async (runs: string[], tab_id: string, signal?: AbortSignal) =>
+      checked(await responseData(client.GET('/v1/compare/reports/{tab_id}', {
+        params: { path: { tab_id }, query: runQuery(runs) }, signal,
+      })), reportShape),
+    compareGlobals: async (runs: string[], session: string, globals: string, signal?: AbortSignal) =>
+      checked(await responseData(client.GET('/v1/compare/globals', {
+        params: { query: { ...runQuery(runs), session, globals } }, signal,
+      })), globalResults),
+    compareLineTable: async (runs: string[], signal?: AbortSignal) =>
+      checked(await responseData(client.GET('/v1/compare/line-table', {
+        params: { query: runQuery(runs) }, signal,
+      })), lineAgreementTable),
+    compareAllLines: async (runs: string[], signal?: AbortSignal): Promise<CompareAllLines> => {
+      const data = checked(await responseData(client.GET('/v1/compare/lines', {
+        params: { query: { ...runQuery(runs), session: 'all' } }, signal,
+      })), shape({ sessions: array(projection('lines')) }));
+      if (!('sessions' in data)) throw new ComparePayloadError();
+      return data;
+    },
+    compareReasoning: async (runs: string[], options?: CompareOptions, signal?: AbortSignal) =>
+      checked(await responseData(client.GET('/v1/compare/reasoning', {
+        params: { query: { ...runQuery(runs), ...options } }, signal,
+      })), projection('reasoning')),
+    compareLines: async (runs: string[], session: string, signal?: AbortSignal): Promise<CompareLines> => {
+      const data = checked(await responseData(client.GET('/v1/compare/lines', {
+        params: { query: { ...runQuery(runs), session } }, signal,
+      })), projection('lines'));
+      if (!('session_id' in data)) throw new ComparePayloadError();
+      return data;
+    },
+    compareTurn: async (runs: string[], session: string, turn_id: string, signal?: AbortSignal) =>
+      checked(await responseData(client.GET('/v1/compare/turn', {
+        params: { query: { ...runQuery(runs), session, turn_id } }, signal,
+      })), projection('turn')),
+  };
 }

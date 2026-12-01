@@ -87,7 +87,7 @@ it('uses saved progress for the cancelled partial badge while retaining AI cover
 it('rejects malformed report payloads with local Retry and keeps other tabs usable',async()=>{
  const lines=structuredClone(linesFixture);let lineAttempts=0;
  const fetcher=vi.fn(async(input:RequestInfo|URL)=>{
-  const path=new URL(String(input),'https://eval').pathname;
+  const path=new URL((input as Request).url,'https://eval').pathname;
   if(path.endsWith('/reports'))return new Response(JSON.stringify(discovered));
   if(path.endsWith('/reports/overview'))return new Response(JSON.stringify(reportFixture('overview')));
   if(path.endsWith('/reports/more-analysis'))return new Response(JSON.stringify(reportFixture('analysis')));
@@ -101,7 +101,7 @@ it('rejects malformed report payloads with local Retry and keeps other tabs usab
  expect((await screen.findByRole('alert')).textContent).toContain('invalid compare response');expect(screen.getByRole('button',{name:'Retry'})).toBeTruthy();
  view.rerender(<CompareApp api={client} state={state('more-analysis')} navigate={navigate}/>);await screen.findByRole('heading',{name:'More analysis'});expect(screen.queryByRole('alert')).toBeNull();
  view.rerender(<CompareApp api={client} state={lineState} navigate={navigate}/>);fireEvent.click(screen.getByRole('button',{name:'Retry'}));await screen.findByRole('button',{name:'Inspect turn t5'});expect(screen.queryByRole('alert')).toBeNull();
- expect(fetcher.mock.calls.filter(([input])=>String(input).includes('/reports/overview'))).toHaveLength(1);
+ expect(fetcher.mock.calls.filter(([input])=>(input as Request).url.includes('/reports/overview'))).toHaveLength(1);
 });
 it('rejects a report whose rows are malformed',async()=>{
  const bad=reportFixture('overview');(bad.sections[0].rows[0] as unknown as {n:string}).n='two';

@@ -446,10 +446,11 @@ it('links each duplicate to its Compare or run detail view in a new tab and rese
   fireEvent.click(override);
   await waitFor(() => expect(onLaunchCreated).toHaveBeenCalledExactlyOnceWith(['run-1', 'run-2']));
   expect(fetcher).toHaveBeenCalledTimes(2);
-  const original = JSON.parse(String(fetcher.mock.calls[0][1]?.body));
+  const original = await (fetcher.mock.calls[0][0] as Request).json();
   expect(original).not.toHaveProperty('allow_duplicates');
-  expect(fetcher.mock.calls[1][0]).toBe('/v1/runs');
-  expect(JSON.parse(String(fetcher.mock.calls[1][1]?.body))).toEqual({ ...original, allow_duplicates: true });
+  const retry = fetcher.mock.calls[1][0] as Request;
+  expect(new URL(retry.url).pathname).toBe('/v1/runs');
+  expect(await retry.json()).toEqual({ ...original, allow_duplicates: true });
   expect(screen.queryByRole('dialog')).toBeNull();
 });
 

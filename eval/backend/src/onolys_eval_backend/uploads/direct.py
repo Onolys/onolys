@@ -22,7 +22,7 @@ from onolys_eval_backend.constants import (
     UPLOADS_PREFIX,
 )
 from onolys_eval_backend.storage import write_json
-from onolys_eval_backend.uploads.common import bundle, error, response, utc_now
+from onolys_eval_backend.uploads.common import UploadResponse, bundle, error, response, utc_now
 from onolys_eval_backend.uploads.validation import (
     bounded_form,
     transcript_metadata,
@@ -33,7 +33,24 @@ from onolys_eval_backend.uploads.validation import (
 router = APIRouter()
 
 
-@router.post("/v1/uploads")
+@router.post(
+    "/v1/uploads",
+    response_model=UploadResponse,
+    openapi_extra={"requestBody": {"required": True, "content": {"multipart/form-data": {
+        "schema": {
+            "type": "object",
+            "required": ["file"],
+            "properties": {
+                "file": {"type": "string", "format": "binary"},
+                "gold": {"type": "string", "format": "binary"},
+                "change_goal": {"type": "string", "maxLength": MAX_CHANGE_GOAL_CHARS},
+                "language": {"type": "string", "minLength": 1, "maxLength": 64},
+                "coded_span": {"type": "string", "description": "JSON encoded coded span."},
+            },
+            "additionalProperties": False,
+        }
+    }}}},
+)
 async def upload(request: Request):
     form = await bounded_form(request)
     try:
