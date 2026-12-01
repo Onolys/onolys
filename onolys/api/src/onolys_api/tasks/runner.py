@@ -100,9 +100,6 @@ class TaskRunner:
         if hasattr(queue, "bind"):
             queue.bind(lambda p, retry: self.handle(p, retry).status_code)
 
-    def has(self, kind: str) -> bool:
-        return kind in self.handlers
-
     # ---- delivery ----
 
     def handle(self, payload: TaskPayload, retry_count: int = 0) -> TaskResult:

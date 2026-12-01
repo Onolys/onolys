@@ -8,7 +8,6 @@ import pytest
 from helpers.auth import emulator_token
 from helpers.firestore import session_paths
 
-from onolys_api import constants as c
 from onolys_api.app import create_app
 from onolys_api.data import docs as data_docs
 from onolys_api.data.models import ClientInfo, IdempotencyDoc, SessionError
@@ -71,7 +70,7 @@ async def test_status_doc_exists_before_return_written_in_the_same_batch(client,
 async def test_status_doc_schema_has_no_text(client, repo):
     sid = (await create(client, title="PHI-LOOKING TITLE", language="en")).json()["session"]["id"]
     stored = repo.client.document(f"session_status/{sid}").get().to_dict()
-    assert set(stored) == STATUS_KEYS == c.STATUS_FIELDS
+    assert set(stored) == STATUS_KEYS
     assert "PHI-LOOKING TITLE" not in json.dumps(stored, default=str)
     for k, v in stored.items():
         assert not isinstance(v, (dict, list)), k

@@ -70,7 +70,7 @@ def test_cross_instance_concurrent_reservations_never_exceed_the_cap(repos):
     def attempt(repo):
         barrier.wait(timeout=30)
         try:
-            caps.reserve_run(repo, s, u, NOON)
+            caps.reserve(repo, s, u, "eval", NOON)
             return "ok"
         except ApiError as e:
             return e.details[0]["code"]
@@ -185,7 +185,7 @@ def test_stale_fail_releases_runs_in_one_txn_and_reconcile_repairs_a_leak(repos)
     for rid in ("r1", "r2"):
         run = data_docs.get_run(repos[2], uid, sid, rid)
         assert (run.status, run.released, run.error) == ("failed", True, "run_failed")
-    assert data_docs.get_usage_doc(repos[2], uid, day).runs == 0  # a crash refunds the units
+    assert data_docs.get_usage(repos[2], uid, day).runs == 0  # a crash refunds the units
 
     # a leak: the counter claims a slot no run holds any more
     usage_charge.reserve_usage(repos[0], uid, "eval", day, defaults, 9)

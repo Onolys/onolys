@@ -105,5 +105,5 @@ def test_active_scan_ignores_unrelated_account_metadata(pair, settings):
 
     first, second = pair
     reserve(first, settings, "a")
-    first.client.document(document(USERS_COLLECTION, "a")).set({"prefs": "bad", "created_at": "bad"}, merge=True)
+    first.client.document(document(USERS_COLLECTION, "a")).set({"created_at": "bad"}, merge=True)
     assert list_uids_with_active_runs(second, 1) == ["a"]

@@ -161,7 +161,7 @@ def test_linked_first_run_held_by_active_limit_starts_free_via_post_runs(repo): 
     assert run.counted is False and len(queue.runs) == 1
     date = caps.utc_date()
     assert user_counters(repo, uid, date) == (1, 0)  # a slot, but no usage
-    assert data_docs.get_usage_doc(repo, uid, date).runs == 0
+    assert data_docs.get_usage(repo, uid, date).runs == 0
 
 
 def test_linked_post_runs_still_obeys_the_active_limit(repo):  # noqa: F811
@@ -263,10 +263,10 @@ def test_n_runs_costs_n_units_and_refunds_all(repo):  # noqa: F811
     assert r.status_code == 202, r.text
     date = caps.utc_date()
     assert user_counters(repo, uid, date) == (1, 3)  # one slot, three units
-    assert data_docs.get_usage_doc(repo, uid, date).runs == 3
+    assert data_docs.get_usage(repo, uid, date).runs == 3
     release_once(repo, uid, sid, r.json()["run_id"], True, date)
     assert user_counters(repo, uid, date) == (0, 0)
-    assert data_docs.get_usage_doc(repo, uid, date).runs == 0
+    assert data_docs.get_usage(repo, uid, date).runs == 0
 
 
 def test_n_runs_beyond_the_units_left_is_refused_and_reserves_nothing(repo):  # noqa: F811
@@ -323,10 +323,10 @@ def test_try_again_after_failed_free_interview_run_is_free_even_at_eval_cap(repo
     second = data_docs.get_run(repo, uid, sid, r.json()["run_id"])
     assert second.counted is False and second.n_runs == 2  # same submission, still free
     assert user_counters(repo, uid, date) == (1, 0)  # takes the active slot, no usage
-    assert data_docs.get_usage_doc(repo, uid, date).runs == 0
+    assert data_docs.get_usage(repo, uid, date).runs == 0
     _fail_system(repo, uid, sid, second.run_id)  # fails again: still nothing to refund twice
     assert user_counters(repo, uid, date) == (0, 0)
-    assert data_docs.get_usage_doc(repo, uid, date).runs == 0
+    assert data_docs.get_usage(repo, uid, date).runs == 0
 
 
 def test_session_detail_exposes_free_run(repo):  # noqa: F811

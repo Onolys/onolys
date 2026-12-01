@@ -49,10 +49,6 @@ class BlobStore(Protocol):
         ...
 
     def upload_from(self, key: str, src: Path, content_type: str) -> None: ...
-    def move(self, src_key: str, dst_key: str) -> None:
-        """Server-side copy then delete (BlobNotFoundError if `src_key` is missing)."""
-        ...
-
     def exists(self, key: str) -> bool: ...
     def size(self, key: str) -> int | None: ...
     def delete(self, key: str) -> bool: ...
@@ -142,14 +138,6 @@ class GcsBlobStore:
 
     def upload_from(self, key: str, src: Path, content_type: str) -> None:
         self._bucket.blob(key).upload_from_filename(str(src), content_type=content_type)
-
-    def move(self, src_key: str, dst_key: str) -> None:
-        src = self._bucket.blob(src_key)
-        try:
-            self._bucket.copy_blob(src, self._bucket, dst_key)
-        except NotFound:
-            raise BlobNotFoundError(src_key) from None
-        src.delete()
 
     def exists(self, key: str) -> bool:
         return bool(self._bucket.blob(key).exists())

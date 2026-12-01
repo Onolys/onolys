@@ -14,7 +14,7 @@ from onolys_api.data.blobs import UPLOAD_URL_TTL_S
 from onolys_api.data.models import RunDoc, SessionDoc, SessionStatusDoc, StepRecord
 from onolys_api.sessions import sweep as sessions_sweep
 from onolys_api.sessions.sweep import STALE_MARGIN_S
-from onolys_api.usage.limits import reserve_run
+from onolys_api.usage.limits import reserve
 
 pytestmark = pytest.mark.unit
 
@@ -144,7 +144,7 @@ async def test_worker_crash_refunds_the_unit(client, repo, clock, monkeypatch):
     data_docs.create_run(repo, "alice", S1, "r1", RunDoc(change_goal="", clinician_speaker="S1", language="en", transcript_sha256="test-hash", uid="alice", session_id=S1, run_id="r1",
                                                 status="running", cap_date="2026-01-01",
                                                 llm_started=True))  # fmt: skip
-    assert reserve_run(repo, Settings(env="test"), "alice", T0) == "2026-01-01"
+    assert reserve(repo, Settings(env="test"), "alice", "eval", T0).date == "2026-01-01"
     clock.now = T0 + timedelta(hours=1)
     await get(client)
     run = data_docs.get_run(repo, "alice", S1, "r1")

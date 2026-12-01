@@ -75,8 +75,6 @@ class BlobPointer(BaseModel):
 
 class UserDoc(Doc):
     created_at: datetime = Field(default_factory=utcnow)
-    prefs: dict[str, Any] = Field(default_factory=dict)
-    expiry_days: int | None = None
     # Raw console values: any shape loads (never a 500); `effective_cap` validates.
     limits: Any = None  # {eval|interview: {day: int}}
     max_active_runs: int | None = None  # per-user override of MAX_ACTIVE_RUNS

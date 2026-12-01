@@ -47,28 +47,28 @@ def code_of(exc: ApiError) -> str:
 def test_21st_run_of_the_day_is_429_daily_cap_reached(repo):
     u, s = uid(), settings(session_cap_day=20, max_active_runs=1000)
     for _ in range(20):
-        caps.reserve_run(repo, s, u, NOON)
+        caps.reserve(repo, s, u, "eval", NOON)
     with pytest.raises(ApiError) as e:
-        caps.reserve_run(repo, s, u, NOON)
+        caps.reserve(repo, s, u, "eval", NOON)
     assert e.value.status == 429 and code_of(e.value) == "daily_cap_reached"
     assert data_docs.get_usage(repo, u, DAY).runs == 20  # the refused attempt is not counted
 
 
 def test_new_utc_day_starts_a_fresh_count(repo):
     u, s = uid(), settings(session_cap_day=1, max_active_runs=1000)
-    caps.reserve_run(repo, s, u, NOON)
+    caps.reserve(repo, s, u, "eval", NOON)
     with pytest.raises(ApiError):
-        caps.reserve_run(repo, s, u, NOON)
-    caps.reserve_run(repo, s, u, NOON + timedelta(days=1))
+        caps.reserve(repo, s, u, "eval", NOON)
+    caps.reserve(repo, s, u, "eval", NOON + timedelta(days=1))
 
 
 def test_per_user_override_beats_the_config_default(repo):
     u, s = uid(), settings(session_cap_day=20, max_active_runs=1000)
     set_user_fields(repo, u, limits={"eval": {"day": 2}})
-    caps.reserve_run(repo, s, u, NOON)
-    caps.reserve_run(repo, s, u, NOON)
+    caps.reserve(repo, s, u, "eval", NOON)
+    caps.reserve(repo, s, u, "eval", NOON)
     with pytest.raises(ApiError) as e:
-        caps.reserve_run(repo, s, u, NOON)
+        caps.reserve(repo, s, u, "eval", NOON)
     assert code_of(e.value) == "daily_cap_reached"
 
 
@@ -80,14 +80,14 @@ def test_concurrent_reservations_never_exceed_the_cap(repo):
     def attempt(_):
         barrier.wait(timeout=30)
         try:
-            caps.reserve_run(repo, s, u, NOON)
+            caps.reserve(repo, s, u, "eval", NOON)
             return "ok"
         except ApiError as e:
             return code_of(e)
 
     # Race the final available slot, keeping the cap-of-three boundary.
-    caps.reserve_run(repo, s, u, NOON)
-    caps.reserve_run(repo, s, u, NOON)
+    caps.reserve(repo, s, u, "eval", NOON)
+    caps.reserve(repo, s, u, "eval", NOON)
     with ThreadPoolExecutor(2) as ex:
         outs = list(ex.map(attempt, range(2)))
     assert outs.count("ok") == 1 and outs.count("daily_cap_reached") == 1
@@ -96,47 +96,47 @@ def test_concurrent_reservations_never_exceed_the_cap(repo):
 
 def test_refund_before_any_llm_call_frees_the_slot_and_the_count(repo):
     u, s = uid(), settings(session_cap_day=1, max_active_runs=1000)
-    day = caps.reserve_run(repo, s, u, NOON)
-    assert day == DAY
+    reservation = caps.reserve(repo, s, u, "eval", NOON)
+    assert reservation.date == DAY
     with pytest.raises(ApiError):
-        caps.reserve_run(repo, s, u, NOON)
-    caps.release_run(repo, u, day, refund=True)
+        caps.reserve(repo, s, u, "eval", NOON)
+    caps.release(repo, u, reservation, refund=True)
     assert data_docs.get_usage(repo, u, DAY).runs == 0
-    caps.reserve_run(repo, s, u, NOON)  # the user can run again
+    caps.reserve(repo, s, u, "eval", NOON)  # the user can run again
 
 
 def test_release_without_refund_keeps_the_daily_count(repo):
     u, s = uid(), settings(session_cap_day=1, max_active_runs=1)
-    day = caps.reserve_run(repo, s, u, NOON)
-    caps.release_run(repo, u, day, refund=False)  # run finished after spending LLM calls
+    reservation = caps.reserve(repo, s, u, "eval", NOON)
+    caps.release(repo, u, reservation, refund=False)  # run finished after spending LLM calls
     assert data_docs.get_usage(repo, u, DAY).runs == 1
     with pytest.raises(ApiError) as e:
-        caps.reserve_run(repo, s, u, NOON)
+        caps.reserve(repo, s, u, "eval", NOON)
     assert code_of(e.value) == "daily_cap_reached"
 
 
 def test_release_never_goes_below_zero(repo):
     u = uid()
-    caps.release_run(repo, u, DAY, refund=True)
-    caps.release_run(repo, u, DAY, refund=True)
+    caps.release(repo, u, caps.Reservation("eval", DAY), refund=True)
+    caps.release(repo, u, caps.Reservation("eval", DAY), refund=True)
     assert data_docs.get_usage(repo, u, DAY).runs == 0
     s = settings(session_cap_day=5, max_active_runs=1)
-    caps.reserve_run(repo, s, u, NOON)
+    caps.reserve(repo, s, u, "eval", NOON)
     with pytest.raises(ApiError):  # the stray releases did not create extra slots
-        caps.reserve_run(repo, s, u, NOON)
+        caps.reserve(repo, s, u, "eval", NOON)
 
 
 def test_third_concurrent_active_run_is_429_and_a_finished_run_frees_a_slot(repo):
     u, s = uid(), settings(session_cap_day=20, max_active_runs=2)
-    d1 = caps.reserve_run(repo, s, u, NOON)
-    caps.reserve_run(repo, s, u, NOON)
+    first = caps.reserve(repo, s, u, "eval", NOON)
+    caps.reserve(repo, s, u, "eval", NOON)
     with pytest.raises(ApiError) as e:
-        caps.reserve_run(repo, s, u, NOON)
+        caps.reserve(repo, s, u, "eval", NOON)
     assert e.value.status == 429 and code_of(e.value) == "concurrent_runs"
     assert "period" not in e.value.details[0]  # not a daily-period refusal
     assert data_docs.get_usage(repo, u, DAY).runs == 2  # the refused attempt is not counted
-    caps.release_run(repo, u, d1, refund=False)
-    caps.reserve_run(repo, s, u, NOON)
+    caps.release(repo, u, first, refund=False)
+    caps.reserve(repo, s, u, "eval", NOON)
 
 
 def test_concurrent_attempts_cannot_exceed_the_active_run_limit(repo):
@@ -147,12 +147,12 @@ def test_concurrent_attempts_cannot_exceed_the_active_run_limit(repo):
     def attempt(_):
         barrier.wait(timeout=30)
         try:
-            caps.reserve_run(repo, s, u, NOON)
+            caps.reserve(repo, s, u, "eval", NOON)
             return "ok"
         except ApiError as e:
             return code_of(e)
 
-    caps.reserve_run(repo, s, u, NOON)
+    caps.reserve(repo, s, u, "eval", NOON)
     with ThreadPoolExecutor(2) as ex:
         outs = list(ex.map(attempt, range(2)))
     assert outs.count("ok") == 1 and outs.count("concurrent_runs") == 1
@@ -162,9 +162,9 @@ def test_concurrent_attempts_cannot_exceed_the_active_run_limit(repo):
 def test_per_user_active_limit_override(repo):
     u, s = uid(), settings(session_cap_day=20, max_active_runs=2)
     set_user_fields(repo, u, max_active_runs=1)
-    caps.reserve_run(repo, s, u, NOON)
+    caps.reserve(repo, s, u, "eval", NOON)
     with pytest.raises(ApiError):
-        caps.reserve_run(repo, s, u, NOON)
+        caps.reserve(repo, s, u, "eval", NOON)
 
 
 def test_usage_view_and_reset_time(repo):
@@ -172,7 +172,7 @@ def test_usage_view_and_reset_time(repo):
     v = caps.usage_view(repo, s, u, NOON)
     assert (v.eval.day.used, v.eval.day.cap) == (0, 20)
     assert v.eval.day.resets_at == datetime(2026, 11, 21, tzinfo=UTC)
-    caps.reserve_run(repo, s, u, NOON)
+    caps.reserve(repo, s, u, "eval", NOON)
     set_user_fields(repo, u, limits={"eval": {"day": 7}})
     v = caps.usage_view(repo, s, u, NOON)
     assert (v.eval.day.used, v.eval.day.cap) == (1, 7)
@@ -202,7 +202,7 @@ def test_11th_eval_is_daily_cap_period_day(repo):
     fill(repo, s, u, "eval", 10)
     e = refused(repo, s, u, "eval")
     assert code_of(e) == "daily_cap_reached" and period_of(e) == "day"
-    assert data_docs.get_usage_doc(repo, u, DAY).runs == 10  # refused attempt counted nothing
+    assert data_docs.get_usage(repo, u, DAY).runs == 10  # refused attempt counted nothing
 
 
 def test_kinds_are_independent(repo):
@@ -211,7 +211,7 @@ def test_kinds_are_independent(repo):
     caps.reserve(repo, s, u, "interview", NOON)
     refused(repo, s, u, "eval")
     refused(repo, s, u, "interview")
-    day = data_docs.get_usage_doc(repo, u, DAY)
+    day = data_docs.get_usage(repo, u, DAY)
     assert (day.runs, day.interviews) == (1, 1)
 
 
@@ -227,21 +227,21 @@ def test_refund_decrements_day_and_frees_active_slot(repo):
     r = caps.reserve(repo, s, u, "eval", NOON)
     assert data_docs.get_user(repo, u).active_runs == 1
     caps.release(repo, u, r, refund=True)
-    assert (data_docs.get_usage_doc(repo, u, DAY).runs, data_docs.get_user(repo, u).active_runs) == (0, 0)
+    assert (data_docs.get_usage(repo, u, DAY).runs, data_docs.get_user(repo, u).active_runs) == (0, 0)
 
 
 def test_refund_interview_decrements_day(repo):
     u, s = uid(), settings()
     r = caps.reserve(repo, s, u, "interview", NOON)
     caps.release(repo, u, r, refund=True)
-    assert data_docs.get_usage_doc(repo, u, DAY).interviews == 0
+    assert data_docs.get_usage(repo, u, DAY).interviews == 0
 
 
 def test_no_refund_keeps_counts_but_frees_active_runs(repo):
     u, s = uid(), settings(max_active_runs=1)
     r = caps.reserve(repo, s, u, "eval", NOON)
     caps.release(repo, u, r, refund=False)
-    assert (data_docs.get_usage_doc(repo, u, DAY).runs, data_docs.get_user(repo, u).active_runs) == (1, 0)
+    assert (data_docs.get_usage(repo, u, DAY).runs, data_docs.get_user(repo, u).active_runs) == (1, 0)
     caps.reserve(repo, s, u, "eval", NOON)  # slot is free again
 
 
@@ -250,14 +250,14 @@ def test_refund_after_day_rollover_hits_the_reserved_docs(repo):
     r = caps.reserve(repo, s, u, "eval", NOON)
     caps.reserve(repo, s, u, "eval", NOON + timedelta(days=1))
     caps.release(repo, u, r, refund=True)  # released "tomorrow"
-    d1, d2 = data_docs.get_usage_doc(repo, u, DAY), data_docs.get_usage_doc(repo, u, "2026-11-21")
+    d1, d2 = data_docs.get_usage(repo, u, DAY), data_docs.get_usage(repo, u, "2026-11-21")
     assert (d1.runs, d2.runs) == (0, 1)
 
 
 def test_interview_release_floor_zero(repo):
     u = uid()
     caps.release(repo, u, caps.Reservation("interview", DAY), refund=True)
-    assert data_docs.get_usage_doc(repo, u, DAY).interviews == 0
+    assert data_docs.get_usage(repo, u, DAY).interviews == 0
 
 
 def test_user_limits_override_applies_per_kind_period(repo):
@@ -299,7 +299,7 @@ def test_parallel_reserve_day_cap_3(repo, kind, code):
     fill(repo, s, u, kind, 2)
     outs = _parallel(repo, s, u, [kind] * 2)
     assert outs.count("ok") == 1 and outs.count(code) == 1
-    day = data_docs.get_usage_doc(repo, u, DAY)
+    day = data_docs.get_usage(repo, u, DAY)
     assert day.runs + day.interviews == 3
 
 
@@ -308,7 +308,7 @@ def test_parallel_reserve_mixed_kinds_each_capped_independently(repo):
     s = settings(session_cap_day=1, ai_cap_day=1, max_active_runs=1000)
     outs = _parallel(repo, s, u, ["eval", "interview"] * 2)
     assert sorted(outs) == ["daily_cap_reached", "interview_cap_reached", "ok", "ok"]
-    day = data_docs.get_usage_doc(repo, u, DAY)
+    day = data_docs.get_usage(repo, u, DAY)
     assert (day.runs, day.interviews) == (1, 1)
     assert data_docs.get_user(repo, u).active_runs == 1
 

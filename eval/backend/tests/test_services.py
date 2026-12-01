@@ -58,7 +58,6 @@ def test_app_startup_does_not_create_queue_or_stt_clients(monkeypatch):
     ("provider", "language", "expected"),
     [
         ("google", "en", "en-US"),
-        ("google_chirp", "en", "en-US"),
         ("google", "en-US", "en-US"),
         ("google", "en-GB", "en-GB"),
         ("google", "fr", "fr"),

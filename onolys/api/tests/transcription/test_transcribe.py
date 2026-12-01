@@ -17,7 +17,7 @@ from onolys_api.data.models import (
 from onolys_api.data.paths import canonical_key
 from onolys_api.data.store import NotFoundError
 from onolys_api.errors import AdapterError
-from onolys_api.tasks.queue import task_name
+from onolys_api.tasks.queue import TaskPayload, task_name
 from onolys_api.transcription import Word
 from onolys_api.transcription import transcribe as tr
 from onolys_api.transcription.providers import FixtureStt, uri_hash
@@ -305,11 +305,12 @@ def test_not_transcribing_is_a_noop(make_env):
 # ---- app wiring ----
 
 
-def test_app_registers_the_transcribe_handler(settings, blobs, *, db_factory):
+def test_app_dispatches_transcribe_for_a_deleted_session(settings, blobs, *, db_factory):
     from onolys_api.app import create_app
 
     app = create_app(settings, db=db_factory(blobs), blobs=blobs)
-    assert app.state.runner.has("transcribe")
+    result = app.state.runner.handle(TaskPayload(kind="transcribe", uid=UID, sid=SID))
+    assert (result.status_code, result.outcome) == (200, "gone")
 
 
 # ---- observability: Chirp operation name + poll progress in the logs ----

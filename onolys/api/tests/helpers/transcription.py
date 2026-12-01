@@ -3,6 +3,7 @@
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from onolys_engine import Transcript
 
 from onolys_api.config import Settings
 from onolys_api.data import docs as data_docs
@@ -19,12 +20,21 @@ from onolys_api.sessions.state import advance
 from onolys_api.tasks.handlers import HandlerSpec
 from onolys_api.tasks.queue import InProcessQueue, TaskPayload, task_name
 from onolys_api.tasks.runner import TaskRunner
-from onolys_api.transcription import Word
+from onolys_api.transcription import AudioRef, SttAdapter, SttParams, Word
 from onolys_api.transcription.providers import FixtureStt, uri_hash
 from onolys_api.transcription.transcribe import make_transcribe_handler
 
 UID, SID = "u1", "s1"
 T0 = datetime(2026, 1, 1, tzinfo=UTC)
+
+
+async def run_stt_fixture(adapter: SttAdapter, audio: AudioRef, params: SttParams) -> Transcript:
+    """Collect a fixture transcript without waiting on a real provider."""
+    handle = await adapter.start(audio, params)
+    for _ in range(5):
+        if completion := await adapter.poll(handle):
+            return completion.transcript
+    raise AssertionError("STT fixture did not finish within five polls")
 
 
 class Clock:

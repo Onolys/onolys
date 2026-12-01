@@ -193,21 +193,12 @@ def release(db: Db, uid: str, reservation: Reservation, refund: bool) -> None:
     charge.release_usage(db, uid, reservation.kind, reservation.date, refund)
 
 
-def reserve_run(db: Db, settings: Settings, uid: str, now: datetime | None = None) -> str:
-    """Reserve one eval run; returns the UTC date key to pass to `release_run`."""
-    return reserve(db, settings, uid, "eval", now).date
-
-
-def release_run(db: Db, uid: str, date: str, refund: bool) -> None:
-    release(db, uid, Reservation("eval", date), refund)
-
-
 def usage_view(db: Db, settings: Settings, uid: str, now: datetime | None = None) -> UsageView:
     """Used / cap / resets_at per kind (UTC day), per-user overrides applied."""
     user = data_docs.get_user(db, uid)
     user_d = user.model_dump() if user is not None else None
     defaults = LimitDefaults.from_settings(settings)
-    day = data_docs.get_usage_doc(db, uid, utc_date(now))
+    day = data_docs.get_usage(db, uid, utc_date(now))
     reset = resets_at(now)
 
     def kind_usage(kind: Kind, used: int) -> KindUsage:

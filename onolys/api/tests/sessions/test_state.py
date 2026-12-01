@@ -161,7 +161,3 @@ def test_every_transition_mirrors_status(repo):
     for state in ("uploading", "validating"):
         m.advance(repo, UID, SID, to=state)
         assert data_docs.get_status(repo, UID, SID).state == data_docs.get_session(repo, UID, SID).state == state
-
-
-def test_status_doc_has_only_the_contract_fields():
-    assert set(SessionStatusDoc.model_fields) - {"id"} == c.STATUS_FIELDS

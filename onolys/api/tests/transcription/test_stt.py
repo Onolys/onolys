@@ -2,6 +2,7 @@ import json
 from importlib.resources import files
 
 import pytest
+from helpers.transcription import run_stt_fixture
 from jsonschema import Draft202012Validator
 from onolys_engine import InputError
 
@@ -12,7 +13,6 @@ from onolys_api.transcription.providers import (
     STT_FILE_NAME,
     FixtureStt,
     select_stt,
-    transcribe,
     uri_hash,
     words_to_turns,
 )
@@ -56,7 +56,7 @@ def test_none_speaker_and_empty():
 async def test_fixture_two_speakers_and_ms_times():
     audio = AudioRef(uri="gs://b/a.flac", mime="audio/flac")
     stt = FixtureStt({uri_hash(audio.uri): WORDS})
-    tr = await transcribe(stt, audio, SttParams(provider="fixture", model="f"))
+    tr = await run_stt_fixture(stt, audio, SttParams(provider="fixture", model="f"))
     assert {t.speaker for t in tr.turns} == {"S1", "S2"}
     assert all(isinstance(t.start_ms, int) and isinstance(t.end_ms, int) for t in tr.turns)
     assert tr.duration_ms == 9800
@@ -78,13 +78,6 @@ async def test_unknown_fixture_raises():
     stt = FixtureStt({})
     with pytest.raises(InputError):
         await stt.start(AudioRef(uri="x", mime="audio/flac"), SttParams(provider="f", model="f"))
-
-
-async def test_transcribe_max_polls():
-    audio = AudioRef(uri="u", mime="audio/flac")
-    stt = FixtureStt({uri_hash("u"): WORDS}, polls_before_ready=5)
-    with pytest.raises(TimeoutError):
-        await transcribe(stt, audio, SttParams(provider="f", model="f"), interval_s=0, max_polls=2)
 
 
 CFG = {

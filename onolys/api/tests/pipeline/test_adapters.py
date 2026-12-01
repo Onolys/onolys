@@ -7,6 +7,7 @@ from jsonschema import Draft202012Validator
 from onolys_engine import AllRunsFailed, InputError, RunOptions, Transcript
 
 from onolys_api.config import Settings
+from onolys_api.constants import STUB_HINT_KEY
 from onolys_api.errors import AdapterError
 from onolys_api.factory import build_adapters
 from onolys_api.pipeline.engine import RealEvaluation
@@ -24,7 +25,7 @@ PARAMS = {"change_goal": "cut back", "seed": "sess-1", "language": "en",
 
 
 def sparams(title: str | None = None) -> SttParams:
-    opts = {p.STUB_HINT_KEY: p.stub_hint(title)} if title else {}
+    opts = {STUB_HINT_KEY: p.stub_hint(title)} if title else {}
     return SttParams(provider="fixture", model="fixture", options=opts)
 
 
@@ -39,7 +40,7 @@ async def evaluate(title: str = "", events=None, adapter=None):
     t = completion.transcript
     cb = (lambda s, st: events.append((s, st))) if events is not None else None
     ev = adapter or RecordingEvaluation()
-    return await ev.run(CTX, t, {"subject": "S1"}, {**PARAMS, "stt_run": completion.run.model_dump(), p.STUB_HINT_KEY: p.stub_hint(title)}, cb)
+    return await ev.run(CTX, t, {"subject": "S1"}, {**PARAMS, "stt_run": completion.run.model_dump(), STUB_HINT_KEY: p.stub_hint(title)}, cb)
 
 
 # ---- Stt ----

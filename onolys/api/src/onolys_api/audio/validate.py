@@ -34,6 +34,10 @@ from onolys_api.audio.rules import (
 from onolys_api.config import Settings
 from onolys_api.constants import (
     AUDIO_CHECK_EVENT,
+    AUDIO_CHECK_MISMATCH,
+    AUDIO_CHECK_NO_INTERVIEW,
+    AUDIO_CHECK_NO_RELAY_DURATION,
+    AUDIO_CHECK_OK,
     AUDIO_HASH_CHUNK_BYTES,
     AUDIO_SNIFF_BYTES,
     CANONICAL_MIME,
@@ -76,9 +80,8 @@ def log_interview_audio_check(
     interview: InterviewDoc | None,
 ) -> None:
     """Emit the ONE `interview_audio_check` line of an interview-linked validation.
-    The caller decides `result` (one of `AUDIO_CHECK_RESULTS`) and `threshold_s`; this
-    only reports, so the mismatch rule can change without touching the line. INFO for `ok`,
-    WARNING otherwise. Sources that are not there are omitted (absent), never an error.
+    The caller supplies `result` and `threshold_s`. A matching duration logs at INFO.
+    All other results log at WARNING. Missing sources are omitted.
     Numbers are rounded to 0.1 s. Carries ids, numbers and build/format names only."""
     iv_client = interview.client if interview else None
     relay = interview.relay if interview else None
@@ -89,7 +92,7 @@ def log_interview_audio_check(
     up, rel = _r1(uploaded_s), _r1(relay_s)
     logs.emit(
         AUDIO_CHECK_EVENT,
-        logging.INFO if result == "ok" else logging.WARNING,
+        logging.INFO if result == AUDIO_CHECK_OK else logging.WARNING,
         session_id=session_id,
         interview_id=interview_id,
         uploaded_s=up,
@@ -180,17 +183,18 @@ def make_validate_handler(
         if recorded is not None:
             threshold = max(threshold, cfg.ai_mismatch_pct / 100 * recorded)
         if iv is None:
-            result = "skipped_no_interview"
+            result = AUDIO_CHECK_NO_INTERVIEW
         elif recorded is None:
-            result = "skipped_no_relay_duration"
+            result = AUDIO_CHECK_NO_RELAY_DURATION
         else:
-            result = "ok" if abs(seconds - recorded) <= threshold else "mismatch"
+            matches_duration = abs(seconds - recorded) <= threshold
+            result = AUDIO_CHECK_OK if matches_duration else AUDIO_CHECK_MISMATCH
         log_interview_audio_check(
             session_id=ctx.sid, interview_id=session.interview_id, uploaded_s=seconds,
             relay_s=recorded, threshold_s=threshold, result=result, audio_format=fmt,
             probe=probe, session_client=session.client, interview=iv,
         )  # fmt: skip
-        return result != "mismatch"
+        return result != AUDIO_CHECK_MISMATCH
 
     def validate(ctx: TaskContext) -> None:
         uid, sid = ctx.uid, ctx.sid

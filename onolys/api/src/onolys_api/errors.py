@@ -137,11 +137,6 @@ class ApiError(Exception):
         return cls(status, message, [detail])
 
 
-def error_responses(*statuses: int) -> dict[int | str, dict]:
-    """OpenAPI `responses=` entries that point each status at the shared `ErrorResponse` model."""
-    return {s: {"model": ErrorResponse, "description": _STATUS_TEXT[s]} for s in statuses}
-
-
 _STATUS_TEXT = {
     401: "`unauthenticated`: missing, invalid or revoked credentials",
     403: (

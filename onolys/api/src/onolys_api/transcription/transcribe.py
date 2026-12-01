@@ -36,6 +36,7 @@ from onolys_api.constants import (
     SESSION_AWAITING_INPUT,
     SESSION_CANCELLED,
     SESSION_TRANSCRIBING,
+    STUB_HINT_KEY,
     TRANSCRIPT_ID,
 )
 from onolys_api.constants import STT_MIN_SECOND_SPEAKER_SHARE as MIN_SECOND_SPEAKER_SHARE
@@ -209,7 +210,7 @@ def make_transcribe_handler(
                 model=info.model,
                 language=info.language or session.language,
                 options=(
-                    {"stub_hint": stub_hint(session.title)} if settings.adapters == "stub" else {}
+                    {STUB_HINT_KEY: stub_hint(session.title)} if settings.adapters == "stub" else {}
                 ),
             )
             return await stt.start(canonical_audio_ref(blobs, uid, sid, recording), params)

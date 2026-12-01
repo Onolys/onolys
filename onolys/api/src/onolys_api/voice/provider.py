@@ -28,7 +28,6 @@ from pydantic import BaseModel
 from onolys_api.config import Settings, provider_config_path
 from onolys_api.constants import VOICE_DEFAULT_LOCATION, VOICE_FILE_NAME
 
-INPUT_SAMPLE_RATE = 16_000  # PCM16 mono, little-endian, from the client
 OUTPUT_SAMPLE_RATE = 24_000  # PCM16 mono, little-endian, to the client
 
 

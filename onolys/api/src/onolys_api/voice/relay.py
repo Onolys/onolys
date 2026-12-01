@@ -58,10 +58,6 @@ CLOSE_POLICY, CLOSE_TOO_BIG = 1008, 1009
 CLOSE_FORBIDDEN, CLOSE_NOT_FOUND, CLOSE_NOT_LIVE = 4403, 4404, 4409
 
 
-class _Stop(Exception):
-    """Ends the connection from inside a task (carries nothing)."""
-
-
 @dataclass
 class Connection:
     """One live client connection of an interview on this instance (for takeover)."""
@@ -179,8 +175,6 @@ class Relay:
         registry[self.iid] = conn
         try:
             await self._serve(conn)
-        except _Stop:
-            pass
         except Exception as e:  # noqa: BLE001
             logs.emit("voice_error", logging.ERROR, exc_class=type(e).__name__)
             await self.fail("internal_error", 1011)

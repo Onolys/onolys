@@ -5,6 +5,7 @@ from datetime import timedelta
 from types import SimpleNamespace as NS
 
 import pytest
+from helpers.transcription import run_stt_fixture
 from onolys_engine import InputError
 
 from onolys_api.transcription import AudioRef, SttParams, Word
@@ -16,7 +17,6 @@ from onolys_api.transcription.providers import (
     location_endpoint,
     resolve_location,
     select_stt,
-    transcribe,
     words_to_turns,
 )
 
@@ -138,13 +138,12 @@ async def test_start_poll_words_speakers_ms():
     assert completion.run.provider == "google" and completion.run.location == "us"
 
 
-async def test_transcribe_helper_and_options_project():
+async def test_transcription_uses_the_configured_project():
     be = FakeBackend(_response([_word("a", 5, 9, None)]))
-    t = await transcribe(
+    t = await run_stt_fixture(
         GoogleChirp3(be),
         AUDIO,
         params(options={"location": "us", "project": "x", "endpoint": "us-speech.googleapis.com"}),
-        interval_s=0,
     )
     assert t.turns[0].speaker == "unknown" and be.last[0]["recognizer"].startswith("projects/x/")
 
@@ -203,11 +202,11 @@ def test_words_to_turns_end_uses_only_observed_times():
 
 async def test_zero_end_word_end_to_end_turns_valid():
     resp = _response([_word("a", 100, 200, "1"), _word("b", 300, 0, "1")])
-    t = await transcribe(GoogleChirp3(FakeBackend(resp)), AUDIO, params(), interval_s=0)
+    t = await run_stt_fixture(GoogleChirp3(FakeBackend(resp)), AUDIO, params())
     assert t.turns[0].end_ms == 300  # last observed time; the unknown end is not guessed
 
 
 async def test_undetected_language_is_unknown_not_english():
     resp = _response([_word("a", 100, 200, "1")], lang="")
-    t = await transcribe(GoogleChirp3(FakeBackend(resp)), AUDIO, params(), interval_s=0)
+    t = await run_stt_fixture(GoogleChirp3(FakeBackend(resp)), AUDIO, params())
     assert t.language is None
