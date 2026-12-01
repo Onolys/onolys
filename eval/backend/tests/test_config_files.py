@@ -1,6 +1,7 @@
 """Eval has no config copies: models, routes, stt providers and prices live once in onolys/infra."""
 
 import re
+import tomllib
 from pathlib import Path
 
 import yaml
@@ -50,6 +51,35 @@ def test_dockerfile_copies_the_four_files_and_sets_prices_path():
         assert f"COPY {src} {dest}" in code
     assert "COPY eval/config" not in code and "prices.yaml eval/backend" not in code
     assert "PRICES_FILE=/app/config/prices.yaml" in code
+
+
+def test_dockerfile_copies_workspace_manifests_and_required_sources():
+    code = re.sub(r"^\s*#.*$", "", DOCKERFILE.read_text(), flags=re.M)
+    assert not re.search(r"PROTOCOLS_DIR|CONTRACTS_DIR", code)
+    assert "COPY pyproject.toml uv.lock ./" in code
+    assert "COPY onolys/engine onolys/engine" in code
+    assert "COPY onolys/api/src onolys/api/src" in code
+    assert "uv sync --frozen --no-dev --no-editable" in code
+
+    ws = tomllib.loads((REPO / "pyproject.toml").read_text())["tool"]["uv"]["workspace"]
+    members = {
+        manifest.parent.relative_to(REPO).as_posix()
+        for pattern in ws["members"]
+        for manifest in REPO.glob(f"{pattern}/pyproject.toml")
+    } - set(ws.get("exclude", []))
+    assert {"onolys/api", "onolys/engine", "eval/core", "eval/backend"} <= members
+    copied = set(re.findall(r"^COPY\s+(\S+)/pyproject\.toml\s", code, re.M))
+    assert copied == members, f"Dockerfile manifests drifted from workspace: {copied ^ members}"
+    for member in members:
+        assert f"COPY {member}/pyproject.toml {member}/pyproject.toml" in code
+
+    copy_sources = set(re.findall(r"^COPY\s+(?:--\S+\s+)?(\S+)", code, re.M))
+    assert "protocols" not in copy_sources
+    assert not any(path.startswith("docs/contracts") for path in copy_sources)
+    eval_manifests = {f"{m}/pyproject.toml" for m in members if m.startswith("eval/")}
+    eval_sources = {path for path in copy_sources if path == "eval" or path.startswith("eval/")}
+    assert eval_sources == eval_manifests | {"eval/core/src", "eval/backend/src"}
+    assert not re.search(r"\bapt-get install[^\n]*\bgit\b", code)
 
 
 def test_dockerignore_allows_the_four_files():

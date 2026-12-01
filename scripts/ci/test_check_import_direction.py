@@ -81,6 +81,14 @@ class Violating(unittest.TestCase):
     def test_dockerfile_copy_from_prefix_variants(self):
         self.assertViolation({"onolys/api/Dockerfile": "ADD ./eval/backend /app\n"}, "Dockerfile")
 
+    def test_python_string_path_into_eval(self):
+        for lit in ('REPO / "eval/backend/Dockerfile"', "open('eval/core/src/x.py')", '"../../eval/web"'):
+            with self.subTest(lit=lit):
+                self.assertViolation({"onolys/api/tests/test_a.py": f"X = {lit}\n"}, "test_a.py")
+
+    def test_ts_string_path_into_eval(self):
+        self.assertViolation({"onolys/web/src/a.test.ts": 'const p = "eval/web/src/x";\n'}, "a.test.ts")
+
     def test_pyproject_depends_on_eval_member(self):
         self.assertViolation(
             {"onolys/api/pyproject.toml": '[project]\nname = "onolys-api"\ndependencies = ["onolys-eval>=0.1", "x"]\n'},
@@ -113,6 +121,12 @@ class Clean(unittest.TestCase):
         self.assertClean({
             "onolys/web/src/a.ts": 'import { x } from "./evaluation/x";\nimport y from "../eval-utils";\nimport z from "@evaluation/z";\n',
             "onolys/web/src/b.ts": 'const o = { eval: { day: 1 } };\nconst s = "../../eval";\n',
+        })
+
+    def test_string_literals_that_only_mention_eval(self):
+        self.assertClean({
+            "onolys/api/src/onolys_api/a.py": 'A = "retrieval/x"\nB = "evaluation/y"\nC = "eval"\nD = "the eval/ tree"\nE = "x/eval/y"\n',
+            "onolys/web/src/a.ts": 'const p = "model/eval-utils/x";\n',
         })
 
     def test_vite_config_without_eval(self):

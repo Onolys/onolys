@@ -19,7 +19,6 @@ API = Path(__file__).resolve().parents[2]
 REPO = API.parent.parent
 DEV = API / "scripts/dev.sh"
 DOCKERFILE = API / "Dockerfile"
-EVAL_DOCKERFILE = REPO / "eval/backend/Dockerfile"
 ENTRYPOINT = API / "docker-entrypoint.sh"
 SERVICES_TF = REPO / "onolys/infra/modules/environment/services.tf"
 
@@ -150,9 +149,8 @@ def test_entrypoint_defaults_and_rejects_unknown_mode(tmp_path):
     assert bad.returncode == 2 and "SERVICE_MODE" in bad.stderr
 
 
-@pytest.mark.parametrize("dockerfile", [DOCKERFILE, EVAL_DOCKERFILE], ids=["api", "eval"])
-def test_dockerfile_copies_workspace_manifests_and_required_sources(dockerfile):
-    code = re.sub(r"^\s*#.*$", "", dockerfile.read_text(), flags=re.M)
+def test_dockerfile_copies_workspace_manifests_and_required_sources():
+    code = re.sub(r"^\s*#.*$", "", DOCKERFILE.read_text(), flags=re.M)
     assert not re.search(r"PROTOCOLS_DIR|CONTRACTS_DIR", code)
     assert "COPY pyproject.toml uv.lock ./" in code
     assert "COPY onolys/engine onolys/engine" in code
@@ -165,7 +163,7 @@ def test_dockerfile_copies_workspace_manifests_and_required_sources(dockerfile):
         for pattern in ws["members"]
         for manifest in REPO.glob(f"{pattern}/pyproject.toml")
     } - set(ws.get("exclude", []))
-    assert {"onolys/api", "onolys/engine", "eval/core", "eval/backend"} <= members
+    assert {"onolys/api", "onolys/engine"} <= members
     copied = set(re.findall(r"^COPY\s+(\S+)/pyproject\.toml\s", code, re.M))
     assert copied == members, f"Dockerfile manifests drifted from workspace: {copied ^ members}"
     for member in members:
@@ -174,14 +172,7 @@ def test_dockerfile_copies_workspace_manifests_and_required_sources(dockerfile):
     copy_sources = set(re.findall(r"^COPY\s+(?:--\S+\s+)?(\S+)", code, re.M))
     assert "protocols" not in copy_sources
     assert not any(path.startswith("docs/contracts") for path in copy_sources)
-    eval_manifests = {f"{member}/pyproject.toml" for member in members if member.startswith("eval/")}
-    eval_sources = {path for path in copy_sources if path == "eval" or path.startswith("eval/")}
-    if dockerfile == DOCKERFILE:
-        assert eval_sources == eval_manifests
-        assert "COPY onolys/infra/models.yaml /app/config/models.yaml" in code
-    else:
-        assert eval_sources == eval_manifests | {
-            "eval/core/src", "eval/backend/src",
-        }
-        assert "COPY onolys/infra/models.yaml /app/config/models.yaml" in code
-        assert not re.search(r"\bapt-get install[^\n]*\bgit\b", code)
+    # The product image carries other members' manifests only (uv needs them to resolve the lock), no code.
+    foreign = {p for p in copy_sources if any(p == m or p.startswith(f"{m}/") for m in members - {"onolys/api", "onolys/engine"})}
+    assert foreign == {f"{m}/pyproject.toml" for m in members - {"onolys/api", "onolys/engine"}}
+    assert "COPY onolys/infra/models.yaml /app/config/models.yaml" in code

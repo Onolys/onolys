@@ -5,6 +5,8 @@ Eval may use onolys (engine, api leaves, web, infra config); the reverse is forb
 - Python (ast): `import` / `from` of an eval package (names read from eval/*/pyproject.toml and eval/*/src/*).
 - TS/JS under onolys/web: import/export-from/import()/require() specifiers into eval/ or `@eval`, and
   tsconfig*/vite.config* string literals (aliases) resolving into eval/.
+- String literals (Python via ast, TS/JS) that are a path into the eval tree: starting with `eval/<name>`
+  after optional `./` or `../` segments (e.g. REPO / "eval/backend/Dockerfile"). Prose mentioning eval is fine.
 - Dockerfiles: COPY/ADD of eval/ paths. Only `eval/<member>/pyproject.toml` is allowed: uv needs every
   workspace member's manifest to resolve the lock, and no eval code is copied.
 - pyproject.toml: dependencies, optional deps, dependency groups, uv sources naming an eval package.
@@ -27,6 +29,8 @@ TS_SUFFIXES = {".ts", ".tsx", ".js", ".mjs", ".cjs"}
 SPECIFIER = re.compile(
     r"""\bfrom\s*['"]([^'"\n]+)['"]|\bimport\s*\(?\s*['"]([^'"\n]+)['"]|\brequire\(\s*['"]([^'"\n]+)['"]""")
 STRING_LITERAL = re.compile(r""""([^"\n]*)"|'([^'\n]*)'""")
+TS_STRING_LITERAL = re.compile(r""""([^"\n]*)"|'([^'\n]*)'|`([^`\n]*)`""")
+EVAL_PATH_LITERAL = re.compile(r"(?:\.{1,2}/)*eval/[\w.@-]+")
 ALLOWED_DOCKER_COPY = "eval/*/pyproject.toml"
 
 
@@ -71,6 +75,10 @@ def check_python(file: Path, root: Path, modules: set[str]) -> list[str]:
         return [f"{rel}: cannot parse ({e.msg}); guard fails closed"]
     out = []
     for node in ast.walk(tree):
+        if isinstance(node, ast.Constant) and isinstance(node.value, str) \
+                and EVAL_PATH_LITERAL.match(node.value):
+            out.append(f"{rel}:{node.lineno}: string path '{node.value}' points into eval/")
+            continue
         if isinstance(node, ast.Import):
             names = [a.name for a in node.names]
         elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
@@ -90,6 +98,10 @@ def check_ts(file: Path, root: Path) -> list[str]:
             spec = next(g for g in m.groups() if g)
             if into_eval(spec, file, root):
                 out.append(f"{rel}:{lineno}: import of '{spec}' reaches into eval/")
+        for m in TS_STRING_LITERAL.finditer(line):
+            lit = next((g for g in m.groups() if g), "")
+            if EVAL_PATH_LITERAL.match(lit) and not into_eval(lit, file, root):
+                out.append(f"{rel}:{lineno}: string path '{lit}' points into eval/")
     return out
 
 
