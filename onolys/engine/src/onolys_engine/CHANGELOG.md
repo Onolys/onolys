@@ -1,5 +1,8 @@
 # Engine changelog
 
+## engine-v22 — 2026-12-01
+- [Engine] Unknown-speaker warnings include the number of affected utterances in the report. The report omits raw warning details and turn IDs.
+
 ## engine-v21 — 2026-12-01
 - [Engine] The public surface exports `MITI_MAX_CODED_MINUTES` (25) and `MITI_MAX_CODED_WORDS` (6,000), the coded-portion limits the input checks enforce. The product API serves them from here instead of keeping its own copy. Behavior is unchanged.
 

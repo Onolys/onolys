@@ -11,6 +11,7 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    PositiveInt,
     PrivateAttr,
     StringConstraints,
     model_serializer,
@@ -40,6 +41,9 @@ class ResultWarning(_Model):
     severity: Literal["info", "warning"] = "warning"
     item_id: str | None = None
     detail: str | None = None
+    affected_turn_count: PositiveInt | None = Field(
+        default=None, exclude_if=lambda value: value is None,
+    )
 
 
 class ProtocolBlock(_Model):

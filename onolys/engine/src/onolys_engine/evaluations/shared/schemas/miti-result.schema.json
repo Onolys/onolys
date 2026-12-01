@@ -439,6 +439,19 @@
           ],
           "default": null,
           "title": "Detail"
+        },
+        "affected_turn_count": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Affected Turn Count"
         }
       },
       "required": [

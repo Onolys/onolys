@@ -324,6 +324,16 @@ describe("ReportView", () => {
     expect(notes.queryByText(/Private|processing note/)).toBeNull();
   });
 
+  it("shows one affected-turn count for the unknown-speaker caveat", () => {
+    view({ report: { ...drinkingSampleReport, warnings: [
+      { code: "unknown_speaker" },
+      { code: "unknown_speaker", affected_turn_count: 3 },
+    ] } });
+    const notes = within(document.getElementById("notes")!);
+    expect(notes.getAllByText(/unknown speaker/)).toHaveLength(1);
+    expect(notes.getByText(/3 utterances affected/)).toBeInTheDocument();
+  });
+
   it("dedupes warnings and shows unknown codes as one generic line", () => {
     const r = { ...drinkingSampleReport, warnings: [{ code: "overlap" }, { code: "overlap" }, { code: "new_a" }, { code: "new_b" }] };
     view({ report: r });

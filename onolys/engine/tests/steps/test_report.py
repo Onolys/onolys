@@ -140,6 +140,20 @@ def test_extra_warnings_are_passed_through_and_deduped():
     assert [x["code"] for x in doc(warnings=w)["warnings"]].count("fewer_tips") == 1
 
 
+def test_unknown_speaker_warning_carries_the_count_without_raw_details():
+    result = inputs()["result"]
+    warning = ResultWarning(
+        code="unknown_speaker", affected_turn_count=2, detail="raw speaker and utterance IDs",
+    )
+    updated = result.model_copy(update={"warnings": [warning]})
+    payload = doc(result=updated)
+    saved = next(w for w in payload["warnings"] if w["code"] == "unknown_speaker")
+
+    assert saved == {"code": "unknown_speaker", "item_id": None, "affected_turn_count": 2}
+    validator = Draft202012Validator(json.loads(REPORT_SCHEMA.read_text(encoding="utf-8")))
+    validator.validate(payload)
+
+
 def _with_run(result, **update):
     run = result.results[0].model_copy(update=update)
     return result.model_copy(update={"results": [run, *result.results[1:]]})

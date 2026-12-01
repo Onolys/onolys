@@ -111,6 +111,7 @@ export type Limits = string[];
  */
 export type Code = string;
 export type ItemId4 = string | null;
+export type AffectedTurnCount = number | null;
 export type Warnings = Warning[];
 export type Engine = string;
 export type CodeVersion1 = string;
@@ -306,6 +307,7 @@ export interface Method {
 export interface Warning {
   code: Code;
   item_id?: ItemId4;
+  affected_turn_count?: AffectedTurnCount;
 }
 export interface ReportRunInfo {
   evaluation: RunInfo;

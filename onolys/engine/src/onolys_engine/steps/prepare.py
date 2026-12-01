@@ -50,6 +50,7 @@ def mark_roles(
         warnings.append(
             ResultWarning(
                 code=UNKNOWN_SPEAKER_CODE,
+                affected_turn_count=len(unknown),
                 detail=f"{len(unknown)} turn(s) with unknown speaker treated as other: {shown}",
             )
         )

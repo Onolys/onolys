@@ -1,6 +1,6 @@
 # Warnings
 
-Warning codes on a MITI result and report. A warning never blocks the report; the session still ends `report_ready`. Messages are fixed templates and never contain transcript text. Sources: `onolys/engine/src/onolys_engine/constants.py` (`RESULT_WARNING_CODES`, `REPORT_WARNING_CODES`), `scoring/result.py` and `report/base.py`, which own the code lists and the shape (`code`, `severity`, optional `item_id` and `detail`).
+Warning codes on a MITI result and report. A warning never blocks the report; the session still ends `report_ready`. Messages are fixed templates and never contain transcript text. Sources: `onolys/engine/src/onolys_engine/constants.py` (`RESULT_WARNING_CODES`, `REPORT_WARNING_CODES`), `scoring/result.py` and `report/base.py`, which own the code lists and warning shapes. The report carries the code, the item identifier where applicable, and an affected-turn count for the unknown-speaker caveat. Raw warning details are kept out of the report.
 
 **Audience:** users.
 
@@ -13,7 +13,7 @@ Warning codes on a MITI result and report. A warning never blocks the report; th
 | `overlap` | A coded utterance repeats text already coded earlier in the same volley. |
 | `insufficient_evidence` | A global rating had fewer located quotes than required; it was reset to the scale default. |
 | `capped` | A MITI cap lowered a global score (`source: capped`; the raw score is kept). |
-| `unknown_speaker` | A speaker could not be mapped to clinician or client and was treated as other. |
+| `unknown_speaker` | One or more transcript utterances had an unknown speaker and were treated as coming from someone other than the clinician. |
 | `language_not_validated` | Any evaluation runs with a language code outside the `en` prefix. |
 | `run_failed` | One of several runs failed and was excluded from the result. |
 | `reflection_judgment_missing` | The reflection review omitted one or more items. Their original codes and reasons are kept. |

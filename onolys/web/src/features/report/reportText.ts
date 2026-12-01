@@ -42,9 +42,18 @@ const WARNING_TEXT: Record<string, string> = {
 };
 const GENERIC_WARNING = "Some parts of this report had a processing note.";
 /** Plain-language notes for the report's warnings: known codes by their text, unknown ones as one generic line, each message once. */
-export const warningNotes = (warnings: Report["warnings"]): string[] => [
-  ...new Set((warnings ?? []).map((w) => Object.hasOwn(WARNING_TEXT, w.code) ? WARNING_TEXT[w.code] : GENERIC_WARNING)),
-];
+export function warningNotes(warnings: Report["warnings"]): string[] {
+  const entries = warnings ?? [];
+  const affected = entries.find(({ code, affected_turn_count: count }) =>
+    code === "unknown_speaker" && typeof count === "number" && Number.isSafeInteger(count) && count > 0
+  )?.affected_turn_count;
+  return [...new Set(entries.map(({ code }) => {
+    const note = Object.hasOwn(WARNING_TEXT, code) ? WARNING_TEXT[code] : GENERIC_WARNING;
+    return code === "unknown_speaker" && affected
+      ? `${note} ${affected} ${affected === 1 ? "utterance" : "utterances"} affected in the transcript.`
+      : note;
+  }))];
+}
 export const GROUPS: {
   title: string;
   ids: string[];
