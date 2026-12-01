@@ -104,7 +104,7 @@ describe("speaker gate", () => {
     expect(screen.queryByText(/spk_\d/)).not.toBeInTheDocument();
   });
 
-  it("stays locked after a successful confirm until the status doc moves on (LM-16)", async () => {
+  it("stays locked after a successful confirm until the status doc moves on", async () => {
     const user = userEvent.setup();
     let posts = 0;
     // The API accepts but the status doc has not moved yet: the gate must not re-enable.

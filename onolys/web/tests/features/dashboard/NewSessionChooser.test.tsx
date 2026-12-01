@@ -18,7 +18,7 @@ describe("new session chooser", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "Welcome rater" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { level: 1, name: "Sessions" })).toBeNull();
     expect(main().getByRole("heading", { level: 2, name: "Practise with an AI client" })).toBeInTheDocument();
-    expect(main().getByRole("heading", { level: 2, name: "Rate a recording" })).toBeInTheDocument();
+    expect(main().getByRole("heading", { level: 2, name: "Code a recording" })).toBeInTheDocument();
     expect(main().getByRole("link", { name: "Start AI Interview" })).toHaveAttribute("href", "/interviews/new");
     await waitFor(() => expect(queryClient.isFetching()).toBe(0));
   });
@@ -51,8 +51,8 @@ describe("new session chooser", () => {
   it("shows the usage lines and a New session link", async () => {
     server.use(respond.usage(usage({ eval: { day: { used: 0, cap: 20, resets_at: "2026-01-01T00:00:00.000Z" } } })));
     const { router, queryClient } = await render();
-    expect(await main().findByRole("button", { name: "20 of 20 left today" })).toHaveTextContent("20/20");
-    expect(main().getByRole("button", { name: "5 of 5 left today" })).toHaveTextContent("5/5");
+    expect(await main().findByRole("group", { name: "20 of 20 left today" })).toHaveTextContent("20/20");
+    expect(main().getByRole("group", { name: "5 of 5 left today" })).toHaveTextContent("5/5");
     expect(main().queryAllByRole("meter")).toHaveLength(0);
     const link = main().getByRole("link", { name: "New session" });
     expect(link).toHaveAttribute("href", "/sessions/new");
@@ -64,7 +64,7 @@ describe("new session chooser", () => {
   it("over the eval cap: says so with the reset time", async () => {
     server.use(respond.usage(usage({ eval: { day: { used: 0, cap: 0, resets_at: "2026-01-01T00:00:00.000Z" } } })));
     const { queryClient } = await render();
-    const count = await main().findByRole("button", { name: "0 of 0 left today" });
+    const count = await main().findByRole("group", { name: "0 of 0 left today" });
     expect(count).toHaveTextContent("0/0");
     expect(count.querySelector(".text-destructive")).not.toBeNull();
     expect(main().getByText(/reached today's limit/i)).toHaveTextContent(/after .+/);

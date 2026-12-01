@@ -45,7 +45,7 @@ Source recheck on main at `03664d29` (stage 03 U01–U08 merged, U07 in #153 aft
 | R21 | Product web and API: upload limits and constants | F-036, F-153 | R04, U11, U13 | todo |
 | R22 | Product web: hidden errors and upload retries | F-117, F-118, F-173 | U11, U12 | todo |
 | R23 | Design-system table wrapping | F-037 | U12 | todo |
-| R24 | Product web: wording, test hygiene and button labels | F-155, F-156, F-175, F-177 | R21, R22 | todo |
+| R24 | Product web: wording, test hygiene and button labels | F-155, F-156, F-175, F-177 | R21, R22 | done (fix/audit-final) |
 | R25 | Eval web: design-system tokens and controls | F-040, F-041, F-123 | U14, R23 | todo |
 | R26 | Eval web: query hooks and router | F-043, F-054 | R25 | todo |
 | R27 | Eval web: constants and boot configuration | F-044, F-120 | U07, U15, R26 | todo |

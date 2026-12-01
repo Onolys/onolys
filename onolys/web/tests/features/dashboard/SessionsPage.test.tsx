@@ -44,7 +44,7 @@ describe("sessions page: list", () => {
       ["validating", "Checking audio"],
       ["transcribing", "Transcribing"],
       ["awaiting_input", "Needs your input"],
-      ["running", "Rating"],
+      ["running", "Coding"],
       ["report_ready", "Report ready"],
       ["failed", "Failed"],
       ["deleting", "Deleting"],

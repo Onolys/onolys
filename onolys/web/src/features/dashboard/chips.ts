@@ -3,20 +3,20 @@ import { DASHBOARD_POLL_MS } from "../../constants";
 
 type State = components["schemas"]["SessionListItem"]["status"];
 
-export interface StatusChip {
+export interface ChipSpec {
   text: string;
   tone: "progress" | "wait" | "done" | "failed" | "neutral" | "muted";
 }
 
 /** Dashboard status chip: text says it, tone only adds colour. */
-export const STATUS_CHIP: Record<State, StatusChip> = {
+export const STATUS_CHIP: Record<State, ChipSpec> = {
   created: { text: "Uploading", tone: "progress" },
   uploading: { text: "Uploading", tone: "progress" },
   upload_incomplete: { text: "Upload incomplete", tone: "wait" },
   validating: { text: "Checking audio", tone: "progress" },
   transcribing: { text: "Transcribing", tone: "progress" },
   awaiting_input: { text: "Needs your input", tone: "wait" },
-  running: { text: "Rating", tone: "progress" },
+  running: { text: "Coding", tone: "progress" },
   report_ready: { text: "Report ready", tone: "done" },
   failed: { text: "Failed", tone: "failed" },
   cancelled: { text: "Cancelled", tone: "muted" },
@@ -24,8 +24,8 @@ export const STATUS_CHIP: Record<State, StatusChip> = {
 };
 
 /** A status this build does not know (a newer server) reads neutral instead of crashing the list. */
-const UNKNOWN_CHIP: StatusChip = { text: "Status unavailable", tone: "neutral" };
-export const chipFor = (status: State): StatusChip => STATUS_CHIP[status] ?? UNKNOWN_CHIP;
+const UNKNOWN_CHIP: ChipSpec = { text: "Status unavailable", tone: "neutral" };
+export const chipFor = (status: State): ChipSpec => STATUS_CHIP[status] ?? UNKNOWN_CHIP;
 
 /** Dashboard auto-refresh: poll while any listed session is still moving. */
 export function sessionsRefetchInterval(items: { status: State }[] | undefined): number | false {

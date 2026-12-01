@@ -118,7 +118,7 @@ describe("/auth/action pre-check failures and already verified", () => {
     expect(screen.queryByText(/invalid/)).toBeNull();
   });
 
-  it("verifyEmail: a verified user opening ANOTHER account's valid link is not told 'Already verified' and can verify it (LM-12)", async () => {
+  it("verifyEmail: a verified user opening ANOTHER account's valid link is not told 'Already verified' and can verify it", async () => {
     const service = testService();
     const { email: other } = await signUpTestUser(service);
     const code = await issueActionCode(service, "verifyEmail", other);

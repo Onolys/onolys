@@ -24,12 +24,13 @@ describe("usageTone", () => {
 describe("UsageCountView", () => {
   const period = { used: 0, cap: 5, resets_at: "2030-01-01T00:00:00Z" } as never;
 
-  it("shows x/y coloured by remaining and is focusable with an accessible name", () => {
+  it("shows x/y coloured by remaining as text with an accessible name", () => {
     render(<UsageCountView period={period} />);
     const el = screen.getByText("5/5");
     expect(el.className).toContain("text-success");
-    const trigger = screen.getByRole("button", { name: "5 of 5 left today" });
+    const trigger = screen.getByRole("group", { name: "5 of 5 left today" });
     expect(trigger).toContainElement(el);
+    expect(screen.queryByRole("button")).toBeNull();
   });
 
   it("uses warning and destructive colours", () => {
@@ -39,13 +40,9 @@ describe("UsageCountView", () => {
     expect(screen.getByText("0/5").className).toContain("text-destructive");
   });
 
-  it("shows the tooltip on keyboard focus and on hover", async () => {
+  it("shows the tooltip on hover", async () => {
     render(<UsageCountView period={period} />);
-    await userEvent.tab();
-    expect(await screen.findByRole("tooltip")).toHaveTextContent("5 of 5 left today");
-    await userEvent.tab();
-    expect(screen.queryByRole("tooltip")).toBeNull();
-    await userEvent.hover(screen.getByRole("button", { name: "5 of 5 left today" }));
+    await userEvent.hover(screen.getByRole("group", { name: "5 of 5 left today" }));
     expect(await screen.findByRole("tooltip")).toHaveTextContent("5 of 5 left today");
   });
 });
