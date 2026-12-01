@@ -1,25 +1,33 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-image=$1
-report=$2
-
 scanner_failure() {
   echo "::error title=Image scanner failure::$*" >&2
   exit 2
 }
 trap 'scanner_failure "Setup or report processing failed at line $LINENO (exit $?)."' ERR
 
-mkdir -p "$report"
 scratch=$(mktemp -d)
 trap 'rm -rf -- "$scratch"' EXIT
 
-# Resolve the local candidate once. Saving its ID avoids tag changes and registry fallback.
-image_id=$(docker image inspect --format '{{.Id}}' "$image")
-[[ "$image_id" =~ ^sha256:[a-f0-9]{64}$ ]] || scanner_failure "Missing local image ID for $image."
-echo "Scanning $image ($image_id)"
+if [[ "${1:-}" == --archive ]]; then
+  # The product image job already verified the exported archive against the build output.
+  archive=$2
+  image_id=$3
+  report=$4
+  [[ -s "$archive" ]] || scanner_failure "Missing candidate archive: $archive."
+else
+  image=$1
+  report=$2
+  archive="$scratch/image.tar"
+  # Resolve the local eval candidate once before saving it to avoid registry fallback.
+  image_id=$(docker image inspect --format '{{.Id}}' "$image")
+  docker image save --output "$archive" "$image_id"
+fi
+[[ "$image_id" =~ ^sha256:[a-f0-9]{64}$ ]] || scanner_failure "Invalid candidate image ID."
+mkdir -p "$report"
+echo "Scanning image $image_id"
 printf '%s\n' "$image_id" > "$report/image-id.txt"
-docker image save --output "$scratch/image.tar" "$image_id"
 
 # Keep the release and checksum aligned with the source lockfile check in repo-checks.yml.
 scanner="$scratch/osv-scanner"
@@ -48,7 +56,7 @@ touch "$scratch/osv-scanner.toml"
 scan_status=0
 timeout 90s "$scanner" scan image --archive --offline --all-packages --all-vulns \
   --verbosity error --config "$scratch/osv-scanner.toml" --format json \
-  --output-file "$report/osv.json" "$scratch/image.tar" 2>"$report/scanner-errors.txt" || scan_status=$?
+  --output-file "$report/osv.json" "$archive" 2>"$report/scanner-errors.txt" || scan_status=$?
 if [[ -s "$report/scanner-errors.txt" ]]; then
   cat "$report/scanner-errors.txt" >&2
   scanner_failure "OSV-Scanner logged errors while analyzing $image_id (exit $scan_status)."

@@ -9,7 +9,7 @@
 FROM docker.io/library/python:3.12.16-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64 AS base
 
 FROM base AS build
-ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never \
+ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=hardlink UV_PYTHON_DOWNLOADS=never \
     UV_PROJECT_ENVIRONMENT=/opt/venv PIP_DISABLE_PIP_VERSION_CHECK=1
 RUN pip install --no-cache-dir uv==0.13.4
 WORKDIR /src
@@ -26,9 +26,13 @@ COPY onolys/api/src onolys/api/src
 RUN uv sync --frozen --no-dev --no-editable --package onolys-api
 
 FROM base
+# An interrupted BuildKit layer is discarded, so skip APT/dpkg disk syncs while installing.
+# Remove the helper in the same layer so it stays out of the runtime image.
 RUN apt-get update -o APT::Update::Error-Mode=any \
-    && apt-get install -y --no-install-recommends ffmpeg=7:5.1.9-0+deb12u1 \
-    && apt-get install -y --only-upgrade libpam-modules libpam-modules-bin libpam-runtime libpam0g zlib1g \
+    && apt-get install -y --no-install-recommends eatmydata \
+    && eatmydata apt-get install -y --no-install-recommends ffmpeg=7:5.1.9-0+deb12u1 \
+    && eatmydata apt-get install -y --only-upgrade libpam-modules libpam-modules-bin libpam-runtime libpam0g zlib1g \
+    && apt-get purge -y eatmydata libeatmydata1 \
     && dpkg-query -W -f='${binary:Package}\t${Version}\n' > /usr/local/share/debian-packages.tsv \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --system --uid 10001 --create-home onolys \

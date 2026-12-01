@@ -48,7 +48,7 @@ class JobFlagNames(unittest.TestCase):
         self.assertEqual(
             set(gate.PROD.job_flags),
             {"prod-engine", "prod-api-unit", "prod-api-emulator", "prod-api-coverage", "prod-api-rules",
-             "prod-api-image", "prod-web", "prod-web-e2e", "prod-infra"},
+             "prod-api-image-build", "prod-api-image", "prod-web", "prod-web-e2e", "prod-infra"},
         )
 
 
