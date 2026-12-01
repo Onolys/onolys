@@ -1,10 +1,12 @@
 """Signed-URL recording uploads: start, complete, redelivery and failure recovery."""
 
+import asyncio
 import json
 from urllib.parse import urlsplit
 
+import httpx
 import pytest
-from helpers.app import AUTH, client
+from helpers.app import AUTH, ENV, client
 from helpers.uploads import start_direct, transcript, upload
 from onolys_engine import MAX_CHANGE_GOAL_CHARS
 
@@ -94,6 +96,41 @@ def test_direct_audio_upload_rejects_wrong_bytes_and_bad_requests(services):
         {"extra": 1},
     ):
         assert start_direct(c, **bad).status_code in {413, 415, 422}, bad
+
+
+@pytest.mark.parametrize("path", ["/v1/uploads/audio", "/v1/uploads/missing/speakers"])
+def test_upload_json_is_bounded_before_route_dispatch(path, services):
+    from onolys_eval_backend.constants import MAX_JSON_BODY_BYTES
+
+    uploads = services.repository.uploads
+    before = {doc.id for doc in uploads.stream()}
+
+    async def chunks():
+        yield b'{"metadata":"'
+        yield b"x" * MAX_JSON_BODY_BYTES
+        yield b'"}'
+
+    async def post():
+        transport = httpx.ASGITransport(app=client(services=services).app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://t") as http:
+            return await http.post(
+                path,
+                content=chunks(),
+                headers={
+                    **AUTH,
+                    "Content-Type": "application/json",
+                    "Origin": ENV["CORS_ORIGINS"],
+                },
+            )
+
+    response = asyncio.run(post())
+    assert response.status_code == 413
+    assert response.json()["error"]["code"] == "upload_too_large"
+    assert response.headers["cache-control"] == "private, no-store"
+    assert response.headers["access-control-allow-origin"] == ENV["CORS_ORIGINS"]
+    assert {doc.id for doc in uploads.stream()} == before
+    assert services.audio_bucket.list_keys("") == []
+    assert services.enqueued == []
 
 
 def test_slow_storage_does_not_block_other_requests(services):

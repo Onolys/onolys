@@ -1,5 +1,6 @@
 """Upload validation: audio types and signatures, transcript and gold checks, bounded multipart."""
 
+from onolys_api.request_body import BodyTooLarge, bounded_stream
 from onolys_api.transcription.transcript import (
     inferred_clinician_speaker,
 )
@@ -63,27 +64,22 @@ def audio_matches(ext, head):
 async def bounded_form(request):
     if not request.headers.get("content-type", "").lower().startswith("multipart/form-data;"):
         error(415, "unsupported_media_type", "Use multipart/form-data.")
-    length = request.headers.get("content-length", "")
-    if length.isdigit() and int(length) > MAX_BODY_BYTES:
-        error(413, "upload_too_large", "Upload exceeds the size limit.")
-
-    class BodyTooLarge(MultiPartException):
+    class MultipartTooLarge(MultiPartException):
         pass
 
-    async def bounded_stream():
-        total = 0
-        async for chunk in request.stream():
-            total += len(chunk)
-            if total > MAX_BODY_BYTES:
-                # The parser closes its spooled files when this exception is raised.
-                raise BodyTooLarge("Upload exceeds the size limit.")
-            yield chunk
+    async def multipart_stream():
+        try:
+            async for chunk in bounded_stream(request, MAX_BODY_BYTES):
+                yield chunk
+        except BodyTooLarge:
+            # The parser closes its spooled files when this exception is raised.
+            raise MultipartTooLarge("Upload exceeds the size limit.") from None
 
     try:
         return await MultiPartParser(
-            request.headers, bounded_stream(), max_files=2, max_fields=3
+            request.headers, multipart_stream(), max_files=2, max_fields=3
         ).parse()
-    except BodyTooLarge:
+    except MultipartTooLarge:
         error(413, "upload_too_large", "Upload exceeds the size limit.")
     except MultiPartException:
         error(400, "multipart_invalid", "Invalid multipart upload.")
