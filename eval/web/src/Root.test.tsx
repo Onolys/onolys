@@ -71,6 +71,58 @@ it('clears the previous user view and checks access again when the UID changes',
   expect(gateChecks).toBe(2);
 });
 
+it('a request from the previous identity cannot retry with the next account token', async () => {
+  const service = signedOutService();
+  let activeUid = 'first';
+  vi.spyOn(service, 'onAuthStateChanged').mockImplementation(callback => {
+    callback({ uid: activeUid, email: 'allowed@example.test', emailVerified: true, displayName: null });
+    return () => {};
+  });
+  const getToken = vi.spyOn(service, 'getToken').mockImplementation(async (_force, expected) =>
+    expected === undefined || expected === activeUid ? activeUid : null,
+  );
+  const signOut = vi.spyOn(service, 'signOut');
+  let respond!: (result: Response) => void;
+  const delayed = new Promise<Response>(resolve => { respond = resolve; });
+  const baseFetch = vi.fn().mockReturnValue(delayed);
+  render(<Root service={service} baseFetch={baseFetch} />);
+  await waitFor(() => expect(baseFetch).toHaveBeenCalledOnce());
+  // Firebase switches accounts before React receives the new auth state.
+  activeUid = 'second';
+  respond(new Response('{}', { status: 401 }));
+  await waitFor(() => expect(getToken).toHaveBeenCalledWith(true, 'first'));
+  expect(await screen.findByText('Could not reach the server.')).toBeTruthy();
+  expect(baseFetch).toHaveBeenCalledOnce();
+  expect(signOut).not.toHaveBeenCalled();
+});
+
+it('a late authentication rejection leaves the replacement account signed in', async () => {
+  const service = signedOutService();
+  let report = (_user: AuthUser | null) => {};
+  const user = (uid: string): AuthUser => ({
+    uid, email: 'allowed@example.test', emailVerified: true, displayName: null,
+  });
+  vi.spyOn(service, 'onAuthStateChanged').mockImplementation(callback => {
+    report = callback;
+    callback(user('first'));
+    return () => {};
+  });
+  vi.spyOn(service, 'getToken').mockImplementation(async (_force, expected) => expected ?? null);
+  const signOut = vi.spyOn(service, 'signOut');
+  let respond!: (result: Response) => void;
+  const delayed = new Promise<Response>(resolve => { respond = resolve; });
+  const baseFetch = vi.fn()
+    .mockResolvedValueOnce(new Response('{}', { status: 401 }))
+    .mockReturnValueOnce(delayed)
+    .mockResolvedValue(new Response('{}', { status: 403 }));
+  render(<Root service={service} baseFetch={baseFetch} />);
+  await waitFor(() => expect(baseFetch).toHaveBeenCalledTimes(2));
+  act(() => report(user('second')));
+  expect(await screen.findByText('No access')).toBeTruthy();
+  await act(async () => { respond(new Response('{}', { status: 401 })); });
+  expect(signOut).not.toHaveBeenCalled();
+});
+
 it('keeps New run hidden on server errors and offers Retry', async () => {
   const baseFetch = vi.fn().mockResolvedValue(new Response('{}', { status: 500 }));
   render(<Root service={await signedInService()} baseFetch={baseFetch} />);
@@ -177,7 +229,20 @@ it('an unverified account lands on a static not-verified page (no redirect loop)
   await screen.findByRole('button', { name: 'Log in' });
 });
 
-it('opens History after a launch creates multiple runs', async () => {
+it.each([
+  { accountChanges: false, result: 'opens History' },
+  { accountChanges: true, result: 'keeps the replacement account on New run' },
+])('$result after a launch creates multiple runs', async ({ accountChanges }) => {
+  const service = await signedInService();
+  let report = (_user: AuthUser | null) => {};
+  vi.spyOn(service, 'onAuthStateChanged').mockImplementation(callback => {
+    report = callback;
+    callback({ uid: 'first', email: 'allowed@example.test', emailVerified: true, displayName: null });
+    return () => {};
+  });
+  const receivedLaunch = vi.fn();
+  let respond!: (response: Response) => void;
+  const delayed = new Promise<Response>(resolve => { respond = resolve; });
   const selection = { models: ['claude'], tiers: ['sonnet'], efforts: ['low'] };
   const defaults = { engines: ['miti', 'oneshot-single'], selection, label: 'Default' };
   const launch = { launch_id: 'launch', runs: defaults.engines.map((engine, index) => ({
@@ -185,6 +250,10 @@ it('opens History after a launch creates multiple runs', async () => {
   })) };
   const baseFetch = vi.fn<typeof fetch>(async (input, init) => {
     const path = new URL(String(input), window.location.href).pathname;
+    if (path === '/v1/runs' && init?.method === 'POST') {
+      receivedLaunch();
+      return delayed;
+    }
     const data = {
       '/v1/me': {},
       '/v1/options': {
@@ -194,13 +263,19 @@ it('opens History after a launch creates multiple runs', async () => {
       },
       '/v1/datasets': { datasets: [{ dataset_id: 'sample', title: 'Sample' }], errors: [] },
       '/v1/datasets/sample': { dataset_id: 'sample', title: 'Sample', sessions: [{ session_id: 's1' }] },
-      '/v1/runs': init?.method === 'POST' ? launch : { runs: [] },
+      '/v1/runs': { runs: [] },
     };
     return new Response(JSON.stringify(data[path as keyof typeof data]));
   });
-  render(<Root service={await signedInService()} baseFetch={baseFetch} />);
+  render(<Root service={service} baseFetch={baseFetch} />);
   await screen.findByRole('slider');
   fireEvent.click(screen.getByRole('button', { name: 'Start run' }));
-  await screen.findByRole('heading', { name: 'History' });
-  expect(window.location.search).toBe('?view=history');
+  await waitFor(() => expect(receivedLaunch).toHaveBeenCalledOnce());
+  if (accountChanges) {
+    act(() => report({ uid: 'second', email: 'allowed@example.test', emailVerified: true, displayName: null }));
+    await screen.findByRole('slider');
+  }
+  await act(async () => { respond(new Response(JSON.stringify(launch))); });
+  expect(window.location.search).toBe(accountChanges ? '' : '?view=history');
+  expect(screen.getByRole('heading', { name: accountChanges ? 'New run' : 'History' })).toBeTruthy();
 });

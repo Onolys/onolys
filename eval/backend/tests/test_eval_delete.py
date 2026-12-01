@@ -46,7 +46,8 @@ def test_delete_rejects_active_mismatched_unknown_and_unallowlisted(native_servi
     for confirm in ("", "other"):
         assert delete(s, rid, confirm).status_code == 422
     assert delete(s, "missing").status_code == 404
-    assert delete(s, rid, claims={"email": "outsider@example.com", "email_verified": True}).status_code == 403
+    outsider = {"sub": "outsider", "email": "outsider@example.com", "email_verified": True}
+    assert delete(s, rid, claims=outsider).status_code == 403
     assert s.repository.get_run(rid)["status"] == "done"
 
 

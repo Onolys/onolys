@@ -88,7 +88,7 @@ def test_private_run_history_compare_and_mutations(services, monkeypatch):
 
     conflict = start(bob, selection=SEL1)
     assert conflict.status_code == 409
-    assert {match["run_id"] for match in conflict.json()["detail"]["matches"]} == {shared, bob_only}
+    assert {match["run_id"] for match in conflict.json()["error"]["matches"]} == {shared, bob_only}
 
     rerun = alice.post(f"/v1/runs/{shared}/rerun", headers=AUTH)
     assert rerun.status_code == 200
