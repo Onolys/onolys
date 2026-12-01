@@ -77,7 +77,7 @@ class TaskContext:
 
     def check_deadline(self) -> None:
         if self.remaining_s() <= 0:
-            raise RetryableError("deadline_exceeded")
+            raise RetryableError(c.ERROR_DEADLINE_EXCEEDED)
 
     def enqueue(self, payload: TaskPayload, delay_s: float = 0.0) -> None:
         """Enqueue a follow-up task, carrying this task's request id."""
@@ -149,7 +149,7 @@ class TaskRunner:
         lease_s = self._deadline_s + LEASE_GRACE_S
         if spec.scope == "run" and not payload.run_id:
             logs.failed(
-                "run_failed", session_id=payload.sid, step=spec.step or "run",
+                "run_failed", session_id=payload.sid, step=spec.step or c.TASK_RUN,
                 error_code=c.ERROR_INTERNAL, exc_class=PermanentError.__name__,
                 request_id=payload.request_id,
             )  # fmt: skip
@@ -207,7 +207,7 @@ class TaskRunner:
             return False
 
     def _cancelled(self, spec: HandlerSpec, p: TaskPayload) -> TaskResult:
-        logs.emit("task_cancelled", step=spec.step or "run")  # ids come from the log context
+        logs.emit("task_cancelled", step=spec.step or c.TASK_RUN)  # ids come from the log context
         return TaskResult(200, "cancelled")
 
     # ---- records ----
@@ -241,7 +241,7 @@ class TaskRunner:
                     self._safe(self._record, spec, ctx, status=c.TASK_PENDING, error=e.code)
             logs.emit(
                 "task_retry", logging.WARNING, session_id=p.sid, run_id=p.run_id,
-                step=spec.step or "run", error_code=e.code, exc_class=exc_class,
+                step=spec.step or c.TASK_RUN, error_code=e.code, exc_class=exc_class,
                 request_id=p.request_id,
             )  # fmt: skip
             return TaskResult(503, "retry")
@@ -253,7 +253,7 @@ class TaskRunner:
         cause: BaseException | None,
     ) -> None:
         p, code = ctx.payload, error.code
-        label = spec.step or "run"
+        label = spec.step or c.TASK_RUN
         if isinstance(error, UploadFailedError):
             logs.emit(
                 "upload_rejected", logging.WARNING, status="rejected", session_id=p.sid,

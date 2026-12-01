@@ -98,7 +98,7 @@ def maybe_start_first_run(
         advance(
             db, uid, sid, to=SESSION_FAILED, step=None,
             error=SessionError(
-                code=c.ERROR_UPSTREAM_UNAVAILABLE, step="run",
+                code=c.ERROR_UPSTREAM_UNAVAILABLE, step=c.TASK_RUN,
                 kind=kind_for_code(c.ERROR_UPSTREAM_UNAVAILABLE), counted=counted,
             ),
         )  # fmt: skip
@@ -195,7 +195,7 @@ def _compensate(db, uid: str, sid: str, run_id: str, date: str) -> None:
     """The run never started: mark it failed and give the slot (and the day's count) back."""
     try:
         data_docs.update_run(
-            db, uid, sid, run_id, {"status": "failed", "error": c.ERROR_UPSTREAM_UNAVAILABLE}
+            db, uid, sid, run_id, {"status": c.TASK_FAILED, "error": c.ERROR_UPSTREAM_UNAVAILABLE}
         )
     except NotFoundError:
         pass
