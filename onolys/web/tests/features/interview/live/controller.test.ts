@@ -7,24 +7,28 @@ import { socket } from "../../../helpers/socket";
 
 
 const controllers: ReturnType<typeof createLiveController>[] = [];
+function deferredToken() {
+  let resolve!: (token: string) => void;
+  const promise = new Promise<string>((complete) => { resolve = complete; });
+  return { promise, resolve };
+}
+
 const ready = (resumed: boolean) => ({ type: "ready", resumed, elapsed_s: 0, max_s: 600, warn_s: 480 });
 
 async function setup(getToken: () => Promise<string | null> = async () => "t", reconnectWindowMs = 5000) {
   const connections: {
     client: WebSocketHandlerConnection["client"];
+    protocols: WebSocketHandlerConnection["info"]["protocols"];
     opened: ReturnType<typeof vi.fn>;
     messages: ReturnType<typeof vi.fn>;
-    closed: ReturnType<typeof vi.fn>;
   }[] = [];
   const relay = socket("ws://localhost/relay");
-  server.use(relay.addEventListener("connection", ({ client }) => {
+  server.use(relay.addEventListener("connection", ({ client, info }) => {
     const opened = vi.fn();
     const messages = vi.fn();
-    const closed = vi.fn();
     client.addEventListener("open", opened);
     client.addEventListener("message", ({ data }) => messages(data));
-    client.addEventListener("close", ({ code }) => closed(code));
-    connections.push({ client, opened, messages, closed });
+    connections.push({ client, protocols: info.protocols, opened, messages });
   }));
   const engine = { playPcm24k: vi.fn(), flush: vi.fn(), pauseRecording: vi.fn(), resumeRecording: vi.fn() };
   const c = createLiveController({
@@ -40,8 +44,6 @@ async function setup(getToken: () => Promise<string | null> = async () => "t", r
   c.start();
   // MSW delivers open/message/close in microtasks. Drain them without advancing the reconnect clock.
   await vi.advanceTimersByTimeAsync(0);
-  expect(connections).toHaveLength(1);
-  expect(connections[0].opened).toHaveBeenCalledTimes(1);
   return { c, connections, engine, changed };
 }
 
@@ -57,7 +59,9 @@ afterEach(async () => {
 
 describe("live controller reconnect", () => {
   it("resumes the recorder on a non-resumed ready after a first-connect drop", async () => {
-    const { c, connections, engine, changed } = await setup();
+    const getToken = vi.fn(async () => "second-token").mockResolvedValueOnce("first-token");
+    const { c, connections, engine, changed } = await setup(getToken);
+    expect(connections[0].protocols).toEqual(["onolys-voice", "firebase.first-token"]);
     connections[0].client.close(1006);
     await vi.advanceTimersByTimeAsync(0);
     expect(engine.pauseRecording).toHaveBeenCalledTimes(1);
@@ -67,7 +71,8 @@ describe("live controller reconnect", () => {
     await vi.advanceTimersByTimeAsync(1);
     expect(connections).toHaveLength(2);
     expect(connections[1].opened).toHaveBeenCalledTimes(1);
-    expect(connections[1].messages).toHaveBeenCalledExactlyOnceWith(JSON.stringify({ type: "auth", id_token: "t" }));
+    expect(connections[1].protocols).toEqual(["onolys-voice", "firebase.second-token"]);
+    expect(connections[1].messages).not.toHaveBeenCalled();
     connections[1].client.send(JSON.stringify(ready(false)));
     await vi.advanceTimersByTimeAsync(0);
     expect(engine.resumeRecording).toHaveBeenCalledTimes(1);
@@ -80,7 +85,7 @@ describe("live controller reconnect", () => {
     connections[0].client.close(1006);
     await vi.advanceTimersByTimeAsync(0);
     // Upstream opens then fails right after ready: the original 5-second budget must expire exactly.
-    for (let i = 1; i <= 5; i++) {
+    for (let i = 1; i < 5; i++) {
       await vi.advanceTimersByTimeAsync(999);
       expect(connections).toHaveLength(i);
       expect(c.getState().phase).toBe("reconnecting");
@@ -88,22 +93,23 @@ describe("live controller reconnect", () => {
       expect(connections).toHaveLength(i + 1);
       const { client, opened, messages } = connections[i];
       expect(opened).toHaveBeenCalledTimes(1);
-      expect(messages).toHaveBeenCalledExactlyOnceWith(JSON.stringify({ type: "auth", id_token: "t" }));
+      expect(messages).not.toHaveBeenCalled();
       client.send(JSON.stringify(ready(true)));
       await vi.advanceTimersByTimeAsync(0);
       expect(c.getState().phase).toBe("live");
       client.close(1006);
       await vi.advanceTimersByTimeAsync(0);
     }
+    await vi.advanceTimersByTimeAsync(1000);
     expect(Date.now()).toBe(5000);
     expect(c.getState().phase).toBe("error");
     expect(c.getState().errorCode).toBe("connection_lost");
     expect(engine.pauseRecording).toHaveBeenCalledTimes(5);
-    expect(engine.resumeRecording).toHaveBeenCalledTimes(5);
+    expect(engine.resumeRecording).toHaveBeenCalledTimes(4);
     expect(engine.playPcm24k).not.toHaveBeenCalled();
     expect(changed.mock.results.at(-1)?.value).toBe("error");
     await vi.advanceTimersByTimeAsync(1000);
-    expect(connections).toHaveLength(6);
+    expect(connections).toHaveLength(5);
   });
 
   it("resets the budget once content arrives after ready", async () => {
@@ -133,40 +139,95 @@ describe("live controller reconnect", () => {
     expect(engine.resumeRecording).toHaveBeenCalledTimes(8);
     expect(changed.mock.results.some(({ value }) => value === "error")).toBe(false);
     for (const connection of connections) {
-      expect(connection.messages).toHaveBeenCalledExactlyOnceWith(JSON.stringify({ type: "auth", id_token: "t" }));
+      expect(connection.messages).not.toHaveBeenCalled();
     }
   });
 });
 
 describe("live controller token failure", () => {
-  it("a rejected getToken is handled: socket closed, reconnect policy applies, ends in an error", async () => {
+  it("pauses recording when initial token acquisition times out and ignores its late result", async () => {
+    const pending = deferredToken();
+    const getToken = vi.fn(async () => "retry-token").mockReturnValueOnce(pending.promise);
+    const { c, connections, engine } = await setup(getToken);
+
+    await vi.advanceTimersByTimeAsync(9999);
+    expect(c.getState().phase).toBe("connecting");
+    expect(connections).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(c.getState().phase).toBe("reconnecting");
+    expect(engine.pauseRecording).toHaveBeenCalledTimes(1);
+
+    pending.resolve("late-initial-token");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(connections).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(connections).toHaveLength(1);
+    expect(connections[0].protocols).toEqual(["onolys-voice", "firebase.retry-token"]);
+    connections[0].client.send(JSON.stringify(ready(false)));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(c.getState().phase).toBe("live");
+    expect(engine.resumeRecording).toHaveBeenCalledTimes(1);
+  });
+
+  it("denies a reconnect whose token arrives after the remaining reconnect window", async () => {
+    const pending = deferredToken();
+    const getToken = vi.fn(() => pending.promise).mockResolvedValueOnce("first-token");
+    const { c, connections, engine } = await setup(getToken, 1500);
+    connections[0].client.close(1006);
+    await vi.advanceTimersByTimeAsync(1499);
+    expect(getToken).toHaveBeenCalledTimes(2);
+    expect(c.getState().phase).toBe("reconnecting");
+    await vi.advanceTimersByTimeAsync(1);
+    expect(c.getState()).toMatchObject({ phase: "error", errorCode: "connection_lost" });
+
+    pending.resolve("late-reconnect-token");
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(connections).toHaveLength(1);
+    expect(getToken).toHaveBeenCalledTimes(2);
+    expect(engine.resumeRecording).not.toHaveBeenCalled();
+  });
+
+  it("reports sign-out before opening a socket when no Firebase token exists", async () => {
+    const { c, connections } = await setup(async () => null);
+    expect(c.getState()).toMatchObject({ phase: "error", errorCode: "signed_out" });
+    expect(connections).toHaveLength(0);
+  });
+
+  it("ends without opening a socket if the token resolves after End", async () => {
+    const pending = deferredToken();
+    const { c, connections } = await setup(() => pending.promise);
+    await c.requestEnd();
+    pending.resolve("late");
+    await vi.advanceTimersByTimeAsync(10_001);
+    expect(c.getState().phase).toBe("ended");
+    expect(connections).toHaveLength(0);
+  });
+
+  it("retries a rejected token within the reconnect budget without opening a socket", async () => {
     const unhandled = vi.fn();
     process.on("unhandledRejection", unhandled);
     try {
       const getToken = vi.fn(() => Promise.reject(new Error("token")));
       const { c, connections, engine, changed } = await setup(getToken, 3000);
-      expect(connections[0].closed).toHaveBeenCalledExactlyOnceWith(1000);
+      expect(connections).toHaveLength(0);
       expect(c.getState().phase).toBe("reconnecting");
       for (let i = 1; i <= 3; i++) {
         await vi.advanceTimersByTimeAsync(999);
-        expect(connections).toHaveLength(i);
         expect(c.getState().phase).toBe("reconnecting");
         await vi.advanceTimersByTimeAsync(1);
-        expect(connections).toHaveLength(i + 1);
-        expect(connections[i].closed).toHaveBeenCalledExactlyOnceWith(1000);
+        expect(connections).toHaveLength(0);
       }
       expect(Date.now()).toBe(3000);
       expect(c.getState().phase).toBe("error");
       expect(c.getState().errorCode).toBe("connection_lost");
-      expect(getToken).toHaveBeenCalledTimes(4);
+      expect(getToken).toHaveBeenCalledTimes(3);
       expect(engine.pauseRecording).toHaveBeenCalledTimes(3);
       expect(engine.resumeRecording).not.toHaveBeenCalled();
       expect(changed.mock.results.map(({ value }) => value)).toEqual([
         "connecting", "reconnecting", "reconnecting", "reconnecting", "error",
       ]);
-      for (const connection of connections) expect(connection.messages).not.toHaveBeenCalled();
       await vi.advanceTimersByTimeAsync(1000);
-      expect(connections).toHaveLength(4);
+      expect(connections).toHaveLength(0);
       expect(unhandled).not.toHaveBeenCalled();
     } finally {
       process.off("unhandledRejection", unhandled);
@@ -178,10 +239,8 @@ describe("live controller token failure", () => {
     const { c, connections, engine, changed } = await setup(() => new Promise<string | null>((_, reject) => (rejectToken = reject)));
     c.dispose();
     rejectToken(new Error("late"));
-    await vi.advanceTimersByTimeAsync(5000);
-    expect(connections).toHaveLength(1);
-    expect(connections[0].closed).toHaveBeenCalledExactlyOnceWith(1000);
-    expect(connections[0].messages).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(10_001);
+    expect(connections).toHaveLength(0);
     expect(c.getState().phase).toBe("connecting");
     expect(changed).toHaveBeenCalledTimes(1);
     expect(engine.pauseRecording).not.toHaveBeenCalled();

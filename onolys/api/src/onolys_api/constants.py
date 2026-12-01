@@ -352,8 +352,11 @@ SAMPLES_PER_SPEAKER = 3
 SAMPLE_MAX_CHARS = 300
 SPEAKER_CONFIRM_STATES = (SESSION_AWAITING_INPUT,)
 
-# Voice relay: waits, reconnect limits and frame caps.
-RELAY_AUTH_TIMEOUT_S = 10.0
+# Voice relay handshake and frame limits.
+RELAY_SUBPROTOCOL = "onolys-voice"
+RELAY_FIREBASE_PROTOCOL_PREFIX = "firebase."
+RELAY_AUTH_TIMEOUT_S = 5.0
+RELAY_MAX_AUTH_TOKEN_BYTES = 16 * 1024
 # consecutive upstream reopens without any content event (audio, turn, handle)
 RELAY_MAX_REOPENS = 3
 # real-time wait before the 2nd, 3rd... consecutive fruitless reopen
@@ -361,8 +364,6 @@ RELAY_REOPEN_BACKOFF_S = 0.25
 # live-state poll + checkpoint cadence: bounds free time after an End
 RELAY_POLL_INTERVAL_S = 10.0
 RELAY_MAX_TEXT_FRAME_BYTES = 4096  # control frames are tiny `{type: ...}` objects
-# the first frame, read before auth: a Firebase ID token + JSON
-RELAY_MAX_AUTH_FRAME_BYTES = 16 * 1024
 
 # Structured log field caps.
 MAX_MESSAGE_CHARS = 300

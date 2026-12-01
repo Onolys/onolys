@@ -9,6 +9,7 @@ from types import SimpleNamespace
 
 import pytest
 import websockets
+from fastapi.testclient import TestClient
 from helpers.auth import emulator_token
 from helpers.logging import render
 from helpers.privacy import find_leaks
@@ -119,14 +120,16 @@ class Client:
         await self.ws.send(json.dumps(obj))
 
 
-async def connect(base, iid="i1", token=None, origin=ORIGIN, auth=True) -> Client:
-    if auth and token is None:
+async def connect(base, iid="i1", token=None) -> Client:
+    if token is None:
         token = emulator_token("alice")
-    ws = await websockets.connect(f"{base}/v1/voice/{iid}", origin=origin)
-    c = Client(ws)
-    if auth:
-        await c.send({"type": "auth", "id_token": token})
-    return c
+    ws = await websockets.connect(
+        f"{base}/v1/voice/{iid}",
+        origin=ORIGIN,
+        subprotocols=["onolys-voice", f"firebase.{token}"],
+    )
+    assert ws.subprotocol == "onolys-voice"
+    return Client(ws)
 
 
 async def expect_close(c: Client, code: int):
@@ -145,34 +148,42 @@ async def ready(c: Client) -> dict:
 # ---- auth and ownership ----
 
 
-async def test_bad_or_missing_auth_closes_4401(tmp_path, *, db_factory):
+@pytest.mark.parametrize(
+    "protocols",
+    [
+        [],
+        ["onolys-voice"],
+        ["firebase.invalid"],
+        ["onolys-voice", "firebase."],
+        ["onolys-voice", "firebase.invalid"],
+        ["onolys-voice", "firebase.invalid", "firebase.other"],
+    ],
+)
+async def test_bad_or_missing_auth_denies_the_handshake(tmp_path, protocols, *, db_factory):
     env = Env(tmp_path, db_factory=db_factory)
     env.interview()
     async with serve(env.app) as base:
-        for first in (
-            {"type": "auth", "id_token": "garbage"},
-            {"type": "hello"},
-            {"type": "auth"},
-        ):
-            c = await connect(base, auth=False)
-            await c.send(first)
-            await expect_close(c, 4401)
-        c = await connect(base, auth=False)
-        await c.ws.send(b"\x00\x01")  # binary before auth
-        await expect_close(c, 4401)
+        with pytest.raises(websockets.InvalidStatus) as rejected:
+            await websockets.connect(f"{base}/v1/voice/i1", origin=ORIGIN, subprotocols=protocols)
+        assert rejected.value.response.status_code == 403
     assert env.voice.opened == []
+    assert env.app.state.voice_connections == {}
     assert env.doc().state == "created"
 
 
-async def test_origin_must_be_allowed(tmp_path, *, db_factory):
+@pytest.mark.parametrize("origin", ["https://unlisted.example", None])
+async def test_origin_must_be_allowed(tmp_path, origin, *, db_factory):
     env = Env(tmp_path, db_factory=db_factory)
     env.interview()
+    token = emulator_token("alice")
     async with serve(env.app) as base:
-        with pytest.raises(websockets.InvalidStatus) as ei:
-            await websockets.connect(f"{base}/v1/voice/i1", origin="https://evil.example")
-        assert ei.value.response.status_code == 403
-        with pytest.raises(websockets.InvalidStatus):
-            await websockets.connect(f"{base}/v1/voice/i1")  # no Origin header
+        with pytest.raises(websockets.InvalidStatus) as rejected:
+            await websockets.connect(
+                f"{base}/v1/voice/i1",
+                origin=origin,
+                subprotocols=["onolys-voice", f"firebase.{token}"],
+            )
+        assert rejected.value.response.status_code == 403
     assert env.voice.opened == []
 
 
@@ -851,10 +862,54 @@ async def test_verifier_crash_is_treated_as_unauthenticated(tmp_path, monkeypatc
 
     monkeypatch.setattr(env.app.state.auth, "authenticate", boom)
     async with serve(env.app) as base:
-        c = await connect(base)
-        await expect_close(c, 4401)
+        with pytest.raises(websockets.InvalidStatus) as rejected:
+            await connect(base)
+        assert rejected.value.response.status_code == 403
     assert env.voice.opened == []
     assert env.doc().state == "created"
+
+
+async def test_verifier_deadline_denies_the_handshake(tmp_path, monkeypatch, db_factory):
+    env = Env(tmp_path, db_factory=db_factory)
+    env.interview()
+    release = threading.Event()
+
+    def verify_after_deadline(*args):
+        release.wait(2)
+        return SimpleNamespace(uid="alice")
+
+    monkeypatch.setattr(env.app.state.auth, "authenticate", verify_after_deadline)
+    monkeypatch.setattr(relay, "RELAY_AUTH_TIMEOUT_S", 0.05)
+    try:
+        async with serve(env.app) as base:
+            with pytest.raises(websockets.InvalidStatus) as rejected:
+                await connect(base)
+            assert rejected.value.response.status_code == 403
+    finally:
+        release.set()
+    assert env.voice.opened == []
+    assert env.app.state.voice_connections == {}
+    assert env.doc().state == "created"
+
+
+def test_oversized_credential_is_denied_before_verification(tmp_path, monkeypatch, db_factory):
+    env = Env(tmp_path, db_factory=db_factory)
+
+    def unexpected_verification(*args):
+        pytest.fail("Oversized credential reached Firebase Auth")
+
+    monkeypatch.setattr(env.app.state.auth, "authenticate", unexpected_verification)
+    # Test the application limit independently of the HTTP server's header limit.
+    token = "a" * (relay.RELAY_MAX_AUTH_TOKEN_BYTES + 1)
+    with TestClient(env.app) as client, pytest.raises(WebSocketDisconnect) as rejected:
+        with client.websocket_connect(
+            "/v1/voice/i1",
+            headers={"Origin": ORIGIN},
+            subprotocols=["onolys-voice", f"firebase.{token}"],
+        ):
+            pytest.fail("Oversized credential upgraded the connection")
+    assert rejected.value.code == 4403
+    assert env.voice.opened == []
 
 
 async def test_unexpected_serve_error_sends_internal_error_and_frees_the_slot(
@@ -1122,27 +1177,6 @@ async def test_unexpected_error_in_a_pump_task_surfaces_internal_error(
 
 
 # ---- ownership ----
-
-
-async def test_oversized_first_frame_is_refused_before_auth(tmp_path, db_factory):
-    env = Env(tmp_path, db_factory=db_factory)
-    env.interview()
-    async with serve(env.app) as base:
-        c = await connect(base, auth=False)
-        # valid auth JSON, but padded far past any real token: refused unread, not authenticated
-        await c.send({"type": "auth", "id_token": emulator_token("alice"), "pad": "x" * 70_000})
-        await expect_close(c, 4401)
-    assert env.voice.opened == []
-    assert env.doc().state == "created"
-
-
-async def test_binary_first_frame_is_unauthenticated(tmp_path, db_factory):
-    env = Env(tmp_path, db_factory=db_factory)
-    env.interview()
-    async with serve(env.app) as base:
-        c = await connect(base, auth=False)
-        await c.ws.send(b"\x00" * 10)
-        await expect_close(c, 4401)
 
 
 async def test_a_stale_connections_handle_checkpoint_cannot_overwrite_the_new_owner(
