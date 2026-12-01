@@ -83,6 +83,12 @@ def pack(blobs: BlobStore, key: str, payload: dict[str, Any]) -> BlobPointer | N
     return BlobPointer(key=key, uri=blobs.uri(key), size_bytes=len(data))
 
 
+def drop(blobs: BlobStore, pointer: BlobPointer | None) -> None:
+    """Delete the blob a pointer names (a no-op without one): the one pointer removal."""
+    if pointer is not None:
+        blobs.delete(pointer.key)
+
+
 def unpack(blobs: BlobStore, pointer: BlobPointer) -> dict[str, Any]:
     return json.loads(blobs.get_bytes(pointer.key))
 

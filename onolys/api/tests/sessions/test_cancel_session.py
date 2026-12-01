@@ -19,6 +19,7 @@ from pipeline.test_first_run import (
 from onolys_api.data import docs as data_docs
 from onolys_api.data.store import NotFoundError
 from onolys_api.pipeline import reservations as pipeline_reservations
+from onolys_api.pipeline.reservations import StartPolicy
 from onolys_api.pipeline.start import maybe_start_first_run
 from onolys_api.sessions import lifecycle as sessions_lifecycle
 from onolys_api.tasks import claims as tasks_claims
@@ -175,7 +176,9 @@ def test_cancelled_session_cannot_start_a_run(repo):  # noqa: F811
     sid = new_session(repo, uid, state="awaiting_input", ready=True, **READY)
     set_flags(repo, uid, sid, rating_submitted=True)
     _cancel(repo, uid, sid, date)
-    assert pipeline_reservations.start_first_run(repo, uid, sid, "r1", date, D, 3, "v", 10) == "not_ready"
+    assert pipeline_reservations.start_run(
+        repo, uid, sid, "r1", date, D, 3, "v", 10, pipeline_reservations.FIRST_RUN
+    ) == "not_ready"
     out = pipeline_reservations.start_run(repo,
         uid,
         sid,
@@ -185,9 +188,7 @@ def test_cancelled_session_cannot_start_a_run(repo):  # noqa: F811
         3,
         "v",
         10,
-        ("awaiting_input", "report_ready", "failed"),
-        None,
-        None,
+        StartPolicy(allowed_states=("awaiting_input", "report_ready", "failed")),
     )
     assert out == "not_ready"
     assert data_docs.list_runs(repo, uid, sid) == []

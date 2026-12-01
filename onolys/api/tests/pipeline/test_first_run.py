@@ -23,6 +23,7 @@ from onolys_api.data import docs as data_docs
 from onolys_api.data.local_blobs import LocalBlobStore
 from onolys_api.data.models import SttInfo
 from onolys_api.pipeline import reservations as pipeline_reservations
+from onolys_api.pipeline.reservations import StartPolicy
 from onolys_api.pipeline.start import maybe_start_first_run
 from onolys_api.rating.cards import save_rating
 from onolys_api.sessions.state import advance
@@ -328,13 +329,13 @@ def test_later_post_runs_style_start_counts_one_after_a_free_first_run(repo):
     release_once(repo, uid, sid, first.run_id, False, caps.utc_date())
     d = LimitDefaults.from_settings(s)
     out = pipeline_reservations.start_run(repo,
-        uid, sid, "r2", caps.utc_date(), d, 5, "sha", 45, ("report_ready",), None, None
+        uid, sid, "r2", caps.utc_date(), d, 5, "sha", 45, StartPolicy(allowed_states=("report_ready",))
     )
     assert out == "started"
     assert data_docs.get_run(repo, uid, sid, "r2").counted is True
     assert user_counters(repo, uid, caps.utc_date()) == (1, 1)
     # now the day cap (1) is spent for real
-    out = pipeline_reservations.start_run(repo, uid, sid, "r3", caps.utc_date(), d, 5, "sha", 45, ("running",), None, None)
+    out = pipeline_reservations.start_run(repo, uid, sid, "r3", caps.utc_date(), d, 5, "sha", 45, StartPolicy(allowed_states=("running",)))
     assert out == "daily_cap"
 
 

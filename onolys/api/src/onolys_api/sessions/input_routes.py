@@ -9,7 +9,6 @@ from starlette.concurrency import run_in_threadpool
 
 from onolys_api.auth.deps import AuthUser, current_user
 from onolys_api.constants import MAX_TRANSCRIPT_BYTES
-from onolys_api.data.models import SessionState
 from onolys_api.errors import ERROR_RESPONSES, ApiError
 from onolys_api.ids import ResourceId
 from onolys_api.request_body import BodyTooLarge, read_bounded_body
@@ -110,13 +109,8 @@ class ConfirmRequest(BaseModel):
     clinician_speaker: str = Field(min_length=1, max_length=200)
 
 
-class ConfirmSessionRef(BaseModel):
-    id: str
-    status: SessionState
-
-
 class ConfirmResponse(BaseModel):
-    session: ConfirmSessionRef
+    session: SessionRef
     clinician_speaker: str
 
 
@@ -161,7 +155,7 @@ def confirm_speakers(
         getattr(request.state, "request_id", None),
     )
     return ConfirmResponse(
-        session=ConfirmSessionRef(id=id, status=status), clinician_speaker=body.clinician_speaker
+        session=SessionRef(id=id, status=status), clinician_speaker=body.clinician_speaker
     )
 
 

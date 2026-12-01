@@ -162,7 +162,7 @@ def test_waited_ms_accumulates_only_while_awaiting_input(repo, clock):
 
 
 def test_repo_transaction_start_updates_the_same_fields(repo, clock):
-    """`start_first_run` bypasses `advance`: it must leave `awaiting_input` the same way."""
+    """the first-run reservation bypasses `advance`: it must leave `awaiting_input` the same way."""
     from onolys_api.usage.limits import LimitDefaults
 
     walk(repo, "uploading", "validating", "transcribing", "awaiting_input")
@@ -175,7 +175,7 @@ def test_repo_transaction_start_updates_the_same_fields(repo, clock):
     data_docs.update_session(repo, UID, SID, {"clinician_speaker": "S1"})
     data_docs.put_transcript(repo, UID, SID, "current", transcript())
     wait_start = data_docs.get_session(repo, UID, SID).stage_started_at
-    out = pipeline_reservations.start_first_run(repo,
+    out = pipeline_reservations.start_run(repo,
         UID,
         SID,
         "r1",
@@ -184,6 +184,7 @@ def test_repo_transaction_start_updates_the_same_fields(repo, clock):
         5,
         "v",
         p.RUN_START_PROGRESS,
+        pipeline_reservations.FIRST_RUN,
     )
     assert out == "started"
     s = st(repo)

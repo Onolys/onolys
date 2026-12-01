@@ -1,0 +1,10 @@
+# U01 product API run reservation and shared projections
+
+Rebased on current main (stage 02 landed): the cited line numbers had moved, the duplicates had not.
+
+| Finding | Change | Checks |
+| --- | --- | --- |
+| [F-014](../chore-audit-20261201-0350/report.md#finding-f-014) | `start_first_run` and `start_run` in `pipeline/reservations.py` are one transaction, `start_run(..., policy)`. `StartPolicy` carries what differs: `first_run` (needs `rating_submitted`, answers `already`, writes the held error to the session and status docs, takes the session's span), `allowed_states`, `n_runs`, `preset`, `coded_span` and `retry_max`. `FIRST_RUN` is the first-run policy. Transcript pinning, the free interview run (and free retry after a failed free run), one-time charges, retry count and progress reset are single code paths used by both. | Reservation, first-run, cancel, progress and run-snapshot tests moved to the new signature; same emulator assertions. |
+| [F-026](../chore-audit-20261201-0350/report.md#finding-f-026) | Pointer removal is `data/blobs.drop`, used by `data/docs.py` and `sessions/publication.py`. Usage projection is the pydantic `Period`/`KindUsage`/`Usage` in `usage/limits.py`; `usage/routes.py` returns it (the dataclasses and the mirror models are gone; the old `Period` literal is now `Window`). Session references: `RunSessionRef` and `ConfirmSessionRef` are replaced by `SessionRef` from `sessions/creation.py`. | `openapi.json`, public schemas and web `schema.d.ts` regenerated (only the two ref schemas drop out; JSON shapes unchanged). Usage tests pass. |
+
+Defaults taken: the first-run status mirror now writes the full `error_status_fields(None, 0)` clear (`error_kind`, `retries_left`, `counted` as well as `error_code`), the same as a rerun; before it cleared only `error_code`. The OpenAPI component names `RunSessionRef` and `ConfirmSessionRef` are removed from the contract (breaking only for generated type names; the wire shape is the same). Held-start feedback stays first-run only, as before. Local checks ran against the Firestore emulator; tests that need the Auth emulator fail locally the same before and after and run in CI.
