@@ -19,6 +19,8 @@ uv sync --all-packages        # from the repo root
 
 Run the app with the [main app setup](#main-app-web--api); the API alone also has [`onolys/api/scripts/dev.sh`](../../onolys/api/scripts/dev.sh).
 
+Git ignores local `.env` and `.env.*` files throughout the repository. The checked-in [API example](../../onolys/api/.env.example), [web example](../../onolys/web/.env.example) and [public emulator settings](../../onolys/web/.env.stack) are available as references. Put credentials in a local environment file or the shell. Deployed credentials use Secret Manager.
+
 ## Checks
 
 Test suites run in CI, not locally ([infra rules](../rules/infra-rules.md), rule 2); see [running-tests.md](running-tests.md) for the CI job per suite. Fast static checks are fine locally:

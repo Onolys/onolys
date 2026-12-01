@@ -1,7 +1,7 @@
 name: repo-checks
 
 # Shared checks that span the product (onolys/) and eval (eval/) trees: import direction, duplicate code report,
-# doc links, path-filter table, workflow lint. Seconds each, so they always run (no routing, no `changes` job);
+# doc links, path-filter table, workflow lint, and dependency advisories. These always run without routing;
 # repo-required always runs and is the single check to require.
 on:
   pull_request:
@@ -101,10 +101,74 @@ jobs:
       - name: actionlint (workflows)
         run: bash <(curl -sSfL https://raw.githubusercontent.com/rhysd/actionlint/v1.7.7/scripts/download-actionlint.bash) 1.7.7 && ./actionlint -color
 
+  repo-npm-advisories:
+    name: repo-npm-advisories (${{ matrix.workspace }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    strategy:
+      fail-fast: false
+      matrix:
+        workspace: [onolys/web, eval/web, onolys/firebase/rules-test, scripts/ci]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Audit npm lockfile
+        working-directory: ${{ matrix.workspace }}
+        run: |
+          report=$(mktemp)
+          status=0
+          timeout 90s npm audit --package-lock-only --json --audit-level=info \
+            --fetch-retries=1 --fetch-timeout=20000 --registry=https://registry.npmjs.org >"$report" || status=$?
+          if [ "$status" -eq 0 ] && jq -e '.error == null and .metadata.vulnerabilities.total == 0' "$report" >/dev/null; then
+            echo "npm audit found no advisories."
+          elif [ "$status" -eq 1 ] && jq -e '.error == null and (.metadata.vulnerabilities.total | numbers > 0)' "$report" >/dev/null; then
+            echo '::error title=npm dependency advisories::The npm registry reported vulnerable dependencies.'
+            cat "$report"
+            exit 1
+          else
+            echo "::error title=npm scanner failure::npm audit did not return a usable result (exit $status)."
+            cat "$report"
+            exit 1
+          fi
+
+  repo-python-advisories:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Download and verify OSV-Scanner
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl --fail --silent --show-error --location --max-time 45 --output osv-scanner \
+            https://github.com/google/osv-scanner/releases/download/v2.7.1/osv-scanner_linux_amd64
+          echo 'fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8  osv-scanner' | sha256sum --check
+          chmod +x osv-scanner
+      - name: Audit Python lockfile
+        run: |
+          status=0
+          timeout 90s "$RUNNER_TEMP/osv-scanner" scan source --lockfile uv.lock || status=$?
+          case "$status" in
+            0) ;;
+            1)
+              echo '::error title=Python dependency advisories::OSV reported vulnerable dependencies.'
+              exit 1
+              ;;
+            *)
+              echo "::error title=Python scanner failure::OSV-Scanner failed (exit $status)."
+              exit 1
+              ;;
+          esac
+
   # Always runs; no routing here, so the gate is simply "every job succeeded".
   repo-required:
     if: always()
-    needs: [repo-import-guard, repo-duplicates, repo-docs-links, repo-path-filters, repo-actionlint]
+    needs: [repo-import-guard, repo-duplicates, repo-docs-links, repo-path-filters, repo-actionlint, repo-npm-advisories, repo-python-advisories]
     runs-on: ubuntu-latest
     timeout-minutes: 1
     steps:
