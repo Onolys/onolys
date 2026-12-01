@@ -2,7 +2,7 @@
 
 Apply to all code in this repo (`onolys/` and `eval/`; Python and TypeScript). Read before changing code. Numbers are stable; PRDs and reviews cite "rule N".
 
-Enforcement: the reviewer reads these rules against the diff. Rule 18 is also checked by `jscpd` in CI (report-only at first). **Block** = structural, must be fixed; **Flag** = style or convention, raise it; **Defer** = stated, not applied yet. Task specs say "follow `docs/rules/coding-rules.md`".
+Enforcement: the reviewer reads these rules against the diff. Detected duplicates under rule 18 also block CI. **Block** = structural, must be fixed; **Flag** = style or convention, raise it; **Defer** = stated, not applied yet. Task specs say "follow `docs/rules/coding-rules.md`".
 
 ## Structure
 
@@ -94,7 +94,7 @@ Enforcement: the reviewer reads these rules against the diff. Rule 18 is also ch
 18. **No duplicated code.** (Block)
     - Do: when logic or UI repeats with small changes, make one shared function or component that takes parameters. Applies to Python and TypeScript, and across `onolys/` and `eval/`: eval imports `onolys/` code, it never copies it.
     - Don't: copy a block and tweak it, or keep two near-identical components or functions.
-    - Enforcement: `jscpd` in CI. Report-only until the audit fixes clean the repo, then blocking. Until it blocks, the reviewer applies this rule by reading.
+    - Enforcement: `repo-duplicates` fails CI when `jscpd` finds a clone under the policy in `.jscpd.json`. Reviewers also apply this rule during code review.
 
 19. **One source of truth for config.** (Block)
     - Do: each config value lives in one file. All config lives under `onolys/` (for example `onolys/infra/{models,prices}.yaml`). `eval/` keeps only its report YAMLs and dataset data. Eval reads config from `onolys/`.

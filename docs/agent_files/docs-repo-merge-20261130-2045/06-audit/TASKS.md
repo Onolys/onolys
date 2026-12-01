@@ -27,8 +27,8 @@ date: 2026-12-01
 | --- | --- | ---: | --- | --- |
 | 01 | Security | 20 | A09 | done |
 | 02 | [Dead and compatibility](02-dead-compatibility/TASKS.md) | 34 | 01 merged | done |
-| 03 | [Duplicates](03-duplicates/TASKS.md) | 32 | 02 merged | in progress |
-| 03a | Make jscpd blocking in a dedicated PR | — | 03 merged, with zero configured duplicates | todo |
+| 03 | [Duplicates](03-duplicates/TASKS.md) | 32 | 02 merged | done · [closure in #171](https://github.com/Onolys/onolys/pull/171) |
+| 03a | Make jscpd blocking in a dedicated PR | — | 03 merged, with zero configured duplicates | done · [#171](https://github.com/Onolys/onolys/pull/171) |
 | 04 | [Rules and reliability](04-rules-reliability/TASKS.md) | 76 | 03a merged | todo |
 | 05 | [Mission and eval objective](05-mission-eval/TASKS.md) | 10 | 04 merged | todo |
 | 07 | Docs rebuild | 27 | 05 merged | todo |
@@ -54,7 +54,7 @@ Reconcile shared code, provider and route configuration, and reusable UI and CI 
 
 ### 03a Make jscpd blocking
 
-Measure the configured threshold on the consolidated tree. Once it returns zero actionable configured matches, update the existing CI check in a dedicated PR. Verify that CI fails for a controlled duplicate in a disposable check and passes on the branch. Keep the scanner configuration and exclusions in review scope.
+The pinned scan found zero clones on [main at `a3ba4099`](https://github.com/Onolys/onolys/actions/runs/46721629883/job/142908305378). [#171](https://github.com/Onolys/onolys/pull/171) makes the check blocking. See [U16](03-duplicates/TASKS.md#u16--03a-make-the-jscpd-ci-check-blocking) for the clean and duplicate CI results. Stage 04 is next.
 
 ### 04 Rules and reliability
 

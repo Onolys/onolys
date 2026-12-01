@@ -1,6 +1,6 @@
 name: repo-checks
 
-# Shared checks that span the product (onolys/) and eval (eval/) trees: import direction, duplicate code report,
+# Shared checks that span the product (onolys/) and eval (eval/) trees: import direction, duplicate code,
 # doc links, path-filter table, workflow lint, and dependency advisories. These always run without routing;
 # repo-required always runs and is the single check to require.
 on:
@@ -27,7 +27,7 @@ jobs:
       - name: Import direction on the tree
         run: python3 scripts/ci/check_import_direction.py
 
-  # Report-only: never fails on duplicates. 06 adds `threshold` to .jscpd.json to make it blocking.
+  # Block any clone detected under .jscpd.json.
   repo-duplicates:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -36,15 +36,21 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
-      - name: jscpd (report only)
-        run: npx --yes jscpd@4.0.5 --config .jscpd.json
+      - name: Check for duplicate code
+        run: |
+          npx --yes jscpd@4.0.5 --config .jscpd.json
+          # jscpd rounds the percentage before applying the threshold.
+          if ! jq -e '.statistics.total.clones == 0' jscpd-report/jscpd-report.json >/dev/null; then
+            echo "::error::Expected a jscpd report with zero clones."
+            exit 1
+          fi
       - name: Step summary
         if: always()
         run: |
           report=jscpd-report/jscpd-report.json
           [ -f "$report" ] || { echo "No jscpd report produced." >>"$GITHUB_STEP_SUMMARY"; exit 0; }
           {
-            echo "### Duplicate code (jscpd 4.0.5, report only)"
+            echo "### Duplicate code (jscpd 4.0.5)"
             echo
             echo "| Format | Files | Lines | Clones | Duplicated lines | % |"
             echo "|---|---|---|---|---|---|"
