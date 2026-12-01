@@ -17,6 +17,7 @@ VALUES = {
     "CORS_ORIGINS": "https://eval.example", "MAX_PER_PROVIDER": "2",
     "DATASETS_BUCKET": "datasets", "ALLOWED_EMAILS": "a@example.com",
     "ROUTES_FILE": "config/staging/routes.yaml", "DEFAULT_PRESET": "configured-prod",
+    "PROD_ROUTES_FILE": "config/prod/routes.yaml",
 }
 
 
@@ -38,7 +39,7 @@ def test_native_settings_use_worker_audience_without_product_credentials():
 @pytest.mark.parametrize("name", [
     "ENV", "REGION", "AUDIO_BUCKET", "WORKER_URL", "TASKS_QUEUE",
     "TASKS_SA", "DATASETS_BUCKET", "AUTH_PROJECT", "GCP_PROJECT", "TASKS_OIDC_AUDIENCE",
-    "ROUTES_FILE", "DEFAULT_PRESET", "UID_HMAC_KEY", "ALLOWED_EMAILS",
+    "ROUTES_FILE", "PROD_ROUTES_FILE", "DEFAULT_PRESET", "UID_HMAC_KEY", "ALLOWED_EMAILS",
 ])
 def test_missing_cloud_setting_fails_closed(name):
     env = {key: value for key, value in VALUES.items() if key != name}

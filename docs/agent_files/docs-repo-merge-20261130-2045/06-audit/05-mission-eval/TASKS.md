@@ -22,7 +22,7 @@ Source recheck on main at `d9d53f0a` (stages 01 to 02 merged, stage 03 U01 to U1
 | M01 | Eval backend: canonical comparison identity | F-005 | R03, R15, R16, R18, R20 | done (fix/audit-final) |
 | M02 | Eval core: one per-engine scoring and evidence capability | F-196 | R18, R20 | done (fix/audit-final) |
 | M03 | Engine: one input-check block for every evaluation | F-112 | R13 | done (fix/audit-final) |
-| M04 | Eval backend: prod label from canonical route inputs | F-115 | R15, R19, R20, R27 | todo |
+| M04 | Eval backend: prod label from canonical route inputs | F-115 | R15, R19, R20, R27 | done (fix/audit-final) |
 | M05 | Product API and web: optional coded span at session input | F-116 | R05, R09, R21, R22, R24 | todo |
 | M06 | Mission: state the audio ingestion cap | F-125 | M05, R21 | todo |
 | M07 | Product web: specific report caveats and span meta line | F-191, F-198 | R24, M03 | todo |

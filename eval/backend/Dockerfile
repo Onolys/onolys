@@ -40,6 +40,7 @@ COPY onolys/infra/models.yaml /app/config/models.yaml
 COPY onolys/infra/prices.yaml /app/config/prices.yaml
 COPY onolys/infra/routes-base.yaml /app/config/routes-base.yaml
 COPY onolys/infra/staging/routes.yaml /app/config/staging/routes.yaml
+COPY onolys/infra/prod/routes.yaml /app/config/prod/routes.yaml
 COPY onolys/infra/stt_providers.yaml /app/config/stt_providers.yaml
 ARG GIT_SHA=dev
 ENV PATH=/opt/venv/bin:$PATH PYTHONUNBUFFERED=1 PORT=8080 ENV=staging \

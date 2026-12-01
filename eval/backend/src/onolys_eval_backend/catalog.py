@@ -141,10 +141,11 @@ def options(
             tiers=[TierOption(id=t.id, efforts=list(t.efforts), default_effort=t.default_effort)
                    for t in m.tiers.values()],
         ) for m in services.models.values()]
-        # Default combo = resolved `mid` route; never advertise an unmapped or test selection.
+        # Default combo = the `mid` route of the prod routes file (execution uses `routes_file`);
+        # never advertise an unmapped or test selection.
         if config.default_preset.startswith("test-"):
             raise ValueError("Unavailable production selection")
-        mid = resolve_preset(config.default_preset, services.routes)[0]["mid"]
+        mid = resolve_preset(config.default_preset, services.prod_routes, {})[0]["mid"]
         provider, _, tier = mid.litellm_id.partition("/")
         model = find_model(services.models, provider, tier)
         effort = mid.extra_params.get("reasoning_effort")

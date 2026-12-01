@@ -15,6 +15,7 @@ CONFIG_FILES = {
     "onolys/infra/models.yaml": "/app/config/models.yaml",
     "onolys/infra/routes-base.yaml": "/app/config/routes-base.yaml",
     "onolys/infra/staging/routes.yaml": "/app/config/staging/routes.yaml",
+    "onolys/infra/prod/routes.yaml": "/app/config/prod/routes.yaml",
     "onolys/infra/stt_providers.yaml": "/app/config/stt_providers.yaml",
     "onolys/infra/prices.yaml": "/app/config/prices.yaml",
 }

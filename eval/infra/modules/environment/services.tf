@@ -12,6 +12,8 @@ locals {
   # Deterministic run.app URL (same pattern as worker_url); the backend verifies Cloud Tasks OIDC against it.
   routes_env = [
     { name = "ROUTES_FILE", value = "config/${local.product_env}/routes.yaml" },
+    # Names the "(prod)" default combo only; runs execute on ROUTES_FILE.
+    { name = "PROD_ROUTES_FILE", value = "config/prod/routes.yaml" },
     { name = "DEFAULT_PRESET", value = var.default_preset },
   ]
   # Both eval services run the same app. Every queued task targets the private worker.

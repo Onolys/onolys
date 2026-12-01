@@ -10,7 +10,7 @@ from compare.data import load_scenario
 from google.cloud import firestore
 from helpers.compare_edits import delete_seeded, unique_id
 from helpers.compare_seed import seed
-from helpers.paths import ROUTES_YAML
+from helpers.paths import PROD_ROUTES_YAML, ROUTES_YAML
 from helpers.repository import admit_test_cell
 from onolys_api.data.local_blobs import LocalBlobStore
 from onolys_engine import Route, fixture_transcript
@@ -38,6 +38,7 @@ def firestore_services(root: Path, *, project="demo-test"):
         "TASKS_OIDC_AUDIENCE": "https://worker.example",
         "DEFAULT_PRESET": "configured-prod",
         "ROUTES_FILE": str(ROUTES_YAML),
+        "PROD_ROUTES_FILE": str(PROD_ROUTES_YAML),
     }
     services = EvalServices(
         EvalConfig(**env), blobs=blobs, repository=repository,

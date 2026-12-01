@@ -118,6 +118,11 @@ class EvalServices:
         return load_registry(Path(self.config.routes_file))
 
     @cached_property
+    def prod_routes(self):
+        # No env overrides: the label shows what prod's own routes file selects.
+        return load_registry(Path(self.config.prod_routes_file), env={})
+
+    @cached_property
     def models(self):
         return load_models(models_path(os.environ, self.config.routes_file))
 
