@@ -163,11 +163,6 @@ variable "cloud_run_reader_members" {
   default = []
 }
 
-variable "enable_pr_previews" {
-  type    = bool
-  default = false
-}
-
 variable "placeholder_image" {
   type    = string
   default = "us-docker.pkg.dev/cloudrun/container/hello"

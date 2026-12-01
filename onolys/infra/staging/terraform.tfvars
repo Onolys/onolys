@@ -53,7 +53,6 @@ worker_max_instances          = 3
 api_min_instances             = 0
 api_max_instances             = 3
 alerts_enabled                = false
-enable_pr_previews            = true
 resend_secret_wired           = true
 wif_attribute_mapping = {
   "google.subject"       = "assertion.sub"

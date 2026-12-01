@@ -154,9 +154,8 @@ async def test_list_shows_done_failed_and_inflight(flow):
     assert by_id[inflight]["error_code"] is None
 
 
-async def test_combined_staging_auto_runs_stub_flow_to_report(blobs, tmp_path, monkeypatch, *, db_factory):
-    """PR preview config: ENV=staging, combined, stub adapters, no WORKER_URL/TASKS_SA. Nothing calls
-    drain(): the auto queue must carry a session to report_ready."""
+async def test_combined_local_auto_runs_stub_flow_to_report(blobs, tmp_path, monkeypatch, *, db_factory):
+    """The local queue runs a stub session through to report readiness without an explicit drain."""
     import asyncio
 
     from onolys_engine import Engine
@@ -180,7 +179,7 @@ async def test_combined_staging_auto_runs_stub_flow_to_report(blobs, tmp_path, m
         "providers:\n  base: {provider: p1, model: m1}\ndefault: base\nby_language: {}\n"
     )
 
-    s = Settings(env="staging", service_mode="combined", adapters="stub",
+    s = Settings(env="local", service_mode="combined", adapters="stub",
                  auth_project="demo-onolys", gcp_project="onolys", routes_file=str(routes), extra_presets=("fast",))  # fmt: skip
     app = create_app(s, db=db_factory(blobs), blobs=blobs, audio_tools=StubTools())  # fmt: skip
     from onolys_api.pipeline.engine import RealEvaluation
@@ -195,7 +194,7 @@ async def test_combined_staging_auto_runs_stub_flow_to_report(blobs, tmp_path, m
                 await asyncio.sleep(0.05)
             raise AssertionError((await f.get(f"/sessions/{sid}"))["status"])
 
-        sid = await f.create("preview")
+        sid = await f.create("local automatic delivery")
         await f.upload(sid)
         await until(sid, "awaiting_input")
         await f.rate(sid)

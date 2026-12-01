@@ -1,7 +1,6 @@
 const { test, expect } = require("@playwright/test");
-const { signUpVerified } = require("./helpers.cjs");
-const { FIX, openUpload } = require("./helpers.cjs");
-const { watchCsp } = require("./csp-helpers.cjs");
+const { FIX, openUpload, signUpVerified } = require("./helpers.cjs");
+const { shotTo, watchCsp } = require("./csp-helpers.cjs");
 
 test("stack build: signup, real session and sample have zero CSP violations @smoke", async ({ page }) => {
   const csp = await watchCsp(page);
@@ -15,9 +14,12 @@ test("stack build: signup, real session and sample have zero CSP violations @smo
   await expect(page).toHaveURL(/\/sessions\/[^/]+\/reports\/1$/, { timeout: 60_000 });
   await expect(page.getByRole("button", { name: "Open coded transcript" })).toBeVisible();
   expect(await csp.all()).toEqual([]);
+  await shotTo(page, "session-report", csp);
   await page.goto("/sample");
   await expect(page.getByRole("button", { name: "Open coded transcript" })).toBeVisible();
   expect(await csp.all()).toEqual([]);
+
+  await shotTo(page, "sample-report", csp);
 
   // A positive control proves browser enforcement and the violation collector are active.
   await page.evaluate(() => {

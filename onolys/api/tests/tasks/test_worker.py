@@ -438,25 +438,10 @@ def test_combined_queue_calls_runner_directly(repo, blobs):
     assert calls == [1]
 
 
-# --- combined mode on a non-local env (PR previews): in-process tasks, no worker/tasks config ---
-
-
-@pytest.fixture
-def preview_settings():
-    return Settings(env="staging", service_mode="combined", adapters="stub",
-                    gcp_project="onolys", auth_project="onolys")  # fmt: skip
-
-
-def test_combined_staging_needs_no_worker_url_or_sa(preview_settings, repo, blobs):
-    assert not preview_settings.worker_url and not preview_settings.tasks_sa
-    app = create_app(preview_settings, db=repo, blobs=blobs)
-    assert app.state.queue.auto is True
-
-
-def test_build_queue_auto_everywhere_but_test():
+def test_combined_queue_delivers_automatically_in_local_dev():
     from onolys_api.tasks.queue import build_queue
 
-    for env, auto in (("local", True), ("staging", True), ("test", False)):
+    for env, auto in (("local", True), ("test", False)):
         q = build_queue(
             Settings(
                 env=env,
@@ -466,26 +451,10 @@ def test_build_queue_auto_everywhere_but_test():
         assert q.auto is auto, env
 
 
-async def test_combined_staging_tasks_reject_without_oidc(preview_settings, repo, blobs):
-    app = create_app(preview_settings, db=repo, blobs=blobs)
-    app.state.runner.handlers["validate"] = HandlerSpec(lambda ctx: None, step="validate")
-    assert (await _post(app)).status_code == 401
-    assert (await _post(app, headers={"Authorization": f"Bearer {mint()}"})).status_code == 401
-    assert (await _post(app, headers={"Authorization": "Bearer x"})).status_code == 401
-
-
-async def test_combined_staging_with_sa_configured_uses_real_oidc(preview_settings, repo, blobs):
-    s = preview_settings.model_copy(update={'worker_url': WORKER_URL, 'tasks_sa': SA})
-    app = create_app(s, db=repo, blobs=blobs, oidc_verifier=verifier())
-    app.state.runner.handlers["validate"] = HandlerSpec(lambda ctx: None, step="validate")
-    assert (await _post(app)).status_code == 401
-    assert (await _post(app, headers={"Authorization": f"Bearer {mint()}"})).status_code == 200
-
-
 def test_combined_queue_auto_delivers_in_background_with_runner_mapping(repo, blobs):
     import threading
 
-    s = Settings(env="staging", service_mode="combined", auth_project="p")
+    s = Settings(env="local", service_mode="combined", auth_project="p")
     app = create_app(s, db=repo, blobs=blobs)
     done = threading.Event()
     gate = threading.Event()
