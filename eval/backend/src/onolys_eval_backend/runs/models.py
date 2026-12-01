@@ -2,9 +2,8 @@
 
 import re
 
-from onolys_engine import MAX_CHANGE_GOAL_CHARS
+from onolys_engine import MAX_CHANGE_GOAL_CHARS, CodedSpan
 from onolys_eval.constants import EVALUATION_IDS
-from onolys_eval.contracts import CodedSpan
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator, model_validator
 
 from onolys_eval_backend.catalog import IDENTIFIER
@@ -68,7 +67,7 @@ class RunRequest(RunMetadata):
     share_reference: StrictBool = False
     change_goal: str | None = Field(default=None, min_length=1, max_length=MAX_CHANGE_GOAL_CHARS)
     language: str | None = Field(default=None, min_length=1, max_length=64)
-    coded_span: CodedSpan = None
+    coded_span: CodedSpan | None = None
 
     @field_validator("repeats", mode="before")
     @classmethod

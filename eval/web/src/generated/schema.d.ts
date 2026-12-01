@@ -491,6 +491,30 @@ export type components = {
             /** Installed */
             installed: number;
         };
+        /**
+         * CodedSpan
+         * @description Exactly one half-open time (milliseconds) or zero-based turn range.
+         */
+        CodedSpan: {
+            /** End Ms */
+            end_ms?: number | null;
+            /** End Turn */
+            end_turn?: number | null;
+            /** Start Ms */
+            start_ms?: number | null;
+            /** Start Turn */
+            start_turn?: number | null;
+        } & ({
+            end_ms: number;
+            end_turn?: null;
+            start_ms: number;
+            start_turn?: null;
+        } | {
+            end_ms?: null;
+            end_turn: number;
+            start_ms?: null;
+            start_turn: number;
+        });
         /** Combo */
         Combo: {
             /** Effort */
@@ -1400,8 +1424,7 @@ export type components = {
             allow_duplicates?: boolean;
             /** Change Goal */
             change_goal?: string | null;
-            /** Coded Span */
-            coded_span?: components["schemas"]["TimeSpan"] | components["schemas"]["TurnSpan"] | null;
+            coded_span?: components["schemas"]["CodedSpan"] | null;
             /** Description */
             description?: string | null;
             /** Engines */

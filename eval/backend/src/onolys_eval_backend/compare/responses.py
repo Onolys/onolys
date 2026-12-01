@@ -7,6 +7,9 @@ from onolys_eval.contracts import CodedSpan
 
 from onolys_eval_backend.constants import RunStatus
 
+# Preserve the JSON number form emitted by the metrics and saved scores.
+Number = int | float
+
 
 class NA(TypedDict):
     reason: str
@@ -135,8 +138,8 @@ class LineGold(TypedDict):
 
 
 class LineGlobals(TypedDict):
-    human: dict[str, float]
-    combos: dict[str, list[dict[str, float]]]
+    human: dict[str, Number]
+    combos: dict[str, list[dict[str, Number]]]
 
 
 class CompareLines(CompareCommon):
@@ -162,7 +165,7 @@ class GlobalReason(TypedDict):
 
 class GlobalRepeat(TypedDict):
     repeat: int
-    globals: dict[str, float]
+    globals: dict[str, Number]
     reasons: dict[str, GlobalReason]
     tips: list[Tip]
     na: NotRequired[NA]
@@ -170,7 +173,7 @@ class GlobalRepeat(TypedDict):
 
 class GlobalSession(TypedDict):
     session_id: str
-    human: dict[str, float]
+    human: dict[str, Number]
     runs: dict[str, list[GlobalRepeat]]
 
 
@@ -192,7 +195,7 @@ class Aligned(TypedDict):
 
 
 class LineAgreementCell(Aligned):
-    value: float | None
+    value: Number | None
     na: NotRequired[NA]
 
 
@@ -250,7 +253,7 @@ class ReportRow(TypedDict):
     combo: str
     item: str | None
     session: str | None
-    value: float | None
+    value: Number | None
     n: int
     of: int
     repeats: int

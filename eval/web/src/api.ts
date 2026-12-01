@@ -1,4 +1,4 @@
-import createClient from 'openapi-fetch';
+import createClient, { type RequestBodyOption } from 'openapi-fetch';
 import { createCompareApi } from './compare/compareApi';
 import { MAX_GOLD_BYTES, MAX_UPLOAD_BYTES } from './generated/metadata';
 import type { components, paths } from './generated/schema';
@@ -19,7 +19,8 @@ export type TranscriptOrigin = NonNullable<DatasetMetadata['transcript_origin']>
 export type DatasetError = Schema['DatasetError'];
 export type Dataset = Schema['DatasetDetail'];
 export type Upload = Schema['UploadResponse'];
-export type CodedSpan = NonNullable<Schema['RunRequest']['coded_span']>;
+type AudioUpload = paths['/v1/uploads/audio']['post']['requestBody']['content']['application/json'];
+export type CodedSpan = NonNullable<AudioUpload['coded_span']>;
 
 type MultipartUpload = paths['/v1/uploads']['post']['requestBody']['content']['multipart/form-data'];
 /** Form state carries a parsed span until the multipart serializer encodes it. */
@@ -32,7 +33,7 @@ export type RunStatus = Schema['RunSummary']['status'];
 export type RunSummary = Schema['RunSummary'];
 export type RunUnit = Schema['RunUnit'];
 export type RunDetail = Schema['RunDetail'];
-export type RunInput = Schema['RunRequest'] & Pick<RunSummary, 'input' | 'repeats'> & {
+export type RunInput = RequestBodyOption<paths['/v1/runs']['post']>['body'] & Pick<RunSummary, 'input' | 'repeats'> & {
   selection: Selection;
 };
 export type LaunchResult = Schema['LaunchResult'];

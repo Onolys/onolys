@@ -45,7 +45,11 @@ it('history refreshes active rows through GETs every 3 seconds then stops and ab
  vi.useFakeTimers(); const hits = () => fetcher.mock.calls; const fetcher = vi.fn().mockImplementation((request: Request) => Promise.resolve(new Response(JSON.stringify(request.url.endsWith('/runs') || request.url.includes('/runs?') ? { runs: [run()] } : run('done')))));
  const view = render(<History api={createEvalApi('', fetcher)} onOpen={vi.fn()} />); await act(async () => {}); expect(hits()).toHaveLength(1);
  await act(async () => { await vi.advanceTimersByTimeAsync(2999); }); expect(hits()).toHaveLength(1); await act(async () => { await vi.advanceTimersByTimeAsync(1); }); expect(hits()).toHaveLength(2); expect(screen.getByText('done')).toBeTruthy();
- await act(async () => { await vi.advanceTimersByTimeAsync(9000); }); expect(hits()).toHaveLength(2); expect(hits().every(call => !call[1]?.method || call[1].method === 'GET')).toBe(true); view.unmount(); expect(hits()[0][1].signal.aborted).toBe(true);
+ await act(async () => { await vi.advanceTimersByTimeAsync(9000); });
+ expect(hits()).toHaveLength(2);
+ expect(hits().every(([request]) => request.method === 'GET')).toBe(true);
+ view.unmount();
+ expect(hits()[0][0].signal.aborted).toBe(true);
 });
 it('hides cancellation when already requested and aborts an in-flight history refresh', async () => {
  vi.useFakeTimers(); const api = apiFor({ ...run(), cancel_requested: true }); api.run.mockImplementation(() => new Promise(() => {})); const view = render(<History api={api} onOpen={vi.fn()} />); await act(async () => {});
