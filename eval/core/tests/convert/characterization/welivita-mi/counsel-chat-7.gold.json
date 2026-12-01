@@ -60,6 +60,7 @@
     "method": "auto",
     "warnings": []
   },
+  "quality_label": null,
   "label_source": "Welivita & Pu human annotations (final agreed label)",
   "label_scheme": "Welivita & Pu MI labels mapped to MITI counts (partial)"
 }

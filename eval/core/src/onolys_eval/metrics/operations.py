@@ -36,10 +36,6 @@ def final_attempts(cells: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
     return [dict(c) for c in best.values()]
 
 
-def done_cells(final: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
-    return [dict(c) for c in final if c["status"] == "done"]
-
-
 def split_parsed(pairs: Iterable[tuple[Mapping[str, Any], ParsedRun]]
                  ) -> tuple[dict[str, dict[str, list[ParsedRun]]], set[CellKey]]:
     """(done cell, parsed run) pairs -> {sid: {combo_key: [ok runs]}} and the unparseable keys."""

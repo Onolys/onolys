@@ -3,7 +3,7 @@ import type { DatasetMetadata, SourceMedia, TranscriptOrigin } from './api';
 const MEDIA_LABEL: Record<SourceMedia, string> = { video: 'Video', audio: 'Audio', transcript: 'transcript' };
 const MEDIA_ORDER: SourceMedia[] = ['video', 'audio', 'transcript'];
 const ORIGIN_LABEL: Record<TranscriptOrigin, string> = {
-  human: 'human', auto_captions: 'auto captions', translated: 'translated', stt_ours: 'our speech-to-text',
+  human: 'human', auto_captions: 'auto captions',
 };
 
 /** Short phrase for what the ORIGINAL source offers, e.g. "Video + audio + transcript". */

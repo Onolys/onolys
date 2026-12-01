@@ -31,11 +31,6 @@ def test_final_attempt_is_highest_per_cell():
     assert len(failed) == 2 and {c["attempt"] for c in failed} == {1}  # earlier failed attempt dropped
 
 
-def test_done_cells_only_done_final():
-    _, cells, _ = scenario("twelve_sessions")
-    assert len(ops.done_cells(ops.final_attempts(cells))) == 70
-
-
 def test_time_mean_and_retried_runs_footnote():
     cells = [cell(attempt=0, status="failed", ended="2026-01-01T00:00:10Z"),
              cell(attempt=1, ended="2026-01-01T00:01:00Z"),
@@ -89,8 +84,6 @@ def test_failures_include_unparseable():
 def test_partial_cancelled_nothing_imputed():
     eval_run, cells, _ = scenario("cancelled_partial")
     final = ops.final_attempts(cells)
-    done = ops.done_cells(final)
-    assert len(done) == 14 and len({c["sid"] for c in done}) == 4
     cov = ops.coverage(eval_run, final)
     assert cov == {"eval_status": "partial", "cancelled_at": "2026-11-20T12:30:00Z", "runs_done": 14,
                    "runs_total": 48}

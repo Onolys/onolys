@@ -1,10 +1,5 @@
-"""Compare two sets of authorable values (counts, globals): per-key differences and aggregates.
-
-Differences are ours minus gold. Aggregates give each session equal weight per
-key, excluding pairs where either side is null; ``n`` counts valid pairs. All
-returned comparisons and aggregates contain only JSON-native values.
-"""
-from collections.abc import Iterable, Mapping
+"""Compare authorable counts and globals, computing summary differences from them."""
+from collections.abc import Mapping
 from typing import Annotated, Literal, TypedDict
 
 from pydantic import Field
@@ -16,11 +11,9 @@ from ..gold import (
     CountId,
     GlobalId,
     Globals,
-    Gold,
-    Number,
     QualityLabel,
 )
-from .formulas import SUMMARY_FORMULAS, compute_summaries
+from .formulas import compute_summaries
 
 # Gold counts remain strict integers; lean multi-run reports expose count means.
 ScoreCount = Annotated[int | float, Field(ge=0, allow_inf_nan=False)]
@@ -28,34 +21,22 @@ ScoreCounts = Annotated[dict[CountId, ScoreCount], Field(min_length=10, max_leng
 
 
 class Scores(Contract):
-    """Adapter boundary: complete counts/globals and optional supplied summaries.
-
-    Summaries are accepted for adapter convenience but recomputed for comparison
-    from the authorable counts/globals; engine-computed values never affect scores.
-    """
+    """Adapter boundary for complete counts and globals."""
 
     counts: ScoreCounts
     globals: Globals
-    summaries: dict[str, Number | None] = Field(default_factory=dict)
 
 
 class PartialScores(Contract):
     """Possibly partial human labels; missing or null entries are "not labeled".
 
     Gold counts/globals may omit keys or hold nulls; those fields are skipped in
-    comparisons and aggregates rather than treated as zero.
+    comparisons.
     """
 
     counts: dict[CountId, ScoreCount | None] = Field(default_factory=dict)
     globals: dict[GlobalId, Annotated[int, Field(ge=1, le=5)] | None] | None = None
-    summaries: dict[str, Number | None] = Field(default_factory=dict)  # ignored; recomputed
     quality_label: QualityLabel | None = None
-
-
-def gold_scores(gold: Gold) -> PartialScores:
-    """Project a gold file to its comparable (possibly partial) labels."""
-    return PartialScores(counts=dict(gold.counts), globals=gold.globals,
-                         quality_label=gold.quality_label)
 
 
 class Difference(TypedDict):
@@ -72,19 +53,6 @@ class SessionComparison(TypedDict):
     globals: dict[str, Difference]
     summaries: dict[str, Difference]
     notes: list[str]
-
-
-class ErrorMetrics(TypedDict):
-    mae: float | None
-    mean_bias: float | None
-    n: int
-
-
-class Aggregate(TypedDict):
-    n: int
-    counts: dict[str, ErrorMetrics]
-    globals: dict[str, ErrorMetrics]
-    summaries: dict[str, ErrorMetrics]
 
 
 def _differences(gold: Mapping[str, float | int | None],
@@ -107,7 +75,7 @@ def compare(gold: Scores | PartialScores, ours: Scores | PartialScores) -> Sessi
     """Compare two adapters' values, recomputing all summaries with the same pack.
 
     Only fields present (non-null) on both sides yield a difference; others keep
-    their value(s) but a null diff, so they drop out of every aggregate.
+    their value(s) with a null diff.
     """
     gold_counts, gold_globals = _complete(gold.counts, COUNT_IDS), _complete(gold.globals, GLOBAL_IDS)
     our_counts, our_globals = _complete(ours.counts, COUNT_IDS), _complete(ours.globals, GLOBAL_IDS)
@@ -125,30 +93,3 @@ def compare(gold: Scores | PartialScores, ours: Scores | PartialScores) -> Sessi
              "counts even when the same words are identified."),
         ],
     )
-
-
-def _errors(rows: Iterable[Difference]) -> ErrorMetrics:
-    diffs = [row["diff"] for row in rows if row["diff"] is not None]
-    n = len(diffs)
-    return ErrorMetrics(mae=sum(abs(diff) for diff in diffs) / n if n else None,
-                        mean_bias=sum(diffs) / n if n else None, n=n)
-
-
-def summarize_comparison(comparison: SessionComparison) -> tuple[float | None, int]:
-    """Count MAE and number of compared counts for one comparison."""
-    count_diffs = [r["abs_diff"] for r in comparison["counts"].values() if r["abs_diff"] is not None]
-    mae = sum(count_diffs) / len(count_diffs) if count_diffs else None
-    return mae, len(count_diffs)
-
-
-def aggregate(comparisons: Iterable[SessionComparison]) -> Aggregate:
-    """Aggregate comparisons per key; empty inputs retain stable keys with n=0."""
-    sessions = list(comparisons)
-    counts = {key: _errors(session["counts"][key] for session in sessions)
-              for key in COUNT_IDS}
-    summaries = {key: _errors(session["summaries"][key] for session in sessions)
-                 for key, _ in SUMMARY_FORMULAS}
-    globals_ = {key: _errors(session["globals"][key] for session in sessions)
-                for key in GLOBAL_IDS}
-    return Aggregate(n=len(sessions), counts=counts, globals=globals_, summaries=summaries)
-

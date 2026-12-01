@@ -12,7 +12,7 @@ export interface Options {
   defaults: { engines: string[]; selection: Selection; label: string };
 }
 export type SourceMedia = 'audio' | 'video' | 'transcript';
-export type TranscriptOrigin = 'human' | 'auto_captions' | 'translated' | 'stt_ours';
+export type TranscriptOrigin = 'human' | 'auto_captions';
 export interface DatasetMetadata {
   dataset_id: string; title: string;
   source_media?: SourceMedia[]; transcript_origin?: TranscriptOrigin; labels_summary?: string; miti_version?: string | null; label_scheme?: string; language?: string;

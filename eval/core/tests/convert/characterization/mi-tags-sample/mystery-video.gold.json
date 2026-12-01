@@ -48,6 +48,7 @@
       "unknown-code: t2: Whatever"
     ]
   },
+  "quality_label": null,
   "label_source": "MI-TAGS sample, annotator A1",
   "label_scheme": "MITI 4.2"
 }

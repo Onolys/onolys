@@ -52,5 +52,8 @@
   "parse": {
     "method": "auto",
     "warnings": []
-  }
+  },
+  "quality_label": null,
+  "label_source": null,
+  "label_scheme": null
 }

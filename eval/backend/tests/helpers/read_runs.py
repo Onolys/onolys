@@ -22,7 +22,7 @@ MED, HIGH = "claude/claude-sonnet-5-5/medium", "claude/claude-sonnet-5-5/high"
 def scores(**counts):
     data = gold()
     return Scores(
-        counts={**data["counts"], **counts}, globals=data["globals"], summaries={"pct_cr": -999}
+        counts={**data["counts"], **counts}, globals=data["globals"]
     ).model_dump(mode="json")
 
 
