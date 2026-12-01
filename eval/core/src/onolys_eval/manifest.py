@@ -8,6 +8,11 @@ from pydantic import Field, StringConstraints, model_validator
 from .contracts import CodedSpan, Contract, HttpURL, Identifier, Nonempty
 from .gold import CountId, GlobalId
 
+# Every ``convert.CONVERTERS`` key (a core test keeps the two equal). Listed here so the
+# service image can validate manifests without shipping the dataset-prep converters.
+SOURCE_FORMATS = frozenset({"pdf", "annomi_csv", "annosum_csv", "automisc_zip", "hlqc_zip",
+                            "mitags_csv", "phac_html", "welivita_csv"})
+
 
 class PDFLayout(Contract):
     """Per-source coordinate quirks; omitted values use detected column headers."""
@@ -96,11 +101,9 @@ class DatasetManifest(Contract):
 
     @model_validator(mode="after")
     def unique_sessions(self):
-        from .convert.base import CONVERTERS  # lazy: the converters import this module
-
-        if self.source_format not in CONVERTERS:
+        if self.source_format not in SOURCE_FORMATS:
             raise ValueError(f"Unknown source_format {self.source_format!r}; "
-                             f"known: {sorted(CONVERTERS)}")
+                             f"known: {sorted(SOURCE_FORMATS)}")
         _unique_media(self.source_media)
         if self.sessions_from_source:
             if self.sessions or self.source_format == "pdf":

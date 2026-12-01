@@ -163,3 +163,10 @@ def test_dataset_notes_live_in_the_mappings():
     from onolys_eval.convert.base import load_mapping
     assert load_mapping("annomi").dataset_notes == load_mapping("annosum-mi").dataset_notes != []
     assert load_mapping("casaa-miti-practice").dataset_notes == []
+
+
+def test_source_formats_match_the_registered_converters():
+    from onolys_eval.convert import CONVERTERS
+    from onolys_eval.manifest import SOURCE_FORMATS
+
+    assert SOURCE_FORMATS == set(CONVERTERS)

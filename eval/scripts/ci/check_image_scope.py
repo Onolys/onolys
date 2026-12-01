@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fail when the eval image carries product web or docs content.
+"""Fail when the eval image carries product web or docs content, or dataset-prep tools.
 
   check_image_scope.py --image <ref>   # lists the image filesystem with `find` and checks every path
   check_image_scope.py --paths -       # checks a path listing from stdin (tests)
@@ -18,6 +18,8 @@ FORBIDDEN = re.compile(
     r"(^|/)(onolys|eval)/web(/|$)"
     r"|^/(docs|app/docs|src/docs)(/|$)"
     r"|/site-packages/(onolys|onolys_[a-z_]+)/(.*/)?(docs|web)(/|$)"
+    # Dataset-prep tools of the core package stay out of the service image.
+    r"|/site-packages/onolys_eval/(convert(/|$)|(fetch|upload|cli|__main__)\.py$)"
 )
 
 
