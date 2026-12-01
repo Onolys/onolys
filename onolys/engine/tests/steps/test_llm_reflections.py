@@ -5,7 +5,7 @@ import yaml
 from helpers.builders import role_turns
 from helpers.demo import make_state, user_json
 
-from onolys_engine.constants import EVALUATIONS_DIR
+from onolys_engine.constants import EVALUATIONS_DIR, SENTENCE_MAX
 from onolys_engine.errors import StepFailed
 from onolys_engine.llm import FixtureClient, LLMBadOutput
 from onolys_engine.protocol import load_protocol
@@ -86,7 +86,22 @@ async def test_the_prompt_carries_only_reflection_definitions_and_manual_rules()
 
 async def test_an_item_the_judge_skips_keeps_its_code():
     state = await judge_reflections(state_with(FixtureClient(replies=lambda req: judged())), **ARGS)
-    assert [i.code for i in state.instances] == ["sr", "gi", "cr"]
+    assert state.instances == instances()
+    [warning] = state.warnings
+    assert warning.code == "reflection_judgment_missing"
+    assert warning.detail == "Reflection judge omitted 2 item(s). Their original codes were kept."
+
+
+async def test_a_clipped_reason_keeps_the_quote_and_emits_a_warning():
+    long_reason = "New interpretation. " * SENTENCE_MAX
+    reply = judged((0, "cr", [{"marker": "direction", "reason": long_reason}]), (1, "cr", []))
+    state = await judge_reflections(state_with(FixtureClient(replies=lambda req: reply)), **ARGS)
+    assert state.instances[0].code == "cr"
+    assert state.instances[0].quote == instances()[0].quote
+    assert 0 < len(state.instances[0].rationale) <= SENTENCE_MAX
+    [warning] = state.warnings
+    assert (warning.code, warning.item_id, warning.severity) == ("text_truncated", "cr", "info")
+    assert long_reason not in warning.detail
 
 
 async def test_no_reflections_means_no_call():

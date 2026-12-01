@@ -49,7 +49,13 @@ deployment overrides come from
 `MODELS_FILE` and `ROUTES_FILE` (required; the engine has no built-in routes). The default
 `segment.volleys` policy lives in `constants.py`; a pipeline names a value only to override it. `LLM_PROVIDER` and
 `LLM_MODEL` select a model together and `LLM_EFFORT` selects effort. `DEFAULT_PRESET`
-selects a preset. Tests build `FixtureClient` directly; it never falls back to the network.
+selects a preset. Tests build `FixtureClient` directly. It validates replies locally and records
+`fixture` as the route's model and provider. Few-shot prompt examples must be JSON objects with
+`input` and `output` objects. Malformed files raise configuration errors with the file name and
+the example number or JSON location when available.
+
+Usage uses LiteLLM's calculated cost when available. If LiteLLM cannot map the model to a price,
+the shared price resolver checks `PRICES_FILE`. Usage stays unpriced if neither source has a rate.
 
 ## Public imports
 

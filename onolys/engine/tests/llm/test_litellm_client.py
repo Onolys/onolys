@@ -19,7 +19,10 @@ from onolys_engine.llm import (
     LLMUnavailable,
     Message,
     MetricsCollector,
+    Usage,
 )
+from onolys_engine.llm.litellm_client import _cost
+from onolys_engine.llm.prices import PriceBook
 
 pytestmark = pytest.mark.unit
 
@@ -68,6 +71,25 @@ async def test_cost_is_priced_by_litellm_and_unknown_when_unpriced():
     priced = await client(one(route(litellm_id="openai/gpt-4o"))).send(req())
     assert priced.usage.cost_usd and priced.usage.cost_usd > 0
     assert (await client(one(route())).send(req())).usage.cost_usd is None
+
+
+def test_unmapped_provider_price_falls_back_to_the_shared_price_book(monkeypatch):
+    model = "openai/unpriced-test-model"
+    price_book = PriceBook({model: {
+        "input_usd_per_million": 1.0, "output_usd_per_million": 2.0,
+    }})
+    monkeypatch.setattr("onolys_engine.llm.prices.price_book", lambda: price_book)
+    response = litellm.ModelResponse(**mock_reply(), model=model)
+    assert _cost(response, model, Usage(input_tokens=10, output_tokens=4)) == pytest.approx(0.000018)
+
+
+def test_unexpected_pricing_failure_propagates(monkeypatch):
+    def broken_price(**kwargs):
+        raise ValueError("invalid accounting state")
+
+    monkeypatch.setattr(litellm, "completion_cost", broken_price)
+    with pytest.raises(ValueError, match="invalid accounting state"):
+        _cost(object(), "openai/gpt-4o", Usage())
 
 
 async def test_fenced_json_reply_is_accepted():

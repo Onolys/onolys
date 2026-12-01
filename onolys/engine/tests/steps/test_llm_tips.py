@@ -8,7 +8,14 @@ from helpers.demo import make_state, user_json
 from helpers.report_fixtures import load
 
 from onolys_engine.constants import EVALUATIONS_DIR
-from onolys_engine.llm import FixtureClient, LLMBadOutput
+from onolys_engine.llm import (
+    FixtureClient,
+    FixtureMiss,
+    LLMBadOutput,
+    LLMRateLimited,
+    LLMTimeout,
+    LLMUnavailable,
+)
 from onolys_engine.protocol import load_protocol
 from onolys_engine.report.config import load_report_config
 from onolys_engine.scoring.result import MitiResult
@@ -195,11 +202,41 @@ async def test_zero_valid_ships_none_with_fewer_tips(transcript, result):
     assert state.tips.valid == [] and codes(state) == ["fewer_tips"] and len(sent) == 2
 
 
-async def test_a_failed_call_is_tips_failed_and_marks_the_stage(transcript, result):
-    state = state_for(transcript, result, FixtureClient(error=RuntimeError("boom")))
+@pytest.mark.parametrize("failure", [LLMTimeout, LLMRateLimited, LLMUnavailable])
+async def test_a_transient_call_failure_marks_the_tips_stage(transcript, result, failure):
+    state = state_for(transcript, result, FixtureClient(error=failure("unavailable")))
     state = await tips(state, prompt="prompts/tips.md", keep=5, report="report.yaml")
     assert state.tips.valid == [] and state.tips.proposals == [] and codes(state) == ["tips_failed"]
     assert "tips" in state.ctx.failed_stages
+
+
+async def test_tips_propagates_programming_errors(transcript, result):
+    failure = RuntimeError("unexpected bug")
+    with pytest.raises(RuntimeError) as caught:
+        await run([failure], transcript, result)
+    assert caught.value is failure
+
+
+@pytest.mark.parametrize(
+    "failure_type,status,diagnostic",
+    [
+        (FixtureMiss, None, "FixtureMiss"),
+        (LLMUnavailable, 401, "HTTP 401"),
+        (LLMUnavailable, 403, "HTTP 403"),
+    ],
+)
+async def test_tips_propagates_permanent_llm_errors_with_safe_context(
+    transcript, result, failure_type, status, diagnostic,
+):
+    failure = failure_type("call failed")
+    failure.http_status = status
+    failure.provider_error = "private provider diagnostic"
+    with pytest.raises(failure_type) as caught:
+        await run([failure], transcript, result)
+    assert caught.value is failure
+    [note] = failure.__notes__
+    assert "tips" in note and "mid" in note and diagnostic in note
+    assert "private provider diagnostic" not in note
 
 
 async def test_bad_output_twice_is_tips_failed(transcript, result):

@@ -83,7 +83,9 @@ def _prompt_prefix(state: State, prompt: str, fewshot: str, *, schema: str) -> s
         read_prompt(ctx, prompt),
         output_format=schema,
         codes=codes_block(data),
-        fewshot_code=fewshot_block(data["fewshot"][fewshot]) if part_examples is None else "",
+        fewshot_code=(
+            fewshot_block(data["fewshot"][fewshot], name=fewshot) if part_examples is None else ""
+        ),
         **instruction_variables(data, "coding"),
     )
     prefix = with_addon(ctx, framing)

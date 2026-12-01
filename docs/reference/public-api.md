@@ -173,7 +173,10 @@ What a failed run or transcription turns into (`api/src/onolys_api/adapters/erro
 
 A run's `validation` detail carries the number of schema-validation attempts and up to ten `first_issues` entries (`path`, `message`). Issue text contains schema paths and fixed messages only, never output values. A failed `output_invalid` run retains this detail and available usage counters; its fixed public message is "The engine returned an answer that did not match its schema." Lean MITI fails after one invalid result. Provider `LLMBadOutput` is permanent (`internal_error`): retrying the same call does not help.
 
-A tips failure is not an error: the report is made with warning `tips_failed` and the session ends `report_ready`.
+A transient provider error during tips, or a tips retry that exhausts the bad-output budget
+without any parsed proposals, publishes a report with `tips_failed` and ends `report_ready`.
+Permanent provider errors, configuration errors and unexpected failures during tips fail the
+run and follow the engine error mapping above.
 
 ## Quickstart
 

@@ -11,8 +11,8 @@ non-empty, at most two sentences and not a copy of the quote, at most two tips p
 per (item, turn), and every text passes the tone lint. The first `keep` valid tips are kept.
 Fewer than three valid triggers one retry that lists the violations (codes, plus the length
 limits for `field_too_long`; never the offending text); still fewer ships fewer with
-`fewer_tips`; a failed call ships none with `tips_failed` (the stage is marked failed, the run
-is not).
+`fewer_tips`; an exhausted bad-output retry or transient provider failure can ship no tips with
+`tips_failed` and mark the tips stage failed while the report still publishes.
 Model choice, limits and sampling belong to the route.
 """
 
@@ -50,7 +50,8 @@ from onolys_engine.constants import (
     TONE_CODE,
     UNKNOWN_ITEM_CODE,
 )
-from onolys_engine.llm import LLMBadOutput, Message, send_cached
+from onolys_engine.llm import LLMBadOutput, LLMError, Message, send_cached
+from onolys_engine.llm.errors import is_transient
 from onolys_engine.report.base import Tip, TipQuote, Warning
 from onolys_engine.report.config import load_report_config
 from onolys_engine.runner import step
@@ -260,43 +261,40 @@ async def _propose(state: State, prompt: str, user: dict[str, Any]) -> list[_Pro
 
 @step("llm.tips", reads={"aggregate", "runs", "turns"}, writes={"tips", "tip_warnings"})
 async def tips(state: State, prompt: str, keep: int, report: str) -> State:
-    """Tips for one evaluation. Never raises for model trouble: a failed call returns no tips
-    and a `tips_failed` warning (the tips stage is marked failed); fewer than three valid tips
-    adds `fewer_tips`."""
+    """Validate tips, allowing the report to publish when proposals cannot be obtained."""
     ctx = state.ctx
     ctx.records_before_tips = len(ctx.metrics.records) if ctx.metrics is not None else None
+    turns = _clinician_turns(state)
+    base = {
+        "change_goal": state.request.change_goal,
+        "onolys": _onolys_view(state.runs, state.aggregate),
+        "clinician_turns": turns,
+    }
+    items = _items_of_protocol(state)
+    rules = load_report_config(ctx.folder / report).tone
     proposals: list[dict[str, Any]] = []
-    try:
-        turns = _clinician_turns(state)
-        base = {
-            "change_goal": state.request.change_goal,
-            "onolys": _onolys_view(state.runs, state.aggregate),
-            "clinician_turns": turns,
-        }
-        items = _items_of_protocol(state)
-        rules = load_report_config(state.ctx.folder / report).tone
-        parsed: list[_Proposal] = []
-        valid: list[Tip] = []
-        violations: list[dict[str, Any]] = []
-        failed = False
-        for attempt in range(BAD_OUTPUT_RETRIES + 1):
-            user = base if attempt == 0 else {**base, "violations": violations}
-            try:
-                kept = await _propose(state, prompt, user)
-            except LLMBadOutput:
-                failed = attempt == BAD_OUTPUT_RETRIES and not parsed
-                if attempt == BAD_OUTPUT_RETRIES:
-                    break
-                continue
-            parsed += kept
-            proposals += [p.model_dump() for p in kept]
-            valid, violations = validate_proposals(parsed, turns, items, rules, keep)
-            if len(valid) >= MIN_TIPS:
-                break
-        if failed:
-            return _degraded(state, proposals)
-    except Exception:  # noqa: BLE001 - a tips failure never blocks the report
-        return _degraded(state, proposals)
+    parsed: list[_Proposal] = []
+    valid: list[Tip] = []
+    violations: list[dict[str, Any]] = []
+    for attempt in range(BAD_OUTPUT_RETRIES + 1):
+        user = base if attempt == 0 else {**base, "violations": violations}
+        try:
+            kept = await _propose(state, prompt, user)
+        except LLMBadOutput:
+            if attempt == BAD_OUTPUT_RETRIES and not parsed:
+                return _degraded(state, proposals)
+            continue
+        except LLMError as exc:
+            if is_transient(exc):
+                return _degraded(state, proposals)
+            status = f", HTTP {exc.http_status}" if exc.http_status is not None else ""
+            exc.add_note(f"Tips step failed on route {ctx.model!r} ({type(exc).__name__}{status})")
+            raise exc from None
+        parsed += kept
+        proposals += [p.model_dump() for p in kept]
+        valid, violations = validate_proposals(parsed, turns, items, rules, keep)
+        if len(valid) >= MIN_TIPS:
+            break
     return _validated(state, valid, proposals)
 
 

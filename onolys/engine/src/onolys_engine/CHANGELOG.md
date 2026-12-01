@@ -1,5 +1,9 @@
 # Engine changelog
 
+## engine-v15 — 2026-12-01
+- [Engine] Keep the tips fallback for transient provider failures and exhausted bad-output retries. Let permanent provider, configuration and programming errors fail the run.
+- [Engine] Warn when the reflection judge omits an item or a replacement reason is shortened. Reject malformed few-shot examples with their file and example number. Record fixture routes explicitly and use the shared price resolver when LiteLLM has no pricing entry.
+
 ## engine-v14 — 2026-12-01
 - [Engine] All five pipelines use shared coded-portion and change-goal checks. MITI, MITI Parts and Jev share the short-session, turn-count and language checks. The duration limits, error order and warnings are unchanged.
 

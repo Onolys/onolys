@@ -6,6 +6,7 @@ import pytest
 from helpers.demo import DEMO_DATA
 from jinja2 import UndefinedError
 
+from onolys_engine.errors import ConfigError
 from onolys_engine.steps import prompt
 
 pytestmark = pytest.mark.unit
@@ -46,10 +47,23 @@ def test_role_label_falls_back_to_the_role():
     assert prompt.role_label({}, "subject") == "subject"
 
 
-def test_fewshot_block(tmp_path):
-    shots = [{"input": {"a": 1}, "output": {"b": 2}}, {"bad": 1}]
-    (tmp_path / "f.json").write_text(json.dumps(shots))
-    plain = prompt.fewshot_block(prompt.read(tmp_path, "f.json"))
-    assert plain.startswith("## Examples\n### Example 1\nInput:\n{") and "Example 2" not in plain
-    (tmp_path / "e.json").write_text("[]")
-    assert prompt.fewshot_block(prompt.read(tmp_path, "e.json")) == ""
+FEWSHOT = "fewshot/code.json"
+
+
+def test_fewshot_block():
+    shots = [{"input": {"a": 1}, "output": {"b": 2}}]
+    plain = prompt.fewshot_block(json.dumps(shots), name=FEWSHOT)
+    assert plain.startswith("## Examples\n### Example 1\nInput:\n{")
+    assert prompt.fewshot_block("[]", name=FEWSHOT) == ""
+
+
+@pytest.mark.parametrize(("source", "error"), [
+    ('{"unfinished":', "invalid JSON"),
+    ('{"input": {}, "output": {}}', "expected a list"),
+    ('[{"input": {}, "output": {}}, {"input": "private example"}]', "example 2"),
+    ('[{"input": {}, "output": null}]', "example 1"),
+])
+def test_fewshot_block_rejects_bad_examples_without_echoing_text(source, error):
+    with pytest.raises(ConfigError, match=rf"fewshot/code.json.*{error}") as caught:
+        prompt.fewshot_block(source, name=FEWSHOT)
+    assert "private example" not in str(caught.value)

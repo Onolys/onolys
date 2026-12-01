@@ -6,6 +6,7 @@ import traceback
 
 import httpx
 import pytest
+from litellm.exceptions import ModelNotMappedError
 from litellm.llms.custom_httpx.http_handler import AsyncHTTPHandler
 
 from onolys_engine.llm import (
@@ -257,7 +258,7 @@ async def test_bad_output_retry_recovers_and_unknown_cost_stays_unknown(monkeypa
     )
 
     def unpriced(**kwargs):
-        raise ValueError("unknown model")
+        raise ModelNotMappedError("unknown model")
 
     monkeypatch.setattr("litellm.completion_cost", unpriced)
     metrics = MetricsCollector()

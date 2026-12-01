@@ -37,8 +37,10 @@ async def oneshot(state: State, prompt: str, max_tokens: int, max_drop_rate: flo
         disclaimer=data["instructions"]["disclaimer"],
         **{f"{kind}_rules": data["instructions"][f"{kind}_rules"]
            for kind in ("coding", "globals", "tips")},
-        fewshot_code=fewshot_block(data["fewshot"]["fewshot/code.json"]),
-        fewshot_globals=fewshot_block(data["fewshot"]["fewshot/globals.json"]),
+        fewshot_code=fewshot_block(data["fewshot"]["fewshot/code.json"], name="fewshot/code.json"),
+        fewshot_globals=fewshot_block(
+            data["fewshot"]["fewshot/globals.json"], name="fewshot/globals.json"
+        ),
         fewshot_tips=data["fewshot"]["fewshot/tips.md"],
         output_format=output_format(model),
     ))

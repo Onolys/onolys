@@ -6,7 +6,8 @@ from datetime import UTC, datetime
 from typing import Any
 
 from onolys_engine.constants import REASON_WITHHELD_TONE_CODE, ROLE_SUBJECT, SCHEMA_VERSION
-from onolys_engine.llm.routes import Route, resolve_preset
+from onolys_engine.llm import FixtureClient
+from onolys_engine.llm.routes import Route
 from onolys_engine.report.base import Line, Tip, Warning
 from onolys_engine.report.config import ReportConfig, load_report_config
 from onolys_engine.report.details import explain, onolys_summaries, representative_instances
@@ -26,9 +27,11 @@ from onolys_engine.report.model import (
 from onolys_engine.runner import step
 from onolys_engine.scoring.provenance import (
     PackFacts,
+    RouteFacts,
     RunInfo,
     RunUsage,
     code_version,
+    fixture_route_facts,
     hash_files,
     route_facts,
     usage_of,
@@ -150,14 +153,16 @@ def build_report(
         classifier=rep._classifier)
 
 
-def _route_facts(state: State) -> dict:
-    """Facts of the one route the run used (from the client, else from the request's preset)."""
+def _route_facts(state: State) -> dict[str, RouteFacts]:
+    """Record the actual client route for this run, including offline fixtures."""
     ctx = state.ctx
-    found = getattr(ctx.llm, "routes", None)
-    if not isinstance(found, dict):
-        found = resolve_preset(state.request.preset)[0]
-    route: Route | None = found.get(ctx.model)
-    return {ctx.model: route_facts(route)} if route is not None else {}
+    routes = getattr(ctx.llm, "routes", None)
+    route: Route | None = routes.get(ctx.model) if isinstance(routes, Mapping) else None
+    if route is not None:
+        return {ctx.model: route_facts(route)}
+    if isinstance(ctx.llm, FixtureClient):
+        return {ctx.model: fixture_route_facts()}
+    return {}
 
 
 @step("report.build", reads={"runs", "aggregate", "tips", "span"}, writes={"report", "artifacts"})
