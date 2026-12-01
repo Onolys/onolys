@@ -88,3 +88,14 @@ Enforcement: the reviewer reads these rules against the diff. Rule 18 is also ch
     - Do: use the vendor or library's built-in feature and its documented test hooks. Before writing infrastructure code, look up the documented way and follow it. Examples: Firebase Admin `verify_id_token`, with `FIREBASE_AUTH_EMULATOR_HOST` set only in tests and local dev; Firebase emulators for Auth and Firestore; `google.oauth2.id_token` for Google OIDC tokens; `@firebase/rules-unit-testing` for rules.
     - Don't: write custom versions of what a dependency already does (token verifiers, cert caches, retry/backoff wrappers, fake auth modes). Don't hand-roll mocks of a vendor SDK when the vendor ships an emulator. Don't add guards or branches for settings prod never sets, or keep setup that exists only for history.
     - Tests: prefer the vendor emulator or the library's test utilities over custom fakes. A fake is allowed only when no official emulator or test utility exists, and then at the lowest layer (rule 9). Turn test settings on for tests only; never affect prod.
+
+## Duplication and config
+
+18. **No duplicated code.** (Block)
+    - Do: when logic or UI repeats with small changes, make one shared function or component that takes parameters. Applies to Python and TypeScript, and across `onolys/` and `eval/`: eval imports `onolys/` code, it never copies it.
+    - Don't: copy a block and tweak it, or keep two near-identical components or functions.
+    - Enforcement: `jscpd` in CI. Report-only until the audit fixes clean the repo, then blocking. Until it blocks, the reviewer applies this rule by reading.
+
+19. **One source of truth for config.** (Block)
+    - Do: each config value lives in one file. Product config lives under `onolys/` (for example `onolys/infra/models.yaml`). Config only eval needs lives under `eval/`. Eval reads product config from `onolys/`.
+    - Don't: keep a copy of a product config file under `eval/`, or the same value in two files.
