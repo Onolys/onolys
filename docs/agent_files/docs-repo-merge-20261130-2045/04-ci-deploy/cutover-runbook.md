@@ -18,7 +18,7 @@ Commands and rationale: 03-config-endpoint/TASKS.md Task 5. Checklist:
 - Unprefixed `WIF_PROVIDER` is prod's; eval workflows do not read it.
 - Plans (read-only, -lock=false) clean: eval = 1 provider condition in-place + 1 deployer_wif IAM member replace. Staging = resolver provider condition in-place + release_resolver_wif replace; plus unrelated api Cloud Run drift (`revision`/`name` -> null, noise).
 
-## 1. Eval WIF (project onolys-eval) - BLOCKED, not applied (full plan 10 add/3 change/3 destroy; see cutover-evidence.md). Script path is now `python3 onolys/infra/scripts/live-tfvars.py eval`; `TF_VAR_secret_versions` is required.
+## 1. Eval WIF (project onolys-eval) - APPLIED 2026-12-01, WIF verified; Cloud Run revisions failed to start (SERVICE_URL), old revisions serving, next eval-deploy fixes (see cutover-evidence.md H). Script path is now `python3 onolys/infra/scripts/live-tfvars.py eval`; `TF_VAR_secret_versions` is required.
 ```sh
 cd eval/infra/isolated-environment
 cp examples/backend-eval.hcl.example backend-eval.hcl
@@ -38,7 +38,7 @@ gcloud iam service-accounts get-iam-policy deployer-eval@onolys-eval.iam.gservic
 # only eval-deploy.yml on main may impersonate deployer-eval; other workflows (eval-ci) get no GCP auth
 ```
 
-## 2. Resolver WIF (project onolys-staging; renamed workflow file) - BLOCKED, not applied (targeted plan also forces moved IAM replaces; see cutover-evidence.md)
+## 2. Resolver WIF (project onolys-staging; renamed workflow file) - NOT applied: targeted plan also updates Cloud Run api/voice/worker (drops deploy-owned env); see cutover-evidence.md H
 Staging plan also shows unrelated api service drift; target only the resolver resources.
 ```sh
 cd onolys/infra

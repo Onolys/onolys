@@ -35,3 +35,17 @@ Targeted plan must include moved resources and then shows 6 add, 1 change, 5 des
 ## G. GitHub
 - Environment `eval` created; deployment branch policies: `["main"]` only (custom policies, protected_branches=false).
 - Repo variable `GCP_REGION=us-central1` set on Onolys/onolys.
+
+## H. Live applies (2026-12-01, owner-authorized; re-planned on origin/main a0675951 after U07 #153)
+Pinned secret versions (numbers only): eval UID_HMAC_KEY=1, ALLOWED_EMAILS=2, GEMINI/ANTHROPIC/OPENAI/TYPESAFE_API_KEY=1. Staging UID_HMAC_KEY/RESEND/GEMINI/ANTHROPIC/OPENAI=1.
+
+### Eval (onolys-eval): PARTIALLY APPLIED
+- Plan 10 add / 3 change / 3 destroy, exactly the set in section E (only moves + IAM/WIF/role/hosting_publisher; no data resources destroyed). Applied.
+- IAM/WIF part succeeded: provider condition now `... workflow_ref == eval-deploy.yml@refs/heads/main && event_name in ['workflow_run','workflow_dispatch'] && environment == 'eval'`; `deployer-eval` policy has only `attribute.workflow_file/Onolys/onolys/.github/workflows/eval-deploy.yml` (old repo binding gone). hosting_publisher, sign_blob role, sign_as_self applied.
+- Cloud Run backend + worker in-place updates FAILED to start new revisions (00025 / 00027): the live image (a02d1aca...) requires env `SERVICE_URL`, which Terraform config does not set (deploy-owned env dropped by the update). Traffic stays 100% on previous revisions 00024 / 00026 (serving). Post-apply plan: No changes (state matches config). Next merged `eval-deploy` ships a new image and should replace the failed latest revisions.
+
+### Staging: NOT APPLIED (stopped per rule)
+- Targeted plan needs all moved-resource targets (Terraform error) and then shows 6 add / 4 change / 5 destroy: the section F IAM/role set plus in-place updates of Cloud Run api, voice, worker that drop deploy-owned env (AI_*, SESSION_CAP_DAY, PR_PREVIEW, UID_HMAC_KEY/RESEND secret refs `latest`, template revision/name). Same hazard that broke the eval revisions, so not applied.
+
+### Remaining drift (read-only, -lock=false)
+- Full staging: 8 add / 5 change / 17 destroy. Full prod: 11 add / 4 change / 4 destroy (prod plan used staging's pinned versions of 1; recheck before real use).
