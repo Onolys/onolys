@@ -31,6 +31,7 @@ from onolys_api.errors import ERROR_RESPONSES
 from onolys_api.factory import Adapters, build_adapters, build_db
 from onolys_api.http import install_http
 from onolys_api.pipeline import routes as run_routes
+from onolys_api.pipeline.engine import validate_coded_input
 from onolys_api.pipeline.presets import PresetResolver
 from onolys_api.pipeline.run import fail_run_attempt, make_run_handler
 from onolys_api.pipeline.start import maybe_start_first_run
@@ -162,7 +163,8 @@ def create_app(
                 transcribe=make_transcribe_handler(
                     app.state.db.blobs, app.state.adapters.stt,
                     partial(maybe_start_first_run, settings=settings),
-                    settings=settings, ensure_active=ensure_active, advance=advance,
+                    settings=settings, validate_input=validate_coded_input,
+                    ensure_active=ensure_active, advance=advance,
                 ),
                 run=make_run_handler(
                     lambda: app.state.adapters.evaluation, settings,

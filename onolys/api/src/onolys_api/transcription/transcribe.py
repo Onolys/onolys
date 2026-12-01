@@ -27,7 +27,7 @@ from collections.abc import Callable
 from datetime import datetime
 from typing import Any
 
-from onolys_engine import Transcript
+from onolys_engine import CodedSpan, Transcript
 
 from onolys_api import logs
 from onolys_api.config import Settings
@@ -50,7 +50,7 @@ from onolys_api.data import paths
 from onolys_api.data.blobs import BlobStore
 from onolys_api.data.models import StepRecord, utcnow
 from onolys_api.data.store import Db, in_transaction, owned
-from onolys_api.errors import AdapterError
+from onolys_api.errors import AdapterError, ApiError
 from onolys_api.tasks.errors import Cancelled, PermanentError, RetryableError
 from onolys_api.tasks.handlers import Handler
 from onolys_api.tasks.queue import TaskPayload, TaskQueue
@@ -163,6 +163,7 @@ def make_transcribe_handler(
     first_run_hook: FirstRunHook,
     *,
     settings: Settings,
+    validate_input: Callable[[Transcript, CodedSpan | None], None],
     ensure_active: Callable,
     advance: Callable,
 ) -> Handler:
@@ -277,6 +278,10 @@ def make_transcribe_handler(
         if code is not None:
             raise PermanentError(code)
         ensure_active(ctx.db, blobs, uid, sid)  # cancelled meanwhile: discard the result
+        try:
+            validate_input(transcript, session.coded_span)
+        except ApiError as exc:
+            raise PermanentError(exc.code) from None
         data_docs.put_transcript(ctx.db, uid, sid, TRANSCRIPT_ID, transcript)
         advance(ctx.db, uid, sid, to=SESSION_AWAITING_INPUT, step=None,
                 flags={"transcript_ready": True})  # fmt: skip

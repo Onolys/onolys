@@ -15,6 +15,7 @@ from onolys_api.data.models import (
 )
 from onolys_api.data.paths import canonical_key
 from onolys_api.errors import AdapterError
+from onolys_api.pipeline.engine import validate_coded_input
 from onolys_api.sessions.lifecycle import ensure_active
 from onolys_api.sessions.state import advance
 from onolys_api.tasks.handlers import HANDLER_SPECS
@@ -103,6 +104,7 @@ class Env:
                         stt,
                         self.hook,
                         settings=configured,
+                        validate_input=validate_coded_input,
                         ensure_active=ensure_active,
                         advance=advance_hook or advance,
                     ),
