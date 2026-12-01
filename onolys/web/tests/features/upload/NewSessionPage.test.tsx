@@ -399,28 +399,6 @@ describe("New session form: change goal + one submit (flag off)", () => {
   });
 });
 
-describe("New session form: flag on", () => {
-  beforeEach(() => vi.stubEnv("VITE_RATING_ENABLED", "true"));
-  afterEach(() => vi.unstubAllEnvs());
-
-  it("shows no setup fields and Start needs only the audio; no rating PUT", async () => {
-    audioSuccess(SID, { rating: false });
-    const ratingView: Schemas["RatingView"] = {};
-    server.use(http.get(`${BASE}/sessions/${SID}/rating`, () => HttpResponse.json(ratingView)));
-    const puts: string[] = [];
-    server.events.on("request:start", ({ request }) => {
-      if (request.method === "PUT") puts.push(request.url);
-    });
-    const { router } = await open();
-    expect(screen.queryByLabelText(/change goal/i)).toBeNull();
-    await choose(mp3());
-    await userEvent.click(screen.getByRole("button", { name: /start/i }));
-    await arrived(router);
-    expect(puts.filter((u) => u.endsWith("/rating"))).toHaveLength(0);
-    server.events.removeAllListeners();
-  });
-});
-
 describe("Transcript upload", () => {
   async function transcript(file = new File(["Alex: Hello\nSam: Hi"], "visit.txt")) {
     await userEvent.click(screen.getByRole("radio", { name: "Transcript" }));

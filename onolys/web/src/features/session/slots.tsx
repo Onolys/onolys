@@ -1,11 +1,9 @@
 /**
- * Mount points: the rating card (`features/rating`) and the speaker gate (`features/speakers`). The uploader lives in
- * `features/upload`.
+ * Mount points: the change-goal recovery form (`features/rating`) and the speaker gate (`features/speakers`). The
+ * uploader lives in `features/upload`.
  */
 import type { SessionStatusDoc } from "../../api/statusListener";
 import { SpeakerGate } from "../speakers/SpeakerGate";
-import { ratingEnabled } from "../../config";
-import { RatingCard } from "../rating/RatingCard";
 import { SetupFallback } from "../rating/SetupFallback";
 export { UploadSlot } from "../upload/UploadSlot";
 
@@ -14,21 +12,13 @@ export interface SlotProps {
   doc: SessionStatusDoc;
 }
 
-/** The rating is final once submitted or a run has started. */
-export function RatingCardSlot({ sessionId, doc, readOnly = false }: SlotProps & { readOnly?: boolean }) {
-  const locked = readOnly || doc.rating_submitted || doc.state === "running" || doc.state === "failed" || doc.state === "report_ready";
-  if (!ratingEnabled()) {
-    // Flag off: no card; only an unsubmitted, live session gets the goal-only fallback.
-    if (locked || doc.state === "deleting") return null;
-    return (
-      <div data-slot="rating-fallback" data-session={sessionId}>
-        <SetupFallback sessionId={sessionId} />
-      </div>
-    );
-  }
+/** Goal recovery: only an unsubmitted, live session whose interview could not save the goal shows the form. */
+export function GoalSlot({ sessionId, doc }: SlotProps) {
+  const locked = doc.rating_submitted || doc.state === "running" || doc.state === "failed" || doc.state === "report_ready";
+  if (locked || doc.state === "deleting") return null;
   return (
-    <div data-slot="rating-card" data-session={sessionId}>
-      <RatingCard sessionId={sessionId} readOnly={locked} />
+    <div data-slot="rating-fallback" data-session={sessionId}>
+      <SetupFallback sessionId={sessionId} />
     </div>
   );
 }

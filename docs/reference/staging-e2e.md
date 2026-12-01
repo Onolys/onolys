@@ -249,7 +249,7 @@ Playwright (Chromium headless), test account, desktop 1280 wide, on staging (`on
 
 | Check | Result |
 |---|---|
-| Pages: `/login`, `/`, `/sessions/new`, `/sample-report`, `/settings`, `/sessions/<id>`, report `/sessions/<id>/reports/1`, unknown path, `/signup`, `/forgot-password` | All rendered on staging. Unknown path shows "Page not found"; `/signup` and `/forgot-password` when signed in redirect to `/`. |
+| Pages: `/login`, `/`, `/sessions/new`, `/sample`, `/settings`, `/sessions/<id>`, report `/sessions/<id>/reports/1`, unknown path, `/signup`, `/forgot-password` | All rendered on staging. Unknown path shows "Page not found"; `/signup` and `/forgot-password` when signed in redirect to `/`. |
 | Console errors, warnings, CSP violations (`securitypolicyviolation` listener) | Only `net::ERR_ABORTED` on in-flight `/v1/*` requests cancelled by navigation (not errors). |
 | Real API through Hosting rewrite (staging) | Sessions list, usage and API key calls reach `/v1` on the same origin. |
 | Visual accessibility look (screenshots, no axe) | Landmarks and skip link present; focus ring visible on the `h1` after route change; headings ordered; badges use text plus colour; contrast looks fine. Nits: native file input and language `<select>` keep browser styling and a smaller font than the rest of the form; the sample report is long and the sticky transcript is only reachable after the tables. |

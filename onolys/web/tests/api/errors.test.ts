@@ -3,7 +3,6 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   ApiError,
-  ERROR_CODES,
   GENERIC_MESSAGE,
   describeError,
   describeLookupError,
@@ -14,6 +13,11 @@ import {
   parseErrorBody,
   pageLoadError,
 } from "@/api/errors";
+
+/** Every code the public contract can send; the web maps each to plain copy or the generic message. */
+const ERROR_CODES: string[] = JSON.parse(
+  readFileSync(resolve(process.cwd(), "../../docs/contracts/public/public-error-response.schema.json"), "utf8"),
+).properties.details.items.properties.code.enum;
 
 const body = (status: number, code: string, extra: object = {}) => ({
   schema_version: "0.0.1",
@@ -183,10 +187,9 @@ describe("enum parity with the public schema", () => {
   );
   const item = schema.properties.details.items.properties;
 
-  it("every web code is in the schema enum, including the cap codes", () => {
-    for (const code of ERROR_CODES) expect(item.code.enum).toContain(code);
+  it("includes the cap codes", () => {
     for (const code of ["daily_cap_reached", "interview_cap_reached", "concurrent_runs", "email_unverified"]) {
-      expect(ERROR_CODES).toContain(code);
+      expect(item.code.enum).toContain(code);
     }
   });
 

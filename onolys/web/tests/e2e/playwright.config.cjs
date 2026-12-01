@@ -3,7 +3,6 @@ const { defineConfig } = require("@playwright/test");
 const path = require("path");
 const PORT = process.env.E2E_PORT || "5173";
 const CSP_PORT = process.env.E2E_CSP_PORT || "4173";
-const RATING_PORT = "5174";
 const CSP_SPECS = /(csp|visual|interview)\.spec\.cjs$/;
 
 module.exports = defineConfig({
@@ -24,9 +23,8 @@ module.exports = defineConfig({
     trace: "off",
   },
   projects: [
-    { name: "e2e", testMatch: "*.spec.cjs", testIgnore: [CSP_SPECS, /rating\.spec\.cjs$/], use: { baseURL: `http://localhost:${PORT}` } },
+    { name: "e2e", testMatch: "*.spec.cjs", testIgnore: [CSP_SPECS], use: { baseURL: `http://localhost:${PORT}` } },
     { name: "csp", testMatch: CSP_SPECS, use: { baseURL: `http://localhost:${CSP_PORT}` } },
-    { name: "rating", testMatch: "rating.spec.cjs", use: { baseURL: `http://localhost:${RATING_PORT}` } },
   ],
   webServer: [
     {
@@ -36,7 +34,7 @@ module.exports = defineConfig({
         PORT: "8000",
         GCP_PROJECT: "demo-onolys",
         APP_BASE_URL: `http://localhost:${PORT}`,
-        CORS_ORIGINS: `http://localhost:${PORT},http://localhost:${CSP_PORT},http://localhost:${RATING_PORT}`,
+        CORS_ORIGINS: `http://localhost:${PORT},http://localhost:${CSP_PORT}`,
         FIRESTORE_EMULATOR_HOST: "127.0.0.1:8080",
         FIREBASE_AUTH_EMULATOR_HOST: "127.0.0.1:9099",
       },
@@ -49,7 +47,6 @@ module.exports = defineConfig({
     {
       command: `npm run dev:local -- --port ${PORT} --strictPort`,
       cwd: path.join(__dirname, "..", ".."),
-      env: { VITE_RATING_ENABLED: "false" },
       url: `http://localhost:${PORT}`,
       reuseExistingServer: false,
       timeout: 60_000,
@@ -57,18 +54,9 @@ module.exports = defineConfig({
     {
       command: `npm run build -- --mode stack --outDir node_modules/.cache/csp-stack-preview --emptyOutDir && npx vite preview --mode stack --outDir node_modules/.cache/csp-stack-preview --port ${CSP_PORT} --strictPort`,
       cwd: path.join(__dirname, "..", ".."),
-      env: { VITE_RATING_ENABLED: "false" },
       url: `http://localhost:${CSP_PORT}`,
       reuseExistingServer: false,
       timeout: 180_000,
-    },
-    {
-      command: `npm run dev:local -- --port ${RATING_PORT} --strictPort`,
-      cwd: path.join(__dirname, "..", ".."),
-      env: { VITE_RATING_ENABLED: "true" },
-      url: `http://localhost:${RATING_PORT}`,
-      reuseExistingServer: false,
-      timeout: 60_000,
     },
   ],
 });

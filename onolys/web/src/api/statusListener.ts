@@ -31,7 +31,6 @@ export interface SessionStatusDoc {
   transcript_ready: boolean;
   speaker_confirmed: boolean;
   rating_submitted: boolean;
-  has_rating: boolean;
 }
 
 const isoOrNull = (v: unknown): string | null => {
@@ -67,7 +66,6 @@ export function normalizeStatusDoc(d: Record<string, unknown>): SessionStatusDoc
     transcript_ready: d.transcript_ready === true,
     speaker_confirmed: d.speaker_confirmed === true,
     rating_submitted: d.rating_submitted === true,
-    has_rating: d.has_rating === true,
   };
 }
 

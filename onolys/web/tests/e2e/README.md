@@ -14,7 +14,7 @@ npx playwright install --with-deps chromium
 cd ..
 ```
 
-Keep all six ports free — API 8000, Firestore 8080, Auth 9099, Vite 5173, CSP preview 4173 and rating-enabled Vite 5174. Playwright owns the API and web server lifecycles. Stop any manually started local stack first. Open app URLs as `localhost` because the API CORS configuration expects it.
+Keep all five ports free — API 8000, Firestore 8080, Auth 9099, Vite 5173 and CSP preview 4173. Playwright owns the API and web server lifecycles. Stop any manually started local stack first. Open app URLs as `localhost` because the API CORS configuration expects it.
 
 Run from the repository root.
 
@@ -46,9 +46,8 @@ npm --prefix web run dev:local -- --port 5173 --strictPort
 
 | Project | App | Specs |
 |---|---|---|
-| `e2e` | Vite on 5173 without CSP | All specs except the CSP specs and `rating.spec.cjs` |
+| `e2e` | Vite on 5173 without CSP | All specs except the CSP specs |
 | `csp` | Stack build and preview on 4173 | `csp.spec.cjs`, `visual.spec.cjs`, `shell-csp.spec.cjs` and `interview.spec.cjs` |
-| `rating` | Rating enabled on 5174 | `rating.spec.cjs` |
 
 The CSP project builds into `web/node_modules/.cache/csp-stack-preview`. Vite preview serves the `web/firebase.json` hosting policy plus loopback connections to API 8000, Firestore 8080 and Auth 9099, the local voice WebSocket on 8000, and the Auth emulator frame source. The development server has no CSP. `shell-csp.spec.cjs` checks shell and dialog behavior under the same preview policy. The voice scenario runs against this preview policy too. CSP tests assert zero unexpected browser violations and retain a deliberate violation as a positive control.
 

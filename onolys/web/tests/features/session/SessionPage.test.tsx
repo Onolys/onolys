@@ -42,7 +42,7 @@ const session = (options: {
   const doc = options.doc ?? snapshot();
   const detail = sessionDetail({ id: SID, status: doc.state === "upload_failed" ? "failed" : doc.state,
     flags: { transcript_ready: doc.transcript_ready, speaker_confirmed: doc.speaker_confirmed,
-      rating_submitted: doc.rating_submitted, has_rating: doc.has_rating }, ...options.detail });
+      rating_submitted: doc.rating_submitted, has_rating: false }, ...options.detail });
   server.use(
     respond.sessionDetail(SID, detail),
     http.get(endpoint("/rating"), () => HttpResponse.json(options.rating ?? {} satisfies Schemas["RatingView"])),
@@ -122,7 +122,6 @@ afterEach(async () => {
   } finally {
     server.events.removeAllListeners();
     vi.restoreAllMocks();
-    vi.unstubAllEnvs();
   }
 });
 
@@ -146,7 +145,6 @@ const failedDoc = (sid: string, code: string): SessionStatusDoc => ({
   transcript_ready: true,
   speaker_confirmed: true,
   rating_submitted: true,
-  has_rating: true,
 });
 
 describe("session page: navigation and heading", () => {
@@ -358,10 +356,8 @@ describe("session page: slots", () => {
   });
 });
 
-describe("session page: rating slot (flag off) and fallback", () => {
-  afterEach(() => vi.unstubAllEnvs());
-
-  it("renders no card and no #rating-globals-* with the flag off", async () => {
+describe("session page: change goal recovery", () => {
+  it("renders no rating card or score fields", async () => {
     const sid = session();
     await open(sid);
     await ready();
@@ -406,16 +402,6 @@ describe("session page: rating slot (flag off) and fallback", () => {
     expect(document.querySelector('[data-slot="rating-fallback"]')).toBeNull();
     expect(screen.queryByLabelText("Change goal")).not.toBeInTheDocument();
   });
-
-  it("shows the original card with the flag on, and no fallback", async () => {
-    vi.stubEnv("VITE_RATING_ENABLED", "true");
-    const sid = session();
-    await open(sid);
-    await ready();
-    expect(document.querySelector('[data-slot="rating-card"]')).not.toBeNull();
-    expect(document.querySelector('[data-slot="rating-fallback"]')).toBeNull();
-    await waitFor(() => expect(document.querySelector('[id^="rating-globals-"]')).not.toBeNull());
-  });
 });
 
 describe("session page: upload incomplete", () => {
@@ -426,7 +412,6 @@ describe("session page: upload incomplete", () => {
     transcript_ready: false,
     speaker_confirmed: false,
     rating_submitted: false,
-    has_rating: false,
     progress: 5,
   });
 
@@ -734,7 +719,6 @@ describe("session page: start held by an active run", () => {
         ...failedDoc(sid, "concurrent_runs"),
         state: "awaiting_input",
         progress: 20,
-        has_rating: true,
       }),
     );
     await waitFor(() =>
@@ -770,7 +754,7 @@ describe("transcript speaker gate", () => {
 
 describe("session page: upload failed", () => {
   const stub = (code: string): SessionStatusDoc =>
-    ({ ...failedDoc("x", code), state: "upload_failed", progress: 0, transcript_ready: false, speaker_confirmed: false, rating_submitted: false, has_rating: false });
+    ({ ...failedDoc("x", code), state: "upload_failed", progress: 0, transcript_ready: false, speaker_confirmed: false, rating_submitted: false });
 
   it("shows UploadFailedView (reason, way back, Reference) when the status is upload_failed", async () => {
     const sid = session();
@@ -1086,15 +1070,12 @@ describe("session page: processing screen", () => {
 });
 
 describe("session page: input locks", () => {
-  it.each(["running", "failed", "report_ready"] as const)("locks an unsubmitted rating and hides the unconfirmed speaker gate in %s", async (state) => {
-    vi.stubEnv("VITE_RATING_ENABLED", "true");
+  it.each(["running", "failed", "report_ready"] as const)("hides the goal form and the unconfirmed speaker gate in %s", async (state) => {
     const sid = session({ doc: awaiting(), speakers: speakerView });
     await open(sid);
     await screen.findByRole("list", { name: "Speakers" });
     act(() => statusSource.emit(sid, { ...failedDoc(sid, "x"), state, speaker_confirmed: false, rating_submitted: false }));
     await waitFor(() => expect(document.querySelector('[data-slot="speaker-gate"]')).toBeNull());
-    expect(await screen.findByLabelText("Change goal")).toBeDisabled();
-    expect(screen.queryByRole("button", { name: "Submit rating" })).not.toBeInTheDocument();
-    vi.unstubAllEnvs();
+    expect(screen.queryByLabelText("Change goal")).not.toBeInTheDocument();
   });
 });

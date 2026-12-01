@@ -107,6 +107,7 @@ test("real voice relay authenticates, records and links a charged practice sessi
   const sessionCreation = page.waitForResponse((r) => r.url().endsWith("/v1/sessions") && r.request().method() === "POST");
   const sessionDetail = page.waitForResponse((r) => /\/v1\/sessions\/[^/]+$/.test(r.url()) && r.request().method() === "GET" && r.ok());
   const uploadComplete = page.waitForResponse((r) => /\/v1\/sessions\/[^/]+\/audio\/complete$/.test(r.url()));
+  const goalSaved = page.waitForResponse((r) => /\/v1\/sessions\/[^/]+\/rating$/.test(r.url()) && r.request().method() === "PUT");
   await page.getByRole("button", { name: "End interview", exact: true }).click();
   const endResponse = await end;
   expect(endResponse.ok()).toBe(true);
@@ -126,6 +127,9 @@ test("real voice relay authenticates, records and links a charged practice sessi
   expect(detail.interview_id).toBe(interview.interview_id);
   expect(detail.free_run).toBe(true);
   expect((await uploadComplete).ok()).toBe(true);
+  const goalRequest = (await goalSaved).request().postDataJSON();
+  expect(goalRequest).toMatchObject({ final: true, no_rating: true });
+  expect(goalRequest.card.change_goal.trim().length).toBeGreaterThan(0);
 
   const finalUsage = page.waitForResponse((r) => r.url().endsWith("/v1/usage") && r.ok());
   await accountMenu(page, "Settings");

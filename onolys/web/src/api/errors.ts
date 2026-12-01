@@ -46,7 +46,6 @@ const MESSAGES = {
 } as const satisfies Record<string, string>;
 
 export type ErrorCode = keyof typeof MESSAGES;
-export const ERROR_CODES = Object.keys(MESSAGES) as ErrorCode[];
 
 function isKnown(code: string | undefined): code is ErrorCode {
   return code !== undefined && Object.hasOwn(MESSAGES, code);

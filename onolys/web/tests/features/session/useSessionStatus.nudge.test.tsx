@@ -38,7 +38,6 @@ const doc = (state: SessionStatusDoc["state"], updated_at = new Date().toISOStri
   transcript_ready: false,
   speaker_confirmed: false,
   rating_submitted: false,
-  has_rating: false,
 });
 const quiet = { current: false };
 let queryClient: QueryClient;

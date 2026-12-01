@@ -1,6 +1,5 @@
 /**
- * Session-page fallback: a session that never got its change goal (created before this
- * build, or an interview whose PUT failed) sets it here. Same field as the upload screen; the
+ * Session-page recovery: an interview session whose change-goal save failed sets it here. Same field as the upload screen; the
  * "Continue" button only does the final no-rating `PUT /rating` (409 `rating_final` = done).
  */
 import { Button, ErrorNote } from "@ds";
@@ -8,8 +7,8 @@ import { useEffect, useState } from "react";
 import { unwrap } from "../../api/client";
 import { ApiError, describeError } from "../../api/errors";
 import { useApiClient } from "../../api/useApiClient";
-import { cardToForm, issuesFromApi } from "./card";
-import { goalIssues, saveGoal, SetupFields } from "./SetupFields";
+import { goalFromCard, goalIssue, goalIssueFromApi } from "./goal";
+import { saveGoal, SetupFields } from "./SetupFields";
 
 export function SetupFallback({ sessionId }: { sessionId: string }) {
   const client = useApiClient();
@@ -24,7 +23,7 @@ export function SetupFallback({ sessionId }: { sessionId: string }) {
     void (async () => {
       try {
         const data = unwrap(await client.GET("/sessions/{id}/rating", { params: { path: { id: sessionId } } }));
-        const g = cardToForm(data.draft?.card ?? data.final?.card).changeGoal;
+        const g = goalFromCard(data.draft?.card ?? data.final?.card);
         if (live && g) setGoal((cur) => (cur === "" ? g : cur));
       } catch {
         /* no draft: the field stays empty */
@@ -39,9 +38,9 @@ export function SetupFallback({ sessionId }: { sessionId: string }) {
     e.preventDefault();
     if (busy) return;
     setError(null);
-    const local = goalIssues(goal);
-    if (local.change_goal) {
-      setIssue(local.change_goal);
+    const local = goalIssue(goal);
+    if (local) {
+      setIssue(local);
       return;
     }
     setIssue(undefined);
@@ -49,7 +48,7 @@ export function SetupFallback({ sessionId }: { sessionId: string }) {
     try {
       await saveGoal(client, sessionId, goal);
     } catch (err) {
-      if (err instanceof ApiError && err.code === "rating_invalid") setIssue(issuesFromApi(err).change_goal ?? "Check this field.");
+      if (err instanceof ApiError && err.code === "rating_invalid") setIssue(goalIssueFromApi(err) ?? "Check this field.");
       else setError(describeError(err).message);
     } finally {
       setBusy(false);

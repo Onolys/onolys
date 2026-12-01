@@ -133,10 +133,10 @@ async function api(page, path, { method = "GET", data } = {}) {
   return page.request.fetch(`${API}${path}`, { method, data, headers: { authorization } });
 }
 
-async function uploadSession(page, { title = "Visit 3", rating = false, dbl = false } = {}) {
+async function uploadSession(page, { title = "Visit 3", dbl = false } = {}) {
   await openUpload(page);
   await page.getByLabel(/Title/i).fill(title);
-  if (!rating) await page.getByLabel("Change goal", { exact: true }).fill("Walk more in the evenings");
+  await page.getByLabel("Change goal", { exact: true }).fill("Walk more in the evenings");
   await page.locator("input[type=file]").setInputFiles(FIX("ten-min.mp3"));
   const start = page.getByRole("button", { name: "Start", exact: true });
   await expect(start).toBeEnabled();

@@ -9,9 +9,8 @@ import { useNavigate, useSearchParams } from "react-router";
 import { unwrap } from "../../api/client";
 import { ApiError, describeError } from "../../api/errors";
 import { useApiClient } from "../../api/useApiClient";
-import { ratingEnabled } from "../../config";
-import { issuesFromApi } from "../rating/card";
-import { goalIssues, saveGoal, SetupFields } from "../rating/SetupFields";
+import { goalIssue as goalBlocker, goalIssueFromApi } from "../rating/goal";
+import { saveGoal, SetupFields } from "../rating/SetupFields";
 import { ErrorCard } from "../session/ErrorCard";
 import { DEFAULT_LANGUAGE, LANGUAGES } from "./config";
 import { FileNotices } from "./FileNotices";
@@ -41,7 +40,6 @@ export function NewSessionPage() {
   const [typedTitle, setTypedTitle] = useState<string | null>(null);
   const [goal, setGoal] = useState("");
   const [goalIssue, setGoalIssue] = useState<string | undefined>();
-  const showGoal = !ratingEnabled();
   // Session ids whose final no-rating card is already stored (a retry must not PUT again).
   const goalSaved = useRef(new Set<string>());
   // The session whose goal is stored: the field locks so a later edit can't be silently dropped.
@@ -82,7 +80,7 @@ export function NewSessionPage() {
         created.current = { key, body: bodyKey, id: res.session.id };
       }
       const id = created.current.id;
-      if (showGoal && !goalSaved.current.has(id)) {
+      if (!goalSaved.current.has(id)) {
         await saveGoal(client, id, goal);
         goalSaved.current.add(id);
         setSavedId(id);
@@ -122,7 +120,7 @@ export function NewSessionPage() {
     onError: (e) => {
       submitting.current = false;
       if (e instanceof ApiError && e.code === "rating_invalid") {
-        setGoalIssue(issuesFromApi(e).change_goal ?? "Check this field.");
+        setGoalIssue(goalIssueFromApi(e) ?? "Check this field.");
       }
     },
   });
@@ -135,7 +133,7 @@ export function NewSessionPage() {
 
   const invalidGoal = submit.error instanceof ApiError && submit.error.code === "rating_invalid";
   const err = submit.error && !invalidGoal ? describeError(submit.error) : null;
-  const goalOk = !showGoal || Object.keys(goalIssues(goal)).length === 0;
+  const goalOk = goalBlocker(goal) === undefined;
   const canSubmit = filePick.ready && goalOk && !submit.isPending;
 
   return (
@@ -217,17 +215,15 @@ export function NewSessionPage() {
           {(id) => <Input id={id} type="text" maxLength={200} value={title} onChange={(e) => setTypedTitle(e.target.value)} />}
         </Field>
 
-        {showGoal ? (
-          <SetupFields
-            goal={goal}
-            disabled={savedId !== null}
-            onGoal={(v) => {
-              setGoal(v);
-              setGoalIssue(undefined);
-            }}
-            issue={invalidGoal ? goalIssue : undefined}
-          />
-        ) : null}
+        <SetupFields
+          goal={goal}
+          disabled={savedId !== null}
+          onGoal={(v) => {
+            setGoal(v);
+            setGoalIssue(undefined);
+          }}
+          issue={invalidGoal ? goalIssue : undefined}
+        />
 
         {err ? <ErrorCard code={err.code} reference={err.requestId} /> : null}
 

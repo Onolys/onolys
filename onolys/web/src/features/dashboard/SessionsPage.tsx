@@ -19,7 +19,6 @@ import { Link } from "react-router";
 import { unwrap } from "../../api/client";
 import { describeError, pageLoadError } from "../../api/errors";
 import { useApiClient } from "../../api/useApiClient";
-import { ratingEnabled } from "../../config";
 import { ErrorCard } from "../session/ErrorCard";
 import type { components } from "../../api/schema";
 import { chipFor, sessionsRefetchInterval } from "./chips";
@@ -69,9 +68,7 @@ export function SessionsPage() {
       <Card>
         <CardContent className="grid justify-items-start gap-4">
           <p>
-            {ratingEnabled()
-              ? "Onolys rates a recorded session against the MITI and shows you where it agrees with your own rating, line by line."
-              : "Onolys codes a recorded session against the MITI, with evidence from your transcript and tips to improve."}
+            Onolys codes a recorded session against the MITI, with evidence from your transcript and tips to improve.
           </p>
           <Button asChild>
             <Link to={ROUTES.new}>Start a new session</Link>

@@ -5,21 +5,12 @@
  * source of truth.
  */
 import type { components, paths } from "./schema";
-import type { Report } from "./report";
 
 export type { Report } from "./report";
-export type {
-  Explanation,
-  Instance,
-  Line,
-  RunStats,
-} from "./report";
 
 export type Schemas = components["schemas"];
 export type SessionState = Schemas["SessionRef"]["status"];
 export type ErrorCode = Schemas["ErrorDetailModel"]["code"];
-/** Report body as stored by the API (`ReportView.report` is an opaque object in OpenAPI). */
-export type ReportBody = Report;
 
 type StripV1<P> = P extends `/v1${infer R}` ? R : P;
 /**
@@ -28,21 +19,5 @@ type StripV1<P> = P extends `/v1${infer R}` ? R : P;
  */
 export type ApiPaths = { [K in keyof paths as StripV1<K>]: paths[K] };
 
-/**
- * The rating card is an opaque object in OpenAPI (`card: {[key]: unknown}`); its
- * shape is `rating-card.schema.json`, mirrored here for the form and mock.
- * Parity with the schema is asserted in the rating-card item tests.
- */
-export type RatingCard = {
-  change_goal?: string | null;
-  coded_span?: { from_s: number | null; to_s: number | null } | null;
-  globals?: {
-    [item_id: string]: {
-      score?: number | null;
-      reason?: string;
-      example?: { at_s: number | null; text: string } | null;
-    };
-  };
-  counts?: { [item_id: string]: { count?: number | null; note?: string } };
-  notes?: string;
-};
+/** The stored rating card is an opaque object in OpenAPI; the change goal is the only field the web reads or writes. */
+export type RatingCard = { change_goal?: string | null };

@@ -58,7 +58,6 @@ export function authRoutes(allowedHosts: readonly string[] = []): RouteObject[] 
     { element: <RequireUnverified />, children: [{ path: "/verify-email", element: <VerifyEmail /> }] },
     { path: "/auth/action", element: <AuthAction allowedHosts={allowedHosts} /> },
     { path: "/sample", element: <Page title="Sample report" /> },
-    { path: "/sample-report", element: <Navigate to="/sample" replace /> },
     { path: "/", element: <Navigate to="/new" replace /> },
     {
       element: <RequireVerified />,

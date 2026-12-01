@@ -77,7 +77,6 @@ export function statusDoc(overrides: Partial<SessionStatusDoc> = {}): SessionSta
     transcript_ready: false,
     speaker_confirmed: false,
     rating_submitted: false,
-    has_rating: false,
     ...overrides,
   };
 }

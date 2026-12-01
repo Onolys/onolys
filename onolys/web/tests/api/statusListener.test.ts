@@ -26,7 +26,6 @@ const doc = (over: Partial<SessionStatusDoc> = {}): SessionStatusDoc => ({
   transcript_ready: false,
   speaker_confirmed: false,
   rating_submitted: false,
-  has_rating: false,
   ...over,
 });
 
