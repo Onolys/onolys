@@ -1,3 +1,7 @@
+import json
+from dataclasses import asdict
+from pathlib import Path
+
 import pytest
 from helpers.config import CONFIG_ROOT
 
@@ -34,3 +38,21 @@ def test_llm_override_without_models_file_names_models_file(monkeypatch):
     monkeypatch.delenv("MODELS_FILE", raising=False)
     with pytest.raises(ConfigError, match="ROUTES_FILE"):
         load_registry(env={"LLM_PROVIDER": "anthropic", "LLM_MODEL": "x"})
+
+
+SNAPSHOT = Path(__file__).resolve().parents[1] / "snapshots" / "resolved_routes.json"
+
+
+@pytest.mark.parametrize("environment", ["staging", "prod"])
+def test_resolved_routes_and_presets_match_the_recorded_snapshot(environment):
+    """Pins each environment's effective routes and presets (taken before the shared base file)."""
+    registry = load_registry(CONFIG_ROOT / environment / "routes.yaml", env={})
+    presets = {}
+    for name in sorted(registry.presets):
+        routes, extra = resolve_preset(name, registry, {})
+        presets[name] = {"routes": {k: asdict(v) for k, v in routes.items()}, "extra": extra}
+    actual = {
+        "routes": {k: asdict(v) for k, v in registry.routes().items()},
+        "presets": presets,
+    }
+    assert actual == json.loads(SNAPSHOT.read_text())[environment]
