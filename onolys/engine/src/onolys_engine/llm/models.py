@@ -62,7 +62,9 @@ def models_path(
     # Deployments select config/<environment>/routes.yaml. Capabilities live above it.
     routes = routes_file or env.get(ROUTES_ENV)
     if not routes:
-        raise ConfigError(f"set {MODELS_ENV} or {ROUTES_ENV}: no models file location is configured")
+        raise ConfigError(
+            f"set {MODELS_ENV} or {ROUTES_ENV}: no models file location is configured"
+        )
     return Path(routes).parent.parent / "models.yaml"
 
 

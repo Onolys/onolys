@@ -1,0 +1,29 @@
+name: Setup Playwright Chromium
+description: >
+  Chromium for Playwright from a cache keyed on the installed @playwright/test version (no apt).
+  On a cache miss it downloads the browser from the Playwright CDN (seconds). No --with-deps: that runs
+  apt (6-8 min); the ubuntu runner image already ships the shared libs headless Chromium needs.
+  Run after `npm ci` in onolys/web. Callers should also set `timeout-minutes: 3` on the step.
+inputs:
+  working-directory:
+    description: Directory with the npm install that provides @playwright/test.
+    default: onolys/web
+runs:
+  using: composite
+  steps:
+    - name: Read installed Playwright version
+      id: pw
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+    - name: Cache Playwright browsers
+      id: cache
+      uses: actions/cache@v4
+      with:
+        path: ~/.cache/ms-playwright
+        key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}
+    - name: Download Chromium (cache miss only, no apt)
+      if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: npx playwright install chromium
