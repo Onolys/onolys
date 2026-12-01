@@ -49,8 +49,14 @@ Set these seven GitHub repository variables for the eval workflow.
 `GCP_REGION` defaults to `us-central1`. The workflow admits only current
 `main` with a successful push CI run for the exact commit. It checks that
 the `(default)` database and both services have the expected runtime
-configuration, then deploys the worker, backend, Hosting, and Firestore
-rules and indexes. Manual dispatch uses the same release checks.
+configuration, then deploys the Firestore rules and indexes. The workflow
+lists composite indexes in the database selected by `eval/firebase.json`
+and waits up to five minutes for every declared composite index to reach
+`READY`. It matches the collection, query scope and ordered field definition.
+The worker and backend rollout starts only after the check passes, followed
+by Hosting. If the check times out, inspect the reported index states and
+rerun the release after Firestore finishes building the indexes. Manual
+dispatch uses the same release checks.
 [Deployment workflow](../../../.github/workflows/eval-deploy.yml)
 
 When releasing a backend that adds a composite index, the release operator

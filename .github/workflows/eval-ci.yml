@@ -56,7 +56,7 @@ jobs:
       - name: Config guard
         run: bash scripts/ci/check_config.sh --profile eval
       - run: uv sync --frozen --package onolys-eval
-      - name: Eval CI script tests (image scope) and the shared release-target tests
+      - name: Eval CI script tests and the shared release-target tests
         run: |
           uv run --no-sync --package onolys-eval pytest eval/scripts/ci
           python3 -m unittest scripts/ci/test_release_target.py
