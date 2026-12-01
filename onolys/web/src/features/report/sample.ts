@@ -217,7 +217,7 @@ export const drinkingSampleReport: Report = {
     coded_span: null,
     subject_speaker: "spk_0",
     n_runs: 1,
-    models: { miti_code: "mock-model-a", miti_globals: "mock-model-b", tips: "mock-model-a" },
+    models: { cheap: "mock-model-a", mid: "mock-model-b", strong: "mock-model-a" },
     stt: null,
     preset: "default",
     code_version: "mock",

@@ -6,8 +6,7 @@ a YAML file (the path in env ROUTES_FILE) defines. A run uses one route, a tier 
 routes, before a preset's overrides):
 LLM_PROVIDER + LLM_MODEL (both or neither; validated against models.yaml) set the text routes'
 `litellm_id`, `api_key_env` and `caching_mode`;
-LLM_EFFORT overrides reasoning_effort on concrete text routes, validated for their models;
-LLM_RESPONSE_FORMAT sets `structured_output_mode` on every full route.
+LLM_EFFORT overrides reasoning_effort on the text routes, validated for their models.
 """
 
 import copy
@@ -36,7 +35,6 @@ from onolys_engine.constants import (
     MODEL_ENV,
     MODELS_ENV,
     PROVIDER_ENV,
-    RESPONSE_FORMAT_ENV,
     ROUTES_ENV,
     STRUCTURED_OUTPUT_MODES,
     TIMEOUT_TOKENS,
@@ -141,7 +139,7 @@ def _llm_override(env: dict[str, str], models_path: Path | None) -> dict[str, st
 def _apply_effort(raw: dict[str, dict], effort: str, entries: dict[str, Model]) -> None:
     """Apply effort before presets, checking the actual model of each concrete text route."""
     for name in _TEXT_ROUTES:
-        if name not in raw or "alias" in raw[name]:
+        if name not in raw:
             continue
         entry = raw[name]
         provider, _, tier = entry.get("litellm_id", "").partition("/")
@@ -173,20 +171,14 @@ def _apply_env(
     out = {k: dict(v) for k, v in raw.items()}
     override = _llm_override(env, models_path)
     if override:
-        # Aliases follow their target, so only concrete text routes are rewritten.
         for name in _TEXT_ROUTES:
-            if name in out and "alias" not in out[name]:
+            if name in out:
                 out[name].update(override)
     if effort := env.get(EFFORT_ENV):
         path = Path(env[MODELS_ENV]) if env.get(MODELS_ENV) else models_path
         if path is None or not path.is_file():
             raise ConfigError(f"{EFFORT_ENV} needs a models file: set MODELS_FILE")
         _apply_effort(out, effort, load_models(path))
-    fmt = env.get(RESPONSE_FORMAT_ENV)
-    if fmt:
-        for entry in out.values():
-            if "alias" not in entry:
-                entry["structured_output_mode"] = fmt
     return out
 
 
@@ -225,29 +217,8 @@ def _overlay(base: dict[str, dict], overrides: dict[str, dict]) -> dict[str, dic
     for name, ov in overrides.items():
         if name not in out:
             raise ConfigError(f"preset overrides unknown route {name!r}")
-        if "alias" in ov:
-            out[name] = dict(ov)
-            continue
-        cur = out[name]
-        if "alias" in cur:
-            cur = dict(_resolve_entry(out, name))
-        out[name] = {**cur, **ov}
+        out[name] = {**out[name], **ov}
     return out
-
-
-def _resolve_entry(raw: dict[str, dict], name: str) -> dict:
-    seen: list[str] = []
-    cur = name
-    while True:
-        if cur not in raw:
-            raise ConfigError(f"route {cur!r} not defined (referenced by {name!r})")
-        entry = raw[cur]
-        if "alias" not in entry:
-            return entry
-        if cur in seen:
-            raise ConfigError(f"alias cycle at route {cur!r}")
-        seen.append(cur)
-        cur = entry["alias"]
 
 
 def _build(name: str, entry: dict) -> Route:
@@ -269,7 +240,7 @@ def _build(name: str, entry: dict) -> Route:
 
 
 def _resolve_all(raw: dict[str, dict]) -> dict[str, Route]:
-    return {name: _build(name, _resolve_entry(raw, name)) for name in raw}
+    return {name: _build(name, entry) for name, entry in raw.items()}
 
 
 def default_preset_name(env: dict[str, str] | None = None) -> str:
@@ -288,9 +259,7 @@ def resolve_preset(
     pname = name or default_preset_name(env)
     preset = reg.presets.get(pname)
     if preset is None:
-        if pname != DEFAULT_PRESET_NAME:
-            raise InputError(f"unknown preset {pname!r}")
-        preset = Preset(routes={})
+        raise InputError(f"unknown preset {pname!r}")
     return _resolve_all(_overlay(reg.raw_routes, preset.routes)), dict(preset.extra)
 
 
@@ -304,10 +273,6 @@ def check_api_keys(routes: dict[str, Route], env: dict[str, str] | None = None) 
     if missing:
         parts = [f"{var} (routes: {', '.join(sorted(n))})" for var, n in sorted(missing.items())]
         raise ConfigError("LLM API key environment variable not set: " + "; ".join(parts))
-
-
-# Output cap (incl. reasoning) is the model's own max output: thinking tokens count against it and a
-# truncated answer is a permanent LLMBadOutput. All current models allow >= 64000.
 
 
 def output_timeout_s(max_output_tokens: int) -> float:
@@ -342,7 +307,7 @@ def route_for_combo(base: Route, model: Model, tier: str, effort: str) -> Route:
 
 def allowed_presets(registry: RouteRegistry | None = None) -> list[str]:
     reg = registry or load_registry()
-    return sorted(reg.presets) or [DEFAULT_PRESET_NAME]
+    return sorted(reg.presets)
 
 
 __all__ = [

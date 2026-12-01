@@ -14,7 +14,6 @@ Warning codes on a MITI result and report. A warning never blocks the report; th
 | `insufficient_evidence` | A global rating had fewer located quotes than required; it was reset to the scale default. |
 | `capped` | A MITI cap lowered a global score (`source: capped`; the raw score is kept). |
 | `span_ignored` | A coded span was requested but the transcript has no timestamps, so the whole transcript was used. |
-| `coded_window` | The session is over 20 minutes, so a reproducible 20-minute window was coded. |
 | `unknown_speaker` | A speaker could not be mapped to clinician or client and was treated as other. |
 | `language_not_validated` | The session language is not English; MITI coding is validated for English only. |
 | `run_failed` | One of several runs failed and was excluded from the result. |

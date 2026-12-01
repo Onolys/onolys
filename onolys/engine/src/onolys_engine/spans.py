@@ -23,25 +23,13 @@ def selected_duration_ms(
     return max(ends) if ends else source.duration_ms
 
 
-def validate_portion_limits(
-    turns: Sequence[TranscriptTurn],
-    duration_ms: int | None,
-    *,
-    max_duration_ms: int | None,
-    max_words: int,
-) -> None:
+def validate_portion_limits(turns: Sequence[TranscriptTurn], *, max_words: int) -> None:
     """Reject an oversized coded portion without inspecting or changing source metadata.
 
-    Callers with configurable duration checks may disable this duration cap and retain
-    their existing warning/error policy. Word counts always use selected turns only.
+    Word counts use the selected turns only.
     """
     if sum(len(turn.text.split()) for turn in turns) > max_words:
         raise SessionTooLong(
             f"session_too_long: coded portion exceeds {max_words} words; "
-            "supply a narrower coded_span"
-        )
-    if max_duration_ms is not None and duration_ms is not None and duration_ms > max_duration_ms:
-        raise SessionTooLong(
-            "session_too_long: coded portion exceeds the duration limit; "
             "supply a narrower coded_span"
         )

@@ -81,7 +81,6 @@ class State:
     run_index: int = 0
     instances: list[Instance] = field(default_factory=list)  # [run]
     classifier: Classifier | None = None  # [run]
-    coverage: dict = field(default_factory=dict)  # [run]
     scores: dict[str, GlobalScore] = field(default_factory=dict)  # [run]
     poor_practice: dict[str, bool] = field(default_factory=dict)  # [run] poor practice cited
     counts: dict[str, int] = field(default_factory=dict)  # [run]
@@ -100,6 +99,6 @@ class State:
 def fresh_run_slots() -> dict[str, Any]:
     """Empty values for the [run] slots, to start each repeated run clean."""
     return {
-        "instances": [], "classifier": None, "coverage": {}, "scores": {}, "poor_practice": {},
+        "instances": [], "classifier": None, "scores": {}, "poor_practice": {},
         "counts": {}, "summaries": {}, "tip_proposals": [],
     }

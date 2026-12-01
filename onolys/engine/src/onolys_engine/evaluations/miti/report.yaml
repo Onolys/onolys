@@ -1,8 +1,6 @@
 # Report layout and static strings. Owner wording sign-off pending.
 # Every string here is linted against the tone list below by a unit test.
 # `sections[].id/label/items` are the report layout; only the miti engine reads this file.
-headline: "Onolys's reading of the session"
-max_instances_shown: 5
 method:
   statement: >-
     Onolys reads the recording against the MITI 4.2.1 coding manual. It codes each clinician

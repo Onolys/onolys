@@ -139,7 +139,7 @@ async def run_session(
         coded_span=session.coded_span.model_dump() if session.coded_span else None,
     )
     options = RunOptions(
-        llm=make_client(LLMConfig(llm_mode='live', preset=preset)),
+        llm=make_client(LLMConfig(preset=preset)),
         metrics=metrics, request_id=request_id,
     )
     result = await Engine.load(DEFAULT_EVALUATION).run(request, options)

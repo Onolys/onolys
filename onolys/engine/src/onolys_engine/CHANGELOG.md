@@ -1,5 +1,8 @@
 # Engine changelog
 
+## engine-v10 — 2026-12-01
+- [Engine] Remove route aliases, the retired `miti_code`, `miti_globals`, `tips` and `oneshot` routes, and the `LLM_RESPONSE_FORMAT` and `LLM_RECORD` settings. `LLMConfig` has no `llm_mode` or `fixture_dir`; `make_client` always builds the live client and tests build `FixtureClient` directly, which no longer records. Presets must exist: the default preset is always defined and an unknown preset is an `InputError`.
+- [Engine] Remove the never-emitted `coded_window` warning and `default` global source from the result and report schemas, the unused `State.coverage`, metrics stages and counters, the `locate` hint, `formulas.check`, unused report config keys (`headline`, `max_instances_shown`, section `enabled`), and the `llm.oneshot` `on_bad_output` and `addon` parameters.
 ## engine-v9 — 2026-12-01
 - [Engine] The report contains MITI scores, evidence, tips and method. Remove clinician-comparison fields and seed provenance from the report and result contracts.
 

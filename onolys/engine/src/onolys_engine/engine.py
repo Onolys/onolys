@@ -69,8 +69,6 @@ class Engine:
 
     @staticmethod
     def evaluations() -> list[str]:
-        if not EVALUATIONS_DIR.is_dir():
-            return []
         return sorted(p.name for p in EVALUATIONS_DIR.iterdir() if (p / PIPELINE_FILE).is_file())
 
     @property

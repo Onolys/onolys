@@ -2,11 +2,7 @@
 
 from __future__ import annotations
 
-import os
-from collections.abc import Callable
-from typing import TYPE_CHECKING, Any
-
-from onolys_engine.constants import RECORD_ENV
+from typing import TYPE_CHECKING
 
 from .config import LLMConfig
 from .errors import FixtureMiss, LLMBadOutput, LLMError, LLMRateLimited, LLMTimeout, LLMUnavailable
@@ -32,20 +28,12 @@ if TYPE_CHECKING:
     from litellm import Router
 
 
-def make_client(
-    settings: LLMConfig, *, replies: Callable[[LLMRequest | DecisionRequest], Any] | None = None,
-    router: Router | None = None,
-) -> LLMClient:
-    """`fixture` and `stub` replay recorded replies; `live` calls the models (and, with env
-    LLM_RECORD=1, records every reply under the fixture dir for later replay).
+def make_client(settings: LLMConfig, *, router: Router | None = None) -> LLMClient:
+    """The live client over the configured routes; tests build a `FixtureClient` directly.
     An injected Router owns its credentials and uses request route names as deployment aliases."""
-    if settings.llm_mode in ("fixture", "stub"):
-        return FixtureClient(settings.fixture_dir, replies=replies)
     client = LiteLLMClient(settings, router=router)
     if router is None:
         check_api_keys(client.routes)
-    if os.environ.get(RECORD_ENV) == "1":
-        return FixtureClient(settings.fixture_dir, inner=client)
     return client
 
 

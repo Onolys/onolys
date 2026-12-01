@@ -18,7 +18,6 @@ class SectionCfg:
     id: str
     label: str
     items: list[str] | None
-    enabled: bool
 
 
 @dataclass(frozen=True)
@@ -29,21 +28,19 @@ class MethodCfg:
 
 @dataclass(frozen=True)
 class ReportConfig:
-    headline: str
-    max_instances_shown: int
     method: MethodCfg
     sections: list[SectionCfg]
     tone: ToneRules
 
     def layout(self) -> list[dict[str, Any]]:
-        """Ordered `layout` entries for the report (disabled sections left out)."""
+        """Ordered `layout` entries for the report."""
         return [{"section": s.id, "title": s.label,
                  **({"items": s.items} if s.items is not None else {})}
-                for s in self.sections if s.enabled]
+                for s in self.sections]
 
     def static_strings(self) -> list[str]:
         """Every human-readable string the pack puts in the report (for the tone lint)."""
-        return [self.headline, self.method.statement, *self.method.limits,
+        return [self.method.statement, *self.method.limits,
                 *(s.label for s in self.sections)]
 
 
@@ -57,10 +54,6 @@ def _str(d: dict, key: str, where: str) -> str:
 def parse_report_config(data: Any) -> ReportConfig:
     if not isinstance(data, dict):
         raise ReportConfigError("report.yaml must be a mapping")
-    headline = _str(data, "headline", "")
-    n = data.get("max_instances_shown")
-    if not isinstance(n, int) or isinstance(n, bool) or n < 1:
-        raise ReportConfigError("report.yaml: max_instances_shown must be an integer >= 1")
     m = data.get("method")
     if not isinstance(m, dict):
         raise ReportConfigError("report.yaml: method must be a mapping")
@@ -84,10 +77,7 @@ def parse_report_config(data: Any) -> ReportConfig:
         if items is not None and not (
                 isinstance(items, list) and all(isinstance(x, str) for x in items)):
             raise ReportConfigError(f"report.yaml: sections[{i}].items must be a list of strings")
-        enabled = s.get("enabled", True)
-        if not isinstance(enabled, bool):
-            raise ReportConfigError(f"report.yaml: sections[{i}].enabled must be true or false")
-        sections.append(SectionCfg(sid, label, items, enabled))
+        sections.append(SectionCfg(sid, label, items))
     tone = data.get("tone")
     if not isinstance(tone, dict) or "banned" not in tone:
         raise ReportConfigError("report.yaml: tone.banned is missing")
@@ -95,7 +85,7 @@ def parse_report_config(data: Any) -> ReportConfig:
         rules = ToneRules.from_spec(tone["banned"])
     except ValueError as exc:
         raise ReportConfigError(f"report.yaml: {exc}") from exc
-    return ReportConfig(headline, n, method, sections, rules)
+    return ReportConfig(method, sections, rules)
 
 
 def load_report_config(path: str | Path) -> ReportConfig:

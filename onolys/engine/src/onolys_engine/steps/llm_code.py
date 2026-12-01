@@ -178,23 +178,23 @@ def _locate_volley(
         found: tuple[int, int, int] | None = None  # turn index, start, end
         for j in range(ti, len(volley.turns)):
             base = cursor if j == ti else 0
-            m = locate(volley.turns[j].text[base:], u.quote, None)
+            m = locate(volley.turns[j].text[base:], u.quote)
             if m is not None:
                 found = (j, base + m.start, base + m.end)
                 break
         if found is None:
             seen_earlier = (ti > 0 or cursor > 0) and any(
-                locate(t.text, u.quote, None) is not None for t in volley.turns
+                locate(t.text, u.quote) is not None for t in volley.turns
             )
             code = OVERLAP_CODE if seen_earlier else QUOTE_NOT_FOUND_CODE
             if not seen_earlier:
                 in_context = any(
-                    locate(text, u.quote, None) is not None for text in context_texts
+                    locate(text, u.quote) is not None for text in context_texts
                 )
                 # Search other owned turns only for a context candidate. They cannot
                 # supply an anchor, but a same-batch quote is still a real drop.
                 if in_context and not any(
-                    locate(t.text, u.quote, None) is not None
+                    locate(t.text, u.quote) is not None
                     for other in batch if other.id != volley.id for t in other.turns
                 ):
                     code = CONTEXT_QUOTE_CODE
@@ -430,7 +430,7 @@ def _build_batches(
 
 
 @step("llm.code_batches", reads={"turns", "volleys", "parts", "request"},
-      writes={"instances", "coverage"})
+      writes={"instances"})
 async def code_batches(
     state: State, prompt: str, fewshot: str, batch: Mapping[str, object],
     context_turns: int, max_drop_rate: float | EllipsisType = ...,
@@ -450,7 +450,6 @@ async def code_batches(
     batches = _build_batches(state, unit, limit, part_mode=part_mode)
     if not batches:
         ctx.mark_warm()
-        state.coverage = coverage(state.volleys, [])
         return state
 
     async def warm_call() -> list[_BatchAttempt]:
@@ -482,8 +481,7 @@ def apply_codes(state: State, attempts: Sequence[_BatchAttempt]) -> State:
             inst.id = f"i{len(instances) + 1}"
             instances.append(inst)
     state.instances = instances
-    state.coverage = coverage(state.volleys, instances)
-    for row in state.coverage["volleys"]:
+    for row in coverage(state.volleys, instances)["volleys"]:
         if row["clinician_words"] >= COVERAGE_GAP_WORDS and not by_volley.get(row["volley_id"]):
             state.warnings.append(ResultWarning(
                 code=COVERAGE_GAP_CODE,

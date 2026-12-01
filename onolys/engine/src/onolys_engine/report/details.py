@@ -40,8 +40,7 @@ def onolys_summaries(summaries: Sequence[dict], onolys: dict[str, SummaryStat]
 
 
 def representative_instances(result: MitiResult, code: str) -> list[Instance]:
-    """Counted instances of `code` from the representative run (all of them; the UI shows the
-    first `max_instances_shown`)."""
+    """Counted instances of `code` from the representative run."""
     idx = result.aggregate.representative_run
     run = next(r for r in result.results if r.run_index == idx)
     return [Instance(id=i.id, turn_id=i.turn_id, start=i.start, end=i.end, quote=i.quote,

@@ -42,7 +42,7 @@ def render_part_turn(parts: list[Part], active_ids: set[str]) -> dict:
 def _quoted_part(turns: list[tuple[str, list[Part]]], quote: str) -> Part:
     located: tuple[list[Part], Match] | None = None
     for text, parts in turns:
-        match = locate(text, quote, None)
+        match = locate(text, quote)
         if match is None or match.tier == "fuzzy":
             continue
         if match.occurrences > 1 or located is not None:

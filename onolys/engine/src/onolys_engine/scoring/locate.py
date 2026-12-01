@@ -1,4 +1,4 @@
-"""The single offset-resolution function: exact, normalized, guarded fuzzy, ellipsis, hint."""
+"""The single offset-resolution function: exact, normalized, guarded fuzzy, ellipsis."""
 
 import re
 from collections import Counter
@@ -33,12 +33,6 @@ class Match:
     tier: str
     score: float
     occurrences: int = 1
-
-
-def _pick(starts: list[int], hint: int | None) -> int:
-    if hint is None or len(starts) == 1:
-        return starts[0]
-    return min(starts, key=lambda s: (abs(s - hint), s))
 
 
 def _trim(text: str, start: int, end: int) -> tuple[int, int] | None:
@@ -91,15 +85,14 @@ def _guard_tokens(s: str) -> Counter:
     return c
 
 
-def _locate_one(text: str, needle: str, hint: int | None) -> Match | None:
+def _locate_one(text: str, needle: str) -> Match | None:
     stripped = needle.strip()
     if not stripped:
         return None
     # Tier 1: exact
     starts = _find_all(text, stripped)
     if starts:
-        s = _pick(starts, hint)
-        return Match(s, s + len(stripped), "exact", 100.0, len(starts))
+        return Match(starts[0], starts[0] + len(stripped), "exact", 100.0, len(starts))
     # Tier 2: normalized
     ntext, imap = normalize(text)
     nneedle, _ = normalize(stripped)
@@ -108,10 +101,7 @@ def _locate_one(text: str, needle: str, hint: int | None) -> Match | None:
         return None
     starts = _find_all(ntext, nneedle)
     if starts:
-        if hint is None:
-            a = starts[0]
-        else:
-            a = min(starts, key=lambda x: (abs(imap[x] - hint), x))
+        a = starts[0]
         t = _trim(text, imap[a], imap[a + len(nneedle) - 1] + 1)
         if t:
             return Match(t[0], t[1], "normalized", 100.0, len(starts))
@@ -145,9 +135,9 @@ def _locate_one(text: str, needle: str, hint: int | None) -> Match | None:
     return Match(t[0], t[1], "fuzzy", float(al.score))
 
 
-def locate(text: str, needle: str, hint: int | None) -> Match | None:
+def locate(text: str, needle: str) -> Match | None:
     """Find `needle` in `text`. Offsets are code points in `text` exactly as received."""
-    whole = _locate_one(text, needle, hint)
+    whole = _locate_one(text, needle)
     if whole is not None and whole.tier != "fuzzy":
         return whole
     if not _ELLIPSIS.search(needle):
@@ -157,7 +147,7 @@ def locate(text: str, needle: str, hint: int | None) -> Match | None:
         return None
     pos, matches = 0, []
     for f in frags:
-        m = _locate_one(text[pos:], f, None if hint is None else hint - pos)
+        m = _locate_one(text[pos:], f)
         if m is None:
             return None
         matches.append(Match(m.start + pos, m.end + pos, m.tier, m.score, m.occurrences))

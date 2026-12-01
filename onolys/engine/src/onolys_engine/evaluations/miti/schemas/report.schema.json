@@ -525,7 +525,6 @@
             {
               "enum": [
                 "model",
-                "default",
                 "capped"
               ],
               "type": "string"
