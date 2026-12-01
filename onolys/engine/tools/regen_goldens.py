@@ -3,8 +3,9 @@
 Run from the repo root:  uv run --package onolys-engine python engine/tools/regen_goldens.py
 
 The engine runs the good_practice fixture against a client that records the requests it
-receives; the reply files in `tests/fixtures/miti/golden/good_practice/` are then stored under the
-key of the request each answers (`FixtureClient.key_for`), reusing the response bytes. No model is called.
+receives; the reply files in `tests/fixtures/miti/golden/good_practice/` are then stored under
+the key of the request each answers (`FixtureClient.key_for`), reusing the response bytes. No
+model is called.
 `--responses` supplies `{unit: response}` (a code batch's unit like `v1-v25`, or `globals`) after
 hand edits when volleys merge or batches change. Every reply is validated against its schema
 and every code quote must sit inside its volley. Unchanged bytes are never rewritten.
