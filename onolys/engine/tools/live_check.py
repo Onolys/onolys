@@ -23,12 +23,11 @@ from typing import Any
 import yaml
 
 from onolys_engine import Engine, RunOptions, RunRequest, Transcript
-from onolys_engine.constants import EVALUATIONS_DIR, MITI_EVALUATION
+from onolys_engine.constants import EVALUATIONS_DIR, MIN_TIPS, MITI_EVALUATION
 from onolys_engine.llm import LLMConfig, MetricsCollector, make_client
 
 FIX = EVALUATIONS_DIR / MITI_EVALUATION / "fixtures"
 TIPS_UNIT = "tips"  # `unit` of the tips call in the metrics records
-MIN_TIPS = 3
 # metric -> (threshold key, "max" = must not exceed, "min" = must reach)
 LIMITS: dict[str, tuple[str, str]] = {
     "count_mae": ("count_mae_max", "max"),

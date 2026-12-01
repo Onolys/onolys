@@ -12,6 +12,9 @@ Token limits, timeouts, sampling and model choice belong to the route; the step 
 """
 
 import json
+from typing import Any
+
+from pydantic import BaseModel
 
 from onolys_engine.constants import (
     REFLECTION_CLIENT_TURNS_BEFORE,
@@ -35,7 +38,7 @@ from onolys_engine.steps.prompt import (
     read_prompt,
     render,
 )
-from onolys_engine.steps.replies import ReflectionsResponse
+from onolys_engine.steps.replies import make_reflections_response_model
 from onolys_engine.text_limits import clip
 
 SYSTEM_MESSAGE = "Decide Simple vs Complex Reflection for each item in the user message."
@@ -70,13 +73,13 @@ def _items(state: State, reflections: list[Instance]) -> list[dict]:
     return items
 
 
-def _prefix(state: State, prompt: str, group: list[str]) -> str:
+def _prefix(state: State, prompt: str, group: list[str], model: type[BaseModel]) -> str:
     data = state.ctx.protocol.data
     return render(
         read_prompt(state.ctx, prompt),
-        output_format=output_format(ReflectionsResponse),
+        output_format=output_format(model),
         codes=codes_block(data, group),
-        **instruction_variables(data, "reflection"),
+        **instruction_variables(data),
     )
 
 
@@ -88,13 +91,14 @@ async def judge_reflections(state: State, prompt: str, group: str) -> State:
     reflections = [i for i in state.instances if i.code in codes]
     if not reflections:
         return state
+    model = make_reflections_response_model(codes)
     ctx = state.ctx
     user = json.dumps({"items": _items(state, reflections)}, ensure_ascii=False)
     messages = [Message("system", SYSTEM_MESSAGE), Message("user", user)]
     for attempt in range(REFLECTION_ROUNDS):
         try:
             res = await send_cached(
-                ctx.llm, [_prefix(state, prompt, codes)], messages, ReflectionsResponse,
+                ctx.llm, [_prefix(state, prompt, codes, model)], messages, model,
                 model=ctx.model, metrics=ctx.metrics, deadline=ctx.deadline,
                 unit="reflections" if attempt == 0 else "reflections-retry",
             )
@@ -106,7 +110,7 @@ async def judge_reflections(state: State, prompt: str, group: str) -> State:
 
 
 def apply_judgements(
-    state: State, reflections: list[Instance], response: ReflectionsResponse
+    state: State, reflections: list[Instance], response: Any
 ) -> State:
     """Switch sr <-> cr where the judge disagrees; items it skipped keep their code."""
     verdicts = {j.item: j for j in response.items}

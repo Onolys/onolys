@@ -7,7 +7,7 @@ import pytest
 from helpers.demo import make_state, user_json
 from helpers.report_fixtures import load
 
-from onolys_engine.constants import EVALUATIONS_DIR
+from onolys_engine.constants import SHARED_DIR
 from onolys_engine.llm import (
     FixtureClient,
     FixtureMiss,
@@ -26,12 +26,12 @@ from onolys_engine.steps.llm_tips import (
     validate_proposals,
 )
 from onolys_engine.steps.prepare import mark_roles
-from onolys_engine.steps.replies import _Proposal
+from onolys_engine.steps.replies import Proposal
 from onolys_engine.transcript_v1 import Transcript
 
 pytestmark = pytest.mark.unit
 
-FOLDER = EVALUATIONS_DIR / "miti"
+FOLDER = SHARED_DIR
 Q = {
     "t4": "What makes walking more important to you right now?",
     "t6": "You want to be there for your kids",
@@ -306,7 +306,7 @@ def validate(proposals, transcript, result):
     turns = _clinician_turns(state)
     rules = load_report_config(FOLDER / "report.yaml").tone
     return validate_proposals(
-        [_Proposal(**p) for p in proposals], turns, state.ctx.protocol.data["items"], rules, 5
+        [Proposal(**p) for p in proposals], turns, state.ctx.protocol.data["items"], rules, 5
     )
 
 

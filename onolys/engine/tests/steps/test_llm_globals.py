@@ -5,7 +5,7 @@ from helpers.builders import turn
 from helpers.demo import DEMO, demo_folder, make_state, user_json
 from pydantic import ValidationError
 
-from onolys_engine.constants import EVALUATIONS_DIR
+from onolys_engine.constants import SHARED_DIR
 from onolys_engine.errors import StepFailed
 from onolys_engine.llm import FixtureClient, LLMBadOutput, MetricsCollector
 from onolys_engine.protocol import load_protocol
@@ -200,7 +200,7 @@ async def test_miti_sst_five_without_evidence_and_all_four_globals():
     protocol = load_protocol("miti-4.2.1")
     ids = ("cct", "sst", "partnership", "empathy")
     llm = client({i: g(5 if i == "sst" else 3, []) for i in ids})
-    state = make_state(EVALUATIONS_DIR / "miti", llm=llm, protocol=protocol, change_goal="walk more")
+    state = make_state(SHARED_DIR, llm=llm, protocol=protocol, change_goal="walk more")
     state.turns = [RoleTurn(turn("t1", "A", T1), "subject")]
     state = await rate_globals(state, prompt="prompts/globals.md", fewshot="fewshot/globals.json")
     assert set(state.scores) == set(ids)

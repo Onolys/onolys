@@ -1,4 +1,4 @@
-"""Typed report. `evaluations/miti/schemas/report.schema.json` is generated from these models
+"""Typed report. `evaluations/shared/schemas/report.schema.json` is generated from these models
 (`python -m onolys_engine.report.model --write`).
 
 Item ids, summary ids and section ids are free strings defined by the protocol.
@@ -12,7 +12,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, Field
 
-from onolys_engine.constants import EVALUATIONS_DIR, MITI_EVALUATION, SCHEMA_VERSION
+from onolys_engine.constants import SCHEMA_VERSION, SHARED_DIR
 from onolys_engine.report.base import (
     Instance,
     Line,
@@ -159,7 +159,7 @@ def schema_text() -> str:
 
 
 def schema_path() -> Path:
-    return EVALUATIONS_DIR / MITI_EVALUATION / "schemas" / "report.schema.json"
+    return SHARED_DIR / "schemas" / "report.schema.json"
 
 
 if __name__ == "__main__":

@@ -60,14 +60,14 @@ _HEADING = re.compile(r"^## engine-v(\d+) — (\d{4}-\d{2}-\d{2})$")
 _LINE = re.compile(r"^- \[(Engine|Protocol)\] (.+)$")
 
 
-def _CHANGELOG_TEXT() -> str:
+def _changelog_text() -> str:
     return resources.files("onolys_engine").joinpath("CHANGELOG.md").read_text(encoding="utf-8")
 
 
 def changelog() -> list[ChangelogEntry]:
     """The shipped engine changelog, newest first."""
     entries: list[ChangelogEntry] = []
-    for raw in _CHANGELOG_TEXT().splitlines():
+    for raw in _changelog_text().splitlines():
         if m := _HEADING.match(raw):
             entries.append(ChangelogEntry(int(m.group(1)), m.group(2), []))
         elif (m := _LINE.match(raw)) and entries:

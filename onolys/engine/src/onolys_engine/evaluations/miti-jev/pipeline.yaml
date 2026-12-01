@@ -1,5 +1,5 @@
 protocol: miti-4.2.1
-output_schema: ../miti/schemas/report.schema.json
+output_schema: ../shared/schemas/report.schema.json
 n_runs: 1
 steps:
   - {use: prepare.mark_roles, stage: code}
@@ -18,4 +18,4 @@ steps:
       - use: score.count
       - use: score.formulas
   - use: aggregate.runs
-  - {use: report.build, stage: assemble, with: {layout: ../miti/report.yaml}}
+  - {use: report.build, stage: assemble, with: {layout: ../shared/report.yaml}}

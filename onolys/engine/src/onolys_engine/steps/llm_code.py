@@ -86,7 +86,7 @@ def _prompt_prefix(state: State, prompt: str, fewshot: str, *, schema: str) -> s
         fewshot_code=(
             fewshot_block(data["fewshot"][fewshot], name=fewshot) if part_examples is None else ""
         ),
-        **instruction_variables(data, "coding"),
+        **instruction_variables(data),
     )
     prefix = with_addon(ctx, framing)
     return f"{prefix}\n\n{part_examples}" if part_examples else prefix
@@ -111,7 +111,7 @@ def _prompt(state: State, prompt: str, fewshot: str, *, part_mode: bool) -> _Pro
     return _Prompt([prefix, "\n".join(header)], response_model, system_message)
 
 
-def _render_batch(
+def render_batch(
     turns: list[RoleTurn], batch: _Batch, context_turns: int, *,
     parts: list[Part] | None = None, whole_span: bool = False,
 ) -> dict:
@@ -306,7 +306,7 @@ class _Pass:
         self.max_drop_rate, self.metrics, self.deadline = max_drop_rate, metrics, deadline
 
     async def _attempt(self, batch: _Batch) -> _BatchAttempt:
-        payload = _render_batch(self.turns, batch, self.context_turns, parts=self.parts)
+        payload = render_batch(self.turns, batch, self.context_turns, parts=self.parts)
         res = await send_cached(
             self.client,
             self.prompt.prefixes,
@@ -382,7 +382,7 @@ def _parse_batch(batch: object) -> tuple[Literal["volleys", "parts"], int | Lite
     )
 
 
-def _batch_settings(
+def batch_settings(
     batch: object, *, part_mode: bool, max_drop_rate: object = ...,
     on_bad_output: object = "halve",
 ) -> tuple[Literal["volleys", "parts"], int | Literal["all"], float | None]:
@@ -431,8 +431,16 @@ def _build_batches(
     return [batch for batch in part_batches if batch]
 
 
+def check_batch_with(with_: Mapping[str, Any], *, part_mode: bool) -> None:
+    """Load check of `llm.code_batches`'s `with:` against the combination's segment."""
+    batch_settings(
+        with_["batch"], part_mode=part_mode, max_drop_rate=with_.get("max_drop_rate", ...),
+        on_bad_output=with_.get("on_bad_output", "halve"),
+    )
+
+
 @step("llm.code_batches", reads={"turns", "volleys", "parts", "request"},
-      writes={"instances"})
+      writes={"instances"}, needs={"volleys"}, coder=True, check_with=check_batch_with)
 async def code_batches(
     state: State, prompt: str, fewshot: str, batch: Mapping[str, object],
     context_turns: int, max_drop_rate: float | EllipsisType = ...,
@@ -441,7 +449,7 @@ async def code_batches(
     """Code one run and mark the cache warm when its first batch returns."""
     ctx = state.ctx
     part_mode = ctx.combo is not None and ctx.combo.segment == "parts"
-    unit, limit, drop_rate = _batch_settings(
+    unit, limit, drop_rate = batch_settings(
         batch, part_mode=part_mode, max_drop_rate=max_drop_rate, on_bad_output=on_bad_output,
     )
     runner = _Pass(

@@ -52,16 +52,22 @@ class _Marker(BaseModel):
     reason: str
 
 
-class _Reflection(BaseModel):
-    item: int
-    markers: list[_Marker]
-    label: Literal["sr", "cr"]
+_REFLECTIONS_DOC = (
+    "The reflection judge's reply: per item, the complex-reflection markers found, then sr/cr."
+)
 
 
-class ReflectionsResponse(BaseModel):
-    """The reflection judge's reply: per item, the complex-reflection markers found, then sr/cr."""
-
-    items: list[_Reflection]
+def make_reflections_response_model(labels: list[str]) -> type[BaseModel]:
+    """The reflection judge's reply: per item, the complex-reflection markers found, then one
+    label from `labels` (the protocol's reflection group)."""
+    reflection = create_model(
+        "_Reflection", item=(int, ...), markers=(list[_Marker], ...),
+        label=(Literal[tuple(labels)], ...),  # type: ignore[valid-type]
+    )
+    return create_model(
+        "ReflectionsResponse", __doc__=_REFLECTIONS_DOC,
+        items=(list[reflection], ...),  # type: ignore[valid-type]
+    )
 
 
 class _Quote(BaseModel):
@@ -69,7 +75,7 @@ class _Quote(BaseModel):
     text: str
 
 
-class _Proposal(BaseModel):
+class Proposal(BaseModel):
     title: str | None = None
     item_id: str
     observation: str
@@ -79,7 +85,7 @@ class _Proposal(BaseModel):
 
 
 class TipsResponse(BaseModel):
-    tips: list[_Proposal]
+    tips: list[Proposal]
 
 
 def make_oneshot_response_model(codes: list[str], globals_: list[str]) -> type[BaseModel]:

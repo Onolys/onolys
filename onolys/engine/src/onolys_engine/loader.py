@@ -12,11 +12,10 @@ import yaml
 
 from . import steps  # noqa: F401 - registers the step library
 from .combos import Combo, addon_path, load_combos
-from .constants import CODER_STEPS, COMBOS_DIR, NO_ADDON, PIPELINE_FILE
+from .constants import COMBOS_DIR, NO_ADDON, PIPELINE_FILE
 from .errors import ConfigError
 from .runner import STEPS, Entry, Parallel, Repeat, StepCall
 from .state import fresh_run_slots
-from .steps.llm_code import _batch_settings
 
 
 @dataclass(frozen=True)
@@ -78,40 +77,50 @@ def calls_of(entries: list[Entry]) -> list[StepCall]:
     return out
 
 
-def _is_coder(name: str) -> bool:
-    return name in CODER_STEPS or name.startswith("code.")
+def coder_call(entries: list[Entry]) -> StepCall | None:
+    """The pipeline's coder step call, or None when it has none."""
+    return next((c for c in calls_of(entries) if c.step.coder), None)
 
 
-def _check_part_inputs(
-    entries: list[Entry], available: frozenset[str] = frozenset(),
-    repeats: tuple[Repeat, ...] = (),
+def _producers(slot: str) -> str:
+    return " or ".join(sorted(s.name for s in STEPS.values() if slot in s.writes))
+
+
+def _check_needs(
+    entries: list[Entry], coder: tuple[StepCall, str] | None = None,
+    available: frozenset[str] = frozenset(),
 ) -> None:
-    """Check part inputs and require every repeated part-coding run to succeed."""
+    """Every step's `needs` slots (and the coder's segment slot) must be written by an earlier
+    step in its run scope."""
     for entry in entries:
         if isinstance(entry, Repeat):
-            _check_part_inputs(
-                entry.body, available.difference(fresh_run_slots()), (*repeats, entry),
-            )
+            _check_needs(entry.body, coder, available.difference(fresh_run_slots()))
             continue
         calls = entry.branches if isinstance(entry, Parallel) else [entry]
         for call in calls:
-            name = call.step.name
-            if name == "segment.parts" and "volleys" not in available:
-                raise ConfigError("segment.volleys must run before segment.parts")
-            if name in ("llm.code_batches", "code.jev"):
-                if "parts" not in available:
-                    raise ConfigError(f"segment.parts must run before {name} in part mode")
-                for repeat in repeats:
-                    repeat.require_all_runs = True
-            if name == "jev.rate_globals" and "classifier" not in available:
-                raise ConfigError("code.jev must run before jev.rate_globals in the same run scope")
+            needs = call.step.needs | ({coder[1]} if coder and call is coder[0] else set())
+            for slot in sorted(needs - available):
+                raise ConfigError(f"{_producers(slot)} must run before {call.step.name}")
         available = available.union(*(call.step.writes for call in calls))
+
+
+def _require_all_runs(entries: list[Entry], coder: StepCall) -> None:
+    """In part mode one failed run fails the pipeline: mark each repeat holding the coder."""
+    for entry in entries:
+        if isinstance(entry, Repeat):
+            if coder in calls_of(entry.body):
+                entry.require_all_runs = True
+            _require_all_runs(entry.body, coder)
+
+
+SEGMENT_SLOTS = {"volley": "volleys", "parts": "parts"}
 
 
 def _resolve_combo(entries: list[Entry], combos_dir: Path) -> ResolvedCombo | None:
     calls = calls_of(entries)
-    coders = [c for c in calls if _is_coder(c.step.name)]
+    coders = [c for c in calls if c.step.coder]
     if not coders:
+        _check_needs(entries)
         return None
     names = [c.step.name for c in calls]
     coder = coders[0]
@@ -120,21 +129,10 @@ def _resolve_combo(entries: list[Entry], combos_dir: Path) -> ResolvedCombo | No
             f"more than one coder in the pipeline: {[c.step.name for c in coders]}; "
             f"a pipeline has one (coder {coder.step.name!r})"
         )
-    if "segment.parts" in names:
-        if "segment.volleys" not in names or names.index("segment.parts") < names.index(
-            "segment.volleys"
-        ):
-            raise ConfigError(
-                "segment.parts must come after segment.volleys "
-                f"(segment 'parts', coder {coder.step.name!r})"
-            )
-        segment = "parts"
-    elif "segment.volleys" in names:
-        segment = "volley"
-    else:
-        raise ConfigError(
-            f"coder {coder.step.name!r} needs a segment step (segment.volleys or segment.parts)"
-        )
+    kinds = {c.step.segment for c in calls if c.step.segment}
+    segment = "parts" if "parts" in kinds else "volley" if "volley" in kinds else None
+    if segment is None:
+        raise ConfigError(f"coder {coder.step.name!r} needs a segment step ({_segment_steps()})")
     addon = coder.with_.get("addon", NO_ADDON)
     rows = [
         c for c in load_combos(combos_dir) if (c.segment, c.coder) == (segment, coder.step.name)
@@ -151,18 +149,19 @@ def _resolve_combo(entries: list[Entry], combos_dir: Path) -> ResolvedCombo | No
         if name.startswith(forbidden_prefix):
             raise ConfigError(f"step {name!r} cannot run in a {match.model_kind} pipeline")
     part_mode = match.segment == "parts"
+    _check_needs(entries, (coder, SEGMENT_SLOTS[segment]))
     if part_mode:
-        _check_part_inputs(entries)
-    if match.coder == "llm.code_batches":
-        _batch_settings(
-            coder.with_["batch"], part_mode=part_mode,
-            max_drop_rate=coder.with_.get("max_drop_rate", ...),
-            on_bad_output=coder.with_.get("on_bad_output", "halve"),
-        )
+        _require_all_runs(entries, coder)
+    if coder.step.check_with is not None:
+        coder.step.check_with(coder.with_, part_mode=part_mode)
     if addon == NO_ADDON:
         return ResolvedCombo(match, "")
     path = addon_path(addon, combos_dir)
     return ResolvedCombo(match, path.read_text(encoding="utf-8"), path)
+
+
+def _segment_steps() -> str:
+    return " or ".join(sorted(s.name for s in STEPS.values() if s.segment))
 
 
 def load_pipeline(folder: Path, combos_dir: Path = COMBOS_DIR) -> Pipeline:

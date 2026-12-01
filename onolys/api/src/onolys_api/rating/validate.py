@@ -9,6 +9,7 @@ from functools import cache
 from typing import Any
 
 from jsonschema import Draft202012Validator
+from onolys_engine import MAX_CHANGE_GOAL_CHARS
 from pydantic import BaseModel
 
 from onolys_api import logs
@@ -142,7 +143,7 @@ def build_rating_schema(protocol: dict[str, Any]) -> dict[str, Any]:
         "type": "object",
         "additionalProperties": False,
         "properties": {
-            "change_goal": _nullable("string"),
+            "change_goal": _nullable("string", maxLength=MAX_CHANGE_GOAL_CHARS),
             "globals": globals_,
             "counts": counts,
             "notes": _nullable("string", maxLength=RATING_MAX_NOTES),

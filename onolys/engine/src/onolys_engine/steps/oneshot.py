@@ -1,17 +1,20 @@
 """One whole-span proposal, verified and scored by the shared MITI steps."""
 
 import json
+from collections.abc import Mapping
 
+from onolys_engine.constants import WHOLE_SPAN_CONTEXT_TURNS
 from onolys_engine.llm import LLMBadOutput, Message, send_json
 from onolys_engine.runner import step
 from onolys_engine.state import State
-from onolys_engine.steps.llm_code import _render_batch, apply_codes, decode_codes
+from onolys_engine.steps.llm_code import apply_codes, decode_codes, render_batch
 from onolys_engine.steps.llm_globals import apply_globals
 from onolys_engine.steps.prepare import language_of
 from onolys_engine.steps.prompt import (
     codes_block,
     fewshot_block,
     globals_block,
+    instruction_variables,
     items_block,
     items_of,
     output_format,
@@ -23,8 +26,10 @@ from onolys_engine.steps.replies import make_oneshot_response_model
 
 
 @step("llm.oneshot", reads={"turns", "volleys", "request"},
-      writes={"instances", "scores", "poor_practice", "tip_proposals"})
-async def oneshot(state: State, prompt: str, max_tokens: int, max_drop_rate: float) -> State:
+      writes={"instances", "scores", "poor_practice", "tip_proposals"}, coder=True)
+async def oneshot(
+    state: State, prompt: str, fewshot: Mapping[str, str], max_tokens: int, max_drop_rate: float,
+) -> State:
     """Ask once for codes, globals and tips; invalid output fails without recoding."""
     ctx, data = state.ctx, state.ctx.protocol.data
     model = make_oneshot_response_model(
@@ -34,17 +39,13 @@ async def oneshot(state: State, prompt: str, max_tokens: int, max_drop_rate: flo
     system = with_addon(ctx, render(
         read_prompt(ctx, prompt), codes=codes_block(data), globals=globals_block(data),
         items=items_block(data),
-        disclaimer=data["instructions"]["disclaimer"],
-        **{f"{kind}_rules": data["instructions"][f"{kind}_rules"]
-           for kind in ("coding", "globals", "tips")},
-        fewshot_code=fewshot_block(data["fewshot"]["fewshot/code.json"], name="fewshot/code.json"),
-        fewshot_globals=fewshot_block(
-            data["fewshot"]["fewshot/globals.json"], name="fewshot/globals.json"
-        ),
-        fewshot_tips=data["fewshot"]["fewshot/tips.md"],
+        **instruction_variables(data),
+        fewshot_code=fewshot_block(data["fewshot"][fewshot["code"]], name=fewshot["code"]),
+        fewshot_globals=fewshot_block(data["fewshot"][fewshot["globals"]], name=fewshot["globals"]),
+        fewshot_tips=data["fewshot"][fewshot["tips"]],
         output_format=output_format(model),
     ))
-    payload = _render_batch(state.turns, state.volleys, 6, whole_span=True)
+    payload = render_batch(state.turns, state.volleys, WHOLE_SPAN_CONTEXT_TURNS, whole_span=True)
     payload.update(change_goal=state.request.change_goal, language=language_of(state))
     response = await send_json(
         ctx.llm, [Message("system", system),
