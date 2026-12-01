@@ -10,16 +10,13 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from urllib.parse import quote, urlencode
 
-from onolys_api.audio.rules import MAX_UPLOAD_BYTES
-from onolys_api.constants import READ_URL_TTL_S
-from onolys_api.data.blobs import (
+from onolys_api.constants import (
+    LOCAL_BLOB_ROUTE,
+    MAX_UPLOAD_BYTES,
+    READ_URL_TTL_S,
     UPLOAD_URL_TTL_S,
-    BlobNotFoundError,
-    SignedUpload,
-    _upload_headers,
 )
-
-LOCAL_BLOB_ROUTE = "/v1/_fake_blob"
+from onolys_api.data.blobs import BlobNotFoundError, SignedUpload, _upload_headers
 
 
 class LocalBlobStore:

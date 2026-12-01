@@ -11,10 +11,11 @@ from onolys_api.constants import (
     SESSION_FAILED,
     SPEAKER_CONFIRM_STATES,
     TRANSCRIPT_ID,
+    SessionState,
 )
 from onolys_api.data import docs as data_docs
 from onolys_api.data.blobs import BlobStore
-from onolys_api.data.models import SessionDoc, SessionState
+from onolys_api.data.models import SessionDoc
 from onolys_api.data.store import Db
 from onolys_api.errors import ApiError
 from onolys_api.pipeline.engine import validate_coded_input

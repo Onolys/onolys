@@ -33,30 +33,31 @@ from onolys_api import logs
 from onolys_api.config import Settings
 from onolys_api.constants import (
     MAX_ATTEMPTS,
+    RETRYABLE_CODES,
     SESSION_AWAITING_INPUT,
     SESSION_CANCELLED,
     SESSION_TRANSCRIBING,
+    STT_MIN_SECOND_SPEAKER_SHARE,
+    STT_POLL_INTERVAL_S,
     STUB_HINT_KEY,
+    TASK_DONE,
+    TASK_TRANSCRIBE,
     TRANSCRIPT_ID,
+    TRANSCRIPT_MIN_WORDS,
 )
-from onolys_api.constants import STT_MIN_SECOND_SPEAKER_SHARE as MIN_SECOND_SPEAKER_SHARE
-from onolys_api.constants import STT_POLL_INTERVAL_S as POLL_INTERVAL_S
-from onolys_api.constants import TRANSCRIPT_MIN_WORDS as MIN_WORDS
 from onolys_api.data import docs as data_docs
 from onolys_api.data import paths
 from onolys_api.data.blobs import BlobStore
 from onolys_api.data.models import StepRecord, utcnow
 from onolys_api.data.store import Db, in_transaction, owned
 from onolys_api.errors import AdapterError
-from onolys_api.tasks.errors import RETRYABLE_CODES, Cancelled, PermanentError, RetryableError
+from onolys_api.tasks.errors import Cancelled, PermanentError, RetryableError
 from onolys_api.tasks.handlers import Handler
 from onolys_api.tasks.queue import TaskPayload, TaskQueue
 from onolys_api.tasks.runner import TaskContext
 from onolys_api.transcription import SttAdapter, SttParams, canonical_audio_ref
 from onolys_api.transcription.chain import SttEnqueueError, SttJob, SttPollChain
 from onolys_api.transcription.providers import stub_hint
-
-STEP = "transcribe"
 
 FirstRunHook = Callable[[Db, TaskQueue, str, str], None]
 
@@ -106,10 +107,10 @@ def check_transcript(transcript: Transcript) -> str | None:
         total += n
         if turn.speaker != "unknown":
             per_speaker[turn.speaker] += n
-    if not transcript.turns or total < MIN_WORDS:
+    if not transcript.turns or total < TRANSCRIPT_MIN_WORDS:
         return "no_speech"
     ranked = [n for _, n in per_speaker.most_common()]
-    if len(ranked) < 2 or ranked[1] < MIN_SECOND_SPEAKER_SHARE * total:
+    if len(ranked) < 2 or ranked[1] < STT_MIN_SECOND_SPEAKER_SHARE * total:
         return "speakers_not_separated"
     return None
 
@@ -143,13 +144,13 @@ def _update_if_unchanged(
     def txn_fn(txn) -> bool:
         snap = owned(ref, uid, transaction=txn)
         doc = snap.to_dict() or {}
-        rec = (doc.get("steps") or {}).get(STEP) or {}
+        rec = (doc.get("steps") or {}).get(TASK_TRANSCRIBE) or {}
         stored = (rec.get("stt_operation"), rec.get("stt_start_owner"), rec.get("stt_start_until"))
         if doc.get("state") != SESSION_TRANSCRIBING or stored != (
             expected.handle, expected.start_owner, expected.start_until
         ):  # fmt: skip
             return False
-        txn.update(ref, {**{f"steps.{STEP}.{k}": v for k, v in fields.items()},
+        txn.update(ref, {**{f"steps.{TASK_TRANSCRIBE}.{k}": v for k, v in fields.items()},
                          "updated_at": utcnow()})  # fmt: skip
         return True
 
@@ -165,15 +166,18 @@ def make_transcribe_handler(
     ensure_active: Callable,
     advance: Callable,
 ) -> Handler:
-    """Register with `HandlerSpec(fn, step="transcribe", claim=False)`: the chain's submission
-    lease guards the job, and the step record is finished here. The caller supplies lifecycle
+    """The chain's submission lease guards the job, and the step record is finished here.
+    The caller supplies lifecycle
     hooks and the first-run gate bound to its settings (cap, code version)."""
 
     def finish(ctx: TaskContext) -> None:
         data_docs.update_session(ctx.db,
             ctx.uid, ctx.sid,
-            {f"steps.{STEP}.status": "done", f"steps.{STEP}.ended": ctx.clock(),
-             f"steps.{STEP}.error": None},
+            {
+                f"steps.{TASK_TRANSCRIBE}.status": TASK_DONE,
+                f"steps.{TASK_TRANSCRIBE}.ended": ctx.clock(),
+                f"steps.{TASK_TRANSCRIBE}.error": None,
+            },
         )  # fmt: skip
 
     def transcribe(ctx: TaskContext) -> None:
@@ -181,7 +185,7 @@ def make_transcribe_handler(
         session = data_docs.get_session(ctx.db, uid, sid)
         if session.state == SESSION_CANCELLED:
             raise Cancelled()
-        rec = session.steps.get(STEP) or StepRecord()
+        rec = session.steps.get(TASK_TRANSCRIBE) or StepRecord()
         if rec.status in ("done", "failed"):
             return
         if session.state == SESSION_AWAITING_INPUT:  # advanced earlier, crashed before the rest
@@ -225,7 +229,7 @@ def make_transcribe_handler(
             if not _update_if_unchanged(ctx.db, uid, sid, job, {"stt_operation": handle}):
                 return False
             logs.emit(
-                "stt_started", session_id=sid, step=STEP, request_id=ctx.request_id,
+                "stt_started", session_id=sid, step=TASK_TRANSCRIBE, request_id=ctx.request_id,
                 stt_operation=operation_name(handle),
             )  # fmt: skip
             return True
@@ -241,7 +245,7 @@ def make_transcribe_handler(
 
         chain = SttPollChain(
             stt, budget_s=limit, claim_start=claim_start, publish_handle=publish_handle,
-            enqueue=enqueue, now=ctx.clock, poll_interval_s=POLL_INTERVAL_S,
+            enqueue=enqueue, now=ctx.clock, poll_interval_s=STT_POLL_INTERVAL_S,
         )  # fmt: skip
         try:
             delivery = _run(chain.deliver(job, n, start))
@@ -253,7 +257,7 @@ def make_transcribe_handler(
 
         if delivery.state in ("pending", "done"):
             logs.emit(
-                "stt_poll", session_id=sid, step=STEP, request_id=ctx.request_id,
+                "stt_poll", session_id=sid, step=TASK_TRANSCRIBE, request_id=ctx.request_id,
                 stt_operation=operation_name(rec.stt_operation), poll_n=n,
                 elapsed_s=round((ctx.clock() - queued_at).total_seconds()),
                 outcome="pending" if delivery.completion is None else "ready",

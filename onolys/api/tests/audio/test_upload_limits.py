@@ -9,9 +9,9 @@ from helpers.auth import emulator_token
 from onolys_api import constants
 from onolys_api.app import create_app
 from onolys_api.audio import rules as audio
-from onolys_api.audio.rules import MAX_UPLOAD_BYTES
 from onolys_api.audio_formats import sniff
 from onolys_api.config import Settings
+from onolys_api.constants import MAX_UPLOAD_BYTES, SHORT_RECORDING_S
 from onolys_api.data.local_blobs import LocalBlobStore
 
 
@@ -49,7 +49,7 @@ async def test_values_match_constants(ctx):
     assert (
         body["interview_max_duration_s"] == settings.ai_max_seconds + settings.ai_tolerance_seconds
     )
-    assert body["short_warning_s"] == audio.SHORT_RECORDING_S
+    assert body["short_warning_s"] == SHORT_RECORDING_S
     assert set(body) == {
         "max_bytes", "max_duration_s", "interview_max_duration_s", "short_warning_s",
         "extensions", "mime_types", "transcript_max_bytes", "transcript_min_words",

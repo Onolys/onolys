@@ -3,8 +3,9 @@
 from fastapi import APIRouter, HTTPException, Request, Response
 from starlette.concurrency import run_in_threadpool
 
+from onolys_api.constants import LOCAL_BLOB_ROUTE
 from onolys_api.data.blobs import BlobNotFoundError
-from onolys_api.data.local_blobs import LOCAL_BLOB_ROUTE, LocalBlobStore
+from onolys_api.data.local_blobs import LocalBlobStore
 from onolys_api.request_body import BodyTooLarge, read_bounded_body
 
 

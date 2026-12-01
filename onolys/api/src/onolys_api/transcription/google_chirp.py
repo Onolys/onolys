@@ -10,7 +10,7 @@ import json
 from datetime import timedelta
 from typing import Any, Protocol
 
-from onolys_engine import EngineError, InputError
+from onolys_engine import EngineError, InputError, SttRun
 
 from onolys_api.constants import CHIRP_ADAPTER_VERSION, STT_DEFAULT_LOCATION, STT_GLOBAL_ENDPOINT
 from onolys_api.transcription import (
@@ -18,7 +18,6 @@ from onolys_api.transcription import (
     SttAdapter,
     SttCompletion,
     SttParams,
-    SttRun,
     Word,
     finish_poll,
     log_submit,

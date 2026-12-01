@@ -6,7 +6,7 @@ import pytest
 from helpers.audio import MAGIC, OK, DeletingTools, StubTools, alice_headers, run_validate, tiny_wav
 
 from onolys_api.audio.ffmpeg import ProbeResult
-from onolys_api.audio.rules import MAX_UPLOAD_BYTES
+from onolys_api.constants import MAX_UPLOAD_BYTES
 from onolys_api.data import docs as data_docs
 from onolys_api.data.store import NotFoundError
 

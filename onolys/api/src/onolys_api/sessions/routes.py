@@ -7,13 +7,8 @@ from fastapi import APIRouter, Depends, Header, Query, Request, Response
 from pydantic import BaseModel, Field
 
 from onolys_api.auth.deps import AuthUser, current_user
-from onolys_api.constants import MAX_KEY_LEN
-from onolys_api.data.models import (
-    FailureKind,
-    SessionCancel,
-    SessionDoc,
-    SessionState,
-)
+from onolys_api.constants import MAX_KEY_LEN, FailureKind, SessionState
+from onolys_api.data.models import SessionCancel, SessionDoc
 from onolys_api.errors import ERROR_RESPONSES
 from onolys_api.http import client_info
 from onolys_api.ids import ResourceId

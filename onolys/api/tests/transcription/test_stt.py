@@ -7,15 +7,9 @@ from jsonschema import Draft202012Validator
 from onolys_engine import InputError
 
 from onolys_api.config import provider_config_path
-from onolys_api.constants import LOCAL_CONFIG_DIR
-from onolys_api.transcription import AudioRef, SttParams, Word
-from onolys_api.transcription.providers import (
-    STT_FILE_NAME,
-    FixtureStt,
-    select_stt,
-    uri_hash,
-    words_to_turns,
-)
+from onolys_api.constants import LOCAL_CONFIG_DIR, STT_FILE_NAME
+from onolys_api.transcription import AudioRef, SttParams, Word, words_to_turns
+from onolys_api.transcription.providers import FixtureStt, select_stt, uri_hash
 
 pytestmark = pytest.mark.unit
 

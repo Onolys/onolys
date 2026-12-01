@@ -9,8 +9,8 @@ from helpers.auth import emulator_token
 
 from onolys_api.app import create_app
 from onolys_api.config import Settings
+from onolys_api.constants import UPLOAD_URL_TTL_S
 from onolys_api.data import docs as data_docs
-from onolys_api.data.blobs import UPLOAD_URL_TTL_S
 from onolys_api.data.models import RunDoc, SessionDoc, SessionStatusDoc, StepRecord
 from onolys_api.sessions import sweep as sessions_sweep
 from onolys_api.sessions.sweep import STALE_MARGIN_S

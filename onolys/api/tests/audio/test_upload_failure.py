@@ -11,13 +11,13 @@ from helpers.audio import MAGIC, OK, StubTools, alice_headers, run_validate, tin
 from helpers.firestore import session_paths
 
 from onolys_api.audio.ffmpeg import ProbeResult
-from onolys_api.audio.rules import MAX_UPLOAD_BYTES
+from onolys_api.constants import MAX_UPLOAD_BYTES
 from onolys_api.data import docs as data_docs
 from onolys_api.data.store import NotFoundError
 from onolys_api.sessions import deletion as sessions_deletion
 from onolys_api.sessions.deletion import delete_session_data
 from onolys_api.tasks.errors import PermanentError
-from onolys_api.tasks.handlers import HandlerSpec
+from onolys_api.tasks.handlers import HANDLER_SPECS, HandlerSpec
 from onolys_api.tasks.queue import TaskPayload
 
 pytestmark = pytest.mark.unit
@@ -115,7 +115,7 @@ async def test_validated_upload_that_fails_transcription_keeps_everything(settin
     def boom(ctx):
         raise PermanentError("transcription_failed")
 
-    app.state.runner.handlers["transcribe"] = HandlerSpec(boom, step="transcribe")
+    app.state.runner.handlers["transcribe"] = HandlerSpec(step="transcribe", failure_stage="stt").bind(boom)
     calls: list[str] = []
     real = blobs.delete_prefix
     blobs.delete_prefix = lambda p: (calls.append(p), real(p))[1]  # type: ignore[method-assign]
@@ -148,7 +148,7 @@ async def test_transient_validate_error_keeps_data(settings, repo, blobs):
     def fn(ctx):
         raise PermanentError("internal_error")
 
-    app.state.runner.handlers["validate"] = HandlerSpec(fn, step="validate")
+    app.state.runner.handlers["validate"] = HANDLER_SPECS["validate"].bind(fn)
     app.state.runner.handle(TaskPayload(kind="validate", uid="alice", sid=sid))
     assert data_docs.get_session(repo, "alice", sid).state == "failed"
     assert blobs.exists(f"alice/{sid}/audio/original.wav")

@@ -29,6 +29,13 @@ The worker passes the run's requested count to the engine and requires a report 
 version and run metadata before publishing. Missing output fields fail the run with
 `output_invalid`.
 
+## Background tasks
+
+The product task table in `tasks/handlers.py` defines each kind's delivery name,
+failure stage, and claim policy. Cloud Tasks and the local queue use the same
+names, including the retry suffix for a user retry and the poll or recovery key
+for transcription. The worker uses the table's failure stage to classify errors.
+
 ## Local run and image
 Install Java 21 and `firebase-tools` (`npm install -g firebase-tools@15.37.0`), plus `uv`, `curl`, `jq` and `ffmpeg`/`ffprobe`.
 

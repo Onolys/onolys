@@ -20,12 +20,14 @@ from onolys_api.config import Settings
 from onolys_api.constants import (
     INTERVIEW_ABANDONED,
     INTERVIEW_CREATED,
+    INTERVIEW_ENDED,
     INTERVIEW_LIVE,
     INTERVIEW_OPEN_STATES,
+    InterviewState,
 )
 from onolys_api.data import docs as data_docs
 from onolys_api.data import paths
-from onolys_api.data.models import ClientInfo, InterviewDoc, InterviewState, interview_refundable
+from onolys_api.data.models import ClientInfo, InterviewDoc, interview_refundable
 from onolys_api.data.store import Db, NotFoundError, in_transaction, owned, uid_query
 from onolys_api.errors import ERROR_RESPONSES, ApiError
 from onolys_api.http import client_info
@@ -74,7 +76,7 @@ def settle_interview(
 def abandon_open_interviews(db: Db, settings: Settings, uid: str, now: datetime) -> None:
     """Lazily abandon every unfinished interview of `uid` (same refund rule)."""
     for doc in data_docs.list_open_interviews(db, uid):
-        settle_interview(db, settings, uid, doc.id, "abandoned", now)
+        settle_interview(db, settings, uid, doc.id, INTERVIEW_ABANDONED, now)
 
 
 def sweep_delay_s(settings: Settings) -> int:
@@ -124,7 +126,7 @@ def make_interview_sweep_handler(settings: Settings, clock: Callable[[], datetim
         # a live interview that lost its client has real recorded time: end it (linkable), as the
         # relay does for the same case; never-live / stale-checkpoint ones are abandoned
         went_live = doc.state == INTERVIEW_LIVE and doc.disconnected_at is not None
-        to_state = "ended" if went_live else "abandoned"
+        to_state = INTERVIEW_ENDED if went_live else INTERVIEW_ABANDONED
         settle_interview(ctx.db, settings, ctx.uid, ctx.sid, to_state, now)
 
     return handle
@@ -171,7 +173,8 @@ def end_interview(
     merged |= {k: getattr(client, k) or getattr(old, k) for k in ("recorder_mime", "audio_engine")}
     if merged != old.model_dump():
         data_docs.update_interview(db, uid, iid, {"client": merged})
-    return settle_interview(db, settings, uid, iid, "abandoned" if discard else "ended", clock())
+    to_state = INTERVIEW_ABANDONED if discard else INTERVIEW_ENDED
+    return settle_interview(db, settings, uid, iid, to_state, clock())
 
 
 def create_interview_reserved(

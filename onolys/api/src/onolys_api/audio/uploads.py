@@ -3,8 +3,12 @@
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
-from onolys_api.audio.rules import CANONICAL_TYPES, MAX_UPLOAD_BYTES, resolve_format
+from onolys_api.audio.rules import resolve_format
 from onolys_api.constants import (
+    CANONICAL_TYPES,
+    INTERVIEW_ENDED,
+    INTERVIEW_UPLOADED,
+    MAX_UPLOAD_BYTES,
     READ_URL_TTL_S,
     SESSION_UPLOAD_INCOMPLETE,
     SESSION_UPLOADING,
@@ -101,7 +105,9 @@ def complete_upload(
     if (
         session.interview_id
     ):  # the interview's audio is in: `ended` -> `uploaded` (once, idempotent)
-        voice_service.transition_interview(db, uid, session.interview_id, ("ended",), "uploaded")
+        voice_service.transition_interview(
+            db, uid, session.interview_id, (INTERVIEW_ENDED,), INTERVIEW_UPLOADED,
+        )
 
 
 def get_audio(db: Db, blobs: BlobStore, uid: str, id: str) -> tuple[str, datetime]:

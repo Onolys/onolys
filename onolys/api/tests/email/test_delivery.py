@@ -10,7 +10,7 @@ from helpers.logging import render
 from onolys_api.email.service import make_reset_email_handler, reset_payload
 from onolys_api.errors import AdapterError
 from onolys_api.sessions.state import advance
-from onolys_api.tasks.handlers import HandlerSpec
+from onolys_api.tasks.handlers import HANDLER_SPECS
 from onolys_api.tasks.queue import InProcessQueue, TaskPayload, task_name
 from onolys_api.tasks.runner import TaskRunner
 
@@ -114,8 +114,8 @@ def _runner(env):
         env.app.state.db,
         RecordingQueue(),
         handlers={
-            "reset-email": HandlerSpec(
-                make_reset_email_handler(lambda: env.app.state.auth_email()), claim=False
+            "reset-email": HANDLER_SPECS["reset-email"].bind(
+                make_reset_email_handler(lambda: env.app.state.auth_email())
             )
         },
         advance=advance,
@@ -165,7 +165,7 @@ def test_unconfigured_email_is_not_retried(blobs, auth_emulator, db_factory):
     runner = TaskRunner(
         env.app.state.db,
         RecordingQueue(),
-        handlers={"reset-email": HandlerSpec(make_reset_email_handler(lambda: Svc()), claim=False)},
+        handlers={"reset-email": HANDLER_SPECS["reset-email"].bind(make_reset_email_handler(lambda: Svc()))},
         advance=advance,
     )
     p = reset_payload(env.email, None)

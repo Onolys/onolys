@@ -17,20 +17,20 @@ from onolys_api import logs
 from onolys_api.config import Settings
 from onolys_api.constants import (
     BATCH,
-    DEADLINE_S,
     DELETING_GRACE_S,
+    ERROR_DEADLINE_EXCEEDED,
     FAILURES,
     LEASE_GRACE_S,
-    LOST_TASK_CODE,
     MAX_ATTEMPTS,
     RETRY_SLACK_S,
     SESSION_DELETING,
     SESSION_FAILED,
     SESSION_RUNNING,
+    SESSION_UPLOAD_INCOMPLETE,
     STALE_MARGIN_S,
     STALE_STATES,
-    STEP,
-    UPLOAD_INCOMPLETE,
+    TASK_DEADLINE_S,
+    TASK_TRANSCRIBE,
     UPLOAD_STATES,
     UPLOAD_URL_TTL_S,
 )
@@ -48,10 +48,10 @@ from onolys_api.usage import charge as usage_charge
 
 def _cutoff(s: SessionDoc, now: datetime, settings: Settings) -> datetime:
     if s.state == c.SESSION_TRANSCRIBING:
-        rec = s.steps.get(STEP)
+        rec = s.steps.get(TASK_TRANSCRIBE)
         limit = (rec.stt_limit_s if rec else None) or settings.stt_time_limit_s
         return now - timedelta(seconds=limit + STALE_MARGIN_S)
-    budget = MAX_ATTEMPTS * (DEADLINE_S + LEASE_GRACE_S) + RETRY_SLACK_S
+    budget = MAX_ATTEMPTS * (TASK_DEADLINE_S + LEASE_GRACE_S) + RETRY_SLACK_S
     return now - timedelta(seconds=budget)
 
 
@@ -64,7 +64,7 @@ def scan_cutoff(state: str, now: datetime, settings: Settings) -> datetime:
         return now - timedelta(
             seconds=min(settings.stt_cap_min_s, settings.stt_time_limit_s) + STALE_MARGIN_S
         )
-    return now - timedelta(seconds=MAX_ATTEMPTS * (DEADLINE_S + LEASE_GRACE_S) + RETRY_SLACK_S)
+    return now - timedelta(seconds=MAX_ATTEMPTS * (TASK_DEADLINE_S + LEASE_GRACE_S) + RETRY_SLACK_S)
 
 
 def settle_if_stale(db: Db, s: SessionDoc, now: datetime, settings: Settings) -> SessionDoc:
@@ -76,7 +76,7 @@ def settle_if_stale(db: Db, s: SessionDoc, now: datetime, settings: Settings) ->
         if (s.stage_started_at or s.updated_at) >= cutoff:
             return s
         try:
-            fail_stale_session(db, s.uid, s.id, s.state, cutoff, None, to=UPLOAD_INCOMPLETE)
+            fail_stale_session(db, s.uid, s.id, s.state, cutoff, None, to=SESSION_UPLOAD_INCOMPLETE)
         except NotFoundError:
             return s
         return data_docs.get_session(db, s.uid, s.id)
@@ -86,7 +86,7 @@ def settle_if_stale(db: Db, s: SessionDoc, now: datetime, settings: Settings) ->
     cutoff = _cutoff(s, now, settings)
     if (s.stage_started_at or s.updated_at) >= cutoff:
         return s
-    step, code = failure, LOST_TASK_CODE
+    step, code = failure, ERROR_DEADLINE_EXCEEDED
     try:
         failed = fail_stale_session(db,
             s.uid,
@@ -228,9 +228,9 @@ def fail_stale_session(
                 dref, day = days.get(key, (None, {}))
                 runs.append((rs.reference, rd, dref, day))
         for rref, rd, dref, day in runs:
-            if rd.get("status") not in ("done", "failed"):
-                txn.update(rref, {"status": "failed", "ended": now, "error": "run_failed"})
-            refund = rd.get("status") != "done"  # a crash refunds; a finished run keeps it
+            if rd.get("status") not in (c.TASK_DONE, c.TASK_FAILED):
+                txn.update(rref, {"status": c.TASK_FAILED, "ended": now, "error": "run_failed"})
+            refund = rd.get("status") != c.TASK_DONE  # a crash refunds; a finished run keeps it
             if usage_charge.release_run_in_transaction(
                 txn, rref, rd, user_ref, user, dref, day, refund
             ):
@@ -242,7 +242,7 @@ def fail_stale_session(
         fields: dict[str, Any] = {"state": to, "error": error.model_dump() if error else None,
                                   "updated_at": now}  # fmt: skip
         if error and error.step and error.step in (sess.get("steps") or {}):
-            fields[f"steps.{error.step}.status"] = "failed"
+            fields[f"steps.{error.step}.status"] = c.TASK_FAILED
             fields[f"steps.{error.step}.ended"] = now
             fields[f"steps.{error.step}.error"] = error.code
         txn.update(sref, fields)
@@ -282,7 +282,7 @@ def reconcile_active_runs(db: Db, uid: str) -> int:
         for ref, d in open_runs:
             state = states[ref.parent.parent.id]
             if state == SESSION_DELETING or (
-                state == SESSION_RUNNING and d.get("status") in ("pending", "running")
+                state == SESSION_RUNNING and d.get("status") in (c.TASK_PENDING, c.TASK_RUNNING)
             ):
                 live += 1  # a delete in progress releases its own runs
             else:

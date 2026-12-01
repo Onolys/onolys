@@ -34,7 +34,7 @@ def should_refund(kind: str, llm_started: bool) -> bool:
     """A system failure (`transient`, `permanent_internal`) always refunds, whether or not the
     model was called. A `user_file` failure refunds only if no attempt called the evaluation
     (`llm_started` on the run doc, persisted across attempts)."""
-    if kind == "user_file":
+    if kind == c.FAILURE_USER_FILE:
         return not llm_started
     return True
 
