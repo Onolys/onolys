@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: done
 summary: Scoped stage 03 PRs covering all 32 ranked duplicate findings, then the blocking jscpd check
 date: 2026-12-01
 ---
@@ -7,7 +7,7 @@ date: 2026-12-01
 
 Use [06 Audit R11](../PRD.md), the [master tasks](../TASKS.md), and the [ranked report and approved defaults](../../../chore-audit-20261201-0350/report.md). Start implementation after stage 02 merges. Each row is a scoped PR. Branch each PR off current main, and merge the prerequisite and any PR that touches the same files before starting the dependent PR. Rows with no shared prerequisite or files can run two at a time. Use the existing product, eval and repository CI gates.
 
-Source recheck on main at `12af6764` (D01–D04, D07–D10 merged; D05, D06, D11, D12, D13 pending). No finding is fully closed. F-034 and F-060 are partly closed, noted in U09 and U06. For every task, re-read the cited lines first and drop any part that D05, D06, D12 or D13 has already changed.
+U01–U15 merged. [#167](https://github.com/Onolys/onolys/pull/167) removed two remaining clones in deployment and ownership checks. [#169](https://github.com/Onolys/onolys/pull/169) removed three remaining clones in engine checks. The [pinned scan on main at `a3ba4099`](https://github.com/Onolys/onolys/actions/runs/46721629883/job/142908305378) found zero configured clones.
 
 | Task | Scope | Findings | Depends on | Status |
 | --- | --- | --- | --- | --- |
@@ -26,7 +26,7 @@ Source recheck on main at `12af6764` (D01–D04, D07–D10 merged; D05, D06, D11
 | U13 | Product web MITI catalog and shared feature code | F-021, F-172 | D05, U12 | done · [#163](https://github.com/Onolys/onolys/pull/163) |
 | U14 | Eval web design-system reuse, clipboard and local helpers | F-042, F-045, F-022, F-157 | U12, U13 | done · [#166](https://github.com/Onolys/onolys/pull/166) |
 | U15 | Eval web config, API types and test setup | F-055, F-056, F-161 | U14, U06 | done ([#168](https://github.com/Onolys/onolys/pull/168)) |
-| U16 | 03a: make the jscpd CI check blocking | — | U01–U15 | todo |
+| U16 | 03a: make the jscpd CI check blocking | — | U01–U15 | done · [#171](https://github.com/Onolys/onolys/pull/171) |
 
 Parallel starts after 02: U01 with U02 or U08. Later pairs: U03 with U06 (after U01 and U02 merge); U05 with U10; U09 with U11 once their prerequisites merge.
 
@@ -154,4 +154,8 @@ Preserve: log links using the configured target, runtime response validation whe
 
 After U01–U15 merge, run jscpd with the current `.jscpd.json` policy on main and confirm zero configured duplicates. Then, in a dedicated PR, add the threshold to `.jscpd.json` and make the `repo-duplicates` job in `.github/workflows/repo-checks.yml` fail on duplicates. Update its comment and summary title, which still say report only.
 
-Preserve: the job's 5-minute limit, the report artifact and the existing ignore list. Do not add ignores to pass. Verify by the PR passing with the repository gate, and by checking that a temporary clone fails the job on a throwaway branch.
+Verification for [#171](https://github.com/Onolys/onolys/pull/171):
+
+- The [clean duplicate job](https://github.com/Onolys/onolys/actions/runs/46722060565/job/142909855026) and [repository gate](https://github.com/Onolys/onolys/actions/runs/46722060565/job/142910126502) passed with zero clones.
+- The two inert files in [disposable PR #172](https://github.com/Onolys/onolys/pull/172) produced one clone. Both [`repo-duplicates`](https://github.com/Onolys/onolys/actions/runs/46722086867/job/142909948455) and [`repo-required`](https://github.com/Onolys/onolys/actions/runs/46722086867/job/142910186709) failed. The summary and [JSON report artifact](https://github.com/Onolys/onolys/actions/runs/46722086867/artifacts/15526149148) remained available. The proof PR was closed without merging.
+- The job also checks the exact clone count because jscpd rounds the percentage before applying the threshold. The 5-minute timeout, pinned scanner, scan paths, formats, minimums and ignore patterns stayed the same.
