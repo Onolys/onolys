@@ -19,7 +19,7 @@ date: 2026-12-01
 | A06 | Wave 3: A5 eval web and A6 docs and rules | A05 | done | `94250d0e`, `3f76ba6e` |
 | A07 | Waves 4–5: A7 duplicates, A8 app security, A9 infrastructure security | A06 | done | `c31c4dfd`, `508519ad`, `4545e676` |
 | A08 | Wave 6: A10 synthesize ranked findings and resolve G2 | A03–A07 | done | [Report](../../chore-audit-20261201-0350/report.md) |
-| A09 | Verify and merge the audit PR | A08 | todo | Run the existing repo checks for the docs-only diff. Record the PR and check result. |
+| A09 | Verify and merge the audit PR | A08 | in progress | [Independent verification](../../chore-audit-20261201-0350/independent-verification-2026-12-01.md). The pull request records required checks and merge status. |
 
 ## Remediation after the audit PR
 
@@ -29,9 +29,9 @@ date: 2026-12-01
 | 02 | Dead and compatibility | 34 | 01 merged | todo |
 | 03 | Duplicates | 32 | 02 merged | todo |
 | 03a | Make jscpd blocking in a dedicated PR | — | 03 merged, with zero configured duplicates | todo |
-| 04 | Rules and reliability | 73 | 03a merged | todo |
-| 05 | Mission and eval objective | 8 | 04 merged | todo |
-| 07 | Docs rebuild | 26 | 05 merged | todo |
+| 04 | Rules and reliability | 76 | 03a merged | todo |
+| 05 | Mission and eval objective | 10 | 04 merged | todo |
+| 07 | Docs rebuild | 27 | 05 merged | todo |
 
 ### 01 Security
 
@@ -51,15 +51,15 @@ Measure the configured threshold on the consolidated tree. Once it returns zero 
 
 ### 04 Rules and reliability
 
-Fix the independently verified product upload race, transcription client, hidden errors, rules violations, unsupported defaults and evidence-backed quality issues. Use regression tests for interleavings, provider stubs, failure classification, responsive views and eval contract cases. Identify the mobile and scale-shard causes through existing CI logs. Verify affected behavior using local static checks and existing CI test jobs.
+Fence stale product worker effects, validate conflicting speaker roles, preserve eval usage across retries, and clean up rejected report blobs. Fix the independently verified product upload race, transcription client, hidden errors, rules violations, unsupported defaults and evidence-backed quality issues. Use regression tests for interleavings, provider stubs, failure classification, responsive views and eval contract cases. Identify the mobile and scale-shard causes through existing CI logs. Verify affected behavior using local static checks and existing CI test jobs.
 
 ### 05 Mission and eval objective
 
-Align configured input limits and the user-facing coded-span control with the approved scope. Make reference compatibility and comparison equivalence explicit and preserve traceable metrics and predictions. Use synthetic cases for equivalent and incompatible comparisons and check error states, citeable evidence and unchanged output for supported inputs.
+Keep report uncertainty caveats specific and use the same per-line capability in eval scoring and drill-down. Align configured input limits and the user-facing coded-span control with the approved scope. Make reference compatibility and comparison equivalence explicit and preserve traceable metrics and predictions. Use synthetic cases for equivalent and incompatible comparisons and check error states, citeable evidence and unchanged output for supported inputs.
 
 ### 07 Docs rebuild
 
-Follow the [07 PRD](../07-docs-rebuild/PRD.md). Apply the docs findings against the final code, refresh the current architecture and source references, and verify links, indexes, accepted setup commands and documentation rules in CI. Include the docs associated with each earlier code change in that change's PR.
+Before the docs-only PR, resolve the path-only API test and plan the scripts README link change for the new setup path. See [F-199](../../chore-audit-20261201-0350/report.md#finding-f-199). Follow the [07 PRD](../07-docs-rebuild/PRD.md). Apply the docs findings against the final code, refresh the current architecture and source references, and verify links, indexes, accepted setup commands and documentation rules in CI. Include the docs associated with each earlier code change in that change's PR.
 
 ## Tracking and verification
 
