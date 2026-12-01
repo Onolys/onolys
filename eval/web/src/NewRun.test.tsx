@@ -31,7 +31,7 @@ function makeApi(sessionCount = 2) {
     ...createEvalApi('', vi.fn()),
     me: vi.fn().mockResolvedValue({}),
     options: vi.fn().mockResolvedValue(options),
-    datasets: vi.fn().mockResolvedValue({ datasets: [{ dataset_id: 'sample', title: 'Sample dataset', source_media: ['video', 'transcript'], transcript_origin: 'human', labels_summary: 'MITI counts', miti_version: '4.2.1' }] }),
+    datasets: vi.fn().mockResolvedValue({ datasets: [{ dataset_id: 'sample', title: 'Sample dataset', source_media: ['video', 'transcript'], transcript_origin: 'human', labels_summary: 'MITI counts', miti_version: '4.2.1' }], errors: [] }),
     dataset: vi.fn().mockResolvedValue({ dataset_id: 'sample', title: 'Sample dataset', sessions: sessionCount === 2 ? [{ session_id: 's1', title: 'First session' }, { session_id: 's2', title: 'Second session' }] : Array.from({ length: sessionCount }, (_, i) => ({ session_id: i === 0 ? 's1' : `x${i}`, title: i === 0 ? 'First session' : `Session ${i}` })) }),
     upload: vi.fn().mockResolvedValue({ upload_id: 'plain', status: 'ready', has_gold: false, speakers: [] }),
     getUpload: vi.fn().mockResolvedValue({ upload_id: 'plain', status: 'ready', has_gold: false, speakers: [] }),
@@ -486,5 +486,20 @@ describe('endpoint selector', () => {
     render(<NewRun api={api} onLaunchCreated={vi.fn()} />);
     expect((await screen.findByLabelText('Endpoint') as HTMLSelectElement).value).toBe('other');
     expect(api.options).toHaveBeenCalledWith('dataset', undefined, 'other');
+  });
+});
+
+describe('NewRun dataset errors banner', () => {
+  const good = { dataset_id: 'sample', title: 'Sample dataset', source_media: ['video', 'transcript'], transcript_origin: 'human', labels_summary: 'MITI counts', miti_version: '4.2.1' };
+  it('shows no banner when errors is empty', async () => {
+    await mount();
+    expect(screen.queryByText(/failed to load/i)).toBeNull();
+  });
+  it('names failing datasets and still renders good ones', async () => {
+    const api = makeApi();
+    api.datasets.mockResolvedValue({ datasets: [good], errors: [{ dataset_id: 'midas-es', reason: 'ValidationError: bad' }] });
+    render(<NewRun api={api} onLaunchCreated={vi.fn()} />);
+    expect(await screen.findByText(/midas-es/)).toBeTruthy();
+    expect(await screen.findByRole('option', { name: /Sample dataset/ })).toBeTruthy();
   });
 });

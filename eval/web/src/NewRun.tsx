@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { Badge, Button, Checkbox, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Input, Select, SlowStartNotice, Textarea } from '@ds';
 import { sourceLine, originalMedia } from './sourceMedia';
-import { DuplicateRunsError, type CodedSpan, type Dataset, type DatasetMetadata, type DuplicateRun, type Endpoint, type EvalApi, type Mode, type Options, type RunInput, type Selection, type Upload, type UploadInput } from './api';
+import { DuplicateRunsError, type CodedSpan, type Dataset, type DatasetError, type DatasetMetadata, type DuplicateRun, type Endpoint, type EvalApi, type Mode, type Options, type RunInput, type Selection, type Upload, type UploadInput } from './api';
+import { DatasetErrorBanner } from './DatasetErrorBanner';
 import { EndpointSelect, useEndpoint } from './endpoint';
 import { buildCompareUrl } from './compare/compareUrl';
 import { MAX_UNITS } from './constants';
@@ -29,6 +30,7 @@ export function NewRun({ api, onLaunchCreated }: { api: EvalApi; onLaunchCreated
   const [endpoint, chooseEndpoint] = useEndpoint(endpointList);
   const [optionsLoading, setOptionsLoading] = useState(true);
   const [datasets, setDatasets] = useState<DatasetMetadata[]>([]);
+  const [datasetErrors, setDatasetErrors] = useState<DatasetError[]>([]);
   const [datasetId, setDatasetId] = useState('');
   const [dataset, setDataset] = useState<Dataset>();
   const [sessionLimit, setSessionLimit] = useState(0);
@@ -76,7 +78,7 @@ export function NewRun({ api, onLaunchCreated }: { api: EvalApi; onLaunchCreated
     let active = true;
     api.datasets(endpoint).then(result => {
       if (!active) return;
-      setDatasets(result.datasets);
+      setDatasets(result.datasets); setDatasetErrors(result.errors);
       setDatasetId(current => result.datasets.some(d => d.dataset_id === current) ? current : (result.datasets[0]?.dataset_id ?? ''));
     }).catch(e => { if (active) { setErrorKind('load'); setError(message(e)); } });
     return () => { active = false; };
@@ -196,6 +198,7 @@ export function NewRun({ api, onLaunchCreated }: { api: EvalApi; onLaunchCreated
 
   const selectedDataset = datasets.find(d => d.dataset_id === datasetId);
   return <section className="new-run">
+    <DatasetErrorBanner errors={datasetErrors} />
     <h1>New run</h1>
     <p>Compare MITI 4.2.1 coding across engines and human scores.</p>
     {error && <div role="alert"><p>{error}</p>{errorKind === 'action' ? <Button type="button" disabled={busy} onClick={() => { const action = lastAction.current; if (action) void mutate(action); else setError(''); }}>Retry</Button> : <Button type="button" disabled={busy} onClick={() => { setError(''); setOptionsLoading(true); setLoadAttempt(n => n + 1); }}>Reload choices</Button>}</div>}

@@ -20,6 +20,7 @@ export interface DatasetMetadata {
   dataset_id: string; title: string;
   source_media?: SourceMedia[]; transcript_origin?: TranscriptOrigin; labels_summary?: string; miti_version?: string | null; label_scheme?: string; language?: string;
 }
+export interface DatasetError { dataset_id: string; reason: string }
 export interface Dataset extends DatasetMetadata { sessions: { session_id: string; title: string; has_gold?: boolean; coded_span?: CodedSpan }[] }
 export interface Upload {
   upload_id: string;
@@ -80,7 +81,7 @@ export interface EvalApi extends CompareApi {
   deleteRun(id: string): Promise<{ run_id: string; status: RunStatus }>;
   rerun(id: string): Promise<RerunResult>;
   options(mode: Mode, uploadId?: string, endpoint?: Endpoint): Promise<Options>;
-  datasets(endpoint?: Endpoint): Promise<{ datasets: DatasetMetadata[] }>;
+  datasets(endpoint?: Endpoint): Promise<{ datasets: DatasetMetadata[]; errors: DatasetError[] }>;
   dataset(id: string): Promise<Dataset>;
   upload(input: UploadInput): Promise<Upload>;
   getUpload(id: string, signal?: AbortSignal): Promise<Upload>;
