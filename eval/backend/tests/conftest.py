@@ -2,7 +2,7 @@
 
 import pytest
 from helpers.native import compare_world, isolated_world, native_services  # noqa: F401
-from helpers.paths import MODELS_YAML, PRICES_YAML
+from helpers.paths import MODELS_YAML, PRICES_YAML, ROUTES_YAML
 
 from onolys_eval_backend.config import EvalConfig
 
@@ -19,6 +19,7 @@ def settings_come_from_arguments(monkeypatch):
 @pytest.fixture(autouse=True)
 def config_files_come_from_onolys_infra(monkeypatch):
     """Eval owns no config copies; code reads models and prices from the product files by env path."""
+    monkeypatch.setenv("ROUTES_FILE", str(ROUTES_YAML))  # the engine requires a routes file
     monkeypatch.setenv("MODELS_FILE", str(MODELS_YAML))
     monkeypatch.setenv("PRICES_FILE", str(PRICES_YAML))
 
