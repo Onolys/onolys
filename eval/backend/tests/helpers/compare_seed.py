@@ -21,6 +21,8 @@ from onolys_eval_backend.scheduler import admission, recovery, state, tick
 from onolys_eval_backend.scheduler.plan import provider_of, run_id_for
 
 CREATED_AT = "2026-11-20T10:00:00+00:00"
+# A fixed engine commit keeps recorded reports (web fixtures) independent of the checkout HEAD.
+ENGINE_GIT_SHA = "b40cf8a8c6346a18a61fc32bc4de85500475bb58"
 
 
 def when(stamp):
@@ -199,7 +201,7 @@ def _create_runs(services, scenario, prefix, engine_version):
     n = len(combos) * len(body.engines)
     # Stable public ids and dates keep snapshots readable and exercise versioned compare labels.
     ids = iter([prefix, prefix, *(f"{prefix}-{i}" for i in range(1, n))])
-    provenance = create.engine_identity()
+    provenance = {**create.engine_identity(), "engine_git_sha": ENGINE_GIT_SHA}
     if engine_version is not None:
         provenance["engine_version"] = engine_version
     with pytest.MonkeyPatch.context() as patch:

@@ -30,6 +30,7 @@ def group(services, engine=EVALUATION_IDS[0], *, sessions=1, repeats=1, model_id
     model = services.models[model_id] if model_id else next(iter(services.models.values()))
     tier = next(iter(model.tiers.values()))
     body = RunRequest(
+        endpoint="miti",
         input={"dataset_id": dataset_id, "session_ids": [s["dataset_session_id"] for s in specs]},
         name="Synthetic", engines=[engine], repeats=repeats,
         selection={"models": [model.id], "tiers": [tier.id], "efforts": [tier.default_effort]},
