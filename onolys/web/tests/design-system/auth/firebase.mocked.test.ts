@@ -1,10 +1,9 @@
-// The cases the emulator cannot produce (a revoked session mid-flow, sign-in errors that follow an
-// "email already in use", a failed redirect result): the Firebase SDK is mocked here, nothing else.
-// Everything the emulator can express is in firebase.test.ts.
+// The Firebase SDK is mocked here to control auth timing and errors. Integration coverage is in
+// firebase.test.ts.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const currentUser = { reload: vi.fn(), getIdToken: vi.fn(), emailVerified: true, uid: "u", email: "a@b.co" };
-const auth = { currentUser: currentUser as unknown | null, authStateReady: () => Promise.resolve(), emulatorConfig: null };
+const auth = { currentUser: currentUser as unknown | null, authStateReady: vi.fn<() => Promise<void>>(), emulatorConfig: null };
 const m = {
   applyActionCode: vi.fn(),
   checkActionCode: vi.fn(),
@@ -43,6 +42,7 @@ const make = () => createFirebaseAuthService({ apiKey: "AIzaSy", authDomain: "d"
 beforeEach(() => {
   vi.resetAllMocks();
   auth.currentUser = currentUser;
+  auth.authStateReady.mockResolvedValue(undefined);
   currentUser.getIdToken.mockResolvedValue("t");
   m.getRedirectResult.mockResolvedValue(null);
 });
@@ -57,6 +57,32 @@ describe("firebase applyEmailChange when the change revoked the session", () => 
     m.reload.mockRejectedValue({ code: "auth/user-token-expired" });
     await make().applyEmailChange("oob");
     expect(m.signOut).toHaveBeenCalledWith(auth);
+  });
+});
+
+describe("firebase applyEmailVerification", () => {
+  it("waits for the persisted session and refreshes the restored user's token", async () => {
+    auth.currentUser = null;
+    auth.authStateReady.mockImplementation(async () => {
+      await Promise.resolve();
+      auth.currentUser = currentUser;
+    });
+
+    await make().applyEmailVerification("oob");
+
+    expect(m.applyActionCode).toHaveBeenCalledWith(auth, "oob");
+    expect(m.reload).toHaveBeenCalledWith(currentUser);
+    expect(currentUser.getIdToken).toHaveBeenCalledWith(true);
+  });
+
+  it("applies the code when the restored session is signed out", async () => {
+    auth.currentUser = null;
+
+    await make().applyEmailVerification("oob");
+
+    expect(m.applyActionCode).toHaveBeenCalledWith(auth, "oob");
+    expect(m.reload).not.toHaveBeenCalled();
+    expect(currentUser.getIdToken).not.toHaveBeenCalled();
   });
 });
 

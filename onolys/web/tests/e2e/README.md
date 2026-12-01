@@ -26,7 +26,7 @@ npm --prefix web run e2e -- login --project=e2e
 npm --prefix web run e2e -- --headed
 ```
 
-The full suite has 104 cases. The PR subset selects 12 `@smoke` cases. Both use zero retries. `CI=1` uses three full-suite workers and two smoke workers. Local runs use four workers. Tests run independently with fresh browser contexts and emulator users.
+The full suite has 104 cases. The PR subset selects 13 `@smoke` cases, including the signed-in mobile layout journey. Both use zero retries. `CI=1` uses three full-suite workers and two smoke workers. Local runs use four workers. Tests run independently with fresh browser contexts and emulator users.
 
 For interactive app development, use two terminals from the repository root.
 

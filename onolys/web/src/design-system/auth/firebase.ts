@@ -114,6 +114,15 @@ export function createFirebaseAuthService(config: FirebaseWebConfig, options: Fi
     return auth.currentUser;
   };
 
+  async function refreshUser(): Promise<AuthUser | null> {
+    const user = auth.currentUser;
+    if (!user) return null;
+    await reload(user);
+    await user.getIdToken(true); // the cached token lacks email_verified until refreshed
+    emit();
+    return toUser(auth.currentUser);
+  }
+
   return {
     onAuthStateChanged(cb) {
       listeners.add(cb);
@@ -177,22 +186,11 @@ export function createFirebaseAuthService(config: FirebaseWebConfig, options: Fi
     async sendVerificationEmail(next) {
       await requestVerification(need(), next);
     },
-    async refreshUser() {
-      const user = auth.currentUser;
-      if (!user) return null;
-      await reload(user);
-      await user.getIdToken(true); // the cached token lacks email_verified until refreshed
-      emit();
-      return toUser(auth.currentUser);
-    },
+    refreshUser,
     async applyEmailVerification(oobCode) {
       await applyActionCode(auth, oobCode);
-      const user = auth.currentUser;
-      if (user) {
-        await reload(user);
-        await user.getIdToken(true); // the cached token lacks email_verified until refreshed
-        emit();
-      }
+      await auth.authStateReady();
+      await refreshUser();
     },
     async checkEmailVerificationCode(oobCode) {
       const info = await checkActionCode(auth, oobCode); // does not consume the code

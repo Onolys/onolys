@@ -1,5 +1,7 @@
 # Email action links (web)
 
+Audience: web contributors and maintainers.
+
 Every Firebase email action link (verification, password reset, change of email, recover email) points to our own page, `/auth/action` (`web/src/auth/pages/AuthAction.tsx`), not Google's hosted handler (`https://onolys.firebaseapp.com/__/auth/action`).
 
 **Who sends.** Verification emails are sent by the API through Resend; password-reset requests enqueue a durable worker task that sends through Resend (with an API fallback if enqueueing fails) (`POST /v1/auth/email/verification`, `POST /v1/auth/email/password-reset`; see `public-api.md`). Each reset request gets an opaque task key. Queue retries and the fallback send use the same key to deduplicate delivery in Resend. The sending service generates the link server-side and rewrites it to `<APP_BASE_URL>/auth/action?mode=...&oobCode=...`. Web no longer calls `sendEmailVerification` / `sendPasswordResetEmail`. Change-email and recover-email emails still come from Firebase's sender and use the project-wide action URL below.
@@ -8,7 +10,7 @@ Every Firebase email action link (verification, password reset, change of email,
 
 **Behaviour.**
 - The route is public and outside every auth guard (works signed out, unverified or verified).
-- `mode=verifyEmail`: the code is applied only when the user clicks "Verify my email" (mail scanners prefetch links and would consume the one-time code). Then the user is reloaded and the ID token refreshed so guards see `emailVerified`.
+- `mode=verifyEmail`: the code is applied only when the user clicks "Verify my email" (mail scanners prefetch links and would consume the one-time code). The page waits for Firebase to load the saved sign-in state. If the user is signed in, the page reloads the user and refreshes the ID token before showing the success screen.
 - `mode=resetPassword`: the code is checked on load (not consumed), then a new password (min 8 characters) is set.
 - `mode=verifyAndChangeEmail` (from `verifyBeforeUpdateEmail`): the code is checked on load (shows the new address, not consumed); applied only on click of "Confirm new email". The change revokes the session, so the user is told to log in again with the new email (if the session survived, "Continue" is offered).
 - `mode=recoverEmail` (sent to the old address after a change): the code is checked on load (shows the address to restore); applied only on click of "Restore this email". The success page suggests resetting the password (button sends a reset email to the restored address) since the account may be compromised.
