@@ -2,7 +2,7 @@
 
 import pytest
 import yaml
-from helpers.config import CONFIG_ROOT
+from helpers.config import CONFIG_ROOT, ROUTES_FILE
 
 from onolys_engine.errors import ConfigError
 from onolys_engine.llm.models import load_models
@@ -23,7 +23,7 @@ def clean_env(monkeypatch):
         monkeypatch.delenv(v, raising=False)
 
 
-def routes(env, preset="default", file=None):
+def routes(env, preset="default", file=ROUTES_FILE):
     env = {"MODELS_FILE": str(MODELS), **env}
     return resolve_preset(preset, load_registry(file, env=env), env)[0]
 
@@ -52,9 +52,12 @@ def test_one_of_two_is_a_config_error(env):
         routes(env)
 
 
-def test_provider_and_model_without_a_models_file_name_it():
+def test_provider_and_model_without_a_models_file_name_it(tmp_path):
+    routes_file = tmp_path / "env" / "routes.yaml"
+    routes_file.parent.mkdir()
+    routes_file.write_text(ROUTES_FILE.read_text(encoding="utf-8"), encoding="utf-8")
     with pytest.raises(ConfigError, match="MODELS_FILE"):
-        load_registry(env={"LLM_PROVIDER": "anthropic", "LLM_MODEL": "x"})
+        load_registry(routes_file, env={"LLM_PROVIDER": "anthropic", "LLM_MODEL": "x"})
 
 
 def test_unknown_provider():
@@ -156,11 +159,12 @@ def test_values_unsafe_for_deployment_are_rejected(field, value):
 
 def test_a_preset_wins_over_the_env_override(tmp_path):
     source = tmp_path / "routes.yaml"
-    source.write_text(
-        yaml.safe_dump(
-            {"presets": {"broken": {"routes": {"mid": {"litellm_id": "gemini/does-not-exist-0"}}}}}
-        )
-    )
+    data = yaml.safe_load(ROUTES_FILE.read_text(encoding="utf-8"))
+    data["presets"] = {
+        "default": {"routes": {}},
+        "broken": {"routes": {"mid": {"litellm_id": "gemini/does-not-exist-0"}}},
+    }
+    source.write_text(yaml.safe_dump(data))
     env = {"LLM_PROVIDER": "anthropic", "LLM_MODEL": "claude-sonnet-5-5"}
     assert routes(env, file=source)["mid"].litellm_id == "anthropic/claude-sonnet-5-5"
     assert routes(env, "broken", source)["mid"].litellm_id == "gemini/does-not-exist-0"
@@ -169,15 +173,11 @@ def test_a_preset_wins_over_the_env_override(tmp_path):
 
 def test_effort_keeps_other_extra_params(tmp_path):
     source = tmp_path / "routes.yaml"
-    source.write_text(
-        yaml.safe_dump(
-            {
-                "cheap": {
-                    "litellm_id": "gemini/gemini-4-hydrogen",
-                    "extra_params": {"reasoning_effort": "low", "other": 42},
-                }
-            }
-        )
-    )
+    data = yaml.safe_load(ROUTES_FILE.read_text(encoding="utf-8"))
+    data["cheap"] = {
+        "litellm_id": "gemini/gemini-4-hydrogen",
+        "extra_params": {"reasoning_effort": "low", "other": 42},
+    }
+    source.write_text(yaml.safe_dump(data))
     r = routes({"LLM_EFFORT": "medium"}, file=source)
     assert r["cheap"].extra_params == {"reasoning_effort": "medium", "other": 42}

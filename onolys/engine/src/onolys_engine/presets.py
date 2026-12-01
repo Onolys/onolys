@@ -28,7 +28,7 @@ def list_presets(
     source: Path | RouteRegistry | None = None, prod_name: str | None = None
 ) -> list[PresetInfo]:
     """List every preset. `source` is
-    a routes file (None: ROUTES_FILE or the packaged one); `prod_name` marks the default preset
+    a routes file (None: ROUTES_FILE; required); `prod_name` marks the default preset
     (None: env DEFAULT_PRESET, else `default`). API/eval callers apply their own availability
     filters."""
     registry = source if isinstance(source, RouteRegistry) else load_registry(source)

@@ -19,7 +19,7 @@ Provider keys are the standard variables LiteLLM reads, for example `GEMINI_API_
 | `AUDIO_BUCKET` | empty | Cloud Storage bucket for audio. |
 | `CORS_ORIGINS` | empty | Comma-separated exact origins. |
 | `TASKS_QUEUE`, `TASKS_SA`, `WORKER_URL` | empty | Cloud Tasks queue, its service account, and the worker URL. |
-| `ROUTES_FILE`, `DEFAULT_PRESET` | empty | Model routes file and preset; see [llm-client.md](../implementation/llm-client.md). |
+| `ROUTES_FILE`, `DEFAULT_PRESET` | empty | Model routes file (required to run the engine) and preset; see [llm-client.md](../implementation/llm-client.md). |
 | `ENABLED_EXTRA_PRESETS` | empty | Presets besides the default that users may pick. |
 | `MAX_ACTIVE_RUNS` | `1` | Runs in flight per user. |
 | `SESSION_CAP_DAY`, `AI_CAP_DAY` | `10`, `5` | Daily run and AI-interview caps per user. |

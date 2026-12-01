@@ -103,6 +103,16 @@ def test_volleys_step_writes_state(tmp_path):
     assert [v.id for v in state.volleys] == ["v1", "v2"]
 
 
+def test_volleys_step_defaults_are_the_shared_policy_and_overrides_win(tmp_path):
+    turns = [("A", "hello there"), ("B", "ok then"), ("A", "more"), ("B", "a long enough reply")]
+    state = make_state(tmp_path)
+    state.turns = role_turns(turns)
+    default = [[t.id for t in v.turns] for v in volleys(state).volleys]
+    assert default == [[t.id for t in v.turns] for v in vols(turns)]
+    strict = volleys(state, min_other_words=2, min_other_chars=4)
+    assert len(strict.volleys) > len(default)
+
+
 def reflection_state(tmp_path, spec, codes):
     from helpers.builders import inst
 

@@ -32,5 +32,5 @@ def test_shipped_routes_and_non_test_presets_match_model_capabilities(environmen
 def test_llm_override_without_models_file_names_models_file(monkeypatch):
     monkeypatch.delenv("ROUTES_FILE", raising=False)
     monkeypatch.delenv("MODELS_FILE", raising=False)
-    with pytest.raises(ConfigError, match="MODELS_FILE"):
+    with pytest.raises(ConfigError, match="ROUTES_FILE"):
         load_registry(env={"LLM_PROVIDER": "anthropic", "LLM_MODEL": "x"})

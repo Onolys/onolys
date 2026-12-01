@@ -10,6 +10,7 @@ from onolys_api.app import create_app
 from onolys_api.config import Settings
 from onolys_api.data.local_blobs import LocalBlobStore
 
+STAGING_ROUTES = Path(__file__).resolve().parents[2] / "infra" / "staging" / "routes.yaml"
 SCHEMA = (
     Path(__file__).resolve().parents[3] / "docs/contracts/public/public-error-response.schema.json"
 )
@@ -18,6 +19,12 @@ SCHEMA = (
 @pytest.fixture(autouse=True)
 def auth_project(monkeypatch):
     monkeypatch.setenv("AUTH_PROJECT", "demo-onolys")
+
+
+@pytest.fixture(autouse=True)
+def routes_file(monkeypatch):
+    """The engine needs a routes file; tests read the staging one, as the engine tests do."""
+    monkeypatch.setenv("ROUTES_FILE", str(STAGING_ROUTES))
 
 
 @pytest.fixture

@@ -55,9 +55,7 @@ def test_pipeline_thresholds_live_in_the_pipeline_not_the_protocol(engine):
         {"role": "subject", "n": 5, "severity": "error"},
         {"role": "other", "n": 3, "severity": "error"},
     ]
-    assert by_name["segment.volleys"] == [
-        {"min_other_words": 3, "min_other_chars": 6, "break_on": ["question"]}
-    ]
+    assert by_name["segment.volleys"] == [{}]  # the default policy in `constants.py`
     assert not {"input_checks", "volley", "compare", "params"} & set(engine.protocol().data)
 
 

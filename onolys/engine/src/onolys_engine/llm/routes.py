@@ -1,7 +1,7 @@
 """Model-route registry and presets.
 
-Model choice is data: the default routes in `constants.py`, overridden by the routes and presets
-a YAML file (the path in env ROUTES_FILE) defines. A run uses one route, a tier name
+Model choice is data: the routes and presets a YAML file defines (the path in env ROUTES_FILE,
+or the `path` argument; required). A run uses one route, a tier name
 (`cheap|mid|strong`), chosen by its preset or override. Env overrides (applied to the base
 routes, before a preset's overrides):
 LLM_PROVIDER + LLM_MODEL (both or neither; validated against models.yaml) set the text routes'
@@ -9,7 +9,6 @@ LLM_PROVIDER + LLM_MODEL (both or neither; validated against models.yaml) set th
 LLM_EFFORT overrides reasoning_effort on the text routes, validated for their models.
 """
 
-import copy
 import os
 import re
 from dataclasses import dataclass, field, replace
@@ -28,8 +27,6 @@ from onolys_engine.constants import (
     DEFAULT_MAX_RETRIES,
     DEFAULT_PRESET_ENV,
     DEFAULT_PRESET_NAME,
-    DEFAULT_PRESETS,
-    DEFAULT_ROUTES,
     DEFAULT_TIMEOUT_S,
     EFFORT_ENV,
     MODEL_ENV,
@@ -91,11 +88,11 @@ class RouteRegistry:
         return _resolve_all(self.raw_routes)
 
 
-def routes_path() -> Path | None:
-    """The routes file named by env ROUTES_FILE, or None (the defaults in `constants.py`)."""
+def routes_path() -> Path:
+    """The routes file named by env ROUTES_FILE; `ConfigError` when unset or not a file."""
     env = os.environ.get(ROUTES_ENV)
     if not env:
-        return None
+        raise ConfigError(f"set {ROUTES_ENV} to the routes file")
     p = Path(env)
     if not p.is_file():
         raise ConfigError(f"{ROUTES_ENV}={env!r} is not a file")
@@ -183,20 +180,17 @@ def _apply_env(
 
 
 def load_registry(path: Path | None = None, env: dict[str, str] | None = None) -> RouteRegistry:
-    """The default routes and presets, overridden by the routes file (`path`, else ROUTES_FILE),
-    with env overrides applied; validated."""
+    """The routes and presets of the routes file (`path`, else ROUTES_FILE), with env overrides
+    applied; validated. `ConfigError` when no routes file is given."""
     env = dict(os.environ) if env is None else env
     src = path or routes_path()
-    data: dict[str, Any] = {}
-    if src is not None:
-        data = yaml.safe_load(src.read_text(encoding="utf-8")) or {}
-        if not isinstance(data, dict):
-            raise ConfigError(f"routes file {src} must be a mapping")
-    presets_raw = {**copy.deepcopy(DEFAULT_PRESETS), **(data.pop("presets", None) or {})}
+    data = yaml.safe_load(src.read_text(encoding="utf-8")) or {}
+    if not isinstance(data, dict):
+        raise ConfigError(f"routes file {src} must be a mapping")
+    presets_raw = data.pop("presets", None) or {}
     if not isinstance(presets_raw, dict):
         raise ConfigError("`presets` must be a mapping")
-    raw = {**copy.deepcopy(DEFAULT_ROUTES), **{k: v for k, v in data.items()
-                                             if not str(k).startswith("_")}}
+    raw = {k: v for k, v in data.items() if not str(k).startswith("_")}
     for name, entry in raw.items():
         if not isinstance(entry, dict):
             raise ConfigError(f"route {name!r} must be a mapping")
@@ -204,8 +198,7 @@ def load_registry(path: Path | None = None, env: dict[str, str] | None = None) -
     for pname, p in presets_raw.items():
         p = dict(p or {})
         presets[str(pname)] = Preset(routes=dict(p.pop("routes", None) or {}), extra=p)
-    models = src.parent.parent / "models.yaml" if src is not None else None
-    reg = RouteRegistry(_apply_env(raw, env, models), presets)
+    reg = RouteRegistry(_apply_env(raw, env, src.parent.parent / "models.yaml"), presets)
     reg.routes()  # validate base
     for pname in presets:
         _resolve_all(_overlay(reg.raw_routes, presets[pname].routes))
