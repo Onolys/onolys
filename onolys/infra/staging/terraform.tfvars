@@ -33,10 +33,8 @@ apis = [
   "generativelanguage.googleapis.com",
 ]
 registry_description             = "Onolys staging images"
-wif_attribute_condition          = "assertion.repository=='%s' && assertion.ref=='refs/heads/main'"
 wif_provider_display_name        = null
 deployer_display_name            = "Onolys staging deployer"
-deployer_wif_principal           = "attribute.repository/{repository}"
 deployer_registry_role           = "roles/artifactregistry.writer"
 firebase_project_get_title       = "Firebase project get (deployer)"
 firebase_project_get_description = null
@@ -54,11 +52,6 @@ api_min_instances             = 0
 api_max_instances             = 3
 alerts_enabled                = false
 resend_secret_wired           = true
-wif_attribute_mapping = {
-  "google.subject"       = "assertion.sub"
-  "attribute.repository" = "assertion.repository"
-  "attribute.ref"        = "assertion.ref"
-}
 deployer_indexes_condition = {
   title       = "environment-database-only"
   description = "Only this isolated environment database"

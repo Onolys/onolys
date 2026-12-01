@@ -5,14 +5,18 @@ import sys
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from google.cloud.logging.handlers import StructuredLogHandler
 from onolys_api.auth.cache import NoStoreMiddleware
+from onolys_api.request_body import BodyLimitMiddleware
 from starlette.middleware.errors import ServerErrorMiddleware
+from starlette.types import Scope
 
 from onolys_eval_backend.allowlist import ClaimsVerifier
 from onolys_eval_backend.auth import EvalAuthMiddleware, TokenVerifier
 from onolys_eval_backend.compare.cache import CompareCache
 from onolys_eval_backend.config import EvalConfig
+from onolys_eval_backend.constants import MAX_JSON_BODY_BYTES
 from onolys_eval_backend.reports import load_reports
 from onolys_eval_backend.services import EvalServices
 
@@ -24,6 +28,18 @@ def configure_logging() -> None:
     root.setLevel(logging.INFO)
     if not any(isinstance(h, StructuredLogHandler) for h in root.handlers):
         root.addHandler(StructuredLogHandler(stream=sys.stdout))
+
+
+def _body_limit_exempt(scope: Scope) -> bool:
+    # The multipart endpoint bounds its own stream and closes the parser's spooled files.
+    return scope["method"] == "POST" and scope["path"].rstrip("/") == "/v1/uploads"
+
+
+def _body_limit_response(_scope: Scope) -> JSONResponse:
+    return JSONResponse(
+        {"error": {"code": "upload_too_large", "message": "Request body exceeds the size limit."}},
+        status_code=413,
+    )
 
 
 def create_app(
@@ -82,6 +98,12 @@ def create_app(
     async def health() -> dict[str, str]:
         return {"status": "ok"}
 
+    app.add_middleware(
+        BodyLimitMiddleware,
+        limit=MAX_JSON_BODY_BYTES,
+        reject=_body_limit_response,
+        exempt=_body_limit_exempt,
+    )
     app.add_middleware(
         EvalAuthMiddleware, config=config, verifier=verifier, task_verifier=task_verifier
     )

@@ -79,6 +79,39 @@ async def test_oversized_json_body_is_413(client):
     assert r.status_code == 413
 
 
+async def test_rejected_stream_never_reaches_session_creation(
+    client, app, firestore_client, blobs, monkeypatch
+):
+    from unittest.mock import Mock
+
+    from onolys_api.constants import MAX_JSON_BODY_BYTES
+
+    enqueue = Mock()
+    monkeypatch.setattr(app.state.queue, "enqueue", enqueue)
+
+    async def chunks():
+        yield b'{"title":"'
+        yield b"x" * MAX_JSON_BODY_BYTES
+        yield b'"}'
+
+    r = await client.post(
+        "/v1/sessions",
+        content=chunks(),
+        headers={
+            **auth_headers(),
+            "Content-Type": "application/json",
+            "Origin": "https://app.onolys.com",
+        },
+    )
+    assert r.status_code == 413
+    assert r.json()["details"][0]["code"] == "body_too_large"
+    assert r.headers["cache-control"] == "private, no-store"
+    assert r.headers["access-control-allow-origin"] == "https://app.onolys.com"
+    assert not list(firestore_client.collections())
+    assert blobs.list_keys("") == []
+    enqueue.assert_not_called()
+
+
 async def test_normal_json_body_still_accepted(client):
     r = await client.post("/v1/sessions", json={"title": "ok"}, headers=auth_headers())
     assert r.status_code == 202
