@@ -32,7 +32,7 @@ Enforcement: the reviewer reads these rules against the diff. Rule 18 is also ch
    - Allowed exception: eval-only optional fields in the shared report contract (e.g. `classifier`), which must be null in the product.
 
 6. **Dev tools live in `tools/` and are not shipped.** (Flag)
-   - Do: put them in `engine/tools/`.
+   - Do: put them in `onolys/engine/tools/`.
    - Don't: mix them into the shipped package.
 
 ## Code shape
@@ -50,7 +50,7 @@ Enforcement: the reviewer reads these rules against the diff. Rule 18 is also ch
    - Don't: write parallel fake classes (`repo/fake.py`) or an in-memory Firestore.
 
 10. **Constants: one `constants.py` per package.** (Block)
-    - Do: engine and api each have one `constants.py` (eval has its own in its repo); `constants.ts` per app or package for TypeScript. Collection names, storage paths, limits, model ids, state names live there. Per-environment values go in env YAML or env vars.
+    - Do: engine and api each have one `constants.py` (eval has its own under `eval/`); `constants.ts` per app or package for TypeScript. Collection names, storage paths, limits, model ids, state names live there. Per-environment values go in env YAML or env vars.
     - Don't: scatter literals elsewhere.
 
 11. **One source per instruction.** (Block)
@@ -68,14 +68,14 @@ Enforcement: the reviewer reads these rules against the diff. Rule 18 is also ch
     - Don't: add new ADRs. Not applied during the revamp (docs are frozen); this rule takes effect after.
 
 14. **Tests mirror source; behaviour-named files.** (Flag)
-    - Do: `src/x/audio/validate.py` -> `tests/audio/test_validate.py`; `web/src/features/x` -> `web/tests/features/x`. Shared helpers in `tests/helpers/`.
+    - Do: `src/x/audio/validate.py` -> `tests/audio/test_validate.py`; `onolys/web/src/features/x` -> `onolys/web/tests/features/x`. Shared helpers in `tests/helpers/`.
     - Don't: scatter helpers or name files after implementation details.
 
 ## UI and clean-up
 
-15. **`@onolys/common` is the design system.** (Block)
-    - Do: themes, tokens, every reusable component, common shell pieces (header, footer, account menu, theme toggle, sign-in) and generic helpers (`format`) live in the package. Products keep only product-specific parts.
-    - Don't: re-implement shared UI inside a product.
+15. **`onolys/web` shared UI is the design system.** (Block)
+    - Do: themes, tokens, reusable components, shell pieces (header, footer, account menu, theme toggle, sign-in) and generic helpers (`format`) live in `onolys/web/src/design-system/`. `eval/web` imports them through its alias. A feature keeps only what is specific to it.
+    - Don't: re-implement shared UI inside a feature or in `eval/web`.
 
 16. **No legacy or compat code before launch.** (Block)
     - Do: delete old setups, shims, migration and guard tests, legacy CSS layers. Git history is the archive.
