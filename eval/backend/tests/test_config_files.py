@@ -5,8 +5,8 @@ import tomllib
 from pathlib import Path
 
 import yaml
-from onolys_engine import load_registry
 from helpers.paths import INFRA, MODELS_YAML, PRICES_YAML, ROUTES_YAML
+from onolys_engine import load_registry
 
 REPO = INFRA.parents[1]
 DOCKERFILE = REPO / "eval/backend/Dockerfile"
