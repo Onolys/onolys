@@ -9,13 +9,13 @@ Source of truth: docs/agent_files/docs-repo-merge-20261130-2045/04-ci-deploy/PRD
 | # | Task | Depends on | Status |
 |---|---|---|---|
 | 1 | `path-filters.yml` and case-table test | 01 | done |
-| 2 | Prod workflows and merged `_deploy-cloudrun.yml` | 1 | in-progress |
-| 3 | Eval workflows, shards, scope gate | 1, 2, 02, 03 | todo |
-| 4 | `repo-checks`: import guard, jscpd, links, actionlint | 1, 01, 02, 03 | todo |
-| 5 | Cloud cutover prep: WIF Terraform, env `eval`, vars | 3 | todo |
-| 6 | Catalog 503 root cause (dev-bug) | 01 | in-progress |
-| 7 | Catalog backend: errors list, logging, tests | 6, 03 | todo |
-| 8 | Eval web error banner | 7, 02, 03 | todo |
+| 2 | Prod workflows and merged `_deploy-cloudrun.yml` | 1 | done |
+| 3 | Eval workflows, shards, scope gate | 1, 2, 02, 03 | done |
+| 4 | `repo-checks`: import guard, jscpd, links, actionlint | 1, 01, 02, 03 | in-progress |
+| 5 | Cloud cutover prep: WIF Terraform, env `eval`, vars | 3 | in-progress |
+| 6 | Catalog 503 root cause (dev-bug) | 01 | done |
+| 7 | Catalog backend: errors list, logging, tests | 6, 03 | done |
+| 8 | Eval web error banner | 7, 02, 03 | done |
 | 9 | Pre-merge live steps and dry-run verification | 3, 4, 5, 7, 8 | todo |
 | 10 | Merge PR 1 and first deploy watch (post-merge) | 9 | todo |
 | 11 | Post-merge no-op deploy check and cutover record (post-merge) | 10 | todo |
