@@ -1,26 +1,12 @@
 {
-  "$comment": "Stable contract shared by the report, API and web layers. Every item key optional/nullable (partial ratings are valid); change_goal is required to start a run by the API gate, not by this schema. coded_span.from_s/to_s are seconds.",
+  "$comment": "Partial ratings use protocol item IDs for globals and counts. The API requires a nonblank change_goal on final submission.",
   "$id": "https://onolys.invalid/schemas/miti-4.2.1/rating.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "properties": {
     "change_goal": {
-      "type": "string"
-    },
-    "coded_span": {
-      "additionalProperties": false,
-      "properties": {
-        "from_s": {
-          "minimum": 0,
-          "type": "number"
-        },
-        "to_s": {
-          "minimum": 0,
-          "type": "number"
-        }
-      },
       "type": [
-        "object",
+        "string",
         "null"
       ]
     },
@@ -424,6 +410,6 @@
       ]
     }
   },
-  "title": "MITI 4.2.1 rating card (in-app rating input; keys must equal pack item ids)",
+  "title": "MITI 4.2.1 rating card",
   "type": "object"
 }

@@ -47,7 +47,6 @@ async def env(repo, hook_calls):
 def card(**kw):
     base = {
         "change_goal": "cut back on drinking",
-        "coded_span": {"from_s": 0, "to_s": 600},
         "globals": {"cct": {"score": 4, "reason": "good"}},
         "counts": {"gi": {"count": 2, "note": "n"}},
         "notes": "extra",
@@ -104,20 +103,21 @@ async def test_draft_checks_shape_and_limits_only(env):
         ({"counts": {"cct": {"count": 1}}}, "counts/cct", "unknown_key"),
         ({"globals": {"cct": {"score": 9}}}, "globals/cct/score", "out_of_range"),
         ({"counts": {"gi": {"count": -1}}}, "counts/gi/count", "out_of_range"),
-        ({"coded_span": {"from_s": -1, "to_s": 5}}, "coded_span/from_s", "out_of_range"),
+        ({"coded_span": {"from_s": 0, "to_s": 5}}, "coded_span", "unknown_key"),
         ({"globals": {"cct": {"score": "x"}}}, "globals/cct/score", "invalid_type"),
     ],
 )
 @pytest.mark.parametrize("final", [False, True])
-async def test_engine_rules_reject_with_engine_issue_format(env, bad, path, code, final):
-    """Cards the interim jsonschema-only validator accepted; the engine rejects them."""
+async def test_invalid_card_returns_field_and_issue_code(env, bad, path, code, final):
     c, h, repo, uid, sid = env
     r = await put(c, h, sid, {"final": final, "card": card(**bad)})
     assert r.status_code == 422, r.text
     details = r.json()["details"]
-    assert any(d["field"] == path and d["issue"] == code for d in details), details
-    assert all(d["code"] == "rating_invalid" for d in details)
+    assert [(d["field"], d["issue"], d["code"]) for d in details] == [
+        (path, code, "rating_invalid"),
+    ]
     assert data_docs.latest_rating(repo, uid, sid) is None
+    assert data_docs.get_rating_draft(repo, uid, sid) is None
 
 
 async def test_draft_with_unset_change_goal_still_autosaves(env):
@@ -158,7 +158,6 @@ async def test_limits_at_boundary_ok(env):
         {"globals": {"cct": {"score": 6}}},
         {"globals": {"nope": {"score": 3}}},
         {"counts": {"gi": {"count": -1}}},
-        {"coded_span": {"from_s": 10, "to_s": 5}},
         {"change_goal": "  "},
     ],
 )
@@ -181,13 +180,11 @@ async def test_final_requires_change_goal(env):
     assert r.status_code == 422 and r.json()["details"][0]["code"] == "rating_invalid"
 
 
-async def test_final_without_coded_span_preserves_the_caller_span(env):
+async def test_final_rating_preserves_the_session_span(env):
     c, h, repo, uid, sid = env
     span = {"start_turn": 0, "end_turn": 1}
     data_docs.update_session(repo, uid, sid, {"coded_span": span})
-    c2 = card()
-    del c2["coded_span"]
-    assert (await put(c, h, sid, {"final": True, "card": c2})).status_code == 202
+    assert (await put(c, h, sid, {"final": True, "card": card()})).status_code == 202
     assert data_docs.get_session(repo, uid, sid).coded_span.model_dump(exclude_none=True) == span
 
 

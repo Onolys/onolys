@@ -193,6 +193,6 @@ CI job `api` regenerates both and fails on any diff.
 
 ### Caller-selected coding span
 
-`POST /v1/sessions` accepts `coded_span` for its first run. `POST /v1/sessions/{id}/runs` accepts an override; omission reuses the session span, and explicit null codes the whole transcript. Use exactly `{start_ms,end_ms}` or `{start_turn,end_turn}`, with nonnegative integer bounds and end greater than start. Both ranges are half-open; turn indices start at zero. The rating card's own seconds span is stored separately and does not control coding.
+`POST /v1/sessions` accepts `coded_span` for its first run. `POST /v1/sessions/{id}/runs` accepts an override; omission reuses the session span, and explicit null codes the whole transcript. Use exactly `{start_ms,end_ms}` or `{start_turn,end_turn}`, with nonnegative integer bounds and end greater than start. Both ranges are half-open; turn indices start at zero.
 
 Shape errors return 422 `invalid_coded_span`. Transcript upload and manual run start also validate selection against the transcript before reserving usage: untimed time ranges, out-of-range turn slices and empty time selections return the same error. A coded portion over 25 minutes or 6,000 words returns 422 `session_too_long`, asking for a narrower span. Audio input can only be checked once transcription finishes; these errors then appear on the failed session.
