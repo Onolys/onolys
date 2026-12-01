@@ -445,7 +445,8 @@ run "voice_least_privilege_staging" {
       google_cloud_scheduler_job.sweep.http_target[0].oidc_token[0].audience == trimsuffix(google_cloud_scheduler_job.sweep.http_target[0].uri, "/tasks/sweep") &&
       google_cloud_scheduler_job.sweep.http_target[0].oidc_token[0].service_account_email == "tasks_invoker@example.invalid" &&
       one([for setting in google_cloud_run_v2_service.api.template[0].containers[0].env : setting.value if setting.name == "WORKER_URL"]) == google_cloud_scheduler_job.sweep.http_target[0].oidc_token[0].audience &&
-      google_cloud_run_v2_service.api.ingress == "INGRESS_TRAFFIC_ALL"
+      google_cloud_run_v2_service.api.ingress == "INGRESS_TRAFFIC_ALL" &&
+      length([for entry in google_cloud_run_v2_service.api.template[0].containers[0].env : entry.name if entry.name == "SESSION_CAP_DAY" || startswith(entry.name, "AI_")]) == 0
     )
     error_message = "The worker requires same-project delivery to its default URL, internal ingress and the dedicated OIDC invoker. The API needs public ingress."
   }

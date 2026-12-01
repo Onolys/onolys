@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 from onolys_engine import SttRun, Transcript, TranscriptTurn, log_event
 from pydantic import BaseModel
 
-from onolys_api.constants import CANONICAL_MIME, DEFAULT_MAX_DURATION_S
+from onolys_api.constants import CANONICAL_MIME
 from onolys_api.constants import STT_MAX_GAP_MS as DEFAULT_MAX_GAP_MS
 from onolys_api.data.paths import canonical_key
 
@@ -28,7 +28,7 @@ class SttParams(BaseModel):
     speakers_min: int = 2
     speakers_max: int = 2
     options: dict = {}  # provider-only fields
-    max_audio_s: float = DEFAULT_MAX_DURATION_S  # longest audio per call (Chirp 3 batch: 20 min)
+    max_audio_s: float | None = None  # longest audio per call; set from stt_providers.yaml
 
 
 class AudioRef(BaseModel):

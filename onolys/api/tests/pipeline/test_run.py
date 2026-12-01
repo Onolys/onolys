@@ -153,7 +153,7 @@ async def env(settings, blobs, tmp_path, monkeypatch, *, db_factory):
     routes = tmp_path / "routes.yaml"
     routes.write_text(ROUTES)
     (tmp_path / "stt_providers.yaml").write_text(
-        "providers:\n  base: {provider: p1, model: m1}\ndefault: base\nby_language: {}\n"
+        "providers:\n  base: {provider: p1, model: m1, max_audio_s: 1200}\ndefault: base\nby_language: {}\n"
     )
     repo = db_factory(blobs)
     recorded = spy(monkeypatch, repo)

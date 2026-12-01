@@ -78,13 +78,15 @@ variable "api_max_instances" {
 }
 
 variable "session_cap_day" {
-  type    = number
-  default = 10
+  description = "Override of the app default (Settings); null omits the env var."
+  type        = number
+  default     = null
 }
 
 variable "ai_cap_day" {
-  type    = number
-  default = 5
+  description = "Override of the app default (Settings); null omits the env var."
+  type        = number
+  default     = null
 }
 
 variable "default_preset" {
@@ -136,49 +138,57 @@ variable "voice_max_instances" {
 }
 
 variable "ai_max_seconds" {
-  type    = number
-  default = 600
+  description = "Override of the app default (Settings); null omits the env var."
+  type        = number
+  default     = null
 }
 
 variable "ai_warn_seconds" {
-  type    = number
-  default = 480
+  description = "Override of the app default (Settings); null omits the env var."
+  type        = number
+  default     = null
 }
 
 variable "ai_min_seconds" {
-  type    = number
-  default = 300
+  description = "Override of the app default (Settings); null omits the env var."
+  type        = number
+  default     = null
 }
 
 variable "ai_tolerance_seconds" {
-  type    = number
-  default = 30
+  description = "Override of the app default (Settings); null omits the env var."
+  type        = number
+  default     = null
 }
 
 variable "ai_mismatch_min_seconds" {
-  description = "Relay/upload duration mismatch tolerated up to max(this, ai_mismatch_pct % of the relay duration); beyond it the session stops as our error."
+  description = "Relay/upload duration mismatch tolerated up to max(this, ai_mismatch_pct % of the relay duration); beyond it the session stops as our error. Null omits the env var (Settings default)."
   type        = number
-  default     = 60
+  default     = null
 }
 
 variable "ai_mismatch_pct" {
-  type    = number
-  default = 15
+  description = "Override of the app default (Settings); null omits the env var."
+  type        = number
+  default     = null
 }
 
 variable "ai_abandon_count_seconds" {
-  type    = number
-  default = 30
+  description = "Override of the app default (Settings); null omits the env var."
+  type        = number
+  default     = null
 }
 
 variable "ai_reconnect_seconds" {
-  type    = number
-  default = 60
+  description = "Override of the app default (Settings); null omits the env var."
+  type        = number
+  default     = null
 }
 
 variable "ai_mic_gate" {
-  type    = bool
-  default = false
+  description = "Override of the app default (Settings); null omits the env var."
+  type        = bool
+  default     = null
 }
 
 variable "app_base_url" {

@@ -75,7 +75,7 @@ async def flow(settings, blobs, tmp_path, *, db_factory):
     routes = tmp_path / "routes.yaml"
     routes.write_text(ROUTES)
     (tmp_path / "stt_providers.yaml").write_text(
-        "providers:\n  base: {provider: p1, model: m1}\ndefault: base\nby_language: {}\n"
+        "providers:\n  base: {provider: p1, model: m1, max_audio_s: 1200}\ndefault: base\nby_language: {}\n"
     )
     app = create_app(
         settings.model_copy(update={'extra_presets': ("fast",), 'routes_file': str(routes), 'adapters': "stub"}),
@@ -176,7 +176,7 @@ async def test_combined_local_auto_runs_stub_flow_to_report(blobs, tmp_path, mon
     routes = tmp_path / "routes.yaml"
     routes.write_text(ROUTES)
     (tmp_path / "stt_providers.yaml").write_text(
-        "providers:\n  base: {provider: p1, model: m1}\ndefault: base\nby_language: {}\n"
+        "providers:\n  base: {provider: p1, model: m1, max_audio_s: 1200}\ndefault: base\nby_language: {}\n"
     )
 
     s = Settings(env="local", service_mode="combined", adapters="stub",

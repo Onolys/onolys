@@ -8,7 +8,7 @@ from helpers.transcription import SID, T0, UID, Env, FlakyPollStt, RecQueue, fix
 from helpers.transcription import make_env as make_env
 
 from onolys_api.config import Settings
-from onolys_api.constants import STT_TIME_LIMIT_S, TRANSCRIPT_ID
+from onolys_api.constants import TRANSCRIPT_ID
 from onolys_api.data import docs as data_docs
 from onolys_api.data.models import (
     RecordingDoc,
@@ -228,7 +228,7 @@ def test_polls_stop_at_the_time_limit(blobs, *, db_factory):
 def test_a_result_at_the_limit_is_still_taken(blobs, *, db_factory):
     env = Env(blobs, fixture_stt(blobs, {"A": 60, "B": 60}), db_factory=db_factory)
     env.start()
-    env.clock.advance(STT_TIME_LIMIT_S)
+    env.clock.advance(Settings(env="test").stt_time_limit_s)
     env.runner.handle(env.queue.pending.pop(0), 0)
     assert env.session.state == "awaiting_input"
 

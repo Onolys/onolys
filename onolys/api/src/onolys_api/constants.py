@@ -120,7 +120,6 @@ SEEN_USERS_TTL_S = 3600
 # Audio upload policy and bounded media processing.
 MAX_UPLOAD_BYTES = 300 * 1024 * 1024
 MIN_DURATION_S = 1.0
-DEFAULT_MAX_DURATION_S = 20 * 60.0  # fallback; the real limit is `max_audio_s` on the STT provider
 SHORT_RECORDING_S = 10 * 60.0
 # when the container carries no duration (browser WebM), cap the transcode this far past the limit
 UNKNOWN_DURATION_MARGIN_S = 30.0
@@ -178,7 +177,6 @@ TRANSCRIPT_MIN_WORDS = 50
 STT_MIN_SECOND_SPEAKER_SHARE = 0.10
 STT_POLL_INTERVAL_S = 15.0
 STT_START_LEASE_S = 120.0  # how long one delivery owns submitting a job to the provider
-STT_TIME_LIMIT_S = 20 * 60.0
 STT_FILE_NAME = "stt_providers.yaml"
 
 # Session transitions, status fields and processing progress.

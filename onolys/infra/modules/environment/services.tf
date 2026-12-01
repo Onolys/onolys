@@ -11,7 +11,8 @@ locals {
     { name = "ROUTES_FILE", value = "config/${var.env}/routes.yaml" },
     { name = "DEFAULT_PRESET", value = var.default_preset },
   ]
-  interview_env = [
+  # App tuning values: null leaves the value to the app's Settings default (single home for defaults).
+  interview_env = [for e in [
     { name = "AI_CAP_DAY", value = tostring(var.ai_cap_day) },
     { name = "AI_MAX_SECONDS", value = tostring(var.ai_max_seconds) },
     { name = "AI_WARN_SECONDS", value = tostring(var.ai_warn_seconds) },
@@ -22,20 +23,22 @@ locals {
     { name = "AI_ABANDON_COUNT_SECONDS", value = tostring(var.ai_abandon_count_seconds) },
     { name = "AI_RECONNECT_SECONDS", value = tostring(var.ai_reconnect_seconds) },
     { name = "AI_MIC_GATE", value = tostring(var.ai_mic_gate) },
-  ]
+  ] : e if e.value != null]
   # Deploy-managed LLM overrides (api and worker only; the voice service does not take them). null omits.
   llm_env = [for e in [
     { name = "LLM_PROVIDER", value = var.llm_provider },
     { name = "LLM_MODEL", value = var.llm_model },
     { name = "LLM_EFFORT", value = var.llm_effort },
   ] : e if e.value != null]
-  platform_env = concat(local.interview_env, [
+  session_env = [for e in [
+    { name = "SESSION_CAP_DAY", value = tostring(var.session_cap_day) },
+  ] : e if e.value != null]
+  platform_env = concat(local.interview_env, local.session_env, [
     { name = "ENV", value = var.env },
     { name = "GCP_PROJECT", value = var.project },
     { name = "REGION", value = var.region },
     { name = "AUTH_PROJECT", value = coalesce(var.auth_project, var.project) },
     { name = "AUDIO_BUCKET", value = google_storage_bucket.audio.name },
-    { name = "SESSION_CAP_DAY", value = tostring(var.session_cap_day) },
     { name = "ADAPTERS", value = "real" },
     { name = "TASKS_QUEUE", value = google_cloud_tasks_queue.steps.name },
     { name = "TASKS_SA", value = google_service_account.tasks_invoker.email },

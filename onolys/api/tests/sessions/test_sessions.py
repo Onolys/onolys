@@ -110,7 +110,7 @@ async def test_allowlisted_preset_applies_its_stt_key(tmp_path, blobs, settings,
         "presets:\n  default: {routes: {}}\n  fast: {routes: {}, stt: alt}\n"
     )
     (tmp_path / "stt_providers.yaml").write_text(
-        "providers:\n  base: {provider: p1, model: m1}\n  alt: {provider: p2, model: m2}\n"
+        "providers:\n  base: {provider: p1, model: m1, max_audio_s: 1200}\n  alt: {provider: p2, model: m2, max_audio_s: 1200}\n"
         "default: base\nby_language: {}\n"
     )
 
