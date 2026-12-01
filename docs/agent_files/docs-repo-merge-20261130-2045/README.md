@@ -89,5 +89,9 @@ Note: 04 has no OPEN-2 (numbering gap in PRD). Deferred items are in the PRDs.
 - After first green merged `eval-deploy`: archive `Onolys/onolys-eval` and `onolys-common`; delete old repo vars.
 - Later: enable required checks / `main` ruleset (suggested `prod-required`, `eval-required`, `repo-required`).
 - Dataset licences (AnnoMI, CASAA, HLQC, overrides, others).
+- 01: delete local debris in primary checkout (`eval/.venv`, `engines/`, `frontend/`, old `eval/*`); `uv sync` at root, `npm ci` in `onolys/web` and `eval/web`.
+- 02: landing repo copies needed common pieces itself.
+- 06: approve eval objective (G1), report + owner decisions (G2); run live checks; rotate any exposed secret; check GitHub-side settings (branch protection, secret scanning, Actions).
+- 07: review eval concept pages, MITI wording, clinical examples; confirm `mission.md` needs only stale-fact edits.
 
 Agent-run (owner decision 2026-12-01; gcloud at `/root/google-cloud-sdk/bin/gcloud`, `gh`): WIF Terraform change + apply, GitHub environment `eval`, `EVAL_*` vars/secrets, 03 backfill + Firestore index + manifest re-upload, catalog root-cause fixes. Owner only does what `gh`/`gcloud` cannot.
