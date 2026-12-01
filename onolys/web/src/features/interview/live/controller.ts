@@ -1,11 +1,16 @@
 /**
  * Live interview controller: drives the relay socket and the audio engine, no UI.
- * Protocol: first message `{type:"auth", id_token}`; binary PCM16 16 kHz up; `ready`, binary PCM16 24 kHz,
+ * Protocol: authenticate during the handshake. Binary PCM16 16 kHz up; `ready`, binary PCM16 24 kHz,
  * `ai_speaking`, `interrupted`, `warn`, `time_up`, `error` down. A close that is not 1000 or 44xx is a dropped
  * connection: the same URL is retried for `reconnectWindowMs`; the recorder is paused meanwhile and resumed on
  * every `ready`, so the recording holds only connected time (matches the relay clock and the server limit).
  */
-import { INTERVIEW_RECONNECT_WINDOW_MS, INTERVIEW_RETRY_DELAY_MS, INTERVIEW_END_WAIT_MS } from "../../../constants";
+import {
+  INTERVIEW_END_WAIT_MS,
+  INTERVIEW_RECONNECT_WINDOW_MS,
+  INTERVIEW_RETRY_DELAY_MS,
+  INTERVIEW_TOKEN_WAIT_MS,
+} from "../../../constants";
 import type { AudioEngine } from "../audio/engine";
 import { createRelaySocket } from "../relay/createRelaySocket";
 import type { RelaySocket } from "../relay/createRelaySocket";
@@ -27,8 +32,8 @@ export interface ControllerOptions {
   url: string;
   getToken: () => Promise<string | null>;
   engine: Pick<AudioEngine, "playPcm24k" | "flush" | "pauseRecording" | "resumeRecording">;
-  /** Defaults to `createRelaySocket` (the fake in mock builds). */
-  createSocket?: (url: string) => RelaySocket;
+  /** Defaults to `createRelaySocket`. */
+  createSocket?: (url: string, token: string) => RelaySocket;
   reconnectWindowMs?: number;
   retryDelayMs?: number;
   endWaitMs?: number;
@@ -54,7 +59,7 @@ export function createLiveController(opts: ControllerOptions): LiveController {
   const windowMs = opts.reconnectWindowMs ?? INTERVIEW_RECONNECT_WINDOW_MS;
   const retryMs = opts.retryDelayMs ?? INTERVIEW_RETRY_DELAY_MS;
   const endWaitMs = opts.endWaitMs ?? INTERVIEW_END_WAIT_MS;
-  const makeSocket = opts.createSocket ?? ((u: string) => createRelaySocket(u));
+  const makeSocket = opts.createSocket ?? createRelaySocket;
 
   let state: LiveState = {
     phase: "idle",
@@ -67,11 +72,12 @@ export function createLiveController(opts: ControllerOptions): LiveController {
   };
   const listeners = new Set<() => void>();
   let socket: RelaySocket | undefined;
-  let authed = false;
+  let relayReady = false;
   let ending = false;
   let disposed = false;
   let firstDropAt: number | null = null;
   let contentSeen = true; // false from `ready` until the first audio / ai_speaking frame
+  let stopTokenWait: (() => void) | undefined;
   let retryTimer: ReturnType<typeof setTimeout> | undefined;
   let baseElapsed = 0;
   let baseAt = Date.now();
@@ -86,6 +92,7 @@ export function createLiveController(opts: ControllerOptions): LiveController {
   };
 
   const terminal = (phase: "ended" | "error", errorCode: string | null = null) => {
+    stopTokenWait?.();
     if (retryTimer) clearTimeout(retryTimer);
     retryTimer = undefined;
     set({ phase, errorCode, aiSpeaking: false });
@@ -99,35 +106,45 @@ export function createLiveController(opts: ControllerOptions): LiveController {
     }
   };
 
-  const connect = () => {
-    if (disposed) return;
-    authed = false;
-    const s = makeSocket(opts.url);
+  const waitForToken = async (waitMs: number) => {
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    const deadline = new Promise<undefined>((resolve) => {
+      stopTokenWait = () => resolve(undefined);
+      timeout = setTimeout(stopTokenWait, waitMs);
+    });
+    try {
+      return await Promise.race([deadline, opts.getToken()]);
+    } finally {
+      clearTimeout(timeout);
+      stopTokenWait = undefined;
+    }
+  };
+
+  const connect = async () => {
+    if (disposed || ending) return;
+    retryTimer = undefined;
+    relayReady = false;
+    const now = Date.now();
+    const waitMs = firstDropAt === null
+      ? INTERVIEW_TOKEN_WAIT_MS
+      : Math.min(INTERVIEW_TOKEN_WAIT_MS, firstDropAt + windowMs - now);
+    if (waitMs <= 0) return terminal("error", "connection_lost");
+
+    let s: RelaySocket;
+    try {
+      const token = await waitForToken(waitMs);
+      if (disposed || ending) return;
+      if (token === undefined || Date.now() >= now + waitMs) return dropped();
+      if (!token) {
+        terminal("error", "signed_out");
+        return;
+      }
+      s = makeSocket(opts.url, token);
+    } catch {
+      if (!disposed && !ending) dropped();
+      return;
+    }
     socket = s;
-    s.onopen = () => {
-      void opts.getToken().then(
-        (token) => {
-          if (socket !== s || disposed) return;
-          if (!token) {
-            s.close(1000);
-            terminal("error", "signed_out");
-            return;
-          }
-          s.send(JSON.stringify({ type: "auth", id_token: token }));
-        },
-        () => {
-          // No token (offline, refresh failed): treat like a dropped connection, so the reconnect window bounds it.
-          if (socket !== s || disposed) return;
-          socket = undefined; // its close event is ignored
-          try {
-            s.close(1000);
-          } catch {
-            /* already closed */
-          }
-          dropped();
-        },
-      );
-    };
     s.onmessage = (ev) => {
       if (socket !== s) return;
       if (typeof ev.data !== "string") {
@@ -143,7 +160,7 @@ export function createLiveController(opts: ControllerOptions): LiveController {
       }
       switch (msg.type) {
         case "ready":
-          authed = true;
+          relayReady = true;
           contentSeen = false; // the reconnect budget resets on content, not on `ready` alone
           opts.engine.resumeRecording(); // no-op unless paused (also after a first-connect drop)
           baseElapsed = msg.elapsed_s ?? 0;
@@ -170,11 +187,12 @@ export function createLiveController(opts: ControllerOptions): LiveController {
     };
     s.onclose = (ev) => {
       if (socket !== s || disposed) return;
-      authed = false;
+      relayReady = false;
+      socket = undefined;
       const code = ev.code;
       if (code === 1000 || ending) return terminal("ended");
       if (code >= 4400 && code <= 4499) {
-        const known: Record<number, string> = { 4401: "signed_out", 4404: "not_found", 4409: "not_live" };
+        const known: Record<number, string> = { 4404: "not_found", 4409: "not_live" };
         return terminal("error", known[code] ?? "relay_error");
       }
       dropped();
@@ -183,13 +201,14 @@ export function createLiveController(opts: ControllerOptions): LiveController {
 
   // dropped: retry the same URL; the recorder pauses (connected time only)
   const dropped = () => {
-    authed = false;
+    relayReady = false;
     const now = Date.now();
     firstDropAt ??= now;
-    if (now - firstDropAt >= windowMs) return terminal("error", "connection_lost");
+    const remainingMs = firstDropAt + windowMs - now;
+    if (remainingMs <= 0) return terminal("error", "connection_lost");
     opts.engine.pauseRecording();
     set({ phase: "reconnecting" });
-    retryTimer = setTimeout(connect, retryMs);
+    if (!disposed && !ending) retryTimer = setTimeout(() => void connect(), Math.min(retryMs, remainingMs));
   };
 
   return {
@@ -204,10 +223,10 @@ export function createLiveController(opts: ControllerOptions): LiveController {
     start() {
       if (state.phase !== "idle") return;
       set({ phase: "connecting" });
-      connect();
+      void connect();
     },
     sendFrame(frame) {
-      if (authed && socket && socket.readyState === OPEN) socket.send(frame);
+      if (relayReady && socket && socket.readyState === OPEN) socket.send(frame);
     },
     requestEnd() {
       if (ending && state.phase === "ended") return Promise.resolve();
@@ -215,7 +234,7 @@ export function createLiveController(opts: ControllerOptions): LiveController {
       if (retryTimer) clearTimeout(retryTimer);
       retryTimer = undefined;
       const s = socket;
-      if (!s || !authed || s.readyState !== OPEN) {
+      if (!s || !relayReady || s.readyState !== OPEN) {
         terminal("ended");
         return Promise.resolve();
       }
@@ -230,6 +249,7 @@ export function createLiveController(opts: ControllerOptions): LiveController {
     },
     dispose() {
       disposed = true;
+      stopTokenWait?.();
       if (retryTimer) clearTimeout(retryTimer);
       const s = socket;
       socket = undefined;

@@ -113,16 +113,18 @@ function spentUsage() {
   server.use(respond.usage(usage({ interview: { day: { used: 1, cap: 5, resets_at: AT } } })));
 }
 
-/** Vendor interception of a single exact relay URL: ready after real auth, close after explicit end. */
+/** Vendor interception of a single exact relay URL: ready after the handshake, close after explicit end. */
 function relay() {
   server.use(RELAY_LINK.addEventListener("connection", ({ client }) => {
     const resumed = relayClients.length > 0;
     relayClients.push({ url: client.url.toString(), send: (data) => client.send(data), close: (code = 1000) => client.close(code) });
+    client.addEventListener("open", () => {
+      client.send(JSON.stringify({ type: "ready", resumed, elapsed_s: 0, max_s: 600, warn_s: 480 }));
+    });
     client.addEventListener("message", ({ data }) => {
       relayInputs.push(data);
       if (typeof data !== "string") return;
       const frame = JSON.parse(data) as { type: string };
-      if (frame.type === "auth") client.send(JSON.stringify({ type: "ready", resumed, elapsed_s: 0, max_s: 600, warn_s: 480 }));
       if (frame.type === "end") client.close(1000);
     });
   }));
@@ -344,7 +346,6 @@ describe("live interview", () => {
     await waitFor(() => expect(engines[0]!.played).toBe(1));
     engines[0]!.onCaptureFrame(new ArrayBuffer(640));
     await waitFor(() => expect(relayInputs.filter((frame) => typeof frame !== "string")).toHaveLength(1));
-    expect(JSON.parse(relayInputs[0] as string)).toEqual({ type: "auth", id_token: await activeRender!.service.getToken() });
 
     await u.click(main().getByRole("button", { name: "End interview" }));
     await arrived(router);
@@ -357,7 +358,7 @@ describe("live interview", () => {
     expect(engines[0]!.closed).toBe(true);
     expect(apiCalls).toContainEqual({ method: "PUT", path: `/sessions/${SID}/rating`, body: FINAL_GOAL });
     expect(screen.queryByLabelText("Change goal")).not.toBeInTheDocument();
-    expect(relayInputs.map((frame) => typeof frame === "string" ? JSON.parse(frame).type : "audio")).toEqual(["auth", "audio", "end"]);
+    expect(relayInputs.map((frame) => typeof frame === "string" ? JSON.parse(frame).type : "audio")).toEqual(["audio", "end"]);
     expect(activeRender!.queryClient.getQueryData<Schemas["Usage"]>(["usage"])?.interview.day.used).toBe(1);
     expect(apiCalls).toContainEqual({ method: "POST", path: `/sessions/${SID}/audio`, body: { content_type: "audio/webm", size_bytes: 3, filename_ext: "webm" } });
   });

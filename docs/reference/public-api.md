@@ -146,8 +146,8 @@ Validation of interview audio: longer than `AI_MAX_SECONDS` + `AI_TOLERANCE_SECO
 
 `wss://<voice-host>/v1/voice/{interview_id}` on the separate `onolys-voice-{env}` Cloud Run service; the host is `voice_url` from `POST /interviews`. It is not part of `openapi.json`.
 
-- The browser's `Origin` must be an allowed CORS origin, else the connection is refused.
-- First client frame (within 10 s): `{"type": "auth", "id_token": "<Identity Platform ID token>"}`. Close code `4401` for a missing or bad token, `4403` for another user's interview, `4404` for an unknown interview, `4409` when the interview is not `created` or `live`.
+- Offer `onolys-voice` and `firebase.<Identity Platform ID token>` as the two WebSocket subprotocols. The relay checks the browser's `Origin` against its allowlist and verifies the token before upgrading. A denied handshake returns HTTP 403. A successful upgrade selects only `onolys-voice`.
+- After upgrading, the relay sends close code `4404` for a missing interview or an interview owned by another user, and `4409` when the interview is no longer available to join.
 - Client to server: binary frames of PCM16 mono 16 kHz audio; text `{"type": "end"}` to finish.
 - Server to client: binary frames of PCM16 mono 24 kHz audio, and text messages `ready` (`resumed`, `elapsed_s`, `max_s`, `warn_s`), `ai_speaking` (`on`), `interrupted` (drop queued AI audio), `warn` (`at_s`, 480 s), `time_up` (600 s; the relay ends the interview), `error` (`code`).
 - A dropped client can reconnect to the same URL within 60 s (`AI_RECONNECT_SECONDS`): the interview resumes with elapsed time carried over (`ready.resumed` is true). After 60 s it cannot.

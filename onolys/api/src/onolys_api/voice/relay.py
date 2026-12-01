@@ -2,7 +2,8 @@
 
 The relay owns the persona prompt, the upstream session and the clock. Nothing from the scenario
 (prompt, hidden_info, rules) is ever sent to the client or logged. Protocol:
-C->S `{type:auth, id_token}` first (else close 4401), binary PCM16 16 kHz, `{type:end}`;
+Authorize the Origin and the Firebase ID token offered in the WebSocket handshake.
+C->S binary PCM16 16 kHz, `{type:end}`;
 S->C `ready`, binary PCM16 24 kHz, `ai_speaking`, `interrupted`, `warn`, `time_up`, `error`.
 """
 
@@ -23,11 +24,13 @@ from onolys_api.constants import (
     INTERVIEW_LIVE,
     INTERVIEW_OPEN_STATES,
     RELAY_AUTH_TIMEOUT_S,
-    RELAY_MAX_AUTH_FRAME_BYTES,
+    RELAY_FIREBASE_PROTOCOL_PREFIX,
+    RELAY_MAX_AUTH_TOKEN_BYTES,
     RELAY_MAX_REOPENS,
     RELAY_MAX_TEXT_FRAME_BYTES,
     RELAY_POLL_INTERVAL_S,
     RELAY_REOPEN_BACKOFF_S,
+    RELAY_SUBPROTOCOL,
 )
 from onolys_api.data import docs
 from onolys_api.data.models import InterviewDoc
@@ -52,7 +55,7 @@ from onolys_api.voice.service import settle_interview
 
 router = APIRouter()
 CLOSE_POLICY, CLOSE_TOO_BIG = 1008, 1009
-CLOSE_UNAUTH, CLOSE_FORBIDDEN, CLOSE_NOT_FOUND, CLOSE_NOT_LIVE = 4401, 4403, 4404, 4409
+CLOSE_FORBIDDEN, CLOSE_NOT_FOUND, CLOSE_NOT_LIVE = 4403, 4404, 4409
 
 
 class _Stop(Exception):
@@ -117,19 +120,21 @@ class Relay:
     # ---- connection ----
 
     async def authenticate(self) -> str | None:
-        try:
-            frame = await asyncio.wait_for(self.ws.receive(), RELAY_AUTH_TIMEOUT_S)
-            raw = frame.get("text")  # binary, a disconnect or anything else is not an auth frame
-            if raw is None or len(raw) > RELAY_MAX_AUTH_FRAME_BYTES:  # cap before parse
-                return None
-            msg = json.loads(raw)
-        except (TimeoutError, WebSocketDisconnect, RuntimeError, ValueError, KeyError):
+        protocols = self.ws.scope.get("subprotocols", [])
+        if len(protocols) != 2 or RELAY_SUBPROTOCOL not in protocols:
             return None
-        token = msg.get("id_token") if isinstance(msg, dict) else None
-        if not isinstance(msg, dict) or msg.get("type") != "auth" or not isinstance(token, str):
+        offer = protocols[1] if protocols[0] == RELAY_SUBPROTOCOL else protocols[0]
+        if not offer.startswith(RELAY_FIREBASE_PROTOCOL_PREFIX):
+            return None
+        token = offer.removeprefix(RELAY_FIREBASE_PROTOCOL_PREFIX)
+        if not token or len(token) > RELAY_MAX_AUTH_TOKEN_BYTES:
             return None
         try:
-            user = await _io(self.ws.app.state.auth.authenticate, token, None)
+            # Close the handshake on timeout while the synchronous verifier winds down.
+            user = await asyncio.wait_for(
+                asyncio.to_thread(self.ws.app.state.auth.authenticate, token, None),
+                RELAY_AUTH_TIMEOUT_S,
+            )
         except Exception:  # noqa: BLE001  (verifier/network trouble: treat as unauthenticated)
             return None
         return user.uid
@@ -150,11 +155,12 @@ class Relay:
         if origin not in self.settings.cors_origins:
             await self.ws.close(CLOSE_FORBIDDEN)  # before accept: the handshake is refused (403)
             return
-        await self.ws.accept()
         uid = await self.authenticate()
         if uid is None:
-            await self.close(CLOSE_UNAUTH)
+            await self.ws.close(CLOSE_FORBIDDEN)
             return
+        # Select only the application protocol so the credential stays in the request.
+        await self.ws.accept(subprotocol=RELAY_SUBPROTOCOL)
         self.uid = uid
         try:  # ownership first: a non-owner must not even cut the owner's socket
             await _io(docs.get_interview, self.db, uid, self.iid)
