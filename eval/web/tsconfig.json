@@ -1,15 +1,6 @@
 {
+  "extends": "../../onolys/web/config/tsconfig.base.json",
   "compilerOptions": {
-    "target": "ES2022",
-    "lib": ["ES2022", "DOM", "DOM.Iterable"],
-    "module": "ESNext",
-    "moduleResolution": "bundler",
-    "jsx": "react-jsx",
-    "strict": true,
-    "noEmit": true,
-    "resolveJsonModule": true,
-    "isolatedModules": true,
-    "skipLibCheck": true,
     "types": ["vite/client", "node"],
     "paths": { "@ds": ["../../onolys/web/src/design-system/index.ts"], "@ds/*": ["../../onolys/web/src/design-system/*"], "react-router": ["./node_modules/react-router/dist/production/index.d.ts"], "*": ["./node_modules/@types/*", "./node_modules/*"] }
   },
