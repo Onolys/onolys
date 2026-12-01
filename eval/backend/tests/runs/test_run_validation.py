@@ -15,6 +15,7 @@ from helpers.runs import SEL1, SEL2, SELECTION_JEV, queued, saved_upload, start
         {"input": {"dataset_id": "synthetic", "session_ids": ["missing"]}},
         {"coded_span": {"start_turn": 0, "end_turn": 1}},
         {"engines": ["miti", "miti"]},
+        {"endpoint": "nope"},
     ],
 )
 def test_bad_selection_never_writes(services, overrides):

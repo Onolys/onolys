@@ -178,6 +178,10 @@ def test_compare_rejects_invalid_selection(native_services):
     saved_hash = repository.get_run(second.eval_run_id)["session_set_hash"]
     repository.update_run(second.eval_run_id, {"session_set_hash": "different"})
     error({"runs": ids}, 422, "runs_not_comparable")
+    repository.update_run(second.eval_run_id, {"session_set_hash": saved_hash, "endpoint": "other"})
+    error({"runs": ids}, 422, "mixed_endpoints")
+    repository.update_run(second.eval_run_id, {"endpoint": "miti"})
+    repository.update_run(second.eval_run_id, {"session_set_hash": "different"})
     for status in ("queued", "running", "deleting"):
         repository.update_run(second.eval_run_id, {"status": status, "session_set_hash": saved_hash})
         error({"runs": ids}, 409, "not_finished")

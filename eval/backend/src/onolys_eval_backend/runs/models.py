@@ -3,6 +3,7 @@
 import re
 
 from onolys_engine import MAX_CHANGE_GOAL_CHARS
+from onolys_eval.constants import ENDPOINTS, Endpoint
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, model_validator
 
 from onolys_eval_backend.catalog import IDENTIFIER
@@ -57,6 +58,7 @@ class RunMetadata(BaseModel):
 
 class RunRequest(RunMetadata):
     model_config = ConfigDict(extra="forbid")
+    endpoint: Endpoint
     input: InputRef
     engines: list[str] = Field(min_length=1)
     selection: Selection = Field(default_factory=Selection)
@@ -68,7 +70,11 @@ class RunRequest(RunMetadata):
 
     @model_validator(mode="after")
     def check_selection(self):
-        if self.repeats not in (1, 3) or len(set(self.engines)) != len(self.engines):
+        if (
+            self.repeats not in (1, 3)
+            or len(set(self.engines)) != len(self.engines)
+            or not set(self.engines) <= set(ENDPOINTS[self.endpoint])
+        ):
             raise ValueError("Invalid run selection")
         if self.input.dataset_id and self.coded_span is not None:
             raise ValueError("Dataset spans come from the manifest")

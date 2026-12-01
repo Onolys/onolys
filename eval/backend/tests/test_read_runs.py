@@ -26,7 +26,7 @@ def test_run_summary_exposes_the_single_engine_combo_and_identity_fields(service
     rid, _ = make_run(c)
     saved = services.repository.get_run(rid)
     summary = c.get("/v1/runs", headers=AUTH).json()["runs"][0]
-    for field in ("engine", "combo", "combo_key", "launch_id", "session_count", "failed_units",
+    for field in ("endpoint", "engine", "combo", "combo_key", "launch_id", "session_count", "failed_units",
                   "engine_version", "engine_git_sha", "eval_git_sha"):
         assert field in summary and summary[field] == saved[field], field
     assert "session_set_hash" in summary
@@ -34,6 +34,22 @@ def test_run_summary_exposes_the_single_engine_combo_and_identity_fields(service
                 "base_preset", "combo_keys", "combo_labels"):
         assert old not in summary
     assert detail(c, rid)["combo_key"] == saved["combo_key"]
+
+
+def test_history_filters_by_endpoint(services):
+    c = client(services=services)
+    first, _ = make_run(c)
+    second, _ = make_run(c, allow_duplicates=True)
+    services.repository.update_run(second, {"endpoint": "other"})
+
+    def ids(**params):
+        response = c.get("/v1/runs", params=params, headers=AUTH)
+        assert response.status_code == 200, response.text
+        return {run["run_id"] for run in response.json()["runs"]}
+
+    assert ids() == {first, second}
+    assert ids(endpoint="miti") == {first}
+    assert c.get("/v1/runs?endpoint=nope", headers=AUTH).status_code == 422
 
 
 def test_unit_shape_ids_and_never_inline_output(services):

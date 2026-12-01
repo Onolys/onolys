@@ -56,27 +56,27 @@ responses include `WWW-Authenticate: Bearer`.
 ## Routes
 
 The comparison routes take a `runs` query parameter with up to four
-comma-separated run IDs from the same session set. The signed storage PUT
+comma-separated run IDs from the same session set and the same endpoint (mixed endpoints give 422 `mixed_endpoints`). The signed storage PUT
 used for audio takes the URL and headers returned by the upload-start route.
 
 | Method | Path | Purpose |
 |---|---|---|
 | `GET` | `/healthz` | Return service status to an authenticated user |
 | `GET` | `/v1/me` | Confirm Firebase and allowlist access |
-| `GET` | `/v1/options` | List evaluations (`miti`, `oneshot-single`, `oneshot-split`, `miti-parts`, `miti-jev`), models with their tiers and efforts, and defaults for dataset and upload modes |
-| `GET` | `/v1/datasets` | List datasets and original-source metadata |
+| `GET` | `/v1/options` | List `endpoints` and evaluations (`miti`, `oneshot-single`, `oneshot-split`, `miti-parts`, `miti-jev`; each `engines[].endpoint` names its endpoint), models with their tiers and efforts, and defaults for dataset and upload modes. Optional `endpoint` query keeps only that endpoint's engines |
+| `GET` | `/v1/datasets` | List datasets and original-source metadata, including each dataset's `endpoint`. Optional `endpoint` query keeps only that endpoint's datasets |
 | `GET` | `/v1/datasets/{dataset_id}` | List sessions, gold availability and coded spans for a dataset |
 | `POST` | `/v1/uploads` | Prepare a multipart upload with a transcript or supported small audio file, optional gold and session settings |
 | `POST` | `/v1/uploads/audio` | Start browser audio upload and return a signed storage target |
 | `POST` | `/v1/uploads/{upload_id}/complete` | Verify the stored recording and queue transcription |
 | `GET` | `/v1/uploads/{upload_id}` | Read upload status and available speaker samples |
 | `POST` | `/v1/uploads/{upload_id}/speakers` | Confirm the clinician speaker and prepare the transcript |
-| `POST` | `/v1/runs` | Launch one run per engine and valid model/tier/effort combination. Returns `launch_id` and `runs`. Matching runs yield 409 `duplicate_runs` unless `allow_duplicates` is set |
-| `GET` | `/v1/runs` | List run history with cursor pagination |
+| `POST` | `/v1/runs` | Launch one run per engine and valid model/tier/effort combination. The body requires `endpoint`; an engine outside that endpoint gives 422 `Invalid run selection`. Returns `launch_id` and `runs`. Matching runs yield 409 `duplicate_runs` unless `allow_duplicates` is set |
+| `GET` | `/v1/runs` | List run history with cursor pagination. Optional `endpoint` query filters the history (absent = all endpoints). Each run summary carries `endpoint` |
 | `GET` | `/v1/runs/{run_id}` | Read progress, units, configuration, versions and usage for one run |
 | `GET` | `/v1/runs/{run_id}/units/{unit_id}/output` | Read the stored output JSON for a completed unit |
 | `POST` | `/v1/runs/{run_id}/cancel` | Request cancellation of work that has yet to start |
-| `POST` | `/v1/runs/{run_id}/rerun` | Create one run using the saved input and route configuration |
+| `POST` | `/v1/runs/{run_id}/rerun` | Create one run using the saved input, route configuration and endpoint |
 | `POST` | `/v1/runs/{run_id}/delete` | Accept asynchronous deletion of a finished run with `confirm_run_id` in the body. Returns 202 |
 | `GET` | `/v1/compare/reports` | List YAML-defined report tabs and MITI codes for the selected evaluations, including `miti-parts` and `miti-jev` |
 | `GET` | `/v1/compare/reports/{tab_id}` | Render one report tab with metrics and coverage. `miti-parts` and `miti-jev` support line and slot agreement when aligned human labels are available |

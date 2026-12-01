@@ -61,6 +61,20 @@ def test_options_exact_ids_config_prod_and_mode_defaults(services):
 SELECTION = {"models": ["claude"], "tiers": ["claude-sonnet-5-5"], "efforts": ["low"]}
 
 
+def test_options_and_datasets_filter_by_endpoint(services):
+    c = client(services)
+    everything = c.get("/v1/options", headers=AUTH).json()
+    assert everything["endpoints"] == ["miti"]
+    assert {e["endpoint"] for e in everything["engines"]} == {"miti"}
+    assert c.get("/v1/options?endpoint=miti", headers=AUTH).json() == everything
+    write_json(services.datasets, "datasets/synthetic/manifest.json", manifest())
+    listed = c.get("/v1/datasets", headers=AUTH).json()
+    assert [d["endpoint"] for d in listed["datasets"]] == ["miti"]
+    assert c.get("/v1/datasets?endpoint=miti", headers=AUTH).json() == listed
+    for path in ("/v1/options", "/v1/datasets"):
+        assert c.get(f"{path}?endpoint=nope", headers=AUTH).status_code == 422
+
+
 def test_options_models_match_models_yaml(services):
     data = client(services).get("/v1/options", headers=AUTH).json()
     expected = [

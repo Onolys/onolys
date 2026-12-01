@@ -131,6 +131,8 @@ class CompareLoader:
         # Keep projection order and duplicate labels independent of request order.
         snapshots = {rid: self.source.eval_run(rid) for rid in sorted(run_ids)}
         statuses = {rid: run["status"] for rid, run in snapshots.items()}
+        if len({run["endpoint"] for run in snapshots.values()}) != 1:
+            raise CompareError(422, "mixed_endpoints")
         if len({run["session_set_hash"] for run in snapshots.values()}) != 1:
             raise CompareError(422, "runs_not_comparable")
         group = _group(snapshots)

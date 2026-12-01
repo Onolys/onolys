@@ -119,6 +119,7 @@ def _run_doc(
         created_by=created_by,
         created_at=now(),
         launch_id=launch_id,
+        endpoint=settings["endpoint"],
         engine=engine,
         combo=combo,
         combo_key=combo_key(combo),

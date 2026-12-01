@@ -122,7 +122,7 @@ class FirestoreEvalRepository(LeaseOps, CellOps):
             for doc in page.items
         ]
 
-    def list_runs_page(self, limit=100, after=None):
+    def list_runs_page(self, limit=100, after=None, endpoint=None):
         if limit < 1:
             raise ValueError('limit must be positive')
         cursor = None if after is None else {
@@ -131,6 +131,7 @@ class FirestoreEvalRepository(LeaseOps, CellOps):
         }
         page = query_unowned(
             self.db, self.runs.id, _Record,
+            where=(("endpoint", "==", endpoint),) if endpoint else (),
             order=(("created_at", "DESCENDING"), ("__name__", "DESCENDING")),
             limit=limit, cursor=cursor,
         )
