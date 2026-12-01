@@ -32,6 +32,7 @@ case "$profile" in
       onolys/infra/models.yaml:models.yaml
       onolys/infra/routes-base.yaml:routes-base.yaml
       onolys/infra/staging/routes.yaml:staging/routes.yaml
+      onolys/infra/prod/routes.yaml:prod/routes.yaml
       onolys/infra/stt_providers.yaml:stt_providers.yaml
       onolys/infra/prices.yaml:prices.yaml
     ) ;;

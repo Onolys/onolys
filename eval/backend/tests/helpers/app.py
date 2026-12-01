@@ -23,6 +23,7 @@ ENV = {
     "MAX_PER_PROVIDER": "2",
     "DEFAULT_PRESET": "configured-prod",
     "ROUTES_FILE": "/config/routes.yaml",
+    "PROD_ROUTES_FILE": "/config/prod/routes.yaml",
 }
 
 

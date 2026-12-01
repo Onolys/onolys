@@ -36,6 +36,9 @@ class EvalConfig(BaseSettings):
     task_audience: str = Field(min_length=1, validation_alias="TASKS_OIDC_AUDIENCE")
     default_preset: str = Field(min_length=1, validation_alias="DEFAULT_PRESET")
     routes_file: str = Field(min_length=1, validation_alias="ROUTES_FILE")
+    # The prod routes file (`onolys/infra/prod/routes.yaml`, shipped in the image). It only names
+    # the "(prod)" default combo; runs execute on `routes_file`.
+    prod_routes_file: str = Field(min_length=1, validation_alias="PROD_ROUTES_FILE")
     git_sha: str | None = Field(default=None, validation_alias="GIT_SHA")
     max_per_provider: int = Field(ge=1, validation_alias="MAX_PER_PROVIDER")
     fake_blob_dir: str = Field(default="", validation_alias="FAKE_BLOB_DIR")

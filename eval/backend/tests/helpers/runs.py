@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 from helpers.app import AUTH
 from helpers.native import manifest
-from helpers.paths import MODELS_YAML, ROUTES_YAML
+from helpers.paths import MODELS_YAML, PROD_ROUTES_YAML, ROUTES_YAML
 from helpers.uploads import gold, transcript
 from onolys_engine.support import load_models, load_registry
 
@@ -25,6 +25,12 @@ def eval_routes(tmp_path, monkeypatch):
     path = tmp_path / "routes.yaml"
     path.write_text(text.replace("presets:\n", extra, 1))
     monkeypatch.setenv("ROUTES_FILE", str(path))
+    prod = PROD_ROUTES_YAML.read_text().replace(
+        "extends: ../routes-base.yaml", f"extends: {(PROD_ROUTES_YAML.parent.parent / 'routes-base.yaml')}", 1
+    )
+    prod_path = tmp_path / "prod-routes.yaml"
+    prod_path.write_text(prod + "\n" + extra)
+    monkeypatch.setenv("PROD_ROUTES_FILE", str(prod_path))
     monkeypatch.setenv("MODELS_FILE", str(MODELS_YAML))
 
 
@@ -35,8 +41,11 @@ def services(native_services, eval_routes):
 
 def configure_services(s):
     path = Path(os.environ["ROUTES_FILE"])
-    s.config = s.config.model_copy(update={"routes_file": str(path)})
+    prod_path = Path(os.environ["PROD_ROUTES_FILE"])
+    s.config = s.config.model_copy(
+        update={"routes_file": str(path), "prod_routes_file": str(prod_path)})
     s.routes = load_registry(path, env={})
+    s.prod_routes = load_registry(prod_path, env={})
     s.models = load_models(MODELS_YAML)
     s.enqueue_calls = []
     enqueue = s.queue.enqueue

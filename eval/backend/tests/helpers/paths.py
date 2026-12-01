@@ -5,4 +5,5 @@ from pathlib import Path
 INFRA = Path(__file__).parents[4] / "onolys" / "infra"
 MODELS_YAML = INFRA / "models.yaml"
 ROUTES_YAML = INFRA / "staging" / "routes.yaml"
+PROD_ROUTES_YAML = INFRA / "prod" / "routes.yaml"
 PRICES_YAML = INFRA / "prices.yaml"

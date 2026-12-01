@@ -18,6 +18,8 @@
 !onolys/infra/stt_providers.yaml
 !onolys/infra/staging/
 !onolys/infra/staging/routes.yaml
+!onolys/infra/prod/
+!onolys/infra/prod/routes.yaml
 !eval/
 !eval/core/
 !eval/core/pyproject.toml
