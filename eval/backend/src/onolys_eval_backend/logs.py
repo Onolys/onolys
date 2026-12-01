@@ -1,6 +1,7 @@
 """Eval's policy for content-free event codes, identifiers and counters."""
 
 import logging
+from typing import Literal
 
 from onolys_api.log_privacy import PhiFilter, install_handler, make_handler
 from onolys_engine import LOG_FIELDS
@@ -13,8 +14,10 @@ _ALLOWED_FIELDS = (LOG_FIELDS - {"provider_error", "failure"}) | {
     "dataset_id",
     "email_hash",
     "error_code",
+    "failure_class",
     "eval_run_id",
     "n",
+    "operation",
     "saved",
     "upload_id",
 }
@@ -37,3 +40,23 @@ def emit(logger: logging.Logger, event: str, level: int = logging.INFO, **fields
     """Log a fixed event name and content-free fields."""
     kept = {name: value for name, value in fields.items() if value is not None}
     logger.log(level, event, extra={"fields": kept})
+
+
+def log_unavailable(
+    logger: logging.Logger,
+    operation: str,
+    failure_class: Literal["absent", "invalid", "infrastructure"],
+    error: BaseException | None = None,
+    **ids,
+) -> None:
+    """Log why a request was refused: the operation, whether the data was absent, invalid
+    or its store failed, and safe identifiers. Never the message or the content."""
+    emit(
+        logger,
+        "request_unavailable",
+        logging.ERROR if failure_class == "infrastructure" else logging.WARNING,
+        operation=operation,
+        failure_class=failure_class,
+        exc_class=type(error).__name__ if error is not None else None,
+        **ids,
+    )

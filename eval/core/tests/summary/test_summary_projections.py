@@ -118,8 +118,7 @@ def test_gold_projection_no_labels_hlqc():
 def test_label_coverage_table():
     c = label_coverage("casaa-miti421-video2013")
     assert len(c.counts) == 10 and len(c.globals) == 4 and c.line_labels
-    assert label_coverage("annomi").counts == ("gi", "cr", "sr", "question") or set(
-        label_coverage("annomi").counts) == {"question", "sr", "cr", "gi"}
+    assert set(label_coverage("annomi").counts) == {"question", "sr", "cr", "gi"}
     assert label_coverage("annomi").globals == ()
     assert "seek_collab" not in label_coverage("automisc-human").counts
     assert len(label_coverage("welivita-mi").counts) == 9

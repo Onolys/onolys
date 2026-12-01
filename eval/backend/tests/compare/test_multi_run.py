@@ -15,7 +15,10 @@ def selections(services, count, *, omit_last=False):
         scenario["combos"] = scenario["combos"][:1]
         scenario["change_goal"] += f" {i}"
         if i == 1:
-            scenario["sessions"][0]["coded_span"] = {"start_turn": 2, "end_turn": 11}
+            first = scenario["sessions"][0]
+            first["coded_span"] = {"start_turn": 2, "end_turn": 11}
+            if first.get("gold"):
+                first["gold"]["coded_span"] = first["coded_span"]  # gold must fit the span
         if omit_last and i == 1:
             scenario["status"] = "partial"
             last = scenario["sessions"][-1]["dataset_session_id"]

@@ -14,7 +14,7 @@ from pydantic import BaseModel, ValidationError, create_model
 
 from onolys_eval_backend.access import owned_upload
 from onolys_eval_backend.constants import ModelKind
-from onolys_eval_backend.logs import emit
+from onolys_eval_backend.logs import emit, log_unavailable
 from onolys_eval_backend.storage import read_json
 
 logger = logging.getLogger(__name__)
@@ -101,9 +101,11 @@ def _upload(request: Request, upload_id: str) -> dict:
         upload = owned_upload(
             request.app.state.services.repository, upload_id, request.state.user_uid
         )
-    except Exception:
+    except Exception as exc:
+        log_unavailable(logger, "upload_lookup", "infrastructure", exc)
         raise HTTPException(503, "Upload unavailable.") from None
     if upload is None:
+        log_unavailable(logger, "upload_lookup", "absent")
         raise HTTPException(404, "Upload not found.")
     return upload
 
@@ -145,7 +147,10 @@ def options(
             raise ValueError("Unavailable production selection")
         selection = ComboSelection(models=[model.id], tiers=[tier], efforts=[effort])
         label = f"{model.label} / {tier} / {effort} (prod)"
-    except Exception:
+    except Exception as exc:
+        # Configuration the app ships with is invalid; anything else is an unavailable store.
+        invalid = isinstance(exc, ConfigError | ValueError | KeyError)
+        log_unavailable(logger, "engine_options", "invalid" if invalid else "infrastructure", exc)
         raise HTTPException(503, "Engine options unavailable.") from None
     defaults = SelectionDefaults(engines=[DEFAULT_EVALUATION], selection=selection, label=label)
     return OptionsResponse(
@@ -233,6 +238,7 @@ def dataset_detail(request: Request, dataset_id: str) -> DatasetDetail:
         ) for session in manifest.sessions]
         return DatasetDetail(**manifest.model_dump(exclude={"sessions"}), sessions=sessions)
     except BlobNotFoundError:
+        log_unavailable(logger, "dataset_detail", "absent", dataset_id=dataset_id)
         raise HTTPException(404, "Dataset not found.") from None
     except Exception as exc:
         log_failure(exc, dataset_id)
