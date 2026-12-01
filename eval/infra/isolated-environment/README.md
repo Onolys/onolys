@@ -27,7 +27,7 @@ uses the provider pins.
 
 Apply and verify the numbered references on both eval services before enabling
 image releases. The image workflow inherits the Terraform-managed references.
-Use the shared [rollout and rollback procedure](../../../docs/reference/infra.md#pinning-and-rotating-cloud-run-secrets)
+Use the shared [rollout and rollback procedure](../../../docs/onolys/reference/infra.md#pinning-and-rotating-cloud-run-secrets)
 with eval's own version map and state. After an allowlist change, confirm both
 services run the intended version and check that removed accounts are denied.
 During rollback, verify that the chosen allowlist still enforces intended access.

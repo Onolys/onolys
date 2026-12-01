@@ -1,0 +1,24 @@
+# Product configuration
+
+**Audience:** maintainers and coding agents.
+
+Start with the [API environment example](../../../onolys/api/.env.example) and [web environment example](../../../onolys/web/.env.example). The typed [API Settings](../../../onolys/api/src/onolys_api/config.py) define runtime defaults and validation. The [local stack](../testing/local-setup.md) uses the emulators and fixture providers.
+
+| Setting | Purpose |
+| --- | --- |
+| `ENV` | Explicitly select `local`, `test`, `staging` or `prod`. Cloud Run rejects local and test modes. |
+| `SERVICE_MODE` | Serve HTTP as `api`, handle background work as `worker`, relay interviews as `voice`, or run `combined` in a local or test process. |
+| `ADAPTERS` | Local and test defaults to `stub`. Staging and production default to `real`. |
+| `GCP_PROJECT`, `REGION`, `AUTH_PROJECT` | Resource project, deployment region and project that issues authentication tokens. |
+| `AUDIO_BUCKET`, `TASKS_QUEUE`, `TASKS_SA`, `WORKER_URL` | Blob storage and task dispatch settings for deployed API and worker roles. |
+| `CORS_ORIGINS`, `VOICE_URL` | Allowed browser origins and the base URL for the interview relay. Deployed relay URLs use `wss://`. |
+| `APP_BASE_URL`, `EMAIL_FROM`, `RESEND_API_KEY` | Settings for verification and password-reset email. |
+| `UID_HMAC_KEY` | Secret key used to pseudonymize user identifiers in logs. Required in staging and production. |
+
+## Model and provider configuration
+
+The engine resolves route data from `ROUTES_FILE`. The checked-in [staging routes](../../../onolys/infra/staging/routes.yaml) and [production routes](../../../onolys/infra/prod/routes.yaml) extend the [shared route file](../../../onolys/infra/routes-base.yaml). A preset can override routes and select a speech provider. `DEFAULT_PRESET` and `ENABLED_EXTRA_PRESETS` control the product choices. Use the [model client guide](../implementation/llm-client.md) for override order and the [speech-to-text provider map](../../../onolys/infra/stt_providers.yaml) for recording limits.
+
+## Web configuration
+
+The web build reads public Firebase identifiers and `VITE_API_BASE_URL`. Hosted builds use the same-origin `/v1` API route. Stack mode reads the loopback API, Auth and Firestore settings from [the stack environment](../../../onolys/web/.env.stack). Set `VITE_CONTACT_EMAIL` to the designated public support address when building for deployment. [Build configuration](../../../onolys/web/src/config.ts)

@@ -34,9 +34,9 @@ selecting an environment does not migrate state between them.
 For plan and apply, supply the selected environment's reviewed JSON version map in
 `TF_VAR_secret_versions`. It contains the HMAC version, each wired provider key's version
 and the Resend version when mail is enabled. See the
-[secret rollout and rollback procedure](../../docs/reference/infra.md#pinning-and-rotating-cloud-run-secrets).
+[secret rollout and rollback procedure](../../docs/onolys/reference/infra.md#pinning-and-rotating-cloud-run-secrets).
 
-Plan/apply use the selected `terraform.tfvars` and a final selected-environment variable. Terraform never rewrites live Cloud Run env or secret refs (deploys own them; see `docs/reference/infra.md` "Cloud Run ownership"). `resend_secret_wired` stays committed in
+Plan/apply use the selected `terraform.tfvars` and a final selected-environment variable. Terraform never rewrites live Cloud Run env or secret refs (deploys own them; see [Cloud Run ownership](../../docs/onolys/reference/infra.md#cloud-run-ownership)). `resend_secret_wired` stays committed in
 `<env>/terraform.tfvars`. Committed values are source defaults, not a record of deployed
 revisions. Keep secret values out of tfvars and state. `scripts/seed-secrets.py` writes values to
 existing Secret Manager shells; `create-test-user.py` and `identity-config.py`
