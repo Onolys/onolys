@@ -119,10 +119,10 @@ def test_manifest_settings_for_each_item_affect_only_dedupe_key(services, field,
     assert second["dedupe_key"] != first["dedupe_key"]
 
 
-@pytest.mark.parametrize("source", ["dataset", "upload"])
-def test_explicit_effective_settings_are_duplicates_of_omitted_defaults(services, source):
+@pytest.mark.parametrize("source,language", [("dataset", "auto"), ("upload", "en")])
+def test_explicit_effective_settings_are_duplicates_of_omitted_defaults(services, source, language):
     c = client(services=services)
-    selection, settings = {}, {"language": "en"}
+    selection, settings = {}, {"language": language}
     if source == "upload":
         saved_upload(services, has_gold=True)
         selection = {"input": {"upload_id": "saved"}}
@@ -144,9 +144,11 @@ def test_explicit_effective_settings_are_duplicates_of_omitted_defaults(services
 
 def test_dataset_language_override_keeps_item_set(services):
     c = client(services=services)
-    a, a_sids = make_run(c, language="en")
-    b, b_sids = make_run(c, language="fr")
+    a, a_sids = make_run(c)
+    b, b_sids = make_run(c, language="en")
     assert a_sids != b_sids
+    assert services.repository.get_session(a_sids["one"]).language == "auto"
+    assert services.repository.get_session(b_sids["one"]).language == "en"
     old, new = (services.repository.get_run(rid) for rid in (a, b))
     assert new["session_set_hash"] == old["session_set_hash"]
     assert new["dedupe_key"] != old["dedupe_key"]
