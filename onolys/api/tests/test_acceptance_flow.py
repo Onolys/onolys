@@ -72,7 +72,8 @@ class Flow:
 
 @pytest.fixture
 async def flow(settings, blobs, tmp_path, *, db_factory):
-    routes = tmp_path / "routes.yaml"
+    (tmp_path / "env").mkdir(exist_ok=True)
+    routes = tmp_path / "env" / "routes.yaml"
     routes.write_text(ROUTES)
     (tmp_path / "stt_providers.yaml").write_text(
         "providers:\n  base: {provider: p1, model: m1, max_audio_s: 1200}\ndefault: base\nby_language: {}\n"
@@ -173,7 +174,8 @@ async def test_combined_local_auto_runs_stub_flow_to_report(blobs, tmp_path, mon
     monkeypatch.setattr(Engine, "run", run_engine)
     monkeypatch.setattr(transcribe, "POLL_INTERVAL_S", 0.05)  # the real delayed poll is 15 s
 
-    routes = tmp_path / "routes.yaml"
+    (tmp_path / "env").mkdir(exist_ok=True)
+    routes = tmp_path / "env" / "routes.yaml"
     routes.write_text(ROUTES)
     (tmp_path / "stt_providers.yaml").write_text(
         "providers:\n  base: {provider: p1, model: m1, max_audio_s: 1200}\ndefault: base\nby_language: {}\n"

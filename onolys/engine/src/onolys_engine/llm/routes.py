@@ -7,6 +7,11 @@ routes, before a preset's overrides):
 LLM_PROVIDER + LLM_MODEL (both or neither; validated against models.yaml) set the text routes'
 `litellm_id`, `api_key_env` and `caching_mode`;
 LLM_EFFORT overrides reasoning_effort on the text routes, validated for their models.
+
+A routes file may name one shared base file with a top-level `extends: <path relative to the file>`.
+The base supplies routes and presets; the file's own route entries are laid over the base entry of
+the same name field by field, and its presets replace the base presets of the same name. The base
+may not extend another file.
 """
 
 import os
@@ -29,6 +34,7 @@ from onolys_engine.constants import (
     DEFAULT_PRESET_NAME,
     DEFAULT_TIMEOUT_S,
     EFFORT_ENV,
+    EXTENDS_KEY,
     MODEL_ENV,
     MODELS_ENV,
     PROVIDER_ENV,
@@ -178,14 +184,47 @@ def _apply_env(
     return out
 
 
+def _read_mapping(src: Path) -> dict:
+    data = yaml.safe_load(src.read_text(encoding="utf-8")) or {}
+    if not isinstance(data, dict):
+        raise ConfigError(f"routes file {src} must be a mapping")
+    return data
+
+
+def _read_routes_data(src: Path) -> dict:
+    """The routes file's mapping with its `extends` base merged in (see module docstring)."""
+    data = _read_mapping(src)
+    extends = data.pop(EXTENDS_KEY, None)
+    if extends is None:
+        return data
+    if not isinstance(extends, str) or not extends:
+        raise ConfigError(f"routes file {src}: `{EXTENDS_KEY}` must be a path")
+    base_path = src.parent / extends
+    if not base_path.is_file():
+        raise ConfigError(f"routes file {src}: {EXTENDS_KEY} {extends!r} is not a file")
+    base = _read_mapping(base_path)
+    if EXTENDS_KEY in base:
+        raise ConfigError(f"routes base {base_path} may not use `{EXTENDS_KEY}`")
+    merged = dict(base)
+    for key, value in data.items():
+        if key == "presets":
+            presets = base.get("presets") or {}
+            if not isinstance(presets, dict) or not isinstance(value or {}, dict):
+                raise ConfigError("`presets` must be a mapping")
+            merged[key] = {**presets, **(value or {})}
+        elif isinstance(value, dict) and isinstance(base.get(key), dict):
+            merged[key] = {**base[key], **value}
+        else:
+            merged[key] = value
+    return merged
+
+
 def load_registry(path: Path | None = None, env: dict[str, str] | None = None) -> RouteRegistry:
     """The routes and presets of the routes file (`path`, else ROUTES_FILE), with env overrides
     applied; validated. `ConfigError` when no routes file is given."""
     env = dict(os.environ) if env is None else env
     src = path or routes_path()
-    data = yaml.safe_load(src.read_text(encoding="utf-8")) or {}
-    if not isinstance(data, dict):
-        raise ConfigError(f"routes file {src} must be a mapping")
+    data = _read_routes_data(src)
     presets_raw = data.pop("presets", None) or {}
     if not isinstance(presets_raw, dict):
         raise ConfigError("`presets` must be a mapping")

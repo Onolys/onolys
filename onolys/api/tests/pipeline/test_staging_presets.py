@@ -125,13 +125,14 @@ def test_public_preset_catalog_uses_core_metadata_and_filters_test_presets():
 
 
 def test_max_audio_s_comes_only_from_the_provider_entry(tmp_path):
-    (tmp_path / "routes.yaml").write_text("presets:\n  default: {routes: {}}\n", encoding="utf-8")
+    (tmp_path / "env").mkdir(exist_ok=True)
+    (tmp_path / "env" / "routes.yaml").write_text("presets:\n  default: {routes: {}}\n", encoding="utf-8")
     (tmp_path / "stt_providers.yaml").write_text(
         "providers:\n  a: {provider: p, model: m, max_audio_s: 90}\n  b: {provider: p, model: n}\n"
         "default: a\nby_language: {}\n",
         encoding="utf-8",
     )
-    presets = PresetResolver(Settings(env="test", routes_file=str(tmp_path / "routes.yaml")))
+    presets = PresetResolver(Settings(env="test", routes_file=str(tmp_path / "env" / "routes.yaml")))
     assert presets.max_audio_s("p", "m") == 90
     with pytest.raises(ConfigError, match="no max_audio_s"):
         presets.max_audio_s("p", "n")

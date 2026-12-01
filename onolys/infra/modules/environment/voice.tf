@@ -11,7 +11,7 @@ locals {
     { name = "REGION", value = var.region },
     { name = "AUTH_PROJECT", value = coalesce(var.auth_project, var.project) },
     { name = "CORS_ORIGINS", value = join(",", var.cors_origins) },
-    { name = "VOICE_PROVIDERS_FILE", value = "config/${var.env}/voice_providers.yaml" },
+    { name = "VOICE_PROVIDERS_FILE", value = "config/voice_providers.yaml" },
     { name = "ADAPTERS", value = "real" },
   ])
 }

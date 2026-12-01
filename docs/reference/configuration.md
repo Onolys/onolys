@@ -33,7 +33,7 @@ Provider keys are the standard variables LiteLLM reads, for example `GEMINI_API_
 | `AI_RECONNECT_SECONDS`, `AI_MIC_GATE` | `60`, `false` | Relay wait for a dropped client; mic gate. |
 | `AI_MAX_FRAME_BYTES`, `AI_MAX_AUDIO_BYTES_PER_S`, `AI_MAX_CONNECTS` | `65536`, `128000`, `30` | Relay abuse caps. |
 
-STT and voice providers come from `config/{env}/stt_providers.yaml` and `voice_providers.yaml` in the image, not from environment variables.
+STT and voice providers come from `config/stt_providers.yaml` and `voice_providers.yaml` in the image (one copy each, from `onolys/infra/`), not from environment variables.
 
 ## MITI engine
 

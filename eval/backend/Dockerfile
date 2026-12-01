@@ -33,8 +33,9 @@ RUN apt-get update -o APT::Update::Error-Mode=any \
 COPY --from=build /opt/venv /opt/venv
 COPY onolys/infra/models.yaml /app/config/models.yaml
 COPY onolys/infra/prices.yaml /app/config/prices.yaml
+COPY onolys/infra/routes-base.yaml /app/config/routes-base.yaml
 COPY onolys/infra/staging/routes.yaml /app/config/staging/routes.yaml
-COPY onolys/infra/staging/stt_providers.yaml /app/config/staging/stt_providers.yaml
+COPY onolys/infra/stt_providers.yaml /app/config/stt_providers.yaml
 ARG GIT_SHA=dev
 ENV PATH=/opt/venv/bin:$PATH PYTHONUNBUFFERED=1 PORT=8080 ENV=staging \
     PRICES_FILE=/app/config/prices.yaml \

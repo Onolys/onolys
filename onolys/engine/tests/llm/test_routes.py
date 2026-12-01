@@ -140,3 +140,39 @@ def test_invalid_routes_files_are_rejected(tmp_path, body):
     f.write_text(body)
     with pytest.raises(ConfigError):
         load_registry(f, env={})
+
+
+def test_extends_lays_the_file_over_a_shared_base(tmp_path):
+    (tmp_path / "base.yaml").write_text(
+        "cheap: {litellm_id: a/one, api_key_env: K, max_retries: 5}\n"
+        "mid: {litellm_id: a/two}\n"
+        "presets:\n  default: {routes: {}}\n  fast: {routes: {mid: {litellm_id: a/fast}}}\n"
+    )
+    f = tmp_path / "env" / "routes.yaml"
+    f.parent.mkdir()
+    f.write_text(
+        "extends: ../base.yaml\n"
+        "cheap: {litellm_id: b/one}\n"
+        "presets:\n  fast: {routes: {mid: {litellm_id: b/fast}}}\n  extra: {routes: {}}\n"
+    )
+    registry = load_registry(f, env={})
+    assert registry.raw_routes["cheap"] == {"litellm_id": "b/one", "api_key_env": "K", "max_retries": 5}
+    assert registry.raw_routes["mid"] == {"litellm_id": "a/two"}
+    assert sorted(registry.presets) == ["default", "extra", "fast"]
+    assert registry.presets["fast"].routes == {"mid": {"litellm_id": "b/fast"}}
+
+
+@pytest.mark.parametrize(
+    "text,match",
+    [
+        ("extends: missing.yaml\n", "is not a file"),
+        ("extends: 3\n", "must be a path"),
+        ("extends: chain.yaml\n", "may not use"),
+    ],
+)
+def test_extends_rejects_a_bad_base(tmp_path, text, match):
+    (tmp_path / "chain.yaml").write_text("extends: base.yaml\n")
+    f = tmp_path / "routes.yaml"
+    f.write_text(text)
+    with pytest.raises(ConfigError, match=match):
+        load_registry(f, env={})

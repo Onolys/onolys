@@ -65,12 +65,13 @@ async def test_real_mode_fixture_stt_real_llm_reaches_report_ready(settings, blo
         pytest.skip("set GEMINI_API_KEY (live LLM)")
     cfg = tmp_path / "cfg"
     cfg.mkdir()
-    (cfg / "routes.yaml").write_text("presets:\n  default: {routes: {}}\n")
+    (cfg / "env").mkdir()
+    (cfg / "env" / "routes.yaml").write_text("presets:\n  default: {routes: {}}\n")
     (cfg / "stt_providers.yaml").write_text(
         "providers:\n  fixture: {provider: fixture, model: fixture, max_audio_s: 1200}\ndefault: fixture\n"
         "by_language: {}\n"
     )
-    s = settings.model_copy(update={'adapters': "real", 'service_mode': "combined", 'routes_file': str(cfg / "routes.yaml")})
+    s = settings.model_copy(update={'adapters': "real", 'service_mode': "combined", 'routes_file': str(cfg / "env" / "routes.yaml")})
     stt = AnyUriFixtureStt()
     adapters = build_adapters(s, stt_registry={"fixture": lambda: stt})
     repo = db_factory(blobs)

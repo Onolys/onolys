@@ -20,8 +20,9 @@ from onolys_api.constants import (
 
 
 def provider_config_path(name: str, routes_file: str | Path | None = None) -> Path:
-    """The provider map `name` beside the routes file, else the local checkout's staging copy."""
-    base = Path(routes_file).parent if routes_file else LOCAL_CONFIG_DIR
+    """The provider map `name` one directory above the routes file (beside models.yaml), else the
+    checkout's infra/ copy. A missing map is a `ConfigError`; there is no fallback map."""
+    base = Path(routes_file).parent.parent if routes_file else LOCAL_CONFIG_DIR
     path = base / name
     if not path.is_file():
         raise ConfigError(f"{name} not found at {path}; set ROUTES_FILE to the env's routes file")

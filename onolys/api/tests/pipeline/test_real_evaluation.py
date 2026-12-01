@@ -200,7 +200,9 @@ async def test_injected_client_factory_receives_the_chosen_preset(engine):
 
 
 async def test_default_factory_honors_chosen_preset(engine, monkeypatch, tmp_path):
-    data = yaml.safe_load(Path(os.environ["ROUTES_FILE"]).read_text())
+    source = Path(os.environ["ROUTES_FILE"])
+    data = yaml.safe_load(source.read_text())
+    data["extends"] = str((source.parent / data["extends"]).resolve())
     data["presets"]["selected"] = {"routes": {"mid": {"litellm_id": "example/chosen"}}}
     routes = tmp_path / "routes.yaml"
     routes.write_text(yaml.safe_dump(data))

@@ -113,11 +113,12 @@ def test_select_unknown_key():
 def test_staging_default_and_routes_file_dir(tmp_path):
     assert provider_config_path(STT_FILE_NAME) == LOCAL_CONFIG_DIR / "stt_providers.yaml"
     assert select_stt(None, "en-US").provider == "google"
-    (tmp_path / "routes.yaml").write_text("{}")
+    (tmp_path / "env").mkdir()
+    (tmp_path / "env" / "routes.yaml").write_text("{}")
     (tmp_path / "stt_providers.yaml").write_text(
         "providers: {x: {provider: px, model: mx}}\ndefault: x\n"
     )
-    routes_file = tmp_path / "routes.yaml"
+    routes_file = tmp_path / "env" / "routes.yaml"
     assert provider_config_path(STT_FILE_NAME, routes_file) == tmp_path / "stt_providers.yaml"
     assert select_stt(None, None, routes_file=routes_file).provider == "px"
 

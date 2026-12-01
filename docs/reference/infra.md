@@ -46,7 +46,7 @@ Queue `steps-{env}`: `max_attempts=2`, backoff 5 s to 30 s, `max_dispatches_per_
 
 Bucket: uniform access, public access prevention enforced, no versioning, soft-delete 0, lifecycle deletes `uploads/` objects older than 1 day, CORS (PUT/HEAD) for the env's app origin (staging also `http://localhost:5173`).
 
-Region note: STT v2 Chirp 3 is not offered in `us-central1`, so STT uses location `us` / endpoint `us-speech.googleapis.com`. That is a provider option in `config/{env}/stt_providers.yaml`, not infra.
+Region note: STT v2 Chirp 3 is not offered in `us-central1`, so STT uses location `us` / endpoint `us-speech.googleapis.com`. That is a provider option in `config/stt_providers.yaml`, not infra.
 
 ## Environment variables (Cloud Run)
 
@@ -67,7 +67,7 @@ Set by Terraform (`onolys/infra/modules/environment/services.tf`). Base service 
 | `BLOB_SIGNER_EMAIL` | yes | no | `api-{env}@<project>.iam.gserviceaccount.com` (signs V4 upload/read URLs through IAM `signBlob`) |
 | `SESSION_CAP_DAY` | yes | yes | `10` (per user session runs per UTC day, app-side) |
 | `AI_CAP_DAY` | yes | yes | `5` (per user AI interviews per UTC day, app-side) |
-| `ROUTES_FILE` | yes | yes | `config/{env}/routes.yaml` (baked into the image; `stt_providers.yaml` sits next to it) |
+| `ROUTES_FILE` | yes | yes | `config/{env}/routes.yaml` (baked into the image; it `extends` `config/routes-base.yaml`; `stt_providers.yaml` and `voice_providers.yaml` sit in `config/`, shared by every environment) |
 | `DEFAULT_PRESET` | yes | yes | `default` |
 | `CORS_ORIGINS` | yes | no | staging `https://onolys-staging-app.web.app,http://localhost:5173`; prod `https://app.onolys.com` |
 | `UID_HMAC_KEY` | yes | yes | secret ref `uid-hmac-key-{env}` (keys the `uid_hash` log field) |
@@ -289,7 +289,7 @@ defaults so deployment does not depend on a new, unpopulated secret.
    STT keys go in `stt_secrets` (empty by default; Google STT uses the worker service account, not a key). The tfvars are committed in `onolys/infra/<env>/terraform.tfvars` (edit both `onolys/infra/staging/` and `onolys/infra/prod/`). The value is the BASE id; the module creates one secret shell named `<base>-<env>` per env. Create the secret shell first with a `-target` apply. Seed it before reviewing the full plan for the worker's new accessor binding and numbered reference.
 2. **Seed the value** per env, with that env's own key: `GEMINI_API_KEY=<staging key> uv run onolys/infra/scripts/seed-secrets.py --env staging` (the default map covers Gemini and Anthropic; for another provider add `--map ENVVAR=base-id` and pass every `--map` you want checked), then the same with the prod key and `--env prod`. Pass every `--map` you want checked; unset variables keep their existing version.
 3. **Pin and apply.** Add the enabled version ID for the new key to that environment's `TF_VAR_secret_versions` map. Review and apply Terraform before releasing a route that uses it.
-4. **Route.** Add a route (or preset) in `config/{staging,prod}/routes.yaml` with `litellm_id: <provider>/<model>` and `api_key_env: <ENVVAR>` (the map key; shipped routes use `GEMINI_API_KEY`). For STT, add a provider under `providers:` in `config/{env}/stt_providers.yaml`, then point `default`, `by_language` or a preset's `stt` at it.
+4. **Route.** Add a route (or preset) in `config/{staging,prod}/routes.yaml` (or in `routes-base.yaml` to share it) with `litellm_id: <provider>/<model>` and `api_key_env: <ENVVAR>` (the map key; shipped routes use `GEMINI_API_KEY`). For STT, add a provider under `providers:` in `config/stt_providers.yaml`, then point `default`, `by_language` or a preset's `stt` at it.
 5. **Ship.** Merge the route or provider change after the Terraform rollout. The image release inherits the numbered reference from the service. CI fails if a config file is missing for an env.
 
 ## Runbook: a user reports a failed session
@@ -320,7 +320,7 @@ The code in the failed log line is the public code `to_public` (`api/src/onolys_
 | `error_code` | Meaning | Usual fix |
 |---|---|---|
 | `upstream_unavailable` | LLM or STT provider failed or timed out (retryable; one retry is automatic) | Check Google (Gemini) / Anthropic status; check the worker has its secret ref and a valid key (`GEMINI_API_KEY`); user presses Try again shortly (at most 3 times) |
-| `transcription_failed` | A non-transient STT error (a transient one stays `upstream_unavailable`) | Ask for a different file; look at `exc_class` (`SttProviderError`); check `config/{env}/stt_providers.yaml` and the STT service agent's bucket access |
+| `transcription_failed` | A non-transient STT error (a transient one stays `upstream_unavailable`) | Ask for a different file; look at `exc_class` (`SttProviderError`); check `config/stt_providers.yaml` and the STT service agent's bucket access |
 | `no_speech` | No usable speech found | Nothing to fix; user uploads another recording |
 | `speakers_not_separated` | Diarization could not separate speakers | Nothing to fix; another recording |
 | `deadline_exceeded` | Run exceeded its time limit (retryable) | Run again; if repeated check the provider's latency and worker timeout (900 s) |

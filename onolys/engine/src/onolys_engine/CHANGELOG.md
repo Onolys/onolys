@@ -1,5 +1,8 @@
 # Engine changelog
 
+## engine-v13 — 2026-12-01
+- [Engine] A routes file may name a shared base with `extends: <relative path>`. The file's route entries are laid over the base entry of the same name field by field, and its presets replace base presets of the same name; the base may not extend another file. `onolys/infra/routes-base.yaml` holds the shared Gemini routes and the `default` and `claude` presets for prod and staging.
+
 ## engine-v12 — 2026-12-01
 - [Engine] Cost comes from one resolver: LiteLLM's reported cost first, else the token rates in `PRICES_FILE` (`onolys/infra/prices.yaml`). A model without explicit rates stays unpriced (`null`), never free. `PriceBook`, `CostEstimate` and `resolve_cost` are public; eval's backend and metrics use them instead of their own copies.
 

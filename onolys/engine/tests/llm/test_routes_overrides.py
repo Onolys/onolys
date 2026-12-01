@@ -55,7 +55,7 @@ def test_one_of_two_is_a_config_error(env):
 def test_provider_and_model_without_a_models_file_name_it(tmp_path):
     routes_file = tmp_path / "env" / "routes.yaml"
     routes_file.parent.mkdir()
-    routes_file.write_text(ROUTES_FILE.read_text(encoding="utf-8"), encoding="utf-8")
+    routes_file.write_text(f"extends: {CONFIG_ROOT / 'routes-base.yaml'}\n", encoding="utf-8")
     with pytest.raises(ConfigError, match="MODELS_FILE"):
         load_registry(routes_file, env={"LLM_PROVIDER": "anthropic", "LLM_MODEL": "x"})
 
@@ -160,6 +160,7 @@ def test_values_unsafe_for_deployment_are_rejected(field, value):
 def test_a_preset_wins_over_the_env_override(tmp_path):
     source = tmp_path / "routes.yaml"
     data = yaml.safe_load(ROUTES_FILE.read_text(encoding="utf-8"))
+    data["extends"] = str(CONFIG_ROOT / "routes-base.yaml")
     data["presets"] = {
         "default": {"routes": {}},
         "broken": {"routes": {"mid": {"litellm_id": "gemini/does-not-exist-0"}}},
@@ -174,6 +175,7 @@ def test_a_preset_wins_over_the_env_override(tmp_path):
 def test_effort_keeps_other_extra_params(tmp_path):
     source = tmp_path / "routes.yaml"
     data = yaml.safe_load(ROUTES_FILE.read_text(encoding="utf-8"))
+    data["extends"] = str(CONFIG_ROOT / "routes-base.yaml")
     data["cheap"] = {
         "litellm_id": "gemini/gemini-4-hydrogen",
         "extra_params": {"reasoning_effort": "low", "other": 42},

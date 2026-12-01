@@ -40,8 +40,11 @@ RUN apt-get update -o APT::Update::Error-Mode=any \
     && rm -r /usr/local/lib/python3.12/ensurepip
 COPY --from=build /opt/venv /opt/venv
 COPY onolys/infra/models.yaml /app/config/models.yaml
-COPY onolys/infra/prod/*.yaml /app/config/prod/
-COPY onolys/infra/staging/*.yaml /app/config/staging/
+COPY onolys/infra/routes-base.yaml /app/config/routes-base.yaml
+COPY onolys/infra/prod/routes.yaml /app/config/prod/routes.yaml
+COPY onolys/infra/staging/routes.yaml /app/config/staging/routes.yaml
+COPY onolys/infra/stt_providers.yaml /app/config/stt_providers.yaml
+COPY onolys/infra/voice_providers.yaml /app/config/voice_providers.yaml
 COPY onolys/api/docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 ARG GIT_SHA=dev
 ENV PATH=/opt/venv/bin:$PATH PYTHONUNBUFFERED=1 PORT=8080 GIT_SHA=${GIT_SHA} \

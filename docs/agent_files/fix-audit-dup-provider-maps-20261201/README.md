@@ -1,0 +1,11 @@
+# U05 route, STT and voice provider maps
+
+Built on U04 (#149) and U02 (#147).
+
+| Finding | Change | Checks |
+| --- | --- | --- |
+| [F-016](../chore-audit-20261201-0350/report.md#finding-f-016) | New `onolys/infra/routes-base.yaml` holds the Gemini routes and the `default` and `claude` presets once. `prod/routes.yaml` is only `extends: ../routes-base.yaml`; `staging/routes.yaml` extends it, overlays the three Claude text-route fields and keeps the staging-only `test-broken-llm` and `test-broken-tiers` presets (the two now share one definition). The engine loader merges `extends` (route entries field by field, presets by name, base may not extend; `ConfigError` on a bad path). Engine 0.13.0 (changelog, lock). | Snapshot test: each environment's resolved routes and presets equal `engine/tests/snapshots/resolved_routes.json`, recorded before the change. Loader tests for merge and bad bases. Engine llm tests. |
+| [F-027](../chore-audit-20261201-0350/report.md#finding-f-027) | One `onolys/infra/stt_providers.yaml` and one `voice_providers.yaml` (prod/staging copies removed). Loaders find them one directory above the routes file, like `models.yaml` (image `/app/config/`, checkout `onolys/infra/`). `onolys/api/Dockerfile`, `eval/backend/Dockerfile`, both dockerignores, `voice.tf` (`VOICE_PROVIDERS_FILE`) and `.github/path-filters.yml` updated. | API stt and voice tests, eval config-file and image-scope tests. Docker build runs in CI. |
+| [F-028](../chore-audit-20261201-0350/report.md#finding-f-028) | Eval `stt_params` calls `load_stt_config(routes_file=...)`, the shared loader. A missing map is a `ConfigError` (no silent fallback to the checkout copy). The google `en` to `en-US` adaptation stays. | New eval test for the missing-map error; existing language-adaptation tests. |
+
+Defaults taken: base-file `extends` (not YAML anchors) because anchors cannot span files; staging overlays only the fields that differ from Gemini. Provider maps sit beside `models.yaml` rather than being copied into each env directory, so the checkout and the image share one convention. Tests that wrote a map beside a temp routes file now put the routes file in a subdirectory. Emulator-backed API tests were edited the same way but not run locally (CI runs them). No cloud calls.

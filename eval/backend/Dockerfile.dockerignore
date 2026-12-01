@@ -14,9 +14,10 @@
 !onolys/infra/
 !onolys/infra/models.yaml
 !onolys/infra/prices.yaml
+!onolys/infra/routes-base.yaml
+!onolys/infra/stt_providers.yaml
 !onolys/infra/staging/
 !onolys/infra/staging/routes.yaml
-!onolys/infra/staging/stt_providers.yaml
 !eval/
 !eval/core/
 !eval/core/pyproject.toml

@@ -63,10 +63,11 @@ def test_staging_default_and_location_precedence(tmp_path, monkeypatch):
     assert locate_config_file() == LOCAL_CONFIG_DIR / "voice_providers.yaml"
     cfg = load_voice_config()
     assert cfg["default"] == "gemini_live" and len(cfg["voices"]) == 30
-    (tmp_path / "routes.yaml").write_text("{}")
+    (tmp_path / "env").mkdir()
+    (tmp_path / "env" / "routes.yaml").write_text("{}")
     f = tmp_path / "voice_providers.yaml"
     f.write_text("providers: {x: {provider: px, model: mx, voice: V}}\ndefault: x\nvoices: [V]\n")
-    monkeypatch.setenv("ROUTES_FILE", str(tmp_path / "routes.yaml"))
+    monkeypatch.setenv("ROUTES_FILE", str(tmp_path / "env" / "routes.yaml"))
     assert locate_config_file() == f
     assert select_voice().provider == "px"
     other = tmp_path / "other.yaml"
@@ -74,9 +75,8 @@ def test_staging_default_and_location_precedence(tmp_path, monkeypatch):
     assert locate_config_file() == other
 
 
-@pytest.mark.parametrize("env", ["staging", "prod"])
-def test_deployed_config_files_valid(env):
-    cfg = load_voice_config(CONFIG_ROOT / env / "voice_providers.yaml")
+def test_deployed_config_files_valid():
+    cfg = load_voice_config(CONFIG_ROOT / "voice_providers.yaml")
     entry = cfg["providers"][cfg["default"]]
     assert entry["model"] == "gemini-3.8-live" and entry["voice"] == "Kore"
     assert entry["options"]["location"] == "us-central1"

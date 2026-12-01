@@ -10,7 +10,7 @@ Every model call goes through one interface. Code: `onolys/engine/src/onolys_eng
 
 `LLMRequest.tier` names a **route**. Routes come from the registry in `llm/routes.py`, not from per-stage settings. Prompts name routes only, never model ids. The engine's routes are `cheap`, `mid` and `strong`.
 
-Model choice is data. The registry loads the file named by env `ROUTES_FILE` (the deployed copies are `config/{env}/routes.yaml`, from `onolys/infra/{env}/routes.yaml`); the engine has no built-in routes and raises `ConfigError` without one. Engine tests read `onolys/infra/staging/routes.yaml`. Each route entry holds:
+Model choice is data. The registry loads the file named by env `ROUTES_FILE` (the deployed copies are `config/{env}/routes.yaml`, from `onolys/infra/{env}/routes.yaml`, which extends the shared `onolys/infra/routes-base.yaml`: its route entries are laid over the base entry of the same name field by field and its presets replace base presets of the same name); the engine has no built-in routes and raises `ConfigError` without one. Engine tests read `onolys/infra/staging/routes.yaml`. Each route entry holds:
 
 - `litellm_id`, `api_key_env` (the variable name, never the key).
 - `structured_output_mode` (`json_object` or `json_schema`), `caching_mode` (`none`, `provider_implicit`, `anthropic_ephemeral`), `supports_temperature`, `extra_params`.

@@ -16,7 +16,10 @@ from onolys_eval_backend.storage import write_json
 @pytest.fixture
 def eval_routes(tmp_path, monkeypatch):
     """Real route/model files (the worker's drift check reads them) plus the test preset names."""
-    text = ROUTES_YAML.read_text()
+    # The copy lives in tmp_path, so its relative `extends` must point at the real base file.
+    text = ROUTES_YAML.read_text().replace(
+        "extends: ../routes-base.yaml", f"extends: {(ROUTES_YAML.parent.parent / 'routes-base.yaml')}", 1
+    )
     extra = "presets:\n  configured-prod:\n    routes: {}\n"
     assert "presets:\n" in text
     path = tmp_path / "routes.yaml"
