@@ -10,8 +10,8 @@ Use [06 Audit R11](../PRD.md), the [master tasks](../TASKS.md), and the [ranked 
 | Task | Scope | Findings | Depends on | Status |
 | --- | --- | --- | --- | --- |
 | D01 | Product API persistence and public errors | F-023, F-065, F-066, F-138 | 01 | done · [#128](https://github.com/Onolys/onolys/pull/128) |
-| D02 | Product API runtime helpers | F-135, F-136, F-137 | D01 | in progress · [implementation](../../../fix-audit-dead-api-runtime-20261201/README.md) |
-| D03 | Engine report and coded-span contract | F-067, F-070, F-083, F-174 | D02 | todo |
+| D02 | Product API runtime helpers | F-135, F-136, F-137 | D01 | done · [#131](https://github.com/Onolys/onolys/pull/131) |
+| D03 | Engine report and coded-span contract | F-067, F-070, F-083, F-174 | D02 | in progress · [implementation](../../../fix-audit-engine-report-span-20261201/README.md) |
 | D04 | Engine routes and inactive runtime paths | F-068, F-069, F-142 | D03 | todo |
 | D05 | Product routes, rating UI and exports | F-081, F-084, F-085 | D03 | todo |
 | D06 | Shared design-system exports | F-082 | D05 | todo |
@@ -32,6 +32,8 @@ D01 merged as `d55140ba` on a passing product API emulator run and green product
 ## D02 — Product API runtime helpers
 
 Remove retired logging marks, test-only entry points and dead runtime symbols. Recheck F-135 against the shared logging implementation from #112. Preserve active privacy filtering and the marker used to install one handler. Recheck the voice relay and its constants after #119, and retain authentication before upgrade and the tested reconnect flow. Use one maintained constant at each retained site. Exercise API logging privacy, voice admission, audio validation and transcription, task dispatch and usage through their production entry points.
+
+D02 merged as `272ed4c7` with green product, eval and repository gates. The product API emulator exercised the production dispatch, storage, usage and logging paths. See the [implementation record](../../../fix-audit-dead-api-runtime-20261201/README.md).
 
 ## D03 — Engine report and coded-span contract
 

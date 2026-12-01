@@ -15,15 +15,14 @@ from onolys_engine.transcript_v1 import Transcript, TranscriptTurn
 @dataclass(frozen=True)
 class SpanChoice:
     coded_span: CodedSpan | None  # None = whole session
-    mode: Literal["whole", "explicit", "random_window"]
+    mode: Literal["whole", "explicit"]
     duration_s: int | None  # None when the transcript has no timestamps
-    seed: str
     warnings: list[ResultWarning] = field(default_factory=list)
     selected_duration_ms: int | None = None  # of the selected turns; set by `prepare.select_span`
 
     def info(self) -> SpanInfo:
         bounds = self.coded_span.model_dump(exclude_none=True) if self.coded_span else {}
-        return SpanInfo(mode=self.mode, duration_s=self.duration_s, seed=self.seed, **bounds)
+        return SpanInfo(mode=self.mode, duration_s=self.duration_s, **bounds)
 
 
 def duration_s(transcript: Transcript) -> int | None:
@@ -38,12 +37,12 @@ def duration_s(transcript: Transcript) -> int | None:
 
 
 def select_coded_span(
-    transcript: Transcript, seed: str, coded_span: CodedSpan | dict[str, Any] | None = None
+    transcript: Transcript, coded_span: CodedSpan | dict[str, Any] | None = None
 ) -> SpanChoice:
     """Choose the whole transcript unless the caller supplies an explicit valid range."""
     dur = duration_s(transcript)
     if coded_span is None:
-        return SpanChoice(None, "whole", dur, seed)
+        return SpanChoice(None, "whole", dur)
     try:
         span = CodedSpan.model_validate(coded_span)
     except ValidationError as exc:
@@ -53,7 +52,7 @@ def select_coded_span(
             raise InvalidCodedSpan("invalid_coded_span: turn range exceeds transcript length")
     elif not any(t.start_ms is not None for t in transcript.turns):
         raise InvalidCodedSpan("invalid_coded_span: time spans require turn timestamps")
-    return SpanChoice(span, "explicit", dur, seed)
+    return SpanChoice(span, "explicit", dur)
 
 
 def select_turns(
@@ -64,7 +63,7 @@ def select_turns(
     Untimed turns stay alongside timed ones. Time ranges require at least one timed turn
     and must select something. Selection does not change the transcript or enforce run limits.
     """
-    span = select_coded_span(transcript, "", coded_span).coded_span
+    span = select_coded_span(transcript, coded_span).coded_span
     if span is None:
         return list(transcript.turns)
     if span.start_turn is not None:

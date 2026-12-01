@@ -59,13 +59,12 @@ class RunUsage(_Model):
 class SpanInfo(_Model):
     """How the coded span was chosen."""
 
-    mode: Literal["whole", "explicit", "random_window"]
+    mode: Literal["whole", "explicit"]
     start_ms: int | None = None
     end_ms: int | None = None
     start_turn: int | None = None
     end_turn: int | None = None
     duration_s: int | None = None
-    seed: str
 
     @model_serializer(mode="wrap")
     def _serialize(self, handler):

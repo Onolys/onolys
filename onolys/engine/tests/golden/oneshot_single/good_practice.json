@@ -252,7 +252,7 @@
       "protocol": {
         "id": "miti",
         "version": "4.2.1",
-        "pack_hash": "99c835dc9e2e9aa7",
+        "pack_hash": "4800c09cce5c7147",
         "label": "MITI 4.2.1"
       },
       "language": "en",
@@ -270,14 +270,8 @@
         "language": null,
         "coded_span": null,
         "n_runs": 1,
-        "seed": null,
         "preset": null,
         "code_version": "fixture-build"
-      },
-      "has_clinician_rating": false,
-      "rating_coverage": {
-        "rated": 0,
-        "total": 14
       }
     },
     "layout": [
@@ -335,9 +329,6 @@
         "item_id": "cct",
         "kind": "global",
         "label": "Cultivating Change Talk",
-        "clinician": {
-          "value": null
-        },
         "onolys": {
           "mean": 4.0,
           "min": 4.0,
@@ -346,22 +337,12 @@
             4.0
           ],
           "value": 4.0
-        },
-        "diff": {
-          "signed": null,
-          "abs": null,
-          "direction": null,
-          "status": "not_rated",
-          "within_one": null
         }
       },
       {
         "item_id": "sst",
         "kind": "global",
         "label": "Softening Sustain Talk",
-        "clinician": {
-          "value": null
-        },
         "onolys": {
           "mean": 4.0,
           "min": 4.0,
@@ -370,22 +351,12 @@
             4.0
           ],
           "value": 4.0
-        },
-        "diff": {
-          "signed": null,
-          "abs": null,
-          "direction": null,
-          "status": "not_rated",
-          "within_one": null
         }
       },
       {
         "item_id": "partnership",
         "kind": "global",
         "label": "Partnership",
-        "clinician": {
-          "value": null
-        },
         "onolys": {
           "mean": 5.0,
           "min": 5.0,
@@ -394,22 +365,12 @@
             5.0
           ],
           "value": 5.0
-        },
-        "diff": {
-          "signed": null,
-          "abs": null,
-          "direction": null,
-          "status": "not_rated",
-          "within_one": null
         }
       },
       {
         "item_id": "empathy",
         "kind": "global",
         "label": "Empathy",
-        "clinician": {
-          "value": null
-        },
         "onolys": {
           "mean": 4.0,
           "min": 4.0,
@@ -418,22 +379,12 @@
             4.0
           ],
           "value": 4.0
-        },
-        "diff": {
-          "signed": null,
-          "abs": null,
-          "direction": null,
-          "status": "not_rated",
-          "within_one": null
         }
       },
       {
         "item_id": "gi",
         "kind": "count",
         "label": "Giving Information",
-        "clinician": {
-          "value": null
-        },
         "onolys": {
           "mean": 1.0,
           "min": 1.0,
@@ -442,22 +393,12 @@
             1.0
           ],
           "value": 1.0
-        },
-        "diff": {
-          "signed": null,
-          "abs": null,
-          "direction": null,
-          "status": "not_rated",
-          "within_one": null
         }
       },
       {
         "item_id": "persuade",
         "kind": "count",
         "label": "Persuade",
-        "clinician": {
-          "value": null
-        },
         "onolys": {
           "mean": 0.0,
           "min": 0.0,
@@ -466,22 +407,12 @@
             0.0
           ],
           "value": 0.0
-        },
-        "diff": {
-          "signed": null,
-          "abs": null,
-          "direction": null,
-          "status": "not_rated",
-          "within_one": null
         }
       },
       {
         "item_id": "persuade_permission",
         "kind": "count",
         "label": "Persuade with Permission",
-        "clinician": {
-          "value": null
-        },
         "onolys": {
           "mean": 1.0,
           "min": 1.0,
@@ -490,22 +421,12 @@
             1.0
           ],
           "value": 1.0
-        },
-        "diff": {
-          "signed": null,
-          "abs": null,
-          "direction": null,
-          "status": "not_rated",
-          "within_one": null
         }
       },
       {
         "item_id": "question",
         "kind": "count",
         "label": "Question",
-        "clinician": {
-          "value": null
-        },
         "onolys": {
           "mean": 6.0,
           "min": 6.0,
@@ -514,22 +435,12 @@
             6.0
           ],
           "value": 6.0
-        },
-        "diff": {
-          "signed": null,
-          "abs": null,
-          "direction": null,
-          "status": "not_rated",
-          "within_one": null
         }
       },
       {
         "item_id": "sr",
         "kind": "count",
         "label": "Simple Reflection",
-        "clinician": {
-          "value": null
-        },
         "onolys": {
           "mean": 2.0,
           "min": 2.0,
@@ -538,22 +449,12 @@
             2.0
           ],
           "value": 2.0
-        },
-        "diff": {
-          "signed": null,
-          "abs": null,
-          "direction": null,
-          "status": "not_rated",
-          "within_one": null
         }
       },
       {
         "item_id": "cr",
         "kind": "count",
         "label": "Complex Reflection",
-        "clinician": {
-          "value": null
-        },
         "onolys": {
           "mean": 4.0,
           "min": 4.0,
@@ -562,22 +463,12 @@
             4.0
           ],
           "value": 4.0
-        },
-        "diff": {
-          "signed": null,
-          "abs": null,
-          "direction": null,
-          "status": "not_rated",
-          "within_one": null
         }
       },
       {
         "item_id": "affirm",
         "kind": "count",
         "label": "Affirm",
-        "clinician": {
-          "value": null
-        },
         "onolys": {
           "mean": 2.0,
           "min": 2.0,
@@ -586,22 +477,12 @@
             2.0
           ],
           "value": 2.0
-        },
-        "diff": {
-          "signed": null,
-          "abs": null,
-          "direction": null,
-          "status": "not_rated",
-          "within_one": null
         }
       },
       {
         "item_id": "seek_collab",
         "kind": "count",
         "label": "Seeking Collaboration",
-        "clinician": {
-          "value": null
-        },
         "onolys": {
           "mean": 2.0,
           "min": 2.0,
@@ -610,22 +491,12 @@
             2.0
           ],
           "value": 2.0
-        },
-        "diff": {
-          "signed": null,
-          "abs": null,
-          "direction": null,
-          "status": "not_rated",
-          "within_one": null
         }
       },
       {
         "item_id": "emphasize_autonomy",
         "kind": "count",
         "label": "Emphasizing Autonomy",
-        "clinician": {
-          "value": null
-        },
         "onolys": {
           "mean": 2.0,
           "min": 2.0,
@@ -634,22 +505,12 @@
             2.0
           ],
           "value": 2.0
-        },
-        "diff": {
-          "signed": null,
-          "abs": null,
-          "direction": null,
-          "status": "not_rated",
-          "within_one": null
         }
       },
       {
         "item_id": "confront",
         "kind": "count",
         "label": "Confront",
-        "clinician": {
-          "value": null
-        },
         "onolys": {
           "mean": 0.0,
           "min": 0.0,
@@ -658,13 +519,6 @@
             0.0
           ],
           "value": 0.0
-        },
-        "diff": {
-          "signed": null,
-          "abs": null,
-          "direction": null,
-          "status": "not_rated",
-          "within_one": null
         }
       }
     ],
@@ -690,18 +544,6 @@
             }
           ]
         },
-        "clinician": {
-          "value": null,
-          "reason": null,
-          "example": null
-        },
-        "diff": {
-          "signed": null,
-          "abs": null,
-          "direction": null,
-          "status": "not_rated",
-          "within_one": null
-        },
         "explanation": {
           "headline": "Onolys's reading",
           "body": [
@@ -721,8 +563,7 @@
               "end": 111,
               "quote": "I think I can really do this"
             }
-          ],
-          "clinician_support_lines": []
+          ]
         }
       },
       {
@@ -746,18 +587,6 @@
             }
           ]
         },
-        "clinician": {
-          "value": null,
-          "reason": null,
-          "example": null
-        },
-        "diff": {
-          "signed": null,
-          "abs": null,
-          "direction": null,
-          "status": "not_rated",
-          "within_one": null
-        },
         "explanation": {
           "headline": "Onolys's reading",
           "body": [
@@ -777,8 +606,7 @@
               "end": 42,
               "quote": "Would it be helpful if I shared some ideas"
             }
-          ],
-          "clinician_support_lines": []
+          ]
         }
       },
       {
@@ -802,18 +630,6 @@
             }
           ]
         },
-        "clinician": {
-          "value": null,
-          "reason": null,
-          "example": null
-        },
-        "diff": {
-          "signed": null,
-          "abs": null,
-          "direction": null,
-          "status": "not_rated",
-          "within_one": null
-        },
         "explanation": {
           "headline": "Onolys's reading",
           "body": [
@@ -833,8 +649,7 @@
               "end": 41,
               "quote": "It's entirely your decision how to start."
             }
-          ],
-          "clinician_support_lines": []
+          ]
         }
       },
       {
@@ -858,18 +673,6 @@
             }
           ]
         },
-        "clinician": {
-          "value": null,
-          "reason": null,
-          "example": null
-        },
-        "diff": {
-          "signed": null,
-          "abs": null,
-          "direction": null,
-          "status": "not_rated",
-          "within_one": null
-        },
         "explanation": {
           "headline": "Onolys's reading",
           "body": [
@@ -889,16 +692,13 @@
               "end": 45,
               "quote": "You came in tired and you're leaving hopeful."
             }
-          ],
-          "clinician_support_lines": []
+          ]
         }
       }
     ],
     "behaviours": [
       {
         "item_id": "gi",
-        "clinician_count": null,
-        "clinician_note": null,
         "onolys_count": {
           "mean": 1.0,
           "min": 1.0,
@@ -918,13 +718,6 @@
           }
         ],
         "instances_total": 1,
-        "diff": {
-          "signed": null,
-          "abs": null,
-          "direction": null,
-          "status": "not_rated",
-          "within_one": null
-        },
         "explanation": {
           "headline": "Onolys's reading",
           "body": [
@@ -937,14 +730,11 @@
               "end": 245,
               "quote": "The guidelines suggest about thirty minutes of activity on most days."
             }
-          ],
-          "clinician_support_lines": []
+          ]
         }
       },
       {
         "item_id": "persuade",
-        "clinician_count": null,
-        "clinician_note": null,
         "onolys_count": {
           "mean": 0.0,
           "min": 0.0,
@@ -955,26 +745,16 @@
         },
         "instances": [],
         "instances_total": 0,
-        "diff": {
-          "signed": null,
-          "abs": null,
-          "direction": null,
-          "status": "not_rated",
-          "within_one": null
-        },
         "explanation": {
           "headline": "Onolys's reading",
           "body": [
             "Onolys counted 0."
           ],
-          "onolys_lines": [],
-          "clinician_support_lines": []
+          "onolys_lines": []
         }
       },
       {
         "item_id": "persuade_permission",
-        "clinician_count": null,
-        "clinician_note": null,
         "onolys_count": {
           "mean": 1.0,
           "min": 1.0,
@@ -994,13 +774,6 @@
           }
         ],
         "instances_total": 1,
-        "diff": {
-          "signed": null,
-          "abs": null,
-          "direction": null,
-          "status": "not_rated",
-          "within_one": null
-        },
         "explanation": {
           "headline": "Onolys's reading",
           "body": [
@@ -1013,14 +786,11 @@
               "end": 175,
               "quote": "Some people keep walking shoes at the office, walk indoor laps, or take a call while walking."
             }
-          ],
-          "clinician_support_lines": []
+          ]
         }
       },
       {
         "item_id": "question",
-        "clinician_count": null,
-        "clinician_note": null,
         "onolys_count": {
           "mean": 6.0,
           "min": 6.0,
@@ -1080,13 +850,6 @@
           }
         ],
         "instances_total": 6,
-        "diff": {
-          "signed": null,
-          "abs": null,
-          "direction": null,
-          "status": "not_rated",
-          "within_one": null
-        },
         "explanation": {
           "headline": "Onolys's reading",
           "body": [
@@ -1129,14 +892,11 @@
               "end": 160,
               "quote": "What would you like to do first?"
             }
-          ],
-          "clinician_support_lines": []
+          ]
         }
       },
       {
         "item_id": "sr",
-        "clinician_count": null,
-        "clinician_note": null,
         "onolys_count": {
           "mean": 2.0,
           "min": 2.0,
@@ -1164,13 +924,6 @@
           }
         ],
         "instances_total": 2,
-        "diff": {
-          "signed": null,
-          "abs": null,
-          "direction": null,
-          "status": "not_rated",
-          "within_one": null
-        },
         "explanation": {
           "headline": "Onolys's reading",
           "body": [
@@ -1189,14 +942,11 @@
               "end": 45,
               "quote": "You came in tired and you're leaving hopeful."
             }
-          ],
-          "clinician_support_lines": []
+          ]
         }
       },
       {
         "item_id": "cr",
-        "clinician_count": null,
-        "clinician_note": null,
         "onolys_count": {
           "mean": 4.0,
           "min": 4.0,
@@ -1240,13 +990,6 @@
           }
         ],
         "instances_total": 4,
-        "diff": {
-          "signed": null,
-          "abs": null,
-          "direction": null,
-          "status": "not_rated",
-          "within_one": null
-        },
         "explanation": {
           "headline": "Onolys's reading",
           "body": [
@@ -1277,14 +1020,11 @@
               "end": 244,
               "quote": "So you want to be there for your kids, you miss how you felt when you walked, and you have a plan: three lunch walks, with indoor laps when it rains."
             }
-          ],
-          "clinician_support_lines": []
+          ]
         }
       },
       {
         "item_id": "affirm",
-        "clinician_count": null,
-        "clinician_note": null,
         "onolys_count": {
           "mean": 2.0,
           "min": 2.0,
@@ -1312,13 +1052,6 @@
           }
         ],
         "instances_total": 2,
-        "diff": {
-          "signed": null,
-          "abs": null,
-          "direction": null,
-          "status": "not_rated",
-          "within_one": null
-        },
         "explanation": {
           "headline": "Onolys's reading",
           "body": [
@@ -1337,14 +1070,11 @@
               "end": 121,
               "quote": "You've already thought about blocking your calendar, which shows you're taking this seriously."
             }
-          ],
-          "clinician_support_lines": []
+          ]
         }
       },
       {
         "item_id": "seek_collab",
-        "clinician_count": null,
-        "clinician_note": null,
         "onolys_count": {
           "mean": 2.0,
           "min": 2.0,
@@ -1372,13 +1102,6 @@
           }
         ],
         "instances_total": 2,
-        "diff": {
-          "signed": null,
-          "abs": null,
-          "direction": null,
-          "status": "not_rated",
-          "within_one": null
-        },
         "explanation": {
           "headline": "Onolys's reading",
           "body": [
@@ -1397,14 +1120,11 @@
               "end": 81,
               "quote": "Would it be helpful if I shared some ideas other people have used for rainy days?"
             }
-          ],
-          "clinician_support_lines": []
+          ]
         }
       },
       {
         "item_id": "emphasize_autonomy",
-        "clinician_count": null,
-        "clinician_note": null,
         "onolys_count": {
           "mean": 2.0,
           "min": 2.0,
@@ -1432,13 +1152,6 @@
           }
         ],
         "instances_total": 2,
-        "diff": {
-          "signed": null,
-          "abs": null,
-          "direction": null,
-          "status": "not_rated",
-          "within_one": null
-        },
         "explanation": {
           "headline": "Onolys's reading",
           "body": [
@@ -1457,14 +1170,11 @@
               "end": 41,
               "quote": "It's entirely your decision how to start."
             }
-          ],
-          "clinician_support_lines": []
+          ]
         }
       },
       {
         "item_id": "confront",
-        "clinician_count": null,
-        "clinician_note": null,
         "onolys_count": {
           "mean": 0.0,
           "min": 0.0,
@@ -1475,20 +1185,12 @@
         },
         "instances": [],
         "instances_total": 0,
-        "diff": {
-          "signed": null,
-          "abs": null,
-          "direction": null,
-          "status": "not_rated",
-          "within_one": null
-        },
         "explanation": {
           "headline": "Onolys's reading",
           "body": [
             "Onolys counted 0."
           ],
-          "onolys_lines": [],
-          "clinician_support_lines": []
+          "onolys_lines": []
         }
       }
     ],
@@ -1496,7 +1198,6 @@
       {
         "id": "technical",
         "label": "Technical Global",
-        "clinician": null,
         "onolys": {
           "value": 4.0,
           "label": "good"
@@ -1510,7 +1211,6 @@
       {
         "id": "relational",
         "label": "Relational Global",
-        "clinician": null,
         "onolys": {
           "value": 4.5,
           "label": "good"
@@ -1524,7 +1224,6 @@
       {
         "id": "pct_cr",
         "label": "% Complex Reflections",
-        "clinician": null,
         "onolys": {
           "value": 0.6666666666666666,
           "label": "good"
@@ -1538,7 +1237,6 @@
       {
         "id": "reflection_question_ratio",
         "label": "Reflection-to-Question Ratio",
-        "clinician": null,
         "onolys": {
           "value": 1.0,
           "label": "fair"
@@ -1552,7 +1250,6 @@
       {
         "id": "total_mia",
         "label": "Total MI-Adherent",
-        "clinician": null,
         "onolys": {
           "value": 6.0,
           "label": null
@@ -1563,7 +1260,6 @@
       {
         "id": "total_mina",
         "label": "Total MI Non-Adherent",
-        "clinician": null,
         "onolys": {
           "value": 0.0,
           "label": null
@@ -1572,10 +1268,6 @@
         "note": "Onolys values only. Reference levels, not pass marks."
       }
     ],
-    "reasons_audit": {
-      "status": "skipped",
-      "items": []
-    },
     "tips": [
       {
         "rank": 1,
@@ -1627,12 +1319,6 @@
         "Compare this reading with your own judgment."
       ]
     },
-    "aggregates": {
-      "globals_compared": 0,
-      "avg_abs_global_difference": null,
-      "within_one_share": null,
-      "counts_flagged": null
-    },
     "warnings": [],
     "run_info": {
       "evaluation": {
@@ -1652,7 +1338,7 @@
         "pack": {
           "id": "miti",
           "version": "4.2.1",
-          "hash": "99c835dc9e2e9aa7"
+          "hash": "4800c09cce5c7147"
         },
         "prompt_hashes": {
           "../miti/report.yaml": "a207d75235ba3a74"
@@ -1685,7 +1371,7 @@
         "pack": {
           "id": "miti",
           "version": "4.2.1",
-          "hash": "99c835dc9e2e9aa7"
+          "hash": "4800c09cce5c7147"
         },
         "prompt_hashes": {
           "prompts/oneshot.md": "381c698aaa7e321f"
@@ -1701,8 +1387,7 @@
         },
         "span": {
           "mode": "whole",
-          "duration_s": 1205,
-          "seed": "req-oneshot"
+          "duration_s": 1205
         }
       }
     },

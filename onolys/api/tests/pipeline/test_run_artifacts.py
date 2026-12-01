@@ -130,4 +130,4 @@ async def test_no_rating_run_leaves_the_same_artifacts(env):
     assert env.blobs.exists(f"{base}/code.json") and env.blobs.exists(f"{base}/tips.json")
     assert not env.blobs.exists(f"{base}/old.json")
     report = (await env.c.get(f"/v1/sessions/{sid}/reports/1", headers=env.h)).json()["report"]
-    assert report["reasons_audit"]["status"] == "skipped"
+    assert report["scorecard"] and report["run_info"]

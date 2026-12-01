@@ -319,28 +319,12 @@
   }
  ],
  "report": {
-  "aggregates": {
-   "avg_abs_global_difference": null,
-   "counts_flagged": null,
-   "globals_compared": 0,
-   "within_one_share": null
-  },
   "behaviours": [
    {
-    "clinician_count": null,
-    "clinician_note": null,
-    "diff": {
-     "abs": null,
-     "direction": null,
-     "signed": null,
-     "status": "not_rated",
-     "within_one": null
-    },
     "explanation": {
      "body": [
       "Onolys counted 2."
      ],
-     "clinician_support_lines": [],
      "headline": "Onolys's reading",
      "onolys_lines": [
       {
@@ -387,20 +371,10 @@
     }
    },
    {
-    "clinician_count": null,
-    "clinician_note": null,
-    "diff": {
-     "abs": null,
-     "direction": null,
-     "signed": null,
-     "status": "not_rated",
-     "within_one": null
-    },
     "explanation": {
      "body": [
       "Onolys counted 5."
      ],
-     "clinician_support_lines": [],
      "headline": "Onolys's reading",
      "onolys_lines": [
       {
@@ -489,20 +463,10 @@
     }
    },
    {
-    "clinician_count": null,
-    "clinician_note": null,
-    "diff": {
-     "abs": null,
-     "direction": null,
-     "signed": null,
-     "status": "not_rated",
-     "within_one": null
-    },
     "explanation": {
      "body": [
       "Onolys counted 0."
      ],
-     "clinician_support_lines": [],
      "headline": "Onolys's reading",
      "onolys_lines": []
     },
@@ -519,20 +483,10 @@
     }
    },
    {
-    "clinician_count": null,
-    "clinician_note": null,
-    "diff": {
-     "abs": null,
-     "direction": null,
-     "signed": null,
-     "status": "not_rated",
-     "within_one": null
-    },
     "explanation": {
      "body": [
       "Onolys counted 3."
      ],
-     "clinician_support_lines": [],
      "headline": "Onolys's reading",
      "onolys_lines": [
       {
@@ -593,20 +547,10 @@
     }
    },
    {
-    "clinician_count": null,
-    "clinician_note": null,
-    "diff": {
-     "abs": null,
-     "direction": null,
-     "signed": null,
-     "status": "not_rated",
-     "within_one": null
-    },
     "explanation": {
      "body": [
       "Onolys counted 0."
      ],
-     "clinician_support_lines": [],
      "headline": "Onolys's reading",
      "onolys_lines": []
     },
@@ -623,20 +567,10 @@
     }
    },
    {
-    "clinician_count": null,
-    "clinician_note": null,
-    "diff": {
-     "abs": null,
-     "direction": null,
-     "signed": null,
-     "status": "not_rated",
-     "within_one": null
-    },
     "explanation": {
      "body": [
       "Onolys counted 0."
      ],
-     "clinician_support_lines": [],
      "headline": "Onolys's reading",
      "onolys_lines": []
     },
@@ -653,20 +587,10 @@
     }
    },
    {
-    "clinician_count": null,
-    "clinician_note": null,
-    "diff": {
-     "abs": null,
-     "direction": null,
-     "signed": null,
-     "status": "not_rated",
-     "within_one": null
-    },
     "explanation": {
      "body": [
       "Onolys counted 0."
      ],
-     "clinician_support_lines": [],
      "headline": "Onolys's reading",
      "onolys_lines": []
     },
@@ -683,20 +607,10 @@
     }
    },
    {
-    "clinician_count": null,
-    "clinician_note": null,
-    "diff": {
-     "abs": null,
-     "direction": null,
-     "signed": null,
-     "status": "not_rated",
-     "within_one": null
-    },
     "explanation": {
      "body": [
       "Onolys counted 0."
      ],
-     "clinician_support_lines": [],
      "headline": "Onolys's reading",
      "onolys_lines": []
     },
@@ -713,20 +627,10 @@
     }
    },
    {
-    "clinician_count": null,
-    "clinician_note": null,
-    "diff": {
-     "abs": null,
-     "direction": null,
-     "signed": null,
-     "status": "not_rated",
-     "within_one": null
-    },
     "explanation": {
      "body": [
       "Onolys counted 0."
      ],
-     "clinician_support_lines": [],
      "headline": "Onolys's reading",
      "onolys_lines": []
     },
@@ -743,20 +647,10 @@
     }
    },
    {
-    "clinician_count": null,
-    "clinician_note": null,
-    "diff": {
-     "abs": null,
-     "direction": null,
-     "signed": null,
-     "status": "not_rated",
-     "within_one": null
-    },
     "explanation": {
      "body": [
       "Onolys counted 4."
      ],
-     "clinician_support_lines": [],
      "headline": "Onolys's reading",
      "onolys_lines": [
       {
@@ -833,24 +727,11 @@
   ],
   "globals": [
    {
-    "clinician": {
-     "example": null,
-     "reason": null,
-     "value": null
-    },
-    "diff": {
-     "abs": null,
-     "direction": null,
-     "signed": null,
-     "status": "not_rated",
-     "within_one": null
-    },
     "explanation": {
      "body": [
       "Onolys scored 4.",
       "Never evokes the client's own reasons; argues for change instead."
      ],
-     "clinician_support_lines": [],
      "headline": "Onolys's reading",
      "onolys_lines": [
       {
@@ -889,24 +770,11 @@
     }
    },
    {
-    "clinician": {
-     "example": null,
-     "reason": null,
-     "value": null
-    },
-    "diff": {
-     "abs": null,
-     "direction": null,
-     "signed": null,
-     "status": "not_rated",
-     "within_one": null
-    },
     "explanation": {
      "body": [
       "Onolys scored 1.",
       "Direction is imposed by the clinician, not built on the client's language."
      ],
-     "clinician_support_lines": [],
      "headline": "Onolys's reading",
      "onolys_lines": [
       {
@@ -945,24 +813,11 @@
     }
    },
    {
-    "clinician": {
-     "example": null,
-     "reason": null,
-     "value": null
-    },
-    "diff": {
-     "abs": null,
-     "direction": null,
-     "signed": null,
-     "status": "not_rated",
-     "within_one": null
-    },
     "explanation": {
      "body": [
       "Onolys scored 4.",
       "Clinician holds the power; client's view is overridden and challenged."
      ],
-     "clinician_support_lines": [],
      "headline": "Onolys's reading",
      "onolys_lines": [
       {
@@ -1001,24 +856,11 @@
     }
    },
    {
-    "clinician": {
-     "example": null,
-     "reason": null,
-     "value": null
-    },
-    "diff": {
-     "abs": null,
-     "direction": null,
-     "signed": null,
-     "status": "not_rated",
-     "within_one": null
-    },
     "explanation": {
      "body": [
       "Onolys scored 2.",
       "Little effort to understand; the client's perspective is dismissed."
      ],
-     "clinician_support_lines": [],
      "headline": "Onolys's reading",
      "onolys_lines": [
       {
@@ -1060,7 +902,6 @@
   "header": {
    "change_goal": "cut back on evening drinking",
    "coded_span": null,
-   "has_clinician_rating": false,
    "language": "en",
    "n_runs": 1,
    "protocol": {
@@ -1068,10 +909,6 @@
     "label": "MITI 4.2.1",
     "pack_hash": "c444e3c6d4f26e33",
     "version": "4.2.1"
-   },
-   "rating_coverage": {
-    "rated": 0,
-    "total": 14
    },
    "subject_speaker": "A"
   },
@@ -1135,23 +972,9 @@
    ],
    "statement": "Onolys reads the recording against the MITI 4.2.1 coding manual. It codes each clinician utterance, rates the four global items, and shows the lines of the session each reading is based on."
   },
-  "reasons_audit": {
-   "items": [],
-   "status": "skipped"
-  },
   "schema_version": "0.0.1",
   "scorecard": [
    {
-    "clinician": {
-     "value": null
-    },
-    "diff": {
-     "abs": null,
-     "direction": null,
-     "signed": null,
-     "status": "not_rated",
-     "within_one": null
-    },
     "item_id": "cct",
     "kind": "global",
     "label": "Cultivating Change Talk",
@@ -1166,16 +989,6 @@
     }
    },
    {
-    "clinician": {
-     "value": null
-    },
-    "diff": {
-     "abs": null,
-     "direction": null,
-     "signed": null,
-     "status": "not_rated",
-     "within_one": null
-    },
     "item_id": "sst",
     "kind": "global",
     "label": "Softening Sustain Talk",
@@ -1190,16 +1003,6 @@
     }
    },
    {
-    "clinician": {
-     "value": null
-    },
-    "diff": {
-     "abs": null,
-     "direction": null,
-     "signed": null,
-     "status": "not_rated",
-     "within_one": null
-    },
     "item_id": "partnership",
     "kind": "global",
     "label": "Partnership",
@@ -1214,16 +1017,6 @@
     }
    },
    {
-    "clinician": {
-     "value": null
-    },
-    "diff": {
-     "abs": null,
-     "direction": null,
-     "signed": null,
-     "status": "not_rated",
-     "within_one": null
-    },
     "item_id": "empathy",
     "kind": "global",
     "label": "Empathy",
@@ -1238,16 +1031,6 @@
     }
    },
    {
-    "clinician": {
-     "value": null
-    },
-    "diff": {
-     "abs": null,
-     "direction": null,
-     "signed": null,
-     "status": "not_rated",
-     "within_one": null
-    },
     "item_id": "gi",
     "kind": "count",
     "label": "Giving Information",
@@ -1262,16 +1045,6 @@
     }
    },
    {
-    "clinician": {
-     "value": null
-    },
-    "diff": {
-     "abs": null,
-     "direction": null,
-     "signed": null,
-     "status": "not_rated",
-     "within_one": null
-    },
     "item_id": "persuade",
     "kind": "count",
     "label": "Persuade",
@@ -1286,16 +1059,6 @@
     }
    },
    {
-    "clinician": {
-     "value": null
-    },
-    "diff": {
-     "abs": null,
-     "direction": null,
-     "signed": null,
-     "status": "not_rated",
-     "within_one": null
-    },
     "item_id": "persuade_permission",
     "kind": "count",
     "label": "Persuade with Permission",
@@ -1310,16 +1073,6 @@
     }
    },
    {
-    "clinician": {
-     "value": null
-    },
-    "diff": {
-     "abs": null,
-     "direction": null,
-     "signed": null,
-     "status": "not_rated",
-     "within_one": null
-    },
     "item_id": "question",
     "kind": "count",
     "label": "Question",
@@ -1334,16 +1087,6 @@
     }
    },
    {
-    "clinician": {
-     "value": null
-    },
-    "diff": {
-     "abs": null,
-     "direction": null,
-     "signed": null,
-     "status": "not_rated",
-     "within_one": null
-    },
     "item_id": "sr",
     "kind": "count",
     "label": "Simple Reflection",
@@ -1358,16 +1101,6 @@
     }
    },
    {
-    "clinician": {
-     "value": null
-    },
-    "diff": {
-     "abs": null,
-     "direction": null,
-     "signed": null,
-     "status": "not_rated",
-     "within_one": null
-    },
     "item_id": "cr",
     "kind": "count",
     "label": "Complex Reflection",
@@ -1382,16 +1115,6 @@
     }
    },
    {
-    "clinician": {
-     "value": null
-    },
-    "diff": {
-     "abs": null,
-     "direction": null,
-     "signed": null,
-     "status": "not_rated",
-     "within_one": null
-    },
     "item_id": "affirm",
     "kind": "count",
     "label": "Affirm",
@@ -1406,16 +1129,6 @@
     }
    },
    {
-    "clinician": {
-     "value": null
-    },
-    "diff": {
-     "abs": null,
-     "direction": null,
-     "signed": null,
-     "status": "not_rated",
-     "within_one": null
-    },
     "item_id": "seek_collab",
     "kind": "count",
     "label": "Seeking Collaboration",
@@ -1430,16 +1143,6 @@
     }
    },
    {
-    "clinician": {
-     "value": null
-    },
-    "diff": {
-     "abs": null,
-     "direction": null,
-     "signed": null,
-     "status": "not_rated",
-     "within_one": null
-    },
     "item_id": "emphasize_autonomy",
     "kind": "count",
     "label": "Emphasizing Autonomy",
@@ -1454,16 +1157,6 @@
     }
    },
    {
-    "clinician": {
-     "value": null
-    },
-    "diff": {
-     "abs": null,
-     "direction": null,
-     "signed": null,
-     "status": "not_rated",
-     "within_one": null
-    },
     "item_id": "confront",
     "kind": "count",
     "label": "Confront",
@@ -1480,7 +1173,6 @@
   ],
   "summaries": [
    {
-    "clinician": null,
     "id": "technical",
     "label": "Technical Global",
     "note": "Onolys values only. Reference levels, not pass marks.",
@@ -1494,7 +1186,6 @@
     }
    },
    {
-    "clinician": null,
     "id": "relational",
     "label": "Relational Global",
     "note": "Onolys values only. Reference levels, not pass marks.",
@@ -1508,7 +1199,6 @@
     }
    },
    {
-    "clinician": null,
     "id": "pct_cr",
     "label": "% Complex Reflections",
     "note": "Onolys values only. Reference levels, not pass marks.",
@@ -1522,7 +1212,6 @@
     }
    },
    {
-    "clinician": null,
     "id": "reflection_question_ratio",
     "label": "Reflection-to-Question Ratio",
     "note": "Onolys values only. Reference levels, not pass marks.",
@@ -1536,7 +1225,6 @@
     }
    },
    {
-    "clinician": null,
     "id": "total_mia",
     "label": "Total MI-Adherent",
     "note": "Onolys values only. Reference levels, not pass marks.",
@@ -1547,7 +1235,6 @@
     "reference": null
    },
    {
-    "clinician": null,
     "id": "total_mina",
     "label": "Total MI Non-Adherent",
     "note": "Onolys values only. Reference levels, not pass marks.",

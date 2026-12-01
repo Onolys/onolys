@@ -145,8 +145,7 @@ async def test_real_flow_reaches_report_ready_with_a_no_rating_report(make_env, 
     (run,) = data_docs.list_runs(env.db, env.uid, sid)
     assert run.validation.attempts == 1
     report = (await env.c.get(f"/v1/sessions/{sid}/reports/1", headers=env.h)).json()["report"]
-    assert report["reasons_audit"]["status"] == "skipped"
-    assert report["header"]["has_clinician_rating"] is False
+    assert len(report["scorecard"]) == 14
     assert len(report["tips"]) == 3  # from the fixture tips
 
 

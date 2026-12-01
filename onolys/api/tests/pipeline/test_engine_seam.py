@@ -24,11 +24,10 @@ async def test_absent_span_passes_whole_session(env):  # noqa: F811
     swap_eval(env, cap)
     sid = await env.finished()
     assert data_docs.get_session(env.db, env.uid, sid).coded_span is None  # card span is ignored
-    assert cap.seen["params"]["seed"] == sid
     assert cap.seen["params"]["coded_span"] is None
 
 
-async def test_real_adapter_forwards_seed_and_caller_span(monkeypatch):
+async def test_real_adapter_forwards_the_caller_span(monkeypatch):
     from onolys_engine import Engine, RunOptions, Transcript
 
     seen = {}
@@ -40,11 +39,11 @@ async def test_real_adapter_forwards_seed_and_caller_span(monkeypatch):
     monkeypatch.setattr(Engine, "run", run_engine)
     ev = RealEvaluation(llm_factory=lambda preset: object())
     ctx = RunOptions(request_id="r1")
-    params = {"seed": "sess-1", "coded_span": {"start_turn": 0, "end_turn": 18}, "preset": None}
+    params = {"coded_span": {"start_turn": 0, "end_turn": 18}, "preset": None}
     with pytest.raises(RuntimeError):
         await ev.run(ctx, Transcript(turns=[]), {"subject": "S1"}, params)
     request = seen["request"]
-    assert request.seed == "sess-1" and request.coded_span.model_dump() == params["coded_span"]
+    assert request.coded_span.model_dump() == params["coded_span"]
     assert request.speaker_map == {"subject": "S1"}
 
 
@@ -68,10 +67,7 @@ async def test_rating_ignored(env):  # noqa: F811
         rep = dict(data_docs.get_report_by_version(env.db, env.uid, sid, 1).report)
         rep.pop("request_id", None)
         rep["header"] = {**rep["header"], "change_goal": ""}  # only the card carries a goal
-        for info in rep["run_info"].values():
-            (info.get("span") or {}).pop("seed", None)  # the seed is the session id
         rep.pop("created_at", None)
-        rep["header"]["params"].pop("seed", None)
         for info in rep["run_info"].values():
             info.pop("usage", None)
         return rep

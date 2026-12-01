@@ -9,16 +9,12 @@ import { Link, useParams } from "react-router";
 import { unwrap } from "../../api/client";
 import { describeError, isNotFoundError, pageLoadError } from "../../api/errors";
 import type { Report } from "../../api/report";
-import { Button, H1, LINK, LINK_BTN, NOTE, PAGE, Notice } from "@ds";
+import { Button, H1, LINK, LINK_BTN, NOTE, PAGE } from "@ds";
 import { useApiClient } from "../../api/useApiClient";
 import { DeleteSession } from "../session/DeleteSession";
 import { ErrorCard } from "../session/ErrorCard";
 import { ReportView as ReportDocument, type TurnsState } from "./ReportView";
 import { sessionPath } from "../../constants";
-
-/** Major version of the report schema this UI understands. */
-const SUPPORTED_MAJOR = 0;
-const major = (v: string | undefined) => Number.parseInt((v ?? "").split(".")[0] ?? "", 10);
 
 export function ReportPage() {
   const { id = "", version = "" } = useParams();
@@ -98,14 +94,12 @@ function LoadedReport({ id, version }: { id: string; version: number }) {
     );
   }
 
-  const newer = Number.isFinite(major(view.data.report_schema_version)) && major(view.data.report_schema_version) !== SUPPORTED_MAJOR;
   return (
     <>
       <ReportDocument
         report={report}
         reportId={view.data.report_id}
         turns={turns}
-        headerSlot={newer ? <Notice role="alert">This report was made by a newer version — refresh</Notice> : undefined}
         footerSlot={<DeleteSession id={id} />}
       />
     </>

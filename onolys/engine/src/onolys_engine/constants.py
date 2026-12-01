@@ -57,9 +57,7 @@ RESULT_WARNING_CODES = (
 
 # Report-level warning codes; the engine's result warnings pass through.
 REPORT_WARNING_CODES = (
-    "reasons_audit_failed",
     "reason_withheld_tone",
-    "reasons_audit_partial",
     "tips_failed",
     "fewer_tips",
 )

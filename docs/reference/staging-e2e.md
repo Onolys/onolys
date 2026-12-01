@@ -2,7 +2,7 @@
 
 > The former staging site `onolys-app-staging` named below was retired. Current staging is project `onolys-staging`, site `onolys-staging-app`: https://onolys-staging-app.web.app/. Hosts below are kept as measured.
 
-Numbers only. Staging env, measured 2026-11-20 on the former shared project `onolys`; staging now runs in its own project `onolys-staging`. **Historical record:** measured before the MITI-only engine ([architecture, Decisions](../architecture.md#decisions)). A run no longer compares the clinician rating card, so the rating coverage, within-one and global-difference figures below and the `reasons_audit` checks (AC8, retired) describe the old flow; the report is now the no-rating shape (`reasons_audit` skipped). Timings, STT and infra checks still apply. The AC4-AC11 rows stay because `api/tests/test_engine_errors_doc.py` requires them. Task 8 re-run: **the web/API flow is green** (`report_ready`, 67.9 s run). The first run's blockers are resolved (table below).
+Numbers only. Staging env, measured 2026-11-20 on the former shared project `onolys`; staging now runs in its own project `onolys-staging`. **Historical record:** measured before the MITI-only engine ([architecture, Decisions](../architecture.md#decisions)). A run no longer compares the clinician rating card, so the rating coverage, within-one and global-difference figures below and the `reasons_audit` checks (AC8, retired) describe the old flow. Timings, STT and infra checks still apply. The AC4-AC11 rows stay because `api/tests/test_engine_errors_doc.py` requires them. Task 8 re-run: **the web/API flow is green** (`report_ready`, 67.9 s run). The first run's blockers are resolved (table below).
 
 ## Staging config
 
@@ -214,7 +214,7 @@ AC1-AC3 (offline, CI) are proven by tests that run in `uv run --package onolys-a
 |---|---|
 | AC1 | `api/tests/test_real_flow.py`: `test_real_flow_reaches_report_ready_with_a_no_rating_report`, `test_stt_start_called_once_across_forced_retry`; `api/tests/test_real_stt.py` |
 | AC2 | `api/tests/test_error_map.py`: `test_to_public_table`, `test_wrapper_records_code_and_one_failed_line`, `test_message_is_never_the_exception_message`, `test_stubbed_engine_failure_maps_through_run_and_status_body`; the "Engine errors" section of `docs/reference/public-api.md` is checked against the table by `api/tests/test_engine_errors_doc.py` |
-| AC3 | `api/tests/test_run.py`: `test_no_rating_run_has_skipped_reasons_audit` |
+| AC3 | `onolys/api/tests/pipeline/test_run.py`: `test_run_without_a_rating_publishes_a_report` |
 
 ### Measurements for SP06 Task 15
 

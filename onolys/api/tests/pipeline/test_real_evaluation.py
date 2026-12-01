@@ -22,7 +22,6 @@ pytestmark = pytest.mark.unit
 
 PARAMS = {
     "change_goal": "cut back",
-    "seed": "sess-1",
     "language": "en",
     "n_runs": 3,
     "preset": "default",
@@ -69,8 +68,8 @@ async def test_one_call_with_the_request_built_from_params(engine):
     assert len(engine.calls) == 1
     request, options = engine.calls[0]
     assert request.speaker_map == SPEAKERS
-    assert (request.change_goal, request.seed, request.language, request.n_runs) == (
-        "cut back", "sess-1", "en", 3
+    assert (request.change_goal, request.language, request.n_runs) == (
+        "cut back", "en", 3
     )
     assert (request.preset, request.code_version, request.coded_span) == ("default", "abc123", None)
     assert options.progress is cb

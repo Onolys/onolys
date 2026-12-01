@@ -78,16 +78,23 @@ describe("ReportView", () => {
     expect(scroll.mock.instances[0]).toBe(document.getElementById("utt-31"));
   });
 
-  it("converts verified internal IDs without inferring utterance numbers from their suffix", () => {
+  it("links structured evidence by the current transcript order", () => {
     const r = structuredClone(drinkingSampleReport);
-    r.globals![0].onolys.reason = "The response at t40 builds on change talk; t999 is unavailable.";
+    r.globals[0].onolys.reason = "The response builds on change talk.";
+    r.globals[0].onolys.evidence.push({
+      ...r.globals[0].onolys.evidence[0], turn_id: "missing",
+    });
     const turns = [...drinkingSampleTurns];
-    [turns[17], turns[39]] = [turns[39], turns[17]];
+    [turns[17], turns[18]] = [turns[18], turns[17]];
+    [turns[30], turns[31]] = [turns[31], turns[30]];
     view({ report: r, turns: { status: "ready", turns } });
     const cct = screen.getAllByRole("listitem").filter((li) => li.hasAttribute("data-global"))[0];
-    expect(cct.textContent).toContain("The response at [18] builds on change talk");
-    expect(cct.textContent).not.toMatch(/t40|t999/);
-    expect(within(cct).getAllByRole("link").map((b) => b.textContent)).not.toContain("[999]");
+    expect(cct.textContent).toContain("The response builds on change talk.");
+    expect(within(cct).getAllByRole("link").map((link) => link.textContent)).toEqual(
+      ["[18]", "[19]", "[32]", "[40]", "[41]"],
+    );
+    fireEvent.click(within(cct).getByRole("link", { name: "Open utterance 32" }));
+    expect(scroll.mock.instances[0]).toBe(document.getElementById("utt-32"));
   });
 
   it("keeps ordinary prose intact when arbitrary transcript IDs look like words or scores", () => {
