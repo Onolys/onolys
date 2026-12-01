@@ -10,9 +10,9 @@ from google.api_core.exceptions import NotFound as GoogleNotFound
 from pydantic import ValidationError
 
 from onolys_api import constants as c
-from onolys_api.data import docs as data_docs
 from onolys_api.data import paths
 from onolys_api.data.store import Db, NotFoundError, in_transaction, owned
+from onolys_api.runs import docs as run_docs
 from onolys_api.usage.limits import (
     Kind,
     LimitDefaults,
@@ -49,7 +49,7 @@ def release_once(
     when the run is gone."""
     try:
         release_run_slot(db, uid, sid, run_id, refund, date)
-        return data_docs.get_run(db, uid, sid, run_id).unit_kept
+        return run_docs.get_run(db, uid, sid, run_id).unit_kept
     except NotFoundError:  # session deleted under the run: the delete already freed the slot
         return None
 

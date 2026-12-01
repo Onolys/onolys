@@ -35,6 +35,7 @@ from test_logs import failed
 from onolys_api.constants import MAX_ATTEMPTS
 from onolys_api.data import docs as data_docs
 from onolys_api.errors import ERROR_CODES, AdapterError
+from onolys_api.runs import docs as run_docs
 from onolys_api.tasks.errors import (
     KIND_BY_CODE,
     PUBLIC_MESSAGES,
@@ -232,7 +233,7 @@ async def test_stubbed_engine_failure_maps_through_run_and_status_body(env, capl
         sid = await env.finished()
     s = data_docs.get_session(env.db, env.uid, sid)
     assert s.state == "failed" and s.error.code == code
-    (run,) = data_docs.list_runs(env.db, env.uid, sid)
+    (run,) = run_docs.list_runs(env.db, env.uid, sid)
     assert run.status == "failed" and run.error == code
     (f,) = failed(caplog)
     assert (f["error_code"], f["exc_class"]) == (code, type(make()).__name__)

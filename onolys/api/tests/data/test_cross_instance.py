@@ -14,13 +14,20 @@ from onolys_api.data import docs as data_docs
 from onolys_api.data.local_blobs import LocalBlobStore
 from onolys_api.data.models import SessionDoc, SessionStatusDoc
 from onolys_api.errors import ApiError
+from onolys_api.reports import docs as report_docs
+from onolys_api.reports.docs import ReportDoc
+from onolys_api.runs import docs as run_docs
+from onolys_api.runs.docs import RunDoc
 from onolys_api.sessions import deletion as sessions_deletion
 from onolys_api.sessions import lifecycle as sessions_lifecycle
 from onolys_api.sessions import publication as sessions_publication
 from onolys_api.sessions import sweep as sessions_sweep
 from onolys_api.tasks import claims as tasks_claims
 from onolys_api.usage import charge as usage_charge
+from onolys_api.usage import docs as usage_docs
 from onolys_api.usage import limits as caps
+from onolys_api.voice import docs as interview_docs
+from onolys_api.voice.docs import InterviewDoc
 
 pytestmark = pytest.mark.integration
 
@@ -63,7 +70,7 @@ def test_cross_instance_concurrent_reservations_never_exceed_the_cap(repos):
     s = Settings(env="test", session_cap_day=1, max_active_runs=1000)
 
     for r in repos:  # warm each client's gRPC channel
-        data_docs.get_usage(r, u, "2026-11-20")
+        usage_docs.get_usage(r, u, "2026-11-20")
     barrier = threading.Barrier(len(repos))
 
     def attempt(repo):
@@ -77,7 +84,7 @@ def test_cross_instance_concurrent_reservations_never_exceed_the_cap(repos):
     with ThreadPoolExecutor(len(repos)) as ex:
         outs = list(ex.map(attempt, repos))
     assert outs.count("ok") == 1 and outs.count("daily_cap_reached") == len(repos) - 1
-    assert data_docs.get_usage(repos[0], u, "2026-11-20").runs == 1
+    assert usage_docs.get_usage(repos[0], u, "2026-11-20").runs == 1
 
 
 def _running_session(repo, uid, sid):
@@ -106,7 +113,6 @@ def test_transition_session_cannot_overwrite_a_cancel_from_another_instance(repo
 
 def test_publish_report_after_a_cancel_from_another_instance_stores_nothing(repos):
     """The report is published only while the session is still `running`."""
-    from onolys_api.data.models import ReportDoc, RunDoc
     from onolys_api.sessions.state import transition_plan
     from onolys_api.tasks.claims import RunAttempt
     from onolys_api.tasks.errors import Cancelled
@@ -114,7 +120,7 @@ def test_publish_report_after_a_cancel_from_another_instance_stores_nothing(repo
 
     uid, sid = f"u-{uuid.uuid4().hex[:10]}", f"s-{uuid.uuid4().hex[:10]}"
     _running_session(repos[0], uid, sid)
-    data_docs.create_run(repos[0],
+    run_docs.create_run(repos[0],
         uid,
         sid,
         "r1",
@@ -138,16 +144,15 @@ def test_publish_report_after_a_cancel_from_another_instance_stores_nothing(repo
             {"stage": None},
             lambda v: transition_plan(to="report_ready", latest_report_version=v),
         )
-    assert data_docs.list_reports(repos[2], uid, sid) == []
+    assert report_docs.list_reports(repos[2], uid, sid) == []
 
 
 def test_discard_failed_upload_unlinks_the_interview(repos):
     """The tombstone and the interview reset commit in one transaction."""
-    from onolys_api.data.models import InterviewDoc
 
     uid, sid = f"u-{uuid.uuid4().hex[:10]}", f"s-{uuid.uuid4().hex[:10]}"
     iid = f"i-{uuid.uuid4().hex[:10]}"
-    data_docs.create_interview(repos[0],
+    interview_docs.create_interview(repos[0],
         uid, iid,
         InterviewDoc(uid=uid, scenario_id="s", voice="v", state="uploaded", reservation_date="d",
                      session_id=sid),
@@ -158,7 +163,7 @@ def test_discard_failed_upload_unlinks_the_interview(repos):
         SessionStatusDoc(uid=uid, updated_at=now),
     )  # fmt: skip
     sessions_deletion.discard_failed_upload(repos[1], uid, sid, "audio_too_long")
-    iv = data_docs.get_interview(repos[2], uid, iid)
+    iv = interview_docs.get_interview(repos[2], uid, iid)
     assert (iv.state, iv.session_id) == ("ended", None)
     with pytest.raises(Exception):  # noqa: B017  (NotFoundError: the session is gone)
         data_docs.get_session(repos[2], uid, sid)
@@ -170,7 +175,7 @@ def test_stale_fail_releases_runs_in_one_txn_and_reconcile_repairs_a_leak(repos)
     `reconcile_active_runs` lowers `active_runs` to the runs that really hold a slot."""
     from datetime import timedelta
 
-    from onolys_api.data.models import RunDoc, SessionError
+    from onolys_api.data.models import SessionError
     from onolys_api.usage.limits import LimitDefaults
 
     uid, sid = f"u-{uuid.uuid4().hex[:10]}", f"s-{uuid.uuid4().hex[:10]}"
@@ -179,7 +184,7 @@ def test_stale_fail_releases_runs_in_one_txn_and_reconcile_repairs_a_leak(repos)
     defaults = LimitDefaults(10, 5)
     for rid in ("r1", "r2"):
         assert usage_charge.reserve_usage(repos[0], uid, "eval", day, defaults, 9) == "ok"
-        data_docs.create_run(repos[0],
+        run_docs.create_run(repos[0],
             uid, sid, rid, RunDoc(change_goal="", clinician_speaker="S1", language="en", transcript_sha256="test-hash", uid=uid, session_id=sid, run_id=rid, status="running",
                                   cap_date=day),
         )  # fmt: skip
@@ -189,9 +194,9 @@ def test_stale_fail_releases_runs_in_one_txn_and_reconcile_repairs_a_leak(repos)
     assert data_docs.get_session(repos[2], uid, sid).state == "failed"
     assert data_docs.get_user(repos[2], uid).active_runs == 0
     for rid in ("r1", "r2"):
-        run = data_docs.get_run(repos[2], uid, sid, rid)
+        run = run_docs.get_run(repos[2], uid, sid, rid)
         assert (run.status, run.released, run.error) == ("failed", True, "run_failed")
-    assert data_docs.get_usage(repos[2], uid, day).runs == 0  # a crash refunds the units
+    assert usage_docs.get_usage(repos[2], uid, day).runs == 0  # a crash refunds the units
 
     # a leak: the counter claims a slot no run holds any more
     usage_charge.reserve_usage(repos[0], uid, "eval", day, defaults, 9)

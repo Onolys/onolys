@@ -13,8 +13,10 @@ from onolys_api.auth.verify import GoogleInvokerVerifier
 from onolys_api.config import Settings
 from onolys_api.constants import LEASE_GRACE_S
 from onolys_api.data import docs as data_docs
-from onolys_api.data.models import RunDoc, SessionDoc, SessionStatusDoc
+from onolys_api.data.models import SessionDoc, SessionStatusDoc
 from onolys_api.pipeline.run import fail_run_attempt
+from onolys_api.runs import docs as run_docs
+from onolys_api.runs.docs import RunDoc
 from onolys_api.sessions.state import advance
 from onolys_api.tasks import claims as tasks_claims
 from onolys_api.tasks.errors import PermanentError, RetryableError
@@ -40,7 +42,7 @@ def repo(blobs, *, db_factory):
         UID, SID, SessionDoc(uid=UID, state="validating", created_at=now, updated_at=now),
         SessionStatusDoc(uid=UID, state="validating", updated_at=now),
     )  # fmt: skip
-    data_docs.create_run(r,
+    run_docs.create_run(r,
         UID,
         SID,
         RUN,
@@ -239,8 +241,8 @@ def test_run_scope_claims_run_record_and_fails_session(repo):
 
     runner = runner_with(repo, fn, kind="run")
     assert runner.handle(payload("run", run_id=RUN), retry_count=0).status_code == 200
-    assert data_docs.get_run(repo, UID, SID, RUN).status == "failed"
-    assert data_docs.get_run(repo, UID, SID, RUN).error == "evaluation_failed"
+    assert run_docs.get_run(repo, UID, SID, RUN).status == "failed"
+    assert run_docs.get_run(repo, UID, SID, RUN).error == "evaluation_failed"
     assert data_docs.get_status(repo, UID, SID).error_code == "evaluation_failed"
     assert runner.handle(payload("run", run_id=RUN), retry_count=0).outcome == "duplicate"
     assert calls == [1]
@@ -250,7 +252,7 @@ def test_run_success_marks_done(repo):
     data_docs.update_session(repo, UID, SID, {"state": "running"}, status={"state": "running"})
     runner = runner_with(repo, lambda ctx: None, kind="run")
     runner.handle(payload("run", run_id=RUN), retry_count=0)
-    r = data_docs.get_run(repo, UID, SID, RUN)
+    r = run_docs.get_run(repo, UID, SID, RUN)
     assert r.status == "done" and r.ended is not None
 
 
@@ -271,7 +273,7 @@ def test_late_run_delivery_cannot_change_the_new_claim(repo, caplog, error):
     runner = runner_with(repo, fn, kind="run")
     result = runner.handle(payload("run", run_id=RUN))
     assert (result.status_code, result.outcome) == (200, "superseded")
-    run = data_docs.get_run(repo, UID, SID, RUN)
+    run = run_docs.get_run(repo, UID, SID, RUN)
     assert (run.status, run.attempts, run.error, run.ended, run.released) == (
         "running", 2, None, None, False,
     )

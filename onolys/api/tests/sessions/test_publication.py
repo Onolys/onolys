@@ -4,8 +4,12 @@ import pytest
 
 from onolys_api.data import docs as data_docs
 from onolys_api.data.local_blobs import LocalBlobStore
-from onolys_api.data.models import ReportDoc, RunDoc, SessionDoc, SessionStatusDoc
+from onolys_api.data.models import SessionDoc, SessionStatusDoc
 from onolys_api.data.store import NotFoundError
+from onolys_api.reports import docs as report_docs
+from onolys_api.reports.docs import ReportDoc
+from onolys_api.runs import docs as run_docs
+from onolys_api.runs.docs import RunDoc
 from onolys_api.sessions import lifecycle as sessions_lifecycle
 from onolys_api.sessions import publication as sessions_publication
 from onolys_api.sessions import state as m
@@ -33,7 +37,7 @@ def make(repo, state="running", sid=SID, **fields):
 
 
 def run_doc(repo, run_id="r1"):
-    data_docs.create_run(repo,
+    run_docs.create_run(repo,
         UID,
         SID,
         run_id,
@@ -66,10 +70,10 @@ def test_publish_is_one_unit_report_run_session_and_slot(repo):
     run_doc(repo)
     doc = publish(repo)
     assert doc is not None and doc.version == 1
-    assert [r.version for r in data_docs.list_reports(repo, UID, SID)] == [1]
+    assert [r.version for r in report_docs.list_reports(repo, UID, SID)] == [1]
     s, st = data_docs.get_session(repo, UID, SID), data_docs.get_status(repo, UID, SID)
     assert (s.state, s.latest_report_version, st.progress) == ("report_ready", 1, 100)
-    run = data_docs.get_run(repo, UID, SID, "r1")
+    run = run_docs.get_run(repo, UID, SID, "r1")
     assert run.released and run.run_info == {"a": 1}
 
 
@@ -79,7 +83,7 @@ def test_publish_after_a_cancel_stores_nothing(repo):
     sessions_lifecycle.cancel_session(repo, UID, SID, caps.utc_date(), D)
     with pytest.raises(Cancelled):
         publish(repo)
-    assert data_docs.list_reports(repo, UID, SID) == []
+    assert report_docs.list_reports(repo, UID, SID) == []
     assert data_docs.get_session(repo, UID, SID).state == "cancelled"
 
 
@@ -89,7 +93,7 @@ def test_publish_on_a_deleting_session_stores_nothing_and_drops_the_blob(repo):
     m.advance(repo, UID, SID, to="deleting")
     with pytest.raises(NotFoundError):
         publish(repo, report={"big": "x" * 600_000})
-    assert data_docs.list_reports(repo, UID, SID) == []
+    assert report_docs.list_reports(repo, UID, SID) == []
     assert repo.blobs.list_keys(f"{UID}/{SID}/") == []
 
 
@@ -99,6 +103,6 @@ def test_publish_twice_keeps_the_first_report(repo):
     first = publish(repo, report={"k": 1})
     with pytest.raises(Superseded):
         publish(repo, report={"k": 2})
-    (listed,) = data_docs.list_reports(repo, UID, SID)
+    (listed,) = report_docs.list_reports(repo, UID, SID)
     assert listed.version == first.version == 1
-    assert data_docs.get_report_by_version(repo, UID, SID, listed.version).report == {"k": 1}
+    assert report_docs.get_report_by_version(repo, UID, SID, listed.version).report == {"k": 1}

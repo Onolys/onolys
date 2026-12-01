@@ -21,6 +21,7 @@ from onolys_api.data import docs as data_docs
 from onolys_api.data import paths
 from onolys_api.factory import Adapters
 from onolys_api.pipeline.engine import RealEvaluation
+from onolys_api.runs import docs as run_docs
 from onolys_api.transcription.providers import FixtureStt
 from pipeline.test_run import CARD, ROUTES, artifact_prefix
 
@@ -100,7 +101,7 @@ async def env(settings, blobs, tmp_path, *, db_factory):
 async def test_submitted_card_run_leaves_artifacts_run_info_and_header(env):
     sid = await env.run(CARD)
     assert data_docs.get_session(env.db, env.uid, sid).state == "report_ready"
-    (run,) = data_docs.list_runs(env.db, env.uid, sid)
+    (run,) = run_docs.list_runs(env.db, env.uid, sid)
     assert run.status == "done"
     prefix = artifact_prefix(env, run)
     assert prefix.startswith(f"{paths.run_prefix(env.uid, sid, run.run_id)}attempts/1-")
@@ -126,7 +127,7 @@ async def test_submitted_card_run_leaves_artifacts_run_info_and_header(env):
 
 async def test_no_rating_run_leaves_the_same_artifacts(env):
     sid = await env.run(None)
-    (run,) = data_docs.list_runs(env.db, env.uid, sid)
+    (run,) = run_docs.list_runs(env.db, env.uid, sid)
     assert run.status == "done"
     prefix = artifact_prefix(env, run)
     assert env.blobs.list_keys(prefix) == [paths.artifact_key(prefix, name) for name in FILES]

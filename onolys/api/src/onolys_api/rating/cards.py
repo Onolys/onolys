@@ -12,12 +12,12 @@ from onolys_api.constants import (
     SESSION_CANCELLED,
     SESSION_REPORT_READY,
 )
-from onolys_api.data import docs as data_docs
 from onolys_api.data import paths
-from onolys_api.data.models import RatingDoc, RatingDraftDoc
 from onolys_api.data.store import Db
 from onolys_api.errors import ApiError, ErrorDetail
 from onolys_api.pipeline.start import maybe_start_first_run
+from onolys_api.rating import docs as rating_docs
+from onolys_api.rating.docs import RatingDoc, RatingDraftDoc
 from onolys_api.rating.validate import Issue, is_no_rating, validate_rating
 from onolys_api.sessions import lifecycle as sessions_lifecycle
 from onolys_api.sessions.lifecycle import owned_open
@@ -52,7 +52,7 @@ def save_rating(
     if not final:
         if issues := validate_rating(card, final=False):
             raise _invalid(issues)
-        data_docs.put_rating_draft(db, uid, sid, RatingDraftDoc(card=card, updated_at=now))
+        rating_docs.put_rating_draft(db, uid, sid, RatingDraftDoc(card=card, updated_at=now))
         return dict(final=False, updated_at=now)
 
     if (
@@ -105,8 +105,8 @@ def read_rating(
 ) -> tuple[RatingDoc | None, RatingDraftDoc | None]:
     """Read the latest final and only a draft newer than that revision."""
     owned_open(db, uid, sid)
-    final = data_docs.latest_rating(db, uid, sid)
-    draft = data_docs.get_rating_draft(db, uid, sid)
+    final = rating_docs.latest_rating(db, uid, sid)
+    draft = rating_docs.get_rating_draft(db, uid, sid)
     if draft is not None and final is not None and draft.updated_at <= final.created_at:
         draft = None
     return final, draft

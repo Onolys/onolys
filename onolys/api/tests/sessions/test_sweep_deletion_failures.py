@@ -9,11 +9,8 @@ from helpers import session_requests
 from helpers.session_requests import T0, UID
 
 from onolys_api.data import docs as data_docs
-from onolys_api.data.models import (
-    ReportDoc,
-    SessionDoc,
-    SessionStatusDoc,
-)
+from onolys_api.data.models import SessionDoc, SessionStatusDoc
+from onolys_api.reports.docs import ReportDoc
 from onolys_api.sessions import sweep as sessions_sweep
 from onolys_api.sessions.sweep import _back_of_queue, run_sweep
 

@@ -35,11 +35,11 @@ from onolys_api.constants import (
     RELAY_REOPEN_BACKOFF_S,
     RELAY_SUBPROTOCOL,
 )
-from onolys_api.data import docs
-from onolys_api.data.models import InterviewDoc
 from onolys_api.data.store import NotFoundError
 from onolys_api.errors import ApiError
+from onolys_api.voice import docs as interview_docs
 from onolys_api.voice import service
+from onolys_api.voice.docs import InterviewDoc
 from onolys_api.voice.provider import (
     AudioOut,
     Clock,
@@ -164,7 +164,7 @@ class Relay:
         await self.ws.accept(subprotocol=RELAY_SUBPROTOCOL)
         self.uid = uid
         try:  # ownership first: a non-owner must not even cut the owner's socket
-            await _io(docs.get_interview, self.db, uid, self.iid)
+            await _io(interview_docs.get_interview, self.db, uid, self.iid)
         except NotFoundError:
             await self.fail("interview_not_found", CLOSE_NOT_FOUND)  # same for foreign and missing
             return
@@ -191,7 +191,7 @@ class Relay:
     async def _serve(self, conn: Connection) -> None:
         settings = self.settings
         try:
-            doc = await _io(docs.get_interview, self.db, self.uid, self.iid)
+            doc = await _io(interview_docs.get_interview, self.db, self.uid, self.iid)
         except NotFoundError:
             await self.fail("interview_not_found", CLOSE_NOT_FOUND)  # same for foreign and missing
             return
@@ -464,7 +464,7 @@ class Relay:
         while True:
             await self.clock.sleep(RELAY_POLL_INTERVAL_S)
             try:
-                doc = await _io(docs.get_interview, self.db, self.uid, self.iid)
+                doc = await _io(interview_docs.get_interview, self.db, self.uid, self.iid)
             except NotFoundError:
                 raise _Fatal("not_live") from None
             if doc.state != INTERVIEW_LIVE or doc.conn_id != self.conn_id:

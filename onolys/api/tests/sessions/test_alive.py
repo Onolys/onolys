@@ -17,6 +17,8 @@ from onolys_api.config import Settings
 from onolys_api.data import docs as data_docs
 from onolys_api.data.models import SessionDoc, SessionStatusDoc
 from onolys_api.data.store import NotFoundError
+from onolys_api.reports import docs as report_docs
+from onolys_api.runs import docs as run_docs
 from onolys_api.sessions import deletion as sessions_deletion
 from onolys_api.sessions import lifecycle as sessions_lifecycle
 from onolys_api.sessions.lifecycle import ensure_active
@@ -178,7 +180,7 @@ async def test_cancel_stops_a_run_whose_engine_swallows_callback_errors(env):  #
     sid = holder["sid"] = await env.start()
     env.drain()
     s = data_docs.get_session(env.db, env.uid, sid)
-    assert s.state == "cancelled" and data_docs.list_reports(env.db, env.uid, sid) == []
+    assert s.state == "cancelled" and report_docs.list_reports(env.db, env.uid, sid) == []
 
 
 def test_stale_check_ignores_cancelled(blobs, *, db_factory):
@@ -392,7 +394,7 @@ async def test_late_run_noops_with_cancelled(env):  # noqa: F811
     env.drain()
     s = data_docs.get_session(env.db, env.uid, sid)
     assert s.state == "cancelled" and s.error is None
-    assert data_docs.list_reports(env.db, env.uid, sid) == []
+    assert report_docs.list_reports(env.db, env.uid, sid) == []
     assert env.counters()[0] == 0
 
 
@@ -415,9 +417,9 @@ async def test_cancel_mid_run_aborts_at_the_next_stage_and_never_reports(env):  
     env.drain()
     s = data_docs.get_session(env.db, env.uid, sid)
     assert s.state == "cancelled" and s.error is None
-    assert data_docs.list_reports(env.db, env.uid, sid) == []
+    assert report_docs.list_reports(env.db, env.uid, sid) == []
     assert data_docs.get_status(env.db, env.uid, sid).state == "cancelled"
-    (run,) = data_docs.list_runs(env.db, env.uid, sid)
+    (run,) = run_docs.list_runs(env.db, env.uid, sid)
     assert run.error == "cancelled" and run.released
     assert env.counters()[0] == 0  # slot released once, by the cancel
     assert env.blobs.exists(f"{env.uid}/{sid}/audio/canonical.flac")  # data kept

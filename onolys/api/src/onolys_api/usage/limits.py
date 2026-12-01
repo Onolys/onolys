@@ -15,6 +15,7 @@ from onolys_api.config import Settings
 from onolys_api.constants import SESSION_AWAITING_INPUT, SESSION_RUNNING, SESSION_TRANSCRIBING
 from onolys_api.data import docs as data_docs
 from onolys_api.errors import ApiError
+from onolys_api.usage import docs as usage_docs
 
 if TYPE_CHECKING:
     from onolys_api.data.store import Db
@@ -197,7 +198,7 @@ def usage_view(db: Db, settings: Settings, uid: str, now: datetime | None = None
     user = data_docs.get_user(db, uid)
     user_d = user.model_dump() if user is not None else None
     defaults = LimitDefaults.from_settings(settings)
-    day = data_docs.get_usage(db, uid, utc_date(now))
+    day = usage_docs.get_usage(db, uid, utc_date(now))
     reset = resets_at(now)
 
     def kind_usage(kind: Kind, used: int) -> KindUsage:

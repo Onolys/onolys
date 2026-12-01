@@ -27,15 +27,18 @@ from onolys_api.data import paths
 from onolys_api.data.local_blobs import LocalBlobStore
 from onolys_api.data.models import (
     IdempotencyDoc,
-    RatingDraftDoc,
     RecordingDoc,
-    RunDoc,
     StepRecord,
     TranscriptDoc,
     transcript_sha256,
 )
 from onolys_api.data.store import ConflictError, NotFoundError
+from onolys_api.rating import docs as rating_docs
 from onolys_api.rating.cards import read_rating, save_rating
+from onolys_api.rating.docs import RatingDraftDoc
+from onolys_api.reports import docs as report_docs
+from onolys_api.runs import docs as run_docs
+from onolys_api.runs.docs import RunDoc
 from onolys_api.sessions import lifecycle
 from onolys_api.tasks import claims as tasks_claims
 from onolys_api.tasks.queue import InProcessQueue
@@ -252,7 +255,7 @@ def test_runs_create_update_list_and_lookup_by_id(repo):
     uid, sid = seed(repo)
     run_id = f"run-{uuid.uuid4().hex[:8]}"
     now = datetime.now(UTC)
-    data_docs.create_run(repo,
+    run_docs.create_run(repo,
         uid,
         sid,
         run_id,
@@ -270,7 +273,7 @@ def test_runs_create_update_list_and_lookup_by_id(repo):
         ),
     )
     with pytest.raises(ConflictError):
-        data_docs.create_run(repo,
+        run_docs.create_run(repo,
             uid,
             sid,
             run_id,
@@ -285,14 +288,14 @@ def test_runs_create_update_list_and_lookup_by_id(repo):
                 started=now,
             ),
         )
-    data_docs.update_run(repo, uid, sid, run_id, {"status": "done", "stage": "assemble"})
-    r = data_docs.get_run(repo, uid, sid, run_id)
+    run_docs.update_run(repo, uid, sid, run_id, {"status": "done", "stage": "assemble"})
+    r = run_docs.get_run(repo, uid, sid, run_id)
     assert r.status == "done" and r.stage == "assemble"
-    assert [x.run_id for x in data_docs.list_runs(repo, uid, sid)] == [run_id]
-    by_id = data_docs.get_run_by_id(repo, uid, run_id)
+    assert [x.run_id for x in run_docs.list_runs(repo, uid, sid)] == [run_id]
+    by_id = run_docs.get_run_by_id(repo, uid, run_id)
     assert by_id.session_id == sid
     with pytest.raises(NotFoundError):
-        data_docs.get_run_by_id(repo, new_ids()[0], run_id)
+        run_docs.get_run_by_id(repo, new_ids()[0], run_id)
 
 
 def test_reports_small_inline_big_pointer_and_by_version(repo, blobs):
@@ -303,15 +306,15 @@ def test_reports_small_inline_big_pointer_and_by_version(repo, blobs):
     big_payload = {"blob": "y" * (MAX_INLINE_BYTES + 10)}
     big = publish_fixture_report(repo, uid, sid, "r2", big_payload)
     assert (small.id, small.version, big.id, big.version) == ("r1", 1, "r2", 2)
-    raw2 = data_docs.get_report(repo, uid, sid, "r2", resolve=False)
+    raw2 = report_docs.get_report(repo, uid, sid, "r2", resolve=False)
     assert raw2.report is None and raw2.pointer.key.startswith(f"{uid}/{sid}/reports/r2-")
     assert blobs.list_keys("") == [raw2.pointer.key]
-    assert data_docs.get_report(repo, uid, sid, "r2").report == big_payload
-    assert data_docs.get_report(repo, uid, sid, "r1", resolve=False).pointer is None
-    assert [r.version for r in data_docs.list_reports(repo, uid, sid)] == [1, 2]
-    assert data_docs.get_report_by_version(repo, uid, sid, 2).id == "r2"
+    assert report_docs.get_report(repo, uid, sid, "r2").report == big_payload
+    assert report_docs.get_report(repo, uid, sid, "r1", resolve=False).pointer is None
+    assert [r.version for r in report_docs.list_reports(repo, uid, sid)] == [1, 2]
+    assert report_docs.get_report_by_version(repo, uid, sid, 2).id == "r2"
     with pytest.raises(NotFoundError):
-        data_docs.get_report_by_version(repo, uid, sid, 3)
+        report_docs.get_report_by_version(repo, uid, sid, 3)
 
 
 def test_delete_session_removes_doc_status_and_every_subcollection(repo):
@@ -372,7 +375,7 @@ def test_delete_racing_a_big_write_leaves_no_doc_and_no_blob(db_factory, tmp_pat
 
 def test_update_run_on_deleted_session_is_not_found_and_creates_nothing(repo):
     uid, sid = seed(repo)
-    data_docs.create_run(repo,
+    run_docs.create_run(repo,
         uid,
         sid,
         "run1",
@@ -388,7 +391,7 @@ def test_update_run_on_deleted_session_is_not_found_and_creates_nothing(repo):
     )
     data_docs.delete_session(repo, uid, sid)
     with pytest.raises(NotFoundError):
-        data_docs.update_run(repo, uid, sid, "run1", {"released": True})
+        run_docs.update_run(repo, uid, sid, "run1", {"released": True})
     assert session_paths(repo, sid) == []
 
 
@@ -433,21 +436,21 @@ def test_two_user_cross_uid_reads_and_writes_are_not_found(repo):
         "get_transcript": lambda: data_docs.get_transcript(repo, b, sid, "tr1"),
         "put_transcript": lambda: data_docs.put_transcript(repo, b, sid, "tr9", transcript()),
         "read_rating": lambda: read_rating(repo, b, sid),
-        "latest_rating": lambda: data_docs.latest_rating(repo, b, sid),
-        "get_rating_draft": lambda: data_docs.get_rating_draft(repo, b, sid),
-        "put_rating_draft": lambda: data_docs.put_rating_draft(repo,
+        "latest_rating": lambda: rating_docs.latest_rating(repo, b, sid),
+        "get_rating_draft": lambda: rating_docs.get_rating_draft(repo, b, sid),
+        "put_rating_draft": lambda: rating_docs.put_rating_draft(repo,
             b, sid, RatingDraftDoc(card={}, updated_at=now)
         ),
         "save_rating": lambda: save_rating(
             repo, InProcessQueue(), settings, b, sid, {"change_goal": "g"}, final=True
         ),
-        "get_run": lambda: data_docs.get_run(repo, b, sid, "run1"),
-        "update_run": lambda: data_docs.update_run(repo, b, sid, "run1", {"status": "failed"}),
-        "list_runs": lambda: data_docs.list_runs(repo, b, sid),
-        "get_run_by_id": lambda: data_docs.get_run_by_id(repo, b, "run1"),
-        "get_report": lambda: data_docs.get_report(repo, b, sid, "run1"),
-        "get_report_by_version": lambda: data_docs.get_report_by_version(repo, b, sid, 1),
-        "list_reports": lambda: data_docs.list_reports(repo, b, sid),
+        "get_run": lambda: run_docs.get_run(repo, b, sid, "run1"),
+        "update_run": lambda: run_docs.update_run(repo, b, sid, "run1", {"status": "failed"}),
+        "list_runs": lambda: run_docs.list_runs(repo, b, sid),
+        "get_run_by_id": lambda: run_docs.get_run_by_id(repo, b, "run1"),
+        "get_report": lambda: report_docs.get_report(repo, b, sid, "run1"),
+        "get_report_by_version": lambda: report_docs.get_report_by_version(repo, b, sid, 1),
+        "list_reports": lambda: report_docs.list_reports(repo, b, sid),
         "publish_report": lambda: publish_fixture_report(repo, b, sid, "run1", {}),
         "delete_session": lambda: data_docs.delete_session(repo, b, sid),
     }
@@ -463,8 +466,8 @@ def test_two_user_cross_uid_reads_and_writes_are_not_found(repo):
     assert data_docs.list_sessions(repo, b).items == []
     # owner still intact after the failed attacks
     assert data_docs.get_session(repo, a, sid).title == "A's"
-    assert data_docs.get_rating_draft(repo, a, sid) is not None
-    assert data_docs.get_run(repo, a, sid, "run1").status == "done"
+    assert rating_docs.get_rating_draft(repo, a, sid) is not None
+    assert run_docs.get_run(repo, a, sid, "run1").status == "done"
 
 
 def test_missing_session_and_foreign_session_look_identical(repo):

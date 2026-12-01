@@ -8,6 +8,7 @@ from helpers.transcript_upload import Queue, auth_headers, create, document, upl
 from onolys_engine import InvalidCodedSpan, SessionTooLong
 
 from onolys_api.data import docs as data_docs
+from onolys_api.runs import docs as run_docs
 from onolys_api.tasks.errors import to_public
 
 pytestmark = pytest.mark.unit
@@ -30,7 +31,7 @@ async def test_create_span_survives_rating_and_first_run(client, app, span):
                          json={"final": True, "card": valid_card()})
     assert r.status_code == 202, r.text
     session = data_docs.get_session(app.state.db, "upload-user", sid)
-    run = data_docs.get_run(app.state.db, "upload-user", sid, session.first_run_id)
+    run = run_docs.get_run(app.state.db, "upload-user", sid, session.first_run_id)
     assert (run.coded_span.model_dump(exclude_none=True) if run.coded_span else None) == span
 
 
@@ -41,7 +42,7 @@ async def test_run_override_is_snapshotted_without_changing_session(client, app,
     await upload(client, sid, json.dumps(timed_document()))
     r = await client.post(f"/v1/sessions/{sid}/runs", headers=auth_headers(), json={"coded_span": span})
     assert r.status_code == 202, r.text
-    run = data_docs.get_run(app.state.db, "upload-user", sid, r.json()["run_id"])
+    run = run_docs.get_run(app.state.db, "upload-user", sid, r.json()["run_id"])
     assert (run.coded_span.model_dump(exclude_none=True) if run.coded_span else None) == span
     assert data_docs.get_session(app.state.db, "upload-user", sid).coded_span.start_turn == 0
 
@@ -53,7 +54,7 @@ async def test_manual_first_run_defaults_to_session_span(client, app, span):
     assert (await upload(client, sid, json.dumps(timed_document()))).status_code == 202
     r = await client.post(f"/v1/sessions/{sid}/runs", headers=auth_headers(), json={})
     assert r.status_code == 202, r.text
-    run = data_docs.get_run(app.state.db, "upload-user", sid, r.json()["run_id"])
+    run = run_docs.get_run(app.state.db, "upload-user", sid, r.json()["run_id"])
     assert (run.coded_span.model_dump(exclude_none=True) if run.coded_span else None) == span
 
 
@@ -69,7 +70,7 @@ async def test_failed_run_retry_preserves_span(client, app, prior_span):
     )
     assert failed.status_code == 503, failed.text
     repo = app.state.db
-    (prior,) = data_docs.list_runs(repo, "upload-user", sid)
+    (prior,) = run_docs.list_runs(repo, "upload-user", sid)
     assert prior.status == "failed"
     snapshot = prior.model_dump()
 
@@ -78,9 +79,9 @@ async def test_failed_run_retry_preserves_span(client, app, prior_span):
     assert refused.status_code == 409, refused.text  # the retry route is the only way back
     retry = await client.post(f"/v1/sessions/{sid}/retry", headers=auth_headers())
     assert retry.status_code == 202, retry.text
-    run = data_docs.get_run(repo, "upload-user", sid, retry.json()["run_id"])
+    run = run_docs.get_run(repo, "upload-user", sid, retry.json()["run_id"])
     assert (run.coded_span.model_dump(exclude_none=True) if run.coded_span else None) == prior_span
-    assert data_docs.get_run(repo, "upload-user", sid, prior.run_id).model_dump() == snapshot
+    assert run_docs.get_run(repo, "upload-user", sid, prior.run_id).model_dump() == snapshot
     assert data_docs.get_session(repo, "upload-user", sid).coded_span.model_dump(exclude_none=True) == SPANS[0]
 
 

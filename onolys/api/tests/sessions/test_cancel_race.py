@@ -21,6 +21,7 @@ from pipeline.test_first_run import (
 
 from onolys_api.data import docs as data_docs
 from onolys_api.pipeline import reservations as pipeline_reservations
+from onolys_api.runs import docs as run_docs
 from onolys_api.sessions import lifecycle as sessions_lifecycle
 from onolys_api.usage import limits as caps
 from onolys_api.usage.limits import LimitDefaults
@@ -57,7 +58,7 @@ def test_cancel_wins_then_run_start_is_not_ready(repo):  # noqa: F811
     sid = _ready(repo, uid)
     assert sessions_lifecycle.cancel_session(repo, uid, sid, date, D) == ("cancelled", True)
     assert _start(repo, uid, sid, date) == "not_ready"
-    assert data_docs.list_runs(repo, uid, sid) == []
+    assert run_docs.list_runs(repo, uid, sid) == []
     assert user_counters(repo, uid, date) == (0, 1)  # only the cancel charge
 
 
@@ -83,7 +84,7 @@ def test_concurrent_cancel_and_first_run_have_one_consistent_winner(repo, round_
     assert s.state == "cancelled"  # cancel always lands; nothing ends up running
     assert cancelled == ("cancelled", True)  # counted either way: the run's unit or the cancel's
     assert user_counters(repo, uid, date) == (0, 1)  # exactly one unit, no leaked slot
-    runs = data_docs.list_runs(repo, uid, sid)
+    runs = run_docs.list_runs(repo, uid, sid)
     if started == "started":  # run won: its run doc is failed/released by the cancel
         assert [(r.status, r.error, r.released) for r in runs] == [("failed", "cancelled", True)]
     else:  # cancel won

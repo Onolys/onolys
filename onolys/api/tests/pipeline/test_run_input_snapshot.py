@@ -9,9 +9,11 @@ from onolys_engine import Transcript, TranscriptTurn
 from pydantic import ValidationError
 
 from onolys_api.data import docs as data_docs
-from onolys_api.data.models import BlobPointer, RunDoc, TranscriptDoc
+from onolys_api.data.models import BlobPointer, TranscriptDoc
 from onolys_api.pipeline import reservations as pipeline_reservations
 from onolys_api.pipeline.reservations import StartPolicy
+from onolys_api.runs import docs as run_docs
+from onolys_api.runs.docs import RunDoc
 from onolys_api.usage import charge as usage_charge
 from onolys_api.usage.limits import LimitDefaults
 from pipeline.test_first_run import new_session, repo, user_counters  # noqa: F401
@@ -84,7 +86,7 @@ def test_start_copies_metadata_without_loading_transcript(
     raw(repo, f"sessions/{sid}/transcripts/current", doc.to_store())
     monkeypatch.setattr(data_docs, "get_transcript", lambda *a: pytest.fail("body loaded at start"))
     assert start(repo, uid, sid, entry) == "started"
-    run = data_docs.get_run(repo, uid, sid, "r1")
+    run = run_docs.get_run(repo, uid, sid, "r1")
     assert (run.change_goal, run.clinician_speaker, run.language, run.transcript_sha256) == (
         "Walk daily",
         "S1",
@@ -133,7 +135,7 @@ def test_start_refuses_missing_inputs_without_charging(repo, entry, missing):
             doc.pop("sha256" if missing == "hash" else "language")
         raw(repo, f"sessions/{sid}/transcripts/current", doc)
     assert start(repo, uid, sid, entry) == "not_ready"
-    assert data_docs.list_runs(repo, uid, sid) == []
+    assert run_docs.list_runs(repo, uid, sid) == []
     assert user_counters(repo, uid, DATE) == (0, 0)
 
 
@@ -141,19 +143,19 @@ def test_manual_start_without_rating_snapshots_empty_goal(repo):
     uid, sid = ready(repo)
     data_docs.update_session(repo, uid, sid, {"rating_submitted": False, "change_goal": None})
     assert start(repo, uid, sid, "manual") == "started"
-    assert data_docs.get_run(repo, uid, sid, "r1").change_goal == ""
+    assert run_docs.get_run(repo, uid, sid, "r1").change_goal == ""
 
 
 @pytest.mark.parametrize("changed", [False, True])
 def test_retry_keeps_failed_run_and_inputs_or_refuses_changed_hash(repo, changed):
     uid, sid = ready(repo)
     assert start(repo, uid, sid, "first") == "started"
-    data_docs.update_run(repo, uid, sid, "r1", {"status": "failed"})
+    run_docs.update_run(repo, uid, sid, "r1", {"status": "failed"})
     usage_charge.release_run_slot(repo, uid, sid, "r1", True, DATE)
     data_docs.update_session(repo,
         uid, sid, {"state": "failed", "error": {"code": "upstream_unavailable", "step": "run", "kind": "transient"}}
     )
-    old = data_docs.get_run(repo, uid, sid, "r1")
+    old = run_docs.get_run(repo, uid, sid, "r1")
     if changed:
         doc = data_docs.get_transcript(repo, uid, sid, "current").to_store()
         doc["sha256"] = "different"
@@ -161,11 +163,11 @@ def test_retry_keeps_failed_run_and_inputs_or_refuses_changed_hash(repo, changed
     assert start(repo, uid, sid, "manual", rid="r2", retry_max=3) == (
         "not_ready" if changed else "started"
     )
-    assert data_docs.get_run(repo, uid, sid, "r1") == old
+    assert run_docs.get_run(repo, uid, sid, "r1") == old
     assert data_docs.get_session(repo, uid, sid).first_run_id == "r1"
     assert data_docs.get_session(repo, uid, sid).retry_count == (0 if changed else 1)
     if not changed:
-        new = data_docs.get_run(repo, uid, sid, "r2")
+        new = run_docs.get_run(repo, uid, sid, "r2")
         for field in ("change_goal", "clinician_speaker", "language", "transcript_sha256"):
             assert getattr(new, field) == getattr(old, field)
     assert user_counters(repo, uid, DATE) == ((0, 0) if changed else (1, 1))

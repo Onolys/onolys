@@ -8,7 +8,8 @@ from helpers.logging import render
 
 from onolys_api import constants as c
 from onolys_api.config import Settings
-from onolys_api.data.models import RunDoc, UsageDoc
+from onolys_api.runs.docs import RunDoc
+from onolys_api.usage.docs import UsageDoc
 from onolys_api.usage.limits import LimitDefaults, effective_cap
 
 D = LimitDefaults(eval_day=10, interview_day=5)

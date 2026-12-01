@@ -10,8 +10,10 @@ from helpers.firestore import session_paths
 from onolys_api.app import create_app
 from onolys_api.constants import MAX_SESSION_RETRIES
 from onolys_api.data import docs as data_docs
-from onolys_api.data.models import RunDoc, SessionDoc, SessionStatusDoc, StepRecord
+from onolys_api.data.models import SessionDoc, SessionStatusDoc, StepRecord
 from onolys_api.pipeline import start as pipeline_start
+from onolys_api.runs import docs as run_docs
+from onolys_api.runs.docs import RunDoc
 from onolys_api.sessions import sweep as sessions_sweep
 from onolys_api.sessions.sweep import run_sweep, settle_if_stale
 from onolys_api.tasks.queue import TaskPayload, task_name
@@ -50,7 +52,7 @@ def seed(repo, settings, n=1, state="running", run_status="running", at=T0, slot
         if slot:
             ok = usage_charge.reserve_usage(repo, UID, "eval", DATE, LimitDefaults.from_settings(settings), 9)
             assert ok == "ok"
-        data_docs.create_run(repo,
+        run_docs.create_run(repo,
             UID, sid, f"run{n}",
             RunDoc(change_goal="", clinician_speaker="S1", language="en", transcript_sha256="test-hash", uid=UID, session_id=sid, run_id=f"run{n}", status=run_status, cap_date=DATE),
         )  # fmt: skip
@@ -75,7 +77,7 @@ def test_stale_fail_releases_the_slot_even_when_a_separate_release_would_raise(
     monkeypatch.setattr(usage_charge, "release_run_slot", boom)  # the old second step
     settle_if_stale(repo, data_docs.get_session(repo, UID, sid), LATE, settings)
     assert data_docs.get_session(repo, UID, sid).state == "failed"
-    run = data_docs.get_run(repo, UID, sid, "run1")
+    run = run_docs.get_run(repo, UID, sid, "run1")
     assert (run.status, run.released, run.error) == ("failed", True, "run_failed")
     assert active(repo) == 0
 
@@ -109,8 +111,8 @@ def test_reconcile_frees_a_leaked_slot_but_keeps_a_live_run(repo, settings):
     assert active(repo) == 2
     assert sessions_sweep.reconcile_active_runs(repo, UID) == 1
     assert active(repo) == 1
-    assert data_docs.get_run(repo, UID, sid_of(2), "run2").released is True
-    assert data_docs.get_run(repo, UID, sid_of(1), "run1").released is False
+    assert run_docs.get_run(repo, UID, sid_of(2), "run2").released is True
+    assert run_docs.get_run(repo, UID, sid_of(1), "run1").released is False
     assert sessions_sweep.reconcile_active_runs(repo, UID) == 0  # idempotent
 
 
@@ -154,8 +156,8 @@ def test_sweep_settles_stale_sessions_resumes_deletes_and_repairs_leaks(repo, se
 
     assert data_docs.get_session(repo, UID, stale).state == "failed"
     assert data_docs.get_session(repo, UID, fresh).state == "running"
-    assert data_docs.get_run(repo, UID, sid_of(3), "run3").released is True
-    assert data_docs.get_run(repo, UID, stale, "run1").released is True
+    assert run_docs.get_run(repo, UID, sid_of(3), "run3").released is True
+    assert run_docs.get_run(repo, UID, stale, "run1").released is True
     assert active(repo) == 1  # only the fresh run's slot is left
     with pytest.raises(Exception, match="not found"):
         data_docs.get_session(repo, UID, gone)
