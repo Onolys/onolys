@@ -215,7 +215,6 @@ def test_engine_scheduler_and_report_price_the_same_usage_alike(monkeypatch):
     from types import SimpleNamespace
 
     from litellm import ModelResponse
-
     from onolys_engine.llm import prices as price_source
     from onolys_engine.llm.litellm_client import _usage
 
