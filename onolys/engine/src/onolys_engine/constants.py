@@ -71,6 +71,15 @@ STAGE_TIPS = "tips"
 STAGE_ASSEMBLE = "assemble"
 
 MS_PER_MINUTE = 60_000
+
+# Coded portion limits and MITI input checks.
+MITI_MAX_CODED_MINUTES = 25
+MITI_MAX_CODED_WORDS = 6000
+MITI_SHORT_SESSION_MINUTES = 10
+MITI_MIN_CLINICIAN_TURNS = 5
+MITI_MIN_CLIENT_TURNS = 3
+MITI_VALIDATED_LANGUAGE_PREFIXES = ("en",)
+
 SCHEMA_VERSION = "0.0.1"  # result and report schema version
 HASH_LENGTH = 16  # hex characters kept of a content hash
 UNCODED = "uncoded"  # `uncounted_reason` of an utterance the model gave no code
@@ -182,7 +191,6 @@ INSUFFICIENT_EVIDENCE_CODE = "insufficient_evidence"
 INVALID_CODED_SPAN_CODE = "invalid_coded_span"
 ITEM_LIMIT_CODE = "item_limit"
 LANGUAGE_NOT_VALIDATED_CODE = "language_not_validated"
-MISSING_PARAM_CODE = "missing_param"
 NOT_CLINICIAN_TURN_CODE = "not_clinician_turn"
 OUTPUT_INVALID_CODE = "output_invalid"
 OVERLAP_CODE = "overlap"

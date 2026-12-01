@@ -1,16 +1,16 @@
-"""Input checks. A check either raises (`severity: error`) or adds a warning (`severity: warn`).
-
-`duration_*` and `portion_words` need neither roles nor a model, so they are `early`:
-`Engine.check_input` runs them before a run is reserved.
-"""
+"""Check the coded portion during preflight and the evaluation inputs during the run."""
 
 from onolys_engine.constants import (
     LANGUAGE_NOT_VALIDATED_CODE,
-    MISSING_PARAM_CODE,
+    MITI_MAX_CODED_MINUTES,
+    MITI_MAX_CODED_WORDS,
+    MITI_MIN_CLIENT_TURNS,
+    MITI_MIN_CLINICIAN_TURNS,
+    MITI_SHORT_SESSION_MINUTES,
+    MITI_VALIDATED_LANGUAGE_PREFIXES,
     MS_PER_MINUTE,
     ROLE_OTHER,
     ROLE_SUBJECT,
-    SESSION_TOO_LONG_CODE,
     SHORT_SESSION_CODE,
 )
 from onolys_engine.errors import InputError, SessionTooLong
@@ -20,81 +20,71 @@ from onolys_engine.spans import validate_portion_limits
 from onolys_engine.state import State
 from onolys_engine.steps.prepare import language_of
 
-ERROR = "error"
 ROLE_NAMES = {ROLE_SUBJECT: "subject", ROLE_OTHER: "other-speaker"}
-
-
-def _fail(
-    state: State, check: str, severity: str, message: str, code: str = SHORT_SESSION_CODE,
-    error: type[Exception] = InputError,
-) -> State:
-    """Raise `error` for `severity: error`, else add a warning `code`."""
-    if severity == ERROR:
-        raise error(f"{check}: {message}")
-    state.warnings.append(ResultWarning(code=code, detail=f"{check}: {message}"))
-    return state
 
 
 def _duration(state: State) -> int | None:
     return state.span.selected_duration_ms if state.span else None
 
 
-@step("checks.duration_max", reads={"span"}, writes={"warnings"}, early=True)
-def duration_max(state: State, minutes: float, severity: str = ERROR) -> State:
+def _require_duration_limit(state: State, max_minutes: int) -> None:
     duration = _duration(state)
-    if duration is None or duration <= minutes * MS_PER_MINUTE:
-        return state
-    return _fail(
-        state, "duration_max", severity,
-        f"session longer than {minutes:g} min; supply a narrower coded_span",
-        code=SESSION_TOO_LONG_CODE, error=SessionTooLong,
-    )
+    if duration is not None and duration > max_minutes * MS_PER_MINUTE:
+        raise SessionTooLong(
+            f"duration_max: session longer than {max_minutes:g} min; supply a narrower coded_span"
+        )
 
 
-@step("checks.duration_min", reads={"span"}, writes={"warnings"}, early=True)
-def duration_min(state: State, minutes: float, severity: str = "warn") -> State:
-    duration = _duration(state)
-    if duration is None or duration >= minutes * MS_PER_MINUTE:
-        return state
-    return _fail(state, "duration_min", severity, f"session shorter than {minutes:g} min")
-
-
-@step("checks.portion_words", reads={"turns"}, writes=set(), early=True)
-def portion_words(state: State, max: int) -> State:  # noqa: A002 - the pipeline key is `max`
-    validate_portion_limits([rt.turn for rt in state.turns], max_words=max)
+@step("checks.portion_limits", reads={"span", "turns"}, early=True)
+def portion_limits(
+    state: State, max_minutes: int = MITI_MAX_CODED_MINUTES, duration_first: bool = False,
+) -> State:
+    """Reject an oversized coded portion in the evaluation's limit-check order."""
+    if duration_first:
+        _require_duration_limit(state, max_minutes)
+    validate_portion_limits([rt.turn for rt in state.turns], max_words=MITI_MAX_CODED_WORDS)
+    if not duration_first:
+        _require_duration_limit(state, max_minutes)
     return state
 
 
-@step("checks.param_required", reads={"request"}, writes={"warnings"})
-def param_required(state: State, name: str, severity: str = ERROR) -> State:
-    if getattr(state.request, name, None) not in (None, ""):
-        return state
-    return _fail(
-        state, name, severity, f"parameter '{name}' is required", code=MISSING_PARAM_CODE
-    )
+@step("checks.short_session", reads={"span"}, writes={"warnings"}, early=True)
+def short_session(state: State) -> State:
+    duration = _duration(state)
+    if duration is not None and duration < MITI_SHORT_SESSION_MINUTES * MS_PER_MINUTE:
+        state.warnings.append(ResultWarning(
+            code=SHORT_SESSION_CODE,
+            detail=f"duration_min: session shorter than {MITI_SHORT_SESSION_MINUTES:g} min",
+        ))
+    return state
 
 
-@step("checks.min_turns", reads={"turns"}, writes={"warnings"})
-def min_turns(state: State, role: str, n: int, severity: str = ERROR) -> State:
+@step("checks.change_goal", reads={"request"})
+def require_change_goal(state: State) -> State:
+    if not state.request.change_goal:
+        raise InputError("change_goal: parameter 'change_goal' is required")
+    return state
+
+
+def _require_turns(state: State, role: str, minimum: int) -> None:
     found = sum(rt.role == role for rt in state.turns)
-    if found >= n:
-        return state
-    return _fail(
-        state, f"min_{role}_turns", severity,
-        f"fewer than {n} {ROLE_NAMES.get(role, role)} turns ({found})",
-    )
+    if found < minimum:
+        raise InputError(
+            f"min_{role}_turns: fewer than {minimum} {ROLE_NAMES[role]} turns ({found})"
+        )
 
 
-@step("checks.language", reads={"request", "transcript"}, writes={"warnings"})
-def language(state: State, validated: list[str]) -> State:
-    """Info warning when the run's language is not one the evaluation was validated for.
-    `validated` lists language-code prefixes (`en` covers `en-US`)."""
+@step("checks.miti_readiness", reads={"request", "transcript", "turns"}, writes={"warnings"})
+def miti_readiness(state: State) -> State:
+    """Require a change goal and enough turns, then warn about unvalidated languages."""
+    require_change_goal(state)
+    _require_turns(state, ROLE_SUBJECT, MITI_MIN_CLINICIAN_TURNS)
+    _require_turns(state, ROLE_OTHER, MITI_MIN_CLIENT_TURNS)
+
     lang = language_of(state)
-    if not any(lang.lower().startswith(prefix) for prefix in validated):
+    if not lang.lower().startswith(MITI_VALIDATED_LANGUAGE_PREFIXES):
         state.warnings.append(ResultWarning(
             code=LANGUAGE_NOT_VALIDATED_CODE, severity="info",
             detail=f"language {lang} is not validated for this engine",
         ))
     return state
-
-

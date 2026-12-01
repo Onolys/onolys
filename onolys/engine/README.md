@@ -1,10 +1,11 @@
 # Onolys engine
 
-`onolys-engine` codes transcripts against MITI 4.2.1. It ships three evaluations:
-`miti` (batched behaviour codes, globals, scoring and tips), `oneshot-single`
+`onolys-engine` codes transcripts against MITI 4.2.1. It ships five evaluations:
+`miti` (batched behaviour codes, globals, scoring and tips), `miti-parts` (codes parts
+within volleys), `miti-jev` (Jev classifier for codes and globals), `oneshot-single`
 (one structured model reply per run) and `oneshot-split` (parallel whole-span codes and
-globals, then tips from the representative reading). All use the same evidence verification,
-scoring, tip validation and report schema. Each evaluation runs from its own `pipeline.yaml`.
+globals, then tips from the representative reading). Each evaluation runs from its own
+`pipeline.yaml`.
 
 ```python
 from onolys_engine import Engine, RunOptions, RunRequest, Transcript
@@ -35,8 +36,16 @@ See [CHANGELOG](src/onolys_engine/CHANGELOG.md) for engine releases.
 - `protocols/miti-4.2.1/`: manual definitions, counting rules, caps and summary formulas.
 - `tools/`: `regen_goldens.py`, `live_check.py`; these are not shipped.
 
-Evaluation policy such as duration, word and batch limits and tolerated drop rate lives
-in the pipeline. Model capabilities and optional deployment overrides come from
+Pipelines select the shared checks in `steps/checks.py`. All five require a change goal
+during the run and cap the selected portion at 6,000 words. The duration cap is 25 minutes,
+with a 20-minute override in `miti-jev`. The oneshot evaluations check duration before word
+count. The other three check word count first, warn below 10 minutes, require at least five
+clinician and three client turns, and warn for language codes outside the `en` prefix
+(case-insensitive). Preflight selects the span and runs the duration and word checks without requiring
+a change goal or speaker roles.
+
+Batch limits and tolerated drop rate live in the pipeline. Model capabilities and optional
+deployment overrides come from
 `MODELS_FILE` and `ROUTES_FILE` (required; the engine has no built-in routes). The default
 `segment.volleys` policy lives in `constants.py`; a pipeline names a value only to override it. `LLM_PROVIDER` and
 `LLM_MODEL` select a model together and `LLM_EFFORT` selects effort. `DEFAULT_PRESET`

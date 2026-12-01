@@ -1,30 +1,33 @@
-"""`Engine.check_input` rejects what the api used to check before a run is reserved."""
+"""Check the selected portion through the preflight and run entry points."""
 
 import pytest
 from helpers.builders import session, turn
 
-from onolys_engine import Engine
-from onolys_engine.errors import InvalidCodedSpan, SessionTooLong
+from onolys_engine import Engine, FixtureClient, RunOptions, RunRequest
+from onolys_engine.errors import InputError, InvalidCodedSpan, SessionTooLong
 from onolys_engine.scoring.result import CodedSpan
 from onolys_engine.transcript_v1 import Transcript
 
 pytestmark = pytest.mark.unit
 
 
-@pytest.fixture(scope="module")
-def engine():
-    return Engine.load("miti")
+@pytest.fixture(scope="module", params=["miti", "miti-parts", "miti-jev", "oneshot-single", "oneshot-split"])
+def engine(request):
+    return Engine.load(request.param)
 
 
-def test_a_normal_session_passes(engine):
+def test_a_normal_session_passes_preflight_without_a_goal_or_roles(engine):
     engine.check_input(session(900), None)
-    engine.check_input(session(900), CodedSpan(start_turn=2, end_turn=8))
-    engine.check_input(session(1500), None)  # 25 minutes is allowed
+    assert engine.check_input(session(900), CodedSpan(start_turn=2, end_turn=8)) == (
+        session(900).turns[2:8]
+    )
 
 
-def test_over_25_minutes_is_session_too_long(engine):
-    with pytest.raises(SessionTooLong, match="narrower coded_span") as err:
-        engine.check_input(session(1501), None)
+def test_duration_boundary(engine):
+    limit = 20 if engine.folder.name == "miti-jev" else 25
+    engine.check_input(session(limit * 60), None)
+    with pytest.raises(SessionTooLong, match=rf"duration_max: session longer than {limit} min") as err:
+        engine.check_input(session(limit * 60 + 1), None)
     assert err.value.code == "session_too_long"
 
 
@@ -32,13 +35,45 @@ def test_a_narrower_span_makes_a_long_session_acceptable(engine):
     engine.check_input(session(3000), CodedSpan(start_ms=0, end_ms=600_000))
 
 
-def test_more_than_6000_words_is_session_too_long(engine):
-    words = " ".join(["word"] * 601)
-    t = Transcript(turns=[turn(f"t{i}", "AB"[i % 2], words) for i in range(10)])
-    with pytest.raises(SessionTooLong) as err:
-        engine.check_input(t, None)
+def test_word_limit_only_counts_the_selected_turns(engine):
+    words = " ".join(["word"] * 6000)
+    transcript = Transcript(turns=[turn("t0", "A", words), turn("t1", "B", "extra")])
+    with pytest.raises(SessionTooLong, match="coded portion exceeds 6000 words") as err:
+        engine.check_input(transcript, None)
     assert err.value.code == "session_too_long"
-    engine.check_input(t, CodedSpan(start_turn=0, end_turn=9))  # 5409 words
+    engine.check_input(transcript, CodedSpan(start_turn=0, end_turn=1))
+
+
+async def test_error_precedence_for_an_overlong_and_overword_portion(engine):
+    transcript = session(1800)
+    transcript.turns[0].text = " ".join(["word"] * 6001)
+    expected = (
+        "duration_max: session longer than 25 min"
+        if engine.folder.name.startswith("oneshot-")
+        else "coded portion exceeds 6000 words"
+    )
+
+    with pytest.raises(SessionTooLong, match=expected):
+        engine.check_input(transcript, None)
+
+    client = FixtureClient()
+    with pytest.raises(SessionTooLong, match=expected):
+        await engine.run(
+            RunRequest(transcript=transcript, speaker_map={"subject": "A"}),
+            RunOptions(llm=client),
+        )
+    assert client.received == []
+
+
+@pytest.mark.parametrize("goal", [None, ""])
+async def test_a_run_requires_a_goal_before_checking_turn_counts(engine, goal):
+    client = FixtureClient()
+    with pytest.raises(InputError, match="change_goal: parameter 'change_goal' is required"):
+        await engine.run(
+            RunRequest(transcript=session(120), speaker_map={"subject": "A"}, change_goal=goal),
+            RunOptions(llm=client),
+        )
+    assert client.received == []
 
 
 @pytest.mark.parametrize(

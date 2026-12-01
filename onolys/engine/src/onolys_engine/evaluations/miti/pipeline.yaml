@@ -5,13 +5,9 @@ output_schema: schemas/report.schema.json
 steps:
   - {use: prepare.mark_roles, stage: code}
   - use: prepare.select_span
-  - {use: checks.portion_words, with: {max: 6000}}
-  - {use: checks.duration_max, with: {minutes: 25, severity: error}}
-  - {use: checks.duration_min, with: {minutes: 10, severity: warn}}
-  - {use: checks.param_required, with: {name: change_goal, severity: error}}
-  - {use: checks.min_turns, with: {role: subject, n: 5, severity: error}}
-  - {use: checks.min_turns, with: {role: other, n: 3, severity: error}}
-  - {use: checks.language, with: {validated: [en]}}
+  - use: checks.portion_limits
+  - use: checks.short_session
+  - use: checks.miti_readiness
   - use: segment.volleys
   - repeat: n_runs
     steps:
