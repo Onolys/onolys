@@ -11,11 +11,11 @@ from typing import Any
 from onolys_engine import CodedSpan, SttRun, Transcript
 from pydantic import BaseModel, Field, field_validator
 
+from onolys_api import constants as c
 from onolys_api.constants import (
     CLIENT_CAPS,
     FAILURE_TRANSIENT,
     INTERVIEW_CREATED,
-    MAX_SESSION_RETRIES,
     SESSION_CREATED,
     SESSION_FAILED,
     TASK_PENDING,
@@ -119,7 +119,7 @@ def error_status_fields(error: "SessionError | None", retry_count: int) -> dict[
     if error is None:
         return {"error_code": None, "error_kind": None, "retries_left": 0, "counted": None}
     kind = error.kind
-    left = max(0, MAX_SESSION_RETRIES - retry_count) if kind == FAILURE_TRANSIENT else 0
+    left = max(0, c.MAX_SESSION_RETRIES - retry_count) if kind == FAILURE_TRANSIENT else 0
     return {"error_code": error.code, "error_kind": kind, "retries_left": left,
             "counted": error.counted}  # fmt: skip
 
