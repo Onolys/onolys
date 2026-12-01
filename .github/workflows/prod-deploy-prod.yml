@@ -71,7 +71,7 @@ jobs:
     steps:
       # Checkout comes BEFORE auth: checkout cleans the workspace and would delete the gha-creds-*.json that auth writes
       # there. The default-ref checkout is only a git repo to move to the resolved sha later (no checkout after auth).
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Require the dedicated and protected Hosting publisher before starting a release
         env:
           HOSTING_ROLE: prod
@@ -91,7 +91,7 @@ jobs:
           STAGING_ISOLATED_VITE_FIREBASE_APP_ID: ${{ vars.STAGING_ISOLATED_VITE_FIREBASE_APP_ID }}
         run: python3 scripts/ci/release_target.py staging
       - id: auth
-        uses: google-github-actions/auth@v2
+        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2.1.13
         with:
           workload_identity_provider: ${{ vars.STAGING_RESOLVER_WIF_PROVIDER }}
           service_account: ${{ vars.STAGING_RESOLVER_SA }}
@@ -168,7 +168,7 @@ jobs:
           rm -f "$RUNNER_TEMP/index.json" "$RUNNER_TEMP/revisions.json"
           echo "image=${image}" >> "$GITHUB_OUTPUT"
           echo "promoting ${image} (commit ${SHA})"
-      - uses: docker/login-action@v3
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
         with:
           registry: ${{ env.REGION }}-docker.pkg.dev
           username: oauth2accesstoken
@@ -268,14 +268,14 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ needs.resolve.outputs.sha }}
-      - uses: google-github-actions/auth@v2
+      - uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2.1.13
         with:
           workload_identity_provider: ${{ vars.PROD_WIF_PROVIDER }}
           service_account: ${{ vars.PROD_DEPLOYER_SA }}
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
       - name: Deploy Firestore rules and indexes to the (default) database only
@@ -295,11 +295,11 @@ jobs:
       artifact_digest: ${{ steps.artifact.outputs.artifact-digest }}
       producer_attempt: ${{ github.run_attempt }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ needs.resolve.outputs.sha }}
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
@@ -324,7 +324,7 @@ jobs:
           npm run build
       - name: Upload only the built static files
         id: artifact
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: prod-hosting-${{ needs.resolve.outputs.sha }}-${{ github.run_attempt }}
           path: onolys/web/dist/
@@ -381,7 +381,7 @@ jobs:
     steps:
       # Full history: with a shallow checkout the target (an old commit on rollback) is not connected to origin's refs locally, so
       # git push would upload its trees and blobs (incl. .github/workflows/*), which GITHUB_TOKEN may not push. Complete history = tag object only.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
       - name: Create and push the annotated prod-<date>.<n> tag

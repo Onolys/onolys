@@ -82,7 +82,7 @@ jobs:
         run: |
           [[ "$ENV_NAME" =~ ^[a-z][a-z0-9-]*$ ]] || { echo "environment must be a lowercase name (staging, prod, eval, ...), got '$ENV_NAME'" >&2; exit 1; }
           case "$IMAGE" in *@sha256:*) ;; *) echo "image must be pinned by digest (@sha256:...)" >&2; exit 1 ;; esac
-      - uses: google-github-actions/auth@v2
+      - uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2.1.13
         with:
           workload_identity_provider: ${{ inputs.workload_identity_provider }}
           service_account: ${{ inputs.service_account }}
@@ -100,7 +100,7 @@ jobs:
           echo "suffix=$suffix" >> "$GITHUB_OUTPUT"
           echo "traffic=$traffic" >> "$GITHUB_OUTPUT"
       - id: deploy
-        uses: google-github-actions/deploy-cloudrun@v2
+        uses: google-github-actions/deploy-cloudrun@251330ba9a8a34bfbc1622895f42e1d53fd14522 # v2.7.6
         with:
           service: ${{ inputs.service }}
           region: ${{ inputs.region }}

@@ -58,7 +58,7 @@ jobs:
       ARTIFACT_DIGEST: ${{ inputs.artifact_digest }}
     steps:
       # Use the release workflow's reviewed scripts and config, including when the selected app SHA is a rollback.
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ github.workflow_sha }}
           persist-credentials: false
@@ -77,13 +77,13 @@ jobs:
           gh api "$endpoint" | python3 -I scripts/ci/hosting_release.py verify-artifact
           gh api "$endpoint/zip" > "$RUNNER_TEMP/hosting.zip"
           python3 -I scripts/ci/hosting_release.py prepare
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
       - name: Install the pinned Firebase CLI in a clean directory
         working-directory: ${{ runner.temp }}
         run: npm install --prefix firebase-cli --ignore-scripts --no-audit --no-fund firebase-tools@15.37.0
-      - uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2
+      - uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2.1.13
         with:
           workload_identity_provider: ${{ inputs.workload_identity_provider }}
           service_account: ${{ inputs.service_account }}

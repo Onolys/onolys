@@ -1,0 +1,12 @@
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directories:
+      - /
+      - /.github/actions/ci-changes
+      - /.github/actions/deploy-scope
+      - /.github/actions/setup-emulators
+      - /.github/actions/setup-ffmpeg
+      - /.github/actions/setup-playwright
+    schedule:
+      interval: weekly
