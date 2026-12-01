@@ -1,7 +1,7 @@
 /**
  * Session page: status timeline derived from the live status doc,
  * gate slots and error cards. Completed sessions open their report automatically.
- * The upload, rating card and speaker gate mount in
+ * The upload, change-goal recovery form and speaker gate mount in
  * `slots.tsx`.
  */
 import { Button, Progress, Spinner, H1, LINK, LINK_BTN, NOTE, PAGE, Notice, formatElapsed, formatResetTime } from "@ds";
