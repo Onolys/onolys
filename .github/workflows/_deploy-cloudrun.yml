@@ -2,9 +2,13 @@ name: _deploy-cloudrun
 
 # Reusable: deploy ONE Cloud Run service by image digest. Shared by prod-deploy-staging, prod-deploy-prod and eval-deploy.
 # Auth is Workload Identity Federation only (no JSON keys): the job impersonates deployer-<env>.
-# Repo variables used (owner sets them from Terraform outputs):
-# Callers pass workload_identity_provider and service_account (prod: vars.PROD_WIF_PROVIDER, vars.PROD_DEPLOYER_SA, run in
-# GitHub environment `production`; staging: vars.STAGING_WIF_PROVIDER, vars.STAGING_DEPLOYER_SA).
+# Callers pass only the environment and the service. The `target` step resolves that environment's project, region,
+# workload identity provider and deployer from its own repository variables (owner sets them from Terraform outputs):
+#   prod: GCP_PROJECT (default onolys), PROD_WIF_PROVIDER, PROD_DEPLOYER_SA; run in GitHub environment `production`
+#   staging: STAGING_GCP_PROJECT, STAGING_WIF_PROVIDER, STAGING_DEPLOYER_SA
+#   eval: EVAL_GCP_PROJECT, EVAL_WIF_PROVIDER, EVAL_DEPLOYER_SA
+#   GCP_REGION (optional, default us-central1) for all three.
+# An unknown environment or a missing value fails before authentication; one environment never falls back to another's.
 on:
   workflow_call:
     inputs:
@@ -22,24 +26,8 @@ on:
         description: Full image reference pinned by digest (REGION-docker.pkg.dev/PROJECT/onolys/api@sha256:...)
         required: true
         type: string
-      region:
-        required: true
-        type: string
       git_sha:
         description: Commit sha recorded as env GIT_SHA on the revision
-        required: true
-        type: string
-      project:
-        description: GCP project id
-        required: false
-        type: string
-        default: onolys
-      workload_identity_provider:
-        description: WIF provider of the target project
-        required: true
-        type: string
-      service_account:
-        description: Deployer service account in the target project
         required: true
         type: string
       env_vars:
@@ -82,10 +70,41 @@ jobs:
         run: |
           [[ "$ENV_NAME" =~ ^[a-z][a-z0-9-]*$ ]] || { echo "environment must be a lowercase name (staging, prod, eval, ...), got '$ENV_NAME'" >&2; exit 1; }
           case "$IMAGE" in *@sha256:*) ;; *) echo "image must be pinned by digest (@sha256:...)" >&2; exit 1 ;; esac
+      - id: target
+        env:
+          ENV_NAME: ${{ inputs.environment }}
+          REGION: ${{ vars.GCP_REGION || 'us-central1' }}
+          PROD_PROJECT: ${{ vars.GCP_PROJECT || 'onolys' }}
+          PROD_WIF_PROVIDER: ${{ vars.PROD_WIF_PROVIDER }}
+          PROD_DEPLOYER_SA: ${{ vars.PROD_DEPLOYER_SA }}
+          STAGING_PROJECT: ${{ vars.STAGING_GCP_PROJECT }}
+          STAGING_WIF_PROVIDER: ${{ vars.STAGING_WIF_PROVIDER }}
+          STAGING_DEPLOYER_SA: ${{ vars.STAGING_DEPLOYER_SA }}
+          EVAL_PROJECT: ${{ vars.EVAL_GCP_PROJECT }}
+          EVAL_WIF_PROVIDER: ${{ vars.EVAL_WIF_PROVIDER }}
+          EVAL_DEPLOYER_SA: ${{ vars.EVAL_DEPLOYER_SA }}
+        run: |
+          case "$ENV_NAME" in
+            prod) prefix=PROD ;;
+            staging) prefix=STAGING ;;
+            eval) prefix=EVAL ;;
+            *) echo "no deploy target for environment '$ENV_NAME' (prod, staging or eval)" >&2; exit 1 ;;
+          esac
+          for field in PROJECT WIF_PROVIDER DEPLOYER_SA; do
+            value="${prefix}_${field}"
+            [ -n "${!value}" ] || { echo "missing repository variable ${value} (or GCP_PROJECT for prod project) for ${ENV_NAME}" >&2; exit 1; }
+          done
+          project="${prefix}_PROJECT"; wif="${prefix}_WIF_PROVIDER"; sa="${prefix}_DEPLOYER_SA"
+          {
+            echo "project=${!project}"
+            echo "wif=${!wif}"
+            echo "sa=${!sa}"
+            echo "region=${REGION}"
+          } >> "$GITHUB_OUTPUT"
       - uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2.1.13
         with:
-          workload_identity_provider: ${{ inputs.workload_identity_provider }}
-          service_account: ${{ inputs.service_account }}
+          workload_identity_provider: ${{ steps.target.outputs.wif }}
+          service_account: ${{ steps.target.outputs.sa }}
       - id: rev
         env:
           PIN: ${{ inputs.pin_traffic }}
@@ -103,8 +122,8 @@ jobs:
         uses: google-github-actions/deploy-cloudrun@251330ba9a8a34bfbc1622895f42e1d53fd14522 # v2.7.6
         with:
           service: ${{ inputs.service }}
-          region: ${{ inputs.region }}
-          project_id: ${{ inputs.project }}
+          region: ${{ steps.target.outputs.region }}
+          project_id: ${{ steps.target.outputs.project }}
           image: ${{ inputs.image }}
           env_vars: |-
             GIT_SHA=${{ inputs.git_sha }}

@@ -9,7 +9,8 @@ SERVICE_MODES = ("api", "worker", "combined", "voice")
 ADAPTER_KINDS = ("stub", "real")
 MITI_EVALUATION = "miti"
 LOCAL_ENVS = ("local", "test")
-# Keep in sync with the web action handler and docs/reference/web-email-actions.md.
+# The web's DEFAULT_APP_HOSTS (onolys/web/src/constants.ts) is the same list;
+# tests/test_app_hosts.py keeps them equal. Also in docs/reference/web-email-actions.md.
 APP_HOSTS = frozenset({
     "app.onolys.com", "onolys-app.web.app", "onolys-staging-app.web.app",
 })

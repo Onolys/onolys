@@ -8,7 +8,7 @@ name: prod-deploy-staging
 # authentication. `base` overrides the diff base (hex SHA, sample runs). Set dry_run=false to really deploy.
 # Repo variables (owner sets from Terraform outputs; see docs/reference/infra.md):
 #   STAGING_GCP_PROJECT, STAGING_WIF_PROVIDER, STAGING_DEPLOYER_SA, STAGING_HOSTING_SITE, GCP_REGION (optional, default us-central1),
-#   STAGING_ISOLATED_VITE_FIREBASE_{API_KEY,AUTH_DOMAIN,APP_ID,STORAGE_BUCKET,MESSAGING_SENDER_ID}, STAGING_VITE_CONTACT_EMAIL (optional)
+#   STAGING_ISOLATED_VITE_FIREBASE_{API_KEY,AUTH_DOMAIN,APP_ID}, STAGING_VITE_CONTACT_EMAIL (optional)
 #   LLM_PROVIDER + LLM_MODEL (both or neither), LLM_EFFORT (optional; supported lowercase tier effort)
 on:
   workflow_run:
@@ -97,16 +97,16 @@ jobs:
           LLM_MODEL: ${{ vars.LLM_MODEL }}
           LLM_EFFORT: ${{ vars.LLM_EFFORT }}
         run: uv run --frozen --package onolys-engine python scripts/ci/validate_staging_llm.py
-      - name: Validate isolated staging release target before cloud authentication
-        env:
-          STAGING_GCP_PROJECT: ${{ vars.STAGING_GCP_PROJECT }}
-          STAGING_WIF_PROVIDER: ${{ vars.STAGING_WIF_PROVIDER }}
-          STAGING_DEPLOYER_SA: ${{ vars.STAGING_DEPLOYER_SA }}
-          STAGING_HOSTING_SITE: ${{ vars.STAGING_HOSTING_SITE }}
-          STAGING_ISOLATED_VITE_FIREBASE_API_KEY: ${{ vars.STAGING_ISOLATED_VITE_FIREBASE_API_KEY }}
-          STAGING_ISOLATED_VITE_FIREBASE_AUTH_DOMAIN: ${{ vars.STAGING_ISOLATED_VITE_FIREBASE_AUTH_DOMAIN }}
-          STAGING_ISOLATED_VITE_FIREBASE_APP_ID: ${{ vars.STAGING_ISOLATED_VITE_FIREBASE_APP_ID }}
-        run: python3 scripts/ci/release_target.py staging
+      - uses: ./.github/actions/validate-release-target
+        with:
+          role: staging
+          project: ${{ vars.STAGING_GCP_PROJECT }}
+          wif-provider: ${{ vars.STAGING_WIF_PROVIDER }}
+          deployer-sa: ${{ vars.STAGING_DEPLOYER_SA }}
+          hosting-site: ${{ vars.STAGING_HOSTING_SITE }}
+          firebase-api-key: ${{ vars.STAGING_ISOLATED_VITE_FIREBASE_API_KEY }}
+          firebase-auth-domain: ${{ vars.STAGING_ISOLATED_VITE_FIREBASE_AUTH_DOMAIN }}
+          firebase-app-id: ${{ vars.STAGING_ISOLATED_VITE_FIREBASE_APP_ID }}
       - id: auth
         uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2.1.13
         with:
@@ -146,10 +146,6 @@ jobs:
       environment: staging
       service: onolys-api-staging
       image: ${{ needs.build.outputs.image }}
-      region: ${{ vars.GCP_REGION || 'us-central1' }}
-      project: ${{ vars.STAGING_GCP_PROJECT }}
-      workload_identity_provider: ${{ vars.STAGING_WIF_PROVIDER }}
-      service_account: ${{ vars.STAGING_DEPLOYER_SA }}
       git_sha: ${{ needs.build.outputs.sha }}
       # Keep the staging API profile and shift traffic to this release's named revision.
       env_vars: |-
@@ -175,10 +171,6 @@ jobs:
       environment: staging
       service: onolys-worker-staging
       image: ${{ needs.build.outputs.image }}
-      region: ${{ vars.GCP_REGION || 'us-central1' }}
-      project: ${{ vars.STAGING_GCP_PROJECT }}
-      workload_identity_provider: ${{ vars.STAGING_WIF_PROVIDER }}
-      service_account: ${{ vars.STAGING_DEPLOYER_SA }}
       git_sha: ${{ needs.build.outputs.sha }}
       # Empty vars = no override (routes.yaml wins). See docs/reference/infra.md "LLM provider and model".
       env_vars: |-
@@ -197,10 +189,6 @@ jobs:
       environment: staging
       service: onolys-voice-staging
       image: ${{ needs.build.outputs.image }}
-      region: ${{ vars.GCP_REGION || 'us-central1' }}
-      project: ${{ vars.STAGING_GCP_PROJECT }}
-      workload_identity_provider: ${{ vars.STAGING_WIF_PROVIDER }}
-      service_account: ${{ vars.STAGING_DEPLOYER_SA }}
       git_sha: ${{ needs.build.outputs.sha }}
       # Same image as the api; the mode comes from SERVICE_MODE (also set by Terraform on the service).
       env_vars: |-
@@ -253,8 +241,6 @@ jobs:
           VITE_FIREBASE_API_KEY: ${{ vars.STAGING_ISOLATED_VITE_FIREBASE_API_KEY }}
           VITE_FIREBASE_AUTH_DOMAIN: ${{ vars.STAGING_ISOLATED_VITE_FIREBASE_AUTH_DOMAIN }}
           VITE_FIREBASE_APP_ID: ${{ vars.STAGING_ISOLATED_VITE_FIREBASE_APP_ID }}
-          VITE_FIREBASE_STORAGE_BUCKET: ${{ vars.STAGING_ISOLATED_VITE_FIREBASE_STORAGE_BUCKET }}
-          VITE_FIREBASE_MESSAGING_SENDER_ID: ${{ vars.STAGING_ISOLATED_VITE_FIREBASE_MESSAGING_SENDER_ID }}
           VITE_CONTACT_EMAIL: ${{ vars.STAGING_VITE_CONTACT_EMAIL }}
         run: |
           npm ci
@@ -265,12 +251,10 @@ jobs:
           service_account: ${{ vars.STAGING_DEPLOYER_SA }}
       - name: Set up gcloud for the isolated staging voice origin lookup
         uses: google-github-actions/setup-gcloud@e427ad8a34f8676edf47cf7d7925499adf3eb74f # v2.2.1
-      - name: Configure isolated staging voice origin in Hosting CSP
+      - name: Derive the staging Hosting target from the prod entry (same headers, staging API and voice origin)
         run: |
           voice_url="$(gcloud run services describe onolys-voice-staging --project "$PROJECT" --region "$REGION" --format='value(status.url)')"
-          python3 scripts/ci/release_target.py voice onolys/web/firebase.json "$voice_url"
-      - name: Configure the selected project Hosting target
-        run: python3 scripts/ci/release_target.py hosting onolys/web/firebase.json "$PROJECT" app-staging "$STAGING_SITE"
+          python3 scripts/ci/release_target.py staging-hosting onolys/web/firebase.json "$PROJECT" "$STAGING_SITE" "$voice_url"
       - name: Deploy to Hosting target app-staging (site vars.STAGING_HOSTING_SITE, /v1/** rewrite to onolys-api-staging)
         run: npx --yes firebase-tools@${{ env.FIREBASE_TOOLS_VERSION }} deploy --config onolys/web/firebase.json --only hosting:app-staging --project "$PROJECT" --non-interactive
 

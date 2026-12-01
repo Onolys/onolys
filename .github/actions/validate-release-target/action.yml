@@ -1,0 +1,59 @@
+name: Validate release target
+description: >
+  Validate one isolated release target (staging or eval) with scripts/ci/release_target.py before any cloud
+  authentication. Composite actions cannot read repository variables, so the caller passes each value explicitly.
+  Needs the workflow's own checkout. No cloud commands or credentials are used.
+inputs:
+  role:
+    description: Isolated release role, `staging` or `eval`.
+    required: true
+  project:
+    description: The role's GCP project (vars.STAGING_GCP_PROJECT or vars.EVAL_GCP_PROJECT).
+    required: true
+  wif-provider:
+    description: The role's deploy workload identity provider.
+    required: true
+  deployer-sa:
+    description: The role's deployer service account.
+    required: true
+  hosting-site:
+    description: The role's Hosting site.
+    required: true
+  firebase-api-key:
+    description: The role's Firebase web API key.
+    required: true
+  firebase-auth-domain:
+    description: The role's Firebase auth domain.
+    required: true
+  firebase-app-id:
+    description: The role's Firebase web app ID.
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Validate isolated ${{ inputs.role }} release target before cloud authentication
+      shell: bash
+      env:
+        ROLE: ${{ inputs.role }}
+        PROJECT: ${{ inputs.project }}
+        WIF_PROVIDER: ${{ inputs.wif-provider }}
+        DEPLOYER_SA: ${{ inputs.deployer-sa }}
+        HOSTING_SITE: ${{ inputs.hosting-site }}
+        FIREBASE_API_KEY: ${{ inputs.firebase-api-key }}
+        FIREBASE_AUTH_DOMAIN: ${{ inputs.firebase-auth-domain }}
+        FIREBASE_APP_ID: ${{ inputs.firebase-app-id }}
+      run: |
+        case "$ROLE" in
+          staging) prefix=STAGING; firebase=STAGING_ISOLATED_VITE_FIREBASE ;;
+          eval) prefix=EVAL; firebase=EVAL_VITE_FIREBASE ;;
+          *) echo "role must be staging or eval, got '$ROLE'" >&2; exit 1 ;;
+        esac
+        env -i PATH="$PATH" \
+          "${prefix}_GCP_PROJECT=$PROJECT" \
+          "${prefix}_WIF_PROVIDER=$WIF_PROVIDER" \
+          "${prefix}_DEPLOYER_SA=$DEPLOYER_SA" \
+          "${prefix}_HOSTING_SITE=$HOSTING_SITE" \
+          "${firebase}_API_KEY=$FIREBASE_API_KEY" \
+          "${firebase}_AUTH_DOMAIN=$FIREBASE_AUTH_DOMAIN" \
+          "${firebase}_APP_ID=$FIREBASE_APP_ID" \
+          python3 "$GITHUB_WORKSPACE/scripts/ci/release_target.py" "$ROLE"

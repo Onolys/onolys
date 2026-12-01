@@ -1,13 +1,18 @@
 """The release preflight validates the exact set of deploy variables per role. Run:
 python3 -m unittest scripts/ci/test_release_target.py
 """
+import json
 import os
+import re
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
 SCRIPT = Path(__file__).with_name("release_target.py")
+WEB_CONFIG = Path(__file__).resolve().parents[2] / "onolys" / "web" / "firebase.json"
+VOICE = "https://onolys-voice-staging-123.us-central1.run.app"
 
 COMMON = {
     "WIF_PROVIDER": "projects/123/locations/global/workloadIdentityPools/github/providers/github",
@@ -68,6 +73,47 @@ class ReleaseTarget(unittest.TestCase):
         env = env_for("eval")
         env["EVAL_HOSTING_SITE"] = "another-eval-site"
         self.assertEqual(run("eval", env).returncode, 0)
+
+
+def derive(origin: str = VOICE, site: str = "onolys-staging-app") -> tuple[subprocess.CompletedProcess, Path]:
+    directory = Path(tempfile.mkdtemp())
+    config = directory / "firebase.json"
+    config.write_text(WEB_CONFIG.read_text())
+    result = subprocess.run([sys.executable, str(SCRIPT), "staging-hosting", str(config), "onolys-staging", site, origin],
+                            check=False, env={"PATH": os.environ.get("PATH", "")}, capture_output=True, text=True)
+    return result, config
+
+
+class StagingHosting(unittest.TestCase):
+    def test_staging_target_is_derived_from_the_prod_entry(self):
+        result, config = derive()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        prod, staging = json.loads(config.read_text())["hosting"]
+        self.assertEqual((prod["target"], staging["target"]), ("app", "app-staging"))
+        self.assertEqual({k: v for k, v in staging.items() if k not in ("target", "rewrites", "headers")},
+                         {k: v for k, v in prod.items() if k not in ("target", "rewrites", "headers")})
+        self.assertEqual(prod["rewrites"], json.loads(WEB_CONFIG.read_text())["hosting"][0]["rewrites"])
+        self.assertEqual(staging["rewrites"][0]["run"]["serviceId"], "onolys-api-staging")
+        self.assertEqual(staging["rewrites"][1:], prod["rewrites"][1:])
+        csp = lambda entry: entry["headers"][0]["headers"][0]["value"]  # noqa: E731
+        self.assertIn(VOICE.replace("https://", "wss://"), csp(staging))
+        self.assertNotIn("onolys-voice-prod", csp(staging))
+        self.assertEqual(csp(staging).replace(VOICE.replace("https://", "wss://"), "X"),
+                         re.sub(r"wss://onolys-voice-prod-[a-z0-9.-]+\.run\.app", "X", csp(prod)))
+        self.assertEqual(staging["headers"][1:], prod["headers"][1:])
+        mapping = json.loads((config.parent / ".firebaserc").read_text())
+        self.assertEqual(mapping["targets"]["onolys-staging"]["hosting"], {"app-staging": ["onolys-staging-app"]})
+
+    def test_checked_in_config_has_only_the_prod_target(self):
+        self.assertEqual([entry["target"] for entry in json.loads(WEB_CONFIG.read_text())["hosting"]], ["app"])
+
+    def test_voice_origin_must_be_an_exact_cloud_run_origin(self):
+        for origin in ("https://evil.example.com", "https://x.run.app.evil.com", "http://x.run.app"):
+            with self.subTest(origin=origin):
+                self.assertEqual(derive(origin)[0].returncode, 1)
+
+    def test_wss_origin_is_accepted(self):
+        self.assertEqual(derive(VOICE.replace("https://", "wss://"))[0].returncode, 0)
 
 
 if __name__ == "__main__":

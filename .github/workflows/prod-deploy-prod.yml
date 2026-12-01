@@ -16,7 +16,7 @@ name: prod-deploy-prod
 #   The prod-* tags cannot re-trigger this workflow: they do not match `v*`, and tags pushed with GITHUB_TOKEN never trigger workflows.
 # Repo variables (owner sets from Terraform outputs; see docs/reference/infra.md):
 #   PROD_WIF_PROVIDER, STAGING_RESOLVER_WIF_PROVIDER + STAGING_RESOLVER_SA (read-only resolve step; STAGING_GCP_PROJECT, STAGING_GCP_REGION optional), PROD_DEPLOYER_SA, GCP_PROJECT (optional), GCP_REGION (optional),
-#   PROD_VITE_FIREBASE_{API_KEY,AUTH_DOMAIN,APP_ID,STORAGE_BUCKET,MESSAGING_SENDER_ID} (Terraform output web_env_prod),
+#   PROD_VITE_FIREBASE_{API_KEY,AUTH_DOMAIN,APP_ID} (Terraform output web_env_prod),
 #   PROD_VITE_CONTACT_EMAIL (required), PROD_HOSTING_WIF_PROVIDER, PROD_HOSTING_SA
 #   PROD_LLM_PROVIDER + PROD_LLM_MODEL (both or neither), PROD_LLM_EFFORT (optional; validated against the promoted image)
 # After the web build succeeds, Cloud Run and Rules wait for `production` and Hosting waits for
@@ -80,16 +80,16 @@ jobs:
           HOSTING_SA: ${{ vars.PROD_HOSTING_SA }}
           GH_TOKEN: ${{ github.token }}
         run: python3 -I scripts/ci/hosting_release.py preflight
-      - name: Validate isolated staging release target before cloud authentication
-        env:
-          STAGING_GCP_PROJECT: ${{ vars.STAGING_GCP_PROJECT }}
-          STAGING_WIF_PROVIDER: ${{ vars.STAGING_WIF_PROVIDER }}
-          STAGING_DEPLOYER_SA: ${{ vars.STAGING_DEPLOYER_SA }}
-          STAGING_HOSTING_SITE: ${{ vars.STAGING_HOSTING_SITE }}
-          STAGING_ISOLATED_VITE_FIREBASE_API_KEY: ${{ vars.STAGING_ISOLATED_VITE_FIREBASE_API_KEY }}
-          STAGING_ISOLATED_VITE_FIREBASE_AUTH_DOMAIN: ${{ vars.STAGING_ISOLATED_VITE_FIREBASE_AUTH_DOMAIN }}
-          STAGING_ISOLATED_VITE_FIREBASE_APP_ID: ${{ vars.STAGING_ISOLATED_VITE_FIREBASE_APP_ID }}
-        run: python3 scripts/ci/release_target.py staging
+      - uses: ./.github/actions/validate-release-target
+        with:
+          role: staging
+          project: ${{ vars.STAGING_GCP_PROJECT }}
+          wif-provider: ${{ vars.STAGING_WIF_PROVIDER }}
+          deployer-sa: ${{ vars.STAGING_DEPLOYER_SA }}
+          hosting-site: ${{ vars.STAGING_HOSTING_SITE }}
+          firebase-api-key: ${{ vars.STAGING_ISOLATED_VITE_FIREBASE_API_KEY }}
+          firebase-auth-domain: ${{ vars.STAGING_ISOLATED_VITE_FIREBASE_AUTH_DOMAIN }}
+          firebase-app-id: ${{ vars.STAGING_ISOLATED_VITE_FIREBASE_APP_ID }}
       - id: auth
         uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2.1.13
         with:
@@ -207,10 +207,6 @@ jobs:
       environment: prod
       service: onolys-api-prod
       image: ${{ needs.resolve.outputs.image }}
-      region: ${{ vars.GCP_REGION || 'us-central1' }}
-      project: ${{ vars.GCP_PROJECT || 'onolys' }}
-      workload_identity_provider: ${{ vars.PROD_WIF_PROVIDER }}
-      service_account: ${{ vars.PROD_DEPLOYER_SA }}
       git_sha: ${{ needs.resolve.outputs.sha }}
       env_vars: |-
         LLM_PROVIDER=${{ needs.resolve.outputs.llm_provider }}
@@ -228,10 +224,6 @@ jobs:
       environment: prod
       service: onolys-worker-prod
       image: ${{ needs.resolve.outputs.image }}
-      region: ${{ vars.GCP_REGION || 'us-central1' }}
-      project: ${{ vars.GCP_PROJECT || 'onolys' }}
-      workload_identity_provider: ${{ vars.PROD_WIF_PROVIDER }}
-      service_account: ${{ vars.PROD_DEPLOYER_SA }}
       git_sha: ${{ needs.resolve.outputs.sha }}
       env_vars: |-
         LLM_PROVIDER=${{ needs.resolve.outputs.llm_provider }}
@@ -249,10 +241,6 @@ jobs:
       environment: prod
       service: onolys-voice-prod
       image: ${{ needs.resolve.outputs.image }}
-      region: ${{ vars.GCP_REGION || 'us-central1' }}
-      project: ${{ vars.GCP_PROJECT || 'onolys' }}
-      workload_identity_provider: ${{ vars.PROD_WIF_PROVIDER }}
-      service_account: ${{ vars.PROD_DEPLOYER_SA }}
       git_sha: ${{ needs.resolve.outputs.sha }}
       # Same image as the api; the mode comes from SERVICE_MODE (also set by Terraform on the service).
       env_vars: |-
@@ -313,8 +301,6 @@ jobs:
           VITE_FIREBASE_API_KEY: ${{ vars.PROD_VITE_FIREBASE_API_KEY }}
           VITE_FIREBASE_AUTH_DOMAIN: ${{ vars.PROD_VITE_FIREBASE_AUTH_DOMAIN }}
           VITE_FIREBASE_APP_ID: ${{ vars.PROD_VITE_FIREBASE_APP_ID }}
-          VITE_FIREBASE_STORAGE_BUCKET: ${{ vars.PROD_VITE_FIREBASE_STORAGE_BUCKET }}
-          VITE_FIREBASE_MESSAGING_SENDER_ID: ${{ vars.PROD_VITE_FIREBASE_MESSAGING_SENDER_ID }}
           VITE_CONTACT_EMAIL: ${{ vars.PROD_VITE_CONTACT_EMAIL }}
         run: |
           for v in VITE_FIREBASE_API_KEY VITE_FIREBASE_AUTH_DOMAIN VITE_FIREBASE_APP_ID VITE_CONTACT_EMAIL; do

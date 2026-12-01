@@ -9,7 +9,10 @@ export const SESSION_STATUS_COLLECTION = "session_status";
 /** Longest change goal the API accepts (`rating_invalid` past it). */
 export const CHANGE_GOAL_MAX = 1000;
 
-/** App hosts a sign-in email link may return to when it was sent from another environment. */
+/**
+ * App hosts a sign-in email link may return to when it was sent from another environment. The API allow-list
+ * (`APP_HOSTS`) must equal this list; the API test suite checks it. A build may narrow it with `VITE_APP_HOSTS`.
+ */
 export const DEFAULT_APP_HOSTS = ["app.onolys.com", "onolys-app.web.app", "onolys-staging-app.web.app"];
 
 /** Web URL paths, in the router's pattern form. The only place a path string is written. */
