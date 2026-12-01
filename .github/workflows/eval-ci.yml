@@ -177,7 +177,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
       - name: Build backend image (context = repo root, BuildKit reads eval/backend/Dockerfile.dockerignore)
         run: DOCKER_BUILDKIT=1 docker build -f eval/backend/Dockerfile --build-arg "GIT_SHA=$GITHUB_SHA" -t onolys-eval-backend:ci .
       - name: Config is present in the image
@@ -189,6 +191,15 @@ jobs:
           docker run --rm --network none --entrypoint python \
             -e LITELLM_LOCAL_MODEL_COST_MAP=True onolys-eval-backend:ci -c \
             "import onolys_engine, onolys_eval; from onolys_api import data, auth, tasks, transcription; from onolys_eval_backend.app import create_app; print('import ok')"
+      - name: Scan the final candidate image
+        run: bash scripts/ci/scan_container.sh onolys-eval-backend:ci "$RUNNER_TEMP/image-advisories"
+      - name: Upload image advisory evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: eval-image-advisories
+          path: ${{ runner.temp }}/image-advisories/
+          retention-days: 14
 
   eval-web:
     needs: changes
