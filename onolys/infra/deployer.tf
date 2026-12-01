@@ -1,3 +1,20 @@
+locals {
+  deploy_workflow_name = local.is_prod ? "prod-deploy-prod.yml" : "prod-deploy-staging.yml"
+  deploy_workflow      = "${var.github_repository}/.github/workflows/${local.deploy_workflow_name}"
+  deploy_trigger = local.is_prod ? [
+    "assertion.environment == 'production'",
+    "((assertion.event_name == 'workflow_dispatch' && assertion.ref == 'refs/heads/main') || (assertion.event_name == 'push' && assertion.ref.matches('^refs/tags/v[^/]*$')))",
+    ] : [
+    "assertion.ref == 'refs/heads/main'",
+    "assertion.event_name in ['workflow_run', 'workflow_dispatch']",
+  ]
+  # workflow_ref identifies the top-level release for both direct jobs and reusable Cloud Run jobs.
+  deploy_condition = join(" && ", concat([
+    "assertion.repository == '${var.github_repository}'",
+    "assertion.workflow_ref == '${local.deploy_workflow}@' + assertion.ref",
+  ], local.deploy_trigger))
+}
+
 resource "google_iam_workload_identity_pool" "github" {
   project                   = var.project
   workload_identity_pool_id = "github"
@@ -10,8 +27,11 @@ resource "google_iam_workload_identity_pool_provider" "github" {
   workload_identity_pool_id          = google_iam_workload_identity_pool.github.workload_identity_pool_id
   workload_identity_pool_provider_id = "github"
   display_name                       = var.wif_provider_display_name
-  attribute_condition                = format(var.wif_attribute_condition, var.github_repository)
-  attribute_mapping                  = var.wif_attribute_mapping
+  attribute_condition                = local.deploy_condition
+  attribute_mapping = {
+    "google.subject"          = "assertion.sub"
+    "attribute.workflow_file" = "assertion.workflow_ref.extract('{file}@')"
+  }
   oidc {
     issuer_uri = "https://token.actions.githubusercontent.com"
   }
@@ -36,7 +56,7 @@ locals {
 resource "google_service_account_iam_member" "deployer_wif" {
   service_account_id = google_service_account.deployer.name
   role               = "roles/iam.workloadIdentityUser"
-  member             = "principalSet://iam.googleapis.com/${local.wif_pool_root}/${google_iam_workload_identity_pool.github.workload_identity_pool_id}/${replace(var.deployer_wif_principal, "{repository}", var.github_repository)}"
+  member             = "principalSet://iam.googleapis.com/${local.wif_pool_root}/${google_iam_workload_identity_pool.github.workload_identity_pool_id}/attribute.workflow_file/${local.deploy_workflow}"
 }
 
 locals {

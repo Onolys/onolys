@@ -56,24 +56,12 @@ variable "github_repository" {
   default = "Onolys/onolys"
 }
 
-variable "wif_attribute_condition" {
-  type = string
-}
-
-variable "wif_attribute_mapping" {
-  type = map(string)
-}
-
 variable "wif_provider_display_name" {
   type    = string
   default = null
 }
 
 variable "deployer_display_name" {
-  type = string
-}
-
-variable "deployer_wif_principal" {
   type = string
 }
 

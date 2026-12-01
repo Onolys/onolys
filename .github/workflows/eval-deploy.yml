@@ -192,7 +192,7 @@ jobs:
         run: python3 eval/scripts/ci/check_image_scope.py --image "$IMAGE"
 
   deploy-worker:
-    # firestore first: the composite index build is submitted before new code that queries it.
+    # The Firestore job waits for indexes to serve queries before either Cloud Run rollout.
     needs: [build, firestore]
     permissions:
       contents: read
@@ -285,11 +285,14 @@ jobs:
         with:
           workload_identity_provider: ${{ vars.EVAL_WIF_PROVIDER }}
           service_account: ${{ vars.EVAL_DEPLOYER_SA }}
+      - uses: google-github-actions/setup-gcloud@v2
       - uses: actions/setup-node@v4
         with:
           node-version: 22
       - name: Deploy rules and indexes to the default eval-project database
         run: npx --yes firebase-tools@${{ env.FIREBASE_TOOLS_VERSION }} deploy --config eval/firebase.json --only firestore --project "$PROJECT" --non-interactive
+      - name: Wait for the deployed composite indexes to be READY
+        run: python3 eval/scripts/ci/wait_for_firestore_indexes.py --project "$PROJECT" --config eval/firebase.json
 
   smoke:
     needs: [deploy-backend, site, firestore]
