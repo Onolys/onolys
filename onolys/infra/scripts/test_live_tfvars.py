@@ -1,4 +1,4 @@
-"""Tests for live-tfvars.py (fixture Cloud Run JSON, no network). Run: python3 -m pytest infra/scripts -q"""
+"""Tests for live-tfvars.py (fixture Cloud Run JSON, no network). Run: python3 -m pytest onolys/infra/scripts -q"""
 import importlib.util
 import pathlib
 
