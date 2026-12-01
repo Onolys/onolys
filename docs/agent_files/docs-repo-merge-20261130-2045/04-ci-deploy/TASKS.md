@@ -19,7 +19,7 @@ Source of truth: docs/agent_files/docs-repo-merge-20261130-2045/04-ci-deploy/PRD
 | 9 | Pre-merge live steps and dry-run verification | 3, 4, 5, 7, 8 | deferred (live; owner said no live runs) |
 | 10 | Merge PR 1 and first deploy watch (post-merge) | 9 | deferred (post-merge) |
 | 11 | Post-merge no-op deploy check and cutover record (post-merge) | 10 | deferred (post-merge) |
-| 12 | Final acceptance walk | 1-11 | todo |
+| 12 | Final acceptance walk | 1-11 | deferred (post-merge; pre-merge parts covered by reviews) |
 
 ## Task 1 — path-filters.yml and case-table test
 What it is / what it means: One file decides what each change touches, for CI on PRs and the deploy gate on main (PRD R2, R3, R4.1, Decisions 1, 6).

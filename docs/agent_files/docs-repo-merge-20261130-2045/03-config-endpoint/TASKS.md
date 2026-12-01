@@ -14,8 +14,8 @@ Shared areas: 02 touches `eval/web` build config (package.json, vite/tsconfig); 
 | 2 | `ENDPOINTS` in eval core, manifests, report check | 01 | done |
 | 3 | Backend endpoint field, filters, index | 2 | done |
 | 4 | Web endpoint selector | 3 | done |
-| 5 | Live data steps (backfill, index, manifests) | 3; executed by 04 Task 9 (pre-merge, from the branch, before the first merged eval deploy) | todo |
-| 6 | Final verification | 1, 3, 4, 5 | todo |
+| 5 | Live data steps (backfill, index, manifests) | 3; executed by 04 Task 9 (pre-merge, from the branch, before the first merged eval deploy) | deferred (live; runbook 04 cutover-runbook.md step 0) |
+| 6 | Final verification | 1, 3, 4, 5 | deferred (after T5) |
 
 ## Task 1 — Single-source config in onolys/infra
 What it is / what it means: Models, staging routes, stt providers and prices exist once, under `onolys/infra` (PRD R1, R2, Decisions 1, 2, 8). Eval reads them via image `COPY` and env paths.
