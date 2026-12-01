@@ -10,4 +10,3 @@ export function registerChart<O>(def: ChartDef<O>): void {
 }
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const getChart = (id: string): ChartDef<any> | undefined => CHARTS.get(id);
-export const hasChart = (id: string): boolean => CHARTS.has(id);

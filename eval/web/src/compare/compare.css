@@ -6,9 +6,6 @@
 .compare-app dl > div { display: flex; gap: .75rem; margin-block: .4rem; overflow-wrap: anywhere; }
 .compare-app dt { font-weight: bold; }
 .compare-app dd { margin: 0; }
-.compare-coverage ul { padding-inline-start: 1.5rem; }
-.compare-app [aria-label="Cohorts"] { display: flex; flex-wrap: wrap; gap: .25rem 1rem; }
-.compare-app [aria-label="Cohorts"] p { margin-block: .25rem; }
 @media (max-width: 760px) { .compare-app dl > div { flex-wrap: wrap; } }
 
 .global-score-matrix .ui-table th,

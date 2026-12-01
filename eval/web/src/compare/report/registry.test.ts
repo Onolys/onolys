@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { load } from 'js-yaml';
 import { expect, it } from 'vitest';
 import './registerCharts';
-import { hasChart, registerChart } from './registry';
+import { getChart, registerChart } from './registry';
 
 const dir = `${import.meta.dirname}/../../../../backend/src/onolys_eval_backend/reports`;
 
@@ -11,7 +11,7 @@ it('every chart.use in the shipped reports/*.yaml is a registered chart', () => 
   expect(files).toEqual(expect.arrayContaining(['miti.yaml']));
   for (const file of files) {
     const report = load(readFileSync(`${dir}/${file}`, 'utf8')) as { tabs: { sections: { id: string; chart: { use: string } }[] }[] };
-    for (const section of report.tabs.flatMap(tab => tab.sections)) expect(hasChart(section.chart.use), `${file}: ${section.id} uses ${section.chart.use}`).toBe(true);
+    for (const section of report.tabs.flatMap(tab => tab.sections)) expect(getChart(section.chart.use) !== undefined, `${file}: ${section.id} uses ${section.chart.use}`).toBe(true);
   }
 });
 it('a duplicate chart id fails at registration', () => {

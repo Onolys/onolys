@@ -256,7 +256,6 @@ it('renders speaker chips, a human lane and one lane chip per combo in a fixed, 
  const p=props();const view=render(<LineView {...p}/>);const row=view.container.querySelector('[data-turn="t5"]') as HTMLElement;
  expect(row.querySelector('td[data-label="Speaker"] [data-slot="badge"]')?.textContent).toBe('Speaker A');expect(row.querySelector('[data-human]')).toBeTruthy();
  expect(row.querySelectorAll('td[data-label^="Combo "] .line-chip')).toHaveLength(p.data.combos.length);expect([...view.container.querySelectorAll('thead th')].slice(4)).toHaveLength(p.data.combos.length);
- expect(view.container.querySelector('.line-lanes .table-scroll')).toBeNull();
  const css=lineCss;expect(css).toMatch(/table-layout:\s*fixed/);expect(css).not.toMatch(/overflow(-x)?\s*:\s*(auto|scroll)/);expect(css).toMatch(/@media \(max-width: 760px\)[\s\S]*display: block/);
 });
 it('wraps long unbroken transcript text in a wrapping cell',()=>{

@@ -72,7 +72,7 @@ it.each([320, 768, 1280])('retains accessible chart/table structure at the %ipx 
  // Line view: fixed-layout lane table that wraps (no scroll region), stacked cards at <=760px, no pixel widths.
  const lineView = view.container.querySelector('.line-view') as HTMLElement;
  expect(lineView.querySelector('.line-lanes table')).toBeTruthy();
- expect(lineView.querySelector('.line-lanes [role="region"], .line-lanes .table-scroll')).toBeNull();
+ expect(lineView.querySelector('.line-lanes [role="region"]')).toBeNull();
  expect(lineView.querySelector('.line-lanes td.line-verbatim, .line-lanes [data-transcript]')).toBeTruthy();
  const lineCss = css('lineView.css');
  expect(lineCss).toMatch(/\.line-view \.line-lanes table\s*\{[^}]*table-layout:\s*fixed/);

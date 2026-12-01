@@ -28,7 +28,7 @@ it('ratingChip tones carry text', () => {
  expect(ratingChip(undefined, 4).text).toBe('n/a');
 });
 it('keeps global ratings collapsed by default, with no request, then shows exact/off1/off2+ chips with text', async () => {
- const p = props(); const { container } = render(<LineView {...vp(p)} />);
+ const p = props(); render(<LineView {...vp(p)} />);
  expect(screen.queryByRole('table', { name: 'Session global ratings' })).toBeNull(); expect(p.api.compareReasoning).not.toHaveBeenCalled();
  const toggle = screen.getByRole('button', { name: 'Show global ratings' }); expect(toggle.getAttribute('aria-expanded')).toBe('false');
  fireEvent.click(toggle);
@@ -36,7 +36,6 @@ it('keeps global ratings collapsed by default, with no request, then shows exact
  const chips = [...table.querySelectorAll('[data-slot="badge"]')].map(c => c.textContent);
  expect(chips).toEqual(expect.arrayContaining(['4 · exact', '3 · off 1', '1 · off 2+']));
  expect(table.querySelector('[data-tone="agree"]')).toBeTruthy(); expect(table.querySelector('[data-tone="flagged"]')).toBeTruthy(); expect(table.querySelector('[data-tone="differs"]')).toBeTruthy();
- expect(container.querySelector('.table-scroll')).toBeNull();
 });
 it('shows reasoning only inside a collapsed disclosure', async () => {
  const p = props(); const a = p.data.combos[0].combo_key;

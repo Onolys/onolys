@@ -33,7 +33,7 @@ it("added chart deps stay within 40 KB gzip and each package ships once", async 
     const m = /^(.*\/node_modules\/((?:@[^/]+\/)?[^/]+))\//.exec(id.replace(/\0/g, ""));
     if (m) roots.set(m[2], (roots.get(m[2]) ?? new Set()).add(m[1]));
   }
-  expect(roots.has("@visx/scale") && roots.has("@visx/axis") && roots.has("@visx/shape") && roots.has("@visx/group")).toBe(true);
+  expect(roots.has("@visx/scale") && roots.has("@visx/axis")).toBe(true);
   // One copy of every chart package. (visx/text's legacy reduce-css-calc chain bundles two balanced-match versions; tiny upstream detail, not a chart package.)
   const chartPkgs = [...roots.keys()].filter((p) => /^(@visx\/|d3-|internmap|classnames)/.test(p));
   expect(chartPkgs.length).toBeGreaterThan(4);

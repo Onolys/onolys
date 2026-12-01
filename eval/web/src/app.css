@@ -7,7 +7,6 @@
 .eval-main h2 { font-size: 1.25rem; font-weight: 600; margin: 1.5rem 0 .75rem; }
 .eval-main h3 { font-size: 1.125rem; font-weight: 600; margin: 1rem 0 .5rem; }
 .eval-main ul { list-style: disc; padding-left: 1.5rem; }
-.eyebrow { font-weight: 700; letter-spacing: .06em; }
 .app-message form { display: grid; gap: .75rem; }
 .app-message { display: grid; gap: 1rem; max-width: 28rem; margin: 2rem auto; padding: 1.5rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); color: var(--card-foreground); }
 .app-message h2, .app-message p { margin: 0; }
@@ -27,19 +26,12 @@ input[type=radio], .compare-app input[type=checkbox] { width: 1.1rem; height: 1.
 blockquote { border-left: 2px solid var(--border); margin: .5rem 0 1rem 1.75rem; padding-left: .8rem; white-space: pre-wrap; }
 @media (max-width: 540px) { .eval-main { padding-left: .75rem; padding-right: .75rem; } }
 
-.table-scroll { max-width: 100%; margin: 1rem 0; overflow-wrap: anywhere; }
 table { border-collapse: collapse; width: 100%; background: var(--card); color: var(--card-foreground); }
 caption { text-align: left; padding: .75rem 0; line-height: 1.5; }
 th, td { text-align: left; vertical-align: top; padding: .75rem; border: 1px solid var(--border); }
 thead th { background: var(--muted); }
 pre { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 100%; font-size: .85rem; }
-.unit-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 1rem; }
-.unit { background: var(--card); color: var(--card-foreground); border: 1px solid var(--border); border-radius: var(--radius); padding: 1rem; min-width: 0; }
-.unit h3 { font-size: 1rem; }
 summary { cursor: pointer; padding: .5rem 0; }
-button.sort { background: none; color: inherit; padding: 0; margin: 0; font-weight: 700; text-align: left; }
-th[aria-sort=ascending] button.sort::after { content: " \25B2"; }
-th[aria-sort=descending] button.sort::after { content: " \25BC"; }
 [role=tablist] { margin: .5rem 0; }
 [role=tab][aria-selected=false] { background: var(--muted); color: var(--foreground); }
 

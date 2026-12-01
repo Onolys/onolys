@@ -1,7 +1,7 @@
 /** Plain-language catalog for the error CODE stored on a failed unit. Only the code is stored (full messages are never kept: PHI policy), so every explanation is keyed by code.
  * Sources: public API codes (api/src/onolys_api/errors.py, adapters/error_map.py) and eval scheduler codes (backend scheduler/, eval_view.py). */
 export interface ErrorEntry { title: string; explanation: string; fix: string }
-export interface ErrorInfo extends ErrorEntry { code: string; known: boolean }
+export interface ErrorInfo extends ErrorEntry { code: string }
 
 const e = (title: string, explanation: string, fix: string): ErrorEntry => ({ title, explanation, fix });
 
@@ -74,14 +74,12 @@ export const ERROR_CATALOG: Readonly<Record<string, ErrorEntry>> = {
     'Open the unit logs to see what happened.'),
 };
 
-export const KNOWN_ERROR_CODES = Object.keys(ERROR_CATALOG);
-
 const GENERIC_FIX = 'Rerun the unit. If it repeats, open the unit logs and report the unit id.';
 
 /** Catalog entry for a stored code. Unknown codes show the code verbatim; empty or missing codes give a generic entry. */
 export function describeError(code: string | null | undefined): ErrorInfo {
   const c = (code ?? '').trim();
-  if (!c) return { code: '', known: false, title: 'Unknown error', explanation: 'No error code was recorded for this unit.', fix: GENERIC_FIX };
-  if (Object.hasOwn(ERROR_CATALOG, c)) return { code: c, known: true, ...ERROR_CATALOG[c] };
-  return { code: c, known: false, title: c, explanation: 'This error code is not recognised in the catalog yet.', fix: GENERIC_FIX };
+  if (!c) return { code: '', title: 'Unknown error', explanation: 'No error code was recorded for this unit.', fix: GENERIC_FIX };
+  if (Object.hasOwn(ERROR_CATALOG, c)) return { code: c, ...ERROR_CATALOG[c] };
+  return { code: c, title: c, explanation: 'This error code is not recognised in the catalog yet.', fix: GENERIC_FIX };
 }
