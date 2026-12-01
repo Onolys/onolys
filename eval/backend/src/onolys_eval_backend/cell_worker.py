@@ -74,8 +74,9 @@ def _error_code(error):
 
 class CellWorker:
     def __init__(self, repository, *, llm_factory=None, engine_loader=Engine.load,
-                 clock=lambda: datetime.now(UTC)):
+                 clock=lambda: datetime.now(UTC), prices=None):
         self.repository = repository
+        self.prices = prices
         self.llm_factory, self.engine_loader, self.clock = llm_factory, engine_loader, clock
         self._router = None
         self._router_lock = RLock()
@@ -134,6 +135,8 @@ class CellWorker:
             cell = await asyncio.to_thread(repo.get_cell, cell_id)
             if cell is None:
                 return "missing"
+            if cell.lease_owner != owner:
+                return "stale"
             fields = {"run_id": cell_id, "eval_run_id": cell.eval_run_id}
             emit(logger, "cell_started", **fields, attempt=cell.attempt)
             try:
@@ -175,20 +178,22 @@ class CellWorker:
                 updates = {"status": "failed", "error": {"code": _error_code(error)},
                            "usage": _usage(metrics), "report": None, "report_pointer": None}
             updates["timing"] = {"elapsed_s": round(monotonic() - started, 3)}
-            saved = False
-            try:
-                saved = await asyncio.to_thread(
-                    repo.finish_cell, cell_id, owner, cell.attempt, updates, now=self.clock()
-                )
-            finally:
-                if pointer is not None and not saved:
-                    await self._drop_unreferenced(cell_id, pointer)
+            saved = await asyncio.to_thread(
+                repo.finish_cell, cell_id, owner, cell.attempt, updates,
+                now=self.clock(), prices=self.prices,
+            )
+            if pointer is not None and not saved:
+                await self._drop_unreferenced(cell_id, pointer)
         except TRANSIENT_STORAGE:
             try:
                 await asyncio.to_thread(
                     repo.retry_cell, cell_id, owner, cell.attempt if cell else None,
-                    _usage(metrics),
+                    _usage(metrics), prices=self.prices,
                 )
+                # This transaction either released the claim or verified it was already gone.
+                # A finish with a lost response can now safely leave its committed blob in place.
+                if pointer is not None:
+                    await self._drop_unreferenced(cell_id, pointer)
             except TRANSIENT_STORAGE:
                 pass  # The bounded sweep recovers an expired lease after an ongoing outage.
             raise

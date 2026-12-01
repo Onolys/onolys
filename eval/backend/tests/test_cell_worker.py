@@ -265,3 +265,25 @@ def test_engine_failure_logs_code_and_class_without_content(native_services, cap
     (record,) = (r for r in caplog.records if r.message == "cell_failed")
     assert record.fields["run_id"] == cell.cell_id
     assert set(record.fields) == {"run_id", "eval_run_id", "error_code", "exc_class"}
+
+
+def test_uncertain_finish_commit_replay_retains_the_report_and_charges_once(
+    native_services, monkeypatch,
+):
+    repo = native_services.repository
+    cell = create_cell(native_services)
+    _force_blob(monkeypatch)
+    finish = repo.finish_cell
+
+    def commit_then_timeout(*args, **kwargs):
+        assert finish(*args, **kwargs)
+        raise ServiceUnavailable("commit response lost")
+
+    monkeypatch.setattr(repo, "finish_cell", commit_then_timeout)
+    with pytest.raises(ServiceUnavailable):
+        asyncio.run(worker(native_services).execute(cell.cell_id))
+    saved = repo.get_cell(cell.cell_id)
+    assert saved.status == "done"
+    assert saved.attempt_usage == {"1": saved.usage}
+    assert repo.db.blobs.exists(saved.report_pointer.key)
+    assert repo.get_run(cell.eval_run_id)["usage"]["calls"] == saved.usage["calls"]

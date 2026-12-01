@@ -1,5 +1,6 @@
 """Immutable cell plans and fenced worker claims in eval-owned documents."""
 
+import logging
 from datetime import UTC, datetime
 from typing import Any, Literal
 
@@ -12,7 +13,7 @@ from onolys_api.data.store import (
     in_transaction,
     query_unowned,
 )
-from onolys_engine import Route
+from onolys_engine import PriceBook, Route, resolve_cost
 from onolys_eval.constants import EVALUATION_IDS
 from pydantic import BaseModel, Field
 
@@ -24,9 +25,14 @@ from onolys_eval_backend.constants import (
     RUNS_COLLECTION,
     SESSIONS_COLLECTION,
     TERMINAL_CELL_STATES,
+    TERMINAL_RUN_STATES,
+    ZERO_USAGE,
     StoredCellStatus,
 )
 from onolys_eval_backend.eval_sessions import canonical_sha256
+from onolys_eval_backend.logs import emit
+
+logger = logging.getLogger(__name__)
 
 
 class RouteSnapshot(BaseModel):
@@ -57,6 +63,11 @@ class EvalCell(Doc):
     started: datetime | None = None
     ended: datetime | None = None
     usage: dict[str, Any] = Field(default_factory=dict)
+    attempt_owners: dict[str, str] = Field(default_factory=dict)
+    attempt_usage: dict[str, dict[str, Any]] = Field(default_factory=dict)
+    usage_accounted: bool = False
+    usage_cost_usd: float = 0.0
+    usage_unpriced: bool = False
     timing: dict[str, float] = Field(default_factory=dict)
     error: dict[str, str] | None = None
     report: dict[str, Any] | None = None
@@ -146,9 +157,12 @@ def claim_cell(db: Db, cell_id: str, owner: str, now: datetime, until: datetime)
                              "error": {"code": "attempts_exhausted"},
                              "lease_owner": None, "lease_until": None})
             return "terminal"
+        owners = {**cell.attempt_owners, str(cell.attempt + 1): owner}
+        if cell.lease_owner:
+            owners.setdefault(str(cell.attempt), cell.lease_owner)
         txn.update(ref, {"status": "running", "attempt": cell.attempt + 1,
                          "retry": cell.attempt, "lease_owner": owner, "lease_until": until,
-                         "started": cell.started or now})
+                         "started": cell.started or now, "attempt_owners": owners})
         return "claimed"
 
     return in_transaction(db, claim)
@@ -173,59 +187,130 @@ def merge_usage(prior: dict | None, new: dict | None) -> dict:
     return out
 
 
+def _cost(usage: dict, cell_id: str, model: str, prices: PriceBook | None) -> tuple[float, bool]:
+    estimate = resolve_cost(usage, model, prices)
+    if estimate is None:
+        emit(logger, "cell_unpriced", logging.WARNING, model=model, cell=cell_id)
+    return (estimate or 0.0), estimate is None
+
+
+def _legacy_folded(cell: EvalCell, parent: dict) -> bool:
+    """Old scheduler ticks credited usage when they saved this terminal cell reference."""
+    refs = parent.get("sessions", {}).get(cell.sid, {}).get("runs", ())
+    return any(ref["run_id"] == cell.cell_id and ref["status"] in TERMINAL_CELL_STATES
+               and ref.get("error") != "scheduler_error" for ref in refs)
+
+
+def _account_usage(txn, parent_ref, parent, cell, attempt_usage, prices) -> dict:
+    """Credit usage in the same transaction as its cell ledger entry."""
+    if parent.get("status") not in ACTIVE_RUN_STATES | TERMINAL_RUN_STATES:
+        return {}
+    accounted = cell.usage_accounted or _legacy_folded(cell, parent)
+    model = cell.route_snapshot.route.litellm_id
+    if cell.usage_accounted:
+        prior_cost, prior_unpriced = cell.usage_cost_usd, cell.usage_unpriced
+    elif cell.usage or accounted or attempt_usage is None:
+        prior_cost, prior_unpriced = _cost(cell.usage, cell.cell_id, model, prices)
+    else:
+        prior_cost, prior_unpriced = 0.0, False
+    new_cost, new_unpriced = (
+        _cost(attempt_usage, cell.cell_id, model, prices) if attempt_usage else (0.0, False)
+    )
+    usage = merge_usage(cell.usage, attempt_usage)
+    cost = prior_cost + new_cost
+    unpriced = prior_unpriced or new_unpriced
+
+    raw_delta = attempt_usage if accounted else usage
+    total_usage = merge_usage(parent.get("usage", {**ZERO_USAGE, "cost_usd": 0.0}), raw_delta)
+    # A late unpriced attempt changes the per-cell count only the first time.
+    newly_unpriced = int(unpriced) - int(accounted and prior_unpriced)
+    txn.update(parent_ref, {
+        "usage": {key: value for key, value in total_usage.items()
+                  if key in ZERO_USAGE or key == "cost_usd"},
+        "cost_usd_est": parent.get("cost_usd_est", 0.0) + (new_cost if accounted else cost),
+        "unpriced_units": parent.get("unpriced_units", 0) + newly_unpriced,
+    })
+    return {"usage": usage, "usage_accounted": True,
+            "usage_cost_usd": cost, "usage_unpriced": unpriced}
+
+
+def _save_attempt(
+    db: Db, cell_id: str, owner: str, attempt: int | None, updates: dict, usage: dict | None,
+    *, stamp: datetime | None = None, prices: PriceBook | None = None,
+) -> bool:
+    """Save an attempt once; apply its result or retry only under the current claim."""
+    ref = db.client.collection(CELLS_COLLECTION).document(cell_id)
+
+    def save(txn):
+        snap = ref.get(transaction=txn)
+        if not snap.exists:
+            return False
+        cell = EvalCell.model_validate(snap.to_dict())
+        key = str(attempt if attempt is not None else cell.attempt)
+        current = (cell.status == "running" and cell.lease_owner == owner
+                   and key == str(cell.attempt))
+        if not (current or cell.attempt_owners.get(key) == owner):
+            return False
+        parent_ref = db.client.collection(RUNS_COLLECTION).document(cell.eval_run_id)
+        parent = parent_ref.get(transaction=txn).to_dict() or {}
+        live = current and parent.get("status") in ACTIVE_RUN_STATES and (
+            stamp is None or (cell.lease_until is not None and cell.lease_until > stamp)
+        )
+        changes = dict(updates) if live else {}
+        if usage and any(usage.values()) and key not in cell.attempt_usage:
+            credit = _account_usage(txn, parent_ref, parent, cell, usage, prices)
+            if credit:
+                changes.update(
+                    credit, attempt_usage={**cell.attempt_usage, key: usage},
+                    attempt_owners={**cell.attempt_owners, key: owner},
+                )
+        if changes:
+            EvalCell.model_validate({**cell.model_dump(), **changes})
+            txn.update(ref, changes)
+        return live
+
+    return in_transaction(db, save)
+
+
 def finish_cell(
     db: Db, cell_id: str, owner: str, attempt: int, updates: dict,
-    *, now: datetime | None = None,
+    *, now: datetime | None = None, prices: PriceBook | None = None,
 ) -> bool:
     stamp = now or datetime.now(UTC)
-    ref = db.client.collection(CELLS_COLLECTION).document(cell_id)
     allowed = {"status", "usage", "timing", "error", "report", "report_pointer", "run_info"}
     if set(updates) - allowed or updates.get("status") not in TERMINAL_CELL_STATES:
         raise ValueError("Invalid cell result")
-
-    def finish(txn):
-        snap = ref.get(transaction=txn)
-        if not snap.exists:
-            return False
-        cell = EvalCell.model_validate(snap.to_dict())
-        parent = (db.client.collection(RUNS_COLLECTION).document(cell.eval_run_id)
-                  .get(transaction=txn).to_dict() or {})
-        if parent.get("status") not in ACTIVE_RUN_STATES:
-            return False
-        if (cell.status != "running" or cell.lease_owner != owner or cell.attempt != attempt
-                or not cell.lease_until or cell.lease_until <= stamp):
-            return False
-        result = {**updates, "ended": stamp, "lease_owner": None, "lease_until": None}
-        if cell.usage and "usage" in updates:
-            result["usage"] = merge_usage(cell.usage, updates["usage"])
-        # Validate before writing so malformed result fields cannot poison subsequent reads.
-        EvalCell.model_validate({**cell.model_dump(), **result})
-        txn.update(ref, result)
-        return True
-
-    return in_transaction(db, finish)
+    result = {k: v for k, v in updates.items() if k != "usage"}
+    return _save_attempt(db, cell_id, owner, attempt, {
+        **result, "ended": stamp, "lease_owner": None, "lease_until": None,
+    }, updates.get("usage"), stamp=stamp, prices=prices)
 
 
 def retry_cell(db: Db, cell_id: str, owner: str, attempt: int | None = None,
-               usage: dict | None = None) -> bool:
-    """Release a cell for another attempt, recording the usage this attempt incurred."""
+               usage: dict | None = None, *, prices: PriceBook | None = None) -> bool:
+    return _save_attempt(db, cell_id, owner, attempt, {
+        "status": "pending", "lease_owner": None, "lease_until": None,
+    }, usage, prices=prices)
+
+
+def account_cell_usage(db: Db, cell_id: str, prices: PriceBook) -> None:
+    """Reconcile cells carried over from before worker-side usage accounting."""
     ref = db.client.collection(CELLS_COLLECTION).document(cell_id)
 
-    def release(txn):
+    def account(txn):
         snap = ref.get(transaction=txn)
         if not snap.exists:
-            return False
+            return
         cell = EvalCell.model_validate(snap.to_dict())
-        if (cell.status != "running" or cell.lease_owner != owner
-                or (attempt is not None and cell.attempt != attempt)):
-            return False
-        released = {"status": "pending", "lease_owner": None, "lease_until": None}
-        if usage and usage.get("calls"):
-            released["usage"] = merge_usage(cell.usage, usage)
-        txn.update(ref, released)
-        return True
+        if cell.usage_accounted or cell.status not in TERMINAL_CELL_STATES:
+            return
+        parent_ref = db.client.collection(RUNS_COLLECTION).document(cell.eval_run_id)
+        parent = parent_ref.get(transaction=txn).to_dict() or {}
+        changes = _account_usage(txn, parent_ref, parent, cell, None, prices)
+        if changes:
+            txn.update(ref, changes)
 
-    return in_transaction(db, release)
+    in_transaction(db, account)
 
 
 class CellOps:
@@ -257,8 +342,11 @@ class CellOps:
         return finish_cell(self.db, cell_id, owner, attempt, updates, **kwargs)
 
     def retry_cell(self, cell_id: str, owner: str, attempt: int | None = None,
-                   usage: dict | None = None) -> bool:
-        return retry_cell(self.db, cell_id, owner, attempt, usage)
+                   usage: dict | None = None, **kwargs) -> bool:
+        return retry_cell(self.db, cell_id, owner, attempt, usage, **kwargs)
+
+    def account_cell_usage(self, cell_id: str, prices: PriceBook) -> None:
+        account_cell_usage(self.db, cell_id, prices)
 
     def get_report(self, cell_id: str) -> dict | None:
         cell = self.get_cell(cell_id)

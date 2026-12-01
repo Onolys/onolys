@@ -133,7 +133,8 @@ async def _execute(services, cell, outcomes) -> datetime | None:
                                stopped=stopped)
 
     worker = CellWorker(services.repository,
-                        llm_factory=llm_factory, clock=lambda: next(stamps))
+                        llm_factory=llm_factory, clock=lambda: next(stamps),
+                        prices=services.prices)
     for _ in outcomes[:-1]:
         with pytest.raises(ServiceUnavailable):
             await worker.execute(cell.cell_id)

@@ -1,5 +1,7 @@
 """Native admission, slot limits and exactly-once group accounting in Firestore."""
 
+from datetime import UTC, datetime, timedelta
+
 import pytest
 from helpers.scheduler import finish, group, provider, tick
 
@@ -87,3 +89,55 @@ def test_terminal_router_failure_advances_without_repeating_paid_cell(native_ser
     saved = s.repository.get_run(rid)
     assert saved["status"] == "partial"
     assert (saved["done_units"], saved["failed_units"]) == (2, 1)
+
+
+def test_late_usage_is_visible_after_terminal_fold_and_is_not_replayed(native_services):
+    s, stamp = native_services, datetime.now(UTC)
+    repo = s.repository
+    rid = group(s)
+    tick(s, rid)
+    [cell] = repo.list_cells(rid)
+    first_end = stamp + timedelta(seconds=1)
+    later = stamp + timedelta(seconds=2)
+    assert repo.claim_cell(cell.cell_id, "old", stamp, first_end) == "claimed"
+    assert repo.claim_cell(cell.cell_id, "new", later, later + timedelta(seconds=30)) == "claimed"
+    paid = {"calls": 1, "input_tokens": 5, "output_tokens": 2, "cost_usd": .25}
+    final = {"status": "done", "report": {"kept": True}, "usage": paid}
+    assert repo.finish_cell(cell.cell_id, "new", 2, final, now=later)
+    assert tick(s, rid) == "ran"
+
+    stale = {"status": "failed", "error": {"code": "late"}, "usage": paid}
+    assert not repo.finish_cell(cell.cell_id, "old", 1, stale, now=later)
+    assert not repo.retry_cell(cell.cell_id, "old", 1, paid)
+    assert not repo.retry_cell(cell.cell_id, "new", 2, paid)
+    saved = repo.get_cell(cell.cell_id)
+    assert saved.status == "done" and saved.report == {"kept": True} and saved.error is None
+    assert saved.usage == {"calls": 2, "input_tokens": 10, "output_tokens": 4, "cost_usd": .5}
+    assert set(saved.attempt_usage) == {"1", "2"}
+    run = repo.get_run(rid)
+    assert run["status"] == "done" and run["done_units"] == 1 and run["failed_units"] == 0
+    assert run["usage"] == saved.usage
+    assert run["cost_usd_est"] == .5
+
+
+
+def test_unfolded_legacy_usage_is_accounted_once_with_the_next_attempt(native_services):
+    s = native_services
+    rid = group(s)
+    repo = s.repository
+    tick(s, rid)
+    [cell] = repo.list_cells(rid)
+    first = {"calls": 1, "input_tokens": 10, "output_tokens": 2, "cost_usd": .20}
+    repo.cells.document(cell.cell_id).update({"attempt": 1, "usage": first})
+    stamp = datetime.now(UTC)
+    assert repo.claim_cell(cell.cell_id, "worker", stamp, stamp + timedelta(seconds=30)) == "claimed"
+    new = {"calls": 2, "input_tokens": 5, "output_tokens": 1, "cost_usd": .30}
+    assert repo.finish_cell(cell.cell_id, "worker", 2, {"status": "done", "usage": new})
+    saved = repo.get_cell(cell.cell_id)
+    assert saved.usage == {"calls": 3, "input_tokens": 15, "output_tokens": 3, "cost_usd": .50}
+    assert saved.attempt_usage == {"2": new}
+    assert repo.get_run(rid)["usage"] == saved.usage
+    assert tick(s, rid) == "ran"
+    rolled_up = repo.get_run(rid)
+    assert rolled_up["status"] == "done"
+    assert rolled_up["usage"] == saved.usage and rolled_up["cost_usd_est"] == .50

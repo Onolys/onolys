@@ -20,7 +20,8 @@ type ProjectionKey = tuple[tuple[str, ...], str]
 def projection_key(statuses: Mapping[str, str],
                    cells: Sequence[Mapping[str, Any]]) -> ProjectionKey:
     stamp = sorted((c["combo_key"], c["sid"], c["repeat"], c["attempt"],
-                    c.get("run_id") or "", c["status"], c.get("ended") or "")
+                    c.get("run_id") or "", c["status"], c.get("ended") or "",
+                    c.get("usage_revision", 0))
                    for c in cells)
     return tuple(sorted(statuses)), canonical_sha256([dict(statuses), stamp])
 

@@ -37,6 +37,9 @@ logger = logging.getLogger(__name__)
 def estimate_route_cost(prices: PriceBook, run_doc: Mapping) -> CostEstimate:
     """Price saved cell usage with its pinned route; provider cost (even 0) wins."""
     usage = run_doc.get('usage') or {}
+    if run_doc.get("usage_accounted"):
+        estimate = None if run_doc["usage_unpriced"] else run_doc["usage_cost_usd"]
+        return CostEstimate(estimate, usage.get("cost_usd") is None)
     route = run_doc['route_snapshot']['route']
     return prices.estimate(usage, route.get('litellm_id', ''))
 

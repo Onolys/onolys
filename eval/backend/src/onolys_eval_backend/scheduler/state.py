@@ -1,14 +1,7 @@
 """Group rollups and cancellation account for each terminal cell once."""
-import logging
-
-from onolys_engine import resolve_cost
-
 from onolys_eval_backend.constants import TERMINAL_CELL_STATES as RUN_TERMINAL
-from onolys_eval_backend.logs import emit
 from onolys_eval_backend.scheduler.plan import cell_key, cell_refs
 from onolys_eval_backend.scheduler.recovery import utc_now
-
-logger = logging.getLogger(__name__)
 
 
 def _advance(entry: dict, cells: list[dict]) -> None:
@@ -37,26 +30,8 @@ def fail_cell(doc: dict, entry: dict, cell: dict, cells: list[dict], code: str) 
     _advance(entry, cells)
 
 
-def _add_usage(total: dict, usage: dict | None) -> dict:
-    usage = usage or {}
-    keys = ("input_tokens", "output_tokens", "calls")
-    out = {k: total.get(k, 0) + (usage.get(k) or 0) for k in keys}
-    old, new = total.get("cost_usd"), usage.get("cost_usd")
-    out["cost_usd"] = old + new if old is not None and new is not None else None
-    return out
-
-
-def _cost(services, run, litellm_id: str) -> tuple[float, bool]:
-    cost = resolve_cost(run.usage or {}, litellm_id, services.prices)
-    if cost is None:
-        # The run is counted unpriced; the diagnostic names only the route and cell.
-        emit(logger, "cell_unpriced", logging.WARNING, model=litellm_id,
-             cell=getattr(run, "cell_id", None))
-    return (cost or 0.0), cost is None
-
-
 def fold_session(services, doc: dict, sid: str, cells: list[dict], run=None) -> None:
-    """Account for one terminal native cell exactly once under the group lease."""
+    """Advance one terminal native cell exactly once under the group lease."""
     entry = doc["sessions"][sid]
     run = run or services.repository.get_cell(entry["active_run_id"])
     if run is None or run.status not in RUN_TERMINAL:
@@ -65,10 +40,8 @@ def fold_session(services, doc: dict, sid: str, cells: list[dict], run=None) -> 
     ref["status"] = run.status
     if run.error:
         ref["error"] = run.error["code"]
-    cost, unpriced = _cost(services, run, doc["route_snapshot"]["route"]["litellm_id"])
-    doc["usage"] = _add_usage(doc["usage"], run.usage)
-    doc["cost_usd_est"] = doc.get("cost_usd_est", 0) + cost
-    doc["unpriced_units"] = doc.get("unpriced_units", 0) + int(unpriced)
+    if not run.usage_accounted:
+        services.repository.account_cell_usage(run.cell_id, services.prices)
     entry["active_run_id"] = None
     entry["state"] = "pending"
     entry["cursor"] += 1
@@ -127,8 +100,9 @@ def cancel_cells(doc: dict, cells: list[dict]) -> None:
             _advance(entry, cells)
 
 
+# Usage is claimed and posted transactionally by the cell, independently of tick progress.
 STATE_KEYS = (
-    "sessions", "cells_wait", "usage", "cost_usd_est", "unpriced_units", "completed_units",
+    "sessions", "cells_wait", "completed_units",
     "done_units", "failed_units", "cancelled_units", "status",
     )
 

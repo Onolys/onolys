@@ -46,7 +46,10 @@ def _cells(services, doc, *, sessions=None):
                 cell = native.get(ref["run_id"])
                 usage = cell.usage if cell else None
                 litellm_id = doc["route_snapshot"]["route"]["litellm_id"]
-                price = services.prices.estimate(usage or {}, litellm_id).cost_usd
+                if cell and cell.usage_accounted:
+                    price = None if cell.usage_unpriced else cell.usage_cost_usd
+                else:
+                    price = services.prices.estimate(usage or {}, litellm_id).cost_usd
                 projected = {
                     "sid": sid, "dataset_session_id": entry["dataset_session_id"],
                     "engine": plan["engine"], "combo_key": plan["combo_key"],
@@ -61,6 +64,7 @@ def _cells(services, doc, *, sessions=None):
                     "run_info": {**cell.run_info, "usage": {**ZERO_USAGE, **(usage or {})},
                                  "cost_usd_est": price} if cell else None,
                     "gold_ref": gold_ref,
+                    "usage_revision": len(cell.attempt_usage) if cell else 0,
                 }
                 out.append((projected, plan, entry, cell))
     return out

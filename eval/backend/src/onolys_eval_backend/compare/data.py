@@ -124,8 +124,12 @@ def load_compare_data(loader: CompareLoader, prices: PriceBook,
         costs = [r.cost.cost_usd for r in mine]
         final_failed = [c for c in final_attempts(attempts)
                         if c["combo_key"] == key and c["status"] == "failed"]
-        costs += [prices.estimate(c["run_info"]["usage"], combo["litellm_id"]).cost_usd
-                  for c in final_failed if (c.get("run_info") or {}).get("usage") is not None]
+        for failed in final_failed:
+            info = failed.get("run_info") or {}
+            if info.get("usage") is not None:
+                cost = (info["cost_usd_est"] if "cost_usd_est" in info else
+                        prices.estimate(info["usage"], combo["litellm_id"]).cost_usd)
+                costs.append(cost)
         if costs:
             unknown = next(("no price for " + r.doc["route_snapshot"]["route"]["litellm_id"]
                             for r in mine if r.cost.cost_usd is None),
