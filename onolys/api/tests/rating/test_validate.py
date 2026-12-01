@@ -12,21 +12,21 @@ from helpers.logging import render
 from onolys_api.app import create_app
 from onolys_api.config import Settings
 from onolys_api.constants import MAX_CARD_BYTES
+from onolys_api.pipeline.engine import miti_engine
 from onolys_api.rating import validate as rating_mod
-from onolys_api.rating.validate import Issue, is_no_rating, protocol_items, validate_rating
+from onolys_api.rating.validate import Issue, is_no_rating, validate_rating
 
 pytestmark = pytest.mark.unit
 
 
 def ids(kind):
-    return [i["id"] for i in protocol_items() if i["kind"] == kind]
+    return [i["id"] for i in miti_engine().protocol().data["items"] if i["kind"] == kind]
 
 
 @pytest.fixture
 def full():
     return {
         "change_goal": "cut down drinking",
-        "coded_span": {"from_s": 0, "to_s": 1200},
         "globals": {
             g: {"score": 3, "reason": "r", "example": {"at_s": 12, "text": "t"}}
             for g in ids("global")
@@ -116,13 +116,12 @@ def test_unknown_keys():
                    ("counts/nope2", "unknown_key"), (f"counts/{g}", "unknown_key")}
 
 
-def test_bad_span():
-    assert codes(validate_rating({"coded_span": {"from_s": 50, "to_s": 10}}, False)) == {
-        ("coded_span", "order")}
-    assert codes(validate_rating({"coded_span": {"from_s": -1, "to_s": 10}}, False)) == {
-        ("coded_span/from_s", "out_of_range")}
-    assert validate_rating({"coded_span": None}, False) == []
-    assert validate_rating({"coded_span": {"from_s": 5, "to_s": 5}}, False) == []
+@pytest.mark.parametrize("final", [False, True])
+@pytest.mark.parametrize("span", [{"from_s": 0, "to_s": 10}, None])
+def test_coded_span_is_an_unknown_card_field(final, span):
+    assert validate_rating({"change_goal": "x", "coded_span": span}, final) == [
+        Issue(path="coded_span", code="unknown_key"),
+    ]
 
 
 def test_draft_empty_change_goal_passes_final_fails():
@@ -207,7 +206,6 @@ def test_validate_shape_rules():
         {"globals": {"cct": {"score": True}}}, False
     )
     assert validate_rating({"globals": {"cct": {"score": None}}, "counts": {}}, final=False) == []
-    assert ("coded_span", "order") in validation_codes({"coded_span": {"from_s": 5, "to_s": 1}}, False)
     assert validation_codes({"notes": "x" * 3001}, False) == {("notes", "too_long")}
     assert ("", "invalid_type") in validation_codes([], False)
 
@@ -227,7 +225,7 @@ def test_schema_is_the_published_rating_card_contract():
     assert not (Path(rating_mod.__file__).parent / "schemas/rating.local.schema.json").exists()
 
 
-def test_schema_comes_from_the_engine_with_no_env_or_pack_lookup(monkeypatch, firestore_client):
+def test_schema_comes_from_the_engine_without_protocols_dir(monkeypatch, firestore_client):
     monkeypatch.setenv("PROTOCOLS_DIR", "/nonexistent")
     assert rating_mod.rating_schema()["properties"]
     create_app(Settings(env="test"))  # create_app reads it at startup

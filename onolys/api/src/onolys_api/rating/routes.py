@@ -1,6 +1,6 @@
 """`/v1/sessions/{id}/rating`: the in-app rating card. Firestore only, no parsing.
 
-`final=false` overwrites the single draft doc (size limits only; never gates or starts a run).
+`final=false` validates and overwrites the single draft doc without starting a run.
 `final=true` is refused (409 `rating_final`) once a run started, a rating was submitted
 or a report exists; otherwise it validates the card and writes a new revision
 `ratings/{rating_id}`, copies `change_goal` to the session, sets

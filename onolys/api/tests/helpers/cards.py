@@ -4,7 +4,6 @@ import copy
 
 _CARD = {
     "change_goal": "Reduce evening drinking",
-    "coded_span": {"from_s": 0, "to_s": 600},
     "globals": {
         "cct": {
             "score": 3,
