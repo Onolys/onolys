@@ -92,7 +92,7 @@ jobs:
           esac
           for field in PROJECT WIF_PROVIDER DEPLOYER_SA; do
             value="${prefix}_${field}"
-            [ -n "${!value}" ] || { echo "missing repository variable for ${ENV_NAME} ${field}" >&2; exit 1; }
+            [ -n "${!value}" ] || { echo "missing repository variable ${value} (or GCP_PROJECT for prod project) for ${ENV_NAME}" >&2; exit 1; }
           done
           project="${prefix}_PROJECT"; wif="${prefix}_WIF_PROVIDER"; sa="${prefix}_DEPLOYER_SA"
           {
