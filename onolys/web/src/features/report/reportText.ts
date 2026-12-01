@@ -24,7 +24,7 @@ export const STATUS: Record<string, { text: string; tone: ChipTone }> = {
 };
 export const TH = "text-xs font-semibold uppercase tracking-wider text-muted-foreground";
 export const TBL = "rounded-md border border-border";
-export const CELL = "whitespace-normal align-top";
+export const CELL = "align-top";
 export const LABEL = "block text-[0.6875rem] font-semibold uppercase tracking-widest text-muted-foreground";
 const WARNING_TEXT: Record<string, string> = {
   short_session: "This session is shorter than 10 minutes, so global ratings may be harder to judge.",

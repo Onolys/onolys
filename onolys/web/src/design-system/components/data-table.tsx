@@ -1,5 +1,5 @@
 import { ArrowDown, ArrowUp, Search } from "lucide-react";
-import type { KeyboardEvent, ReactNode } from "react";
+import { useId, type KeyboardEvent, type ReactNode } from "react";
 import { useTableState, type Cell, type SortDir } from "../lib/use-table-state";
 import { Badge } from "../ui/badge";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "../ui/table";
@@ -34,6 +34,7 @@ export function DataTable<T>({ rows, columns, rowKey, rowId, rowTone, filters, s
   /** The search box shows only when there are more rows than this (default 10). Use 0 to always show it, Infinity to never show it. */
   searchThreshold?: number;
 }) {
+  const tableId = useId();
   const { visible, search, setSearch, sort, toggleSort, setFilter } = useTableState(rows, columns);
   const showSearch = rows.length > searchThreshold || search !== "";
   const onKey = (key: string) => (e: KeyboardEvent) => {
@@ -46,12 +47,12 @@ export function DataTable<T>({ rows, columns, rowKey, rowId, rowTone, filters, s
       </label> : null}
       {filters ? <div className="ui-table-filters">{typeof filters === "function" ? filters({ setFilter }) : filters}</div> : null}
     </div> : null}
-    <Table scrollable={false} className={`ui-table${wrapCells ? " ui-table-wrap-cells" : ""}${stickyHeader ? " ui-table-sticky" : ""}`} aria-label={ariaLabel}>
+    <Table className={`ui-data-table${wrapCells ? " ui-table-wrap-cells" : ""}${stickyHeader ? " ui-table-sticky" : ""}`} aria-label={ariaLabel}>
       <TableHeader><TableRow>
-        {columns.map((c) => {
+        {columns.map((c, i) => {
           const sortable = c.sortable !== false;
           const dir = sort?.key === c.key ? sort.dir : undefined;
-          return <TableHead key={c.key} scope="col" style={c.width ? { width: c.width } : undefined} className={`${c.priority === "low" ? "ui-col-low " : ""}${sortable ? "ui-th-sortable" : ""}`}
+          return <TableHead key={c.key} id={`${tableId}-${i}`} style={c.width ? { width: c.width } : undefined} className={`${c.priority === "low" ? "ui-col-low " : ""}${sortable ? "ui-th-sortable" : ""}`}
             aria-sort={sortable ? ariaSort(dir) : undefined} tabIndex={sortable ? 0 : undefined}
             onClick={sortable ? () => toggleSort(c.key) : undefined} onKeyDown={sortable ? onKey(c.key) : undefined}>
             <span className="ui-th-label">{c.header}</span>
@@ -65,10 +66,10 @@ export function DataTable<T>({ rows, columns, rowKey, rowId, rowTone, filters, s
         {visible.map((row) => {
           const tone = rowTone?.(row);
           return <TableRow key={rowKey(row)} id={rowId?.(row)} className={tone ? `ui-row-${tone}` : undefined}>
-            {columns.map((c) => {
+            {columns.map((c, i) => {
               const v = c.value(row);
               const title = v == null || v === "" ? undefined : String(v);
-              return <TableCell key={c.key} data-label={c.header} title={title} className={c.priority === "low" ? "ui-col-low" : undefined}>
+              return <TableCell key={c.key} label={c.header} headers={`${tableId}-${i}`} title={title} className={c.priority === "low" ? "ui-col-low" : undefined}>
                 <span className="ui-cell">{c.render ? c.render(row) : typeof v === "number" ? <Badge variant="outline" className="ui-table-value">{v}</Badge> : v}</span>
               </TableCell>;
             })}

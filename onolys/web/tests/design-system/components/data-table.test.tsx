@@ -51,6 +51,10 @@ it("four combo columns mark only the extra combos and notes as low priority and 
     for (const cell of document.querySelectorAll(`td[data-label="${label}"]`)) expect(cell.classList.contains("ui-col-low")).toBe(true);
   }
   expect(document.querySelectorAll("td[data-label]")).toHaveLength(rows.length * columns.length);
+  for (const cell of screen.getAllByRole("cell")) {
+    const header = document.getElementById(cell.getAttribute("headers")!);
+    expect(header?.textContent).toBe(cell.getAttribute("data-label"));
+  }
 });
 
 it("ships priority hiding at 1000px and cards showing all columns at 760px", () => {
@@ -59,7 +63,7 @@ it("ships priority hiding at 1000px and cards showing all columns at 760px", () 
   const cards = css.slice(css.indexOf("@media (max-width: 760px)"));
   expect(cards).toContain(".ui-table td.ui-col-low { display: grid; }");
   expect(cards).toMatch(/\.ui-table, \.ui-table tbody, \.ui-table tr, \.ui-table td\s*\{\s*display:\s*block/);
-  expect(cards).toContain("content: attr(data-label)");
+  expect(cards).toContain(".ui-table-cell-label::before { content: attr(data-label); }");
 });
 
 it("DataTable renders the shared Table with no scroll container and contains no overflow escape hatch", () => {

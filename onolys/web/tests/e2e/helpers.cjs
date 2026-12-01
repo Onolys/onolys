@@ -157,6 +157,17 @@ async function uploadSession(page, { title = "Visit 3", dbl = false } = {}) {
   return new URL(page.url()).pathname.split("/")[2];
 }
 
+async function expectReportTableLayout(page, stacked) {
+  for (const name of ["Summary scores", "Behaviour counts"]) {
+    const table = page.getByRole("table", { name });
+    await expect(table).toHaveCSS("display", stacked ? "block" : "table");
+    const label = table.locator(".ui-table-cell-label").first();
+    if (stacked) await expect(label).toBeVisible();
+    else await expect(label).toBeHidden();
+    expect(await table.evaluate((element) => element.scrollWidth <= element.clientWidth + 1), name).toBe(true);
+  }
+}
+
 async function confirmSpeaker(page) {
   await page.getByRole("button", { name: "This is the clinician" }).first().click({ timeout: 30_000 });
   await expect(page.getByRole("list", { name: "Speakers" })).toHaveCount(0);
@@ -181,4 +192,4 @@ async function firestore(page, path, fields) {
   return response.json();
 }
 
-module.exports = { SHOTS, FIX, PW, shot, collect, field, emailFor, verifyEmail, confirmVerified, signUp, signUpVerified, spa, openUpload, accountMenu, signOutViaSettings, navLinks, hasHScroll, path_, observeApi, api, uploadSession, confirmSpeaker, expectReport, firestore };
+module.exports = { SHOTS, FIX, PW, shot, collect, field, emailFor, verifyEmail, confirmVerified, signUp, signUpVerified, spa, openUpload, accountMenu, signOutViaSettings, navLinks, hasHScroll, path_, observeApi, api, uploadSession, expectReportTableLayout, confirmSpeaker, expectReport, firestore };

@@ -213,6 +213,18 @@ describe("ReportView", () => {
     expect(screen.getAllByRole("dialog")).toHaveLength(1);
   });
 
+  it("associates behaviour values with both their column and group headers", () => {
+    view();
+    const counts = within(screen.getByRole("table", { name: "Behaviour counts" }));
+    const countHeader = counts.getByRole("columnheader", { name: "Count" });
+    const group = counts.getByRole("rowheader", { name: "Information & persuasion" });
+    const row = counts.getByRole("row", { name: /Giving Information/ });
+    const count = within(row).getAllByRole("cell").at(-1);
+    expect(group).toHaveAttribute("scope", "rowgroup");
+    expect(count).toHaveAttribute("headers", `${countHeader.id} ${group.id}`);
+    expect(row.closest("tbody")).toBe(group.closest("tbody"));
+  });
+
   it("shows counts and totals from the sample, rounding the mean", () => {
     const r = structuredClone(drinkingSampleReport);
     r.behaviours!.find((b) => b.item_id === "gi")!.onolys_count.mean = 1.6;
