@@ -64,9 +64,9 @@ Enforcement: the reviewer reads these rules against the diff. Detected duplicate
     - Do: say what it does, and why if not obvious.
     - Don't: reference spec or planning ids (`PRD R6`, `SP09`, `FX46`).
 
-13. **One `architecture.md`, kept current, instead of ADRs.** (Defer)
+13. **One `architecture.md`, kept current, instead of ADRs.** (Flag)
     - Do: update it when the design changes.
-    - Don't: add new ADRs. Not applied during the revamp (docs are frozen); this rule takes effect after.
+    - Don't: add new ADRs.
 
 14. **Tests mirror source; behaviour-named files.** (Flag)
     - Do: `src/x/audio/validate.py` -> `tests/audio/test_validate.py`; `onolys/web/src/features/x` -> `onolys/web/tests/features/x`. Shared helpers in `tests/helpers/`.
