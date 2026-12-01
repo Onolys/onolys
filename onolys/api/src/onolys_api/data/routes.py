@@ -1,8 +1,10 @@
 """Serve signed URLs for a local-folder blob store."""
 
 from fastapi import APIRouter, HTTPException, Request, Response
+from starlette.concurrency import run_in_threadpool
 
 from onolys_api.data.local_blobs import LOCAL_BLOB_ROUTE, LocalBlobStore
+from onolys_api.request_body import BodyTooLarge, read_bounded_body
 
 
 def make_local_blob_router(store: LocalBlobStore) -> APIRouter:
@@ -28,16 +30,19 @@ def make_local_blob_router(store: LocalBlobStore) -> APIRouter:
         _check("PUT", key, m, exp, ct, max, sig, min, create_only)
         if request.headers.get("content-type", "") != ct:
             raise HTTPException(403)
-        body = await request.body()
-        if not min <= len(body) <= max:
-            raise HTTPException(403)
         if min or create_only:
             if request.headers.get("x-goog-content-length-range") != f"{min},{max}":
                 raise HTTPException(403)
         if create_only and request.headers.get("x-goog-if-generation-match") != "0":
             raise HTTPException(403)
         try:
-            store.put_bytes(key, body, ct, create_only=create_only)
+            body = await read_bounded_body(request, max)
+        except BodyTooLarge:
+            raise HTTPException(403) from None
+        if len(body) < min:
+            raise HTTPException(403)
+        try:
+            await run_in_threadpool(store.put_bytes, key, body, ct, create_only=create_only)
         except FileExistsError:
             raise HTTPException(412) from None
         return Response(status_code=200)

@@ -52,3 +52,22 @@ async def test_default_local_upload_keeps_replace_and_empty_body_behavior(tmp_pa
         assert (await client.put(signed.url, content=b"first", headers=signed.headers)).status_code == 200
         assert (await client.put(signed.url, content=b"", headers=signed.headers)).status_code == 200
     assert store.get_bytes("input.wav") == b""
+
+
+async def test_signed_upload_stops_reading_at_limit_without_publishing(tmp_path):
+    store = LocalBlobStore(tmp_path, base_url="http://local")
+    app = FastAPI()
+    app.include_router(make_local_blob_router(store))
+    signed = store.signed_upload("input.wav", "audio/wav", 4)
+    consumed = []
+
+    async def chunks():
+        for chunk in (b"123", b"45", b"6"):
+            consumed.append(chunk)
+            yield chunk
+
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app)) as client:
+        response = await client.put(signed.url, content=chunks(), headers=signed.headers)
+    assert response.status_code == 403
+    assert consumed == [b"123", b"45"]
+    assert not store.exists("input.wav")

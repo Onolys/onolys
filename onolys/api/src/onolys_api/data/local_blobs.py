@@ -55,7 +55,7 @@ class LocalBlobStore:
         return self.root.joinpath(*parts)
 
     def put_bytes(
-        self, key: str, data: bytes, content_type: str = "application/octet-stream",
+        self, key: str, data: bytes | bytearray, content_type: str = "application/octet-stream",
         *, create_only: bool = False,
     ) -> None:
         p = self._path(key)
