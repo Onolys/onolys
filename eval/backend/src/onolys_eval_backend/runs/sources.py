@@ -68,7 +68,7 @@ def upload_sources(services, body, owner_uid):
     ]
 
 
-def saved_sessions(repository, ref, pinned) -> list[EvalSession]:
+def saved_sessions(ref, pinned, sessions_by_id) -> list[EvalSession]:
     """Read the saved sessions in order and verify their pinned metadata."""
     gone = "A saved input session is no longer available. Create a new run."
     entries = sorted(pinned.items(), key=lambda item: item[1]["order"])
@@ -79,7 +79,7 @@ def saved_sessions(repository, ref, pinned) -> list[EvalSession]:
     changed = "A saved input transcript has changed. Create a new run."
     sessions = []
     for sid, entry in entries:
-        session = repository.get_session(sid)
+        session = sessions_by_id.get(sid)
         if session is None:
             raise SavedInputUnavailable(gone)
         if session.transcript_ref.sha256 != entry["transcript_sha256"]:
@@ -99,7 +99,7 @@ def saved_sessions(repository, ref, pinned) -> list[EvalSession]:
 
 def pinned_sessions(services, ref, pinned) -> list[EvalSession]:
     """Read the original sessions and verify their pinned transcript blobs."""
-    sessions = saved_sessions(services.repository, ref, pinned)
+    sessions = saved_sessions(ref, pinned, services.repository.get_sessions(pinned))
     for session in sessions:
         try:
             read_transcript(services.blobs, session)

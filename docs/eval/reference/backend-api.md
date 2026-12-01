@@ -95,7 +95,10 @@ opens a 30-second cooldown after its five-failure threshold.
 ## Routes
 
 The comparison routes take a `runs` query parameter with up to four
-comma-separated run IDs from the same session set.
+comma-separated run IDs from the same session set. Compare checks the pinned transcript,
+gold, coded span, language, clinician speaker and change goal for each item, including
+when a run was saved with an older session-set hash. Engine, model selection and
+repeat count can differ.
 
 To upload a recording of up to 300 MiB, start it with `POST /v1/uploads/audio`,
 send the recording bytes using the returned signed PUT URL and headers, then

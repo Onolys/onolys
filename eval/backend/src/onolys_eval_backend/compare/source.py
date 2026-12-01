@@ -39,6 +39,7 @@ class ServiceEvalRunSource:
     def authorize_runs(self, run_ids: Sequence[str]) -> None:
         """Check every run before the first projected cell or blob read."""
         self._authorized = {rid: self._read_authorized(rid) for rid in run_ids}
+        self._sessions.clear()
 
     def _read_authorized(self, run_id: str) -> dict:
         doc = self.services.repository.get_run(run_id)
@@ -55,7 +56,10 @@ class ServiceEvalRunSource:
             raise ReadLimitExceeded(eval_run_id)
         try:
             ref = InputRef.model_validate(doc["input"])
-            pinned = saved_sessions(self.services.repository, ref, sessions_raw)
+            missing = sessions_raw.keys() - self._sessions.keys()
+            if missing:
+                self._sessions.update(self.services.repository.get_sessions(sorted(missing)))
+            pinned = saved_sessions(ref, sessions_raw, self._sessions)
         except (SavedInputUnavailable, ValueError) as exc:
             raise CompareError(422, "runs_not_comparable") from exc
         set_hash = session_set_hash(pinned)

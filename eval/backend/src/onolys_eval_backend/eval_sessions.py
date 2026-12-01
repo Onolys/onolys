@@ -1,12 +1,13 @@
 """Import immutable eval inputs with content-addressed transcript and gold blobs."""
 
 import json
+from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Literal
 
 from onolys_api.data.blobs import BlobNotFoundError
 from onolys_api.data.models import Doc
-from onolys_api.data.store import NotFoundError, get_unowned_doc, in_transaction
+from onolys_api.data.store import NotFoundError, get_unowned_doc, in_transaction, load
 from onolys_api.transcription.transcript import (
     TranscriptInputError,
     inferred_clinician_speaker,
@@ -209,3 +210,10 @@ class SessionOps:
             return get_unowned_doc(self.db, self.sessions.document(sid).path, EvalSession)
         except NotFoundError:
             return None
+
+    def get_sessions(self, sids: Iterable[str]) -> dict[str, EvalSession]:
+        refs = [self.sessions.document(sid) for sid in sids]
+        if not refs:
+            return {}
+        return {snap.id: load(EvalSession, snap)
+                for snap in self.db.client.get_all(refs) if snap.exists}
