@@ -6,3 +6,10 @@ __pycache__/
 .ruff_cache/
 firestore-debug.log
 jscpd-report/
+
+# Local environment files can contain credentials.
+.env
+.env.*
+!/onolys/api/.env.example
+!/onolys/web/.env.example
+!/onolys/web/.env.stack

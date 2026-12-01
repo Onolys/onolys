@@ -80,6 +80,10 @@ The comparison routes take a `runs` query parameter with up to four
 comma-separated run IDs from the same session set and the same endpoint (mixed endpoints give 422 `mixed_endpoints`). The signed storage PUT
 used for audio takes the URL and headers returned by the upload-start route.
 
+JSON request bodies can be up to 1,114,112 bytes (1 MiB plus 64 KiB).
+Larger bodies return 413 `upload_too_large` before the route processes them.
+The multipart upload route applies separate limits for its files and form.
+
 | Method | Path | Purpose |
 |---|---|---|
 | `GET` | `/healthz` | Return service status to an authenticated user |

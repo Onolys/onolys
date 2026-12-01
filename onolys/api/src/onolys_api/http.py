@@ -20,6 +20,7 @@ from onolys_api.data.local_blobs import LOCAL_BLOB_ROUTE
 from onolys_api.data.models import ClientInfo
 from onolys_api.errors import ApiError, ErrorDetail, error_body
 from onolys_api.logs import bind, reset, snapshot
+from onolys_api.request_body import BodyLimitMiddleware
 
 _REQUEST_ID_OK = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 _CLIENT_VERSION_OK = re.compile(r"^[A-Za-z0-9._+-]{1,64}$")
@@ -69,67 +70,21 @@ def _request_id(scope: Scope) -> str | None:
     return scope.get("state", {}).get("request_id")
 
 
-class BodyLimitMiddleware:
-    """413 `body_too_large` for any API request body over `MAX_JSON_BODY_BYTES`.
-
-    Checked on Content-Length up front and on the bytes actually streamed (chunked bodies).
-    The dev-only fake signed-upload route is exempt: real uploads go straight to the bucket.
-    """
-
-    def __init__(self, app: ASGIApp, limit: int = MAX_JSON_BODY_BYTES) -> None:
-        self.app = app
-        self.limit = limit
-
-    async def _reject(self, scope: Scope, send: Send) -> None:
-        details: list[ErrorDetail] = [
-            {"code": "body_too_large", "message": "Request body is too large."}
-        ]
-        body = error_body(413, "Request body is too large.", details, _request_id(scope))
-        await JSONResponse(body, status_code=413)(scope, _no_receive, send)
-
-    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] != "http" or scope["path"].startswith(LOCAL_BLOB_ROUTE):
-            await self.app(scope, receive, send)
-            return
-        # The authenticated transcript route rejects oversized streams before parsing;
-        # the generic truncation must never expose a valid prefix to persistence.
-        if scope["method"] == "PUT" and re.fullmatch(
-            r"/v1/sessions/[^/]+/transcript", scope["path"]
-        ):
-            await self.app(scope, receive, send)
-            return
-        for k, v in scope["headers"]:
-            if k == b"content-length" and v.isdigit() and int(v) > self.limit:
-                await self._reject(scope, send)
-                return
-        seen = 0
-        exceeded = False
-        replied = False
-
-        async def counting_receive() -> Message:
-            nonlocal seen, exceeded
-            message = await receive()
-            if message["type"] == "http.request":
-                seen += len(message.get("body", b""))
-                if seen > self.limit:
-                    exceeded = True
-                    return {"type": "http.request", "body": b"", "more_body": False}
-            return message
-
-        async def guarded_send(message: Message) -> None:
-            nonlocal replied
-            if exceeded:  # whatever the app made of the truncated body, answer 413 once
-                if not replied:
-                    replied = True
-                    await self._reject(scope, send)
-                return
-            await send(message)
-
-        await self.app(scope, counting_receive, guarded_send)
+def _body_limit_exempt(scope: Scope) -> bool:
+    path = scope["path"]
+    # Signed uploads and authenticated transcript uploads enforce their own limits.
+    return scope["method"] == "PUT" and (
+        path.startswith(f"{LOCAL_BLOB_ROUTE}/")
+        or re.fullmatch(r"/v1/sessions/[^/]+/transcript", path) is not None
+    )
 
 
-async def _no_receive() -> Message:
-    return {"type": "http.request", "body": b"", "more_body": False}
+def _body_limit_response(scope: Scope) -> JSONResponse:
+    message = "Request body is too large."
+    body = error_body(
+        413, message, [{"code": "body_too_large", "message": message}], _request_id(scope)
+    )
+    return JSONResponse(body, status_code=413)
 
 
 class RequestLogMiddleware:
@@ -268,8 +223,13 @@ def client_info(request: Request, reported: ClientInfo | None = None) -> ClientI
 
 def install_http(app: FastAPI, settings: Settings) -> None:
     """Install the shared stack in request/logging/dependency order for every service."""
+    app.add_middleware(
+        BodyLimitMiddleware,
+        limit=MAX_JSON_BODY_BYTES,
+        reject=_body_limit_response,
+        exempt=_body_limit_exempt,
+    )
     app.add_middleware(NoStoreMiddleware)
-    app.add_middleware(BodyLimitMiddleware)
     app.add_middleware(
         ContractCORSMiddleware,
         allow_origins=list(settings.cors_origins),

@@ -44,10 +44,8 @@ variables {
     "generativelanguage.googleapis.com",
   ]
   registry_description             = "Onolys staging images"
-  wif_attribute_condition          = "assertion.repository=='%s' && assertion.ref=='refs/heads/main'"
   wif_provider_display_name        = null
   deployer_display_name            = "Onolys staging deployer"
-  deployer_wif_principal           = "attribute.repository/{repository}"
   deployer_registry_role           = "roles/artifactregistry.writer"
   firebase_project_get_title       = "Firebase project get (deployer)"
   firebase_project_get_description = null
@@ -69,11 +67,6 @@ variables {
   llm_provider                  = null
   llm_model                     = null
   llm_effort                    = null
-  wif_attribute_mapping = {
-    "google.subject"       = "assertion.sub"
-    "attribute.repository" = "assertion.repository"
-    "attribute.ref"        = "assertion.ref"
-  }
   deployer_indexes_condition = {
     title       = "environment-database-only"
     description = "Only this isolated environment database"
@@ -162,15 +155,24 @@ run "never_manage_external_identity" {
   expect_failures = [var.auth_project]
 }
 
-run "staging_deployer_is_main_only" {
+run "staging_deployer_trusts_only_main_release_workflow" {
   command = plan
   assert {
-    condition     = google_iam_workload_identity_pool_provider.github.attribute_condition == "assertion.repository=='Onolys/onolys' && assertion.ref=='refs/heads/main'"
-    error_message = "The staging deployer provider must stay main-only."
+    condition = google_iam_workload_identity_pool_provider.github.attribute_condition == join(" && ", [
+      "assertion.repository == 'Onolys/onolys'",
+      "assertion.workflow_ref == 'Onolys/onolys/.github/workflows/prod-deploy-staging.yml@' + assertion.ref",
+      "assertion.ref == 'refs/heads/main'",
+      "assertion.event_name in ['workflow_run', 'workflow_dispatch']",
+    ])
+    error_message = "The staging deployer must accept only the top-level staging release workflow on main after CI or manual dispatch."
   }
   assert {
-    condition     = google_service_account_iam_member.deployer_wif.member == "principalSet://iam.googleapis.com/projects/904020682480/locations/global/workloadIdentityPools/github/attribute.repository/Onolys/onolys"
-    error_message = "The staging deployer binding must match its main-only pool."
+    condition = (
+      google_iam_workload_identity_pool_provider.github.attribute_mapping["attribute.workflow_file"] == "assertion.workflow_ref.extract('{file}@')" &&
+      google_service_account_iam_member.deployer_wif.member == "principalSet://iam.googleapis.com/projects/904020682480/locations/global/workloadIdentityPools/github/attribute.workflow_file/Onolys/onolys/.github/workflows/prod-deploy-staging.yml" &&
+      google_service_account_iam_member.deployer_wif.role == "roles/iam.workloadIdentityUser"
+    )
+    error_message = "The staging deployer binding must identify the top-level staging release workflow in its own pool."
   }
 }
 
@@ -226,10 +228,8 @@ run "production_project_and_deployer_isolation" {
       "policytroubleshooter.googleapis.com",
     ]
     registry_description             = "Onolys api/worker images"
-    wif_attribute_condition          = "assertion.repository=='%s'"
     wif_provider_display_name        = "GitHub OIDC"
     deployer_display_name            = "Onolys GitHub deployer (prod)"
-    deployer_wif_principal           = "attribute.environment/production"
     deployer_registry_role           = "roles/artifactregistry.reader"
     firebase_project_get_title       = "Firebase project get (deployers)"
     firebase_project_get_description = "Read the Firebase project; required by firebase-tools deploy."
@@ -252,14 +252,6 @@ run "production_project_and_deployer_isolation" {
     llm_provider                  = ""
     llm_model                     = ""
     llm_effort                    = ""
-    wif_attribute_mapping = {
-      "google.subject"             = "assertion.sub"
-      "attribute.repository"       = "assertion.repository"
-      "attribute.ref"              = "assertion.ref"
-      "attribute.environment"      = "assertion.environment"
-      "attribute.workflow_ref"     = "assertion.job_workflow_ref"
-      "attribute.repository_owner" = "assertion.repository_owner"
-    }
     deployer_indexes_condition = {
       title       = "firestore-prod-only"
       description = "Only the (default) database"
@@ -283,12 +275,21 @@ run "production_project_and_deployer_isolation" {
     error_message = "Production must keep its API/worker/voice topology."
   }
   assert {
-    condition     = google_service_account_iam_member.deployer_wif.member == "principalSet://iam.googleapis.com/projects/1054076260967/locations/global/workloadIdentityPools/github/attribute.environment/production" && google_service_account_iam_member.deployer_wif.role == "roles/iam.workloadIdentityUser"
-    error_message = "The prod deployer must admit exactly the production environment principal in its own pool."
+    condition = (
+      google_iam_workload_identity_pool_provider.github.attribute_mapping["attribute.workflow_file"] == "assertion.workflow_ref.extract('{file}@')" &&
+      google_service_account_iam_member.deployer_wif.member == "principalSet://iam.googleapis.com/projects/1054076260967/locations/global/workloadIdentityPools/github/attribute.workflow_file/Onolys/onolys/.github/workflows/prod-deploy-prod.yml" &&
+      google_service_account_iam_member.deployer_wif.role == "roles/iam.workloadIdentityUser"
+    )
+    error_message = "The prod deployer binding must identify the top-level production release workflow in its own pool."
   }
   assert {
-    condition     = google_iam_workload_identity_pool_provider.github.attribute_condition == "assertion.repository=='Onolys/onolys'" && google_iam_workload_identity_pool_provider.github.attribute_mapping["attribute.environment"] == "assertion.environment"
-    error_message = "Production federation must preserve the repository filter and environment attribute."
+    condition = google_iam_workload_identity_pool_provider.github.attribute_condition == join(" && ", [
+      "assertion.repository == 'Onolys/onolys'",
+      "assertion.workflow_ref == 'Onolys/onolys/.github/workflows/prod-deploy-prod.yml@' + assertion.ref",
+      "assertion.environment == 'production'",
+      "((assertion.event_name == 'workflow_dispatch' && assertion.ref == 'refs/heads/main') || (assertion.event_name == 'push' && assertion.ref.matches('^refs/tags/v[^/]*$')))",
+    ])
+    error_message = "Production must require its top-level release workflow, the production environment, and either dispatch on main or a v* tag push."
   }
   assert {
     condition     = length(google_service_account.release_resolver) == 0 && length(google_iam_workload_identity_pool_provider.github_resolver) == 0 && length(google_firebase_project.this) == 0 && length(google_firebase_hosting_custom_domain.app) == 1 && google_firebase_hosting_custom_domain.app[0].custom_domain == "app.onolys.com" && length(google_monitoring_notification_channel.owner_email) == 1 && length(google_identity_platform_config.this.client) == 1

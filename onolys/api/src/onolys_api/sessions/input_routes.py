@@ -12,6 +12,7 @@ from onolys_api.constants import MAX_TRANSCRIPT_BYTES
 from onolys_api.data.models import SessionState
 from onolys_api.errors import ERROR_RESPONSES, ApiError
 from onolys_api.ids import ResourceId
+from onolys_api.request_body import BodyTooLarge, read_bounded_body
 from onolys_api.sessions import inputs
 from onolys_api.sessions.creation import CreateSessionResponse, SessionRef
 from onolys_api.sessions.inputs import persist_transcript, transcript_upload_session
@@ -69,28 +70,14 @@ async def upload_transcript(
     if media not in ("application/json", "text/plain"):
         raise ApiError.of(415, "unsupported_media_type", "Use application/json or text/plain.")
 
-    # This route owns its body limit so an oversized stream can never be parsed and stored
-    # as a valid prefix by the generic middleware. Check before appending each chunk.
-    raw = bytearray()
+    # Keep the transcript-specific size error and validate the whole body before parsing.
     try:
-        length = request.headers.get("content-length", "")
-        if length.isdigit() and int(length) > MAX_TRANSCRIPT_BYTES:
-            raise TranscriptInputError(
-                "transcript_too_large",
-                "The transcript may contain at most 1 MiB.",
-                "$",
-                "too_large",
-            )
-        async for chunk in request.stream():
-            if len(raw) + len(chunk) > MAX_TRANSCRIPT_BYTES:
-                raise TranscriptInputError(
-                    "transcript_too_large",
-                    "The transcript may contain at most 1 MiB.",
-                    "$",
-                    "too_large",
-                )
-            raw.extend(chunk)
+        raw = await read_bounded_body(request, MAX_TRANSCRIPT_BYTES)
         transcript, clinician = decode_transcript(bytes(raw), media)
+    except BodyTooLarge:
+        raise _public_error(TranscriptInputError(
+            "transcript_too_large", "The transcript may contain at most 1 MiB.", "$", "too_large"
+        )) from None
     except TranscriptInputError as error:
         raise _public_error(error) from None
 

@@ -33,7 +33,7 @@ staging: same shape, project `onolys-staging`, site `onolys-staging-app`, Firest
 | Alert policies | none while `staging_alerts=false` | `Onolys failed step/run (prod)`, `Onolys api 5xx rate (prod)` |
 | Hosting site | `onolys-staging-app` in project `onolys-staging` (`https://onolys-staging-app.web.app`) | `onolys-app` (`https://onolys-app.web.app`, custom domain `app.onolys.com`) |
 
-Shared (project level): Artifact Registry repo `onolys` (`us-central1-docker.pkg.dev/onolys/onolys`, no cleanup policy, so any earlier sha stays deployable), spend limits are not in Terraform (owner sets the Anthropic Console limit and a Google Cloud billing budget in the consoles; the former `google_billing_budget.monthly` was dropped from state with a `removed` block, `destroy = false`, so the existing budget is untouched), Monitoring channel `Onolys owner email`, Workload Identity pool `github` with provider `github` (condition `assertion.repository=='Onolys/onolys'`), Speech-to-Text service agent `service-1054076260967@gcp-sa-speech.iam.gserviceaccount.com` (`objectViewer` on both buckets), Identity Platform config (email+password, min length 8, open sign-up, no MFA). Email verify/reset links need `notification.sendEmail.callbackUri` = `https://app.onolys.com/auth/action` (set only by `python3 onolys/infra/scripts/identity-config.py`, a manual Terraform apply); `python3 onolys/infra/scripts/identity-config.py --check` is a read-only drift check (exit 1 and the remedy if it differs). Not in CI: the deployer SAs hold no Identity Platform read role (would need e.g. `roles/firebaseauth.viewer`).
+Shared (project level): Artifact Registry repo `onolys` (`us-central1-docker.pkg.dev/onolys/onolys`, no cleanup policy, so any earlier sha stays deployable), spend limits are not in Terraform (owner sets the Anthropic Console limit and a Google Cloud billing budget in the consoles; the former `google_billing_budget.monthly` was dropped from state with a `removed` block, `destroy = false`, so the existing budget is untouched), Monitoring channel `Onolys owner email`, Speech-to-Text service agent `service-1054076260967@gcp-sa-speech.iam.gserviceaccount.com` (`objectViewer` on both buckets), Identity Platform config (email+password, min length 8, open sign-up, no MFA). Email verify/reset links need `notification.sendEmail.callbackUri` = `https://app.onolys.com/auth/action` (set only by `python3 onolys/infra/scripts/identity-config.py`, a manual Terraform apply); `python3 onolys/infra/scripts/identity-config.py --check` is a read-only drift check (exit 1 and the remedy if it differs). Not in CI: the deployer SAs hold no Identity Platform read role (would need e.g. `roles/firebaseauth.viewer`).
 
 Sizing (checked on the live services):
 
@@ -135,7 +135,14 @@ No other staging custom domain (`onolys-staging-app.web.app` only).
 
 Repo `Onolys/onolys` > Settings > Secrets and variables > Actions > Variables (repository level), and Settings > Environments.
 
-Environments: create `production` with Tejit as required reviewer (all prod jobs use it; the prod deployer trusts only that environment). `staging` is created on first use by `_deploy-cloudrun.yml`; no reviewer needed.
+Create the `production` environment with Tejit as required reviewer. The staging environment is created when `_deploy-cloudrun.yml` first uses it.
+
+The staging and production deployers each use the `github` Workload Identity pool and provider in their own GCP project. The provider checks the `Onolys/onolys` repository and the top-level `workflow_ref`, including when a deployment job calls `_deploy-cloudrun.yml`.
+
+| Deployer | Top-level workflow | GitHub event and ref |
+|---|---|---|
+| Staging | `prod-deploy-staging.yml` | `workflow_run` or `workflow_dispatch` on `refs/heads/main` |
+| Production | `prod-deploy-prod.yml` | `workflow_dispatch` on `refs/heads/main` or `push` to a `v*` tag. The job must use the `production` environment. |
 
 | Variable | Used by | Value (Terraform output) |
 |---|---|---|

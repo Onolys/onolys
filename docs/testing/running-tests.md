@@ -21,4 +21,6 @@ uv run --package onolys-engine ruff check onolys/engine
 
 Long and cross-version runs are nightly only (`.github/workflows/nightly.yml`: `api-nightly`, `api-emulator-matrix`, `browser-matrix`).
 
+The [shared repository checks](../../.github/workflows/repo-checks.yml) scan all four npm lockfiles and the Python workspace's `uv.lock` on every pull request and push to `main`. npm uses the public npm advisory service, and OSV-Scanner checks the Python lockfile. Both jobs feed `repo-required`. The job log identifies the affected ecosystem and distinguishes advisory findings from scanner failures.
+
 Golden fixtures that fail with `FixtureMiss` after a prompt change need a re-record, a deliberate manual run with provider keys (CI has no keys): [onolys/engine/README.md](../../onolys/engine/README.md#tests-and-checks). Live checks: [local-setup.md](local-setup.md#owner-live-checks). Property and mutation runs: [fuzz-and-mutation.md](fuzz-and-mutation.md).
