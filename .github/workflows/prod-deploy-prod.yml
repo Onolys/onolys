@@ -69,7 +69,7 @@ jobs:
       llm_effort: ${{ steps.llm.outputs.effort }}
     steps:
       # Checkout comes BEFORE auth: checkout cleans the workspace and would delete the gha-creds-*.json that auth writes
-      # there. The default-ref checkout is only a git repo to move to the resolved sha later (no checkout after auth).
+      # there. Keep this workflow-ref checkout in place for the rest of resolve, including post-job credential cleanup.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Require the dedicated and protected Hosting publisher before starting a release
         env:
@@ -79,9 +79,11 @@ jobs:
           HOSTING_SA: ${{ vars.PROD_HOSTING_SA }}
           GH_TOKEN: ${{ github.token }}
         run: python3 -I scripts/ci/hosting_release.py preflight
-      - uses: ./.github/actions/validate-release-target
+      - id: auth
+        uses: ./.github/actions/auth-staging-registry
         with:
-          role: staging
+          registry-wif-provider: ${{ vars.STAGING_RESOLVER_WIF_PROVIDER }}
+          registry-service-account: ${{ vars.STAGING_RESOLVER_SA }}
           project: ${{ vars.STAGING_GCP_PROJECT }}
           wif-provider: ${{ vars.STAGING_WIF_PROVIDER }}
           deployer-sa: ${{ vars.STAGING_DEPLOYER_SA }}
@@ -89,12 +91,6 @@ jobs:
           firebase-api-key: ${{ vars.STAGING_ISOLATED_VITE_FIREBASE_API_KEY }}
           firebase-auth-domain: ${{ vars.STAGING_ISOLATED_VITE_FIREBASE_AUTH_DOMAIN }}
           firebase-app-id: ${{ vars.STAGING_ISOLATED_VITE_FIREBASE_APP_ID }}
-      - id: auth
-        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2.1.13
-        with:
-          workload_identity_provider: ${{ vars.STAGING_RESOLVER_WIF_PROVIDER }}
-          service_account: ${{ vars.STAGING_RESOLVER_SA }}
-          token_format: access_token
       - name: Pick the commit (input sha, else prod version tag, else pushed tag commit, else what staging api runs now)
         id: sha
         env:
@@ -127,22 +123,21 @@ jobs:
             echo "- commit: \`${sha}\`"
             [ -z "$INPUT_VERSION" ] || echo "- version: \`${INPUT_VERSION}\`"
           } >> "$GITHUB_STEP_SUMMARY"
-      - name: Move the workspace to the resolved commit (plain git, keeps the creds file)
+      - name: Check out the resolved commit separately for the config guards
         env:
           SHA: ${{ steps.sha.outputs.sha }}
         run: |
-          # Keep the matcher and the config guard from the workflow's own ref: older shas (rollbacks) do not have the matcher in
-          # their tree, and nothing from the target sha may run in this job (staging deployer credentials are loaded).
           cp scripts/ci/staging_ran_image.py "$RUNNER_TEMP/staging_ran_image.py"
           cp scripts/ci/check_config.sh "$RUNNER_TEMP/check_config.sh"
           cp scripts/ci/validate_staging_llm.py "$RUNNER_TEMP/validate_staging_llm.py"
           git fetch --no-tags --depth=1 origin "$SHA"
-          git checkout --detach "$SHA"
+          # Local composite post steps reload their manifest from the workspace. Keep it on the workflow ref.
+          git -c core.hooksPath=/dev/null worktree add --detach "$RUNNER_TEMP/release-source" "$SHA"
       - name: Config guard (source tree at this commit; the script is the workflow ref's copy, run with an empty environment)
         run: |
           # The checked-out target tree is DATA only: it is read by the trusted copy, never executed. env -i drops the credential
           # variables (GOOGLE_APPLICATION_CREDENTIALS, ...) and GITHUB_ENV/GITHUB_PATH, so it cannot touch them.
-          env -i PATH=/usr/bin:/bin HOME="$RUNNER_TEMP" ROOT="$GITHUB_WORKSPACE" bash "$RUNNER_TEMP/check_config.sh"
+          env -i PATH=/usr/bin:/bin HOME="$RUNNER_TEMP" ROOT="$RUNNER_TEMP/release-source" bash "$RUNNER_TEMP/check_config.sh"
       - name: Resolve the sha tag to a digest and require that staging ran exactly that image at that commit
         id: digest
         env:
@@ -175,9 +170,9 @@ jobs:
       - name: Config guard (inside the image, by digest)
         env:
           IMAGE: ${{ steps.digest.outputs.image }}
-        # Same rule as the source-tree guard: the workflow ref's copy (made before the checkout), never the target tree's script.
+        # Run the workflow ref's guard on the target worktree and its image.
         # HOME stays so docker finds the registry login written above; everything else (creds file vars, GITHUB_ENV) is dropped.
-        run: env -i PATH="$PATH" HOME="$HOME" ROOT="$GITHUB_WORKSPACE" bash "$RUNNER_TEMP/check_config.sh" --image "$IMAGE"
+        run: env -i PATH="$PATH" HOME="$HOME" ROOT="$RUNNER_TEMP/release-source" bash "$RUNNER_TEMP/check_config.sh" --image "$IMAGE"
       - name: Validate production LLM variables against the exact promoted image
         id: llm
         env:

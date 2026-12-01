@@ -1,0 +1,53 @@
+name: Authenticate to the staging registry
+description: Validate the staging release target and then authenticate using the caller's registry identity.
+inputs:
+  registry-wif-provider:
+    description: Workload identity provider used to authenticate to the staging registry.
+    required: true
+  registry-service-account:
+    description: Staging build deployer or read-only production release resolver service account.
+    required: true
+  project:
+    description: Staging GCP project.
+    required: true
+  wif-provider:
+    description: Staging deployer's workload identity provider, for target validation.
+    required: true
+  deployer-sa:
+    description: Staging deployer service account, for target validation.
+    required: true
+  hosting-site:
+    description: Staging Hosting site.
+    required: true
+  firebase-api-key:
+    description: Staging Firebase web API key.
+    required: true
+  firebase-auth-domain:
+    description: Staging Firebase auth domain.
+    required: true
+  firebase-app-id:
+    description: Staging Firebase web app ID.
+    required: true
+outputs:
+  access_token:
+    description: Google access token for the caller's registry identity.
+    value: ${{ steps.auth.outputs.access_token }}
+runs:
+  using: composite
+  steps:
+    - uses: ./.github/actions/validate-release-target
+      with:
+        role: staging
+        project: ${{ inputs.project }}
+        wif-provider: ${{ inputs.wif-provider }}
+        deployer-sa: ${{ inputs.deployer-sa }}
+        hosting-site: ${{ inputs.hosting-site }}
+        firebase-api-key: ${{ inputs.firebase-api-key }}
+        firebase-auth-domain: ${{ inputs.firebase-auth-domain }}
+        firebase-app-id: ${{ inputs.firebase-app-id }}
+    - id: auth
+      uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2.1.13
+      with:
+        workload_identity_provider: ${{ inputs.registry-wif-provider }}
+        service_account: ${{ inputs.registry-service-account }}
+        token_format: access_token
