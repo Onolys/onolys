@@ -174,6 +174,10 @@ run "staging_deployer_trusts_only_main_release_workflow" {
     )
     error_message = "The staging deployer binding must identify the top-level staging release workflow in its own pool."
   }
+  assert {
+    condition     = length(module.hosting_publisher) == 0 && contains(keys(google_project_iam_member.deployer), "roles/firebasehosting.admin")
+    error_message = "The staging release continues to use its own staging deployer for Hosting."
+  }
 }
 
 run "staging_has_no_custom_domain" {
@@ -308,6 +312,10 @@ run "production_project_and_deployer_isolation" {
   assert {
     condition     = google_project_iam_member.deployer["roles/firebaserules.admin"].project == var.project && google_project_iam_member.deployer["roles/firebaserules.admin"].role == "roles/firebaserules.admin" && length(google_project_iam_member.deployer["roles/firebaserules.admin"].condition) == 0
     error_message = "Rules deployment needs unconditional project access; resource-name conditions caused a real 403."
+  }
+  assert {
+    condition     = length(module.hosting_publisher) == 1 && !contains(keys(google_project_iam_member.deployer), "roles/firebasehosting.admin")
+    error_message = "Only the dedicated publisher should have permission to update production Hosting."
   }
 }
 

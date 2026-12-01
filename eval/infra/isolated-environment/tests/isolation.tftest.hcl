@@ -36,12 +36,22 @@ run "eval_project_with_own_identity" {
     error_message = "Default eval buckets must be newly owned by the eval project."
   }
   assert {
-    condition     = google_iam_workload_identity_pool_provider.github.attribute_condition == "assertion.repository=='Onolys/onolys' && assertion.ref=='refs/heads/main' && assertion.workflow_ref=='Onolys/onolys/.github/workflows/eval-deploy.yml@refs/heads/main'"
-    error_message = "The deployer must trust only the eval-deploy workflow on this repository's main branch."
+    condition = google_iam_workload_identity_pool_provider.github.attribute_condition == join(" && ", [
+      "assertion.repository == 'Onolys/onolys'",
+      "assertion.ref == 'refs/heads/main'",
+      "assertion.workflow_ref == 'Onolys/onolys/.github/workflows/eval-deploy.yml@refs/heads/main'",
+      "assertion.event_name in ['workflow_run', 'workflow_dispatch']",
+      "assertion.environment == 'eval'",
+    ])
+    error_message = "The general deployer trusts only eval jobs from the eval release workflow on main."
   }
   assert {
     condition     = endswith(google_service_account_iam_member.deployer_wif.member, "/attribute.workflow_file/Onolys/onolys/.github/workflows/eval-deploy.yml")
     error_message = "Only the eval-deploy workflow may impersonate the deployer, not every workflow in the repository."
+  }
+  assert {
+    condition     = !contains(keys(google_project_iam_member.deployer), "roles/firebasehosting.admin")
+    error_message = "The general eval deployer must no longer administer Hosting."
   }
 }
 

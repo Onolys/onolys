@@ -98,6 +98,8 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
+      - name: Hosting artifact verifier (offline fixtures)
+        run: python3 -m unittest discover -s scripts/ci -p test_hosting_release.py
       - name: actionlint (workflows)
         run: bash <(curl -sSfL https://raw.githubusercontent.com/rhysd/actionlint/v1.7.7/scripts/download-actionlint.bash) 1.7.7 && ./actionlint -color
 

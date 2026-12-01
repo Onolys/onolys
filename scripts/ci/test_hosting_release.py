@@ -1,0 +1,138 @@
+import hashlib
+import io
+import json
+from pathlib import Path
+import stat
+import tempfile
+import unittest
+from unittest.mock import patch
+from zipfile import ZipFile, ZipInfo
+
+from hosting_release import extract_dist, prepare_hosting, require_protected_environment, validate_target, verify_artifact
+
+
+class HostingArtifactTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.archive = self.root / "artifact.zip"
+        self.dist = self.root / "dist"
+
+    def make_zip(self, extra=None):
+        buf = io.BytesIO()
+        with ZipFile(buf, "w") as archive:
+            archive.writestr("index.html", "Test SPA")
+            archive.writestr("assets/", "")
+            archive.writestr("assets/app-ABC123.js", "Static JavaScript")
+            if extra:
+                archive.writestr(*extra)
+        self.archive.write_bytes(buf.getvalue())
+        return hashlib.sha256(buf.getvalue()).hexdigest()
+
+    def test_extracts_verified_static_files(self):
+        digest = self.make_zip(("theme-init.js", "Static JavaScript"))
+        extract_dist(self.archive, digest, self.dist)
+        self.assertEqual((self.dist / "index.html").read_text(), "Test SPA")
+        self.assertTrue((self.dist / "assets/app-ABC123.js").is_file())
+        self.assertTrue((self.dist / "theme-init.js").is_file())
+
+    def test_rejects_digest_mismatch_before_creating_directory(self):
+        self.make_zip()
+        with self.assertRaisesRegex(ValueError, "digest"):
+            extract_dist(self.archive, "0" * 64, self.dist)
+        self.assertFalse(self.dist.exists())
+
+    def test_rejects_files_outside_the_static_layout(self):
+        for path in ("../index.html", "/index.html", "firebase.json",
+                     "assets/.hidden.js", "assets/subdir/app.js", "assets/config.sh",
+                     "assets\\app.js", ".firebaserc"):
+            with self.subTest(path=path):
+                digest = self.make_zip((path, "fixture"))
+                with self.assertRaises(ValueError):
+                    extract_dist(self.archive, digest, self.dist)
+                self.assertFalse(self.dist.exists())
+
+    def test_rejects_link_in_the_static_layout(self):
+        entry = ZipInfo("assets/linked.js")
+        entry.create_system = 3
+        entry.external_attr = (stat.S_IFLNK | 0o777) << 16
+        digest = self.make_zip((entry, "app-ABC123.js"))
+        with self.assertRaisesRegex(ValueError, "regular"):
+            extract_dist(self.archive, digest, self.dist)
+        self.assertFalse(self.dist.exists())
+
+    def test_checks_github_metadata_against_the_producer_and_workflow_run(self):
+        digest = self.make_zip()
+        release_sha = "a" * 40
+        workflow_sha = "b" * 40
+        metadata = {
+            "id": 123,
+            "name": f"prod-hosting-{release_sha}-2",
+            "size_in_bytes": self.archive.stat().st_size,
+            "digest": f"sha256:{digest}",
+            "expired": False,
+            "workflow_run": {
+                "id": 456, "repository_id": 789, "head_repository_id": 789, "head_sha": workflow_sha,
+            },
+        }
+        args = ("123", digest, "prod", release_sha, "2", "456", "789", workflow_sha)
+        verify_artifact(metadata, *args)
+        for key, wrong in {
+            "id": 124, "name": f"prod-hosting-{release_sha}-1", "digest": "sha256:" + "0" * 64,
+            "expired": True, "size_in_bytes": 0, "workflow_run": {**metadata["workflow_run"], "id": 999},
+        }.items():
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                verify_artifact({**metadata, key: wrong}, *args)
+
+
+class HostingConfigTests(unittest.TestCase):
+    def test_preserves_the_reviewed_rewrite_headers_and_eval_origin(self):
+        root = Path(__file__).resolve().parents[2]
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp)
+            prepare_hosting(root, "prod", "onolys-app", "", path)
+            prod = json.loads((path / "firebase.json").read_text())
+            self.assertEqual(set(prod), {"hosting"})
+            self.assertEqual(prod["hosting"]["site"], "onolys-app")
+            self.assertEqual(prod["hosting"]["public"], "dist")
+            self.assertEqual(prod["hosting"]["rewrites"][0]["run"]["serviceId"], "onolys-api-prod")
+
+            origin = "https://eval-abcd.us-central1.run.app"
+            prepare_hosting(root, "eval", "onolys-eval-app", origin + "/", path)
+            raw = (path / "firebase.json").read_text()
+            self.assertNotIn("__EVAL_BACKEND_ORIGIN__", raw)
+            self.assertIn(origin, raw)
+            self.assertNotIn("firestore", json.loads(raw))
+            with self.assertRaises(ValueError):
+                prepare_hosting(root, "eval", "onolys-eval-app", origin + "/other", path)
+
+
+
+class HostingSetupTests(unittest.TestCase):
+    def test_accepts_only_the_dedicated_provider_and_project_account(self):
+        provider = "projects/123/locations/global/workloadIdentityPools/github-hosting/providers/github-hosting"
+        account = "hosting-publisher@onolys.iam.gserviceaccount.com"
+        validate_target("prod", "onolys", provider, account)
+        with self.assertRaisesRegex(ValueError, "WIF_PROVIDER"):
+            validate_target("prod", "onolys", provider.replace("github-hosting", "github"), account)
+        with self.assertRaisesRegex(ValueError, "HOSTING_SA"):
+            validate_target("prod", "onolys", provider, account.replace("hosting-publisher", "deployer-prod"))
+
+    @patch("hosting_release.subprocess.check_output")
+    def test_requires_reviewers_and_the_exact_release_refs(self, gh):
+        environment = {
+            "deployment_branch_policy": {"custom_branch_policies": True},
+            "protection_rules": [{"type": "required_reviewers", "reviewers": [{"type": "User"}]}],
+        }
+        main = {"name": "main", "type": "branch"}
+        release_tags = {"name": "v*", "type": "tag"}
+        gh.side_effect = [json.dumps(environment), json.dumps({"branch_policies": [main, release_tags]})]
+        require_protected_environment("prod", "actor/repo")
+        gh.side_effect = [json.dumps(environment), json.dumps({"branch_policies": [main, release_tags]})]
+        with self.assertRaisesRegex(ValueError, "Incorrect deployment refs"):
+            require_protected_environment("eval", "actor/repo")
+        environment["protection_rules"] = []
+        gh.side_effect = [json.dumps(environment)]
+        with self.assertRaisesRegex(ValueError, "required reviewers"):
+            require_protected_environment("eval", "actor/repo")

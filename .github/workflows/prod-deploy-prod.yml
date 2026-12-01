@@ -17,12 +17,10 @@ name: prod-deploy-prod
 # Repo variables (owner sets from Terraform outputs; see docs/reference/infra.md):
 #   PROD_WIF_PROVIDER, STAGING_RESOLVER_WIF_PROVIDER + STAGING_RESOLVER_SA (read-only resolve step; STAGING_GCP_PROJECT, STAGING_GCP_REGION optional), PROD_DEPLOYER_SA, GCP_PROJECT (optional), GCP_REGION (optional),
 #   PROD_VITE_FIREBASE_{API_KEY,AUTH_DOMAIN,APP_ID,STORAGE_BUCKET,MESSAGING_SENDER_ID} (Terraform output web_env_prod),
-#   PROD_VITE_CONTACT_EMAIL (optional)
+#   PROD_VITE_CONTACT_EMAIL (required), PROD_HOSTING_WIF_PROVIDER, PROD_HOSTING_SA
 #   PROD_LLM_PROVIDER + PROD_LLM_MODEL (both or neither), PROD_LLM_EFFORT (optional; validated against the promoted image)
-# Approval: the prod jobs (api, worker, voice, rules, web) all start right after `resolve`, so GitHub shows ONE
-# "Review pending deployments" prompt for `production` and one click releases them all (a later-starting gated job
-# would need a second approval). Trade-off: no ordering between api and web; the Hosting rewrite targets the service
-# by name, so that is safe. `resolve` uses the staging release-resolver, which can only read, before approval.
+# After the web build succeeds, Cloud Run and Rules wait for `production` and Hosting waits for
+# `production-hosting`. The staging release resolver can only read and runs before either approval.
 on:
   workflow_dispatch:
     inputs:
@@ -62,6 +60,7 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
+      actions: read
       id-token: write
     outputs:
       sha: ${{ steps.sha.outputs.sha }}
@@ -73,6 +72,14 @@ jobs:
       # Checkout comes BEFORE auth: checkout cleans the workspace and would delete the gha-creds-*.json that auth writes
       # there. The default-ref checkout is only a git repo to move to the resolved sha later (no checkout after auth).
       - uses: actions/checkout@v4
+      - name: Require the dedicated and protected Hosting publisher before starting a release
+        env:
+          HOSTING_ROLE: prod
+          HOSTING_PROJECT: ${{ vars.GCP_PROJECT || 'onolys' }}
+          HOSTING_PROVIDER: ${{ vars.PROD_HOSTING_WIF_PROVIDER }}
+          HOSTING_SA: ${{ vars.PROD_HOSTING_SA }}
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I scripts/ci/hosting_release.py preflight
       - name: Validate isolated staging release target before cloud authentication
         env:
           STAGING_GCP_PROJECT: ${{ vars.STAGING_GCP_PROJECT }}
@@ -191,7 +198,7 @@ jobs:
             "$IMAGE" /tmp/validate_llm.py --environment prod --config-root /app/config --stdout >> "$GITHUB_OUTPUT"
 
   deploy-api:
-    needs: resolve
+    needs: [resolve, build-web]
     permissions:
       contents: read
       id-token: write
@@ -212,7 +219,7 @@ jobs:
     secrets: inherit
 
   deploy-worker:
-    needs: resolve
+    needs: [resolve, build-web]
     permissions:
       contents: read
       id-token: write
@@ -233,7 +240,7 @@ jobs:
     secrets: inherit
 
   deploy-voice:
-    needs: resolve
+    needs: [resolve, build-web]
     permissions:
       contents: read
       id-token: write
@@ -253,7 +260,7 @@ jobs:
     secrets: inherit
 
   rules:
-    needs: resolve
+    needs: [resolve, build-web]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: production
@@ -277,18 +284,21 @@ jobs:
           [ -s "$config" ] || { echo "missing or empty $config" >&2; exit 1; }
           npx --yes firebase-tools@${{ env.FIREBASE_TOOLS_VERSION }} deploy --config "$config" --only firestore --project "$PROJECT" --non-interactive
 
-  web:
+  build-web:
     needs: resolve
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    environment: production
     permissions:
       contents: read
-      id-token: write
+    outputs:
+      artifact_id: ${{ steps.artifact.outputs.artifact-id }}
+      artifact_digest: ${{ steps.artifact.outputs.artifact-digest }}
+      producer_attempt: ${{ github.run_attempt }}
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ needs.resolve.outputs.sha }}
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -297,6 +307,7 @@ jobs:
       - name: Build web (prod)
         working-directory: onolys/web
         env:
+          VITE_BUILD_SHA: ${{ needs.resolve.outputs.sha }}
           VITE_API_BASE_URL: /v1
           VITE_FIREBASE_PROJECT_ID: ${{ env.PROJECT }}
           VITE_FIREBASE_API_KEY: ${{ vars.PROD_VITE_FIREBASE_API_KEY }}
@@ -306,17 +317,37 @@ jobs:
           VITE_FIREBASE_MESSAGING_SENDER_ID: ${{ vars.PROD_VITE_FIREBASE_MESSAGING_SENDER_ID }}
           VITE_CONTACT_EMAIL: ${{ vars.PROD_VITE_CONTACT_EMAIL }}
         run: |
-          for v in VITE_FIREBASE_API_KEY VITE_FIREBASE_AUTH_DOMAIN VITE_FIREBASE_APP_ID; do
+          for v in VITE_FIREBASE_API_KEY VITE_FIREBASE_AUTH_DOMAIN VITE_FIREBASE_APP_ID VITE_CONTACT_EMAIL; do
             [ -n "${!v}" ] || { echo "missing repo variable PROD_${v}" >&2; exit 1; }
           done
           npm ci
           npm run build
-      - uses: google-github-actions/auth@v2
+      - name: Upload only the built static files
+        id: artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          workload_identity_provider: ${{ vars.PROD_WIF_PROVIDER }}
-          service_account: ${{ vars.PROD_DEPLOYER_SA }}
-      - name: Deploy to Hosting target app (site onolys-app, app.onolys.com, /v1/** rewrite to onolys-api-prod)
-        run: npx --yes firebase-tools@${{ env.FIREBASE_TOOLS_VERSION }} deploy --config onolys/web/firebase.json --only hosting:app --project "$PROJECT" --non-interactive
+          name: prod-hosting-${{ needs.resolve.outputs.sha }}-${{ github.run_attempt }}
+          path: onolys/web/dist/
+          retention-days: 30
+          if-no-files-found: error
+
+  web:
+    needs: [resolve, build-web]
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/_deploy-hosting.yml
+    with:
+      role: prod
+      project: ${{ vars.GCP_PROJECT || 'onolys' }}
+      site: onolys-app
+      release_sha: ${{ needs.resolve.outputs.sha }}
+      producer_attempt: ${{ needs.build-web.outputs.producer_attempt }}
+      artifact_id: ${{ needs.build-web.outputs.artifact_id }}
+      artifact_digest: ${{ needs.build-web.outputs.artifact_digest }}
+      workload_identity_provider: ${{ vars.PROD_HOSTING_WIF_PROVIDER }}
+      service_account: ${{ vars.PROD_HOSTING_SA }}
 
   smoke:
     needs: [resolve, deploy-api, deploy-worker, deploy-voice, rules, web]
