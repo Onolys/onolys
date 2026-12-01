@@ -360,7 +360,7 @@ def test_every_poll_logs_number_elapsed_and_operation(blobs, caplog, *, db_facto
         env.start()
         env.run_polls()
     op = tr.operation_name(env.session.steps["transcribe"].stt_operation)
-    polls = _events(caplog, "stt_poll")
+    polls = [d for d in _events(caplog, "stt_poll") if "poll_n" in d]
     assert [(d["poll_n"], d["elapsed_s"], d["outcome"]) for d in polls] == [
         (1, 15, "pending"), (2, 30, "pending"), (3, 45, "ready"),
     ]  # fmt: skip

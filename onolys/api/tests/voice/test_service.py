@@ -1024,7 +1024,7 @@ def test_interview_transition_stores_refunded_and_blocks_linking(repo):
         repo, alice, stale, _iv(alice, state="live", duration_s=20.0, seen_at=t0)
     )
     now = t0 + timedelta(seconds=15)
-    rule = (now, 30.0)
+    rule = (now, 30.0, 3)
     assert voice_service.transition_interview(
         repo, alice, short, ("created", "live"), "ended", None, rule
     ).refunded

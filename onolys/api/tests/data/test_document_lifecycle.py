@@ -535,7 +535,9 @@ def test_child_write_rechecks_parent_owner_inside_transaction(repo, monkeypatch,
     module, operation = {
         "rating": (lifecycle, "in_transaction"),
         "report": (tasks_claims, "in_transaction"),
-    }.get(name, (data_docs, "_create_child"))
+        "draft": (rating_docs, "create_child"),  # feature docs bind `create_child` by name
+        "run": (run_docs, "create_child"),
+    }.get(name, (data_docs, "create_child"))
     transact = getattr(module, operation)
 
     def change_owner_before_transaction(*args, **kwargs):
