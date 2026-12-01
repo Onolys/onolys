@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useInfiniteQuery } from '@tanstack/react-query';
 import { Button, NOTE, StatusChip, type ChipTone, DataTable, type Column, Disclosure } from '@ds';
 import { ComboTag } from '../../ui/ComboTag';
-import type { CompareLines, CompareReasoning } from '../compareApi';
+import type { CompareLines } from '../compareApi';
+import { apiKey } from '../../queries';
 import type { CompareTabProps } from '../compareTypes';
 import { ErrorNotice, Snippets } from './lineShared';
 import '../lineView.css';
@@ -23,13 +24,16 @@ type RatingsProps = {
 };
 
 function Ratings({ data, api, selected, letter, index, supportsReasons }: RatingsProps) {
- const [page, setPage] = useState<CompareReasoning>(); const [error, setError] = useState<unknown>(); const [attempt, setAttempt] = useState(0); const [cursor, setCursor] = useState<string>(); const [pending, setPending] = useState(true);
  const keys = JSON.stringify(selected);
- useEffect(() => {
-  const controller = new AbortController();
-  api.compareReasoning(JSON.parse(keys) as string[], { session: data.session_id, kind: 'global', ...(cursor ? { cursor } : {}) }, controller.signal).then(value => { if (!controller.signal.aborted) { setPage(old => cursor && old ? { ...value, groups: [...old.groups, ...value.groups] } : value); setError(undefined); setPending(false); } }).catch(reason => { if (!controller.signal.aborted) { setError(reason); setPending(false); } });
-  return () => controller.abort();
- }, [api, data.session_id, keys, cursor, attempt]);
+ const reasons = useInfiniteQuery({
+  queryKey: ['compare-global-reasons', apiKey(api), keys, data.session_id],
+  initialPageParam: undefined as string | undefined,
+  queryFn: ({ pageParam, signal }) => api.compareReasoning(JSON.parse(keys) as string[], { session: data.session_id, kind: 'global', ...(pageParam ? { cursor: pageParam } : {}) }, signal),
+  getNextPageParam: last => last.next_cursor ?? undefined,
+ });
+ const groups = reasons.data?.pages.flatMap(item => item.groups);
+ const pending = reasons.isFetching;
+ const retry = () => void (reasons.isFetchNextPageError ? reasons.fetchNextPage() : reasons.refetch());
  const metrics = Array.from(new Set([...Object.keys(data.globals.human), ...Object.values(data.globals.combos).flatMap(rows => rows.flatMap(row => Object.keys(row)))]));
  const columns: Column<string>[] = [
   { key: 'metric', header: 'Global', value: metric => metric },
@@ -44,16 +48,16 @@ function Ratings({ data, api, selected, letter, index, supportsReasons }: Rating
    },
   })),
  ];
- const withReasons = metrics.filter(metric => page?.groups.some(group => group.code === metric && group.snippets.length > 0));
+ const withReasons = metrics.filter(metric => groups?.some(group => group.code === metric && group.snippets.length > 0));
  return <>
   <DataTable rows={metrics} columns={columns} rowKey={metric => metric} ariaLabel="Session global ratings" searchLabel="Search globals" empty="No global ratings saved." />
   <p className={`${NOTE} mt-2`}>How to read: Each chip is one repeat, shown in repeat order, with its distance from the human rating: exact, off 1, or off 2+. Reasons are saved output; evidence quotes are verified by the server.</p>
   {pending && <p role="status">Loading global reasons…</p>}
-  {error !== undefined && <ErrorNotice error={error} retry={() => { setPending(true); setAttempt(n => n + 1); }} />}
+  {reasons.error && <ErrorNotice error={reasons.error} retry={retry} />}
   {withReasons.length > 0 && <Disclosure label="Show reasoning">
    {withReasons.map(metric => <section key={metric}><h4>{metric}</h4>
     {selected.map(key => {
-     const snippets = page?.groups.filter(group => group.code === metric)
+     const snippets = groups?.filter(group => group.code === metric)
       .flatMap(group => group.snippets.filter(snippet => snippet.combo_key === key)) ?? [];
      return snippets.length ? <section key={key}>
       <h5>{letter(key)} · {data.combos.find(combo => combo.combo_key === key)?.label}</h5>
@@ -62,7 +66,7 @@ function Ratings({ data, api, selected, letter, index, supportsReasons }: Rating
     })}
    </section>)}
   </Disclosure>}
-  {page?.next_cursor && <Button disabled={pending} onClick={() => { setPending(true); setCursor(page.next_cursor!); }}>Load more global reasons</Button>}
+  {reasons.hasNextPage && <Button disabled={pending} onClick={() => void reasons.fetchNextPage()}>Load more global reasons</Button>}
  </>;
 }
 

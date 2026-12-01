@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, screen, within } from '@testing-library/react';
+import { render } from '../testRender';
 import { afterEach, expect, it, vi } from 'vitest';
 import { createEvalApi, type EngineChangelog } from '../api';
 import { ComparisonHeader } from './ComparisonHeader';
@@ -16,7 +17,7 @@ function compare(entries: EngineChangelog['entries'], oldestVersion = 1) {
  const api = createEvalApi('https://eval.test', fetcher);
  const base = reportFixture('overview').meta;
  const combos = base.combos.slice(0, 2).map((combo, index) => ({ ...combo, engine_version: index === 0 ? 3 : oldestVersion }));
- render(<ComparisonHeader api={api} data={{ ...base, combos }} navigate={vi.fn()} legend={[]} />);
+ render(<ComparisonHeader api={api} data={{ ...base, combos }} legend={[]} />);
  return fetcher;
 }
 

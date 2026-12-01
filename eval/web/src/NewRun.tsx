@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { Badge, Button, Checkbox, formatDate, Input, RadioGroup, RadioGroupItem, Select, SlowStartNotice, Textarea } from '@ds';
 import { sourceLine, originalMedia } from './sourceMedia';
 import { DuplicateRunsError, type CodedSpan, type Dataset, type DatasetError, type DatasetMetadata, type DuplicateRun, type EvalApi, type Mode, type Options, type RunInput, type Selection, type Upload, type UploadInput } from './api';
+import { apiKey } from './queries';
 import { AppDialog } from './ui/AppDialog';
 import { DatasetErrorBanner } from './DatasetErrorBanner';
 import { buildCompareUrl } from './compare/compareUrl';
@@ -44,7 +46,7 @@ export function NewRun({ api, onLaunchCreated }: { api: EvalApi; onLaunchCreated
   const [spanUnit, setSpanUnit] = useState('turns');
   const [spanStart, setSpanStart] = useState('0');
   const [spanEnd, setSpanEnd] = useState('');
-  const [upload, setUpload] = useState<Upload>();
+  const [saved, setUpload] = useState<Upload>();
   const [clinician, setClinician] = useState('');
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
@@ -53,10 +55,24 @@ export function NewRun({ api, onLaunchCreated }: { api: EvalApi; onLaunchCreated
   const [error, setError] = useState('');
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [errorKind, setErrorKind] = useState<'load' | 'action'>('load');
-  const [pollError, setPollError] = useState('');
   const lastAction = useRef<(() => Promise<void>) | undefined>(undefined);
+  // Transcription status: the first check waits one interval; failures back off and keep retrying.
+  const polling = mode === 'upload' && saved?.status === 'transcribing';
+  const transcription = useQuery({
+    queryKey: ['upload', apiKey(api), saved?.upload_id],
+    queryFn: ({ signal }) => api.getUpload(saved!.upload_id, signal),
+    enabled: polling,
+    initialData: saved,
+    staleTime: Infinity,
+    refetchInterval: current => current.state.data?.status === 'transcribing' ? POLL_MS : false,
+    refetchIntervalInBackground: true,
+    retry: true,
+    retryDelay: failures => Math.min(POLL_MS * 2 ** (failures + 1), MAX_POLL_MS),
+    gcTime: 0,
+  });
+  const upload = polling && transcription.data?.upload_id === saved.upload_id ? transcription.data : saved;
   const uploadId = upload?.upload_id;
-  const uploadStatus = upload?.status;
+  const pollError = polling && transcription.failureReason ? message(transcription.failureReason) : '';
 
   useEffect(() => {
     let active = true;
@@ -92,31 +108,9 @@ export function NewRun({ api, onLaunchCreated }: { api: EvalApi; onLaunchCreated
     return () => { active = false; };
   }, [api, datasetId, mode, loadAttempt]);
 
-  useEffect(() => {
-    if (!uploadId || uploadStatus !== 'transcribing' || mode !== 'upload') return;
-    const controller = new AbortController();
-    let timer: ReturnType<typeof setTimeout>;
-    let failures = 0;
-    const poll = async () => {
-      try {
-        const result = await api.getUpload(uploadId, controller.signal);
-        if (controller.signal.aborted) return;
-        failures = 0; setPollError('');
-        setUpload(result);
-        if (result.status === 'transcribing') timer = setTimeout(() => void poll(), POLL_MS);
-      } catch (e) {
-        if (controller.signal.aborted) return;
-        failures += 1; setPollError(message(e));
-        timer = setTimeout(() => void poll(), Math.min(POLL_MS * 2 ** failures, MAX_POLL_MS));
-      }
-    };
-    timer = setTimeout(() => void poll(), POLL_MS);
-    return () => { clearTimeout(timer); controller.abort(); setPollError(''); };
-  }, [api, uploadId, uploadStatus, mode]);
-
   const invalidateUpload = () => {
     if (upload) setOptionsLoading(true);
-    setUpload(undefined); setClinician(''); setPollError(''); setError('');
+    setUpload(undefined); setClinician(''); setError('');
   };
   const changeMode = (next: Mode) => {
     if (mode === next) return;

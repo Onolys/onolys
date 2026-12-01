@@ -1,5 +1,4 @@
-import { useEffect, useState } from 'react';
-import { Outlet, useLocation } from 'react-router';
+import { Link, Outlet, useLocation } from 'react-router';
 import { AccountMenu, AppHeader, Footer, NAV_LINK, SkipLink, ThemeToggle } from '@ds';
 import { useAuth, useSignOut } from '@ds/auth';
 import { ErrorBoundary } from './ErrorBoundary';
@@ -8,35 +7,24 @@ import { ErrorBoundary } from './ErrorBoundary';
 export function Shell() {
   const { phase, user } = useAuth();
   const { signOut, error } = useSignOut();
-  const [query, setQuery] = useState(window.location.search);
-  useEffect(() => {
-    const update = () => setQuery(window.location.search);
-    window.addEventListener('popstate', update);
-    return () => window.removeEventListener('popstate', update);
-  }, []);
   const signedIn = phase === 'verified' || phase === 'unverified';
-  const navigate = (event: React.MouseEvent<HTMLAnchorElement>) => {
-    if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-    event.preventDefault();
-    window.history.pushState({}, '', event.currentTarget.href);
-    window.dispatchEvent(new PopStateEvent('popstate'));
-  };
   const location = useLocation();
   /** Eval has one page, served at "/": links always go there, even from an unknown path (404). */
   const link = (history = false) => {
-    const url = new URL(window.location.href);
-    url.searchParams.delete('run'); url.searchParams.delete('view');
-    if (history) url.searchParams.set('view', 'history');
-    return '/' + url.search;
+    const params = new URLSearchParams(location.search);
+    params.delete('run'); params.delete('view');
+    if (history) params.set('view', 'history');
+    return { pathname: '/', search: params.size ? `?${params}` : '' };
   };
-  const historySelected = new URLSearchParams(query).get('view') === 'history' || new URLSearchParams(query).has('run');
+  const query = new URLSearchParams(location.search);
+  const historySelected = query.get('view') === 'history' || query.has('run');
   return <div className="shell flex min-h-screen flex-col">
     <SkipLink />
     <AppHeader
       // signed in: page tabs sit at the true centre of the bar (brand left, account menu right)
       centerNavigation={phase === 'verified'}
-      brand={<a className="font-bold text-primary no-underline" href={link()} onClick={navigate}>Onolys<span className="ml-2 text-sm font-normal text-muted-foreground">Evaluation</span></a>}
-      navigation={phase === 'verified' ? <><a className={NAV_LINK} href={link()} onClick={navigate} aria-current={!historySelected ? 'page' : undefined}>New Run</a><a className={NAV_LINK} href={link(true)} onClick={navigate} aria-current={historySelected ? 'page' : undefined}>History</a></> : undefined}
+      brand={<Link className="font-bold text-primary no-underline" to={link()}>Onolys<span className="ml-2 text-sm font-normal text-muted-foreground">Evaluation</span></Link>}
+      navigation={phase === 'verified' ? <><Link className={NAV_LINK} to={link()} aria-current={!historySelected ? 'page' : undefined}>New Run</Link><Link className={NAV_LINK} to={link(true)} aria-current={historySelected ? 'page' : undefined}>History</Link></> : undefined}
       accountMenu={signedIn ? <AccountMenu email={user?.email ?? null} onSignOut={() => void signOut()} /> : undefined} />
     {error && <p role="alert">{error}</p>}
     {/* signed-out pages (login) use the standard page width; the signed-in app uses the wide-page width */}

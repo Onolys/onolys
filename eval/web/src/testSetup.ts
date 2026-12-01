@@ -1,3 +1,5 @@
+import { notifyManager } from '@tanstack/react-query';
+
 // Radix (via the design-system Checkbox) needs ResizeObserver, which jsdom lacks (same stand-in as the product tests).
 if (typeof globalThis.ResizeObserver === 'undefined') {
   globalThis.ResizeObserver = class ResizeObserver {
@@ -13,3 +15,6 @@ if (!globalThis.location) {
     configurable: true, value: new URL('http://localhost/'),
   });
 }
+
+// react-query defers notifications with setTimeout; flush them as microtasks so `await act(async () => {})` settles them.
+notifyManager.setScheduler(callback => queueMicrotask(callback));

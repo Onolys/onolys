@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { cleanup, fireEvent, render, within } from '@testing-library/react';
+import { cleanup, fireEvent, within } from '@testing-library/react';
+import { render } from '../testRender';
 import { afterEach, expect, it, vi } from 'vitest';
 import { createEvalApi } from '../api';
 import { History } from '../Runs';
@@ -188,7 +189,7 @@ it('hides secondary scores inside each global at medium widths and keeps every s
 
 it('applies the shared responsive columns to Agreement by session with four runs', () => {
  const data = { rows: [{ session_id: 's1', human: { aligned: 4 }, runs: Object.fromEntries(fourRuns.map(key => [key, { value: 0.75, aligned: 4 }])) }] };
- const view = render(<LineTable data={data} state={fourRunState} labels={{ s1: 'First session' }} legend={fourRunLegend} navigate={vi.fn()} />);
+ const view = render(<LineTable data={data} state={fourRunState} labels={{ s1: 'First session' }} legend={fourRunLegend} />);
  fireEvent.click(view.getByRole('button', { name: 'Agreement by session' }));
  expectScoreTableColumns(view.getByRole('table', { name: 'Agreement by session' }), ['Session', 'Human', 'Combo A']);
  expect(view.queryByRole('region')).toBeNull();

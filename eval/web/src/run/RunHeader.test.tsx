@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, screen, within } from '@testing-library/react';
+import { currentLocation, render } from '../testRender';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { RunDetail } from '../api';
 import { RunHeader } from './RunHeader';
@@ -10,7 +11,7 @@ afterEach(cleanup);
 const combo = { model: 'claude', tier: 'sonnet', effort: 'low' };
 const unitMetadata = { combo, combo_key: 'claude/sonnet/low', repeat: 0, error: null };
 const run = (patch: Partial<RunDetail> = {}): RunDetail => ({ can_manage: true, run_id: 'run_7f3a91c2e8b4', name: 'Pilot 4', description: 'Two engines on AnnoMI', status: 'running', created_at: '2026-11-23T10:00:00Z', input: { dataset_id: 'saved', session_ids: ['s1'] }, launch_id: 'launch', engine: 'miti', combo, combo_key: 'claude/sonnet/low', session_count: 1, session_set_hash: 'hash', repeats: 1, total_units: 2, completed_units: 0, done_units: 0, failed_units: 0, cancelled_units: 0, usage: { input_tokens: 0, output_tokens: 0 }, cost_usd_est: 0, unpriced_units: 0, engine_version: 5, engine_git_sha: 'test-sha', eval_git_sha: 'eval-sha', units: [{ ...unitMetadata, unit_id: 'abc123', session_id: 's1', engine: 'miti', status: 'running' }, { ...unitMetadata, unit_id: 'def456', session_id: 's1', engine: 'miti', status: 'queued' }], ...patch });
-const setup = (r: RunDetail, handlers: Partial<Parameters<typeof RunHeader>[0]> = {}) => render(<RunHeader run={r} onConfig={vi.fn()} onRerun={vi.fn()} onCancel={vi.fn()} onNavigate={vi.fn()} {...handlers} />);
+const setup = (r: RunDetail, handlers: Partial<Parameters<typeof RunHeader>[0]> = {}) => render(<RunHeader run={r} onConfig={vi.fn()} onRerun={vi.fn()} onCancel={vi.fn()} {...handlers} />);
 
 it('title is exactly "Run - <name>" with a muted description', () => {
   setup(run());
@@ -48,9 +49,9 @@ it('Logs is disabled with a hint when no unit has a worker run id', () => {
   expect(logs.getAttribute('title')).toMatch(/no logs yet/i);
 });
 it('Config / Rerun… / Cancel buttons call back; Compare is a link when results exist', () => {
-  const onConfig = vi.fn(), onRerun = vi.fn(), onCancel = vi.fn(), onNavigate = vi.fn();
+  const onConfig = vi.fn(), onRerun = vi.fn(), onCancel = vi.fn();
   const r = run();
-  const view = setup(r, { onConfig, onRerun, onCancel, onNavigate });
+  const view = setup(r, { onConfig, onRerun, onCancel });
   fireEvent.click(screen.getByRole('button', { name: 'Config' })); expect(onConfig).toHaveBeenCalledWith(r, expect.any(HTMLElement));
   fireEvent.click(screen.getByRole('button', { name: 'Rerun…' })); expect(onRerun).toHaveBeenCalledWith(r);
   fireEvent.click(screen.getByRole('button', { name: 'Cancel run' })); expect(onCancel).toHaveBeenCalledWith(r, expect.any(HTMLElement));
@@ -59,8 +60,8 @@ it('Config / Rerun… / Cancel buttons call back; Compare is a link when results
   expect(off.disabled).toBe(true); expect(off.getAttribute('title')).toBe('Compare opens when the run has finished results');
   expect(document.getElementById(off.getAttribute('aria-describedby') ?? '')?.textContent).toBe('Compare opens when the run has finished results');
   view.unmount();
-  setup(run({ status: 'done', done_units: 1 }), { onNavigate });
-  fireEvent.click(screen.getByRole('link', { name: 'Compare' })); expect(onNavigate).toHaveBeenCalled();
+  setup(run({ status: 'done', done_units: 1 }));
+  fireEvent.click(screen.getByRole('link', { name: 'Compare' })); expect(currentLocation()).toContain('view=compare');
 });
 it('shows only read actions for a shared reference run', () => {
   setup(run({ can_manage: false, status: 'running' }));
@@ -77,29 +78,26 @@ it.each(['done', 'partial', 'failed', 'cancelled'] as const)('Cancel hidden for 
   expect(within(screen.getByRole('region', { name: 'Run summary' })).getByRole('button', { name: 'Config' })).toBeTruthy();
 });
 it('done: green Compare link-button right beside Rerun, href is the compare overview', () => {
-  const onNavigate = vi.fn();
-  setup(run({ status: 'done', done_units: 1 }), { onNavigate });
+  setup(run({ status: 'done', done_units: 1 }));
   const compare = screen.getByRole('link', { name: 'Compare' });
-  expect(compare.getAttribute('href')).toBe(buildCompareUrl({ runs: ['run_7f3a91c2e8b4'], view: 'compare', tab: 'overview' }, window.location.search));
+  expect(compare.getAttribute('href')).toBe('/' + buildCompareUrl({ runs: ['run_7f3a91c2e8b4'], view: 'compare', tab: 'overview' }));
   expect(compare.getAttribute('href')).toContain('view=compare');
   expect(compare.className).toContain('run-compare-go');
   expect(compare.className).toContain('run-compact');
   expect(compare.nextElementSibling).toBe(screen.getByRole('button', { name: 'Rerun…' }));
   fireEvent.click(compare);
-  expect(onNavigate).toHaveBeenCalledWith({ runs: ['run_7f3a91c2e8b4'], view: 'compare', tab: 'overview' });
+  expect(currentLocation()).toBe('/' + buildCompareUrl({ runs: ['run_7f3a91c2e8b4'], view: 'compare', tab: 'overview' }));
 });
 it('done: modified click is left to the browser (new tab still works)', () => {
-  const onNavigate = vi.fn();
-  setup(run({ status: 'done', done_units: 1 }), { onNavigate });
+  setup(run({ status: 'done', done_units: 1 }));
   fireEvent.click(screen.getByRole('link', { name: 'Compare' }), { ctrlKey: true });
-  expect(onNavigate).not.toHaveBeenCalled();
+  expect(currentLocation()).toBe('/');
 });
 it.each(['partial', 'cancelled'] as const)('%s with finished results has an enabled Compare link', status => {
-  const onNavigate = vi.fn();
-  setup(run({ status, done_units: 1 }), { onNavigate });
+  setup(run({ status, done_units: 1 }));
   const compare = screen.getByRole('link', { name: 'Compare' });
   expect(compare.className).not.toContain('run-compare-go');
-  fireEvent.click(compare); expect(onNavigate).toHaveBeenCalled();
+  fireEvent.click(compare); expect(currentLocation()).toContain('view=compare');
 });
 it.each(['queued', 'running', 'failed', 'cancelled', 'partial', 'done'] as const)('%s without results has a disabled Compare button', status => {
   setup(run({ status }));

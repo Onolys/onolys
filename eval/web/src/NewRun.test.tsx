@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { render } from './testRender';
 import fixture from '../../fixtures/selection_cases.json';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { NewRun } from './NewRun';

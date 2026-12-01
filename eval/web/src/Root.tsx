@@ -1,14 +1,15 @@
 // Must load before every other stylesheet: it declares the cascade layer order (theme, base, components, utilities).
 import './app.css';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { BrowserRouter, Route, Routes } from 'react-router';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { BrowserRouter, Route, Routes, useSearchParams } from 'react-router';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { AuthProvider, Login, PublicOnly, RequireUnverified, RequireVerified, useAuth, type AuthService } from '@ds/auth';
 import { createEvalApi } from './api';
 import { parseCompareUrl } from './compare/compareUrl';
-import { navigateEval } from './evalNavigation';
+import { createEvalQueryClient } from './queries';
 import { History, RunView } from './Runs';
 import { CompareApp } from './compare/CompareApp';
+import { useEvalNavigate, type CompareNavigate } from './compare/CompareLink';
 import { getConfig } from './config';
 import { NewRun } from './NewRun';
 import { ErrorBoundary } from './ErrorBoundary';
@@ -19,7 +20,7 @@ import { Button, ErrorRecovery, SlowStartNotice } from '@ds';
 
 const browserFetch: typeof fetch = (input, init) => fetch(input, init);
 export function Root({ service, baseFetch = browserFetch }: { service: AuthService; baseFetch?: typeof fetch }) {
-  const [queryClient] = useState(() => new QueryClient());
+  const [queryClient] = useState(createEvalQueryClient);
   return <ErrorBoundary standalone><QueryClientProvider client={queryClient}><AuthProvider service={service}><BrowserRouter><Routes>
     <Route element={<Shell />}>
       <Route element={<PublicOnly />}><Route path="/login" element={<Login showSignup={false} showForgot={false} showGoogle={false} note="Ask the Onolys team for an eval account." />} /></Route>
@@ -71,21 +72,17 @@ function AuthenticatedApp({ baseFetch, uid }: { baseFetch: typeof fetch; uid: st
   })), [baseFetch, service, uid]);
   const [access, setAccess] = useState<'loading' | 'allowed' | 'error'>('loading');
   const [attempt, setAttempt] = useState(0);
-  const [location, setLocation] = useState(() => new URL(window.location.href).searchParams);
-  const state = parseCompareUrl(location);
-  const navigate = useCallback<typeof navigateEval>((state, replace) => {
-    if (sessionActive.current) navigateEval(state, replace);
-  }, []);
+  const [searchParams] = useSearchParams();
+  const state = parseCompareUrl(searchParams);
+  const routerNavigate = useEvalNavigate();
+  const navigate = useCallback<CompareNavigate>((state, replace) => {
+    if (sessionActive.current) routerNavigate(state, replace);
+  }, [routerNavigate]);
   const openRun = (id: string) => navigate({ run: id, view: 'run' });
   const openLaunch = (ids: string[]) => {
     if (ids.length === 1) openRun(ids[0]);
     else navigate({ view: 'history' });
   };
-  useEffect(() => {
-    const update = () => setLocation(new URL(window.location.href).searchParams);
-    window.addEventListener('popstate', update);
-    return () => window.removeEventListener('popstate', update);
-  }, []);
   useEffect(() => {
     let active = true;
     api.me().then(() => { if (active) setAccess('allowed'); }).catch(() => { if (active) setAccess('error'); });
@@ -96,7 +93,7 @@ function AuthenticatedApp({ baseFetch, uid }: { baseFetch: typeof fetch; uid: st
       {access === 'loading' && <><p role="status">Checking access…</p><SlowStartNotice pending /></>}
       {access === 'error' && <div role="alert"><p>Could not reach the server.</p><Button onClick={() => { setAccess('loading'); setAttempt(n => n + 1); }}>Retry</Button></div>}
       {access === 'allowed' && <>
-        {state.view === 'compare' ? <CompareApp api={api} state={state} navigate={navigate} /> : state.run ? <RunView key={state.run} api={api} runId={state.run} onOpen={openRun} onNavigate={navigate} /> : state.view === 'history' ? <History api={api} onOpen={openRun} onNavigate={navigate} /> : <NewRun api={api} onLaunchCreated={openLaunch} />}
+        {state.view === 'compare' ? <CompareApp api={api} state={state} navigate={navigate} /> : state.run ? <RunView key={state.run} api={api} runId={state.run} onOpen={openRun} /> : state.view === 'history' ? <History api={api} onOpen={openRun} /> : <NewRun api={api} onLaunchCreated={openLaunch} />}
       </>}
   </>;
 }

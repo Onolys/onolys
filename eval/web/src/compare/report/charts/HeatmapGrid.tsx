@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ComboTag } from '../../../ui/ComboTag';
 import { EvalLink } from '../../CompareLink';
-import { buildCompareUrl, type CompareUrlState } from '../../compareUrl';
+import type { CompareUrlState } from '../../compareUrl';
 import { useReportContext } from '../context';
 import { ToggleChipGroup } from '../../../ui/ToggleChipGroup';
 import { comboIndex, comboLetterOf, itemLabel, metricLabel, num, pivotRows, round2, signed, uniq } from '../helpers';
@@ -18,7 +18,7 @@ const mean = (values: number[]) => values.reduce((a, b) => a + b, 0) / values.le
 type Human = { values?: { session_id: string; value: number }[] };
 
 function Grid({ rows, options, combos }: ChartProps<Options>) {
-  const { failed, navigate, state, labels } = useReportContext();
+  const { failed, state, labels } = useReportContext();
   const by = options.rows === 'session' ? 'session' : 'item';
   const ids = uniq(rows.map(r => r[by]).filter((v): v is string => Boolean(v)));
   const cols = combos.filter(c => rows.some(r => r.combo === c.combo.combo_key));
@@ -37,7 +37,7 @@ function Grid({ rows, options, combos }: ChartProps<Options>) {
     <Table className="chart-grid" aria-label={by === 'session' ? 'Count error by interview' : 'Metric heatmap'}>
       <TableHeader><TableRow><TableHead className="chart-row-label" scope="col">{by === 'session' ? 'Session' : 'Metric'}</TableHead>{showHuman && <TableHead scope="col">Human</TableHead>}
         {cols.map(c => { const key = c.combo.combo_key, fail = failed.get(key);
-          return <TableHead scope="col" key={key} className={fail ? 'is-failed' : undefined}>{fail || by === 'session' ? c.letter : <EvalLink state={drill(key)} navigate={navigate}>{c.letter}</EvalLink>}
+          return <TableHead scope="col" key={key} className={fail ? 'is-failed' : undefined}>{fail || by === 'session' ? c.letter : <EvalLink state={drill(key)}>{c.letter}</EvalLink>}
             {fail && <small>failed</small>}</TableHead>; })}</TableRow></TableHeader>
       <TableBody>{groups.map(g => [
         g.title ? <TableRow key={`g-${g.title}`} className="chart-group"><TableHead scope="rowgroup" colSpan={cols.length + 1 + (showHuman ? 1 : 0)}>{g.title}</TableHead></TableRow> : null,
@@ -51,11 +51,11 @@ function Grid({ rows, options, combos }: ChartProps<Options>) {
               if (!r) return <TableCell key={key} className="chart-cell">n/a</TableCell>;
               const best = r.best && !bad && !r.na, within = r.extra.within_tolerance === true && kindOf(id) !== 'ratio' && !r.na && !bad;
               const bias = !bad && !r.na && num(r.extra.bias) !== null ? signed(num(r.extra.bias)!) : null;
-              const next = open(key, id), href = buildCompareUrl(next, window.location.search);
+              const next = open(key, id);
               return <TableCell key={key} title={best ? 'Best in row' : r.of ? `paired ${r.n} of ${r.of} · ${r.repeats} repeats` : undefined} className={`chart-cell${within ? ' within-tolerance' : ''}${best ? ' is-best' : ''}${bad ? ' is-failed' : ''}`}>
-                <a href={href} aria-label={`${label(id)}, ${c.letter}: open ${by === 'session' ? 'Line view' : 'Deep dive'}`} onClick={e => { if (e.button === 0 && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) { e.preventDefault(); navigate(next); } }}>
+                <EvalLink state={next} aria-label={`${label(id)}, ${c.letter}: open ${by === 'session' ? 'Line view' : 'Deep dive'}`}>
                   {bad ? <strong title="n/a: all runs failed">—</strong> : r.na || r.value === null ? <><strong>n/a</strong><small>{r.na?.reason}</small></> : <><strong>{String(round2(r.value))}</strong>{bias !== null && <span className="chart-bias"> ({bias})</span>}{by === 'session' && <small>n={r.n} · {r.repeats} repeats</small>}</>}
-                </a>{best && <span className="ui-sr">best in row</span>}</TableCell>;
+                </EvalLink>{best && <span className="ui-sr">best in row</span>}</TableCell>;
             })}
           </TableRow>;
         })])}</TableBody>

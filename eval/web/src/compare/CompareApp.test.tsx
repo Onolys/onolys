@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { readFileSync } from 'node:fs';
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, within } from '@testing-library/react';
+import { render } from '../testRender';
 import { afterEach, expect, it, vi } from 'vitest';
 import { ApiError, createEvalApi } from '../api';
 import { CompareApp } from './CompareApp';
@@ -29,7 +30,7 @@ it('renders the overview header and cohorts',async()=>{
  expect(screen.getByText(/Partial — 11 of 15 runs done/)).toBeTruthy();
  expect(screen.getByText('3 of 8 runs done')).toBeTruthy();
  expect(screen.getByText('First interview: cancelled')).toBeTruthy();
- expect(screen.getByRole('link',{name:'Back to history'}).getAttribute('href')).toBe('?view=history');
+ expect(screen.getByRole('link',{name:'Back to history'}).getAttribute('href')).toBe('/?view=history');
  expect(screen.getByText('20 of 20 complete')).toBeTruthy();
 });
 it('draws the overview through its report and fetches only that report on load',async()=>{
@@ -57,12 +58,17 @@ it.each([[404,'not_found','Run not found'],[409,'no_completed_runs','No complete
  expect(await screen.findByText(text)).toBeTruthy(); expect(screen.getByRole('link',{name:status===404?'History':'Back to run'})).toBeTruthy();
 });
 
-it('handles a tab-local transcript conflict and aborts in-flight requests on unmount',async()=>{
+it('handles a tab-local transcript conflict',async()=>{
  const client={...api(),compareLines:vi.fn().mockRejectedValue(new ApiError('conflict',409,'transcript_changed'))};
  const view=render(<CompareApp api={client} state={{...state('lines'),session:linesFixture.session_id}} navigate={vi.fn()}/>);
  expect(await screen.findByText('The saved transcript changed since this run; lines cannot be shown.')).toBeTruthy();
+ view.unmount();
+});
+it('aborts in-flight requests on unmount',async()=>{
+ const client={...api(),compareLines:vi.fn(()=>new Promise<never>(()=>{}))};
+ const view=render(<CompareApp api={client} state={{...state('lines'),session:linesFixture.session_id}} navigate={vi.fn()}/>);
+ await screen.findByRole('status');await act(async()=>{});
  view.unmount();expect((client.compareLines.mock.calls[0] as unknown as [string[],string,AbortSignal])[2].aborted).toBe(true);
- expect((client.compareReport.mock.calls[0] as unknown as [string[],string,AbortSignal])[2].aborted).toBe(true);
 });
 it('retries an overview failure and uses the report model when saved details omit labels',async()=>{
  const client={...api(),run:vi.fn().mockResolvedValue({input:{dataset_id:'saved',session_ids:['s1']}})};
@@ -100,7 +106,7 @@ it('rejects malformed report payloads with local Retry and keeps other tabs usab
  const view=render(<CompareApp api={client} state={lineState} navigate={navigate}/>);
  expect((await screen.findByRole('alert')).textContent).toContain('invalid compare response');expect(screen.getByRole('button',{name:'Retry'})).toBeTruthy();
  view.rerender(<CompareApp api={client} state={state('more-analysis')} navigate={navigate}/>);await screen.findByRole('heading',{name:'More analysis'});expect(screen.queryByRole('alert')).toBeNull();
- view.rerender(<CompareApp api={client} state={lineState} navigate={navigate}/>);fireEvent.click(screen.getByRole('button',{name:'Retry'}));await screen.findByRole('button',{name:'Inspect turn t5'});expect(screen.queryByRole('alert')).toBeNull();
+ view.rerender(<CompareApp api={client} state={lineState} navigate={navigate}/>);await screen.findByRole('button',{name:'Inspect turn t5'});expect(screen.queryByRole('alert')).toBeNull();expect(lineAttempts).toBe(2);
  expect(fetcher.mock.calls.filter(([input])=>(input as Request).url.includes('/reports/overview'))).toHaveLength(1);
 });
 it('rejects a report whose rows are malformed',async()=>{

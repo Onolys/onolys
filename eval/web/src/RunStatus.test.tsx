@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen, within } from '@testing-library/react';
+import { act, cleanup, screen, within } from '@testing-library/react';
+import { render } from './testRender';
 import { afterEach, expect, it, vi } from 'vitest';
 import { History, RunView } from './Runs';
 import { PartialBadge } from './RunStatus';

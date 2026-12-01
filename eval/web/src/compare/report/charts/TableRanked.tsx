@@ -26,7 +26,7 @@ function Cell({ row }: { row: ReportRow | undefined }) {
 }
 
 function ByCombo({ rows, options, combos }: ChartProps<Options>) {
-  const { failed, navigate, state } = useReportContext();
+  const { failed, state } = useReportContext();
   const cols = uniq(rows.filter(r => r.combo).map(colKey));
   const head = new Map(rows.map(r => [colKey(r), r]));
   const keys = uniq(rows.map(r => r.combo).filter(Boolean));
@@ -40,7 +40,7 @@ function ByCombo({ rows, options, combos }: ChartProps<Options>) {
     { key: 'combo', header: 'Combo', value: r => comboLetterOf(combos, r.combo), render: r => {
       const tag = <ComboTag index={comboIndex(combos, r.combo)} letter={comboLetterOf(combos, r.combo)} />;
       const fail = failed.get(r.combo);
-      return <>{fail ? tag : <EvalLink state={drill(r.combo)} navigate={navigate}>{tag}</EvalLink>}<small className="chart-label" title={comboLabelOf(combos, r.combo)}>{comboLabelOf(combos, r.combo)}</small>
+      return <>{fail ? tag : <EvalLink state={drill(r.combo)}>{tag}</EvalLink>}<small className="chart-label" title={comboLabelOf(combos, r.combo)}>{comboLabelOf(combos, r.combo)}</small>
         {fail && <StatusChip tone="failed">failed</StatusChip>}</>;
     } },
     ...cols.map((c): Column<ComboRow> => {

@@ -23,11 +23,11 @@ Source recheck on main at `03664d29` (stage 03 U01–U08 merged, U07 in #153 aft
 | Task | Scope | Findings | Depends on | Status |
 | --- | --- | --- | --- | --- |
 | R01 | Product API: fence stale worker effects | F-194 | 03a | done · [#174](https://github.com/Onolys/onolys/pull/174) |
-| R02 | Product API: upload cleanup race | F-004 | 03a | todo |
-| R03 | Transcription client, language rule and conflicting speaker roles | F-007, F-109, F-195 | 03a | todo |
-| R04 | Product API: hidden errors, silent defaults and optional queue | F-108, F-110, F-164, F-165 | R01, R02 | todo |
-| R05 | Rating card single validation and `coded_span` removal | F-009, F-111 | 03a | todo |
-| R06 | Product API: state literals, aliases and handler stage | F-024, F-130, F-139 | R01, R03, R04 | todo |
+| R02 | Product API: upload cleanup race | F-004 | 03a | done · [#176](https://github.com/Onolys/onolys/pull/176) |
+| R03 | Transcription client, language rule and conflicting speaker roles | F-007, F-109, F-195 | 03a | done · [#179](https://github.com/Onolys/onolys/pull/179) |
+| R04 | Product API: hidden errors, silent defaults and optional queue | F-108, F-110, F-164, F-165 | R01, R02 | done · [#181](https://github.com/Onolys/onolys/pull/181) |
+| R05 | Rating card single validation and `coded_span` removal | F-009, F-111 | 03a | done · [#177](https://github.com/Onolys/onolys/pull/177) |
+| R06 | Product API: state literals, aliases and handler stage | F-024, F-130, F-139 | R01, R03, R04 | done (fix/audit-final) |
 | R07 | Product API: text, private imports, logging and small fixes | F-106, F-131, F-140, F-166, F-167, F-189 | R06 | done (fix/audit-final) |
 | R08 | Product API: tests and wheel contents | F-025, F-107, F-190 | R05, R07 | done (fix/audit-final) |
 | R09 | Product API: data models into feature folders | F-051 | R08, R12 | todo |
@@ -42,17 +42,17 @@ Source recheck on main at `03664d29` (stage 03 U01–U08 merged, U07 in #153 aft
 | R18 | Eval backend and core: literals and engine-declared change goal | F-017, F-171 | R12, R17 | todo |
 | R19 | Eval backend image contents | F-170 | R17 | todo |
 | R20 | Eval backend: feature layout | F-053 | R14–R19 | todo |
-| R21 | Product web and API: upload limits and constants | F-036, F-153 | R04, U11, U13 | todo |
-| R22 | Product web: hidden errors and upload retries | F-117, F-118, F-173 | U11, U12 | todo |
-| R23 | Design-system table wrapping | F-037 | U12 | todo |
+| R21 | Product web and API: upload limits and constants | F-036, F-153 | R04, U11, U13 | done · [#182](https://github.com/Onolys/onolys/pull/182) |
+| R22 | Product web: hidden errors and upload retries | F-117, F-118, F-173 | U11, U12 | done · [#180](https://github.com/Onolys/onolys/pull/180) |
+| R23 | Design-system table wrapping | F-037 | U12 | done (fix/audit-final) |
 | R24 | Product web: wording, test hygiene and button labels | F-155, F-156, F-175, F-177 | R21, R22 | done (fix/audit-final) |
 | R25 | Eval web: design-system tokens and controls | F-040, F-041, F-123 | U14, R23 | done (fix/audit-final) |
-| R26 | Eval web: query hooks and router | F-043, F-054 | R25 | todo |
+| R26 | Eval web: query hooks and router | F-043, F-054 | R25 | done (fix/audit-final) |
 | R27 | Eval web: constants and boot configuration | F-044, F-120 | U07, U15, R26 | todo |
 | R28 | Eval web: errors, display and structured values | F-121, F-181, F-182, F-183, F-184, F-192, F-193 | R27 | todo |
 | R29 | Structured failed-combo code | F-185 | R16, R28 | todo |
 | R30 | Eval web: feature folders and test layout | F-057, F-095, F-122 | U10, U15, R25–R29 | todo |
-| R31 | CI: mobile upload emulator failure | F-063 | U09 | todo |
+| R31 | CI: mobile upload emulator failure | F-063 | U09 | done · [#178](https://github.com/Onolys/onolys/pull/178) |
 
 Task count: 31. Finding count: 76 (2 closed, 2 partly closed, 72 open).
 

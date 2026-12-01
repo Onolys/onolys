@@ -1,0 +1,13 @@
+import { QueryClient } from '@tanstack/react-query';
+
+/** Shared defaults: callers opt in to retry, so a failed request surfaces once, and focus never refetches. */
+export const createEvalQueryClient = () => new QueryClient({ defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } } });
+
+const ids = new WeakMap<object, number>();
+let nextId = 0;
+/** A stable query-key part for an API object, so a different API never reads another API's cached results. */
+export function apiKey(api: object): number {
+  let id = ids.get(api);
+  if (id === undefined) { id = ++nextId; ids.set(api, id); }
+  return id;
+}

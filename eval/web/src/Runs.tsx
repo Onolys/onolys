@@ -1,11 +1,13 @@
 import { useEffect, useId, useRef, useState, type SyntheticEvent } from 'react';
+import { useInfiniteQuery, useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query';
 import { Badge, Button, Checkbox, NOTE, ConfirmDialog, formatDate, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, Input, SlowStartNotice, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger, DataTable, type Column } from '@ds';
 import { ApiError } from './api';
 import { CancelRunDialog, CancellationNote, canCancelRun, isActiveRun, mergeRunStatus } from './CancelRunDialog';
 import { PartialBadge, partialStatusText } from './RunStatus';
 import { RunConfigDialog, savedConfiguration } from './RunConfigDialog';
 import './runs.css';
-import { EvalLink, type CompareNavigate } from './compare/CompareLink';
+import { EvalLink, useEvalNavigate } from './compare/CompareLink';
+import { apiKey } from './queries';
 import { engineVersionLabel } from './run/engineVersion';
 import { RunHeader } from './run/RunHeader';
 import { UnitTable } from './run/UnitTable';
@@ -13,7 +15,6 @@ import { RunStatusChips } from './run/RunStatusChips';
 import { formatEstimatedCost, UsageTiles } from './run/UsageTiles';
 import { AlertsStrip } from './run/AlertsStrip';
 import { COMPARABLE_RUN_STATES, MAX_COMPARE_COMBOS, TERMINAL_RUN_STATES, isActiveStatus } from './constants';
-import { navigateEval } from './evalNavigation';
 import { errorMessage } from './ui/errorMessage';
 import type { EvalApi, RunDetail, RunSummary } from './api';
 
@@ -25,6 +26,7 @@ const localDate = (iso: string) => {
   return Number.isNaN(date.getTime()) ? '' : `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 };
 const POLL_MS = 3000, MAX_POLL_MS = 30000;
+const pollBackoff = (failures: number) => Math.min(POLL_MS * 2 ** failures, MAX_POLL_MS);
 const inputName = (run: RunSummary) => 'dataset_id' in run.input ? run.input.dataset_id : run.input.upload_id;
 
 const runName = (run: RunSummary) => run.name || inputName(run);
@@ -52,8 +54,8 @@ function useRerun(api: EvalApi, onOpen: (id: string) => void) {
   return { rerun, pending, error };
 }
 
-function RunActions({ run, onOpen, onNavigate, onRerun, rerunPending, onDelete, onCancel }: {
-  run: RunSummary; onOpen: (id: string) => void; onNavigate: CompareNavigate;
+function RunActions({ run, onOpen, onRerun, rerunPending, onDelete, onCancel }: {
+  run: RunSummary; onOpen: (id: string) => void;
   onRerun: (run: RunSummary) => void; rerunPending: boolean; onDelete: (run: RunSummary, trigger: HTMLElement | null) => void;
   onCancel: (run: RunSummary, trigger: HTMLElement | null) => void;
 }) {
@@ -61,8 +63,7 @@ function RunActions({ run, onOpen, onNavigate, onRerun, rerunPending, onDelete, 
   const openingDialog = useRef(false);
   const open = hasResults(run);
   return <span className="history-actions">
-    <EvalLink state={open ? { view: 'compare', runs: [run.run_id] } : { view: 'run', run: run.run_id }}
-      navigate={open ? onNavigate : () => onOpen(run.run_id)}>Open</EvalLink>
+    <EvalLink state={open ? { view: 'compare', runs: [run.run_id] } : { view: 'run', run: run.run_id }}>Open</EvalLink>
     <DropdownMenu>
       <DropdownMenuTrigger asChild><Button ref={trigger} variant="ghost" size="icon" aria-label={`Actions for ${runName(run)}`}>⋮</Button></DropdownMenuTrigger>
       <DropdownMenuContent align="end" onCloseAutoFocus={event => {
@@ -104,63 +105,51 @@ const historyColumns: Column<RunSummary>[] = [
 ];
 const filterColumns = historyColumns.filter(column => column.key !== 'date');
 
-const openRun = (id: string) => navigateEval({ view: 'run', run: id });
-export function RunView({ api, runId, onOpen = openRun, onNavigate = navigateEval }: {
-  api: EvalApi; runId: string; onOpen?: (id: string) => void; onNavigate?: CompareNavigate;
-}) {
-  const rerun = useRerun(api, onOpen);
-  const [run, setRun] = useState<RunDetail>();
-  const [error, setError] = useState('');
-  const [attempt, setAttempt] = useState(0);
+export function RunView({ api, runId, onOpen }: { api: EvalApi; runId: string; onOpen?: (id: string) => void }) {
+  const evalNavigate = useEvalNavigate();
+  const rerun = useRerun(api, onOpen ?? (id => evalNavigate({ view: 'run', run: id })));
+  const queryClient = useQueryClient();
   const [toCancel, setToCancel] = useState<RunSummary | null>(null);
   const cancelTrigger = useRef<HTMLElement | null>(null);
-  const [missing, setMissing] = useState(false);
   const [configuration, setConfiguration] = useState<RunSummary | null>(null);
   const configTrigger = useRef<HTMLElement | null>(null);
-  const stop = useRef<() => void>(() => {});
-  useEffect(() => {
-    const controller = new AbortController();
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const halt = () => { clearTimeout(timer); controller.abort(); };
-    stop.current = halt;
-    let failures = 0;
-    const poll = async () => {
-      try {
-        const value = await api.run(runId, controller.signal);
-        if (controller.signal.aborted) return;
-        failures = 0; setError(''); setMissing(false);
-        setRun(previous => previous ? mergeRunStatus(previous, value) : value);
-        if (!terminal(value.status)) timer = setTimeout(() => void poll(), POLL_MS);
-      } catch (e) {
-        if (controller.signal.aborted) return;
-        failures += 1; setError(errorMessage(e));
-        if (e instanceof ApiError && e.status === 404) { setMissing(true); return; }
-        timer = setTimeout(() => void poll(), Math.min(POLL_MS * 2 ** (failures - 1), MAX_POLL_MS));
-      }
-    };
-    void poll(); return halt;
-  }, [api, runId, attempt]);
-  return <section className="run-detail">{error && <div role="alert">{error}{!missing && run && !terminal(run.status) && ' Still trying to refresh.'}<Button type="button" size="sm" onClick={() => { setError(''); setMissing(false); setAttempt(n => n + 1); }}>Retry run status</Button></div>}
+  const queryKey = ['run', apiKey(api), runId];
+  // Polls while the run is active. A 404 stops polling; any other failure backs off and keeps retrying.
+  const query = useQuery({
+    queryKey,
+    queryFn: async ({ signal }) => {
+      const value = await api.run(runId, signal);
+      const previous = queryClient.getQueryData<RunDetail>(queryKey);
+      return previous ? mergeRunStatus(previous, value) : value;
+    },
+    refetchInterval: current => current.state.status === 'error' || (current.state.data && terminal(current.state.data.status)) ? false : POLL_MS,
+    refetchIntervalInBackground: true,
+    retry: (_count, e) => !(e instanceof ApiError && e.status === 404),
+    retryDelay: failures => pollBackoff(failures),
+    gcTime: 0,
+  });
+  const run = query.data;
+  const failure = query.error ?? query.failureReason;
+  const error = failure ? errorMessage(failure) : '';
+  const missing = query.error instanceof ApiError && query.error.status === 404;
+  return <section className="run-detail">{error && <div role="alert">{error}{!missing && run && !terminal(run.status) && ' Still trying to refresh.'}<Button type="button" size="sm" onClick={() => void query.refetch()}>Retry run status</Button></div>}
     {rerun.error && <p role="alert">{rerun.error}</p>}
     {!run ? (!error && <><h1>Run - {runId}</h1><p role="status">Loading run…</p></>) : <>
-      <RunHeader run={run} onNavigate={onNavigate} onRerun={rerun.rerun} rerunPending={rerun.pending}
+      <RunHeader run={run} onRerun={rerun.rerun} rerunPending={rerun.pending}
         onConfig={(value, trigger) => { configTrigger.current = trigger; setConfiguration(value); }}
         onCancel={(value, trigger) => { cancelTrigger.current = trigger; setToCancel(value); }}><RunStatusChips run={run} /></RunHeader>
       <UsageTiles run={run} />
       <AlertsStrip run={run} />
       <UnitTable api={api} runId={runId} run={run} />
-    </>}<CancelRunDialog api={api} run={toCancel} returnFocus={cancelTrigger} onClose={() => setToCancel(null)} onUpdated={fresh => { if (!isActiveRun(fresh)) stop.current(); setRun(fresh); }} /><RunConfigDialog returnFocus={configTrigger} run={configuration} onClose={() => setConfiguration(null)} />
+    </>}<CancelRunDialog api={api} run={toCancel} returnFocus={cancelTrigger} onClose={() => setToCancel(null)} onUpdated={fresh => queryClient.setQueryData(queryKey, fresh)} /><RunConfigDialog returnFocus={configTrigger} run={configuration} onClose={() => setConfiguration(null)} />
   </section>;
 }
-export function History({ api, onOpen = openRun, onNavigate = navigateEval }: { api: EvalApi; onOpen?: (id: string) => void; onNavigate?: CompareNavigate }) {
-  const rerun = useRerun(api, onOpen);
-  const [runs, setRuns] = useState<RunSummary[]>();
-  const [error, setError] = useState('');
-  const [attempt, setAttempt] = useState(0);
-  const [cursor, setCursor] = useState<string>();
-  const [nextCursor, setNextCursor] = useState<string | null>();
-  const [loading, setLoading] = useState(true);
-  const [source, setSource] = useState(api);
+type RunsPage = Awaited<ReturnType<EvalApi['runs']>>;
+export function History({ api, onOpen }: { api: EvalApi; onOpen?: (id: string) => void }) {
+  const evalNavigate = useEvalNavigate();
+  const open = onOpen ?? (id => evalNavigate({ view: 'run', run: id }));
+  const rerun = useRerun(api, open);
+  const queryClient = useQueryClient();
   const [query, setQuery] = useState('');
   const [filters, setFilters] = useState<Record<string, string>>({});
   const [from, setFrom] = useState(''), [to, setTo] = useState('');
@@ -174,44 +163,49 @@ export function History({ api, onOpen = openRun, onNavigate = navigateEval }: { 
   const deleteTrigger = useRef<HTMLElement | null>(null);
   const filterId = useId();
   const exhaustive = Boolean(query.trim() || from || to || sorting || Object.values(filters).some(Boolean));
-  if (source !== api) {
-    setSource(api); setRuns(undefined); setCursor(undefined); setNextCursor(undefined); setLoading(true); setError(''); setSelected([]);
-  }
-  useEffect(() => {
-    const controller = new AbortController();
-    api.runs(controller.signal, cursor).then(value => {
-      if (controller.signal.aborted) return;
-      if (value.next_cursor && value.next_cursor === cursor) throw new Error('History returned the same page cursor. Please retry.');
-      setRuns(previous => cursor ? [...(previous ?? []), ...value.runs.filter(run => !previous?.some(old => old.run_id === run.run_id))] : value.runs);
-      setNextCursor(value.next_cursor ?? null); setLoading(false); setError('');
-    }).catch(e => { if (!controller.signal.aborted) { setError(errorMessage(e)); setLoading(false); } });
-    return () => controller.abort();
-  }, [api, attempt, cursor]);
+  const listKey = ['runs', apiKey(api)];
+  const list = useInfiniteQuery({
+    queryKey: listKey,
+    initialPageParam: undefined as string | undefined,
+    queryFn: async ({ signal, pageParam }) => {
+      const value = await api.runs(signal, pageParam);
+      if (value.next_cursor && value.next_cursor === pageParam) throw new Error('History returned the same page cursor. Please retry.');
+      return value;
+    },
+    getNextPageParam: last => last.next_cursor ?? undefined,
+    gcTime: 0,
+  });
+  const runs = list.data && list.data.pages.flatMap(page => page.runs).filter((run, index, all) => all.findIndex(other => other.run_id === run.run_id) === index);
+  const loading = list.isFetching;
+  const patchRuns = (patch: (run: RunSummary) => RunSummary) => queryClient.setQueryData<InfiniteData<RunsPage, string | undefined>>(listKey, previous => previous && { ...previous, pages: previous.pages.map(page => ({ ...page, runs: page.runs.map(patch) })) });
+  // Active runs refresh their status in place every POLL_MS. The first refresh waits one interval.
   const activeIds = JSON.stringify((runs ?? []).filter(isActiveRun).map(run => run.run_id));
-  useEffect(() => {
-    const ids = JSON.parse(activeIds) as string[];
-    if (!ids.length) return;
-    const controller = new AbortController();
-    let timer: ReturnType<typeof setTimeout>;
-    const poll = async () => {
-      await Promise.all(ids.map(async id => {
-        try {
-          const fresh = await api.run(id, controller.signal);
-          if (!controller.signal.aborted) setRuns(previous => previous?.map(old => old.run_id === id ? mergeRunStatus(old, fresh) : old));
-        } catch (e) { if (!controller.signal.aborted) setError(errorMessage(e)); }
+  const poll = useQuery({
+    queryKey: ['runs-status', apiKey(api), activeIds],
+    queryFn: async ({ signal }) => {
+      const ids = JSON.parse(activeIds) as string[];
+      const results = await Promise.allSettled(ids.map(async id => {
+        const fresh = await api.run(id, signal);
+        if (!signal.aborted) patchRuns(old => old.run_id === id ? mergeRunStatus(old, fresh) : old);
       }));
-      if (!controller.signal.aborted) timer = setTimeout(() => void poll(), POLL_MS);
-    };
-    timer = setTimeout(() => void poll(), POLL_MS);
-    return () => { clearTimeout(timer); controller.abort(); };
-  }, [api, activeIds, attempt]);
+      const failed = results.find(result => result.status === 'rejected');
+      if (failed) throw failed.reason;
+      return null;
+    },
+    enabled: activeIds !== '[]',
+    initialData: null,
+    staleTime: Infinity,
+    refetchInterval: POLL_MS,
+    refetchIntervalInBackground: true,
+    gcTime: 0,
+  });
+  const failure = list.error ?? poll.error;
+  const error = failure ? errorMessage(failure) : '';
+  const fetchNext = list.fetchNextPage;
   // Search, filters and sorting must include the entire history, using summaries only.
   useEffect(() => {
-    if (exhaustive && nextCursor && !loading && !error) {
-      const timer = setTimeout(() => { setLoading(true); setCursor(nextCursor); }, 0);
-      return () => clearTimeout(timer);
-    }
-  }, [exhaustive, nextCursor, loading, error]);
+    if (exhaustive && list.hasNextPage && !list.isFetching && !list.error) void fetchNext();
+  }, [exhaustive, list.hasNextPage, list.isFetching, list.error, fetchNext]);
   const visible = (runs ?? []).filter(run => {
     const date = localDate(run.created_at);
     if ((from && date < from) || (to && date > to)) return false;
@@ -237,7 +231,7 @@ export function History({ api, onOpen = openRun, onNavigate = navigateEval }: { 
     try {
       await api.deleteRun(toDelete.run_id);
       const id = toDelete.run_id;
-      setRuns(previous => previous?.map(run => run.run_id === id ? { ...run, status: 'deleting' } : run));
+      patchRuns(run => run.run_id === id ? { ...run, status: 'deleting' } : run);
       setSelected(previous => previous.filter(runId => runId !== id));
       setToDelete(null);
     } catch (e) { setDeleteError(errorMessage(e)); }
@@ -253,10 +247,10 @@ export function History({ api, onOpen = openRun, onNavigate = navigateEval }: { 
         }} />;
     } },
     ...historyColumns.map(column => column.key === 'dataset' ? {
-      ...column, render: (run: RunSummary) => <EvalLink state={{ run: run.run_id, view: 'run' }} navigate={() => onOpen(run.run_id)}>{inputName(run)}</EvalLink>,
+      ...column, render: (run: RunSummary) => <EvalLink state={{ run: run.run_id, view: 'run' }}>{inputName(run)}</EvalLink>,
     } : column),
     { key: 'actions', header: 'Actions', width: '10%', value: () => null, sortable: false, render: run =>
-      <RunActions run={run} onOpen={onOpen} onNavigate={onNavigate} onRerun={rerun.rerun} rerunPending={rerun.pending}
+      <RunActions run={run} onOpen={open} onRerun={rerun.rerun} rerunPending={rerun.pending}
         onCancel={(saved, trigger) => { cancelTrigger.current = trigger; setToCancel(saved); }}
         onDelete={(target, trigger) => { deleteTrigger.current = trigger; setDeleteError(''); setToDelete(target); }} /> },
   ];
@@ -266,11 +260,11 @@ export function History({ api, onOpen = openRun, onNavigate = navigateEval }: { 
       <label htmlFor={`${filterId}-from`}>Date from<Input id={`${filterId}-from`} type="date" value={from} onChange={event => setFrom(event.target.value)} /></label><label htmlFor={`${filterId}-to`}>Date to<Input id={`${filterId}-to`} type="date" value={to} onChange={event => setTo(event.target.value)} /></label>
       {filterColumns.map(({ key, header }) => <label key={key} htmlFor={`${filterId}-${key}`}>{header}<Input id={`${filterId}-${key}`} aria-label={`Filter ${header}`} value={filters[key] ?? ''} onChange={event => setFilters(previous => ({ ...previous, [key]: event.target.value }))} /></label>)}
     </fieldset>
-    {error && <div role="alert">{error}{exhaustive && ' Results are incomplete until history finishes loading.'}<Button disabled={loading} onClick={() => { setError(''); setLoading(true); setAttempt(n => n + 1); }}>Retry history</Button></div>}
+    {error && <div role="alert">{error}{exhaustive && ' Results are incomplete until history finishes loading.'}<Button disabled={loading} onClick={() => { if (list.error) void (list.isFetchNextPageError ? list.fetchNextPage() : list.refetch()); if (poll.error) void poll.refetch(); }}>Retry history</Button></div>}
     {rerun.error && <p role="alert">{rerun.error}</p>}
     {runs && runs.length === 0 ? <p>No saved runs yet.</p> : runs && <>
       <div className="history-compare">
-        <Button type="button" disabled={!selected.length} onClick={() => onNavigate({ view: 'compare', runs: selected })}>Compare</Button>
+        <Button type="button" disabled={!selected.length} onClick={() => evalNavigate({ view: 'compare', runs: selected })}>Compare</Button>
         <span className={NOTE} aria-live="polite">{selected.length} selected</span>
       </div>
       <div onClickCapture={startSorting} onKeyDownCapture={event => {
@@ -281,9 +275,9 @@ export function History({ api, onOpen = openRun, onNavigate = navigateEval }: { 
       </div>
     </>}
     {loading && <p role="status">{exhaustive ? 'Loading full history for search, filters and sorting…' : 'Loading history…'}</p>}<SlowStartNotice pending={loading && !error && !runs?.length} />
-    {nextCursor && !error && <Button disabled={loading} onClick={() => { setLoading(true); setCursor(nextCursor); }}>Load more</Button>}
-    {exhaustive && !loading && !nextCursor && !error && <p role="status">All {runs?.length ?? 0} saved runs searched.</p>}
-    <CancelRunDialog api={api} run={toCancel} returnFocus={cancelTrigger} onClose={() => setToCancel(null)} onUpdated={fresh => setRuns(previous => previous?.map(old => old.run_id === fresh.run_id ? fresh : old))} />
+    {list.hasNextPage && !error && <Button disabled={loading} onClick={() => void list.fetchNextPage()}>Load more</Button>}
+    {exhaustive && !loading && !list.hasNextPage && !error && <p role="status">All {runs?.length ?? 0} saved runs searched.</p>}
+    <CancelRunDialog api={api} run={toCancel} returnFocus={cancelTrigger} onClose={() => setToCancel(null)} onUpdated={fresh => patchRuns(old => old.run_id === fresh.run_id ? fresh : old)} />
     <ConfirmDialog open={toDelete !== null} busy={deleting} title={`Delete run ${toDelete?.name || (toDelete ? inputName(toDelete) : '')}?`}
       description={toDelete && `${toDelete.total_units} units, ${toDelete.done_units} reports, ${toDelete.done_units} output files; datasets, gold and sessions stay. This cannot be undone.`}
       confirmLabel="Delete" onConfirm={() => void confirmDelete()} onCancel={() => setToDelete(null)} onClosed={() => deleteTrigger.current?.focus()}>
