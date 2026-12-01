@@ -130,7 +130,6 @@ function InterviewView({ id }: { id: string }) {
     if (!active || leaving.current) return;
     const h = (e: BeforeUnloadEvent) => {
       e.preventDefault();
-      e.returnValue = "";
     };
     window.addEventListener("beforeunload", h);
     return () => window.removeEventListener("beforeunload", h);

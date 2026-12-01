@@ -45,9 +45,6 @@ export type LanguageDetected = string | null;
 export type AdapterVersion = string;
 export type Preset = string | null;
 export type CodeVersion = string;
-export type HasClinicianRating = boolean;
-export type Rated = number;
-export type Total = number;
 export type Section = string;
 export type Title = string;
 export type Items = string[] | null;
@@ -55,17 +52,11 @@ export type Layout = LayoutEntry[];
 export type ItemId = string;
 export type Kind = "global" | "count";
 export type Label1 = string;
-export type Value = number | null;
 export type Mean = number | null;
 export type Min = number | null;
 export type Max = number | null;
 export type Values = number[];
-export type Value1 = number | null;
-export type Signed = number | null;
-export type Abs = number | null;
-export type Direction = string | null;
-export type Status = "agree" | "differs" | "flagged" | "not_rated" | "no_onolys_value";
-export type WithinOne = boolean | null;
+export type Value = number | null;
 export type Scorecard = ScorecardRow[];
 export type ItemId1 = string;
 export type Score = number | null;
@@ -76,18 +67,11 @@ export type Start = number;
 export type End = number;
 export type Quote = string;
 export type Evidence = Line[];
-export type Value2 = number | null;
-export type Reason1 = string | null;
-export type AtS = number | null;
-export type Text = string;
 export type Headline = string;
 export type Body = string[];
 export type OnolysLines = Line[];
-export type ClinicianSupportLines = Line[];
 export type Globals = GlobalEntry[];
 export type ItemId2 = string;
-export type ClinicianCount = number | null;
-export type ClinicianNote = string | null;
 export type Mean1 = number | null;
 export type Min1 = number | null;
 export type Max1 = number | null;
@@ -103,55 +87,30 @@ export type InstancesTotal = number;
 export type Behaviours = BehaviourEntry[];
 export type Id2 = string;
 export type Label2 = string;
-export type Value3 = number | null;
+export type Value1 = number | null;
 export type Label3 = ("below_fair" | "fair" | "good") | null;
 export type Fair = number;
 export type Good = number;
 export type Note = string;
 export type Summaries = SummaryEntry[];
-export type Status1 = "ran" | "partial" | "skipped" | "failed";
-/**
- * Pack item id, or `notes` for the additional-notes box.
- */
+export type Title1 = string | null;
+export type Rank = number;
 export type ItemId3 = string;
-export type Reason2 = string;
-/**
- * The claim text as written in the clinician's reason.
- */
-export type Span = string;
-export type Verdict = "supported" | "partially_supported" | "contradicted" | "insufficient_evidence" | "out_of_scope";
-export type Explanation1 = string;
-export type Concerns = string[];
+export type Observation = string;
 export type TurnId2 = string;
 export type Start2 = number;
 export type End2 = number;
-export type Quote2 = string;
-export type Role = "supporting" | "contradicting" | "qualifying";
-export type Evidence1 = AuditEvidence[];
-export type Claims = AuditClaim[];
-export type Items1 = AuditItem[];
-export type Title1 = string | null;
-export type Rank = number;
-export type ItemId4 = string;
-export type Observation = string;
-export type TurnId3 = string;
-export type Start3 = number;
-export type End3 = number;
-export type Text1 = string;
+export type Text = string;
 export type Alternative = string;
 export type WhyItMatters = string;
 export type Tips = Tip[];
 export type Statement = string;
 export type Limits = string[];
-export type GlobalsCompared = number;
-export type AvgAbsGlobalDifference = number | null;
-export type WithinOneShare = number | null;
-export type CountsFlagged = number | null;
 /**
  * Report code (see WARNING_CODES), a result warning code or a pack code.
  */
 export type Code = string;
-export type ItemId5 = string | null;
+export type ItemId4 = string | null;
 export type Warnings = Warning[];
 export type Engine = string;
 export type CodeVersion1 = string;
@@ -171,18 +130,17 @@ export type OutputTokens = number;
 export type CacheReadTokens = number;
 export type CacheWriteTokens = number;
 export type CostUsd = number | null;
-export type Mode = "whole" | "explicit" | "random_window";
+export type Mode = "whole" | "explicit";
 export type StartMs1 = number | null;
 export type EndMs1 = number | null;
 export type StartTurn1 = number | null;
 export type EndTurn1 = number | null;
 export type DurationS = number | null;
-export type Seed = string;
 export type Label4 = string;
 export type Id4 = string;
-export type TurnId4 = string;
-export type Start4 = number;
-export type End4 = number;
+export type TurnId3 = string;
+export type Start3 = number;
+export type End3 = number;
 export type Parts = ClassifierPart[];
 export type Label5 = string;
 
@@ -196,10 +154,8 @@ export interface Report {
   globals: Globals;
   behaviours: Behaviours;
   summaries: Summaries;
-  reasons_audit: ReasonsAudit;
   tips: Tips;
   method: Method;
-  aggregates: Aggregates;
   warnings: Warnings;
   run_info: ReportRunInfo;
   classifier?: Classifier | null;
@@ -219,8 +175,6 @@ export interface Header {
   preset: Preset;
   code_version: CodeVersion;
   params: Params;
-  has_clinician_rating: HasClinicianRating;
-  rating_coverage: RatingCoverage;
 }
 export interface Protocol {
   id: Id;
@@ -251,10 +205,6 @@ export interface SttRun {
 export interface Params {
   [k: string]: unknown;
 }
-export interface RatingCoverage {
-  rated: Rated;
-  total: Total;
-}
 export interface LayoutEntry {
   section: Section;
   title: Title;
@@ -264,32 +214,18 @@ export interface ScorecardRow {
   item_id: ItemId;
   kind: Kind;
   label: Label1;
-  clinician: ClinicianValue;
   onolys: OnolysScoreStats;
-  diff: Diff;
-}
-export interface ClinicianValue {
-  value: Value;
 }
 export interface OnolysScoreStats {
   mean: Mean;
   min: Min;
   max: Max;
   values: Values;
-  value: Value1;
-}
-export interface Diff {
-  signed: Signed;
-  abs: Abs;
-  direction: Direction;
-  status: Status;
-  within_one?: WithinOne;
+  value: Value;
 }
 export interface GlobalEntry {
   item_id: ItemId1;
   onolys: OnolysGlobal;
-  clinician: ClinicianGlobal;
-  diff: Diff;
   explanation: Explanation;
 }
 export interface OnolysGlobal {
@@ -307,29 +243,16 @@ export interface Line {
   end: End;
   quote: Quote;
 }
-export interface ClinicianGlobal {
-  value: Value2;
-  reason?: Reason1;
-  example?: ClinicianExample | null;
-}
-export interface ClinicianExample {
-  at_s?: AtS;
-  text: Text;
-}
 export interface Explanation {
   headline: Headline;
   body: Body;
   onolys_lines: OnolysLines;
-  clinician_support_lines: ClinicianSupportLines;
 }
 export interface BehaviourEntry {
   item_id: ItemId2;
-  clinician_count: ClinicianCount;
-  clinician_note?: ClinicianNote;
   onolys_count: RunStats;
   instances: Instances;
   instances_total: InstancesTotal;
-  diff: Diff;
   explanation: Explanation;
 }
 export interface RunStats {
@@ -349,70 +272,40 @@ export interface Instance {
 export interface SummaryEntry {
   id: Id2;
   label: Label2;
-  clinician: SummaryValue | null;
   onolys: SummaryValue;
   reference: SummaryReference | null;
   note: Note;
 }
 export interface SummaryValue {
-  value: Value3;
+  value: Value1;
   label: Label3;
 }
 export interface SummaryReference {
   fair: Fair;
   good: Good;
 }
-export interface ReasonsAudit {
-  status: Status1;
-  items: Items1;
-}
-export interface AuditItem {
-  item_id: ItemId3;
-  reason: Reason2;
-  claims: Claims;
-}
-export interface AuditClaim {
-  span: Span;
-  verdict: Verdict;
-  explanation: Explanation1;
-  concerns: Concerns;
-  evidence: Evidence1;
-}
-export interface AuditEvidence {
-  turn_id: TurnId2;
-  start: Start2;
-  end: End2;
-  quote: Quote2;
-  role: Role;
-}
 export interface Tip {
   title?: Title1;
   rank: Rank;
-  item_id: ItemId4;
+  item_id: ItemId3;
   observation: Observation;
   quote: TipQuote;
   alternative: Alternative;
   why_it_matters: WhyItMatters;
 }
 export interface TipQuote {
-  turn_id: TurnId3;
-  start: Start3;
-  end: End3;
-  text: Text1;
+  turn_id: TurnId2;
+  start: Start2;
+  end: End2;
+  text: Text;
 }
 export interface Method {
   statement: Statement;
   limits: Limits;
 }
-export interface Aggregates {
-  globals_compared: GlobalsCompared;
-  avg_abs_global_difference: AvgAbsGlobalDifference;
-  within_one_share: WithinOneShare;
-  counts_flagged: CountsFlagged;
-}
 export interface Warning {
   code: Code;
-  item_id?: ItemId5;
+  item_id?: ItemId4;
 }
 export interface ReportRunInfo {
   evaluation: RunInfo;
@@ -469,7 +362,6 @@ export interface SpanInfo {
   start_turn?: StartTurn1;
   end_turn?: EndTurn1;
   duration_s?: DurationS;
-  seed: Seed;
 }
 export interface Classifier {
   parts: Parts;
@@ -482,9 +374,9 @@ export interface ClassifierPart {
   label: Label4;
   probabilities: Probabilities;
   id: Id4;
-  turn_id: TurnId4;
-  start: Start4;
-  end: End4;
+  turn_id: TurnId3;
+  start: Start3;
+  end: End3;
 }
 export interface Probabilities {
   [k: string]: number;

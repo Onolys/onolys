@@ -163,7 +163,6 @@ def _evaluate(ctx, blobs, evaluation, run_doc, session, settings=None) -> None:
         _input_mismatch(sid, run_id)
     params = {
         "change_goal": run_doc.change_goal,
-        "seed": sid,
         "coded_span": (
             run_doc.coded_span.model_dump(exclude_none=True) if run_doc.coded_span else None
         ),

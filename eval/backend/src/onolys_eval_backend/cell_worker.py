@@ -137,7 +137,7 @@ class CellWorker:
                     speaker_map={"subject": session.clinician_speaker},
                     change_goal=session.change_goal, language=session.language,
                     coded_span=session.coded_span, model=cell.route_snapshot.alias,
-                    code_version=cell.git_sha, seed=cell.cell_id,
+                    code_version=cell.git_sha,
                 )
                 llm = await asyncio.to_thread(self._llm, cell)
                 result = await engine.run(request, RunOptions(

@@ -12,12 +12,11 @@ const cpSlice = (text: string, start: number, end: number) =>
 function allLines(r: Report): Line[] {
   const lines: Line[] = [];
   for (const g of r.globals) {
-    lines.push(...g.onolys.evidence, ...g.explanation.onolys_lines, ...g.explanation.clinician_support_lines);
+    lines.push(...g.onolys.evidence, ...g.explanation.onolys_lines);
   }
   for (const b of r.behaviours) {
-    lines.push(...b.instances, ...b.explanation.onolys_lines, ...b.explanation.clinician_support_lines);
+    lines.push(...b.instances, ...b.explanation.onolys_lines);
   }
-  for (const it of r.reasons_audit.items) for (const c of it.claims) lines.push(...c.evidence);
   for (const t of r.tips) lines.push({ ...t.quote, quote: t.quote.text });
   return lines;
 }
@@ -102,13 +101,6 @@ describe("public sample content", () => {
     expect(s.total_mia.reference).toBeNull();
     expect(s.total_mina.onolys).toEqual({ value: 2, label: null });
     expect(s.total_mina.reference).toBeNull();
-    expect(r.summaries.every((x) => x.clinician === null)).toBe(true);
-  });
-
-  it("has no clinician rating and a skipped reasons audit", () => {
-    expect(r.header.has_clinician_rating).toBe(false);
-    expect(r.scorecard.every((x) => x.clinician.value === null && x.diff.status === "not_rated")).toBe(true);
-    expect(r.reasons_audit).toEqual({ status: "skipped", items: [] });
   });
 
   it("3 tips by rank, quotes resolve inside their turns, evidence turn ids exist", () => {
@@ -139,7 +131,7 @@ const validate = new Ajv2020({ allErrors: true, strict: false }).compile(schema)
 
 const reports: [string, unknown][] = [
   ["public sample", drinkingSampleReport],
-  ...["report_full.json", "report_partial.json", "report_no_rating.json"].map((name): [string, unknown] => [
+  ...["report_no_rating.json"].map((name): [string, unknown] => [
     name,
     JSON.parse(readFileSync(resolve(repoRoot, `engine/src/onolys_engine/evaluations/miti/fixtures/evaluation/${name}`), "utf8")),
   ]),
@@ -162,7 +154,7 @@ describe("public sample consistency", () => {
   it("records the whole fictional session and its short-session warning", () => {
     const duration = Math.ceil(Math.max(...drinkingSampleTurns.map((t) => t.end_ms ?? t.start_ms ?? 0)) / 1000);
     expect(drinkingSampleReport.header.coded_span).toBeNull();
-    expect(drinkingSampleReport.run_info.miti.span).toEqual({ mode: "whole", duration_s: duration, seed: "sample" });
+    expect(drinkingSampleReport.run_info.miti.span).toEqual({ mode: "whole", duration_s: duration });
     expect(duration).toBeLessThan(600);
     expect(drinkingSampleReport.warnings).toEqual([{ code: "short_session" }]);
   });

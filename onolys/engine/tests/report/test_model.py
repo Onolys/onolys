@@ -5,8 +5,8 @@ import copy
 import json
 
 import pytest
-from helpers.report_fixtures import REPORT_NAMES, load
 from helpers.report_fixtures import REPORT_SCHEMA as SCHEMA_PATH
+from helpers.report_fixtures import load
 from jsonschema import Draft202012Validator
 from pydantic import ValidationError
 
@@ -19,9 +19,9 @@ from onolys_engine.validate import validate_output
 pytestmark = pytest.mark.unit
 
 
-@pytest.fixture(scope="module", params=REPORT_NAMES)
-def report_doc(request):
-    return load(f"{request.param}.json")
+@pytest.fixture(scope="module")
+def report_doc():
+    return load("report_no_rating.json")
 
 
 @pytest.fixture(scope="module")
@@ -36,26 +36,11 @@ def validator():
     return Draft202012Validator(schema)
 
 
-def test_three_fixture_reports_validate_in_schema_and_models(validator, report_doc):
+def test_fixture_report_validates_in_schema_and_models(validator, report_doc):
     assert list(validator.iter_errors(report_doc)) == []
     assert validate_output(report_doc, validator.schema) == []
     model = Report.model_validate(report_doc)
     assert json.loads(model.model_dump_json(exclude_none=False)) is not None
-
-
-def test_fixture_variants_cover_full_partial_none():
-    full, partial, none = (load(f"{n}.json") for n in REPORT_NAMES)
-    assert full["header"]["has_clinician_rating"] is True
-    assert full["header"]["rating_coverage"]["rated"] == full["header"]["rating_coverage"]["total"]
-    assert partial["header"]["has_clinician_rating"] is True
-    cov = partial["header"]["rating_coverage"]
-    assert 0 < cov["rated"] < cov["total"]
-    assert none["header"]["has_clinician_rating"] is False
-    assert none["reasons_audit"]["status"] == "skipped"
-    assert none["aggregates"]["avg_abs_global_difference"] is None
-    assert none["aggregates"]["within_one_share"] is None
-    assert all(r["clinician"]["value"] is None for r in none["scorecard"])
-    assert none["tips"] and none["method"]["statement"]
 
 
 def _rm(path):
@@ -71,15 +56,11 @@ def _rm(path):
 MUTATIONS = {
     "missing_header": _rm(["header"]),
     "missing_scorecard": _rm(["scorecard"]),
-    "missing_reasons_audit": _rm(["reasons_audit"]),
     "missing_tips": _rm(["tips"]),
     "missing_method": _rm(["method"]),
     "missing_run_info": _rm(["run_info"]),
-    "missing_diff": _rm(["scorecard", 0, "diff"]),
     "bad_version": lambda d: d.update(schema_version="9.9.9"),
     "extra_top_key": lambda d: d.update(surprise=1),
-    "bad_status": lambda d: d["reasons_audit"].update(status="maybe"),
-    "bad_diff_status": lambda d: d["scorecard"][0]["diff"].update(status="close"),
     "bad_kind": lambda d: d["scorecard"][0].update(kind="other"),
     "method_extra_key": lambda d: d["method"].update(extra="x"),
     "negative_offset": lambda d: d["tips"][0]["quote"].update(start=-1),
@@ -92,7 +73,7 @@ MUTATIONS = {
 
 @pytest.mark.parametrize("name", sorted(MUTATIONS))
 def test_malformed_rejected_by_schema_and_models(validator, name):
-    doc = copy.deepcopy(load("report_full.json"))
+    doc = copy.deepcopy(load("report_no_rating.json"))
     MUTATIONS[name](doc)
     assert list(validator.iter_errors(doc)), "schema accepted a malformed report"
     assert validate_output(doc, validator.schema)
@@ -138,14 +119,13 @@ def test_types_load_from_schema_keys():
     assert keys == set(Report.model_fields)
     assert keys == {
         "schema_version", "request_id", "created_at", "header", "layout", "scorecard", "globals",
-        "behaviours", "summaries", "reasons_audit", "tips", "method", "aggregates", "warnings",
+        "behaviours", "summaries", "tips", "method", "warnings",
         "run_info", "classifier",
     }
     assert set(schema["required"]) == keys - {"request_id", "classifier"}
     assert set(schema["$defs"]["Header"]["properties"]) == {
         "change_goal", "protocol", "language", "coded_span", "subject_speaker", "n_runs",
-        "models", "stt", "preset", "code_version", "params", "has_clinician_rating",
-        "rating_coverage",
+        "models", "stt", "preset", "code_version", "params",
     }
 
 
@@ -166,13 +146,8 @@ def _lines(doc):
     out = []
     for g in doc["globals"]:
         out += g["onolys"]["evidence"] + g["explanation"]["onolys_lines"]
-        out += g["explanation"]["clinician_support_lines"]
     for b in doc["behaviours"]:
         out += b["instances"] + b["explanation"]["onolys_lines"]
-        out += b["explanation"]["clinician_support_lines"]
-    for item in doc["reasons_audit"]["items"]:
-        for c in item["claims"]:
-            out += c["evidence"]
     for t in doc["tips"]:
         q = t["quote"]
         out.append({**q, "quote": q["text"]})

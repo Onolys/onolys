@@ -5,13 +5,10 @@
  * source of truth.
  */
 import type { components, paths } from "./schema";
-import type { AuditClaim, Report } from "./report";
+import type { Report } from "./report";
 
 export type { Report } from "./report";
 export type {
-  AuditClaim,
-  AuditEvidence,
-  Diff,
   Explanation,
   Instance,
   Line,
@@ -20,8 +17,6 @@ export type {
 
 export type Schemas = components["schemas"];
 export type SessionState = Schemas["SessionRef"]["status"];
-export type ClaimVerdict = AuditClaim["verdict"];
-export type EvidenceRole = AuditClaim["evidence"][number]["role"];
 export type ErrorCode = Schemas["ErrorDetailModel"]["code"];
 /** Report body as stored by the API (`ReportView.report` is an opaque object in OpenAPI). */
 export type ReportBody = Report;

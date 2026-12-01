@@ -1,4 +1,4 @@
-"""`build_report_no_rating`: schema validity, no-rating shape, run info, parity with the golden."""
+"""`build_report`: schema validity, run info, parity with the golden."""
 
 import json
 from dataclasses import replace
@@ -13,7 +13,7 @@ from onolys_engine.report.base import Tip, Warning
 from onolys_engine.report.config import load_report_config
 from onolys_engine.scoring.provenance import RunInfo
 from onolys_engine.scoring.result import Classifier, CodedSpan, MitiResult, ResultWarning
-from onolys_engine.steps.report import build_report_no_rating
+from onolys_engine.steps.report import build_report
 from onolys_engine.transcript_v1 import Transcript
 
 pytestmark = pytest.mark.unit
@@ -43,7 +43,7 @@ def inputs():
 
 
 def doc(**over):
-    return json.loads(build_report_no_rating(**{**inputs(), **over}).model_dump_json())
+    return json.loads(build_report(**{**inputs(), **over}).model_dump_json())
 
 
 def test_validates_against_the_report_schema():
@@ -99,32 +99,16 @@ def test_layout_follows_report_yaml():
 
 def test_disabled_section_is_left_out_of_the_layout():
     secs = [replace(s, enabled=False) if s.id == "tips" else s for s in CFG.sections]
-    r = build_report_no_rating(**{**inputs(), "cfg": replace(CFG, sections=secs)})
+    r = build_report(**{**inputs(), "cfg": replace(CFG, sections=secs)})
     assert "tips" not in [e.section for e in r.layout]
-
-
-def test_no_rating_nulls_and_skipped():
-    d = doc()
-    assert d["aggregates"] == {"globals_compared": 0, "avg_abs_global_difference": None,
-                               "within_one_share": None, "counts_flagged": None}
-    assert d["reasons_audit"] == {"status": "skipped", "items": []}
-    assert d["header"]["has_clinician_rating"] is False
-    assert d["header"]["rating_coverage"] == {"rated": 0, "total": 14}
-    assert all(r["clinician"]["value"] is None for r in d["scorecard"])
-    assert all(r["diff"]["status"] == "not_rated" for r in d["scorecard"])
-    assert len(d["tips"]) >= 3 and d["method"]["statement"]
-    assert all(s["clinician"] is None for s in d["summaries"])
 
 
 def test_explanations_are_onolys_only():
     d = doc()
     for g in d["globals"]:
         assert g["explanation"]["body"][0].startswith("Onolys scored ")
-        assert g["explanation"]["clinician_support_lines"] == []
-        assert g["clinician"] == {"value": None, "reason": None, "example": None}
     for b in d["behaviours"]:
         assert b["explanation"]["body"] == [f"Onolys counted {b['onolys_count']['mean']:g}."]
-        assert b["clinician_count"] is None
 
 
 def test_header_fields():
@@ -138,7 +122,7 @@ def test_header_fields():
 
 
 def test_text_only_transcript_has_null_stt():
-    r = build_report_no_rating(**{**inputs(), "stt": None})
+    r = build_report(**{**inputs(), "stt": None})
     assert r.header.stt is None
 
 
@@ -146,7 +130,7 @@ def test_span_reaches_the_header():
     kw = inputs()
     span = CodedSpan(start_ms=60000, end_ms=1260000)
     result = kw["result"].model_copy(update={"coded_span": span})
-    r = build_report_no_rating(**{**kw, "result": result})
+    r = build_report(**{**kw, "result": result})
     assert r.header.coded_span.start_ms == 60000 and r.header.coded_span.end_ms == 1260000
 
 
@@ -205,7 +189,7 @@ def test_run_warnings_reach_the_report_deduped():
 
 def test_instances_are_never_truncated():
     kw = inputs()
-    r = build_report_no_rating(**kw)
+    r = build_report(**kw)
     res = kw["result"]
     run = next(x for x in res.results if x.run_index == res.aggregate.representative_run)
     for b in r.behaviours:

@@ -233,7 +233,6 @@ if (typeof window !== "undefined") {
   window.addEventListener("beforeunload", (e) => {
     if (activeUploadCount() > 0) {
       e.preventDefault();
-      e.returnValue = ""; // legacy browsers need a value to show the prompt
     }
   });
 }

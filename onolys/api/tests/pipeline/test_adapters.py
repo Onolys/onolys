@@ -20,7 +20,7 @@ pytestmark = pytest.mark.unit
 REPORT = Draft202012Validator(json.loads(REPORT_SCHEMA.read_text()))
 AUDIO = AudioRef(uri="gs://b/u/s/audio/canonical.flac", mime="audio/flac", duration_ms=1000)
 CTX = RunOptions(request_id="req-1")
-PARAMS = {"change_goal": "cut back", "seed": "sess-1", "language": "en",
+PARAMS = {"change_goal": "cut back", "language": "en",
           "n_runs": 2, "preset": "default", "code_version": "abc"}  # fmt: skip
 
 
@@ -104,7 +104,6 @@ async def test_eval_deterministic_and_schema_valid():
     assert a.artifacts["tips"] == b.artifacts["tips"]
     assert a.report["scorecard"] == b.report["scorecard"]
     assert not list(REPORT.iter_errors(a.report))
-    assert a.report["reasons_audit"]["status"] == "skipped"
     assert a.report["header"]["stt"]["provider"] == "fixture"
     t = await transcribe(FixtureStt())
     texts = {x.id: x.text for x in t.turns}
@@ -113,11 +112,11 @@ async def test_eval_deterministic_and_schema_valid():
         assert texts[q["turn_id"]][q["start"] : q["end"]] == q["text"]
 
 
-async def test_eval_no_rating_valid():
+async def test_eval_report_has_all_miti_rows():
     o = await evaluate()
     assert not list(REPORT.iter_errors(o.report))
-    assert o.report["reasons_audit"]["status"] == "skipped"
-    assert o.report["aggregates"]["within_one_share"] is None
+    assert len(o.report["scorecard"]) == 14
+    assert len(o.report["globals"]) == 4 and len(o.report["behaviours"]) == 10
 
 
 @pytest.mark.parametrize("span", [

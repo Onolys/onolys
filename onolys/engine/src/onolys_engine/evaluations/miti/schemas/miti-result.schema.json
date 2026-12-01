@@ -698,8 +698,7 @@
         "mode": {
           "enum": [
             "whole",
-            "explicit",
-            "random_window"
+            "explicit"
           ],
           "title": "Mode",
           "type": "string"
@@ -763,15 +762,10 @@
           ],
           "default": null,
           "title": "Duration S"
-        },
-        "seed": {
-          "title": "Seed",
-          "type": "string"
         }
       },
       "required": [
-        "mode",
-        "seed"
+        "mode"
       ],
       "title": "SpanInfo",
       "type": "object"

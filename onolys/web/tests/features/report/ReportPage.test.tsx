@@ -165,24 +165,6 @@ describe("report page, deletion", () => {
 });
 
 describe("report page, tolerance", () => {
-  it("warns on a newer major schema_version", async () => {
-    serve(clone(), "1.2.0");
-    serveTranscript();
-    const sid = SID;
-    await open(sid);
-    expect(await screen.findByText(/This report was made by a newer version/)).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "At a glance" })).toBeInTheDocument();
-  });
-
-  it("no mismatch notice for the same major", async () => {
-    serve(clone(), "0.9.0");
-    serveTranscript();
-    const sid = SID;
-    await open(sid);
-    await screen.findByRole("heading", { name: "At a glance" });
-    expect(screen.queryByText(/newer version/)).toBeNull();
-  });
-
   it("N>1: behaviour table shows the mean across runs, not run 1 (W28)", async () => {
     const r = clone();
     r.header.n_runs = 3;

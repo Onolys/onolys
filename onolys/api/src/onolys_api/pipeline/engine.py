@@ -49,7 +49,7 @@ class Evaluation(Protocol):
         progress_cb: ProgressCb | None = None,
     ) -> EvaluationOutput:
         """`speaker_map = {"subject": <transcript speaker label>}`. `params` =
-        {change_goal, seed, language, n_runs, preset, code_version}.
+        {change_goal, coded_span, language, n_runs, preset, code_version}.
         Raises AdapterError when the run fails (coding failure)."""
         ...
 
@@ -111,7 +111,6 @@ class RealEvaluation:
                 if params.get("coded_span") else None
             ),
             n_runs=params.get("n_runs") or 1,
-            seed=params.get("seed"),
             preset=params.get("preset"),
             code_version=params.get("code_version"),
             stt_run=SttRun.model_validate(params["stt_run"]) if params.get("stt_run") else None,
