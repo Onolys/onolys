@@ -1,8 +1,7 @@
 import { Link } from "react-router";
+import { LINK } from "@ds";
 import { useAuth } from "@ds/auth";
 import { ROUTES } from "../constants";
-
-const LINK = "text-primary underline underline-offset-4";
 
 export function NotFound() {
   const { phase } = useAuth();

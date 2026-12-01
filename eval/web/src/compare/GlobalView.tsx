@@ -1,7 +1,5 @@
 import type { ReactNode } from 'react';
-import { NOTE, Select } from '@ds';
-import { DataTable, type Column } from '../ui/DataTable';
-import { Disclosure } from '../ui/Disclosure';
+import { NOTE, Select, DataTable, type Column, Disclosure } from '@ds';
 import { ToggleChipGroup } from '../ui/ToggleChipGroup';
 import { GLOBAL_RATING_IDS } from '../constants';
 import type { CompareGlobals, GlobalRepeat, GlobalSession, GlobalTip } from './compareApi';

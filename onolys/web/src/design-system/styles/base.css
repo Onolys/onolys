@@ -75,7 +75,10 @@
   .ui-table td { display: grid; grid-template-columns: 7rem minmax(0, 1fr); gap: .5rem; border-bottom: 0; }
   .ui-table td::before { content: attr(data-label); font-size: .72rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted-foreground); font-weight: 600; }
   .ui-cell { white-space: normal; overflow-wrap: anywhere; }
+  .ui-table td:has(> .ui-cell:empty) { display: none; }
 }
+.ui-table-wrap-cells .ui-cell { white-space: normal; overflow-wrap: anywhere; }
+.ui-table-sticky th { position: sticky; top: 0; z-index: 1; background: var(--muted, #eef2f1); }
 
 .ui-table-value { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 .ui-toggle-chip-group { display: flex; flex-wrap: wrap; gap: .5rem; min-width: 0; }

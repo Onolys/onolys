@@ -7,6 +7,7 @@ import type { CodedRow, TurnsState } from "./codedRows";
 import {
   Button,
   Card,
+  Section,
   Table,
   TableBody,
   TableCell,
@@ -26,22 +27,14 @@ import { CELL, FORMULA, GLOBAL_LABEL, GROUPS, LABEL, STATUS, TBL, TH, spanText, 
 
 type Turn = components["schemas"]["TranscriptTurn"];
 
-export function Section({
-  id,
-  title,
-  children,
-}: {
-  id: string;
-  title: string;
-  children: ReactNode;
-}) {
+function TitledSection({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (
-    <section id={id} aria-labelledby={`${id}-h`} className="grid grid-cols-1 gap-4 border-t border-border pt-8">
+    <Section id={id} aria-labelledby={`${id}-h`} className="grid grid-cols-1 gap-4 space-y-0 border-t border-border pt-8">
       <h2 id={`${id}-h`} className="m-0 text-lg font-semibold leading-tight text-balance">
         {title}
       </h2>
       {children}
-    </section>
+    </Section>
   );
 }
 
@@ -62,7 +55,7 @@ const valueText = (id: string, v: number | null | undefined) => {
 export function Glance({ r, turns }: { r: Report; turns: readonly Turn[] | null }) {
   const labels = new Map((r.scorecard ?? []).map((s) => [s.item_id, s.label]));
   return (
-    <Section id="glance" title="At a glance">
+    <TitledSection id="glance" title="At a glance">
       <ul className="m-0 grid list-none grid-cols-1 rounded-md border border-border p-0">
         {(r.globals ?? []).map((g) => {
           const score = g.onolys?.score ?? null;
@@ -149,7 +142,7 @@ export function Glance({ r, turns }: { r: Report; turns: readonly Turn[] | null 
       <p className="text-xs text-muted-foreground">
         Fair and good are reference levels, not pass marks.
       </p>
-    </Section>
+    </TitledSection>
   );
 }
 
@@ -158,7 +151,7 @@ export function Feedback({ r, turns }: { r: Report; turns: readonly Turn[] | nul
   if (tips.length === 0) return null;
   const index = new Map((turns ?? []).map((t, i) => [t.id, i + 1]));
   return (
-    <Section id="feedback" title="Feedback: ideas to try">
+    <TitledSection id="feedback" title="Feedback: ideas to try">
       <p className={NOTE}>
         Listed in order of priority. Start with the first.
       </p>
@@ -199,7 +192,7 @@ export function Feedback({ r, turns }: { r: Report; turns: readonly Turn[] | nul
           );
         })}
       </ol>
-    </Section>
+    </TitledSection>
   );
 }
 
@@ -217,7 +210,7 @@ export function Counts({ r }: { r: Report }) {
       ? String(Math.round(ids.reduce((a, id) => a + (means.get(id) ?? 0), 0)))
       : NO_DATA;
   return (
-    <Section id="counts" title="Behaviour counts">
+    <TitledSection id="counts" title="Behaviour counts">
       <div className={TBL}>
         <Table aria-label="Behaviour counts">
           <TableHeader>
@@ -256,7 +249,7 @@ export function Counts({ r }: { r: Report }) {
           </TableBody>
         </Table>
       </div>
-    </Section>
+    </TitledSection>
   );
 }
 
@@ -271,7 +264,7 @@ export function TranscriptSection({
 }) {
   const { open } = useCodedDialog();
   return (
-    <Section id="transcript" title="Coded transcript">
+    <TitledSection id="transcript" title="Coded transcript">
       {turns.status === "ready" ? (
         <p className={NOTE}>
           {rows.length} utterances, {practitioner} from the practitioner. Each
@@ -299,7 +292,7 @@ export function TranscriptSection({
             : "Open coded transcript"}
         </Button>
       </div>
-    </Section>
+    </TitledSection>
   );
 }
 
@@ -312,7 +305,7 @@ export function Notes({ r }: { r: Report }) {
   ];
   if (items.length === 0) return null;
   return (
-    <Section id="notes" title="Notes">
+    <TitledSection id="notes" title="Notes">
       <ul className="m-0 grid list-disc gap-2 pl-5">
         {items.map((text) => (
           <li key={text} className={NOTE}>
@@ -320,6 +313,6 @@ export function Notes({ r }: { r: Report }) {
           </li>
         ))}
       </ul>
-    </Section>
+    </TitledSection>
   );
 }

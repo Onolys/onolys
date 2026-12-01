@@ -1,5 +1,5 @@
-import { Disclosure } from '../ui/Disclosure';
 import type { ReportCode } from './compareApi';
+import { Disclosure } from '@ds';
 
 /** Display form of a code everywhere it is listed: uppercase id plus the engine's label. */
 export const codeText = (code: ReportCode) => `${code.id.toUpperCase()} · ${code.label}`;

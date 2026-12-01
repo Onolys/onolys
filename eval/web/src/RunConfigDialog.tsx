@@ -1,7 +1,6 @@
 import { Copy } from 'lucide-react';
 import { useState, type RefObject } from 'react';
-import { Button, StatusChip } from '@ds';
-import { Disclosure } from './ui/Disclosure';
+import { Button, StatusChip, Disclosure } from '@ds';
 import type { RunSummary } from './api';
 import { prettyJson } from './JsonViewer';
 import { AppDialog } from './ui/AppDialog';
