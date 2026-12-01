@@ -1,10 +1,10 @@
 """Tests for seed-secrets.py logic (stub Secret Manager client, no network). Run: python3 -m pytest infra/scripts -q"""
 import importlib.util
 import pathlib
+from types import SimpleNamespace
 
 import pytest
 from google.api_core import exceptions
-from types import SimpleNamespace
 
 spec = importlib.util.spec_from_file_location("seed_secrets", pathlib.Path(__file__).with_name("seed-secrets.py"))
 seed = importlib.util.module_from_spec(spec)

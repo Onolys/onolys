@@ -6,6 +6,7 @@ from typing import Literal
 
 from onolys_api.data.blobs import BlobNotFoundError
 from onolys_api.data.models import Doc
+from onolys_api.data.store import NotFoundError, get_unowned_doc, in_transaction
 from onolys_api.transcription.transcript import (
     TranscriptInputError,
     inferred_clinician_speaker,
@@ -19,7 +20,7 @@ from onolys_eval.gold import Gold
 from pydantic import BaseModel, Field
 
 from onolys_eval_backend.constants import GOLD_PREFIX, TRANSCRIPT_PREFIX
-from onolys_eval_backend.storage import read_json
+from onolys_eval_backend.uploads.common import read_json
 
 
 class SessionImportError(ValueError):
@@ -137,3 +138,26 @@ def ensure_session(services, source: SessionSource) -> str:
     )
     services.repository.create_session(session)
     return session.sid
+
+
+class SessionOps:
+    """Mixed into the repository; uses its `db` and `sessions`."""
+
+    def create_session(self, session: EvalSession) -> None:
+        ref = self.sessions.document(session.sid)
+
+        def create(txn):
+            snap = ref.get(transaction=txn)
+            if snap.exists:
+                if snap.get("input_sha256") != session.input_sha256:
+                    raise ValueError("Session fingerprint mismatch")
+                return
+            txn.create(ref, session.to_store())
+
+        in_transaction(self.db, create)
+
+    def get_session(self, sid: str) -> EvalSession | None:
+        try:
+            return get_unowned_doc(self.db, self.sessions.document(sid).path, EvalSession)
+        except NotFoundError:
+            return None

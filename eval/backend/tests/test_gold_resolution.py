@@ -6,7 +6,7 @@ from onolys_api.data.local_blobs import LocalBlobStore
 from onolys_engine import CodedSpan, Transcript
 
 from onolys_eval_backend.eval_sessions import SessionImportError, SessionSource, resolve_gold
-from onolys_eval_backend.storage import write_json
+from onolys_eval_backend.uploads.common import write_json
 
 PATH = "datasets/synthetic/one/gold.json"
 SPAN = {"start_turn": 0, "end_turn": 2}

@@ -9,7 +9,7 @@ from helpers.repository import list_runs
 from helpers.runs import SEL1, SEL2, queued, saved_upload, start
 
 from onolys_eval_backend.runs import create
-from onolys_eval_backend.storage import read_json, write_json
+from onolys_eval_backend.uploads.common import read_json, write_json
 
 
 def test_launch_collects_all_matches_before_writing_any_runs(services):

@@ -11,7 +11,7 @@ from onolys_engine import MAX_CHANGE_GOAL_CHARS
 
 from onolys_eval_backend.constants import CELL_MAX_ATTEMPTS, MAX_UNITS
 from onolys_eval_backend.eval_group import build_run_doc, session_entry
-from onolys_eval_backend.storage import write_json
+from onolys_eval_backend.uploads.common import write_json
 
 
 def rerun(c, rid, **changes):

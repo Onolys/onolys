@@ -118,7 +118,7 @@ def test_app_constructs_without_provider_credentials(monkeypatch):
 def test_services_accept_native_store_and_shared_blob_injection(tmp_path):
     from onolys_api.data.local_blobs import LocalBlobStore
 
-    from onolys_eval_backend.services import EvalServices
+    from onolys_eval_backend.app import EvalServices
 
     blobs, repository, queue = LocalBlobStore(tmp_path), object(), object()
     services = EvalServices(EvalConfig(**ENV), blobs=blobs, repository=repository, queue=queue)

@@ -16,7 +16,7 @@ from onolys_engine import PriceBook
 from onolys_eval_backend.cell_worker import CellWorker
 from onolys_eval_backend.eval_cells import EvalCell, RouteSnapshot
 from onolys_eval_backend.runs import create
-from onolys_eval_backend.runs.models import RunRequest
+from onolys_eval_backend.runs.responses import RunRequest
 from onolys_eval_backend.scheduler import admission, recovery, state, tick
 from onolys_eval_backend.scheduler.plan import provider_of, run_id_for
 
