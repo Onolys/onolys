@@ -1,11 +1,11 @@
 /** The required "Change goal" field, shared by the upload screen and the session-page recovery form. */
 import { Label, Textarea } from "@ds";
 import { useId } from "react";
-import { unwrap } from "../../api/client";
-import { ApiError } from "../../api/errors";
-import type { ApiClient } from "../../api/client";
-import { CHANGE_GOAL_MAX } from "../../constants";
-import { goalCard, softCount } from "./goal";
+import { unwrap } from "@/api/client";
+import { ApiError } from "@/api/errors";
+import type { ApiClient } from "@/api/client";
+import { CHANGE_GOAL_MAX } from "@/constants";
+import { goalCard, softCount } from "@/shared/goal";
 
 /**
  * Save the goal as the final no-rating card. 409 `rating_final` (already final) counts as done;

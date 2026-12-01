@@ -19,7 +19,7 @@ import { Link } from "react-router";
 import { unwrap } from "../../api/client";
 import { describeError, pageLoadError } from "../../api/errors";
 import { useApiClient } from "../../api/useApiClient";
-import { ErrorCard } from "../session/ErrorCard";
+import { ErrorCard } from "@/shared/ErrorCard";
 import type { components } from "../../api/schema";
 import { chipFor, sessionsRefetchInterval } from "./chips";
 import { ROUTES, SESSIONS_PAGE_SIZE, reportPath, sessionPath } from "../../constants";

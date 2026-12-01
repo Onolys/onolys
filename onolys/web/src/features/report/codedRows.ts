@@ -1,6 +1,6 @@
 import type { components } from "../../api/schema";
 import type { GlobalEntry, Report } from "../../api/report";
-import { codePointLength } from "./codepoints";
+import { codePointLength } from "@/shared/codepoints";
 
 type Turn = components["schemas"]["TranscriptTurn"];
 

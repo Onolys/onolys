@@ -1,7 +1,7 @@
 import { Button } from "@ds";
 import { Link } from "react-router";
 import { messageForCode } from "../../api/errors";
-import { ErrorCard } from "./ErrorCard";
+import { ErrorCard } from "@/shared/ErrorCard";
 import { ROUTES } from "../../constants";
 
 /**

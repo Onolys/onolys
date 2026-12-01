@@ -12,7 +12,7 @@ import type { Report } from "../../api/report";
 import { Button, H1, LINK, LINK_BTN, NOTE, PAGE } from "@ds";
 import { useApiClient } from "../../api/useApiClient";
 import { DeleteSession } from "../session/DeleteSession";
-import { ErrorCard } from "../session/ErrorCard";
+import { ErrorCard } from "@/shared/ErrorCard";
 import { ReportView as ReportDocument, type TurnsState } from "./ReportView";
 import { sessionPath } from "../../constants";
 

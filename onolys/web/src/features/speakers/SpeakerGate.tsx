@@ -10,7 +10,7 @@ import { useState } from "react";
 import { unwrap } from "../../api/client";
 import { describeError } from "../../api/errors";
 import { useApiClient } from "../../api/useApiClient";
-import { ErrorCard } from "../session/ErrorCard";
+import { ErrorCard } from "@/shared/ErrorCard";
 
 export interface SpeakerGateProps {
   sessionId: string;
