@@ -1,0 +1,37 @@
+# Cutover evidence (2026-12-01)
+
+## A. Old eval run data (project onolys-eval)
+- Firestore (default): 0 collections / 0 docs found (`eval_runs`, `eval_cells`, `eval_sessions`, `eval_slots`, `eval_uploads` all empty). Nothing to delete or backfill.
+- GCS `onolys-eval-audio`: deleted `eval/` (26 objects, old per-run artifacts) and `gold/` (12 pinned gold objects). Bucket now empty.
+
+## B. Indexes (eval/firestore.indexes.json)
+- File no longer has an endpoint index (D08). Created composites with gcloud: `eval_runs (owner_uid ASC, created_at DESC)` and `eval_runs (share_reference ASC, created_at DESC)`. Both READY.
+
+## C. Non-English datasets
+- Deleted `datasets/midas-es/` and `datasets/phac-fr/` in `onolys-eval-datasets`. No Firestore dataset docs exist.
+
+## D. Datasets re-converted and re-uploaded
+Source: public fetch into `~/.cache/onolys-eval` (no prior cache), `onolys-eval convert`, `onolys-eval upload` (PDF sets need `--extra convert`). Manifests have no `endpoint` key (D08 removed it; none expected). Read back every `manifest.json` and every session `gold.json` from the bucket: 0 mismatches vs local converted gold. Aggregate gold hash = sha256 over per-session gold sha256 digests, first 16 hex.
+
+| dataset | sessions | objects | aggregate gold hash |
+|---|---|---|---|
+| annomi | 133 | 267 | 3e16c95f83952950 |
+| annosum-mi | 131 | 263 | 04d7baa0ae4435ef |
+| automisc-human | 20 | 41 | 752ad098213f78c2 |
+| casaa-miti-practice | 12 | 49 | 52f07b70bbbe20b0 |
+| casaa-miti421-video2013 | 8 | 33 | 41f18c3a1c7bf3be |
+| hlqc | 258 | 517 | 36b5d98c264a9776 |
+| mi-tags-sample | 2 | 5 | 8084155da897d89a |
+| phac-en | 4 | 9 | 8158e59d016c9ab8 |
+| welivita-mi | 2000 | 4001 | 98156f9e7254473d |
+
+## E. Eval WIF Terraform: NOT APPLIED (stopped per rule)
+Full plan (`eval/infra/isolated-environment`, versions pinned to current latest secret versions): 10 add, 3 change, 3 destroy. Expected: provider condition in-place, `deployer_wif` replace. Also wanted: destroy `google_project_iam_member.deployer["roles/firebasehosting.admin"]`, new `module.hosting_publisher` (pool, provider, SA, 3 IAM members, WIF binding), new custom role `sign_blob` plus replace of `sign_as_self` (moved from `api_self_token_creator`), in-place updates of backend and worker Cloud Run (secret refs `latest` -> numbered, env drift). A targeted plan is impossible without also targeting those moved resources. Needs owner decision for a full apply.
+Notes: root needs `TF_VAR_secret_versions` (no default); live services still use `latest`. Script path: `python3 onolys/infra/scripts/live-tfvars.py eval`.
+
+## F. Staging resolver WIF: NOT APPLIED (stopped)
+Targeted plan must include moved resources and then shows 6 add, 1 change, 5 destroy: resolver provider in-place, `release_resolver_wif` replace (expected), plus replaces of `auth_email` custom role, `auth_email["api"]`/`["worker"]` project IAM members, `sign_as_self`, and new `sign_blob` role (product API/worker auth IAM). Untargeted plan also destroys pr_preview resources. Not applied.
+
+## G. GitHub
+- Environment `eval` created; deployment branch policies: `["main"]` only (custom policies, protected_branches=false).
+- Repo variable `GCP_REGION=us-central1` set on Onolys/onolys.
