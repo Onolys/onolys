@@ -2,10 +2,12 @@
 
 from copy import deepcopy
 
+import pytest
 from helpers.app import client
 from helpers.runs import SEL2, queued, start
 from helpers.uploads import gold, transcript
 from onolys_api.data.local_blobs import LocalBlobStore
+from onolys_eval.canonical import canonical_sha256
 
 from onolys_eval_backend.uploads.common import read_json, write_json
 
@@ -113,6 +115,35 @@ def test_dataset_session_without_gold_still_runs(services):
     assert response.status_code == 200, response.text
     run = services.repository.get_run(response.json()["runs"][0]["run_id"])
     assert run["engine"] == "miti" and run["completed_units"] == 0
+
+
+@pytest.mark.parametrize(("mode", "status"), [("published", 200), ("changed", 422), ("missing", 422)])
+def test_dataset_run_verifies_the_published_gold(services, mode, status):
+    manifest_path = "datasets/synthetic/manifest.json"
+    gold_path = "datasets/synthetic/one/gold.json"
+    raw_gold = read_json(services.datasets, gold_path)
+    manifest = read_json(services.datasets, manifest_path)
+    manifest["gold_sha256"] = {"one": canonical_sha256(raw_gold)}
+    write_json(services.datasets, manifest_path, manifest)
+    if mode == "missing":
+        services.datasets.delete(gold_path)
+    if mode == "changed":
+        raw_gold["parse"]["method"] = "auto+override"
+        write_json(services.datasets, gold_path, raw_gold)
+    response = start(client(services=services))
+    assert response.status_code == status, response.text
+
+
+def test_empty_published_gold_map_keeps_a_session_transcript_only(services):
+    path = "datasets/synthetic/manifest.json"
+    manifest = read_json(services.datasets, path)
+    write_json(services.datasets, path, {**manifest, "gold_sha256": {}})
+
+    response = start(client(services=services))
+    assert response.status_code == 200, response.text
+    run = services.repository.get_run(response.json()["runs"][0]["run_id"])
+    (sid,) = run["sessions"]
+    assert services.repository.get_session(sid).gold_ref is None
 
 
 def test_dataset_runs_never_read_the_audio_bucket(services, tmp_path):

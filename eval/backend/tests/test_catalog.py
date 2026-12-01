@@ -410,6 +410,7 @@ def test_published_fields_are_read_but_not_served_by_the_catalog(catalog_service
     read = read_dataset(catalog_services.datasets, "synthetic")
     assert read.label_coverage.counts == ["question"] and read.dataset_notes == ["A note."]
     detail = client(catalog_services).get("/v1/datasets/synthetic", headers=AUTH).json()
+    assert detail["sessions"][0]["has_gold"] is True
     assert not {"label_coverage", "dataset_notes", "gold_sha256"} & detail.keys()
 
 

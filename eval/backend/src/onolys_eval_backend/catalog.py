@@ -203,6 +203,18 @@ def read_dataset(bucket: BlobStore, dataset_id: str) -> PublishedManifest:
     return manifest
 
 
+def dataset_gold_hashes(bucket: BlobStore, manifest: PublishedManifest) -> dict[str, str | None]:
+    """List labeled sessions and their published hashes, if available."""
+    if "gold_sha256" in manifest.model_fields_set:
+        return dict(manifest.gold_sha256)
+
+    # Older manifests omitted the map, so discover gold by object presence for those only.
+    prefix = f"{DATASETS_PREFIX}{manifest.dataset_id}/"
+    objects = set(bucket.list_keys(prefix))
+    return {session.session_id: None for session in manifest.sessions
+            if f"{prefix}{session.session_id}/gold.json" in objects}
+
+
 @router.get("/datasets", response_model=DatasetListResponse)
 def datasets(request: Request) -> DatasetListResponse:
     try:
@@ -237,10 +249,10 @@ def dataset_detail(request: Request, dataset_id: str) -> DatasetDetail:
     try:
         bucket = request.app.state.services.datasets
         manifest = read_dataset(bucket, dataset_id)
-        objects = set(bucket.list_keys(f"{DATASETS_PREFIX}{dataset_id}/"))
+        labeled = dataset_gold_hashes(bucket, manifest)
         sessions = [DatasetSession(
             **session.model_dump(),
-            has_gold=f"{DATASETS_PREFIX}{dataset_id}/{session.session_id}/gold.json" in objects,
+            has_gold=session.session_id in labeled,
         ) for session in manifest.sessions]
         return DatasetDetail(
             **manifest.model_dump(exclude={"sessions", *PUBLISHED_ONLY_FIELDS}), sessions=sessions)

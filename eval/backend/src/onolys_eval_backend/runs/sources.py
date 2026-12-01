@@ -4,7 +4,7 @@ from fastapi import HTTPException
 from onolys_api.data.blobs import BlobNotFoundError
 
 from onolys_eval_backend.access import owned_upload
-from onolys_eval_backend.catalog import read_dataset
+from onolys_eval_backend.catalog import dataset_gold_hashes, read_dataset
 from onolys_eval_backend.constants import DATASETS_PREFIX
 from onolys_eval_backend.eval_sessions import (
     EvalSession,
@@ -21,11 +21,11 @@ def dataset_sources(services, body):
     sessions = {s.session_id: s for s in manifest.sessions}
     if any(sid not in sessions for sid in ref.session_ids):
         raise ValueError("Unknown dataset session")
+    gold_hashes = dataset_gold_hashes(services.datasets, manifest)
     sources = []
     for sid in ref.session_ids:
         session = sessions[sid]
         base = f"{DATASETS_PREFIX}{ref.dataset_id}/{sid}"
-        has_gold = f"{base}/gold.json" in services.datasets.list_keys(f"{base}/gold.json")
         sources.append(
             SessionSource(
                 dataset_id=ref.dataset_id,
@@ -33,7 +33,8 @@ def dataset_sources(services, body):
                 source="dataset",
                 title=session.title,
                 transcript_path=f"{base}/transcript.json",
-                gold_path=f"{base}/gold.json" if has_gold else None,
+                gold_path=f"{base}/gold.json" if sid in gold_hashes else None,
+                gold_sha256=gold_hashes.get(sid),
                 change_goal=session.change_goal,
                 coded_span=session.coded_span.model_dump() if session.coded_span else None,
                 language=body.language,

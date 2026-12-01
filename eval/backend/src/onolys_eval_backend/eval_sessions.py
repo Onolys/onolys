@@ -99,6 +99,7 @@ class SessionSource:
     change_goal: str | None
     coded_span: dict | None
     language: str | None = None
+    gold_sha256: str | None = None
 
 
 def _pin(blobs, prefix: str, payload: dict) -> BlobRef:
@@ -126,9 +127,12 @@ def resolve_gold(reader, source: SessionSource, transcript: Transcript, span) ->
     if not source.gold_path:
         return None
     try:
-        gold = Gold.model_validate(read_json(reader, source.gold_path))
+        raw_gold = read_json(reader, source.gold_path)
     except BlobNotFoundError:
         raise SessionImportError("Gold for this session is no longer available") from None
+    if source.gold_sha256 is not None and canonical_sha256(raw_gold) != source.gold_sha256:
+        raise SessionImportError("Gold does not match the published content hash")
+    gold = Gold.model_validate(raw_gold)
     if source.dataset_id and (
         gold.dataset_id != source.dataset_id or gold.session_id != source.dataset_session_id
     ):
