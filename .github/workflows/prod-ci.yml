@@ -429,6 +429,9 @@ jobs:
         run: |
           uv sync --frozen --package onolys-engine
           uv run --no-sync --package onolys-engine pytest onolys/infra/scripts -q
+      - name: Cloud Run ownership contract (offline)
+        working-directory: .
+        run: python3 -m unittest scripts/ci/test_cloudrun_ownership.py
 
   # Always runs (even when nothing was selected) so the required check never stays pending.
   prod-required:

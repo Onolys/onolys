@@ -79,9 +79,11 @@ jobs:
           HOSTING_SA: ${{ vars.PROD_HOSTING_SA }}
           GH_TOKEN: ${{ github.token }}
         run: python3 -I scripts/ci/hosting_release.py preflight
-      - uses: ./.github/actions/validate-release-target
+      - id: auth
+        uses: ./.github/actions/auth-staging-registry
         with:
-          role: staging
+          registry-wif-provider: ${{ vars.STAGING_RESOLVER_WIF_PROVIDER }}
+          registry-service-account: ${{ vars.STAGING_RESOLVER_SA }}
           project: ${{ vars.STAGING_GCP_PROJECT }}
           wif-provider: ${{ vars.STAGING_WIF_PROVIDER }}
           deployer-sa: ${{ vars.STAGING_DEPLOYER_SA }}
@@ -89,12 +91,6 @@ jobs:
           firebase-api-key: ${{ vars.STAGING_ISOLATED_VITE_FIREBASE_API_KEY }}
           firebase-auth-domain: ${{ vars.STAGING_ISOLATED_VITE_FIREBASE_AUTH_DOMAIN }}
           firebase-app-id: ${{ vars.STAGING_ISOLATED_VITE_FIREBASE_APP_ID }}
-      - id: auth
-        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2.1.13
-        with:
-          workload_identity_provider: ${{ vars.STAGING_RESOLVER_WIF_PROVIDER }}
-          service_account: ${{ vars.STAGING_RESOLVER_SA }}
-          token_format: access_token
       - name: Pick the commit (input sha, else prod version tag, else pushed tag commit, else what staging api runs now)
         id: sha
         env:

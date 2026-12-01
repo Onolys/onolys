@@ -60,6 +60,8 @@ jobs:
         run: |
           uv run --no-sync --package onolys-eval pytest eval/scripts/ci
           python3 -m unittest scripts/ci/test_release_target.py
+      - name: Cloud Run ownership contract (offline)
+        run: python3 -m unittest scripts/ci/test_cloudrun_ownership.py
 
   eval-infra:
     needs: changes
