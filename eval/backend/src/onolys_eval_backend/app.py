@@ -53,7 +53,7 @@ def create_app(
 
     if config is None:
         config = EvalConfig()
-    configure_logging(config.git_sha)
+    configure_logging(config.git_sha or "dev")
     app = FastAPI(title="Onolys eval backend", docs_url=None, redoc_url=None, openapi_url=None)
     # Routers access these through request.app.state; construction performs no cloud I/O.
     app.state.config = config

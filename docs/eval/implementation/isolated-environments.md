@@ -21,7 +21,8 @@ stale-work reconciliation. [API routes and settings](../reference/backend-api.md
 Both services use `ENV=staging` and load routing and transcription
 configuration in `config/staging/`. The shared `onolys-api` runtime accepts
 `local`, `test`, `staging` and `prod`, with `staging` for deployed non-production
-services. The shared environment includes `MAX_PER_PROVIDER`, and both services
+services. Terraform sets `MAX_PER_PROVIDER` on both services and defaults to two
+in-flight eval cells per provider. Both services
 mount matching numbered versions of `ALLOWED_EMAILS` and `UID_HMAC_KEY`. The
 worker mounts provider credentials from the Terraform-owned `llm_secrets` and
 `stt_secrets` maps of Secret Manager IDs. The operator supplies the eval

@@ -55,7 +55,7 @@ class EvalCell(Doc):
     run_info: dict[str, Any] = Field(default_factory=dict)
 
 
-def create_cell(db: Db, cell: EvalCell, *, owner: str | None = None) -> bool:
+def create_cell(db: Db, cell: EvalCell, *, owner: str) -> bool:
     ref = db.client.collection(CELLS_COLLECTION).document(cell.cell_id)
 
     def create(txn):
@@ -76,7 +76,7 @@ def create_cell(db: Db, cell: EvalCell, *, owner: str | None = None) -> bool:
             raise ValueError("Eval session not found")
         if data.get("cancel_requested") or data.get("status") not in ACTIVE_RUN_STATES:
             return False
-        if owner and (data.get("tick_owner") != owner or not data.get("tick_lease_until")
+        if (not owner or data.get("tick_owner") != owner or not data.get("tick_lease_until")
                       or datetime.fromisoformat(data["tick_lease_until"]) <= datetime.now(UTC)):
             return False
         if cell.status != "pending" or cell.attempt != 0:

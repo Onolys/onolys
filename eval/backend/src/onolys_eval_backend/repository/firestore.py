@@ -100,14 +100,6 @@ class FirestoreEvalRepository(LeaseOps, CellOps):
     def delete_run(self, run_id):
         self.runs.document(run_id).delete()
 
-    def list_runs(self, limit=100):
-        if limit < 1:
-            raise ValueError('limit must be positive')
-        page = query_unowned(
-            self.db, self.runs.id, _Record, order=(("created_at", "DESCENDING"),), limit=limit
-        )
-        return {doc.id: doc.model_dump(mode="json", exclude={"id"}) for doc in page.items}
-
     def find_duplicate_runs(self, dedupe_key: str, uid: str) -> list[dict]:
         fields = ("combo_key", "engine", "status", "created_at", "engine_version")
         page = query_unowned(

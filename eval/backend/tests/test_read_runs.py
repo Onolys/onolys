@@ -45,7 +45,8 @@ def test_unit_shape_ids_and_never_inline_output(services):
     body = detail(c, rid)
     (ai,) = body["units"]
     assert units_of(body, engine="human") == []
-    assert ai["unit_id"] == run_id and ai["run_id"] == run_id and ai["prod_session_id"] == sid
+    assert ai["unit_id"] == run_id and ai["run_id"] == run_id
+    assert services.repository.get_cell(run_id).sid == sid
     assert (ai["session_id"], ai["attempt"], ai["repeat"], ai["combo_key"]) == ("one", 0, 0, LOW)
     assert ai["combo"] == body["combo"] and ai["error"] is None
     assert ai["status"] == "done" and ai["cost_usd_est"] == 0.25

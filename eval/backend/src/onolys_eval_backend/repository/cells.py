@@ -40,9 +40,6 @@ class CellOps:
         except NotFoundError:
             return None
 
-    def _insert_cell(self, cell: EvalCell) -> bool:
-        return eval_cells.create_cell(self.db, cell)
-
     def admit_cell(self, eval_run_id: str, owner: str, cell: EvalCell) -> bool:
         if cell.eval_run_id != eval_run_id:
             raise ValueError("Cell belongs to another eval run")

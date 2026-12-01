@@ -5,6 +5,7 @@ from dataclasses import replace
 import pytest
 from helpers.app import AUTH, client
 from helpers.read_runs import make_run, two_session_services
+from helpers.repository import list_runs
 from helpers.runs import SEL1, SEL2, queued, saved_upload, start
 
 from onolys_eval_backend.runs import create
@@ -18,7 +19,7 @@ def test_launch_collects_all_matches_before_writing_any_runs(services):
     another, _ = make_run(c, selection={**SEL1, "efforts": ["high"]}, allow_duplicates=True)
     repo.update_run(rid, {"status": "done"})
     repo.update_run(another, {"status": "running"})
-    before = repo.list_runs()
+    before = list_runs(repo)
     queue_before = list(queued(services))
 
     response = start(c, selection=SEL2, allow_duplicates=False)
@@ -32,12 +33,12 @@ def test_launch_collects_all_matches_before_writing_any_runs(services):
         }}
         for run_id, doc in before.items()
     }
-    assert repo.list_runs() == before and queued(services) == queue_before
+    assert list_runs(repo) == before and queued(services) == queue_before
 
     allowed = start(c, selection=SEL2, allow_duplicates=True)
     assert allowed.status_code == 200, allowed.text
     assert len(allowed.json()["runs"]) == 2
-    assert len(repo.list_runs()) == 4 and len(queued(services)) == 4
+    assert len(list_runs(repo)) == 4 and len(queued(services)) == 4
 
 
 @pytest.mark.parametrize(("status", "expected"), [
@@ -129,7 +130,7 @@ def test_explicit_effective_settings_are_duplicates_of_omitted_defaults(services
             "start_turn": 0, "end_turn": 2, "start_ms": None, "end_ms": None,
         })
     first_id, _ = make_run(c, **selection)
-    before = services.repository.list_runs()
+    before = list_runs(services.repository)
     queue_before = list(queued(services))
 
     response = start(c, **selection, **settings)
@@ -137,7 +138,7 @@ def test_explicit_effective_settings_are_duplicates_of_omitted_defaults(services
     error = response.json()["error"]
     assert error["code"] == "duplicate_runs"
     assert [match["run_id"] for match in error["matches"]] == [first_id]
-    assert services.repository.list_runs() == before
+    assert list_runs(services.repository) == before
     assert queued(services) == queue_before
 
 
@@ -209,7 +210,7 @@ def test_dedupe_key_tracks_execution_settings(services, monkeypatch, change):
         overrides["engines"] = ["oneshot-single"]
     elif change == "version":
         old_identity = create.engine_identity()
-        monkeypatch.setattr(create, "engine_identity", lambda: {
+        monkeypatch.setattr(create, "engine_identity", lambda _git_sha: {
             **old_identity, "engine_version": old_identity["engine_version"] + 1,
         })
     else:

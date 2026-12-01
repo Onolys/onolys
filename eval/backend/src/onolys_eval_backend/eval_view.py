@@ -95,7 +95,7 @@ def build_units(services, doc):
             unit = {
                 "unit_id": cell["run_id"] or placeholder_unit_id(sid, cell),
                 "session_id": cell["dataset_session_id"], "run_id": cell["run_id"],
-                "prod_session_id": sid, "attempt": cell["attempt"], "final": True,
+                "attempt": cell["attempt"], "final": True,
                 "engine": cell["engine"], "combo": plan["combo"], "combo_key": cell["combo_key"],
                 "repeat": cell["repeat"], "status": cell["status"], "error": cell["error"],
                 "started": cell["started"], "ended": cell["ended"], "run_info": cell["run_info"],

@@ -61,7 +61,7 @@ export function NewRun({ api, onLaunchCreated }: { api: EvalApi; onLaunchCreated
     let active = true;
     api.options(mode, mode === 'upload' ? uploadId : undefined).then(result => {
       if (!active) return;
-      const defaults = result.defaults[mode];
+      const { defaults } = result;
       const choices = modelChoices(result, defaults.engines);
       setOptions(result);
       setEngines(defaults.engines);

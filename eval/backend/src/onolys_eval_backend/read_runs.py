@@ -135,7 +135,10 @@ def rerun(request: Request, run_id: str, body: RerunRequest | None = None):
     services = request.app.state.services
     saved = require_run(services.repository, run_id, request.state.user_uid, write=True)
     try:
-        return rerun_saved(services, saved, body, request.state.user_email, request.state.user_uid)
+        return rerun_saved(
+            services, request.app.state.config, saved, body,
+            request.state.user_email, request.state.user_uid,
+        )
     except ModelKindMismatch as error:
         raise HTTPException(422, error.detail) from None
     except SavedInputUnavailable as error:

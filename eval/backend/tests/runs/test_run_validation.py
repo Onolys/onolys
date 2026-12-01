@@ -2,6 +2,7 @@
 
 import pytest
 from helpers.app import AUTH, client
+from helpers.repository import list_runs
 from helpers.runs import SEL1, SEL2, SELECTION_JEV, queued, saved_upload, start
 
 
@@ -22,7 +23,7 @@ def test_bad_selection_never_writes(services, overrides):
     before = (services.audio_bucket.list_keys(""), services.datasets.list_keys(""))
     response = start(client(services=services), **overrides)
     assert response.status_code == 422
-    assert services.repository.list_runs() == {} and queued(services) == []
+    assert list_runs(services.repository) == {} and queued(services) == []
     assert (services.audio_bucket.list_keys(""), services.datasets.list_keys("")) == before
 
 
@@ -41,7 +42,7 @@ def test_exceeding_units_cap_creates_no_runs_sessions_blobs_or_ticks(services, s
     assert response.json()["detail"] == (
         "Run has 500 units; the maximum is 499. Remove sessions, combos or repeats."
     )
-    assert services.repository.list_runs() == {} and queued(services) == []
+    assert list_runs(services.repository) == {} and queued(services) == []
     assert list(services.repository.sessions.stream()) == []
     assert sorted(services.blobs.list_keys("")) == before
 
@@ -53,7 +54,7 @@ def test_oneshot_without_change_goal_is_422_before_writes(services):
     before = services.audio_bucket.list_keys("")
     response = start(client(services=services), input={"upload_id": "saved"}, engines=["oneshot-single"])
     assert response.status_code == 422 and "change goal" in response.text
-    assert services.repository.list_runs() == {} and services.audio_bucket.list_keys("") == before
+    assert list_runs(services.repository) == {} and services.audio_bucket.list_keys("") == before
 
 
 @pytest.mark.parametrize(
@@ -84,7 +85,7 @@ def test_model_kind_mismatch_rejects_whole_launch_before_writes(
         "engine": engine,
         "model": model,
     }
-    assert services.repository.list_runs() == {} and queued(services) == []
+    assert list_runs(services.repository) == {} and queued(services) == []
     assert list(services.repository.sessions.stream()) == []
     assert (services.blobs.list_keys(""), services.datasets.list_keys("")) == before
 

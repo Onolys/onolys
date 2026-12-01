@@ -11,6 +11,7 @@ from google.cloud import firestore
 from helpers.compare_edits import delete_seeded, unique_id
 from helpers.compare_seed import seed
 from helpers.paths import ROUTES_YAML
+from helpers.repository import admit_test_cell
 from onolys_api.data.local_blobs import LocalBlobStore
 from onolys_engine import Route, fixture_transcript
 
@@ -34,7 +35,7 @@ def firestore_services(root: Path, *, project="demo-test"):
         "AUTH_PROJECT": "demo-test", "ALLOWED_EMAILS": "allowed@example.test",
         "AUDIO_BUCKET": "", "DATASETS_BUCKET": "datasets-test", "UID_HMAC_KEY": "test-key",
         "TASKS_QUEUE": "eval", "TASKS_SA": "tasks@demo-test.iam.gserviceaccount.com",
-        "SERVICE_URL": "https://backend.example", "WORKER_URL": "https://worker.example",
+        "MAX_PER_PROVIDER": "2", "WORKER_URL": "https://worker.example",
         "TASKS_OIDC_AUDIENCE": "https://worker.example",
         "DEFAULT_PRESET": "configured-prod",
         "ROUTES_FILE": str(ROUTES_YAML),
@@ -147,7 +148,7 @@ def create_cell(services, **overrides):
         "route_snapshot": RouteSnapshot(route=Route(litellm_id="openai/fixture")),
         **overrides,
     })
-    assert services.repository._insert_cell(cell)
+    assert admit_test_cell(services.repository, cell)
     return cell
 
 

@@ -2,11 +2,8 @@
 
 from typing import Annotated
 
-from onolys_eval.constants import DEFAULT_EVALUATION
 from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
-
-from onolys_eval_backend.constants import CELL_TIMEOUT_S, ROUTER_ALLOWED_FAILS, ROUTER_COOLDOWN_S
 
 
 class EvalConfig(BaseSettings):
@@ -35,24 +32,12 @@ class EvalConfig(BaseSettings):
     uid_hmac_key: SecretStr = Field(min_length=1, validation_alias="UID_HMAC_KEY")
     tasks_queue: str = Field(min_length=1, validation_alias="TASKS_QUEUE")
     tasks_sa: str = Field(min_length=1, validation_alias="TASKS_SA")
-    service_url: str = Field(min_length=1, validation_alias="SERVICE_URL")
     worker_url: str = Field(min_length=1, validation_alias="WORKER_URL")
     task_audience: str = Field(min_length=1, validation_alias="TASKS_OIDC_AUDIENCE")
     default_preset: str = Field(min_length=1, validation_alias="DEFAULT_PRESET")
     routes_file: str = Field(min_length=1, validation_alias="ROUTES_FILE")
-    prod_engine: str = Field(default=DEFAULT_EVALUATION, validation_alias="PROD_ENGINE")
-    git_sha: str = Field(default="dev", validation_alias="GIT_SHA")
-    max_per_provider: int = Field(default=2, ge=1, validation_alias="MAX_PER_PROVIDER")
-    internal_retries: int = Field(default=1, ge=0, validation_alias="INTERNAL_RETRIES")
-    cell_timeout_s: float = Field(
-        default=CELL_TIMEOUT_S, gt=0, validation_alias="CELL_TIMEOUT_S"
-    )
-    router_allowed_fails: int = Field(
-        default=ROUTER_ALLOWED_FAILS, ge=0, validation_alias="ROUTER_ALLOWED_FAILS"
-    )
-    router_cooldown_s: float = Field(
-        default=ROUTER_COOLDOWN_S, ge=0, validation_alias="ROUTER_COOLDOWN_S"
-    )
+    git_sha: str | None = Field(default=None, validation_alias="GIT_SHA")
+    max_per_provider: int = Field(ge=1, validation_alias="MAX_PER_PROVIDER")
     fake_blob_dir: str = Field(default="", validation_alias="FAKE_BLOB_DIR")
     fake_blob_base_url: str = Field(default="", validation_alias="FAKE_BLOB_BASE_URL")
     blob_signer_email: str = Field(default="", validation_alias="BLOB_SIGNER_EMAIL")
@@ -84,7 +69,7 @@ class EvalConfig(BaseSettings):
             raise ValueError("CORS_ORIGINS must list exact origins (no wildcards)")
         return value
 
-    @field_validator("service_url", "worker_url", "task_audience")
+    @field_validator("worker_url", "task_audience")
     @classmethod
     def normalize_url(cls, value):
         return value.rstrip("/")
