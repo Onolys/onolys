@@ -7,7 +7,7 @@ export const isActiveRun = (run: Pick<RunSummary, 'status'>) => isActiveStatus(r
 export const canCancelRun = (run: RunSummary) => isActiveRun(run) && !run.cancel_requested;
 export const CANCELLATION_NOTE = 'Cancelled — runs already in progress will finish; no new runs start.';
 /** Preserve a successful request while an older status read catches up. */
-export function mergeRunStatus<T extends RunSummary>(previous: T, fresh: T): T {
+export function mergeRunStatus<T extends RunSummary>(previous: Pick<RunSummary, 'cancel_requested'>, fresh: T): T {
   return { ...fresh, cancel_requested: isActiveRun(fresh) && Boolean(previous.cancel_requested || fresh.cancel_requested) };
 }
 export function CancellationNote({ run }: { run: RunSummary }) {
@@ -29,7 +29,7 @@ export function CancelRunDialog({ api, run, onClose, onUpdated, returnFocus }: {
       try { const reply = await api.cancel(run.run_id); requested = isActiveRun(reply); }
       catch (e) { if (!(e instanceof ApiError && e.status === 409)) throw e; }
       const fresh = await api.run(run.run_id);
-      onUpdated(mergeRunStatus({ ...fresh, cancel_requested: requested }, fresh));
+      onUpdated(mergeRunStatus({ cancel_requested: requested }, fresh));
       onClose();
     } catch (e) { setError(e instanceof Error ? e.message : 'Could not cancel run. Please try again.'); }
     finally { lock.current = false; setPending(false); }

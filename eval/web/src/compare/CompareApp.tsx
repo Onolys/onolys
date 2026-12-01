@@ -148,5 +148,5 @@ export function CompareApp({api,state,navigate}:{api:EvalApi;state:CompareUrlSta
   event.preventDefault();tabRefs.current[next]?.focus();navigate({...activeState,tab:tabs[next].id});
  }}>{item.label}</button>)}</div>
  <CodeLegend codes={reports?.codes??[]}/>
- <div role="tabpanel" id="compare-panel" aria-labelledby={`compare-tab-${tab}`} tabIndex={0}>{lineView||globalView||tabFailure||(!active?loadingTab:tab==='deep-dive'?<DeepDive {...props} meta={data.meta} codes={reports?.codes??[]} data={active as Report}/>:<ReportView report={active as Report} legend={legend} state={activeState} navigate={navigate}/>)}</div></>:cohort?.error?<Failure error={cohort.error} runId={runId} navigate={navigate} retry={retryOverview}/>:<p role="status">Loading Compare…</p>}</section>;
+ <div role="tabpanel" id="compare-panel" aria-labelledby={`compare-tab-${tab}`} tabIndex={0}>{lineView||globalView||tabFailure||(!active?loadingTab:tab==='deep-dive'?<DeepDive {...props} meta={data.meta} codes={reports?.codes??[]} data={active as Report}/>:<ReportView key={tab} report={active as Report} legend={legend} state={activeState} navigate={navigate}/>)}</div></>:cohort?.error?<Failure error={cohort.error} runId={runId} navigate={navigate} retry={retryOverview}/>:<p role="status">Loading Compare…</p>}</section>;
 }
