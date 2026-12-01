@@ -49,3 +49,10 @@ Pinned secret versions (numbers only): eval UID_HMAC_KEY=1, ALLOWED_EMAILS=2, GE
 
 ### Remaining drift (read-only, -lock=false)
 - Full staging: 8 add / 5 change / 17 destroy. Full prod: 11 add / 4 change / 4 destroy (prod plan used staging's pinned versions of 1; recheck before real use).
+
+## I. Terraform Cloud Run ownership fix and staging resolver apply (2026-12-01)
+- Fix merged: PR #161 (067550ad). Terraform ignores `template[0].containers[0].env` (plus image) on all Cloud Run services; deploys own env and secret refs after first create. `git_sha`/`llm_*` mirroring and `live-tfvars.py` removed. `PR_PREVIEW` is read nowhere (stale in live env only).
+- Read-only plans after fix: staging 8/4/17, prod 11/2/4, eval No changes. No env/secret removals on any Cloud Run service (staging api: template revision/name drift only; worker ingress ALL -> INTERNAL_ONLY).
+- Staging targeted apply (resolver + 55 required moved targets, secret versions all 1): 6 added, 3 changed, 5 destroyed. Only IAM/role/WIF changes plus Cloud Run api (revision/name null, new revision 00116 Ready, env intact incl. AI_*, SESSION_CAP_DAY, UID_HMAC_KEY, RESEND_API_KEY) and worker (ingress internal-only, 00029 Ready).
+- Verify: `github-resolver` attributeCondition lists prod-deploy-prod.yml on main and refs/tags/v; `release_resolver_wif` bound to prod-deploy-prod.yml. api traffic stays on its pinned revision (Ready).
+- Eval: Terraform now reports no changes; no apply needed. Traffic 100% on Ready revisions backend 00024 / worker 00026; failed 00025 / 00027 remain latest-created until the next eval-deploy ships a new revision.
