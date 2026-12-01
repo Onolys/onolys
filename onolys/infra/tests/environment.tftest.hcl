@@ -587,8 +587,8 @@ run "api_signer_has_only_self_blob_signing" {
   variables {
     project = "onolys-test"
     service_account = {
-      name  = "projects/onolys-test/serviceAccounts/api@onolys-test.iam.gserviceaccount.com"
-      email = "api@onolys-test.iam.gserviceaccount.com"
+      name  = "projects/onolys-test/serviceAccounts/test-api@onolys-test.iam.gserviceaccount.com"
+      email = "test-api@onolys-test.iam.gserviceaccount.com"
     }
   }
 
