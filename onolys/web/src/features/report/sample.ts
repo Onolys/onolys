@@ -4,6 +4,8 @@
  */
 import type { Explanation, Line, Report } from "../../api/report";
 import type { components } from "../../api/schema";
+import { codePointLength } from "@/shared/codepoints";
+import { CODE_META } from "./codeMeta";
 
 type Turn = components["schemas"]["TranscriptView"]["turns"][number];
 
@@ -87,7 +89,7 @@ export const drinkingSampleTurns: Turn[] = ROWS.map(([sp, text], i) => ({
 export const drinkingSampleNotCoded: ReadonlySet<string> = new Set(["t53"]);
 
 const turnOf = (n: number): Turn => drinkingSampleTurns[n - 1];
-const cpLen = (s: string) => Array.from(s).length;
+const cpLen = codePointLength;
 
 /** Line covering `span` (a substring of utterance `n`; default the whole utterance), code-point offsets. */
 function lineOf(n: number, span?: string): Line {
@@ -137,18 +139,7 @@ const GLOBALS: { id: string; label: string; score: number; reason: string; utts:
   },
 ];
 
-const COUNTS: { id: Code; label: string }[] = [
-  { id: "gi", label: "Giving Information" },
-  { id: "persuade", label: "Persuade" },
-  { id: "persuade_permission", label: "Persuade with Permission" },
-  { id: "question", label: "Question" },
-  { id: "sr", label: "Simple Reflection" },
-  { id: "cr", label: "Complex Reflection" },
-  { id: "affirm", label: "Affirm" },
-  { id: "seek_collab", label: "Seek Collaboration" },
-  { id: "emphasize_autonomy", label: "Emphasize Autonomy" },
-  { id: "confront", label: "Confront" },
-];
+const COUNTS = (Object.keys(CODE_META) as Code[]).map((id) => ({ id, label: CODE_META[id].label }));
 
 const behaviours: Report["behaviours"] = COUNTS.map((c) => {
   const instances: Report["behaviours"][number]["instances"] = [];

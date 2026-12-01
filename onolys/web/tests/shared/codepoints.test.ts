@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildIndexMap, codePointLength, sliceCodePoints } from "@/features/report/codepoints";
+import { buildIndexMap, codePointLength, sliceCodePoints } from "@/shared/codepoints";
 
 describe("codepoints", () => {
   it("counts code points, not UTF-16 units", () => {

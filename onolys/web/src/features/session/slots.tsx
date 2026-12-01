@@ -4,7 +4,7 @@
  */
 import type { SessionStatusDoc } from "../../api/statusListener";
 import { SpeakerGate } from "../speakers/SpeakerGate";
-import { SetupFallback } from "../rating/SetupFallback";
+import { SetupFallback } from "./SetupFallback";
 export { UploadSlot } from "../upload/UploadSlot";
 
 export interface SlotProps {

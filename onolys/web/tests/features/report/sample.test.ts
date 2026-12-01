@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import type { Line, Report } from "@/api/report";
 import { drinkingSampleNotCoded, drinkingSampleReport, drinkingSampleTurns } from "@/features/report/sample";
 import { countsFromRows } from "tests/helpers/countsFromRows";
+import { CODE_META } from "@/features/report/codeMeta";
 import { buildCodedRows, evidenceUtterances } from "@/features/report/codedRows";
 
 const cpSlice = (text: string, start: number, end: number) =>
@@ -171,5 +172,14 @@ describe("public sample consistency", () => {
       expect(source).toBeDefined();
       expect(Array.from(source!.text).slice(line.start, line.end).join("")).toBe(line.quote);
     }
+  });
+});
+
+describe("sample MITI catalog", () => {
+  it("scorecard and behaviours use the shared catalog ids and labels, in order", () => {
+    const ids = Object.keys(CODE_META);
+    expect(drinkingSampleReport.behaviours.map((b) => b.item_id)).toEqual(ids);
+    const counts = drinkingSampleReport.scorecard.filter((s) => s.kind === "count");
+    expect(counts.map((s) => [s.item_id, s.label])).toEqual(ids.map((id) => [id, CODE_META[id].label]));
   });
 });

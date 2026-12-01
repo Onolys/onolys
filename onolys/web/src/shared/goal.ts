@@ -2,9 +2,9 @@
  * The change goal: the only field of the stored rating card. Local check, the card sent to the API, and
  * the field message for a 422 `rating_invalid`. The coded span is never sent (the engine picks it).
  */
-import { CHANGE_GOAL_MAX } from "../../constants";
-import type { ApiError } from "../../api/errors";
-import type { RatingCard } from "../../api/types";
+import { CHANGE_GOAL_MAX } from "@/constants";
+import type { ApiError } from "@/api/errors";
+import type { RatingCard } from "@/api/types";
 
 /** Character count by code points, like the API's length check; never blocks typing. */
 export function softCount(value: string, limit: number) {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ApiError } from "@/api/errors";
-import { goalCard, goalFromCard, goalIssue, goalIssueFromApi, softCount } from "@/features/rating/goal";
+import { goalCard, goalFromCard, goalIssue, goalIssueFromApi, softCount } from "@/shared/goal";
 
 const detail = (field: string, issue: string) => ({ code: "rating_invalid" as const, field, issue: issue as never, message: `${field}: ${issue}` });
 

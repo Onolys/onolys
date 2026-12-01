@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 import { describeError } from "../../api/errors";
 import type { SessionStatusDoc } from "../../api/statusListener";
 import { useApiClient } from "../../api/useApiClient";
-import { ErrorCard } from "../session/ErrorCard";
+import { ErrorCard } from "@/shared/ErrorCard";
 import { FileNotices } from "./FileNotices";
 import { prepareUpload } from "./startUpload";
 import { getJob, subscribeRegistry, type UploadJob } from "./uploader";
