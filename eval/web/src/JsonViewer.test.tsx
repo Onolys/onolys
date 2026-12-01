@@ -45,3 +45,13 @@ it('shows the JSON in a keyboard-focusable monospace block that wraps and scroll
   expect(rule).toMatch(/white-space: pre-wrap;/);
   expect(css).toMatch(/\.eval-config-json pre \{[^}]*monospace/);
 });
+it('Esc and the close button ask to close the dialog', async () => {
+  const onOpenChange = vi.fn();
+  render(<JsonDialog open onOpenChange={onOpenChange} title="Payload" value={value} />);
+  const dialog = await screen.findByRole('dialog', { name: 'Payload' });
+  fireEvent.keyDown(dialog, { key: 'Escape' });
+  expect(onOpenChange).toHaveBeenCalledWith(false);
+  onOpenChange.mockClear();
+  fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+  expect(onOpenChange).toHaveBeenCalledWith(false);
+});
