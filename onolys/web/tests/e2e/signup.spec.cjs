@@ -32,6 +32,20 @@ test.describe("signup", () => {
     await expect(page).toHaveURL(/verify-email/);
   });
 
+  test("verify-email page hints at the spam folder, nudges once, then verification lands on the dashboard", async ({ page }) => {
+    const email = "spam-hint@example.com";
+    let verificationRequests = 0;
+    page.on("request", (r) => { if (r.url().endsWith("/v1/auth/email/verification") && r.method() === "POST") verificationRequests++; });
+    await signUp(page, email);
+    await expect(page).toHaveURL(/\/verify-email/);
+    await expect(page.getByText(/spam folder/i)).toBeVisible();
+    await page.getByRole("button", { name: "I've verified", exact: true }).click();
+    await expect(page.getByRole("status")).toContainText("haven't seen your verification");
+    expect(verificationRequests).toBe(1);
+    await verifyEmail(page, email);
+    await expect(page.getByRole("heading", { name: /^Welcome/ })).toBeVisible();
+  });
+
   test("Use a different email returns to /signup", async ({ page }) => {
     await signUp(page, "diff@example.com");
     await page.getByRole("button", { name: "Use a different email" }).click();

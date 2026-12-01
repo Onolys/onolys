@@ -68,7 +68,6 @@ export const UPLOAD_LIMITS_STALE_MS = 60 * 60 * 1000;
 export const UPLOAD_MAX_AUTO_RETRIES = 2;
 /** Wait before automatic upload retry n (0-based): 1 s, 2 s. */
 export const UPLOAD_RETRY_BACKOFF_MS = 1000;
-export const RATING_AUTOSAVE_RETRY_MS = 5000;
 export const VOICE_RELAY_SUBPROTOCOL = "onolys-voice";
 export const VOICE_RELAY_FIREBASE_PROTOCOL_PREFIX = "firebase.";
 export const INTERVIEW_TOKEN_WAIT_MS = 10_000;
