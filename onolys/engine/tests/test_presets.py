@@ -1,7 +1,6 @@
 import json
 
 import pytest
-
 from helpers.config import ROUTES_FILE
 
 from onolys_engine.errors import ConfigError, InputError
