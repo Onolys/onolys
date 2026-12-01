@@ -8,7 +8,7 @@ date: 2026-11-30
 Repo/branch: Onolys/onolys / `docs/repo-merge` · Depends on: 01 (layout, root-context Dockerfiles), 02 (`onolys/web` shared UI, eval web alias), 03 (`onolys/infra/models.yaml` baked into eval image, required manifest `endpoint`) · Owns: `.github/workflows/**`, `.github/actions/**`, `.github/path-filters.yml`, root `scripts/ci/**` new guards, `.jscpd.json`, eval deploy cutover, catalog 503 fix · Does NOT own: rule text (05), the move (01), audit and jscpd flip to blocking (06).
 
 ## TL;DR
-Merged repo, two independent pipelines. Product: `prod-ci`, `prod-deploy-staging`, `prod-deploy-prod`, `prod-nightly`, `prod-pr-preview(-cleanup)`. Eval: `eval-ci`, `eval-deploy`. Shared: `repo-checks` (import guard, jscpd report, docs links, actionlint, path-filter tests). One file `.github/path-filters.yml` decides what each change touches; the same file routes CI on PRs and gates deploys on main. Deploys compare main against the SHA each service currently runs, so skipped or cancelled runs never lose a change. Eval keeps its GCP project `onolys-eval`; only its GitHub-side identity moves.
+Merged repo, two independent pipelines. Product: `prod-ci`, `prod-deploy-staging`, `prod-deploy-prod`, `prod-nightly`, `prod-pr-preview(-cleanup)`. Eval: `eval-ci`, `eval-deploy`. Shared: `repo-checks` (import guard, jscpd report, docs links, actionlint, path-filter tests). One file `.github/path-filters.yml` decides what each change touches; the same file routes CI on PRs and gates deploys on main. Deploys and main-push CI compare head against the commit of the last successful run of the same workflow on main, so skipped, cancelled, failed or partly failed runs never lose a change. Eval keeps its GCP project `onolys-eval`; only its GitHub-side identity moves.
 
 ## Problem
 - Two repos, two CIs, two deploy chains; after the merge a naive root CI would deploy everything on every commit [verified: `deploy-staging.yml` runs on every green main push, no path filter].
@@ -61,8 +61,8 @@ Prod deploy is a manual tag/dispatch promoting the staging SHA, so eval-only com
 ### R3 Path filter design and deploy gate
 - Single `.github/path-filters.yml` with flags `prod`, `eval`, `docs`, plus the per-package flags `prod-ci` uses today (engine, api, web, infra, rules) re-rooted; anchors keep it transitive as now [verified: `ci.yml` filter]. Consumed by `dorny/paths-filter` (already pinned in `ci.yml`).
 - No `on.paths` on CI workflows. Each CI workflow always starts, a `changes` job computes flags, a final `*-required` job always runs and passes when nothing was selected. Reason: a workflow skipped by `on.paths` leaves a required check pending forever.
-- PRs: flags from the PR diff. Push to main: the workflow's area flag from `base: github.event.before`; area untouched -> all jobs skipped, gate green; area touched -> all jobs forced (today's exact-candidate behaviour). Main push concurrency changes to `cancel-in-progress: false` so no main commit loses its CI.
-- Deploys: a first `scope` job runs `dorny/paths-filter` with `base: <SHA the service runs now>` (Cloud Run revision env `GIT_SHA`, already set by `_deploy-cloudrun`) and `ref: head_sha`. It outputs `deploy`; build and deploy jobs need it. Fail open: base unreadable or not an ancestor (first eval deploy from the merged repo; old eval SHAs do not exist here) -> deploy. Why not `head^`: squash-merge commits are single-parent, but a cancelled or superseded run would lose its changes.
+- PRs: flags from the PR diff. Push to main: the workflow's area flags diffed against the head commit of the last successful push-triggered run of the same CI workflow on main (`scripts/ci/last_green.py` via `gh api`; fail open = all jobs on); area untouched -> all jobs skipped, gate green; area touched -> all jobs forced (today's exact-candidate behaviour). Main push concurrency changes to `cancel-in-progress: false` so no main commit loses its CI.
+- Deploys: the reusable `_deploy-scope.yml` runs `dorny/paths-filter` with `base: <head_sha of the last successful workflow_run-triggered run of this deploy workflow on main>` (GitHub API, `actions: read`; no cloud credentials) and `ref: head_sha`. It outputs `deploy`; build and deploy jobs need it. A run is green only after Hosting, rules and smoke pass, so a partial failure is retried next time; a failed or untrusted CI run fails `scope` so it never becomes the base. Fail open: no green run yet (first run under a new workflow name), API error, or base not an ancestor -> deploy. Manual dispatch runs never count as green. Why not Cloud Run `GIT_SHA`: it is written before Hosting/rules/smoke, so a partial failure would never retry, and reading it needs GCP auth in `scope`. Why not `head^`: a cancelled or superseded run would lose its changes.
 
 ### R4 Path-filter test before deploys are enabled
 1. `scripts/ci/path_filters_cases.json`: sample diffs (one per matrix row, plus `eval/README.md`, `docs/x.md`, `onolys/infra/prod/routes.yaml`, `uv.lock`) with expected flags. `scripts/ci/test_path_filters.cjs` loads the real filter file and matches with `micromatch` (`dot: true`, the matcher dorny uses). Runs in `repo-path-filters` on every PR, so a filter edit that misroutes fails.
@@ -118,8 +118,8 @@ Required work: (a) `gcloud logging read` on `onolys-eval-backend-eval`, resource
 PR / push main
   .github/path-filters.yml  --dorny--> prod-ci / eval-ci / repo-checks (changes -> jobs -> *-required)
 main push, CI green
-  prod-ci ok -> prod-deploy-staging.scope (diff vs staging GIT_SHA) -> build -> deploy
-  eval-ci ok -> eval-deploy.scope        (diff vs eval GIT_SHA)    -> build -> deploy worker/backend/site/firestore
+  prod-ci ok -> prod-deploy-staging.scope (diff vs last green run of this workflow) -> build -> deploy
+  eval-ci ok -> eval-deploy.scope        (diff vs last green run of this workflow) -> build -> deploy worker/backend/site/firestore
 tag v* / dispatch -> prod-deploy-prod (resolve staging SHA, promote)
 Docker: `docker build -f onolys/api/Dockerfile .` and `-f eval/backend/Dockerfile .` (context = root)
 ```
@@ -129,7 +129,7 @@ Dockerignore (01 open item 2, resolved): every image build in CI and deploy goes
 | # | Decision | Choice | Alternatives considered | Why |
 |---|---|---|---|---|
 | 1 | Routing | One `path-filters.yml`; `changes` job; gate job | `on.paths` per workflow | Skipped workflow leaves required check pending |
-| 2 | Deploy gate | Diff vs SHA the service runs | `head^`; `github.event.before` | Cancelled/queued runs would drop changes |
+| 2 | Deploy gate | Diff vs head of last green run of the same workflow on main | `head^`; `github.event.before`; Cloud Run `GIT_SHA` | Cancelled runs keep their changes; partial failures retry; no cloud auth in `scope` |
 | 3 | Shared checks | `repo-checks.yml` | Put in `prod-ci` | Guard/dup/links span both trees; deviates from prefix lock, flagged |
 | 4 | Reusable deploy | One `_deploy-cloudrun.yml`, `environment` input | Keep two copies | No-duplicates rule 18; eval's is a subset |
 | 5 | Root pyproject/uv.lock | Triggers both pipelines | Prod only | One lock; both images and test envs resolve from it |
@@ -147,6 +147,7 @@ Dockerignore (01 open item 2, resolved): every image build in CI and deploy goes
 
 ## Risks / Open Questions
 - Misfire: eval change deploys prod or vice versa. Mitigation R4; `scope` fails open only to deploy the right target.
+- Rolling back staging by re-running an old deploy run is sticky (the base stays at the newer green commit); roll back by dispatch instead.
 - First merged deploy fires both chains and a failed WIF auth marks eval red; mitigated by step 1 before merge; recover with `workflow_dispatch`.
 - [RESOLVED: default - 10/80, tests ignored, tune against the merged tree; 06 owns blocking (owner 2026-12-01)] jscpd `minLines`/`minTokens`/ignore of `tests`. Default: 10/80, tests ignored; tune against the merged tree; 06 owns blocking.
 - [RESOLVED OPEN-3: gcloud available at `/root/google-cloud-sdk/bin/gcloud`, owner account, `--project` explicit (owner 2026-12-01)]; implementing agents verify WIF binding and Cloud Run state in task 1.

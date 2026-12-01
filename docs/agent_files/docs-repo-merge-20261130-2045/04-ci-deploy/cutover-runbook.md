@@ -18,14 +18,16 @@ cp examples/environment-eval.tfvars.example environment-eval.tfvars   # github_r
 terraform init -input=false -backend-config=backend-eval.hcl
 python3 ../scripts/live-tfvars.py        # writes live.tfvars (GIT_SHA)
 terraform plan  -var-file=environment-eval.tfvars -var-file=live.tfvars   # expect 1 add, 1 change, 1 destroy
+# plan must parse the extract('{file}@') mapping (workflow_file attribute); a parse error here blocks apply
 terraform apply -var-file=environment-eval.tfvars -var-file=live.tfvars
 ```
 Verify:
 ```sh
 gcloud iam workload-identity-pools providers describe github --workload-identity-pool=github --location=global --project=onolys-eval --format='value(attributeCondition)'
-# expect: assertion.repository=='Onolys/onolys' && assertion.ref=='refs/heads/main'
-gcloud iam service-accounts get-iam-policy deployer-eval@onolys-eval.iam.gserviceaccount.com --project=onolys-eval | grep attribute.repository
-# expect: .../attribute.repository/Onolys/onolys (old Onolys/onolys-eval gone; PRD: no back-compat)
+# expect: assertion.repository=='Onolys/onolys' && assertion.ref=='refs/heads/main' && assertion.workflow_ref=='Onolys/onolys/.github/workflows/eval-deploy.yml@refs/heads/main'
+gcloud iam service-accounts get-iam-policy deployer-eval@onolys-eval.iam.gserviceaccount.com --project=onolys-eval | grep -E 'attribute.(repository|workflow_file)'
+# expect: .../attribute.repository/Onolys/onolys and .../attribute.workflow_file/eval-deploy.yml (old Onolys/onolys-eval gone; PRD: no back-compat)
+# only eval-deploy.yml on main may impersonate deployer-eval; other workflows (eval-ci) get no GCP auth
 ```
 
 ## 2. Resolver WIF (project onolys-staging; renamed workflow file)
