@@ -99,8 +99,7 @@ function lineOf(n: number, span?: string): Line {
   return { turn_id: t.id, start, end: start + cpLen(span), quote: span };
 }
 
-const NO_EXPLANATION: Explanation = { headline: "", body: [], onolys_lines: [], clinician_support_lines: [] };
-const NOT_RATED = { signed: null, abs: null, direction: null, status: "not_rated" as const };
+const NO_EXPLANATION: Explanation = { headline: "", body: [], onolys_lines: [] };
 const stats = (v: number) => ({ mean: v, min: v, max: v, values: [v] });
 
 const GLOBALS: { id: string; label: string; score: number; reason: string; utts: number[] }[] = [
@@ -161,11 +160,9 @@ const behaviours: Report["behaviours"] = COUNTS.map((c) => {
   });
   return {
     item_id: c.id,
-    clinician_count: null,
     onolys_count: stats(instances.length),
     instances,
     instances_total: instances.length,
-    diff: { ...NOT_RATED },
     explanation: { ...NO_EXPLANATION },
   };
 });
@@ -187,16 +184,12 @@ const scorecard: Report["scorecard"] = [
   item_id: x.id,
   kind: x.kind,
   label: x.label,
-  clinician: { value: null },
   onolys: { value: x.v, ...stats(x.v) },
-  diff: { ...NOT_RATED },
 }));
 
 const globals: Report["globals"] = GLOBALS.map((g) => ({
   item_id: g.id,
   onolys: { score: g.score, source: "model", reason: g.reason, evidence: g.utts.map((u) => lineOf(u)) },
-  clinician: { value: null },
-  diff: { ...NOT_RATED },
   explanation: { ...NO_EXPLANATION },
 }));
 
@@ -229,16 +222,12 @@ export const drinkingSampleReport: Report = {
     preset: "default",
     code_version: "mock",
     params: {},
-    has_clinician_rating: false,
-    rating_coverage: { rated: 0, total: 14 },
   },
   layout: [
     { section: "scorecard", title: "Scorecard" },
-    { section: "disagreements", title: "Where Onolys disagrees" },
     { section: "globals", title: "Global scores" },
     { section: "behaviours", title: "Behaviour counts" },
     { section: "summaries", title: "Summary measures" },
-    { section: "reasons_audit", title: "Your reasons, checked" },
     { section: "tips", title: "Tips" },
     { section: "method", title: "About this report" },
   ],
@@ -246,14 +235,13 @@ export const drinkingSampleReport: Report = {
   globals,
   behaviours,
   summaries: [
-    { id: "technical", label: "Technical Global", clinician: null, onolys: { value: tech, label: "below_fair" }, reference: { fair: 3, good: 4 }, note: NOTE },
-    { id: "relational", label: "Relational Global", clinician: null, onolys: { value: rel, label: "below_fair" }, reference: { fair: 3.5, good: 4 }, note: NOTE },
-    { id: "pct_cr", label: "% Complex Reflections", clinician: null, onolys: { value: cr / (sr + cr), label: "good" }, reference: { fair: 0.4, good: 0.5 }, note: NOTE },
-    { id: "reflection_question_ratio", label: "Reflection-to-Question Ratio", clinician: null, onolys: { value: (sr + cr) / q, label: "fair" }, reference: { fair: 1, good: 2 }, note: NOTE },
-    { id: "total_mia", label: "Total MI-Adherent", clinician: null, onolys: { value: mia, label: null }, reference: null, note: "" },
-    { id: "total_mina", label: "Total MI Non-Adherent", clinician: null, onolys: { value: mina, label: null }, reference: null, note: "" },
+    { id: "technical", label: "Technical Global", onolys: { value: tech, label: "below_fair" }, reference: { fair: 3, good: 4 }, note: NOTE },
+    { id: "relational", label: "Relational Global", onolys: { value: rel, label: "below_fair" }, reference: { fair: 3.5, good: 4 }, note: NOTE },
+    { id: "pct_cr", label: "% Complex Reflections", onolys: { value: cr / (sr + cr), label: "good" }, reference: { fair: 0.4, good: 0.5 }, note: NOTE },
+    { id: "reflection_question_ratio", label: "Reflection-to-Question Ratio", onolys: { value: (sr + cr) / q, label: "fair" }, reference: { fair: 1, good: 2 }, note: NOTE },
+    { id: "total_mia", label: "Total MI-Adherent", onolys: { value: mia, label: null }, reference: null, note: "" },
+    { id: "total_mina", label: "Total MI Non-Adherent", onolys: { value: mina, label: null }, reference: null, note: "" },
   ],
-  reasons_audit: { status: "skipped", items: [] },
   tips: [
     tip(
       1, "confront", 25,
@@ -291,14 +279,13 @@ export const drinkingSampleReport: Report = {
       "Compare this reading with your own judgment.",
     ],
   },
-  aggregates: { globals_compared: 0, avg_abs_global_difference: null, within_one_share: null, counts_flagged: null },
   warnings: [{ code: "short_session" }],
   run_info: {
     evaluation: { engine: "miti", code_version: "mock" },
     miti: {
       engine: "miti",
       code_version: "mock",
-      span: { mode: "whole", duration_s: 485, seed: "sample" },
+      span: { mode: "whole", duration_s: 485 },
     },
   },
 };

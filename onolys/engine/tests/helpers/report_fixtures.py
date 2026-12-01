@@ -1,4 +1,4 @@
-"""The synthetic session, speaker map, engine result and golden reports in
+"""The synthetic session, speaker map, engine result and golden report in
 `evaluations/miti/fixtures/evaluation/`."""
 
 import json
@@ -10,7 +10,6 @@ MITI = EVALUATIONS_DIR / "miti"
 FIXTURES = MITI / "fixtures" / "evaluation"
 REPORT_SCHEMA = MITI / "schemas" / "report.schema.json"
 RESULT_SCHEMA = MITI / "schemas" / "miti-result.schema.json"
-REPORT_NAMES = ("report_full", "report_partial", "report_no_rating")
 
 
 def load(name: str) -> Any:

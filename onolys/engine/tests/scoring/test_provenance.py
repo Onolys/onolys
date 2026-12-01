@@ -114,7 +114,7 @@ def test_stt_run_required_fields():
 
 
 def test_whole_session_span_info_leaves_out_range_bounds():
-    whole = SpanInfo(mode="whole", duration_s=1205, seed="s").model_dump()
-    assert whole == {"mode": "whole", "duration_s": 1205, "seed": "s"}
-    explicit = SpanInfo(mode="explicit", start_turn=0, end_turn=10, seed="s").model_dump()
+    whole = SpanInfo(mode="whole", duration_s=1205).model_dump()
+    assert whole == {"mode": "whole", "duration_s": 1205}
+    explicit = SpanInfo(mode="explicit", start_turn=0, end_turn=10).model_dump()
     assert explicit["start_turn"] == 0 and "start_ms" not in explicit

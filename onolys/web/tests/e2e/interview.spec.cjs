@@ -88,6 +88,13 @@ test("real voice relay authenticates, records and links a charged practice sessi
   await expect.poll(() => relay.audioUp).toBeGreaterThan(0);
   await expect.poll(() => relay.audioDown).toBeGreaterThan(0);
 
+  const prompt = page.waitForEvent("dialog", { timeout: 5_000 });
+  await page.evaluate(() => { setTimeout(() => window.location.reload(), 0); });
+  const confirmation = await prompt;
+  await confirmation.dismiss();
+  expect(confirmation.type()).toBe("beforeunload");
+  await expect(page.getByRole("status")).toHaveText("Listening");
+
   // The real API refunds calls under 30s and refuses their session link.
   // Await connected time without advancing the browser or relay clock.
   await expect.poll(async () => {

@@ -30,7 +30,6 @@ class RunRequest(BaseModel):
     language: str | None = None
     coded_span: CodedSpan | None = None
     n_runs: int = 1
-    seed: str | None = None
     preset: str | None = None
     model: str | None = None  # route name overriding the default model spec
     code_version: str | None = None

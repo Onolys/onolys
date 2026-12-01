@@ -1,4 +1,4 @@
-"""`report.build`: turns the runs, aggregate and tips into the no-rating `Report`, and the
+"""`report.build`: turns the runs, aggregate and tips into a `Report`, and the
 `MitiResult` artifact. Pure: no model call, nothing truncated."""
 
 from collections.abc import Mapping
@@ -9,30 +9,21 @@ from onolys_engine.constants import REASON_WITHHELD_TONE_CODE, ROLE_SUBJECT, SCH
 from onolys_engine.llm.routes import Route, resolve_preset
 from onolys_engine.report.base import Line, Tip, Warning
 from onolys_engine.report.config import ReportConfig, load_report_config
+from onolys_engine.report.details import explain, onolys_summaries, representative_instances
 from onolys_engine.report.model import (
-    Aggregates,
     BehaviourEntry,
-    ClinicianGlobal,
-    Diff,
     GlobalEntry,
     Header,
     LayoutEntry,
     Method,
     OnolysGlobal,
     Protocol,
-    RatingCoverage,
     Report,
     ReportRunInfo,
     RunStats,
     ScorecardRow,
 )
 from onolys_engine.runner import step
-from onolys_engine.scoring.compare import (
-    explain,
-    not_rated_diff,
-    onolys_summaries,
-    representative_instances,
-)
 from onolys_engine.scoring.provenance import (
     PackFacts,
     RunInfo,
@@ -51,7 +42,7 @@ def _stats(s: Any) -> RunStats:
     return RunStats(mean=s.mean, min=s.min, max=s.max, values=list(s.values))
 
 
-def build_report_no_rating(
+def build_report(
     *,
     protocol: Mapping[str, Any],
     protocol_hash: str,
@@ -65,11 +56,10 @@ def build_report_no_rating(
     request_id: str | None = None,
     created_at: str | None = None,
 ) -> Report:
-    """Assemble the no-rating report: Onolys values only, every diff `not_rated`,
-    `reasons_audit.status: skipped`, null aggregates, tips and method kept.
+    """Assemble the coding results, evidence, tips and method into one report.
 
-    `warnings` are extra report-level warnings from earlier stages (tips); the result's own
-    warnings are passed through."""
+    Include warnings from the result and earlier report stages.
+    """
     tone = cfg.tone
     rep_idx = result.aggregate.representative_run
     rep = next(r for r in result.results if r.run_index == rep_idx)
@@ -91,13 +81,12 @@ def build_report_no_rating(
 
     for g in global_ids:
         o, gl = agg.globals[g], rep.globals[g]
-        diff: Diff = not_rated_diff(o.mean)
         scorecard.append(ScorecardRow(
-            item_id=g, kind="global", label=labels[g], clinician={"value": None},
-            onolys={"value": gl.score, **_stats(o).model_dump()}, diff=diff))
+            item_id=g, kind="global", label=labels[g],
+            onolys={"value": gl.score, **_stats(o).model_dump()}))
         evidence = [Line(turn_id=e.turn_id, start=e.start, end=e.end, quote=e.quote)
                     for e in gl.evidence]
-        expl, w = explain(item_id=g, kind="global", diff=diff, onolys_value=o.mean,
+        expl, w = explain(item_id=g, kind="global", onolys_value=o.mean,
                           reason=gl.reason, onolys_lines=evidence, rules=tone)
         out_warnings += w
         reason = gl.reason
@@ -108,25 +97,24 @@ def build_report_no_rating(
             item_id=g,
             onolys=OnolysGlobal(score=gl.score, source=gl.source, reason=reason,
                                 evidence=evidence),
-            clinician=ClinicianGlobal(value=None), diff=diff, explanation=expl))
+            explanation=expl))
 
     for k in count_ids:
         o = agg.counts[k]
-        diff = not_rated_diff(o.mean)
         scorecard.append(ScorecardRow(
-            item_id=k, kind="count", label=labels[k], clinician={"value": None},
-            onolys={"value": o.mean, **_stats(o).model_dump()}, diff=diff))
+            item_id=k, kind="count", label=labels[k],
+            onolys={"value": o.mean, **_stats(o).model_dump()}))
         inst = representative_instances(result, k)
         for i in inst:
             if i.rationale and tone.lint(i.rationale):  # withhold, keep the quote
                 i.rationale = ""
                 out_warnings.append(Warning(code=REASON_WITHHELD_TONE_CODE, item_id=k))
-        expl, w = explain(item_id=k, kind="count", diff=diff, onolys_value=o.mean, reason=None,
+        expl, w = explain(item_id=k, kind="count", onolys_value=o.mean, reason=None,
                           onolys_lines=inst, rules=tone)
         out_warnings += w
         behaviours.append(BehaviourEntry(
-            item_id=k, clinician_count=None, clinician_note=None, onolys_count=_stats(o),
-            instances=inst, instances_total=len(inst), diff=diff, explanation=expl))
+            item_id=k, onolys_count=_stats(o),
+            instances=inst, instances_total=len(inst), explanation=expl))
 
     seen: set[tuple[str, str | None]] = set()
     final_warnings: list[Warning] = []
@@ -151,17 +139,12 @@ def build_report_no_rating(
             subject_speaker=result.subject_speaker,
             n_runs=result.n_runs, models=routes, stt=stt, preset=params.get("preset"),
             code_version=eval_info.code_version,
-            params=dict(params),
-            has_clinician_rating=False,
-            rating_coverage=RatingCoverage(rated=0, total=len(global_ids) + len(count_ids))),
+            params=dict(params)),
         layout=[LayoutEntry(**e) for e in cfg.layout()],
         scorecard=scorecard, globals=globals_, behaviours=behaviours,
         summaries=onolys_summaries(protocol.get("summaries", []), agg.summaries),
-        reasons_audit={"status": "skipped", "items": []},
         tips=list(tips),
         method=Method(statement=cfg.method.statement, limits=list(cfg.method.limits)),
-        aggregates=Aggregates(globals_compared=0, avg_abs_global_difference=None,
-                              within_one_share=None, counts_flagged=None),
         warnings=final_warnings,
         run_info=ReportRunInfo(evaluation=eval_info, miti=result.run_info),
         classifier=rep._classifier)
@@ -226,7 +209,7 @@ def build(state: State, layout: str) -> State:
         n_runs=result.n_runs,
         usage=usage_of(records[split:]) if ctx.records_before_tips is not None else RunUsage(),
     )
-    report = build_report_no_rating(
+    report = build_report(
         protocol=protocol.data,
         protocol_hash=protocol.hash,
         result=result,

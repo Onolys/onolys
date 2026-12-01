@@ -134,8 +134,7 @@ async def test_happy_path_stage_events_and_output():
     MitiResult.model_validate(out.artifacts["code"])
     assert len(out.artifacts["tips"]["valid"]) == 3
     assert len(out.output["tips"]) == 3 and "tips_failed" not in codes(out)
-    assert out.output["header"]["has_clinician_rating"] is False
-    assert out.output["reasons_audit"]["status"] == "skipped"
+    assert len(out.output["scorecard"]) == 14
     assert out.output["request_id"] == "req-1"
     ri = out.output["run_info"]
     assert ri["evaluation"]["engine"] == "miti" and ri["miti"]["engine"] == "miti"
@@ -188,7 +187,7 @@ async def test_whole_session_records_the_span_without_a_window():
     out = await go()
     res = out.artifacts["code"]
     assert res["coded_span"] is None
-    assert res["run_info"]["span"]["mode"] == "whole" and res["run_info"]["span"]["seed"] == "req-1"
+    assert res["run_info"]["span"]["mode"] == "whole"
     assert out.output["run_info"]["miti"]["span"]["mode"] == "whole"
     assert "coded_window" not in codes(out)
 

@@ -159,50 +159,46 @@ export function Feedback({ r, turns }: { r: Report; turns: readonly Turn[] | nul
   const index = new Map((turns ?? []).map((t, i) => [t.id, i + 1]));
   return (
     <Section id="feedback" title="Feedback: ideas to try">
-      {tips.length > 0 ? (
-        <p className={NOTE}>
-          Listed in order of priority. Start with the first.
-        </p>
-      ) : null}
-      {tips.length > 0 ? (
-        <ol className="m-0 grid list-none grid-cols-1 gap-5 p-0">
-          {tips.map((t) => {
-            const n = index.get(t.quote.turn_id);
-            return (
-              <li key={t.rank} data-tip="">
-                <Card className="grid grid-cols-1 gap-x-4 gap-y-0 p-5 sm:grid-cols-[36px_minmax(0,1fr)]">
-                <span className="mb-2 grid size-8 place-items-center rounded-full bg-primary font-bold text-primary-foreground sm:mb-0">{t.rank}</span>
-                <div className="mb-4 mt-[3px] flex flex-wrap items-center gap-x-2.5 gap-y-1.5 font-semibold">
-                  <h3 className="m-0 text-base font-semibold">{t.title || `${CODE_META[t.item_id]?.label ?? GLOBAL_LABEL[t.item_id] ?? "Response"}: an idea to try`}</h3> <CodeChip id={t.item_id} />
+      <p className={NOTE}>
+        Listed in order of priority. Start with the first.
+      </p>
+      <ol className="m-0 grid list-none grid-cols-1 gap-5 p-0">
+        {tips.map((t) => {
+          const n = index.get(t.quote.turn_id);
+          return (
+            <li key={t.rank} data-tip="">
+              <Card className="grid grid-cols-1 gap-x-4 gap-y-0 p-5 sm:grid-cols-[36px_minmax(0,1fr)]">
+              <span className="mb-2 grid size-8 place-items-center rounded-full bg-primary font-bold text-primary-foreground sm:mb-0">{t.rank}</span>
+              <div className="mb-4 mt-[3px] flex flex-wrap items-center gap-x-2.5 gap-y-1.5 font-semibold">
+                <h3 className="m-0 text-base font-semibold">{t.title || `${CODE_META[t.item_id]?.label ?? GLOBAL_LABEL[t.item_id] ?? "Response"}: an idea to try`}</h3> <CodeChip id={t.item_id} />
+              </div>
+              <div className="grid grid-cols-1 gap-4 sm:col-start-2">
+                {t.observation ? <p className={NOTE}>{t.observation}</p> : null}
+                <div className="rounded-md bg-score-low-bg px-3.5 py-3">
+                  <span className={`${LABEL} mb-1 text-score-low`}>What was said</span>
+                  <blockquote className="m-0 text-base font-normal text-score-low">
+                    “{t.quote.text}”
+                    {n !== undefined ? (
+                      <cite className="ml-1.5 whitespace-nowrap text-xs not-italic text-muted-foreground">
+                        Utterance <UtteranceLink n={n} />
+                      </cite>
+                    ) : null}
+                  </blockquote>
                 </div>
-                <div className="grid grid-cols-1 gap-4 sm:col-start-2">
-                  {t.observation ? <p className={NOTE}>{t.observation}</p> : null}
-                  <div className="rounded-md bg-score-low-bg px-3.5 py-3">
-                    <span className={`${LABEL} mb-1 text-score-low`}>What was said</span>
-                    <blockquote className="m-0 text-base font-normal text-score-low">
-                      “{t.quote.text}”
-                      {n !== undefined ? (
-                        <cite className="ml-1.5 whitespace-nowrap text-xs not-italic text-muted-foreground">
-                          Utterance <UtteranceLink n={n} />
-                        </cite>
-                      ) : null}
-                    </blockquote>
-                  </div>
-                  <div data-try="" className="rounded-md bg-muted px-3.5 py-3">
-                    <span className={`${LABEL} mb-1 text-primary`}>Try instead</span>
-                    <p data-eg="" className="text-base font-normal text-primary">{t.alternative}</p>
-                  </div>
-                  <div>
-                    <span className={`${LABEL} mb-1`}>Why it matters</span>
-                    <p>{t.why_it_matters}</p>
-                  </div>
+                <div data-try="" className="rounded-md bg-muted px-3.5 py-3">
+                  <span className={`${LABEL} mb-1 text-primary`}>Try instead</span>
+                  <p data-eg="" className="text-base font-normal text-primary">{t.alternative}</p>
                 </div>
-                </Card>
-              </li>
-            );
-          })}
-        </ol>
-      ) : null}
+                <div>
+                  <span className={`${LABEL} mb-1`}>Why it matters</span>
+                  <p>{t.why_it_matters}</p>
+                </div>
+              </div>
+              </Card>
+            </li>
+          );
+        })}
+      </ol>
     </Section>
   );
 }

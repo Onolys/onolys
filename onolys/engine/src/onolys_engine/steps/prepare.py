@@ -82,7 +82,7 @@ def select_span(state: State) -> State:
     """
     request = state.request
     choice = select_coded_span(
-        state.transcript, request.seed or state.ctx.request_id, request.coded_span
+        state.transcript, request.coded_span
     )
     span = choice.coded_span
     selected_ids = {turn.id for turn in select_turns(state.transcript, span)}

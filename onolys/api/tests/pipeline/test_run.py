@@ -230,14 +230,14 @@ async def test_a_ready_report_is_final_post_runs_is_refused(env):
     assert one["stt"]["provider"] == "p1" and one["rating_id"] and one["run_info"]
 
 
-async def test_no_rating_run_has_skipped_reasons_audit(env):
+async def test_run_without_a_rating_publishes_a_report(env):
     sid = await env.start(rate=False)
     assert data_docs.get_session(env.db, env.uid, sid).state == "awaiting_input"
     r = await env.c.post(f"/v1/sessions/{sid}/runs", json={}, headers=env.h)
     assert r.status_code == 202
     env.drain()
     rep = data_docs.get_report_by_version(env.db, env.uid, sid, 1).report
-    assert rep["reasons_audit"]["status"] == "skipped"
+    assert len(rep["scorecard"]) == 14 and rep["method"]["limits"]
     assert data_docs.get_run(env.db, env.uid, sid, r.json()["run_id"]).rating_id is None
 
 
@@ -405,15 +405,14 @@ class Capture(RecordingEvaluation):
         return await super().run(ctx, transcript, speaker_map, params, progress_cb)
 
 
-async def test_evaluation_gets_seed_language_deadline_and_whole_session_span_without_rating(env):
+async def test_evaluation_gets_language_deadline_and_whole_session_span_without_rating(env):
     cap = Capture()
     swap_eval(env, cap)
     sid = await env.finished()
     assert set(cap.seen["params"]) == {
-        "change_goal", "seed", "coded_span", "language", "n_runs", "preset", "code_version",
+        "change_goal", "coded_span", "language", "n_runs", "preset", "code_version",
         "stt_run", "stub_hint",
     }
-    assert cap.seen["params"]["seed"] == sid
     assert cap.seen["params"]["coded_span"] is None and "rating" not in cap.seen["params"]
     sess = data_docs.get_session(env.db, env.uid, sid)
     tr = data_docs.get_transcript(env.db, env.uid, sid, "current").transcript
@@ -433,7 +432,6 @@ async def test_run_without_a_usable_rating_still_runs(env):
     sid = await env.start(rate=False)  # never rated: run has no rating_id
     assert (await env.c.post(f"/v1/sessions/{sid}/runs", json={}, headers=env.h)).status_code == 202
     env.drain()
-    assert cap.seen["params"]["seed"] == sid
     # a final "no rating" revision: the run keeps its rating_id (history only)
     sid2 = await env.start(rate=False)
     r = await env.c.put(
@@ -444,7 +442,7 @@ async def test_run_without_a_usable_rating_still_runs(env):
     assert r.status_code in (200, 202)
     env.drain()
     (run2,) = data_docs.list_runs(env.db, env.uid, sid2)
-    assert run2.rating_id and cap.seen["params"]["seed"] == sid2
+    assert run2.rating_id and run2.status == "done"
 
 
 async def test_slot_is_kept_while_a_retry_is_pending_and_released_after(env):

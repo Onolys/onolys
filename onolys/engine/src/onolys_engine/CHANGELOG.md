@@ -1,5 +1,8 @@
 # Engine changelog
 
+## engine-v9 — 2026-12-01
+- [Engine] The report contains MITI scores, evidence, tips and method. Remove clinician-comparison fields and seed provenance from the report and result contracts.
+
 ## engine-v8 — 2026-12-01
 - [Engine] `models_path` and `load_models` no longer fall back to a working-directory-relative `infra/staging/routes.yaml`; with no `MODELS_FILE`, routes file argument or `ROUTES_FILE` they raise `ConfigError`.
 

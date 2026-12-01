@@ -26,6 +26,5 @@ Warning codes on a MITI result and report. A warning never blocks the report; th
 | `tips_failed` | The tips call failed; the report ships with no tips. |
 | `fewer_tips` | Fewer than three valid tips were produced. |
 | `reason_withheld_tone` | A model-written reason for an item failed the tone check and was withheld; the evidence lines are kept (`item_id` set). |
-| `reasons_audit_failed`, `reasons_audit_partial` | In the report schema for the written-reasons section. The engine does not emit them: a run does not compare a rating card, and that section is `skipped`. |
 
 Packs (the MITI definition) may add codes of the form `[a-z][a-z0-9_]*`; for example `session_too_long` and `missing_param` come from the input checks. Input checks with severity `error` stop the run with `invalid_parameters` instead ([public-api.md](public-api.md#engine-errors)).
