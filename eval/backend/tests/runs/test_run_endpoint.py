@@ -67,7 +67,7 @@ def test_post_runs_without_endpoint_is_422():
 
 def test_summary_carries_the_stored_endpoint():
     assert "endpoint" in SUMMARY_FIELDS
-    assert run_summary("r1", {"endpoint": "miti"})["endpoint"] == "miti"
+    assert run_summary("r1", {"endpoint": "miti"}, "alice")["endpoint"] == "miti"
 
 
 def test_in_endpoint_filters_and_absent_means_all():

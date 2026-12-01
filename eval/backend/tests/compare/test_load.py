@@ -28,7 +28,7 @@ from onolys_eval_backend.costs import PriceBook, estimate_route_cost
 
 
 def loader_over(seeded, cache=None):
-    source = RecordingSource(ServiceEvalRunSource(seeded.services))
+    source = RecordingSource(ServiceEvalRunSource(seeded.services, "alice"))
     return source, CompareLoader(source, seeded.services.prices, cache)
 
 
@@ -49,7 +49,7 @@ def mutable(isolated_world):
     "no_labels_hlqc", "no_labels_phac", "no_completed", "running"])
 def test_every_scenario_uses_one_run_per_engine_combo(compare_world, name):
     seeded = compare_world.shared(name)
-    source = ServiceEvalRunSource(seeded.services)
+    source = ServiceEvalRunSource(seeded.services, "alice")
     scenario = seeded.scenario
     assert len(seeded.keys) == len(scenario["engines"]) * len(scenario["combos"])
     repository = seeded.services.repository
@@ -210,12 +210,12 @@ def test_service_source_rejects_oversized_plan_before_reading_run_docs(mutable):
     seeded, _, _ = mutable
     edit_group(seeded, {"repeats": 500})
     with pytest.raises(ReadLimitExceeded):
-        ServiceEvalRunSource(seeded.services).eval_run(seeded.eval_run_id)
+        ServiceEvalRunSource(seeded.services, "alice").eval_run(seeded.eval_run_id)
 
 
 def test_service_source_normalizes_group_and_resolves_saved_gold(setup):
     seeded, _, _ = setup
-    source = ServiceEvalRunSource(seeded.services)
+    source = ServiceEvalRunSource(seeded.services, "alice")
     group = source.eval_run(seeded.eval_run_id)
     assert group["dataset_id"] == seeded.scenario["dataset_id"]
     assert group["progress"] == {"done_units": 6, "total_units": 6}
@@ -229,7 +229,7 @@ def test_service_source_normalizes_group_and_resolves_saved_gold(setup):
 
 def test_service_source_missing_blobs_are_source_not_found(mutable):
     seeded, _, _ = mutable
-    source = ServiceEvalRunSource(seeded.services)
+    source = ServiceEvalRunSource(seeded.services, "alice")
     session = seeded.services.repository.get_session(seeded.sids[0])
     seeded.services.blobs.delete(session.transcript_ref.path)
     seeded.services.blobs.delete(session.gold_ref.path)
@@ -241,7 +241,7 @@ def test_service_source_missing_blobs_are_source_not_found(mutable):
 
 def _compare_data(seeded):
     prices = seeded.services.prices
-    loader = CompareLoader(ServiceEvalRunSource(seeded.services), prices)
+    loader = CompareLoader(ServiceEvalRunSource(seeded.services, "alice"), prices)
     return lambda ids=seeded.keys: load_compare_data(loader, prices, ids)
 
 
@@ -277,7 +277,7 @@ def test_compare_data_errors_carry_status_and_code(compare_world, name, code):
 def test_compare_data_not_found_and_gold_changed(isolated_world):
     seeded = isolated_world.seed(load_scenario("counts_golden"))
     prices = seeded.services.prices
-    source = ServiceEvalRunSource(seeded.services)
+    source = ServiceEvalRunSource(seeded.services, "alice")
     with pytest.raises(CompareError) as err:
         load_compare_data(CompareLoader(source, prices), prices, ["no-such-run"])
     assert (err.value.status, err.value.code) == (404, "not_found")

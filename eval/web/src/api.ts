@@ -42,11 +42,13 @@ export interface RunInput {
   language?: string;
   coded_span?: CodedSpan;
   allow_duplicates?: boolean;
+  share_reference?: boolean;
 }
 export type RunStatus = 'queued' | 'running' | 'done' | 'partial' | 'failed' | 'cancelled' | 'deleting';
 export interface RunSummary {
   run_id: string; launch_id: string; status: RunStatus; created_at: string;
   name?: string | null; description?: string | null; input: RunInput['input'];
+  can_manage: boolean;
   endpoint: Endpoint; engine: string; combo: Combo; combo_key: string; repeats: RunInput['repeats'];
   session_count: number; session_set_hash: string;
   change_goal?: string | null; language?: string | null; coded_span?: CodedSpan | null;

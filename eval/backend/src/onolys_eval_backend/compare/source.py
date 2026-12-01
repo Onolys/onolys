@@ -1,12 +1,14 @@
 """Eval-run read adapter for compare: group, cells, run docs, reports, transcripts, gold."""
 import json
 import re
+from collections.abc import Sequence
 from typing import Any
 
 from onolys_api.data.blobs import BlobNotFoundError
 from onolys_eval.summary.source import SourceNotFound
 
 from onolys_eval_backend import eval_view
+from onolys_eval_backend.access import can_read_run
 from onolys_eval_backend.compare.errors import GoldHashMismatch, ReadLimitExceeded
 from onolys_eval_backend.constants import GOLD_PREFIX, MAX_COMPARE_ATTEMPTS, MAX_UNITS
 from onolys_eval_backend.eval_sessions import canonical_sha256
@@ -15,18 +17,28 @@ from onolys_eval_backend.eval_sessions import canonical_sha256
 class ServiceEvalRunSource:
     """Eval-run read adapter; a fresh instance per request keeps its group snapshot isolated."""
     def __init__(
-        self, services, max_runs: int = MAX_UNITS, max_attempts: int = MAX_COMPARE_ATTEMPTS
+        self, services, uid: str,
+        max_runs: int = MAX_UNITS, max_attempts: int = MAX_COMPARE_ATTEMPTS,
     ):
         self.services = services
+        self.uid = uid
+        self._authorized: dict[str, dict] = {}
         self.max_runs, self.max_attempts = max_runs, max_attempts
         self._groups: dict[str, dict] = {}
         self._cells: dict[str, list[dict]] = {}
 
+    def authorize_runs(self, run_ids: Sequence[str]) -> None:
+        """Check every run before the first projected cell or blob read."""
+        self._authorized = {rid: self._read_authorized(rid) for rid in run_ids}
+
+    def _read_authorized(self, run_id: str) -> dict:
+        doc = self.services.repository.get_run(run_id)
+        if doc is None or not can_read_run(doc, self.uid):
+            raise SourceNotFound(run_id)
+        return doc
+
     def eval_run(self, eval_run_id: str) -> dict[str, Any]:
-        services = self.services
-        doc = services.repository.get_run(eval_run_id)
-        if not doc:
-            raise SourceNotFound(eval_run_id)
+        doc = self._authorized.get(eval_run_id) or self._read_authorized(eval_run_id)
         sessions_raw = doc.get("sessions") or {}
         planned = len(sessions_raw) * doc["repeats"]
         attempts = sum(len(s.get("runs") or []) for s in sessions_raw.values())

@@ -36,7 +36,7 @@ def group(services, engine=EVALUATION_IDS[0], *, sessions=1, repeats=1, model_id
         selection={"models": [model.id], "tiers": [tier.id], "efforts": [tier.default_effort]},
     )
     config = services.config.model_copy(update={"default_preset": "default"})
-    _, (run,) = create_run(services, config, body, "allowed@example.test")
+    _, (run,) = create_run(services, config, body, "allowed@example.test", "alice")
     return run["run_id"]
 
 

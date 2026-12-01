@@ -35,8 +35,8 @@ export function RunHeader({ run, onConfig, onRerun, rerunPending = false, onCanc
           {compareReady
             ? <Button asChild variant="outline" size="sm" className={run.status === 'done' ? 'run-compact run-compare-go' : 'run-compact'}><CompareLink run={run} navigate={onNavigate} /></Button>
             : <><Button variant="outline" size="sm" className="run-compact" disabled title={COMPARE_NOTE} aria-describedby={noteId}>Compare</Button><span id={noteId} hidden>{COMPARE_NOTE}</span></>}
-          <Button variant="outline" size="sm" className="run-compact" disabled={rerunPending || run.status === 'deleting'} onClick={() => onRerun(run)}>Rerun…</Button>
-          {canCancelRun(run) && <Button variant="outline" size="sm" className="run-compact run-cancel" onClick={event => onCancel(run, event.currentTarget)}>Cancel run</Button>}
+          {run.can_manage === true && <Button variant="outline" size="sm" className="run-compact" disabled={rerunPending || run.status === 'deleting'} onClick={() => onRerun(run)}>Rerun…</Button>}
+          {run.can_manage === true && canCancelRun(run) && <Button variant="outline" size="sm" className="run-compact run-cancel" onClick={event => onCancel(run, event.currentTarget)}>Cancel run</Button>}
         </div>
       </div>
       {children}

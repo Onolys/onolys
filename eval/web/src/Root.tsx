@@ -1,6 +1,6 @@
 // Must load before every other stylesheet: it declares the cascade layer order (theme, base, components, utilities).
 import './app.css';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { BrowserRouter, Route, Routes } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AuthProvider, Login, PublicOnly, RequireUnverified, RequireVerified, useAuth, type AuthService } from '@ds/auth';
@@ -39,22 +39,48 @@ function EvalUnverified() {
   </div>;
 }
 function AllowedApp({ baseFetch }: { baseFetch: typeof fetch }) {
-  const { service, signOut } = useAuth();
-  const [denied, setDenied] = useState<{ code?: string } | null>(null);
+  const { user } = useAuth();
+  return user ? <AuthenticatedApp key={user.uid} uid={user.uid} baseFetch={baseFetch} /> : null;
+}
+
+function AuthenticatedApp({ baseFetch, uid }: { baseFetch: typeof fetch; uid: string }) {
+  const { service } = useAuth();
+  const sessionActive = useRef(false);
+  useLayoutEffect(() => {
+    sessionActive.current = true;
+    return () => { sessionActive.current = false; };
+  }, []);
+  const [denied, setDenied] = useState<{ code?: string; expired?: boolean } | null>(null);
+  // Creating the transport only registers callbacks. The ref is read when requests run.
+  // eslint-disable-next-line react-hooks/refs
   const api = useMemo(() => createEvalApi(getConfig().evalApiUrl, createAuthFetch({
     fetch: baseFetch,
-    getToken: force => service.getToken(force),
-    onUnauthorized: () => void signOut().catch(() => undefined),
-    onForbidden: code => setDenied({ code }),
-  })), [service, signOut, baseFetch]);
+    getToken: async force => {
+      if (sessionActive.current) {
+        const token = await service.getToken(force, uid);
+        if (token && sessionActive.current) return token;
+      }
+      throw new DOMException('The eval account is no longer active.', 'AbortError');
+    },
+    onUnauthorized: () => {
+      if (sessionActive.current) {
+        sessionActive.current = false;
+        setDenied({ expired: true });
+      }
+    },
+    onForbidden: code => { if (sessionActive.current) setDenied({ code }); },
+  })), [baseFetch, service, uid]);
   const [access, setAccess] = useState<'loading' | 'allowed' | 'error'>('loading');
   const [attempt, setAttempt] = useState(0);
   const [location, setLocation] = useState(() => new URL(window.location.href).searchParams);
   const state = parseCompareUrl(location);
-  const openRun = (id: string) => navigateEval({ run: id, view: 'run' });
+  const navigate = useCallback<typeof navigateEval>((state, replace) => {
+    if (sessionActive.current) navigateEval(state, replace);
+  }, []);
+  const openRun = (id: string) => navigate({ run: id, view: 'run' });
   const openLaunch = (ids: string[]) => {
     if (ids.length === 1) openRun(ids[0]);
-    else navigateEval({ view: 'history' });
+    else navigate({ view: 'history' });
   };
   useEffect(() => {
     const update = () => setLocation(new URL(window.location.href).searchParams);
@@ -66,12 +92,12 @@ function AllowedApp({ baseFetch }: { baseFetch: typeof fetch }) {
     api.me().then(() => { if (active) setAccess('allowed'); }).catch(() => { if (active) setAccess('error'); });
     return () => { active = false; };
   }, [api, attempt]);
-  if (denied) return <NoAccess code={denied.code} />;
+  if (denied) return <NoAccess {...denied} />;
   return <>
       {access === 'loading' && <><p role="status">Checking access…</p><SlowStartNotice pending /></>}
       {access === 'error' && <div role="alert"><p>Could not reach the server.</p><Button onClick={() => { setAccess('loading'); setAttempt(n => n + 1); }}>Retry</Button></div>}
       {access === 'allowed' && <>
-        {state.view === 'compare' ? <CompareApp api={api} state={state} navigate={navigateEval} /> : state.run ? <RunView key={state.run} api={api} runId={state.run} onOpen={openRun} /> : state.view === 'history' ? <History api={api} onOpen={openRun} /> : <NewRun api={api} onLaunchCreated={openLaunch} />}
+        {state.view === 'compare' ? <CompareApp api={api} state={state} navigate={navigate} /> : state.run ? <RunView key={state.run} api={api} runId={state.run} onOpen={openRun} onNavigate={navigate} /> : state.view === 'history' ? <History api={api} onOpen={openRun} onNavigate={navigate} /> : <NewRun api={api} onLaunchCreated={openLaunch} />}
       </>}
   </>;
 }

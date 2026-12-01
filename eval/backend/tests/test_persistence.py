@@ -164,6 +164,7 @@ def test_named_queue_task_deduplicates_accepted_retry():
 @pytest.mark.emulator
 def test_firestore_pagination_survives_deleted_cursor(tmp_path):
     import os
+    from datetime import UTC, datetime
     from uuid import uuid4
 
     from google.cloud import firestore
@@ -183,11 +184,13 @@ def test_firestore_pagination_survives_deleted_cursor(tmp_path):
         assert repo.get_upload(upload_id)["status"] == "transcribing"
         repo.uploads.document(upload_id).delete()
         for rid in ("a", "b", "c"):
-            repo.create_group(rid, {"created_at": "2026-01-01", "status": "running"})
-        page, more = repo.list_runs_page(1)
+            repo.create_group(rid, {
+                "created_at": "2026-01-01T00:00:00Z", "status": "running", "owner_uid": "alice",
+            })
+        page, more = repo.list_runs_page("alice", 1)
         assert list(page) == ["c"] and more
         repo.runs.document("c").delete()
-        page, more = repo.list_runs_page(1, ("2026-01-01", "c"))
+        page, more = repo.list_runs_page("alice", 1, (datetime(2026, 1, 1, tzinfo=UTC), "c"))
         assert list(page) == ["b"] and more
     finally:
         for doc in repo.runs.stream():

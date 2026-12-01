@@ -86,6 +86,7 @@ def _session_set(sessions: list[EvalSession]) -> str:
 
 def _run_doc(
     settings, *, engine, combo, model_kind: ModelKind, snapshot, provenance, launch_id, created_by,
+    owner_uid,
     sessions: list[EvalSession],
     session_set_hash,
 ):
@@ -130,7 +131,10 @@ def _run_doc(
         **execution,
         **provenance,
     )
-    return {**doc, "session_set_hash": session_set_hash, "dedupe_key": dedupe_key}
+    return {
+        **doc, "session_set_hash": session_set_hash, "dedupe_key": dedupe_key,
+        "owner_uid": owner_uid, "share_reference": settings["share_reference"],
+    }
 
 
 def _session_entries(sessions: list[EvalSession]) -> dict:
@@ -164,7 +168,7 @@ def _check_model_kind(engine_name: str, engine: Engine, model_id: str, kind: Mod
         raise ModelKindMismatch(engine_name, model_id) from None
 
 
-def create_run(services, config, body, created_by):
+def create_run(services, config, body, created_by, owner_uid):
     """Pin sessions, check all combinations for duplicates, then create and queue the runs."""
     choices = set(EVALUATION_IDS)
     engines = list(body.engines)
@@ -187,7 +191,8 @@ def create_run(services, config, body, created_by):
         for model_id, model_kind in model_kinds.items():
             _check_model_kind(name, engine, model_id, model_kind)
 
-    sources = dataset_sources(services, body) if ref.dataset_id else upload_sources(services, body)
+    sources = (dataset_sources(services, body) if ref.dataset_id
+               else upload_sources(services, body, owner_uid))
     if any(e.startswith("oneshot") for e in engines) and any(
         not (src.change_goal or "").strip() for src in sources
     ):
@@ -210,7 +215,7 @@ def create_run(services, config, body, created_by):
                 settings, engine=name, combo=combo,
                 model_kind=model_kinds[combo["model"]], snapshot=snapshot,
                 provenance={**provenance, "protocol_version": protocol_version},
-                launch_id=launch_id, created_by=created_by,
+                launch_id=launch_id, created_by=created_by, owner_uid=owner_uid,
                 sessions=sessions, session_set_hash=session_set_hash,
             ))
 
@@ -218,14 +223,15 @@ def create_run(services, config, body, created_by):
     if not body.allow_duplicates:
         keys = dict.fromkeys(doc["dedupe_key"] for doc in docs)
         matches = [
-            match for key in keys for match in services.repository.find_duplicate_runs(key)
+            match for key in keys
+            for match in services.repository.find_duplicate_runs(key, owner_uid)
         ]
         if matches:
             raise DuplicateRuns(matches)
     return launch_id, [_persist_run(services, doc) for doc in docs]
 
 
-def rerun_saved(services, saved, body, created_by):
+def rerun_saved(services, saved, body, created_by, owner_uid):
     """Queue one fresh run with the saved route and verified pinned sessions."""
     ref = InputRef.model_validate(saved["input"])
     name = saved["engine"]
@@ -247,11 +253,13 @@ def rerun_saved(services, saved, body, created_by):
         "eval_git_sha": _git_sha(),
         "protocol_version": str(engine.protocol().version),
     }
-    settings = saved if body is None else {**saved, **body.model_dump(exclude_unset=True)}
+    settings = {**saved, "share_reference": False}
+    if body is not None:
+        settings.update(body.model_dump(exclude_unset=True))
     launch_id = uuid4().hex
     doc = _run_doc(
         settings, engine=name, combo=combo, model_kind=model_kind, snapshot=snapshot,
-        provenance=provenance, launch_id=launch_id, created_by=created_by,
+        provenance=provenance, launch_id=launch_id, created_by=created_by, owner_uid=owner_uid,
         sessions=sessions, session_set_hash=session_set_hash,
     )
     return {"launch_id": launch_id, **_persist_run(services, doc)}

@@ -16,7 +16,7 @@ def test_anonymous_is_401(path):
 
 
 def test_non_allowlisted_is_403():
-    response = client(claims={"email": "outsider@example.com", "email_verified": True}).get(
+    response = client(claims={"sub": "outsider", "email": "outsider@example.com", "email_verified": True}).get(
         "/v1/me", headers=AUTH
     )
     assert response.status_code == 403
@@ -30,6 +30,14 @@ def test_unverified_email_is_403():
     )
     assert response.status_code == 403
     assert response.json()["error"]["code"] == "email_unverified"
+
+
+def test_token_without_uid_cannot_create_a_user_session():
+    response = client(claims={"email": "alice@example.com", "email_verified": True}).get(
+        "/v1/me", headers=AUTH
+    )
+    assert response.status_code == 401
+    assert response.headers["cache-control"] == "private, no-store"
 
 
 def test_invalid_token_is_401():
@@ -50,17 +58,17 @@ def test_email_is_matched_case_insensitively_and_recorded():
     seen = []
     app = create_app(
         EvalConfig(**ENV),
-        verifier=Verifier({"email": " ALICE@example.com ", "email_verified": True}),
+        verifier=Verifier({"sub": "alice", "email": " ALICE@example.com ", "email_verified": True}),
         task_verifier=Verifier(TASK_CLAIMS),
     )
 
     @app.get("/v1/whoami")
     async def whoami(request: __import__("fastapi").Request):
-        seen.append(request.state.user_email)
+        seen.append((request.state.user_email, request.state.user_uid))
         return {}
 
     assert TestClient(app).get("/v1/whoami", headers=AUTH).status_code == 200
-    assert seen == ["alice@example.com"]
+    assert seen == [("alice@example.com", "alice")]
 
 
 def test_allowed_me_and_health():

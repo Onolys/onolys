@@ -2,13 +2,13 @@ export interface AuthFetchDeps {
   fetch: typeof fetch;
   /** The one injected token provider. `forceRefresh` asks for a new ID token. */
   getToken: (forceRefresh?: boolean) => Promise<string | null>;
-  /** Still 401 after one forced refresh: go to login. */
+  /** Still 401 after one forced refresh: expire the active eval view. */
   onUnauthorized: () => void;
   /** 403: signed in but not allowed (not on the eval access list, or email not verified). */
   onForbidden: (code?: string) => void;
 }
 
-/** fetch wrapper: `Authorization: Bearer <ID token>`; 401 -> one forced refresh + retry, then login; 403 -> forbidden. */
+/** fetch wrapper: `Authorization: Bearer <ID token>`; 401 -> one forced refresh + retry, then session recovery; 403 -> forbidden. */
 export function createAuthFetch({ fetch: doFetch, getToken, onUnauthorized, onForbidden }: AuthFetchDeps): typeof fetch {
   const send = async (input: RequestInfo | URL, init: RequestInit | undefined, force: boolean) => {
     const headers = new Headers(init?.headers);

@@ -90,6 +90,7 @@ async def start_audio_upload(request: Request):
         "content_type": content_type,
         "expected_size": size,
         "created_by": request.state.user_email,
+        "owner_uid": request.state.user_uid,
         "created_at": utc_now().isoformat(),
         "status": "awaiting_upload",
         "speakers": [],

@@ -80,7 +80,8 @@ def test_output_is_served_from_the_report_doc_or_gold(services):
     assert c.get(url.format(run_id)).status_code == 401
     assert c.get(url.format(run_id), headers=AUTH).json() == report
     assert c.get(url.format(f"human-{sid}"), headers=AUTH).status_code == 404
-    outsider = client(services=services, claims={"email": "o@example.com", "email_verified": True})
+    claims = {"sub": "outsider", "email": "o@example.com", "email_verified": True}
+    outsider = client(services=services, claims=claims)
     assert outsider.get(url.format(run_id), headers=AUTH).status_code == 403
 
 

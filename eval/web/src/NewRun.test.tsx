@@ -110,6 +110,23 @@ describe('new run', () => {
     await waitFor(() => expect(api.start).toHaveBeenCalledWith({ endpoint: 'miti', input: { dataset_id: 'sample', session_ids: ['s1', 's2'] }, engines: ['miti'], selection: sonnetLow, repeats: 1 }));
     expect(onLaunchCreated).toHaveBeenCalledWith(['run-1']);
   });
+  it('shares reference results only after an opt-in for the current input source', async () => {
+    const { api } = await mount();
+    const label = 'Share run results with other eval users';
+    expect(checked(label)).toBe(false);
+    fireEvent.click(screen.getByLabelText(label));
+    expect(checked(label)).toBe(true);
+    fireEvent.click(screen.getByLabelText('Upload'));
+    expect(screen.queryByLabelText(label)).toBeNull();
+    fireEvent.click(screen.getByLabelText('Dataset', { selector: 'input' }));
+    await screen.findByRole('slider');
+    expect(checked(label)).toBe(false);
+    fireEvent.click(screen.getByLabelText(label));
+    fireEvent.click(start());
+    await waitFor(() => expect(api.start).toHaveBeenCalledWith(
+      expect.objectContaining({ share_reference: true }),
+    ));
+  });
   it('blocks mixed engine kinds and keeps the chat choices when the classifier is removed', async () => {
     const { api } = await mount();
     const chatModel = screen.getByRole('checkbox', { name: 'Claude' }) as HTMLButtonElement;

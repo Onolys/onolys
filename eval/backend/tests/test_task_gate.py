@@ -31,7 +31,10 @@ def test_task_identity_passes_without_allowlist_membership(route, status):
 
 
 def test_task_identity_cannot_access_public_api():
-    assert client(claims=TASK_CLAIMS).get("/v1/me", headers=AUTH).status_code == 403
+    service_claims = {**TASK_CLAIMS, "sub": "task-service"}
+    response = client(claims=service_claims).get("/v1/me", headers=AUTH)
+    assert response.status_code == 403
+    assert response.json()["error"]["code"] == "not_allowlisted"
 
 
 def test_internal_prefix_cannot_bypass_public_auth():

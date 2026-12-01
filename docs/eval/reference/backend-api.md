@@ -1,5 +1,7 @@
 # Evaluation backend API
 
+Audience: eval users and maintainers
+
 The API base is the Cloud Run URL of `onolys-eval-backend-eval`. The release
 workflow passes it to the web build as `VITE_EVAL_API_URL`. Cloud Tasks and Cloud
 Scheduler call the private `onolys-worker-eval` service. [Deployment reference](../implementation/isolated-environments.md)
@@ -26,6 +28,24 @@ responses include `WWW-Authenticate: Bearer`.
 | Firebase email missing or unverified | 403 | `email_unverified` | Not allowed. |
 | Verified Firebase email outside the allowlist | 403 | `not_allowlisted` | Not allowed. |
 | Upstream signing certificates unavailable | 503 | `upstream_unavailable` | Service temporarily unavailable. |
+
+## Upload and run access
+
+The verified Firebase user ID owns each upload and each new run. Only the
+owner can check, complete, confirm speakers for, or start a run from an
+upload. An upload-backed run stays private.
+
+Reference dataset runs are also private by default. Set
+`"share_reference": true` in the launch request to let other allowlisted eval
+users read the run, its outputs, and comparisons that include it. Only the
+owner can cancel, delete, or rerun it. A rerun starts private.
+
+History and duplicate matches include the caller's runs and shared reference
+runs. Run summaries include `can_manage` for owner actions. If any selected run
+is inaccessible, Compare returns 404 before loading its results. Uploads and
+runs without an owner are also unavailable to user requests. The API returns
+`Cache-Control: private, no-store` on `/v1/` responses that serve these records,
+including authorization errors and unexpected server errors.
 
 ## Service settings
 

@@ -28,9 +28,9 @@ def routes(compare_world, isolated_world, monkeypatch):
             seeded = isolated_world.seed(scenario or load_scenario(name), with_gold=with_gold)
         else:
             seeded = compare_world.shared(name, with_gold=with_gold)
-        source = RecordingSource(ServiceEvalRunSource(seeded.services))
+        source = RecordingSource(ServiceEvalRunSource(seeded.services, "alice"))
         if record:
-            monkeypatch.setattr(compare_request, "ServiceEvalRunSource", lambda services: source)
+            monkeypatch.setattr(compare_request, "ServiceEvalRunSource", lambda services, uid: source)
         c = client(services=seeded.services)
 
         def get(path, *, params=None, headers=AUTH):
@@ -338,8 +338,8 @@ def test_all_lines_errors_match_session_lines(routes):
 @pytest.mark.parametrize("limit", ["max_runs", "max_attempts"])
 def test_all_lines_preserves_compare_read_limits(routes, monkeypatch, limit):
     seeded, _, c, base = routes("lines")
-    monkeypatch.setattr(compare_request, "ServiceEvalRunSource", lambda services:
-                        ServiceEvalRunSource(services, **{limit: 1}))
+    monkeypatch.setattr(compare_request, "ServiceEvalRunSource", lambda services, uid:
+                        ServiceEvalRunSource(services, uid, **{limit: 1}))
     for params in ({}, {"session": seeded.items[0]}):
         response = c(base + "/lines", params=params)
         assert response.status_code == 409

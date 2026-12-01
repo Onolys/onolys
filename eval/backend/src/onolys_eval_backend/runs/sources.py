@@ -3,6 +3,7 @@
 from fastapi import HTTPException
 from onolys_api.data.blobs import BlobNotFoundError
 
+from onolys_eval_backend.access import owned_upload
 from onolys_eval_backend.catalog import read_dataset
 from onolys_eval_backend.eval_sessions import (
     EvalSession,
@@ -39,9 +40,9 @@ def dataset_sources(services, body):
     return sources
 
 
-def upload_sources(services, body):
+def upload_sources(services, body, owner_uid):
     ref = body.input
-    upload = services.repository.get_upload(ref.upload_id)
+    upload = owned_upload(services.repository, ref.upload_id, owner_uid)
     if upload is None:
         raise HTTPException(404, "Upload not found.")
     if upload.get("status") != "ready":

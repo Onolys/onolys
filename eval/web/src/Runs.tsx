@@ -71,9 +71,9 @@ function RunActions({ run, onOpen, onNavigate, onRerun, rerunPending, onDelete, 
       <DropdownMenuContent align="end" onCloseAutoFocus={event => {
         if (openingDialog.current) { event.preventDefault(); openingDialog.current = false; }
       }}>
-        <DropdownMenuItem disabled={rerunPending || run.status === 'deleting'} onSelect={() => onRerun(run)}>Re-run</DropdownMenuItem>
-        {canCancelRun(run) && <DropdownMenuItem onSelect={() => { openingDialog.current = true; onCancel(run, trigger.current); }}>Cancel run</DropdownMenuItem>}
-        {deletable(run.status) && <DropdownMenuItem onSelect={() => { openingDialog.current = true; onDelete(run, trigger.current); }}>Delete</DropdownMenuItem>}
+        {run.can_manage === true && <DropdownMenuItem disabled={rerunPending || run.status === 'deleting'} onSelect={() => onRerun(run)}>Re-run</DropdownMenuItem>}
+        {run.can_manage === true && canCancelRun(run) && <DropdownMenuItem onSelect={() => { openingDialog.current = true; onCancel(run, trigger.current); }}>Cancel run</DropdownMenuItem>}
+        {run.can_manage === true && deletable(run.status) && <DropdownMenuItem onSelect={() => { openingDialog.current = true; onDelete(run, trigger.current); }}>Delete</DropdownMenuItem>}
         <DropdownMenuItem onSelect={() => onOpen(run.run_id)}>Details</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

@@ -89,6 +89,7 @@ def saved_upload(services, *, ready=True, has_gold=False):
     services.repository.create_upload(
         "saved",
         {
+            "owner_uid": "alice",
             "status": "ready" if ready else "awaiting_speakers",
             "has_gold": has_gold,
             "transcript_path": "uploads/saved/transcript.json",

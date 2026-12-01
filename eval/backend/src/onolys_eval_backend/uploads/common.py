@@ -6,6 +6,8 @@ from datetime import UTC, datetime
 from fastapi import HTTPException
 from fastapi.responses import JSONResponse
 
+from onolys_eval_backend.access import owned_upload
+
 
 def utc_now():
     return datetime.now(UTC)
@@ -20,7 +22,9 @@ def bundle(request):
 
 
 async def read_upload(request, upload_id):
-    saved = await asyncio.to_thread(bundle(request).repository.get_upload, upload_id)
+    saved = await asyncio.to_thread(
+        owned_upload, bundle(request).repository, upload_id, request.state.user_uid
+    )
     if saved is None:
         error(404, "not_found", "Upload not found.")
     return saved

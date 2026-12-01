@@ -6,6 +6,7 @@ from fastapi import APIRouter, HTTPException, Request
 from onolys_api.data.blobs import BlobNotFoundError
 from onolys_engine import InputError, InvalidCodedSpan, SessionTooLong
 
+from onolys_eval_backend.access import require_run
 from onolys_eval_backend.eval_sessions import (
     SessionImportError,
 )
@@ -32,6 +33,7 @@ def post_run(request: Request, body: RunRequest):
             request.app.state.config,
             body,
             request.state.user_email,
+            request.state.user_uid,
         )
         return {"launch_id": launch_id, "runs": runs}
     except HTTPException:
@@ -57,6 +59,7 @@ def cancel_run(request: Request, run_id: str):
     Claimed cells can finish. Repeating the request preserves the original cancellation time.
     """
     repository = request.app.state.services.repository
+    require_run(repository, run_id, request.state.user_uid, write=True)
     if not repository.cancel_run(run_id, at=datetime.now(UTC).isoformat()):
         raise HTTPException(404, "Run not found.")
     run = repository.get_run(run_id)

@@ -5,7 +5,8 @@ from pathlib import Path
 
 import pytest
 from fastapi.routing import iter_route_contexts
-from helpers.app import ENV, client
+from fastapi.testclient import TestClient
+from helpers.app import AUTH, ENV, client
 from pydantic import ValidationError
 
 from onolys_eval_backend import create_app
@@ -45,6 +46,17 @@ def test_cors_outermost_for_preflight_and_denials():
             assert response.status_code == 401
             assert response.headers["access-control-allow-origin"] == "https://eval.example"
 
+
+
+def test_unhandled_api_error_is_generic_and_not_cached():
+    app = client(services=object()).app
+    with TestClient(app, raise_server_exceptions=False) as c:
+        response = c.get("/v1/runs", headers={**AUTH, "Origin": "https://eval.example"})
+
+    assert response.status_code == 500
+    assert response.text == "Internal Server Error"
+    assert response.headers["cache-control"] == "private, no-store"
+    assert response.headers["access-control-allow-origin"] == "https://eval.example"
 
 @pytest.mark.parametrize("origin", ["*", "https://*.example", "null"])
 def test_unsafe_cors_rejected(origin):

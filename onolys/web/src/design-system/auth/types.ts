@@ -54,7 +54,7 @@ export interface AuthService {
    * `signedIn` says whether the current user could still be refreshed (false = must log in again).
    */
   applyEmailChange(oobCode: string): Promise<{ signedIn: boolean }>;
-  /** SDK-managed token; `forceRefresh` maps to `getIdToken(true)`. */
-  getToken(forceRefresh?: boolean): Promise<string | null>;
+  /** SDK-managed token for the expected account, or null if that account is no longer active. */
+  getToken(forceRefresh?: boolean, expectedUid?: string): Promise<string | null>;
   signOut(): Promise<void>;
 }

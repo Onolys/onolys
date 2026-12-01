@@ -4,12 +4,13 @@ import base64
 import binascii
 import json
 import logging
-import re
+from datetime import datetime
 
 from fastapi import APIRouter, HTTPException, Query, Request
 from onolys_eval.constants import Endpoint
 
 from onolys_eval_backend import eval_view
+from onolys_eval_backend.access import owned_by, require_run, valid_record_id
 from onolys_eval_backend.runs.create import rerun_saved
 from onolys_eval_backend.runs.models import ModelKindMismatch, RerunRequest, SavedInputUnavailable
 from onolys_eval_backend.scheduler.recovery import ensure_tick
@@ -47,21 +48,12 @@ SUMMARY_FIELDS = (
     "engine_git_sha",
     "eval_git_sha",
 )
-def _valid_id(value):
-    # Reject Firestore path syntax before passing any document ID to a repository.
-    return re.fullmatch(r"[A-Za-z0-9_-]+", value) is not None
 
 
-def _run(repository, rid):
-    run = repository.get_run(rid) if _valid_id(rid) else None
-    if run is None:
-        raise HTTPException(404, "Run not found.")
-    return run
-
-
-def run_summary(rid, run):
+def run_summary(rid, run, uid):
     """Allowlist the public saved fields so storage paths never become API fields."""
     out = {"run_id": rid, **{key: run.get(key) for key in SUMMARY_FIELDS}}
+    out["can_manage"] = owned_by(run, uid)
     error = run.get("error")
     code = error.get("code") if isinstance(error, dict) else None
     out["error"] = {"code": code} if code else None  # code only; never the raw error body
@@ -71,8 +63,10 @@ def run_summary(rid, run):
 def _decode_cursor(cursor):
     try:
         created_at, rid = json.loads(base64.urlsafe_b64decode(cursor.encode()))
-        if isinstance(created_at, str) and isinstance(rid, str) and _valid_id(rid):
-            return created_at, rid
+        if isinstance(created_at, str) and isinstance(rid, str) and valid_record_id(rid):
+            stamp = datetime.fromisoformat(created_at)
+            if stamp.tzinfo is not None:
+                return stamp, rid
     except (ValueError, TypeError, binascii.Error):
         pass
     raise HTTPException(422, "Invalid cursor.")
@@ -92,11 +86,11 @@ def history(
     """Newest first. `next_cursor` (null on the last page) continues the listing."""
     repository = request.app.state.services.repository
     runs, more = repository.list_runs_page(
-        limit, _decode_cursor(cursor) if cursor else None, endpoint=endpoint
+        request.state.user_uid, limit, _decode_cursor(cursor) if cursor else None, endpoint=endpoint
     )
     last = list(runs.items())[-1] if runs else None
     return {
-        "runs": [run_summary(rid, run) for rid, run in runs.items()],
+        "runs": [run_summary(rid, run, request.state.user_uid) for rid, run in runs.items()],
         "next_cursor": _encode_cursor(last[1]["created_at"], last[0]) if more and last else None,
     }
 
@@ -104,15 +98,19 @@ def history(
 @router.get("/v1/runs/{run_id}")
 def run_detail(request: Request, run_id: str):
     services = request.app.state.services
-    run = _run(services.repository, run_id)
-    try:  # safety net only: a stalled tick chain is restarted; nothing else needs GET to finish
-        ensure_tick(services, run_id, run)
-    except Exception:
-        logger.exception("tick_reenqueue_failed", extra={"json_fields": {"eval_run_id": run_id}})
+    uid = request.state.user_uid
+    run = require_run(services.repository, run_id, uid)
+    if owned_by(run, uid):
+        try:  # Safety net for the owner's stalled tick chain.
+            ensure_tick(services, run_id, run)
+        except Exception:
+            logger.exception(
+                "tick_reenqueue_failed", extra={"json_fields": {"eval_run_id": run_id}}
+            )
     units = eval_view.build_units(services, run)
     # Outputs are fetched through /units/{id}/output; compare has dedicated read routes.
     counts = eval_view.live_counts(units)
-    summary = run_summary(run_id, run)
+    summary = run_summary(run_id, run, uid)
     if summary["status"] == "queued" and counts["running_units"]:
         summary["status"] = "running"  # the scheduler has not ticked yet; never show "queued"
     return {
@@ -125,9 +123,9 @@ def run_detail(request: Request, run_id: str):
 @router.get("/v1/runs/{run_id}/units/{unit_id}/output")
 def unit_output(request: Request, run_id: str, unit_id: str):
     services = request.app.state.services
-    run = _run(services.repository, run_id)
+    run = require_run(services.repository, run_id, request.state.user_uid)
     # Only units of this eval run resolve: a run id from another group, or any path, is a 404.
-    output = eval_view.output_for(services, run, unit_id) if _valid_id(unit_id) else None
+    output = eval_view.output_for(services, run, unit_id) if valid_record_id(unit_id) else None
     if not isinstance(output, dict):
         raise HTTPException(404, "Unit output not found.")
     return output
@@ -136,9 +134,9 @@ def unit_output(request: Request, run_id: str, unit_id: str):
 @router.post("/v1/runs/{run_id}/rerun")
 def rerun(request: Request, run_id: str, body: RerunRequest | None = None):
     services = request.app.state.services
-    saved = _run(services.repository, run_id)
+    saved = require_run(services.repository, run_id, request.state.user_uid, write=True)
     try:
-        return rerun_saved(services, saved, body, request.state.user_email)
+        return rerun_saved(services, saved, body, request.state.user_email, request.state.user_uid)
     except ModelKindMismatch as error:
         raise HTTPException(422, error.detail) from None
     except SavedInputUnavailable as error:
