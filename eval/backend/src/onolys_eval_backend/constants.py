@@ -38,12 +38,9 @@ MAX_TRANSCRIPT_BYTES = 1024 * 1024
 MAX_GOLD_BYTES = 1024 * 1024
 # Allow embedded gold plus the audio metadata and JSON framing.
 MAX_JSON_BODY_BYTES = MAX_GOLD_BYTES + 65536
-# Cloud Run (HTTP/1) rejects request bodies over 32 MiB before the app can answer, with a
-# non-JSON response and no CORS headers. Multipart therefore stays well below that cap;
-# larger recordings go straight to the bucket through a signed URL.
-MAX_MULTIPART_AUDIO_BYTES = 25 * 1024 * 1024
+# Allow both multipart files plus the session settings and form framing.
+MAX_BODY_BYTES = MAX_TRANSCRIPT_BYTES + MAX_GOLD_BYTES + 65536
 MAX_AUDIO_BYTES = 300 * 1024 * 1024
-MAX_BODY_BYTES = MAX_MULTIPART_AUDIO_BYTES + MAX_GOLD_BYTES + 65536
 MAX_DESCRIPTION_CHARS = 4000
 MAX_RUN_NAME_CHARS = 200
 SIGNED_URL_TTL_S = 900

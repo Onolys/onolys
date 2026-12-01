@@ -77,12 +77,18 @@ including authorization errors and unexpected server errors.
 ## Routes
 
 The comparison routes take a `runs` query parameter with up to four
-comma-separated run IDs from the same session set and the same endpoint (mixed endpoints give 422 `mixed_endpoints`). The signed storage PUT
-used for audio takes the URL and headers returned by the upload-start route.
+comma-separated run IDs from the same session set and the same endpoint (mixed endpoints give 422 `mixed_endpoints`).
+
+To upload a recording of up to 300 MiB, start it with `POST /v1/uploads/audio`,
+send the recording bytes using the returned signed PUT URL and headers, then
+call `POST /v1/uploads/{upload_id}/complete` after the transfer. Optional gold
+for a recording goes in the start request as JSON.
 
 JSON request bodies can be up to 1,114,112 bytes (1 MiB plus 64 KiB).
-Larger bodies return 413 `upload_too_large` before the route processes them.
-The multipart upload route applies separate limits for its files and form.
+Multipart uploads allow up to 1 MiB each for the transcript and optional gold,
+with a total request limit of 2 MiB plus 64 KiB. Exceeding a limit returns 413
+`upload_too_large`. Sending a recording to the multipart route returns 415
+`unsupported_media_type` when the request is within the body limit.
 
 | Method | Path | Purpose |
 |---|---|---|
@@ -91,7 +97,7 @@ The multipart upload route applies separate limits for its files and form.
 | `GET` | `/v1/options` | List `endpoints` and evaluations (`miti`, `oneshot-single`, `oneshot-split`, `miti-parts`, `miti-jev`; each `engines[].endpoint` names its endpoint), models with their tiers and efforts, and defaults for dataset and upload modes. Optional `endpoint` query keeps only that endpoint's engines |
 | `GET` | `/v1/datasets` | List datasets and original-source metadata, including each dataset's `endpoint`. Optional `endpoint` query keeps only that endpoint's datasets. Returns `datasets` plus `errors: [{dataset_id, reason}]`, one entry per dataset whose manifest fails to load (short reason, no manifest content; the list still returns 200). A bucket listing failure gives 503 |
 | `GET` | `/v1/datasets/{dataset_id}` | List sessions, gold availability and coded spans for a dataset. A dataset whose manifest fails to load gives 503 `Dataset catalog unavailable.` |
-| `POST` | `/v1/uploads` | Prepare a multipart upload with a transcript or supported small audio file, optional gold and session settings |
+| `POST` | `/v1/uploads` | Upload a JSON or plain-text transcript with optional gold and session settings as multipart form data |
 | `POST` | `/v1/uploads/audio` | Start browser audio upload and return a signed storage target |
 | `POST` | `/v1/uploads/{upload_id}/complete` | Verify the stored recording and queue transcription |
 | `GET` | `/v1/uploads/{upload_id}` | Read upload status and available speaker samples |

@@ -7,7 +7,7 @@ from helpers.app import AUTH, client
 from helpers.uploads import gold, transcript, upload
 from onolys_engine import MAX_CHANGE_GOAL_CHARS
 
-from onolys_eval_backend.constants import MAX_BODY_BYTES
+from onolys_eval_backend.constants import MAX_BODY_BYTES, MAX_GOLD_BYTES
 from onolys_eval_backend.storage import read_json
 
 
@@ -26,6 +26,7 @@ def test_transcripts_persist_v1_and_infer_roles(services, name, mime, data):
     assert body["status"] == "ready" and not body["has_gold"]
     saved = services.repository.get_upload(body["upload_id"])
     assert saved["created_by"] == "alice@example.com"
+    assert saved["owner_uid"] == "alice"
     assert saved["change_goal"] == "test goal"
     actual = read_json(services.audio_bucket, saved["transcript_path"])
     assert actual["turns"][0]["role"] == "clinician"
@@ -50,7 +51,6 @@ def test_unknown_speakers_need_observed_pick(services):
     [
         ("x.exe", "application/octet-stream", b"bad", {}, 415),
         ("x.json", "application/json", b"secret bad json", {}, 422),
-        ("x.mp3", "audio/mpeg", b"not audio", {}, 422),
         ("x.json", "application/json", None, {"coded_span": '{"start_turn":0,"end_turn":99}'}, 422),
     ],
 )
@@ -113,13 +113,37 @@ def test_gold_validates_ids_and_span_before_writes(services, invalid):
         assert read_json(services.audio_bucket, saved["gold_path"])["schema"] == "gold.v1"
 
 
-def test_streamed_body_limit_without_content_length(services, monkeypatch):
-    from onolys_eval_backend.uploads import validation
+def test_malformed_multipart_has_no_writes(services):
+    response = client(services=services).post(
+        "/v1/uploads",
+        headers={**AUTH, "Content-Type": "multipart/form-data; charset=utf-8"},
+        content=b"missing boundary",
+    )
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "multipart_invalid"
+    assert services.audio_bucket.list_keys("") == []
 
-    monkeypatch.setattr(validation, "MAX_BODY_BYTES", 100)
+
+def test_oversized_gold_has_no_writes(services):
+    response = client(services=services).post(
+        "/v1/uploads",
+        headers=AUTH,
+        files={
+            "file": ("session.json", json.dumps(transcript()), "application/json"),
+            "gold": ("gold.json", b" " * (MAX_GOLD_BYTES + 1), "application/json"),
+        },
+    )
+    assert response.status_code == 413
+    assert response.json()["error"]["message"] == "Gold file exceeds the size limit."
+    assert services.audio_bucket.list_keys("") == []
+
+
+def test_streamed_body_limit_without_content_length(services):
     chunks = [
         b'--boundary\r\nContent-Disposition: form-data; name="file"; filename="x.txt"\r\n',
-        b"Content-Type: text/plain\r\n\r\n" + b"x" * 1000 + b"\r\n--boundary--\r\n",
+        b"Content-Type: text/plain\r\n\r\n",
+        b"x" * MAX_BODY_BYTES,
+        b"\r\n--boundary--\r\n",
     ]
     response = client(services=services).post(
         "/v1/uploads",
@@ -127,6 +151,7 @@ def test_streamed_body_limit_without_content_length(services, monkeypatch):
         content=iter(chunks),
     )
     assert response.status_code == 413
+    assert response.json()["error"]["message"] == "Upload exceeds the size limit."
     assert services.audio_bucket.list_keys("") == []
 
 
@@ -155,11 +180,20 @@ def test_change_goal_limit_matches_run_request(services):
     assert upload(c, data={"change_goal": "g" * (MAX_CHANGE_GOAL_CHARS + 1)}).status_code == 422
 
 
-def test_multipart_audio_over_cloud_run_cap_gets_json_error(services, monkeypatch):
-    from onolys_eval_backend.uploads import direct
-
-    monkeypatch.setattr(direct, "MAX_MULTIPART_AUDIO_BYTES", 10)
-    response = upload(client(services=services), "x.wav", b"RIFF\x00\x00\x00\x00WAVEdata", "audio/wav")
-    assert response.status_code == 413
-    assert response.json()["error"]["code"] == "upload_too_large"
-    assert MAX_BODY_BYTES < 32 * 1024 * 1024
+@pytest.mark.parametrize(
+    "name,mime,raw",
+    [
+        ("x.wav", "audio/wav", b"RIFF1234WAVEdata"),
+        ("x.mp3", "audio/mpeg", b"ID3abc"),
+        ("x.m4a", "audio/mp4", b"1234ftyp"),
+        ("x.webm", "audio/webm", bytes.fromhex("1a45dfa3")),
+        ("x.ogg", "audio/ogg", b"OggS"),
+    ],
+)
+def test_multipart_rejects_recordings_without_writes(services, name, mime, raw):
+    before = {doc.id for doc in services.repository.uploads.stream()}
+    response = upload(client(services=services), name, raw, mime)
+    assert response.status_code == 415
+    assert response.json()["error"]["code"] == "unsupported_media_type"
+    assert {doc.id for doc in services.repository.uploads.stream()} == before
+    assert services.audio_bucket.list_keys("") == [] and services.enqueued == []

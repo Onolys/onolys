@@ -17,7 +17,9 @@ If you see **Session expired**, select **Sign out** and sign in again.
    eval users** to let other allowlisted accounts view the results. The
    option is off by default. [Dataset reference](eval-datasets.md)
 2. In **Upload** mode, choose one audio file (`.mp3`, `.wav`, `.m4a`, `.webm` or
-   `.ogg`), a `transcript.v1` JSON file or a UTF-8 `.txt` transcript. You can
+   `.ogg`), a `transcript.v1` JSON file or a UTF-8 `.txt` transcript. Recordings
+   up to 300 MiB upload directly to storage. Keep the page open while the recording
+   uploads. If a step fails, the upload form shows which step to retry. You can
    attach optional `gold.v1` human labels. Enter a change goal and language and,
    if needed, set a coded span in turns or milliseconds. In plain text, use
    `T:` for the clinician and `C:` for the client. When the upload asks you to

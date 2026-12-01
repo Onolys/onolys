@@ -2,7 +2,7 @@
 
 from fastapi.testclient import TestClient
 from helpers.app import AUTH, client
-from helpers.uploads import upload
+from helpers.uploads import upload_recording
 
 from onolys_eval_backend.config import EvalConfig
 from onolys_eval_backend.constants import TRANSCRIBE_DEADLINE_S
@@ -14,7 +14,7 @@ def test_stt_error_is_safe_terminal_failure(services):
 
     services.stt.start = fail
     c = client(services=services)
-    uid = upload(c, "x.mp3", b"ID3abc", "audio/mpeg").json()["upload_id"]
+    uid = upload_recording(c, services)["upload_id"]
     assert (
         c.post("/tasks/transcribe", headers=AUTH, json={"upload_id": uid}).status_code
         == 200
@@ -25,7 +25,7 @@ def test_stt_error_is_safe_terminal_failure(services):
 
 def test_queue_failure_retries_persisted_stt_handle(services):
     c = client(services=services)
-    uid = upload(c, "x.mp3", b"ID3abc", "audio/mpeg").json()["upload_id"]
+    uid = upload_recording(c, services)["upload_id"]
     real_enqueue = services.queue.enqueue
 
     def unavailable(*args, **kwargs):
@@ -50,7 +50,7 @@ def test_queue_failure_retries_persisted_stt_handle(services):
 
 def test_endlessly_pending_transcription_stops_at_deadline(services, clock):
     c = client(services=services)
-    uid = upload(c, "x.mp3", b"ID3abc", "audio/mpeg").json()["upload_id"]
+    uid = upload_recording(c, services)["upload_id"]
 
     def task():
         return c.post("/tasks/transcribe", headers=AUTH, json={"upload_id": uid})
