@@ -17,6 +17,7 @@
     "method": "auto",
     "warnings": []
   },
+  "quality_label": null,
   "label_source": "no human labels",
   "label_scheme": "none"
 }

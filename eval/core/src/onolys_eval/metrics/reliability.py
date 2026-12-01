@@ -148,10 +148,6 @@ def build_verdict(payload: Mapping[str, Any], labels: Mapping[str, str]
 # ---- Report-facing metrics: the analysis pieces, served as uniform rows -----------------------
 
 
-def _na(reason: str | None) -> dict[str, str] | None:
-    return {"reason": reason} if reason else None
-
-
 @register_metric("level_agreement", better="higher")
 def level_agreement(data, combos: Sequence[str], **opts) -> MetricResult:
     """Share of sessions whose summary lands on the human's level, per summary metric."""

@@ -137,6 +137,7 @@ def test_full_gold_serializes_the_same_metadata_fields_as_partial_gold():
     gold = Gold.model_validate(data)
     assert gold.model_dump(mode="json", by_alias=True) == {
         **data,
+        "utterance_codes": None,
         "quality_label": None,
         "label_source": None,
         "label_scheme": None,

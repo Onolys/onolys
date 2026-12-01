@@ -5,10 +5,8 @@ from typing import Annotated, Literal
 
 from pydantic import (
     Field,
-    SerializerFunctionWrapHandler,
     StringConstraints,
     field_validator,
-    model_serializer,
     model_validator,
 )
 
@@ -92,15 +90,6 @@ class Gold(Contract):
     quality_label: QualityLabel | None = None
     label_source: str | None = None
     label_scheme: str | None = None
-
-    @model_serializer(mode="wrap")
-    def _omit_unset_label_metadata(self, handler: SerializerFunctionWrapHandler):
-        # Keep full-gold dumps (and their hashes) identical to pre-partial files.
-        data = handler(self)
-        for key in ("quality_label", "label_source", "label_scheme"):
-            if data.get(key) is None:
-                data.pop(key, None)
-        return data
 
     @model_validator(mode="after")
     def summaries_match_scores(self):

@@ -47,5 +47,8 @@
     "warnings": [
       "unknown-code: t1: UNKNOWN"
     ]
-  }
+  },
+  "quality_label": null,
+  "label_source": null,
+  "label_scheme": null
 }
