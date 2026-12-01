@@ -155,7 +155,10 @@ AUDIO_HASH_CHUNK_BYTES = 1024 * 1024
 SHORT_WARNING = "short_recording"
 SHORT_INTERVIEW_WARNING = "short_interview"
 AUDIO_CHECK_EVENT = "interview_audio_check"
-AUDIO_CHECK_RESULTS = ("ok", "mismatch", "skipped_no_relay_duration", "skipped_no_interview")
+AUDIO_CHECK_OK = "ok"
+AUDIO_CHECK_MISMATCH = "mismatch"
+AUDIO_CHECK_NO_RELAY_DURATION = "skipped_no_relay_duration"
+AUDIO_CHECK_NO_INTERVIEW = "skipped_no_interview"
 AUDIO_DEMUXERS = {"wav": "wav", "mp3": "mp3", "ogg": "ogg", "m4a": "mov", "webm": "matroska,webm"}
 
 # Transcription providers and transcript upload constraints.
@@ -239,31 +242,6 @@ assert set(TRANSITIONS) == set(STATES) and all(
 
 FLAGS = ("transcript_ready", "speaker_confirmed", "rating_submitted", "has_rating")
 
-# fields of session_status/{sid} (everything the web may read; no text)
-STATUS_FIELDS = frozenset(
-    {
-        "uid",
-        "state",
-        "step",
-        "progress",
-        "error_code",
-        "error_kind",
-        "retries_left",
-        "counted",
-        "latest_report_version",
-        "updated_at",
-        "expire_at",
-        "started_at",
-        "stage_started_at",
-        "waited_ms",
-        "audio_s",
-        "progress_next",
-        "stage_expected_s",
-        *FLAGS,
-    }
-)
-
-
 # progress table
 STATE_PROGRESS: dict[str, int] = {
     SESSION_CREATED: 0,
@@ -344,7 +322,6 @@ INTERVIEW_CREATED, INTERVIEW_LIVE, INTERVIEW_ABANDONED = "created", "live", "aba
 INTERVIEW_OPEN_STATES = (INTERVIEW_CREATED, INTERVIEW_LIVE)
 INTERVIEW_SWEEP_GRACE_S = 60
 SCENARIO_SCHEMA_NAME = "scenario.schema.json"
-SCENARIO_PUBLIC_FIELDS = ("id", "title", "difficulty", "summary", "language", "voice")
 
 # Direct transcript upload and speaker selection.
 MAX_TRANSCRIPT_BYTES = 1024 * 1024

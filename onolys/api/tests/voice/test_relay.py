@@ -825,7 +825,7 @@ async def test_relay_finish_atomically_guards_duration_and_lease(tmp_path, db_fa
     doc = env.doc()
     if lease == "new-owner":
         assert (doc.state, doc.duration_s, doc.seen_at) == ("live", 10, T0)
-        assert data_docs.get_usage_doc(env.db, "alice", "2026-11-21").interview_refunds == 0
+        assert data_docs.get_usage(env.db, "alice", "2026-11-21").interview_refunds == 0
     else:
         assert (doc.state, doc.duration_s, doc.seen_at, doc.refunded) == (
             "ended",

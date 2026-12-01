@@ -310,10 +310,6 @@ def get_usage(db: Db, uid: str, date: str) -> UsageDoc:
     return _optional(db, paths.usage(uid, date), UsageDoc, uid) or UsageDoc(uid=uid, date=date)
 
 
-def get_usage_doc(db: Db, uid: str, date: str) -> UsageDoc:
-    return get_usage(db, uid, date)
-
-
 def create_interview(db: Db, uid: str, iid: str, doc: InterviewDoc) -> None:
     create_doc(db, paths.document(c.INTERVIEWS_COLLECTION, iid), doc.to_store(), uid)
 

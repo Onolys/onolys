@@ -260,9 +260,9 @@ def test_exempt_release_frees_the_slot_but_never_refunds(repo):
     from onolys_api.pipeline.run import release_once
 
     uid, queue = "uv" + uuid.uuid4().hex[:6], RecordingQueue()
-    date = caps.utc_date()
-    caps.reserve_run(repo, mk_settings(), uid)  # one real run already counted: usage 1
-    caps.release_run(repo, uid, date, refund=False)  # finished: counts stay, slot freed
+    reservation = caps.reserve(repo, mk_settings(), uid, "eval")
+    date = reservation.date
+    caps.release(repo, uid, reservation, refund=False)  # the completed run consumed one unit
     sid = _ready(repo, uid, interview_id="iv1")
     maybe_start_first_run(repo, queue, uid, sid, mk_settings())
     assert user_counters(repo, uid, date) == (1, 1)

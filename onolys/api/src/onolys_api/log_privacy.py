@@ -13,7 +13,6 @@ from onolys_api.constants import FIELD_CAPS, MAX_MESSAGE_CHARS, MAX_VALUE_CHARS
 _BLOCKED_PARTS = ("text", "body", "transcript", "excerpt", "message")
 FIRST_PARTY_PREFIXES = ("onolys",)
 _HANDLER_MARK = "_onolys_json"
-_PER_LOGGER_MARKS = ("_miti", "_onolys")
 _PROPAGATING = ("onolys_engine", "onolys_api.events", "httpx", *LITELLM_LOGGERS)
 
 
@@ -153,14 +152,6 @@ def make_handler(privacy_filter: PhiFilter) -> logging.Handler:
     return h
 
 
-def has_handler(logger: logging.Logger) -> bool:
-    return any(getattr(h, _HANDLER_MARK, False) for h in logger.handlers)
-
-
-def _marked(handler: logging.Handler) -> bool:
-    return any(getattr(handler, m, False) for m in _PER_LOGGER_MARKS)
-
-
 def install_handler(handler: logging.Handler, *, route_uvicorn: bool = False) -> None:
     """Install the one handler on root; route engine, events, LiteLLM and httpx through it."""
     root = logging.getLogger()
@@ -173,8 +164,9 @@ def install_handler(handler: logging.Handler, *, route_uvicorn: bool = False) ->
 
     for name in _PROPAGATING:
         lg = logging.getLogger(name)
-        for h in [h for h in lg.handlers if name in LITELLM_LOGGERS or _marked(h)]:
-            lg.removeHandler(h)
+        if name in LITELLM_LOGGERS:
+            for h in list(lg.handlers):
+                lg.removeHandler(h)
         lg.propagate = True
     for name in (*LITELLM_LOGGERS, "httpx", "httpcore"):
         logging.getLogger(name).setLevel(logging.WARNING)

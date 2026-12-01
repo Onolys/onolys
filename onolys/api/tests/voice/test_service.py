@@ -19,7 +19,6 @@ from onolys_engine import ConfigError
 
 from onolys_api.app import create_app
 from onolys_api.config import Settings
-from onolys_api.constants import SCENARIO_PUBLIC_FIELDS
 from onolys_api.data import docs as data_docs
 from onolys_api.data.local_blobs import LocalBlobStore
 from onolys_api.data.models import (
@@ -129,7 +128,7 @@ async def api(app):
 
 
 def usage(repo, uid="alice"):
-    return data_docs.get_usage_doc(repo, uid, "2026-11-21").interviews
+    return data_docs.get_usage(repo, uid, "2026-11-21").interviews
 
 
 async def create(api, headers=None, **body):
@@ -312,7 +311,7 @@ def test_refund_hits_the_reservation_day_after_rollover(repo):
         InterviewDoc(uid="alice", scenario_id=SCENARIO, voice="Kore", reservation_date=r.date),
     )  # fmt: skip
     settle_interview(repo, s, "alice", "i1", "abandoned", NOW + timedelta(days=1))
-    assert data_docs.get_usage_doc(repo, "alice", "2026-11-21").interviews == 0
+    assert data_docs.get_usage(repo, "alice", "2026-11-21").interviews == 0
 
 
 def test_settings_ai_and_voice_url():
@@ -460,7 +459,7 @@ async def test_sweep_abandons_stuck_interview_and_refunds_when_short(
     sweep_app.state.queue.drain()
     assert data_docs.get_interview(repo, "alice", iid).state == "abandoned"
     assert releases(interview_calls) == [True]
-    assert data_docs.get_usage_doc(repo, "alice", "2026-11-21").interviews == 0
+    assert data_docs.get_usage(repo, "alice", "2026-11-21").interviews == 0
 
 
 async def _setup_live(sweep_api, sweep_app, repo, at_s, **fields):
@@ -593,7 +592,7 @@ async def test_sweep_keeps_the_unit_at_or_above_threshold(
     sweep_app.state.queue.drain()
     assert data_docs.get_interview(repo, "alice", iid).state == "abandoned"
     assert releases(interview_calls) == [False]
-    assert data_docs.get_usage_doc(repo, "alice", "2026-11-21").interviews == 1
+    assert data_docs.get_usage(repo, "alice", "2026-11-21").interviews == 1
 
 
 async def test_sweep_is_idempotent_on_redelivery(interview_calls, sweep_api, sweep_app, repo):
@@ -663,7 +662,7 @@ async def test_enqueue_failure_fails_create_with_refund_and_no_interview(
     assert [c[0] for c in interview_calls] == ["create", "release"] and releases(
         interview_calls
     ) == [True]
-    assert data_docs.get_usage_doc(repo, "alice", "2026-11-21").interviews == 0
+    assert data_docs.get_usage(repo, "alice", "2026-11-21").interviews == 0
     assert data_docs.list_open_interviews(repo, "alice") == []
 
 
@@ -714,7 +713,7 @@ def test_create_and_end_keep_client_provenance_and_refund_once(repo):
     assert ended.client.web_version == "build1" and ended.client.user_agent == "browser1"
     assert ended.client.recorder_mime == "audio/webm"
     end_interview(repo, settings, "alice", doc.id, False, ClientInfo(), lambda: now)
-    usage = data_docs.get_usage_doc(repo, "alice", "2026-11-21")
+    usage = data_docs.get_usage(repo, "alice", "2026-11-21")
     assert (usage.interviews, usage.interview_refunds) == (0, 1)
 
 
@@ -795,7 +794,8 @@ async def test_get_scenarios_public_keys_only(client, sample):
     r = await client.get("/v1/scenarios", headers=auth_headers())
     assert r.status_code == 200
     items = r.json()["scenarios"]
-    assert items and all(set(i) == set(SCENARIO_PUBLIC_FIELDS) for i in items)
+    assert items
+    assert all(set(item) == {"id", "title", "difficulty", "summary", "language", "voice"} for item in items)
 
     def keys(o):
         if isinstance(o, dict):
@@ -1097,7 +1097,7 @@ def test_concurrent_interview_creates_reserve_exactly_once(repo):
         outs = list(ex.map(go, range(2)))
     assert sorted(outs) == ["ok", "open_exists"]
     assert len(data_docs.list_open_interviews(repo, alice)) == 1
-    assert data_docs.get_usage_doc(repo, alice, day).interviews == 1
+    assert data_docs.get_usage(repo, alice, day).interviews == 1
     # a capped user: nothing written
     bob = f"bob-{uuid.uuid4().hex[:8]}"
     assert voice_service.create_interview_reserved(repo, bob, uuid.uuid4().hex, _iv(bob),
@@ -1117,4 +1117,4 @@ def test_interview_refund_cap_counts_on_the_reservation_day(repo):
         )
         got.append(done.refunded)
     assert got == [True, True, True, False]
-    assert data_docs.get_usage_doc(repo, alice, "2026-11-21").interview_refunds == 3
+    assert data_docs.get_usage(repo, alice, "2026-11-21").interview_refunds == 3

@@ -395,7 +395,7 @@ def test_users_ensure_is_idempotent(repo):
     assert data_docs.get_user(repo, uid) is None
     u1 = data_docs.ensure_user(repo, uid)
     u2 = data_docs.ensure_user(repo, uid)
-    assert u1.created_at == u2.created_at and u1.expiry_days is None
+    assert u1.created_at == u2.created_at
 
 
 def test_idempotency_set_if_absent(repo):

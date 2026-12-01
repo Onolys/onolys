@@ -23,7 +23,7 @@ from onolys_engine import (
 from pydantic import BaseModel, Field
 
 from onolys_api.config import Settings
-from onolys_api.constants import MITI_EVALUATION, RUN_DEADLINE_S
+from onolys_api.constants import MITI_EVALUATION, RUN_DEADLINE_S, STUB_HINT_KEY
 from onolys_api.errors import ApiError
 from onolys_api.tasks.errors import PUBLIC_MESSAGES
 
@@ -98,7 +98,7 @@ class RealEvaluation:
         if ctx.metrics is None:
             ctx.metrics = MetricsCollector()
         if self._stub:
-            llm = fixture_client(MITI_EVALUATION, params.get("stub_hint", "ok"))
+            llm = fixture_client(MITI_EVALUATION, params.get(STUB_HINT_KEY, "ok"))
         else:
             llm = self._llm_factory(params.get("preset"))
         request = RunRequest(

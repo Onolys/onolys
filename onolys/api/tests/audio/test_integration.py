@@ -77,7 +77,8 @@ async def test_real_ffmpeg_transcode_to_16k_mono_flac_and_stt_gets_audioref(
     ref = canonical_audio_ref(blobs, "alice", sid, rec)
     assert ref.uri == blobs.uri(f"alice/{sid}/audio/canonical.flac")
     assert ref.mime == "audio/flac" and ref.duration_ms == rec.duration_ms
-    assert ref.local_path_fn is not None and ref.local_path_fn().read_bytes()[:4] == b"fLaC"
+    with flac.open("rb") as recording:
+        assert recording.read(4) == b"fLaC"
 
     stt = FixtureStt()
     handle = await stt.start(ref, SttParams(provider="fake", model="fake"))

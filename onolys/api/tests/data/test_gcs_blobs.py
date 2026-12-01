@@ -48,25 +48,6 @@ def test_upload_from_passes_path_and_content_type(tmp_path):
     )
 
 
-def test_move_copies_then_deletes_source():
-    s, _c, bucket = _gcs()
-    src = MagicMock()
-    bucket.blob.return_value = src
-    s.move("a", "b")
-    bucket.copy_blob.assert_called_once_with(src, bucket, "b")
-    src.delete.assert_called_once_with()
-
-
-def test_move_missing_source_raises_and_does_not_delete():
-    s, _c, bucket = _gcs()
-    src = MagicMock()
-    bucket.blob.return_value = src
-    bucket.copy_blob.side_effect = NotFound("x")
-    with pytest.raises(BlobNotFoundError, match="a"):
-        s.move("a", "b")
-    src.delete.assert_not_called()
-
-
 def test_size_none_when_blob_missing_else_size():
     s, _c, bucket = _gcs()
     bucket.get_blob.return_value = None

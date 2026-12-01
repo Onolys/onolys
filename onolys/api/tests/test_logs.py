@@ -15,6 +15,7 @@ from fastapi import Depends, FastAPI
 from helpers.logging import Capture, render
 from helpers.providers import RecordingEvaluation
 from helpers.settings import settings_from_env
+from helpers.transcription import run_stt_fixture
 from onolys_engine import (
     LOG_FIELDS,
     AllRunsFailed,
@@ -35,14 +36,13 @@ from onolys_api import logs
 from onolys_api.app import create_app
 from onolys_api.config import Settings
 from onolys_api.constants import MAX_MESSAGE_CHARS, MAX_VALUE_CHARS
-from onolys_api.data.local_blobs import LocalBlobStore
 from onolys_api.http import RequestIdMiddleware
-from onolys_api.log_privacy import PhiFilter, has_handler
+from onolys_api.log_privacy import PhiFilter
 from onolys_api.logs import ALLOWED_FIELDS
 from onolys_api.tasks.errors import PermanentError, RetryableError
 from onolys_api.tasks.queue import TaskPayload
 from onolys_api.transcription import AudioRef, SttParams, Word
-from onolys_api.transcription.providers import FixtureStt, transcribe, uri_hash
+from onolys_api.transcription.providers import FixtureStt, uri_hash
 
 # --- logging ---
 
@@ -492,14 +492,13 @@ def test_interview_task_binds_interview_id_as_session_id(repo, cap):  # noqa: F8
 
 def test_voice_entrypoint_configures_structured_logging(blobs, *, db_factory):
     root = logging.getLogger()
-    for h in [h for h in root.handlers if getattr(h, "_onolys_json", False)]:
-        root.removeHandler(h)
-    assert not has_handler(root)
-    create_app(
-        Settings(env="test", service_mode="voice", cors_origins=()),
-        db=db_factory(LocalBlobStore(blobs.root if hasattr(blobs, "root") else None)),
-    )
-    assert has_handler(root)
+    db = db_factory(blobs)
+    settings = Settings(env="test", service_mode="voice", cors_origins=())
+    create_app(settings, db=db, blobs=blobs)
+    (first,) = [h for h in root.handlers if getattr(h, "_onolys_json", False)]
+    create_app(settings, db=db, blobs=blobs)
+    (installed,) = [h for h in root.handlers if getattr(h, "_onolys_json", False)]
+    assert installed is not first and first not in root.handlers
 
 
 # --- logging e2e ---
@@ -873,8 +872,8 @@ async def test_full_fixture_stt_call_logs_no_text_or_uri(caplog):
     audio = AudioRef(uri=URI, mime="audio/flac", duration_ms=900)
     stt = FixtureStt({uri_hash(URI): words}, polls_before_ready=1)
     with caplog.at_level(logging.DEBUG, logger="onolys_engine"):
-        await transcribe(
-            stt, audio, SttParams(provider="fixture", model="fx", language="en"), interval_s=0
+        await run_stt_fixture(
+            stt, audio, SttParams(provider="fixture", model="fx", language="en")
         )
     all_fields = [getattr(r, "fields", {}) for r in caplog.records]
     merged: dict = {}

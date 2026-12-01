@@ -1,6 +1,5 @@
 """Provider-neutral STT interface types."""
 
-from pathlib import Path
 
 import pytest
 from onolys_engine import Transcript
@@ -32,9 +31,8 @@ def test_stt_params_defaults():
 
 def test_audio_ref_callable_and_defaults():
     a = AudioRef(uri="gs://b/x.flac", mime="audio/flac")
-    assert a.local_path_fn is None and a.duration_ms is None
-    b = AudioRef(uri="u", mime="audio/flac", local_path_fn=lambda: Path("/x"), duration_ms=10)
-    assert b.local_path_fn() == Path("/x")
+    assert a.duration_ms is None
+    assert AudioRef(uri="u", mime="audio/flac", duration_ms=10).duration_ms == 10
 
 
 def test_word_required_fields():

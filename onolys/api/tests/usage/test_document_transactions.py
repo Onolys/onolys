@@ -74,7 +74,7 @@ def test_parallel_reserve_day_cap_3_per_kind(repo, kind):
         assert usage_charge.reserve_usage(repo, u, kind, "2026-11-20", defaults, 1000) == "ok"
     outs = _reserve_in_parallel(repo, u, [kind] * 2, defaults)
     assert outs.count("ok") == 1 and outs.count("day_cap") == 1
-    day = data_docs.get_usage_doc(repo, u, "2026-11-20")
+    day = data_docs.get_usage(repo, u, "2026-11-20")
     assert day.runs + day.interviews == 3
 
 
@@ -82,7 +82,7 @@ def test_parallel_reserve_mixed_kinds(repo):
     u = f"u-{uuid.uuid4().hex[:8]}"
     outs = _reserve_in_parallel(repo, u, ["eval", "interview"] * 2, LimitDefaults(1, 1))
     assert outs.count("ok") == 2 and outs.count("day_cap") == 2
-    day = data_docs.get_usage_doc(repo, u, "2026-11-20")
+    day = data_docs.get_usage(repo, u, "2026-11-20")
     assert (day.runs, day.interviews) == (1, 1)
     assert data_docs.get_user(repo, u).active_runs == 1
 
@@ -92,8 +92,8 @@ def test_reserve_usage_refusal_writes_nothing_and_release_floors_at_zero(repo):
     d = LimitDefaults(1, 1)
     assert usage_charge.reserve_usage(repo, u, "eval", day, d, 5) == "ok"
     assert usage_charge.reserve_usage(repo, u, "eval", day, d, 5) == "day_cap"
-    assert data_docs.get_usage_doc(repo, u, day).runs == 1
+    assert data_docs.get_usage(repo, u, day).runs == 1
     usage_charge.release_usage(repo, u, "eval", day, refund=True)
     usage_charge.release_usage(repo, u, "eval", day, refund=True)
-    assert data_docs.get_usage_doc(repo, u, day).runs == 0
+    assert data_docs.get_usage(repo, u, day).runs == 0
     assert data_docs.get_user(repo, u).active_runs == 0

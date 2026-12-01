@@ -4,17 +4,16 @@ The Chirp SDK implementation stays in google_chirp to keep its request/response
 handling together; all callers select providers through this module.
 """
 
-import asyncio
 import hashlib
 import json
 from collections.abc import Callable, Mapping
 from pathlib import Path
 
 import yaml
-from onolys_engine import ConfigError, InputError, Transcript, fixture_transcript
+from onolys_engine import ConfigError, InputError, fixture_transcript
 
 from onolys_api.config import provider_config_path
-from onolys_api.constants import MITI_EVALUATION
+from onolys_api.constants import MITI_EVALUATION, STUB_HINT_KEY
 from onolys_api.constants import STT_FILE_NAME as STT_FILE_NAME
 from onolys_api.constants import STT_FIXTURE_VERSION as FIXTURE_ADAPTER_VERSION
 from onolys_api.constants import STUB_FAIL_CODE as FAIL_CODE
@@ -22,7 +21,6 @@ from onolys_api.constants import STUB_FAIL_NO_SPEECH as FAIL_NO_SPEECH
 from onolys_api.constants import STUB_FAIL_SPEAKERS as FAIL_SPEAKERS
 from onolys_api.constants import STUB_FAIL_TIPS as FAIL_TIPS
 from onolys_api.constants import STUB_FAIL_TRANSCRIPTION as FAIL_TRANSCRIPTION
-from onolys_api.constants import STUB_HINT_KEY as STUB_HINT_KEY
 from onolys_api.transcription import (
     AudioRef,
     SttAdapter,
@@ -46,10 +44,10 @@ from onolys_api.transcription.google_chirp import (
 
 __all__ = [
     "AudioRef", "DEFAULT_REGISTRY", "FixtureStt",
-    "GoogleBackend", "GoogleChirp3", "RealStt", "STT_FILE_NAME", "STUB_HINT_KEY",
+    "GoogleBackend", "GoogleChirp3", "RealStt", "STT_FILE_NAME",
     "SttProviderError", "build_batch_request", "extract_words", "load_stt_config",
     "location_endpoint", "resolve_location", "select_stt",
-    "stub_hint", "transcribe", "uri_hash", "words_to_turns",
+    "stub_hint", "uri_hash", "words_to_turns",
 ]
 
 
@@ -101,7 +99,7 @@ class FixtureStt(SttAdapter):
         h = uri_hash(audio.uri)
         if self._fixtures is not None and h not in self._fixtures:
             raise InputError("no STT fixture for audio uri")
-        hint = params.options.get("stub_hint", "ok") if self._fixtures is None else "ok"
+        hint = params.options.get(STUB_HINT_KEY, "ok") if self._fixtures is None else "ok"
         words = self._fixtures[h] if self._fixtures is not None else _dialogue(hint)
         self.submits += 1
         self.started.append((audio, params))
@@ -179,7 +177,6 @@ SttFactory = Callable[[], SttAdapter]
 # provider key (stored on the session from stt_providers.yaml) -> core adapter factory.
 # `google` is the value the packaged stt_providers.yaml writes for its Chirp 3 entry.
 DEFAULT_REGISTRY: dict[str, SttFactory] = {
-    "google_chirp": GoogleChirp3,
     "google": GoogleChirp3,
     "fixture": lambda: FixtureStt({}),
 }
@@ -211,24 +208,3 @@ class RealStt:
         except (ValueError, KeyError, TypeError):
             raise ConfigError("bad STT handle") from None
         return await self._adapter(provider).poll(inner)
-
-
-async def transcribe(
-    adapter,
-    audio: AudioRef,
-    params: SttParams,
-    *,
-    interval_s: float = 1.0,
-    max_polls: int | None = None,
-) -> Transcript:
-    """Start, then poll until done."""
-    handle = await adapter.start(audio, params)
-    polls = 0
-    while True:
-        result = await adapter.poll(handle)
-        if result is not None:
-            return result.transcript
-        polls += 1
-        if max_polls is not None and polls >= max_polls:
-            raise TimeoutError(f"STT job {handle!r} not finished after {polls} polls")
-        await asyncio.sleep(interval_s)

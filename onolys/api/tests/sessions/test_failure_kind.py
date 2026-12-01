@@ -18,11 +18,10 @@ from pipeline.test_start_run import READY
 from tasks.test_worker import SID, UID, payload, runner_with
 from tasks.test_worker import repo as worker_repo  # noqa: F401  (fixture)
 
-from onolys_api import constants as c
 from onolys_api.config import Settings
 from onolys_api.constants import MAX_SESSION_RETRIES
 from onolys_api.data import docs as data_docs
-from onolys_api.data.models import SessionError, SessionStatusDoc
+from onolys_api.data.models import SessionError
 from onolys_api.sessions import state as m
 from onolys_api.sessions import sweep as sessions_sweep
 from onolys_api.sessions.sweep import settle_if_stale
@@ -50,11 +49,6 @@ def test_kind_for_code_unknown_or_missing_is_permanent_internal():
     assert kind_for_code("who_knows") == "permanent_internal"
     assert kind_for_code(None) == "permanent_internal"
     assert kind_for_code("upstream_unavailable") == "transient"
-
-
-def test_status_fields_lists_the_new_fields():
-    assert {"error_kind", "retries_left", "counted"} <= c.STATUS_FIELDS
-    assert set(SessionStatusDoc.model_fields) - {"id"} == c.STATUS_FIELDS
 
 
 # ---- write sites ----

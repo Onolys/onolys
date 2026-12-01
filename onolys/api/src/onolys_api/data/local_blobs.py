@@ -91,13 +91,6 @@ class LocalBlobStore:
         p.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(src, p)
 
-    def move(self, src_key: str, dst_key: str) -> None:
-        src, dst = self._path(src_key), self._path(dst_key)
-        if not src.is_file():
-            raise BlobNotFoundError(src_key)
-        dst.parent.mkdir(parents=True, exist_ok=True)
-        os.replace(src, dst)
-
     def exists(self, key: str) -> bool:
         return self._path(key).is_file()
 

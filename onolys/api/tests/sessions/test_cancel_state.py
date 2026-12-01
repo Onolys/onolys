@@ -34,10 +34,6 @@ def test_cancelled_is_in_not_deleting():
     assert "cancelled" in c.STATES
 
 
-def test_status_fields_include_counted():
-    assert "counted" in c.STATUS_FIELDS
-
-
 def test_session_doc_round_trips_with_and_without_cancel():
     assert SessionDoc(uid="u").cancel is None
     at = datetime(2026, 11, 24, tzinfo=UTC)

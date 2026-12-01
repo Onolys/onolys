@@ -5,10 +5,7 @@
 
 from __future__ import annotations
 
-import tempfile
 from abc import ABC, abstractmethod
-from collections.abc import Callable
-from pathlib import Path
 from typing import TYPE_CHECKING
 
 from onolys_engine import SttRun, Transcript, TranscriptTurn, log_event
@@ -36,7 +33,6 @@ class SttParams(BaseModel):
 
 class AudioRef(BaseModel):
     uri: str
-    local_path_fn: Callable[[], Path] | None = None
     mime: str
     duration_ms: int | None = None
 
@@ -68,21 +64,9 @@ class SttAdapter(ABC):
 
 
 def canonical_audio_ref(blobs: BlobStore, uid: str, sid: str, recording: RecordingDoc) -> AudioRef:
-    """The `AudioRef` STT receives: the canonical FLAC, never a browser format. `local_path_fn`
-    downloads it to a temp file on first use (for adapters that need a local file)."""
-    key = canonical_key(uid, sid)
-    cache: list[Path] = []
-
-    def local_path() -> Path:
-        if not cache:
-            dst = Path(tempfile.mkdtemp(prefix="onolys-stt-")) / "canonical.flac"
-            blobs.download_to(key, dst)
-            cache.append(dst)
-        return cache[0]
-
+    """Point STT at the canonical FLAC and include the recorded duration."""
     return AudioRef(
-        uri=blobs.uri(key),
-        local_path_fn=local_path,
+        uri=blobs.uri(canonical_key(uid, sid)),
         mime=CANONICAL_MIME,
         duration_ms=recording.duration_ms,
     )

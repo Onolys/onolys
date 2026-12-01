@@ -40,6 +40,7 @@ from onolys_api.constants import (
     SESSION_RUNNING,
     STAGE_WEIGHTS,
     STAGES,
+    STUB_HINT_KEY,
     TRANSCRIPT_ID,
 )
 from onolys_api.data import docs as data_docs
@@ -175,7 +176,7 @@ def _evaluate(ctx, blobs, evaluation, run_doc, session, settings=None) -> None:
     if settings is not None and settings.adapters == "stub":
         from onolys_api.transcription.providers import stub_hint
 
-        params["stub_hint"] = stub_hint(session.title)
+        params[STUB_HINT_KEY] = stub_hint(session.title)
     done: set[str] = set()
 
     def progress_cb(stage: str, status: str) -> None:

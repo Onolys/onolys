@@ -88,7 +88,7 @@ class EvalServices:
         params = select_stt(
             extra.get("stt"), language, config=load_stt_config(path if path.is_file() else None)
         )
-        if params.provider in {"google", "google_chirp"} and params.language == "en":
+        if params.provider == "google" and params.language == "en":
             return params.model_copy(update={"language": "en-US"})
         return params
 
