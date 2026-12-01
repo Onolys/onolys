@@ -122,8 +122,8 @@ jobs:
       - run: uv run --no-sync --package onolys-eval-backend pytest eval/backend -m "not live and not emulator"
 
   # Scale seeds 499 completed cells for the Compare read path. The other shards exercise the
-  # scheduler and worker separately. The rest shard includes every test directory outside the
-  # named shards.
+  # scheduler and worker separately. Report and web fixture tests seed their own datasets.
+  # The rest shard includes every test outside the named shards.
   eval-backend-emulators:
     needs: changes
     if: needs.changes.outputs.eval-backend == 'true'
@@ -139,10 +139,16 @@ jobs:
             pytest_args: >-
               eval/backend/tests/compare eval/backend/tests/runs eval/backend/tests/scheduler
               --ignore=eval/backend/tests/compare/test_scale.py
+          - shard: reports
+            pytest_args: eval/backend/tests/test_reports.py eval/backend/tests/test_reports_routes.py
+          - shard: web-fixtures
+            pytest_args: eval/backend/tests/test_web_fixtures.py
           - shard: rest
             pytest_args: >-
               eval/backend
               --ignore=eval/backend/tests/compare --ignore=eval/backend/tests/runs --ignore=eval/backend/tests/scheduler
+              --ignore=eval/backend/tests/test_reports.py --ignore=eval/backend/tests/test_reports_routes.py
+              --ignore=eval/backend/tests/test_web_fixtures.py
     env:
       LITELLM_LOCAL_MODEL_COST_MAP: "True"
       MITI_LLM_RECORD: "0"
