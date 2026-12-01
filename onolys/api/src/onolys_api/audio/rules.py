@@ -45,21 +45,6 @@ def resolve_format(content_type: str | None, filename_ext: str | None) -> str | 
     return _EXT_ALIASES.get((filename_ext or "").strip().lstrip(".").lower())
 
 
-def sniff(head: bytes) -> str | None:
-    """Format key from the first bytes of the file, or None."""
-    if head[:4] == b"RIFF" and head[8:12] == b"WAVE":
-        return "wav"
-    if head[:4] == b"OggS":
-        return "ogg"
-    if head[:4] == b"\x1a\x45\xdf\xa3":
-        return "webm"
-    if head[4:8] == b"ftyp":
-        return "m4a"
-    if head[:3] == b"ID3" or (len(head) >= 2 and head[0] == 0xFF and head[1] & 0xE0 == 0xE0):
-        return "mp3"
-    return None
-
-
 def upload_limits(settings: Settings, presets: "PresetResolver") -> dict[str, Any]:
     """Publish the validator limits, using the fallback duration if presets cannot load."""
     try:

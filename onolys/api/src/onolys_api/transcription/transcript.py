@@ -8,7 +8,12 @@ from uuid import uuid4
 from onolys_engine import Transcript
 from pydantic import ValidationError
 
-from onolys_api.constants import SESSION_AWAITING_INPUT, TRANSCRIPT_ID, TRANSCRIPTS_COLLECTION
+from onolys_api.constants import (
+    SAMPLES_PER_SPEAKER,
+    SESSION_AWAITING_INPUT,
+    TRANSCRIPT_ID,
+    TRANSCRIPTS_COLLECTION,
+)
 from onolys_api.constants import TRANSCRIPT_MAX_SPEAKERS as MAX_SPEAKERS
 from onolys_api.constants import TRANSCRIPT_MAX_TURN_CHARS as MAX_TURN_CHARS
 from onolys_api.constants import TRANSCRIPT_MAX_TURNS as MAX_TURNS
@@ -102,6 +107,28 @@ def decode_transcript(raw: bytes, media: str) -> tuple[Transcript, str | None]:
             ) from None
         transcript = validate_transcript_input(value)
     return transcript, inferred_clinician_speaker(transcript)
+
+
+def speaker_samples(
+    transcript: Transcript,
+    *,
+    skip_unknown: bool,
+    max_chars: int | None,
+    per_speaker: int = SAMPLES_PER_SPEAKER,
+) -> list[dict]:
+    """Group turns by speaker in first-seen order: label, turn count and the first samples.
+
+    Callers choose whether unknown speakers are skipped and whether snippets are truncated.
+    """
+    out: dict[str, dict] = {}
+    for turn in transcript.turns:
+        if skip_unknown and turn.speaker == "unknown":
+            continue
+        info = out.setdefault(turn.speaker, dict(speaker=turn.speaker, turn_count=0, samples=[]))
+        info["turn_count"] += 1
+        if len(info["samples"]) < per_speaker:
+            info["samples"].append(turn.text if max_chars is None else turn.text[:max_chars])
+    return list(out.values())
 
 
 def inferred_clinician_speaker(transcript: Transcript) -> str | None:

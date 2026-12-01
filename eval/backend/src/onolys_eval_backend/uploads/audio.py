@@ -6,12 +6,13 @@ from pathlib import Path
 from uuid import uuid4
 
 from fastapi import APIRouter, Request
+from onolys_api.audio_formats import media_types, sniff
+from onolys_api.constants import MAX_UPLOAD_BYTES
 from onolys_engine import MAX_CHANGE_GOAL_CHARS
 from onolys_eval.gold import Gold
 from pydantic import ValidationError
 
 from onolys_eval_backend.constants import (
-    MAX_AUDIO_BYTES,
     MAX_GOLD_BYTES,
     SIGNED_URL_TTL_S,
     UPLOADS_PREFIX,
@@ -19,7 +20,7 @@ from onolys_eval_backend.constants import (
 from onolys_eval_backend.storage import write_json
 from onolys_eval_backend.uploads.common import bundle, error, read_upload, response, utc_now
 from onolys_eval_backend.uploads.stt_state import ensure_audio_dispatch
-from onolys_eval_backend.uploads.validation import AUDIO_TYPES, audio_matches, validate_gold
+from onolys_eval_backend.uploads.validation import validate_gold
 
 router = APIRouter()
 
@@ -41,12 +42,13 @@ async def start_audio_upload(request: Request):
         error(422, "upload_invalid", "Invalid upload fields.")
     ext = Path(str(body.get("filename") or "")).suffix.lower()
     media = str(body.get("content_type") or "").split(";", 1)[0].strip().lower()
-    if ext not in AUDIO_TYPES or (media and media not in AUDIO_TYPES[ext]):
+    types = media_types(ext.lstrip("."))
+    if not types or (media and media not in types):
         error(415, "unsupported_media_type", "Unsupported file type.")
     size = body.get("size")
     if not isinstance(size, int) or isinstance(size, bool) or size < 1:
         error(422, "upload_invalid", "The recording size is required.")
-    if size > MAX_AUDIO_BYTES:
+    if size > MAX_UPLOAD_BYTES:
         error(413, "upload_too_large", "Input file exceeds the size limit.")
     change_goal, language = body.get("change_goal", ""), body.get("language", "en")
     if (
@@ -76,7 +78,7 @@ async def start_audio_upload(request: Request):
     params = services.stt_params(language)
     uid = uuid4().hex
     prefix = f"{UPLOADS_PREFIX}/{uid}"
-    content_type = media or sorted(AUDIO_TYPES[ext])[0]
+    content_type = media or sorted(types)[0]
     saved = {
         "name": Path(str(body["filename"])).name,
         "kind": "audio",
@@ -101,7 +103,7 @@ async def start_audio_upload(request: Request):
         services.audio_bucket.signed_upload,
         saved["input_path"],
         content_type,
-        max_bytes=MAX_AUDIO_BYTES,
+        max_bytes=MAX_UPLOAD_BYTES,
         expires_in=SIGNED_URL_TTL_S,
         min_bytes=1,
         create_only=True,
@@ -136,9 +138,9 @@ async def complete_audio_upload(upload_id: str, request: Request):
         error(409, "upload_missing", "The recording has not been uploaded yet.")
     ext = Path(saved["input_path"]).suffix
     head = b""
-    if 0 < size <= MAX_AUDIO_BYTES:
+    if 0 < size <= MAX_UPLOAD_BYTES:
         head = await asyncio.to_thread(services.audio_bucket.read_range, saved["input_path"], 0, 16)
-    if not 0 < size <= MAX_AUDIO_BYTES or not audio_matches(ext, head):
+    if not 0 < size <= MAX_UPLOAD_BYTES or sniff(head) != ext.lstrip("."):
         failed = {
             "status": "failed",
             "error": {

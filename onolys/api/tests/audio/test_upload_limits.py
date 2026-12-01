@@ -7,8 +7,8 @@ import httpx
 import pytest
 from helpers.auth import emulator_token
 
+from onolys_api import audio_formats as audio
 from onolys_api.app import create_app
-from onolys_api.audio import rules as audio
 from onolys_api.audio.rules import MAX_UPLOAD_BYTES
 from onolys_api.config import Settings
 from onolys_api.data.local_blobs import LocalBlobStore
