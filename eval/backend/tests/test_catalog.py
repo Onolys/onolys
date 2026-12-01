@@ -9,10 +9,12 @@ from helpers.app import AUTH, ENV, Verifier
 from helpers.native import manifest
 from helpers.paths import MODELS_YAML, ROUTES_YAML
 from helpers.runs import configure_services
+from onolys_api.data.local_blobs import LocalBlobStore
 from onolys_engine import Engine, RouteRegistry, load_models, load_registry, resolve_preset
 
 from onolys_eval_backend import create_app
 from onolys_eval_backend.config import EvalConfig
+from onolys_eval_backend.services import EvalServices
 from onolys_eval_backend.storage import write_json
 
 
@@ -22,6 +24,15 @@ def services(native_services, eval_routes):
     for path in selected.datasets.list_keys("datasets/"):
         selected.datasets.delete(path)
     return selected
+
+
+@pytest.fixture
+def catalog_services(tmp_path):
+    """Dataset-bucket-only services: no Firestore emulator needed."""
+    return EvalServices(
+        EvalConfig(**ENV), blobs=LocalBlobStore(tmp_path / "blobs"), repository=object(),
+        datasets=LocalBlobStore(tmp_path / "datasets"),
+    )
 
 
 def client(services=None, **env):
@@ -157,7 +168,7 @@ def test_dataset_list_detail_and_gold_presence(services):
     response = c.get("/v1/datasets", headers=AUTH)
     assert response.status_code == 200
     expected = {k: v for k, v in source.items() if k != "sessions"}
-    assert response.json() == {"datasets": [{"label_scheme": None, "language": "en", **expected, "session_count": 1}]}
+    assert response.json() == {"datasets": [{"label_scheme": None, "language": "en", **expected, "session_count": 1}], "errors": []}
     row = response.json()["datasets"][0]
     assert row["source_media"] == ["video", "transcript"] and row["transcript_origin"] == "human"
     assert row["labels_summary"] == "MITI counts" and row["miti_version"] == "4.2.1"
@@ -175,21 +186,62 @@ def test_dataset_list_detail_and_gold_presence(services):
     assert c.get("/v1/datasets/missing", headers=AUTH).status_code == 404
 
 
-@pytest.mark.parametrize("change", ["extra", "identity", "span"])
-def test_invalid_manifests_fail_with_fixed_message(services, change):
+@pytest.mark.parametrize("change", ["extra", "identity", "span", "format"])
+def test_one_bad_manifest_keeps_list_and_reports_error(catalog_services, change, caplog):
     source = deepcopy(manifest())
     if change == "extra":
         source["private-secret"] = "must-never-leak"
     elif change == "identity":
         source["dataset_id"] = "different"
+    elif change == "format":
+        source["source_format"] = "must-never-leak"
     else:
         source["sessions"][0]["coded_span"] = {"start_turn": 10, "end_turn": 1}
-    write_json(services.datasets, "datasets/synthetic/manifest.json", source)
-    c = client(services)
-    for path in ["/v1/datasets", "/v1/datasets/synthetic"]:
-        response = c.get(path, headers=AUTH)
-        assert response.status_code == 503
-        assert response.json() == {"detail": "Dataset catalog unavailable."}
+    write_json(catalog_services.datasets, "datasets/good/manifest.json", {**manifest(), "dataset_id": "good"})
+    write_json(catalog_services.datasets, "datasets/synthetic/manifest.json", source)
+    c = client(catalog_services)
+    with caplog.at_level("ERROR"):
+        response = c.get("/v1/datasets", headers=AUTH)
+    assert response.status_code == 200
+    body = response.json()
+    assert [d["dataset_id"] for d in body["datasets"]] == ["good"]
+    assert [e["dataset_id"] for e in body["errors"]] == ["synthetic"]
+    assert set(body["errors"][0]) == {"dataset_id", "reason"} and body["errors"][0]["reason"]
+    records = [r for r in caplog.records if r.getMessage() == "dataset catalog failed"]
+    assert [r.dataset_id for r in records] == ["synthetic"]
+    assert records[0].exc_info is not None
+    assert "must-never-leak" not in response.text
+    assert "must-never-leak" not in caplog.text
+
+
+@pytest.mark.parametrize("change", ["extra", "identity", "span", "format"])
+def test_bad_manifest_detail_is_503_and_logged(catalog_services, change, caplog):
+    source = deepcopy(manifest())
+    if change == "extra":
+        source["private-secret"] = "must-never-leak"
+    elif change == "identity":
+        source["dataset_id"] = "different"
+    elif change == "format":
+        source["source_format"] = "must-never-leak"
+    else:
+        source["sessions"][0]["coded_span"] = {"start_turn": 10, "end_turn": 1}
+    write_json(catalog_services.datasets, "datasets/synthetic/manifest.json", source)
+    with caplog.at_level("ERROR"):
+        response = client(catalog_services).get("/v1/datasets/synthetic", headers=AUTH)
+    assert response.status_code == 503
+    assert response.json() == {"detail": "Dataset catalog unavailable."}
+    records = [r for r in caplog.records if r.getMessage() == "dataset catalog failed"]
+    assert [r.dataset_id for r in records] == ["synthetic"]
+    assert "must-never-leak" not in caplog.text
+
+
+def test_list_without_bad_manifests_has_empty_errors_and_endpoint_still_filters(catalog_services):
+    write_json(catalog_services.datasets, "datasets/synthetic/manifest.json", manifest())
+    write_json(catalog_services.datasets, "datasets/broken/manifest.json", {"dataset_id": "broken"})
+    c = client(catalog_services)
+    body = c.get("/v1/datasets?endpoint=miti", headers=AUTH).json()
+    assert [d["dataset_id"] for d in body["datasets"]] == ["synthetic"]
+    assert [e["dataset_id"] for e in body["errors"]] == ["broken"]
 
 
 def test_default_composition_is_lazy_but_usable_without_cloud(tmp_path, monkeypatch):
@@ -221,14 +273,17 @@ def test_default_composition_is_lazy_but_usable_without_cloud(tmp_path, monkeypa
     assert Engine.load("oneshot-single").output_schema()
 
 
-def test_bucket_failures_never_expose_details(services):
+def test_bucket_failures_never_expose_details(catalog_services, caplog):
     def fail(prefix):
         raise RuntimeError("private paths and credentials")
 
-    services.datasets.list_keys = fail
-    response = client(services).get("/v1/datasets", headers=AUTH)
+    catalog_services.datasets.list_keys = fail
+    with caplog.at_level("ERROR"):
+        response = client(catalog_services).get("/v1/datasets", headers=AUTH)
     assert response.status_code == 503
     assert response.json() == {"detail": "Dataset catalog unavailable."}
+    assert "private paths" not in str(caplog.records[0].exc_info[1])
+    assert [r.getMessage() for r in caplog.records] == ["dataset catalog failed"]
 
 
 def test_all_shipped_engine_options_use_public_protocol_metadata(services):

@@ -1,5 +1,6 @@
 """Allowlisted engine choices and validated private dataset metadata."""
 
+import logging
 import re
 from typing import Literal
 
@@ -8,11 +9,12 @@ from onolys_api.data.blobs import BlobNotFoundError, BlobStore
 from onolys_engine import ConfigError, Engine, find_model, resolve_preset
 from onolys_eval.constants import ENDPOINTS, Endpoint
 from onolys_eval.manifest import DatasetManifest, SessionManifest
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 
 from onolys_eval_backend.constants import ModelKind
 from onolys_eval_backend.storage import read_json
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/v1")
 IDENTIFIER = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*\Z")
 
@@ -83,8 +85,14 @@ class DatasetMetadata(BaseModel):
     session_count: int
 
 
+class DatasetError(BaseModel):
+    dataset_id: str
+    reason: str
+
+
 class DatasetListResponse(BaseModel):
     datasets: list[DatasetMetadata]
+    errors: list[DatasetError] = []
 
 
 class DatasetSession(SessionManifest):
@@ -160,13 +168,44 @@ def _in_endpoint(items, endpoint):
     return items if endpoint is None else [i for i in items if i.endpoint == endpoint]
 
 
+class DatasetInvalid(ValueError):
+    """A catalog problem whose message is fixed text, safe to show and log."""
+
+
+class CatalogFailure(Exception):
+    """Log-safe stand-in for a catalog exception: type and locations, never input values."""
+
+
+def failure_reason(exc: Exception) -> str:
+    """Short reason with no manifest content (pydantic messages echo input values)."""
+    if isinstance(exc, ValidationError):
+        found = "; ".join(
+            f"{'.'.join(str(p) for p in e['loc']) or '<root>'}: {e['type']}" for e in exc.errors()
+        )
+        return f"ValidationError: {found}"
+    if isinstance(exc, DatasetInvalid):
+        return f"DatasetInvalid: {exc}"
+    return type(exc).__name__
+
+
+def log_failure(exc: Exception, dataset_id: str | None) -> str:
+    """Log the failure with its traceback but only the safe reason as message; return the reason."""
+    reason = failure_reason(exc)
+    logger.exception(
+        "dataset catalog failed",
+        extra={"dataset_id": dataset_id, "error_type": type(exc).__name__, "reason": reason},
+        exc_info=(CatalogFailure, CatalogFailure(reason), exc.__traceback__),
+    )
+    return reason
+
+
 def read_dataset(bucket: BlobStore, dataset_id: str) -> DatasetManifest:
     """Validate both the dataset metadata and its identity against the bucket directory."""
     manifest = DatasetManifest.model_validate(
         read_json(bucket, f"datasets/{dataset_id}/manifest.json")
     )
     if manifest.dataset_id != dataset_id:
-        raise ValueError("Dataset identity mismatch")
+        raise DatasetInvalid("Dataset identity mismatch")
     return manifest
 
 
@@ -174,20 +213,27 @@ def read_dataset(bucket: BlobStore, dataset_id: str) -> DatasetManifest:
 def datasets(request: Request, endpoint: Endpoint | None = None) -> DatasetListResponse:
     try:
         bucket = request.app.state.services.datasets
-        manifests = []
-        for path in sorted(bucket.list_keys("datasets/")):
-            parts = path.split("/")
-            if len(parts) == 3 and parts[2] == "manifest.json":
-                if not IDENTIFIER.fullmatch(parts[1]):
-                    raise ValueError("Invalid dataset identity")
-                manifest = read_dataset(bucket, parts[1])
-                manifests.append(DatasetMetadata(
-                    **manifest.model_dump(exclude={"sessions"}),
-                    session_count=len(manifest.sessions),
-                ))
-        return DatasetListResponse(datasets=_in_endpoint(manifests, endpoint))
-    except Exception:
+        keys = sorted(bucket.list_keys("datasets/"))
+    except Exception as exc:
+        log_failure(exc, None)
         raise HTTPException(503, "Dataset catalog unavailable.") from None
+    manifests, errors = [], []
+    for path in keys:
+        parts = path.split("/")
+        if len(parts) != 3 or parts[2] != "manifest.json":
+            continue
+        dataset_id = parts[1]
+        try:
+            if not IDENTIFIER.fullmatch(dataset_id):
+                raise DatasetInvalid("Invalid dataset identity")
+            manifest = read_dataset(bucket, dataset_id)
+            manifests.append(DatasetMetadata(
+                **manifest.model_dump(exclude={"sessions"}),
+                session_count=len(manifest.sessions),
+            ))
+        except Exception as exc:
+            errors.append(DatasetError(dataset_id=dataset_id, reason=log_failure(exc, dataset_id)))
+    return DatasetListResponse(datasets=_in_endpoint(manifests, endpoint), errors=errors)
 
 
 @router.get("/datasets/{dataset_id}", response_model=DatasetDetail)
@@ -205,5 +251,6 @@ def dataset_detail(request: Request, dataset_id: str) -> DatasetDetail:
         return DatasetDetail(**manifest.model_dump(exclude={"sessions"}), sessions=sessions)
     except BlobNotFoundError:
         raise HTTPException(404, "Dataset not found.") from None
-    except Exception:
+    except Exception as exc:
+        log_failure(exc, dataset_id)
         raise HTTPException(503, "Dataset catalog unavailable.") from None

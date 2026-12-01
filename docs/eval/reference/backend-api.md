@@ -64,8 +64,8 @@ used for audio takes the URL and headers returned by the upload-start route.
 | `GET` | `/healthz` | Return service status to an authenticated user |
 | `GET` | `/v1/me` | Confirm Firebase and allowlist access |
 | `GET` | `/v1/options` | List `endpoints` and evaluations (`miti`, `oneshot-single`, `oneshot-split`, `miti-parts`, `miti-jev`; each `engines[].endpoint` names its endpoint), models with their tiers and efforts, and defaults for dataset and upload modes. Optional `endpoint` query keeps only that endpoint's engines |
-| `GET` | `/v1/datasets` | List datasets and original-source metadata, including each dataset's `endpoint`. Optional `endpoint` query keeps only that endpoint's datasets |
-| `GET` | `/v1/datasets/{dataset_id}` | List sessions, gold availability and coded spans for a dataset |
+| `GET` | `/v1/datasets` | List datasets and original-source metadata, including each dataset's `endpoint`. Optional `endpoint` query keeps only that endpoint's datasets. Returns `datasets` plus `errors: [{dataset_id, reason}]`, one entry per dataset whose manifest fails to load (short reason, no manifest content; the list still returns 200). A bucket listing failure gives 503 |
+| `GET` | `/v1/datasets/{dataset_id}` | List sessions, gold availability and coded spans for a dataset. A dataset whose manifest fails to load gives 503 `Dataset catalog unavailable.` |
 | `POST` | `/v1/uploads` | Prepare a multipart upload with a transcript or supported small audio file, optional gold and session settings |
 | `POST` | `/v1/uploads/audio` | Start browser audio upload and return a signed storage target |
 | `POST` | `/v1/uploads/{upload_id}/complete` | Verify the stored recording and queue transcription |
