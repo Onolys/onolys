@@ -2,7 +2,7 @@
 
 [D10](../docs-repo-merge-20261130-2045/06-audit/02-dead-compatibility/TASKS.md#d10--eval-dataset-formats-and-cli) closes F-088, F-089 and F-178 when its PR merges with passing CI.
 
-- Full and partial Gold now serialize the same metadata keys. Undefined metadata is explicit null. The offline fixture update added null values in ten synthetic converter files. Every preexisting field and session ID retained its value.
+- Full and partial Gold now serialize the same metadata keys. Undefined metadata is explicit null. The offline fixture update added null values in ten synthetic converter files and regenerated the nine shared Compare scenarios. Every preexisting field and session ID retained its value.
 - Eval runs start in the eval site. The dataset CLI supports fetch, convert and upload with the existing cache and conversion options.
 - Dataset manifests use human or auto-captions origins. All nine tracked manifests already use those values when they set an origin. The eval backend and site share that contract.
 
