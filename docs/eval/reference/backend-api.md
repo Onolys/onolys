@@ -45,7 +45,7 @@ runs. Run summaries include `can_manage` for owner actions. If any selected run
 is inaccessible, Compare returns 404 before loading its results. Uploads and
 runs without an owner are also unavailable to user requests. The API returns
 `Cache-Control: private, no-store` on `/v1/` responses that serve these records,
-including authorization errors.
+including authorization errors and unexpected server errors.
 
 ## Service settings
 

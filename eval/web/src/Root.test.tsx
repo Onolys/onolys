@@ -18,13 +18,19 @@ it('checks allowlist before loading the new run screen', async () => {
   expect(await screen.findByText('No access')).toBeTruthy();
   expect(screen.queryByRole('heading', { name: 'New run' })).toBeNull(); expect(baseFetch).toHaveBeenCalledTimes(1);
 });
-it('a repeated 401 signs out after exactly one token refresh', async () => {
+it('a repeated 401 offers sign-in recovery after exactly one token refresh', async () => {
   const provider = await signedInService();
   const baseFetch = vi.fn().mockResolvedValue(new Response('{}', { status: 401 }));
   const getToken = vi.spyOn(provider, 'getToken');
+  const signOut = vi.spyOn(provider, 'signOut');
   render(<Root service={provider} baseFetch={baseFetch} />);
-  await screen.findByRole('button', { name: 'Log in' }); expect(baseFetch).toHaveBeenCalledTimes(2);
-  expect(getToken.mock.calls.filter(([force]) => force === true).length).toBe(1);
+  await screen.findByRole('heading', { name: 'Session expired' });
+  expect(baseFetch).toHaveBeenCalledTimes(2);
+  expect(getToken.mock.calls.filter(([force]) => force === true)).toHaveLength(1);
+  expect(signOut).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+  await screen.findByRole('button', { name: 'Log in' });
+  expect(signOut).toHaveBeenCalledOnce();
 });
 it('loads New run only after an allowed /me response', async () => {
   const baseFetch = vi.fn(async (input: RequestInfo | URL) => new Response(JSON.stringify(String(input).endsWith('/me') ? {} : String(input).includes('/options') ? { engines: [], models: [], defaults: { dataset: { engines: [], selection: { models: [], tiers: [], efforts: [] }, label: '' }, upload: { engines: [], selection: { models: [], tiers: [], efforts: [] }, label: '' } } } : { datasets: [], errors: [] })));
@@ -121,6 +127,8 @@ it('a late authentication rejection leaves the replacement account signed in', a
   expect(await screen.findByText('No access')).toBeTruthy();
   await act(async () => { respond(new Response('{}', { status: 401 })); });
   expect(signOut).not.toHaveBeenCalled();
+  expect(screen.queryByRole('heading', { name: 'Session expired' })).toBeNull();
+  expect(screen.getByText('No access')).toBeTruthy();
 });
 
 it('keeps New run hidden on server errors and offers Retry', async () => {
@@ -233,13 +241,20 @@ it.each([
   { accountChanges: false, result: 'opens History' },
   { accountChanges: true, result: 'keeps the replacement account on New run' },
 ])('$result after a launch creates multiple runs', async ({ accountChanges }) => {
-  const service = await signedInService();
+  const service = signedOutService();
+  let activeUid = 'first';
+  const account = (): AuthUser => ({
+    uid: activeUid, email: 'allowed@example.test', emailVerified: true, displayName: null,
+  });
   let report = (_user: AuthUser | null) => {};
   vi.spyOn(service, 'onAuthStateChanged').mockImplementation(callback => {
     report = callback;
-    callback({ uid: 'first', email: 'allowed@example.test', emailVerified: true, displayName: null });
+    callback(account());
     return () => {};
   });
+  vi.spyOn(service, 'getToken').mockImplementation(async (_force, expected) =>
+    expected === activeUid ? activeUid : null,
+  );
   const receivedLaunch = vi.fn();
   let respond!: (response: Response) => void;
   const delayed = new Promise<Response>(resolve => { respond = resolve; });
@@ -257,6 +272,7 @@ it.each([
     const data = {
       '/v1/me': {},
       '/v1/options': {
+        endpoints: ['miti'],
         engines: defaults.engines.map(id => ({ id, label: id, engine: id, prod: id === 'miti', model_kind: 'chat' })),
         models: [{ id: 'claude', label: 'Claude', kind: 'chat', context_tokens: 1000, max_output_tokens: 100, tiers: [{ id: 'sonnet', efforts: ['low'], default_effort: 'low' }] }],
         defaults: { dataset: defaults, upload: defaults },
@@ -272,7 +288,8 @@ it.each([
   fireEvent.click(screen.getByRole('button', { name: 'Start run' }));
   await waitFor(() => expect(receivedLaunch).toHaveBeenCalledOnce());
   if (accountChanges) {
-    act(() => report({ uid: 'second', email: 'allowed@example.test', emailVerified: true, displayName: null }));
+    activeUid = 'second';
+    act(() => report(account()));
     await screen.findByRole('slider');
   }
   await act(async () => { respond(new Response(JSON.stringify(launch))); });

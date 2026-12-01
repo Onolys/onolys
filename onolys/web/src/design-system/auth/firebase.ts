@@ -235,8 +235,8 @@ export function createFirebaseAuthService(config: FirebaseWebConfig, options: Fi
       const token = await user.getIdToken(forceRefresh);
       return expectedUid === undefined || auth.currentUser?.uid === expectedUid ? token : null;
     },
-    async signOut(expectedUid) {
-      if (expectedUid === undefined || auth.currentUser?.uid === expectedUid) await fbSignOut(auth);
+    async signOut() {
+      await fbSignOut(auth);
     },
   };
 }

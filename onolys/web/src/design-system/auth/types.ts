@@ -56,6 +56,5 @@ export interface AuthService {
   applyEmailChange(oobCode: string): Promise<{ signedIn: boolean }>;
   /** SDK-managed token for the expected account, or null if that account is no longer active. */
   getToken(forceRefresh?: boolean, expectedUid?: string): Promise<string | null>;
-  /** Leave a replacement account alone when an expected UID is supplied. */
-  signOut(expectedUid?: string): Promise<void>;
+  signOut(): Promise<void>;
 }

@@ -45,34 +45,37 @@ function AllowedApp({ baseFetch }: { baseFetch: typeof fetch }) {
 
 function AuthenticatedApp({ baseFetch, uid }: { baseFetch: typeof fetch; uid: string }) {
   const { service } = useAuth();
-  const mounted = useRef(false);
+  const sessionActive = useRef(false);
   useLayoutEffect(() => {
-    mounted.current = true;
-    return () => { mounted.current = false; };
+    sessionActive.current = true;
+    return () => { sessionActive.current = false; };
   }, []);
-  const [denied, setDenied] = useState<{ code?: string } | null>(null);
+  const [denied, setDenied] = useState<{ code?: string; expired?: boolean } | null>(null);
   // Creating the transport only registers callbacks. The ref is read when requests run.
   // eslint-disable-next-line react-hooks/refs
   const api = useMemo(() => createEvalApi(getConfig().evalApiUrl, createAuthFetch({
     fetch: baseFetch,
     getToken: async force => {
-      if (mounted.current) {
+      if (sessionActive.current) {
         const token = await service.getToken(force, uid);
-        if (token && mounted.current) return token;
+        if (token && sessionActive.current) return token;
       }
       throw new DOMException('The eval account is no longer active.', 'AbortError');
     },
     onUnauthorized: () => {
-      if (mounted.current) void service.signOut(uid).catch(() => undefined);
+      if (sessionActive.current) {
+        sessionActive.current = false;
+        setDenied({ expired: true });
+      }
     },
-    onForbidden: code => { if (mounted.current) setDenied({ code }); },
+    onForbidden: code => { if (sessionActive.current) setDenied({ code }); },
   })), [baseFetch, service, uid]);
   const [access, setAccess] = useState<'loading' | 'allowed' | 'error'>('loading');
   const [attempt, setAttempt] = useState(0);
   const [location, setLocation] = useState(() => new URL(window.location.href).searchParams);
   const state = parseCompareUrl(location);
   const navigate = useCallback<typeof navigateEval>((state, replace) => {
-    if (mounted.current) navigateEval(state, replace);
+    if (sessionActive.current) navigateEval(state, replace);
   }, []);
   const openRun = (id: string) => navigate({ run: id, view: 'run' });
   const openLaunch = (ids: string[]) => {
@@ -89,7 +92,7 @@ function AuthenticatedApp({ baseFetch, uid }: { baseFetch: typeof fetch; uid: st
     api.me().then(() => { if (active) setAccess('allowed'); }).catch(() => { if (active) setAccess('error'); });
     return () => { active = false; };
   }, [api, attempt]);
-  if (denied) return <NoAccess code={denied.code} />;
+  if (denied) return <NoAccess {...denied} />;
   return <>
       {access === 'loading' && <><p role="status">Checking access…</p><SlowStartNotice pending /></>}
       {access === 'error' && <div role="alert"><p>Could not reach the server.</p><Button onClick={() => { setAccess('loading'); setAttempt(n => n + 1); }}>Retry</Button></div>}

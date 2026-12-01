@@ -7,6 +7,8 @@ engine configurations and against available human labels. Eval accounts are
 issued by the operator in the separate `onolys-eval` Firebase project.
 [Open the eval site](https://onolys-eval-app.web.app)
 
+If you see **Session expired**, select **Sign out** and sign in again.
+
 ## Launch a run
 
 1. Open **New Run**. In **Dataset** mode, choose a dataset and use **Sessions to
