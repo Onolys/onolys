@@ -1,10 +1,8 @@
 # Coding rules
 
-Apply to all code in this repo (Python and TypeScript). Read before changing code. Numbers are stable; PRDs and reviews cite "rule N".
+Apply to all code in this repo (`onolys/` and `eval/`; Python and TypeScript). Read before changing code. Numbers are stable; PRDs and reviews cite "rule N".
 
-Enforcement: no CI check. The reviewer reads these rules against the diff. **Block** = structural, must be fixed; **Flag** = style or convention, raise it; **Defer** = stated, not applied yet. Task specs say "follow `docs/rules/coding-rules.md`".
-
-Copied per repo: the eval repo and onolys-common keep their own copies, synced by hand. No cross-repo pull.
+Enforcement: the reviewer reads these rules against the diff. Rule 18 is also checked by `jscpd` in CI (report-only at first). **Block** = structural, must be fixed; **Flag** = style or convention, raise it; **Defer** = stated, not applied yet. Task specs say "follow `docs/rules/coding-rules.md`".
 
 ## Structure
 
@@ -12,9 +10,9 @@ Copied per repo: the eval repo and onolys-common keep their own copies, synced b
    - Do: group by what the code does: `audio/{validate,ffmpeg,transcode}.py`.
    - Don't: split by technical layer (`services/`, `models/`, `utils/`).
 
-2. **Fewer files: one per feature.** (Flag)
-   - Do: keep a feature in one file; split once it passes about 500 lines. `audio/validate.py` stays one file until then.
-   - Don't: treat 500 as a hard limit or add a CI gate. It is guidance only.
+2. **Keep what belongs together in one file; split by feature, never by size.** (Flag)
+   - Do: put one feature in one file. Split when the file holds two features, not when it gets long. `audio/validate.py` stays one file as long as it only validates audio.
+   - Don't: split a file because of its length, or add a line-count limit or CI gate.
 
 3. **Libraries plus YAML; the runner loops the list.** (Block)
    - Do: write steps as library functions, list them in YAML, resolve by `@step` name.
