@@ -15,7 +15,7 @@ export function createAuthFetch({ fetch: doFetch, getToken, onUnauthorized, onFo
   const replay = createAuthReplayFetch({ send: (request) => doFetch(request), getToken, onSessionExpired: onUnauthorized });
   return async (input, init) => {
     // A Request needs an absolute URL; the eval API base may be same-origin relative.
-    const target = input instanceof Request ? input : new URL(String(input), window.location.href).href;
+    const target = input instanceof Request ? input : new URL(String(input), globalThis.location?.href).href;
     const res = await replay(new Request(target, init));
     if (res.status === 403) {
       const body = await res.clone().json().catch(() => null);
