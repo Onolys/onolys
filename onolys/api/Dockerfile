@@ -1,9 +1,9 @@
 # syntax=docker/dockerfile:1
 # One image for api, worker and combined mode. Build from the REPO ROOT:
-#   docker build -f api/Dockerfile --build-arg GIT_SHA=$(git rev-parse HEAD) -t onolys-api .
+#   docker build -f onolys/api/Dockerfile --build-arg GIT_SHA=$(git rev-parse HEAD) -t onolys-api .
 #   docker run --rm -p 8080:8080 -e ENV=local -e SERVICE_MODE=combined \
 #     -e ROUTES_FILE=/app/config/staging/routes.yaml onolys-api
-# Cloud Run (infra/modules/environment/services.tf) sets PORT, SERVICE_MODE and the rest of the env.
+# Cloud Run (onolys/infra/modules/environment/services.tf) sets PORT, SERVICE_MODE and the rest of the env.
 
 FROM python:3.12-slim-bookworm AS build
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never \
@@ -12,12 +12,14 @@ RUN pip install --no-cache-dir uv==0.13.4
 WORKDIR /src
 # Dependency layer: manifests only (every workspace member's pyproject must exist for uv).
 COPY pyproject.toml uv.lock ./
-COPY engine/pyproject.toml engine/pyproject.toml
-COPY api/pyproject.toml api/pyproject.toml
+COPY onolys/engine/pyproject.toml onolys/engine/pyproject.toml
+COPY onolys/api/pyproject.toml onolys/api/pyproject.toml
+COPY eval/core/pyproject.toml eval/core/pyproject.toml
+COPY eval/backend/pyproject.toml eval/backend/pyproject.toml
 RUN uv sync --frozen --no-dev --package onolys-api --no-install-workspace
 # Source: engine (protocol, evaluations, schemas and fixtures in its wheel), and api (vendored Redoc in static/).
-COPY engine engine
-COPY api/src api/src
+COPY onolys/engine onolys/engine
+COPY onolys/api/src onolys/api/src
 RUN uv sync --frozen --no-dev --no-editable --package onolys-api
 
 FROM python:3.12-slim-bookworm
@@ -26,10 +28,10 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --system --uid 10001 --create-home onolys
 COPY --from=build /opt/venv /opt/venv
-COPY infra/models.yaml /app/config/models.yaml
-COPY infra/prod/*.yaml /app/config/prod/
-COPY infra/staging/*.yaml /app/config/staging/
-COPY api/docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
+COPY onolys/infra/models.yaml /app/config/models.yaml
+COPY onolys/infra/prod/*.yaml /app/config/prod/
+COPY onolys/infra/staging/*.yaml /app/config/staging/
+COPY onolys/api/docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 ARG GIT_SHA=dev
 ENV PATH=/opt/venv/bin:$PATH PYTHONUNBUFFERED=1 PORT=8080 GIT_SHA=${GIT_SHA} \
     LITELLM_LOCAL_MODEL_COST_MAP=True

@@ -1,22 +1,22 @@
 # syntax=docker/dockerfile:1
-# Build from repo root. backend/Dockerfile.dockerignore admits only runtime source/manifests.
+# Build from repo root with docker build -f eval/backend/Dockerfile .
 FROM python:3.12-slim-bookworm AS build
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never \
     UV_PROJECT_ENVIRONMENT=/opt/venv PIP_DISABLE_PIP_VERSION_CHECK=1
-# Engine/API packages use immutable Onolys/onolys git pins, so builds need git + network.
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends git ca-certificates \
-    && rm -rf /var/lib/apt/lists/* \
-    && pip install --no-cache-dir uv==0.13.4
+RUN pip install --no-cache-dir uv==0.13.4
 WORKDIR /src
-# Both workspace manifests are needed for the frozen lock.
+# Dependency layer: manifests only (every workspace member's pyproject must exist for uv).
 COPY pyproject.toml uv.lock ./
-COPY core/pyproject.toml core/pyproject.toml
-COPY backend/pyproject.toml backend/pyproject.toml
+COPY onolys/engine/pyproject.toml onolys/engine/pyproject.toml
+COPY onolys/api/pyproject.toml onolys/api/pyproject.toml
+COPY eval/core/pyproject.toml eval/core/pyproject.toml
+COPY eval/backend/pyproject.toml eval/backend/pyproject.toml
 RUN uv sync --frozen --no-dev --package onolys-eval-backend --no-install-workspace
-COPY core/src core/src
-COPY backend/src backend/src
-COPY backend/prices.yaml backend/prices.yaml
+COPY onolys/engine onolys/engine
+COPY onolys/api/src onolys/api/src
+COPY eval/core/src eval/core/src
+COPY eval/backend/src eval/backend/src
+COPY eval/backend/prices.yaml eval/backend/prices.yaml
 RUN uv sync --frozen --no-dev --no-editable --package onolys-eval-backend
 
 FROM python:3.12-slim-bookworm
@@ -25,7 +25,7 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --system --uid 10001 --create-home onolys
 COPY --from=build /opt/venv /opt/venv
-COPY config /app/config
+COPY eval/config /app/config
 ARG GIT_SHA=dev
 ENV PATH=/opt/venv/bin:$PATH PYTHONUNBUFFERED=1 PORT=8080 ENV=staging \
     GIT_SHA=${GIT_SHA} \

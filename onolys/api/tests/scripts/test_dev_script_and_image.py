@@ -1,4 +1,4 @@
-"""The one-command local run (`api/scripts/dev.sh`) and the single image's contract
+"""The one-command local run (`onolys/api/scripts/dev.sh`) and the single image's contract
 (Dockerfile + entrypoint) match what Cloud Run (the Terraform services) provides: PORT and
 SERVICE_MODE api|worker|combined, ffmpeg, GIT_SHA build arg, vendored Redoc.
 The image build itself is a CI/CD step; here we check the files and run the entrypoint."""
@@ -10,16 +10,18 @@ import shutil
 import socket
 import stat
 import subprocess
+import tomllib
 from pathlib import Path
 
 import pytest
 
 API = Path(__file__).resolve().parents[2]
-REPO = API.parent
+REPO = API.parent.parent
 DEV = API / "scripts/dev.sh"
 DOCKERFILE = API / "Dockerfile"
+EVAL_DOCKERFILE = REPO / "eval/backend/Dockerfile"
 ENTRYPOINT = API / "docker-entrypoint.sh"
-SERVICES_TF = REPO / "infra/modules/environment/services.tf"
+SERVICES_TF = REPO / "onolys/infra/modules/environment/services.tf"
 
 
 def free_port() -> int:
@@ -101,7 +103,7 @@ def test_dockerfile_matches_the_cloud_run_contract():
     assert "ffmpeg" in df, "the validate step needs ffmpeg/ffprobe in the image"
     assert re.search(r"^ARG GIT_SHA", df, re.M) and "GIT_SHA=${GIT_SHA}" in df
     assert 'ENTRYPOINT ["docker-entrypoint.sh"]' in df and "USER onolys" in df
-    assert "COPY api/src api/src" in df  # carries static/redoc.standalone.js (vendored Redoc)
+    assert "COPY onolys/api/src onolys/api/src" in df  # carries static/redoc.standalone.js (vendored Redoc)
     assert (API / "src/onolys_api/static/redoc.standalone.js").is_file()
     assert "uv sync --frozen" in df and "--package onolys-api" in df
     ignore = (REPO / ".dockerignore").read_text().split()
@@ -148,23 +150,38 @@ def test_entrypoint_defaults_and_rejects_unknown_mode(tmp_path):
     assert bad.returncode == 2 and "SERVICE_MODE" in bad.stderr
 
 
-def test_dockerfile_is_slim_miti_only():
-    df = DOCKERFILE.read_text()
-    code = re.sub(r"^\s*#.*$", "", df, flags=re.M)
-    copies = re.findall(r"^COPY\s+(?:--\S+\s+)?(\S+)", code, re.M)
-    assert "protocols" not in copies and not any(c.startswith("docs/contracts") for c in copies)
+@pytest.mark.parametrize("dockerfile", [DOCKERFILE, EVAL_DOCKERFILE], ids=["api", "eval"])
+def test_dockerfile_copies_workspace_manifests_and_required_sources(dockerfile):
+    code = re.sub(r"^\s*#.*$", "", dockerfile.read_text(), flags=re.M)
     assert not re.search(r"PROTOCOLS_DIR|CONTRACTS_DIR", code)
-    assert "COPY engine engine" in code
-    import tomllib
+    assert "COPY pyproject.toml uv.lock ./" in code
+    assert "COPY onolys/engine onolys/engine" in code
+    assert "COPY onolys/api/src onolys/api/src" in code
+    assert "uv sync --frozen --no-dev --no-editable" in code
 
     ws = tomllib.loads((REPO / "pyproject.toml").read_text())["tool"]["uv"]["workspace"]
-    excluded = set(ws.get("exclude", []))
-    members = set()
-    for pat in ws["members"]:  # every workspace member manifest, derived so it cannot drift
-        members.update(p.parent.relative_to(REPO).as_posix() for p in REPO.glob(f"{pat}/pyproject.toml"))
-    members -= excluded
-    assert {"api", "engine"} <= members and not any(m.startswith("eval") for m in members)
-    copied = set(re.findall(r"^COPY\s+(\S+)/pyproject\.toml\s", code, re.M)) - {"."}
+    members = {
+        manifest.parent.relative_to(REPO).as_posix()
+        for pattern in ws["members"]
+        for manifest in REPO.glob(f"{pattern}/pyproject.toml")
+    } - set(ws.get("exclude", []))
+    assert {"onolys/api", "onolys/engine", "eval/core", "eval/backend"} <= members
+    copied = set(re.findall(r"^COPY\s+(\S+)/pyproject\.toml\s", code, re.M))
     assert copied == members, f"Dockerfile manifests drifted from workspace: {copied ^ members}"
-    for member in sorted(members):
+    for member in members:
         assert f"COPY {member}/pyproject.toml {member}/pyproject.toml" in code
+
+    copy_sources = set(re.findall(r"^COPY\s+(?:--\S+\s+)?(\S+)", code, re.M))
+    assert "protocols" not in copy_sources
+    assert not any(path.startswith("docs/contracts") for path in copy_sources)
+    eval_manifests = {f"{member}/pyproject.toml" for member in members if member.startswith("eval/")}
+    eval_sources = {path for path in copy_sources if path == "eval" or path.startswith("eval/")}
+    if dockerfile == DOCKERFILE:
+        assert eval_sources == eval_manifests
+        assert "COPY onolys/infra/models.yaml /app/config/models.yaml" in code
+    else:
+        assert eval_sources == eval_manifests | {
+            "eval/core/src", "eval/backend/src", "eval/backend/prices.yaml", "eval/config",
+        }
+        assert "COPY eval/config /app/config" in code
+        assert not re.search(r"\bapt-get install[^\n]*\bgit\b", code)
