@@ -1,6 +1,5 @@
 const { test, expect } = require("@playwright/test");
-const { signUpVerified } = require("./helpers.cjs");
-const { accountMenu } = require("./helpers.cjs");
+const { accountMenu, api, observeApi, signUpVerified } = require("./helpers.cjs");
 const { watchCsp } = require("./csp-helpers.cjs");
 
 /** Supply only microphone input; the browser runs real worklets, recorder and network. */
@@ -26,8 +25,9 @@ async function installMicrophone(page) {
   });
 }
 
-test("real voice relay authenticates, records and links a charged practice session", async ({ page }, testInfo) => {
+test("real voice relay authenticates, records and links a charged practice session @smoke", async ({ page }, testInfo) => {
   const csp = await watchCsp(page);
+  observeApi(page);
   await installMicrophone(page);
   await page.goto("/");
   const supported = await page.evaluate(() => Boolean(
@@ -127,9 +127,14 @@ test("real voice relay authenticates, records and links a charged practice sessi
   expect(detail.interview_id).toBe(interview.interview_id);
   expect(detail.free_run).toBe(true);
   expect((await uploadComplete).ok()).toBe(true);
-  const goalRequest = (await goalSaved).request().postDataJSON();
-  expect(goalRequest).toMatchObject({ final: true, no_rating: true });
-  expect(goalRequest.card.change_goal.trim().length).toBeGreaterThan(0);
+  const goalResponse = await goalSaved;
+  expect(goalResponse.ok()).toBe(true);
+  expect(new URL(goalResponse.url()).pathname).toBe(`/v1/sessions/${session.id}/rating`);
+  const ratingResponse = await api(page, `/sessions/${session.id}/rating`);
+  expect(ratingResponse.ok()).toBe(true);
+  const rating = await ratingResponse.json();
+  expect(rating).toMatchObject({ final: { no_rating: true } });
+  expect(rating.final.card.change_goal.trim().length).toBeGreaterThan(0);
 
   const finalUsage = page.waitForResponse((r) => r.url().endsWith("/v1/usage") && r.ok());
   await accountMenu(page, "Settings");
