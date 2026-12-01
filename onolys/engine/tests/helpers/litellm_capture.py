@@ -54,7 +54,7 @@ def route(mock=None, **kw) -> Route:
 
 
 def client(routes: dict[str, Route] | None = None) -> LiteLLMClient:
-    return LiteLLMClient(LLMConfig(llm_mode="live", routes=routes or {"mid": route()}))
+    return LiteLLMClient(LLMConfig(routes=routes or {"mid": route()}))
 
 
 class CallLog(CustomLogger):

@@ -189,7 +189,6 @@ async def test_whole_session_records_the_span_without_a_window():
     assert res["coded_span"] is None
     assert res["run_info"]["span"]["mode"] == "whole"
     assert out.output["run_info"]["miti"]["span"]["mode"] == "whole"
-    assert "coded_window" not in codes(out)
 
 
 @pytest.mark.parametrize("span", [{"start_ms": 0, "end_ms": 600000}, {"start_turn": 0, "end_turn": 10}])

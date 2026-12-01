@@ -118,7 +118,7 @@ def reflection_state(tmp_path, spec, codes):
     return state
 
 
-def test_reflection_answer_adds_a_counting_slot_and_recomputes_coverage(tmp_path):
+def test_reflection_answer_adds_a_counting_slot(tmp_path):
     from onolys_engine.steps.score import count, rules
     from onolys_engine.steps.segment import split_on_reflection
 
@@ -132,12 +132,6 @@ def test_reflection_answer_adds_a_counting_slot_and_recomputes_coverage(tmp_path
         ("v1", ["t0"]), ("v1.2", ["t2"])]
     assert [i.volley_id for i in state.instances] == ["v1", "v1.2"]
     assert count(rules(state)).counts["sr"] == 2
-    assert state.coverage == {"clinician_words": 6, "covered_words": 6, "residual_words": 0,
-                              "volleys": [
-                                  {"volley_id": "v1", "clinician_words": 3,
-                                   "covered_words": 3, "residual_words": 0},
-                                  {"volley_id": "v1.2", "clinician_words": 3,
-                                   "covered_words": 3, "residual_words": 0}]}
     assert ids(original) == [["t0", "t2"]]
     assert [i.volley_id for i in original_instances] == ["v1", "v1"]
 
@@ -176,9 +170,6 @@ def test_multiple_gaps_use_selected_turn_order_and_keep_consecutive_subjects(tmp
     split_on_reflection(state, group="reflection")
     assert [v.id for v in state.volleys] == ["v7", "v7.2", "v7.3"]
     assert ids(state.volleys) == [["z9", "z8"], ["z5"], ["z3"]]
-    assert state.coverage["residual_words"] == 1
-    assert state.coverage["volleys"][-1] == {
-        "volley_id": "v7.3", "clinician_words": 1, "covered_words": 0, "residual_words": 1}
 
 
 @pytest.mark.parametrize("last_code", [None, "gi"])

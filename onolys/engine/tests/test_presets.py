@@ -2,6 +2,7 @@ import json
 
 import pytest
 
+from onolys_engine.errors import InputError
 from onolys_engine.llm.routes import Preset, RouteRegistry, load_registry, resolve_preset
 from onolys_engine.presets import list_presets
 
@@ -34,20 +35,18 @@ def test_prod_name_uses_env_and_default_fallback(monkeypatch):
     assert [info.name for info in list_presets(registry) if info.prod] == ["default"]
 
 
-def test_catalog_resolves_alias_overrides_and_contains_no_key_material(monkeypatch):
+def test_catalog_resolves_route_overrides_and_contains_no_key_material(monkeypatch):
     monkeypatch.setenv("PRIVATE_PROVIDER_KEY", "secret-key-value")
     registry = RouteRegistry(
         raw_routes={
             "base": {"litellm_id": "provider/base", "api_key_env": "PRIVATE_PROVIDER_KEY",
                      "extra_params": {"api_key": "inline-secret"}},
             "other": {"litellm_id": "provider/other"},
-            "task": {"alias": "base"},
-            "chain": {"alias": "task"},
         },
         presets={
             "default": Preset(routes={}),
             "custom": Preset(
-                routes={"base": {"litellm_id": "provider/override"}, "task": {"alias": "other"}},
+                routes={"base": {"litellm_id": "provider/override"}},
                 extra={"stt": "google_chirp3"},
             ),
             "test-failure": Preset(routes={}),
@@ -56,9 +55,8 @@ def test_catalog_resolves_alias_overrides_and_contains_no_key_material(monkeypat
     catalog = {info.name: info for info in list_presets(registry, "custom")}
     assert catalog["custom"].models == {
         "base": "provider/override", "other": "provider/other",
-        "task": "provider/other", "chain": "provider/other",
     }
-    assert catalog["default"].models["chain"] == "provider/base"
+    assert catalog["default"].models["base"] == "provider/base"
     assert catalog["custom"].extra == {"stt": "google_chirp3"} and catalog["default"].extra == {}
     assert "test-failure" in catalog
     serialized = json.dumps([info.model_dump() for info in catalog.values()])
@@ -67,17 +65,15 @@ def test_catalog_resolves_alias_overrides_and_contains_no_key_material(monkeypat
     assert registry.raw_routes["base"]["litellm_id"] == "provider/base"
 
 
-def test_empty_presets_list_synthetic_default():
-    registry = RouteRegistry(raw_routes={"task": {"litellm_id": "provider/model"}}, presets={})
-    assert [info.model_dump() for info in list_presets(registry, None)] == [
-        {"name": "default", "prod": True, "models": {"task": "provider/model"}, "extra": {}},
-    ]
+def test_catalog_rejects_an_unknown_selected_preset():
+    with pytest.raises(InputError, match="unknown preset"):
+        list_presets(load_registry(env={}), "missing")
 
 
 def test_catalog_lists_the_default_preset_and_key_env_names_outside_dumps():
     registry = RouteRegistry(
         raw_routes={"task": {"litellm_id": "provider/model", "api_key_env": "SOME_KEY"}},
-        presets={"custom": Preset(routes={})},
+        presets={"custom": Preset(routes={}), "default": Preset(routes={})},
     )
     catalog = {info.name: info for info in list_presets(registry, None)}
     assert set(catalog) == {"custom", "default"} and catalog["default"].prod

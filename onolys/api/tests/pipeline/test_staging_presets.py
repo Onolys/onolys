@@ -20,7 +20,7 @@ ALL = ("cheap", "mid", "strong")
 @pytest.fixture(autouse=True)
 def clean_env(monkeypatch):
     for v in (
-        "ROUTES_FILE", "DEFAULT_PRESET", "LLM_RESPONSE_FORMAT",
+        "ROUTES_FILE", "DEFAULT_PRESET",
     ):  # fmt: skip
         monkeypatch.delenv(v, raising=False)
 

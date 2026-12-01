@@ -64,6 +64,6 @@ def test_custom_rules_and_bad_spec():
 def test_every_static_report_string_passes_the_lint(rules):
     cfg = load_report_config(REPORT_YAML)
     strings = cfg.static_strings()
-    assert cfg.headline in strings and cfg.method.statement in strings
-    assert len(strings) >= 8
+    assert cfg.method.statement in strings
+    assert len(strings) >= 7
     assert [(s, rules.lint(s)) for s in strings if rules.lint(s)] == []

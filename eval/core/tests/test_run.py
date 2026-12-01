@@ -55,7 +55,7 @@ def test_run_cli_table_json_and_forwarded_context(tmp_path, monkeypatch, capsys)
     assert cli.main(['run', 'synthetic', 'one', '--preset', 'example', '--runs', '3',
                      '--json-out', str(output)]) == 0
     config, (ctx, transcript, speakers, params) = calls
-    assert config.llm_mode == 'live' and config.preset == 'example'
+    assert config.preset == 'example'
     assert ctx.request_id and len(transcript.turns) == 2
     assert [turn.role for turn in transcript.turns] == ['clinician', 'client']
     assert speakers == {'subject': 'I', 'other': 'C'}

@@ -1,6 +1,6 @@
 import pytest
 
-from onolys_engine.scoring.formulas import FormulaError, check, evaluate, label_for, names
+from onolys_engine.scoring.formulas import FormulaError, evaluate, label_for, names
 
 pytestmark = pytest.mark.unit
 
@@ -39,13 +39,13 @@ def test_missing_or_none_value_is_none():
 ])
 def test_rejects_non_arithmetic(expr):
     with pytest.raises(FormulaError):
-        check(expr)
+        names(expr)
     with pytest.raises(FormulaError):
         evaluate(expr, {"a": 1, "b": 2, "c": 3})
 
 
-def test_check_returns_names_and_matches_names():
-    assert check("(a+b)/c") == {"a", "b", "c"} == names("(a+b)/c")
+def test_names_returns_the_referenced_ids():
+    assert names("(a+b)/c") == {"a", "b", "c"}
 
 
 def test_label_higher_better_boundaries():
