@@ -52,7 +52,7 @@ from onolys_api.tasks.claims import RunAttempt
 from onolys_api.tasks.errors import Cancelled, PermanentError, Superseded, kind_for_code
 from onolys_api.tasks.handlers import Handler
 from onolys_api.tasks.runner import TaskContext
-from onolys_api.transcription.transcribe import _run as run_coro
+from onolys_api.transcription.transcribe import run_sync
 from onolys_api.usage import charge as usage_charge
 
 
@@ -156,7 +156,7 @@ def _evaluate(ctx, evaluation, run_doc, settings=None) -> None:
     claim.update(llm_started=True)
     # Preserve call accounting before the worker maps the original engine exception.
     try:
-        out = run_coro(
+        out = run_sync(
             evaluation.run(
                 rctx, transcript, {"subject": run_doc.clinician_speaker},
                 params, progress_cb,

@@ -112,7 +112,7 @@ def test_enabled_preset_missing_key_fails_in_staging_warns_locally(caplog):
         _resolver("staging", extra_presets=("claude",)).check_keys({"GEMINI_API_KEY": "k"})
     _resolver("staging").check_keys(both)
     _resolver("test", extra_presets=("claude",)).check_keys({"GEMINI_API_KEY": "k"})
-    assert "ANTHROPIC_API_KEY" in caplog.text
+    assert [r.fields["reason"] for r in caplog.records if hasattr(r, "fields")] == ["ANTHROPIC_API_KEY"]
 
 
 def test_public_preset_catalog_uses_core_metadata_and_filters_test_presets():

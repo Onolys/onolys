@@ -158,8 +158,9 @@ def create_session(
     summary="The caller's sessions, newest first (in-flight and failed included)",
     description=(
         "Not strictly read-only: a session whose pipeline has stalled past its deadline is marked "
-        "`failed` here (lazily, in a transaction that yields to a finished task), so no sweeper "
-        "job is needed. Sessions being deleted are skipped without shortening the page. "
+        "`failed` here (lazily, in a transaction that yields to a finished task), in addition to "
+        "the scheduled server sweep. Sessions being deleted are skipped without shortening "
+        "the page. "
         "`next_cursor` is an opaque position and stays valid if its session is deleted."
     ),
 )

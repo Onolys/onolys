@@ -37,13 +37,82 @@ from onolys_api.constants import (
 from onolys_api.data import docs as data_docs
 from onolys_api.data import paths
 from onolys_api.data.blobs import BlobStore
-from onolys_api.data.models import SessionDoc, SessionError, error_status_fields, utcnow
-from onolys_api.data.store import Db, NotFoundError, in_transaction, owned
+from onolys_api.data.models import (
+    SessionDoc,
+    SessionError,
+    UserDoc,
+    error_status_fields,
+    utcnow,
+)
+from onolys_api.data.store import (
+    ASCENDING,
+    Db,
+    NotFoundError,
+    in_transaction,
+    owned,
+    query_unowned,  # noqa: TID251 — bounded cross-user sweep is deliberately ownerless.
+)
 from onolys_api.data.store import uid_query as _uid_query
-from onolys_api.sessions import sweep_scan as sessions_sweep_scan
 from onolys_api.sessions.deletion import delete_session_data
 from onolys_api.tasks.errors import kind_for_code
 from onolys_api.usage import charge as usage_charge
+
+
+def active_cursor(data: dict) -> tuple[int, str] | None:
+    """An absent or malformed checkpoint restarts the bounded scan safely."""
+    count, uid = data.get("active_runs"), data.get("uid")
+    if type(count) is int and count > 0 and isinstance(uid, str) and uid and "/" not in uid:
+        return count, uid
+    return None
+
+
+def list_sessions_stuck(db: Db, state: str, before: datetime, limit: int) -> list[SessionDoc]:
+    return query_unowned(
+        db,
+        paths.collection(c.SESSIONS_COLLECTION),
+        SessionDoc,
+        where=(("state", "==", state), ("stage_started_at", "<", before)),
+        order=(("stage_started_at", ASCENDING),),
+        limit=limit,
+    ).items
+
+
+def list_uids_with_active_runs(db: Db, limit: int) -> list[str]:
+    """Rotate a bounded user page, retaining its full sort key after repair or deletion."""
+    if limit <= 0:
+        return []
+    checkpoint = db.client.document(paths.active_scan())
+
+    def txn_fn(txn) -> list[str]:
+        cursor = active_cursor(checkpoint.get(transaction=txn).to_dict() or {})
+        after = None
+        if cursor is not None:
+            count, uid = cursor
+            after = {
+                "active_runs": count,
+                "__name__": db.client.document(paths.document(c.USERS_COLLECTION, uid)),
+            }
+        options = dict(
+            where=(("active_runs", ">", 0),),
+            order=(
+                ("active_runs", ASCENDING),
+                ("__name__", ASCENDING),
+            ),
+            limit=limit,
+            projection=("active_runs",),
+            transaction=txn,
+        )
+        page = query_unowned(
+            db, paths.collection(c.USERS_COLLECTION), UserDoc, cursor=after, **options
+        ).items
+        if not page and cursor is not None:
+            page = query_unowned(db, paths.collection(c.USERS_COLLECTION), UserDoc, **options).items
+        if page:
+            last = page[-1]
+            txn.set(checkpoint, {"active_runs": last.active_runs, "uid": last.id})
+        return [user.id for user in page]
+
+    return in_transaction(db, txn_fn)
 
 
 def _cutoff(s: SessionDoc, now: datetime, settings: Settings) -> datetime:
@@ -120,7 +189,7 @@ def _settle_stale(db: Db, settings: Settings, now: datetime, batch: int) -> int:
         room = batch - settled
         if room <= 0:
             break
-        stuck = sessions_sweep_scan.list_sessions_stuck(
+        stuck = list_sessions_stuck(
             db, state, scan_cutoff(state, now, settings), room
         )
         for s in stuck:
@@ -150,7 +219,7 @@ def _back_of_queue(db: Db, s, now: datetime) -> None:
 def _resume_deletes(db: Db, blobs: BlobStore, now: datetime, batch: int) -> int:
     deleted = 0
     cutoff = now - timedelta(seconds=DELETING_GRACE_S)
-    for s in sessions_sweep_scan.list_sessions_stuck(db, c.SESSION_DELETING, cutoff, batch):
+    for s in list_sessions_stuck(db, c.SESSION_DELETING, cutoff, batch):
         if s.discard_code:
             _back_of_queue(db, s, now)
             continue  # a failed upload's tombstone: the discard task owns its cleanup
@@ -166,7 +235,7 @@ def _resume_deletes(db: Db, blobs: BlobStore, now: datetime, batch: int) -> int:
 
 def _repair_slots(db: Db, batch: int) -> int:
     repaired = 0
-    for uid in sessions_sweep_scan.list_uids_with_active_runs(db, batch):
+    for uid in list_uids_with_active_runs(db, batch):
         try:
             repaired += reconcile_active_runs(db, uid)
         except Exception as e:  # noqa: BLE001

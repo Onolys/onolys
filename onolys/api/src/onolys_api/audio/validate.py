@@ -1,7 +1,7 @@
 """The `validate` step: bytes in safely, one canonical format out.
 
-Checks in order: object size, magic bytes, ffprobe (audio stream, no video, 1 s to the
-STT provider's `max_audio_s`).
+Checks in order: object size, magic bytes, ffprobe (audio stream, no video, at least 1 s, at
+most the STT provider's `max_audio_s`; an AI interview recording has its own, tighter ceiling).
 A passing upload moves to `{uid}/{sid}/audio/original.{ext}`, is transcoded to
 `canonical.flac` (16 kHz mono), the staged object is deleted, the recording doc is written,
 and `transcribe` is enqueued. A file-check failure (`audio_unreadable`,

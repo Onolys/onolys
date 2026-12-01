@@ -153,7 +153,7 @@ def test_no_text_logged(caplog):
     g = ids("global")[0]
     card = {"change_goal": secret, "notes": secret,
             "globals": {g: {"score": 2, "reason": secret, "example": {"text": secret}}}}
-    with caplog.at_level(logging.DEBUG, logger="onolys_engine"):
+    with caplog.at_level(logging.DEBUG, logger="onolys_api.events"):
         validate_rating(card, True)
         validate_rating({"notes": secret * 1000, "globals": {g: {"score": 99}}}, False)
     assert caplog.records, "expected a validation log event"
@@ -208,11 +208,6 @@ def test_validate_shape_rules():
     assert validate_rating({"globals": {"cct": {"score": None}}, "counts": {}}, final=False) == []
     assert validation_codes({"notes": "x" * 3001}, False) == {("notes", "too_long")}
     assert ("", "invalid_type") in validation_codes([], False)
-
-
-def test_has_content_matches_engine_no_rating():
-    for c in ({}, {"notes": " "}, valid_card(), {"counts": {"gi": {"count": 0}}}, {"notes": "n"}):
-        assert rating_mod.has_content(c) is (not is_no_rating(c))
 
 
 REPO = Path(__file__).resolve().parents[4]

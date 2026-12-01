@@ -22,9 +22,10 @@ from pathlib import Path
 from typing import Any, Protocol
 
 import yaml
-from onolys_engine import ConfigError, EngineError, InputError, log_event
+from onolys_engine import ConfigError, EngineError, InputError
 from pydantic import BaseModel
 
+from onolys_api import logs
 from onolys_api.config import Settings, provider_config_path
 from onolys_api.constants import VOICE_DEFAULT_LOCATION, VOICE_FILE_NAME
 
@@ -451,7 +452,7 @@ class GeminiLiveVertex:
             raise
         except Exception as e:
             raise VoiceProviderError(f"open failed: {type(e).__name__}") from e
-        log_event(
+        logs.emit(
             "voice_open",
             step="open",
             voice_provider=params.provider,

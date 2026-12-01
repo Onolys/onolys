@@ -14,7 +14,7 @@ from onolys_api.data.models import (
     SessionDoc,
     SessionStatusDoc,
 )
-from onolys_api.sessions import sweep_scan as sessions_sweep_scan
+from onolys_api.sessions import sweep as sessions_sweep
 from onolys_api.sessions.sweep import _back_of_queue, run_sweep
 
 api = session_requests.api
@@ -51,7 +51,7 @@ async def test_sweep_does_not_starve_behind_a_session_that_keeps_failing_deletio
             run_sweep(repo, blobs, settings, T0, batch=1)
     finally:
         sweep.delete_session_data = real
-    remaining = {s.id for s in sessions_sweep_scan.list_sessions_stuck(repo, "deleting", T0, 10)}
+    remaining = {s.id for s in sessions_sweep.list_sessions_stuck(repo, "deleting", T0, 10)}
     assert "s1" not in remaining, remaining
     assert ReportDoc
 

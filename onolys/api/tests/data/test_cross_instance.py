@@ -18,7 +18,6 @@ from onolys_api.sessions import deletion as sessions_deletion
 from onolys_api.sessions import lifecycle as sessions_lifecycle
 from onolys_api.sessions import publication as sessions_publication
 from onolys_api.sessions import sweep as sessions_sweep
-from onolys_api.sessions import sweep_scan as sessions_sweep_scan
 from onolys_api.tasks import claims as tasks_claims
 from onolys_api.usage import charge as usage_charge
 from onolys_api.usage import limits as caps
@@ -200,8 +199,8 @@ def test_stale_fail_releases_runs_in_one_txn_and_reconcile_repairs_a_leak(repos)
     assert sessions_sweep.reconcile_active_runs(repos[1], uid) == 1
     assert data_docs.get_user(repos[2], uid).active_runs == 0
     assert sessions_sweep.reconcile_active_runs(repos[1], uid) == 0  # idempotent
-    assert uid not in sessions_sweep_scan.list_uids_with_active_runs(repos[2], 500)
-    assert sid not in [s.id for s in sessions_sweep_scan.list_sessions_stuck(repos[2], "running", future, 500)]
+    assert uid not in sessions_sweep.list_uids_with_active_runs(repos[2], 500)
+    assert sid not in [s.id for s in sessions_sweep.list_sessions_stuck(repos[2], "running", future, 500)]
 
 
 def test_concurrent_put_idempotency_same_key_one_wins_and_never_raises(repos):

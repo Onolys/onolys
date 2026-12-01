@@ -149,10 +149,10 @@ class Settings(BaseSettings):
             settings = cls(**{k: v for k, v in defaults.items() if k.upper() not in os.environ})
         except ValidationError as exc:
             raise ConfigError(str(exc)) from exc
-        settings.validate()
+        settings.check()
         return settings
 
-    def validate(self) -> None:
+    def check(self) -> None:
         for name, value, allowed in (
             ("ENV", self.env, ENVS),
             ("SERVICE_MODE", self.service_mode, SERVICE_MODES),

@@ -126,6 +126,7 @@ def create_app(
     app.state.settings = settings
     app.state.clock = lambda: datetime.now(UTC)  # tests replace it
     voice_cfg = load_voice_config()
+    app.state.voice_config = voice_cfg  # the relay reuses it for every connection
     app.state.voices = allowed_voices(voice_cfg)  # what `POST /interviews {voice}` may name
     app.state.scenarios = load_scenarios(voices=app.state.voices)  # fail at startup if invalid
     rating_schema()  # build the rating-card schema from the public engine protocol at startup

@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
-# One image for api, worker and combined mode. Build from the REPO ROOT:
+# One image for api, worker, combined and voice mode. Build from the REPO ROOT:
 #   docker build -f onolys/api/Dockerfile --build-arg GIT_SHA=$(git rev-parse HEAD) -t onolys-api .
 #   docker run --rm -p 8080:8080 -e ENV=local -e SERVICE_MODE=combined \
 #     -e ROUTES_FILE=/app/config/staging/routes.yaml onolys-api

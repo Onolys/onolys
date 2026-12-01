@@ -6,7 +6,7 @@ import pytest
 
 from onolys_api.data import docs as data_docs
 from onolys_api.data.models import RunDoc, SessionDoc, SessionStatusDoc
-from onolys_api.sessions import sweep_scan as sessions_sweep_scan
+from onolys_api.sessions import sweep as sessions_sweep
 from onolys_api.sessions.sweep import run_sweep
 from onolys_api.usage import charge as usage_charge
 from onolys_api.usage.limits import LimitDefaults
@@ -79,12 +79,12 @@ def test_active_scan_wraps_and_keeps_tied_candidates_after_cursor_leaves(pair, s
     first, second = pair
     for uid in ("a", "b", "c"):
         reserve(first, settings, uid)
-    assert sessions_sweep_scan.list_uids_with_active_runs(first, 1) == ["a"]
+    assert sessions_sweep.list_uids_with_active_runs(first, 1) == ["a"]
     usage_charge.release_usage(first, "a", "eval", DATE, refund=False)
-    assert sessions_sweep_scan.list_uids_with_active_runs(second, 1) == ["b"]
-    assert sessions_sweep_scan.list_uids_with_active_runs(first, 1) == ["c"]
-    assert sessions_sweep_scan.list_uids_with_active_runs(second, 1) == ["b"]
-    assert sessions_sweep_scan.list_uids_with_active_runs(first, 0) == []
+    assert sessions_sweep.list_uids_with_active_runs(second, 1) == ["b"]
+    assert sessions_sweep.list_uids_with_active_runs(first, 1) == ["c"]
+    assert sessions_sweep.list_uids_with_active_runs(second, 1) == ["b"]
+    assert sessions_sweep.list_uids_with_active_runs(first, 0) == []
 
 
 @pytest.mark.parametrize("checkpoint", [{}, {"active_runs": True, "uid": "a"},
@@ -95,13 +95,13 @@ def test_missing_or_invalid_checkpoint_restarts_scan(pair, settings, checkpoint)
     first, second = pair
     reserve(first, settings, "a")
     first.client.document(active_scan()).set(checkpoint)
-    assert sessions_sweep_scan.list_uids_with_active_runs(second, 1) == ["a"]
+    assert sessions_sweep.list_uids_with_active_runs(second, 1) == ["a"]
 
 
 def test_active_scan_ignores_unrelated_account_metadata(pair, settings):
     from onolys_api.constants import USERS_COLLECTION
     from onolys_api.data.paths import document
-    from onolys_api.sessions.sweep_scan import list_uids_with_active_runs
+    from onolys_api.sessions.sweep import list_uids_with_active_runs
 
     first, second = pair
     reserve(first, settings, "a")

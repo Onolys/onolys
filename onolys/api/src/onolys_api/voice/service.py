@@ -39,8 +39,8 @@ from onolys_api.usage.limits import (
     LimitDefaults,
     Reservation,
     ReserveUsageOutcome,
-    _refuse,
     decide_reserve,
+    refuse_cap,
     release,
     utc_date,
 )
@@ -210,7 +210,7 @@ def create_interview_reserved(
 def transition_interview(
     db: Db, uid: str, iid: str, from_states: tuple[InterviewState, ...],
     to_state: InterviewState, fields: dict[str, Any] | None = None,
-    refund_rule: tuple[datetime, float] | tuple[datetime, float, int] | None = None,
+    refund_rule: tuple[datetime, float, int] | None = None,
     expected_conn_id: str | None = None,
 ) -> InterviewDoc | None:  # fmt: skip
     ref = db.client.document(paths.document(c.INTERVIEWS_COLLECTION, iid))
@@ -229,7 +229,7 @@ def transition_interview(
         data = {**data, **(fields or {}), "state": to_state}
         if refund_rule is not None:
             data["refunded"] = interview_refundable(data, *refund_rule[:2])
-            if data["refunded"] and len(refund_rule) > 2:
+            if data["refunded"]:
                 day_ref = db.client.document(paths.usage(uid, data["reservation_date"]))
                 given = (day_ref.get(transaction=txn).to_dict() or {}).get(
                     "interview_refunds", 0
@@ -329,7 +329,7 @@ def start_interview(
         return Reservation("interview", doc.reservation_date)
     if outcome == "open_exists":
         raise ApiError.of(409, "conflict", "Another interview is already starting.")
-    _refuse("interview", outcome)
+    refuse_cap("interview", outcome)
 
 
 router = APIRouter(prefix="/scenarios", tags=["interviews"], responses=ERROR_RESPONSES)
@@ -421,7 +421,8 @@ def _view(request: Request, doc: InterviewDoc) -> InterviewResponse:
     summary="Start a practice interview (counts one usage unit)",
     description=(
         "Reserves one interview unit first (429 `interview_cap_reached` with `period` when "
-        "spent); the unit is given back if the interview ends or is abandoned under 30 seconds. "
+        "spent); the unit is given back if the interview ends or is abandoned within "
+        "`AI_ABANDON_COUNT_SECONDS` (default 30 seconds). "
         "An earlier unfinished interview is abandoned first."
     ),
 )  # fmt: skip

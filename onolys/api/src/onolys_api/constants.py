@@ -301,8 +301,8 @@ NEXT_STATE = {
     SESSION_AWAITING_INPUT: SESSION_RUNNING,
 }
 
-# the one server table of typical stage durations (seconds). Placeholders, except
-# transcription, which scales with the recording (see `stage_expected_s`).
+# the one server table of typical stage durations (seconds), shown to users as expected waits;
+# rough estimates, not measured. Transcription scales with the recording (see `stage_expected_s`).
 STAGE_EXPECTED_S: dict[str, int] = {
     SESSION_UPLOADING: 30,
     SESSION_VALIDATING: 15,

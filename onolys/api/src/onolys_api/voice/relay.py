@@ -52,7 +52,6 @@ from onolys_api.voice.provider import (
     VoiceProviderError,
     VoiceSession,
     build_system_prompt,
-    load_voice_config,
     select_voice,
 )
 from onolys_api.voice.service import settle_interview
@@ -148,7 +147,7 @@ class Relay:
             language=sc["language"],
             system_prompt=build_system_prompt(sc),
             resumption_handle=self.handle,
-            config=load_voice_config(),
+            config=self.ws.app.state.voice_config,
         )
 
     async def run(self) -> None:
