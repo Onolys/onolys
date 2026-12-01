@@ -16,7 +16,7 @@ Brief and full decision log: [brainstorm.md](brainstorm.md).
 | 03 | config-endpoint | PR 1 | 2 | 01 | One config copy in `onolys/infra/` (models, routes, stt, prices; eval keeps report YAMLs only). D08 superseded the original endpoint field and selector. | [PRD](03-config-endpoint/PRD.md) |
 | 04 | ci-deploy | PR 1 | 3 | 01, 02, 03 | Path-split workflows, deploy gate, import guard, jscpd report, link check, secrets/WIF | [PRD](04-ci-deploy/PRD.md) |
 | 06 | audit | PR 2+ | 4 | PR 1 merged (04), 05 | Delete old `agent_files`, whole-repo audit, ranked report, fix PRs by area, jscpd flip to blocking | [PRD](06-audit/PRD.md) |
-| 07 | docs-rebuild | later | 5 | 06 fixes | Rebuild single `docs/` tree SP04-style per `docs-rules.md` | [PRD](07-docs-rebuild/PRD.md) |
+| 07 | docs-rebuild | later | 5 | 06 fixes | Rebuild single `docs/` tree SP04-style per `docs-rules.md` | [PRD](07-docs-rebuild/PRD.md), [tasks](07-docs-rebuild/TASKS.md) |
 
 ## 2. Dependency graph
 ```mermaid
