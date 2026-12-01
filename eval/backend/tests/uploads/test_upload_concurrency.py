@@ -4,7 +4,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from helpers.app import AUTH, client
-from helpers.uploads import transcript, upload
+from helpers.uploads import transcript, upload_recording
 from onolys_api.transcription.chain import SttEnqueueError
 
 from onolys_eval_backend.storage import read_json, write_json
@@ -12,7 +12,7 @@ from onolys_eval_backend.storage import read_json, write_json
 
 def pending(services):
     c = client(services=services)
-    uid = upload(c, "talk.mp3", b"ID3abc", "audio/mpeg").json()["upload_id"]
+    uid = upload_recording(c, services)["upload_id"]
     services.repository.update_upload(uid, {"stt_handle": "handle"})
     return c, uid
 

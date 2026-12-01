@@ -62,7 +62,7 @@ it('retains HTTP status and pages history using the opaque cursor', async () => 
   const missing = createEvalApi('', vi.fn().mockResolvedValue(new Response('{}', { status: 404 })));
   await expect(missing.run('gone')).rejects.toMatchObject({ status: 404 });
 });
-it.each([['session.wav', 5], ['session.mp3', 5], ['session.m4a', 5], ['session.webm', 5], ['session.OGG', 5], ['session.wav', 25 * 1024 * 1024], ['session.wav', 25 * 1024 * 1024 + 1], ['session.wav', 300 * 1024 * 1024]])('uploads %s (%i bytes) directly without auth and preserves metadata', async (filename, size) => {
+it.each([['session.wav', 5], ['session.mp3', 5], ['session.m4a', 5], ['session.webm', 5], ['session.OGG', 5], ['session.wav', 300 * 1024 * 1024]])('uploads %s (%i bytes) directly without auth and preserves metadata', async (filename, size) => {
   const signed = { url: 'https://storage.googleapis.com/private/input', method: 'PUT', headers: { 'Content-Type': 'audio/wav', 'x-goog-if-generation-match': '0' } };
   const auth = vi.fn<typeof fetch>().mockResolvedValueOnce(new Response(JSON.stringify({ upload_id: 'large/id', status: 'awaiting_upload', upload: signed }))).mockResolvedValueOnce(new Response(JSON.stringify({ upload_id: 'large/id', status: 'transcribing' })));
   const raw = vi.fn<typeof fetch>().mockResolvedValue(new Response(null));
@@ -81,7 +81,10 @@ it('retries completion without reuploading a successfully written recording', as
   const raw = vi.fn<typeof fetch>().mockResolvedValue(new Response(null)); const api = createEvalApi('', auth, raw);
   const file = new File(['a'], 'x.mp3');
   const input = { file, change_goal: 'g', language: 'en' };
-  await expect(api.upload(input)).rejects.toThrow(); await api.upload(input);
+  await expect(api.upload(input)).rejects.toMatchObject({
+    message: 'Could not complete the recording upload. Request failed (503). Please try again.', status: 503,
+  });
+  await api.upload(input);
   expect(raw).toHaveBeenCalledTimes(1); expect(auth.mock.calls.map(c => c[0])).toEqual(['/v1/uploads/audio', '/v1/uploads/u/complete', '/v1/uploads/u/complete']);
 });
 
@@ -95,10 +98,10 @@ it('rejects audio over 300 MiB before starting an upload or calling storage', as
 it('handles a lost PUT response using the write-once conflict then completion', async () => {
   const auth = vi.fn<typeof fetch>().mockResolvedValueOnce(new Response(JSON.stringify({ upload_id: 'u', upload: { url: 'https://storage.googleapis.com/b/o', method: 'PUT', headers: {} } }))).mockResolvedValueOnce(new Response('{"status":"transcribing"}'));
   const raw = vi.fn<typeof fetch>().mockRejectedValueOnce(new TypeError('network')).mockResolvedValueOnce(new Response(null, { status: 412 }));
-  const api = createEvalApi('', auth, raw); const file = new File(['audio'], 'x.mp3'); Object.defineProperty(file, 'size', { value: 300 * 1024 * 1024 });
+  const api = createEvalApi('', auth, raw); const file = new File(['audio'], 'x.mp3');
   const input = { file, change_goal: 'g', language: 'en' };
   await expect(api.upload(input)).rejects.toThrow('CORS');
-  expect(auth).toHaveBeenCalledTimes(1);
+  expect(auth.mock.calls.map(c => c[0])).toEqual(['/v1/uploads/audio']);
   expect(await api.upload(input)).toMatchObject({ status: 'transcribing' });
   expect(auth.mock.calls.map(c => c[0])).toEqual(['/v1/uploads/audio', '/v1/uploads/u/complete']); expect(raw).toHaveBeenCalledTimes(2);
 });
@@ -112,71 +115,37 @@ it('restarts expired signed PUT attempts without sending storage failures throug
   expect(auth.mock.calls.map(c => c[0])).toEqual(['/v1/uploads/audio', '/v1/uploads/audio']);
 });
 
-describe('small recording rollout compatibility', () => {
+describe('signed recording upload failures', () => {
   const target = { upload_id: 'direct', upload: { url: 'https://storage.googleapis.com/b/o', method: 'PUT', headers: {} } };
-  const smallInput = (size = 25 * 1024 * 1024) => {
-    const file = new File(['audio'], 'session.mp3', { type: 'audio/mpeg' });
-    Object.defineProperty(file, 'size', { value: size });
-    return { file, change_goal: 'Goal', language: 'en', coded_span: { start_turn: 0, end_turn: 5 } };
-  };
-  it.each([500, 503])('uses authenticated multipart when signed start fails with %i', async status => {
-    const auth = vi.fn<typeof fetch>().mockResolvedValueOnce(new Response('{}', { status })).mockResolvedValueOnce(new Response('{"status":"transcribing"}'));
-    const raw = vi.fn<typeof fetch>(); const gold = new File(['{}'], 'gold.json');
-    Object.defineProperty(gold, 'text', { value: async () => '{}' });
-    const input = { ...smallInput(), gold };
-    await expect(createEvalApi('', auth, raw).upload(input)).resolves.toMatchObject({ status: 'transcribing' });
-    expect(auth.mock.calls.map(c => c[0])).toEqual(['/v1/uploads/audio', '/v1/uploads']);
-    const init = auth.mock.calls[1][1]; expect(init?.headers).toBeUndefined();
-    const body = init?.body; expect(body).toBeInstanceOf(FormData);
-    expect((body as FormData).get('file')).toBe(input.file);
-    expect((body as FormData).get('gold')).toBe(gold);
-    expect((body as FormData).get('change_goal')).toBe('Goal');
-    expect((body as FormData).get('coded_span')).toBe(JSON.stringify(input.coded_span));
+  const input = () => ({
+    file: new File(['audio'], 'session.mp3', { type: 'audio/mpeg' }), change_goal: 'Goal', language: 'en',
+  });
+
+  it.each([401, 403, 404, 409, 422, 500, 503])('reports a signed-start HTTP %i without transferring the recording', async status => {
+    const auth = vi.fn<typeof fetch>().mockImplementation(async () => new Response('{"error":{"message":"Test reason","code":"upload_error"}}', { status }));
+    const raw = vi.fn<typeof fetch>();
+    await expect(createEvalApi('', auth, raw).upload(input())).rejects.toMatchObject({
+      message: 'Could not prepare the recording upload. Test reason', status, code: 'upload_error',
+    });
+    expect(auth.mock.calls.map(c => c[0])).toEqual(['/v1/uploads/audio']);
     expect(raw).not.toHaveBeenCalled();
   });
-  it('uses multipart on initial storage connectivity failure without completing the direct upload', async () => {
-    const auth = vi.fn<typeof fetch>().mockResolvedValueOnce(new Response(JSON.stringify(target))).mockResolvedValueOnce(new Response('{"status":"transcribing"}'));
-    const raw = vi.fn<typeof fetch>().mockRejectedValue(new TypeError('CORS'));
-    await expect(createEvalApi('', auth, raw).upload(smallInput())).resolves.toMatchObject({ status: 'transcribing' });
-    expect(auth.mock.calls.map(c => c[0])).toEqual(['/v1/uploads/audio', '/v1/uploads']);
+
+  it('reports a signed-start network failure without transferring the recording', async () => {
+    const auth = vi.fn<typeof fetch>().mockRejectedValue(new TypeError('network'));
+    const raw = vi.fn<typeof fetch>();
+    await expect(createEvalApi('', auth, raw).upload(input())).rejects.toThrow('Could not prepare the recording upload');
+    expect(auth.mock.calls.map(c => c[0])).toEqual(['/v1/uploads/audio']);
+    expect(raw).not.toHaveBeenCalled();
   });
-  it('discards the pending direct attempt before a failed multipart fallback is retried', async () => {
-    const auth = vi.fn<typeof fetch>()
-      .mockResolvedValueOnce(new Response(JSON.stringify(target)))
-      .mockResolvedValueOnce(new Response('{}', { status: 503 }))
-      .mockResolvedValueOnce(new Response(JSON.stringify(target)))
-      .mockResolvedValueOnce(new Response('{"status":"transcribing"}'));
-    const raw = vi.fn<typeof fetch>().mockRejectedValueOnce(new TypeError('CORS')).mockResolvedValueOnce(new Response(null));
-    const api = createEvalApi('', auth, raw); const input = smallInput();
-    await expect(api.upload(input)).rejects.toMatchObject({ status: 503 });
-    await expect(api.upload(input)).resolves.toMatchObject({ status: 'transcribing' });
-    expect(auth.mock.calls.map(c => c[0])).toEqual(['/v1/uploads/audio', '/v1/uploads', '/v1/uploads/audio', '/v1/uploads/direct/complete']);
-  });
-  it.each([401, 403, 404, 409, 422])('does not bypass signed-start rejection %i', async status => {
-    const auth = vi.fn<typeof fetch>().mockResolvedValue(new Response('{}', { status }));
-    await expect(createEvalApi('', auth).upload(smallInput())).rejects.toMatchObject({ status });
-    expect(auth).toHaveBeenCalledTimes(1);
-  });
-  it('does not use multipart for recordings above the legacy 25 MiB limit', async () => {
-    const auth = vi.fn<typeof fetch>().mockResolvedValue(new Response('{}', { status: 503 }));
-    await expect(createEvalApi('', auth).upload(smallInput(25 * 1024 * 1024 + 1))).rejects.toMatchObject({ status: 503 });
-    expect(auth).toHaveBeenCalledTimes(1);
-  });
-  it.each([403, 500])('does not replace a storage HTTP %i response with multipart', async status => {
+
+  it.each([
+    [403, 'Storage upload permission expired'],
+    [500, 'Could not send the recording to storage (500)'],
+  ])('reports a storage HTTP %i without calling another API endpoint', async (status, message) => {
     const auth = vi.fn<typeof fetch>().mockResolvedValueOnce(new Response(JSON.stringify(target)));
     const raw = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status }));
-    await expect(createEvalApi('', auth, raw).upload(smallInput())).rejects.toThrow();
-    expect(auth).toHaveBeenCalledTimes(1);
-  });
-  it('does not use multipart when the authenticated start request cannot connect', async () => {
-    const auth = vi.fn<typeof fetch>().mockRejectedValue(new TypeError('network'));
-    await expect(createEvalApi('', auth).upload(smallInput())).rejects.toThrow('network');
-    expect(auth).toHaveBeenCalledTimes(1);
-  });
-  it('completes a small write-once conflict without creating a multipart upload', async () => {
-    const auth = vi.fn<typeof fetch>().mockResolvedValueOnce(new Response(JSON.stringify(target))).mockResolvedValueOnce(new Response('{"status":"transcribing"}'));
-    const raw = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 412 }));
-    await createEvalApi('', auth, raw).upload(smallInput());
-    expect(auth.mock.calls.map(c => c[0])).toEqual(['/v1/uploads/audio', '/v1/uploads/direct/complete']);
+    await expect(createEvalApi('', auth, raw).upload(input())).rejects.toThrow(message);
+    expect(auth.mock.calls.map(c => c[0])).toEqual(['/v1/uploads/audio']);
   });
 });

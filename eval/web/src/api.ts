@@ -125,6 +125,17 @@ export function createEvalApi(base: string, fetcher: typeof fetch, storageFetch:
     }
     return response.json() as Promise<T>;
   };
+  const recordingRequest = async <T>(path: string, init: RequestInit, stage: 'prepare' | 'complete') => {
+    try {
+      return await request<T>(path, init);
+    } catch (error) {
+      const message = `Could not ${stage} the recording upload.`;
+      if (error instanceof ApiError) {
+        throw new ApiError(`${message} ${error.message}`, error.status, error.code);
+      }
+      throw new Error(`${message} Retry the upload.`, { cause: error });
+    }
+  };
   const json = (value: unknown): RequestInit => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(value) });
   const id = encodeURIComponent;
   const query = (params: Record<string, string | undefined>) => {
@@ -145,61 +156,54 @@ export function createEvalApi(base: string, fetcher: typeof fetch, storageFetch:
     datasets: endpoint => request(`/datasets${query({ endpoint })}`),
     dataset: datasetId => request(`/datasets/${id(datasetId)}`),
     upload: async input => {
-      const multipart = () => {
+      if (!/\.(mp3|wav|m4a|webm|ogg)$/i.test(input.file.name)) {
         const body = new FormData();
         body.set('file', input.file);
         if (input.gold) body.set('gold', input.gold);
         body.set('change_goal', input.change_goal); body.set('language', input.language);
         if (input.coded_span) body.set('coded_span', JSON.stringify(input.coded_span));
         return request<Upload>('/uploads', { method: 'POST', body });
-      };
-      const audio = /\.(mp3|wav|m4a|webm|ogg)$/i.test(input.file.name);
-      if (audio && input.file.size > 300 * 1024 * 1024) throw new Error('Recordings must be at most 300 MiB.');
-      if (audio) {
-        const legacySize = input.file.size <= 25 * 1024 * 1024;
-        let saved = pending.get(input);
-        if (!saved) {
-          if (input.gold && input.gold.size > 1024 * 1024) throw new Error('Gold file must be at most 1 MiB.');
-          let gold: unknown;
-          try { gold = input.gold ? JSON.parse(await input.gold.text()) : undefined; }
-          catch { throw new Error('Gold file must contain valid JSON.'); }
-          const started = await request<{ upload_id: string; upload: { url: string; method: string; headers: Record<string, string> } }>('/uploads/audio', json({
-            filename: input.file.name, content_type: input.file.type, size: input.file.size,
-            change_goal: input.change_goal, language: input.language, coded_span: input.coded_span, ...(gold === undefined ? {} : { gold }),
-          })).catch(error => {
-            if (legacySize && error instanceof ApiError && error.status >= 500) return null;
-            throw error;
-          });
-          if (!started) return multipart();
-          saved = { ...started, written: false }; pending.set(input, saved);
-        }
-        if (!saved.written) {
-          let response: Response;
-          try {
-            response = await storageFetch(saved.upload.url, { method: saved.upload.method, headers: saved.upload.headers, body: input.file, credentials: 'omit' });
-          } catch {
-            // No completion has been attempted, so this cannot queue a second
-            // transcription. A PUT whose response was lost can leave unused bytes.
-            if (legacySize) { pending.delete(input); return multipart(); }
-            throw new Error('Recording upload could not connect. Check your connection and storage CORS configuration, then retry.');
-          }
-          // A lost PUT response may already have created the object. The server checks
-          // the object before completing; the signed precondition prevents overwrites.
-          if (!response.ok && response.status !== 412) {
-            if (response.status === 403) pending.delete(input);
-            throw new Error(response.status === 403 ? 'Recording upload permission expired or was denied. Retry to prepare a new upload.' : `Recording upload failed (${response.status}). Retry the upload.`);
-          }
-          saved.written = true;
-        }
-        try {
-          const completed = await request<Upload>(`/uploads/${id(saved.upload_id)}/complete`, json({}));
-          pending.delete(input); return completed;
-        } catch (error) {
-          if (error instanceof ApiError && (error.status === 409 || error.status === 422)) pending.delete(input);
-          throw error;
-        }
       }
-      return multipart();
+
+      if (input.file.size > 300 * 1024 * 1024) throw new Error('Recordings must be at most 300 MiB.');
+      let saved = pending.get(input);
+      if (!saved) {
+        if (input.gold && input.gold.size > 1024 * 1024) throw new Error('Gold file must be at most 1 MiB.');
+        let gold: unknown;
+        try { gold = input.gold ? JSON.parse(await input.gold.text()) : undefined; }
+        catch { throw new Error('Gold file must contain valid JSON.'); }
+        const started = await recordingRequest<{ upload_id: string; upload: { url: string; method: string; headers: Record<string, string> } }>('/uploads/audio', json({
+          filename: input.file.name, content_type: input.file.type, size: input.file.size,
+          change_goal: input.change_goal, language: input.language, coded_span: input.coded_span, ...(gold === undefined ? {} : { gold }),
+        }), 'prepare');
+        saved = { ...started, written: false };
+        pending.set(input, saved);
+      }
+      if (!saved.written) {
+        let response: Response;
+        try {
+          response = await storageFetch(saved.upload.url, { method: saved.upload.method, headers: saved.upload.headers, body: input.file, credentials: 'omit' });
+        } catch {
+          throw new Error('Could not send the recording to storage. Check your connection and storage CORS configuration, then retry.');
+        }
+        // A lost PUT response may already have created the object. The server checks
+        // the object before completing; the signed precondition prevents overwrites.
+        if (!response.ok && response.status !== 412) {
+          if (response.status === 403) pending.delete(input);
+          throw new Error(response.status === 403
+            ? 'Storage upload permission expired or was denied. Retry to prepare a new upload.'
+            : `Could not send the recording to storage (${response.status}). Retry the upload.`);
+        }
+        saved.written = true;
+      }
+      try {
+        const completed = await recordingRequest<Upload>(`/uploads/${id(saved.upload_id)}/complete`, json({}), 'complete');
+        pending.delete(input);
+        return completed;
+      } catch (error) {
+        if (error instanceof ApiError && (error.status === 409 || error.status === 422)) pending.delete(input);
+        throw error;
+      }
     },
     getUpload: (uploadId, signal) => request(`/uploads/${id(uploadId)}`, { signal }),
     speakers: (uploadId, speaker) => request(`/uploads/${id(uploadId)}/speakers`, json({ clinician_speaker: speaker })),

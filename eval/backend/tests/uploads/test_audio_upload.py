@@ -7,7 +7,7 @@ from urllib.parse import urlsplit
 import httpx
 import pytest
 from helpers.app import AUTH, ENV, client
-from helpers.uploads import start_direct, transcript, upload
+from helpers.uploads import start_direct, transcript, upload_recording
 from onolys_engine import MAX_CHANGE_GOAL_CHARS
 
 from onolys_eval_backend.config import EvalConfig
@@ -17,7 +17,7 @@ from onolys_eval_backend.storage import read_json
 
 def test_audio_start_poll_complete_and_terminal_redelivery(services):
     c = client(services=services)
-    body = upload(c, "session.wav", b"RIFF\x00\x00\x00\x00WAVEdata", "audio/wav").json()
+    body = upload_recording(c, services, "session.wav", b"RIFF1234WAVEdata", "audio/wav")
     uid = body["upload_id"]
     assert body["status"] == "transcribing"
     assert services.enqueued == [("transcribe", {"upload_id": uid}, 0)]
@@ -57,6 +57,7 @@ def test_direct_audio_upload_signed_url_then_complete_enqueues_transcription(ser
         "x-goog-content-length-range": f"1,{MAX_AUDIO_BYTES}",
         "x-goog-if-generation-match": "0",
     }
+    assert services.repository.get_upload(uid)["owner_uid"] == "alice"
     assert services.enqueued == []
     path = f"eval-uploads/{uid}/input.wav"
     # Not uploaded yet.

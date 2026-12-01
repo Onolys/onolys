@@ -93,3 +93,14 @@ def gold():
 def start_direct(c, **body):
     payload = {"filename": "talk.wav", "content_type": "audio/wav", "size": 5000, **body}
     return c.post("/v1/uploads/audio", headers=AUTH, json=payload)
+
+
+def upload_recording(c, services, filename="session.mp3", raw=b"ID3abc", content_type="audio/mpeg"):
+    started = start_direct(c, filename=filename, content_type=content_type, size=len(raw))
+    assert started.status_code == 200, started.text
+    uid = started.json()["upload_id"]
+    saved = services.repository.get_upload(uid)
+    services.audio_bucket.put_bytes(saved["input_path"], raw, content_type=content_type)
+    completed = c.post(f"/v1/uploads/{uid}/complete", headers=AUTH)
+    assert completed.status_code == 200, completed.text
+    return completed.json()
