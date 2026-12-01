@@ -9,13 +9,13 @@ Use [06 Audit R11](../PRD.md), the [master tasks](../TASKS.md), and the [ranked 
 
 | Task | Scope | Findings | Depends on | Status |
 | --- | --- | --- | --- | --- |
-| D01 | Product API persistence and public errors | F-023, F-065, F-066, F-138 | 01 | todo |
-| D02 | Product API runtime helpers | F-135, F-136, F-137 | D01 | todo |
+| D01 | Product API persistence and public errors | F-023, F-065, F-066, F-138 | 01 | done · [#128](https://github.com/Onolys/onolys/pull/128) |
+| D02 | Product API runtime helpers | F-135, F-136, F-137 | D01 | in progress · [implementation](../../../fix-audit-dead-api-runtime-20261201/README.md) |
 | D03 | Engine report and coded-span contract | F-067, F-070, F-083, F-174 | D02 | todo |
 | D04 | Engine routes and inactive runtime paths | F-068, F-069, F-142 | D03 | todo |
 | D05 | Product routes, rating UI and exports | F-081, F-084, F-085 | D03 | todo |
 | D06 | Shared design-system exports | F-082 | D05 | todo |
-| D07 | Eval signed recordings and transcript intake | F-090 | 01 | todo |
+| D07 | Eval signed recordings and transcript intake | F-090 | 01 | done · [#127](https://github.com/Onolys/onolys/pull/127) |
 | D08 | Eval MITI endpoint and run display | F-091, F-092, F-180 | D07 | todo |
 | D09 | Eval repository, runtime settings and indexes | F-074, F-075, F-144, F-145 | D08 | todo |
 | D10 | Eval dataset formats and CLI | F-088, F-089, F-178 | D09 | todo |
@@ -26,6 +26,8 @@ Use [06 Audit R11](../PRD.md), the [master tasks](../TASKS.md), and the [ranked 
 ## D01 — Product API persistence and public errors
 
 Use production persistence to seed tests that previously called test-only writers. Remove unused usage fields, API error codes and the unused product engine setting. Delete obsolete idempotency, charging, email-task and limit fallbacks for the retired formats. Regenerate affected API contracts and web types. Emulator tests should cover persisted ratings and reports through supported operations, key rotation, usage reservation and retry, and email-task dispatch. Check that supported error codes still appear in the generated contract.
+
+D01 merged as `d55140ba` on a passing product API emulator run and green product, eval and repository gates. The pinned Lychee archive download was restored in [#129](https://github.com/Onolys/onolys/pull/129), merged as `bd308fa3`, with the checksum and offline scan verified by CI.
 
 ## D02 — Product API runtime helpers
 
@@ -50,6 +52,8 @@ Scan both apps and tests before trimming the design-system public surface. Remov
 ## D07 — Eval signed recordings and transcript intake
 
 Keep signed recordings as the sole recording intake and expose failure at the relevant upload stage. Remove the multipart recording branch while keeping multipart transcript and gold input. Recheck the ownership, body bounds and validation paths changed in #106 and #110. Test successful signed recordings, failed initiation or transfer, oversized or malformed requests, and successful multipart transcript and gold intake. Use synthetic fixtures and the existing emulator jobs.
+
+D07 merged as `3028c640` with green product, eval and repository gates.
 
 ## D08 — Eval MITI endpoint and run display
 
