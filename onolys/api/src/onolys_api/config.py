@@ -15,7 +15,6 @@ from onolys_api.constants import (
     ENVS,
     LOCAL_CONFIG_DIR,
     LOCAL_ENVS,
-    MITI_EVALUATION,
     SERVICE_MODES,
 )
 
@@ -79,7 +78,6 @@ class Settings(BaseSettings):
     worker_url: str = ""
     routes_file: str = ""
     default_preset: str = ""
-    prod_engine: str = MITI_EVALUATION
     # Presets beyond the default that users may pick: empty in prod unless the owner opts in
     extra_presets: Annotated[tuple[str, ...], NoDecode] = Field(
         default=(), validation_alias="ENABLED_EXTRA_PRESETS"
@@ -88,7 +86,7 @@ class Settings(BaseSettings):
     revision: str = Field(default="", validation_alias="K_REVISION")  # Cloud Run `K_REVISION`
     stt_cap_factor: float = Field(3.0, gt=0)  # STT poll cap = factor x audio duration ...
     stt_cap_min_s: float = Field(300.0, gt=0)  # ... but never under this
-    stt_time_limit_s: float = 1200.0  # ... and never over this (the old flat limit)
+    stt_time_limit_s: float = 1200.0  # upper cap on STT polling
     voice_url: str = "ws://localhost:8081"  # voice relay base (no path); `wss://` outside local
     ai_max_seconds: int = Field(600, gt=0)  # hard cap on one interview
     ai_warn_seconds: int = Field(480, ge=0)  # client warns the user at this elapsed time
