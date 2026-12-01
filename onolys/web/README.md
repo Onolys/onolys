@@ -21,7 +21,7 @@ tests/ mirrors src/ (app/ api/ features/<x>/); helpers/ (setup, renderApp, csp);
 - Source — `src/design-system/` lives in this repo and is shared with `eval/web` through the `@ds` alias (no npm package, no version bump).
 - It owns the theme, tokens, shared components, the account/theme/footer shell pieces and the whole sign-in feature (`@ds/auth`, `@ds/auth/firebase`, `@ds/auth/testing`). This app keeps only `src/app/createAuthService.ts` (wires the email routes into the Firebase service) and `src/api/useApiClient.ts`.
 - CSS entry — `src/styles/index.css` (cascade layers `theme, base, components, utilities`). Fonts come from `src/design-system/styles/theme.css`. Keep `build.assetsInlineLimit` default so the font stays a `.woff2` file (CSP).
-- `/theme-init.js` is not committed. `npm run copy:theme-init` (run by `predev:*` and `prebuild`) copies it from `src/design-system/theme-init.js` into `public/`.
+- `/theme-init.js` is not committed. The Vite config (`config/vite.base.ts`, shared with eval/web) copies it from `src/design-system/theme-init.js` into `public/` on every dev, build and test run.
 
 ## Local development
 
