@@ -36,10 +36,8 @@ apis = [
   "policytroubleshooter.googleapis.com",
 ]
 registry_description             = "Onolys api/worker images"
-wif_attribute_condition          = "assertion.repository=='%s'"
 wif_provider_display_name        = "GitHub OIDC"
 deployer_display_name            = "Onolys GitHub deployer (prod)"
-deployer_wif_principal           = "attribute.environment/production"
 deployer_registry_role           = "roles/artifactregistry.reader"
 firebase_project_get_title       = "Firebase project get (deployers)"
 firebase_project_get_description = "Read the Firebase project; required by firebase-tools deploy."
@@ -58,14 +56,6 @@ api_min_instances             = 1
 api_max_instances             = 10
 alerts_enabled                = true
 resend_secret_wired           = false
-wif_attribute_mapping = {
-  "google.subject"             = "assertion.sub"
-  "attribute.repository"       = "assertion.repository"
-  "attribute.ref"              = "assertion.ref"
-  "attribute.environment"      = "assertion.environment"
-  "attribute.workflow_ref"     = "assertion.job_workflow_ref"
-  "attribute.repository_owner" = "assertion.repository_owner"
-}
 deployer_indexes_condition = {
   title       = "firestore-prod-only"
   description = "Only the (default) database"
