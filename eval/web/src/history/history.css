@@ -6,7 +6,6 @@
 .history-compare, .history-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
 .history-compare { margin: .75rem 0; }
 .history .ui-table a { color: var(--primary); text-decoration: underline; text-underline-offset: .15rem; }
-.history .ui-table tr:has(.history-select[data-different-sessions]) td:not(:last-child) { color: var(--muted-foreground); background: var(--muted); }
 .history-select[aria-disabled=true] { opacity: .5; cursor: not-allowed; }
 @media (max-width: 1000px) { .history-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 420px) { .history-filters { grid-template-columns: minmax(0, 1fr); } }

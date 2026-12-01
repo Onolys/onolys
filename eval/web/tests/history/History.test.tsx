@@ -429,7 +429,7 @@ it.each(['done','partial','queued','running','failed','cancelled','deleting'] as
  view.unmount();
 });
 
-it('selects up to four finished runs with the same sessions and opens them together', async () => {
+it('selects up to four finished runs and lets Compare validate session identity', async () => {
  const rows: RunSummary[] = [
   { ...summary(), run_id: 'a', name: 'a' },
   { ...summary(), run_id: 'b', name: 'b', status: 'partial', failed_units: 2 },
@@ -448,19 +448,17 @@ it('selects up to four finished runs with the same sessions and opens them toget
  expect((compare as HTMLButtonElement).disabled).toBe(true);
  for (const id of ['active', 'empty', 'failed']) expect(select(id).getAttribute('aria-disabled')).toBe('true');
  fireEvent.click(select('a'));
- expect(select('other').getAttribute('aria-disabled')).toBe('true');
- expect(select('other').getAttribute('title')).toBe('different sessions');
- expect(select('other').hasAttribute('data-different-sessions')).toBe(true);
- expect(select('failed').hasAttribute('data-different-sessions')).toBe(false);
+ expect(select('other').getAttribute('aria-disabled')).toBe('false');
+ expect(select('other').getAttribute('title')).toBeNull();
  fireEvent.click(select('other'));
- expect(select('other').getAttribute('aria-checked')).toBe('false');
- expect(screen.getByText('1 selected')).toBeTruthy();
- for (const id of ['b', 'c', 'd']) fireEvent.click(select(id));
+ expect(select('other').getAttribute('aria-checked')).toBe('true');
+ expect(screen.getByText('2 selected')).toBeTruthy();
+ for (const id of ['b', 'c']) fireEvent.click(select(id));
  expect(select('e').getAttribute('aria-disabled')).toBe('true');
  fireEvent.click(select('e'));
  expect(select('e').getAttribute('aria-checked')).toBe('false');
  expect(screen.getByText('4 selected')).toBeTruthy();
- fireEvent.click(select('d'));
+ fireEvent.click(select('c'));
  expect(select('e').getAttribute('aria-disabled')).not.toBe('true');
  fireEvent.click(select('e'));
  const originalUrl = window.location.href;
@@ -468,7 +466,7 @@ it('selects up to four finished runs with the same sessions and opens them toget
   fireEvent.click(compare);
   const params = new URLSearchParams(currentLocation().split('?')[1]);
   expect(params.get('view')).toBe('compare');
-  expect(params.get('runs')).toBe('a,b,c,e');
+  expect(params.get('runs')).toBe('a,other,b,e');
   expect(params.has('run')).toBe(false);
   expect(params.has('launch')).toBe(false);
  } finally {
