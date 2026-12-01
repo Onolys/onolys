@@ -65,6 +65,7 @@ jobs:
           sparse-checkout: |
             scripts/ci/hosting_release.py
             onolys/web/firebase.json
+            .github/firebase-tools-version
           sparse-checkout-cone-mode: false
       - name: Check and fetch the successful build job's immutable artifact
         env:
@@ -81,7 +82,7 @@ jobs:
           node-version: 22
       - name: Install the pinned Firebase CLI in a clean directory
         working-directory: ${{ runner.temp }}
-        run: npm install --prefix firebase-cli --ignore-scripts --no-audit --no-fund firebase-tools@15.37.0
+        run: npm install --prefix firebase-cli --ignore-scripts --no-audit --no-fund firebase-tools@"$(< "$GITHUB_WORKSPACE/.github/firebase-tools-version")"
       - uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2.1.13
         with:
           workload_identity_provider: ${{ inputs.workload_identity_provider }}

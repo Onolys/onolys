@@ -19,8 +19,6 @@ jobs:
     uses: ./.github/workflows/prod-ci.yml
 
   api-nightly:
-    env:
-      FIREBASE_TOOLS_VERSION: 15.37.0
     # Long tests excluded from PR CI (marker `nightly`): dev script + combined quickstart (needs uv, ffmpeg, curl, jq).
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -41,8 +39,6 @@ jobs:
       - run: uv run --no-sync --package onolys-api pytest onolys/api -m "nightly and not live" --durations=10
 
   api-emulator-matrix:
-    env:
-      FIREBASE_TOOLS_VERSION: 15.37.0
     strategy:
       fail-fast: false
       matrix:
@@ -78,7 +74,6 @@ jobs:
       run:
         working-directory: onolys/web
     env:
-      FIREBASE_TOOLS_VERSION: 15.37.0
       E2E_BROWSER: ${{ matrix.browser }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0

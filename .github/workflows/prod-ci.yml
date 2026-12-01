@@ -129,7 +129,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
-      FIREBASE_TOOLS_VERSION: 15.37.0
       COVERAGE_CORE: sysmon
       COVERAGE_FILE: cov-data/emulator.cov
     steps:
@@ -196,8 +195,6 @@ jobs:
     if: needs.changes.outputs.rules == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    env:
-      FIREBASE_TOOLS_VERSION: 15.37.0
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
@@ -332,8 +329,6 @@ jobs:
     if: needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    env:
-      FIREBASE_TOOLS_VERSION: 15.37.0
     defaults:
       run:
         working-directory: onolys/web
@@ -376,7 +371,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
-      FIREBASE_TOOLS_VERSION: 15.37.0
       E2E_SHOTS: ${{ github.event_name == 'pull_request' && '1' || '0' }}
     defaults:
       run:

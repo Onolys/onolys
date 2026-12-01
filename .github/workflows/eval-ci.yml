@@ -150,7 +150,6 @@ jobs:
               --ignore=eval/backend/tests/test_web_fixtures.py
     env:
       LITELLM_LOCAL_MODEL_COST_MAP: "True"
-      FIREBASE_TOOLS_VERSION: 15.37.0
       PYTEST_ARGS: ${{ matrix.pytest_args }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -204,8 +203,6 @@ jobs:
     if: needs.changes.outputs.eval-web == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    env:
-      FIREBASE_TOOLS_VERSION: 15.37.0
     defaults:
       run:
         working-directory: eval/web

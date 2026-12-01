@@ -1,5 +1,5 @@
 name: Setup emulators
-description: Set up Java 21 and cached firebase-tools using the caller's FIREBASE_TOOLS_VERSION.
+description: Set up Java 21 and cached firebase-tools at the version pinned in .github/firebase-tools-version.
 inputs:
   cache-key-suffix:
     description: Appended to the cache key so jobs needing a different emulator set keep separate jar caches.
@@ -12,6 +12,10 @@ runs:
       with:
         distribution: temurin
         java-version: "21"
+    - name: Resolve the pinned firebase-tools version
+      id: fbversion
+      shell: bash
+      run: echo "version=$(< .github/firebase-tools-version)" >> "$GITHUB_OUTPUT"
     - name: Cache firebase-tools and emulator jars
       id: fbcache
       uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
@@ -19,10 +23,10 @@ runs:
         path: |
           ~/.firebase-tools
           ~/.cache/firebase/emulators
-        key: firebase-${{ runner.os }}-${{ env.FIREBASE_TOOLS_VERSION }}${{ inputs.cache-key-suffix }}
+        key: firebase-${{ runner.os }}-${{ steps.fbversion.outputs.version }}${{ inputs.cache-key-suffix }}
     - name: Install firebase-tools (skipped on cache hit)
       if: steps.fbcache.outputs.cache-hit != 'true'
       shell: bash
-      run: npm install --prefix ~/.firebase-tools firebase-tools@${{ env.FIREBASE_TOOLS_VERSION }}
+      run: npm install --prefix ~/.firebase-tools firebase-tools@${{ steps.fbversion.outputs.version }}
     - shell: bash
       run: echo "$HOME/.firebase-tools/node_modules/.bin" >> "$GITHUB_PATH"

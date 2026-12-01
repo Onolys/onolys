@@ -48,7 +48,6 @@ permissions:
 env:
   PROJECT: ${{ vars.GCP_PROJECT || 'onolys' }}
   REGION: ${{ vars.GCP_REGION || 'us-central1' }}
-  FIREBASE_TOOLS_VERSION: 15.37.0
 
 jobs:
   resolve:
@@ -270,7 +269,7 @@ jobs:
         run: |
           config=onolys/firebase/firebase.json
           [ -s "$config" ] || { echo "missing or empty $config" >&2; exit 1; }
-          npx --yes firebase-tools@${{ env.FIREBASE_TOOLS_VERSION }} deploy --config "$config" --only firestore --project "$PROJECT" --non-interactive
+          npx --yes firebase-tools@"$(< .github/firebase-tools-version)" deploy --config "$config" --only firestore --project "$PROJECT" --non-interactive
 
   build-web:
     needs: resolve
