@@ -6,12 +6,17 @@ import { initializeApp } from "firebase/app";
 import {
   GoogleAuthProvider,
   applyActionCode,
+  browserLocalPersistence,
+  browserPopupRedirectResolver,
+  browserSessionPersistence,
   checkActionCode,
   confirmPasswordReset as fbConfirmPasswordReset,
   connectAuthEmulator,
   createUserWithEmailAndPassword,
   getAuth,
   getRedirectResult,
+  indexedDBLocalPersistence,
+  initializeAuth,
   onIdTokenChanged,
   reload,
   signInWithEmailAndPassword,
@@ -49,7 +54,7 @@ export interface EmailApi {
 export interface FirebaseServiceOptions {
   /** The email routes, or `null` for none: both email flows then reject `email/unavailable` (sign-up still works). */
   emailApi: EmailApi | null;
-  /** Auth emulator URL. Set only by tests (see `design-system/auth/testing`); production passes none. */
+  /** Auth emulator URL for local development and tests. */
   emulatorUrl?: string;
 }
 
@@ -76,7 +81,13 @@ async function emailCall(run: () => Promise<number>): Promise<void> {
 
 export function createFirebaseAuthService(config: FirebaseWebConfig, options: FirebaseServiceOptions): AuthService {
   const { emailApi, emulatorUrl } = options;
-  const auth = getAuth(initializeApp(config));
+  const app = initializeApp(config);
+  // The default resolver preloads Google's iframe on mobile. In emulator mode,
+  // initialize with the same persistence and pass the resolver only to OAuth calls.
+  const auth = emulatorUrl
+    ? initializeAuth(app, { persistence: [indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence] })
+    : getAuth(app);
+  const resolver = emulatorUrl ? browserPopupRedirectResolver : undefined;
   // The vendor call allows one connection per Auth instance (the app is shared by every service built from one config).
   if (emulatorUrl && !auth.emulatorConfig) connectAuthEmulator(auth, emulatorUrl, { disableWarnings: true });
   const listeners = new Set<(u: AuthUser | null) => void>();
@@ -86,7 +97,7 @@ export function createFirebaseAuthService(config: FirebaseWebConfig, options: Fi
   };
 
   // Completes a redirect sign-in; the token listener below reports the user.
-  let redirectError: Promise<string | undefined> | undefined = getRedirectResult(auth).then(
+  let redirectError: Promise<string | undefined> | undefined = getRedirectResult(auth, resolver).then(
     () => undefined,
     (err: unknown) => (err as { code?: string } | null)?.code ?? "auth/unknown",
   );
@@ -148,12 +159,12 @@ export function createFirebaseAuthService(config: FirebaseWebConfig, options: Fi
     },
     async signInWithGoogle() {
       const provider = new GoogleAuthProvider();
-      if (isMobile()) return signInWithRedirect(auth, provider);
+      if (isMobile()) return signInWithRedirect(auth, provider, resolver);
       try {
-        await signInWithPopup(auth, provider);
+        await signInWithPopup(auth, provider, resolver);
       } catch (err) {
         const code = (err as { code?: string }).code ?? "";
-        if (POPUP_FALLBACK.has(code)) return signInWithRedirect(auth, provider);
+        if (POPUP_FALLBACK.has(code)) return signInWithRedirect(auth, provider, resolver);
         throw err;
       }
     },
