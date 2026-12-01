@@ -35,6 +35,7 @@ const WARNING_TEXT: Record<string, string> = {
   overlap: "Some coded lines overlapped, so only one code was kept for them.",
   insufficient_evidence: "For some items there was not enough evidence in the transcript to be sure.",
   capped: "Some scores were limited because the evidence was thin.",
+  reflection_judgment_missing: "Some reflections were skipped in the second review and kept their original codes.",
   reason_withheld_tone: "Some written reasons were left out because their wording was not suitable to show.",
 };
 const GENERIC_WARNING = "Some parts of this report had a processing note.";

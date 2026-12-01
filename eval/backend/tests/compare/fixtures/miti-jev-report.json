@@ -408,7 +408,9 @@
    "start_turn": 0
   },
   "language": "en",
-  "models": {},
+  "models": {
+   "eval-c6efed7c839e3be73951e560cd558e3131f60948fc01fcd10447329a7e0f6f13": "fixture"
+  },
   "n_runs": 1,
   "params": {
    "change_goal": "Synthetic change goal.",
@@ -506,7 +508,15 @@
    "prompt_hashes": {
     "../miti/report.yaml": "ed132c99b84f4596"
    },
-   "routes": {},
+   "routes": {
+    "eval-c6efed7c839e3be73951e560cd558e3131f60948fc01fcd10447329a7e0f6f13": {
+     "litellm_id": "fixture",
+     "params_hash": "44136fa355b3678a",
+     "provider": "fixture",
+     "structured_output_mode": "json_schema",
+     "temperature_effective": null
+    }
+   },
    "span": null,
    "stt": null,
    "usage": {
@@ -531,7 +541,15 @@
    "prompt_hashes": {
     "prompts/code.md": "f51e89ca5c0d3081"
    },
-   "routes": {},
+   "routes": {
+    "eval-c6efed7c839e3be73951e560cd558e3131f60948fc01fcd10447329a7e0f6f13": {
+     "litellm_id": "fixture",
+     "params_hash": "44136fa355b3678a",
+     "provider": "fixture",
+     "structured_output_mode": "json_schema",
+     "temperature_effective": null
+    }
+   },
    "span": {
     "duration_s": 109,
     "end_turn": 10,

@@ -372,7 +372,10 @@ async def test_provenance_lists_the_prompt_files_and_the_route_used():
     assert out.output["run_info"]["miti"]["pack"]["hash"] == Engine.load("miti").protocol().hash
     evaluation = out.output["run_info"]["evaluation"]
     assert "prompts/tips.md" in evaluation["prompt_hashes"] and "report.yaml" in evaluation["prompt_hashes"]
-    assert set(evaluation["routes"]) == {"mid"} and evaluation["routes"]["mid"]["litellm_id"]
+    [route] = evaluation["routes"].values()
+    assert route["litellm_id"] == route["provider"] == "fixture"
+    assert route["temperature_effective"] is None
+    assert out.output["header"]["models"] == {"mid": "fixture"}
 
 
 async def test_a_changed_prompt_changes_its_hash_only(tmp_path):

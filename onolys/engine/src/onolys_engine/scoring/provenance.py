@@ -12,6 +12,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, model_serializer
 
 from onolys_engine.constants import (
+    FIXTURE_MODEL,
     GIT_SHA_ENV,
     HASH_LENGTH,
     STRUCTURED_OUTPUT_MODES,
@@ -114,6 +115,17 @@ def route_facts(route: Route, temperature: float = 0.0) -> RouteFacts:
         structured_output_mode=route.structured_output_mode,
         temperature_effective=temperature if route.supports_temperature else None,
         params_hash=hashlib.sha256(entry.encode()).hexdigest()[:HASH_LENGTH],
+    )
+
+
+def fixture_route_facts() -> RouteFacts:
+    """Fixture replies are validated locally. There are no provider or sampling parameters."""
+    return RouteFacts(
+        litellm_id=FIXTURE_MODEL,
+        provider=FIXTURE_MODEL,
+        structured_output_mode="json_schema",
+        temperature_effective=None,
+        params_hash=hashlib.sha256(b"{}").hexdigest()[:HASH_LENGTH],
     )
 
 

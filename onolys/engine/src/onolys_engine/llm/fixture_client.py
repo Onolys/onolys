@@ -10,6 +10,8 @@ from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 
+from onolys_engine.constants import FIXTURE_MODEL
+
 from .decisions import complete_decision
 from .errors import FixtureMiss, LLMBadOutput
 from .types import (
@@ -73,7 +75,9 @@ class FixtureClient:
         self.received.append(req)
         self.events.append(("start", index))
         try:
-            return await complete_decision(req, "fixture", metrics, lambda: self._decide_once(req))
+            return await complete_decision(
+                req, FIXTURE_MODEL, metrics, lambda: self._decide_once(req)
+            )
         finally:
             self.events.append(("end", index))
 
@@ -93,7 +97,7 @@ class FixtureClient:
     async def _answer(self, req: LLMRequest, metrics: MetricsCollector | None) -> LLMResult:
         if self._error is not None:
             if metrics is not None:
-                metrics.record(req, "fixture", Usage(), 0.0, 1, False)
+                metrics.record(req, FIXTURE_MODEL, Usage(), 0.0, 1, False)
             raise self._error
         reply = self._replies(req) if self._replies is not None else None
         if isinstance(reply, BaseException):
@@ -103,8 +107,8 @@ class FixtureClient:
         if isinstance(reply, dict) and req.response_model is not None:
             reply = req.response_model.model_validate(reply)
         if metrics is not None:
-            metrics.record(req, "fixture", Usage(), 0.0, 1, True)
-        return LLMResult(parsed=reply, model="fixture")
+            metrics.record(req, FIXTURE_MODEL, Usage(), 0.0, 1, True)
+        return LLMResult(parsed=reply, model=FIXTURE_MODEL)
 
     def _from_files(self, req: LLMRequest) -> Any:
         key = self.key_for(req)

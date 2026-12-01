@@ -72,11 +72,12 @@ def _get(obj: Any, name: str, default: Any = 0) -> Any:
 def _cost(resp: Any, model: str, usage: Usage) -> float | None:
     """LiteLLM's reported cost; else the shared price resolver; None when unpriced."""
     from litellm import completion_cost
+    from litellm.exceptions import ModelNotMappedError
 
     quiet_litellm()
     try:
         reported = completion_cost(completion_response=resp)
-    except Exception:  # unknown/custom models are usable without a LiteLLM price
+    except ModelNotMappedError:
         reported = None
     return resolve_cost(replace(usage, cost_usd=reported), model)
 
@@ -223,6 +224,8 @@ class LiteLLMClient:
             if _get(answer, "type", None) == "choice"
         }
         tokens = _get(resp, "usage", None)
+        if tokens is None:
+            return answers, Usage()
         usage = Usage(
             input_tokens=_get(tokens, "input_tokens"),
             output_tokens=_get(tokens, "output_tokens"),
