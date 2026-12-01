@@ -35,7 +35,7 @@ def transcript_upload_session(db: Db, uid: str, sid: str) -> SessionDoc:
 
 
 def persist_transcript(
-    db: Db, blobs: BlobStore, queue: TaskQueue | None, settings: Settings,
+    db: Db, blobs: BlobStore, queue: TaskQueue, settings: Settings,
     uid: str, sid: str, session: SessionDoc, transcript: Transcript, clinician: str | None,
     request_id: str | None = None,
 ) -> SessionState:
@@ -74,7 +74,7 @@ def get_speakers(db: Db, uid: str, sid: str) -> tuple[list[dict], str | None]:
 
 
 def confirm_speakers(
-    db: Db, queue: TaskQueue | None, settings: Settings, uid: str, sid: str,
+    db: Db, queue: TaskQueue, settings: Settings, uid: str, sid: str,
     clinician: str, request_id: str | None = None,
 ) -> SessionState:
     """Accept one clinician selection, including identical retries after work starts."""

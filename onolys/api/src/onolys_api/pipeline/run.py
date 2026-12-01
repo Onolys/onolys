@@ -164,6 +164,9 @@ def _evaluate(ctx, evaluation, run_doc, settings=None) -> None:
                 params, progress_cb,
             )
         )  # fmt: skip
+        schema_version = out.report.get("schema_version")
+        if not isinstance(schema_version, str) or not schema_version.strip() or not out.run_info:
+            raise PermanentError("output_invalid")
     except Exception:
         if rctx.metrics is not None:
             # The collector contains call metadata and token/cost totals, never prompt text.
@@ -180,14 +183,14 @@ def _evaluate(ctx, evaluation, run_doc, settings=None) -> None:
         version=0,  # assigned by publish_report
         run_id=run_id,
         report=out.report,
-        report_schema_version=str(out.report.get("schema_version", "")),
+        report_schema_version=schema_version,
     )
     sessions_publication.publish_report(
         claim,
         doc,
         {
             "stage": None,
-            "run_info": out.run_info or out.report.get("run_info"),
+            "run_info": out.run_info,
             "validation": out.run_info.get("validation"),
         },
         lambda version: transition_plan(

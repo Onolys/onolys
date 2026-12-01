@@ -59,6 +59,12 @@ All names a line may carry (anything else is dropped; see `ALLOWED_FIELDS` and `
 | Interview audio check | `uploaded_s`, `relay_s`, `diff_s`, `threshold_s`, `result` (`ok`, `mismatch`, `skipped_no_relay_duration`, `skipped_no_interview`) |
 | Versions | `code_version`, `revision`, `relay_version`, `relay_revision`, `web_version`, `user_agent`, `recorder_mime`, `audio_engine`, `audio_format`, `audio_codec`, `audio_streams` |
 
+`relay_auth_failed` records verifier or lookup outages that deny the voice handshake.
+`cancellation_check_failed` records a failed worker read while checking whether a session
+was cancelled. A `sweep_item_failed` event with `step=defer_delete` records a failed attempt
+to move a deletion to the back of the sweep. These events and email failures record the
+source exception class in `exc_class` without the exception message.
+
 ### Version fields
 
 `code_version` and `revision` are on every line. `interview_audio_check` adds the client and relay builds: `web_version`, `user_agent`, `recorder_mime`, `audio_engine` (from the session's/interview's `client` record, the interview's own value wins), `relay_version`, `relay_revision` (the interview's `relay` record), and the probed `audio_format`, `audio_codec`, `audio_streams`. A source that is not there is absent from the line, not an error.

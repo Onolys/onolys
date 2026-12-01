@@ -85,6 +85,14 @@ async def test_no_progress_cb_passes_none(engine):
     assert engine.calls[0][1].progress is None
 
 
+@pytest.mark.parametrize("invalid", [{}, {"n_runs": 0}, {"n_runs": None}])
+async def test_invalid_run_count_fails_before_engine_call(engine, invalid):
+    params = {key: value for key, value in PARAMS.items() if key != "n_runs"} | invalid
+    with pytest.raises(ValueError, match="n_runs"):
+        await make().run(ctx(), transcript(), SPEAKERS, params)
+    assert engine.calls == []
+
+
 async def test_deadline_is_capped_at_eight_minutes(engine):
     before = time.monotonic()
     await make().run(ctx(), transcript(), SPEAKERS, PARAMS)

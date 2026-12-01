@@ -39,7 +39,7 @@ async def test_real_adapter_forwards_the_caller_span(monkeypatch):
     monkeypatch.setattr(Engine, "run", run_engine)
     ev = RealEvaluation(llm_factory=lambda preset: object())
     ctx = RunOptions(request_id="r1")
-    params = {"coded_span": {"start_turn": 0, "end_turn": 18}, "preset": None}
+    params = {"coded_span": {"start_turn": 0, "end_turn": 18}, "preset": None, "n_runs": 1}
     with pytest.raises(RuntimeError):
         await ev.run(ctx, Transcript(turns=[]), {"subject": "S1"}, params)
     request = seen["request"]

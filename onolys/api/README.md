@@ -23,6 +23,12 @@ Reproduce: `uv run --package onolys-api python api/tools/measure_validate_memory
 ## Rating card
 `PUT/GET /v1/sessions/{id}/rating` (`rating/routes.py`) stores cards in Firestore. With `final=false`, the API validates and overwrites the draft. With `final=true`, it requires a nonblank `change_goal`, writes a `ratings/{rating_id}` revision, copies the goal to the session, sets `rating_submitted` and `has_rating`, and calls `maybe_start_first_run`. Both paths validate fields against the card schema built from `Engine.protocol()` and enforce the total card size limit.
 
+## Evaluation
+
+The worker passes the run's requested count to the engine and requires a report schema
+version and run metadata before publishing. Missing output fields fail the run with
+`output_invalid`.
+
 ## Local run and image
 Install Java 21 and `firebase-tools` (`npm install -g firebase-tools@15.37.0`), plus `uv`, `curl`, `jq` and `ffmpeg`/`ffprobe`.
 

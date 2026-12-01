@@ -61,22 +61,31 @@ def test_http_queue_keeps_explicit_identity_payload_and_deadline():
     }
 
 
-def test_http_queue_accepts_full_queue_resource_and_reports_deduplication():
+def test_http_queue_reports_deduplication():
     client = MagicMock()
     parent = "projects/p/locations/r/queues/q"
     duplicates = []
-    queue = http_queue(client, queue=parent, on_duplicate=duplicates.append)
+    client.queue_path.return_value = parent
+    queue = http_queue(client, queue="q", on_duplicate=duplicates.append)
     client.create_task.side_effect = AlreadyExists("duplicate")
     task = HttpTask("stable-id", "/tasks/cell", b"{}")
     queue.enqueue(task)
     assert duplicates == [task]
-    client.queue_path.assert_not_called()
+    client.queue_path.assert_called_once_with("eval-project", "europe-west1", "q")
     request = client.create_task.call_args.kwargs["request"]
     assert request["parent"] == parent
     assert "schedule_time" not in request["task"]
     client.create_task.side_effect = ServiceUnavailable("temporarily unavailable")
     with pytest.raises(ServiceUnavailable):
         queue.enqueue(task)
+
+
+@pytest.mark.parametrize("name", ["projects/p/locations/r/queues/q", "has_underscore", "x" * 101])
+def test_http_queue_requires_a_short_valid_queue_name(name):
+    client = MagicMock()
+    with pytest.raises(ValueError, match="short queue name"):
+        http_queue(client, queue=name)
+    client.create_task.assert_not_called()
 
 
 @pytest.mark.parametrize("path", [
@@ -104,7 +113,7 @@ def test_product_wrapper_retains_dedup_metadata(monkeypatch):
     client = MagicMock()
     client.create_task.side_effect = AlreadyExists("duplicate")
     settings = Settings(
-        tasks_queue="projects/p/locations/r/queues/q",
+        tasks_queue="q",
         tasks_sa="tasks@p.iam.gserviceaccount.com",
         worker_url="https://worker.example",
     )

@@ -1,6 +1,5 @@
 """Start evaluations after input arrives, by hand, or by retrying a failed step."""
 
-import logging
 from collections.abc import Callable
 from uuid import uuid4
 
@@ -65,12 +64,9 @@ class RunStarted(BaseModel):
 
 
 def maybe_start_first_run(
-    db: Db, queue: TaskQueue | None, uid: str, sid: str, settings: Settings,
+    db: Db, queue: TaskQueue, uid: str, sid: str, settings: Settings,
     request_id: str | None = None,
 ) -> None:  # fmt: skip
-    if queue is None:  # nowhere to send the `run` task: leave the session as it is
-        logs.emit("first_run_no_queue", logging.ERROR, session_id=sid, request_id=request_id)
-        return
     run_id = uuid4().hex
     date = caps.utc_date()
     outcome = start_with_repair(
@@ -113,7 +109,7 @@ def maybe_start_first_run(
 
 
 def create_run(
-    db: Db, queue: TaskQueue | None, settings: Settings, presets: PresetResolver,
+    db: Db, queue: TaskQueue, settings: Settings, presets: PresetResolver,
     uid: str, id: str, body: RunRequest, *, retry_max: int | None = None,
     run_id: str | None = None, request_id: str | None = None,
 ) -> RunStarted:  # fmt: skip
@@ -175,8 +171,6 @@ def create_run(
     if outcome == "concurrent":
         raise ApiError.of(429, "concurrent_runs", c.CONCURRENT_MESSAGE)
     try:
-        if queue is None:
-            raise RuntimeError("no queue")
         queue.enqueue(
             TaskPayload(
                 kind="run", uid=uid, sid=id, run_id=run_id,
@@ -212,7 +206,7 @@ def _compensate(db, uid: str, sid: str, run_id: str, date: str) -> None:
 
 
 def retry_session(
-    db: Db, blobs: BlobStore, queue: TaskQueue | None, settings: Settings,
+    db: Db, blobs: BlobStore, queue: TaskQueue, settings: Settings,
     presets: PresetResolver,
     uid: str, id: str, request_id: str | None = None,
 ) -> tuple[SessionState, str | None]:
@@ -242,8 +236,6 @@ def retry_session(
     # an earlier task name and Cloud Tasks would drop the retry
     retries = max(s.retry_count + 1, data_docs.get_session(db, uid, id).retry_count)
     try:
-        if queue is None:
-            raise RuntimeError("no queue")
         queue.enqueue(TaskPayload(kind=step, uid=uid, sid=id, request_id=request_id, retry=retries))  # type: ignore[arg-type]
     except Exception as e:
         logs.failed("step_failed", session_id=id, step=step, error_code="upstream_unavailable",

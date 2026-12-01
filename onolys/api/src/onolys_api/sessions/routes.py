@@ -273,7 +273,7 @@ class RetryStarted(BaseModel):
 )
 def retry_session(id: ResourceId, request: Request, user: User) -> RetryStarted:
     status, run_id = pipeline_start.retry_session(
-        request.app.state.db, request.app.state.db.blobs, getattr(request.app.state, "queue", None),
+        request.app.state.db, request.app.state.db.blobs, request.app.state.queue,
         request.app.state.settings, request.app.state.presets, user.uid, id,
         getattr(request.state, "request_id", None),
     )
@@ -321,7 +321,7 @@ def cancel_session(id: ResourceId, request: Request, user: User) -> CancelResult
 def delete_session(id: ResourceId, request: Request, user: User) -> Response:
     request_delete(
         request.app.state.db, request.app.state.db.blobs, user.uid, id,
-        getattr(request.app.state, "queue", None), request.app.state.clock,
+        request.app.state.queue, request.app.state.clock,
         getattr(request.state, "request_id", None),
     )
     return Response(status_code=204)

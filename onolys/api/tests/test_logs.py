@@ -12,6 +12,7 @@ from types import SimpleNamespace
 import httpx
 import pytest
 from fastapi import Depends, FastAPI
+from google.api_core.exceptions import ServiceUnavailable
 from helpers.logging import Capture, render
 from helpers.providers import RecordingEvaluation
 from helpers.settings import settings_from_env
@@ -36,6 +37,7 @@ from onolys_api import logs
 from onolys_api.app import create_app
 from onolys_api.config import Settings
 from onolys_api.constants import MAX_MESSAGE_CHARS, MAX_VALUE_CHARS
+from onolys_api.data import docs as data_docs
 from onolys_api.http import RequestIdMiddleware
 from onolys_api.log_privacy import PhiFilter
 from onolys_api.logs import ALLOWED_FIELDS
@@ -445,15 +447,30 @@ def test_bookkeeping_failed_and_unhandled_lines_gain_ids_through_context(repo, c
         raise RuntimeError("x")
 
     runner = runner_with(repo, boom)
-    monkeypatch.setattr(
-        runner, "advance", lambda *a, **k: (_ for _ in ()).throw(KeyError("b"))
-    )
+    def write_failed(*args, **kwargs):
+        raise ServiceUnavailable("Private bookkeeping context")
+
+    monkeypatch.setattr(runner, "advance", write_failed)
     runner.handle(payload(run_id="r1"))
     (line,) = by_event(cap, "bookkeeping_failed")
     assert (
         line["session_id"] == SID and line["request_id"] == "req-1" and line["step"] == "validate"
     )
+    assert line["exc_class"] == "ServiceUnavailable"
     assert logs.snapshot() == {}
+
+
+def test_cancellation_check_logs_a_storage_failure(repo, cap, monkeypatch):  # noqa: F811
+    runner = runner_with(repo, lambda _ctx: None)
+
+    def read_failed(*args):
+        raise ServiceUnavailable("Private cancellation context")
+
+    monkeypatch.setattr(data_docs, "get_session", read_failed)
+    assert not runner._is_cancelled(payload())
+    (line,) = by_event(cap, "cancellation_check_failed")
+    assert line["exc_class"] == "ServiceUnavailable"
+    assert "Private cancellation context" not in str(line)
 
 
 def test_context_clean_even_if_handler_raises_base_exception(repo, cap):  # noqa: F811

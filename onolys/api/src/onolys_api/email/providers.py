@@ -4,6 +4,9 @@ from dataclasses import dataclass
 from typing import Protocol
 from urllib.parse import parse_qs, urlsplit
 
+from firebase_admin.auth import EmailNotFoundError, UserDisabledError, UserNotFoundError
+from firebase_admin.exceptions import FirebaseError
+
 from onolys_api.config import Settings
 from onolys_api.errors import AdapterError
 
@@ -121,11 +124,11 @@ class FirebaseAuthLinks:
         try:
             sdk = self._auth()
             user = sdk.get_user(uid, **self._app_kwargs())
-            if not isinstance(user.email, str) or not user.email:
-                raise AdapterError("auth_links_failed")
-            return AuthAccount(user.email, user.email_verified, user.disabled)
-        except Exception:
+        except (FirebaseError, ValueError):
             raise AdapterError("auth_links_failed") from None
+        if not isinstance(user.email, str) or not user.email:
+            raise AdapterError("auth_links_failed")
+        return AuthAccount(user.email, user.email_verified, user.disabled)
 
     def _app_kwargs(self) -> dict:
         return {"app": self._app} if self._app is not None else {}
@@ -146,12 +149,10 @@ class FirebaseAuthLinks:
             if len(codes) != 1 or not codes[0]:
                 raise AdapterError("auth_links_failed")
             return codes[0]
-        except Exception as exc:
-            ineligible = tuple(  # no such account / disabled: nothing to send, not an error
-                c for n in ("UserNotFoundError", "EmailNotFoundError", "UserDisabledError")
-                if isinstance(c := getattr(self._sdk, n, None), type)
-            )
-            if kind == "reset" and ineligible and isinstance(exc, ineligible):
+        except (FirebaseError, ValueError) as exc:
+            if kind == "reset" and isinstance(
+                exc, (UserNotFoundError, EmailNotFoundError, UserDisabledError)
+            ):
                 return None
             raise AdapterError("auth_links_failed") from None
 

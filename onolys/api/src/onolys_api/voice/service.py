@@ -103,12 +103,8 @@ def interview_is_alive(doc: InterviewDoc, settings: Settings, now: datetime) -> 
     return (now - ref).total_seconds() <= settings.ai_reconnect_seconds + c.INTERVIEW_SWEEP_GRACE_S
 
 
-def enqueue_sweep(queue: TaskQueue | None, settings: Settings, uid: str, iid: str) -> None:
-    """Schedule the sweep for interview `iid`. No queue configured (local api-only): skipped with
-    a warning, lazy abandon at the next create still covers it. Enqueue errors propagate."""
-    if queue is None:
-        logs.emit("interview_sweep_unscheduled", session_id=iid)
-        return
+def enqueue_sweep(queue: TaskQueue, settings: Settings, uid: str, iid: str) -> None:
+    """Schedule the interview sweep. Enqueue errors propagate."""
     queue.enqueue(TaskPayload(kind="interview-sweep", uid=uid, sid=iid), sweep_delay_s(settings))
 
 
@@ -136,7 +132,7 @@ def make_interview_sweep_handler(settings: Settings, clock: Callable[[], datetim
 
 def create_interview(
     db: Db, settings: Settings, scenarios: Mapping[str, dict], voices: Sequence[str],
-    queue: TaskQueue | None, uid: str, scenario_id: str, voice: str | None,
+    queue: TaskQueue, uid: str, scenario_id: str, voice: str | None,
     client: ClientInfo, clock: Callable[[], datetime],
 ) -> InterviewDoc:
     """Validate the selection and atomically reserve a practice trial, with a delayed sweep."""
@@ -432,7 +428,7 @@ def post_interview(
     state = request.app.state
     doc = create_interview(
         state.db, state.settings, state.scenarios, state.voices,
-        getattr(state, "queue", None), user.uid, body.scenario_id, body.voice,
+        state.queue, user.uid, body.scenario_id, body.voice,
         client_info(request, body.client), state.clock,
     )
     return _view(request, doc)

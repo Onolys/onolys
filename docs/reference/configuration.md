@@ -18,7 +18,7 @@ Provider keys are the standard variables LiteLLM reads, for example `GEMINI_API_
 | `FIRESTORE_DATABASE` | `(default)` | Database name. |
 | `AUDIO_BUCKET` | empty | Cloud Storage bucket for audio. |
 | `CORS_ORIGINS` | empty | Comma-separated exact origins. |
-| `TASKS_QUEUE`, `TASKS_SA`, `WORKER_URL` | empty | Cloud Tasks queue, its service account, and the worker URL. |
+| `TASKS_QUEUE`, `TASKS_SA`, `WORKER_URL` | empty | Short Cloud Tasks queue name such as `steps-staging`, its service account, and the worker URL. |
 | `ROUTES_FILE`, `DEFAULT_PRESET` | empty | Model routes file (required to run the engine) and preset; see [llm-client.md](../implementation/llm-client.md). |
 | `ENABLED_EXTRA_PRESETS` | empty | Presets besides the default that users may pick. |
 | `MAX_ACTIVE_RUNS` | `1` | Runs in flight per user. |
@@ -32,6 +32,10 @@ Provider keys are the standard variables LiteLLM reads, for example `GEMINI_API_
 | `AI_TOLERANCE_SECONDS`, `AI_ABANDON_COUNT_SECONDS`, `AI_REFUNDS_PER_DAY` | `30`, `30`, `3` | Interview ceiling tolerance, the abandon threshold for a refund, and refunds per day. |
 | `AI_RECONNECT_SECONDS`, `AI_MIC_GATE` | `60`, `false` | Relay wait for a dropped client; mic gate. |
 | `AI_MAX_FRAME_BYTES`, `AI_MAX_AUDIO_BYTES_PER_S`, `AI_MAX_CONNECTS` | `65536`, `128000`, `30` | Relay abuse caps. |
+
+Local API and worker modes use an in-process queue if Cloud Tasks is unconfigured.
+Combined mode always dispatches its tasks in process. In `ENV=test`, callers can drain the
+queue explicitly.
 
 STT and voice providers come from `config/stt_providers.yaml` and `voice_providers.yaml` in the image (one copy each, from `onolys/infra/`), not from environment variables.
 

@@ -114,6 +114,14 @@ def emit(event: str, level: int = logging.INFO, **fields) -> None:
     log.log(level, "%s", event, extra={"fields": kept})
 
 
+def exception_class(error: BaseException) -> str:
+    """Report the class of a wrapped failure without its text."""
+    cause = error.__cause__
+    if cause is None and error.__suppress_context__:
+        cause = error.__context__
+    return type(cause or error).__name__
+
+
 def failed(
     event: str, *, session_id, step, error_code, exc_class, request_id=None, run_id=None
 ) -> None:

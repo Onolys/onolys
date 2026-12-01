@@ -75,7 +75,7 @@ class RatingView(BaseModel):
 )
 def put_rating(id: ResourceId, body: RatingRequest, request: Request, user: User) -> RatingSaved:
     saved = cards.save_rating(
-        request.app.state.db, getattr(request.app.state, "queue", None),
+        request.app.state.db, request.app.state.queue,
         request.app.state.settings, user.uid, id, body.card,
         final=body.final, no_rating=body.no_rating,
         request_id=getattr(request.state, "request_id", None),

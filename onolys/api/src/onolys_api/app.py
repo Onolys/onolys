@@ -43,7 +43,7 @@ from onolys_api.sessions.state import advance
 from onolys_api.sessions.sweep import run_sweep
 from onolys_api.tasks import routes as task_routes
 from onolys_api.tasks.handlers import task_handlers
-from onolys_api.tasks.queue import build_queue
+from onolys_api.tasks.queue import InProcessQueue, build_queue
 from onolys_api.tasks.runner import TaskRunner
 from onolys_api.transcription.transcribe import make_transcribe_handler
 from onolys_api.usage import routes as usage_routes
@@ -64,18 +64,12 @@ class Healthz(BaseModel):
     code_version: str
 
 
-class _NoQueue:
-    def enqueue(self, payload, delay_s: float = 0.0) -> None:
-        raise RuntimeError("TASKS_QUEUE is not configured")
-
-
 @dataclass(frozen=True)
 class ServiceMode:
     """Routes and startup work owned by a service."""
 
     routers: tuple[tuple[APIRouter, bool], ...] = ()
     run_tasks: bool = False
-    in_process: bool = False
     relay: bool = False
     local_relay: bool = False
     load_presets: Callable[[PresetResolver], object] | None = None
@@ -102,7 +96,7 @@ SERVICE_MODES = {
         _PUBLIC_ROUTERS, run_tasks=True, load_presets=PresetResolver.check_keys,
     ),
     "combined": ServiceMode(
-        _PUBLIC_ROUTERS, run_tasks=True, in_process=True, local_relay=True,
+        _PUBLIC_ROUTERS, run_tasks=True, local_relay=True,
         load_presets=PresetResolver.check_keys,
     ),
     "voice": ServiceMode(relay=True),
@@ -150,15 +144,12 @@ def create_app(
         mode.load_presets(app.state.presets)
     app.state.auth = Authenticator(settings, app.state.db)
     queue = build_queue(settings)
-    if queue is not None:
-        app.state.queue = queue
-    if mode.run_tasks:
-        assert queue is not None or not mode.in_process
-        # worker without TASKS_QUEUE (local only): follow-up tasks have nowhere to go
+    app.state.queue = queue
+    if mode.run_tasks or (not mode.relay and isinstance(queue, InProcessQueue)):
         app.state.adapters = adapters or build_adapters(settings)
         app.state.runner = TaskRunner(
             app.state.db,
-            queue or _NoQueue(),
+            queue,
             advance=advance,
             fail_run=fail_run_attempt,
             handlers=task_handlers(
@@ -182,7 +173,7 @@ def create_app(
         app.state.run_sweep = lambda: run_sweep(
             app.state.db, app.state.db.blobs, app.state.settings, app.state.clock()
         ).as_dict()
-        if settings.env not in LOCAL_ENVS:
+        if mode.run_tasks and settings.env not in LOCAL_ENVS:
             if settings.worker_url and settings.tasks_sa:
                 app.state.oidc = oidc_verifier or GoogleInvokerVerifier(
                     settings.worker_url, settings.tasks_sa

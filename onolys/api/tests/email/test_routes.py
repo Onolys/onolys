@@ -43,6 +43,7 @@ async def test_reset_sends_reset_mode(env):
     async with env.client() as c:
         r = await c.post(RESET, json={"email": env.email})
     assert r.status_code == 202 and r.json() == {}
+    env.app.state.queue.drain()
     [m] = env.sender.messages
     assert m["to"] == env.email and f"{BASE}/auth/action?mode=resetPassword" in m["text"]
 
@@ -56,6 +57,7 @@ async def test_reset_identical_for_known_repeated_unknown_disabled_and_errors(bl
         disabled = await c.post(RESET, json={"email": auth_emulator.email("u3")})
     outs = [known, repeated, unknown, disabled]
     assert {(r.status_code, r.text) for r in outs} == {(202, "{}")}
+    env.app.state.queue.drain()
     assert [m["to"] for m in env.sender.messages] == [env.email, env.email]  # unknown/disabled: nothing
 
     links = auth_emulator.links
@@ -63,24 +65,29 @@ async def test_reset_identical_for_known_repeated_unknown_disabled_and_errors(bl
     env2 = Env(blobs, auth_emulator, links=links, db_factory=db_factory)
     async with env2.client() as c:
         r = await c.post(RESET, json={"email": env.email})
+    env2.app.state.queue.drain()
     assert (r.status_code, r.text) == (202, "{}") and env2.sender.messages == []
 
 
 async def test_reset_send_failure_after_202_is_only_logged(blobs, caplog, auth_emulator, *, db_factory):
     class Down(RecordingSender):
         def send(self, *a, **k):
+            from requests import Timeout
+
             e = AdapterError("email_send_failed")
             e.provider_status = 500
-            raise e
+            raise e from Timeout("private email")
 
     env = Env(blobs, auth_emulator, sender=Down(), db_factory=db_factory)
     with caplog.at_level(logging.INFO):
         async with env.client() as c:
             r = await c.post(RESET, json={"email": env.email})
+        env.app.state.queue.drain()
     assert (r.status_code, r.text) == (202, "{}")
     lines = [json.loads(render(x)) for x in caplog.records if x.name == "onolys_api.events"]
     ev = [d for d in lines if d["message"] == "auth_email"]
     assert ev[0]["outcome"] == "send_failed" and ev[0]["provider_status"] == 500
+    assert ev[0]["exc_class"] == "Timeout" and "private email" not in caplog.text
 
 
 async def test_verify_auth_matrix_and_already_verified(env):
@@ -126,6 +133,7 @@ async def test_logs_never_contain_email_link_or_code(blobs, caplog, auth_emulato
             await c.post(VERIFY, json={}, headers=env.bearer())
             await c.post(RESET, json={"email": env.email})
             await c.post(RESET, json={"email": "nobody@example.org"})
+        env.app.state.queue.drain()
     ours = "\n".join(
         render(r) for r in caplog.records if r.name.split(".")[0] not in {"httpx", "httpcore"}
     )

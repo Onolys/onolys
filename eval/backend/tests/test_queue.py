@@ -2,7 +2,10 @@
 
 import json
 from datetime import UTC, datetime
+from unittest.mock import MagicMock
 
+import pytest
+from helpers.app import ENV
 from helpers.uploads import local_queue
 
 from onolys_eval_backend.config import EvalConfig
@@ -10,17 +13,16 @@ from onolys_eval_backend.queue import TaskQueue
 
 
 def test_cloud_queue_oidc_json_deadline_and_schedule():
-    from unittest.mock import MagicMock
-
-    from helpers.app import ENV
-
     sdk = MagicMock()
-    queue = TaskQueue(EvalConfig(**ENV), client=sdk)
+    config = EvalConfig(**ENV)
+    sdk.queue_path.return_value = f"projects/{config.project}/locations/{config.region}/queues/{config.tasks_queue}"
+    queue = TaskQueue(config, client=sdk)
     before = datetime.now(UTC).timestamp()
     queue.enqueue("transcribe", {"upload_id": "one"}, delay_seconds=15)
     after = datetime.now(UTC).timestamp()
     call = sdk.create_task.call_args.kwargs["request"]
-    assert call["parent"] == ENV["TASKS_QUEUE"]
+    sdk.queue_path.assert_called_once_with(config.project, config.region, config.tasks_queue)
+    assert call["parent"] == sdk.queue_path.return_value
     task = call["task"]
     assert task["http_request"]["url"] == ENV["WORKER_URL"] + "/tasks/transcribe"
     assert json.loads(task["http_request"]["body"]) == {"upload_id": "one"}
@@ -32,10 +34,6 @@ def test_cloud_queue_oidc_json_deadline_and_schedule():
 
 
 def _queue_calls(tasks_queue):
-    from unittest.mock import MagicMock
-
-    from helpers.app import ENV
-
     sdk = MagicMock()
     sdk.queue_path.return_value = f"projects/onolys-test/locations/europe-west1/queues/{tasks_queue}"
     config = EvalConfig(**{**ENV, "TASKS_QUEUE": tasks_queue})
@@ -51,11 +49,9 @@ def test_cloud_queue_bare_name_expands_to_full_path():
     assert call["task"]["name"] == f"{full}/tasks/r-tick-1"
 
 
-def test_cloud_queue_full_path_is_used_unchanged():
-    full = "projects/p/locations/europe-west1/queues/q"
-    call, _ = _queue_calls(full)
-    assert call["parent"] == full
-    assert call["task"]["name"] == f"{full}/tasks/r-tick-1"
+def test_cloud_queue_rejects_a_full_path():
+    with pytest.raises(ValueError, match="short queue name"):
+        _queue_calls("projects/p/locations/europe-west1/queues/q")
 
 
 def test_shared_local_queue_detaches_enqueued_payload():

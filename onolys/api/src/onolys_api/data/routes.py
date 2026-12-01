@@ -3,6 +3,7 @@
 from fastapi import APIRouter, HTTPException, Request, Response
 from starlette.concurrency import run_in_threadpool
 
+from onolys_api.data.blobs import BlobNotFoundError
 from onolys_api.data.local_blobs import LOCAL_BLOB_ROUTE, LocalBlobStore
 from onolys_api.request_body import BodyTooLarge, read_bounded_body
 
@@ -51,8 +52,8 @@ def make_local_blob_router(store: LocalBlobStore) -> APIRouter:
     async def get_blob(key: str, m: str, exp: int, sig: str) -> Response:
         _check("GET", key, m, exp, "", 0, sig)
         try:
-            data = store.get_bytes(key)
-        except Exception:
+            data = await run_in_threadpool(store.get_bytes, key)
+        except (BlobNotFoundError, FileNotFoundError):
             raise HTTPException(404) from None
         return Response(content=data, media_type="application/octet-stream")
 

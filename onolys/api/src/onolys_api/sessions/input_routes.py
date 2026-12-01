@@ -82,7 +82,7 @@ async def upload_transcript(
 
     status = await run_in_threadpool(
         persist_transcript, db, request.app.state.db.blobs,
-        getattr(request.app.state, "queue", None), request.app.state.settings,
+        request.app.state.queue, request.app.state.settings,
         user.uid, id, session, transcript, clinician,
         getattr(request.state, "request_id", None),
     )
@@ -150,7 +150,7 @@ def confirm_speakers(
     id: ResourceId, body: ConfirmRequest, request: Request, user: User
 ) -> ConfirmResponse:
     status = inputs.confirm_speakers(
-        request.app.state.db, getattr(request.app.state, "queue", None),
+        request.app.state.db, request.app.state.queue,
         request.app.state.settings, user.uid, id, body.clinician_speaker,
         getattr(request.state, "request_id", None),
     )

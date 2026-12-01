@@ -33,7 +33,7 @@ class EvaluationOutput(BaseModel):
     run artifacts."""
 
     report: dict[str, Any]
-    run_info: dict[str, Any] = Field(default_factory=dict)
+    run_info: dict[str, Any]
     artifacts: dict[str, Any] = Field(default_factory=dict)  # code, tips
 
 
@@ -92,6 +92,9 @@ class RealEvaluation:
         params: dict[str, Any],
         progress_cb: ProgressCb | None = None,
     ) -> EvaluationOutput:
+        n_runs = params.get("n_runs")
+        if type(n_runs) is not int or n_runs < 1:
+            raise ValueError("n_runs must be a positive integer")
         deadline = time.monotonic() + RUN_DEADLINE_S
         if ctx.deadline is not None:
             deadline = min(deadline, ctx.deadline)
@@ -110,7 +113,7 @@ class RealEvaluation:
                 CodedSpan.model_validate(params["coded_span"])
                 if params.get("coded_span") else None
             ),
-            n_runs=params.get("n_runs") or 1,
+            n_runs=n_runs,
             preset=params.get("preset"),
             code_version=params.get("code_version"),
             stt_run=SttRun.model_validate(params["stt_run"]) if params.get("stt_run") else None,

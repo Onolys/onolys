@@ -458,8 +458,9 @@ def test_worker_non_local_requires_worker_url_and_sa(worker_settings, repo, blob
         create_app(worker_settings.model_copy(update={'worker_url': ""}), db=repo, blobs=blobs)
 
 
-def test_combined_queue_calls_runner_directly(repo, blobs):
-    s = Settings(env="test", service_mode="combined")
+@pytest.mark.parametrize("mode", ["api", "worker", "combined"])
+def test_in_process_queue_calls_runner_directly(repo, blobs, mode):
+    s = Settings(env="test", service_mode=mode)
     app = create_app(s, db=repo, blobs=blobs)
     calls = []
     app.state.runner.handlers["validate"] = HandlerSpec(lambda ctx: calls.append(1), step="validate")

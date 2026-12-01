@@ -23,6 +23,7 @@ from onolys_api.rating.cards import save_rating
 from onolys_api.sessions.publication import publish_report
 from onolys_api.sessions.state import transition_plan
 from onolys_api.tasks.claims import RunAttempt
+from onolys_api.tasks.queue import InProcessQueue
 
 
 @pytest.fixture
@@ -89,7 +90,7 @@ def _child_writes(repo, uid, sid):
     return {
         "recording": lambda: data_docs.add_recording(repo, uid, sid, "r1", RecordingDoc(gcs_uri="gs://b/x")),
         "transcript": lambda: data_docs.put_transcript(repo, uid, sid, "tr1", transcript()),
-        "rating": lambda: save_rating(repo, None, Settings(env="test"), uid, sid, {"change_goal": "g"}, final=True),
+        "rating": lambda: save_rating(repo, InProcessQueue(), Settings(env="test"), uid, sid, {"change_goal": "g"}, final=True),
         "draft": lambda: data_docs.put_rating_draft(repo, uid, sid, RatingDraftDoc(card={}, updated_at=now)),
         "run": lambda: data_docs.create_run(repo, uid, sid, "run1", RunDoc(change_goal="", clinician_speaker="S1", language="en", transcript_sha256="test-hash", uid=uid, session_id=sid, run_id="run1")),
         "report": lambda: publish_fixture_report(repo, uid, sid, "run1", {}),

@@ -40,7 +40,7 @@ def _invalid(issues: list[Issue]) -> ApiError:
 
 
 def save_rating(
-    db: Db, queue: TaskQueue | None, settings: Settings, uid: str, sid: str,
+    db: Db, queue: TaskQueue, settings: Settings, uid: str, sid: str,
     card: dict[str, Any], *, final: bool, no_rating: bool = False,
     request_id: str | None = None,
 ) -> dict[str, Any]:

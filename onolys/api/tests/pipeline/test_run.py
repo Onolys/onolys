@@ -342,6 +342,27 @@ async def test_retryable_failure_on_last_attempt_fails_and_releases_once(env):
     assert env.counters()[0] == 0
 
 
+@pytest.mark.parametrize("missing", ["schema_version", "run_info"])
+async def test_malformed_evaluation_fails_without_publishing_and_refunds(env, missing):
+    class MalformedEval(RecordingEvaluation):
+        async def run(self, *args, **kwargs):
+            out = await super().run(*args, **kwargs)
+            if missing == "schema_version":
+                del out.report["schema_version"]
+            else:
+                out.run_info.clear()
+            return out
+
+    swap_eval(env, MalformedEval())
+    sid = await env.finished()
+    session = data_docs.get_session(env.db, env.uid, sid)
+    (run,) = data_docs.list_runs(env.db, env.uid, sid)
+    assert session.state == "failed" and session.error.code == "output_invalid"
+    assert run.status == "failed" and run.attempts == 1 and run.released
+    assert data_docs.list_reports(env.db, env.uid, sid) == []
+    assert env.counters() == (0, 0)
+
+
 async def test_retry_within_the_task_refunds_once_never_twice(env):
     """Attempt 1 calls the evaluation and fails retryably; attempt 2 then dies before calling it.
     Both are system failures: the unit is refunded exactly once (owner decision)."""

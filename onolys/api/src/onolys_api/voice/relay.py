@@ -17,6 +17,7 @@ from typing import Any
 
 import anyio
 from fastapi import APIRouter, WebSocket
+from google.api_core.exceptions import GoogleAPIError
 from starlette.websockets import WebSocketDisconnect, WebSocketState
 
 from onolys_api import logs
@@ -35,6 +36,7 @@ from onolys_api.constants import (
 from onolys_api.data import docs
 from onolys_api.data.models import InterviewDoc
 from onolys_api.data.store import NotFoundError
+from onolys_api.errors import ApiError
 from onolys_api.voice import service
 from onolys_api.voice.provider import (
     AudioOut,
@@ -131,7 +133,9 @@ class Relay:
                 asyncio.to_thread(self.ws.app.state.auth.authenticate, token, None),
                 RELAY_AUTH_TIMEOUT_S,
             )
-        except Exception:  # noqa: BLE001  (verifier/network trouble: treat as unauthenticated)
+        except (ApiError, GoogleAPIError, ConnectionError, TimeoutError) as exc:
+            if not isinstance(exc, ApiError) or exc.status >= 500:
+                logs.emit("relay_auth_failed", logging.WARNING, exc_class=logs.exception_class(exc))
             return None
         return user.uid
 

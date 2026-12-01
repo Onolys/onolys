@@ -1,8 +1,10 @@
 """Sweep deletion failures."""
 
 from datetime import timedelta
+from types import SimpleNamespace
 
 import pytest
+from google.api_core.exceptions import ServiceUnavailable
 from helpers import session_requests
 from helpers.session_requests import T0, UID
 
@@ -13,7 +15,7 @@ from onolys_api.data.models import (
     SessionStatusDoc,
 )
 from onolys_api.sessions import sweep_scan as sessions_sweep_scan
-from onolys_api.sessions.sweep import run_sweep
+from onolys_api.sessions.sweep import _back_of_queue, run_sweep
 
 api = session_requests.api
 
@@ -52,3 +54,15 @@ async def test_sweep_does_not_starve_behind_a_session_that_keeps_failing_deletio
     remaining = {s.id for s in sessions_sweep_scan.list_sessions_stuck(repo, "deleting", T0, 10)}
     assert "s1" not in remaining, remaining
     assert ReportDoc
+
+
+def test_deferring_a_delete_logs_transient_write_failure(monkeypatch, caplog):
+    def fail(*_args):
+        raise ServiceUnavailable("private storage error")
+
+    monkeypatch.setattr(data_docs, "update_session", fail)
+    _back_of_queue(None, SimpleNamespace(uid=UID, id="s1"), T0)
+    assert any(
+        getattr(record, "fields", {}).get("exc_class") == "ServiceUnavailable" for record in caplog.records
+    )
+    assert "private storage error" not in caplog.text

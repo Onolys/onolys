@@ -1,3 +1,4 @@
+import logging
 import time
 from unittest.mock import MagicMock
 
@@ -66,6 +67,23 @@ async def test_local_signed_urls_are_served_by_the_app(local_app_client, store):
     read_url = store.signed_read_url("uploads/u/s/up1", expires_in=60).removeprefix("http://t")
     g = await local_app_client.get(read_url)
     assert g.status_code == 200 and g.content == b"RIFFdata"
+
+
+async def test_local_read_distinguishes_missing_blob_from_storage_fault(
+    local_app_client, store, monkeypatch, caplog,
+):
+    read_url = store.signed_read_url("missing.bin").removeprefix("http://t")
+    assert (await local_app_client.get(read_url)).status_code == 404
+
+    def fail(_key):
+        raise PermissionError("private path")
+
+    monkeypatch.setattr(store, "get_bytes", fail)
+    with caplog.at_level(logging.ERROR):
+        response = await local_app_client.get(read_url)
+    assert response.status_code == 500 and "private path" not in response.text
+    assert any(getattr(record, "fields", {}).get("exc_class") == "PermissionError" for record in caplog.records)
+    assert "private path" not in caplog.text
 
 
 async def test_local_signed_upload_enforces_type_size_and_signature(local_app_client, store):

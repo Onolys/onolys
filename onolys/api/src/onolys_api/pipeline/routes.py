@@ -107,7 +107,7 @@ def start_run(
     id: ResourceId, request: Request, user: User, body: RunRequest | None = None
 ) -> RunStarted:
     return create_run(
-        request.app.state.db, getattr(request.app.state, "queue", None),
+        request.app.state.db, request.app.state.queue,
         request.app.state.settings, request.app.state.presets, user.uid, id, body or RunRequest(),
         request_id=getattr(request.state, "request_id", None),
     )

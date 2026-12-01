@@ -38,6 +38,7 @@ from onolys_api.data.store import ConflictError, NotFoundError
 from onolys_api.rating.cards import read_rating, save_rating
 from onolys_api.sessions import lifecycle
 from onolys_api.tasks import claims as tasks_claims
+from onolys_api.tasks.queue import InProcessQueue
 
 blobs = document_builders.blobs
 
@@ -235,14 +236,14 @@ def test_read_rating_returns_final_and_latest_draft(repo):
     settings = Settings(env="test")
     assert read_rating(repo, uid, sid) == (None, None)
 
-    save_rating(repo, None, settings, uid, sid, {"notes": "early"}, final=False)
-    saved = save_rating(repo, None, settings, uid, sid, {"change_goal": "g"}, final=True)
+    save_rating(repo, InProcessQueue(), settings, uid, sid, {"notes": "early"}, final=False)
+    saved = save_rating(repo, InProcessQueue(), settings, uid, sid, {"change_goal": "g"}, final=True)
     final, draft = read_rating(repo, uid, sid)
     assert final.id == saved["rating_id"] and final.card == {"change_goal": "g"}
     assert draft is None
 
-    save_rating(repo, None, settings, uid, sid, {"notes": "later"}, final=False)
-    save_rating(repo, None, settings, uid, sid, {"notes": "latest"}, final=False)
+    save_rating(repo, InProcessQueue(), settings, uid, sid, {"notes": "later"}, final=False)
+    save_rating(repo, InProcessQueue(), settings, uid, sid, {"notes": "latest"}, final=False)
     final, draft = read_rating(repo, uid, sid)
     assert final.id == saved["rating_id"] and draft.card == {"notes": "latest"}
 
@@ -318,8 +319,8 @@ def test_delete_session_removes_doc_status_and_every_subcollection(repo):
     data_docs.add_recording(repo, uid, sid, "r1", RecordingDoc(gcs_uri="gs://b/x"))
     data_docs.put_transcript(repo, uid, sid, "tr1", transcript())
     settings = Settings(env="test")
-    save_rating(repo, None, settings, uid, sid, {"change_goal": "g"}, final=True)
-    save_rating(repo, None, settings, uid, sid, {"notes": "draft"}, final=False)
+    save_rating(repo, InProcessQueue(), settings, uid, sid, {"change_goal": "g"}, final=True)
+    save_rating(repo, InProcessQueue(), settings, uid, sid, {"notes": "draft"}, final=False)
     create_running_run(repo, uid, sid, "run1")
     assert publish_fixture_report(repo, uid, sid, "run1", {}) is not None
     assert data_docs.delete_session(repo, uid, sid) is True
@@ -418,8 +419,8 @@ def test_two_user_cross_uid_reads_and_writes_are_not_found(repo):
     data_docs.add_recording(repo, a, sid, "r1", RecordingDoc(gcs_uri="gs://b/x"))
     data_docs.put_transcript(repo, a, sid, "tr1", transcript())
     settings = Settings(env="test")
-    save_rating(repo, None, settings, a, sid, {"change_goal": "g"}, final=True)
-    save_rating(repo, None, settings, a, sid, {"notes": "draft"}, final=False)
+    save_rating(repo, InProcessQueue(), settings, a, sid, {"change_goal": "g"}, final=True)
+    save_rating(repo, InProcessQueue(), settings, a, sid, {"notes": "draft"}, final=False)
     create_running_run(repo, a, sid, "run1")
     assert publish_fixture_report(repo, a, sid, "run1", {}) is not None
 
@@ -438,7 +439,7 @@ def test_two_user_cross_uid_reads_and_writes_are_not_found(repo):
             b, sid, RatingDraftDoc(card={}, updated_at=now)
         ),
         "save_rating": lambda: save_rating(
-            repo, None, settings, b, sid, {"change_goal": "g"}, final=True
+            repo, InProcessQueue(), settings, b, sid, {"change_goal": "g"}, final=True
         ),
         "get_run": lambda: data_docs.get_run(repo, b, sid, "run1"),
         "update_run": lambda: data_docs.update_run(repo, b, sid, "run1", {"status": "failed"}),

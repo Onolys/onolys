@@ -24,6 +24,7 @@ from google.cloud import firestore
 
 from onolys_api.audio.ffmpeg import FfmpegTools
 from onolys_api.audio.validate import make_validate_handler
+from onolys_api.config import Settings
 from onolys_api.data import docs as data_docs
 from onolys_api.data.local_blobs import LocalBlobStore
 from onolys_api.data.models import SessionDoc, SessionStatusDoc, SttInfo, UploadInfo
@@ -73,7 +74,9 @@ def main() -> None:
             InProcessQueue(),
             handlers={
                 "validate": HandlerSpec(
-                    make_validate_handler(blobs, FfmpegTools(), lambda provider, model: 1200.0),
+                    make_validate_handler(
+                        blobs, FfmpegTools(), lambda provider, model: 1200.0, Settings(env="local"),
+                    ),
                     step="validate",
                 )
             },
