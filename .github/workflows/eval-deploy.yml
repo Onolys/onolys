@@ -39,7 +39,6 @@ env:
   PROJECT: ${{ vars.EVAL_GCP_PROJECT }}
   HOSTING_SITE: ${{ vars.EVAL_HOSTING_SITE }}
   REGION: ${{ vars.GCP_REGION || 'us-central1' }}
-  FIREBASE_TOOLS_VERSION: 15.37.0
 
 jobs:
   scope:
@@ -315,7 +314,7 @@ jobs:
         with:
           node-version: 22
       - name: Deploy rules and indexes to the default eval-project database
-        run: npx --yes firebase-tools@${{ env.FIREBASE_TOOLS_VERSION }} deploy --config eval/firebase/firebase.json --only firestore --project "$PROJECT" --non-interactive
+        run: npx --yes firebase-tools@"$(< .github/firebase-tools-version)" deploy --config eval/firebase/firebase.json --only firestore --project "$PROJECT" --non-interactive
       - name: Wait for the deployed composite indexes to be READY
         run: python3 eval/scripts/ci/wait_for_firestore_indexes.py --project "$PROJECT" --config eval/firebase/firebase.json
 

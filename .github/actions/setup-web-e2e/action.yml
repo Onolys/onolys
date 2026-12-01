@@ -1,7 +1,7 @@
 name: Setup web E2E
 description: >
   Everything the product web Playwright journeys need before the browser: Node with the web lockfile cache, emulators,
-  uv with the API environment and the web dependencies. The caller sets FIREBASE_TOOLS_VERSION in `env`, checks out the
+  uv with the API environment and the web dependencies. The caller checks out the
   repository first, runs setup-ffmpeg as its own timed step (`timeout-minutes: 2`) and installs its own browser
   afterwards (the browser differs per job).
 runs:

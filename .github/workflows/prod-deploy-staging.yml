@@ -38,7 +38,6 @@ env:
   PROJECT: ${{ vars.STAGING_GCP_PROJECT }}
   REGION: ${{ vars.GCP_REGION || 'us-central1' }}
   STAGING_SITE: ${{ vars.STAGING_HOSTING_SITE }}
-  FIREBASE_TOOLS_VERSION: 15.37.0
 
 jobs:
   scope:
@@ -214,7 +213,7 @@ jobs:
         with:
           node-version: 22
       - name: Deploy Firestore rules and indexes to the (default) database only
-        run: npx --yes firebase-tools@${{ env.FIREBASE_TOOLS_VERSION }} deploy --config onolys/firebase/firebase.json --only firestore --project "$PROJECT" --non-interactive
+        run: npx --yes firebase-tools@"$(< .github/firebase-tools-version)" deploy --config onolys/firebase/firebase.json --only firestore --project "$PROJECT" --non-interactive
 
   web:
     needs: [build, deploy-api]
@@ -256,7 +255,7 @@ jobs:
           voice_url="$(gcloud run services describe onolys-voice-staging --project "$PROJECT" --region "$REGION" --format='value(status.url)')"
           python3 scripts/ci/release_target.py staging-hosting onolys/web/firebase.json "$PROJECT" "$STAGING_SITE" "$voice_url"
       - name: Deploy to Hosting target app-staging (site vars.STAGING_HOSTING_SITE, /v1/** rewrite to onolys-api-staging)
-        run: npx --yes firebase-tools@${{ env.FIREBASE_TOOLS_VERSION }} deploy --config onolys/web/firebase.json --only hosting:app-staging --project "$PROJECT" --non-interactive
+        run: npx --yes firebase-tools@"$(< .github/firebase-tools-version)" deploy --config onolys/web/firebase.json --only hosting:app-staging --project "$PROJECT" --non-interactive
 
   smoke:
     needs: [build, deploy-api, deploy-worker, deploy-voice, rules, web]
