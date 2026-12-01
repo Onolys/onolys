@@ -78,7 +78,7 @@ export function NewRun({ api, onLaunchCreated }: { api: EvalApi; onLaunchCreated
     let active = true;
     api.datasets(endpoint).then(result => {
       if (!active) return;
-      setDatasets(result.datasets); setDatasetErrors(result.errors ?? []);
+      setDatasets(result.datasets); setDatasetErrors(result.errors);
       setDatasetId(current => result.datasets.some(d => d.dataset_id === current) ? current : (result.datasets[0]?.dataset_id ?? ''));
     }).catch(e => { if (active) { setErrorKind('load'); setError(message(e)); } });
     return () => { active = false; };

@@ -499,13 +499,6 @@ describe('endpoint selector', () => {
 
 describe('NewRun dataset errors banner', () => {
   const good = { dataset_id: 'sample', title: 'Sample dataset', source_media: ['video', 'transcript'], transcript_origin: 'human', labels_summary: 'MITI counts', miti_version: '4.2.1' };
-  it('does not crash when the datasets response has no errors field', async () => {
-    const api = makeApi();
-    api.datasets.mockResolvedValue({ datasets: [good] });
-    render(<NewRun api={api} onLaunchCreated={vi.fn()} />);
-    expect(await screen.findByRole('option', { name: /Sample dataset/ })).toBeTruthy();
-    expect(screen.queryByText(/failed to load/i)).toBeNull();
-  });
   it('shows no banner when errors is empty', async () => {
     await mount();
     expect(screen.queryByText(/failed to load/i)).toBeNull();

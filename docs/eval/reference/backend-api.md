@@ -43,6 +43,7 @@ responses include `WWW-Authenticate: Bearer`.
 | `SERVICE_URL`, `WORKER_URL` | Required | Public backend and private worker base URLs |
 | `TASKS_OIDC_AUDIENCE` | Required | Expected task token audience, set to `WORKER_URL` in Cloud Run |
 | `DEFAULT_PRESET`, `ROUTES_FILE` | Required | Configured route profile and YAML file used to derive launch defaults and resolve run routes |
+| `PRICES_FILE` | Required (set in the image) | Path to `onolys/infra/prices.yaml`, the price book used to estimate run cost |
 | `PROD_ENGINE` | `miti` | Evaluation used for the default launch selection |
 | `GIT_SHA` | `dev` | Eval release commit recorded as `eval_git_sha` when a run launches |
 | `MAX_PER_PROVIDER` | `2` | Maximum in-flight evaluation cells per provider |

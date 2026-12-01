@@ -192,7 +192,8 @@ jobs:
         run: python3 eval/scripts/ci/check_image_scope.py --image "$IMAGE"
 
   deploy-worker:
-    needs: build
+    # firestore first: the composite index build is submitted before new code that queries it.
+    needs: [build, firestore]
     permissions:
       contents: read
       id-token: write
@@ -207,7 +208,6 @@ jobs:
       service_account: ${{ vars.EVAL_DEPLOYER_SA }}
       git_sha: ${{ needs.build.outputs.sha }}
       # Both services receive exactly the same digest and source SHA; Terraform owns runtime settings.
-    secrets: inherit
 
   deploy-backend:
     needs: [build, deploy-worker]
@@ -224,7 +224,6 @@ jobs:
       workload_identity_provider: ${{ vars.EVAL_WIF_PROVIDER }}
       service_account: ${{ vars.EVAL_DEPLOYER_SA }}
       git_sha: ${{ needs.build.outputs.sha }}
-    secrets: inherit
 
   site:
     needs: [build, deploy-backend]

@@ -26,7 +26,7 @@ it('a repeated 401 signs out after exactly one token refresh', async () => {
   expect(getToken.mock.calls.filter(([force]) => force === true).length).toBe(1);
 });
 it('loads New run only after an allowed /me response', async () => {
-  const baseFetch = vi.fn(async (input: RequestInfo | URL) => new Response(JSON.stringify(String(input).endsWith('/me') ? {} : String(input).includes('/options') ? { engines: [], models: [], defaults: { dataset: { engines: [], selection: { models: [], tiers: [], efforts: [] }, label: '' }, upload: { engines: [], selection: { models: [], tiers: [], efforts: [] }, label: '' } } } : { datasets: [] })));
+  const baseFetch = vi.fn(async (input: RequestInfo | URL) => new Response(JSON.stringify(String(input).endsWith('/me') ? {} : String(input).includes('/options') ? { engines: [], models: [], defaults: { dataset: { engines: [], selection: { models: [], tiers: [], efforts: [] }, label: '' }, upload: { engines: [], selection: { models: [], tiers: [], efforts: [] }, label: '' } } } : { datasets: [], errors: [] })));
   render(<Root service={await signedInService()} baseFetch={baseFetch} />);
   expect(await screen.findByRole('heading', { name: 'New run' })).toBeTruthy();
   await waitFor(() => expect(baseFetch.mock.calls.length).toBe(3));
@@ -153,7 +153,7 @@ it('opens History after a launch creates multiple runs', async () => {
         models: [{ id: 'claude', label: 'Claude', kind: 'chat', context_tokens: 1000, max_output_tokens: 100, tiers: [{ id: 'sonnet', efforts: ['low'], default_effort: 'low' }] }],
         defaults: { dataset: defaults, upload: defaults },
       },
-      '/v1/datasets': { datasets: [{ dataset_id: 'sample', title: 'Sample' }] },
+      '/v1/datasets': { datasets: [{ dataset_id: 'sample', title: 'Sample' }], errors: [] },
       '/v1/datasets/sample': { dataset_id: 'sample', title: 'Sample', sessions: [{ session_id: 's1' }] },
       '/v1/runs': init?.method === 'POST' ? launch : { runs: [] },
     };
