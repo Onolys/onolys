@@ -50,17 +50,24 @@ def _step_call(raw: dict) -> StepCall:
     return StepCall(STEPS[name], with_, raw.get("stage"))
 
 
-def _entries(raw_entries: list) -> list[Entry]:
+def _entries(raw_entries: list, folder: Path | None = None) -> list[Entry]:
     out: list[Entry] = []
     for raw in raw_entries:
-        if "use" in raw:
+        if "include" in raw:
+            if folder is None:
+                raise ConfigError("`include` needs a pipeline folder")
+            block = yaml.safe_load((folder / raw["include"]).read_text(encoding="utf-8"))
+            out.extend(_entries(block, folder))
+        elif "use" in raw:
             out.append(_step_call(raw))
         elif "parallel" in raw:
             out.append(Parallel([_step_call(b) for b in raw["parallel"]], raw.get("stage")))
         elif "repeat" in raw:
-            out.append(Repeat(raw["repeat"], _entries(raw["steps"]), raw.get("stage")))
+            out.append(Repeat(raw["repeat"], _entries(raw["steps"], folder), raw.get("stage")))
         else:
-            raise ConfigError(f"pipeline entry needs `use`, `parallel` or `repeat`: {raw!r}")
+            raise ConfigError(
+                f"pipeline entry needs `use`, `include`, `parallel` or `repeat`: {raw!r}"
+            )
     return out
 
 
@@ -166,7 +173,7 @@ def _segment_steps() -> str:
 
 def load_pipeline(folder: Path, combos_dir: Path = COMBOS_DIR) -> Pipeline:
     raw = yaml.safe_load((folder / PIPELINE_FILE).read_text(encoding="utf-8"))
-    entries = _entries(raw["steps"])
+    entries = _entries(raw["steps"], folder)
     n_runs = raw.get("n_runs")
     if n_runs is not None and (type(n_runs) is not int or n_runs < 1):
         raise ConfigError("pipeline n_runs must be a positive integer")

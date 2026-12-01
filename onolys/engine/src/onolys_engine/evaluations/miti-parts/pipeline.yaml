@@ -3,9 +3,7 @@ output_schema: ../shared/schemas/report.schema.json
 steps:
   - {use: prepare.mark_roles, stage: code}
   - use: prepare.select_span
-  - use: checks.portion_limits
-  - use: checks.short_session
-  - use: checks.miti_readiness
+  - include: ../shared/input_checks.yaml
   - use: segment.volleys
   - use: segment.parts
   - repeat: n_runs

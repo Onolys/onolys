@@ -4,9 +4,7 @@ n_runs: 1
 steps:
   - {use: prepare.mark_roles, stage: code}
   - use: prepare.select_span
-  - {use: checks.portion_limits, with: {max_minutes: 20}}
-  - use: checks.short_session
-  - use: checks.miti_readiness
+  - include: ../shared/input_checks.yaml
   - use: segment.volleys
   - use: segment.parts
   - repeat: n_runs

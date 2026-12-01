@@ -117,14 +117,14 @@ async def test_classifier_reports_every_part_and_one_set_of_globals(session):
     assert report["run_info"]["evaluation"]["usage"]["calls"] == 0
 
 
-async def test_classifier_rejects_a_session_over_twenty_minutes_before_classification(session):
-    session.transcript.duration_ms += 1
+async def test_classifier_rejects_a_session_over_the_mission_limit_before_classification(session):
+    session.transcript.duration_ms = 25 * 60 * 1000 + 1
     engine = Engine.load("miti-jev")
     client = FixtureClient(replies=_reply)
 
-    with pytest.raises(SessionTooLong, match="longer than 20 min"):
+    with pytest.raises(SessionTooLong, match="longer than 25 min"):
         engine.check_input(session.transcript, None)
-    with pytest.raises(SessionTooLong, match="longer than 20 min"):
+    with pytest.raises(SessionTooLong, match="longer than 25 min"):
         await engine.run(session, RunOptions(llm=client))
 
     assert client.received == []

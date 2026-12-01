@@ -11,8 +11,7 @@ from onolys_engine.runner import StepCall, run_entries
 
 pytestmark = pytest.mark.unit
 
-MITI_EVALUATIONS = ["miti", "miti-parts", "miti-jev"]
-ONESHOT_EVALUATIONS = ["oneshot-single", "oneshot-split"]
+MITI_EVALUATIONS = ["miti", "miti-parts", "miti-jev", "oneshot-single", "oneshot-split"]
 
 
 async def prepare_input(evaluation, transcript, language="en"):
@@ -58,7 +57,14 @@ async def test_role_requirements_stop_the_run_before_coding(evaluation, speakers
         await prepare_input(evaluation, transcript)
 
 
-@pytest.mark.parametrize("evaluation", ONESHOT_EVALUATIONS)
-async def test_oneshots_accept_few_turns_and_skip_short_session_and_language_warnings(evaluation):
-    state = await prepare_input(evaluation, session(120), language="de")
-    assert state.warnings == []
+@pytest.mark.parametrize("evaluation", MITI_EVALUATIONS)
+async def test_every_evaluation_runs_the_same_input_checks(evaluation):
+    reference = Engine.load("miti")
+
+    def names(engine):
+        return [c.step.name for c in engine.pipeline.entries[:5] if isinstance(c, StepCall)]
+
+    assert names(Engine.load(evaluation)) == names(reference)
+    assert names(reference)[2:5] == [
+        "checks.portion_limits", "checks.short_session", "checks.miti_readiness",
+    ]
