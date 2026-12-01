@@ -11,9 +11,9 @@ from compare import builder
 from google.api_core.exceptions import ServiceUnavailable
 from helpers.dataset_seed import write_dataset
 from helpers.scripted_reply import ScriptedFixture
+from onolys_engine import PriceBook
 
 from onolys_eval_backend.cell_worker import CellWorker
-from onolys_eval_backend.costs import PriceBook
 from onolys_eval_backend.eval_cells import EvalCell, RouteSnapshot
 from onolys_eval_backend.runs import create
 from onolys_eval_backend.runs.models import RunRequest

@@ -1,4 +1,6 @@
 """Group rollups and cancellation account for each terminal cell once."""
+from onolys_engine import resolve_cost
+
 from onolys_eval_backend.constants import TERMINAL_CELL_STATES as RUN_TERMINAL
 from onolys_eval_backend.scheduler.plan import cell_key, cell_refs
 from onolys_eval_backend.scheduler.recovery import utc_now
@@ -40,12 +42,8 @@ def _add_usage(total: dict, usage: dict | None) -> dict:
 
 
 def _cost(services, run, litellm_id: str) -> tuple[float, bool]:
-    usage = run.usage or {}
-    try:
-        estimate = services.prices.estimate(usage, litellm_id)
-    except Exception:  # missing or broken price data must never block accounting
-        return (usage.get("cost_usd") or 0.0), usage.get("cost_usd") is None
-    return (estimate.cost_usd or 0.0), estimate.cost_usd is None
+    cost = resolve_cost(run.usage or {}, litellm_id, services.prices)
+    return (cost or 0.0), cost is None
 
 
 def fold_session(services, doc: dict, sid: str, cells: list[dict], run=None) -> None:

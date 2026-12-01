@@ -1,5 +1,8 @@
 # Engine changelog
 
+## engine-v12 — 2026-12-01
+- [Engine] Cost comes from one resolver: LiteLLM's reported cost first, else the token rates in `PRICES_FILE` (`onolys/infra/prices.yaml`). A model without explicit rates stays unpriced (`null`), never free. `PriceBook`, `CostEstimate` and `resolve_cost` are public; eval's backend and metrics use them instead of their own copies.
+
 ## engine-v11 — 2026-12-01
 - [Engine] A routes file is required: `load_registry`, `resolve_preset`, `allowed_presets` and `list_presets` raise `ConfigError` when neither the argument nor `ROUTES_FILE` names one. The packaged default routes and the `claude` preset (`DEFAULT_ROUTES`, `DEFAULT_PRESETS`) are removed; `onolys/infra/<env>/routes.yaml` is the one source, and a file defines every route and preset it uses (including `default`).
 - [Engine] `segment.volleys` has one default policy (3 words, 6 characters, break on a question) in `constants.py`; the five evaluation pipelines no longer repeat it, and `SegmentParams` and `segment_params` return the same effective values.

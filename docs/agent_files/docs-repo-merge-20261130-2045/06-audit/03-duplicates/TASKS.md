@@ -16,7 +16,7 @@ Source recheck on main at `12af6764` (D01–D04, D07–D10 merged; D05, D06, D11
 | U03 | Audio upload rules and speaker samples across product and eval | F-015, F-018 | U01 | done · [#148](https://github.com/Onolys/onolys/pull/148) |
 | U04 | Product API runtime config single home | F-011 | U03 | done · [#149](https://github.com/Onolys/onolys/pull/149) |
 | U05 | Route, STT and voice provider maps | F-016, F-027, F-028 | U02, U04 | todo |
-| U06 | Eval price estimates and dataset metadata | F-060, F-146 | U02 | todo |
+| U06 | Eval price estimates and dataset metadata | F-060, F-146 | U02 | done · [#151](https://github.com/Onolys/onolys/pull/151) |
 | U07 | Terraform environment module and eval Firebase config | F-013, F-033 | U04, U05 | todo |
 | U08 | Infra scripts: test users, secret seeding, live tfvars | F-030, F-031, F-032 | 02 | done · [#150](https://github.com/Onolys/onolys/pull/150) |
 | U09 | Firebase CLI pin in workflows | F-034 | D13, U07 | todo |

@@ -14,6 +14,7 @@ import re
 import sys
 import time
 from collections.abc import Callable
+from dataclasses import replace
 from math import isfinite
 from typing import TYPE_CHECKING, Any
 
@@ -28,6 +29,7 @@ from onolys_engine.errors import ConfigError
 from .config import LLMConfig
 from .decisions import complete_decision
 from .errors import LLMBadOutput, LLMTimeout, is_transient
+from .prices import resolve_cost
 from .provider_errors import (
     error_kind,
     map_provider_error,
@@ -67,28 +69,29 @@ def _get(obj: Any, name: str, default: Any = 0) -> Any:
     return getattr(obj, name, default)
 
 
-def _cost(resp: Any) -> float | None:
-    # Unknown/custom models are usable even when LiteLLM has no price for them.
+def _cost(resp: Any, model: str, usage: Usage) -> float | None:
+    """LiteLLM's reported cost; else the shared price resolver; None when unpriced."""
     from litellm import completion_cost
 
     quiet_litellm()
     try:
-        return completion_cost(completion_response=resp)
-    except Exception:
-        return None
+        reported = completion_cost(completion_response=resp)
+    except Exception:  # unknown/custom models are usable without a LiteLLM price
+        reported = None
+    return resolve_cost(replace(usage, cost_usd=reported), model)
 
 
-def _usage(resp: Any) -> Usage:
+def _usage(resp: Any, model: str) -> Usage:
     u = _get(resp, "usage", None)
     details = _get(u, "prompt_tokens_details", None)
     cache_read = _get(u, "cache_read_input_tokens", 0) or _get(details, "cached_tokens", 0)
-    return Usage(
+    tokens = Usage(
         input_tokens=int(_get(u, "prompt_tokens", 0) or 0),
         output_tokens=int(_get(u, "completion_tokens", 0) or 0),
         cache_read_tokens=int(cache_read or 0),
         cache_write_tokens=int(_get(u, "cache_creation_input_tokens", 0) or 0),
-        cost_usd=_cost(resp),
     )
+    return replace(tokens, cost_usd=_cost(resp, model, tokens))
 
 
 def _provider_messages(route: Route, messages: list[Message]) -> list[dict[str, Any]]:
@@ -220,13 +223,13 @@ class LiteLLMClient:
             if _get(answer, "type", None) == "choice"
         }
         tokens = _get(resp, "usage", None)
-        return answers, Usage(
+        usage = Usage(
             input_tokens=_get(tokens, "input_tokens"),
             output_tokens=_get(tokens, "output_tokens"),
             cache_read_tokens=_get(tokens, "cached_tokens"),
             cache_write_tokens=_get(tokens, "cache_write_tokens"),
-            cost_usd=_cost(resp),
         )
+        return answers, replace(usage, cost_usd=_cost(resp, route.litellm_id, usage))
 
     async def _decision_response(self, req: DecisionRequest, route: Route) -> Any:
         import litellm
@@ -377,7 +380,7 @@ class LiteLLMClient:
             except Exception as exc:
                 raise map_provider_error(exc, req, route) from exc
         # Received responses are billable even when parsing or validation fails below.
-        account(_usage(resp))
+        account(_usage(resp, route.litellm_id))
         try:
             if _get(resp.choices[0], "finish_reason", None) == "length":
                 trunc = LLMBadOutput("LLM output cut off at the token limit")
