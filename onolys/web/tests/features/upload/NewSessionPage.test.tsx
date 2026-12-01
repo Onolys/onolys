@@ -171,7 +171,7 @@ describe("New session form", () => {
     seconds = 26 * 60;
     await choose(mp3());
     await goal();
-    expect(await screen.findByRole("alert")).toHaveTextContent("longer than 20 minutes");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Recordings can be up to 20 minutes long. Upload a shorter recording.");
     expect(screen.getByRole("button", { name: /start/i })).toBeDisabled();
     seconds = 5 * 60;
     await choose(new File([new Uint8Array(100)], "short.mp3", { type: "audio/mpeg" }));
