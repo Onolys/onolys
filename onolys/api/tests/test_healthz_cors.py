@@ -37,12 +37,14 @@ async def test_cors_allows_the_client_version_header(client):
     assert "x-client-version" in r.headers["access-control-allow-headers"].lower()
 
 
-def test_combined_has_queue_api_does_not(settings, db_factory, blobs):
-
+def test_api_with_cloud_queue_leaves_dispatch_to_the_worker(settings, db_factory, blobs):
     from onolys_api.app import create_app
+    from onolys_api.tasks.queue import CloudTasksQueue
 
-    assert create_app(settings, db=db_factory(blobs), blobs=blobs).state.queue is not None
-    assert not hasattr(create_app(settings.model_copy(update={'service_mode': "api"}), db=db_factory(blobs), blobs=blobs).state, "queue")
+    settings = settings.model_copy(update={"service_mode": "api", "tasks_queue": "steps-test"})
+    app = create_app(settings, db=db_factory(blobs), blobs=blobs)
+    assert isinstance(app.state.queue, CloudTasksQueue)
+    assert not hasattr(app.state, "runner")
 
 
 def auth_headers():

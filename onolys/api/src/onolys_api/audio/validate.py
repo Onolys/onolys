@@ -123,15 +123,13 @@ def make_validate_handler(
     blobs: BlobStore,
     tools: AudioTools,
     max_audio_s: Callable[[str | None, str | None], float],
-    settings: Settings | None = None,
+    settings: Settings,
 ) -> Handler:
     """`max_audio_s(provider, model)` gives the longest accepted audio for the session's STT.
     `settings` carries the AI interview bounds (`AI_MAX_SECONDS` + `AI_TOLERANCE_SECONDS`
     longest, `AI_MIN_SECONDS` shortest before a warning, `AI_MISMATCH_*` relay-match tolerance)
     used when the session has `interview_id`.
     """
-    cfg = settings or Settings()
-
     def ensure_active(ctx: TaskContext) -> None:
         _ensure_active(ctx.db, blobs, ctx.uid, ctx.sid)
 
@@ -178,9 +176,9 @@ def make_validate_handler(
         except NotFoundError:
             iv = None
         recorded = iv.duration_s if iv else None
-        threshold = float(cfg.ai_mismatch_min_seconds)
+        threshold = float(settings.ai_mismatch_min_seconds)
         if recorded is not None:
-            threshold = max(threshold, cfg.ai_mismatch_pct / 100 * recorded)
+            threshold = max(threshold, settings.ai_mismatch_pct / 100 * recorded)
         if iv is None:
             result = AUDIO_CHECK_NO_INTERVIEW
         elif recorded is None:
@@ -211,7 +209,7 @@ def make_validate_handler(
 
         too_long = "audio_too_long"
         if session.interview_id:  # an AI interview recording: its own, tighter ceiling
-            interview_limit = float(cfg.ai_max_seconds + cfg.ai_tolerance_seconds)
+            interview_limit = float(settings.ai_max_seconds + settings.ai_tolerance_seconds)
             if interview_limit <= limit:
                 limit, too_long = interview_limit, "interview_too_long"
 
@@ -291,7 +289,7 @@ def make_validate_handler(
             ),
         )
         short = (
-            (SHORT_INTERVIEW_WARNING, seconds < cfg.ai_min_seconds)
+            (SHORT_INTERVIEW_WARNING, seconds < settings.ai_min_seconds)
             if session.interview_id
             else (SHORT_WARNING, seconds < SHORT_RECORDING_S)
         )

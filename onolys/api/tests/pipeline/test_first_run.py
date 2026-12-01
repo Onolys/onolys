@@ -94,7 +94,7 @@ def new_session(repo, uid, *, state="transcribing", ready=False, speakers=("S1",
 
 
 def rate(repo, uid, sid) -> str:
-    saved = save_rating(repo, None, mk_settings(), uid, sid, {"change_goal": "g"}, final=True)
+    saved = save_rating(repo, RecordingQueue(), mk_settings(), uid, sid, {"change_goal": "g"}, final=True)
     return saved["rating_id"]
 
 
@@ -373,14 +373,6 @@ def test_enqueue_failure_after_commit_fails_the_run_and_refunds(repo):
     (run,) = data_docs.list_runs(repo, uid, sid)
     assert run.status == "failed"
     assert user_counters(repo, uid, caps.utc_date()) == (0, 0)
-
-
-def test_no_queue_does_not_start(repo):
-    uid = "u8" + uuid.uuid4().hex[:6]
-    sid = new_session(repo, uid, state="awaiting_input", ready=True)
-    set_flags(repo, uid, sid, speaker_confirmed=True, clinician_speaker="S1", rating_submitted=True)
-    maybe_start_first_run(repo, None, uid, sid, mk_settings())
-    assert data_docs.get_session(repo, uid, sid).state == "awaiting_input" and data_docs.list_runs(repo, uid, sid) == []
 
 
 # ---------------------------------------------------------------- the race

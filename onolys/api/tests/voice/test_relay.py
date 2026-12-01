@@ -853,7 +853,9 @@ NOT_LIVE = {"type": "error", "code": "interview_not_live"}
 # ---- connection setup ----
 
 
-async def test_verifier_crash_is_treated_as_unauthenticated(tmp_path, monkeypatch, db_factory):
+async def test_verifier_outage_denies_and_logs_exception_class(
+    tmp_path, monkeypatch, caplog, db_factory,
+):
     env = Env(tmp_path, db_factory=db_factory)
     env.interview()
 
@@ -867,6 +869,8 @@ async def test_verifier_crash_is_treated_as_unauthenticated(tmp_path, monkeypatc
         assert rejected.value.response.status_code == 403
     assert env.voice.opened == []
     assert env.doc().state == "created"
+    assert any(getattr(record, "fields", {}).get("exc_class") == "ConnectionError" for record in caplog.records)
+    assert "jwks unreachable" not in caplog.text
 
 
 async def test_verifier_deadline_denies_the_handshake(tmp_path, monkeypatch, db_factory):

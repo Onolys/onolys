@@ -88,9 +88,10 @@ def test_unknown_and_disabled_reset_account_and_missing_uid(auth_emulator):
 
 def test_safe_sdk_failure_and_missing_action_code(auth_emulator, monkeypatch):
     from firebase_admin import auth
+    from firebase_admin.exceptions import UnavailableError
 
     links = auth_emulator.links
-    generate = Mock(side_effect=RuntimeError("private email"))
+    generate = Mock(side_effect=UnavailableError("private email"))
     monkeypatch.setattr(auth, "generate_password_reset_link", generate)
     with pytest.raises(AdapterError, match="^auth_links_failed$") as caught:
         links.password_reset(auth_emulator.email())

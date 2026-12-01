@@ -10,6 +10,8 @@ from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta
 from typing import Any
 
+from google.api_core.exceptions import GoogleAPIError
+
 from onolys_api import constants as c
 from onolys_api import logs
 from onolys_api.config import Settings
@@ -136,8 +138,13 @@ def _back_of_queue(db: Db, s, now: datetime) -> None:
     every later one: restart its grace period so the next sweeps reach the others first."""
     try:
         data_docs.update_session(db, s.uid, s.id, {"stage_started_at": now})
-    except Exception:  # noqa: BLE001 - best effort; the session may be gone already
+    except NotFoundError:
         pass
+    except GoogleAPIError as exc:
+        logs.emit(
+            "sweep_item_failed", logging.WARNING, session_id=s.id, step="defer_delete",
+            exc_class=logs.exception_class(exc),
+        )
 
 
 def _resume_deletes(db: Db, blobs: BlobStore, now: datetime, batch: int) -> int:

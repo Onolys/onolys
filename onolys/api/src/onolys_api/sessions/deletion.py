@@ -141,7 +141,7 @@ def discard_failed_upload(db: Db, uid: str, sid: str, code: str) -> None:
 
 
 def request_delete(
-    db: Db, blobs: BlobStore, uid: str, sid: str, queue: TaskQueue | None,
+    db: Db, blobs: BlobStore, uid: str, sid: str, queue: TaskQueue,
     clock: Callable[[], datetime], request_id: str | None = None,
 ) -> None:
     """Delete now, scheduling another cleanup attempt if storage or documents fail."""
@@ -156,11 +156,10 @@ def request_delete(
             exc_class=type(e).__name__, request_id=request_id,
         )
         try:
-            if queue is not None:
-                # A unique attempt name keeps Cloud Tasks from dropping a repeated cleanup.
-                at = int(clock().timestamp())
-                queue.enqueue(TaskPayload(kind="delete", uid=uid, sid=sid,
-                                          request_id=request_id, n=at))
+            # A unique attempt name keeps Cloud Tasks from dropping a repeated cleanup.
+            at = int(clock().timestamp())
+            queue.enqueue(TaskPayload(kind="delete", uid=uid, sid=sid,
+                                      request_id=request_id, n=at))
         except Exception as qe:
             logs.emit(
                 "delete_enqueue_failed", logging.ERROR, session_id=sid,

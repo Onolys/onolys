@@ -38,7 +38,6 @@ from onolys_api.voice.provider import build_system_prompt
 from onolys_api.voice.service import (
     create_interview,
     end_interview,
-    enqueue_sweep,
     hard_ceiling_s,
     load_scenarios,
     public_view,
@@ -666,22 +665,19 @@ async def test_enqueue_failure_fails_create_with_refund_and_no_interview(
     assert data_docs.list_open_interviews(repo, "alice") == []
 
 
-def test_no_queue_configured_skips_scheduling(repo):
-    enqueue_sweep(None, Settings(env="test"), "alice", "i1")  # must not raise
-
-
 # --- lifecycle: Practice interview use cases accept explicit inputs without an HTTP request.
 
 
 def test_create_and_end_keep_client_provenance_and_refund_once(repo):
     settings = Settings(env="test")
     now = datetime(2026, 11, 21, 12, tzinfo=UTC)
+    queue = InProcessQueue()
     doc = create_interview(
         repo,
         settings,
         {"sample": {"voice": "Kore"}},
         ["Kore"],
-        None,
+        queue,
         "alice",
         "sample",
         None,
@@ -694,6 +690,8 @@ def test_create_and_end_keep_client_provenance_and_refund_once(repo):
         "Kore",
         "2026-11-21",
     )
+    (sweep,) = queue.pending
+    assert sweep.kind == "interview-sweep" and sweep.sid == doc.id
 
     def settle_time():
         # The refund time is sampled after persisting the end call's recorder details.

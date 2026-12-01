@@ -78,7 +78,7 @@ including authorization errors and unexpected server errors.
 | `DATASETS_BUCKET` | Required | Dataset manifests, transcripts and gold |
 | `AUDIO_BUCKET` | Required in Cloud Run | Uploaded recordings and eval artifacts |
 | `UID_HMAC_KEY` | Required | Key for hashing user identifiers |
-| `TASKS_QUEUE`, `TASKS_SA` | Required | Cloud Tasks queue and OIDC invoker identity |
+| `TASKS_QUEUE`, `TASKS_SA` | Required | Short Cloud Tasks queue name and OIDC invoker identity |
 | `WORKER_URL` | Required | Private worker base URL |
 | `TASKS_OIDC_AUDIENCE` | Required | Expected task token audience, set to `WORKER_URL` in Cloud Run |
 | `DEFAULT_PRESET`, `ROUTES_FILE` | Required | Configured route profile and YAML file used to derive launch defaults and resolve run routes |

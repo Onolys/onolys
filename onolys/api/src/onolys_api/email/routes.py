@@ -71,7 +71,7 @@ def send_verification(request: Request, body: VerificationRequest, user: Unverif
 def send_password_reset(request: Request, body: ResetRequest, background: BackgroundTasks) -> Empty:
     service = request.app.state.auth_email()
     fallback_key = enqueue_password_reset(
-        getattr(request.app.state, "queue", None), body.email,
+        request.app.state.queue, body.email,
         getattr(request.state, "request_id", None),
     )
     if fallback_key is not None:

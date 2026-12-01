@@ -9,7 +9,7 @@ from onolys_eval_backend.config import EvalConfig
 VALUES = {
     "ENV": "staging", "GCP_PROJECT": "onolys-test", "REGION": "europe-west1",
     "AUTH_PROJECT": "onolys-test", "AUDIO_BUCKET": "audio-eval",
-    "TASKS_QUEUE": "projects/p/locations/europe-west1/queues/eval-runs",
+    "TASKS_QUEUE": "eval-runs",
     "TASKS_SA": "tasks@onolys-test.iam.gserviceaccount.com",
     "WORKER_URL": "https://worker.example", "TASKS_OIDC_AUDIENCE": "https://worker.example",
     "UID_HMAC_KEY": "test-hmac-key",

@@ -133,7 +133,7 @@ def _failure_fields(exc: Exception) -> dict:
 
 def _verify_failed(exc: Exception, uid_hash: str):
     logs.emit("auth_email", logging.ERROR, email_kind="verify", uid_hash=uid_hash,
-              exc_class=type(exc).__name__,
+              exc_class=logs.exception_class(exc),
               **_failure_fields(exc))  # fmt: skip
     raise ApiError.of(503, "email_unavailable", "Email is temporarily unavailable.") from None
 
@@ -163,30 +163,30 @@ def deliver_verification(
 def deliver_password_reset(
     service: AuthEmailService, email: str, idempotency_key: str | None = None
 ) -> None:
-    """In-process fallback (no queue, or enqueue failed): runs after the 202, only logged."""
+    """Send after the 202 when queueing the reset fails."""
     try:
         sent = service.send_password_reset(email, idempotency_key=idempotency_key)
     except Exception as exc:
-        logs.emit("auth_email", logging.ERROR, email_kind="reset", exc_class=type(exc).__name__,
-                  **_failure_fields(exc))  # fmt: skip
+        logs.emit(
+            "auth_email", logging.ERROR, email_kind="reset",
+            exc_class=logs.exception_class(exc), **_failure_fields(exc),
+        )
         return
     logs.emit("auth_email", email_kind="reset", outcome="sent" if sent else "unknown_account")
 
 
 def enqueue_password_reset(
-    queue: TaskQueue | None, email: str, request_id: str | None,
+    queue: TaskQueue, email: str, request_id: str | None,
 ) -> str | None:
     """Enqueue before responding, or return the same delivery key for the fallback."""
     payload = reset_payload(email, request_id)
-    if queue is not None:  # durable: enqueued before the 202, sent by the worker with a retry
-        try:
-            queue.enqueue(payload)
-            return None
-        except Exception as exc:  # noqa: BLE001 - never leak "known account" through a 5xx
-            logs.emit("auth_email", logging.ERROR, email_kind="reset", outcome="enqueue_failed",
-                      exc_class=type(exc).__name__)  # fmt: skip
-    # No queue (local) or queue down. Same key as the task: a timed-out-but-landed create_task
-    # cannot double-send.
+    try:
+        queue.enqueue(payload)
+        return None
+    except Exception as exc:  # noqa: BLE001 - preserve the reset response when queueing fails
+        logs.emit("auth_email", logging.ERROR, email_kind="reset", outcome="enqueue_failed",
+                  exc_class=type(exc).__name__)  # fmt: skip
+    # Keep the delivery key in case Cloud Tasks accepted the timed-out request.
     return task_name(payload)
 
 
@@ -207,7 +207,7 @@ def make_reset_email_handler(get_service: Callable[[], AuthEmailService]) -> Han
             )
             logs.emit(
                 "auth_email", logging.ERROR if final else logging.WARNING, email_kind="reset",
-                exc_class=type(exc).__name__, **fields,
+                exc_class=logs.exception_class(exc), **fields,
             )  # fmt: skip
             if final:
                 return  # nothing more to try; the 2xx stops the queue

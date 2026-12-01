@@ -18,6 +18,9 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
+from google.api_core.exceptions import GoogleAPIError
+from pydantic import ValidationError
+
 from onolys_api import constants as c
 from onolys_api import logs
 from onolys_api.constants import DEADLINE_S, LEASE_GRACE_S, MAX_ATTEMPTS
@@ -38,7 +41,7 @@ from onolys_api.tasks.errors import (
     to_public,
 )
 from onolys_api.tasks.handlers import HandlerSpec
-from onolys_api.tasks.queue import TaskPayload, TaskQueue
+from onolys_api.tasks.queue import InProcessQueue, TaskPayload, TaskQueue
 
 
 @dataclass
@@ -110,7 +113,7 @@ class TaskRunner:
         self.advance = advance
         self.fail_run = fail_run
         self._deadline_s: float = DEADLINE_S
-        if hasattr(queue, "bind"):
+        if isinstance(queue, InProcessQueue):
             queue.bind(lambda p, retry: self.handle(p, retry).status_code)
 
     # ---- delivery ----
@@ -193,8 +196,13 @@ class TaskRunner:
 
     def _is_cancelled(self, p: TaskPayload) -> bool:
         try:
-            return data_docs.get_session(self.db, p.uid, p.sid).state == "cancelled"
-        except Exception:  # noqa: BLE001 - the backstop must never mask the real error
+            return data_docs.get_session(self.db, p.uid, p.sid).state == c.SESSION_CANCELLED
+        except NotFoundError:
+            return False
+        except (GoogleAPIError, ValidationError) as exc:
+            logs.emit(
+                "cancellation_check_failed", logging.WARNING, exc_class=logs.exception_class(exc),
+            )
             return False
 
     def _cancelled(self, spec: HandlerSpec, p: TaskPayload) -> TaskResult:
@@ -275,10 +283,11 @@ class TaskRunner:
 
     @staticmethod
     def _safe(fn, *args, **kw) -> None:
-        """Bookkeeping must never turn a handled outcome into a 5xx (and a retry)."""
+        """Log storage failures without retrying an already handled task."""
         try:
             fn(*args, **kw)
-        except (ApiError, NotFoundError):
-            pass  # e.g. session deleted or already failed: the transition is not allowed
-        except Exception as e:
-            logs.emit("bookkeeping_failed", logging.ERROR, exc_class=type(e).__name__)
+        except NotFoundError:
+            pass
+        except (ApiError, GoogleAPIError) as exc:
+            if not isinstance(exc, ApiError) or exc.status != 409:
+                logs.emit("bookkeeping_failed", logging.ERROR, exc_class=logs.exception_class(exc))

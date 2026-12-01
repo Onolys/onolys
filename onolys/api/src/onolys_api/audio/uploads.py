@@ -58,7 +58,7 @@ def request_upload(
 
 
 def complete_upload(
-    db: Db, blobs: BlobStore, queue: TaskQueue | None, uid: str, id: str,
+    db: Db, blobs: BlobStore, queue: TaskQueue, uid: str, id: str,
     request_id: str | None = None,
 ) -> None:
     try:
@@ -75,8 +75,6 @@ def complete_upload(
         raise invalid_state()
     if not blobs.exists(staging_key(uid, id, session.upload.upload_id)):
         raise ApiError.of(409, "invalid_state", "No uploaded audio was found for this session.")
-    if queue is None:
-        raise ApiError.of(503, "upstream_unavailable", "Service temporarily unavailable.")
     if session.state in (SESSION_UPLOADING, SESSION_UPLOAD_INCOMPLETE):
         checked = session.upload.upload_id
 

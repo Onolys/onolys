@@ -21,14 +21,15 @@ async def test_service_routes_and_runner(mode, env, settings, blobs, db_factory)
     )
     public = mode != "voice"
     worker = mode in {"worker", "combined"}
-    assert hasattr(app.state, "runner") == worker
+    assert hasattr(app.state, "runner") == public
     assert hasattr(app.state, "auth_email") == public
     relay = mode in {"combined", "voice"}
     assert hasattr(app.state, "voice_adapter") == relay
     if mode == "combined":
         assert app.state.voice_adapter is app.state.adapters.voice
-    assert isinstance(getattr(app.state, "queue", None), InProcessQueue) == (mode == "combined")
-    if worker:
+    assert isinstance(app.state.queue, InProcessQueue)
+    assert (app.state.queue.dispatcher is not None) == public
+    if public:
         assert set(app.state.runner.handlers) == set(KINDS)
 
     async with httpx.AsyncClient(
@@ -93,6 +94,7 @@ def test_deployed_runner_requires_preset_keys(mode, settings, blobs, db_factory,
     settings = settings.model_copy(update={
         "service_mode": mode, "adapters": "real", "env": "staging",
         "routes_file": str(CONFIG_ROOT / "staging/routes.yaml"),
+        "tasks_queue": "steps-staging",
     })
     if mode == "api":
         # The public API loads valid routes, without constructing worker providers.

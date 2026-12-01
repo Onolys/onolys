@@ -67,7 +67,7 @@ def _client(project, email, **kwargs):
         "WORKER_URL": "https://worker.example",
         "TASKS_OIDC_AUDIENCE": "https://worker.example",
         "UID_HMAC_KEY": "test-hmac-key",
-        "TASKS_QUEUE": "projects/test/locations/europe-west1/queues/eval-runs",
+        "TASKS_QUEUE": "eval-runs",
         "TASKS_SA": "tasks@test.iam.gserviceaccount.com",
         "MAX_PER_PROVIDER": "2",
         "DEFAULT_PRESET": "configured-prod",

@@ -1,4 +1,4 @@
-"""Task queue: Cloud Tasks in the cloud, an in-process queue for SERVICE_MODE=combined.
+"""Task queue: Cloud Tasks for configured services and in-process delivery locally.
 
 Task names make enqueue idempotent inside Cloud Tasks' dedup window: `{sid}-validate`,
 `{sid}-transcribe`, `{sid}-poll-{n}`, `{sid}-recover-{owner}` (the last two are `transcribe` tasks
@@ -96,6 +96,8 @@ class HttpTaskQueue[T]:
         invoker_email: str, audience: str, to_task: Callable[[T], HttpTask],
         on_duplicate: Callable[[T], None] | None = None, client=None,
     ) -> None:
+        if not re.fullmatch(r"[A-Za-z0-9-]{1,100}", queue):
+            raise ValueError("TASKS_QUEUE must be a short queue name")
         self.project, self.region, self.queue = project, region, queue
         self.worker_url = worker_url.rstrip("/")
         self.invoker_email, self.audience = invoker_email, audience
@@ -127,10 +129,7 @@ class HttpTaskQueue[T]:
         ):
             raise ValueError("Task path must be relative to the configured worker host")
         client = self._get_client()
-        parent = (
-            self.queue if "/" in self.queue
-            else client.queue_path(self.project, self.region, self.queue)
-        )
+        parent = client.queue_path(self.project, self.region, self.queue)
         task: dict = {
             "name": f"{parent}/tasks/{spec.name}",
             "http_request": {
@@ -238,9 +237,7 @@ class InProcessQueue[T]:
         raise RuntimeError("drain limit reached")
 
 
-def build_queue(settings: Settings) -> TaskQueue | None:
-    if settings.service_mode == "combined":
-        return InProcessQueue(auto=settings.env == "local")
-    if settings.tasks_queue:
+def build_queue(settings: Settings) -> TaskQueue:
+    if settings.service_mode != "combined" and settings.tasks_queue:
         return CloudTasksQueue(settings)
-    return None
+    return InProcessQueue(auto=settings.env == "local" and settings.service_mode != "voice")
