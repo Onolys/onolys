@@ -131,9 +131,7 @@ def test_real_router_failure_is_terminal_without_scheduler_retry_state(native_se
     cell = create_cell(services, route_snapshot=RouteSnapshot(route=Route(
         litellm_id="openai/gpt-4o-mini", max_retries=0,
     )))
-    executor = CellWorker(
-        services.repository, services.config.model_copy(update={"internal_retries": 0})
-    )
+    executor = CellWorker(services.repository)
     shared = executor.llm_router
     # LiteLLM's documented string failure hook is copied safely by the real Router.
     shared.add_deployment(Deployment(

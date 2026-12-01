@@ -9,3 +9,5 @@
 - Repository fixtures read the emulator directly for unscoped assertions and use the production lease-fenced admission path to seed cells.
 
 The [tests-first eval run](https://github.com/Onolys/onolys/actions/runs/46602017224) exercises the required capacity and shared defaults. Existing scheduler and privacy tests cover the retained behavior. The new revision cases cover persisted runs, reruns and structured logs.
+
+The first candidate emulator run caught two revision stubs and one concrete Router test still using the old call signatures. The follow-up updates those fixtures and exercises the fixed retry policy through the real Router.

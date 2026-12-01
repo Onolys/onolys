@@ -48,7 +48,7 @@ def test_rerun_uses_current_engine_and_preserves_existing_settings(services, mon
     rid, _ = make_run(c, name="Original", description="Original description")
     old = services.repository.get_run(rid)
     current = {"engine_version": old["engine_version"] + 1, "engine_git_sha": "b" * 40}
-    monkeypatch.setattr(create, "engine_identity", lambda: current)
+    monkeypatch.setattr(create, "engine_identity", lambda _git_sha: current)
 
     response = c.post(f"/v1/runs/{rid}/rerun", headers=AUTH, json=edit)
     assert response.status_code == 200, response.text
