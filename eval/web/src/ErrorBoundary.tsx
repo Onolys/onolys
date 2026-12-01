@@ -1,4 +1,4 @@
-import { Component, type ReactNode } from 'react';
+import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { ErrorRecovery } from '@ds';
 
 
@@ -6,6 +6,7 @@ import { ErrorRecovery } from '@ds';
 export class ErrorBoundary extends Component<{ children: ReactNode; standalone?: boolean; resetKey?: string }, { failed: boolean }> {
   state = { failed: false };
   static getDerivedStateFromError() { return { failed: true }; }
+  componentDidCatch(error: unknown, info: ErrorInfo) { console.error('Render error caught by ErrorBoundary', error, info.componentStack); }
   /** A new `resetKey` (e.g. the location) gives the children another chance. */
   componentDidUpdate(prev: { resetKey?: string }) {
     if (this.state.failed && prev.resetKey !== this.props.resetKey) this.setState({ failed: false });

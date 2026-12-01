@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Button } from '@ds';
 import { ApiError, type EvalApi } from '../api';
+import { errorMessage } from '../ui/errorMessage';
 import { apiKey } from '../queries';
 import type { CompareAllLines, CompareGlobals, CompareLines, Reports } from './compareApi';
 import { LINE_TABLE_EVALUATION } from '../constants';
@@ -122,6 +123,7 @@ export function CompareApp({api,state,navigate}:{api:EvalApi;state:CompareUrlSta
   data={entry as CompareGlobals|undefined} fallback={tabFailure??loadingTab}/>;
 
  return <section className="compare-app">{data&&<ComparisonHeader key={runsKey} api={api} data={data.meta} run={run?.run_id===runId?run:undefined} runId={runId} legend={legend} cohorts={coverage}/>}
+ {runQuery.error&&<p role="alert">{errorMessage(runQuery.error)}</p>}
  {pick}
  {data?<>
  <div role="tablist" aria-label="Compare screens">{tabs.map((item,index)=><Button key={item.id} ref={node=>{tabRefs.current[index]=node;}} type="button" role="tab" variant={tab===item.id?'default':'secondary'} id={`compare-tab-${item.id}`} aria-selected={tab===item.id} aria-controls="compare-panel" tabIndex={tab===item.id?0:-1} onClick={()=>navigate({...activeState,tab:item.id})} onKeyDown={event=>{

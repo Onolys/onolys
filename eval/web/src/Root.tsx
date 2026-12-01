@@ -3,8 +3,8 @@ import './app.css';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { BrowserRouter, Route, Routes, useSearchParams } from 'react-router';
 import { QueryClientProvider } from '@tanstack/react-query';
-import { AuthProvider, Login, PublicOnly, RequireUnverified, RequireVerified, useAuth, type AuthService } from '@ds/auth';
-import { createEvalApi } from './api';
+import { AuthProvider, Login, PublicOnly, RequireUnverified, RequireVerified, useAuth, useSignOut, type AuthService } from '@ds/auth';
+import { ApiError, createEvalApi } from './api';
 import { parseCompareUrl } from './compare/compareUrl';
 import { createEvalQueryClient } from './queries';
 import { History, RunView } from './Runs';
@@ -31,10 +31,11 @@ export function Root({ service, baseFetch = browserFetch }: { service: AuthServi
 }
 /** Unverified accounts cannot self-verify on eval (no emails): the old /verify-email redirect target would loop. */
 function EvalUnverified() {
-  const { signOut } = useAuth();
+  const { signOut, error } = useSignOut();
   return <div className="app-message" role="alert">
     <h2>Account not verified</h2>
     <p>Your eval account isn't verified. Ask the Onolys team.</p>
+    {error && <p>{error}</p>}
     <Button type="button" onClick={() => void signOut()}>Sign out</Button>
   </div>;
 }
@@ -71,6 +72,7 @@ function AuthenticatedApp({ baseFetch, uid }: { baseFetch: typeof fetch; uid: st
     onForbidden: code => { if (sessionActive.current) setDenied({ code }); },
   })), [baseFetch, service, uid]);
   const [access, setAccess] = useState<'loading' | 'allowed' | 'error'>('loading');
+  const [accessError, setAccessError] = useState('');
   const [attempt, setAttempt] = useState(0);
   const [searchParams] = useSearchParams();
   const state = parseCompareUrl(searchParams);
@@ -85,13 +87,13 @@ function AuthenticatedApp({ baseFetch, uid }: { baseFetch: typeof fetch; uid: st
   };
   useEffect(() => {
     let active = true;
-    api.me().then(() => { if (active) setAccess('allowed'); }).catch(() => { if (active) setAccess('error'); });
+    api.me().then(() => { if (active) setAccess('allowed'); }).catch(e => { if (active) { setAccessError(e instanceof ApiError ? e.message : ''); setAccess('error'); } });
     return () => { active = false; };
   }, [api, attempt]);
   if (denied) return <NoAccess {...denied} />;
   return <>
       {access === 'loading' && <><p role="status">Checking access…</p><SlowStartNotice pending /></>}
-      {access === 'error' && <div role="alert"><p>Could not reach the server.</p><Button onClick={() => { setAccess('loading'); setAttempt(n => n + 1); }}>Retry</Button></div>}
+      {access === 'error' && <div role="alert"><p>{accessError || 'Could not reach the server.'}</p><Button onClick={() => { setAccess('loading'); setAttempt(n => n + 1); }}>Retry</Button></div>}
       {access === 'allowed' && <>
         {state.view === 'compare' ? <CompareApp api={api} state={state} navigate={navigate} /> : state.run ? <RunView key={state.run} api={api} runId={state.run} onOpen={openRun} /> : state.view === 'history' ? <History api={api} onOpen={openRun} /> : <NewRun api={api} onLaunchCreated={openLaunch} />}
       </>}

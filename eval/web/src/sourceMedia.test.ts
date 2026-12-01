@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { originalMedia, sourceLine } from './sourceMedia';
+import { originalMedia, sourceFields, sourceLine } from './sourceMedia';
 
 describe('source media line', () => {
   it('describes video + audio + transcript with origin, labels and version', () => {
@@ -22,5 +22,13 @@ describe('source media line', () => {
       .toBe('Original: Transcript only (no audio) · Language: fr');
     expect(sourceLine({ source_media: ['transcript'], language: 'en' }))
       .toBe('Original: Transcript only (no audio)');
+  });
+});
+
+describe('source fields', () => {
+  it('returns label/value pairs, with "MITI version" also for "Not MITI-coded"', () => {
+    expect(sourceFields({ source_media: ['video'], miti_version: '4.2', label_scheme: 'S' })).toEqual([
+      { label: 'Original', value: 'Video' }, { label: 'MITI version', value: 'MITI 4.2' }, { label: 'Scheme', value: 'S' }]);
+    expect(sourceFields({ source_media: ['video'], miti_version: null })[1]).toEqual({ label: 'MITI version', value: 'Not MITI-coded' });
   });
 });

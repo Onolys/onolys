@@ -1,3 +1,4 @@
+import { NOTE } from '@ds';
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { CompareAllLines, CompareLines, CompareLineTable, CompareTurn, ReportCode } from './compareApi';
 import { ALL_SESSIONS } from './compareUrl';
@@ -75,8 +76,8 @@ function LineLanes({data,meta,state,navigate,legend,api,codes}:LineLanesProps) {
  };
  const derived=sessions.map(derive);
  const canToggleReasons=derived.some(item=>selected.some(key=>item.lane(key)?.supports_reasons));
- if(single&&!single.has_human)return <p>no human reference</p>;
- if(single&&derived[0].unusable)return <p>no line-level output (human)</p>;
+ if(single&&!single.has_human)return <p className={NOTE}>no human reference</p>;
+ if(single&&derived[0].unusable)return <p className={NOTE}>no line-level output (human)</p>;
  const active=popup?.key===popupKey?popup:undefined;
  const differingCount=derived.reduce((sum,item)=>sum+item.differing,0);
  const labels=meta.session_labels;
@@ -84,9 +85,9 @@ function LineLanes({data,meta,state,navigate,legend,api,codes}:LineLanesProps) {
  const filtering=Boolean(state.code||state.metric||state.only);
  const section=(d:CompareLines,item:ReturnType<typeof derive>)=><Fragment key={d.session_id}>
   {all&&<h3>{sessionLabel(labels,d.session_id)}</h3>}
-  {item.unusable?<p>{d.has_human?'no line-level output (human)':'no human reference'}</p>:<>
+  {item.unusable?<p className={NOTE}>{d.has_human?'no line-level output (human)':'no human reference'}</p>:<>
    <LaneTable turns={item.turns} selected={selected} human={item.human} lane={item.lane} showReasons={!canToggleReasons||showReasons} letter={letter} index={index} unavailable={item.unavailable} isDisagreement={id=>item.isDisagreement(id)} inspect={inspect(d.session_id)} setTrigger={(id,node)=>{triggers.current[id]=node;}}/>
-   {d.dataset_notes.map((note,i)=><p key={i} className="line-verbatim">{note}</p>)}
+   {d.dataset_notes.map((note,i)=><p key={i} className={`line-verbatim ${NOTE}`}>{note}</p>)}
    <SessionRatings key={`${d.session_id}-${keys}`} data={d} api={api} selected={selected} letter={letter} index={index}
     supportsReasons={key=>item.lane(key)?.supports_reasons !== false}/></>}
  </Fragment>;

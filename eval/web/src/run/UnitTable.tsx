@@ -4,6 +4,7 @@ import type { EvalApi, RunDetail, RunUnit } from '../api';
 import { JsonDialog } from '../JsonViewer';
 import { CopyField } from '../ui/CopyField';
 import { errorMessage } from '../ui/errorMessage';
+import { UnitOutputSummary, unitOutputEntries } from './UnitOutputSummary';
 import { UnitErrorBadge } from './UnitErrorDialog';
 import './run.css';
 
@@ -23,6 +24,7 @@ function UnitOutput({ api, runId, unit }: { api: EvalApi; runId: string; unit: R
   return <>
     <Button type="button" variant="outline" size="sm" className="run-compact" onClick={() => setOpen(true)}>View JSON</Button>
     <JsonDialog open={open} onOpenChange={setOpen} title="Unit output" extra={<CopyField label="Unit id" value={unit.unit_id} />}
+      summary={(() => { const entries = unitOutputEntries(output); return entries.codes.length + entries.globals.length > 0 ? <UnitOutputSummary {...entries} /> : undefined; })()}
       value={output} loading={open && !error && output === undefined} error={error || undefined}
       onRetry={() => { setError(''); setAttempt(n => n + 1); }} />
   </>;

@@ -1,6 +1,7 @@
 import type { DatasetMetadata, SourceMedia, TranscriptOrigin } from './api';
 
 const MEDIA_LABEL: Record<SourceMedia, string> = { video: 'Video', audio: 'Audio', transcript: 'transcript' };
+const MITI_LABEL = 'MITI version';
 const MEDIA_ORDER: SourceMedia[] = ['video', 'audio', 'transcript'];
 const ORIGIN_LABEL: Record<TranscriptOrigin, string> = {
   human: 'human', auto_captions: 'auto captions',
@@ -14,15 +15,22 @@ export function originalMedia(media: SourceMedia[] = []): string {
   return present.map((m, i) => (i === 0 ? MEDIA_LABEL[m] : MEDIA_LABEL[m].toLowerCase())).join(' + ');
 }
 
-/** One-line description: Original / Transcript origin / Labels / MITI version. */
-export function sourceLine(d: Partial<Pick<DatasetMetadata,
-  'source_media' | 'transcript_origin' | 'labels_summary' | 'miti_version' | 'label_scheme' | 'language'>>): string {
-  const parts = [`Original: ${originalMedia(d.source_media)}`];
-  if (d.transcript_origin) parts.push(`Transcript: ${ORIGIN_LABEL[d.transcript_origin]}`);
-  if (d.labels_summary) parts.push(`Labels: ${d.labels_summary}`);
-  if (d.miti_version === null) parts.push('Not MITI-coded');
-  else if (d.miti_version) parts.push(`MITI ${d.miti_version}`);
-  if (d.label_scheme) parts.push(`Scheme: ${d.label_scheme}`);
-  if (d.language && !d.language.toLowerCase().startsWith('en')) parts.push(`Language: ${d.language}`);
-  return parts.join(' · ');
+export type SourceField = { label: string; value: string };
+type SourceInput = Partial<Pick<DatasetMetadata,
+  'source_media' | 'transcript_origin' | 'labels_summary' | 'miti_version' | 'label_scheme' | 'language'>>;
+/** Label/value pairs: Original / Transcript origin / Labels / MITI version / Scheme / Language. */
+export function sourceFields(d: SourceInput): SourceField[] {
+  const fields: SourceField[] = [{ label: 'Original', value: originalMedia(d.source_media) }];
+  if (d.transcript_origin) fields.push({ label: 'Transcript', value: ORIGIN_LABEL[d.transcript_origin] });
+  if (d.labels_summary) fields.push({ label: 'Labels', value: d.labels_summary });
+  if (d.miti_version === null) fields.push({ label: MITI_LABEL, value: 'Not MITI-coded' });
+  else if (d.miti_version) fields.push({ label: MITI_LABEL, value: `MITI ${d.miti_version}` });
+  if (d.label_scheme) fields.push({ label: 'Scheme', value: d.label_scheme });
+  if (d.language && !d.language.toLowerCase().startsWith('en')) fields.push({ label: 'Language', value: d.language });
+  return fields;
+}
+
+/** One-line description of the same fields; the MITI value stands alone. */
+export function sourceLine(d: SourceInput): string {
+  return sourceFields(d).map(f => f.label === MITI_LABEL ? f.value : `${f.label}: ${f.value}`).join(' · ');
 }
