@@ -30,7 +30,7 @@ function props() {
  const popup=structuredClone(turnFixture) as CompareTurn;
  popup.turn_id='t5';popup.text='Saved text.\n  Spaces preserved.';popup.human={codes:['sr'],note:'Human note.'};
  popup.combos[data.combos[0].combo_key]={missing:null,codes:[['sr'],['cr'],['sr']],rationales:[{session_id:data.session_id,combo_key:data.combos[0].combo_key,repeat:1,rationale:'',withheld:true}],agree:{k:2,r:3}};
- const api={...createEvalApi('',vi.fn()),compareReports:vi.fn().mockResolvedValue({evaluation:'miti',tabs:[{id:'overview',title:'Overview'},{id:'deep-dive',title:'Deep dive'},{id:'more-analysis',title:'More analysis'}],codes:[]}),compareLineTable:vi.fn().mockResolvedValue({rows:[],missing:'human'}),run:vi.fn().mockRejectedValue(new Error('unused')),compareReport:vi.fn(async()=>report),compareLines:vi.fn().mockResolvedValue(data),compareAllLines:vi.fn().mockResolvedValue({sessions:[data,second]}),compareTurn:vi.fn().mockResolvedValue(popup),compareReasoning:vi.fn().mockResolvedValue({...linesFixture,groups:[{code:'empathy',snippets:[{session_id:data.session_id,combo_key:data.combos[0].combo_key,repeat:1,rationale:'Exact global reason.\nMore.',withheld:false,evidence:[{turn_id:'t3',quote:'Synthetic clinician turn 3.'}]}]}],next_cursor:null})};
+ const api={...createEvalApi('',vi.fn()),compareReports:vi.fn().mockResolvedValue({evaluation:'miti',tabs:[{id:'overview',title:'Overview'},{id:'deep-dive',title:'Deep dive'},{id:'more-analysis',title:'More analysis'}],codes:[]}),compareLineTable:vi.fn().mockResolvedValue({rows:[],missing:'human'}),run:vi.fn().mockRejectedValue(new Error('unused')),compareReport:vi.fn(async()=>report),compareLines:vi.fn().mockResolvedValue(data),compareAllLines:vi.fn().mockResolvedValue({sessions:[data,second],unavailable:[]}),compareTurn:vi.fn().mockResolvedValue(popup),compareReasoning:vi.fn().mockResolvedValue({...linesFixture,groups:[{code:'empathy',snippets:[{session_id:data.session_id,combo_key:data.combos[0].combo_key,repeat:1,rationale:'Exact global reason.\nMore.',withheld:false,evidence:[{turn_id:'t3',quote:'Synthetic clinician turn 3.'}]}]}],next_cursor:null})};
  return {data,second,report,get meta(){return report.meta;},api,state:{view:'compare' as const,runs:data.run_ids,tab:'lines' as const,session:data.session_id},navigate:vi.fn(),legend:data.combos.map((combo,index)=>({combo,letter:String.fromCharCode(65+index),label:combo.combo_key})),codes:testCodes};
 }
 it('shows n/a in the human lane header when the session has no quality label', () => {
@@ -52,7 +52,7 @@ it.each([
  expect(screen.getByText('no line-level output (human)')).toBeTruthy();
  expect(screen.queryByRole('table')).toBeNull();
  expect(screen.queryByLabelText('Human code')).toBeNull();
- const otherSession = quality === 'high' ? 'syn-02' : 'syn-01';
+ const otherSession = hlqcFixture[quality === 'high' ? 'syn-02' : 'syn-01'].body.session_id;
  fireEvent.change(screen.getByLabelText('Session'), { target: { value: otherSession } });
  expect(p.navigate).toHaveBeenCalledWith(expect.objectContaining({ session: otherSession }));
 });
@@ -385,6 +385,21 @@ it('keeps quality labels with their own session in All', () => {
  const [first, second] = screen.getAllByRole('table');
  expect(within(first).getByRole('columnheader', { name: 'Human Quality label: high' })).toBeTruthy();
  expect(within(second).getByRole('columnheader', { name: 'Human Quality label: n/a' })).toBeTruthy();
+});
+
+it.each([true,false])('All shows unavailable sessions alongside available data (%s)', available => {
+ const p=allProps();
+ const unavailable=[
+  {session_id:'changed',reason:'transcript_changed'},
+  {session_id:'missing',reason:'not_found'},
+ ];
+ p.meta.session_labels={...p.meta.session_labels,changed:'Changed source',missing:'Missing source'};
+ render(<LineView {...p} data={{sessions:available?[p.data]:[],unavailable}} />);
+ expect(screen.getByRole('heading',{name:'Changed source'})).toBeTruthy();
+ expect(screen.getByText('The saved transcript changed since this run; lines cannot be shown.')).toBeTruthy();
+ expect(screen.getByRole('heading',{name:'Missing source'})).toBeTruthy();
+ expect(screen.getByText('Saved lines are unavailable for this session.')).toBeTruthy();
+ expect(screen.queryAllByRole('table')).toHaveLength(available?1:0);
 });
 
 it('All applies code, prediction and disagreement filters across every session',()=>{

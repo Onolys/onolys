@@ -133,7 +133,7 @@ export function createCompareApi(client: Client<paths>) {
     compareAllLines: async (runs: string[], signal?: AbortSignal): Promise<CompareAllLines> => {
       const data = checked(await responseData(client.GET('/v1/compare/lines', {
         params: { query: { ...runQuery(runs), session: 'all' } }, signal,
-      })), shape({ sessions: array(projection('lines')) }));
+      })), shape({ sessions: array(projection('lines')), unavailable: array(shape({ session_id: string, reason: string })) }));
       if (!('sessions' in data)) throw new ComparePayloadError();
       return data;
     },

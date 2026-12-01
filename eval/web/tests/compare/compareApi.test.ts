@@ -46,12 +46,13 @@ it('retains normalized backend error envelopes too',async()=>{
  await expect(api.compareReport(runs,'overview')).rejects.toMatchObject({status:404,code:'not_found',message:'Run missing'});
 });
 it('loads every session\'s lines from /compare/lines and checks each payload',async()=>{
- const fetcher=vi.fn().mockResolvedValue(new Response(JSON.stringify({sessions:[lines]})));
+ const unavailable=[{session_id:'missing',reason:'transcript_changed'}];
+ const fetcher=vi.fn().mockResolvedValue(new Response(JSON.stringify({sessions:[lines],unavailable})));
  const api=createEvalApi('https://eval',fetcher);
- expect((await api.compareAllLines(runs)).sessions).toHaveLength(1);
+ expect(await api.compareAllLines(runs)).toEqual({sessions:[lines],unavailable});
  const parsed=new URL(fetcher.mock.calls[0][0].url);expect(parsed.pathname).toBe('/v1/compare/lines');expect(Object.fromEntries(parsed.searchParams)).toEqual({runs:'r1,r2',session:'all'});
 });
-it.each([null,{}, {sessions:'bad'}, {sessions:[{}]}])('rejects malformed all-lines payload %j',async payload=>{
+it.each([null,{}, {sessions:'bad'}, {sessions:[{}],unavailable:[]}, {sessions:[],unavailable:[{}]}])('rejects malformed all-lines payload %j',async payload=>{
  const api=createEvalApi('',vi.fn().mockResolvedValue(new Response(JSON.stringify(payload))));
  await expect(api.compareAllLines(runs)).rejects.toBeInstanceOf(ComparePayloadError);
 });

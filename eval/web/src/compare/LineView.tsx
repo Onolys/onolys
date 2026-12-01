@@ -8,6 +8,7 @@ import type { CompareTabProps } from './compareTypes';
 import { LineFilters } from './line/LineFilters';
 import { HumanQualityLabel, LaneTable } from './line/LaneTable';
 import { LinePopup } from './line/LinePopup';
+import { changedTranscriptMessage } from './line/lineShared';
 import { SessionRatings } from './line/SessionRatings';
 import { LineTable } from './LineTable';
 import { LINE_MULTI, LINE_NONE } from '../constants';
@@ -96,7 +97,11 @@ function LineLanes({data,meta,state,navigate,legend,api,codes}:LineLanesProps) {
  </Fragment>;
  return <><LineFilters sessionOnly={sessionOnly} state={state} sessionId={all?ALL_SESSIONS:first.session_id} sessions={meta.header.line_sessions??sessions.map(d=>({session_id:d.session_id,matched_lines:null}))} labels={labels} codes={codes} differing={differingCount} comboLabel={state.combo?letter(state.combo):undefined} reasons={canToggleReasons?{shown:showReasons,setShown:setShowReasons}:undefined} change={change}/>
  {sessions.map((d,i)=>all&&filtering&&derived[i].turns.length===0&&!derived[i].unusable?null:section(d,derived[i]))}
- {all&&filtering&&derived.every(item=>item.turns.length===0&&!item.unusable)&&<p>No matching lines</p>}
+ {all&&data.unavailable.map(({session_id,reason})=><Fragment key={session_id}>
+  <h3 className="line-verbatim">{sessionLabel(labels,session_id)}</h3>
+  <p className={NOTE}>{reason==='transcript_changed'?changedTranscriptMessage:'Saved lines are unavailable for this session.'}</p>
+ </Fragment>)}
+ {all&&filtering&&derived.length>0&&derived.every(item=>item.turns.length===0&&!item.unusable)&&<p>No matching lines</p>}
  <LinePopup turnId={single?state.turn:undefined} selected={selected} letter={letter} index={index} loaded={active}
   supportsReasons={key=>derived[0]?.lane(key)?.supports_reasons !== false}
   unavailable={single?derived[0].unavailable:()=>null} retry={()=>setAttempt(n=>n+1)} onClose={()=>navigate({...state,turn:undefined})} returnFocus={returnFocus}/>

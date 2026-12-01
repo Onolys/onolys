@@ -18,6 +18,7 @@ import { ReportView } from './report/ReportView';
 import { CodeLegend } from './CodeLegend';
 import { GlobalView, selectedGlobals } from './GlobalView';
 import { LineView } from './LineView';
+import { changedTranscriptMessage } from './line/lineShared';
 import { comboLetter } from '../ui/chart/theme';
 import './compare.css';
 
@@ -28,7 +29,7 @@ type Candidate = { legend: ComboLegendEntry; failure?: FailedCombo };
 function Failure({error,runId,retry}:{error:unknown;runId?:string;retry:()=>void}) {
  if(error instanceof ApiError && error.status===404)return <div role="alert"><p>Run not found</p><EvalLink state={{view:'history'}}>History</EvalLink></div>;
  if(error instanceof ApiError && error.status===409 && ['no_completed_runs','not_finished'].includes(error.code??''))return <div role="alert"><p>No completed runs to compare yet</p>{runId?<EvalLink state={{view:'run',run:runId}}>Back to run</EvalLink>:<EvalLink state={{view:'history'}}>History</EvalLink>}</div>;
- if(error instanceof ApiError && error.status===409 && error.code==='transcript_changed')return <div role="alert"><p>The saved transcript changed since this run; lines cannot be shown.</p></div>;
+ if(error instanceof ApiError && error.status===409 && error.code==='transcript_changed')return <div role="alert"><p>{changedTranscriptMessage}</p></div>;
  return <div role="alert"><p>{error instanceof Error ? error.message : 'Could not load comparison. Please try again.'}</p><Button onClick={retry}>Retry</Button></div>;
 }
 
