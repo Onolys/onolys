@@ -70,6 +70,18 @@ def comparison_identity(session: EvalSession) -> dict:
     }
 
 
+def legacy_session_set_hash(sessions: list[EvalSession]) -> str:
+    """Verify run records made before comparison included per-session settings."""
+    keys = ("source", "item", "dataset_session_id", "transcript_sha256", "gold_sha256")
+    identities = [tuple(identity[key] for key in keys)
+                  for identity in map(comparison_identity, sessions)]
+    return canonical_sha256(sorted(identities, key=canonical_bytes))
+
+
+def matches_saved_set(sessions: list[EvalSession], canonical: str, saved: str) -> bool:
+    return saved == canonical or saved == legacy_session_set_hash(sessions)
+
+
 def session_set_hash(sessions: list[EvalSession]) -> str:
     """Order-independent hash of the sessions' comparison identities."""
     identities = [comparison_identity(session) for session in sessions]
@@ -161,12 +173,15 @@ def ensure_session(services, source: SessionSource) -> str:
         "language": session_language(source.language or "auto", transcript.language),
         "clinician_speaker": clinician,
     }
-    fingerprint = canonical_sha256(inputs)
-    session = EvalSession(
-        sid=fingerprint[:32], input_sha256=fingerprint, title=source.title, **inputs
-    )
+    session = EvalSession(sid="", input_sha256="", title=source.title, **inputs)
+    fingerprint = session_fingerprint(session)
+    session = session.model_copy(update={"sid": fingerprint[:32], "input_sha256": fingerprint})
     services.repository.create_session(session)
     return session.sid
+
+
+def session_fingerprint(session: EvalSession) -> str:
+    return canonical_sha256(session.model_dump(exclude={"id", "sid", "title", "input_sha256"}))
 
 
 class SessionOps:

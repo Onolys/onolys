@@ -10,6 +10,7 @@ from onolys_eval_backend.eval_sessions import (
     EvalSession,
     SessionSource,
     read_transcript,
+    session_fingerprint,
 )
 from onolys_eval_backend.runs.responses import SavedInputUnavailable
 
@@ -66,8 +67,8 @@ def upload_sources(services, body, owner_uid):
     ]
 
 
-def pinned_sessions(services, ref, pinned) -> list[EvalSession]:
-    """Read the original sessions in order and verify their pinned transcripts."""
+def saved_sessions(repository, ref, pinned) -> list[EvalSession]:
+    """Read the saved sessions in order and verify their pinned metadata."""
     gone = "A saved input session is no longer available. Create a new run."
     entries = sorted(pinned.items(), key=lambda item: item[1]["order"])
     expected = ref.session_ids if ref.dataset_id else [ref.upload_id]
@@ -77,16 +78,36 @@ def pinned_sessions(services, ref, pinned) -> list[EvalSession]:
     changed = "A saved input transcript has changed. Create a new run."
     sessions = []
     for sid, entry in entries:
-        session = services.repository.get_session(sid)
-        if session is None or session.sid != sid:
+        session = repository.get_session(sid)
+        if session is None:
             raise SavedInputUnavailable(gone)
         if session.transcript_ref.sha256 != entry["transcript_sha256"]:
             raise SavedInputUnavailable(changed)
+        fingerprint = session_fingerprint(session)
+        if (
+            session.sid != sid or session.sid != fingerprint[:32]
+            or session.input_sha256 != fingerprint
+            or session.dataset_session_id != entry["dataset_session_id"]
+            or session.source != ("dataset" if ref.dataset_id else "upload")
+            or session.dataset_id != ref.dataset_id
+        ):
+            raise SavedInputUnavailable("A saved input session has changed. Create a new run.")
+        sessions.append(session)
+    return sessions
+
+
+def pinned_sessions(services, ref, pinned) -> list[EvalSession]:
+    """Read the original sessions and verify their pinned transcript blobs."""
+    sessions = saved_sessions(services.repository, ref, pinned)
+    for session in sessions:
         try:
             read_transcript(services.blobs, session)
         except BlobNotFoundError:
-            raise SavedInputUnavailable(gone) from None
+            raise SavedInputUnavailable(
+                "A saved input session is no longer available. Create a new run."
+            ) from None
         except ValueError:
-            raise SavedInputUnavailable(changed) from None
-        sessions.append(session)
+            raise SavedInputUnavailable(
+                "A saved input transcript has changed. Create a new run."
+            ) from None
     return sessions

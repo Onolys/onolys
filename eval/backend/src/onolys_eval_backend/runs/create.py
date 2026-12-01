@@ -15,6 +15,7 @@ from onolys_eval_backend.eval_sessions import (
     EvalSession,
     canonical_sha256,
     ensure_session,
+    matches_saved_set,
     session_set_hash,
 )
 from onolys_eval_backend.logs import emit
@@ -222,7 +223,7 @@ def rerun_saved(services, config, saved, body, created_by, owner_uid):
 
     sessions = pinned_sessions(services, ref, saved.get("sessions") or {})
     set_hash = session_set_hash(sessions)
-    if set_hash != saved["session_set_hash"]:
+    if not matches_saved_set(sessions, set_hash, saved["session_set_hash"]):
         raise SavedInputUnavailable("The saved input sessions have changed. Create a new run.")
     snapshot = RouteSnapshot.model_validate(saved["route_snapshot"])
     provenance = {

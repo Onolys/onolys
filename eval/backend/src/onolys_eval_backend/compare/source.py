@@ -10,9 +10,16 @@ from onolys_eval.summary.source import SourceNotFound
 from onolys_eval_backend import eval_view
 from onolys_eval_backend.access import can_read_run
 from onolys_eval_backend.catalog import read_dataset
-from onolys_eval_backend.compare.errors import GoldHashMismatch, ReadLimitExceeded
+from onolys_eval_backend.compare.errors import CompareError, GoldHashMismatch, ReadLimitExceeded
 from onolys_eval_backend.constants import GOLD_PREFIX, MAX_COMPARE_ATTEMPTS, MAX_UNITS
-from onolys_eval_backend.eval_sessions import canonical_sha256
+from onolys_eval_backend.eval_sessions import (
+    EvalSession,
+    canonical_sha256,
+    matches_saved_set,
+    session_set_hash,
+)
+from onolys_eval_backend.runs.responses import InputRef, SavedInputUnavailable
+from onolys_eval_backend.runs.sources import saved_sessions
 
 
 class ServiceEvalRunSource:
@@ -27,6 +34,7 @@ class ServiceEvalRunSource:
         self.max_runs, self.max_attempts = max_runs, max_attempts
         self._groups: dict[str, dict] = {}
         self._cells: dict[str, list[dict]] = {}
+        self._sessions: dict[str, EvalSession] = {}
 
     def authorize_runs(self, run_ids: Sequence[str]) -> None:
         """Check every run before the first projected cell or blob read."""
@@ -45,22 +53,28 @@ class ServiceEvalRunSource:
         attempts = sum(len(s.get("runs") or []) for s in sessions_raw.values())
         if planned > self.max_runs or attempts > self.max_attempts:
             raise ReadLimitExceeded(eval_run_id)
+        try:
+            ref = InputRef.model_validate(doc["input"])
+            pinned = saved_sessions(self.services.repository, ref, sessions_raw)
+        except (SavedInputUnavailable, ValueError) as exc:
+            raise CompareError(422, "runs_not_comparable") from exc
+        set_hash = session_set_hash(pinned)
+        if not matches_saved_set(pinned, set_hash, doc["session_set_hash"]):
+            raise CompareError(422, "runs_not_comparable")
         self._groups[eval_run_id] = doc
         self._cells.pop(eval_run_id, None)
-        cells = self.cells(eval_run_id)
-        gold_refs = {cell["sid"]: cell.get("gold_ref") for cell in cells}
-        sessions = [{"session_id": sid, "dataset_session_id": entry["dataset_session_id"],
-                     "gold_sha256": (gold_refs.get(sid) or {}).get("sha256"),
-                     "transcript_sha256": entry["transcript_sha256"]}
-                    for sid, entry in sorted(sessions_raw.items(), key=lambda kv: kv[1]["order"])]
+        self._sessions.update((session.sid, session) for session in pinned)
+        sessions = [{"session_id": session.sid, "dataset_session_id": session.dataset_session_id,
+                     "gold_sha256": session.gold_ref.sha256 if session.gold_ref else None,
+                     "transcript_sha256": session.transcript_ref.sha256}
+                    for session in pinned]
         model = doc["route_snapshot"]["route"]["litellm_id"]
         combo = {**doc["combo"], "combo_key": eval_run_id, "litellm_id": model,
                  "provider": model.split("/")[0],
                  **{key: doc[key] for key in (
                      "engine", "engine_version", "status", "failed_units")}}
-        keys = ("status", "session_set_hash", "session_count", "repeats",
-                "cancelled_at")
-        return {**{key: doc[key] for key in keys},
+        keys = ("status", "session_count", "repeats", "cancelled_at")
+        return {**{key: doc[key] for key in keys}, "session_set_hash": set_hash,
                 "name": doc.get("name"), "dataset_id": doc["input"].get("dataset_id"),
                 "sessions": sessions, "combo": combo,
                 "progress": {key: doc[key] for key in ("done_units", "total_units")}}
@@ -72,11 +86,12 @@ class ServiceEvalRunSource:
             self._cells[eval_run_id] = [
                 {**c, "combo_key": eval_run_id}
                 for c in eval_view.list_cells(
-                    self.services, eval_run_id, self._groups[eval_run_id])]
+                    self.services, eval_run_id, self._groups[eval_run_id],
+                    sessions=self._sessions)]
         return self._cells[eval_run_id]
 
     def _session(self, sid):
-        session = self.services.repository.get_session(sid)
+        session = self._sessions.get(sid)
         if session is None:
             raise SourceNotFound(sid)
         return session

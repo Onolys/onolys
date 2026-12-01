@@ -21,8 +21,8 @@ def _ordered_sessions(doc):
     return sorted(doc["sessions"].items(), key=lambda item: item[1]["order"])
 
 
-def _gold_ref(services, sid):
-    session = services.repository.get_session(sid)
+def _gold_ref(services, sid, sessions):
+    session = services.repository.get_session(sid) if sessions is None else sessions[sid]
     return session.gold_ref.model_dump() if session and session.gold_ref else None
 
 
@@ -30,12 +30,12 @@ def load_report(services, cell: dict) -> dict | None:
     return services.repository.get_report(cell["run_id"]) if cell.get("run_id") else None
 
 
-def _cells(services, doc):
+def _cells(services, doc, *, sessions=None):
     native = {cell.cell_id: cell
               for cell in services.repository.list_cells(doc["eval_run_id"])}
     out = []
     for sid, entry in _ordered_sessions(doc):
-        gold_ref = _gold_ref(services, sid)
+        gold_ref = _gold_ref(services, sid, sessions)
         for plan in plan_cells(doc):
             refs = [ref for ref in entry["runs"]
                     if (ref["engine"], ref["combo_key"], ref["repeat"])
@@ -66,9 +66,9 @@ def _cells(services, doc):
     return out
 
 
-def list_cells(services, eval_run_id: str, doc: dict | None = None) -> list[dict]:
+def list_cells(services, eval_run_id: str, doc: dict | None = None, *, sessions=None) -> list[dict]:
     doc = doc if doc is not None else services.repository.get_run(eval_run_id)
-    return [item[0] for item in _cells(services, doc)] if doc else []
+    return [item[0] for item in _cells(services, doc, sessions=sessions)] if doc else []
 
 
 def _scores(services, cell):
