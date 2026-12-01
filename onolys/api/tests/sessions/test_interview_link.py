@@ -161,7 +161,8 @@ async def test_link_is_atomic_under_a_race(repo):
     import threading
     from concurrent.futures import ThreadPoolExecutor
 
-    from onolys_api.data.models import RatingDraftDoc, SessionDoc, SessionStatusDoc
+    from onolys_api.data.models import SessionDoc, SessionStatusDoc
+    from onolys_api.rating.docs import RatingDraftDoc
 
     iid = interview(repo)
     barrier = threading.Barrier(2)
