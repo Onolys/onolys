@@ -4,8 +4,12 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from helpers.app import AUTH, client
+from helpers.dataset_seed import write_dataset
+from helpers.native import source
 from helpers.runs import SEL2, start
 from helpers.scheduler import finish, group, provider, tick
+
+from onolys_eval_backend.uploads.common import read_json
 
 pytestmark = pytest.mark.emulator
 
@@ -63,6 +67,12 @@ def test_no_new_admission_while_live_worker_finishes(native_services, first_outc
 
 def test_cancelling_one_run_preserves_finished_work_and_its_launch_sibling(services):
     s = services
+    # The cancellation exercise executes a real cell, so its input must pass the engine checks.
+    full = source(s)
+    transcript = read_json(s.datasets, full.transcript_path)
+    write_dataset(s, "synthetic", [{
+        "dataset_session_id": "one", "title": "One", "transcript": transcript, "coded_span": None,
+    }], change_goal="Synthetic goal")
     launch = start(client(services=s), selection=SEL2, repeats=3, engines=["oneshot-single"])
     assert launch.status_code == 200, launch.text
     first, second = launch.json()["runs"]
