@@ -34,7 +34,7 @@ const MESSAGES = {
   upstream_unavailable: "A service we depend on is busy right now. Please try again in a minute.",
   daily_cap_reached: "You've reached today's limit.",
   interview_cap_reached: "You've reached your AI interview limit.",
-  concurrent_runs: "You already have a rating running. Wait for it to finish.",
+  concurrent_runs: "You already have a coding run in progress. Wait for it to finish.",
   email_unverified: "Verify your email address to continue. Open Verify email from the menu.",
   invalid_state: "That isn't possible at this stage of the session. Refresh and try again.",
   rate_limited: "You're going a little fast. Wait a moment and try again.",
@@ -86,7 +86,7 @@ export interface MessageContext {
 export function messageForCode(code: string | undefined, ctx: MessageContext = {}): string {
   if (!isKnown(code)) return GENERIC_MESSAGE;
   if (code === "daily_cap_reached" && ctx.resetsAt) {
-    return `You've reached today's limit. You can start the rating after ${ctx.resetsAt}.`;
+    return `You've reached today's limit. You can start the coding run after ${ctx.resetsAt}.`;
   }
   const { limits, audioDurationLimit } = ctx;
   if (code === "audio_too_long" && audioDurationLimit !== undefined) {

@@ -27,7 +27,7 @@ describe("settings: usage failure (I2)", () => {
     const retry = await main().findByRole("button", { name: "Retry" }, { timeout: 4000 });
     expect(main().queryByText("Loading…")).toBeNull();
     await user.click(retry);
-    expect(await main().findByText(/Ratings:/)).toBeInTheDocument();
+    expect(await main().findByText(/Coding runs:/)).toBeInTheDocument();
     expect(main().queryByRole("button", { name: "Retry" })).toBeNull();
   });
 });

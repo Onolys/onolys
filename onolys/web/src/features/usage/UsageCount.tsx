@@ -10,7 +10,7 @@ export function usageTone(left: number, cap: number): string {
   return "text-success";
 }
 
-/** Compact "x/y" (remaining / daily limit), focusable, with a tooltip on hover and focus. */
+/** Compact "x/y" (remaining / daily limit), plain text (not a button: it is data) with a tooltip on hover. */
 export function UsageCountView({ period }: { period: Period }) {
   const left = remaining(period);
   const text = usageLeftText(period);
@@ -18,11 +18,11 @@ export function UsageCountView({ period }: { period: Period }) {
     <TooltipProvider>
       <Tooltip>
         <TooltipTrigger asChild>
-          <button type="button" aria-label={text} className="cursor-default rounded-sm bg-transparent p-0 text-sm font-semibold tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+          <span role="group" aria-label={text} className="cursor-default rounded-sm text-sm font-semibold tabular-nums">
             <span className={usageTone(left, period.cap)}>
               {left}/{period.cap}
             </span>
-          </button>
+          </span>
         </TooltipTrigger>
         <TooltipContent>{text}</TooltipContent>
       </Tooltip>

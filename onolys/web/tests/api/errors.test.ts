@@ -73,7 +73,7 @@ describe("messageForCode", () => {
 
   it("concurrent_runs: tells the user to wait for the running rating", () => {
     expect(messageForCode("concurrent_runs")).toBe(
-      "You already have a rating running. Wait for it to finish.",
+      "You already have a coding run in progress. Wait for it to finish.",
     );
   });
 

@@ -104,7 +104,7 @@ async function signOutViaSettings(page) {
   await expect(page.getByRole("heading", { name: "Settings" })).toBeFocused(); // menu close must not steal page-change focus
   await accountMenu(page, "Sign out");
 }
-/** From the New Session chooser (nav "New Session"), open the upload page via the "Rate a recording" card. */
+/** From the New Session chooser (nav "New Session"), open the upload page via the "Code a recording" card. */
 async function openUpload(page) {
   await page.locator("header nav a", { hasText: "New Session" }).click();
   await page.getByRole("main").getByRole("link", { name: "New session", exact: true }).click();

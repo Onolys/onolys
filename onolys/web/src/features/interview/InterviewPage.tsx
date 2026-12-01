@@ -39,7 +39,7 @@ import { getJob } from "../upload/uploader";
 import { USAGE_KEY } from "../usage/useUsage";
 import { clientInfo } from "./audio/clientInfo";
 import { createAudioEngine, type AudioEngine } from "./audio/engine";
-import { clock, recordingFile } from "./capText";
+import { clock, recordingFile } from "./recording";
 import { createLiveController, type LiveController, type LiveState } from "./live/controller";
 import { ROUTES, sessionPath } from "../../constants";
 

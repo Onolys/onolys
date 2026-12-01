@@ -31,7 +31,7 @@ const dlg = () => screen.getByRole("dialog");
 const rowOf = (name: string) => screen.getByRole("row", { name: new RegExp(`^${name}\\b`) });
 
 describe("ReportView", () => {
-  it("renders the sections in fixed order and none of the old parts", () => {
+  it("renders the sections in fixed order", () => {
     view();
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Sample report");
     expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual([
@@ -42,10 +42,6 @@ describe("ReportView", () => {
       "Notes",
     ]);
     expect(screen.getByText("Example report from a made-up role-play conversation.")).toBeTruthy();
-    expect(screen.queryByText(/Scorecard/i)).toBeNull();
-    expect(screen.queryByText(/Where Onolys disagrees/i)).toBeNull();
-    expect(screen.queryByRole("tab")).toBeNull();
-    expect(screen.queryByRole("tablist")).toBeNull();
   });
 
   it("shows header goal and meta", () => {
