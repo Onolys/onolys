@@ -1,12 +1,12 @@
-name: pr-preview-cleanup
+name: prod-pr-preview-cleanup
 
 # Delete the PR preview: restore the onolys-api-staging service template to the serving revision (no-op normally),
 # remove tag pr-<N> from it, delete that PR's revisions, delete Hosting channel pr-<N>. Not-found is ignored,
-# so re-running on a clean PR succeeds. Same target and WIF identity as pr-preview.yml (isolated staging with the limited
+# so re-running on a clean PR succeeds. Same target and WIF identity as prod-pr-preview.yml (isolated staging with the limited
 # pr-preview-staging identity in vars.STAGING_GCP_PROJECT); same-repo PRs only (fork PRs have none).
 # Authorized-domain note: firebase-tools may warn that it cannot remove the channel domain from Firebase Auth; the preview identity
 # deliberately has no firebaseauth.admin, so that warning is accepted (previews use email/password, no Google sign-in).
-# Shares the concurrency group with pr-preview.yml and cancels an in-flight deploy for the same PR.
+# Shares the concurrency group with prod-pr-preview.yml and cancels an in-flight deploy for the same PR.
 on:
   pull_request:
     types: [closed]

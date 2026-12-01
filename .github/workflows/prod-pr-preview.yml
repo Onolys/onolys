@@ -1,4 +1,4 @@
-name: pr-preview
+name: prod-pr-preview
 
 # One preview per same-repo PR: a NO-TRAFFIC TAGGED REVISION (tag pr-<N>) of the staging API service
 # onolys-api-staging (combined mode, fake adapters, staging DB) + Firebase Hosting channel pr-<N> on the staging site
@@ -9,18 +9,18 @@ name: pr-preview
 # Target: previews run in the isolated staging project (vars.STAGING_GCP_PROJECT, site vars.STAGING_HOSTING_SITE) as
 # the dedicated, limited identity pr-preview-staging via the pull_request-only WIF provider in its own pool github-pr
 # (STAGING_PREVIEW_WIF_PROVIDER / STAGING_PREVIEW_SA, Terraform outputs pr_preview_wif_provider / pr_preview_service_account of
-# infra/ with staging/terraform.tfvars). That identity has no worker/voice/Firestore-rules grants and cannot be used from main-only deploy
+# onolys/infra/ with staging/terraform.tfvars). That identity has no worker/voice/Firestore-rules grants and cannot be used from main-only deploy
 # workflows; the preview revision itself runs as the api runtime SA and can read that SA's staging secrets. Missing preview
 # vars fail fast (release_target.py preview) instead of authenticating as another identity.
-# Fork PRs get no preview (no secrets, no WIF). Cleanup: pr-preview-cleanup.yml.
+# Fork PRs get no preview (no secrets, no WIF). Cleanup: prod-pr-preview-cleanup.yml.
 #
 # Shared-service safety (a preview deploy rewrites the staging API service template, see "restore" below):
 #  - Restore: right after the deploy, `pr_preview.sh restore-template` puts the service template back to the config of the revision
 #    that serves traffic (Cloud Run v2 PATCH, updateMask=template: traffic and the pr-<N> tag are untouched), so Terraform sees no
 #    drift and a later template-based revision never starts in preview mode. The step runs even if the deploy step failed after
-#    creating the revision; pr-preview-cleanup.yml runs it again (no-op when already matching).
+#    creating the revision; prod-pr-preview-cleanup.yml runs it again (no-op when already matching).
 #  - env/flags this workflow overrides (SERVICE_MODE, PR_PREVIEW, ADAPTERS, GIT_SHA, CORS_ORIGINS, --no-cpu-throttling) are also all
-#    re-specified by deploy-staging.yml (deploy-api inputs env_vars + flags), a second line of defence.
+#    re-specified by prod-deploy-staging.yml (deploy-api inputs env_vars + flags), a second line of defence.
 #  - --no-traffic: preview revisions never get traffic; deploy-staging moves 100% to its own, explicitly named revision.
 #  - No shared concurrency group with deploy-staging on purpose: GitHub cancels the older PENDING run of a group, so a
 #    queued staging deploy could be dropped by a preview. Races are safe instead: Cloud Run rejects a stale template
@@ -33,19 +33,19 @@ name: pr-preview
 on:
   pull_request:
     types: [opened, synchronize, reopened]
-    # Only what the preview consumes: the api image (api/Dockerfile, build context = repo root), the web build, the
+    # Only what the preview consumes: the api image (onolys/api/Dockerfile, build context = repo root), the web build, the
     # pr_preview helper. No ruleset/branch protection requires this check (verified 2026-11-24), so a skipped run is fine.
     paths:
-      - api/**
-      - web/**
-      - engine/**
-      - infra/models.yaml
-      - infra/*/*.yaml
+      - onolys/api/**
+      - onolys/web/**
+      - onolys/engine/**
+      - onolys/infra/models.yaml
+      - onolys/infra/*/*.yaml
       - pyproject.toml
       - uv.lock
       - .dockerignore
       - scripts/ci/pr_preview.sh
-      - .github/workflows/pr-preview.yml
+      - .github/workflows/prod-pr-preview.yml
 
 concurrency:
   group: pr-preview-${{ github.event.number }}
@@ -123,7 +123,7 @@ jobs:
         uses: docker/build-push-action@v6
         with:
           context: .
-          file: api/Dockerfile
+          file: onolys/api/Dockerfile
           push: true
           tags: ${{ steps.vars.outputs.repo }}:pr-${{ github.event.number }}-${{ github.event.pull_request.head.sha }}
           build-args: GIT_SHA=${{ github.event.pull_request.head.sha }}
@@ -143,9 +143,9 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: web/package-lock.json
+          cache-dependency-path: onolys/web/package-lock.json
       - name: Build web (staging settings)
-        working-directory: web
+        working-directory: onolys/web
         env:
           VITE_API_BASE_URL: ${{ steps.api.outputs.url }}/v1
           VITE_FIREBASE_PROJECT_ID: ${{ env.PROJECT }}
@@ -166,19 +166,19 @@ jobs:
           voice_url="$(gcloud run services describe "$SERVICE" --project "$PROJECT" --region "$REGION" --format json \
             | jq -r '[.spec.template.spec.containers[0].env[]? | select(.name == "VOICE_URL") | .value][0] // empty')"
           [ -n "$voice_url" ] || { echo "no VOICE_URL on $SERVICE" >&2; exit 1; }
-          python3 scripts/ci/release_target.py voice web/firebase.json "$voice_url"
+          python3 scripts/ci/release_target.py voice onolys/web/firebase.json "$voice_url"
       - name: Generate firebase config (tag URL allowed in CSP connect-src, no /v1/** rewrite)
         env:
           API_URL: ${{ steps.api.outputs.url }}
-        run: bash scripts/ci/pr_preview.sh firebase-config "$API_URL" web/firebase.json web/firebase.preview.json
+        run: bash scripts/ci/pr_preview.sh firebase-config "$API_URL" onolys/web/firebase.json onolys/web/firebase.preview.json
       - name: Deploy Hosting channel pr-<N> (7 days)
         id: hosting
         env:
           CHANNEL: ${{ steps.vars.outputs.channel }}
         run: |
-          python3 scripts/ci/release_target.py hosting web/firebase.preview.json "$PROJECT" app-staging "$STAGING_SITE"
+          python3 scripts/ci/release_target.py hosting onolys/web/firebase.preview.json "$PROJECT" app-staging "$STAGING_SITE"
           npx --yes firebase-tools@${{ env.FIREBASE_TOOLS_VERSION }} hosting:channel:deploy "$CHANNEL" \
-            --config web/firebase.preview.json --only app-staging --expires 7d \
+            --config onolys/web/firebase.preview.json --only app-staging --expires 7d \
             --project "$PROJECT" --non-interactive --json > channel.json
           url="$(bash scripts/ci/pr_preview.sh channel-url channel.json "$STAGING_SITE")" || { cat channel.json >&2; exit 1; }
           echo "url=$url" >> "$GITHUB_OUTPUT"

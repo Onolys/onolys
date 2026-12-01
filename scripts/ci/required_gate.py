@@ -7,27 +7,37 @@ import json
 import os
 import urllib.request
 
+# prod-ci jobs gated by `changes` outputs. The area flag decides whether the pipeline runs at all
+# (push to main: every flag equals it; PR: package flags are narrower).
 JOB_FLAGS = {
-    "engine": "engine",
-    "api-unit": "api", "api-emulator": "api", "api-coverage": "api",
-    "api-rules": "rules", "api-image": "api",
-    "web": "web", "web-e2e": "web", "infra": "infra",
+    "prod-engine": "engine",
+    "prod-api-unit": "api", "prod-api-emulator": "api", "prod-api-coverage": "api",
+    "prod-api-rules": "rules", "prod-api-image": "api",
+    "prod-web": "web", "prod-web-e2e": "web", "prod-infra": "infra",
 }
+GUARD_JOB = "prod-guards"
+AREA_FLAG = "prod"
 
 
 def validate(needs: dict, event: str, elapsed: float) -> list[str]:
     errors = []
-    for name in ("changes", "guards"):
-        if needs.get(name, {}).get("result") != "success":
-            errors.append(f"{name} must succeed")
+    if needs.get("changes", {}).get("result") != "success":
+        errors.append("changes must succeed")
     flags = needs.get("changes", {}).get("outputs", {})
-    for name, flag in JOB_FLAGS.items():
+    gated = {GUARD_JOB: AREA_FLAG, **JOB_FLAGS}
+    for flag in dict.fromkeys(gated.values()):
         if flags.get(flag) not in ("true", "false"):
             errors.append(f"missing/invalid routing flag: {flag}")
-        if event != "pull_request" and flags.get(flag) != "true":
-            errors.append(f"exact-candidate check must select {flag}")
+    if event != "pull_request":
+        # Exact-candidate run: the area decision forces every flag alike (all selected, or all skipped).
+        for flag in dict.fromkeys(JOB_FLAGS.values()):
+            if flags.get(flag) in ("true", "false") and flags.get(flag) != flags.get(AREA_FLAG):
+                errors.append(
+                    f"exact-candidate check must route every flag alike; {flag}={flags.get(flag)} "
+                    f"but {AREA_FLAG}={flags.get(AREA_FLAG)}")
+    for name, flag in gated.items():
         selected = flags.get(flag) == "true"
-        if name == "web-e2e":
+        if name == "prod-web-e2e":
             selected = selected or flags.get("api") == "true"
         result = needs.get(name, {}).get("result")
         if result != "success" and (selected or result != "skipped"):

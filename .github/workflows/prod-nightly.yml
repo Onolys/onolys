@@ -1,4 +1,4 @@
-name: Nightly
+name: prod-nightly
 
 # Slower end-to-end checks that do not run on every PR.
 on:
@@ -16,7 +16,7 @@ jobs:
       actions: read
       contents: read
       pull-requests: read
-    uses: ./.github/workflows/ci.yml
+    uses: ./.github/workflows/prod-ci.yml
 
   api-nightly:
     env:
@@ -38,7 +38,7 @@ jobs:
           node-version: 22
       - uses: ./.github/actions/setup-emulators
       - run: uv sync --frozen --package onolys-api
-      - run: uv run --no-sync --package onolys-api pytest api -m "nightly and not live" --durations=10
+      - run: uv run --no-sync --package onolys-api pytest onolys/api -m "nightly and not live" --durations=10
 
   api-emulator-matrix:
     env:
@@ -46,7 +46,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python: ["3.12"] # must satisfy api/pyproject.toml requires-python
+        python: ["3.12"] # must satisfy onolys/api/pyproject.toml requires-python
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
@@ -64,8 +64,8 @@ jobs:
       - run: uv sync --frozen --package onolys-api
       - name: Complete serial emulator suite (separate JVM per matrix runner)
         run: |
-          ~/.firebase-tools/node_modules/.bin/firebase emulators:exec --config firebase/firebase.json --only firestore,auth --project demo-onolys \
-            'uv run --no-sync --package onolys-api pytest api -m "firestore and not live and not nightly" --durations=25'
+          ~/.firebase-tools/node_modules/.bin/firebase emulators:exec --config onolys/firebase/firebase.json --only firestore,auth --project demo-onolys \
+            'uv run --no-sync --package onolys-api pytest onolys/api -m "firestore and not live and not nightly" --durations=25'
 
   browser-matrix:
     strategy:
@@ -76,7 +76,7 @@ jobs:
     timeout-minutes: 12
     defaults:
       run:
-        working-directory: web
+        working-directory: onolys/web
     env:
       FIREBASE_TOOLS_VERSION: 15.37.0
       E2E_BROWSER: ${{ matrix.browser }}
@@ -86,7 +86,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: web/package-lock.json
+          cache-dependency-path: onolys/web/package-lock.json
       - uses: ./.github/actions/setup-emulators
       - uses: astral-sh/setup-uv@v5
         with:
@@ -104,5 +104,5 @@ jobs:
         if: always()
         with:
           name: nightly-browser-${{ matrix.browser }}
-          path: web/tests/e2e/test-results/
+          path: onolys/web/tests/e2e/test-results/
           retention-days: 7

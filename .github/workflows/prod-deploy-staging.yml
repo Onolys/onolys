@@ -1,19 +1,33 @@
-name: deploy-staging
+name: prod-deploy-staging
 
-# Merge to main -> staging (includes a config guard). Runs after CI is green on main.
+# Merge to main -> staging (includes a config guard). Runs after prod-ci completes on main.
+# `scope` diffs the head commit against the commit the staging Cloud Run services run now (env GIT_SHA, set by every
+# deploy) with .github/path-filters.yml and fails open (deploy) when that commit is unknown. Build and deploy need it.
+# workflow_dispatch: dry_run (default true) only runs `scope` and writes its decision to the job summary: no build, no
+# authentication. `base` overrides the running commit (sample SHAs). Set dry_run=false to really deploy.
 # Repo variables (owner sets from Terraform outputs; see docs/reference/infra.md):
 #   STAGING_GCP_PROJECT, STAGING_WIF_PROVIDER, STAGING_DEPLOYER_SA, STAGING_HOSTING_SITE, GCP_REGION (optional, default us-central1),
 #   STAGING_ISOLATED_VITE_FIREBASE_{API_KEY,AUTH_DOMAIN,APP_ID,STORAGE_BUCKET,MESSAGING_SENDER_ID}, STAGING_VITE_CONTACT_EMAIL (optional)
 #   LLM_PROVIDER + LLM_MODEL (both or neither), LLM_EFFORT (optional; supported lowercase tier effort)
 on:
   workflow_run:
-    workflows: [CI]
+    workflows: [prod-ci]
     types: [completed]
     branches: [main]
   workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Only print the scope decision (no build, no authentication)
+        type: boolean
+        default: true
+      base:
+        description: Diff base commit (full SHA). Empty = the commit staging runs now (read from Cloud Run)
+        type: string
+        required: false
+        default: ""
 
 concurrency:
-  group: deploy-staging
+  group: prod-deploy-staging
   cancel-in-progress: false
 
 permissions:
@@ -26,7 +40,7 @@ env:
   FIREBASE_TOOLS_VERSION: 15.37.0
 
 jobs:
-  build:
+  scope:
     # workflow_run `branches` matches the head branch NAME, so a fork PR from a branch called `main` would pass it.
     # Require a push-triggered CI run on this repo's own main before building/deploying that SHA.
     if: >-
@@ -36,6 +50,59 @@ jobs:
       github.event.workflow_run.event == 'push' &&
       github.event.workflow_run.head_repository.full_name == github.repository &&
       github.event.workflow_run.head_branch == 'main')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+      BASE_INPUT: ${{ github.event_name == 'workflow_dispatch' && inputs.base || '' }}
+    outputs:
+      deploy: ${{ steps.scope.outputs.deploy }}
+      dry_run: ${{ env.DRY_RUN }}
+    steps:
+      - id: head
+        env:
+          RUN_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+        run: echo "sha=$RUN_SHA" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.head.outputs.sha }}
+          fetch-depth: 0
+      # Read the running commit only on a real run without a base override. Dry runs never authenticate.
+      # Any failure leaves `shas` empty and the scope gate fails open (deploy).
+      - id: auth
+        if: env.DRY_RUN != 'true' && env.BASE_INPUT == ''
+        continue-on-error: true
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.STAGING_WIF_PROVIDER }}
+          service_account: ${{ vars.STAGING_DEPLOYER_SA }}
+      - id: running
+        if: steps.auth.outcome == 'success'
+        continue-on-error: true
+        run: |
+          shas=""
+          for svc in onolys-api-staging onolys-worker-staging onolys-voice-staging; do
+            sha="$(gcloud run services describe "$svc" --region "$REGION" --project "$PROJECT" --format=json \
+              | jq -r '.spec.template.spec.containers[0].env[] | select(.name=="GIT_SHA") | .value')" || { shas=""; break; }
+            shas="$shas $sha"
+          done
+          echo "shas=$shas" >> "$GITHUB_OUTPUT"
+      - id: scope
+        uses: ./.github/actions/deploy-scope
+        with:
+          area: prod
+          head: ${{ steps.head.outputs.sha }}
+          candidates: ${{ steps.running.outputs.shas }}
+          base_override: ${{ env.BASE_INPUT }}
+          label: prod-deploy-staging
+          dry_run: ${{ env.DRY_RUN }}
+
+  build:
+    needs: scope
+    if: needs.scope.outputs.deploy == 'true' && needs.scope.outputs.dry_run != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -104,7 +171,7 @@ jobs:
         uses: docker/build-push-action@v6
         with:
           context: .
-          file: api/Dockerfile
+          file: onolys/api/Dockerfile
           push: true
           tags: ${{ steps.vars.outputs.repo }}:${{ steps.vars.outputs.sha }}
           build-args: GIT_SHA=${{ steps.vars.outputs.sha }}
@@ -123,7 +190,7 @@ jobs:
       id-token: write
     uses: ./.github/workflows/_deploy-cloudrun.yml
     with:
-      env: staging
+      environment: staging
       service: onolys-api-staging
       image: ${{ needs.build.outputs.image }}
       region: ${{ vars.GCP_REGION || 'us-central1' }}
@@ -131,7 +198,7 @@ jobs:
       workload_identity_provider: ${{ vars.STAGING_WIF_PROVIDER }}
       service_account: ${{ vars.STAGING_DEPLOYER_SA }}
       git_sha: ${{ needs.build.outputs.sha }}
-      # PR previews (pr-preview.yml) are no-traffic tagged revisions of THIS service and edit its template (combined mode,
+      # PR previews (prod-pr-preview.yml) are no-traffic tagged revisions of THIS service and edit its template (combined mode,
       # stub adapters, CORS for the channel, CPU always allocated). Re-specify every key they override so none leaks
       # into staging (values mirror infra/modules/environment/services.tf for env=staging; CORS = the hosting site, vars.STAGING_HOSTING_SITE, + localhost),
       # and pin traffic to this revision by name.
@@ -178,7 +245,7 @@ jobs:
       id-token: write
     uses: ./.github/workflows/_deploy-cloudrun.yml
     with:
-      env: staging
+      environment: staging
       service: onolys-worker-staging
       image: ${{ needs.build.outputs.image }}
       region: ${{ vars.GCP_REGION || 'us-central1' }}
@@ -200,7 +267,7 @@ jobs:
       id-token: write
     uses: ./.github/workflows/_deploy-cloudrun.yml
     with:
-      env: staging
+      environment: staging
       service: onolys-voice-staging
       image: ${{ needs.build.outputs.image }}
       region: ${{ vars.GCP_REGION || 'us-central1' }}
@@ -232,7 +299,7 @@ jobs:
         with:
           node-version: 22
       - name: Deploy Firestore rules and indexes to the (default) database only
-        run: npx --yes firebase-tools@${{ env.FIREBASE_TOOLS_VERSION }} deploy --config firebase/firebase.json --only firestore --project "$PROJECT" --non-interactive
+        run: npx --yes firebase-tools@${{ env.FIREBASE_TOOLS_VERSION }} deploy --config onolys/firebase/firebase.json --only firestore --project "$PROJECT" --non-interactive
 
   web:
     needs: [build, deploy-api]
@@ -249,9 +316,9 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: web/package-lock.json
+          cache-dependency-path: onolys/web/package-lock.json
       - name: Build web (staging)
-        working-directory: web
+        working-directory: onolys/web
         env:
           VITE_API_BASE_URL: /v1
           VITE_FIREBASE_PROJECT_ID: ${{ env.PROJECT }}
@@ -274,11 +341,11 @@ jobs:
       - name: Configure isolated staging voice origin in Hosting CSP
         run: |
           voice_url="$(gcloud run services describe onolys-voice-staging --project "$PROJECT" --region "$REGION" --format='value(status.url)')"
-          python3 scripts/ci/release_target.py voice web/firebase.json "$voice_url"
+          python3 scripts/ci/release_target.py voice onolys/web/firebase.json "$voice_url"
       - name: Configure the selected project Hosting target
-        run: python3 scripts/ci/release_target.py hosting web/firebase.json "$PROJECT" app-staging "$STAGING_SITE"
+        run: python3 scripts/ci/release_target.py hosting onolys/web/firebase.json "$PROJECT" app-staging "$STAGING_SITE"
       - name: Deploy to Hosting target app-staging (site vars.STAGING_HOSTING_SITE, /v1/** rewrite to onolys-api-staging)
-        run: npx --yes firebase-tools@${{ env.FIREBASE_TOOLS_VERSION }} deploy --config web/firebase.json --only hosting:app-staging --project "$PROJECT" --non-interactive
+        run: npx --yes firebase-tools@${{ env.FIREBASE_TOOLS_VERSION }} deploy --config onolys/web/firebase.json --only hosting:app-staging --project "$PROJECT" --non-interactive
 
   smoke:
     needs: [build, deploy-api, deploy-worker, deploy-voice, rules, web]

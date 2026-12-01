@@ -1,4 +1,4 @@
-name: deploy-prod
+name: prod-deploy-prod
 
 # Gated promotion to prod: ships the EXACT image digest that ran in staging. No rebuild.
 #   workflow_dispatch (input sha, or input version; both empty = the commit staging api runs now) or push of a tag v*.
@@ -14,6 +14,10 @@ name: deploy-prod
 #   Set sha OR version, not both. `v*` = optional human release trigger; `prod-*` = bot record of each successful deploy;
 #   roll back only by `prod-*` version or `sha`.
 #   The prod-* tags cannot re-trigger this workflow: they do not match `v*`, and tags pushed with GITHUB_TOKEN never trigger workflows.
+# Dry run (workflow_dispatch dry_run, default true): only runs `scope`, which diffs the target commit (input sha, else this
+#   ref) against `base` with .github/path-filters.yml and writes the decision to the job summary. No resolve, no
+#   authentication, no deploy. Real promotions need dry_run=false (tag pushes are never dry). The promotion itself has no path
+#   gate: prod ships the exact staging image. With `base` empty the decision is a fail-open "deploy".
 # Repo variables (owner sets from Terraform outputs; see docs/reference/infra.md):
 #   PROD_WIF_PROVIDER, STAGING_RESOLVER_WIF_PROVIDER + STAGING_RESOLVER_SA (read-only resolve step; STAGING_GCP_PROJECT, STAGING_GCP_REGION optional), PROD_DEPLOYER_SA, GCP_PROJECT (optional), GCP_REGION (optional),
 #   PROD_VITE_FIREBASE_{API_KEY,AUTH_DOMAIN,APP_ID,STORAGE_BUCKET,MESSAGING_SENDER_ID} (Terraform output web_env_prod),
@@ -36,12 +40,21 @@ on:
         type: string
         required: false
         default: ""
+      dry_run:
+        description: Only print the scope decision (no resolve, no authentication, no deploy)
+        type: boolean
+        default: true
+      base:
+        description: Diff base commit (full SHA) for the dry-run scope decision
+        type: string
+        required: false
+        default: ""
   push:
     tags:
       - 'v*'
 
 concurrency:
-  group: deploy-prod
+  group: prod-deploy-prod
   cancel-in-progress: false
 
 permissions:
@@ -53,7 +66,35 @@ env:
   FIREBASE_TOOLS_VERSION: 15.37.0
 
 jobs:
+  scope:
+    # Dry run only: reports whether the target commit changed the prod area since `base`. Never authenticates.
+    if: github.event_name == 'workflow_dispatch' && inputs.dry_run
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      deploy: ${{ steps.scope.outputs.deploy }}
+    steps:
+      - id: head
+        env:
+          INPUT_SHA: ${{ inputs.sha }}
+        run: echo "sha=${INPUT_SHA:-$GITHUB_SHA}" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: git checkout --detach "${{ steps.head.outputs.sha }}"
+      - id: scope
+        uses: ./.github/actions/deploy-scope
+        with:
+          area: prod
+          head: ${{ steps.head.outputs.sha }}
+          base_override: ${{ inputs.base }}
+          label: prod-deploy-prod
+          dry_run: 'true'
+
   resolve:
+    if: github.event_name != 'workflow_dispatch' || !inputs.dry_run
     # Registry and staging provenance are read using the staging project and identity.
     env:
       PROJECT: ${{ vars.STAGING_GCP_PROJECT }}
@@ -145,7 +186,7 @@ jobs:
         run: |
           repo="${REGION}-docker.pkg.dev/${PROJECT}/onolys/api"
           digest="$(gcloud artifacts docker images describe "${repo}:${SHA}" --format='value(image_summary.digest)')"
-          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "no image tagged ${SHA} in ${repo} (was it built by deploy-staging?)" >&2; exit 1; }
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "no image tagged ${SHA} in ${repo} (was it built by prod-deploy-staging?)" >&2; exit 1; }
           image="${repo}@${digest}"
           # The tag digest is an OCI index; Cloud Run records the resolved platform manifest digest in its revisions.
           # So fetch the index and accept either the index digest or any platform digest it lists (plus GIT_SHA == sha).
@@ -197,7 +238,7 @@ jobs:
       id-token: write
     uses: ./.github/workflows/_deploy-cloudrun.yml
     with:
-      env: prod
+      environment: prod
       service: onolys-api-prod
       image: ${{ needs.resolve.outputs.image }}
       region: ${{ vars.GCP_REGION || 'us-central1' }}
@@ -218,7 +259,7 @@ jobs:
       id-token: write
     uses: ./.github/workflows/_deploy-cloudrun.yml
     with:
-      env: prod
+      environment: prod
       service: onolys-worker-prod
       image: ${{ needs.resolve.outputs.image }}
       region: ${{ vars.GCP_REGION || 'us-central1' }}
@@ -239,7 +280,7 @@ jobs:
       id-token: write
     uses: ./.github/workflows/_deploy-cloudrun.yml
     with:
-      env: prod
+      environment: prod
       service: onolys-voice-prod
       image: ${{ needs.resolve.outputs.image }}
       region: ${{ vars.GCP_REGION || 'us-central1' }}
@@ -273,7 +314,7 @@ jobs:
           node-version: 22
       - name: Deploy Firestore rules and indexes to the (default) database only
         run: |
-          config=firebase/firebase.json
+          config=onolys/firebase/firebase.json
           [ -s "$config" ] || { echo "missing or empty $config" >&2; exit 1; }
           npx --yes firebase-tools@${{ env.FIREBASE_TOOLS_VERSION }} deploy --config "$config" --only firestore --project "$PROJECT" --non-interactive
 
@@ -293,9 +334,9 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: web/package-lock.json
+          cache-dependency-path: onolys/web/package-lock.json
       - name: Build web (prod)
-        working-directory: web
+        working-directory: onolys/web
         env:
           VITE_API_BASE_URL: /v1
           VITE_FIREBASE_PROJECT_ID: ${{ env.PROJECT }}
@@ -316,7 +357,7 @@ jobs:
           workload_identity_provider: ${{ vars.PROD_WIF_PROVIDER }}
           service_account: ${{ vars.PROD_DEPLOYER_SA }}
       - name: Deploy to Hosting target app (site onolys-app, app.onolys.com, /v1/** rewrite to onolys-api-prod)
-        run: npx --yes firebase-tools@${{ env.FIREBASE_TOOLS_VERSION }} deploy --config web/firebase.json --only hosting:app --project "$PROJECT" --non-interactive
+        run: npx --yes firebase-tools@${{ env.FIREBASE_TOOLS_VERSION }} deploy --config onolys/web/firebase.json --only hosting:app --project "$PROJECT" --non-interactive
 
   smoke:
     needs: [resolve, deploy-api, deploy-worker, deploy-voice, rules, web]
@@ -402,5 +443,5 @@ jobs:
             echo "### Prod version \`${tag}\`"
             echo "- commit: \`${SHA}\`"
             echo "- image: \`${IMAGE}\`"
-            echo "- rollback: dispatch deploy-prod with version=\`${tag}\`"
+            echo "- rollback: dispatch prod-deploy-prod with version=\`${tag}\`"
           } >> "$GITHUB_STEP_SUMMARY"

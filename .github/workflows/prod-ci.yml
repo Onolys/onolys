@@ -1,4 +1,4 @@
-name: CI
+name: prod-ci
 
 on:
   workflow_call:
@@ -6,14 +6,19 @@ on:
   push:
     branches: [main]
 
+# Main pushes queue instead of cancelling so every main commit gets its own CI result.
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: prod-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
 
 jobs:
+  # Routing comes from the shared .github/path-filters.yml (no `on.paths`: a workflow skipped by paths leaves a required
+  # check pending). PR: flags from the PR diff. Push to main: the area is "touched" when the push (github.event.before..sha)
+  # changed anything this pipeline cares about; then every job is forced, otherwise every job is skipped and
+  # prod-required still passes. workflow_call (nightly): everything runs.
   changes:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -21,69 +26,53 @@ jobs:
       contents: read
       pull-requests: read
     outputs:
+      prod: ${{ steps.flags.outputs.prod }}
       engine: ${{ steps.flags.outputs.engine }}
       api: ${{ steps.flags.outputs.api }}
       web: ${{ steps.flags.outputs.web }}
       infra: ${{ steps.flags.outputs.infra }}
       rules: ${{ steps.flags.outputs.rules }}
     steps:
-      # Pull requests: dorny/paths-filter lists the PR's changed files through the API.
-      # Everything else (push to main, workflow_call from a release): every flag is 'true'.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: ${{ github.event_name == 'push' && 0 || 1 }}
       - id: filter
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' || github.event_name == 'push'
+        continue-on-error: true # fail open: an unreadable diff runs everything
         uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         with:
-          # A package's anchor lists its own paths plus those of every package it depends on
-          # (workspace dependency fan-out), so each filter is already transitive.
-          filters: |
-            ci_shared: &ci_shared
-              - '.github/workflows/**'
-              - '.github/actions/**'
-              - 'scripts/ci/**'
-            py_shared: &py_shared
-              - 'pyproject.toml'
-              - 'uv.lock'
-            engine: &engine
-              - *ci_shared
-              - *py_shared
-              - 'engine/**'
-              - 'infra/models.yaml'
-              - 'infra/*/*.yaml'
-            api: &api
-              - *engine
-              - 'api/**'
-              - 'docs/contracts/public/**'
-              - 'firebase/**'
-            web:
-              - *ci_shared
-              - 'web/**'
-              - 'firebase/firebase.json'
-              - 'api/openapi.json'
-              - 'engine/src/onolys_engine/evaluations/miti/schemas/report.schema.json'
-              - 'engine/src/onolys_engine/evaluations/miti/fixtures/evaluation/**'
-            infra:
-              - *ci_shared
-              - *py_shared
-              - 'infra/**/*.{tf,tfvars,hcl}'
-              - 'infra/{scripts,tests}/**'
-            rules:
-              - *ci_shared
-              - 'firebase/**'
+          filters: .github/path-filters.yml
+          base: ${{ github.event_name == 'push' && github.event.before || '' }}
+          list-files: none
       - id: flags
         env:
-          FORCE_ALL: ${{ github.event_name != 'pull_request' }}
+          EVENT: ${{ github.event_name }}
+          FILTER_OK: ${{ steps.filter.outcome == 'success' }}
           FILTER: ${{ toJSON(steps.filter.outputs) }}
         run: |
-          for flag in engine api web infra rules; do
-            if [ "$FORCE_ALL" = "true" ]; then val=true; else val="$(jq -r --arg f "$flag" '.[$f]' <<<"$FILTER")"; fi
-            echo "$flag=$val" >>"$GITHUB_OUTPUT"
-          done
+          flag() { jq -r --arg f "$1" '.[$f]' <<<"$FILTER"; }
+          if [ "$EVENT" = "pull_request" ] && [ "$FILTER_OK" = "true" ]; then
+            echo "prod=$(flag prod)" >>"$GITHUB_OUTPUT"
+            for f in engine api web infra rules; do echo "$f=$(flag "$f")" >>"$GITHUB_OUTPUT"; done
+            exit 0
+          fi
+          area=true
+          if [ "$EVENT" = "push" ] && [ "$FILTER_OK" = "true" ]; then
+            area=false
+            for f in prod engine api web infra rules; do [ "$(flag "$f")" != "true" ] || area=true; done
+          fi
+          echo "prod=$area" >>"$GITHUB_OUTPUT"
+          for f in engine api web infra rules; do echo "$f=$area" >>"$GITHUB_OUTPUT"; done
 
-  guards:
+  prod-guards:
+    needs: changes
+    if: needs.changes.outputs.prod == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 4
     steps:
       - uses: actions/checkout@v4
+      - name: CI script tests (required_gate, deploy_scope)
+        run: python3 -m unittest discover -s scripts/ci -p 'test_*.py'
       - name: No LLM/STT keys in PR workflows
         run: python3 scripts/ci/check_no_llm_keys_in_pr_workflows.py
       - name: Config guard
@@ -93,7 +82,7 @@ jobs:
         run: bash <(curl -sSfL https://raw.githubusercontent.com/rhysd/actionlint/v1.7.7/scripts/download-actionlint.bash) 1.7.7 && ./actionlint -color
 
   # One job covers both evaluations in the engine package.
-  engine:
+  prod-engine:
     needs: changes
     if: needs.changes.outputs.engine == 'true'
     runs-on: ubuntu-latest
@@ -111,15 +100,15 @@ jobs:
       - run: uv sync --frozen --package onolys-engine
       - name: ruff
         run: |
-          uv run --no-sync --package onolys-engine ruff check engine
+          uv run --no-sync --package onolys-engine ruff check onolys/engine
       - name: engine tests
-        run: uv run --no-sync --package onolys-engine pytest engine -m "not live"
+        run: uv run --no-sync --package onolys-engine pytest onolys/engine -m "not live"
 
   # api is split so the critical path is max(api-unit, api-emulator) + api-coverage (~30s), not their sum.
   # Selection: conftest.py adds the `firestore` marker from Firestore or Auth fixture dependencies.
   # No branch protection / ruleset requires a status check named `api` (checked 2026-11-21), so there
   # is no aggregate job of that name; api-coverage is the gate for the pytest jobs.
-  api-unit:
+  prod-api-unit:
     needs: changes
     if: needs.changes.outputs.api == 'true'
     runs-on: ubuntu-latest
@@ -137,19 +126,19 @@ jobs:
         uses: ./.github/actions/setup-ffmpeg
         timeout-minutes: 2
       - run: uv sync --frozen --package onolys-api
-      - run: uv run --no-sync --package onolys-api ruff check api
+      - run: uv run --no-sync --package onolys-api ruff check onolys/api
       - name: engine boundary (api and its tests import only the public surface)
-        working-directory: api
+        working-directory: onolys/api
         run: uv run --no-sync --package onolys-api lint-imports pyproject.toml
       - name: pytest without the emulator (xdist, coverage data)
         run: |
           mkdir -p cov-data
-          uv run --no-sync --package onolys-api pytest api -m "not live and not firestore and not nightly" \
-            -n 2 --durations=25 --cov=api/src --cov-report=
+          uv run --no-sync --package onolys-api pytest onolys/api -m "not live and not firestore and not nightly" \
+            -n 2 --durations=25 --cov=onolys/api/src --cov-report=
       - name: OpenAPI and public contracts are up to date
         run: |
-          uv run --no-sync --package onolys-api python api/tools/gen_contracts.py
-          git diff --exit-code api/openapi.json docs/contracts/public
+          uv run --no-sync --package onolys-api python onolys/api/tools/gen_contracts.py
+          git diff --exit-code onolys/api/openapi.json docs/contracts/public
       - uses: actions/upload-artifact@v4
         with:
           name: api-coverage-unit
@@ -157,7 +146,7 @@ jobs:
           include-hidden-files: true
           retention-days: 3
 
-  api-emulator:
+  prod-api-emulator:
     needs: changes
     if: needs.changes.outputs.api == 'true'
     runs-on: ubuntu-latest
@@ -185,8 +174,8 @@ jobs:
       - name: pytest with Firestore and Auth emulators (coverage data)
         run: |
           mkdir -p cov-data
-          firebase emulators:exec --config firebase/firebase.json --only firestore,auth --project demo-onolys \
-            'uv run --no-sync --package onolys-api pytest api -m "firestore and not live and not nightly" -n 2 --dist worksteal --durations=25 --cov=api/src --cov-report='
+          firebase emulators:exec --config onolys/firebase/firebase.json --only firestore,auth --project demo-onolys \
+            'uv run --no-sync --package onolys-api pytest onolys/api -m "firestore and not live and not nightly" -n 2 --dist worksteal --durations=25 --cov=onolys/api/src --cov-report='
       - uses: actions/upload-artifact@v4
         with:
           name: api-coverage-emulator
@@ -194,8 +183,8 @@ jobs:
           include-hidden-files: true
           retention-days: 3
 
-  api-coverage:
-    needs: [changes, api-unit, api-emulator]
+  prod-api-coverage:
+    needs: [changes, prod-api-unit, prod-api-emulator]
     # always(): a skipped/failed upstream job must not skip this gate (a skipped required check passes).
     if: always() && needs.changes.outputs.api == 'true'
     runs-on: ubuntu-latest
@@ -203,8 +192,8 @@ jobs:
     steps:
       - name: Require upstream jobs to have succeeded
         run: |
-          echo "api-unit=${{ needs.api-unit.result }} api-emulator=${{ needs.api-emulator.result }}"
-          [ "${{ needs.api-unit.result }}" = "success" ] && [ "${{ needs.api-emulator.result }}" = "success" ] \
+          echo "api-unit=${{ needs.prod-api-unit.result }} api-emulator=${{ needs.prod-api-emulator.result }}"
+          [ "${{ needs.prod-api-unit.result }}" = "success" ] && [ "${{ needs.prod-api-emulator.result }}" = "success" ] \
             || { echo "::error::api-unit/api-emulator did not succeed; coverage gate cannot pass"; exit 1; }
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
@@ -225,7 +214,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
           uvx --from coverage==7.17.3 coverage report --fail-under=94
 
-  api-rules:
+  prod-api-rules:
     needs: changes
     if: needs.changes.outputs.rules == 'true'
     runs-on: ubuntu-latest
@@ -240,11 +229,11 @@ jobs:
       - uses: ./.github/actions/setup-emulators
       - name: Firestore rules tests (emulator)
         run: |
-          npm ci --prefix firebase/rules-test
-          firebase emulators:exec --config firebase/firebase.json --only firestore --project demo-onolys \
-            'npm test --prefix firebase/rules-test'
+          npm ci --prefix onolys/firebase/rules-test
+          firebase emulators:exec --config onolys/firebase/firebase.json --only firestore --project demo-onolys \
+            'npm test --prefix onolys/firebase/rules-test'
 
-  api-image:
+  prod-api-image:
     needs: changes
     if: needs.changes.outputs.api == 'true'
     runs-on: ubuntu-latest
@@ -253,7 +242,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Image builds and answers /v1/healthz (SERVICE_MODE=combined)
         run: |
-          docker build -f api/Dockerfile --build-arg GIT_SHA="$GITHUB_SHA" -t onolys-api:ci .
+          DOCKER_BUILDKIT=1 docker build -f onolys/api/Dockerfile --build-arg GIT_SHA="$GITHUB_SHA" -t onolys-api:ci .
           # ROUTES_FILE as on Cloud Run: the provider maps are read beside it (image: /app/config/<env>/).
           # Emulator hosts (nothing listens; healthz never touches them) stand in for GCP credentials.
           docker run -d --name onolys-api -p 8080:8080 -e ENV=local -e SERVICE_MODE=combined \
@@ -274,7 +263,7 @@ jobs:
           docker run --rm --entrypoint test onolys-api:ci ! -e /app/protocols
           docker image inspect onolys-api:ci --format 'image size bytes: {{.Size}}'
 
-  web:
+  prod-web:
     needs: changes
     if: needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
@@ -283,17 +272,17 @@ jobs:
       FIREBASE_TOOLS_VERSION: 15.37.0
     defaults:
       run:
-        working-directory: web
+        working-directory: onolys/web
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: web/package-lock.json
+          cache-dependency-path: onolys/web/package-lock.json
       - uses: ./.github/actions/setup-emulators
       - run: npm ci
-      - name: gen:api staleness (generated types must match api/openapi.json and report.schema.json)
+      - name: gen:api staleness (generated types must match onolys/api/openapi.json and report.schema.json)
         run: npm run check:api
       - run: npm run typecheck
       - run: npm run lint
@@ -313,7 +302,7 @@ jobs:
       - run: npm run build
 
   # Real-browser suite on the combined API/Auth/Firestore stack; blocking for web and API changes.
-  web-e2e:
+  prod-web-e2e:
     needs: changes
     if: needs.changes.outputs.web == 'true' || needs.changes.outputs.api == 'true'
     runs-on: ubuntu-latest
@@ -322,14 +311,14 @@ jobs:
       FIREBASE_TOOLS_VERSION: 15.37.0
     defaults:
       run:
-        working-directory: web
+        working-directory: onolys/web
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: web/package-lock.json
+          cache-dependency-path: onolys/web/package-lock.json
       - uses: ./.github/actions/setup-emulators
       - uses: astral-sh/setup-uv@v5
         with:
@@ -368,17 +357,17 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: web-e2e-results
-          path: web/tests/e2e/test-results/
+          path: onolys/web/tests/e2e/test-results/
           retention-days: 3
 
-  infra:
+  prod-infra:
     needs: changes
     if: needs.changes.outputs.infra == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     defaults:
       run:
-        working-directory: infra
+        working-directory: onolys/infra
     steps:
       - uses: actions/checkout@v4
       - uses: hashicorp/setup-terraform@v3
@@ -398,11 +387,12 @@ jobs:
         working-directory: .
         run: |
           uv sync --frozen --package onolys-engine
-          uv run --no-sync --package onolys-engine pytest infra/scripts -q
+          uv run --no-sync --package onolys-engine pytest onolys/infra/scripts -q
 
-  required:
+  # Always runs (even when nothing was selected) so the required check never stays pending.
+  prod-required:
     if: always()
-    needs: [changes, guards, engine, api-unit, api-emulator, api-coverage, api-rules, api-image, web, web-e2e, infra]
+    needs: [changes, prod-guards, prod-engine, prod-api-unit, prod-api-emulator, prod-api-coverage, prod-api-rules, prod-api-image, prod-web, prod-web-e2e, prod-infra]
     runs-on: ubuntu-latest
     timeout-minutes: 1
     permissions:
