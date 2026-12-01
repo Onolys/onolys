@@ -9,7 +9,8 @@ name: eval-deploy
 # authentication. `base` overrides the diff base (hex SHA, sample runs). Set dry_run=false to really deploy.
 # Repo variables (EVAL_* only; the unprefixed WIF_PROVIDER and friends belong to prod):
 #   EVAL_GCP_PROJECT, EVAL_WIF_PROVIDER, EVAL_DEPLOYER_SA, EVAL_HOSTING_SITE, EVAL_VITE_FIREBASE_{API_KEY,AUTH_DOMAIN,APP_ID},
-#   GCP_REGION (optional, shared, default us-central1). GitHub environment: eval.
+#   EVAL_HOSTING_WIF_PROVIDER, EVAL_HOSTING_SA, GCP_REGION (optional, default us-central1).
+#   GitHub environments: eval and eval-hosting.
 on:
   workflow_run:
     workflows: [eval-ci]
@@ -67,6 +68,20 @@ jobs:
       sha: ${{ steps.vars.outputs.sha }}
       image: ${{ steps.vars.outputs.repo }}@${{ steps.push.outputs.digest }}
     steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.workflow_sha }}
+          persist-credentials: false
+          sparse-checkout: scripts/ci/hosting_release.py
+          sparse-checkout-cone-mode: false
+      - name: Require the dedicated and protected Hosting publisher before starting a release
+        env:
+          HOSTING_ROLE: eval
+          HOSTING_PROJECT: ${{ vars.EVAL_GCP_PROJECT }}
+          HOSTING_PROVIDER: ${{ vars.EVAL_HOSTING_WIF_PROVIDER }}
+          HOSTING_SA: ${{ vars.EVAL_HOSTING_SA }}
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I scripts/ci/hosting_release.py preflight
       # Under workflow_run, github.sha is default-branch HEAD, not the CI run's commit: use its head_sha.
       - id: vars
         env:
@@ -225,18 +240,21 @@ jobs:
       service_account: ${{ vars.EVAL_DEPLOYER_SA }}
       git_sha: ${{ needs.build.outputs.sha }}
 
-  site:
+  build-site:
     needs: [build, deploy-backend]
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    environment: eval
     permissions:
       contents: read
-      id-token: write
+    outputs:
+      artifact_id: ${{ steps.artifact.outputs.artifact-id }}
+      artifact_digest: ${{ steps.artifact.outputs.artifact-digest }}
+      producer_attempt: ${{ github.run_attempt }}
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ needs.build.outputs.sha }}
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -256,18 +274,33 @@ jobs:
           done
           npm ci
           npm run build
-      - name: Substitute the exact backend origin into Hosting CSP
-        env:
-          BACKEND_URL: ${{ needs.deploy-backend.outputs.url }}
-        run: bash eval/scripts/ci/set_eval_origin.sh "${BACKEND_URL%/}" eval/firebase.json
-      - uses: google-github-actions/auth@v2
+      - name: Upload only the built static files
+        id: artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          workload_identity_provider: ${{ vars.EVAL_WIF_PROVIDER }}
-          service_account: ${{ vars.EVAL_DEPLOYER_SA }}
-      - name: Configure the selected project Hosting target
-        run: python3 scripts/ci/release_target.py hosting eval/firebase.json "$PROJECT" eval "$HOSTING_SITE"
-      - name: Deploy only eval Hosting
-        run: npx --yes firebase-tools@${{ env.FIREBASE_TOOLS_VERSION }} deploy --config eval/firebase.json --only "hosting:eval" --project "$PROJECT" --non-interactive
+          name: eval-hosting-${{ needs.build.outputs.sha }}-${{ github.run_attempt }}
+          path: eval/web/dist/
+          retention-days: 30
+          if-no-files-found: error
+
+  site:
+    needs: [build, deploy-backend, build-site]
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/_deploy-hosting.yml
+    with:
+      role: eval
+      project: ${{ vars.EVAL_GCP_PROJECT }}
+      site: ${{ vars.EVAL_HOSTING_SITE }}
+      release_sha: ${{ needs.build.outputs.sha }}
+      producer_attempt: ${{ needs.build-site.outputs.producer_attempt }}
+      artifact_id: ${{ needs.build-site.outputs.artifact_id }}
+      artifact_digest: ${{ needs.build-site.outputs.artifact_digest }}
+      workload_identity_provider: ${{ vars.EVAL_HOSTING_WIF_PROVIDER }}
+      service_account: ${{ vars.EVAL_HOSTING_SA }}
+      backend_url: ${{ needs.deploy-backend.outputs.url }}
 
   firestore:
     needs: build

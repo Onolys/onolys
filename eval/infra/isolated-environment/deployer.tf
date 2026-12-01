@@ -15,7 +15,13 @@ resource "google_iam_workload_identity_pool_provider" "github" {
   project                            = var.project
   workload_identity_pool_id          = google_iam_workload_identity_pool.github.workload_identity_pool_id
   workload_identity_pool_provider_id = "github"
-  attribute_condition                = "assertion.repository=='${var.github_repository}' && assertion.ref=='refs/heads/main' && assertion.workflow_ref=='${local.deploy_workflow}@refs/heads/main'"
+  attribute_condition = join(" && ", [
+    "assertion.repository == '${var.github_repository}'",
+    "assertion.ref == 'refs/heads/main'",
+    "assertion.workflow_ref == '${local.deploy_workflow}@refs/heads/main'",
+    "assertion.event_name in ['workflow_run', 'workflow_dispatch']",
+    "assertion.environment == 'eval'",
+  ])
   attribute_mapping = {
     "google.subject"          = "assertion.sub"
     "attribute.repository"    = "assertion.repository"
@@ -102,7 +108,6 @@ resource "google_project_iam_member" "deployer_firebase_project_get" {
 resource "google_project_iam_member" "deployer" {
   for_each = toset([
     "roles/serviceusage.serviceUsageConsumer",
-    "roles/firebasehosting.admin",
     "roles/firebaserules.admin",
   ])
   project = var.project

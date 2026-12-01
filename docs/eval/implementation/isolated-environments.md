@@ -4,9 +4,9 @@ Eval runs in GCP project `onolys-eval` (project number `976672392004`), with
 Terraform state at `gs://onolys-eval-tfstate/environment`. The Terraform root
 is `infra/isolated-environment/` and accepts only this project. The
 `github_repository` input defaults to `Onolys/onolys`, which the deployer
-Workload Identity Federation binding trusts. The deploy identity is limited to
-`.github/workflows/eval-deploy.yml` on `main`. The site uses Hosting target
-`eval` and serves `onolys-eval-app.web.app` and `eval.onolys.com`.
+Workload Identity Federation binding trusts. The general deploy identity is limited to
+`.github/workflows/eval-deploy.yml` on `main` in the `eval` GitHub environment. The
+protected `eval-hosting` environment has a separate Hosting publisher. The site serves `onolys-eval-app.web.app` and `eval.onolys.com`.
 [Terraform reference](../../../eval/infra/isolated-environment/README.md)
 
 ## Runtime and data
@@ -45,17 +45,19 @@ Uvicorn access logs.
 
 ## Release configuration
 
-Set these seven GitHub repository variables for the eval workflow.
+Set these GitHub repository variables for the eval workflow.
 
 | Variable | Value |
 |---|---|
-| `GCP_PROJECT` | `onolys-eval` |
-| `WIF_PROVIDER` | Workload Identity Federation provider resource name |
-| `DEPLOYER_SA` | Deployment service account email |
-| `HOSTING_SITE` | Eval Firebase Hosting site ID |
-| `VITE_FIREBASE_API_KEY` | Eval Firebase web app API key |
-| `VITE_FIREBASE_AUTH_DOMAIN` | Eval Firebase web app auth domain |
-| `VITE_FIREBASE_APP_ID` | Eval Firebase web app ID |
+| `EVAL_GCP_PROJECT` | `onolys-eval` |
+| `EVAL_WIF_PROVIDER` | Workload Identity Federation provider resource name |
+| `EVAL_DEPLOYER_SA` | Deployment service account email |
+| `EVAL_HOSTING_SITE` | Eval Firebase Hosting site ID |
+| `EVAL_HOSTING_WIF_PROVIDER` | Terraform output `hosting_wif_provider` |
+| `EVAL_HOSTING_SA` | Terraform output `hosting_publisher_email` |
+| `EVAL_VITE_FIREBASE_API_KEY` | Eval Firebase web app API key |
+| `EVAL_VITE_FIREBASE_AUTH_DOMAIN` | Eval Firebase web app auth domain |
+| `EVAL_VITE_FIREBASE_APP_ID` | Eval Firebase web app ID |
 
 `GCP_REGION` defaults to `us-central1`. The workflow admits only current
 `main` with a successful push CI run for the exact commit. It checks that
@@ -64,8 +66,12 @@ configuration, then deploys the Firestore rules and indexes. The workflow
 lists composite indexes in the database selected by `eval/firebase.json`
 and waits up to five minutes for every declared composite index to reach
 `READY`. It matches the collection, query scope and ordered field definition.
-The worker and backend rollout starts only after the check passes, followed
-by Hosting. If the check times out, inspect the reported index states and
+The worker and backend rollout starts only after the check passes. The SPA
+build checks out that exact SHA and uses the new backend URL and the eval
+Firebase app. It runs without OIDC or a deployment environment. The protected
+Hosting job validates the build artifact and publishes its static output with
+the reviewed Hosting policy and an exact backend origin in the CSP. If the
+index check times out, inspect the reported index states and
 rerun the release after Firestore finishes building the indexes. Manual
 dispatch uses the same release checks.
 [Deployment workflow](../../../.github/workflows/eval-deploy.yml)
@@ -83,15 +89,12 @@ Application Default Credentials and writes the ignored
 Terraform plan or apply. Keep the operator's `environment-eval.tfvars` free
 of `git_sha`. [Terraform commands](../../../eval/infra/isolated-environment/README.md#plan-and-apply)
 
-## Settings rename rollout
+## Hosting cutover (owner)
 
-1. Populate the seven GitHub variables above before merging the change.
-2. Merge the change, review the Terraform plan and apply the renamed runtime
-   variables. Apply and release back to back so the image matches the settings.
-3. Verify `deploy-eval` succeeds. If its preflight ran before the Terraform
-   apply, dispatch it again on the current CI-green commit.
-4. Remove the superseded GitHub variable names and run a new plan using the
-   deployed SHA. Confirm an empty plan.
+1. Create `eval-hosting` with required reviewers and a custom deployment policy allowing only the `main` branch.
+2. Review and apply the eval Terraform plan. It provisions the publisher in its own `github-hosting` pool, restricts the general deployer to the `eval` environment and removes that deployer's Hosting administration. The CLI publisher has project-level Firebase Hosting administration, API Keys Viewer and Service Usage Consumer. The release workflow selects the configured eval site.
+3. Set `EVAL_HOSTING_WIF_PROVIDER` and `EVAL_HOSTING_SA` from the outputs. Preflight checks the variable shape and the GitHub environment before building the backend image.
+4. Enable the eval release workflow only after the eval project, secrets and deployment settings are reviewed. On the first authorized release, verify index readiness, approve `eval-hosting`, and confirm the anonymous API and Hosting CSP smoke checks pass.
 
 ## Eval accounts
 

@@ -1,0 +1,92 @@
+name: _deploy-hosting
+
+on:
+  workflow_call:
+    inputs:
+      role:
+        required: true
+        type: string
+      project:
+        required: true
+        type: string
+      site:
+        required: true
+        type: string
+      release_sha:
+        required: true
+        type: string
+      producer_attempt:
+        required: true
+        type: string
+      artifact_id:
+        required: true
+        type: string
+      artifact_digest:
+        required: true
+        type: string
+      backend_url:
+        type: string
+        default: ''
+      workload_identity_provider:
+        required: true
+        type: string
+      service_account:
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+  id-token: write
+
+jobs:
+  publish:
+    if: inputs.role == 'prod' || inputs.role == 'eval'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: ${{ inputs.role == 'prod' && 'production-hosting' || 'eval-hosting' }}
+    env:
+      HOSTING_ROLE: ${{ inputs.role }}
+      HOSTING_PROJECT: ${{ inputs.project }}
+      HOSTING_SITE: ${{ inputs.site }}
+      HOSTING_PROVIDER: ${{ inputs.workload_identity_provider }}
+      HOSTING_SA: ${{ inputs.service_account }}
+      BACKEND_URL: ${{ inputs.backend_url }}
+      RELEASE_SHA: ${{ inputs.release_sha }}
+      PRODUCER_ATTEMPT: ${{ inputs.producer_attempt }}
+      ARTIFACT_ID: ${{ inputs.artifact_id }}
+      ARTIFACT_DIGEST: ${{ inputs.artifact_digest }}
+    steps:
+      # Use the release workflow's reviewed scripts and config, including when the selected app SHA is a rollback.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.workflow_sha }}
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/ci/hosting_release.py
+            onolys/web/firebase.json
+            eval/firebase.json
+          sparse-checkout-cone-mode: false
+      - name: Check and fetch the successful build job's immutable artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 -I scripts/ci/hosting_release.py validate-target
+          [[ "$ARTIFACT_ID" =~ ^[1-9][0-9]*$ ]] || { echo "Invalid Hosting artifact ID" >&2; exit 1; }
+          endpoint="repos/${GITHUB_REPOSITORY}/actions/artifacts/${ARTIFACT_ID}"
+          gh api "$endpoint" | python3 -I scripts/ci/hosting_release.py verify-artifact
+          gh api "$endpoint/zip" > "$RUNNER_TEMP/hosting.zip"
+          python3 -I scripts/ci/hosting_release.py prepare
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      - name: Install the pinned Firebase CLI in a clean directory
+        working-directory: ${{ runner.temp }}
+        run: npm install --prefix firebase-cli --ignore-scripts --no-audit --no-fund firebase-tools@15.37.0
+      - uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2
+        with:
+          workload_identity_provider: ${{ inputs.workload_identity_provider }}
+          service_account: ${{ inputs.service_account }}
+      - name: Publish the verified static files to the selected Hosting site
+        working-directory: ${{ runner.temp }}/hosting
+        run: ../firebase-cli/node_modules/.bin/firebase deploy --only hosting --project "$HOSTING_PROJECT" --non-interactive
