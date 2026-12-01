@@ -35,36 +35,36 @@ run "eval_worker_runtime_boundary" {
     source = "../modules/environment"
   }
   override_resource {
-    target = google_service_account.api
+    target = module.core.google_service_account.api
     values = {
       name  = "projects/onolys-eval/serviceAccounts/test-api@onolys-eval.iam.gserviceaccount.com"
       email = "test-api@onolys-eval.iam.gserviceaccount.com"
     }
   }
   override_resource {
-    target = google_service_account.tasks_invoker
+    target = module.core.google_service_account.tasks_invoker
     values = {
       name  = "projects/onolys-eval/serviceAccounts/test-tasks-invoker@onolys-eval.iam.gserviceaccount.com"
       email = "test-tasks-invoker@onolys-eval.iam.gserviceaccount.com"
     }
   }
   assert {
-    condition     = module.api_signed_url.member == "serviceAccount:test-api@onolys-eval.iam.gserviceaccount.com"
+    condition     = module.core.api_signed_url_member == "serviceAccount:test-api@onolys-eval.iam.gserviceaccount.com"
     error_message = "Only the eval backend runtime signs URLs."
   }
   assert {
     condition = (
       google_cloud_run_v2_service.worker.ingress == "INGRESS_TRAFFIC_INTERNAL_ONLY" &&
       google_cloud_run_v2_service.worker.invoker_iam_disabled != true &&
-      google_cloud_run_v2_service.worker.project == google_cloud_tasks_queue.steps.project &&
-      google_cloud_run_v2_service.worker.project == google_cloud_scheduler_job.sweep.project &&
+      google_cloud_run_v2_service.worker.project == module.core.queue.project &&
+      google_cloud_run_v2_service.worker.project == module.core.sweep_job.project &&
       google_cloud_run_v2_service_iam_member.worker_tasks_invoker.name == google_cloud_run_v2_service.worker.name &&
       google_cloud_run_v2_service_iam_member.worker_tasks_invoker.role == "roles/run.invoker" &&
       google_cloud_run_v2_service_iam_member.worker_tasks_invoker.member == "serviceAccount:test-tasks-invoker@onolys-eval.iam.gserviceaccount.com" &&
-      google_cloud_scheduler_job.sweep.http_target[0].uri == "https://onolys-worker-eval-976672392004.us-central1.run.app/tasks/sweep" &&
-      google_cloud_scheduler_job.sweep.http_target[0].oidc_token[0].audience == trimsuffix(google_cloud_scheduler_job.sweep.http_target[0].uri, "/tasks/sweep") &&
-      google_cloud_scheduler_job.sweep.http_target[0].oidc_token[0].service_account_email == "test-tasks-invoker@onolys-eval.iam.gserviceaccount.com" &&
-      one([for setting in google_cloud_run_v2_service.eval_backend.template[0].containers[0].env : setting.value if setting.name == "WORKER_URL"]) == google_cloud_scheduler_job.sweep.http_target[0].oidc_token[0].audience &&
+      module.core.sweep_job.http_target[0].uri == "https://onolys-worker-eval-976672392004.us-central1.run.app/tasks/sweep" &&
+      module.core.sweep_job.http_target[0].oidc_token[0].audience == trimsuffix(module.core.sweep_job.http_target[0].uri, "/tasks/sweep") &&
+      module.core.sweep_job.http_target[0].oidc_token[0].service_account_email == "test-tasks-invoker@onolys-eval.iam.gserviceaccount.com" &&
+      one([for setting in google_cloud_run_v2_service.eval_backend.template[0].containers[0].env : setting.value if setting.name == "WORKER_URL"]) == module.core.sweep_job.http_target[0].oidc_token[0].audience &&
       google_cloud_run_v2_service.eval_backend.ingress == "INGRESS_TRAFFIC_ALL"
     )
     error_message = "The eval worker requires same-project delivery to its default URL, internal ingress and the dedicated OIDC invoker. Its public frontend uses the backend."

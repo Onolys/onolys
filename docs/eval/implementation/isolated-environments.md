@@ -67,7 +67,7 @@ Set these GitHub repository variables for the eval workflow.
 `main` with a successful push CI run for the exact commit. It checks that
 the `(default)` database and both services have the expected runtime
 configuration, then deploys the Firestore rules and indexes. The workflow
-lists composite indexes in the database selected by `eval/firebase.json`
+lists composite indexes in the database selected by `eval/firebase/firebase.json`
 and waits up to five minutes for every declared composite index to reach
 `READY`. It matches the collection, query scope and ordered field definition.
 The worker and backend rollout starts only after the check passes. The SPA
@@ -84,7 +84,7 @@ When releasing a backend that adds a composite index, the release operator
 must apply the Firestore indexes first and verify that the new indexes are
 ready before deploying the backend. Firestore builds indexes asynchronously
 after it accepts the index definitions.
-[Eval index definitions](../../../eval/firestore.indexes.json)
+[Eval index definitions](../../../eval/firebase/firestore.indexes.json)
 
 The deployment workflow owns `GIT_SHA` for both services.
 `onolys/infra/scripts/live-tfvars.py eval` reads it from the deployed backend via

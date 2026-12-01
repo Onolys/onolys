@@ -67,20 +67,22 @@ locals {
   }
 }
 
-resource "google_cloud_run_v2_service_iam_member" "deployer" {
-  for_each = local.services
-  project  = var.project
-  location = var.region
-  name     = each.value
-  role     = "roles/run.developer"
-  member   = local.deployer_member
-}
+module "deployer_access" {
+  source = "../../../onolys/infra/modules/deployer-access"
 
-resource "google_service_account_iam_member" "deployer_runtime" {
-  for_each           = local.runtime_sas
-  service_account_id = "projects/${var.project}/serviceAccounts/${each.value}"
-  role               = "roles/iam.serviceAccountUser"
-  member             = local.deployer_member
+  project                    = var.project
+  region                     = var.region
+  deployer_member            = local.deployer_member
+  services                   = local.services
+  runtime_sas                = local.runtime_sas
+  firebase_project_get_title = "Firebase project get (deployer)"
+  indexes_condition = {
+    title       = "environment-database-only"
+    description = "Only this isolated environment database"
+    expression  = "resource.name.startsWith('${module.environment.firestore_db_resource}')"
+  }
+
+  depends_on = [google_project_service.api]
 }
 
 resource "google_artifact_registry_repository_iam_member" "writer" {
@@ -91,37 +93,33 @@ resource "google_artifact_registry_repository_iam_member" "writer" {
   member     = local.deployer_member
 }
 
-resource "google_project_iam_custom_role" "firebase_project_get" {
-  project     = var.project
-  role_id     = "firebaseProjectGet"
-  title       = "Firebase project get (deployer)"
-  permissions = ["firebase.projects.get"]
-  depends_on  = [google_project_service.api]
+# Deployer grants moved into the shared deployer-access module; state is relocated, not recreated.
+moved {
+  from = google_cloud_run_v2_service_iam_member.deployer
+  to   = module.deployer_access.google_cloud_run_v2_service_iam_member.deployer
 }
 
-resource "google_project_iam_member" "deployer_firebase_project_get" {
-  project = var.project
-  role    = google_project_iam_custom_role.firebase_project_get.name
-  member  = local.deployer_member
+moved {
+  from = google_service_account_iam_member.deployer_runtime
+  to   = module.deployer_access.google_service_account_iam_member.deployer_runtime
 }
 
-resource "google_project_iam_member" "deployer" {
-  for_each = toset([
-    "roles/serviceusage.serviceUsageConsumer",
-    "roles/firebaserules.admin",
-  ])
-  project = var.project
-  role    = each.value
-  member  = local.deployer_member
+moved {
+  from = google_project_iam_custom_role.firebase_project_get
+  to   = module.deployer_access.google_project_iam_custom_role.firebase_project_get
 }
 
-resource "google_project_iam_member" "deployer_indexes" {
-  project = var.project
-  role    = "roles/datastore.indexAdmin"
-  member  = local.deployer_member
-  condition {
-    title       = "environment-database-only"
-    description = "Only this isolated environment database"
-    expression  = "resource.name.startsWith('${module.environment.firestore_db_resource}')"
-  }
+moved {
+  from = google_project_iam_member.deployer_firebase_project_get
+  to   = module.deployer_access.google_project_iam_member.deployer_firebase_project_get
+}
+
+moved {
+  from = google_project_iam_member.deployer
+  to   = module.deployer_access.google_project_iam_member.deployer
+}
+
+moved {
+  from = google_project_iam_member.deployer_indexes
+  to   = module.deployer_access.google_project_iam_member.deployer_indexes
 }

@@ -167,7 +167,7 @@ jobs:
       - run: uv sync --frozen --package onolys-eval-backend
       # The marker selects real adapter tests. Auth is ready for the Firebase SDK cutover.
       - name: Backend integration tests, shard ${{ matrix.shard }} (Firestore and Auth emulators)
-        run: firebase emulators:exec --only firestore,auth --config eval/firebase.json --project demo-test "uv run --no-sync --package onolys-eval-backend pytest $PYTEST_ARGS -m emulator --strict-markers"
+        run: firebase emulators:exec --only firestore,auth --config eval/firebase/firebase.json --project demo-test "uv run --no-sync --package onolys-eval-backend pytest $PYTEST_ARGS -m emulator --strict-markers"
 
   eval-image:
     needs: changes
@@ -220,7 +220,7 @@ jobs:
       - run: npm ci
       # Auth tests run against the Auth emulator using eval's own firebase.json.
       - name: vitest (Auth emulator)
-        run: firebase emulators:exec --only auth --config ../firebase.json --project demo-onolys "npm test"
+        run: firebase emulators:exec --only auth --config ../firebase/firebase.json --project demo-onolys "npm test"
       - run: npm run typecheck
       - run: npm run lint
       - run: npm run build

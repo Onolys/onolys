@@ -65,7 +65,6 @@ jobs:
           sparse-checkout: |
             scripts/ci/hosting_release.py
             onolys/web/firebase.json
-            eval/firebase.json
           sparse-checkout-cone-mode: false
       - name: Check and fetch the successful build job's immutable artifact
         env:
