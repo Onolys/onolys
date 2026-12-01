@@ -67,7 +67,7 @@ async def test_real_mode_fixture_stt_real_llm_reaches_report_ready(settings, blo
     cfg.mkdir()
     (cfg / "routes.yaml").write_text("presets:\n  default: {routes: {}}\n")
     (cfg / "stt_providers.yaml").write_text(
-        "providers:\n  fixture: {provider: fixture, model: fixture}\ndefault: fixture\n"
+        "providers:\n  fixture: {provider: fixture, model: fixture, max_audio_s: 1200}\ndefault: fixture\n"
         "by_language: {}\n"
     )
     s = settings.model_copy(update={'adapters': "real", 'service_mode': "combined", 'routes_file': str(cfg / "routes.yaml")})
