@@ -13,12 +13,11 @@ scheduler and `CellWorker` with the installed engine and its public `FixtureClie
 LLM replies carry synthetic evidence and usage. The worker and scheduler write the reports,
 progress, cancellation and usage to the Firestore emulator.
 
-The projected examples from `fixtures/compare` predate production run creation. The backend
-adapter gives MITI enough turns and volleys to keep the intended counts scorable, and uses
-distinct quotes for multiple codes on one turn. Two-repeat examples use three repeats, with
-the second reply scripted again for the third. A historical failed-then-done attempt becomes
-a transport retry of one cell. Terminal provider errors use the engine's typed LLM errors.
-The engine determines actual call counts, quote locations, rationale rendering and any rule
+The fixtures in `fixtures/compare` are generated in the shape production creates. `builder.py`
+gives MITI enough speaker turns and volleys to keep the intended counts scorable, and distinct
+quotes for multiple codes on one turn. Multi-repeat scenarios list every repeat. A failed-then-done
+attempt becomes a transport retry of one cell. Terminal provider errors use the engine's typed LLM
+errors. The engine determines actual call counts, quote locations, rationale rendering and any rule
 caps. Snapshot checks omit the worker's monotonic `elapsed_s`, while the scenario dates still
 exercise reported run duration.
 

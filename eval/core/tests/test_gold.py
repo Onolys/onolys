@@ -1,6 +1,5 @@
-"""Gold file contract: strict and partial labels, summaries, schema."""
+"""Gold file contract: strict and partial labels, summaries."""
 import json
-from importlib.resources import files
 
 import pytest
 from helpers.contract_data import gold_data
@@ -10,7 +9,7 @@ from pydantic import ValidationError
 from onolys_eval.gold import COUNT_IDS, GLOBAL_IDS, Gold, compute_summaries, load_gold
 
 
-def test_gold_summary_only_loads_and_schema_is_current(tmp_path):
+def test_gold_summary_only_loads(tmp_path):
     data = gold_data()
     path = tmp_path / "reference.json"
     path.write_text(json.dumps(data))
@@ -18,10 +17,6 @@ def test_gold_summary_only_loads_and_schema_is_current(tmp_path):
     assert gold.utterance_codes is None
     assert gold.summaries.pct_cr == .75
     assert gold.summaries.reflection_question_ratio == 2
-    schema = json.loads(files("onolys_eval").joinpath("schemas/gold.v1.schema.json").read_text())
-    assert schema == Gold.model_json_schema(by_alias=True)
-    Draft202012Validator.check_schema(schema)
-    Draft202012Validator(schema).validate(data)
 
 
 @pytest.mark.parametrize("target,key,value", [

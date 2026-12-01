@@ -253,7 +253,7 @@
                 {
                   "code": "question",
                   "quote": "Synthetic clinician turn 1.",
-                  "rationale": "Synthetic rationale for question at t7.",
+                  "rationale": "Synthetic rationale for question at t1.",
                   "withheld": false
                 }
               ],
@@ -261,7 +261,7 @@
                 {
                   "code": "question",
                   "quote": "Synthetic clinician turn 1.",
-                  "rationale": "Synthetic rationale for question at t7.",
+                  "rationale": "Synthetic rationale for question at t1.",
                   "withheld": false
                 }
               ],
@@ -269,7 +269,7 @@
                 {
                   "code": "question",
                   "quote": "Synthetic clinician turn 1.",
-                  "rationale": "Synthetic rationale for question at t7.",
+                  "rationale": "Synthetic rationale for question at t1.",
                   "withheld": false
                 }
               ]
@@ -315,7 +315,7 @@
                 {
                   "code": "gi",
                   "quote": "Synthetic clinician turn 13.",
-                  "rationale": "Synthetic rationale for gi at t1.",
+                  "rationale": "Synthetic rationale for gi at t13.",
                   "withheld": false
                 }
               ],
@@ -323,7 +323,7 @@
                 {
                   "code": "gi",
                   "quote": "Synthetic clinician turn 13.",
-                  "rationale": "Synthetic rationale for gi at t1.",
+                  "rationale": "Synthetic rationale for gi at t13.",
                   "withheld": false
                 }
               ],
@@ -331,7 +331,7 @@
                 {
                   "code": "gi",
                   "quote": "Synthetic clinician turn 13.",
-                  "rationale": "Synthetic rationale for gi at t1.",
+                  "rationale": "Synthetic rationale for gi at t13.",
                   "withheld": false
                 }
               ]
@@ -351,7 +351,7 @@
                 {
                   "code": "question",
                   "quote": "Synthetic clinician turn 3.",
-                  "rationale": "Synthetic rationale for question at t9.",
+                  "rationale": "Synthetic rationale for question at t3.",
                   "withheld": false
                 }
               ],
@@ -359,7 +359,7 @@
                 {
                   "code": "question",
                   "quote": "Synthetic clinician turn 3.",
-                  "rationale": "Synthetic rationale for question at t9.",
+                  "rationale": "Synthetic rationale for question at t3.",
                   "withheld": false
                 }
               ],
@@ -367,7 +367,7 @@
                 {
                   "code": "question",
                   "quote": "Synthetic clinician turn 3.",
-                  "rationale": "Synthetic rationale for question at t9.",
+                  "rationale": "Synthetic rationale for question at t3.",
                   "withheld": false
                 }
               ]
@@ -382,7 +382,7 @@
                 {
                   "code": "sr",
                   "quote": "Synthetic clinician turn 5.",
-                  "rationale": "Synthetic rationale for sr at t9.",
+                  "rationale": "Synthetic rationale for sr at t5.",
                   "withheld": false
                 }
               ],
@@ -390,7 +390,7 @@
                 {
                   "code": "sr",
                   "quote": "Synthetic clinician turn 5.",
-                  "rationale": "Synthetic rationale for sr at t9.",
+                  "rationale": "Synthetic rationale for sr at t5.",
                   "withheld": false
                 }
               ],
@@ -398,7 +398,7 @@
                 {
                   "code": "sr",
                   "quote": "Synthetic clinician turn 5.",
-                  "rationale": "Synthetic rationale for sr at t9.",
+                  "rationale": "Synthetic rationale for sr at t5.",
                   "withheld": false
                 }
               ]
@@ -413,7 +413,7 @@
                 {
                   "code": "sr",
                   "quote": "Synthetic clinician turn 7.",
-                  "rationale": "Synthetic rationale for sr at t11.",
+                  "rationale": "Synthetic rationale for sr at t7.",
                   "withheld": false
                 }
               ],
@@ -421,7 +421,7 @@
                 {
                   "code": "sr",
                   "quote": "Synthetic clinician turn 7.",
-                  "rationale": "Synthetic rationale for sr at t11.",
+                  "rationale": "Synthetic rationale for sr at t7.",
                   "withheld": false
                 }
               ],
@@ -429,7 +429,7 @@
                 {
                   "code": "sr",
                   "quote": "Synthetic clinician turn 7.",
-                  "rationale": "Synthetic rationale for sr at t11.",
+                  "rationale": "Synthetic rationale for sr at t7.",
                   "withheld": false
                 }
               ]
@@ -444,7 +444,7 @@
                 {
                   "code": "sr",
                   "quote": "Synthetic clinician turn 9.",
-                  "rationale": "Synthetic rationale for sr at t13.",
+                  "rationale": "Synthetic rationale for sr at t9.",
                   "withheld": false
                 }
               ],
@@ -452,7 +452,7 @@
                 {
                   "code": "sr",
                   "quote": "Synthetic clinician turn 9.",
-                  "rationale": "Synthetic rationale for sr at t13.",
+                  "rationale": "Synthetic rationale for sr at t9.",
                   "withheld": false
                 }
               ],
@@ -460,7 +460,7 @@
                 {
                   "code": "sr",
                   "quote": "Synthetic clinician turn 9.",
-                  "rationale": "Synthetic rationale for sr at t13.",
+                  "rationale": "Synthetic rationale for sr at t9.",
                   "withheld": false
                 }
               ]
@@ -597,7 +597,7 @@
                 {
                   "code": "question",
                   "quote": "Synthetic clinician turn 1.",
-                  "rationale": "Synthetic rationale for question at t7.",
+                  "rationale": "Synthetic rationale for question at t1.",
                   "withheld": false
                 }
               ],
@@ -605,7 +605,7 @@
                 {
                   "code": "question",
                   "quote": "Synthetic clinician turn 1.",
-                  "rationale": "Synthetic rationale for question at t7.",
+                  "rationale": "Synthetic rationale for question at t1.",
                   "withheld": false
                 }
               ],
@@ -613,7 +613,7 @@
                 {
                   "code": "question",
                   "quote": "Synthetic clinician turn 1.",
-                  "rationale": "Synthetic rationale for question at t7.",
+                  "rationale": "Synthetic rationale for question at t1.",
                   "withheld": false
                 }
               ]
@@ -659,7 +659,7 @@
                 {
                   "code": "gi",
                   "quote": "Synthetic clinician turn 13.",
-                  "rationale": "Synthetic rationale for gi at t1.",
+                  "rationale": "Synthetic rationale for gi at t13.",
                   "withheld": false
                 }
               ],
@@ -667,7 +667,7 @@
                 {
                   "code": "gi",
                   "quote": "Synthetic clinician turn 13.",
-                  "rationale": "Synthetic rationale for gi at t1.",
+                  "rationale": "Synthetic rationale for gi at t13.",
                   "withheld": false
                 }
               ],
@@ -675,7 +675,7 @@
                 {
                   "code": "gi",
                   "quote": "Synthetic clinician turn 13.",
-                  "rationale": "Synthetic rationale for gi at t1.",
+                  "rationale": "Synthetic rationale for gi at t13.",
                   "withheld": false
                 }
               ]
@@ -695,7 +695,7 @@
                 {
                   "code": "question",
                   "quote": "Synthetic clinician turn 3.",
-                  "rationale": "Synthetic rationale for question at t9.",
+                  "rationale": "Synthetic rationale for question at t3.",
                   "withheld": false
                 }
               ],
@@ -703,7 +703,7 @@
                 {
                   "code": "question",
                   "quote": "Synthetic clinician turn 3.",
-                  "rationale": "Synthetic rationale for question at t9.",
+                  "rationale": "Synthetic rationale for question at t3.",
                   "withheld": false
                 }
               ],
@@ -711,7 +711,7 @@
                 {
                   "code": "question",
                   "quote": "Synthetic clinician turn 3.",
-                  "rationale": "Synthetic rationale for question at t9.",
+                  "rationale": "Synthetic rationale for question at t3.",
                   "withheld": false
                 }
               ]
@@ -726,7 +726,7 @@
                 {
                   "code": "sr",
                   "quote": "Synthetic clinician turn 5.",
-                  "rationale": "Synthetic rationale for sr at t9.",
+                  "rationale": "Synthetic rationale for sr at t5.",
                   "withheld": false
                 }
               ],
@@ -734,7 +734,7 @@
                 {
                   "code": "sr",
                   "quote": "Synthetic clinician turn 5.",
-                  "rationale": "Synthetic rationale for sr at t9.",
+                  "rationale": "Synthetic rationale for sr at t5.",
                   "withheld": false
                 }
               ],
@@ -742,7 +742,7 @@
                 {
                   "code": "sr",
                   "quote": "Synthetic clinician turn 5.",
-                  "rationale": "Synthetic rationale for sr at t9.",
+                  "rationale": "Synthetic rationale for sr at t5.",
                   "withheld": false
                 }
               ]
@@ -757,7 +757,7 @@
                 {
                   "code": "sr",
                   "quote": "Synthetic clinician turn 7.",
-                  "rationale": "Synthetic rationale for sr at t11.",
+                  "rationale": "Synthetic rationale for sr at t7.",
                   "withheld": false
                 }
               ],
@@ -765,7 +765,7 @@
                 {
                   "code": "sr",
                   "quote": "Synthetic clinician turn 7.",
-                  "rationale": "Synthetic rationale for sr at t11.",
+                  "rationale": "Synthetic rationale for sr at t7.",
                   "withheld": false
                 }
               ],
@@ -773,7 +773,7 @@
                 {
                   "code": "sr",
                   "quote": "Synthetic clinician turn 7.",
-                  "rationale": "Synthetic rationale for sr at t11.",
+                  "rationale": "Synthetic rationale for sr at t7.",
                   "withheld": false
                 }
               ]
@@ -788,7 +788,7 @@
                 {
                   "code": "sr",
                   "quote": "Synthetic clinician turn 9.",
-                  "rationale": "Synthetic rationale for sr at t13.",
+                  "rationale": "Synthetic rationale for sr at t9.",
                   "withheld": false
                 }
               ],
@@ -796,7 +796,7 @@
                 {
                   "code": "sr",
                   "quote": "Synthetic clinician turn 9.",
-                  "rationale": "Synthetic rationale for sr at t13.",
+                  "rationale": "Synthetic rationale for sr at t9.",
                   "withheld": false
                 }
               ],
@@ -804,7 +804,7 @@
                 {
                   "code": "sr",
                   "quote": "Synthetic clinician turn 9.",
-                  "rationale": "Synthetic rationale for sr at t13.",
+                  "rationale": "Synthetic rationale for sr at t9.",
                   "withheld": false
                 }
               ]
@@ -1359,7 +1359,7 @@
                 {
                   "code": "question",
                   "quote": "Synthetic clinician turn 1.",
-                  "rationale": "Synthetic rationale for question at t7.",
+                  "rationale": "Synthetic rationale for question at t1.",
                   "withheld": false
                 }
               ],
@@ -1391,7 +1391,7 @@
                 {
                   "code": "sr",
                   "quote": "Synthetic clinician turn 3.",
-                  "rationale": "Synthetic rationale for sr at t9.",
+                  "rationale": "Synthetic rationale for sr at t3.",
                   "withheld": false
                 }
               ],
@@ -1399,7 +1399,7 @@
                 {
                   "code": "sr",
                   "quote": "Synthetic clinician turn 3.",
-                  "rationale": "Synthetic rationale for sr at t9.",
+                  "rationale": "Synthetic rationale for sr at t3.",
                   "withheld": false
                 }
               ],
@@ -1407,7 +1407,7 @@
                 {
                   "code": "sr",
                   "quote": "Synthetic clinician turn 3.",
-                  "rationale": "Synthetic rationale for sr at t9.",
+                  "rationale": "Synthetic rationale for sr at t3.",
                   "withheld": false
                 }
               ]
@@ -1422,7 +1422,7 @@
                 {
                   "code": "question",
                   "quote": "Synthetic clinician turn 5.",
-                  "rationale": "Synthetic rationale for question at t9.",
+                  "rationale": "Synthetic rationale for question at t5.",
                   "withheld": false
                 }
               ],
@@ -1439,7 +1439,7 @@
                 {
                   "code": "sr",
                   "quote": "Synthetic clinician turn 7.",
-                  "rationale": "Synthetic rationale for sr at t11.",
+                  "rationale": "Synthetic rationale for sr at t7.",
                   "withheld": false
                 }
               ],
@@ -1447,7 +1447,7 @@
                 {
                   "code": "sr",
                   "quote": "Synthetic clinician turn 7.",
-                  "rationale": "Synthetic rationale for sr at t11.",
+                  "rationale": "Synthetic rationale for sr at t7.",
                   "withheld": false
                 }
               ],
@@ -1455,7 +1455,7 @@
                 {
                   "code": "sr",
                   "quote": "Synthetic clinician turn 7.",
-                  "rationale": "Synthetic rationale for sr at t11.",
+                  "rationale": "Synthetic rationale for sr at t7.",
                   "withheld": false
                 }
               ]
@@ -1470,7 +1470,7 @@
                 {
                   "code": "cr",
                   "quote": "Synthetic clinician turn 9.",
-                  "rationale": "Synthetic rationale for cr at t11.",
+                  "rationale": "Synthetic rationale for cr at t9.",
                   "withheld": false
                 }
               ],
@@ -1478,7 +1478,7 @@
                 {
                   "code": "cr",
                   "quote": "Synthetic clinician turn 9.",
-                  "rationale": "Synthetic rationale for cr at t11.",
+                  "rationale": "Synthetic rationale for cr at t9.",
                   "withheld": false
                 }
               ],
@@ -1486,7 +1486,7 @@
                 {
                   "code": "cr",
                   "quote": "Synthetic clinician turn 9.",
-                  "rationale": "Synthetic rationale for cr at t11.",
+                  "rationale": "Synthetic rationale for cr at t9.",
                   "withheld": false
                 }
               ]
@@ -1593,7 +1593,7 @@
                 {
                   "code": "question",
                   "quote": "Synthetic clinician turn 1.",
-                  "rationale": "Synthetic rationale for question at t7.",
+                  "rationale": "Synthetic rationale for question at t1.",
                   "withheld": false
                 }
               ],
@@ -1601,7 +1601,7 @@
                 {
                   "code": "question",
                   "quote": "Synthetic clinician turn 1.",
-                  "rationale": "Synthetic rationale for question at t7.",
+                  "rationale": "Synthetic rationale for question at t1.",
                   "withheld": false
                 }
               ],
@@ -1609,7 +1609,7 @@
                 {
                   "code": "question",
                   "quote": "Synthetic clinician turn 1.",
-                  "rationale": "Synthetic rationale for question at t7.",
+                  "rationale": "Synthetic rationale for question at t1.",
                   "withheld": false
                 }
               ]
@@ -1639,7 +1639,7 @@
                 {
                   "code": "sr",
                   "quote": "Synthetic clinician turn 3.",
-                  "rationale": "Synthetic rationale for sr at t9.",
+                  "rationale": "Synthetic rationale for sr at t3.",
                   "withheld": false
                 }
               ],
@@ -1647,7 +1647,7 @@
                 {
                   "code": "sr",
                   "quote": "Synthetic clinician turn 3.",
-                  "rationale": "Synthetic rationale for sr at t9.",
+                  "rationale": "Synthetic rationale for sr at t3.",
                   "withheld": false
                 }
               ],
@@ -1655,7 +1655,7 @@
                 {
                   "code": "sr",
                   "quote": "Synthetic clinician turn 3.",
-                  "rationale": "Synthetic rationale for sr at t9.",
+                  "rationale": "Synthetic rationale for sr at t3.",
                   "withheld": false
                 }
               ]
@@ -1670,7 +1670,7 @@
                 {
                   "code": "question",
                   "quote": "Synthetic clinician turn 5.",
-                  "rationale": "Synthetic rationale for question at t9.",
+                  "rationale": "Synthetic rationale for question at t5.",
                   "withheld": false
                 }
               ],
@@ -1678,7 +1678,7 @@
                 {
                   "code": "question",
                   "quote": "Synthetic clinician turn 5.",
-                  "rationale": "Synthetic rationale for question at t9.",
+                  "rationale": "Synthetic rationale for question at t5.",
                   "withheld": false
                 }
               ],
@@ -1686,7 +1686,7 @@
                 {
                   "code": "question",
                   "quote": "Synthetic clinician turn 5.",
-                  "rationale": "Synthetic rationale for question at t9.",
+                  "rationale": "Synthetic rationale for question at t5.",
                   "withheld": false
                 }
               ]
@@ -1701,7 +1701,7 @@
                 {
                   "code": "sr",
                   "quote": "Synthetic clinician turn 7.",
-                  "rationale": "Synthetic rationale for sr at t11.",
+                  "rationale": "Synthetic rationale for sr at t7.",
                   "withheld": false
                 }
               ],
@@ -1709,7 +1709,7 @@
                 {
                   "code": "sr",
                   "quote": "Synthetic clinician turn 7.",
-                  "rationale": "Synthetic rationale for sr at t11.",
+                  "rationale": "Synthetic rationale for sr at t7.",
                   "withheld": false
                 }
               ],
@@ -1717,7 +1717,7 @@
                 {
                   "code": "sr",
                   "quote": "Synthetic clinician turn 7.",
-                  "rationale": "Synthetic rationale for sr at t11.",
+                  "rationale": "Synthetic rationale for sr at t7.",
                   "withheld": false
                 }
               ]
@@ -1732,7 +1732,7 @@
                 {
                   "code": "cr",
                   "quote": "Synthetic clinician turn 9.",
-                  "rationale": "Synthetic rationale for cr at t11.",
+                  "rationale": "Synthetic rationale for cr at t9.",
                   "withheld": false
                 }
               ],
@@ -1740,7 +1740,7 @@
                 {
                   "code": "cr",
                   "quote": "Synthetic clinician turn 9.",
-                  "rationale": "Synthetic rationale for cr at t11.",
+                  "rationale": "Synthetic rationale for cr at t9.",
                   "withheld": false
                 }
               ],
@@ -1748,7 +1748,7 @@
                 {
                   "code": "cr",
                   "quote": "Synthetic clinician turn 9.",
-                  "rationale": "Synthetic rationale for cr at t11.",
+                  "rationale": "Synthetic rationale for cr at t9.",
                   "withheld": false
                 }
               ]
@@ -2251,7 +2251,7 @@
                 {
                   "code": "sr",
                   "quote": "Synthetic clinician turn 1.",
-                  "rationale": "Synthetic rationale for sr at t3.",
+                  "rationale": "Synthetic rationale for sr at t1.",
                   "withheld": false
                 }
               ],
@@ -2259,7 +2259,7 @@
                 {
                   "code": "sr",
                   "quote": "Synthetic clinician turn 1.",
-                  "rationale": "Synthetic rationale for sr at t3.",
+                  "rationale": "Synthetic rationale for sr at t1.",
                   "withheld": false
                 }
               ],
@@ -2267,7 +2267,7 @@
                 {
                   "code": "sr",
                   "quote": "Synthetic clinician turn 1.",
-                  "rationale": "Synthetic rationale for sr at t3.",
+                  "rationale": "Synthetic rationale for sr at t1.",
                   "withheld": false
                 }
               ]
@@ -2282,7 +2282,7 @@
                 {
                   "code": "cr",
                   "quote": "Synthetic clinician turn 3.",
-                  "rationale": "Synthetic rationale for cr at t5.",
+                  "rationale": "Synthetic rationale for cr at t3.",
                   "withheld": false
                 }
               ],
@@ -2290,7 +2290,7 @@
                 {
                   "code": "cr",
                   "quote": "Synthetic clinician turn 3.",
-                  "rationale": "Synthetic rationale for cr at t5.",
+                  "rationale": "Synthetic rationale for cr at t3.",
                   "withheld": false
                 }
               ],
@@ -2298,7 +2298,7 @@
                 {
                   "code": "cr",
                   "quote": "Synthetic clinician turn 3.",
-                  "rationale": "Synthetic rationale for cr at t5.",
+                  "rationale": "Synthetic rationale for cr at t3.",
                   "withheld": false
                 }
               ]
@@ -2410,7 +2410,7 @@
                 {
                   "code": "sr",
                   "quote": "Synthetic clinician turn 1.",
-                  "rationale": "Synthetic rationale for sr at t3.",
+                  "rationale": "Synthetic rationale for sr at t1.",
                   "withheld": false
                 }
               ],
@@ -2418,7 +2418,7 @@
                 {
                   "code": "sr",
                   "quote": "Synthetic clinician turn 1.",
-                  "rationale": "Synthetic rationale for sr at t3.",
+                  "rationale": "Synthetic rationale for sr at t1.",
                   "withheld": false
                 }
               ],
@@ -2426,7 +2426,7 @@
                 {
                   "code": "sr",
                   "quote": "Synthetic clinician turn 1.",
-                  "rationale": "Synthetic rationale for sr at t3.",
+                  "rationale": "Synthetic rationale for sr at t1.",
                   "withheld": false
                 }
               ]
@@ -2441,7 +2441,7 @@
                 {
                   "code": "cr",
                   "quote": "Synthetic clinician turn 3.",
-                  "rationale": "Synthetic rationale for cr at t5.",
+                  "rationale": "Synthetic rationale for cr at t3.",
                   "withheld": false
                 }
               ],
@@ -2449,7 +2449,7 @@
                 {
                   "code": "cr",
                   "quote": "Synthetic clinician turn 3.",
-                  "rationale": "Synthetic rationale for cr at t5.",
+                  "rationale": "Synthetic rationale for cr at t3.",
                   "withheld": false
                 }
               ],
@@ -2457,7 +2457,7 @@
                 {
                   "code": "cr",
                   "quote": "Synthetic clinician turn 3.",
-                  "rationale": "Synthetic rationale for cr at t5.",
+                  "rationale": "Synthetic rationale for cr at t3.",
                   "withheld": false
                 }
               ]

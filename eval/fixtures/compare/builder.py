@@ -13,6 +13,7 @@ the scheduler and the cell worker use (`backend/tests/helpers/compare_seed.py`).
 import hashlib
 import json
 import sys
+from collections import defaultdict
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -205,7 +206,7 @@ class Scenario:
         cells = [{k: v for k, v in x.items() if not k.startswith("_")} for x in cells]
         sessions = [{k: v for k, v in self.sessions[i].items() if not k.startswith("_")}
                     for i in sorted(self.sessions)]
-        return {
+        return engine_ready({
             "scenario": self.name, "synthetic": True, "description": self.description,
             "eval_run_id": f"eval-{self.name}", "name": f"Synthetic {self.name}",
             "dataset_id": self.dataset_id, "status": self.status,
@@ -215,7 +216,121 @@ class Scenario:
             "combos": [{k: COMBOS[c][k] for k in ("model", "tier", "effort", "litellm_id")}
                        for c in self.combos],
             "sessions": sessions, "cells": cells, "prices": PRICES,
-        }
+        })
+
+
+def _pad_span(spec, clinician_minimum):
+    """Give MITI enough speaker turns and distinct volleys for the scripted counts."""
+    span = spec["coded_span"]
+    turns = spec["transcript"]["turns"]
+    start, end = span["start_turn"], span["end_turn"]
+    counts = {role: sum(t["role"] == role for t in turns[start:end])
+              for role in ("clinician", "client")}
+    subject = max(0, clinician_minimum - counts["clinician"])
+    other = max(subject - 1, 3 - counts["client"])
+    padding = []
+    for i in range(max(subject, other)):
+        for role, speaker, n in (("clinician", "A", subject), ("client", "B", other)):
+            if i < n:
+                text = (f"Synthetic clinician padding {i}." if role == "clinician"
+                        else "Synthetic client padding turn.")
+                padding.append({"id": f"padding-{role}-{i}", "text": text,
+                                "speaker": speaker, "role": role,
+                                "start_ms": None, "end_ms": None})
+    turns[end:end] = padding
+    span["end_turn"] += len(padding)
+    if spec["gold"] is not None and spec["gold"]["coded_span"] == {"start_turn": start,
+                                                                  "end_turn": end}:
+        spec["gold"]["coded_span"] = dict(span)
+
+
+def _move(item, instance, turn_id):
+    """Point an instance at another turn; a rationale that names its turn follows it."""
+    if instance["rationale"]:
+        instance["rationale"] = f"Synthetic rationale for {item['item_id']} at {turn_id}."
+    instance["turn_id"] = turn_id
+
+
+def _code_family(code):
+    # These pairs share one slot per volley under the MITI coding rules.
+    return {"cr": "sr", "persuade_permission": "persuade"}.get(code, code)
+
+
+def _spread_counts(spec, reports):
+    """Space synthetic count-only examples across legal, independently scorable volleys."""
+    required = 5
+    for report in reports:
+        totals = defaultdict(int)
+        for item in report["behaviours"]:
+            totals[_code_family(item["item_id"])] += len(item["instances"])
+        required = max(required, max(totals.values(), default=0))
+    _pad_span(spec, required)
+    span = spec["coded_span"]
+    turns = [t for t in spec["transcript"]["turns"][span["start_turn"]:span["end_turn"]]
+             if t["role"] == "clinician"]
+    for report in reports:
+        next_by_family = defaultdict(int)
+        for item in report["behaviours"]:
+            family = _code_family(item["item_id"])
+            for instance in item["instances"]:
+                _move(item, instance, turns[next_by_family[family]]["id"])
+                next_by_family[family] += 1
+
+
+def engine_ready(scenario):
+    """Give the recorded examples the turns, volleys and located quotes the real engine needs.
+
+    Counts-only examples get enough speaker turns, distinct volleys and one distinct quote per
+    proposed utterance, so the pinned engine scores exactly the intended counts."""
+    specs = {spec["dataset_session_id"]: spec for spec in scenario["sessions"]}
+    reports = defaultdict(list)
+    for cell in scenario["cells"]:
+        if cell["report"] and "behaviours" in cell["report"]:
+            reports[cell["session"]].append(cell["report"])
+    for sid, spec in specs.items():
+        labels = (spec.get("gold") or {}).get("utterance_codes")
+        if not labels:
+            _spread_counts(spec, reports[sid])
+        elif "miti" in scenario["engines"]:
+            _pad_span(spec, 5)
+        if scenario["scenario"] == "annomi_partial":
+            for report in reports[sid]:
+                for item in report["behaviours"]:
+                    matches = [row["turn_id"] for row in labels if item["item_id"] in row["codes"]]
+                    for instance, turn_id in zip(item["instances"], matches, strict=False):
+                        _move(item, instance, turn_id)
+    # Several projected behaviours can claim the same whole turn. Give each proposed
+    # utterance a distinct substring so the real engine can assign it a location.
+    turns = {sid: {t["id"]: t for t in spec["transcript"]["turns"]}
+             for sid, spec in specs.items()}
+    original = {sid: {tid: t["text"] for tid, t in by_turn.items()}
+                for sid, by_turn in turns.items()}
+    for cell in scenario["cells"]:
+        sid = cell["session"]
+        per_turn = defaultdict(list)
+        for item in (cell["report"] or {}).get("behaviours", []):
+            for instance in item["instances"]:
+                per_turn[instance["turn_id"]].append(instance)
+        for tid, instances in per_turn.items():
+            turn = turns[sid][tid]
+            text = original[sid][tid]
+            existing = sorted(instances, key=lambda instance: instance["start"])
+            if all(0 <= item["start"] < item["end"] <= len(text)
+                   and text[item["start"]:item["end"]] == item["quote"]
+                   and (not i or existing[i - 1]["end"] <= item["start"])
+                   for i, item in enumerate(existing)):
+                continue
+            for index, instance in enumerate(instances):
+                quote = text if index == 0 else f"Synthetic statement {tid}-{index}."
+                if index:
+                    text += " "
+                instance.update(start=len(text) if index else 0, quote=quote)
+                if index:
+                    text += quote
+                instance["end"] = len(text)
+            if len(text) > len(turn["text"]):
+                turn["text"] = text
+    return scenario
 
 
 def fill(sc, sessions, combos, repeats=1, *, skip=None):
@@ -264,10 +379,10 @@ def counts_golden():
 
 
 def annomi_partial():
-    sc = Scenario("annomi_partial", "annomi", repeats=2, combos=("A", "B"),
+    sc = Scenario("annomi_partial", "annomi", repeats=3, combos=("A", "B"),
                   description="AnnoMI-style partial gold: only question/sr/cr/gi labeled (others "
                   "omitted or null), no globals. s1 SR=3 CR=1 Q=2 -> R:Q 2.0, %CR 0.25. s2: combo A "
-                  "repeat 2 has Question 0 (division by zero). s3: human Question 0 "
+                  "repeats 2-3 have Question 0 (division by zero). s3: human Question 0 "
                   "(undefined human R:Q). Utterance codes, one code per turn (grouping caveat).")
     sc.add_session(1, n_turns=14, partial_counts={"question": 2, "sr": 3, "cr": 1, "gi": 1,
                    "affirm": None}, utt=[(f"t{2 * k + 1}", c) for k, c in enumerate(
@@ -282,10 +397,10 @@ def annomi_partial():
             3: {"question": 0, "sr": 1, "cr": 1, "gi": 0}}
     g = {k: 3 for k in GLOBAL_IDS}
     for i in (1, 2, 3):
-        for rep in (1, 2):
+        for rep in (1, 2, 3):
             full = {c: 0 for c in COUNT_IDS} | mine[i]
             a = dict(full)
-            if i == 2 and rep == 2:
+            if i == 2 and rep >= 2:
                 a["question"] = 0
             sc.add_run(i, "A", rep, counts=a, globals_=g)
             sc.add_run(i, "B", rep, counts=full, globals_=g)
@@ -293,11 +408,11 @@ def annomi_partial():
 
 
 def lines():
-    sc = Scenario("lines", "casaa-miti421-video2013", repeats=2, combos=("A", "B"),
+    sc = Scenario("lines", "casaa-miti421-video2013", repeats=3, combos=("A", "B"),
                   description="Line alignment. s1: 12 turns, coded span turns 1..11 (t1 outside, "
                   "no gold row), multi-code gold turn t7 (cr+affirm). Combo A repeat 1 misses "
-                  "affirm@t7; repeat 2 mislabels sr@t5 as cr, adds cr+affirm@t7 (multi both "
-                  "sides), misses gi@t11. s2: 8 turns, single codes; A repeat 2 misses t7. One "
+                  "affirm@t7; repeats 2-3 mislabel sr@t5 as cr, adds cr+affirm@t7 (multi both "
+                  "sides), misses gi@t11. s2: 8 turns, single codes; A repeats 2-3 miss t7. One "
                   "withheld rationale (''). Combo B uses the same counted-instance report as the other evaluations.")
     u1 = [("t3", ["question"]), ("t5", ["sr"]), ("t7", ["cr", "affirm"]),
           ("t9", ["question"]), ("t11", ["gi"])]
@@ -316,6 +431,7 @@ def lines():
         (2, 1): {"question": ["t1"], "sr": ["t3"], "cr": ["t5"], "confront": ["t7"]},
         (2, 2): {"question": ["t1"], "sr": ["t3"], "cr": ["t5"]},
     }
+    runs[1, 3], runs[2, 3] = runs[1, 2], runs[2, 2]
     for (i, rep), ln in runs.items():
         sc.add_run(i, "A", rep, counts=counts_of(ln), globals_=g, lines=ln,
                    withheld=("question", 0) if (i, rep) == (1, 1) else None)

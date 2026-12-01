@@ -2,7 +2,6 @@
 
 import asyncio
 from collections import defaultdict
-from copy import deepcopy
 from dataclasses import dataclass, replace
 from datetime import datetime
 from types import SimpleNamespace
@@ -61,116 +60,6 @@ class Seeded:
                 attempt: int = 0) -> str:
         plan = {"engine": engine, "combo_key": builder.combo_key(letter), "repeat": repeat}
         return run_id_for(self.key(engine, letter), self.sids[session], plan, attempt)
-
-
-def _pad_span(spec, clinician_minimum):
-    """Give MITI enough speaker turns and distinct volleys for the scripted counts."""
-    span = spec["coded_span"]
-    turns = spec["transcript"]["turns"]
-    start, end = span["start_turn"], span["end_turn"]
-    counts = {role: sum(t["role"] == role for t in turns[start:end])
-              for role in ("clinician", "client")}
-    subject = max(0, clinician_minimum - counts["clinician"])
-    other = max(subject - 1, 3 - counts["client"])
-    padding = []
-    for i in range(max(subject, other)):
-        for role, speaker, n in (("clinician", "A", subject), ("client", "B", other)):
-            if i < n:
-                text = (f"Synthetic clinician padding {i}." if role == "clinician"
-                        else "Synthetic client padding turn.")
-                padding.append({"id": f"padding-{role}-{i}", "text": text,
-                                "speaker": speaker, "role": role,
-                                "start_ms": None, "end_ms": None})
-    turns[end:end] = padding
-    span["end_turn"] += len(padding)
-    if spec["gold"] is not None and spec["gold"]["coded_span"] == {"start_turn": start,
-                                                                  "end_turn": end}:
-        spec["gold"]["coded_span"] = dict(span)
-
-
-def _code_family(code):
-    # These pairs share one slot per volley under the MITI coding rules.
-    return {"cr": "sr", "persuade_permission": "persuade"}.get(code, code)
-
-
-def _spread_counts(spec, reports):
-    """Space synthetic count-only examples across legal, independently scorable volleys."""
-    required = 5
-    for report in reports:
-        totals = defaultdict(int)
-        for item in report["behaviours"]:
-            totals[_code_family(item["item_id"])] += len(item["instances"])
-        required = max(required, max(totals.values(), default=0))
-    _pad_span(spec, required)
-    span = spec["coded_span"]
-    turns = [t for t in spec["transcript"]["turns"][span["start_turn"]:span["end_turn"]]
-             if t["role"] == "clinician"]
-    for report in reports:
-        next_by_family = defaultdict(int)
-        for item in report["behaviours"]:
-            family = _code_family(item["item_id"])
-            for instance in item["instances"]:
-                instance["turn_id"] = turns[next_by_family[family]]["id"]
-                next_by_family[family] += 1
-
-
-def _script_inputs(scenario):
-    """Adapt projected report examples into valid launch inputs and located quotes."""
-    scenario = deepcopy(scenario)
-    if scenario["repeats"] == 2:
-        scenario["repeats"] = 3
-        scenario["cells"] += [{**deepcopy(c), "repeat": 2} for c in scenario["cells"]
-                              if c["repeat"] == 1]
-
-    specs = {spec["dataset_session_id"]: spec for spec in scenario["sessions"]}
-    reports = defaultdict(list)
-    for cell in scenario["cells"]:
-        if cell["report"] and "behaviours" in cell["report"]:
-            reports[cell["session"]].append(cell["report"])
-    for sid, spec in specs.items():
-        labels = (spec.get("gold") or {}).get("utterance_codes")
-        if not labels:
-            _spread_counts(spec, reports[sid])
-        elif "miti" in scenario["engines"]:
-            _pad_span(spec, 5)
-        if scenario["scenario"] == "annomi_partial":
-            for report in reports[sid]:
-                for item in report["behaviours"]:
-                    matches = [row["turn_id"] for row in labels if item["item_id"] in row["codes"]]
-                    for instance, turn_id in zip(item["instances"], matches, strict=False):
-                        instance["turn_id"] = turn_id
-    # Several projected behaviours can claim the same whole turn. Give each proposed
-    # utterance a distinct substring so the real engine can assign it a location.
-    turns = {sid: {t["id"]: t for t in spec["transcript"]["turns"]}
-             for sid, spec in specs.items()}
-    original = {sid: {tid: t["text"] for tid, t in by_turn.items()}
-                for sid, by_turn in turns.items()}
-    for cell in scenario["cells"]:
-        sid = cell["session"]
-        per_turn = defaultdict(list)
-        for item in (cell["report"] or {}).get("behaviours", []):
-            for instance in item["instances"]:
-                per_turn[instance["turn_id"]].append(instance)
-        for tid, instances in per_turn.items():
-            turn = turns[sid][tid]
-            text = original[sid][tid]
-            existing = sorted(instances, key=lambda instance: instance["start"])
-            if all(0 <= item["start"] < item["end"] <= len(text)
-                   and text[item["start"]:item["end"]] == item["quote"]
-                   and (not i or existing[i - 1]["end"] <= item["start"])
-                   for i, item in enumerate(existing)):
-                continue
-            for index, instance in enumerate(instances):
-                quote = text if index == 0 else f"Synthetic statement {tid}-{index}."
-                if index:
-                    text += " "
-                instance.update(start=len(text) if index else 0, quote=quote)
-                if index:
-                    text += quote
-                instance["end"] = len(text)
-            if len(text) > len(turn["text"]):
-                turn["text"] = text
-    return scenario
 
 
 def _models(services, combos):
@@ -343,7 +232,6 @@ def _launch(services, scenario, prefix, with_gold, engine_version):
 def seed(services, scenario: dict, *, eval_run_id: str | None = None,
          with_gold: bool = True, engine_version: int | None = 1) -> Seeded:
     """Import the dataset, launch the real grid, and consume its queued work."""
-    scenario = _script_inputs(scenario)
     prefix = eval_run_id or scenario["eval_run_id"]
     run_ids = _launch(services, scenario, prefix, with_gold, engine_version)
     first = services.repository.get_run(prefix)
@@ -355,7 +243,6 @@ def seed(services, scenario: dict, *, eval_run_id: str | None = None,
 
 def seed_scale(services, scenario):
     """Save one finished cell per session for the largest-run Compare read test."""
-    scenario = _script_inputs(scenario)
     runs = _launch(services, scenario, scenario["eval_run_id"], True, 1)
     ((engine, combo_key), run_id), = runs.items()
     repository = services.repository
