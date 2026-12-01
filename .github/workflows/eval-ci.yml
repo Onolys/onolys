@@ -121,11 +121,9 @@ jobs:
       - run: uv run --no-sync --package onolys-eval-backend ruff check eval/backend
       - run: uv run --no-sync --package onolys-eval-backend pytest eval/backend -m "not live and not emulator"
 
-  # The emulator tests ran as one 9 min job (392 tests); the 499-cell compare regression (test_scale.py) alone is ~4 min,
-  # so it gets its own shard. It is one indivisible test (no parametrisation), so it cannot be split further; the 5 minute
-  # limit (infra rule 1) stays and the shard has ~25s of margin. Shards split by test directory; `rest` takes everything not named by another shard, so a new
-  # test directory is never skipped. Measured on the last single-job main run (per-file timestamps):
-  #   scale ~245s, compare-runs ~145s, rest ~165s (+ ~30s emulator and uv setup each).
+  # Scale seeds 499 completed cells for the Compare read path. The other shards exercise the
+  # scheduler and worker separately. The rest shard includes every test directory outside the
+  # named shards.
   eval-backend-emulators:
     needs: changes
     if: needs.changes.outputs.eval-backend == 'true'
@@ -136,7 +134,7 @@ jobs:
       matrix:
         include:
           - shard: scale
-            pytest_args: eval/backend/tests/compare/test_scale.py
+            pytest_args: eval/backend/tests/compare/test_scale.py -rP
           - shard: compare-runs
             pytest_args: >-
               eval/backend/tests/compare eval/backend/tests/runs eval/backend/tests/scheduler

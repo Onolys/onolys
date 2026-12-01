@@ -15,6 +15,7 @@ from helpers.scripted_reply import ScriptedFixture
 
 from onolys_eval_backend.cell_worker import CellWorker
 from onolys_eval_backend.costs import PriceBook
+from onolys_eval_backend.eval_cells import EvalCell, RouteSnapshot
 from onolys_eval_backend.runs import create
 from onolys_eval_backend.runs.models import RunRequest
 from onolys_eval_backend.scheduler import admission, recovery, state, tick
@@ -332,17 +333,52 @@ def _drive(services, scenario, rid, outcomes):
                 raise AssertionError(f"Compare fixture stalled in {rid}: {expected - observed}")
 
 
+def _launch(services, scenario, prefix, with_gold, engine_version):
+    services.prices = PriceBook(scenario["prices"])
+    write_dataset(services, scenario["dataset_id"], scenario["sessions"],
+                  change_goal=scenario["change_goal"], with_gold=with_gold)
+    return _create_runs(services, scenario, prefix, engine_version)
+
+
 def seed(services, scenario: dict, *, eval_run_id: str | None = None,
          with_gold: bool = True, engine_version: int | None = 1) -> Seeded:
     """Import the dataset, launch the real grid, and consume its queued work."""
     scenario = _script_inputs(scenario)
     prefix = eval_run_id or scenario["eval_run_id"]
-    services.prices = PriceBook(scenario["prices"])
-    write_dataset(services, scenario["dataset_id"], scenario["sessions"],
-                  change_goal=scenario["change_goal"], with_gold=with_gold)
-    run_ids = _create_runs(services, scenario, prefix, engine_version)
+    run_ids = _launch(services, scenario, prefix, with_gold, engine_version)
     first = services.repository.get_run(prefix)
     sids = sorted(first["sessions"], key=lambda sid: first["sessions"][sid]["order"])
     for (engine, combo), rid in run_ids.items():
         _drive(services, scenario, rid, _outcomes(scenario, engine, combo))
     return Seeded(services, scenario, prefix, sids, run_ids)
+
+
+def seed_scale(services, scenario):
+    """Save one finished cell per session for the largest-run Compare read test."""
+    scenario = _script_inputs(scenario)
+    runs = _launch(services, scenario, scenario["eval_run_id"], True, 1)
+    ((engine, combo_key), run_id), = runs.items()
+    repository = services.repository
+    run = repository.get_run(run_id)
+    route = RouteSnapshot.model_validate(run["route_snapshot"])
+    outcomes = {outcome["session"]: outcome for outcome in scenario["cells"]}
+    batch = repository.db.client.batch()
+    plan = {"engine": engine, "combo_key": combo_key, "repeat": 0}
+    for sid, entry in run["sessions"].items():
+        outcome = outcomes[entry["dataset_session_id"]]
+        assert (outcome["status"], outcome["repeat"], outcome["attempt"]) == ("done", 0, 0)
+        cell_id = run_id_for(run_id, sid, plan, 0)
+        cell = EvalCell(
+            cell_id=cell_id, eval_run_id=run_id, sid=sid, git_sha=run["engine_git_sha"],
+            route_snapshot=route, status="done", attempt=1,
+            started=when(outcome["started"]), ended=when(outcome["ended"]),
+            usage=outcome["usage"], report=outcome["report"], **plan,
+        )
+        batch.create(repository.cells.document(cell_id), cell.to_store())
+        entry["runs"].append({**plan, "run_id": cell_id, "status": "done", "attempt": 0})
+    count = len(run["sessions"])
+    batch.update(repository.runs.document(run_id), {
+        "status": "done", "completed_units": count, "done_units": count, "sessions": run["sessions"],
+    })
+    batch.commit()
+    return run_id

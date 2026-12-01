@@ -4,19 +4,22 @@ from time import perf_counter
 from compare import builder
 from helpers.app import AUTH, client
 from helpers.compare_edits import RecordingSource
+from helpers.compare_seed import seed_scale
 
 from onolys_eval_backend.compare import request as compare_request
 from onolys_eval_backend.compare.source import ServiceEvalRunSource
 
 
-def test_499_runs_payload_cache_and_cold_timing(isolated_world, monkeypatch):
+def test_499_runs_payload_cache_and_cold_timing(native_services, monkeypatch):
+    setup_started = perf_counter()
     scenario = builder.scale(n_sessions=499, combos=("A",)).to_dict()
     assert len(scenario["cells"]) == 499
-    seeded = isolated_world.seed(scenario)
-    source = RecordingSource(ServiceEvalRunSource(seeded.services, "alice"))
+    seed_started = perf_counter()
+    run_id = seed_scale(native_services, scenario)
+    source = RecordingSource(ServiceEvalRunSource(native_services, "alice"))
     monkeypatch.setattr(compare_request, "ServiceEvalRunSource", lambda services, uid: source)
-    c = client(services=seeded.services)
-    path = f"/v1/compare/reports/overview?runs={seeded.eval_run_id}"
+    c = client(services=native_services)
+    path = f"/v1/compare/reports/overview?runs={run_id}"
     started = perf_counter()
     response = c.get(path, headers=AUTH)
     elapsed = perf_counter() - started
@@ -28,11 +31,15 @@ def test_499_runs_payload_cache_and_cold_timing(isolated_world, monkeypatch):
     assert len(choices) == 499
     assert all(set(row) == {"session_id", "matched_lines"} for row in choices)
     before = len(source.calls)
-    assert c.get(path, headers=AUTH).json() == response.json()
+    warm_started = perf_counter()
+    cached = c.get(path, headers=AUTH)
+    warm_elapsed = perf_counter() - warm_started
+    assert cached.json() == response.json()
     assert [call[0] for call in source.calls[before:]] == [
         "authorize_runs", "eval_run", "cells",
     ]
-    print(f"499-run cold compute: {elapsed:.3f}s; overview: {len(response.content):,} bytes")
+    print(f"499-run setup: {seed_started - setup_started:.3f}s; seed: {started - seed_started:.3f}s; "
+          f"cold: {elapsed:.3f}s; warm: {warm_elapsed:.3f}s; overview: {len(response.content):,} bytes")
     # Every document is read from the emulator here, so this budget is a sanity bound; real
     # cold loading after deployment remains an owner measurement.
     assert elapsed < 120, f"Cold compute over the emulator took {elapsed:.3f}s"
