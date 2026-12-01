@@ -11,11 +11,11 @@ Source of truth: /root/projects/onolys/onolys/.worktrees/docs/repo-merge/docs/ag
 | 1 | Rule 2 rewrite and coding-rules header | none | done |
 | 2 | Append rules 18 and 19 | 1 | done |
 | 3 | New docs-rules.md | none | done |
-| 4 | Core rule 1 root-lock wording | 01 (move) | todo |
-| 5 | Rule 15 rewrite and coding path fixes | 01 (move), 02 (drop-common), 2 | todo |
-| 6 | Design and infra header/rule fixes | 01 (move), 04 (ci-deploy) | todo |
-| 7 | AGENTS.md Rules section and table row | 01 (move), 3 | todo |
-| 8 | Final verification sweep | 1-7 | todo |
+| 4 | Core rule 1 root-lock wording | 01 (move) | done |
+| 5 | Rule 15 rewrite and coding path fixes | 01 (move), 02 (drop-common), 2 | done |
+| 6 | Design and infra header/rule fixes | 01 (move), 04 (ci-deploy) | done |
+| 7 | AGENTS.md Rules section and table row | 01 (move), 3 | done |
+| 8 | Final verification sweep | 1-7 | done |
 
 ## Task 1 — Rule 2 rewrite and coding-rules header
 What it is / what it means: Owner dropped the size number from rule 2, and the "copied per repo" model is dead after the merge (PRD R1, R4).

@@ -11,8 +11,8 @@ Source of truth: docs/agent_files/docs-repo-merge-20261130-2045/04-ci-deploy/PRD
 | 1 | `path-filters.yml` and case-table test | 01 | done |
 | 2 | Prod workflows and merged `_deploy-cloudrun.yml` | 1 | done |
 | 3 | Eval workflows, shards, scope gate | 1, 2, 02, 03 | done |
-| 4 | `repo-checks`: import guard, jscpd, links, actionlint | 1, 01, 02, 03 | in-progress |
-| 5 | Cloud cutover prep: WIF Terraform, env `eval`, vars | 3 | in-progress |
+| 4 | `repo-checks`: import guard, jscpd, links, actionlint | 1, 01, 02, 03 | done |
+| 5 | Cloud cutover prep: WIF Terraform, env `eval`, vars | 3 | done (code; live steps in cutover-runbook.md, deferred) |
 | 6 | Catalog 503 root cause (dev-bug) | 01 | done |
 | 7 | Catalog backend: errors list, logging, tests | 6, 03 | done |
 | 8 | Eval web error banner | 7, 02, 03 | done |
