@@ -26,7 +26,7 @@ from onolys_api.audio.ffmpeg import FfmpegTools
 from onolys_api.audio.validate import make_validate_handler
 from onolys_api.data import docs as data_docs
 from onolys_api.data.local_blobs import LocalBlobStore
-from onolys_api.data.models import SessionDoc, SessionStatusDoc, UploadInfo
+from onolys_api.data.models import SessionDoc, SessionStatusDoc, SttInfo, UploadInfo
 from onolys_api.data.paths import staging_key
 from onolys_api.data.store import Db
 from onolys_api.sessions.state import advance
@@ -61,7 +61,8 @@ def main() -> None:
         repo = Db(firestore.Client(project=f"demo-memory-{uuid.uuid4().hex[:16]}",
                                              credentials=AnonymousCredentials()), blobs)
         uid, sid, up = "u", "s", "up1"
-        data_docs.create_session(repo, uid, sid, SessionDoc(uid=uid, state="validating"),
+        stt = SttInfo(provider="p", model="m")
+        data_docs.create_session(repo, uid, sid, SessionDoc(uid=uid, state="validating", stt=stt),
                             SessionStatusDoc(uid=uid, state="validating"))  # fmt: skip
         data_docs.update_session(repo, uid, sid, {"upload": UploadInfo(upload_id=up, format="wav",
                             content_type="audio/wav", size_bytes=size).model_dump()})  # fmt: skip
@@ -72,7 +73,8 @@ def main() -> None:
             InProcessQueue(),
             handlers={
                 "validate": HandlerSpec(
-                    make_validate_handler(blobs, FfmpegTools()), step="validate"
+                    make_validate_handler(blobs, FfmpegTools(), lambda provider, model: 1200.0),
+                    step="validate",
                 )
             },
             advance=advance,

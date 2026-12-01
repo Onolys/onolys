@@ -1,6 +1,6 @@
 # Configuration
 
-Environment variables for the api and the MITI engine. Sources: `onolys/api/src/onolys_api/config.py` (`Settings.from_env`), `onolys/api/.env.example`, `onolys/engine/src/onolys_engine/llm/routes.py`.
+Defaults for the api tunables below live only in `Settings`; Terraform omits them unless an environment overrides one. Environment variables for the api and the MITI engine. Sources: `onolys/api/src/onolys_api/config.py` (`Settings.from_env`), `onolys/api/.env.example`, `onolys/engine/src/onolys_engine/llm/routes.py`.
 
 **Audience:** users.
 
