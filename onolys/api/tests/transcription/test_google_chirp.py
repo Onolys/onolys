@@ -3,12 +3,14 @@ import subprocess
 import sys
 from datetime import timedelta
 from types import SimpleNamespace as NS
+from unittest.mock import Mock, call
 
 import pytest
 from helpers.transcription import run_stt_fixture
 from onolys_engine import InputError
 
 from onolys_api.transcription import AudioRef, SttParams, Word
+from onolys_api.transcription.google_chirp import _SdkBackend
 from onolys_api.transcription.providers import (
     GoogleChirp3,
     SttProviderError,
@@ -97,6 +99,32 @@ def _response(words_a, lang="en-us", error=None):
     res = NS(alternatives=[NS(words=words_a)], language_code=lang)
     fr = NS(error=error, transcript=NS(results=[res]))
     return NS(results={"gs://b/o/canonical.flac": fr})
+
+
+def test_sdk_backend_submits_and_polls_through_the_regional_speech_client(monkeypatch):
+    from google.cloud import speech_v2
+    from google.longrunning.operations_pb2 import Operation
+
+    name = "projects/p/locations/eu/operations/42"
+    pending = Operation(name=name)
+    complete = Operation(name=name, done=True)
+    response = speech_v2.BatchRecognizeResponse()
+    complete.response.Pack(speech_v2.BatchRecognizeResponse.pb(response))
+    client = Mock()
+    client.batch_recognize.return_value = NS(operation=pending)
+    client.get_operation.side_effect = [pending, complete]
+    factory = Mock(return_value=client)
+    monkeypatch.setattr(speech_v2, "SpeechClient", factory)
+
+    backend = _SdkBackend()
+    endpoint = "eu-speech.googleapis.com"
+    request = build_batch_request(AUDIO, params(options={"location": "eu"}), "p")
+    assert backend.submit(request, endpoint) == name
+    assert backend.get(name, endpoint) is None
+    assert backend.get(name, endpoint) == response
+    client.batch_recognize.assert_called_once_with(request=request)
+    assert client.get_operation.call_args_list == [call({"name": name})] * 2
+    assert all(args.kwargs["client_options"].api_endpoint == endpoint for args in factory.call_args_list)
 
 
 class FakeBackend:

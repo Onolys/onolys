@@ -105,12 +105,12 @@ class _SdkBackend:
         return project
 
     def submit(self, request: dict, endpoint: str) -> str:
-        return self.client(endpoint).batch_recognize(request=request).operation.name
+        return self._client(endpoint).batch_recognize(request=request).operation.name
 
     def get(self, name: str, endpoint: str) -> Any | None:
         from google.cloud.speech_v2 import BatchRecognizeResponse
 
-        op = self.client(endpoint).get_operation({"name": name})
+        op = self._client(endpoint).get_operation({"name": name})
         if not op.done:
             return None
         if op.HasField("error"):

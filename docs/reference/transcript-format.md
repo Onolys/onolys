@@ -8,7 +8,7 @@ The format name is not a field in the JSON object.
 | Transcript field | Type | Required | Meaning |
 |---|---|---|---|
 | `turns` | array of turn objects | Yes | Turns in transcript order; array order is authoritative |
-| `language` | string or null | No | Transcript language; omitted defaults to `en` |
+| `language` | string or null | No | Transcript language. The model defaults to `en` and the APIs treat omission on upload as unspecified |
 | `duration_ms` | integer or null | No | Session duration in milliseconds; omitted means null |
 
 | Turn field | Type | Required | Meaning |
@@ -24,11 +24,14 @@ When both turn times are present, `start_ms` must be less than or equal to `end_
 Either time can be absent. Turns are never sorted by time or ID. Strings are preserved
 as supplied, including surrounding whitespace; validation does not rewrite speech,
 speaker labels, or IDs. Roles are case-sensitive. An unknown role is an error.
+The product and eval APIs reject a transcript
+that assigns both clinician and client roles to the same speaker or names more than one clinician.
+On upload, missing roles go to speaker confirmation.
 
 Only the listed fields are supported. Session provenance such as `stt_run` and per-turn
 `language` are outside this format. The core shape permits an empty `turns` array;
-upload and coding input checks impose their own content and size requirements. Upload
-handling supplies `en` when the language is omitted.
+upload and coding input checks impose their own content and size requirements. If neither the
+session request nor the transcript specifies a language, the API keeps the language on `auto`.
 
 This synthetic example shows the shape; the text and labels are not from a real session:
 

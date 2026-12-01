@@ -21,10 +21,10 @@ async def test_transcript_without_language_keeps_the_session_language(api, repo)
     assert data_docs.get_session(repo, UID, sid).language == "de"
 
 
-async def test_transcript_without_language_and_auto_session_falls_back_to_en(api, repo):
+async def test_transcript_without_language_keeps_auto(api, repo):
     sid = await new_session(api)  # language "auto"
     assert (await put_txt(api, sid)).status_code == 202
-    assert data_docs.get_session(repo, UID, sid).language == "en"
+    assert data_docs.get_session(repo, UID, sid).language == "auto"
 
 
 async def test_transcript_put_refused_for_interview_session(api, repo):

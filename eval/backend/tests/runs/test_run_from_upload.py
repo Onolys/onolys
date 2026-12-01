@@ -1,10 +1,12 @@
 """Run creation from saved uploads: speakers, readiness, gold and span."""
 
+import json
+
 import pytest
 from helpers.app import AUTH, client
 from helpers.repository import list_runs
 from helpers.runs import queued, saved_upload, start
-from helpers.uploads import transcript
+from helpers.uploads import transcript, upload
 
 from onolys_eval_backend.eval_sessions import read_transcript
 from onolys_eval_backend.storage import read_json, write_json
@@ -48,17 +50,39 @@ def test_named_text_upload_with_multiple_clients_runs_without_losing_speakers(se
     assert services.repository.list_cells(rid) == []  # nothing runs at create time
 
 
-@pytest.mark.parametrize("invalid_speakers", ["unresolved", "no_client"])
-def test_run_still_rejects_unresolved_or_missing_client(services, invalid_speakers):
+@pytest.mark.parametrize("invalid_speakers", ["unresolved", "no_client", "contradictory"])
+def test_run_rejects_unresolved_or_conflicting_roles(services, invalid_speakers):
     saved_upload(services)
     data = transcript(roles=invalid_speakers != "unresolved")
     if invalid_speakers == "no_client":
         for turn in data["turns"]:
             turn.update(speaker="T", role="clinician")
+    elif invalid_speakers == "contradictory":
+        data["turns"].append({**data["turns"][0], "id": "t3", "role": "client"})
     write_json(services.audio_bucket, "uploads/saved/transcript.json", data)
     response = start(client(services=services), input={"upload_id": "saved"}, engines=["miti"])
     assert response.status_code == 422
+    expected = "Unresolved speakers"
+    if invalid_speakers == "contradictory":
+        expected = "A speaker cannot be both clinician and client."
+    assert response.json()["detail"] == expected
     assert list_runs(services.repository) == {} and queued(services) == []
+
+
+@pytest.mark.parametrize("language,expected", [(None, "auto"), ("fr", "fr")])
+def test_run_uses_transcript_language_if_upload_omits_language(services, language, expected):
+    c = client(services=services)
+    data = transcript()
+    if language is not None:
+        data["language"] = language
+    uploaded = upload(c, raw=json.dumps(data).encode(), data={"change_goal": "A test goal"})
+    assert uploaded.status_code == 200, uploaded.text
+    upload_id = uploaded.json()["upload_id"]
+    response = start(c, input={"upload_id": upload_id}, engines=["miti"])
+    assert response.status_code == 200, response.text
+    rid = response.json()["runs"][0]["run_id"]
+    (sid,) = services.repository.get_run(rid)["sessions"]
+    assert services.repository.get_session(sid).language == expected
 
 
 def test_upload_readiness_and_override_snapshot(services):

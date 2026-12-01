@@ -107,6 +107,10 @@ with a total request limit of 2 MiB plus 64 KiB. Exceeding a limit returns 413
 `upload_too_large`. Sending a recording to the multipart route returns 415
 `unsupported_media_type` when the request is within the body limit.
 
+If a transcript upload omits its language setting, eval uses the transcript language when
+available and keeps `auto` otherwise. Conflicting explicit roles for the same speaker return
+422. Missing roles on a transcript upload can be resolved through speaker confirmation.
+
 | Method | Path | Purpose |
 |---|---|---|
 | `GET` | `/healthz` | Return service status to an authenticated user |
