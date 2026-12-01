@@ -31,7 +31,7 @@ from onolys_eval_backend.runs.models import (
     SavedInputUnavailable,
 )
 from onolys_eval_backend.runs.sources import dataset_sources, pinned_sessions, upload_sources
-from onolys_eval_backend.runs.versions import engine_identity
+from onolys_eval_backend.runs.versions import checkout_sha, engine_identity
 from onolys_eval_backend.scheduler.routes import route_snapshot
 
 logger = logging.getLogger(__name__)
@@ -47,14 +47,8 @@ def _git_sha():
     value = os.environ.get("GIT_SHA") or os.environ.get("COMMIT_SHA")
     if value:
         return value
-    import subprocess
-
-    try:
-        return subprocess.check_output(
-            ["git", "rev-parse", "HEAD"], text=True, stderr=subprocess.DEVNULL, timeout=2
-        ).strip()
-    except (OSError, subprocess.SubprocessError):
-        return "unknown"
+    sha = checkout_sha()
+    return sha if sha is not None else "unknown"
 
 
 def _enqueue_tick(services, rid):
