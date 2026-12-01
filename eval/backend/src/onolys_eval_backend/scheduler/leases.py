@@ -1,6 +1,5 @@
 """Slot and tick leasing: provider slots plus the lease-fenced group tick."""
 
-
 from google.cloud.firestore import DELETE_FIELD
 from onolys_api.data.store import in_transaction
 
@@ -8,6 +7,7 @@ from onolys_eval_backend.constants import (
     ACTIVE_RUN_STATES,
     TERMINAL_RUN_STATES,
 )
+from onolys_eval_backend.eval_group import read_record
 
 
 def _respect_cancel(saved, updates):
@@ -19,7 +19,7 @@ def _respect_cancel(saved, updates):
 
 
 class LeaseOps:
-    """Mixed into the repository; uses its `db`, `runs`, `slots` and `_read`."""
+    """Mixed into the repository; uses its `db`, `runs` and `slots`."""
 
     def claim_slot(self, provider, run_id, eval_run_id, cap, *, owner=None):
         ref = self.slots.document(provider)
@@ -59,7 +59,7 @@ class LeaseOps:
         in_transaction(self.db, release)
 
     def get_slots(self, provider):
-        return self._read(self.slots.document(provider)) or {'holders': {}}
+        return read_record(self.db, self.slots.document(provider)) or {'holders': {}}
 
     def claim_tick(self, run_id, n, at, owner, until):
         ref = self.runs.document(run_id)

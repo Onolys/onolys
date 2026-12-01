@@ -7,8 +7,8 @@ from onolys_api.data.blobs import BlobNotFoundError
 from onolys_api.data.local_blobs import LocalBlobStore
 from onolys_engine import PriceBook
 
-from onolys_eval_backend.costs import estimate_route_cost
-from onolys_eval_backend.storage import read_json, write_json
+from onolys_eval_backend.compare.loader import estimate_route_cost
+from onolys_eval_backend.uploads.common import read_json, write_json
 
 
 def test_blob_layout(tmp_path):
@@ -171,7 +171,7 @@ def test_firestore_pagination_survives_deleted_cursor(tmp_path):
 
     from google.cloud import firestore
 
-    from onolys_eval_backend.repository.firestore import FirestoreEvalRepository
+    from onolys_eval_backend.app import FirestoreEvalRepository
 
     if not os.environ.get("FIRESTORE_EMULATOR_HOST"):
         pytest.skip("Firestore emulator required")

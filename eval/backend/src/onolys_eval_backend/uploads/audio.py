@@ -18,7 +18,6 @@ from onolys_eval_backend.constants import (
     SIGNED_URL_TTL_S,
     UPLOADS_PREFIX,
 )
-from onolys_eval_backend.storage import write_json
 from onolys_eval_backend.uploads.common import (
     AudioUploadResponse,
     UploadResponse,
@@ -27,6 +26,7 @@ from onolys_eval_backend.uploads.common import (
     read_upload,
     response,
     utc_now,
+    write_json,
 )
 from onolys_eval_backend.uploads.stt_state import ensure_audio_dispatch
 from onolys_eval_backend.uploads.validation import UPLOAD_SPAN, validate_gold

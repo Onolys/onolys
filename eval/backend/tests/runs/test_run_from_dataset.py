@@ -7,7 +7,7 @@ from helpers.runs import SEL2, queued, start
 from helpers.uploads import gold, transcript
 from onolys_api.data.local_blobs import LocalBlobStore
 
-from onolys_eval_backend.storage import read_json, write_json
+from onolys_eval_backend.uploads.common import read_json, write_json
 
 
 def test_expansion_one_run_per_engine_and_combo_with_immutable_provenance(services):

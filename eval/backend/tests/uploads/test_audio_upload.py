@@ -12,7 +12,7 @@ from onolys_api.constants import MAX_UPLOAD_BYTES
 from onolys_engine import MAX_CHANGE_GOAL_CHARS
 
 from onolys_eval_backend.config import EvalConfig
-from onolys_eval_backend.storage import read_json
+from onolys_eval_backend.uploads.common import read_json
 
 
 def test_audio_start_poll_complete_and_terminal_redelivery(services):

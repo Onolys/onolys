@@ -8,7 +8,7 @@ from helpers.uploads import gold, transcript, upload
 from onolys_engine import MAX_CHANGE_GOAL_CHARS
 
 from onolys_eval_backend.constants import MAX_BODY_BYTES, MAX_GOLD_BYTES
-from onolys_eval_backend.storage import read_json
+from onolys_eval_backend.uploads.common import read_json
 
 
 @pytest.mark.parametrize(

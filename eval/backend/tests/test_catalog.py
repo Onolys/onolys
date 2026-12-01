@@ -14,10 +14,10 @@ from onolys_engine import Engine, RouteRegistry
 from onolys_engine.support import load_models, load_registry, resolve_preset
 
 from onolys_eval_backend import create_app
+from onolys_eval_backend.app import EvalServices
 from onolys_eval_backend.catalog import read_dataset
 from onolys_eval_backend.config import EvalConfig
-from onolys_eval_backend.services import EvalServices
-from onolys_eval_backend.storage import write_json
+from onolys_eval_backend.uploads.common import write_json
 
 
 @pytest.fixture

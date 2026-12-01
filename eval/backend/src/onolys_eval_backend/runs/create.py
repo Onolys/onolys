@@ -23,7 +23,7 @@ from onolys_eval_backend.matrix import (
     plan_units,
     validate_selection,
 )
-from onolys_eval_backend.runs.models import (
+from onolys_eval_backend.runs.responses import (
     DuplicateRuns,
     InputRef,
     ModelKindMismatch,

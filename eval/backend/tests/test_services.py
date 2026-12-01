@@ -11,7 +11,7 @@ from onolys_eval_backend.config import EvalConfig
 def test_production_stt_params_match_configured_preset_and_language(tmp_path):
     from helpers.app import ENV
 
-    from onolys_eval_backend.services import EvalServices
+    from onolys_eval_backend.app import EvalServices
 
     (tmp_path / "stt_providers.yaml").write_text("""default: fallback
 providers:
@@ -35,7 +35,7 @@ providers:
 def test_services_allow_explicit_queue_and_stt_factory_injection():
     from helpers.app import ENV
 
-    from onolys_eval_backend.services import EvalServices
+    from onolys_eval_backend.app import EvalServices
 
     queue, factory = local_queue(), lambda provider: Stt()
     services = EvalServices(EvalConfig(**ENV), queue=queue, stt_factory=factory)
@@ -70,7 +70,7 @@ def test_default_english_maps_to_supported_google_stt_locale_only(
 ):
     from helpers.app import ENV
 
-    from onolys_eval_backend.services import EvalServices
+    from onolys_eval_backend.app import EvalServices
 
     (tmp_path / "stt_providers.yaml").write_text(
         f"default: selected\nproviders:\n  selected: {{provider: {provider}, model: chirp_3}}\n"
@@ -91,7 +91,7 @@ def test_a_missing_stt_map_beside_the_routes_file_is_a_config_error(tmp_path):
     from helpers.app import ENV
     from onolys_engine import ConfigError
 
-    from onolys_eval_backend.services import EvalServices
+    from onolys_eval_backend.app import EvalServices
 
     (tmp_path / "env").mkdir()
     (tmp_path / "env" / "routes.yaml").write_text(

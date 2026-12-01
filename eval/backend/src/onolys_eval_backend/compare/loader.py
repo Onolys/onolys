@@ -2,7 +2,7 @@
 import logging
 import re
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Any
 
@@ -28,11 +28,17 @@ from onolys_eval_backend.constants import (
     RUN_ID_PATTERN,
     TERMINAL_RUN_STATES,
 )
-from onolys_eval_backend.costs import estimate_route_cost
 from onolys_eval_backend.eval_sessions import canonical_sha256
 from onolys_eval_backend.logs import emit
 
 logger = logging.getLogger(__name__)
+
+
+def estimate_route_cost(prices: PriceBook, run_doc: Mapping) -> CostEstimate:
+    """Price saved cell usage with its pinned route; provider cost (even 0) wins."""
+    usage = run_doc.get('usage') or {}
+    route = run_doc['route_snapshot']['route']
+    return prices.estimate(usage, route.get('litellm_id', ''))
 
 
 @dataclass(frozen=True)

@@ -9,7 +9,7 @@ from helpers.runs import queued, saved_upload, start
 from helpers.uploads import transcript, upload
 
 from onolys_eval_backend.eval_sessions import read_transcript
-from onolys_eval_backend.storage import read_json, write_json
+from onolys_eval_backend.uploads.common import read_json, write_json
 
 
 @pytest.mark.parametrize("clients", [["Morgan"], ["Morgan", "Sam"]])

@@ -11,7 +11,7 @@ from onolys_eval_backend.eval_sessions import (
     SessionSource,
     read_transcript,
 )
-from onolys_eval_backend.runs.models import SavedInputUnavailable
+from onolys_eval_backend.runs.responses import SavedInputUnavailable
 
 
 def dataset_sources(services, body):

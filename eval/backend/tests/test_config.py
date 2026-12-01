@@ -78,7 +78,7 @@ def test_provider_capacity_must_be_positive(bad):
 def test_local_blob_directory_uses_supported_shared_factory(tmp_path):
     from onolys_api.data.local_blobs import LocalBlobStore
 
-    from onolys_eval_backend.services import EvalServices
+    from onolys_eval_backend.app import EvalServices
 
     config = EvalConfig(**{
         **VALUES, "ENV": "local", "AUDIO_BUCKET": "", "FAKE_BLOB_DIR": str(tmp_path),

@@ -2,7 +2,7 @@
 
 from onolys_eval.convert.base import label_coverage, load_mapping
 
-from onolys_eval_backend.storage import write_json
+from onolys_eval_backend.uploads.common import write_json
 
 
 def write_dataset(services, dataset_id, sessions, *, change_goal, with_gold=True):

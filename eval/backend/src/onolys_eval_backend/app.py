@@ -1,12 +1,21 @@
 """Eval app factory: CORS -> user/task auth -> routes, with injectable services."""
 
+import os
+from functools import cached_property
+from pathlib import Path
+from threading import Lock
 from typing import Literal, TypedDict
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from onolys_api.auth.cache import NoStoreMiddleware
+from onolys_api.data.blobs import BlobStore, build_blobs
+from onolys_api.data.store import Db
 from onolys_api.request_body import BodyLimitMiddleware
+from onolys_api.transcription.providers import FixtureStt, RealStt, load_stt_config, select_stt
+from onolys_engine import PriceBook
+from onolys_engine.support import load_models, load_registry, models_path, resolve_preset
 from starlette.middleware.errors import ServerErrorMiddleware
 from starlette.types import Scope
 
@@ -14,10 +23,22 @@ from onolys_eval_backend.allowlist import ClaimsVerifier
 from onolys_eval_backend.auth import EvalAuthMiddleware, TokenVerifier
 from onolys_eval_backend.compare.cache import CompareCache
 from onolys_eval_backend.config import EvalConfig
-from onolys_eval_backend.constants import MAX_JSON_BODY_BYTES
+from onolys_eval_backend.constants import (
+    CELLS_COLLECTION,
+    MAX_JSON_BODY_BYTES,
+    RUNS_COLLECTION,
+    SESSIONS_COLLECTION,
+    SLOTS_COLLECTION,
+    UPLOADS_COLLECTION,
+)
+from onolys_eval_backend.eval_cells import CellOps
+from onolys_eval_backend.eval_group import RunOps
+from onolys_eval_backend.eval_sessions import SessionOps
 from onolys_eval_backend.logs import configure_logging
+from onolys_eval_backend.queue import TaskQueue
 from onolys_eval_backend.reports import load_reports
-from onolys_eval_backend.services import EvalServices
+from onolys_eval_backend.scheduler.leases import LeaseOps
+from onolys_eval_backend.uploads.common import UploadOps
 
 
 class Ok(TypedDict):
@@ -34,6 +55,108 @@ def _body_limit_response(_scope: Scope) -> JSONResponse:
         {"error": {"code": "upload_too_large", "message": "Request body exceeds the size limit."}},
         status_code=413,
     )
+
+
+class FirestoreEvalRepository(UploadOps, RunOps, LeaseOps, CellOps, SessionOps):
+    """Shared ownerless data operations with eval-specific transactional decisions."""
+
+    def __init__(self, client, blobs):
+        self.client, self.db = client, Db(client, blobs)
+        self.uploads = client.collection(UPLOADS_COLLECTION)
+        self.runs = client.collection(RUNS_COLLECTION)
+        self.slots = client.collection(SLOTS_COLLECTION)
+        self.sessions = client.collection(SESSIONS_COLLECTION)
+        self.cells = client.collection(CELLS_COLLECTION)
+
+
+class EvalServices:
+    def __init__(
+        self, config: EvalConfig, *, queue=None, stt_factory=None, blobs: BlobStore | None = None,
+        repository=None, datasets: BlobStore | None = None,
+        audio_bucket: BlobStore | None = None, worker=None,
+    ):
+        self.config = config
+        self._worker, self._worker_lock = worker, Lock()
+        for name, value in {
+            "queue": queue, "stt_factory": stt_factory, "blobs": blobs, "repository": repository,
+            "datasets": datasets, "audio_bucket": audio_bucket,
+        }.items():
+            if value is not None:
+                setattr(self, name, value)
+
+    @cached_property
+    def prices(self):
+        return PriceBook.from_yaml()
+
+    @cached_property
+    def blobs(self) -> BlobStore:
+        config = self.config
+        return build_blobs(
+            bucket=config.audio_bucket, project=config.project,
+            signer_email=config.blob_signer_email, local=config.is_local,
+            local_root=config.fake_blob_dir, local_base_url=config.fake_blob_base_url,
+        )
+
+    @cached_property
+    def datasets(self) -> BlobStore:
+        return build_blobs(
+            bucket=self.config.datasets_bucket, project=self.config.project
+        )
+
+    @cached_property
+    def audio_bucket(self) -> BlobStore:
+        return self.blobs
+
+    @cached_property
+    def repository(self):
+        from google.cloud import firestore
+
+        return FirestoreEvalRepository(firestore.Client(project=self.config.project), self.blobs)
+
+    @cached_property
+    def routes(self):
+        return load_registry(Path(self.config.routes_file))
+
+    @cached_property
+    def models(self):
+        return load_models(models_path(os.environ, self.config.routes_file))
+
+    @cached_property
+    def queue(self):
+        return TaskQueue(self.config)
+
+    @property
+    def worker(self):
+        from onolys_eval_backend.cell_worker import CellWorker
+
+        with self._worker_lock:
+            if self._worker is None:
+                self._worker = CellWorker(self.repository)
+            return self._worker
+
+    def stt_params(self, language):
+        _, extra = resolve_preset(
+            self.config.default_preset, self.routes, {"DEFAULT_PRESET": self.config.default_preset}
+        )
+        # The shared loader finds the map beside the routes file; a missing map is a ConfigError.
+        params = select_stt(
+            extra.get("stt"), language, config=load_stt_config(routes_file=self.config.routes_file)
+        )
+        if params.provider == "google" and params.language == "en":
+            return params.model_copy(update={"language": "en-US"})
+        return params
+
+    @cached_property
+    def _fixture_stt(self):
+        return FixtureStt()
+
+    @cached_property
+    def _real_stt(self):
+        return RealStt()
+
+    def stt_factory(self, provider):
+        with self._worker_lock:
+            return self._fixture_stt if provider == "fixture" else self._real_stt
 
 
 def create_app(

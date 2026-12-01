@@ -15,7 +15,7 @@ from pydantic import BaseModel, ValidationError, create_model
 from onolys_eval_backend.access import owned_upload
 from onolys_eval_backend.constants import DATASETS_PREFIX, MANIFEST_FILENAME, ModelKind
 from onolys_eval_backend.logs import emit, log_unavailable
-from onolys_eval_backend.storage import read_json
+from onolys_eval_backend.uploads.common import read_json
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/v1")
