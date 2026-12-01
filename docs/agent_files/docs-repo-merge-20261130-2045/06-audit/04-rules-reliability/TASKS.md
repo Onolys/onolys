@@ -1,15 +1,15 @@
 ---
-status: draft
-summary: Scoped stage 04 PRs covering all 76 rules and reliability findings, 2 already closed
+status: in-progress
+summary: Stage 04 rules and reliability findings, with remaining changes on fix/audit-final
 date: 2026-12-01
 ---
 # Tasks for 04 Rules and reliability
 
-Use [06 Audit](../PRD.md), the [master tasks](../TASKS.md), the [ranked report and approved defaults](../../../chore-audit-20261201-0350/report.md) and `docs/rules/*.md`. Start after 03a merges. Each row is a scoped PR. Branch each PR off current main, and merge the prerequisite and any PR that touches the same files before starting the dependent PR. Use the existing product, eval and repository CI gates. Local runs are typecheck and lint only; push and let CI run the tests.
+Use [06 Audit](../PRD.md), the [master tasks](../TASKS.md), the [ranked report and approved defaults](../../../chore-audit-20261201-0350/report.md) and `docs/rules/*.md`. Stage 03a merged in #171. Tasks with linked merged PRs shipped individually. The remaining changes are implemented on `fix/audit-final` for one PR covering stages 04 and 05. GitHub CI and merge are pending for that PR.
 
-Source recheck on main at `03664d29` (stage 03 U01–U08 merged, U07 in #153 after this recheck; U09–U16 pending). Findings are the 76 with fix group "04 Rules and reliability": 72 in the original table plus F-194, F-195, F-197 from the independent verification table. F-064 and F-132 are closed. F-009 and F-108 are partly closed. Every other finding is still open at its cited lines, though line numbers may have drifted; for every task, re-read the cited lines first and drop any part an earlier PR already changed. U-numbers below are stage 03 tasks that touch the same files; 03a already gates all of stage 04, so those entries matter only if the gate is relaxed or a rebase is needed.
+Source recheck on main at `03664d29` (stage 03 U01–U08 merged, U07 in #153 after this recheck; U09–U16 pending). Findings are the 76 with fix group "04 Rules and reliability": 72 in the original table plus F-194, F-195, F-197 from the independent verification table. At that recheck, F-064 and F-132 were closed and F-009 and F-108 were partly closed. Every other finding was still open at its cited lines, though line numbers may have drifted; for every task, re-read the cited lines first and drop any part an earlier PR already changed. U-numbers below are stage 03 tasks that touch the same files; 03a already gates all of stage 04, so those entries matter only if the gate is relaxed or a rebase is needed.
 
-## Findings already closed
+## Findings already closed at the source recheck
 
 | Finding | Status | PR and evidence |
 | --- | --- | --- |
@@ -27,36 +27,36 @@ Source recheck on main at `03664d29` (stage 03 U01–U08 merged, U07 in #153 aft
 | R03 | Transcription client, language rule and conflicting speaker roles | F-007, F-109, F-195 | 03a | done · [#179](https://github.com/Onolys/onolys/pull/179) |
 | R04 | Product API: hidden errors, silent defaults and optional queue | F-108, F-110, F-164, F-165 | R01, R02 | done · [#181](https://github.com/Onolys/onolys/pull/181) |
 | R05 | Rating card single validation and `coded_span` removal | F-009, F-111 | 03a | done · [#177](https://github.com/Onolys/onolys/pull/177) |
-| R06 | Product API: state literals, aliases and handler stage | F-024, F-130, F-139 | R01, R03, R04 | done (fix/audit-final) |
-| R07 | Product API: text, private imports, logging and small fixes | F-106, F-131, F-140, F-166, F-167, F-189 | R06 | done (fix/audit-final) |
-| R08 | Product API: tests and wheel contents | F-025, F-107, F-190 | R05, R07 | done (fix/audit-final) |
-| R09 | Product API: data models into feature folders | F-051 | R08, R12 | done (fix/audit-final) |
+| R06 | Product API: state literals, aliases and handler stage | F-024, F-130, F-139 | R01, R03, R04 | implemented · CI and merge pending |
+| R07 | Product API: text, private imports, logging and small fixes | F-106, F-131, F-140, F-166, F-167, F-189 | R06 | implemented · CI and merge pending |
+| R08 | Product API: tests and wheel contents | F-025, F-107, F-190 | R05, R07 | implemented · CI and merge pending |
+| R09 | Product API: data models into feature folders | F-051 | R08, R12 | implemented · CI and merge pending |
 | R10 | Engine: tips and reflection failure handling | F-008, F-168 | 03a | done · [#173](https://github.com/Onolys/onolys/pull/173) |
-| R11 | Engine public surface | F-113 | R07, R10 | done (fix/audit-final) |
-| R12 | Engine: registries, literals, prompt assets and change-goal cap | F-052, F-114, F-143, F-169 | R11 | done (fix/audit-final) |
-| R13 | Engine wheel contents | F-071 | R12 | done (fix/audit-final) |
-| R14 | Eval backend: cell usage across retries and failure logs | F-073, F-197 | R11 | done (fix/audit-final) |
-| R15 | Eval backend: gold, span and unavailable-state errors | F-006, F-072, F-134 | R03, R14 | done (fix/audit-final) |
-| R16 | Eval backend and core: typed unavailable states and source decoding | F-162 | R15 | done (fix/audit-final) |
-| R17 | Eval dataset manifest: label coverage, notes, gold sha and text | F-039, F-119, F-133 | R16 | done (fix/audit-final) |
-| R18 | Eval backend and core: literals and engine-declared change goal | F-017, F-171 | R12, R17 | done (fix/audit-final) |
-| R19 | Eval backend image contents | F-170 | R17 | done (fix/audit-final) |
-| R20 | Eval backend: feature layout | F-053 | R14–R19 | done (fix/audit-final) |
+| R11 | Engine public surface | F-113 | R07, R10 | implemented · CI and merge pending |
+| R12 | Engine: registries, literals, prompt assets and change-goal cap | F-052, F-114, F-143, F-169 | R11 | implemented · CI and merge pending |
+| R13 | Engine wheel contents | F-071 | R12 | implemented · CI and merge pending |
+| R14 | Eval backend: cell usage across retries and failure logs | F-073, F-197 | R11 | implemented · CI and merge pending |
+| R15 | Eval backend: gold, span and unavailable-state errors | F-006, F-072, F-134 | R03, R14 | implemented · CI and merge pending |
+| R16 | Eval backend and core: typed unavailable states and source decoding | F-162 | R15 | implemented · CI and merge pending |
+| R17 | Eval dataset manifest: label coverage, notes, gold sha and text | F-039, F-119, F-133 | R16 | implemented · CI and merge pending |
+| R18 | Eval backend and core: literals and engine-declared change goal | F-017, F-171 | R12, R17 | implemented · CI and merge pending |
+| R19 | Eval backend image contents | F-170 | R17 | implemented · CI and merge pending |
+| R20 | Eval backend: feature layout | F-053 | R14–R19 | implemented · CI and merge pending |
 | R21 | Product web and API: upload limits and constants | F-036, F-153 | R04, U11, U13 | done · [#182](https://github.com/Onolys/onolys/pull/182) |
 | R22 | Product web: hidden errors and upload retries | F-117, F-118, F-173 | U11, U12 | done · [#180](https://github.com/Onolys/onolys/pull/180) |
-| R23 | Design-system table wrapping | F-037 | U12 | done (fix/audit-final) |
-| R24 | Product web: wording, test hygiene and button labels | F-155, F-156, F-175, F-177 | R21, R22 | done (fix/audit-final) |
-| R25 | Eval web: design-system tokens and controls | F-040, F-041, F-123 | U14, R23 | done (fix/audit-final) |
-| R26 | Eval web: query hooks and router | F-043, F-054 | R25 | done (fix/audit-final) |
-| R27 | Eval web: constants and boot configuration | F-044, F-120 | U07, U15, R26 | done (fix/audit-final) |
-| R28 | Eval web: errors, display and structured values | F-121, F-181, F-182, F-183, F-184, F-192, F-193 | R27 | done (fix/audit-final) |
-| R29 | Structured failed-combo code | F-185 | R16, R28 | done (fix/audit-final) |
-| R30 | Eval web: feature folders and test layout | F-057, F-095, F-122 | U10, U15, R25–R29 | done (fix/audit-final) |
+| R23 | Design-system table wrapping | F-037 | U12 | implemented · CI and merge pending |
+| R24 | Product web: wording, test hygiene and button labels | F-155, F-156, F-175, F-177 | R21, R22 | implemented · CI and merge pending |
+| R25 | Eval web: design-system tokens and controls | F-040, F-041, F-123 | U14, R23 | implemented · CI and merge pending |
+| R26 | Eval web: query hooks and router | F-043, F-054 | R25 | implemented · CI and merge pending |
+| R27 | Eval web: constants and boot configuration | F-044, F-120 | U07, U15, R26 | implemented · CI and merge pending |
+| R28 | Eval web: errors, display and structured values | F-121, F-181, F-182, F-183, F-184, F-192, F-193 | R27 | implemented · CI and merge pending |
+| R29 | Structured failed-combo code | F-185 | R16, R28 | implemented · CI and merge pending |
+| R30 | Eval web: feature folders and test layout | F-057, F-095, F-122 | U10, U15, R25–R29 | implemented · CI and merge pending |
 | R31 | CI: mobile upload emulator failure | F-063 | U09 | done · [#178](https://github.com/Onolys/onolys/pull/178) |
 
-Task count: 31. Finding count: 76 (2 closed, 2 partly closed, 72 open).
+Task count: 31. Finding count: 76.
 
-Order and pairs (two at a time, different areas, no shared files or prerequisite): R01+R10, R02+R05, R03+R31, R04+R22, R06+R21, R07+R23, R08+R25, R11+R24, R12+R26, R13+R27, R09+R14, R15+R28, R16 alone, R17+R29, R18+R19, R20+R30. Engine tasks R10–R13 run in series because each bumps the engine version and changelog. R09 touches every product API feature, so it runs after R01–R08 and R12. Stage 03 file overlap: U07 (Terraform, eval Firebase config) with R27; U09 (workflows) with R31; U10 (web build config) with R30; U11 (authenticated fetch, auth pages) with R21 and R22; U12 (design-system tables, product report) with R22 and R23; U13 (product web catalog, shared helpers) with R21; U14 (eval web design-system reuse) with R25; U15 (eval web config, API types, test setup) with R27 and R30.
+Original implementation order and pairs (two at a time, different areas, no shared files or prerequisite): R01+R10, R02+R05, R03+R31, R04+R22, R06+R21, R07+R23, R08+R25, R11+R24, R12+R26, R13+R27, R09+R14, R15+R28, R16 alone, R17+R29, R18+R19, R20+R30. Engine tasks R10–R13 run in series because each bumps the engine version and changelog. R09 touches every product API feature, so it runs after R01–R08 and R12. Stage 03 file overlap: U07 (Terraform, eval Firebase config) with R27; U09 (workflows) with R31; U10 (web build config) with R30; U11 (authenticated fetch, auth pages) with R21 and R22; U12 (design-system tables, product report) with R22 and R23; U13 (product web catalog, shared helpers) with R21; U14 (eval web design-system reuse) with R25; U15 (eval web config, API types, test setup) with R27 and R30.
 
 ## R01 — Product API: fence stale worker effects
 
