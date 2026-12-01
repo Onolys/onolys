@@ -3,6 +3,7 @@
 import pytest
 from helpers.app import AUTH, client
 from helpers.read_runs import detail, make_run
+from helpers.repository import list_runs
 from helpers.runs import queued, start
 
 from onolys_eval_backend.runs import create
@@ -12,7 +13,7 @@ def test_public_summary_and_detail_keep_singular_run_settings(services):
     c = client(services=services)
     rid, _ = make_run(c, name="French pilot", description="First session", language="fr")
     saved = services.repository.get_run(rid)
-    before = (len(queued(services)), len(services.repository.list_runs()))
+    before = (len(queued(services)), len(list_runs(services.repository)))
     summary = c.get("/v1/runs", headers=AUTH).json()["runs"][0]
     for public in (summary, detail(c, rid)):
         for key in (
@@ -23,7 +24,7 @@ def test_public_summary_and_detail_keep_singular_run_settings(services):
         assert public["session_set_hash"]
         assert "route_snapshot" not in public and "created_by" not in public
     assert "units" not in summary and "output" not in summary
-    assert before == (len(queued(services)), len(services.repository.list_runs()))
+    assert before == (len(queued(services)), len(list_runs(services.repository)))
 
 
 @pytest.mark.parametrize("edit", [
@@ -38,7 +39,7 @@ def test_rerun_rejects_unsupported_edits_or_invalid_name(services, edit):
     rid, _ = make_run(c)
     response = c.post(f"/v1/runs/{rid}/rerun", headers=AUTH, json=edit)
     assert response.status_code == 422, response.text
-    assert len(services.repository.list_runs()) == 1 and len(queued(services)) == 1
+    assert len(list_runs(services.repository)) == 1 and len(queued(services)) == 1
 
 
 @pytest.mark.parametrize("edit", [{"name": "Edited"}, {"name": None}, None])
@@ -72,7 +73,7 @@ def test_rerun_rejects_a_malformed_versioned_snapshot(services):
     services.repository.update_run(rid, {"route_snapshot": saved})
     response = c.post(f"/v1/runs/{rid}/rerun", headers=AUTH)
     assert response.status_code == 422, response.text
-    assert len(services.repository.list_runs()) == 1
+    assert len(list_runs(services.repository)) == 1
 
 
 @pytest.mark.parametrize(("field", "limit"), [("name", 200), ("description", 4000)])
@@ -80,4 +81,4 @@ def test_launch_metadata_bounds(services, field, limit):
     c = client(services=services)
     assert start(c, **{field: "x" * limit}).status_code == 200
     assert start(c, **{field: "x" * (limit + 1)}).status_code == 422
-    assert len(services.repository.list_runs()) == 1
+    assert len(list_runs(services.repository)) == 1

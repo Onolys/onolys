@@ -9,7 +9,7 @@ export interface ModelOption { id: string; label: string; kind: ModelKind; conte
 export interface Options {
   engines: EngineOption[];
   models: ModelOption[];
-  defaults: Record<Mode, { engines: string[]; selection: Selection; label: string }>;
+  defaults: { engines: string[]; selection: Selection; label: string };
 }
 export type SourceMedia = 'audio' | 'video' | 'transcript';
 export type TranscriptOrigin = 'human' | 'auto_captions' | 'translated' | 'stt_ours';

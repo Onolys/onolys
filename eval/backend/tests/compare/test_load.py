@@ -123,8 +123,7 @@ def test_transcript_change_is_explicit_and_does_not_block_saved_counts(mutable):
     change_transcript(seeded)
     loaded = loader.load(seeded.keys)
     assert loaded.runs[0].parsed.counts
-    with pytest.raises(TranscriptChanged):
-        loaded.sessions[seeded.items[0]].require_turns()
+    assert loaded.sessions[seeded.items[0]].transcript_changed
 
 
 def test_reject_oversized_source_before_loading_documents(setup):

@@ -7,7 +7,7 @@ from typing import Literal
 from fastapi import APIRouter, HTTPException, Request
 from onolys_api.data.blobs import BlobNotFoundError, BlobStore
 from onolys_engine import ConfigError, Engine, find_model, resolve_preset
-from onolys_eval.constants import EVALUATION_IDS
+from onolys_eval.constants import DEFAULT_EVALUATION, EVALUATION_IDS
 from onolys_eval.manifest import DatasetManifest, SessionManifest
 from pydantic import BaseModel, ValidationError
 
@@ -58,15 +58,10 @@ class SelectionDefaults(BaseModel):
     label: str
 
 
-class ModeDefaults(BaseModel):
-    dataset: SelectionDefaults
-    upload: SelectionDefaults
-
-
 class OptionsResponse(BaseModel):
     engines: list[EngineOption]
     models: list[ModelOption]
-    defaults: ModeDefaults
+    defaults: SelectionDefaults
 
 
 class DatasetMetadata(BaseModel):
@@ -129,7 +124,7 @@ def options(
             combo = engine.combo
             if combo is None:
                 raise ConfigError(f"Evaluation {name!r} has no model kind.")
-            prod = name == config.prod_engine
+            prod = name == DEFAULT_EVALUATION
             engines.append(EngineOption(
                 id=name, label=name + (" (prod)" if prod else ""), engine=name,
                 prod=prod, version=engine.protocol().version, model_kind=combo.model_kind,
@@ -141,8 +136,7 @@ def options(
                    for t in m.tiers.values()],
         ) for m in services.models.values()]
         # Default combo = resolved `mid` route; never advertise an unmapped or test selection.
-        if (config.prod_engine not in {e.id for e in engines}
-                or config.default_preset.startswith("test-")):
+        if config.default_preset.startswith("test-"):
             raise ValueError("Unavailable production selection")
         mid = resolve_preset(config.default_preset, services.routes)[0]["mid"]
         provider, _, tier = mid.litellm_id.partition("/")
@@ -154,10 +148,10 @@ def options(
         label = f"{model.label} / {tier} / {effort} (prod)"
     except Exception:
         raise HTTPException(503, "Engine options unavailable.") from None
-    defaults = SelectionDefaults(engines=[config.prod_engine], selection=selection, label=label)
+    defaults = SelectionDefaults(engines=[DEFAULT_EVALUATION], selection=selection, label=label)
     return OptionsResponse(
         engines=engines, models=models,
-        defaults=ModeDefaults(dataset=defaults, upload=defaults),
+        defaults=defaults,
     )
 
 

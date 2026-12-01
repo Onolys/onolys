@@ -5,6 +5,7 @@ from copy import deepcopy
 
 import pytest
 from helpers.app import AUTH, client
+from helpers.repository import list_runs
 from helpers.runs import SEL1, SEL2, SELECTION_JEV, queued, start
 from onolys_engine import MAX_CHANGE_GOAL_CHARS
 
@@ -94,6 +95,20 @@ def test_same_inputs_reuse_one_session_across_runs(services):
     assert len(sessions_of(services)) == 1
 
 
+def test_launch_and_rerun_store_the_configured_revision(services, monkeypatch):
+    revision = "b" * 40
+    monkeypatch.setenv("GIT_SHA", revision)
+    c = client(services=services)
+    launched = start(c)
+    assert launched.status_code == 200, launched.text
+    original = launched.json()["runs"][0]["run_id"]
+    repeated = rerun(c, original)
+    assert repeated.status_code == 200, repeated.text
+    for run_id in (original, repeated.json()["run_id"]):
+        saved = services.repository.get_run(run_id)
+        assert saved["engine_git_sha"] == saved["eval_git_sha"] == revision
+
+
 def test_rerun_reuses_pinned_sid_and_keeps_response_shape(services):
     c = client(services=services)
     rid = start(c, name="Orig").json()["runs"][0]["run_id"]
@@ -111,7 +126,7 @@ def test_rerun_reuses_pinned_sid_and_keeps_response_shape(services):
     assert new["dedupe_key"] == old["dedupe_key"]
     assert new["launch_id"] == r.json()["launch_id"] != old["launch_id"]
     assert r.json()["run_id"] != rid and services.repository.get_run(rid) == old
-    assert len(services.repository.list_runs()) == 2
+    assert len(list_runs(services.repository)) == 2
     assert queued(services)[-1]["payload"]["eval_run_id"] == r.json()["run_id"]
 
 
@@ -151,7 +166,7 @@ def test_rerun_rejects_saved_model_kind_mismatch(
     assert response.status_code == 200, response.text
     rid = response.json()["runs"][0]["run_id"]
     services.repository.update_run(rid, {"model_kind": saved_kind})
-    before = services.repository.list_runs()
+    before = list_runs(services.repository)
     response = rerun(c, rid)
     assert response.status_code == 422, response.text
     assert response.json()["error"] == {
@@ -160,7 +175,7 @@ def test_rerun_rejects_saved_model_kind_mismatch(
         "engine": engine,
         "model": model,
     }
-    assert services.repository.list_runs() == before
+    assert list_runs(services.repository) == before
     assert len(sessions_of(services)) == 1 and len(queued(services)) == 1
 
 
@@ -169,7 +184,7 @@ def test_rerun_refused_when_pinned_session_missing_or_transcript_changed(service
     rid = start(c).json()["runs"][0]["run_id"]
     saved = services.repository.get_run(rid)
     (sid, entry), = saved["sessions"].items()
-    snapshot = (len(queued(services)), len(services.repository.list_runs()))
+    snapshot = (len(queued(services)), len(list_runs(services.repository)))
 
     services.repository.update_run(rid, {"sessions": {"f" * 32: entry}})
     r = rerun(c, rid)
@@ -180,7 +195,7 @@ def test_rerun_refused_when_pinned_session_missing_or_transcript_changed(service
     services.repository.update_run(rid, {"sessions": {sid: changed}})
     r = rerun(c, rid)
     assert r.status_code == 409 and "changed" in r.json()["detail"].lower()
-    assert snapshot == (len(queued(services)), len(services.repository.list_runs()))
+    assert snapshot == (len(queued(services)), len(list_runs(services.repository)))
 
 
 def test_rerun_refused_when_pinned_transcript_blob_is_gone(services):
@@ -188,10 +203,10 @@ def test_rerun_refused_when_pinned_transcript_blob_is_gone(services):
     rid = start(c).json()["runs"][0]["run_id"]
     (sid,) = services.repository.get_run(rid)["sessions"]
     assert services.blobs.delete(services.repository.get_session(sid).transcript_ref.path)
-    snapshot = (len(queued(services)), len(services.repository.list_runs()))
+    snapshot = (len(queued(services)), len(list_runs(services.repository)))
     r = rerun(c, rid)
     assert r.status_code == 409 and "no longer" in r.json()["detail"].lower()
-    assert snapshot == (len(queued(services)), len(services.repository.list_runs()))
+    assert snapshot == (len(queued(services)), len(list_runs(services.repository)))
 
 
 def test_rerun_uses_frozen_resolved_route_instead_of_current_deployment(services):
@@ -200,12 +215,12 @@ def test_rerun_uses_frozen_resolved_route_instead_of_current_deployment(services
     saved = services.repository.get_run(rid)["route_snapshot"]
     services.models.clear()
     c.app.state.config = c.app.state.config.model_copy(update={"default_preset": "removed"})
-    before = len(services.repository.list_runs())
+    before = len(list_runs(services.repository))
     r = rerun(c, rid)
     assert r.status_code == 200, r.text
     rerun_doc = services.repository.get_run(r.json()["run_id"])
     assert rerun_doc["route_snapshot"] == saved
-    assert len(services.repository.list_runs()) == before + 1
+    assert len(list_runs(services.repository)) == before + 1
 
 
 def test_run_snapshot_comes_from_the_public_versioned_route_selection(services):
@@ -286,4 +301,4 @@ def test_rerun_refuses_changed_transcript_blob_with_original_reference(services)
     services.blobs.put_bytes(path, json.dumps(original).encode(), "application/json")
 
     assert rerun(c, rid).status_code == 409
-    assert len(services.repository.list_runs()) == 1 and len(queued(services)) == 1
+    assert len(list_runs(services.repository)) == 1 and len(queued(services)) == 1

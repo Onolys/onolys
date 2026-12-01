@@ -2,10 +2,7 @@
 
 
 from google.cloud.firestore import DELETE_FIELD
-from onolys_api.data.store import (
-    in_transaction,
-    set_unowned_doc,
-)
+from onolys_api.data.store import in_transaction
 
 from onolys_eval_backend.constants import (
     ACTIVE_RUN_STATES,
@@ -63,9 +60,6 @@ class LeaseOps:
 
     def get_slots(self, provider):
         return self._read(self.slots.document(provider)) or {'holders': {}}
-
-    def update_slot(self, provider, fields):
-        set_unowned_doc(self.db, self.slots.document(provider).path, fields, merge=True)
 
     def claim_tick(self, run_id, n, at, owner, until):
         ref = self.runs.document(run_id)

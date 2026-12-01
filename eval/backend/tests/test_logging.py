@@ -6,7 +6,10 @@ import logging
 
 import pytest
 from google.cloud.logging.handlers import StructuredLogHandler
+from helpers.app import ENV
 
+from onolys_eval_backend.app import create_app
+from onolys_eval_backend.config import EvalConfig
 from onolys_eval_backend.logs import configure_logging
 
 SENTINEL = "synthetic-private-content"
@@ -117,3 +120,11 @@ def test_engine_provider_diagnostic_drops_provider_error(configure, capsys):
     assert line["http_status"] == 503
     assert line["error_type"] == "ValueError"
     assert SENTINEL not in captured.err
+
+
+def test_app_logs_use_the_configured_revision(configure, capsys):
+    revision = "b" * 40
+    create_app(EvalConfig(**{**ENV, "GIT_SHA": revision}))
+    logging.getLogger("onolys_eval_backend.cell_worker").info("cell_started")
+    line = json.loads(capsys.readouterr().err.splitlines()[-1])
+    assert line["code_version"] == revision

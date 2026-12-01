@@ -23,7 +23,7 @@ const options: Options = {
     ...Object.entries(fixture.models).map(([id, tiers]) => ({ id, label: id === 'claude' ? 'Claude' : 'Gemini', kind: 'chat' as const, context_tokens: 1000, max_output_tokens: 100, tiers: Object.entries(tiers).map(([tier, efforts]) => ({ id: tier, efforts, default_effort: 'low' })) })),
     { id: 'typesafe', label: 'TypeSafe', kind: 'classifier', context_tokens: 1000, max_output_tokens: 100, tiers: [{ id: 'jev-1.14.0', efforts: ['none'], default_effort: 'none' }] },
   ],
-  defaults: { dataset: { engines: ['miti'], selection: sonnetLow, label: 'Claude / claude-sonnet-5-5 / low (prod)' }, upload: { engines: ['miti'], selection: sonnetLow, label: 'Claude / claude-sonnet-5-5 / low (prod)' } },
+  defaults: { engines: ['miti'], selection: sonnetLow, label: 'Claude / claude-sonnet-5-5 / low (prod)' },
 };
 function makeApi(sessionCount = 2) {
   return {

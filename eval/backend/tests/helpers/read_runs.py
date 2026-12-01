@@ -5,6 +5,7 @@ from copy import deepcopy
 from datetime import UTC, datetime, timedelta
 
 from helpers.app import AUTH
+from helpers.repository import admit_test_cell
 from helpers.runs import start
 from helpers.uploads import gold
 from onolys_api.data.blobs import pack
@@ -63,7 +64,7 @@ def put_run(
         repeat=repeat, git_sha=doc["engine_git_sha"],
         route_snapshot=RouteSnapshot.model_validate(doc["route_snapshot"]),
     )
-    assert repo._insert_cell(cell)
+    assert admit_test_cell(repo, cell)
     now = datetime.now(UTC)
     if status != "pending":
         assert repo.claim_cell(run_id, "test-worker", now, now + timedelta(minutes=15)) == "claimed"

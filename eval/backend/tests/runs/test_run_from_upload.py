@@ -2,6 +2,7 @@
 
 import pytest
 from helpers.app import AUTH, client
+from helpers.repository import list_runs
 from helpers.runs import queued, saved_upload, start
 from helpers.uploads import transcript
 
@@ -57,7 +58,7 @@ def test_run_still_rejects_unresolved_or_missing_client(services, invalid_speake
     write_json(services.audio_bucket, "uploads/saved/transcript.json", data)
     response = start(client(services=services), input={"upload_id": "saved"}, engines=["miti"])
     assert response.status_code == 422
-    assert services.repository.list_runs() == {} and queued(services) == []
+    assert list_runs(services.repository) == {} and queued(services) == []
 
 
 def test_upload_readiness_and_override_snapshot(services):
@@ -98,4 +99,4 @@ def test_bad_upload_span_before_writes(services):
         coded_span={"start_turn": 0, "end_turn": 900},
     )
     assert response.status_code == 422
-    assert services.audio_bucket.list_keys("") == before and services.repository.list_runs() == {}
+    assert services.audio_bucket.list_keys("") == before and list_runs(services.repository) == {}

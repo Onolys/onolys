@@ -26,7 +26,7 @@ def test_each_evaluation_finishes_without_product_sessions(native_services, eval
     # The shared transcript exceeds Jev's 20-minute limit, so use only its opening turns.
     rid = group(services, evaluation, repeats=3, model_id="typesafe" if is_jev else None,
                 coded_end_turn=10 if is_jev else None)
-    executor = CellWorker(services.repository, services.config,
+    executor = CellWorker(services.repository,
                           llm_factory=lambda cell: FixtureClient(replies=decision_reply if is_jev else reply))
     tick(services, rid)
     for _ in range(3):
@@ -47,7 +47,7 @@ def test_terminal_provider_failure_does_not_create_a_paid_retry(native_services)
     rid = group(services)
     tick(services, rid)
     cell = services.repository.list_cells(rid)[0]
-    executor = CellWorker(services.repository, services.config,
+    executor = CellWorker(services.repository,
                           llm_factory=lambda cell: fixture_client("miti", "code"))
     assert asyncio.run(executor.execute(cell.cell_id)) == "failed"
     tick(services, rid)
@@ -67,7 +67,7 @@ def test_cancel_preserves_an_inflight_result_and_stops_new_admissions(native_ser
         services.repository.cancel_run(rid)
         return reply(request)
 
-    executor = CellWorker(services.repository, services.config,
+    executor = CellWorker(services.repository,
                           llm_factory=lambda cell: FixtureClient(replies=cancel_then_reply))
     assert asyncio.run(executor.execute(cell.cell_id)) == "done"
     tick(services, rid)
@@ -99,7 +99,7 @@ def test_provider_capacity_is_shared_across_groups(native_services):
         tick(services, rid)
     assert not services.repository.list_cells(groups[-1])
     first = services.repository.list_cells(groups[0])[0]
-    executor = CellWorker(services.repository, services.config,
+    executor = CellWorker(services.repository,
                           llm_factory=lambda cell: FixtureClient(replies=reply))
     assert asyncio.run(executor.execute(first.cell_id)) == "done"
     tick(services, groups[0])

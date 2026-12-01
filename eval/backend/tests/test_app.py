@@ -73,8 +73,6 @@ def test_config_and_injected_services():
     assert config.tasks_queue == ENV["TASKS_QUEUE"]
     assert config.tasks_sa == ENV["TASKS_SA"]
     assert config.task_audience == ENV["TASKS_OIDC_AUDIENCE"]
-    assert config.service_url == ENV["SERVICE_URL"]
-    assert config.prod_engine == "miti"
     assert config.default_preset == "configured-prod"
     assert config.routes_file == "/config/routes.yaml"
     assert app.state.services is services
@@ -86,7 +84,6 @@ def test_config_and_injected_services():
         "DATASETS_BUCKET",
         "TASKS_QUEUE",
         "TASKS_SA",
-        "SERVICE_URL",
         "WORKER_URL",
         "TASKS_OIDC_AUDIENCE",
         "AUTH_PROJECT",
@@ -99,19 +96,6 @@ def test_config_and_injected_services():
 def test_missing_required_config_fails(field):
     with pytest.raises(ValidationError):
         create_app(EvalConfig(**{**ENV, field: " "}))
-
-
-def test_eval_config_defaults_and_overrides():
-    config = EvalConfig(**ENV)
-    assert (config.max_per_provider, config.internal_retries) == (2, 1)
-    assert (config.router_allowed_fails, config.router_cooldown_s) == (5, 30)
-    assert config.audio_bucket == ENV["AUDIO_BUCKET"]
-    over = EvalConfig(**{
-        **ENV, "MAX_PER_PROVIDER": "3", "INTERNAL_RETRIES": "0",
-        "ROUTER_ALLOWED_FAILS": "2", "ROUTER_COOLDOWN_S": "60",
-    })
-    assert (over.max_per_provider, over.internal_retries) == (3, 0)
-    assert (over.router_allowed_fails, over.router_cooldown_s) == (2, 60)
 
 
 def test_audio_bucket_fails_closed_without_falling_back_to_datasets():

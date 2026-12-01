@@ -34,11 +34,6 @@ class LoadedSession:
     turns: tuple[TurnView, ...]
     transcript_changed: bool = False
 
-    def require_turns(self) -> tuple[TurnView, ...]:
-        if self.transcript_changed:
-            raise TranscriptChanged("transcript_changed")
-        return self.turns
-
 
 @dataclass(frozen=True)
 class LoadedRun:

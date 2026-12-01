@@ -43,8 +43,8 @@ def client(services=None, **env):
     ))
 
 
-def test_options_exact_ids_config_prod_and_mode_defaults(services):
-    c = client(services, PROD_ENGINE="oneshot-single")
+def test_options_exact_ids_and_miti_default(services):
+    c = client(services)
     response = c.get("/v1/options?mode=dataset", headers=AUTH)
     assert response.status_code == 200
     data = response.json()
@@ -52,20 +52,18 @@ def test_options_exact_ids_config_prod_and_mode_defaults(services):
         "miti", "oneshot-single", "oneshot-split", "miti-parts", "miti-jev",
     ]
     lean, oneshot, split, parts, jev = data["engines"]
-    assert lean["prod"] is False and "(prod)" not in lean["label"]
+    assert lean["prod"] is True and "(prod)" in lean["label"]
     assert oneshot["engine"] == "oneshot-single" and split["engine"] == "oneshot-split"
     assert parts["engine"] == "miti-parts" and parts["prod"] is False
     assert jev["engine"] == "miti-jev" and jev["prod"] is False
-    assert oneshot["prod"] is True and "(prod)" in oneshot["label"]
+    assert oneshot["prod"] is False and "(prod)" not in oneshot["label"]
     assert [e["model_kind"] for e in data["engines"]] == [
         "chat", "chat", "chat", "chat", "classifier",
     ]
     assert oneshot["version"]
     assert data["defaults"] == {
-        "dataset": {"engines": ["oneshot-single"], "selection": SELECTION,
-                    "label": "Claude / claude-sonnet-5-5 / low (prod)"},
-        "upload": {"engines": ["oneshot-single"], "selection": SELECTION,
-                   "label": "Claude / claude-sonnet-5-5 / low (prod)"},
+        "engines": ["miti"], "selection": SELECTION,
+        "label": "Claude / claude-sonnet-5-5 / low (prod)",
     }
 
 
@@ -94,10 +92,9 @@ def test_default_selection_equals_resolved_mid_route_of_staging_config(services)
     data = client(services, DEFAULT_PRESET="default").get("/v1/options", headers=AUTH).json()
     tier = mid.litellm_id.split("/", 1)[1]
     effort = mid.extra_params["reasoning_effort"]
-    sel = data["defaults"]["dataset"]["selection"]
+    sel = data["defaults"]["selection"]
     assert sel == {"models": ["claude"], "tiers": [tier], "efforts": [effort]}
-    assert data["defaults"]["upload"]["selection"] == sel
-    assert data["defaults"]["dataset"]["label"].endswith(f"{tier} / {effort} (prod)")
+    assert data["defaults"]["label"].endswith(f"{tier} / {effort} (prod)")
 
 
 def test_default_selection_follows_a_preset_overriding_mid(services):
@@ -107,7 +104,7 @@ def test_default_selection_follows_a_preset_overriding_mid(services):
         }}),
     })
     data = client(services).get("/v1/options", headers=AUTH).json()
-    assert data["defaults"]["dataset"]["selection"] == {
+    assert data["defaults"]["selection"] == {
         "models": ["gemini"], "tiers": ["gemini-4-neon"], "efforts": ["high"],
     }
 
@@ -119,12 +116,6 @@ def test_mid_route_outside_models_yaml_makes_options_unavailable(services):
     assert response.json() == {"detail": "Engine options unavailable."}
 
 
-def test_miti_production_flag_follows_config(services):
-    data = client(services).get("/v1/options?mode=dataset", headers=AUTH).json()
-    assert [e["id"] for e in data["engines"] if e["prod"]] == ["miti"]
-    assert data["defaults"]["dataset"]["engines"] == ["miti"]
-
-
 @pytest.mark.parametrize("has_gold", [False, True])
 def test_upload_gold_does_not_change_engine_choices(services, has_gold):
     services.repository.create_upload("saved", {"has_gold": has_gold, "owner_uid": "alice"})
@@ -133,7 +124,7 @@ def test_upload_gold_does_not_change_engine_choices(services, has_gold):
     assert [e["id"] for e in data["engines"]] == [
         "miti", "oneshot-single", "oneshot-split", "miti-parts", "miti-jev",
     ]
-    assert data["defaults"]["upload"]["engines"] == ["miti"]
+    assert data["defaults"]["engines"] == ["miti"]
     data = c.get("/v1/options?mode=upload&has_gold=true", headers=AUTH).json()
     assert "human" not in [e["id"] for e in data["engines"]]
 
@@ -300,10 +291,9 @@ def test_options_storage_failure_and_unavailable_production_choices_are_safe(ser
     response = client(services).get("/v1/options?mode=upload&upload_id=saved", headers=AUTH)
     assert response.status_code == 503
     assert response.json() == {"detail": "Upload unavailable."}
-    for env in [{"PROD_ENGINE": "missing"}, {"DEFAULT_PRESET": "test-failure"}]:
-        response = client(services, **env).get("/v1/options", headers=AUTH)
-        assert response.status_code == 503
-        assert response.json() == {"detail": "Engine options unavailable."}
+    response = client(services, DEFAULT_PRESET="test-failure").get("/v1/options", headers=AUTH)
+    assert response.status_code == 503
+    assert response.json() == {"detail": "Engine options unavailable."}
 
 
 def test_catalog_lists_wider_label_schemes(services):

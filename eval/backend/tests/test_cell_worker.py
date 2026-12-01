@@ -17,7 +17,7 @@ pytestmark = pytest.mark.emulator
 
 def worker(services, **kwargs):
     return CellWorker(
-        services.repository, services.config,
+        services.repository,
         llm_factory=lambda cell: fixture_client(cell.engine), **kwargs,
     )
 
@@ -45,7 +45,7 @@ def test_fixture_failure_is_terminal_and_contains_only_safe_error_code(native_se
     services = native_services
     cell = create_cell(services)
     executor = CellWorker(
-        services.repository, services.config,
+        services.repository,
         llm_factory=lambda cell: fixture_client(cell.engine, "code"),
     )
     assert asyncio.run(executor.execute(cell.cell_id)) == "failed"
@@ -97,12 +97,12 @@ def test_expired_owner_cannot_finish_even_before_a_replacement_claim(native_serv
 def test_cell_plan_duplicates_check_pivots_and_cancel_blocks_admission(native_services):
     repo = native_services.repository
     cell = create_cell(native_services)
-    assert repo._insert_cell(cell)
+    assert repo.admit_cell(cell.eval_run_id, "test-tick", cell)
     with pytest.raises(ValueError, match="identity"):
-        repo._insert_cell(cell.model_copy(update={"combo_key": "other"}))
+        repo.admit_cell(cell.eval_run_id, "test-tick", cell.model_copy(update={"combo_key": "other"}))
     repo.cancel_run(cell.eval_run_id)
     rejected = cell.model_copy(update={"cell_id": cell.cell_id + "new"})
-    assert repo._insert_cell(rejected) is False
+    assert repo.admit_cell(cell.eval_run_id, "test-tick", rejected) is False
     assert asyncio.run(worker(native_services).execute(cell.cell_id)) == "terminal"
     assert repo.get_cell(cell.cell_id).status == "cancelled"
 

@@ -10,7 +10,6 @@ locals {
   # Same-project Cloud Tasks and Scheduler reach internal ingress via the default run.app URL.
   worker_url = "https://onolys-worker-eval-${data.google_project.this.number}.${var.region}.run.app"
   # Deterministic run.app URL (same pattern as worker_url); the backend verifies Cloud Tasks OIDC against it.
-  eval_backend_url = "https://onolys-eval-backend-eval-${data.google_project.this.number}.${var.region}.run.app"
   routes_env = [
     { name = "ROUTES_FILE", value = "config/${local.product_env}/routes.yaml" },
     { name = "DEFAULT_PRESET", value = var.default_preset },
@@ -26,7 +25,6 @@ locals {
     { name = "TASKS_QUEUE", value = google_cloud_tasks_queue.steps.name },
     { name = "TASKS_SA", value = google_service_account.tasks_invoker.email },
     { name = "WORKER_URL", value = local.worker_url },
-    { name = "SERVICE_URL", value = local.eval_backend_url },
     { name = "TASKS_OIDC_AUDIENCE", value = local.worker_url },
     { name = "CORS_ORIGINS", value = join(",", var.cors_origins) },
     { name = "MAX_PER_PROVIDER", value = tostring(var.eval_max_per_provider) },

@@ -2,6 +2,7 @@ import json
 from pathlib import Path
 
 import pytest
+from helpers.repository import list_runs
 from onolys_api.data.blobs import BlobNotFoundError
 from onolys_api.data.local_blobs import LocalBlobStore
 
@@ -44,7 +45,7 @@ def test_repository_roundtrip_and_isolation(native_services):
     repo.create_group('r', run)
     repo.create_group('newer', {**run, 'created_at': '2026-11-24T00:00:00Z'})
     assert repo.get_run('r') == run
-    assert list(repo.list_runs(limit=1)) == ['newer']
+    assert list(list_runs(repo, limit=1)) == ['newer']
     run['usage']['input_tokens'] = 900
     assert repo.get_run('r')['usage']['input_tokens'] == 10
     with pytest.raises(ValueError):
