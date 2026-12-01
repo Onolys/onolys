@@ -42,14 +42,7 @@ env:
 
 jobs:
   scope:
-    # workflow_run `branches` matches the head branch NAME, so a fork PR from a branch called `main` would pass it.
-    # Require a push-triggered CI run on this repo's own main. The reusable gate fails when that CI run did not pass.
-    if: >-
-      github.event_name == 'workflow_dispatch' ||
-      (github.event_name == 'workflow_run' &&
-      github.event.workflow_run.event == 'push' &&
-      github.event.workflow_run.head_repository.full_name == github.repository &&
-      github.event.workflow_run.head_branch == 'main')
+    # The reusable gate fails (never skips) untrusted or failed CI runs, so they cannot become the diff base.
     permissions:
       contents: read
       actions: read

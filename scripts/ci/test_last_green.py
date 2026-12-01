@@ -105,6 +105,17 @@ class ResolveBase(unittest.TestCase):
         (base, _), _ = self.resolve(green=self.c[0], head="zz")
         self.assertEqual(base, "")
 
+    def test_shallow_clone_fails_open(self):
+        # Why CI checks out with fetch-depth 0 on push: in a depth-1 clone the last green commit is missing, so the
+        # ancestor check cannot run and every push degrades to "all jobs on".
+        shallow = Path(self._tmp.name) / "shallow"
+        subprocess.run(["git", "clone", "-q", "--depth", "1", f"file://{self.repo}", str(shallow)], check=True,
+                       capture_output=True)
+        out = lg.resolve_base(str(shallow), self.c[2], "prod-ci.yml", event="push", fetch=False,
+                              api=mock.Mock(return_value=self.c[0]))
+        self.assertEqual(out[0], "")
+        self.assertIn("not readable", out[1])
+
     def test_bad_workflow_name_rejected(self):
         with self.assertRaises(ValueError):
             lg.gh_last_green("../x", "", repo="o/r")

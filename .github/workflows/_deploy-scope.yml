@@ -46,6 +46,18 @@ jobs:
     steps:
       # A failed CI run fails this job on purpose: a run of the deploy workflow only counts as "last green" (the next
       # scope base) when it did not skip over a broken commit.
+      # workflow_run `branches` matches the head branch NAME, so a fork PR from a branch called `main` would pass it.
+      # Require a push-triggered CI run on this repo's own main. A failing step (not a job `if:`) so an untrusted run
+      # ends as failure and never counts as "last green". Dispatch runs are not affected.
+      - name: Stop when the CI run is not trusted
+        if: >-
+          github.event_name == 'workflow_run' &&
+          !(github.event.workflow_run.event == 'push' &&
+          github.event.workflow_run.head_repository.full_name == github.repository &&
+          github.event.workflow_run.head_branch == 'main')
+        run: |
+          echo "::error::Triggering CI run is not a push to this repository's main; nothing is deployed."
+          exit 1
       - name: Stop when CI did not pass
         if: github.event_name == 'workflow_run' && github.event.workflow_run.conclusion != 'success'
         run: |
