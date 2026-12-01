@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { Badge, Button, Checkbox, formatDate, Input, Select, SlowStartNotice, Textarea } from '@ds';
+import { Badge, Button, Checkbox, formatDate, Input, RadioGroup, RadioGroupItem, Select, SlowStartNotice, Textarea } from '@ds';
 import { sourceLine, originalMedia } from './sourceMedia';
 import { DuplicateRunsError, type CodedSpan, type Dataset, type DatasetError, type DatasetMetadata, type DuplicateRun, type EvalApi, type Mode, type Options, type RunInput, type Selection, type Upload, type UploadInput } from './api';
 import { AppDialog } from './ui/AppDialog';
@@ -207,7 +207,7 @@ export function NewRun({ api, onLaunchCreated }: { api: EvalApi; onLaunchCreated
         <label>Description (optional)<Textarea value={description} maxLength={4000} rows={3} onChange={event => setDescription(event.target.value)} /></label>
       </fieldset>
       <fieldset disabled={busy}><legend>Input</legend>
-        <div className="choice-row">{(['dataset', 'upload'] as const).map(value => <label key={value}><input type="radio" name="mode" checked={mode === value} onChange={() => changeMode(value)} />{value === 'dataset' ? 'Dataset' : 'Upload'}</label>)}</div>
+        <RadioGroup className="choice-row" aria-label="Input source" value={mode} onValueChange={value => changeMode(value as Mode)}>{(['dataset', 'upload'] as const).map(value => <label key={value}><RadioGroupItem value={value} />{value === 'dataset' ? 'Dataset' : 'Upload'}</label>)}</RadioGroup>
         {mode === 'dataset' ? <>
           <Check checked={shareReference} onChange={setShareReference}>Share run results with other eval users</Check>
           <label>Choose dataset<Select value={datasetId} onChange={event => { setDatasetId(event.target.value); setShareReference(false); setDataset(undefined); setSessionLimit(0); setError(''); }}><option value="" disabled>Select a dataset</option>{datasets.map(d => <option key={d.dataset_id} value={d.dataset_id}>{d.title} ({originalMedia(d.source_media)})</option>)}</Select></label>
@@ -233,7 +233,7 @@ export function NewRun({ api, onLaunchCreated }: { api: EvalApi; onLaunchCreated
           {upload?.status === 'failed' && <div role="alert"><p>{upload.error?.message || 'Could not prepare this recording. Please try again.'}</p><Button type="button" onClick={invalidateUpload}>Try upload again</Button></div>}
           {upload?.status === 'awaiting_speakers' && <fieldset><legend>Pick the clinician</legend>
             <p>Choose the speaker who is the clinician in this session.</p>
-            {upload.speakers.map(s => <div key={s.speaker}><label><input type="radio" name="clinician" checked={clinician === s.speaker} onChange={() => setClinician(s.speaker)} />{s.speaker}</label>{s.samples.map((sample, i) => <blockquote key={i}>{sample}</blockquote>)}</div>)}
+            <RadioGroup className="grid gap-2" aria-label="Clinician speaker" value={clinician} onValueChange={setClinician}>{upload.speakers.map(s => <div key={s.speaker}><label><RadioGroupItem value={s.speaker} />{s.speaker}</label>{s.samples.map((sample, i) => <blockquote key={i}>{sample}</blockquote>)}</div>)}</RadioGroup>
             <Button type="button" disabled={!clinician || busy} onClick={() => void mutate(async () => { setUpload(await api.speakers(upload.upload_id, clinician)); })}>Confirm clinician</Button>
           </fieldset>}
         </>}

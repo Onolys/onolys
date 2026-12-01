@@ -45,8 +45,8 @@ it('shows inline reasons in repeat order and toggles them locally without changi
  quoteLane.repeat_indices=[0];
  quoteLane.reasons={t5:[[{code:'sr',quote:'Verified text'}]]};
  const view=render(<LineView {...p}/>);
- const toggle=screen.getByRole('switch',{name:'Show reasons'}) as HTMLInputElement;
- expect(toggle.checked).toBe(true);
+ const toggle=screen.getByRole('switch',{name:'Show reasons'});
+ expect(toggle.getAttribute('aria-checked')).toBe('true');
  expect(screen.getByText('r1 sr: Reflects the client.')).toBeTruthy();
  expect(screen.getByText('r2 cr: reason withheld')).toBeTruthy();
  expect(screen.getByText('r3 sr: Restates the goal.')).toBeTruthy();

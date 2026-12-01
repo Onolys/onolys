@@ -140,7 +140,7 @@ export function RunView({ api, runId, onOpen = openRun, onNavigate = navigateEva
     };
     void poll(); return halt;
   }, [api, runId, attempt]);
-  return <section className="run-detail">{error && <div role="alert">{error}{!missing && run && !terminal(run.status) && ' Still trying to refresh.'}<button onClick={() => { setError(''); setMissing(false); setAttempt(n => n + 1); }}>Retry run status</button></div>}
+  return <section className="run-detail">{error && <div role="alert">{error}{!missing && run && !terminal(run.status) && ' Still trying to refresh.'}<Button type="button" size="sm" onClick={() => { setError(''); setMissing(false); setAttempt(n => n + 1); }}>Retry run status</Button></div>}
     {rerun.error && <p role="alert">{rerun.error}</p>}
     {!run ? (!error && <><h1>Run - {runId}</h1><p role="status">Loading run…</p></>) : <>
       <RunHeader run={run} onNavigate={onNavigate} onRerun={rerun.rerun} rerunPending={rerun.pending}

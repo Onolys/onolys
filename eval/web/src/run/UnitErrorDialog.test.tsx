@@ -15,8 +15,8 @@ const open = () => { const b = screen.getByRole('button', { name: /error details
 it('badge is a danger chip button showing the error code', () => {
   show();
   const b = screen.getByRole('button', { name: /error details/i });
-  expect(b.querySelector('[data-tone="failed"]')).toBeTruthy();
-  expect(b.textContent).toBe('invalid_parameters');
+  expect(b.textContent).toBe('Details');
+  expect(b.parentElement!.querySelector('[data-tone="failed"]')!.textContent).toBe('invalid_parameters');
   expect(screen.queryByRole('dialog')).toBeNull();
 });
 it('known code: popup title with unit id, chips, explanation, fix, copyable ids, PHI note', () => {

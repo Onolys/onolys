@@ -117,7 +117,7 @@ describe('new run', () => {
     expect(checked(label)).toBe(true);
     fireEvent.click(screen.getByLabelText('Upload'));
     expect(screen.queryByLabelText(label)).toBeNull();
-    fireEvent.click(screen.getByLabelText('Dataset', { selector: 'input' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Dataset' }));
     await screen.findByRole('slider');
     expect(checked(label)).toBe(false);
     fireEvent.click(screen.getByLabelText(label));
