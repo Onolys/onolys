@@ -1,0 +1,27 @@
+name: Setup web E2E
+description: >
+  Everything the product web Playwright journeys need before the browser: Node with the web lockfile cache, emulators,
+  uv with the API environment and the web dependencies. The caller sets FIREBASE_TOOLS_VERSION in `env`, checks out the
+  repository first, runs setup-ffmpeg as its own timed step (`timeout-minutes: 2`) and installs its own browser
+  afterwards (the browser differs per job).
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      with:
+        node-version: 22
+        cache: npm
+        cache-dependency-path: onolys/web/package-lock.json
+    - uses: ./.github/actions/setup-emulators
+    - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
+      with:
+        enable-cache: true
+        cache-dependency-glob: uv.lock
+    - name: Install the API environment
+      shell: bash
+      working-directory: ${{ github.workspace }}
+      run: uv sync --frozen --package onolys-api
+    - name: Install the web dependencies
+      shell: bash
+      working-directory: ${{ github.workspace }}/onolys/web
+      run: npm ci

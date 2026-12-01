@@ -103,16 +103,16 @@ jobs:
             await verify({github, context, sha: process.env.RELEASE_SHA, workflow: 'eval-ci.yml'});
       - name: Config guard (source tree)
         run: bash scripts/ci/check_config.sh --profile eval
-      - name: Validate isolated eval release target before cloud authentication
-        env:
-          EVAL_GCP_PROJECT: ${{ vars.EVAL_GCP_PROJECT }}
-          EVAL_WIF_PROVIDER: ${{ vars.EVAL_WIF_PROVIDER }}
-          EVAL_DEPLOYER_SA: ${{ vars.EVAL_DEPLOYER_SA }}
-          EVAL_HOSTING_SITE: ${{ vars.EVAL_HOSTING_SITE }}
-          EVAL_VITE_FIREBASE_API_KEY: ${{ vars.EVAL_VITE_FIREBASE_API_KEY }}
-          EVAL_VITE_FIREBASE_AUTH_DOMAIN: ${{ vars.EVAL_VITE_FIREBASE_AUTH_DOMAIN }}
-          EVAL_VITE_FIREBASE_APP_ID: ${{ vars.EVAL_VITE_FIREBASE_APP_ID }}
-        run: python3 scripts/ci/release_target.py eval
+      - uses: ./.github/actions/validate-release-target
+        with:
+          role: eval
+          project: ${{ vars.EVAL_GCP_PROJECT }}
+          wif-provider: ${{ vars.EVAL_WIF_PROVIDER }}
+          deployer-sa: ${{ vars.EVAL_DEPLOYER_SA }}
+          hosting-site: ${{ vars.EVAL_HOSTING_SITE }}
+          firebase-api-key: ${{ vars.EVAL_VITE_FIREBASE_API_KEY }}
+          firebase-auth-domain: ${{ vars.EVAL_VITE_FIREBASE_AUTH_DOMAIN }}
+          firebase-app-id: ${{ vars.EVAL_VITE_FIREBASE_APP_ID }}
       - id: auth
         uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2.1.13
         with:
@@ -217,10 +217,6 @@ jobs:
       environment: eval
       service: onolys-worker-eval
       image: ${{ needs.build.outputs.image }}
-      region: ${{ vars.GCP_REGION || 'us-central1' }}
-      project: ${{ vars.EVAL_GCP_PROJECT }}
-      workload_identity_provider: ${{ vars.EVAL_WIF_PROVIDER }}
-      service_account: ${{ vars.EVAL_DEPLOYER_SA }}
       git_sha: ${{ needs.build.outputs.sha }}
       # Both services receive exactly the same digest and source SHA; Terraform owns runtime settings.
 
@@ -234,10 +230,6 @@ jobs:
       environment: eval
       service: onolys-eval-backend-eval
       image: ${{ needs.build.outputs.image }}
-      region: ${{ vars.GCP_REGION || 'us-central1' }}
-      project: ${{ vars.EVAL_GCP_PROJECT }}
-      workload_identity_provider: ${{ vars.EVAL_WIF_PROVIDER }}
-      service_account: ${{ vars.EVAL_DEPLOYER_SA }}
       git_sha: ${{ needs.build.outputs.sha }}
 
   build-site:

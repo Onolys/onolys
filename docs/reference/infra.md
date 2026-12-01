@@ -154,8 +154,8 @@ The staging and production deployers each use the `github` Workload Identity poo
 | `PROD_DEPLOYER_SA` | deploy-prod, `_deploy-cloudrun` | prod `deployer_email` |
 | `PROD_HOSTING_WIF_PROVIDER`, `PROD_HOSTING_SA` | prod Hosting release | prod `hosting_wif_provider`, `hosting_publisher_email` |
 | `GCP_PROJECT`, `GCP_REGION` | optional; default `onolys`, `us-central1` | leave unset |
-| `STAGING_ISOLATED_VITE_FIREBASE_API_KEY`, `_AUTH_DOMAIN`, `_APP_ID`, `_STORAGE_BUCKET`, `_MESSAGING_SENDER_ID` | deploy-staging, deploy-prod (web build) | staging `web_env` keys `VITE_FIREBASE_*` (same names without the `STAGING_ISOLATED_` prefix) |
-| `PROD_VITE_FIREBASE_API_KEY`, `_AUTH_DOMAIN`, `_APP_ID`, `_STORAGE_BUCKET`, `_MESSAGING_SENDER_ID` | deploy-prod (web build) | prod `web_env` keys |
+| `STAGING_ISOLATED_VITE_FIREBASE_API_KEY`, `_AUTH_DOMAIN`, `_APP_ID` | deploy-staging, deploy-prod (web build) | staging `web_env` keys `VITE_FIREBASE_*` (same names without the `STAGING_ISOLATED_` prefix) |
+| `PROD_VITE_FIREBASE_API_KEY`, `_AUTH_DOMAIN`, `_APP_ID` | deploy-prod (web build) | prod `web_env` keys |
 | `STAGING_VITE_CONTACT_EMAIL`, `PROD_VITE_CONTACT_EMAIL` | web build | Designated public support email address for each deployment. The build requires a valid `VITE_CONTACT_EMAIL`. |
 | `LLM_PROVIDER`, `LLM_MODEL`, `LLM_EFFORT` | deploy-staging, API and worker | optional staging text-route selection; provider/model paired; model is a catalog tier ID |
 | `PROD_LLM_PROVIDER`, `PROD_LLM_MODEL`, `PROD_LLM_EFFORT` | deploy-prod, API and worker | optional independent production selection; all blank restores the promoted image's prod route defaults |
