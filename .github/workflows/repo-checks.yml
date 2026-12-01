@@ -1,0 +1,116 @@
+name: repo-checks
+
+# Shared checks that span the product (onolys/) and eval (eval/) trees: import direction, duplicate code report,
+# doc links, path-filter table, workflow lint. Seconds each, so they always run (no routing, no `changes` job);
+# repo-required always runs and is the single check to require.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: repo-checks-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  # onolys/ must never import, copy or depend on eval/ (scripts/ci/check_import_direction.py).
+  repo-import-guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Guard tests (violating and clean fixtures)
+        run: python3 -m unittest discover -s scripts/ci -p 'test_check_import_direction.py'
+      - name: Import direction on the tree
+        run: python3 scripts/ci/check_import_direction.py
+
+  # Report-only: never fails on duplicates. 06 adds `threshold` to .jscpd.json to make it blocking.
+  repo-duplicates:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: jscpd (report only)
+        run: npx --yes jscpd@4.0.5 --config .jscpd.json
+      - name: Step summary
+        if: always()
+        run: |
+          report=jscpd-report/jscpd-report.json
+          [ -f "$report" ] || { echo "No jscpd report produced." >>"$GITHUB_STEP_SUMMARY"; exit 0; }
+          {
+            echo "### Duplicate code (jscpd 4.0.5, report only)"
+            echo
+            echo "| Format | Files | Lines | Clones | Duplicated lines | % |"
+            echo "|---|---|---|---|---|---|"
+            jq -r '.statistics.formats | to_entries[] | .value.total as $t
+              | "| \(.key) | \($t.sources) | \($t.lines) | \($t.clones) | \($t.duplicatedLines) | \($t.percentage) |"' "$report"
+            jq -r '.statistics.total | "| **total** | \(.sources) | \(.lines) | \(.clones) | \(.duplicatedLines) | \(.percentage) |"' "$report"
+            echo
+            echo "| Clone | Lines | Other copy |"
+            echo "|---|---|---|"
+            jq -r '.duplicates[] | "| `\(.firstFile.name):\(.firstFile.start)` | \(.lines) | `\(.secondFile.name):\(.secondFile.start)` |"' "$report"
+          } >>"$GITHUB_STEP_SUMMARY"
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jscpd-report
+          path: jscpd-report/
+          retention-days: 14
+          if-no-files-found: warn
+
+  # Relative links and anchors only (offline). docs/agent_files holds history with old paths by design.
+  repo-docs-links:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: lycheeverse/lychee-action@82202e5e9c2f4ef1a55a3d02563e1cb6041e5332 # v2.4.1
+        with:
+          lycheeVersion: v0.18.1
+          fail: true
+          args: >-
+            --offline --include-fragments --no-progress
+            --root-dir ${{ github.workspace }}
+            --exclude-path docs/agent_files
+            'docs/**/*.md' '*.md' 'onolys/**/README.md' 'eval/**/README.md'
+
+  # Case table for .github/path-filters.yml (scripts/ci/test_path_filters.cjs).
+  repo-path-filters:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --prefix scripts/ci
+      - run: node scripts/ci/test_path_filters.cjs
+
+  repo-actionlint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: actionlint (workflows)
+        run: bash <(curl -sSfL https://raw.githubusercontent.com/rhysd/actionlint/v1.7.7/scripts/download-actionlint.bash) 1.7.7 && ./actionlint -color
+
+  # Always runs; no routing here, so the gate is simply "every job succeeded".
+  repo-required:
+    if: always()
+    needs: [repo-import-guard, repo-duplicates, repo-docs-links, repo-path-filters, repo-actionlint]
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    steps:
+      - name: Every repo check succeeded
+        env:
+          CI_NEEDS: ${{ toJSON(needs) }}
+        run: |
+          bad=$(jq -r 'to_entries[] | select(.value.result != "success") | "\(.key): \(.value.result)"' <<<"$CI_NEEDS")
+          if [ -n "$bad" ]; then echo "::error::$bad"; exit 1; fi

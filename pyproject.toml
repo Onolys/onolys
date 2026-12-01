@@ -1,4 +1,3 @@
 # Virtual workspace root (no [project]).
-# Members: engine, api.
 [tool.uv.workspace]
-members = ["engine", "api"]
+members = ["onolys/engine", "onolys/api", "eval/core", "eval/backend"]

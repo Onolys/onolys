@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parent.parent.parent
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--environment', choices=('staging', 'prod'), default='staging')
-    parser.add_argument('--config-root', type=Path, default=ROOT / 'infra')
+    parser.add_argument('--config-root', type=Path, default=ROOT / 'onolys' / 'infra')
     parser.add_argument('--stdout', action='store_true', help='emit only validated GitHub output fields')
     args = parser.parse_args()
     values = {key: os.environ.get(f"LLM_{key.upper()}", "") for key in ("provider", "model", "effort")}

@@ -9,7 +9,7 @@ Tests run in CI, not locally ([infra rules](../rules/infra-rules.md), rule 2). T
 The one tool that still works without repo config. It is a deliberate manual run, kept local because no CI job covers it: it fuzzes a live api. Start the api with fake auth ([local-setup.md](local-setup.md#main-app-web--api), Mode B), then:
 
 ```bash
-uvx schemathesis run api/openapi.json --url http://127.0.0.1:8000 -H 'Authorization: Bearer test:alice' --checks not_a_server_error,status_code_conformance,content_type_conformance,response_schema_conformance --max-examples 40 --phases examples,fuzzing,stateful
+uvx schemathesis run onolys/api/openapi.json --url http://127.0.0.1:8000 -H 'Authorization: Bearer test:alice' --checks not_a_server_error,status_code_conformance,content_type_conformance,response_schema_conformance --max-examples 40 --phases examples,fuzzing,stateful
 ```
 
 Known findings (F1/F2/F4/F8/F9) are in `findings-fuzz-mutation.md`; they may be stale.

@@ -1,0 +1,4592 @@
+{
+  "syn-01": {
+    "body": {
+      "combos": [
+        {
+          "combo_key": "eval-cancelled_partial",
+          "effort": "low",
+          "engine": "miti",
+          "engine_version": 1,
+          "failed_units": 0,
+          "label": "claude/synthetic-large/low (engine-v1) · Run 1",
+          "model": "claude",
+          "status": "partial",
+          "tier": "synthetic-large"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "effort": "low",
+          "engine": "miti",
+          "engine_version": 1,
+          "failed_units": 0,
+          "label": "openai/synthetic-mid/low (engine-v1) · Run 1",
+          "model": "openai",
+          "status": "partial",
+          "tier": "synthetic-mid"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "effort": "low",
+          "engine": "oneshot-single",
+          "engine_version": 1,
+          "failed_units": 0,
+          "label": "claude/synthetic-large/low (engine-v1) · Run 2",
+          "model": "claude",
+          "status": "partial",
+          "tier": "synthetic-large"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "effort": "low",
+          "engine": "oneshot-single",
+          "engine_version": 1,
+          "failed_units": 0,
+          "label": "openai/synthetic-mid/low (engine-v1) · Run 2",
+          "model": "openai",
+          "status": "partial",
+          "tier": "synthetic-mid"
+        }
+      ],
+      "coverage": {
+        "cancelled_at": "2026-11-20T12:30:00Z",
+        "eval_status": "partial",
+        "runs_done": 14,
+        "runs_total": 48
+      },
+      "dataset_notes": [],
+      "disagreement": {},
+      "excluded": [
+        {
+          "combo_key": "eval-cancelled_partial",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-05"
+        },
+        {
+          "combo_key": "eval-cancelled_partial",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-06"
+        },
+        {
+          "combo_key": "eval-cancelled_partial",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-07"
+        },
+        {
+          "combo_key": "eval-cancelled_partial",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-08"
+        },
+        {
+          "combo_key": "eval-cancelled_partial",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-09"
+        },
+        {
+          "combo_key": "eval-cancelled_partial",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-10"
+        },
+        {
+          "combo_key": "eval-cancelled_partial",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-11"
+        },
+        {
+          "combo_key": "eval-cancelled_partial",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-12"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-04"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-05"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-06"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-07"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-08"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-09"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-10"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-11"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-12"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-05"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-06"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-07"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-08"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-09"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-10"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-11"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-12"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-04"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-05"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-06"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-07"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-08"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-09"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-10"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-11"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-12"
+        },
+        {
+          "combo_key": "eval-cancelled_partial",
+          "metric": "pct_cr",
+          "reason": "no reflections in this session",
+          "session_id": "item:syn-03"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "metric": "pct_cr",
+          "reason": "no reflections in this session",
+          "session_id": "item:syn-03"
+        }
+      ],
+      "globals": {
+        "combos": {
+          "eval-cancelled_partial": [
+            {
+              "cct": 5,
+              "empathy": 5,
+              "partnership": 3,
+              "sst": 4
+            }
+          ],
+          "eval-cancelled_partial-1": [
+            {
+              "cct": 3,
+              "empathy": 3,
+              "partnership": 4,
+              "sst": 5
+            }
+          ],
+          "eval-cancelled_partial-2": [
+            {
+              "cct": 5,
+              "empathy": 5,
+              "partnership": 3,
+              "sst": 4
+            }
+          ],
+          "eval-cancelled_partial-3": [
+            {
+              "cct": 3,
+              "empathy": 3,
+              "partnership": 4,
+              "sst": 5
+            }
+          ]
+        },
+        "human": {
+          "cct": 4,
+          "empathy": 4,
+          "partnership": 3,
+          "sst": 5
+        }
+      },
+      "gold": {
+        "coded_span": {
+          "end_turn": 9,
+          "start_turn": 0
+        },
+        "counts": {
+          "affirm": 1,
+          "confront": 0,
+          "cr": 1,
+          "emphasize_autonomy": 0,
+          "gi": 2,
+          "persuade": 0,
+          "persuade_permission": 0,
+          "question": 4,
+          "seek_collab": 1,
+          "sr": 2
+        },
+        "globals": {
+          "cct": 4,
+          "empathy": 4,
+          "partnership": 3,
+          "sst": 5
+        },
+        "quality_label": null,
+        "utterance_codes": null
+      },
+      "has_human": true,
+      "lanes": {},
+      "missing": "human",
+      "pairing": {
+        "of": 12,
+        "paired": 3
+      },
+      "run_ids": [
+        "eval-cancelled_partial",
+        "eval-cancelled_partial-1",
+        "eval-cancelled_partial-2",
+        "eval-cancelled_partial-3"
+      ],
+      "session_id": "item:syn-01",
+      "session_labels": {
+        "item:syn-01": "syn-01",
+        "item:syn-02": "syn-02",
+        "item:syn-03": "syn-03",
+        "item:syn-04": "syn-04",
+        "item:syn-05": "syn-05",
+        "item:syn-06": "syn-06",
+        "item:syn-07": "syn-07",
+        "item:syn-08": "syn-08",
+        "item:syn-09": "syn-09",
+        "item:syn-10": "syn-10",
+        "item:syn-11": "syn-11",
+        "item:syn-12": "syn-12"
+      },
+      "turns": [
+        {
+          "end_ms": 9000,
+          "id": "t1",
+          "is_clinician": true,
+          "speaker": "A",
+          "start_ms": 0,
+          "text": "Synthetic clinician turn 1. Synthetic statement t1-1. Synthetic statement t1-2. Synthetic statement t1-3. Synthetic statement t1-4. Synthetic statement t1-5."
+        },
+        {
+          "end_ms": 19000,
+          "id": "t2",
+          "is_clinician": false,
+          "speaker": "B",
+          "start_ms": 10000,
+          "text": "Synthetic client turn 2."
+        },
+        {
+          "end_ms": 29000,
+          "id": "t3",
+          "is_clinician": true,
+          "speaker": "A",
+          "start_ms": 20000,
+          "text": "Synthetic clinician turn 3. Synthetic statement t3-1. Synthetic statement t3-2. Synthetic statement t3-3."
+        },
+        {
+          "end_ms": 39000,
+          "id": "t4",
+          "is_clinician": false,
+          "speaker": "B",
+          "start_ms": 30000,
+          "text": "Synthetic client turn 4."
+        },
+        {
+          "end_ms": 49000,
+          "id": "t5",
+          "is_clinician": true,
+          "speaker": "A",
+          "start_ms": 40000,
+          "text": "Synthetic clinician turn 5. Synthetic statement t5-1."
+        },
+        {
+          "end_ms": 59000,
+          "id": "t6",
+          "is_clinician": false,
+          "speaker": "B",
+          "start_ms": 50000,
+          "text": "Synthetic client turn 6."
+        },
+        {
+          "end_ms": null,
+          "id": "padding-clinician-0",
+          "is_clinician": true,
+          "speaker": "A",
+          "start_ms": null,
+          "text": "Synthetic clinician padding 0."
+        },
+        {
+          "end_ms": null,
+          "id": "padding-client-0",
+          "is_clinician": false,
+          "speaker": "B",
+          "start_ms": null,
+          "text": "Synthetic client padding turn."
+        },
+        {
+          "end_ms": null,
+          "id": "padding-clinician-1",
+          "is_clinician": true,
+          "speaker": "A",
+          "start_ms": null,
+          "text": "Synthetic clinician padding 1."
+        }
+      ]
+    },
+    "status": 200
+  },
+  "syn-02": {
+    "body": {
+      "combos": [
+        {
+          "combo_key": "eval-cancelled_partial",
+          "effort": "low",
+          "engine": "miti",
+          "engine_version": 1,
+          "failed_units": 0,
+          "label": "claude/synthetic-large/low (engine-v1) · Run 1",
+          "model": "claude",
+          "status": "partial",
+          "tier": "synthetic-large"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "effort": "low",
+          "engine": "miti",
+          "engine_version": 1,
+          "failed_units": 0,
+          "label": "openai/synthetic-mid/low (engine-v1) · Run 1",
+          "model": "openai",
+          "status": "partial",
+          "tier": "synthetic-mid"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "effort": "low",
+          "engine": "oneshot-single",
+          "engine_version": 1,
+          "failed_units": 0,
+          "label": "claude/synthetic-large/low (engine-v1) · Run 2",
+          "model": "claude",
+          "status": "partial",
+          "tier": "synthetic-large"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "effort": "low",
+          "engine": "oneshot-single",
+          "engine_version": 1,
+          "failed_units": 0,
+          "label": "openai/synthetic-mid/low (engine-v1) · Run 2",
+          "model": "openai",
+          "status": "partial",
+          "tier": "synthetic-mid"
+        }
+      ],
+      "coverage": {
+        "cancelled_at": "2026-11-20T12:30:00Z",
+        "eval_status": "partial",
+        "runs_done": 14,
+        "runs_total": 48
+      },
+      "dataset_notes": [],
+      "disagreement": {},
+      "excluded": [
+        {
+          "combo_key": "eval-cancelled_partial",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-05"
+        },
+        {
+          "combo_key": "eval-cancelled_partial",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-06"
+        },
+        {
+          "combo_key": "eval-cancelled_partial",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-07"
+        },
+        {
+          "combo_key": "eval-cancelled_partial",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-08"
+        },
+        {
+          "combo_key": "eval-cancelled_partial",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-09"
+        },
+        {
+          "combo_key": "eval-cancelled_partial",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-10"
+        },
+        {
+          "combo_key": "eval-cancelled_partial",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-11"
+        },
+        {
+          "combo_key": "eval-cancelled_partial",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-12"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-04"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-05"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-06"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-07"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-08"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-09"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-10"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-11"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-12"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-05"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-06"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-07"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-08"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-09"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-10"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-11"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-12"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-04"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-05"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-06"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-07"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-08"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-09"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-10"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-11"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-12"
+        },
+        {
+          "combo_key": "eval-cancelled_partial",
+          "metric": "pct_cr",
+          "reason": "no reflections in this session",
+          "session_id": "item:syn-03"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "metric": "pct_cr",
+          "reason": "no reflections in this session",
+          "session_id": "item:syn-03"
+        }
+      ],
+      "globals": {
+        "combos": {
+          "eval-cancelled_partial": [
+            {
+              "cct": 4,
+              "empathy": 4,
+              "partnership": 5,
+              "sst": 3
+            }
+          ],
+          "eval-cancelled_partial-1": [
+            {
+              "cct": 5,
+              "empathy": 5,
+              "partnership": 3,
+              "sst": 4
+            }
+          ],
+          "eval-cancelled_partial-2": [
+            {
+              "cct": 4,
+              "empathy": 4,
+              "partnership": 5,
+              "sst": 3
+            }
+          ],
+          "eval-cancelled_partial-3": [
+            {
+              "cct": 5,
+              "empathy": 5,
+              "partnership": 3,
+              "sst": 4
+            }
+          ]
+        },
+        "human": {
+          "cct": 5,
+          "empathy": 5,
+          "partnership": 4,
+          "sst": 3
+        }
+      },
+      "gold": {
+        "coded_span": {
+          "end_turn": 11,
+          "start_turn": 0
+        },
+        "counts": {
+          "affirm": 1,
+          "confront": 0,
+          "cr": 2,
+          "emphasize_autonomy": 0,
+          "gi": 1,
+          "persuade": 0,
+          "persuade_permission": 0,
+          "question": 5,
+          "seek_collab": 0,
+          "sr": 3
+        },
+        "globals": {
+          "cct": 5,
+          "empathy": 5,
+          "partnership": 4,
+          "sst": 3
+        },
+        "quality_label": null,
+        "utterance_codes": null
+      },
+      "has_human": true,
+      "lanes": {},
+      "missing": "human",
+      "pairing": {
+        "of": 12,
+        "paired": 3
+      },
+      "run_ids": [
+        "eval-cancelled_partial",
+        "eval-cancelled_partial-1",
+        "eval-cancelled_partial-2",
+        "eval-cancelled_partial-3"
+      ],
+      "session_id": "item:syn-02",
+      "session_labels": {
+        "item:syn-01": "syn-01",
+        "item:syn-02": "syn-02",
+        "item:syn-03": "syn-03",
+        "item:syn-04": "syn-04",
+        "item:syn-05": "syn-05",
+        "item:syn-06": "syn-06",
+        "item:syn-07": "syn-07",
+        "item:syn-08": "syn-08",
+        "item:syn-09": "syn-09",
+        "item:syn-10": "syn-10",
+        "item:syn-11": "syn-11",
+        "item:syn-12": "syn-12"
+      },
+      "turns": [
+        {
+          "end_ms": 9000,
+          "id": "t1",
+          "is_clinician": true,
+          "speaker": "A",
+          "start_ms": 0,
+          "text": "Synthetic clinician turn 1. Synthetic statement t1-1. Synthetic statement t1-2. Synthetic statement t1-3. Synthetic statement t1-4. Synthetic statement t1-5."
+        },
+        {
+          "end_ms": 19000,
+          "id": "t2",
+          "is_clinician": false,
+          "speaker": "B",
+          "start_ms": 10000,
+          "text": "Synthetic client turn 2."
+        },
+        {
+          "end_ms": 29000,
+          "id": "t3",
+          "is_clinician": true,
+          "speaker": "A",
+          "start_ms": 20000,
+          "text": "Synthetic clinician turn 3. Synthetic statement t3-1."
+        },
+        {
+          "end_ms": 39000,
+          "id": "t4",
+          "is_clinician": false,
+          "speaker": "B",
+          "start_ms": 30000,
+          "text": "Synthetic client turn 4."
+        },
+        {
+          "end_ms": 49000,
+          "id": "t5",
+          "is_clinician": true,
+          "speaker": "A",
+          "start_ms": 40000,
+          "text": "Synthetic clinician turn 5. Synthetic statement t5-1."
+        },
+        {
+          "end_ms": 59000,
+          "id": "t6",
+          "is_clinician": false,
+          "speaker": "B",
+          "start_ms": 50000,
+          "text": "Synthetic client turn 6."
+        },
+        {
+          "end_ms": null,
+          "id": "padding-clinician-0",
+          "is_clinician": true,
+          "speaker": "A",
+          "start_ms": null,
+          "text": "Synthetic clinician padding 0. Synthetic statement padding-clinician-0-1."
+        },
+        {
+          "end_ms": null,
+          "id": "padding-client-0",
+          "is_clinician": false,
+          "speaker": "B",
+          "start_ms": null,
+          "text": "Synthetic client padding turn."
+        },
+        {
+          "end_ms": null,
+          "id": "padding-clinician-1",
+          "is_clinician": true,
+          "speaker": "A",
+          "start_ms": null,
+          "text": "Synthetic clinician padding 1. Synthetic statement padding-clinician-1-1."
+        },
+        {
+          "end_ms": null,
+          "id": "padding-client-1",
+          "is_clinician": false,
+          "speaker": "B",
+          "start_ms": null,
+          "text": "Synthetic client padding turn."
+        },
+        {
+          "end_ms": null,
+          "id": "padding-clinician-2",
+          "is_clinician": true,
+          "speaker": "A",
+          "start_ms": null,
+          "text": "Synthetic clinician padding 2."
+        }
+      ]
+    },
+    "status": 200
+  },
+  "syn-03": {
+    "body": {
+      "combos": [
+        {
+          "combo_key": "eval-cancelled_partial",
+          "effort": "low",
+          "engine": "miti",
+          "engine_version": 1,
+          "failed_units": 0,
+          "label": "claude/synthetic-large/low (engine-v1) · Run 1",
+          "model": "claude",
+          "status": "partial",
+          "tier": "synthetic-large"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "effort": "low",
+          "engine": "miti",
+          "engine_version": 1,
+          "failed_units": 0,
+          "label": "openai/synthetic-mid/low (engine-v1) · Run 1",
+          "model": "openai",
+          "status": "partial",
+          "tier": "synthetic-mid"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "effort": "low",
+          "engine": "oneshot-single",
+          "engine_version": 1,
+          "failed_units": 0,
+          "label": "claude/synthetic-large/low (engine-v1) · Run 2",
+          "model": "claude",
+          "status": "partial",
+          "tier": "synthetic-large"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "effort": "low",
+          "engine": "oneshot-single",
+          "engine_version": 1,
+          "failed_units": 0,
+          "label": "openai/synthetic-mid/low (engine-v1) · Run 2",
+          "model": "openai",
+          "status": "partial",
+          "tier": "synthetic-mid"
+        }
+      ],
+      "coverage": {
+        "cancelled_at": "2026-11-20T12:30:00Z",
+        "eval_status": "partial",
+        "runs_done": 14,
+        "runs_total": 48
+      },
+      "dataset_notes": [],
+      "disagreement": {},
+      "excluded": [
+        {
+          "combo_key": "eval-cancelled_partial",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-05"
+        },
+        {
+          "combo_key": "eval-cancelled_partial",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-06"
+        },
+        {
+          "combo_key": "eval-cancelled_partial",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-07"
+        },
+        {
+          "combo_key": "eval-cancelled_partial",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-08"
+        },
+        {
+          "combo_key": "eval-cancelled_partial",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-09"
+        },
+        {
+          "combo_key": "eval-cancelled_partial",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-10"
+        },
+        {
+          "combo_key": "eval-cancelled_partial",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-11"
+        },
+        {
+          "combo_key": "eval-cancelled_partial",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-12"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-04"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-05"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-06"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-07"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-08"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-09"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-10"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-11"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-12"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-05"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-06"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-07"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-08"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-09"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-10"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-11"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-12"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-04"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-05"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-06"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-07"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-08"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-09"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-10"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-11"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-12"
+        },
+        {
+          "combo_key": "eval-cancelled_partial",
+          "metric": "pct_cr",
+          "reason": "no reflections in this session",
+          "session_id": "item:syn-03"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "metric": "pct_cr",
+          "reason": "no reflections in this session",
+          "session_id": "item:syn-03"
+        }
+      ],
+      "globals": {
+        "combos": {
+          "eval-cancelled_partial": [
+            {
+              "cct": 3,
+              "empathy": 3,
+              "partnership": 4,
+              "sst": 5
+            }
+          ],
+          "eval-cancelled_partial-1": [
+            {
+              "cct": 4,
+              "empathy": 4,
+              "partnership": 5,
+              "sst": 3
+            }
+          ],
+          "eval-cancelled_partial-2": [
+            {
+              "cct": 3,
+              "empathy": 3,
+              "partnership": 4,
+              "sst": 5
+            }
+          ],
+          "eval-cancelled_partial-3": [
+            {
+              "cct": 4,
+              "empathy": 4,
+              "partnership": 5,
+              "sst": 3
+            }
+          ]
+        },
+        "human": {
+          "cct": 3,
+          "empathy": 3,
+          "partnership": 5,
+          "sst": 4
+        }
+      },
+      "gold": {
+        "coded_span": {
+          "end_turn": 13,
+          "start_turn": 0
+        },
+        "counts": {
+          "affirm": 1,
+          "confront": 0,
+          "cr": 0,
+          "emphasize_autonomy": 0,
+          "gi": 2,
+          "persuade": 0,
+          "persuade_permission": 1,
+          "question": 6,
+          "seek_collab": 1,
+          "sr": 1
+        },
+        "globals": {
+          "cct": 3,
+          "empathy": 3,
+          "partnership": 5,
+          "sst": 4
+        },
+        "quality_label": null,
+        "utterance_codes": null
+      },
+      "has_human": true,
+      "lanes": {},
+      "missing": "human",
+      "pairing": {
+        "of": 12,
+        "paired": 3
+      },
+      "run_ids": [
+        "eval-cancelled_partial",
+        "eval-cancelled_partial-1",
+        "eval-cancelled_partial-2",
+        "eval-cancelled_partial-3"
+      ],
+      "session_id": "item:syn-03",
+      "session_labels": {
+        "item:syn-01": "syn-01",
+        "item:syn-02": "syn-02",
+        "item:syn-03": "syn-03",
+        "item:syn-04": "syn-04",
+        "item:syn-05": "syn-05",
+        "item:syn-06": "syn-06",
+        "item:syn-07": "syn-07",
+        "item:syn-08": "syn-08",
+        "item:syn-09": "syn-09",
+        "item:syn-10": "syn-10",
+        "item:syn-11": "syn-11",
+        "item:syn-12": "syn-12"
+      },
+      "turns": [
+        {
+          "end_ms": 9000,
+          "id": "t1",
+          "is_clinician": true,
+          "speaker": "A",
+          "start_ms": 0,
+          "text": "Synthetic clinician turn 1. Synthetic statement t1-1. Synthetic statement t1-2. Synthetic statement t1-3. Synthetic statement t1-4. Synthetic statement t1-5."
+        },
+        {
+          "end_ms": 19000,
+          "id": "t2",
+          "is_clinician": false,
+          "speaker": "B",
+          "start_ms": 10000,
+          "text": "Synthetic client turn 2."
+        },
+        {
+          "end_ms": 29000,
+          "id": "t3",
+          "is_clinician": true,
+          "speaker": "A",
+          "start_ms": 20000,
+          "text": "Synthetic clinician turn 3. Synthetic statement t3-1. Synthetic statement t3-2. Synthetic statement t3-3."
+        },
+        {
+          "end_ms": 39000,
+          "id": "t4",
+          "is_clinician": false,
+          "speaker": "B",
+          "start_ms": 30000,
+          "text": "Synthetic client turn 4."
+        },
+        {
+          "end_ms": 49000,
+          "id": "t5",
+          "is_clinician": true,
+          "speaker": "A",
+          "start_ms": 40000,
+          "text": "Synthetic clinician turn 5. Synthetic statement t5-1."
+        },
+        {
+          "end_ms": 59000,
+          "id": "t6",
+          "is_clinician": false,
+          "speaker": "B",
+          "start_ms": 50000,
+          "text": "Synthetic client turn 6."
+        },
+        {
+          "end_ms": null,
+          "id": "padding-clinician-0",
+          "is_clinician": true,
+          "speaker": "A",
+          "start_ms": null,
+          "text": "Synthetic clinician padding 0."
+        },
+        {
+          "end_ms": null,
+          "id": "padding-client-0",
+          "is_clinician": false,
+          "speaker": "B",
+          "start_ms": null,
+          "text": "Synthetic client padding turn."
+        },
+        {
+          "end_ms": null,
+          "id": "padding-clinician-1",
+          "is_clinician": true,
+          "speaker": "A",
+          "start_ms": null,
+          "text": "Synthetic clinician padding 1."
+        },
+        {
+          "end_ms": null,
+          "id": "padding-client-1",
+          "is_clinician": false,
+          "speaker": "B",
+          "start_ms": null,
+          "text": "Synthetic client padding turn."
+        },
+        {
+          "end_ms": null,
+          "id": "padding-clinician-2",
+          "is_clinician": true,
+          "speaker": "A",
+          "start_ms": null,
+          "text": "Synthetic clinician padding 2."
+        },
+        {
+          "end_ms": null,
+          "id": "padding-client-2",
+          "is_clinician": false,
+          "speaker": "B",
+          "start_ms": null,
+          "text": "Synthetic client padding turn."
+        },
+        {
+          "end_ms": null,
+          "id": "padding-clinician-3",
+          "is_clinician": true,
+          "speaker": "A",
+          "start_ms": null,
+          "text": "Synthetic clinician padding 3."
+        }
+      ]
+    },
+    "status": 200
+  },
+  "syn-04": {
+    "body": {
+      "combos": [
+        {
+          "combo_key": "eval-cancelled_partial",
+          "effort": "low",
+          "engine": "miti",
+          "engine_version": 1,
+          "failed_units": 0,
+          "label": "claude/synthetic-large/low (engine-v1) · Run 1",
+          "model": "claude",
+          "status": "partial",
+          "tier": "synthetic-large"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "effort": "low",
+          "engine": "miti",
+          "engine_version": 1,
+          "failed_units": 0,
+          "label": "openai/synthetic-mid/low (engine-v1) · Run 1",
+          "model": "openai",
+          "status": "partial",
+          "tier": "synthetic-mid"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "effort": "low",
+          "engine": "oneshot-single",
+          "engine_version": 1,
+          "failed_units": 0,
+          "label": "claude/synthetic-large/low (engine-v1) · Run 2",
+          "model": "claude",
+          "status": "partial",
+          "tier": "synthetic-large"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "effort": "low",
+          "engine": "oneshot-single",
+          "engine_version": 1,
+          "failed_units": 0,
+          "label": "openai/synthetic-mid/low (engine-v1) · Run 2",
+          "model": "openai",
+          "status": "partial",
+          "tier": "synthetic-mid"
+        }
+      ],
+      "coverage": {
+        "cancelled_at": "2026-11-20T12:30:00Z",
+        "eval_status": "partial",
+        "runs_done": 14,
+        "runs_total": 48
+      },
+      "dataset_notes": [],
+      "disagreement": {},
+      "excluded": [
+        {
+          "combo_key": "eval-cancelled_partial",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-05"
+        },
+        {
+          "combo_key": "eval-cancelled_partial",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-06"
+        },
+        {
+          "combo_key": "eval-cancelled_partial",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-07"
+        },
+        {
+          "combo_key": "eval-cancelled_partial",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-08"
+        },
+        {
+          "combo_key": "eval-cancelled_partial",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-09"
+        },
+        {
+          "combo_key": "eval-cancelled_partial",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-10"
+        },
+        {
+          "combo_key": "eval-cancelled_partial",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-11"
+        },
+        {
+          "combo_key": "eval-cancelled_partial",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-12"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-04"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-05"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-06"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-07"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-08"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-09"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-10"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-11"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-12"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-05"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-06"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-07"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-08"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-09"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-10"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-11"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-12"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-04"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-05"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-06"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-07"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-08"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-09"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-10"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-11"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-12"
+        },
+        {
+          "combo_key": "eval-cancelled_partial",
+          "metric": "pct_cr",
+          "reason": "no reflections in this session",
+          "session_id": "item:syn-03"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "metric": "pct_cr",
+          "reason": "no reflections in this session",
+          "session_id": "item:syn-03"
+        }
+      ],
+      "globals": {
+        "combos": {
+          "eval-cancelled_partial": [
+            {
+              "cct": 5,
+              "empathy": 5,
+              "partnership": 3,
+              "sst": 4
+            }
+          ],
+          "eval-cancelled_partial-1": [],
+          "eval-cancelled_partial-2": [
+            {
+              "cct": 5,
+              "empathy": 5,
+              "partnership": 3,
+              "sst": 4
+            }
+          ],
+          "eval-cancelled_partial-3": []
+        },
+        "human": {
+          "cct": 4,
+          "empathy": 4,
+          "partnership": 3,
+          "sst": 5
+        }
+      },
+      "gold": {
+        "coded_span": {
+          "end_turn": 9,
+          "start_turn": 0
+        },
+        "counts": {
+          "affirm": 1,
+          "confront": 0,
+          "cr": 1,
+          "emphasize_autonomy": 0,
+          "gi": 1,
+          "persuade": 0,
+          "persuade_permission": 0,
+          "question": 3,
+          "seek_collab": 0,
+          "sr": 2
+        },
+        "globals": {
+          "cct": 4,
+          "empathy": 4,
+          "partnership": 3,
+          "sst": 5
+        },
+        "quality_label": null,
+        "utterance_codes": null
+      },
+      "has_human": true,
+      "lanes": {},
+      "missing": "human",
+      "pairing": {
+        "of": 12,
+        "paired": 3
+      },
+      "run_ids": [
+        "eval-cancelled_partial",
+        "eval-cancelled_partial-1",
+        "eval-cancelled_partial-2",
+        "eval-cancelled_partial-3"
+      ],
+      "session_id": "item:syn-04",
+      "session_labels": {
+        "item:syn-01": "syn-01",
+        "item:syn-02": "syn-02",
+        "item:syn-03": "syn-03",
+        "item:syn-04": "syn-04",
+        "item:syn-05": "syn-05",
+        "item:syn-06": "syn-06",
+        "item:syn-07": "syn-07",
+        "item:syn-08": "syn-08",
+        "item:syn-09": "syn-09",
+        "item:syn-10": "syn-10",
+        "item:syn-11": "syn-11",
+        "item:syn-12": "syn-12"
+      },
+      "turns": [
+        {
+          "end_ms": 9000,
+          "id": "t1",
+          "is_clinician": true,
+          "speaker": "A",
+          "start_ms": 0,
+          "text": "Synthetic clinician turn 1. Synthetic statement t1-1. Synthetic statement t1-2. Synthetic statement t1-3."
+        },
+        {
+          "end_ms": 19000,
+          "id": "t2",
+          "is_clinician": false,
+          "speaker": "B",
+          "start_ms": 10000,
+          "text": "Synthetic client turn 2."
+        },
+        {
+          "end_ms": 29000,
+          "id": "t3",
+          "is_clinician": true,
+          "speaker": "A",
+          "start_ms": 20000,
+          "text": "Synthetic clinician turn 3. Synthetic statement t3-1."
+        },
+        {
+          "end_ms": 39000,
+          "id": "t4",
+          "is_clinician": false,
+          "speaker": "B",
+          "start_ms": 30000,
+          "text": "Synthetic client turn 4."
+        },
+        {
+          "end_ms": 49000,
+          "id": "t5",
+          "is_clinician": true,
+          "speaker": "A",
+          "start_ms": 40000,
+          "text": "Synthetic clinician turn 5."
+        },
+        {
+          "end_ms": 59000,
+          "id": "t6",
+          "is_clinician": false,
+          "speaker": "B",
+          "start_ms": 50000,
+          "text": "Synthetic client turn 6."
+        },
+        {
+          "end_ms": null,
+          "id": "padding-clinician-0",
+          "is_clinician": true,
+          "speaker": "A",
+          "start_ms": null,
+          "text": "Synthetic clinician padding 0."
+        },
+        {
+          "end_ms": null,
+          "id": "padding-client-0",
+          "is_clinician": false,
+          "speaker": "B",
+          "start_ms": null,
+          "text": "Synthetic client padding turn."
+        },
+        {
+          "end_ms": null,
+          "id": "padding-clinician-1",
+          "is_clinician": true,
+          "speaker": "A",
+          "start_ms": null,
+          "text": "Synthetic clinician padding 1."
+        }
+      ]
+    },
+    "status": 200
+  },
+  "syn-05": {
+    "body": {
+      "combos": [
+        {
+          "combo_key": "eval-cancelled_partial",
+          "effort": "low",
+          "engine": "miti",
+          "engine_version": 1,
+          "failed_units": 0,
+          "label": "claude/synthetic-large/low (engine-v1) · Run 1",
+          "model": "claude",
+          "status": "partial",
+          "tier": "synthetic-large"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "effort": "low",
+          "engine": "miti",
+          "engine_version": 1,
+          "failed_units": 0,
+          "label": "openai/synthetic-mid/low (engine-v1) · Run 1",
+          "model": "openai",
+          "status": "partial",
+          "tier": "synthetic-mid"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "effort": "low",
+          "engine": "oneshot-single",
+          "engine_version": 1,
+          "failed_units": 0,
+          "label": "claude/synthetic-large/low (engine-v1) · Run 2",
+          "model": "claude",
+          "status": "partial",
+          "tier": "synthetic-large"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "effort": "low",
+          "engine": "oneshot-single",
+          "engine_version": 1,
+          "failed_units": 0,
+          "label": "openai/synthetic-mid/low (engine-v1) · Run 2",
+          "model": "openai",
+          "status": "partial",
+          "tier": "synthetic-mid"
+        }
+      ],
+      "coverage": {
+        "cancelled_at": "2026-11-20T12:30:00Z",
+        "eval_status": "partial",
+        "runs_done": 14,
+        "runs_total": 48
+      },
+      "dataset_notes": [],
+      "disagreement": {},
+      "excluded": [
+        {
+          "combo_key": "eval-cancelled_partial",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-05"
+        },
+        {
+          "combo_key": "eval-cancelled_partial",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-06"
+        },
+        {
+          "combo_key": "eval-cancelled_partial",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-07"
+        },
+        {
+          "combo_key": "eval-cancelled_partial",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-08"
+        },
+        {
+          "combo_key": "eval-cancelled_partial",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-09"
+        },
+        {
+          "combo_key": "eval-cancelled_partial",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-10"
+        },
+        {
+          "combo_key": "eval-cancelled_partial",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-11"
+        },
+        {
+          "combo_key": "eval-cancelled_partial",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-12"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-04"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-05"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-06"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-07"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-08"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-09"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-10"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-11"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-12"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-05"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-06"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-07"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-08"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-09"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-10"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-11"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-12"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-04"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-05"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-06"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-07"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-08"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-09"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-10"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-11"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-12"
+        },
+        {
+          "combo_key": "eval-cancelled_partial",
+          "metric": "pct_cr",
+          "reason": "no reflections in this session",
+          "session_id": "item:syn-03"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "metric": "pct_cr",
+          "reason": "no reflections in this session",
+          "session_id": "item:syn-03"
+        }
+      ],
+      "globals": {
+        "combos": {
+          "eval-cancelled_partial": [],
+          "eval-cancelled_partial-1": [],
+          "eval-cancelled_partial-2": [],
+          "eval-cancelled_partial-3": []
+        },
+        "human": {
+          "cct": 5,
+          "empathy": 5,
+          "partnership": 4,
+          "sst": 3
+        }
+      },
+      "gold": {
+        "coded_span": {
+          "end_turn": 9,
+          "start_turn": 0
+        },
+        "counts": {
+          "affirm": 1,
+          "confront": 0,
+          "cr": 2,
+          "emphasize_autonomy": 0,
+          "gi": 2,
+          "persuade": 0,
+          "persuade_permission": 0,
+          "question": 4,
+          "seek_collab": 1,
+          "sr": 3
+        },
+        "globals": {
+          "cct": 5,
+          "empathy": 5,
+          "partnership": 4,
+          "sst": 3
+        },
+        "quality_label": null,
+        "utterance_codes": null
+      },
+      "has_human": true,
+      "lanes": {},
+      "missing": "human",
+      "pairing": {
+        "of": 12,
+        "paired": 3
+      },
+      "run_ids": [
+        "eval-cancelled_partial",
+        "eval-cancelled_partial-1",
+        "eval-cancelled_partial-2",
+        "eval-cancelled_partial-3"
+      ],
+      "session_id": "item:syn-05",
+      "session_labels": {
+        "item:syn-01": "syn-01",
+        "item:syn-02": "syn-02",
+        "item:syn-03": "syn-03",
+        "item:syn-04": "syn-04",
+        "item:syn-05": "syn-05",
+        "item:syn-06": "syn-06",
+        "item:syn-07": "syn-07",
+        "item:syn-08": "syn-08",
+        "item:syn-09": "syn-09",
+        "item:syn-10": "syn-10",
+        "item:syn-11": "syn-11",
+        "item:syn-12": "syn-12"
+      },
+      "turns": []
+    },
+    "status": 200
+  },
+  "syn-06": {
+    "body": {
+      "combos": [
+        {
+          "combo_key": "eval-cancelled_partial",
+          "effort": "low",
+          "engine": "miti",
+          "engine_version": 1,
+          "failed_units": 0,
+          "label": "claude/synthetic-large/low (engine-v1) · Run 1",
+          "model": "claude",
+          "status": "partial",
+          "tier": "synthetic-large"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "effort": "low",
+          "engine": "miti",
+          "engine_version": 1,
+          "failed_units": 0,
+          "label": "openai/synthetic-mid/low (engine-v1) · Run 1",
+          "model": "openai",
+          "status": "partial",
+          "tier": "synthetic-mid"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "effort": "low",
+          "engine": "oneshot-single",
+          "engine_version": 1,
+          "failed_units": 0,
+          "label": "claude/synthetic-large/low (engine-v1) · Run 2",
+          "model": "claude",
+          "status": "partial",
+          "tier": "synthetic-large"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "effort": "low",
+          "engine": "oneshot-single",
+          "engine_version": 1,
+          "failed_units": 0,
+          "label": "openai/synthetic-mid/low (engine-v1) · Run 2",
+          "model": "openai",
+          "status": "partial",
+          "tier": "synthetic-mid"
+        }
+      ],
+      "coverage": {
+        "cancelled_at": "2026-11-20T12:30:00Z",
+        "eval_status": "partial",
+        "runs_done": 14,
+        "runs_total": 48
+      },
+      "dataset_notes": [],
+      "disagreement": {},
+      "excluded": [
+        {
+          "combo_key": "eval-cancelled_partial",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-05"
+        },
+        {
+          "combo_key": "eval-cancelled_partial",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-06"
+        },
+        {
+          "combo_key": "eval-cancelled_partial",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-07"
+        },
+        {
+          "combo_key": "eval-cancelled_partial",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-08"
+        },
+        {
+          "combo_key": "eval-cancelled_partial",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-09"
+        },
+        {
+          "combo_key": "eval-cancelled_partial",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-10"
+        },
+        {
+          "combo_key": "eval-cancelled_partial",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-11"
+        },
+        {
+          "combo_key": "eval-cancelled_partial",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-12"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-04"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-05"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-06"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-07"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-08"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-09"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-10"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-11"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-12"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-05"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-06"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-07"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-08"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-09"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-10"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-11"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-12"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-04"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-05"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-06"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-07"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-08"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-09"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-10"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-11"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-12"
+        },
+        {
+          "combo_key": "eval-cancelled_partial",
+          "metric": "pct_cr",
+          "reason": "no reflections in this session",
+          "session_id": "item:syn-03"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "metric": "pct_cr",
+          "reason": "no reflections in this session",
+          "session_id": "item:syn-03"
+        }
+      ],
+      "globals": {
+        "combos": {
+          "eval-cancelled_partial": [],
+          "eval-cancelled_partial-1": [],
+          "eval-cancelled_partial-2": [],
+          "eval-cancelled_partial-3": []
+        },
+        "human": {
+          "cct": 3,
+          "empathy": 3,
+          "partnership": 5,
+          "sst": 4
+        }
+      },
+      "gold": {
+        "coded_span": {
+          "end_turn": 9,
+          "start_turn": 0
+        },
+        "counts": {
+          "affirm": 1,
+          "confront": 0,
+          "cr": 0,
+          "emphasize_autonomy": 0,
+          "gi": 1,
+          "persuade": 0,
+          "persuade_permission": 1,
+          "question": 5,
+          "seek_collab": 0,
+          "sr": 1
+        },
+        "globals": {
+          "cct": 3,
+          "empathy": 3,
+          "partnership": 5,
+          "sst": 4
+        },
+        "quality_label": null,
+        "utterance_codes": null
+      },
+      "has_human": true,
+      "lanes": {},
+      "missing": "human",
+      "pairing": {
+        "of": 12,
+        "paired": 3
+      },
+      "run_ids": [
+        "eval-cancelled_partial",
+        "eval-cancelled_partial-1",
+        "eval-cancelled_partial-2",
+        "eval-cancelled_partial-3"
+      ],
+      "session_id": "item:syn-06",
+      "session_labels": {
+        "item:syn-01": "syn-01",
+        "item:syn-02": "syn-02",
+        "item:syn-03": "syn-03",
+        "item:syn-04": "syn-04",
+        "item:syn-05": "syn-05",
+        "item:syn-06": "syn-06",
+        "item:syn-07": "syn-07",
+        "item:syn-08": "syn-08",
+        "item:syn-09": "syn-09",
+        "item:syn-10": "syn-10",
+        "item:syn-11": "syn-11",
+        "item:syn-12": "syn-12"
+      },
+      "turns": []
+    },
+    "status": 200
+  },
+  "syn-07": {
+    "body": {
+      "combos": [
+        {
+          "combo_key": "eval-cancelled_partial",
+          "effort": "low",
+          "engine": "miti",
+          "engine_version": 1,
+          "failed_units": 0,
+          "label": "claude/synthetic-large/low (engine-v1) · Run 1",
+          "model": "claude",
+          "status": "partial",
+          "tier": "synthetic-large"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "effort": "low",
+          "engine": "miti",
+          "engine_version": 1,
+          "failed_units": 0,
+          "label": "openai/synthetic-mid/low (engine-v1) · Run 1",
+          "model": "openai",
+          "status": "partial",
+          "tier": "synthetic-mid"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "effort": "low",
+          "engine": "oneshot-single",
+          "engine_version": 1,
+          "failed_units": 0,
+          "label": "claude/synthetic-large/low (engine-v1) · Run 2",
+          "model": "claude",
+          "status": "partial",
+          "tier": "synthetic-large"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "effort": "low",
+          "engine": "oneshot-single",
+          "engine_version": 1,
+          "failed_units": 0,
+          "label": "openai/synthetic-mid/low (engine-v1) · Run 2",
+          "model": "openai",
+          "status": "partial",
+          "tier": "synthetic-mid"
+        }
+      ],
+      "coverage": {
+        "cancelled_at": "2026-11-20T12:30:00Z",
+        "eval_status": "partial",
+        "runs_done": 14,
+        "runs_total": 48
+      },
+      "dataset_notes": [],
+      "disagreement": {},
+      "excluded": [
+        {
+          "combo_key": "eval-cancelled_partial",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-05"
+        },
+        {
+          "combo_key": "eval-cancelled_partial",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-06"
+        },
+        {
+          "combo_key": "eval-cancelled_partial",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-07"
+        },
+        {
+          "combo_key": "eval-cancelled_partial",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-08"
+        },
+        {
+          "combo_key": "eval-cancelled_partial",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-09"
+        },
+        {
+          "combo_key": "eval-cancelled_partial",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-10"
+        },
+        {
+          "combo_key": "eval-cancelled_partial",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-11"
+        },
+        {
+          "combo_key": "eval-cancelled_partial",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-12"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-04"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-05"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-06"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-07"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-08"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-09"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-10"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-11"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-12"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-05"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-06"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-07"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-08"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-09"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-10"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-11"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-12"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-04"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-05"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-06"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-07"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-08"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-09"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-10"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-11"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-12"
+        },
+        {
+          "combo_key": "eval-cancelled_partial",
+          "metric": "pct_cr",
+          "reason": "no reflections in this session",
+          "session_id": "item:syn-03"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "metric": "pct_cr",
+          "reason": "no reflections in this session",
+          "session_id": "item:syn-03"
+        }
+      ],
+      "globals": {
+        "combos": {
+          "eval-cancelled_partial": [],
+          "eval-cancelled_partial-1": [],
+          "eval-cancelled_partial-2": [],
+          "eval-cancelled_partial-3": []
+        },
+        "human": {
+          "cct": 4,
+          "empathy": 4,
+          "partnership": 3,
+          "sst": 5
+        }
+      },
+      "gold": {
+        "coded_span": {
+          "end_turn": 9,
+          "start_turn": 0
+        },
+        "counts": {
+          "affirm": 1,
+          "confront": 0,
+          "cr": 1,
+          "emphasize_autonomy": 0,
+          "gi": 2,
+          "persuade": 0,
+          "persuade_permission": 0,
+          "question": 6,
+          "seek_collab": 1,
+          "sr": 2
+        },
+        "globals": {
+          "cct": 4,
+          "empathy": 4,
+          "partnership": 3,
+          "sst": 5
+        },
+        "quality_label": null,
+        "utterance_codes": null
+      },
+      "has_human": true,
+      "lanes": {},
+      "missing": "human",
+      "pairing": {
+        "of": 12,
+        "paired": 3
+      },
+      "run_ids": [
+        "eval-cancelled_partial",
+        "eval-cancelled_partial-1",
+        "eval-cancelled_partial-2",
+        "eval-cancelled_partial-3"
+      ],
+      "session_id": "item:syn-07",
+      "session_labels": {
+        "item:syn-01": "syn-01",
+        "item:syn-02": "syn-02",
+        "item:syn-03": "syn-03",
+        "item:syn-04": "syn-04",
+        "item:syn-05": "syn-05",
+        "item:syn-06": "syn-06",
+        "item:syn-07": "syn-07",
+        "item:syn-08": "syn-08",
+        "item:syn-09": "syn-09",
+        "item:syn-10": "syn-10",
+        "item:syn-11": "syn-11",
+        "item:syn-12": "syn-12"
+      },
+      "turns": []
+    },
+    "status": 200
+  },
+  "syn-08": {
+    "body": {
+      "combos": [
+        {
+          "combo_key": "eval-cancelled_partial",
+          "effort": "low",
+          "engine": "miti",
+          "engine_version": 1,
+          "failed_units": 0,
+          "label": "claude/synthetic-large/low (engine-v1) · Run 1",
+          "model": "claude",
+          "status": "partial",
+          "tier": "synthetic-large"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "effort": "low",
+          "engine": "miti",
+          "engine_version": 1,
+          "failed_units": 0,
+          "label": "openai/synthetic-mid/low (engine-v1) · Run 1",
+          "model": "openai",
+          "status": "partial",
+          "tier": "synthetic-mid"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "effort": "low",
+          "engine": "oneshot-single",
+          "engine_version": 1,
+          "failed_units": 0,
+          "label": "claude/synthetic-large/low (engine-v1) · Run 2",
+          "model": "claude",
+          "status": "partial",
+          "tier": "synthetic-large"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "effort": "low",
+          "engine": "oneshot-single",
+          "engine_version": 1,
+          "failed_units": 0,
+          "label": "openai/synthetic-mid/low (engine-v1) · Run 2",
+          "model": "openai",
+          "status": "partial",
+          "tier": "synthetic-mid"
+        }
+      ],
+      "coverage": {
+        "cancelled_at": "2026-11-20T12:30:00Z",
+        "eval_status": "partial",
+        "runs_done": 14,
+        "runs_total": 48
+      },
+      "dataset_notes": [],
+      "disagreement": {},
+      "excluded": [
+        {
+          "combo_key": "eval-cancelled_partial",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-05"
+        },
+        {
+          "combo_key": "eval-cancelled_partial",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-06"
+        },
+        {
+          "combo_key": "eval-cancelled_partial",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-07"
+        },
+        {
+          "combo_key": "eval-cancelled_partial",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-08"
+        },
+        {
+          "combo_key": "eval-cancelled_partial",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-09"
+        },
+        {
+          "combo_key": "eval-cancelled_partial",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-10"
+        },
+        {
+          "combo_key": "eval-cancelled_partial",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-11"
+        },
+        {
+          "combo_key": "eval-cancelled_partial",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-12"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-04"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-05"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-06"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-07"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-08"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-09"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-10"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-11"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-12"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-05"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-06"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-07"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-08"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-09"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-10"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-11"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-12"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-04"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-05"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-06"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-07"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-08"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-09"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-10"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-11"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-12"
+        },
+        {
+          "combo_key": "eval-cancelled_partial",
+          "metric": "pct_cr",
+          "reason": "no reflections in this session",
+          "session_id": "item:syn-03"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "metric": "pct_cr",
+          "reason": "no reflections in this session",
+          "session_id": "item:syn-03"
+        }
+      ],
+      "globals": {
+        "combos": {
+          "eval-cancelled_partial": [],
+          "eval-cancelled_partial-1": [],
+          "eval-cancelled_partial-2": [],
+          "eval-cancelled_partial-3": []
+        },
+        "human": {
+          "cct": 5,
+          "empathy": 5,
+          "partnership": 4,
+          "sst": 3
+        }
+      },
+      "gold": {
+        "coded_span": {
+          "end_turn": 9,
+          "start_turn": 0
+        },
+        "counts": {
+          "affirm": 1,
+          "confront": 0,
+          "cr": 2,
+          "emphasize_autonomy": 0,
+          "gi": 1,
+          "persuade": 0,
+          "persuade_permission": 0,
+          "question": 3,
+          "seek_collab": 0,
+          "sr": 3
+        },
+        "globals": {
+          "cct": 5,
+          "empathy": 5,
+          "partnership": 4,
+          "sst": 3
+        },
+        "quality_label": null,
+        "utterance_codes": null
+      },
+      "has_human": true,
+      "lanes": {},
+      "missing": "human",
+      "pairing": {
+        "of": 12,
+        "paired": 3
+      },
+      "run_ids": [
+        "eval-cancelled_partial",
+        "eval-cancelled_partial-1",
+        "eval-cancelled_partial-2",
+        "eval-cancelled_partial-3"
+      ],
+      "session_id": "item:syn-08",
+      "session_labels": {
+        "item:syn-01": "syn-01",
+        "item:syn-02": "syn-02",
+        "item:syn-03": "syn-03",
+        "item:syn-04": "syn-04",
+        "item:syn-05": "syn-05",
+        "item:syn-06": "syn-06",
+        "item:syn-07": "syn-07",
+        "item:syn-08": "syn-08",
+        "item:syn-09": "syn-09",
+        "item:syn-10": "syn-10",
+        "item:syn-11": "syn-11",
+        "item:syn-12": "syn-12"
+      },
+      "turns": []
+    },
+    "status": 200
+  },
+  "syn-09": {
+    "body": {
+      "combos": [
+        {
+          "combo_key": "eval-cancelled_partial",
+          "effort": "low",
+          "engine": "miti",
+          "engine_version": 1,
+          "failed_units": 0,
+          "label": "claude/synthetic-large/low (engine-v1) · Run 1",
+          "model": "claude",
+          "status": "partial",
+          "tier": "synthetic-large"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "effort": "low",
+          "engine": "miti",
+          "engine_version": 1,
+          "failed_units": 0,
+          "label": "openai/synthetic-mid/low (engine-v1) · Run 1",
+          "model": "openai",
+          "status": "partial",
+          "tier": "synthetic-mid"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "effort": "low",
+          "engine": "oneshot-single",
+          "engine_version": 1,
+          "failed_units": 0,
+          "label": "claude/synthetic-large/low (engine-v1) · Run 2",
+          "model": "claude",
+          "status": "partial",
+          "tier": "synthetic-large"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "effort": "low",
+          "engine": "oneshot-single",
+          "engine_version": 1,
+          "failed_units": 0,
+          "label": "openai/synthetic-mid/low (engine-v1) · Run 2",
+          "model": "openai",
+          "status": "partial",
+          "tier": "synthetic-mid"
+        }
+      ],
+      "coverage": {
+        "cancelled_at": "2026-11-20T12:30:00Z",
+        "eval_status": "partial",
+        "runs_done": 14,
+        "runs_total": 48
+      },
+      "dataset_notes": [],
+      "disagreement": {},
+      "excluded": [
+        {
+          "combo_key": "eval-cancelled_partial",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-05"
+        },
+        {
+          "combo_key": "eval-cancelled_partial",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-06"
+        },
+        {
+          "combo_key": "eval-cancelled_partial",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-07"
+        },
+        {
+          "combo_key": "eval-cancelled_partial",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-08"
+        },
+        {
+          "combo_key": "eval-cancelled_partial",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-09"
+        },
+        {
+          "combo_key": "eval-cancelled_partial",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-10"
+        },
+        {
+          "combo_key": "eval-cancelled_partial",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-11"
+        },
+        {
+          "combo_key": "eval-cancelled_partial",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-12"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-04"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-05"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-06"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-07"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-08"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-09"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-10"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-11"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-12"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-05"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-06"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-07"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-08"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-09"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-10"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-11"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-12"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-04"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-05"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-06"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-07"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-08"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-09"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-10"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-11"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-12"
+        },
+        {
+          "combo_key": "eval-cancelled_partial",
+          "metric": "pct_cr",
+          "reason": "no reflections in this session",
+          "session_id": "item:syn-03"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "metric": "pct_cr",
+          "reason": "no reflections in this session",
+          "session_id": "item:syn-03"
+        }
+      ],
+      "globals": {
+        "combos": {
+          "eval-cancelled_partial": [],
+          "eval-cancelled_partial-1": [],
+          "eval-cancelled_partial-2": [],
+          "eval-cancelled_partial-3": []
+        },
+        "human": {
+          "cct": 3,
+          "empathy": 3,
+          "partnership": 5,
+          "sst": 4
+        }
+      },
+      "gold": {
+        "coded_span": {
+          "end_turn": 9,
+          "start_turn": 0
+        },
+        "counts": {
+          "affirm": 1,
+          "confront": 0,
+          "cr": 0,
+          "emphasize_autonomy": 0,
+          "gi": 2,
+          "persuade": 0,
+          "persuade_permission": 1,
+          "question": 4,
+          "seek_collab": 1,
+          "sr": 1
+        },
+        "globals": {
+          "cct": 3,
+          "empathy": 3,
+          "partnership": 5,
+          "sst": 4
+        },
+        "quality_label": null,
+        "utterance_codes": null
+      },
+      "has_human": true,
+      "lanes": {},
+      "missing": "human",
+      "pairing": {
+        "of": 12,
+        "paired": 3
+      },
+      "run_ids": [
+        "eval-cancelled_partial",
+        "eval-cancelled_partial-1",
+        "eval-cancelled_partial-2",
+        "eval-cancelled_partial-3"
+      ],
+      "session_id": "item:syn-09",
+      "session_labels": {
+        "item:syn-01": "syn-01",
+        "item:syn-02": "syn-02",
+        "item:syn-03": "syn-03",
+        "item:syn-04": "syn-04",
+        "item:syn-05": "syn-05",
+        "item:syn-06": "syn-06",
+        "item:syn-07": "syn-07",
+        "item:syn-08": "syn-08",
+        "item:syn-09": "syn-09",
+        "item:syn-10": "syn-10",
+        "item:syn-11": "syn-11",
+        "item:syn-12": "syn-12"
+      },
+      "turns": []
+    },
+    "status": 200
+  },
+  "syn-10": {
+    "body": {
+      "combos": [
+        {
+          "combo_key": "eval-cancelled_partial",
+          "effort": "low",
+          "engine": "miti",
+          "engine_version": 1,
+          "failed_units": 0,
+          "label": "claude/synthetic-large/low (engine-v1) · Run 1",
+          "model": "claude",
+          "status": "partial",
+          "tier": "synthetic-large"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "effort": "low",
+          "engine": "miti",
+          "engine_version": 1,
+          "failed_units": 0,
+          "label": "openai/synthetic-mid/low (engine-v1) · Run 1",
+          "model": "openai",
+          "status": "partial",
+          "tier": "synthetic-mid"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "effort": "low",
+          "engine": "oneshot-single",
+          "engine_version": 1,
+          "failed_units": 0,
+          "label": "claude/synthetic-large/low (engine-v1) · Run 2",
+          "model": "claude",
+          "status": "partial",
+          "tier": "synthetic-large"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "effort": "low",
+          "engine": "oneshot-single",
+          "engine_version": 1,
+          "failed_units": 0,
+          "label": "openai/synthetic-mid/low (engine-v1) · Run 2",
+          "model": "openai",
+          "status": "partial",
+          "tier": "synthetic-mid"
+        }
+      ],
+      "coverage": {
+        "cancelled_at": "2026-11-20T12:30:00Z",
+        "eval_status": "partial",
+        "runs_done": 14,
+        "runs_total": 48
+      },
+      "dataset_notes": [],
+      "disagreement": {},
+      "excluded": [
+        {
+          "combo_key": "eval-cancelled_partial",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-05"
+        },
+        {
+          "combo_key": "eval-cancelled_partial",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-06"
+        },
+        {
+          "combo_key": "eval-cancelled_partial",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-07"
+        },
+        {
+          "combo_key": "eval-cancelled_partial",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-08"
+        },
+        {
+          "combo_key": "eval-cancelled_partial",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-09"
+        },
+        {
+          "combo_key": "eval-cancelled_partial",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-10"
+        },
+        {
+          "combo_key": "eval-cancelled_partial",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-11"
+        },
+        {
+          "combo_key": "eval-cancelled_partial",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-12"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-04"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-05"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-06"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-07"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-08"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-09"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-10"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-11"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-12"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-05"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-06"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-07"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-08"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-09"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-10"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-11"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-12"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-04"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-05"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-06"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-07"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-08"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-09"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-10"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-11"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-12"
+        },
+        {
+          "combo_key": "eval-cancelled_partial",
+          "metric": "pct_cr",
+          "reason": "no reflections in this session",
+          "session_id": "item:syn-03"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "metric": "pct_cr",
+          "reason": "no reflections in this session",
+          "session_id": "item:syn-03"
+        }
+      ],
+      "globals": {
+        "combos": {
+          "eval-cancelled_partial": [],
+          "eval-cancelled_partial-1": [],
+          "eval-cancelled_partial-2": [],
+          "eval-cancelled_partial-3": []
+        },
+        "human": {
+          "cct": 4,
+          "empathy": 4,
+          "partnership": 3,
+          "sst": 5
+        }
+      },
+      "gold": {
+        "coded_span": {
+          "end_turn": 9,
+          "start_turn": 0
+        },
+        "counts": {
+          "affirm": 1,
+          "confront": 0,
+          "cr": 1,
+          "emphasize_autonomy": 0,
+          "gi": 1,
+          "persuade": 0,
+          "persuade_permission": 0,
+          "question": 5,
+          "seek_collab": 0,
+          "sr": 2
+        },
+        "globals": {
+          "cct": 4,
+          "empathy": 4,
+          "partnership": 3,
+          "sst": 5
+        },
+        "quality_label": null,
+        "utterance_codes": null
+      },
+      "has_human": true,
+      "lanes": {},
+      "missing": "human",
+      "pairing": {
+        "of": 12,
+        "paired": 3
+      },
+      "run_ids": [
+        "eval-cancelled_partial",
+        "eval-cancelled_partial-1",
+        "eval-cancelled_partial-2",
+        "eval-cancelled_partial-3"
+      ],
+      "session_id": "item:syn-10",
+      "session_labels": {
+        "item:syn-01": "syn-01",
+        "item:syn-02": "syn-02",
+        "item:syn-03": "syn-03",
+        "item:syn-04": "syn-04",
+        "item:syn-05": "syn-05",
+        "item:syn-06": "syn-06",
+        "item:syn-07": "syn-07",
+        "item:syn-08": "syn-08",
+        "item:syn-09": "syn-09",
+        "item:syn-10": "syn-10",
+        "item:syn-11": "syn-11",
+        "item:syn-12": "syn-12"
+      },
+      "turns": []
+    },
+    "status": 200
+  },
+  "syn-11": {
+    "body": {
+      "combos": [
+        {
+          "combo_key": "eval-cancelled_partial",
+          "effort": "low",
+          "engine": "miti",
+          "engine_version": 1,
+          "failed_units": 0,
+          "label": "claude/synthetic-large/low (engine-v1) · Run 1",
+          "model": "claude",
+          "status": "partial",
+          "tier": "synthetic-large"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "effort": "low",
+          "engine": "miti",
+          "engine_version": 1,
+          "failed_units": 0,
+          "label": "openai/synthetic-mid/low (engine-v1) · Run 1",
+          "model": "openai",
+          "status": "partial",
+          "tier": "synthetic-mid"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "effort": "low",
+          "engine": "oneshot-single",
+          "engine_version": 1,
+          "failed_units": 0,
+          "label": "claude/synthetic-large/low (engine-v1) · Run 2",
+          "model": "claude",
+          "status": "partial",
+          "tier": "synthetic-large"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "effort": "low",
+          "engine": "oneshot-single",
+          "engine_version": 1,
+          "failed_units": 0,
+          "label": "openai/synthetic-mid/low (engine-v1) · Run 2",
+          "model": "openai",
+          "status": "partial",
+          "tier": "synthetic-mid"
+        }
+      ],
+      "coverage": {
+        "cancelled_at": "2026-11-20T12:30:00Z",
+        "eval_status": "partial",
+        "runs_done": 14,
+        "runs_total": 48
+      },
+      "dataset_notes": [],
+      "disagreement": {},
+      "excluded": [
+        {
+          "combo_key": "eval-cancelled_partial",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-05"
+        },
+        {
+          "combo_key": "eval-cancelled_partial",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-06"
+        },
+        {
+          "combo_key": "eval-cancelled_partial",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-07"
+        },
+        {
+          "combo_key": "eval-cancelled_partial",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-08"
+        },
+        {
+          "combo_key": "eval-cancelled_partial",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-09"
+        },
+        {
+          "combo_key": "eval-cancelled_partial",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-10"
+        },
+        {
+          "combo_key": "eval-cancelled_partial",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-11"
+        },
+        {
+          "combo_key": "eval-cancelled_partial",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-12"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-04"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-05"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-06"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-07"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-08"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-09"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-10"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-11"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-12"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-05"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-06"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-07"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-08"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-09"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-10"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-11"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-12"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-04"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-05"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-06"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-07"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-08"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-09"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-10"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-11"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-12"
+        },
+        {
+          "combo_key": "eval-cancelled_partial",
+          "metric": "pct_cr",
+          "reason": "no reflections in this session",
+          "session_id": "item:syn-03"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "metric": "pct_cr",
+          "reason": "no reflections in this session",
+          "session_id": "item:syn-03"
+        }
+      ],
+      "globals": {
+        "combos": {
+          "eval-cancelled_partial": [],
+          "eval-cancelled_partial-1": [],
+          "eval-cancelled_partial-2": [],
+          "eval-cancelled_partial-3": []
+        },
+        "human": {
+          "cct": 5,
+          "empathy": 5,
+          "partnership": 4,
+          "sst": 3
+        }
+      },
+      "gold": {
+        "coded_span": {
+          "end_turn": 9,
+          "start_turn": 0
+        },
+        "counts": {
+          "affirm": 1,
+          "confront": 0,
+          "cr": 2,
+          "emphasize_autonomy": 0,
+          "gi": 2,
+          "persuade": 0,
+          "persuade_permission": 0,
+          "question": 6,
+          "seek_collab": 1,
+          "sr": 3
+        },
+        "globals": {
+          "cct": 5,
+          "empathy": 5,
+          "partnership": 4,
+          "sst": 3
+        },
+        "quality_label": null,
+        "utterance_codes": null
+      },
+      "has_human": true,
+      "lanes": {},
+      "missing": "human",
+      "pairing": {
+        "of": 12,
+        "paired": 3
+      },
+      "run_ids": [
+        "eval-cancelled_partial",
+        "eval-cancelled_partial-1",
+        "eval-cancelled_partial-2",
+        "eval-cancelled_partial-3"
+      ],
+      "session_id": "item:syn-11",
+      "session_labels": {
+        "item:syn-01": "syn-01",
+        "item:syn-02": "syn-02",
+        "item:syn-03": "syn-03",
+        "item:syn-04": "syn-04",
+        "item:syn-05": "syn-05",
+        "item:syn-06": "syn-06",
+        "item:syn-07": "syn-07",
+        "item:syn-08": "syn-08",
+        "item:syn-09": "syn-09",
+        "item:syn-10": "syn-10",
+        "item:syn-11": "syn-11",
+        "item:syn-12": "syn-12"
+      },
+      "turns": []
+    },
+    "status": 200
+  },
+  "syn-12": {
+    "body": {
+      "combos": [
+        {
+          "combo_key": "eval-cancelled_partial",
+          "effort": "low",
+          "engine": "miti",
+          "engine_version": 1,
+          "failed_units": 0,
+          "label": "claude/synthetic-large/low (engine-v1) · Run 1",
+          "model": "claude",
+          "status": "partial",
+          "tier": "synthetic-large"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "effort": "low",
+          "engine": "miti",
+          "engine_version": 1,
+          "failed_units": 0,
+          "label": "openai/synthetic-mid/low (engine-v1) · Run 1",
+          "model": "openai",
+          "status": "partial",
+          "tier": "synthetic-mid"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "effort": "low",
+          "engine": "oneshot-single",
+          "engine_version": 1,
+          "failed_units": 0,
+          "label": "claude/synthetic-large/low (engine-v1) · Run 2",
+          "model": "claude",
+          "status": "partial",
+          "tier": "synthetic-large"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "effort": "low",
+          "engine": "oneshot-single",
+          "engine_version": 1,
+          "failed_units": 0,
+          "label": "openai/synthetic-mid/low (engine-v1) · Run 2",
+          "model": "openai",
+          "status": "partial",
+          "tier": "synthetic-mid"
+        }
+      ],
+      "coverage": {
+        "cancelled_at": "2026-11-20T12:30:00Z",
+        "eval_status": "partial",
+        "runs_done": 14,
+        "runs_total": 48
+      },
+      "dataset_notes": [],
+      "disagreement": {},
+      "excluded": [
+        {
+          "combo_key": "eval-cancelled_partial",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-05"
+        },
+        {
+          "combo_key": "eval-cancelled_partial",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-06"
+        },
+        {
+          "combo_key": "eval-cancelled_partial",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-07"
+        },
+        {
+          "combo_key": "eval-cancelled_partial",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-08"
+        },
+        {
+          "combo_key": "eval-cancelled_partial",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-09"
+        },
+        {
+          "combo_key": "eval-cancelled_partial",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-10"
+        },
+        {
+          "combo_key": "eval-cancelled_partial",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-11"
+        },
+        {
+          "combo_key": "eval-cancelled_partial",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-12"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-04"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-05"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-06"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-07"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-08"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-09"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-10"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-11"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-1",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-12"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-05"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-06"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-07"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-08"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-09"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-10"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-11"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-12"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-04"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-05"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-06"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-07"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-08"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-09"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-10"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-11"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-3",
+          "reason": "cancelled",
+          "repeat": 0,
+          "session_id": "item:syn-12"
+        },
+        {
+          "combo_key": "eval-cancelled_partial",
+          "metric": "pct_cr",
+          "reason": "no reflections in this session",
+          "session_id": "item:syn-03"
+        },
+        {
+          "combo_key": "eval-cancelled_partial-2",
+          "metric": "pct_cr",
+          "reason": "no reflections in this session",
+          "session_id": "item:syn-03"
+        }
+      ],
+      "globals": {
+        "combos": {
+          "eval-cancelled_partial": [],
+          "eval-cancelled_partial-1": [],
+          "eval-cancelled_partial-2": [],
+          "eval-cancelled_partial-3": []
+        },
+        "human": {
+          "cct": 3,
+          "empathy": 3,
+          "partnership": 5,
+          "sst": 4
+        }
+      },
+      "gold": {
+        "coded_span": {
+          "end_turn": 9,
+          "start_turn": 0
+        },
+        "counts": {
+          "affirm": 1,
+          "confront": 0,
+          "cr": 0,
+          "emphasize_autonomy": 0,
+          "gi": 1,
+          "persuade": 0,
+          "persuade_permission": 1,
+          "question": 3,
+          "seek_collab": 0,
+          "sr": 1
+        },
+        "globals": {
+          "cct": 3,
+          "empathy": 3,
+          "partnership": 5,
+          "sst": 4
+        },
+        "quality_label": null,
+        "utterance_codes": null
+      },
+      "has_human": true,
+      "lanes": {},
+      "missing": "human",
+      "pairing": {
+        "of": 12,
+        "paired": 3
+      },
+      "run_ids": [
+        "eval-cancelled_partial",
+        "eval-cancelled_partial-1",
+        "eval-cancelled_partial-2",
+        "eval-cancelled_partial-3"
+      ],
+      "session_id": "item:syn-12",
+      "session_labels": {
+        "item:syn-01": "syn-01",
+        "item:syn-02": "syn-02",
+        "item:syn-03": "syn-03",
+        "item:syn-04": "syn-04",
+        "item:syn-05": "syn-05",
+        "item:syn-06": "syn-06",
+        "item:syn-07": "syn-07",
+        "item:syn-08": "syn-08",
+        "item:syn-09": "syn-09",
+        "item:syn-10": "syn-10",
+        "item:syn-11": "syn-11",
+        "item:syn-12": "syn-12"
+      },
+      "turns": []
+    },
+    "status": 200
+  }
+}

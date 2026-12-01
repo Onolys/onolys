@@ -1,6 +1,6 @@
 name: _deploy-cloudrun
 
-# Reusable: deploy ONE Cloud Run service by image digest.
+# Reusable: deploy ONE Cloud Run service by image digest. Shared by prod-deploy-staging, prod-deploy-prod and eval-deploy.
 # Auth is Workload Identity Federation only (no JSON keys): the job impersonates deployer-<env>.
 # Repo variables used (owner sets them from Terraform outputs):
 # Callers pass workload_identity_provider and service_account (prod: vars.PROD_WIF_PROVIDER, vars.PROD_DEPLOYER_SA, run in
@@ -8,8 +8,10 @@ name: _deploy-cloudrun
 on:
   workflow_call:
     inputs:
-      env:
-        description: staging | prod
+      environment:
+        description: >-
+          Deploy environment name: the GitHub environment of the job (prod maps to `production`, any other name is used as is,
+          e.g. staging, eval) and the label in error messages.
         required: true
         type: string
       service:
@@ -71,16 +73,16 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     # Prod deployer is only impersonable from the `production` GitHub environment (WIF attribute.environment).
-    environment: ${{ inputs.env == 'prod' && 'production' || 'staging' }}
+    environment: ${{ inputs.environment == 'prod' && 'production' || inputs.environment }}
     outputs:
       url: ${{ steps.deploy.outputs.url }}
     steps:
       - name: Check inputs
         env:
           IMAGE: ${{ inputs.image }}
-          ENV_NAME: ${{ inputs.env }}
+          ENV_NAME: ${{ inputs.environment }}
         run: |
-          case "$ENV_NAME" in staging|prod) ;; *) echo "env must be staging or prod" >&2; exit 1 ;; esac
+          [[ "$ENV_NAME" =~ ^[a-z][a-z0-9-]*$ ]] || { echo "environment must be a lowercase name (staging, prod, eval, ...), got '$ENV_NAME'" >&2; exit 1; }
           case "$IMAGE" in *@sha256:*) ;; *) echo "image must be pinned by digest (@sha256:...)" >&2; exit 1 ;; esac
       - uses: google-github-actions/auth@v2
         with:

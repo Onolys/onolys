@@ -1,6 +1,6 @@
 # Logging
 
-How to find the logs of one failed session or API error, and what each log field and `error_code` means. Lines carry ids, codes and numbers, never user content (see [PHI rules](#phi-rules)). Code: `engine/src/onolys_engine/safe_log.py`, `api/src/onolys_api/logs.py`.
+How to find the logs of one failed session or API error, and what each log field and `error_code` means. Lines carry ids, codes and numbers, never user content (see [PHI rules](#phi-rules)). Code: `onolys/engine/src/onolys_engine/safe_log.py`, `onolys/api/src/onolys_api/logs.py`.
 
 **Audience:** users and the owner on call.
 
@@ -81,7 +81,7 @@ The code in the failed line is what `to_public` (`api/src/onolys_api/adapters/er
 | `rate_limited` | Provider or API rate limit | Adapter error | yes |
 | `internal_error` | Anything else (permanent `LLMError` such as 400/401/403/404, `LLMBadOutput`, engine failure with no transient cause, unknown exception, unknown adapter code) | catch-all of `to_public` | no (owner alerted) |
 
-Codes that exist only as 4xx replies (`unauthenticated`, `not_found`, `daily_cap_reached`, ...) are listed in `api/src/onolys_api/errors.py` and are not `status=failed` lines. The fix per code is in the [infra runbook](infra.md#error_code-table).
+Codes that exist only as 4xx replies (`unauthenticated`, `not_found`, `daily_cap_reached`, ...) are listed in `onolys/api/src/onolys_api/errors.py` and are not `status=failed` lines. The fix per code is in the [infra runbook](infra.md#error_code-table).
 
 ### Reading `error_code`, `provider_error` and `http_status` together
 

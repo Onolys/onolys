@@ -1,0 +1,12 @@
+node_modules
+dist
+coverage
+coverage-summary.txt
+.env.local
+.env.*.local
+
+# e2e (playwright output, optional screenshots with E2E_SHOTS=1)
+tests/e2e/test-results/
+
+# copied from src/design-system by `npm run copy:theme-init`
+/public/theme-init.js

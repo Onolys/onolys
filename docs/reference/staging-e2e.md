@@ -7,7 +7,7 @@ Numbers only. Staging env, measured 2026-11-20 on the former shared project `ono
 ## Staging config
 
 - `ADAPTERS=real` already live on api and worker (Terraform `platform_env`; no diff in plan).
-- Staging alert policies (`google_monitoring_alert_policy.{failed,api_5xx}`, 2) were applied for the measured run. They are gated by `alerts_enabled` in `infra/staging/terraform.tfvars` (now `false`; prod `true`).
+- Staging alert policies (`google_monitoring_alert_policy.{failed,api_5xx}`, 2) were applied for the measured run. They are gated by `alerts_enabled` in `onolys/infra/staging/terraform.tfvars` (now `false`; prod `true`).
 - `BLOB_SIGNER_EMAIL=api-staging@onolys-staging.iam.gserviceaccount.com` added to the api service (Terraform, targeted apply). It was missing; without it signed-URL calls 500 (`AttributeError: you need a private key`). The apply also dropped the CI labels (`commit-sha`, `managed-by`) from the api revision; `GIT_SHA` kept (set to the deployed sha for the apply). The next CI deploy restores the labels.
 
 ## Live checks (default preset, `config/staging/routes.yaml`, local run against real providers)
@@ -15,11 +15,11 @@ Numbers only. Staging env, measured 2026-11-20 on the former shared project `ono
 | Check | Result |
 |---|---|
 | LLM route smoke | PASS 6/6 routes; 1.1-1.2 s per route (8.5 s cold first call); 54 in / 9 out tokens |
-| MITI coding check (`engine/tools/live_check.py`, MITI 4.2.1) | PASS; count_mae 0.30 (<=1.5), globals_within_1 1.00, bad_output_rate 0.00, p95 latency 20.3 s (<=90), 21,513 tokens/run (<=120,000); 3 runs, 46 s wall |
+| MITI coding check (`onolys/engine/tools/live_check.py`, MITI 4.2.1) | PASS; count_mae 0.30 (<=1.5), globals_within_1 1.00, bad_output_rate 0.00, p95 latency 20.3 s (<=90), 21,513 tokens/run (<=120,000); 3 runs, 46 s wall |
 | Tips check | PASS; tips 5 valid (83% quote-valid of 6); 24 LLM calls, est. cost $0.96 |
 | STT check (real owner sample, 6.7 min, 2 speakers, re-run) | PASS; audio covers 6.7 min (min now 5, owner decision 2026-11-20), 77 turns, 2 speakers, language `en`, offsets monotonic (first run failed on `end_ms=0`, fixed in 21649aa). Wall 176 s for 6.7 min of audio (0.44 s per audio second; the first run took 89 s, so Chirp latency varies about 2x). Input was `audio/canonical.flac` of the staging run below, via `gs://` URI |
 
-Run the MITI check locally with `uv run --package onolys-engine python engine/tools/live_check.py --preset <p>`.
+Run the MITI check locally with `uv run --package onolys-engine python onolys/engine/tools/live_check.py --preset <p>`.
 
 ## Web / API end-to-end (real sample `session1-1.mp3`, 405 s, 9.3 MB)
 
@@ -85,7 +85,7 @@ Run B report: 4 globals, 10 behaviours, 14 scorecard rows, 5 tips, warnings `sho
 
 Findings:
 
-- **Quickstart PUT failed on staging (fixed in repo, not deployed).** `required_headers` is `Content-Type`, `x-goog-content-length-range`, `Host`; the quickstart sent only Content-Type, so storage answered 400 `MalformedSecurityHeader` (`x-goog-content-length-range` signed but not sent; the script exits 22). The runs above used the same script with the PUT sending all `required_headers` except `Host`. The fix (`api/src/onolys_api/docs.py`, regenerated `api/openapi.json`, test `test_quickstart_put_sends_every_required_header`) lands with this commit; `/v1/docs` on staging shows the fix only after the next deploy. The quickstart also hard-codes `audio/mp4`; for the mp3 sample the request used `audio/mpeg`.
+- **Quickstart PUT failed on staging (fixed in repo, not deployed).** `required_headers` is `Content-Type`, `x-goog-content-length-range`, `Host`; the quickstart sent only Content-Type, so storage answered 400 `MalformedSecurityHeader` (`x-goog-content-length-range` signed but not sent; the script exits 22). The runs above used the same script with the PUT sending all `required_headers` except `Host`. The fix (`api/src/onolys_api/docs.py`, regenerated `onolys/api/openapi.json`, test `test_quickstart_put_sends_every_required_header`) lands with this commit; `/v1/docs` on staging shows the fix only after the next deploy. The quickstart also hard-codes `audio/mp4`; for the mp3 sample the request used `audio/mpeg`.
 - The quickstart card (`notes` set) counts as a rating (`has_rating=true`). A no-rating run needs no scores, counts or notes (or `no_rating=true`).
 - API-key `DELETE /api-key` with the key itself returns 403 (an ID token is needed). Deleting the Identity Platform user does not revoke the key: it kept authenticating (200) until its `api_keys` doc was removed (then 401).
 
@@ -151,7 +151,7 @@ Through `https://onolys-app-staging.web.app/v1`, 3 repeated authed `GET /session
 - Finding (minor): SP05 R8 expects `private, no-cache` on `/v1`; live value is `no-cache` (the `**` header rule in `firebase.json` also covers `/v1`). Not a caching defect, since `no-cache` forces revalidation and Hosting's `Vary` includes `need-authorization`; log as a handed-back item to SP05/SP06 if `private` is wanted.
 - HTML `/`: `Cache-Control: no-cache`, `Referrer-Policy: no-referrer`, `X-Content-Type-Options: nosniff`.
 
-### (b) CSP in the browser (web app `web/`, Playwright + Chromium): PASS
+### (b) CSP in the browser (web app `onolys/web/`, Playwright + Chromium): PASS
 
 Sign-in through the real form (email/password; the app supports it), then `/sessions/{id}` of a session in `transcribing` (Firestore status listener running), then `/login` and the Google button (popup). `securitypolicyviolation` listener on every page plus console capture.
 

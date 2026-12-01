@@ -1,0 +1,100 @@
+# Single source of truth for "what does a change touch". Consumed by dorny/paths-filter
+# (`filters: .github/path-filters.yml`) for PR CI routing and the deploy scope gate, and by
+# scripts/ci/test_path_filters.cjs (micromatch, dot: true) against scripts/ci/path_filters_cases.json.
+# Anchors keep every package flag transitive. Edit a pattern -> update the case table.
+
+# Routes to BOTH pipelines: one root lock, the shared CI/deploy machinery, and the four
+# onolys/infra config files the eval image bakes in (models, prices, staging routes/stt).
+shared: &shared
+  - 'pyproject.toml'
+  - 'uv.lock'
+  - 'scripts/ci/**'
+  - '.github/actions/**'
+  - '.github/workflows/_deploy-cloudrun.yml'
+  - '.github/workflows/_deploy-scope.yml'
+  - '.github/path-filters.yml'
+  - 'onolys/infra/models.yaml'
+  - 'onolys/infra/prices.yaml'
+  - 'onolys/infra/staging/routes.yaml'
+  - 'onolys/infra/staging/stt_providers.yaml'
+
+# Code the eval image/web consume from the product tree.
+onolys_shared_code: &onolys_shared_code
+  - 'onolys/api/**'
+  - 'onolys/engine/**'
+  - 'onolys/web/**'
+
+# --- Area flags -------------------------------------------------------------------------
+prod:
+  - *shared
+  - 'onolys/**'
+  - '.dockerignore'
+  - '.github/workflows/prod-*'
+
+eval:
+  - *shared
+  - *onolys_shared_code
+  - 'eval/**'
+  - '.github/workflows/eval-*'
+
+docs:
+  - 'docs/**'
+  - '*.md'
+  - 'onolys/**/*.md'
+  - 'eval/**/*.md'
+
+# --- Per-package flags: product (re-rooted under onolys/) -------------------------------
+engine: &engine
+  - *shared
+  - 'onolys/engine/**'
+  - 'onolys/infra/models.yaml'
+  - 'onolys/infra/*/*.yaml'
+  - '.github/workflows/prod-*'
+api: &api
+  - *engine
+  - 'onolys/api/**'
+  - 'onolys/firebase/**'
+  - 'docs/contracts/public/**'
+web:
+  - *shared
+  - '.github/workflows/prod-*'
+  - 'onolys/web/**'
+  - 'onolys/firebase/firebase.json'
+  - 'onolys/api/openapi.json'
+  - 'onolys/engine/src/onolys_engine/evaluations/miti/schemas/report.schema.json'
+  - 'onolys/engine/src/onolys_engine/evaluations/miti/fixtures/evaluation/**'
+infra:
+  - *shared
+  - '.github/workflows/prod-*'
+  - 'onolys/infra/**/*.{tf,tfvars,hcl}'
+  - 'onolys/infra/{scripts,tests}/**'
+rules:
+  - *shared
+  - '.github/workflows/prod-*'
+  - 'onolys/firebase/**'
+
+# --- Per-package flags: eval ------------------------------------------------------------
+eval-core: &eval_core
+  - *shared
+  - '.github/workflows/eval-*'
+  - 'onolys/engine/**'
+  - 'eval/core/**'
+  - 'eval/fixtures/**'
+  - 'eval/datasets/**'
+eval-backend:
+  - *eval_core
+  - 'onolys/api/**'
+  - 'eval/backend/**'
+  - 'eval/firebase.json'
+  - 'eval/firestore.*'
+eval-web:
+  - *shared
+  - '.github/workflows/eval-*'
+  - 'onolys/web/**'
+  - 'eval/web/**'
+  - 'eval/firebase.json'
+eval-infra:
+  - *shared
+  - '.github/workflows/eval-*'
+  - 'eval/infra/**'
+  - 'eval/scripts/**'

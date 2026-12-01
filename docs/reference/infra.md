@@ -2,13 +2,13 @@
 
 **Audience:** the owner and agents who operate, deploy and debug Onolys on GCP.
 
-Everything here was checked on 2026-11-20 against `terraform output`, `terraform show` (state), the Cloud Run API and Cloud Logging (`entries:list`). Terraform is the source of truth: if this page and `infra/` disagree, `infra/` wins, then fix this page. Why the choices were made: [architecture, Decisions](../architecture.md#decisions).
+Everything here was checked on 2026-11-20 against `terraform output`, `terraform show` (state), the Cloud Run API and Cloud Logging (`entries:list`). Terraform is the source of truth: if this page and `onolys/infra/` disagree, `onolys/infra/` wins, then fix this page. Why the choices were made: [architecture, Decisions](../architecture.md#decisions).
 
 ## Overview
 
-Two GCP projects, one per environment: prod in `onolys` (number `1054076260967`), staging in `onolys-staging`. Region `us-central1`. Each project uses its `(default)` Firestore database and its own bucket, queue, service accounts, secrets and Identity Platform pool. One Terraform root (`infra/`) with environment directories `infra/prod/` and `infra/staging/`, run through `infra/tf.sh <env>` (state in `gs://onolys-tfstate` prefix `infra` for prod and `gs://onolys-staging-tfstate` prefix `environment` for staging; Terraform version in `infra/.terraform-version`).
+Two GCP projects, one per environment: prod in `onolys` (number `1054076260967`), staging in `onolys-staging`. Region `us-central1`. Each project uses its `(default)` Firestore database and its own bucket, queue, service accounts, secrets and Identity Platform pool. One Terraform root (`onolys/infra/`) with environment directories `onolys/infra/prod/` and `onolys/infra/staging/`, run through `onolys/infra/tf.sh <env>` (state in `gs://onolys-tfstate` prefix `infra` for prod and `gs://onolys-staging-tfstate` prefix `environment` for staging; Terraform version in `onolys/infra/.terraform-version`).
 
-> Evaluation infrastructure belongs to the eval repo, [Onolys/onolys-eval](https://github.com/Onolys/onolys-eval).
+> Evaluation infrastructure lives in `eval/infra/` of this repo.
 
 ```
 Browser -> Hosting site (onolys-app) -> /v1/** rewrite -> Cloud Run onolys-api-prod -> Firestore (default), GCS, Cloud Tasks
@@ -33,7 +33,7 @@ staging: same shape, project `onolys-staging`, site `onolys-staging-app`, Firest
 | Alert policies | none while `staging_alerts=false` | `Onolys failed step/run (prod)`, `Onolys api 5xx rate (prod)` |
 | Hosting site | `onolys-staging-app` in project `onolys-staging` (`https://onolys-staging-app.web.app`) | `onolys-app` (`https://onolys-app.web.app`, custom domain `app.onolys.com`) |
 
-Shared (project level): Artifact Registry repo `onolys` (`us-central1-docker.pkg.dev/onolys/onolys`, no cleanup policy, so any earlier sha stays deployable), spend limits are not in Terraform (owner sets the Anthropic Console limit and a Google Cloud billing budget in the consoles; the former `google_billing_budget.monthly` was dropped from state with a `removed` block, `destroy = false`, so the existing budget is untouched), Monitoring channel `Onolys owner email`, Workload Identity pool `github` with provider `github` (condition `assertion.repository=='Onolys/onolys'`), Speech-to-Text service agent `service-1054076260967@gcp-sa-speech.iam.gserviceaccount.com` (`objectViewer` on both buckets), Identity Platform config (email+password, min length 8, open sign-up, no MFA). Email verify/reset links need `notification.sendEmail.callbackUri` = `https://app.onolys.com/auth/action` (set only by `python3 infra/scripts/identity-config.py`, a manual Terraform apply); `python3 infra/scripts/identity-config.py --check` is a read-only drift check (exit 1 and the remedy if it differs). Not in CI: the deployer SAs hold no Identity Platform read role (would need e.g. `roles/firebaseauth.viewer`).
+Shared (project level): Artifact Registry repo `onolys` (`us-central1-docker.pkg.dev/onolys/onolys`, no cleanup policy, so any earlier sha stays deployable), spend limits are not in Terraform (owner sets the Anthropic Console limit and a Google Cloud billing budget in the consoles; the former `google_billing_budget.monthly` was dropped from state with a `removed` block, `destroy = false`, so the existing budget is untouched), Monitoring channel `Onolys owner email`, Workload Identity pool `github` with provider `github` (condition `assertion.repository=='Onolys/onolys'`), Speech-to-Text service agent `service-1054076260967@gcp-sa-speech.iam.gserviceaccount.com` (`objectViewer` on both buckets), Identity Platform config (email+password, min length 8, open sign-up, no MFA). Email verify/reset links need `notification.sendEmail.callbackUri` = `https://app.onolys.com/auth/action` (set only by `python3 onolys/infra/scripts/identity-config.py`, a manual Terraform apply); `python3 onolys/infra/scripts/identity-config.py --check` is a read-only drift check (exit 1 and the remedy if it differs). Not in CI: the deployer SAs hold no Identity Platform read role (would need e.g. `roles/firebaseauth.viewer`).
 
 Sizing (checked on the live services):
 
@@ -50,7 +50,7 @@ Region note: STT v2 Chirp 3 is not offered in `us-central1`, so STT uses locatio
 
 ## Environment variables (Cloud Run)
 
-Set by Terraform (`infra/modules/environment/services.tf`). Base service values were checked with the Cloud Run API on 2026-11-20; auth-email rows describe the Terraform configuration and its activation gate.
+Set by Terraform (`onolys/infra/modules/environment/services.tf`). Base service values were checked with the Cloud Run API on 2026-11-20; auth-email rows describe the Terraform configuration and its activation gate.
 
 | Var | api | worker | Value |
 |---|---|---|---|
@@ -102,7 +102,7 @@ Usage counters live in collection `usage`: day doc `{uid}_{YYYY-MM-DD}` with `ru
 
 ## Terraform outputs
 
-Run `infra/tf.sh <env> output` (needs ADC; see Operating Terraform).
+Run `onolys/infra/tf.sh <env> output` (needs ADC; see Operating Terraform).
 
 | Output | Use |
 |---|---|
@@ -167,11 +167,11 @@ Workflows: `deploy-staging.yml` runs after the `CI` workflow succeeds on `main` 
 ```bash
 bash infra/scripts/install-tools.sh          # pinned terraform to ~/.local/bin
 export GOOGLE_APPLICATION_CREDENTIALS=~/.config/gcloud/application_default_credentials.json
-infra/tf.sh staging plan                     # or prod; add -lock=false for a read-only look
-infra/tf.sh staging apply
+onolys/infra/tf.sh staging plan                     # or prod; add -lock=false for a read-only look
+onolys/infra/tf.sh staging apply
 ```
 
-The providers use `user_project_override` with each environment's own project as billing project, so Terraform itself needs no `gcloud`. `terraform plan/apply` is manual (no CI apply). Cloud Run images belong to CI. `GIT_SHA` and `LLM_PROVIDER`/`LLM_MODEL`/`LLM_EFFORT` are set by the deploy workflows on every deploy; the provider models Cloud Run `env` as a set, so one entry cannot be ignored (and ignoring all of `env` would hide Resend/provider-key wiring changes). Terraform therefore keeps them as variables (`git_sha`, `llm_provider`, `llm_model`, `llm_effort`) and `infra/tf.sh` fills them: before `plan|apply|refresh` it runs `infra/scripts/live-tfvars.py <env>`, which reads the live `onolys-api-<env>` service via the Cloud Run API (ADC, no `gcloud`) and writes the git-ignored `infra/<env>/live.tfvars`; `resend_secret_wired` stays committed in `<env>/terraform.tfvars`. Absent `LLM_*` become `null` (no override); blank ones become `""`. CI-set labels: `commit-sha`, `managed-by` (service + template) and `goog-terraform-provisioned` (template) are ignored via `lifecycle`.
+The providers use `user_project_override` with each environment's own project as billing project, so Terraform itself needs no `gcloud`. `terraform plan/apply` is manual (no CI apply). Cloud Run images belong to CI. `GIT_SHA` and `LLM_PROVIDER`/`LLM_MODEL`/`LLM_EFFORT` are set by the deploy workflows on every deploy; the provider models Cloud Run `env` as a set, so one entry cannot be ignored (and ignoring all of `env` would hide Resend/provider-key wiring changes). Terraform therefore keeps them as variables (`git_sha`, `llm_provider`, `llm_model`, `llm_effort`) and `onolys/infra/tf.sh` fills them: before `plan|apply|refresh` it runs `onolys/infra/scripts/live-tfvars.py <env>`, which reads the live `onolys-api-<env>` service via the Cloud Run API (ADC, no `gcloud`) and writes the git-ignored `onolys/infra/<env>/live.tfvars`; `resend_secret_wired` stays committed in `<env>/terraform.tfvars`. Absent `LLM_*` become `null` (no override); blank ones become `""`. CI-set labels: `commit-sha`, `managed-by` (service + template) and `goog-terraform-provisioned` (template) are ignored via `lifecycle`.
 
 After a CI pinned api deploy (`pin_traffic`, revision named `<service>-<sha7>-<run>-<attempt>`), the next plan shows a harmless `template.revision -> null` on the api (it is deliberately not in `ignore_changes`, otherwise apply fails with 409 "Revision ... with different configuration already exists"); Cloud Run then auto-names the new revision.
 
@@ -179,7 +179,7 @@ Seed secret values outside state (values never printed, never in tfvars):
 
 ```bash
 set -a; . ~/.config/onolys/keys.env; set +a
-uv run infra/scripts/seed-secrets.py --env staging     # also: --env prod
+uv run onolys/infra/scripts/seed-secrets.py --env staging     # also: --env prod
 ```
 
 It creates `uid-hmac-key-{env}` (random, only if missing) and writes the key for each `--map ENVVAR=base-id` (default `GEMINI_API_KEY=gemini-api-key` and `ANTHROPIC_API_KEY=anthropic-api-key`; a key whose variable is unset keeps its existing version) into `<base-id>-{env}`, so `--env staging` and `--env prod` fill different secrets from the key in your shell. Re-running is a no-op unless a value changed.
@@ -188,16 +188,16 @@ It creates `uid-hmac-key-{env}` (random, only if missing) and writes the key for
 
 Verification is sent by the API; password-reset requests enqueue a durable `reset-email` task and the worker generates the action link and sends through Resend. The API can also send a reset as a fallback if enqueueing fails. Both need the email settings and the same environment's Resend key. Identity Platform is per project, so each environment has its own user pool.
 
-`resend_secret_wired` (a bool in `infra/<env>/terraform.tfvars`) gates the wiring: the API and worker `RESEND_API_KEY` secret reference, the worker email settings, the worker's `roles/secretmanager.secretAccessor` on `resend-api-key-<env>`, the custom role `workerAuthEmail_<env>` (only `firebaseauth.users.sendEmail`) and the API `roles/firebaseauth.admin` grant. It is `true` for staging and `false` for prod. A revision that references a secret with no version fails to start, so activate in order:
+`resend_secret_wired` (a bool in `onolys/infra/<env>/terraform.tfvars`) gates the wiring: the API and worker `RESEND_API_KEY` secret reference, the worker email settings, the worker's `roles/secretmanager.secretAccessor` on `resend-api-key-<env>`, the custom role `workerAuthEmail_<env>` (only `firebaseauth.users.sendEmail`) and the API `roles/firebaseauth.admin` grant. It is `true` for staging and `false` for prod. A revision that references a secret with no version fails to start, so activate in order:
 
-1. Create the secret shell only: `infra/tf.sh <env> apply -target=module.environment.google_secret_manager_secret.resend` (with `resend_secret_wired = false`).
-2. The owner verifies the Resend sending domain, creates a sending-only key and seeds a version: `RESEND_API_KEY=<key> uv run infra/scripts/seed-secrets.py --env <env> --map RESEND_API_KEY=resend-api-key` (supply the value through the environment, never a command line, tfvars or plan). Confirm version metadata only.
-3. Set `resend_secret_wired = true` in `infra/<env>/terraform.tfvars`, then `infra/tf.sh <env> plan`, review that only email wiring and the two services change, and `infra/tf.sh <env> apply`.
+1. Create the secret shell only: `onolys/infra/tf.sh <env> apply -target=module.environment.google_secret_manager_secret.resend` (with `resend_secret_wired = false`).
+2. The owner verifies the Resend sending domain, creates a sending-only key and seeds a version: `RESEND_API_KEY=<key> uv run onolys/infra/scripts/seed-secrets.py --env <env> --map RESEND_API_KEY=resend-api-key` (supply the value through the environment, never a command line, tfvars or plan). Confirm version metadata only.
+3. Set `resend_secret_wired = true` in `onolys/infra/<env>/terraform.tfvars`, then `onolys/infra/tf.sh <env> plan`, review that only email wiring and the two services change, and `onolys/infra/tf.sh <env> apply`.
 4. Verify healthy api and worker revisions, effective traffic, verification delivery and queued reset delivery with an owner-controlled account. `latest` secret values resolve when a revision starts; rotate by deploying fresh revisions.
 
 ## Deploy workflow guard (fork safety)
 
-`deploy-staging.yml` runs after CI via `workflow_run`. That trigger's `branches: [main]` filter matches the head branch name, so a fork PR from a branch named `main` would match, and the deploy job would check out fork code with WIF access. The `build` job therefore requires `workflow_run.event == 'push'`, `head_repository.full_name == github.repository` and `head_branch == 'main'`; every other job `needs` it. The WIF `attribute_condition` in `infra/deployer.tf` only checks the repository; tightening it to a ref is a separate owner apply.
+`deploy-staging.yml` runs after CI via `workflow_run`. That trigger's `branches: [main]` filter matches the head branch name, so a fork PR from a branch named `main` would match, and the deploy job would check out fork code with WIF access. The `build` job therefore requires `workflow_run.event == 'push'`, `head_repository.full_name == github.repository` and `head_branch == 'main'`; every other job `needs` it. The WIF `attribute_condition` in `onolys/infra/deployer.tf` only checks the repository; tightening it to a ref is a separate owner apply.
 
 ## LLM provider and model
 
@@ -213,8 +213,8 @@ Which provider, model and reasoning effort the text routes (evaluation LLM calls
 - **Secret names:** `anthropic-api-key-staging` mounted as `ANTHROPIC_API_KEY` and `gemini-api-key-staging` as `GEMINI_API_KEY` on the worker (Terraform `llm_secrets`; prod uses `-prod`). Nothing to add in Terraform to switch between the two. The worker fails at startup if the key for the selected provider is missing.
 - **Rollback (back to Gemini):** set `LLM_PROVIDER=gemini` and `LLM_MODEL=gemini-4-neon`, clear `LLM_EFFORT` or select a supported Gemini effort, then re-run `deploy-staging`. To drop all overrides, clear all three variables and re-run the deploy; routes.yaml applies again.
 - **Terraform drift:** runtime `LLM_PROVIDER`, `LLM_MODEL` and `LLM_EFFORT` are set by CI on every api/worker deploy and mirrored in Terraform by the `llm_provider`/`llm_model`/`llm_effort` variables. `live-tfvars.py` (run by `tf.sh`) fills them from the live service: absent becomes `null` (no override), blank becomes `""`. Running terraform directly (not through `tf.sh`) would rewrite the env to the variable defaults, so use `tf.sh`. Same pattern as `GIT_SHA` above.
-- **Operator tfvars:** each environment's non-secret inputs are committed in `infra/<env>/terraform.tfvars`; `infra/<env>/live.tfvars` is generated by `tf.sh` from the live Cloud Run env after each deploy, so nothing is refreshed by hand. Secret values never enter tfvars.
-- **Authorized sign-in domains:** `identity-config.py` adds the declared list and removes only `local.retired_authorized_domains` in `infra/identity.tf`. Firebase defaults and unlisted hosts (preview channels, `onolys.com`) are never removed. To retire another host, add it to that list (and drop it from `authorized_domains`); use `--dry-run` to preview. Each environment project declares its own hosts.
+- **Operator tfvars:** each environment's non-secret inputs are committed in `onolys/infra/<env>/terraform.tfvars`; `onolys/infra/<env>/live.tfvars` is generated by `tf.sh` from the live Cloud Run env after each deploy, so nothing is refreshed by hand. Secret values never enter tfvars.
+- **Authorized sign-in domains:** `identity-config.py` adds the declared list and removes only `local.retired_authorized_domains` in `onolys/infra/identity.tf`. Firebase defaults and unlisted hosts (preview channels, `onolys.com`) are never removed. To retire another host, add it to that list (and drop it from `authorized_domains`); use `--dry-run` to preview. Each environment project declares its own hosts.
 
 ### OpenAI runtime opt-in
 
@@ -244,8 +244,8 @@ defaults so deployment does not depend on a new, unpopulated secret.
      OPENAI_API_KEY    = "openai-api-key"
    }
    ```
-   STT keys go in `stt_secrets` (empty by default; Google STT uses the worker service account, not a key). The tfvars are committed in `infra/<env>/terraform.tfvars` (edit both `infra/staging/` and `infra/prod/`). The value is the BASE id; the module creates one secret shell named `<base>-<env>` per env. Each env has its own plan (`infra/tf.sh <env> plan`), which must show exactly ONE new secret shell (`<base>-<env>`), its accessor binding (that env's worker only) and one env ref on that worker; existing resources unchanged. Create the shell first with a `-target` apply, seed (step 2), then do the full apply, otherwise the new revision references a secret with no version.
-2. **Seed the value** per env, with that env's own key: `GEMINI_API_KEY=<staging key> uv run infra/scripts/seed-secrets.py --env staging` (the default map covers Gemini and Anthropic; for another provider add `--map ENVVAR=base-id` and pass every `--map` you want checked), then the same with the prod key and `--env prod`. Pass every `--map` you want checked; unset variables keep their existing version.
+   STT keys go in `stt_secrets` (empty by default; Google STT uses the worker service account, not a key). The tfvars are committed in `onolys/infra/<env>/terraform.tfvars` (edit both `onolys/infra/staging/` and `onolys/infra/prod/`). The value is the BASE id; the module creates one secret shell named `<base>-<env>` per env. Each env has its own plan (`onolys/infra/tf.sh <env> plan`), which must show exactly ONE new secret shell (`<base>-<env>`), its accessor binding (that env's worker only) and one env ref on that worker; existing resources unchanged. Create the shell first with a `-target` apply, seed (step 2), then do the full apply, otherwise the new revision references a secret with no version.
+2. **Seed the value** per env, with that env's own key: `GEMINI_API_KEY=<staging key> uv run onolys/infra/scripts/seed-secrets.py --env staging` (the default map covers Gemini and Anthropic; for another provider add `--map ENVVAR=base-id` and pass every `--map` you want checked), then the same with the prod key and `--env prod`. Pass every `--map` you want checked; unset variables keep their existing version.
 3. **Route.** Add a route (or preset) in `config/{staging,prod}/routes.yaml` with `litellm_id: <provider>/<model>` and `api_key_env: <ENVVAR>` (the map key; shipped routes use `GEMINI_API_KEY`). For STT, add a provider under `providers:` in `config/{env}/stt_providers.yaml`, then point `default`, `by_language` or a preset's `stt` at it.
 4. **Ship.** PR, merge to `main` (deploys staging), then dispatch `deploy-prod`. The new secret is only mounted on a new revision, which the deploy creates. CI fails if a config file is missing for an env.
 
@@ -270,7 +270,7 @@ Limits: the poll cap is `clamp(STT_CAP_FACTOR x audio seconds, STT_CAP_MIN_S, ST
 
 ### `error_code` table
 
-The code in the failed log line is the public code `to_public` (`api/src/onolys_api/adapters/error_map.py`) gives; the same code is in the session status and the error card. All codes: `api/src/onolys_api/errors.py`, schema `docs/contracts/public/public-error-response.schema.json`.
+The code in the failed log line is the public code `to_public` (`api/src/onolys_api/adapters/error_map.py`) gives; the same code is in the session status and the error card. All codes: `onolys/api/src/onolys_api/errors.py`, schema `docs/contracts/public/public-error-response.schema.json`.
 
 | `error_code` | Meaning | Usual fix |
 |---|---|---|
@@ -323,7 +323,7 @@ Details (from `.github/workflows/deploy-prod.yml`): Actions > deploy-prod > Run 
 
 **(a) Worker `max-instances`: KEEP 3 (prod and staging).** Evidence: the Anthropic rate tier (owner step 7a) is not recorded anywhere (`docs/implementation/infra-staging-first-apply.md`: "unknown, owner to confirm"). SP09 measured N=1 only: no back-off, every run 1 attempt, 42-68 s to `report_ready` (default preset, 8,486 in / 1,303 out tokens); N=6 parallel is not measured; no real prod runs exist yet. Worker memory is not a constraint (`validate` peak 0.23 of 2 GiB). Decision: `worker_max_instances` stays 3, so the queue cap stays 6 (2 x 3). To raise: once the tier is confirmed and an N>1 staging run shows no 429 / back-off, set `worker_max_instances` (tfvar); the dispatch cap follows as 2 x new max, then confirm `maxConcurrentDispatches` with the Cloud Tasks API.
 
-**(b) Preview-channel authorised domain (vs SP00 task 9): wildcard REJECTED.** `onolys-app-staging--pr-*.web.app` returns `400 INVALID_AUTHORIZED_DOMAIN` (checked 2026-11-20, `testing.md` "Preview auth domains"); this is not retried. SP00 task 9 fallback (add each channel host through the Identity Toolkit API) exists as `infra/scripts/identity-config.py --domains-only --add-domain HOST` (add-only; Terraform ignores `authorized_domains` drift) but is not wired into the preview workflow. Owner decision 2026-11-21: Google sign-in on previews is not needed (email/password works there), so no workflow step and no `firebaseauth.admin` on the preview deployer. Live list today: `localhost`, `onolys.firebaseapp.com`, `onolys.web.app`, `app.onolys.com`, `onolys-app.web.app`, `onolys-app-staging.web.app`; no `pr-*` host. Closed (won't-fix, owner).
+**(b) Preview-channel authorised domain (vs SP00 task 9): wildcard REJECTED.** `onolys-app-staging--pr-*.web.app` returns `400 INVALID_AUTHORIZED_DOMAIN` (checked 2026-11-20, `testing.md` "Preview auth domains"); this is not retried. SP00 task 9 fallback (add each channel host through the Identity Toolkit API) exists as `onolys/infra/scripts/identity-config.py --domains-only --add-domain HOST` (add-only; Terraform ignores `authorized_domains` drift) but is not wired into the preview workflow. Owner decision 2026-11-21: Google sign-in on previews is not needed (email/password works there), so no workflow step and no `firebaseauth.admin` on the preview deployer. Live list today: `localhost`, `onolys.firebaseapp.com`, `onolys.web.app`, `app.onolys.com`, `onolys-app.web.app`, `onolys-app-staging.web.app`; no `pr-*` host. Closed (won't-fix, owner).
 
 **(c) Hosting `/v1` pass-through: SP09's acceptance, referenced only.** `staging-e2e.md` Task 11(a): Hosting forwards `Authorization`, `/v1` not cached (`no-cache`, no `HIT`/`Age`), AC11 there. Spot check today: `/v1/healthz` returns 200 through `app.onolys.com`, `onolys-app.web.app` and `onolys-app-staging.web.app`.
 

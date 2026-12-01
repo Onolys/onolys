@@ -1,6 +1,6 @@
 # Configuration
 
-Environment variables for the api and the MITI engine. Sources: `api/src/onolys_api/config.py` (`Settings.from_env`), `api/.env.example`, `engine/src/onolys_engine/llm/routes.py`.
+Environment variables for the api and the MITI engine. Sources: `onolys/api/src/onolys_api/config.py` (`Settings.from_env`), `onolys/api/.env.example`, `onolys/engine/src/onolys_engine/llm/routes.py`.
 
 **Audience:** users.
 
@@ -47,6 +47,6 @@ STT and voice providers come from `config/{env}/stt_providers.yaml` and `voice_p
 | `MITI_LLM_RECORD` | unset | `1` wraps the live client and writes fixtures for replay. |
 | `MITI_LIVE_PRESET` | unset | Route preset for the live checks. |
 
-Routes used by the engine: `miti_code`, `miti_globals`, `tips`. Details: [engine/README.md](../../engine/README.md).
+Routes used by the engine: `miti_code`, `miti_globals`, `tips`. Details: [onolys/engine/README.md](../../onolys/engine/README.md).
 
 Staging accepts these LLM settings as GitHub repository variables and passes them to both the API and worker. A predeployment check uses the runtime route loader and the checked-out model capabilities before cloud authentication, image publishing or any deployment. Invalid pairs, unsupported efforts, and values containing whitespace, newlines or env separators fail the build; only validated outputs reach Cloud Run. Production deployment does not consume these repository variables.

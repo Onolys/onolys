@@ -1,0 +1,59 @@
+name: CI changes
+description: >
+  Route a CI workflow from the shared .github/path-filters.yml. PR: flags from the PR diff. Push to main: every flag is
+  true when anything in the pipeline's flag set changed since the last green run of this same workflow on main (so a
+  failed commit is never skipped by a later unrelated one), else every flag is false. Any other event (workflow_call)
+  and any unreadable diff: every flag true. Caller: full-history checkout on push (fetch-depth 0) and
+  `actions: read` + `pull-requests: read` permissions.
+inputs:
+  flags:
+    description: Space-separated flags from path-filters.yml this pipeline routes on
+    required: true
+  workflow:
+    description: This CI workflow's file name (its last green run on main is the push-mode diff base)
+    required: true
+outputs:
+  flags:
+    description: 'JSON object mapping every input flag to "true" or "false"'
+    value: ${{ steps.flags.outputs.flags }}
+runs:
+  using: composite
+  steps:
+    - id: base
+      if: github.event_name == 'push'
+      uses: ./.github/actions/last-green-base
+      with:
+        workflow: ${{ inputs.workflow }}
+        head: ${{ github.sha }}
+        event: push
+    - id: filter
+      if: github.event_name == 'pull_request' || (github.event_name == 'push' && steps.base.outputs.base != '')
+      continue-on-error: true # fail open: an unreadable diff runs everything
+      uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+      with:
+        filters: .github/path-filters.yml
+        base: ${{ github.event_name == 'push' && steps.base.outputs.base || '' }}
+        list-files: none
+    - id: flags
+      shell: bash
+      env:
+        EVENT: ${{ github.event_name }}
+        FLAGS: ${{ inputs.flags }}
+        FILTER_OK: ${{ steps.filter.outcome == 'success' }}
+        FILTER: ${{ toJSON(steps.filter.outputs) }}
+        REASON: ${{ steps.base.outputs.reason }}
+      run: |
+        emit() { for f in $FLAGS; do printf '%s\t%s\n' "$f" "$1"; done; }
+        flag() { jq -r --arg f "$1" '.[$f]' <<<"$FILTER"; }
+        if [ "$EVENT" = "pull_request" ] && [ "$FILTER_OK" = "true" ]; then
+          json="$(for f in $FLAGS; do printf '%s\t%s\n' "$f" "$(flag "$f")"; done | jq -Rnc '[inputs|split("\t")|{key:.[0],value:.[1]}]|from_entries')"
+        else
+          area=true
+          if [ "$EVENT" = "push" ] && [ "$FILTER_OK" = "true" ]; then
+            area=false
+            for f in $FLAGS; do [ "$(flag "$f")" != "true" ] || area=true; done
+          fi
+          json="$(emit "$area" | jq -Rnc '[inputs|split("\t")|{key:.[0],value:.[1]}]|from_entries')"
+        fi
+        echo "flags=$json" >> "$GITHUB_OUTPUT"
+        echo "routing: $EVENT ${REASON:+($REASON)} $json"

@@ -1,0 +1,23 @@
+{
+  "path": ["onolys", "eval", "scripts", ".github"],
+  "format": ["python", "typescript", "tsx", "javascript", "bash", "yaml"],
+  "minLines": 10,
+  "minTokens": 80,
+  "reporters": ["console", "json"],
+  "output": "jscpd-report",
+  "gitignore": true,
+  "ignore": [
+    "**/node_modules/**",
+    "**/dist/**",
+    "**/.venv/**",
+    "docs/**",
+    "**/datasets/**",
+    "**/fixtures/**",
+    "**/tests/**",
+    "**/*.d.ts",
+    "**/package-lock.json",
+    "uv.lock",
+    "**/openapi.json",
+    "**/generated/**"
+  ]
+}

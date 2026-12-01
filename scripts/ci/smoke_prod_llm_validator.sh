@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# CI smoke for the prod LLM validator: runs the exact `docker run` shape deploy-prod.yml
+# CI smoke for the prod LLM validator: runs the exact `docker run` shape prod-deploy-prod.yml
 # uses (read-only, no network, bind-mounted validator, prod routes at /app/config) against
 # an image. Usage: smoke_prod_llm_validator.sh IMAGE [VALIDATOR]
-# Keep the docker flags identical to deploy-prod.yml.
+# Keep the docker flags identical to prod-deploy-prod.yml.
 set -euo pipefail
 IMAGE=${1:?usage: smoke_prod_llm_validator.sh IMAGE [VALIDATOR]}
 VALIDATOR=${2:-$(cd "$(dirname "$0")" && pwd)/validate_staging_llm.py}

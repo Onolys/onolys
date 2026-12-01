@@ -1,0 +1,82 @@
+name: Deploy scope
+description: >
+  Decide whether a deploy has anything to ship: diff head against the last green run of this deploy workflow on main
+  (a run is green only after Hosting, rules and smoke passed, so a partial failure self-heals) with the shared
+  .github/path-filters.yml and report whether the pipeline's area flag changed. Fails open (deploy=true) when there is
+  no base. Needs a full-history checkout of head and `actions: read`. Never builds or authenticates.
+inputs:
+  area:
+    description: Area flag in .github/path-filters.yml (prod | eval)
+    required: true
+  head:
+    description: Full SHA being considered for deploy
+    required: true
+  workflow:
+    description: This deploy workflow's file name (its last green run on main is the diff base)
+    required: true
+  base_override:
+    description: Explicit diff base (hex SHA, manual sample runs). Wins over the last green run.
+    required: false
+    default: ''
+  label:
+    description: Heading for the job summary
+    required: true
+  dry_run:
+    description: "'true' marks the summary as a dry run"
+    required: false
+    default: 'false'
+outputs:
+  deploy:
+    description: 'true when the area changed since the last green deploy, or there is no base'
+    value: ${{ steps.decide.outputs.deploy }}
+  base:
+    description: Diff base used (empty when failing open)
+    value: ${{ steps.base.outputs.base }}
+runs:
+  using: composite
+  steps:
+    - id: base
+      uses: ./.github/actions/last-green-base
+      with:
+        workflow: ${{ inputs.workflow }}
+        head: ${{ inputs.head }}
+        event: workflow_run # manual dispatch runs (dry runs included) are never "green"
+        override: ${{ inputs.base_override }}
+    - id: filter
+      if: steps.base.outputs.base != ''
+      uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+      with:
+        filters: .github/path-filters.yml
+        base: ${{ steps.base.outputs.base }}
+        ref: ${{ inputs.head }}
+        list-files: none
+    - id: decide
+      shell: bash
+      env:
+        AREA: ${{ inputs.area }}
+        BASE: ${{ steps.base.outputs.base }}
+        REASON: ${{ steps.base.outputs.reason }}
+        HEAD_SHA: ${{ inputs.head }}
+        FILTER: ${{ toJSON(steps.filter.outputs) }}
+        LABEL: ${{ inputs.label }}
+        DRY_RUN: ${{ inputs.dry_run }}
+      run: |
+        if [ -z "$BASE" ]; then
+          deploy=true
+        else
+          deploy="$(jq -r --arg a "$AREA" '.[$a] // "true"' <<<"$FILTER")"
+        fi
+        echo "deploy=$deploy" >> "$GITHUB_OUTPUT"
+        {
+          echo "### ${LABEL} scope decision"
+          [ "$DRY_RUN" != "true" ] || echo "_Dry run: nothing is built, authenticated or deployed._"
+          echo ""
+          echo "| field | value |"
+          echo "|---|---|"
+          echo "| area flag | \`${AREA}\` |"
+          echo "| head | \`${HEAD_SHA}\` |"
+          echo "| base | \`${BASE:-none}\` |"
+          echo "| basis | ${REASON} |"
+          echo "| **deploy** | **${deploy}** |"
+        } >> "$GITHUB_STEP_SUMMARY"
+        echo "deploy=$deploy (area=$AREA base=${BASE:-none}: $REASON)"

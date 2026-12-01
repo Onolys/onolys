@@ -1,0 +1,9 @@
+.deep-dive { min-width: 0; }
+.deep-dive section { scroll-margin-top: 1rem; }
+/* Deep dive: reasoning drill-down (the charts are in report/charts.css) */
+.deep-reasoning-columns { display:flex; flex-wrap:wrap; gap:1rem; }
+.deep-reasoning-columns>section { flex:1 1 15rem; min-width:0; border:1px solid var(--border); padding:.75rem; }
+.deep-verbatim,.deep-reasoning blockquote { white-space:pre-wrap; overflow-wrap:anywhere; }
+.deep-reasoning article+article { border-top:1px solid var(--border); margin-top:1rem; }
+.deep-section-title { font-size: 1.125rem; font-weight: 650; margin: 1.75rem 0 .75rem; }
+@media(max-width:760px) { .deep-reasoning-columns { display:block; } }

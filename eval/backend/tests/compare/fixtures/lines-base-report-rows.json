@@ -1,0 +1,4377 @@
+{
+ "deep-dive": {
+  "confusion": [
+   {
+    "best": true,
+    "combo": "miti|claude/synthetic-large/low",
+    "extra": {
+     "aligned": 9,
+     "codes_labeled": [
+      "gi",
+      "persuade",
+      "persuade_permission",
+      "question",
+      "sr",
+      "cr",
+      "affirm",
+      "seek_collab",
+      "emphasize_autonomy",
+      "confront"
+     ],
+     "confusion": {
+      "confront": {
+       "confront": 0.3333333333333333,
+       "none": 0.6666666666666666
+      },
+      "cr": {
+       "cr": 1.0
+      },
+      "gi": {
+       "gi": 0.3333333333333333,
+       "none": 0.6666666666666666
+      },
+      "question": {
+       "question": 3.0
+      },
+      "sr": {
+       "cr": 0.6666666666666666,
+       "sr": 1.3333333333333333
+      }
+     },
+     "lane": null,
+     "macro_f1": 0.7277777777777779,
+     "missing": null,
+     "multi": 1.0,
+     "per_code": {
+      "affirm": {
+       "f1": 0.6666666666666666,
+       "p": 1.0,
+       "r": 0.6666666666666666
+      },
+      "confront": {
+       "f1": 0.3333333333333333,
+       "p": 1.0,
+       "r": 0.3333333333333333
+      },
+      "cr": {
+       "f1": 0.8888888888888888,
+       "p": 0.8333333333333333,
+       "r": 1.0
+      },
+      "emphasize_autonomy": {
+       "f1": null,
+       "p": null,
+       "r": null
+      },
+      "gi": {
+       "f1": 0.3333333333333333,
+       "p": 1.0,
+       "r": 0.3333333333333333
+      },
+      "persuade": {
+       "f1": null,
+       "p": null,
+       "r": null
+      },
+      "persuade_permission": {
+       "f1": null,
+       "p": null,
+       "r": null
+      },
+      "question": {
+       "f1": 1.0,
+       "p": 1.0,
+       "r": 1.0
+      },
+      "seek_collab": {
+       "f1": null,
+       "p": null,
+       "r": null
+      },
+      "sr": {
+       "f1": 0.6666666666666666,
+       "p": 1.0,
+       "r": 0.6666666666666666
+      }
+     }
+    },
+    "item": null,
+    "metric": "line_detail",
+    "n": 2,
+    "na": null,
+    "of": 0,
+    "repeats": 3,
+    "session": null,
+    "value": 0.75
+   },
+   {
+    "best": false,
+    "combo": "miti|openai/synthetic-mid/low",
+    "extra": {
+     "aligned": 9,
+     "codes_labeled": [
+      "gi",
+      "persuade",
+      "persuade_permission",
+      "question",
+      "sr",
+      "cr",
+      "affirm",
+      "seek_collab",
+      "emphasize_autonomy",
+      "confront"
+     ],
+     "confusion": {
+      "confront": {
+       "question": 1.0
+      },
+      "cr": {
+       "none": 1.0
+      },
+      "question": {
+       "question": 1.0,
+       "sr": 1.0
+      },
+      "sr": {
+       "affirm": 1.0
+      }
+     },
+     "lane": null,
+     "macro_f1": 0.05000000000000001,
+     "missing": null,
+     "multi": 4.0,
+     "per_code": {
+      "affirm": {
+       "f1": 0.0,
+       "p": 0.0,
+       "r": 0.0
+      },
+      "confront": {
+       "f1": 0.0,
+       "p": 0.0,
+       "r": 0.0
+      },
+      "cr": {
+       "f1": 0.0,
+       "p": 0.0,
+       "r": 0.0
+      },
+      "emphasize_autonomy": {
+       "f1": null,
+       "p": null,
+       "r": null
+      },
+      "gi": {
+       "f1": 0.0,
+       "p": 0.0,
+       "r": 0.0
+      },
+      "persuade": {
+       "f1": null,
+       "p": null,
+       "r": null
+      },
+      "persuade_permission": {
+       "f1": null,
+       "p": null,
+       "r": null
+      },
+      "question": {
+       "f1": 0.25,
+       "p": 0.25,
+       "r": 0.25
+      },
+      "seek_collab": {
+       "f1": null,
+       "p": null,
+       "r": null
+      },
+      "sr": {
+       "f1": 0.0,
+       "p": 0.0,
+       "r": 0.0
+      }
+     }
+    },
+    "item": null,
+    "metric": "line_detail",
+    "n": 2,
+    "na": null,
+    "of": 0,
+    "repeats": 3,
+    "session": null,
+    "value": 0.10000000000000002
+   }
+  ],
+  "globals": [
+   {
+    "best": true,
+    "combo": "miti|claude/synthetic-large/low",
+    "extra": {
+     "human": 4,
+     "values": [
+      4,
+      4,
+      4
+     ]
+    },
+    "item": "cct",
+    "metric": "global_ratings",
+    "n": 1,
+    "na": null,
+    "of": 0,
+    "repeats": 3,
+    "session": "item:syn-01",
+    "value": 4.0
+   },
+   {
+    "best": true,
+    "combo": "miti|claude/synthetic-large/low",
+    "extra": {
+     "human": 4,
+     "values": [
+      4,
+      4,
+      4
+     ]
+    },
+    "item": "sst",
+    "metric": "global_ratings",
+    "n": 1,
+    "na": null,
+    "of": 0,
+    "repeats": 3,
+    "session": "item:syn-01",
+    "value": 4.0
+   },
+   {
+    "best": true,
+    "combo": "miti|claude/synthetic-large/low",
+    "extra": {
+     "human": 4,
+     "values": [
+      4,
+      4,
+      4
+     ]
+    },
+    "item": "partnership",
+    "metric": "global_ratings",
+    "n": 1,
+    "na": null,
+    "of": 0,
+    "repeats": 3,
+    "session": "item:syn-01",
+    "value": 4.0
+   },
+   {
+    "best": true,
+    "combo": "miti|claude/synthetic-large/low",
+    "extra": {
+     "human": 4,
+     "values": [
+      4,
+      4,
+      4
+     ]
+    },
+    "item": "empathy",
+    "metric": "global_ratings",
+    "n": 1,
+    "na": null,
+    "of": 0,
+    "repeats": 3,
+    "session": "item:syn-01",
+    "value": 4.0
+   },
+   {
+    "best": true,
+    "combo": "miti|openai/synthetic-mid/low",
+    "extra": {
+     "human": 4,
+     "values": [
+      4,
+      4,
+      4
+     ]
+    },
+    "item": "cct",
+    "metric": "global_ratings",
+    "n": 1,
+    "na": null,
+    "of": 0,
+    "repeats": 3,
+    "session": "item:syn-01",
+    "value": 4.0
+   },
+   {
+    "best": true,
+    "combo": "miti|openai/synthetic-mid/low",
+    "extra": {
+     "human": 4,
+     "values": [
+      4,
+      4,
+      4
+     ]
+    },
+    "item": "sst",
+    "metric": "global_ratings",
+    "n": 1,
+    "na": null,
+    "of": 0,
+    "repeats": 3,
+    "session": "item:syn-01",
+    "value": 4.0
+   },
+   {
+    "best": true,
+    "combo": "miti|openai/synthetic-mid/low",
+    "extra": {
+     "human": 4,
+     "values": [
+      4,
+      4,
+      4
+     ]
+    },
+    "item": "partnership",
+    "metric": "global_ratings",
+    "n": 1,
+    "na": null,
+    "of": 0,
+    "repeats": 3,
+    "session": "item:syn-01",
+    "value": 4.0
+   },
+   {
+    "best": true,
+    "combo": "miti|openai/synthetic-mid/low",
+    "extra": {
+     "human": 4,
+     "values": [
+      4,
+      4,
+      4
+     ]
+    },
+    "item": "empathy",
+    "metric": "global_ratings",
+    "n": 1,
+    "na": null,
+    "of": 0,
+    "repeats": 3,
+    "session": "item:syn-01",
+    "value": 4.0
+   },
+   {
+    "best": true,
+    "combo": "miti|claude/synthetic-large/low",
+    "extra": {
+     "human": 4,
+     "values": [
+      4,
+      4,
+      4
+     ]
+    },
+    "item": "cct",
+    "metric": "global_ratings",
+    "n": 1,
+    "na": null,
+    "of": 0,
+    "repeats": 3,
+    "session": "item:syn-02",
+    "value": 4.0
+   },
+   {
+    "best": true,
+    "combo": "miti|claude/synthetic-large/low",
+    "extra": {
+     "human": 4,
+     "values": [
+      4,
+      4,
+      4
+     ]
+    },
+    "item": "sst",
+    "metric": "global_ratings",
+    "n": 1,
+    "na": null,
+    "of": 0,
+    "repeats": 3,
+    "session": "item:syn-02",
+    "value": 4.0
+   },
+   {
+    "best": true,
+    "combo": "miti|claude/synthetic-large/low",
+    "extra": {
+     "human": 4,
+     "values": [
+      4,
+      4,
+      4
+     ]
+    },
+    "item": "partnership",
+    "metric": "global_ratings",
+    "n": 1,
+    "na": null,
+    "of": 0,
+    "repeats": 3,
+    "session": "item:syn-02",
+    "value": 4.0
+   },
+   {
+    "best": true,
+    "combo": "miti|claude/synthetic-large/low",
+    "extra": {
+     "human": 4,
+     "values": [
+      4,
+      4,
+      4
+     ]
+    },
+    "item": "empathy",
+    "metric": "global_ratings",
+    "n": 1,
+    "na": null,
+    "of": 0,
+    "repeats": 3,
+    "session": "item:syn-02",
+    "value": 4.0
+   },
+   {
+    "best": true,
+    "combo": "miti|openai/synthetic-mid/low",
+    "extra": {
+     "human": 4,
+     "values": [
+      4,
+      4,
+      4
+     ]
+    },
+    "item": "cct",
+    "metric": "global_ratings",
+    "n": 1,
+    "na": null,
+    "of": 0,
+    "repeats": 3,
+    "session": "item:syn-02",
+    "value": 4.0
+   },
+   {
+    "best": true,
+    "combo": "miti|openai/synthetic-mid/low",
+    "extra": {
+     "human": 4,
+     "values": [
+      4,
+      4,
+      4
+     ]
+    },
+    "item": "sst",
+    "metric": "global_ratings",
+    "n": 1,
+    "na": null,
+    "of": 0,
+    "repeats": 3,
+    "session": "item:syn-02",
+    "value": 4.0
+   },
+   {
+    "best": true,
+    "combo": "miti|openai/synthetic-mid/low",
+    "extra": {
+     "human": 4,
+     "values": [
+      4,
+      4,
+      4
+     ]
+    },
+    "item": "partnership",
+    "metric": "global_ratings",
+    "n": 1,
+    "na": null,
+    "of": 0,
+    "repeats": 3,
+    "session": "item:syn-02",
+    "value": 4.0
+   },
+   {
+    "best": true,
+    "combo": "miti|openai/synthetic-mid/low",
+    "extra": {
+     "human": 4,
+     "values": [
+      4,
+      4,
+      4
+     ]
+    },
+    "item": "empathy",
+    "metric": "global_ratings",
+    "n": 1,
+    "na": null,
+    "of": 0,
+    "repeats": 3,
+    "session": "item:syn-02",
+    "value": 4.0
+   }
+  ],
+  "lines": [
+   {
+    "best": true,
+    "combo": "miti|claude/synthetic-large/low",
+    "extra": {
+     "aligned": 9,
+     "codes_labeled": [
+      "gi",
+      "persuade",
+      "persuade_permission",
+      "question",
+      "sr",
+      "cr",
+      "affirm",
+      "seek_collab",
+      "emphasize_autonomy",
+      "confront"
+     ],
+     "confusion": {
+      "confront": {
+       "confront": 0.3333333333333333,
+       "none": 0.6666666666666666
+      },
+      "cr": {
+       "cr": 1.0
+      },
+      "gi": {
+       "gi": 0.3333333333333333,
+       "none": 0.6666666666666666
+      },
+      "question": {
+       "question": 3.0
+      },
+      "sr": {
+       "cr": 0.6666666666666666,
+       "sr": 1.3333333333333333
+      }
+     },
+     "lane": null,
+     "macro_f1": 0.7277777777777779,
+     "missing": null,
+     "multi": 1.0,
+     "per_code": {
+      "affirm": {
+       "f1": 0.6666666666666666,
+       "p": 1.0,
+       "r": 0.6666666666666666
+      },
+      "confront": {
+       "f1": 0.3333333333333333,
+       "p": 1.0,
+       "r": 0.3333333333333333
+      },
+      "cr": {
+       "f1": 0.8888888888888888,
+       "p": 0.8333333333333333,
+       "r": 1.0
+      },
+      "emphasize_autonomy": {
+       "f1": null,
+       "p": null,
+       "r": null
+      },
+      "gi": {
+       "f1": 0.3333333333333333,
+       "p": 1.0,
+       "r": 0.3333333333333333
+      },
+      "persuade": {
+       "f1": null,
+       "p": null,
+       "r": null
+      },
+      "persuade_permission": {
+       "f1": null,
+       "p": null,
+       "r": null
+      },
+      "question": {
+       "f1": 1.0,
+       "p": 1.0,
+       "r": 1.0
+      },
+      "seek_collab": {
+       "f1": null,
+       "p": null,
+       "r": null
+      },
+      "sr": {
+       "f1": 0.6666666666666666,
+       "p": 1.0,
+       "r": 0.6666666666666666
+      }
+     }
+    },
+    "item": null,
+    "metric": "line_detail",
+    "n": 2,
+    "na": null,
+    "of": 0,
+    "repeats": 3,
+    "session": null,
+    "value": 0.75
+   },
+   {
+    "best": false,
+    "combo": "miti|openai/synthetic-mid/low",
+    "extra": {
+     "aligned": 9,
+     "codes_labeled": [
+      "gi",
+      "persuade",
+      "persuade_permission",
+      "question",
+      "sr",
+      "cr",
+      "affirm",
+      "seek_collab",
+      "emphasize_autonomy",
+      "confront"
+     ],
+     "confusion": {
+      "confront": {
+       "question": 1.0
+      },
+      "cr": {
+       "none": 1.0
+      },
+      "question": {
+       "question": 1.0,
+       "sr": 1.0
+      },
+      "sr": {
+       "affirm": 1.0
+      }
+     },
+     "lane": null,
+     "macro_f1": 0.05000000000000001,
+     "missing": null,
+     "multi": 4.0,
+     "per_code": {
+      "affirm": {
+       "f1": 0.0,
+       "p": 0.0,
+       "r": 0.0
+      },
+      "confront": {
+       "f1": 0.0,
+       "p": 0.0,
+       "r": 0.0
+      },
+      "cr": {
+       "f1": 0.0,
+       "p": 0.0,
+       "r": 0.0
+      },
+      "emphasize_autonomy": {
+       "f1": null,
+       "p": null,
+       "r": null
+      },
+      "gi": {
+       "f1": 0.0,
+       "p": 0.0,
+       "r": 0.0
+      },
+      "persuade": {
+       "f1": null,
+       "p": null,
+       "r": null
+      },
+      "persuade_permission": {
+       "f1": null,
+       "p": null,
+       "r": null
+      },
+      "question": {
+       "f1": 0.25,
+       "p": 0.25,
+       "r": 0.25
+      },
+      "seek_collab": {
+       "f1": null,
+       "p": null,
+       "r": null
+      },
+      "sr": {
+       "f1": 0.0,
+       "p": 0.0,
+       "r": 0.0
+      }
+     }
+    },
+    "item": null,
+    "metric": "line_detail",
+    "n": 2,
+    "na": null,
+    "of": 0,
+    "repeats": 3,
+    "session": null,
+    "value": 0.10000000000000002
+   }
+  ],
+  "rationales": [
+   {
+    "best": true,
+    "combo": "miti|claude/synthetic-large/low",
+    "extra": {},
+    "item": "gi",
+    "metric": "rationale_count",
+    "n": 1,
+    "na": null,
+    "of": 0,
+    "repeats": 0,
+    "session": null,
+    "value": 1
+   },
+   {
+    "best": true,
+    "combo": "miti|claude/synthetic-large/low",
+    "extra": {},
+    "item": "question",
+    "metric": "rationale_count",
+    "n": 9,
+    "na": null,
+    "of": 0,
+    "repeats": 0,
+    "session": null,
+    "value": 9
+   },
+   {
+    "best": true,
+    "combo": "miti|claude/synthetic-large/low",
+    "extra": {},
+    "item": "sr",
+    "metric": "rationale_count",
+    "n": 4,
+    "na": null,
+    "of": 0,
+    "repeats": 0,
+    "session": null,
+    "value": 4
+   },
+   {
+    "best": false,
+    "combo": "miti|claude/synthetic-large/low",
+    "extra": {},
+    "item": "cr",
+    "metric": "rationale_count",
+    "n": 8,
+    "na": null,
+    "of": 0,
+    "repeats": 0,
+    "session": null,
+    "value": 8
+   },
+   {
+    "best": true,
+    "combo": "miti|claude/synthetic-large/low",
+    "extra": {},
+    "item": "affirm",
+    "metric": "rationale_count",
+    "n": 2,
+    "na": null,
+    "of": 0,
+    "repeats": 0,
+    "session": null,
+    "value": 2
+   },
+   {
+    "best": true,
+    "combo": "miti|claude/synthetic-large/low",
+    "extra": {},
+    "item": "confront",
+    "metric": "rationale_count",
+    "n": 1,
+    "na": null,
+    "of": 0,
+    "repeats": 0,
+    "session": null,
+    "value": 1
+   },
+   {
+    "best": false,
+    "combo": "miti|openai/synthetic-mid/low",
+    "extra": {},
+    "item": "gi",
+    "metric": "rationale_count",
+    "n": 3,
+    "na": null,
+    "of": 0,
+    "repeats": 0,
+    "session": null,
+    "value": 3
+   },
+   {
+    "best": true,
+    "combo": "miti|openai/synthetic-mid/low",
+    "extra": {},
+    "item": "question",
+    "metric": "rationale_count",
+    "n": 9,
+    "na": null,
+    "of": 0,
+    "repeats": 0,
+    "session": null,
+    "value": 9
+   },
+   {
+    "best": false,
+    "combo": "miti|openai/synthetic-mid/low",
+    "extra": {},
+    "item": "sr",
+    "metric": "rationale_count",
+    "n": 6,
+    "na": null,
+    "of": 0,
+    "repeats": 0,
+    "session": null,
+    "value": 6
+   },
+   {
+    "best": true,
+    "combo": "miti|openai/synthetic-mid/low",
+    "extra": {},
+    "item": "cr",
+    "metric": "rationale_count",
+    "n": 6,
+    "na": null,
+    "of": 0,
+    "repeats": 0,
+    "session": null,
+    "value": 6
+   },
+   {
+    "best": false,
+    "combo": "miti|openai/synthetic-mid/low",
+    "extra": {},
+    "item": "affirm",
+    "metric": "rationale_count",
+    "n": 3,
+    "na": null,
+    "of": 0,
+    "repeats": 0,
+    "session": null,
+    "value": 3
+   },
+   {
+    "best": false,
+    "combo": "miti|openai/synthetic-mid/low",
+    "extra": {},
+    "item": "confront",
+    "metric": "rationale_count",
+    "n": 3,
+    "na": null,
+    "of": 0,
+    "repeats": 0,
+    "session": null,
+    "value": 3
+   },
+   {
+    "best": false,
+    "combo": "miti|claude/synthetic-large/low",
+    "extra": {
+     "bias": -0.3333333333333333,
+     "cohort": {
+      "of": 2,
+      "paired": 2
+     },
+     "human": {
+      "max": 1,
+      "min": 0,
+      "n": 2,
+      "values": [
+       {
+        "session_id": "item:syn-01",
+        "value": 1
+       },
+       {
+        "session_id": "item:syn-02",
+        "value": 0
+       }
+      ]
+     },
+     "kind": "count",
+     "mean": 0.16666666666666666,
+     "observed": {
+      "max": 1,
+      "min": 0,
+      "n": 6
+     },
+     "paired_human": {
+      "max": 1,
+      "min": 0,
+      "n": 2,
+      "na": null,
+      "value": 0.5
+     },
+     "within_tolerance": true
+    },
+    "item": "gi",
+    "metric": "item_miss",
+    "n": 2,
+    "na": null,
+    "of": 2,
+    "repeats": 3,
+    "session": null,
+    "value": 0.3333333333333333
+   },
+   {
+    "best": true,
+    "combo": "miti|openai/synthetic-mid/low",
+    "extra": {
+     "bias": 0.0,
+     "cohort": {
+      "of": 2,
+      "paired": 2
+     },
+     "human": {
+      "max": 1,
+      "min": 0,
+      "n": 2,
+      "values": [
+       {
+        "session_id": "item:syn-01",
+        "value": 1
+       },
+       {
+        "session_id": "item:syn-02",
+        "value": 0
+       }
+      ]
+     },
+     "kind": "count",
+     "mean": 0.5,
+     "observed": {
+      "max": 1,
+      "min": 0,
+      "n": 6
+     },
+     "paired_human": {
+      "max": 1,
+      "min": 0,
+      "n": 2,
+      "na": null,
+      "value": 0.5
+     },
+     "within_tolerance": true
+    },
+    "item": "gi",
+    "metric": "item_miss",
+    "n": 2,
+    "na": null,
+    "of": 2,
+    "repeats": 3,
+    "session": null,
+    "value": 0.0
+   },
+   {
+    "best": true,
+    "combo": "miti|claude/synthetic-large/low",
+    "extra": {
+     "bias": 0.0,
+     "cohort": {
+      "of": 2,
+      "paired": 2
+     },
+     "human": {
+      "max": 0,
+      "min": 0,
+      "n": 2,
+      "values": [
+       {
+        "session_id": "item:syn-01",
+        "value": 0
+       },
+       {
+        "session_id": "item:syn-02",
+        "value": 0
+       }
+      ]
+     },
+     "kind": "count",
+     "mean": 0.0,
+     "observed": {
+      "max": 0,
+      "min": 0,
+      "n": 6
+     },
+     "paired_human": {
+      "max": 0,
+      "min": 0,
+      "n": 2,
+      "na": null,
+      "value": 0.0
+     },
+     "within_tolerance": true
+    },
+    "item": "persuade",
+    "metric": "item_miss",
+    "n": 2,
+    "na": null,
+    "of": 2,
+    "repeats": 3,
+    "session": null,
+    "value": 0.0
+   },
+   {
+    "best": true,
+    "combo": "miti|openai/synthetic-mid/low",
+    "extra": {
+     "bias": 0.0,
+     "cohort": {
+      "of": 2,
+      "paired": 2
+     },
+     "human": {
+      "max": 0,
+      "min": 0,
+      "n": 2,
+      "values": [
+       {
+        "session_id": "item:syn-01",
+        "value": 0
+       },
+       {
+        "session_id": "item:syn-02",
+        "value": 0
+       }
+      ]
+     },
+     "kind": "count",
+     "mean": 0.0,
+     "observed": {
+      "max": 0,
+      "min": 0,
+      "n": 6
+     },
+     "paired_human": {
+      "max": 0,
+      "min": 0,
+      "n": 2,
+      "na": null,
+      "value": 0.0
+     },
+     "within_tolerance": true
+    },
+    "item": "persuade",
+    "metric": "item_miss",
+    "n": 2,
+    "na": null,
+    "of": 2,
+    "repeats": 3,
+    "session": null,
+    "value": 0.0
+   },
+   {
+    "best": true,
+    "combo": "miti|claude/synthetic-large/low",
+    "extra": {
+     "bias": 0.0,
+     "cohort": {
+      "of": 2,
+      "paired": 2
+     },
+     "human": {
+      "max": 0,
+      "min": 0,
+      "n": 2,
+      "values": [
+       {
+        "session_id": "item:syn-01",
+        "value": 0
+       },
+       {
+        "session_id": "item:syn-02",
+        "value": 0
+       }
+      ]
+     },
+     "kind": "count",
+     "mean": 0.0,
+     "observed": {
+      "max": 0,
+      "min": 0,
+      "n": 6
+     },
+     "paired_human": {
+      "max": 0,
+      "min": 0,
+      "n": 2,
+      "na": null,
+      "value": 0.0
+     },
+     "within_tolerance": true
+    },
+    "item": "persuade_permission",
+    "metric": "item_miss",
+    "n": 2,
+    "na": null,
+    "of": 2,
+    "repeats": 3,
+    "session": null,
+    "value": 0.0
+   },
+   {
+    "best": true,
+    "combo": "miti|openai/synthetic-mid/low",
+    "extra": {
+     "bias": 0.0,
+     "cohort": {
+      "of": 2,
+      "paired": 2
+     },
+     "human": {
+      "max": 0,
+      "min": 0,
+      "n": 2,
+      "values": [
+       {
+        "session_id": "item:syn-01",
+        "value": 0
+       },
+       {
+        "session_id": "item:syn-02",
+        "value": 0
+       }
+      ]
+     },
+     "kind": "count",
+     "mean": 0.0,
+     "observed": {
+      "max": 0,
+      "min": 0,
+      "n": 6
+     },
+     "paired_human": {
+      "max": 0,
+      "min": 0,
+      "n": 2,
+      "na": null,
+      "value": 0.0
+     },
+     "within_tolerance": true
+    },
+    "item": "persuade_permission",
+    "metric": "item_miss",
+    "n": 2,
+    "na": null,
+    "of": 2,
+    "repeats": 3,
+    "session": null,
+    "value": 0.0
+   },
+   {
+    "best": true,
+    "combo": "miti|claude/synthetic-large/low",
+    "extra": {
+     "bias": 0.0,
+     "cohort": {
+      "of": 2,
+      "paired": 2
+     },
+     "human": {
+      "max": 2,
+      "min": 1,
+      "n": 2,
+      "values": [
+       {
+        "session_id": "item:syn-01",
+        "value": 2
+       },
+       {
+        "session_id": "item:syn-02",
+        "value": 1
+       }
+      ]
+     },
+     "kind": "count",
+     "mean": 1.5,
+     "observed": {
+      "max": 2,
+      "min": 1,
+      "n": 6
+     },
+     "paired_human": {
+      "max": 2,
+      "min": 1,
+      "n": 2,
+      "na": null,
+      "value": 1.5
+     },
+     "within_tolerance": true
+    },
+    "item": "question",
+    "metric": "item_miss",
+    "n": 2,
+    "na": null,
+    "of": 2,
+    "repeats": 3,
+    "session": null,
+    "value": 0.0
+   },
+   {
+    "best": true,
+    "combo": "miti|openai/synthetic-mid/low",
+    "extra": {
+     "bias": 0.0,
+     "cohort": {
+      "of": 2,
+      "paired": 2
+     },
+     "human": {
+      "max": 2,
+      "min": 1,
+      "n": 2,
+      "values": [
+       {
+        "session_id": "item:syn-01",
+        "value": 2
+       },
+       {
+        "session_id": "item:syn-02",
+        "value": 1
+       }
+      ]
+     },
+     "kind": "count",
+     "mean": 1.5,
+     "observed": {
+      "max": 2,
+      "min": 1,
+      "n": 6
+     },
+     "paired_human": {
+      "max": 2,
+      "min": 1,
+      "n": 2,
+      "na": null,
+      "value": 1.5
+     },
+     "within_tolerance": true
+    },
+    "item": "question",
+    "metric": "item_miss",
+    "n": 2,
+    "na": null,
+    "of": 2,
+    "repeats": 3,
+    "session": null,
+    "value": 0.0
+   },
+   {
+    "best": false,
+    "combo": "miti|claude/synthetic-large/low",
+    "extra": {
+     "bias": -0.3333333333333333,
+     "cohort": {
+      "of": 2,
+      "paired": 2
+     },
+     "human": {
+      "max": 1,
+      "min": 1,
+      "n": 2,
+      "values": [
+       {
+        "session_id": "item:syn-01",
+        "value": 1
+       },
+       {
+        "session_id": "item:syn-02",
+        "value": 1
+       }
+      ]
+     },
+     "kind": "count",
+     "mean": 0.6666666666666666,
+     "observed": {
+      "max": 1,
+      "min": 0,
+      "n": 6
+     },
+     "paired_human": {
+      "max": 1,
+      "min": 1,
+      "n": 2,
+      "na": null,
+      "value": 1.0
+     },
+     "within_tolerance": true
+    },
+    "item": "sr",
+    "metric": "item_miss",
+    "n": 2,
+    "na": null,
+    "of": 2,
+    "repeats": 3,
+    "session": null,
+    "value": 0.3333333333333333
+   },
+   {
+    "best": true,
+    "combo": "miti|openai/synthetic-mid/low",
+    "extra": {
+     "bias": 0.0,
+     "cohort": {
+      "of": 2,
+      "paired": 2
+     },
+     "human": {
+      "max": 1,
+      "min": 1,
+      "n": 2,
+      "values": [
+       {
+        "session_id": "item:syn-01",
+        "value": 1
+       },
+       {
+        "session_id": "item:syn-02",
+        "value": 1
+       }
+      ]
+     },
+     "kind": "count",
+     "mean": 1.0,
+     "observed": {
+      "max": 1,
+      "min": 1,
+      "n": 6
+     },
+     "paired_human": {
+      "max": 1,
+      "min": 1,
+      "n": 2,
+      "na": null,
+      "value": 1.0
+     },
+     "within_tolerance": true
+    },
+    "item": "sr",
+    "metric": "item_miss",
+    "n": 2,
+    "na": null,
+    "of": 2,
+    "repeats": 3,
+    "session": null,
+    "value": 0.0
+   },
+   {
+    "best": false,
+    "combo": "miti|claude/synthetic-large/low",
+    "extra": {
+     "bias": 0.3333333333333333,
+     "cohort": {
+      "of": 2,
+      "paired": 2
+     },
+     "human": {
+      "max": 1,
+      "min": 1,
+      "n": 2,
+      "values": [
+       {
+        "session_id": "item:syn-01",
+        "value": 1
+       },
+       {
+        "session_id": "item:syn-02",
+        "value": 1
+       }
+      ]
+     },
+     "kind": "count",
+     "mean": 1.3333333333333335,
+     "observed": {
+      "max": 2,
+      "min": 1,
+      "n": 6
+     },
+     "paired_human": {
+      "max": 1,
+      "min": 1,
+      "n": 2,
+      "na": null,
+      "value": 1.0000000000000002
+     },
+     "within_tolerance": true
+    },
+    "item": "cr",
+    "metric": "item_miss",
+    "n": 2,
+    "na": null,
+    "of": 2,
+    "repeats": 3,
+    "session": null,
+    "value": 0.3333333333333333
+   },
+   {
+    "best": true,
+    "combo": "miti|openai/synthetic-mid/low",
+    "extra": {
+     "bias": 0.0,
+     "cohort": {
+      "of": 2,
+      "paired": 2
+     },
+     "human": {
+      "max": 1,
+      "min": 1,
+      "n": 2,
+      "values": [
+       {
+        "session_id": "item:syn-01",
+        "value": 1
+       },
+       {
+        "session_id": "item:syn-02",
+        "value": 1
+       }
+      ]
+     },
+     "kind": "count",
+     "mean": 1.0,
+     "observed": {
+      "max": 1,
+      "min": 1,
+      "n": 6
+     },
+     "paired_human": {
+      "max": 1,
+      "min": 1,
+      "n": 2,
+      "na": null,
+      "value": 1.0000000000000002
+     },
+     "within_tolerance": true
+    },
+    "item": "cr",
+    "metric": "item_miss",
+    "n": 2,
+    "na": null,
+    "of": 2,
+    "repeats": 3,
+    "session": null,
+    "value": 0.0
+   },
+   {
+    "best": false,
+    "combo": "miti|claude/synthetic-large/low",
+    "extra": {
+     "bias": -0.16666666666666666,
+     "cohort": {
+      "of": 2,
+      "paired": 2
+     },
+     "human": {
+      "max": 1,
+      "min": 0,
+      "n": 2,
+      "values": [
+       {
+        "session_id": "item:syn-01",
+        "value": 1
+       },
+       {
+        "session_id": "item:syn-02",
+        "value": 0
+       }
+      ]
+     },
+     "kind": "count",
+     "mean": 0.3333333333333333,
+     "observed": {
+      "max": 1,
+      "min": 0,
+      "n": 6
+     },
+     "paired_human": {
+      "max": 1,
+      "min": 0,
+      "n": 2,
+      "na": null,
+      "value": 0.5
+     },
+     "within_tolerance": true
+    },
+    "item": "affirm",
+    "metric": "item_miss",
+    "n": 2,
+    "na": null,
+    "of": 2,
+    "repeats": 3,
+    "session": null,
+    "value": 0.16666666666666666
+   },
+   {
+    "best": true,
+    "combo": "miti|openai/synthetic-mid/low",
+    "extra": {
+     "bias": 0.0,
+     "cohort": {
+      "of": 2,
+      "paired": 2
+     },
+     "human": {
+      "max": 1,
+      "min": 0,
+      "n": 2,
+      "values": [
+       {
+        "session_id": "item:syn-01",
+        "value": 1
+       },
+       {
+        "session_id": "item:syn-02",
+        "value": 0
+       }
+      ]
+     },
+     "kind": "count",
+     "mean": 0.5,
+     "observed": {
+      "max": 1,
+      "min": 0,
+      "n": 6
+     },
+     "paired_human": {
+      "max": 1,
+      "min": 0,
+      "n": 2,
+      "na": null,
+      "value": 0.5
+     },
+     "within_tolerance": true
+    },
+    "item": "affirm",
+    "metric": "item_miss",
+    "n": 2,
+    "na": null,
+    "of": 2,
+    "repeats": 3,
+    "session": null,
+    "value": 0.0
+   },
+   {
+    "best": true,
+    "combo": "miti|claude/synthetic-large/low",
+    "extra": {
+     "bias": 0.0,
+     "cohort": {
+      "of": 2,
+      "paired": 2
+     },
+     "human": {
+      "max": 0,
+      "min": 0,
+      "n": 2,
+      "values": [
+       {
+        "session_id": "item:syn-01",
+        "value": 0
+       },
+       {
+        "session_id": "item:syn-02",
+        "value": 0
+       }
+      ]
+     },
+     "kind": "count",
+     "mean": 0.0,
+     "observed": {
+      "max": 0,
+      "min": 0,
+      "n": 6
+     },
+     "paired_human": {
+      "max": 0,
+      "min": 0,
+      "n": 2,
+      "na": null,
+      "value": 0.0
+     },
+     "within_tolerance": true
+    },
+    "item": "seek_collab",
+    "metric": "item_miss",
+    "n": 2,
+    "na": null,
+    "of": 2,
+    "repeats": 3,
+    "session": null,
+    "value": 0.0
+   },
+   {
+    "best": true,
+    "combo": "miti|openai/synthetic-mid/low",
+    "extra": {
+     "bias": 0.0,
+     "cohort": {
+      "of": 2,
+      "paired": 2
+     },
+     "human": {
+      "max": 0,
+      "min": 0,
+      "n": 2,
+      "values": [
+       {
+        "session_id": "item:syn-01",
+        "value": 0
+       },
+       {
+        "session_id": "item:syn-02",
+        "value": 0
+       }
+      ]
+     },
+     "kind": "count",
+     "mean": 0.0,
+     "observed": {
+      "max": 0,
+      "min": 0,
+      "n": 6
+     },
+     "paired_human": {
+      "max": 0,
+      "min": 0,
+      "n": 2,
+      "na": null,
+      "value": 0.0
+     },
+     "within_tolerance": true
+    },
+    "item": "seek_collab",
+    "metric": "item_miss",
+    "n": 2,
+    "na": null,
+    "of": 2,
+    "repeats": 3,
+    "session": null,
+    "value": 0.0
+   },
+   {
+    "best": true,
+    "combo": "miti|claude/synthetic-large/low",
+    "extra": {
+     "bias": 0.0,
+     "cohort": {
+      "of": 2,
+      "paired": 2
+     },
+     "human": {
+      "max": 0,
+      "min": 0,
+      "n": 2,
+      "values": [
+       {
+        "session_id": "item:syn-01",
+        "value": 0
+       },
+       {
+        "session_id": "item:syn-02",
+        "value": 0
+       }
+      ]
+     },
+     "kind": "count",
+     "mean": 0.0,
+     "observed": {
+      "max": 0,
+      "min": 0,
+      "n": 6
+     },
+     "paired_human": {
+      "max": 0,
+      "min": 0,
+      "n": 2,
+      "na": null,
+      "value": 0.0
+     },
+     "within_tolerance": true
+    },
+    "item": "emphasize_autonomy",
+    "metric": "item_miss",
+    "n": 2,
+    "na": null,
+    "of": 2,
+    "repeats": 3,
+    "session": null,
+    "value": 0.0
+   },
+   {
+    "best": true,
+    "combo": "miti|openai/synthetic-mid/low",
+    "extra": {
+     "bias": 0.0,
+     "cohort": {
+      "of": 2,
+      "paired": 2
+     },
+     "human": {
+      "max": 0,
+      "min": 0,
+      "n": 2,
+      "values": [
+       {
+        "session_id": "item:syn-01",
+        "value": 0
+       },
+       {
+        "session_id": "item:syn-02",
+        "value": 0
+       }
+      ]
+     },
+     "kind": "count",
+     "mean": 0.0,
+     "observed": {
+      "max": 0,
+      "min": 0,
+      "n": 6
+     },
+     "paired_human": {
+      "max": 0,
+      "min": 0,
+      "n": 2,
+      "na": null,
+      "value": 0.0
+     },
+     "within_tolerance": true
+    },
+    "item": "emphasize_autonomy",
+    "metric": "item_miss",
+    "n": 2,
+    "na": null,
+    "of": 2,
+    "repeats": 3,
+    "session": null,
+    "value": 0.0
+   },
+   {
+    "best": false,
+    "combo": "miti|claude/synthetic-large/low",
+    "extra": {
+     "bias": -0.3333333333333333,
+     "cohort": {
+      "of": 2,
+      "paired": 2
+     },
+     "human": {
+      "max": 1,
+      "min": 0,
+      "n": 2,
+      "values": [
+       {
+        "session_id": "item:syn-01",
+        "value": 0
+       },
+       {
+        "session_id": "item:syn-02",
+        "value": 1
+       }
+      ]
+     },
+     "kind": "count",
+     "mean": 0.16666666666666666,
+     "observed": {
+      "max": 1,
+      "min": 0,
+      "n": 6
+     },
+     "paired_human": {
+      "max": 1,
+      "min": 0,
+      "n": 2,
+      "na": null,
+      "value": 0.5
+     },
+     "within_tolerance": true
+    },
+    "item": "confront",
+    "metric": "item_miss",
+    "n": 2,
+    "na": null,
+    "of": 2,
+    "repeats": 3,
+    "session": null,
+    "value": 0.3333333333333333
+   },
+   {
+    "best": true,
+    "combo": "miti|openai/synthetic-mid/low",
+    "extra": {
+     "bias": 0.0,
+     "cohort": {
+      "of": 2,
+      "paired": 2
+     },
+     "human": {
+      "max": 1,
+      "min": 0,
+      "n": 2,
+      "values": [
+       {
+        "session_id": "item:syn-01",
+        "value": 0
+       },
+       {
+        "session_id": "item:syn-02",
+        "value": 1
+       }
+      ]
+     },
+     "kind": "count",
+     "mean": 0.5,
+     "observed": {
+      "max": 1,
+      "min": 0,
+      "n": 6
+     },
+     "paired_human": {
+      "max": 1,
+      "min": 0,
+      "n": 2,
+      "na": null,
+      "value": 0.5
+     },
+     "within_tolerance": true
+    },
+    "item": "confront",
+    "metric": "item_miss",
+    "n": 2,
+    "na": null,
+    "of": 2,
+    "repeats": 3,
+    "session": null,
+    "value": 0.0
+   }
+  ],
+  "slots": [
+   {
+    "best": true,
+    "combo": "miti|claude/synthetic-large/low",
+    "extra": {
+     "aligned": 9,
+     "codes_labeled": [
+      "gi",
+      "persuade",
+      "persuade_permission",
+      "question",
+      "sr",
+      "cr",
+      "affirm",
+      "seek_collab",
+      "emphasize_autonomy",
+      "confront"
+     ],
+     "lane": null,
+     "macro_f1": 0.7277777777777779,
+     "missing": null,
+     "per_code": {
+      "affirm": {
+       "f1": 0.6666666666666666,
+       "p": 1.0,
+       "r": 0.6666666666666666
+      },
+      "confront": {
+       "f1": 0.3333333333333333,
+       "p": 1.0,
+       "r": 0.3333333333333333
+      },
+      "cr": {
+       "f1": 0.8888888888888888,
+       "p": 0.8333333333333333,
+       "r": 1.0
+      },
+      "emphasize_autonomy": {
+       "f1": null,
+       "p": null,
+       "r": null
+      },
+      "gi": {
+       "f1": 0.3333333333333333,
+       "p": 1.0,
+       "r": 0.3333333333333333
+      },
+      "persuade": {
+       "f1": null,
+       "p": null,
+       "r": null
+      },
+      "persuade_permission": {
+       "f1": null,
+       "p": null,
+       "r": null
+      },
+      "question": {
+       "f1": 1.0,
+       "p": 1.0,
+       "r": 1.0
+      },
+      "seek_collab": {
+       "f1": null,
+       "p": null,
+       "r": null
+      },
+      "sr": {
+       "f1": 0.6666666666666666,
+       "p": 1.0,
+       "r": 0.6666666666666666
+      }
+     },
+     "skipped_volleys": 1
+    },
+    "item": null,
+    "metric": "slot_detail",
+    "n": 2,
+    "na": null,
+    "of": 0,
+    "repeats": 3,
+    "session": null,
+    "value": 0.75
+   },
+   {
+    "best": false,
+    "combo": "miti|openai/synthetic-mid/low",
+    "extra": {
+     "aligned": 9,
+     "codes_labeled": [
+      "gi",
+      "persuade",
+      "persuade_permission",
+      "question",
+      "sr",
+      "cr",
+      "affirm",
+      "seek_collab",
+      "emphasize_autonomy",
+      "confront"
+     ],
+     "lane": null,
+     "macro_f1": 0.05,
+     "missing": null,
+     "per_code": {
+      "affirm": {
+       "f1": 0.0,
+       "p": 0.0,
+       "r": 0.0
+      },
+      "confront": {
+       "f1": 0.0,
+       "p": 0.0,
+       "r": 0.0
+      },
+      "cr": {
+       "f1": 0.0,
+       "p": 0.0,
+       "r": 0.0
+      },
+      "emphasize_autonomy": {
+       "f1": null,
+       "p": null,
+       "r": null
+      },
+      "gi": {
+       "f1": 0.0,
+       "p": 0.0,
+       "r": 0.0
+      },
+      "persuade": {
+       "f1": null,
+       "p": null,
+       "r": null
+      },
+      "persuade_permission": {
+       "f1": null,
+       "p": null,
+       "r": null
+      },
+      "question": {
+       "f1": 0.25,
+       "p": 0.25,
+       "r": 0.25
+      },
+      "seek_collab": {
+       "f1": null,
+       "p": null,
+       "r": null
+      },
+      "sr": {
+       "f1": 0.0,
+       "p": 0.0,
+       "r": 0.0
+      }
+     },
+     "skipped_volleys": 1
+    },
+    "item": null,
+    "metric": "slot_detail",
+    "n": 2,
+    "na": null,
+    "of": 0,
+    "repeats": 3,
+    "session": null,
+    "value": 0.1
+   }
+  ]
+ },
+ "more-analysis": {
+  "analysis-verdict": [
+   {
+    "best": true,
+    "combo": "miti|openai/synthetic-mid/low",
+    "extra": {
+     "claims": [
+      {
+       "combo": "miti|openai/synthetic-mid/low",
+       "metric": "count_error",
+       "n": 2,
+       "value": 0.0
+      }
+     ],
+     "text": "Lowest Count error: openai/synthetic-mid/low (0.0; 2 sessions)."
+    },
+    "item": null,
+    "metric": "verdict",
+    "n": 2,
+    "na": null,
+    "of": 0,
+    "repeats": 0,
+    "session": null,
+    "value": 0.0
+   }
+  ],
+  "baseline": [
+   {
+    "best": false,
+    "combo": "",
+    "extra": {},
+    "item": null,
+    "metric": "baseline",
+    "n": 0,
+    "na": {
+     "reason": "needs a second human coder, not in this dataset"
+    },
+    "of": 0,
+    "repeats": 0,
+    "session": null,
+    "value": null
+   }
+  ],
+  "error-vs-length": [
+   {
+    "best": false,
+    "combo": "miti|claude/synthetic-large/low",
+    "extra": {
+     "turns": 11,
+     "words": 53
+    },
+    "item": null,
+    "metric": "error_vs_length",
+    "n": 1,
+    "na": null,
+    "of": 0,
+    "repeats": 3,
+    "session": "item:syn-01",
+    "value": 2.3333333333333335
+   },
+   {
+    "best": true,
+    "combo": "miti|openai/synthetic-mid/low",
+    "extra": {
+     "turns": 11,
+     "words": 53
+    },
+    "item": null,
+    "metric": "error_vs_length",
+    "n": 1,
+    "na": null,
+    "of": 0,
+    "repeats": 3,
+    "session": "item:syn-01",
+    "value": 0.0
+   },
+   {
+    "best": false,
+    "combo": "miti|claude/synthetic-large/low",
+    "extra": {
+     "turns": 9,
+     "words": 39
+    },
+    "item": null,
+    "metric": "error_vs_length",
+    "n": 1,
+    "na": null,
+    "of": 0,
+    "repeats": 3,
+    "session": "item:syn-02",
+    "value": 0.6666666666666666
+   },
+   {
+    "best": true,
+    "combo": "miti|openai/synthetic-mid/low",
+    "extra": {
+     "turns": 9,
+     "words": 39
+    },
+    "item": null,
+    "metric": "error_vs_length",
+    "n": 1,
+    "na": null,
+    "of": 0,
+    "repeats": 3,
+    "session": "item:syn-02",
+    "value": 0.0
+   }
+  ],
+  "frontier": [
+   {
+    "best": false,
+    "combo": "miti|claude/synthetic-large/low",
+    "extra": {
+     "bias": -0.8333333333333333,
+     "codes_labeled": 10,
+     "codes_total": 10,
+     "mean": null,
+     "within_tolerance": null
+    },
+    "item": null,
+    "metric": "count_error",
+    "n": 2,
+    "na": null,
+    "of": 2,
+    "repeats": 3,
+    "session": null,
+    "value": 1.4999999999999998
+   },
+   {
+    "best": true,
+    "combo": "miti|openai/synthetic-mid/low",
+    "extra": {
+     "bias": 0.0,
+     "codes_labeled": 10,
+     "codes_total": 10,
+     "mean": null,
+     "within_tolerance": null
+    },
+    "item": null,
+    "metric": "count_error",
+    "n": 2,
+    "na": null,
+    "of": 2,
+    "repeats": 3,
+    "session": null,
+    "value": 0.0
+   },
+   {
+    "best": true,
+    "combo": "miti|openai/synthetic-mid/low",
+    "extra": {
+     "cost_n": 6,
+     "count_error": 0.0,
+     "status": "points"
+    },
+    "item": null,
+    "metric": "frontier",
+    "n": 2,
+    "na": null,
+    "of": 0,
+    "repeats": 0,
+    "session": null,
+    "value": 0.01615
+   },
+   {
+    "best": false,
+    "combo": "miti|claude/synthetic-large/low",
+    "extra": {
+     "cost_n": 6,
+     "count_error": 1.4999999999999998,
+     "status": "dominated"
+    },
+    "item": null,
+    "metric": "frontier",
+    "n": 2,
+    "na": null,
+    "of": 0,
+    "repeats": 0,
+    "session": null,
+    "value": 0.05295
+   }
+  ],
+  "grid": [
+   {
+    "best": false,
+    "combo": "miti|claude/synthetic-large/low",
+    "extra": {
+     "codes_labeled": 10,
+     "observed": {
+      "max": 3,
+      "min": 1,
+      "n": 3
+     }
+    },
+    "item": null,
+    "metric": "interview_miss",
+    "n": 1,
+    "na": null,
+    "of": 0,
+    "repeats": 3,
+    "session": "item:syn-01",
+    "value": 2.3333333333333335
+   },
+   {
+    "best": true,
+    "combo": "miti|openai/synthetic-mid/low",
+    "extra": {
+     "codes_labeled": 10,
+     "observed": {
+      "max": 0,
+      "min": 0,
+      "n": 3
+     }
+    },
+    "item": null,
+    "metric": "interview_miss",
+    "n": 1,
+    "na": null,
+    "of": 0,
+    "repeats": 3,
+    "session": "item:syn-01",
+    "value": 0.0
+   },
+   {
+    "best": false,
+    "combo": "miti|claude/synthetic-large/low",
+    "extra": {
+     "codes_labeled": 10,
+     "observed": {
+      "max": 1,
+      "min": 0,
+      "n": 3
+     }
+    },
+    "item": null,
+    "metric": "interview_miss",
+    "n": 1,
+    "na": null,
+    "of": 0,
+    "repeats": 3,
+    "session": "item:syn-02",
+    "value": 0.6666666666666666
+   },
+   {
+    "best": true,
+    "combo": "miti|openai/synthetic-mid/low",
+    "extra": {
+     "codes_labeled": 10,
+     "observed": {
+      "max": 0,
+      "min": 0,
+      "n": 3
+     }
+    },
+    "item": null,
+    "metric": "interview_miss",
+    "n": 1,
+    "na": null,
+    "of": 0,
+    "repeats": 3,
+    "session": "item:syn-02",
+    "value": 0.0
+   }
+  ],
+  "reliability": [
+   {
+    "best": true,
+    "combo": "miti|claude/synthetic-large/low",
+    "extra": {
+     "observed": {
+      "max": 4.0,
+      "min": 4.0,
+      "n": 6
+     }
+    },
+    "item": "technical",
+    "metric": "level_agreement",
+    "n": 2,
+    "na": null,
+    "of": 0,
+    "repeats": 0,
+    "session": null,
+    "value": 1.0
+   },
+   {
+    "best": true,
+    "combo": "miti|claude/synthetic-large/low",
+    "extra": {
+     "observed": {
+      "max": 4.0,
+      "min": 4.0,
+      "n": 6
+     }
+    },
+    "item": "relational",
+    "metric": "level_agreement",
+    "n": 2,
+    "na": null,
+    "of": 0,
+    "repeats": 0,
+    "session": null,
+    "value": 1.0
+   },
+   {
+    "best": true,
+    "combo": "miti|claude/synthetic-large/low",
+    "extra": {
+     "observed": {
+      "max": 1.0,
+      "min": 0.5,
+      "n": 6
+     }
+    },
+    "item": "pct_cr",
+    "metric": "level_agreement",
+    "n": 2,
+    "na": null,
+    "of": 0,
+    "repeats": 0,
+    "session": null,
+    "value": 1.0
+   },
+   {
+    "best": true,
+    "combo": "miti|claude/synthetic-large/low",
+    "extra": {
+     "observed": {
+      "max": 2.0,
+      "min": 1.0,
+      "n": 6
+     }
+    },
+    "item": "reflection_question_ratio",
+    "metric": "level_agreement",
+    "n": 2,
+    "na": null,
+    "of": 0,
+    "repeats": 0,
+    "session": null,
+    "value": 1.0
+   },
+   {
+    "best": true,
+    "combo": "miti|openai/synthetic-mid/low",
+    "extra": {
+     "observed": {
+      "max": 4.0,
+      "min": 4.0,
+      "n": 6
+     }
+    },
+    "item": "technical",
+    "metric": "level_agreement",
+    "n": 2,
+    "na": null,
+    "of": 0,
+    "repeats": 0,
+    "session": null,
+    "value": 1.0
+   },
+   {
+    "best": true,
+    "combo": "miti|openai/synthetic-mid/low",
+    "extra": {
+     "observed": {
+      "max": 4.0,
+      "min": 4.0,
+      "n": 6
+     }
+    },
+    "item": "relational",
+    "metric": "level_agreement",
+    "n": 2,
+    "na": null,
+    "of": 0,
+    "repeats": 0,
+    "session": null,
+    "value": 1.0
+   },
+   {
+    "best": true,
+    "combo": "miti|openai/synthetic-mid/low",
+    "extra": {
+     "observed": {
+      "max": 0.5,
+      "min": 0.5,
+      "n": 6
+     }
+    },
+    "item": "pct_cr",
+    "metric": "level_agreement",
+    "n": 2,
+    "na": null,
+    "of": 0,
+    "repeats": 0,
+    "session": null,
+    "value": 1.0
+   },
+   {
+    "best": true,
+    "combo": "miti|openai/synthetic-mid/low",
+    "extra": {
+     "observed": {
+      "max": 2.0,
+      "min": 1.0,
+      "n": 6
+     }
+    },
+    "item": "reflection_question_ratio",
+    "metric": "level_agreement",
+    "n": 2,
+    "na": null,
+    "of": 0,
+    "repeats": 0,
+    "session": null,
+    "value": 1.0
+   },
+   {
+    "best": true,
+    "combo": "miti|claude/synthetic-large/low",
+    "extra": {
+     "agree": 8
+    },
+    "item": "globals",
+    "metric": "repeat_agreement",
+    "n": 8,
+    "na": null,
+    "of": 0,
+    "repeats": 0,
+    "session": null,
+    "value": 1.0
+   },
+   {
+    "best": false,
+    "combo": "miti|claude/synthetic-large/low",
+    "extra": {
+     "agree": 5
+    },
+    "item": "lines",
+    "metric": "repeat_agreement",
+    "n": 9,
+    "na": null,
+    "of": 0,
+    "repeats": 0,
+    "session": null,
+    "value": 0.5555555555555556
+   },
+   {
+    "best": true,
+    "combo": "miti|openai/synthetic-mid/low",
+    "extra": {
+     "agree": 8
+    },
+    "item": "globals",
+    "metric": "repeat_agreement",
+    "n": 8,
+    "na": null,
+    "of": 0,
+    "repeats": 0,
+    "session": null,
+    "value": 1.0
+   },
+   {
+    "best": true,
+    "combo": "miti|openai/synthetic-mid/low",
+    "extra": {
+     "agree": 9
+    },
+    "item": "lines",
+    "metric": "repeat_agreement",
+    "n": 9,
+    "na": null,
+    "of": 0,
+    "repeats": 0,
+    "session": null,
+    "value": 1.0
+   },
+   {
+    "best": true,
+    "combo": "miti|claude/synthetic-large/low",
+    "extra": {
+     "cell": []
+    },
+    "item": null,
+    "metric": "ops_failures",
+    "n": 1,
+    "na": null,
+    "of": 0,
+    "repeats": 0,
+    "session": null,
+    "value": 0
+   },
+   {
+    "best": true,
+    "combo": "miti|openai/synthetic-mid/low",
+    "extra": {
+     "cell": []
+    },
+    "item": null,
+    "metric": "ops_failures",
+    "n": 1,
+    "na": null,
+    "of": 0,
+    "repeats": 0,
+    "session": null,
+    "value": 0
+   },
+   {
+    "best": true,
+    "combo": "miti|claude/synthetic-large/low",
+    "extra": {
+     "cell": {
+      "mean_seconds": 75.0,
+      "n": 6,
+      "retried_runs": 0
+     }
+    },
+    "item": null,
+    "metric": "ops_time",
+    "n": 6,
+    "na": null,
+    "of": 0,
+    "repeats": 0,
+    "session": null,
+    "value": 75.0
+   },
+   {
+    "best": true,
+    "combo": "miti|openai/synthetic-mid/low",
+    "extra": {
+     "cell": {
+      "mean_seconds": 75.0,
+      "n": 6,
+      "retried_runs": 0
+     }
+    },
+    "item": null,
+    "metric": "ops_time",
+    "n": 6,
+    "na": null,
+    "of": 0,
+    "repeats": 0,
+    "session": null,
+    "value": 75.0
+   }
+  ]
+ },
+ "overview": {
+  "heatmap": [
+   {
+    "best": false,
+    "combo": "miti|claude/synthetic-large/low",
+    "extra": {
+     "bias": -0.3333333333333333,
+     "cohort": {
+      "of": 2,
+      "paired": 2
+     },
+     "human": {
+      "max": 1,
+      "min": 0,
+      "n": 2,
+      "values": [
+       {
+        "session_id": "item:syn-01",
+        "value": 1
+       },
+       {
+        "session_id": "item:syn-02",
+        "value": 0
+       }
+      ]
+     },
+     "kind": "count",
+     "mean": 0.16666666666666666,
+     "observed": {
+      "max": 1,
+      "min": 0,
+      "n": 6
+     },
+     "paired_human": {
+      "max": 1,
+      "min": 0,
+      "n": 2,
+      "na": null,
+      "value": 0.5
+     },
+     "within_tolerance": true
+    },
+    "item": "gi",
+    "metric": "item_miss",
+    "n": 2,
+    "na": null,
+    "of": 2,
+    "repeats": 3,
+    "session": null,
+    "value": 0.3333333333333333
+   },
+   {
+    "best": true,
+    "combo": "miti|openai/synthetic-mid/low",
+    "extra": {
+     "bias": 0.0,
+     "cohort": {
+      "of": 2,
+      "paired": 2
+     },
+     "human": {
+      "max": 1,
+      "min": 0,
+      "n": 2,
+      "values": [
+       {
+        "session_id": "item:syn-01",
+        "value": 1
+       },
+       {
+        "session_id": "item:syn-02",
+        "value": 0
+       }
+      ]
+     },
+     "kind": "count",
+     "mean": 0.5,
+     "observed": {
+      "max": 1,
+      "min": 0,
+      "n": 6
+     },
+     "paired_human": {
+      "max": 1,
+      "min": 0,
+      "n": 2,
+      "na": null,
+      "value": 0.5
+     },
+     "within_tolerance": true
+    },
+    "item": "gi",
+    "metric": "item_miss",
+    "n": 2,
+    "na": null,
+    "of": 2,
+    "repeats": 3,
+    "session": null,
+    "value": 0.0
+   },
+   {
+    "best": true,
+    "combo": "miti|claude/synthetic-large/low",
+    "extra": {
+     "bias": 0.0,
+     "cohort": {
+      "of": 2,
+      "paired": 2
+     },
+     "human": {
+      "max": 0,
+      "min": 0,
+      "n": 2,
+      "values": [
+       {
+        "session_id": "item:syn-01",
+        "value": 0
+       },
+       {
+        "session_id": "item:syn-02",
+        "value": 0
+       }
+      ]
+     },
+     "kind": "count",
+     "mean": 0.0,
+     "observed": {
+      "max": 0,
+      "min": 0,
+      "n": 6
+     },
+     "paired_human": {
+      "max": 0,
+      "min": 0,
+      "n": 2,
+      "na": null,
+      "value": 0.0
+     },
+     "within_tolerance": true
+    },
+    "item": "persuade",
+    "metric": "item_miss",
+    "n": 2,
+    "na": null,
+    "of": 2,
+    "repeats": 3,
+    "session": null,
+    "value": 0.0
+   },
+   {
+    "best": true,
+    "combo": "miti|openai/synthetic-mid/low",
+    "extra": {
+     "bias": 0.0,
+     "cohort": {
+      "of": 2,
+      "paired": 2
+     },
+     "human": {
+      "max": 0,
+      "min": 0,
+      "n": 2,
+      "values": [
+       {
+        "session_id": "item:syn-01",
+        "value": 0
+       },
+       {
+        "session_id": "item:syn-02",
+        "value": 0
+       }
+      ]
+     },
+     "kind": "count",
+     "mean": 0.0,
+     "observed": {
+      "max": 0,
+      "min": 0,
+      "n": 6
+     },
+     "paired_human": {
+      "max": 0,
+      "min": 0,
+      "n": 2,
+      "na": null,
+      "value": 0.0
+     },
+     "within_tolerance": true
+    },
+    "item": "persuade",
+    "metric": "item_miss",
+    "n": 2,
+    "na": null,
+    "of": 2,
+    "repeats": 3,
+    "session": null,
+    "value": 0.0
+   },
+   {
+    "best": true,
+    "combo": "miti|claude/synthetic-large/low",
+    "extra": {
+     "bias": 0.0,
+     "cohort": {
+      "of": 2,
+      "paired": 2
+     },
+     "human": {
+      "max": 0,
+      "min": 0,
+      "n": 2,
+      "values": [
+       {
+        "session_id": "item:syn-01",
+        "value": 0
+       },
+       {
+        "session_id": "item:syn-02",
+        "value": 0
+       }
+      ]
+     },
+     "kind": "count",
+     "mean": 0.0,
+     "observed": {
+      "max": 0,
+      "min": 0,
+      "n": 6
+     },
+     "paired_human": {
+      "max": 0,
+      "min": 0,
+      "n": 2,
+      "na": null,
+      "value": 0.0
+     },
+     "within_tolerance": true
+    },
+    "item": "persuade_permission",
+    "metric": "item_miss",
+    "n": 2,
+    "na": null,
+    "of": 2,
+    "repeats": 3,
+    "session": null,
+    "value": 0.0
+   },
+   {
+    "best": true,
+    "combo": "miti|openai/synthetic-mid/low",
+    "extra": {
+     "bias": 0.0,
+     "cohort": {
+      "of": 2,
+      "paired": 2
+     },
+     "human": {
+      "max": 0,
+      "min": 0,
+      "n": 2,
+      "values": [
+       {
+        "session_id": "item:syn-01",
+        "value": 0
+       },
+       {
+        "session_id": "item:syn-02",
+        "value": 0
+       }
+      ]
+     },
+     "kind": "count",
+     "mean": 0.0,
+     "observed": {
+      "max": 0,
+      "min": 0,
+      "n": 6
+     },
+     "paired_human": {
+      "max": 0,
+      "min": 0,
+      "n": 2,
+      "na": null,
+      "value": 0.0
+     },
+     "within_tolerance": true
+    },
+    "item": "persuade_permission",
+    "metric": "item_miss",
+    "n": 2,
+    "na": null,
+    "of": 2,
+    "repeats": 3,
+    "session": null,
+    "value": 0.0
+   },
+   {
+    "best": true,
+    "combo": "miti|claude/synthetic-large/low",
+    "extra": {
+     "bias": 0.0,
+     "cohort": {
+      "of": 2,
+      "paired": 2
+     },
+     "human": {
+      "max": 2,
+      "min": 1,
+      "n": 2,
+      "values": [
+       {
+        "session_id": "item:syn-01",
+        "value": 2
+       },
+       {
+        "session_id": "item:syn-02",
+        "value": 1
+       }
+      ]
+     },
+     "kind": "count",
+     "mean": 1.5,
+     "observed": {
+      "max": 2,
+      "min": 1,
+      "n": 6
+     },
+     "paired_human": {
+      "max": 2,
+      "min": 1,
+      "n": 2,
+      "na": null,
+      "value": 1.5
+     },
+     "within_tolerance": true
+    },
+    "item": "question",
+    "metric": "item_miss",
+    "n": 2,
+    "na": null,
+    "of": 2,
+    "repeats": 3,
+    "session": null,
+    "value": 0.0
+   },
+   {
+    "best": true,
+    "combo": "miti|openai/synthetic-mid/low",
+    "extra": {
+     "bias": 0.0,
+     "cohort": {
+      "of": 2,
+      "paired": 2
+     },
+     "human": {
+      "max": 2,
+      "min": 1,
+      "n": 2,
+      "values": [
+       {
+        "session_id": "item:syn-01",
+        "value": 2
+       },
+       {
+        "session_id": "item:syn-02",
+        "value": 1
+       }
+      ]
+     },
+     "kind": "count",
+     "mean": 1.5,
+     "observed": {
+      "max": 2,
+      "min": 1,
+      "n": 6
+     },
+     "paired_human": {
+      "max": 2,
+      "min": 1,
+      "n": 2,
+      "na": null,
+      "value": 1.5
+     },
+     "within_tolerance": true
+    },
+    "item": "question",
+    "metric": "item_miss",
+    "n": 2,
+    "na": null,
+    "of": 2,
+    "repeats": 3,
+    "session": null,
+    "value": 0.0
+   },
+   {
+    "best": false,
+    "combo": "miti|claude/synthetic-large/low",
+    "extra": {
+     "bias": -0.3333333333333333,
+     "cohort": {
+      "of": 2,
+      "paired": 2
+     },
+     "human": {
+      "max": 1,
+      "min": 1,
+      "n": 2,
+      "values": [
+       {
+        "session_id": "item:syn-01",
+        "value": 1
+       },
+       {
+        "session_id": "item:syn-02",
+        "value": 1
+       }
+      ]
+     },
+     "kind": "count",
+     "mean": 0.6666666666666666,
+     "observed": {
+      "max": 1,
+      "min": 0,
+      "n": 6
+     },
+     "paired_human": {
+      "max": 1,
+      "min": 1,
+      "n": 2,
+      "na": null,
+      "value": 1.0
+     },
+     "within_tolerance": true
+    },
+    "item": "sr",
+    "metric": "item_miss",
+    "n": 2,
+    "na": null,
+    "of": 2,
+    "repeats": 3,
+    "session": null,
+    "value": 0.3333333333333333
+   },
+   {
+    "best": true,
+    "combo": "miti|openai/synthetic-mid/low",
+    "extra": {
+     "bias": 0.0,
+     "cohort": {
+      "of": 2,
+      "paired": 2
+     },
+     "human": {
+      "max": 1,
+      "min": 1,
+      "n": 2,
+      "values": [
+       {
+        "session_id": "item:syn-01",
+        "value": 1
+       },
+       {
+        "session_id": "item:syn-02",
+        "value": 1
+       }
+      ]
+     },
+     "kind": "count",
+     "mean": 1.0,
+     "observed": {
+      "max": 1,
+      "min": 1,
+      "n": 6
+     },
+     "paired_human": {
+      "max": 1,
+      "min": 1,
+      "n": 2,
+      "na": null,
+      "value": 1.0
+     },
+     "within_tolerance": true
+    },
+    "item": "sr",
+    "metric": "item_miss",
+    "n": 2,
+    "na": null,
+    "of": 2,
+    "repeats": 3,
+    "session": null,
+    "value": 0.0
+   },
+   {
+    "best": false,
+    "combo": "miti|claude/synthetic-large/low",
+    "extra": {
+     "bias": 0.3333333333333333,
+     "cohort": {
+      "of": 2,
+      "paired": 2
+     },
+     "human": {
+      "max": 1,
+      "min": 1,
+      "n": 2,
+      "values": [
+       {
+        "session_id": "item:syn-01",
+        "value": 1
+       },
+       {
+        "session_id": "item:syn-02",
+        "value": 1
+       }
+      ]
+     },
+     "kind": "count",
+     "mean": 1.3333333333333335,
+     "observed": {
+      "max": 2,
+      "min": 1,
+      "n": 6
+     },
+     "paired_human": {
+      "max": 1,
+      "min": 1,
+      "n": 2,
+      "na": null,
+      "value": 1.0000000000000002
+     },
+     "within_tolerance": true
+    },
+    "item": "cr",
+    "metric": "item_miss",
+    "n": 2,
+    "na": null,
+    "of": 2,
+    "repeats": 3,
+    "session": null,
+    "value": 0.3333333333333333
+   },
+   {
+    "best": true,
+    "combo": "miti|openai/synthetic-mid/low",
+    "extra": {
+     "bias": 0.0,
+     "cohort": {
+      "of": 2,
+      "paired": 2
+     },
+     "human": {
+      "max": 1,
+      "min": 1,
+      "n": 2,
+      "values": [
+       {
+        "session_id": "item:syn-01",
+        "value": 1
+       },
+       {
+        "session_id": "item:syn-02",
+        "value": 1
+       }
+      ]
+     },
+     "kind": "count",
+     "mean": 1.0,
+     "observed": {
+      "max": 1,
+      "min": 1,
+      "n": 6
+     },
+     "paired_human": {
+      "max": 1,
+      "min": 1,
+      "n": 2,
+      "na": null,
+      "value": 1.0000000000000002
+     },
+     "within_tolerance": true
+    },
+    "item": "cr",
+    "metric": "item_miss",
+    "n": 2,
+    "na": null,
+    "of": 2,
+    "repeats": 3,
+    "session": null,
+    "value": 0.0
+   },
+   {
+    "best": false,
+    "combo": "miti|claude/synthetic-large/low",
+    "extra": {
+     "bias": -0.16666666666666666,
+     "cohort": {
+      "of": 2,
+      "paired": 2
+     },
+     "human": {
+      "max": 1,
+      "min": 0,
+      "n": 2,
+      "values": [
+       {
+        "session_id": "item:syn-01",
+        "value": 1
+       },
+       {
+        "session_id": "item:syn-02",
+        "value": 0
+       }
+      ]
+     },
+     "kind": "count",
+     "mean": 0.3333333333333333,
+     "observed": {
+      "max": 1,
+      "min": 0,
+      "n": 6
+     },
+     "paired_human": {
+      "max": 1,
+      "min": 0,
+      "n": 2,
+      "na": null,
+      "value": 0.5
+     },
+     "within_tolerance": true
+    },
+    "item": "affirm",
+    "metric": "item_miss",
+    "n": 2,
+    "na": null,
+    "of": 2,
+    "repeats": 3,
+    "session": null,
+    "value": 0.16666666666666666
+   },
+   {
+    "best": true,
+    "combo": "miti|openai/synthetic-mid/low",
+    "extra": {
+     "bias": 0.0,
+     "cohort": {
+      "of": 2,
+      "paired": 2
+     },
+     "human": {
+      "max": 1,
+      "min": 0,
+      "n": 2,
+      "values": [
+       {
+        "session_id": "item:syn-01",
+        "value": 1
+       },
+       {
+        "session_id": "item:syn-02",
+        "value": 0
+       }
+      ]
+     },
+     "kind": "count",
+     "mean": 0.5,
+     "observed": {
+      "max": 1,
+      "min": 0,
+      "n": 6
+     },
+     "paired_human": {
+      "max": 1,
+      "min": 0,
+      "n": 2,
+      "na": null,
+      "value": 0.5
+     },
+     "within_tolerance": true
+    },
+    "item": "affirm",
+    "metric": "item_miss",
+    "n": 2,
+    "na": null,
+    "of": 2,
+    "repeats": 3,
+    "session": null,
+    "value": 0.0
+   },
+   {
+    "best": true,
+    "combo": "miti|claude/synthetic-large/low",
+    "extra": {
+     "bias": 0.0,
+     "cohort": {
+      "of": 2,
+      "paired": 2
+     },
+     "human": {
+      "max": 0,
+      "min": 0,
+      "n": 2,
+      "values": [
+       {
+        "session_id": "item:syn-01",
+        "value": 0
+       },
+       {
+        "session_id": "item:syn-02",
+        "value": 0
+       }
+      ]
+     },
+     "kind": "count",
+     "mean": 0.0,
+     "observed": {
+      "max": 0,
+      "min": 0,
+      "n": 6
+     },
+     "paired_human": {
+      "max": 0,
+      "min": 0,
+      "n": 2,
+      "na": null,
+      "value": 0.0
+     },
+     "within_tolerance": true
+    },
+    "item": "seek_collab",
+    "metric": "item_miss",
+    "n": 2,
+    "na": null,
+    "of": 2,
+    "repeats": 3,
+    "session": null,
+    "value": 0.0
+   },
+   {
+    "best": true,
+    "combo": "miti|openai/synthetic-mid/low",
+    "extra": {
+     "bias": 0.0,
+     "cohort": {
+      "of": 2,
+      "paired": 2
+     },
+     "human": {
+      "max": 0,
+      "min": 0,
+      "n": 2,
+      "values": [
+       {
+        "session_id": "item:syn-01",
+        "value": 0
+       },
+       {
+        "session_id": "item:syn-02",
+        "value": 0
+       }
+      ]
+     },
+     "kind": "count",
+     "mean": 0.0,
+     "observed": {
+      "max": 0,
+      "min": 0,
+      "n": 6
+     },
+     "paired_human": {
+      "max": 0,
+      "min": 0,
+      "n": 2,
+      "na": null,
+      "value": 0.0
+     },
+     "within_tolerance": true
+    },
+    "item": "seek_collab",
+    "metric": "item_miss",
+    "n": 2,
+    "na": null,
+    "of": 2,
+    "repeats": 3,
+    "session": null,
+    "value": 0.0
+   },
+   {
+    "best": true,
+    "combo": "miti|claude/synthetic-large/low",
+    "extra": {
+     "bias": 0.0,
+     "cohort": {
+      "of": 2,
+      "paired": 2
+     },
+     "human": {
+      "max": 0,
+      "min": 0,
+      "n": 2,
+      "values": [
+       {
+        "session_id": "item:syn-01",
+        "value": 0
+       },
+       {
+        "session_id": "item:syn-02",
+        "value": 0
+       }
+      ]
+     },
+     "kind": "count",
+     "mean": 0.0,
+     "observed": {
+      "max": 0,
+      "min": 0,
+      "n": 6
+     },
+     "paired_human": {
+      "max": 0,
+      "min": 0,
+      "n": 2,
+      "na": null,
+      "value": 0.0
+     },
+     "within_tolerance": true
+    },
+    "item": "emphasize_autonomy",
+    "metric": "item_miss",
+    "n": 2,
+    "na": null,
+    "of": 2,
+    "repeats": 3,
+    "session": null,
+    "value": 0.0
+   },
+   {
+    "best": true,
+    "combo": "miti|openai/synthetic-mid/low",
+    "extra": {
+     "bias": 0.0,
+     "cohort": {
+      "of": 2,
+      "paired": 2
+     },
+     "human": {
+      "max": 0,
+      "min": 0,
+      "n": 2,
+      "values": [
+       {
+        "session_id": "item:syn-01",
+        "value": 0
+       },
+       {
+        "session_id": "item:syn-02",
+        "value": 0
+       }
+      ]
+     },
+     "kind": "count",
+     "mean": 0.0,
+     "observed": {
+      "max": 0,
+      "min": 0,
+      "n": 6
+     },
+     "paired_human": {
+      "max": 0,
+      "min": 0,
+      "n": 2,
+      "na": null,
+      "value": 0.0
+     },
+     "within_tolerance": true
+    },
+    "item": "emphasize_autonomy",
+    "metric": "item_miss",
+    "n": 2,
+    "na": null,
+    "of": 2,
+    "repeats": 3,
+    "session": null,
+    "value": 0.0
+   },
+   {
+    "best": false,
+    "combo": "miti|claude/synthetic-large/low",
+    "extra": {
+     "bias": -0.3333333333333333,
+     "cohort": {
+      "of": 2,
+      "paired": 2
+     },
+     "human": {
+      "max": 1,
+      "min": 0,
+      "n": 2,
+      "values": [
+       {
+        "session_id": "item:syn-01",
+        "value": 0
+       },
+       {
+        "session_id": "item:syn-02",
+        "value": 1
+       }
+      ]
+     },
+     "kind": "count",
+     "mean": 0.16666666666666666,
+     "observed": {
+      "max": 1,
+      "min": 0,
+      "n": 6
+     },
+     "paired_human": {
+      "max": 1,
+      "min": 0,
+      "n": 2,
+      "na": null,
+      "value": 0.5
+     },
+     "within_tolerance": true
+    },
+    "item": "confront",
+    "metric": "item_miss",
+    "n": 2,
+    "na": null,
+    "of": 2,
+    "repeats": 3,
+    "session": null,
+    "value": 0.3333333333333333
+   },
+   {
+    "best": true,
+    "combo": "miti|openai/synthetic-mid/low",
+    "extra": {
+     "bias": 0.0,
+     "cohort": {
+      "of": 2,
+      "paired": 2
+     },
+     "human": {
+      "max": 1,
+      "min": 0,
+      "n": 2,
+      "values": [
+       {
+        "session_id": "item:syn-01",
+        "value": 0
+       },
+       {
+        "session_id": "item:syn-02",
+        "value": 1
+       }
+      ]
+     },
+     "kind": "count",
+     "mean": 0.5,
+     "observed": {
+      "max": 1,
+      "min": 0,
+      "n": 6
+     },
+     "paired_human": {
+      "max": 1,
+      "min": 0,
+      "n": 2,
+      "na": null,
+      "value": 0.5
+     },
+     "within_tolerance": true
+    },
+    "item": "confront",
+    "metric": "item_miss",
+    "n": 2,
+    "na": null,
+    "of": 2,
+    "repeats": 3,
+    "session": null,
+    "value": 0.0
+   },
+   {
+    "best": true,
+    "combo": "miti|claude/synthetic-large/low",
+    "extra": {
+     "bias": 0.0,
+     "cohort": {
+      "of": 2,
+      "paired": 2
+     },
+     "human": {
+      "max": 4,
+      "min": 4,
+      "n": 2,
+      "values": [
+       {
+        "session_id": "item:syn-01",
+        "value": 4
+       },
+       {
+        "session_id": "item:syn-02",
+        "value": 4
+       }
+      ]
+     },
+     "kind": "global",
+     "mean": null,
+     "observed": {
+      "max": 4,
+      "min": 4,
+      "n": 6
+     },
+     "within_tolerance": true
+    },
+    "item": "cct",
+    "metric": "item_miss",
+    "n": 2,
+    "na": null,
+    "of": 2,
+    "repeats": 3,
+    "session": null,
+    "value": 0.0
+   },
+   {
+    "best": true,
+    "combo": "miti|openai/synthetic-mid/low",
+    "extra": {
+     "bias": 0.0,
+     "cohort": {
+      "of": 2,
+      "paired": 2
+     },
+     "human": {
+      "max": 4,
+      "min": 4,
+      "n": 2,
+      "values": [
+       {
+        "session_id": "item:syn-01",
+        "value": 4
+       },
+       {
+        "session_id": "item:syn-02",
+        "value": 4
+       }
+      ]
+     },
+     "kind": "global",
+     "mean": null,
+     "observed": {
+      "max": 4,
+      "min": 4,
+      "n": 6
+     },
+     "within_tolerance": true
+    },
+    "item": "cct",
+    "metric": "item_miss",
+    "n": 2,
+    "na": null,
+    "of": 2,
+    "repeats": 3,
+    "session": null,
+    "value": 0.0
+   },
+   {
+    "best": true,
+    "combo": "miti|claude/synthetic-large/low",
+    "extra": {
+     "bias": 0.0,
+     "cohort": {
+      "of": 2,
+      "paired": 2
+     },
+     "human": {
+      "max": 4,
+      "min": 4,
+      "n": 2,
+      "values": [
+       {
+        "session_id": "item:syn-01",
+        "value": 4
+       },
+       {
+        "session_id": "item:syn-02",
+        "value": 4
+       }
+      ]
+     },
+     "kind": "global",
+     "mean": null,
+     "observed": {
+      "max": 4,
+      "min": 4,
+      "n": 6
+     },
+     "within_tolerance": true
+    },
+    "item": "sst",
+    "metric": "item_miss",
+    "n": 2,
+    "na": null,
+    "of": 2,
+    "repeats": 3,
+    "session": null,
+    "value": 0.0
+   },
+   {
+    "best": true,
+    "combo": "miti|openai/synthetic-mid/low",
+    "extra": {
+     "bias": 0.0,
+     "cohort": {
+      "of": 2,
+      "paired": 2
+     },
+     "human": {
+      "max": 4,
+      "min": 4,
+      "n": 2,
+      "values": [
+       {
+        "session_id": "item:syn-01",
+        "value": 4
+       },
+       {
+        "session_id": "item:syn-02",
+        "value": 4
+       }
+      ]
+     },
+     "kind": "global",
+     "mean": null,
+     "observed": {
+      "max": 4,
+      "min": 4,
+      "n": 6
+     },
+     "within_tolerance": true
+    },
+    "item": "sst",
+    "metric": "item_miss",
+    "n": 2,
+    "na": null,
+    "of": 2,
+    "repeats": 3,
+    "session": null,
+    "value": 0.0
+   },
+   {
+    "best": true,
+    "combo": "miti|claude/synthetic-large/low",
+    "extra": {
+     "bias": 0.0,
+     "cohort": {
+      "of": 2,
+      "paired": 2
+     },
+     "human": {
+      "max": 4,
+      "min": 4,
+      "n": 2,
+      "values": [
+       {
+        "session_id": "item:syn-01",
+        "value": 4
+       },
+       {
+        "session_id": "item:syn-02",
+        "value": 4
+       }
+      ]
+     },
+     "kind": "global",
+     "mean": null,
+     "observed": {
+      "max": 4,
+      "min": 4,
+      "n": 6
+     },
+     "within_tolerance": true
+    },
+    "item": "partnership",
+    "metric": "item_miss",
+    "n": 2,
+    "na": null,
+    "of": 2,
+    "repeats": 3,
+    "session": null,
+    "value": 0.0
+   },
+   {
+    "best": true,
+    "combo": "miti|openai/synthetic-mid/low",
+    "extra": {
+     "bias": 0.0,
+     "cohort": {
+      "of": 2,
+      "paired": 2
+     },
+     "human": {
+      "max": 4,
+      "min": 4,
+      "n": 2,
+      "values": [
+       {
+        "session_id": "item:syn-01",
+        "value": 4
+       },
+       {
+        "session_id": "item:syn-02",
+        "value": 4
+       }
+      ]
+     },
+     "kind": "global",
+     "mean": null,
+     "observed": {
+      "max": 4,
+      "min": 4,
+      "n": 6
+     },
+     "within_tolerance": true
+    },
+    "item": "partnership",
+    "metric": "item_miss",
+    "n": 2,
+    "na": null,
+    "of": 2,
+    "repeats": 3,
+    "session": null,
+    "value": 0.0
+   },
+   {
+    "best": true,
+    "combo": "miti|claude/synthetic-large/low",
+    "extra": {
+     "bias": 0.0,
+     "cohort": {
+      "of": 2,
+      "paired": 2
+     },
+     "human": {
+      "max": 4,
+      "min": 4,
+      "n": 2,
+      "values": [
+       {
+        "session_id": "item:syn-01",
+        "value": 4
+       },
+       {
+        "session_id": "item:syn-02",
+        "value": 4
+       }
+      ]
+     },
+     "kind": "global",
+     "mean": null,
+     "observed": {
+      "max": 4,
+      "min": 4,
+      "n": 6
+     },
+     "within_tolerance": true
+    },
+    "item": "empathy",
+    "metric": "item_miss",
+    "n": 2,
+    "na": null,
+    "of": 2,
+    "repeats": 3,
+    "session": null,
+    "value": 0.0
+   },
+   {
+    "best": true,
+    "combo": "miti|openai/synthetic-mid/low",
+    "extra": {
+     "bias": 0.0,
+     "cohort": {
+      "of": 2,
+      "paired": 2
+     },
+     "human": {
+      "max": 4,
+      "min": 4,
+      "n": 2,
+      "values": [
+       {
+        "session_id": "item:syn-01",
+        "value": 4
+       },
+       {
+        "session_id": "item:syn-02",
+        "value": 4
+       }
+      ]
+     },
+     "kind": "global",
+     "mean": null,
+     "observed": {
+      "max": 4,
+      "min": 4,
+      "n": 6
+     },
+     "within_tolerance": true
+    },
+    "item": "empathy",
+    "metric": "item_miss",
+    "n": 2,
+    "na": null,
+    "of": 2,
+    "repeats": 3,
+    "session": null,
+    "value": 0.0
+   },
+   {
+    "best": true,
+    "combo": "miti|claude/synthetic-large/low",
+    "extra": {
+     "bias": 0.0,
+     "cohort": {
+      "of": 2,
+      "paired": 2
+     },
+     "human": {
+      "max": 2.0,
+      "min": 1.0,
+      "n": 2,
+      "values": [
+       {
+        "session_id": "item:syn-01",
+        "value": 1.0
+       },
+       {
+        "session_id": "item:syn-02",
+        "value": 2.0
+       }
+      ]
+     },
+     "kind": "ratio",
+     "mean": 1.5,
+     "observed": {
+      "max": 2.0,
+      "min": 1.0,
+      "n": 6
+     },
+     "within_tolerance": null
+    },
+    "item": "reflection_question_ratio",
+    "metric": "item_miss",
+    "n": 2,
+    "na": null,
+    "of": 2,
+    "repeats": 3,
+    "session": null,
+    "value": 0.0
+   },
+   {
+    "best": true,
+    "combo": "miti|openai/synthetic-mid/low",
+    "extra": {
+     "bias": 0.0,
+     "cohort": {
+      "of": 2,
+      "paired": 2
+     },
+     "human": {
+      "max": 2.0,
+      "min": 1.0,
+      "n": 2,
+      "values": [
+       {
+        "session_id": "item:syn-01",
+        "value": 1.0
+       },
+       {
+        "session_id": "item:syn-02",
+        "value": 2.0
+       }
+      ]
+     },
+     "kind": "ratio",
+     "mean": 1.5,
+     "observed": {
+      "max": 2.0,
+      "min": 1.0,
+      "n": 6
+     },
+     "within_tolerance": null
+    },
+    "item": "reflection_question_ratio",
+    "metric": "item_miss",
+    "n": 2,
+    "na": null,
+    "of": 2,
+    "repeats": 3,
+    "session": null,
+    "value": 0.0
+   },
+   {
+    "best": false,
+    "combo": "miti|claude/synthetic-large/low",
+    "extra": {
+     "bias": 0.16666666666666666,
+     "cohort": {
+      "of": 2,
+      "paired": 2
+     },
+     "human": {
+      "max": 0.5,
+      "min": 0.5,
+      "n": 2,
+      "values": [
+       {
+        "session_id": "item:syn-01",
+        "value": 0.5
+       },
+       {
+        "session_id": "item:syn-02",
+        "value": 0.5
+       }
+      ]
+     },
+     "kind": "ratio",
+     "mean": 0.6666666666666667,
+     "observed": {
+      "max": 1.0,
+      "min": 0.5,
+      "n": 6
+     },
+     "within_tolerance": null
+    },
+    "item": "pct_cr",
+    "metric": "item_miss",
+    "n": 2,
+    "na": null,
+    "of": 2,
+    "repeats": 3,
+    "session": null,
+    "value": 0.16666666666666666
+   },
+   {
+    "best": true,
+    "combo": "miti|openai/synthetic-mid/low",
+    "extra": {
+     "bias": 0.0,
+     "cohort": {
+      "of": 2,
+      "paired": 2
+     },
+     "human": {
+      "max": 0.5,
+      "min": 0.5,
+      "n": 2,
+      "values": [
+       {
+        "session_id": "item:syn-01",
+        "value": 0.5
+       },
+       {
+        "session_id": "item:syn-02",
+        "value": 0.5
+       }
+      ]
+     },
+     "kind": "ratio",
+     "mean": 0.5,
+     "observed": {
+      "max": 0.5,
+      "min": 0.5,
+      "n": 6
+     },
+     "within_tolerance": null
+    },
+    "item": "pct_cr",
+    "metric": "item_miss",
+    "n": 2,
+    "na": null,
+    "of": 2,
+    "repeats": 3,
+    "session": null,
+    "value": 0.0
+   }
+  ],
+  "leaderboard": [
+   {
+    "best": false,
+    "combo": "miti|claude/synthetic-large/low",
+    "extra": {
+     "bias": -0.8333333333333333,
+     "codes_labeled": 10,
+     "codes_total": 10,
+     "mean": null,
+     "within_tolerance": null
+    },
+    "item": null,
+    "metric": "count_error",
+    "n": 2,
+    "na": null,
+    "of": 2,
+    "repeats": 3,
+    "session": null,
+    "value": 1.4999999999999998
+   },
+   {
+    "best": true,
+    "combo": "miti|openai/synthetic-mid/low",
+    "extra": {
+     "bias": 0.0,
+     "codes_labeled": 10,
+     "codes_total": 10,
+     "mean": null,
+     "within_tolerance": null
+    },
+    "item": null,
+    "metric": "count_error",
+    "n": 2,
+    "na": null,
+    "of": 2,
+    "repeats": 3,
+    "session": null,
+    "value": 0.0
+   },
+   {
+    "best": true,
+    "combo": "miti|claude/synthetic-large/low",
+    "extra": {},
+    "item": null,
+    "metric": "globals_exact",
+    "n": 2,
+    "na": null,
+    "of": 0,
+    "repeats": 3,
+    "session": null,
+    "value": 1.0
+   },
+   {
+    "best": true,
+    "combo": "miti|openai/synthetic-mid/low",
+    "extra": {},
+    "item": null,
+    "metric": "globals_exact",
+    "n": 2,
+    "na": null,
+    "of": 0,
+    "repeats": 3,
+    "session": null,
+    "value": 1.0
+   },
+   {
+    "best": true,
+    "combo": "miti|claude/synthetic-large/low",
+    "extra": {},
+    "item": null,
+    "metric": "line_accuracy",
+    "n": 2,
+    "na": null,
+    "of": 0,
+    "repeats": 3,
+    "session": null,
+    "value": 0.75
+   },
+   {
+    "best": false,
+    "combo": "miti|openai/synthetic-mid/low",
+    "extra": {},
+    "item": null,
+    "metric": "line_accuracy",
+    "n": 2,
+    "na": null,
+    "of": 0,
+    "repeats": 3,
+    "session": null,
+    "value": 0.10000000000000002
+   },
+   {
+    "best": true,
+    "combo": "miti|claude/synthetic-large/low",
+    "extra": {},
+    "item": null,
+    "metric": "macro_f1",
+    "n": 2,
+    "na": null,
+    "of": 0,
+    "repeats": 3,
+    "session": null,
+    "value": 0.7277777777777779
+   },
+   {
+    "best": false,
+    "combo": "miti|openai/synthetic-mid/low",
+    "extra": {},
+    "item": null,
+    "metric": "macro_f1",
+    "n": 2,
+    "na": null,
+    "of": 0,
+    "repeats": 3,
+    "session": null,
+    "value": 0.05000000000000001
+   },
+   {
+    "best": true,
+    "combo": "miti|claude/synthetic-large/low",
+    "extra": {},
+    "item": null,
+    "metric": "slot_accuracy",
+    "n": 2,
+    "na": null,
+    "of": 0,
+    "repeats": 3,
+    "session": null,
+    "value": 0.75
+   },
+   {
+    "best": false,
+    "combo": "miti|openai/synthetic-mid/low",
+    "extra": {},
+    "item": null,
+    "metric": "slot_accuracy",
+    "n": 2,
+    "na": null,
+    "of": 0,
+    "repeats": 3,
+    "session": null,
+    "value": 0.1
+   },
+   {
+    "best": true,
+    "combo": "miti|claude/synthetic-large/low",
+    "extra": {},
+    "item": null,
+    "metric": "slot_macro_f1",
+    "n": 2,
+    "na": null,
+    "of": 0,
+    "repeats": 3,
+    "session": null,
+    "value": 0.7277777777777779
+   },
+   {
+    "best": false,
+    "combo": "miti|openai/synthetic-mid/low",
+    "extra": {},
+    "item": null,
+    "metric": "slot_macro_f1",
+    "n": 2,
+    "na": null,
+    "of": 0,
+    "repeats": 3,
+    "session": null,
+    "value": 0.05
+   },
+   {
+    "best": false,
+    "combo": "miti|claude/synthetic-large/low",
+    "extra": {
+     "cell": {
+      "n": 6,
+      "na": null,
+      "per_run_usd": 0.05295,
+      "total_usd": 0.3177
+     }
+    },
+    "item": null,
+    "metric": "ops_cost",
+    "n": 6,
+    "na": null,
+    "of": 0,
+    "repeats": 0,
+    "session": null,
+    "value": 0.05295
+   },
+   {
+    "best": true,
+    "combo": "miti|openai/synthetic-mid/low",
+    "extra": {
+     "cell": {
+      "n": 6,
+      "na": null,
+      "per_run_usd": 0.01615,
+      "total_usd": 0.0969
+     }
+    },
+    "item": null,
+    "metric": "ops_cost",
+    "n": 6,
+    "na": null,
+    "of": 0,
+    "repeats": 0,
+    "session": null,
+    "value": 0.01615
+   },
+   {
+    "best": true,
+    "combo": "miti|claude/synthetic-large/low",
+    "extra": {
+     "cell": {
+      "mean_seconds": 75.0,
+      "n": 6,
+      "retried_runs": 0
+     }
+    },
+    "item": null,
+    "metric": "ops_time",
+    "n": 6,
+    "na": null,
+    "of": 0,
+    "repeats": 0,
+    "session": null,
+    "value": 75.0
+   },
+   {
+    "best": true,
+    "combo": "miti|openai/synthetic-mid/low",
+    "extra": {
+     "cell": {
+      "mean_seconds": 75.0,
+      "n": 6,
+      "retried_runs": 0
+     }
+    },
+    "item": null,
+    "metric": "ops_time",
+    "n": 6,
+    "na": null,
+    "of": 0,
+    "repeats": 0,
+    "session": null,
+    "value": 75.0
+   },
+   {
+    "best": true,
+    "combo": "miti|claude/synthetic-large/low",
+    "extra": {
+     "cell": []
+    },
+    "item": null,
+    "metric": "ops_failures",
+    "n": 1,
+    "na": null,
+    "of": 0,
+    "repeats": 0,
+    "session": null,
+    "value": 0
+   },
+   {
+    "best": true,
+    "combo": "miti|openai/synthetic-mid/low",
+    "extra": {
+     "cell": []
+    },
+    "item": null,
+    "metric": "ops_failures",
+    "n": 1,
+    "na": null,
+    "of": 0,
+    "repeats": 0,
+    "session": null,
+    "value": 0
+   }
+  ],
+  "verdict": [
+   {
+    "best": true,
+    "combo": "miti|openai/synthetic-mid/low",
+    "extra": {
+     "claims": [
+      {
+       "combo": "miti|openai/synthetic-mid/low",
+       "metric": "count_error",
+       "n": 2,
+       "value": 0.0
+      }
+     ],
+     "text": "Lowest Count error: openai/synthetic-mid/low (0.0; 2 sessions)."
+    },
+    "item": null,
+    "metric": "verdict",
+    "n": 2,
+    "na": null,
+    "of": 0,
+    "repeats": 0,
+    "session": null,
+    "value": 0.0
+   }
+  ]
+ }
+}

@@ -1,0 +1,230 @@
+name: eval-ci
+
+# Eval pipeline CI. Same routing as prod-ci: no `on.paths`; a `changes` job computes flags from the shared
+# .github/path-filters.yml and a final eval-required job always runs. eval-deploy runs after this workflow's push run on main.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# Main pushes queue instead of cancelling so every main commit gets its own CI result.
+concurrency:
+  group: eval-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  # PR: flags from the PR diff. Push to main: the area is "touched" when anything this pipeline cares about changed since
+  # the last green eval-ci run on main (not just this push); then every job is forced, otherwise every job is skipped and
+  # eval-required still passes. Logic: .github/actions/ci-changes.
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+      actions: read
+    outputs:
+      eval: ${{ fromJSON(steps.changes.outputs.flags).eval }}
+      eval-core: ${{ fromJSON(steps.changes.outputs.flags)['eval-core'] }}
+      eval-backend: ${{ fromJSON(steps.changes.outputs.flags)['eval-backend'] }}
+      eval-web: ${{ fromJSON(steps.changes.outputs.flags)['eval-web'] }}
+      eval-infra: ${{ fromJSON(steps.changes.outputs.flags)['eval-infra'] }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: ${{ github.event_name == 'push' && '0' || '1' }}
+      - id: changes
+        uses: ./.github/actions/ci-changes
+        with:
+          flags: eval eval-core eval-backend eval-web eval-infra
+          workflow: eval-ci.yml
+
+  eval-guards:
+    needs: changes
+    if: needs.changes.outputs.eval == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+      - name: Config guard
+        run: bash scripts/ci/check_config.sh --profile eval
+      - run: uv sync --frozen --package onolys-eval
+      - name: Eval CI script tests (image scope) and the shared release-target tests
+        run: |
+          uv run --no-sync --package onolys-eval pytest eval/scripts/ci
+          python3 -m unittest scripts/ci/test_release_target.py
+
+  eval-infra:
+    needs: changes
+    if: needs.changes.outputs.eval-infra == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: eval/infra/isolated-environment
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.9.8
+      - run: terraform fmt -check -recursive ..
+      - run: terraform init -backend=false -input=false -lockfile=readonly
+      - run: terraform validate
+      - name: Isolated environment plan assertions (mock providers; no cloud access)
+        run: terraform test
+
+  eval-core:
+    needs: changes
+    if: needs.changes.outputs.eval-core == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      # Use LiteLLM's bundled pricing data; unit tests need no provider/network access.
+      LITELLM_LOCAL_MODEL_COST_MAP: "True"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+      # convert is needed for tests that generate and parse synthetic PDFs.
+      # Package dev dependencies (pytest) are included by default.
+      - run: uv sync --frozen --package onolys-eval --extra convert
+      - run: uv run --no-sync --package onolys-eval ruff check eval/core
+      # Includes test_repo_guard: no dataset content or oversized files tracked in this public repo.
+      - name: Offline unit tests (synthetic fixtures and public-repo guard)
+        run: uv run --no-sync --package onolys-eval pytest eval/core/tests -m "not live"
+
+  eval-backend:
+    needs: changes
+    if: needs.changes.outputs.eval-backend == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      # Offline fixtures and bundled pricing metadata; provider credentials are unnecessary.
+      LITELLM_LOCAL_MODEL_COST_MAP: "True"
+      MITI_LLM_RECORD: "0"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+      - run: uv sync --frozen --package onolys-eval-backend
+      - run: uv run --no-sync --package onolys-eval-backend ruff check eval/backend
+      - run: uv run --no-sync --package onolys-eval-backend pytest eval/backend -m "not live and not emulator"
+
+  # The emulator tests ran as one 9 min job (392 tests); the 499-cell compare regression (test_scale.py) alone is ~4 min,
+  # so it gets its own shard. It is one indivisible test (no parametrisation), so it cannot be split further; the 5 minute
+  # limit (infra rule 1) stays and the shard has ~25s of margin. Shards split by test directory; `rest` takes everything not named by another shard, so a new
+  # test directory is never skipped. Measured on the last single-job main run (per-file timestamps):
+  #   scale ~245s, compare-runs ~145s, rest ~165s (+ ~30s emulator and uv setup each).
+  eval-backend-emulators:
+    needs: changes
+    if: needs.changes.outputs.eval-backend == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - shard: scale
+            pytest_args: eval/backend/tests/compare/test_scale.py
+          - shard: compare-runs
+            pytest_args: >-
+              eval/backend/tests/compare eval/backend/tests/runs eval/backend/tests/scheduler
+              --ignore=eval/backend/tests/compare/test_scale.py
+          - shard: rest
+            pytest_args: >-
+              eval/backend
+              --ignore=eval/backend/tests/compare --ignore=eval/backend/tests/runs --ignore=eval/backend/tests/scheduler
+    env:
+      LITELLM_LOCAL_MODEL_COST_MAP: "True"
+      MITI_LLM_RECORD: "0"
+      FIREBASE_TOOLS_VERSION: 15.37.0
+      PYTEST_ARGS: ${{ matrix.pytest_args }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: ./.github/actions/setup-emulators
+        with:
+          cache-key-suffix: -firestore-auth
+      - run: uv sync --frozen --package onolys-eval-backend
+      # The marker selects real adapter tests. Auth is ready for the Firebase SDK cutover.
+      - name: Backend integration tests, shard ${{ matrix.shard }} (Firestore and Auth emulators)
+        run: firebase emulators:exec --only firestore,auth --config eval/firebase.json --project demo-test "uv run --no-sync --package onolys-eval-backend pytest $PYTEST_ARGS -m emulator --strict-markers"
+
+  eval-image:
+    needs: changes
+    if: needs.changes.outputs.eval-backend == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build backend image (context = repo root, BuildKit reads eval/backend/Dockerfile.dockerignore)
+        run: DOCKER_BUILDKIT=1 docker build -f eval/backend/Dockerfile --build-arg "GIT_SHA=$GITHUB_SHA" -t onolys-eval-backend:ci .
+      - name: Config is present in the image
+        run: bash scripts/ci/check_config.sh --profile eval --image onolys-eval-backend:ci
+      - name: Image has no onolys/web or docs content
+        run: python3 eval/scripts/ci/check_image_scope.py --image onolys-eval-backend:ci
+      - name: App and engine packages import offline
+        run: |
+          docker run --rm --network none --entrypoint python \
+            -e LITELLM_LOCAL_MODEL_COST_MAP=True onolys-eval-backend:ci -c \
+            "import onolys_engine, onolys_eval; from onolys_api import data, auth, tasks, transcription; from onolys_eval_backend.app import create_app; print('import ok')"
+
+  eval-web:
+    needs: changes
+    if: needs.changes.outputs.eval-web == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      FIREBASE_TOOLS_VERSION: 15.37.0
+    defaults:
+      run:
+        working-directory: eval/web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: eval/web/package-lock.json
+      - uses: ./.github/actions/setup-emulators
+      - run: npm ci
+      # Auth tests run against the Auth emulator using eval's own firebase.json.
+      - name: vitest (Auth emulator)
+        run: firebase emulators:exec --only auth --config ../firebase.json --project demo-onolys "npm test"
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run build
+
+  # Always runs (even when nothing was selected) so the required check never stays pending.
+  eval-required:
+    if: always()
+    needs: [changes, eval-guards, eval-infra, eval-core, eval-backend, eval-backend-emulators, eval-image, eval-web]
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate every selected job
+        env:
+          GATE_PIPELINE: eval
+          CI_NEEDS: ${{ toJSON(needs) }}
+          CI_EVENT: ${{ github.event_name }}
+        run: python3 scripts/ci/required_gate.py

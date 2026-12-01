@@ -1,10 +1,8 @@
 # Coding rules
 
-Apply to all code in this repo (Python and TypeScript). Read before changing code. Numbers are stable; PRDs and reviews cite "rule N".
+Apply to all code in this repo (`onolys/` and `eval/`; Python and TypeScript). Read before changing code. Numbers are stable; PRDs and reviews cite "rule N".
 
-Enforcement: no CI check. The reviewer reads these rules against the diff. **Block** = structural, must be fixed; **Flag** = style or convention, raise it; **Defer** = stated, not applied yet. Task specs say "follow `docs/rules/coding-rules.md`".
-
-Copied per repo: the eval repo and onolys-common keep their own copies, synced by hand. No cross-repo pull.
+Enforcement: the reviewer reads these rules against the diff. Rule 18 is also checked by `jscpd` in CI (report-only at first). **Block** = structural, must be fixed; **Flag** = style or convention, raise it; **Defer** = stated, not applied yet. Task specs say "follow `docs/rules/coding-rules.md`".
 
 ## Structure
 
@@ -12,9 +10,9 @@ Copied per repo: the eval repo and onolys-common keep their own copies, synced b
    - Do: group by what the code does: `audio/{validate,ffmpeg,transcode}.py`.
    - Don't: split by technical layer (`services/`, `models/`, `utils/`).
 
-2. **Fewer files: one per feature.** (Flag)
-   - Do: keep a feature in one file; split once it passes about 500 lines. `audio/validate.py` stays one file until then.
-   - Don't: treat 500 as a hard limit or add a CI gate. It is guidance only.
+2. **Keep what belongs together in one file; split by feature, never by size.** (Flag)
+   - Do: put one feature in one file. Split when the file holds two features, not when it gets long. `audio/validate.py` stays one file as long as it only validates audio.
+   - Don't: split a file because of its length, or add a line-count limit or CI gate.
 
 3. **Libraries plus YAML; the runner loops the list.** (Block)
    - Do: write steps as library functions, list them in YAML, resolve by `@step` name.
@@ -34,7 +32,7 @@ Copied per repo: the eval repo and onolys-common keep their own copies, synced b
    - Allowed exception: eval-only optional fields in the shared report contract (e.g. `classifier`), which must be null in the product.
 
 6. **Dev tools live in `tools/` and are not shipped.** (Flag)
-   - Do: put them in `engine/tools/`.
+   - Do: put them in `onolys/engine/tools/`.
    - Don't: mix them into the shipped package.
 
 ## Code shape
@@ -52,7 +50,7 @@ Copied per repo: the eval repo and onolys-common keep their own copies, synced b
    - Don't: write parallel fake classes (`repo/fake.py`) or an in-memory Firestore.
 
 10. **Constants: one `constants.py` per package.** (Block)
-    - Do: engine and api each have one `constants.py` (eval has its own in its repo); `constants.ts` per app or package for TypeScript. Collection names, storage paths, limits, model ids, state names live there. Per-environment values go in env YAML or env vars.
+    - Do: engine and api each have one `constants.py` (eval has its own under `eval/`); `constants.ts` per app or package for TypeScript. Collection names, storage paths, limits, model ids, state names live there. Per-environment values go in env YAML or env vars.
     - Don't: scatter literals elsewhere.
 
 11. **One source per instruction.** (Block)
@@ -70,14 +68,14 @@ Copied per repo: the eval repo and onolys-common keep their own copies, synced b
     - Don't: add new ADRs. Not applied during the revamp (docs are frozen); this rule takes effect after.
 
 14. **Tests mirror source; behaviour-named files.** (Flag)
-    - Do: `src/x/audio/validate.py` -> `tests/audio/test_validate.py`; `web/src/features/x` -> `web/tests/features/x`. Shared helpers in `tests/helpers/`.
+    - Do: `src/x/audio/validate.py` -> `tests/audio/test_validate.py`; `onolys/web/src/features/x` -> `onolys/web/tests/features/x`. Shared helpers in `tests/helpers/`.
     - Don't: scatter helpers or name files after implementation details.
 
 ## UI and clean-up
 
-15. **`@onolys/common` is the design system.** (Block)
-    - Do: themes, tokens, every reusable component, common shell pieces (header, footer, account menu, theme toggle, sign-in) and generic helpers (`format`) live in the package. Products keep only product-specific parts.
-    - Don't: re-implement shared UI inside a product.
+15. **`onolys/web` shared UI is the design system.** (Block)
+    - Do: themes, tokens, reusable components, shell pieces (header, footer, account menu, theme toggle, sign-in) and generic helpers (`format`) live in `onolys/web/src/design-system/`. `eval/web` imports them through its alias. A feature keeps only what is specific to it.
+    - Don't: re-implement shared UI inside a feature or in `eval/web`.
 
 16. **No legacy or compat code before launch.** (Block)
     - Do: delete old setups, shims, migration and guard tests, legacy CSS layers. Git history is the archive.
@@ -90,3 +88,14 @@ Copied per repo: the eval repo and onolys-common keep their own copies, synced b
     - Do: use the vendor or library's built-in feature and its documented test hooks. Before writing infrastructure code, look up the documented way and follow it. Examples: Firebase Admin `verify_id_token`, with `FIREBASE_AUTH_EMULATOR_HOST` set only in tests and local dev; Firebase emulators for Auth and Firestore; `google.oauth2.id_token` for Google OIDC tokens; `@firebase/rules-unit-testing` for rules.
     - Don't: write custom versions of what a dependency already does (token verifiers, cert caches, retry/backoff wrappers, fake auth modes). Don't hand-roll mocks of a vendor SDK when the vendor ships an emulator. Don't add guards or branches for settings prod never sets, or keep setup that exists only for history.
     - Tests: prefer the vendor emulator or the library's test utilities over custom fakes. A fake is allowed only when no official emulator or test utility exists, and then at the lowest layer (rule 9). Turn test settings on for tests only; never affect prod.
+
+## Duplication and config
+
+18. **No duplicated code.** (Block)
+    - Do: when logic or UI repeats with small changes, make one shared function or component that takes parameters. Applies to Python and TypeScript, and across `onolys/` and `eval/`: eval imports `onolys/` code, it never copies it.
+    - Don't: copy a block and tweak it, or keep two near-identical components or functions.
+    - Enforcement: `jscpd` in CI. Report-only until the audit fixes clean the repo, then blocking. Until it blocks, the reviewer applies this rule by reading.
+
+19. **One source of truth for config.** (Block)
+    - Do: each config value lives in one file. All config lives under `onolys/` (for example `onolys/infra/{models,prices}.yaml`). `eval/` keeps only its report YAMLs and dataset data. Eval reads config from `onolys/`.
+    - Don't: keep a config file or value under `eval/`, or the same value in two files.

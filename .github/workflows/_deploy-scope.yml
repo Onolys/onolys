@@ -1,0 +1,82 @@
+name: _deploy-scope
+
+# Reusable scope gate for the staging and eval deploy workflows: did the pipeline's area change since the last green run
+# of the calling deploy workflow on main? Holds no cloud credentials (GITHUB_TOKEN with actions: read only). The caller
+# decides when it runs (`if:`) and grants `permissions: contents: read, actions: read`.
+on:
+  workflow_call:
+    inputs:
+      area:
+        description: Area flag in .github/path-filters.yml (prod | eval)
+        type: string
+        required: true
+      workflow:
+        description: The calling deploy workflow's file name (its last green run on main is the diff base)
+        type: string
+        required: true
+      dry_run:
+        description: Summary-only run (nothing is built, authenticated or deployed)
+        type: boolean
+        default: false
+      base:
+        description: Diff base override (hex SHA, sample runs). Empty = last green run.
+        type: string
+        default: ""
+    outputs:
+      deploy:
+        description: 'true when the area changed since the last green deploy, or there is no base'
+        value: ${{ jobs.scope.outputs.deploy }}
+      dry_run:
+        description: Echo of the dry_run input
+        value: ${{ jobs.scope.outputs.dry_run }}
+
+permissions:
+  contents: read
+
+jobs:
+  scope:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      deploy: ${{ steps.scope.outputs.deploy }}
+      dry_run: ${{ inputs.dry_run }}
+    steps:
+      # A failed CI run fails this job on purpose: a run of the deploy workflow only counts as "last green" (the next
+      # scope base) when it did not skip over a broken commit.
+      # workflow_run `branches` matches the head branch NAME, so a fork PR from a branch called `main` would pass it.
+      # Require a push-triggered CI run on this repo's own main. A failing step (not a job `if:`) so an untrusted run
+      # ends as failure and never counts as "last green". Dispatch runs are not affected.
+      - name: Stop when the CI run is not trusted
+        if: >-
+          github.event_name == 'workflow_run' &&
+          !(github.event.workflow_run.event == 'push' &&
+          github.event.workflow_run.head_repository.full_name == github.repository &&
+          github.event.workflow_run.head_branch == 'main')
+        run: |
+          echo "::error::Triggering CI run is not a push to this repository's main; nothing is deployed."
+          exit 1
+      - name: Stop when CI did not pass
+        if: github.event_name == 'workflow_run' && github.event.workflow_run.conclusion != 'success'
+        run: |
+          echo "::error::CI for this commit did not succeed; nothing is deployed."
+          exit 1
+      - id: head
+        env:
+          RUN_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+        run: echo "sha=$RUN_SHA" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.head.outputs.sha }}
+          fetch-depth: 0
+      - id: scope
+        uses: ./.github/actions/deploy-scope
+        with:
+          area: ${{ inputs.area }}
+          head: ${{ steps.head.outputs.sha }}
+          workflow: ${{ inputs.workflow }}
+          base_override: ${{ inputs.base }}
+          label: ${{ inputs.workflow }}
+          dry_run: ${{ inputs.dry_run }}

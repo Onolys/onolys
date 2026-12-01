@@ -18,4 +18,4 @@ Every Firebase email action link (verification, password reset, change of email,
 
 **Runtime email setup.** The API and reset worker need `APP_BASE_URL`, `EMAIL_FROM`, a Secret Manager reference to `RESEND_API_KEY`, and action-link IAM. See the [email activation runbook](infra.md#auth-email-activation); production remains off by default.
 
-**Config.** The email action URL (`notification.sendEmail.callbackUri`) is `https://app.onolys.com/auth/action`, set by `infra/scripts/identity-config.py` (`--callback-uri` to override; run by `terraform_data.identity_policy`). Console equivalent: Authentication > Templates > Customize action URL, for each email type (the callbackUri is project-wide, so all action types land on this page).
+**Config.** The email action URL (`notification.sendEmail.callbackUri`) is `https://app.onolys.com/auth/action`, set by `onolys/infra/scripts/identity-config.py` (`--callback-uri` to override; run by `terraform_data.identity_policy`). Console equivalent: Authentication > Templates > Customize action URL, for each email type (the callbackUri is project-wide, so all action types land on this page).
