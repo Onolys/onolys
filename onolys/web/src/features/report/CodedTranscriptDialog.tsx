@@ -4,13 +4,14 @@
  * rows once and passes them in; it owns the dialog and exposes `open(n?)` through context so
  * ReportView's button and every UtteranceLink open it.
  */
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CodedRow, TurnsState } from "./codedRows";
 import { CODE_META, SHORT } from "./codeMeta";
 import { Badge, Button, DataTable, Dialog, DialogContent, DialogDescription, DialogTitle, LINK_BTN, NOTE, type Column } from "@ds";
 import { CodeChip, PLAIN_CODE } from "./CodeChip";
 import { CodedDialogContext } from "./codedDialogContext";
+import { CODED_TRANSCRIPT_HIGHLIGHT_MS } from "../../constants";
 
 export interface CodedTranscriptProviderProps {
   turns: TurnsState;
@@ -45,7 +46,6 @@ const COLUMNS: Column<CodedRow>[] = [
   },
   { key: "why", header: "Why", sortable: false, value: (r) => whyText(r).join(" "), render: (r) => whyText(r).map((w, i) => <div key={i}>{w}</div>) },
 ];
-const HIGHLIGHT_MS = 5000;
 const prefersReducedMotion = () =>
   typeof window.matchMedia === "function" &&
   window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -90,7 +90,7 @@ export function CodedTranscriptProvider({
       behavior: prefersReducedMotion() ? "auto" : "smooth",
     });
     row.classList.add("hl");
-    timer.current = setTimeout(() => row.classList.remove("hl"), HIGHLIGHT_MS);
+    timer.current = setTimeout(() => row.classList.remove("hl"), CODED_TRANSCRIPT_HIGHLIGHT_MS);
   }, [req, isOpen, body]);
 
   useEffect(() => () => clearTimeout(timer.current), []);
@@ -111,6 +111,7 @@ export function CodedTranscriptProvider({
       <Dialog open={isOpen} onOpenChange={onOpenChange}>
         <DialogContent
           id="transcript-dialog"
+          style={{ "--utterance-highlight-duration": `${CODED_TRANSCRIPT_HIGHLIGHT_MS}ms` } as CSSProperties}
           showCloseButton={false}
           onCloseAutoFocus={(e) => {
             e.preventDefault();

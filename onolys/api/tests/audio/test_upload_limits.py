@@ -6,6 +6,7 @@ import httpx
 import pytest
 from helpers.auth import emulator_token
 
+from onolys_api import constants
 from onolys_api.app import create_app
 from onolys_api.audio import rules as audio
 from onolys_api.audio.rules import MAX_UPLOAD_BYTES
@@ -51,8 +52,12 @@ async def test_values_match_constants(ctx):
     assert body["short_warning_s"] == audio.SHORT_RECORDING_S
     assert set(body) == {
         "max_bytes", "max_duration_s", "interview_max_duration_s", "short_warning_s",
-        "extensions", "mime_types",
+        "extensions", "mime_types", "transcript_max_bytes", "transcript_min_words",
+        "session_title_max_chars",
     }  # fmt: skip
+    assert body["transcript_max_bytes"] == constants.MAX_TRANSCRIPT_BYTES
+    assert body["transcript_min_words"] == constants.TRANSCRIPT_MIN_WORDS
+    assert body["session_title_max_chars"] == constants.SESSION_TITLE_MAX_CHARS
 
 
 async def test_requires_auth(ctx):

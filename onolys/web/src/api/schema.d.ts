@@ -1285,8 +1285,14 @@ export interface components {
             max_duration_s: number;
             /** Mime Types */
             mime_types: string[];
+            /** Session Title Max Chars */
+            session_title_max_chars: number;
             /** Short Warning S */
             short_warning_s: number;
+            /** Transcript Max Bytes */
+            transcript_max_bytes: number;
+            /** Transcript Min Words */
+            transcript_min_words: number;
         };
         /** Usage */
         Usage: {

@@ -6,6 +6,9 @@ export const THEME_STORAGE_KEY = "onolys-theme";
 /** How long a request stays pending before the "server is waking up" note appears. */
 export const SLOW_START_MS = 2000;
 
+export const MIN_PASSWORD_LENGTH = 8;
+export const RESEND_COOLDOWN_SECONDS = 60;
+
 /** Fixed sign-in routes served by `design-system/auth`. Apps mount the pages at exactly these paths. */
 export const AUTH_PATHS = {
   login: "/login",

@@ -7,6 +7,7 @@ import {
 } from "@/features/report/sample";
 import { ReportView } from "@/features/report/ReportView";
 import { UtteranceLink } from "@/features/report/UtteranceLink";
+import { CODED_TRANSCRIPT_HIGHLIGHT_MS } from "@/constants";
 
 function view() {
   return render(
@@ -67,14 +68,16 @@ describe("UtteranceLink", () => {
     });
   });
 
-  it("highlights the row for about 5 s then removes the class", () => {
+  it("uses the same duration for the CSS animation and the highlight timer", () => {
     vi.useFakeTimers();
     view();
     fireEvent.click(link(25));
     expect(row(25).classList.contains("hl")).toBe(true);
-    vi.advanceTimersByTime(4900);
+    expect(screen.getByRole("dialog").style.getPropertyValue("--utterance-highlight-duration"))
+      .toBe(`${CODED_TRANSCRIPT_HIGHLIGHT_MS}ms`);
+    vi.advanceTimersByTime(CODED_TRANSCRIPT_HIGHLIGHT_MS - 1);
     expect(row(25).classList.contains("hl")).toBe(true);
-    vi.advanceTimersByTime(200);
+    vi.advanceTimersByTime(1);
     expect(row(25).classList.contains("hl")).toBe(false);
   });
 

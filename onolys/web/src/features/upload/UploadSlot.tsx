@@ -2,9 +2,12 @@
 import { Button, Input, NOTE, Field, ErrorNote, Notice } from "@ds";
 import { useMutation } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
-import { describeError } from "../../api/errors";
+import { describeError, isUploadLimitError, messageForCode } from "../../api/errors";
 import type { SessionStatusDoc } from "../../api/statusListener";
 import { useApiClient } from "../../api/useApiClient";
+import { useUploadLimits } from "../../api/useUploadLimits";
+import { audioAccept } from "../../api/uploadLimits";
+import type { UploadLimits } from "../../api/types";
 import { ErrorCard } from "@/shared/ErrorCard";
 import { FileNotices } from "./FileNotices";
 import { prepareUpload } from "./startUpload";
@@ -19,9 +22,9 @@ function useJob(sessionId: string): UploadJob | undefined {
 }
 
 /** Never-uploaded session: pick the file again, get a fresh URL, upload, complete. */
-function ResumeUpload({ sessionId }: { sessionId: string }) {
+function ResumeUpload({ sessionId, limits }: { sessionId: string; limits?: UploadLimits }) {
   const client = useApiClient();
-  const filePick = useFilePick();
+  const filePick = useFilePick("audio", limits);
   const busy = useRef(false); // sync guard: a double-click must not request two URLs
   const resume = useMutation({
     mutationFn: async (f: File) => {
@@ -32,7 +35,7 @@ function ResumeUpload({ sessionId }: { sessionId: string }) {
       busy.current = false;
     },
   });
-  const err = resume.error ? describeError(resume.error) : null;
+  const err = resume.error ? describeError(resume.error, { limits }) : null;
   return (
     <div className="grid gap-3">
       <Field label="Audio recording">
@@ -40,13 +43,13 @@ function ResumeUpload({ sessionId }: { sessionId: string }) {
           <Input
             id={id}
             type="file"
-            accept=".mp3,.wav,.m4a,.webm,.ogg,audio/*"
+            accept={audioAccept(limits)}
             onChange={(e) => void filePick.pick(e.target.files?.[0])}
           />
         )}
       </Field>
       <FileNotices pick={filePick} />
-      {err ? <ErrorCard code={err.code} reference={err.requestId} /> : null}
+      {err ? <ErrorCard code={err.code} message={err.message} reference={err.requestId} /> : null}
       <Button
         type="button"
         className="justify-self-start"
@@ -80,15 +83,17 @@ export function UploadSlot({
   // Stable per job: a new function each render would unsubscribe and resubscribe (and evict a finished job).
   const subscribe = useCallback((fn: () => void) => (job ? job.subscribe(fn) : () => undefined), [job]);
   const state = useSyncExternalStore(subscribe, () => (job ? job.getState() : NO_STATE));
+  const running = job !== undefined && (state.phase === "uploading" || state.phase === "completing");
+  const needsResume = !running && (doc.state === "upload_incomplete" || !job);
+  const limits = useUploadLimits(needsResume || (state.phase === "failed" && isUploadLimitError(state.error?.code)));
 
   const fraction = job && state.total > 0 ? Math.min(1, state.loaded / state.total) : null;
   useEffect(() => {
     onFraction?.(fraction);
   }, [fraction, onFraction]);
 
-  const running = job !== undefined && (state.phase === "uploading" || state.phase === "completing");
   // No upload running in this tab (stale server state, a reload, a second tab): pick the file again.
-  if (!running && (doc.state === "upload_incomplete" || !job)) {
+  if (needsResume) {
     return (
       <div data-slot="upload" data-session={sessionId} className="grid gap-3">
         <Notice>
@@ -96,13 +101,17 @@ export function UploadSlot({
             ? "Pick the same recording again to resume the upload."
             : "This upload isn't running in this tab. Pick the same recording again to continue it."}
         </Notice>
-        <ResumeUpload sessionId={sessionId} />
+        <ResumeUpload sessionId={sessionId} limits={limits} />
       </div>
     );
   }
   if (!job) return null;
 
   const pct = state.total > 0 ? Math.min(100, Math.round((state.loaded / state.total) * 100)) : 0;
+  const error = state.phase === "failed" ? state.error : undefined;
+  const failureMessage = limits && isUploadLimitError(error?.code)
+    ? messageForCode(error.code, { limits })
+    : (error?.message ?? "The upload didn't finish.");
   return (
     <div data-slot="upload" data-session={sessionId} className="grid gap-3">
       {state.phase === "uploading" || state.phase === "completing" ? (
@@ -122,7 +131,7 @@ export function UploadSlot({
       {state.phase === "done" ? <p className={NOTE}>Upload finished.</p> : null}
       {state.phase === "failed" || state.phase === "cancelled" ? (
         <>
-          <ErrorNote role="alert">{state.phase === "cancelled" ? "Upload cancelled." : (state.error?.message ?? "The upload didn't finish.")}</ErrorNote>
+          <ErrorNote role="alert">{state.phase === "cancelled" ? "Upload cancelled." : failureMessage}</ErrorNote>
           <Button type="button" className="justify-self-start" onClick={() => void job.retry()}>
             Retry upload
           </Button>

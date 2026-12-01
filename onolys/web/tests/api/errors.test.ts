@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import { uploadLimits } from "tests/helpers/api";
 import {
   ApiError,
   GENERIC_MESSAGE,
@@ -50,6 +51,15 @@ describe("messageForCode", () => {
       "tomorrow 00:00",
     );
     expect(messageForCode("daily_cap_reached")).toContain("today's limit");
+  });
+
+  it("uses served limits when known and actionable generic copy when unavailable", () => {
+    const limits = uploadLimits({ transcript_max_bytes: 2 * 1024 * 1024, transcript_min_words: 75 });
+    expect(messageForCode("transcript_too_large", { limits })).toContain("over 2 MB");
+    expect(messageForCode("empty_transcript", { limits })).toContain("at least 75 words");
+    expect(messageForCode("transcript_too_large")).toContain("Upload a smaller file.");
+    expect(messageForCode("empty_transcript")).toContain("Upload a longer transcript.");
+    expect(messageForCode("audio_too_long", { limits })).toContain("the duration limit for this session");
   });
 
   it("has no monthly cap any more (unknown code -> generic)", () => {

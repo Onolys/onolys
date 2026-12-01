@@ -1,16 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { ApiError } from "@/api/errors";
-import { goalCard, goalFromCard, goalIssue, goalIssueFromApi, softCount } from "@/shared/goal";
+import { goalCard, goalFromCard, goalIssue, goalIssueFromApi } from "@/shared/goal";
 
 const detail = (field: string, issue: string) => ({ code: "rating_invalid" as const, field, issue: issue as never, message: `${field}: ${issue}` });
-
-describe("softCount", () => {
-  it("warns past the limit, counting code points, and never blocks", () => {
-    expect(softCount("abc", 1000)).toEqual({ length: 3, limit: 1000, over: false });
-    expect(softCount("x".repeat(1001), 1000)).toMatchObject({ length: 1001, over: true });
-    expect(softCount("😀".repeat(1000), 1000)).toMatchObject({ length: 1000, over: false });
-  });
-});
 
 describe("goal card", () => {
   it("carries only the change goal and reads it back", () => {
@@ -28,7 +20,7 @@ describe("goal card", () => {
 
 describe("goalIssueFromApi", () => {
   it("maps the change_goal detail to a local message without echoing server text", () => {
-    expect(goalIssueFromApi(new ApiError(422, "rating_invalid", [detail("change_goal", "too_long")]))).toMatch(/1,000/);
+    expect(goalIssueFromApi(new ApiError(422, "rating_invalid", [detail("change_goal", "too_long")]))).toBe("Shorten the change goal and try again.");
     expect(goalIssueFromApi(new ApiError(422, "rating_invalid", [detail("change_goal", "required")]))).toMatch(/required/i);
     expect(goalIssueFromApi(new ApiError(422, "rating_invalid", [detail("change_goal", "invalid")]))).toBe("Check this field.");
   });

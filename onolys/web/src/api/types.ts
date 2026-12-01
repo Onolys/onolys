@@ -9,6 +9,7 @@ import type { components, paths } from "./schema";
 export type { Report } from "./report";
 
 export type Schemas = components["schemas"];
+export type UploadLimits = Schemas["UploadLimits"];
 export type SessionState = Schemas["SessionRef"]["status"];
 export type ErrorCode = Schemas["ErrorDetailModel"]["code"];
 

@@ -13,7 +13,7 @@ from google.cloud.firestore import Client
 from pydantic import BaseModel
 
 from onolys_api.app import create_app
-from onolys_api.audio.routes import AudioUploadRequest, AudioUploadResponse
+from onolys_api.audio.routes import AudioUploadRequest, AudioUploadResponse, UploadLimits
 from onolys_api.config import Settings
 from onolys_api.data.local_blobs import LocalBlobStore
 from onolys_api.data.store import Db
@@ -50,6 +50,7 @@ MODELS: dict[str, type[BaseModel]] = {
     "session-list": SessionList,
     "audio-upload-request": AudioUploadRequest,
     "audio-upload-response": AudioUploadResponse,
+    "upload-limits": UploadLimits,
     "rating-request": RatingRequest,
     "rating-saved": RatingSaved,
     "rating-view": RatingView,

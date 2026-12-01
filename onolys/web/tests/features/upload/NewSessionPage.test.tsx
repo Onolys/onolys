@@ -147,12 +147,22 @@ describe("New session form", () => {
     expect(screen.getByRole("button", { name: /start/i })).toBeDisabled();
   });
 
-  it("blocks an oversized file with the export message", async () => {
+  it("keeps a WebM recording selectable when the advisory limits cannot be loaded", async () => {
+    server.use(http.get(`${BASE}/upload-limits`, () => new HttpResponse(null, { status: 503 })));
+    await open();
+    expect(screen.getByLabelText("Audio recording")).not.toHaveAttribute("accept");
+    expect(screen.getByLabelText(/title/i)).not.toHaveAttribute("maxlength");
+    await choose(new File(["audio"], "visit.webm", { type: "video/webm" }));
+    await goal();
+    expect(screen.getByRole("button", { name: "Start" })).toBeEnabled();
+  });
+
+  it("blocks an oversized file using the served byte cap", async () => {
     await open();
     const big = new File([new Uint8Array(1)], "big.wav", { type: "audio/wav" });
     Object.defineProperty(big, "size", { value: UPLOAD_LIMITS.max_bytes + 1 });
     await choose(big);
-    expect(await screen.findByRole("alert")).toHaveTextContent("Export it as m4a or mp3");
+    expect(await screen.findByRole("alert")).toHaveTextContent("over 300 MB");
     expect(screen.getByRole("button", { name: /start/i })).toBeDisabled();
   });
 
@@ -312,13 +322,12 @@ describe("New session form: change goal + one submit (flag off)", () => {
     expect(screen.getAllByRole("button", { name: /start|save/i })).toHaveLength(1);
   });
 
-  it("the goal is a textarea with a soft length counter", async () => {
+  it("keeps the goal field without an unsupported character cap", async () => {
     await open();
     const field = screen.getByLabelText(/change goal/i);
     expect(field.tagName).toBe("TEXTAREA");
-    expect(screen.getByText("0 / 1,000")).toBeInTheDocument();
-    await goal("abc");
-    expect(screen.getByText("3 / 1,000")).toBeInTheDocument();
+    expect(field).not.toHaveAttribute("maxlength");
+    expect(screen.queryByText(/0 \/ 1,000/)).not.toBeInTheDocument();
   });
 
   it("blocks Start while the goal is blank or whitespace, and makes no request", async () => {
@@ -362,7 +371,7 @@ describe("New session form: change goal + one submit (flag off)", () => {
     await choose(mp3());
     await goal("Walk more");
     await userEvent.click(start());
-    expect(await screen.findByText(/too long/i)).toBeInTheDocument();
+    expect(await screen.findByText("Shorten the change goal and try again.")).toBeInTheDocument();
     expect(audio()).toHaveLength(0);
     expect(here(router)).toBe("/sessions/new");
   });
@@ -404,6 +413,16 @@ describe("Transcript upload", () => {
     await userEvent.click(screen.getByRole("radio", { name: "Transcript" }));
     await userEvent.setup({ applyAccept: false }).upload(screen.getByLabelText("Transcript file"), file);
   }
+  it("uses the served transcript limits in guidance and error copy", async () => {
+    server.use(respond.uploadLimits(uploadLimits({ transcript_max_bytes: 2 * 1024 * 1024, transcript_min_words: 75 })));
+    await open();
+    await transcript(new File(["  "], "visit.txt"));
+    expect(screen.getByText(/up to 2 MB/)).toBeInTheDocument();
+    await goal();
+    await userEvent.click(screen.getByRole("button", { name: "Start" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("at least 75 words");
+  });
+
   it("offers audio or transcript and clears picks when changing source", async () => {
     await open();
     expect(screen.getByRole("radio", { name: "Audio" })).toBeChecked();
@@ -610,10 +629,13 @@ describe("New session form: prepare failures (M-8, C10, C19)", () => {
 
   it("C19: the audio note is derived from the served upload limits", async () => {
     server.use(
-      respond.uploadLimits(uploadLimits({ ...UPLOAD_LIMITS, max_bytes: 100 * 1024 * 1024, max_duration_s: 30 * 60, short_warning_s: 8 * 60 })),
+      respond.uploadLimits(uploadLimits({ ...UPLOAD_LIMITS, max_bytes: 100 * 1024 * 1024, max_duration_s: 30 * 60, short_warning_s: 8 * 60,
+        extensions: ["ogg"], mime_types: ["audio/ogg"], session_title_max_chars: 42 })),
     );
     await open();
     expect(await screen.findByText(/up to 100 MB, 8 to 30 minutes/)).toBeInTheDocument();
     expect(screen.queryByText(/300 MB/)).toBeNull();
+    expect(screen.getByLabelText("Audio recording")).toHaveAttribute("accept", ".ogg,audio/ogg");
+    expect(screen.getByLabelText(/title/i)).toHaveAttribute("maxlength", "42");
   });
 });

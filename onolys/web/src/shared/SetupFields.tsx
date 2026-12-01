@@ -4,8 +4,7 @@ import { useId } from "react";
 import { unwrap } from "@/api/client";
 import { ApiError } from "@/api/errors";
 import type { ApiClient } from "@/api/client";
-import { CHANGE_GOAL_MAX } from "@/constants";
-import { goalCard, softCount } from "@/shared/goal";
+import { goalCard } from "@/shared/goal";
 
 /**
  * Save the goal as the final no-rating card. 409 `rating_final` (already final) counts as done;
@@ -35,7 +34,6 @@ export interface SetupFieldsProps {
 
 export function SetupFields({ goal, onGoal, disabled, issue }: SetupFieldsProps) {
   const id = useId();
-  const c = softCount(goal, CHANGE_GOAL_MAX);
   return (
     <div className="grid gap-1">
       <Label htmlFor={id} className="min-h-0 text-base font-semibold">
@@ -51,10 +49,6 @@ export function SetupFields({ goal, onGoal, disabled, issue }: SetupFieldsProps)
         aria-describedby={issue ? "change-goal-issue" : undefined}
         onChange={(e) => onGoal(e.target.value)}
       />
-      <span className={c.over ? "text-sm font-semibold text-destructive" : "text-sm text-muted-foreground"}>
-        {c.length.toLocaleString("en-US")} / {c.limit.toLocaleString("en-US")}
-        {c.over ? " — over the limit; shorten it before it can be saved" : ""}
-      </span>
       {issue ? (
         <span id="change-goal-issue" role="alert" className="text-sm text-destructive">
           {issue}

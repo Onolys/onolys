@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { MIN_PASSWORD_LENGTH, errorCode, mapAuthError } from "@ds/auth/errors";
+import { errorCode, mapAuthError } from "@ds/auth/errors";
+import { MIN_PASSWORD_LENGTH } from "@ds/constants";
 
 describe("mapAuthError", () => {
   it("asks for a fresh login when the session was revoked", () => {

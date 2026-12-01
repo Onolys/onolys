@@ -2161,9 +2161,21 @@
             "title": "Mime Types",
             "type": "array"
           },
+          "session_title_max_chars": {
+            "title": "Session Title Max Chars",
+            "type": "integer"
+          },
           "short_warning_s": {
             "title": "Short Warning S",
             "type": "number"
+          },
+          "transcript_max_bytes": {
+            "title": "Transcript Max Bytes",
+            "type": "integer"
+          },
+          "transcript_min_words": {
+            "title": "Transcript Min Words",
+            "type": "integer"
           }
         },
         "required": [
@@ -2172,7 +2184,10 @@
           "interview_max_duration_s",
           "short_warning_s",
           "extensions",
-          "mime_types"
+          "mime_types",
+          "transcript_max_bytes",
+          "transcript_min_words",
+          "session_title_max_chars"
         ],
         "title": "UploadLimits",
         "type": "object"

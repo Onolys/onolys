@@ -1,6 +1,6 @@
 /** Shared file pick with source-specific advisory pre-checks. */
-import { useCallback, useEffect, useRef, useState } from "react";
-import { useUploadLimits } from "./useUploadLimits";
+import { useCallback, useRef, useState } from "react";
+import type { UploadLimits } from "../../api/types";
 import { checkFile, checkTranscript, readDuration, type PrecheckResult } from "./precheck";
 
 export interface FilePick {
@@ -14,33 +14,25 @@ export interface FilePick {
   ready: boolean;
 }
 
-export function useFilePick(kind: "audio" | "transcript" = "audio"): FilePick {
+export function useFilePick(kind: "audio" | "transcript", limits?: UploadLimits): FilePick {
   const [file, setFile] = useState<File | null>(null);
-  const [check, setCheck] = useState<PrecheckResult | null>(null);
+  const [duration, setDuration] = useState<number | null>(null);
   const [checking, setChecking] = useState(false);
-  const latest = useRef<File | undefined>(undefined);
-  // Served limits. Read at pick time through a ref; unloaded = the checks skip (server decides).
-  const limits = useUploadLimits();
-  const limitsRef = useRef(limits);
-  useEffect(() => {
-    limitsRef.current = limits;
-  }, [limits]);
+  const latest = useRef(0);
 
   const pick = useCallback(async (f: File | undefined) => {
-    latest.current = f;
+    const id = ++latest.current;
     setFile(f ?? null);
-    setCheck(null);
+    setDuration(null);
     setChecking(false);
-    if (!f) return;
-    if (kind === "transcript") return setCheck(checkTranscript(f));
-    const quick = checkFile(f, null, limitsRef.current);
-    if (quick.blocked) return setCheck(quick);
+    if (!f || kind === "transcript" || checkFile(f, null, limits).blocked) return;
     setChecking(true);
-    const duration = await readDuration(f);
-    if (latest.current !== f) return; // a newer pick owns the state now
-    setCheck(checkFile(f, duration, limitsRef.current));
+    const seconds = await readDuration(f);
+    if (latest.current !== id) return; // a newer pick owns the state now
+    setDuration(seconds);
     setChecking(false);
-  }, [kind]);
+  }, [kind, limits]);
 
-  return { file, check, checking, pick, ready: file !== null && check !== null && check.blocked === null };
+  const check = file && (kind === "transcript" ? checkTranscript(file, limits) : checkFile(file, duration, limits));
+  return { file, check, checking, pick, ready: !checking && check !== null && check.blocked === null };
 }
