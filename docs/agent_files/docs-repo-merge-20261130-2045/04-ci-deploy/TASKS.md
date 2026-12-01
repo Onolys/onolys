@@ -1,10 +1,10 @@
 ---
 status: draft
-summary: Twelve tasks - path filters and case test, prod and eval workflow ports, repo-checks, cloud cutover prep, catalog 503 root cause and errors list plus banner, pre-merge live steps and dry run, post-merge deploy verification.
+summary: Twelve tasks - path filters and case test, prod and eval workflow ports, repo-checks, cloud cutover prep, catalog 503 root cause and errors list plus banner, recorded cutover work and deferred dry runs, deployment, and acceptance.
 date: 2026-12-01
 ---
 # Tasks: 04 CI/deploy split
-Source of truth: docs/agent_files/docs-repo-merge-20261130-2045/04-ci-deploy/PRD.md. Rebuilds `.github/**` for the merged repo (`prod-*`, `eval-*`, `repo-checks.yml`, one `_deploy-cloudrun.yml`), one `path-filters.yml`, guards, eval deploy identity cutover and the catalog 503 fix. Needs 01 (layout), 02 (shared web UI), 03 (config in `onolys/infra`, manifest `endpoint`). Rule text is 05; jscpd blocking and required checks/ruleset are not deliverables here. All of it lands in PR 1. Cloud steps use `/root/google-cloud-sdk/bin/gcloud` (pass `--project`) and `gh`; they are agent work, not owner steps. Each workflow is checked with actionlint.
+Source of truth: docs/agent_files/docs-repo-merge-20261130-2045/04-ci-deploy/PRD.md. Rebuilds `.github/**` for the merged repo (`prod-*`, `eval-*`, `repo-checks.yml`, one `_deploy-cloudrun.yml`), one `path-filters.yml`, guards, eval deploy identity cutover and the catalog 503 fix. Needs 01 (layout), 02 (shared web UI), 03 (config in `onolys/infra`, manifest `endpoint`). Rule text is 05; jscpd blocking and required checks/ruleset are not deliverables here. The workflow changes landed in PR 1. The [cutover evidence](cutover-evidence.md) records the completed cloud steps. The [runbook](cutover-runbook.md) tracks the remaining owner follow-ups.
 
 | # | Task | Depends on | Status |
 |---|---|---|---|
@@ -12,14 +12,14 @@ Source of truth: docs/agent_files/docs-repo-merge-20261130-2045/04-ci-deploy/PRD
 | 2 | Prod workflows and merged `_deploy-cloudrun.yml` | 1 | done |
 | 3 | Eval workflows, shards, scope gate | 1, 2, 02, 03 | done |
 | 4 | `repo-checks`: import guard, jscpd, links, actionlint | 1, 01, 02, 03 | done |
-| 5 | Cloud cutover prep: WIF Terraform, env `eval`, vars | 3 | done (code; live steps in cutover-runbook.md, deferred) |
+| 5 | Cloud cutover prep: WIF Terraform, env `eval`, vars | 3 | done · [recorded evidence](cutover-evidence.md) |
 | 6 | Catalog 503 root cause (dev-bug) | 01 | done |
 | 7 | Catalog backend: errors list, logging, tests | 6, 03 | done |
 | 8 | Eval web error banner | 7, 02, 03 | done |
-| 9 | Pre-merge live steps and dry-run verification | 3, 4, 5, 7, 8 | deferred (live; owner said no live runs) |
-| 10 | Merge PR 1 and first deploy watch (post-merge) | 9 | deferred (post-merge) |
-| 11 | Post-merge no-op deploy check and cutover record (post-merge) | 10 | deferred (post-merge) |
-| 12 | Final acceptance walk | 1-11 | deferred (post-merge; pre-merge parts covered by reviews) |
+| 9 | Live data and dry-run verification | 3, 4, 5, 7, 8 | live data done; dry runs deferred (owner) |
+| 10 | Merge PR 1 and verify first deploy | 9 | merge done; deployment and verification deferred (owner) |
+| 11 | Post-merge no-op deploy check and cutover record | 10 | cutover record done; no-op check and admin follow-ups deferred (owner) |
+| 12 | Final acceptance walk | 1–11 | deferred (owner follow-up) |
 
 ## Task 1 — path-filters.yml and case-table test
 What it is / what it means: One file decides what each change touches, for CI on PRs and the deploy gate on main (PRD R2, R3, R4.1, Decisions 1, 6).
@@ -61,25 +61,16 @@ What it is / what it means: Eval web shows good datasets and a top-of-screen ban
 What changes at a high level: Add `errors` to the datasets type in `eval/web/src/api.ts`; a banner component at the top of the app naming failing `dataset_id`s, rendered only when `errors` is non-empty. Follow design rules and the shared `@ds` components. Touch only these lines in files shared with 03.
 Done when: Vitest: banner absent with no errors, present and naming datasets with errors, good datasets still render. `npm run typecheck` and `npm test` pass in `eval/web`.
 
-## Task 9 — Pre-merge live steps and dry-run verification
-What it is / what it means: Everything the first merged eval deploy depends on, done before merge (PRD R4.2, R8 step 4, R9 order note, Risks). This task sequences; 03 Task 5 owns the commands.
-What changes at a high level: Execute 03 Task 5 (backfill, Firestore index, manifest re-upload) against `onolys-eval`, with the committed code from the branch. Run dry-run dispatches of both deploy workflows on the PR branch with sample SHAs. Confirm CI is green on the branch.
-Done when: Backfill query shows zero runs without `endpoint`; index state READY; bucket manifests carry `endpoint`; deployed `GET /v1/datasets` returns 200 on the Cloud Run URL. Dry runs print `deploy=false` for an `eval/`-only diff on staging and a `docs/`-only diff on both (AC 3). Results recorded.
+## Task 9 — Live data and dry-run verification
+[03 Task 5](../03-config-endpoint/TASKS.md#task-5--live-data-steps) records the completed live data work in [#154](https://github.com/Onolys/onolys/pull/154). The owner will run the outstanding workflow dry runs and verify that staging skips an eval-only diff and both workflows skip a docs-only diff.
 
-## Task 10 — Merge PR 1 and watch first deploys (post-merge)
-What it is / what it means: The move touches `onolys/**` and `eval/**`, so both chains fire; this is the intended cutover test (PRD R4.3, AC 7). Merging is the owner's action via dev-ship; this task starts after it.
-What changes at a high level: Watch `prod-ci`, `eval-ci`, `prod-deploy-staging`, `eval-deploy` on main with `gh run`. On failed WIF auth, re-check Task 5 and recover with `workflow_dispatch`. Confirm the Cloud Run revisions report the merged `GIT_SHA`.
-Done when: First `eval-deploy` from `Onolys/onolys` is green; staging deploy is green; eval and staging Cloud Run `GIT_SHA` equal the merge SHA; `GET /v1/datasets` on the eval backend returns 200 (AC 7, 8).
+## Task 10 — Merge PR 1 and verify first deploy
+[PR #103](https://github.com/Onolys/onolys/pull/103) merged as `a92886b2`. Eval WIF was applied and verified ([#160](https://github.com/Onolys/onolys/pull/160)). The Cloud Run ownership fix ([#161](https://github.com/Onolys/onolys/pull/161)) preceded the targeted staging resolver apply and verification ([#164](https://github.com/Onolys/onolys/pull/164)). The owner will run and verify the first authorized merged deployments, including revision SHAs and the eval catalog response.
 
-## Task 11 — No-op deploy check and cutover record (post-merge)
-What it is / what it means: Proves the gate works on main and records what remains for the owner (PRD R4.3, Manual steps, Decision 12).
-What changes at a high level: Land one `docs/**`-only change and confirm both `scope` jobs give `deploy=false`. Record in the handoff the owner-only steps: archive `Onolys/onolys-eval` and `onolys-common`, delete old repo vars, after the green eval deploy. Record any step needing repo-admin UI.
-Done when: Both deploy workflows show `deploy=false` for the docs-only commit; no new Cloud Run revision. The owner list is written.
+## Task 11 — No-op deploy check and cutover record
+The [cutover evidence](cutover-evidence.md) is recorded. The owner will verify that a docs-only change on main gives `deploy=false` in both scope jobs without creating a revision. Archive the old repos and delete their old variables only after the first green merged eval deploy. Repository protection is also an owner follow-up.
 
 ## Task 12 — Final acceptance walk
-What it is / what it means: Walk PRD acceptance criteria 1-9.
-What changes at a high level: No new code; fix gaps. Check `ls .github/workflows` names, actionlint, path-filter test, guard fixtures, job timings, and that the job names list is handed to 05 (check names for rule 1: guard, jscpd, links).
-Done when: Every criterion is met or its gap is listed as a follow-up for 05 or 06, with evidence.
+The owner will review PRD acceptance criteria 1–9, using existing CI and reviews where applicable, and record any remaining gaps. The full staging and prod drift review remains an owner follow-up. See the [cutover runbook](cutover-runbook.md#deferred-owner-follow-ups) for operational order.
 
-## Post-merge note
-Tasks 10, 11 and (the post-merge parts of) 12 run after PR 1 merges. Tasks 1-9 run before merge; Task 5 and 9's cloud steps must finish before the merge so the first eval deploy can authenticate.
+The remaining owner checks do not gate implementation or its PRs.

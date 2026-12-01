@@ -72,4 +72,4 @@ Carried items: docs still hardcode Firebase CLI 15.37.0 (`docs/testing/local-set
 
 ## Tracking and verification
 
-Create fix tasks per scoped PR and list every finding it addresses. A finding is closed when the PR merges and applicable verification passes. Record the merged PR and verification in the report or its linked fix tracker. Run scoped regression tests through the repo's CI, and use the existing merge gates for each PR. Start the next group after its dependency merges. Deferred live owner checks do not gate these PRs.
+Create fix tasks per scoped PR and list every finding it addresses. A finding is closed when the PR merges and applicable verification passes. Record the merged PR and verification in the report or its linked fix tracker. Run scoped regression tests through the repo's CI, and use the existing merge gates for each PR. Start the next group after its dependency merges. Deferred owner checks, including [live cutover verification](../04-ci-deploy/cutover-runbook.md#deferred-owner-follow-ups) and [docs review](../07-docs-rebuild/PRD.md#manual-steps), do not gate these PRs or the docs rebuild.
