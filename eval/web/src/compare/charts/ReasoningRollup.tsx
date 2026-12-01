@@ -3,7 +3,8 @@ import type { Snippet } from '../compareApi';
 import type { CompareTabProps } from '../compareTypes';
 import { sessionLabel, type SessionLabels } from '../sessionLabel';
 import '../deepDive.css';
-import { NOTE, Disclosure } from '@onolys/common';
+import { NOTE } from '@onolys/common';
+import { Disclosure } from '../../ui/Disclosure';
 
 interface PanelCache{snippets:Snippet[];notes:{session_id:string;turn_id:string;note:string}[];cursor:string|null|undefined}
 type Cache=Map<string,PanelCache>;

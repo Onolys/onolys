@@ -1,4 +1,5 @@
-import { ToggleChipGroup, NOTE } from '@onolys/common';
+import { NOTE } from '@onolys/common';
+import { ToggleChipGroup } from '../ui/ToggleChipGroup';
 import { ComboTag } from '../ui/ComboTag';
 import type { ComboLegendEntry } from './compareTypes';
 import type { FailedCombo } from './failedCombos';

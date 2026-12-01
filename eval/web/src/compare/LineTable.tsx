@@ -1,5 +1,7 @@
 import type { MouseEvent } from 'react';
-import { DataTable, Disclosure, NOTE, type Column } from '@onolys/common';
+import { NOTE } from '@onolys/common';
+import { DataTable, type Column } from '../ui/DataTable';
+import { Disclosure } from '../ui/Disclosure';
 import { NO_LINE_OUTPUT } from '../constants';
 import type { CompareLineTable, LineAgreementCell, LineAgreementRow } from './compareApi';
 import { EvalLink, type CompareNavigate } from './CompareLink';

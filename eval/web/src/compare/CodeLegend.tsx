@@ -1,4 +1,4 @@
-import { Disclosure } from '@onolys/common';
+import { Disclosure } from '../ui/Disclosure';
 import type { ReportCode } from './compareApi';
 
 /** Display form of a code everywhere it is listed: uppercase id plus the engine's label. */

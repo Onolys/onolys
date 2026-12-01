@@ -1,6 +1,7 @@
 import { Copy } from 'lucide-react';
 import { useState, type RefObject } from 'react';
-import { Button, StatusChip, Disclosure } from '@onolys/common';
+import { Button, StatusChip } from '@onolys/common';
+import { Disclosure } from './ui/Disclosure';
 import type { RunSummary } from './api';
 import { prettyJson } from './JsonViewer';
 import { AppDialog } from './ui/AppDialog';

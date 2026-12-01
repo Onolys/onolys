@@ -13,8 +13,9 @@ copyFileSync(createRequire(import.meta.url).resolve("@onolys/common/theme-init.j
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   resolve: {
+    alias: { "@ds": fileURLToPath(new URL("../../onolys/web/src/design-system", import.meta.url)) },
     // One copy of each shared library, including the one @onolys/common itself imports.
-    dedupe: ["react", "react-dom", "react-router", "firebase", "@tanstack/react-query", "@onolys/common", "openapi-fetch", "lucide-react"],
+    dedupe: ["react", "react-dom", "react-router", "@tanstack/react-query", "firebase", "radix-ui", "lucide-react", "@onolys/common", "openapi-fetch"],
   },
   test: { environment: "node", setupFiles: ["./src/testSetup.ts"] },
 });

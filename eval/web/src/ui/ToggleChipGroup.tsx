@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Badge } from "../ui/badge";
+import { Badge } from "@ds";
 
 export type ToggleChipItem = { value: string; children: ReactNode; disabled?: boolean };
 export type ToggleChipGroupProps = {

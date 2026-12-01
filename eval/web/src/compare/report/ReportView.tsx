@@ -1,5 +1,5 @@
 import { useEffect, useMemo, type ReactNode } from 'react';
-import { Disclosure } from '@onolys/common';
+import { Disclosure } from '../../ui/Disclosure';
 import { failedCombos } from '../failedCombos';
 import type { CompareNavigate } from '../CompareLink';
 import type { ComboLegendEntry } from '../compareTypes';

@@ -1,4 +1,5 @@
-import { Badge, DataTable, NOTE, type Column } from '@onolys/common';
+import { Badge, NOTE } from '@onolys/common';
+import { DataTable, type Column } from '../../ui/DataTable';
 import { comboColor } from '../../ui/chart';
 import type { ComboLegendEntry } from '../compareTypes';
 import { comboIndex, comboLetterOf } from './helpers';

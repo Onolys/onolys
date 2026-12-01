@@ -1,5 +1,8 @@
 import type { ReactNode } from 'react';
-import { DataTable, Disclosure, NOTE, Select, ToggleChipGroup, type Column } from '@onolys/common';
+import { NOTE, Select } from '@onolys/common';
+import { DataTable, type Column } from '../ui/DataTable';
+import { Disclosure } from '../ui/Disclosure';
+import { ToggleChipGroup } from '../ui/ToggleChipGroup';
 import { GLOBAL_RATING_IDS } from '../constants';
 import type { CompareGlobals, GlobalRepeat, GlobalSession, GlobalTip } from './compareApi';
 import type { CompareTabProps } from './compareTypes';

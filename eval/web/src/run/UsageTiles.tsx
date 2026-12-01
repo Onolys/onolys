@@ -3,7 +3,8 @@ import type { RunSummary } from '../api';
 import { isActiveStatus } from '../constants';
 import { StatTile } from '../ui/StatTile';
 import './run.css';
-import { NOTE, Disclosure } from '@onolys/common';
+import { NOTE } from '@onolys/common';
+import { Disclosure } from '../ui/Disclosure';
 
 export const formatEstimatedCost = (cost: number | null) => cost == null ? '—' : `~$${cost.toFixed(4)}`;
 const number = (n: number) => n.toLocaleString('en-US');

@@ -1,8 +1,7 @@
 import { ArrowDown, ArrowUp, Search } from "lucide-react";
 import type { KeyboardEvent, ReactNode } from "react";
-import { useTableState, type Cell, type SortDir } from "./use-table-state";
-import { Badge } from "../ui/badge";
-import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "../ui/table";
+import { useTableState, type Cell, type SortDir } from "./useTableState";
+import { Badge, Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@ds";
 
 export type RowTone = "danger" | "warning" | "success";
 export type Column<T> = {
