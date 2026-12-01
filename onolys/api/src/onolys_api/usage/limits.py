@@ -175,10 +175,10 @@ def reserve(
                                  settings.max_active_runs)  # fmt: skip
     if outcome == "ok":
         return Reservation(kind, date)
-    _refuse(kind, outcome)
+    refuse_cap(kind, outcome)
 
 
-def _refuse(kind: Kind, outcome: str) -> NoReturn:
+def refuse_cap(kind: Kind, outcome: str) -> NoReturn:
     if kind == "interview":
         raise ApiError.of(429, "interview_cap_reached", c.INTERVIEW_DAILY_MESSAGE, period="day")
     if outcome == "concurrent":

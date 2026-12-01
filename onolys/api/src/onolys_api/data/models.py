@@ -115,7 +115,7 @@ class UploadInfo(BaseModel):
 def error_status_fields(error: "SessionError | None", retry_count: int) -> dict[str, Any]:
     """The status-doc mirror of a session error: `error_code`, `error_kind`, `counted`,
     `retries_left` (retries still allowed when the kind is transient, else 0). One place for
-    every writer (advance, fail_stale_session in both repos)."""
+    every writer (advance, fail_stale_session)."""
     if error is None:
         return {"error_code": None, "error_kind": None, "retries_left": 0, "counted": None}
     kind = error.kind

@@ -2,8 +2,8 @@
 
 Only a user/file fault after the model started is ever counted; interview-linked runs are never
 counted (they are created `counted=False`, so a release never gives anything back for them).
-`should_refund` and `release_once` are the public helpers the eval run path reuses; both are
-run-end only.
+`should_refund` (used by the run task) and `release_once` (used by session deletion) are the
+public helpers; both are run-end only.
 """
 
 from google.api_core.exceptions import NotFound as GoogleNotFound

@@ -103,7 +103,7 @@ _REF = {"$ref": "#/components/schemas/ErrorResponse"}
 
 def add_error_responses(schema: dict[str, Any]) -> dict[str, Any]:
     """Point every error status of every operation at `ErrorResponse`; drop the catch-all."""
-    from onolys_api.errors import _STATUS_TEXT
+    from onolys_api.errors import STATUS_TEXT
 
     for path, item in schema["paths"].items():
         for op in item.values():
@@ -117,7 +117,7 @@ def add_error_responses(schema: dict[str, Any]) -> dict[str, Any]:
                     statuses += (404, 422)
             for status in sorted(set(statuses)):
                 responses[str(status)] = {
-                    "description": _STATUS_TEXT[status],
+                    "description": STATUS_TEXT[status],
                     "content": {"application/json": {"schema": _REF}},
                 }
             op["responses"] = dict(sorted(responses.items()))

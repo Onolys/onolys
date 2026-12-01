@@ -137,7 +137,7 @@ class ApiError(Exception):
         return cls(status, message, [detail])
 
 
-_STATUS_TEXT = {
+STATUS_TEXT = {
     401: "`unauthenticated`: missing, invalid or revoked credentials",
     403: (
         "`forbidden` (API keys cannot manage API keys) or `email_unverified` (valid sign-in, "

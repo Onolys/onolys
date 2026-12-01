@@ -18,7 +18,7 @@ from onolys_api.data.models import RatingDoc, RatingDraftDoc
 from onolys_api.data.store import Db
 from onolys_api.errors import ApiError, ErrorDetail
 from onolys_api.pipeline.start import maybe_start_first_run
-from onolys_api.rating.validate import Issue, has_content, validate_rating
+from onolys_api.rating.validate import Issue, is_no_rating, validate_rating
 from onolys_api.sessions import lifecycle as sessions_lifecycle
 from onolys_api.sessions.lifecycle import owned_open
 from onolys_api.sessions.state import has_final_report, invalid_state, rating_final, transition_plan
@@ -63,7 +63,7 @@ def save_rating(
         raise rating_final()  # The goal is locked when the first run starts.
     if issues := validate_rating(card, final=True):
         raise _invalid(issues)
-    no_rating = no_rating or not has_content(card)
+    no_rating = no_rating or is_no_rating(card)
     rating_id = uuid4().hex
     revision = RatingDoc(
         card=card,

@@ -62,7 +62,7 @@ from onolys_api.transcription.providers import stub_hint
 FirstRunHook = Callable[[Db, TaskQueue, str, str], None]
 
 
-def _run(coro) -> Any:
+def run_sync(coro) -> Any:
     """Run an adapter coroutine from a sync handler (threadpool worker; also safe in a loop)."""
     try:
         asyncio.get_running_loop()
@@ -248,7 +248,7 @@ def make_transcribe_handler(
             enqueue=enqueue, now=ctx.clock, poll_interval_s=STT_POLL_INTERVAL_S,
         )  # fmt: skip
         try:
-            delivery = _run(chain.deliver(job, n, start))
+            delivery = run_sync(chain.deliver(job, n, start))
         except SttEnqueueError as e:  # the queue's own error decides retry or fail
             assert e.__cause__ is not None
             raise e.__cause__ from None

@@ -1,4 +1,4 @@
-"""STT word grouping, fixture provider, selection and registry.
+"""STT fixture provider, selection and registry (word grouping is in `transcription/__init__`).
 
 The Chirp SDK implementation stays in google_chirp to keep its request/response
 handling together; all callers select providers through this module.

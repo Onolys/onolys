@@ -6,7 +6,7 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from typing import TYPE_CHECKING
 
-from onolys_engine import SttRun, Transcript, TranscriptTurn, log_event
+from onolys_engine import SttRun, Transcript, TranscriptTurn
 from pydantic import BaseModel
 
 from onolys_api.constants import CANONICAL_MIME, STT_MAX_GAP_MS
@@ -123,7 +123,9 @@ def _audio_ms(words: list[Word]) -> int | None:
 
 
 def log_submit(handle: str, audio: AudioRef, params: SttParams) -> None:
-    log_event(
+    from onolys_api import logs  # deferred: logs imports the Google logging SDK
+
+    logs.emit(
         "stt_submit",
         step="submit",
         stt_provider=params.provider,
@@ -136,12 +138,14 @@ def log_submit(handle: str, audio: AudioRef, params: SttParams) -> None:
 
 def finish_poll(handle: str, got: tuple[list[Word], SttRun] | None) -> SttCompletion | None:
     """Turn a provider's fetched words into the completion (None while still running)."""
+    from onolys_api import logs  # deferred, as in `log_submit`
+
     if got is None:
-        log_event("stt_poll", step="poll", status="running", job_id=handle)
+        logs.emit("stt_poll", step="poll", status="running", job_id=handle)
         return None
     words, run = got
     turns = words_to_turns(words, STT_MAX_GAP_MS)
-    log_event(
+    logs.emit(
         "stt_done",
         step="done",
         status="done",

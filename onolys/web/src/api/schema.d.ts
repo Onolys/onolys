@@ -91,7 +91,7 @@ export interface paths {
         put?: never;
         /**
          * Start a practice interview (counts one usage unit)
-         * @description Reserves one interview unit first (429 `interview_cap_reached` with `period` when spent); the unit is given back if the interview ends or is abandoned under 30 seconds. An earlier unfinished interview is abandoned first.
+         * @description Reserves one interview unit first (429 `interview_cap_reached` with `period` when spent); the unit is given back if the interview ends or is abandoned within `AI_ABANDON_COUNT_SECONDS` (default 30 seconds). An earlier unfinished interview is abandoned first.
          */
         post: operations["createInterview"];
         delete?: never;
@@ -180,7 +180,7 @@ export interface paths {
         };
         /**
          * The caller's sessions, newest first (in-flight and failed included)
-         * @description Not strictly read-only: a session whose pipeline has stalled past its deadline is marked `failed` here (lazily, in a transaction that yields to a finished task), so no sweeper job is needed. Sessions being deleted are skipped without shortening the page. `next_cursor` is an opaque position and stays valid if its session is deleted.
+         * @description Not strictly read-only: a session whose pipeline has stalled past its deadline is marked `failed` here (lazily, in a transaction that yields to a finished task), in addition to the scheduled server sweep. Sessions being deleted are skipped without shortening the page. `next_cursor` is an opaque position and stays valid if its session is deleted.
          */
         get: operations["listSessions"];
         put?: never;
