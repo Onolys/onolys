@@ -12,7 +12,8 @@ resource "google_secret_manager_secret" "uid_hmac" {
 
 locals {
   # Keys are the env-var names (known at plan time); values the BASE secret ids (env suffix added below).
-  worker_provider_secrets = merge(var.llm_secrets, var.stt_secrets)
+  worker_provider_secrets  = merge(var.llm_secrets, var.stt_secrets)
+  required_secret_versions = concat(["UID_HMAC_KEY"], var.resend_secret_wired ? ["RESEND_API_KEY"] : [], keys(local.worker_provider_secrets))
 }
 
 resource "google_secret_manager_secret" "provider" {

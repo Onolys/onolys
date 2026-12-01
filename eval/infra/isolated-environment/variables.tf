@@ -51,6 +51,12 @@ variable "datasets_bucket_name" {
   default     = null
 }
 
+variable "secret_versions" {
+  description = "Secret Manager version numbers keyed by the Cloud Run environment variable name."
+  type        = map(string)
+  nullable    = false
+}
+
 variable "llm_secrets" {
   description = "Env name to base secret id; import pre-created shells, seed values outside Terraform."
   type        = map(string)

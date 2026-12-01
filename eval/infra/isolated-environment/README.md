@@ -22,6 +22,19 @@ on both services. Before each plan or apply, `live-tfvars.py` reads it from
 uses Application Default Credentials with Cloud Run read access and requires
 `google-auth` and `requests`.
 
+Set `TF_VAR_secret_versions` to an eval-only JSON object keyed by environment
+variable name. Supply the reviewed positive version IDs for `UID_HMAC_KEY`,
+`ALLOWED_EMAILS` and every configured `llm_secrets` or `stt_secrets` key.
+Both eval services use the same HMAC and allowlist versions. The worker also
+uses the provider pins.
+
+Apply and verify the numbered references on both eval services before enabling
+image releases. The image workflow inherits the Terraform-managed references.
+Use the shared [rollout and rollback procedure](../../../docs/reference/infra.md#pinning-and-rotating-cloud-run-secrets)
+with eval's own version map and state. After an allowlist change, confirm both
+services run the intended version and check that removed accounts are denied.
+During rollback, verify that the chosen allowlist still enforces intended access.
+
 Run from the repository root.
 
 ```sh
@@ -36,5 +49,6 @@ If the Terraform `region` differs from `us-central1`, pass that region to the
 script with `--region`. For initial provisioning before the backend service
 exists, omit the script and `-var-file=live.tfvars` to use the Terraform default.
 
-Terraform owns `llm_secrets`, a map from environment variable names to Secret
-Manager base IDs. Seed secret values separately with `eval/infra/scripts/seed-secrets.py`.
+Terraform owns `llm_secrets` and `stt_secrets`, which map environment variable names
+to Secret Manager base IDs. Provision secret shells before seeding them and applying
+the full service configuration. Seed secret values separately with `eval/infra/scripts/seed-secrets.py`.
