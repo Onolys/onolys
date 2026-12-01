@@ -9,6 +9,7 @@ from onolys_eval.summary.source import SourceNotFound
 
 from onolys_eval_backend import eval_view
 from onolys_eval_backend.access import can_read_run
+from onolys_eval_backend.catalog import read_dataset
 from onolys_eval_backend.compare.errors import GoldHashMismatch, ReadLimitExceeded
 from onolys_eval_backend.constants import GOLD_PREFIX, MAX_COMPARE_ATTEMPTS, MAX_UNITS
 from onolys_eval_backend.eval_sessions import canonical_sha256
@@ -107,6 +108,19 @@ class ServiceEvalRunSource:
         except BlobNotFoundError as exc:
             raise SourceNotFound(sid) from exc
         return {"sha256": canonical_sha256(data), "transcript": data}
+
+    def dataset_info(self, dataset_id: str | None) -> dict[str, Any]:
+        """Coverage and notes from the uploaded manifest; unknown when it cannot be read."""
+        unknown = {"label_coverage": None, "dataset_notes": []}
+        if not dataset_id:
+            return unknown
+        try:
+            manifest = read_dataset(self.services.datasets, dataset_id)
+        except (BlobNotFoundError, ValueError):  # absent or invalid: unknown, never guessed
+            return unknown
+        coverage = manifest.label_coverage
+        return {"label_coverage": None if coverage is None else coverage.model_dump(),
+                "dataset_notes": list(manifest.dataset_notes)}
 
     def gold(self, sha256: str) -> dict[str, Any]:
         if not re.fullmatch(r"[0-9a-f]{64}", sha256):

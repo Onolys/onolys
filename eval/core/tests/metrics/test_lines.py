@@ -82,11 +82,11 @@ def test_oneshot_lane_and_missing_human_hlqc_phac():
     assert none.missing == "human" and none.combos == {}
 
 
-def test_dataset_notes_annomi_and_agreement():
+def test_dataset_notes_and_agreement():
     h = human({"t1": ["question"]})
     s = [sess("s", h, turns(2), A=[run({"t1": ["question"]})])]
-    assert compute_line_metrics(s, ["A"], L, dataset_id="annomi").dataset_notes
-    assert not compute_line_metrics(s, ["A"], L, dataset_id="casaa-miti-practice").dataset_notes
+    assert compute_line_metrics(s, ["A"], L, ["a note"]).dataset_notes == ["a note"]
+    assert compute_line_metrics(s, ["A"], L).dataset_notes == []
     rs = [run({"t1": ["question"]}), run({"t1": ["sr"]}), run({})]
     assert turn_agreement({"question"}, rs, "t1", L) == {"k": 1, "r": 3}
 

@@ -24,10 +24,15 @@ def run(*turns, has_lines=True):
 def compare_data(sessions, *keys):
     data = SimpleNamespace(
         line_sessions=sessions, sessions=sessions, keys=keys,
-        projection=SimpleNamespace(group={"dataset_id": "annomi"}),
+        dataset_notes=["Dataset note"],
     )
     data.line_result = line_result(data)
     return data
+
+
+def test_dataset_notes_come_from_the_uploaded_manifest():
+    data = compare_data([session("item:one", ["t1"], {"a": [run("t1")]})], "a")
+    assert data.line_result.dataset_notes == ["Dataset note"]
 
 
 def test_session_rows_and_all_use_the_existing_metrics():

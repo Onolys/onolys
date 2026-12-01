@@ -15,8 +15,7 @@ from onolys_eval.constants import (
 from onolys_eval.gold import COUNT_IDS, GLOBAL_IDS
 from onolys_eval.metrics.line_drilldown import instance_snippet, session_lanes, turn_lane
 from onolys_eval.metrics.line_table import line_table
-from onolys_eval.metrics.lines import DATASET_NOTES, MULTI, NONE, LineSession, aligned
-from onolys_eval.summary.gold_view import label_coverage
+from onolys_eval.metrics.lines import MULTI, NONE, LineSession, aligned
 from onolys_eval.summary.source import SourceNotFound
 from onolys_eval.summary.transcript_view import TranscriptChanged
 
@@ -51,16 +50,14 @@ def _line_matches(v):
 def envelope(v):
     """The fields every report carries: run header, combos, coverage, exclusions, labels."""
     group = v.projection.group
-    labels = label_coverage(group.get("dataset_id"))
     header = {"name": group.get("name"), "dataset_id": group.get("dataset_id"),
               "sessions": len(v.sessions), "repeats": group["repeats"],
               "progress": group.get("progress") or {
                   key: group.get(key) or 0
                   for key in ("done_units", "total_units")},
               "line_sessions": _line_matches(v), "pairing": v.common["pairing"],
-              "label_coverage": None if labels is None else {
-                  "counts": list(labels.counts), "globals": list(labels.globals),
-                  "line_labels": labels.line_labels}, "coverage": v.common["coverage"]}
+              "label_coverage": v.dataset_info["label_coverage"],
+              "coverage": v.common["coverage"]}
     return {**v.common, "header": header}
 
 
@@ -214,8 +211,7 @@ def _session_lines(v, sid):
             "disagreement": disagreement,
             "globals": {"human": dict(s.human.globals), "combos": {
                 key: [dict(r.globals) for r in s.runs.get(key, ())] for key in v.keys}},
-            "dataset_notes": [DATASET_NOTES[v.projection.group["dataset_id"]]]
-            if v.projection.group.get("dataset_id") in DATASET_NOTES else []}
+            "dataset_notes": v.dataset_notes}
 
 
 @compare_router.get("/line-matches", response_model=CompareLineMatches)

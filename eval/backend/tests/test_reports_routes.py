@@ -695,3 +695,12 @@ def test_globals_validates_tips_only_after_a_changed_transcript_is_restored(rout
     failed = restored.json()["sessions"][0]["runs"][key][0]
     assert failed == {"repeat": 0, "globals": {}, "reasons": {}, "tips": [],
                       "na": {"reason": f"Run {cell} has an invalid tip[0]"}}
+
+
+def test_report_header_and_line_notes_come_from_the_dataset_manifest(routes):
+    seeded, _, c, base = routes("annomi_partial")
+    header = c(reports(base) + "/overview").json()["meta"]["header"]
+    assert header["label_coverage"] == {
+        "counts": ["gi", "question", "sr", "cr"], "globals": [], "line_labels": True}
+    lines = c(base + "/lines", params={"session": next(iter(seeded.labels))}).json()
+    assert len(lines["dataset_notes"]) == 1 and "majority vote" in lines["dataset_notes"][0]

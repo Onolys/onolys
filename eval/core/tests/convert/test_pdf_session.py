@@ -10,8 +10,8 @@ from onolys_eval.gold import Gold
 from onolys_eval.manifest import DatasetManifest
 
 
-def make_result(coded=None, uncoded=None, overrides=None):
-    manifest = DatasetManifest.model_validate(manifest_data())
+def make_result(coded=None, uncoded=None, overrides=None, **manifest_fields):
+    manifest = DatasetManifest.model_validate(manifest_data() | manifest_fields)
     coded = coded or pdf.parse_pages([(page(), 792)], code_header="Code")
     uncoded = uncoded or coded
     return pdf.build_session(manifest, manifest.sessions[0], coded, uncoded,
@@ -28,6 +28,11 @@ def test_build_typed_gold_roles_summaries_and_span():
     assert gold.summaries.total_mia == 1
     assert gold.parse.method == "auto"
     Gold.model_validate_json(gold.model_dump_json(by_alias=True))
+
+
+def test_transcript_language_follows_the_manifest():
+    assert make_result()[0]["language"] == "en"
+    assert make_result(language="fr")[0]["language"] == "fr"
 
 
 @pytest.mark.parametrize("kind", ["unknown-code", "empty-row", "noncontiguous-numbers",

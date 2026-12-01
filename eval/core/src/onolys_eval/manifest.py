@@ -6,6 +6,7 @@ import yaml
 from pydantic import Field, StringConstraints, model_validator
 
 from .contracts import CodedSpan, Contract, HttpURL, Identifier, Nonempty
+from .gold import CountId, GlobalId
 
 
 class PDFLayout(Contract):
@@ -121,3 +122,27 @@ class DatasetManifest(Contract):
 def load_manifest(path: str | Path) -> DatasetManifest:
     """Read a YAML manifest and reject invalid fields before any dataset I/O."""
     return DatasetManifest.model_validate(yaml.safe_load(Path(path).read_text()))
+
+
+class LabelCoverage(Contract):
+    """What a dataset's human gold labels: count ids, global ids, and per-line codes."""
+    counts: list[CountId]
+    globals: list[GlobalId]
+    line_labels: bool
+
+
+Sha256 = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
+
+
+class PublishedManifest(DatasetManifest):
+    """The bucket ``manifest.json``: the dataset manifest plus what upload derives.
+
+    ``label_coverage`` and ``dataset_notes`` come from ``mapping.yaml``; ``gold_sha256`` is the
+    canonical hash of each session's uploaded gold, so a changed gold under a reused id is caught
+    (core rule 2). The backend reads all three here instead of keeping its own tables.
+    """
+    # Absent in manifests published before these fields existed: coverage is then unknown
+    # (never guessed) until the dataset is uploaded again.
+    label_coverage: LabelCoverage | None = None
+    dataset_notes: list[Nonempty] = Field(default_factory=list)
+    gold_sha256: dict[Identifier, Sha256] = Field(default_factory=dict)

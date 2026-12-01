@@ -39,6 +39,15 @@ class CompareData:
     common: dict
 
     @cached_property
+    def dataset_info(self):
+        """Label coverage and notes from the uploaded dataset manifest."""
+        return self.loader.source.dataset_info(self.projection.group.get("dataset_id"))
+
+    @property
+    def dataset_notes(self):
+        return self.dataset_info["dataset_notes"]
+
+    @cached_property
     def line_result(self):
         """Line metrics of the paired cohort, computed once for all line metrics."""
         return line_result(self)

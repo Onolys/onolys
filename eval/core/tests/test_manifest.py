@@ -139,3 +139,27 @@ def test_committed_casaa_practice_manifest_and_overrides():
     for path in (base / "overrides").glob("*.yaml"):
         assert path.stem in ids
         Overrides.model_validate(yaml.safe_load(path.read_text()))
+
+
+def test_committed_mappings_give_the_published_label_coverage():
+    from onolys_eval.convert.base import label_coverage, load_mapping
+    from onolys_eval.gold import COUNT_IDS, GLOBAL_IDS
+    coverage = {d: label_coverage(load_mapping(d)) for d in (
+        "casaa-miti421-video2013", "mi-tags-sample", "automisc-human", "welivita-mi",
+        "annomi", "annosum-mi", "hlqc", "phac-en")}
+    assert coverage["casaa-miti421-video2013"].counts == list(COUNT_IDS)
+    assert coverage["casaa-miti421-video2013"].globals == list(GLOBAL_IDS)
+    assert coverage["mi-tags-sample"].counts.__len__() == 7 and len(coverage["mi-tags-sample"].globals) == 4
+    assert "seek_collab" not in coverage["automisc-human"].counts
+    assert len(coverage["welivita-mi"].counts) == 9 and coverage["welivita-mi"].globals == []
+    assert set(coverage["annomi"].counts) == {"question", "sr", "cr", "gi"}
+    assert coverage["annomi"].globals == [] and coverage["annomi"].line_labels
+    assert coverage["annosum-mi"].globals == ["empathy"] and coverage["annosum-mi"].counts == ["question"]
+    for none in ("hlqc", "phac-en"):
+        assert coverage[none].counts == [] and not coverage[none].line_labels
+
+
+def test_dataset_notes_live_in_the_mappings():
+    from onolys_eval.convert.base import load_mapping
+    assert load_mapping("annomi").dataset_notes == load_mapping("annosum-mi").dataset_notes != []
+    assert load_mapping("casaa-miti-practice").dataset_notes == []
