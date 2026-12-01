@@ -45,11 +45,11 @@ describe("UploadSlot resume (C4)", () => {
       loaded: 4,
       total: 4,
       attempt: 0,
-      error: { code: "invalid_state", message: "That isn't possible at this stage of the session. Refresh and try again." },
+      error: { code: "invalid_state", message: "The specific upload failure was preserved." },
     };
     const job = { subscribe: () => () => undefined, getState: () => state, cancel: vi.fn(), retry: vi.fn() };
     vi.spyOn(uploader, "getJob").mockReturnValue(job as unknown as uploader.UploadJob);
     render(<UploadSlot sessionId="s1" doc={docIn("uploading")} />);
-    expect(screen.getByRole("alert")).toHaveTextContent("Refresh and try again");
+    expect(screen.getByRole("alert")).toHaveTextContent("The specific upload failure was preserved.");
   });
 });

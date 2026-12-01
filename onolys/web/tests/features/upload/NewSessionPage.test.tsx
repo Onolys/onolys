@@ -147,12 +147,12 @@ describe("New session form", () => {
     expect(screen.getByRole("button", { name: /start/i })).toBeDisabled();
   });
 
-  it("allows a valid recording when the advisory limits cannot be loaded", async () => {
+  it("keeps a WebM recording selectable when the advisory limits cannot be loaded", async () => {
     server.use(http.get(`${BASE}/upload-limits`, () => new HttpResponse(null, { status: 503 })));
     await open();
-    expect(screen.getByLabelText("Audio recording")).toHaveAttribute("accept", "audio/*");
+    expect(screen.getByLabelText("Audio recording")).not.toHaveAttribute("accept");
     expect(screen.getByLabelText(/title/i)).not.toHaveAttribute("maxlength");
-    await choose(mp3());
+    await choose(new File(["audio"], "visit.webm", { type: "video/webm" }));
     await goal();
     expect(screen.getByRole("button", { name: "Start" })).toBeEnabled();
   });

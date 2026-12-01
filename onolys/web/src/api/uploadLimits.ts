@@ -21,8 +21,8 @@ export function fileAccept(extensions: readonly string[], mimeTypes: readonly st
   return [...extensions.map((extension) => `.${extension}`), ...mimeTypes].join(",");
 }
 
-export function audioAccept(limits?: UploadLimits): string {
-  return limits ? fileAccept(limits.extensions, limits.mime_types) : "audio/*";
+export function audioAccept(limits?: UploadLimits): string | undefined {
+  return limits ? fileAccept(limits.extensions, limits.mime_types) : undefined;
 }
 
 export function limitsNote(limits: UploadLimits): string {

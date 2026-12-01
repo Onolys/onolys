@@ -108,6 +108,10 @@ export function UploadSlot({
   if (!job) return null;
 
   const pct = state.total > 0 ? Math.min(100, Math.round((state.loaded / state.total) * 100)) : 0;
+  const error = state.phase === "failed" ? state.error : undefined;
+  const failureMessage = limits && isUploadLimitError(error?.code)
+    ? messageForCode(error.code, { limits })
+    : (error?.message ?? "The upload didn't finish.");
   return (
     <div data-slot="upload" data-session={sessionId} className="grid gap-3">
       {state.phase === "uploading" || state.phase === "completing" ? (
@@ -127,7 +131,7 @@ export function UploadSlot({
       {state.phase === "done" ? <p className={NOTE}>Upload finished.</p> : null}
       {state.phase === "failed" || state.phase === "cancelled" ? (
         <>
-          <ErrorNote role="alert">{state.phase === "cancelled" ? "Upload cancelled." : (state.error ? messageForCode(state.error.code, { limits }) : "The upload didn't finish.")}</ErrorNote>
+          <ErrorNote role="alert">{state.phase === "cancelled" ? "Upload cancelled." : failureMessage}</ErrorNote>
           <Button type="button" className="justify-self-start" onClick={() => void job.retry()}>
             Retry upload
           </Button>
