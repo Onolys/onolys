@@ -109,7 +109,6 @@ def _llm_override(env: dict[str, str], models_path: Path | None) -> dict[str, st
         raise ConfigError(f"{PROVIDER_ENV} and {MODEL_ENV} must be set together")
     path = Path(env[MODELS_ENV]) if env.get(MODELS_ENV) else models_path
     if path is None or not path.is_file():
-        # Packaged default routes have no models.yaml beside them; say what to set.
         raise ConfigError(
             f"{PROVIDER_ENV}/{MODEL_ENV} need a models file: set MODELS_FILE (looked for {path})"
         )
