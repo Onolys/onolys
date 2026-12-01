@@ -71,15 +71,37 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
-      - uses: lycheeverse/lychee-action@82202e5e9c2f4ef1a55a3d02563e1cb6041e5332 # v2.4.1
-        with:
-          lycheeVersion: v0.18.1
-          fail: true
-          args: >-
-            --offline --include-fragments --no-progress
-            --root-dir ${{ github.workspace }}
-            --exclude-path docs/agent_files
-            'docs/**/*.md' '*.md' 'onolys/**/README.md' 'eval/**/README.md'
+      - name: Check offline links with Lychee v0.18.1
+        shell: bash
+        run: |
+          tmp_dir="$(mktemp -d "$RUNNER_TEMP/lychee.XXXXXX")"
+          trap 'rm -rf "$tmp_dir"' EXIT
+          archive="$tmp_dir/lychee.tar.gz"
+          # Official x86_64 Linux GNU release asset. Use the API to obtain a fresh download redirect.
+          curl --fail --show-error --silent --location \
+            --retry 3 --retry-all-errors --retry-max-time 90 --connect-timeout 10 --max-time 20 \
+            --header 'Accept: application/octet-stream' --output "$archive" \
+            "https://api.github.com/repos/lycheeverse/lychee/releases/assets/228204737?run=$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          printf '0d48569e2dc11c1917fa98321dfd7aa675fba03b79f41e8e74afa3223e30d379  %s\n' "$archive" |
+            sha256sum --check
+          tar -xzf "$archive" -C "$tmp_dir" lychee
+
+          report="$tmp_dir/report.md"
+          status=0
+          "$tmp_dir/lychee" --format markdown --mode task --output "$report" \
+            --offline --include-fragments --no-progress \
+            --root-dir "$GITHUB_WORKSPACE" --exclude-path docs/agent_files \
+            'docs/**/*.md' '*.md' 'onolys/**/README.md' 'eval/**/README.md' || status=$?
+          if [[ -f "$report" ]]; then
+            tee -a "$GITHUB_STEP_SUMMARY" < "$report"
+          fi
+          if [[ "$status" -ne 0 ]]; then
+            exit "$status"
+          fi
+          if ! grep -Eq 'Total[[:space:]]+\|[[:space:]]+[1-9][0-9]*[[:space:]]+\|' "$report"; then
+            echo "::error::Lychee did not report checking any links."
+            exit 1
+          fi
 
   # Case table for .github/path-filters.yml (scripts/ci/test_path_filters.cjs).
   repo-path-filters:
