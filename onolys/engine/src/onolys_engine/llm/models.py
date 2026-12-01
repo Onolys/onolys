@@ -60,8 +60,10 @@ def models_path(
     if path := env.get(MODELS_ENV):
         return Path(path)
     # Deployments select config/<environment>/routes.yaml. Capabilities live above it.
-    routes = Path(routes_file or env.get(ROUTES_ENV) or "infra/staging/routes.yaml")
-    return routes.parent.parent / "models.yaml"
+    routes = routes_file or env.get(ROUTES_ENV)
+    if not routes:
+        raise ConfigError(f"set {MODELS_ENV} or {ROUTES_ENV}: no models file location is configured")
+    return Path(routes).parent.parent / "models.yaml"
 
 
 def find_model(models: Mapping[str, Model], provider: str, tier: str) -> Model | None:

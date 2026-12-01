@@ -5,7 +5,7 @@ import yaml
 from helpers.config import CONFIG_ROOT
 
 from onolys_engine.errors import ConfigError
-from onolys_engine.llm.models import load_models
+from onolys_engine.llm.models import load_models, models_path
 
 pytestmark = pytest.mark.unit
 
@@ -177,11 +177,13 @@ def test_typesafe_catalog_pins_the_classifier_tier():
     assert tier.efforts == ("none",) and tier.default_effort == "none"
 
 
-def test_default_models_load_repository_catalog(monkeypatch):
+def test_no_models_file_and_no_routes_file_is_a_config_error(monkeypatch):
     monkeypatch.delenv("MODELS_FILE", raising=False)
     monkeypatch.delenv("ROUTES_FILE", raising=False)
-    monkeypatch.chdir(CONFIG_ROOT.parent)
-    assert load_models()["openai"].provider == "openai"
+    with pytest.raises(ConfigError, match="MODELS_FILE"):
+        load_models()
+    with pytest.raises(ConfigError, match="MODELS_FILE"):
+        models_path({})
 
 
 def test_combo_route_uses_model_capabilities_and_preserves_execution_policy(tmp_path):

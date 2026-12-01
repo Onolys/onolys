@@ -1,5 +1,8 @@
 # Engine changelog
 
+## engine-v8 — 2026-12-01
+- [Engine] `models_path` and `load_models` no longer fall back to a working-directory-relative `infra/staging/routes.yaml`; with no `MODELS_FILE`, routes file argument or `ROUTES_FILE` they raise `ConfigError`.
+
 ## engine-v7 — 2026-11-30
 - [Engine] Require LiteLLM 1.111.0 or later and add classifier decisions to the LLM client. Model capabilities distinguish chat and classifier routes and support a per-model concurrency limit. The miti-jev evaluation uses code.jev to classify transcript parts and jev.rate_globals to rate the four MITI globals. Its report includes classifier decisions and probabilities.
 - [Protocol] Store global rating anchors in the protocol levels and render them into the definitions.
