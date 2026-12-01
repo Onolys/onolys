@@ -1,6 +1,6 @@
 import "@testing-library/jest-dom/vitest";
 import { cleanup } from "@testing-library/react";
-import { EMULATOR_URL } from "@onolys/common/auth/testing";
+import { EMULATOR_URL } from "@ds/auth/testing";
 import { HttpNetworkFrame } from "msw/experimental";
 import { afterAll, afterEach, beforeAll, vi } from "vitest";
 import { setStatusListener } from "@/api/statusListener";

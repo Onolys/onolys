@@ -1,8 +1,8 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render } from "@testing-library/react";
-import { AuthProvider, type AuthService } from "@onolys/common/auth";
-import type { EmailApi } from "@onolys/common/auth/firebase";
-import { createTestAuthService, EMULATOR_URL, signOutTestServices, TEST_PASSWORD, TEST_PROJECT_ID } from "@onolys/common/auth/testing";
+import { AuthProvider, type AuthService } from "@ds/auth";
+import type { EmailApi } from "@ds/auth/firebase";
+import { createTestAuthService, EMULATOR_URL, signOutTestServices, TEST_PASSWORD, TEST_PROJECT_ID } from "@ds/auth/testing";
 import { createMemoryRouter, RouterProvider, type RouteObject } from "react-router";
 import { afterEach, expect, vi } from "vitest";
 import { clearJobs } from "@/features/upload/uploader";

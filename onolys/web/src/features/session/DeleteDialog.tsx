@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { ConfirmDialog } from "@onolys/common";
+import { ConfirmDialog } from "@ds";
 
 /**
  * Confirm dialog for permanent deletion: a thin wrapper over `ConfirmDialog`.

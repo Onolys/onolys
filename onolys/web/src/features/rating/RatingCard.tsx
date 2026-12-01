@@ -2,7 +2,7 @@
  * In-app rating card: filled while transcription runs, autosaved as a draft,
  * submitted with `final:true`. Only "Submit rating" / "No rating" satisfy the run gate.
  */
-import { Button, Card, CardContent, Input, Label, Select, Textarea, LINK_BTN, NOTE, ErrorNote, Notice } from "@onolys/common";
+import { Button, Card, CardContent, Input, Label, Select, Textarea, LINK_BTN, NOTE, ErrorNote, Notice } from "@ds";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { unwrap } from "../../api/client";
 import { ApiError, describeError } from "../../api/errors";

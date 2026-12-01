@@ -12,7 +12,7 @@ import {
   type Firestore,
 } from "firebase/firestore";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { EMULATOR_URL } from "@onolys/common/auth/testing";
+import { EMULATOR_URL } from "@ds/auth/testing";
 import { failureView } from "@/api/errors";
 import { createFirestoreStatusListener } from "@/api/firestoreListener";
 import type { SessionStatusDoc } from "@/api/statusListener";

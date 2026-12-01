@@ -21,14 +21,14 @@ import {
   PAGE,
   ErrorNote,
   Notice,
-} from "@onolys/common";
+} from "@ds";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Link, useBlocker, useLocation, useNavigate, useParams } from "react-router";
 import { unwrap } from "../../api/client";
 import { ApiError, describeError, pageLoadError } from "../../api/errors";
 import type { Schemas } from "../../api/types";
-import { useAuth } from "@onolys/common/auth";
+import { useAuth } from "@ds/auth";
 import { useApiClient } from "../../api/useApiClient";
 import { ratingEnabled } from "../../config";
 import { cardToForm } from "../rating/card";

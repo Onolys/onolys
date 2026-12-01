@@ -1,4 +1,4 @@
-import { Button } from "@onolys/common";
+import { Button } from "@ds";
 import { useEffect, useState } from "react";
 import { RETRY_COUNTDOWN_S } from "../../constants";
 

@@ -1,4 +1,4 @@
-import { Button } from "@onolys/common";
+import { Button } from "@ds";
 import { Link } from "react-router";
 import { messageForCode } from "../../api/errors";
 import { ErrorCard } from "./ErrorCard";

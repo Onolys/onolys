@@ -1,5 +1,5 @@
 import { Navigate, type RouteObject } from "react-router";
-import { AuthAction, ForgotPassword, Login, PublicOnly, RequireUnverified, RequireVerified, Signup, VerifyEmail } from "@onolys/common/auth";
+import { AuthAction, ForgotPassword, Login, PublicOnly, RequireUnverified, RequireVerified, Signup, VerifyEmail } from "@ds/auth";
 import { appHosts } from "../config";
 import { ROUTES } from "../constants";
 import { NewSessionChooser } from "../features/dashboard/NewSessionChooser";

@@ -4,7 +4,7 @@
  * as the client. A successful confirmation keeps the controls locked until the status doc moves on,
  * so a second call cannot race the first.
  */
-import { Button, Card, CardContent, LINK_BTN, NOTE, Notice } from "@onolys/common";
+import { Button, Card, CardContent, LINK_BTN, NOTE, Notice } from "@ds";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { unwrap } from "../../api/client";

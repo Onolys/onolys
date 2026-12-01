@@ -1,4 +1,4 @@
-import { EMULATOR_URL, newTestEmail, TEST_PASSWORD, TEST_PROJECT_ID } from "@onolys/common/auth/testing";
+import { EMULATOR_URL, newTestEmail, TEST_PASSWORD, TEST_PROJECT_ID } from "@ds/auth/testing";
 import { http, HttpResponse } from "msw";
 import { afterEach, describe, expect, it } from "vitest";
 import { server } from "tests/helpers/server";

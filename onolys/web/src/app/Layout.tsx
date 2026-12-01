@@ -1,7 +1,7 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router";
-import { AccountMenu, AppHeader, NAV_LINK, SkipLink } from "@onolys/common";
-import { useAuth, useSignOut } from "@onolys/common/auth";
+import { AccountMenu, AppHeader, NAV_LINK, SkipLink } from "@ds";
+import { useAuth, useSignOut } from "@ds/auth";
 import { Footer } from "./Footer";
 import { RouteTitle } from "./routeTitle";
 import { ROUTES, REPORT_PATH_RE } from "../constants";

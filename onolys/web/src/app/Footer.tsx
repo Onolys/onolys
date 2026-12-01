@@ -1,5 +1,5 @@
 import { Link } from "react-router";
-import { Footer as UiFooter, ThemeToggle } from "@onolys/common";
+import { Footer as UiFooter, ThemeToggle } from "@ds";
 import { CONTACT_EMAIL } from "../config";
 import { ROUTES } from "../constants";
 

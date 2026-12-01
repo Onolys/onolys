@@ -16,7 +16,7 @@ import {
   StatusChip,
   LINK_BTN,
   NOTE,
-} from "@onolys/common";
+} from "@ds";
 import { CODE_META } from "./codeMeta";
 import { CodeChip } from "./CodeChip";
 import { useCodedDialog } from "./codedDialogContext";

@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { drinkingSampleNotCoded, drinkingSampleReport, drinkingSampleTurns } from "@/features/report/sample";
-import { formatDate } from "@onolys/common";
+import { formatDate } from "@ds";
 import { ReportView } from "@/features/report/ReportView";
 
 const ready = { status: "ready" as const, turns: drinkingSampleTurns };

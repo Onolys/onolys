@@ -1,4 +1,4 @@
-import { ConfirmDialog, Spinner, LINK } from "@onolys/common";
+import { ConfirmDialog, Spinner, LINK } from "@ds";
 import { useRef, useState } from "react";
 
 const CANCELLABLE = new Set(["created", "uploading", "upload_incomplete", "validating", "transcribing", "awaiting_input", "running"]);

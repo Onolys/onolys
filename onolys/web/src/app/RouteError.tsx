@@ -1,5 +1,5 @@
 import { isRouteErrorResponse, useRouteError } from "react-router";
-import { ErrorRecovery } from "@onolys/common";
+import { ErrorRecovery } from "@ds";
 import { recoveryDetails } from "../api/errors";
 
 /** Page crashes keep the shell; a shell crash gets a standalone main landmark. */

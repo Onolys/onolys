@@ -1,4 +1,4 @@
-import { UsageMeter } from "@onolys/common";
+import { UsageMeter } from "@ds";
 import { useUsage } from "./useUsage";
 import type { UsageKind } from "./usage";
 

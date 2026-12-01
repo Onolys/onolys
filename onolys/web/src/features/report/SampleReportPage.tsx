@@ -7,7 +7,7 @@ import {
   drinkingSampleReport,
   drinkingSampleTurns,
 } from "./sample";
-import { NOTE } from "@onolys/common";
+import { NOTE } from "@ds";
 import { ReportView, type TurnsState } from "./ReportView";
 
 const TURNS: TurnsState = { status: "ready", turns: drinkingSampleTurns };

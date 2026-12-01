@@ -2,7 +2,7 @@
  * New session: choose audio or a transcript, save the change goal, then upload.
  * Audio runs through the app-level uploader; transcript files go directly to the API.
  */
-import { Button, Input, Label, Select, H1, NOTE, PAGE, Field } from "@onolys/common";
+import { Button, Input, Label, Select, H1, NOTE, PAGE, Field } from "@ds";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import { useNavigate, useSearchParams } from "react-router";

@@ -13,7 +13,7 @@ import {
   SlowStartNotice,
   StatusChip,
   formatDate,
-} from "@onolys/common";
+} from "@ds";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { unwrap } from "../../api/client";

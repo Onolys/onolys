@@ -1,4 +1,4 @@
-import { Button, NOTE } from "@onolys/common";
+import { Button, NOTE } from "@ds";
 import { useState } from "react";
 
 /** Report ID in a details block with a copy action (an ID is data, not a headline or a button label). */

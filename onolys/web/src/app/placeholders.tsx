@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router";
-import { useAuth } from "@onolys/common/auth";
+import { useAuth } from "@ds/auth";
 import { ROUTES } from "../constants";
 
 const LINK = "text-primary underline underline-offset-4";

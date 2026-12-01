@@ -1,7 +1,7 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { useState } from "react";
 import { createBrowserRouter, RouterProvider } from "react-router";
-import { AuthProvider, type AuthService } from "@onolys/common/auth";
+import { AuthProvider, type AuthService } from "@ds/auth";
 import { clearJobs } from "../features/upload/uploader";
 import { makeQueryClient } from "./queryClient";
 import { routes } from "./routes";

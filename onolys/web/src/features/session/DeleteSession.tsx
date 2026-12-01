@@ -1,4 +1,4 @@
-import { Button } from "@onolys/common";
+import { Button } from "@ds";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { useNavigate } from "react-router";

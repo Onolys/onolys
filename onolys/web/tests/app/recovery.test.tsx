@@ -5,7 +5,7 @@ import { http, HttpResponse } from "msw";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError, recoveryDetails } from "@/api/errors";
 import { ErrorBoundary } from "@/app/ErrorBoundary";
-import { ErrorRecovery } from "@onolys/common";
+import { ErrorRecovery } from "@ds";
 import { RouteError } from "@/app/RouteError";
 import { routes } from "@/app/routes";
 import { server } from "tests/helpers/server";

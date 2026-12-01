@@ -1,6 +1,6 @@
 import { authEnvironment } from "../config";
-import type { AuthService } from "@onolys/common/auth";
-import type { EmailApi } from "@onolys/common/auth/firebase";
+import type { AuthService } from "@ds/auth";
+import type { EmailApi } from "@ds/auth/firebase";
 import { apiBaseUrl, createApiClient } from "../api/client";
 
 /** The server-sent email routes through the typed API client; each answers the HTTP status (the service maps non-2xx). */
@@ -22,7 +22,7 @@ export function createEmailApi(baseUrl: string = apiBaseUrl()): EmailApi {
  * instead. Firebase is loaded lazily.
  */
 export async function createAuthService(env: ImportMetaEnv = authEnvironment()): Promise<AuthService> {
-  const { createFirebaseAuthService } = await import("@onolys/common/auth/firebase");
+  const { createFirebaseAuthService } = await import("@ds/auth/firebase");
   return createFirebaseAuthService(
     {
       apiKey: env.VITE_FIREBASE_API_KEY,

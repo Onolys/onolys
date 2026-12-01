@@ -30,7 +30,7 @@ export default defineConfig(({ mode }) => ({
   },
   // `vite preview` only: the dev server has no CSP, so the e2e `csp` project builds and previews with the prod header.
   preview: { headers: { "Content-Security-Policy": prodCspHeader(mode) } },
-  resolve: { alias: { "@": resolve(import.meta.dirname, "src"), tests: resolve(import.meta.dirname, "tests") } },
+  resolve: { alias: { "@ds": resolve(import.meta.dirname, "src/design-system"), "@": resolve(import.meta.dirname, "src"), tests: resolve(import.meta.dirname, "tests") } },
   test: {
     coverage: { enabled: process.env.WEB_TEST_COVERAGE === "1", reporter: ["text-summary"] },
     environment: "jsdom",

@@ -1,4 +1,4 @@
-import { ErrorNote, Notice, NOTE } from "@onolys/common";
+import { ErrorNote, Notice, NOTE } from "@ds";
 import type { FilePick } from "./useFilePick";
 
 /** Block / warning / "Checking file…" under a file input, shared by the form and Resume upload. */

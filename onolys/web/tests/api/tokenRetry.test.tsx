@@ -1,7 +1,7 @@
 /** The API client's 401 handling through the app: one forced token refresh, then sign-out (the guards then send to /login). */
 import { QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { fireEvent, render, screen } from "@testing-library/react";
-import { AuthProvider, RequireVerified, type AuthService } from "@onolys/common/auth";
+import { AuthProvider, RequireVerified, type AuthService } from "@ds/auth";
 import { http, HttpResponse } from "msw";
 import { useState } from "react";
 import { createMemoryRouter, RouterProvider } from "react-router";

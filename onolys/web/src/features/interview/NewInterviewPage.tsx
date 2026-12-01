@@ -2,7 +2,7 @@
  * New-interview page: pick a practice scenario and a voice, read the headphone tip, check the
  * microphone, then start. Starting reserves one interview unit and opens the live page.
  */
-import { Badge, Button, Label, Select, Skeleton, ACTIONS, H1, LINK, LINK_BTN, NOTE, PAGE, Field, ErrorNote, Notice } from "@onolys/common";
+import { Badge, Button, Label, Select, Skeleton, ACTIONS, H1, LINK, LINK_BTN, NOTE, PAGE, Field, ErrorNote, Notice } from "@ds";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";

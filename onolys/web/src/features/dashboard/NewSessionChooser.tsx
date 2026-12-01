@@ -1,7 +1,7 @@
 /** New-session page: the two landing cards, AI interview and rate a recording, with usage and cap behaviour. */
-import { Button, Card, CardContent, CardDescription, CardFooter, CardHeader, Section, H1, PAGE, Notice } from "@onolys/common";
+import { Button, Card, CardContent, CardDescription, CardFooter, CardHeader, Section, H1, PAGE, Notice } from "@ds";
 import { Link } from "react-router";
-import { useAuth } from "@onolys/common/auth";
+import { useAuth } from "@ds/auth";
 import { messageForCode } from "../../api/errors";
 import { interviewCapText } from "../interview/capText";
 import { UsageCount } from "../usage/UsageCount";

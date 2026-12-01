@@ -1,4 +1,4 @@
-import { Badge } from "@onolys/common";
+import { Badge } from "@ds";
 import { CODE_META, GROUP_CLASS, SHORT } from "./codeMeta";
 
 /** Group colour from semantic tokens only; the chip text always names the code. */

@@ -11,7 +11,7 @@
     "isolatedModules": true,
     "skipLibCheck": true,
     "types": ["vite/client", "node", "@testing-library/jest-dom"],
-    "paths": { "@/*": ["./src/*"], "tests/*": ["./tests/*"] }
+    "paths": { "@ds": ["./src/design-system/index.ts"], "@ds/*": ["./src/design-system/*"], "@/*": ["./src/*"], "tests/*": ["./tests/*"] }
   },
   "include": ["src", "tests", "vite.config.ts", "eslint.config.js"]
 }

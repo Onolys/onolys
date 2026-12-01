@@ -1,4 +1,4 @@
-import { LINK } from "@onolys/common";
+import { LINK } from "@ds";
 import { useCodedDialog } from "./codedDialogContext";
 
 /** Citation `[n]` for an utterance; opens the coded transcript at that row. */

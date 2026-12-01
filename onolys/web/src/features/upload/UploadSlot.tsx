@@ -1,5 +1,5 @@
 /** Upload progress, cancel, "Retry upload" and "Resume upload" on the session page. */
-import { Button, Input, NOTE, Field, ErrorNote, Notice } from "@onolys/common";
+import { Button, Input, NOTE, Field, ErrorNote, Notice } from "@ds";
 import { useMutation } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 import { describeError } from "../../api/errors";

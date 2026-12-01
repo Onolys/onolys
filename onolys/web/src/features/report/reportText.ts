@@ -1,5 +1,5 @@
 /** Fixed report text and shared table styles: labels, formulas, status chips, warning notes, behaviour groups. */
-import type { ChipTone } from "@onolys/common";
+import type { ChipTone } from "@ds";
 import type { Report } from "../../api/report";
 
 export const GLOBAL_LABEL: Record<string, string> = {

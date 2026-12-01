@@ -9,7 +9,7 @@ import { useMemo } from "react";
 import type { Report } from "../../api/report";
 import { buildCodedRows } from "./codedRows";
 import type { TurnsState } from "./codedRows";
-import { H1, formatDate } from "@onolys/common";
+import { H1, formatDate } from "@ds";
 import { CodedTranscriptProvider } from "./CodedTranscriptDialog";
 import { Counts, Feedback, Glance, Notes, TranscriptSection } from "./ReportSections";
 import { ReportIdDetails } from "./ReportIdDetails";
