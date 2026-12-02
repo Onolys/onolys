@@ -88,16 +88,17 @@ def test_price_file_preserves_null_rows_and_unquoted_snapshot_dates(tmp_path):
     assert book.estimate({}, "priced") == CostEstimate(0.0, True, rate_as_of="2026-11-01")
 
 
-@pytest.mark.parametrize("reported", [None, 0.0])
-def test_resolve_cost_propagates_invalid_configured_prices(tmp_path, monkeypatch, request, reported):
+@pytest.mark.parametrize("reported", [None, 0.0, 1.25])
+def test_resolve_cost_keeps_bookkeeping_available_with_invalid_prices(
+    tmp_path, monkeypatch, request, reported,
+):
     path = tmp_path / "prices.yaml"
     path.write_text("models: {model: {unexpected: 1}}", encoding="utf-8")
     monkeypatch.setenv(PRICES_ENV, str(path))
     price_book.cache_clear()
     request.addfinalizer(price_book.cache_clear)
 
-    with pytest.raises(ConfigError, match="unexpected"):
-        resolve_cost({"cost_usd": reported}, "model")
+    assert resolve_cost({"input_tokens": 10, "cost_usd": reported}, "model") == reported
 
 
 def test_resolve_cost_allows_unset_price_file(monkeypatch, request):

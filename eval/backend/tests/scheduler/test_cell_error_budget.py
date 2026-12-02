@@ -70,3 +70,22 @@ def test_pricing_failure_does_not_block_terminal_accounting(native_services, mon
     saved = s.repository.get_run(rid)
     assert saved["status"] == "done" and saved["cost_usd_est"] == .5
     assert saved["unpriced_units"] == 0
+
+
+def test_invalid_prices_file_does_not_block_run_rollup(native_services, tmp_path, monkeypatch):
+    s = native_services
+    rid = group(s)
+    tick(s, rid)
+    path = tmp_path / "prices.yaml"
+    path.write_text("models: {model: {unexpected: 1}}", encoding="utf-8")
+    monkeypatch.setenv("PRICES_FILE", str(path))
+
+    [cell] = s.repository.list_cells(rid)
+    completed = finish(s, cell, usage={"input_tokens": 10, "cost_usd": .5})
+    assert completed.lease_owner is None
+    assert tick(s, rid) == "ran"
+    saved = s.repository.get_run(rid)
+    assert saved["status"] == "done" and saved["cost_usd_est"] == .5
+    assert saved["unpriced_units"] == 0
+    assert saved["usage"]["calls"] == completed.usage["calls"]
+    assert saved["usage"]["input_tokens"] == completed.usage["input_tokens"]

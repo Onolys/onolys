@@ -21,7 +21,8 @@ from onolys_engine.implementation.llm import (
     Usage,
 )
 from onolys_engine.implementation.llm.litellm_client import _cost
-from onolys_engine.implementation.llm.prices import PriceBook
+from onolys_engine.implementation.llm.prices import PriceBook, price_book
+from onolys_engine.implementation.utils.constants import PRICES_ENV
 from onolys_engine.implementation.utils.errors import ConfigError
 
 pytestmark = pytest.mark.unit
@@ -52,6 +53,19 @@ def one(r):
 
 
 # --- reply, usage, accounting -------------------------------------------------------------
+
+
+def test_invalid_configured_prices_reject_client_before_provider_call(
+    tmp_path, monkeypatch, request,
+):
+    path = tmp_path / "prices.yaml"
+    path.write_text("models: {model: {unexpected: 1}}", encoding="utf-8")
+    monkeypatch.setenv(PRICES_ENV, str(path))
+    price_book.cache_clear()
+    request.addfinalizer(price_book.cache_clear)
+
+    with pytest.raises(ConfigError, match="unexpected"):
+        client()
 
 
 async def test_reply_is_parsed_and_usage_comes_from_the_provider_response():

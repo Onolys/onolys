@@ -1,5 +1,6 @@
 """The one price resolver: provider cost first, else token rates from onolys/infra/prices.yaml."""
 
+import logging
 import math
 import os
 from collections.abc import Mapping
@@ -14,6 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from onolys_engine.implementation.utils.constants import PRICES_ENV
 from onolys_engine.implementation.utils.errors import ConfigError
+from onolys_engine.implementation.utils.safe_log import log_event
 
 type PriceRate = Annotated[float, Field(ge=0, allow_inf_nan=False)]
 
@@ -103,11 +105,15 @@ def price_book() -> PriceBook:
 
 
 def resolve_cost(usage: Any, model: str, prices: PriceBook | None = None) -> float | None:
-    """Resolve the USD cost, raising ConfigError for an invalid configured price file."""
-    book = prices or price_book()
+    """Keep a reported USD cost or estimate it from rates when available."""
+    reported = (usage.get("cost_usd") if isinstance(usage, Mapping)
+                else getattr(usage, "cost_usd", None))
+    if reported is not None:
+        return float(reported)
     try:
-        return book.estimate(usage, model).cost_usd
+        return (prices or price_book()).estimate(usage, model).cost_usd
+    except ConfigError:
+        log_event("price_rates_unavailable", logging.WARNING)
     except Exception:  # Estimation may fail on unvalidated usage or direct PriceBook entries.
-        reported = (usage.get("cost_usd") if isinstance(usage, Mapping)
-                    else getattr(usage, "cost_usd", None))
-        return None if reported is None else float(reported)
+        pass
+    return None

@@ -29,6 +29,7 @@ from onolys_engine.implementation.utils.constants import (
 )
 from onolys_engine.implementation.utils.errors import ConfigError
 
+from . import prices
 from .decisions import complete_decision
 from .errors import (
     LLMBadOutput,
@@ -39,7 +40,6 @@ from .errors import (
     provider_retry_after,
     record_provider_error,
 )
-from .prices import resolve_cost
 from .routes import Route, resolve_preset
 from .schema import to_provider_schema
 from .types import (
@@ -102,7 +102,7 @@ def _cost(resp: Any, model: str, usage: Usage) -> float | None:
         reported = completion_cost(completion_response=resp)
     except ModelNotMappedError:
         reported = None
-    return resolve_cost(replace(usage, cost_usd=reported), model)
+    return prices.resolve_cost(replace(usage, cost_usd=reported), model)
 
 
 def _usage(resp: Any, model: str) -> Usage:
@@ -149,6 +149,8 @@ class LiteLLMClient:
     """Every limit and provider quirk is read from the request's route (see routes.py)."""
 
     def __init__(self, settings: LLMConfig, *, router: Router | None = None) -> None:
+        # Validate the configured rates before the client can make a billable request.
+        prices.price_book()
         self._s = settings
         self._router = router
         self.routes: dict[str, Route] = (
