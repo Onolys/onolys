@@ -4,14 +4,40 @@ import math
 import os
 from collections.abc import Mapping
 from dataclasses import dataclass
+from datetime import date
 from functools import cache
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any, Self
 
 import yaml
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from onolys_engine.implementation.utils.constants import PRICES_ENV
 from onolys_engine.implementation.utils.errors import ConfigError
+
+type PriceRate = Annotated[float, Field(ge=0, allow_inf_nan=False)]
+
+
+class ModelPrice(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    input_usd_per_million: PriceRate | None = None
+    output_usd_per_million: PriceRate | None = None
+    rate_as_of: str | date | None = None
+    source: str | None = None
+
+    @model_validator(mode="after")
+    def require_rate_snapshot(self) -> Self:
+        has_rate = self.input_usd_per_million is not None or self.output_usd_per_million is not None
+        if has_rate and (self.rate_as_of is None or not str(self.rate_as_of).strip()):
+            raise ValueError("rate_as_of is required when a rate is set")
+        return self
+
+
+class PriceFile(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    models: dict[str, ModelPrice | None]
 
 
 @dataclass(frozen=True)
@@ -23,19 +49,23 @@ class CostEstimate:
 
 
 class PriceBook:
-    def __init__(self, models: Mapping[str, dict]):
+    def __init__(self, models: Mapping[str, dict | None]):
         self.models = dict(models)
 
     @classmethod
     def from_yaml(cls, path: str | Path | None = None) -> "PriceBook":
         """Load rates from `prices.yaml` at `path` or the path in `PRICES_FILE`.
-        Raise ConfigError if neither is set.
+        Raise ConfigError if the file is missing, unreadable, or invalid.
         """
         path = path or os.environ.get(PRICES_ENV)
         if not path:
             raise ConfigError(f"{PRICES_ENV} must name the prices file")
-        data = yaml.safe_load(Path(path).read_text()) or {}
-        return cls(data.get("models", {}))
+        try:
+            data = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
+            price_file = PriceFile.model_validate(data)
+        except (OSError, ValueError, yaml.YAMLError) as exc:
+            raise ConfigError(f"cannot load prices file {path}: {exc}") from exc
+        return cls(price_file.model_dump(mode="json", exclude_unset=True)["models"])
 
     def estimate(self, usage: Any, model: str) -> CostEstimate:
         """Prefer reported provider cost, including zero, over token estimates.
@@ -73,10 +103,11 @@ def price_book() -> PriceBook:
 
 
 def resolve_cost(usage: Any, model: str, prices: PriceBook | None = None) -> float | None:
-    """USD cost of `usage` for `model`; None when unknown or the price data is unusable."""
+    """Resolve the USD cost, raising ConfigError for an invalid configured price file."""
+    book = prices or price_book()
     try:
-        return (prices or price_book()).estimate(usage, model).cost_usd
-    except Exception:  # missing or broken price data must never block a run
+        return book.estimate(usage, model).cost_usd
+    except Exception:  # Estimation may fail on unvalidated usage or direct PriceBook entries.
         reported = (usage.get("cost_usd") if isinstance(usage, Mapping)
                     else getattr(usage, "cost_usd", None))
         return None if reported is None else float(reported)
