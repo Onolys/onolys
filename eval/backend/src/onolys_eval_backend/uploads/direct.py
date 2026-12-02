@@ -89,11 +89,7 @@ async def upload(request: Request):
         ):
             error(422, "upload_invalid", "Invalid change goal or language.")
         span_value = form.get("coded_span")
-        span = json.loads(span_value) if span_value else None
-        # Validate shape now, and bounds against the real transcript before it is ready.
-        if span is not None:
-            validated_span = UPLOAD_SPAN.validate_python(span)
-            span = validated_span.model_dump() if validated_span is not None else None
+        span = UPLOAD_SPAN.validate_python(json.loads(span_value) if span_value else None)
         transcript = (
             parse_transcript_txt(raw)
             if ext == ".txt"
@@ -119,7 +115,7 @@ async def upload(request: Request):
             "has_gold": gold is not None,
             "change_goal": change_goal,
             "language": language,
-            "coded_span": span,
+            "coded_span": span.model_dump() if span is not None else None,
             "content_type": allowed[ext],
             "created_by": request.state.user_email,
             "owner_uid": request.state.user_uid,

@@ -1,16 +1,31 @@
-"""Evaluation identities shared by the CLI, metrics and report parser."""
+"""Evaluation defaults, engine capabilities, and eval limits."""
+from functools import cache
+
+from onolys_engine import Engine
+
 DEFAULT_EVALUATION = "miti"
 LINE_TABLE_EVALUATION = DEFAULT_EVALUATION
-EVALUATION_IDS = (DEFAULT_EVALUATION, "oneshot-single", "oneshot-split", "miti-parts", "miti-jev")
-LINE_EVALUATIONS = (DEFAULT_EVALUATION, "miti-parts", "miti-jev")
-EVALUATIONS_WITHOUT_REASONS = ("miti-parts", "miti-jev")
-
-
-def supports_lines(engine: str) -> bool:
-    """Whether an evaluation yields per-line output that line metrics may score and drill-down may show."""
-    return engine in LINE_EVALUATIONS
-
 IDENTIFIER_PATTERN = r"[a-z0-9]+(?:-[a-z0-9]+)*"  # dataset ids: lowercase words joined by hyphens
 COUNT_TOLERANCE = 0.6  # lines, inclusive
 GLOBAL_TOLERANCE = 0.4  # points, inclusive
 UPLOAD_WORKERS = 16
+
+
+@cache
+def evaluation_names() -> tuple[str, ...]:
+    return tuple(Engine.evaluations())
+
+
+@cache
+def _line_comparisons() -> dict[str, str]:
+    return {name: Engine.load(name).line_comparison for name in evaluation_names()}
+
+
+def supports_lines(engine: str) -> bool:
+    """Whether an evaluation yields per-line output that line metrics may score and drill-down may show."""
+    return _line_comparisons().get(engine, "none") != "none"
+
+
+def uses_quotes_only(engine: str) -> bool:
+    """Whether this evaluation shows quotes without reasons in line comparisons."""
+    return _line_comparisons().get(engine) == "quote_only"

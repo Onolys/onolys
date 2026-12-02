@@ -141,10 +141,7 @@ def resolve_gold(reader, source: SessionSource, transcript: Transcript, span) ->
     turn_ids = {t.id for t in transcript.turns}
     if any(row.turn_id not in turn_ids for row in gold.utterance_codes or []):
         raise SessionImportError("Gold refers to an unknown transcript turn")
-    gold_span = (
-        CodedSpan.model_validate(gold.coded_span.model_dump()) if gold.coded_span else None
-    )
-    if gold_span != span:
+    if gold.coded_span != span:
         raise SessionImportError("Gold span does not match the selected span")
     return gold
 

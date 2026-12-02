@@ -50,18 +50,21 @@ def test_options_exact_ids_and_miti_default(services):
     response = c.get("/v1/options?mode=dataset", headers=AUTH)
     assert response.status_code == 200
     data = response.json()
-    assert [e["id"] for e in data["engines"]] == [
-        "miti", "oneshot-single", "oneshot-split", "miti-parts", "miti-jev",
-    ]
-    lean, oneshot, split, parts, jev = data["engines"]
+    assert [e["id"] for e in data["engines"]] == Engine.evaluations()
+    assert data["engines"][0]["id"] == "miti"
+    by_id = {engine["id"]: engine for engine in data["engines"]}
+    lean = by_id["miti"]
+    oneshot = by_id["oneshot-single"]
+    split = by_id["oneshot-split"]
+    parts = by_id["miti-parts"]
+    jev = by_id["miti-jev"]
     assert lean["prod"] is True and "(prod)" in lean["label"]
     assert oneshot["engine"] == "oneshot-single" and split["engine"] == "oneshot-split"
     assert parts["engine"] == "miti-parts" and parts["prod"] is False
     assert jev["engine"] == "miti-jev" and jev["prod"] is False
     assert oneshot["prod"] is False and "(prod)" not in oneshot["label"]
-    assert [e["model_kind"] for e in data["engines"]] == [
-        "chat", "chat", "chat", "chat", "classifier",
-    ]
+    assert jev["model_kind"] == "classifier"
+    assert all(entry["model_kind"] == "chat" for entry in (lean, oneshot, split, parts))
     assert oneshot["version"]
     assert data["defaults"] == {
         "engines": ["miti"], "selection": SELECTION,
@@ -144,9 +147,7 @@ def test_upload_gold_does_not_change_engine_choices(services, has_gold):
     services.repository.create_upload("saved", {"has_gold": has_gold, "owner_uid": "alice"})
     c = client(services)
     data = c.get("/v1/options?mode=upload&upload_id=saved&has_gold=true", headers=AUTH).json()
-    assert [e["id"] for e in data["engines"]] == [
-        "miti", "oneshot-single", "oneshot-split", "miti-parts", "miti-jev",
-    ]
+    assert [e["id"] for e in data["engines"]] == Engine.evaluations()
     assert data["defaults"]["engines"] == ["miti"]
     data = c.get("/v1/options?mode=upload&has_gold=true", headers=AUTH).json()
     assert "human" not in [e["id"] for e in data["engines"]]
@@ -290,15 +291,14 @@ def test_bucket_failures_never_expose_details(catalog_services, caplog):
 def test_all_shipped_engine_options_use_public_protocol_metadata(services):
     data = client(services).get("/v1/options", headers=AUTH).json()
     ai = [entry for entry in data["engines"] if entry["engine"] != "human"]
-    assert [entry["id"] for entry in ai] == [
-        "miti", "oneshot-single", "oneshot-split", "miti-parts", "miti-jev",
-    ]
+    assert [entry["id"] for entry in ai] == Engine.evaluations()
     for entry in ai:
         assert entry["version"] == Engine.load(entry["id"]).protocol().version
         assert entry["engine"] == entry["id"]
-    assert "without reasons or evidence" in ai[-1]["note"]
-    assert "omits global rating caps and tips" in ai[-1]["note"]
-    assert all("note" not in entry for entry in ai[:-1])
+    [jev] = [entry for entry in ai if entry["id"] == "miti-jev"]
+    assert "without reasons or evidence" in jev["note"]
+    assert "omits global rating caps and tips" in jev["note"]
+    assert all("note" not in entry for entry in ai if entry["id"] != "miti-jev")
 
 
 def test_native_repository_and_blob_composition_use_explicit_project(services):

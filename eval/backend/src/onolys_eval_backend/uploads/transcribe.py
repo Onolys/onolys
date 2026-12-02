@@ -27,7 +27,12 @@ from onolys_eval_backend.uploads.common import (
     write_json,
 )
 from onolys_eval_backend.uploads.stt_state import TRANSCRIBE_TIMEOUT, stt_job, transition
-from onolys_eval_backend.uploads.validation import transcript_metadata, validate_gold, validate_span
+from onolys_eval_backend.uploads.validation import (
+    UPLOAD_SPAN,
+    transcript_metadata,
+    validate_gold,
+    validate_span,
+)
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -35,7 +40,7 @@ router = APIRouter()
 
 async def _finish_transcription(services, uid, job, saved, complete: SttCompletion):
     transcript = validate_transcript_input(complete.transcript.model_dump(mode="json"))
-    validate_span(transcript, saved.get("coded_span"))
+    validate_span(transcript, UPLOAD_SPAN.validate_python(saved.get("coded_span")))
     if saved["has_gold"]:
         validate_gold(Gold.model_validate(await asyncio.to_thread(
             read_json, services.audio_bucket, saved["gold_path"]

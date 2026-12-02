@@ -11,7 +11,7 @@ from onolys_engine import Tip
 from pydantic import ValidationError
 
 from ..adapters import report_scores
-from ..constants import EVALUATION_IDS
+from ..constants import evaluation_names
 
 REASON_UNKNOWN_ENGINE = "unknown_engine"
 REASON_SCHEMA = "schema_mismatch"
@@ -81,7 +81,7 @@ def _exact_int(value: Any) -> int | None:
 
 def parse_report(engine: str, report_doc: Mapping[str, Any], *, run_id: str) -> ParsedRun:
     """Read a saved report for an exact supported evaluation id."""
-    if engine not in EVALUATION_IDS:
+    if engine not in evaluation_names():
         return _unparseable(engine, REASON_UNKNOWN_ENGINE)
     try:
         return _parse_common(engine, report_doc["report"], run_id)

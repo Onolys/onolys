@@ -4,10 +4,10 @@ from pathlib import Path
 from typing import Any
 
 import yaml
-from onolys_eval.constants import EVALUATION_IDS
+from onolys_engine import Engine
 from onolys_eval.metrics import lines, operations, reliability, report_metrics  # noqa: F401  (register)
 from onolys_eval.metrics.registry import METRICS, MetricResult, run_metric
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator, model_validator
 
 REPORTS_DIR = Path(__file__).parent / "reports"
 
@@ -55,9 +55,13 @@ class ReportTab(_Model):
 
 class ReportFile(_Model):
     id: str
-    evaluations: list[str] = Field(min_length=1)
     title: str
     tabs: list[ReportTab] = Field(min_length=1)
+
+    @computed_field
+    @property
+    def evaluations(self) -> list[str]:
+        return Engine.evaluations()
 
     @model_validator(mode="after")
     def unique_ids(self) -> "ReportFile":
@@ -83,10 +87,6 @@ def load_reports(directory: Path = REPORTS_DIR) -> dict[str, ReportFile]:
         report = ReportFile.model_validate({**document, "id": path.stem})
     except (ValueError, TypeError) as exc:
         raise ValueError(f"{path.name}: {exc}") from exc
-    if sorted(report.evaluations) != sorted(EVALUATION_IDS):
-        raise ValueError(
-            f"{path.name}: evaluations must equal {list(EVALUATION_IDS)}, got {report.evaluations}"
-        )
     return dict.fromkeys(report.evaluations, report)
 
 

@@ -3,6 +3,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Annotated, Literal
 
+from onolys_engine import CodedSpan
 from pydantic import (
     Field,
     StringConstraints,
@@ -11,7 +12,6 @@ from pydantic import (
 )
 
 from .contracts import (
-    CodedSpan,
     Contract,
     HttpURL,
     Identifier,
@@ -81,7 +81,7 @@ class Gold(Contract):
     dataset_id: Identifier
     session_id: Identifier
     source: GoldSource
-    coded_span: CodedSpan
+    coded_span: CodedSpan | None
     counts: PartialCounts = Field(default_factory=dict)
     globals: PartialGlobals | None = None
     summaries: Summaries | None = None

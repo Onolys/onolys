@@ -8,8 +8,7 @@ import pytest
 from helpers.native import create_cell
 from helpers.scheduler import group, reply, tick
 from helpers.scripted_reply import decision_reply
-from onolys_engine import FixtureClient, fixture_client
-from onolys_eval.constants import EVALUATION_IDS
+from onolys_engine import Engine, FixtureClient, fixture_client
 from onolys_eval.summary.run_report import parse_report
 
 from onolys_eval_backend.cell_worker import CellWorker
@@ -19,7 +18,7 @@ pytestmark = pytest.mark.emulator
 
 
 
-@pytest.mark.parametrize("evaluation", EVALUATION_IDS)
+@pytest.mark.parametrize("evaluation", Engine.evaluations())
 def test_each_evaluation_finishes_without_product_sessions(native_services, evaluation):
     services = native_services
     is_jev = evaluation == "miti-jev"

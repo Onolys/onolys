@@ -18,7 +18,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from onolys_eval.constants import EVALUATION_IDS
+from onolys_engine import Engine
 from onolys_eval.gold import COUNT_IDS, GLOBAL_IDS
 
 from compare.data import SCENARIOS
@@ -102,7 +102,7 @@ class Scenario:
         self.name, self.dataset_id, self.status, self.repeats = name, dataset_id, status, repeats
         self.combos = list(combos)
         home = {COMBOS[c]["engine"] for c in self.combos}
-        self.engines = list(engines) if engines else [e for e in EVALUATION_IDS if e in home]
+        self.engines = list(engines) if engines else [e for e in Engine.evaluations() if e in home]
         self.cancelled_at, self.description = cancelled_at, description
         self.sessions, self.cells = {}, []
 

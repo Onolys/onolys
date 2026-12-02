@@ -4,7 +4,7 @@ from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from ..constants import EVALUATIONS_WITHOUT_REASONS
+from ..constants import uses_quotes_only
 from ..summary.projections import Instance, ParsedRun, TurnView
 from .lines import (
     NO_LINE_OUTPUT,
@@ -24,7 +24,7 @@ def _missing_reason(runs: Sequence[ParsedRun], engine: str) -> str | None:
 def instance_snippet(run: ParsedRun, instance: Instance, turn: TurnView | None) -> dict[str, Any]:
     """Return the saved reason and any quote present in the instance's transcript turn."""
     verified = turn is not None and instance.quote in turn.text
-    quote_only = run.engine in EVALUATIONS_WITHOUT_REASONS
+    quote_only = uses_quotes_only(run.engine)
     rationale = "" if quote_only else run.rationales[instance.ref]
     return {"quote": instance.quote if verified else None, "quote_verified": verified,
             "rationale": rationale, "withheld": not quote_only and rationale == ""}
@@ -59,7 +59,7 @@ def session_lanes(human, runs_of: Mapping[str, Sequence[ParsedRun]], engines: Ma
         runs = runs_of.get(key, ())
         engine = engines[key]
         missing = _missing_reason(runs, engine)
-        quote_only = engine in EVALUATIONS_WITHOUT_REASONS
+        quote_only = uses_quotes_only(engine)
         lane: dict[str, Any] = {"missing": missing,
                                 "n": int(bool(runs)), "repeats": len(runs), "turns": {},
                                 "reasons": {}, "supports_reasons": not quote_only}

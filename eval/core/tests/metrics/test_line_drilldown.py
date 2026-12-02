@@ -4,7 +4,6 @@ from types import SimpleNamespace
 
 import pytest
 
-from onolys_eval.constants import EVALUATION_IDS, LINE_EVALUATIONS
 from onolys_eval.metrics.line_drilldown import session_lanes, turn_lane
 from onolys_eval.metrics.lines import NO_LINE_OUTPUT, no_line_output
 from onolys_eval.summary.gold_view import GoldProjection, LineLabel
@@ -32,15 +31,10 @@ def data(sessions, keys):
     return SimpleNamespace(sessions=sessions, line_sessions=sessions, keys=keys)
 
 
-@pytest.mark.parametrize("evaluation", ["miti-parts", "miti-jev"])
-def test_line_evaluation_is_registered(evaluation):
-    assert evaluation in EVALUATION_IDS
-    assert evaluation in LINE_EVALUATIONS
-
-
 def test_no_line_output_rule():
     assert no_line_output([run({}, has_lines=False)])
     assert not no_line_output([run({})])
+    assert no_line_output([run({})], "unknown-evaluation")
     assert no_line_output([run({})], "oneshot-single")
     assert no_line_output([run({})], "oneshot-split")
     assert not no_line_output([run({})], "miti")

@@ -9,8 +9,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from onolys_engine import Engine
 from onolys_eval.constants import (
     DEFAULT_EVALUATION,
-    EVALUATIONS_WITHOUT_REASONS,
     LINE_TABLE_EVALUATION,
+    uses_quotes_only,
 )
 from onolys_eval.gold import COUNT_IDS, GLOBAL_IDS
 from onolys_eval.metrics.line_drilldown import instance_snippet, session_lanes, turn_lane
@@ -151,7 +151,7 @@ def reasoning(v: CompareView, code: str | None = None, combo: str | None = None,
             for inst in run.parsed.instances:
                 if code is None or code == inst.code:
                     rows.append((inst.code, "snippets", _snippet(run, inst)))
-        quote_only = run.parsed.engine in EVALUATIONS_WITHOUT_REASONS
+        quote_only = uses_quotes_only(run.parsed.engine)
         turns = {t.id: t for t in run.turns}
         for metric, reason in run.parsed.global_reasons.items():
             if code is None or code == metric:

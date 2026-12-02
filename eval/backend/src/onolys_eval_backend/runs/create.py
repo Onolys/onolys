@@ -5,7 +5,6 @@ from datetime import UTC, datetime
 from uuid import uuid4
 
 from onolys_engine import ConfigError, Engine, InputError
-from onolys_eval.constants import EVALUATION_IDS
 from pydantic import TypeAdapter
 
 from onolys_eval_backend.constants import ModelKind
@@ -148,7 +147,7 @@ def _check_model_kind(engine_name: str, engine: Engine, model_id: str, kind: Mod
 
 def create_run(services, config, body, created_by, owner_uid):
     """Pin sessions, check all combinations for duplicates, then create and queue the runs."""
-    choices = set(EVALUATION_IDS)
+    choices = set(Engine.evaluations())
     engines = list(body.engines)
     if any(e not in choices for e in engines):
         raise ValueError("Unknown engine")

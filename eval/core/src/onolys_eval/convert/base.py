@@ -23,7 +23,7 @@ from urllib.parse import unquote
 
 import yaml
 
-from ..contracts import Contract, Nonempty, TimeSpan
+from ..contracts import Contract, Nonempty
 from ..fetch import default_cache, require_external_path
 from ..gold import COUNT_IDS, GLOBAL_IDS, CountId, GlobalId, Gold
 from ..manifest import DatasetManifest, LabelCoverage, SessionManifest
@@ -200,7 +200,7 @@ class Converter:
         span = session.coded_span
         if span is None:
             return 0, turn_count
-        if isinstance(span, TimeSpan):
+        if span.start_ms is not None:
             raise ValueError(f"{session.session_id}: time spans are not supported for text corpora")
         if not 0 <= span.start_turn < span.end_turn <= turn_count:
             raise ValueError(f"{session.session_id}: coded_span outside the transcript")

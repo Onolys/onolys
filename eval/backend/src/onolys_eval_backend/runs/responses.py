@@ -5,10 +5,7 @@ Internal storage fields are excluded from the projections."""
 import re
 from typing import Annotated, Any, Literal, NotRequired, TypedDict
 
-from onolys_engine import MAX_CHANGE_GOAL_CHARS
-from onolys_engine import CodedSpan as EngineCodedSpan
-from onolys_eval.constants import EVALUATION_IDS
-from onolys_eval.contracts import CodedSpan
+from onolys_engine import MAX_CHANGE_GOAL_CHARS, CodedSpan, Engine
 from onolys_eval.metrics.comparison import Scores
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator, model_validator
 
@@ -72,7 +69,7 @@ class RunSummary(SavedRun):
     session_set_hash: str
     change_goal: NotRequired[str | None]
     language: NotRequired[str | None]
-    coded_span: NotRequired[CodedSpan]
+    coded_span: NotRequired[CodedSpan | None]
     cancel_requested: NotRequired[bool | None]
     cancelled_at: NotRequired[str | None]
     total_units: int
@@ -219,7 +216,7 @@ class RunRequest(RunMetadata):
     share_reference: StrictBool = False
     change_goal: str | None = Field(default=None, min_length=1, max_length=MAX_CHANGE_GOAL_CHARS)
     language: str | None = Field(default=None, min_length=1, max_length=64)
-    coded_span: EngineCodedSpan | None = None
+    coded_span: CodedSpan | None = None
 
     @field_validator("repeats", mode="before")
     @classmethod
@@ -232,7 +229,7 @@ class RunRequest(RunMetadata):
     def check_selection(self):
         if (
             len(set(self.engines)) != len(self.engines)
-            or not set(self.engines) <= set(EVALUATION_IDS)
+            or not set(self.engines) <= set(Engine.evaluations())
         ):
             raise ValueError("Invalid run selection")
         if self.share_reference and not self.input.dataset_id:

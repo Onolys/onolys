@@ -818,8 +818,7 @@ export type components = {
             clinician_labels: string[];
             /** Code Header */
             code_header: string | null;
-            /** Coded Span */
-            coded_span: components["schemas"]["TimeSpan"] | components["schemas"]["TurnSpan"] | null;
+            coded_span: components["schemas"]["CodedSpan"] | null;
             /** Coded Url */
             coded_url?: string | null;
             /** Has Gold */
@@ -1054,8 +1053,7 @@ export type components = {
         };
         /** LineGold */
         LineGold: {
-            /** Coded Span */
-            coded_span?: components["schemas"]["TimeSpan"] | components["schemas"]["TurnSpan"] | null;
+            coded_span?: components["schemas"]["CodedSpan"] | null;
             /** Counts */
             counts: {
                 [key: string]: number;
@@ -1352,8 +1350,7 @@ export type components = {
             cancelled_units: number;
             /** Change Goal */
             change_goal?: string | null;
-            /** Coded Span */
-            coded_span?: components["schemas"]["TimeSpan"] | components["schemas"]["TurnSpan"] | null;
+            coded_span?: components["schemas"]["CodedSpan"] | null;
             combo: components["schemas"]["Combo"];
             /** Combo Key */
             combo_key: string;
@@ -1466,8 +1463,7 @@ export type components = {
             cancelled_units: number;
             /** Change Goal */
             change_goal?: string | null;
-            /** Coded Span */
-            coded_span?: components["schemas"]["TimeSpan"] | components["schemas"]["TurnSpan"] | null;
+            coded_span?: components["schemas"]["CodedSpan"] | null;
             combo: components["schemas"]["Combo"];
             /** Combo Key */
             combo_key: string;
@@ -1647,13 +1643,6 @@ export type components = {
             /** Id */
             id: string;
         };
-        /** TimeSpan */
-        TimeSpan: {
-            /** End Ms */
-            end_ms: number;
-            /** Start Ms */
-            start_ms: number;
-        };
         /** Tip */
         Tip: {
             /** Alternative */
@@ -1702,16 +1691,6 @@ export type components = {
             k: number;
             /** R */
             r: number;
-        };
-        /**
-         * TurnSpan
-         * @description Zero-based half-open transcript turn range [start_turn, end_turn).
-         */
-        TurnSpan: {
-            /** End Turn */
-            end_turn: number;
-            /** Start Turn */
-            start_turn: number;
         };
         /** UnitError */
         UnitError: {
@@ -2477,7 +2456,7 @@ export interface operations {
             content: {
                 "application/json": {
                     change_goal?: string;
-                    coded_span?: components["schemas"]["TimeSpan"] | components["schemas"]["TurnSpan"] | null;
+                    coded_span?: components["schemas"]["CodedSpan"] | null;
                     content_type?: string;
                     filename: string;
                     /** @description Gold label JSON. The service validates its contents. */

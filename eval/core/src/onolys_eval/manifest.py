@@ -3,9 +3,10 @@ from pathlib import Path
 from typing import Annotated, Literal
 
 import yaml
+from onolys_engine import CodedSpan
 from pydantic import Field, StringConstraints, model_validator
 
-from .contracts import CodedSpan, Contract, HttpURL, Identifier, Nonempty
+from .contracts import Contract, HttpURL, Identifier, Nonempty
 from .gold import CountId, GlobalId
 
 # Every ``convert.CONVERTERS`` key (a core test keeps the two equal). Listed here so the
@@ -59,7 +60,7 @@ class SessionManifest(Contract):
     code_header: Nonempty | None
     change_goal: Nonempty
     change_goal_source: Literal["header", "curated"]
-    coded_span: CodedSpan
+    coded_span: CodedSpan | None
     notes: str
     pdf_layout: PDFLayout = Field(default_factory=PDFLayout)
     uncoded_pdf_layout: PDFLayout = Field(default_factory=PDFLayout)

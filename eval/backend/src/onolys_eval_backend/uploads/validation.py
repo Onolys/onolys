@@ -7,7 +7,6 @@ from onolys_api.transcription.transcript import (
 )
 from onolys_engine import CodedSpan, Engine
 from onolys_eval.constants import DEFAULT_EVALUATION
-from onolys_eval.contracts import CodedSpan as UploadCodedSpan
 from pydantic import TypeAdapter
 from starlette.formparsers import MultiPartException, MultiPartParser
 
@@ -16,7 +15,7 @@ from onolys_eval_backend.constants import (
 )
 from onolys_eval_backend.uploads.common import error
 
-UPLOAD_SPAN = TypeAdapter(UploadCodedSpan)
+UPLOAD_SPAN = TypeAdapter(CodedSpan | None)
 
 
 def transcript_metadata(transcript):
@@ -31,16 +30,14 @@ def transcript_metadata(transcript):
     }
 
 
-def validate_span(transcript, span):
-    Engine.load(DEFAULT_EVALUATION).check_input(
-        transcript, CodedSpan.model_validate(span) if span is not None else None
-    )
+def validate_span(transcript, span: CodedSpan | None):
+    Engine.load(DEFAULT_EVALUATION).check_input(transcript, span)
 
 
 def validate_gold(gold, transcript):
     if transcript is None:
         return
-    validate_span(transcript, gold.coded_span.model_dump() if gold.coded_span else None)
+    validate_span(transcript, gold.coded_span)
     ids = {turn.id for turn in transcript.turns}
     if any(row.turn_id not in ids for row in gold.utterance_codes or []):
         error(422, "gold_invalid", "Gold refers to an unknown transcript turn.")
