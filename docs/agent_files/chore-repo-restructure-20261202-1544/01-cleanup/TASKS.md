@@ -19,7 +19,7 @@ Source of truth: [PRD.md](PRD.md). Pure-deletion PR (tasks 1-10), then ordered p
 | 7 | Remove combos add-on path and bump engine (R3) | none | done |
 | 8 | Remove dead path filter and eval ffmpeg (R4) | none | done |
 | 9 | Fix tokens comment and dead `futures.md` links (R4, R5) | none | done |
-| 10 | Pre-merge gate and tag record for PR body (AC, D7) | 1-9 | in-progress |
+| 10 | Pre-merge gate and tag record for PR body (AC, D7) | 1-9 | done |
 | 11 | Post-merge: delete env policy, apply WIF (staging, prod) (R2, D3) | 10, merged | todo |
 | 12 | Post-merge: delete 8 tags (R2, D7) | 11 | todo |
 | 13 | Post-merge: delete Firestore `api_keys` docs (D4) | 11 | todo |
