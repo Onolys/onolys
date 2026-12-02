@@ -11,7 +11,6 @@ Paths in the table are relative to `/v1`.
 | Area | Method and path |
 | --- | --- |
 | Service status and limits | `GET /healthz`, `GET /upload-limits`, `GET /usage` |
-| Account key | `GET /api-key`, `POST /api-key`, `DELETE /api-key` |
 | Account email | `POST /auth/email/verification`, `POST /auth/email/password-reset` |
 | Sessions | `GET /sessions`, `POST /sessions`, `GET /sessions/{id}`, `DELETE /sessions/{id}` |
 | Recording | `GET /sessions/{id}/audio`, `POST /sessions/{id}/audio`, `POST /sessions/{id}/audio/complete` |

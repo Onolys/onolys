@@ -1,75 +1,16 @@
-"""The OpenAPI description with curl quickstart, and explicit error responses per operation."""
+"""OpenAPI description and explicit error responses per operation."""
 
 from typing import Any
-
-QUICKSTART = r"""
-## Quickstart
-
-Create a session, upload audio, submit the rating card, confirm the speaker, wait for the
-report. Every call needs credentials: an `X-API-Key: onolys_<id>_<secret>` header (create a key
-with `POST /v1/api-key`) or an `Authorization: Bearer <ID token>` header.
-
-```bash
-set -euo pipefail
-BASE=${BASE:-https://app.onolys.com/v1}
-AUTH=${AUTH:-"X-API-Key: onolys_<id>_<secret>"}
-AUDIO=${AUDIO:-session.m4a}
-JSON='Content-Type: application/json'
-
-# 1. Create the session (the Idempotency-Key makes a retried POST safe for 24 h)
-SID=$(curl -sf -X POST "$BASE/sessions" -H "$AUTH" -H "$JSON" \
-  -H "Idempotency-Key: quickstart-$(date +%s)-$$" \
-  -d '{"language":"auto","n_runs":1,"title":"Quickstart"}' | jq -r .session.id)
-
-# 2. Ask for a signed upload URL, then PUT the file straight to storage
-UP=$(curl -sf -X POST "$BASE/sessions/$SID/audio" -H "$AUTH" -H "$JSON" \
-  -d "{\"content_type\":\"audio/mp4\",\"size_bytes\":$(wc -c < "$AUDIO" | tr -d ' ')}")
-# send every required header (not Host: curl sets it); the signed URL rejects a PUT without them
-mapfile -t HDRS < <(echo "$UP" | jq -r '.required_headers | to_entries[]
-  | select(.key != "Host") | "-H\n\(.key): \(.value)"')
-curl -sf -X PUT "$(echo "$UP" | jq -r .upload_url)" "${HDRS[@]}" --data-binary @"$AUDIO"
-
-# 3. Tell the API the upload is done; validation and transcription start
-curl -sf -X POST "$BASE/sessions/$SID/audio/complete" -H "$AUTH" > /dev/null
-
-# wait until the session reaches a status (fails the script on `failed`)
-wait_for() {
-  for _ in $(seq 1 120); do
-    STATUS=$(curl -sf "$BASE/sessions/$SID" -H "$AUTH" | jq -r .status)
-    [ "$STATUS" = "$1" ] && return 0
-    [ "$STATUS" = "failed" ] && { echo "session failed" >&2; return 1; }
-    sleep 1
-  done
-  echo "timed out waiting for $1" >&2; return 1
-}
-
-# 4. Submit the rating card (final=true; use final=false for draft autosaves)
-curl -sf -X PUT "$BASE/sessions/$SID/rating" -H "$AUTH" -H "$JSON" \
-  -d '{"final":true,"card":{"change_goal":"Reduce evening drinking","notes":"Quickstart"}}' \
-  > /dev/null
-
-# 5. Confirm which speaker is the clinician once the transcript is ready
-wait_for awaiting_input
-CLINICIAN=$(curl -sf "$BASE/sessions/$SID/speakers" -H "$AUTH" | jq -r '.speakers[0].speaker')
-curl -sf -X POST "$BASE/sessions/$SID/speakers/confirm" -H "$AUTH" -H "$JSON" \
-  -d "{\"clinician_speaker\":\"$CLINICIAN\"}" > /dev/null
-
-# 6. Poll the session, then fetch the report
-wait_for report_ready
-VERSION=$(curl -sf "$BASE/sessions/$SID" -H "$AUTH" | jq -r .latest_report_version)
-curl -sf "$BASE/sessions/$SID/reports/$VERSION" -H "$AUTH" | jq -c .
-```
-
-Errors share one body (`ErrorResponse`): `status`, `message`, `details[]` with a stable `code`
-(and, for `rating_invalid`, the card `field` path). Mutations return `202` immediately; the
-session `status` moves `created` → `uploading` (→ `upload_incomplete`, resumable) → `validating` →
-`transcribing` → `awaiting_input` → `running` → `report_ready` (or `failed`).
-"""
 
 DESCRIPTION = (
     "Internal integration reference for Onolys (`/v1`, JSON, scoped to the calling user). "
     "Documentation endpoints are available only in local/test environments. The contract is this "
-    "document; the machine-readable schemas live in `docs/contracts/public/`.\n" + QUICKSTART
+    "document. The machine-readable schemas live in `docs/contracts/public/`.\n\n"
+    "Errors share one body (`ErrorResponse`) with `status`, `message`, and `details[]`. "
+    "Each detail has a stable `code` and, for `rating_invalid`, the card `field` path. "
+    "Mutations return `202` immediately. The session `status` moves `created` → `uploading` "
+    "(→ `upload_incomplete`, resumable) → `validating` → `transcribing` → `awaiting_input` → "
+    "`running` → `report_ready` (or `failed`)."
 )
 
 # statuses every operation can return, plus per-operation ones (kept in step with the routes)
@@ -86,9 +27,6 @@ EXTRA: dict[str, tuple[int, ...]] = {
     "getTranscript": (409,),
     "getSpeakers": (409,),
     "createInterview": (422,),
-    "getApiKey": (403,),
-    "createApiKey": (403,),
-    "deleteApiKey": (403,),
 }
 _REF = {"$ref": "#/components/schemas/ErrorResponse"}
 

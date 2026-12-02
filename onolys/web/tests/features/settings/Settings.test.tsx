@@ -33,24 +33,17 @@ describe("settings: usage failure (I2)", () => {
 });
 
 describe("settings", () => {
-  it("shows usage and account-removal information without API tools or sign out", async () => {
-    const apiKeyCalls: string[] = [];
-    server.use(respond.usage(usage({ eval: { day: { used: 0, cap: 20, resets_at: "2026-01-01T00:00:00.000Z" } } })), http.all("*/v1/api-key", ({ request }) => {
-      apiKeyCalls.push(request.method);
-      return HttpResponse.json({ active: false });
-    }));
-    const { queryClient } = await renderApp("/settings", { user: USER });
+  it("shows usage and account-removal information without sign out", async () => {
+    server.use(respond.usage(usage({ eval: { day: { used: 0, cap: 20, resets_at: "2026-01-01T00:00:00.000Z" } } })));
+    await renderApp("/settings", { user: USER });
     expect(await main().findByText("20 of 20 left today")).toBeInTheDocument();
     expect(main().getByText("5 of 5 left today")).toBeInTheDocument();
     expect(main().getByText(/account removal/i)).toBeInTheDocument();
     expect(main().getByRole("link", { name: "support@example.test" })).toHaveAttribute("href", "mailto:support@example.test");
     expect(main().getByText(/deleting a session removes/i)).toBeInTheDocument();
-    expect(main().queryAllByText(/api key|use the api|curl|api docs/i)).toHaveLength(0);
     expect(main().queryByRole("button", { name: "Sign out" })).toBeNull();
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.queryByRole("alertdialog")).toBeNull();
-    expect(apiKeyCalls).toEqual([]);
-    expect(queryClient.getQueryCache().find({ queryKey: ["api-key"] })).toBeUndefined();
   });
 
   it("keeps sign out in the avatar menu and clears the query cache", async () => {

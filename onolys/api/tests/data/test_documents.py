@@ -3,7 +3,6 @@
 import pytest
 
 from onolys_api.constants import (
-    API_KEYS_COLLECTION,
     INTERVIEWS_COLLECTION,
     SESSION_STATUS_COLLECTION,
     SESSIONS_COLLECTION,
@@ -36,7 +35,6 @@ def db(firestore_client, tmp_path):
         SESSIONS_COLLECTION,
         SESSION_STATUS_COLLECTION,
         INTERVIEWS_COLLECTION,
-        API_KEYS_COLLECTION,
         USAGE_COLLECTION,
     ],
 )

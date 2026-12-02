@@ -1,6 +1,6 @@
 """Read `pipeline.yaml` into runner entries. The load checks: the step exists; the `with` keys
 fit the step function's signature (none unknown, none missing); a pipeline with a coder uses an
-allowed (segment, coder, add-on) combination, and its steps and batch settings fit that combination.
+allowed (segment, coder) combination, and its steps and batch settings fit that combination.
 A missing prompt file or unresolved placeholder fails where it is used."""
 
 import inspect
@@ -11,8 +11,8 @@ from typing import Any
 import yaml
 
 from . import steps  # noqa: F401 - registers the step library
-from .combos import Combo, addon_path, load_combos
-from .constants import COMBOS_DIR, NO_ADDON, PIPELINE_FILE
+from .combos import Combo, load_combos
+from .constants import COMBOS_DIR, PIPELINE_FILE
 from .errors import ConfigError
 from .runner import STEPS, Entry, Parallel, Repeat, StepCall
 from .state import fresh_run_slots
@@ -20,11 +20,9 @@ from .state import fresh_run_slots
 
 @dataclass(frozen=True)
 class ResolvedCombo:
-    """The table row a pipeline matched, and its add-on text (empty for `none`)."""
+    """The table row a pipeline matched."""
 
     combo: Combo
-    addon_text: str
-    addon_file: Path | None = None  # the add-on file; None for `none`
 
 
 @dataclass
@@ -140,16 +138,13 @@ def _resolve_combo(entries: list[Entry], combos_dir: Path) -> ResolvedCombo | No
     segment = "parts" if "parts" in kinds else "volley" if "volley" in kinds else None
     if segment is None:
         raise ConfigError(f"coder {coder.step.name!r} needs a segment step ({_segment_steps()})")
-    addon = coder.with_.get("addon", NO_ADDON)
-    rows = [
-        c for c in load_combos(combos_dir) if (c.segment, c.coder) == (segment, coder.step.name)
-    ]
-    match = next((c for c in rows if c.addon == addon), None)
+    match = next(
+        (c for c in load_combos(combos_dir) if (c.segment, c.coder) == (segment, coder.step.name)),
+        None,
+    )
     if match is None:
-        allowed = [c.addon for c in rows] or "none (no row for this pair)"
         raise ConfigError(
-            f"combination not allowed: segment {segment!r}, coder {coder.step.name!r}, "
-            f"add-on {addon!r}; allowed add-ons for this pair: {allowed}"
+            f"combination not allowed: segment {segment!r}, coder {coder.step.name!r}"
         )
     forbidden_prefix = "llm." if match.model_kind == "classifier" else "jev."
     for name in names:
@@ -161,10 +156,7 @@ def _resolve_combo(entries: list[Entry], combos_dir: Path) -> ResolvedCombo | No
         _require_all_runs(entries, coder)
     if coder.step.check_with is not None:
         coder.step.check_with(coder.with_, part_mode=part_mode)
-    if addon == NO_ADDON:
-        return ResolvedCombo(match, "")
-    path = addon_path(addon, combos_dir)
-    return ResolvedCombo(match, path.read_text(encoding="utf-8"), path)
+    return ResolvedCombo(match)
 
 
 def _segment_steps() -> str:

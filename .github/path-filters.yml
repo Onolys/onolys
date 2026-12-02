@@ -14,7 +14,6 @@ shared: &shared
   - '.github/workflows/_deploy-hosting.yml'
   - '.github/workflows/_deploy-scope.yml'
   - '.github/path-filters.yml'
-  - 'onolys/infra/modules/hosting-publisher/**'
   - 'onolys/infra/models.yaml'
   - 'onolys/infra/prices.yaml'
   - 'onolys/infra/staging/routes.yaml'

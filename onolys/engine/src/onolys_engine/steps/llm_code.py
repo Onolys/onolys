@@ -28,7 +28,6 @@ from onolys_engine.constants import (
     CONTEXT_QUOTE_CODE,
     COVERAGE_GAP_CODE,
     COVERAGE_GAP_WORDS,
-    NO_ADDON,
     OVERLAP_CODE,
     QUOTE_NOT_FOUND_CODE,
     ROLE_SUBJECT,
@@ -54,7 +53,6 @@ from onolys_engine.steps.prompt import (
     output_format,
     read_prompt,
     render,
-    with_addon,
 )
 from onolys_engine.steps.replies import make_code_response_model, make_part_response_model
 from onolys_engine.text_limits import clip
@@ -88,8 +86,7 @@ def _prompt_prefix(state: State, prompt: str, fewshot: str, *, schema: str) -> s
         ),
         **instruction_variables(data),
     )
-    prefix = with_addon(ctx, framing)
-    return f"{prefix}\n\n{part_examples}" if part_examples else prefix
+    return f"{framing}\n\n{part_examples}" if part_examples else framing
 
 
 def _prompt(state: State, prompt: str, fewshot: str, *, part_mode: bool) -> _Prompt:
@@ -444,7 +441,7 @@ def check_batch_with(with_: Mapping[str, Any], *, part_mode: bool) -> None:
 async def code_batches(
     state: State, prompt: str, fewshot: str, batch: Mapping[str, object],
     context_turns: int, max_drop_rate: float | EllipsisType = ...,
-    on_bad_output: str = "halve", addon: str = NO_ADDON,
+    on_bad_output: str = "halve",
 ) -> State:
     """Code one run and mark the cache warm when its first batch returns."""
     ctx = state.ctx

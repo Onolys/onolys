@@ -3,7 +3,6 @@
 SERVICE_MODE api|worker|combined, ffmpeg, GIT_SHA build arg, vendored Redoc.
 The image build itself is a CI/CD step; here we check the files and run the entrypoint."""
 
-import json
 import os
 import re
 import shutil
@@ -29,15 +28,13 @@ def free_port() -> int:
         return s.getsockname()[1]
 
 
-needs_tools = pytest.mark.skipif(
-    not all(shutil.which(t) for t in ("uv", "ffmpeg", "curl", "jq", "bash", "java", "firebase")),
-    reason="uv/ffmpeg/curl/jq/java/firebase missing",
-)
-
-
 def test_dev_script_preflight_and_flags(tmp_path):
     assert DEV.stat().st_mode & stat.S_IXUSR
     env = {**os.environ, "PORT": str(free_port())}
+    help_result = subprocess.run([str(DEV), "--help"], env=env, capture_output=True, text=True)
+    assert help_result.returncode == 0
+    usage = next(line for line in help_result.stdout.splitlines() if line.startswith("# Usage:"))
+    assert usage.endswith(" [--check]")
     ok = subprocess.run([str(DEV), "--check"], env=env, capture_output=True, text=True)
     missing_tools = [tool for tool in ("uv", "curl", "java", "firebase") if not shutil.which(tool)]
     if missing_tools:
@@ -63,38 +60,6 @@ def test_dev_script_preflight_and_flags(tmp_path):
             text=True,
         )
     assert busy.returncode == 1 and "in use" in busy.stderr
-
-
-@pytest.mark.integration
-@pytest.mark.nightly  # Boots both vendor emulators and runs upload through report_ready.
-@needs_tools
-def test_dev_script_checks_and_runs_combined_quickstart(tmp_path):
-    firestore_port, auth_port = free_port(), free_port()
-    config = tmp_path / "firebase.json"
-    config.write_text(json.dumps({"emulators": {
-        "firestore": {"host": "127.0.0.1", "port": firestore_port},
-        "auth": {"host": "127.0.0.1", "port": auth_port},
-        "ui": {"enabled": False},
-        "singleProjectMode": True,
-    }}))
-    for _ in range(2):  # free_port() can lose its port to another xdist worker: retry once
-        out = subprocess.run(
-            [str(DEV), "--quickstart"],
-            env={
-                **os.environ, "PORT": str(free_port()), "UV_NO_SYNC": "1",
-                "FIREBASE_CONFIG": str(config),
-                "FIRESTORE_EMULATOR_HOST": f"127.0.0.1:{firestore_port}",
-                "FIREBASE_AUTH_EMULATOR_HOST": f"127.0.0.1:{auth_port}",
-            },
-            capture_output=True,
-            text=True,
-            timeout=180,
-        )
-        if not (out.returncode == 1 and "in use" in out.stderr):
-            break
-    assert out.returncode == 0, out.stderr
-    report = json.loads(out.stdout.strip().splitlines()[-1])
-    assert report["version"] == 1 and report["report"]["scorecard"]
 
 
 def test_dockerfile_matches_the_cloud_run_contract():

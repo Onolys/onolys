@@ -20,7 +20,6 @@ pytestmark = pytest.mark.unit
 
 PROTOCOL = "miti-4.2.1"
 FEWSHOT = "fewshot/code.json"
-ADDON = "Return one code per active part ID."
 
 
 @pytest.fixture
@@ -28,10 +27,9 @@ def part_evaluation(tmp_path, monkeypatch):
     combos = tmp_path / "combos"
     combos.mkdir()
     (combos / "combos.yaml").write_text(
-        "- {segment: parts, coder: llm.code_batches, addon: part.md, model_kind: chat}\n",
+        "- {segment: parts, coder: llm.code_batches, model_kind: chat}\n",
         encoding="utf-8",
     )
-    (combos / "part.md").write_text(ADDON, encoding="utf-8")
     folder = tmp_path / "parts"
     folder.mkdir()
     (folder / "pipeline.yaml").write_text(yaml.safe_dump({
@@ -45,7 +43,6 @@ def part_evaluation(tmp_path, monkeypatch):
                 "fewshot": FEWSHOT,
                 "batch": {"parts": 1},
                 "context_turns": 6,
-                "addon": "part.md",
             }}]}]},
         ],
     }), encoding="utf-8")
@@ -53,7 +50,7 @@ def part_evaluation(tmp_path, monkeypatch):
     return folder
 
 
-def test_loaded_examples_use_transcript_part_ids_and_come_after_addon(part_evaluation):
+def test_loaded_examples_use_transcript_part_ids_and_follow_the_framing(part_evaluation):
     engine = Engine.load(part_evaluation)
     state = engine._state(RunRequest(transcript=Transcript(turns=[])), RunOptions(), None)
     source = engine.protocol().data["fewshot"][FEWSHOT]
@@ -64,7 +61,7 @@ def test_loaded_examples_use_transcript_part_ids_and_come_after_addon(part_evalu
     prompt = str(SHARED_DIR / "prompts" / "code.md")
     prefix = llm_code._prompt_prefix(state, prompt, FEWSHOT, schema="PART RESPONSE SCHEMA")
     framing, examples = prefix.split("## Examples\n")
-    assert framing.startswith("<!-- DRAFT") and framing.rstrip().endswith(ADDON)
+    assert framing.startswith("<!-- DRAFT")
     assert "PART RESPONSE SCHEMA" in framing
     expected_outputs = [
         [{"id": "p2.1", "code": "cr"}, {"id": "p2.2", "code": "question"}],

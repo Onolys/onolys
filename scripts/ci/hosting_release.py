@@ -59,7 +59,7 @@ def require_protected_environment(role: str, repo: str) -> None:
 
     policies = json.loads(subprocess.check_output(["gh", "api", f"{endpoint}/deployment-branch-policies"]))
     allowed_refs = {(policy.get("type"), policy.get("name")) for policy in policies.get("branch_policies", [])}
-    expected_refs = {("branch", "main"), ("tag", "v*")} if role == "prod" else {("branch", "main")}
+    expected_refs = {("branch", "main")}
     if allowed_refs != expected_refs:
         raise ValueError(f"Incorrect deployment refs for {environment}; expected {sorted(expected_refs)}")
 

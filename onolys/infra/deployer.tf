@@ -3,7 +3,8 @@ locals {
   deploy_workflow      = "${var.github_repository}/.github/workflows/${local.deploy_workflow_name}"
   deploy_trigger = local.is_prod ? [
     "assertion.environment == 'production'",
-    "((assertion.event_name == 'workflow_dispatch' && assertion.ref == 'refs/heads/main') || (assertion.event_name == 'push' && assertion.ref.matches('^refs/tags/v[^/]*$')))",
+    "assertion.event_name == 'workflow_dispatch'",
+    "assertion.ref == 'refs/heads/main'",
     ] : [
     "assertion.ref == 'refs/heads/main'",
     "assertion.event_name in ['workflow_run', 'workflow_dispatch']",

@@ -1,6 +1,6 @@
 """Two-user isolation. User B gets 404 (never 403, never data) on every `{id}`-addressed
-route of user A, on both the token path and the API-key path. The route table is checked against
-the committed OpenAPI so a new id route cannot ship without isolation coverage.
+route of user A. The route table is checked against the committed OpenAPI so a new id route
+cannot ship without isolation coverage.
 """
 
 import json
@@ -104,22 +104,20 @@ async def world(settings, blobs, *, db_factory):
         run_id = (await c.get(f"/v1/sessions/{sid}/runs", headers=alice_headers())).json()["items"][0][
             "run_id"
         ]
-        bob_key = (await c.post("/v1/api-key", headers=bob_headers())).json()["api_key"]
-        yield c, sid, run_id, {"X-API-Key": bob_key}
+        yield c, sid, run_id
 
 
 def fill(path: str, sid: str, run_id: str) -> str:
     return path.replace("{id}", sid).replace("{run_id}", run_id).replace("{version}", "1")
 
 
-@pytest.mark.parametrize("auth", ["token", "api_key"])
-async def test_every_id_route_is_404_for_another_user(world, auth):
-    c, sid, run_id, bob_key = world
-    headers = bob_headers() if auth == "token" else bob_key
+async def test_every_id_route_is_404_for_another_user(world):
+    c, sid, run_id = world
+    headers = bob_headers()
     for (method, template), body in ID_ROUTES.items():
         path = fill(template, sid, run_id)
         r = await c.request(method, path, json=body, headers=headers)
-        assert r.status_code == 404, (auth, method, path, r.status_code, r.text)
+        assert r.status_code == 404, (method, path, r.status_code, r.text)
         assert r.json()["status"] == 404 and r.json()["request_id"]
         assert sid not in r.text.replace(path, "") and run_id not in r.text.replace(path, "")
     # nothing of A's was touched by B's delete/put/post attempts
@@ -130,6 +128,5 @@ async def test_every_id_route_is_404_for_another_user(world, auth):
 
 
 async def test_bob_never_sees_alices_session_in_lists(world):
-    c, sid, run_id, bob_key = world
-    for headers in (bob_headers(), bob_key):
-        assert (await c.get("/v1/sessions", headers=headers)).json()["items"] == []
+    c, _, _ = world
+    assert (await c.get("/v1/sessions", headers=bob_headers())).json()["items"] == []

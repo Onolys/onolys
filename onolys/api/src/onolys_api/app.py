@@ -15,7 +15,6 @@ from onolys_api.api_docs import DESCRIPTION, add_error_responses
 from onolys_api.audio import routes as audio_routes
 from onolys_api.audio.ffmpeg import AudioTools, FfmpegTools
 from onolys_api.audio.validate import make_validate_handler
-from onolys_api.auth import routes as api_key_routes
 from onolys_api.auth.deps import Authenticator
 from onolys_api.auth.verify import GoogleInvokerVerifier
 from onolys_api.config import Settings
@@ -78,7 +77,6 @@ class ServiceMode:
 
 
 _PUBLIC_ROUTERS = (
-    (api_key_routes.router, False),
     (auth_email_routes.router, False),
     (session_routes.router, True),
     (audio_routes.router, True),

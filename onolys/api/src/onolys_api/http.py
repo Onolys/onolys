@@ -122,7 +122,6 @@ class RequestLogMiddleware:
                 route=template or "unmatched",
                 status=status,
                 duration_ms=round((time.perf_counter() - start) * 1000, 1),
-                auth_kind=state.get("auth_kind"),
                 request_id=state.get("request_id"),
             )
 
@@ -234,7 +233,7 @@ def install_http(app: FastAPI, settings: Settings) -> None:
         allow_origins=list(settings.cors_origins),
         allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
         allow_headers=[
-            "Authorization", "X-API-Key", "Idempotency-Key", "Content-Type", "X-Client-Version",
+            "Authorization", "Idempotency-Key", "Content-Type", "X-Client-Version",
             # local Mode B only: the browser PUTs the audio to the fake blob route here with the
             # signed upload headers; deployed, the PUT goes to GCS, which answers its own CORS
             *(("x-goog-content-length-range",) if settings.env in LOCAL_ENVS else ()),

@@ -1,78 +1,6 @@
 {
   "components": {
     "schemas": {
-      "ApiKeyCreated": {
-        "properties": {
-          "api_key": {
-            "title": "Api Key",
-            "type": "string"
-          },
-          "created": {
-            "format": "date-time",
-            "title": "Created",
-            "type": "string"
-          },
-          "key_id": {
-            "title": "Key Id",
-            "type": "string"
-          }
-        },
-        "required": [
-          "key_id",
-          "api_key",
-          "created"
-        ],
-        "title": "ApiKeyCreated",
-        "type": "object"
-      },
-      "ApiKeyInfo": {
-        "properties": {
-          "active": {
-            "title": "Active",
-            "type": "boolean"
-          },
-          "created": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Created"
-          },
-          "key_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Key Id"
-          },
-          "last_used_at": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Last Used At"
-          }
-        },
-        "required": [
-          "active"
-        ],
-        "title": "ApiKeyInfo",
-        "type": "object"
-      },
       "AudioReadResponse": {
         "properties": {
           "expires_at": {
@@ -2242,12 +2170,6 @@
       }
     },
     "securitySchemes": {
-      "APIKeyHeader": {
-        "description": "`onolys_<id>_<secret>` (see /v1/api-key)",
-        "in": "header",
-        "name": "X-API-Key",
-        "type": "apiKey"
-      },
       "HTTPBearer": {
         "description": "Identity Platform ID token",
         "scheme": "bearer",
@@ -2256,208 +2178,12 @@
     }
   },
   "info": {
-    "description": "Internal integration reference for Onolys (`/v1`, JSON, scoped to the calling user). Documentation endpoints are available only in local/test environments. The contract is this document; the machine-readable schemas live in `docs/contracts/public/`.\n\n## Quickstart\n\nCreate a session, upload audio, submit the rating card, confirm the speaker, wait for the\nreport. Every call needs credentials: an `X-API-Key: onolys_<id>_<secret>` header (create a key\nwith `POST /v1/api-key`) or an `Authorization: Bearer <ID token>` header.\n\n```bash\nset -euo pipefail\nBASE=${BASE:-https://app.onolys.com/v1}\nAUTH=${AUTH:-\"X-API-Key: onolys_<id>_<secret>\"}\nAUDIO=${AUDIO:-session.m4a}\nJSON='Content-Type: application/json'\n\n# 1. Create the session (the Idempotency-Key makes a retried POST safe for 24 h)\nSID=$(curl -sf -X POST \"$BASE/sessions\" -H \"$AUTH\" -H \"$JSON\" \\\n  -H \"Idempotency-Key: quickstart-$(date +%s)-$$\" \\\n  -d '{\"language\":\"auto\",\"n_runs\":1,\"title\":\"Quickstart\"}' | jq -r .session.id)\n\n# 2. Ask for a signed upload URL, then PUT the file straight to storage\nUP=$(curl -sf -X POST \"$BASE/sessions/$SID/audio\" -H \"$AUTH\" -H \"$JSON\" \\\n  -d \"{\\\"content_type\\\":\\\"audio/mp4\\\",\\\"size_bytes\\\":$(wc -c < \"$AUDIO\" | tr -d ' ')}\")\n# send every required header (not Host: curl sets it); the signed URL rejects a PUT without them\nmapfile -t HDRS < <(echo \"$UP\" | jq -r '.required_headers | to_entries[]\n  | select(.key != \"Host\") | \"-H\\n\\(.key): \\(.value)\"')\ncurl -sf -X PUT \"$(echo \"$UP\" | jq -r .upload_url)\" \"${HDRS[@]}\" --data-binary @\"$AUDIO\"\n\n# 3. Tell the API the upload is done; validation and transcription start\ncurl -sf -X POST \"$BASE/sessions/$SID/audio/complete\" -H \"$AUTH\" > /dev/null\n\n# wait until the session reaches a status (fails the script on `failed`)\nwait_for() {\n  for _ in $(seq 1 120); do\n    STATUS=$(curl -sf \"$BASE/sessions/$SID\" -H \"$AUTH\" | jq -r .status)\n    [ \"$STATUS\" = \"$1\" ] && return 0\n    [ \"$STATUS\" = \"failed\" ] && { echo \"session failed\" >&2; return 1; }\n    sleep 1\n  done\n  echo \"timed out waiting for $1\" >&2; return 1\n}\n\n# 4. Submit the rating card (final=true; use final=false for draft autosaves)\ncurl -sf -X PUT \"$BASE/sessions/$SID/rating\" -H \"$AUTH\" -H \"$JSON\" \\\n  -d '{\"final\":true,\"card\":{\"change_goal\":\"Reduce evening drinking\",\"notes\":\"Quickstart\"}}' \\\n  > /dev/null\n\n# 5. Confirm which speaker is the clinician once the transcript is ready\nwait_for awaiting_input\nCLINICIAN=$(curl -sf \"$BASE/sessions/$SID/speakers\" -H \"$AUTH\" | jq -r '.speakers[0].speaker')\ncurl -sf -X POST \"$BASE/sessions/$SID/speakers/confirm\" -H \"$AUTH\" -H \"$JSON\" \\\n  -d \"{\\\"clinician_speaker\\\":\\\"$CLINICIAN\\\"}\" > /dev/null\n\n# 6. Poll the session, then fetch the report\nwait_for report_ready\nVERSION=$(curl -sf \"$BASE/sessions/$SID\" -H \"$AUTH\" | jq -r .latest_report_version)\ncurl -sf \"$BASE/sessions/$SID/reports/$VERSION\" -H \"$AUTH\" | jq -c .\n```\n\nErrors share one body (`ErrorResponse`): `status`, `message`, `details[]` with a stable `code`\n(and, for `rating_invalid`, the card `field` path). Mutations return `202` immediately; the\nsession `status` moves `created` → `uploading` (→ `upload_incomplete`, resumable) → `validating` →\n`transcribing` → `awaiting_input` → `running` → `report_ready` (or `failed`).\n",
+    "description": "Internal integration reference for Onolys (`/v1`, JSON, scoped to the calling user). Documentation endpoints are available only in local/test environments. The contract is this document. The machine-readable schemas live in `docs/contracts/public/`.\n\nErrors share one body (`ErrorResponse`) with `status`, `message`, and `details[]`. Each detail has a stable `code` and, for `rating_invalid`, the card `field` path. Mutations return `202` immediately. The session `status` moves `created` → `uploading` (→ `upload_incomplete`, resumable) → `validating` → `transcribing` → `awaiting_input` → `running` → `report_ready` (or `failed`).",
     "title": "Onolys API",
     "version": "0.1.0"
   },
   "openapi": "3.1.0",
   "paths": {
-    "/v1/api-key": {
-      "delete": {
-        "operationId": "deleteApiKey",
-        "responses": {
-          "204": {
-            "description": "Successful Response"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "`unauthenticated`: missing, invalid or revoked credentials"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "`forbidden` (API keys cannot manage API keys) or `email_unverified` (valid sign-in, email address not verified yet)"
-          },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "`daily_cap_reached` (daily run cap), `concurrent_runs` (a run is already in progress) or `rate_limited`"
-          },
-          "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "`internal_error`"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          },
-          {
-            "APIKeyHeader": []
-          }
-        ],
-        "summary": "Revoke the active key (idempotent)",
-        "tags": [
-          "api-key"
-        ]
-      },
-      "get": {
-        "operationId": "getApiKey",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiKeyInfo"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "`unauthenticated`: missing, invalid or revoked credentials"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "`forbidden` (API keys cannot manage API keys) or `email_unverified` (valid sign-in, email address not verified yet)"
-          },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "`daily_cap_reached` (daily run cap), `concurrent_runs` (a run is already in progress) or `rate_limited`"
-          },
-          "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "`internal_error`"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          },
-          {
-            "APIKeyHeader": []
-          }
-        ],
-        "summary": "Active key metadata",
-        "tags": [
-          "api-key"
-        ]
-      },
-      "post": {
-        "operationId": "createApiKey",
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiKeyCreated"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "`unauthenticated`: missing, invalid or revoked credentials"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "`forbidden` (API keys cannot manage API keys) or `email_unverified` (valid sign-in, email address not verified yet)"
-          },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "`daily_cap_reached` (daily run cap), `concurrent_runs` (a run is already in progress) or `rate_limited`"
-          },
-          "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "`internal_error`"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          },
-          {
-            "APIKeyHeader": []
-          }
-        ],
-        "summary": "Create a key (revokes the current one); the secret is shown once",
-        "tags": [
-          "api-key"
-        ]
-      }
-    },
     "/v1/auth/email/password-reset": {
       "post": {
         "description": "Always `202 {}`: known, unknown, disabled and failed sends are indistinguishable, so account existence cannot be probed.",
@@ -2501,7 +2227,7 @@
                 }
               }
             },
-            "description": "`forbidden` (API keys cannot manage API keys) or `email_unverified` (valid sign-in, email address not verified yet)"
+            "description": "`email_unverified`: valid sign-in, email address not verified yet"
           },
           "429": {
             "content": {
@@ -2573,7 +2299,7 @@
                 }
               }
             },
-            "description": "`forbidden` (API keys cannot manage API keys) or `email_unverified` (valid sign-in, email address not verified yet)"
+            "description": "`email_unverified`: valid sign-in, email address not verified yet"
           },
           "429": {
             "content": {
@@ -2599,9 +2325,6 @@
         "security": [
           {
             "HTTPBearer": []
-          },
-          {
-            "APIKeyHeader": []
           }
         ],
         "summary": "Email the signed-in user a verification link (unverified tokens allowed)",
@@ -2684,7 +2407,7 @@
                 }
               }
             },
-            "description": "`forbidden` (API keys cannot manage API keys) or `email_unverified` (valid sign-in, email address not verified yet)"
+            "description": "`email_unverified`: valid sign-in, email address not verified yet"
           },
           "422": {
             "content": {
@@ -2720,9 +2443,6 @@
         "security": [
           {
             "HTTPBearer": []
-          },
-          {
-            "APIKeyHeader": []
           }
         ],
         "summary": "Start a practice interview (counts one usage unit)",
@@ -2775,7 +2495,7 @@
                 }
               }
             },
-            "description": "`forbidden` (API keys cannot manage API keys) or `email_unverified` (valid sign-in, email address not verified yet)"
+            "description": "`email_unverified`: valid sign-in, email address not verified yet"
           },
           "404": {
             "content": {
@@ -2821,9 +2541,6 @@
         "security": [
           {
             "HTTPBearer": []
-          },
-          {
-            "APIKeyHeader": []
           }
         ],
         "summary": "An interview's state and elapsed time",
@@ -2894,7 +2611,7 @@
                 }
               }
             },
-            "description": "`forbidden` (API keys cannot manage API keys) or `email_unverified` (valid sign-in, email address not verified yet)"
+            "description": "`email_unverified`: valid sign-in, email address not verified yet"
           },
           "404": {
             "content": {
@@ -2940,9 +2657,6 @@
         "security": [
           {
             "HTTPBearer": []
-          },
-          {
-            "APIKeyHeader": []
           }
         ],
         "summary": "End (or discard) an interview; idempotent",
@@ -2995,7 +2709,7 @@
                 }
               }
             },
-            "description": "`forbidden` (API keys cannot manage API keys) or `email_unverified` (valid sign-in, email address not verified yet)"
+            "description": "`email_unverified`: valid sign-in, email address not verified yet"
           },
           "404": {
             "content": {
@@ -3041,9 +2755,6 @@
         "security": [
           {
             "HTTPBearer": []
-          },
-          {
-            "APIKeyHeader": []
           }
         ],
         "summary": "One run: status, params, run_info",
@@ -3084,7 +2795,7 @@
                 }
               }
             },
-            "description": "`forbidden` (API keys cannot manage API keys) or `email_unverified` (valid sign-in, email address not verified yet)"
+            "description": "`email_unverified`: valid sign-in, email address not verified yet"
           },
           "429": {
             "content": {
@@ -3110,9 +2821,6 @@
         "security": [
           {
             "HTTPBearer": []
-          },
-          {
-            "APIKeyHeader": []
           }
         ],
         "summary": "Practice-client scenarios (public fields only)",
@@ -3185,7 +2893,7 @@
                 }
               }
             },
-            "description": "`forbidden` (API keys cannot manage API keys) or `email_unverified` (valid sign-in, email address not verified yet)"
+            "description": "`email_unverified`: valid sign-in, email address not verified yet"
           },
           "422": {
             "content": {
@@ -3221,9 +2929,6 @@
         "security": [
           {
             "HTTPBearer": []
-          },
-          {
-            "APIKeyHeader": []
           }
         ],
         "summary": "The caller's sessions, newest first (in-flight and failed included)",
@@ -3295,7 +3000,7 @@
                 }
               }
             },
-            "description": "`forbidden` (API keys cannot manage API keys) or `email_unverified` (valid sign-in, email address not verified yet)"
+            "description": "`email_unverified`: valid sign-in, email address not verified yet"
           },
           "409": {
             "content": {
@@ -3341,9 +3046,6 @@
         "security": [
           {
             "HTTPBearer": []
-          },
-          {
-            "APIKeyHeader": []
           }
         ],
         "summary": "Create a session",
@@ -3390,7 +3092,7 @@
                 }
               }
             },
-            "description": "`forbidden` (API keys cannot manage API keys) or `email_unverified` (valid sign-in, email address not verified yet)"
+            "description": "`email_unverified`: valid sign-in, email address not verified yet"
           },
           "404": {
             "content": {
@@ -3446,9 +3148,6 @@
         "security": [
           {
             "HTTPBearer": []
-          },
-          {
-            "APIKeyHeader": []
           }
         ],
         "summary": "Hard delete: audio, transcript, ratings, runs, reports, status",
@@ -3500,7 +3199,7 @@
                 }
               }
             },
-            "description": "`forbidden` (API keys cannot manage API keys) or `email_unverified` (valid sign-in, email address not verified yet)"
+            "description": "`email_unverified`: valid sign-in, email address not verified yet"
           },
           "404": {
             "content": {
@@ -3546,9 +3245,6 @@
         "security": [
           {
             "HTTPBearer": []
-          },
-          {
-            "APIKeyHeader": []
           }
         ],
         "summary": "Session status snapshot (the web app uses the session_status listener instead)",
@@ -3601,7 +3297,7 @@
                 }
               }
             },
-            "description": "`forbidden` (API keys cannot manage API keys) or `email_unverified` (valid sign-in, email address not verified yet)"
+            "description": "`email_unverified`: valid sign-in, email address not verified yet"
           },
           "404": {
             "content": {
@@ -3647,9 +3343,6 @@
         "security": [
           {
             "HTTPBearer": []
-          },
-          {
-            "APIKeyHeader": []
           }
         ],
         "summary": "Short-lived signed read URL for the original upload",
@@ -3711,7 +3404,7 @@
                 }
               }
             },
-            "description": "`forbidden` (API keys cannot manage API keys) or `email_unverified` (valid sign-in, email address not verified yet)"
+            "description": "`email_unverified`: valid sign-in, email address not verified yet"
           },
           "404": {
             "content": {
@@ -3767,9 +3460,6 @@
         "security": [
           {
             "HTTPBearer": []
-          },
-          {
-            "APIKeyHeader": []
           }
         ],
         "summary": "Get a signed PUT URL for the recording",
@@ -3827,7 +3517,7 @@
                 }
               }
             },
-            "description": "`forbidden` (API keys cannot manage API keys) or `email_unverified` (valid sign-in, email address not verified yet)"
+            "description": "`email_unverified`: valid sign-in, email address not verified yet"
           },
           "404": {
             "content": {
@@ -3893,9 +3583,6 @@
         "security": [
           {
             "HTTPBearer": []
-          },
-          {
-            "APIKeyHeader": []
           }
         ],
         "summary": "Tell the server the PUT finished",
@@ -3949,7 +3636,7 @@
                 }
               }
             },
-            "description": "`forbidden` (API keys cannot manage API keys) or `email_unverified` (valid sign-in, email address not verified yet)"
+            "description": "`email_unverified`: valid sign-in, email address not verified yet"
           },
           "404": {
             "content": {
@@ -3995,9 +3682,6 @@
         "security": [
           {
             "HTTPBearer": []
-          },
-          {
-            "APIKeyHeader": []
           }
         ],
         "summary": "Cancel a session that is still being processed",
@@ -4050,7 +3734,7 @@
                 }
               }
             },
-            "description": "`forbidden` (API keys cannot manage API keys) or `email_unverified` (valid sign-in, email address not verified yet)"
+            "description": "`email_unverified`: valid sign-in, email address not verified yet"
           },
           "404": {
             "content": {
@@ -4096,9 +3780,6 @@
         "security": [
           {
             "HTTPBearer": []
-          },
-          {
-            "APIKeyHeader": []
           }
         ],
         "summary": "The latest final revision and, if newer, the autosaved draft",
@@ -4160,7 +3841,7 @@
                 }
               }
             },
-            "description": "`forbidden` (API keys cannot manage API keys) or `email_unverified` (valid sign-in, email address not verified yet)"
+            "description": "`email_unverified`: valid sign-in, email address not verified yet"
           },
           "404": {
             "content": {
@@ -4206,9 +3887,6 @@
         "security": [
           {
             "HTTPBearer": []
-          },
-          {
-            "APIKeyHeader": []
           }
         ],
         "summary": "Save the rating card (draft autosave or final revision)",
@@ -4261,7 +3939,7 @@
                 }
               }
             },
-            "description": "`forbidden` (API keys cannot manage API keys) or `email_unverified` (valid sign-in, email address not verified yet)"
+            "description": "`email_unverified`: valid sign-in, email address not verified yet"
           },
           "404": {
             "content": {
@@ -4307,9 +3985,6 @@
         "security": [
           {
             "HTTPBearer": []
-          },
-          {
-            "APIKeyHeader": []
           }
         ],
         "summary": "Report versions, oldest first",
@@ -4374,7 +4049,7 @@
                 }
               }
             },
-            "description": "`forbidden` (API keys cannot manage API keys) or `email_unverified` (valid sign-in, email address not verified yet)"
+            "description": "`email_unverified`: valid sign-in, email address not verified yet"
           },
           "404": {
             "content": {
@@ -4420,9 +4095,6 @@
         "security": [
           {
             "HTTPBearer": []
-          },
-          {
-            "APIKeyHeader": []
           }
         ],
         "summary": "One report by integer version (the public report address)",
@@ -4476,7 +4148,7 @@
                 }
               }
             },
-            "description": "`forbidden` (API keys cannot manage API keys) or `email_unverified` (valid sign-in, email address not verified yet)"
+            "description": "`email_unverified`: valid sign-in, email address not verified yet"
           },
           "404": {
             "content": {
@@ -4522,9 +4194,6 @@
         "security": [
           {
             "HTTPBearer": []
-          },
-          {
-            "APIKeyHeader": []
           }
         ],
         "summary": "Retry the step that failed (capped, one path for every step)",
@@ -4577,7 +4246,7 @@
                 }
               }
             },
-            "description": "`forbidden` (API keys cannot manage API keys) or `email_unverified` (valid sign-in, email address not verified yet)"
+            "description": "`email_unverified`: valid sign-in, email address not verified yet"
           },
           "404": {
             "content": {
@@ -4623,9 +4292,6 @@
         "security": [
           {
             "HTTPBearer": []
-          },
-          {
-            "APIKeyHeader": []
           }
         ],
         "summary": "The session's runs, oldest first",
@@ -4694,7 +4360,7 @@
                 }
               }
             },
-            "description": "`forbidden` (API keys cannot manage API keys) or `email_unverified` (valid sign-in, email address not verified yet)"
+            "description": "`email_unverified`: valid sign-in, email address not verified yet"
           },
           "404": {
             "content": {
@@ -4760,9 +4426,6 @@
         "security": [
           {
             "HTTPBearer": []
-          },
-          {
-            "APIKeyHeader": []
           }
         ],
         "summary": "Start the first run by hand (held back by the cap)",
@@ -4816,7 +4479,7 @@
                 }
               }
             },
-            "description": "`forbidden` (API keys cannot manage API keys) or `email_unverified` (valid sign-in, email address not verified yet)"
+            "description": "`email_unverified`: valid sign-in, email address not verified yet"
           },
           "404": {
             "content": {
@@ -4872,9 +4535,6 @@
         "security": [
           {
             "HTTPBearer": []
-          },
-          {
-            "APIKeyHeader": []
           }
         ],
         "summary": "Speakers with sample lines, for picking the clinician",
@@ -4938,7 +4598,7 @@
                 }
               }
             },
-            "description": "`forbidden` (API keys cannot manage API keys) or `email_unverified` (valid sign-in, email address not verified yet)"
+            "description": "`email_unverified`: valid sign-in, email address not verified yet"
           },
           "404": {
             "content": {
@@ -4994,9 +4654,6 @@
         "security": [
           {
             "HTTPBearer": []
-          },
-          {
-            "APIKeyHeader": []
           }
         ],
         "summary": "Pick the clinician speaker (every other speaker is the client)",
@@ -5050,7 +4707,7 @@
                 }
               }
             },
-            "description": "`forbidden` (API keys cannot manage API keys) or `email_unverified` (valid sign-in, email address not verified yet)"
+            "description": "`email_unverified`: valid sign-in, email address not verified yet"
           },
           "404": {
             "content": {
@@ -5106,9 +4763,6 @@
         "security": [
           {
             "HTTPBearer": []
-          },
-          {
-            "APIKeyHeader": []
           }
         ],
         "summary": "The transcript, with roles once the clinician is confirmed",
@@ -5175,7 +4829,7 @@
                 }
               }
             },
-            "description": "`forbidden` (API keys cannot manage API keys) or `email_unverified` (valid sign-in, email address not verified yet)"
+            "description": "`email_unverified`: valid sign-in, email address not verified yet"
           },
           "404": {
             "content": {
@@ -5221,9 +4875,6 @@
         "security": [
           {
             "HTTPBearer": []
-          },
-          {
-            "APIKeyHeader": []
           }
         ],
         "summary": "Upload a transcript.v1 JSON or label-prefixed UTF-8 text file",
@@ -5264,7 +4915,7 @@
                 }
               }
             },
-            "description": "`forbidden` (API keys cannot manage API keys) or `email_unverified` (valid sign-in, email address not verified yet)"
+            "description": "`email_unverified`: valid sign-in, email address not verified yet"
           },
           "429": {
             "content": {
@@ -5290,9 +4941,6 @@
         "security": [
           {
             "HTTPBearer": []
-          },
-          {
-            "APIKeyHeader": []
           }
         ],
         "summary": "Upload limits",
@@ -5333,7 +4981,7 @@
                 }
               }
             },
-            "description": "`forbidden` (API keys cannot manage API keys) or `email_unverified` (valid sign-in, email address not verified yet)"
+            "description": "`email_unverified`: valid sign-in, email address not verified yet"
           },
           "429": {
             "content": {
@@ -5359,9 +5007,6 @@
         "security": [
           {
             "HTTPBearer": []
-          },
-          {
-            "APIKeyHeader": []
           }
         ],
         "summary": "Usage and caps (UTC day)",

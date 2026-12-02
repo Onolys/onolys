@@ -2,7 +2,7 @@
 # revisions) and the staging image repository before the prod approval gate. Own WIF POOL + provider, because a principalSet
 # binds every provider in its pool: sharing the deployer pool would let the resolver token reach the deployer, and the reverse.
 # The provider maps no attribute.repository, so a resolver token can match only the workflow_file binding below (the file part of job_workflow_ref). It admits only
-# the prod-deploy-prod.yml workflow file on main (dispatch) or a v* tag (the workflow's tag trigger), never another workflow or branch.
+# manual dispatch of prod-deploy-prod.yml on main.
 locals {
   resolver_enabled  = !local.is_prod
   resolver_workflow = "${var.github_repository}/.github/workflows/prod-deploy-prod.yml"
@@ -31,7 +31,12 @@ resource "google_iam_workload_identity_pool_provider" "github_resolver" {
   workload_identity_pool_id          = google_iam_workload_identity_pool.github_resolver[0].workload_identity_pool_id
   workload_identity_pool_provider_id = "github-resolver"
   display_name                       = "GitHub release resolver"
-  attribute_condition                = "assertion.repository == '${var.github_repository}' && (assertion.job_workflow_ref == '${local.resolver_workflow}@refs/heads/main' || assertion.job_workflow_ref.startsWith('${local.resolver_workflow}@refs/tags/v'))"
+  attribute_condition = join(" && ", [
+    "assertion.repository == '${var.github_repository}'",
+    "assertion.job_workflow_ref == '${local.resolver_workflow}@refs/heads/main'",
+    "assertion.event_name == 'workflow_dispatch'",
+    "assertion.ref == 'refs/heads/main'",
+  ])
   attribute_mapping = {
     "google.subject"          = "assertion.sub"
     "attribute.workflow_file" = "assertion.job_workflow_ref.extract('{file}@')"

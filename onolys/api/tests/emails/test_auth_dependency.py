@@ -12,7 +12,7 @@ from onolys_api.config import Settings
 pytestmark = pytest.mark.unit
 
 
-async def test_unverified_dependency_is_token_only_and_existing_guard_unchanged(blobs, auth_emulator, *, db_factory):
+async def test_email_verification_gate_depends_on_route(blobs, auth_emulator, *, db_factory):
     app = create_app(
         Settings(env="staging", service_mode="api", auth_project=auth_emulator.project),
         db=db_factory(blobs),
@@ -30,13 +30,10 @@ async def test_unverified_dependency_is_token_only_and_existing_guard_unchanged(
         assert (await client.get("/unverified-probe", headers=bearer(token))).json() == {
             "uid": auth_emulator.uid()
         }
-        old = await client.get("/v1/api-key", headers=bearer(token))
-        assert old.status_code == 403
-        assert old.json()["details"][0]["code"] == "email_unverified"
+        sessions = await client.get("/v1/sessions", headers=bearer(token))
+        assert sessions.status_code == 403
+        assert sessions.json()["details"][0]["code"] == "email_unverified"
         assert (await client.get("/unverified-probe")).status_code == 401
-        assert (
-            await client.get("/unverified-probe", headers={"X-API-Key": "any"})
-        ).status_code == 403
         assert (
             await client.get("/unverified-probe", headers=bearer("bad-audience-token"))
         ).status_code == 401

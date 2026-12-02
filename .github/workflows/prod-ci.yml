@@ -110,7 +110,7 @@ jobs:
       - name: pytest without the emulator (xdist, coverage data)
         run: |
           mkdir -p cov-data
-          uv run --no-sync --package onolys-api pytest onolys/api -m "not live and not firestore and not nightly" \
+          uv run --no-sync --package onolys-api pytest onolys/api -m "not live and not firestore" \
             -n 2 --durations=25 --cov=onolys/api/src --cov-report=
       - name: OpenAPI and public contracts are up to date
         run: |
@@ -151,7 +151,7 @@ jobs:
         run: |
           mkdir -p cov-data
           firebase emulators:exec --config onolys/firebase/firebase.json --only firestore,auth --project demo-onolys \
-            'uv run --no-sync --package onolys-api pytest onolys/api -m "firestore and not live and not nightly" -n 2 --dist worksteal --durations=25 --cov=onolys/api/src --cov-report='
+            'uv run --no-sync --package onolys-api pytest onolys/api -m "firestore and not live" -n 2 --dist worksteal --durations=25 --cov=onolys/api/src --cov-report='
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: api-coverage-emulator

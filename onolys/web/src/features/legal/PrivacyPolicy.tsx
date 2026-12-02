@@ -27,7 +27,6 @@ export function PrivacyPolicy() {
           Cloud Vertex AI) and the recording becomes a session. We also keep interview records: the scenario, the voice, the
           duration and the interview state.
         </li>
-        <li>Your API key, if you create one: we store only a hash of it and when it was created and last used, never the key itself.</li>
         <li>Ratings you submit, and the coding reports we generate for your sessions.</li>
         <li>Basic usage counters (for example, how many sessions you ran in a day) to apply fair-use limits.</li>
       </ul>

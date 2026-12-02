@@ -4,25 +4,6 @@
  */
 
 export interface paths {
-    "/v1/api-key": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Active key metadata */
-        get: operations["getApiKey"];
-        put?: never;
-        /** Create a key (revokes the current one); the secret is shown once */
-        post: operations["createApiKey"];
-        /** Revoke the active key (idempotent) */
-        delete: operations["deleteApiKey"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/v1/auth/email/password-reset": {
         parameters: {
             query?: never;
@@ -481,29 +462,6 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        /** ApiKeyCreated */
-        ApiKeyCreated: {
-            /** Api Key */
-            api_key: string;
-            /**
-             * Created
-             * Format: date-time
-             */
-            created: string;
-            /** Key Id */
-            key_id: string;
-        };
-        /** ApiKeyInfo */
-        ApiKeyInfo: {
-            /** Active */
-            active: boolean;
-            /** Created */
-            created?: string | null;
-            /** Key Id */
-            key_id?: string | null;
-            /** Last Used At */
-            last_used_at?: string | null;
-        };
         /** AudioReadResponse */
         AudioReadResponse: {
             /**
@@ -1326,172 +1284,6 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
-    getApiKey: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiKeyInfo"];
-                };
-            };
-            /** @description `unauthenticated`: missing, invalid or revoked credentials */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description `forbidden` (API keys cannot manage API keys) or `email_unverified` (valid sign-in, email address not verified yet) */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description `daily_cap_reached` (daily run cap), `concurrent_runs` (a run is already in progress) or `rate_limited` */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description `internal_error` */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    createApiKey: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiKeyCreated"];
-                };
-            };
-            /** @description `unauthenticated`: missing, invalid or revoked credentials */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description `forbidden` (API keys cannot manage API keys) or `email_unverified` (valid sign-in, email address not verified yet) */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description `daily_cap_reached` (daily run cap), `concurrent_runs` (a run is already in progress) or `rate_limited` */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description `internal_error` */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    deleteApiKey: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description `unauthenticated`: missing, invalid or revoked credentials */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description `forbidden` (API keys cannot manage API keys) or `email_unverified` (valid sign-in, email address not verified yet) */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description `daily_cap_reached` (daily run cap), `concurrent_runs` (a run is already in progress) or `rate_limited` */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description `internal_error` */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
     sendPasswordResetEmail: {
         parameters: {
             query?: never;
@@ -1523,7 +1315,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `forbidden` (API keys cannot manage API keys) or `email_unverified` (valid sign-in, email address not verified yet) */
+            /** @description `email_unverified`: valid sign-in, email address not verified yet */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -1583,7 +1375,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `forbidden` (API keys cannot manage API keys) or `email_unverified` (valid sign-in, email address not verified yet) */
+            /** @description `email_unverified`: valid sign-in, email address not verified yet */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -1672,7 +1464,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `forbidden` (API keys cannot manage API keys) or `email_unverified` (valid sign-in, email address not verified yet) */
+            /** @description `email_unverified`: valid sign-in, email address not verified yet */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -1739,7 +1531,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `forbidden` (API keys cannot manage API keys) or `email_unverified` (valid sign-in, email address not verified yet) */
+            /** @description `email_unverified`: valid sign-in, email address not verified yet */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -1819,7 +1611,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `forbidden` (API keys cannot manage API keys) or `email_unverified` (valid sign-in, email address not verified yet) */
+            /** @description `email_unverified`: valid sign-in, email address not verified yet */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -1895,7 +1687,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `forbidden` (API keys cannot manage API keys) or `email_unverified` (valid sign-in, email address not verified yet) */
+            /** @description `email_unverified`: valid sign-in, email address not verified yet */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -1969,7 +1761,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `forbidden` (API keys cannot manage API keys) or `email_unverified` (valid sign-in, email address not verified yet) */
+            /** @description `email_unverified`: valid sign-in, email address not verified yet */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2028,7 +1820,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `forbidden` (API keys cannot manage API keys) or `email_unverified` (valid sign-in, email address not verified yet) */
+            /** @description `email_unverified`: valid sign-in, email address not verified yet */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2100,7 +1892,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `forbidden` (API keys cannot manage API keys) or `email_unverified` (valid sign-in, email address not verified yet) */
+            /** @description `email_unverified`: valid sign-in, email address not verified yet */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2176,7 +1968,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `forbidden` (API keys cannot manage API keys) or `email_unverified` (valid sign-in, email address not verified yet) */
+            /** @description `email_unverified`: valid sign-in, email address not verified yet */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2250,7 +2042,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `forbidden` (API keys cannot manage API keys) or `email_unverified` (valid sign-in, email address not verified yet) */
+            /** @description `email_unverified`: valid sign-in, email address not verified yet */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2335,7 +2127,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `forbidden` (API keys cannot manage API keys) or `email_unverified` (valid sign-in, email address not verified yet) */
+            /** @description `email_unverified`: valid sign-in, email address not verified yet */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2415,7 +2207,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `forbidden` (API keys cannot manage API keys) or `email_unverified` (valid sign-in, email address not verified yet) */
+            /** @description `email_unverified`: valid sign-in, email address not verified yet */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2502,7 +2294,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `forbidden` (API keys cannot manage API keys) or `email_unverified` (valid sign-in, email address not verified yet) */
+            /** @description `email_unverified`: valid sign-in, email address not verified yet */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2596,7 +2388,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `forbidden` (API keys cannot manage API keys) or `email_unverified` (valid sign-in, email address not verified yet) */
+            /** @description `email_unverified`: valid sign-in, email address not verified yet */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2672,7 +2464,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `forbidden` (API keys cannot manage API keys) or `email_unverified` (valid sign-in, email address not verified yet) */
+            /** @description `email_unverified`: valid sign-in, email address not verified yet */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2752,7 +2544,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `forbidden` (API keys cannot manage API keys) or `email_unverified` (valid sign-in, email address not verified yet) */
+            /** @description `email_unverified`: valid sign-in, email address not verified yet */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2828,7 +2620,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `forbidden` (API keys cannot manage API keys) or `email_unverified` (valid sign-in, email address not verified yet) */
+            /** @description `email_unverified`: valid sign-in, email address not verified yet */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2905,7 +2697,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `forbidden` (API keys cannot manage API keys) or `email_unverified` (valid sign-in, email address not verified yet) */
+            /** @description `email_unverified`: valid sign-in, email address not verified yet */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2981,7 +2773,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `forbidden` (API keys cannot manage API keys) or `email_unverified` (valid sign-in, email address not verified yet) */
+            /** @description `email_unverified`: valid sign-in, email address not verified yet */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3057,7 +2849,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `forbidden` (API keys cannot manage API keys) or `email_unverified` (valid sign-in, email address not verified yet) */
+            /** @description `email_unverified`: valid sign-in, email address not verified yet */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3137,7 +2929,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `forbidden` (API keys cannot manage API keys) or `email_unverified` (valid sign-in, email address not verified yet) */
+            /** @description `email_unverified`: valid sign-in, email address not verified yet */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3231,7 +3023,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `forbidden` (API keys cannot manage API keys) or `email_unverified` (valid sign-in, email address not verified yet) */
+            /** @description `email_unverified`: valid sign-in, email address not verified yet */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3320,7 +3112,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `forbidden` (API keys cannot manage API keys) or `email_unverified` (valid sign-in, email address not verified yet) */
+            /** @description `email_unverified`: valid sign-in, email address not verified yet */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3405,7 +3197,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `forbidden` (API keys cannot manage API keys) or `email_unverified` (valid sign-in, email address not verified yet) */
+            /** @description `email_unverified`: valid sign-in, email address not verified yet */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3495,7 +3287,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `forbidden` (API keys cannot manage API keys) or `email_unverified` (valid sign-in, email address not verified yet) */
+            /** @description `email_unverified`: valid sign-in, email address not verified yet */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3569,7 +3361,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `forbidden` (API keys cannot manage API keys) or `email_unverified` (valid sign-in, email address not verified yet) */
+            /** @description `email_unverified`: valid sign-in, email address not verified yet */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3625,7 +3417,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `forbidden` (API keys cannot manage API keys) or `email_unverified` (valid sign-in, email address not verified yet) */
+            /** @description `email_unverified`: valid sign-in, email address not verified yet */
             403: {
                 headers: {
                     [name: string]: unknown;

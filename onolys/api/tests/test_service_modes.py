@@ -40,7 +40,7 @@ async def test_service_routes_and_runner(mode, env, settings, blobs, db_factory)
         assert health.json()["service_mode"] == mode
         # Every public router group remains mounted on worker as well as API/combined.
         for path in (
-            "/api-key", "/sessions", "/sessions/s/audio", "/sessions/s/rating",
+            "/sessions", "/sessions/s/audio", "/sessions/s/rating",
             "/sessions/s/speakers", "/sessions/s/transcript", "/sessions/s/runs",
             "/runs/r", "/usage", "/upload-limits", "/scenarios", "/interviews/i",
         ):

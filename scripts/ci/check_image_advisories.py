@@ -59,9 +59,8 @@ def findings(sources):
 def main(report_dir):
     scan = json.loads((report_dir / "osv.json").read_text())
     sources = scan["results"]
-    has_ffmpeg = any(
-        item["package"].get("os_package_name") == "ffmpeg"
-        and item["package"]["ecosystem"] == "Debian:12"
+    has_debian = any(
+        item["package"]["ecosystem"] == "Debian:12"
         for source in sources
         if source["source"]["path"] == "/var/lib/dpkg/status"
         for item in source["packages"]
@@ -72,8 +71,8 @@ def main(report_dir):
         if source["source"]["path"].startswith("/opt/venv/")
         for item in source["packages"]
     )
-    if not has_ffmpeg or not has_workspace:
-        raise ValueError("Expected a Debian ffmpeg package and Python packages under /opt/venv.")
+    if not has_debian or not has_workspace:
+        raise ValueError("Expected Debian packages from /var/lib/dpkg/status and Python packages under /opt/venv.")
 
     rows = sorted(set(findings(sources)))
     with (report_dir / "high-advisories.tsv").open("w", newline="") as output:

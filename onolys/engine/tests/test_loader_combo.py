@@ -1,6 +1,4 @@
-"""Combo load check: segment + coder + add-on must be a row of the combos table."""
-
-import shutil
+"""Combo load check: the segment and coder must match a row of the combos table."""
 
 import pytest
 import yaml
@@ -28,7 +26,7 @@ def step(name, **with_):
 OMITTED = object()
 
 
-def coder(addon=None, *, batch=None, max_drop_rate=0.1):
+def coder(*, batch=None, max_drop_rate=0.1):
     with_ = dict(BATCH)
     if batch is not None:
         with_["batch"] = batch
@@ -36,75 +34,44 @@ def coder(addon=None, *, batch=None, max_drop_rate=0.1):
         del with_["max_drop_rate"]
     else:
         with_["max_drop_rate"] = max_drop_rate
-    if addon is not None:
-        with_["addon"] = addon
     return step("llm.code_batches", **with_)
 
 
-def make(tmp_path, steps, rows=(), addons=None):
+def make(tmp_path, steps, rows=()):
     combos = tmp_path / "combos"
     combos.mkdir()
     (combos / "combos.yaml").write_text(yaml.safe_dump(list(rows)))
-    for name, text in (addons or {}).items():
-        (combos / name).write_text(text, encoding="utf-8")
     pipe = tmp_path / "pipe"
     pipe.mkdir()
     (pipe / "pipeline.yaml").write_text(yaml.safe_dump({"steps": steps}))
     return pipe, combos
 
 
-def row(segment, coder_name, addon, model_kind="chat"):
-    return {"segment": segment, "coder": coder_name, "addon": addon, "model_kind": model_kind}
+def row(segment, coder_name, model_kind="chat"):
+    return {"segment": segment, "coder": coder_name, "model_kind": model_kind}
 
 
-def test_allowed_triple_loads_and_exposes_addon_text(tmp_path):
+def test_allowed_pair_loads_and_exposes_the_matching_combo(tmp_path):
     pipe, combos = make(
         tmp_path,
-        [VOLLEYS, step("segment.parts"), coder("a.md", max_drop_rate=OMITTED)],
-        [row("parts", "llm.code_batches", "a.md")],
-        {"a.md": "extra words\n"},
+        [VOLLEYS, step("segment.parts"), coder(max_drop_rate=OMITTED)],
+        [row("volley", "llm.code_batches"), row("parts", "llm.code_batches")],
     )
-    pl = load_pipeline(pipe, combos)
-    assert (pl.combo.combo.segment, pl.combo.combo.coder, pl.combo.combo.addon) == (
-        "parts", "llm.code_batches", "a.md")
-    assert pl.combo.addon_text == "extra words\n"
-
-
-def test_no_addon_means_none_with_no_text(tmp_path):
-    pipe, combos = make(
-        tmp_path, [VOLLEYS, coder()], [row("volley", "llm.code_batches", "none")]
-    )
-    pl = load_pipeline(pipe, combos)
-    assert pl.combo.combo.addon == "none"
-    assert pl.combo.addon_text == ""
-
-
-def test_addon_not_allowed_for_pair(tmp_path):
-    pipe, combos = make(
-        tmp_path, [VOLLEYS, coder("a.md")],
-        [row("volley", "llm.code_batches", "none")], {"a.md": "x"},
-    )
-    with pytest.raises(ConfigError, match=r"volley.*llm\.code_batches.*a\.md.*allowed.*none"):
-        load_pipeline(pipe, combos)
-
-
-def test_missing_addon_file(tmp_path):
-    pipe, combos = make(
-        tmp_path, [VOLLEYS, coder("gone.md")],
-        [row("volley", "llm.code_batches", "gone.md")],
-    )
-    with pytest.raises(ConfigError, match=r"gone\.md"):
-        load_pipeline(pipe, combos)
+    assert load_pipeline(pipe, combos).combo.combo == Combo("parts", "llm.code_batches", "chat")
 
 
 def test_unlisted_pair(tmp_path):
-    pipe, combos = make(tmp_path, [step("segment.parts"), coder()], [])
+    pipe, combos = make(
+        tmp_path,
+        [VOLLEYS, step("segment.parts"), coder(max_drop_rate=OMITTED)],
+        [row("volley", "llm.code_batches"), row("parts", "code.jev", "classifier")],
+    )
     with pytest.raises(ConfigError, match=r"parts.*llm\.code_batches"):
         load_pipeline(pipe, combos)
 
 
 def test_coder_without_segment(tmp_path):
-    pipe, combos = make(tmp_path, [coder()], [row("volley", "llm.code_batches", "none")])
+    pipe, combos = make(tmp_path, [coder()], [row("volley", "llm.code_batches")])
     with pytest.raises(ConfigError, match=r"llm\.code_batches.*segment"):
         load_pipeline(pipe, combos)
 
@@ -112,7 +79,7 @@ def test_coder_without_segment(tmp_path):
 def test_parts_before_volleys(tmp_path):
     pipe, combos = make(
         tmp_path, [step("segment.parts"), VOLLEYS, coder()],
-        [row("parts", "llm.code_batches", "none")],
+        [row("parts", "llm.code_batches")],
     )
     with pytest.raises(ConfigError, match=r"segment\.volleys.*before.*segment\.parts"):
         load_pipeline(pipe, combos)
@@ -121,7 +88,7 @@ def test_parts_before_volleys(tmp_path):
 def test_two_coders(tmp_path):
     pipe, combos = make(
         tmp_path, [VOLLEYS, coder(), coder()],
-        [row("volley", "llm.code_batches", "none")],
+        [row("volley", "llm.code_batches")],
     )
     with pytest.raises(ConfigError, match=r"more than one coder.*llm\.code_batches"):
         load_pipeline(pipe, combos)
@@ -155,7 +122,7 @@ def test_pipeline_rejects_a_step_for_the_wrong_model_kind(
     pipe, combos = make(
         tmp_path,
         [VOLLEYS, coding, {"repeat": 1, "steps": [{"parallel": [step(globals_step)]}]}],
-        [row("volley", coding_step, "none", model_kind)],
+        [row("volley", coding_step, model_kind)],
     )
     with pytest.raises(ConfigError) as exc:
         load_pipeline(pipe, combos)
@@ -166,7 +133,7 @@ def test_classifier_pipeline_allows_jev_steps(tmp_path, classifier_steps):
     pipe, combos = make(
         tmp_path,
         [VOLLEYS, step("code.test_classifier"), step("jev.test_globals")],
-        [row("volley", "code.test_classifier", "none", "classifier")],
+        [row("volley", "code.test_classifier", "classifier")],
     )
     assert load_pipeline(pipe, combos).combo.combo.model_kind == "classifier"
 
@@ -181,8 +148,7 @@ def test_miti_parts_loads_with_its_own_prompt_and_shared_report():
     engine = Engine.load("miti-parts")
     assert "miti-parts" in Engine.evaluations()
     resolved = engine.pipeline.combo
-    assert resolved.combo == Combo("parts", "llm.code_batches", "none", "chat")
-    assert resolved.addon_text == ""
+    assert resolved.combo == Combo("parts", "llm.code_batches", "chat")
     prompt = (engine.folder / "prompts/code.md").read_text(encoding="utf-8")
     assert "supersede" not in prompt and "quote" not in prompt.lower()
 
@@ -192,18 +158,6 @@ def test_miti_parts_loads_with_its_own_prompt_and_shared_report():
         for key in ("prompt", "report", "layout"):
             if key in call.with_:
                 assert (engine.folder / call.with_[key]).is_file()
-
-
-def test_miti_parts_rejects_an_addon_naming_the_pair(tmp_path):
-    pipeline = load_pipeline(EVALUATIONS_DIR / "miti-parts")
-    coding = next(call for call in calls_of(pipeline.entries) if call.step.name == "llm.code_batches")
-    coding.with_["addon"] = "wrong.md"
-    folder = tmp_path / "evaluation"
-    folder.mkdir()
-    shutil.copytree(EVALUATIONS_DIR / "shared", tmp_path / "shared")
-    (folder / "pipeline.yaml").write_text(yaml.safe_dump(pipeline.raw), encoding="utf-8")
-    with pytest.raises(ConfigError, match=r"parts.*llm\.code_batches.*allowed.*none"):
-        load_pipeline(folder)
 
 
 @pytest.mark.parametrize(
@@ -226,7 +180,7 @@ def test_batch_config_is_checked_against_the_resolved_combo(
     if segment == "parts":
         steps.append(step("segment.parts"))
     steps.append(coder(batch=batch, max_drop_rate=drop_rate))
-    pipe, combos = make(tmp_path, steps, [row(segment, "llm.code_batches", "none")])
+    pipe, combos = make(tmp_path, steps, [row(segment, "llm.code_batches")])
     if error:
         with pytest.raises(ConfigError, match=error):
             load_pipeline(pipe, combos)
@@ -245,7 +199,7 @@ def test_part_coder_requires_parts_available_in_its_scope(tmp_path, placement):
     else:
         tail = [{"repeat": "n_runs", "steps": [parts]}, coding]
     pipe, combos = make(
-        tmp_path, [VOLLEYS, *tail], [row("parts", "llm.code_batches", "none")],
+        tmp_path, [VOLLEYS, *tail], [row("parts", "llm.code_batches")],
     )
     with pytest.raises(ConfigError, match=r"segment\.parts.*before.*llm\.code_batches"):
         load_pipeline(pipe, combos)
@@ -256,7 +210,7 @@ def test_part_mode_rejects_fail_without_retry_at_load(tmp_path):
     coding["with"]["on_bad_output"] = "fail"
     pipe, combos = make(
         tmp_path, [VOLLEYS, step("segment.parts"), coding],
-        [row("parts", "llm.code_batches", "none")],
+        [row("parts", "llm.code_batches")],
     )
     with pytest.raises(ConfigError, match=r"on_bad_output.*halve.*part mode"):
         load_pipeline(pipe, combos)
@@ -285,7 +239,7 @@ PARTS = step("segment.parts")
 )
 def test_jev_requires_inputs_available_in_its_scope(tmp_path, tail, error):
     pipe, combos = make(
-        tmp_path, [VOLLEYS, *tail], [row("parts", "code.jev", "none", "classifier")],
+        tmp_path, [VOLLEYS, *tail], [row("parts", "code.jev", "classifier")],
     )
     with pytest.raises(ConfigError, match=error):
         load_pipeline(pipe, combos)
@@ -297,7 +251,7 @@ def test_jev_consumes_outputs_of_completed_parallel_blocks_and_requires_all_runs
         [VOLLEYS, {"parallel": [PARTS]}, {
             "repeat": "n_runs", "steps": [{"parallel": [JEV_CODER]}, JEV_GLOBALS],
         }],
-        [row("parts", "code.jev", "none", "classifier")],
+        [row("parts", "code.jev", "classifier")],
     )
     for pipeline in (load_pipeline(pipe, combos), Engine.load("miti-jev").pipeline):
         (repeat,) = (entry for entry in pipeline.entries if isinstance(entry, Repeat))

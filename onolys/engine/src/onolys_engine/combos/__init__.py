@@ -1,8 +1,7 @@
-"""The allowed (segment, coder, add-on) combinations, and add-on file lookup.
+"""The allowed (segment, coder) combinations.
 
 `combos.yaml` in this folder lists every combination a pipeline may use. It is a check only: it
-never supplies a value to a pipeline. An add-on is a text file in this folder, or `none`.
-The loader reads the file once; hashing it for the run record is the caller's job."""
+never supplies a value to a pipeline."""
 
 from dataclasses import dataclass
 from pathlib import Path
@@ -18,7 +17,6 @@ from onolys_engine.errors import ConfigError, InputError
 class Combo:
     segment: str
     coder: str
-    addon: str
     model_kind: Literal[*MODEL_KINDS]
 
     def check_kind(self, kind: str | None) -> None:
@@ -33,7 +31,7 @@ def load_combos(folder: Path = COMBOS_DIR) -> list[Combo]:
     combos = []
     for row in rows:
         try:
-            combo = Combo(row["segment"], row["coder"], row["addon"], row["model_kind"])
+            combo = Combo(row["segment"], row["coder"], row["model_kind"])
         except KeyError as exc:
             raise ConfigError(f"{COMBOS_FILE}: missing {exc.args[0]!r} in row {row!r}") from None
         except TypeError:
@@ -44,17 +42,3 @@ def load_combos(folder: Path = COMBOS_DIR) -> list[Combo]:
             raise ConfigError(f"{COMBOS_FILE}: model_kind must be one of {MODEL_KINDS}")
         combos.append(combo)
     return combos
-
-
-def addon_path(name: str, folder: Path = COMBOS_DIR) -> Path:
-    """The add-on file for `name`; a missing file is a config error."""
-    path = folder / name
-    if (
-        Path(name).name != name
-        or "\\" in name
-        or path.resolve().parent != folder.resolve()
-    ):
-        raise ConfigError(f"add-on name {name!r} must be a file name in the combos folder")
-    if not path.is_file():
-        raise ConfigError(f"add-on file {name!r} not found in {folder}")
-    return path

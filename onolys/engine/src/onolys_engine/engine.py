@@ -15,7 +15,7 @@ from .loader import Pipeline, calls_of, coder_call, load_pipeline
 from .protocol import load_protocol
 from .request import ProtocolInfo, RunOptions, RunRequest
 from .runner import StepCall, run_entries
-from .scoring.provenance import RunUsage, hash_files, usage_of
+from .scoring.provenance import RunUsage, usage_of
 from .scoring.result import CodedSpan
 from .state import RoleTurn, RunCtx, State
 from .steps.part_prompt import load_part_fewshot
@@ -99,9 +99,6 @@ class Engine:
             protocol=self._protocol, folder=self.folder, model=request.model or DEFAULT_TIER,
             combo=resolved.combo if resolved else None, part_fewshot=self._part_fewshot,
         )
-        if resolved is not None and resolved.addon_file is not None:
-            ctx.addon_name, ctx.addon_text = resolved.combo.addon, resolved.addon_text
-            ctx.addon_hash = hash_files([resolved.addon_file])
         return State(
             request=request, transcript=request.transcript, ctx=ctx,
             turns=[RoleTurn(t, ROLE_OTHER) for t in request.transcript.turns],

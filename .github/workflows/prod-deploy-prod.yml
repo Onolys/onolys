@@ -1,7 +1,7 @@
 name: prod-deploy-prod
 
 # Gated promotion to prod: ships the EXACT image digest that ran in staging. No rebuild.
-#   workflow_dispatch (input sha, or input version; both empty = the commit staging api runs now) or push of a tag v*.
+#   Dispatch on main with a sha, a version, or neither to promote the commit the staging API runs now.
 #   The prod deploy jobs run in the GitHub environment `production` (required reviewer = Tejit).
 #   Release = dispatch with sha empty (or a sha). Every successful deploy is tagged prod-<UTC date>.<n> by the final `tag` job
 #   (rollbacks and re-deploys included; only after smoke passes). The newest prod-* tag = last fully successful deploy;
@@ -11,9 +11,6 @@ name: prod-deploy-prod
 #   go back to that commit. List versions: git ls-remote --tags --refs --sort=-v:refname origin 'prod-*' | head
 #   Rollback to an image from before the voice service existed is BLOCKED by the voice digest guard: that image never ran on onolys-voice-staging
 #   and lacks SERVICE_MODE=voice. Roll back only to a prod-* version or sha that ran on all staging services including voice.
-#   Set sha OR version, not both. `v*` = optional human release trigger; `prod-*` = bot record of each successful deploy;
-#   roll back only by `prod-*` version or `sha`.
-#   The prod-* tags cannot re-trigger this workflow: they do not match `v*`, and tags pushed with GITHUB_TOKEN never trigger workflows.
 # Repo variables (owner sets from Terraform outputs; see docs/reference/infra.md):
 #   PROD_WIF_PROVIDER, STAGING_RESOLVER_WIF_PROVIDER + STAGING_RESOLVER_SA (read-only resolve step; STAGING_GCP_PROJECT, STAGING_GCP_REGION optional), PROD_DEPLOYER_SA, GCP_PROJECT (optional), GCP_REGION (optional),
 #   PROD_VITE_FIREBASE_{API_KEY,AUTH_DOMAIN,APP_ID} (Terraform output web_env_prod),
@@ -34,9 +31,6 @@ on:
         type: string
         required: false
         default: ""
-  push:
-    tags:
-      - 'v*'
 
 concurrency:
   group: prod-deploy-prod
@@ -91,13 +85,11 @@ jobs:
           firebase-api-key: ${{ vars.STAGING_ISOLATED_VITE_FIREBASE_API_KEY }}
           firebase-auth-domain: ${{ vars.STAGING_ISOLATED_VITE_FIREBASE_AUTH_DOMAIN }}
           firebase-app-id: ${{ vars.STAGING_ISOLATED_VITE_FIREBASE_APP_ID }}
-      - name: Pick the commit (input sha, else prod version tag, else pushed tag commit, else what staging api runs now)
+      - name: Pick the commit (input sha, else prod version tag, else what staging api runs now)
         id: sha
         env:
           INPUT_SHA: ${{ inputs.sha }}
           INPUT_VERSION: ${{ inputs.version }}
-          REF_TYPE: ${{ github.ref_type }}
-          TAG_SHA: ${{ github.sha }}
         run: |
           if [ -n "$INPUT_SHA" ] && [ -n "$INPUT_VERSION" ]; then
             echo "set either sha or version, not both" >&2; exit 1
@@ -111,7 +103,6 @@ jobs:
             sha="$(git rev-parse "refs/tags/${INPUT_VERSION}^{commit}")" \
               || { echo "tag ${INPUT_VERSION} does not point at a commit" >&2; exit 1; }
           fi
-          [ -n "$sha" ] || { [ "$REF_TYPE" = tag ] && sha="$TAG_SHA"; } || true
           if [ -z "$sha" ]; then
             sha="$(gcloud run services describe onolys-api-staging --region "$REGION" --project "$PROJECT" --format=json \
               | jq -r '.spec.template.spec.containers[0].env[] | select(.name=="GIT_SHA") | .value')"

@@ -55,10 +55,6 @@ class RunCtx:
     # Shared with shallow parallel/repeat contexts, isolated between Engine.run calls.
     prompt_hashes: dict[str, str] = field(default_factory=dict)
     tip_prompt_hashes: dict[str, str] = field(default_factory=dict)
-    # The named add-on (see combos/): its file name, text and hash; empty when none is named.
-    addon_name: str = ""
-    addon_text: str = ""
-    addon_hash: str = ""
     combo: Combo | None = None  # the validated segmentation and coder
     part_fewshot: str | None = None  # rendered examples for the part coder
     # Metrics records before the first call of the tips stage (code calls come first).
