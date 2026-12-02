@@ -116,7 +116,7 @@ jobs:
         run: |
           uv run --no-sync --package onolys-api python onolys/api/tools/gen_contracts.py
           git diff --exit-code onolys/api/openapi.json docs/contracts/public
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: api-coverage-unit
           path: cov-data/unit.cov
@@ -152,7 +152,7 @@ jobs:
           mkdir -p cov-data
           firebase emulators:exec --config onolys/firebase/firebase.json --only firestore,auth --project demo-onolys \
             'uv run --no-sync --package onolys-api pytest onolys/api -m "firestore and not live and not nightly" -n 2 --dist worksteal --durations=25 --cov=onolys/api/src --cov-report='
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: api-coverage-emulator
           path: cov-data/emulator.cov
@@ -244,7 +244,7 @@ jobs:
             "$metadata" >> "$GITHUB_OUTPUT"
       - name: Upload the candidate for this run
         id: upload
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: prod-api-candidate-${{ github.run_attempt }}
           path: ${{ runner.temp }}/candidate/image.tar
@@ -318,7 +318,7 @@ jobs:
           bash scripts/ci/scan_container.sh --archive "$RUNNER_TEMP/candidate/image.tar" "$IMAGE_ID" "$RUNNER_TEMP/image-advisories"
       - name: Upload image advisory evidence
         if: always() && matrix.check == 'advisories'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: prod-api-image-advisories
           path: ${{ runner.temp }}/image-advisories/
@@ -395,7 +395,7 @@ jobs:
           fi
       - name: Upload Playwright results and screenshots
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: web-e2e-results
           path: onolys/web/tests/e2e/test-results/
