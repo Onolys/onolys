@@ -88,6 +88,7 @@ class Engine:
         return any(call.step.requires_change_goal for call in calls_of(self.pipeline.entries))
 
     def output_schema(self) -> dict | None:
+        """Load the pipeline's output schema, typically `report.schema.json`."""
         if self.pipeline.output_schema is None:
             return None
         return json.loads((self.folder / self.pipeline.output_schema).read_text(encoding="utf-8"))

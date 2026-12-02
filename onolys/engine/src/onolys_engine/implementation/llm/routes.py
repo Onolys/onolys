@@ -185,6 +185,7 @@ def _apply_env(
 
 
 def _read_mapping(src: Path) -> dict:
+    """Read a mapping from `prod/routes.yaml`, `staging/routes.yaml` or `routes-base.yaml`."""
     data = yaml.safe_load(src.read_text(encoding="utf-8")) or {}
     if not isinstance(data, dict):
         raise ConfigError(f"routes file {src} must be a mapping")
@@ -220,8 +221,10 @@ def _read_routes_data(src: Path) -> dict:
 
 
 def load_registry(path: Path | None = None, env: dict[str, str] | None = None) -> RouteRegistry:
-    """The routes and presets of the routes file (`path`, else ROUTES_FILE), with env overrides
-    applied; validated. `ConfigError` when no routes file is given."""
+    """Load routes and presets from `prod/routes.yaml` or `staging/routes.yaml` with the
+    shared `routes-base.yaml`. Use `path` or ROUTES_FILE and apply environment overrides
+    before validation. Raise ConfigError if no routes file is given.
+    """
     env = dict(os.environ) if env is None else env
     src = path or routes_path()
     data = _read_routes_data(src)

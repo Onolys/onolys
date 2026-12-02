@@ -52,6 +52,7 @@ def _step_call(raw: dict) -> StepCall:
 
 
 def _entries(raw_entries: list, folder: Path | None = None) -> list[Entry]:
+    """Build pipeline entries, expanding includes such as `input_checks.yaml`."""
     out: list[Entry] = []
     for raw in raw_entries:
         if "include" in raw:
@@ -172,6 +173,7 @@ def _segment_steps() -> str:
 
 
 def load_pipeline(folder: Path, allowed_pipelines_dir: Path = ALLOWED_PIPELINES_DIR) -> Pipeline:
+    """Load the evaluation's `pipeline.yaml` and validate its step wiring."""
     raw = yaml.safe_load((folder / PIPELINE_FILE).read_text(encoding="utf-8"))
     entries = _entries(raw["steps"], folder)
     n_runs = raw.get("n_runs")

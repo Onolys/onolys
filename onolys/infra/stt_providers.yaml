@@ -1,3 +1,4 @@
+# Loaded by onolys_api.transcription.providers:load_stt_config -> dict
 # STT provider map shared by every environment and eval; one directory above each env routes file (image: /app/config).
 # No STT env vars: edit this file.
 providers:

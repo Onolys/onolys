@@ -1,3 +1,4 @@
+# Loaded by onolys_engine.implementation.core.allowed_pipelines:load_allowed_pipelines -> AllowedPipeline
 # The allowed (segment, coder) combinations.
 - {segment: volley, coder: llm.code_batches, model_kind: chat}
 - {segment: volley, coder: llm.oneshot, model_kind: chat}

@@ -158,4 +158,5 @@ def schema_text() -> str:
 
 
 def schema_path() -> Path:
+    """Locate the committed `report.schema.json` contract."""
     return SCHEMAS_DIR / "report.schema.json"

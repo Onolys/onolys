@@ -1,4 +1,4 @@
-"""Portable transcript.v1 contract; intentionally depends only on pydantic."""
+"""Models for `transcript.v1.schema.json` that depend only on Pydantic."""
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 

@@ -16,6 +16,7 @@ from .transcript_v1 import Transcript
 
 @cache
 def _fixture_data(evaluation: str) -> dict[str, Any]:
+    """Load the packaged `transcript.json`, `miti_result.json` and `report_no_rating.json`."""
     folder = Engine.load(evaluation).folder / "fixtures" / "evaluation"
     return {
         name: json.loads((folder / f"{name}.json").read_text())

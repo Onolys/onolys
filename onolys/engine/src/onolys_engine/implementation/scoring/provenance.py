@@ -5,6 +5,7 @@ import dataclasses
 import hashlib
 import json
 import os
+import re
 from collections.abc import Iterable
 from pathlib import Path
 from typing import Literal
@@ -90,10 +91,16 @@ class RunInfo(_Model):
 
 
 def hash_files(paths: Iterable[Path], length: int = HASH_LENGTH) -> str:
-    """Truncated sha256 over the concatenated bytes of `paths`, in the order given."""
+    """Truncated SHA-256 over the files in order, skipping YAML loader headers."""
     h = hashlib.sha256()
-    for p in paths:
-        h.update(Path(p).read_bytes())
+    for value in paths:
+        path = Path(value)
+        data = path.read_bytes()
+        if path.suffix in {".yaml", ".yml"}:
+            header = re.match(rb"# Loaded by [\w.]+:[\w.]+ -> \w+\r?\n", data)
+            if header:
+                data = data[header.end():]
+        h.update(data)
     return h.hexdigest()[:length]
 
 

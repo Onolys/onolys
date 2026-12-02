@@ -93,7 +93,7 @@ def _convert_example(payload: _Input, reply: Any) -> dict:
 
 
 def load_part_fewshot(data: dict[str, Any], name: str) -> str:
-    """Render id-based examples from the selected protocol source at evaluation load."""
+    """Render id-based examples from a protocol source such as `fewshot/code.json`."""
     try:
         examples = json.loads(data["fewshot"][name])
     except (KeyError, json.JSONDecodeError, TypeError) as exc:

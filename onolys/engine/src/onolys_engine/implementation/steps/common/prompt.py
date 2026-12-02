@@ -83,7 +83,7 @@ def items_block(protocol_data: dict[str, Any]) -> str:
 
 
 def fewshot_block(source: str, *, name: str) -> str:
-    """Format few-shot examples from a JSON list of input and output objects."""
+    """Format input and output examples from JSON such as `code.json` or `globals.json`."""
     try:
         raw = json.loads(source)
     except json.JSONDecodeError as exc:

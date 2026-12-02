@@ -1,3 +1,4 @@
+# Loaded by onolys_engine.implementation.llm.models:load_models -> Model
 version: 1
 models:
   claude:

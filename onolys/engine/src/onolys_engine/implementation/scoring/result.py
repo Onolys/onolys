@@ -244,4 +244,5 @@ def schema_text() -> str:
 
 
 def schema_path() -> Path:
+    """Locate the committed `miti-result.schema.json` contract."""
     return SCHEMAS_DIR / "miti-result.schema.json"

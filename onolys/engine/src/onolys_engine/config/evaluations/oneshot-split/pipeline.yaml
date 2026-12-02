@@ -1,3 +1,4 @@
+# Loaded by onolys_engine.implementation.core.loader:load_pipeline -> Pipeline
 protocol: miti-4.2.1
 output_schema: ../../shared/schemas/report.schema.json
 steps:

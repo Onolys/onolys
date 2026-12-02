@@ -75,7 +75,7 @@ class ReportFile(_Model):
 
 
 def load_reports(directory: Path = REPORTS_DIR) -> dict[str, ReportFile]:
-    """Load the MITI report and index it by the evaluations that it covers."""
+    """Load `miti.yaml` and index it by the evaluations it covers."""
     path = directory / "miti.yaml"
     unexpected = sorted(file.name for file in directory.glob("*.yaml") if file != path)
     if unexpected:

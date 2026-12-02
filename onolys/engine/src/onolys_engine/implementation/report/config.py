@@ -89,6 +89,7 @@ def parse_report_config(data: Any) -> ReportConfig:
 
 
 def load_report_config(path: str | Path) -> ReportConfig:
+    """Load the layout, wording and tone rules from `report.yaml`."""
     p = Path(path)
     if not p.is_file():
         raise ReportConfigError(f"report.yaml not found: {p}")

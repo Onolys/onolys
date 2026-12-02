@@ -1,3 +1,4 @@
+# Loaded by onolys_engine.implementation.llm.routes:load_registry -> RouteRegistry
 # Route settings shared by prod/routes.yaml and staging/routes.yaml (each names this file with `extends`).
 # Every route runs on the Google Gemini API (AI Studio, key in GEMINI_API_KEY); swapping a model is an edit
 # to this file or a per-environment override. cheap = gemini-4-hydrogen (fast workhorse); mid/strong = gemini-4-neon (fast frontier).

@@ -1,3 +1,4 @@
+# Loaded by onolys_engine.implementation.report.config:load_report_config -> ReportConfig
 # Report layout and static strings. Owner wording sign-off pending.
 # Every string here is linted against the tone list below by a unit test.
 # `sections[].id/label/items` are the report layout; only the miti engine reads this file.

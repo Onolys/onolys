@@ -28,7 +28,7 @@ class AllowedPipeline:
 
 
 def load_allowed_pipelines(folder: Path = ALLOWED_PIPELINES_DIR) -> list[AllowedPipeline]:
-    """Read the allowed pipelines in `config/contracts/allowed_pipelines.yaml` by default."""
+    """Load `allowed_pipelines.yaml` from the engine's config contracts by default."""
     rows = yaml.safe_load((folder / ALLOWED_PIPELINES_FILE).read_text(encoding="utf-8")) or []
     allowed_pipelines = []
     for row in rows:

@@ -80,7 +80,9 @@ def find_model(models: Mapping[str, Model], provider: str, tier: str) -> Model |
 
 
 def load_models(path: Path | str | None = None) -> dict[str, Model]:
-    """Load version 1 capabilities; explicit path wins over MODELS_FILE and ROUTES_FILE."""
+    """Load version 1 capabilities from `models.yaml`. An explicit path takes precedence over the
+    paths derived from MODELS_FILE and ROUTES_FILE.
+    """
     source = Path(path) if path is not None else models_path()
     try:
         data = yaml.safe_load(source.read_text(encoding="utf-8"))

@@ -1,3 +1,4 @@
+# Loaded by onolys_engine.implementation.core.loader:load_pipeline -> Pipeline
 # MITI 4.2.1 evaluation: today's thresholds and behaviour. Manual content (items, rules, caps,
 # summaries) lives in the protocol; everything about running lives here.
 protocol: miti-4.2.1

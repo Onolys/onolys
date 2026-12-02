@@ -23,6 +23,9 @@ EXAMPLES_HEADING = "\n## Examples\n"
 
 
 def load_protocol(name: str, root: Path = PROTOCOLS_DIR) -> ProtocolInfo:
+    """Load `protocol.yaml`, its definitions, and prompt sources such as
+    `fewshot/code.json` and `fewshot/globals.json`.
+    """
     folder = root / name
     data = yaml.safe_load((folder / PROTOCOL_FILE).read_text(encoding="utf-8"))
     definitions = sorted((folder / DEFINITIONS_DIR).glob("*.md"))

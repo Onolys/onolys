@@ -28,7 +28,9 @@ class PriceBook:
 
     @classmethod
     def from_yaml(cls, path: str | Path | None = None) -> "PriceBook":
-        """Load `path`, else the file named by `PRICES_FILE` (ConfigError when neither)."""
+        """Load rates from `prices.yaml` at `path` or the path in `PRICES_FILE`.
+        Raise ConfigError if neither is set.
+        """
         path = path or os.environ.get(PRICES_ENV)
         if not path:
             raise ConfigError(f"{PRICES_ENV} must name the prices file")

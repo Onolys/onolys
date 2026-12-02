@@ -1,3 +1,4 @@
+# Loaded by onolys_engine.implementation.llm.routes:load_registry -> RouteRegistry
 # prod model routes; ROUTES_FILE points here in the deployed image.
 # Prod runs the shared routes and presets unchanged (Gemini; see ../routes-base.yaml).
 extends: ../routes-base.yaml

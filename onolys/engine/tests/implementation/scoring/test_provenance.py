@@ -36,6 +36,30 @@ def test_hash_files_concatenates_in_order(tmp_path):
     assert hash_files([a], length=8) == hashlib.sha256(b"one").hexdigest()[:8]
 
 
+def test_hash_files_ignores_only_the_yaml_loader_header(tmp_path):
+    path = tmp_path / "config.yaml"
+    header = b"# Loaded by example.config:load_config -> Config\n"
+    payload = b"key: value\n# A substantive comment\n" + header
+    path.write_bytes(payload)
+    expected = hashlib.sha256(payload).hexdigest()[:16]
+    assert hash_files([path]) == expected
+
+    path.write_bytes(header + payload)
+    assert hash_files([path]) == expected
+
+    for changed in (
+        b"key: changed\n# A substantive comment\n" + header,
+        b"key: value\n# An edited comment\n" + header,
+        b"key: value\n# A substantive comment\n",
+    ):
+        path.write_bytes(header + changed)
+        assert hash_files([path]) != expected
+
+    other = path.with_suffix(".md")
+    other.write_bytes(header + payload)
+    assert hash_files([other]) == hashlib.sha256(header + payload).hexdigest()[:16]
+
+
 def test_provider_from_prefix():
     assert provider_of("anthropic/claude-x") == "anthropic"
     assert provider_of("vertex_ai/gemini-2") == "vertex_ai"

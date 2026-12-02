@@ -1,3 +1,4 @@
+# Loaded by onolys_engine.implementation.llm.prices:PriceBook.from_yaml -> PriceBook
 # Hand-maintained fallback rates for exact resolved LiteLLM model IDs.
 # Null means unverified/unpriced, never free. Prefer RunUsage.cost_usd when set.
 # Numeric estimates below record the stated source snapshot, not a billing

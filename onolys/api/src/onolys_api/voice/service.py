@@ -277,7 +277,9 @@ def scenarios_dir() -> Path:
 def load_scenarios(
     directory: Path | None = None, voices: list[str] | None = None
 ) -> dict[str, dict]:
-    """All scenarios by id. Raises `ConfigError` (path + JSON pointer only, no content)."""
+    """Load scenarios by ID and validate them against `scenario.schema.json`.
+    ConfigError identifies the path and JSON pointer without exposing the content.
+    """
     d = directory or scenarios_dir()
     try:
         validator = Draft202012Validator(
