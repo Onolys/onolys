@@ -17,10 +17,10 @@ name: prod-deploy-prod
 # Repo variables (owner sets from Terraform outputs; see docs/reference/infra.md):
 #   PROD_WIF_PROVIDER, STAGING_RESOLVER_WIF_PROVIDER + STAGING_RESOLVER_SA (read-only resolve step; STAGING_GCP_PROJECT, STAGING_GCP_REGION optional), PROD_DEPLOYER_SA, GCP_PROJECT (optional), GCP_REGION (optional),
 #   PROD_VITE_FIREBASE_{API_KEY,AUTH_DOMAIN,APP_ID} (Terraform output web_env_prod),
-#   PROD_VITE_CONTACT_EMAIL (required), PROD_HOSTING_WIF_PROVIDER, PROD_HOSTING_SA
+#   PROD_VITE_CONTACT_EMAIL (required)
 #   PROD_LLM_PROVIDER + PROD_LLM_MODEL (both or neither), PROD_LLM_EFFORT (optional; validated against the promoted image)
-# After the web build succeeds, Cloud Run and Rules wait for `production` and Hosting waits for
-# `production-hosting`. The staging release resolver can only read and runs before either approval.
+# Cloud Run, Firestore and Hosting wait for the same `production` approval after the web build succeeds.
+# The read-only staging release resolver runs before approval.
 on:
   workflow_dispatch:
     inputs:
@@ -71,12 +71,12 @@ jobs:
       # Checkout comes BEFORE auth: checkout cleans the workspace and would delete the gha-creds-*.json that auth writes
       # there. Keep this workflow-ref checkout in place for the rest of resolve, including post-job credential cleanup.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - name: Require the dedicated and protected Hosting publisher before starting a release
+      - name: Validate the production deployer and environment protection
         env:
           HOSTING_ROLE: prod
           HOSTING_PROJECT: ${{ vars.GCP_PROJECT || 'onolys' }}
-          HOSTING_PROVIDER: ${{ vars.PROD_HOSTING_WIF_PROVIDER }}
-          HOSTING_SA: ${{ vars.PROD_HOSTING_SA }}
+          HOSTING_PROVIDER: ${{ vars.PROD_WIF_PROVIDER }}
+          HOSTING_SA: ${{ vars.PROD_DEPLOYER_SA }}
           GH_TOKEN: ${{ github.token }}
         run: python3 -I scripts/ci/hosting_release.py preflight
       - id: auth
@@ -327,8 +327,8 @@ jobs:
       producer_attempt: ${{ needs.build-web.outputs.producer_attempt }}
       artifact_id: ${{ needs.build-web.outputs.artifact_id }}
       artifact_digest: ${{ needs.build-web.outputs.artifact_digest }}
-      workload_identity_provider: ${{ vars.PROD_HOSTING_WIF_PROVIDER }}
-      service_account: ${{ vars.PROD_HOSTING_SA }}
+      workload_identity_provider: ${{ vars.PROD_WIF_PROVIDER }}
+      service_account: ${{ vars.PROD_DEPLOYER_SA }}
 
   smoke:
     needs: [resolve, deploy-api, deploy-worker, deploy-voice, rules, web]

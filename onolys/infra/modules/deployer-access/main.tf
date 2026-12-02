@@ -24,10 +24,10 @@ variable "runtime_sas" {
   type        = map(string)
 }
 
-variable "extra_project_roles" {
-  description = "Project roles on top of the common deployer set."
-  type        = list(string)
-  default     = []
+variable "hosting_api_keys_viewer" {
+  description = "Grant the API Keys Viewer role required by the verified Hosting publish job."
+  type        = bool
+  default     = false
 }
 
 variable "firebase_project_get_title" {
@@ -76,9 +76,10 @@ resource "google_project_iam_member" "deployer_firebase_project_get" {
 
 resource "google_project_iam_member" "deployer" {
   for_each = toset(concat([
+    "roles/firebasehosting.admin",
     "roles/serviceusage.serviceUsageConsumer",
     "roles/firebaserules.admin",
-  ], var.extra_project_roles))
+  ], var.hosting_api_keys_viewer ? ["roles/serviceusage.apiKeysViewer"] : []))
   project = var.project
   role    = each.value
   member  = var.deployer_member

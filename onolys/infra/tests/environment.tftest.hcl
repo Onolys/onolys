@@ -177,8 +177,12 @@ run "staging_deployer_trusts_only_main_release_workflow" {
     error_message = "The staging deployer binding must identify the top-level staging release workflow in its own pool."
   }
   assert {
-    condition     = length(module.hosting_publisher) == 0 && contains(keys(module.deployer_access.project_grants), "roles/firebasehosting.admin")
-    error_message = "The staging release continues to use its own staging deployer for Hosting."
+    condition = toset(keys(module.deployer_access.project_grants)) == toset([
+      "roles/firebasehosting.admin",
+      "roles/firebaserules.admin",
+      "roles/serviceusage.serviceUsageConsumer",
+    ])
+    error_message = "The staging deployer keeps its existing project role grants."
   }
 }
 
@@ -312,8 +316,13 @@ run "production_project_and_deployer_isolation" {
     error_message = "Rules deployment needs unconditional project access; resource-name conditions caused a real 403."
   }
   assert {
-    condition     = length(module.hosting_publisher) == 1 && !contains(keys(module.deployer_access.project_grants), "roles/firebasehosting.admin")
-    error_message = "Only the dedicated publisher should have permission to update production Hosting."
+    condition = toset(keys(module.deployer_access.project_grants)) == toset([
+      "roles/firebasehosting.admin",
+      "roles/firebaserules.admin",
+      "roles/serviceusage.apiKeysViewer",
+      "roles/serviceusage.serviceUsageConsumer",
+    ])
+    error_message = "The production deployer must have the project roles for Firestore and Hosting releases."
   }
 }
 

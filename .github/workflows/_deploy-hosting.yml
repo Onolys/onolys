@@ -44,7 +44,7 @@ jobs:
     if: inputs.role == 'prod' || inputs.role == 'eval'
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    environment: ${{ inputs.role == 'prod' && 'production-hosting' || 'eval-hosting' }}
+    environment: ${{ inputs.role == 'prod' && 'production' || 'eval' }}
     env:
       HOSTING_ROLE: ${{ inputs.role }}
       HOSTING_PROJECT: ${{ inputs.project }}

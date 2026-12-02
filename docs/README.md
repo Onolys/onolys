@@ -8,6 +8,7 @@ Start with the [mission](mission.md) for the scope and limits of MITI coding. Re
 | --- | --- |
 | [Mission](mission.md) | What Onolys codes and how to use the report. |
 | [Architecture](architecture.md) | The product and eval systems, with a worked example from the walking fixture. |
+| [Future work](futures.md) | Tighter deployment permissions under one production review. |
 | [Product](onolys/README.md) | MITI coding, reports, API reference, and local product setup. |
 | [Eval](eval/README.md) | Datasets, configurations, comparisons, metrics, and the isolated environment. |
 | [Contracts](contracts/README.md) | Generated product API schemas, errors, spans, and evidence fields. |

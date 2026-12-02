@@ -94,13 +94,3 @@ output "release_resolver_email" {
   description = "GitHub var STAGING_RESOLVER_SA (prod-deploy-prod resolve job)."
   value       = local.resolver_enabled ? google_service_account.release_resolver[0].email : null
 }
-
-output "hosting_wif_provider" {
-  description = "GitHub repository variable PROD_HOSTING_WIF_PROVIDER."
-  value       = one(module.hosting_publisher[*].wif_provider)
-}
-
-output "hosting_publisher_email" {
-  description = "GitHub repository variable PROD_HOSTING_SA."
-  value       = one(module.hosting_publisher[*].service_account)
-}

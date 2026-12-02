@@ -17,7 +17,7 @@ See [service configuration](../../../eval/infra/modules/environment/services.tf)
 
 ## Releases and logs
 
-The [eval release workflow](../../../.github/workflows/eval-deploy.yml) verifies successful push CI for the exact current main commit and checks that the eval services are provisioned. It deploys Firestore rules and indexes and waits for the declared indexes to become ready before updating the worker and backend. The web build validates the API and Firebase settings. A separate publisher in the protected `eval-hosting` environment releases the built app using the reviewed Hosting policy and exact backend origin.
+The eval release workflow verifies successful push CI for the exact current main commit and checks that the eval services are provisioned. It deploys Firestore rules and indexes and waits for the declared indexes to become ready before updating the worker and backend. The web build validates the API and Firebase settings without cloud deployment credentials. The Hosting publisher verifies the build artifact before releasing it with the reviewed Hosting policy and exact backend origin. The deployment jobs use the `eval` GitHub environment and the eval project's `deployer-eval` identity. Eval deploys without reviewer approval. [Eval release workflow](../../../.github/workflows/eval-deploy.yml) · [Deployer configuration](../../../eval/infra/isolated-environment/deployer.tf)
 
 The Firebase CLI version comes from [the repository pin](../../../.github/firebase-tools-version). Use the Terraform root's [plan and apply guide](../../../eval/infra/isolated-environment/README.md#plan-and-apply) for owner-managed infrastructure. The release workflow and Terraform describe the authorized deployment steps and configuration.
 

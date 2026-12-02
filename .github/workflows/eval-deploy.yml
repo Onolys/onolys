@@ -9,8 +9,8 @@ name: eval-deploy
 # authentication. `base` overrides the diff base (hex SHA, sample runs). Set dry_run=false to really deploy.
 # Repo variables (EVAL_* only; the unprefixed WIF_PROVIDER and friends belong to prod):
 #   EVAL_GCP_PROJECT, EVAL_WIF_PROVIDER, EVAL_DEPLOYER_SA, EVAL_HOSTING_SITE, EVAL_VITE_FIREBASE_{API_KEY,AUTH_DOMAIN,APP_ID},
-#   EVAL_HOSTING_WIF_PROVIDER, EVAL_HOSTING_SA, GCP_REGION (optional, default us-central1).
-#   GitHub environments: eval and eval-hosting.
+#   GCP_REGION (optional, default us-central1).
+#   GitHub environment: eval.
 on:
   workflow_run:
     workflows: [eval-ci]
@@ -77,12 +77,12 @@ jobs:
           path: hosting-preflight
           sparse-checkout: scripts/ci/hosting_release.py
           sparse-checkout-cone-mode: false
-      - name: Require the dedicated and protected Hosting publisher before starting a release
+      - name: Validate the eval deployer and main-only environment
         env:
           HOSTING_ROLE: eval
           HOSTING_PROJECT: ${{ vars.EVAL_GCP_PROJECT }}
-          HOSTING_PROVIDER: ${{ vars.EVAL_HOSTING_WIF_PROVIDER }}
-          HOSTING_SA: ${{ vars.EVAL_HOSTING_SA }}
+          HOSTING_PROVIDER: ${{ vars.EVAL_WIF_PROVIDER }}
+          HOSTING_SA: ${{ vars.EVAL_DEPLOYER_SA }}
           GH_TOKEN: ${{ github.token }}
         run: python3 -I hosting-preflight/scripts/ci/hosting_release.py preflight
       # Under workflow_run, github.sha is default-branch HEAD, not the CI run's commit: use its head_sha.
@@ -295,8 +295,8 @@ jobs:
       producer_attempt: ${{ needs.build-site.outputs.producer_attempt }}
       artifact_id: ${{ needs.build-site.outputs.artifact_id }}
       artifact_digest: ${{ needs.build-site.outputs.artifact_digest }}
-      workload_identity_provider: ${{ vars.EVAL_HOSTING_WIF_PROVIDER }}
-      service_account: ${{ vars.EVAL_HOSTING_SA }}
+      workload_identity_provider: ${{ vars.EVAL_WIF_PROVIDER }}
+      service_account: ${{ vars.EVAL_DEPLOYER_SA }}
       backend_url: ${{ needs.deploy-backend.outputs.url }}
 
   firestore:
