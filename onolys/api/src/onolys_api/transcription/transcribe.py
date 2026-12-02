@@ -29,9 +29,20 @@ from typing import Any
 
 from onolys_engine import CodedSpan, Transcript
 
-from onolys_api import logs
-from onolys_api.config import Settings
-from onolys_api.constants import (
+from onolys_api.data import docs as data_docs
+from onolys_api.data.blobs import BlobStore
+from onolys_api.data.models import StepRecord, utcnow
+from onolys_api.data.store import Db, in_transaction, owned
+from onolys_api.tasks.errors import Cancelled, PermanentError, RetryableError
+from onolys_api.tasks.handlers import Handler
+from onolys_api.tasks.queue import TaskPayload, TaskQueue
+from onolys_api.tasks.runner import TaskContext
+from onolys_api.transcription import SttAdapter, SttParams, canonical_audio_ref
+from onolys_api.transcription.chain import SttEnqueueError, SttJob, SttPollChain
+from onolys_api.transcription.providers import stub_hint
+from onolys_api.utils import log, paths
+from onolys_api.utils.config import Settings
+from onolys_api.utils.constants import (
     MAX_ATTEMPTS,
     RETRYABLE_CODES,
     SESSION_AWAITING_INPUT,
@@ -45,19 +56,7 @@ from onolys_api.constants import (
     TRANSCRIPT_ID,
     TRANSCRIPT_MIN_WORDS,
 )
-from onolys_api.data import docs as data_docs
-from onolys_api.data import paths
-from onolys_api.data.blobs import BlobStore
-from onolys_api.data.models import StepRecord, utcnow
-from onolys_api.data.store import Db, in_transaction, owned
-from onolys_api.errors import AdapterError
-from onolys_api.tasks.errors import Cancelled, PermanentError, RetryableError
-from onolys_api.tasks.handlers import Handler
-from onolys_api.tasks.queue import TaskPayload, TaskQueue
-from onolys_api.tasks.runner import TaskContext
-from onolys_api.transcription import SttAdapter, SttParams, canonical_audio_ref
-from onolys_api.transcription.chain import SttEnqueueError, SttJob, SttPollChain
-from onolys_api.transcription.providers import stub_hint
+from onolys_api.utils.errors import AdapterError
 
 FirstRunHook = Callable[[Db, TaskQueue, str, str], None]
 
@@ -229,7 +228,7 @@ def make_transcribe_handler(
         async def publish_handle(job: SttJob, handle: str) -> bool:
             if not _update_if_unchanged(ctx.db, uid, sid, job, {"stt_operation": handle}):
                 return False
-            logs.emit(
+            log.emit(
                 "stt_started", session_id=sid, step=TASK_TRANSCRIBE, request_id=ctx.request_id,
                 stt_operation=operation_name(handle),
             )  # fmt: skip
@@ -257,7 +256,7 @@ def make_transcribe_handler(
             raise _provider_error(e, ctx) from None
 
         if delivery.state in ("pending", "done"):
-            logs.emit(
+            log.emit(
                 "stt_poll", session_id=sid, step=TASK_TRANSCRIBE, request_id=ctx.request_id,
                 stt_operation=operation_name(rec.stt_operation), poll_n=n,
                 elapsed_s=round((ctx.clock() - queued_at).total_seconds()),

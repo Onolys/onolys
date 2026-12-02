@@ -9,8 +9,8 @@ from helpers.logging import render
 
 from onolys_api.email.providers import AuthAccount
 from onolys_api.email.service import deliver_verification, enqueue_password_reset
-from onolys_api.errors import AdapterError, ApiError
 from onolys_api.tasks.queue import task_name
+from onolys_api.utils.errors import AdapterError, ApiError
 
 
 @pytest.mark.parametrize("stage", ["require_configured", "get_account", "send_verification"])

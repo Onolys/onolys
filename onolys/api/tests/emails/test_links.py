@@ -3,8 +3,8 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
-from onolys_api.config import Settings
-from onolys_api.errors import AdapterError
+from onolys_api.utils.config import Settings
+from onolys_api.utils.errors import AdapterError
 
 pytestmark = pytest.mark.unit
 

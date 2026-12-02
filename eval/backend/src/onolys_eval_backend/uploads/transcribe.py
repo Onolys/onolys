@@ -8,7 +8,7 @@ from uuid import uuid4
 from fastapi import APIRouter, Request
 from onolys_api.transcription import AudioRef, SttCompletion, SttParams
 from onolys_api.transcription.chain import SttEnqueueError, SttPollChain
-from onolys_api.transcription.transcript import (
+from onolys_api.utils.transcript_input import (
     validate_transcript_input,
 )
 from onolys_eval.gold import Gold

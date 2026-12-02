@@ -4,22 +4,27 @@ import logging
 import re
 import time
 import uuid
+from typing import Any
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field, field_validator
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from onolys_api import logs
-from onolys_api.auth.cache import NoStoreMiddleware
-from onolys_api.config import Settings
-from onolys_api.constants import LOCAL_BLOB_ROUTE, LOCAL_ENVS, MAX_JSON_BODY_BYTES
-from onolys_api.data.models import ClientInfo
-from onolys_api.errors import ApiError, ErrorDetail, error_body
-from onolys_api.logs import bind, reset, snapshot
-from onolys_api.request_body import BodyLimitMiddleware
+from onolys_api.utils import log
+from onolys_api.utils.config import Settings
+from onolys_api.utils.constants import (
+    CLIENT_CAPS,
+    LOCAL_BLOB_ROUTE,
+    LOCAL_ENVS,
+    MAX_JSON_BODY_BYTES,
+)
+from onolys_api.utils.errors import ApiError, ErrorDetail, error_body
+from onolys_api.utils.log import bind, reset, snapshot
+from onolys_api.utils.request_body import BodyLimitMiddleware
 
 _REQUEST_ID_OK = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 _CLIENT_VERSION_OK = re.compile(r"^[A-Za-z0-9._+-]{1,64}$")
@@ -116,7 +121,7 @@ class RequestLogMiddleware:
             template = getattr(scope.get("route"), "path", None)
             if template and scope["path"].startswith("/v1/") and not template.startswith("/v1"):
                 template = "/v1" + template  # FastAPI's included routers drop the outer prefix
-            logs.emit(
+            log.emit(
                 "request",
                 method=scope.get("method"),
                 route=template or "unmatched",
@@ -124,6 +129,38 @@ class RequestLogMiddleware:
                 duration_ms=round((time.perf_counter() - start) * 1000, 1),
                 request_id=state.get("request_id"),
             )
+
+
+_NO_STORE_EXEMPT = frozenset({"/v1/healthz", "/v1/docs", "/v1/docs/redoc.standalone.js",
+                              "/v1/openapi.json"})  # fmt: skip
+
+
+class NoStoreMiddleware:
+    """`Cache-Control: private, no-store` on every /v1 response but health and docs.
+
+    A route's own Cache-Control wins. Errors get it too: harmless, and one rule is simpler.
+    """
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        path = scope.get("path", "")
+        if scope["type"] != "http" or not path.startswith("/v1/") or path in _NO_STORE_EXEMPT:
+            await self.app(scope, receive, send)
+            return
+
+        async def send_no_store(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                headers = message.get("headers", [])
+                if not any(k.lower() == b"cache-control" for k, _ in headers):
+                    message = {
+                        **message,
+                        "headers": [*headers, (b"cache-control", b"private, no-store")],
+                    }
+            await send(message)
+
+        await self.app(scope, receive, send_no_store)
 
 
 class ContractCORSMiddleware(CORSMiddleware):
@@ -200,12 +237,34 @@ def register_error_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(Exception)
     async def _any(request: Request, exc: Exception):
-        logs.emit(
+        log.emit(
             "unhandled_exception", logging.ERROR, exc_class=type(exc).__name__,
             request_id=_rid(request),
         )  # fmt: skip
         message = "Internal server error."
         return _response(request, 500, message, [{"code": "internal_error", "message": message}])
+
+
+_CONTROL = dict.fromkeys([*range(32), 127])  # str.translate table: drop control characters
+
+
+class ClientInfo(BaseModel):
+    """What produced a session or interview. Client-reported, so every field is
+    optional and sanitized, never rejected: non-strings become absent, control characters are
+    stripped, and values are cut to a cap. Unknown keys are ignored."""
+
+    web_version: str | None = Field(None, description="Web build id (git SHA, or `dev`)")
+    user_agent: str | None = Field(None, description="Browser User-Agent, trimmed to 200 chars")
+    recorder_mime: str | None = Field(None, description="MediaRecorder container the web chose")
+    audio_engine: str | None = Field(None, description="Web audio engine name and version")
+
+    @field_validator("web_version", "user_agent", "recorder_mime", "audio_engine", mode="before")
+    @classmethod
+    def _clean(cls, v: Any, info: Any) -> str | None:
+        if not isinstance(v, str):
+            return None
+        out = v.translate(_CONTROL).strip()[: CLIENT_CAPS[info.field_name]]
+        return out or None
 
 
 def client_info(request: Request, reported: ClientInfo | None = None) -> ClientInfo:

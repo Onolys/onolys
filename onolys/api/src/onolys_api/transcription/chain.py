@@ -16,8 +16,8 @@ from datetime import UTC, datetime, timedelta
 from typing import Literal
 from uuid import uuid4
 
-from onolys_api.constants import STT_POLL_INTERVAL_S, STT_START_LEASE_S
 from onolys_api.transcription import SttAdapter, SttCompletion
+from onolys_api.utils.constants import STT_POLL_INTERVAL_S, STT_START_LEASE_S
 
 
 class SttEnqueueError(Exception):

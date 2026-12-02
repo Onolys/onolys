@@ -4,9 +4,9 @@ import pytest
 from helpers.audio import MAGIC, StubTools, alice_headers, bob_headers
 
 from onolys_api.app import create_app
-from onolys_api.constants import MAX_UPLOAD_BYTES
 from onolys_api.data import docs as data_docs
-from onolys_api.data.paths import staging_key, upload_prefix
+from onolys_api.utils.constants import MAX_UPLOAD_BYTES
+from onolys_api.utils.paths import staging_key, upload_prefix
 
 pytestmark = pytest.mark.unit
 
@@ -243,9 +243,9 @@ async def test_get_audio_returns_signed_read_of_the_original(client, app, blobs)
 @pytest.mark.parametrize("gone", ["deleting", "removed"])
 async def test_complete_after_delete_purges_the_late_staged_blob(client, repo, blobs, gone):
     """A signed PUT landing after the DELETE leaves a staged object: `complete` removes it."""
-    from onolys_api.data.paths import staging_key
     from onolys_api.sessions.deletion import delete_session_data
     from onolys_api.sessions.state import advance
+    from onolys_api.utils.paths import staging_key
 
     sid = await new_session(client)
     upload_id = (await request_upload(client, sid, content_type="audio/wav")).json()["upload_id"]

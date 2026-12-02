@@ -6,8 +6,6 @@ from unittest.mock import MagicMock
 import pytest
 from google.api_core.exceptions import AlreadyExists, ServiceUnavailable
 
-from onolys_api import logs
-from onolys_api.config import Settings
 from onolys_api.tasks.queue import (
     CloudTasksQueue,
     HttpTask,
@@ -16,6 +14,8 @@ from onolys_api.tasks.queue import (
     Queue,
     TaskPayload,
 )
+from onolys_api.utils import log
+from onolys_api.utils.config import Settings
 
 
 def http_queue(client=None, **overrides):
@@ -109,7 +109,7 @@ def test_http_queue_requires_safe_stable_task_id(name):
 
 def test_product_wrapper_retains_dedup_metadata(monkeypatch):
     events = []
-    monkeypatch.setattr(logs, "emit", lambda event, **fields: events.append((event, fields)))
+    monkeypatch.setattr(log, "emit", lambda event, **fields: events.append((event, fields)))
     client = MagicMock()
     client.create_task.side_effect = AlreadyExists("duplicate")
     settings = Settings(

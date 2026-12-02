@@ -21,14 +21,9 @@ from datetime import UTC, datetime, timedelta
 from google.api_core.exceptions import GoogleAPIError
 from pydantic import ValidationError
 
-from onolys_api import constants as c
-from onolys_api import logs
-from onolys_api.constants import LEASE_GRACE_S, MAX_ATTEMPTS, TASK_DEADLINE_S
 from onolys_api.data import docs as data_docs
 from onolys_api.data.models import SessionError
 from onolys_api.data.store import Db, NotFoundError
-from onolys_api.errors import ApiError
-from onolys_api.logs import log_context
 from onolys_api.tasks import claims as tasks_claims
 from onolys_api.tasks.errors import (
     Cancelled,
@@ -42,6 +37,11 @@ from onolys_api.tasks.errors import (
 )
 from onolys_api.tasks.handlers import HandlerSpec, TaskHandler
 from onolys_api.tasks.queue import InProcessQueue, TaskPayload, TaskQueue
+from onolys_api.utils import constants as c
+from onolys_api.utils import log
+from onolys_api.utils.constants import LEASE_GRACE_S, MAX_ATTEMPTS, TASK_DEADLINE_S
+from onolys_api.utils.errors import ApiError
+from onolys_api.utils.log import log_context
 
 
 @dataclass
@@ -134,7 +134,7 @@ class TaskRunner:
 
     def _handle(self, handler: TaskHandler | None, payload: TaskPayload, retry_count: int):
         if handler is None:
-            logs.emit(
+            log.emit(
                 "no_handler",
                 logging.ERROR,
                 session_id=payload.sid,
@@ -148,7 +148,7 @@ class TaskRunner:
         now = self.clock()
         lease_s = self._deadline_s + LEASE_GRACE_S
         if spec.scope == "run" and not payload.run_id:
-            logs.failed(
+            log.failed(
                 "run_failed", session_id=payload.sid, step=spec.step or c.TASK_RUN,
                 error_code=c.ERROR_INTERNAL, exc_class=PermanentError.__name__,
                 request_id=payload.request_id,
@@ -201,13 +201,13 @@ class TaskRunner:
         except NotFoundError:
             return False
         except (GoogleAPIError, ValidationError) as exc:
-            logs.emit(
-                "cancellation_check_failed", logging.WARNING, exc_class=logs.exception_class(exc),
+            log.emit(
+                "cancellation_check_failed", logging.WARNING, exc_class=log.exception_class(exc),
             )
             return False
 
     def _cancelled(self, spec: HandlerSpec, p: TaskPayload) -> TaskResult:
-        logs.emit("task_cancelled", step=spec.step or c.TASK_RUN)  # ids come from the log context
+        log.emit("task_cancelled", step=spec.step or c.TASK_RUN)  # ids come from the log context
         return TaskResult(200, "cancelled")
 
     # ---- records ----
@@ -239,7 +239,7 @@ class TaskRunner:
                     self._record(spec, ctx, status=c.TASK_PENDING, error=e.code)
                 else:
                     self._safe(self._record, spec, ctx, status=c.TASK_PENDING, error=e.code)
-            logs.emit(
+            log.emit(
                 "task_retry", logging.WARNING, session_id=p.sid, run_id=p.run_id,
                 step=spec.step or c.TASK_RUN, error_code=e.code, exc_class=exc_class,
                 request_id=p.request_id,
@@ -255,7 +255,7 @@ class TaskRunner:
         p, code = ctx.payload, error.code
         label = spec.step or c.TASK_RUN
         if isinstance(error, UploadFailedError):
-            logs.emit(
+            log.emit(
                 "upload_rejected", logging.WARNING, status="rejected", session_id=p.sid,
                 step=label, error_code=code, exc_class=exc_class, request_id=p.request_id,
             )  # fmt: skip
@@ -263,7 +263,7 @@ class TaskRunner:
         if spec.scope == "run":
             assert self.fail_run is not None
             self.fail_run(ctx.run_attempt, label, code, self.clock(), cause)
-        logs.failed(
+        log.failed(
             "run_failed" if spec.scope == "run" else "step_failed", session_id=p.sid,
             run_id=p.run_id, step=label, error_code=code, exc_class=exc_class,
             request_id=p.request_id,
@@ -291,4 +291,4 @@ class TaskRunner:
             pass
         except (ApiError, GoogleAPIError) as exc:
             if not isinstance(exc, ApiError) or exc.status != 409:
-                logs.emit("bookkeeping_failed", logging.ERROR, exc_class=logs.exception_class(exc))
+                log.emit("bookkeeping_failed", logging.ERROR, exc_class=log.exception_class(exc))

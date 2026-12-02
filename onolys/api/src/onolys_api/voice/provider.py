@@ -25,9 +25,9 @@ import yaml
 from onolys_engine import ConfigError, EngineError, InputError
 from pydantic import BaseModel
 
-from onolys_api import logs
-from onolys_api.config import Settings, provider_config_path
-from onolys_api.constants import VOICE_DEFAULT_LOCATION, VOICE_FILE_NAME
+from onolys_api.utils import log
+from onolys_api.utils.config import Settings, provider_config_path
+from onolys_api.utils.constants import VOICE_DEFAULT_LOCATION, VOICE_FILE_NAME
 
 OUTPUT_SAMPLE_RATE = 24_000  # PCM16 mono, little-endian, to the client
 
@@ -453,7 +453,7 @@ class GeminiLiveVertex:
             raise
         except Exception as e:
             raise VoiceProviderError(f"open failed: {type(e).__name__}") from e
-        logs.emit(
+        log.emit(
             "voice_open",
             step="open",
             voice_provider=params.provider,

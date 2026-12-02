@@ -7,14 +7,14 @@ import pytest
 from helpers.transcription import SID, UID, Env, words
 from onolys_engine import ConfigError
 
-from onolys_api.constants import ERROR_INTERNAL
 from onolys_api.data import docs as data_docs
 from onolys_api.data.models import RecordingDoc
-from onolys_api.data.paths import canonical_key
 from onolys_api.tasks.errors import to_public
 from onolys_api.transcription import AudioRef, SttParams, canonical_audio_ref
 from onolys_api.transcription.google_chirp import GoogleChirp3
 from onolys_api.transcription.providers import DEFAULT_REGISTRY, FixtureStt, RealStt, uri_hash
+from onolys_api.utils.constants import ERROR_INTERNAL
+from onolys_api.utils.paths import canonical_key
 
 pytestmark = pytest.mark.unit
 URI = "gs://b/u1/s1/audio/canonical.flac"

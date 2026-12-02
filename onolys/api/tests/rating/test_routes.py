@@ -11,7 +11,6 @@ from helpers.auth import emulator_token
 from helpers.firestore import session_paths
 
 from onolys_api.app import create_app
-from onolys_api.config import Settings
 from onolys_api.data import docs as data_docs
 from onolys_api.data.local_blobs import LocalBlobStore
 from onolys_api.rating import cards
@@ -20,6 +19,7 @@ from onolys_api.reports import docs as report_docs
 from onolys_api.runs import docs as run_docs
 from onolys_api.sessions import lifecycle
 from onolys_api.tasks.queue import InProcessQueue
+from onolys_api.utils.config import Settings
 
 pytestmark = pytest.mark.unit
 

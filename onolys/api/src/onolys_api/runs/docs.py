@@ -6,12 +6,6 @@ from typing import Any
 from onolys_engine import MAX_CHANGE_GOAL_CHARS, CodedSpan
 from pydantic import BaseModel, Field
 
-from onolys_api import constants as c
-from onolys_api.constants import (
-    TASK_PENDING,
-    TaskStatus,
-)
-from onolys_api.data import paths
 from onolys_api.data.docs import child_ref, create_child, session_ref
 from onolys_api.data.models import Doc, SttInfo, utcnow
 from onolys_api.data.store import (
@@ -20,6 +14,12 @@ from onolys_api.data.store import (
     get_doc,
     query,
     update_doc,
+)
+from onolys_api.utils import constants as c
+from onolys_api.utils import paths
+from onolys_api.utils.constants import (
+    TASK_PENDING,
+    TaskStatus,
 )
 
 

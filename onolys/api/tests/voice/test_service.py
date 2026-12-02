@@ -18,10 +18,9 @@ from helpers.settings import settings_from_env
 from onolys_engine import ConfigError
 
 from onolys_api.app import create_app
-from onolys_api.config import Settings
 from onolys_api.data import docs as data_docs
 from onolys_api.data.local_blobs import LocalBlobStore
-from onolys_api.data.models import ClientInfo, SessionDoc, SessionStatusDoc
+from onolys_api.data.models import SessionDoc, SessionStatusDoc
 from onolys_api.data.store import ConflictError, NotFoundError
 from onolys_api.rating import docs as rating_docs
 from onolys_api.rating.docs import RatingDraftDoc
@@ -30,6 +29,8 @@ from onolys_api.tasks.queue import InProcessQueue
 from onolys_api.usage import charge
 from onolys_api.usage import docs as usage_docs
 from onolys_api.usage import limits as caps
+from onolys_api.utils.config import Settings
+from onolys_api.utils.http import ClientInfo
 from onolys_api.voice import docs as interview_docs
 from onolys_api.voice import service as voice_service
 from onolys_api.voice.docs import InterviewDoc

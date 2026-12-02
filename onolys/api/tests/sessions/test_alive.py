@@ -13,7 +13,6 @@ from helpers.transcription import UID, Env, fixture_stt, make_env  # noqa: F401 
 from pipeline.test_run import env  # noqa: F401  (fixture)
 
 from onolys_api.app import create_app
-from onolys_api.config import Settings
 from onolys_api.data import docs as data_docs
 from onolys_api.data.models import SessionDoc, SessionStatusDoc
 from onolys_api.data.store import NotFoundError
@@ -30,6 +29,7 @@ from onolys_api.tasks.queue import InProcessQueue, TaskPayload
 from onolys_api.tasks.runner import TaskRunner
 from onolys_api.usage import limits as caps
 from onolys_api.usage.limits import LimitDefaults
+from onolys_api.utils.config import Settings
 
 pytestmark = pytest.mark.integration
 D = LimitDefaults(eval_day=10, interview_day=5)

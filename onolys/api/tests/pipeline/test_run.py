@@ -16,8 +16,6 @@ from helpers.providers import RecordingEvaluation
 
 from onolys_api.app import create_app
 from onolys_api.data import docs as data_docs
-from onolys_api.data import paths
-from onolys_api.errors import AdapterError
 from onolys_api.factory import Adapters
 from onolys_api.pipeline import run as run_pipeline
 from onolys_api.rating import docs as rating_docs
@@ -30,6 +28,8 @@ from onolys_api.transcription.providers import FixtureStt
 from onolys_api.usage import charge as usage_charge
 from onolys_api.usage import docs as usage_docs
 from onolys_api.usage import limits as caps
+from onolys_api.utils import paths
+from onolys_api.utils.errors import AdapterError
 
 pytestmark = pytest.mark.integration
 CARD = valid_card()

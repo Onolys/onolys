@@ -7,7 +7,6 @@ from datetime import UTC, datetime
 import pytest
 from onolys_engine import Transcript, TranscriptTurn
 
-from onolys_api.config import Settings
 from onolys_api.data import docs as data_docs
 from onolys_api.data.local_blobs import LocalBlobStore
 from onolys_api.data.models import RecordingDoc, SessionDoc, SessionStatusDoc, StepRecord
@@ -21,6 +20,7 @@ from onolys_api.sessions.publication import publish_report
 from onolys_api.sessions.state import transition_plan
 from onolys_api.tasks.claims import RunAttempt
 from onolys_api.tasks.queue import InProcessQueue
+from onolys_api.utils.config import Settings
 
 
 @pytest.fixture

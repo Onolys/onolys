@@ -2,8 +2,7 @@
 
 from onolys_engine import Transcript
 
-from onolys_api.audio_formats import media_types, sniff
-from onolys_api.transcription.transcript import speaker_samples
+from onolys_api.utils.transcript_input import speaker_samples
 
 
 def _transcript():
@@ -21,10 +20,3 @@ def test_projection_options():
     raw = speaker_samples(t, skip_unknown=False, max_chars=None)
     assert [s["speaker"] for s in raw] == ["A", "unknown", "B"]
     assert raw[0]["samples"] == ["aaaa", "a2", "a3"]
-
-
-def test_audio_formats():
-    assert sniff(b"RIFF\0\0\0\0WAVE") == "wav"
-    assert sniff(b"junk") is None
-    assert "audio/mpeg" in media_types("mp3")
-    assert media_types("wave") == frozenset()

@@ -13,8 +13,17 @@ from collections.abc import Callable, Mapping
 from datetime import datetime
 from typing import Any
 
-from onolys_api import constants as c
-from onolys_api.constants import (
+from onolys_api.data.models import (
+    SessionDoc,
+    SessionError,
+    SessionStatusDoc,
+    error_status_fields,
+    utcnow,
+)
+from onolys_api.data.store import Db, NotFoundError
+from onolys_api.reports import docs as report_docs
+from onolys_api.utils import constants as c
+from onolys_api.utils.constants import (
     FLAGS,
     MAX_PROGRESS,
     NEXT_STATE,
@@ -29,16 +38,7 @@ from onolys_api.constants import (
     TRANSCRIBE_PER_AUDIO_S,
     TRANSITIONS,
 )
-from onolys_api.data.models import (
-    SessionDoc,
-    SessionError,
-    SessionStatusDoc,
-    error_status_fields,
-    utcnow,
-)
-from onolys_api.data.store import Db, NotFoundError
-from onolys_api.errors import ApiError
-from onolys_api.reports import docs as report_docs
+from onolys_api.utils.errors import ApiError
 
 _KEEP: Any = object()
 

@@ -20,20 +20,7 @@ from typing import Any, NoReturn
 from onolys_engine import OutputInvalid, RunOptions
 from pydantic import ValidationError
 
-from onolys_api import constants as c
-from onolys_api import logs
-from onolys_api.constants import (
-    MAX_PROGRESS,
-    RUN_START_PROGRESS,
-    SESSION_REPORT_READY,
-    SESSION_RUNNING,
-    STAGE_WEIGHTS,
-    STAGES,
-    STUB_HINT_KEY,
-    TRANSCRIPT_ID,
-)
 from onolys_api.data import docs as data_docs
-from onolys_api.data import paths
 from onolys_api.data.blobs import BlobNotFoundError
 from onolys_api.data.models import (
     SessionDoc,
@@ -55,6 +42,18 @@ from onolys_api.tasks.handlers import Handler
 from onolys_api.tasks.runner import TaskContext
 from onolys_api.transcription.transcribe import run_sync
 from onolys_api.usage import charge as usage_charge
+from onolys_api.utils import constants as c
+from onolys_api.utils import log, paths
+from onolys_api.utils.constants import (
+    MAX_PROGRESS,
+    RUN_START_PROGRESS,
+    SESSION_REPORT_READY,
+    SESSION_RUNNING,
+    STAGE_WEIGHTS,
+    STAGES,
+    STUB_HINT_KEY,
+    TRANSCRIPT_ID,
+)
 
 
 def _dumps(obj: Any) -> bytes:
@@ -80,7 +79,7 @@ def make_run_handler(
 
 
 def _input_mismatch(sid: str, run_id: str) -> NoReturn:
-    logs.emit("run_input_invalid", logging.ERROR, reason="run_input_mismatch",
+    log.emit("run_input_invalid", logging.ERROR, reason="run_input_mismatch",
               session_id=sid, run_id=run_id)
     raise PermanentError(c.ERROR_INTERNAL) from None
 
@@ -147,7 +146,7 @@ def _evaluate(ctx, evaluation, run_doc, settings=None) -> None:
         except (NotFoundError, Cancelled, Superseded):
             raise
         except Exception as exc:
-            logs.emit("progress_write_failed", logging.WARNING, exc_class=type(exc).__name__)
+            log.emit("progress_write_failed", logging.WARNING, exc_class=type(exc).__name__)
 
     rctx = RunOptions(
         llm=None, metrics=None, request_id=ctx.request_id or "",
@@ -174,7 +173,7 @@ def _evaluate(ctx, evaluation, run_doc, settings=None) -> None:
             except (NotFoundError, Cancelled, Superseded):
                 raise
             except Exception as exc:
-                logs.emit("run_metrics_write_failed", logging.WARNING,
+                log.emit("run_metrics_write_failed", logging.WARNING,
                           session_id=sid, run_id=run_id, exc_class=type(exc).__name__)
         raise
 

@@ -153,5 +153,5 @@ def test_wheel_omits_the_dev_only_docs(tmp_path):
     )
     (wheel,) = tmp_path.glob("onolys_api-*.whl")
     names = zipfile.ZipFile(wheel).namelist()
-    assert "onolys_api/app.py" in names and "onolys_api/api_docs.py" in names
+    assert "onolys_api/app.py" in names and "onolys_api/utils/api_docs.py" in names
     assert not [n for n in names if "static/" in n or "redoc" in n or n.endswith("dev_docs.py")]

@@ -12,30 +12,7 @@ from typing import Any
 
 from google.api_core.exceptions import GoogleAPIError
 
-from onolys_api import constants as c
-from onolys_api import logs
-from onolys_api.config import Settings
-from onolys_api.constants import (
-    BATCH,
-    DELETING_GRACE_S,
-    ERROR_DEADLINE_EXCEEDED,
-    FAILURES,
-    LEASE_GRACE_S,
-    MAX_ATTEMPTS,
-    RETRY_SLACK_S,
-    SESSION_DELETING,
-    SESSION_FAILED,
-    SESSION_RUNNING,
-    SESSION_UPLOAD_INCOMPLETE,
-    STALE_MARGIN_S,
-    STALE_STATES,
-    TASK_DEADLINE_S,
-    TASK_TRANSCRIBE,
-    UPLOAD_STATES,
-    UPLOAD_URL_TTL_S,
-)
 from onolys_api.data import docs as data_docs
-from onolys_api.data import paths
 from onolys_api.data.blobs import BlobStore
 from onolys_api.data.models import (
     SessionDoc,
@@ -56,6 +33,28 @@ from onolys_api.data.store import uid_query as _uid_query
 from onolys_api.sessions.deletion import delete_session_data
 from onolys_api.tasks.errors import kind_for_code
 from onolys_api.usage import charge as usage_charge
+from onolys_api.utils import constants as c
+from onolys_api.utils import log, paths
+from onolys_api.utils.config import Settings
+from onolys_api.utils.constants import (
+    BATCH,
+    DELETING_GRACE_S,
+    ERROR_DEADLINE_EXCEEDED,
+    FAILURES,
+    LEASE_GRACE_S,
+    MAX_ATTEMPTS,
+    RETRY_SLACK_S,
+    SESSION_DELETING,
+    SESSION_FAILED,
+    SESSION_RUNNING,
+    SESSION_UPLOAD_INCOMPLETE,
+    STALE_MARGIN_S,
+    STALE_STATES,
+    TASK_DEADLINE_S,
+    TASK_TRANSCRIBE,
+    UPLOAD_STATES,
+    UPLOAD_URL_TTL_S,
+)
 
 
 def active_cursor(data: dict) -> tuple[int, str] | None:
@@ -168,7 +167,7 @@ def settle_if_stale(db: Db, s: SessionDoc, now: datetime, settings: Settings) ->
     except NotFoundError:
         return s
     if failed:
-        logs.failed("session_stale", session_id=s.id, step=step, error_code=code,
+        log.failed("session_stale", session_id=s.id, step=step, error_code=code,
                     exc_class="StaleSession")  # fmt: skip
     return data_docs.get_session(db, s.uid, s.id)
 
@@ -197,7 +196,7 @@ def _settle_stale(db: Db, settings: Settings, now: datetime, batch: int) -> int:
                 if settle_if_stale(db, s, now, settings).state != s.state:
                     settled += 1
             except Exception as e:  # noqa: BLE001 - one bad session must not stop the pass
-                logs.emit("sweep_item_failed", logging.WARNING, session_id=s.id, step="settle",
+                log.emit("sweep_item_failed", logging.WARNING, session_id=s.id, step="settle",
                           exc_class=type(e).__name__)  # fmt: skip
     return settled
 
@@ -210,9 +209,9 @@ def _back_of_queue(db: Db, s, now: datetime) -> None:
     except NotFoundError:
         pass
     except GoogleAPIError as exc:
-        logs.emit(
+        log.emit(
             "sweep_item_failed", logging.WARNING, session_id=s.id, step="defer_delete",
-            exc_class=logs.exception_class(exc),
+            exc_class=log.exception_class(exc),
         )
 
 
@@ -227,7 +226,7 @@ def _resume_deletes(db: Db, blobs: BlobStore, now: datetime, batch: int) -> int:
             delete_session_data(db, blobs, s.uid, s.id)
             deleted += 1
         except Exception as e:  # noqa: BLE001 - retried by a later sweep
-            logs.emit("sweep_item_failed", logging.WARNING, session_id=s.id, step="delete",
+            log.emit("sweep_item_failed", logging.WARNING, session_id=s.id, step="delete",
                       exc_class=type(e).__name__)  # fmt: skip
             _back_of_queue(db, s, now)
     return deleted
@@ -239,7 +238,7 @@ def _repair_slots(db: Db, batch: int) -> int:
         try:
             repaired += reconcile_active_runs(db, uid)
         except Exception as e:  # noqa: BLE001
-            logs.emit("sweep_item_failed", logging.WARNING, step="repair",
+            log.emit("sweep_item_failed", logging.WARNING, step="repair",
                       exc_class=type(e).__name__)  # fmt: skip
     return repaired
 
@@ -252,7 +251,7 @@ def run_sweep(
         deleted=_resume_deletes(db, blobs, now, batch),
         repaired=_repair_slots(db, batch),
     )
-    logs.emit("sweep_done", **result.as_dict())
+    log.emit("sweep_done", **result.as_dict())
     return result
 
 

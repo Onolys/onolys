@@ -16,13 +16,13 @@ from google.api_core.retry import Retry
 from google.cloud import firestore
 from google.cloud.firestore_v1 import FieldFilter
 
-from onolys_api import constants as c
-from onolys_api.config import Settings
-from onolys_api.constants import FIRESTORE_TRANSACTION_ATTEMPTS, SESSION_DELETING
-from onolys_api.data import paths
 from onolys_api.data.blobs import BlobStore
 from onolys_api.data.models import Doc
-from onolys_api.errors import ApiError
+from onolys_api.utils import constants as c
+from onolys_api.utils import paths
+from onolys_api.utils.config import Settings
+from onolys_api.utils.constants import FIRESTORE_TRANSACTION_ATTEMPTS, SESSION_DELETING
+from onolys_api.utils.errors import ApiError
 
 
 class NotFoundError(ApiError):

@@ -15,7 +15,7 @@ from onolys_api.email.service import (
     deliver_verification,
     enqueue_password_reset,
 )
-from onolys_api.errors import ERROR_RESPONSES
+from onolys_api.utils.errors import ERROR_RESPONSES
 
 router = APIRouter(prefix="/auth/email", tags=["auth-email"], responses=ERROR_RESPONSES)
 

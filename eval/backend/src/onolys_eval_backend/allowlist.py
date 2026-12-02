@@ -12,7 +12,7 @@ import logging
 from typing import Any, Protocol
 
 from onolys_api.auth import EmailNotVerified, InvalidToken
-from onolys_api.errors import ApiError
+from onolys_api.utils.errors import ApiError
 
 from onolys_eval_backend.logs import emit
 

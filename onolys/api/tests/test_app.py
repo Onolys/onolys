@@ -4,9 +4,9 @@ import pytest
 from helpers.config import CONFIG_ROOT
 from helpers.settings import settings_from_env
 from onolys_engine import ConfigError
-from test_config import DEPLOYED
+from utils.test_config import DEPLOYED
 
-from onolys_api.config import Settings
+from onolys_api.utils.config import Settings
 
 pytestmark = pytest.mark.unit
 

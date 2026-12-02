@@ -4,8 +4,8 @@
 (code, retryable)` is a thin wrapper (retryable == kind is transient). Kinds: `transient` (a blip),
 `permanent_internal` (our fault), `user_file` (the input's fault). Reads only structured fields
 (`LLMError.http_status`/`error_type`, via `is_transient`), never exception or `provider_error`
-text. Codes are existing public codes (`onolys_api.errors.ERROR_CODES`); the user-facing text is
-`PUBLIC_MESSAGES[code]`, fixed text, never the exception message. Engine failures
+text. Codes are existing public codes (`onolys_api.utils.errors.ERROR_CODES`). The user-facing
+text comes from `PUBLIC_MESSAGES[code]`. Engine failures
 (`AllRunsFailed`, `CodePassFailed`, `GlobalsPassFailed`) are matched by the `code` attribute they
 inherit from `EngineError`.
 `stage="stt"` is the transcription path; a transient provider error stays `upstream_unavailable`
@@ -27,7 +27,8 @@ from onolys_engine import (
     is_transient,
 )
 
-from onolys_api.constants import (
+from onolys_api.transcription.google_chirp import SttProviderError
+from onolys_api.utils.constants import (
     ERROR_DEADLINE_EXCEEDED,
     ERROR_INTERNAL,
     ERROR_TRANSCRIPTION_FAILED,
@@ -41,7 +42,6 @@ from onolys_api.constants import (
     FailureKind,
     TaskFailureStage,
 )
-from onolys_api.transcription.google_chirp import SttProviderError
 
 
 class Cancelled(RunAborted):
@@ -151,7 +151,7 @@ def to_public(exc: BaseException, stage: TaskFailureStage = TASK_RUN) -> tuple[s
 
 def classify(exc: BaseException, stage: TaskFailureStage = TASK_RUN) -> Failure:
     # Provider failures use stable codes without carrying provider response text.
-    from onolys_api.errors import AdapterError
+    from onolys_api.utils.errors import AdapterError
 
     if isinstance(exc, AdapterError):
         return _failure(exc.code if exc.code in _ADAPTER_CODES else ERROR_INTERNAL)

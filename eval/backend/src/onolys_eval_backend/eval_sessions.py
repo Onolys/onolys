@@ -8,7 +8,7 @@ from typing import Literal
 from onolys_api.data.blobs import BlobNotFoundError
 from onolys_api.data.models import Doc
 from onolys_api.data.store import NotFoundError, get_unowned_doc, in_transaction, load
-from onolys_api.transcription.transcript import (
+from onolys_api.utils.transcript_input import (
     TranscriptInputError,
     inferred_clinician_speaker,
     session_language,

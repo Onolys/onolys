@@ -92,7 +92,7 @@ def test_active_scan_wraps_and_keeps_tied_candidates_after_cursor_leaves(pair, s
 @pytest.mark.parametrize("checkpoint", [{}, {"active_runs": True, "uid": "a"},
                                         {"active_runs": 1, "uid": "invalid/path"}])
 def test_missing_or_invalid_checkpoint_restarts_scan(pair, settings, checkpoint):
-    from onolys_api.data.paths import active_scan
+    from onolys_api.utils.paths import active_scan
 
     first, second = pair
     reserve(first, settings, "a")
@@ -101,9 +101,9 @@ def test_missing_or_invalid_checkpoint_restarts_scan(pair, settings, checkpoint)
 
 
 def test_active_scan_ignores_unrelated_account_metadata(pair, settings):
-    from onolys_api.constants import USERS_COLLECTION
-    from onolys_api.data.paths import document
     from onolys_api.sessions.sweep import list_uids_with_active_runs
+    from onolys_api.utils.constants import USERS_COLLECTION
+    from onolys_api.utils.paths import document
 
     first, second = pair
     reserve(first, settings, "a")

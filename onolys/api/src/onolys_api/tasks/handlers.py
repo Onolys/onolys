@@ -6,7 +6,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal
 
-from onolys_api.constants import (
+from onolys_api.utils.constants import (
     TASK_DELETE,
     TASK_FAILURE_STT,
     TASK_INTERVIEW_SWEEP,

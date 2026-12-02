@@ -3,7 +3,7 @@
 import logging
 from typing import Literal
 
-from onolys_api.log_privacy import PhiFilter, install_handler, make_handler
+from onolys_api.utils.log import PhiFilter, install_handler, make_structured_handler
 from onolys_engine import LOG_FIELDS
 
 # The engine can log a provider message in the product. In eval, keep only its diagnostic codes
@@ -25,7 +25,7 @@ _ALLOWED_FIELDS = (LOG_FIELDS - {"provider_error", "failure"}) | {
 
 def configure_logging(code_version: str = "dev") -> None:
     install_handler(
-        make_handler(
+        make_structured_handler(
             PhiFilter(
                 code_version,
                 allowed_fields=_ALLOWED_FIELDS,

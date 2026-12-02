@@ -8,13 +8,13 @@ from typing import Any, Protocol
 
 from google.api_core.exceptions import NotFound, RequestRangeNotSatisfiable
 
-from onolys_api.constants import (
+from onolys_api.data.models import BlobPointer
+from onolys_api.utils.constants import (
     MAX_INLINE_BYTES,
     MAX_UPLOAD_BYTES,
     READ_URL_TTL_S,
     UPLOAD_URL_TTL_S,
 )
-from onolys_api.data.models import BlobPointer
 
 
 class BlobNotFoundError(Exception):

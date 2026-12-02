@@ -78,7 +78,7 @@ def test_google_vendor_rejection_is_sanitized(monkeypatch, error):
 def test_google_transport_failure_keeps_public_error(monkeypatch):
     from google.auth.exceptions import TransportError
 
-    from onolys_api.errors import ApiError
+    from onolys_api.utils.errors import ApiError
 
     def reject(*args, **kwargs):
         raise TransportError("private-token-detail")
@@ -96,7 +96,7 @@ def test_authentication_requires_an_explicit_project():
     from onolys_engine import ConfigError
 
     from onolys_api.auth.deps import Authenticator
-    from onolys_api.config import Settings
+    from onolys_api.utils.config import Settings
 
     with pytest.raises(ConfigError, match="AUTH_PROJECT"):
         Authenticator(Settings(auth_project="", gcp_project=""), None)
@@ -104,7 +104,7 @@ def test_authentication_requires_an_explicit_project():
 
 def test_authentication_uses_auth_project_then_gcp_project():
     from onolys_api.auth.deps import Authenticator
-    from onolys_api.config import Settings
+    from onolys_api.utils.config import Settings
 
     auth = Authenticator(Settings(auth_project="auth-project", gcp_project="gcp-project"), None)
     assert auth._verifier._project == "auth-project"

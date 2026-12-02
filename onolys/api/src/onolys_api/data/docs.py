@@ -7,10 +7,7 @@ from google.api_core.retry import Retry, if_exception_type
 from google.cloud import firestore
 from onolys_engine import Transcript
 
-from onolys_api import constants as c
-from onolys_api.constants import SESSION_DELETING
 from onolys_api.data import blobs as blob_data
-from onolys_api.data import paths
 from onolys_api.data.models import (
     IdempotencyDoc,
     RecordingDoc,
@@ -32,6 +29,9 @@ from onolys_api.data.store import (
 )
 from onolys_api.data.store import load as _load
 from onolys_api.data.store import owned as _owned
+from onolys_api.utils import constants as c
+from onolys_api.utils import paths
+from onolys_api.utils.constants import SESSION_DELETING
 
 
 def top_ref(db: Db, name: str, doc_id: str):

@@ -8,11 +8,11 @@ from helpers.email import RESET, Env
 from helpers.logging import render
 
 from onolys_api.email.service import make_reset_email_handler, reset_payload
-from onolys_api.errors import AdapterError
 from onolys_api.sessions.state import advance
 from onolys_api.tasks.handlers import HANDLER_SPECS
 from onolys_api.tasks.queue import InProcessQueue, TaskPayload, task_name
 from onolys_api.tasks.runner import TaskRunner
+from onolys_api.utils.errors import AdapterError
 
 pytestmark = pytest.mark.unit
 NOW = datetime(2026, 11, 24, 12, 0, tzinfo=UTC)

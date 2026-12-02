@@ -8,8 +8,8 @@ from onolys_engine import ConfigError
 from starlette.websockets import WebSocketDisconnect
 
 from onolys_api.app import create_app
-from onolys_api.constants import KINDS
 from onolys_api.tasks.queue import InProcessQueue
+from onolys_api.utils.constants import KINDS
 
 
 @pytest.mark.parametrize("mode", ["api", "worker", "combined", "voice"])

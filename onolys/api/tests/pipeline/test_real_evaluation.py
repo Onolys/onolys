@@ -16,9 +16,9 @@ from onolys_engine import (
     fixture_client,
 )
 
-from onolys_api.constants import MITI_EVALUATION
 from onolys_api.pipeline import engine as real
 from onolys_api.pipeline.engine import EvaluationOutput, RealEvaluation
+from onolys_api.utils.constants import MITI_EVALUATION
 
 pytestmark = pytest.mark.unit
 
@@ -222,8 +222,8 @@ async def test_default_factory_honors_chosen_preset(engine, monkeypatch, tmp_pat
 
 @pytest.mark.parametrize("adapters", ["stub", "real"])
 async def test_modes_share_typed_engine_request_and_run_options(engine, adapters, monkeypatch):
-    from onolys_api.config import Settings
     from onolys_api.pipeline.engine import RealEvaluation as PipelineEvaluation
+    from onolys_api.utils.config import Settings
 
     if adapters == "real":
         monkeypatch.setattr(

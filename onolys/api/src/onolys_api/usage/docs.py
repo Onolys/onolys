@@ -2,12 +2,12 @@
 
 
 
-from onolys_api.data import paths
 from onolys_api.data.docs import optional_doc
 from onolys_api.data.models import Doc
 from onolys_api.data.store import (
     Db,
 )
+from onolys_api.utils import paths
 
 
 class UsageDoc(Doc):

@@ -11,8 +11,8 @@ from google.auth import exceptions as google_errors
 from google.auth.transport.requests import Request
 from google.oauth2 import id_token
 
-from onolys_api.constants import AUTH_CLOCK_SKEW_S
-from onolys_api.errors import ApiError
+from onolys_api.utils.constants import AUTH_CLOCK_SKEW_S
+from onolys_api.utils.errors import ApiError
 
 _INIT_LOCK = threading.Lock()
 

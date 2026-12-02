@@ -2,7 +2,7 @@
 
 import pytest
 
-from onolys_api.constants import MAX_JSON_BODY_BYTES
+from onolys_api.utils.constants import MAX_JSON_BODY_BYTES
 
 pytestmark = pytest.mark.unit
 

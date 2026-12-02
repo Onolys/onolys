@@ -16,9 +16,9 @@ from helpers.logging import Capture
 from helpers.voice import ManualClock
 from onolys_engine import ConfigError, InputError
 
-from onolys_api.config import Settings
-from onolys_api.constants import LOCAL_CONFIG_DIR
 from onolys_api.factory import Adapters, build_adapters
+from onolys_api.utils.config import Settings
+from onolys_api.utils.constants import LOCAL_CONFIG_DIR
 from onolys_api.voice.provider import (
     AudioOut,
     Closed,

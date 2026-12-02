@@ -10,11 +10,11 @@ import pytest
 from helpers.auth import emulator_token
 
 from onolys_api.app import create_app
-from onolys_api.config import Settings
 from onolys_api.data import docs as data_docs
 from onolys_api.data.local_blobs import LocalBlobStore
 from onolys_api.data.models import SessionError
 from onolys_api.sessions import state as m
+from onolys_api.utils.config import Settings
 
 pytestmark = pytest.mark.integration
 

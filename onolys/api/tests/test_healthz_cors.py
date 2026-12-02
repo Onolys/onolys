@@ -86,7 +86,7 @@ async def test_rejected_stream_never_reaches_session_creation(
 ):
     from unittest.mock import Mock
 
-    from onolys_api.constants import MAX_JSON_BODY_BYTES
+    from onolys_api.utils.constants import MAX_JSON_BODY_BYTES
 
     enqueue = Mock()
     monkeypatch.setattr(app.state.queue, "enqueue", enqueue)

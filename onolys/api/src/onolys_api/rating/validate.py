@@ -12,14 +12,14 @@ from jsonschema import Draft202012Validator
 from onolys_engine import MAX_CHANGE_GOAL_CHARS
 from pydantic import BaseModel
 
-from onolys_api import logs
-from onolys_api.constants import (
+from onolys_api.pipeline.engine import miti_engine
+from onolys_api.utils import log
+from onolys_api.utils.constants import (
     MAX_CARD_BYTES,
     RATING_MAX_ISSUE_SEGMENT,
     RATING_MAX_NOTES,
     RATING_MAX_TEXT,
 )
-from onolys_api.pipeline.engine import miti_engine
 
 
 class Issue(BaseModel):
@@ -72,7 +72,7 @@ def validate_rating(obj: Any, final: bool) -> list[Issue]:
         goal = obj.get("change_goal")
         if final and (not isinstance(goal, str) or not goal.strip()):
             issues.append(Issue(path="change_goal", code="required"))
-    logs.emit("rating_validated", final=final, issues=len(issues))
+    log.emit("rating_validated", final=final, issues=len(issues))
     if card_size(obj) > MAX_CARD_BYTES:
         issues.insert(0, Issue(path="", code="too_large"))
     return issues

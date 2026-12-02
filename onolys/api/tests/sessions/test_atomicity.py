@@ -11,7 +11,6 @@ from onolys_api.data import docs as data_docs
 from onolys_api.data.local_blobs import LocalBlobStore
 from onolys_api.data.models import SessionDoc, SessionStatusDoc
 from onolys_api.data.store import NotFoundError
-from onolys_api.errors import ApiError
 from onolys_api.rating.docs import RatingDraftDoc
 from onolys_api.sessions import creation as sessions_creation
 from onolys_api.sessions import deletion as sessions_deletion
@@ -19,6 +18,7 @@ from onolys_api.sessions import lifecycle as sessions_lifecycle
 from onolys_api.sessions import state as m
 from onolys_api.usage import limits as caps
 from onolys_api.usage.limits import LimitDefaults
+from onolys_api.utils.errors import ApiError
 from onolys_api.voice import docs as interview_docs
 from onolys_api.voice.docs import InterviewDoc
 

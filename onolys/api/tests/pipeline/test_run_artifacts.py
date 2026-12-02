@@ -16,13 +16,13 @@ from helpers.auth import emulator_token
 from helpers.engine_fixtures import TRANSCRIPT, patch_engine
 
 from onolys_api.app import create_app
-from onolys_api.constants import TRANSCRIPT_ID
 from onolys_api.data import docs as data_docs
-from onolys_api.data import paths
 from onolys_api.factory import Adapters
 from onolys_api.pipeline.engine import RealEvaluation
 from onolys_api.runs import docs as run_docs
 from onolys_api.transcription.providers import FixtureStt
+from onolys_api.utils import paths
+from onolys_api.utils.constants import TRANSCRIPT_ID
 from pipeline.test_run import CARD, ROUTES, artifact_prefix
 
 pytestmark = pytest.mark.integration

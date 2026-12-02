@@ -12,11 +12,11 @@ from pathlib import Path
 
 from onolys_engine import ConfigError, PresetInfo, list_presets
 
-from onolys_api import logs
-from onolys_api.config import Settings
-from onolys_api.constants import ENV_PROD, LOCAL_ENVS, TEST_PRESET_PREFIX
 from onolys_api.data.models import SttInfo
 from onolys_api.transcription.providers import load_stt_config, select_stt
+from onolys_api.utils import log
+from onolys_api.utils.config import Settings
+from onolys_api.utils.constants import ENV_PROD, LOCAL_ENVS, TEST_PRESET_PREFIX
 
 
 class UnknownPreset(Exception):
@@ -72,7 +72,7 @@ class PresetResolver:
         for var, presets in sorted(missing.items()):
             msg = f"{var} not set (needed by presets: {', '.join(sorted(set(presets)))})"
             if self._settings.env in LOCAL_ENVS:
-                logs.emit("preset_api_key_missing", logging.WARNING, reason=var)
+                log.emit("preset_api_key_missing", logging.WARNING, reason=var)
             else:
                 raise ConfigError(msg)
 

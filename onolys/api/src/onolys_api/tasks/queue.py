@@ -23,10 +23,10 @@ from urllib.parse import urlsplit
 
 from pydantic import BaseModel
 
-from onolys_api import logs
-from onolys_api.config import Settings
-from onolys_api.constants import DISPATCH_DEADLINE_S, ENV_LOCAL, MAX_ATTEMPTS, TaskKind
 from onolys_api.tasks.handlers import HANDLER_SPECS
+from onolys_api.utils import log
+from onolys_api.utils.config import Settings
+from onolys_api.utils.constants import DISPATCH_DEADLINE_S, ENV_LOCAL, MAX_ATTEMPTS, TaskKind
 
 
 class TaskPayload(BaseModel):
@@ -145,7 +145,7 @@ def _product_task(payload: TaskPayload) -> HttpTask:
 
 
 def _log_duplicate(payload: TaskPayload) -> None:
-    logs.emit(
+    log.emit(
         "task_deduplicated", session_id=payload.sid, step=payload.kind,
         request_id=payload.request_id,
     )

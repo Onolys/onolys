@@ -4,8 +4,8 @@ from unittest.mock import Mock
 import pytest
 import requests
 
-from onolys_api.config import Settings
-from onolys_api.errors import AdapterError
+from onolys_api.utils.config import Settings
+from onolys_api.utils.errors import AdapterError
 
 pytestmark = pytest.mark.unit
 
@@ -54,13 +54,13 @@ def test_resend_sends_idempotency_key_header(monkeypatch):
 def test_resend_409_with_idempotency_key_counts_as_delivered(monkeypatch):
     # Resend answers 409 (invalid_idempotent_request / concurrent_idempotent_requests) when a
     # retry reuses the key with a new body: the first attempt already went out.
-    from onolys_api import logs
     from onolys_api.email.providers import ResendEmailSender
+    from onolys_api.utils import log
 
     post = Mock(return_value=SimpleNamespace(status_code=409, text="person@example.com secret"))
     emitted = []
     monkeypatch.setattr(requests, "post", post)
-    monkeypatch.setattr(logs, "emit", lambda event, *a, **kw: emitted.append((event, a, kw)))
+    monkeypatch.setattr(log, "emit", lambda event, *a, **kw: emitted.append((event, a, kw)))
     ResendEmailSender("key", "sender").send(
         "person@example.com", "subject", "html", "text", idempotency_key="reset-abc-7"
     )  # no raise

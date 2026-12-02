@@ -2,12 +2,6 @@
 
 import pytest
 
-from onolys_api.constants import (
-    INTERVIEWS_COLLECTION,
-    SESSION_STATUS_COLLECTION,
-    SESSIONS_COLLECTION,
-    USAGE_COLLECTION,
-)
 from onolys_api.data.local_blobs import LocalBlobStore
 from onolys_api.data.models import Doc
 from onolys_api.data.store import (
@@ -21,6 +15,12 @@ from onolys_api.data.store import (
     query_unowned,
     set_doc,
     update_doc,
+)
+from onolys_api.utils.constants import (
+    INTERVIEWS_COLLECTION,
+    SESSION_STATUS_COLLECTION,
+    SESSIONS_COLLECTION,
+    USAGE_COLLECTION,
 )
 
 

@@ -4,13 +4,13 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
-from onolys_api.config import Settings
-from onolys_api.constants import LOCAL_ENVS
 from onolys_api.data.blobs import BlobStore, build_blobs
 from onolys_api.data.store import Db
 from onolys_api.pipeline.engine import Evaluation
 from onolys_api.transcription import SttAdapter
 from onolys_api.transcription.providers import FixtureStt
+from onolys_api.utils.config import Settings
+from onolys_api.utils.constants import LOCAL_ENVS
 from onolys_api.voice.provider import FixtureVoice, VoiceAdapter, build_voice_adapter
 
 

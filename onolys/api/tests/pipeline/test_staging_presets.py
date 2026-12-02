@@ -6,8 +6,8 @@ from helpers.config import CONFIG_ROOT
 from helpers.settings import settings_from_env
 from onolys_engine import ConfigError, list_presets
 
-from onolys_api.config import Settings
 from onolys_api.pipeline.presets import PresetResolver, UnknownPreset
+from onolys_api.utils.config import Settings
 
 pytestmark = pytest.mark.unit
 

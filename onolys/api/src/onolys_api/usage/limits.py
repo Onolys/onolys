@@ -9,13 +9,13 @@ from typing import TYPE_CHECKING, Any, Literal, NamedTuple, NoReturn
 
 from pydantic import BaseModel
 
-from onolys_api import constants as c
-from onolys_api import logs
-from onolys_api.config import Settings
-from onolys_api.constants import SESSION_AWAITING_INPUT, SESSION_RUNNING, SESSION_TRANSCRIBING
 from onolys_api.data import docs as data_docs
-from onolys_api.errors import ApiError
 from onolys_api.usage import docs as usage_docs
+from onolys_api.utils import constants as c
+from onolys_api.utils import log
+from onolys_api.utils.config import Settings
+from onolys_api.utils.constants import SESSION_AWAITING_INPUT, SESSION_RUNNING, SESSION_TRANSCRIBING
+from onolys_api.utils.errors import ApiError
 
 if TYPE_CHECKING:
     from onolys_api.data.store import Db
@@ -42,7 +42,7 @@ def _valid(v: Any) -> bool:
 
 
 def _warn(kind: Kind, period: Window) -> None:
-    logs.emit("limit_override_ignored", logging.WARNING, step=f"{kind}.{period}", outcome="ignored")
+    log.emit("limit_override_ignored", logging.WARNING, step=f"{kind}.{period}", outcome="ignored")
 
 
 def effective_cap(user: dict[str, Any] | None, kind: Kind, period: Window, d: LimitDefaults) -> int:

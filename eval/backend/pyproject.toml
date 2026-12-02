@@ -45,22 +45,17 @@ target-version = "py312"
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "TID251"]
 
-# Eval imports only the pinned API's data/auth/tasks/transcription leaf packages, plus its
-# `errors` (verifier 503s), `constants` (shared limits), and `log_privacy` (shared filters).
+# Eval imports only the pinned API's data/auth/tasks/transcription leaf packages and shared
+# utilities.
 # Ruff also rejects accidentally restoring any removed product-worker imports.
 [tool.ruff.lint.flake8-tidy-imports.banned-api]
 "onolys_api.adapters".msg = "Use only onolys_api data/auth/tasks/transcription leaves."
-"onolys_api.api_docs".msg = "Use only onolys_api data/auth/tasks/transcription leaves."
 "onolys_api.app".msg = "Use only onolys_api data/auth/tasks/transcription leaves."
 "onolys_api.audio".msg = "Use only onolys_api data/auth/tasks/transcription leaves."
-"onolys_api.config".msg = "Use only onolys_api data/auth/tasks/transcription leaves."
 "onolys_api.email".msg = "Use only onolys_api data/auth/tasks/transcription leaves."
 "onolys_api.engines".msg = "Use only onolys_api data/auth/tasks/transcription leaves."
 "onolys_api.factory".msg = "Use only onolys_api data/auth/tasks/transcription leaves."
-"onolys_api.http".msg = "Use only onolys_api data/auth/tasks/transcription leaves."
-"onolys_api.ids".msg = "Use only onolys_api data/auth/tasks/transcription leaves."
 "onolys_api.jobs".msg = "Use only onolys_api data/auth/tasks/transcription leaves."
-"onolys_api.logs".msg = "Use only onolys_api data/auth/tasks/transcription leaves."
 "onolys_api.pipeline".msg = "Use only onolys_api data/auth/tasks/transcription leaves."
 "onolys_api.rating".msg = "Use only onolys_api data/auth/tasks/transcription leaves."
 "onolys_api.repo".msg = "Use only onolys_api data/auth/tasks/transcription leaves."

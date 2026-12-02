@@ -20,10 +20,7 @@ from helpers.document_builders import (
 )
 from helpers.firestore import session_paths
 
-from onolys_api.config import Settings
-from onolys_api.constants import MAX_INLINE_BYTES
 from onolys_api.data import docs as data_docs
-from onolys_api.data import paths
 from onolys_api.data.local_blobs import LocalBlobStore
 from onolys_api.data.models import (
     IdempotencyDoc,
@@ -42,6 +39,9 @@ from onolys_api.runs.docs import RunDoc
 from onolys_api.sessions import lifecycle
 from onolys_api.tasks import claims as tasks_claims
 from onolys_api.tasks.queue import InProcessQueue
+from onolys_api.utils import paths
+from onolys_api.utils.config import Settings
+from onolys_api.utils.constants import MAX_INLINE_BYTES
 
 blobs = document_builders.blobs
 

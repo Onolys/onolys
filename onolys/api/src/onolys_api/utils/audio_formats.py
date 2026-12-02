@@ -3,7 +3,7 @@
 A leaf module (constants only) so eval can import it without the product audio pipeline.
 """
 
-from onolys_api.constants import ACCEPTED_FORMATS
+from onolys_api.utils.constants import ACCEPTED_FORMATS
 
 
 def sniff(head: bytes) -> str | None:

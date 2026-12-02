@@ -8,7 +8,7 @@ import httpx
 import pytest
 from helpers.app import AUTH, ENV, client
 from helpers.uploads import start_direct, transcript, upload_recording
-from onolys_api.constants import MAX_UPLOAD_BYTES
+from onolys_api.utils.constants import MAX_UPLOAD_BYTES
 from onolys_engine import MAX_CHANGE_GOAL_CHARS
 
 from onolys_eval_backend.config import EvalConfig

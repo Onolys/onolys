@@ -10,11 +10,11 @@ from helpers.cards import valid_card
 from helpers.logging import render
 
 from onolys_api.app import create_app
-from onolys_api.config import Settings
-from onolys_api.constants import MAX_CARD_BYTES
 from onolys_api.pipeline.engine import miti_engine
 from onolys_api.rating import validate as rating_mod
 from onolys_api.rating.validate import Issue, is_no_rating, validate_rating
+from onolys_api.utils.config import Settings
+from onolys_api.utils.constants import MAX_CARD_BYTES
 
 pytestmark = pytest.mark.unit
 

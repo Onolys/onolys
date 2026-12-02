@@ -11,12 +11,12 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from helpers.settings import settings_from_env
 
-from onolys_api.config import Settings
 from onolys_api.data import docs as data_docs
 from onolys_api.data.local_blobs import LocalBlobStore
-from onolys_api.errors import ApiError
 from onolys_api.usage import docs as usage_docs
 from onolys_api.usage import limits as caps
+from onolys_api.utils.config import Settings
+from onolys_api.utils.errors import ApiError
 
 DAY = "2026-11-20"
 NOON = datetime(2026, 11, 20, 12, 0, tzinfo=UTC)

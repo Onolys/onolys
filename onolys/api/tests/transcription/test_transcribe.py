@@ -7,21 +7,21 @@ from helpers.logging import render
 from helpers.transcription import SID, T0, UID, Env, FlakyPollStt, RecQueue, fixture_stt
 from helpers.transcription import make_env as make_env
 
-from onolys_api.config import Settings
-from onolys_api.constants import TRANSCRIPT_ID
 from onolys_api.data import docs as data_docs
 from onolys_api.data.models import (
     RecordingDoc,
     transcript_sha256,
 )
-from onolys_api.data.paths import canonical_key
 from onolys_api.data.store import NotFoundError
-from onolys_api.errors import AdapterError
 from onolys_api.runs.docs import list_runs
 from onolys_api.tasks.queue import TaskPayload, task_name
 from onolys_api.transcription import Word
 from onolys_api.transcription import transcribe as tr
 from onolys_api.transcription.providers import FixtureStt, uri_hash
+from onolys_api.utils.config import Settings
+from onolys_api.utils.constants import TRANSCRIPT_ID
+from onolys_api.utils.errors import AdapterError
+from onolys_api.utils.paths import canonical_key
 
 pytestmark = pytest.mark.unit
 
@@ -505,7 +505,7 @@ def test_stt_cap_is_three_times_the_audio_clamped(audio_s, cap):
 
 
 def test_stt_cap_follows_settings():
-    from onolys_api.config import Settings
+    from onolys_api.utils.config import Settings
 
     s = Settings(stt_cap_factor=2.0, stt_cap_min_s=100.0, stt_time_limit_s=500.0)
     assert [tr.stt_cap_s(x, s) for x in (10, 120, 1000, None)] == [100, 240, 500, 500]

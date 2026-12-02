@@ -6,11 +6,11 @@ import logging
 import pytest
 from helpers.logging import render
 
-from onolys_api import constants as c
-from onolys_api.config import Settings
 from onolys_api.runs.docs import RunDoc
 from onolys_api.usage.docs import UsageDoc
 from onolys_api.usage.limits import LimitDefaults, effective_cap
+from onolys_api.utils import constants as c
+from onolys_api.utils.config import Settings
 
 D = LimitDefaults(eval_day=10, interview_day=5)
 

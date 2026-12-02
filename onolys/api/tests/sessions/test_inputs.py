@@ -15,7 +15,7 @@ from onolys_api.sessions.inputs import (
     transcript_upload_session,
 )
 from onolys_api.tasks.queue import InProcessQueue
-from onolys_api.transcription.transcript import decode_transcript
+from onolys_api.utils.transcript_input import decode_transcript
 
 
 def test_uploaded_roles_are_hidden_until_confirmed(db_factory, blobs, settings):

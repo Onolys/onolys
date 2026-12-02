@@ -13,24 +13,8 @@ from jsonschema import Draft202012Validator
 from onolys_engine import ConfigError
 from pydantic import BaseModel, ConfigDict, Field
 
-from onolys_api import constants as c
-from onolys_api import logs
 from onolys_api.auth.deps import AuthUser, current_user
-from onolys_api.config import Settings
-from onolys_api.constants import (
-    INTERVIEW_ABANDONED,
-    INTERVIEW_CREATED,
-    INTERVIEW_ENDED,
-    INTERVIEW_LIVE,
-    INTERVIEW_OPEN_STATES,
-    InterviewState,
-)
-from onolys_api.data import paths
-from onolys_api.data.models import ClientInfo
 from onolys_api.data.store import Db, NotFoundError, in_transaction, owned, uid_query
-from onolys_api.errors import ERROR_RESPONSES, ApiError
-from onolys_api.http import client_info
-from onolys_api.ids import ResourceId
 from onolys_api.tasks.handlers import Handler
 from onolys_api.tasks.queue import TaskPayload, TaskQueue
 from onolys_api.tasks.runner import TaskContext
@@ -43,6 +27,20 @@ from onolys_api.usage.limits import (
     release,
     utc_date,
 )
+from onolys_api.utils import constants as c
+from onolys_api.utils import log, paths
+from onolys_api.utils.config import Settings
+from onolys_api.utils.constants import (
+    INTERVIEW_ABANDONED,
+    INTERVIEW_CREATED,
+    INTERVIEW_ENDED,
+    INTERVIEW_LIVE,
+    INTERVIEW_OPEN_STATES,
+    InterviewState,
+)
+from onolys_api.utils.errors import ERROR_RESPONSES, ApiError
+from onolys_api.utils.http import ClientInfo, client_info
+from onolys_api.utils.ids import ResourceId
 from onolys_api.voice import docs as interview_docs
 from onolys_api.voice.docs import InterviewDoc, interview_refundable
 from onolys_api.voice.provider import allowed_voices
@@ -122,7 +120,7 @@ def make_interview_sweep_handler(settings: Settings, clock: Callable[[], datetim
                 TaskPayload(kind="interview-sweep", uid=ctx.uid, sid=ctx.sid, n=n),
                 recheck_delay_s(settings),
             )
-            logs.emit("interview_sweep_recheck", session_id=ctx.sid, n=n)
+            log.emit("interview_sweep_recheck", session_id=ctx.sid, n=n)
             return
         # a live interview that lost its client has real recorded time: end it (linkable), as the
         # relay does for the same case; never-live / stale-checkpoint ones are abandoned

@@ -7,7 +7,7 @@ from helpers.auth import bearer
 
 from onolys_api.app import create_app
 from onolys_api.auth import deps
-from onolys_api.config import Settings
+from onolys_api.utils.config import Settings
 
 pytestmark = pytest.mark.unit
 

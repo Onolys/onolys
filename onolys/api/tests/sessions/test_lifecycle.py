@@ -4,9 +4,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from onolys_api import constants as c
 from onolys_api.data import docs as data_docs
-from onolys_api.data import paths
 from onolys_api.data.models import SessionDoc, SessionStatusDoc
 from onolys_api.data.store import NotFoundError
 from onolys_api.reports.docs import ReportDoc
@@ -15,6 +13,8 @@ from onolys_api.runs.docs import RunDoc
 from onolys_api.sessions import deletion, lifecycle, publication, sweep
 from onolys_api.tasks.claims import RunAttempt
 from onolys_api.usage.limits import LimitDefaults
+from onolys_api.utils import constants as c
+from onolys_api.utils import paths
 
 
 @pytest.mark.parametrize("operation", ["transition", "speaker", "publish", "cancel", "stale", "discard"])

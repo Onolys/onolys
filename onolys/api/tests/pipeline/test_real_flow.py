@@ -20,7 +20,6 @@ from helpers.transcription import words
 from onolys_engine import AllRunsFailed, InputError, LLMUnavailable
 
 from onolys_api.app import create_app
-from onolys_api.constants import TRANSCRIPT_ID
 from onolys_api.data import docs as data_docs
 from onolys_api.factory import build_adapters
 from onolys_api.pipeline.engine import RealEvaluation
@@ -28,6 +27,7 @@ from onolys_api.reports import docs as report_docs
 from onolys_api.runs import docs as run_docs
 from onolys_api.transcription.providers import FixtureStt, RealStt, uri_hash
 from onolys_api.usage import docs as usage_docs
+from onolys_api.utils.constants import TRANSCRIPT_ID
 
 pytestmark = pytest.mark.integration
 ROUTES = (

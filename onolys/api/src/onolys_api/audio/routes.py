@@ -10,15 +10,15 @@ from pydantic import BaseModel, ConfigDict, Field
 from onolys_api.audio import uploads
 from onolys_api.audio.rules import upload_limits
 from onolys_api.auth.deps import AuthUser, current_user
-from onolys_api.constants import (
+from onolys_api.sessions.creation import SessionRef
+from onolys_api.utils.constants import (
     MAX_TRANSCRIPT_BYTES,
     SESSION_TITLE_MAX_CHARS,
     SESSION_VALIDATING,
     TRANSCRIPT_MIN_WORDS,
 )
-from onolys_api.errors import ERROR_RESPONSES
-from onolys_api.ids import ResourceId
-from onolys_api.sessions.creation import SessionRef
+from onolys_api.utils.errors import ERROR_RESPONSES
+from onolys_api.utils.ids import ResourceId
 
 router = APIRouter(prefix="/sessions/{id}/audio", tags=["audio"], responses=ERROR_RESPONSES)
 User = Annotated[AuthUser, Depends(current_user)]

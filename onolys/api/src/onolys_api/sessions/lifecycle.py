@@ -12,17 +12,7 @@ from typing import Any, Literal
 
 from google.api_core.exceptions import NotFound as GoogleNotFound
 
-from onolys_api import constants as c
-from onolys_api import logs
-from onolys_api.config import Settings
-from onolys_api.constants import (
-    SESSION_CANCELLED,
-    SESSION_DELETING,
-    SESSION_FAILED,
-    SESSION_RUNNING,
-)
 from onolys_api.data import docs as data_docs
-from onolys_api.data import paths
 from onolys_api.data.blobs import BlobStore
 from onolys_api.data.models import (
     SessionDoc,
@@ -31,12 +21,21 @@ from onolys_api.data.models import (
 )
 from onolys_api.data.store import ConflictError, Db, NotFoundError, Page, in_transaction, owned
 from onolys_api.data.store import load as _load
-from onolys_api.errors import ApiError
 from onolys_api.sessions.state import invalid_state
 from onolys_api.sessions.sweep import settle_if_stale
 from onolys_api.tasks.errors import Cancelled
 from onolys_api.usage import charge as usage_charge
 from onolys_api.usage.limits import LimitDefaults, decide_cancel, utc_date
+from onolys_api.utils import constants as c
+from onolys_api.utils import log, paths
+from onolys_api.utils.config import Settings
+from onolys_api.utils.constants import (
+    SESSION_CANCELLED,
+    SESSION_DELETING,
+    SESSION_FAILED,
+    SESSION_RUNNING,
+)
+from onolys_api.utils.errors import ApiError
 
 CancelOutcome = tuple[Literal["cancelled"], bool] | tuple[Literal["invalid"]]
 
@@ -207,7 +206,7 @@ def cancel_session(db: Db, uid: str, sid: str, date: str, defaults: LimitDefault
     except GoogleNotFound:
         raise NotFoundError() from None
     if done:  # a real transition, not an idempotent repeat
-        logs.emit("session_cancelled", **done)
+        log.emit("session_cancelled", **done)
     return outcome
 
 
@@ -268,13 +267,13 @@ def request_cancel(
     if session.state == SESSION_DELETING:
         raise NotFoundError()
     defaults = LimitDefaults.from_settings(settings)
-    logs.emit("session_cancel_requested", from_state=session.state)
+    log.emit("session_cancel_requested", from_state=session.state)
     try:
         outcome = cancel_session(db, uid, sid, utc_date(clock()), defaults)
     except NotFoundError:
         raise
     except Exception as e:
-        logs.emit("session_cancel_failed", logging.ERROR, exc_class=type(e).__name__)
+        log.emit("session_cancel_failed", logging.ERROR, exc_class=type(e).__name__)
         raise
     if outcome[0] == "invalid":
         raise invalid_state()

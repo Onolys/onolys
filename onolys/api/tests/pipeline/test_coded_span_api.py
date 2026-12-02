@@ -143,8 +143,8 @@ def test_engine_span_errors_keep_public_code(exc, code):
 def test_portion_limits_are_checked_by_the_engine_before_a_run(span, words, duration, allowed):
     from onolys_engine import CodedSpan, Transcript
 
-    from onolys_api.errors import ApiError
     from onolys_api.pipeline.engine import validate_coded_input
+    from onolys_api.utils.errors import ApiError
 
     tx = Transcript.model_validate({"turns": [
         {"id": "a", "speaker": "A", "text": "word " * (words - 1),

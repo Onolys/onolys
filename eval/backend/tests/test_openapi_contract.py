@@ -5,7 +5,7 @@ import runpy
 from pathlib import Path
 
 import google.auth
-from onolys_api.constants import MAX_UPLOAD_BYTES
+from onolys_api.utils.constants import MAX_UPLOAD_BYTES
 
 from onolys_eval_backend.constants import MAX_UNITS
 

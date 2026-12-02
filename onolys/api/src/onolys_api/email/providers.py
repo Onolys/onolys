@@ -7,9 +7,9 @@ from urllib.parse import parse_qs, urlsplit
 from firebase_admin.auth import EmailNotFoundError, UserDisabledError, UserNotFoundError
 from firebase_admin.exceptions import FirebaseError
 
-from onolys_api.config import Settings
-from onolys_api.constants import LOCAL_ENVS, RESEND_EMAIL_URL
-from onolys_api.errors import AdapterError
+from onolys_api.utils.config import Settings
+from onolys_api.utils.constants import LOCAL_ENVS, RESEND_EMAIL_URL
+from onolys_api.utils.errors import AdapterError
 
 
 class EmailSender(Protocol):
@@ -91,9 +91,9 @@ class ResendEmailSender:
         if response.status_code == 409 and idempotency_key:
             # A retry of the same task (new reset link, so a new body) hits the stored key:
             # the first attempt was already accepted, so this is delivered, not a failure.
-            from onolys_api import logs
+            from onolys_api.utils import log
 
-            logs.emit("auth_email", outcome="duplicate_suppressed", provider_status=409)
+            log.emit("auth_email", outcome="duplicate_suppressed", provider_status=409)
             return
         if not 200 <= response.status_code < 300:
             error = AdapterError("email_send_failed")

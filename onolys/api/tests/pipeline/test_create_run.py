@@ -7,12 +7,12 @@ from uuid import uuid4
 
 import pytest
 
-from onolys_api import constants as c
-from onolys_api.data import paths
-from onolys_api.errors import ApiError
 from onolys_api.pipeline.presets import PresetResolver
 from onolys_api.pipeline.start import RunRequest, create_run
 from onolys_api.runs import docs as run_docs
+from onolys_api.utils import constants as c
+from onolys_api.utils import paths
+from onolys_api.utils.errors import ApiError
 from pipeline.test_first_run import (
     RecordingQueue,
     make_client,

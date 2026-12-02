@@ -2,7 +2,7 @@
 
 import json
 
-from onolys_api.constants import MAX_UPLOAD_BYTES
+from onolys_api.utils.constants import MAX_UPLOAD_BYTES
 from onolys_eval.constants import LINE_TABLE_EVALUATION
 from onolys_eval.gold import GLOBAL_IDS
 from onolys_eval.metrics.lines import MULTI, NO_LINE_OUTPUT, NONE

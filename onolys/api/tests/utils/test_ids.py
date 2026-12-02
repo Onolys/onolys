@@ -4,7 +4,7 @@ import httpx
 import pytest
 from fastapi import FastAPI
 
-from onolys_api.ids import ResourceId
+from onolys_api.utils.ids import ResourceId
 
 pytestmark = pytest.mark.unit
 

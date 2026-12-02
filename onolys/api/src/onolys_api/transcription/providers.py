@@ -12,18 +12,6 @@ from pathlib import Path
 import yaml
 from onolys_engine import ConfigError, InputError, SttRun, fixture_transcript
 
-from onolys_api.config import provider_config_path
-from onolys_api.constants import (
-    MITI_EVALUATION,
-    STT_FILE_NAME,
-    STT_FIXTURE_VERSION,
-    STUB_FAIL_CODE,
-    STUB_FAIL_NO_SPEECH,
-    STUB_FAIL_SPEAKERS,
-    STUB_FAIL_TIPS,
-    STUB_FAIL_TRANSCRIPTION,
-    STUB_HINT_KEY,
-)
 from onolys_api.transcription import (
     AudioRef,
     SttAdapter,
@@ -34,6 +22,18 @@ from onolys_api.transcription import (
     log_submit,
 )
 from onolys_api.transcription.google_chirp import GoogleChirp3
+from onolys_api.utils.config import provider_config_path
+from onolys_api.utils.constants import (
+    MITI_EVALUATION,
+    STT_FILE_NAME,
+    STT_FIXTURE_VERSION,
+    STUB_FAIL_CODE,
+    STUB_FAIL_NO_SPEECH,
+    STUB_FAIL_SPEAKERS,
+    STUB_FAIL_TIPS,
+    STUB_FAIL_TRANSCRIPTION,
+    STUB_HINT_KEY,
+)
 
 
 def uri_hash(uri: str) -> str:
@@ -101,7 +101,7 @@ class FixtureStt(SttAdapter):
             self._jobs[handle] = (words, lang, polls + 1, hint)
             return None
         if hint == "transcription_failed":
-            from onolys_api.errors import AdapterError
+            from onolys_api.utils.errors import AdapterError
 
             raise AdapterError("transcription_failed")
         run = SttRun(

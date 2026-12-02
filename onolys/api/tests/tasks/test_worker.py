@@ -10,8 +10,6 @@ from onolys_engine import ConfigError
 
 from onolys_api.app import create_app
 from onolys_api.auth.verify import GoogleInvokerVerifier
-from onolys_api.config import Settings
-from onolys_api.constants import LEASE_GRACE_S
 from onolys_api.data import docs as data_docs
 from onolys_api.data.models import SessionDoc, SessionStatusDoc
 from onolys_api.pipeline.run import fail_run_attempt
@@ -28,6 +26,8 @@ from onolys_api.tasks.queue import (
     task_name,
 )
 from onolys_api.tasks.runner import TaskRunner
+from onolys_api.utils.config import Settings
+from onolys_api.utils.constants import LEASE_GRACE_S
 
 UID, SID, RUN = "u1", "s1", "r1"
 WORKER_URL = "https://onolys-worker-staging-1.us-central1.run.app"
@@ -520,7 +520,7 @@ def test_combined_queue_auto_delivers_in_background_with_runner_mapping(repo, bl
 
 
 def test_handler_table_preserves_claim_and_completion_policy():
-    from onolys_api.constants import KINDS
+    from onolys_api.utils.constants import KINDS
 
     functions = {kind: lambda ctx: None for kind in KINDS}
     handlers = task_handlers(

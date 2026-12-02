@@ -5,9 +5,9 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Request
 
 from onolys_api.auth.deps import AuthUser, current_user
-from onolys_api.errors import ERROR_RESPONSES
 from onolys_api.usage import limits as caps
 from onolys_api.usage.limits import Usage
+from onolys_api.utils.errors import ERROR_RESPONSES
 
 router = APIRouter(prefix="/usage", tags=["usage"], responses=ERROR_RESPONSES)
 User = Annotated[AuthUser, Depends(current_user)]

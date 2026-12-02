@@ -9,11 +9,10 @@ from datetime import UTC, datetime
 from typing import Any
 
 from onolys_engine import MAX_CHANGE_GOAL_CHARS, CodedSpan, SttRun, Transcript
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field
 
-from onolys_api import constants as c
-from onolys_api.constants import (
-    CLIENT_CAPS,
+from onolys_api.utils import constants as c
+from onolys_api.utils.constants import (
     FAILURE_TRANSIENT,
     SESSION_CREATED,
     SESSION_FAILED,
@@ -24,6 +23,7 @@ from onolys_api.constants import (
     StatusState,
     TaskStatus,
 )
+from onolys_api.utils.http import ClientInfo
 
 
 def utcnow() -> datetime:
@@ -35,28 +35,6 @@ class Doc(BaseModel):
 
     def to_store(self) -> dict[str, Any]:
         return self.model_dump(mode="python", exclude={"id"})
-
-
-_CONTROL = dict.fromkeys([*range(32), 127])  # str.translate table: drop control characters
-
-
-class ClientInfo(BaseModel):
-    """What produced a session or interview. Client-reported, so every field is
-    optional and sanitized, never rejected: non-strings become absent, control characters are
-    stripped, and values are cut to a cap. Unknown keys are ignored."""
-
-    web_version: str | None = Field(None, description="Web build id (git SHA, or `dev`)")
-    user_agent: str | None = Field(None, description="Browser User-Agent, trimmed to 200 chars")
-    recorder_mime: str | None = Field(None, description="MediaRecorder container the web chose")
-    audio_engine: str | None = Field(None, description="Web audio engine name and version")
-
-    @field_validator("web_version", "user_agent", "recorder_mime", "audio_engine", mode="before")
-    @classmethod
-    def _clean(cls, v: Any, info: Any) -> str | None:
-        if not isinstance(v, str):
-            return None
-        out = v.translate(_CONTROL).strip()[: CLIENT_CAPS[info.field_name]]
-        return out or None
 
 
 class BlobPointer(BaseModel):

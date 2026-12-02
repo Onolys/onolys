@@ -30,11 +30,9 @@ from onolys_engine import (
 )
 from pipeline import test_run
 from pipeline.test_run import swap_eval
-from test_logs import failed
+from utils.test_log import failed
 
-from onolys_api.constants import MAX_ATTEMPTS
 from onolys_api.data import docs as data_docs
-from onolys_api.errors import ERROR_CODES, AdapterError
 from onolys_api.runs import docs as run_docs
 from onolys_api.tasks.errors import (
     KIND_BY_CODE,
@@ -44,6 +42,8 @@ from onolys_api.tasks.errors import (
     to_public,
 )
 from onolys_api.transcription.google_chirp import SttProviderError
+from onolys_api.utils.constants import MAX_ATTEMPTS
+from onolys_api.utils.errors import ERROR_CODES, AdapterError
 from tasks import test_worker
 from tasks.test_worker import SID, payload, runner_with
 
@@ -244,8 +244,8 @@ async def test_stubbed_engine_failure_maps_through_run_and_status_body(env, capl
 
 
 def test_output_invalid_has_a_fixed_public_message_and_never_retries():
-    from onolys_api.errors import ERROR_CODES
     from onolys_api.tasks.errors import PUBLIC_MESSAGES, to_public
+    from onolys_api.utils.errors import ERROR_CODES
 
     failure = _output_invalid()
     assert to_public(failure) == ("output_invalid", False)
@@ -348,6 +348,6 @@ def test_every_session_state_is_a_valid_status_state():
     """StatusState derives from SessionState: a new session state must validate in status docs."""
     from typing import get_args
 
-    from onolys_api.constants import SessionState, StatusState
+    from onolys_api.utils.constants import SessionState, StatusState
 
     assert set(get_args(SessionState)) | {"upload_failed"} == set(get_args(StatusState))

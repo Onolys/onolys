@@ -2,7 +2,7 @@ import jsonschema
 import pytest
 from fastapi import HTTPException
 
-from onolys_api.errors import ERROR_CODES, ApiError, error_body
+from onolys_api.utils.errors import ERROR_CODES, ApiError, error_body
 
 pytestmark = pytest.mark.unit
 

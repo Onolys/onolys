@@ -10,7 +10,7 @@ import jsonschema
 import pytest
 from helpers.audio import alice_headers
 
-from onolys_api.errors import ERROR_CODES, ErrorResponse
+from onolys_api.utils.errors import ERROR_CODES, ErrorResponse
 
 pytestmark = pytest.mark.unit
 ROOT = Path(__file__).resolve().parents[3]

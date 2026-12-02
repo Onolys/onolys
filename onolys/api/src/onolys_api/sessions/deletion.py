@@ -22,15 +22,10 @@ import logging
 from collections.abc import Callable
 from datetime import datetime
 
-from onolys_api import constants as c
-from onolys_api import logs
-from onolys_api.constants import SESSION_CANCELLED, SESSION_DELETING
 from onolys_api.data import docs as data_docs
-from onolys_api.data import paths
 from onolys_api.data.blobs import BlobStore
 from onolys_api.data.models import upload_failed_stub, utcnow
 from onolys_api.data.store import ConflictError, Db, NotFoundError, in_transaction, owned
-from onolys_api.errors import ApiError
 from onolys_api.runs import docs as run_docs
 from onolys_api.sessions.state import advance
 from onolys_api.tasks.errors import RetryableError, TaskError
@@ -38,6 +33,10 @@ from onolys_api.tasks.handlers import Handler
 from onolys_api.tasks.queue import TaskPayload, TaskQueue
 from onolys_api.tasks.runner import TaskContext
 from onolys_api.usage.charge import release_once
+from onolys_api.utils import constants as c
+from onolys_api.utils import log, paths
+from onolys_api.utils.constants import SESSION_CANCELLED, SESSION_DELETING
+from onolys_api.utils.errors import ApiError
 
 
 class DeleteIncomplete(Exception):
@@ -78,8 +77,8 @@ def delete_session_data(
 
     removed = data_docs.delete_session(db, uid, sid)
     if removed:
-        logs.emit(
-            "session_deleted", session_id=sid, uid_hash=logs.uid_hash(uid), request_id=request_id
+        log.emit(
+            "session_deleted", session_id=sid, uid_hash=log.uid_hash(uid), request_id=request_id
         )
     return removed
 
@@ -93,7 +92,7 @@ def make_delete_handler(blobs: BlobStore) -> Handler:
         except TaskError:
             raise
         except Exception as e:
-            logs.emit(
+            log.emit(
                 "session_delete_failed", logging.WARNING, session_id=ctx.sid,
                 exc_class=type(e).__name__, request_id=ctx.request_id,
             )  # fmt: skip
@@ -152,7 +151,7 @@ def request_delete(
     try:
         delete_session_data(db, blobs, uid, sid, request_id)
     except Exception as e:
-        logs.emit(
+        log.emit(
             "session_delete_failed", logging.ERROR, session_id=sid,
             exc_class=type(e).__name__, request_id=request_id,
         )
@@ -162,7 +161,7 @@ def request_delete(
             queue.enqueue(TaskPayload(kind="delete", uid=uid, sid=sid,
                                       request_id=request_id, n=at))
         except Exception as qe:
-            logs.emit(
+            log.emit(
                 "delete_enqueue_failed", logging.ERROR, session_id=sid,
                 exc_class=type(qe).__name__, request_id=request_id,
             )

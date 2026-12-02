@@ -15,9 +15,9 @@ from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, ConfigDict, Field
 
 from onolys_api.auth.deps import AuthUser, current_user
-from onolys_api.errors import ERROR_RESPONSES
-from onolys_api.ids import ResourceId
 from onolys_api.rating import cards
+from onolys_api.utils.errors import ERROR_RESPONSES
+from onolys_api.utils.ids import ResourceId
 
 router = APIRouter(prefix="/sessions/{id}/rating", tags=["rating"], responses=ERROR_RESPONSES)
 User = Annotated[AuthUser, Depends(current_user)]

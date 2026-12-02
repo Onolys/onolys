@@ -2,7 +2,7 @@
 
 import hashlib
 
-from onolys_api import constants as c
+from onolys_api.utils import constants as c
 
 
 def collection(name: str, parent: str | None = None) -> str:

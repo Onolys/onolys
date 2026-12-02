@@ -3,7 +3,7 @@
 import pytest
 from onolys_engine import Transcript
 
-from onolys_api.transcription.transcript import (
+from onolys_api.utils.transcript_input import (
     TranscriptInputError,
     parse_transcript_txt,
     validate_transcript_input,
@@ -151,14 +151,14 @@ def test_txt_uses_same_limits():
 
 @pytest.mark.parametrize("tag", ["auto", "en", "en-GB", "fr-FR", "zh-Hant-TW", "fil", "yue"])
 def test_supported_session_language_tags(tag):
-    from onolys_api.transcription.transcript import is_supported_language
+    from onolys_api.utils.transcript_input import is_supported_language
 
     assert is_supported_language(tag)
 
 
 @pytest.mark.parametrize("tag", ["", "english", "zz", "en_US", "Auto", "en-"])
 def test_invalid_session_language_tags(tag):
-    from onolys_api.transcription.transcript import is_supported_language
+    from onolys_api.utils.transcript_input import is_supported_language
 
     assert not is_supported_language(tag)
 
@@ -171,6 +171,6 @@ def test_invalid_session_language_tags(tag):
     ],
 )
 def test_stored_language_keeps_the_request_before_detection(requested, detected, expected):
-    from onolys_api.transcription.transcript import session_language
+    from onolys_api.utils.transcript_input import session_language
 
     assert session_language(requested, detected) == expected

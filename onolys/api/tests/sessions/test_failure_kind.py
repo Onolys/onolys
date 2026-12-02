@@ -18,8 +18,6 @@ from pipeline.test_start_run import READY
 from tasks.test_worker import SID, UID, payload, runner_with
 from tasks.test_worker import repo as worker_repo  # noqa: F401  (fixture)
 
-from onolys_api.config import Settings
-from onolys_api.constants import MAX_SESSION_RETRIES
 from onolys_api.data import docs as data_docs
 from onolys_api.data.models import SessionError
 from onolys_api.sessions import state as m
@@ -30,6 +28,8 @@ from onolys_api.tasks.errors import (
     RetryableError,
     kind_for_code,
 )
+from onolys_api.utils.config import Settings
+from onolys_api.utils.constants import MAX_SESSION_RETRIES
 
 blobs = document_builders.blobs
 

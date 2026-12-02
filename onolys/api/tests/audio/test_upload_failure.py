@@ -11,7 +11,6 @@ from helpers.audio import MAGIC, OK, StubTools, alice_headers, run_validate, tin
 from helpers.firestore import session_paths
 
 from onolys_api.audio.ffmpeg import ProbeResult
-from onolys_api.constants import MAX_UPLOAD_BYTES
 from onolys_api.data import docs as data_docs
 from onolys_api.data.store import NotFoundError
 from onolys_api.runs import docs as run_docs
@@ -21,6 +20,7 @@ from onolys_api.tasks.errors import PermanentError
 from onolys_api.tasks.handlers import HANDLER_SPECS, HandlerSpec
 from onolys_api.tasks.queue import TaskPayload
 from onolys_api.usage import docs as usage_docs
+from onolys_api.utils.constants import MAX_UPLOAD_BYTES
 
 pytestmark = pytest.mark.unit
 INFRA = Path(__file__).resolve().parents[3] / "infra/modules/runtime-core/main.tf"

@@ -33,18 +33,17 @@ from pipeline.test_run import CARD
 from tasks import test_worker
 from tasks.test_worker import SID, UID, payload, runner_with
 
-from onolys_api import logs
 from onolys_api.app import create_app
-from onolys_api.config import Settings
-from onolys_api.constants import MAX_MESSAGE_CHARS, MAX_VALUE_CHARS
 from onolys_api.data import docs as data_docs
-from onolys_api.http import RequestIdMiddleware
-from onolys_api.log_privacy import PhiFilter
-from onolys_api.logs import ALLOWED_FIELDS
 from onolys_api.tasks.errors import PermanentError, RetryableError
 from onolys_api.tasks.queue import TaskPayload
 from onolys_api.transcription import AudioRef, SttParams, Word
 from onolys_api.transcription.providers import FixtureStt, uri_hash
+from onolys_api.utils import log
+from onolys_api.utils.config import Settings
+from onolys_api.utils.constants import MAX_MESSAGE_CHARS, MAX_VALUE_CHARS
+from onolys_api.utils.http import RequestIdMiddleware
+from onolys_api.utils.log import ALLOWED_FIELDS, PhiFilter
 
 # --- logging ---
 
@@ -83,9 +82,9 @@ def test_api_fields_registered():
 
 
 def test_emit_drops_unknown_and_text_fields_and_adds_code_version(caplog):
-    logs.configure(Settings(git_sha="sha9", uid_hmac_key="k"))
+    log.configure(Settings(git_sha="sha9", uid_hmac_key="k"))
     with caplog.at_level(logging.INFO):
-        logs.emit("probe", session_id="s1", transcript="SECRET", surprise="SECRET2", status="ok")
+        log.emit("probe", session_id="s1", transcript="SECRET", surprise="SECRET2", status="ok")
     (d,) = lines(caplog)
     assert d["event"] == "probe" and d["session_id"] == "s1" and d["code_version"] == "sha9"
     assert d["message"] == "probe" and d["severity"] == "INFO"
@@ -93,11 +92,11 @@ def test_emit_drops_unknown_and_text_fields_and_adds_code_version(caplog):
 
 
 def test_uid_hash_is_keyed_hmac_sha256_prefix():
-    logs.configure(Settings(uid_hmac_key="key-1"))
-    h1 = logs.uid_hash("alice")
+    log.configure(Settings(uid_hmac_key="key-1"))
+    h1 = log.uid_hash("alice")
     assert h1 == hmac.new(b"key-1", b"alice", hashlib.sha256).hexdigest()[:16]
-    logs.configure(Settings(uid_hmac_key="key-2"))
-    assert logs.uid_hash("alice") != h1
+    log.configure(Settings(uid_hmac_key="key-2"))
+    assert log.uid_hash("alice") != h1
 
 
 def test_settings_reads_uid_hmac_key_env():
@@ -281,7 +280,7 @@ def test_uvicorn_error_log_has_no_traceback_or_input(capsys):
         TestClient(app).get("/x")
     assert "PHI-SENTINEL-TRANSCRIPT" in str(ei.value)  # the raw exception does carry it
 
-    logs.configure(Settings(git_sha="sha9", uid_hmac_key="k"))
+    log.configure(Settings(git_sha="sha9", uid_hmac_key="k"))
     buf = io.StringIO()
     h = logging.StreamHandler(buf)
     h.setFormatter(logging.Formatter("%(levelname)s %(name)s %(message)s"))
@@ -299,7 +298,7 @@ def test_uvicorn_error_log_has_no_traceback_or_input(capsys):
 
 def test_auth_email_fields_are_logged_without_recipient_or_links(caplog):
     with caplog.at_level(logging.INFO):
-        logs.emit("auth_email", email_kind="verify", outcome="send_failed", provider_status=503,
+        log.emit("auth_email", email_kind="verify", outcome="send_failed", provider_status=503,
                   email="person@example.com", link="https://example.com?oobCode=secret", oobCode="secret")
     (entry,) = lines(caplog)
     assert entry["email_kind"] == "verify"
@@ -313,7 +312,7 @@ def test_auth_email_fields_are_logged_without_recipient_or_links(caplog):
 def test_images_running_litellm_use_local_cost_map():
     import pathlib
 
-    root = pathlib.Path(__file__).resolve().parents[2]
+    root = pathlib.Path(__file__).resolve().parents[3]
     for df in ("api/Dockerfile",):
         assert "LITELLM_LOCAL_MODEL_COST_MAP=True" in (root / df).read_text(), df
 
@@ -345,14 +344,14 @@ def mini_app() -> FastAPI:
     app = FastAPI()
     app.add_middleware(RequestIdMiddleware)
 
-    @app.get("/v1/things/{id}", dependencies=[Depends(logs.bind_session)])
+    @app.get("/v1/things/{id}", dependencies=[Depends(log.bind_session)])
     def sync_thing(id: str):  # sync on purpose: runs in a threadpool copy of the context
-        logs.emit("in_sync_handler")
+        log.emit("in_sync_handler")
         return {}
 
     @app.get("/v1/plain")
     def plain():
-        logs.emit("in_plain_handler")
+        log.emit("in_plain_handler")
         return {}
 
     return app
@@ -381,7 +380,7 @@ async def test_client_version_bound_from_header_and_sanitized(cap):
 
 async def test_context_is_clean_after_request(cap):
     await get(mini_app(), "/v1/things/" + "a" * 32, **{"X-Request-ID": "r1"})
-    assert logs.snapshot() == {}
+    assert log.snapshot() == {}
 
 
 async def test_sync_endpoint_on_id_route_logs_with_session_id(cap):
@@ -420,13 +419,13 @@ IDS = {"session_id": SID, "run_id": "r1", "request_id": "req-1", "step": "valida
 
 def test_handle_lines_carry_all_four_ids_and_context_is_clean_after(repo, cap):  # noqa: F811
     def fn(ctx):
-        logs.emit("inside_handler")
+        log.emit("inside_handler")
 
     runner = runner_with(repo, fn)
     runner.handle(payload(run_id="r1"))
     (line,) = by_event(cap, "inside_handler")
     assert {k: line[k] for k in IDS} == IDS
-    assert logs.snapshot() == {}
+    assert log.snapshot() == {}
 
 
 def test_error_path_lines_carry_ids_and_context_is_clean(repo, cap):  # noqa: F811
@@ -437,7 +436,7 @@ def test_error_path_lines_carry_ids_and_context_is_clean(repo, cap):  # noqa: F8
     runner.handle(payload(run_id="r1"))
     (line,) = by_event(cap, "step_failed")
     assert {k: line[k] for k in IDS} == IDS
-    assert logs.snapshot() == {}
+    assert log.snapshot() == {}
 
 
 def test_bookkeeping_failed_and_unhandled_lines_gain_ids_through_context(repo, cap, monkeypatch):  # noqa: F811
@@ -455,7 +454,7 @@ def test_bookkeeping_failed_and_unhandled_lines_gain_ids_through_context(repo, c
         line["session_id"] == SID and line["request_id"] == "req-1" and line["step"] == "validate"
     )
     assert line["exc_class"] == "ServiceUnavailable"
-    assert logs.snapshot() == {}
+    assert log.snapshot() == {}
 
 
 def test_cancellation_check_logs_a_storage_failure(repo, cap, monkeypatch):  # noqa: F811
@@ -478,7 +477,7 @@ def test_context_clean_even_if_handler_raises_base_exception(repo, cap):  # noqa
     runner = runner_with(repo, boom)
     with pytest.raises(KeyboardInterrupt):
         runner.handle(payload(run_id="r1"))
-    assert logs.snapshot() == {}
+    assert log.snapshot() == {}
 
 
 def test_no_handler_line_has_ids_and_context_is_clean(repo, cap):  # noqa: F811
@@ -486,20 +485,20 @@ def test_no_handler_line_has_ids_and_context_is_clean(repo, cap):  # noqa: F811
     runner.handle(TaskPayload(kind="delete", uid=UID, sid=SID, request_id="req-1"))
     (line,) = by_event(cap, "no_handler")
     assert line["session_id"] == SID and line["request_id"] == "req-1"
-    assert logs.snapshot() == {}
+    assert log.snapshot() == {}
 
 
 def test_interview_task_binds_interview_id_as_session_id(repo, cap):  # noqa: F811
     iid = "d" * 32
 
     def fn(ctx):
-        logs.emit("in_sweep")
+        log.emit("in_sweep")
 
     runner = runner_with(repo, fn, kind="interview-sweep", claim=False, step=None)
     runner.handle(TaskPayload(kind="interview-sweep", uid=UID, sid=iid, request_id="rq"))
     (line,) = by_event(cap, "in_sweep")
     assert line["session_id"] == iid and line["step"] == "interview-sweep"
-    assert logs.snapshot() == {}
+    assert log.snapshot() == {}
 
 
 # ---- voice ----
@@ -530,7 +529,7 @@ def stderr_lines(capsys, monkeypatch):
     names = ("onolys_engine", "onolys_api.events", "litellm", "LiteLLM", "LiteLLM Router", "LiteLLM Proxy")
     saved = {n: (list(logging.getLogger(n).handlers), logging.getLogger(n).level,
                  logging.getLogger(n).propagate) for n in names}  # fmt: skip
-    logs.configure(SimpleNamespace(git_sha="e2e", uid_hmac_key="k"))
+    log.configure(SimpleNamespace(git_sha="e2e", uid_hmac_key="k"))
     capsys.readouterr()
 
     def lines() -> list[dict]:
@@ -547,7 +546,7 @@ def test_worker_task_every_line_has_four_ids(repo, stderr_lines):  # noqa: F811
     def fn(ctx):
         log_event("from_miti", calls=1)
         logging.getLogger("litellm").warning("plain litellm warning")
-        logs.emit("from_api_emit")
+        log.emit("from_api_emit")
 
     runner_with(repo, fn).handle(payload(run_id="r1"))
     out = stderr_lines()
@@ -563,9 +562,9 @@ async def test_sync_route_line_has_session_id(stderr_lines):
     app = FastAPI()
     app.add_middleware(RequestIdMiddleware)
 
-    @app.get("/v1/things/{id}", dependencies=[Depends(logs.bind_session)])
+    @app.get("/v1/things/{id}", dependencies=[Depends(log.bind_session)])
     def sync_thing(id: str):
-        logs.emit("in_sync_handler")
+        log.emit("in_sync_handler")
         return {}
 
     sid = "a" * 32
@@ -603,7 +602,7 @@ def test_sentinel_transcript_and_provider_exception_never_logged(repo, stderr_li
 
 
 def test_second_task_does_not_carry_first_tasks_ids(repo, stderr_lines):  # noqa: F811
-    first = runner_with(repo, lambda ctx: logs.emit("first_task"))
+    first = runner_with(repo, lambda ctx: log.emit("first_task"))
     first.handle(payload(run_id="r1"))
     assert [d for d in stderr_lines() if d.get("event") == "first_task"]
 
@@ -635,7 +634,7 @@ def cfg(capsys, monkeypatch):
     saved_root = (list(root.handlers), root.level)
     saved = {n: (list(logging.getLogger(n).handlers), logging.getLogger(n).level,
                  logging.getLogger(n).propagate) for n in NAMES}  # fmt: skip
-    logs.configure(SimpleNamespace(git_sha="abc123", uid_hmac_key="k"))
+    log.configure(SimpleNamespace(git_sha="abc123", uid_hmac_key="k"))
     capsys.readouterr()
 
     def lines():
@@ -653,7 +652,7 @@ def cfg(capsys, monkeypatch):
 
 
 def test_failed_line_has_top_level_status_failed_and_request_id(cfg):
-    logs.failed(
+    log.failed(
         "run_failed", session_id="s1", run_id="r1", step="run", error_code="llm_failed",
         exc_class="LLMError", request_id="rq-7",
     )
@@ -665,8 +664,8 @@ def test_failed_line_has_top_level_status_failed_and_request_id(cfg):
 
 
 def test_request_id_comes_from_the_bound_context_when_not_explicit(cfg):
-    with logs.log_context(request_id="rq-ctx", session_id="s1"):
-        logs.emit("probe", status="failed")
+    with log.log_context(request_id="rq-ctx", session_id="s1"):
+        log.emit("probe", status="failed")
     (d,) = cfg()
     assert d["status"] == "failed" and d["request_id"] == "rq-ctx" and d["session_id"] == "s1"
 
@@ -679,8 +678,8 @@ def test_engine_log_event_status_and_request_id_pass_through_unchanged(cfg):
 
 
 def test_allowlist_is_the_engine_fields_plus_the_api_ones():
-    assert LOG_FIELDS <= logs.ALLOWED_FIELDS and logs.API_FIELDS <= logs.ALLOWED_FIELDS
-    assert {"status", "request_id"} <= LOG_FIELDS and {"status", "request_id"} <= logs.API_FIELDS
+    assert LOG_FIELDS <= log.ALLOWED_FIELDS and log.API_FIELDS <= log.ALLOWED_FIELDS
+    assert {"status", "request_id"} <= LOG_FIELDS and {"status", "request_id"} <= log.API_FIELDS
 
 
 # ---- the PHI filter ----
@@ -698,7 +697,7 @@ def test_phi_filter_drops_text_like_and_unknown_fields_and_caps_values(cfg):
 
 
 def test_phi_filter_still_redacts_with_the_handler_installed(cfg):
-    logs.emit("probe", session_id="s1", transcript=SENTINEL, surprise=SENTINEL, status="ok")
+    log.emit("probe", session_id="s1", transcript=SENTINEL, surprise=SENTINEL, status="ok")
     out = cfg()
     assert SENTINEL not in json.dumps(out) and out[0]["session_id"] == "s1"
 
@@ -751,7 +750,7 @@ def test_filter_is_safe_to_run_twice_on_one_record():
 
 
 def test_info_line_has_event_context_and_code_version(cfg):
-    with logs.log_context(session_id="s1", run_id="r1", step="rate"):
+    with log.log_context(session_id="s1", run_id="r1", step="rate"):
         log_event("hello", calls=2)
     (d,) = cfg()
     assert d["severity"] == "INFO" and d["message"] == d["event"] == "hello"
@@ -760,7 +759,7 @@ def test_info_line_has_event_context_and_code_version(cfg):
 
 
 def test_explicit_field_beats_context(cfg):
-    with logs.log_context(session_id="from-ctx", step="a"):
+    with log.log_context(session_id="from-ctx", step="a"):
         log_event("ev", session_id="explicit")
     (d,) = cfg()
     assert d["session_id"] == "explicit" and d["step"] == "a"
@@ -770,7 +769,7 @@ def test_litellm_warning_kept_debug_dropped_no_duplicates(cfg):
     import litellm
 
     # `import litellm` (re)adds its own handlers; configuring again removes them
-    logs.configure(SimpleNamespace(git_sha="abc123", uid_hmac_key="k"))
+    log.configure(SimpleNamespace(git_sha="abc123", uid_hmac_key="k"))
     for name in ("LiteLLM", "LiteLLM Router", "LiteLLM Proxy", "litellm"):
         lg = logging.getLogger(name)
         lg.debug("dbg %s", name)
@@ -800,7 +799,7 @@ def test_third_party_info_dropped_warning_kept_first_party_info_kept(cfg):
 
 
 def test_configure_twice_does_not_duplicate(cfg):
-    logs.configure(SimpleNamespace(git_sha="abc123", uid_hmac_key="k"))
+    log.configure(SimpleNamespace(git_sha="abc123", uid_hmac_key="k"))
     log_event("once")
     assert len(cfg()) == 1
 
@@ -818,7 +817,7 @@ def test_litellm_log_env_not_left_set(monkeypatch):
     root = logging.getLogger()
     before = list(root.handlers)
     try:
-        logs.configure(SimpleNamespace(git_sha="x", uid_hmac_key="k"))
+        log.configure(SimpleNamespace(git_sha="x", uid_hmac_key="k"))
         import os
 
         assert "LITELLM_LOG" not in os.environ
@@ -828,8 +827,8 @@ def test_litellm_log_env_not_left_set(monkeypatch):
 
 def test_configure_does_not_import_litellm():
     code = (
-        "import sys\nfrom types import SimpleNamespace\nfrom onolys_api import logs\n"
-        "logs.configure(SimpleNamespace(git_sha='x', uid_hmac_key='k'))\n"
+        "import sys\nfrom types import SimpleNamespace\nfrom onolys_api.utils import log\n"
+        "log.configure(SimpleNamespace(git_sha='x', uid_hmac_key='k'))\n"
         "print('litellm' in sys.modules)"
     )
     r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120)
@@ -841,38 +840,38 @@ def test_configure_does_not_import_litellm():
 
 
 def test_bind_reset_restores_prior():
-    t1 = logs.bind(session_id="s1", step="a")
-    t2 = logs.bind(session_id="s2")
-    assert logs.snapshot() == {"session_id": "s2", "step": "a"}
-    logs.reset(t2)
-    assert logs.snapshot() == {"session_id": "s1", "step": "a"}
-    logs.reset(t1)
-    assert logs.snapshot() == {}
+    t1 = log.bind(session_id="s1", step="a")
+    t2 = log.bind(session_id="s2")
+    assert log.snapshot() == {"session_id": "s2", "step": "a"}
+    log.reset(t2)
+    assert log.snapshot() == {"session_id": "s1", "step": "a"}
+    log.reset(t1)
+    assert log.snapshot() == {}
 
 
 def test_nested_overrides_only_given_keys_and_no_leak_after_exception():
-    with logs.log_context(session_id="s", run_id="r", step="x"):
-        with logs.log_context(step="y"):
-            assert logs.snapshot() == {"session_id": "s", "run_id": "r", "step": "y"}
-        assert logs.snapshot() == {"session_id": "s", "run_id": "r", "step": "x"}
-    assert logs.snapshot() == {}
-    with pytest.raises(RuntimeError), logs.log_context(request_id="q"):
+    with log.log_context(session_id="s", run_id="r", step="x"):
+        with log.log_context(step="y"):
+            assert log.snapshot() == {"session_id": "s", "run_id": "r", "step": "y"}
+        assert log.snapshot() == {"session_id": "s", "run_id": "r", "step": "x"}
+    assert log.snapshot() == {}
+    with pytest.raises(RuntimeError), log.log_context(request_id="q"):
         raise RuntimeError
-    assert logs.snapshot() == {}
+    assert log.snapshot() == {}
 
 
 def test_snapshot_omits_none_and_unknown_keys_are_rejected():
-    with logs.log_context(session_id="s", run_id=None):
-        assert logs.snapshot() == {"session_id": "s"}
+    with log.log_context(session_id="s", run_id=None):
+        assert log.snapshot() == {"session_id": "s"}
     with pytest.raises(ValueError):
-        logs.bind(bogus="x")
+        log.bind(bogus="x")
 
 
 def test_ids_survive_asyncio_run_and_to_thread():
     async def inner():
-        return logs.snapshot(), await asyncio.to_thread(logs.snapshot)
+        return log.snapshot(), await asyncio.to_thread(log.snapshot)
 
-    with logs.log_context(session_id="s", step="z"):
+    with log.log_context(session_id="s", step="z"):
         a, b = asyncio.run(inner())
     assert a == b == {"session_id": "s", "step": "z"}
 

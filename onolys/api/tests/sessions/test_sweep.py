@@ -8,7 +8,6 @@ from helpers.auth import emulator_token
 from helpers.firestore import session_paths
 
 from onolys_api.app import create_app
-from onolys_api.constants import MAX_SESSION_RETRIES
 from onolys_api.data import docs as data_docs
 from onolys_api.data.models import SessionDoc, SessionStatusDoc, StepRecord
 from onolys_api.pipeline import start as pipeline_start
@@ -19,6 +18,7 @@ from onolys_api.sessions.sweep import run_sweep, settle_if_stale
 from onolys_api.tasks.queue import TaskPayload, task_name
 from onolys_api.usage import charge as usage_charge
 from onolys_api.usage.limits import LimitDefaults
+from onolys_api.utils.constants import MAX_SESSION_RETRIES
 
 pytestmark = pytest.mark.unit
 T0 = datetime(2026, 1, 1, 12, 0, tzinfo=UTC)

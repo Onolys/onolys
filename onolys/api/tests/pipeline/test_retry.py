@@ -15,12 +15,8 @@ from starlette.testclient import TestClient
 from tasks.test_worker import SID, UID, runner_with
 from tasks.test_worker import repo as worker_repo  # noqa: F401  (fixture)
 
-from onolys_api import constants
-from onolys_api.config import Settings
-from onolys_api.constants import MAX_SESSION_RETRIES
 from onolys_api.data import docs as data_docs
 from onolys_api.data.models import SessionError
-from onolys_api.data.paths import original_key, staging_key
 from onolys_api.pipeline.presets import PresetResolver
 from onolys_api.pipeline.start import retry_session
 from onolys_api.runs import docs as run_docs
@@ -29,6 +25,10 @@ from onolys_api.sessions.state import TRANSITIONS, advance
 from onolys_api.tasks.errors import RetryableError, kind_for_code
 from onolys_api.tasks.queue import TaskPayload, task_name
 from onolys_api.usage import limits as caps
+from onolys_api.utils import constants
+from onolys_api.utils.config import Settings
+from onolys_api.utils.constants import MAX_SESSION_RETRIES
+from onolys_api.utils.paths import original_key, staging_key
 from pipeline.test_first_run import (
     RecordingQueue,
     make_client,

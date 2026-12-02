@@ -7,7 +7,7 @@ from typing import Any
 from onolys_engine import FixtureClient, Transcript, fixture_reply
 
 from helpers.engine_data import FIXTURES
-from onolys_api.constants import MITI_EVALUATION
+from onolys_api.utils.constants import MITI_EVALUATION
 
 EVALUATION = FIXTURES / "evaluation"
 

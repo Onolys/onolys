@@ -2,8 +2,19 @@
 
 from onolys_engine import Transcript
 
-from onolys_api.config import Settings
-from onolys_api.constants import (
+from onolys_api.data import docs as data_docs
+from onolys_api.data.blobs import BlobStore
+from onolys_api.data.models import SessionDoc
+from onolys_api.data.store import Db
+from onolys_api.pipeline.engine import validate_coded_input
+from onolys_api.pipeline.start import maybe_start_first_run
+from onolys_api.sessions import lifecycle as sessions_lifecycle
+from onolys_api.sessions.lifecycle import owned_open
+from onolys_api.sessions.state import invalid_state, transition_plan
+from onolys_api.tasks.queue import TaskQueue
+from onolys_api.transcription.transcript import store_transcript
+from onolys_api.utils.config import Settings
+from onolys_api.utils.constants import (
     SAMPLE_MAX_CHARS,
     SAMPLES_PER_SPEAKER,
     SESSION_CANCELLED,
@@ -13,18 +24,8 @@ from onolys_api.constants import (
     TRANSCRIPT_ID,
     SessionState,
 )
-from onolys_api.data import docs as data_docs
-from onolys_api.data.blobs import BlobStore
-from onolys_api.data.models import SessionDoc
-from onolys_api.data.store import Db
-from onolys_api.errors import ApiError
-from onolys_api.pipeline.engine import validate_coded_input
-from onolys_api.pipeline.start import maybe_start_first_run
-from onolys_api.sessions import lifecycle as sessions_lifecycle
-from onolys_api.sessions.lifecycle import owned_open
-from onolys_api.sessions.state import invalid_state, transition_plan
-from onolys_api.tasks.queue import TaskQueue
-from onolys_api.transcription.transcript import speaker_samples, store_transcript
+from onolys_api.utils.errors import ApiError
+from onolys_api.utils.transcript_input import speaker_samples
 
 
 def transcript_upload_session(db: Db, uid: str, sid: str) -> SessionDoc:

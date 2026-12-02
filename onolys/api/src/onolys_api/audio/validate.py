@@ -20,11 +20,22 @@ import tempfile
 from collections.abc import Callable
 from pathlib import Path
 
-from onolys_api import logs
 from onolys_api.audio.ffmpeg import AudioTools, ProbeResult, ToolError
-from onolys_api.audio_formats import sniff
-from onolys_api.config import Settings
-from onolys_api.constants import (
+from onolys_api.data import docs as data_docs
+from onolys_api.data.blobs import BlobNotFoundError, BlobStore
+from onolys_api.data.models import RecordingDoc
+from onolys_api.data.store import ConflictError, NotFoundError
+from onolys_api.sessions.deletion import discard_upload_data
+from onolys_api.sessions.lifecycle import ensure_active as _ensure_active
+from onolys_api.sessions.state import advance
+from onolys_api.tasks.errors import Cancelled, PermanentError, UploadFailedError
+from onolys_api.tasks.handlers import Handler
+from onolys_api.tasks.queue import TaskPayload
+from onolys_api.tasks.runner import TaskContext
+from onolys_api.utils import log, paths
+from onolys_api.utils.audio_formats import sniff
+from onolys_api.utils.config import Settings
+from onolys_api.utils.constants import (
     AUDIO_CHECK_EVENT,
     AUDIO_CHECK_MISMATCH,
     AUDIO_CHECK_NO_INTERVIEW,
@@ -44,19 +55,8 @@ from onolys_api.constants import (
     SHORT_WARNING,
     UNKNOWN_DURATION_MARGIN_S,
 )
-from onolys_api.data import docs as data_docs
-from onolys_api.data import paths
-from onolys_api.data.blobs import BlobNotFoundError, BlobStore
-from onolys_api.data.models import ClientInfo, RecordingDoc
-from onolys_api.data.paths import canonical_key, original_key, staging_key
-from onolys_api.data.store import ConflictError, NotFoundError
-from onolys_api.sessions.deletion import discard_upload_data
-from onolys_api.sessions.lifecycle import ensure_active as _ensure_active
-from onolys_api.sessions.state import advance
-from onolys_api.tasks.errors import Cancelled, PermanentError, UploadFailedError
-from onolys_api.tasks.handlers import Handler
-from onolys_api.tasks.queue import TaskPayload
-from onolys_api.tasks.runner import TaskContext
+from onolys_api.utils.http import ClientInfo
+from onolys_api.utils.paths import canonical_key, original_key, staging_key
 from onolys_api.voice import docs as interview_docs
 from onolys_api.voice.docs import InterviewDoc
 
@@ -89,7 +89,7 @@ def log_interview_audio_check(
         return getattr(iv_client, name, None) or getattr(session_client, name, None)
 
     up, rel = _r1(uploaded_s), _r1(relay_s)
-    logs.emit(
+    log.emit(
         AUDIO_CHECK_EVENT,
         logging.INFO if result == AUDIO_CHECK_OK else logging.WARNING,
         session_id=session_id,

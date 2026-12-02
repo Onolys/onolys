@@ -7,13 +7,13 @@ import pytest
 from helpers.auth import emulator_token
 from onolys_engine import MITI_MAX_CODED_MINUTES, MITI_MAX_CODED_WORDS
 
-from onolys_api import constants
 from onolys_api.app import create_app
 from onolys_api.audio import rules as audio
-from onolys_api.audio_formats import sniff
-from onolys_api.config import Settings
-from onolys_api.constants import MAX_UPLOAD_BYTES, SHORT_RECORDING_S
 from onolys_api.data.local_blobs import LocalBlobStore
+from onolys_api.utils import constants
+from onolys_api.utils.audio_formats import sniff
+from onolys_api.utils.config import Settings
+from onolys_api.utils.constants import MAX_UPLOAD_BYTES, SHORT_RECORDING_S
 
 
 def test_unavailable_preset_config_is_not_papered_over_with_a_default_duration():

@@ -9,8 +9,8 @@ from helpers.upload_requests import RecordingQueue, _staged_session  # noqa: F40
 
 from onolys_api.audio import uploads
 from onolys_api.data import docs as data_docs
-from onolys_api.data.paths import staging_key
 from onolys_api.sessions import lifecycle as sessions_lifecycle
+from onolys_api.utils.paths import staging_key
 
 pytestmark = pytest.mark.unit
 

@@ -1,7 +1,7 @@
 """Upload validation: transcript and gold checks, bounded multipart."""
 
-from onolys_api.request_body import BodyTooLarge, bounded_stream
-from onolys_api.transcription.transcript import (
+from onolys_api.utils.request_body import BodyTooLarge, bounded_stream
+from onolys_api.utils.transcript_input import (
     inferred_clinician_speaker,
     speaker_samples,
 )

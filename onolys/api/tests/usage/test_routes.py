@@ -7,9 +7,9 @@ import pytest
 from helpers.auth import emulator_token
 
 from onolys_api.app import create_app
-from onolys_api.config import Settings
 from onolys_api.data import docs as data_docs
 from onolys_api.data.local_blobs import LocalBlobStore
+from onolys_api.utils.config import Settings
 
 
 def alice_headers():

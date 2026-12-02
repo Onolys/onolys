@@ -18,7 +18,6 @@ from onolys_engine import Transcript, TranscriptTurn
 from starlette.testclient import TestClient
 
 from onolys_api.app import create_app
-from onolys_api.config import Settings
 from onolys_api.data import docs as data_docs
 from onolys_api.data.local_blobs import LocalBlobStore
 from onolys_api.data.models import SttInfo
@@ -32,6 +31,7 @@ from onolys_api.sessions.state import advance
 from onolys_api.tasks.queue import TaskPayload
 from onolys_api.usage import docs as usage_docs
 from onolys_api.usage import limits as caps
+from onolys_api.utils.config import Settings
 
 pytestmark = pytest.mark.unit
 TID = "current"

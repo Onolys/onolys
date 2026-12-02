@@ -5,7 +5,6 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from onolys_engine import Transcript
 
-from onolys_api.config import Settings
 from onolys_api.data import docs as data_docs
 from onolys_api.data.models import (
     RecordingDoc,
@@ -13,8 +12,6 @@ from onolys_api.data.models import (
     SessionStatusDoc,
     SttInfo,
 )
-from onolys_api.data.paths import canonical_key
-from onolys_api.errors import AdapterError
 from onolys_api.pipeline.engine import coded_input_error
 from onolys_api.sessions.lifecycle import ensure_active
 from onolys_api.sessions.state import advance
@@ -24,6 +21,9 @@ from onolys_api.tasks.runner import TaskRunner
 from onolys_api.transcription import AudioRef, SttAdapter, SttParams, Word
 from onolys_api.transcription.providers import FixtureStt, uri_hash
 from onolys_api.transcription.transcribe import make_transcribe_handler
+from onolys_api.utils.config import Settings
+from onolys_api.utils.errors import AdapterError
+from onolys_api.utils.paths import canonical_key
 
 UID, SID = "u1", "s1"
 T0 = datetime(2026, 1, 1, tzinfo=UTC)

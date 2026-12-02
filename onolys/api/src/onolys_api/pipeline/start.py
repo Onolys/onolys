@@ -6,24 +6,10 @@ from uuid import uuid4
 from onolys_engine import CodedSpan
 from pydantic import BaseModel, ConfigDict, Field
 
-from onolys_api import constants as c
-from onolys_api import logs
-from onolys_api.config import Settings
-from onolys_api.constants import (
-    CANONICAL_TYPES,
-    RUN_START_PROGRESS,
-    SESSION_DELETING,
-    SESSION_FAILED,
-    SESSION_RUNNING,
-    STATE_PROGRESS,
-    SessionState,
-)
 from onolys_api.data import docs as data_docs
 from onolys_api.data.blobs import BlobStore
 from onolys_api.data.models import SessionDoc, SessionError, retry_allowed
-from onolys_api.data.paths import original_key, staging_key
 from onolys_api.data.store import Db, NotFoundError
-from onolys_api.errors import ApiError
 from onolys_api.pipeline import reservations as pipeline_reservations
 from onolys_api.pipeline.engine import validate_coded_input
 from onolys_api.pipeline.presets import PresetResolver, UnknownPreset
@@ -42,6 +28,20 @@ from onolys_api.tasks.queue import TaskPayload, TaskQueue
 from onolys_api.usage import limits as caps
 from onolys_api.usage.charge import release_once
 from onolys_api.usage.limits import LimitDefaults
+from onolys_api.utils import constants as c
+from onolys_api.utils import log
+from onolys_api.utils.config import Settings
+from onolys_api.utils.constants import (
+    CANONICAL_TYPES,
+    RUN_START_PROGRESS,
+    SESSION_DELETING,
+    SESSION_FAILED,
+    SESSION_RUNNING,
+    STATE_PROGRESS,
+    SessionState,
+)
+from onolys_api.utils.errors import ApiError
+from onolys_api.utils.paths import original_key, staging_key
 
 
 class RunRequest(BaseModel):
@@ -75,7 +75,7 @@ def maybe_start_first_run(
     )  # fmt: skip
     if outcome != "started":
         if outcome in ("daily_cap", "concurrent"):
-            logs.emit(
+            log.emit(
                 "first_run_held",
                 session_id=sid,
                 error_code=c.HELD_ERROR_CODE[outcome],
@@ -87,7 +87,7 @@ def maybe_start_first_run(
             TaskPayload(kind=c.TASK_RUN, uid=uid, sid=sid, run_id=run_id, request_id=request_id)
         )
     except Exception as e:
-        logs.failed(
+        log.failed(
             "run_failed", session_id=sid, run_id=run_id, step=c.TASK_RUN,
             error_code=c.ERROR_UPSTREAM_UNAVAILABLE, exc_class=type(e).__name__,
             request_id=request_id,
@@ -175,7 +175,7 @@ def create_run(
             )
         )  # fmt: skip
     except Exception as e:
-        logs.failed(
+        log.failed(
             "run_failed", session_id=id, run_id=run_id, step=c.TASK_RUN,
             error_code=c.ERROR_UPSTREAM_UNAVAILABLE, exc_class=type(e).__name__,
             request_id=request_id,
@@ -236,7 +236,7 @@ def retry_session(
     try:
         queue.enqueue(TaskPayload(kind=step, uid=uid, sid=id, request_id=request_id, retry=retries))  # type: ignore[arg-type]
     except Exception as e:
-        logs.failed(
+        log.failed(
             "step_failed", session_id=id, step=step, error_code=c.ERROR_UPSTREAM_UNAVAILABLE,
             exc_class=type(e).__name__, request_id=request_id,
         )

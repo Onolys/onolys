@@ -20,8 +20,9 @@ from fastapi import APIRouter, WebSocket
 from google.api_core.exceptions import GoogleAPIError
 from starlette.websockets import WebSocketDisconnect, WebSocketState
 
-from onolys_api import logs
-from onolys_api.constants import (
+from onolys_api.data.store import NotFoundError
+from onolys_api.utils import log
+from onolys_api.utils.constants import (
     INTERVIEW_ABANDONED,
     INTERVIEW_ENDED,
     INTERVIEW_LIVE,
@@ -35,8 +36,7 @@ from onolys_api.constants import (
     RELAY_REOPEN_BACKOFF_S,
     RELAY_SUBPROTOCOL,
 )
-from onolys_api.data.store import NotFoundError
-from onolys_api.errors import ApiError
+from onolys_api.utils.errors import ApiError
 from onolys_api.voice import docs as interview_docs
 from onolys_api.voice import service
 from onolys_api.voice.docs import InterviewDoc
@@ -136,7 +136,7 @@ class Relay:
             )
         except (ApiError, GoogleAPIError, ConnectionError, TimeoutError) as exc:
             if not isinstance(exc, ApiError) or exc.status >= 500:
-                logs.emit("relay_auth_failed", logging.WARNING, exc_class=logs.exception_class(exc))
+                log.emit("relay_auth_failed", logging.WARNING, exc_class=log.exception_class(exc))
             return None
         return user.uid
 
@@ -181,7 +181,7 @@ class Relay:
         try:
             await self._serve(conn)
         except Exception as e:  # noqa: BLE001
-            logs.emit("voice_error", logging.ERROR, exc_class=type(e).__name__)
+            log.emit("voice_error", logging.ERROR, exc_class=type(e).__name__)
             await self.fail("internal_error", 1011)
         finally:
             if registry.get(self.iid) is conn:
@@ -267,7 +267,7 @@ class Relay:
             await self._checkpoint(timer, disconnected=True)
             await self.fail("upstream_unavailable", 1011)
             return
-        logs.emit("voice_open", outcome="resumed" if resumed else "new")
+        log.emit("voice_open", outcome="resumed" if resumed else "new")
         try:
             await self.send_json({
                 "type": "ready", "resumed": resumed, "elapsed_s": round(timer.elapsed(), 3),
@@ -322,7 +322,7 @@ class Relay:
             await self.close(1000)
         else:  # client dropped: keep the interview live for a re-attach
             await self._checkpoint(timer, disconnected=True)
-        logs.emit("voice_close", outcome=outcome, elapsed_s=round(elapsed, 1))
+        log.emit("voice_close", outcome=outcome, elapsed_s=round(elapsed, 1))
 
     # ---- state ----
 

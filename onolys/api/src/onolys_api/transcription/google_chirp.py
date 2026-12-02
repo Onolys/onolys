@@ -12,7 +12,6 @@ from typing import Any, Protocol
 
 from onolys_engine import EngineError, InputError, SttRun
 
-from onolys_api.constants import CHIRP_ADAPTER_VERSION, STT_DEFAULT_LOCATION, STT_GLOBAL_ENDPOINT
 from onolys_api.transcription import (
     AudioRef,
     SttAdapter,
@@ -21,6 +20,11 @@ from onolys_api.transcription import (
     Word,
     finish_poll,
     log_submit,
+)
+from onolys_api.utils.constants import (
+    CHIRP_ADAPTER_VERSION,
+    STT_DEFAULT_LOCATION,
+    STT_GLOBAL_ENDPOINT,
 )
 
 _MS = timedelta(milliseconds=1)

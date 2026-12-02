@@ -5,7 +5,7 @@ from typing import Literal, NotRequired, TypedDict
 from onolys_engine import EngineError
 from pydantic import BaseModel, Field
 
-from onolys_api.constants import ERROR_SCHEMA_VERSION
+from onolys_api.utils.constants import ERROR_SCHEMA_VERSION
 
 
 class AdapterError(EngineError):

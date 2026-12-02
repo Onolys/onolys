@@ -10,15 +10,11 @@ from fastapi import APIRouter, Depends, FastAPI
 from onolys_engine import ConfigError
 from pydantic import BaseModel
 
-from onolys_api import logs
-from onolys_api.api_docs import DESCRIPTION, add_error_responses
 from onolys_api.audio import routes as audio_routes
 from onolys_api.audio.ffmpeg import AudioTools, FfmpegTools
 from onolys_api.audio.validate import make_validate_handler
 from onolys_api.auth.deps import Authenticator
 from onolys_api.auth.verify import GoogleInvokerVerifier
-from onolys_api.config import Settings
-from onolys_api.constants import LOCAL_ENVS
 from onolys_api.data.blobs import BlobStore
 from onolys_api.data.local_blobs import LocalBlobStore
 from onolys_api.data.routes import make_local_blob_router
@@ -26,9 +22,7 @@ from onolys_api.data.store import Db
 from onolys_api.email import routes as auth_email_routes
 from onolys_api.email.providers import AuthLinks, EmailSender, build_auth_links, build_email_sender
 from onolys_api.email.service import AuthEmailService, make_reset_email_handler
-from onolys_api.errors import ERROR_RESPONSES
 from onolys_api.factory import Adapters, build_adapters, build_db
-from onolys_api.http import install_http
 from onolys_api.pipeline import routes as run_routes
 from onolys_api.pipeline.engine import coded_input_error
 from onolys_api.pipeline.presets import PresetResolver
@@ -48,6 +42,12 @@ from onolys_api.tasks.queue import InProcessQueue, build_queue
 from onolys_api.tasks.runner import TaskRunner
 from onolys_api.transcription.transcribe import make_transcribe_handler
 from onolys_api.usage import routes as usage_routes
+from onolys_api.utils import log
+from onolys_api.utils.api_docs import DESCRIPTION, add_error_responses
+from onolys_api.utils.config import Settings
+from onolys_api.utils.constants import LOCAL_ENVS
+from onolys_api.utils.errors import ERROR_RESPONSES
+from onolys_api.utils.http import install_http
 from onolys_api.voice import relay as voice_relay
 from onolys_api.voice import service as voice_service
 from onolys_api.voice.provider import (
@@ -114,7 +114,7 @@ def create_app(
     auth_links: AuthLinks | None = None,
 ) -> FastAPI:
     settings = settings or Settings.from_env()
-    logs.configure(settings)
+    log.configure(settings)
     app = FastAPI(
         title="Onolys API",
         version="0.1.0",
@@ -195,7 +195,7 @@ def create_app(
     install_http(app, settings)
 
     router = APIRouter(prefix="/v1")
-    by_id = [Depends(logs.bind_session)]  # sets session_id for lines logged during the request
+    by_id = [Depends(log.bind_session)]  # sets session_id for lines logged during the request
 
     @router.get(
         "/healthz",

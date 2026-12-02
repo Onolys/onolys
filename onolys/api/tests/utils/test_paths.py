@@ -5,8 +5,9 @@ import json
 
 import pytest
 
-from onolys_api.data import blobs, paths
+from onolys_api.data import blobs
 from onolys_api.data.local_blobs import LocalBlobStore
+from onolys_api.utils import paths
 
 
 @pytest.mark.parametrize(("actual", "expected"), [
@@ -39,7 +40,7 @@ def test_idempotency_keeps_null_separated_hash():
 
 
 def test_blob_boundary_and_unicode_roundtrip(tmp_path):
-    from onolys_api.constants import MAX_INLINE_BYTES
+    from onolys_api.utils.constants import MAX_INLINE_BYTES
 
     store = LocalBlobStore(tmp_path)
     overhead = len(json.dumps({"text": ""}, separators=(",", ":")).encode())

@@ -14,7 +14,6 @@ from pydantic import BaseModel
 
 from onolys_api.app import create_app
 from onolys_api.audio.routes import AudioUploadRequest, AudioUploadResponse, UploadLimits
-from onolys_api.config import Settings
 from onolys_api.data.local_blobs import LocalBlobStore
 from onolys_api.data.store import Db
 from onolys_api.pipeline.routes import (
@@ -39,6 +38,7 @@ from onolys_api.sessions.routes import (
     SessionDetail,
     SessionList,
 )
+from onolys_api.utils.config import Settings
 
 ROOT = Path(__file__).resolve().parents[3]
 DEFAULT_OUT = ROOT / "onolys/api/openapi.json"

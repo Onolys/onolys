@@ -5,9 +5,9 @@ from unittest.mock import MagicMock
 import pytest
 
 from onolys_api import factory
-from onolys_api.config import Settings
 from onolys_api.data.blobs import GcsBlobStore
 from onolys_api.data.local_blobs import LocalBlobStore
+from onolys_api.utils.config import Settings
 
 pytestmark = pytest.mark.unit
 

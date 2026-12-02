@@ -6,8 +6,8 @@ from pathlib import Path
 from uuid import uuid4
 
 from fastapi import APIRouter, Request
-from onolys_api.audio_formats import media_types, sniff
-from onolys_api.constants import MAX_UPLOAD_BYTES
+from onolys_api.utils.audio_formats import media_types, sniff
+from onolys_api.utils.constants import MAX_UPLOAD_BYTES
 from onolys_engine import MAX_CHANGE_GOAL_CHARS
 from onolys_eval.gold import Gold
 from pydantic import ValidationError

@@ -8,8 +8,6 @@ import pytest
 from helpers.auth import emulator_token
 
 from onolys_api.app import create_app
-from onolys_api.config import Settings
-from onolys_api.constants import UPLOAD_URL_TTL_S
 from onolys_api.data import docs as data_docs
 from onolys_api.data.models import SessionDoc, SessionStatusDoc, StepRecord
 from onolys_api.runs import docs as run_docs
@@ -18,6 +16,8 @@ from onolys_api.sessions import sweep as sessions_sweep
 from onolys_api.sessions.sweep import STALE_MARGIN_S
 from onolys_api.usage import docs as usage_docs
 from onolys_api.usage.limits import reserve
+from onolys_api.utils.config import Settings
+from onolys_api.utils.constants import UPLOAD_URL_TTL_S
 
 pytestmark = pytest.mark.unit
 

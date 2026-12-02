@@ -9,7 +9,7 @@ from onolys_engine import ConfigError
 from pydantic import Field, ValidationError, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
-from onolys_api.constants import (
+from onolys_api.utils.constants import (
     ADAPTER_KINDS,
     APP_HOSTS,
     ENV_TEST,

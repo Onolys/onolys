@@ -7,9 +7,9 @@ from unittest.mock import create_autospec
 import pytest
 from onolys_engine import SttRun, Transcript
 
-from onolys_api.errors import AdapterError
 from onolys_api.transcription import SttAdapter, SttCompletion
 from onolys_api.transcription.chain import SttEnqueueError, SttJob, SttPollChain, poll_job
+from onolys_api.utils.errors import AdapterError
 
 pytestmark = pytest.mark.unit
 

@@ -8,14 +8,14 @@ from pydantic import BaseModel, ConfigDict, Field
 from starlette.concurrency import run_in_threadpool
 
 from onolys_api.auth.deps import AuthUser, current_user
-from onolys_api.constants import MAX_TRANSCRIPT_BYTES
-from onolys_api.errors import ERROR_RESPONSES, ApiError
-from onolys_api.ids import ResourceId
-from onolys_api.request_body import BodyTooLarge, read_bounded_body
 from onolys_api.sessions import inputs
 from onolys_api.sessions.creation import CreateSessionResponse, SessionRef
 from onolys_api.sessions.inputs import persist_transcript, transcript_upload_session
-from onolys_api.transcription.transcript import TranscriptInputError, decode_transcript
+from onolys_api.utils.constants import MAX_TRANSCRIPT_BYTES
+from onolys_api.utils.errors import ERROR_RESPONSES, ApiError
+from onolys_api.utils.ids import ResourceId
+from onolys_api.utils.request_body import BodyTooLarge, read_bounded_body
+from onolys_api.utils.transcript_input import TranscriptInputError, decode_transcript
 
 router = APIRouter(
     prefix="/sessions/{id}",

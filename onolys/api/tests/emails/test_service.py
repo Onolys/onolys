@@ -3,8 +3,8 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 from firebase_admin import auth
 
-from onolys_api.config import Settings
 from onolys_api.email.providers import RecordingSender
+from onolys_api.utils.config import Settings
 
 pytestmark = pytest.mark.unit
 

@@ -13,9 +13,9 @@ from helpers.logging import render
 from helpers.settings import settings_from_env
 
 from onolys_api.app import create_app
-from onolys_api.config import Settings
 from onolys_api.email.providers import RecordingSender
-from onolys_api.errors import AdapterError
+from onolys_api.utils.config import Settings
+from onolys_api.utils.errors import AdapterError
 
 pytestmark = pytest.mark.integration
 
