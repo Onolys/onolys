@@ -1,7 +1,7 @@
 """Project saved scores, reasons and tips for the globals comparison."""
 from collections.abc import Mapping, Sequence
 
-from onolys_eval.constants import EVALUATIONS_WITHOUT_REASONS
+from onolys_eval.constants import uses_quotes_only
 from onolys_eval.metrics.operations import final_attempts
 from onolys_eval.summary.run_report import GlobalReason, ParsedRun
 from onolys_eval.summary.transcript_view import TurnView
@@ -21,7 +21,7 @@ def _repeat_globals(repeat: int, parsed: ParsedRun, selected: Sequence[str],
     scores = {key: parsed.globals[key] for key in selected if key in parsed.globals}
     reasons = {}
     turns_by_id = {turn.id: turn for turn in turns}
-    quote_only = parsed.engine in EVALUATIONS_WITHOUT_REASONS
+    quote_only = uses_quotes_only(parsed.engine)
     for key in scores:
         reason = parsed.global_reasons.get(key)
         if reason is None:

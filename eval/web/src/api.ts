@@ -20,8 +20,7 @@ export type TranscriptOrigin = NonNullable<DatasetMetadata['transcript_origin']>
 export type DatasetError = Schema['DatasetError'];
 export type Dataset = Schema['DatasetDetail'];
 export type Upload = Schema['UploadResponse'];
-type AudioUpload = paths['/v1/uploads/audio']['post']['requestBody']['content']['application/json'];
-export type CodedSpan = NonNullable<AudioUpload['coded_span']>;
+export type CodedSpan = NonNullable<RunInput['coded_span']>;
 
 type MultipartUpload = paths['/v1/uploads']['post']['requestBody']['content']['multipart/form-data'];
 /** Form state carries a parsed span until the multipart serializer encodes it. */

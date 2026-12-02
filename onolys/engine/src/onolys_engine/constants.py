@@ -11,6 +11,7 @@ COMBOS_FILE = "combos.yaml"
 SEGMENT_KINDS = ("volley", "parts")
 VOLLEY_UNIT = "volley"  # a protocol rule `unit` that merges within one volley
 PIPELINE_FILE = "pipeline.yaml"
+LINE_COMPARISON_MODES = ("none", "quote_only", "with_reasons")
 PROTOCOL_FILE = "protocol.yaml"
 DEFINITIONS_DIR = "definitions"
 INSTRUCTIONS_DIR = "instructions"
@@ -74,9 +75,17 @@ STAGE_ASSEMBLE = "assemble"
 WHOLE_SPAN_CONTEXT_TURNS = 0  # a whole-span batch already holds every turn: no extra context
 MS_PER_MINUTE = 60_000
 
+# Transcript input limits.
+TRANSCRIPT_MAX_TURNS = 5_000
+TRANSCRIPT_MAX_TURN_CHARS = 20_000
+
 # Coded portion limits and MITI input checks.
 MITI_MAX_CODED_MINUTES = 25
 MITI_MAX_CODED_WORDS = 6000
+SESSION_TOO_LONG_MESSAGE = (
+    f"The coded portion exceeds {MITI_MAX_CODED_MINUTES} minutes or {MITI_MAX_CODED_WORDS} words; "
+    "supply a narrower coded_span."
+)
 MITI_SHORT_SESSION_MINUTES = 10
 MITI_MIN_CLINICIAN_TURNS = 5
 MITI_MIN_CLIENT_TURNS = 3

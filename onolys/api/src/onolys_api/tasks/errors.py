@@ -16,6 +16,7 @@ from typing import NamedTuple
 
 from google.api_core import exceptions as gexc
 from onolys_engine import (
+    SESSION_TOO_LONG_MESSAGE,
     EngineError,
     InputError,
     InvalidCodedSpan,
@@ -35,7 +36,6 @@ from onolys_api.constants import (
     FAILURE_TRANSIENT,
     FAILURE_USER_FILE,
     RETRYABLE_CODES,
-    SESSION_TOO_LONG_MESSAGE,
     TASK_FAILURE_STT,
     TASK_RUN,
     FailureKind,

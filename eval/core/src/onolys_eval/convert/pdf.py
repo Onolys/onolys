@@ -250,9 +250,12 @@ def build_session(manifest: DatasetManifest, session: SessionManifest,
     if len(code_overrides) != len(correction.utterance_codes):
         raise ValueError("Duplicate override utterance IDs")
     warnings = []
-    if (session.coded_span is not None and hasattr(session.coded_span, "end_turn")
-            and session.coded_span.end_turn > len(coded.rows)):
-        raise ValueError("coded_span exceeds observed transcript turns")
+    span = session.coded_span
+    if span is not None:
+        if span.start_ms is not None:
+            raise ValueError("Cannot apply a millisecond span to PDFs without timestamps")
+        if span.end_turn > len(coded.rows):
+            raise ValueError("coded_span exceeds observed transcript turns")
     if not coded.rows:
         warnings.append("empty-row: no utterances found")
     if [r.number for r in coded.rows] != list(range(1, len(coded.rows)+1)):
@@ -286,11 +289,7 @@ def build_session(manifest: DatasetManifest, session: SessionManifest,
         turns.append({"id": turn_id, "speaker": row.speaker, "role": role, "text": row.text})
         codes = code_overrides.get(turn_id, row.codes)
         utterance_codes.append({"turn_id": turn_id, "codes": codes})
-        in_span = session.coded_span is None
-        if session.coded_span is not None:
-            if not hasattr(session.coded_span, "start_turn"):
-                raise ValueError("Cannot apply a millisecond span to PDFs without timestamps")
-            in_span = session.coded_span.start_turn <= index < session.coded_span.end_turn
+        in_span = span is None or span.start_turn <= index < span.end_turn
         if role == "clinician" and in_span:
             counts.update(codes)
         mismatch = (turn_id not in other or row.speaker != other[turn_id].speaker
@@ -309,7 +308,7 @@ def build_session(manifest: DatasetManifest, session: SessionManifest,
         "schema": "gold.v1", "dataset_id": manifest.dataset_id, "session_id": session.session_id,
         "source": {"coded_url": session.coded_url, "uncoded_url": session.uncoded_url,
                    "retrieved_at": source["retrieved_at"], "sha256": source["sha256"]},
-        "coded_span": session.coded_span, "counts": dict(counts), "globals": globals_,
+        "coded_span": span, "counts": dict(counts), "globals": globals_,
         "summaries": compute_summaries(dict(counts), globals_), "utterance_codes": utterance_codes,
         "parse": {"method": "auto+override" if overrides else "auto", "warnings": warnings}})
     return transcript, gold, warnings

@@ -1,5 +1,8 @@
 # Engine changelog
 
+## engine-v24 — 2026-12-02
+- [Engine] Export shared transcript limits, the session-too-long message, and model kinds. `Engine.line_comparison` exposes the line comparison mode declared in each pipeline.
+
 ## engine-v23 — 2026-12-02
 - [Engine] Remove the unused combo add-on path. Shipped pipelines produce the same results.
 

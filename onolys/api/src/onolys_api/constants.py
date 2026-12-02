@@ -5,8 +5,6 @@ from datetime import timedelta
 from pathlib import Path
 from typing import Literal, get_args
 
-from onolys_engine import MITI_MAX_CODED_MINUTES, MITI_MAX_CODED_WORDS
-
 ENV_LOCAL, ENV_TEST, ENV_PROD = "local", "test", "prod"
 LOCAL_ENVS = (ENV_LOCAL, ENV_TEST)
 ENVS = (*LOCAL_ENVS, "staging", ENV_PROD)
@@ -110,10 +108,6 @@ ERROR_DEADLINE_EXCEEDED = "deadline_exceeded"
 ERROR_TRANSCRIPTION_FAILED = "transcription_failed"
 ERROR_INTERNAL = "internal_error"
 RETRYABLE_CODES = (ERROR_UPSTREAM_UNAVAILABLE, ERROR_DEADLINE_EXCEEDED, "rate_limited")
-SESSION_TOO_LONG_MESSAGE = (
-    f"The coded portion exceeds {MITI_MAX_CODED_MINUTES} minutes or {MITI_MAX_CODED_WORDS} words; "
-    "supply a narrower coded_span."
-)
 
 # Usage quotas and their refusal states.
 
@@ -192,8 +186,6 @@ STUB_FAIL_NO_SPEECH = "[fail:no_speech]"
 STUB_FAIL_SPEAKERS = "[fail:speakers_not_separated]"
 STUB_FAIL_TRANSCRIPTION = "[fail:transcription_failed]"
 STUB_HINT_KEY = "stub_hint"
-TRANSCRIPT_MAX_TURNS = 5_000
-TRANSCRIPT_MAX_TURN_CHARS = 20_000
 TRANSCRIPT_MAX_SPEAKERS = 8
 TRANSCRIPT_MIN_WORDS = 50
 TRANSCRIPT_LANGUAGE_RE = re.compile(r"^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8}){0,3}$")

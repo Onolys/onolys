@@ -89,10 +89,7 @@ async def start_audio_upload(request: Request):
     ):
         error(422, "upload_invalid", "Invalid change goal or language.")
     try:
-        span = body.get("coded_span")
-        if span is not None:
-            validated = UPLOAD_SPAN.validate_python(span)
-            span = validated.model_dump() if validated is not None else None
+        span = UPLOAD_SPAN.validate_python(body.get("coded_span"))
         gold = None
         if body.get("gold") is not None:
             if len(json.dumps(body["gold"])) > MAX_GOLD_BYTES:
@@ -115,7 +112,7 @@ async def start_audio_upload(request: Request):
         "has_gold": gold is not None,
         "change_goal": change_goal,
         "language": language,
-        "coded_span": span,
+        "coded_span": span.model_dump() if span is not None else None,
         "content_type": content_type,
         "expected_size": size,
         "created_by": request.state.user_email,

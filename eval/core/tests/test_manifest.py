@@ -8,6 +8,8 @@ from pydantic import ValidationError
 from onolys_eval.gold import Gold
 from onolys_eval.manifest import DatasetManifest, load_manifest
 
+MANIFESTS = sorted((ROOT / "datasets").glob("*/manifest.yaml"))
+
 
 def test_valid_manifest_loads(tmp_path):
     import yaml
@@ -170,3 +172,8 @@ def test_source_formats_match_the_registered_converters():
     from onolys_eval.manifest import SOURCE_FORMATS
 
     assert SOURCE_FORMATS == set(CONVERTERS)
+
+
+@pytest.mark.parametrize("path", MANIFESTS, ids=lambda p: p.parent.name)
+def test_tracked_manifest_loads(path):
+    assert load_manifest(path).dataset_id == path.parent.name

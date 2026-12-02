@@ -21,7 +21,10 @@ result = await engine.run(
 `Engine.evaluations()` lists the shipped evaluations. `Engine.load()` also accepts an
 evaluation folder. `output_schema()` returns its output contract; `protocol()` returns
 manual metadata; `check_input(transcript, coded_span)` runs the pipeline's early checks
-without a model call. `run()` returns the output, artifacts and provenance.
+without a model call. `Engine.line_comparison` reads the pipeline's support for comparing
+coded transcript lines. Its values are `with_reasons`, `quote_only`, and `none`. A pipeline
+that omits `line_comparison` defaults to `none`. `run()` returns the output, artifacts and
+provenance.
 
 See [CHANGELOG](src/onolys_engine/CHANGELOG.md) for engine releases.
 

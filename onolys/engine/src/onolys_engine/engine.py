@@ -11,7 +11,7 @@ from .combos import Combo
 from .constants import DEFAULT_TIER, EVALUATIONS_DIR, PIPELINE_FILE, ROLE_OTHER
 from .errors import ConfigError, InputError, OutputInvalid
 from .llm.types import MetricsCollector
-from .loader import Pipeline, calls_of, coder_call, load_pipeline
+from .loader import LineComparison, Pipeline, calls_of, coder_call, load_pipeline
 from .protocol import load_protocol
 from .request import ProtocolInfo, RunOptions, RunRequest
 from .runner import StepCall, run_entries
@@ -69,6 +69,11 @@ class Engine:
     @staticmethod
     def evaluations() -> list[str]:
         return sorted(p.name for p in EVALUATIONS_DIR.iterdir() if (p / PIPELINE_FILE).is_file())
+
+    @property
+    def line_comparison(self) -> LineComparison:
+        """Whether line comparisons can use quotes alone, quotes with reasons, or neither."""
+        return self.pipeline.line_comparison
 
     @property
     def combo(self) -> Combo | None:

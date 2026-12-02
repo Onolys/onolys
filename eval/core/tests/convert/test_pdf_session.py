@@ -103,6 +103,13 @@ def test_client_codes_excluded_and_zero_based_half_open_span():
     assert transcript['turns'][2]['role'] == 'client'
 
 
+def test_pdf_rejects_millisecond_span_without_timestamps():
+    sessions = manifest_data()["sessions"]
+    sessions[0]["coded_span"] = {"start_ms": 0, "end_ms": 1000}
+    with pytest.raises(ValueError, match="Cannot apply a millisecond span to PDFs without timestamps"):
+        make_result(sessions=sessions)
+
+
 def test_uncoded_extra_row_warns_and_missing_text_not_acknowledged():
     coded = pdf.parse_pages([(page(),792)], code_header='Code')
     uncoded = pdf.parse_pages([(page(),792)], code_header='Code')

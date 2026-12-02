@@ -8,7 +8,6 @@ from compare.data import SCENARIOS
 from helpers.app import AUTH, client
 from helpers.snapshots import CompactJSONSnapshotExtension, ignore_elapsed_s, round_floats
 from onolys_engine import Engine
-from onolys_eval.constants import EVALUATION_IDS
 from onolys_eval.gold import COUNT_IDS
 
 from onolys_eval_backend.reports import load_reports
@@ -38,7 +37,6 @@ def write(tmp_path, name, text):
 
 
 MINIMAL = """
-evaluations: [miti, oneshot-single, oneshot-split, miti-parts, miti-jev]
 title: Mine
 tabs:
   - id: mine
@@ -53,11 +51,11 @@ tabs:
 
 def test_shipped_reports_load():
     reports = load_reports()
-    assert set(reports) == set(EVALUATION_IDS)
+    assert list(reports) == Engine.evaluations()
     assert reports["miti"].id == "miti"
     assert reports["miti-parts"] is reports["miti"]
     assert reports["miti-jev"] is reports["miti"]
-    assert set(reports["miti"].evaluations) == set(EVALUATION_IDS)
+    assert reports["miti"].model_dump()["evaluations"] == Engine.evaluations()
     assert [t.id for t in reports["miti"].tabs] == ["overview", "deep-dive", "more-analysis"]
     sections = {s.id: s for t in reports["miti"].tabs for s in t.sections}
     assert set(sections) == {
@@ -104,16 +102,6 @@ def test_unexpected_report_file_is_a_load_error(tmp_path):
 def test_missing_miti_report_is_a_load_error(tmp_path):
     tmp_path.mkdir(exist_ok=True)
     with pytest.raises(ValueError, match="Missing report file: miti.yaml"):
-        load_reports(tmp_path)
-
-
-@pytest.mark.parametrize("replace", [
-    ("miti, oneshot-single, oneshot-split", "miti, oneshot-single"),
-    ("miti-jev]", "miti-jev, unknown]"),
-    ("miti-jev]", "miti-jev, miti]")])
-def test_evaluations_must_match_the_catalog(tmp_path, replace):
-    write(tmp_path, "miti", MINIMAL.format(metrics="count_error").replace(*replace))
-    with pytest.raises(ValueError, match="miti.yaml.*evaluations must equal"):
         load_reports(tmp_path)
 
 

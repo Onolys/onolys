@@ -13,8 +13,7 @@ from onolys_api.data.store import (
     in_transaction,
     query_unowned,
 )
-from onolys_engine import PriceBook, Route, resolve_cost
-from onolys_eval.constants import EVALUATION_IDS
+from onolys_engine import Engine, PriceBook, Route, resolve_cost
 from pydantic import BaseModel, Field
 
 from onolys_eval_backend.constants import (
@@ -48,7 +47,7 @@ class EvalCell(Doc):
     cell_id: str
     eval_run_id: str
     sid: str
-    engine: Literal[*EVALUATION_IDS]
+    engine: Literal[*Engine.evaluations()]
     combo_key: str
     repeat: int = Field(ge=0)
     route_snapshot: RouteSnapshot

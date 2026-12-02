@@ -2,6 +2,7 @@
 # summaries) lives in the protocol; everything about running lives here.
 protocol: miti-4.2.1
 output_schema: ../shared/schemas/report.schema.json
+line_comparison: with_reasons
 steps:
   - {use: prepare.mark_roles, stage: code}
   - use: prepare.select_span

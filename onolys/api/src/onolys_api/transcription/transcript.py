@@ -5,7 +5,7 @@ import re
 from collections.abc import Callable
 from uuid import uuid4
 
-from onolys_engine import Transcript
+from onolys_engine import TRANSCRIPT_MAX_TURN_CHARS, TRANSCRIPT_MAX_TURNS, Transcript
 from pydantic import ValidationError
 
 from onolys_api.constants import (
@@ -16,8 +16,6 @@ from onolys_api.constants import (
     TRANSCRIPT_ID,
     TRANSCRIPT_LANGUAGE_RE,
     TRANSCRIPT_MAX_SPEAKERS,
-    TRANSCRIPT_MAX_TURN_CHARS,
-    TRANSCRIPT_MAX_TURNS,
     TRANSCRIPT_MIN_WORDS,
     TRANSCRIPTS_COLLECTION,
 )
@@ -70,13 +68,19 @@ def validate_transcript_input(value: object) -> Transcript:
         raise _schema_error(error) from None
 
     if len(transcript.turns) > TRANSCRIPT_MAX_TURNS:
-        raise _invalid("turns", "too_large", "The transcript may contain at most 5,000 turns.")
+        raise _invalid(
+            "turns",
+            "too_large",
+            f"The transcript may contain at most {TRANSCRIPT_MAX_TURNS:,} turns.",
+        )
     speakers = set()
     words = 0
     for index, turn in enumerate(transcript.turns):
         if len(turn.text) > TRANSCRIPT_MAX_TURN_CHARS:
             raise _invalid(
-                f"turns/{index}/text", "too_long", "A turn may contain at most 20,000 characters."
+                f"turns/{index}/text",
+                "too_long",
+                f"A turn may contain at most {TRANSCRIPT_MAX_TURN_CHARS:,} characters.",
             )
         speakers.add(turn.speaker)
         words += len(turn.text.split())

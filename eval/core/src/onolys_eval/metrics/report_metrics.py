@@ -2,7 +2,7 @@
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from ..constants import EVALUATIONS_WITHOUT_REASONS
+from ..constants import uses_quotes_only
 from ..gold import COUNT_IDS, GLOBAL_IDS
 from .agreement import COUNT_ERROR, NO_RUNS, Metrics, kind, mean
 from .formulas import compute_summaries
@@ -132,7 +132,7 @@ def rationale_count(data, combos: Sequence[str], **opts) -> MetricResult:
     counts: dict[tuple[str, str], int] = {}
     for run in data.projection.runs:
         key = run.cell["combo_key"]
-        if key not in combos or run.parsed.status != "ok" or run.parsed.engine in EVALUATIONS_WITHOUT_REASONS:
+        if key not in combos or run.parsed.status != "ok" or uses_quotes_only(run.parsed.engine):
             continue
         for instance in run.parsed.instances:
             counts[(instance.code, key)] = counts.get((instance.code, key), 0) + 1

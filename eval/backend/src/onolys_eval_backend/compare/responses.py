@@ -2,8 +2,7 @@
 
 from typing import Any, NotRequired, TypedDict
 
-from onolys_engine import Tip
-from onolys_eval.contracts import CodedSpan
+from onolys_engine import CodedSpan, Tip
 
 from onolys_eval_backend.constants import RunStatus
 
@@ -131,7 +130,7 @@ class LineLabel(HumanCodes):
 
 
 class LineGold(TypedDict):
-    coded_span: NotRequired[CodedSpan]
+    coded_span: NotRequired[CodedSpan | None]
     counts: dict[str, int]
     globals: dict[str, int]
     quality_label: str | None
