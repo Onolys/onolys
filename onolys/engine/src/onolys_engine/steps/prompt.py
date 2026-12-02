@@ -37,14 +37,6 @@ def read_prompt(ctx: RunCtx, name: str, *, tips: bool = False) -> str:
     return text
 
 
-def with_addon(ctx: RunCtx, text: str) -> str:
-    """Append the named add-on (blank-line separated) and record its hash; no-op when none."""
-    if not ctx.addon_text:
-        return text
-    ctx.prompt_hashes[ctx.addon_name] = ctx.addon_hash
-    return f"{text}\n\n{ctx.addon_text}"
-
-
 def output_format(response_model: type[BaseModel]) -> str:
     """Describe the reply using the same model supplied to the client, in field order."""
     return json.dumps(response_model.model_json_schema(), ensure_ascii=False, indent=2)

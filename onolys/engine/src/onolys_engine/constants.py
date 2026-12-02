@@ -8,7 +8,6 @@ SHARED_DIR = EVALUATIONS_DIR / "shared"  # prompts, report layout, schemas of se
 PROTOCOLS_DIR = PACKAGE_DIR / "protocols"
 COMBOS_DIR = PACKAGE_DIR / "combos"
 COMBOS_FILE = "combos.yaml"
-NO_ADDON = "none"
 SEGMENT_KINDS = ("volley", "parts")
 VOLLEY_UNIT = "volley"  # a protocol rule `unit` that merges within one volley
 PIPELINE_FILE = "pipeline.yaml"

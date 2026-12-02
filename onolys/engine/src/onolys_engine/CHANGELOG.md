@@ -1,5 +1,8 @@
 # Engine changelog
 
+## engine-v23 — 2026-12-02
+- [Engine] Remove the unused combo add-on path. Shipped pipelines produce the same results.
+
 ## engine-v22 — 2026-12-01
 - [Engine] Unknown-speaker warnings include the number of affected utterances in the report. The report omits raw warning details and turn IDs.
 

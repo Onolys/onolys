@@ -51,7 +51,7 @@ def step(name: str, reads: set[str] | frozenset[str] = frozenset(),
     """Register `fn(state, **with) -> state` as step `name`. `early` steps need no roles and no
     model, so `Engine.check_input` runs them to reject bad input before a run. The loader reads
     the rest: `needs` slots must be written by an earlier step, `segment` and `coder` place the
-    step in a (segment, coder, add-on) combination, `check_with` validates the step's `with:`."""
+    step in a (segment, coder) combination, `check_with` validates the step's `with:`."""
 
     def register(fn):
         STEPS[name] = Step(

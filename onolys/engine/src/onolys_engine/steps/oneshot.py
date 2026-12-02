@@ -20,7 +20,6 @@ from onolys_engine.steps.prompt import (
     output_format,
     read_prompt,
     render,
-    with_addon,
 )
 from onolys_engine.steps.replies import make_oneshot_response_model
 
@@ -36,7 +35,7 @@ async def oneshot(
         [i["id"] for i in items_of(data, "count")],
         [i["id"] for i in items_of(data, "global")],
     )
-    system = with_addon(ctx, render(
+    system = render(
         read_prompt(ctx, prompt), codes=codes_block(data), globals=globals_block(data),
         items=items_block(data),
         **instruction_variables(data),
@@ -44,7 +43,7 @@ async def oneshot(
         fewshot_globals=fewshot_block(data["fewshot"][fewshot["globals"]], name=fewshot["globals"]),
         fewshot_tips=data["fewshot"][fewshot["tips"]],
         output_format=output_format(model),
-    ))
+    )
     payload = render_batch(state.turns, state.volleys, WHOLE_SPAN_CONTEXT_TURNS, whole_span=True)
     payload.update(change_goal=state.request.change_goal, language=language_of(state))
     response = await send_json(

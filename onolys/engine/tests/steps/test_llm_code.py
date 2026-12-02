@@ -126,11 +126,12 @@ async def test_request_shape_route_and_no_sampling_params(tmp_path):
 
 async def test_prompt_has_system_definitions_and_session_header(tmp_path):
     llm = client(lambda req, n: good(req))
-    await run(tmp_path, llm, volleys(1), language="en")
+    state = await run(tmp_path, llm, volleys(1), language="en")
     first, second = [m.content for m in llm.received[0].messages if m.cache]
     assert "code system" in first and "- a (A): d" in first and '    - example: "x"' in first
     assert "synthetic goal" in second and "Transcript language: en" in second
     assert "synthetic goal" not in first  # the first prefix is identical across runs
+    assert list(state.ctx.prompt_hashes) == ["prompts/code.md"]
 
 
 async def test_response_model_code_enum():
@@ -539,56 +540,6 @@ async def test_client_speech_within_the_batch_is_read_only(tmp_path):
     assert [w.code for w in state.warnings] == ["context_quote"]
 
 
-def addon_engine(tmp_path, addon):
-    """An Engine over a temp combos table; `addon` names the add-on (None for no add-on)."""
-    combos = tmp_path / "combos"
-    combos.mkdir()
-    rows = [
-        {"segment": "volley", "coder": "llm.code_batches", "addon": name, "model_kind": "chat"}
-        for name in ("extra.md", "none")
-    ]
-    (combos / "combos.yaml").write_text(yaml.safe_dump(rows))
-    (combos / "extra.md").write_text("EXTRA RULES", encoding="utf-8")
-    pipe = tmp_path / "pipe"
-    pipe.mkdir()
-    with_ = {**ARGS, **({"addon": addon} if addon else {})}
-    steps = [{"use": "segment.volleys", "with": {"min_other_words": 3, "min_other_chars": 6,
-                                                  "break_on": ["question"]}},
-             {"use": "llm.code_batches", "with": with_}]
-    (pipe / "pipeline.yaml").write_text(yaml.safe_dump({"steps": steps}))
-    return Engine(demo_folder(tmp_path / "eval"), load_pipeline(pipe, combos), DEMO)
-
-
-async def addon_run(tmp_path, addon):
-    from onolys_engine.request import RunOptions, RunRequest
-    tmp_path.mkdir(exist_ok=True)
-    engine = addon_engine(tmp_path, addon)
-    llm = client(lambda req, n: good(req))
-    state = engine._state(
-        RunRequest(transcript=make_state(tmp_path).transcript), RunOptions(llm=llm), None)
-    state.volleys = volleys(1)
-    state.turns = [RoleTurn(t, "subject") for t in state.volleys[0].turns]
-    await code_batches(state, **ARGS)
-    return llm.received[0], state.ctx
-
-
-async def test_named_addon_is_appended_once_after_a_blank_line(tmp_path):
-    req, ctx = await addon_run(tmp_path, "extra.md")
-    first = next(m.content for m in req.messages if m.cache)
-    assert first.endswith("\n\nEXTRA RULES") and first.count("EXTRA RULES") == 1
-    assert list(ctx.prompt_hashes) == ["prompts/code.md", "extra.md"]
-
-
-async def test_no_addon_leaves_prompt_and_hashes_unchanged(tmp_path):
-    req, ctx = await addon_run(tmp_path, None)
-    first = next(m.content for m in req.messages if m.cache)
-    assert "EXTRA RULES" not in first
-    assert list(ctx.prompt_hashes) == ["prompts/code.md"]
-    with_addon_req, _ = await addon_run(tmp_path / "b", "extra.md")
-    stripped = next(m.content for m in with_addon_req.messages if m.cache)
-    assert stripped == first + "\n\nEXTRA RULES"
-
-
 @pytest.mark.parametrize(
     ("batch", "expected_ids"),
     [
@@ -627,7 +578,7 @@ async def test_loaded_part_mode_selects_parts_before_any_model_call(tmp_path):
     combos = tmp_path / "combos"
     combos.mkdir()
     (combos / "combos.yaml").write_text(
-        "- {segment: parts, coder: llm.code_batches, addon: none, model_kind: chat}\n",
+        "- {segment: parts, coder: llm.code_batches, model_kind: chat}\n",
         encoding="utf-8",
     )
     folder = demo_folder(tmp_path / "parts")
@@ -694,9 +645,7 @@ def part_state(tmp_path):
     state = make_state(demo_folder(tmp_path, **{
         "prompts/code.md": "{{ output_format }}",
     }))
-    state.ctx.combo = Combo("parts", "llm.code_batches", "segment-parts.md", "chat")
-    state.ctx.addon_name = "segment-parts.md"
-    state.ctx.addon_text = "Return one code for each active part."
+    state.ctx.combo = Combo("parts", "llm.code_batches", "chat")
     state.ctx.part_fewshot = "## Examples of coded parts"
     state.volleys = volleys(2)
     state.turns = [RoleTurn(v.turns[0], "subject") for v in state.volleys]
@@ -763,10 +712,9 @@ async def test_bad_part_reply_halves_the_batch_with_one_shared_schema_and_prefix
     assert schemas[0] == schemas[1] == schemas[2]
     prefixes = [[m.content for m in req.messages if m.cache] for req in llm.received]
     assert prefixes[0] == prefixes[1] == prefixes[2]
-    assert '"parts"' in prefixes[0][0]
-    assert prefixes[0][0].endswith(
-        "Return one code for each active part.\n\n## Examples of coded parts",
-    )
+    schema, examples = prefixes[0][0].rsplit("\n\n", 1)
+    assert json.loads(schema) == schemas[0]
+    assert examples == "## Examples of coded parts"
     assert llm.received[0].messages[-2].content == "Code the clinician parts in the user message."
 
 
