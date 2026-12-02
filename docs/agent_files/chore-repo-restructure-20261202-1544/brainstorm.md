@@ -1,5 +1,5 @@
 ---
-status: draft
+status: approved
 summary: Onolys repo restructure in 4 parts — cleanup, restructure, comments, docs — no behaviour change
 date: 2026-12-02
 ---
