@@ -131,7 +131,7 @@ class Relay:
         try:
             # Close the handshake on timeout while the synchronous verifier winds down.
             user = await asyncio.wait_for(
-                asyncio.to_thread(self.ws.app.state.auth.authenticate, token, None),
+                asyncio.to_thread(self.ws.app.state.auth.authenticate, token),
                 RELAY_AUTH_TIMEOUT_S,
             )
         except (ApiError, GoogleAPIError, ConnectionError, TimeoutError) as exc:
