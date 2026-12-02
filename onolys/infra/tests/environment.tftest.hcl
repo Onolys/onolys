@@ -293,9 +293,10 @@ run "production_project_and_deployer_isolation" {
       "assertion.repository == 'Onolys/onolys'",
       "assertion.workflow_ref == 'Onolys/onolys/.github/workflows/prod-deploy-prod.yml@' + assertion.ref",
       "assertion.environment == 'production'",
-      "((assertion.event_name == 'workflow_dispatch' && assertion.ref == 'refs/heads/main') || (assertion.event_name == 'push' && assertion.ref.matches('^refs/tags/v[^/]*$')))",
+      "assertion.event_name == 'workflow_dispatch'",
+      "assertion.ref == 'refs/heads/main'",
     ])
-    error_message = "Production must require its top-level release workflow, the production environment, and either dispatch on main or a v* tag push."
+    error_message = "Production must require its top-level release workflow, the production environment, and manual dispatch on main."
   }
   assert {
     condition     = length(google_service_account.release_resolver) == 0 && length(google_iam_workload_identity_pool_provider.github_resolver) == 0 && length(google_firebase_project.this) == 0 && length(google_firebase_hosting_custom_domain.app) == 1 && google_firebase_hosting_custom_domain.app[0].custom_domain == "app.onolys.com" && length(google_monitoring_notification_channel.owner_email) == 1 && length(google_identity_platform_config.this.client) == 1
@@ -658,8 +659,13 @@ run "staging_release_resolver_is_read_only" {
     error_message = "The release resolver holds exactly run.viewer (three services), Artifact Registry reader and serviceUsageConsumer."
   }
   assert {
-    condition     = google_iam_workload_identity_pool_provider.github_resolver[0].attribute_condition == "assertion.repository == 'Onolys/onolys' && (assertion.job_workflow_ref == 'Onolys/onolys/.github/workflows/prod-deploy-prod.yml@refs/heads/main' || assertion.job_workflow_ref.startsWith('Onolys/onolys/.github/workflows/prod-deploy-prod.yml@refs/tags/v'))"
-    error_message = "The resolver provider admits only prod-deploy-prod.yml on main or a v* tag."
+    condition = google_iam_workload_identity_pool_provider.github_resolver[0].attribute_condition == join(" && ", [
+      "assertion.repository == 'Onolys/onolys'",
+      "assertion.job_workflow_ref == 'Onolys/onolys/.github/workflows/prod-deploy-prod.yml@refs/heads/main'",
+      "assertion.event_name == 'workflow_dispatch'",
+      "assertion.ref == 'refs/heads/main'",
+    ])
+    error_message = "The resolver provider admits only manual dispatch of prod-deploy-prod.yml on main."
   }
   assert {
     condition     = !contains(keys(google_iam_workload_identity_pool_provider.github_resolver[0].attribute_mapping), "attribute.repository") && google_iam_workload_identity_pool_provider.github_resolver[0].workload_identity_pool_id == "github-resolver" && google_service_account_iam_member.release_resolver_wif[0].member == "principalSet://iam.googleapis.com/projects/904020682480/locations/global/workloadIdentityPools/github-resolver/attribute.workflow_file/Onolys/onolys/.github/workflows/prod-deploy-prod.yml"
