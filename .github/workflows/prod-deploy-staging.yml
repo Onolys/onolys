@@ -195,6 +195,7 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    environment: staging
     permissions:
       contents: read
       id-token: write
@@ -216,6 +217,7 @@ jobs:
     needs: [build, deploy-api]
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    environment: staging
     permissions:
       contents: read
       id-token: write

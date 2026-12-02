@@ -37,21 +37,25 @@ def validate_target(role: str, project: str, provider: str, account: str) -> Non
     expected_project = TARGETS[role]
     if project != expected_project:
         raise ValueError(f"{role} Hosting requires project {expected_project}")
-    if not re.fullmatch(r"projects/[0-9]+/locations/global/workloadIdentityPools/github-hosting/providers/github-hosting", provider):
-        raise ValueError(f"Set {role.upper()}_HOSTING_WIF_PROVIDER from the Hosting publisher Terraform output")
-    if account != f"hosting-publisher@{project}.iam.gserviceaccount.com":
-        raise ValueError(f"Set {role.upper()}_HOSTING_SA from the Hosting publisher Terraform output")
+    if not re.fullmatch(
+        r"projects/[0-9]+/locations/global/workloadIdentityPools/github/providers/github", provider,
+    ):
+        raise ValueError(f"Set {role.upper()}_WIF_PROVIDER from the deployer Terraform output")
+    if account != f"deployer-{role}@{project}.iam.gserviceaccount.com":
+        raise ValueError(f"Set {role.upper()}_DEPLOYER_SA from the deployer Terraform output")
 
 
 def require_protected_environment(role: str, repo: str) -> None:
-    environment = "production-hosting" if role == "prod" else "eval-hosting"
+    environment = "production" if role == "prod" else "eval"
     endpoint = f"repos/{repo}/environments/{environment}"
     info = json.loads(subprocess.check_output(["gh", "api", endpoint]))
-    rules = info.get("protection_rules") or []
-    has_reviewers = any(rule.get("type") == "required_reviewers" and rule.get("reviewers") for rule in rules)
     branch_policy = info.get("deployment_branch_policy") or {}
-    if not has_reviewers or not branch_policy.get("custom_branch_policies"):
-        raise ValueError(f"Configure required reviewers and custom deployment refs for {environment}")
+    if not branch_policy.get("custom_branch_policies"):
+        raise ValueError(f"Configure custom deployment refs for {environment}")
+    if role == "prod":
+        rules = info.get("protection_rules") or []
+        if not any(rule.get("type") == "required_reviewers" and rule.get("reviewers") for rule in rules):
+            raise ValueError(f"Configure required reviewers for {environment}")
 
     policies = json.loads(subprocess.check_output(["gh", "api", f"{endpoint}/deployment-branch-policies"]))
     allowed_refs = {(policy.get("type"), policy.get("name")) for policy in policies.get("branch_policies", [])}

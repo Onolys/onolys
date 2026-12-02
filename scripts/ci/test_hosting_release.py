@@ -159,17 +159,21 @@ class HostingConfigTests(unittest.TestCase):
 
 
 class HostingSetupTests(unittest.TestCase):
-    def test_accepts_only_the_dedicated_provider_and_project_account(self):
-        provider = "projects/123/locations/global/workloadIdentityPools/github-hosting/providers/github-hosting"
-        account = "hosting-publisher@onolys.iam.gserviceaccount.com"
-        validate_target("prod", "onolys", provider, account)
-        with self.assertRaisesRegex(ValueError, "WIF_PROVIDER"):
-            validate_target("prod", "onolys", provider.replace("github-hosting", "github"), account)
-        with self.assertRaisesRegex(ValueError, "HOSTING_SA"):
-            validate_target("prod", "onolys", provider, account.replace("hosting-publisher", "deployer-prod"))
+    def test_accepts_only_the_shared_provider_and_target_deployer(self):
+        provider = "projects/123/locations/global/workloadIdentityPools/github/providers/github"
+        for role, project in (("prod", "onolys"), ("eval", "onolys-eval")):
+            with self.subTest(role=role):
+                account = f"deployer-{role}@{project}.iam.gserviceaccount.com"
+                validate_target(role, project, provider, account)
+                with self.assertRaisesRegex(ValueError, "requires project"):
+                    validate_target(role, "onolys-staging", provider, account)
+                with self.assertRaisesRegex(ValueError, f"{role.upper()}_WIF_PROVIDER"):
+                    validate_target(role, project, provider.replace("github", "github-hosting"), account)
+                with self.assertRaisesRegex(ValueError, f"{role.upper()}_DEPLOYER_SA"):
+                    validate_target(role, project, provider, account.replace(f"deployer-{role}", "hosting-publisher"))
 
     @patch("hosting_release.subprocess.check_output")
-    def test_requires_reviewers_and_the_exact_release_refs(self, gh):
+    def test_production_requires_reviewers_and_exact_release_refs(self, gh):
         environment = {
             "deployment_branch_policy": {"custom_branch_policies": True},
             "protection_rules": [{"type": "required_reviewers", "reviewers": [{"type": "User"}]}],
@@ -178,10 +182,31 @@ class HostingSetupTests(unittest.TestCase):
         release_tags = {"name": "v*", "type": "tag"}
         gh.side_effect = [json.dumps(environment), json.dumps({"branch_policies": [main, release_tags]})]
         require_protected_environment("prod", "actor/repo")
-        gh.side_effect = [json.dumps(environment), json.dumps({"branch_policies": [main, release_tags]})]
+        gh.assert_any_call(["gh", "api", "repos/actor/repo/environments/production"])
+        gh.side_effect = [json.dumps(environment), json.dumps({"branch_policies": [main]})]
+        with self.assertRaisesRegex(ValueError, "Incorrect deployment refs"):
+            require_protected_environment("prod", "actor/repo")
+
+        gh.side_effect = [json.dumps({**environment, "protection_rules": []})]
+        with self.assertRaisesRegex(ValueError, "required reviewers"):
+            require_protected_environment("prod", "actor/repo")
+
+    @patch("hosting_release.subprocess.check_output")
+    def test_eval_accepts_only_main_with_no_required_reviewers(self, gh):
+        environment = {
+            "deployment_branch_policy": {"custom_branch_policies": True},
+            "protection_rules": [],
+        }
+        main = {"name": "main", "type": "branch"}
+        gh.side_effect = [json.dumps(environment), json.dumps({"branch_policies": [main]})]
+        require_protected_environment("eval", "actor/repo")
+        gh.assert_any_call(["gh", "api", "repos/actor/repo/environments/eval"])
+        gh.side_effect = [
+            json.dumps(environment),
+            json.dumps({"branch_policies": [main, {"name": "v*", "type": "tag"}]}),
+        ]
         with self.assertRaisesRegex(ValueError, "Incorrect deployment refs"):
             require_protected_environment("eval", "actor/repo")
-        environment["protection_rules"] = []
-        gh.side_effect = [json.dumps(environment)]
-        with self.assertRaisesRegex(ValueError, "required reviewers"):
+        gh.side_effect = [json.dumps({**environment, "deployment_branch_policy": None})]
+        with self.assertRaisesRegex(ValueError, "custom deployment refs"):
             require_protected_environment("eval", "actor/repo")
