@@ -1,4 +1,4 @@
-/** Single source of truth. Regenerate tokens.css with `npm run tokens:generate`. */
+/** Single source of truth. Regenerate tokens.css with `npm run gen:tokens`. */
 const shared = {
   radius: "0.5rem",
   "space-1": "0.25rem",
@@ -216,7 +216,7 @@ export function renderTokensCss(): string {
   const declarations = (theme: Theme, indent: string) => Object.entries(tokens[theme])
     .map(([name, value]) => `${indent}--${name}: ${value};`)
     .join("\n");
-  return "/* Generated from tokens.ts by npm run tokens:generate. Do not edit. */\n"
+  return "/* Generated from tokens.ts by npm run gen:tokens. Do not edit. */\n"
     + `:root {\n${declarations("light", "  ")}\n}\n\n`
     + `@media (prefers-color-scheme: dark) {\n  :root:not([data-theme="light"]) {\n${declarations("dark", "    ")}\n  }\n}\n\n`
     + `:root[data-theme="dark"] {\n${declarations("dark", "  ")}\n}\n`;
