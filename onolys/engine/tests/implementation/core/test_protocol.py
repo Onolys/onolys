@@ -4,6 +4,7 @@ import re
 
 import pytest
 import yaml
+from pydantic import ValidationError
 
 from onolys_engine.implementation.core.protocol import load_protocol
 from onolys_engine.implementation.core.request import ProtocolInfo
@@ -48,7 +49,20 @@ def test_protocol_info_carries_id_string_version_and_data(tmp_path):
     (folder / "definitions/a.md").write_text("d")
     info = load_protocol("p-1", tmp_path)
     assert isinstance(info, ProtocolInfo) and (info.id, info.version) == ("p", "1")
-    assert info.data["items"][0]["id"] == "a"
+    assert type(info.data["version"]) is int
+    assert info.data == {
+        "id": "p",
+        "version": 1,
+        "items": [{"id": "a", "kind": "count", "label": "A", "definition": "d", "examples": []}],
+        "instructions": {},
+        "fewshot": {},
+    }
+
+
+def test_protocol_rejects_a_top_level_typo_before_loading_definitions(tmp_path):
+    write_protocol(tmp_path, [{"id": "a", "kind": "count", "label": "A"}], {"summmaries": []})
+    with pytest.raises(ValidationError, match="summmaries"):
+        load_protocol("p-1", tmp_path)
 
 
 def test_a_missing_definition_file_is_an_error(tmp_path):
@@ -85,6 +99,18 @@ def test_loads_with_every_item(miti):
     assert miti.data["speaker_roles"] == {"subject": "clinician", "other": "client"}
 
 
+def test_committed_protocol_preserves_yaml_data(miti):
+    path = PROTOCOLS_DIR / "miti-4.2.1" / "protocol.yaml"
+    raw = yaml.safe_load(path.read_text(encoding="utf-8"))
+    assert list(miti.data) == [*raw, "instructions", "fewshot"]
+    for key in raw.keys() - {"items"}:
+        assert miti.data[key] == raw[key]
+    assert [
+        {key: value for key, value in entry.items() if key not in {"definition", "examples"}}
+        for entry in miti.data["items"]
+    ] == raw["items"]
+
+
 def test_hash_is_stable_across_loads(miti):
     again = load_protocol("miti-4.2.1")
     assert again.hash == miti.hash and len(miti.hash) == 16
@@ -118,6 +144,7 @@ def test_global_definitions_render_their_levels_as_anchors(miti):
     levels = miti.data["levels"]
     assert set(levels) == set(GLOBALS)
     for global_id, descriptions in levels.items():
+        assert all(type(level) is int for level in descriptions)
         assert list(descriptions) == [1, 2, 3, 4, 5]
         definition = item(miti, global_id)["definition"]
         anchors = re.search(r"Anchors\s+\(manual pp\. \d+-\d+\): (.+)", definition, re.S)[1]
