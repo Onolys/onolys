@@ -173,17 +173,17 @@ class HostingSetupTests(unittest.TestCase):
                     validate_target(role, project, provider, account.replace(f"deployer-{role}", "hosting-publisher"))
 
     @patch("hosting_release.subprocess.check_output")
-    def test_production_requires_reviewers_and_exact_release_refs(self, gh):
+    def test_production_requires_reviewers_and_only_main(self, gh):
         environment = {
             "deployment_branch_policy": {"custom_branch_policies": True},
             "protection_rules": [{"type": "required_reviewers", "reviewers": [{"type": "User"}]}],
         }
         main = {"name": "main", "type": "branch"}
         release_tags = {"name": "v*", "type": "tag"}
-        gh.side_effect = [json.dumps(environment), json.dumps({"branch_policies": [main, release_tags]})]
+        gh.side_effect = [json.dumps(environment), json.dumps({"branch_policies": [main]})]
         require_protected_environment("prod", "actor/repo")
         gh.assert_any_call(["gh", "api", "repos/actor/repo/environments/production"])
-        gh.side_effect = [json.dumps(environment), json.dumps({"branch_policies": [main]})]
+        gh.side_effect = [json.dumps(environment), json.dumps({"branch_policies": [main, release_tags]})]
         with self.assertRaisesRegex(ValueError, "Incorrect deployment refs"):
             require_protected_environment("prod", "actor/repo")
 
