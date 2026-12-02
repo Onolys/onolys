@@ -75,6 +75,22 @@ class ReleaseTarget(unittest.TestCase):
         self.assertEqual(run("eval", env).returncode, 0)
 
 
+
+class ProductVoiceRelease(unittest.TestCase):
+    def test_voice_deploys_set_the_shared_provider_config_path(self):
+        workflows = Path(__file__).resolve().parents[2] / ".github" / "workflows"
+        for environment in ("staging", "prod"):
+            with self.subTest(environment=environment):
+                text = (workflows / f"prod-deploy-{environment}.yml").read_text()
+                voice = re.search(r"(?m)^  deploy-voice:\n((?:^    [^\n]*\n)+)", text)
+                self.assertIsNotNone(voice)
+                self.assertRegex(
+                    voice.group(1),
+                    r"(?m)^      env_vars: \|-\n(?:^        [^\n]*\n)*"
+                    r"^        VOICE_PROVIDERS_FILE=config/voice_providers\.yaml$",
+                )
+
+
 def derive(origin: str = VOICE, site: str = "onolys-staging-app") -> tuple[subprocess.CompletedProcess, Path]:
     directory = Path(tempfile.mkdtemp())
     config = directory / "firebase.json"
