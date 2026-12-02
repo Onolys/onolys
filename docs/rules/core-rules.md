@@ -13,3 +13,6 @@ Enforcement: no CI check. The reviewer reads these rules against the diff.
 2. **Changing a dataset item's human labels or transcript gives that item a new id.**
    - Do: assign a new id to the item whenever its human labels or transcript change.
    - Why: scores and comparisons are keyed by item id. Reusing an id after the gold data changed silently mixes results measured against different ground truth.
+
+3. **The engine runs independently of the product API and eval.**
+   - Keep the engine installable and usable on its own. Publish shared limits, types, and messages through the engine's public interface so the API and eval use the same definitions. See [coding rule 20](coding-rules.md).

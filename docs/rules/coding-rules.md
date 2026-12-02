@@ -102,3 +102,8 @@ Enforcement: the reviewer reads these rules against the diff. Detected duplicate
 19. **One source of truth for config.** (Block)
     - Do: each config value lives in one file. All config lives under `onolys/` (for example `onolys/infra/{models,prices}.yaml`). `eval/` keeps only its report YAMLs and dataset data. Eval reads config from `onolys/`.
     - Don't: keep a config file or value under `eval/`, or the same value in two files.
+
+20. **The engine stands alone.** (Block)
+    - Keep the product API and eval downstream of the engine. Engine code imports only engine modules, the standard library, and its own third-party dependencies.
+    - Define shared limits, types, and messages once in the engine. The API and eval import them from its public interface under rule 5.
+    - Read product and engine config directly in eval. When eval needs different settings, extend the product config with only the differences. See [core rule 3](core-rules.md).
