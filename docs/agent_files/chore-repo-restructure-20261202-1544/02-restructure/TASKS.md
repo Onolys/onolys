@@ -8,7 +8,9 @@ date: 2026-12-02
 
 Source of truth: [PRD.md](PRD.md). Five PRs, one per phase (02a-02e), each branched from `main` after the previous phase merges (`chore/restructure-<phase>`). No `[OPEN]` items. Rules for every task: one move group = `git mv` plus all reference rewrites in one commit; no compat shims; grep-old-path gate returns 0 before push; local checks are ruff and typecheck only, tests run in CI. CI already exists, so no CI-wiring task. Agents never merge; owner merges each phase PR.
 
-**02a status**. Local implementation and static review are complete. CI has yet to run. Phase 02b starts after 02a merges.
+**02a status**. PR [#191](https://github.com/Onolys/onolys/pull/191) passed 39 checks and merged as `8e3eaf92`.
+
+**02b status**. Implementation and static review are complete. CI is pending.
 
 | # | Task | Depends on | Status |
 |---|---|---|---|
@@ -16,13 +18,13 @@ Source of truth: [PRD.md](PRD.md). Five PRs, one per phase (02a-02e), each branc
 | 2 | 02a: API and eval import the engine constants (RQ1) | 1 | done |
 | 3 | 02a: Eval reads engine facts; `CodedSpan` swap; regen eval web types (RQ1, RQ2, D17) | 1, 2 | done |
 | 4 | 02a: Rule R4 (RQ13) | 3 | done |
-| 5 | 02b: Engine data moves to `config/` (RQ3) | 02a merged | todo |
-| 6 | 02b: Combo to AllowedPipeline rename (RQ17, D11) | 5 | todo |
-| 7 | 02b: Engine code moves to `implementation/` (RQ3, D3, D12) | 6 | todo |
-| 8 | 02b: YAML headers and loader docstrings (RQ4) | 7 | todo |
-| 9 | 02b: Protocol Pydantic model (RQ5, D9) | 7 | todo |
-| 10 | 02b: Prices validation (RQ5, D10) | 7 | todo |
-| 11 | 02b: Engine bump, changelog, `uv.lock`, rule R5 (RQ13, RQ14) | 8, 9, 10 | todo |
+| 5 | 02b: Engine data moves to `config/` (RQ3) | 02a merged | done |
+| 6 | 02b: Combo to AllowedPipeline rename (RQ17, D11) | 5 | done |
+| 7 | 02b: Engine code moves to `implementation/` (RQ3, D3, D12) | 6 | done |
+| 8 | 02b: YAML headers and loader docstrings (RQ4) | 7 | done |
+| 9 | 02b: Protocol Pydantic model (RQ5, D9) | 7 | done |
+| 10 | 02b: Prices validation (RQ5, D10) | 7 | done |
+| 11 | 02b: Engine bump, changelog, `uv.lock`, rule R5 (RQ13, RQ14) | 8, 9, 10 | done |
 | 12 | 02c: API `utils/` moves (RQ6, D16) | 02b merged | todo |
 | 13 | 02c: API `external/` moves (RQ6, D5, D7, D18) | 12 | todo |
 | 14 | 02c: API feature-folder splits (RQ6, D4, D6) | 13 | todo |
