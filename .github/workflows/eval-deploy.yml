@@ -73,6 +73,8 @@ jobs:
         with:
           ref: ${{ github.workflow_sha }}
           persist-credentials: false
+          # Keep sparse checkout settings out of the full release checkout below.
+          path: hosting-preflight
           sparse-checkout: scripts/ci/hosting_release.py
           sparse-checkout-cone-mode: false
       - name: Require the dedicated and protected Hosting publisher before starting a release
@@ -82,7 +84,7 @@ jobs:
           HOSTING_PROVIDER: ${{ vars.EVAL_HOSTING_WIF_PROVIDER }}
           HOSTING_SA: ${{ vars.EVAL_HOSTING_SA }}
           GH_TOKEN: ${{ github.token }}
-        run: python3 -I scripts/ci/hosting_release.py preflight
+        run: python3 -I hosting-preflight/scripts/ci/hosting_release.py preflight
       # Under workflow_run, github.sha is default-branch HEAD, not the CI run's commit: use its head_sha.
       - id: vars
         env:
