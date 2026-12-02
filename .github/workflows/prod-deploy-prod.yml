@@ -239,6 +239,7 @@ jobs:
       # Same image as the api; the mode comes from SERVICE_MODE (also set by Terraform on the service).
       env_vars: |-
         SERVICE_MODE=voice
+        VOICE_PROVIDERS_FILE=config/voice_providers.yaml
     secrets: inherit
 
   rules:

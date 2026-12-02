@@ -11,6 +11,19 @@ from zipfile import ZipFile, ZipInfo
 from hosting_release import extract_dist, prepare_hosting, require_protected_environment, validate_target, verify_artifact
 
 
+class EvalWorkflowCheckoutTests(unittest.TestCase):
+    def test_sparse_preflight_and_full_release_checkout_use_separate_paths(self):
+        workflow = Path(__file__).resolve().parents[2] / ".github/workflows/eval-deploy.yml"
+        build = workflow.read_text().split("\n  build:\n", 1)[1].split("\n  deploy-worker:\n", 1)[0]
+        _, preflight, release = build.split("      - uses: actions/checkout@")
+
+        self.assertIn("sparse-checkout: scripts/ci/hosting_release.py", preflight)
+        self.assertIn("path: hosting-preflight", preflight)
+        self.assertIn("python3 -I hosting-preflight/scripts/ci/hosting_release.py preflight", preflight)
+        self.assertNotIn("path: hosting-preflight", release)
+        self.assertNotIn("sparse-checkout:", release)
+
+
 class HostingArtifactTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
