@@ -1,8 +1,11 @@
 """One lease-fenced scheduling round over an eval run."""
 
+import logging
 from datetime import timedelta
 from functools import partial
 from uuid import uuid4
+
+from onolys_engine import ConfigError, PriceBook
 
 from onolys_eval_backend.constants import (
     ACTIVE_RUN_STATES as ACTIVE,
@@ -14,6 +17,7 @@ from onolys_eval_backend.constants import (
     TICK_DELAY_S,
     TICK_LEASE_S,
 )
+from onolys_eval_backend.logs import emit
 from onolys_eval_backend.scheduler.admission import (
     TickOwnershipLost,
     fill_session,
@@ -37,12 +41,18 @@ from onolys_eval_backend.scheduler.state import (
     rollup,
 )
 
+logger = logging.getLogger(__name__)
+
 
 def _save(services, eval_run_id: str, doc: dict, folded_ids=()) -> None:
     updates = {k: doc[k] for k in STATE_KEYS if k in doc}
     if "finished_at" in doc:
         updates["finished_at"] = doc["finished_at"]
-    prices = services.prices if folded_ids else None
+    try:
+        prices = services.prices if folded_ids else None
+    except ConfigError:
+        emit(logger, "price_rates_unavailable", logging.WARNING, eval_run_id=eval_run_id)
+        prices = PriceBook({})
     if not services.repository.save_tick(
         eval_run_id, doc["_tick_owner"], updates, folded_ids, prices
     ):

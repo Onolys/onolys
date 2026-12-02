@@ -6,7 +6,32 @@ from importlib import resources
 from pathlib import Path
 from typing import Literal
 
-from .constants import (
+from .implementation.core.engine import EngineResult
+from .implementation.core.fixtures import fixture_client, fixture_reply, fixture_transcript
+from .implementation.core.presets import PresetInfo, list_presets
+from .implementation.core.request import ProgressCb, RunOptions, RunRequest, Stage
+from .implementation.core.transcript_v1 import Transcript, TranscriptTurn
+from .implementation.llm import (
+    FixtureClient,
+    LLMBadOutput,
+    LLMConfig,
+    MetricsCollector,
+    make_client,
+)
+from .implementation.llm.errors import (
+    LLMError,
+    LLMRateLimited,
+    LLMTimeout,
+    LLMUnavailable,
+    is_transient,
+)
+from .implementation.llm.models import Model
+from .implementation.llm.prices import CostEstimate, PriceBook, resolve_cost
+from .implementation.llm.routes import Route, RouteRegistry, load_registry
+from .implementation.report.base import Tip
+from .implementation.scoring.provenance import SttRun
+from .implementation.scoring.result import CodedSpan, Instance
+from .implementation.utils.constants import (
     EFFORT_ENV,
     LITELLM_LOGGERS,
     LOG_FIELDS,
@@ -20,8 +45,7 @@ from .constants import (
     TRANSCRIPT_MAX_TURN_CHARS,
     TRANSCRIPT_MAX_TURNS,
 )
-from .engine import EngineResult
-from .errors import (
+from .implementation.utils.errors import (
     AllRunsFailed,
     ConfigError,
     EngineError,
@@ -32,25 +56,7 @@ from .errors import (
     SessionTooLong,
     StepFailed,
 )
-from .fixtures import fixture_client, fixture_reply, fixture_transcript
-from .llm import (
-    FixtureClient,
-    LLMBadOutput,
-    LLMConfig,
-    MetricsCollector,
-    make_client,
-)
-from .llm.errors import LLMError, LLMRateLimited, LLMTimeout, LLMUnavailable, is_transient
-from .llm.models import Model
-from .llm.prices import CostEstimate, PriceBook, resolve_cost
-from .llm.routes import Route, RouteRegistry, load_registry
-from .presets import PresetInfo, list_presets
-from .report.base import Tip
-from .request import ProgressCb, RunOptions, RunRequest, Stage
-from .safe_log import log_event
-from .scoring.provenance import SttRun
-from .scoring.result import CodedSpan, Instance
-from .transcript_v1 import Transcript, TranscriptTurn
+from .implementation.utils.safe_log import log_event
 
 
 @dataclass(frozen=True)

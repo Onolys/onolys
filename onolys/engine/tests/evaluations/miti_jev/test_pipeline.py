@@ -7,8 +7,8 @@ from helpers.report_fixtures import REPORT_SCHEMA
 from jsonschema import validate
 
 from onolys_engine import Engine, FixtureClient, RunOptions, RunRequest, Transcript
-from onolys_engine.errors import SessionTooLong
-from onolys_engine.llm import DecisionRequest, MetricsCollector
+from onolys_engine.implementation.llm import DecisionRequest, MetricsCollector
+from onolys_engine.implementation.utils.errors import SessionTooLong
 
 pytestmark = pytest.mark.unit
 

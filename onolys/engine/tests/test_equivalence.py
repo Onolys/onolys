@@ -16,7 +16,7 @@ from helpers.equivalence import (
 )
 
 from onolys_engine import Engine
-from onolys_engine.validate import validate_output
+from onolys_engine.implementation.utils.validate import validate_output
 
 pytestmark = pytest.mark.unit
 

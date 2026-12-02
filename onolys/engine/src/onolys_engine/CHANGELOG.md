@@ -1,5 +1,9 @@
 # Engine changelog
 
+## engine-v25 — 2026-12-02
+- [Engine] Group shipped configuration under `config/` and internal code under `implementation/`. Expose the allowed pipeline as `Engine.allowed_pipeline` and validate protocol and price files at load time.
+- [Engine] Validate configured price rates before sending live model requests. Usage accounting keeps reported costs when rates are unavailable.
+
 ## engine-v24 — 2026-12-02
 - [Engine] Export shared transcript limits, the session-too-long message, and model kinds. `Engine.line_comparison` exposes the line comparison mode declared in each pipeline.
 

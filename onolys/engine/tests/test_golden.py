@@ -10,9 +10,9 @@ import pytest
 from helpers.equivalence import masked
 
 from onolys_engine import Engine, RunOptions, RunRequest, Transcript
-from onolys_engine.constants import EVALUATIONS_DIR
-from onolys_engine.llm import FixtureClient
-from onolys_engine.validate import validate_output
+from onolys_engine.implementation.llm import FixtureClient
+from onolys_engine.implementation.utils.constants import EVALUATIONS_DIR
+from onolys_engine.implementation.utils.validate import validate_output
 
 pytestmark = pytest.mark.unit
 

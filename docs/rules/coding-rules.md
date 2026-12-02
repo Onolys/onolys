@@ -25,13 +25,13 @@ Enforcement: the reviewer reads these rules against the diff. Detected duplicate
    ```
 
 4. **One folder per evaluation type; one pipeline YAML per evaluation.** (Block)
-   - Do: `evaluations/miti/{pipeline.yaml,fewshot/}`; prompts, report layout and schemas that several evaluations use in `evaluations/shared/`; shared protocols in `protocols/`.
+   - Do: in `onolys_engine/config/`, give each evaluation a folder such as `evaluations/miti/` with one `pipeline.yaml`. Put prompts, report layout and schemas used by several evaluations in `shared/`, and shared protocols in `protocols/`.
    - Don't: use a base pipeline plus override files.
 
 5. **Package boundary: engine = `Engine.run` plus one public types module.** (Block)
    - Do: keep product features (STT, voice, rating, scenarios) in the product; import only the public surface: `from onolys_engine import Engine, EngineError`.
-   - Don't: reach into internals such as `onolys_engine.steps.prepare`.
-   - Sanctioned helpers beyond `Engine.run`, all exported from the package root: `make_client`, `LLMConfig`, `fixture_client` (build the engine's model client), `list_presets`, `PresetInfo` (preset catalog), `fixture_transcript` (fixture STT), `fixture_reply` (scripted fixture replies in tests), `is_transient` (retry classification), `LOG_FIELDS`, `LITELLM_LOGGERS` (log privacy), `MODEL_KINDS` (model kinds), `SESSION_TOO_LONG_MESSAGE`, `TRANSCRIPT_MAX_TURNS`, `TRANSCRIPT_MAX_TURN_CHARS` (transcript limits). Eval alone may also read `Engine.evaluations()` and `Engine.line_comparison` and import the named helper set in `onolys_engine.support` (`__all__` lists it). Anything else, including `log_event`, is not imported: the product logs through `onolys_api.logs.emit`.
+   - Don't: reach into internals such as `onolys_engine.implementation.steps.prepare.prepare`.
+   - Sanctioned helpers beyond `Engine.run`, all exported from the package root: `make_client`, `LLMConfig`, `fixture_client` (build the engine's model client), `list_presets`, `PresetInfo` (preset catalog), `fixture_transcript` (fixture STT), `fixture_reply` (scripted fixture replies in tests), `is_transient` (retry classification), `LOG_FIELDS`, `LITELLM_LOGGERS` (log privacy), `MODEL_KINDS` (model kinds), `SESSION_TOO_LONG_MESSAGE`, `TRANSCRIPT_MAX_TURNS`, `TRANSCRIPT_MAX_TURN_CHARS` (transcript limits). Eval alone may also read `Engine.evaluations()`, `Engine.allowed_pipeline`, and `Engine.line_comparison` and import the named helper set in `onolys_engine.support` (`__all__` lists it). Anything else, including `log_event`, is not imported: the product logs through `onolys_api.logs.emit`.
    - Allowed exception: eval-only optional fields in the shared report contract (e.g. `classifier`), which must be null in the product.
 
 6. **Dev tools live in `tools/` and are not shipped.** (Flag)
@@ -57,7 +57,7 @@ Enforcement: the reviewer reads these rules against the diff. Detected duplicate
     - Don't: scatter literals elsewhere.
 
 11. **One source per instruction.** (Block)
-    - Do: generate shared prompt or rule text from one file: MITI definitions in `protocols/miti-4.2.1/definitions/*.md` are rendered into every evaluation's prompt.
+    - Do: generate shared prompt or rule text from one file. Render MITI definitions from `onolys_engine/config/protocols/miti-4.2.1/definitions/*.md` into every evaluation's prompt.
     - Don't: copy the text into several places.
 
 ## Docs and tests
@@ -107,3 +107,7 @@ Enforcement: the reviewer reads these rules against the diff. Detected duplicate
     - Keep the product API and eval downstream of the engine. Engine code imports only engine modules, the standard library, and its own third-party dependencies.
     - Define shared limits, types, and messages once in the engine. The API and eval import them from its public interface under rule 5.
     - Read product and engine config directly in eval. When eval needs different settings, extend the product config with only the differences. See [core rule 3](core-rules.md).
+
+21. **Separate shipped engine configuration from internal code.** (Block)
+    - Keep the engine package's YAML, Markdown and JSON configuration in `onolys_engine/config/`, and its internal Python code in `onolys_engine/implementation/`. Keep `__init__.py`, `public.py`, `support.py` and `CHANGELOG.md` at the package root.
+    - Document the connection between each configuration file and its loader. See [core rule 4](core-rules.md).

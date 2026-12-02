@@ -3,8 +3,8 @@
 import pytest
 from helpers.tools import load_tool
 
-from onolys_engine.constants import EVALUATIONS_DIR, MITI_EVALUATION
-from onolys_engine.transcript_v1 import Transcript
+from onolys_engine.implementation.core.transcript_v1 import Transcript
+from onolys_engine.implementation.utils.constants import EVALUATIONS_DIR, MITI_EVALUATION
 
 check = load_tool("live_check")
 
@@ -144,7 +144,7 @@ async def test_run_tips_runs_the_engine_on_good_practice_with_replayed_replies()
     """The script's wiring against recorded replies (golden code/globals, golden tips)."""
     import json
 
-    from onolys_engine.llm import FixtureClient
+    from onolys_engine.implementation.llm import FixtureClient
 
     golden = json.loads((EVALUATIONS_DIR / MITI_EVALUATION / "fixtures/evaluation/report_no_rating.json").read_text())
 

@@ -4,13 +4,13 @@ from pathlib import Path
 
 import pytest
 
-from onolys_engine.constants import PACKAGE_DIR
+from onolys_engine.implementation.utils.constants import PACKAGE_DIR
 
 pytestmark = pytest.mark.unit
 RUNTIME_FIXTURES = {
-    "evaluations/miti/fixtures/evaluation/transcript.json",
-    "evaluations/miti/fixtures/evaluation/miti_result.json",
-    "evaluations/miti/fixtures/evaluation/report_no_rating.json",
+    "config/evaluations/miti/fixtures/evaluation/transcript.json",
+    "config/evaluations/miti/fixtures/evaluation/miti_result.json",
+    "config/evaluations/miti/fixtures/evaluation/report_no_rating.json",
 }
 ENGINE = Path(__file__).resolve().parents[1]
 

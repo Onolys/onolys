@@ -128,8 +128,8 @@ def options(
         engines = []
         for name in Engine.evaluations():
             engine = Engine.load(name)
-            combo = engine.combo
-            if combo is None:
+            allowed_pipeline = engine.allowed_pipeline
+            if allowed_pipeline is None:
                 raise ConfigError(f"Evaluation {name!r} has no model kind.")
             prod = name == DEFAULT_EVALUATION
             note = None
@@ -140,7 +140,8 @@ def options(
                 )
             engines.append(EngineOption(
                 id=name, label=name + (" (prod)" if prod else ""), engine=name,
-                prod=prod, version=engine.protocol().version, model_kind=combo.model_kind,
+                prod=prod, version=engine.protocol().version,
+                model_kind=allowed_pipeline.model_kind,
                 note=note,
             ))
         models = [ModelOption(

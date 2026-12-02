@@ -1,0 +1,6 @@
+# Loaded by onolys_engine.implementation.core.loader:_entries -> StepCall
+# The input checks every evaluation runs, with the mission limits (25 minutes, 6,000 words).
+# A pipeline pulls this block in with `- include: ../../shared/input_checks.yaml`.
+- use: checks.portion_limits
+- use: checks.short_session
+- use: checks.miti_readiness

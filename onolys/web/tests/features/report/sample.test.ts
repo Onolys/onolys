@@ -129,14 +129,14 @@ describe("public sample content", () => {
 });
 
 const repoRoot = resolve(__dirname, "../../../..");
-const schema = JSON.parse(readFileSync(resolve(repoRoot, "engine/src/onolys_engine/evaluations/shared/schemas/report.schema.json"), "utf8"));
+const schema = JSON.parse(readFileSync(resolve(repoRoot, "engine/src/onolys_engine/config/shared/schemas/report.schema.json"), "utf8"));
 const validate = new Ajv2020({ allErrors: true, strict: false }).compile(schema);
 
 const reports: [string, unknown][] = [
   ["public sample", drinkingSampleReport],
   ...["report_no_rating.json"].map((name): [string, unknown] => [
     name,
-    JSON.parse(readFileSync(resolve(repoRoot, `engine/src/onolys_engine/evaluations/miti/fixtures/evaluation/${name}`), "utf8")),
+    JSON.parse(readFileSync(resolve(repoRoot, `engine/src/onolys_engine/config/evaluations/miti/fixtures/evaluation/${name}`), "utf8")),
   ]),
 ];
 

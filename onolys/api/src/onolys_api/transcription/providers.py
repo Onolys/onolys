@@ -119,6 +119,7 @@ class FixtureStt(SttAdapter):
 def load_stt_config(
     path: Path | None = None, *, routes_file: str | Path | None = None
 ) -> dict:
+    """Load the speech-to-text provider map from `stt_providers.yaml`."""
     source = path or provider_config_path(STT_FILE_NAME, routes_file)
     data = yaml.safe_load(source.read_text(encoding="utf-8")) or {}
     if not isinstance(data.get("providers"), dict) or not data["providers"]:

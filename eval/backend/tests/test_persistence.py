@@ -213,8 +213,8 @@ def test_openai_fallback_rates_have_official_source_and_snapshot(model, input_ra
 
 def test_engine_scheduler_and_report_price_the_same_usage_alike(monkeypatch):
     from litellm import ModelResponse
-    from onolys_engine.llm import prices as price_source
-    from onolys_engine.llm.litellm_client import _usage
+    from onolys_engine.implementation.llm import prices as price_source
+    from onolys_engine.implementation.llm.litellm_client import _usage
 
     from onolys_eval_backend.eval_cells import _cost
 

@@ -14,6 +14,6 @@ A report can show an unknown-speaker caveat with the number of affected utteranc
 | `fewer_tips`, `tips_failed` | The report contains fewer tips than usual or the tips stage could not produce them. |
 | `reason_withheld_tone` | A written reason was withheld. The underlying located evidence can still be shown. |
 
-Internal results can carry additional codes. The public report uses fixed caveats and only structured affected-turn counts where available. Notes can also explain how many coded instances could not be placed in the loaded transcript. [Engine warning codes](../../../onolys/engine/src/onolys_engine/constants.py) · [Report warning model](../../../onolys/engine/src/onolys_engine/report/base.py)
+Internal results can carry additional codes. The public report uses fixed caveats and only structured affected-turn counts where available. Notes can also explain how many coded instances could not be placed in the loaded transcript. [Engine warning codes](../../../onolys/engine/src/onolys_engine/implementation/utils/constants.py) · [Report warning model](../../../onolys/engine/src/onolys_engine/implementation/report/base.py)
 
 An input rejection is an error. `audio_too_long` applies to the entire recording before coding, while `session_too_long` applies to the coded portion. [Mission and limits](../../mission.md)

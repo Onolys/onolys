@@ -28,7 +28,7 @@ A paired session has a usable result for every selected run and the labels neede
 | Count error by interview | Average the sum of absolute count differences using that interview's own labeled codes. |
 | Error against length | Plot each interview's count error against the turn and word counts in its saved coded portion. |
 
-Summary values use the same [MITI formulas](../../../onolys/engine/src/onolys_engine/protocols/miti-4.2.1/protocol.yaml) for the human and engine data.
+Summary values use the same [MITI formulas](../../../onolys/engine/src/onolys_engine/config/protocols/miti-4.2.1/protocol.yaml) for the human and engine data.
 
 | Summary | Formula |
 |---|---|

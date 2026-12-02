@@ -14,17 +14,22 @@ import pytest
 from helpers.report_fixtures import REPORT_SCHEMA, load
 
 from onolys_engine import Engine, RunOptions, RunRequest, Transcript
-from onolys_engine.constants import EVALUATIONS_DIR
-from onolys_engine.errors import (
+from onolys_engine.implementation.core.protocol import load_protocol
+from onolys_engine.implementation.llm import (
+    FixtureClient,
+    LLMBadOutput,
+    LLMUnavailable,
+    MetricsCollector,
+)
+from onolys_engine.implementation.scoring.result import MitiResult
+from onolys_engine.implementation.utils.constants import EVALUATIONS_DIR, SHARED_DIR
+from onolys_engine.implementation.utils.errors import (
     AllRunsFailed,
     InputError,
     InvalidCodedSpan,
     RunAborted,
     SessionTooLong,
 )
-from onolys_engine.llm import FixtureClient, LLMBadOutput, LLMUnavailable, MetricsCollector
-from onolys_engine.protocol import load_protocol
-from onolys_engine.scoring.result import MitiResult
 
 pytestmark = pytest.mark.unit
 
@@ -369,12 +374,12 @@ async def test_usage_survives_a_failed_run_in_the_callers_collector():
 async def test_provenance_lists_the_prompt_files_and_the_route_used():
     out = await go()
     miti_hashes = set(out.output["run_info"]["miti"]["prompt_hashes"])
-    assert {"../shared/prompts/code.md", "../shared/prompts/globals.md"} <= miti_hashes
+    assert {"../../shared/prompts/code.md", "../../shared/prompts/globals.md"} <= miti_hashes
     # Shared instructions and examples now contribute to the protocol pack hash.
     assert out.output["run_info"]["miti"]["pack"]["hash"] == Engine.load("miti").protocol().hash
     evaluation = out.output["run_info"]["evaluation"]
-    assert "../shared/prompts/tips.md" in evaluation["prompt_hashes"]
-    assert "../shared/report.yaml" in evaluation["prompt_hashes"]
+    assert "../../shared/prompts/tips.md" in evaluation["prompt_hashes"]
+    assert "../../shared/report.yaml" in evaluation["prompt_hashes"]
     [route] = evaluation["routes"].values()
     assert route["litellm_id"] == route["provider"] == "fixture"
     assert route["temperature_effective"] is None
@@ -384,9 +389,9 @@ async def test_provenance_lists_the_prompt_files_and_the_route_used():
 async def test_a_changed_prompt_changes_its_hash_only(tmp_path):
     import shutil
 
-    folder = tmp_path / "miti"
+    folder = tmp_path / "evaluations" / "miti"
     shutil.copytree(EVALUATIONS_DIR / "miti", folder, ignore=shutil.ignore_patterns("fixtures"))
-    shutil.copytree(EVALUATIONS_DIR / "shared", tmp_path / "shared")
+    shutil.copytree(SHARED_DIR, tmp_path / "shared")
     before = (await go()).output["run_info"]["miti"]["prompt_hashes"]
     prompt = tmp_path / "shared/prompts/code.md"
     prompt.write_text(prompt.read_text() + "\nExtra instruction.\n")
@@ -395,7 +400,7 @@ async def test_a_changed_prompt_changes_its_hash_only(tmp_path):
         RunOptions(llm=FixtureClient(replies=Replies()), request_id="req-1"),
     )
     after = out.output["run_info"]["miti"]["prompt_hashes"]
-    assert {k for k in before if before[k] != after[k]} == {"../shared/prompts/code.md"}
+    assert {k for k in before if before[k] != after[k]} == {"../../shared/prompts/code.md"}
 
 
 async def test_logs_hold_no_transcript_text(caplog):

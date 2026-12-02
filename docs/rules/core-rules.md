@@ -16,3 +16,7 @@ Enforcement: no CI check. The reviewer reads these rules against the diff.
 
 3. **The engine runs independently of the product API and eval.**
    - Keep the engine installable and usable on its own. Publish shared limits, types, and messages through the engine's public interface so the API and eval use the same definitions. See [coding rule 20](coding-rules.md).
+
+4. **Configuration files and their loaders name each other.**
+   - Start each YAML file loaded from engine configuration, `onolys/infra/` or eval reports with a comment naming the loader and the type it loads into. Name the YAML file in the loader's docstring.
+   - Name shipped JSON configuration files in their loader docstrings.

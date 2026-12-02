@@ -1,3 +1,4 @@
+# Loaded by onolys_engine.implementation.llm.routes:load_registry -> RouteRegistry
 # Staging text routes use Claude Sonnet 5.5 with effort low, laid over the shared Gemini routes.
 # Provider/model overrides are applied before presets (see docs/reference/infra.md).
 extends: ../routes-base.yaml

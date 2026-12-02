@@ -162,6 +162,7 @@ def validate_voice_config(data: dict) -> dict:
 
 
 def load_voice_config(path: Path | None = None) -> dict:
+    """Load and validate the provider and voice settings in `voice_providers.yaml`."""
     data = yaml.safe_load((path or locate_config_file()).read_text(encoding="utf-8")) or {}
     if not isinstance(data, dict):
         raise ConfigError("voice providers file must be a mapping")

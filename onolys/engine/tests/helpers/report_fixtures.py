@@ -1,18 +1,18 @@
 """The synthetic session, speaker map, engine result and golden report in
-`evaluations/miti/fixtures/evaluation/` (shipped) and `tests/fixtures/miti/evaluation/`."""
+`config/evaluations/miti/fixtures/evaluation/` (shipped) and `tests/fixtures/miti/evaluation/`."""
 
 import json
 from pathlib import Path
 from typing import Any
 
-from onolys_engine.constants import EVALUATIONS_DIR
+from onolys_engine.implementation.utils.constants import EVALUATIONS_DIR, SCHEMAS_DIR, SHARED_DIR
 
 MITI = EVALUATIONS_DIR / "miti"
-SHARED = EVALUATIONS_DIR / "shared"
+SHARED = SHARED_DIR
 FIXTURES = MITI / "fixtures" / "evaluation"  # shipped runtime trio
 TEST_FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "miti"
-REPORT_SCHEMA = SHARED / "schemas" / "report.schema.json"
-RESULT_SCHEMA = SHARED / "schemas" / "miti-result.schema.json"
+REPORT_SCHEMA = SCHEMAS_DIR / "report.schema.json"
+RESULT_SCHEMA = SCHEMAS_DIR / "miti-result.schema.json"
 
 
 def load(name: str) -> Any:

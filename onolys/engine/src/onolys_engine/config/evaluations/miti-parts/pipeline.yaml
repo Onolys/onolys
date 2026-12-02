@@ -1,0 +1,28 @@
+# Loaded by onolys_engine.implementation.core.loader:load_pipeline -> Pipeline
+protocol: miti-4.2.1
+output_schema: ../../shared/schemas/report.schema.json
+line_comparison: quote_only
+steps:
+  - {use: prepare.mark_roles, stage: code}
+  - use: prepare.select_span
+  - include: ../../shared/input_checks.yaml
+  - use: segment.volleys
+  - use: segment.parts
+  - repeat: n_runs
+    steps:
+      - parallel:
+          - use: llm.code_batches
+            with:
+              prompt: prompts/code.md
+              fewshot: fewshot/code.json
+              batch: {volleys: 25}
+              context_turns: 6
+          - {use: llm.rate_globals, with: {prompt: ../../shared/prompts/globals.md, fewshot: fewshot/globals.json}}
+      - {use: segment.split_on_reflection, with: {group: reflection}}
+      - use: globals.cap
+      - use: rules.apply
+      - use: score.count
+      - use: score.formulas
+  - use: aggregate.runs
+  - {use: llm.tips, stage: tips, with: {prompt: ../../shared/prompts/tips.md, keep: 5, report: ../../shared/report.yaml}}
+  - {use: report.build, stage: assemble, with: {layout: ../../shared/report.yaml}}
