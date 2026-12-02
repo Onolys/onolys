@@ -28,7 +28,6 @@ RUN cd /opt/venv/lib/python3.12/site-packages/onolys_eval \
 
 FROM base
 RUN apt-get update -o APT::Update::Error-Mode=any \
-    && apt-get install -y --no-install-recommends ffmpeg=7:5.1.9-0+deb12u1 \
     && apt-get install -y --only-upgrade libpam-modules libpam-modules-bin libpam-runtime libpam0g zlib1g \
     && dpkg-query -W -f='${binary:Package}\t${Version}\n' > /usr/local/share/debian-packages.tsv \
     && rm -rf /var/lib/apt/lists/* \
