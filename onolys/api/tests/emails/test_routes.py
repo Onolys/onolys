@@ -93,8 +93,6 @@ async def test_reset_send_failure_after_202_is_only_logged(blobs, caplog, auth_e
 async def test_verify_auth_matrix_and_already_verified(env):
     async with env.client() as c:
         assert (await c.post(VERIFY, json={})).status_code == 401
-        r = await c.post(VERIFY, json={}, headers={"X-API-Key": "onolys_x_y"})
-        assert r.status_code == 403
         r = await c.post(VERIFY, json={}, headers=env.bearer("u2"))
         assert (r.status_code, r.json()) == (202, {})
         assert env.sender.messages == []

@@ -139,10 +139,7 @@ class ApiError(Exception):
 
 STATUS_TEXT = {
     401: "`unauthenticated`: missing, invalid or revoked credentials",
-    403: (
-        "`forbidden` (API keys cannot manage API keys) or `email_unverified` (valid sign-in, "
-        "email address not verified yet)"
-    ),
+    403: "`email_unverified`: valid sign-in, email address not verified yet",
     404: "`not_found`: no such resource for this user (never 403, so ids cannot be probed)",
     409: (
         "`invalid_state` or `conflict`: not allowed in the session's current state; "

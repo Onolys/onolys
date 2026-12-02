@@ -78,7 +78,7 @@ def failed(caplog) -> list[dict]:
 
 def test_api_fields_registered():
     want = {"uid_hash", "session_id", "run_id", "step", "status", "attempt", "duration_ms",
-            "auth_kind", "error_code", "exc_class", "request_id", "code_version"}  # fmt: skip
+            "error_code", "exc_class", "request_id", "code_version"}  # fmt: skip
     assert want <= ALLOWED_FIELDS
 
 
@@ -116,7 +116,6 @@ async def test_request_line_has_method_route_template_status_latency(env, caplog
     (req,) = [d for d in lines(caplog) if d.get("event") == "request"]
     assert (req["method"], req["route"], req["status"]) == ("GET", "/v1/sessions/{id}", 200)
     assert isinstance(req["duration_ms"], int | float) and req["request_id"] == "req-1"
-    assert req["auth_kind"] == "token"
     assert req["session_id"] == sid  # bound by `bind_session`
     assert env.uid not in server_text(caplog)  # no uid; the path itself is never logged
     assert f"/v1/sessions/{sid}" not in server_text(caplog)
@@ -244,8 +243,7 @@ async def test_no_sentinel_in_logs_over_full_flow(env, caplog, capsys, monkeypat
     tr = (await env.c.get(f"/v1/sessions/{sid}/transcript", headers=env.h)).json()
     texts = [t["text"] for t in tr["turns"] if len(t["text"]) > 12]
     assert texts
-    key = (await env.c.post("/v1/api-key", headers=env.h)).json()["api_key"]
-    r = await env.c.get("/v1/sessions", headers={"X-API-Key": key})
+    r = await env.c.get("/v1/sessions", headers=env.h)
     assert r.status_code == 200
     await env.c.get(f"/v1/sessions/{sid}/reports/1", headers=env.h)
     token = env.h["Authorization"].split(" ", 1)[1]
@@ -254,7 +252,7 @@ async def test_no_sentinel_in_logs_over_full_flow(env, caplog, capsys, monkeypat
 
     out = server_text(caplog) + capsys.readouterr().err
     assert lines(caplog), "the flow produced no structured lines"
-    for s in [*sentinels, *texts, key, token, env.uid, "Bearer"]:
+    for s in [*sentinels, *texts, token, env.uid, "Bearer"]:
         assert s not in out, s
     assert not [d for d in lines(caplog) if "_unstructured" in d], "unstructured API log line"
     assert failed(caplog) == []

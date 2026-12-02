@@ -42,7 +42,6 @@ TRANSCRIPTS_COLLECTION = "transcripts"
 RATINGS_COLLECTION = "ratings"
 RUNS_COLLECTION = "runs"
 REPORTS_COLLECTION = "reports"
-API_KEYS_COLLECTION = "api_keys"
 USAGE_COLLECTION = "usage"
 INTERVIEWS_COLLECTION = "interviews"
 IDEMPOTENCY_COLLECTION = "idempotency"
@@ -135,10 +134,6 @@ CONCURRENT_MESSAGE = "Too many runs in progress."
 INTERVIEW_DAILY_MESSAGE = "Daily AI interview limit reached."
 
 AUTH_CLOCK_SKEW_S = 10
-API_KEY_PREFIX = "onolys"
-API_KEY_RE = re.compile(rf"^{API_KEY_PREFIX}_([0-9a-f]{{16}})_([A-Za-z0-9_-]{{43}})$")
-# Throttle `last_used_at` writes to the API-key doc.
-API_KEY_LAST_USED_EVERY = timedelta(minutes=1)
 # Users whose user doc a process already ensured: bound and refresh interval.
 SEEN_USERS_MAX = 10_000
 SEEN_USERS_TTL_S = 3600

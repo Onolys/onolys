@@ -51,10 +51,10 @@ def test_combined_mode_serves_healthz(firestore_project):
         assert r.json() == {"status": "ok", "service_mode": "combined", "code_version": "itest"}
         assert httpx.get(f"http://127.0.0.1:{port}/v1/openapi.json").status_code == 200
         authenticated = httpx.get(
-            f"http://127.0.0.1:{port}/v1/api-key",
+            f"http://127.0.0.1:{port}/v1/sessions",
             headers={"Authorization": "Bearer " + emulator_token("combined-user")},
         )
-        assert authenticated.status_code == 200 and authenticated.json()["active"] is False
+        assert authenticated.status_code == 200 and authenticated.json()["items"] == []
     finally:
         proc.terminate()
         proc.wait(10)

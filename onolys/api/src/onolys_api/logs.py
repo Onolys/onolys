@@ -33,7 +33,7 @@ from onolys_api.log_privacy import make_handler as make_structured_handler
 
 API_FIELDS = frozenset({
     "uid_hash", "session_id", "run_id", "step", "status", "attempt", "duration_ms",
-    "auth_kind", "error_code", "exc_class", "request_id", "code_version",
+    "error_code", "exc_class", "request_id", "code_version",
     "method", "route", "stt_operation", "poll_n", "elapsed_s", "outcome",
     "email_kind", "provider_status", "from_state", "counted", "reason",
     # STT, voice and rating

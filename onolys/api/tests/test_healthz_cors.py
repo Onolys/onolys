@@ -17,7 +17,7 @@ async def test_cors_allowed_origin_and_headers(client):
         headers={
             "Origin": "https://app.onolys.com",
             "Access-Control-Request-Method": "GET",
-            "Access-Control-Request-Headers": "Authorization,X-API-Key,Idempotency-Key",
+            "Access-Control-Request-Headers": "Authorization,Idempotency-Key",
         },
     )
     assert r.status_code == 200
