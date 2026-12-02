@@ -1,5 +1,8 @@
 """Public guidance for error codes recorded on eval runs and units."""
 
+from onolys_engine import SESSION_TOO_LONG_MESSAGE
+
+
 def entry(title: str, explanation: str, fix: str) -> dict[str, str]:
     return {"title": title, "explanation": explanation, "fix": fix}
 
@@ -59,7 +62,7 @@ RUN_ERROR_CATALOG = {
     ),
     "session_too_long": entry(
         'Session too long',
-        "The coded portion is over the limit (25 minutes or 6000 words).",
+        SESSION_TOO_LONG_MESSAGE,
         'Use a narrower coded span and start a new run.',
     ),
     "transcription_failed": entry(

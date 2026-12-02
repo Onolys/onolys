@@ -86,7 +86,7 @@ export const ERROR_CATALOG = {
     "title": "Could not schedule the unit"
   },
   "session_too_long": {
-    "explanation": "The coded portion is over the limit (25 minutes or 6000 words).",
+    "explanation": "The coded portion exceeds 25 minutes or 6000 words; supply a narrower coded_span.",
     "fix": "Use a narrower coded span and start a new run.",
     "title": "Session too long"
   },

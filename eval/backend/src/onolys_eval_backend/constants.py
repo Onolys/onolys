@@ -2,7 +2,9 @@
 
 from typing import Literal
 
-ModelKind = Literal["chat", "classifier"]
+from onolys_engine import MODEL_KINDS
+
+ModelKind = Literal[*MODEL_KINDS]
 
 UPLOADS_COLLECTION = "eval_uploads"
 RUNS_COLLECTION = "eval_runs"
