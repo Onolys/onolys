@@ -8,9 +8,9 @@ import yaml
 from jsonschema import Draft202012Validator
 
 from onolys_engine import Engine
-from onolys_engine.constants import EVALUATIONS_DIR, SHARED_DIR
-from onolys_engine.protocol import load_protocol
-from onolys_engine.steps.prompt import render
+from onolys_engine.implementation.core.protocol import load_protocol
+from onolys_engine.implementation.steps.common.prompt import render
+from onolys_engine.implementation.utils.constants import EVALUATIONS_DIR, SHARED_DIR
 
 pytestmark = pytest.mark.unit
 
@@ -73,7 +73,7 @@ def test_pipeline_refers_only_to_files_that_exist(engine):
 
 def test_prompts_render_with_their_placeholders_and_nothing_else():
     protocol = load_protocol("miti-4.2.1").data
-    from onolys_engine.steps import prompt
+    from onolys_engine.implementation.steps.common import prompt
 
     code = render((SHARED / "prompts/code.md").read_text(), codes=prompt.codes_block(protocol),
                   fewshot_code="", output_format="", **prompt.instruction_variables(protocol))

@@ -3,7 +3,7 @@
 import pytest
 
 from onolys_engine import Engine
-from onolys_engine.steps.prompt import instruction_variables, render
+from onolys_engine.implementation.steps.common.prompt import instruction_variables, render
 
 pytestmark = pytest.mark.unit
 

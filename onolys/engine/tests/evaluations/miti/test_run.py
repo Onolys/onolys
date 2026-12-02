@@ -14,17 +14,22 @@ import pytest
 from helpers.report_fixtures import REPORT_SCHEMA, load
 
 from onolys_engine import Engine, RunOptions, RunRequest, Transcript
-from onolys_engine.constants import EVALUATIONS_DIR, SHARED_DIR
-from onolys_engine.errors import (
+from onolys_engine.implementation.core.protocol import load_protocol
+from onolys_engine.implementation.llm import (
+    FixtureClient,
+    LLMBadOutput,
+    LLMUnavailable,
+    MetricsCollector,
+)
+from onolys_engine.implementation.scoring.result import MitiResult
+from onolys_engine.implementation.utils.constants import EVALUATIONS_DIR, SHARED_DIR
+from onolys_engine.implementation.utils.errors import (
     AllRunsFailed,
     InputError,
     InvalidCodedSpan,
     RunAborted,
     SessionTooLong,
 )
-from onolys_engine.llm import FixtureClient, LLMBadOutput, LLMUnavailable, MetricsCollector
-from onolys_engine.protocol import load_protocol
-from onolys_engine.scoring.result import MitiResult
 
 pytestmark = pytest.mark.unit
 

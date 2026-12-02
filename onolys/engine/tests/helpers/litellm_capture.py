@@ -11,8 +11,8 @@ import asyncio
 import litellm
 from litellm.integrations.custom_logger import CustomLogger
 
-from onolys_engine.llm import LiteLLMClient, LLMConfig
-from onolys_engine.llm.routes import Route
+from onolys_engine.implementation.llm import LiteLLMClient, LLMConfig
+from onolys_engine.implementation.llm.routes import Route
 
 OK = '{"answer": "ok"}'
 

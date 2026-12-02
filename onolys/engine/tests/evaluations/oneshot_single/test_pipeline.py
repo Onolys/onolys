@@ -11,9 +11,9 @@ from helpers.litellm_capture import client as mock_client
 from helpers.litellm_capture import mock_reply, route
 
 from onolys_engine import Engine, FixtureClient, RunOptions, RunRequest, Transcript
-from onolys_engine.errors import AllRunsFailed
-from onolys_engine.llm import LLMBadOutput, MetricsCollector
-from onolys_engine.validate import validate_output
+from onolys_engine.implementation.llm import LLMBadOutput, MetricsCollector
+from onolys_engine.implementation.utils.errors import AllRunsFailed
+from onolys_engine.implementation.utils.validate import validate_output
 
 GOLDENS = Path(__file__).resolve().parents[2] / "golden/oneshot_single"
 FIXTURES = Path(__file__).resolve().parents[2] / "fixtures/miti"

@@ -24,8 +24,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tests"))
 from helpers.equivalence import masked  # noqa: E402
 
 from onolys_engine import Engine, RunOptions, RunRequest, Transcript  # noqa: E402
-from onolys_engine.constants import EVALUATIONS_DIR  # noqa: E402
-from onolys_engine.llm import FixtureClient, LLMRequest  # noqa: E402
+from onolys_engine.implementation.llm import FixtureClient, LLMRequest  # noqa: E402
+from onolys_engine.implementation.utils.constants import EVALUATIONS_DIR  # noqa: E402
 
 FIX = Path(__file__).resolve().parents[1] / "tests" / "fixtures" / "miti"
 GOLD = FIX / "golden" / "good_practice"

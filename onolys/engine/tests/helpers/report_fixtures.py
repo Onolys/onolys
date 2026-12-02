@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from onolys_engine.constants import EVALUATIONS_DIR, SCHEMAS_DIR, SHARED_DIR
+from onolys_engine.implementation.utils.constants import EVALUATIONS_DIR, SCHEMAS_DIR, SHARED_DIR
 
 MITI = EVALUATIONS_DIR / "miti"
 SHARED = SHARED_DIR

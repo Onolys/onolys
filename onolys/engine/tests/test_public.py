@@ -159,7 +159,7 @@ def test_support_module_lists_the_helper_set_eval_uses():
 def test_every_pipeline_uses_the_one_default_volley_policy():
     import yaml
 
-    from onolys_engine.constants import EVALUATIONS_DIR, PIPELINE_FILE
+    from onolys_engine.implementation.utils.constants import EVALUATIONS_DIR, PIPELINE_FILE
     from onolys_engine.support import SegmentParams, segment_params
 
     assert SegmentParams() == SegmentParams(3, 6, ["question"])
@@ -192,8 +192,8 @@ def test_build_volleys_over_hand_built_turns():
 def test_segment_params_finds_volleys_step_inside_repeat(tmp_path, monkeypatch):
     import yaml
 
-    from onolys_engine.constants import PIPELINE_FILE
-    from onolys_engine.steps import segment
+    from onolys_engine.implementation.steps.segment import segment
+    from onolys_engine.implementation.utils.constants import PIPELINE_FILE
     from onolys_engine.support import SegmentParams, segment_params
 
     folder = tmp_path / "nested"

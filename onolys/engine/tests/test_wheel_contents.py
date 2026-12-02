@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from onolys_engine.constants import PACKAGE_DIR
+from onolys_engine.implementation.utils.constants import PACKAGE_DIR
 
 pytestmark = pytest.mark.unit
 RUNTIME_FIXTURES = {

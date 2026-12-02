@@ -17,6 +17,7 @@ CLEAN = [
     "/app/config/stt_providers.yaml",
     "/opt/venv/lib/python3.12/site-packages/onolys_eval/__init__.py",
     "/opt/venv/lib/python3.12/site-packages/onolys_engine/config/evaluations/miti/pipeline.yaml",
+    "/opt/venv/lib/python3.12/site-packages/onolys_engine/implementation/core/engine.py",
     # Third-party packages may ship their own docs/web folders; only our trees are checked.
     "/opt/venv/lib/python3.12/site-packages/numpy/doc/index.txt",
     "/opt/venv/lib/python3.12/site-packages/fastapi/docs/readme.md",

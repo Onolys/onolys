@@ -6,8 +6,8 @@ Prints both schemas; with `--write` it rewrites the files in `config/shared/sche
 
 import sys
 
-from onolys_engine.report import model as report
-from onolys_engine.scoring import result
+from onolys_engine.implementation.report import model as report
+from onolys_engine.implementation.scoring import result
 
 WRITERS = (report, result)
 

@@ -31,11 +31,11 @@ See [CHANGELOG](src/onolys_engine/CHANGELOG.md) for engine releases.
 
 ## Layout
 
-- `src/onolys_engine/engine.py`, `loader.py`, `runner.py`, `state.py`: load and run steps.
-- `steps/`: registered operations; `scoring/`: counting, aggregation, quote location and provenance.
-- `report/`, `request.py`, `transcript_v1.py`: report models and the request/transcript inputs; result and run-provenance models sit in `scoring/`.
-- `llm/`: messages, structured replies, the LiteLLM client and the fixture client.
-- `constants.py`: shared roles, stages, errors, text and locate limits, env names and defaults.
+- `src/onolys_engine/implementation/core/` holds the runner, pipeline and protocol loaders, request and transcript models, and runtime fixtures.
+- `implementation/steps/` groups registered operations under `prepare/`, `segment/`, `code/`, `score/`, and `report/`, with shared helpers in `common/`.
+- `implementation/scoring/` holds counts, aggregation, quote location, result models, and provenance. `implementation/report/` holds the report models and layout loader.
+- `implementation/llm/` holds messages, structured replies, the LiteLLM client, and the fixture client.
+- `implementation/utils/` holds shared constants, errors, output validation, and text and logging helpers.
 - `config/evaluations/<name>/` holds each evaluation pipeline and its own prompts and fixtures.
 - `config/shared/` holds shared prompts, checks, report layout and schemas.
 - `config/contracts/allowed_pipelines.yaml` lists the allowed segment and coder pairs and their required model kinds.
@@ -54,7 +54,7 @@ probabilities and carry no reason or evidence text.
 Batch limits and tolerated drop rate live in the pipeline. Model capabilities and optional
 deployment overrides come from
 `MODELS_FILE` and `ROUTES_FILE` (required; the engine has no built-in routes). The default
-`segment.volleys` policy lives in `constants.py`; a pipeline names a value only to override it. `LLM_PROVIDER` and
+`segment.volleys` policy lives in `implementation/utils/constants.py`. A pipeline can override it. `LLM_PROVIDER` and
 `LLM_MODEL` select a model together and `LLM_EFFORT` selects effort. `DEFAULT_PRESET`
 selects a preset. Tests build `FixtureClient` directly. It validates replies locally and records
 `fixture` as the route's model and provider. Few-shot prompt examples must be JSON objects with
@@ -68,7 +68,7 @@ the shared price resolver checks `PRICES_FILE`. Usage stays unpriced if neither 
 
 Import caller-facing names from `onolys_engine`. `__init__.py` exports `Engine` and the
 names declared in `public.py`. The API boundary is enforced by the import-linter
-contract in `api/pyproject.toml`, including all engine submodules.
+contract in `onolys/api/pyproject.toml`, including all engine submodules.
 
 The engine-facing surface is `Engine`, `RunRequest`, `RunOptions`, `EngineResult`,
 `Transcript`, `TranscriptTurn`, `CodedSpan`, `Tip`, `PresetInfo`,
@@ -86,13 +86,13 @@ turn selection, formulas, route and model catalog loaders); its `__all__` is the
 From the repository root:
 
 ```bash
-uv run --package onolys-engine pytest engine -m 'not live'
-uv run --package onolys-engine ruff check engine
-(cd api && uv run --package onolys-api lint-imports pyproject.toml)
+uv run --package onolys-engine pytest onolys/engine -m 'not live'
+uv run --package onolys-engine ruff check onolys/engine
+(cd onolys/api && uv run --package onolys-api lint-imports pyproject.toml)
 ```
 
-Unit tests mirror source modules under `tests/`, `tests/steps/`, `tests/scoring/`,
-`tests/report/` and `tests/llm/`. Evaluation integration tests live under
+Unit tests for the engine internals mirror source modules under `tests/implementation/`.
+Evaluation integration tests live under
 `tests/evaluations/`, tool tests under `tests/tools/`, and shared builders under
 `tests/helpers/`. `test_equivalence.py` replays the recorded provider payload and
 report baselines; `test_golden.py` and the one-shot pipeline tests check full reports.
@@ -100,11 +100,11 @@ report baselines; `test_golden.py` and the one-shot pipeline tests check full re
 Live checks require provider credentials and explicit `-m live`.
 
 Record the single-call payload and report offline with
-`uv run --package onolys-engine python engine/tools/regen_goldens.py --evaluation oneshot-single`.
+`uv run --package onolys-engine python onolys/engine/tools/regen_goldens.py --evaluation oneshot-single`.
 It combines the verified MITI fixture replies; no provider is called.
 
 Record split-call payloads and their report with the same offline tool:
-`uv run --package onolys-engine python engine/tools/regen_goldens.py --evaluation oneshot-split`.
+`uv run --package onolys-engine python onolys/engine/tools/regen_goldens.py --evaluation oneshot-split`.
 Both one-shot variants honour `n_runs`; aggregate statistics cover every successful reading,
 and tips use the representative run. Split preserves the shared globals and tips retries;
 invalid code output fails without parsing retries, quote-drop retries or batch halving.

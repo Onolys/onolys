@@ -10,10 +10,10 @@ from helpers.litellm_capture import client as mock_client
 from helpers.litellm_capture import mock_reply, route
 
 from onolys_engine import Engine, FixtureClient, RunOptions, RunRequest, SessionTooLong, Transcript
-from onolys_engine.constants import EVALUATIONS_DIR
-from onolys_engine.errors import AllRunsFailed
-from onolys_engine.llm import LLMBadOutput, MetricsCollector
-from onolys_engine.validate import validate_output
+from onolys_engine.implementation.llm import LLMBadOutput, MetricsCollector
+from onolys_engine.implementation.utils.constants import EVALUATIONS_DIR
+from onolys_engine.implementation.utils.errors import AllRunsFailed
+from onolys_engine.implementation.utils.validate import validate_output
 
 GOLDENS = Path(__file__).resolve().parents[2] / "golden/oneshot_split"
 FIXTURES = Path(__file__).resolve().parents[2] / "fixtures/miti"
@@ -265,7 +265,7 @@ async def test_shared_globals_and_insufficient_tips_retries_are_preserved():
 
 
 async def test_report_hashes_shared_framing_after_parallel_repeated_runs():
-    from onolys_engine.scoring.provenance import hash_files
+    from onolys_engine.implementation.scoring.provenance import hash_files
 
     result = await Engine.load("oneshot-split").run(
         request(transcript(5), n_runs=3), RunOptions(llm=FixtureClient(replies=reply)),

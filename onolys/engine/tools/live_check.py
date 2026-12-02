@@ -24,8 +24,8 @@ from typing import Any
 import yaml
 
 from onolys_engine import Engine, RunOptions, RunRequest, Transcript
-from onolys_engine.constants import MIN_TIPS, MITI_EVALUATION
-from onolys_engine.llm import LLMConfig, MetricsCollector, make_client
+from onolys_engine.implementation.llm import LLMConfig, MetricsCollector, make_client
+from onolys_engine.implementation.utils.constants import MIN_TIPS, MITI_EVALUATION
 
 FIX = Path(__file__).resolve().parents[1] / "tests" / "fixtures" / "miti"
 TIPS_UNIT = "tips"  # `unit` of the tips call in the metrics records

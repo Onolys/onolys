@@ -13,7 +13,7 @@ from onolys_engine import (
     fixture_reply,
     fixture_transcript,
 )
-from onolys_engine.constants import MITI_EVALUATION
+from onolys_engine.implementation.utils.constants import MITI_EVALUATION
 
 pytestmark = pytest.mark.unit
 SPEAKERS = {"subject": "A", "other": "B"}

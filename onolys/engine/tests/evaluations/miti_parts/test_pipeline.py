@@ -7,7 +7,7 @@ from helpers.report_fixtures import REPORT_SCHEMA
 from jsonschema import validate
 
 from onolys_engine import Engine, FixtureClient, RunOptions, RunRequest, Transcript
-from onolys_engine.errors import StepFailed
+from onolys_engine.implementation.utils.errors import StepFailed
 
 pytestmark = pytest.mark.unit
 
