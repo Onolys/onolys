@@ -7,7 +7,7 @@ import asyncio
 from dataclasses import dataclass, field
 from typing import Any
 
-from .combos import Combo
+from .allowed_pipelines import AllowedPipeline
 from .constants import DEFAULT_TIER
 from .request import RunRequest
 from .scoring.result import Classifier, GlobalScore, Instance, ResultWarning, Summary
@@ -55,7 +55,7 @@ class RunCtx:
     # Shared with shallow parallel/repeat contexts, isolated between Engine.run calls.
     prompt_hashes: dict[str, str] = field(default_factory=dict)
     tip_prompt_hashes: dict[str, str] = field(default_factory=dict)
-    combo: Combo | None = None  # the validated segmentation and coder
+    allowed_pipeline: AllowedPipeline | None = None  # the validated segmentation and coder
     part_fewshot: str | None = None  # rendered examples for the part coder
     # Metrics records before the first call of the tips stage (code calls come first).
     records_before_tips: int | None = None

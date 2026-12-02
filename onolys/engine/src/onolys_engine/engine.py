@@ -7,7 +7,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict
 
-from .combos import Combo
+from .allowed_pipelines import AllowedPipeline
 from .constants import DEFAULT_TIER, EVALUATIONS_DIR, PIPELINE_FILE, ROLE_OTHER
 from .errors import ConfigError, InputError, OutputInvalid
 from .llm.types import MetricsCollector
@@ -59,7 +59,8 @@ class Engine:
         protocol = load_protocol(pipeline.protocol) if pipeline.protocol else None
         part_fewshot = None
         coder = coder_call(pipeline.entries)
-        if pipeline.combo is not None and pipeline.combo.combo.segment == "parts" and coder:
+        resolved = pipeline.allowed_pipeline
+        if resolved is not None and resolved.match.segment == "parts" and coder:
             if "fewshot" in coder.with_:  # a coder that reads protocol examples gets part ones
                 if protocol is None:
                     raise ConfigError(f"{coder.step.name} in part mode requires a protocol")
@@ -76,10 +77,10 @@ class Engine:
         return self.pipeline.line_comparison
 
     @property
-    def combo(self) -> Combo | None:
-        """The matched combination, or None for an evaluation without a coder."""
-        resolved = self.pipeline.combo
-        return resolved.combo if resolved is not None else None
+    def allowed_pipeline(self) -> AllowedPipeline | None:
+        """The matched allowed pipeline, or None for an evaluation without a coder."""
+        resolved = self.pipeline.allowed_pipeline
+        return resolved.match if resolved is not None else None
 
     @property
     def requires_change_goal(self) -> bool:
@@ -97,12 +98,11 @@ class Engine:
         return self._protocol
 
     def _state(self, request: RunRequest, options: RunOptions, metrics) -> State:
-        resolved = self.pipeline.combo
         ctx = RunCtx(
             llm=options.llm, metrics=metrics, request_id=options.request_id,
             deadline=options.deadline, feedback=options.feedback,
             protocol=self._protocol, folder=self.folder, model=request.model or DEFAULT_TIER,
-            combo=resolved.combo if resolved else None, part_fewshot=self._part_fewshot,
+            allowed_pipeline=self.allowed_pipeline, part_fewshot=self._part_fewshot,
         )
         return State(
             request=request, transcript=request.transcript, ctx=ctx,

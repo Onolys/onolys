@@ -24,9 +24,9 @@ FEWSHOT = "fewshot/code.json"
 
 @pytest.fixture
 def part_evaluation(tmp_path, monkeypatch):
-    combos = tmp_path / "combos"
-    combos.mkdir()
-    (combos / "combos.yaml").write_text(
+    contracts_dir = tmp_path / "contracts"
+    contracts_dir.mkdir()
+    (contracts_dir / "allowed_pipelines.yaml").write_text(
         "- {segment: parts, coder: llm.code_batches, model_kind: chat}\n",
         encoding="utf-8",
     )
@@ -46,7 +46,7 @@ def part_evaluation(tmp_path, monkeypatch):
             }}]}]},
         ],
     }), encoding="utf-8")
-    monkeypatch.setattr(engine_module, "load_pipeline", lambda path: load_pipeline(path, combos))
+    monkeypatch.setattr(engine_module, "load_pipeline", lambda path: load_pipeline(path, contracts_dir))
     return folder
 
 

@@ -8,6 +8,7 @@ The walking fixture records protocol version **4.2.1**. Its report gives a Techn
 |---|---|
 | Protocol | MITI 4.2.1 item definitions, rules, caps and summary formulas. |
 | Evaluation | The ordered pipeline that applies the protocol to a transcript. |
+| Allowed pipeline | A segment and coder pair with its required model kind. [Allowed pipelines table](../../../onolys/engine/src/onolys_engine/config/contracts/allowed_pipelines.yaml) |
 | Model combo | In eval, a model, tier and effort. The catalog checks which combinations the configured evaluations can use. |
 | Engine version | The installed engine release that ran the evaluation. The engine change log records code and protocol changes. |
 

@@ -445,7 +445,8 @@ async def code_batches(
 ) -> State:
     """Code one run and mark the cache warm when its first batch returns."""
     ctx = state.ctx
-    part_mode = ctx.combo is not None and ctx.combo.segment == "parts"
+    allowed_pipeline = ctx.allowed_pipeline
+    part_mode = allowed_pipeline is not None and allowed_pipeline.segment == "parts"
     unit, limit, drop_rate = batch_settings(
         batch, part_mode=part_mode, max_drop_rate=max_drop_rate, on_bad_output=on_bad_output,
     )

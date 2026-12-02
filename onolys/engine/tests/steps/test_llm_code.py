@@ -10,7 +10,7 @@ from helpers.builders import role_turns, turn
 from helpers.demo import DEMO, demo_folder, make_state, user_json
 from pydantic import ValidationError
 
-from onolys_engine.combos import Combo
+from onolys_engine.allowed_pipelines import AllowedPipeline
 from onolys_engine.engine import Engine
 from onolys_engine.errors import ConfigError, StepFailed
 from onolys_engine.llm import FixtureClient, LLMBadOutput, MetricsCollector
@@ -575,9 +575,9 @@ def test_part_batching_skips_empty_batches(tmp_path, batch):
 async def test_loaded_part_mode_selects_parts_before_any_model_call(tmp_path):
     from onolys_engine.request import RunOptions, RunRequest
 
-    combos = tmp_path / "combos"
-    combos.mkdir()
-    (combos / "combos.yaml").write_text(
+    contracts_dir = tmp_path / "contracts"
+    contracts_dir.mkdir()
+    (contracts_dir / "allowed_pipelines.yaml").write_text(
         "- {segment: parts, coder: llm.code_batches, model_kind: chat}\n",
         encoding="utf-8",
     )
@@ -591,7 +591,7 @@ async def test_loaded_part_mode_selects_parts_before_any_model_call(tmp_path):
         {"use": "llm.code_batches", "with": args},
     ]
     (folder / "pipeline.yaml").write_text(yaml.safe_dump({"steps": steps}), encoding="utf-8")
-    engine = Engine(folder, load_pipeline(folder, combos), DEMO)
+    engine = Engine(folder, load_pipeline(folder, contracts_dir), DEMO)
     llm = client(lambda req, n: good(req))
     state = engine._state(
         RunRequest(transcript=make_state(tmp_path).transcript), RunOptions(llm=llm), None,
@@ -645,7 +645,7 @@ def part_state(tmp_path):
     state = make_state(demo_folder(tmp_path, **{
         "prompts/code.md": "{{ output_format }}",
     }))
-    state.ctx.combo = Combo("parts", "llm.code_batches", "chat")
+    state.ctx.allowed_pipeline = AllowedPipeline("parts", "llm.code_batches", "chat")
     state.ctx.part_fewshot = "## Examples of coded parts"
     state.volleys = volleys(2)
     state.turns = [RoleTurn(v.turns[0], "subject") for v in state.volleys]

@@ -1,10 +1,10 @@
-"""Combo load check: the segment and coder must match a row of the combos table."""
+"""Loading a pipeline checks its segment and coder against the allowed pipelines table."""
 
 import pytest
 import yaml
 
 from onolys_engine import Engine
-from onolys_engine.combos import Combo
+from onolys_engine.allowed_pipelines import AllowedPipeline
 from onolys_engine.constants import EVALUATIONS_DIR
 from onolys_engine.errors import ConfigError
 from onolys_engine.loader import calls_of, load_pipeline
@@ -38,66 +38,68 @@ def coder(*, batch=None, max_drop_rate=0.1):
 
 
 def make(tmp_path, steps, rows=()):
-    combos = tmp_path / "combos"
-    combos.mkdir()
-    (combos / "combos.yaml").write_text(yaml.safe_dump(list(rows)))
+    contracts_dir = tmp_path / "contracts"
+    contracts_dir.mkdir()
+    (contracts_dir / "allowed_pipelines.yaml").write_text(yaml.safe_dump(list(rows)))
     pipe = tmp_path / "pipe"
     pipe.mkdir()
     (pipe / "pipeline.yaml").write_text(yaml.safe_dump({"steps": steps}))
-    return pipe, combos
+    return pipe, contracts_dir
 
 
 def row(segment, coder_name, model_kind="chat"):
     return {"segment": segment, "coder": coder_name, "model_kind": model_kind}
 
 
-def test_allowed_pair_loads_and_exposes_the_matching_combo(tmp_path):
-    pipe, combos = make(
+def test_allowed_pair_loads_and_exposes_the_match(tmp_path):
+    pipe, contracts_dir = make(
         tmp_path,
         [VOLLEYS, step("segment.parts"), coder(max_drop_rate=OMITTED)],
         [row("volley", "llm.code_batches"), row("parts", "llm.code_batches")],
     )
-    assert load_pipeline(pipe, combos).combo.combo == Combo("parts", "llm.code_batches", "chat")
+    resolved = load_pipeline(pipe, contracts_dir).allowed_pipeline
+    assert resolved is not None
+    assert resolved.match == AllowedPipeline("parts", "llm.code_batches", "chat")
 
 
 def test_unlisted_pair(tmp_path):
-    pipe, combos = make(
+    pipe, contracts_dir = make(
         tmp_path,
         [VOLLEYS, step("segment.parts"), coder(max_drop_rate=OMITTED)],
         [row("volley", "llm.code_batches"), row("parts", "code.jev", "classifier")],
     )
     with pytest.raises(ConfigError, match=r"parts.*llm\.code_batches"):
-        load_pipeline(pipe, combos)
+        load_pipeline(pipe, contracts_dir)
 
 
 def test_coder_without_segment(tmp_path):
-    pipe, combos = make(tmp_path, [coder()], [row("volley", "llm.code_batches")])
+    pipe, contracts_dir = make(tmp_path, [coder()], [row("volley", "llm.code_batches")])
     with pytest.raises(ConfigError, match=r"llm\.code_batches.*segment"):
-        load_pipeline(pipe, combos)
+        load_pipeline(pipe, contracts_dir)
 
 
 def test_parts_before_volleys(tmp_path):
-    pipe, combos = make(
+    pipe, contracts_dir = make(
         tmp_path, [step("segment.parts"), VOLLEYS, coder()],
         [row("parts", "llm.code_batches")],
     )
     with pytest.raises(ConfigError, match=r"segment\.volleys.*before.*segment\.parts"):
-        load_pipeline(pipe, combos)
+        load_pipeline(pipe, contracts_dir)
 
 
 def test_two_coders(tmp_path):
-    pipe, combos = make(
+    pipe, contracts_dir = make(
         tmp_path, [VOLLEYS, coder(), coder()],
         [row("volley", "llm.code_batches")],
     )
     with pytest.raises(ConfigError, match=r"more than one coder.*llm\.code_batches"):
-        load_pipeline(pipe, combos)
+        load_pipeline(pipe, contracts_dir)
 
 
 def test_no_coder_is_not_checked(tmp_path):
-    pipe, combos = make(tmp_path, [VOLLEYS], [])
-    assert load_pipeline(pipe, combos).combo is None
-    assert Engine.load(pipe).combo is None
+    pipe, contracts_dir = make(tmp_path, [VOLLEYS], [])
+    assert load_pipeline(pipe, contracts_dir).allowed_pipeline is None
+    assert Engine.load(pipe).allowed_pipeline is None
 
 
 @pytest.fixture
@@ -119,36 +121,44 @@ def test_pipeline_rejects_a_step_for_the_wrong_model_kind(
     tmp_path, classifier_steps, model_kind, coding_step, globals_step,
 ):
     coding = coder() if coding_step == "llm.code_batches" else step(coding_step)
-    pipe, combos = make(
+    pipe, contracts_dir = make(
         tmp_path,
         [VOLLEYS, coding, {"repeat": 1, "steps": [{"parallel": [step(globals_step)]}]}],
         [row("volley", coding_step, model_kind)],
     )
     with pytest.raises(ConfigError) as exc:
-        load_pipeline(pipe, combos)
+        load_pipeline(pipe, contracts_dir)
     assert model_kind in str(exc.value) and globals_step in str(exc.value)
 
 
 def test_classifier_pipeline_allows_jev_steps(tmp_path, classifier_steps):
-    pipe, combos = make(
+    pipe, contracts_dir = make(
         tmp_path,
         [VOLLEYS, step("code.test_classifier"), step("jev.test_globals")],
         [row("volley", "code.test_classifier", "classifier")],
     )
-    assert load_pipeline(pipe, combos).combo.combo.model_kind == "classifier"
+    resolved = load_pipeline(pipe, contracts_dir).allowed_pipeline
+    assert resolved is not None and resolved.match.model_kind == "classifier"
 
 
 def test_real_pipelines_still_load():
-    for name in ("miti", "miti-parts", "oneshot-single", "oneshot-split"):
-        combo = Engine.load(name).combo
-        assert combo is not None and combo.model_kind == "chat", name
+    expected_kinds = {
+        "miti": "chat",
+        "miti-jev": "classifier",
+        "miti-parts": "chat",
+        "oneshot-single": "chat",
+        "oneshot-split": "chat",
+    }
+    assert Engine.evaluations() == sorted(expected_kinds)
+    for name, expected_kind in expected_kinds.items():
+        allowed_pipeline = Engine.load(name).allowed_pipeline
+        assert allowed_pipeline is not None and allowed_pipeline.model_kind == expected_kind, name
 
 
 def test_miti_parts_loads_with_its_own_prompt_and_shared_report():
     engine = Engine.load("miti-parts")
     assert "miti-parts" in Engine.evaluations()
-    resolved = engine.pipeline.combo
-    assert resolved.combo == Combo("parts", "llm.code_batches", "chat")
+    assert engine.allowed_pipeline == AllowedPipeline("parts", "llm.code_batches", "chat")
     prompt = (engine.folder / "prompts/code.md").read_text(encoding="utf-8")
     assert "supersede" not in prompt and "quote" not in prompt.lower()
 
@@ -173,19 +183,20 @@ def test_miti_parts_loads_with_its_own_prompt_and_shared_report():
         ("parts", {"parts": 1}, None, "max_drop_rate.*not allowed"),
     ],
 )
-def test_batch_config_is_checked_against_the_resolved_combo(
+def test_batch_config_is_checked_against_the_allowed_pipeline(
     tmp_path, segment, batch, drop_rate, error,
 ):
     steps = [VOLLEYS]
     if segment == "parts":
         steps.append(step("segment.parts"))
     steps.append(coder(batch=batch, max_drop_rate=drop_rate))
-    pipe, combos = make(tmp_path, steps, [row(segment, "llm.code_batches")])
+    pipe, contracts_dir = make(tmp_path, steps, [row(segment, "llm.code_batches")])
     if error:
         with pytest.raises(ConfigError, match=error):
-            load_pipeline(pipe, combos)
+            load_pipeline(pipe, contracts_dir)
     else:
-        assert load_pipeline(pipe, combos).combo.combo.segment == segment
+        resolved = load_pipeline(pipe, contracts_dir).allowed_pipeline
+        assert resolved is not None and resolved.match.segment == segment
 
 
 @pytest.mark.parametrize("placement", ["after_coder", "parallel_sibling", "inside_repeat"])
@@ -198,22 +209,22 @@ def test_part_coder_requires_parts_available_in_its_scope(tmp_path, placement):
         tail = [{"parallel": [parts, coding]}]
     else:
         tail = [{"repeat": "n_runs", "steps": [parts]}, coding]
-    pipe, combos = make(
+    pipe, contracts_dir = make(
         tmp_path, [VOLLEYS, *tail], [row("parts", "llm.code_batches")],
     )
     with pytest.raises(ConfigError, match=r"segment\.parts.*before.*llm\.code_batches"):
-        load_pipeline(pipe, combos)
+        load_pipeline(pipe, contracts_dir)
 
 
 def test_part_mode_rejects_fail_without_retry_at_load(tmp_path):
     coding = coder(max_drop_rate=OMITTED)
     coding["with"]["on_bad_output"] = "fail"
-    pipe, combos = make(
+    pipe, contracts_dir = make(
         tmp_path, [VOLLEYS, step("segment.parts"), coding],
         [row("parts", "llm.code_batches")],
     )
     with pytest.raises(ConfigError, match=r"on_bad_output.*halve.*part mode"):
-        load_pipeline(pipe, combos)
+        load_pipeline(pipe, contracts_dir)
 
 
 JEV_CODER = step("code.jev", context_before=4, context_after=2)
@@ -238,22 +249,22 @@ PARTS = step("segment.parts")
     ],
 )
 def test_jev_requires_inputs_available_in_its_scope(tmp_path, tail, error):
-    pipe, combos = make(
+    pipe, contracts_dir = make(
         tmp_path, [VOLLEYS, *tail], [row("parts", "code.jev", "classifier")],
     )
     with pytest.raises(ConfigError, match=error):
-        load_pipeline(pipe, combos)
+        load_pipeline(pipe, contracts_dir)
 
 
 def test_jev_consumes_outputs_of_completed_parallel_blocks_and_requires_all_runs(tmp_path):
-    pipe, combos = make(
+    pipe, contracts_dir = make(
         tmp_path,
         [VOLLEYS, {"parallel": [PARTS]}, {
             "repeat": "n_runs", "steps": [{"parallel": [JEV_CODER]}, JEV_GLOBALS],
         }],
         [row("parts", "code.jev", "classifier")],
     )
-    for pipeline in (load_pipeline(pipe, combos), Engine.load("miti-jev").pipeline):
+    for pipeline in (load_pipeline(pipe, contracts_dir), Engine.load("miti-jev").pipeline):
         (repeat,) = (entry for entry in pipeline.entries if isinstance(entry, Repeat))
         assert repeat.require_all_runs
 
@@ -274,13 +285,13 @@ def _toy_steps(monkeypatch, **needs):
 
 def test_a_step_needs_come_from_its_metadata(tmp_path, monkeypatch):
     _toy_steps(monkeypatch, **{"toy.make": ({"counts"}, set()), "toy.use": (set(), {"counts"})})
-    pipe, combos = make(tmp_path, [step("toy.use")])
+    pipe, contracts_dir = make(tmp_path, [step("toy.use")])
     with pytest.raises(ConfigError, match=r"toy\.make.* must run before toy\.use"):
-        load_pipeline(pipe, combos)
+        load_pipeline(pipe, contracts_dir)
     ok = tmp_path / "ok"
     ok.mkdir()
-    pipe, combos = make(ok, [step("toy.make"), step("toy.use")])
-    assert load_pipeline(pipe, combos).combo is None
+    pipe, contracts_dir = make(ok, [step("toy.make"), step("toy.use")])
+    assert load_pipeline(pipe, contracts_dir).allowed_pipeline is None
 
 
 def test_real_steps_declare_what_the_loader_checks():

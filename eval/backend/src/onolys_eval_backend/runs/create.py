@@ -136,11 +136,11 @@ def _persist_run(services, doc):
 
 
 def _check_model_kind(engine_name: str, engine: Engine, model_id: str, kind: ModelKind) -> None:
-    combo = engine.combo
-    if combo is None:
+    allowed_pipeline = engine.allowed_pipeline
+    if allowed_pipeline is None:
         raise ConfigError(f"Evaluation {engine_name!r} has no model kind.")
     try:
-        combo.check_kind(kind)
+        allowed_pipeline.check_kind(kind)
     except InputError:
         raise ModelKindMismatch(engine_name, model_id) from None
 

@@ -11,8 +11,8 @@ from typing import Any, Literal
 import yaml
 
 from . import steps  # noqa: F401 - registers the step library
-from .combos import Combo, load_combos
-from .constants import COMBOS_DIR, LINE_COMPARISON_MODES, PIPELINE_FILE
+from .allowed_pipelines import AllowedPipeline, load_allowed_pipelines
+from .constants import ALLOWED_PIPELINES_DIR, LINE_COMPARISON_MODES, PIPELINE_FILE
 from .errors import ConfigError
 from .runner import STEPS, Entry, Parallel, Repeat, StepCall
 from .state import fresh_run_slots
@@ -21,10 +21,10 @@ LineComparison = Literal[*LINE_COMPARISON_MODES]
 
 
 @dataclass(frozen=True)
-class ResolvedCombo:
+class ResolvedAllowedPipeline:
     """The table row a pipeline matched."""
 
-    combo: Combo
+    match: AllowedPipeline
 
 
 @dataclass
@@ -34,7 +34,7 @@ class Pipeline:
     output_schema: str | None = None
     output_retry: int = 0
     raw: dict[str, Any] = field(default_factory=dict)
-    combo: "ResolvedCombo | None" = None  # None when the pipeline has no coder
+    allowed_pipeline: "ResolvedAllowedPipeline | None" = None  # None when the pipeline has no coder
     n_runs: int | None = None  # when set, the evaluation fixes the number of runs
     line_comparison: LineComparison = "none"
 
@@ -124,7 +124,9 @@ def _require_all_runs(entries: list[Entry], coder: StepCall) -> None:
 SEGMENT_SLOTS = {"volley": "volleys", "parts": "parts"}
 
 
-def _resolve_combo(entries: list[Entry], combos_dir: Path) -> ResolvedCombo | None:
+def _resolve_allowed_pipeline(
+    entries: list[Entry], allowed_pipelines_dir: Path,
+) -> ResolvedAllowedPipeline | None:
     calls = calls_of(entries)
     coders = [c for c in calls if c.step.coder]
     if not coders:
@@ -142,7 +144,10 @@ def _resolve_combo(entries: list[Entry], combos_dir: Path) -> ResolvedCombo | No
     if segment is None:
         raise ConfigError(f"coder {coder.step.name!r} needs a segment step ({_segment_steps()})")
     match = next(
-        (c for c in load_combos(combos_dir) if (c.segment, c.coder) == (segment, coder.step.name)),
+        (
+            spec for spec in load_allowed_pipelines(allowed_pipelines_dir)
+            if (spec.segment, spec.coder) == (segment, coder.step.name)
+        ),
         None,
     )
     if match is None:
@@ -159,14 +164,14 @@ def _resolve_combo(entries: list[Entry], combos_dir: Path) -> ResolvedCombo | No
         _require_all_runs(entries, coder)
     if coder.step.check_with is not None:
         coder.step.check_with(coder.with_, part_mode=part_mode)
-    return ResolvedCombo(match)
+    return ResolvedAllowedPipeline(match)
 
 
 def _segment_steps() -> str:
     return " or ".join(sorted(s.name for s in STEPS.values() if s.segment))
 
 
-def load_pipeline(folder: Path, combos_dir: Path = COMBOS_DIR) -> Pipeline:
+def load_pipeline(folder: Path, allowed_pipelines_dir: Path = ALLOWED_PIPELINES_DIR) -> Pipeline:
     raw = yaml.safe_load((folder / PIPELINE_FILE).read_text(encoding="utf-8"))
     entries = _entries(raw["steps"], folder)
     n_runs = raw.get("n_runs")
@@ -181,7 +186,7 @@ def load_pipeline(folder: Path, combos_dir: Path = COMBOS_DIR) -> Pipeline:
         output_schema=raw.get("output_schema"),
         output_retry=raw.get("output_retry", 0),
         raw=raw,
-        combo=_resolve_combo(entries, combos_dir),
+        allowed_pipeline=_resolve_allowed_pipeline(entries, allowed_pipelines_dir),
         n_runs=n_runs,
         line_comparison=line_comparison,
     )

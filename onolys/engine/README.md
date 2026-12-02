@@ -24,7 +24,8 @@ manual metadata; `check_input(transcript, coded_span)` runs the pipeline's early
 without a model call. `Engine.line_comparison` reads the pipeline's support for comparing
 coded transcript lines. Its values are `with_reasons`, `quote_only`, and `none`. A pipeline
 that omits `line_comparison` defaults to `none`. `run()` returns the output, artifacts and
-provenance.
+provenance. Eval reads `Engine.allowed_pipeline` to find the model kind required by the
+loaded evaluation.
 
 See [CHANGELOG](src/onolys_engine/CHANGELOG.md) for engine releases.
 
@@ -37,7 +38,7 @@ See [CHANGELOG](src/onolys_engine/CHANGELOG.md) for engine releases.
 - `constants.py`: shared roles, stages, errors, text and locate limits, env names and defaults.
 - `config/evaluations/<name>/` holds each evaluation pipeline and its own prompts and fixtures.
 - `config/shared/` holds shared prompts, checks, report layout and schemas.
-- `config/contracts/combos.yaml` lists the allowed combinations.
+- `config/contracts/allowed_pipelines.yaml` lists the allowed segment and coder pairs and their required model kinds.
 - `config/protocols/miti-4.2.1/` holds manual definitions, instructions, few-shot examples, counting rules, caps and summary formulas.
 - `tools/`: `regen_goldens.py`, `live_check.py`, `write_schemas.py`; these are not shipped. Only `config/evaluations/miti/fixtures/evaluation/{transcript,miti_result,report_no_rating}.json` ship as fixtures; test data lives in `tests/fixtures/`.
 
