@@ -100,7 +100,7 @@ One PR, then ordered post-merge ops (agent, via `gh`/`gcloud`/`tf.sh`):
 - [RESOLVED: agent runs `terraform apply` of the WIF tightening, staging then prod, plan checked first]
 - [RESOLVED: delete root untracked `engine/ engines/ frontend/ web/ infra/` (incl. `frontend/.env.local`) without listing; owner: everything needed is in the repo, no local copies kept]
 - [RESOLVED: login-persistence check REMOVED from scope entirely]
-- [RESOLVED: bump engine to 0.23.0 / engine-v23, core-rules R1] 
+- [RESOLVED: bump engine to 0.23.0 / engine-v23, core-rules R1]
 - [RESOLVED: `engine-v0` unreachable commit accepted; SHAs recorded]
 - [DEFERRED] `combos` → `allowed_pipelines.yaml` rename, `auth/cache.py` → `http.py` (Part 2).
 

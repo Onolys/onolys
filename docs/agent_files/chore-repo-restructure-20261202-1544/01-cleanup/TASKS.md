@@ -1,5 +1,5 @@
 ---
-status: draft
+status: in-progress
 summary: 14 tasks to delete the API-key feature, OpenAPI quickstart, `v*` release trigger and WIF tag clause, combos add-on, eval ffmpeg and local leftovers, then run agent-owned post-merge ops. No behaviour change.
 date: 2026-12-02
 ---
@@ -10,16 +10,16 @@ Source of truth: [PRD.md](PRD.md). Pure-deletion PR (tasks 1-10), then ordered p
 
 | # | Task | Depends on | Status |
 |---|---|---|---|
-| 1 | Remove API-key feature from API backend (R1, D1) | none | todo |
-| 2 | Remove OpenAPI quickstart (R6, D2) | 1 | todo |
-| 3 | Drop API-key wording in web, legal text, docs (R1, D6) | 1 | todo |
-| 4 | Regenerate contracts and web schema (R1, R6) | 1, 2, 3 | todo |
-| 5 | Remove `v*` release trigger from CI (R2) | none | todo |
-| 6 | Tighten Terraform WIF to dispatch-on-main (R2, D3) | 5 | todo |
-| 7 | Remove combos add-on path and bump engine (R3) | none | todo |
-| 8 | Remove dead path filter and eval ffmpeg (R4) | none | todo |
-| 9 | Fix tokens comment and dead `futures.md` links (R4, R5) | none | todo |
-| 10 | Pre-merge gate and tag record for PR body (AC, D7) | 1-9 | todo |
+| 1 | Remove API-key feature from API backend (R1, D1) | none | done |
+| 2 | Remove OpenAPI quickstart (R6, D2) | 1 | done |
+| 3 | Drop API-key wording in web, legal text, docs (R1, D6) | 1 | done |
+| 4 | Regenerate contracts and web schema (R1, R6) | 1, 2, 3 | done |
+| 5 | Remove `v*` release trigger from CI (R2) | none | done |
+| 6 | Tighten Terraform WIF to dispatch-on-main (R2, D3) | 5 | done |
+| 7 | Remove combos add-on path and bump engine (R3) | none | done |
+| 8 | Remove dead path filter and eval ffmpeg (R4) | none | done |
+| 9 | Fix tokens comment and dead `futures.md` links (R4, R5) | none | done |
+| 10 | Pre-merge gate and tag record for PR body (AC, D7) | 1-9 | in-progress |
 | 11 | Post-merge: delete env policy, apply WIF (staging, prod) (R2, D3) | 10, merged | todo |
 | 12 | Post-merge: delete 8 tags (R2, D7) | 11 | todo |
 | 13 | Post-merge: delete Firestore `api_keys` docs (D4) | 11 | todo |
