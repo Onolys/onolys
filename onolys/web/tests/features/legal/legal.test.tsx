@@ -43,12 +43,11 @@ describe("legal pages", () => {
 });
 
 describe("privacy accuracy", () => {
-  it("covers interview audio, API keys and what deletion keeps", async () => {
+  it("covers interview audio and what deletion keeps", async () => {
     await renderApp("/privacy");
     await h1("Privacy Policy");
     const main = within(screen.getByRole("main"));
     expect(main.getByText(/practice-interview audio/i)).toBeInTheDocument();
-    expect(main.getByText(/api key/i)).toBeInTheDocument();
     expect(main.getByText(/are kept\. To remove/i)).toBeInTheDocument();
   });
 });

@@ -24,7 +24,7 @@ export function Terms() {
       <p>Upload only role-play or de-identified recordings and transcripts. Do not upload real patient health information.</p>
 
       <h2>Your account</h2>
-      <p>You are responsible for your account and for keeping your sign-in details and any API key private.</p>
+      <p>You are responsible for your account and for keeping your sign-in details private.</p>
 
       <h2>Acceptable use</h2>
       <p>Do not misuse the service, try to break or overload it, access other people&apos;s data, or use it unlawfully.</p>
