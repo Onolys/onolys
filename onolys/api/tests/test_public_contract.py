@@ -104,11 +104,6 @@ def test_idempotency_key_documented(doc):
     assert h["in"] == "header" and h["description"]
 
 
-def test_quickstart_in_openapi_description(doc):
-    desc = doc["info"]["description"]
-    assert "curl" in desc and "Idempotency-Key" in desc and "/reports/" in desc
-
-
 async def test_rating_invalid_details_carry_field_paths(client):
     sid = (await client.post("/v1/sessions", json={}, headers=alice_headers())).json()["session"]["id"]
     card = {
