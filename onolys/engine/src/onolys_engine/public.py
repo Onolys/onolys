@@ -14,7 +14,11 @@ from .constants import (
     MITI_MAX_CODED_MINUTES,
     MITI_MAX_CODED_WORDS,
     MODEL_ENV,
+    MODEL_KINDS,
     PROVIDER_ENV,
+    SESSION_TOO_LONG_MESSAGE,
+    TRANSCRIPT_MAX_TURN_CHARS,
+    TRANSCRIPT_MAX_TURNS,
 )
 from .engine import EngineResult
 from .errors import (
@@ -118,6 +122,7 @@ __all__ = [
     "MAX_CHANGE_GOAL_CHARS",
     "MITI_MAX_CODED_MINUTES",
     "MITI_MAX_CODED_WORDS",
+    "MODEL_KINDS",
     "MetricsCollector",
     "Model",
     "OutputInvalid",
@@ -129,6 +134,9 @@ __all__ = [
     "RunAborted",
     "RunOptions",
     "RunRequest",
+    "SESSION_TOO_LONG_MESSAGE",
+    "TRANSCRIPT_MAX_TURN_CHARS",
+    "TRANSCRIPT_MAX_TURNS",
     "SessionTooLong",
     "Stage",
     "StepFailed",

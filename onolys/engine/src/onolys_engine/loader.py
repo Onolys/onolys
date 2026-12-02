@@ -6,16 +6,18 @@ A missing prompt file or unresolved placeholder fails where it is used."""
 import inspect
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import yaml
 
 from . import steps  # noqa: F401 - registers the step library
 from .combos import Combo, load_combos
-from .constants import COMBOS_DIR, PIPELINE_FILE
+from .constants import COMBOS_DIR, LINE_COMPARISON_MODES, PIPELINE_FILE
 from .errors import ConfigError
 from .runner import STEPS, Entry, Parallel, Repeat, StepCall
 from .state import fresh_run_slots
+
+LineComparison = Literal[*LINE_COMPARISON_MODES]
 
 
 @dataclass(frozen=True)
@@ -34,6 +36,7 @@ class Pipeline:
     raw: dict[str, Any] = field(default_factory=dict)
     combo: "ResolvedCombo | None" = None  # None when the pipeline has no coder
     n_runs: int | None = None  # when set, the evaluation fixes the number of runs
+    line_comparison: LineComparison = "none"
 
 
 def _step_call(raw: dict) -> StepCall:
@@ -169,6 +172,9 @@ def load_pipeline(folder: Path, combos_dir: Path = COMBOS_DIR) -> Pipeline:
     n_runs = raw.get("n_runs")
     if n_runs is not None and (type(n_runs) is not int or n_runs < 1):
         raise ConfigError("pipeline n_runs must be a positive integer")
+    line_comparison = raw.get("line_comparison", "none")
+    if line_comparison not in LINE_COMPARISON_MODES:
+        raise ConfigError(f"pipeline line_comparison must be one of {LINE_COMPARISON_MODES}")
     return Pipeline(
         entries=entries,
         protocol=raw.get("protocol"),
@@ -177,4 +183,5 @@ def load_pipeline(folder: Path, combos_dir: Path = COMBOS_DIR) -> Pipeline:
         raw=raw,
         combo=_resolve_combo(entries, combos_dir),
         n_runs=n_runs,
+        line_comparison=line_comparison,
     )

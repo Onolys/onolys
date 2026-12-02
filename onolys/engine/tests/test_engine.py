@@ -59,6 +59,35 @@ def test_evaluations_lists_packaged_names():
     assert Engine.evaluations() == sorted(Engine.evaluations())
 
 
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("evaluation_name", "line_comparison"),
+    [
+        ("miti", "with_reasons"),
+        ("miti-jev", "quote_only"),
+        ("miti-parts", "quote_only"),
+        ("oneshot-single", "none"),
+        ("oneshot-split", "none"),
+    ],
+)
+def test_shipped_line_comparison_modes(evaluation_name, line_comparison):
+    assert Engine.load(evaluation_name).line_comparison == line_comparison
+
+
+@pytest.mark.unit
+def test_line_comparison_defaults_to_none(tmp_path):
+    assert Engine.load(evaluation(tmp_path, [1])).line_comparison == "none"
+
+
+@pytest.mark.unit
+def test_unknown_line_comparison_mode_raises_config_error(tmp_path):
+    folder = evaluation(tmp_path, [1])
+    with (folder / "pipeline.yaml").open("a", encoding="utf-8") as pipeline:
+        pipeline.write("line_comparison: invalid\n")
+    with pytest.raises(ConfigError, match="pipeline line_comparison"):
+        Engine.load(folder)
+
+
 def test_protocol_missing_raises_config_error(tmp_path):
     engine = Engine.load(evaluation(tmp_path, [1]))
     with pytest.raises(ConfigError):

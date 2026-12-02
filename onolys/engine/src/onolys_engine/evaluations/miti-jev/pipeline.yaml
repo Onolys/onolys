@@ -1,6 +1,7 @@
 protocol: miti-4.2.1
 output_schema: ../shared/schemas/report.schema.json
 n_runs: 1
+line_comparison: quote_only
 steps:
   - {use: prepare.mark_roles, stage: code}
   - use: prepare.select_span
