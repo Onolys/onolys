@@ -49,7 +49,7 @@ class Engine:
 
     @classmethod
     def load(cls, evaluation: str | Path) -> "Engine":
-        """`evaluation` is a name under `evaluations/` or any folder holding `pipeline.yaml`."""
+        """Load a name from `config/evaluations/` or a folder holding `pipeline.yaml`."""
         folder = EVALUATIONS_DIR / str(evaluation)
         if not folder.is_dir():
             folder = Path(evaluation)

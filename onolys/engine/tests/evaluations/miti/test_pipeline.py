@@ -8,14 +8,14 @@ import yaml
 from jsonschema import Draft202012Validator
 
 from onolys_engine import Engine
-from onolys_engine.constants import EVALUATIONS_DIR
+from onolys_engine.constants import EVALUATIONS_DIR, SHARED_DIR
 from onolys_engine.protocol import load_protocol
 from onolys_engine.steps.prompt import render
 
 pytestmark = pytest.mark.unit
 
 FOLDER = EVALUATIONS_DIR / "miti"
-SHARED = EVALUATIONS_DIR / "shared"
+SHARED = SHARED_DIR
 
 
 @pytest.fixture(scope="module")

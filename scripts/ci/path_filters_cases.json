@@ -7,6 +7,8 @@
   {"name": "prod workflow", "files": [".github/workflows/prod-ci.yml"], "expect": {"prod": true, "eval": false, "docs": false}},
   {"name": "api source", "files": ["onolys/api/src/onolys_api/app.py"], "expect": {"prod": true, "eval": true, "docs": false, "api": true, "eval-backend": true}},
   {"name": "engine source", "files": ["onolys/engine/src/onolys_engine/x.py"], "expect": {"prod": true, "eval": true, "docs": false, "engine": true, "eval-core": true}},
+  {"name": "engine report schema", "files": ["onolys/engine/src/onolys_engine/config/shared/schemas/report.schema.json"], "expect": {"engine": true, "web": true}},
+  {"name": "engine report fixture", "files": ["onolys/engine/src/onolys_engine/config/evaluations/miti/fixtures/evaluation/report_no_rating.json"], "expect": {"engine": true, "web": true}},
   {"name": "web source", "files": ["onolys/web/src/App.tsx"], "expect": {"prod": true, "eval": true, "docs": false, "web": true, "eval-web": true}},
   {"name": "models.yaml", "files": ["onolys/infra/models.yaml"], "expect": {"prod": true, "eval": true, "docs": false, "engine": true}},
   {"name": "prices.yaml", "files": ["onolys/infra/prices.yaml"], "expect": {"prod": true, "eval": true, "docs": false}},

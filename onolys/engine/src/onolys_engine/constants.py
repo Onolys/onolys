@@ -3,10 +3,12 @@
 from pathlib import Path
 
 PACKAGE_DIR = Path(__file__).parent
-EVALUATIONS_DIR = PACKAGE_DIR / "evaluations"
-SHARED_DIR = EVALUATIONS_DIR / "shared"  # prompts, report layout, schemas of several evaluations
-PROTOCOLS_DIR = PACKAGE_DIR / "protocols"
-COMBOS_DIR = PACKAGE_DIR / "combos"
+CONFIG_DIR = PACKAGE_DIR / "config"
+EVALUATIONS_DIR = CONFIG_DIR / "evaluations"
+SHARED_DIR = CONFIG_DIR / "shared"
+SCHEMAS_DIR = SHARED_DIR / "schemas"
+PROTOCOLS_DIR = CONFIG_DIR / "protocols"
+COMBOS_DIR = CONFIG_DIR / "contracts"
 COMBOS_FILE = "combos.yaml"
 SEGMENT_KINDS = ("volley", "parts")
 VOLLEY_UNIT = "volley"  # a protocol rule `unit` that merges within one volley

@@ -3,7 +3,7 @@
 import pytest
 import yaml
 
-from onolys_engine.constants import EVALUATIONS_DIR
+from onolys_engine.constants import SHARED_DIR
 from onolys_engine.report.config import (
     ReportConfigError,
     load_report_config,
@@ -12,7 +12,7 @@ from onolys_engine.report.config import (
 
 pytestmark = pytest.mark.unit
 
-REPORT_YAML = EVALUATIONS_DIR / "shared" / "report.yaml"
+REPORT_YAML = SHARED_DIR / "report.yaml"
 
 
 def _good(**over):

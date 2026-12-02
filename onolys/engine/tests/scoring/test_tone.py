@@ -2,13 +2,13 @@
 
 import pytest
 
-from onolys_engine.constants import EVALUATIONS_DIR
+from onolys_engine.constants import SHARED_DIR
 from onolys_engine.report.config import load_report_config
 from onolys_engine.scoring.tone import ToneRules
 
 pytestmark = pytest.mark.unit
 
-REPORT_YAML = EVALUATIONS_DIR / "shared" / "report.yaml"
+REPORT_YAML = SHARED_DIR / "report.yaml"
 
 
 @pytest.fixture(scope="module")

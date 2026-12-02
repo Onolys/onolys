@@ -18,7 +18,7 @@ Never invent quotations, speaker identities, or timestamps.
 | `docs/rules/` | Coding, core, design, infra, and docs rules | Contributors, agents |
 | `docs/agent_files/` | Branch-scoped agent artifacts | Coding agents |
 
-The [MITI engine](onolys/engine/README.md) lives in `onolys/engine/` (`evaluations/miti`, `protocols/miti-4.2.1`). The product API, web app, infrastructure, and Firebase files live under `onolys/api/`, `onolys/web/`, `onolys/infra/`, and `onolys/firebase/`.
+The [MITI engine](onolys/engine/README.md) lives in `onolys/engine/` (`config/evaluations/miti`, `config/protocols/miti-4.2.1`). The product API, web app, infrastructure, and Firebase files live under `onolys/api/`, `onolys/web/`, `onolys/infra/`, and `onolys/firebase/`.
 
 ## Eval
 

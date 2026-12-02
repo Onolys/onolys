@@ -35,12 +35,14 @@ See [CHANGELOG](src/onolys_engine/CHANGELOG.md) for engine releases.
 - `report/`, `request.py`, `transcript_v1.py`: report models and the request/transcript inputs; result and run-provenance models sit in `scoring/`.
 - `llm/`: messages, structured replies, the LiteLLM client and the fixture client.
 - `constants.py`: shared roles, stages, errors, text and locate limits, env names and defaults.
-- `evaluations/<name>/`: one pipeline, prompts, schemas, few-shot examples and fixtures.
-- `protocols/miti-4.2.1/`: manual definitions, counting rules, caps and summary formulas.
-- `tools/`: `regen_goldens.py`, `live_check.py`, `write_schemas.py`; these are not shipped. Only `evaluations/miti/fixtures/evaluation/{transcript,miti_result,report_no_rating}.json` ship as fixtures; test data lives in `tests/fixtures/`.
+- `config/evaluations/<name>/` holds each evaluation pipeline and its own prompts and fixtures.
+- `config/shared/` holds shared prompts, checks, report layout and schemas.
+- `config/contracts/combos.yaml` lists the allowed combinations.
+- `config/protocols/miti-4.2.1/` holds manual definitions, instructions, few-shot examples, counting rules, caps and summary formulas.
+- `tools/`: `regen_goldens.py`, `live_check.py`, `write_schemas.py`; these are not shipped. Only `config/evaluations/miti/fixtures/evaluation/{transcript,miti_result,report_no_rating}.json` ship as fixtures; test data lives in `tests/fixtures/`.
 
-Every pipeline pulls in one input-check block, `evaluations/shared/input_checks.yaml`
-(`- include: ../shared/input_checks.yaml`), so a session passes or fails identically in all five
+Every pipeline pulls in one input-check block, `config/shared/input_checks.yaml`
+(`- include: ../../shared/input_checks.yaml`), so a session passes or fails identically in all five
 evaluations. It caps the selected portion at 6,000 words and 25 minutes (words checked first),
 warns below 10 minutes, requires a change goal, at least five clinician and three client turns,
 and warns for language codes outside the `en` prefix (case-insensitive). Preflight selects the

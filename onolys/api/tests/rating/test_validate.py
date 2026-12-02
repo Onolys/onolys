@@ -247,7 +247,7 @@ def test_rating_schema_is_built_from_the_engine_protocol_and_no_schema_file_ship
     assert schema["properties"]["globals"]["properties"].keys() == {
         i["id"] for i in protocol.data["items"] if i["kind"] == "global"
     }
-    assert not list(MITI_DIR.parents[1].rglob("rating.schema.json"))
+    assert not list(MITI_DIR.parents[2].rglob("rating.schema.json"))
     demo = {"id": "demo", "version": "1", "items": [
         {"id": "g1", "kind": "global", "scale": {"min": 1, "max": 3}},
         {"id": "c1", "kind": "count"},

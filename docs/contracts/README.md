@@ -2,7 +2,7 @@
 
 **Audience:** API and web contributors.
 
-Start with the [OpenAPI contract](../../onolys/api/openapi.json) for endpoint methods, statuses and request and response shapes. The [public schemas](public/) describe product requests, responses, rating cards and errors. The [MITI report schema](../../onolys/engine/src/onolys_engine/evaluations/shared/schemas/report.schema.json) describes the report inside the report response. The [transcript schema](../../onolys/engine/src/onolys_engine/data/transcript.v1.schema.json) describes a structured transcript upload.
+Start with the [OpenAPI contract](../../onolys/api/openapi.json) for endpoint methods, statuses and request and response shapes. The [public schemas](public/) describe product requests, responses, rating cards and errors. The [MITI report schema](../../onolys/engine/src/onolys_engine/config/shared/schemas/report.schema.json) describes the report inside the report response. The [transcript schema](../../onolys/engine/src/onolys_engine/config/shared/schemas/transcript.v1.schema.json) describes a structured transcript upload.
 
 ## Generate and verify
 
@@ -30,4 +30,4 @@ A field path uses slash-separated keys, such as `globals/cct/reason`. A dollar s
 
 - The `coded_span` field accepts either `start_ms` and `end_ms` as integer milliseconds, or `start_turn` and `end_turn` as zero-based turn indices. Supply one complete pair. Both ranges include the start and exclude the end. A turn range from 1 to 3 selects the second and third turns.
 - Time ranges require timestamps and keep whole turns that overlap the range, as well as untimed turns in a partly timed transcript. A first run without a selected span uses the whole transcript. An explicit null span on a subsequent run also selects the whole transcript.
-- `turn_id` identifies a transcript turn. In a report instance, evidence item or tip quote, `start` and `end` are Unicode code point offsets into that turn’s text. In the walking fixture, the Seeking Collaboration quote starts at offset 22 and ends at offset 67 in `t2`. [Report fixture](../../onolys/engine/src/onolys_engine/evaluations/miti/fixtures/evaluation/report_no_rating.json)
+- `turn_id` identifies a transcript turn. In a report instance, evidence item or tip quote, `start` and `end` are Unicode code point offsets into that turn’s text. In the walking fixture, the Seeking Collaboration quote starts at offset 22 and ends at offset 67 in `t2`. [Report fixture](../../onolys/engine/src/onolys_engine/config/evaluations/miti/fixtures/evaluation/report_no_rating.json)

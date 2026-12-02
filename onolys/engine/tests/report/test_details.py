@@ -3,7 +3,7 @@
 import pytest
 from helpers.report_fixtures import load
 
-from onolys_engine.constants import EVALUATIONS_DIR
+from onolys_engine.constants import SHARED_DIR
 from onolys_engine.report import details
 from onolys_engine.report.base import Line
 from onolys_engine.report.config import load_report_config
@@ -12,7 +12,7 @@ from onolys_engine.scoring.tone import ToneRules
 
 pytestmark = pytest.mark.unit
 
-RULES = load_report_config(EVALUATIONS_DIR / "shared" / "report.yaml").tone
+RULES = load_report_config(SHARED_DIR / "report.yaml").tone
 
 
 def test_templates_pass_the_tone_lint():

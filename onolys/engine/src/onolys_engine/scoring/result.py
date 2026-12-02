@@ -1,4 +1,4 @@
-"""Typed, versioned engine output. `evaluations/shared/schemas/miti-result.schema.json` is generated
+"""Typed, versioned engine output. `config/shared/schemas/miti-result.schema.json` is generated
 from these models (`tools/write_schemas.py --write`); a test keeps the two in sync.
 
 Protocol-agnostic: item ids, codes and summary ids are free strings defined by the pack."""
@@ -21,7 +21,7 @@ from pydantic import (
 from onolys_engine.constants import (
     RESULT_WARNING_CODES,
     SCHEMA_VERSION,
-    SHARED_DIR,
+    SCHEMAS_DIR,
 )
 from onolys_engine.scoring.provenance import RunInfo
 
@@ -244,4 +244,4 @@ def schema_text() -> str:
 
 
 def schema_path() -> Path:
-    return SHARED_DIR / "schemas" / "miti-result.schema.json"
+    return SCHEMAS_DIR / "miti-result.schema.json"

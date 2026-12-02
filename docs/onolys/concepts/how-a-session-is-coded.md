@@ -2,7 +2,7 @@
 
 Audience: clinicians and contributors.
 
-The saved walking-session fixture has 22 transcript turns. Its change goal is “walk more during the working week,” the selected clinician is speaker `A`, and `coded_span: null` selects the full transcript. On turn `t2`, the engine counts “Is it all right if we spend our time on that?” as Seeking Collaboration. That instance is one of two counted examples of Seeking Collaboration in the saved report. [Transcript](../../../onolys/engine/src/onolys_engine/evaluations/miti/fixtures/evaluation/transcript.json), [coding result](../../../onolys/engine/src/onolys_engine/evaluations/miti/fixtures/evaluation/miti_result.json), [report](../../../onolys/engine/src/onolys_engine/evaluations/miti/fixtures/evaluation/report_no_rating.json).
+The saved walking-session fixture has 22 transcript turns. Its change goal is “walk more during the working week,” the selected clinician is speaker `A`, and `coded_span: null` selects the full transcript. On turn `t2`, the engine counts “Is it all right if we spend our time on that?” as Seeking Collaboration. That instance is one of two counted examples of Seeking Collaboration in the saved report. [Transcript](../../../onolys/engine/src/onolys_engine/config/evaluations/miti/fixtures/evaluation/transcript.json), [coding result](../../../onolys/engine/src/onolys_engine/config/evaluations/miti/fixtures/evaluation/miti_result.json), [report](../../../onolys/engine/src/onolys_engine/config/evaluations/miti/fixtures/evaluation/report_no_rating.json).
 
 ## From recording or transcript to report
 
@@ -23,4 +23,4 @@ In the walking fixture, the report counts six Questions, two Simple Reflections 
 | Summary scores | The engine computes them from the counted codes and ratings with the protocol formulas. |
 | Tips and report text | The model proposes tips with evidence. The engine keeps proposals that pass the quote and content checks and assembles the report. |
 
-A transcript **turn** is one speaker's entry. A clinician **volley** can contain several turns, with boundaries set by the engine's grouping and split rules. An **instance** is a located code on a particular utterance. A single turn can support more than one instance. See the [production pipeline](../../../onolys/engine/src/onolys_engine/evaluations/miti/pipeline.yaml) and the [mission limits](../../mission.md).
+A transcript **turn** is one speaker's entry. A clinician **volley** can contain several turns, with boundaries set by the engine's grouping and split rules. An **instance** is a located code on a particular utterance. A single turn can support more than one instance. See the [production pipeline](../../../onolys/engine/src/onolys_engine/config/evaluations/miti/pipeline.yaml) and the [mission limits](../../mission.md).

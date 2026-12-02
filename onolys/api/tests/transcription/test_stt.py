@@ -134,7 +134,7 @@ async def test_stt_output_validates_generated_transcript_v1_schema():
     transcript = completion.transcript
     assert completion.run.provider == "fixture"
     assert "stt_run" not in transcript.model_dump()
-    path = files("onolys_engine").joinpath("data/transcript.v1.schema.json")
+    path = files("onolys_engine").joinpath("config/shared/schemas/transcript.v1.schema.json")
     Draft202012Validator(json.loads(path.read_text())).validate(transcript.model_dump())
 
 

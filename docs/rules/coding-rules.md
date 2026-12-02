@@ -25,7 +25,7 @@ Enforcement: the reviewer reads these rules against the diff. Detected duplicate
    ```
 
 4. **One folder per evaluation type; one pipeline YAML per evaluation.** (Block)
-   - Do: `evaluations/miti/{pipeline.yaml,fewshot/}`; prompts, report layout and schemas that several evaluations use in `evaluations/shared/`; shared protocols in `protocols/`.
+   - Do: `config/evaluations/miti/pipeline.yaml`; prompts, report layout and schemas that several evaluations use in `config/shared/`; shared protocols in `config/protocols/`.
    - Don't: use a base pipeline plus override files.
 
 5. **Package boundary: engine = `Engine.run` plus one public types module.** (Block)
@@ -57,7 +57,7 @@ Enforcement: the reviewer reads these rules against the diff. Detected duplicate
     - Don't: scatter literals elsewhere.
 
 11. **One source per instruction.** (Block)
-    - Do: generate shared prompt or rule text from one file: MITI definitions in `protocols/miti-4.2.1/definitions/*.md` are rendered into every evaluation's prompt.
+    - Do: generate shared prompt or rule text from one file: MITI definitions in `config/protocols/miti-4.2.1/definitions/*.md` are rendered into every evaluation's prompt.
     - Don't: copy the text into several places.
 
 ## Docs and tests

@@ -5,7 +5,7 @@ import re
 import pytest
 import yaml
 
-from onolys_engine.constants import PROTOCOLS_DIR
+from onolys_engine.constants import PROTOCOLS_DIR, SHARED_DIR
 from onolys_engine.protocol import load_protocol
 from onolys_engine.request import ProtocolInfo
 from onolys_engine.scoring.formulas import names
@@ -174,7 +174,7 @@ def test_summaries_match_the_manual_and_use_only_known_ids(miti):
 
 
 def test_report_layout_only_lists_known_ids(miti):
-    layout = yaml.safe_load((PROTOCOLS_DIR.parent / "evaluations/shared/report.yaml").read_text())
+    layout = yaml.safe_load((SHARED_DIR / "report.yaml").read_text())
     known = {i["id"] for i in miti.data["items"]} | {s["id"] for s in miti.data["summaries"]}
     for section in layout["sections"]:
         assert set(section.get("items") or []) <= known, section["id"]

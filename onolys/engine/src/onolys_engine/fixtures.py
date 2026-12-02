@@ -1,8 +1,8 @@
 """Packaged synthetic dialogue and recorded model replies of an evaluation, for stub runs.
 
-One loader reads the evaluation's `fixtures/evaluation` folder; `fixture_transcript` returns
-the dialogue, `fixture_reply` answers one engine request from the recorded evidence and
-`fixture_client` is a client that does so for every request.
+The shipped fixtures live in `config/evaluations/<name>/fixtures/evaluation/`.
+`fixture_transcript` returns the dialogue, and `fixture_reply` answers a request from the
+recorded evidence. `fixture_client` uses those replies for every request.
 """
 
 import json

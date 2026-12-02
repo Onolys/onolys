@@ -5,7 +5,7 @@ import yaml
 from helpers.builders import role_turns
 from helpers.demo import make_state, user_json
 
-from onolys_engine.constants import EVALUATIONS_DIR, SENTENCE_MAX
+from onolys_engine.constants import EVALUATIONS_DIR, SENTENCE_MAX, SHARED_DIR
 from onolys_engine.errors import StepFailed
 from onolys_engine.llm import FixtureClient, LLMBadOutput
 from onolys_engine.protocol import load_protocol
@@ -45,7 +45,7 @@ def judged(*items):
 
 
 def state_with(llm, insts=None):
-    state = make_state(EVALUATIONS_DIR / "shared", llm=llm, protocol=load_protocol("miti-4.2.1"), change_goal="walk")
+    state = make_state(SHARED_DIR, llm=llm, protocol=load_protocol("miti-4.2.1"), change_goal="walk")
     state.turns = role_turns(TURNS)
     state.instances = instances() if insts is None else insts
     return state

@@ -80,6 +80,18 @@ jobs:
           uv run --no-sync --package onolys-engine ruff check onolys/engine
       - name: engine tests
         run: uv run --no-sync --package onolys-engine pytest onolys/engine -m "not live"
+      - name: Load MITI from the installed wheel
+        run: |
+          uv sync --frozen --no-editable --package onolys-engine
+          .venv/bin/python - <<'PYTHON'
+          from sysconfig import get_path
+
+          from onolys_engine import Engine
+
+          engine = Engine.load("miti")
+          assert engine.folder.is_relative_to(get_path("purelib"))
+          assert engine.output_schema()
+          PYTHON
 
   # api is split so the critical path is max(api-unit, api-emulator) + api-coverage (~30s), not their sum.
   # Selection: conftest.py adds the `firestore` marker from Firestore or Auth fixture dependencies.

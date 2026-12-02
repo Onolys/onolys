@@ -2,7 +2,7 @@
 
 **Audience:** clinicians, contributors, and coding agents.
 
-In the shipped walking-session fixture, speaker A is the clinician and the change goal is “walk more during the working week.” The report covers the whole 22-turn transcript. The report marks “Is it all right if we spend our time on that?” in turn `t2` as Seeking Collaboration. It counts six questions, two simple reflections and four complex reflections. The reflection-to-question ratio is `(2 + 4) / 6 = 1.0`. [Transcript fixture](../onolys/engine/src/onolys_engine/evaluations/miti/fixtures/evaluation/transcript.json) · [Report fixture](../onolys/engine/src/onolys_engine/evaluations/miti/fixtures/evaluation/report_no_rating.json)
+In the shipped walking-session fixture, speaker A is the clinician and the change goal is “walk more during the working week.” The report covers the whole 22-turn transcript. The report marks “Is it all right if we spend our time on that?” in turn `t2` as Seeking Collaboration. It counts six questions, two simple reflections and four complex reflections. The reflection-to-question ratio is `(2 + 4) / 6 = 1.0`. [Transcript fixture](../onolys/engine/src/onolys_engine/config/evaluations/miti/fixtures/evaluation/transcript.json) · [Report fixture](../onolys/engine/src/onolys_engine/config/evaluations/miti/fixtures/evaluation/report_no_rating.json)
 
 ## Product
 

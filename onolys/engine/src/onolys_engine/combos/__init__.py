@@ -1,6 +1,6 @@
 """The allowed (segment, coder) combinations.
 
-`combos.yaml` in this folder lists every combination a pipeline may use. It is a check only: it
+`config/contracts/combos.yaml` lists every combination a pipeline may use. It is a check only: it
 never supplies a value to a pipeline."""
 
 from dataclasses import dataclass

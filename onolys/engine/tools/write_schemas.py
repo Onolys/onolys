@@ -1,7 +1,7 @@
 """Write the report and MITI result JSON schemas from their models.
 
 Run from the repo root:  uv run --package onolys-engine python onolys/engine/tools/write_schemas.py
-Prints both schemas; with `--write` it rewrites the files in `evaluations/shared/schemas/`.
+Prints both schemas; with `--write` it rewrites the files in `config/shared/schemas/`.
 """
 
 import sys
