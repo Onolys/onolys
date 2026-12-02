@@ -58,8 +58,13 @@ run "eval_project_with_own_identity" {
     error_message = "Only the eval-deploy workflow may impersonate the deployer, not every workflow in the repository."
   }
   assert {
-    condition     = !contains(keys(module.deployer_access.project_grants), "roles/firebasehosting.admin")
-    error_message = "The general eval deployer must no longer administer Hosting."
+    condition = toset(keys(module.deployer_access.project_grants)) == toset([
+      "roles/firebasehosting.admin",
+      "roles/firebaserules.admin",
+      "roles/serviceusage.apiKeysViewer",
+      "roles/serviceusage.serviceUsageConsumer",
+    ])
+    error_message = "The eval deployer must have the project roles for Firestore and Hosting releases."
   }
 }
 

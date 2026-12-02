@@ -6,8 +6,8 @@ resource "google_iam_workload_identity_pool" "github" {
 }
 
 locals {
-  # Only the eval deploy workflow, run from main, may impersonate the deployer. `workflow_ref` is the top-level
-  # (caller) workflow, so jobs in the reusable _deploy-cloudrun.yml it calls match too, while any other workflow does not.
+  # workflow_ref identifies the top-level release for both direct and reusable deploy jobs.
+  # Only the eval deploy workflow, run from main, may impersonate the deployer.
   deploy_workflow = "${var.github_repository}/.github/workflows/eval-deploy.yml"
 }
 
@@ -75,6 +75,7 @@ module "deployer_access" {
   deployer_member            = local.deployer_member
   services                   = local.services
   runtime_sas                = local.runtime_sas
+  hosting_api_keys_viewer    = true
   firebase_project_get_title = "Firebase project get (deployer)"
   indexes_condition = {
     title       = "environment-database-only"

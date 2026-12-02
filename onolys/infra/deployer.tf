@@ -8,7 +8,7 @@ locals {
     "assertion.ref == 'refs/heads/main'",
     "assertion.event_name in ['workflow_run', 'workflow_dispatch']",
   ]
-  # workflow_ref identifies the top-level release for both direct jobs and reusable Cloud Run jobs.
+  # workflow_ref identifies the top-level release for both direct and reusable deploy jobs.
   deploy_condition = join(" && ", concat([
     "assertion.repository == '${var.github_repository}'",
     "assertion.workflow_ref == '${local.deploy_workflow}@' + assertion.ref",
@@ -81,7 +81,7 @@ module "deployer_access" {
   deployer_member                  = local.deployer_member
   services                         = local.services
   runtime_sas                      = local.runtime_sas
-  extra_project_roles              = local.is_prod ? [] : ["roles/firebasehosting.admin"]
+  hosting_api_keys_viewer          = local.is_prod
   firebase_project_get_title       = var.firebase_project_get_title
   firebase_project_get_description = var.firebase_project_get_description
   indexes_condition = {
