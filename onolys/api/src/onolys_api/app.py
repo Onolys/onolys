@@ -38,6 +38,7 @@ from onolys_api.routes import rating as rating_routes
 from onolys_api.routes import runs as run_routes
 from onolys_api.routes import sessions as session_routes
 from onolys_api.routes import transcript as transcript_routes
+from onolys_api.routes import usage as usage_routes
 from onolys_api.routes.health import make_health_router
 from onolys_api.routes.local_blob import make_local_blob_router
 from onolys_api.sessions.deletion import make_delete_handler
@@ -48,7 +49,6 @@ from onolys_api.tasks import routes as task_routes
 from onolys_api.tasks.handlers import task_handlers, task_name
 from onolys_api.tasks.runner import TaskRunner
 from onolys_api.transcription.transcribe import make_transcribe_handler
-from onolys_api.usage import routes as usage_routes
 from onolys_api.utils import log
 from onolys_api.utils.api_docs import DESCRIPTION, add_error_responses
 from onolys_api.utils.config import Settings

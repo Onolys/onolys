@@ -1,4 +1,4 @@
-"""Daily run cap + concurrent-run limit; GET /usage lives in test_routes.py.
+"""Daily run cap + concurrent-run limit; GET /usage is covered in tests/routes/test_usage.py.
 
 Db-level and API tests use the isolated local Firestore emulator.
 """
@@ -170,12 +170,12 @@ def test_per_user_active_limit_override(repo):
 def test_usage_view_and_reset_time(repo):
     u, s = uid(), settings(session_cap_day=20)
     v = caps.usage_view(repo, s, u, NOON)
-    assert (v.eval.day.used, v.eval.day.cap) == (0, 20)
-    assert v.eval.day.resets_at == datetime(2026, 11, 21, tzinfo=UTC)
+    assert (v.eval.used, v.eval.cap) == (0, 20)
+    assert v.eval.resets_at == datetime(2026, 11, 21, tzinfo=UTC)
     caps.reserve(repo, s, u, "eval", NOON)
     set_user_fields(repo, u, limits={"eval": {"day": 7}})
     v = caps.usage_view(repo, s, u, NOON)
-    assert (v.eval.day.used, v.eval.day.cap) == (1, 7)
+    assert (v.eval.used, v.eval.cap) == (1, 7)
 
 
 # ---- reserve/release/usage_view (kinds) ----
@@ -271,8 +271,8 @@ def test_usage_view_interview_fields(repo):
     u, s = uid(), settings()
     caps.reserve(repo, s, u, "interview", NOON)
     v = caps.usage_view(repo, s, u, NOON)
-    assert (v.interview.day.used, v.interview.day.cap) == (1, 5)
-    assert (v.eval.day.used, v.eval.day.cap) == (0, 10)
+    assert (v.interview.used, v.interview.cap) == (1, 5)
+    assert (v.eval.used, v.eval.cap) == (0, 10)
 
 
 def _parallel(repo, s, u, kinds, now=NOON):
