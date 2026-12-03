@@ -17,10 +17,44 @@ resource "google_firestore_database" "db" {
   deletion_policy                   = var.delete_protection ? "ABANDON" : "DELETE"
 }
 
-# --- Audio bucket ---
+# Keep the audio bucket and its grants until the session bucket cutover.
 resource "google_storage_bucket" "audio" {
   project                     = var.project
   name                        = var.audio_bucket_name
+  location                    = var.region
+  uniform_bucket_level_access = true
+  public_access_prevention    = "enforced"
+  force_destroy               = false
+
+  versioning {
+    enabled = false
+  }
+
+  soft_delete_policy {
+    retention_duration_seconds = 0
+  }
+
+  lifecycle_rule {
+    action {
+      type = "Delete"
+    }
+    condition {
+      age            = 1
+      matches_prefix = ["uploads/"]
+    }
+  }
+
+  cors {
+    origin          = var.cors_origins
+    method          = ["PUT", "HEAD"]
+    response_header = var.cors_response_headers
+    max_age_seconds = 3600
+  }
+}
+
+resource "google_storage_bucket" "sessions" {
+  project                     = var.project
+  name                        = var.session_bucket_name
   location                    = var.region
   uniform_bucket_level_access = true
   public_access_prevention    = "enforced"
@@ -154,6 +188,13 @@ resource "google_storage_bucket_iam_member" "object_admin" {
   member   = "serviceAccount:${each.value}"
 }
 
+resource "google_storage_bucket_iam_member" "session_object_admin" {
+  for_each = local.runtime_sas
+  bucket   = google_storage_bucket.sessions.name
+  role     = "roles/storage.objectAdmin"
+  member   = "serviceAccount:${each.value}"
+}
+
 resource "google_cloud_tasks_queue_iam_member" "enqueuer" {
   for_each = local.runtime_sas
   project  = var.project
@@ -212,6 +253,21 @@ resource "google_storage_bucket_iam_member" "stt_agent_viewer" {
       title       = "speech-audio-prefix"
       description = "Speech reads only this environment's configured upload prefix"
       expression  = "resource.name.startsWith('projects/_/buckets/${google_storage_bucket.audio.name}/objects/${condition.value}')"
+    }
+  }
+}
+
+resource "google_storage_bucket_iam_member" "session_stt_agent_viewer" {
+  bucket = google_storage_bucket.sessions.name
+  role   = "roles/storage.objectViewer"
+  member = "serviceAccount:${google_project_service_identity.speech.email}"
+
+  dynamic "condition" {
+    for_each = var.speech_object_prefix == null ? [] : [var.speech_object_prefix]
+    content {
+      title       = "speech-session-prefix"
+      description = "Speech reads only this environment's configured upload prefix"
+      expression  = "resource.name.startsWith('projects/_/buckets/${google_storage_bucket.sessions.name}/objects/${condition.value}')"
     }
   }
 }

@@ -18,6 +18,7 @@ module "core" {
   database_id             = var.database_id
   delete_protection       = var.delete_protection
   audio_bucket_name       = var.audio_bucket_name
+  session_bucket_name     = var.session_bucket_name
   cors_origins            = var.cors_origins
   cors_response_headers   = ["Content-Type", "x-goog-content-length-range", "x-goog-if-generation-match"]
   worker_concurrency      = var.worker_concurrency

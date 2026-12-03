@@ -1,12 +1,13 @@
 # Non-secret source values.
-environment       = "prod"
-project           = "onolys"
-region            = "us-central1"
-hosting_site_id   = "onolys-app"
-audio_bucket_name = "onolys-audio-prod"
-auth_project      = "onolys"
-app_base_url      = "https://app.onolys.com"
-custom_domain     = "app.onolys.com"
+environment         = "prod"
+project             = "onolys"
+region              = "us-central1"
+hosting_site_id     = "onolys-app"
+audio_bucket_name   = "onolys-audio-prod"
+session_bucket_name = "onolys-prod-sessions"
+auth_project        = "onolys"
+app_base_url        = "https://app.onolys.com"
+custom_domain       = "app.onolys.com"
 cors_origins = [
   "https://app.onolys.com",
 ]

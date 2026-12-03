@@ -28,6 +28,11 @@ variable "audio_bucket_name" {
   type        = string
 }
 
+variable "session_bucket_name" {
+  description = "Globally unique session storage bucket name."
+  type        = string
+}
+
 variable "cors_origins" {
   description = "Browser origins allowed to PUT to the audio bucket via signed URLs."
   type        = list(string)

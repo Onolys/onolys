@@ -12,6 +12,7 @@ variables {
   database_id           = "(default)"
   auth_project          = "onolys-eval"
   audio_bucket_name     = "onolys-eval-audio"
+  session_bucket_name   = "onolys-eval-sessions"
   datasets_bucket       = "onolys-eval-datasets"
   speech_object_prefix  = "eval-uploads/"
   cors_origins          = ["https://eval.onolys.com"]
@@ -45,6 +46,28 @@ run "eval_worker_runtime_boundary" {
   assert {
     condition     = module.core.api_signed_url_member == "serviceAccount:test-api@onolys-eval.iam.gserviceaccount.com"
     error_message = "Only the eval backend runtime signs URLs."
+  }
+  assert {
+    condition = (
+      toset(one(module.core.sessions.cors).origin) == toset(var.cors_origins) &&
+      toset(one(module.core.sessions.cors).response_header) == toset(["Content-Type", "x-goog-content-length-range", "x-goog-if-generation-match"])
+    )
+    error_message = "Eval session storage must expose the generation-match response header."
+  }
+  assert {
+    condition = one([
+      for grant in module.core.grants : try(one(grant.condition).expression, "") if
+      try(grant.bucket == var.session_bucket_name, false) && grant.role == "roles/storage.objectViewer" &&
+      grant.member == "serviceAccount:${module.core.stt_service_agent_email}"
+    ]) == "resource.name.startsWith('projects/_/buckets/${var.session_bucket_name}/objects/eval-uploads/')"
+    error_message = "The Speech agent must read only the configured eval upload prefix in the session bucket."
+  }
+  assert {
+    condition = alltrue([
+      for service in [google_cloud_run_v2_service.eval_backend, google_cloud_run_v2_service.worker] :
+      one([for entry in service.template[0].containers[0].env : entry.value if entry.name == "SESSION_BUCKET"]) == var.session_bucket_name
+    ])
+    error_message = "New eval backend and worker services must receive the session bucket name."
   }
   assert {
     condition = (

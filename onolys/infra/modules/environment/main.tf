@@ -16,6 +16,7 @@ module "core" {
   env                     = var.env
   delete_protection       = var.delete_protection
   audio_bucket_name       = var.audio_bucket_name
+  session_bucket_name     = var.session_bucket_name
   cors_origins            = var.cors_origins
   worker_concurrency      = var.worker_concurrency
   worker_max_instances    = var.worker_max_instances

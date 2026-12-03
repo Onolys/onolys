@@ -1,11 +1,12 @@
 # Non-secret source values.
-environment       = "staging"
-project           = "onolys-staging"
-region            = "us-central1"
-hosting_site_id   = "onolys-staging-app"
-audio_bucket_name = "onolys-staging-audio"
-auth_project      = "onolys-staging"
-app_base_url      = "https://onolys-staging-app.web.app"
+environment         = "staging"
+project             = "onolys-staging"
+region              = "us-central1"
+hosting_site_id     = "onolys-staging-app"
+audio_bucket_name   = "onolys-staging-audio"
+session_bucket_name = "onolys-staging-sessions"
+auth_project        = "onolys-staging"
+app_base_url        = "https://onolys-staging-app.web.app"
 cors_origins = [
   "https://onolys-staging-app.web.app",
   "http://localhost:5173",

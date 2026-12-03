@@ -175,6 +175,11 @@ variable "audio_bucket_name" {
   type        = string
 }
 
+variable "session_bucket_name" {
+  description = "Globally unique session storage bucket name."
+  type        = string
+}
+
 variable "auth_project" {
   description = "Firebase identity project for ID-token verification; null preserves the runtime project. Auth-email IAM remains local to the runtime project."
   type        = string

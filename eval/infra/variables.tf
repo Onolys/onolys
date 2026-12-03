@@ -23,6 +23,11 @@ variable "audio_bucket_name" {
   default     = null
 }
 
+variable "session_bucket_name" {
+  description = "Globally unique session storage bucket name."
+  type        = string
+}
+
 variable "auth_project" {
   description = "Firebase token issuer project; null uses this runtime project (eval signs in through its own project)."
   type        = string

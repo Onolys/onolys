@@ -77,6 +77,7 @@ module "environment" {
   database_id          = "(default)"
   delete_protection    = true
   audio_bucket_name    = coalesce(var.audio_bucket_name, "${var.project}-audio")
+  session_bucket_name  = var.session_bucket_name
   auth_project         = local.auth_project
   speech_object_prefix = "eval-uploads/"
   cors_origins         = local.eval_cors_origins

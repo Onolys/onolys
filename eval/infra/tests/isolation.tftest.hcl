@@ -13,8 +13,9 @@ override_data {
 }
 
 variables {
-  project         = "onolys-eval"
-  hosting_site_id = "onolys-eval-app"
+  project             = "onolys-eval"
+  hosting_site_id     = "onolys-eval-app"
+  session_bucket_name = "onolys-eval-sessions"
 }
 
 run "eval_project_with_own_identity" {
@@ -34,6 +35,10 @@ run "eval_project_with_own_identity" {
   assert {
     condition     = output.audio_bucket == "onolys-eval-audio" && output.datasets_bucket == "onolys-eval-datasets"
     error_message = "Default eval buckets must be newly owned by the eval project."
+  }
+  assert {
+    condition     = output.session_bucket == "onolys-eval-sessions"
+    error_message = "Eval must expose its own session bucket."
   }
   assert {
     condition = google_iam_workload_identity_pool_provider.github.attribute_condition == join(" && ", [

@@ -10,13 +10,14 @@ mock_provider "google" {
 mock_provider "google-beta" {}
 
 variables {
-  environment       = "staging"
-  project           = "onolys-staging"
-  region            = "us-central1"
-  hosting_site_id   = "onolys-staging-app"
-  audio_bucket_name = "onolys-staging-audio"
-  auth_project      = "onolys-staging"
-  app_base_url      = "https://onolys-staging-app.web.app"
+  environment         = "staging"
+  project             = "onolys-staging"
+  region              = "us-central1"
+  hosting_site_id     = "onolys-staging-app"
+  audio_bucket_name   = "onolys-staging-audio"
+  session_bucket_name = "onolys-staging-sessions"
+  auth_project        = "onolys-staging"
+  app_base_url        = "https://onolys-staging-app.web.app"
   cors_origins = [
     "https://onolys-staging-app.web.app",
     "http://localhost:5173",
@@ -101,6 +102,10 @@ run "staging_project_isolation" {
   assert {
     condition     = output.audio_bucket == "onolys-staging-audio" && module.environment.firestore_db_resource == "projects/onolys-staging/databases/(default)"
     error_message = "Staging must own its unique bucket and use its project's default database."
+  }
+  assert {
+    condition     = output.session_bucket == "onolys-staging-sessions"
+    error_message = "Staging must expose its own session bucket."
   }
   assert {
     condition     = output.api_service_name == "onolys-api-staging" && output.worker_service_name == "onolys-worker-staging" && output.voice_service_name == "onolys-voice-staging"
@@ -195,14 +200,15 @@ run "staging_has_no_custom_domain" {
 run "production_project_and_deployer_isolation" {
   command = plan
   variables {
-    environment       = "prod"
-    project           = "onolys"
-    region            = "us-central1"
-    hosting_site_id   = "onolys-app"
-    audio_bucket_name = "onolys-audio-prod"
-    auth_project      = "onolys"
-    app_base_url      = "https://app.onolys.com"
-    custom_domain     = "app.onolys.com"
+    environment         = "prod"
+    project             = "onolys"
+    region              = "us-central1"
+    hosting_site_id     = "onolys-app"
+    audio_bucket_name   = "onolys-audio-prod"
+    session_bucket_name = "onolys-prod-sessions"
+    auth_project        = "onolys"
+    app_base_url        = "https://app.onolys.com"
+    custom_domain       = "app.onolys.com"
     cors_origins = [
       "https://app.onolys.com",
     ]
@@ -271,6 +277,10 @@ run "production_project_and_deployer_isolation" {
     error_message = "Production must use its own project, identity, audio bucket and default database."
   }
   assert {
+    condition     = output.session_bucket == "onolys-prod-sessions"
+    error_message = "Production must expose its own session bucket."
+  }
+  assert {
     condition     = output.api_service_name == "onolys-api-prod" && output.worker_service_name == "onolys-worker-prod" && output.voice_service_name == "onolys-voice-prod"
     error_message = "Production must keep its API/worker/voice topology."
   }
@@ -332,6 +342,7 @@ run "product_without_resend_has_no_auth_email_grants" {
     env                 = "prod"
     auth_project        = "onolys"
     resend_secret_wired = false
+    session_bucket_name = "onolys-prod-sessions"
   }
   assert {
     condition     = length(google_project_iam_custom_role.auth_email) == 0 && length(google_project_iam_member.auth_email) == 0
@@ -439,6 +450,43 @@ run "voice_least_privilege_staging" {
   }
   assert {
     condition = (
+      module.core.sessions.project == var.project &&
+      upper(module.core.sessions.location) == upper(var.region) &&
+      module.core.sessions.uniform_bucket_level_access &&
+      module.core.sessions.public_access_prevention == "enforced" &&
+      module.core.sessions.force_destroy == false &&
+      one(module.core.sessions.versioning).enabled == false &&
+      one(module.core.sessions.soft_delete_policy).retention_duration_seconds == 0 &&
+      one(one(module.core.sessions.lifecycle_rule).action).type == "Delete" &&
+      one(one(module.core.sessions.lifecycle_rule).condition).age == 1 &&
+      toset(one(one(module.core.sessions.lifecycle_rule).condition).matches_prefix) == toset(["uploads/"]) &&
+      toset(one(module.core.sessions.cors).origin) == toset(var.cors_origins) &&
+      toset(one(module.core.sessions.cors).method) == toset(["PUT", "HEAD"]) &&
+      toset(one(module.core.sessions.cors).response_header) == toset(["Content-Type", "x-goog-content-length-range"]) &&
+      one(module.core.sessions.cors).max_age_seconds == 3600
+    )
+    error_message = "Product session storage must preserve private access, upload expiry and signed browser uploads."
+  }
+  assert {
+    condition = (
+      toset([for grant in module.core.grants : grant.member if try(grant.bucket == var.session_bucket_name, false) && grant.role == "roles/storage.objectAdmin"]) ==
+      toset(["serviceAccount:api@example.invalid", "serviceAccount:worker@example.invalid"]) &&
+      length([
+        for grant in module.core.grants : grant if try(grant.bucket == var.session_bucket_name, false) && grant.role == "roles/storage.objectViewer" &&
+        grant.member == "serviceAccount:speech@example.invalid" && try(length(grant.condition), -1) == 0
+      ]) == 1
+    )
+    error_message = "The API and worker administer session objects and the Speech agent can read them."
+  }
+  assert {
+    condition = alltrue([
+      for service in [google_cloud_run_v2_service.api, google_cloud_run_v2_service.worker, google_cloud_run_v2_service.voice] :
+      one([for entry in service.template[0].containers[0].env : entry.value if entry.name == "SESSION_BUCKET"]) == var.session_bucket_name
+    ])
+    error_message = "New API, worker and voice services must receive the session bucket name."
+  }
+  assert {
+    condition = (
       google_cloud_run_v2_service.worker.ingress == "INGRESS_TRAFFIC_INTERNAL_ONLY" &&
       google_cloud_run_v2_service.worker.invoker_iam_disabled != true &&
       google_cloud_run_v2_service.worker.project == module.core.queue.project &&
@@ -518,6 +566,7 @@ run "voice_computed_fixtures_prod" {
     auth_project        = "onolys"
     resend_secret_wired = true
     stt_secrets         = { DEEPGRAM_API_KEY = "deepgram-api-key" }
+    session_bucket_name = "onolys-prod-sessions"
   }
   override_resource {
     target = google_service_account.voice
@@ -552,6 +601,7 @@ run "voice_least_privilege_prod" {
     auth_project        = "onolys"
     resend_secret_wired = true
     stt_secrets         = { DEEPGRAM_API_KEY = "deepgram-api-key" }
+    session_bucket_name = "onolys-prod-sessions"
   }
   override_resource {
     target = google_service_account.voice
