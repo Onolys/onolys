@@ -32,7 +32,7 @@ from onolys_api.routes.sessions import (
     SessionDetail,
     SessionList,
 )
-from onolys_api.sessions.input_routes import (
+from onolys_api.routes.transcript import (
     ConfirmRequest,
     ConfirmResponse,
     SpeakersView,
