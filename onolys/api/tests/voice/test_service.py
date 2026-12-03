@@ -115,7 +115,7 @@ def test_settings_ai_and_voice_url():
 
 class RecordingQueue(InProcessQueue):
     def __init__(self):
-        super().__init__()
+        super().__init__(task_name_fn=task_name)
         self.delays: list[float] = []
 
     def enqueue(self, payload, delay_s=0.0):

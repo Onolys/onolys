@@ -51,7 +51,7 @@ class Clock:
 
 class RecQueue(InProcessQueue):
     def __init__(self) -> None:
-        super().__init__()
+        super().__init__(task_name_fn=task_name)
         self.delays: list[tuple[str, float]] = []  # (task name, delay)
 
     def enqueue(self, payload, delay_s: float = 0.0) -> None:
