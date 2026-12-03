@@ -15,12 +15,14 @@ from onolys_engine.implementation.utils.errors import ConfigError
 
 
 class _Turn(TypedDict):
+    """One speaker's example text, with a volley ID only for turns to code."""
     speaker: Literal["clinician", "client"]
     text: str
     volley_id: NotRequired[str]
 
 
 class _Input(TypedDict):
+    """An example with read-only context followed by the exchange to code."""
     context: list[_Turn]
     turns: list[_Turn]
 
@@ -40,6 +42,7 @@ def render_part_turn(parts: list[Part], active_ids: set[str]) -> dict:
 
 
 def _quoted_part(turns: list[tuple[str, list[Part]]], quote: str) -> Part:
+    """Require one unambiguous, non-fuzzy match covering an entire segmented part."""
     located: tuple[list[Part], Match] | None = None
     for text, parts in turns:
         match = locate(text, quote)
@@ -57,6 +60,7 @@ def _quoted_part(turns: list[tuple[str, list[Part]]], quote: str) -> Part:
 
 
 def _convert_example(payload: _Input, reply: Any) -> dict:
+    """Split example turns and replace coded quotes with matching part IDs."""
     context = [{"speaker": t["speaker"], "text": t["text"]} for t in payload["context"]]
     turns: list[dict] = []
     parts: list[Part] = []

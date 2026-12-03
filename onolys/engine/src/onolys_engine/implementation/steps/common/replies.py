@@ -47,6 +47,8 @@ def make_globals_response_model(ids: list[str]) -> type[BaseModel]:
     return create_model("GlobalsResponse", globals=(holder, ...))
 
 
+# Docstrings on these reply classes would change the schemas sent to the model.
+# The judge's reason for finding a sign of a complex reflection.
 class _Marker(BaseModel):
     marker: str
     reason: str
@@ -70,12 +72,14 @@ def make_reflections_response_model(labels: list[str]) -> type[BaseModel]:
     )
 
 
+# The transcript excerpt a coaching suggestion cites as evidence.
 class _Quote(BaseModel):
     turn_id: str
     text: str
 
 
-class Proposal(BaseModel):
+# A coaching suggestion tied to a scoring item and a transcript excerpt.
+class Proposal(BaseModel):  # noqa: D101
     title: str | None = None
     item_id: str
     observation: str
@@ -84,7 +88,8 @@ class Proposal(BaseModel):
     why_it_matters: str
 
 
-class TipsResponse(BaseModel):
+# The collection of coaching suggestions awaiting evidence and tone checks.
+class TipsResponse(BaseModel):  # noqa: D101
     tips: list[Proposal]
 
 

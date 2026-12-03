@@ -24,10 +24,12 @@ ROLE_NAMES = {ROLE_SUBJECT: "subject", ROLE_OTHER: "other-speaker"}
 
 
 def _duration(state: State) -> int | None:
+    """Use the selected span's elapsed milliseconds when available."""
     return state.span.selected_duration_ms if state.span else None
 
 
 def _require_duration_limit(state: State) -> None:
+    """Reject timed portions over the coding limit and ask for a narrower span."""
     duration = _duration(state)
     if duration is not None and duration > MITI_MAX_CODED_MINUTES * MS_PER_MINUTE:
         raise SessionTooLong(
@@ -46,6 +48,7 @@ def portion_limits(state: State) -> State:
 
 @step("checks.short_session", reads={"span"}, writes={"warnings"}, early=True)
 def short_session(state: State) -> State:
+    """Warn when the selected span's known duration is below the minimum."""
     duration = _duration(state)
     if duration is not None and duration < MITI_SHORT_SESSION_MINUTES * MS_PER_MINUTE:
         state.warnings.append(ResultWarning(
@@ -56,12 +59,14 @@ def short_session(state: State) -> State:
 
 
 def require_change_goal(state: State) -> State:
+    """Raise an input error if the request leaves the session goal empty."""
     if not state.request.change_goal:
         raise InputError("change_goal: parameter 'change_goal' is required")
     return state
 
 
 def _require_turns(state: State, role: str, minimum: int) -> None:
+    """Raise an input error when a speaker role has too few selected turns."""
     found = sum(rt.role == role for rt in state.turns)
     if found < minimum:
         raise InputError(

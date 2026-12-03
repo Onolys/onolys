@@ -98,10 +98,12 @@ def _too_long(p: Proposal) -> bool:
 
 
 def _sentences(text: str) -> int:
+    """Count nonempty chunks split at sentence punctuation followed by whitespace."""
     return len([s for s in re.split(r"(?<=[.!?])\s+", text.strip()) if s.strip()])
 
 
 def _squash(text: str) -> str:
+    """Fold case and collapse separators when checking if a suggestion repeats the quote."""
     return re.sub(r"\W+", " ", text.casefold()).strip()
 
 
@@ -128,6 +130,7 @@ def _clinician_turns(state: State) -> list[dict[str, Any]]:
 
 
 def _onolys_view(runs: list[RunResult], aggregate: Aggregate) -> dict[str, Any]:
+    """Give the coaching model the representative run's scores and counted evidence."""
     run = next(r for r in runs if r.run_index == aggregate.representative_run)
     return {
         "counts": run.counts,
@@ -228,10 +231,12 @@ def validate_proposals(
 
 
 def _items_of_protocol(state: State) -> list[dict[str, Any]]:
+    """Supply the full scoring catalog so tip checks can reject unknown item IDs."""
     return state.ctx.protocol.data["items"]
 
 
 async def _propose(state: State, prompt: str, user: dict[str, Any]) -> list[Proposal]:
+    """Send coaching instructions and session data, then cap suggestions before validation."""
     ctx = state.ctx
     data = ctx.protocol.data
     prefix = render(
@@ -318,6 +323,7 @@ def validate_tips(state: State, keep: int, report: str) -> State:
 
 
 def _degraded(state: State, proposals: list[dict[str, Any]]) -> State:
+    """Keep the report available with a tips failure warning and raw suggestions for audit."""
     state.tips = TipsArtifact(valid=[], proposals=proposals)
     state.tip_warnings = [Warning(code=TIPS_FAILED_CODE)]
     state.ctx.failed_stages.add(STAGE_TIPS)

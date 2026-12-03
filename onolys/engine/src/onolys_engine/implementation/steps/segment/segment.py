@@ -25,10 +25,12 @@ from onolys_engine.implementation.utils.errors import ConfigError, InputError
 
 
 def _words(text: str) -> int:
+    """Count chunks separated by any whitespace for the turn length threshold."""
     return len(text.split())
 
 
 def _spaceless_script(text: str) -> bool:
+    """Detect text with at least half its letters in Thai, Japanese kana or Han."""
     letters = [c for c in text if c.isalpha()]
 
     def relevant(c: str) -> bool:
@@ -46,12 +48,14 @@ def _spaceless_script(text: str) -> bool:
 
 
 def _size(text: str) -> tuple[int, bool]:
+    """Measure in non-space characters for those scripts and in words otherwise."""
     spaceless = _spaceless_script(text)
     return (sum(not c.isspace() for c in text) if spaceless else _words(text)), spaceless
 
 
 def _asks_question(text: str) -> bool:
     # A short tail after the final question is still a direct question.
+    """Allow a short tail after the last question mark, ignoring trailing quote marks."""
     text = text.rstrip()
     while text and (text[-1] in "\"'" or unicodedata.category(text[-1]) in {"Pe", "Pf"}):
         text = text[:-1].rstrip()
@@ -124,6 +128,7 @@ def volleys(
     min_other_chars: int = VOLLEY_MIN_OTHER_CHARS,
     break_on: list[str] = list(VOLLEY_BREAK_ON),  # noqa: B006 (never mutated)
 ) -> State:
+    """Group clinician turns using the configured reply length and question breaks."""
     state.volleys = build_volleys(
         state.turns, SegmentParams(min_other_words, min_other_chars, break_on)
     )

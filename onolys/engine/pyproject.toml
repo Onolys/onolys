@@ -48,7 +48,6 @@ markers = [
 
 # Existing docstring gaps. Remove each batch's entries once it is documented.
 # E1
-"src/onolys_engine/implementation/steps/**" = ["D101", "D102", "D103"]
 # E2
 "src/onolys_engine/implementation/llm/**" = ["D101", "D102", "D103"]
 "src/onolys_engine/implementation/scoring/**" = ["D101", "D102", "D103"]
