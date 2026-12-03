@@ -1,5 +1,5 @@
 ---
-status: draft
+status: in-progress
 summary: 22 tasks, one PR - rule 12 + lint with shrinking baseline, owner sample gate, 19 comment-backfill batches, closing verification
 date: 2026-12-03
 ---
@@ -8,12 +8,21 @@ date: 2026-12-03
 
 Source of truth: [PRD.md](PRD.md). One PR on `chore/restructure-03`, branched from `main` after 02 merged. No `[OPEN]` items. Every batch is comment-only: no logic, rename or signature change. CI already runs the test suites and the contracts `git diff --exit-code` gate on push, so there is no CI-wiring task; local checks are ruff and eslint only. Max 2 agents at once, and only on different packages. Commit format for batches: `03-comments: Task N - <batch>`.
 
-**Re-measure at planning time (2026-12-03, post-02 folders).** Python public gaps by `ruff --select D101,D102,D103` on `src/`: engine 126 (80 classes), api 396 (116 classes), eval core 99 (39), eval backend 265 (111); public classes sum 346, matching the PRD. Private functions need an AST count at Task 1. TS counts not re-measured (no `node_modules` in the planning worktree); Task 1 does the eslint dry run. Drift: the PRD's api batches map to post-02 folders as: `external/` 138 (gcs 48, voice 37, stt 16, email 14, firestore 13, other 10), `routes/` 76, `utils/` 46, `sessions/` 40, `voice/` 19, `tasks/` 19, `usage/` 17, rest ~40. Engine is now all under `implementation/` (scoring 29, report 28, llm 28, core 23, steps 16, utils 2). No meaningful change in totals.
+**Task 1 measurement (2026-12-03).** Locked Ruff counted public D101/D102/D103 gaps under each package's `src/`. The AST count adds undocumented private functions, methods, and classes.
+
+| Python package | Public | Additional private | Total |
+|---|---:|---:|---:|
+| Onolys engine | 126 | 99 | 225 |
+| Onolys API | 396 | 128 | 524 |
+| Eval core | 99 | 51 | 150 |
+| Eval backend | 265 | 58 | 323 |
+
+The ESLint dry run with the JSDoc baselines disabled found 217 product web gaps and 162 eval web gaps, with zero other ESLint diagnostics. The batch descriptions below give the measured counts and match the baseline groups in the Ruff and ESLint configs.
 
 | # | Task | Depends on | Status |
 |---|---|---|---|
-| 1 | Rule 12, lint on with per-folder baseline, re-measure | 02 merged | todo |
-| 2 | Owner sample review (MANUAL GATE) | 1 | todo |
+| 1 | Rule 12, lint on with per-folder baseline, re-measure | 02 merged | done |
+| 2 | Owner sample review (MANUAL GATE) | 1 | in-progress |
 | 3 | Backfill E1: engine steps | 2 | todo |
 | 4 | Backfill E2: engine llm + scoring | 3 | todo |
 | 5 | Backfill E3: engine report + core + utils | 4 | todo |
@@ -22,7 +31,7 @@ Source of truth: [PRD.md](PRD.md). One PR on `chore/restructure-03`, branched fr
 | 8 | Backfill A3: api routes (contracts regen) | 7 | todo |
 | 9 | Backfill A4: api utils + auth + top-level | 8 | todo |
 | 10 | Backfill A5: api voice + tasks | 9 | todo |
-| 11 | Backfill A6: api sessions, pipeline, audio, usage, rating, runs, reports | 10 | todo |
+| 11 | Backfill A6: api sessions, pipeline, audio, email, usage, rating, runs, reports | 10 | todo |
 | 12 | Backfill C1: eval core | 2 | todo |
 | 13 | Backfill C2: eval core | 12 | todo |
 | 14 | Backfill B1: eval backend | 2 | todo |
@@ -45,100 +54,100 @@ Done when: ruff passes in all four packages and `npm run lint` passes in both we
 ## Task 2 — Owner sample review (MANUAL GATE)
 What it is / what it means: A manual gate. The owner approves what a "good" comment looks like before any agent writes ~1,600 of them. It blocks every batch (Tasks 3-21).
 What changes at a high level: An agent writes a 20-item sample, mixed across packages: 8 Python (7 functions and 1 class), 8 TS, 4 route handlers. Present it as a table (file, signature, comment), written to the R5 standard and shown in a note, not committed to source. The owner approves or gives corrections; corrections are folded into the batch instructions.
-Done when: Owner has replied "approved" (or approved with edits recorded). Agents do not start Task 3 or any later batch before this.
+Done when: Owner has replied "approved" to the [20-item sample](sample-2026-12-03.md) (or approved with edits recorded). Agents do not start Task 3 or any later batch before this.
 
 ## Task 3 — Backfill E1: engine steps
-What it is / what it means: Add 1-2 line plain-words docstrings to every named function and class in the engine `implementation/steps` folder (about 80 items including private ones and classes).
+What it is / what it means: Add 1-2 line plain-words docstrings to every named function and class in the engine `implementation/steps` folder (16 public gaps, 54 total).
 What changes at a high level: Comment lines only, in the R5 style. Remove this folder's baseline entry.
 Done when: (a) the R5 self-check (throwaway script, not committed) flags 0 comments; (b) `git diff` shows only added comment lines; (c) ruff passes for the engine; (d) the folder's baseline entry is gone; (e) dev-review samples 10 comments against R5. One commit.
 
 ## Task 4 — Backfill E2: engine llm + scoring
-What it is / what it means: Same as Task 3 for `implementation/llm` and `implementation/scoring` (about 75 items).
+What it is / what it means: Same as Task 3 for `implementation/llm` and `implementation/scoring` (57 public gaps, 99 total).
 What changes at a high level: Comment lines only; remove both baseline entries.
 Done when: Same five checks as Task 3 (self-check 0 flags, diff only comments, engine ruff passes, entries removed, dev-review sample of 10). One commit.
 
 ## Task 5 — Backfill E3: engine report + core + utils
-What it is / what it means: Last engine batch: `implementation/report`, `core` and `utils` (about 76 items). It also removes the final engine baseline entry.
+What it is / what it means: Last engine batch, covering `implementation/report`, `implementation/core`, and `implementation/utils` (53 public gaps, 72 total).
 What changes at a high level: Comment lines only; engine baseline becomes empty.
 Done when: Same five checks as Task 3, plus zero D101/D102/D103 hits across engine `src/`. One commit.
 
 ## Task 6 — Backfill A1: api external firestore + gcs
-What it is / what it means: Comment the API's storage adapters (about 100 items; gcs alone has 48 public gaps).
+What it is / what it means: Comment the API's storage adapters (61 public gaps, 73 total).
 What changes at a high level: Comment lines only in `external/firestore` and `external/gcs`; remove their baseline entries.
 Done when: Same five checks as Task 3, with ruff run for the API package. One commit.
 
 ## Task 7 — Backfill A2: api external rest incl. voice
-What it is / what it means: The rest of the API `external/` folder: voice, stt, email, cloud_tasks, firebase_auth and the others (about 90 items).
+What it is / what it means: Cover `external/cloud_tasks`, `external/email`, `external/firebase_auth`, `external/stt`, and `external/voice` (77 public gaps, 102 total).
 What changes at a high level: Comment lines only; remove the remaining `external/` baseline entries.
 Done when: Same five checks as Task 3, with ruff run for the API package. One commit.
 
 ## Task 8 — Backfill A3: api routes (contracts regen)
-What it is / what it means: Route handlers in `routes/` (about 90 items; 76 public gaps). FastAPI publishes a handler's docstring as the OpenAPI `description`, so these comments are consumer-facing text, which the owner accepted.
+What it is / what it means: Route handlers and other declarations in `routes/` (76 public gaps, 83 total). FastAPI publishes a handler's docstring as the OpenAPI `description`, so these comments are consumer-facing text, which the owner accepted.
 What changes at a high level: Comment lines only in `routes/`, written for API consumers. In the same commit, regenerate `openapi.json`, `docs/contracts/public` and the web `schema.d.ts` so the CI `git diff --exit-code` gate passes. Remove the `routes/` baseline entry.
 Done when: Same five checks as Task 3, plus the regenerated contract files are the only non-comment diff and a second regeneration produces no change. One commit.
 
 ## Task 9 — Backfill A4: api utils + auth + top-level
-What it is / what it means: `utils/`, `auth/` and top-level modules such as `app.py` and `factory.py` (about 85 items; utils has 46 public gaps).
+What it is / what it means: Cover `utils/`, `auth/`, `app.py`, and `factory.py` (51 public gaps, 66 total).
 What changes at a high level: Comment lines only; remove those baseline entries.
 Done when: Same five checks as Task 3, with ruff run for the API package. One commit.
 
 ## Task 10 — Backfill A5: api voice + tasks
-What it is / what it means: The `voice/` and `tasks/` feature folders (about 90 items).
+What it is / what it means: The `voice/` and `tasks/` feature folders (38 public gaps, 70 total).
 What changes at a high level: Comment lines only; remove their baseline entries. If any route handler is touched, regenerate the contracts in the same commit.
 Done when: Same five checks as Task 3, with ruff run for the API package. One commit.
 
-## Task 11 — Backfill A6: api sessions, pipeline, audio, usage, rating, runs, reports
-What it is / what it means: The remaining API feature folders (about 95 items; sessions has 40 public gaps). Last API batch, so it also removes the final API baseline entry.
+## Task 11 — Backfill A6: api sessions, pipeline, audio, email, usage, rating, runs, reports
+What it is / what it means: Last API batch, covering `audio/`, `email/`, `pipeline/`, `rating/`, `reports/`, `runs/`, `sessions/`, and `usage/` (93 public gaps, 130 total).
 What changes at a high level: Comment lines only; API baseline becomes empty. Regenerate contracts only if a route handler is touched.
 Done when: Same five checks as Task 3, plus zero D101/D102/D103 hits across API `src/`. One commit.
 
 ## Task 12 — Backfill C1: eval core
-What it is / what it means: First half of eval core (about 75 items; `convert/` has most of the gaps).
+What it is / what it means: Cover `convert/`, `canonical.py`, `cli.py`, `constants.py`, `contracts.py`, and `fetch.py` (61 public gaps, 76 total).
 What changes at a high level: Comment lines only; remove the matching baseline entries.
 Done when: Same five checks as Task 3, with ruff run for eval core. One commit.
 
 ## Task 13 — Backfill C2: eval core
-What it is / what it means: Second half of eval core (about 76 items): gold, manifest, metrics, summary and the rest. Final eval core batch.
+What it is / what it means: Final eval core batch, covering `metrics/`, `summary/`, `gold.py`, and `manifest.py` (38 public gaps, 74 total).
 What changes at a high level: Comment lines only; eval core baseline becomes empty.
 Done when: Same five checks as Task 3, plus zero D101/D102/D103 hits across eval core `src/`. One commit.
 
 ## Task 14 — Backfill B1: eval backend
-What it is / what it means: First eval backend batch (about 80 items), starting with the biggest folders: `compare/` (64 public gaps) and `runs/responses`.
-What changes at a high level: Comment lines only; remove the matching baseline entries. Route handlers get consumer-facing text; if the eval backend publishes a contract or generated web types, regenerate them in the same commit.
+What it is / what it means: Cover `compare/` and `eval_view.py` (70 public gaps, 83 total).
+What changes at a high level: Comment lines only. Remove the matching baseline entries. Give route handlers consumer-facing descriptions. If generated API types or metadata change, regenerate them with `npm run gen:api` in `eval/web` in the same commit. CI checks this with `npm run gen:api -- --check`.
 Done when: Same five checks as Task 3, with ruff run for eval backend. One commit.
 
 ## Task 15 — Backfill B2: eval backend
-What it is / what it means: Second eval backend batch (about 80 items): uploads, eval_cells and `app`.
+What it is / what it means: Cover `runs/`, `scheduler/`, `eval_group.py`, `matrix.py`, `queue.py`, `read_runs.py`, and `task_dispatch.py` (66 public gaps, 84 total).
 What changes at a high level: Comment lines only; remove the matching baseline entries; regenerate any generated contract if a route handler is touched.
 Done when: Same five checks as Task 3, with ruff run for eval backend. One commit.
 
 ## Task 16 — Backfill B3: eval backend
-What it is / what it means: Third eval backend batch (about 80 items): catalog, reports, reports_routes, eval_sessions and eval_group.
+What it is / what it means: Cover `uploads/`, `catalog.py`, `cell_worker.py`, `eval_cells.py`, `eval_delete.py`, and `eval_sessions.py` (74 public gaps, 86 total).
 What changes at a high level: Comment lines only; remove the matching baseline entries; regenerate any generated contract if a route handler is touched.
 Done when: Same five checks as Task 3, with ruff run for eval backend. One commit.
 
 ## Task 17 — Backfill B4: eval backend
-What it is / what it means: Last eval backend batch (about 80 items): scheduler, access, config, auth and the small modules. Also removes the final baseline entry.
+What it is / what it means: Last eval backend batch, covering `access.py`, `allowlist.py`, `app.py`, `auth.py`, `config.py`, `engine_changelog.py`, `logs.py`, `reports.py`, and `reports_routes.py` (55 public gaps, 70 total).
 What changes at a high level: Comment lines only; eval backend baseline becomes empty.
 Done when: Same five checks as Task 3, plus zero D101/D102/D103 hits across eval backend `src/`. One commit.
 
 ## Task 18 — Backfill W1: onolys web design-system
-What it is / what it means: JSDoc one-liners on top-level functions, components and classes in `onolys/web/src/design-system` (about 117 items: ui 51, auth 48, lib 10, components 7).
-What changes at a high level: `/** ... */` comment lines only; remove the design-system baseline entry in the shared eslint config.
+What it is / what it means: Add JSDoc in `onolys/web/src/design-system` (88 gaps).
+What changes at a high level: `/** ... */` comment lines only. Remove the design-system baseline entry from the product app's ESLint config.
 Done when: Same five checks as Task 3, with `npm run lint` and typecheck for onolys web instead of ruff. One commit.
 
 ## Task 19 — Backfill W2: onolys web features + api + top
-What it is / what it means: The rest of onolys web `src/`: features, api, app and top-level files (about 98 items). Final onolys web batch.
+What it is / what it means: Final product web batch, covering `src/api/`, `src/app/`, `src/features/`, `src/config.ts`, and `src/constants.ts` (129 gaps).
 What changes at a high level: JSDoc comment lines only; onolys web baseline becomes empty. The generated `schema.d.ts` is excluded from the rule and stays untouched here.
 Done when: Same five checks as Task 3, plus zero `jsdoc/require-jsdoc` hits in onolys web. One commit.
 
 ## Task 20 — Backfill V1: eval web compare
-What it is / what it means: JSDoc one-liners across `eval/web/src/compare` (about 80 items; compare has the most gaps).
+What it is / what it means: Add JSDoc across `eval/web/src/compare` (91 gaps).
 What changes at a high level: `/** ... */` comment lines only; remove the matching baseline entry.
 Done when: Same five checks as Task 3, with `npm run lint` and typecheck for eval web. One commit.
 
 ## Task 21 — Backfill V2: eval web rest
-What it is / what it means: The rest of eval web: new-run, history, run, ui and top-level files (about 80 items). Final eval web batch.
+What it is / what it means: Final eval web batch, covering `src/history/`, `src/new-run/`, `src/run/`, `src/ui/`, and the top-level `src/` files `ErrorBoundary.tsx`, `JsonViewer.tsx`, `Root.tsx`, `api.ts`, `canonicalHost.ts`, `config.ts`, `constants.ts`, and `queries.ts` (71 gaps).
 What changes at a high level: JSDoc comment lines only; eval web baseline becomes empty. `src/generated/**` stays excluded.
 Done when: Same five checks as Task 3, plus zero `jsdoc/require-jsdoc` hits in eval web. One commit.
 
