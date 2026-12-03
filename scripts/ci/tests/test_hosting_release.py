@@ -172,7 +172,7 @@ class HostingSetupTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, f"{role.upper()}_DEPLOYER_SA"):
                     validate_target(role, project, provider, account.replace(f"deployer-{role}", "hosting-publisher"))
 
-    @patch("hosting_release.subprocess.check_output")
+    @patch("scripts.ci.hosting_release.subprocess.check_output")
     def test_production_requires_reviewers_and_only_main(self, gh):
         environment = {
             "deployment_branch_policy": {"custom_branch_policies": True},
@@ -191,7 +191,7 @@ class HostingSetupTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "required reviewers"):
             require_protected_environment("prod", "actor/repo")
 
-    @patch("hosting_release.subprocess.check_output")
+    @patch("scripts.ci.hosting_release.subprocess.check_output")
     def test_eval_accepts_only_main_with_no_required_reviewers(self, gh):
         environment = {
             "deployment_branch_policy": {"custom_branch_policies": True},
