@@ -16,31 +16,12 @@ from dataclasses import dataclass, field
 from typing import Any
 
 import anyio
-from fastapi import APIRouter, WebSocket
+from fastapi import WebSocket
 from google.api_core.exceptions import GoogleAPIError
 from starlette.websockets import WebSocketDisconnect, WebSocketState
 
-from onolys_api import logs
-from onolys_api.constants import (
-    INTERVIEW_ABANDONED,
-    INTERVIEW_ENDED,
-    INTERVIEW_LIVE,
-    INTERVIEW_OPEN_STATES,
-    RELAY_AUTH_TIMEOUT_S,
-    RELAY_FIREBASE_PROTOCOL_PREFIX,
-    RELAY_MAX_AUTH_TOKEN_BYTES,
-    RELAY_MAX_REOPENS,
-    RELAY_MAX_TEXT_FRAME_BYTES,
-    RELAY_POLL_INTERVAL_S,
-    RELAY_REOPEN_BACKOFF_S,
-    RELAY_SUBPROTOCOL,
-)
-from onolys_api.data.store import NotFoundError
-from onolys_api.errors import ApiError
-from onolys_api.voice import docs as interview_docs
-from onolys_api.voice import service
-from onolys_api.voice.docs import InterviewDoc
-from onolys_api.voice.provider import (
+from onolys_api.external.firestore.store import NotFoundError
+from onolys_api.external.voice.provider import (
     AudioOut,
     Clock,
     Closed,
@@ -54,9 +35,27 @@ from onolys_api.voice.provider import (
     build_system_prompt,
     select_voice,
 )
+from onolys_api.utils import log
+from onolys_api.utils.constants import (
+    INTERVIEW_ABANDONED,
+    INTERVIEW_ENDED,
+    INTERVIEW_LIVE,
+    INTERVIEW_OPEN_STATES,
+    RELAY_AUTH_TIMEOUT_S,
+    RELAY_FIREBASE_PROTOCOL_PREFIX,
+    RELAY_MAX_AUTH_TOKEN_BYTES,
+    RELAY_MAX_REOPENS,
+    RELAY_MAX_TEXT_FRAME_BYTES,
+    RELAY_POLL_INTERVAL_S,
+    RELAY_REOPEN_BACKOFF_S,
+    RELAY_SUBPROTOCOL,
+)
+from onolys_api.utils.errors import ApiError
+from onolys_api.voice import docs as interview_docs
+from onolys_api.voice import service
+from onolys_api.voice.docs import InterviewDoc
 from onolys_api.voice.service import settle_interview
 
-router = APIRouter()
 CLOSE_POLICY, CLOSE_TOO_BIG = 1008, 1009
 CLOSE_FORBIDDEN, CLOSE_NOT_FOUND, CLOSE_NOT_LIVE = 4403, 4404, 4409
 
@@ -136,7 +135,7 @@ class Relay:
             )
         except (ApiError, GoogleAPIError, ConnectionError, TimeoutError) as exc:
             if not isinstance(exc, ApiError) or exc.status >= 500:
-                logs.emit("relay_auth_failed", logging.WARNING, exc_class=logs.exception_class(exc))
+                log.emit("relay_auth_failed", logging.WARNING, exc_class=log.exception_class(exc))
             return None
         return user.uid
 
@@ -181,7 +180,7 @@ class Relay:
         try:
             await self._serve(conn)
         except Exception as e:  # noqa: BLE001
-            logs.emit("voice_error", logging.ERROR, exc_class=type(e).__name__)
+            log.emit("voice_error", logging.ERROR, exc_class=type(e).__name__)
             await self.fail("internal_error", 1011)
         finally:
             if registry.get(self.iid) is conn:
@@ -267,7 +266,7 @@ class Relay:
             await self._checkpoint(timer, disconnected=True)
             await self.fail("upstream_unavailable", 1011)
             return
-        logs.emit("voice_open", outcome="resumed" if resumed else "new")
+        log.emit("voice_open", outcome="resumed" if resumed else "new")
         try:
             await self.send_json({
                 "type": "ready", "resumed": resumed, "elapsed_s": round(timer.elapsed(), 3),
@@ -322,7 +321,7 @@ class Relay:
             await self.close(1000)
         else:  # client dropped: keep the interview live for a re-attach
             await self._checkpoint(timer, disconnected=True)
-        logs.emit("voice_close", outcome=outcome, elapsed_s=round(elapsed, 1))
+        log.emit("voice_close", outcome=outcome, elapsed_s=round(elapsed, 1))
 
     # ---- state ----
 
@@ -496,9 +495,4 @@ class _Fatal(Exception):
         self.outcome = outcome
 
 
-@router.websocket("/v1/voice/{interview_id}")
-async def voice_ws(ws: WebSocket, interview_id: str) -> None:
-    await Relay(ws, interview_id).run()
-
-
-__all__ = ["Relay", "router"]
+__all__ = ["Relay"]

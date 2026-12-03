@@ -22,10 +22,10 @@ from onolys_engine import (
 )
 from pydantic import BaseModel, Field
 
-from onolys_api.config import Settings
-from onolys_api.constants import MITI_EVALUATION, STUB_HINT_KEY, TASK_DEADLINE_S
-from onolys_api.errors import ApiError
 from onolys_api.tasks.errors import PUBLIC_MESSAGES
+from onolys_api.utils.config import Settings
+from onolys_api.utils.constants import MITI_EVALUATION, STUB_HINT_KEY, TASK_DEADLINE_S
+from onolys_api.utils.errors import ApiError
 
 
 class EvaluationOutput(BaseModel):

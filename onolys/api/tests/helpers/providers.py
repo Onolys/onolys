@@ -1,7 +1,7 @@
 """Spies over the production evaluation path, configured with local fixture clients."""
 
-from onolys_api.config import Settings
 from onolys_api.pipeline.engine import RealEvaluation
+from onolys_api.utils.config import Settings
 
 
 class RecordingEvaluation(RealEvaluation):

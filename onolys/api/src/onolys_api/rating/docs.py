@@ -6,14 +6,16 @@ from typing import Any
 from google.cloud import firestore
 from pydantic import Field
 
-from onolys_api import constants as c
-from onolys_api.data import paths
-from onolys_api.data.docs import child_ref, create_child, optional_doc, session_ref
-from onolys_api.data.models import Doc, utcnow
-from onolys_api.data.store import (
+from onolys_api.external.firestore.doc import Doc, utcnow
+from onolys_api.external.firestore.store import (
     Db,
+    child_ref,
+    optional_doc,
     query,
 )
+from onolys_api.sessions.docs import create_child, session_ref
+from onolys_api.utils import constants as c
+from onolys_api.utils import paths
 
 
 class RatingDoc(Doc):

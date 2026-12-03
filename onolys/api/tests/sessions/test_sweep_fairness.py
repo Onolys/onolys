@@ -4,13 +4,14 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from onolys_api.data import docs as data_docs
-from onolys_api.data.models import SessionDoc, SessionStatusDoc
 from onolys_api.runs import docs as run_docs
 from onolys_api.runs.docs import RunDoc
+from onolys_api.sessions import docs as sessions_docs
 from onolys_api.sessions import sweep as sessions_sweep
+from onolys_api.sessions.models import SessionDoc, SessionStatusDoc
 from onolys_api.sessions.sweep import run_sweep
 from onolys_api.usage import charge as usage_charge
+from onolys_api.usage import docs as usage_docs
 from onolys_api.usage.limits import LimitDefaults
 
 NOW = datetime(2026, 1, 3, tzinfo=UTC)
@@ -25,7 +26,7 @@ def pair(blobs, *, db_factory):
 
 
 def session(repo, uid, sid, state, *, at=NOW, discard_code=None):
-    data_docs.create_session(repo,
+    sessions_docs.create_session(repo,
         uid, sid, SessionDoc(uid=uid, state=state, stage_started_at=at, updated_at=at,
                             created_at=at, discard_code=discard_code),
         SessionStatusDoc(uid=uid, state=state, updated_at=at),
@@ -45,7 +46,7 @@ def test_discard_tombstone_page_does_not_starve_ordinary_deletes(pair, settings,
     assert run_sweep(first, blobs, settings, NOW, batch=2).deleted == 0
     assert run_sweep(second, blobs, settings, NOW, batch=2).deleted == 1
     for i in range(2):
-        assert data_docs.get_session(first, "owner", f"discard{i}").discard_code == "audio_unreadable"
+        assert sessions_docs.get_session(first, "owner", f"discard{i}").discard_code == "audio_unreadable"
 
 
 def test_active_users_cannot_starve_later_leaked_user_across_instances(pair, settings, blobs):
@@ -72,9 +73,9 @@ def test_active_users_cannot_starve_later_leaked_user_across_instances(pair, set
     assert run_sweep(first, blobs, settings, NOW, batch=1).repaired == 0
     assert run_sweep(second, blobs, settings, NOW, batch=1).repaired == 0
     assert run_sweep(first, blobs, settings, NOW, batch=1).repaired == 1
-    assert data_docs.get_user(first, "z-leak").active_runs == 0
-    assert data_docs.get_user(first, "a-live").active_runs == 1
-    assert data_docs.get_user(first, "b-live").active_runs == 1
+    assert usage_docs.get_user(first, "z-leak").active_runs == 0
+    assert usage_docs.get_user(first, "a-live").active_runs == 1
+    assert usage_docs.get_user(first, "b-live").active_runs == 1
 
 
 def test_active_scan_wraps_and_keeps_tied_candidates_after_cursor_leaves(pair, settings):
@@ -92,7 +93,7 @@ def test_active_scan_wraps_and_keeps_tied_candidates_after_cursor_leaves(pair, s
 @pytest.mark.parametrize("checkpoint", [{}, {"active_runs": True, "uid": "a"},
                                         {"active_runs": 1, "uid": "invalid/path"}])
 def test_missing_or_invalid_checkpoint_restarts_scan(pair, settings, checkpoint):
-    from onolys_api.data.paths import active_scan
+    from onolys_api.utils.paths import active_scan
 
     first, second = pair
     reserve(first, settings, "a")
@@ -101,9 +102,9 @@ def test_missing_or_invalid_checkpoint_restarts_scan(pair, settings, checkpoint)
 
 
 def test_active_scan_ignores_unrelated_account_metadata(pair, settings):
-    from onolys_api.constants import USERS_COLLECTION
-    from onolys_api.data.paths import document
     from onolys_api.sessions.sweep import list_uids_with_active_runs
+    from onolys_api.utils.constants import USERS_COLLECTION
+    from onolys_api.utils.paths import document
 
     first, second = pair
     reserve(first, settings, "a")

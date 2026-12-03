@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from onolys_api.constants import APP_HOSTS
+from onolys_api.utils.constants import APP_HOSTS
 
 pytestmark = pytest.mark.unit
 

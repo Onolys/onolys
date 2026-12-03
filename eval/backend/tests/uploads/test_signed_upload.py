@@ -3,8 +3,8 @@
 from datetime import timedelta
 from unittest.mock import Mock
 
-from onolys_api.data.blobs import GcsBlobStore
-from onolys_api.data.local_blobs import LocalBlobStore
+from onolys_api.external.gcs.blobs import GcsBlobStore
+from onolys_api.external.gcs.local import LocalBlobStore
 
 
 def test_gcs_signs_and_returns_write_once_headers():

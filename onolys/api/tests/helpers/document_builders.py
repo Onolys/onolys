@@ -7,20 +7,21 @@ from datetime import UTC, datetime
 import pytest
 from onolys_engine import Transcript, TranscriptTurn
 
-from onolys_api.config import Settings
-from onolys_api.data import docs as data_docs
-from onolys_api.data.local_blobs import LocalBlobStore
-from onolys_api.data.models import RecordingDoc, SessionDoc, SessionStatusDoc, StepRecord
+from onolys_api.external.cloud_tasks.queue import InProcessQueue
+from onolys_api.external.gcs.local import LocalBlobStore
 from onolys_api.rating import docs as rating_docs
 from onolys_api.rating.cards import save_rating
 from onolys_api.rating.docs import RatingDraftDoc
 from onolys_api.reports.docs import ReportDoc
 from onolys_api.runs import docs as run_docs
 from onolys_api.runs.docs import RunDoc
+from onolys_api.sessions import docs as sessions_docs
+from onolys_api.sessions.models import RecordingDoc, SessionDoc, SessionStatusDoc, StepRecord
 from onolys_api.sessions.publication import publish_report
 from onolys_api.sessions.state import transition_plan
-from onolys_api.tasks.claims import RunAttempt
-from onolys_api.tasks.queue import InProcessQueue
+from onolys_api.tasks.handlers import task_name
+from onolys_api.tasks.runner import RunAttempt
+from onolys_api.utils.config import Settings
 
 
 @pytest.fixture
@@ -48,7 +49,7 @@ def mk_session(uid, title="t", created_at=None):
 def seed(repo, uid=None, sid=None, **kw):
     uid, sid = uid or new_ids()[0], sid or new_ids()[1]
     s, st = mk_session(uid, **kw)
-    data_docs.create_session(repo, uid, sid, s, st)
+    sessions_docs.create_session(repo, uid, sid, s, st)
     return uid, sid
 
 
@@ -61,7 +62,7 @@ def transcript(n=3, text="hello"):
 
 
 def create_running_run(repo, uid, sid, run_id):
-    data_docs.update_session(repo, uid, sid, {"state": "running"}, status={"state": "running"})
+    sessions_docs.update_session(repo, uid, sid, {"state": "running"}, status={"state": "running"})
     run_docs.create_run(
         repo, uid, sid, run_id,
         RunDoc(
@@ -85,9 +86,9 @@ def _child_writes(repo, uid, sid):
     """Every create-style child write, as (name, callable)."""
     now = datetime.now(UTC)
     return {
-        "recording": lambda: data_docs.add_recording(repo, uid, sid, "r1", RecordingDoc(gcs_uri="gs://b/x")),
-        "transcript": lambda: data_docs.put_transcript(repo, uid, sid, "tr1", transcript()),
-        "rating": lambda: save_rating(repo, InProcessQueue(), Settings(env="test"), uid, sid, {"change_goal": "g"}, final=True),
+        "recording": lambda: sessions_docs.add_recording(repo, uid, sid, "r1", RecordingDoc(gcs_uri="gs://b/x")),
+        "transcript": lambda: sessions_docs.put_transcript(repo, uid, sid, "tr1", transcript()),
+        "rating": lambda: save_rating(repo, InProcessQueue(task_name_fn=task_name), Settings(env="test"), uid, sid, {"change_goal": "g"}, final=True),
         "draft": lambda: rating_docs.put_rating_draft(repo, uid, sid, RatingDraftDoc(card={}, updated_at=now)),
         "run": lambda: run_docs.create_run(repo, uid, sid, "run1", RunDoc(change_goal="", clinician_speaker="S1", language="en", transcript_sha256="test-hash", uid=uid, session_id=sid, run_id="run1")),
         "report": lambda: publish_fixture_report(repo, uid, sid, "run1", {}),
@@ -120,5 +121,5 @@ def seed_state(repo, state, updated_at, step="transcribe"):
         steps={step: StepRecord(status="pending")},
     )  # fmt: skip
     st = SessionStatusDoc(uid=uid, state=state, step=step, progress=20, updated_at=updated_at)
-    data_docs.create_session(repo, uid, sid, s, st)
+    sessions_docs.create_session(repo, uid, sid, s, st)
     return uid, sid

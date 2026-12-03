@@ -5,21 +5,22 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
-from onolys_api import constants as c
-from onolys_api.constants import (
-    INTERVIEW_CREATED,
-    INTERVIEW_OPEN_STATES,
-    InterviewState,
-)
-from onolys_api.data import paths
-from onolys_api.data.models import ClientInfo, Doc, utcnow
-from onolys_api.data.store import (
+from onolys_api.external.firestore.doc import Doc, utcnow
+from onolys_api.external.firestore.store import (
     Db,
     create_doc,
     get_doc,
     query,
     update_doc,
 )
+from onolys_api.utils import constants as c
+from onolys_api.utils import paths
+from onolys_api.utils.constants import (
+    INTERVIEW_CREATED,
+    INTERVIEW_OPEN_STATES,
+    InterviewState,
+)
+from onolys_api.utils.http import ClientInfo
 
 
 class RelayInfo(BaseModel):

@@ -675,7 +675,7 @@ export interface components {
         };
         /**
          * ErrorResponse
-         * @description Body of every non-2xx response (docs/contracts/public/public-error-response.schema.json).
+         * @description Body of every non-2xx response (docs/contracts/public/errors/public-error-response.schema.json).
          */
         ErrorResponse: {
             /** Details */

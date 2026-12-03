@@ -7,12 +7,13 @@ from helpers.auth import auth_emulator  # noqa: F401
 from helpers.firestore import db_factory, firestore_client, firestore_project  # noqa: F401, F811
 
 from onolys_api.app import create_app
-from onolys_api.config import Settings
-from onolys_api.data.local_blobs import LocalBlobStore
+from onolys_api.external.gcs.local import LocalBlobStore
+from onolys_api.utils.config import Settings
 
 STAGING_ROUTES = Path(__file__).resolve().parents[2] / "infra" / "staging" / "routes.yaml"
 SCHEMA = (
-    Path(__file__).resolve().parents[3] / "docs/contracts/public/public-error-response.schema.json"
+    Path(__file__).resolve().parents[3]
+    / "docs/contracts/public/errors/public-error-response.schema.json"
 )
 
 

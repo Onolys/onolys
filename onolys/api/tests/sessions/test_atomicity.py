@@ -7,18 +7,18 @@ from datetime import UTC, datetime
 
 import pytest
 
-from onolys_api.data import docs as data_docs
-from onolys_api.data.local_blobs import LocalBlobStore
-from onolys_api.data.models import SessionDoc, SessionStatusDoc
-from onolys_api.data.store import NotFoundError
-from onolys_api.errors import ApiError
+from onolys_api.external.firestore.store import NotFoundError
+from onolys_api.external.gcs.local import LocalBlobStore
 from onolys_api.rating.docs import RatingDraftDoc
 from onolys_api.sessions import creation as sessions_creation
 from onolys_api.sessions import deletion as sessions_deletion
+from onolys_api.sessions import docs as sessions_docs
 from onolys_api.sessions import lifecycle as sessions_lifecycle
 from onolys_api.sessions import state as m
+from onolys_api.sessions.models import SessionDoc, SessionStatusDoc
 from onolys_api.usage import limits as caps
 from onolys_api.usage.limits import LimitDefaults
+from onolys_api.utils.errors import ApiError
 from onolys_api.voice import docs as interview_docs
 from onolys_api.voice.docs import InterviewDoc
 
@@ -33,7 +33,7 @@ def repo(tmp_path, *, db_factory):
 
 
 def make(repo, state="running", sid=SID, **fields):
-    data_docs.create_session(repo,
+    sessions_docs.create_session(repo,
         UID, sid, SessionDoc(uid=UID, state=state, **fields),
         SessionStatusDoc(uid=UID, state=state, progress=45),
     )  # fmt: skip
@@ -67,12 +67,12 @@ def test_advance_does_not_overwrite_a_cancel_that_lands_after_its_check(repo, mo
     except ApiError as e:
         result["advance"] = e.status
     t.join(5)
-    state = data_docs.get_session(repo, UID, SID).state
+    state = sessions_docs.get_session(repo, UID, SID).state
     if outcome["cancel"][0] == "cancelled":  # the cancel won: nothing may overwrite it
         assert state == "cancelled" and result["advance"] == 409
     else:  # the advance won: the cancel must have been refused
         assert state == "report_ready" and result["advance"] == "ok"
-    assert data_docs.get_status(repo, UID, SID).state == state
+    assert sessions_docs.get_status(repo, UID, SID).state == state
 
 
 @pytest.mark.parametrize("state", ["cancelled", "deleting"])
@@ -80,21 +80,21 @@ def test_a_change_without_a_state_move_is_refused_on_a_terminal_session(repo, st
     make(repo, state=state)
     with pytest.raises((ApiError, NotFoundError)):
         m.advance(repo, UID, SID, step="run")
-    assert data_docs.get_session(repo, UID, SID).step is None
+    assert sessions_docs.get_session(repo, UID, SID).step is None
 
 
 def test_marking_deleting_twice_is_a_noop(repo):
     make(repo)
     m.advance(repo, UID, SID, to="deleting")
     m.advance(repo, UID, SID, to="deleting")
-    assert data_docs.get_session(repo, UID, SID).state == "deleting"
+    assert sessions_docs.get_session(repo, UID, SID).state == "deleting"
 
 
 def test_delete_mark_after_cancel_is_allowed(repo):
     make(repo)
     sessions_lifecycle.cancel_session(repo, UID, SID, caps.utc_date(), D)
     m.advance(repo, UID, SID, to="deleting")
-    assert data_docs.get_status(repo, UID, SID).state == "deleting"
+    assert sessions_docs.get_status(repo, UID, SID).state == "deleting"
 
 
 # ---- discard unlinks the interview ----
@@ -137,11 +137,11 @@ def test_a_second_transcript_put_loses_the_created_check(repo):
 def test_large_transcript_loser_removes_only_its_unique_attachment(repo, monkeypatch):
     from onolys_engine import Transcript, TranscriptTurn
 
+    from onolys_api.sessions.inputs import store_transcript
     from onolys_api.sessions.state import transition_plan
-    from onolys_api.transcription.transcript import store_transcript
 
     make(repo, state="created")
-    session = data_docs.get_session(repo, UID, SID)
+    session = sessions_docs.get_session(repo, UID, SID)
     winner = Transcript(turns=[TranscriptTurn(id="t1", speaker="A", text="winner" * 100_000)])
     loser = Transcript(turns=[TranscriptTurn(id="t1", speaker="A", text="loser!" * 100_000)])
     transition = sessions_lifecycle.transition_session
@@ -155,9 +155,9 @@ def test_large_transcript_loser_removes_only_its_unique_attachment(repo, monkeyp
     with pytest.raises(ApiError) as error:
         store_transcript(repo, repo.blobs, UID, SID, session, loser, None, transition_plan=transition_plan, transition_session=sessions_lifecycle.transition_session)
     assert error.value.status == 409
-    stored = data_docs.get_transcript(repo, UID, SID, "current", resolve=False)
+    stored = sessions_docs.get_transcript(repo, UID, SID, "current", resolve=False)
     assert stored.pointer is not None
     assert stored.pointer.key.startswith(f"{UID}/{SID}/transcripts/")
     assert stored.pointer.key.endswith(".json")
     assert repo.blobs.list_keys("") == [stored.pointer.key]
-    assert data_docs.get_transcript(repo, UID, SID, "current").transcript == winner
+    assert sessions_docs.get_transcript(repo, UID, SID, "current").transcript == winner

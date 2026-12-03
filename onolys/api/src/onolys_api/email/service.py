@@ -11,15 +11,16 @@ from typing import Literal
 from urllib.parse import urlencode
 from uuid import uuid4
 
-from onolys_api import logs
-from onolys_api.config import Settings
-from onolys_api.constants import MAX_ATTEMPTS
-from onolys_api.email.providers import AuthAccount, AuthLinks, EmailSender
-from onolys_api.errors import AdapterError, ApiError
+from onolys_api.external.cloud_tasks.queue import TaskPayload, TaskQueue
+from onolys_api.external.email.firebase_links import AuthAccount, AuthLinks
+from onolys_api.external.email.resend import EmailSender
 from onolys_api.tasks.errors import RetryableError
-from onolys_api.tasks.handlers import Handler
-from onolys_api.tasks.queue import TaskPayload, TaskQueue, task_name
+from onolys_api.tasks.handlers import Handler, task_name
 from onolys_api.tasks.runner import TaskContext
+from onolys_api.utils import log
+from onolys_api.utils.config import Settings
+from onolys_api.utils.constants import MAX_ATTEMPTS
+from onolys_api.utils.errors import AdapterError, ApiError
 
 EmailKind = Literal["verify", "reset"]
 _NEXT = re.compile(r"^/[^/\\]")
@@ -132,8 +133,8 @@ def _failure_fields(exc: Exception) -> dict:
 
 
 def _verify_failed(exc: Exception, uid_hash: str):
-    logs.emit("auth_email", logging.ERROR, email_kind="verify", uid_hash=uid_hash,
-              exc_class=logs.exception_class(exc),
+    log.emit("auth_email", logging.ERROR, email_kind="verify", uid_hash=uid_hash,
+              exc_class=log.exception_class(exc),
               **_failure_fields(exc))  # fmt: skip
     raise ApiError.of(503, "email_unavailable", "Email is temporarily unavailable.") from None
 
@@ -142,12 +143,12 @@ def deliver_verification(
     service: AuthEmailService, uid: str, next_path: str | None = None,
 ) -> None:
     """Send verification with private outcome logs and a fixed public failure."""
-    uid_hash = logs.uid_hash(uid)
+    uid_hash = log.uid_hash(uid)
     try:
         service.require_configured()
         account = service.get_account(uid)
         if account.email_verified:  # nothing to send
-            logs.emit("auth_email", email_kind="verify", uid_hash=uid_hash,
+            log.emit("auth_email", email_kind="verify", uid_hash=uid_hash,
                       outcome="already_verified")  # fmt: skip
             return
     except Exception as exc:
@@ -156,7 +157,7 @@ def deliver_verification(
         sent = service.send_verification(uid, next_path, account=account)
     except Exception as exc:
         _verify_failed(exc, uid_hash)
-    logs.emit("auth_email", email_kind="verify", uid_hash=uid_hash,
+    log.emit("auth_email", email_kind="verify", uid_hash=uid_hash,
               outcome="sent" if sent else "already_verified")  # fmt: skip
 
 
@@ -167,12 +168,12 @@ def deliver_password_reset(
     try:
         sent = service.send_password_reset(email, idempotency_key=idempotency_key)
     except Exception as exc:
-        logs.emit(
+        log.emit(
             "auth_email", logging.ERROR, email_kind="reset",
-            exc_class=logs.exception_class(exc), **_failure_fields(exc),
+            exc_class=log.exception_class(exc), **_failure_fields(exc),
         )
         return
-    logs.emit("auth_email", email_kind="reset", outcome="sent" if sent else "unknown_account")
+    log.emit("auth_email", email_kind="reset", outcome="sent" if sent else "unknown_account")
 
 
 def enqueue_password_reset(
@@ -184,7 +185,7 @@ def enqueue_password_reset(
         queue.enqueue(payload)
         return None
     except Exception as exc:  # noqa: BLE001 - preserve the reset response when queueing fails
-        logs.emit("auth_email", logging.ERROR, email_kind="reset", outcome="enqueue_failed",
+        log.emit("auth_email", logging.ERROR, email_kind="reset", outcome="enqueue_failed",
                   exc_class=type(exc).__name__)  # fmt: skip
     # Keep the delivery key in case Cloud Tasks accepted the timed-out request.
     return task_name(payload)
@@ -205,13 +206,13 @@ def make_reset_email_handler(get_service: Callable[[], AuthEmailService]) -> Han
             final = (
                 ctx.attempt >= MAX_ATTEMPTS or getattr(exc, "code", None) == "email_unconfigured"
             )
-            logs.emit(
+            log.emit(
                 "auth_email", logging.ERROR if final else logging.WARNING, email_kind="reset",
-                exc_class=logs.exception_class(exc), **fields,
+                exc_class=log.exception_class(exc), **fields,
             )  # fmt: skip
             if final:
                 return  # nothing more to try; the 2xx stops the queue
             raise RetryableError("upstream_unavailable") from None
-        logs.emit("auth_email", email_kind="reset", outcome="sent" if sent else "unknown_account")
+        log.emit("auth_email", email_kind="reset", outcome="sent" if sent else "unknown_account")
 
     return handle

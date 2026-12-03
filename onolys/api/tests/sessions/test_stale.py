@@ -8,16 +8,16 @@ import pytest
 from helpers.auth import emulator_token
 
 from onolys_api.app import create_app
-from onolys_api.config import Settings
-from onolys_api.constants import UPLOAD_URL_TTL_S
-from onolys_api.data import docs as data_docs
-from onolys_api.data.models import SessionDoc, SessionStatusDoc, StepRecord
 from onolys_api.runs import docs as run_docs
 from onolys_api.runs.docs import RunDoc
+from onolys_api.sessions import docs as sessions_docs
 from onolys_api.sessions import sweep as sessions_sweep
+from onolys_api.sessions.models import SessionDoc, SessionStatusDoc, StepRecord
 from onolys_api.sessions.sweep import STALE_MARGIN_S
 from onolys_api.usage import docs as usage_docs
 from onolys_api.usage.limits import reserve
+from onolys_api.utils.config import Settings
+from onolys_api.utils.constants import UPLOAD_URL_TTL_S
 
 pytestmark = pytest.mark.unit
 
@@ -59,7 +59,7 @@ S1 = "0" * 31 + "1"  # path ids must be 32 hex chars
 
 def seed(repo, sid=S1, state="transcribing", limit=600.0, at=T0, op="op-1"):
     steps = {"transcribe": StepRecord(status="pending", stt_operation=op, stt_limit_s=limit)}
-    data_docs.create_session(repo,
+    sessions_docs.create_session(repo,
         "alice", sid,
         SessionDoc(uid="alice", state=state, step="transcribe", steps=steps,
                    created_at=at, updated_at=at, stage_started_at=at),
@@ -84,7 +84,7 @@ async def test_read_past_cap_plus_margin_fails_it(client, repo, clock):
     body = (await get(client)).json()
     assert body["status"] == "failed"
     assert body["error"] == {"code": "deadline_exceeded"}  # a lost task is retryable
-    s, st = data_docs.get_session(repo, "alice", S1), data_docs.get_status(repo, "alice", S1)
+    s, st = sessions_docs.get_session(repo, "alice", S1), sessions_docs.get_status(repo, "alice", S1)
     assert (s.state, s.steps["transcribe"].status) == ("failed", "failed")
     assert (st.state, st.error_code) == ("failed", "deadline_exceeded")  # the web listener
 
@@ -159,7 +159,7 @@ async def test_later_writes_do_not_delay_the_stale_cutoff(client, repo, clock):
     """BH4: a rating/speaker write bumps `updated_at`, not the stage start."""
     seed(repo, state="running")
     clock.now = T0 + timedelta(minutes=30)
-    data_docs.update_session(repo, "alice", S1, {"rating_submitted": True})  # bumps updated_at only
+    sessions_docs.update_session(repo, "alice", S1, {"rating_submitted": True})  # bumps updated_at only
     clock.now = T0 + timedelta(hours=1)
     assert (await get(client)).json()["status"] == "failed"
 
@@ -171,7 +171,7 @@ async def test_a_poll_that_just_finished_wins_the_race(client, repo, clock, monk
     real = sessions_sweep.fail_stale_session
 
     def racing(db, uid, sid, state, before, error, **kw):
-        data_docs.update_session(repo, uid, sid, {"state": "awaiting_input"},
+        sessions_docs.update_session(repo, uid, sid, {"state": "awaiting_input"},
                             status={"state": "awaiting_input"})  # fmt: skip
         return real(db, uid, sid, state, before, error, **kw)
 
@@ -182,7 +182,7 @@ async def test_a_poll_that_just_finished_wins_the_race(client, repo, clock, monk
 
 async def test_chain_that_never_started_is_failed_too(client, repo, clock):
     """validate moved it to transcribing, the transcribe task was dropped: no handle."""
-    data_docs.create_session(repo,
+    sessions_docs.create_session(repo,
         "alice", S1,
         SessionDoc(uid="alice", state="transcribing", step="transcribe", created_at=T0,
                    updated_at=T0),
@@ -203,7 +203,7 @@ async def test_list_fails_stale_items_too(client, repo, clock):
         "deadline_exceeded",
     )
     assert items["new"]["status"] == "transcribing"
-    assert data_docs.get_session(repo, "alice", "old").state == "failed"
+    assert sessions_docs.get_session(repo, "alice", "old").state == "failed"
 
 
 # ---- abandoned uploads become `upload_incomplete` (non-terminal) ----
@@ -219,7 +219,7 @@ async def test_abandoned_upload_becomes_upload_incomplete(client, repo, clock, s
     clock.now = T0 + timedelta(seconds=UPLOAD_CUTOFF_S + 1)
     body = (await get(client)).json()
     assert (body["status"], body["error"]) == ("upload_incomplete", None)
-    st = data_docs.get_status(repo, "alice", S1)
+    st = sessions_docs.get_status(repo, "alice", S1)
     assert (st.state, st.error_code) == ("upload_incomplete", None)  # the web listener
     items = (await client.get("/v1/sessions", headers=alice_headers())).json()["items"]
     assert items[0]["status"] == "upload_incomplete"
@@ -232,7 +232,7 @@ async def test_upload_incomplete_can_resume_and_complete(client, app, repo, cloc
     r = await client.post(f"/v1/sessions/{S1}/audio", json={"size_bytes": 1000,
                           "content_type": "audio/wav"}, headers=alice_headers())  # fmt: skip
     assert r.status_code == 200, r.text
-    assert data_docs.get_session(repo, "alice", S1).state == "uploading"
+    assert sessions_docs.get_session(repo, "alice", S1).state == "uploading"
     j = r.json()
     put = await client.put(j["upload_url"].removeprefix("http://localhost:8000"),
                            content=b"RIFF" + b"\0" * 40, headers=j["required_headers"])  # fmt: skip

@@ -9,9 +9,7 @@ public helpers; both are run-end only.
 from google.api_core.exceptions import NotFound as GoogleNotFound
 from pydantic import ValidationError
 
-from onolys_api import constants as c
-from onolys_api.data import paths
-from onolys_api.data.store import Db, NotFoundError, in_transaction, owned
+from onolys_api.external.firestore.store import Db, NotFoundError, in_transaction, owned
 from onolys_api.runs import docs as run_docs
 from onolys_api.usage.limits import (
     Kind,
@@ -19,6 +17,8 @@ from onolys_api.usage.limits import (
     ReserveUsageOutcome,
     decide_reserve,
 )
+from onolys_api.utils import constants as c
+from onolys_api.utils import paths
 
 
 def invalid_run_snapshot(exc: ValidationError) -> bool:

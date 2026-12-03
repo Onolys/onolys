@@ -8,7 +8,7 @@ import pytest
 from google.auth.credentials import AnonymousCredentials
 from google.cloud import firestore
 
-from onolys_api.data.store import Db
+from onolys_api.external.firestore.store import Db
 
 
 @pytest.fixture
@@ -31,7 +31,7 @@ def firestore_project():
 def firestore_client(firestore_project, monkeypatch):
     client = firestore.Client(project=firestore_project, credentials=AnonymousCredentials())
     # App factories share the same isolated client.
-    monkeypatch.setattr("onolys_api.data.store.make_firestore_client", lambda settings: client)
+    monkeypatch.setattr("onolys_api.external.firestore.store.make_firestore_client", lambda settings: client)
     yield client
     client.close()
 

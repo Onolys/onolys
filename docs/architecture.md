@@ -30,6 +30,10 @@ flowchart TD
 | [MITI engine](../onolys/engine/README.md) | The Python package applies the MITI 4.2.1 protocol. Models propose codes, global ratings and tips. The engine checks evidence against the transcript, applies coding rules, computes counts and summary scores, and assembles the report. |
 | [Infrastructure](../onolys/infra/README.md) | Firebase Hosting serves the app and routes `/v1` to Cloud Run. Firestore stores records, Cloud Storage holds recordings and larger artifacts, and Cloud Tasks queues work. Terraform defines staging and production resources. |
 
+The API and eval backend share service adapters for Firestore, Cloud Storage, Firebase Authentication, Cloud Tasks and speech-to-text. The API also uses adapters for transactional email and Gemini Live. [Service adapters](../onolys/api/src/onolys_api/external/)
+
+The sessions feature owns Firestore records for sessions, recordings, transcripts and idempotency. The usage feature owns user quota and daily usage records. [Session documents](../onolys/api/src/onolys_api/sessions/docs.py) · [Usage documents](../onolys/api/src/onolys_api/usage/docs.py)
+
 ## Eval
 
 The evaluation site uses the same engine to compare model configurations on saved or uploaded sessions. A launch creates one saved run per selected evaluation and compatible model combination. A run records the pinned inputs and repeat count. Each cell handles one session and one repeat for that run. Compare reads saved outputs and, when available, human reference labels. The walking fixture illustrates what a coded output looks like. In an eval comparison, the presence of that type of output and the available human labels determine which metrics can be shown.

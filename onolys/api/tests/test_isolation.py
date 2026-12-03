@@ -14,8 +14,8 @@ from helpers.cards import valid_card
 from helpers.providers import RecordingEvaluation
 
 from onolys_api.app import create_app
+from onolys_api.external.stt.providers import FixtureStt
 from onolys_api.factory import Adapters
-from onolys_api.transcription.providers import FixtureStt
 
 pytestmark = pytest.mark.integration
 OPENAPI = Path(__file__).resolve().parents[1] / "openapi.json"

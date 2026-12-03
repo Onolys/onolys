@@ -9,7 +9,7 @@ from helpers.app import AUTH, ENV, Verifier
 from helpers.native import manifest
 from helpers.paths import MODELS_YAML, PROD_ROUTES_YAML, ROUTES_YAML
 from helpers.runs import configure_services
-from onolys_api.data.local_blobs import LocalBlobStore
+from onolys_api.external.gcs.local import LocalBlobStore
 from onolys_engine import Engine, RouteRegistry
 from onolys_engine.support import load_models, load_registry, resolve_preset
 

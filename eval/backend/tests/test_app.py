@@ -116,7 +116,7 @@ def test_app_constructs_without_provider_credentials(monkeypatch):
 
 
 def test_services_accept_native_store_and_shared_blob_injection(tmp_path):
-    from onolys_api.data.local_blobs import LocalBlobStore
+    from onolys_api.external.gcs.local import LocalBlobStore
 
     from onolys_eval_backend.app import EvalServices
 

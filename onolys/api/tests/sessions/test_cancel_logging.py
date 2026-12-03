@@ -2,16 +2,16 @@
 
 import pytest
 from pipeline.test_first_run import new_session, repo  # noqa: F401  (fixture)
+from routes.test_sessions_cancel import _hdr, _uid, mk
 from starlette.testclient import TestClient
 from tasks.test_worker import payload, runner_with
 from tasks.test_worker import repo as worker_repo  # noqa: F401  (fixture)
-from test_logs import stderr_lines  # noqa: F401  (fixture)
+from utils.test_log import stderr_lines  # noqa: F401  (fixture)
 
-from onolys_api.data import docs as data_docs
-from onolys_api.logs import API_FIELDS
+from onolys_api.sessions import docs as sessions_docs
 from onolys_api.sessions import lifecycle as sessions_lifecycle
 from onolys_api.tasks.errors import Cancelled
-from sessions.test_cancel_route import _hdr, _uid, mk
+from onolys_api.utils.log import API_FIELDS
 from sessions.test_cancel_session import SEVEN
 
 pytestmark = pytest.mark.unit
@@ -32,7 +32,7 @@ def test_cancel_logs_requested_and_cancelled_with_session_id(repo, stderr_lines,
     uid = _uid()
     sid = new_session(repo, uid, state=state)
     if state == "transcribing":
-        data_docs.update_session(repo, uid, sid, {"steps": {"transcribe": {"stt_operation": "op1"}}})
+        sessions_docs.update_session(repo, uid, sid, {"steps": {"transcribe": {"stt_operation": "op1"}}})
     with TestClient(mk(repo)) as c:
         r = c.post(f"/v1/sessions/{sid}/cancel", headers=_hdr(uid))
     assert r.status_code == 200 and r.json() == {"counted": counted}

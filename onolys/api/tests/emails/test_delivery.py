@@ -8,11 +8,11 @@ from helpers.email import RESET, Env
 from helpers.logging import render
 
 from onolys_api.email.service import make_reset_email_handler, reset_payload
-from onolys_api.errors import AdapterError
+from onolys_api.external.cloud_tasks.queue import InProcessQueue, TaskPayload
 from onolys_api.sessions.state import advance
-from onolys_api.tasks.handlers import HANDLER_SPECS
-from onolys_api.tasks.queue import InProcessQueue, TaskPayload, task_name
+from onolys_api.tasks.handlers import HANDLER_SPECS, task_name
 from onolys_api.tasks.runner import TaskRunner
+from onolys_api.utils.errors import AdapterError
 
 pytestmark = pytest.mark.unit
 NOW = datetime(2026, 11, 24, 12, 0, tzinfo=UTC)
@@ -61,7 +61,8 @@ async def test_two_resets_inside_ten_minutes_send_once_each_with_queue_replay(bl
     env = Env(blobs, auth_emulator, db_factory=db_factory)
     runner = _runner(env)
     env.app.state.queue = queue = InProcessQueue(
-        dispatcher=lambda payload, retry: runner.handle(payload, retry).status_code
+        dispatcher=lambda payload, retry: runner.handle(payload, retry).status_code,
+        task_name_fn=task_name,
     )
     env.app.state.clock = lambda: NOW
     async with env.client() as client:

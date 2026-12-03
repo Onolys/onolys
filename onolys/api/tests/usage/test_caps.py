@@ -1,4 +1,4 @@
-"""Daily run cap + concurrent-run limit; GET /usage lives in test_routes.py.
+"""Daily run cap + concurrent-run limit; GET /usage is covered in tests/routes/test_usage.py.
 
 Db-level and API tests use the isolated local Firestore emulator.
 """
@@ -11,12 +11,11 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from helpers.settings import settings_from_env
 
-from onolys_api.config import Settings
-from onolys_api.data import docs as data_docs
-from onolys_api.data.local_blobs import LocalBlobStore
-from onolys_api.errors import ApiError
+from onolys_api.external.gcs.local import LocalBlobStore
 from onolys_api.usage import docs as usage_docs
 from onolys_api.usage import limits as caps
+from onolys_api.utils.config import Settings
+from onolys_api.utils.errors import ApiError
 
 DAY = "2026-11-20"
 NOON = datetime(2026, 11, 20, 12, 0, tzinfo=UTC)
@@ -157,7 +156,7 @@ def test_concurrent_attempts_cannot_exceed_the_active_run_limit(repo):
     with ThreadPoolExecutor(2) as ex:
         outs = list(ex.map(attempt, range(2)))
     assert outs.count("ok") == 1 and outs.count("concurrent_runs") == 1
-    assert data_docs.get_user(repo, u).active_runs == usage_docs.get_usage(repo, u, DAY).runs == 2
+    assert usage_docs.get_user(repo, u).active_runs == usage_docs.get_usage(repo, u, DAY).runs == 2
 
 
 def test_per_user_active_limit_override(repo):
@@ -171,12 +170,12 @@ def test_per_user_active_limit_override(repo):
 def test_usage_view_and_reset_time(repo):
     u, s = uid(), settings(session_cap_day=20)
     v = caps.usage_view(repo, s, u, NOON)
-    assert (v.eval.day.used, v.eval.day.cap) == (0, 20)
-    assert v.eval.day.resets_at == datetime(2026, 11, 21, tzinfo=UTC)
+    assert (v.eval.used, v.eval.cap) == (0, 20)
+    assert v.eval.resets_at == datetime(2026, 11, 21, tzinfo=UTC)
     caps.reserve(repo, s, u, "eval", NOON)
     set_user_fields(repo, u, limits={"eval": {"day": 7}})
     v = caps.usage_view(repo, s, u, NOON)
-    assert (v.eval.day.used, v.eval.day.cap) == (1, 7)
+    assert (v.eval.used, v.eval.cap) == (1, 7)
 
 
 # ---- reserve/release/usage_view (kinds) ----
@@ -220,15 +219,15 @@ def test_interview_ignores_concurrent_limit_and_active_runs(repo):
     u, s = uid(), settings(max_active_runs=1)
     caps.reserve(repo, s, u, "eval", NOON)
     caps.reserve(repo, s, u, "interview", NOON)  # not blocked by the eval slot
-    assert data_docs.get_user(repo, u).active_runs == 1
+    assert usage_docs.get_user(repo, u).active_runs == 1
 
 
 def test_refund_decrements_day_and_frees_active_slot(repo):
     u, s = uid(), settings(max_active_runs=1)
     r = caps.reserve(repo, s, u, "eval", NOON)
-    assert data_docs.get_user(repo, u).active_runs == 1
+    assert usage_docs.get_user(repo, u).active_runs == 1
     caps.release(repo, u, r, refund=True)
-    assert (usage_docs.get_usage(repo, u, DAY).runs, data_docs.get_user(repo, u).active_runs) == (0, 0)
+    assert (usage_docs.get_usage(repo, u, DAY).runs, usage_docs.get_user(repo, u).active_runs) == (0, 0)
 
 
 def test_refund_interview_decrements_day(repo):
@@ -242,7 +241,7 @@ def test_no_refund_keeps_counts_but_frees_active_runs(repo):
     u, s = uid(), settings(max_active_runs=1)
     r = caps.reserve(repo, s, u, "eval", NOON)
     caps.release(repo, u, r, refund=False)
-    assert (usage_docs.get_usage(repo, u, DAY).runs, data_docs.get_user(repo, u).active_runs) == (1, 0)
+    assert (usage_docs.get_usage(repo, u, DAY).runs, usage_docs.get_user(repo, u).active_runs) == (1, 0)
     caps.reserve(repo, s, u, "eval", NOON)  # slot is free again
 
 
@@ -272,8 +271,8 @@ def test_usage_view_interview_fields(repo):
     u, s = uid(), settings()
     caps.reserve(repo, s, u, "interview", NOON)
     v = caps.usage_view(repo, s, u, NOON)
-    assert (v.interview.day.used, v.interview.day.cap) == (1, 5)
-    assert (v.eval.day.used, v.eval.day.cap) == (0, 10)
+    assert (v.interview.used, v.interview.cap) == (1, 5)
+    assert (v.eval.used, v.eval.cap) == (0, 10)
 
 
 def _parallel(repo, s, u, kinds, now=NOON):
@@ -311,7 +310,7 @@ def test_parallel_reserve_mixed_kinds_each_capped_independently(repo):
     assert sorted(outs) == ["daily_cap_reached", "interview_cap_reached", "ok", "ok"]
     day = usage_docs.get_usage(repo, u, DAY)
     assert (day.runs, day.interviews) == (1, 1)
-    assert data_docs.get_user(repo, u).active_runs == 1
+    assert usage_docs.get_user(repo, u).active_runs == 1
 
 
 def test_max_active_runs_setting(monkeypatch):

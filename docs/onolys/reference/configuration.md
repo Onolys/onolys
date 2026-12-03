@@ -2,7 +2,7 @@
 
 **Audience:** maintainers and coding agents.
 
-Start with the [API environment example](../../../onolys/api/.env.example) and [web environment example](../../../onolys/web/.env.example). The typed [API Settings](../../../onolys/api/src/onolys_api/config.py) define runtime defaults and validation. The [local stack](../testing/local-setup.md) uses the emulators and fixture providers.
+Start with the [API environment example](../../../onolys/api/.env.example) and [web environment example](../../../onolys/web/.env.example). The typed [API Settings](../../../onolys/api/src/onolys_api/utils/config.py) define runtime defaults and validation. The [local stack](../testing/local-setup.md) uses the emulators and fixture providers.
 
 | Setting | Purpose |
 | --- | --- |

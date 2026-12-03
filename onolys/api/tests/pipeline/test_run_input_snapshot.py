@@ -8,12 +8,13 @@ import pytest
 from onolys_engine import Transcript, TranscriptTurn
 from pydantic import ValidationError
 
-from onolys_api.data import docs as data_docs
-from onolys_api.data.models import BlobPointer, TranscriptDoc
+from onolys_api.external.firestore.doc import BlobPointer
 from onolys_api.pipeline import reservations as pipeline_reservations
 from onolys_api.pipeline.reservations import StartPolicy
 from onolys_api.runs import docs as run_docs
 from onolys_api.runs.docs import RunDoc
+from onolys_api.sessions import docs as sessions_docs
+from onolys_api.sessions.models import TranscriptDoc
 from onolys_api.usage import charge as usage_charge
 from onolys_api.usage.limits import LimitDefaults
 from pipeline.test_first_run import new_session, repo, user_counters  # noqa: F401
@@ -84,7 +85,7 @@ def test_start_copies_metadata_without_loading_transcript(
         language,
     )
     raw(repo, f"sessions/{sid}/transcripts/current", doc.to_store())
-    monkeypatch.setattr(data_docs, "get_transcript", lambda *a: pytest.fail("body loaded at start"))
+    monkeypatch.setattr(sessions_docs, "get_transcript", lambda *a: pytest.fail("body loaded at start"))
     assert start(repo, uid, sid, entry) == "started"
     run = run_docs.get_run(repo, uid, sid, "r1")
     assert (run.change_goal, run.clinician_speaker, run.language, run.transcript_sha256) == (
@@ -117,7 +118,7 @@ def test_start_copies_metadata_without_loading_transcript(
 def test_start_refuses_missing_inputs_without_charging(repo, entry, missing):
     uid, sid = ready(repo)
     if missing == "clinician_speaker":
-        data_docs.update_session(repo, uid, sid, {"clinician_speaker": None})
+        sessions_docs.update_session(repo, uid, sid, {"clinician_speaker": None})
     elif missing == "speaker_type":
         path = f"sessions/{sid}"
         value = repo.client.document(path).get().to_dict()
@@ -126,7 +127,7 @@ def test_start_refuses_missing_inputs_without_charging(repo, entry, missing):
         path = f"sessions/{sid}/transcripts/current"
         repo.client.document(path).delete()
     else:
-        doc = data_docs.get_transcript(repo, uid, sid, "current").to_store()
+        doc = sessions_docs.get_transcript(repo, uid, sid, "current").to_store()
         if missing == "hash_type":
             doc["sha256"] = 123
         elif missing == "language_empty":
@@ -141,7 +142,7 @@ def test_start_refuses_missing_inputs_without_charging(repo, entry, missing):
 
 def test_manual_start_without_rating_snapshots_empty_goal(repo):
     uid, sid = ready(repo)
-    data_docs.update_session(repo, uid, sid, {"rating_submitted": False, "change_goal": None})
+    sessions_docs.update_session(repo, uid, sid, {"rating_submitted": False, "change_goal": None})
     assert start(repo, uid, sid, "manual") == "started"
     assert run_docs.get_run(repo, uid, sid, "r1").change_goal == ""
 
@@ -152,20 +153,20 @@ def test_retry_keeps_failed_run_and_inputs_or_refuses_changed_hash(repo, changed
     assert start(repo, uid, sid, "first") == "started"
     run_docs.update_run(repo, uid, sid, "r1", {"status": "failed"})
     usage_charge.release_run_slot(repo, uid, sid, "r1", True, DATE)
-    data_docs.update_session(repo,
+    sessions_docs.update_session(repo,
         uid, sid, {"state": "failed", "error": {"code": "upstream_unavailable", "step": "run", "kind": "transient"}}
     )
     old = run_docs.get_run(repo, uid, sid, "r1")
     if changed:
-        doc = data_docs.get_transcript(repo, uid, sid, "current").to_store()
+        doc = sessions_docs.get_transcript(repo, uid, sid, "current").to_store()
         doc["sha256"] = "different"
         raw(repo, f"sessions/{sid}/transcripts/current", doc)
     assert start(repo, uid, sid, "manual", rid="r2", retry_max=3) == (
         "not_ready" if changed else "started"
     )
     assert run_docs.get_run(repo, uid, sid, "r1") == old
-    assert data_docs.get_session(repo, uid, sid).first_run_id == "r1"
-    assert data_docs.get_session(repo, uid, sid).retry_count == (0 if changed else 1)
+    assert sessions_docs.get_session(repo, uid, sid).first_run_id == "r1"
+    assert sessions_docs.get_session(repo, uid, sid).retry_count == (0 if changed else 1)
     if not changed:
         new = run_docs.get_run(repo, uid, sid, "r2")
         for field in ("change_goal", "clinician_speaker", "language", "transcript_sha256"):

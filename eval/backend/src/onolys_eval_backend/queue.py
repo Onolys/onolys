@@ -4,7 +4,7 @@ import json
 from typing import Any, Literal
 from uuid import uuid4
 
-from onolys_api.tasks.queue import HttpTask, HttpTaskQueue, InProcessQueue, Queue
+from onolys_api.external.cloud_tasks.queue import HttpTask, HttpTaskQueue, InProcessQueue, Queue
 from pydantic import BaseModel, Field
 
 from onolys_eval_backend.constants import TASK_DEADLINE_S

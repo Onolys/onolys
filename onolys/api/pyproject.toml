@@ -44,8 +44,8 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/onolys_api"]
-# Local/test docs only (served by `onolys_api.dev_docs`); not shipped in the wheel or image.
-exclude = ["src/onolys_api/dev_docs.py", "src/onolys_api/static"]
+# Local/test docs only (served by `onolys_api.routes.dev_docs`); not shipped in the wheel or image.
+exclude = ["src/onolys_api/routes/dev_docs.py", "src/onolys_api/routes/static"]
 
 [tool.ruff]
 line-length = 100
@@ -56,14 +56,12 @@ select = ["E", "F", "I", "UP", "B", "TID251"]
 
 # Ownerless helpers are reserved for eval; product sweeps explicitly allow only their query.
 [tool.ruff.lint.flake8-tidy-imports.banned-api]
-"onolys_api.data.store.get_unowned_doc".msg = "Use the owner-scoped API get_doc with uid."
-"onolys_api.data.store.set_unowned_doc".msg = "Use the owner-scoped API set_doc with uid."
-"onolys_api.data.store.update_unowned_doc".msg = "Use the owner-scoped API update_doc with uid."
-"onolys_api.data.store.query_unowned".msg = "Use the owner-scoped API query with uid."
+"onolys_api.external.firestore.store.get_unowned_doc".msg = "Use the owner-scoped API get_doc with uid."
+"onolys_api.external.firestore.store.set_unowned_doc".msg = "Use the owner-scoped API set_doc with uid."
+"onolys_api.external.firestore.store.update_unowned_doc".msg = "Use the owner-scoped API update_doc with uid."
+"onolys_api.external.firestore.store.query_unowned".msg = "Use the owner-scoped API query with uid."
 
-# Engine boundary: the API and its tests import only `from onolys_engine import ...`, never a
-# submodule. Run from `api/` so `tests` resolves to `api/tests`.
-# Enforced by import-linter (`lint-imports pyproject.toml`, run from `api/`), see below.
+# Run `lint-imports pyproject.toml` from `onolys/api` so `tests` resolves to the API tests.
 [tool.importlinter]
 root_packages = ["onolys_api", "onolys_engine", "tests"]
 include_external_packages = true
@@ -76,32 +74,25 @@ forbidden_modules = ["onolys_engine.**"]
 allow_indirect_imports = true
 
 [[tool.importlinter.contracts]]
-name = "transcription has no app or application lifecycle imports"
-type = "forbidden"
-source_modules = ["onolys_api.transcription"]
-forbidden_modules = [
-    "onolys_api.app", "onolys_api.pipeline",
-    "onolys_api.sessions",
+name = "API layers depend downward from assembly to utilities"
+type = "layers"
+containers = ["onolys_api"]
+exhaustive = true
+# A colon allows the modules in a layer to import one another.
+layers = [
+    "app : factory",
+    "routes",
+    "audio : auth : email : pipeline : rating : reports : runs : sessions : tasks : transcription : usage : voice",
+    "external",
+    "utils",
 ]
-allow_indirect_imports = true
 
 [[tool.importlinter.contracts]]
-name = "tasks have no app or application lifecycle imports"
-type = "forbidden"
-source_modules = ["onolys_api.tasks"]
-forbidden_modules = [
-    "onolys_api.app", "onolys_api.sessions", "onolys_api.pipeline",
-]
-allow_indirect_imports = true
-
-[[tool.importlinter.contracts]]
-name = "data and auth have no app or lifecycle imports"
-type = "forbidden"
-source_modules = ["onolys_api.data", "onolys_api.auth"]
-forbidden_modules = [
-    "onolys_api.app", "onolys_api.sessions", "onolys_api.pipeline",
-]
-allow_indirect_imports = true
+name = "API routes are imported by assembly and tests"
+type = "protected"
+as_packages = false
+protected_modules = ["onolys_api.routes", "onolys_api.routes.**"]
+allowed_importers = ["onolys_api.app", "onolys_api.factory", "tests", "tests.**"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -118,5 +109,5 @@ markers = [
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["E501"]
-# The data-layer contract tests exercise the explicit ownerless API itself.
-"tests/data/test_documents.py" = ["TID251"]
+# The Firestore contract tests exercise the explicit ownerless API itself.
+"tests/external/firestore/test_documents.py" = ["TID251"]

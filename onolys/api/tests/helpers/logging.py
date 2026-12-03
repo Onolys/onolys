@@ -3,13 +3,13 @@
 import json
 import logging
 
-from onolys_api import logs
-from onolys_api.log_privacy import FirstPartyInfoFilter
+from onolys_api.utils import log
+from onolys_api.utils.log import FirstPartyInfoFilter
 
 
 def render(record: logging.LogRecord) -> str:
     """Run `record` through the real handler's filters and `StructuredLogHandler` format."""
-    handler = logs.make_handler()
+    handler = log.make_handler()
     handler.filters = [f for f in handler.filters if not isinstance(f, FirstPartyInfoFilter)]
     if not handler.filter(record):
         return ""
@@ -21,7 +21,7 @@ class Capture(logging.Handler):
 
     def __init__(self) -> None:
         super().__init__(logging.INFO)
-        self._real = logs.make_handler()
+        self._real = log.make_handler()
         self.out: list[dict] = []
 
     def emit(self, record: logging.LogRecord) -> None:

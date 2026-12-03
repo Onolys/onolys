@@ -3,7 +3,7 @@
 import pytest
 from fastapi.testclient import TestClient
 from helpers.app import AUTH, ENV, TASK_CLAIMS, Verifier, client
-from onolys_api.errors import ApiError
+from onolys_api.utils.errors import ApiError
 from pydantic import ValidationError
 
 from onolys_eval_backend import create_app

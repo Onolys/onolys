@@ -4,15 +4,15 @@ import logging
 from datetime import UTC, datetime
 from typing import Any, Literal
 
-from onolys_api.data.blobs import unpack
-from onolys_api.data.models import BlobPointer, Doc
-from onolys_api.data.store import (
+from onolys_api.external.firestore.doc import BlobPointer, Doc
+from onolys_api.external.firestore.store import (
     Db,
     NotFoundError,
     get_unowned_doc,
     in_transaction,
     query_unowned,
 )
+from onolys_api.external.gcs.blobs import unpack
 from onolys_engine import Engine, PriceBook, Route, resolve_cost
 from pydantic import BaseModel, Field
 

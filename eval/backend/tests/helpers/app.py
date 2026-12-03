@@ -1,7 +1,7 @@
 """Shared app, auth and client builders for the HTTP tests."""
 
 from fastapi.testclient import TestClient
-from onolys_api.auth import EmailNotVerified, InvalidToken
+from onolys_api.external.firebase_auth.verify import EmailNotVerified, InvalidToken
 
 from onolys_eval_backend import create_app
 from onolys_eval_backend.config import EvalConfig

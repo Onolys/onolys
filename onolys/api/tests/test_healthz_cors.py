@@ -4,13 +4,6 @@ from helpers.auth import emulator_token
 pytestmark = pytest.mark.unit
 
 
-async def test_healthz(client):
-    r = await client.get("/v1/healthz")
-    assert r.status_code == 200
-    assert r.json() == {"status": "ok", "service_mode": "combined", "code_version": "abc123"}
-    assert r.headers["x-request-id"]
-
-
 async def test_cors_allowed_origin_and_headers(client):
     r = await client.options(
         "/v1/healthz",
@@ -39,7 +32,7 @@ async def test_cors_allows_the_client_version_header(client):
 
 def test_api_with_cloud_queue_leaves_dispatch_to_the_worker(settings, db_factory, blobs):
     from onolys_api.app import create_app
-    from onolys_api.tasks.queue import CloudTasksQueue
+    from onolys_api.external.cloud_tasks.queue import CloudTasksQueue
 
     settings = settings.model_copy(update={"service_mode": "api", "tasks_queue": "steps-test"})
     app = create_app(settings, db=db_factory(blobs), blobs=blobs)
@@ -86,7 +79,7 @@ async def test_rejected_stream_never_reaches_session_creation(
 ):
     from unittest.mock import Mock
 
-    from onolys_api.constants import MAX_JSON_BODY_BYTES
+    from onolys_api.utils.constants import MAX_JSON_BODY_BYTES
 
     enqueue = Mock()
     monkeypatch.setattr(app.state.queue, "enqueue", enqueue)

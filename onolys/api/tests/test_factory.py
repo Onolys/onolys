@@ -5,9 +5,9 @@ from unittest.mock import MagicMock
 import pytest
 
 from onolys_api import factory
-from onolys_api.config import Settings
-from onolys_api.data.blobs import GcsBlobStore
-from onolys_api.data.local_blobs import LocalBlobStore
+from onolys_api.external.gcs.blobs import GcsBlobStore
+from onolys_api.external.gcs.local import LocalBlobStore
+from onolys_api.utils.config import Settings
 
 pytestmark = pytest.mark.unit
 
@@ -69,7 +69,7 @@ def test_local_env_with_bucket_configured_uses_gcs_without_signer(monkeypatch):
      ("staging", None), ("prod", "127.0.0.1:1")],
 )
 def test_repo_is_firestore_with_emulator_or_cloud_env(monkeypatch, env, emulator):
-    import onolys_api.data.store as fs
+    import onolys_api.external.firestore.store as fs
 
     if emulator:
         monkeypatch.setenv("FIRESTORE_EMULATOR_HOST", emulator)

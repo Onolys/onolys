@@ -15,10 +15,15 @@ import {
   pageLoadError,
 } from "@/api/errors";
 
+const schema = JSON.parse(
+  readFileSync(
+    resolve(process.cwd(), "../../docs/contracts/public/errors/public-error-response.schema.json"),
+    "utf8",
+  ),
+);
+
 /** Every code the public contract can send; the web maps each to plain copy or the generic message. */
-const ERROR_CODES: string[] = JSON.parse(
-  readFileSync(resolve(process.cwd(), "../../docs/contracts/public/public-error-response.schema.json"), "utf8"),
-).properties.details.items.properties.code.enum;
+const ERROR_CODES: string[] = schema.properties.details.items.properties.code.enum;
 
 const body = (status: number, code: string, extra: object = {}) => ({
   schema_version: "0.0.1",
@@ -194,12 +199,6 @@ describe("describeError", () => {
 });
 
 describe("enum parity with the public schema", () => {
-  const schema = JSON.parse(
-    readFileSync(
-      resolve(process.cwd(), "../../docs/contracts/public/public-error-response.schema.json"),
-      "utf8",
-    ),
-  );
   const item = schema.properties.details.items.properties;
 
   it("includes the cap codes", () => {

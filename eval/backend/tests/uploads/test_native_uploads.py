@@ -6,8 +6,8 @@ from uuid import uuid4
 
 import pytest
 from google.api_core.exceptions import ServiceUnavailable
-from onolys_api.transcription import SttParams
-from onolys_api.transcription.chain import SttEnqueueError
+from onolys_api.external.stt.chain import SttEnqueueError
+from onolys_api.external.stt.types import SttParams
 
 from onolys_eval_backend.task_dispatch import bind_local_tasks
 from onolys_eval_backend.uploads.common import read_json

@@ -9,7 +9,6 @@ from google.api_core.exceptions import Aborted
 from helpers import document_builders
 from helpers.document_builders import new_ids
 
-from onolys_api.data import docs as data_docs
 from onolys_api.usage import charge as usage_charge
 from onolys_api.usage import docs as usage_docs
 from onolys_api.usage.limits import LimitDefaults
@@ -17,6 +16,14 @@ from onolys_api.usage.limits import LimitDefaults
 blobs = document_builders.blobs
 
 repo = document_builders.repo
+
+
+def test_users_ensure_is_idempotent(repo):
+    uid, _ = new_ids()
+    assert usage_docs.get_user(repo, uid) is None
+    u1 = usage_docs.ensure_user(repo, uid)
+    u2 = usage_docs.ensure_user(repo, uid)
+    assert u1.created_at == u2.created_at
 
 
 def _reserve_in_parallel(repo, u, kinds, defaults, max_active=1000):
@@ -85,7 +92,7 @@ def test_parallel_reserve_mixed_kinds(repo):
     assert outs.count("ok") == 2 and outs.count("day_cap") == 2
     day = usage_docs.get_usage(repo, u, "2026-11-20")
     assert (day.runs, day.interviews) == (1, 1)
-    assert data_docs.get_user(repo, u).active_runs == 1
+    assert usage_docs.get_user(repo, u).active_runs == 1
 
 
 def test_reserve_usage_refusal_writes_nothing_and_release_floors_at_zero(repo):
@@ -97,4 +104,4 @@ def test_reserve_usage_refusal_writes_nothing_and_release_floors_at_zero(repo):
     usage_charge.release_usage(repo, u, "eval", day, refund=True)
     usage_charge.release_usage(repo, u, "eval", day, refund=True)
     assert usage_docs.get_usage(repo, u, day).runs == 0
-    assert data_docs.get_user(repo, u).active_runs == 0
+    assert usage_docs.get_user(repo, u).active_runs == 0

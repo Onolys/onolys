@@ -20,14 +20,14 @@ from helpers.transcription import words
 from onolys_engine import AllRunsFailed, InputError, LLMUnavailable
 
 from onolys_api.app import create_app
-from onolys_api.constants import TRANSCRIPT_ID
-from onolys_api.data import docs as data_docs
+from onolys_api.external.stt.providers import FixtureStt, RealStt, uri_hash
 from onolys_api.factory import build_adapters
 from onolys_api.pipeline.engine import RealEvaluation
 from onolys_api.reports import docs as report_docs
 from onolys_api.runs import docs as run_docs
-from onolys_api.transcription.providers import FixtureStt, RealStt, uri_hash
+from onolys_api.sessions import docs as sessions_docs
 from onolys_api.usage import docs as usage_docs
+from onolys_api.utils.constants import TRANSCRIPT_ID
 
 pytestmark = pytest.mark.integration
 ROUTES = (
@@ -97,7 +97,7 @@ class Env:
 
     async def run(self, sid: str, card: dict) -> None:
         # Install the fixture before acceptance freezes transcript and speaker inputs.
-        data_docs.put_transcript(self.db, self.uid, sid, TRANSCRIPT_ID, TRANSCRIPT)
+        sessions_docs.put_transcript(self.db, self.uid, sid, TRANSCRIPT_ID, TRANSCRIPT)
         await self.c.post(
             f"/v1/sessions/{sid}/speakers/confirm", json={"clinician_speaker": "A"}, headers=self.h
         )
@@ -246,8 +246,8 @@ async def test_real_invalid_lean_result_fails_once_with_safe_detail(make_env, mo
     (run,) = run_docs.list_runs(env.db, env.uid, sid)
     detail = (await env.c.get(f"/v1/runs/{run.run_id}", headers=env.h)).json()
     assert run.status == "failed" and run.error == "output_invalid"
-    assert run.released and data_docs.get_session(env.db, env.uid, sid).error.counted is False
-    assert data_docs.get_user(env.db, env.uid).active_runs == 0
+    assert run.released and sessions_docs.get_session(env.db, env.uid, sid).error.counted is False
+    assert usage_docs.get_user(env.db, env.uid).active_runs == 0
     assert usage_docs.get_usage(env.db, env.uid, run.cap_date).runs == 0
     assert len(calls) == 1 and run.attempts == 1
     assert detail["validation"]["attempts"] == 1

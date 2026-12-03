@@ -17,19 +17,16 @@ import logging
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from typing import Literal
 
 from google.api_core.exceptions import GoogleAPIError
+from google.cloud.firestore_v1 import DocumentSnapshot, Transaction
 from pydantic import ValidationError
 
-from onolys_api import constants as c
-from onolys_api import logs
-from onolys_api.constants import LEASE_GRACE_S, MAX_ATTEMPTS, TASK_DEADLINE_S
-from onolys_api.data import docs as data_docs
-from onolys_api.data.models import SessionError
-from onolys_api.data.store import Db, NotFoundError
-from onolys_api.errors import ApiError
-from onolys_api.logs import log_context
-from onolys_api.tasks import claims as tasks_claims
+from onolys_api.external.cloud_tasks.queue import InProcessQueue, TaskPayload, TaskQueue
+from onolys_api.external.firestore.store import Db, NotFoundError, in_transaction, owned
+from onolys_api.sessions import docs as sessions_docs
+from onolys_api.sessions.models import SessionError
 from onolys_api.tasks.errors import (
     Cancelled,
     PermanentError,
@@ -41,7 +38,129 @@ from onolys_api.tasks.errors import (
     to_public,
 )
 from onolys_api.tasks.handlers import HandlerSpec, TaskHandler
-from onolys_api.tasks.queue import InProcessQueue, TaskPayload, TaskQueue
+from onolys_api.utils import constants as c
+from onolys_api.utils import log, paths
+from onolys_api.utils.constants import LEASE_GRACE_S, MAX_ATTEMPTS, TASK_DEADLINE_S
+from onolys_api.utils.errors import ApiError
+from onolys_api.utils.log import log_context
+
+ClaimOutcome = Literal["claimed", "done", "failed", "busy"]
+
+
+@dataclass(frozen=True)
+class Claim:
+    """Result of claiming a step/run record: `claimed` (caller owns it now, `attempts` counts
+    claims), `done`/`failed` (terminal: a duplicate delivery), `busy` (running inside its lease)."""
+
+    outcome: ClaimOutcome
+    attempts: int = 0
+
+
+def decide_claim(
+    status: str | None, started: datetime | None, attempts: int, now: datetime, lease_s: float
+) -> Claim:
+    """Shared claim rule. A `running` record older than the lease is re-claimable."""
+    if status in (c.TASK_DONE, c.TASK_FAILED):
+        return Claim(status, attempts)  # type: ignore[arg-type]
+    if (
+        status == c.TASK_RUNNING and started is not None
+        and now < started + timedelta(seconds=lease_s)
+    ):
+        return Claim("busy", attempts)
+    return Claim("claimed", attempts + 1)
+
+
+def claim_step(db: Db, uid: str, sid: str, step: str, now: datetime, lease_s: float) -> Claim:
+    ref = db.client.document(paths.session(sid))
+    owned(ref, uid)
+
+    def txn_fn(txn) -> Claim:
+        snap = ref.get(transaction=txn)
+        if not snap.exists or (snap.to_dict() or {}).get("uid") != uid:
+            raise NotFoundError()
+        rec = ((snap.to_dict() or {}).get("steps") or {}).get(step) or {}
+        claim = decide_claim(
+            rec.get("status"), rec.get("started"), rec.get("attempts", 0), now, lease_s
+        )
+        if claim.outcome == "claimed":
+            txn.update(
+                ref,
+                {
+                    f"steps.{step}.status": c.TASK_RUNNING,
+                    f"steps.{step}.attempts": claim.attempts,
+                    f"steps.{step}.started": now,
+                    f"steps.{step}.error": None,
+                },
+            )
+        return claim
+
+    return in_transaction(db, txn_fn)
+
+
+def _owned_run(db: Db, uid: str, sid: str, run_id: str, txn: Transaction):
+    session = owned(db.client.document(paths.session(sid)), uid, transaction=txn)
+    if session.get("state") == c.SESSION_DELETING:
+        raise NotFoundError()
+    run_ref = db.client.document(paths.child(sid, c.RUNS_COLLECTION, run_id))
+    run = owned(run_ref, uid, transaction=txn)
+    return session, run
+
+
+def claim_run(db: Db, uid: str, sid: str, run_id: str, now: datetime, lease_s: float) -> Claim:
+    def txn_fn(txn) -> Claim:
+        session, run = _owned_run(db, uid, sid, run_id, txn)
+        d = run.to_dict() or {}
+        claim = decide_claim(d.get("status"), d.get("started"), d.get("attempts", 0), now, lease_s)
+        if claim.outcome in ("claimed", "busy"):
+            _require_active_run(session, run)
+        if claim.outcome == "claimed":
+            txn.update(
+                run.reference,
+                {
+                    "status": c.TASK_RUNNING,
+                    "attempts": claim.attempts,
+                    "started": now,
+                    "error": None,
+                },
+            )
+        return claim
+
+    return in_transaction(db, txn_fn)
+
+
+def _require_active_run(session: DocumentSnapshot, run: DocumentSnapshot) -> None:
+    state = session.get("state")
+    if state == c.SESSION_CANCELLED:
+        raise Cancelled()
+    if state != c.SESSION_RUNNING or (run.to_dict() or {}).get("released"):
+        raise Superseded()
+
+
+@dataclass(frozen=True)
+class RunAttempt:
+    db: Db
+    uid: str
+    sid: str
+    run_id: str
+    number: int
+
+    def commit[T](
+        self, effect: Callable[[Transaction, DocumentSnapshot, DocumentSnapshot], T],
+    ) -> T:
+        """Check the claim and apply its effect in one transaction."""
+        return in_transaction(self.db, lambda txn: self._apply(txn, effect))
+
+    def _apply(self, txn, effect):
+        session, run = _owned_run(self.db, self.uid, self.sid, self.run_id, txn)
+        if run.get("attempts") != self.number:
+            raise Superseded()
+        _require_active_run(session, run)
+        if run.get("status") != c.TASK_RUNNING:
+            raise Superseded()
+        return effect(txn, session, run)
+
+    def update(self, **fields) -> None:
+        self.commit(lambda txn, _session, run: txn.update(run.reference, fields))
 
 
 @dataclass
@@ -66,9 +185,9 @@ class TaskContext:
         return self.payload.request_id
 
     @property
-    def run_attempt(self) -> tasks_claims.RunAttempt:
+    def run_attempt(self) -> RunAttempt:
         assert self.payload.run_id
-        return tasks_claims.RunAttempt(
+        return RunAttempt(
             self.db, self.uid, self.sid, self.payload.run_id, self.attempt,
         )
 
@@ -92,7 +211,7 @@ class TaskResult:
     outcome: str
 
 
-type FailRun = Callable[[tasks_claims.RunAttempt, str, str, datetime, BaseException | None], None]
+type FailRun = Callable[[RunAttempt, str, str, datetime, BaseException | None], None]
 
 
 class TaskRunner:
@@ -134,7 +253,7 @@ class TaskRunner:
 
     def _handle(self, handler: TaskHandler | None, payload: TaskPayload, retry_count: int):
         if handler is None:
-            logs.emit(
+            log.emit(
                 "no_handler",
                 logging.ERROR,
                 session_id=payload.sid,
@@ -148,7 +267,7 @@ class TaskRunner:
         now = self.clock()
         lease_s = self._deadline_s + LEASE_GRACE_S
         if spec.scope == "run" and not payload.run_id:
-            logs.failed(
+            log.failed(
                 "run_failed", session_id=payload.sid, step=spec.step or c.TASK_RUN,
                 error_code=c.ERROR_INTERNAL, exc_class=PermanentError.__name__,
                 request_id=payload.request_id,
@@ -197,17 +316,17 @@ class TaskRunner:
 
     def _is_cancelled(self, p: TaskPayload) -> bool:
         try:
-            return data_docs.get_session(self.db, p.uid, p.sid).state == c.SESSION_CANCELLED
+            return sessions_docs.get_session(self.db, p.uid, p.sid).state == c.SESSION_CANCELLED
         except NotFoundError:
             return False
         except (GoogleAPIError, ValidationError) as exc:
-            logs.emit(
-                "cancellation_check_failed", logging.WARNING, exc_class=logs.exception_class(exc),
+            log.emit(
+                "cancellation_check_failed", logging.WARNING, exc_class=log.exception_class(exc),
             )
             return False
 
     def _cancelled(self, spec: HandlerSpec, p: TaskPayload) -> TaskResult:
-        logs.emit("task_cancelled", step=spec.step or c.TASK_RUN)  # ids come from the log context
+        log.emit("task_cancelled", step=spec.step or c.TASK_RUN)  # ids come from the log context
         return TaskResult(200, "cancelled")
 
     # ---- records ----
@@ -215,15 +334,15 @@ class TaskRunner:
     def _claim(self, spec: HandlerSpec, p: TaskPayload, now: datetime, lease_s: float):
         if spec.scope == "run":
             assert p.run_id
-            return tasks_claims.claim_run(self.db, p.uid, p.sid, p.run_id, now, lease_s)
+            return claim_run(self.db, p.uid, p.sid, p.run_id, now, lease_s)
         assert spec.step
-        return tasks_claims.claim_step(self.db, p.uid, p.sid, spec.step, now, lease_s)
+        return claim_step(self.db, p.uid, p.sid, spec.step, now, lease_s)
 
     def _record(self, spec: HandlerSpec, ctx: TaskContext, **fields) -> None:
         if spec.scope == "run":
             ctx.run_attempt.update(**fields)
         elif spec.step:
-            data_docs.update_session(self.db,
+            sessions_docs.update_session(self.db,
                 ctx.uid, ctx.sid, {f"steps.{spec.step}.{k}": v for k, v in fields.items()}
             )
 
@@ -239,7 +358,7 @@ class TaskRunner:
                     self._record(spec, ctx, status=c.TASK_PENDING, error=e.code)
                 else:
                     self._safe(self._record, spec, ctx, status=c.TASK_PENDING, error=e.code)
-            logs.emit(
+            log.emit(
                 "task_retry", logging.WARNING, session_id=p.sid, run_id=p.run_id,
                 step=spec.step or c.TASK_RUN, error_code=e.code, exc_class=exc_class,
                 request_id=p.request_id,
@@ -255,7 +374,7 @@ class TaskRunner:
         p, code = ctx.payload, error.code
         label = spec.step or c.TASK_RUN
         if isinstance(error, UploadFailedError):
-            logs.emit(
+            log.emit(
                 "upload_rejected", logging.WARNING, status="rejected", session_id=p.sid,
                 step=label, error_code=code, exc_class=exc_class, request_id=p.request_id,
             )  # fmt: skip
@@ -263,7 +382,7 @@ class TaskRunner:
         if spec.scope == "run":
             assert self.fail_run is not None
             self.fail_run(ctx.run_attempt, label, code, self.clock(), cause)
-        logs.failed(
+        log.failed(
             "run_failed" if spec.scope == "run" else "step_failed", session_id=p.sid,
             run_id=p.run_id, step=label, error_code=code, exc_class=exc_class,
             request_id=p.request_id,
@@ -273,7 +392,7 @@ class TaskRunner:
         self._safe(self._record, spec, ctx, status=c.TASK_FAILED, ended=self.clock(), error=code)
         counted = None
         try:
-            if data_docs.get_session(self.db, p.uid, p.sid).interview_id:
+            if sessions_docs.get_session(self.db, p.uid, p.sid).interview_id:
                 counted = False
         except NotFoundError:
             pass
@@ -291,4 +410,4 @@ class TaskRunner:
             pass
         except (ApiError, GoogleAPIError) as exc:
             if not isinstance(exc, ApiError) or exc.status != 409:
-                logs.emit("bookkeeping_failed", logging.ERROR, exc_class=logs.exception_class(exc))
+                log.emit("bookkeeping_failed", logging.ERROR, exc_class=log.exception_class(exc))

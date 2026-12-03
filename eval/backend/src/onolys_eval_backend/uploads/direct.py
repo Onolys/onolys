@@ -6,7 +6,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from fastapi import APIRouter, Request
-from onolys_api.transcription.transcript import (
+from onolys_api.utils.transcript_input import (
     TranscriptInputError,
     parse_transcript_txt,
     validate_transcript_input,

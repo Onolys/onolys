@@ -4,9 +4,9 @@ import pytest
 from helpers.config import CONFIG_ROOT
 from helpers.settings import settings_from_env
 from onolys_engine import ConfigError
-from test_config import DEPLOYED
+from utils.test_config import DEPLOYED
 
-from onolys_api.config import Settings
+from onolys_api.utils.config import Settings
 
 pytestmark = pytest.mark.unit
 
@@ -21,7 +21,7 @@ def test_normal_startup_allows_missing_app_base_url(monkeypatch, db_factory, blo
 
 def test_staging_startup_without_resend_key(*, db_factory):
     from onolys_api.app import create_app
-    from onolys_api.data.local_blobs import LocalBlobStore
+    from onolys_api.external.gcs.local import LocalBlobStore
 
     s = settings_from_env({
         **DEPLOYED,

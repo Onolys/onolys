@@ -1,13 +1,28 @@
-"""Usage document (`usage/{uid}/days/{date}`) and its named operation."""
+"""User quota and daily usage documents and their operations."""
 
+from datetime import datetime
+from typing import Any
 
+from pydantic import Field
 
-from onolys_api.data import paths
-from onolys_api.data.docs import optional_doc
-from onolys_api.data.models import Doc
-from onolys_api.data.store import (
+from onolys_api.external.firestore.doc import Doc, utcnow
+from onolys_api.external.firestore.store import (
+    ConflictError,
     Db,
+    create_doc,
+    get_doc,
+    optional_doc,
 )
+from onolys_api.utils import constants as c
+from onolys_api.utils import paths
+
+
+class UserDoc(Doc):
+    created_at: datetime = Field(default_factory=utcnow)
+    # Raw console values: any shape loads (never a 500); `effective_cap` validates.
+    limits: Any = None  # {eval|interview: {day: int}}
+    max_active_runs: int | None = None  # per-user override of MAX_ACTIVE_RUNS
+    active_runs: int = 0  # runs reserved and not yet released (concurrent-run limit)
 
 
 class UsageDoc(Doc):
@@ -16,6 +31,19 @@ class UsageDoc(Doc):
     runs: int = 0  # eval count (the stored field name)
     interviews: int = 0  # absent until the first interview of the day (eval writes create the doc)
     interview_refunds: int = 0  # short-interview refunds given this day (capped)
+
+
+def get_user(db: Db, uid: str) -> UserDoc | None:
+    return optional_doc(db, paths.document(c.USERS_COLLECTION, uid), UserDoc, uid)
+
+
+def ensure_user(db: Db, uid: str) -> UserDoc:
+    doc = UserDoc(id=uid)
+    try:
+        create_doc(db, paths.document(c.USERS_COLLECTION, uid), doc.to_store(), uid)
+        return doc
+    except ConflictError:
+        return get_doc(db, paths.document(c.USERS_COLLECTION, uid), UserDoc, uid)
 
 
 def get_usage(db: Db, uid: str, date: str) -> UsageDoc:

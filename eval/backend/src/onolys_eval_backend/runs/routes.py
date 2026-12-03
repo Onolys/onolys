@@ -4,7 +4,7 @@ import logging
 from datetime import UTC, datetime
 
 from fastapi import APIRouter, HTTPException, Request
-from onolys_api.data.blobs import BlobNotFoundError
+from onolys_api.external.gcs.blobs import BlobNotFoundError
 from onolys_engine import InputError, InvalidCodedSpan, SessionTooLong
 
 from onolys_eval_backend.access import require_run

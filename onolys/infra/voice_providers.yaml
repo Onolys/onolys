@@ -1,4 +1,4 @@
-# Loaded by onolys_api.voice.provider:load_voice_config -> dict
+# Loaded by onolys_api.external.voice.provider:load_voice_config -> dict
 # Voice provider map shared by prod and staging; one directory above each env routes file (image: /app/config). See the engine voice selector.
 providers:
   gemini_live:

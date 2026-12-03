@@ -7,18 +7,15 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any, Literal, NamedTuple, NoReturn
 
-from pydantic import BaseModel
-
-from onolys_api import constants as c
-from onolys_api import logs
-from onolys_api.config import Settings
-from onolys_api.constants import SESSION_AWAITING_INPUT, SESSION_RUNNING, SESSION_TRANSCRIBING
-from onolys_api.data import docs as data_docs
-from onolys_api.errors import ApiError
 from onolys_api.usage import docs as usage_docs
+from onolys_api.utils import constants as c
+from onolys_api.utils import log
+from onolys_api.utils.config import Settings
+from onolys_api.utils.constants import SESSION_AWAITING_INPUT, SESSION_RUNNING, SESSION_TRANSCRIBING
+from onolys_api.utils.errors import ApiError
 
 if TYPE_CHECKING:
-    from onolys_api.data.store import Db
+    from onolys_api.external.firestore.store import Db
 
 Kind = Literal["eval", "interview"]
 Window = Literal["day"]
@@ -42,7 +39,7 @@ def _valid(v: Any) -> bool:
 
 
 def _warn(kind: Kind, period: Window) -> None:
-    logs.emit("limit_override_ignored", logging.WARNING, step=f"{kind}.{period}", outcome="ignored")
+    log.emit("limit_override_ignored", logging.WARNING, step=f"{kind}.{period}", outcome="ignored")
 
 
 def effective_cap(user: dict[str, Any] | None, kind: Kind, period: Window, d: LimitDefaults) -> int:
@@ -141,19 +138,15 @@ class Reservation:
     date: str  # UTC day key the reservation was counted on
 
 
-class Period(BaseModel):
+class DailyUsage(NamedTuple):
     used: int
     cap: int
     resets_at: datetime
 
 
-class KindUsage(BaseModel):
-    day: Period
-
-
-class Usage(BaseModel):
-    eval: KindUsage
-    interview: KindUsage
+class UsageSnapshot(NamedTuple):
+    eval: DailyUsage
+    interview: DailyUsage
 
 
 def utc_date(now: datetime | None = None) -> str:
@@ -193,18 +186,18 @@ def release(db: Db, uid: str, reservation: Reservation, refund: bool) -> None:
     charge.release_usage(db, uid, reservation.kind, reservation.date, refund)
 
 
-def usage_view(db: Db, settings: Settings, uid: str, now: datetime | None = None) -> Usage:
+def usage_view(db: Db, settings: Settings, uid: str, now: datetime | None = None) -> UsageSnapshot:
     """Used / cap / resets_at per kind (UTC day), per-user overrides applied."""
-    user = data_docs.get_user(db, uid)
+    user = usage_docs.get_user(db, uid)
     user_d = user.model_dump() if user is not None else None
     defaults = LimitDefaults.from_settings(settings)
     day = usage_docs.get_usage(db, uid, utc_date(now))
     reset = resets_at(now)
 
-    def kind_usage(kind: Kind, used: int) -> KindUsage:
+    def kind_usage(kind: Kind, used: int) -> DailyUsage:
         cap = effective_cap(user_d, kind, "day", defaults)
-        return KindUsage(day=Period(used=used, cap=cap, resets_at=reset))
+        return DailyUsage(used=used, cap=cap, resets_at=reset)
 
-    return Usage(
+    return UsageSnapshot(
         eval=kind_usage("eval", day.runs), interview=kind_usage("interview", day.interviews)
     )

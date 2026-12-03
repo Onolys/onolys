@@ -4,12 +4,12 @@
 
 import pytest
 
-from onolys_api import constants as c
-from onolys_api.data import docs as data_docs
-from onolys_api.data import paths
-from onolys_api.data.store import NotFoundError
+from onolys_api.external.firestore.store import NotFoundError
 from onolys_api.pipeline import reservations
+from onolys_api.sessions import docs as sessions_docs
 from onolys_api.usage.limits import LimitDefaults
+from onolys_api.utils import constants as c
+from onolys_api.utils import paths
 from pipeline.test_first_run import new_session, repo, user_counters  # noqa: F401
 
 DATE = "2026-11-28"
@@ -22,7 +22,7 @@ def ready(repo, operation):
         speaker_confirmed=True, clinician_speaker="S1", rating_submitted=True,
     )
     if operation == "retry":
-        data_docs.update_session(repo, uid, sid, {
+        sessions_docs.update_session(repo, uid, sid, {
             "error": {"code": "upstream_unavailable", "step": "transcribe", "kind": "transient"},
         })
     return uid, sid
@@ -59,8 +59,8 @@ def test_missing_status_mirror_is_recreated_when_the_operation_commits(repo, ope
     mirror = repo.client.document(paths.document(c.SESSION_STATUS_COLLECTION, sid))
     mirror.delete()
     assert reserve(repo, uid, sid, operation) == (True if operation == "retry" else "started")
-    status = data_docs.get_status(repo, uid, sid)
+    status = sessions_docs.get_status(repo, uid, sid)
     assert status.uid == uid
     assert status.state == ("transcribing" if operation == "retry" else "running")
-    assert data_docs.get_session(repo, uid, sid).state == status.state
+    assert sessions_docs.get_session(repo, uid, sid).state == status.state
     assert user_counters(repo, uid, DATE) == ((0, 0) if operation == "retry" else (1, 1))

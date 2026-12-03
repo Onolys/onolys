@@ -5,16 +5,16 @@ from typing import Any
 
 from pydantic import Field
 
-from onolys_api import constants as c
-from onolys_api.data import blobs as blob_data
-from onolys_api.data import paths
-from onolys_api.data.models import BlobPointer, Doc, utcnow
-from onolys_api.data.store import (
+from onolys_api.external.firestore.doc import BlobPointer, Doc, utcnow
+from onolys_api.external.firestore.store import (
     Db,
     NotFoundError,
     get_doc,
     query,
 )
+from onolys_api.external.gcs import blobs as blob_data
+from onolys_api.utils import constants as c
+from onolys_api.utils import paths
 
 
 class ReportDoc(Doc):

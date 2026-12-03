@@ -2,8 +2,8 @@
 
 from typing import TYPE_CHECKING, Any
 
-from onolys_api.config import Settings
-from onolys_api.constants import ACCEPTED_FORMATS, MAX_UPLOAD_BYTES, SHORT_RECORDING_S
+from onolys_api.utils.config import Settings
+from onolys_api.utils.constants import ACCEPTED_FORMATS, MAX_UPLOAD_BYTES, SHORT_RECORDING_S
 
 if TYPE_CHECKING:
     from onolys_api.pipeline.presets import PresetResolver

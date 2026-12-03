@@ -30,12 +30,11 @@ from onolys_engine import (
 )
 from pipeline import test_run
 from pipeline.test_run import swap_eval
-from test_logs import failed
+from utils.test_log import failed
 
-from onolys_api.constants import MAX_ATTEMPTS
-from onolys_api.data import docs as data_docs
-from onolys_api.errors import ERROR_CODES, AdapterError
+from onolys_api.external.stt.google_chirp import SttProviderError
 from onolys_api.runs import docs as run_docs
+from onolys_api.sessions import docs as sessions_docs
 from onolys_api.tasks.errors import (
     KIND_BY_CODE,
     PUBLIC_MESSAGES,
@@ -43,7 +42,8 @@ from onolys_api.tasks.errors import (
     classify,
     to_public,
 )
-from onolys_api.transcription.google_chirp import SttProviderError
+from onolys_api.utils.constants import MAX_ATTEMPTS
+from onolys_api.utils.errors import ERROR_CODES, AdapterError
 from tasks import test_worker
 from tasks.test_worker import SID, payload, runner_with
 
@@ -163,7 +163,7 @@ def test_worker_uses_failure_stage_from_the_handler_policy(repo):
 
     runner = runner_with(repo, reject, failure_stage="stt")
     assert runner.handle(payload()).outcome == "failed"
-    session = data_docs.get_session(repo, test_worker.UID, SID)
+    session = sessions_docs.get_session(repo, test_worker.UID, SID)
     assert session.error.step == "validate" and session.error.code == TRANSCRIBE
 
 
@@ -200,12 +200,12 @@ def test_wrapper_records_code_and_one_failed_line(repo, caplog, make, stage, att
         assert (r.status_code, r.outcome) == (503, "retry") and failed(caplog) == []
         return
     assert (r.status_code, r.outcome) == (200, "failed")
-    s = data_docs.get_session(repo, test_worker.UID, SID)
+    s = sessions_docs.get_session(repo, test_worker.UID, SID)
     assert s.state == "failed" and s.error.code == code
     (f,) = failed(caplog)
     assert (f["error_code"], f["exc_class"], f["request_id"]) == (code, type(exc).__name__, "req-1")
     assert SECRET not in caplog.text and SECRET not in s.model_dump_json()
-    assert SECRET not in json.dumps(data_docs.get_status(repo, test_worker.UID, SID).model_dump(mode="json"))
+    assert SECRET not in json.dumps(sessions_docs.get_status(repo, test_worker.UID, SID).model_dump(mode="json"))
 
 
 # ---- the run path: stubbed engine raises the engine class; API body carries no message ----
@@ -231,7 +231,7 @@ async def test_stubbed_engine_failure_maps_through_run_and_status_body(env, capl
     swap_eval(env, Boom())
     with caplog.at_level(logging.INFO):
         sid = await env.finished()
-    s = data_docs.get_session(env.db, env.uid, sid)
+    s = sessions_docs.get_session(env.db, env.uid, sid)
     assert s.state == "failed" and s.error.code == code
     (run,) = run_docs.list_runs(env.db, env.uid, sid)
     assert run.status == "failed" and run.error == code
@@ -244,8 +244,8 @@ async def test_stubbed_engine_failure_maps_through_run_and_status_body(env, capl
 
 
 def test_output_invalid_has_a_fixed_public_message_and_never_retries():
-    from onolys_api.errors import ERROR_CODES
     from onolys_api.tasks.errors import PUBLIC_MESSAGES, to_public
+    from onolys_api.utils.errors import ERROR_CODES
 
     failure = _output_invalid()
     assert to_public(failure) == ("output_invalid", False)
@@ -348,6 +348,6 @@ def test_every_session_state_is_a_valid_status_state():
     """StatusState derives from SessionState: a new session state must validate in status docs."""
     from typing import get_args
 
-    from onolys_api.constants import SessionState, StatusState
+    from onolys_api.utils.constants import SessionState, StatusState
 
     assert set(get_args(SessionState)) | {"upload_failed"} == set(get_args(StatusState))

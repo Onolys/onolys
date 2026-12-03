@@ -10,7 +10,7 @@ import jsonschema
 import pytest
 from helpers.audio import alice_headers
 
-from onolys_api.errors import ERROR_CODES, ErrorResponse
+from onolys_api.utils.errors import ERROR_CODES, ErrorResponse
 
 pytestmark = pytest.mark.unit
 ROOT = Path(__file__).resolve().parents[3]
@@ -104,7 +104,7 @@ def test_idempotency_key_documented(doc):
     assert h["in"] == "header" and h["description"]
 
 
-async def test_rating_invalid_details_carry_field_paths(client):
+async def test_rating_invalid_details_carry_field_paths(client, schema):
     sid = (await client.post("/v1/sessions", json={}, headers=alice_headers())).json()["session"]["id"]
     card = {
         "change_goal": "x",
@@ -116,10 +116,7 @@ async def test_rating_invalid_details_carry_field_paths(client):
     )
     assert r.status_code == 422
     body = r.json()
-    jsonschema.validate(
-        body,
-        json.loads((ROOT / "docs/contracts/public/public-error-response.schema.json").read_text()),
-    )
+    jsonschema.validate(body, schema)
     by_field = {d["field"]: d for d in body["details"]}
     assert by_field["globals/cct/reason"]["issue"] == "too_long"
     assert by_field["globals/cct/reason"]["code"] == "rating_invalid"
@@ -133,10 +130,7 @@ async def test_rating_invalid_details_carry_field_paths(client):
     assert r.json()["details"][0]["field"] == "extra_key"
 
 
-def test_error_schema_matches_model():
-    schema = json.loads(
-        (ROOT / "docs/contracts/public/public-error-response.schema.json").read_text()
-    )
+def test_error_schema_matches_model(schema):
     item = schema["properties"]["details"]["items"]["properties"]
     assert set(item) == {"code", "message", "field", "issue", "period"}
     model = ErrorResponse.model_json_schema()["$defs"]["ErrorDetailModel"]["properties"]
@@ -145,8 +139,11 @@ def test_error_schema_matches_model():
 
 
 def test_contract_files_committed_and_current():
-    for name, text in gen_contracts.render_all().items():
+    rendered = gen_contracts.render_all()
+    for name, text in rendered.items():
         assert (ROOT / "docs/contracts/public" / name).read_text() == text, name
-    assert {"session-detail", "create-session-request", "report-view"} <= {
-        n.removesuffix(".schema.json") for n in gen_contracts.render_all()
-    }
+    assert {
+        "sessions/session-detail.schema.json",
+        "sessions/create-session-request.schema.json",
+        "runs/report-view.schema.json",
+    } <= rendered.keys()

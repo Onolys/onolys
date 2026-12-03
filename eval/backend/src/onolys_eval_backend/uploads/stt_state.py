@@ -3,7 +3,7 @@
 import asyncio
 from datetime import datetime
 
-from onolys_api.transcription.chain import SttJob
+from onolys_api.external.stt.chain import SttJob
 
 
 def stt_job(saved) -> SttJob:

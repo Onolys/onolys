@@ -6,7 +6,7 @@ import pytest
 from helpers.app import client
 from helpers.runs import SEL2, queued, start
 from helpers.uploads import gold, transcript
-from onolys_api.data.local_blobs import LocalBlobStore
+from onolys_api.external.gcs.local import LocalBlobStore
 from onolys_eval.canonical import canonical_sha256
 
 from onolys_eval_backend.uploads.common import read_json, write_json

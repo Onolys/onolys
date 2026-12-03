@@ -13,11 +13,12 @@ from google.cloud.firestore import Client
 from pydantic import BaseModel
 
 from onolys_api.app import create_app
-from onolys_api.audio.routes import AudioUploadRequest, AudioUploadResponse, UploadLimits
-from onolys_api.config import Settings
-from onolys_api.data.local_blobs import LocalBlobStore
-from onolys_api.data.store import Db
-from onolys_api.pipeline.routes import (
+from onolys_api.external.firestore.store import Db
+from onolys_api.external.gcs.local import LocalBlobStore
+from onolys_api.rating.validate import rating_schema
+from onolys_api.routes.audio import AudioUploadRequest, AudioUploadResponse, UploadLimits
+from onolys_api.routes.rating import RatingRequest, RatingSaved, RatingView
+from onolys_api.routes.runs import (
     ReportList,
     ReportView,
     RunList,
@@ -25,61 +26,57 @@ from onolys_api.pipeline.routes import (
     RunStarted,
     RunView,
 )
-from onolys_api.rating.routes import RatingRequest, RatingSaved, RatingView
-from onolys_api.rating.validate import rating_schema
-from onolys_api.sessions.input_routes import (
+from onolys_api.routes.sessions import CreateSessionRequest, SessionDetail, SessionList
+from onolys_api.routes.transcript import (
     ConfirmRequest,
     ConfirmResponse,
     SpeakersView,
     TranscriptView,
 )
-from onolys_api.sessions.routes import (
-    CreateSessionRequest,
-    CreateSessionResponse,
-    SessionDetail,
-    SessionList,
-)
+from onolys_api.sessions.creation import CreateSessionResponse
+from onolys_api.utils.config import Settings
 
 ROOT = Path(__file__).resolve().parents[3]
 DEFAULT_OUT = ROOT / "onolys/api/openapi.json"
 OUT_DIR = ROOT / "docs/contracts/public"
 MODELS: dict[str, type[BaseModel]] = {
-    "create-session-request": CreateSessionRequest,
-    "create-session-response": CreateSessionResponse,
-    "session-detail": SessionDetail,
-    "session-list": SessionList,
-    "audio-upload-request": AudioUploadRequest,
-    "audio-upload-response": AudioUploadResponse,
-    "upload-limits": UploadLimits,
-    "rating-request": RatingRequest,
-    "rating-saved": RatingSaved,
-    "rating-view": RatingView,
-    "speakers-view": SpeakersView,
-    "confirm-request": ConfirmRequest,
-    "confirm-response": ConfirmResponse,
-    "transcript-view": TranscriptView,
-    "run-request": RunRequest,
-    "run-started": RunStarted,
-    "run-view": RunView,
-    "run-list": RunList,
-    "report-view": ReportView,
-    "report-list": ReportList,
+    "sessions/create-session-request": CreateSessionRequest,
+    "sessions/create-session-response": CreateSessionResponse,
+    "sessions/session-detail": SessionDetail,
+    "sessions/session-list": SessionList,
+    "audio/audio-upload-request": AudioUploadRequest,
+    "audio/audio-upload-response": AudioUploadResponse,
+    "audio/upload-limits": UploadLimits,
+    "rating/rating-request": RatingRequest,
+    "rating/rating-saved": RatingSaved,
+    "rating/rating-view": RatingView,
+    "transcript/speakers-view": SpeakersView,
+    "transcript/confirm-request": ConfirmRequest,
+    "transcript/confirm-response": ConfirmResponse,
+    "transcript/transcript-view": TranscriptView,
+    "runs/run-request": RunRequest,
+    "runs/run-started": RunStarted,
+    "runs/run-view": RunView,
+    "runs/run-list": RunList,
+    "runs/report-view": ReportView,
+    "runs/report-list": ReportList,
 }
 
 
 def render_all() -> dict[str, str]:
     out: dict[str, str] = {}
-    for stem, model in MODELS.items():
+    for key, model in MODELS.items():
+        stem = Path(key).name
         schema = {
             "$schema": "https://json-schema.org/draft/2020-12/schema",
             "$id": f"{stem}.schema.json",
             **model.model_json_schema(mode="serialization"),
         }
-        out[f"{stem}.schema.json"] = (
+        out[f"{key}.schema.json"] = (
             json.dumps(schema, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
         )
-    # The rating card schema comes from the engine protocol; the web reads this generated copy.
-    out["rating-card.schema.json"] = (
+    # The rating card schema comes from the engine protocol.
+    out["rating/rating-card.schema.json"] = (
         json.dumps(rating_schema(), indent=2, sort_keys=True, ensure_ascii=False) + "\n"
     )
     return out

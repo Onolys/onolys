@@ -10,7 +10,9 @@ Source of truth: [PRD.md](PRD.md). Five PRs, one per phase (02a-02e), each branc
 
 **02a status**. PR [#191](https://github.com/Onolys/onolys/pull/191) passed 39 checks and merged as `8e3eaf92`.
 
-**02b status**. Implementation and static review are complete. CI is pending.
+**02b status**. PR [#192](https://github.com/Onolys/onolys/pull/192) merged as `967cddb3`. The owner reported 39 passing checks, with the longest taking 3m 58s.
+
+**02c status**. Implementation, static checks, and review are complete. Behavioral suites and required job runtimes are pending in CI.
 
 | # | Task | Depends on | Status |
 |---|---|---|---|
@@ -25,13 +27,13 @@ Source of truth: [PRD.md](PRD.md). Five PRs, one per phase (02a-02e), each branc
 | 9 | 02b: Protocol Pydantic model (RQ5, D9) | 7 | done |
 | 10 | 02b: Prices validation (RQ5, D10) | 7 | done |
 | 11 | 02b: Engine bump, changelog, `uv.lock`, rule R5 (RQ13, RQ14) | 8, 9, 10 | done |
-| 12 | 02c: API `utils/` moves (RQ6, D16) | 02b merged | todo |
-| 13 | 02c: API `external/` moves (RQ6, D5, D7, D18) | 12 | todo |
-| 14 | 02c: API feature-folder splits (RQ6, D4, D6) | 13 | todo |
-| 15 | 02c: API `routes/` moves (RQ6) | 14 | todo |
-| 16 | 02c: Contracts grouping and regen (RQ8) | 15 | todo |
-| 17 | 02c: import-linter, eval imports and ban list, smoke strings (RQ6, RQ7, D8) | 15 | todo |
-| 18 | 02c: Rule R6 (RQ13) | 16, 17 | todo |
+| 12 | 02c: API `utils/` moves (RQ6, D16) | 02b merged | done |
+| 13 | 02c: API `external/` moves (RQ6, D5, D7, D18) | 12 | done |
+| 14 | 02c: API feature-folder splits (RQ6, D4, D6) | 13 | done |
+| 15 | 02c: API `routes/` moves (RQ6) | 14 | done |
+| 16 | 02c: Contracts grouping and regen (RQ8) | 15 | done |
+| 17 | 02c: import-linter, eval imports and ban list, smoke strings (RQ6, RQ7, D8) | 15 | done |
+| 18 | 02c: Rule R6 (RQ13) | 16, 17 | done |
 | 19 | 02d: Web `shared/` split and `app/index.css` (RQ9, D13) | 02b merged; may run parallel to 02c | todo |
 | 20 | 02d: Test files into `tests/` folders (RQ10) | 02b merged; may run parallel to 02c | todo |
 | 21 | 02d: Rules R7, R8 (RQ13) | 19, 20 | todo |

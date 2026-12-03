@@ -86,7 +86,7 @@ def test_provider_capacity_must_be_positive(bad):
 
 
 def test_local_blob_directory_uses_supported_shared_factory(tmp_path):
-    from onolys_api.data.local_blobs import LocalBlobStore
+    from onolys_api.external.gcs.local import LocalBlobStore
 
     from onolys_eval_backend.app import EvalServices
 

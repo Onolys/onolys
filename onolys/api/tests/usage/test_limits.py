@@ -6,11 +6,11 @@ import logging
 import pytest
 from helpers.logging import render
 
-from onolys_api import constants as c
-from onolys_api.config import Settings
 from onolys_api.runs.docs import RunDoc
 from onolys_api.usage.docs import UsageDoc
 from onolys_api.usage.limits import LimitDefaults, effective_cap
+from onolys_api.utils import constants as c
+from onolys_api.utils.config import Settings
 
 D = LimitDefaults(eval_day=10, interview_day=5)
 
@@ -41,9 +41,10 @@ def test_malformed_leaf_falls_back_without_logging_value(bad, caplog):
     assert effective_cap(u, "eval", "day", D) == 10
     assert any(r.levelno == logging.WARNING for r in caplog.records)
     for r in caplog.records:
-        # code_version (from GIT_SHA, e.g. "abc123" in CI) may legitimately contain "12".
+        # The revision and source line may legitimately contain "12".
         payload = json.loads(render(r))
         payload.pop("code_version", None)
+        payload.pop("logging.googleapis.com/sourceLocation", None)
         dumped = json.dumps(payload)
         assert "secret-value" not in dumped and "12" not in dumped
 

@@ -9,11 +9,11 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from helpers.settings import settings_from_env
 
-from onolys_api import constants as c
-from onolys_api.config import Settings
-from onolys_api.data.local_blobs import LocalBlobStore
-from onolys_api.errors import ApiError
+from onolys_api.external.gcs.local import LocalBlobStore
 from onolys_api.usage import limits as caps
+from onolys_api.utils import constants as c
+from onolys_api.utils.config import Settings
+from onolys_api.utils.errors import ApiError
 
 NOON = datetime(2026, 11, 20, 12, 0, tzinfo=UTC)
 

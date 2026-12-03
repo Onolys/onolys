@@ -8,9 +8,13 @@ Enforcement: the reviewer reads these rules against the diff. Detected duplicate
 
 ## Structure
 
-1. **Organize by feature, not layer.** (Block)
-   - Do: group by what the code does: `audio/{validate,ffmpeg,transcode}.py`.
-   - Don't: split by technical layer (`services/`, `models/`, `utils/`).
+1. **Group code by feature and use three shared folders in the API.** (Block)
+   - Keep feature logic and its models and storage operations in the owning package, such as `sessions/{models,docs,inputs}.py`. API feature packages can import one another.
+   - Use `routes/<service>.py` for FastAPI endpoints and their request and response models. Call features from endpoints to carry out the work.
+   - Use `external/<service>/` as the API's entry point to outside services, such as Firestore, Cloud Tasks, and speech-to-text providers.
+   - Use `utils/` for shared helpers such as configuration, logging, and HTTP handling.
+   - Keep app assembly in `app.py` and `factory.py` at the API package root alongside `__init__.py`. Only assembly and tests can import `routes/`.
+   - Imports within the API go from `app.py` / `factory.py` → `routes/` → feature packages → `external/` → `utils/`. Imports may skip layers.
 
 2. **Keep what belongs together in one file; split by feature, never by size.** (Flag)
    - Do: put one feature in one file. Split when the file holds two features, not when it gets long. `audio/validate.py` stays one file as long as it only validates audio.
@@ -31,7 +35,7 @@ Enforcement: the reviewer reads these rules against the diff. Detected duplicate
 5. **Package boundary: engine = `Engine.run` plus one public types module.** (Block)
    - Do: keep product features (STT, voice, rating, scenarios) in the product; import only the public surface: `from onolys_engine import Engine, EngineError`.
    - Don't: reach into internals such as `onolys_engine.implementation.steps.prepare.prepare`.
-   - Sanctioned helpers beyond `Engine.run`, all exported from the package root: `make_client`, `LLMConfig`, `fixture_client` (build the engine's model client), `list_presets`, `PresetInfo` (preset catalog), `fixture_transcript` (fixture STT), `fixture_reply` (scripted fixture replies in tests), `is_transient` (retry classification), `LOG_FIELDS`, `LITELLM_LOGGERS` (log privacy), `MODEL_KINDS` (model kinds), `SESSION_TOO_LONG_MESSAGE`, `TRANSCRIPT_MAX_TURNS`, `TRANSCRIPT_MAX_TURN_CHARS` (transcript limits). Eval alone may also read `Engine.evaluations()`, `Engine.allowed_pipeline`, and `Engine.line_comparison` and import the named helper set in `onolys_engine.support` (`__all__` lists it). Anything else, including `log_event`, is not imported: the product logs through `onolys_api.logs.emit`.
+   - Sanctioned helpers beyond `Engine.run`, all exported from the package root: `make_client`, `LLMConfig`, `fixture_client` (build the engine's model client), `list_presets`, `PresetInfo` (preset catalog), `fixture_transcript` (fixture STT), `fixture_reply` (scripted fixture replies in tests), `is_transient` (retry classification), `LOG_FIELDS`, `LITELLM_LOGGERS` (log privacy), `MODEL_KINDS` (model kinds), `SESSION_TOO_LONG_MESSAGE`, `TRANSCRIPT_MAX_TURNS`, `TRANSCRIPT_MAX_TURN_CHARS` (transcript limits). Eval alone may also read `Engine.evaluations()`, `Engine.allowed_pipeline`, and `Engine.line_comparison` and import the named helper set in `onolys_engine.support` (`__all__` lists it). Anything else, including `log_event`, is not imported: the product logs through `onolys_api.utils.log.emit`.
    - Allowed exception: eval-only optional fields in the shared report contract (e.g. `classifier`), which must be null in the product.
 
 6. **Dev tools live in `tools/` and are not shipped.** (Flag)
@@ -53,7 +57,8 @@ Enforcement: the reviewer reads these rules against the diff. Detected duplicate
    - Don't: write parallel fake classes (`repo/fake.py`) or an in-memory Firestore.
 
 10. **Constants: one `constants.py` per package.** (Block)
-    - Do: engine and api each have one `constants.py` (eval has its own under `eval/`); `constants.ts` per app or package for TypeScript. Collection names, storage paths, limits, model ids, state names live there. Per-environment values go in env YAML or env vars.
+    - Put engine constants in [`onolys_engine/implementation/utils/constants.py`](../../onolys/engine/src/onolys_engine/implementation/utils/constants.py) and API constants in [`onolys_api/utils/constants.py`](../../onolys/api/src/onolys_api/utils/constants.py). Eval keeps its constants under `eval/`. Use `constants.ts` per TypeScript app or package.
+    - Put collection names, storage paths, limits, model IDs, and state names in these modules. Put per-environment values in env YAML or env vars.
     - Don't: scatter literals elsewhere.
 
 11. **One source per instruction.** (Block)

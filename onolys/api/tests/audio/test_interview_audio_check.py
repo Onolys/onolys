@@ -10,8 +10,8 @@ from sessions.test_interview_link import interview, upload
 
 from onolys_api.audio.ffmpeg import ProbeResult
 from onolys_api.audio.validate import log_interview_audio_check
-from onolys_api.data.models import ClientInfo
-from onolys_api.data.store import NotFoundError
+from onolys_api.external.firestore.store import NotFoundError
+from onolys_api.utils.http import ClientInfo
 from onolys_api.voice import docs as interview_docs
 from onolys_api.voice.docs import RelayInfo
 

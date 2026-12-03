@@ -15,21 +15,21 @@ from helpers.cards import valid_card
 from helpers.providers import RecordingEvaluation
 
 from onolys_api.app import create_app
-from onolys_api.data import docs as data_docs
-from onolys_api.data import paths
-from onolys_api.errors import AdapterError
+from onolys_api.external.stt.providers import FixtureStt
 from onolys_api.factory import Adapters
 from onolys_api.pipeline import run as run_pipeline
 from onolys_api.rating import docs as rating_docs
 from onolys_api.reports import docs as report_docs
 from onolys_api.runs import docs as run_docs
+from onolys_api.sessions import docs as sessions_docs
 from onolys_api.sessions import lifecycle as sessions_lifecycle
 from onolys_api.sessions import publication as sessions_publication
-from onolys_api.tasks import claims as tasks_claims
-from onolys_api.transcription.providers import FixtureStt
+from onolys_api.tasks import runner as tasks_runner
 from onolys_api.usage import charge as usage_charge
 from onolys_api.usage import docs as usage_docs
 from onolys_api.usage import limits as caps
+from onolys_api.utils import paths
+from onolys_api.utils.errors import AdapterError
 
 pytestmark = pytest.mark.integration
 CARD = valid_card()
@@ -115,7 +115,7 @@ class Env:
         """Session through to a running first run (not yet drained)."""
         sid = await self.new_session(title, **body)
         if not rate:
-            data_docs.update_session(self.db, self.uid, sid, {"change_goal": CARD["change_goal"]})
+            sessions_docs.update_session(self.db, self.uid, sid, {"change_goal": CARD["change_goal"]})
         await self.c.post(
             f"/v1/sessions/{sid}/speakers/confirm", json={"clinician_speaker": "S1"}, headers=self.h
         )
@@ -132,7 +132,7 @@ class Env:
 
     def counters(self):
         uid = self.uid
-        u = data_docs.get_user(self.db, uid)
+        u = usage_docs.get_user(self.db, uid)
         return (u.active_runs if u else 0), usage_docs.get_usage(self.db, uid, caps.utc_date()).runs
 
 
@@ -166,15 +166,15 @@ def swap_eval(env, evaluation):
 
 async def test_full_stub_flow_reaches_report_ready_with_progress_table(env):
     sid = await env.start()
-    s = data_docs.get_session(env.db, env.uid, sid)
+    s = sessions_docs.get_session(env.db, env.uid, sid)
     assert s.state == "running"
     env.progress.clear()
     env.steps.clear()
     env.drain()
 
-    s = data_docs.get_session(env.db, env.uid, sid)
+    s = sessions_docs.get_session(env.db, env.uid, sid)
     assert s.state == "report_ready" and s.latest_report_version == 1 and s.error is None
-    st = data_docs.get_status(env.db, env.uid, sid)
+    st = sessions_docs.get_status(env.db, env.uid, sid)
     assert (st.state, st.progress, st.latest_report_version) == ("report_ready", 100, 1)
     p = env.progress
     assert p == sorted(p), "progress never goes backwards"
@@ -207,7 +207,7 @@ async def test_a_ready_report_is_final_post_runs_is_refused(env):
     v1 = (await env.c.get(f"/v1/sessions/{sid}/reports/1", headers=env.h)).json()
     r = await env.c.post(f"/v1/sessions/{sid}/runs", json={"preset": "fast"}, headers=env.h)
     assert r.status_code == 409 and r.json()["details"][0]["code"] == "rating_final"
-    assert data_docs.get_session(env.db, env.uid, sid).state == "report_ready"
+    assert sessions_docs.get_session(env.db, env.uid, sid).state == "report_ready"
     assert (await env.c.get(f"/v1/sessions/{sid}/reports/1", headers=env.h)).json() == v1
     assert (await env.c.get(f"/v1/sessions/{sid}/reports/2", headers=env.h)).status_code == 404
     assert len(run_docs.list_runs(env.db, env.uid, sid)) == 1 and env.counters() == (0, 1)
@@ -221,7 +221,7 @@ async def test_a_ready_report_is_final_post_runs_is_refused(env):
 
 async def test_run_without_a_rating_publishes_a_report(env):
     sid = await env.start(rate=False)
-    assert data_docs.get_session(env.db, env.uid, sid).state == "awaiting_input"
+    assert sessions_docs.get_session(env.db, env.uid, sid).state == "awaiting_input"
     r = await env.c.post(f"/v1/sessions/{sid}/runs", json={}, headers=env.h)
     assert r.status_code == 202
     env.drain()
@@ -232,9 +232,9 @@ async def test_run_without_a_rating_publishes_a_report(env):
 
 async def test_code_failure_fails_run_and_session_and_refunds_the_system_failure(env):
     sid = await env.finished("[fail:code]")
-    s = data_docs.get_session(env.db, env.uid, sid)
+    s = sessions_docs.get_session(env.db, env.uid, sid)
     assert s.state == "failed" and s.error.code and s.latest_report_version is None
-    st = data_docs.get_status(env.db, env.uid, sid)
+    st = sessions_docs.get_status(env.db, env.uid, sid)
     assert st.state == "failed" and st.error_code == s.error.code and st.progress == 85
     (run,) = run_docs.list_runs(env.db, env.uid, sid)
     assert run.status == "failed" and run.error == s.error.code
@@ -260,8 +260,8 @@ async def test_failed_run_and_refund_roll_back_together(env, monkeypatch):
 
     (run,) = run_docs.list_runs(env.db, env.uid, sid)
     assert run.status == "running" and not run.released and env.counters() == (1, 1)
-    assert data_docs.get_session(env.db, env.uid, sid).state == "running"
-    assert data_docs.get_status(env.db, env.uid, sid).state == "running"
+    assert sessions_docs.get_session(env.db, env.uid, sid).state == "running"
+    assert sessions_docs.get_status(env.db, env.uid, sid).state == "running"
 
     monkeypatch.setattr(runner, "clock", lambda: run.started + timedelta(hours=1))
     assert runner.handle(payload).outcome == "failed"
@@ -283,18 +283,18 @@ async def test_try_again_after_a_failure_reuses_transcript_and_stored_rating(env
     swap_eval(env, Ok())
     (first,) = run_docs.list_runs(env.db, env.uid, sid)
     # the stub's `[fail:code]` is a permanent failure (no retry): make it the transient kind
-    data_docs.update_session(env.db,
+    sessions_docs.update_session(env.db,
         env.uid, sid, {"error": {"code": "upstream_unavailable", "step": "run", "kind": "transient"}}
     )
     # the retry re-runs the SAME submission (the failed run's preset / n_runs), one capped path
     r = await env.c.post(f"/v1/sessions/{sid}/retry", headers=env.h)
     assert r.status_code == 202
-    assert data_docs.get_session(env.db, env.uid, sid).retry_count == 1
+    assert sessions_docs.get_session(env.db, env.uid, sid).retry_count == 1
     assert env.counters() == (1, first.n_runs)  # the retry takes a fresh unit
-    assert data_docs.get_status(env.db, env.uid, sid).progress == 45  # a retry restarts at 45
+    assert sessions_docs.get_status(env.db, env.uid, sid).progress == 45  # a retry restarts at 45
     env.drain()
-    assert data_docs.get_session(env.db, env.uid, sid).state == "report_ready"
-    assert data_docs.get_session(env.db, env.uid, sid).latest_report_version == 1
+    assert sessions_docs.get_session(env.db, env.uid, sid).state == "report_ready"
+    assert sessions_docs.get_session(env.db, env.uid, sid).latest_report_version == 1
     assert env.stt.submits == 1  # the transcript is reused, Stt not called again
     run = run_docs.get_run(env.db, env.uid, sid, r.json()["run_id"])
     assert run.rating_id == rating_id  # the same submission
@@ -306,7 +306,7 @@ async def test_try_again_after_a_failure_reuses_transcript_and_stored_rating(env
 
 async def test_tips_failure_ships_report_with_warning(env):
     sid = await env.finished("[fail:tips]")
-    assert data_docs.get_session(env.db, env.uid, sid).state == "report_ready"
+    assert sessions_docs.get_session(env.db, env.uid, sid).state == "report_ready"
     rep = report_docs.get_report_by_version(env.db, env.uid, sid, 1).report
     assert rep["tips"] == [] and "tips_failed" in {w["code"] for w in rep["warnings"]}
 
@@ -330,7 +330,7 @@ async def test_retried_run_reruns_everything_and_yields_one_report(env):
     assert len(report_docs.list_reports(env.db, env.uid, sid)) == 1
     (run,) = run_docs.list_runs(env.db, env.uid, sid)
     assert run.status == "done" and run.attempts == 2
-    assert data_docs.get_session(env.db, env.uid, sid).state == "report_ready"
+    assert sessions_docs.get_session(env.db, env.uid, sid).state == "report_ready"
     assert env.counters() == (0, 1)
 
 
@@ -341,7 +341,7 @@ async def test_retryable_failure_on_last_attempt_fails_and_releases_once(env):
 
     swap_eval(env, AlwaysDown())
     sid = await env.finished()
-    s = data_docs.get_session(env.db, env.uid, sid)
+    s = sessions_docs.get_session(env.db, env.uid, sid)
     assert s.state == "failed" and s.error.code == "upstream_unavailable"
     assert env.counters()[0] == 0
 
@@ -359,7 +359,7 @@ async def test_malformed_evaluation_fails_without_publishing_and_refunds(env, mi
 
     swap_eval(env, MalformedEval())
     sid = await env.finished()
-    session = data_docs.get_session(env.db, env.uid, sid)
+    session = sessions_docs.get_session(env.db, env.uid, sid)
     (run,) = run_docs.list_runs(env.db, env.uid, sid)
     assert session.state == "failed" and session.error.code == "output_invalid"
     assert run.status == "failed" and run.attempts == 1 and run.released
@@ -373,13 +373,13 @@ async def test_retry_within_the_task_refunds_once_never_twice(env):
 
     class SpendThenBreak(RecordingEvaluation):
         async def run(self, *a, **kw):
-            run_docs.update_run(env.db, env.uid, sid, data_docs.get_session(env.db, env.uid, sid).first_run_id, {"clinician_speaker": ""})
+            run_docs.update_run(env.db, env.uid, sid, sessions_docs.get_session(env.db, env.uid, sid).first_run_id, {"clinician_speaker": ""})
             raise AdapterError("upstream_unavailable")
 
     swap_eval(env, SpendThenBreak())
     sid = await env.start()
     env.drain()
-    s = data_docs.get_session(env.db, env.uid, sid)
+    s = sessions_docs.get_session(env.db, env.uid, sid)
     assert s.state == "failed" and s.error.code == "internal_error"
     (run,) = run_docs.list_runs(env.db, env.uid, sid)
     assert run.llm_started is True and run.released is True
@@ -404,7 +404,7 @@ async def test_each_run_stage_resets_stage_started_at(env, monkeypatch):
                 clock[0] += 50
                 progress_cb(stage, status)
                 if status == "started":
-                    seen[stage] = data_docs.get_status(env.db, env.uid, sid)
+                    seen[stage] = sessions_docs.get_status(env.db, env.uid, sid)
 
             return await super().run(ctx, transcript, speaker_map, params, cb)
 
@@ -433,8 +433,8 @@ async def test_evaluation_gets_language_deadline_and_whole_session_span_without_
         "stt_run", "stub_hint",
     }
     assert cap.seen["params"]["coded_span"] is None and "rating" not in cap.seen["params"]
-    sess = data_docs.get_session(env.db, env.uid, sid)
-    tr = data_docs.get_transcript(env.db, env.uid, sid, "current").transcript
+    sess = sessions_docs.get_session(env.db, env.uid, sid)
+    tr = sessions_docs.get_transcript(env.db, env.uid, sid, "current").transcript
     assert cap.seen["params"]["language"] == (tr.language or sess.language)
     assert cap.seen["params"]["stt_run"] == sess.stt.run.model_dump()
     report_id = report_docs.list_reports(env.db, env.uid, sid)[0].id
@@ -499,7 +499,7 @@ async def test_publish_failure_leaves_no_visible_report_and_the_retry_publishes(
     sid = await env.finished()
     assert ev.calls == 2  # nothing was committed, so the retry evaluates again
     assert len(report_docs.list_reports(env.db, env.uid, sid)) == 1
-    s = data_docs.get_session(env.db, env.uid, sid)
+    s = sessions_docs.get_session(env.db, env.uid, sid)
     assert s.state == "report_ready" and s.latest_report_version == 1
     (run,) = run_docs.list_runs(env.db, env.uid, sid)
     assert run.stage is None and run.status == "done" and env.counters() == (0, 1)
@@ -508,7 +508,7 @@ async def test_publish_failure_leaves_no_visible_report_and_the_retry_publishes(
 async def test_redelivered_run_task_is_a_noop(env):
     sid = await env.finished()
     (run,) = run_docs.list_runs(env.db, env.uid, sid)
-    from onolys_api.tasks.queue import TaskPayload
+    from onolys_api.external.cloud_tasks.queue import TaskPayload
 
     res = env.app.state.runner.handle(
         TaskPayload(kind="run", uid=env.uid, sid=sid, run_id=run.run_id)
@@ -524,7 +524,7 @@ async def test_bad_file_failure_is_not_refunded_after_the_llm_call(env):
 
     swap_eval(env, BadFile())
     sid = await env.finished()
-    s = data_docs.get_session(env.db, env.uid, sid)
+    s = sessions_docs.get_session(env.db, env.uid, sid)
     assert s.state == "failed" and s.error.code == "no_speech"
     assert env.counters() == (0, 1)  # user-side failure: the unit stays spent
 
@@ -532,9 +532,9 @@ async def test_bad_file_failure_is_not_refunded_after_the_llm_call(env):
 async def test_failure_before_the_llm_is_refunded(env):
     sid = await env.start()
     # break an input the handler needs before it calls the evaluation
-    run_docs.update_run(env.db, env.uid, sid, data_docs.get_session(env.db, env.uid, sid).first_run_id, {"clinician_speaker": ""})
+    run_docs.update_run(env.db, env.uid, sid, sessions_docs.get_session(env.db, env.uid, sid).first_run_id, {"clinician_speaker": ""})
     env.drain()
-    assert data_docs.get_session(env.db, env.uid, sid).state == "failed"
+    assert sessions_docs.get_session(env.db, env.uid, sid).state == "failed"
     assert env.counters() == (0, 0)  # refunded: runs back to 0, slot freed
 
 
@@ -563,22 +563,22 @@ async def test_post_runs_cap_429_and_releases(env):
     env.app.state.settings = env.app.state.settings.model_copy(update={'session_cap_day': 0})
     r = await env.c.post(f"/v1/sessions/{sid}/runs", json={}, headers=env.h)
     assert r.status_code == 429 and r.json()["details"][0]["code"] == "daily_cap_reached"
-    assert data_docs.get_session(env.db, env.uid, sid).state == "awaiting_input"
+    assert sessions_docs.get_session(env.db, env.uid, sid).state == "awaiting_input"
     assert run_docs.list_runs(env.db, env.uid, sid) == [] and env.counters() == (0, 0)
 
 
 async def test_cap_held_first_run_starts_with_post_runs(env):
     env.app.state.settings = env.app.state.settings.model_copy(update={'session_cap_day': 0})
     sid = await env.start()
-    s = data_docs.get_session(env.db, env.uid, sid)
+    s = sessions_docs.get_session(env.db, env.uid, sid)
     assert s.state == "awaiting_input" and s.error.code == "daily_cap_reached"
     env.app.state.settings = env.app.state.settings.model_copy(update={'session_cap_day': 20})
     r = await env.c.post(f"/v1/sessions/{sid}/runs", json={}, headers=env.h)
     assert r.status_code == 202
-    s = data_docs.get_session(env.db, env.uid, sid)
+    s = sessions_docs.get_session(env.db, env.uid, sid)
     assert s.state == "running" and s.error is None and s.first_run_id == r.json()["run_id"]
     env.drain()
-    assert data_docs.get_session(env.db, env.uid, sid).state == "report_ready"
+    assert sessions_docs.get_session(env.db, env.uid, sid).state == "report_ready"
 
 
 async def test_run_and_report_reads_are_owner_scoped(env):
@@ -599,7 +599,7 @@ async def test_run_and_report_reads_are_owner_scoped(env):
 
 async def test_no_report_text_in_session_status(env):
     sid = await env.finished()
-    st = data_docs.get_status(env.db, env.uid, sid).model_dump(mode="json")
+    st = sessions_docs.get_status(env.db, env.uid, sid).model_dump(mode="json")
     assert set(st) <= {
         "id", "uid", "state", "step", "progress", "error_code", "error_kind", "retries_left",
         "counted", "latest_report_version", "updated_at", "expire_at", "transcript_ready", "speaker_confirmed", "rating_submitted", "has_rating",
@@ -620,17 +620,17 @@ class AlwaysDown(RecordingEvaluation):
 async def test_transient_run_failure_refunds_and_is_not_counted(env):
     swap_eval(env, AlwaysDown())
     sid = await env.finished()
-    s = data_docs.get_session(env.db, env.uid, sid)
+    s = sessions_docs.get_session(env.db, env.uid, sid)
     assert s.state == "failed" and s.error.kind == "transient" and s.error.counted is False
-    assert data_docs.get_status(env.db, env.uid, sid).counted is False
+    assert sessions_docs.get_status(env.db, env.uid, sid).counted is False
     assert env.counters() == (0, 0)
 
 
 async def test_permanent_internal_run_failure_refunds_and_is_not_counted(env):
     sid = await env.start()
-    run_docs.update_run(env.db, env.uid, sid, data_docs.get_session(env.db, env.uid, sid).first_run_id, {"clinician_speaker": ""})  # internal_error, no LLM
+    run_docs.update_run(env.db, env.uid, sid, sessions_docs.get_session(env.db, env.uid, sid).first_run_id, {"clinician_speaker": ""})  # internal_error, no LLM
     env.drain()
-    s = data_docs.get_session(env.db, env.uid, sid)
+    s = sessions_docs.get_session(env.db, env.uid, sid)
     assert s.error.kind == "permanent_internal" and s.error.counted is False
     assert env.counters() == (0, 0)
 
@@ -642,15 +642,15 @@ async def test_user_file_failure_after_llm_keeps_the_unit_and_is_counted(env):
 
     swap_eval(env, BadFile())
     sid = await env.finished()
-    s = data_docs.get_session(env.db, env.uid, sid)
+    s = sessions_docs.get_session(env.db, env.uid, sid)
     assert s.error.kind == "user_file" and s.error.counted is True
-    assert data_docs.get_status(env.db, env.uid, sid).counted is True
+    assert sessions_docs.get_status(env.db, env.uid, sid).counted is True
     assert env.counters() == (0, 1)
 
 
 async def _interview_session(env):
     sid = await env.new_session()
-    data_docs.update_session(env.db, env.uid, sid, {"interview_id": "iv1"})
+    sessions_docs.update_session(env.db, env.uid, sid, {"interview_id": "iv1"})
     await env.c.post(
         f"/v1/sessions/{sid}/speakers/confirm", json={"clinician_speaker": "S1"}, headers=env.h
     )
@@ -665,7 +665,7 @@ async def test_interview_first_run_success_is_never_counted(env):
     (run,) = run_docs.list_runs(env.db, env.uid, sid)
     assert run.counted is False and env.counters() == (1, 0)
     env.drain()
-    assert data_docs.get_session(env.db, env.uid, sid).state == "report_ready"
+    assert sessions_docs.get_session(env.db, env.uid, sid).state == "report_ready"
     assert env.counters() == (0, 0)
 
 
@@ -677,7 +677,7 @@ async def test_interview_first_run_failure_is_never_counted(env):
     swap_eval(env, BadFile())
     sid = await _interview_session(env)
     env.drain()
-    s = data_docs.get_session(env.db, env.uid, sid)
+    s = sessions_docs.get_session(env.db, env.uid, sid)
     assert s.state == "failed" and s.error.counted is False
     assert env.counters() == (0, 0)
 
@@ -699,7 +699,7 @@ async def test_cancel_during_artifact_staging_publishes_no_report(env, monkeypat
     env.drain()
     assert report_docs.list_reports(env.db, env.uid, sid) == []
     assert env.blobs.list_keys(prefix) == []
-    s = data_docs.get_session(env.db, env.uid, sid)
+    s = sessions_docs.get_session(env.db, env.uid, sid)
     assert s.state == "cancelled" and s.latest_report_version is None
     assert env.counters() == (0, 1)
 
@@ -762,11 +762,11 @@ async def test_reclaimed_attempt_cannot_update_evaluation_state(env, late_effect
     class Reclaimed(RecordingEvaluation):
         async def run(self, ctx, transcript, speaker_map, params, progress_cb=None):
             run = run_docs.get_run(env.db, env.uid, sid, payload.run_id)
-            claim = tasks_claims.claim_run(
+            claim = tasks_runner.claim_run(
                 env.db, env.uid, sid, run.run_id, run.started + timedelta(hours=1), 540,
             )
             assert claim.attempts == 2
-            tasks_claims.RunAttempt(env.db, env.uid, sid, run.run_id, 2).update(
+            tasks_runner.RunAttempt(env.db, env.uid, sid, run.run_id, 2).update(
                 run_info={"metrics": {"newer_attempt": True}},
             )
             if late_effect == "metrics":
@@ -780,13 +780,13 @@ async def test_reclaimed_attempt_cannot_update_evaluation_state(env, late_effect
     swap_eval(env, Reclaimed())
     sid = await env.start()
     payload = env.q.pending.pop()
-    before = data_docs.get_status(env.db, env.uid, sid)
+    before = sessions_docs.get_status(env.db, env.uid, sid)
     result = env.app.state.runner.handle(payload)
     assert (result.status_code, result.outcome) == (200, "superseded")
     run = run_docs.get_run(env.db, env.uid, sid, payload.run_id)
     assert run.status == "running" and run.run_info == {"metrics": {"newer_attempt": True}}
-    assert data_docs.get_status(env.db, env.uid, sid) == before
-    assert data_docs.get_session(env.db, env.uid, sid).state == "running"
+    assert sessions_docs.get_status(env.db, env.uid, sid) == before
+    assert sessions_docs.get_session(env.db, env.uid, sid).state == "running"
     assert env.counters() == (1, 1)
     assert "run_failed" not in caplog.text
 
@@ -798,7 +798,7 @@ async def test_reclaimed_attempt_cannot_mark_llm_started(env, monkeypatch):
 
     def reclaim_after_inputs_are_loaded(db, uid, sid, run_id):
         run = read_run(db, uid, sid, run_id)
-        claim = tasks_claims.claim_run(db, uid, sid, run_id, run.started + timedelta(hours=1), 540)
+        claim = tasks_runner.claim_run(db, uid, sid, run_id, run.started + timedelta(hours=1), 540)
         assert claim.attempts == 2
         return run
 
@@ -870,7 +870,7 @@ async def test_worker_rejects_corrupt_pinned_inputs(env, fault, caplog):
             return doc
     raw_doc(env, path, corrupt)
     env.drain()
-    session = data_docs.get_session(env.db, env.uid, sid)
+    session = sessions_docs.get_session(env.db, env.uid, sid)
     assert session.state == "failed" and session.error.code == "internal_error"
     assert session.error.counted is False and env.counters() == (0, 0)
     assert env.evaluation.calls == 0 and report_docs.list_reports(env.db, env.uid, sid) == []
@@ -888,7 +888,7 @@ async def test_worker_uses_snapshot_across_session_edits_and_redelivery(env):
         async def run(self, ctx, transcript, speaker_map, params, progress_cb=None):
             seen.append((speaker_map, params.copy()))
             if len(seen) == 1:
-                data_docs.update_session(env.db, env.uid, sid, {
+                sessions_docs.update_session(env.db, env.uid, sid, {
                     "change_goal": "private changed goal", "clinician_speaker": "S2",
                     "language": "zz", "stt": None,
                 })
@@ -897,7 +897,7 @@ async def test_worker_uses_snapshot_across_session_edits_and_redelivery(env):
     swap_eval(env, EditThenRetry())
     sid = await env.start()
     before = run_docs.list_runs(env.db, env.uid, sid)[0]
-    data_docs.update_session(env.db, env.uid, sid, {
+    sessions_docs.update_session(env.db, env.uid, sid, {
         "change_goal": "private edit before delivery", "clinician_speaker": "S2",
         "language": "zz", "stt": None,
     })
@@ -910,13 +910,13 @@ async def test_worker_uses_snapshot_across_session_edits_and_redelivery(env):
     assert seen[1][1]["language"] == before.language
     assert seen[1][1]["stt_run"] == before.stt.run.model_dump()
     assert len(report_docs.list_reports(env.db, env.uid, sid)) == 1
-    from onolys_api.tasks.queue import TaskPayload
+    from onolys_api.external.cloud_tasks.queue import TaskPayload
     result = env.app.state.runner.handle(TaskPayload(kind="run", uid=env.uid, sid=sid, run_id=before.run_id))
     assert result.outcome == "duplicate" and len(seen) == 2
 
 
 async def test_run_views_keep_populated_input_snapshot_private(env):
-    from onolys_api.pipeline.routes import RunView, _view
+    from onolys_api.routes.runs import RunView, _view
 
     # Use the real start transaction, then inspect the persisted populated inputs
     # so an empty placeholder cannot make the privacy assertions pass vacuously.

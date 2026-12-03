@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
-from onolys_api.constants import (
+from onolys_api.utils.constants import (
     AUDIO_ADDRESS_SPACE_BYTES,
     AUDIO_CPU_LIMIT_S,
     AUDIO_DEMUXERS,

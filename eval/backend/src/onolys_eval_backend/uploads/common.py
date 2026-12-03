@@ -7,8 +7,8 @@ from typing import Literal, NotRequired, TypedDict
 
 from fastapi import HTTPException
 from fastapi.responses import JSONResponse
-from onolys_api.data.blobs import BlobStore
-from onolys_api.data.store import in_transaction
+from onolys_api.external.firestore.store import in_transaction
+from onolys_api.external.gcs.blobs import BlobStore
 
 from onolys_eval_backend.access import owned_upload
 from onolys_eval_backend.eval_group import read_record, update_record

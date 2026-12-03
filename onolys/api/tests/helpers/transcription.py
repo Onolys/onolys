@@ -5,25 +5,25 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from onolys_engine import Transcript
 
-from onolys_api.config import Settings
-from onolys_api.data import docs as data_docs
-from onolys_api.data.models import (
+from onolys_api.external.cloud_tasks.queue import InProcessQueue, TaskPayload
+from onolys_api.external.stt.providers import FixtureStt, uri_hash
+from onolys_api.external.stt.types import AudioRef, SttAdapter, SttParams, Word
+from onolys_api.pipeline.engine import coded_input_error
+from onolys_api.sessions import docs as sessions_docs
+from onolys_api.sessions.lifecycle import ensure_active
+from onolys_api.sessions.models import (
     RecordingDoc,
     SessionDoc,
     SessionStatusDoc,
     SttInfo,
 )
-from onolys_api.data.paths import canonical_key
-from onolys_api.errors import AdapterError
-from onolys_api.pipeline.engine import coded_input_error
-from onolys_api.sessions.lifecycle import ensure_active
 from onolys_api.sessions.state import advance
-from onolys_api.tasks.handlers import HANDLER_SPECS
-from onolys_api.tasks.queue import InProcessQueue, TaskPayload, task_name
+from onolys_api.tasks.handlers import HANDLER_SPECS, task_name
 from onolys_api.tasks.runner import TaskRunner
-from onolys_api.transcription import AudioRef, SttAdapter, SttParams, Word
-from onolys_api.transcription.providers import FixtureStt, uri_hash
 from onolys_api.transcription.transcribe import make_transcribe_handler
+from onolys_api.utils.config import Settings
+from onolys_api.utils.errors import AdapterError
+from onolys_api.utils.paths import canonical_key
 
 UID, SID = "u1", "s1"
 T0 = datetime(2026, 1, 1, tzinfo=UTC)
@@ -51,7 +51,7 @@ class Clock:
 
 class RecQueue(InProcessQueue):
     def __init__(self) -> None:
-        super().__init__()
+        super().__init__(task_name_fn=task_name)
         self.delays: list[tuple[str, float]] = []  # (task name, delay)
 
     def enqueue(self, payload, delay_s: float = 0.0) -> None:
@@ -113,14 +113,14 @@ class Env:
             advance=advance,
         )
 
-        data_docs.create_session(self.db,
+        sessions_docs.create_session(self.db,
             UID, SID,
             SessionDoc(uid=UID, state="transcribing", step="transcribe", title=title,
                        stt=SttInfo(provider="p", model="m", language="en"),
                        stage_started_at=T0),
             SessionStatusDoc(uid=UID, state="transcribing", step="transcribe", progress=20),
         )  # fmt: skip
-        data_docs.add_recording(self.db,
+        sessions_docs.add_recording(self.db,
             UID, SID, "original", RecordingDoc(gcs_uri="gs://b/x", duration_ms=600_000)
         )
 
@@ -146,7 +146,7 @@ class Env:
 
     @property
     def session(self):
-        return data_docs.get_session(self.db, UID, SID)
+        return sessions_docs.get_session(self.db, UID, SID)
 
 
 def fixture_stt(blobs, counts, **kw) -> FixtureStt:

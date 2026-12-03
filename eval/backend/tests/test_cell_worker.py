@@ -186,7 +186,7 @@ def test_live_completion_keeps_report_after_parent_cancellation_request(native_s
 
 def _force_blob(monkeypatch):
     """Store every report as a blob so attempt keys are observable."""
-    from onolys_api.data.blobs import BlobPointer
+    from onolys_api.external.gcs.blobs import BlobPointer
 
     from onolys_eval_backend import cell_worker
 

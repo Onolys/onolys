@@ -1,30 +1,37 @@
 """Transcript input and the clinician selection gate for recorded sessions."""
 
+from collections.abc import Callable
+from uuid import uuid4
+
 from onolys_engine import Transcript
 
-from onolys_api.config import Settings
-from onolys_api.constants import (
+from onolys_api.external.cloud_tasks.queue import TaskQueue
+from onolys_api.external.firestore.store import Db
+from onolys_api.external.gcs import blobs as large
+from onolys_api.external.gcs.blobs import BlobStore
+from onolys_api.pipeline.engine import validate_coded_input
+from onolys_api.pipeline.start import maybe_start_first_run
+from onolys_api.sessions import docs as sessions_docs
+from onolys_api.sessions import lifecycle as sessions_lifecycle
+from onolys_api.sessions.lifecycle import owned_open
+from onolys_api.sessions.models import SessionDoc, TranscriptDoc
+from onolys_api.sessions.state import invalid_state, transition_plan
+from onolys_api.utils import paths
+from onolys_api.utils.config import Settings
+from onolys_api.utils.constants import (
     SAMPLE_MAX_CHARS,
     SAMPLES_PER_SPEAKER,
+    SESSION_AWAITING_INPUT,
     SESSION_CANCELLED,
     SESSION_CREATED,
     SESSION_FAILED,
     SPEAKER_CONFIRM_STATES,
     TRANSCRIPT_ID,
+    TRANSCRIPTS_COLLECTION,
     SessionState,
 )
-from onolys_api.data import docs as data_docs
-from onolys_api.data.blobs import BlobStore
-from onolys_api.data.models import SessionDoc
-from onolys_api.data.store import Db
-from onolys_api.errors import ApiError
-from onolys_api.pipeline.engine import validate_coded_input
-from onolys_api.pipeline.start import maybe_start_first_run
-from onolys_api.sessions import lifecycle as sessions_lifecycle
-from onolys_api.sessions.lifecycle import owned_open
-from onolys_api.sessions.state import invalid_state, transition_plan
-from onolys_api.tasks.queue import TaskQueue
-from onolys_api.transcription.transcript import speaker_samples, store_transcript
+from onolys_api.utils.errors import ApiError
+from onolys_api.utils.transcript_input import session_language, speaker_samples
 
 
 def transcript_upload_session(db: Db, uid: str, sid: str) -> SessionDoc:
@@ -33,6 +40,41 @@ def transcript_upload_session(db: Db, uid: str, sid: str) -> SessionDoc:
     if session.state != SESSION_CREATED or session.interview_id:
         raise invalid_state()
     return session
+
+
+def store_transcript(
+    db, blobs, uid: str, sid: str, session: SessionDoc, transcript: Transcript,
+    clinician: str | None, *, transition_plan: Callable, transition_session: Callable,
+) -> None:  # fmt: skip
+    """Synchronous storage/Firestore sequence; call from a worker thread when on the event loop."""
+    # ONE transaction: the `created` check, the transcript doc and the move to
+    # `awaiting_input` commit together, so two concurrent PUTs cannot both write.
+    pointer = large.pack(
+        blobs,
+        paths.transcript_upload_key(uid, sid, uuid4().hex),
+        transcript.model_dump(mode="json"),
+    )  # a unique key: the losing PUT must not overwrite the winner's blob
+    language = session_language(session.language, transcript.language)
+    tdoc = TranscriptDoc.build(transcript, pointer, language)
+    try:
+        transition_session(db,
+            uid, sid,
+            transition_plan(
+                to=SESSION_AWAITING_INPUT, step=None, only_from=(SESSION_CREATED,),
+                flags={"transcript_ready": True, "speaker_confirmed": clinician is not None},
+                extra_fields={
+                    "clinician_speaker": clinician, "stt": None,
+                    "language": language,
+                },
+            ),
+            children=((
+                paths.relative_child(TRANSCRIPTS_COLLECTION, TRANSCRIPT_ID), tdoc.to_store(), False,
+            ),),
+        )  # fmt: skip
+    except Exception:
+        if pointer is not None:
+            blobs.delete(pointer.key)
+        raise
 
 
 def persist_transcript(
@@ -47,7 +89,7 @@ def persist_transcript(
         transition_plan=transition_plan, transition_session=sessions_lifecycle.transition_session,
     )
     maybe_start_first_run(db, queue, uid, sid, settings, request_id)
-    return data_docs.get_session(db, uid, sid).state
+    return sessions_docs.get_session(db, uid, sid).state
 
 
 def _ready_session(db: Db, uid: str, sid: str) -> SessionDoc:
@@ -58,7 +100,7 @@ def _ready_session(db: Db, uid: str, sid: str) -> SessionDoc:
 
 
 def _transcript(db: Db, uid: str, sid: str) -> Transcript:
-    tdoc = data_docs.get_transcript(db, uid, sid, TRANSCRIPT_ID)
+    tdoc = sessions_docs.get_transcript(db, uid, sid, TRANSCRIPT_ID)
     assert tdoc.transcript is not None
     return tdoc.transcript
 
@@ -94,7 +136,7 @@ def confirm_speakers(
     if outcome == "conflict":
         raise invalid_state()
     maybe_start_first_run(db, queue, uid, sid, settings, request_id)
-    return data_docs.get_session(db, uid, sid).state
+    return sessions_docs.get_session(db, uid, sid).state
 
 
 def read_transcript(db: Db, uid: str, sid: str) -> tuple[Transcript, str | None]:

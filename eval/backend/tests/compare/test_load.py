@@ -15,7 +15,7 @@ from helpers.compare_edits import (
 )
 from helpers.compare_seed import when
 from jsonschema.validators import validator_for
-from onolys_api.data.blobs import BlobPointer
+from onolys_api.external.gcs.blobs import BlobPointer
 from onolys_engine import Engine, PriceBook
 from onolys_eval.metrics.operations import final_attempts
 from onolys_eval.summary.source import SourceNotFound

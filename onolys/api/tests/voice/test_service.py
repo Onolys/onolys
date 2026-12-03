@@ -1,8 +1,7 @@
-"""Voice service: interview API, lifecycle, sweep, scenarios, transactions."""
+"""Interview lifecycle, sweep, scenario loading, and transactions."""
 
 import copy
 import json
-import logging
 import threading
 import uuid
 from datetime import UTC, datetime, timedelta
@@ -10,30 +9,29 @@ from pathlib import Path
 
 import httpx
 import pytest
-from helpers.auth import emulator_token
-from helpers.logging import render
+from helpers import voice as voice_helpers
 from helpers.privacy import find_leaks, secret_strings
-from helpers.session_requests import interview
 from helpers.settings import settings_from_env
+from helpers.voice import NOW, SCENARIO, alice_headers
 from onolys_engine import ConfigError
 
 from onolys_api.app import create_app
-from onolys_api.config import Settings
-from onolys_api.data import docs as data_docs
-from onolys_api.data.local_blobs import LocalBlobStore
-from onolys_api.data.models import ClientInfo, SessionDoc, SessionStatusDoc
-from onolys_api.data.store import ConflictError, NotFoundError
+from onolys_api.external.cloud_tasks.queue import InProcessQueue
+from onolys_api.external.firestore.store import ConflictError, NotFoundError
+from onolys_api.external.voice.provider import build_system_prompt
 from onolys_api.rating import docs as rating_docs
 from onolys_api.rating.docs import RatingDraftDoc
 from onolys_api.sessions import creation as sessions_creation
-from onolys_api.tasks.queue import InProcessQueue
-from onolys_api.usage import charge
+from onolys_api.sessions import docs as sessions_docs
+from onolys_api.sessions.models import SessionDoc, SessionStatusDoc
+from onolys_api.tasks.handlers import task_name
 from onolys_api.usage import docs as usage_docs
 from onolys_api.usage import limits as caps
+from onolys_api.utils.config import Settings
+from onolys_api.utils.http import ClientInfo
 from onolys_api.voice import docs as interview_docs
 from onolys_api.voice import service as voice_service
 from onolys_api.voice.docs import InterviewDoc
-from onolys_api.voice.provider import build_system_prompt
 from onolys_api.voice.service import (
     create_interview,
     end_interview,
@@ -45,238 +43,14 @@ from onolys_api.voice.service import (
     sweep_delay_s,
 )
 
+interview_calls = voice_helpers.interview_calls
+repo = voice_helpers.repo
+sample = voice_helpers.sample
+
 pytestmark = pytest.mark.unit
 
 
-# --- interviews: Interview API, state table, usage seam.
-
-
-def alice_headers():
-    return {"Authorization": "Bearer " + emulator_token("alice")}
-
-
-def bob_headers():
-    return {"Authorization": "Bearer " + emulator_token("bob")}
-
-
-SCENARIO = "sample-drinking-ambivalent"
-NOW = datetime(2026, 11, 21, 12, 0, tzinfo=UTC)
-
-
-def record_interview_calls(monkeypatch, repo, calls):
-    reserve = charge.reserve_usage
-    release = charge.release_usage
-    create = voice_service.create_interview_reserved
-
-    def reserve_usage(db, uid, kind, date, defaults, max_active):
-        if db is repo:
-            calls.append(("reserve", uid, kind, date))
-        return reserve(db, uid, kind, date, defaults, max_active)
-
-    def release_usage(db, uid, kind, date, refund, units=1):
-        if db is repo:
-            calls.append(("release", uid, kind, date, refund))
-        return release(db, uid, kind, date, refund, units)
-
-    def create_interview_reserved(db, uid, iid, doc, defaults, max_active):
-        out = create(db, uid, iid, doc, defaults, max_active)
-        if db is repo and out == "ok":
-            calls.append(("create", uid))
-        return out
-
-    monkeypatch.setattr(charge, "reserve_usage", reserve_usage)
-    monkeypatch.setattr(charge, "release_usage", release_usage)
-    monkeypatch.setattr(voice_service, "create_interview_reserved", create_interview_reserved)
-
-
-@pytest.fixture
-def interview_calls():
-    return []
-
-
-@pytest.fixture
-def repo(tmp_path, monkeypatch, interview_calls, *, db_factory):
-    db = db_factory(LocalBlobStore(tmp_path / "b"))
-    record_interview_calls(monkeypatch, db, interview_calls)
-    return db
-
-
-@pytest.fixture
-def app(tmp_path, repo):
-    a = create_app(
-        Settings(
-            env="test",
-            service_mode="combined",
-            ai_cap_day=2,
-            voice_url="wss://voice.example",
-        ),
-        db=repo,
-        blobs=repo.blobs,
-    )
-    a.state.clock = lambda: NOW
-    return a
-
-
-@pytest.fixture
-async def api(app):
-    async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=app, raise_app_exceptions=False), base_url="http://t"
-    ) as c:
-        yield c
-
-
-def usage(repo, uid="alice"):
-    return usage_docs.get_usage(repo, uid, "2026-11-21").interviews
-
-
-async def create(api, headers=None, **body):
-    headers = headers if headers is not None else alice_headers()
-    return await api.post("/v1/interviews", headers=headers, json={"scenario_id": SCENARIO, **body})
-
-
-def set_duration(repo, iid, seconds, uid="alice"):
-    interview_docs.update_interview(repo, uid, iid, {"duration_s": seconds})
-
-
-async def test_requires_auth(api):
-    assert (await api.post("/v1/interviews", json={"scenario_id": SCENARIO})).status_code == 401
-    assert (await api.get("/v1/interviews/x")).status_code == 401
-    assert (await api.post("/v1/interviews/x/end")).status_code == 401
-
-
-async def test_create_reserves_usage_and_creates_doc(interview_calls, api, repo):
-    r = await create(api)
-    assert r.status_code == 201
-    b = r.json()
-    assert [c[0] for c in interview_calls] == ["create"]
-    assert b["state"] == "created" and b["voice"] == "Kore"  # the scenario's default voice
-    assert b["voice_url"] == f"wss://voice.example/v1/voice/{b['interview_id']}"
-    assert b["limits"] == {"max_s": 600, "warn_s": 480}
-    assert set(b["scenario"]) == {"id", "title", "difficulty", "summary", "language", "voice"}
-    assert usage(repo) == 1
-    doc = interview_docs.get_interview(repo, "alice", b["interview_id"])
-    assert (doc.uid, doc.scenario_id, doc.state, doc.reservation_date) == (
-        "alice", SCENARIO, "created", "2026-11-21",
-    )  # fmt: skip
-
-
-async def test_voice_choice_validated_server_side(api, repo):
-    ok = await create(api, voice="Puck")
-    assert ok.status_code == 201 and ok.json()["voice"] == "Puck"
-    bad = await create(api, voice="NotAVoice")
-    assert bad.status_code == 422 and bad.json()["details"][0]["code"] == "invalid_parameters"
-    unknown = await create(api, scenario_id="nope")
-    assert unknown.status_code == 422
-    assert usage(repo) == 1  # rejected requests reserved nothing
-
-
-async def test_response_leaks_no_persona_text(api):
-    text = (await create(api)).text
-    for hidden in ("hidden_info", "response_rules", "persona", "opening_line", "system_prompt"):
-        assert hidden not in text
-
-
-class _FailingQueue:
-    def enqueue(self, *a, **k):
-        raise RuntimeError("queue down")
-
-
-async def test_failed_create_releases_with_refund(interview_calls, api, repo, app):
-    app.state.queue = _FailingQueue()
-    r = await create(api)
-    assert r.status_code == 500
-    assert [c[0] for c in interview_calls] == ["create", "release"]
-    assert interview_calls[-1][-1] is True  # refund
-    assert usage(repo) == 0
-
-
-async def test_cap_reached_passes_through_and_creates_nothing(interview_calls, api, repo):
-    for _ in range(2):  # day cap is 2; 300 s each so lazy abandon keeps them counted
-        r = await create(api)
-        assert r.status_code == 201
-        set_duration(repo, r.json()["interview_id"], 300)
-    r = await create(api)
-    assert r.status_code == 429
-    d = r.json()["details"][0]
-    assert d["code"] == "interview_cap_reached" and d["period"] == "day"
-    assert len([c for c in interview_calls if c[0] == "create"]) == 2  # none for the refused call
-    assert usage(repo) == 2
-
-
-async def test_get_returns_state_and_elapsed(api, repo):
-    iid = (await create(api)).json()["interview_id"]
-    interview_docs.update_interview(repo, "alice", iid, {"state": "live", "duration_s": 42.5})
-    b = (await api.get(f"/v1/interviews/{iid}", headers=alice_headers())).json()
-    assert (b["state"], b["duration_s"], b["interview_id"]) == ("live", 42.5, iid)
-
-
-async def test_foreign_user_gets_404_everywhere(api, repo):
-    iid = (await create(api)).json()["interview_id"]
-    for call in (
-        api.get(f"/v1/interviews/{iid}", headers=bob_headers()),
-        api.post(f"/v1/interviews/{iid}/end", headers=bob_headers(), json={}),
-        api.post("/v1/interviews/" + "0" * 32 + "/end", headers=bob_headers(), json={}),
-    ):
-        r = await call
-        assert r.status_code == 404 and r.json()["details"][0]["code"] == "not_found"
-    assert interview_docs.get_interview(repo, "alice", iid).state == "created"  # untouched
-
-
-async def test_end_short_refunds_once_and_is_idempotent(interview_calls, api, repo):
-    iid = (await create(api)).json()["interview_id"]
-    set_duration(repo, iid, 29)
-    for _ in range(3):
-        r = await api.post(f"/v1/interviews/{iid}/end", headers=alice_headers(), json={})
-        assert r.status_code == 200 and r.json()["state"] == "ended"
-    assert [c[-1] for c in interview_calls if c[0] == "release"] == [True]
-    assert usage(repo) == 0
-
-
-async def test_end_long_keeps_the_unit_no_refund(interview_calls, api, repo):
-    iid = (await create(api)).json()["interview_id"]
-    set_duration(repo, iid, 30)  # exactly the threshold counts
-    await api.post(f"/v1/interviews/{iid}/end", headers=alice_headers())  # no body at all
-    await api.post(f"/v1/interviews/{iid}/end", headers=alice_headers())
-    assert [c[-1] for c in interview_calls if c[0] == "release"] == [False]
-    assert usage(repo) == 1
-
-
-async def test_discard_abandons_and_end_after_discard_changes_nothing(interview_calls, api, repo):
-    iid = (await create(api)).json()["interview_id"]
-    r = await api.post(f"/v1/interviews/{iid}/end", headers=alice_headers(), json={"discard": True})
-    assert r.json()["state"] == "abandoned"
-    again = await api.post(
-        f"/v1/interviews/{iid}/end", headers=alice_headers(), json={"discard": False}
-    )
-    assert again.json()["state"] == "abandoned"
-    again = await api.post(
-        f"/v1/interviews/{iid}/end", headers=alice_headers(), json={"discard": True}
-    )
-    assert again.json()["state"] == "abandoned"
-    assert len([c for c in interview_calls if c[0] == "release"]) == 1
-    assert usage(repo) == 0  # never recorded -> under 30 s -> refunded
-
-
-async def test_lazy_abandon_refund_rule(api, repo):
-    short = (await create(api)).json()["interview_id"]  # duration None -> refund
-    assert (await create(api)).status_code == 201
-    assert interview_docs.get_interview(repo, "alice", short).state == "abandoned"
-    assert usage(repo) == 1  # short refunded, new one counted
-    long_ = [d for d in interview_docs.list_open_interviews(repo, "alice")][0]
-    interview_docs.update_interview(repo, "alice", long_.id, {"state": "live", "duration_s": 200})
-    assert (await create(api)).status_code == 201
-    assert interview_docs.get_interview(repo, "alice", long_.id).state == "abandoned"
-    assert usage(repo) == 2  # 200 s stays counted
-
-
-async def test_lazy_abandon_does_not_touch_other_users_or_settled(interview_calls, api, repo):
-    bob = (await create(api, headers=bob_headers())).json()["interview_id"]
-    mine = (await create(api)).json()["interview_id"]
-    await api.post(f"/v1/interviews/{mine}/end", headers=alice_headers())
-    releases = len([c for c in interview_calls if c[0] == "release"])
-    assert (await create(api)).status_code == 201
-    assert interview_docs.get_interview(repo, "bob", bob).state == "created"
-    assert len([c for c in interview_calls if c[0] == "release"]) == releases  # nothing re-released
+# --- Interview state and usage.
 
 
 @pytest.mark.parametrize(
@@ -336,66 +110,12 @@ def test_settings_ai_and_voice_url():
             settings_from_env(bad)
 
 
-async def test_short_interview_refunds_are_capped_per_day(api, repo):
-    """Only the first 3 short (<30 s) interviews of a user per day get the unit back."""
-    for i in range(5):
-        iid = (await create(api)).json()["interview_id"]
-        assert (
-            await api.post(f"/v1/interviews/{iid}/end", headers=alice_headers())
-        ).status_code == 200
-        assert interview_docs.get_interview(repo, "alice", iid).refunded is (i < 3)
-        assert usage(repo) == max(0, i + 1 - 3)  # 4th and 5th stay counted
-
-
-async def test_second_create_while_one_is_open_is_a_conflict_not_a_second_unit(api, repo):
-    # a still-open interview is abandoned by the next create; a racing create must not reserve
-    first = await create(api)
-    assert first.status_code == 201
-    interview_docs.update_interview(repo, "alice", first.json()["interview_id"], {"state": "live"})
-    from onolys_api.usage.limits import LimitDefaults
-
-    doc = InterviewDoc(
-        uid="alice", scenario_id=SCENARIO, voice="Kore", reservation_date="2026-11-21"
-    )
-    out = voice_service.create_interview_reserved(
-        repo, "alice", "b" * 32, doc, LimitDefaults(10, 5), 2
-    )
-    assert out == "open_exists"
-    assert usage(repo) == 1
-
-
-async def test_create_and_end_store_client_info_on_the_interview(api, repo):
-    r = await api.post(
-        "/v1/interviews", headers={**alice_headers(), "X-Client-Version": "sha1", "User-Agent": "UA/2"},
-        json={"scenario_id": SCENARIO, "client": {"recorder_mime": "audio/mp4"}},
-    )  # fmt: skip
-    iid = r.json()["interview_id"]
-    c = interview_docs.get_interview(repo, "alice", iid).client
-    assert (c.web_version, c.user_agent, c.recorder_mime) == ("sha1", "UA/2", "audio/mp4")
-    e = await api.post(
-        f"/v1/interviews/{iid}/end", headers={**alice_headers(), "X-Client-Version": "sha1"},
-        json={"client": {"recorder_mime": "audio/webm", "audio_engine": "worklet-1\x00"}},
-    )  # fmt: skip
-    assert e.status_code == 200
-    c = interview_docs.get_interview(repo, "alice", iid).client
-    assert (c.web_version, c.user_agent) == ("sha1", "UA/2")  # kept
-    assert (c.recorder_mime, c.audio_engine) == ("audio/webm", "worklet-1")
-
-
-async def test_interview_without_client_info_still_works(api, repo):
-    iid = (await create(api)).json()["interview_id"]
-    assert (await api.post(f"/v1/interviews/{iid}/end", headers=alice_headers())).status_code == 200
-    assert (
-        await api.post(f"/v1/interviews/{iid}/end", headers=alice_headers(), json={})
-    ).status_code == 200
-
-
 # --- interview_sweep: Delayed `interview-sweep` task and the single refund routine.
 
 
 class RecordingQueue(InProcessQueue):
     def __init__(self):
-        super().__init__()
+        super().__init__(task_name_fn=task_name)
         self.delays: list[float] = []
 
     def enqueue(self, payload, delay_s=0.0):
@@ -473,7 +193,7 @@ async def test_sweep_rechecks_a_connected_interview_with_a_fresh_checkpoint(
     interview_calls, sweep_api, sweep_app, repo
 ):
     iid = await _setup_live(sweep_api, sweep_app, repo, 720, seen_at=NOW + timedelta(seconds=700))
-    from onolys_api.tasks.queue import TaskPayload
+    from onolys_api.external.cloud_tasks.queue import TaskPayload
 
     sweep = TaskPayload(kind="interview-sweep", uid="alice", sid=iid)
     assert sweep_app.state.runner.handle(sweep).status_code == 200
@@ -493,7 +213,7 @@ async def test_sweep_rechecks_a_disconnected_interview_inside_the_reconnect_wind
         sweep_api, sweep_app, repo, 720, seen_at=NOW + timedelta(seconds=650),
         disconnected_at=NOW + timedelta(seconds=700),
     )  # fmt: skip
-    from onolys_api.tasks.queue import TaskPayload
+    from onolys_api.external.cloud_tasks.queue import TaskPayload
 
     sweep_app.state.runner.handle(TaskPayload(kind="interview-sweep", uid="alice", sid=iid))
     assert interview_docs.get_interview(repo, "alice", iid).state == "live"
@@ -504,7 +224,7 @@ async def test_sweep_abandons_a_live_interview_whose_checkpoint_went_stale(
     interview_calls, sweep_api, sweep_app, repo
 ):
     iid = await _setup_live(sweep_api, sweep_app, repo, 720, seen_at=NOW + timedelta(seconds=300))
-    from onolys_api.tasks.queue import TaskPayload
+    from onolys_api.external.cloud_tasks.queue import TaskPayload
 
     sweep_app.state.runner.handle(TaskPayload(kind="interview-sweep", uid="alice", sid=iid))
     assert interview_docs.get_interview(repo, "alice", iid).state == "abandoned"
@@ -518,7 +238,7 @@ async def test_sweep_abandons_a_disconnected_interview_past_the_reconnect_window
         sweep_api, sweep_app, repo, 900, seen_at=NOW + timedelta(seconds=300),
         disconnected_at=NOW + timedelta(seconds=300),
     )  # fmt: skip
-    from onolys_api.tasks.queue import TaskPayload
+    from onolys_api.external.cloud_tasks.queue import TaskPayload
 
     sweep_app.state.runner.handle(TaskPayload(kind="interview-sweep", uid="alice", sid=iid))
     d = interview_docs.get_interview(repo, "alice", iid)
@@ -526,7 +246,7 @@ async def test_sweep_abandons_a_disconnected_interview_past_the_reconnect_window
 
 
 async def test_sweep_abandons_a_never_live_stale_interview_still(sweep_api, sweep_app, repo):
-    from onolys_api.tasks.queue import TaskPayload
+    from onolys_api.external.cloud_tasks.queue import TaskPayload
 
     iid = await sweep_create(sweep_api)
     sweep_app.state.queue.pending.clear()
@@ -536,7 +256,7 @@ async def test_sweep_abandons_a_never_live_stale_interview_still(sweep_api, swee
 
 
 async def test_sweep_ceiling_for_a_live_interview_counts_from_live_at(sweep_api, sweep_app, repo):
-    from onolys_api.tasks.queue import TaskPayload
+    from onolys_api.external.cloud_tasks.queue import TaskPayload
 
     at = hard_ceiling_s(sweep_app.state.settings) - 100
     live_at = NOW + timedelta(seconds=1000)  # started long after the picker opened
@@ -559,7 +279,7 @@ async def test_sweep_ceiling_for_a_live_interview_counts_from_live_at(sweep_api,
 async def test_sweep_rechecks_a_not_yet_connected_interview_then_abandons_at_the_ceiling(
     interview_calls, sweep_api, sweep_app, repo
 ):
-    from onolys_api.tasks.queue import TaskPayload
+    from onolys_api.external.cloud_tasks.queue import TaskPayload
 
     iid = await sweep_create(sweep_api)
     sweep_app.state.queue.pending.clear()
@@ -574,7 +294,7 @@ async def test_sweep_rechecks_a_not_yet_connected_interview_then_abandons_at_the
 
 
 async def test_sweep_hard_ceiling_beats_a_fresh_checkpoint(sweep_api, sweep_app, repo):
-    from onolys_api.tasks.queue import TaskPayload
+    from onolys_api.external.cloud_tasks.queue import TaskPayload
 
     at = hard_ceiling_s(sweep_app.state.settings)
     iid = await _setup_live(sweep_api, sweep_app, repo, at, seen_at=NOW + timedelta(seconds=at - 5))
@@ -670,7 +390,7 @@ async def test_enqueue_failure_fails_create_with_refund_and_no_interview(
 def test_create_and_end_keep_client_provenance_and_refund_once(repo):
     settings = Settings(env="test")
     now = datetime(2026, 11, 21, 12, tzinfo=UTC)
-    queue = InProcessQueue()
+    queue = InProcessQueue(task_name_fn=task_name)
     doc = create_interview(
         repo,
         settings,
@@ -714,34 +434,10 @@ def test_create_and_end_keep_client_provenance_and_refund_once(repo):
     assert (usage.interviews, usage.interview_refunds) == (0, 1)
 
 
-# --- end_idempotency: End idempotency.
-
-
-async def test_second_end_returns_the_same_success(api, repo):
-    iid = interview(repo, state="live")
-    a = await api.post(
-        f"/v1/interviews/{iid}/end", headers=alice_headers(), json={"discard": False}
-    )
-    b = await api.post(
-        f"/v1/interviews/{iid}/end", headers=alice_headers(), json={"discard": False}
-    )
-    assert a.status_code == b.status_code == 200
-    assert a.json() == b.json() and b.json()["state"] == "ended"
-
-
-# --- scenarios: Scenario schema + loader + `GET /scenarios` + persona prompt + leak scan.
-
-
-def auth_headers():
-    return {"Authorization": "Bearer " + emulator_token("alice")}
+# --- Scenario schema, loader, persona prompts, and leak detection.
 
 
 VOICES = ["Kore", "Puck"]
-
-
-@pytest.fixture
-def sample() -> dict:
-    return load_scenarios()["sample-drinking-ambivalent"]
 
 
 def _dir_with(tmp_path: Path, mutate) -> Path:
@@ -787,40 +483,6 @@ def test_load_error_has_no_content(tmp_path):
     assert "/opening_line" in str(e.value)
 
 
-async def test_get_scenarios_public_keys_only(client, sample):
-    r = await client.get("/v1/scenarios", headers=auth_headers())
-    assert r.status_code == 200
-    items = r.json()["scenarios"]
-    assert items
-    assert all(set(item) == {"id", "title", "difficulty", "summary", "language", "voice"} for item in items)
-
-    def keys(o):
-        if isinstance(o, dict):
-            for k, v in o.items():
-                yield k
-                yield from keys(v)
-        elif isinstance(o, list):
-            for v in o:
-                yield from keys(v)
-
-    assert not {"persona", "hidden_info", "response_rules"} & set(keys(r.json()))
-    assert find_leaks(r.text, sample) == []
-
-
-async def test_get_scenarios_exposes_allowed_voices_and_each_scenarios_voice(client, app):
-    body = (await client.get("/v1/scenarios", headers=auth_headers())).json()
-    assert body["voices"] == app.state.voices and len(body["voices"]) > 1
-    assert "default_voice" not in body  # one rule: the scenario's voice is the default
-    for item in body["scenarios"]:
-        assert item["voice"] == app.state.scenarios[item["id"]]["voice"]
-        assert item["voice"] in body["voices"]
-
-
-async def test_get_scenarios_requires_auth(client):
-    r = await client.get("/v1/scenarios")
-    assert r.status_code == 401
-
-
 def test_prompt_contains_hidden_info_rules_and_opening_line(sample):
     p = build_system_prompt(sample)
     assert sample["hidden_info"] in p
@@ -838,25 +500,7 @@ def test_leak_scan_detects_leaks(sample):
     assert len(secret_strings(sample)) > 5
 
 
-async def test_no_leak_in_responses_or_logs(app, client, sample, caplog):
-    """Responses and logs. Relay frames: the relay tests reuse `find_leaks` on every frame."""
-    caplog.set_level(logging.DEBUG)
-    prompt = build_system_prompt(sample)  # as a relay connection would hold it in memory
-    assert prompt
-    texts = []
-    for path in ("/v1/scenarios", "/v1/healthz", "/v1/openapi.json", "/v1/usage", "/v1/sessions"):
-        r = await client.get(path, headers=auth_headers())
-        texts.append(r.text)
-    bad = await client.get("/v1/scenarios", headers={"Authorization": "Bearer nope"})
-    texts.append(bad.text)
-    texts.append("\n".join(render(r) for r in caplog.records))
-    for t in texts:
-        assert find_leaks(t, sample) == []
-
-
-# --- scenario_loader_errors: load_scenarios error paths: unreadable schema, bad JSON, duplicate id, empty dir.
-
-VOICES = ["Kore", "Puck"]
+# --- Scenario loader errors.
 
 
 def _sample() -> dict:
@@ -1064,14 +708,14 @@ def test_create_session_for_interview_links_atomically_once(repo):
         link(bob, iid, sid)  # foreign interview
     assert link(alice, early, sid) == "not_ended"
     with pytest.raises(NotFoundError):
-        data_docs.get_session(repo, alice, sid)  # nothing was written
+        sessions_docs.get_session(repo, alice, sid)  # nothing was written
     assert link(alice, iid, sid) == "linked"
     assert interview_docs.get_interview(repo, alice, iid).session_id == sid
-    assert data_docs.get_session(repo, alice, sid).interview_id == iid
+    assert sessions_docs.get_session(repo, alice, sid).interview_id == iid
     assert rating_docs.get_rating_draft(repo, alice, sid).card == {"change_goal": "g"}
     assert link(alice, iid, sid2) == "already_linked"
     with pytest.raises(NotFoundError):
-        data_docs.get_session(repo, alice, sid2)
+        sessions_docs.get_session(repo, alice, sid2)
 
 
 def test_concurrent_interview_creates_reserve_exactly_once(repo):

@@ -4,7 +4,15 @@ from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 from onolys_api.audio.rules import resolve_format
-from onolys_api.constants import (
+from onolys_api.external.cloud_tasks.queue import TaskPayload, TaskQueue
+from onolys_api.external.firestore.store import Db, NotFoundError
+from onolys_api.external.gcs.blobs import BlobNotFoundError, BlobStore, SignedUpload
+from onolys_api.sessions import docs as sessions_docs
+from onolys_api.sessions import lifecycle as sessions_lifecycle
+from onolys_api.sessions.lifecycle import owned_open
+from onolys_api.sessions.state import invalid_state, transition_plan
+from onolys_api.utils import paths
+from onolys_api.utils.constants import (
     CANONICAL_TYPES,
     INTERVIEW_ENDED,
     INTERVIEW_UPLOADED,
@@ -14,16 +22,8 @@ from onolys_api.constants import (
     SESSION_UPLOADING,
     SESSION_VALIDATING,
 )
-from onolys_api.data import docs as data_docs
-from onolys_api.data import paths
-from onolys_api.data.blobs import BlobNotFoundError, BlobStore, SignedUpload
-from onolys_api.data.paths import original_key, staging_key
-from onolys_api.data.store import Db, NotFoundError
-from onolys_api.errors import ApiError
-from onolys_api.sessions import lifecycle as sessions_lifecycle
-from onolys_api.sessions.lifecycle import owned_open
-from onolys_api.sessions.state import invalid_state, transition_plan
-from onolys_api.tasks.queue import TaskPayload, TaskQueue
+from onolys_api.utils.errors import ApiError
+from onolys_api.utils.paths import original_key, staging_key
 from onolys_api.voice import service as voice_service
 
 
@@ -112,7 +112,7 @@ def complete_upload(
 
 def get_audio(db: Db, blobs: BlobStore, uid: str, id: str) -> tuple[str, datetime]:
     owned_open(db, uid, id)
-    recording = next((r for r in data_docs.list_recordings(db, uid, id) if r.format), None)
+    recording = next((r for r in sessions_docs.list_recordings(db, uid, id) if r.format), None)
     if recording is None or recording.format not in CANONICAL_TYPES:
         raise NotFoundError()
     key = original_key(uid, id, recording.format)

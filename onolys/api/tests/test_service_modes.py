@@ -8,8 +8,8 @@ from onolys_engine import ConfigError
 from starlette.websockets import WebSocketDisconnect
 
 from onolys_api.app import create_app
-from onolys_api.constants import KINDS
-from onolys_api.tasks.queue import InProcessQueue
+from onolys_api.external.cloud_tasks.queue import InProcessQueue
+from onolys_api.utils.constants import KINDS
 
 
 @pytest.mark.parametrize("mode", ["api", "worker", "combined", "voice"])
@@ -111,7 +111,7 @@ def test_injected_db_owns_the_clients_without_constructing_defaults(
 ):
     from onolys_api import app as app_module
     from onolys_api import factory as factory_module
-    from onolys_api.data.local_blobs import LocalBlobStore
+    from onolys_api.external.gcs.local import LocalBlobStore
 
     db = db_factory(blobs)
     override = LocalBlobStore(tmp_path / "override") if override_blobs else None

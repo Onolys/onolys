@@ -9,11 +9,11 @@ from typing import Literal, TypedDict
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from onolys_api.auth.cache import NoStoreMiddleware
-from onolys_api.data.blobs import BlobStore, build_blobs
-from onolys_api.data.store import Db
-from onolys_api.request_body import BodyLimitMiddleware
-from onolys_api.transcription.providers import FixtureStt, RealStt, load_stt_config, select_stt
+from onolys_api.external.firestore.store import Db
+from onolys_api.external.gcs.blobs import BlobStore, build_blobs
+from onolys_api.external.stt.providers import FixtureStt, RealStt, load_stt_config, select_stt
+from onolys_api.utils.http import NoStoreMiddleware
+from onolys_api.utils.request_body import BodyLimitMiddleware
 from onolys_engine import PriceBook
 from onolys_engine.support import load_models, load_registry, models_path, resolve_preset
 from starlette.middleware.errors import ServerErrorMiddleware

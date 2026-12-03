@@ -193,7 +193,16 @@ jobs:
           docker pull "$IMAGE"
           docker run --rm --network none --entrypoint python \
             -e LITELLM_LOCAL_MODEL_COST_MAP=True -e "EXPECTED_GIT_SHA=$EXPECTED_GIT_SHA" "$IMAGE" -c \
-            "import os, onolys_engine, onolys_eval; from onolys_api import data, auth, tasks, transcription; from onolys_eval_backend.app import create_app; import onolys_eval_backend.read_runs, onolys_eval_backend.runs.routes, onolys_eval_backend.uploads; assert os.environ['GIT_SHA'] == os.environ['EXPECTED_GIT_SHA'], os.environ['GIT_SHA']; print('import ok')"
+            'import os, onolys_engine, onolys_eval
+          from onolys_api.external.cloud_tasks import queue
+          from onolys_api.external.firebase_auth import verify
+          from onolys_api.external.firestore import store
+          from onolys_api.external.gcs import blobs
+          from onolys_api.external.stt import providers
+          from onolys_eval_backend.app import create_app
+          import onolys_eval_backend.read_runs, onolys_eval_backend.runs.routes, onolys_eval_backend.uploads
+          assert os.environ["GIT_SHA"] == os.environ["EXPECTED_GIT_SHA"], os.environ["GIT_SHA"]
+          print("import ok")'
       - name: Smoke engine identity (engine version and the monorepo commit recorded on runs)
         env:
           IMAGE: ${{ steps.vars.outputs.repo }}@${{ steps.push.outputs.digest }}

@@ -3,7 +3,7 @@
 import json
 
 from helpers.app import AUTH
-from onolys_api.transcription import SttCompletion
+from onolys_api.external.stt.types import SttCompletion
 from onolys_engine import SttRun, Transcript
 
 from onolys_eval_backend.config import EvalConfig

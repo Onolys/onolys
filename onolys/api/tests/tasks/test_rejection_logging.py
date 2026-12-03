@@ -6,10 +6,10 @@ import logging
 import pytest
 from helpers.upload_requests import RecordingQueue, _lines, _make_session  # noqa: F401
 
+from onolys_api.external.cloud_tasks.queue import TaskPayload
 from onolys_api.sessions.state import advance
 from onolys_api.tasks.errors import PermanentError, UploadFailedError
 from onolys_api.tasks.handlers import HANDLER_SPECS
-from onolys_api.tasks.queue import TaskPayload
 from onolys_api.tasks.runner import TaskRunner
 
 pytestmark = pytest.mark.unit

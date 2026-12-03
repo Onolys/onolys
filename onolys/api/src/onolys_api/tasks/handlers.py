@@ -6,7 +6,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal
 
-from onolys_api.constants import (
+from onolys_api.utils.constants import (
     TASK_DELETE,
     TASK_FAILURE_STT,
     TASK_INTERVIEW_SWEEP,
@@ -19,7 +19,7 @@ from onolys_api.constants import (
 )
 
 if TYPE_CHECKING:
-    from onolys_api.tasks.queue import TaskPayload
+    from onolys_api.external.cloud_tasks.queue import TaskPayload
     from onolys_api.tasks.runner import TaskContext
 
 
@@ -83,6 +83,20 @@ HANDLER_SPECS: dict[TaskKind, HandlerSpec] = {
     TASK_INTERVIEW_SWEEP: HandlerSpec(claim=False, name=_numbered_name),
     TASK_RESET_EMAIL: HandlerSpec(claim=False, name=_reset_name),
 }
+
+
+def task_name(payload: TaskPayload) -> str:
+    """Name product tasks for idempotent enqueue.
+
+    Task names make enqueue idempotent inside Cloud Tasks' dedup window: `{sid}-validate`,
+    `{sid}-transcribe`, `{sid}-poll-{n}`, `{sid}-recover-{owner}` (the last two are
+    `transcribe` tasks named by their `key`), `{run_id}-run`, `{sid}-delete[-{epoch_s}]`,
+    `{sid}-interview-sweep[-{n}]` (`sid` holds the interview id there), `reset-{key}`
+    (password-reset email: `key` is an opaque request key; retries retain the same name,
+    which never carries the address). A user-visible retry of a step adds `-r{retry}` (validate,
+    transcribe, polls, recoveries) so Cloud Tasks does not drop it as a repeat.
+    """
+    return HANDLER_SPECS[payload.kind].name(payload)
 
 
 def task_handlers(

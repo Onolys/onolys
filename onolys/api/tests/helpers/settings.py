@@ -3,7 +3,7 @@
 import os
 from unittest.mock import patch
 
-from onolys_api.config import Settings
+from onolys_api.utils.config import Settings
 
 
 def settings_from_env(environ: dict[str, str]) -> Settings:

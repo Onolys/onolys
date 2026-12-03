@@ -66,10 +66,10 @@ LOADER_DOCS = (
     (
         INFRA,
         "stt_providers.yaml",
-        f"{API}.transcription.providers:load_stt_config",
+        f"{API}.external.stt.providers:load_stt_config",
         "dict",
     ),
-    (INFRA, "voice_providers.yaml", f"{API}.voice.provider:load_voice_config", "dict"),
+    (INFRA, "voice_providers.yaml", f"{API}.external.voice.provider:load_voice_config", "dict"),
     (EVAL_REPORTS, "miti.yaml", f"{EVAL}.reports:load_reports", "ReportFile"),
 )
 

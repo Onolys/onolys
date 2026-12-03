@@ -10,11 +10,11 @@ from helpers.cards import valid_card
 from helpers.logging import render
 
 from onolys_api.app import create_app
-from onolys_api.config import Settings
-from onolys_api.constants import MAX_CARD_BYTES
 from onolys_api.pipeline.engine import miti_engine
 from onolys_api.rating import validate as rating_mod
 from onolys_api.rating.validate import Issue, is_no_rating, validate_rating
+from onolys_api.utils.config import Settings
+from onolys_api.utils.constants import MAX_CARD_BYTES
 
 pytestmark = pytest.mark.unit
 
@@ -214,8 +214,8 @@ REPO = Path(__file__).resolve().parents[4]
 
 
 def test_schema_is_the_published_rating_card_contract():
-    """The generated contract file (what the web reads) is the schema the API validates against."""
-    published = json.loads((REPO / "docs/contracts/public/rating-card.schema.json").read_text())
+    """The published rating card schema matches the schema the API validates against."""
+    published = json.loads((REPO / "docs/contracts/public/rating/rating-card.schema.json").read_text())
     assert rating_mod.rating_schema() == published
     assert not (Path(rating_mod.__file__).parent / "schemas/rating.local.schema.json").exists()
 

@@ -44,7 +44,7 @@ def test_services_allow_explicit_queue_and_stt_factory_injection():
 
 def test_app_startup_does_not_create_queue_or_stt_clients(monkeypatch):
     from google.cloud import tasks_v2
-    from onolys_api.transcription.google_chirp import GoogleChirp3
+    from onolys_api.external.stt.google_chirp import GoogleChirp3
 
     def forbidden(*args, **kwargs):
         raise AssertionError("startup attempted provider I/O")
