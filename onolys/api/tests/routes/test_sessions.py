@@ -10,9 +10,10 @@ from helpers.firestore import session_paths
 
 from onolys_api.app import create_app
 from onolys_api.pipeline.presets import PresetResolver
+from onolys_api.routes.sessions import CreateSessionRequest
 from onolys_api.sessions import docs as sessions_docs
 from onolys_api.sessions import state as m
-from onolys_api.sessions.creation import CreateSessionRequest, create_session
+from onolys_api.sessions.creation import create_session
 from onolys_api.sessions.models import IdempotencyDoc, SessionError
 from onolys_api.utils.http import ClientInfo
 
@@ -384,16 +385,19 @@ def test_client_redeploy_replays_until_retention_boundary(repo, settings):
     now = datetime(2026, 11, 28, tzinfo=UTC)
     body = CreateSessionRequest(client=ClientInfo(web_version="before"))
     presets = PresetResolver(settings)
-    first, replayed = create_session(repo, presets, {}, "alice", body, body.client, now, "deploy")
+    def create_at(body, at):
+        return create_session(
+            repo, presets, {}, "alice", body.client, at,
+            coded_span=body.coded_span, language=body.language, n_runs=body.n_runs,
+            preset=body.preset, title=body.title, interview_id=body.interview_id,
+            body_json=body.model_dump_json(exclude={"client"}), idempotency_key="deploy",
+        )
+
+    first, replayed = create_at(body, now)
     assert not replayed
     changed = body.model_copy(update={"client": ClientInfo(web_version="after")})
-    replay, replayed = create_session(
-        repo, presets, {}, "alice", changed, changed.client,
-        now + timedelta(hours=24, microseconds=-1), "deploy",
-    )
+    replay, replayed = create_at(changed, now + timedelta(hours=24, microseconds=-1))
     assert replayed and replay == first
-    assert sessions_docs.get_session(repo, "alice", first.session.id).client.web_version == "before"
-    expired, replayed = create_session(
-        repo, presets, {}, "alice", changed, changed.client, now + timedelta(hours=24), "deploy",
-    )
-    assert not replayed and expired.session.id != first.session.id
+    assert sessions_docs.get_session(repo, "alice", first.id).client.web_version == "before"
+    expired, replayed = create_at(changed, now + timedelta(hours=24))
+    assert not replayed and expired.id != first.id

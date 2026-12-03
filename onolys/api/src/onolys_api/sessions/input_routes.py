@@ -8,8 +8,9 @@ from pydantic import BaseModel, ConfigDict, Field
 from starlette.concurrency import run_in_threadpool
 
 from onolys_api.auth.deps import AuthUser, current_user
+from onolys_api.routes.sessions import CreateSessionResponse
 from onolys_api.sessions import inputs
-from onolys_api.sessions.creation import CreateSessionResponse, SessionRef
+from onolys_api.sessions.creation import SessionRef
 from onolys_api.sessions.inputs import persist_transcript, transcript_upload_session
 from onolys_api.utils.constants import MAX_TRANSCRIPT_BYTES
 from onolys_api.utils.errors import ERROR_RESPONSES, ApiError

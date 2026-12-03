@@ -26,17 +26,17 @@ from onolys_api.pipeline.routes import (
 )
 from onolys_api.rating.routes import RatingRequest, RatingSaved, RatingView
 from onolys_api.rating.validate import rating_schema
+from onolys_api.routes.sessions import (
+    CreateSessionRequest,
+    CreateSessionResponse,
+    SessionDetail,
+    SessionList,
+)
 from onolys_api.sessions.input_routes import (
     ConfirmRequest,
     ConfirmResponse,
     SpeakersView,
     TranscriptView,
-)
-from onolys_api.sessions.routes import (
-    CreateSessionRequest,
-    CreateSessionResponse,
-    SessionDetail,
-    SessionList,
 )
 from onolys_api.utils.config import Settings
 

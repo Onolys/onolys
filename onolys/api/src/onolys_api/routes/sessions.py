@@ -4,22 +4,65 @@ from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, Query, Request, Response
-from pydantic import BaseModel, Field
+from onolys_engine import CodedSpan
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from onolys_api.auth.deps import AuthUser, current_user
 from onolys_api.pipeline import start as pipeline_start
 from onolys_api.sessions import creation as session_creation
 from onolys_api.sessions import lifecycle as session_lifecycle
-from onolys_api.sessions.creation import CreateSessionRequest, CreateSessionResponse, SessionRef
+from onolys_api.sessions.creation import SessionRef
 from onolys_api.sessions.deletion import request_delete
 from onolys_api.sessions.models import SessionCancel, SessionDoc
-from onolys_api.utils.constants import MAX_KEY_LEN, FailureKind, SessionState
+from onolys_api.utils.constants import (
+    MAX_KEY_LEN,
+    SESSION_TITLE_MAX_CHARS,
+    FailureKind,
+    SessionState,
+)
 from onolys_api.utils.errors import ERROR_RESPONSES
-from onolys_api.utils.http import client_info
+from onolys_api.utils.http import ClientInfo, client_info
 from onolys_api.utils.ids import ResourceId
+from onolys_api.utils.transcript_input import is_supported_language
 
 router = APIRouter(prefix="/sessions", tags=["sessions"], responses=ERROR_RESPONSES)
 User = Annotated[AuthUser, Depends(current_user)]
+
+
+class CreateSessionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    coded_span: CodedSpan | None = Field(
+        None, description="Half-open milliseconds or zero-based turn range; null codes all turns."
+    )
+    language: str = Field("auto", description="BCP-47 tag or `auto`")
+    n_runs: int = Field(1, ge=1, le=5)
+    preset: str | None = Field(None, max_length=64, description="Allowlisted preset name")
+    title: str | None = Field(None, max_length=SESSION_TITLE_MAX_CHARS)
+    interview_id: str | None = Field(
+        None,
+        min_length=1,
+        max_length=100,
+        description=(
+            "An `ended`, not yet linked AI interview of the caller: the session takes its "
+            "scenario language and title (unless `title` is set) and a prefilled rating draft"
+        ),
+    )
+
+    client: ClientInfo | None = Field(
+        None, description="Optional: which web build, recorder and audio engine made the request"
+    )
+
+    @field_validator("language")
+    @classmethod
+    def _language(cls, v: str) -> str:
+        if not is_supported_language(v):
+            raise ValueError("unsupported language")
+        return v
+
+
+class CreateSessionResponse(BaseModel):
+    session: SessionRef
 
 
 class SessionListItem(BaseModel):
@@ -144,11 +187,16 @@ def create_session(
 ) -> CreateSessionResponse:
     result, replayed = session_creation.create_session(
         request.app.state.db, request.app.state.presets, request.app.state.scenarios,
-        user.uid, body, client_info(request, body.client), datetime.now(UTC), idempotency_key,
+        user.uid, client_info(request, body.client), datetime.now(UTC),
+        coded_span=body.coded_span, language=body.language, n_runs=body.n_runs,
+        preset=body.preset, title=body.title, interview_id=body.interview_id,
+        # Client metadata can change between requests with the same idempotency key.
+        body_json=body.model_dump_json(exclude={"client"}),
+        idempotency_key=idempotency_key,
     )
     if replayed:
         response.headers["Idempotent-Replayed"] = "true"
-    return result
+    return CreateSessionResponse(session=result)
 
 
 @router.get(

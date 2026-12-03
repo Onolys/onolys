@@ -16,12 +16,12 @@ from pipeline.test_first_run import (
     user_counters,
 )
 from pipeline.test_start_run import READY
+from sessions.test_cancel_session import SEVEN
 from starlette.testclient import TestClient
 from test_isolation import CARD
 
 from onolys_api.sessions import docs as sessions_docs
 from onolys_api.usage import limits as caps
-from sessions.test_cancel_session import SEVEN
 
 pytestmark = pytest.mark.unit
 

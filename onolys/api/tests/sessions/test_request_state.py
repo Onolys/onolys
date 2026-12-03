@@ -25,13 +25,3 @@ async def test_confirm_speakers_refused_in_report_ready(api, repo):
     )
     assert r.status_code == 409 and r.json()["details"][0]["code"] == "invalid_state"
     assert sessions_docs.get_session(repo, UID, sid).clinician_speaker == "Therapist"
-
-
-async def test_idempotent_replay_ignores_volatile_client_info(api, repo):
-    h = {**alice_headers(), "Idempotency-Key": "k1"}
-    a = await api.post("/v1/sessions", headers=h, json={"client": {"web_version": "1.0"}})
-    b = await api.post("/v1/sessions", headers=h, json={"client": {"web_version": "2.0"}})
-    assert b.status_code == 202, b.text
-    assert b.headers["Idempotent-Replayed"] == "true" and a.json() == b.json()
-    c = await api.post("/v1/sessions", headers=h, json={"title": "other"})
-    assert c.status_code == 409  # a real body change still conflicts

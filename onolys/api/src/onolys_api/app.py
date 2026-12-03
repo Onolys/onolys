@@ -36,10 +36,10 @@ from onolys_api.pipeline.run import fail_run_attempt, make_run_handler
 from onolys_api.pipeline.start import maybe_start_first_run
 from onolys_api.rating import routes as rating_routes
 from onolys_api.rating.validate import rating_schema
+from onolys_api.routes import sessions as session_routes
 from onolys_api.routes.health import make_health_router
 from onolys_api.routes.local_blob import make_local_blob_router
 from onolys_api.sessions import input_routes
-from onolys_api.sessions import routes as session_routes
 from onolys_api.sessions.deletion import make_delete_handler
 from onolys_api.sessions.lifecycle import ensure_active
 from onolys_api.sessions.state import advance
