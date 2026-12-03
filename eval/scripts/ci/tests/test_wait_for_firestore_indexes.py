@@ -1,11 +1,16 @@
 """Exercise the release gate with synthetic Firestore Admin responses."""
 
+import importlib.util
 import json
 import subprocess
 from pathlib import Path
 
 import pytest
-import wait_for_firestore_indexes as gate
+_spec = importlib.util.spec_from_file_location(
+    "wait_for_firestore_indexes", Path(__file__).parent.parent / "wait_for_firestore_indexes.py"
+)
+gate = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(gate)
 
 PROJECT = "example-eval"
 DATABASE = "(default)"

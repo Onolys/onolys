@@ -23,7 +23,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Guard tests (violating and clean fixtures)
-        run: python3 -m unittest discover -s scripts/ci -p 'test_check_import_direction.py'
+        run: python3 -m unittest discover -s scripts/ci/tests -p 'test_check_import_direction.py'
       - name: Import direction on the tree
         run: python3 scripts/ci/check_import_direction.py
 
@@ -78,7 +78,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Check YAML loader documentation
-        run: python3 -m unittest discover -s scripts/ci -p test_config_loader_docs.py
+        run: python3 -m unittest discover -s scripts/ci/tests -p test_config_loader_docs.py
       - name: Check offline links with Lychee v0.18.1
         shell: bash
         env:
@@ -119,7 +119,7 @@ jobs:
             exit 1
           fi
 
-  # Case table for .github/path-filters.yml (scripts/ci/test_path_filters.cjs).
+  # Case table for .github/path-filters.yml (scripts/ci/tests/test_path_filters.cjs).
   repo-path-filters:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -129,7 +129,7 @@ jobs:
         with:
           node-version: 22
       - run: npm ci --prefix scripts/ci
-      - run: node scripts/ci/test_path_filters.cjs
+      - run: npm --prefix scripts/ci run test:path-filters
 
   repo-actionlint:
     runs-on: ubuntu-latest
@@ -137,7 +137,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Hosting artifact verifier (offline fixtures)
-        run: python3 -m unittest discover -s scripts/ci -p test_hosting_release.py
+        run: python3 -m unittest discover -s scripts/ci/tests -p test_hosting_release.py
       - name: actionlint (workflows)
         run: bash <(curl -sSfL https://raw.githubusercontent.com/rhysd/actionlint/v1.7.7/scripts/download-actionlint.bash) 1.7.7 && ./actionlint -color
 
@@ -148,7 +148,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        workspace: [onolys/web, eval/web, onolys/firebase/rules-test, scripts/ci]
+        workspace: [onolys/web, eval/web, onolys/firebase/tests, scripts/ci]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:

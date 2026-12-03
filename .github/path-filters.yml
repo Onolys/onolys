@@ -1,6 +1,6 @@
 # Single source of truth for "what does a change touch". Consumed by dorny/paths-filter
 # (`filters: .github/path-filters.yml`) for PR CI routing and the deploy scope gate, and by
-# scripts/ci/test_path_filters.cjs (micromatch, dot: true) against scripts/ci/path_filters_cases.json.
+# scripts/ci/tests/test_path_filters.cjs (micromatch, dot: true) against scripts/ci/tests/path_filters_cases.json.
 # Anchors keep every package flag transitive. Edit a pattern -> update the case table.
 
 # Routes to BOTH pipelines: one root lock, the shared CI/deploy machinery, and the five

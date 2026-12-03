@@ -1,5 +1,5 @@
 """Tests for required_gate.validate (prod-ci aggregate gate). Run:
-python3 -m unittest discover -s scripts/ci -p 'test_required_gate.py'
+python3 -m unittest discover -s scripts/ci/tests -p 'test_required_gate.py'
 """
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ import sys
 import unittest
 from pathlib import Path
 
-_spec = importlib.util.spec_from_file_location("required_gate", Path(__file__).with_name("required_gate.py"))
+_spec = importlib.util.spec_from_file_location("required_gate", Path(__file__).parent.parent / "required_gate.py")
 gate = importlib.util.module_from_spec(_spec)
 sys.modules["required_gate"] = gate  # dataclasses resolve their module by name
 _spec.loader.exec_module(gate)

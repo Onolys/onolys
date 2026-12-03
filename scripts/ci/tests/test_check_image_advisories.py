@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from check_image_advisories import main
+from scripts.ci.check_image_advisories import main
 
 
 class ImageAdvisoryTests(unittest.TestCase):

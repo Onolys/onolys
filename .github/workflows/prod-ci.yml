@@ -51,9 +51,14 @@ jobs:
     timeout-minutes: 4
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - name: CI script tests (required_gate, last_green, release_target)
+      - name: CI script tests (required gate, last green, release target, image advisories)
         # Explicit list: repo-checks runs the import-guard tests, and path-filter tests have their own job.
-        run: python3 -m unittest scripts/ci/test_required_gate.py scripts/ci/test_last_green.py scripts/ci/test_release_target.py
+        run: |
+          python3 -m unittest \
+            scripts/ci/tests/test_required_gate.py \
+            scripts/ci/tests/test_last_green.py \
+            scripts/ci/tests/test_release_target.py \
+            scripts/ci/tests/test_check_image_advisories.py
       - name: No LLM/STT keys in PR workflows
         run: python3 scripts/ci/check_no_llm_keys_in_pr_workflows.py
       - name: Config guard
@@ -215,9 +220,9 @@ jobs:
       - uses: ./.github/actions/setup-emulators
       - name: Firestore rules tests (emulator)
         run: |
-          npm ci --prefix onolys/firebase/rules-test
+          npm ci --prefix onolys/firebase/tests
           firebase emulators:exec --config onolys/firebase/firebase.json --only firestore --project demo-onolys \
-            'npm test --prefix onolys/firebase/rules-test'
+            'npm test --prefix onolys/firebase/tests'
 
   prod-api-image-build:
     needs: changes
@@ -440,10 +445,10 @@ jobs:
         working-directory: .
         run: |
           uv sync --frozen --package onolys-engine
-          uv run --no-sync --package onolys-engine pytest onolys/infra/scripts -q
+          uv run --no-sync --package onolys-engine pytest onolys/infra/scripts/tests -q
       - name: Cloud Run ownership contract (offline)
         working-directory: .
-        run: python3 -m unittest scripts/ci/test_cloudrun_ownership.py
+        run: python3 -m unittest scripts/ci/tests/test_cloudrun_ownership.py
 
   # Always runs (even when nothing was selected) so the required check never stays pending.
   prod-required:
