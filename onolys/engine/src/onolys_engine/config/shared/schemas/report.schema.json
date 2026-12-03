@@ -4,6 +4,7 @@
   "$defs": {
     "BehaviourEntry": {
       "additionalProperties": false,
+      "description": "Combines a code's counts across passes with examples from the representative pass.",
       "properties": {
         "item_id": {
           "title": "Item Id",
@@ -240,6 +241,7 @@
     },
     "Explanation": {
       "additionalProperties": false,
+      "description": "Words and transcript excerpts that help the reader inspect a rating or count.",
       "properties": {
         "headline": {
           "title": "Headline",
@@ -270,6 +272,7 @@
     },
     "GlobalEntry": {
       "additionalProperties": false,
+      "description": "Pairs a session-wide rating with the text and quotes that explain it.",
       "properties": {
         "item_id": {
           "title": "Item Id",
@@ -292,6 +295,7 @@
     },
     "Header": {
       "additionalProperties": false,
+      "description": "Records the session scope and evaluation settings shown alongside the scores.",
       "properties": {
         "change_goal": {
           "title": "Change Goal",
@@ -381,6 +385,7 @@
     },
     "Instance": {
       "additionalProperties": false,
+      "description": "A counted utterance from the representative run, with a quote and rationale.",
       "properties": {
         "turn_id": {
           "title": "Turn Id",
@@ -422,6 +427,7 @@
     },
     "LayoutEntry": {
       "additionalProperties": false,
+      "description": "Places a titled section in display order and can select its scoring items.",
       "properties": {
         "section": {
           "title": "Section",
@@ -488,6 +494,7 @@
     },
     "Method": {
       "additionalProperties": false,
+      "description": "Reader-facing notes on how the session was coded and what the evidence can show.",
       "properties": {
         "statement": {
           "title": "Statement",
@@ -510,6 +517,7 @@
     },
     "OnolysGlobal": {
       "additionalProperties": false,
+      "description": "The representative pass's session-wide rating and evidence, including any cap.",
       "properties": {
         "score": {
           "anyOf": [
@@ -567,6 +575,7 @@
     },
     "OnolysScoreStats": {
       "additionalProperties": false,
+      "description": "Pairs the displayed figure with its spread across coding passes.",
       "properties": {
         "mean": {
           "anyOf": [
@@ -657,6 +666,7 @@
     },
     "Protocol": {
       "additionalProperties": false,
+      "description": "Identifies the exact scoring pack used so readers can trace the rules.",
       "properties": {
         "id": {
           "title": "Id",
@@ -686,6 +696,7 @@
     },
     "ReportRunInfo": {
       "additionalProperties": false,
+      "description": "Records provenance for the overall evaluation and the MITI coding it contains.",
       "properties": {
         "evaluation": {
           "$ref": "#/$defs/RunInfo"
@@ -846,6 +857,7 @@
     },
     "RunStats": {
       "additionalProperties": false,
+      "description": "Shows how a rating or count varied across completed coding passes.",
       "properties": {
         "mean": {
           "anyOf": [
@@ -944,6 +956,7 @@
     },
     "ScorecardRow": {
       "additionalProperties": false,
+      "description": "One overview item for a session-wide rating or a behaviour count.",
       "properties": {
         "item_id": {
           "title": "Item Id",
@@ -1107,6 +1120,7 @@
     },
     "SummaryEntry": {
       "additionalProperties": false,
+      "description": "Shows a calculated measure beside the scoring pack's levels when available.",
       "properties": {
         "id": {
           "title": "Id",
@@ -1146,6 +1160,7 @@
     },
     "SummaryReference": {
       "additionalProperties": false,
+      "description": "The scoring pack's fair and good levels for a calculated measure.",
       "properties": {
         "fair": {
           "title": "Fair",
@@ -1165,6 +1180,7 @@
     },
     "SummaryValue": {
       "additionalProperties": false,
+      "description": "A calculated measure and its category when reference levels can be applied.",
       "properties": {
         "value": {
           "anyOf": [
@@ -1203,6 +1219,7 @@
     },
     "Tip": {
       "additionalProperties": false,
+      "description": "A ranked suggestion grounded in one excerpt, with alternative wording to try.",
       "properties": {
         "title": {
           "anyOf": [
@@ -1254,6 +1271,7 @@
     },
     "TipQuote": {
       "additionalProperties": false,
+      "description": "The transcript excerpt that anchors a suggestion for the next session.",
       "properties": {
         "turn_id": {
           "title": "Turn Id",
@@ -1285,6 +1303,7 @@
     },
     "Warning": {
       "additionalProperties": false,
+      "description": "Flags a coding or input issue the reader may need to consider.",
       "properties": {
         "code": {
           "description": "Report code (see WARNING_CODES), a result warning code or a pack code.",
@@ -1331,6 +1350,7 @@
     }
   },
   "additionalProperties": false,
+  "description": "The session's MITI scores, evidence and tips, with context for interpreting them.",
   "properties": {
     "schema_version": {
       "const": "0.0.1",

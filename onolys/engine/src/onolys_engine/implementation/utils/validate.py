@@ -13,11 +13,13 @@ from .constants import MAX_ISSUE_LENGTH, MAX_ISSUES, SCHEMA_CONFORMANCE_INSTRUCT
 
 
 def _strict_integer(_checker, instance) -> bool:
+    """Match downstream checks by rejecting whole floats and booleans."""
     # jsonschema treats 1.0 as an integer; the strict models downstream do not. Agree with them.
     return isinstance(instance, int) and not isinstance(instance, bool)
 
 
 def _validator(schema: dict):
+    """Use the schema's declared draft with the engine's stricter integer check."""
     base = validator_for(schema)
     checker = base.TYPE_CHECKER.redefine("integer", _strict_integer)
     return extend(base, type_checker=checker)(schema)
@@ -25,6 +27,7 @@ def _validator(schema: dict):
 
 @dataclass(frozen=True)
 class ValidationIssue:
+    """A schema failure safe to share without exposing values from the input."""
     path: str
     message: str
 

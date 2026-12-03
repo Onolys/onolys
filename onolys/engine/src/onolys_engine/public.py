@@ -73,6 +73,7 @@ _LINE = re.compile(r"^- \[(Engine|Protocol)\] (.+)$")
 
 
 def _changelog_text() -> str:
+    """Read the shipped release notes through Python package resources."""
     return resources.files("onolys_engine").joinpath("CHANGELOG.md").read_text(encoding="utf-8")
 
 

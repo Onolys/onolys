@@ -82,6 +82,7 @@ class OutputInvalid(EngineError):
 
     @property
     def validation(self) -> dict:
+        """Expose the attempt count and first sanitized issues for run diagnostics."""
         return {
             "attempts": self.attempts,
             "first_issues": [asdict(issue) for issue in self.first_issues],

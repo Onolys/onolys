@@ -15,6 +15,7 @@ class ReportConfigError(ValueError):
 
 @dataclass(frozen=True)
 class SectionCfg:
+    """One block in the display order, optionally limited to selected scoring items."""
     id: str
     label: str
     items: list[str] | None
@@ -22,12 +23,14 @@ class SectionCfg:
 
 @dataclass(frozen=True)
 class MethodCfg:
+    """Pack wording for the Notes about how coding works and where it is limited."""
     statement: str
     limits: list[str]
 
 
 @dataclass(frozen=True)
 class ReportConfig:
+    """Pack settings that control section order, fixed wording and the tone check."""
     method: MethodCfg
     sections: list[SectionCfg]
     tone: ToneRules
@@ -45,6 +48,7 @@ class ReportConfig:
 
 
 def _str(d: dict, key: str, where: str) -> str:
+    """Read a nonblank field or raise an error that names its location."""
     v = d.get(key)
     if not isinstance(v, str) or not v.strip():
         raise ReportConfigError(f"report.yaml: {where}{key} must be a non-empty string")
@@ -52,6 +56,7 @@ def _str(d: dict, key: str, where: str) -> str:
 
 
 def parse_report_config(data: Any) -> ReportConfig:
+    """Validate decoded `report.yaml` data, including section IDs and the tone list."""
     if not isinstance(data, dict):
         raise ReportConfigError("report.yaml must be a mapping")
     m = data.get("method")

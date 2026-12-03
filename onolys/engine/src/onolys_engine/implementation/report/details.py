@@ -21,6 +21,7 @@ NOTE_ONOLYS = "Onolys values only. Reference levels, not pass marks."
 
 
 def template_strings() -> list[str]:
+    """Collect the fixed wording so the tone check can inspect it."""
     return [HEADLINE_NEUTRAL, SCORED_ONLY, COUNTED_ONLY, NOTE_ONOLYS]
 
 
@@ -49,10 +50,12 @@ def representative_instances(result: MitiResult, code: str) -> list[Instance]:
 
 
 def _num(v: float) -> str:
+    """Format a value with up to two decimal places and no trailing zeros."""
     return str(int(v)) if float(v).is_integer() else f"{v:.2f}".rstrip("0").rstrip(".")
 
 
 def _line(x: Line) -> Line:
+    """Copy the excerpt and offsets into a quote without coding details."""
     return Line(turn_id=x.turn_id, start=x.start, end=x.end, quote=x.quote)
 
 
