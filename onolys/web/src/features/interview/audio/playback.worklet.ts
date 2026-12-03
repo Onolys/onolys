@@ -3,11 +3,13 @@
 import { PlaybackRing } from "./dsp";
 
 declare const sampleRate: number;
+/** Declare the browser-provided worklet base with the port that receives audio and flush commands. */
 declare class AudioWorkletProcessor {
   readonly port: MessagePort;
 }
 declare function registerProcessor(name: string, ctor: new () => AudioWorkletProcessor): void;
 
+/** Buffer incoming AI speech and resample it for the browser's output clock. */
 class Playback extends AudioWorkletProcessor {
   private readonly ring = new PlaybackRing(sampleRate);
   constructor() {
@@ -17,6 +19,7 @@ class Playback extends AudioWorkletProcessor {
       else this.ring.writePcm16(new Int16Array(e.data));
     };
   }
+  /** Fill the first output channel from the playback ring and keep the worklet running during gaps. */
   process(_inputs: Float32Array[][], outputs: Float32Array[][]): boolean {
     const out = outputs[0]?.[0];
     if (out) this.ring.read(out);

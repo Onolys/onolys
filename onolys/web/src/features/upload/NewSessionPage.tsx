@@ -29,6 +29,7 @@ function isTerminalPrepareError(e: unknown): boolean {
   return e instanceof ApiError && e.status >= 400 && e.status < 500 && ![401, 403, 408, 409, 425, 429].includes(e.status);
 }
 
+/** Collect the recording or transcript, change goal, and optional excerpt before starting the session. */
 export function NewSessionPage() {
   const client = useApiClient();
   const limits = useUploadLimits();

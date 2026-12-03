@@ -8,6 +8,7 @@ export function floatToPcm16(v: number): number {
   return Math.round(c < 0 ? c * 0x8000 : c * 0x7fff);
 }
 
+/** Scale a signed 16-bit sample to the audio graph's range of −1 to just under 1. */
 export function pcm16ToFloat(v: number): number {
   return v / 0x8000;
 }
@@ -32,6 +33,7 @@ export class CaptureFramer {
     this.out = new Int16Array(frameSamples);
   }
 
+  /** Average successive input blocks into capture frames, retaining any samples needed for the next block. */
   push(block: Float32Array): void {
     const merged = new Float32Array(this.buf.length + block.length);
     merged.set(this.buf);
@@ -80,6 +82,7 @@ export class PlaybackRing {
     return this.count;
   }
 
+  /** Queue samples in the ring and discard the oldest audio when capacity is exceeded. */
   write(samples: Float32Array): void {
     const cap = this.ring.length;
     const src = samples.length > cap ? samples.subarray(samples.length - cap) : samples;
@@ -96,12 +99,14 @@ export class PlaybackRing {
     this.count += src.length;
   }
 
+  /** Normalize incoming 16-bit samples before queuing them for playback. */
   writePcm16(pcm: Int16Array): void {
     const f = new Float32Array(pcm.length);
     for (let i = 0; i < pcm.length; i++) f[i] = pcm16ToFloat(pcm[i]);
     this.write(f);
   }
 
+  /** Drop queued speech after an interruption and reset interpolation for the next samples. */
   flush(): void {
     this.readIdx = 0;
     this.count = 0;

@@ -16,11 +16,13 @@ import { ErrorCard } from "../../api/ErrorCard";
 import { ReportView as ReportDocument, type TurnsState } from "./ReportView";
 import { sessionPath } from "../../constants";
 
+/** Remount the report route whenever the session or requested revision changes. */
 export function ReportPage() {
   const { id = "", version = "" } = useParams();
   return <ReportView key={`${id}/${version}`} id={id} version={version} />;
 }
 
+/** Give readers a way back to the session when the report cannot be found. */
 function NotFound({ id }: { id: string }) {
   return (
     <div className={PAGE}>
@@ -35,11 +37,13 @@ function NotFound({ id }: { id: string }) {
   );
 }
 
+/** Check that the URL contains a positive integer revision before making report requests. */
 function ReportView({ id, version }: { id: string; version: string }) {
   const valid = /^[1-9]\d*$/.test(version);
   return valid ? <LoadedReport id={id} version={Number(version)} /> : <NotFound id={id} />;
 }
 
+/** Fetch the transcript alongside the selected revision so the report can appear while evidence loads. */
 function LoadedReport({ id, version }: { id: string; version: number }) {
   const client = useApiClient();
   const view = useQuery({

@@ -76,6 +76,7 @@ export interface TimelineOptions {
   resetsAt?: string;
 }
 
+/** Translate session state and completed inputs into step statuses, including where a run failed. */
 export function deriveTimeline(doc: TimelineInput, opts: TimelineOptions = {}): Timeline {
   const { state, transcript_ready: tr, speaker_confirmed: sp, rating_submitted: rt } = doc;
   const inputs = state === "awaiting_input";

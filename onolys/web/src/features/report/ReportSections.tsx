@@ -30,6 +30,7 @@ type Turn = components["schemas"]["TranscriptTurn"];
 const SUMMARY_LABELS = { score: "Summary score", value: "Value", fair: "Fair", good: "Good", status: "Status" };
 const COUNT_LABELS = { code: "Code", behaviour: "Behaviour", count: "Count" };
 
+/** Associate each table cell with its column header and optional group header. */
 function tableCellLabels<K extends string>(tableId: string, labels: Record<K, string>) {
   return (key: K, groupId?: string) => ({
     label: labels[key],
@@ -37,6 +38,7 @@ function tableCellLabels<K extends string>(tableId: string, labels: Record<K, st
   });
 }
 
+/** Give each report section an anchor and a heading that labels it for assistive technology. */
 function TitledSection({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (
     <Section id={id} aria-labelledby={`${id}-h`} className="grid grid-cols-1 gap-4 space-y-0 border-t border-border pt-8">
@@ -55,13 +57,14 @@ const NO_DATA = (
   </span>
 );
 
-const valueText = (id: string, v: number | null | undefined) => {
+const /** Show a dash for missing scores, whole numbers for totals, and a percent for complex reflections. */ valueText = (id: string, v: number | null | undefined) => {
   if (v === null || v === undefined) return "–";
   if (id === "pct_cr") return `${Math.round(v * 100)}%`;
   if (id.startsWith("total_")) return String(Math.round(v));
   return v.toFixed(1);
 };
 
+/** Bring global ratings and their evidence together with summary scores and threshold comparisons. */
 export function Glance({ r, turns }: { r: Report; turns: readonly Turn[] | null }) {
   const summaryId = useId();
   const summaryCell = tableCellLabels(summaryId, SUMMARY_LABELS);
@@ -158,6 +161,7 @@ export function Glance({ r, turns }: { r: Report; turns: readonly Turn[] | null 
   );
 }
 
+/** Present the suggestions in priority order with links to the utterances behind them. */
 export function Feedback({ r, turns }: { r: Report; turns: readonly Turn[] | null }) {
   const tips = [...(r.tips ?? [])].sort((a, b) => a.rank - b.rank);
   if (tips.length === 0) return null;
@@ -208,6 +212,7 @@ export function Feedback({ r, turns }: { r: Report; turns: readonly Turn[] | nul
   );
 }
 
+/** Round grouped behavior counts after summing the means and display a dash for missing data. */
 export function Counts({ r }: { r: Report }) {
   const countsId = useId();
   const countCell = tableCellLabels(countsId, COUNT_LABELS);
@@ -270,6 +275,7 @@ export function Counts({ r }: { r: Report }) {
   );
 }
 
+/** Show the utterance count when available and offer a retry if loading the transcript fails. */
 export function TranscriptSection({
   turns,
   rows,
@@ -313,6 +319,7 @@ export function TranscriptSection({
   );
 }
 
+/** Gather method limits, run warnings, and counts of evidence that could not be placed. */
 export function Notes({ r, unplaced }: { r: Report; unplaced: number }) {
   const m = r.method;
   const items = [

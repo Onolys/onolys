@@ -17,6 +17,7 @@ function NavItem({ to, children }: { to: string; children: ReactNode }) {
 
 const ACCOUNT_LINKS = [{ href: ROUTES.settings, label: "Settings" }];
 
+/** Provide shared navigation and move focus to the page heading after a route change. */
 export function Layout() {
   const { pathname } = useLocation();
   const { status, phase, user } = useAuth();

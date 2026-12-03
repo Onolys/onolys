@@ -1,5 +1,6 @@
 /** Offsets from the engine are Unicode code points; JS strings index UTF-16 units. */
 
+/** Count Unicode code points so a surrogate pair occupies one position in transcript evidence. */
 export function codePointLength(text: string): number {
   let n = 0;
   for (const _ of text) n++; // eslint-disable-line @typescript-eslint/no-unused-vars

@@ -26,7 +26,7 @@ export interface CodedTranscriptProviderProps {
   children: ReactNode;
 }
 
-const whyText = (r: CodedRow) => r.why.map((w, i) => (r.codes.length > 1 ? `${SHORT[r.codes[i]?.item_id] ?? r.codes[i]?.item_id}: ${w}` : w));
+const /** Prefix rationales with short code labels when an utterance has several codes. */ whyText = (r: CodedRow) => r.why.map((w, i) => (r.codes.length > 1 ? `${SHORT[r.codes[i]?.item_id] ?? r.codes[i]?.item_id}: ${w}` : w));
 // Below 760px the shared DataTable stacks each row into a block whose cells carry their column name.
 const COLUMNS: Column<CodedRow>[] = [
   { key: "n", header: "Utt #", sortable: false, value: (r) => r.n, render: (r) => r.n },
@@ -46,10 +46,11 @@ const COLUMNS: Column<CodedRow>[] = [
   },
   { key: "why", header: "Why", sortable: false, value: (r) => whyText(r).join(" "), render: (r) => whyText(r).map((w, i) => <div key={i}>{w}</div>) },
 ];
-const prefersReducedMotion = () =>
+const /** Read the browser's reduced-motion setting before scrolling to a cited utterance. */ prefersReducedMotion = () =>
   typeof window.matchMedia === "function" &&
   window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+/** Give evidence links a shared dialog that scrolls to and highlights the cited utterance. */
 export function CodedTranscriptProvider({
   turns,
   rows,

@@ -7,6 +7,7 @@ import type { UploadLimits } from "./types";
 
 export const UPLOAD_LIMITS_KEY = ["upload-limits"] as const;
 
+/** Cache the server's file limits and let the form proceed without local limit checks if the request fails. */
 export function useUploadLimits(enabled = true): UploadLimits | undefined {
   const client = useApiClient();
   const q = useQuery({

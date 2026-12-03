@@ -14,7 +14,7 @@ export function appHosts(env: Record<string, string | undefined> = import.meta.e
 }
 
 /** Re-read the API override at each call, including settings changed with `vi.stubEnv`. */
-export const apiBaseUrlOverride = (): string | undefined => import.meta.env.VITE_API_BASE_URL;
+export const /** Read the optional API endpoint from the current Vite environment. */ apiBaseUrlOverride = (): string | undefined => import.meta.env.VITE_API_BASE_URL;
 
 /** Optional Firestore settings for the current environment. */
 export function firestoreConfig(): { emulator: string | undefined } {
@@ -24,7 +24,7 @@ export function firestoreConfig(): { emulator: string | undefined } {
 }
 
 /** Capture the default auth environment at service creation; callers may inject their own. */
-export const authEnvironment = (): ImportMetaEnv => import.meta.env;
+export const /** Supply Firebase settings from Vite when the caller has no custom auth environment. */ authEnvironment = (): ImportMetaEnv => import.meta.env;
 
 /** Build id; `api/buildInfo` captures it once when that module loads. */
-export const buildVersion = (): string => import.meta.env.VITE_BUILD_SHA || "dev";
+export const /** Identify the deployed build by its SHA and label an unset SHA as “dev.” */ buildVersion = (): string => import.meta.env.VITE_BUILD_SHA || "dev";

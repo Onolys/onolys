@@ -18,6 +18,7 @@ export function greetingName(user: { displayName?: string | null; email?: string
   return user?.email?.split("@")[0]?.trim() ?? "";
 }
 
+/** Show quota notices for file uploads and AI practice, and disable interview starts at the cap. */
 export function NewSessionChooser() {
   const { user } = useAuth();
   const name = greetingName(user);

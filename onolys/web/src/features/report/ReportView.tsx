@@ -32,6 +32,7 @@ export interface ReportViewProps {
   notCoded?: ReadonlySet<string>;
 }
 
+/** Assemble the report document and connect its evidence links to a single transcript dialog. */
 export function ReportView({
   report: r,
   turns,

@@ -23,6 +23,7 @@ export interface AudioEngine {
   close(): void;
 }
 
+/** Wire up microphone frames and AI playback, and record their mixed audio for coding. */
 export function createAudioEngine(opts: { onCaptureFrame: (frame: ArrayBuffer) => void }): AudioEngine {
   let ctx: AudioContext | undefined;
   let stream: MediaStream | undefined;

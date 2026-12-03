@@ -88,7 +88,7 @@ export const drinkingSampleTurns: Turn[] = ROWS.map(([sp, text], i) => ({
 /** Practitioner turns shown as "Not coded" rather than "—" (closing pleasantry). */
 export const drinkingSampleNotCoded: ReadonlySet<string> = new Set(["t53"]);
 
-const turnOf = (n: number): Turn => drinkingSampleTurns[n - 1];
+const /** Resolve a one-based excerpt reference to its scripted transcript entry. */ turnOf = (n: number): Turn => drinkingSampleTurns[n - 1];
 const cpLen = codePointLength;
 
 /** Line covering `span` (a substring of utterance `n`; default the whole utterance), code-point offsets. */
@@ -102,7 +102,7 @@ function lineOf(n: number, span?: string): Line {
 }
 
 const NO_EXPLANATION: Explanation = { headline: "", body: [], onolys_lines: [] };
-const stats = (v: number) => ({ mean: v, min: v, max: v, values: [v] });
+const /** Represent one observed value in the same summary shape as an aggregate report score. */ stats = (v: number) => ({ mean: v, min: v, max: v, values: [v] });
 
 const GLOBALS: { id: string; label: string; score: number; reason: string; utts: number[] }[] = [
   {
@@ -158,7 +158,7 @@ const behaviours: Report["behaviours"] = COUNTS.map((c) => {
   };
 });
 
-const count = (id: Code) => behaviours.find((b) => b.item_id === id)!.instances.length;
+const /** Tally the scripted coding instances used to compute the sample's summary measures. */ count = (id: Code) => behaviours.find((b) => b.item_id === id)!.instances.length;
 const sr = count("sr");
 const cr = count("cr");
 const q = count("question");
@@ -184,6 +184,7 @@ const globals: Report["globals"] = GLOBALS.map((g) => ({
   explanation: { ...NO_EXPLANATION },
 }));
 
+/** Build a ranked suggestion and tie its quotation to the source utterance's offsets. */
 function tip(rank: number, item_id: Code, utt: number, observation: string, title: string, tryText: string, example: string, why: string) {
   const l = lineOf(utt);
   return {

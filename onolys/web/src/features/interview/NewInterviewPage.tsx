@@ -18,6 +18,7 @@ import { ROUTES, interviewPath } from "../../constants";
 
 type MicCheck = "idle" | "checking" | "ok" | "denied";
 
+/** Let users choose a practice scenario and check their mic before reserving and opening an interview. */
 export function NewInterviewPage() {
   const client = useApiClient();
   const navigate = useNavigate();

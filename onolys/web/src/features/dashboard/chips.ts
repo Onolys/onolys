@@ -25,7 +25,7 @@ export const STATUS_CHIP: Record<State, ChipSpec> = {
 
 /** A status this build does not know (a newer server) reads neutral instead of crashing the list. */
 const UNKNOWN_CHIP: ChipSpec = { text: "Status unavailable", tone: "neutral" };
-export const chipFor = (status: State): ChipSpec => STATUS_CHIP[status] ?? UNKNOWN_CHIP;
+export const /** Map a session state to its badge label and tone, with a fallback for unfamiliar states. */ chipFor = (status: State): ChipSpec => STATUS_CHIP[status] ?? UNKNOWN_CHIP;
 
 /** Dashboard auto-refresh: poll while any listed session is still moving. */
 export function sessionsRefetchInterval(items: { status: State }[] | undefined): number | false {

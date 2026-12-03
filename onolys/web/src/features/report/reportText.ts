@@ -82,9 +82,10 @@ export const GROUPS: {
   },
 ];
 
-const mmss = (ms: number) =>
+const /** Show a millisecond offset as minutes and zero-padded seconds, dropping fractional seconds. */ mmss = (ms: number) =>
   `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, "0")}`;
 
+/** Describe the coded excerpt by utterance numbers or timestamps and otherwise label the full conversation. */
 export function spanText(r: Report, n: number | null): string {
   const s = r.header.coded_span;
   if (s?.start_turn != null && s.end_turn != null)

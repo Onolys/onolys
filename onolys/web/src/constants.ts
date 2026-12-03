@@ -53,9 +53,9 @@ export const ROUTES = {
   notFound: "*",
 } as const;
 
-export const sessionPath = (id: string) => generatePath(ROUTES.session, { id });
-export const reportPath = (id: string, version: number | string) => generatePath(ROUTES.report, { id, version: String(version) });
-export const interviewPath = (id: string) => generatePath(ROUTES.interview, { id });
+export const /** Fill the session detail route with the ID used by dashboard links and redirects. */ sessionPath = (id: string) => generatePath(ROUTES.session, { id });
+export const /** Link to a specific saved report revision, stringifying the version for the route. */ reportPath = (id: string, version: number | string) => generatePath(ROUTES.report, { id, version: String(version) });
+export const /** Fill the live interview route after the scenario picker creates an interview. */ interviewPath = (id: string) => generatePath(ROUTES.interview, { id });
 /** Matches a report page path (wide layout); built from the `report` route pattern. */
 export const REPORT_PATH_RE = new RegExp(`^${ROUTES.report.replace(/:\w+/g, "[^/]+")}$`);
 

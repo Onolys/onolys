@@ -34,7 +34,7 @@ export interface CodedRowsOpts {
   notCoded?: ReadonlySet<string>;
 }
 
-const validSpan = (text: string, start: number, end: number) =>
+const /** Require whole-number boundaries for a nonempty range within the utterance's Unicode code points. */ validSpan = (text: string, start: number, end: number) =>
   Number.isInteger(start) && Number.isInteger(end) && start >= 0 && end > start && end <= codePointLength(text);
 
 /** Join report instances to transcript rows and count the ones that have no valid placement. */

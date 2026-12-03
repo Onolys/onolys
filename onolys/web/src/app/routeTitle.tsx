@@ -24,6 +24,7 @@ const PAGES: readonly (readonly [pattern: string, name: string])[] = [
   [ROUTES.sample, "Sample report"],
 ];
 
+/** Use the site name on the home page and append it to matched page names or the missing-page label. */
 export function titleForPath(pathname: string): string {
   if (pathname === ROUTES.home) return SITE;
   const hit = PAGES.find(([pattern]) => matchPath({ path: pattern, end: true }, pathname));

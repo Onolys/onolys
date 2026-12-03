@@ -55,6 +55,7 @@ const MESSAGES = {
 
 export type ErrorCode = keyof typeof MESSAGES;
 
+/** Check that a server code has an entry in the local message catalog. */
 function isKnown(code: string | undefined): code is ErrorCode {
   return code !== undefined && Object.hasOwn(MESSAGES, code);
 }
@@ -74,6 +75,7 @@ const LIMIT_MESSAGES = {
     `This interview recording is longer than ${formatMinutes(limits.interview_max_duration_s)} minutes. Start a new practice interview.`,
 } satisfies Partial<Record<ErrorCode, (limits: UploadLimits) => string>>;
 
+/** Recognize codes whose message can include the current upload limits. */
 export function isUploadLimitError(code: string | null | undefined): code is keyof typeof LIMIT_MESSAGES {
   return typeof code === "string" && Object.hasOwn(LIMIT_MESSAGES, code);
 }
@@ -86,6 +88,7 @@ export interface MessageContext {
   audioDurationLimit?: number;
 }
 
+/** Choose local copy for the server code, using quota reset times or upload limits when available. */
 export function messageForCode(code: string | undefined, ctx: MessageContext = {}): string {
   if (!isKnown(code)) return GENERIC_MESSAGE;
   if (code === "daily_cap_reached" && ctx.resetsAt) {
@@ -103,6 +106,7 @@ export function messageForCode(code: string | undefined, ctx: MessageContext = {
 export const CANCEL_CONFLICT_MESSAGE = "This session already finished or failed.";
 export const CANCEL_FAILED_MESSAGE = "We couldn't cancel this session. Try again.";
 
+/** Explain a cancellation conflict separately from other failures to cancel a run. */
 export function cancelErrorMessage(err: unknown): string {
   return err instanceof ApiError && err.status === 409 ? CANCEL_CONFLICT_MESSAGE : CANCEL_FAILED_MESSAGE;
 }
@@ -153,6 +157,7 @@ export function failureView(doc: FailureDoc, ctx: MessageContext = {}): FailureV
 
 type ErrorDetail = components["schemas"]["ErrorDetailModel"];
 
+/** Carry the HTTP status, public error code, and request reference for reporting an API failure. */
 export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
@@ -173,6 +178,7 @@ export class ApiError extends Error {
   }
 }
 
+/** Guard object-shaped response data before inspecting the API error fields. */
 function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null;
 }
@@ -215,6 +221,7 @@ export interface ErrorDescription {
   requestId?: string;
 }
 
+/** Present a local message and request reference for API failures, with generic copy for other exceptions. */
 export function describeError(err: unknown, ctx: MessageContext = {}): ErrorDescription {
   if (err instanceof ApiError) {
     return {

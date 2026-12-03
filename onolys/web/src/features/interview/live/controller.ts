@@ -64,6 +64,7 @@ interface RelayMessage {
   code?: string;
 }
 
+/** Accept only recognized relay events and discard malformed readiness, speaking, or error payloads. */
 function readRelayMessage(data: string): RelayMessage | null {
   let msg: RelayMessage;
   try {
@@ -87,6 +88,7 @@ function readRelayMessage(data: string): RelayMessage | null {
   }
 }
 
+/** Manage the relay connection, bounded reconnects, and the live state consumed by the interview page. */
 export function createLiveController(opts: ControllerOptions): LiveController {
   const windowMs = opts.reconnectWindowMs ?? INTERVIEW_RECONNECT_WINDOW_MS;
   const retryMs = opts.retryDelayMs ?? INTERVIEW_RETRY_DELAY_MS;

@@ -53,11 +53,13 @@ const LOST: Record<string, string> = {
   relay_error: "Something went wrong with the interview connection.",
 };
 
+/** Remount the practice view when the route changes to a different interview. */
 export function InterviewPage() {
   const { id = "" } = useParams();
   return <InterviewView key={id} id={id} />;
 }
 
+/** Subscribe React to the live controller's snapshots once a controller exists. */
 function useLive(ctl: LiveController | null): LiveState | null {
   return useSyncExternalStore(
     (fn) => (ctl ? ctl.subscribe(fn) : () => undefined),
@@ -65,6 +67,7 @@ function useLive(ctl: LiveController | null): LiveState | null {
   );
 }
 
+/** Refresh the clock display every half-second while it is active. */
 function useTick(active: boolean): void {
   const [, set] = useState(0);
   useEffect(() => {
@@ -74,6 +77,7 @@ function useTick(active: boolean): void {
   }, [active]);
 }
 
+/** Run the microphone and live connection, then send the finished recording for coding. */
 function InterviewView({ id }: { id: string }) {
   const client = useApiClient();
   const { service } = useAuth();
