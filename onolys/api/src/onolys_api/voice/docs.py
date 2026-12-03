@@ -68,14 +68,17 @@ def interview_refundable(data: dict[str, Any], now: datetime, threshold_s: float
 
 
 def create_interview(db: Db, uid: str, iid: str, doc: InterviewDoc) -> None:
+    """Insert a fresh Firestore record with the caller as owner."""
     create_doc(db, paths.document(c.INTERVIEWS_COLLECTION, iid), doc.to_store(), uid)
 
 
 def get_interview(db: Db, uid: str, iid: str) -> InterviewDoc:
+    """Read the Firestore record, treating another user's trial as missing."""
     return get_doc(db, paths.document(c.INTERVIEWS_COLLECTION, iid), InterviewDoc, uid)
 
 
 def list_open_interviews(db: Db, uid: str) -> list[InterviewDoc]:
+    """Find the caller's created and live trials for abandonment checks."""
     return query(
         db,
         paths.collection(c.INTERVIEWS_COLLECTION),
@@ -86,4 +89,5 @@ def list_open_interviews(db: Db, uid: str) -> list[InterviewDoc]:
 
 
 def update_interview(db: Db, uid: str, iid: str, fields: dict[str, Any]) -> None:
+    """Patch the caller's Firestore record while keeping fields outside the patch."""
     update_doc(db, paths.document(c.INTERVIEWS_COLLECTION, iid), fields, uid)

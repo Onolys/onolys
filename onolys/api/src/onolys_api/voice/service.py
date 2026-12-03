@@ -75,14 +75,17 @@ def abandon_open_interviews(db: Db, settings: Settings, uid: str, now: datetime)
 
 
 def sweep_delay_s(settings: Settings) -> int:
+    """Allow the full interview, reconnect window and grace period before the first sweep."""
     return settings.ai_max_seconds + settings.ai_reconnect_seconds + c.INTERVIEW_SWEEP_GRACE_S
 
 
 def hard_ceiling_s(settings: Settings) -> int:
+    """Cap how long a sweep can keep a trial open at twice the interview and reconnect windows."""
     return 2 * (settings.ai_max_seconds + settings.ai_reconnect_seconds)
 
 
 def recheck_delay_s(settings: Settings) -> int:
+    """Give a live trial another reconnect window plus grace before checking it again."""
     return settings.ai_reconnect_seconds + c.INTERVIEW_SWEEP_GRACE_S
 
 
@@ -106,6 +109,7 @@ def enqueue_sweep(queue: TaskQueue, settings: Settings, uid: str, iid: str) -> N
 
 
 def make_interview_sweep_handler(settings: Settings, clock: Callable[[], datetime]) -> Handler:
+    """Build a queue handler that rechecks active trials and settles expired ones."""
     def handle(ctx: TaskContext) -> None:
         # NotFoundError (interview/user gone) is answered 2xx "gone" by the runner
         now = clock()
@@ -176,6 +180,7 @@ def end_interview(
 def create_interview_reserved(
     db: Db, uid: str, iid: str, doc: InterviewDoc, defaults: LimitDefaults, max_active: int
 ) -> ReserveUsageOutcome | Literal["open_exists"]:
+    """In one transaction, reject a second open trial or reserve quota and write the new record."""
     if doc.uid != uid:
         raise ValueError("document uid does not match the caller")
     date = doc.reservation_date
@@ -209,6 +214,7 @@ def transition_interview(
     refund_rule: tuple[datetime, float, int] | None = None,
     expected_conn_id: str | None = None,
 ) -> InterviewDoc | None:  # fmt: skip
+    """Change state if the expected state and lease match, counting any refund atomically."""
     ref = db.client.document(paths.document(c.INTERVIEWS_COLLECTION, iid))
     owned(ref, uid)
 
@@ -249,6 +255,7 @@ def transition_interview(
 def update_interview_if_conn(
     db: Db, uid: str, iid: str, conn_id: str, fields: dict[str, Any]
 ) -> bool:
+    """Patch a live trial only while the calling relay connection still holds its lease."""
     ref = db.client.document(paths.document(c.INTERVIEWS_COLLECTION, iid))
     owned(ref, uid)
 
@@ -265,6 +272,7 @@ def update_interview_if_conn(
 
 
 def scenarios_dir() -> Path:
+    """Locate the scenario JSON files bundled alongside this package."""
     return Path(__file__).parent / "data" / "scenarios"
 
 

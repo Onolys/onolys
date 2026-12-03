@@ -70,10 +70,12 @@ class Connection:
 
 
 async def _io(fn, *args):
+    """Run a blocking call in a worker thread so the WebSocket loop can continue."""
     return await anyio.to_thread.run_sync(fn, *args)
 
 
 class Relay:
+    """Bridge a practice interview to the voice provider and track its connection lease."""
     def __init__(self, ws: WebSocket, iid: str) -> None:
         self.ws = ws
         self.iid = iid
@@ -91,6 +93,7 @@ class Relay:
     # ---- client frames ----
 
     async def _send(self, fn, payload) -> None:
+        """Serialize socket writes and translate a disconnect noticed during a send."""
         async with self._send_lock:
             if self.ws.application_state == WebSocketState.CONNECTED:
                 try:
@@ -100,17 +103,21 @@ class Relay:
                     raise _Fatal("client_drop") from None
 
     async def send_json(self, obj: dict[str, Any]) -> None:
+        """Encode a control event as a WebSocket text frame."""
         await self._send(self.ws.send_text, json.dumps(obj))
 
     async def send_audio(self, pcm: bytes) -> None:
+        """Forward raw PCM in a binary WebSocket frame."""
         await self._send(self.ws.send_bytes, pcm)
 
     async def fail(self, code: str, close: int) -> None:
+        """Try to send a public error event before closing with the given WebSocket status."""
         with contextlib.suppress(Exception):
             await self.send_json({"type": "error", "code": code})
         await self.close(close)
 
     async def close(self, code: int = 1000) -> None:
+        """End the socket if still connected, tolerating errors during teardown."""
         with contextlib.suppress(Exception):
             if self.ws.application_state == WebSocketState.CONNECTED:
                 await self.ws.close(code)
@@ -118,6 +125,7 @@ class Relay:
     # ---- connection ----
 
     async def authenticate(self) -> str | None:
+        """Verify the Firebase token offered as a WebSocket subprotocol before the timeout."""
         protocols = self.ws.scope.get("subprotocols", [])
         if len(protocols) != 2 or RELAY_SUBPROTOCOL not in protocols:
             return None
@@ -140,6 +148,7 @@ class Relay:
         return user.uid
 
     def _params(self, doc: InterviewDoc):
+        """Build provider settings from the scenario, selected voice and saved resume handle."""
         sc = self.ws.app.state.scenarios[doc.scenario_id]
         return select_voice(
             voice=doc.voice,
@@ -150,6 +159,7 @@ class Relay:
         )
 
     async def run(self) -> None:
+        """Authorize the socket and check trial ownership before replacing a local connection."""
         st = self.ws.app.state
         origin = self.ws.headers.get("origin")
         if origin not in self.settings.cors_origins:
@@ -188,6 +198,7 @@ class Relay:
             conn.done.set()
 
     async def _serve(self, conn: Connection) -> None:
+        """Claim an eligible trial and run the audio relay until it ends or needs a reconnect."""
         settings = self.settings
         try:
             doc = await _io(interview_docs.get_interview, self.db, self.uid, self.iid)
@@ -345,6 +356,7 @@ class Relay:
             return False
 
     async def _finish(self, duration_s: float) -> None:
+        """Settle the trial with its final connected time and check the lease if held."""
         await _io(
             settle_interview, self.db, self.settings, self.uid, self.iid, INTERVIEW_ENDED,
             self.clock.wall(), duration_s, self.conn_id or None,
@@ -353,16 +365,19 @@ class Relay:
     # ---- upstream ----
 
     async def _open_upstream(self, doc: InterviewDoc) -> None:
+        """Start a provider session with the current scenario settings and resume handle."""
         voice = self.ws.app.state.voice_adapter
         self.session = await voice.open(self._params(doc))
 
     async def _close_upstream(self) -> None:
+        """Detach the provider session before attempting to close it."""
         s, self.session = self.session, None
         if s is not None:
             with contextlib.suppress(Exception):
                 await s.close()
 
     async def _pump_up(self) -> str | None:
+        """Limit microphone traffic, mute it during AI speech if enabled and watch for end."""
         gate = self.settings.ai_mic_gate
         max_frame = self.settings.ai_max_frame_bytes
         max_rate = self.settings.ai_max_audio_bytes_per_s
@@ -404,11 +419,14 @@ class Relay:
                 return "end"
 
     async def _set_speaking(self, on: bool) -> None:
+        """Tell the client when AI speech starts or stops and update the microphone gate."""
         if on != self.ai_speaking:
             self.ai_speaking = on
             await self.send_json({"type": "ai_speaking", "on": on})
 
     async def _pump_down(self, doc: InterviewDoc, timer: ConnectedTimer) -> str | None:
+        """Forward provider events and resume the voice session after transient drops.
+        Stop reopening if repeated sessions produce no usable output."""
         fruitless = 0
         while True:
             session = self.session
@@ -480,6 +498,7 @@ class Relay:
                 raise _Fatal("not_live")
 
     async def _run_timer(self, timer: ConnectedTimer) -> str:
+        """Warn the client at the configured threshold and signal when connected time runs out."""
         s = self.settings
         if timer.elapsed() < s.ai_warn_seconds:
             await self.clock.sleep(s.ai_warn_seconds - timer.elapsed())
@@ -490,6 +509,7 @@ class Relay:
 
 
 class _Fatal(Exception):
+    """Carries a relay outcome that stops the current connection's work."""
     def __init__(self, outcome: str) -> None:
         super().__init__(outcome)
         self.outcome = outcome

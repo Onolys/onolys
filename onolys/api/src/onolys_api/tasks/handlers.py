@@ -27,27 +27,32 @@ Handler = Callable[["TaskContext"], None]
 
 
 def _step_name(payload: TaskPayload, label: str | None = None) -> str:
+    """Key the delivery by session and step, appending a suffix for a user-requested retry."""
     suffix = f"-r{payload.retry}" if payload.retry else ""
     return f"{payload.sid}-{label or payload.kind}{suffix}"
 
 
 def _transcription_name(payload: TaskPayload) -> str:
+    """Use the payload's key as the step label for polls and recovery deliveries."""
     return _step_name(payload, payload.key)
 
 
 def _numbered_name(payload: TaskPayload) -> str:
+    """Give a later sweep or deletion its own deduplication key when a number is supplied."""
     if payload.n:
         return f"{payload.sid}-{payload.kind}-{payload.n}"
     return _step_name(payload)
 
 
 def _run_name(payload: TaskPayload) -> str:
+    """Use the required run ID to distinguish separate coding runs for one session."""
     if not payload.run_id:
         raise ValueError("run task needs run_id")
     return f"{payload.run_id}-{payload.kind}"
 
 
 def _reset_name(payload: TaskPayload) -> str:
+    """Deduplicate password reset emails by opaque request key without embedding the address."""
     if not payload.key:
         raise ValueError("reset-email task needs key")
     return f"reset-{payload.key}"
@@ -55,6 +60,7 @@ def _reset_name(payload: TaskPayload) -> str:
 
 @dataclass(frozen=True)
 class HandlerSpec:
+    """Shares each task kind's naming, claim and failure policy between enqueuing and execution."""
     step: str | None = None  # step record name; also the session step label
     scope: Literal["step", "run"] = "step"
     claim: bool = True  # False: a task that guards itself or needs no session/run claim
@@ -63,11 +69,13 @@ class HandlerSpec:
     name: Callable[[TaskPayload], str] = _step_name
 
     def bind(self, fn: Handler) -> TaskHandler:
+        """Pair a feature callback with the policy the delivery runner will apply to it."""
         return TaskHandler(fn, self)
 
 
 @dataclass(frozen=True)
 class TaskHandler:
+    """Bundles a feature callback and its queue policy for one task kind."""
     fn: Handler
     spec: HandlerSpec
 
