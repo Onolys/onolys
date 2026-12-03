@@ -16,6 +16,7 @@ import './comparisonHeader.css';
 
 const SHOWN_INCOMPLETE = 3;
 
+/** Mark which human count and global labels are available, including full count coverage. */
 function Labels({ data }: { data: ReportMeta }) {
  const labels = data.header.label_coverage;
  if (!labels) return <StatusChip tone="muted">No human labels</StatusChip>;
@@ -23,6 +24,7 @@ function Labels({ data }: { data: ReportMeta }) {
   {labels.globals.length > 0 && <StatusChip tone="done">{labels.globals.length} globals</StatusChip>}</>;
 }
 
+/** Summarize paired coverage and surface the first three incomplete metrics before the full list. */
 function CoverageChips({ cohorts }: { cohorts: ReportMeta['cohorts'] }) {
  const rows = Object.entries(cohorts).map(([metric, cohort]) => ({ metric, ...cohort, ok: cohort.paired >= cohort.of }));
  const incomplete = rows.filter(row => !row.ok);

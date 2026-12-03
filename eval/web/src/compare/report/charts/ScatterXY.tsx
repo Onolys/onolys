@@ -12,6 +12,7 @@ import { StatusChip } from '@ds';
 type Options = { x?: 'turns' | 'words' };
 const W = 640, H = 340;
 
+/** Plot per-run cost against count error and connect the combos on the reported frontier. */
 function Frontier({ rows, combos }: ChartProps<Options>) {
   const { failed } = useReportContext();
   const name = (k: string) => comboLetterOf(combos, k);
@@ -45,6 +46,7 @@ function Frontier({ rows, combos }: ChartProps<Options>) {
   </>;
 }
 
+/** Plot each session by count error and let the reader measure length in turns or words. */
 function ErrorVsLength({ rows, combos, options }: ChartProps<Options>) {
   const { failed, labels } = useReportContext();
   const [axis, setAxis] = useState<'turns' | 'words'>(options.x ?? 'turns');
@@ -76,6 +78,7 @@ function ErrorVsLength({ rows, combos, options }: ChartProps<Options>) {
   </>;
 }
 
+/** Select the interview-length plot when those rows are present, otherwise show cost versus error. */
 function ScatterXY(props: ChartProps<Options>) {
   if (props.rows.length === 0) return <p className="chart-empty">No results available</p>;
   return props.rows.some(r => r.metric === 'error_vs_length') ? <ErrorVsLength {...props} /> : <Frontier {...props} />;

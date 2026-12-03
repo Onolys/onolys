@@ -6,9 +6,10 @@ import { Button, NOTE, StatusChip, Table, TableBody, TableCell, TableHead, Table
 
 export interface LaneTurn { id: string; speaker: string; is_clinician: boolean; text: string }
 /** Speaker chip text: a bare id like A/B becomes "Speaker A" so it is never mistaken for a combo tag letter; names/roles pass through. */
-export const speakerLabel = (speaker: string) => (speaker.length <= 2 ? `Speaker ${speaker}` : speaker);
-export const laneLabel = (value: string[]) => value.length ? value.join(', ') : LINE_NONE;
+export const /** Leave longer speaker names and roles as supplied in the transcript. */ speakerLabel = (speaker: string) => (speaker.length <= 2 ? `Speaker ${speaker}` : speaker);
+export const /** Join codes for one lane and use the explicit none label for an empty list. */ laneLabel = (value: string[]) => value.length ? value.join(', ') : LINE_NONE;
 
+/** Show the dataset's saved quality label below the human heading, with n/a for a missing value. */
 export function HumanQualityLabel({ value }: { value: string | null }) {
  return <span className={`${NOTE} line-verbatim block font-normal normal-case`}>Quality label: {value ?? 'n/a'}</span>;
 }

@@ -16,8 +16,9 @@ export interface CompareUrlState {
 
 const drilldown = ['combo', 'code', 'metric', 'session', 'globals', 'turn', 'only'] as const;
 const keys = ['run', 'runs', 'view', 'tab', ...drilldown] as const;
-const uniqueRuns = (runs: string[]) => [...new Set(runs.filter(Boolean))];
+const /** Drop empty and repeated run IDs while retaining the first occurrence of each. */ uniqueRuns = (runs: string[]) => [...new Set(runs.filter(Boolean))];
 
+/** Read the active eval screen and drill-down filters, defaulting a comparison with no runs to the new-run screen. */
 export function parseCompareUrl(search: string | URLSearchParams): CompareUrlState {
  const params = new URLSearchParams(search);
  const view = params.get('view');

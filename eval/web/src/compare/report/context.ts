@@ -13,4 +13,4 @@ export const defaultContext: ReportContext = {
   state: { view: 'compare' }, navigate: () => undefined, labels: {}, comboLabels: new Map(), failed: new Map(), hasHuman: true,
 };
 export const ReportCtx = createContext<ReportContext>(defaultContext);
-export const useReportContext = () => useContext(ReportCtx);
+export const /** Read the report's navigation state, display labels and failure metadata for charts. */ useReportContext = () => useContext(ReportCtx);

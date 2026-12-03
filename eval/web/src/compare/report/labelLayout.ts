@@ -1,6 +1,6 @@
 export interface LabelBox { id: string; x: number; y: number; w: number; h: number }
 export interface LabelInput { id: string; px: number; py: number; w: number; h: number }
-const overlaps = (a: LabelBox, b: LabelBox) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+const /** Detect when label or marker boxes share area, allowing their edges to touch. */ overlaps = (a: LabelBox, b: LabelBox) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
 /** Place one label per point beside its marker; nudge labels (down, then up, then left of the marker) until none overlap each other or any marker. Pure geometry: no metric is computed. */
 export function layoutLabels(points: LabelInput[], bounds: { left: number; top: number; right: number; bottom: number }, markerRadius = 8): LabelBox[] {

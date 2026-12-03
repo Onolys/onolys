@@ -18,6 +18,7 @@ export function humanLane(lanes: CompareLines['lanes']): Record<string, string[]
   return human && !isModelLane(human) ? human : {};
 }
 
+/** Recognize a model's line output by its boolean rationale capability flag. */
 export function isModelLane(lane: CompareLines['lanes'][string] | undefined): lane is ModelLane {
   return lane !== undefined && typeof lane.supports_reasons === 'boolean';
 }
@@ -40,17 +41,18 @@ type ReasoningQuery = NonNullable<paths['/v1/compare/reasoning']['get']['paramet
 export type CompareOptions = Readonly<Omit<ReasoningQuery, 'runs' | 'kind'> & { kind?: 'global' }>;
 export type CompareApi = ReturnType<typeof createCompareApi>;
 
+/** Signals malformed API data and gives the comparison view a retry message. */
 export class ComparePayloadError extends Error {constructor(){super('The server returned an invalid compare response. Please retry.');this.name='ComparePayloadError';}}
-const object = (v:unknown): v is Record<string,unknown> => v !== null && typeof v === 'object' && !Array.isArray(v);
+const /** Check for a non-null map of response fields and exclude arrays. */ object = (v:unknown): v is Record<string,unknown> => v !== null && typeof v === 'object' && !Array.isArray(v);
 /** Validate the collections and scalar types used by renderers, without deriving metrics. */
 type Check = (value:unknown)=>boolean;
-const string:Check=value=>typeof value==='string';
-const number:Check=value=>typeof value==='number'&&Number.isFinite(value);
-const boolean:Check=value=>typeof value==='boolean';
-const nullable=(check:Check):Check=>value=>value===null||check(value);
-const array=(check:Check):Check=>value=>Array.isArray(value)&&value.every(check);
-const record=(check:Check):Check=>value=>object(value)&&Object.values(value).every(check);
-const shape=(required:Record<string,Check>,optional:Record<string,Check>={}):Check=>value=>object(value)&&Object.entries(required).every(([key,check])=>check(value[key]))&&Object.entries(optional).every(([key,check])=>value[key]===undefined||check(value[key]));
+const /** Accept text as stored in response fields, including empty strings. */ string:Check=value=>typeof value==='string';
+const /** Limit numeric response fields to finite values. */ number:Check=value=>typeof value==='number'&&Number.isFinite(value);
+const /** Require true or false in flags consumed by the comparison views. */ boolean:Check=value=>typeof value==='boolean';
+const /** Allow an explicit null before applying the field's usual validation. */ nullable=(check:Check):Check=>value=>value===null||check(value);
+const /** Require a list whose entries all satisfy the supplied check. */ array=(check:Check):Check=>value=>Array.isArray(value)&&value.every(check);
+const /** Verify every value in a keyed response object against the same check. */ record=(check:Check):Check=>value=>object(value)&&Object.values(value).every(check);
+const /** Validate required fields and any supplied optional fields while allowing extra keys. */ shape=(required:Record<string,Check>,optional:Record<string,Check>={}):Check=>value=>object(value)&&Object.entries(required).every(([key,check])=>check(value[key]))&&Object.entries(optional).every(([key,check])=>value[key]===undefined||check(value[key]));
 const strings=array(string), numericRecord=record(number);
 const na=nullable(shape({reason:string}));
 const coverage=shape({eval_status:string,cancelled_at:nullable(string),runs_done:number,runs_total:number});
@@ -77,7 +79,7 @@ const snippet=shape({session_id:string,combo_key:string,repeat:number,rationale:
 const popupLane=shape({missing:nullable(string),codes:array(strings),rationales:array(snippet),agree:nullable(shape({k:number,r:number}))});
 const laneReason=shape({code:string,quote:nullable(string)},{rationale:string,withheld:boolean});
 const modelLane=shape({missing:nullable(string),n:number,repeats:number,repeat_indices:array(number),turns:record(array(strings)),supports_reasons:boolean,reasons:record(array(array(laneReason)))});
-const lineLanes:Check=value=>object(value)&&Object.entries(value).every(([key,lane])=>key==='human'?record(strings)(lane):modelLane(lane));
+const /** Check the human lane for direct turn-to-code lists and other lanes for model output. */ lineLanes:Check=value=>object(value)&&Object.entries(value).every(([key,lane])=>key==='human'?record(strings)(lane):modelLane(lane));
 const common=shape({run_ids:strings,pairing,has_human:boolean,coverage,excluded,session_labels:record(string)});
 const progress=shape({done_units:number,total_units:number});
 
@@ -97,12 +99,13 @@ const reportMeta=shape({
  cohorts,
 });
 const reportShape=shape({title:string,sections:array(shape({id:string,title:string,caption:string,chart:shape({use:string,with:object}),collapsed:boolean,rows:array(reportRow),cohort:nullable(pairing),notes:strings})),meta:value=>common(value)&&reportMeta(value)&&object(value)&&array(combo)(value.combos)});
+/** Reject malformed API data before a comparison renderer can consume it. */
 function checked<T>(value: T, check: Check): T {
   if (!check(value)) throw new ComparePayloadError();
   return value;
 }
 
-const projection = (kind: keyof typeof projections): Check => value =>
+const /** Combine shared metadata checks with the selected endpoint's payload checks, including combo lists where applicable. */ projection = (kind: keyof typeof projections): Check => value =>
   common(value) && projections[kind](value) && object(value) &&
   (kind === 'turn' || array(combo)(value.combos));
 const reports = shape({
@@ -111,6 +114,7 @@ const reports = shape({
   codes: array(shape({ id: string, label: string, definition: string })),
 });
 
+/** Bind comparison routes to the HTTP client and validate their responses before exposing them to views. */
 export function createCompareApi(client: Client<paths>) {
   const runQuery = (runs: string[]) => ({ runs: runs.join(',') });
   return {

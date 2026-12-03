@@ -14,9 +14,10 @@ interface Options { rows?: 'item' | 'session'; cols?: 'combo'; cell?: 'confusion
 const GROUPS: { title: string; kinds: string[] }[] = [
   { title: 'Behavior counts', kinds: ['count', 'total'] }, { title: 'Globals', kinds: ['global'] }, { title: 'Ratios', kinds: ['ratio'] },
 ];
-const mean = (values: number[]) => values.reduce((a, b) => a + b, 0) / values.length;
+const /** Average nonempty sets of human ratings for the heatmap reference column. */ mean = (values: number[]) => values.reduce((a, b) => a + b, 0) / values.length;
 type Human = { values?: { session_id: string; value: number }[] };
 
+/** Show metric or session errors by combo, with links into the deep dive or line view. */
 function Grid({ rows, options, combos }: ChartProps<Options>) {
   const { failed, state, labels } = useReportContext();
   const by = options.rows === 'session' ? 'session' : 'item';
@@ -69,8 +70,9 @@ function Grid({ rows, options, combos }: ChartProps<Options>) {
 }
 
 type Confusion = Record<string, Record<string, number>>;
-const confusionOf = (r: ReportRow) => (r.extra.confusion ?? {}) as Confusion;
+const /** Read the saved counts by human and predicted code, using an empty matrix when absent. */ confusionOf = (r: ReportRow) => (r.extra.confusion ?? {}) as Confusion;
 
+/** Show a combo's human-versus-predicted counts and link cells to filtered transcript disagreements. */
 function ConfusionGrid({ rows, combos }: ChartProps<Options>) {
   const { navigate, state } = useReportContext();
   const usable = rows.filter(r => !r.na && r.extra.confusion);
@@ -100,6 +102,7 @@ function ConfusionGrid({ rows, combos }: ChartProps<Options>) {
   </div>;
 }
 
+/** Choose between the metric heatmap and the line confusion matrix from the section options. */
 function HeatmapGrid(props: ChartProps<Options>) {
   return props.options.cell === 'confusion' ? <ConfusionGrid {...props} /> : <Grid {...props} />;
 }

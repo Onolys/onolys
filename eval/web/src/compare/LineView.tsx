@@ -14,10 +14,11 @@ import { LineTable } from './LineTable';
 import { LINE_MULTI, LINE_NONE } from '../constants';
 import { humanLane, isModelLane } from './compareApi';
 import './lineView.css';
-const category=(value:string[])=>value.length>1?LINE_MULTI:value[0]??LINE_NONE;
-const same=(a:string[],b:string[])=>a.length===b.length&&a.every(code=>b.includes(code));
+const /** Group turns with several codes under the multi-code filter and empty sets under none. */ category=(value:string[])=>value.length>1?LINE_MULTI:value[0]??LINE_NONE;
+const /** Compare the human and predicted codes without depending on their order. */ same=(a:string[],b:string[])=>a.length===b.length&&a.every(code=>b.includes(code));
 type LineLanesProps = CompareTabProps<CompareLines|CompareAllLines> & { codes: ReportCode[] };
 
+/** Keep the agreement summary available while the transcript lanes load or report an error. */
 export function LineView({data,agreement,agreementFailure,fallback,...props}:Omit<LineLanesProps,'data'>&{
  data?:CompareLines|CompareAllLines;
  agreement?:CompareLineTable;
@@ -34,6 +35,7 @@ export function LineView({data,agreement,agreementFailure,fallback,...props}:Omi
  </section>;
 }
 
+/** Apply transcript filters across sessions and fetch the selected turn's saved output for inspection. */
 function LineLanes({data,meta,state,navigate,legend,api,codes}:LineLanesProps) {
  const all='sessions' in data,sessions=all?data.sessions:[data],single=all?undefined:data,first=sessions[0];
  const [popup,setPopup]=useState<{key:string;data?:CompareTurn;error?:unknown}>();const [attempt,setAttempt]=useState(0);
@@ -108,6 +110,7 @@ function LineLanes({data,meta,state,navigate,legend,api,codes}:LineLanesProps) {
  </>;
 }
 
+/** Keep the dataset quality label visible when the human reference or line-level labels are missing. */
 function UnavailableHuman({ data }: { data: CompareLines }) {
  return <>
   <div className="text-sm"><strong>Human</strong><HumanQualityLabel value={data.gold.quality_label} /></div>

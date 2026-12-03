@@ -3,8 +3,6 @@ import { baseEslintConfig } from "../../onolys/web/config/eslint.base.js";
 export default await baseEslintConfig({
   appRoot: import.meta.dirname,
   jsdocBaseline: [
-    // V1
-    "src/compare/**",
     // V2
     "src/history/**",
     "src/new-run/**",

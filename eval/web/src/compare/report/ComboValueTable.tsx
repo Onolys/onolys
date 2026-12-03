@@ -5,8 +5,9 @@ import { comboIndex, comboLetterOf } from './helpers';
 import type { PivotCell, PivotSpec } from './types';
 import './charts.css';
 
-const clamp = (v: number) => Math.max(0, Math.min(1, v));
+const /** Keep inline report bars within their tracks by bounding fractions to zero through one. */ clamp = (v: number) => Math.max(0, Math.min(1, v));
 
+/** Show a combo's formatted value, with a colored bar and note when the report provides them. */
 function ValueCell({ cell, combo, combos }: { cell: PivotCell | undefined; combo: string; combos: ComboLegendEntry[] }) {
   if (!cell) return <Badge variant="outline" className="ui-table-value chart-na-text">n/a</Badge>;
   const badge = <Badge variant="outline" className={`ui-table-value${cell.na ? ' chart-na-text' : ''}`}>{cell.text}</Badge>;

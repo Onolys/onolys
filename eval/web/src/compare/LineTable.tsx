@@ -9,8 +9,9 @@ import { comboLetterOf, pct } from './report/helpers';
 import { sessionLabel, type SessionLabels } from './sessionLabel';
 
 const title = 'Agreement by session';
-const count = (n: number) => `${n} ${n === 1 ? 'line' : 'lines'}`;
+const /** Add the singular or plural label to the number of aligned lines. */ count = (n: number) => `${n} ${n === 1 ? 'line' : 'lines'}`;
 
+/** Show line agreement as a percentage beside the aligned count, or explain why it is unavailable. */
 function Score({ cell }: { cell?: LineAgreementCell }) {
  if (cell?.value == null) {
   const reason = cell?.na?.reason;
@@ -19,12 +20,14 @@ function Score({ cell }: { cell?: LineAgreementCell }) {
  return <>{pct(cell.value)} <small className={NOTE}>{count(cell.aligned)}</small></>;
 }
 
+/** Send an unmodified primary click on a table row through its session link. */
 function followRow(event: MouseEvent<HTMLDivElement>) {
  if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
  if (!(event.target instanceof Element) || event.target.closest('a')) return;
  event.target.closest('tbody tr')?.querySelector<HTMLAnchorElement>('a')?.click();
 }
 
+/** List human line counts and combo agreement by session, with links to inspect the saved lines. */
 export function LineTable({ data, state, labels, legend }: {
  data: CompareLineTable;
  state: CompareUrlState;

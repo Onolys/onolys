@@ -4,6 +4,7 @@ import { comboIndex, comboLetterOf, itemLabel, metricLabel, naText, num, pivotRo
 import { registerChart } from '../registry';
 import type { ChartProps } from '../types';
 
+/** Draw one group per reported item on a shared scale so bar widths are comparable across groups. */
 function Items({ rows, combos }: ChartProps) {
   const items = uniq(rows.map(r => r.item).filter((v): v is string => Boolean(v)));
   const max = Math.max(0, ...rows.map(r => r.value ?? 0)) || 1;
@@ -15,6 +16,7 @@ function Items({ rows, combos }: ChartProps) {
   </section>)}</div>;
 }
 
+/** Give empty sections a placeholder and render grouped bars for populated sections. */
 function BarsGrouped(props: ChartProps) {
   if (props.rows.length === 0) return <p className="chart-empty">No results available</p>;
   return <Items {...props} />;
