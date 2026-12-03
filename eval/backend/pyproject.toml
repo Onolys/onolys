@@ -67,10 +67,6 @@ select = ["E", "F", "I", "UP", "B", "TID251", "D101", "D102", "D103"]
 "!src/**" = ["D101", "D102", "D103"]
 "tests/**" = ["E501"]
 
-# Existing docstring gaps. Remove each batch's entries once it is documented.
-# B4
-"src/onolys_eval_backend/{access,allowlist,app,auth,config,engine_changelog,logs,reports,reports_routes}.py" = ["D101", "D102", "D103"]
-
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src", "../fixtures"]

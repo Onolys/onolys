@@ -7,7 +7,10 @@ export type paths = {
             path?: never;
             cookie?: never;
         };
-        /** Globals View */
+        /**
+         * Globals View
+         * @description Compare global ratings and evidence for selected sessions and rating IDs.
+         */
         get: operations["globals_view_v1_compare_globals_get"];
         put?: never;
         post?: never;
@@ -24,7 +27,10 @@ export type paths = {
             path?: never;
             cookie?: never;
         };
-        /** Line Matches */
+        /**
+         * Line Matches
+         * @description Get aligned human-coded turn counts per session, with null for changed transcripts.
+         */
         get: operations["line_matches_v1_compare_line_matches_get"];
         put?: never;
         post?: never;
@@ -41,7 +47,10 @@ export type paths = {
             path?: never;
             cookie?: never;
         };
-        /** Get Line Table */
+        /**
+         * Get Line Table
+         * @description Get the utterance-level comparison table for supported evaluations.
+         */
         get: operations["get_line_table_v1_compare_line_table_get"];
         put?: never;
         post?: never;
@@ -58,7 +67,10 @@ export type paths = {
             path?: never;
             cookie?: never;
         };
-        /** Lines */
+        /**
+         * Lines
+         * @description Get transcript turns and coding disagreements for one session or all available sessions.
+         */
         get: operations["lines_v1_compare_lines_get"];
         put?: never;
         post?: never;
@@ -75,7 +87,10 @@ export type paths = {
             path?: never;
             cookie?: never;
         };
-        /** Reasoning */
+        /**
+         * Reasoning
+         * @description Page through coding evidence and eligible human notes, grouped by code or rating.
+         */
         get: operations["reasoning_v1_compare_reasoning_get"];
         put?: never;
         post?: never;
@@ -92,7 +107,10 @@ export type paths = {
             path?: never;
             cookie?: never;
         };
-        /** List Reports */
+        /**
+         * List Reports
+         * @description List the report tabs and count code definitions for the selected comparison.
+         */
         get: operations["list_reports_v1_compare_reports_get"];
         put?: never;
         post?: never;
@@ -109,7 +127,10 @@ export type paths = {
             path?: never;
             cookie?: never;
         };
-        /** Get Report */
+        /**
+         * Get Report
+         * @description Get the selected report tab with computed metrics, coverage, and cohort information.
+         */
         get: operations["get_report_v1_compare_reports__tab_id__get"];
         put?: never;
         post?: never;
@@ -126,7 +147,10 @@ export type paths = {
             path?: never;
             cookie?: never;
         };
-        /** Turn Popup */
+        /**
+         * Turn Popup
+         * @description Get one transcript turn with human codes and model coding evidence where available.
+         */
         get: operations["turn_popup_v1_compare_turn_get"];
         put?: never;
         post?: never;
@@ -183,7 +207,10 @@ export type paths = {
             path?: never;
             cookie?: never;
         };
-        /** Engine Changelog */
+        /**
+         * Engine Changelog
+         * @description Get the installed version and release notes with `after` exclusive and `upto` inclusive.
+         */
         get: operations["engine_changelog_v1_engine_changelog_get"];
         put?: never;
         post?: never;
@@ -513,7 +540,10 @@ export type components = {
             /** Cell Id */
             cell_id: string;
         };
-        /** ChangelogEntry */
+        /**
+         * ChangelogEntry
+         * @description A dated release and the changes it introduced.
+         */
         ChangelogEntry: {
             /** Date */
             date: string;
@@ -522,7 +552,10 @@ export type components = {
             /** Version */
             version: number;
         };
-        /** ChangelogLine */
+        /**
+         * ChangelogLine
+         * @description One release note tagged as an engine or protocol change.
+         */
         ChangelogLine: {
             /**
              * Tag
@@ -532,7 +565,10 @@ export type components = {
             /** Text */
             text: string;
         };
-        /** ChangelogResponse */
+        /**
+         * ChangelogResponse
+         * @description The installed engine version and the release notes in the requested range.
+         */
         ChangelogResponse: {
             /** Entries */
             entries: components["schemas"]["ChangelogEntry"][];
@@ -1307,7 +1343,10 @@ export type components = {
             /** Reason */
             reason: string;
         };
-        /** Ok */
+        /**
+         * Ok
+         * @description The success acknowledgment for health and identity probes.
+         */
         Ok: {
             /**
              * Status

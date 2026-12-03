@@ -20,10 +20,15 @@ log = logging.getLogger("onolys_eval_backend.allowlist")
 
 
 class ClaimsVerifier(Protocol):
-    def verify_claims(self, token: str) -> dict[str, Any]: ...
+    """The identity provider contract used by the email gate."""
+
+    def verify_claims(self, token: str) -> dict[str, Any]:
+        """Validate the ID token and supply the authenticated identity claims."""
+        ...
 
 
 async def deny(send, status: int, code: str, message: str) -> None:
+    """Send the JSON error directly, with a Bearer challenge on 401 responses."""
     body = json.dumps({"error": {"code": code, "message": message}}).encode()
     headers = [
         (b"content-type", b"application/json"),
@@ -36,6 +41,7 @@ async def deny(send, status: int, code: str, message: str) -> None:
 
 
 def bearer_token(scope) -> str | None:
+    """Extract credentials from a Bearer authorization header, if present."""
     for k, v in scope["headers"]:
         if k == b"authorization":
             parts = v.decode("latin-1").split(None, 1)
@@ -46,6 +52,8 @@ def bearer_token(scope) -> str | None:
 
 
 class AllowlistMiddleware:
+    """Admit requests from verified email addresses on the eval allowlist."""
+
     def __init__(self, app, verifier: ClaimsVerifier, allowed_emails: frozenset[str]) -> None:
         if not allowed_emails:
             raise ValueError("allowlist is empty: refusing to start")
@@ -54,6 +62,7 @@ class AllowlistMiddleware:
         self.allowed = frozenset(e.strip().lower() for e in allowed_emails)
 
     async def __call__(self, scope, receive, send):
+        """Pass through startup and preflight, and attach the verified user's identity."""
         if scope["type"] == "lifespan":
             return await self.app(scope, receive, send)
         if scope["type"] == "websocket":

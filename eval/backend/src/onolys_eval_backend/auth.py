@@ -15,7 +15,11 @@ from onolys_eval_backend.config import EvalConfig
 
 
 class TokenVerifier(Protocol):
-    def verify(self, token: str) -> str: ...
+    """The identity contract for authenticating Cloud Tasks callers."""
+
+    def verify(self, token: str) -> str:
+        """Validate the task credential and return the authenticated caller identity."""
+        ...
 
 
 class EvalAuthMiddleware:
@@ -37,6 +41,7 @@ class EvalAuthMiddleware:
         )
 
     async def __call__(self, scope, receive, send):
+        """Check Google OIDC for task calls and send other traffic to the user gate."""
         if scope["type"] != "http" or not scope["path"].startswith("/tasks/"):
             return await self.users(scope, receive, send)
         # Cloud Tasks request headers are metadata, never proof of caller identity.
