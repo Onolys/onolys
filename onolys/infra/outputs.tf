@@ -31,8 +31,8 @@ output "image_repository" {
   value = "${var.region}-docker.pkg.dev/${var.project}/onolys"
 }
 
-output "audio_bucket" {
-  value = module.environment.bucket_name
+output "session_bucket" {
+  value = module.environment.session_bucket_name
 }
 
 output "api_service_name" {

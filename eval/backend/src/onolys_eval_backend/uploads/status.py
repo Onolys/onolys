@@ -64,7 +64,7 @@ async def pick_speaker(upload_id: str, request: Request):
         error(422, "speaker_invalid", "Choose an observed speaker.")
     services = bundle(request)
     transcript = validate_transcript_input(
-        await asyncio.to_thread(read_json, services.audio_bucket, saved["transcript_path"])
+        await asyncio.to_thread(read_json, services.session_bucket, saved["transcript_path"])
     )
     transcript = transcript.model_copy(
         update={
@@ -79,7 +79,7 @@ async def pick_speaker(upload_id: str, request: Request):
     metadata = transcript_metadata(transcript)
     await asyncio.to_thread(
         write_json,
-        services.audio_bucket,
+        services.session_bucket,
         path := f"{UPLOADS_PREFIX}/{upload_id}/transcripts/{uuid4().hex}.json",
         transcript.model_dump(mode="json"),
     )
@@ -91,7 +91,7 @@ async def pick_speaker(upload_id: str, request: Request):
     )
     if changed:
         return response(upload_id, {**saved, **metadata})
-    await discard_candidate(services.audio_bucket, path)
+    await discard_candidate(services.session_bucket, path)
     current = await read_upload(request, upload_id)
     if current["status"] == "ready" and current.get("clinician_speaker") == speaker:
         return response(upload_id, current)

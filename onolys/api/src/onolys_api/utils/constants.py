@@ -13,15 +13,16 @@ ADAPTER_KINDS = ("stub", "real")
 MITI_EVALUATION = "miti"
 TEST_PRESET_PREFIX = "test-"  # forced-failure presets: every env except prod
 # The web's DEFAULT_APP_HOSTS (onolys/web/src/constants.ts) is the same list;
-# tests/test_app_hosts.py keeps them equal. Also in docs/reference/web-email-actions.md.
+# onolys/api/tests/test_app_hosts.py keeps them equal.
+# See docs/onolys/reference/web-email-actions.md.
 APP_HOSTS = frozenset({
     "app.onolys.com", "onolys-app.web.app", "onolys-staging-app.web.app",
 })
 
 
-# Provider maps (stt_providers.yaml, voice_providers.yaml) live once in infra/ beside models.yaml,
-# one directory above each env's routes file (image: /app/config/). Without ROUTES_FILE (local dev
-# and tests run from a checkout) the infra/ files are used.
+# Provider maps (stt_providers.yaml, voice_providers.yaml) live in onolys/infra/ beside models.yaml.
+# They sit one directory above each env's routes file (image: /app/config/).
+# Local development and tests use the onolys/infra/ files when ROUTES_FILE is unset.
 LOCAL_CONFIG_DIR = Path(__file__).resolve().parents[4] / "infra"
 
 # User-visible retries of a transient failure; not environment-configurable.

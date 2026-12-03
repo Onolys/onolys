@@ -164,7 +164,7 @@ def test_dataset_list_detail_and_gold_presence(services):
     write_json(services.datasets, "datasets/synthetic/manifest.json", source)
     write_json(services.datasets, "datasets/synthetic/one/gold.json", {})
     write_json(services.datasets, "datasets/ignored/nested/manifest.json", source)
-    write_json(services.audio_bucket, "eval-uploads/ignored/manifest.json", source)
+    write_json(services.session_bucket, "eval-uploads/ignored/manifest.json", source)
     c = client(services)
     response = c.get("/v1/datasets", headers=AUTH)
     assert response.status_code == 200
@@ -304,9 +304,9 @@ def test_all_shipped_engine_options_use_public_protocol_metadata(services):
 def test_native_repository_and_blob_composition_use_explicit_project(services):
     assert services.repository.client.project == services.config.project == "demo-test"
     assert services.repository.db.blobs is services.blobs
-    assert services.audio_bucket is services.blobs
+    assert services.session_bucket is services.blobs
     assert services.repository is services.repository
-    assert services.audio_bucket is services.audio_bucket
+    assert services.session_bucket is services.session_bucket
 
 
 def test_options_storage_failure_and_unavailable_production_choices_are_safe(services):

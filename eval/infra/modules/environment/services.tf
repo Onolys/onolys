@@ -1,7 +1,7 @@
 # Cloud Run shells. Terraform owns the shell, IAM and scaling; the deploy workflows own the image and, after first
 # create, the container env and secret refs (ignore_changes). The env blocks below only seed a new service. Provider v6
 # models `env` as a SET, so single entries cannot be ignored; the whole block is. Change live env or secret refs with
-# a deploy (env_vars/flags) or `gcloud run services update`, not Terraform (see docs/reference/infra.md "Cloud Run ownership").
+# a deploy (env_vars/flags) or `gcloud run services update`, not Terraform (see docs/onolys/reference/infra.md "Cloud Run ownership").
 
 locals {
   # The product API uses ENV=staging for non-production deployments. Eval loads its routes
@@ -20,7 +20,7 @@ locals {
     { name = "GCP_PROJECT", value = var.project },
     { name = "REGION", value = var.region },
     { name = "AUTH_PROJECT", value = var.auth_project },
-    { name = "AUDIO_BUCKET", value = module.core.bucket_name },
+    { name = "SESSION_BUCKET", value = module.core.session_bucket_name },
     { name = "DATASETS_BUCKET", value = var.datasets_bucket },
     { name = "TASKS_QUEUE", value = module.core.queue_name },
     { name = "TASKS_SA", value = module.core.tasks_invoker_sa_email },
@@ -64,7 +64,7 @@ resource "google_cloud_run_v2_service" "worker" {
         value_source {
           secret_key_ref {
             secret  = module.secrets.uid_hmac_secret_id
-            version = var.secret_versions["UID_HMAC_KEY"]
+            version = "latest"
           }
         }
       }
@@ -73,7 +73,7 @@ resource "google_cloud_run_v2_service" "worker" {
         value_source {
           secret_key_ref {
             secret  = google_secret_manager_secret.eval_allowed_emails.secret_id
-            version = var.secret_versions["ALLOWED_EMAILS"]
+            version = "latest"
           }
         }
       }
@@ -98,7 +98,7 @@ resource "google_cloud_run_v2_service" "worker" {
           value_source {
             secret_key_ref {
               secret  = module.secrets.provider_secret_ids[env.key]
-              version = var.secret_versions[env.key]
+              version = "latest"
             }
           }
         }
@@ -162,7 +162,7 @@ resource "google_cloud_run_v2_service" "eval_backend" {
         value_source {
           secret_key_ref {
             secret  = module.secrets.uid_hmac_secret_id
-            version = var.secret_versions["UID_HMAC_KEY"]
+            version = "latest"
           }
         }
       }
@@ -175,7 +175,7 @@ resource "google_cloud_run_v2_service" "eval_backend" {
         value_source {
           secret_key_ref {
             secret  = google_secret_manager_secret.eval_allowed_emails.secret_id
-            version = var.secret_versions["ALLOWED_EMAILS"]
+            version = "latest"
           }
         }
       }

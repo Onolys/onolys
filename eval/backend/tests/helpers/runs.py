@@ -94,9 +94,9 @@ def start(c, **overrides):
 
 
 def saved_upload(services, *, ready=True, has_gold=False):
-    write_json(services.audio_bucket, "uploads/saved/transcript.json", transcript())
+    write_json(services.session_bucket, "uploads/saved/transcript.json", transcript())
     if has_gold:
-        write_json(services.audio_bucket, "uploads/saved/gold.json", gold())
+        write_json(services.session_bucket, "uploads/saved/gold.json", gold())
     services.repository.create_upload(
         "saved",
         {

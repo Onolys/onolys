@@ -5,7 +5,7 @@ from onolys_engine import ConfigError
 pytestmark = pytest.mark.unit
 
 DEPLOYED = {"ENV": "prod", "UID_HMAC_KEY": "k", "GCP_PROJECT": "p",
-            "REGION": "r", "AUTH_PROJECT": "p", "AUDIO_BUCKET": "b",
+            "REGION": "r", "AUTH_PROJECT": "p", "SESSION_BUCKET": "b",
             "TASKS_QUEUE": "q", "TASKS_SA": "sa", "WORKER_URL": "https://worker.example",
             "VOICE_URL": "wss://voice.example"}  # fmt: skip
 
@@ -14,6 +14,7 @@ def test_defaults_local():
     s = settings_from_env({"ENV": "local"})
     assert (s.env, s.service_mode, s.adapters) == ("local", "combined", "stub")
     assert (s.session_cap_day, s.ai_cap_day) == (10, 5)
+    assert s.session_bucket == ""
     assert s.app_base_url == ""
 
 
@@ -72,6 +73,8 @@ def test_app_base_url_rejects_invalid_origin(url):
 @pytest.mark.parametrize("override,match", [
     ({"ENV": "local", "K_SERVICE": "onolys-api"}, "Cloud Run"),
     ({"UID_HMAC_KEY": ""}, "UID_HMAC_KEY"),
+    ({"SERVICE_MODE": "api", "SESSION_BUCKET": ""}, "SESSION_BUCKET"),
+    ({"SERVICE_MODE": "worker", "SESSION_BUCKET": ""}, "SESSION_BUCKET"),
     ({"SERVICE_MODE": "api", "WORKER_URL": ""}, "WORKER_URL"),
     ({"SERVICE_MODE": "worker", "TASKS_QUEUE": ""}, "TASKS_QUEUE"),
     ({"SERVICE_MODE": "api", "VOICE_URL": ""}, "VOICE_URL"),
@@ -84,9 +87,11 @@ def test_invalid_deployed_configuration_is_refused(override, match):
         settings_from_env({**DEPLOYED, **override})
 
 
-@pytest.mark.parametrize("mode", ["api", "worker", "voice"])
-def test_deployed_service_complete_configuration(mode):
-    assert settings_from_env({**DEPLOYED, "SERVICE_MODE": mode}).service_mode == mode
+@pytest.mark.parametrize(("mode", "bucket"), [("api", "b"), ("worker", "b"), ("voice", "")])
+def test_deployed_service_complete_configuration(mode, bucket):
+    settings = settings_from_env({**DEPLOYED, "SERVICE_MODE": mode, "SESSION_BUCKET": bucket})
+    assert settings.service_mode == mode
+    assert settings.session_bucket == bucket
 
 
 @pytest.mark.parametrize("env", ["staging", "prod"])

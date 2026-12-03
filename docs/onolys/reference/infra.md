@@ -10,17 +10,22 @@ The product has separate Cloud Run API, worker and voice services. Terraform cre
 
 The staging workflow admits the current main commit with successful CI for that exact commit before building and deploying the selected scope. Staging uses the `staging` GitHub environment and deploys without reviewer approval. The production workflow promotes an image digest that ran in staging and runs on manual dispatch from `main`. Cloud Run, Firestore and Hosting release jobs share the `production` GitHub environment and one required review. The production web build runs without cloud deployment credentials, and the Hosting publisher verifies its artifact before publication. Each destination's deploy jobs use its own project's deployer identity. [Staging workflow](../../../.github/workflows/prod-deploy-staging.yml) · [Production workflow](../../../.github/workflows/prod-deploy-prod.yml) · [Deployer configuration](../../../onolys/infra/deployer.tf)
 
-## Pinning and rotating Cloud Run secrets
+## Session storage cutover
 
-For each project, supply a reviewed `TF_VAR_secret_versions` JSON map from Cloud Run environment variable names to positive Secret Manager version numbers. The product map covers `UID_HMAC_KEY`, configured provider secrets, and `RESEND_API_KEY` when wired. Eval has its own version map and consumers. Secret payloads are managed separately from Terraform version inputs. [Product secret inputs](../../../onolys/infra/modules/environment/secrets.tf) · [Eval secret inputs](../../../eval/infra/isolated-environment/README.md#plan-and-apply)
+Before deploying the cutover, verify that each Cloud Run service template sets `SESSION_BUCKET` to the new bucket for its environment. Deployers and operators manage environment variables on existing services.
 
-1. Select enabled versions in that environment and retain access to the previous versions during the change. If changing the HMAC value, expect new log pseudonyms and eval deletion audit hashes.
-2. Pause image releases while the operator updates the live secret references for every consumer. Cloud Run rolls services separately, so drain in-flight work if shared credentials must switch without overlap.
-3. Check the numbered references on ready revisions and on all revisions receiving traffic. Direct traffic to the intended revisions and verify the affected flow before resuming image releases.
-4. If the change fails, restore the previous references on every consumer and verify traffic and behavior again. An image rollback and a secret rollback are separate actions. Retire superseded versions after the rollback window.
+The new session buckets are provisioned. Applying the final configuration removes the old bucket and its IAM grants, so follow this order in each environment.
 
-Cloud Run rollouts inherit the service’s secret configuration. The Terraform map describes environment inputs for a new service. [Product infrastructure guide](../../../onolys/infra/README.md) · [Secret seeding tool](../../../onolys/infra/scripts/seed-secrets.py)
+1. After the cutover merges, let staging deploy, followed by eval. In each environment, upload a session from the browser and verify the signed PUT, transcription, and report before starting cleanup there.
+2. Complete the authorized session-data cleanup in that environment, including the quota counter reset. Remove the old bucket setting from Cloud Run, then empty and delete the old bucket. Preserve the eval datasets bucket. Apply the final Terraform configuration for that environment and confirm a fresh plan shows no changes.
+3. In production, the owner must first release the cutover through the normal production workflow. Run the same smoke checks and complete the authorized cleanup in production before applying the final production Terraform configuration. [Production workflow](../../../.github/workflows/prod-deploy-prod.yml)
+
+## Rotating Cloud Run secrets
+
+Terraform sets the secret version to `latest` when it creates a Cloud Run service. Product services use their environment's HMAC key, configured provider keys, and the Resend key where enabled. Eval uses its own HMAC key, allowlist and provider keys. Deployment retains control of the secret references on existing services. [Product service definitions](../../../onolys/infra/modules/environment/services.tf) · [Eval service definitions](../../../eval/infra/modules/environment/services.tf)
+
+For services configured with `latest`, add a version to Secret Manager in the affected environment, then redeploy or restart every service that uses the secret. Cloud Run reads secret-backed environment variables when instances start. Verify the affected flow after rollout. If the HMAC value changes, expect new log pseudonyms and eval deletion audit hashes. [Secret seeding tool](../../../onolys/infra/scripts/seed-secrets.py) · [Cloud Run secret configuration](https://cloud.google.com/run/docs/configuring/services/secrets)
 
 ## Auth-email activation
 
-Configure the application origin and sender, wire a numbered Resend secret, and grant the service identities access to generate action links. Identity Platform points action links at the application's `/auth/action` route. Review the environment’s configured values before enabling email. [Secret wiring](../../../onolys/infra/modules/environment/services.tf) · [Identity policy](../../../onolys/infra/scripts/identity-config.py) · [Email actions](web-email-actions.md)
+Configure the application origin and sender, seed an enabled Resend secret version, and grant the service identities access to generate action links. Identity Platform points action links at the application's `/auth/action` route. Review the environment’s configured values before enabling email. [Secret wiring](../../../onolys/infra/modules/environment/services.tf) · [Identity policy](../../../onolys/infra/scripts/identity-config.py) · [Email actions](web-email-actions.md)

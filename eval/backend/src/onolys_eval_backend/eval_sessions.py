@@ -147,7 +147,7 @@ def resolve_gold(reader, source: SessionSource, transcript: Transcript, span) ->
 
 
 def ensure_session(services, source: SessionSource) -> str:
-    reader = services.datasets if source.source == "dataset" else services.audio_bucket
+    reader = services.datasets if source.source == "dataset" else services.session_bucket
     try:
         transcript = validate_transcript_input(read_json(reader, source.transcript_path))
         clinician = inferred_clinician_speaker(transcript)

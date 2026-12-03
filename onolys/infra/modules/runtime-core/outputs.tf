@@ -6,8 +6,8 @@ output "firestore_db_resource" {
   value = local.firestore_db_resource
 }
 
-output "bucket_name" {
-  value = google_storage_bucket.audio.name
+output "session_bucket_name" {
+  value = google_storage_bucket.sessions.name
 }
 
 output "queue_name" {
@@ -48,6 +48,10 @@ output "database" {
   value = google_firestore_database.db
 }
 
+output "sessions" {
+  value = google_storage_bucket.sessions
+}
+
 output "queue" {
   value = google_cloud_tasks_queue.steps
 }
@@ -61,8 +65,8 @@ output "grants" {
   value = concat(
     values(google_project_iam_member.datastore_user),
     [google_project_iam_member.worker_speech_client],
-    values(google_storage_bucket_iam_member.object_admin),
-    [google_storage_bucket_iam_member.stt_agent_viewer],
+    values(google_storage_bucket_iam_member.session_object_admin),
+    [google_storage_bucket_iam_member.session_stt_agent_viewer],
     values(google_cloud_tasks_queue_iam_member.enqueuer),
     values(google_service_account_iam_member.tasks_invoker_user),
   )

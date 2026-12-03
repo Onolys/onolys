@@ -46,7 +46,7 @@ def build_adapters(
 def blobs_from_settings(settings: Settings) -> BlobStore:
     """The product's blob store: a local folder in local/test without a bucket, else GCS."""
     return build_blobs(
-        bucket=settings.audio_bucket, project=settings.gcp_project,
+        bucket=settings.session_bucket, project=settings.gcp_project,
         signer_email=settings.blob_signer_email, local=settings.env in LOCAL_ENVS,
         local_root=settings.fake_blob_dir, local_base_url=settings.fake_blob_base_url,
     )

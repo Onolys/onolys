@@ -18,7 +18,7 @@ variable "delete_protection" {
 }
 
 variable "cors_origins" {
-  description = "Browser origins allowed to PUT to the audio bucket via signed URLs and to call the eval backend (CORS_ORIGINS)."
+  description = "Browser origins allowed to PUT to the session bucket via signed URLs and to call the eval backend (CORS_ORIGINS)."
   type        = list(string)
 }
 
@@ -29,20 +29,6 @@ variable "worker_concurrency" {
 variable "worker_max_instances" {
   description = "Queue max_concurrent_dispatches = worker_concurrency x worker_max_instances."
   type        = number
-}
-
-variable "secret_versions" {
-  description = "Secret Manager version numbers keyed by the Cloud Run environment variable name."
-  type        = map(string)
-  nullable    = false
-  validation {
-    condition     = alltrue([for version in values(var.secret_versions) : can(regex("^[1-9][0-9]*$", version))])
-    error_message = "Secret Manager versions must be positive integer version IDs."
-  }
-  validation {
-    condition     = length(setsubtract(local.required_secret_versions, keys(var.secret_versions))) == 0
-    error_message = "Provide a Secret Manager version for each wired secret. Missing: ${join(", ", sort(tolist(setsubtract(local.required_secret_versions, keys(var.secret_versions)))))}."
-  }
 }
 
 variable "llm_secrets" {
@@ -85,8 +71,8 @@ variable "eval_max_per_provider" {
   default     = 2
 }
 
-variable "audio_bucket_name" {
-  description = "Globally unique audio bucket name."
+variable "session_bucket_name" {
+  description = "Globally unique session storage bucket name."
   type        = string
 }
 

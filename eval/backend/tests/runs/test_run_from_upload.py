@@ -35,7 +35,7 @@ def test_named_text_upload_with_multiple_clients_runs_without_losing_speakers(se
     )
     assert ready.status_code == 200 and ready.json()["status"] == "ready"
     uploaded = services.repository.get_upload(upload_id)
-    confirmed = read_json(services.audio_bucket, uploaded["transcript_path"])
+    confirmed = read_json(services.session_bucket, uploaded["transcript_path"])
     assert [turn["speaker"] for turn in confirmed["turns"]] == labels
     assert [turn["text"] for turn in confirmed["turns"]] == [text.strip() for text in texts]
     assert [turn["role"] for turn in confirmed["turns"]] == ["clinician", *["client"] * len(clients), "clinician", *["client"] * len(clients)]
@@ -59,7 +59,7 @@ def test_run_rejects_unresolved_or_conflicting_roles(services, invalid_speakers)
             turn.update(speaker="T", role="clinician")
     elif invalid_speakers == "contradictory":
         data["turns"].append({**data["turns"][0], "id": "t3", "role": "client"})
-    write_json(services.audio_bucket, "uploads/saved/transcript.json", data)
+    write_json(services.session_bucket, "uploads/saved/transcript.json", data)
     response = start(client(services=services), input={"upload_id": "saved"}, engines=["miti"])
     assert response.status_code == 422
     expected = "Unresolved speakers"
@@ -88,7 +88,7 @@ def test_run_uses_transcript_language_if_upload_omits_language(services, languag
 def test_upload_readiness_and_override_snapshot(services):
     saved_upload(services, has_gold=True)
     span = {"start_turn": 0, "end_turn": 1}
-    write_json(services.audio_bucket, "uploads/saved/gold.json", {**gold(), "coded_span": span})
+    write_json(services.session_bucket, "uploads/saved/gold.json", {**gold(), "coded_span": span})
     c = client(services=services)
     response = start(
         c,
@@ -109,7 +109,7 @@ def test_upload_readiness_and_override_snapshot(services):
     assert session.coded_span.model_dump() == span
     assert session.gold_ref is not None  # gold copied once (the compare-time reference)
     # The session snapshot is immutable: corrupting the upload cannot change it.
-    write_json(services.audio_bucket, "uploads/saved/transcript.json", {"corrupted": True})
+    write_json(services.session_bucket, "uploads/saved/transcript.json", {"corrupted": True})
     assert read_transcript(services.blobs, services.repository.get_session(sid)) is not None
     services.repository.update_upload("saved", {"status": "awaiting_speakers"})
     assert start(c, input={"upload_id": "saved"}, engines=["miti"]).status_code == 409
@@ -117,7 +117,7 @@ def test_upload_readiness_and_override_snapshot(services):
 
 def test_bad_upload_span_before_writes(services):
     saved_upload(services)
-    before = services.audio_bucket.list_keys("")
+    before = services.session_bucket.list_keys("")
     response = start(
         client(services=services),
         input={"upload_id": "saved"},
@@ -125,4 +125,4 @@ def test_bad_upload_span_before_writes(services):
         coded_span={"start_turn": 0, "end_turn": 900},
     )
     assert response.status_code == 422
-    assert services.audio_bucket.list_keys("") == before and list_runs(services.repository) == {}
+    assert services.session_bucket.list_keys("") == before and list_runs(services.repository) == {}

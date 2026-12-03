@@ -6,7 +6,7 @@ name: prod-deploy-staging
 # (deploy) when there is none. Build and deploy need it; the scope job holds no cloud credentials.
 # workflow_dispatch: dry_run (default true) only runs `scope` and writes its decision to the job summary: no build, no
 # authentication. `base` overrides the diff base (hex SHA, sample runs). Set dry_run=false to really deploy.
-# Repo variables (owner sets from Terraform outputs; see docs/reference/infra.md):
+# Repo variables (owner sets from Terraform outputs; see docs/onolys/reference/infra.md):
 #   STAGING_GCP_PROJECT, STAGING_WIF_PROVIDER, STAGING_DEPLOYER_SA, STAGING_HOSTING_SITE, GCP_REGION (optional, default us-central1),
 #   STAGING_ISOLATED_VITE_FIREBASE_{API_KEY,AUTH_DOMAIN,APP_ID}, STAGING_VITE_CONTACT_EMAIL (optional)
 #   LLM_PROVIDER + LLM_MODEL (both or neither), LLM_EFFORT (optional; supported lowercase tier effort)
@@ -167,7 +167,7 @@ jobs:
       service: onolys-worker-staging
       image: ${{ needs.build.outputs.image }}
       git_sha: ${{ needs.build.outputs.sha }}
-      # Empty vars = no override (routes.yaml wins). See docs/reference/infra.md "LLM provider and model".
+      # Empty vars = no override (routes.yaml wins). See docs/onolys/reference/infra.md "LLM provider and model".
       env_vars: |-
         LLM_PROVIDER=${{ needs.build.outputs.llm_provider }}
         LLM_MODEL=${{ needs.build.outputs.llm_model }}

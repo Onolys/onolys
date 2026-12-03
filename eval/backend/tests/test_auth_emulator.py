@@ -62,7 +62,7 @@ def _client(project, email, **kwargs):
         "AUTH_PROJECT": project,
         "ALLOWED_EMAILS": email,
         "DATASETS_BUCKET": "datasets-test",
-        "AUDIO_BUCKET": "audio-test",
+        "SESSION_BUCKET": "sessions-test",
         "REGION": "europe-west1",
         "WORKER_URL": "https://worker.example",
         "TASKS_OIDC_AUDIENCE": "https://worker.example",

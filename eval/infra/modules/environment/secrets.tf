@@ -37,10 +37,6 @@ resource "google_secret_manager_secret_iam_member" "eval_worker_allowed_emails" 
   member    = "serviceAccount:${module.core.worker_sa_email}"
 }
 
-locals {
-  required_secret_versions = concat(["UID_HMAC_KEY", "ALLOWED_EMAILS"], keys(local.worker_provider_secrets))
-}
-
 moved {
   from = google_secret_manager_secret.uid_hmac
   to   = module.secrets.google_secret_manager_secret.uid_hmac

@@ -10,6 +10,7 @@ locals {
     { name = "GOOGLE_CLOUD_PROJECT", value = var.project },
     { name = "REGION", value = var.region },
     { name = "AUTH_PROJECT", value = coalesce(var.auth_project, var.project) },
+    { name = "SESSION_BUCKET", value = module.core.session_bucket_name },
     { name = "CORS_ORIGINS", value = join(",", var.cors_origins) },
     { name = "VOICE_PROVIDERS_FILE", value = "config/voice_providers.yaml" },
     { name = "ADAPTERS", value = "real" },
@@ -86,7 +87,7 @@ resource "google_cloud_run_v2_service" "voice" {
         value_source {
           secret_key_ref {
             secret  = module.secrets.uid_hmac_secret_id
-            version = var.secret_versions["UID_HMAC_KEY"]
+            version = "latest"
           }
         }
       }

@@ -10,7 +10,7 @@ Start with the [API environment example](../../../onolys/api/.env.example) and [
 | `SERVICE_MODE` | Serve HTTP as `api`, handle background work as `worker`, relay interviews as `voice`, or run `combined` in a local or test process. |
 | `ADAPTERS` | Local and test defaults to `stub`. Staging and production default to `real`. |
 | `GCP_PROJECT`, `REGION`, `AUTH_PROJECT` | Resource project, deployment region and project that issues authentication tokens. |
-| `AUDIO_BUCKET`, `TASKS_QUEUE`, `TASKS_SA`, `WORKER_URL` | Blob storage and task dispatch settings for deployed API and worker roles. |
+| `SESSION_BUCKET`, `TASKS_QUEUE`, `TASKS_SA`, `WORKER_URL` | Blob storage and task dispatch settings for deployed API and worker roles. |
 | `CORS_ORIGINS`, `VOICE_URL` | Allowed browser origins and the base URL for the interview relay. Deployed relay URLs use `wss://`. |
 | `APP_BASE_URL`, `EMAIL_FROM`, `RESEND_API_KEY` | Settings for verification and password-reset email. |
 | `UID_HMAC_KEY` | Secret key used to pseudonymize user identifiers in logs. Required in staging and production. |

@@ -68,7 +68,7 @@ locals {
 }
 
 module "deployer_access" {
-  source = "../../../onolys/infra/modules/deployer-access"
+  source = "../../onolys/infra/modules/deployer-access"
 
   project                    = var.project
   region                     = var.region

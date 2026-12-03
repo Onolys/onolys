@@ -11,10 +11,6 @@ module "secrets" {
   provider_secrets = local.worker_provider_secrets
 }
 
-locals {
-  required_secret_versions = concat(["UID_HMAC_KEY"], var.resend_secret_wired ? ["RESEND_API_KEY"] : [], keys(local.worker_provider_secrets))
-}
-
 # Resend API key shell (auth emails). The value is seeded by the owner (infra/scripts/seed-secrets.py or console).
 resource "google_secret_manager_secret" "resend" {
   project   = var.project

@@ -63,15 +63,15 @@ def test_duplicate_completion_cannot_rewrite_speaker_choice_bytes(services):
     async def completed(handle):
         result = await original(handle)
         # A different poll completed and the user selected their clinician meanwhile.
-        write_json(services.audio_bucket, path, chosen)
+        write_json(services.session_bucket, path, chosen)
         services.repository.update_upload(uid, {"status": "ready", "clinician_speaker": "T"})
         return result
 
     services.stt.poll = completed
     assert task(c, uid).status_code == 200
     assert services.repository.get_upload(uid)["status"] == "ready"
-    assert read_json(services.audio_bucket, path) == chosen
-    assert services.audio_bucket.list_keys(f"eval-uploads/{uid}/transcripts/") == []
+    assert read_json(services.session_bucket, path) == chosen
+    assert services.session_bucket.list_keys(f"eval-uploads/{uid}/transcripts/") == []
 
 
 def test_initial_start_is_fenced_before_provider_call(services):
@@ -144,14 +144,14 @@ def test_successful_poll_and_speaker_choice_publish_distinct_immutable_transcrip
     completed = services.repository.get_upload(uid)
     assert completed["status"] == "awaiting_speakers"
     stt_path = completed["transcript_path"]
-    normalized = read_json(services.audio_bucket, stt_path)
+    normalized = read_json(services.session_bucket, stt_path)
     assert [turn["role"] for turn in normalized["turns"]] == [None, None]
     picked = c.post(f"/v1/uploads/{uid}/speakers", headers=AUTH, json={"clinician_speaker": "T"})
     assert picked.status_code == 200 and picked.json()["status"] == "ready"
     ready = services.repository.get_upload(uid)
     assert ready["transcript_path"] != stt_path
-    assert read_json(services.audio_bucket, stt_path) == normalized
-    assert [turn["role"] for turn in read_json(services.audio_bucket, ready["transcript_path"])["turns"]] == ["clinician", "client"]
+    assert read_json(services.session_bucket, stt_path) == normalized
+    assert [turn["role"] for turn in read_json(services.session_bucket, ready["transcript_path"])["turns"]] == ["clinician", "client"]
 
 
 def test_invalid_direct_completion_losing_transition_preserves_ready_upload(services):
@@ -159,14 +159,14 @@ def test_invalid_direct_completion_losing_transition_preserves_ready_upload(serv
 
     c = client(services=services)
     uid = start_direct(c).json()["upload_id"]
-    services.audio_bucket.put_bytes(f"eval-uploads/{uid}/input.wav", b"incorrect bytes", content_type="audio/wav")
-    original = services.audio_bucket.read_range
+    services.session_bucket.put_bytes(f"eval-uploads/{uid}/input.wav", b"incorrect bytes", content_type="audio/wav")
+    original = services.session_bucket.read_range
 
     def competing_completion(path, start, length):
         services.repository.update_upload(uid, {"status": "ready"})
         return original(path, start, length)
 
-    services.audio_bucket.read_range = competing_completion
+    services.session_bucket.read_range = competing_completion
     response = c.post(f"/v1/uploads/{uid}/complete", headers=AUTH)
     assert response.json()["status"] == "ready"
     assert services.repository.get_upload(uid)["status"] == "ready"
@@ -238,7 +238,7 @@ def test_concurrent_different_speaker_choice_returns_conflict_and_cleans_loser(s
     c, uid = pending(services)
     services.stt.complete = True
     assert task(c, uid).status_code == 200
-    original = services.audio_bucket.put_bytes
+    original = services.session_bucket.put_bytes
     published = services.repository.get_upload(uid)["transcript_path"]
 
     def competing_choice(path, data, content_type):
@@ -247,12 +247,12 @@ def test_concurrent_different_speaker_choice_returns_conflict_and_cleans_loser(s
             "status": "ready", "clinician_speaker": "C", "transcript_path": published,
         })
 
-    services.audio_bucket.put_bytes = competing_choice
+    services.session_bucket.put_bytes = competing_choice
     response = c.post(f"/v1/uploads/{uid}/speakers", headers=AUTH, json={"clinician_speaker": "T"})
     assert response.status_code == 409
     assert response.json()["error"]["code"] == "speaker_conflict"
     assert services.repository.get_upload(uid)["clinician_speaker"] == "C"
-    assert services.audio_bucket.list_keys(f"eval-uploads/{uid}/transcripts/") == [published]
+    assert services.session_bucket.list_keys(f"eval-uploads/{uid}/transcripts/") == [published]
 
 
 def test_candidate_cleanup_failure_preserves_winning_result(services):
@@ -269,7 +269,7 @@ def test_candidate_cleanup_failure_preserves_winning_result(services):
         raise RuntimeError("cleanup unavailable")
 
     services.stt.poll = poll
-    services.audio_bucket.delete = unavailable
+    services.session_bucket.delete = unavailable
     assert task(c, uid).status_code == 200
     assert services.repository.get_upload(uid)["status"] == "ready"
 

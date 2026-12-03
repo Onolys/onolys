@@ -7,24 +7,18 @@ mock_provider "google" {
 mock_provider "google-beta" {}
 
 variables {
-  project              = "onolys-eval"
-  region               = "us-central1"
-  database_id          = "(default)"
-  auth_project         = "onolys-eval"
-  audio_bucket_name    = "onolys-eval-audio"
-  datasets_bucket      = "onolys-eval-datasets"
-  speech_object_prefix = "eval-uploads/"
-  cors_origins         = ["https://eval.onolys.com"]
-  worker_concurrency   = 2
-  worker_max_instances = 4
-  llm_secrets          = { OPENAI_API_KEY = "openai-api-key" }
-  stt_secrets          = { DEEPGRAM_API_KEY = "deepgram-api-key" }
-  secret_versions = {
-    UID_HMAC_KEY     = "31"
-    ALLOWED_EMAILS   = "32"
-    OPENAI_API_KEY   = "33"
-    DEEPGRAM_API_KEY = "34"
-  }
+  project               = "onolys-eval"
+  region                = "us-central1"
+  database_id           = "(default)"
+  auth_project          = "onolys-eval"
+  session_bucket_name   = "onolys-eval-sessions"
+  datasets_bucket       = "onolys-eval-datasets"
+  speech_object_prefix  = "eval-uploads/"
+  cors_origins          = ["https://eval.onolys.com"]
+  worker_concurrency    = 2
+  worker_max_instances  = 4
+  llm_secrets           = { OPENAI_API_KEY = "openai-api-key" }
+  stt_secrets           = { DEEPGRAM_API_KEY = "deepgram-api-key" }
   eval_max_per_provider = 2
 }
 
@@ -32,7 +26,7 @@ variables {
 run "eval_worker_runtime_boundary" {
   command = apply
   module {
-    source = "../modules/environment"
+    source = "./modules/environment"
   }
   override_resource {
     target = module.core.google_service_account.api
@@ -51,6 +45,28 @@ run "eval_worker_runtime_boundary" {
   assert {
     condition     = module.core.api_signed_url_member == "serviceAccount:test-api@onolys-eval.iam.gserviceaccount.com"
     error_message = "Only the eval backend runtime signs URLs."
+  }
+  assert {
+    condition = (
+      toset(one(module.core.sessions.cors).origin) == toset(var.cors_origins) &&
+      toset(one(module.core.sessions.cors).response_header) == toset(["Content-Type", "x-goog-content-length-range", "x-goog-if-generation-match"])
+    )
+    error_message = "Eval session storage must expose the generation-match response header."
+  }
+  assert {
+    condition = one([
+      for grant in module.core.grants : try(one(grant.condition).expression, "") if
+      try(grant.bucket == var.session_bucket_name, false) && grant.role == "roles/storage.objectViewer" &&
+      grant.member == "serviceAccount:${module.core.stt_service_agent_email}"
+    ]) == "resource.name.startsWith('projects/_/buckets/${var.session_bucket_name}/objects/eval-uploads/')"
+    error_message = "The Speech agent must read only the configured eval upload prefix in the session bucket."
+  }
+  assert {
+    condition = alltrue([
+      for service in [google_cloud_run_v2_service.eval_backend, google_cloud_run_v2_service.worker] :
+      one([for entry in service.template[0].containers[0].env : entry.value if entry.name == "SESSION_BUCKET"]) == var.session_bucket_name
+    ])
+    error_message = "New eval backend and worker services must receive the session bucket name."
   }
   assert {
     condition = (
@@ -73,36 +89,14 @@ run "eval_worker_runtime_boundary" {
     condition = {
       for entry in google_cloud_run_v2_service.eval_backend.template[0].containers[0].env :
       entry.name => entry.value_source[0].secret_key_ref[0].version if length(entry.value_source) > 0
-    } == { UID_HMAC_KEY = "31", ALLOWED_EMAILS = "32" }
-    error_message = "The eval backend must pin the HMAC and allowlist versions."
+    } == { UID_HMAC_KEY = "latest", ALLOWED_EMAILS = "latest" }
+    error_message = "The eval backend must use the latest HMAC and allowlist versions."
   }
   assert {
     condition = {
       for entry in google_cloud_run_v2_service.worker.template[0].containers[0].env :
       entry.name => entry.value_source[0].secret_key_ref[0].version if length(entry.value_source) > 0
-    } == { UID_HMAC_KEY = "31", ALLOWED_EMAILS = "32", OPENAI_API_KEY = "33", DEEPGRAM_API_KEY = "34" }
-    error_message = "The eval worker must share the backend's pins and pin each enabled provider key."
+    } == { UID_HMAC_KEY = "latest", ALLOWED_EMAILS = "latest", OPENAI_API_KEY = "latest", DEEPGRAM_API_KEY = "latest" }
+    error_message = "The eval worker must use the latest HMAC, allowlist and enabled provider key versions."
   }
-}
-
-run "eval_rejects_missing_provider_pin" {
-  command = plan
-  module {
-    source = "../modules/environment"
-  }
-  variables {
-    secret_versions = { UID_HMAC_KEY = "31", ALLOWED_EMAILS = "32", OPENAI_API_KEY = "33" }
-  }
-  expect_failures = [var.secret_versions]
-}
-
-run "eval_rejects_nonpositive_allowlist_pin" {
-  command = plan
-  module {
-    source = "../modules/environment"
-  }
-  variables {
-    secret_versions = { UID_HMAC_KEY = "31", ALLOWED_EMAILS = "0", OPENAI_API_KEY = "33", DEEPGRAM_API_KEY = "34" }
-  }
-  expect_failures = [var.secret_versions]
 }

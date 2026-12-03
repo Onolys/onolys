@@ -71,4 +71,4 @@ def test_factory_prices_are_lazy_without_cloud(services):
     factory = EvalServices(EvalConfig(**ENV))
     assert "prices" not in factory.__dict__
     assert isinstance(factory.prices, PriceBook)
-    assert "audio_bucket" not in factory.__dict__ and "repository" not in factory.__dict__
+    assert "session_bucket" not in factory.__dict__ and "repository" not in factory.__dict__

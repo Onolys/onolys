@@ -73,13 +73,13 @@ class EvalServices:
     def __init__(
         self, config: EvalConfig, *, queue=None, stt_factory=None, blobs: BlobStore | None = None,
         repository=None, datasets: BlobStore | None = None,
-        audio_bucket: BlobStore | None = None, worker=None,
+        session_bucket: BlobStore | None = None, worker=None,
     ):
         self.config = config
         self._worker, self._worker_lock = worker, Lock()
         for name, value in {
             "queue": queue, "stt_factory": stt_factory, "blobs": blobs, "repository": repository,
-            "datasets": datasets, "audio_bucket": audio_bucket,
+            "datasets": datasets, "session_bucket": session_bucket,
         }.items():
             if value is not None:
                 setattr(self, name, value)
@@ -92,7 +92,7 @@ class EvalServices:
     def blobs(self) -> BlobStore:
         config = self.config
         return build_blobs(
-            bucket=config.audio_bucket, project=config.project,
+            bucket=config.session_bucket, project=config.project,
             signer_email=config.blob_signer_email, local=config.is_local,
             local_root=config.fake_blob_dir, local_base_url=config.fake_blob_base_url,
         )
@@ -104,7 +104,7 @@ class EvalServices:
         )
 
     @cached_property
-    def audio_bucket(self) -> BlobStore:
+    def session_bucket(self) -> BlobStore:
         return self.blobs
 
     @cached_property

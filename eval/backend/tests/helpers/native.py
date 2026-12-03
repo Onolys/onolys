@@ -32,7 +32,7 @@ def firestore_services(root: Path, *, project="demo-test"):
     env = {
         "ENV": "test", "GCP_PROJECT": project, "REGION": "europe-west1",
         "AUTH_PROJECT": "demo-test", "ALLOWED_EMAILS": "allowed@example.test",
-        "AUDIO_BUCKET": "", "DATASETS_BUCKET": "datasets-test", "UID_HMAC_KEY": "test-key",
+        "SESSION_BUCKET": "", "DATASETS_BUCKET": "datasets-test", "UID_HMAC_KEY": "test-key",
         "TASKS_QUEUE": "eval", "TASKS_SA": "tasks@demo-test.iam.gserviceaccount.com",
         "MAX_PER_PROVIDER": "2", "WORKER_URL": "https://worker.example",
         "TASKS_OIDC_AUDIENCE": "https://worker.example",

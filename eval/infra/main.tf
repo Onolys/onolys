@@ -70,13 +70,13 @@ locals {
 }
 
 module "environment" {
-  source = "../modules/environment"
+  source = "./modules/environment"
 
   project              = var.project
   region               = var.region
   database_id          = "(default)"
   delete_protection    = true
-  audio_bucket_name    = coalesce(var.audio_bucket_name, "${var.project}-audio")
+  session_bucket_name  = var.session_bucket_name
   auth_project         = local.auth_project
   speech_object_prefix = "eval-uploads/"
   cors_origins         = local.eval_cors_origins
@@ -84,7 +84,6 @@ module "environment" {
   worker_max_instances = 4
   llm_secrets          = var.llm_secrets
   stt_secrets          = var.stt_secrets
-  secret_versions      = var.secret_versions
   placeholder_image    = var.placeholder_image
   datasets_bucket      = local.datasets_bucket
 

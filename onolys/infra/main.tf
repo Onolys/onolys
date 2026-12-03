@@ -39,7 +39,7 @@ module "environment" {
   region                   = var.region
   env                      = var.environment
   delete_protection        = true
-  audio_bucket_name        = var.audio_bucket_name
+  session_bucket_name      = var.session_bucket_name
   auth_project             = var.auth_project
   default_preset           = var.default_preset
   worker_concurrency       = var.worker_concurrency
@@ -49,7 +49,6 @@ module "environment" {
   session_cap_day          = var.session_cap_day
   llm_secrets              = var.llm_secrets
   stt_secrets              = var.stt_secrets
-  secret_versions          = var.secret_versions
   placeholder_image        = var.placeholder_image
   app_base_url             = var.app_base_url
   resend_secret_wired      = var.resend_secret_wired

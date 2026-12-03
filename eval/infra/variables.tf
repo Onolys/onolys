@@ -17,10 +17,9 @@ variable "hosting_site_id" {
   type        = string
 }
 
-variable "audio_bucket_name" {
-  description = "Globally unique bucket override; null uses PROJECT-audio."
+variable "session_bucket_name" {
+  description = "Globally unique session storage bucket name."
   type        = string
-  default     = null
 }
 
 variable "auth_project" {
@@ -49,12 +48,6 @@ variable "datasets_bucket_name" {
   description = "Globally unique new eval dataset bucket override; null uses PROJECT-datasets."
   type        = string
   default     = null
-}
-
-variable "secret_versions" {
-  description = "Secret Manager version numbers keyed by the Cloud Run environment variable name."
-  type        = map(string)
-  nullable    = false
 }
 
 variable "llm_secrets" {

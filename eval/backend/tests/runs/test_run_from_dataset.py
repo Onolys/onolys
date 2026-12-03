@@ -146,9 +146,9 @@ def test_empty_published_gold_map_keeps_a_session_transcript_only(services):
     assert services.repository.get_session(sid).gold_ref is None
 
 
-def test_dataset_runs_never_read_the_audio_bucket(services, tmp_path):
+def test_dataset_runs_never_read_the_session_bucket(services, tmp_path):
     audio = LocalBlobStore(tmp_path / "audio-only")
-    services.audio_bucket = audio
+    services.session_bucket = audio
 
     def forbidden(*args, **kwargs):
         raise AssertionError("A dataset run must use the dataset store for source blobs")

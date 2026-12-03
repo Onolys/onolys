@@ -2,15 +2,17 @@
 set -euo pipefail
 
 infra_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+environment_args=()
 case "${1:-}" in
-  prod|staging) environment="$1" ;;
-  *) echo 'Usage: infra/tf.sh <prod|staging> <terraform command> [arguments...]' >&2; exit 2 ;;
+  prod|staging) environment_args=("-var=environment=$1") ;;
+  eval) infra_dir="$(cd -- "$infra_dir/../../eval/infra" && pwd)" ;;
+  *) echo 'Usage: onolys/infra/tf.sh <prod|staging|eval> <terraform command> [arguments...]' >&2; exit 2 ;;
 esac
+env_dir="$infra_dir/$1"
 shift
 command="${1:-}"
 [ -n "$command" ] || { echo 'A Terraform command is required.' >&2; exit 2; }
 shift
-env_dir="$infra_dir/$environment"
 export TF_DATA_DIR="$env_dir/.terraform"
 terraform=(terraform "-chdir=$infra_dir")
 
@@ -24,7 +26,7 @@ esac
 case "$command" in
   plan|apply|destroy|refresh|console|test)
     variables=("-var-file=$env_dir/terraform.tfvars")
-    exec "${terraform[@]}" "$command" "${variables[@]}" "$@" "-var=environment=$environment"
+    exec "${terraform[@]}" "$command" "${variables[@]}" "$@" "${environment_args[@]}"
     ;;
   *) exec "${terraform[@]}" "$command" "$@" ;;
 esac

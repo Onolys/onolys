@@ -13,16 +13,9 @@ override_data {
 }
 
 variables {
-  project         = "onolys-eval"
-  hosting_site_id = "onolys-eval-app"
-  secret_versions = {
-    UID_HMAC_KEY      = "31"
-    ALLOWED_EMAILS    = "32"
-    GEMINI_API_KEY    = "33"
-    ANTHROPIC_API_KEY = "34"
-    OPENAI_API_KEY    = "35"
-    TYPESAFE_API_KEY  = "36"
-  }
+  project             = "onolys-eval"
+  hosting_site_id     = "onolys-eval-app"
+  session_bucket_name = "onolys-eval-sessions"
 }
 
 run "eval_project_with_own_identity" {
@@ -40,8 +33,8 @@ run "eval_project_with_own_identity" {
     error_message = "Eval uses only the default Firestore database."
   }
   assert {
-    condition     = output.audio_bucket == "onolys-eval-audio" && output.datasets_bucket == "onolys-eval-datasets"
-    error_message = "Default eval buckets must be newly owned by the eval project."
+    condition     = output.session_bucket == "onolys-eval-sessions" && output.datasets_bucket == "onolys-eval-datasets"
+    error_message = "Eval must expose separate session and dataset buckets owned by the eval project."
   }
   assert {
     condition = google_iam_workload_identity_pool_provider.github.attribute_condition == join(" && ", [

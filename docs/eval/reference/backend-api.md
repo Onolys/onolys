@@ -76,7 +76,7 @@ Model and evaluation kinds must agree. Jev uses `typesafe/jev-1.14.0/none` and r
 |---|---|
 | `ENV`, `GCP_PROJECT`, `REGION` | Service mode, cloud project and region. `local` and `test` select local storage and queues. |
 | `AUTH_PROJECT`, `ALLOWED_EMAILS`, `UID_HMAC_KEY` | Token issuer, verified-email allowlist and key for deriving user identifiers. |
-| `DATASETS_BUCKET`, `AUDIO_BUCKET` | Reference inputs and upload/output artifacts. Cloud Run requires both. |
+| `DATASETS_BUCKET`, `SESSION_BUCKET` | Reference inputs and upload/output artifacts. Cloud Run requires both. |
 | `TASKS_QUEUE`, `TASKS_SA`, `WORKER_URL`, `TASKS_OIDC_AUDIENCE` | Queue, task identity, worker address and expected token audience. |
 | `DEFAULT_PRESET`, `ROUTES_FILE` | Preset and route file used by eval execution. |
 | `PROD_ROUTES_FILE` | Catalog label only. The image defaults to `/app/config/prod/routes.yaml`. |

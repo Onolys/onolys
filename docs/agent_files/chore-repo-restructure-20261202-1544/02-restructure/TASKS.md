@@ -14,7 +14,9 @@ Source of truth: [PRD.md](PRD.md). Five PRs, one per phase (02a-02e), each branc
 
 **02c status**. PR [#193](https://github.com/Onolys/onolys/pull/193) merged as `464d48db`. The owner reported 39 passing checks, with the longest taking 3m 43s.
 
-**02d status**. Implementation, static checks, and review are complete. The PR will run behavioral suites and verify required job runtimes.
+**02d status**. PR [#194](https://github.com/Onolys/onolys/pull/194) merged as `1312dbfb`. The owner reported 39 passing checks, with the longest taking 3m 19s.
+
+**02e status**. Tasks 22–25 are complete. Task 26 cutover code, static checks, and review are complete. Behavioral suites will run in the PR. Staging and eval smoke checks follow the owner's merge and the resulting deployments. Task 27 follows those smoke checks. Task 28 follows the owner's production release and a passing production smoke test.
 
 | # | Task | Depends on | Status |
 |---|---|---|---|
@@ -39,11 +41,11 @@ Source of truth: [PRD.md](PRD.md). Five PRs, one per phase (02a-02e), each branc
 | 19 | 02d: Web `shared/` split and `app/index.css` (RQ9, D13) | 02b merged; may run parallel to 02c | done |
 | 20 | 02d: Test files into `tests/` folders (RQ10) | 02b merged; may run parallel to 02c | done |
 | 21 | 02d: Rules R7, R8 (RQ13) | 19, 20 | done |
-| 22 | 02e: Eval infra flatten, `tf.sh eval`, headers, stale paths (RQ11) | 02c, 02d merged | todo |
-| 23 | 02e: Secrets to `latest` (RQ11) | 22 | todo |
-| 24 | 02e: Additive session buckets (E1) and apply all envs (RQ12, D14) | 23 | todo |
-| 25 | 02e: Set `SESSION_BUCKET` on live services (RQ12) | 24 | todo |
-| 26 | 02e: Code rename to `SESSION_BUCKET`, remove old bucket from Terraform (RQ12) | 25 | todo |
+| 22 | 02e: Eval infra flatten, `tf.sh eval`, headers, stale paths (RQ11) | 02c, 02d merged | done |
+| 23 | 02e: Secrets to `latest` (RQ11) | 22 | done |
+| 24 | 02e: Additive session buckets (E1) and apply all envs (RQ12, D14) | 23 | done |
+| 25 | 02e: Set `SESSION_BUCKET` on live services (RQ12) | 24 | done |
+| 26 | 02e: Code rename to `SESSION_BUCKET`, remove old bucket from Terraform (RQ12) | 25 | in-progress |
 | 27 | 02e: Staging and eval wipe, old-bucket delete (RQ12, D14) | 26, owner merged | todo |
 | 28 | 02e: Prod wipe after owner release (RQ12, D14) | 27, owner prod release | todo |
 

@@ -32,7 +32,7 @@ def transcript(roles=True):
 def local_queue():
     from helpers.app import ENV
 
-    return TaskQueue(EvalConfig(**{**ENV, "ENV": "test", "AUDIO_BUCKET": ""}))
+    return TaskQueue(EvalConfig(**{**ENV, "ENV": "test", "SESSION_BUCKET": ""}))
 
 
 class Stt:
@@ -100,7 +100,7 @@ def upload_recording(c, services, filename="session.mp3", raw=b"ID3abc", content
     assert started.status_code == 200, started.text
     uid = started.json()["upload_id"]
     saved = services.repository.get_upload(uid)
-    services.audio_bucket.put_bytes(saved["input_path"], raw, content_type=content_type)
+    services.session_bucket.put_bytes(saved["input_path"], raw, content_type=content_type)
     completed = c.post(f"/v1/uploads/{uid}/complete", headers=AUTH)
     assert completed.status_code == 200, completed.text
     return completed.json()

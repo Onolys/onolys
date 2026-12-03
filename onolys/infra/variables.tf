@@ -23,8 +23,9 @@ variable "hosting_site_id" {
   type = string
 }
 
-variable "audio_bucket_name" {
-  type = string
+variable "session_bucket_name" {
+  description = "Globally unique session storage bucket name."
+  type        = string
 }
 
 variable "auth_project" {
@@ -160,12 +161,6 @@ variable "placeholder_image" {
 variable "stt_secrets" {
   type    = map(string)
   default = {}
-}
-
-variable "secret_versions" {
-  description = "Secret Manager version numbers keyed by the Cloud Run environment variable name."
-  type        = map(string)
-  nullable    = false
 }
 
 variable "llm_secrets" {

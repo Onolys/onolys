@@ -124,19 +124,19 @@ async def upload(request: Request):
         }
         # Blocking client calls run off the event loop so other requests keep flowing.
         await asyncio.to_thread(
-            services.audio_bucket.put_bytes, saved["input_path"], raw,
+            services.session_bucket.put_bytes, saved["input_path"], raw,
             content_type=saved["content_type"]
         )
         if gold:
             await asyncio.to_thread(
                 write_json,
-                services.audio_bucket,
+                services.session_bucket,
                 saved["gold_path"],
                 gold.model_dump(mode="json", by_alias=True),
             )
         await asyncio.to_thread(
             write_json,
-            services.audio_bucket,
+            services.session_bucket,
             saved["transcript_path"],
             transcript.model_dump(mode="json"),
         )

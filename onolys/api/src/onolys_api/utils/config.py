@@ -67,7 +67,7 @@ class Settings(BaseSettings):
     gcp_project: str = ""
     region: str = ""
     auth_project: str = ""
-    audio_bucket: str = ""
+    session_bucket: str = ""
     fake_blob_dir: str = ""  # local/test blob folder; empty = a temp dir
     fake_blob_base_url: str = ""  # where clients reach local signed URLs; empty = the default
     blob_signer_email: str = ""  # IAM signBlob service account on Cloud Run
@@ -179,7 +179,7 @@ class Settings(BaseSettings):
             if self.adapters == "real":
                 required = ["GCP_PROJECT", "REGION", "AUTH_PROJECT"]
                 if self.service_mode in ("api", "worker"):
-                    required += ["AUDIO_BUCKET", "TASKS_QUEUE", "TASKS_SA", "WORKER_URL"]
+                    required += ["SESSION_BUCKET", "TASKS_QUEUE", "TASKS_SA", "WORKER_URL"]
                 if self.service_mode == "api":
                     required += ["VOICE_URL"]
                 for name in required:
