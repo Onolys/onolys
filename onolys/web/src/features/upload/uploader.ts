@@ -106,8 +106,10 @@ export class UploadJob {
     return this.state.phase === "done" && this.listeners.size === 0;
   }
 
+  /** Read the current progress and phase snapshot used to render the upload slot. */
   getState = (): UploadState => this.state;
 
+  /** Notify a listener on state changes and let the registry reconsider eviction on unsubscribe. */
   subscribe = (fn: () => void): (() => void) => {
     this.listeners.add(fn);
     return () => {
