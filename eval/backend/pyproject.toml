@@ -45,23 +45,21 @@ target-version = "py312"
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "TID251"]
 
-# Eval imports service adapters and shared utilities from the pinned API.
-# Ruff also rejects accidentally restoring any removed product-worker imports.
+# Eval imports API service adapters and shared utilities.
 [tool.ruff.lint.flake8-tidy-imports.banned-api]
-"onolys_api.adapters".msg = "Use onolys_api.external adapters and onolys_api.utils."
 "onolys_api.app".msg = "Use onolys_api.external adapters and onolys_api.utils."
 "onolys_api.audio".msg = "Use onolys_api.external adapters and onolys_api.utils."
+"onolys_api.auth".msg = "Use onolys_api.external adapters and onolys_api.utils."
 "onolys_api.email".msg = "Use onolys_api.external adapters and onolys_api.utils."
-"onolys_api.engines".msg = "Use onolys_api.external adapters and onolys_api.utils."
 "onolys_api.factory".msg = "Use onolys_api.external adapters and onolys_api.utils."
-"onolys_api.jobs".msg = "Use onolys_api.external adapters and onolys_api.utils."
 "onolys_api.pipeline".msg = "Use onolys_api.external adapters and onolys_api.utils."
 "onolys_api.rating".msg = "Use onolys_api.external adapters and onolys_api.utils."
-"onolys_api.repo".msg = "Use onolys_api.external adapters and onolys_api.utils."
-"onolys_api.sessions".msg = "Use onolys_api.external adapters and onolys_api.utils."
+"onolys_api.reports".msg = "Use onolys_api.external adapters and onolys_api.utils."
 "onolys_api.routes".msg = "Use onolys_api.external adapters and onolys_api.utils."
-"onolys_api.storage".msg = "Use onolys_api.external adapters and onolys_api.utils."
-"onolys_api.transcript_store".msg = "Use onolys_api.external adapters and onolys_api.utils."
+"onolys_api.runs".msg = "Use onolys_api.external adapters and onolys_api.utils."
+"onolys_api.sessions".msg = "Use onolys_api.external adapters and onolys_api.utils."
+"onolys_api.tasks".msg = "Use onolys_api.external adapters and onolys_api.utils."
+"onolys_api.transcription".msg = "Use onolys_api.external adapters and onolys_api.utils."
 "onolys_api.usage".msg = "Use onolys_api.external adapters and onolys_api.utils."
 "onolys_api.voice".msg = "Use onolys_api.external adapters and onolys_api.utils."
 

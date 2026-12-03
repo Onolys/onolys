@@ -61,9 +61,7 @@ select = ["E", "F", "I", "UP", "B", "TID251"]
 "onolys_api.external.firestore.store.update_unowned_doc".msg = "Use the owner-scoped API update_doc with uid."
 "onolys_api.external.firestore.store.query_unowned".msg = "Use the owner-scoped API query with uid."
 
-# Engine boundary: the API and its tests import only `from onolys_engine import ...`, never a
-# submodule. Run from `api/` so `tests` resolves to `api/tests`.
-# Enforced by import-linter (`lint-imports pyproject.toml`, run from `api/`), see below.
+# Run `lint-imports pyproject.toml` from `onolys/api` so `tests` resolves to the API tests.
 [tool.importlinter]
 root_packages = ["onolys_api", "onolys_engine", "tests"]
 include_external_packages = true
@@ -76,47 +74,24 @@ forbidden_modules = ["onolys_engine.**"]
 allow_indirect_imports = true
 
 [[tool.importlinter.contracts]]
-name = "transcription has no app or application lifecycle imports"
-type = "forbidden"
-source_modules = ["onolys_api.transcription"]
-forbidden_modules = [
-    "onolys_api.app", "onolys_api.pipeline",
-    "onolys_api.sessions",
+name = "API layers depend downward from assembly to utilities"
+type = "layers"
+containers = ["onolys_api"]
+exhaustive = true
+# A colon allows the modules in a layer to import one another.
+layers = [
+    "app : factory",
+    "routes",
+    "audio : auth : email : pipeline : rating : reports : runs : sessions : tasks : transcription : usage : voice",
+    "external",
+    "utils",
 ]
-# The worker needs persisted inputs, while lifecycle transitions stay injected.
-ignore_imports = [
-    "onolys_api.transcription.transcribe -> onolys_api.sessions.docs",
-    "onolys_api.transcription.transcribe -> onolys_api.sessions.models",
-]
-allow_indirect_imports = true
 
 [[tool.importlinter.contracts]]
-name = "tasks have no app or application lifecycle imports"
-type = "forbidden"
-source_modules = ["onolys_api.tasks"]
-forbidden_modules = [
-    "onolys_api.app", "onolys_api.sessions", "onolys_api.pipeline",
-]
-# The runner reads and writes records. The app supplies the lifecycle callbacks.
-ignore_imports = [
-    "onolys_api.tasks.runner -> onolys_api.sessions.docs",
-    "onolys_api.tasks.runner -> onolys_api.sessions.models",
-]
-allow_indirect_imports = true
-
-[[tool.importlinter.contracts]]
-name = "persistence and auth have no app or lifecycle imports"
-type = "forbidden"
-source_modules = [
-    "onolys_api.external.firestore", "onolys_api.external.gcs",
-    "onolys_api.sessions.docs", "onolys_api.sessions.models", "onolys_api.usage.docs",
-    "onolys_api.auth", "onolys_api.routes.local_blob",
-]
-forbidden_modules = [
-    "onolys_api.app", "onolys_api.sessions", "onolys_api.sessions.*", "onolys_api.pipeline",
-]
-ignore_imports = ["onolys_api.sessions.docs -> onolys_api.sessions.models"]
-allow_indirect_imports = true
+name = "API routes are imported by assembly and tests"
+type = "protected"
+protected_modules = ["onolys_api.routes"]
+allowed_importers = ["onolys_api.app", "onolys_api.factory", "tests"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
