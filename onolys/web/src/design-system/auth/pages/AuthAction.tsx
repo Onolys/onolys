@@ -43,6 +43,7 @@ export interface AuthActionProps {
   allowedHosts?: readonly string[];
 }
 
+/** Dispatch supported email-link modes by their one-time code and show recovery guidance for unsupported or incomplete links. */
 export function AuthAction({ allowedHosts = NO_HOSTS }: AuthActionProps = {}) {
   const { search } = useLocation();
   const params = new URLSearchParams(search);
@@ -67,6 +68,7 @@ export function AuthAction({ allowedHosts = NO_HOSTS }: AuthActionProps = {}) {
   );
 }
 
+/** Apply the one-time code only after a click so mail scanners cannot consume it during prefetch. */
 function VerifyEmailAction({ oobCode, continueUrl, hosts }: { oobCode: string; continueUrl: string | null; hosts: readonly string[] }) {
   const { service, user } = useAuth();
   const navigate = useNavigate();
@@ -187,6 +189,7 @@ function CheckFailed({ message, onRetry }: { message: string; onRetry: () => voi
   );
 }
 
+/** Check the link before showing the new-password form, then return to sign-in with the email prefilled. */
 function ResetPasswordAction({ oobCode }: { oobCode: string }) {
   const { service } = useAuth();
   const [busy, setBusy] = useState(false);
@@ -253,6 +256,7 @@ const COPY: Record<EmailChangeKind, { title: string; button: string; doneTitle: 
   recoverEmail: { title: "Restore your email", button: "Restore this email", doneTitle: "Email restored" },
 };
 
+/** Check the link before offering to confirm or restore the address, then guide the user based on whether sign-in survived. */
 function EmailChangeAction({ mode, oobCode, continueUrl, hosts }: { mode: EmailChangeKind; oobCode: string; continueUrl: string | null; hosts: readonly string[] }) {
   const { service } = useAuth();
   const navigate = useNavigate();

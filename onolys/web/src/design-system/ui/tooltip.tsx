@@ -3,6 +3,7 @@ import * as React from "react";
 import { cn } from "../lib/cn";
 import { Tooltip as TooltipPrimitive } from "radix-ui";
 
+/** Open hover hints immediately by default and allow callers to set a delay for the group. */
 function TooltipProvider({
   delayDuration = 0,
   ...props
@@ -16,12 +17,14 @@ function TooltipProvider({
   );
 }
 
+/** Share Radix visibility state and accessible text across one hint’s trigger and popup. */
 function Tooltip({
   ...props
 }: React.ComponentProps<typeof TooltipPrimitive.Root>) {
   return <TooltipPrimitive.Root data-slot="tooltip" {...props} />;
 }
 
+/** Give the hint’s anchor a touch-sized target and a visible keyboard focus ring. */
 function TooltipTrigger({
   className,
   ...props
@@ -38,6 +41,7 @@ function TooltipTrigger({
   );
 }
 
+/** Portal the hint with an arrow and animate its entrance from the side where Radix places it. */
 function TooltipContent({
   className,
   sideOffset = 0,

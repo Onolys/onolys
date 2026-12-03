@@ -5,6 +5,7 @@ import { AUTH_PATHS } from "../constants";
 /** Pages that are never a sensible post-login target (they would loop or dead-end). */
 const BLOCKED = new Set<string>([AUTH_PATHS.login, AUTH_PATHS.signup, AUTH_PATHS.forgotPassword, AUTH_PATHS.action]);
 
+/** Accept same-origin return paths and fall back to home for malformed URLs or auth pages that could loop. */
 export function readNext(search: string): string {
   const raw = new URLSearchParams(search).get("next");
   // eslint-disable-next-line no-control-regex -- control chars are stripped by URL parsers, hiding "//host"
@@ -21,6 +22,7 @@ export function readNext(search: string): string {
   return raw;
 }
 
+/** Check whether the validated return destination differs from home before adding it to another auth link. */
 function hasNext(search: string): boolean {
   return readNext(search) !== "/";
 }
@@ -31,11 +33,13 @@ export function withNext(path: string, search: string): string {
   return hasNext(search) ? `${path}?next=${encodeURIComponent(next)}` : path;
 }
 
+/** Carry the current path and query through sign-in, omitting the return parameter on the home page. */
 export function loginUrl(pathname: string, search: string): string {
   const target = pathname + search;
   return target === "/" ? AUTH_PATHS.login : `${AUTH_PATHS.login}?next=${encodeURIComponent(target)}`;
 }
 
+/** Carry the current path and query through email verification, omitting the return parameter on the home page. */
 export function verifyUrl(pathname: string, search: string): string {
   const target = pathname + search;
   return target === "/" ? AUTH_PATHS.verifyEmail : `${AUTH_PATHS.verifyEmail}?next=${encodeURIComponent(target)}`;

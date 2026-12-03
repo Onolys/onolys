@@ -2,6 +2,7 @@ import { useCallback, useState } from "react";
 import { errorCode, mapAuthError, type MappedAuthError } from "../errors";
 import { ERROR_ID } from "./parts";
 
+/** Keep provider and validation errors in one state and link the affected input to the accessible error summary. */
 export function useFormError() {
   const [error, setError] = useState<MappedAuthError | null>(null);
   const fail = useCallback((err: unknown) => setError(mapAuthError(errorCode(err))), []);

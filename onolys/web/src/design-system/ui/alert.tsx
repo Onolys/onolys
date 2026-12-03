@@ -19,6 +19,7 @@ const alertVariants = cva(
   },
 );
 
+/** Announce notices with the alert role by default and vary their tone for destructive messages. */
 function Alert({
   className,
   variant,
@@ -34,6 +35,7 @@ function Alert({
   );
 }
 
+/** Place supporting copy in the text column and space paragraphs for multi-line messages. */
 function AlertDescription({
   className,
   ...props

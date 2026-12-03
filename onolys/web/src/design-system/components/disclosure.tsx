@@ -5,6 +5,7 @@ import { useId, useState, type ReactNode } from "react";
 /** Collapsed-by-default section. `label` is a verb ("Show data"); content is not rendered while collapsed. Uses a native button so Enter/Space work. */
 export type DisclosureProps = { label: string; defaultOpen?: boolean; children: ReactNode };
 
+/** Toggle a section from a keyboard-accessible button and mount its contents only while expanded. */
 export function Disclosure({ label, defaultOpen = false, children }: DisclosureProps) {
   const [open, setOpen] = useState(defaultOpen);
   const id = useId();

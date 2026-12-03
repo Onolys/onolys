@@ -4,6 +4,7 @@ import { errorCode, mapAuthError } from "../errors";
 /** Firebase action-code failures that mean the link itself is dead (not a transient error). */
 const EXPIRED = new Set(["auth/invalid-action-code", "auth/expired-action-code"]);
 
+/** Distinguish dead email links from transient failures so the screen can offer the right recovery action. */
 export function isExpiredCode(err: unknown): boolean {
   return EXPIRED.has(errorCode(err) ?? "");
 }

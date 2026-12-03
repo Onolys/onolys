@@ -2,6 +2,7 @@
 import * as React from "react";
 import { cn } from "../lib/cn";
 
+/** Group related content in a bordered surface with a padded, vertically spaced layout. */
 function Card({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
@@ -15,6 +16,7 @@ function Card({ className, ...props }: React.ComponentProps<"div">) {
   );
 }
 
+/** Set up a container-query grid for a heading and its supporting copy with the panel’s shared inset. */
 function CardHeader({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
@@ -28,6 +30,7 @@ function CardHeader({ className, ...props }: React.ComponentProps<"div">) {
   );
 }
 
+/** Style the supporting copy with smaller, muted text below the heading. */
 function CardDescription({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
@@ -38,6 +41,7 @@ function CardDescription({ className, ...props }: React.ComponentProps<"div">) {
   );
 }
 
+/** Align the panel body with the horizontal inset used by its other sections. */
 function CardContent({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
@@ -48,6 +52,7 @@ function CardContent({ className, ...props }: React.ComponentProps<"div">) {
   );
 }
 
+/** Align trailing controls in a row and add spacing above them when a top border is present. */
 function CardFooter({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div

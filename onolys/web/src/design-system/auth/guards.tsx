@@ -3,6 +3,7 @@ import { AUTH_PATHS } from "../constants";
 import { useAuth } from "./AuthProvider";
 import { loginUrl, readNext, verifyUrl, withNext } from "./next";
 
+/** Announce the wait for the initial auth state in a polite live region. */
 function Loading() {
   return (
     <p role="status" aria-live="polite">

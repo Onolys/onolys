@@ -7,6 +7,7 @@ function Table({ className, ...props }: React.ComponentProps<"table">) {
   return <table data-slot="table" role="table" className={cn("ui-table w-full caption-bottom text-sm", className)} {...props} />;
 }
 
+/** Keep column headings grouped for assistive technology when the mobile layout overrides native table display. */
 function TableHeader({ className, ...props }: React.ComponentProps<"thead">) {
   return (
     // eslint-disable-next-line jsx-a11y/no-redundant-roles -- The stacked layout can change the native display role.
@@ -19,6 +20,7 @@ function TableHeader({ className, ...props }: React.ComponentProps<"thead">) {
   );
 }
 
+/** Preserve the row-group role when rows stack on mobile and omit the border on the last row. */
 function TableBody({ className, ...props }: React.ComponentProps<"tbody">) {
   return (
     // eslint-disable-next-line jsx-a11y/no-redundant-roles -- A stacked tbody uses display: block.
@@ -31,6 +33,7 @@ function TableBody({ className, ...props }: React.ComponentProps<"tbody">) {
   );
 }
 
+/** Preserve row semantics in the stacked layout and highlight hovered, expanded, or selected rows. */
 function TableRow({ className, ...props }: React.ComponentProps<"tr">) {
   return (
     <tr
@@ -45,6 +48,7 @@ function TableRow({ className, ...props }: React.ComponentProps<"tr">) {
   );
 }
 
+/** Derive row or column heading semantics from scope and let long labels wrap within the available width. */
 function TableHead({ className, scope = "col", ...props }: React.ComponentProps<"th">) {
   return (
     <th

@@ -4,6 +4,7 @@ import { cn } from "../lib/cn";
 import { CheckIcon } from "lucide-react";
 import { Checkbox as CheckboxPrimitive } from "radix-ui";
 
+/** Render a touch-sized toggle with a visible indicator in both checked and mixed states. */
 function Checkbox({
   className,
   ...props

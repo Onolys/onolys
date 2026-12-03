@@ -8,6 +8,7 @@ import { AlertDialog as AlertDialogPrimitive } from "radix-ui";
 import { Button } from "./button";
 import { ModalBackdrop, ModalContext, useModalState } from "../lib/modal";
 
+/** Share the confirmation’s open state with the Radix root and the backdrop’s body scroll lock. */
 function AlertDialog({
   open,
   defaultOpen,
@@ -26,6 +27,7 @@ function AlertDialog({
   );
 }
 
+/** Place the confirmation and its backdrop in Radix’s portal outside the triggering layout. */
 function AlertDialogPortal({
   ...props
 }: React.ComponentProps<typeof AlertDialogPrimitive.Portal>) {
@@ -34,12 +36,14 @@ function AlertDialogPortal({
   );
 }
 
+/** Use the shared context-aware backdrop for confirmations that block interaction with the page. */
 function AlertDialogOverlay(
   props: React.ComponentProps<typeof AlertDialogPrimitive.Overlay>,
 ) {
   return <ModalBackdrop data-slot="alert-dialog-overlay" {...props} />;
 }
 
+/** Center a scrollable confirmation above its backdrop and offer a narrower maximum width for compact prompts. */
 function AlertDialogContent({
   className,
   size = "default",
@@ -63,6 +67,7 @@ function AlertDialogContent({
   );
 }
 
+/** Center the heading block and left-align it on wider screens when the confirmation uses its default size. */
 function AlertDialogHeader({
   className,
   ...props
@@ -79,6 +84,7 @@ function AlertDialogHeader({
   );
 }
 
+/** Stack actions in reverse order on narrow screens and arrange them in two columns for compact prompts. */
 function AlertDialogFooter({
   className,
   ...props
@@ -95,6 +101,7 @@ function AlertDialogFooter({
   );
 }
 
+/** Expose the confirmation’s accessible name through Radix and give it a prominent heading style. */
 function AlertDialogTitle({
   className,
   ...props
@@ -111,6 +118,7 @@ function AlertDialogTitle({
   );
 }
 
+/** Associate supporting copy with the confirmation for assistive technology and display it in muted text. */
 function AlertDialogDescription({
   className,
   ...props
@@ -124,6 +132,7 @@ function AlertDialogDescription({
   );
 }
 
+/** Dismiss the confirmation through Radix and use the shared outlined button style by default. */
 function AlertDialogCancel({
   className,
   variant = "outline",

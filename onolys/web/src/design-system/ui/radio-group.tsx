@@ -3,10 +3,12 @@ import * as React from "react";
 import { cn } from "../lib/cn";
 import { RadioGroup as RadioGroupPrimitive } from "radix-ui";
 
+/** Lay out mutually exclusive options in a row that wraps as space runs out. */
 function RadioGroup({ className, ...props }: React.ComponentProps<typeof RadioGroupPrimitive.Root>) {
   return <RadioGroupPrimitive.Root data-slot="radio-group" className={cn("flex flex-wrap gap-x-8 gap-y-2", className)} {...props} />;
 }
 
+/** Show the selected option with a centered dot inside a touch-sized target. */
 function RadioGroupItem({ className, ...props }: React.ComponentProps<typeof RadioGroupPrimitive.Item>) {
   return (
     <RadioGroupPrimitive.Item

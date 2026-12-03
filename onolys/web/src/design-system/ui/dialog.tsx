@@ -9,6 +9,7 @@ import { Dialog as DialogPrimitive } from "radix-ui";
 import { Button } from "./button";
 import { ModalBackdrop, ModalContext, useModalState } from "../lib/modal";
 
+/** Keep the Radix root and shared backdrop in sync, and lock scrolling only for modal instances. */
 function Dialog({
   open,
   defaultOpen,
@@ -24,18 +25,21 @@ function Dialog({
   );
 }
 
+/** Render the popup through Radix outside the layout of its trigger. */
 function DialogPortal({
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Portal>) {
   return <DialogPrimitive.Portal data-slot="dialog-portal" {...props} />;
 }
 
+/** Draw the shared dimming layer according to the popup’s open and modal state. */
 function DialogOverlay(
   props: React.ComponentProps<typeof DialogPrimitive.Overlay>,
 ) {
   return <ModalBackdrop data-slot="dialog-overlay" {...props} />;
 }
 
+/** Center a scrollable panel over the backdrop and show an accessible corner close control by default. */
 function DialogContent({
   className,
   children,
@@ -70,6 +74,7 @@ function DialogContent({
   );
 }
 
+/** Stack the heading and supporting text, centered on narrow screens and left-aligned at wider widths. */
 function DialogHeader({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
@@ -80,6 +85,7 @@ function DialogHeader({ className, ...props }: React.ComponentProps<"div">) {
   );
 }
 
+/** Stack actions in reverse order on narrow screens and optionally append an outlined close action. */
 function DialogFooter({
   className,
   showCloseButton = false,
@@ -107,6 +113,7 @@ function DialogFooter({
   );
 }
 
+/** Set the accessible name of the popup through Radix and display it as a prominent heading. */
 function DialogTitle({
   className,
   ...props
@@ -120,6 +127,7 @@ function DialogTitle({
   );
 }
 
+/** Associate supporting text with the popup for assistive technology and give it a muted style. */
 function DialogDescription({
   className,
   ...props

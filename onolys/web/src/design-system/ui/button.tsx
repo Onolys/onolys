@@ -37,6 +37,7 @@ const buttonVariants = cva(
   },
 );
 
+/** Apply consistent action sizes, focus styling, and hit targets, including when a child supplies the interactive element. */
 function Button({
   className,
   variant = "default",

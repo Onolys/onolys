@@ -2,6 +2,7 @@
 import * as React from "react";
 import { cn } from "../lib/cn";
 
+/** Let the native field grow with its content while sharing focus and validation styling with other inputs. */
 function Textarea({ className, ...props }: React.ComponentProps<"textarea">) {
   return (
     <textarea

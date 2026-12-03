@@ -2,6 +2,7 @@
 import * as React from "react";
 import { cn } from "../lib/cn";
 
+/** Style native fields with touch-sized controls, visible validation states, and a matching file picker button. */
 function Input({ className, type, ...props }: React.ComponentProps<"input">) {
   return (
     <input

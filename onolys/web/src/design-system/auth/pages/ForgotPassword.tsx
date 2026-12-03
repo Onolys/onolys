@@ -15,6 +15,7 @@ export const RESET_CONFIRMATION = "If an account exists for that address, we've 
 // "invalid-email" is about the input, not the account.
 const SHOWN = new Set(["auth/network-request-failed", "auth/too-many-requests", "auth/invalid-email", "email/unavailable"]);
 
+/** Request a reset link and show a generic confirmation that keeps account existence private. */
 export function ForgotPassword() {
   const { service } = useAuth();
   const { search } = useLocation();

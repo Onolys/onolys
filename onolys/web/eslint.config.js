@@ -4,8 +4,6 @@ export default await baseEslintConfig({
   appRoot: import.meta.dirname,
   ignores: ["src/api/schema.d.ts", "src/api/report.d.ts"],
   jsdocBaseline: [
-    // W1
-    "src/design-system/**",
     // W2
     "src/api/**",
     "src/app/**",

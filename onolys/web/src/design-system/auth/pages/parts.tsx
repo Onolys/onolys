@@ -73,6 +73,7 @@ export function PasswordField({ id, formError, name = "password", ...input }: { 
 /** Set-a-password hint shown under new-password fields. */
 export const PASSWORD_HINT = `At least ${MIN_PASSWORD_LENGTH} characters. No other rules.`;
 
+/** Start Google sign-in through a separate button that skips form submission and is disabled during auth work. */
 export function GoogleButton({ busy, onClick }: { busy: boolean; onClick: () => void }) {
   return (
     <Button type="button" variant="outline" disabled={busy} onClick={onClick}>
