@@ -72,7 +72,8 @@ The [product architecture diagram](architecture.md#product) shows the recording 
 
 - [Product reference index](onolys/reference/README.md) lists interface, configuration, and infrastructure references.
 - [Product configuration](onolys/reference/configuration.md) lists runtime settings and where to configure them.
-- [Product infrastructure](onolys/reference/infra.md) maps the services and resources that run the product.
+- [Product infrastructure](onolys/reference/infra.md) maps environments, services, Terraform, scaling, secrets, login, alerts, and Firebase files.
+- [Data model](onolys/reference/data-model.md) explains the Firestore collections, the session bucket layout, and the upload flow.
 - [Product API](onolys/reference/public-api.md) covers authentication, endpoints, and how clients follow session progress.
 - [Transcript format](onolys/reference/transcript-format.md) describes speakers, turns, and timestamps.
 - [Report warnings](onolys/reference/warnings.md) explains warnings about input quality and the resulting codes.

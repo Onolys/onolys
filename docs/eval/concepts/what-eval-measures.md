@@ -19,14 +19,14 @@ Read the [dataset coverage](datasets.md) before interpreting agreement. A source
 ```mermaid
 flowchart TD
     Launch["Launch with sessions, evaluations, models and repeats"]
-    Launch --> Matrix["Check the evaluation, model, session and repeat matrix"]
-    Matrix --> Pin["Pin transcript, coding settings, model route and any human labels"]
-    Pin --> Runs["Save one run per evaluation and model combo"]
-    Runs --> Scheduler["Scheduler queues a cell for each session and repeat"]
-    Scheduler --> Worker["Cell worker loads pinned inputs"]
-    Worker --> Engine["Engine runs the selected evaluation"]
-    Engine --> Output["Save cell output, timing and usage"]
-    Output --> Compare["Compare finished runs and inspect evidence"]
+    Launch -->|"request"| Matrix["Check the evaluation, model, session and repeat matrix"]
+    Matrix -->|"valid combinations"| Pin["Pin transcript, coding settings, model route and any human labels"]
+    Pin -->|"frozen inputs"| Runs["Save one run per evaluation and model combo"]
+    Runs -->|"saved runs"| Scheduler["Scheduler queues a cell for each session and repeat"]
+    Scheduler -->|"queued cell"| Worker["Cell worker loads pinned inputs"]
+    Worker -->|"pinned inputs"| Engine["Engine runs the selected evaluation"]
+    Engine -->|"codes and report"| Output["Save cell output, timing and usage"]
+    Output -->|"finished runs"| Compare["Compare finished runs and inspect evidence"]
 ```
 Source: [Launch and run creation](../../../eval/backend/src/onolys_eval_backend/runs/create.py), [matrix](../../../eval/backend/src/onolys_eval_backend/matrix.py), [input pinning](../../../eval/backend/src/onolys_eval_backend/eval_sessions.py), [scheduler](../../../eval/backend/src/onolys_eval_backend/scheduler/tick.py), [cell worker](../../../eval/backend/src/onolys_eval_backend/cell_worker.py) and [compare loader](../../../eval/backend/src/onolys_eval_backend/compare/loader.py).
 

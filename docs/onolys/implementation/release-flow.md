@@ -32,6 +32,19 @@ Product and eval CI run on pull requests and pushes to `main`. Their `changes` j
 2. `resolve` reads the staging registry with a read-only identity. It requires a Cloud Run revision on each staging service (API, worker and voice) with the selected commit in `GIT_SHA` and a matching image digest. A revision can match the registry digest or a platform digest listed in its image index. Production uses the registry digest. `build-web` follows `resolve` and produces the frontend artifact for the selected commit before the production review. [Production workflow](../../../.github/workflows/prod-deploy-prod.yml) · [Revision matching](../../../scripts/ci/staging_ran_image.py)
 3. `deploy-api`, `deploy-worker`, `deploy-voice`, Firestore `rules` and Hosting `web` wait for the web build and the shared GitHub `production` environment approval. `smoke` then verifies the production API's reported commit through Hosting. After all deployment jobs and smoke succeed, `tag` creates a new annotated `prod-YYYY-MM-DD.N` tag, including for rollbacks and redeploys. If GitHub rejects the tag push because of workflow permissions, the job summary records the deployed commit and commands for pushing the tag manually. [Production workflow](../../../.github/workflows/prod-deploy-prod.yml) · [Cloud Run deploy](../../../.github/workflows/_deploy-cloudrun.yml) · [Hosting deploy](../../../.github/workflows/_deploy-hosting.yml) · [Missing production tag](../reference/infra.md#if-the-prod-tag-is-missing)
 
+## What a deploy covers
+
+A deploy ships code and settings only. No workflow runs Terraform. Terraform changes are applied by hand, as described in [Who changes what](../reference/infra.md#who-changes-what).
+
+| | Staging (automatic) | Production (manual) |
+| --- | --- | --- |
+| Starts | After push CI passes on `main`, or **Run workflow** in GitHub Actions | **Run workflow** in GitHub Actions only |
+| Gate | The scope check asks "did anything in the product area change since the last green staging deploy?" | None. Production always deploys everything. |
+| What redeploys | All or nothing. If anything in the area changed, api, worker, voice, Firestore rules and Hosting all redeploy. If not, all of them skip. | api, worker, voice, Firestore rules and Hosting, every time |
+| Approval | None (`staging` GitHub environment) | A required reviewer approves in the `production` GitHub environment |
+
+Redeploying rules or Hosting that did not change is harmless: the content is the same and the deploy only publishes a new version of it. [Scope workflow](../../../.github/workflows/_deploy-scope.yml) · [Staging workflow](../../../.github/workflows/prod-deploy-staging.yml) · [Production workflow](../../../.github/workflows/prod-deploy-prod.yml)
+
 ## Eval
 
 `eval-deploy` follows successful push-triggered `eval-ci` on this repository's `main`, with the same scope logic applied to the eval area. Manual dispatch supports the same dry-run and comparison-base inputs. For a selected deploy, `build` verifies that the exact commit is still current `main` and passed eval push CI. `firestore` then publishes rules and waits for indexes. Next, `deploy-worker` and `deploy-backend` run in order. `build-site` builds the frontend after the backend deploy, and `site` publishes it to Hosting. `smoke` uses HTTP requests to verify that an anonymous call to the backend's `/v1/me` returns `401` and the Hosting `Content-Security-Policy` header contains the backend origin. [Eval deployment workflow](../../../.github/workflows/eval-deploy.yml) · [Eval infrastructure](../../eval/implementation/eval-infrastructure.md)

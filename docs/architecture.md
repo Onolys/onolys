@@ -10,16 +10,16 @@ A session starts with a recording, a transcript, or an AI practice interview. A 
 
 ```mermaid
 flowchart TD
-    Recording["Upload recording"] --> Audio["Validate and transcribe recording"]
-    Audio --> Inputs["Confirm clinician and change goal"]
-    Transcript["Upload prepared transcript"] --> Inputs
+    Recording["Upload recording"] -->|"audio file"| Audio["Validate and transcribe recording"]
+    Audio -->|"transcript"| Inputs["Confirm clinician and change goal"]
+    Transcript["Upload prepared transcript"] -->|"transcript with speaker labels"| Inputs
     Inputs -->|"Quota available"| Queue["Queue coding run"]
     Inputs -->|"Quota limit reached"| Held["First run on hold"]
     Held -->|"Select Start when quota is available"| Queue
-    Queue --> Prepare["Prepare and segment transcript"]
-    Prepare --> Code["Code, rate and score"]
-    Code --> Assemble["Generate tips and build report"]
-    Assemble --> Ready["Report ready"]
+    Queue -->|"worker starts the engine"| Prepare["Prepare and segment transcript"]
+    Prepare -->|"volleys"| Code["Code, rate and score"]
+    Code -->|"codes, ratings, scores"| Assemble["Generate tips and build report"]
+    Assemble -->|"report saved"| Ready["Report ready"]
 ```
 Source: [Audio upload and completion](../onolys/api/src/onolys_api/routes/audio.py), [transcript and speaker confirmation](../onolys/api/src/onolys_api/routes/transcript.py), [change goal submission](../onolys/api/src/onolys_api/routes/rating.py), [first-run queueing](../onolys/api/src/onolys_api/pipeline/start.py), [Start action](../onolys/web/src/features/session/SessionPage.tsx), [worker dispatch](../onolys/api/src/onolys_api/routes/tasks.py), [MITI pipeline](../onolys/engine/src/onolys_engine/config/evaluations/miti/pipeline.yaml) and [report publication](../onolys/api/src/onolys_api/pipeline/run.py).
 
@@ -42,15 +42,15 @@ The evaluation site uses the same engine to compare model configurations on save
 
 ```mermaid
 flowchart TD
-    Web["Eval web app"] --> Api["Eval backend"]
-    Source["Dataset or uploaded session"] --> Api
-    Api --> Schedule["Scheduler"]
-    Schedule --> Cell["Session, combination and repeat"]
-    Cell --> Engine["MITI engine"]
-    Engine --> Saved["Saved cell output"]
-    Saved --> Compare["Compare and metrics"]
+    Web["Eval web app"] -->|"launch request"| Api["Eval backend"]
+    Source["Dataset or uploaded session"] -->|"sessions to pin"| Api
+    Api -->|"queues a scheduling round"| Schedule["Scheduler"]
+    Schedule -->|"queues one cell each"| Cell["Session, combination and repeat"]
+    Cell -->|"pinned inputs"| Engine["MITI engine"]
+    Engine -->|"codes and report"| Saved["Saved cell output"]
+    Saved -->|"finished outputs"| Compare["Compare and metrics"]
     Source -->|Human labels| Compare
-    Compare --> Web
+    Compare -->|"metrics and evidence"| Web
 ```
 Source: [Run creation](../eval/backend/src/onolys_eval_backend/runs/create.py), [scheduler](../eval/backend/src/onolys_eval_backend/scheduler/tick.py), [cell worker](../eval/backend/src/onolys_eval_backend/cell_worker.py) and [compare loader](../eval/backend/src/onolys_eval_backend/compare/loader.py).
 

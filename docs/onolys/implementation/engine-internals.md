@@ -6,13 +6,13 @@
 
 ```mermaid
 flowchart LR
-    PipelineYaml["pipeline.yaml"] --> Pipeline["load_pipeline → Pipeline"]
-    AllowedYaml["allowed_pipelines.yaml"] --> Allowed["load_allowed_pipelines → AllowedPipeline"]
-    Allowed --> Pipeline
-    ProtocolYaml["protocol.yaml"] --> Protocol["load_protocol → ProtocolInfo"]
-    Pipeline --> Engine["Engine → runner → State"]
-    Protocol --> Engine
-    InfraYaml["routes.yaml, models.yaml, prices.yaml"] --> Llm["load_registry, load_models, PriceBook.from_yaml"]
+    PipelineYaml["pipeline.yaml"] -->|"steps and order"| Pipeline["load_pipeline → Pipeline"]
+    AllowedYaml["allowed_pipelines.yaml"] -->|"allowed pairings"| Allowed["load_allowed_pipelines → AllowedPipeline"]
+    Allowed -->|"checks segmenter and coder"| Pipeline
+    ProtocolYaml["protocol.yaml"] -->|"codes, caps, formulas"| Protocol["load_protocol → ProtocolInfo"]
+    Pipeline -->|"ordered steps"| Engine["Engine → runner → State"]
+    Protocol -->|"counting rules"| Engine
+    InfraYaml["routes.yaml, models.yaml, prices.yaml"] -->|"model routes, catalog, prices"| Llm["load_registry, load_models, PriceBook.from_yaml"]
     Llm -->|"client and usage"| Engine
 ```
 Source: YAML loader headers in [pipeline.yaml](../../../onolys/engine/src/onolys_engine/config/evaluations/miti/pipeline.yaml), [allowed_pipelines.yaml](../../../onolys/engine/src/onolys_engine/config/contracts/allowed_pipelines.yaml), [protocol.yaml](../../../onolys/engine/src/onolys_engine/config/protocols/miti-4.2.1/protocol.yaml), [routes.yaml](../../../onolys/infra/prod/routes.yaml), [models.yaml](../../../onolys/infra/models.yaml) and [prices.yaml](../../../onolys/infra/prices.yaml), and loader docstrings in [loader.py](../../../onolys/engine/src/onolys_engine/implementation/core/loader.py), [allowed_pipelines.py](../../../onolys/engine/src/onolys_engine/implementation/core/allowed_pipelines.py), [protocol.py](../../../onolys/engine/src/onolys_engine/implementation/core/protocol.py), [engine.py](../../../onolys/engine/src/onolys_engine/implementation/core/engine.py), [routes.py](../../../onolys/engine/src/onolys_engine/implementation/llm/routes.py), [models.py](../../../onolys/engine/src/onolys_engine/implementation/llm/models.py) and [prices.py](../../../onolys/engine/src/onolys_engine/implementation/llm/prices.py).
