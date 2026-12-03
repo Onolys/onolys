@@ -23,6 +23,7 @@ from onolys_api.utils.constants import DISPATCH_DEADLINE_S, ENV_LOCAL, MAX_ATTEM
 
 
 class TaskPayload(BaseModel):
+    """Job instructions shared by the app's worker, queue transport, and retry logic."""
     kind: TaskKind
     uid: str
     sid: str
@@ -41,7 +42,9 @@ class Queue[T](Protocol):
     the payload, so a caller (the product, the eval repo) holds a `Queue[ItsPayload]` and never
     branches on the transport. Queueing a name that is already known is a silent no-op."""
 
-    def enqueue(self, payload: T, delay_s: float = 0.0) -> None: ...
+    def enqueue(self, payload: T, delay_s: float = 0.0) -> None:
+        """Schedule a job after an optional delay, ignoring a name already seen."""
+        ...
 
 
 TaskQueue = Queue[TaskPayload]
@@ -79,6 +82,7 @@ class HttpTaskQueue[T]:
         self.client = client
 
     def _get_client(self):
+        """Reuse the injected transport or initialize the Cloud Tasks SDK on first use."""
         if self.client is None:
             from google.cloud import tasks_v2
 
@@ -130,12 +134,14 @@ class HttpTaskQueue[T]:
 def _product_task(
     payload: TaskPayload, *, task_name_fn: Callable[[TaskPayload], str]
 ) -> HttpTask:
+    """Wrap the app's job as JSON for the worker endpoint matching its kind."""
     return HttpTask(
         task_name_fn(payload), f"/tasks/{payload.kind}", payload.model_dump_json().encode()
     )
 
 
 def _log_duplicate(payload: TaskPayload) -> None:
+    """Record which session and request were already queued without logging the job body."""
     log.emit(
         "task_deduplicated", session_id=payload.sid, step=payload.kind,
         request_id=payload.request_id,
@@ -180,9 +186,11 @@ class InProcessQueue[T]:
         self._lock = threading.Lock()
 
     def bind(self, dispatcher: Dispatcher[T]) -> None:
+        """Set the callback that runs jobs when this process delivers them."""
         self.dispatcher = dispatcher
 
     def enqueue(self, payload: T, delay_s: float = 0.0) -> None:
+        """Deduplicate by job name and schedule a timer or hold the job for draining."""
         name = self._task_name(payload)
         with self._lock:
             if name in self.seen:
@@ -196,6 +204,7 @@ class InProcessQueue[T]:
         timer.start()
 
     def deliver(self, payload: T) -> int:
+        """Invoke the handler until it succeeds or runs out of attempts, then give its status."""
         if self.dispatcher is None:
             raise RuntimeError("no dispatcher bound")
         retry = 0
@@ -219,6 +228,7 @@ class InProcessQueue[T]:
 def build_queue(
     settings: Settings, *, task_name_fn: Callable[[TaskPayload], str]
 ) -> TaskQueue:
+    """Use Cloud Tasks for a configured separate service. Otherwise deliver in-process."""
     if settings.service_mode != "combined" and settings.tasks_queue:
         return CloudTasksQueue(settings, task_name_fn=task_name_fn)
     return InProcessQueue(

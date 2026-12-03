@@ -116,12 +116,14 @@ class SttPollChain:
         self._now = now
 
     async def _queue(self, n: int, delay_s: float, name: str) -> None:
+        """Wrap delivery scheduling failures so the caller can retry the current task."""
         try:
             await self._enqueue(n, delay_s, name)
         except Exception as exc:
             raise SttEnqueueError from exc
 
     async def _queue_poll(self, n: int) -> None:
+        """Schedule the next numbered check after the configured polling interval."""
         await self._queue(n, self._interval_s, f"poll-{n}")
 
     async def deliver(

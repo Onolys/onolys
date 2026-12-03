@@ -11,6 +11,7 @@ from onolys_api.utils.constants import STT_MAX_GAP_MS
 
 
 class SttParams(BaseModel):
+    """Provider-neutral settings for transcribing a recording and distinguishing its speakers."""
     provider: str
     model: str
     language: str = "auto"  # BCP-47 or "auto"
@@ -22,12 +23,14 @@ class SttParams(BaseModel):
 
 
 class AudioRef(BaseModel):
+    """Location and known metadata for a recording sent to transcription."""
     uri: str
     mime: str
     duration_ms: int | None = None
 
 
 class Word(BaseModel):
+    """One recognized token with the provider's timing and speaker label when known."""
     text: str
     start_ms: int
     end_ms: int | None  # None when the provider gave no valid end; never guessed
@@ -62,6 +65,7 @@ def _turn_end(words: list[Word]) -> int | None:
 
 
 def _last_seen(word: Word) -> int:
+    """Use the later observed boundary when measuring the gap before the next word."""
     return max(word.start_ms, word.end_ms) if word.end_ms is not None else word.start_ms
 
 
@@ -103,10 +107,12 @@ def words_to_turns(words: list[Word], max_gap_ms: int = STT_MAX_GAP_MS) -> list[
 
 
 def _audio_ms(words: list[Word]) -> int | None:
+    """Estimate recording length from the latest known word end, if any."""
     return max((w.end_ms for w in words if w.end_ms is not None), default=None)
 
 
 def log_submit(handle: str, audio: AudioRef, params: SttParams) -> None:
+    """Record job, model, language, and duration metadata when transcription starts."""
     from onolys_api.utils import log  # deferred: the log module imports the Google logging SDK
 
     log.emit(

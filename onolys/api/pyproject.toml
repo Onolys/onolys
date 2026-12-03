@@ -114,12 +114,6 @@ markers = [
 "tests/external/firestore/test_documents.py" = ["TID251"]
 
 # Existing docstring gaps. Remove each batch's entries once it is documented.
-# A2
-"src/onolys_api/external/cloud_tasks/**" = ["D101", "D102", "D103"]
-"src/onolys_api/external/email/**" = ["D101", "D102", "D103"]
-"src/onolys_api/external/firebase_auth/**" = ["D101", "D102", "D103"]
-"src/onolys_api/external/stt/**" = ["D101", "D102", "D103"]
-"src/onolys_api/external/voice/**" = ["D101", "D102", "D103"]
 # A3
 "src/onolys_api/routes/**" = ["D101", "D102", "D103"]
 # A4
