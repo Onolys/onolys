@@ -55,7 +55,8 @@ class DraftRating(BaseModel):
 
 
 class RatingView(BaseModel):
-    """The latest submitted card and any draft newer than the submission."""
+    """The latest submitted card, if any. A draft can be included before the first submission
+    or when it is newer than the latest submitted card."""
     final: FinalRating | None = None
     draft: DraftRating | None = Field(None, description="Only when newer than the last final")
 
@@ -96,7 +97,8 @@ def put_rating(id: ResourceId, body: RatingRequest, request: Request, user: User
     summary="The latest final revision and, if newer, the autosaved draft",
 )
 def get_rating(id: ResourceId, request: Request, user: User) -> RatingView:
-    """Load the latest submitted card, if any, and any draft newer than the submission."""
+    """Load the latest submitted card, if any, and include a draft before the first submission
+    or when it is newer than the latest submitted card."""
     final, draft = cards.read_rating(request.app.state.db, user.uid, id)
     view = RatingView()
     if final is not None:

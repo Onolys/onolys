@@ -49,7 +49,7 @@
   },
   "$id": "rating-view.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "description": "The latest submitted card and any draft newer than the submission.",
+  "description": "The latest submitted card, if any. A draft can be included before the first submission\nor when it is newer than the latest submitted card.",
   "properties": {
     "draft": {
       "anyOf": [

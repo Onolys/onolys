@@ -25,7 +25,7 @@ export interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
-/** Publish SDK auth state and clear cached queries and app state when the account changes or signs out. */
+/** Publish auth state. On user change or sign-out, clear cached queries and call any supplied cleanup callback. */
 export function AuthProvider({
   service,
   onSignOut,

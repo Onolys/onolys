@@ -380,7 +380,7 @@ def _default_client(options: dict) -> Any:
 
 
 def _seconds(value: Any) -> float | None:
-    """Normalize an optional duration or text ending in s to seconds, if parseable."""
+    """Read seconds from a duration, number, or numeric string with an optional s suffix."""
     if value is None:
         return None
     if isinstance(value, timedelta):

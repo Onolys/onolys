@@ -282,7 +282,8 @@ export interface paths {
         };
         /**
          * The latest final revision and, if newer, the autosaved draft
-         * @description Load the latest submitted card, if any, and any draft newer than the submission.
+         * @description Load the latest submitted card, if any, and include a draft before the first submission
+         *     or when it is newer than the latest submitted card.
          */
         get: operations["getRating"];
         /**
@@ -926,7 +927,8 @@ export interface components {
         };
         /**
          * RatingView
-         * @description The latest submitted card and any draft newer than the submission.
+         * @description The latest submitted card, if any. A draft can be included before the first submission
+         *     or when it is newer than the latest submitted card.
          */
         RatingView: {
             /** @description Only when newer than the last final */

@@ -24,7 +24,8 @@ class CompareCoverage(TypedDict):
 
 
 class ComparePairing(TypedDict):
-    """How many sessions have a result for every selected run, out of the total session count."""
+    """Out of all sessions, count those with results for every selected run. For each metric, count
+    sessions with defined values for the label and each run out of sessions with a human label."""
     paired: int
     of: int
 

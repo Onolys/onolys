@@ -39,7 +39,8 @@ def _winning_label(question: DecisionQuestion, probabilities: dict[str, float]) 
 
 
 def _part_input(part: Part, window: list[RoleTurn], roles: dict[str, str]) -> str:
-    """Show surrounding turns and mark the target with brackets without shifting offsets."""
+    """Slice the target using its original offsets, then render the surrounding turns with
+    target brackets, role prefixes, and folded lines."""
     lines = []
     for rt in window:
         # Reserve ASCII brackets for the marker while keeping character offsets valid.
