@@ -26,6 +26,7 @@ from onolys_api.utils.errors import ApiError
 
 
 class NotFoundError(ApiError):
+    """Public 404 for a resource the caller cannot access or that is missing."""
     def __init__(self) -> None:
         super().__init__(
             404, "Resource not found.", [{"code": "not_found", "message": "Resource not found."}]
@@ -33,12 +34,14 @@ class NotFoundError(ApiError):
 
 
 class ConflictError(ApiError):
+    """Public 409 when a create tries to reuse an occupied document path."""
     def __init__(self) -> None:
         super().__init__(409, "Conflict.", [{"code": "conflict", "message": "Conflict."}])
 
 
 @dataclass
 class Page[T]:
+    """A batch of results and an optional token for fetching the next batch."""
     items: list[T] = dataclass_field(default_factory=list)
     next_cursor: str | None = None
 
@@ -53,6 +56,7 @@ ASCENDING = firestore.Query.ASCENDING
 
 def _transaction_aborted(error: Exception) -> bool:
     # The SDK wraps an exhausted commit's final Aborted in ValueError.
+    """Recognize contention errors, including the one wrapped after commit retries run out."""
     return isinstance(error, Aborted) or (
         isinstance(error, ValueError) and isinstance(error.__cause__, Aborted)
     )
@@ -86,23 +90,28 @@ class Db:
 
 
 def top_ref(db: Db, name: str, doc_id: str):
+    """Point to an ID in a root collection without reading Firestore."""
     return db.client.document(paths.document(name, doc_id))
 
 
 def child_ref(db: Db, parent, name: str, doc_id: str):
+    """Point to an ID in a subcollection beneath the parent document."""
     return db.client.document(paths.document(name, doc_id, parent.path))
 
 
 def load[M: Doc](model: type[M], snap) -> M:
+    """Validate the snapshot fields after replacing any stored ID with the snapshot ID."""
     return model.model_validate({**(snap.to_dict() or {}), "id": snap.id})
 
 
 def _require_uid(uid: str) -> None:
+    """Treat a missing or invalid caller ID as a resource lookup failure."""
     if not isinstance(uid, str) or not uid:
         raise NotFoundError()
 
 
 def uid_query(source, uid: str, *, where=()):
+    """Narrow a Firestore source to the caller's records and apply any extra filters."""
     _require_uid(uid)
     for field, op, value in (("uid", "==", uid), *where):
         source = source.where(filter=FieldFilter(field, op, value))
@@ -126,6 +135,7 @@ def owned(ref, uid: str, missing_ok: bool = False, *, transaction=None):
 
 
 def _authorized(db: Db, path: str, uid: str, *, transaction=None, writing=False):
+    """Check the path's owner. Refuse child writes while the parent session is being deleted."""
     _require_uid(uid)
     parts = path.split("/")
     if len(parts) > 2 and parts[0] == c.SESSIONS_COLLECTION:
@@ -156,10 +166,12 @@ def get_doc[M: Doc](db: Db, path: str, model: type[M], uid: str, *, missing_ok=F
 
 
 def optional_doc(db: Db, path: str, model, uid: str):
+    """Read an owned record and allow a missing record to come back as None."""
     return get_doc(db, path, model, uid, missing_ok=True)
 
 
 def _write_doc(db: Db, path: str, data: dict[str, Any], uid: str, operation: str, merge=False):
+    """Check ownership and apply the requested change in one transaction, mapping SDK errors."""
     _require_uid(uid)
     if "uid" in data and data["uid"] != uid:
         raise ValueError("document uid does not match the caller")
@@ -230,6 +242,7 @@ def set_unowned_doc(db: Db, path: str, data: dict[str, Any], *, merge=False) -> 
 
 
 def update_unowned_doc(db: Db, path: str, fields: dict[str, Any]) -> None:
+    """Patch an eval record without an owner check. Report a missing record as a 404."""
     try:
         db.client.document(path).update(fields)
     except GoogleNotFound:
@@ -237,6 +250,7 @@ def update_unowned_doc(db: Db, path: str, fields: dict[str, Any]) -> None:
 
 
 def _query_source(db: Db, collection: str, *, where=(), order=(), projection=None, group=False):
+    """Build a collection or collection-group search with filters, ordering, and selected fields."""
     source = db.client.collection_group(collection) if group else db.client.collection(collection)
     for field, op, value in where:
         source = source.where(filter=FieldFilter(field, op, value))
@@ -246,6 +260,7 @@ def _query_source(db: Db, collection: str, *, where=(), order=(), projection=Non
 
 
 def query[M: Doc](db: Db, collection: str, model: type[M], uid: str, **kwargs) -> Page[M]:
+    """Fetch records for the caller. Ownerless children inherit the parent session's owner."""
     _require_uid(uid)
     parts = collection.split("/")
     if len(parts) > 1 and parts[0] == c.SESSIONS_COLLECTION:
@@ -312,6 +327,7 @@ def query_unowned[M: Doc](
 
 
 def _encode_page_cursor(snap, order) -> str:
+    """Turn the last snapshot's sort values into a URL-safe continuation token."""
     if [field for field, _ in order] == ["created_at", "__name__"]:
         raw = f"{snap.get('created_at').isoformat()}|{snap.id}"
     else:
@@ -329,6 +345,7 @@ def _encode_page_cursor(snap, order) -> str:
 
 
 def _decode_page_cursor(db: Db, cursor: str, collection: str, order):
+    """Restore Firestore sort values from a continuation token. Reject invalid tokens with a 404."""
     try:
         raw = base64.b64decode(
             (cursor + "=" * (-len(cursor) % 4)).replace("-", "+").replace("_", "/"), validate=True
