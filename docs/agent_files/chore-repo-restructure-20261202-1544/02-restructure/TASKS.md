@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: done
 summary: 28 tasks across 5 sequential PRs (02a de-dup, 02b engine, 02c API, 02d web + tests location, 02e infra + new buckets + data wipe); semantic edits first, then pure moves
 date: 2026-12-02
 ---
@@ -16,7 +16,7 @@ Source of truth: [PRD.md](PRD.md). Five PRs, one per phase (02a-02e), each branc
 
 **02d status**. PR [#194](https://github.com/Onolys/onolys/pull/194) merged as `1312dbfb`. The owner reported 39 passing checks, with the longest taking 3m 19s.
 
-**02e status**. Tasks 22–25 are complete. Task 26 cutover code, static checks, and review are complete. Behavioral suites will run in the PR. Staging and eval smoke checks follow the owner's merge and the resulting deployments. Task 27 follows those smoke checks. Task 28 follows the owner's production release and a passing production smoke test.
+**02e status**. PR #195 merged at `819aafec`. The owner confirmed completion of the cutover, staging and eval smoke checks and cleanup, and the production release, smoke check, and cleanup. All 28 restructure tasks are complete.
 
 | # | Task | Depends on | Status |
 |---|---|---|---|
@@ -45,9 +45,9 @@ Source of truth: [PRD.md](PRD.md). Five PRs, one per phase (02a-02e), each branc
 | 23 | 02e: Secrets to `latest` (RQ11) | 22 | done |
 | 24 | 02e: Additive session buckets (E1) and apply all envs (RQ12, D14) | 23 | done |
 | 25 | 02e: Set `SESSION_BUCKET` on live services (RQ12) | 24 | done |
-| 26 | 02e: Code rename to `SESSION_BUCKET`, remove old bucket from Terraform (RQ12) | 25 | in-progress |
-| 27 | 02e: Staging and eval wipe, old-bucket delete (RQ12, D14) | 26, owner merged | todo |
-| 28 | 02e: Prod wipe after owner release (RQ12, D14) | 27, owner prod release | todo |
+| 26 | 02e: Code rename to `SESSION_BUCKET`, remove old bucket from Terraform (RQ12) | 25 | done |
+| 27 | 02e: Staging and eval wipe, old-bucket delete (RQ12, D14) | 26, owner merged | done |
+| 28 | 02e: Prod wipe after owner release (RQ12, D14) | 27, owner prod release | done |
 
 ## Task 1 — 02a: Engine constants, exports, bump
 What it is: The engine becomes the single home of the shared limits and message (RQ1, D2).
