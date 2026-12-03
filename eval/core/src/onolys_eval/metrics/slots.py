@@ -60,6 +60,7 @@ def per_code_scores(human: Set[Slot], predicted: Set[Slot],
 
 @dataclass
 class ComboSlots:
+    """Volley agreement scores and metric-specific coverage for one model and evaluation combo."""
     lane: str | None = None
     accuracy_sessions: int = 0
     accuracy_repeats: int = 0
@@ -74,6 +75,7 @@ class ComboSlots:
 
 @dataclass
 class SlotMetrics:
+    """Results by combo over the labeled code universe, with a flag for absent human labels."""
     codes_labeled: tuple[str, ...] = ()
     missing: str | None = None
     combos: dict[str, ComboSlots] = field(default_factory=dict)
@@ -81,6 +83,7 @@ class SlotMetrics:
 
 @dataclass(frozen=True)
 class _AlignedSlots:
+    """Fully labeled volleys and their human positives, with counts of usable and skipped volleys."""
     volley_by_turn: Mapping[str, str]
     human: Set[Slot]
     aligned: int
@@ -89,12 +92,14 @@ class _AlignedSlots:
 
 @dataclass(frozen=True)
 class _Scores:
+    """Per-code precision, recall, and F1 with aggregate agreement across volleys."""
     per_code: PerCodeScores
     macro_f1: float | None
     accuracy: float | None
 
 
 def _align_session(session: LineSession, universe: Set[str]) -> _AlignedSlots:
+    """Keep only volleys in which every clinician turn has a human annotation."""
     gold = {row.turn_id: row.codes for row in session.human.utterance_codes or ()}
     fixed_volleys = volley_ids(session.turns)
     skipped = {volley_id for turn_id, volley_id in fixed_volleys.items() if turn_id not in gold}
@@ -105,12 +110,14 @@ def _align_session(session: LineSession, universe: Set[str]) -> _AlignedSlots:
 
 
 def _mean_defined(values: Iterable[float | None]) -> float | None:
+    """Average the available scores, leaving an entirely missing sample undefined."""
     defined = [value for value in values if value is not None]
     return mean(defined) if defined else None
 
 
 def _score_repeat(alignment: _AlignedSlots, run: ParsedRun, universe: Set[str],
                   codes_labeled: Sequence[str]) -> _Scores:
+    """Compare merged model and human codes by volley and count exact code-set matches."""
     predicted = positive_slots(alignment.volley_by_turn, run.turn_codes, universe)
     per_code = per_code_scores(alignment.human, predicted, codes_labeled)
     mismatched = {volley_id for volley_id, _ in alignment.human ^ predicted}
@@ -120,6 +127,7 @@ def _score_repeat(alignment: _AlignedSlots, run: ParsedRun, universe: Set[str],
 
 
 def _average_scores(scores: Sequence[_Scores], codes_labeled: Sequence[str]) -> _Scores:
+    """Combine repeated or session-level results by averaging each defined statistic independently."""
     per_code = {
         code: {metric: _mean_defined(score.per_code[code][metric] for score in scores)
                for metric in ("p", "r", "f1")}

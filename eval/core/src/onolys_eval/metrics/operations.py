@@ -23,6 +23,7 @@ CellKey = tuple[str, str, int]  # (session_id, combo_key, repeat)
 
 
 def _key(c: Mapping[str, Any]) -> CellKey:
+    """Identify the session, combo, and repeat shared by attempts of the same run."""
     return (c["sid"], c["combo_key"], c["repeat"])
 
 
@@ -50,12 +51,14 @@ def split_parsed(pairs: Iterable[tuple[Mapping[str, Any], ParsedRun]]
 
 
 def _seconds(c: Mapping[str, Any]) -> float | None:
+    """Measure elapsed wall time from the saved timestamps, or give None if either is absent."""
     if not c.get("started") or not c.get("ended"):
         return None
     return (datetime.fromisoformat(c["ended"]) - datetime.fromisoformat(c["started"])).total_seconds()
 
 
 def _error_code(c: Mapping[str, Any]) -> str:
+    """Read the recorded failure code, falling back to unknown when it is unavailable."""
     err = c.get("error")
     return (err.get("code") if isinstance(err, Mapping) else None) or "unknown"
 
@@ -133,6 +136,7 @@ def excluded(final: Iterable[Mapping[str, Any]], unparseable: Collection[CellKey
 
 def coverage(eval_run: Mapping[str, Any], final: Sequence[Mapping[str, Any]],
              unparseable: Collection[CellKey] = ()) -> dict[str, Any]:
+    """Count parseable completed runs out of all final attempts and include the evaluation status."""
     return {
         "eval_status": eval_run["status"],
         "cancelled_at": eval_run.get("cancelled_at"),
@@ -150,6 +154,7 @@ def gate(eval_run: Mapping[str, Any], cells: Sequence[Mapping[str, Any]]) -> str
 
 
 def valid(cell: Mapping[str, Any], field: str) -> bool:
+    """Require a populated value, at least one observation, and no unavailable reason."""
     return cell.get(field) is not None and cell.get("n", 0) > 0 and not cell.get("na")
 
 
@@ -199,6 +204,7 @@ def _operational_values(data) -> dict[str, dict[str, float | None]]:
 
 
 def _operational_rows(name: str, data, combos: Sequence[str]) -> MetricResult:
+    """Expose rankable values with their sample sizes and retain raw cells for display."""
     values = _operational_values(data)
     rows = []
     for key in combos:

@@ -15,6 +15,7 @@ class SourceNotFound(LookupError):
 
 @runtime_checkable
 class EvalRunSource(Protocol):
+    """Read-side contract for fetching resolved eval documents used in comparisons."""
     def eval_run(self, eval_run_id: str) -> dict[str, Any]:
         """One eval run: {name, dataset_id, status, cancelled_at, session_set_hash, session_count,
         sessions[{session_id, dataset_session_id, gold_sha256, transcript_sha256}],
@@ -44,5 +45,6 @@ class EvalRunSource(Protocol):
 
 @runtime_checkable
 class PriceLookup(Protocol):
+    """Cost estimation contract for applying model rates to recorded usage."""
     def estimate(self, usage: dict[str, Any], model: str) -> Any:
         """Object with `.cost_usd: float | None` (None = unknown price, never 0)."""

@@ -29,6 +29,7 @@ class Row:
 
 @dataclass
 class MetricResult:
+    """Uniform scoring rows with optional paired-cohort counts and display notes."""
     rows: list[Row]
     cohort: dict[str, int] | None = None  # {paired, of}
     notes: list[str] = field(default_factory=list)
@@ -36,6 +37,7 @@ class MetricResult:
 
 @dataclass(frozen=True)
 class Metric:
+    """Registered calculation with its ranking direction and data requirements."""
     id: str
     better: Better
     needs: tuple[str, ...]
@@ -87,6 +89,7 @@ def mark_best(rows: Sequence[Row], better: Better) -> None:
 
 
 def na_rows(metric_id: str, combos: Sequence[str], reason: str) -> list[Row]:
+    """Give each requested combo the same reason the measure is unavailable."""
     return [Row(metric_id, combo, na={"reason": reason}) for combo in combos]
 
 

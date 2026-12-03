@@ -39,9 +39,3 @@ ignore = ["E501"]
 
 [tool.ruff.lint.per-file-ignores]
 "!src/**" = ["D101", "D102", "D103"]
-
-# Existing docstring gaps. Remove each batch's entries once it is documented.
-# C2
-"src/onolys_eval/metrics/**" = ["D101", "D102", "D103"]
-"src/onolys_eval/summary/**" = ["D101", "D102", "D103"]
-"src/onolys_eval/{gold,manifest}.py" = ["D101", "D102", "D103"]

@@ -13,6 +13,7 @@ from .lines import (
 
 
 def _row(session_id: str, human_count: int, result: LineMetrics, keys: Sequence[str]):
+    """Build one table entry with aligned turn counts and a reason for each unavailable score."""
     runs = {}
     for key in keys:
         line = result.combos.get(key)

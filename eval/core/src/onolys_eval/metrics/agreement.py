@@ -47,12 +47,14 @@ def kind(metric: str) -> str:
 
 
 def _tolerance(metric: str) -> float | None:
+    """Use absolute limits for counts and ratings, with no fixed limit for ratios."""
     k = kind(metric)
     return COUNT_TOLERANCE if k in ("count", "total") else GLOBAL_TOLERANCE if k == "global" else None
 
 
 @dataclass(frozen=True)
 class SessionInput:
+    """Reference labels and final-attempt repeats grouped by combo for one interview."""
     session_id: str
     human: GoldProjection
     runs: "Mapping[str, Sequence[ParsedRun]]"  # combo_key -> final-attempt done runs (repeats)
@@ -60,6 +62,7 @@ class SessionInput:
 
 @dataclass
 class Metrics:
+    """Agreement cells with the paired cohorts, human ranges, and exclusions behind them."""
     cells: dict[str, dict[str, dict[str, Any]]] = field(default_factory=dict)  # metric -> combo -> cell
     cohorts: dict[str, dict[str, int]] = field(default_factory=dict)  # metric -> {paired, of}
     human: dict[str, dict[str, Any]] = field(default_factory=dict)  # metric -> {min, max, n}
@@ -67,10 +70,12 @@ class Metrics:
 
 
 def mean(values: Sequence[float]) -> float:
+    """Average a nonempty sequence with equal weight for each observation."""
     return sum(values) / len(values)
 
 
 def _labeled(human: GoldProjection, metric: str) -> bool:
+    """Check for a direct human label or all labels needed by the summary formula."""
     if metric in COUNT_IDS:
         return metric in human.counts
     if metric in GLOBAL_IDS:
@@ -79,15 +84,18 @@ def _labeled(human: GoldProjection, metric: str) -> bool:
 
 
 def _na_reason(metric: str) -> str:
+    """Distinguish missing inputs to global summaries from a measure the dataset leaves unlabeled."""
     return NEEDS_GLOBALS if metric in _GLOBAL_DERIVED else NOT_LABELED
 
 
 def _na_cell(reason: str, of: int = 0, repeats: int = 0) -> dict[str, Any]:
+    """Represent unavailable agreement while keeping the eligible session and repeat counts."""
     return {"value": None, "off": None, "bias": None, "n": 0, "of": of, "repeats": repeats,
             "within_tolerance": None, "best": False, "na": {"reason": reason}}
 
 
 def _rows(cmp: Mapping[str, Any], metric: str) -> Mapping[str, Any]:
+    """Read the comparison entry from the count, global, or summary section."""
     section = "counts" if metric in COUNT_IDS else "globals" if metric in GLOBAL_IDS else "summaries"
     return cmp[section][metric]
 
@@ -154,6 +162,7 @@ def compute_metrics(sessions: Sequence[SessionInput], combos: Sequence[str]) -> 
 
 
 def _cell(metric, combo, defined, comparisons, labeled) -> dict[str, Any]:
+    """Average each session's repeats first and keep the full range of observed repeat values."""
     misses, biases, means, repeat_values = [], [], [], []
     repeats = 0
     for sid in defined:

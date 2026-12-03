@@ -82,6 +82,7 @@ def human_values(data, name: str) -> list[dict[str, Any]]:
 
 
 def _items(items: Sequence[str]) -> list[str]:
+    """Expand requested group aliases to report item IDs and reject the first unrecognized ID."""
     out = []
     for item in items:
         out += ITEM_GROUPS.get(item, (item,))
@@ -142,6 +143,7 @@ def rationale_count(data, combos: Sequence[str], **opts) -> MetricResult:
 
 def _slot_rows(metric_id: str, data, combos: Sequence[str], *,
                macro_f1: bool = False, detail: bool = False) -> MetricResult:
+    """Publish accuracy or macro F1 with the matching denominators and optional volley details."""
     result = data.slot_result
     rows = []
     for key in combos:

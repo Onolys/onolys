@@ -30,12 +30,14 @@ class InvalidReportTip(ValueError):
 
 @dataclass(frozen=True)
 class Evidence:
+    """Saved excerpt linked to the transcript turn that supports a rating."""
     turn_id: str
     quote: str
 
 
 @dataclass(frozen=True)
 class GlobalReason:
+    """Explanation attached to a global rating and the saved excerpts that support it."""
     reason: str
     evidence: tuple[Evidence, ...]
 
@@ -52,6 +54,7 @@ class Instance:
 
 @dataclass(frozen=True)
 class ParsedRun:
+    """Saved scoring and drill-down data for one run, or the reason parsing failed."""
     engine: str
     status: str  # "ok" | "unparseable"
     reason: str | None
@@ -66,10 +69,12 @@ class ParsedRun:
 
 
 def _unparseable(engine: str, reason: str) -> ParsedRun:
+    """Record a parse failure for the evaluation without populating any scores."""
     return ParsedRun(engine=engine, status="unparseable", reason=reason)
 
 
 def _exact_int(value: Any) -> int | None:
+    """Accept integers and integral floats, rejecting booleans and values that would need rounding."""
     if isinstance(value, bool):
         return None
     if isinstance(value, int):
@@ -92,6 +97,7 @@ def parse_report(engine: str, report_doc: Mapping[str, Any], *, run_id: str) -> 
 
 
 def _scores(engine: str, scores) -> tuple[dict[str, int], dict[str, int]] | ParsedRun:
+    """Require nonnegative whole counts and global ratings from one to five, or record the failure."""
     counts = {}
     for key, value in scores.counts.items():
         exact = _exact_int(value)
@@ -110,6 +116,7 @@ def _scores(engine: str, scores) -> tuple[dict[str, int], dict[str, int]] | Pars
 
 
 def _parse_common(engine: str, body: Mapping[str, Any], run_id: str) -> ParsedRun:
+    """Validate saved tips and scores, then index explanations and counted instances for drill-down."""
     stored_tips = body.get("tips", [])
     if not isinstance(stored_tips, list):
         raise InvalidReportTip(run_id)

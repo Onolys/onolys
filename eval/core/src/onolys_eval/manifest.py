@@ -35,6 +35,7 @@ TranscriptOrigin = Literal["human", "auto_captions"]
 
 
 def _unique_media(media):
+    """Reject repeated entries when the original media types are specified."""
     if media is not None and len(set(media)) != len(media):
         raise ValueError("source_media must be unique")
     return media
@@ -47,6 +48,7 @@ class DatasetOverlap(Contract):
 
 
 class SessionManifest(Contract):
+    """Source details and coding metadata needed to prepare one dataset session."""
     session_id: Identifier
     title: Nonempty
     # Required for PDF datasets; CSV datasets list their files at dataset level.
@@ -67,6 +69,7 @@ class SessionManifest(Contract):
 
     @model_validator(mode="after")
     def unique_labels(self):
+        """Reject duplicate source media types and repeated clinician speaker names."""
         _unique_media(self.source_media)
         if len(set(self.clinician_labels)) != len(self.clinician_labels):
             raise ValueError("clinician_labels must be unique")
@@ -74,6 +77,7 @@ class SessionManifest(Contract):
 
 
 class DatasetManifest(Contract):
+    """Dataset-level source and labeling metadata used to resolve the sessions for conversion."""
     dataset_id: Identifier
     title: Nonempty
     license_note: Nonempty
@@ -102,6 +106,7 @@ class DatasetManifest(Contract):
 
     @model_validator(mode="after")
     def unique_sessions(self):
+        """Validate the source format, its required files, and how it provides distinct session IDs."""
         if self.source_format not in SOURCE_FORMATS:
             raise ValueError(f"Unknown source_format {self.source_format!r}; "
                              f"known: {sorted(SOURCE_FORMATS)}")
