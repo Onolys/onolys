@@ -215,8 +215,8 @@ def create_app(
     if mode.relay:  # the dedicated relay serves only its socket and a health check
         return app
     # The docs module is dev-only and absent from the wheel and image (pyproject.toml excludes it).
-    if settings.env in LOCAL_ENVS and importlib.util.find_spec("onolys_api.dev_docs"):
-        from onolys_api.dev_docs import make_docs_router
+    if settings.env in LOCAL_ENVS and importlib.util.find_spec("onolys_api.routes.dev_docs"):
+        from onolys_api.routes.dev_docs import make_docs_router
 
         app.include_router(make_docs_router())
 

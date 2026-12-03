@@ -44,8 +44,8 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/onolys_api"]
-# Local/test docs only (served by `onolys_api.dev_docs`); not shipped in the wheel or image.
-exclude = ["src/onolys_api/dev_docs.py", "src/onolys_api/static"]
+# Local/test docs only (served by `onolys_api.routes.dev_docs`); not shipped in the wheel or image.
+exclude = ["src/onolys_api/routes/dev_docs.py", "src/onolys_api/routes/static"]
 
 [tool.ruff]
 line-length = 100
