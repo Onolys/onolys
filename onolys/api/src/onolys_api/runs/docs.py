@@ -6,11 +6,13 @@ from typing import Any
 from onolys_engine import MAX_CHANGE_GOAL_CHARS, CodedSpan
 from pydantic import BaseModel, Field
 
-from onolys_api.data.docs import child_ref, create_child, session_ref
-from onolys_api.data.models import Doc, SttInfo, utcnow
-from onolys_api.data.store import (
+from onolys_api.data.docs import create_child, session_ref
+from onolys_api.data.models import SttInfo
+from onolys_api.external.firestore.doc import Doc, utcnow
+from onolys_api.external.firestore.store import (
     Db,
     NotFoundError,
+    child_ref,
     get_doc,
     query,
     update_doc,

@@ -6,8 +6,8 @@ import pytest
 from onolys_engine import Stage as EngineStage
 
 from onolys_api.data import docs as data_docs
-from onolys_api.data.local_blobs import LocalBlobStore
 from onolys_api.data.models import SessionDoc, SessionError, SessionStatusDoc
+from onolys_api.external.gcs.local import LocalBlobStore
 from onolys_api.sessions import state as m
 from onolys_api.sessions import state as progress
 from onolys_api.utils import constants as c

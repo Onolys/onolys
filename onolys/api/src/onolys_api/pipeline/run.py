@@ -21,15 +21,10 @@ from onolys_engine import OutputInvalid, RunOptions
 from pydantic import ValidationError
 
 from onolys_api.data import docs as data_docs
-from onolys_api.data.blobs import BlobNotFoundError
-from onolys_api.data.models import (
-    SessionDoc,
-    SessionError,
-    SessionStatusDoc,
-    transcript_sha256,
-    utcnow,
-)
-from onolys_api.data.store import NotFoundError, load, owned
+from onolys_api.data.models import SessionDoc, SessionError, SessionStatusDoc, transcript_sha256
+from onolys_api.external.firestore.doc import utcnow
+from onolys_api.external.firestore.store import NotFoundError, load, owned
+from onolys_api.external.gcs.blobs import BlobNotFoundError
 from onolys_api.pipeline.engine import Evaluation
 from onolys_api.reports.docs import ReportDoc
 from onolys_api.runs import docs as run_docs
@@ -109,7 +104,7 @@ def _evaluate(ctx, evaluation, run_doc, settings=None) -> None:
         "stt_run": run_doc.stt.run.model_dump() if run_doc.stt and run_doc.stt.run else None,
     }
     if settings is not None and settings.adapters == "stub":
-        from onolys_api.transcription.providers import stub_hint
+        from onolys_api.external.stt.providers import stub_hint
 
         params[STUB_HINT_KEY] = stub_hint(data_docs.get_session(db, uid, sid).title)
     done: set[str] = set()

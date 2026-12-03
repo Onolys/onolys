@@ -12,13 +12,14 @@ from helpers.firestore import session_paths
 
 from onolys_api.app import create_app
 from onolys_api.data import docs as data_docs
-from onolys_api.data.local_blobs import LocalBlobStore
+from onolys_api.external.cloud_tasks.queue import InProcessQueue
+from onolys_api.external.gcs.local import LocalBlobStore
 from onolys_api.rating import cards
 from onolys_api.rating import docs as rating_docs
 from onolys_api.reports import docs as report_docs
 from onolys_api.runs import docs as run_docs
 from onolys_api.sessions import lifecycle
-from onolys_api.tasks.queue import InProcessQueue
+from onolys_api.tasks.handlers import task_name
 from onolys_api.utils.config import Settings
 
 pytestmark = pytest.mark.unit
@@ -389,7 +390,7 @@ async def test_two_racing_final_ratings_the_second_conflicts_and_adds_no_revisio
         nonlocal winner
         monkeypatch.setattr(lifecycle, "transition_session", transition)
         winner = cards.save_rating(
-            repo, InProcessQueue(), Settings(env="test"), uid, sid, card(change_goal="winner"), final=True
+            repo, InProcessQueue(task_name_fn=task_name), Settings(env="test"), uid, sid, card(change_goal="winner"), final=True
         )
         return transition(*args, **kwargs)
 

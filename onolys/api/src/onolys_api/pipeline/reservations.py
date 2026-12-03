@@ -3,8 +3,9 @@
 from dataclasses import dataclass
 from typing import Literal
 
-from onolys_api.data.models import StepRecord, error_status_fields, retry_allowed, utcnow
-from onolys_api.data.store import Db, NotFoundError, in_transaction, owned
+from onolys_api.data.models import StepRecord, error_status_fields, retry_allowed
+from onolys_api.external.firestore.doc import utcnow
+from onolys_api.external.firestore.store import Db, NotFoundError, in_transaction, owned
 from onolys_api.runs.docs import RunDoc
 from onolys_api.sessions.state import entry_fields
 from onolys_api.usage.limits import LimitDefaults, decide_start

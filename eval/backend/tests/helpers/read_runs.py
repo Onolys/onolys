@@ -8,7 +8,7 @@ from helpers.app import AUTH
 from helpers.repository import admit_test_cell
 from helpers.runs import start
 from helpers.uploads import gold
-from onolys_api.data.blobs import pack
+from onolys_api.external.gcs.blobs import pack
 from onolys_eval.metrics.comparison import Scores
 from onolys_eval.metrics.formulas import compute_summaries
 

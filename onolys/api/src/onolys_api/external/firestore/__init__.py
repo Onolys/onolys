@@ -1,0 +1,1 @@
+"""Firestore document storage."""

@@ -4,7 +4,7 @@ import re
 from collections.abc import Sequence
 from typing import Any
 
-from onolys_api.data.blobs import BlobNotFoundError
+from onolys_api.external.gcs.blobs import BlobNotFoundError
 from onolys_eval.summary.source import SourceNotFound
 
 from onolys_eval_backend import eval_view

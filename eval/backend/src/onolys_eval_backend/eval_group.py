@@ -6,8 +6,8 @@ most `CELL_MAX_ATTEMPTS` attempts, which stays well under Firestore's 1 MiB docu
 
 from datetime import UTC, datetime
 
-from onolys_api.data.models import Doc
-from onolys_api.data.store import (
+from onolys_api.external.firestore.doc import Doc
+from onolys_api.external.firestore.store import (
     Db,
     NotFoundError,
     get_unowned_doc,

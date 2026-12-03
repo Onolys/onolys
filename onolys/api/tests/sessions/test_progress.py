@@ -5,8 +5,8 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from onolys_api.data import docs as data_docs
-from onolys_api.data.local_blobs import LocalBlobStore
 from onolys_api.data.models import SessionDoc, SessionError, SessionStatusDoc
+from onolys_api.external.gcs.local import LocalBlobStore
 from onolys_api.pipeline import reservations as pipeline_reservations
 from onolys_api.sessions import lifecycle as sessions_lifecycle
 from onolys_api.sessions import state as m

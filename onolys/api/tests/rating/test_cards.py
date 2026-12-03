@@ -4,9 +4,10 @@ import pytest
 
 from onolys_api.data import docs as data_docs
 from onolys_api.data.models import SessionDoc, SessionStatusDoc
-from onolys_api.data.store import NotFoundError
+from onolys_api.external.cloud_tasks.queue import InProcessQueue
+from onolys_api.external.firestore.store import NotFoundError
 from onolys_api.rating import cards
-from onolys_api.tasks.queue import InProcessQueue
+from onolys_api.tasks.handlers import task_name
 from onolys_api.utils.config import Settings
 
 
@@ -32,7 +33,7 @@ def test_final_is_committed_before_first_run_and_survives_hook_failure(
 
     monkeypatch.setattr(cards, "maybe_start_first_run", start)
     settings = Settings(env="test")
-    queue = InProcessQueue()
+    queue = InProcessQueue(task_name_fn=task_name)
     with pytest.raises(RuntimeError, match="hook failed after commit"):
         cards.save_rating(
             repo, queue, settings, uid, sid, {"change_goal": "drink less"},

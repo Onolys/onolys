@@ -35,10 +35,10 @@ from tasks.test_worker import SID, UID, payload, runner_with
 
 from onolys_api.app import create_app
 from onolys_api.data import docs as data_docs
+from onolys_api.external.cloud_tasks.queue import TaskPayload
+from onolys_api.external.stt.providers import FixtureStt, uri_hash
+from onolys_api.external.stt.types import AudioRef, SttParams, Word
 from onolys_api.tasks.errors import PermanentError, RetryableError
-from onolys_api.tasks.queue import TaskPayload
-from onolys_api.transcription import AudioRef, SttParams, Word
-from onolys_api.transcription.providers import FixtureStt, uri_hash
 from onolys_api.utils import log
 from onolys_api.utils.config import Settings
 from onolys_api.utils.constants import MAX_MESSAGE_CHARS, MAX_VALUE_CHARS

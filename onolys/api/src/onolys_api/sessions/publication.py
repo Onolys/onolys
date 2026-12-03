@@ -5,9 +5,10 @@ import uuid
 from collections.abc import Callable
 from typing import Any
 
-from onolys_api.data import blobs as blob_data
-from onolys_api.data.models import SessionDoc, SessionStatusDoc, utcnow
-from onolys_api.data.store import Db, NotFoundError, load, owned
+from onolys_api.data.models import SessionDoc, SessionStatusDoc
+from onolys_api.external.firestore.doc import utcnow
+from onolys_api.external.firestore.store import Db, NotFoundError, load, owned
+from onolys_api.external.gcs import blobs as blob_data
 from onolys_api.reports.docs import ReportDoc
 from onolys_api.sessions.lifecycle import SessionPlan, write_session_in_transaction
 from onolys_api.tasks.claims import RunAttempt

@@ -8,7 +8,7 @@ from helpers.audio import MAGIC, StubTools, alice_headers
 from onolys_api.app import create_app
 from onolys_api.audio.ffmpeg import ProbeResult
 from onolys_api.data import docs as data_docs
-from onolys_api.data.store import NotFoundError
+from onolys_api.external.firestore.store import NotFoundError
 from onolys_api.sessions import creation as sessions_creation
 from onolys_api.usage import docs as usage_docs
 from onolys_api.usage import limits as caps

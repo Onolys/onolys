@@ -14,8 +14,8 @@ from pydantic import BaseModel
 
 from onolys_api.app import create_app
 from onolys_api.audio.routes import AudioUploadRequest, AudioUploadResponse, UploadLimits
-from onolys_api.data.local_blobs import LocalBlobStore
-from onolys_api.data.store import Db
+from onolys_api.external.firestore.store import Db
+from onolys_api.external.gcs.local import LocalBlobStore
 from onolys_api.pipeline.routes import (
     ReportList,
     ReportView,

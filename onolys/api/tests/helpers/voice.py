@@ -10,7 +10,7 @@ import uvicorn
 
 
 class ManualClock:
-    """`voice.provider.Clock` whose time only moves when a test calls `advance`."""
+    """`external.voice.provider.Clock` whose time only moves when a test calls `advance`."""
 
     def __init__(self, wall0: datetime | None = None) -> None:
         self._t = 0.0

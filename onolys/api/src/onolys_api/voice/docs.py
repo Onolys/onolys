@@ -5,8 +5,8 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
-from onolys_api.data.models import Doc, utcnow
-from onolys_api.data.store import (
+from onolys_api.external.firestore.doc import Doc, utcnow
+from onolys_api.external.firestore.store import (
     Db,
     create_doc,
     get_doc,

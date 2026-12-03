@@ -19,13 +19,15 @@ from onolys_engine import ConfigError
 
 from onolys_api.app import create_app
 from onolys_api.data import docs as data_docs
-from onolys_api.data.local_blobs import LocalBlobStore
 from onolys_api.data.models import SessionDoc, SessionStatusDoc
-from onolys_api.data.store import ConflictError, NotFoundError
+from onolys_api.external.cloud_tasks.queue import InProcessQueue
+from onolys_api.external.firestore.store import ConflictError, NotFoundError
+from onolys_api.external.gcs.local import LocalBlobStore
+from onolys_api.external.voice.provider import build_system_prompt
 from onolys_api.rating import docs as rating_docs
 from onolys_api.rating.docs import RatingDraftDoc
 from onolys_api.sessions import creation as sessions_creation
-from onolys_api.tasks.queue import InProcessQueue
+from onolys_api.tasks.handlers import task_name
 from onolys_api.usage import charge
 from onolys_api.usage import docs as usage_docs
 from onolys_api.usage import limits as caps
@@ -34,7 +36,6 @@ from onolys_api.utils.http import ClientInfo
 from onolys_api.voice import docs as interview_docs
 from onolys_api.voice import service as voice_service
 from onolys_api.voice.docs import InterviewDoc
-from onolys_api.voice.provider import build_system_prompt
 from onolys_api.voice.service import (
     create_interview,
     end_interview,
@@ -474,7 +475,7 @@ async def test_sweep_rechecks_a_connected_interview_with_a_fresh_checkpoint(
     interview_calls, sweep_api, sweep_app, repo
 ):
     iid = await _setup_live(sweep_api, sweep_app, repo, 720, seen_at=NOW + timedelta(seconds=700))
-    from onolys_api.tasks.queue import TaskPayload
+    from onolys_api.external.cloud_tasks.queue import TaskPayload
 
     sweep = TaskPayload(kind="interview-sweep", uid="alice", sid=iid)
     assert sweep_app.state.runner.handle(sweep).status_code == 200
@@ -494,7 +495,7 @@ async def test_sweep_rechecks_a_disconnected_interview_inside_the_reconnect_wind
         sweep_api, sweep_app, repo, 720, seen_at=NOW + timedelta(seconds=650),
         disconnected_at=NOW + timedelta(seconds=700),
     )  # fmt: skip
-    from onolys_api.tasks.queue import TaskPayload
+    from onolys_api.external.cloud_tasks.queue import TaskPayload
 
     sweep_app.state.runner.handle(TaskPayload(kind="interview-sweep", uid="alice", sid=iid))
     assert interview_docs.get_interview(repo, "alice", iid).state == "live"
@@ -505,7 +506,7 @@ async def test_sweep_abandons_a_live_interview_whose_checkpoint_went_stale(
     interview_calls, sweep_api, sweep_app, repo
 ):
     iid = await _setup_live(sweep_api, sweep_app, repo, 720, seen_at=NOW + timedelta(seconds=300))
-    from onolys_api.tasks.queue import TaskPayload
+    from onolys_api.external.cloud_tasks.queue import TaskPayload
 
     sweep_app.state.runner.handle(TaskPayload(kind="interview-sweep", uid="alice", sid=iid))
     assert interview_docs.get_interview(repo, "alice", iid).state == "abandoned"
@@ -519,7 +520,7 @@ async def test_sweep_abandons_a_disconnected_interview_past_the_reconnect_window
         sweep_api, sweep_app, repo, 900, seen_at=NOW + timedelta(seconds=300),
         disconnected_at=NOW + timedelta(seconds=300),
     )  # fmt: skip
-    from onolys_api.tasks.queue import TaskPayload
+    from onolys_api.external.cloud_tasks.queue import TaskPayload
 
     sweep_app.state.runner.handle(TaskPayload(kind="interview-sweep", uid="alice", sid=iid))
     d = interview_docs.get_interview(repo, "alice", iid)
@@ -527,7 +528,7 @@ async def test_sweep_abandons_a_disconnected_interview_past_the_reconnect_window
 
 
 async def test_sweep_abandons_a_never_live_stale_interview_still(sweep_api, sweep_app, repo):
-    from onolys_api.tasks.queue import TaskPayload
+    from onolys_api.external.cloud_tasks.queue import TaskPayload
 
     iid = await sweep_create(sweep_api)
     sweep_app.state.queue.pending.clear()
@@ -537,7 +538,7 @@ async def test_sweep_abandons_a_never_live_stale_interview_still(sweep_api, swee
 
 
 async def test_sweep_ceiling_for_a_live_interview_counts_from_live_at(sweep_api, sweep_app, repo):
-    from onolys_api.tasks.queue import TaskPayload
+    from onolys_api.external.cloud_tasks.queue import TaskPayload
 
     at = hard_ceiling_s(sweep_app.state.settings) - 100
     live_at = NOW + timedelta(seconds=1000)  # started long after the picker opened
@@ -560,7 +561,7 @@ async def test_sweep_ceiling_for_a_live_interview_counts_from_live_at(sweep_api,
 async def test_sweep_rechecks_a_not_yet_connected_interview_then_abandons_at_the_ceiling(
     interview_calls, sweep_api, sweep_app, repo
 ):
-    from onolys_api.tasks.queue import TaskPayload
+    from onolys_api.external.cloud_tasks.queue import TaskPayload
 
     iid = await sweep_create(sweep_api)
     sweep_app.state.queue.pending.clear()
@@ -575,7 +576,7 @@ async def test_sweep_rechecks_a_not_yet_connected_interview_then_abandons_at_the
 
 
 async def test_sweep_hard_ceiling_beats_a_fresh_checkpoint(sweep_api, sweep_app, repo):
-    from onolys_api.tasks.queue import TaskPayload
+    from onolys_api.external.cloud_tasks.queue import TaskPayload
 
     at = hard_ceiling_s(sweep_app.state.settings)
     iid = await _setup_live(sweep_api, sweep_app, repo, at, seen_at=NOW + timedelta(seconds=at - 5))
@@ -671,7 +672,7 @@ async def test_enqueue_failure_fails_create_with_refund_and_no_interview(
 def test_create_and_end_keep_client_provenance_and_refund_once(repo):
     settings = Settings(env="test")
     now = datetime(2026, 11, 21, 12, tzinfo=UTC)
-    queue = InProcessQueue()
+    queue = InProcessQueue(task_name_fn=task_name)
     doc = create_interview(
         repo,
         settings,

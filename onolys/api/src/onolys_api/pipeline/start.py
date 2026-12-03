@@ -7,9 +7,10 @@ from onolys_engine import CodedSpan
 from pydantic import BaseModel, ConfigDict, Field
 
 from onolys_api.data import docs as data_docs
-from onolys_api.data.blobs import BlobStore
 from onolys_api.data.models import SessionDoc, SessionError, retry_allowed
-from onolys_api.data.store import Db, NotFoundError
+from onolys_api.external.cloud_tasks.queue import TaskPayload, TaskQueue
+from onolys_api.external.firestore.store import Db, NotFoundError
+from onolys_api.external.gcs.blobs import BlobStore
 from onolys_api.pipeline import reservations as pipeline_reservations
 from onolys_api.pipeline.engine import validate_coded_input
 from onolys_api.pipeline.presets import PresetResolver, UnknownPreset
@@ -24,7 +25,6 @@ from onolys_api.sessions.state import (
     rating_final,
 )
 from onolys_api.tasks.errors import kind_for_code
-from onolys_api.tasks.queue import TaskPayload, TaskQueue
 from onolys_api.usage import limits as caps
 from onolys_api.usage.charge import release_once
 from onolys_api.usage.limits import LimitDefaults

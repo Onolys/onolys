@@ -8,9 +8,9 @@ from datetime import UTC, datetime
 import pytest
 
 from onolys_api.data import docs as data_docs
-from onolys_api.data.local_blobs import LocalBlobStore
 from onolys_api.data.models import SessionDoc, SessionStatusDoc
-from onolys_api.data.store import NotFoundError
+from onolys_api.external.firestore.store import NotFoundError
+from onolys_api.external.gcs.local import LocalBlobStore
 from onolys_api.rating.docs import RatingDraftDoc
 from onolys_api.sessions import creation as sessions_creation
 from onolys_api.sessions import deletion as sessions_deletion

@@ -16,7 +16,7 @@ from pipeline import test_run
 from pipeline.test_run import BigEval, Env, swap_eval
 
 from onolys_api.data import docs as data_docs
-from onolys_api.data.store import NotFoundError
+from onolys_api.external.firestore.store import NotFoundError
 from onolys_api.reports import docs as report_docs
 from onolys_api.runs import docs as run_docs
 from onolys_api.sessions.deletion import delete_session_data
@@ -199,7 +199,7 @@ async def test_firestore_failure_after_storage_is_finished_by_cleanup_and_is_ide
     assert remaining_docs(env, sid) == []
     assert len(deleted_lines(caplog)) == 1
     # running the cleanup again (duplicate delivery) is a clean no-op
-    from onolys_api.tasks.queue import TaskPayload
+    from onolys_api.external.cloud_tasks.queue import TaskPayload
 
     res = env.app.state.runner.handle(TaskPayload(kind="delete", uid=env.uid, sid=sid))
     assert res.status_code == 200

@@ -3,7 +3,11 @@
 import asyncio
 from typing import Protocol
 
-from onolys_api.auth import FirebaseVerifier, GoogleInvokerVerifier, InvalidToken
+from onolys_api.external.firebase_auth.verify import (
+    FirebaseVerifier,
+    GoogleInvokerVerifier,
+    InvalidToken,
+)
 from onolys_api.utils.errors import ApiError
 
 from onolys_eval_backend.allowlist import AllowlistMiddleware, ClaimsVerifier, bearer_token, deny

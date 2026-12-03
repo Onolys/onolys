@@ -17,7 +17,7 @@ from pipeline.test_first_run import (
 )
 
 from onolys_api.data import docs as data_docs
-from onolys_api.data.store import NotFoundError
+from onolys_api.external.firestore.store import NotFoundError
 from onolys_api.pipeline import reservations as pipeline_reservations
 from onolys_api.pipeline.reservations import StartPolicy
 from onolys_api.pipeline.start import maybe_start_first_run

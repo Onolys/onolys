@@ -7,7 +7,6 @@ from google.api_core.retry import Retry, if_exception_type
 from google.cloud import firestore
 from onolys_engine import Transcript
 
-from onolys_api.data import blobs as blob_data
 from onolys_api.data.models import (
     IdempotencyDoc,
     RecordingDoc,
@@ -15,31 +14,27 @@ from onolys_api.data.models import (
     SessionStatusDoc,
     TranscriptDoc,
     UserDoc,
-    utcnow,
 )
-from onolys_api.data.store import (
+from onolys_api.external.firestore.doc import utcnow
+from onolys_api.external.firestore.store import (
     ConflictError,
     Db,
     NotFoundError,
     Page,
+    child_ref,
     create_doc,
     get_doc,
+    optional_doc,
     query,
     set_doc,
+    top_ref,
 )
-from onolys_api.data.store import load as _load
-from onolys_api.data.store import owned as _owned
+from onolys_api.external.firestore.store import load as _load
+from onolys_api.external.firestore.store import owned as _owned
+from onolys_api.external.gcs import blobs as blob_data
 from onolys_api.utils import constants as c
 from onolys_api.utils import paths
 from onolys_api.utils.constants import SESSION_DELETING
-
-
-def top_ref(db: Db, name: str, doc_id: str):
-    return db.client.document(paths.document(name, doc_id))
-
-
-def child_ref(db: Db, parent, name: str, doc_id: str):
-    return db.client.document(paths.document(name, doc_id, parent.path))
 
 
 def _owned_session(db: Db, uid: str, sid: str, missing_ok: bool = False):
@@ -190,7 +185,3 @@ def put_idempotency(db: Db, uid: str, key: str, doc: IdempotencyDoc) -> bool:
 def delete_idempotency(db: Db, uid: str, key: str) -> None:
     if get_idempotency(db, uid, key) is not None:
         db.client.document(paths.idempotency(uid, key)).delete()
-
-
-def optional_doc(db: Db, path: str, model, uid: str):
-    return get_doc(db, path, model, uid, missing_ok=True)

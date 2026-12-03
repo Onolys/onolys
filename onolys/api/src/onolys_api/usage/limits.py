@@ -18,7 +18,7 @@ from onolys_api.utils.constants import SESSION_AWAITING_INPUT, SESSION_RUNNING, 
 from onolys_api.utils.errors import ApiError
 
 if TYPE_CHECKING:
-    from onolys_api.data.store import Db
+    from onolys_api.external.firestore.store import Db
 
 Kind = Literal["eval", "interview"]
 Window = Literal["day"]

@@ -6,11 +6,11 @@ from helpers.providers import RecordingEvaluation
 from jsonschema import Draft202012Validator
 from onolys_engine import AllRunsFailed, InputError, RunOptions, Transcript
 
+from onolys_api.external.stt import providers as p
+from onolys_api.external.stt.providers import FixtureStt, uri_hash
+from onolys_api.external.stt.types import AudioRef, SttParams, Word, words_to_turns
 from onolys_api.factory import build_adapters
 from onolys_api.pipeline.engine import RealEvaluation
-from onolys_api.transcription import AudioRef, SttParams, Word, words_to_turns
-from onolys_api.transcription import providers as p
-from onolys_api.transcription.providers import FixtureStt, uri_hash
 from onolys_api.utils.config import Settings
 from onolys_api.utils.constants import (
     STUB_FAIL_CODE,

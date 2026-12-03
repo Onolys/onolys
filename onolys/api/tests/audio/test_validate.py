@@ -7,7 +7,7 @@ from helpers.audio import MAGIC, OK, DeletingTools, StubTools, alice_headers, ru
 
 from onolys_api.audio.ffmpeg import ProbeResult
 from onolys_api.data import docs as data_docs
-from onolys_api.data.store import NotFoundError
+from onolys_api.external.firestore.store import NotFoundError
 from onolys_api.utils.constants import MAX_UPLOAD_BYTES
 
 pytestmark = pytest.mark.unit
@@ -148,7 +148,7 @@ async def test_redelivery_after_move_resumes_from_original(settings, repo, blobs
     # simulate a crash before the step was marked done: reset step + state, drop the canonical
     data_docs.update_session(repo, "alice", sid, {"steps.validate.status": "pending", "state": "validating"})
     blobs.delete(f"alice/{sid}/audio/canonical.flac")
-    from onolys_api.tasks.queue import TaskPayload
+    from onolys_api.external.cloud_tasks.queue import TaskPayload
 
     res = app.state.runner.handle(TaskPayload(kind="validate", uid="alice", sid=sid))
     assert res.status_code == 200
@@ -163,7 +163,7 @@ async def test_late_put_after_validation_is_ignored_and_swept(settings, repo, bl
     upload_id = data_docs.get_session(repo, "alice", sid).upload.upload_id
     blobs.put_bytes(f"uploads/alice/{sid}/{upload_id}", b"not audio at all")  # late PUT
     data_docs.update_session(repo, "alice", sid, {"steps.validate.status": "pending", "state": "validating"})
-    from onolys_api.tasks.queue import TaskPayload
+    from onolys_api.external.cloud_tasks.queue import TaskPayload
 
     res = app.state.runner.handle(TaskPayload(kind="validate", uid="alice", sid=sid))
     assert res.status_code == 200

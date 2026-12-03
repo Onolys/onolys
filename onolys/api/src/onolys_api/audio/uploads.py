@@ -5,12 +5,12 @@ from uuid import uuid4
 
 from onolys_api.audio.rules import resolve_format
 from onolys_api.data import docs as data_docs
-from onolys_api.data.blobs import BlobNotFoundError, BlobStore, SignedUpload
-from onolys_api.data.store import Db, NotFoundError
+from onolys_api.external.cloud_tasks.queue import TaskPayload, TaskQueue
+from onolys_api.external.firestore.store import Db, NotFoundError
+from onolys_api.external.gcs.blobs import BlobNotFoundError, BlobStore, SignedUpload
 from onolys_api.sessions import lifecycle as sessions_lifecycle
 from onolys_api.sessions.lifecycle import owned_open
 from onolys_api.sessions.state import invalid_state, transition_plan
-from onolys_api.tasks.queue import TaskPayload, TaskQueue
 from onolys_api.utils import paths
 from onolys_api.utils.constants import (
     CANONICAL_TYPES,

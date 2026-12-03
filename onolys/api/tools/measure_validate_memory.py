@@ -25,12 +25,12 @@ from google.cloud import firestore
 from onolys_api.audio.ffmpeg import FfmpegTools
 from onolys_api.audio.validate import make_validate_handler
 from onolys_api.data import docs as data_docs
-from onolys_api.data.local_blobs import LocalBlobStore
 from onolys_api.data.models import SessionDoc, SessionStatusDoc, SttInfo, UploadInfo
-from onolys_api.data.store import Db
+from onolys_api.external.cloud_tasks.queue import InProcessQueue, TaskPayload
+from onolys_api.external.firestore.store import Db
+from onolys_api.external.gcs.local import LocalBlobStore
 from onolys_api.sessions.state import advance
-from onolys_api.tasks.handlers import HANDLER_SPECS
-from onolys_api.tasks.queue import InProcessQueue, TaskPayload
+from onolys_api.tasks.handlers import HANDLER_SPECS, task_name
 from onolys_api.tasks.runner import TaskRunner
 from onolys_api.utils.config import Settings
 from onolys_api.utils.paths import staging_key
@@ -71,7 +71,7 @@ def main() -> None:
 
         runner = TaskRunner(
             repo,
-            InProcessQueue(),
+            InProcessQueue(task_name_fn=task_name),
             handlers={
                 "validate": HANDLER_SPECS["validate"].bind(
                     make_validate_handler(

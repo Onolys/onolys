@@ -9,7 +9,8 @@ from onolys_engine import Transcript, TranscriptTurn
 from pydantic import ValidationError
 
 from onolys_api.data import docs as data_docs
-from onolys_api.data.models import BlobPointer, TranscriptDoc
+from onolys_api.data.models import TranscriptDoc
+from onolys_api.external.firestore.doc import BlobPointer
 from onolys_api.pipeline import reservations as pipeline_reservations
 from onolys_api.pipeline.reservations import StartPolicy
 from onolys_api.runs import docs as run_docs

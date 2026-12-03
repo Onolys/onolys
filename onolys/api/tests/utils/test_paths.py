@@ -5,8 +5,8 @@ import json
 
 import pytest
 
-from onolys_api.data import blobs
-from onolys_api.data.local_blobs import LocalBlobStore
+from onolys_api.external.gcs import blobs
+from onolys_api.external.gcs.local import LocalBlobStore
 from onolys_api.utils import paths
 
 

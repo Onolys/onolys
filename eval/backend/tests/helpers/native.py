@@ -12,7 +12,7 @@ from helpers.compare_edits import delete_seeded, unique_id
 from helpers.compare_seed import seed
 from helpers.paths import PROD_ROUTES_YAML, ROUTES_YAML
 from helpers.repository import admit_test_cell
-from onolys_api.data.local_blobs import LocalBlobStore
+from onolys_api.external.gcs.local import LocalBlobStore
 from onolys_engine import Route, fixture_transcript
 
 from onolys_eval_backend.app import EvalServices, FirestoreEvalRepository

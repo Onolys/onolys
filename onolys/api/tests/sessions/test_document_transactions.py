@@ -10,7 +10,7 @@ from helpers.firestore import session_paths
 
 from onolys_api.data import docs as data_docs
 from onolys_api.data.models import RecordingDoc, SessionError
-from onolys_api.data.store import NotFoundError
+from onolys_api.external.firestore.store import NotFoundError
 from onolys_api.runs import docs as run_docs
 from onolys_api.runs.docs import RunDoc
 from onolys_api.sessions import deletion as sessions_deletion
@@ -130,7 +130,7 @@ def test_discard_failed_upload_leaves_only_a_data_free_stub(repo):
 
 def test_discard_failed_upload_refuses_a_cancelled_session(repo):
     """Cancel deletes nothing; a late file-check discard must not wipe it."""
-    from onolys_api.data.store import ConflictError
+    from onolys_api.external.firestore.store import ConflictError
     from onolys_api.usage import limits as caps
     from onolys_api.usage.limits import LimitDefaults
 

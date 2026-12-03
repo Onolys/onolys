@@ -17,7 +17,7 @@ from google.api_core.exceptions import (
     ServiceUnavailable,
     TooManyRequests,
 )
-from onolys_api.data.blobs import drop, pack
+from onolys_api.external.gcs.blobs import drop, pack
 from onolys_engine import (
     ConfigError,
     Engine,

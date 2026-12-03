@@ -30,19 +30,21 @@ from typing import Any
 from onolys_engine import CodedSpan, Transcript
 
 from onolys_api.data import docs as data_docs
-from onolys_api.data.blobs import BlobStore
-from onolys_api.data.models import StepRecord, utcnow
-from onolys_api.data.store import Db, in_transaction, owned
+from onolys_api.data.models import RecordingDoc, StepRecord
+from onolys_api.external.cloud_tasks.queue import TaskPayload, TaskQueue
+from onolys_api.external.firestore.doc import utcnow
+from onolys_api.external.firestore.store import Db, in_transaction, owned
+from onolys_api.external.gcs.blobs import BlobStore
+from onolys_api.external.stt.chain import SttEnqueueError, SttJob, SttPollChain
+from onolys_api.external.stt.providers import stub_hint
+from onolys_api.external.stt.types import AudioRef, SttAdapter, SttParams
 from onolys_api.tasks.errors import Cancelled, PermanentError, RetryableError
 from onolys_api.tasks.handlers import Handler
-from onolys_api.tasks.queue import TaskPayload, TaskQueue
 from onolys_api.tasks.runner import TaskContext
-from onolys_api.transcription import SttAdapter, SttParams, canonical_audio_ref
-from onolys_api.transcription.chain import SttEnqueueError, SttJob, SttPollChain
-from onolys_api.transcription.providers import stub_hint
 from onolys_api.utils import log, paths
 from onolys_api.utils.config import Settings
 from onolys_api.utils.constants import (
+    CANONICAL_MIME,
     MAX_ATTEMPTS,
     RETRYABLE_CODES,
     SESSION_AWAITING_INPUT,
@@ -59,6 +61,15 @@ from onolys_api.utils.constants import (
 from onolys_api.utils.errors import AdapterError
 
 FirstRunHook = Callable[[Db, TaskQueue, str, str], None]
+
+
+def canonical_audio_ref(blobs: BlobStore, uid: str, sid: str, recording: RecordingDoc) -> AudioRef:
+    """Point STT at the canonical FLAC and include the recorded duration."""
+    return AudioRef(
+        uri=blobs.uri(paths.canonical_key(uid, sid)),
+        mime=CANONICAL_MIME,
+        duration_ms=recording.duration_ms,
+    )
 
 
 def run_sync(coro) -> Any:

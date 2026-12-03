@@ -21,7 +21,8 @@ pytestmark = pytest.mark.unit
 async def test_retry_task_name_uses_the_stored_retry_count_not_a_stale_read(
     api, repo, monkeypatch
 ):
-    from onolys_api.tasks.queue import TaskPayload, task_name
+    from onolys_api.external.cloud_tasks.queue import TaskPayload
+    from onolys_api.tasks.handlers import task_name
 
     sent: list[TaskPayload] = []
 

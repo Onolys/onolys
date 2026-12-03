@@ -12,14 +12,14 @@ from onolys_api.data.models import (
     SessionStatusDoc,
     SttInfo,
 )
+from onolys_api.external.cloud_tasks.queue import InProcessQueue, TaskPayload
+from onolys_api.external.stt.providers import FixtureStt, uri_hash
+from onolys_api.external.stt.types import AudioRef, SttAdapter, SttParams, Word
 from onolys_api.pipeline.engine import coded_input_error
 from onolys_api.sessions.lifecycle import ensure_active
 from onolys_api.sessions.state import advance
-from onolys_api.tasks.handlers import HANDLER_SPECS
-from onolys_api.tasks.queue import InProcessQueue, TaskPayload, task_name
+from onolys_api.tasks.handlers import HANDLER_SPECS, task_name
 from onolys_api.tasks.runner import TaskRunner
-from onolys_api.transcription import AudioRef, SttAdapter, SttParams, Word
-from onolys_api.transcription.providers import FixtureStt, uri_hash
 from onolys_api.transcription.transcribe import make_transcribe_handler
 from onolys_api.utils.config import Settings
 from onolys_api.utils.errors import AdapterError

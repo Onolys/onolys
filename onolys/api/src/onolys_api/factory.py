@@ -4,14 +4,14 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
-from onolys_api.data.blobs import BlobStore, build_blobs
-from onolys_api.data.store import Db
+from onolys_api.external.firestore.store import Db
+from onolys_api.external.gcs.blobs import BlobStore, build_blobs
+from onolys_api.external.stt.providers import FixtureStt
+from onolys_api.external.stt.types import SttAdapter
+from onolys_api.external.voice.provider import FixtureVoice, VoiceAdapter, build_voice_adapter
 from onolys_api.pipeline.engine import Evaluation
-from onolys_api.transcription import SttAdapter
-from onolys_api.transcription.providers import FixtureStt
 from onolys_api.utils.config import Settings
 from onolys_api.utils.constants import LOCAL_ENVS
-from onolys_api.voice.provider import FixtureVoice, VoiceAdapter, build_voice_adapter
 
 
 @dataclass(frozen=True)
@@ -28,8 +28,8 @@ def build_adapters(
     llm_factory: Callable[[str | None], Any] | None = None,
 ) -> Adapters:
     """Select provider clients; stub mode runs the same engine with fixture inference."""
+    from onolys_api.external.stt.providers import RealStt
     from onolys_api.pipeline.engine import RealEvaluation
-    from onolys_api.transcription.providers import RealStt
 
     if settings.adapters == "stub":
         return Adapters(
@@ -54,7 +54,7 @@ def blobs_from_settings(settings: Settings) -> BlobStore:
 
 def build_db(settings: Settings, blobs: BlobStore | None = None) -> Db:
     """Build the shared database handle using explicit settings and clients."""
-    from onolys_api.data.store import make_firestore_client
+    from onolys_api.external.firestore.store import make_firestore_client
 
     if blobs is None:
         blobs = blobs_from_settings(settings)

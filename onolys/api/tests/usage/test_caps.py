@@ -12,7 +12,7 @@ import pytest
 from helpers.settings import settings_from_env
 
 from onolys_api.data import docs as data_docs
-from onolys_api.data.local_blobs import LocalBlobStore
+from onolys_api.external.gcs.local import LocalBlobStore
 from onolys_api.usage import docs as usage_docs
 from onolys_api.usage import limits as caps
 from onolys_api.utils.config import Settings

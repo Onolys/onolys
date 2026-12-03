@@ -13,14 +13,18 @@ from typing import Any, Literal
 from google.api_core.exceptions import NotFound as GoogleNotFound
 
 from onolys_api.data import docs as data_docs
-from onolys_api.data.blobs import BlobStore
-from onolys_api.data.models import (
-    SessionDoc,
-    SessionStatusDoc,
-    utcnow,
+from onolys_api.data.models import SessionDoc, SessionStatusDoc
+from onolys_api.external.firestore.doc import utcnow
+from onolys_api.external.firestore.store import (
+    ConflictError,
+    Db,
+    NotFoundError,
+    Page,
+    in_transaction,
+    owned,
 )
-from onolys_api.data.store import ConflictError, Db, NotFoundError, Page, in_transaction, owned
-from onolys_api.data.store import load as _load
+from onolys_api.external.firestore.store import load as _load
+from onolys_api.external.gcs.blobs import BlobStore
 from onolys_api.sessions.state import invalid_state
 from onolys_api.sessions.sweep import settle_if_stale
 from onolys_api.tasks.errors import Cancelled

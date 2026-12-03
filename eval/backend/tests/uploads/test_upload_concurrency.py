@@ -5,7 +5,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from helpers.app import AUTH, client
 from helpers.uploads import transcript, upload_recording
-from onolys_api.transcription.chain import SttEnqueueError
+from onolys_api.external.stt.chain import SttEnqueueError
 
 from onolys_eval_backend.uploads.common import read_json, write_json
 
@@ -184,7 +184,7 @@ def test_firestore_upload_field_comparisons_are_atomic(tmp_path):
     if not os.environ.get("FIRESTORE_EMULATOR_HOST"):
         pytest.skip("Firestore emulator required")
     db = firestore.Client(project="demo-test")
-    from onolys_api.data.local_blobs import LocalBlobStore
+    from onolys_api.external.gcs.local import LocalBlobStore
 
     repo = FirestoreEvalRepository(db, LocalBlobStore(tmp_path))
     uid = uuid4().hex
@@ -278,7 +278,7 @@ def test_shared_gcs_candidate_delete_is_idempotent():
     from unittest.mock import Mock
 
     from google.api_core.exceptions import NotFound
-    from onolys_api.data.blobs import GcsBlobStore
+    from onolys_api.external.gcs.blobs import GcsBlobStore
 
     sdk = Mock()
     remote = sdk.bucket.return_value

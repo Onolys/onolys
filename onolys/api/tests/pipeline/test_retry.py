@@ -17,13 +17,14 @@ from tasks.test_worker import repo as worker_repo  # noqa: F401  (fixture)
 
 from onolys_api.data import docs as data_docs
 from onolys_api.data.models import SessionError
+from onolys_api.external.cloud_tasks.queue import TaskPayload
 from onolys_api.pipeline.presets import PresetResolver
 from onolys_api.pipeline.start import retry_session
 from onolys_api.runs import docs as run_docs
 from onolys_api.runs.docs import RunDoc
 from onolys_api.sessions.state import TRANSITIONS, advance
 from onolys_api.tasks.errors import RetryableError, kind_for_code
-from onolys_api.tasks.queue import TaskPayload, task_name
+from onolys_api.tasks.handlers import task_name
 from onolys_api.usage import limits as caps
 from onolys_api.utils import constants
 from onolys_api.utils.config import Settings

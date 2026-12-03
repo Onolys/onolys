@@ -14,14 +14,22 @@ from onolys_api.audio import routes as audio_routes
 from onolys_api.audio.ffmpeg import AudioTools, FfmpegTools
 from onolys_api.audio.validate import make_validate_handler
 from onolys_api.auth.deps import Authenticator
-from onolys_api.auth.verify import GoogleInvokerVerifier
-from onolys_api.data.blobs import BlobStore
-from onolys_api.data.local_blobs import LocalBlobStore
 from onolys_api.data.routes import make_local_blob_router
-from onolys_api.data.store import Db
 from onolys_api.email import routes as auth_email_routes
-from onolys_api.email.providers import AuthLinks, EmailSender, build_auth_links, build_email_sender
 from onolys_api.email.service import AuthEmailService, make_reset_email_handler
+from onolys_api.external.cloud_tasks.queue import InProcessQueue, build_queue
+from onolys_api.external.email.firebase_links import AuthLinks, build_auth_links
+from onolys_api.external.email.resend import EmailSender, build_email_sender
+from onolys_api.external.firebase_auth.verify import GoogleInvokerVerifier
+from onolys_api.external.firestore.store import Db
+from onolys_api.external.gcs.blobs import BlobStore
+from onolys_api.external.gcs.local import LocalBlobStore
+from onolys_api.external.voice.provider import (
+    SystemClock,
+    allowed_voices,
+    build_voice_adapter,
+    load_voice_config,
+)
 from onolys_api.factory import Adapters, build_adapters, build_db
 from onolys_api.pipeline import routes as run_routes
 from onolys_api.pipeline.engine import coded_input_error
@@ -37,8 +45,7 @@ from onolys_api.sessions.lifecycle import ensure_active
 from onolys_api.sessions.state import advance
 from onolys_api.sessions.sweep import run_sweep
 from onolys_api.tasks import routes as task_routes
-from onolys_api.tasks.handlers import task_handlers
-from onolys_api.tasks.queue import InProcessQueue, build_queue
+from onolys_api.tasks.handlers import task_handlers, task_name
 from onolys_api.tasks.runner import TaskRunner
 from onolys_api.transcription.transcribe import make_transcribe_handler
 from onolys_api.usage import routes as usage_routes
@@ -50,12 +57,6 @@ from onolys_api.utils.errors import ERROR_RESPONSES
 from onolys_api.utils.http import install_http
 from onolys_api.voice import relay as voice_relay
 from onolys_api.voice import service as voice_service
-from onolys_api.voice.provider import (
-    SystemClock,
-    allowed_voices,
-    build_voice_adapter,
-    load_voice_config,
-)
 from onolys_api.voice.service import load_scenarios, make_interview_sweep_handler
 
 
@@ -144,7 +145,7 @@ def create_app(
     if settings.adapters == "real" and mode.load_presets is not None:
         mode.load_presets(app.state.presets)
     app.state.auth = Authenticator(settings, app.state.db)
-    queue = build_queue(settings)
+    queue = build_queue(settings, task_name_fn=task_name)
     app.state.queue = queue
     if mode.run_tasks or (not mode.relay and isinstance(queue, InProcessQueue)):
         app.state.adapters = adapters or build_adapters(settings)

@@ -9,7 +9,7 @@ import pytest
 import requests
 from fastapi.testclient import TestClient
 from firebase_admin import auth
-from onolys_api.auth import GoogleInvokerVerifier
+from onolys_api.external.firebase_auth.verify import GoogleInvokerVerifier
 
 from onolys_eval_backend import create_app
 from onolys_eval_backend.config import EvalConfig

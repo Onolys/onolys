@@ -1,7 +1,7 @@
 """Session sources for a run: dataset manifest, saved upload, or pinned rerun."""
 
 from fastapi import HTTPException
-from onolys_api.data.blobs import BlobNotFoundError
+from onolys_api.external.gcs.blobs import BlobNotFoundError
 
 from onolys_eval_backend.access import owned_upload
 from onolys_eval_backend.catalog import dataset_gold_hashes, read_dataset

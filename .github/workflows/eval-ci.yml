@@ -189,7 +189,14 @@ jobs:
         run: |
           docker run --rm --network none --entrypoint python \
             -e LITELLM_LOCAL_MODEL_COST_MAP=True onolys-eval-backend:ci -c \
-            "import onolys_engine, onolys_eval; from onolys_api import data, auth, tasks, transcription; from onolys_eval_backend.app import create_app; print('import ok')"
+            'import onolys_engine, onolys_eval
+          from onolys_api.external.cloud_tasks import queue
+          from onolys_api.external.firebase_auth import verify
+          from onolys_api.external.firestore import store
+          from onolys_api.external.gcs import blobs
+          from onolys_api.external.stt import providers
+          from onolys_eval_backend.app import create_app
+          print("import ok")'
       - name: Scan the final candidate image
         run: bash scripts/ci/scan_container.sh onolys-eval-backend:ci "$RUNNER_TEMP/image-advisories"
       - name: Upload image advisory evidence

@@ -33,6 +33,7 @@ from pipeline.test_run import swap_eval
 from utils.test_log import failed
 
 from onolys_api.data import docs as data_docs
+from onolys_api.external.stt.google_chirp import SttProviderError
 from onolys_api.runs import docs as run_docs
 from onolys_api.tasks.errors import (
     KIND_BY_CODE,
@@ -41,7 +42,6 @@ from onolys_api.tasks.errors import (
     classify,
     to_public,
 )
-from onolys_api.transcription.google_chirp import SttProviderError
 from onolys_api.utils.constants import MAX_ATTEMPTS
 from onolys_api.utils.errors import ERROR_CODES, AdapterError
 from tasks import test_worker

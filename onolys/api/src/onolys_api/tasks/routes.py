@@ -8,8 +8,8 @@ Bypassed only when ENV is local or test.
 
 from fastapi import APIRouter, Header, Request, Response
 
-from onolys_api.auth.verify import InvalidToken
-from onolys_api.tasks.queue import TaskPayload
+from onolys_api.external.cloud_tasks.queue import TaskPayload
+from onolys_api.external.firebase_auth.verify import InvalidToken
 from onolys_api.tasks.runner import TaskRunner
 from onolys_api.utils.constants import KINDS, LOCAL_ENVS
 from onolys_api.utils.errors import ApiError

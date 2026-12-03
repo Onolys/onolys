@@ -12,12 +12,13 @@ from onolys_api.data.models import (
     RecordingDoc,
     transcript_sha256,
 )
-from onolys_api.data.store import NotFoundError
+from onolys_api.external.cloud_tasks.queue import TaskPayload
+from onolys_api.external.firestore.store import NotFoundError
+from onolys_api.external.stt.providers import FixtureStt, uri_hash
+from onolys_api.external.stt.types import Word
 from onolys_api.runs.docs import list_runs
-from onolys_api.tasks.queue import TaskPayload, task_name
-from onolys_api.transcription import Word
+from onolys_api.tasks.handlers import task_name
 from onolys_api.transcription import transcribe as tr
-from onolys_api.transcription.providers import FixtureStt, uri_hash
 from onolys_api.utils.config import Settings
 from onolys_api.utils.constants import TRANSCRIPT_ID
 from onolys_api.utils.errors import AdapterError
@@ -550,3 +551,11 @@ def test_real_provider_params_do_not_receive_failure_markers_or_titles(blobs, *,
     assert provider.started[0][1].options == {}
     env.run_polls()
     assert env.session.state == "awaiting_input"
+
+
+def test_canonical_audio_ref_points_at_canonical_flac(blobs):
+    rec = RecordingDoc(gcs_uri="gs://b/x", duration_ms=600_000)
+    ref = tr.canonical_audio_ref(blobs, UID, SID, rec)
+    assert ref.uri == blobs.uri(canonical_key(UID, SID))
+    assert ref.uri.endswith("/audio/canonical.flac")
+    assert ref.mime == "audio/flac" and ref.duration_ms == 600_000

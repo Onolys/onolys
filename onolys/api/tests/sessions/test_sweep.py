@@ -10,12 +10,13 @@ from helpers.firestore import session_paths
 from onolys_api.app import create_app
 from onolys_api.data import docs as data_docs
 from onolys_api.data.models import SessionDoc, SessionStatusDoc, StepRecord
+from onolys_api.external.cloud_tasks.queue import TaskPayload
 from onolys_api.pipeline import start as pipeline_start
 from onolys_api.runs import docs as run_docs
 from onolys_api.runs.docs import RunDoc
 from onolys_api.sessions import sweep as sessions_sweep
 from onolys_api.sessions.sweep import run_sweep, settle_if_stale
-from onolys_api.tasks.queue import TaskPayload, task_name
+from onolys_api.tasks.handlers import task_name
 from onolys_api.usage import charge as usage_charge
 from onolys_api.usage.limits import LimitDefaults
 from onolys_api.utils.constants import MAX_SESSION_RETRIES

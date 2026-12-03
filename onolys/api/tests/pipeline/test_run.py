@@ -16,6 +16,7 @@ from helpers.providers import RecordingEvaluation
 
 from onolys_api.app import create_app
 from onolys_api.data import docs as data_docs
+from onolys_api.external.stt.providers import FixtureStt
 from onolys_api.factory import Adapters
 from onolys_api.pipeline import run as run_pipeline
 from onolys_api.rating import docs as rating_docs
@@ -24,7 +25,6 @@ from onolys_api.runs import docs as run_docs
 from onolys_api.sessions import lifecycle as sessions_lifecycle
 from onolys_api.sessions import publication as sessions_publication
 from onolys_api.tasks import claims as tasks_claims
-from onolys_api.transcription.providers import FixtureStt
 from onolys_api.usage import charge as usage_charge
 from onolys_api.usage import docs as usage_docs
 from onolys_api.usage import limits as caps
@@ -508,7 +508,7 @@ async def test_publish_failure_leaves_no_visible_report_and_the_retry_publishes(
 async def test_redelivered_run_task_is_a_noop(env):
     sid = await env.finished()
     (run,) = run_docs.list_runs(env.db, env.uid, sid)
-    from onolys_api.tasks.queue import TaskPayload
+    from onolys_api.external.cloud_tasks.queue import TaskPayload
 
     res = env.app.state.runner.handle(
         TaskPayload(kind="run", uid=env.uid, sid=sid, run_id=run.run_id)
@@ -910,7 +910,7 @@ async def test_worker_uses_snapshot_across_session_edits_and_redelivery(env):
     assert seen[1][1]["language"] == before.language
     assert seen[1][1]["stt_run"] == before.stt.run.model_dump()
     assert len(report_docs.list_reports(env.db, env.uid, sid)) == 1
-    from onolys_api.tasks.queue import TaskPayload
+    from onolys_api.external.cloud_tasks.queue import TaskPayload
     result = env.app.state.runner.handle(TaskPayload(kind="run", uid=env.uid, sid=sid, run_id=before.run_id))
     assert result.outcome == "duplicate" and len(seen) == 2
 

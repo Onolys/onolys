@@ -20,7 +20,21 @@ from fastapi import APIRouter, WebSocket
 from google.api_core.exceptions import GoogleAPIError
 from starlette.websockets import WebSocketDisconnect, WebSocketState
 
-from onolys_api.data.store import NotFoundError
+from onolys_api.external.firestore.store import NotFoundError
+from onolys_api.external.voice.provider import (
+    AudioOut,
+    Clock,
+    Closed,
+    ConnectedTimer,
+    GoAway,
+    Interrupted,
+    ResumptionHandle,
+    TurnComplete,
+    VoiceProviderError,
+    VoiceSession,
+    build_system_prompt,
+    select_voice,
+)
 from onolys_api.utils import log
 from onolys_api.utils.constants import (
     INTERVIEW_ABANDONED,
@@ -40,20 +54,6 @@ from onolys_api.utils.errors import ApiError
 from onolys_api.voice import docs as interview_docs
 from onolys_api.voice import service
 from onolys_api.voice.docs import InterviewDoc
-from onolys_api.voice.provider import (
-    AudioOut,
-    Clock,
-    Closed,
-    ConnectedTimer,
-    GoAway,
-    Interrupted,
-    ResumptionHandle,
-    TurnComplete,
-    VoiceProviderError,
-    VoiceSession,
-    build_system_prompt,
-    select_voice,
-)
 from onolys_api.voice.service import settle_interview
 
 router = APIRouter()

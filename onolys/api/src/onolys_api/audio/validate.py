@@ -22,15 +22,15 @@ from pathlib import Path
 
 from onolys_api.audio.ffmpeg import AudioTools, ProbeResult, ToolError
 from onolys_api.data import docs as data_docs
-from onolys_api.data.blobs import BlobNotFoundError, BlobStore
 from onolys_api.data.models import RecordingDoc
-from onolys_api.data.store import ConflictError, NotFoundError
+from onolys_api.external.cloud_tasks.queue import TaskPayload
+from onolys_api.external.firestore.store import ConflictError, NotFoundError
+from onolys_api.external.gcs.blobs import BlobNotFoundError, BlobStore
 from onolys_api.sessions.deletion import discard_upload_data
 from onolys_api.sessions.lifecycle import ensure_active as _ensure_active
 from onolys_api.sessions.state import advance
 from onolys_api.tasks.errors import Cancelled, PermanentError, UploadFailedError
 from onolys_api.tasks.handlers import Handler
-from onolys_api.tasks.queue import TaskPayload
 from onolys_api.tasks.runner import TaskContext
 from onolys_api.utils import log, paths
 from onolys_api.utils.audio_formats import sniff

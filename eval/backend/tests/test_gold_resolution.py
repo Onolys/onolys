@@ -2,7 +2,7 @@
 
 import pytest
 from helpers.uploads import gold, transcript
-from onolys_api.data.local_blobs import LocalBlobStore
+from onolys_api.external.gcs.local import LocalBlobStore
 from onolys_engine import CodedSpan, Transcript
 
 from onolys_eval_backend.eval_sessions import SessionImportError, SessionSource, resolve_gold

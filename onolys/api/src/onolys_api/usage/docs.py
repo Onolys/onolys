@@ -2,10 +2,10 @@
 
 
 
-from onolys_api.data.docs import optional_doc
-from onolys_api.data.models import Doc
-from onolys_api.data.store import (
+from onolys_api.external.firestore.doc import Doc
+from onolys_api.external.firestore.store import (
     Db,
+    optional_doc,
 )
 from onolys_api.utils import paths
 

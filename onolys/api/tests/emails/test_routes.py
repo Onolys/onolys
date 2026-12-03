@@ -13,7 +13,7 @@ from helpers.logging import render
 from helpers.settings import settings_from_env
 
 from onolys_api.app import create_app
-from onolys_api.email.providers import RecordingSender
+from onolys_api.external.email.resend import RecordingSender
 from onolys_api.utils.config import Settings
 from onolys_api.utils.errors import AdapterError
 

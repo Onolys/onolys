@@ -9,22 +9,17 @@ from google.api_core.exceptions import AlreadyExists
 from onolys_engine import ConfigError
 
 from onolys_api.app import create_app
-from onolys_api.auth.verify import GoogleInvokerVerifier
 from onolys_api.data import docs as data_docs
 from onolys_api.data.models import SessionDoc, SessionStatusDoc
+from onolys_api.external.cloud_tasks.queue import CloudTasksQueue, InProcessQueue, TaskPayload
+from onolys_api.external.firebase_auth.verify import GoogleInvokerVerifier
 from onolys_api.pipeline.run import fail_run_attempt
 from onolys_api.runs import docs as run_docs
 from onolys_api.runs.docs import RunDoc
 from onolys_api.sessions.state import advance
 from onolys_api.tasks import claims as tasks_claims
 from onolys_api.tasks.errors import PermanentError, RetryableError
-from onolys_api.tasks.handlers import HANDLER_SPECS, HandlerSpec, task_handlers
-from onolys_api.tasks.queue import (
-    CloudTasksQueue,
-    InProcessQueue,
-    TaskPayload,
-    task_name,
-)
+from onolys_api.tasks.handlers import HANDLER_SPECS, HandlerSpec, task_handlers, task_name
 from onolys_api.tasks.runner import TaskRunner
 from onolys_api.utils.config import Settings
 from onolys_api.utils.constants import LEASE_GRACE_S
@@ -68,7 +63,7 @@ def runner_with(repo, fn, kind="validate", **spec_kw):
     spec_kw.setdefault("scope", "run" if kind == "run" else "step")
     spec_kw.setdefault("failure_stage", HANDLER_SPECS[kind].failure_stage)
     runner = TaskRunner(
-        repo, InProcessQueue(), handlers={kind: HandlerSpec(**spec_kw).bind(fn)},
+        repo, InProcessQueue(task_name_fn=task_name), handlers={kind: HandlerSpec(**spec_kw).bind(fn)},
         advance=advance, fail_run=fail_run_attempt,
     )
     return runner
@@ -190,7 +185,7 @@ def test_concurrent_delivery_busy_then_lease_expiry_reclaims(repo):
 
     runner2 = TaskRunner(
         repo,
-        InProcessQueue(),
+        InProcessQueue(task_name_fn=task_name),
         clock=lambda: later,
         handlers={"validate": HANDLER_SPECS["validate"].bind(lambda ctx: calls.append(2))},
         advance=advance,
@@ -346,7 +341,7 @@ def test_cloud_queue_builds_task_with_oidc_delay_and_request_id():
     client.queue_path.return_value = "projects/p/locations/l/queues/steps-staging"
     s = Settings(env="staging", gcp_project="p", region="l", tasks_queue="steps-staging",
                  tasks_sa=SA, worker_url=WORKER_URL, service_mode="worker")  # fmt: skip
-    q = CloudTasksQueue(s, client=client)
+    q = CloudTasksQueue(s, task_name_fn=task_name, client=client)
     q.enqueue(payload("transcribe", n=2, key="poll-2"), delay_s=15)
     client.queue_path.assert_called_with("p", "l", "steps-staging")
     req = client.create_task.call_args.kwargs["request"]
@@ -366,14 +361,14 @@ def test_cloud_queue_already_exists_is_dedup_success():
     client.create_task.side_effect = AlreadyExists("dup")
     s = Settings(env="staging", tasks_queue="q", tasks_sa=SA, worker_url=WORKER_URL,
                  service_mode="worker")  # fmt: skip
-    CloudTasksQueue(s, client=client).enqueue(payload())  # no raise
+    CloudTasksQueue(s, task_name_fn=task_name, client=client).enqueue(payload())  # no raise
 
 
 def test_cloud_queue_no_delay_has_no_schedule_time():
     client = MagicMock()
     s = Settings(env="staging", tasks_queue="q", tasks_sa=SA, worker_url=WORKER_URL,
                  service_mode="worker")  # fmt: skip
-    CloudTasksQueue(s, client=client).enqueue(payload())
+    CloudTasksQueue(s, task_name_fn=task_name, client=client).enqueue(payload())
     assert "schedule_time" not in client.create_task.call_args.kwargs["request"]["task"]
 
 
@@ -488,14 +483,15 @@ def test_in_process_queue_calls_runner_directly(repo, blobs, mode):
 
 
 def test_combined_queue_delivers_automatically_in_local_dev():
-    from onolys_api.tasks.queue import build_queue
+    from onolys_api.external.cloud_tasks.queue import build_queue
 
     for env, auto in (("local", True), ("test", False)):
         q = build_queue(
             Settings(
                 env=env,
                 service_mode="combined",
-            )
+            ),
+            task_name_fn=task_name,
         )
         assert q.auto is auto, env
 

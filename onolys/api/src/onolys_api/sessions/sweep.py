@@ -13,15 +13,9 @@ from typing import Any
 from google.api_core.exceptions import GoogleAPIError
 
 from onolys_api.data import docs as data_docs
-from onolys_api.data.blobs import BlobStore
-from onolys_api.data.models import (
-    SessionDoc,
-    SessionError,
-    UserDoc,
-    error_status_fields,
-    utcnow,
-)
-from onolys_api.data.store import (
+from onolys_api.data.models import SessionDoc, SessionError, UserDoc, error_status_fields
+from onolys_api.external.firestore.doc import utcnow
+from onolys_api.external.firestore.store import (
     ASCENDING,
     Db,
     NotFoundError,
@@ -29,7 +23,8 @@ from onolys_api.data.store import (
     owned,
     query_unowned,  # noqa: TID251 — bounded cross-user sweep is deliberately ownerless.
 )
-from onolys_api.data.store import uid_query as _uid_query
+from onolys_api.external.firestore.store import uid_query as _uid_query
+from onolys_api.external.gcs.blobs import BlobStore
 from onolys_api.sessions.deletion import delete_session_data
 from onolys_api.tasks.errors import kind_for_code
 from onolys_api.usage import charge as usage_charge

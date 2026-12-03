@@ -6,7 +6,7 @@ import pytest
 
 from onolys_api.data import docs as data_docs
 from onolys_api.data.models import SessionDoc, SessionStatusDoc
-from onolys_api.data.store import NotFoundError
+from onolys_api.external.firestore.store import NotFoundError
 from onolys_api.reports.docs import ReportDoc
 from onolys_api.runs import docs as run_docs
 from onolys_api.runs.docs import RunDoc

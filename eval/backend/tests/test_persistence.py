@@ -3,8 +3,8 @@ from pathlib import Path
 
 import pytest
 from helpers.repository import list_runs
-from onolys_api.data.blobs import BlobNotFoundError
-from onolys_api.data.local_blobs import LocalBlobStore
+from onolys_api.external.gcs.blobs import BlobNotFoundError
+from onolys_api.external.gcs.local import LocalBlobStore
 from onolys_engine import PriceBook
 
 from onolys_eval_backend.compare.loader import estimate_route_cost
@@ -114,7 +114,7 @@ def test_gcs_json_and_range_reads():
     from unittest.mock import Mock
 
     from google.api_core.exceptions import NotFound, RequestRangeNotSatisfiable
-    from onolys_api.data.blobs import GcsBlobStore
+    from onolys_api.external.gcs.blobs import GcsBlobStore
 
     sdk = Mock()
     remote = sdk.bucket.return_value

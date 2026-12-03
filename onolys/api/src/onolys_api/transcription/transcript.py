@@ -5,8 +5,8 @@ from uuid import uuid4
 
 from onolys_engine import Transcript
 
-from onolys_api.data import blobs as large
 from onolys_api.data.models import SessionDoc, TranscriptDoc
+from onolys_api.external.gcs import blobs as large
 from onolys_api.utils import paths
 from onolys_api.utils.constants import (
     SESSION_AWAITING_INPUT,

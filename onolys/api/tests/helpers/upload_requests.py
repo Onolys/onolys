@@ -10,7 +10,7 @@ from helpers.logging import render
 from onolys_api.app import create_app
 from onolys_api.audio.ffmpeg import ProbeResult
 from onolys_api.data import docs as data_docs
-from onolys_api.tasks.queue import TaskPayload
+from onolys_api.external.cloud_tasks.queue import TaskPayload
 
 
 class RecordingQueue:

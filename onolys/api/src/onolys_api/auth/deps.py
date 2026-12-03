@@ -11,9 +11,13 @@ from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from onolys_engine import ConfigError
 
-from onolys_api.auth.verify import EmailNotVerified, FirebaseVerifier, InvalidToken
 from onolys_api.data import docs as data_docs
-from onolys_api.data.store import Db
+from onolys_api.external.firebase_auth.verify import (
+    EmailNotVerified,
+    FirebaseVerifier,
+    InvalidToken,
+)
+from onolys_api.external.firestore.store import Db
 from onolys_api.utils.config import Settings
 from onolys_api.utils.constants import SEEN_USERS_MAX, SEEN_USERS_TTL_S
 from onolys_api.utils.errors import ApiError

@@ -11,8 +11,9 @@ from helpers.audio import alice_headers
 
 from onolys_api.app import create_app
 from onolys_api.data import docs as data_docs
-from onolys_api.transcription import SttParams, canonical_audio_ref
-from onolys_api.transcription.providers import FixtureStt
+from onolys_api.external.stt.providers import FixtureStt
+from onolys_api.external.stt.types import SttParams
+from onolys_api.transcription.transcribe import canonical_audio_ref
 
 pytestmark = [
     pytest.mark.integration,

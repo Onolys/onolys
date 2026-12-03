@@ -23,7 +23,8 @@ from pydantic import ValidationError
 
 from onolys_api.data import docs as data_docs
 from onolys_api.data.models import SessionError
-from onolys_api.data.store import Db, NotFoundError
+from onolys_api.external.cloud_tasks.queue import InProcessQueue, TaskPayload, TaskQueue
+from onolys_api.external.firestore.store import Db, NotFoundError
 from onolys_api.tasks import claims as tasks_claims
 from onolys_api.tasks.errors import (
     Cancelled,
@@ -36,7 +37,6 @@ from onolys_api.tasks.errors import (
     to_public,
 )
 from onolys_api.tasks.handlers import HandlerSpec, TaskHandler
-from onolys_api.tasks.queue import InProcessQueue, TaskPayload, TaskQueue
 from onolys_api.utils import constants as c
 from onolys_api.utils import log
 from onolys_api.utils.constants import LEASE_GRACE_S, MAX_ATTEMPTS, TASK_DEADLINE_S

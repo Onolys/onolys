@@ -27,7 +27,7 @@ from onolys_engine import (
     is_transient,
 )
 
-from onolys_api.transcription.google_chirp import SttProviderError
+from onolys_api.external.stt.google_chirp import SttProviderError
 from onolys_api.utils.constants import (
     ERROR_DEADLINE_EXCEEDED,
     ERROR_INTERNAL,

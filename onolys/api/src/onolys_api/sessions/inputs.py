@@ -3,15 +3,15 @@
 from onolys_engine import Transcript
 
 from onolys_api.data import docs as data_docs
-from onolys_api.data.blobs import BlobStore
 from onolys_api.data.models import SessionDoc
-from onolys_api.data.store import Db
+from onolys_api.external.cloud_tasks.queue import TaskQueue
+from onolys_api.external.firestore.store import Db
+from onolys_api.external.gcs.blobs import BlobStore
 from onolys_api.pipeline.engine import validate_coded_input
 from onolys_api.pipeline.start import maybe_start_first_run
 from onolys_api.sessions import lifecycle as sessions_lifecycle
 from onolys_api.sessions.lifecycle import owned_open
 from onolys_api.sessions.state import invalid_state, transition_plan
-from onolys_api.tasks.queue import TaskQueue
 from onolys_api.transcription.transcript import store_transcript
 from onolys_api.utils.config import Settings
 from onolys_api.utils.constants import (

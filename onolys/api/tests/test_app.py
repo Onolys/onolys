@@ -21,7 +21,7 @@ def test_normal_startup_allows_missing_app_base_url(monkeypatch, db_factory, blo
 
 def test_staging_startup_without_resend_key(*, db_factory):
     from onolys_api.app import create_app
-    from onolys_api.data.local_blobs import LocalBlobStore
+    from onolys_api.external.gcs.local import LocalBlobStore
 
     s = settings_from_env({
         **DEPLOYED,

@@ -13,14 +13,9 @@ from collections.abc import Callable, Mapping
 from datetime import datetime
 from typing import Any
 
-from onolys_api.data.models import (
-    SessionDoc,
-    SessionError,
-    SessionStatusDoc,
-    error_status_fields,
-    utcnow,
-)
-from onolys_api.data.store import Db, NotFoundError
+from onolys_api.data.models import SessionDoc, SessionError, SessionStatusDoc, error_status_fields
+from onolys_api.external.firestore.doc import utcnow
+from onolys_api.external.firestore.store import Db, NotFoundError
 from onolys_api.reports import docs as report_docs
 from onolys_api.utils import constants as c
 from onolys_api.utils.constants import (

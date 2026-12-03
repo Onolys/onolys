@@ -6,8 +6,8 @@ from dataclasses import replace
 from uuid import uuid4
 
 from fastapi import APIRouter, Request
-from onolys_api.transcription import AudioRef, SttCompletion, SttParams
-from onolys_api.transcription.chain import SttEnqueueError, SttPollChain
+from onolys_api.external.stt.chain import SttEnqueueError, SttPollChain
+from onolys_api.external.stt.types import AudioRef, SttCompletion, SttParams
 from onolys_api.utils.transcript_input import (
     validate_transcript_input,
 )

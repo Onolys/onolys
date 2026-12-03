@@ -9,7 +9,7 @@ from onolys_engine import MITI_MAX_CODED_MINUTES, MITI_MAX_CODED_WORDS
 
 from onolys_api.app import create_app
 from onolys_api.audio import rules as audio
-from onolys_api.data.local_blobs import LocalBlobStore
+from onolys_api.external.gcs.local import LocalBlobStore
 from onolys_api.utils import constants
 from onolys_api.utils.audio_formats import sniff
 from onolys_api.utils.config import Settings

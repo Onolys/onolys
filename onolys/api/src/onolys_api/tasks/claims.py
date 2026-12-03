@@ -9,7 +9,7 @@ from typing import Literal
 
 from google.cloud.firestore_v1 import DocumentSnapshot, Transaction
 
-from onolys_api.data.store import Db, NotFoundError, in_transaction, owned
+from onolys_api.external.firestore.store import Db, NotFoundError, in_transaction, owned
 from onolys_api.tasks.errors import Cancelled, Superseded
 from onolys_api.utils import constants as c
 from onolys_api.utils import paths

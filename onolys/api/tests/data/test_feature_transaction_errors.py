@@ -5,7 +5,7 @@ from google.api_core.exceptions import NotFound
 from google.auth.credentials import AnonymousCredentials
 from google.cloud import firestore
 
-from onolys_api.data.store import Db, NotFoundError
+from onolys_api.external.firestore.store import Db, NotFoundError
 from onolys_api.sessions import lifecycle as sessions_lifecycle
 from onolys_api.usage import charge as usage_charge
 from onolys_api.usage.limits import LimitDefaults
@@ -14,7 +14,7 @@ from onolys_api.usage.limits import LimitDefaults
 @pytest.mark.parametrize("operation", ["cancel", "release"])
 @pytest.mark.parametrize("error", [NotFound("deleted during commit"), ValueError("attempt failed")])
 def test_transaction_errors_keep_their_public_meaning(monkeypatch, tmp_path, operation, error):
-    from onolys_api.data.local_blobs import LocalBlobStore
+    from onolys_api.external.gcs.local import LocalBlobStore
 
     client = firestore.Client(project="demo-error-mapping", credentials=AnonymousCredentials())
     repo = Db(client, LocalBlobStore(tmp_path))

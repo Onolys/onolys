@@ -11,7 +11,13 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from onolys_api.data import docs as data_docs
 from onolys_api.data.models import IdempotencyDoc, SessionDoc, SessionStatusDoc
-from onolys_api.data.store import ConflictError, Db, NotFoundError, in_transaction, owned
+from onolys_api.external.firestore.store import (
+    ConflictError,
+    Db,
+    NotFoundError,
+    in_transaction,
+    owned,
+)
 from onolys_api.pipeline.presets import PresetResolver, UnknownPreset
 from onolys_api.rating.docs import RatingDraftDoc
 from onolys_api.utils import constants as c

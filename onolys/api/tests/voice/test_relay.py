@@ -19,14 +19,9 @@ from starlette.websockets import WebSocketDisconnect, WebSocketState
 
 import onolys_api.voice.relay as relay
 from onolys_api.app import create_app
-from onolys_api.data.local_blobs import LocalBlobStore
-from onolys_api.data.store import NotFoundError
-from onolys_api.usage import docs as usage_docs
-from onolys_api.utils.config import Settings
-from onolys_api.voice import docs as interview_docs
-from onolys_api.voice import service as voice_service
-from onolys_api.voice.docs import InterviewDoc
-from onolys_api.voice.provider import (
+from onolys_api.external.firestore.store import NotFoundError
+from onolys_api.external.gcs.local import LocalBlobStore
+from onolys_api.external.voice.provider import (
     AudioOut,
     Closed,
     ConnectedTimer,
@@ -37,6 +32,11 @@ from onolys_api.voice.provider import (
     TurnComplete,
     tone_pcm24k,
 )
+from onolys_api.usage import docs as usage_docs
+from onolys_api.utils.config import Settings
+from onolys_api.voice import docs as interview_docs
+from onolys_api.voice import service as voice_service
+from onolys_api.voice.docs import InterviewDoc
 from onolys_api.voice.relay import Relay
 from onolys_api.voice.service import load_scenarios, settle_interview
 

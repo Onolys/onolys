@@ -10,7 +10,7 @@ from helpers.transcript_upload import queue as queue
 
 from onolys_api.data import docs as data_docs
 from onolys_api.data.models import transcript_sha256
-from onolys_api.data.store import NotFoundError
+from onolys_api.external.firestore.store import NotFoundError
 from onolys_api.sessions import lifecycle as sessions_lifecycle
 from onolys_api.usage import docs as usage_docs
 from onolys_api.usage import limits as caps

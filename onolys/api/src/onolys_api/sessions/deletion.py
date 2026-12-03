@@ -23,14 +23,21 @@ from collections.abc import Callable
 from datetime import datetime
 
 from onolys_api.data import docs as data_docs
-from onolys_api.data.blobs import BlobStore
-from onolys_api.data.models import upload_failed_stub, utcnow
-from onolys_api.data.store import ConflictError, Db, NotFoundError, in_transaction, owned
+from onolys_api.data.models import upload_failed_stub
+from onolys_api.external.cloud_tasks.queue import TaskPayload, TaskQueue
+from onolys_api.external.firestore.doc import utcnow
+from onolys_api.external.firestore.store import (
+    ConflictError,
+    Db,
+    NotFoundError,
+    in_transaction,
+    owned,
+)
+from onolys_api.external.gcs.blobs import BlobStore
 from onolys_api.runs import docs as run_docs
 from onolys_api.sessions.state import advance
 from onolys_api.tasks.errors import RetryableError, TaskError
 from onolys_api.tasks.handlers import Handler
-from onolys_api.tasks.queue import TaskPayload, TaskQueue
 from onolys_api.tasks.runner import TaskContext
 from onolys_api.usage.charge import release_once
 from onolys_api.utils import constants as c

@@ -5,12 +5,13 @@
 
 import hashlib
 import json
-from datetime import UTC, datetime
+from datetime import datetime
 from typing import Any
 
 from onolys_engine import MAX_CHANGE_GOAL_CHARS, CodedSpan, SttRun, Transcript
 from pydantic import BaseModel, Field
 
+from onolys_api.external.firestore.doc import BlobPointer, Doc, utcnow
 from onolys_api.utils import constants as c
 from onolys_api.utils.constants import (
     FAILURE_TRANSIENT,
@@ -24,25 +25,6 @@ from onolys_api.utils.constants import (
     TaskStatus,
 )
 from onolys_api.utils.http import ClientInfo
-
-
-def utcnow() -> datetime:
-    return datetime.now(UTC)
-
-
-class Doc(BaseModel):
-    id: str = ""
-
-    def to_store(self) -> dict[str, Any]:
-        return self.model_dump(mode="python", exclude={"id"})
-
-
-class BlobPointer(BaseModel):
-    """Firestore holds this instead of an object larger than 500 KB."""
-
-    key: str
-    uri: str
-    size_bytes: int
 
 
 class UserDoc(Doc):

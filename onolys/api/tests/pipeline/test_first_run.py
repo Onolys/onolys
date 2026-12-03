@@ -19,8 +19,9 @@ from starlette.testclient import TestClient
 
 from onolys_api.app import create_app
 from onolys_api.data import docs as data_docs
-from onolys_api.data.local_blobs import LocalBlobStore
 from onolys_api.data.models import SttInfo
+from onolys_api.external.cloud_tasks.queue import TaskPayload
+from onolys_api.external.gcs.local import LocalBlobStore
 from onolys_api.pipeline import reservations as pipeline_reservations
 from onolys_api.pipeline.reservations import StartPolicy
 from onolys_api.pipeline.start import maybe_start_first_run
@@ -28,7 +29,6 @@ from onolys_api.rating.cards import save_rating
 from onolys_api.reports import docs as report_docs
 from onolys_api.runs import docs as run_docs
 from onolys_api.sessions.state import advance
-from onolys_api.tasks.queue import TaskPayload
 from onolys_api.usage import docs as usage_docs
 from onolys_api.usage import limits as caps
 from onolys_api.utils.config import Settings

@@ -8,7 +8,7 @@ from helpers import document_builders
 from helpers.document_builders import new_ids, seed
 
 from onolys_api.data import docs as data_docs
-from onolys_api.data.store import NotFoundError
+from onolys_api.external.firestore.store import NotFoundError
 from onolys_api.runs import docs as run_docs
 from onolys_api.runs.docs import RunDoc
 from onolys_api.tasks import claims as tasks_claims

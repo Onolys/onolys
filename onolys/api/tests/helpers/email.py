@@ -4,7 +4,7 @@ import httpx
 
 from helpers.auth import bearer
 from onolys_api.app import create_app
-from onolys_api.email.providers import RecordingSender
+from onolys_api.external.email.resend import RecordingSender
 from onolys_api.utils.config import Settings
 
 BASE = "https://onolys-staging-app.web.app"

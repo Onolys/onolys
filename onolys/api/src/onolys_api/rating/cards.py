@@ -4,7 +4,8 @@ from datetime import UTC, datetime
 from typing import Any
 from uuid import uuid4
 
-from onolys_api.data.store import Db
+from onolys_api.external.cloud_tasks.queue import TaskQueue
+from onolys_api.external.firestore.store import Db
 from onolys_api.pipeline.start import maybe_start_first_run
 from onolys_api.rating import docs as rating_docs
 from onolys_api.rating.docs import RatingDoc, RatingDraftDoc
@@ -12,7 +13,6 @@ from onolys_api.rating.validate import Issue, is_no_rating, validate_rating
 from onolys_api.sessions import lifecycle as sessions_lifecycle
 from onolys_api.sessions.lifecycle import owned_open
 from onolys_api.sessions.state import has_final_report, invalid_state, rating_final, transition_plan
-from onolys_api.tasks.queue import TaskQueue
 from onolys_api.utils import paths
 from onolys_api.utils.config import Settings
 from onolys_api.utils.constants import (

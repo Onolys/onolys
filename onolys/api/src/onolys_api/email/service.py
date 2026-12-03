@@ -11,10 +11,11 @@ from typing import Literal
 from urllib.parse import urlencode
 from uuid import uuid4
 
-from onolys_api.email.providers import AuthAccount, AuthLinks, EmailSender
+from onolys_api.external.cloud_tasks.queue import TaskPayload, TaskQueue
+from onolys_api.external.email.firebase_links import AuthAccount, AuthLinks
+from onolys_api.external.email.resend import EmailSender
 from onolys_api.tasks.errors import RetryableError
-from onolys_api.tasks.handlers import Handler
-from onolys_api.tasks.queue import TaskPayload, TaskQueue, task_name
+from onolys_api.tasks.handlers import Handler, task_name
 from onolys_api.tasks.runner import TaskContext
 from onolys_api.utils import log
 from onolys_api.utils.config import Settings

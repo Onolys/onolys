@@ -15,7 +15,8 @@ from pipeline.test_run import env  # noqa: F401  (fixture)
 from onolys_api.app import create_app
 from onolys_api.data import docs as data_docs
 from onolys_api.data.models import SessionDoc, SessionStatusDoc
-from onolys_api.data.store import NotFoundError
+from onolys_api.external.cloud_tasks.queue import InProcessQueue, TaskPayload
+from onolys_api.external.firestore.store import NotFoundError
 from onolys_api.reports import docs as report_docs
 from onolys_api.runs import docs as run_docs
 from onolys_api.sessions import deletion as sessions_deletion
@@ -24,8 +25,7 @@ from onolys_api.sessions.lifecycle import ensure_active
 from onolys_api.sessions.state import advance
 from onolys_api.sessions.sweep import settle_if_stale
 from onolys_api.tasks.errors import Cancelled, PermanentError, RetryableError
-from onolys_api.tasks.handlers import HANDLER_SPECS
-from onolys_api.tasks.queue import InProcessQueue, TaskPayload
+from onolys_api.tasks.handlers import HANDLER_SPECS, task_name
 from onolys_api.tasks.runner import TaskRunner
 from onolys_api.usage import limits as caps
 from onolys_api.usage.limits import LimitDefaults
@@ -81,7 +81,7 @@ def test_ensure_active_live_session_is_silent(blobs, *, db_factory):
 def _runner(repo, fn):
     runner = TaskRunner(
         repo,
-        InProcessQueue(),
+        InProcessQueue(task_name_fn=task_name),
         handlers={"validate": HANDLER_SPECS["validate"].bind(fn)},
         advance=advance,
     )

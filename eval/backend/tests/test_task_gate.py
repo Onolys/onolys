@@ -4,7 +4,7 @@ import pytest
 from fastapi.testclient import TestClient
 from google.auth import exceptions
 from helpers.app import AUTH, ENV, TASK_CLAIMS, client
-from onolys_api.auth import GoogleInvokerVerifier
+from onolys_api.external.firebase_auth.verify import GoogleInvokerVerifier
 
 from onolys_eval_backend import create_app
 from onolys_eval_backend.config import EvalConfig

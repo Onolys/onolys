@@ -39,7 +39,7 @@ async def test_cors_allows_the_client_version_header(client):
 
 def test_api_with_cloud_queue_leaves_dispatch_to_the_worker(settings, db_factory, blobs):
     from onolys_api.app import create_app
-    from onolys_api.tasks.queue import CloudTasksQueue
+    from onolys_api.external.cloud_tasks.queue import CloudTasksQueue
 
     settings = settings.model_copy(update={"service_mode": "api", "tasks_queue": "steps-test"})
     app = create_app(settings, db=db_factory(blobs), blobs=blobs)

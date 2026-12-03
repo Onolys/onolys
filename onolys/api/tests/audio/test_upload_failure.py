@@ -12,13 +12,13 @@ from helpers.firestore import session_paths
 
 from onolys_api.audio.ffmpeg import ProbeResult
 from onolys_api.data import docs as data_docs
-from onolys_api.data.store import NotFoundError
+from onolys_api.external.cloud_tasks.queue import TaskPayload
+from onolys_api.external.firestore.store import NotFoundError
 from onolys_api.runs import docs as run_docs
 from onolys_api.sessions import deletion as sessions_deletion
 from onolys_api.sessions.deletion import delete_session_data
 from onolys_api.tasks.errors import PermanentError
 from onolys_api.tasks.handlers import HANDLER_SPECS, HandlerSpec
-from onolys_api.tasks.queue import TaskPayload
 from onolys_api.usage import docs as usage_docs
 from onolys_api.utils.constants import MAX_UPLOAD_BYTES
 

@@ -1,7 +1,7 @@
 """Slot and tick leasing: provider slots plus the lease-fenced group tick."""
 
 from google.cloud.firestore import DELETE_FIELD
-from onolys_api.data.store import in_transaction
+from onolys_api.external.firestore.store import in_transaction
 
 from onolys_eval_backend.constants import (
     ACTIVE_RUN_STATES,

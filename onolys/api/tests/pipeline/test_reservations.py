@@ -5,7 +5,7 @@
 import pytest
 
 from onolys_api.data import docs as data_docs
-from onolys_api.data.store import NotFoundError
+from onolys_api.external.firestore.store import NotFoundError
 from onolys_api.pipeline import reservations
 from onolys_api.usage.limits import LimitDefaults
 from onolys_api.utils import constants as c

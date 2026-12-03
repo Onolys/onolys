@@ -2,7 +2,7 @@
 
 import pytest
 from helpers.uploads import Stt
-from onolys_api.transcription import SttParams
+from onolys_api.external.stt.types import SttParams
 
 
 @pytest.fixture
