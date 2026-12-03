@@ -1,6 +1,6 @@
 # web/ (main app)
 
-React 19 + Vite + TypeScript. Run `npm run dev:local`, `npm run build`, `npm test`, `npm run lint`, `npm run typecheck`, `npm run e2e` (see `tests/e2e/README.md`).
+React 19 + Vite + TypeScript. From `onolys/web/`, run `npm run dev:local`, `npm run build`, `npm test`, `npm run lint`, `npm run typecheck`, `npm run e2e` (see `tests/e2e/README.md`).
 
 ## Layout
 
@@ -28,20 +28,20 @@ tests/ mirrors src/ (app/ api/ features/<x>/); helpers/ (setup, renderApp, csp);
 Install Node 22+, Java 21, Python 3.12, uv, ffmpeg, and the Firebase CLI at the [repository pin](../../.github/firebase-tools-version). The [local setup guide](../../docs/onolys/testing/local-setup.md#prerequisites) shows the install command. From the repository root, install dependencies once.
 
 ```sh
-npm --prefix web ci
+npm --prefix onolys/web ci
 uv sync --frozen --package onolys-api
 ```
 
 Keep ports 8000, 8080 and 9099 free. Start the API with local Firestore and Auth emulators in one terminal from the repository root.
 
 ```sh
-bash api/scripts/dev.sh
+bash onolys/api/scripts/dev.sh
 ```
 
 Start Vite in another terminal from the repository root, then open `http://localhost:5173`.
 
 ```sh
-npm --prefix web run dev:local -- --port 5173 --strictPort
+npm --prefix onolys/web run dev:local -- --port 5173 --strictPort
 ```
 
 `dev:local` reads `.env.stack`, which contains public dummy Firebase identifiers and loopback API, Auth and Firestore endpoints. Sign up through the app, read your account’s `oobCode` from the [local Auth action-code endpoint](http://127.0.0.1:9099/emulator/v1/projects/demo-onolys/oobCodes), then open `http://localhost:5173/auth/action?mode=verifyEmail&oobCode=<code>` to verify and continue. The API uses local blobs, an in-process queue and stub STT, LLM and voice providers. Upload audio to reach a report, or open `/sample`.
@@ -55,11 +55,11 @@ The default `npm run build` requires `VITE_CONTACT_EMAIL` for deployments. The `
 `npm test` starts and stops the real Auth emulator on port 9099. It requires firebase-tools and Java 21 on PATH. Run checks from the repository root.
 
 ```sh
-npm --prefix web test
-npm --prefix web run typecheck
-npm --prefix web run lint
-npm --prefix web run build -- --mode stack
-npm --prefix web run check:api
+npm --prefix onolys/web test
+npm --prefix onolys/web run typecheck
+npm --prefix onolys/web run lint
+npm --prefix onolys/web run build -- --mode stack
+npm --prefix onolys/web run check:api
 ```
 
 Set `WEB_TEST_COVERAGE=1` for coverage. Unit tests use the real Firebase Auth service. `tests/helpers/server.ts` supplies one strict MSW node server with no default HTTP handlers. Each test declares typed API responses through `api.ts`, pushes status documents through `statusSource.ts` and uses MSW WebSocket interception through `socket.ts`. Unexpected network requests fail. Only the exact Auth-emulator origin bypasses interception.

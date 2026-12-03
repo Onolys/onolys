@@ -17,8 +17,8 @@ and the committed provider lock file. Never use the product's state backend for 
 ## Plan and apply
 
 The [Terraform wrapper](../../onolys/infra/tf.sh) reads the state backend from
-[`eval/backend.hcl`](eval/backend.hcl) and environment inputs from
-[`eval/terraform.tfvars`](eval/terraform.tfvars). The state bucket is
+[`eval/infra/eval/backend.hcl`](./eval/backend.hcl) and environment inputs from
+[`eval/infra/eval/terraform.tfvars`](./eval/terraform.tfvars). The state bucket is
 `onolys-eval-tfstate` with prefix `environment`. The `eval-deploy` workflow
 manages the services' image, `GIT_SHA` and live environment variables.
 

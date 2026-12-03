@@ -38,9 +38,9 @@ Manager and redeploy or restart its consumers. See the
 
 Plan/apply use the selected `terraform.tfvars` and a final selected-environment variable. Terraform never rewrites live Cloud Run env or secret refs (deploys own them; see [Cloud Run ownership](../../docs/onolys/reference/infra.md#cloud-run-ownership)). `resend_secret_wired` stays committed in
 `<env>/terraform.tfvars`. Committed values are source defaults, not a record of deployed
-revisions. Keep secret values out of tfvars and state. `scripts/seed-secrets.py` writes values to
-existing Secret Manager shells; `create-test-user.py` and `identity-config.py`
-manage test users and identity policy respectively.
+revisions. Keep secret values out of tfvars and state. `onolys/infra/scripts/seed-secrets.py`
+writes values to existing Secret Manager shells. `onolys/infra/scripts/create-test-user.py`
+manages test users, and `onolys/infra/scripts/identity-config.py` manages identity policy.
 
 `plan -out=/tmp/staging.tfplan` remains available for inspection with
 `onolys/infra/tf.sh staging show /tmp/staging.tfplan`. Saved-plan apply is unsupported:
