@@ -41,6 +41,10 @@ class SessionRef(BaseModel):
     status: SessionState
 
 
+class CreateSessionResponse(BaseModel):
+    session: SessionRef
+
+
 def _replay_target_alive(db: Db, uid: str, doc: IdempotencyDoc) -> bool:
     """A replay must not hand back the id of a session that has since been deleted."""
     try:

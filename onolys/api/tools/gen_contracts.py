@@ -26,18 +26,14 @@ from onolys_api.routes.runs import (
     RunStarted,
     RunView,
 )
-from onolys_api.routes.sessions import (
-    CreateSessionRequest,
-    CreateSessionResponse,
-    SessionDetail,
-    SessionList,
-)
+from onolys_api.routes.sessions import CreateSessionRequest, SessionDetail, SessionList
 from onolys_api.routes.transcript import (
     ConfirmRequest,
     ConfirmResponse,
     SpeakersView,
     TranscriptView,
 )
+from onolys_api.sessions.creation import CreateSessionResponse
 from onolys_api.utils.config import Settings
 
 ROOT = Path(__file__).resolve().parents[3]

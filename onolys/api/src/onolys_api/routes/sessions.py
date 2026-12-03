@@ -11,7 +11,7 @@ from onolys_api.auth.deps import AuthUser, current_user
 from onolys_api.pipeline import start as pipeline_start
 from onolys_api.sessions import creation as session_creation
 from onolys_api.sessions import lifecycle as session_lifecycle
-from onolys_api.sessions.creation import SessionRef
+from onolys_api.sessions.creation import CreateSessionResponse, SessionRef
 from onolys_api.sessions.deletion import request_delete
 from onolys_api.sessions.models import SessionCancel, SessionDoc
 from onolys_api.utils.constants import (
@@ -59,10 +59,6 @@ class CreateSessionRequest(BaseModel):
         if not is_supported_language(v):
             raise ValueError("unsupported language")
         return v
-
-
-class CreateSessionResponse(BaseModel):
-    session: SessionRef
 
 
 class SessionListItem(BaseModel):

@@ -90,8 +90,9 @@ layers = [
 [[tool.importlinter.contracts]]
 name = "API routes are imported by assembly and tests"
 type = "protected"
-protected_modules = ["onolys_api.routes"]
-allowed_importers = ["onolys_api.app", "onolys_api.factory", "tests"]
+as_packages = false
+protected_modules = ["onolys_api.routes", "onolys_api.routes.**"]
+allowed_importers = ["onolys_api.app", "onolys_api.factory", "tests", "tests.**"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
