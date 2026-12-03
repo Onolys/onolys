@@ -1,0 +1,37 @@
+# Release flow
+
+**Audience:** contributors and operators checking how a commit reaches staging, production or eval.
+
+```mermaid
+flowchart LR
+    Pr["Pull request CI"] -->|"merge"| Main["Push to main · prod-ci"]
+    Main -->|"successful push CI"| Scope["Staging scope · build image"]
+    Scope -->|"in scope"| Staging["Staging API · worker · voice · rules · web"]
+    Staging --> StagingSmoke["Staging smoke"]
+    Staging -.->|"staging image digest"| Resolve["Manual prod dispatch · resolve · build web"]
+    Resolve --> Review["Production review"]
+    Review --> Deploy["Production deploy · smoke"]
+    Deploy --> Tag["Tag the release"]
+    Eval["Eval CI on main → eval-deploy"]
+```
+Source: [`.github/workflows/prod-ci.yml`](../../../.github/workflows/prod-ci.yml), [`.github/workflows/prod-deploy-staging.yml`](../../../.github/workflows/prod-deploy-staging.yml), [`.github/workflows/prod-deploy-prod.yml`](../../../.github/workflows/prod-deploy-prod.yml) and [`.github/workflows/eval-deploy.yml`](../../../.github/workflows/eval-deploy.yml).
+
+## Pull request checks
+
+Product and eval CI run on pull requests and pushes to `main`. Their `changes` jobs use the shared path filters to select checks from the PR diff. Product checks cover the engine, API unit and emulator tests, Firestore rules, web and end-to-end tests, image checks and infrastructure. On `main`, a change in an area's paths since its last successful push CI selects all that workflow's checks. A missing or unreadable comparison also selects them all. The `prod-required` and `eval-required` jobs run even when scoped jobs skip. Shared repository checks, including the docs link check, feed `repo-required`. [Product CI](../../../.github/workflows/prod-ci.yml) · [Eval CI](../../../.github/workflows/eval-ci.yml) · [Repository checks](../../../.github/workflows/repo-checks.yml) · [Path filters](../../../.github/path-filters.yml)
+
+## Staging
+
+1. `prod-deploy-staging` runs after `prod-ci` completes on `main`. Its `scope` job rejects failed CI and anything other than push CI for this repository's own `main`. It selects a deploy when the product area changed since the last successful automatic staging run or when no comparison base is available. A manual dispatch defaults to `dry_run=true` and reports scope only. Its optional `base` overrides the comparison commit. [Scope workflow](../../../.github/workflows/_deploy-scope.yml) · [Scope decision](../../../.github/actions/deploy-scope/action.yml)
+2. `build` runs when scope selects a deploy and dry run is off. It verifies that the target is the current `main` commit with successful push CI for that exact SHA, including on manual runs. It pushes one product image to Artifact Registry and shares its digest with the Cloud Run jobs. [Staging workflow](../../../.github/workflows/prod-deploy-staging.yml) · [Release target check](../../../scripts/ci/verify_release.cjs)
+3. `deploy-api` and Firestore `rules` wait for `build`. After the API deploy, `deploy-worker` and `deploy-voice` use the same image digest, and `web` builds and publishes the frontend to Firebase Hosting. `smoke` waits for all of them and checks that the Hosting rewrite to `/v1/healthz` reports the deployed SHA. [Staging workflow](../../../.github/workflows/prod-deploy-staging.yml)
+
+## Production
+
+1. Run `prod-deploy-prod` with `workflow_dispatch` from `main`. Supply a full commit `sha`, a `version` tag in the form `prod-YYYY-MM-DD.N`, or leave both blank to use the commit currently on the staging API. Product releases use this dispatch. Pushing a `v*` tag starts no release workflow. [Production workflow](../../../.github/workflows/prod-deploy-prod.yml) · [Production deployer policy](../../../onolys/infra/deployer.tf)
+2. `resolve` reads the staging registry with a read-only identity and checks that the selected commit and digest ran on the staging API, worker and voice services. Production uses that exact server image digest. `build-web` follows `resolve` and produces the frontend artifact for the selected commit before the production review. [Production workflow](../../../.github/workflows/prod-deploy-prod.yml)
+3. `deploy-api`, `deploy-worker`, `deploy-voice`, Firestore `rules` and Hosting `web` wait for the web build and the shared GitHub `production` environment approval. `smoke` then verifies the production API's reported commit through Hosting. After all deployment jobs and smoke succeed, `tag` creates a new annotated `prod-YYYY-MM-DD.N` tag, including for rollbacks and redeploys. If GitHub rejects the tag push because of workflow permissions, the job summary records the deployed commit and commands for pushing the tag manually. [Production workflow](../../../.github/workflows/prod-deploy-prod.yml) · [Cloud Run deploy](../../../.github/workflows/_deploy-cloudrun.yml) · [Hosting deploy](../../../.github/workflows/_deploy-hosting.yml) · [Missing production tag](../reference/infra.md#if-the-prod-tag-is-missing)
+
+## Eval
+
+`eval-deploy` follows successful push-triggered `eval-ci` on this repository's `main`, with the same scope logic applied to the eval area. Manual dispatch supports the same dry-run and comparison-base inputs. For a selected deploy, `build` verifies that the exact commit is still current `main` and passed eval push CI. `firestore` then publishes rules and waits for indexes. Next, `deploy-worker` and `deploy-backend` run in order. `build-site` builds the frontend after the backend deploy, and `site` publishes it to Hosting. `smoke` checks that the backend rejects anonymous requests and Hosting allows the browser to reach the backend. [Eval deployment workflow](../../../.github/workflows/eval-deploy.yml) · [Eval infrastructure](../../eval/implementation/eval-infrastructure.md)
