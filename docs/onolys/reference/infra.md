@@ -141,7 +141,7 @@ A secret holds a value that must not appear in the repository, such as an API ke
 | --- | --- | --- |
 | `uid-hmac-key-<env>` | Key that pseudonymizes user ids in logs | api, worker, voice (eval: backend, worker) |
 | `gemini-api-key-<env>`, `anthropic-api-key-<env>`, `openai-api-key-<env>` | LLM provider keys | worker only |
-| `resend-api-key-<env>` | Resend key for login emails (product only, because only the product sends email) | api, and worker when `resend_secret_wired` is true |
+| `resend-api-key-<env>` | Resend key for login emails (product only, because only the product sends email) | api and worker, but the `RESEND_API_KEY` setting is only passed to them when `resend_secret_wired` is true. The api can always read the secret; the worker gets read access only when the flag is true |
 | `typesafe-api-key-eval` | Key for the Typesafe Jev classifier ([model catalog](../../../onolys/infra/models.yaml)) | eval worker only |
 | `eval-allowed-emails-eval` | Comma-separated list of people allowed into eval | eval backend and worker |
 
@@ -200,7 +200,7 @@ The staging target `app-staging` is written in CI by [`scripts/ci/release_target
 
 | | Hosting rewrite (product) | Direct call (eval) |
 | --- | --- | --- |
-| Pros | One domain, so no CORS. The Cloud Run address stays hidden. | No extra hop and no 60 s limit. |
+| Pros | One domain, so no CORS. Users don't see the Cloud Run address (it is still public). | No extra hop and no 60 s limit. |
 | Cons | Hosting cuts rewritten requests at 60 s and cannot carry WebSockets ([Hosting with Cloud Run](https://firebase.google.com/docs/hosting/cloud-run)). | Needs CORS and the backend address in the CSP. |
 
 Because of the rewrite limits, the practice-interview WebSocket skips Hosting: the browser connects straight to the voice service over `wss`, as the CSP `connect-src` in [`firebase.json`](../../../onolys/web/firebase.json) shows.
