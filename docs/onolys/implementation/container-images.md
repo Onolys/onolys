@@ -2,7 +2,7 @@
 
 **Audience:** maintainers and coding agents.
 
-The [product Dockerfile](../../../onolys/api/Dockerfile) and [eval backend Dockerfile](../../../eval/backend/Dockerfile) build from the same pinned Python Bookworm image index. Each uses the frozen Python workspace lockfile and installs a pinned Debian ffmpeg package through APT. The runtime runs as UID 10001, omits pip, and records Debian package names and versions in `/usr/local/share/debian-packages.tsv`.
+The [product Dockerfile](../../../onolys/api/Dockerfile) and [eval backend Dockerfile](../../../eval/backend/Dockerfile) build from the same pinned Python Bookworm image index. Both builds use the frozen Python workspace lockfile. The product image installs a pinned Debian ffmpeg package through APT. Both runtime images run as UID 10001, omit pip, and record Debian package names and versions in `/usr/local/share/debian-packages.tsv`.
 
 ## Candidate checks
 
@@ -12,4 +12,4 @@ Read the full advisory report and the high and critical findings summary togethe
 
 ## Update pins
 
-Review the image index and the affected platforms when changing either Dockerfile. Keep the image and ffmpeg pins aligned across the two services. Check that the selected signed Debian package index contains the requested ffmpeg build. The candidate smoke and advisory jobs verify the rebuilt images in CI.
+Review the image index and the affected platforms when changing either Dockerfile. When updating the product ffmpeg pin, check that the selected signed Debian package index contains the requested build.
