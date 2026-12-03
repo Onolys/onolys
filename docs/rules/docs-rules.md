@@ -30,6 +30,8 @@ Enforcement: reviewer reads these rules against the diff. Rule 8 is also checked
 8. **Links are checked in CI.** (Block)
    - Do: use relative links to real files. Fix a broken link in the same PR.
    - Don't: merge with a failing link check.
-9. **Docs change in the same PR as the code.** (Block)
-   - Do: update the pages that describe the code you change, in the same PR.
-   - Don't: leave docs for a follow-up.
+9. **Update docs in the same PR as the code.** (Block)
+   - Do: update affected paths, pipeline descriptions, and diagrams in the same PR as the change they describe.
+10. **Index every page and cite each diagram's source.** (Block)
+   - Do: list every other page in [`docs/README.md`](../README.md). Put a `Source:` line immediately after each Mermaid block and link to the code or config files the diagram reflects.
+   - In review, compare the index with the tracked pages and check each affected diagram against its cited files.

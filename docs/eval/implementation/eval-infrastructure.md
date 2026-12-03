@@ -1,4 +1,4 @@
-# Isolated eval environment
+# Eval infrastructure
 
 Audience: contributors and deployment maintainers.
 
@@ -9,11 +9,40 @@ An eval launch starts at the public Cloud Run backend, `onolys-eval-backend-eval
 | Cloud Run, queues, buckets, identities and secret references | Terraform provisions the service shells, access and runtime settings. The deployment workflow releases the image and preserves the reviewed runtime configuration. |
 | Firebase identity and Firestore | The web app uses the eval Firebase project. The server uses the default Firestore database. Firestore denies direct browser reads and writes. |
 | Reference datasets | Both services can read the dedicated dataset bucket. With an external source bucket, its owner grants those runtime identities read access. |
-| Upload and output blobs | The services write artifacts to `SESSION_BUCKET`. |
+| Upload and output blobs | The services write artifacts to the session bucket (`SESSION_BUCKET`). |
 | Task identity | Cloud Tasks and the periodic Scheduler call the private worker using OIDC. The scheduler sweeps stale work. |
 | Routing and pricing | Both services execute with the configured eval routes. The image includes the product production route file for the catalog label and the bundled price book for cost estimates. |
 
 The default in-flight capacity is two cells per provider. Terraform points both services at `latest` for the email allowlist and UID HMAC key. It also points the worker at `latest` for its configured provider credentials. [Service configuration](../../../eval/infra/modules/environment/services.tf) · [Firestore rules](../../../eval/firebase/firestore.rules) · [Terraform root](../../../eval/infra/README.md)
+
+## Why eval has its own data shape
+
+An eval run codes the same transcript with many models and presets, compares each result with human (gold) labels, and limits how many calls each provider handles at once. A product session codes one transcript for one person. The two shapes differ, so eval stores its data in its own Firestore collections, in the eval project:
+
+| Collection | Holds |
+| --- | --- |
+| `eval_uploads` | Private uploads (transcript or audio) and their validation and transcription state. |
+| `eval_sessions` | Immutable imported inputs (content-addressed transcript and gold blobs) that runs pin. |
+| `eval_runs` | One saved run per evaluation and model pair. |
+| `eval_cells` | One unit of work: a session and a repeat within a run. |
+| `eval_slots` | A lease per provider, so no more than `MAX_PER_PROVIDER` cells call one provider at once. |
+
+Product session fields such as upload states, rating cards and usage caps do not apply here. The engine is the same code, so report content matches the product. Sources: [collection names](../../../eval/backend/src/onolys_eval_backend/constants.py), [slot leases](../../../eval/backend/src/onolys_eval_backend/scheduler/leases.py), [input pinning](../../../eval/backend/src/onolys_eval_backend/eval_sessions.py). For the product's collections, see the [data model](../../onolys/reference/data-model.md).
+
+## Browser access
+
+[Eval's Firestore rules](../../../eval/firebase/firestore.rules) deny every client read and write, so the browser never reads Firestore. The backend uses the Admin SDK, which skips rules. The eval web app is built with the backend's Cloud Run address (`VITE_EVAL_API_URL`) and calls it directly, so Hosting has no `/v1` rewrite and the backend allows the site's origins through `CORS_ORIGINS`. [Eval deploy build](../../../.github/workflows/eval-deploy.yml) · [Hosting policy](../../../scripts/ci/hosting_release.py)
+
+## Authentication and allowlist
+
+Two checks, in order:
+
+| Check | Question | How |
+| --- | --- | --- |
+| Authentication | Who are you? | The backend verifies the Firebase ID token against the project in `AUTH_PROJECT`. |
+| Authorization | May you come in? | The token's verified email must be on the list in the `ALLOWED_EMAILS` secret (`eval-allowed-emails-eval`). An empty list stops the service from starting. |
+
+Eval has no self sign-up. An operator creates accounts with [`create-test-user.py`](../../../eval/infra/scripts/create-test-user.py). Terraform does not enable the Google sign-in provider; that is a console step ([comment in `identity.tf`](../../../eval/infra/identity.tf)). [Allowlist middleware](../../../eval/backend/src/onolys_eval_backend/allowlist.py) · [Secrets](../../onolys/reference/infra.md#secrets)
 
 ## Releases and logs
 

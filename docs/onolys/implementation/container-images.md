@@ -2,7 +2,19 @@
 
 **Audience:** maintainers and coding agents.
 
-The [product Dockerfile](../../../onolys/api/Dockerfile) and [eval backend Dockerfile](../../../eval/backend/Dockerfile) build from the same pinned Python Bookworm image index. Each uses the frozen Python workspace lockfile and installs a pinned Debian ffmpeg package through APT. The runtime runs as UID 10001, omits pip, and records Debian package names and versions in `/usr/local/share/debian-packages.tsv`.
+The [product Dockerfile](../../../onolys/api/Dockerfile) and [eval backend Dockerfile](../../../eval/backend/Dockerfile) build from the same pinned Python Bookworm image index. Both builds use the frozen Python workspace lockfile. The product image installs a pinned Debian ffmpeg package through APT. Both runtime images run as UID 10001, omit pip, and record Debian package names and versions in `/usr/local/share/debian-packages.tsv`.
+
+## Where images live and what is inside
+
+Artifact Registry is Google's private store for container images. Each project has a repository named `onolys` in `us-central1` ([`onolys/infra/main.tf`](../../../onolys/infra/main.tf)). An image path looks like this:
+
+```text
+us-central1-docker.pkg.dev/onolys-staging/onolys/api:<commit sha>
+```
+
+Eval pushes `eval-backend` to its own project the same way. Staging builds each image once and tags it with the commit. Production does not build: it pulls the exact digest (the image's content fingerprint) that ran in the staging registry ([release flow](release-flow.md#production)). [Staging build step](../../../.github/workflows/prod-deploy-staging.yml)
+
+The product image is Python 3.12 slim with ffmpeg, the API and engine packages, and the runtime config copied to `/app/config`: `models.yaml`, `routes-base.yaml`, `prod/routes.yaml`, `staging/routes.yaml`, `stt_providers.yaml` and `voice_providers.yaml`. The same image runs the api, worker and voice services; `SERVICE_MODE` picks the role ([Cloud Run services](../reference/infra.md#cloud-run-services)). [Dockerfile](../../../onolys/api/Dockerfile)
 
 ## Candidate checks
 
@@ -12,4 +24,4 @@ Read the full advisory report and the high and critical findings summary togethe
 
 ## Update pins
 
-Review the image index and the affected platforms when changing either Dockerfile. Keep the image and ffmpeg pins aligned across the two services. Check that the selected signed Debian package index contains the requested ffmpeg build. The candidate smoke and advisory jobs verify the rebuilt images in CI.
+Review the image index and the affected platforms when changing either Dockerfile. When updating the product ffmpeg pin, check that the selected signed Debian package index contains the requested build.

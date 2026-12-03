@@ -1,4 +1,4 @@
-# MITI protocol, evaluations and model combos
+# MITI protocol and allowed pipelines
 
 Audience: clinicians and contributors.
 
@@ -8,11 +8,10 @@ The walking fixture records protocol version **4.2.1**. Its report gives a Techn
 |---|---|
 | Protocol | MITI 4.2.1 item definitions, rules, caps and summary formulas. |
 | Evaluation | The ordered pipeline that applies the protocol to a transcript. |
-| Allowed pipeline | A segment and coder pair with its required model kind. [Allowed pipelines table](../../../onolys/engine/src/onolys_engine/config/contracts/allowed_pipelines.yaml) |
-| Model combo | In eval, a model, tier and effort. The catalog checks which combinations the configured evaluations can use. |
+| Allowed pipeline | A segmentation method and coder paired with their required model kind. [Allowed pipelines table](../../../onolys/engine/src/onolys_engine/config/contracts/allowed_pipelines.yaml) |
 | Engine version | The installed engine release that ran the evaluation. The engine change log records code and protocol changes. |
 
-The product uses `miti`. Its configured preset resolves model routes. Eval can select a compatible combo and pin its route for comparison across engine versions. Keep the protocol version, evaluation name, model combo and engine version together when reading a result. [Product routes](../../../onolys/infra/prod/routes.yaml), [shared model catalog](../../../onolys/infra/models.yaml), [eval combos](../../eval/concepts/combos-and-runs.md), [engine change log](../../../onolys/engine/src/onolys_engine/CHANGELOG.md).
+The product uses `miti`, which groups clinician speech into volleys and codes batches with a chat model. Its configured preset resolves the model routes. Keep the protocol version, evaluation name, model settings and engine version together when reading a result. [Product routes](../../../onolys/infra/prod/routes.yaml), [shared model catalog](../../../onolys/infra/models.yaml), [eval model settings](../../eval/concepts/combos-and-runs.md), [engine change log](../../../onolys/engine/src/onolys_engine/CHANGELOG.md).
 
 ## Shipped evaluations
 

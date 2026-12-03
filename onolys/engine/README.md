@@ -29,57 +29,7 @@ loaded evaluation.
 
 See [CHANGELOG](src/onolys_engine/CHANGELOG.md) for engine releases.
 
-## Layout
-
-- `src/onolys_engine/implementation/core/` holds the runner, pipeline and protocol loaders, request and transcript models, and runtime fixtures.
-- `implementation/steps/` groups registered operations under `prepare/`, `segment/`, `code/`, `score/`, and `report/`, with shared helpers in `common/`.
-- `implementation/scoring/` holds counts, aggregation, quote location, result models, and provenance. `implementation/report/` holds the report models and layout loader.
-- `implementation/llm/` holds messages, structured replies, the LiteLLM client, and the fixture client.
-- `implementation/utils/` holds shared constants, errors, output validation, and text and logging helpers.
-- `config/evaluations/<name>/` holds each evaluation pipeline and its own prompts and fixtures.
-- `config/shared/` holds shared prompts, checks, report layout and schemas.
-- `config/contracts/allowed_pipelines.yaml` lists the allowed segment and coder pairs and their required model kinds.
-- `config/protocols/miti-4.2.1/` holds manual definitions, instructions, few-shot examples, counting rules, caps and summary formulas.
-- `tools/`: `regen_goldens.py`, `live_check.py`, `write_schemas.py`; these are not shipped. Only `config/evaluations/miti/fixtures/evaluation/{transcript,miti_result,report_no_rating}.json` ship as fixtures; test data lives in `tests/fixtures/`.
-
-Every pipeline pulls in one input-check block, `config/shared/input_checks.yaml`
-(`- include: ../../shared/input_checks.yaml`), so a session passes or fails identically in all five
-evaluations. It caps the selected portion at 6,000 words and 25 minutes (words checked first),
-warns below 10 minutes, requires a change goal, at least five clinician and three client turns,
-and warns for language codes outside the `en` prefix (case-insensitive). Preflight selects the
-span and runs the duration and word checks without requiring a change goal or speaker roles.
-`miti-jev` keeps no `globals.cap` and no tips step: its globals come from the classifier's
-probabilities and carry no reason or evidence text.
-
-Batch limits and tolerated drop rate live in the pipeline. Model capabilities and optional
-deployment overrides come from
-`MODELS_FILE` and `ROUTES_FILE` (required; the engine has no built-in routes). The default
-`segment.volleys` policy lives in `implementation/utils/constants.py`. A pipeline can override it. `LLM_PROVIDER` and
-`LLM_MODEL` select a model together and `LLM_EFFORT` selects effort. `DEFAULT_PRESET`
-selects a preset. Tests build `FixtureClient` directly. It validates replies locally and records
-`fixture` as the route's model and provider. Few-shot prompt examples must be JSON objects with
-`input` and `output` objects. Malformed files raise configuration errors with the file name and
-the example number or JSON location when available.
-
-Usage uses LiteLLM's calculated cost when available. If LiteLLM cannot map the model to a price,
-the shared price resolver checks `PRICES_FILE`. Usage stays unpriced if neither source has a rate.
-
-## Public imports
-
-Import caller-facing names from `onolys_engine`. `__init__.py` exports `Engine` and the
-names declared in `public.py`. The API boundary is enforced by the import-linter
-contract in `onolys/api/pyproject.toml`, including all engine submodules.
-
-The engine-facing surface is `Engine`, `RunRequest`, `RunOptions`, `EngineResult`,
-`Transcript`, `TranscriptTurn`, `CodedSpan`, `Tip`, `PresetInfo`,
-`list_presets`, `ProgressCb`, `Stage`, `make_client`,
-`LOG_FIELDS`, `log_event`, the engine and LLM error classes, and `is_transient`.
-
-Also public, because the api builds on them: `LLMConfig`, `FixtureClient`, `MetricsCollector`
-(`make_client`, `RunOptions` and the stub client), and `SttRun` (a `RunRequest` field).
-
-Eval alone also imports the named helper set in `onolys_engine.support` (volleys, merged codes,
-turn selection, formulas, route and model catalog loaders); its `__all__` is the one list.
+See [engine internals](../../docs/onolys/implementation/engine-internals.md) for the package layout, pipeline loader and public imports.
 
 ## Tests and checks
 

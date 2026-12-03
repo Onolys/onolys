@@ -17,19 +17,25 @@ Read the [dataset coverage](datasets.md) before interpreting agreement. A source
 ## From input to comparison
 
 ```mermaid
-flowchart LR
-    Input["Reference session or private upload"] --> Pin["Pin transcript, settings and optional gold"]
-    Pin --> Run["Run one evaluation and combo per saved run"]
-    Run --> Store["Save outputs, progress and usage"]
-    Store --> Compare["Compare finished runs and inspect evidence"]
+flowchart TD
+    Launch["Launch with sessions, evaluations, models and repeats"]
+    Launch -->|"request"| Matrix["Check the evaluation, model, session and repeat matrix"]
+    Matrix -->|"valid combinations"| Pin["Pin transcript, coding settings, model route and any human labels"]
+    Pin -->|"frozen inputs"| Runs["Save one run per evaluation and model combo"]
+    Runs -->|"saved runs"| Scheduler["Scheduler queues a cell for each session and repeat"]
+    Scheduler -->|"queued cell"| Worker["Cell worker loads pinned inputs"]
+    Worker -->|"pinned inputs"| Engine["Engine runs the selected evaluation"]
+    Engine -->|"codes and report"| Output["Save cell output, timing and usage"]
+    Output -->|"finished runs"| Compare["Compare finished runs and inspect evidence"]
 ```
+Source: [Launch and run creation](../../../eval/backend/src/onolys_eval_backend/runs/create.py), [matrix](../../../eval/backend/src/onolys_eval_backend/matrix.py), [input pinning](../../../eval/backend/src/onolys_eval_backend/eval_sessions.py), [scheduler](../../../eval/backend/src/onolys_eval_backend/scheduler/tick.py), [cell worker](../../../eval/backend/src/onolys_eval_backend/cell_worker.py) and [compare loader](../../../eval/backend/src/onolys_eval_backend/compare/loader.py).
 
 ## Who decides what
 
 | Decision | Who decides |
 |---|---|
 | Reference labels and their coverage | Human annotators and the dataset mapping |
-| Evaluation, combo and repeats | Eval user, within the compatible options and launch limit |
+| Evaluation, model combo and repeats | Eval user, within the compatible options and launch limit |
 | Candidate codes and global ratings | The evaluation's chat model or classifier |
 | Published counts, evidence placement and agreement | Engine and eval code apply rule checks, align saved evidence and compute metrics |
 

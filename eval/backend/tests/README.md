@@ -3,8 +3,8 @@
 Run the compare and scheduler checks from the repo root with the Firebase CLI:
 
 ```bash
-firebase emulators:exec --only firestore,auth --project demo-test \
-  'uv run --no-sync --package onolys-eval-backend pytest backend/tests/compare backend/tests/scheduler --strict-markers'
+firebase emulators:exec --only firestore,auth --config eval/firebase/firebase.json --project demo-test \
+  'uv run --no-sync --package onolys-eval-backend pytest eval/backend/tests/compare eval/backend/tests/scheduler --strict-markers'
 ```
 
 Compare scenarios write dataset manifests, transcripts and gold to the local blob store. Run
@@ -13,7 +13,7 @@ scheduler and `CellWorker` with the installed engine and its public `FixtureClie
 LLM replies carry synthetic evidence and usage. The worker and scheduler write the reports,
 progress, cancellation and usage to the Firestore emulator.
 
-The fixtures in `fixtures/compare` are generated in the shape production creates. `builder.py`
+The fixtures in `eval/fixtures/compare` are generated in the shape production creates. `builder.py`
 gives MITI enough speaker turns and volleys to keep the intended counts scorable, and distinct
 quotes for multiple codes on one turn. Multi-repeat scenarios list every repeat. A failed-then-done
 attempt becomes a transport retry of one cell. Terminal provider errors use the engine's typed LLM

@@ -2,7 +2,7 @@
 
 Audience: eval users and maintainers.
 
-An allowlisted browser calls `GET /v1/me` with a Firebase ID token. Use the same credential to list datasets, start a run or read Compare. The browser points to the Cloud Run backend through `VITE_EVAL_API_URL`. The worker receives its own authenticated task calls. [Isolated environment](../implementation/isolated-environments.md)
+An allowlisted browser calls `GET /v1/me` with a Firebase ID token. Use the same credential to list datasets, start a run or read Compare. The browser points to the Cloud Run backend through `VITE_EVAL_API_URL`. The worker receives its own authenticated task calls. [Eval infrastructure](../implementation/eval-infrastructure.md)
 
 ## Authentication and access
 
@@ -34,7 +34,7 @@ The Firebase user owns each upload and run. Upload-backed runs stay private. Set
 | `POST` | `/v1/uploads/{upload_id}/complete` | Verify uploaded bytes and start transcription. |
 | `GET` | `/v1/uploads/{upload_id}` | Read upload status and available speaker samples. |
 | `POST` | `/v1/uploads/{upload_id}/speakers` | Confirm the clinician speaker. |
-| `POST` | `/v1/runs` | Launch one run per evaluation and compatible combo. |
+| `POST` | `/v1/runs` | Launch one run per evaluation and compatible model combo. |
 | `GET` | `/v1/runs` | Page through owned and shared reference runs. |
 | `GET` | `/v1/runs/{run_id}` | Read progress, units, saved configuration and usage. |
 | `GET` | `/v1/runs/{run_id}/units/{unit_id}/output` | Read saved output for a completed unit. |
@@ -89,4 +89,4 @@ See [validated service settings](../../../eval/backend/src/onolys_eval_backend/c
 
 ## Browser contract
 
-See the [generated browser types](../../../eval/web/src/generated/schema.d.ts). The [offline schema generator](../../../eval/backend/tools/gen_contract.py) builds OpenAPI without an app deployment. [CI and development commands](../implementation/isolated-environments.md#ci-and-local-checks).
+See the [generated browser types](../../../eval/web/src/generated/schema.d.ts). The [offline schema generator](../../../eval/backend/tools/gen_contract.py) builds OpenAPI without an app deployment. [CI and development commands](../implementation/eval-infrastructure.md#ci-and-local-checks).

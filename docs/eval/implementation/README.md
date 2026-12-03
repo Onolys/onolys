@@ -4,4 +4,4 @@
 
 | Guide | What it covers |
 | --- | --- |
-| [Isolated environment](isolated-environments.md) | Eval Cloud Run services, data stores, access, and checks. |
+| [Eval infrastructure](eval-infrastructure.md) | Eval Cloud Run services, data stores, access, releases, and checks. |

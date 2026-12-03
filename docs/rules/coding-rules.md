@@ -9,8 +9,8 @@ Enforcement: the reviewer reads these rules against the diff. Detected duplicate
 ## Structure
 
 1. **Group code by feature and use three shared folders in the API.** (Block)
-   - Keep feature logic and its models and storage operations in the owning package, such as `sessions/{models,docs,inputs}.py`. API feature packages can import one another.
-   - Use `routes/<service>.py` for FastAPI endpoints and their request and response models. Call features from endpoints to carry out the work.
+   - Keep feature logic and its models and storage operations in the owning package, such as `sessions/models.py`, `sessions/docs.py` and `sessions/inputs.py`. API feature packages can import one another.
+   - Use `routes/` for FastAPI endpoints and their request and response models, such as those in `routes/sessions.py`. Call features from endpoints to carry out the work.
    - Use `external/<service>/` as the API's entry point to outside services, such as Firestore, Cloud Tasks, and speech-to-text providers.
    - Use `utils/` for shared helpers such as configuration, logging, and HTTP handling.
    - Keep app assembly in `app.py` and `factory.py` at the API package root alongside `__init__.py`. Only assembly and tests can import `routes/`.
@@ -54,7 +54,7 @@ Enforcement: the reviewer reads these rules against the diff. Detected duplicate
 
 9. **One implementation per piece of logic; inject a stub client at the lowest layer.** (Block)
    - Do: tests and dev use an LLM fixture client, a local-folder blob client, an in-process queue, an email recorder. The Firestore stub is the Firestore emulator.
-   - Don't: write parallel fake classes (`repo/fake.py`) or an in-memory Firestore.
+   - Don't: write parallel fake classes or an in-memory Firestore.
 
 10. **Constants: one `constants.py` per package.** (Block)
     - Put engine constants in [`onolys_engine/implementation/utils/constants.py`](../../onolys/engine/src/onolys_engine/implementation/utils/constants.py) and API constants in [`onolys_api/utils/constants.py`](../../onolys/api/src/onolys_api/utils/constants.py). Eval keeps its constants under `eval/`. Use `constants.ts` per TypeScript app or package.
@@ -74,7 +74,7 @@ Enforcement: the reviewer reads these rules against the diff. Detected duplicate
     - Don't: add new ADRs.
 
 14. **Tests mirror source; behaviour-named files.** (Flag)
-    - Do: `src/x/audio/validate.py` -> `tests/audio/test_validate.py`; `onolys/web/src/features/x` -> `onolys/web/tests/features/x`. Shared helpers in `tests/helpers/`.
+    - Mirror `onolys/api/src/onolys_api/audio/validate.py` with `onolys/api/tests/audio/test_validate.py` and `onolys/web/src/features/session/` with `onolys/web/tests/features/session/`. Keep shared helpers in `tests/helpers/`.
     - Don't: scatter helpers or name files after implementation details.
 
 ## UI and clean-up

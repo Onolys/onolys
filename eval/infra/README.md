@@ -8,7 +8,7 @@ production are owned by `Onolys/onolys` and are not defined here; the root refus
 The eval services live in `modules/environment/`. The data plane, secret shells and deployer grants come from
 `onolys/infra/modules/{runtime-core,runtime-secrets,deployer-access}` with eval inputs.
 
-See [runtime settings and staged rollout](../../docs/eval/implementation/isolated-environments.md).
+See [runtime settings and staged rollout](../../docs/eval/implementation/eval-infrastructure.md).
 No apply, database deletion or deployment is automatic from this source checkout.
 
 CI runs formatting, validation and provider-mocked plan assertions. Use Terraform 1.9.8
@@ -17,8 +17,8 @@ and the committed provider lock file. Never use the product's state backend for 
 ## Plan and apply
 
 The [Terraform wrapper](../../onolys/infra/tf.sh) reads the state backend from
-[`eval/backend.hcl`](eval/backend.hcl) and environment inputs from
-[`eval/terraform.tfvars`](eval/terraform.tfvars). The state bucket is
+[`eval/infra/eval/backend.hcl`](./eval/backend.hcl) and environment inputs from
+[`eval/infra/eval/terraform.tfvars`](./eval/terraform.tfvars). The state bucket is
 `onolys-eval-tfstate` with prefix `environment`. The `eval-deploy` workflow
 manages the services' image, `GIT_SHA` and live environment variables.
 

@@ -13,7 +13,18 @@ Start with the [API environment example](../../../onolys/api/.env.example) and [
 | `SESSION_BUCKET`, `TASKS_QUEUE`, `TASKS_SA`, `WORKER_URL` | Blob storage and task dispatch settings for deployed API and worker roles. |
 | `CORS_ORIGINS`, `VOICE_URL` | Allowed browser origins and the base URL for the interview relay. Deployed relay URLs use `wss://`. |
 | `APP_BASE_URL`, `EMAIL_FROM`, `RESEND_API_KEY` | Settings for verification and password-reset email. |
-| `UID_HMAC_KEY` | Secret key used to pseudonymize user identifiers in logs. Required in staging and production. |
+| `UID_HMAC_KEY` | Secret key that pseudonymizes user identifiers in logs. Required in staging and production. |
+
+## Where config lives
+
+| Place | Holds | Example |
+| --- | --- | --- |
+| GitHub repository variables | Deploy and web-build values, prefixed `PROD_`, `STAGING_` or `EVAL_`. There are no GitHub secrets: workflows sign in to Google with Workload Identity Federation. | `PROD_DEPLOYER_SA`, `STAGING_GCP_PROJECT`, `EVAL_VITE_FIREBASE_API_KEY` |
+| Cloud Run environment variables | Seeded by Terraform from the environment's `terraform.tfvars` when a service is created, then owned by the deploy workflows. | `SESSION_BUCKET`, `TASKS_QUEUE`, `CORS_ORIGINS` |
+| Secret Manager | Secret values. [Secrets](infra.md#secrets) | `uid-hmac-key-prod` |
+| Local files | [`dev.sh`](../../../onolys/api/scripts/dev.sh) for the API, [`.env.stack`](../../../onolys/web/.env.stack) and `.env.local` for the web app. | `GCP_PROJECT=demo-onolys` |
+
+The API reads settings from the process environment only ([`config.py`](../../../onolys/api/src/onolys_api/utils/config.py)); it does not load a `.env` file. The `.env.example` files are templates to copy values from.
 
 ## Model and provider configuration
 

@@ -4,7 +4,7 @@ All data here is SYNTHETIC, invented for offline tests. No dataset transcript, q
 audio or provider output is copied. Every transcript line reads "Synthetic clinician turn N." or
 "Synthetic client turn N."; rationales, reasons and tips are placeholder sentences.
 
-Regenerate: `uv run --no-sync --package onolys-eval python fixtures/compare/builder.py`
+From the repository root, regenerate with `uv run --no-sync --package onolys-eval python eval/fixtures/compare/builder.py`
 (a test fails if the committed `*.json` drift from `builder.py`).
 
 Each `<scenario>.json` describes the engine x combo grid of one eval run: group fields (`eval_run_id`,
@@ -32,7 +32,7 @@ uses `builder.scale(n_sessions=499, combos=("A",))` for exactly 499 saved runs, 
 overview stays below 1.5 MB without rationale text, verifies the projection cache hit, and
 prints cold compute time against an advisory 5 second offline budget. Real cold loading
 after deployment remains an owner measurement.
-Backend tests seed each scenario into the real stores through `backend/tests/helpers/compare_seed.py`
+Backend tests seed each scenario into the real stores through `eval/backend/tests/helpers/compare_seed.py`
 (real launch, scheduler, worker and pinned engine) and read it back through the real
 `ServiceEvalRunSource`. Each scenario is an engine x combo grid: `engines` x `combos`, and each entry
 of `cells` lists the `engines` that recorded it.
