@@ -1,4 +1,4 @@
-"""Tests for seed-secrets.py logic (stub Secret Manager client, no network). Run: python3 -m pytest infra/scripts -q"""
+"""Tests for seed-secrets.py logic (stub Secret Manager client, no network). Run: python3 -m pytest onolys/infra/scripts/tests -q"""
 import importlib.util
 import pathlib
 from types import SimpleNamespace
@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import pytest
 from google.api_core import exceptions
 
-spec = importlib.util.spec_from_file_location("seed_secrets", pathlib.Path(__file__).with_name("seed-secrets.py"))
+spec = importlib.util.spec_from_file_location("seed_secrets", pathlib.Path(__file__).parent.parent / "seed-secrets.py")
 seed = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(seed)
 

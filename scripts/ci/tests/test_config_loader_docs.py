@@ -4,7 +4,7 @@ import ast
 import unittest
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 ENGINE = "onolys_engine"
 API = "onolys_api"
 EVAL = "onolys_eval_backend"

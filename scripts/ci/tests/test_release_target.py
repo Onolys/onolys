@@ -1,5 +1,5 @@
 """The release preflight validates the exact set of deploy variables per role. Run:
-python3 -m unittest scripts/ci/test_release_target.py
+python3 -m unittest scripts/ci/tests/test_release_target.py
 """
 import json
 import os
@@ -10,8 +10,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-SCRIPT = Path(__file__).with_name("release_target.py")
-WEB_CONFIG = Path(__file__).resolve().parents[2] / "onolys" / "web" / "firebase.json"
+SCRIPT = Path(__file__).parent.parent / "release_target.py"
+WEB_CONFIG = Path(__file__).resolve().parents[3] / "onolys" / "web" / "firebase.json"
 VOICE = "https://onolys-voice-staging-123.us-central1.run.app"
 
 COMMON = {
@@ -78,7 +78,7 @@ class ReleaseTarget(unittest.TestCase):
 
 class ProductVoiceRelease(unittest.TestCase):
     def test_voice_deploys_set_the_shared_provider_config_path(self):
-        workflows = Path(__file__).resolve().parents[2] / ".github" / "workflows"
+        workflows = Path(__file__).resolve().parents[3] / ".github" / "workflows"
         for environment in ("staging", "prod"):
             with self.subTest(environment=environment):
                 text = (workflows / f"prod-deploy-{environment}.yml").read_text()

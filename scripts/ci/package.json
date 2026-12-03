@@ -3,7 +3,7 @@
   "private": true,
   "description": "Root-level CI tooling deps (path-filter case-table test).",
   "scripts": {
-    "test:path-filters": "node test_path_filters.cjs"
+    "test:path-filters": "node tests/test_path_filters.cjs"
   },
   "devDependencies": {
     "js-yaml": "4.3.2",

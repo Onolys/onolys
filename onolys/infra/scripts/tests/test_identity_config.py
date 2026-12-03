@@ -1,4 +1,4 @@
-"""Tests for identity-config.py logic (fake client, no network). Run: python3 -m pytest infra/scripts -q"""
+"""Tests for identity-config.py logic (fake client, no network). Run: python3 -m pytest onolys/infra/scripts/tests -q"""
 import importlib.util
 import io
 import json
@@ -8,7 +8,7 @@ import types
 
 import pytest
 
-spec = importlib.util.spec_from_file_location("identity_config", pathlib.Path(__file__).with_name("identity-config.py"))
+spec = importlib.util.spec_from_file_location("identity_config", pathlib.Path(__file__).parent.parent / "identity-config.py")
 ic = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(ic)
 

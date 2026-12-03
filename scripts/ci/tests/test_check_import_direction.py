@@ -1,5 +1,5 @@
 """Tests for check_import_direction (product must never reference eval). Run:
-python3 -m unittest discover -s scripts/ci -p 'test_check_import_direction.py'
+python3 -m unittest discover -s scripts/ci/tests -p 'test_check_import_direction.py'
 """
 from __future__ import annotations
 
@@ -10,12 +10,12 @@ import unittest
 from pathlib import Path
 
 _spec = importlib.util.spec_from_file_location(
-    "check_import_direction", Path(__file__).with_name("check_import_direction.py"))
+    "check_import_direction", Path(__file__).parent.parent / "check_import_direction.py")
 guard = importlib.util.module_from_spec(_spec)
 sys.modules["check_import_direction"] = guard
 _spec.loader.exec_module(guard)
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
+REPO_ROOT = Path(__file__).resolve().parents[3]
 
 
 def make_tree(files: dict[str, str]) -> Path:

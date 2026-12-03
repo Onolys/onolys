@@ -8,12 +8,12 @@ import unittest
 from unittest.mock import patch
 from zipfile import ZipFile, ZipInfo
 
-from hosting_release import extract_dist, prepare_hosting, require_protected_environment, validate_target, verify_artifact
+from scripts.ci.hosting_release import extract_dist, prepare_hosting, require_protected_environment, validate_target, verify_artifact
 
 
 class EvalWorkflowCheckoutTests(unittest.TestCase):
     def test_sparse_preflight_and_full_release_checkout_use_separate_paths(self):
-        workflow = Path(__file__).resolve().parents[2] / ".github/workflows/eval-deploy.yml"
+        workflow = Path(__file__).resolve().parents[3] / ".github/workflows/eval-deploy.yml"
         build = workflow.read_text().split("\n  build:\n", 1)[1].split("\n  deploy-worker:\n", 1)[0]
         _, preflight, release = build.split("      - uses: actions/checkout@")
 
@@ -101,7 +101,7 @@ class HostingArtifactTests(unittest.TestCase):
 
 class HostingConfigTests(unittest.TestCase):
     def test_preserves_the_reviewed_rewrite_headers_and_eval_origin(self):
-        root = Path(__file__).resolve().parents[2]
+        root = Path(__file__).resolve().parents[3]
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp)
             prepare_hosting(root, "prod", "onolys-app", "", path)
@@ -122,7 +122,7 @@ class HostingConfigTests(unittest.TestCase):
 
 
     def test_eval_policy_is_the_product_policy_with_only_eval_csp_origins(self):
-        root = Path(__file__).resolve().parents[2]
+        root = Path(__file__).resolve().parents[3]
         origin = "https://eval-abcd.us-central1.run.app"
         product = json.loads((root / "onolys/web/firebase.json").read_text())["hosting"][0]
         with tempfile.TemporaryDirectory() as temp:
@@ -147,7 +147,7 @@ class HostingConfigTests(unittest.TestCase):
         )
 
     def test_eval_firebase_config_has_no_hosting_and_the_product_emulators(self):
-        root = Path(__file__).resolve().parents[2]
+        root = Path(__file__).resolve().parents[3]
         eval_config = json.loads((root / "eval/firebase/firebase.json").read_text())
         product = json.loads((root / "onolys/firebase/firebase.json").read_text())
         self.assertNotIn("hosting", eval_config)
@@ -172,7 +172,7 @@ class HostingSetupTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, f"{role.upper()}_DEPLOYER_SA"):
                     validate_target(role, project, provider, account.replace(f"deployer-{role}", "hosting-publisher"))
 
-    @patch("hosting_release.subprocess.check_output")
+    @patch("scripts.ci.hosting_release.subprocess.check_output")
     def test_production_requires_reviewers_and_only_main(self, gh):
         environment = {
             "deployment_branch_policy": {"custom_branch_policies": True},
@@ -191,7 +191,7 @@ class HostingSetupTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "required reviewers"):
             require_protected_environment("prod", "actor/repo")
 
-    @patch("hosting_release.subprocess.check_output")
+    @patch("scripts.ci.hosting_release.subprocess.check_output")
     def test_eval_accepts_only_main_with_no_required_reviewers(self, gh):
         environment = {
             "deployment_branch_policy": {"custom_branch_policies": True},

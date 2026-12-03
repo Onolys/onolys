@@ -12,7 +12,9 @@ Source of truth: [PRD.md](PRD.md). Five PRs, one per phase (02a-02e), each branc
 
 **02b status**. PR [#192](https://github.com/Onolys/onolys/pull/192) merged as `967cddb3`. The owner reported 39 passing checks, with the longest taking 3m 58s.
 
-**02c status**. Implementation, static checks, and review are complete. Behavioral suites and required job runtimes are pending in CI.
+**02c status**. PR [#193](https://github.com/Onolys/onolys/pull/193) merged as `464d48db`. The owner reported 39 passing checks, with the longest taking 3m 43s.
+
+**02d status**. Implementation, static checks, and review are complete. The PR will run behavioral suites and verify required job runtimes.
 
 | # | Task | Depends on | Status |
 |---|---|---|---|
@@ -34,9 +36,9 @@ Source of truth: [PRD.md](PRD.md). Five PRs, one per phase (02a-02e), each branc
 | 16 | 02c: Contracts grouping and regen (RQ8) | 15 | done |
 | 17 | 02c: import-linter, eval imports and ban list, smoke strings (RQ6, RQ7, D8) | 15 | done |
 | 18 | 02c: Rule R6 (RQ13) | 16, 17 | done |
-| 19 | 02d: Web `shared/` split and `app/index.css` (RQ9, D13) | 02b merged; may run parallel to 02c | todo |
-| 20 | 02d: Test files into `tests/` folders (RQ10) | 02b merged; may run parallel to 02c | todo |
-| 21 | 02d: Rules R7, R8 (RQ13) | 19, 20 | todo |
+| 19 | 02d: Web `shared/` split and `app/index.css` (RQ9, D13) | 02b merged; may run parallel to 02c | done |
+| 20 | 02d: Test files into `tests/` folders (RQ10) | 02b merged; may run parallel to 02c | done |
+| 21 | 02d: Rules R7, R8 (RQ13) | 19, 20 | done |
 | 22 | 02e: Eval infra flatten, `tf.sh eval`, headers, stale paths (RQ11) | 02c, 02d merged | todo |
 | 23 | 02e: Secrets to `latest` (RQ11) | 22 | todo |
 | 24 | 02e: Additive session buckets (E1) and apply all envs (RQ12, D14) | 23 | todo |

@@ -4,7 +4,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-SCRIPT = Path(__file__).with_name("check_image_scope.py")
+SCRIPT = Path(__file__).parent.parent / "check_image_scope.py"
 _spec = importlib.util.spec_from_file_location("check_image_scope", SCRIPT)
 scope = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(scope)

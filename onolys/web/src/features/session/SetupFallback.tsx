@@ -7,8 +7,8 @@ import { useEffect, useState } from "react";
 import { unwrap } from "../../api/client";
 import { ApiError, describeError } from "../../api/errors";
 import { useApiClient } from "../../api/useApiClient";
-import { goalFromCard, goalIssue, goalIssueFromApi } from "@/shared/goal";
-import { saveGoal, SetupFields } from "@/shared/SetupFields";
+import { goalFromCard, goalIssue, goalIssueFromApi } from "./goal";
+import { saveGoal, SetupFields } from "./SetupFields";
 
 export function SetupFallback({ sessionId }: { sessionId: string }) {
   const client = useApiClient();

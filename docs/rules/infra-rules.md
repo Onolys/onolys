@@ -15,3 +15,6 @@ Enforcement: no CI check. The reviewer reads these rules against the diff. Task 
 2. **Run tests in CI, not locally.**
    - Do: push the branch, let CI run the test suites, then read the CI results. Fast static checks (typecheck, lint) are fine locally.
    - Don't: run full or emulator-backed test suites locally.
+
+3. **Every test lives in a `tests/` folder.**
+   - This includes [CI script tests](../../scripts/ci/tests/), [infra script tests](../../onolys/infra/scripts/tests/) and [Firebase rule tests](../../onolys/firebase/tests/).

@@ -1,6 +1,6 @@
 // Firestore rules tests. Run from the repo root via the emulator:
-//   firebase emulators:exec --config firebase/firebase.json --only firestore --project demo-onolys \
-//     'npm test --prefix firebase/rules-test'
+//   firebase emulators:exec --config onolys/firebase/firebase.json --only firestore --project demo-onolys \
+//     'npm test --prefix onolys/firebase/tests'
 import { readFileSync } from "node:fs";
 import { after, before, beforeEach, describe, it } from "node:test";
 import {

@@ -4,7 +4,7 @@
  */
 import type { Explanation, Line, Report } from "../../api/report";
 import type { components } from "../../api/schema";
-import { codePointLength } from "@/shared/codepoints";
+import { codePointLength } from "./codepoints";
 import { CODE_META } from "./codeMeta";
 
 type Turn = components["schemas"]["TranscriptView"]["turns"][number];

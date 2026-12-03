@@ -1,5 +1,5 @@
 """Tests for last_green.resolve_base (the GitHub API call is mocked). Run:
-python3 -m unittest discover -s scripts/ci -p 'test_last_green.py'
+python3 -m unittest discover -s scripts/ci/tests -p 'test_last_green.py'
 """
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-_spec = importlib.util.spec_from_file_location("last_green", Path(__file__).with_name("last_green.py"))
+_spec = importlib.util.spec_from_file_location("last_green", Path(__file__).parent.parent / "last_green.py")
 lg = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(lg)
 

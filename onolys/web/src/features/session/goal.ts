@@ -1,6 +1,6 @@
 /**
  * The change goal: the only field of the stored rating card. Local check, the card sent to the API, and
- * the field message for a 422 `rating_invalid`. The coded span is not part of the card; it is set at session input (`shared/codedSpan.ts`).
+ * the field message for a 422 `rating_invalid`. The coded span is not part of the card; it is set at session input (`features/upload/codedSpan.ts`).
  */
 import type { ApiError } from "@/api/errors";
 import type { RatingCard } from "@/api/types";

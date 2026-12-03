@@ -69,7 +69,7 @@ and `release_resolver_email` (GitHub vars `STAGING_RESOLVER_WIF_PROVIDER` and
 infra/tf.sh prod fmt -check -recursive
 infra/tf.sh prod validate
 infra/tf.sh prod test
-python3 -m pytest infra/scripts -q
+python3 -m pytest onolys/infra/scripts/tests -q
 ```
 
 Validate/test initialize with `-backend=false`; Terraform tests use mocked providers

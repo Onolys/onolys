@@ -9,7 +9,7 @@ import { Link, useNavigate } from "react-router";
 import { unwrap } from "../../api/client";
 import { describeError, pageLoadError } from "../../api/errors";
 import { useApiClient } from "../../api/useApiClient";
-import { ErrorCard } from "@/shared/ErrorCard";
+import { ErrorCard } from "../../api/ErrorCard";
 import { UsageBar } from "../usage/UsageBar";
 import { blockingPeriod } from "../usage/usage";
 import { USAGE_KEY, useUsage } from "../usage/useUsage";

@@ -2,7 +2,7 @@ import { Button } from "@ds";
 import { Link } from "react-router";
 import { messageForCode } from "../../api/errors";
 import type { UploadLimits } from "../../api/types";
-import { ErrorCard } from "@/shared/ErrorCard";
+import { ErrorCard } from "../../api/ErrorCard";
 import { ROUTES } from "../../constants";
 
 /**

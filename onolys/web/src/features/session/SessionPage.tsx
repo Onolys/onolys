@@ -13,13 +13,13 @@ import { cancelErrorMessage, describeError, failureView, isUploadLimitError } fr
 import type { SessionStatusDoc } from "../../api/statusListener";
 import { useApiClient } from "../../api/useApiClient";
 import { useUploadLimits } from "../../api/useUploadLimits";
-import { codePointLength, sliceCodePoints } from "@/shared/codepoints";
+import { codePointLength, sliceCodePoints } from "../report/codepoints";
 import { blockingPeriod, formatBlockingReset } from "../usage/usage";
 import { USAGE_KEY, useUsage } from "../usage/useUsage";
 import { CancelLink, isCancellable } from "./CancelLink";
 import { CancelledView } from "./CancelledView";
 import { DeleteSession } from "./DeleteSession";
-import { ErrorCard } from "@/shared/ErrorCard";
+import { ErrorCard } from "../../api/ErrorCard";
 import { RetryButton } from "./RetryButton";
 import { UploadFailedView } from "./UploadFailedView";
 import { GoalSlot, SpeakerGateSlot, UploadSlot } from "./slots";

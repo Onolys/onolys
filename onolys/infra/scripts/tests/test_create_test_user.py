@@ -1,11 +1,11 @@
-"""Tests for create-test-user.py (fake client, no network). Run: python3 -m pytest infra/scripts/test_create_test_user.py -q"""
+"""Tests for create-test-user.py (fake client, no network). Run: python3 -m pytest onolys/infra/scripts/tests/test_create_test_user.py -q"""
 import importlib.util
 import pathlib
 import re
 
 import pytest
 
-spec = importlib.util.spec_from_file_location("create_test_user", pathlib.Path(__file__).with_name("create-test-user.py"))
+spec = importlib.util.spec_from_file_location("create_test_user", pathlib.Path(__file__).parent.parent / "create-test-user.py")
 ctu = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(ctu)
 
@@ -116,7 +116,7 @@ def test_weak_password_rejected(capsys):
     assert c.created == []
 
 
-EVAL_ENTRY = pathlib.Path(__file__).resolve().parents[3] / "eval" / "infra" / "scripts" / "create-test-user.py"
+EVAL_ENTRY = pathlib.Path(__file__).resolve().parents[4] / "eval" / "infra" / "scripts" / "create-test-user.py"
 
 
 def load_eval_entry():

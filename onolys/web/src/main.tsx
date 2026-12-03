@@ -7,7 +7,7 @@ import { setStatusListener } from "./api/statusListener";
 import { createAuthService } from "./app/createAuthService";
 import { renderBootError } from "./app/bootError";
 import { firestoreConfig } from "./config";
-import "./styles/index.css";
+import "./app/index.css";
 
 setStatusListener(createFirestoreStatusListener(firestoreConfig()));
 
