@@ -58,7 +58,12 @@ class RatingView(BaseModel):
     """The latest submitted card, if any. A draft can be included before the first submission
     or when it is newer than the latest submitted card."""
     final: FinalRating | None = None
-    draft: DraftRating | None = Field(None, description="Only when newer than the last final")
+    draft: DraftRating | None = Field(
+        None,
+        description=(
+            "Included before the first submission or when newer than the latest submitted card"
+        ),
+    )
 
 
 @router.put(
@@ -94,7 +99,7 @@ def put_rating(id: ResourceId, body: RatingRequest, request: Request, user: User
     "",
     operation_id="getRating",
     response_model=RatingView,
-    summary="The latest final revision and, if newer, the autosaved draft",
+    summary="Load the latest submitted card and any current draft",
 )
 def get_rating(id: ResourceId, request: Request, user: User) -> RatingView:
     """Load the latest submitted card, if any, and include a draft before the first submission

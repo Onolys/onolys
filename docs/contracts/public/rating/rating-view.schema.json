@@ -61,7 +61,7 @@
         }
       ],
       "default": null,
-      "description": "Only when newer than the last final"
+      "description": "Included before the first submission or when newer than the latest submitted card"
     },
     "final": {
       "anyOf": [

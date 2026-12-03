@@ -949,7 +949,7 @@
                 "type": "null"
               }
             ],
-            "description": "Only when newer than the last final"
+            "description": "Included before the first submission or when newer than the latest submitted card"
           },
           "final": {
             "anyOf": [
@@ -3836,7 +3836,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "The latest final revision and, if newer, the autosaved draft",
+        "summary": "Load the latest submitted card and any current draft",
         "tags": [
           "rating"
         ]

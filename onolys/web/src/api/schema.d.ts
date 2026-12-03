@@ -281,7 +281,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * The latest final revision and, if newer, the autosaved draft
+         * Load the latest submitted card and any current draft
          * @description Load the latest submitted card, if any, and include a draft before the first submission
          *     or when it is newer than the latest submitted card.
          */
@@ -931,7 +931,7 @@ export interface components {
          *     or when it is newer than the latest submitted card.
          */
         RatingView: {
-            /** @description Only when newer than the last final */
+            /** @description Included before the first submission or when newer than the latest submitted card */
             draft?: components["schemas"]["DraftRating"] | null;
             final?: components["schemas"]["FinalRating"] | null;
         };
