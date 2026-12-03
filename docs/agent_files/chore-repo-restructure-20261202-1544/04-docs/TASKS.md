@@ -1,5 +1,5 @@
 ---
-status: draft
+status: in-progress
 summary: 15 tasks, one PR - R0 re-check vs 02, path sweep, 5 new pages + 5 diagrams, glossary, README index, rules 9/10, comment-only refs in one last commit, closing verification; no CI job
 date: 2026-12-03
 ---
@@ -10,21 +10,23 @@ Source of truth: [PRD.md](PRD.md). One PR on `chore/restructure-04`, branched fr
 
 | # | Task | Depends on | Status |
 |---|---|---|---|
-| 1 | R0 re-check vs 02 path maps + re-audit | 03 merged | todo |
-| 2 | Path sweep of `docs/` pages + page rename | 1 | todo |
-| 3 | Package README path sweep | 1 | todo |
-| 4 | `container-images.md` fix + `futures.md` note | 2 | todo |
-| 5 | `session-lifecycle.md` + D3 | 2 | todo |
-| 6 | `engine-internals.md` + D2 | 2 | todo |
-| 7 | `release-flow.md` + D4 | 2 | todo |
-| 8 | D1 in `architecture.md`, D5 in `what-eval-measures.md`, `public-api.md` refresh | 2 | todo |
-| 9 | `glossary.md` | 5, 6, 7, 8 | todo |
-| 10 | `troubleshooting.md` | 5, 7 | todo |
-| 11 | `docs/README.md` walkthrough + index, folder READMEs | 4, 9, 10 | todo |
-| 12 | Docs rules 9 reworded, 10 added | 11 | todo |
-| 13 | Pre-final acceptance checks | 3, 12 | todo |
-| 14 | Comment-only doc refs (ONE last commit) | 13 | todo |
-| 15 | Closing verification | 14 | todo |
+| 1 | R0 re-check vs 02 path maps + re-audit | 03 merged | done |
+| 2 | Path sweep of `docs/` pages + page rename | 1 | done |
+| 3 | Package README path sweep | 1 | done |
+| 4 | `container-images.md` fix + `futures.md` note | 2 | done |
+| 5 | `session-lifecycle.md` + D3 | 2 | done |
+| 6 | `engine-internals.md` + D2 | 2 | done |
+| 7 | `release-flow.md` + D4 | 2 | done |
+| 8 | D1 in `architecture.md`, D5 in `what-eval-measures.md`, `public-api.md` refresh | 2 | done |
+| 9 | `glossary.md` | 5, 6, 7, 8 | done |
+| 10 | `troubleshooting.md` | 5, 7 | done |
+| 11 | `docs/README.md` walkthrough + index, folder READMEs | 4, 9, 10 | done |
+| 12 | Docs rules 9 reworded, 10 added | 11 | done |
+| 13 | Pre-final acceptance checks | 3, 12 | done |
+| 14 | Comment-only doc refs (ONE last commit) | 13 | done |
+| 15 | Closing verification | 14 | in-progress |
+
+The post-03 audit found that eight of the nine planned comment references were already fixed. Task 14 fixed the remaining reference and three additional stale references. Record Task 15 remote CI results in the PR body so the Task 14 comment commit stays last.
 
 Parallelism: after Task 2, Tasks 3 and the page tasks 5-8 touch disjoint files; run at most two at once.
 
