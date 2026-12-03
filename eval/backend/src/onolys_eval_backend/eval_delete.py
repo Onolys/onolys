@@ -25,11 +25,13 @@ logger = logging.getLogger(__name__)
 
 
 def _email_hash(services, email: str) -> str:
+    """Derive a short keyed identifier so logs can omit the requester's email address."""
     key = services.config.uid_hmac_key.get_secret_value().encode()
     return hmac.new(key, email.encode(), hashlib.sha256).hexdigest()[:16]
 
 
 def _delete_all(services, doc: dict) -> None:
+    """Release provider slots before removing cells so failed releases can be retried."""
     repository = services.repository
     provider = provider_of(doc)
     for cell in repository.list_cells(doc["eval_run_id"]):
@@ -65,6 +67,7 @@ def run_delete(services, eval_run_id: str, n: int) -> str:
 
 @router.post("/v1/runs/{run_id}/delete", status_code=202, response_model=SavedRun)
 def delete_run(request: Request, run_id: str, body: DeleteRequest):
+    """Queue deletion of a finished run after its ID is confirmed."""
     services = request.app.state.services
     if body.confirm_run_id != run_id:
         raise HTTPException(422, "confirm_run_id must equal the run id.")
@@ -90,6 +93,7 @@ def delete_run(request: Request, run_id: str, body: DeleteRequest):
 
 
 def dispatch_delete(services, body: dict):
+    """Validate the queued run and attempt identifiers before processing deletion."""
     eval_run_id, n = body.get("eval_run_id"), body.get("n")
     if not isinstance(eval_run_id, str) or not eval_run_id or not isinstance(n, int) or n < 1:
         raise HTTPException(422, "An eval run id and attempt number are required.")
@@ -99,4 +103,5 @@ def dispatch_delete(services, body: dict):
 
 @router.post("/tasks/delete")
 def delete_task(request: Request, body: dict):
+    """Process a queued deletion attempt for a run already marked for removal."""
     return dispatch_delete(request.app.state.services, body)

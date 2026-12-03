@@ -32,6 +32,7 @@ _SPEAKER_FIELD = "clinician_speaker"
 
 @router.get("/v1/uploads/{upload_id}", response_model=UploadResponse)
 async def get_upload(upload_id: str, request: Request):
+    """Check upload progress, available speakers, and any transcription failure."""
     saved = await read_upload(request, upload_id)
     if saved["status"] == "transcribing" and (
         utc_now() - stt_job(saved).queued_at
@@ -52,6 +53,7 @@ async def get_upload(upload_id: str, request: Request):
     }}}},
 )
 async def pick_speaker(upload_id: str, request: Request):
+    """Choose an observed speaker as the clinician so the transcript is ready for evaluation."""
     saved = await read_upload(request, upload_id)
     if saved["status"] not in {"ready", "awaiting_speakers"}:
         error(409, "upload_not_ready", "Transcription is not ready.")

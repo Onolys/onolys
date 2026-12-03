@@ -148,6 +148,7 @@ async def start_audio_upload(request: Request):
 
 @router.post("/v1/uploads/{upload_id}/complete", response_model=UploadResponse)
 async def complete_audio_upload(upload_id: str, request: Request):
+    """After uploading the recording, call this to verify the file and start transcription."""
     saved = await read_upload(request, upload_id)
     if saved["status"] != "awaiting_upload":
         # Idempotent: a repeated call after success reports the current state.

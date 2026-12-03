@@ -49,6 +49,7 @@ TRANSIENT_STORAGE = (Aborted, DeadlineExceeded, ServiceUnavailable, TooManyReque
 
 
 def _usage(metrics):
+    """Sum model-call tokens and leave total cost unknown if any call lacks a valid cost."""
     fields = ("input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens")
     rows = metrics.records
     costs = [row.get("cost_usd") for row in rows]
@@ -61,6 +62,7 @@ def _usage(metrics):
 
 
 def _error_code(error):
+    """Map validation, deadline, configuration, and engine failures to stored cell codes."""
     if isinstance(error, (OutputInvalid, jsonschema.ValidationError)):
         return "output_invalid"
     if isinstance(error, TimeoutError):
@@ -73,6 +75,7 @@ def _error_code(error):
 
 
 class CellWorker:
+    """Run leased evaluation attempts and publish results only under the current claim."""
     def __init__(self, repository, *, llm_factory=None, engine_loader=Engine.load,
                  clock=lambda: datetime.now(UTC), prices=None):
         self.repository = repository
@@ -83,6 +86,7 @@ class CellWorker:
 
     @property
     def llm_router(self):
+        """Create the provider router on demand so attempts share retry and cooldown state."""
         from litellm import Router
 
         with self._router_lock:
@@ -95,6 +99,7 @@ class CellWorker:
             return self._router
 
     def _llm(self, cell):
+        """Bind the model client to the cell's pinned route through a shared deployment alias."""
         if self.llm_factory is not None:
             return self.llm_factory(cell)
         from litellm.types.router import Deployment
@@ -123,6 +128,7 @@ class CellWorker:
                  run_id=cell_id, exc_class=type(error).__name__)
 
     async def execute(self, cell_id: str) -> str:
+        """Claim an attempt, validate its output, and retry after transient storage errors."""
         repo, owner, now = self.repository, uuid4().hex, self.clock()
         outcome = await asyncio.to_thread(
             repo.claim_cell, cell_id, owner, now, now + timedelta(seconds=CELL_LEASE_S)
@@ -202,12 +208,14 @@ class CellWorker:
 
 
 class CellTask(BaseModel):
+    """Queue payload identifying one evaluation cell by its stored document ID."""
     model_config = ConfigDict(extra="forbid")
     cell_id: str = Field(pattern=f"^{DOC_ID_PATTERN}$")
 
 
 @router.post("/cell")
 async def execute_cell(body: CellTask, request: Request):
+    """Run one evaluation cell attempt. Retry when storage is unavailable or the cell is busy."""
     try:
         result = await request.app.state.services.worker.execute(body.cell_id)
     except TRANSIENT_STORAGE:

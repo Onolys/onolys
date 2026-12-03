@@ -39,6 +39,7 @@ router = APIRouter()
 
 
 async def _finish_transcription(services, uid, job, saved, complete: SttCompletion):
+    """Validate the transcript and publish it only if the saved job state still matches."""
     transcript = validate_transcript_input(complete.transcript.model_dump(mode="json"))
     validate_span(transcript, UPLOAD_SPAN.validate_python(saved.get("coded_span")))
     if saved["has_gold"]:
@@ -129,6 +130,7 @@ async def dispatch_transcribe(services, body: dict):
 
 @router.post("/tasks/transcribe")
 async def transcribe_task(request: Request):
+    """Resume transcription for an upload, polling the provider at most once per delivery."""
     try:
         body = await request.json()
     except ValueError:

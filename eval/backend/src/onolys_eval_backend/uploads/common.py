@@ -15,16 +15,19 @@ from onolys_eval_backend.eval_group import read_record, update_record
 
 
 class UploadSpeaker(TypedDict):
+    """Observed speaker label and sample turns that help identify the clinician."""
     speaker: str
     samples: list[str]
 
 
 class UploadError(TypedDict):
+    """Stable failure code and display message for an upload that could not proceed."""
     code: str
     message: str
 
 
 class UploadResponse(TypedDict):
+    """Progress and speaker choices for a transcript or recording upload."""
     upload_id: str
     status: Literal["awaiting_upload", "ready", "awaiting_speakers", "transcribing", "failed"]
     has_gold: bool
@@ -33,28 +36,34 @@ class UploadResponse(TypedDict):
 
 
 class UploadTarget(TypedDict):
+    """Signed destination, HTTP method, and headers for a direct recording transfer."""
     url: str
     method: str
     headers: dict[str, str]
 
 
 class AudioUploadResponse(UploadResponse):
+    """New recording upload state paired with the signed target for transferring the file."""
     upload: UploadTarget
 
 
 def utc_now():
+    """Use a timezone-aware UTC clock for stored timestamps and transcription deadlines."""
     return datetime.now(UTC)
 
 
 def error(status, code, message):
+    """Raise an HTTP error with a stable code and a message clients can display."""
     raise HTTPException(status, detail={"code": code, "message": message})
 
 
 def bundle(request):
+    """Find the application services shared by upload routes and background tasks."""
     return request.app.state.services
 
 
 async def read_upload(request, upload_id):
+    """Look up an upload off the event loop and reveal it only to its owner."""
     saved = await asyncio.to_thread(
         owned_upload, bundle(request).repository, upload_id, request.state.user_uid
     )
@@ -64,6 +73,7 @@ async def read_upload(request, upload_id):
 
 
 async def discard_candidate(bucket, path):
+    """Try to delete an unpublished transcript after a competing update wins."""
     # Only an unpublished, UUID-named candidate may be removed. Never remove a
     # published transcript: a run or concurrent reader may still reference it.
     delete = getattr(bucket, "delete", None)
@@ -75,6 +85,7 @@ async def discard_candidate(bucket, path):
 
 
 def response(upload_id, saved):
+    """Expose progress, speaker samples, and any failure from the stored upload record."""
     data = {
         "upload_id": upload_id,
         "status": saved["status"],
@@ -87,6 +98,7 @@ def response(upload_id, saved):
 
 
 def install_error_handler(app):
+    """Wrap coded HTTP errors under the error key used by upload clients."""
     @app.exception_handler(HTTPException)
     async def public_error(request, exc):
         if isinstance(exc.detail, dict) and "code" in exc.detail:
@@ -95,10 +107,12 @@ def install_error_handler(app):
 
 
 def read_json(blobs: BlobStore, key: str):
+    """Decode the JSON payload stored at a bucket object key."""
     return json.loads(blobs.get_bytes(key))
 
 
 def write_json(blobs: BlobStore, key: str, data) -> None:
+    """Store UTF-8 JSON with the JSON media type and reject nonfinite numbers."""
     encoded = json.dumps(data, ensure_ascii=False, allow_nan=False).encode()
     blobs.put_bytes(key, encoded, content_type="application/json")
 
@@ -107,6 +121,7 @@ class UploadOps:
     """Mixed into the repository; uses its `db` and `uploads`."""
 
     def create_upload(self, upload_id, data):
+        """Insert the initial state and reject a duplicate upload ID."""
         from google.api_core.exceptions import AlreadyExists
 
         try:
@@ -115,12 +130,15 @@ class UploadOps:
             raise ValueError('Upload already exists') from exc
 
     def get_upload(self, upload_id):
+        """Load raw upload state so callers can apply access or task checks."""
         return read_record(self.db, self.uploads.document(upload_id))
 
     def update_upload(self, upload_id, updates):
+        """Patch the stored record without requiring a particular upload state."""
         update_record(self.db, self.uploads.document(upload_id), updates)
 
     def transition_upload(self, upload_id, expected, updates, *, match=None):
+        """Atomically apply changes only if the status and supplied fields still match."""
         ref = self.uploads.document(upload_id)
 
         def apply(transaction):

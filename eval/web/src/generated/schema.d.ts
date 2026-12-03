@@ -143,7 +143,10 @@ export type paths = {
             path?: never;
             cookie?: never;
         };
-        /** Datasets */
+        /**
+         * Datasets
+         * @description List published datasets and identify catalog entries that could not be loaded.
+         */
         get: operations["datasets_v1_datasets_get"];
         put?: never;
         post?: never;
@@ -160,7 +163,10 @@ export type paths = {
             path?: never;
             cookie?: never;
         };
-        /** Dataset Detail */
+        /**
+         * Dataset Detail
+         * @description Show the sessions in a published dataset and which have reference labels.
+         */
         get: operations["dataset_detail_v1_datasets__dataset_id__get"];
         put?: never;
         post?: never;
@@ -211,7 +217,10 @@ export type paths = {
             path?: never;
             cookie?: never;
         };
-        /** Options */
+        /**
+         * Options
+         * @description List available evaluations, models, and reasoning settings with production defaults.
+         */
         get: operations["options_v1_options_get"];
         put?: never;
         post?: never;
@@ -296,7 +305,10 @@ export type paths = {
         };
         get?: never;
         put?: never;
-        /** Delete Run */
+        /**
+         * Delete Run
+         * @description Queue deletion of a finished run after its ID is confirmed.
+         */
         post: operations["delete_run_v1_runs__run_id__delete_post"];
         delete?: never;
         options?: never;
@@ -353,7 +365,10 @@ export type paths = {
         };
         get?: never;
         put?: never;
-        /** Upload */
+        /**
+         * Upload
+         * @description Submit a JSON or plain-text transcript with optional reference labels and a coded span.
+         */
         post: operations["upload_v1_uploads_post"];
         delete?: never;
         options?: never;
@@ -391,7 +406,10 @@ export type paths = {
             path?: never;
             cookie?: never;
         };
-        /** Get Upload */
+        /**
+         * Get Upload
+         * @description Check upload progress, available speakers, and any transcription failure.
+         */
         get: operations["get_upload_v1_uploads__upload_id__get"];
         put?: never;
         post?: never;
@@ -410,7 +428,10 @@ export type paths = {
         };
         get?: never;
         put?: never;
-        /** Complete Audio Upload */
+        /**
+         * Complete Audio Upload
+         * @description After uploading the recording, call this to verify the file and start transcription.
+         */
         post: operations["complete_audio_upload_v1_uploads__upload_id__complete_post"];
         delete?: never;
         options?: never;
@@ -427,7 +448,10 @@ export type paths = {
         };
         get?: never;
         put?: never;
-        /** Pick Speaker */
+        /**
+         * Pick Speaker
+         * @description Choose an observed speaker as the clinician so the transcript is ready for evaluation.
+         */
         post: operations["pick_speaker_v1_uploads__upload_id__speakers_post"];
         delete?: never;
         options?: never;
@@ -447,7 +471,10 @@ export type components = {
             /** Aligned */
             aligned: number;
         };
-        /** AudioUploadResponse */
+        /**
+         * AudioUploadResponse
+         * @description New recording upload state paired with the signed target for transferring the file.
+         */
         AudioUploadResponse: {
             error?: components["schemas"]["UploadError"];
             /** Has Gold */
@@ -478,7 +505,10 @@ export type components = {
              */
             status: "queued" | "running" | "done" | "failed" | "cancelled" | "partial" | "deleting";
         };
-        /** CellTask */
+        /**
+         * CellTask
+         * @description Queue payload identifying one evaluation cell by its stored document ID.
+         */
         CellTask: {
             /** Cell Id */
             cell_id: string;
@@ -545,7 +575,10 @@ export type components = {
             /** Tier */
             tier: string;
         };
-        /** ComboSelection */
+        /**
+         * ComboSelection
+         * @description Model, tier, and reasoning effort choices used to fill the run form.
+         */
         ComboSelection: {
             /** Efforts */
             efforts: string[];
@@ -756,7 +789,10 @@ export type components = {
              */
             status: "queued" | "running" | "done" | "failed" | "cancelled" | "partial" | "deleting";
         };
-        /** DatasetDetail */
+        /**
+         * DatasetDetail
+         * @description Published manifest metadata with label availability for each session.
+         */
         DatasetDetail: {
             /** Dataset Id */
             dataset_id: string;
@@ -793,7 +829,10 @@ export type components = {
             /** Transcript Origin */
             transcript_origin?: ("human" | "auto_captions") | null;
         };
-        /** DatasetError */
+        /**
+         * DatasetError
+         * @description A dataset entry the catalog could not load, with a safe failure reason.
+         */
         DatasetError: {
             /** Dataset Id */
             dataset_id: string;
@@ -810,7 +849,10 @@ export type components = {
             /** Session Ids */
             session_ids: string[];
         };
-        /** DatasetListResponse */
+        /**
+         * DatasetListResponse
+         * @description Published datasets alongside individual entries that could not be loaded.
+         */
         DatasetListResponse: {
             /** Datasets */
             datasets: components["schemas"]["DatasetMetadata"][];
@@ -860,7 +902,10 @@ export type components = {
             /** Note */
             note: string;
         };
-        /** DatasetSession */
+        /**
+         * DatasetSession
+         * @description Manifest entry with an indicator that reference labels are available.
+         */
         DatasetSession: {
             /** Audio Url */
             audio_url?: string | null;
@@ -942,7 +987,10 @@ export type components = {
         DuplicateRunsResponse: {
             error: components["schemas"]["DuplicateMatch"];
         };
-        /** EngineOption */
+        /**
+         * EngineOption
+         * @description Evaluation available for a run, with its protocol version and required model kind.
+         */
         EngineOption: {
             /** Config */
             config?: string | null;
@@ -1230,7 +1278,10 @@ export type components = {
                 [key: string]: string[][];
             };
         };
-        /** ModelOption */
+        /**
+         * ModelOption
+         * @description Configured model with token limits and the provider tiers available for runs.
+         */
         ModelOption: {
             /** Context Tokens */
             context_tokens: number;
@@ -1264,7 +1315,10 @@ export type components = {
              */
             status: "ok";
         };
-        /** OptionsResponse */
+        /**
+         * OptionsResponse
+         * @description Evaluation and model choices with the recommended starting selection.
+         */
         OptionsResponse: {
             defaults: components["schemas"]["SelectionDefaults"];
             /** Engines */
@@ -1787,7 +1841,10 @@ export type components = {
             /** Tiers */
             tiers?: string[];
         };
-        /** SelectionDefaults */
+        /**
+         * SelectionDefaults
+         * @description Production evaluation and model selection used to prefill a new run.
+         */
         SelectionDefaults: {
             /** Engines */
             engines: string[];
@@ -1829,7 +1886,10 @@ export type components = {
             /** Withheld */
             withheld: boolean;
         };
-        /** TierOption */
+        /**
+         * TierOption
+         * @description Provider tier with selectable reasoning efforts and its default choice.
+         */
         TierOption: {
             /** Default Effort */
             default_effort: string;
@@ -1909,7 +1969,10 @@ export type components = {
             /** Message */
             message?: string;
         };
-        /** UploadError */
+        /**
+         * UploadError
+         * @description Stable failure code and display message for an upload that could not proceed.
+         */
         UploadError: {
             /** Code */
             code: string;
@@ -1924,7 +1987,10 @@ export type components = {
             /** Upload Id */
             upload_id: string;
         };
-        /** UploadResponse */
+        /**
+         * UploadResponse
+         * @description Progress and speaker choices for a transcript or recording upload.
+         */
         UploadResponse: {
             error?: components["schemas"]["UploadError"];
             /** Has Gold */
@@ -1939,14 +2005,20 @@ export type components = {
             /** Upload Id */
             upload_id: string;
         };
-        /** UploadSpeaker */
+        /**
+         * UploadSpeaker
+         * @description Observed speaker label and sample turns that help identify the clinician.
+         */
         UploadSpeaker: {
             /** Samples */
             samples: string[];
             /** Speaker */
             speaker: string;
         };
-        /** UploadTarget */
+        /**
+         * UploadTarget
+         * @description Signed destination, HTTP method, and headers for a direct recording transfer.
+         */
         UploadTarget: {
             /** Headers */
             headers: {
