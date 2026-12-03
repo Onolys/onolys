@@ -12,7 +12,6 @@ from onolys_engine import ConfigError
 from onolys_api.audio.ffmpeg import AudioTools, FfmpegTools
 from onolys_api.audio.validate import make_validate_handler
 from onolys_api.auth.deps import Authenticator
-from onolys_api.email import routes as auth_email_routes
 from onolys_api.email.service import AuthEmailService, make_reset_email_handler
 from onolys_api.external.cloud_tasks.queue import InProcessQueue, build_queue
 from onolys_api.external.email.firebase_links import AuthLinks, build_auth_links
@@ -34,6 +33,7 @@ from onolys_api.pipeline.run import fail_run_attempt, make_run_handler
 from onolys_api.pipeline.start import maybe_start_first_run
 from onolys_api.rating.validate import rating_schema
 from onolys_api.routes import audio as audio_routes
+from onolys_api.routes import email as auth_email_routes
 from onolys_api.routes import rating as rating_routes
 from onolys_api.routes import runs as run_routes
 from onolys_api.routes import sessions as session_routes
