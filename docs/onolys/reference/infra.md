@@ -12,6 +12,8 @@ The staging workflow admits the current main commit with successful CI for that 
 
 ## Session storage cutover
 
+Before deploying the cutover, verify that each Cloud Run service template sets `SESSION_BUCKET` to the new bucket for its environment. Deployers and operators manage environment variables on existing services.
+
 The new session buckets are provisioned. Applying the final configuration removes the old bucket and its IAM grants, so follow this order in each environment.
 
 1. After the cutover merges, let staging deploy, followed by eval. In each environment, upload a session from the browser and verify the signed PUT, transcription, and report before starting cleanup there.

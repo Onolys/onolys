@@ -130,7 +130,7 @@ jobs:
         run: |
           for service in "$WORKER_SERVICE" onolys-eval-backend-eval; do
             if ! gcloud run services describe "$service" --project "$PROJECT" --region "$REGION" --format='value(metadata.name)'; then
-              echo "::error::Eval service $service is missing or inaccessible. An infrastructure owner must review/apply the eval Terraform (eval/infra) and verify eval IAM and secret versions. This workflow only releases provisioned services."
+              echo "::error::Eval service $service is missing or inaccessible. Ask the infrastructure owner to verify service existence and the deployer's Cloud Run read access. Follow Session storage cutover in docs/onolys/reference/infra.md before changing infrastructure."
               exit 1
             fi
           done
@@ -154,7 +154,12 @@ jobs:
               entries = {item['name']: item for item in doc['spec']['template']['spec']['containers'][0]['env']}
               missing = required - entries.keys()
               if missing:
-                  raise SystemExit(f'{service}: apply the reviewed eval runtime configuration first; missing={sorted(missing)}')
+                  raise SystemExit(
+                      f'{service} is missing reviewed environment keys {sorted(missing)}. '
+                      'Ask the operator to repair the live Cloud Run service configuration. '
+                      'Keep the legacy bucket setting until smoke checks pass and authorized cleanup begins. '
+                      'See Session storage cutover in docs/onolys/reference/infra.md.'
+                  )
               for name in ('ALLOWED_EMAILS', 'UID_HMAC_KEY'):
                   if 'secretKeyRef' not in entries.get(name, {}).get('valueFrom', {}):
                       raise SystemExit(f'{service}: required secret {name} is not wired')
