@@ -19,10 +19,12 @@ _LINE = re.compile(r"^([TC]): \[([^\]]*)\]\s?(.*)$")
 
 
 def _norm(text: str) -> str:
+    """Collapse whitespace so tagged and untagged utterances can be compared."""
     return " ".join(text.split())
 
 
 def _score(text: str) -> int | None:
+    """Interpret a rating cell as an integer and leave unparsable values unset."""
     try:
         return int(text)
     except ValueError:
@@ -30,6 +32,7 @@ def _score(text: str) -> int | None:
 
 
 class MitagsConverter(Converter):
+    """Prepare MITI reference records from tagged video transcripts or groups of isolated utterances."""
     dataset_id = "mi-tags-sample"
     source_format = "mitags_csv"
 
@@ -56,12 +59,15 @@ class MitagsConverter(Converter):
         raise ValueError(f"Video title not found: {session.title}")
 
     def source_name(self, source, session):
+        """Identify the CSV that supplied the matched video title for provenance."""
         return source[self._rows(source, session)[0]][0]
 
     def label_source(self, source, session):
+        """Credit the annotator on the sample rows selected for this video title."""
         return f"MI-TAGS sample, annotator {self._rows(source, session)[1][0]['Annotator']}"
 
     def turns(self, source, session):
+        """Use the full tagged transcript when present, otherwise sort and map the isolated utterances."""
         kind, rows = self._rows(source, session)
         if kind == "globals":
             tagged = self._tagged_turns(rows[0]["Tagged Text"])
@@ -82,17 +88,20 @@ class MitagsConverter(Converter):
         return turns
 
     def counts(self, turns, session):
+        """Tally observed codes, using zero for other covered codes and null for unlabeled codes."""
         counter = Counter(c for t in turns for c in t["codes"])
         labeled = set(self.mapping.labeled) | set(counter)
         return {key: counter[key] if key in labeled else None for key in COUNT_IDS}
 
     def globals(self, source, session):
+        """Read the four video-level MITI ratings when a full tagged transcript is available."""
         kind, rows = self._rows(source, session)
         if kind != "globals":
             return None
         return {key: _score(rows[0][column]) for column, key in _GLOBAL_COLUMNS.items()}
 
     def finish(self, source):
+        """Report how many isolated utterances and videos were left out of conversion."""
         left = [r for r in source["utterances"][1] if id(r) not in self.used]
         if not left:
             return []
@@ -114,6 +123,7 @@ class MitagsConverter(Converter):
         return turns
 
     def _codes(self, turn, tag) -> list[str]:
+        """Map a clinician's normalized tag and warn about unknown tags or clinician tags on client turns."""
         key = " ".join(tag.lower().split())
         if key in self.mapping.labels:
             if turn["role"] == "clinician":

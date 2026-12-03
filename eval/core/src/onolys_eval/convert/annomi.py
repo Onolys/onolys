@@ -21,19 +21,23 @@ _SUBTYPES = {
 
 
 class AnnomiConverter(Converter):
+    """Produce transcripts and partial gold from the full AnnoMI annotation table."""
     dataset_id = "annomi"
     source_format = "annomi_csv"
 
     def read(self, raw):
+        """Group the full CSV by transcript ID, retaining each annotator's rows."""
         grouped = defaultdict(list)
         for row in self.read_csv(raw / "AnnoMI-full.csv"):
             grouped[row["transcript_id"]].append(row)
         return dict(grouped)
 
     def quality(self, source, session):
+        """Use the first annotation row to recover the transcript's high or low MI rating."""
         return source[session.session_id.removeprefix("transcript-")][0]["mi_quality"]
 
     def turns(self, source, session):
+        """Merge rows for each utterance in order and keep only codes with a strict majority of votes."""
         by_utterance = defaultdict(list)
         for row in source[session.session_id.removeprefix("transcript-")]:
             by_utterance[int(row["utterance_id"])].append(row)

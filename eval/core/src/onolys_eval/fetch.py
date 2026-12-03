@@ -19,6 +19,7 @@ from .manifest import DatasetManifest
 
 
 def default_cache() -> Path:
+    """Locate the standard reference asset directory under the user's home folder."""
     return Path.home() / ".cache/onolys-eval"
 
 
@@ -40,11 +41,13 @@ def require_external_path(path: Path) -> Path:
 
 
 def _sha256(path: Path) -> str:
+    """Hash a cached asset in binary mode for its provenance record."""
     with path.open("rb") as source:
         return hashlib.file_digest(source, "sha256").hexdigest()
 
 
 def _download(url: str, destination: Path) -> None:
+    """Stream into a temporary sibling file and publish only after checking any advertised length."""
     temporary = None
     try:
         with tempfile.NamedTemporaryFile(
@@ -71,6 +74,7 @@ def _download(url: str, destination: Path) -> None:
 
 
 def _write_metadata(path: Path, metadata: dict) -> None:
+    """Publish sorted provenance JSON by replacing the destination with a flushed temporary file."""
     temporary = None
     try:
         with tempfile.NamedTemporaryFile(

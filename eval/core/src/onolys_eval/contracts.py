@@ -7,6 +7,7 @@ from .constants import IDENTIFIER_PATTERN
 
 
 class Contract(BaseModel):
+    """Base for metadata models that reject extra keys and require input values of the declared types."""
     model_config = ConfigDict(extra="forbid", strict=True)
 
 

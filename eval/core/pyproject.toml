@@ -41,9 +41,6 @@ ignore = ["E501"]
 "!src/**" = ["D101", "D102", "D103"]
 
 # Existing docstring gaps. Remove each batch's entries once it is documented.
-# C1
-"src/onolys_eval/convert/**" = ["D101", "D102", "D103"]
-"src/onolys_eval/{canonical,cli,constants,contracts,fetch}.py" = ["D101", "D102", "D103"]
 # C2
 "src/onolys_eval/metrics/**" = ["D101", "D102", "D103"]
 "src/onolys_eval/summary/**" = ["D101", "D102", "D103"]

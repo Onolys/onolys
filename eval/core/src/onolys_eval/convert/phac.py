@@ -26,19 +26,24 @@ _CREDIT = r"production of this video"
 
 
 class PhacConverter(Converter):
+    """Extract clinician and patient dialogue from the Canadian teaching scenario pages."""
     dataset_id = "phac-en"
     source_format = "phac_html"
 
     def read(self, raw):
+        """Load the cached scenario pages keyed by their filenames."""
         return {path.name: self.read_html(path) for path in raw.glob("*.html")}
 
     def source_name(self, source, session):
+        """Map each scenario ID to its archived page, including the different slug for eating."""
         return f"motivational-interviewing-{_PAGES.get(session.session_id, session.session_id)}.html"
 
     def counts(self, turns, session):
+        """Use an empty tally because the teaching scenarios have no human codes."""
         return {}
 
     def build(self, source, session, files):
+        """Keep parse warnings in the conversion report and clear them from the gold output."""
         transcript, gold = super().build(source, session, files)
         # Parse warnings stay on the converter (reported, fail the exit status); gold gets
         # its own empty list, so it stays warning-free without erasing the report lines.
@@ -47,6 +52,7 @@ class PhacConverter(Converter):
         return transcript, gold
 
     def turns(self, source, session):
+        """Extract doctor and patient speech, report skipped teaching material, and warn about unlabeled paragraphs."""
         name = self.source_name(source, session)
         if name not in source:
             raise ValueError(f"Missing source file {name}; run fetch first")

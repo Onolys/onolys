@@ -19,6 +19,7 @@ _LINE = re.compile(r"^([TC])(?:\s*:?\s*\t|\s*:\s*)(.*)$")
 
 
 class HlqcConverter(Converter):
+    """Prepare caption transcripts and session-level high or low labels from the counseling archive."""
     dataset_id = "hlqc"
     source_format = "hlqc_zip"
 
@@ -37,15 +38,18 @@ class HlqcConverter(Converter):
 
     @staticmethod
     def _decode(name, data):
+        """Interpret transcript bytes as UTF-8 and identify the failing archive member if decoding fails."""
         try:
             return data.decode("utf-8")
         except UnicodeDecodeError as error:
             raise ValueError(f"Transcript {name.rsplit('/', 1)[1]} is not valid UTF-8") from error
 
     def quality(self, source, session):
+        """Look up the rating by the original archive transcript ID before normalization."""
         return source[0][source[1][session.session_id][0]]
 
     def turns(self, source, session):
+        """Convert speaker-tagged captions into utterances and append untagged lines to the prior utterance."""
         turns, appended = [], 0
         for line in source[1][session.session_id][1].lstrip("﻿").splitlines():
             if not line.strip():

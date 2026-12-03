@@ -10,6 +10,7 @@ from .contracts import Identifier
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    """Validate command-line arguments and dispatch dataset fetch, conversion, or upload."""
     parser = argparse.ArgumentParser(
         prog="onolys-eval", description="Prepare evaluation datasets for MITI 4.2.1."
     )
