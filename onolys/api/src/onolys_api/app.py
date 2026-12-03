@@ -37,6 +37,7 @@ from onolys_api.routes import email as auth_email_routes
 from onolys_api.routes import rating as rating_routes
 from onolys_api.routes import runs as run_routes
 from onolys_api.routes import sessions as session_routes
+from onolys_api.routes import tasks as task_routes
 from onolys_api.routes import transcript as transcript_routes
 from onolys_api.routes import usage as usage_routes
 from onolys_api.routes import voice as voice_routes
@@ -46,7 +47,6 @@ from onolys_api.sessions.deletion import make_delete_handler
 from onolys_api.sessions.lifecycle import ensure_active
 from onolys_api.sessions.state import advance
 from onolys_api.sessions.sweep import run_sweep
-from onolys_api.tasks import routes as task_routes
 from onolys_api.tasks.handlers import task_handlers, task_name
 from onolys_api.tasks.runner import TaskRunner
 from onolys_api.transcription.transcribe import make_transcribe_handler
