@@ -39,14 +39,17 @@ _BY_VALIDATOR = {
 
 
 def _seg(k: Any) -> str:
+    """Bound one issue path component before exposing it to a caller."""
     return str(k)[:RATING_MAX_ISSUE_SEGMENT]
 
 
 def _join(*parts: Any) -> str:
+    """Build a slash-delimited location from bounded issue path components."""
     return "/".join(_seg(p) for p in parts)
 
 
 def _schema_issues(obj: dict) -> list[Issue]:
+    """Map schema failures to public locations and codes, listing each unknown key separately."""
     out: list[Issue] = []
     for e in Draft202012Validator(rating_schema()).iter_errors(obj):
         path = [*e.absolute_path]
@@ -93,6 +96,7 @@ def is_no_rating(obj: Any) -> bool:
 
 
 def _nullable(kind: str | list[str], **limits: Any) -> dict[str, Any]:
+    """Allow unfilled card fields while keeping their schema constraints."""
     kinds = [kind] if isinstance(kind, str) else kind
     return {"type": [*kinds, "null"], **limits}
 

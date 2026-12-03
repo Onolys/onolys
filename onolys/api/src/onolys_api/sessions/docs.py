@@ -36,22 +36,26 @@ from onolys_api.utils.constants import SESSION_DELETING
 
 
 def _owned_session(db: Db, uid: str, sid: str, missing_ok: bool = False):
+    """Pair a private document reference with its owner-checked snapshot when present."""
     ref = top_ref(db, c.SESSIONS_COLLECTION, sid)
     return ref, _owned(ref, uid, missing_ok)
 
 
 def _owned_status(db: Db, uid: str, sid: str, missing_ok: bool = False):
+    """Pair the client-readable mirror reference with its owner-checked snapshot when present."""
     ref = top_ref(db, c.SESSION_STATUS_COLLECTION, sid)
     return ref, _owned(ref, uid, missing_ok)
 
 
 def session_ref(db: Db, uid: str, sid: str):
+    """Provide a verified parent reference before accessing its subcollections."""
     return _owned_session(db, uid, sid)[0]
 
 
 def create_child(
     db: Db, uid: str, sid: str, ref, data: dict[str, Any], *, exclusive: bool
 ) -> None:
+    """Write a subcollection record, optionally rejecting an existing document."""
     operation = create_doc if exclusive else set_doc
     operation(db, ref.path, data, uid)
 
@@ -59,6 +63,7 @@ def create_child(
 def create_session(
     db: Db, uid: str, sid: str, session: SessionDoc, status: SessionStatusDoc
 ) -> None:
+    """Atomically insert the private record and its client-readable status mirror."""
     if session.uid != uid or status.uid != uid:
         raise ValueError("document uid does not match the caller")
     sref = top_ref(db, c.SESSIONS_COLLECTION, sid)
@@ -75,16 +80,19 @@ def create_session(
 
 
 def get_session(db: Db, uid: str, sid: str) -> SessionDoc:
+    """Read the owner's private processing record by ID."""
     return get_doc(db, paths.session(sid), SessionDoc, uid)
 
 
 def get_status(db: Db, uid: str, sid: str) -> SessionStatusDoc:
+    """Read the owner-scoped mirror used to display processing progress."""
     return get_doc(db, paths.document(c.SESSION_STATUS_COLLECTION, sid), SessionStatusDoc, uid)
 
 
 def update_session(
     db: Db, uid: str, sid: str, fields: dict[str, Any], status: dict[str, Any] | None = None
 ) -> None:
+    """Patch the owned record and any supplied mirror fields in one batch."""
     sref, _ = _owned_session(db, uid, sid)
     now = utcnow()
     batch = db.client.batch()
@@ -96,6 +104,7 @@ def update_session(
 
 
 def list_sessions(db: Db, uid: str, limit: int = 20, cursor: str | None = None) -> Page[SessionDoc]:
+    """Page through an owner's newest records while hiding rows marked for deletion."""
     return query(
         db,
         paths.collection(c.SESSIONS_COLLECTION),
@@ -112,6 +121,7 @@ def list_sessions(db: Db, uid: str, limit: int = 20, cursor: str | None = None) 
 
 
 def delete_session(db: Db, uid: str, sid: str) -> bool:
+    """Remove the private record, its subcollections and the status mirror if present."""
     sref, ssnap = _owned_session(db, uid, sid, missing_ok=True)
     stref, stsnap = _owned_status(db, uid, sid, missing_ok=True)
     if ssnap is not None:
@@ -122,15 +132,18 @@ def delete_session(db: Db, uid: str, sid: str) -> bool:
 
 
 def add_recording(db: Db, uid: str, sid: str, rid: str, rec: RecordingDoc) -> None:
+    """Write or replace validated media metadata on the owning session."""
     ref = child_ref(db, session_ref(db, uid, sid), c.RECORDINGS_COLLECTION, rid)
     create_child(db, uid, sid, ref, rec.to_store(), exclusive=False)
 
 
 def list_recordings(db: Db, uid: str, sid: str) -> list[RecordingDoc]:
+    """Read media metadata for the owner's session."""
     return query(db, paths.child_collection(sid, c.RECORDINGS_COLLECTION), RecordingDoc, uid).items
 
 
 def put_transcript(db: Db, uid: str, sid: str, tid: str, transcript: Transcript) -> None:
+    """Store transcript data and resolved metadata, removing the blob if the session vanished."""
     ref = child_ref(db, session_ref(db, uid, sid), c.TRANSCRIPTS_COLLECTION, tid)
     session_language = get_session(db, uid, sid).language
     pointer = blob_data.pack(
@@ -145,6 +158,7 @@ def put_transcript(db: Db, uid: str, sid: str, tid: str, transcript: Transcript)
 
 
 def get_transcript(db: Db, uid: str, sid: str, tid: str, resolve: bool = True) -> TranscriptDoc:
+    """Read stored transcript metadata and load its external payload when requested."""
     doc = get_doc(db, paths.child(sid, c.TRANSCRIPTS_COLLECTION, tid), TranscriptDoc, uid)
     if resolve and doc.pointer is not None:
         doc.transcript = Transcript.model_validate(blob_data.unpack(db.blobs, doc.pointer))
@@ -152,12 +166,14 @@ def get_transcript(db: Db, uid: str, sid: str, tid: str, resolve: bool = True) -
 
 
 def get_idempotency(db: Db, uid: str, key: str) -> IdempotencyDoc | None:
+    """Find a prior response for the owner and request key, if present."""
     ref = db.client.document(paths.idempotency(uid, key))
     snap = _owned(ref, uid, missing_ok=True)
     return _load(IdempotencyDoc, snap) if snap is not None else None
 
 
 def put_idempotency(db: Db, uid: str, key: str, doc: IdempotencyDoc) -> bool:
+    """Save the replay record once and report whether this caller won the insert race."""
     ref = db.client.document(paths.idempotency(uid, key))
     data = {**doc.to_store(), "uid": uid}
     try:
@@ -168,5 +184,6 @@ def put_idempotency(db: Db, uid: str, key: str, doc: IdempotencyDoc) -> bool:
 
 
 def delete_idempotency(db: Db, uid: str, key: str) -> None:
+    """Remove the owner's saved replay record if one exists."""
     if get_idempotency(db, uid, key) is not None:
         db.client.document(paths.idempotency(uid, key)).delete()

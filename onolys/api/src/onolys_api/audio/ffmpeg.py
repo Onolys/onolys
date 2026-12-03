@@ -27,6 +27,7 @@ class ToolError(Exception):
 
 @dataclass(frozen=True)
 class ProbeResult:
+    """Stream counts and media metadata used to validate a recording."""
     duration_s: float | None  # None when the container carries no duration
     audio_streams: int = 1
     video_streams: int = 0  # attached cover art does not count
@@ -34,13 +35,19 @@ class ProbeResult:
 
 
 class AudioTools(Protocol):
-    def probe(self, path: Path, fmt: str | None = None) -> ProbeResult: ...
+    """Media inspection and conversion interface shared by the worker and test doubles."""
+    def probe(self, path: Path, fmt: str | None = None) -> ProbeResult:
+        """Inspect a local recording for stream types, codec and play length."""
+        ...
     def to_flac(
         self, src: Path, dst: Path, max_seconds: float | None = None, fmt: str | None = None
-    ) -> None: ...
+    ) -> None:
+        """Write the first audio stream as mono FLAC, with an optional time limit."""
+        ...
 
 
 def _input_opts(fmt: str | None) -> list[str]:
+    """Limit reads to local files and select a demuxer when the format is recognized."""
     opts = ["-protocol_whitelist", "file"]  # local files only: no http/tcp/concat redirects
     if fmt in AUDIO_DEMUXERS:
         opts += ["-f", AUDIO_DEMUXERS[fmt]]
@@ -51,6 +58,7 @@ class FfmpegTools:
     """Real tools: `ffprobe` and `ffmpeg` from PATH (both are in the image)."""
 
     def probe(self, path: Path, fmt: str | None = None) -> ProbeResult:
+        """Read stream metadata in a bounded subprocess, excluding cover art from video counts."""
         cmd = ["ffprobe", "-v", "error", *_input_opts(fmt)]
         cmd += ["-show_streams", "-show_format", "-of", "json", str(path)]
         try:
@@ -84,6 +92,7 @@ class FfmpegTools:
     def to_flac(
         self, src: Path, dst: Path, max_seconds: float | None = None, fmt: str | None = None
     ) -> None:
+        """Convert to mono at the transcription sample rate and reject missing or empty output."""
         cmd = ["ffmpeg", "-nostdin", "-v", "error", "-y", *_input_opts(fmt)]
         cmd += ["-i", str(src), "-map", "0:a:0", "-vn"]
         if max_seconds is not None:
@@ -102,6 +111,7 @@ class FfmpegTools:
 
 
 def _duration(fmt_duration, streams: list[dict]) -> float | None:
+    """Use the first nonnegative length from the container or an audio stream."""
     for raw in (
         fmt_duration,
         *(s.get("duration") for s in streams if s.get("codec_type") == "audio"),

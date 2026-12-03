@@ -1,6 +1,7 @@
 {
   "$defs": {
     "SessionRef": {
+      "description": "The ID and state clients use to follow processing for the affected session.",
       "properties": {
         "id": {
           "title": "Id",
@@ -34,6 +35,7 @@
   },
   "$id": "create-session-response.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Acknowledgement clients can use to continue uploading inputs or follow processing.",
   "properties": {
     "session": {
       "$ref": "#/$defs/SessionRef"

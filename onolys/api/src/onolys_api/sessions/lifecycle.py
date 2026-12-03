@@ -131,6 +131,7 @@ def _unreleased_run(db: Db, sid: str, txn):
 
 
 def cancel_session(db: Db, uid: str, sid: str, date: str, defaults: LimitDefaults) -> CancelOutcome:
+    """Stop processing and settle usage atomically, preserving the charge on repeat calls."""
     sref = db.client.document(paths.session(sid))
     stref = db.client.document(paths.document(c.SESSION_STATUS_COLLECTION, sid))
     usage_ref = db.client.document(paths.usage(uid, date))

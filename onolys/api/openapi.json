@@ -407,6 +407,7 @@
         "type": "object"
       },
       "CreateSessionResponse": {
+        "description": "Acknowledgement clients can use to continue uploading inputs or follow processing.",
         "properties": {
           "session": {
             "$ref": "#/components/schemas/SessionRef"
@@ -787,6 +788,7 @@
         "type": "object"
       },
       "OutputValidation": {
+        "description": "Attempt count and a bounded list of schema issues from the final failed check.",
         "properties": {
           "attempts": {
             "maximum": 2.0,
@@ -810,6 +812,7 @@
         "type": "object"
       },
       "OutputValidationIssue": {
+        "description": "One problem found when checking generated data against the report schema.",
         "properties": {
           "message": {
             "title": "Message",
@@ -1813,6 +1816,7 @@
         "type": "object"
       },
       "SessionRef": {
+        "description": "The ID and state clients use to follow processing for the affected session.",
         "properties": {
           "id": {
             "title": "Id",
@@ -1900,6 +1904,7 @@
         "type": "object"
       },
       "SttInfo": {
+        "description": "Speech recognition configuration and optional details from the completed transcription.",
         "properties": {
           "language": {
             "default": "",

@@ -112,14 +112,3 @@ markers = [
 "tests/**" = ["E501"]
 # The Firestore contract tests exercise the explicit ownerless API itself.
 "tests/external/firestore/test_documents.py" = ["TID251"]
-
-# Existing docstring gaps. Remove each batch's entries once it is documented.
-# A6
-"src/onolys_api/audio/**" = ["D101", "D102", "D103"]
-"src/onolys_api/email/**" = ["D101", "D102", "D103"]
-"src/onolys_api/pipeline/**" = ["D101", "D102", "D103"]
-"src/onolys_api/rating/**" = ["D101", "D102", "D103"]
-"src/onolys_api/reports/**" = ["D101", "D102", "D103"]
-"src/onolys_api/runs/**" = ["D101", "D102", "D103"]
-"src/onolys_api/sessions/**" = ["D101", "D102", "D103"]
-"src/onolys_api/usage/**" = ["D101", "D102", "D103"]

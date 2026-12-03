@@ -105,6 +105,7 @@ def read_run_usage(db, txn, uid, run, date=None):
 
 
 def run_unit_kept(run: dict, has_day: bool, refund: bool) -> bool | None:
+    """Use the saved settlement or check whether the charge would survive a refund."""
     if run.get("released"):
         return run.get("unit_kept")
     return run.get("counted", True) and not (has_day and refund)

@@ -44,10 +44,12 @@ _KEEP: Any = object()
 
 
 def invalid_state() -> ApiError:
+    """Build the shared 409 when the current processing state prevents an operation."""
     return ApiError.of(409, "invalid_state", "The session is not in a state that allows this.")
 
 
 def rating_final() -> ApiError:
+    """Build the 409 for edits or new coding runs after the rating is locked."""
     return ApiError.of(
         409, "rating_final", "The rating is final once submitted and cannot be changed or re-run."
     )
@@ -59,6 +61,7 @@ def has_final_report(db, uid: str, sid: str, state: str) -> bool:
 
 
 def check_transition(current: str, to: str) -> None:
+    """Reject any destination outside the current state's allowed moves."""
     if to not in TRANSITIONS.get(current, frozenset()):
         raise invalid_state()
 
@@ -128,6 +131,7 @@ def transition_plan(
 def _build_fields(
     session, status, to, step, error, flags, stage_done, latest_report_version, extra_fields
 ):
+    """Compute private and client-visible updates together, including stage timing and progress."""
     new_state = to or session.state
     progress = status.progress
     if to == c.SESSION_RUNNING and session.state in (c.SESSION_REPORT_READY, c.SESSION_FAILED):
@@ -227,6 +231,7 @@ def progress_next(state: str, step: str | None) -> int | None:
 
 
 def stage_fields(state: str, step: str | None, audio_s: float | None) -> dict[str, Any]:
+    """Supply the next progress target and expected duration for the client display."""
     return {
         "progress_next": progress_next(state, step),
         "stage_expected_s": stage_expected_s(state, step, audio_s),
@@ -234,6 +239,7 @@ def stage_fields(state: str, step: str | None, audio_s: float | None) -> dict[st
 
 
 def _ms_between(start: datetime | None, end: datetime) -> int:
+    """Measure elapsed time in rounded milliseconds, treating absent starts as zero."""
     return max(0, round((end - start).total_seconds() * 1000)) if start else 0
 
 

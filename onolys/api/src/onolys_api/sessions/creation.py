@@ -37,11 +37,13 @@ InterviewLinkOutcome = Literal["linked", "not_ended", "already_linked", "refunde
 
 
 class SessionRef(BaseModel):
+    """The ID and state clients use to follow processing for the affected session."""
     id: str
     status: SessionState
 
 
 class CreateSessionResponse(BaseModel):
+    """Acknowledgement clients can use to continue uploading inputs or follow processing."""
     session: SessionRef
 
 
@@ -55,12 +57,14 @@ def _replay_target_alive(db: Db, uid: str, doc: IdempotencyDoc) -> bool:
 
 
 def _replay(doc: IdempotencyDoc, body_hash: str) -> tuple[SessionRef, bool]:
+    """Use the saved response only when the new request has the same body hash."""
     if doc.body_hash != body_hash:
         raise ApiError.of(409, "conflict", "Idempotency-Key was used with a different request.")
     return SessionRef.model_validate(doc.response.get("session")), True
 
 
 def _interview_scenario(db: Db, scenarios: Mapping[str, dict], uid: str, iid: str) -> dict:
+    """Read the scenario behind an owned practice conversation or raise if it was removed."""
     interview = interview_docs.get_interview(db, uid, iid)  # NotFoundError -> 404
     scenario = scenarios.get(interview.scenario_id)
     if scenario is None:
@@ -100,6 +104,7 @@ def _create_for_interview(
 
 
 def _linked_session(db: Db, uid: str, iid: str) -> SessionRef | None:
+    """Reuse an interview's existing session only while it still accepts uploads."""
     try:
         sid = interview_docs.get_interview(db, uid, iid).session_id
         s = sessions_docs.get_session(db, uid, sid) if sid else None
@@ -194,6 +199,7 @@ def create_session_for_interview(
     db: Db, uid: str, iid: str, sid: str, session: SessionDoc, status: SessionStatusDoc,
     draft: RatingDraftDoc,
 ) -> InterviewLinkOutcome:  # fmt: skip
+    """Link an eligible interview and insert its session, status and draft atomically."""
     if session.uid != uid or status.uid != uid:
         raise ValueError("document uid does not match the caller")
     iref = db.client.document(paths.document(c.INTERVIEWS_COLLECTION, iid))

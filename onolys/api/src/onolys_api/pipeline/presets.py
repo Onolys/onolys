@@ -20,16 +20,19 @@ from onolys_api.utils.constants import ENV_PROD, LOCAL_ENVS, TEST_PRESET_PREFIX
 
 
 class UnknownPreset(Exception):
+    """Signals a requested configuration missing from the catalog or unavailable to callers."""
     pass
 
 
 class PresetResolver:
+    """Keeps the user-facing allowlist and maps model choices to speech recognition settings."""
     def __init__(self, settings: Settings) -> None:
         self._settings = settings
         self._catalog: dict[str, PresetInfo] | None = None
         self._stt_config: dict | None = None
 
     def _load(self) -> tuple[dict[str, PresetInfo], dict]:
+        """Cache the engine catalog and speech recognition configuration on first access."""
         if self._catalog is None or self._stt_config is None:
             s = self._settings
             routes = Path(s.routes_file) if s.routes_file else None
@@ -54,6 +57,7 @@ class PresetResolver:
         return [p for p in catalog.values() if p.name in allowed]
 
     def _default_name(self) -> str:
+        """Find the catalog entry marked for production use."""
         catalog, _ = self._load()
         return next(p.name for p in catalog.values() if p.prod)
 

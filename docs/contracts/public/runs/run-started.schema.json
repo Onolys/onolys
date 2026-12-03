@@ -1,6 +1,7 @@
 {
   "$defs": {
     "SessionRef": {
+      "description": "The ID and state clients use to follow processing for the affected session.",
       "properties": {
         "id": {
           "title": "Id",

@@ -670,7 +670,10 @@ export interface components {
             /** Title */
             title?: string | null;
         };
-        /** CreateSessionResponse */
+        /**
+         * CreateSessionResponse
+         * @description Acknowledgement clients can use to continue uploading inputs or follow processing.
+         */
         CreateSessionResponse: {
             session: components["schemas"]["SessionRef"];
         };
@@ -843,14 +846,20 @@ export interface components {
         KindUsage: {
             day: components["schemas"]["Period"];
         };
-        /** OutputValidation */
+        /**
+         * OutputValidation
+         * @description Attempt count and a bounded list of schema issues from the final failed check.
+         */
         OutputValidation: {
             /** Attempts */
             attempts: number;
             /** First Issues */
             first_issues?: components["schemas"]["OutputValidationIssue"][];
         };
-        /** OutputValidationIssue */
+        /**
+         * OutputValidationIssue
+         * @description One problem found when checking generated data against the report schema.
+         */
         OutputValidationIssue: {
             /** Message */
             message: string;
@@ -1271,7 +1280,10 @@ export interface components {
             /** Title */
             title?: string | null;
         };
-        /** SessionRef */
+        /**
+         * SessionRef
+         * @description The ID and state clients use to follow processing for the affected session.
+         */
         SessionRef: {
             /** Id */
             id: string;
@@ -1306,7 +1318,10 @@ export interface components {
             /** Speakers */
             speakers: components["schemas"]["SpeakerInfo"][];
         };
-        /** SttInfo */
+        /**
+         * SttInfo
+         * @description Speech recognition configuration and optional details from the completed transcription.
+         */
         SttInfo: {
             /**
              * Language

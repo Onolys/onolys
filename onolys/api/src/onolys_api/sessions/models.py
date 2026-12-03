@@ -28,6 +28,7 @@ from onolys_api.utils.http import ClientInfo
 
 
 class SttInfo(BaseModel):
+    """Speech recognition configuration and optional details from the completed transcription."""
     run: SttRun | None = None
     provider: str = ""
     model: str = ""
@@ -35,6 +36,7 @@ class SttInfo(BaseModel):
 
 
 class StepRecord(BaseModel):
+    """Lifecycle and retry details for one job, including an external operation when present."""
     status: TaskStatus = TASK_PENDING
     attempts: int = 0
     started: datetime | None = None
@@ -80,6 +82,7 @@ def retry_allowed(sess: dict[str, Any], max_retries: int, step: str | None = Non
 
 
 class SessionError(BaseModel):
+    """Describes why processing stopped and how the failure affects retries and usage."""
     code: str
     step: str | None = None
     kind: FailureKind | None = None  # set by the writer from the code (`kind_for_code`)
@@ -95,6 +98,7 @@ class SessionCancel(BaseModel):
 
 
 class SessionDoc(Doc):
+    """Private record of a session's inputs and processing state from upload to report."""
     uid: str
     title: str | None = None
     state: SessionState = SESSION_CREATED
@@ -162,6 +166,7 @@ def upload_failed_stub(uid: str, code: str, now: datetime) -> SessionStatusDoc:
 
 
 class RecordingDoc(Doc):
+    """Metadata used to locate a validated recording and verify its integrity."""
     gcs_uri: str
     size: int | None = None
     duration_ms: int | None = None
@@ -181,6 +186,7 @@ def transcript_sha256(transcript: Transcript) -> str:
 
 
 class TranscriptDoc(Doc):
+    """Saved speaker turns and resolved run inputs, with external storage when needed."""
     sha256: str
     language: str
     transcript: Transcript | None = None  # None when stored out of line (pointer set)
@@ -201,6 +207,7 @@ class TranscriptDoc(Doc):
 
 
 class IdempotencyDoc(Doc):
+    """Original request fingerprint and response kept for safe retries."""
     body_hash: str
     response: dict[str, Any]
     created_at: datetime = Field(default_factory=utcnow)

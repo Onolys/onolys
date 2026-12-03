@@ -1,6 +1,7 @@
 {
   "$defs": {
     "OutputValidation": {
+      "description": "Attempt count and a bounded list of schema issues from the final failed check.",
       "properties": {
         "attempts": {
           "maximum": 2,
@@ -24,6 +25,7 @@
       "type": "object"
     },
     "OutputValidationIssue": {
+      "description": "One problem found when checking generated data against the report schema.",
       "properties": {
         "message": {
           "title": "Message",
@@ -42,6 +44,7 @@
       "type": "object"
     },
     "SttInfo": {
+      "description": "Speech recognition configuration and optional details from the completed transcription.",
       "properties": {
         "language": {
           "default": "",
