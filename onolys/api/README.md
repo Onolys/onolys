@@ -7,11 +7,11 @@ Local run: `uv run --package onolys-api uvicorn --factory onolys_api.app:create_
 ## OpenAPI (committed contract)
 Regenerate (from repo root), then fail on drift:
 
-    uv run --package onolys-api python api/tools/gen_contracts.py
-    uv run --package onolys-api python api/tools/gen_contracts.py --check
-    git diff --exit-code api/openapi.json docs/contracts/public
+    uv run --frozen --package onolys-api python onolys/api/tools/gen_contracts.py
+    uv run --frozen --package onolys-api python onolys/api/tools/gen_contracts.py --check
+    git diff --exit-code -- onolys/api/openapi.json docs/contracts/public
 
-The default writes OpenAPI and public request/response schemas. `--check` checks both without writing. `--out PATH` writes only OpenAPI elsewhere; `--out -` prints only OpenAPI to stdout. Add `--contracts-dir DIR` to also emit public schemas to a temporary directory. Generation needs no emulator or cloud credentials and makes no RPC. Output is deterministic (sorted keys, trailing newline).
+The default writes OpenAPI and generated schemas in their feature folders under `docs/contracts/public/`. `--check` checks both without writing. `--out PATH` writes only OpenAPI elsewhere; `--out -` prints only OpenAPI to stdout. Add `--contracts-dir DIR` to also emit the grouped schemas to another directory. Generation needs no emulator or cloud credentials and makes no RPC. Output is deterministic (sorted keys, trailing newline). [Public contracts](../../docs/contracts/README.md)
 
 ## Audio upload and `validate`
 `POST /v1/sessions/{id}/audio` (signed PUT to `uploads/{uid}/{sid}/{upload_id}`, canonical type in `required_headers`), `POST …/audio/complete` (202, enqueues `validate`), `GET …/audio` (signed read of the original). The `validate` worker step (`audio/validate.py`) checks size, magic bytes and ffprobe (audio stream, no video, 1 s to the STT provider's `max_audio_s`, 20 min for Chirp 3), moves the object to `{uid}/{sid}/audio/original.{ext}`, transcodes to `canonical.flac` (16 kHz mono) and writes the `recordings/original` doc. It needs `ffmpeg`/`ffprobe` on PATH (in the image; CI `api` job installs them; the real-ffmpeg test is skipped when they are missing). Failure codes: `unsupported_audio` (bad magic bytes, video track), `audio_too_large`, `audio_too_long` (over `max_audio_s` of the session's STT provider entry in [`stt_providers.yaml`](../infra/stt_providers.yaml), 1200 s), `audio_unreadable` (ffprobe/ffmpeg failure, no audio stream, under 1 s, object missing); each deletes every object of the session's audio. Over-300 MB and unreadable files fail before any transcode. Validation checks the full recording before applying a coded span. The [MITI coded-portion limits](../../docs/mission.md#what-it-does) are 25 minutes and 6,000 words. `canonical_audio_ref()` (`audio.py`) builds the `AudioRef` STT receives.

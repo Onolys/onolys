@@ -12,7 +12,8 @@ from onolys_api.utils.config import Settings
 
 STAGING_ROUTES = Path(__file__).resolve().parents[2] / "infra" / "staging" / "routes.yaml"
 SCHEMA = (
-    Path(__file__).resolve().parents[3] / "docs/contracts/public/public-error-response.schema.json"
+    Path(__file__).resolve().parents[3]
+    / "docs/contracts/public/errors/public-error-response.schema.json"
 )
 
 

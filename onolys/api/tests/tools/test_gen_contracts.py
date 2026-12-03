@@ -17,10 +17,12 @@ def out(tmp_path, monkeypatch):
 
 def test_write_mode_emits_one_schema_per_model(out):
     assert gen_contracts.main([]) == 0
-    names = {p.name for p in out.iterdir()}
+    names = {p.relative_to(out).as_posix() for p in out.rglob("*") if p.is_file()}
     assert names == set(gen_contracts.render_all()) | {"openapi.json"}
-    assert {f"{stem}.schema.json" for stem in gen_contracts.MODELS} <= names
-    doc = json.loads((out / "run-request.schema.json").read_text())
+    assert {f"{key}.schema.json" for key in gen_contracts.MODELS} <= names
+    assert "rating/rating-card.schema.json" in names
+    assert "errors/public-error-response.schema.json" not in names
+    doc = json.loads((out / "runs/run-request.schema.json").read_text())
     assert doc["$id"] == "run-request.schema.json"
     assert doc["$schema"].endswith("2020-12/schema")
 
@@ -33,11 +35,11 @@ def test_check_passes_right_after_write(out):
 def test_check_reports_missing_and_modified_files(out, capsys):
     gen_contracts.main([])
     (out / "openapi.json").write_text("{}\n")
-    (out / "run-view.schema.json").write_text("{}\n")
-    (out / "rating-view.schema.json").unlink()
+    (out / "runs/run-view.schema.json").write_text("{}\n")
+    (out / "rating/rating-view.schema.json").unlink()
     assert gen_contracts.main(["--check"]) == 1
     err = capsys.readouterr().err
-    assert "run-view.schema.json" in err and "rating-view.schema.json" in err
+    assert "runs/run-view.schema.json" in err and "rating/rating-view.schema.json" in err
     assert "openapi.json" in err
     assert "session-list.schema.json" not in err
 

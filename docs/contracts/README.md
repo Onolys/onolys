@@ -4,6 +4,17 @@
 
 Start with the [OpenAPI contract](../../onolys/api/openapi.json) for endpoint methods, statuses and request and response shapes. The [public schemas](public/) describe product requests, responses, rating cards and errors. The [MITI report schema](../../onolys/engine/src/onolys_engine/config/shared/schemas/report.schema.json) describes the report inside the report response. The [transcript schema](../../onolys/engine/src/onolys_engine/config/shared/schemas/transcript.v1.schema.json) describes a structured transcript upload.
 
+## Public schema groups
+
+| Group | Schemas |
+| --- | --- |
+| [Sessions](public/sessions/) | Session creation, details and lists. |
+| [Audio](public/audio/) | Audio upload and limits. |
+| [Rating](public/rating/) | Rating cards and rating requests and responses. |
+| [Transcript](public/transcript/) | Speakers, speaker confirmation and transcript views. |
+| [Runs](public/runs/) | Run requests, run views and lists, and report views and lists. |
+| [Errors](public/errors/) | Public error responses. |
+
 ## Generate and verify
 
 From the repository root, run:
@@ -12,7 +23,9 @@ From the repository root, run:
 uv run --frozen --package onolys-api python onolys/api/tools/gen_contracts.py
 ```
 
-[The generator](../../onolys/api/tools/gen_contracts.py) writes OpenAPI and the model-derived public JSON schemas. Add `--check` to detect stale files without writing changes. The [public error response schema](public/public-error-response.schema.json) is maintained by hand and checked against the API error model in CI. The [web generation script](../../onolys/web/package.json) reads OpenAPI and the engine report schema to generate its TypeScript definitions.
+The generator writes OpenAPI and the generated public JSON schemas in their feature folders. Add `--check` to detect stale files without writing changes. [Contract generator](../../onolys/api/tools/gen_contracts.py)
+
+The public error response schema is maintained by hand and checked against the API error model in CI. The web generation script reads OpenAPI and the engine report schema to generate its TypeScript definitions. [Error schema](public/errors/public-error-response.schema.json) · [Web generation script](../../onolys/web/package.json)
 
 ## Error response
 

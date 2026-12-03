@@ -17,7 +17,7 @@ class AdapterError(EngineError):
 
 
 
-# Mirrors the enum of docs/contracts/public/public-error-response.schema.json.
+# Mirrors the enum of docs/contracts/public/errors/public-error-response.schema.json.
 ERROR_CODES = (
     "unsupported_media_type",
     "empty_transcript",
@@ -105,7 +105,9 @@ class ErrorDetailModel(BaseModel):
 
 
 class ErrorResponse(BaseModel):
-    """Body of every non-2xx response (docs/contracts/public/public-error-response.schema.json)."""
+    """
+    Body of every non-2xx response (docs/contracts/public/errors/public-error-response.schema.json).
+    """
 
     schema_version: Literal["0.0.1"] = ERROR_SCHEMA_VERSION  # type: ignore[assignment]
     request_id: str | None = None
