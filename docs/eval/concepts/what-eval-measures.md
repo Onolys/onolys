@@ -19,7 +19,7 @@ Read the [dataset coverage](datasets.md) before interpreting agreement. A source
 ```mermaid
 flowchart LR
     Input["Reference session or private upload"] --> Pin["Pin transcript, settings and optional gold"]
-    Pin --> Run["Run one evaluation and combo per saved run"]
+    Pin --> Run["Run one evaluation and model combo per saved run"]
     Run --> Store["Save outputs, progress and usage"]
     Store --> Compare["Compare finished runs and inspect evidence"]
 ```
@@ -29,7 +29,7 @@ flowchart LR
 | Decision | Who decides |
 |---|---|
 | Reference labels and their coverage | Human annotators and the dataset mapping |
-| Evaluation, combo and repeats | Eval user, within the compatible options and launch limit |
+| Evaluation, model combo and repeats | Eval user, within the compatible options and launch limit |
 | Candidate codes and global ratings | The evaluation's chat model or classifier |
 | Published counts, evidence placement and agreement | Engine and eval code apply rule checks, align saved evidence and compute metrics |
 

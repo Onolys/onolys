@@ -2,7 +2,7 @@
 
 Audience: eval users.
 
-To compare two model settings on the same reference input, open **New run**, select a dataset and set **Sessions to run**. The slider selects the first N sessions in manifest order. Select compatible settings for both combos within the same launch, then compare their saved runs from **History**.
+To compare two model settings on the same reference input, open **New run**, select a dataset and set **Sessions to run**. The slider selects the first N sessions in manifest order. Select compatible settings for both model combos within the same launch, then compare their saved runs from **History**.
 
 ## Access and inputs
 

@@ -8,7 +8,7 @@ production are owned by `Onolys/onolys` and are not defined here; the root refus
 The eval services live in `modules/environment/`. The data plane, secret shells and deployer grants come from
 `onolys/infra/modules/{runtime-core,runtime-secrets,deployer-access}` with eval inputs.
 
-See [runtime settings and staged rollout](../../docs/eval/implementation/isolated-environments.md).
+See [runtime settings and staged rollout](../../docs/eval/implementation/eval-infrastructure.md).
 No apply, database deletion or deployment is automatic from this source checkout.
 
 CI runs formatting, validation and provider-mocked plan assertions. Use Terraform 1.9.8
