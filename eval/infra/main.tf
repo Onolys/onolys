@@ -70,7 +70,7 @@ locals {
 }
 
 module "environment" {
-  source = "../modules/environment"
+  source = "./modules/environment"
 
   project              = var.project
   region               = var.region

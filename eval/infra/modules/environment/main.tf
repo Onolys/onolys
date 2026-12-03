@@ -1,3 +1,4 @@
+# Terraform resources for the eval backend and worker in the eval project.
 data "google_project" "this" {
   project_id = var.project
 }

@@ -12,7 +12,7 @@ The staging workflow admits the current main commit with successful CI for that 
 
 ## Pinning and rotating Cloud Run secrets
 
-For each project, supply a reviewed `TF_VAR_secret_versions` JSON map from Cloud Run environment variable names to positive Secret Manager version numbers. The product map covers `UID_HMAC_KEY`, configured provider secrets, and `RESEND_API_KEY` when wired. Eval has its own version map and consumers. Secret payloads are managed separately from Terraform version inputs. [Product secret inputs](../../../onolys/infra/modules/environment/secrets.tf) · [Eval secret inputs](../../../eval/infra/isolated-environment/README.md#plan-and-apply)
+For each project, supply a reviewed `TF_VAR_secret_versions` JSON map from Cloud Run environment variable names to positive Secret Manager version numbers. The product map covers `UID_HMAC_KEY`, configured provider secrets, and `RESEND_API_KEY` when wired. Eval has its own version map and consumers. Secret payloads are managed separately from Terraform version inputs. [Product secret inputs](../../../onolys/infra/modules/environment/secrets.tf) · [Eval secret inputs](../../../eval/infra/README.md#plan-and-apply)
 
 1. Select enabled versions in that environment and retain access to the previous versions during the change. If changing the HMAC value, expect new log pseudonyms and eval deletion audit hashes.
 2. Pause image releases while the operator updates the live secret references for every consumer. Cloud Run rolls services separately, so drain in-flight work if shared credentials must switch without overlap.

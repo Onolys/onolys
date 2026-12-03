@@ -32,7 +32,7 @@ variables {
 run "eval_worker_runtime_boundary" {
   command = apply
   module {
-    source = "../modules/environment"
+    source = "./modules/environment"
   }
   override_resource {
     target = module.core.google_service_account.api
@@ -88,7 +88,7 @@ run "eval_worker_runtime_boundary" {
 run "eval_rejects_missing_provider_pin" {
   command = plan
   module {
-    source = "../modules/environment"
+    source = "./modules/environment"
   }
   variables {
     secret_versions = { UID_HMAC_KEY = "31", ALLOWED_EMAILS = "32", OPENAI_API_KEY = "33" }
@@ -99,7 +99,7 @@ run "eval_rejects_missing_provider_pin" {
 run "eval_rejects_nonpositive_allowlist_pin" {
   command = plan
   module {
-    source = "../modules/environment"
+    source = "./modules/environment"
   }
   variables {
     secret_versions = { UID_HMAC_KEY = "31", ALLOWED_EMAILS = "0", OPENAI_API_KEY = "33", DEEPGRAM_API_KEY = "34" }

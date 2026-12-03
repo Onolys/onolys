@@ -14,7 +14,7 @@ ui-debug.log
 **/raw/
 **/*.cache
 
-# Terraform (real backend/tfvars are local-only; *.example are tracked)
+# Terraform scratch files and local inputs
 .terraform/
 *.tfstate
 *.tfstate.*
@@ -23,5 +23,5 @@ ui-debug.log
 terraform.tfvars
 crash.log
 infra/**/backend-*.hcl
-!infra/**/backend-*.hcl.example
 infra/**/*.tfvars
+!infra/eval/terraform.tfvars

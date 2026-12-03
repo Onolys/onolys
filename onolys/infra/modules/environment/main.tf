@@ -1,3 +1,4 @@
+# Terraform resources shared by the product staging and production environments.
 data "google_project" "this" {
   project_id = var.project
 }

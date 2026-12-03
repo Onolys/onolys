@@ -1,13 +1,14 @@
 # Eval infrastructure
 
+**Audience:** infrastructure maintainers.
+
 This root manages the `onolys-eval` project only: eval backend and worker Cloud Run services, Cloud Tasks,
 buckets, Firestore database, Hosting site, identity, secrets, IAM and the deployer identity. Product staging and
 production are owned by `Onolys/onolys` and are not defined here; the root refuses any project other than `onolys-eval`.
-The eval services live in `../modules/environment`; its data plane, secret shells and deployer grants come from
+The eval services live in `modules/environment/`. The data plane, secret shells and deployer grants come from
 `onolys/infra/modules/{runtime-core,runtime-secrets,deployer-access}` with eval inputs.
-Examples are in `examples/`; state buckets and credentials are configured separately.
 
-See [runtime settings and staged rollout](../../../docs/eval/implementation/isolated-environments.md).
+See [runtime settings and staged rollout](../../docs/eval/implementation/isolated-environments.md).
 No apply, database deletion or deployment is automatic from this source checkout.
 
 CI runs formatting, validation and provider-mocked plan assertions. Use Terraform 1.9.8
@@ -15,9 +16,11 @@ and the committed provider lock file. Never use the product's state backend for 
 
 ## Plan and apply
 
-Initialize the eval state backend with `backend-eval.hcl` and set up
-`environment-eval.tfvars` using the files under `examples/`. The `eval-deploy` workflow owns the
-services' image, `GIT_SHA` and live env; Terraform ignores them, so plans do not need live values.
+The [Terraform wrapper](../../onolys/infra/tf.sh) reads the state backend from
+[`eval/backend.hcl`](eval/backend.hcl) and environment inputs from
+[`eval/terraform.tfvars`](eval/terraform.tfvars). The state bucket is
+`onolys-eval-tfstate` with prefix `environment`. The `eval-deploy` workflow
+manages the services' image, `GIT_SHA` and live environment variables.
 
 Set `TF_VAR_secret_versions` to an eval-only JSON object keyed by environment
 variable name. Supply the reviewed positive version IDs for `UID_HMAC_KEY`,
@@ -27,7 +30,7 @@ uses the provider pins.
 
 Apply and verify the numbered references on both eval services before enabling
 image releases. The image workflow inherits the Terraform-managed references.
-Use the shared [rollout and rollback procedure](../../../docs/onolys/reference/infra.md#pinning-and-rotating-cloud-run-secrets)
+Use the shared [rollout and rollback procedure](../../docs/onolys/reference/infra.md#pinning-and-rotating-cloud-run-secrets)
 with eval's own version map and state. After an allowlist change, confirm both
 services run the intended version and check that removed accounts are denied.
 During rollback, verify that the chosen allowlist still enforces intended access.
@@ -35,11 +38,8 @@ During rollback, verify that the chosen allowlist still enforces intended access
 Run from the repository root.
 
 ```sh
-terraform -chdir=eval/infra/isolated-environment init -backend-config=backend-eval.hcl
-terraform -chdir=eval/infra/isolated-environment plan \
-  -var-file=environment-eval.tfvars
-terraform -chdir=eval/infra/isolated-environment apply \
-  -var-file=environment-eval.tfvars
+onolys/infra/tf.sh eval plan
+onolys/infra/tf.sh eval apply
 ```
 
 Terraform owns `llm_secrets` and `stt_secrets`, which map environment variable names

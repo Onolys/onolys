@@ -1,7 +1,7 @@
 # Cloud Run shells. Terraform owns the shell, IAM and scaling; the deploy workflows own the image and, after first
 # create, the container env and secret refs (ignore_changes). The env blocks below only seed a new service. Provider v6
 # models `env` as a SET, so single entries cannot be ignored; the whole block is. Change live env or secret refs with
-# a deploy (env_vars/flags) or `gcloud run services update`, not Terraform (see docs/reference/infra.md "Cloud Run ownership").
+# a deploy (env_vars/flags) or `gcloud run services update`, not Terraform (see docs/onolys/reference/infra.md "Cloud Run ownership").
 
 locals {
   # Same-project Cloud Tasks and Scheduler reach internal ingress via the default run.app URL.
