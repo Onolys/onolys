@@ -46,6 +46,7 @@ def estimate_route_cost(prices: PriceBook, run_doc: Mapping) -> CostEstimate:
 
 @dataclass(frozen=True)
 class LoadedSession:
+    """Human labels and shared coded turns for a session, with any transcript change flagged."""
     gold: GoldProjection
     turns: tuple[TurnView, ...]
     transcript_changed: bool = False
@@ -53,6 +54,7 @@ class LoadedSession:
 
 @dataclass(frozen=True)
 class LoadedRun:
+    """A completed attempt's parsed report, coded turns and estimated cost from its saved route."""
     cell: dict[str, Any]
     doc: dict[str, Any]
     parsed: ParsedRun
@@ -62,6 +64,7 @@ class LoadedRun:
 
 @dataclass(frozen=True)
 class CompareProjection:
+    """A selection's shared sessions, completed outputs and full attempt history."""
     group: dict[str, Any]
     sessions: dict[str, LoadedSession]
     runs: tuple[LoadedRun, ...]  # final done attempts only, including unparseable
@@ -69,6 +72,7 @@ class CompareProjection:
 
 
 def _label_combos(combos):
+    """Disambiguate duplicate model labels with engine versions and then run numbers."""
     labels = ["/".join(str(c[field]) for field in ("model", "tier", "effort") if c.get(field))
               for c in combos]
     counts = Counter(labels)
@@ -85,10 +89,12 @@ def _label_combos(combos):
 
 
 def _item(entry):
+    """Match sessions across runs by dataset item ID and pinned transcript and label hashes."""
     return (entry["dataset_session_id"], entry["transcript_sha256"], entry["gold_sha256"])
 
 
 def _group(snapshots):
+    """Combine runs into one comparison group with total progress and distinct labels."""
     anchor = next(iter(snapshots.values()))
     active = any(run["status"] not in TERMINAL_RUN_STATES for run in snapshots.values())
     return {**anchor, "status": "running" if active else "done",
@@ -101,6 +107,7 @@ def _group(snapshots):
 
 
 def _tip_failure(engine: str, run_id: str, error: InvalidReportTip) -> ParsedRun:
+    """Log an invalid tip and mark the whole saved report unparseable."""
     emit(
         logger, "report_tip_invalid", logging.WARNING,
         run_id=run_id, exc_class=type(error).__name__,
@@ -123,6 +130,7 @@ def verify_tip_quotes(parsed: ParsedRun, run_id: str, turns: Sequence[TurnView])
 
 
 def validate_run_ids(run_ids: Sequence[str]) -> None:
+    """Reject malformed, repeated or oversized selections before reading any saved runs."""
     if len(run_ids) > MAX_COMPARE_RUNS:
         raise CompareError(422, "too_many_runs")
     if (
@@ -137,6 +145,7 @@ def validate_run_ids(run_ids: Sequence[str]) -> None:
 
 
 class CompareLoader:
+    """Read bounded selections, match saved inputs and cache the comparison snapshots."""
     def __init__(self, source: EvalRunSource, prices: PriceBook,
                  cache: CompareCache | None = None, max_runs: int = MAX_UNITS,
                  max_attempts: int = MAX_COMPARE_ATTEMPTS):
@@ -145,6 +154,7 @@ class CompareLoader:
         self.max_runs, self.max_attempts = max_runs, max_attempts
 
     def load(self, run_ids: Sequence[str]) -> CompareProjection:
+        """Match pinned session inputs and check saved outputs once all selected runs end."""
         validate_run_ids(run_ids)
         # Keep projection order and duplicate labels independent of request order.
         snapshots = {rid: self.source.eval_run(rid) for rid in sorted(run_ids)}

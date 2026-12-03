@@ -19,6 +19,7 @@ type ProjectionKey = tuple[tuple[str, ...], str]
 
 def projection_key(statuses: Mapping[str, str],
                    cells: Sequence[Mapping[str, Any]]) -> ProjectionKey:
+    """Fingerprint run and cell versions, including costs that can change after completion."""
     stamp = []
     for c in cells:
         info = c.get("run_info") or {}
@@ -31,11 +32,13 @@ def projection_key(statuses: Mapping[str, str],
 
 @dataclass
 class _Entry:
+    """A cached projection marked terminal when all selected runs have ended."""
     value: Any
     terminal: bool
 
 
 class CompareCache:
+    """Bounded in-process cache where only active projections expire with time."""
     def __init__(self, max_entries: int = COMPARE_CACHE_MAX_ENTRIES,
                  ttl: float = COMPARE_CACHE_TTL_S,
                  clock: Callable[[], float] = monotonic):
@@ -50,6 +53,7 @@ class CompareCache:
         self._lock = RLock()
 
     def get(self, statuses: Mapping[str, str], cells: Sequence[Mapping[str, Any]]) -> Any:
+        """Reuse a projection only when the selection and its latest cell snapshot still match."""
         key = projection_key(statuses, cells)
         with self._lock:
             entry = self._entries.get(key)
@@ -57,6 +61,7 @@ class CompareCache:
 
     def put(self, statuses: Mapping[str, str], cells: Sequence[Mapping[str, Any]],
             value: Any) -> None:
+        """Replace the previous snapshot for the same run selection."""
         key = projection_key(statuses, cells)
         with self._lock:
             # Keep only one generation per selection.

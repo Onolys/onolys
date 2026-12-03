@@ -68,9 +68,6 @@ select = ["E", "F", "I", "UP", "B", "TID251", "D101", "D102", "D103"]
 "tests/**" = ["E501"]
 
 # Existing docstring gaps. Remove each batch's entries once it is documented.
-# B1
-"src/onolys_eval_backend/compare/**" = ["D101", "D102", "D103"]
-"src/onolys_eval_backend/eval_view.py" = ["D101", "D102", "D103"]
 # B2
 "src/onolys_eval_backend/runs/**" = ["D101", "D102", "D103"]
 "src/onolys_eval_backend/scheduler/**" = ["D101", "D102", "D103"]

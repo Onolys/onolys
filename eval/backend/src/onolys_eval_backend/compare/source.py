@@ -42,12 +42,14 @@ class ServiceEvalRunSource:
         self._sessions.clear()
 
     def _read_authorized(self, run_id: str) -> dict:
+        """Read a run while giving missing and inaccessible runs the same result."""
         doc = self.services.repository.get_run(run_id)
         if doc is None or not can_read_run(doc, self.uid):
             raise SourceNotFound(run_id)
         return doc
 
     def eval_run(self, eval_run_id: str) -> dict[str, Any]:
+        """Check the saved session set and pin the run data used by later reads in this request."""
         doc = self._authorized.get(eval_run_id) or self._read_authorized(eval_run_id)
         sessions_raw = doc.get("sessions") or {}
         planned = len(sessions_raw) * doc["repeats"]
@@ -84,6 +86,7 @@ class ServiceEvalRunSource:
                 "progress": {key: doc[key] for key in ("done_units", "total_units")}}
 
     def cells(self, eval_run_id: str) -> list[dict[str, Any]]:
+        """Project planned cells and saved attempts once per run snapshot for this request."""
         if eval_run_id not in self._groups:
             self.eval_run(eval_run_id)
         if eval_run_id not in self._cells:
@@ -95,12 +98,14 @@ class ServiceEvalRunSource:
         return self._cells[eval_run_id]
 
     def _session(self, sid):
+        """Prefer the request's pinned session and signal when the repository cannot supply it."""
         session = self._sessions.get(sid) or self.services.repository.get_session(sid)
         if session is None:
             raise SourceNotFound(sid)
         return session
 
     def run_doc(self, sid: str, run_id: str) -> dict[str, Any]:
+        """Read a loaded run's cell with its pinned transcript hash and coding inputs."""
         cell = self.services.repository.get_cell(run_id)
         if cell is None or cell.sid != sid or cell.eval_run_id not in self._groups:
             raise SourceNotFound(run_id)
@@ -114,6 +119,7 @@ class ServiceEvalRunSource:
         }
 
     def report(self, sid: str, run_id: str) -> dict[str, Any]:
+        """Read a report after confirming the cell belongs to the loaded run and session."""
         self.run_doc(sid, run_id)
         try:
             report = self.services.repository.get_report(run_id)
@@ -124,6 +130,7 @@ class ServiceEvalRunSource:
         return {"report": report}
 
     def transcript(self, sid: str) -> dict[str, Any]:
+        """Read the session's stored transcript and hash its current content for verification."""
         session = self._session(sid)
         try:
             data = json.loads(self.services.blobs.get_bytes(session.transcript_ref.path))
@@ -145,6 +152,7 @@ class ServiceEvalRunSource:
                 "dataset_notes": list(manifest.dataset_notes)}
 
     def gold(self, sha256: str) -> dict[str, Any]:
+        """Read human labels by their pinned content hash after validating the blob key."""
         if not re.fullmatch(r"[0-9a-f]{64}", sha256):
             raise GoldHashMismatch(sha256)
         try:

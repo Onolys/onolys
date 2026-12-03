@@ -427,7 +427,10 @@ export type paths = {
 export type webhooks = Record<string, never>;
 export type components = {
     schemas: {
-        /** Aligned */
+        /**
+         * Aligned
+         * @description The number of human-labeled transcript turns that could be lined up for scoring.
+         */
         Aligned: {
             /** Aligned */
             aligned: number;
@@ -533,14 +536,20 @@ export type components = {
             /** Tiers */
             tiers: string[];
         };
-        /** CompareAllLines */
+        /**
+         * CompareAllLines
+         * @description Transcript comparisons for available sessions, with reasons for any sessions omitted.
+         */
         CompareAllLines: {
             /** Sessions */
             sessions: components["schemas"]["CompareLines"][];
             /** Unavailable */
             unavailable: components["schemas"]["SessionUnavailable"][];
         };
-        /** CompareCombo */
+        /**
+         * CompareCombo
+         * @description A selected run's display label, recorded engine settings and completion status.
+         */
         CompareCombo: {
             /** Combo Key */
             combo_key: string;
@@ -564,7 +573,10 @@ export type components = {
             /** Tier */
             tier: string | null;
         };
-        /** CompareCoverage */
+        /**
+         * CompareCoverage
+         * @description Overall run status and completion counts, including the latest cancellation if any.
+         */
         CompareCoverage: {
             /** Cancelled At */
             cancelled_at: string | null;
@@ -578,24 +590,36 @@ export type components = {
             /** Runs Total */
             runs_total: number;
         };
-        /** CompareGlobals */
+        /**
+         * CompareGlobals
+         * @description Session-by-session global rating results for the selected runs and rating items.
+         */
         CompareGlobals: {
             /** Sessions */
             sessions: components["schemas"]["GlobalSession"][];
         };
-        /** CompareLineMatches */
+        /**
+         * CompareLineMatches
+         * @description Per-session counts of human-labeled turns found in the shared coded transcript.
+         */
         CompareLineMatches: {
             /** Sessions */
             sessions: components["schemas"]["LineMatch"][];
         };
-        /** CompareLineTable */
+        /**
+         * CompareLineTable
+         * @description Session-level agreement results, or an explanation when the table is unavailable.
+         */
         CompareLineTable: {
             /** Missing */
             missing?: string;
             /** Rows */
             rows: components["schemas"]["LineAgreementRow"][];
         };
-        /** CompareLines */
+        /**
+         * CompareLines
+         * @description The session transcript and side-by-side coding results, with disagreements marked by turn.
+         */
         CompareLines: {
             /** Combos */
             combos: components["schemas"]["CompareCombo"][];
@@ -632,14 +656,20 @@ export type components = {
             /** Turns */
             turns: components["schemas"]["TranscriptTurn"][];
         };
-        /** ComparePairing */
+        /**
+         * ComparePairing
+         * @description How many sessions have a result for every selected run, out of the total session count.
+         */
         ComparePairing: {
             /** Of */
             of: number;
             /** Paired */
             paired: number;
         };
-        /** CompareReasoning */
+        /**
+         * CompareReasoning
+         * @description One page of saved coding explanations, with a cursor for further results when available.
+         */
         CompareReasoning: {
             /** Combos */
             combos: components["schemas"]["CompareCombo"][];
@@ -660,7 +690,10 @@ export type components = {
                 [key: string]: string;
             };
         };
-        /** CompareTurn */
+        /**
+         * CompareTurn
+         * @description The selected transcript turn with its human annotation and coding details for each run.
+         */
         CompareTurn: {
             /** Combos */
             combos: {
@@ -903,14 +936,20 @@ export type components = {
             /** Code */
             code: string;
         };
-        /** Evidence */
+        /**
+         * Evidence
+         * @description An excerpt tied to the transcript turn supporting a code or rating.
+         */
         Evidence: {
             /** Quote */
             quote: string;
             /** Turn Id */
             turn_id: string;
         };
-        /** Exclusion */
+        /**
+         * Exclusion
+         * @description Why a session or repeat was omitted from a comparison or a specific metric.
+         */
         Exclusion: {
             /** Combo Key */
             combo_key: string | null;
@@ -925,7 +964,10 @@ export type components = {
             /** Session Id */
             session_id: string;
         };
-        /** GlobalReason */
+        /**
+         * GlobalReason
+         * @description Evidence for a saved global rating, with an explanation when the engine supports it.
+         */
         GlobalReason: {
             /** Evidence */
             evidence: components["schemas"]["Evidence"][];
@@ -934,7 +976,10 @@ export type components = {
             /** Withheld */
             withheld?: boolean;
         };
-        /** GlobalRepeat */
+        /**
+         * GlobalRepeat
+         * @description Global ratings and tips from one repeat, or a reason the output is unavailable.
+         */
         GlobalRepeat: {
             /** Globals */
             globals: {
@@ -950,7 +995,10 @@ export type components = {
             /** Tips */
             tips: components["schemas"]["Tip"][];
         };
-        /** GlobalSession */
+        /**
+         * GlobalSession
+         * @description A session's human global ratings and the saved repeats for each selected run.
+         */
         GlobalSession: {
             /** Human */
             human: {
@@ -968,14 +1016,20 @@ export type components = {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
-        /** HumanCodes */
+        /**
+         * HumanCodes
+         * @description Human-assigned codes for one transcript turn, with any annotation.
+         */
         HumanCodes: {
             /** Codes */
             codes: string[];
             /** Note */
             note: string | null;
         };
-        /** HumanNote */
+        /**
+         * HumanNote
+         * @description A human coder's note attached to one turn in the source session.
+         */
         HumanNote: {
             /** Note */
             note: string;
@@ -993,7 +1047,10 @@ export type components = {
             /** Upload Id */
             upload_id?: string | null;
         };
-        /** LabelCoverage */
+        /**
+         * LabelCoverage
+         * @description Which counts, ratings and turn annotations the dataset covers.
+         */
         LabelCoverage: {
             /** Counts */
             counts: string[];
@@ -1002,7 +1059,10 @@ export type components = {
             /** Line Labels */
             line_labels: boolean;
         };
-        /** LaneReason */
+        /**
+         * LaneReason
+         * @description Saved evidence for a model-assigned code, with rationale text when supported.
+         */
         LaneReason: {
             /** Code */
             code: string;
@@ -1020,7 +1080,10 @@ export type components = {
             /** Runs */
             runs: components["schemas"]["CreatedRun"][];
         };
-        /** LineAgreementCell */
+        /**
+         * LineAgreementCell
+         * @description A run's agreement score on aligned turns in one session, or why the score is unavailable.
+         */
         LineAgreementCell: {
             /** Aligned */
             aligned: number;
@@ -1028,7 +1091,10 @@ export type components = {
             /** Value */
             value: number | null;
         };
-        /** LineAgreementRow */
+        /**
+         * LineAgreementRow
+         * @description One session's aligned human labels and the agreement results for each selected run.
+         */
         LineAgreementRow: {
             human: components["schemas"]["Aligned"];
             /** Runs */
@@ -1038,7 +1104,10 @@ export type components = {
             /** Session Id */
             session_id: string;
         };
-        /** LineGlobals */
+        /**
+         * LineGlobals
+         * @description Human reference ratings and model ratings by run and repeat for one session.
+         */
         LineGlobals: {
             /** Combos */
             combos: {
@@ -1051,7 +1120,10 @@ export type components = {
                 [key: string]: number;
             };
         };
-        /** LineGold */
+        /**
+         * LineGold
+         * @description Human reference labels for a session, including any supplied turn annotations.
+         */
         LineGold: {
             coded_span?: components["schemas"]["CodedSpan"] | null;
             /** Counts */
@@ -1067,7 +1139,10 @@ export type components = {
             /** Utterance Codes */
             utterance_codes: components["schemas"]["LineLabel"][] | null;
         };
-        /** LineLabel */
+        /**
+         * LineLabel
+         * @description A human coder's annotation keyed to the corresponding transcript turn.
+         */
         LineLabel: {
             /** Codes */
             codes: string[];
@@ -1076,14 +1151,20 @@ export type components = {
             /** Turn Id */
             turn_id: string;
         };
-        /** LineMatch */
+        /**
+         * LineMatch
+         * @description How many human-labeled turns align with the shared coded transcript for a session.
+         */
         LineMatch: {
             /** Matched Lines */
             matched_lines: number | null;
             /** Session Id */
             session_id: string;
         };
-        /** ModelLane */
+        /**
+         * ModelLane
+         * @description One run's turn-by-turn codes and evidence across the repeats available for a session.
+         */
         ModelLane: {
             /** Missing */
             missing: string | null;
@@ -1122,7 +1203,10 @@ export type components = {
             /** Tiers */
             tiers: components["schemas"]["TierOption"][];
         };
-        /** NA */
+        /**
+         * NA
+         * @description A reason a value could not be computed or displayed for the selection.
+         */
         NA: {
             /** Reason */
             reason: string;
@@ -1167,7 +1251,10 @@ export type components = {
             /** Text X */
             text_x?: number | null;
         };
-        /** PopupLane */
+        /**
+         * PopupLane
+         * @description One run's codes, rationale excerpts and human agreement for the selected transcript turn.
+         */
         PopupLane: {
             agree: components["schemas"]["TurnAgreement"] | null;
             /** Codes */
@@ -1177,14 +1264,20 @@ export type components = {
             /** Rationales */
             rationales: components["schemas"]["Snippet"][];
         };
-        /** Progress */
+        /**
+         * Progress
+         * @description Completed work out of all planned units for the selected runs.
+         */
         Progress: {
             /** Done Units */
             done_units: number;
             /** Total Units */
             total_units: number;
         };
-        /** ReasoningGroup */
+        /**
+         * ReasoningGroup
+         * @description Saved coding explanations and any human annotations grouped under one code.
+         */
         ReasoningGroup: {
             /** Code */
             code: string;
@@ -1193,7 +1286,10 @@ export type components = {
             /** Snippets */
             snippets: components["schemas"]["Snippet"][];
         };
-        /** Report */
+        /**
+         * Report
+         * @description One requested report tab with its metric sections and the context needed to read them.
+         */
         Report: {
             meta: components["schemas"]["ReportMeta"];
             /** Sections */
@@ -1210,7 +1306,10 @@ export type components = {
                 [key: string]: unknown;
             };
         };
-        /** ReportCode */
+        /**
+         * ReportCode
+         * @description A coding category's display label and definition for interpreting report results.
+         */
         ReportCode: {
             /** Definition */
             definition: string;
@@ -1219,7 +1318,10 @@ export type components = {
             /** Label */
             label: string;
         };
-        /** ReportHeader */
+        /**
+         * ReportHeader
+         * @description Dataset, progress and label coverage details shown above the report's metric sections.
+         */
         ReportHeader: {
             coverage: components["schemas"]["CompareCoverage"];
             /** Dataset Id */
@@ -1236,7 +1338,10 @@ export type components = {
             /** Sessions */
             sessions: number;
         };
-        /** ReportMeta */
+        /**
+         * ReportMeta
+         * @description Report-level comparison context, including the run selection and metric cohorts.
+         */
         ReportMeta: {
             /** Cohorts */
             cohorts: {
@@ -1258,7 +1363,10 @@ export type components = {
                 [key: string]: string;
             };
         };
-        /** ReportRow */
+        /**
+         * ReportRow
+         * @description One metric result for a run, with its sample size and any reason a value is unavailable.
+         */
         ReportRow: {
             /** Best */
             best: boolean;
@@ -1284,7 +1392,10 @@ export type components = {
             /** Value */
             value: number | null;
         };
-        /** ReportSection */
+        /**
+         * ReportSection
+         * @description A report's chart and metric rows, with cohort details and explanatory notes when supplied.
+         */
         ReportSection: {
             /** Caption */
             caption: string;
@@ -1301,14 +1412,20 @@ export type components = {
             /** Title */
             title: string;
         };
-        /** ReportSummary */
+        /**
+         * ReportSummary
+         * @description A report tab's display title and the identifier clients use to request its contents.
+         */
         ReportSummary: {
             /** Id */
             id: string;
             /** Title */
             title: string;
         };
-        /** Reports */
+        /**
+         * Reports
+         * @description The available report tabs and code definitions for the selected evaluation.
+         */
         Reports: {
             /** Codes */
             codes: components["schemas"]["ReportCode"][];
@@ -1606,14 +1723,20 @@ export type components = {
             label: string;
             selection: components["schemas"]["ComboSelection"];
         };
-        /** SessionUnavailable */
+        /**
+         * SessionUnavailable
+         * @description Why a session could not be included in the transcript comparison.
+         */
         SessionUnavailable: {
             /** Reason */
             reason: string;
             /** Session Id */
             session_id: string;
         };
-        /** Snippet */
+        /**
+         * Snippet
+         * @description An excerpt or rationale shown for a specific session, run and repeat.
+         */
         Snippet: {
             /** Combo Key */
             combo_key: string;
@@ -1643,7 +1766,10 @@ export type components = {
             /** Id */
             id: string;
         };
-        /** Tip */
+        /**
+         * Tip
+         * @description A ranked suggestion grounded in one excerpt, with alternative wording to try.
+         */
         Tip: {
             /** Alternative */
             alternative: string;
@@ -1659,7 +1785,10 @@ export type components = {
             /** Why It Matters */
             why_it_matters: string;
         };
-        /** TipQuote */
+        /**
+         * TipQuote
+         * @description The transcript excerpt that anchors a suggestion for the next session.
+         */
         TipQuote: {
             /** End */
             end: number;
@@ -1670,7 +1799,10 @@ export type components = {
             /** Turn Id */
             turn_id: string;
         };
-        /** TranscriptTurn */
+        /**
+         * TranscriptTurn
+         * @description A speaker's contribution inside the displayed coded span, with timing when available.
+         */
         TranscriptTurn: {
             /** End Ms */
             end_ms?: number | null;
@@ -1685,7 +1817,10 @@ export type components = {
             /** Text */
             text: string;
         };
-        /** TurnAgreement */
+        /**
+         * TurnAgreement
+         * @description Matching repeats out of all available repeats, counting only human-labeled codes.
+         */
         TurnAgreement: {
             /** K */
             k: number;

@@ -18,6 +18,7 @@ def verified_evidence(reason: GlobalReason, turns: Mapping[str, TurnView]) -> li
 
 def _repeat_globals(repeat: int, parsed: ParsedRun, selected: Sequence[str],
                     turns: Sequence[TurnView]) -> dict:
+    """Show selected ratings, verified excerpts and rationale text where supported."""
     scores = {key: parsed.globals[key] for key in selected if key in parsed.globals}
     reasons = {}
     turns_by_id = {turn.id: turn for turn in turns}
