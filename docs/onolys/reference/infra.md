@@ -10,6 +10,14 @@ The product has separate Cloud Run API, worker and voice services. Terraform cre
 
 The staging workflow admits the current main commit with successful CI for that exact commit before building and deploying the selected scope. Staging uses the `staging` GitHub environment and deploys without reviewer approval. The production workflow promotes an image digest that ran in staging and runs on manual dispatch from `main`. Cloud Run, Firestore and Hosting release jobs share the `production` GitHub environment and one required review. The production web build runs without cloud deployment credentials, and the Hosting publisher verifies its artifact before publication. Each destination's deploy jobs use its own project's deployer identity. [Staging workflow](../../../.github/workflows/prod-deploy-staging.yml) · [Production workflow](../../../.github/workflows/prod-deploy-prod.yml) · [Deployer configuration](../../../onolys/infra/deployer.tf)
 
+## Session storage cutover
+
+The new session buckets are provisioned. Applying the final configuration removes the old bucket and its IAM grants, so follow this order in each environment.
+
+1. After the cutover merges, let staging deploy, followed by eval. In each environment, upload a session from the browser and verify the signed PUT, transcription, and report before starting cleanup there.
+2. Complete the authorized session-data cleanup in that environment, including the quota counter reset. Remove the old bucket setting from Cloud Run, then empty and delete the old bucket. Preserve the eval datasets bucket. Apply the final Terraform configuration for that environment and confirm a fresh plan shows no changes.
+3. In production, the owner must first release the cutover through the normal production workflow. Run the same smoke checks and complete the authorized cleanup in production before applying the final production Terraform configuration. [Production workflow](../../../.github/workflows/prod-deploy-prod.yml)
+
 ## Rotating Cloud Run secrets
 
 Terraform sets the secret version to `latest` when it creates a Cloud Run service. Product services use their environment's HMAC key, configured provider keys, and the Resend key where enabled. Eval uses its own HMAC key, allowlist and provider keys. Deployment retains control of the secret references on existing services. [Product service definitions](../../../onolys/infra/modules/environment/services.tf) · [Eval service definitions](../../../eval/infra/modules/environment/services.tf)

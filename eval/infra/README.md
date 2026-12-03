@@ -32,6 +32,12 @@ Run from the repository root.
 
 ```sh
 onolys/infra/tf.sh eval plan
+```
+
+During the session storage cutover, apply the final configuration after the eval
+deployment, smoke checks, and authorized cleanup. [Session storage cutover](../../docs/onolys/reference/infra.md#session-storage-cutover)
+
+```sh
 onolys/infra/tf.sh eval apply
 ```
 

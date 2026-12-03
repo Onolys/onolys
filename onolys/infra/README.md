@@ -47,9 +47,10 @@ manage test users and identity policy respectively.
 Terraform embeds the backend in the plan and uses it instead of the currently
 selected backend ([Terraform backend documentation](https://developer.hashicorp.com/terraform/language/backend)).
 The wrapper always supplies environment variables to apply, so Terraform rejects
-saved-plan arguments. After the migration gates below, use plain interactive
-`onolys/infra/tf.sh staging apply`, then `onolys/infra/tf.sh prod apply` and review each proposed
-plan before confirming.
+saved-plan arguments. During the session storage cutover, finish that environment's
+release, smoke checks, and cleanup before running `onolys/infra/tf.sh staging apply`
+or `onolys/infra/tf.sh prod apply`. Review the interactive plan before confirming.
+[Session storage cutover](../../docs/onolys/reference/infra.md#session-storage-cutover)
 
 Canonical outputs replace the former production-specific names:
 
@@ -78,20 +79,14 @@ Runtime YAML is baked into the image under `/app/config/` (`models.yaml`, `route
 `stt_providers.yaml`, `voice_providers.yaml`) and `/app/config/<env>/routes.yaml`; repository paths
 are `onolys/infra/*.yaml` and `onolys/infra/<env>/routes.yaml`.
 
-## Post-merge migration gates
+## State and database migrations
 
-Migration is an owner-run, post-merge procedure.
-The unified root has only been checked offline. Before applying, complete the
-separate authorized state/domain checks and inspect live plans, staging first,
-then production. Expected changes include address moves, identity provisioner
-updates, retired email-rate TTL removal, and the staging database/IAM/session TTL
-and Cloud Run database-setting transitions. Stop on any unaccounted resource
-change.
+For a change that migrates Terraform state, domains, or databases, complete the
+owner-authorized checks and review live plans in staging first. Account for all
+planned resource changes before confirming an apply.
 
-Staging's named database is protected and uses `ABANDON`; replacing its Terraform
-address does not prove the old database was deleted. Complete the explicit
-protection/deletion gate and confirm only `(default)` remains. Preserve the
-existing protections until that gate is authorized. After each authorized
-interactive apply, re-plan to prove no changes; verify the next staging deployment
-uses the new Firebase paths and image config. Backend access, migration and
-deployment were not performed by the offline restructuring tasks.
+When a staging migration includes a protected named database with the `ABANDON`
+policy, preserve its protection until deletion is authorized. Check the database
+list separately from any Terraform address move and confirm only `(default)`
+remains after the migration. After each authorized apply, re-plan and verify the
+next staging deployment uses the intended Firebase paths and image configuration.
