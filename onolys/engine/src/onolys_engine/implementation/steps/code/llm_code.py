@@ -83,6 +83,7 @@ class _Prompt:
 
 
 def _prompt_prefix(state: State, prompt: str, fewshot: str, *, schema: str) -> str:
+    """Fill the coding template with definitions, the reply format and example answers."""
     ctx = state.ctx
     data = ctx.protocol.data
     part_examples = ctx.part_fewshot
@@ -99,6 +100,7 @@ def _prompt_prefix(state: State, prompt: str, fewshot: str, *, schema: str) -> s
 
 
 def _prompt(state: State, prompt: str, fewshot: str, *, part_mode: bool) -> _Prompt:
+    """Share session details across calls and choose the reply shape for parts or volleys."""
     data = state.ctx.protocol.data
     codes = [i["id"] for i in items_of(data, "count")]
     make_response_model = make_part_response_model if part_mode else make_code_response_model
@@ -160,6 +162,7 @@ def render_batch(
 @dataclass
 class _Attempt:
     # per volley id: located instances (without final ids) in text order
+    """Keeps located utterances by volley with warnings and counts of dropped quotes."""
     by_volley: dict[str, list[Instance]]
     warnings: list[ResultWarning]
     total: int
@@ -168,6 +171,7 @@ class _Attempt:
 
 @dataclass
 class _PartAttempt:
+    """Pairs each submitted segment with its assigned code or no code."""
     parts: list[Part]
     codes: list[str | None]
 
@@ -299,6 +303,7 @@ def instance_from_part(part: Part, code: str | None) -> Instance:
 
 
 class _Pass:
+    """Shares model settings and transcript context across requests in one coding run."""
     def __init__(
         self, client: LLMClient, prompt: _Prompt, model: str, max_drop_rate: float | None,
         metrics: MetricsCollector | None, deadline: float | None,
@@ -312,6 +317,7 @@ class _Pass:
         self.max_drop_rate, self.metrics, self.deadline = max_drop_rate, metrics, deadline
 
     async def _attempt(self, batch: _Batch) -> _BatchAttempt:
+        """Send the selected turns for coding and decode the reply against the submitted text."""
         payload = render_batch(self.turns, batch, self.context_turns, parts=self.parts)
         res = await send_cached(
             self.client,
@@ -348,6 +354,7 @@ class _Pass:
         )
 
     async def batch(self, batch: _Batch) -> list[_BatchAttempt]:
+        """On bad model output, halve the work or retry a lone unit unless set to fail."""
         if self.fail_on_bad_output:
             attempt = await self._attempt(batch)
             if (isinstance(attempt, _Attempt) and self.max_drop_rate is not None
@@ -363,6 +370,7 @@ class _Pass:
             return [await self._once(batch[:mid]), await self._once(batch[mid:])]
 
     async def _once(self, part: _Batch) -> _BatchAttempt:
+        """Retry the smaller group and report unusable output as a coding step failure."""
         try:
             return await self._checked(part)
         except LLMBadOutput as exc:
@@ -392,6 +400,7 @@ def batch_settings(
     batch: object, *, part_mode: bool, max_drop_rate: object = ...,
     on_bad_output: object = "halve",
 ) -> tuple[Literal["volleys", "parts"], int | Literal["all"], float | None]:
+    """Validate the unit, size, quote drop limit and error policy for the coding mode."""
     unit, limit = _parse_batch(batch)
     if part_mode:
         if on_bad_output != "halve":
@@ -411,6 +420,7 @@ def batch_settings(
 
 
 def _chunks[T](items: list[T], limit: int | Literal["all"]) -> list[list[T]]:
+    """Split consecutive items to the size limit or keep a nonempty list whole."""
     if limit == "all":
         return [items] if items else []
     return [items[i : i + limit] for i in range(0, len(items), limit)]
@@ -420,6 +430,7 @@ def _build_batches(
     state: State, unit: Literal["volleys", "parts"], limit: int | Literal["all"],
     *, part_mode: bool,
 ) -> list[_Batch]:
+    """Group coding units in order, keeping parts from the same volley together as needed."""
     if unit == "parts":
         return list(_chunks(state.parts, limit))
 

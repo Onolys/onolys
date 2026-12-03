@@ -12,6 +12,7 @@ import { ReportView, type TurnsState } from "./ReportView";
 
 const TURNS: TurnsState = { status: "ready", turns: drinkingSampleTurns };
 
+/** Show the example role-play through the same report view used for saved sessions. */
 export function SampleReportPage() {
   return (
     <ReportView

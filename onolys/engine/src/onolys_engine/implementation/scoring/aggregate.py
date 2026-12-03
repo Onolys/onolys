@@ -15,12 +15,14 @@ from onolys_engine.implementation.scoring.result import (
 
 
 def _stat(values: list[float]) -> Stat:
+    """Summarize the spread across runs and keep the underlying values for inspection."""
     return Stat(mean=statistics.fmean(values), min=min(values), max=max(values), values=values)
 
 
 def _summary_stat(
     values: list[float | None], ref: Reference | None, fmt: object = None
 ) -> SummaryStat:
+    """Skip undefined ratios when averaging and label the mean against reference thresholds."""
     known = [v for v in values if v is not None]
     mean = statistics.fmean(known) if known else None
     return SummaryStat(

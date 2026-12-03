@@ -13,6 +13,7 @@ from onolys_api.utils.errors import AdapterError
 
 @dataclass(frozen=True)
 class AuthAccount:
+    """The trusted account record mail flows use to decide where and whether to send."""
     email: str
     email_verified: bool = False
     disabled: bool = False
@@ -21,9 +22,15 @@ class AuthAccount:
 class AuthLinks(Protocol):
     """Trusted account lookup and action codes; SDK links never leave this boundary."""
 
-    def get_user(self, uid: str) -> AuthAccount: ...
-    def verification(self, uid: str) -> str: ...
-    def password_reset(self, email: str) -> str | None: ...
+    def get_user(self, uid: str) -> AuthAccount:
+        """Look up the trusted delivery address and account state by user ID."""
+        ...
+    def verification(self, uid: str) -> str:
+        """Issue the action code used to confirm an account's email address."""
+        ...
+    def password_reset(self, email: str) -> str | None:
+        """Issue an action code when the account can receive a password reset."""
+        ...
 
 
 class FirebaseAuthLinks:
@@ -36,6 +43,7 @@ class FirebaseAuthLinks:
         self._app = None
 
     def _auth(self):
+        """Reuse the injected SDK or load Firebase Admin for the configured project."""
         if self._sdk is not None:
             return self._sdk
         from firebase_admin import auth
@@ -47,6 +55,7 @@ class FirebaseAuthLinks:
         return auth
 
     def get_user(self, uid: str) -> AuthAccount:
+        """Read Firebase account state and report a safe error if no address is available."""
         try:
             sdk = self._auth()
             user = sdk.get_user(uid, **self._app_kwargs())
@@ -57,9 +66,11 @@ class FirebaseAuthLinks:
         return AuthAccount(user.email, user.email_verified, user.disabled)
 
     def _app_kwargs(self) -> dict:
+        """Pass the project-scoped Firebase app when one has been initialized."""
         return {"app": self._app} if self._app is not None else {}
 
     def _generate(self, email: str, kind: str) -> str | None:
+        """Read Firebase's action code. Skip resets for missing or disabled accounts."""
         try:
             sdk = self._auth()
             if kind == "reset" and sdk.get_user_by_email(email, **self._app_kwargs()).disabled:
@@ -83,14 +94,17 @@ class FirebaseAuthLinks:
             raise AdapterError("auth_links_failed") from None
 
     def verification(self, uid: str) -> str:
+        """Generate a code for the address stored on the Firebase account."""
         user = self.get_user(uid)
         code = self._generate(user.email, "verify")
         assert code is not None
         return code
 
     def password_reset(self, email: str) -> str | None:
+        """Get the Firebase reset code or None for a missing or disabled account."""
         return self._generate(email, "reset")
 
 
 def build_auth_links(settings: Settings) -> AuthLinks:
+    """Use the Auth project or fall back to the deployment project for action codes."""
     return FirebaseAuthLinks(settings.auth_project or settings.gcp_project, settings.app_base_url)

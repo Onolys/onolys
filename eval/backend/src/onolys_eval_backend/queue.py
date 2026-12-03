@@ -11,12 +11,14 @@ from onolys_eval_backend.constants import TASK_DEADLINE_S
 
 
 class EvalTask(BaseModel):
+    """Work item shared by local and cloud delivery, with an ID used for deduplication."""
     kind: Literal["cell", "tick", "delete", "transcribe", "sweep"]
     payload: dict[str, Any]
     task_id: str = Field(default_factory=lambda: uuid4().hex)
 
 
 def _http_task(task: EvalTask) -> HttpTask:
+    """Build a JSON request to the worker endpoint for the task's kind."""
     body = json.dumps(task.payload, allow_nan=False).encode()
     return HttpTask(task.task_id, f"/tasks/{task.kind}", body, TASK_DEADLINE_S)
 
@@ -40,6 +42,7 @@ class TaskQueue:
             )
 
     def _dispatch(self, task, retry):
+        """Pass the task and retry count to the bound local handler."""
         if self._dispatcher is None:
             raise RuntimeError("no dispatcher bound")
         return self._dispatcher(task, retry)
@@ -49,5 +52,6 @@ class TaskQueue:
         self._dispatcher = dispatcher
 
     def enqueue(self, kind, payload, *, delay_seconds=0, task_id=None):
+        """Schedule immediate or delayed delivery, reusing the supplied task ID when provided."""
         task = EvalTask(kind=kind, payload=payload, **({"task_id": task_id} if task_id else {}))
         self.transport.enqueue(task, delay_seconds)

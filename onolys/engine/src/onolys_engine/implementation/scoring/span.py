@@ -14,6 +14,7 @@ from onolys_engine.implementation.utils.errors import InvalidCodedSpan
 
 @dataclass(frozen=True)
 class SpanChoice:
+    """The transcript range selected for coding with measured duration and input warnings."""
     coded_span: CodedSpan | None  # None = whole session
     mode: Literal["whole", "explicit"]
     duration_s: int | None  # None when the transcript has no timestamps
@@ -21,6 +22,7 @@ class SpanChoice:
     selected_duration_ms: int | None = None  # of the selected turns; set by `prepare.select_span`
 
     def info(self) -> SpanInfo:
+        """Record the selected range and duration in the report's run provenance."""
         bounds = self.coded_span.model_dump(exclude_none=True) if self.coded_span else {}
         return SpanInfo(mode=self.mode, duration_s=self.duration_s, **bounds)
 

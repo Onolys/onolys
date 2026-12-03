@@ -11,6 +11,7 @@ from ..gold import Gold
 
 @dataclass(frozen=True)
 class LineLabel:
+    """Human codes and an optional annotation for one transcript turn."""
     turn_id: str
     codes: tuple[str, ...]
     note: str | None
@@ -18,6 +19,7 @@ class LineLabel:
 
 @dataclass(frozen=True)
 class GoldProjection:
+    """Human scoring inputs after removing provenance and omitting missing count and rating labels."""
     coded_span: Mapping[str, int] | None
     counts: Mapping[str, int]  # labeled only
     globals: Mapping[str, int]  # labeled only
@@ -25,6 +27,7 @@ class GoldProjection:
     utterance_codes: tuple[LineLabel, ...] | None  # None = no line labels
 
     def to_dict(self) -> dict[str, Any]:
+        """Serialize plain containers while preserving the distinction between absent and empty line labels."""
         return {
             "coded_span": None if self.coded_span is None else dict(self.coded_span),
             "counts": dict(self.counts),

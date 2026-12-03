@@ -19,6 +19,7 @@ UPLOAD_SPAN = TypeAdapter(CodedSpan | None)
 
 
 def transcript_metadata(transcript):
+    """Collect speaker samples and mark the upload ready if the clinician can be inferred."""
     clinician = inferred_clinician_speaker(transcript)
     return {
         "status": "ready" if clinician else "awaiting_speakers",
@@ -31,10 +32,12 @@ def transcript_metadata(transcript):
 
 
 def validate_span(transcript, span: CodedSpan | None):
+    """Check that the selected transcript span fits the default evaluation's input limits."""
     Engine.load(DEFAULT_EVALUATION).check_input(transcript, span)
 
 
 def validate_gold(gold, transcript):
+    """With a transcript available, check that the reference span and turn IDs fit it."""
     if transcript is None:
         return
     validate_span(transcript, gold.coded_span)
@@ -44,6 +47,7 @@ def validate_gold(gold, transcript):
 
 
 async def bounded_form(request):
+    """Parse the upload form within the body, file count, and field count limits."""
     if not request.headers.get("content-type", "").lower().startswith("multipart/form-data;"):
         error(415, "unsupported_media_type", "Use multipart/form-data.")
     class MultipartTooLarge(MultiPartException):

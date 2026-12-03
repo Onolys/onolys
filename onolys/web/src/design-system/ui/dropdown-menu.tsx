@@ -3,6 +3,7 @@ import * as React from "react";
 import { cn } from "../lib/cn";
 import { DropdownMenu as DropdownMenuPrimitive } from "radix-ui";
 
+/** Open the menu in non-modal mode so the rest of the page remains available. */
 function DropdownMenu({
   ...props
 }: Omit<React.ComponentProps<typeof DropdownMenuPrimitive.Root>, "modal">) {
@@ -15,6 +16,7 @@ function DropdownMenu({
   );
 }
 
+/** Open the menu from a touch-sized control with a visible keyboard focus ring. */
 function DropdownMenuTrigger({
   className,
   ...props
@@ -31,6 +33,7 @@ function DropdownMenuTrigger({
   );
 }
 
+/** Portal the popup, leaving a small gap from its anchor and scrolling vertically within the available height. */
 function DropdownMenuContent({
   className,
   sideOffset = 4,
@@ -51,6 +54,7 @@ function DropdownMenuContent({
   );
 }
 
+/** Style selectable rows with keyboard focus feedback, optional indentation, and a destructive tone. */
 function DropdownMenuItem({
   className,
   inset,
@@ -74,6 +78,7 @@ function DropdownMenuItem({
   );
 }
 
+/** Show non-interactive group text with optional indentation to align with inset items. */
 function DropdownMenuLabel({
   className,
   inset,
@@ -94,6 +99,7 @@ function DropdownMenuLabel({
   );
 }
 
+/** Separate groups of menu entries with a thin rule that spans the panel padding. */
 function DropdownMenuSeparator({
   className,
   ...props

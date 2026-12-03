@@ -163,6 +163,7 @@ def start_run(
 def retry_step(
     db: Db, uid: str, sid: str, step: str, to: str, max_retries: int, progress: int
 ) -> bool:
+    """Reset the failed stage and increment the retry count if the session still qualifies."""
     sref = db.client.document(paths.session(sid))
     owned(sref, uid)
     stref = db.client.document(paths.document(c.SESSION_STATUS_COLLECTION, sid))

@@ -24,10 +24,10 @@ export const COMBO_PALETTE = ["var(--chart-1)", "var(--chart-2)", "var(--chart-3
 export const COMBO_SHAPES = ["circle", "square", "triangle", "diamond", "cross", "star", "hexagon"] as const;
 export type ComboShape = (typeof COMBO_SHAPES)[number];
 
-export const comboColor = (index: number) => COMBO_PALETTE[index % COMBO_PALETTE.length];
-export const comboShape = (index: number): ComboShape => COMBO_SHAPES[index % COMBO_SHAPES.length];
+export const /** Pick a chart color by legend position and cycle through the palette for larger plots. */ comboColor = (index: number) => COMBO_PALETTE[index % COMBO_PALETTE.length];
+export const /** Reuse the marker set in order when the legend has more entries than shapes. */ comboShape = (index: number): ComboShape => COMBO_SHAPES[index % COMBO_SHAPES.length];
 /** A, B, … Z, then AA, AB, … (spreadsheet columns) so a 27th combo never repeats A. */
-export const comboLetter = (index: number): string => {
+export const /** Keep the same compact label for a combo wherever its legend position is shown. */ comboLetter = (index: number): string => {
   let result = "";
   for (let n = index + 1; n > 0; n = Math.floor((n - 1) / 26)) result = String.fromCharCode(65 + (n - 1) % 26) + result;
   return result;

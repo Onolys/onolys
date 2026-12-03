@@ -6,6 +6,7 @@ import { AppDialog } from '../ui/AppDialog';
 
 type ChangelogRequest = EvalApi['engineChangelog'];
 
+/** Load the version history, flag gaps, and let the reader narrow the displayed changes to one release. */
 function Changelog({ load, after, upto }: { load: ChangelogRequest; after: number; upto: number }) {
  const [result, setResult] = useState<EngineChangelog>();
  const [error, setError] = useState('');
@@ -48,6 +49,7 @@ function Changelog({ load, after, upto }: { load: ChangelogRequest; after: numbe
  </div>;
 }
 
+/** Open the changelog for the compared engine versions and fetch it only while the dialog is open. */
 export function EngineChangesDialog({ load, after, upto, open, onClose, returnFocus }: {
  load: ChangelogRequest; after: number; upto: number; open: boolean;
  onClose: () => void; returnFocus: RefObject<HTMLElement | null>;

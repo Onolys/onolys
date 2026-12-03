@@ -7,6 +7,7 @@ import { AUTH_PATHS, MIN_PASSWORD_LENGTH, H1, LINK, NOTE } from "../../constants
 import { EmailField, ErrorSummary, FORM, GoogleButton, PASSWORD_HINT, PasswordField } from "./parts";
 import { emailProblem, useAuthSubmit } from "./useAuthSubmit";
 
+/** Validate the email and matching passwords before submission and offer Google as a separate sign-up route. */
 export function Signup() {
   const { service } = useAuth();
   const { search } = useLocation();

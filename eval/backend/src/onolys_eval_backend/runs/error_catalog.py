@@ -4,6 +4,7 @@ from onolys_engine import SESSION_TOO_LONG_MESSAGE
 
 
 def entry(title: str, explanation: str, fix: str) -> dict[str, str]:
+    """Give the UI display text and a recovery action for a recorded error code."""
     return {"title": title, "explanation": explanation, "fix": fix}
 
 

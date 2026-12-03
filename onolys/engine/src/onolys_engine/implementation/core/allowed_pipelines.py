@@ -17,6 +17,7 @@ from ..utils.errors import ConfigError, InputError
 
 @dataclass(frozen=True)
 class AllowedPipeline:
+    """A supported pairing of a transcript segmentation mode and a coder."""
     segment: str
     coder: str
     model_kind: Literal[*MODEL_KINDS]

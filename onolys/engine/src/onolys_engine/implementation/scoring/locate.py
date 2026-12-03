@@ -28,6 +28,7 @@ _NEGATORS = frozenset("no not never none nobody nothing neither nor without cann
 
 @dataclass(frozen=True)
 class Match:
+    """A quote's offsets in the original text with the strength and frequency of the match."""
     start: int
     end: int
     tier: str
@@ -36,6 +37,7 @@ class Match:
 
 
 def _trim(text: str, start: int, end: int) -> tuple[int, int] | None:
+    """Move span edges past whitespace and discard the span if nothing remains."""
     while start < end and text[start].isspace():
         start += 1
     while end > start and text[end - 1].isspace():
@@ -73,6 +75,7 @@ def _tokens_differ_by_typos(needle: str, window: str) -> bool:
 
 
 def _guard_tokens(s: str) -> Counter:
+    """Count numbers and negations that a fuzzy quote match must preserve."""
     c: Counter = Counter()
     for tok in _TOKEN.findall(s):
         if (
@@ -86,6 +89,8 @@ def _guard_tokens(s: str) -> Counter:
 
 
 def _locate_one(text: str, needle: str) -> Match | None:
+    """Prefer exact then normalized matches and allow fuzzy alignment only for small wording
+    errors."""
     stripped = needle.strip()
     if not stripped:
         return None

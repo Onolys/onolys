@@ -19,6 +19,7 @@ export function isPopupCancel(err: unknown): boolean {
   return code === "auth/popup-closed-by-user" || code === "auth/cancelled-popup-request";
 }
 
+/** Translate provider codes into safe form messages, with field hints or a login link when appropriate. */
 export function mapAuthError(code: string | undefined): MappedAuthError {
   switch (code) {
     case "auth/wrong-password":
@@ -69,6 +70,7 @@ export function mapAuthError(code: string | undefined): MappedAuthError {
   }
 }
 
+/** Read a string code from an object-shaped exception and leave unknown errors unclassified. */
 export function errorCode(err: unknown): string | undefined {
   if (err && typeof err === "object" && "code" in err && typeof (err as { code: unknown }).code === "string") {
     return (err as { code: string }).code;

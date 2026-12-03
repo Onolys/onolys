@@ -31,6 +31,7 @@ def request_upload(
     db: Db, blobs: BlobStore, uid: str, id: str, content_type: str,
     filename_ext: str, size_bytes: int,
 ) -> tuple[SignedUpload, str]:
+    """Reserve a staging key, replace any earlier upload and sign a size-limited PUT."""
     fmt = resolve_format(content_type, filename_ext)
     if fmt is None:
         raise ApiError.of(422, "unsupported_audio", "The audio type is not supported.")
@@ -65,6 +66,7 @@ def complete_upload(
     db: Db, blobs: BlobStore, queue: TaskQueue, uid: str, id: str,
     request_id: str | None = None,
 ) -> None:
+    """Verify the staged object and queue validation, allowing a repeat after a queue error."""
     try:
         session = owned_open(db, uid, id)
     except NotFoundError:
@@ -111,6 +113,7 @@ def complete_upload(
 
 
 def get_audio(db: Db, blobs: BlobStore, uid: str, id: str) -> tuple[str, datetime]:
+    """Sign a short-lived link to the original recording and give its expiry time."""
     owned_open(db, uid, id)
     recording = next((r for r in sessions_docs.list_recordings(db, uid, id) if r.format), None)
     if recording is None or recording.format not in CANONICAL_TYPES:

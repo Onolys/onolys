@@ -5,6 +5,7 @@ import * as React from "react";
 import { cn } from "../lib/cn";
 import { Separator as SeparatorPrimitive } from "radix-ui";
 
+/** Draw a horizontal or vertical rule and hide it from assistive technology by default. */
 function Separator({
   className,
   orientation = "horizontal",

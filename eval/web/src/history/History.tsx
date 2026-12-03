@@ -14,17 +14,18 @@ import { errorMessage } from '../ui/errorMessage';
 import { useRerun } from '../run/useRerun';
 import type { EvalApi, RunSummary } from '../api';
 
-const deletable = (status: string) => TERMINAL_RUN_STATES.some(value => value === status);
-const statusLabel = (run: RunSummary, cancelRequested = false) => cancelRequested && isActiveStatus(run.status) ? 'cancelling' : partialStatusText(run) ?? (run.status === 'cancelled' ? (run.done_units > 0 ? 'Cancelled' : 'Cancelled — no units completed') : run.status);
-const localDate = (iso: string) => {
+const /** Allow deletion only for statuses the backend marks as terminal. */ deletable = (status: string) => TERMINAL_RUN_STATES.some(value => value === status);
+const /** Show cancellation in progress, partial completion or whether a cancelled run produced any units. */ statusLabel = (run: RunSummary, cancelRequested = false) => cancelRequested && isActiveStatus(run.status) ? 'cancelling' : partialStatusText(run) ?? (run.status === 'cancelled' ? (run.done_units > 0 ? 'Cancelled' : 'Cancelled — no units completed') : run.status);
+const /** Format the date in the browser's time zone for day filters, with empty text for invalid input. */ localDate = (iso: string) => {
   const date = new Date(iso);
   return Number.isNaN(date.getTime()) ? '' : `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 };
-const inputName = (run: RunSummary) => 'dataset_id' in run.input ? run.input.dataset_id : run.input.upload_id;
+const /** Identify a history row's source by its dataset or upload ID. */ inputName = (run: RunSummary) => 'dataset_id' in run.input ? run.input.dataset_id : run.input.upload_id;
 
-const runName = (run: RunSummary) => run.name || inputName(run);
-const hasResults = (run: RunSummary) => COMPARABLE_RUN_STATES.includes(run.status) && run.done_units > 0;
+const /** Fall back to the input ID when the launcher left the display name blank. */ runName = (run: RunSummary) => run.name || inputName(run);
+const /** Require a comparable status and at least one completed unit before opening a comparison. */ hasResults = (run: RunSummary) => COMPARABLE_RUN_STATES.includes(run.status) && run.done_units > 0;
 
+/** Open comparable runs in the results view and offer management actions when the account has access. */
 function RunActions({ run, onOpen, onRerun, rerunPending, onDelete, onCancel }: {
   run: RunSummary; onOpen: (id: string) => void;
   onRerun: (run: RunSummary) => void; rerunPending: boolean; onDelete: (run: RunSummary, trigger: HTMLElement | null) => void;
@@ -49,6 +50,7 @@ function RunActions({ run, onOpen, onRerun, rerunPending, onDelete, onCancel }: 
   </span>;
 }
 
+/** Show completed and running unit counts alongside the badge while work is active. */
 function HistoryStatus({ run }: { run: RunSummary }) {
   return <>
     {run.status === 'partial' ? <PartialBadge run={run} short /> : <Badge variant="outline">{statusLabel(run, Boolean(run.cancel_requested))}</Badge>}
@@ -77,6 +79,7 @@ const historyColumns: Column<RunSummary>[] = [
 const filterColumns = historyColumns.filter(column => column.key !== 'date');
 
 type RunsPage = Awaited<ReturnType<EvalApi['runs']>>;
+/** Page through runs, refresh active rows and let users select completed results to compare. */
 export function History({ api, onOpen }: { api: EvalApi; onOpen?: (id: string) => void }) {
   const evalNavigate = useEvalNavigate();
   const open = onOpen ?? (id => evalNavigate({ view: 'run', run: id }));

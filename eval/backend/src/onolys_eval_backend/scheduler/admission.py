@@ -72,6 +72,7 @@ def isolated(
 
 
 def _create(services, doc, eval_run_id, sid, cell, run_id) -> bool:
+    """Save the cell under the current tick lease before queuing its first attempt."""
     planned = EvalCell(
         cell_id=run_id, eval_run_id=eval_run_id, sid=sid,
         engine=cell["engine"], combo_key=cell["combo_key"], repeat=cell["repeat"],
@@ -139,6 +140,7 @@ def inspect_session(services, eval_run_id, doc, sid, cells):
 
 
 def _holder_dead(services, owner_doc: dict | None, run_id: str) -> bool:
+    """Detect slots left by inactive parent runs or cells that have finished."""
     if owner_doc is None or owner_doc.get("status") not in ACTIVE:
         return True
     cell = services.repository.get_cell(run_id)

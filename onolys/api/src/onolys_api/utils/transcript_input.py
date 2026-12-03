@@ -27,10 +27,12 @@ class TranscriptInputError(ValueError):
 
 
 def _invalid(field: str, issue: str, message: str) -> TranscriptInputError:
+    """Attach a field path and issue to the standard invalid-transcript error code."""
     return TranscriptInputError("transcript_invalid", message, field, issue)
 
 
 def _schema_error(error: ValidationError) -> TranscriptInputError:
+    """Map the first validation issue to a field and reason without revealing user text."""
     first = error.errors(include_input=False, include_context=False)[0]
     kind = first["type"]
     # An extra key is arbitrary user text. Report its known parent rather than echoing it.
@@ -253,6 +255,7 @@ def parse_transcript_txt(source: str | bytes) -> Transcript:
 
 
 def is_supported_language(tag: str) -> bool:
+    """Accept automatic detection or a well-formed tag with an allowed primary language."""
     return tag == "auto" or (
         bool(TRANSCRIPT_LANGUAGE_RE.match(tag))
         and tag.split("-", 1)[0].lower() in PRIMARY_TRANSCRIPT_LANGUAGES

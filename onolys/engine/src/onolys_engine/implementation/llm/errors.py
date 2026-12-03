@@ -68,6 +68,7 @@ def is_transient(exc: BaseException) -> bool:
 
 
 def _nearest_llm_error(exc: BaseException) -> LLMError | None:
+    """Walk causes and context to find the first model error, stopping at a cycle."""
     seen: set[int] = set()
     cur: BaseException | None = exc
     while cur is not None and id(cur) not in seen:
@@ -79,6 +80,7 @@ def _nearest_llm_error(exc: BaseException) -> LLMError | None:
 
 
 def error_kind(exc: BaseException | None) -> str:
+    """Label model failures for metrics. Use 'error' for unknown or missing exceptions."""
     if isinstance(exc, LLMTimeout):
         return "timeout"
     if isinstance(exc, LLMBadOutput):
@@ -91,6 +93,7 @@ def error_kind(exc: BaseException | None) -> str:
 
 
 def provider_status(exc: BaseException) -> int | None:
+    """Read the HTTP status off the exception or its response when available."""
     code = getattr(exc, "status_code", None)
     if code is None:
         code = getattr(getattr(exc, "response", None), "status_code", None)
@@ -139,6 +142,7 @@ def record_provider_error(
 
 
 def _is_rate_limit(exc: BaseException) -> bool:
+    """Treat HTTP 429, HTTP 529 and RateLimitError as provider throttling."""
     return provider_status(exc) in (429, 529) or type(exc).__name__ == "RateLimitError"
 
 
@@ -164,6 +168,7 @@ def provider_retry_after(exc: BaseException) -> float | None:
 
 
 def map_provider_error(exc: Exception, req: LLMRequest | DecisionRequest, route: Route) -> LLMError:
+    """Translate provider failures into safe engine errors and keep any retry delay."""
     name = type(exc).__name__
     if name in ("Timeout", "APITimeoutError"):
         return record_provider_error(exc, req, route, LLMTimeout("LLM call timed out"))

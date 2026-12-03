@@ -46,6 +46,7 @@ def maybe_start_first_run(
     db: Db, queue: TaskQueue, uid: str, sid: str, settings: Settings,
     request_id: str | None = None,
 ) -> None:  # fmt: skip
+    """Queue the automatic evaluation when inputs are ready and quota permits it."""
     run_id = uuid4().hex
     date = caps.utc_date()
     outcome = start_with_repair(

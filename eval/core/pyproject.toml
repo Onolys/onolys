@@ -33,6 +33,9 @@ line-length = 100
 target-version = "py312"
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "UP", "B"]
+select = ["E", "F", "I", "UP", "B", "D101", "D102", "D103"]
 # Long lines are left to the formatter-free style used so far; the rest of the backend rules apply.
 ignore = ["E501"]
+
+[tool.ruff.lint.per-file-ignores]
+"!src/**" = ["D101", "D102", "D103"]

@@ -20,6 +20,7 @@ User = Annotated[AuthUser, Depends(current_user)]
 
 
 class ScenarioPublic(BaseModel):
+    """A practice client description for the picker, including its default voice."""
     id: str
     title: str
     difficulty: str
@@ -31,6 +32,7 @@ class ScenarioPublic(BaseModel):
 
 
 class ScenarioList(BaseModel):
+    """The practice options and voices available to the caller."""
     scenarios: list[ScenarioPublic]
     voices: list[str] = Field(description="Every voice a practice interview may use")
 
@@ -40,6 +42,7 @@ class ScenarioList(BaseModel):
     summary="Practice-client scenarios (public fields only)",
 )  # fmt: skip
 def list_scenarios(request: Request, user: User) -> ScenarioList:
+    """Browse practice client profiles and the available voices before starting a call."""
     return ScenarioList(
         scenarios=[ScenarioPublic(**public_view(s)) for s in request.app.state.scenarios.values()],
         voices=request.app.state.voices,
@@ -50,6 +53,7 @@ interviews_router = APIRouter(prefix="/interviews", tags=["interviews"], respons
 
 
 class CreateInterviewRequest(BaseModel):
+    """The practice client to call and an optional override of its default voice."""
     model_config = ConfigDict(extra="forbid")
 
     scenario_id: str = Field(min_length=1, max_length=100)
@@ -60,6 +64,7 @@ class CreateInterviewRequest(BaseModel):
 
 
 class EndInterviewRequest(BaseModel):
+    """The caller's choice to finish or discard a practice call, with optional recorder details."""
     model_config = ConfigDict(extra="forbid")
 
     discard: bool = Field(False, description="Throw the interview away (state `abandoned`)")
@@ -69,11 +74,13 @@ class EndInterviewRequest(BaseModel):
 
 
 class InterviewLimits(BaseModel):
+    """The elapsed-time thresholds for a warning and a forced stop."""
     max_s: int
     warn_s: int
 
 
 class InterviewResponse(BaseModel):
+    """The practice call's state and the connection details clients need for audio."""
     interview_id: str
     state: InterviewState
     voice_url: str = Field(description="`wss://` relay endpoint for this interview")
@@ -84,6 +91,7 @@ class InterviewResponse(BaseModel):
 
 
 def _view(request: Request, doc: InterviewDoc) -> InterviewResponse:
+    """Build the client snapshot using the current scenario catalog and relay settings."""
     settings = request.app.state.settings
     sc = request.app.state.scenarios.get(doc.scenario_id)
     if sc is None:  # scenario removed since the interview was created
@@ -112,6 +120,7 @@ def _view(request: Request, doc: InterviewDoc) -> InterviewResponse:
 def post_interview(
     request: Request, body: CreateInterviewRequest, user: User
 ) -> InterviewResponse:
+    """Reserve a practice call and obtain the details for connecting to its audio relay."""
     state = request.app.state
     doc = create_interview(
         state.db, state.settings, state.scenarios, state.voices,
@@ -126,6 +135,7 @@ def post_interview(
     summary="An interview's state and elapsed time",
 )  # fmt: skip
 def read_interview(request: Request, id: ResourceId, user: User) -> InterviewResponse:
+    """Check the state of a practice call you own and its elapsed time when available."""
     return _view(request, interview_docs.get_interview(request.app.state.db, user.uid, id))
 
 
@@ -140,6 +150,7 @@ def read_interview(request: Request, id: ResourceId, user: User) -> InterviewRes
 def post_end_interview(
     request: Request, id: ResourceId, user: User, body: EndInterviewRequest | None = None
 ) -> InterviewResponse:
+    """Close the practice call or discard it, and read the resulting state."""
     state = request.app.state
     doc = end_interview(
         state.db, state.settings, user.uid, id, body is not None and body.discard,
@@ -153,4 +164,5 @@ relay_router = APIRouter()
 
 @relay_router.websocket("/v1/voice/{interview_id}")
 async def voice_ws(ws: WebSocket, interview_id: str) -> None:
+    """Relay live practice audio over an authenticated connection for the interview owner."""
     await Relay(ws, interview_id).run()

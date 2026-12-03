@@ -8,12 +8,14 @@ from onolys_api.utils.errors import ERROR_RESPONSES
 
 
 class Healthz(BaseModel):
+    """A liveness response that identifies the running build and service mode."""
     status: str = "ok"
     service_mode: str
     code_version: str
 
 
 def make_health_router(settings: Settings) -> APIRouter:
+    """Expose an unauthenticated liveness probe with the current deployment details."""
     router = APIRouter()
 
     @router.get(

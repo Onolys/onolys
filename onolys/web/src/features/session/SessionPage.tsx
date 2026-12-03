@@ -38,11 +38,13 @@ const STEP_CLASS = {
 
 const STEP_STATUS_TEXT = { done: "Done", current: "In progress", failed: "Failed", pending: "Not started" } as const;
 
+/** Reset the session view when navigation switches to a different session ID. */
 export function SessionPage() {
   const { id = "" } = useParams();
   return <SessionView key={id} id={id} />;
 }
 
+/** Follow the session's processing state and surface the next action, failure, or completed report. */
 function SessionView({ id }: { id: string }) {
   const client = useApiClient();
   const queryClient = useQueryClient();

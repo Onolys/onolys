@@ -93,6 +93,7 @@ def persist_transcript(
 
 
 def _ready_session(db: Db, uid: str, sid: str) -> SessionDoc:
+    """Require a session open for reading with its transcript already stored."""
     session = owned_open(db, uid, sid)
     if not session.transcript_ready:
         raise invalid_state()
@@ -100,18 +101,21 @@ def _ready_session(db: Db, uid: str, sid: str) -> SessionDoc:
 
 
 def _transcript(db: Db, uid: str, sid: str) -> Transcript:
+    """Load the full text and speaker turns from the session's canonical document."""
     tdoc = sessions_docs.get_transcript(db, uid, sid, TRANSCRIPT_ID)
     assert tdoc.transcript is not None
     return tdoc.transcript
 
 
 def _speakers(transcript: Transcript) -> list[dict]:
+    """Gather short excerpts for known labels so the caller can identify the clinician."""
     return speaker_samples(
         transcript, skip_unknown=True, max_chars=SAMPLE_MAX_CHARS, per_speaker=SAMPLES_PER_SPEAKER
     )
 
 
 def get_speakers(db: Db, uid: str, sid: str) -> tuple[list[dict], str | None]:
+    """Read speaker samples and the clinician label already saved on the session, if any."""
     session = _ready_session(db, uid, sid)
     return _speakers(_transcript(db, uid, sid)), session.clinician_speaker
 

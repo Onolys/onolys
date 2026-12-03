@@ -9,10 +9,12 @@ export function useEvalNavigate(): CompareNavigate {
  const { search } = useLocation();
  return useCallback((state, replace = false) => navigate({ search: buildCompareUrl(state, search) }, { replace }), [navigate, search]);
 }
+/** Link to an eval screen while carrying forward unrelated query parameters. */
 export function EvalLink({ state, ...props }: { state: CompareUrlState } & Omit<ComponentProps<typeof Link>, 'to'>) {
  const { search } = useLocation();
  return <Link {...props} to={{ search: buildCompareUrl(state, search) }} />;
 }
+/** Open the overview with a single run selected for comparison. */
 export function CompareLink({ run, ...props }: { run: Pick<RunSummary,'run_id'> } & Omit<ComponentProps<typeof Link>, 'to' | 'children'>) {
  return <EvalLink state={{runs:[run.run_id],view:'compare',tab:'overview'}} {...props}>Compare</EvalLink>;
 }

@@ -60,6 +60,7 @@ export function newTestEmail(prefix = "user"): string {
   return `${prefix}-${Date.now().toString(36)}-${(counter++).toString(36)}-${Math.random().toString(36).slice(2, 8)}@example.test`;
 }
 
+/** Parse JSON from the local Auth emulator and include the endpoint and status when its request fails. */
 async function emulator<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`${EMULATOR_URL}${path}`, init);
   if (!response.ok) throw new Error(`Auth emulator ${path} answered ${response.status}`);

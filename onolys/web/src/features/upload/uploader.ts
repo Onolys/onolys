@@ -40,18 +40,19 @@ export function transferTimeoutMs(bytes: number): number {
   return Math.max(UPLOAD_MIN_TRANSFER_MS, Math.ceil(bytes / UPLOAD_MIN_BYTES_PER_S) * 1000);
 }
 
-const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+const /** Pause between automatic attempts so transient storage failures get time to clear. */ sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 type TransferCode = "upload_network" | "upload_timeout" | "upload_target_expired" | "upload_unavailable" | "upload_rejected";
 
+/** Carry a local upload failure code that determines the displayed message and retry behavior. */
 class TransferError extends Error {
   constructor(readonly code: TransferCode) {
     super(messageForCode(code));
   }
 }
 
-const transientStatus = (status: number) => status === 408 || status === 429 || (status >= 500 && status < 600);
-const isAbort = (error: unknown) =>
+const /** Treat HTTP 408, 429, and server errors as recoverable transfer failures. */ transientStatus = (status: number) => status === 408 || status === 429 || (status >= 500 && status < 600);
+const /** Recognize the browser's cancellation error so it can bypass automatic retries. */ isAbort = (error: unknown) =>
   typeof error === "object" && error !== null && "name" in error && error.name === "AbortError";
 
 /** The local blob server and Cloud Storage both encode expiry in the signed URL. */
@@ -67,12 +68,14 @@ function targetExpired(query: URLSearchParams): boolean {
   return Date.now() > expires;
 }
 
+/** Turn failed storage responses into an expired target, timeout, unavailable service, or rejected transfer. */
 function transferRejection(status: number, query: URLSearchParams): TransferError {
   if (status === 403 && targetExpired(query)) return new TransferError("upload_target_expired");
   if (status === 408) return new TransferError("upload_timeout");
   return new TransferError(transientStatus(status) ? "upload_unavailable" : "upload_rejected");
 }
 
+/** Own the file, progress, and retry state until storage and session confirmation are complete. */
 export class UploadJob {
   private state: UploadState;
   private listeners = new Set<() => void>();
@@ -103,8 +106,10 @@ export class UploadJob {
     return this.state.phase === "done" && this.listeners.size === 0;
   }
 
+  /** Read the current progress and phase snapshot used to render the upload slot. */
   getState = (): UploadState => this.state;
 
+  /** Notify a listener on state changes and let the registry reconsider eviction on unsubscribe. */
   subscribe = (fn: () => void): (() => void) => {
     this.listeners.add(fn);
     return () => {
@@ -117,6 +122,7 @@ export class UploadJob {
     return this.state.phase === "uploading" || this.state.phase === "completing";
   }
 
+  /** Publish a fresh upload snapshot to both job subscribers and registry observers. */
   private set(patch: Partial<UploadState>) {
     this.state = { ...this.state, ...patch };
     this.listeners.forEach((l) => l());
@@ -131,10 +137,12 @@ export class UploadJob {
     return this.upload(id);
   }
 
+  /** Retry just the API confirmation if storage already has the bytes, or restart the transfer. */
   retry(): Promise<void> {
     return this.start();
   }
 
+  /** Abort the active transfer and invalidate pending callbacks so they cannot overwrite cancellation. */
   cancel(): void {
     if (!this.active) return;
     this.run++;
@@ -144,6 +152,7 @@ export class UploadJob {
     this.set({ phase: "cancelled" });
   }
 
+  /** Send the file with a fresh target on each retry, then release the file after storage accepts it. */
   private async upload(id: number): Promise<void> {
     this.set({ phase: "uploading", loaded: 0, attempt: 0, error: undefined });
     for (let attempt = 0; attempt <= UPLOAD_MAX_AUTO_RETRIES; attempt++) {
@@ -181,6 +190,7 @@ export class UploadJob {
     return this.finish(id);
   }
 
+  /** Confirm the stored file with the API and ignore the result if this attempt was cancelled or replaced. */
   private async finish(id: number): Promise<void> {
     this.set({ phase: "completing", loaded: this.state.total, error: undefined });
     try {
@@ -193,6 +203,7 @@ export class UploadJob {
     }
   }
 
+  /** Send the bytes to the signed URL with required headers and report progress for the current attempt. */
   private put(target: UploadTarget, id: number): Promise<void> {
     return new Promise((resolve, reject) => {
       const xhr = this.opts.createXhr ? this.opts.createXhr() : new XMLHttpRequest();
@@ -229,6 +240,7 @@ export class UploadJob {
 const jobs = new Map<string, UploadJob>();
 const registryListeners = new Set<() => void>();
 
+/** Remove the job only if it is still the registered instance for the session. */
 function evict(sessionId: string, job: UploadJob): void {
   if (jobs.get(sessionId) !== job) return;
   job.onChange = undefined;
@@ -236,6 +248,7 @@ function evict(sessionId: string, job: UploadJob): void {
   registryListeners.forEach((l) => l());
 }
 
+/** Cancel any previous job for the session and keep the replacement available across navigation. */
 export function registerJob(sessionId: string, job: UploadJob): void {
   // Finished jobs nobody watches are dead weight (and may hold state): forget them first.
   jobs.forEach((j, id) => {
@@ -266,15 +279,18 @@ export function clearJobs(): void {
   registryListeners.forEach((l) => l());
 }
 
+/** Reconnect a mounted session view to the upload job already tracked for that ID. */
 export function getJob(sessionId: string): UploadJob | undefined {
   return jobs.get(sessionId);
 }
 
+/** Notify a consumer when registry entries change and supply a function to unsubscribe. */
 export function subscribeRegistry(fn: () => void): () => void {
   registryListeners.add(fn);
   return () => void registryListeners.delete(fn);
 }
 
+/** Count transfers and final confirmations still in flight for the navigation guard. */
 export function activeUploadCount(): number {
   let n = 0;
   jobs.forEach((j) => {

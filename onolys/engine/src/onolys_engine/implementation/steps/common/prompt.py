@@ -24,6 +24,7 @@ def render(template: str, **variables: Any) -> str:
 
 
 def read(folder: Path, name: str) -> str:
+    """Load UTF-8 text from a path relative to the evaluation folder."""
     return (folder / name).read_text(encoding="utf-8")
 
 
@@ -49,6 +50,7 @@ def instruction_variables(protocol_data: dict[str, Any]) -> dict[str, str]:
 
 
 def items_of(protocol_data: dict[str, Any], kind: str) -> list[dict[str, Any]]:
+    """Select protocol entries by kind without changing their declared order."""
     return [i for i in protocol_data["items"] if i["kind"] == kind]
 
 
@@ -65,6 +67,7 @@ def codes_block(protocol_data: dict[str, Any], ids: list[str] | None = None) -> 
 
 
 def globals_block(protocol_data: dict[str, Any]) -> str:
+    """Format rating definitions with their score ranges and defaults for the model."""
     lines = ["## Globals"]
     for item in items_of(protocol_data, "global"):
         s = item["scale"]
@@ -76,6 +79,7 @@ def globals_block(protocol_data: dict[str, Any]) -> str:
 
 
 def items_block(protocol_data: dict[str, Any]) -> str:
+    """List each protocol entry's ID, label and kind for the coaching prompt."""
     lines = ["## Items"] + [
         f"- {i['id']} ({i['label']}, {i['kind']})" for i in protocol_data["items"]
     ]

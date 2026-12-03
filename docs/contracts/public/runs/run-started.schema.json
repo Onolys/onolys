@@ -1,6 +1,7 @@
 {
   "$defs": {
     "SessionRef": {
+      "description": "The ID and state clients use to follow processing for the affected session.",
       "properties": {
         "id": {
           "title": "Id",
@@ -34,6 +35,7 @@
   },
   "$id": "run-started.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Acknowledgement with the identifier clients can use to follow the queued job.",
   "properties": {
     "run_id": {
       "title": "Run Id",

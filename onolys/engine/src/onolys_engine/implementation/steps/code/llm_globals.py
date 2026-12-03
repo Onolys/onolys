@@ -51,6 +51,7 @@ SYSTEM_MESSAGE = "Rate the globals for the span in the user message."
 def _prompt_prefixes(
     state: State, prompt: str, fewshot: str, response_model: type[BaseModel],
 ) -> list[str]:
+    """Render rating definitions and examples, then add language and quotation guidance."""
     data = state.ctx.protocol.data
     prefix = render(
         read_prompt(state.ctx, prompt),
@@ -69,6 +70,7 @@ def _prompt_prefixes(
 
 
 def _user_message(state: State) -> str:
+    """Send the change goal and selected turns with turn IDs and protocol role labels."""
     data = state.ctx.protocol.data
     return json.dumps(
         {
@@ -89,6 +91,7 @@ def _user_message(state: State) -> str:
 def _locate_all(
     item_id: str, cited: list[Any], state: State, warnings: list[ResultWarning]
 ) -> list[Evidence]:
+    """Match evidence in each cited turn and warn when a quote cannot be found."""
     by_id = {rt.turn.id: rt.turn for rt in state.turns}
     out: list[Evidence] = []
     for c in cited:

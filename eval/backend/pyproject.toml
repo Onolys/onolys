@@ -43,7 +43,7 @@ line-length = 100
 target-version = "py312"
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "UP", "B", "TID251"]
+select = ["E", "F", "I", "UP", "B", "TID251", "D101", "D102", "D103"]
 
 # Eval imports API service adapters and shared utilities.
 [tool.ruff.lint.flake8-tidy-imports.banned-api]
@@ -64,6 +64,7 @@ select = ["E", "F", "I", "UP", "B", "TID251"]
 "onolys_api.voice".msg = "Use onolys_api.external adapters and onolys_api.utils."
 
 [tool.ruff.lint.per-file-ignores]
+"!src/**" = ["D101", "D102", "D103"]
 "tests/**" = ["E501"]
 
 [tool.pytest.ini_options]

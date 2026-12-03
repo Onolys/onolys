@@ -20,12 +20,14 @@ class TranscriptTurn(BaseModel):
     @field_validator("role")
     @classmethod
     def valid_role(cls, value: str | None) -> str | None:
+        """Accept clinician, client or an unset role and reject any other label."""
         if value is not None and value not in ("clinician", "client"):
             raise ValueError("role must be clinician, client, or null")
         return value
 
     @model_validator(mode="after")
     def ordered_times(self):
+        """Allow absent timestamps and reject an end before the start when both are present."""
         if self.start_ms is not None and self.end_ms is not None and self.start_ms > self.end_ms:
             raise ValueError("start_ms must be less than or equal to end_ms")
         return self
@@ -42,6 +44,7 @@ class Transcript(BaseModel):
 
     @model_validator(mode="after")
     def unique_ids(self):
+        """Reject duplicate turn labels so a quote can identify one transcript turn."""
         ids = [turn.id for turn in self.turns]
         if len(ids) != len(set(ids)):
             raise ValueError("turn ids must be unique")

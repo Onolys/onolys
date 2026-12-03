@@ -28,6 +28,7 @@ NO_HUMAN_LINE_LABELS = "no human line labels"
 
 @dataclass(frozen=True)
 class LineSession:
+    """In-span turns, human labels, and model repeats for scoring one interview by turn."""
     session_id: str
     human: GoldProjection
     turns: Sequence[TurnView]  # transcript turns inside the coded span
@@ -36,6 +37,7 @@ class LineSession:
 
 @dataclass
 class ComboLines:
+    """Per-code scores, exact turn matches, and pooled confusion counts for one combo."""
     lane: str | None = None  # NO_LINE_OUTPUT for engines without line output
     sessions: int = 0
     repeats: int = 0  # max repeats over sessions
@@ -49,6 +51,7 @@ class ComboLines:
 
 @dataclass
 class LineMetrics:
+    """Line scoring results by combo over the dataset's labeled codes."""
     missing: str | None = None  # "human": no human line labels
     codes_labeled: tuple[str, ...] = ()
     dataset_notes: list[str] = field(default_factory=list)
@@ -56,10 +59,12 @@ class LineMetrics:
 
 
 def _mean(values: Sequence[float]) -> float | None:
+    """Average available observations, using None for an empty sample."""
     return sum(values) / len(values) if values else None
 
 
 def aligned(s: LineSession, universe: frozenset[str]) -> list[tuple[str, frozenset[str]]]:
+    """Pair clinician turns with human code sets restricted to the scored codes."""
     gold = {row.turn_id: frozenset(row.codes) & universe for row in s.human.utterance_codes or ()}
     return [(t.id, gold[t.id]) for t in s.turns if t.is_clinician and t.id in gold]
 
@@ -85,6 +90,7 @@ def no_line_output(runs: Sequence[ParsedRun], engine: str | None = None) -> bool
 
 
 def _score_repeat(aligned, run: ParsedRun, universe: frozenset[str], order: Sequence[str]):
+    """Tally presence by code and exact matches, counting multi-label turns outside the confusion matrix."""
     tp, fp, fn = dict.fromkeys(order, 0), dict.fromkeys(order, 0), dict.fromkeys(order, 0)
     confusion: dict[str, dict[str, int]] = {}
     multi = exact = 0
@@ -109,6 +115,7 @@ def _score_repeat(aligned, run: ParsedRun, universe: frozenset[str], order: Sequ
 
 
 def _session_score(aligned, runs: Sequence[ParsedRun], universe, order):
+    """Average defined repeat metrics and give each repeat equal weight in confusion counts."""
     reps = [_score_repeat(aligned, r, universe, order) for r in runs]
     prf = {code: {k: _mean([x["prf"][code][k] for x in reps if x["prf"][code][k] is not None])
                   for k in ("p", "r", "f1")} for code in order}
@@ -188,6 +195,7 @@ def line_na_reason(result: LineMetrics, line: ComboLines | None) -> str:
 
 
 def _line_rows(metric_id: str, field_name: str, data, combos: Sequence[str]) -> MetricResult:
+    """Expose the requested line statistic for each combo with coverage and an unavailable reason."""
     result = data.line_result
     rows = []
     for key in combos:

@@ -15,8 +15,9 @@ import { getJob, subscribeRegistry, type UploadJob } from "./uploader";
 import { useFilePick } from "./useFilePick";
 
 const NO_STATE = { phase: "idle", loaded: 0, total: 0, attempt: 0 } as const;
-const mb = (n: number) => (n / (1024 * 1024)).toFixed(1);
+const /** Show an upload byte count in binary megabytes to one decimal place. */ mb = (n: number) => (n / (1024 * 1024)).toFixed(1);
 
+/** Watch the shared registry so this route can reconnect to an upload already running in the tab. */
 function useJob(sessionId: string): UploadJob | undefined {
   return useSyncExternalStore(subscribeRegistry, () => getJob(sessionId));
 }

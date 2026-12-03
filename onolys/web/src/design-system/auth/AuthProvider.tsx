@@ -5,6 +5,7 @@ import type { AuthService, AuthUser } from "./types";
 
 export type AuthPhase = "loading" | "signedOut" | "unverified" | "verified";
 
+/** Distinguish pending SDK startup from sign-out, then use the account’s email verification flag. */
 export function phaseOf(status: "loading" | "ready", user: AuthUser | null): AuthPhase {
   if (status === "loading") return "loading";
   if (!user) return "signedOut";
@@ -24,6 +25,7 @@ export interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
+/** Publish auth state. On user change or sign-out, clear cached queries and call any supplied cleanup callback. */
 export function AuthProvider({
   service,
   onSignOut,
@@ -89,6 +91,7 @@ export function AuthProvider({
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
+/** Read the nearest provider’s session state and fail immediately if the provider is missing. */
 export function useAuth(): AuthContextValue {
   const ctx = useContext(AuthContext);
   if (!ctx) throw new Error("useAuth must be used inside <AuthProvider>.");

@@ -9,6 +9,7 @@ import { ErrorCard } from "../../api/ErrorCard";
 const H2 = "m-0 text-xl font-semibold";
 const SECTION = "grid gap-3";
 
+/** Display current usage quotas and explain how to request account removal. */
 export function Settings() {
   const usage = useUsage();
   const usageErr = usage.error ? describeError(usage.error) : null;

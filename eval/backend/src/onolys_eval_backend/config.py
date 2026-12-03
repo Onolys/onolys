@@ -49,6 +49,7 @@ class EvalConfig(BaseSettings):
 
     @model_validator(mode="after")
     def cloud_requires_session_bucket(self):
+        """Require a storage bucket when running outside local development or tests."""
         if not self.is_local and not self.session_bucket:
             raise ValueError("SESSION_BUCKET is required")
         return self
@@ -61,6 +62,7 @@ class EvalConfig(BaseSettings):
     @field_validator("allowed_emails", mode="before")
     @classmethod
     def parse_allowlist(cls, value):
+        """Split comma-separated email settings and normalize them for matching."""
         if isinstance(value, str):
             return frozenset(e.strip().lower() for e in value.split(",") if e.strip())
         return value
@@ -68,6 +70,7 @@ class EvalConfig(BaseSettings):
     @field_validator("cors_origins", mode="before")
     @classmethod
     def parse_cors_origins(cls, value):
+        """Accept a list of exact browser origins and reject wildcard and null origins."""
         if isinstance(value, str):
             value = tuple(origin.strip() for origin in value.split(",") if origin.strip())
         if any("*" in origin or origin == "null" for origin in value):
@@ -77,4 +80,5 @@ class EvalConfig(BaseSettings):
     @field_validator("worker_url", "task_audience")
     @classmethod
     def normalize_url(cls, value):
+        """Trim trailing slashes from the task endpoint and expected OIDC audience."""
         return value.rstrip("/")

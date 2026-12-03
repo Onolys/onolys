@@ -10,10 +10,11 @@ import { ComboValueTable } from '../ComboValueTable';
 import { HUMAN, MITI_COUNT_CODES } from '../../../constants';
 
 interface Options { sort?: string; order?: 'asc' | 'desc'; per?: 'per_code' | 'per_session' }
-const failureList = (row: ReportRow) => (Array.isArray(row.extra.cell) ? (row.extra.cell as { code: string; count: number }[]) : []);
-const colKey = (row: ReportRow) => `${row.metric}|${row.item ?? ''}`;
+const /** Read per-code failure counts from the cell metadata, defaulting to an empty list. */ failureList = (row: ReportRow) => (Array.isArray(row.extra.cell) ? (row.extra.cell as { code: string; count: number }[]) : []);
+const /** Pair the metric ID with its item so results for different codes use separate columns. */ colKey = (row: ReportRow) => `${row.metric}|${row.item ?? ''}`;
 interface ComboRow { combo: string; cells: Map<string, ReportRow> }
 
+/** Show a metric or failure breakdown with its paired sample size, or the reason it is unavailable. */
 function Cell({ row }: { row: ReportRow | undefined }) {
   if (!row) return <span className="chart-na-text">n/a</span>;
   if (row.na) return <><span className="chart-na-text">n/a</span><small>{row.na.reason}</small></>;
@@ -25,6 +26,7 @@ function Cell({ row }: { row: ReportRow | undefined }) {
   </>;
 }
 
+/** Rank combos by the requested metric, keeping failed or unscored rows at the end. */
 function ByCombo({ rows, options, combos }: ChartProps<Options>) {
   const { failed, state } = useReportContext();
   const cols = uniq(rows.filter(r => r.combo).map(colKey));
@@ -53,9 +55,9 @@ function ByCombo({ rows, options, combos }: ChartProps<Options>) {
 }
 
 type Stats = { p: number | null; r: number | null; f1: number | null };
-const stat = (v: number | null | undefined) => (v === null || v === undefined ? 'n/a' : v.toFixed(2));
-const perCode = (row: ReportRow) => (row.extra.per_code ?? {}) as Record<string, Stats>;
-const perCodeLabels = (rows: ReportRow[]) => rows[0]?.metric === 'slot_detail'
+const /** Format precision, recall or F1 to two decimal places and show n/a for missing values. */ stat = (v: number | null | undefined) => (v === null || v === undefined ? 'n/a' : v.toFixed(2));
+const /** Read stored precision, recall and F1 keyed by code, with an empty map if absent. */ perCode = (row: ReportRow) => (row.extra.per_code ?? {}) as Record<string, Stats>;
+const /** Use slot and volley labels for slot detail, and line labels for other agreement rows. */ perCodeLabels = (rows: ReportRow[]) => rows[0]?.metric === 'slot_detail'
   ? { agreement: 'Slot agreement', aligned: 'volleys', recall: 'slots' }
   : { agreement: 'Line agreement', aligned: 'lines', recall: 'lines' };
 
@@ -80,7 +82,7 @@ function perCodePivot({ rows, combos }: ChartProps<Options>): PivotSpec {
   };
 }
 
-const reps = (row: ReportRow) => (Array.isArray(row.extra.values) ? (row.extra.values as number[]) : []);
+const /** Read the individual repeat scores used to annotate the displayed mean. */ reps = (row: ReportRow) => (Array.isArray(row.extra.values) ? (row.extra.values as number[]) : []);
 
 /** Global ratings pivot: one row per session and global, a Human column and one column per combo (repeat mean, repeats beneath). */
 function perSessionPivot({ rows, combos, labels }: ChartProps<Options>): PivotSpec {
@@ -101,14 +103,17 @@ function perSessionPivot({ rows, combos, labels }: ChartProps<Options>): PivotSp
   };
 }
 
+/** Show each session's human global ratings beside combo averages and their repeat scores. */
 function PerSession(props: ChartProps<Options>) {
   return <ComboValueTable spec={perSessionPivot(props)} combos={props.combos} ariaLabel="Global ratings" searchLabel="Search sessions" />;
 }
 
+/** Show F1 bars by code with precision and recall underneath each combo value. */
 function PerCode(props: ChartProps<Options>) {
   return <ComboValueTable spec={perCodePivot(props)} combos={props.combos} ariaLabel={perCodeLabels(props.rows).agreement} searchLabel="Search codes" />;
 }
 
+/** Choose the session, code or combo layout based on the report section's options. */
 function TableRanked(props: ChartProps<Options>) {
   if (props.rows.length === 0) return <p className="chart-empty">No results available</p>;
   if (props.options.per === 'per_session') return <PerSession {...props} />;

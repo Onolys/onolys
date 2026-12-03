@@ -27,6 +27,7 @@ import { ROUTES, SESSIONS_PAGE_SIZE, reportPath, sessionPath } from "../../const
 type SessionListItem = components["schemas"]["SessionListItem"];
 const date = formatDate;
 
+/** Page through the user's sessions and refresh while any listed session is still processing. */
 export function SessionsPage() {
   const client = useApiClient();
   const sessions = useInfiniteQuery({

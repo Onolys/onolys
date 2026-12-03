@@ -17,12 +17,14 @@ from .transcript_v1 import Transcript, TranscriptTurn
 
 @dataclass(frozen=True)
 class RoleTurn:
+    """A transcript turn tagged for coding as belonging to the subject or another speaker."""
     turn: TranscriptTurn
     role: str  # "subject" | "other"
 
 
 @dataclass(frozen=True)
 class Volley:
+    """Subject speech grouped across gaps that contain only facilitative input."""
     id: str  # v1..vN
     # subject turns, possibly separated by facilitative input from others
     turns: list[TranscriptTurn]
@@ -30,6 +32,7 @@ class Volley:
 
 @dataclass(frozen=True)
 class Part:
+    """A slice of a turn tracked by character offsets for independent coding."""
     id: str  # "p{turn_no}.{part_no}", turn_no = 1-based transcript position
     turn_id: str  # the transcript turn it lies in
     volley_id: str  # volley at segment time
@@ -40,6 +43,7 @@ class Part:
 
 @dataclass
 class RunCtx:
+    """Shared services, evaluation settings and progress data used by pipeline steps."""
     llm: Any = None
     metrics: Any = None
     request_id: str = ""
@@ -61,12 +65,14 @@ class RunCtx:
     records_before_tips: int | None = None
 
     def mark_warm(self) -> None:
+        """Let later coding passes start when the first signals readiness."""
         if self.warmed is not None:
             self.warmed.set()
 
 
 @dataclass
 class State:
+    """The transcript and intermediate results carried from step to step."""
     request: RunRequest
     transcript: Transcript
     ctx: RunCtx

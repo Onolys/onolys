@@ -40,6 +40,7 @@ class PartialScores(Contract):
 
 
 class Difference(TypedDict):
+    """Paired values and their signed and absolute gaps, which require both sides to be defined."""
     gold: float | int | None
     ours: float | int | None
     diff: float | int | None
@@ -47,6 +48,7 @@ class Difference(TypedDict):
 
 
 class SessionComparison(TypedDict):
+    """Per-measure gaps between the human reference and the model output for one interview."""
     schema: Literal["compare.v1"]
     quality_label: QualityLabel | None
     counts: dict[str, Difference]
@@ -57,6 +59,7 @@ class SessionComparison(TypedDict):
 
 def _differences(gold: Mapping[str, float | int | None],
                  ours: Mapping[str, float | int | None]) -> dict[str, Difference]:
+    """Subtract the human reference from the model value wherever both are defined."""
     rows = {}
     for key, reference in gold.items():
         value = ours.get(key)
@@ -68,6 +71,7 @@ def _differences(gold: Mapping[str, float | int | None],
 
 def _complete(values: Mapping[str, float | int | None] | None,
               ids: tuple[str, ...]) -> dict[str, float | int | None]:
+    """Expand a sparse label map to all expected IDs, filling absent values with None."""
     return {key: (values or {}).get(key) for key in ids}
 
 

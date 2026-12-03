@@ -63,6 +63,7 @@ def parse_codes(label: str) -> tuple[list[str], list[str]]:
 
 @dataclass
 class ParsedRow:
+    """One observed utterance with its printed number, dialogue, and any labels extracted from the table."""
     number: int
     speaker: str
     text: str = ""
@@ -73,12 +74,14 @@ class ParsedRow:
 
 @dataclass
 class ParsedDocument:
+    """Utterances, printed code totals, and session ratings extracted from one reference PDF."""
     rows: list[ParsedRow] = field(default_factory=list)
     globals: dict[str, int] = field(default_factory=dict)
     printed_counts: dict[str, int] = field(default_factory=dict)
 
 
 def _lines(words):
+    """Group words within three vertical points of a row's first word, then order each group left to right."""
     lines = []
     for word in sorted(words, key=lambda w: (w["top"], w["x0"])):
         if not lines or abs(word["top"] - lines[-1][0]["top"]) > 3:
@@ -180,6 +183,7 @@ def parse_pages(pages, *, code_header="Code", layout=None) -> ParsedDocument:
 
 
 def read_pdf(path: Path, session: SessionManifest, *, coded=True) -> ParsedDocument:
+    """Parse extracted words using the session's coded or uncoded column layout."""
     try:
         import pdfplumber
     except ImportError as error:
@@ -194,11 +198,13 @@ def read_pdf(path: Path, session: SessionManifest, *, coded=True) -> ParsedDocum
 
 
 class CodeOverride(Contract):
+    """Replace the assigned MITI labels for one observed utterance."""
     turn_id: Nonempty
     codes: list[CountId]
 
 
 class SourceNumberOverride(Contract):
+    """Correct a printed utterance number at a verified row position in one document."""
     document: Literal["coded", "uncoded"] = "coded"
     row_index: Annotated[int, Field(ge=0)]
     source_number: Annotated[int, Field(ge=1)]
@@ -206,6 +212,7 @@ class SourceNumberOverride(Contract):
 
 
 class Overrides(Contract):
+    """Reviewed corrections and accepted discrepancies for a pair of reference PDFs."""
     source_numbers: list[SourceNumberOverride] = Field(default_factory=list)
     utterance_codes: list[CodeOverride] = Field(default_factory=list)
     globals: dict[GlobalId, Annotated[int, Field(ge=1, le=5)]] = Field(default_factory=dict)
@@ -216,6 +223,7 @@ class Overrides(Contract):
 
 
 def _normalized(text):
+    """Collapse whitespace before comparing utterance text between the two documents."""
     return " ".join(text.split())
 
 
@@ -328,9 +336,11 @@ class PdfConverter(Converter):
         self.dump, self.allow_warnings = dump, allow_warnings
 
     def read(self, raw):
+        """Keep the raw directory as the source so each pair of documents can be opened on demand."""
         return raw
 
     def convert_session(self, root, session, source, files):
+        """Apply any reviewed corrections to the paired PDFs, write valid outputs, and report parse warnings."""
         coded = read_pdf(source / session.session_id / "coded.pdf", session)
         uncoded = read_pdf(source / session.session_id / "uncoded.pdf", session, coded=False)
         override_path = (self.datasets_dir / self.manifest.dataset_id / "overrides"
@@ -353,4 +363,5 @@ class PdfConverter(Converter):
         return int(bool(warnings) and not self.allow_warnings), lines
 
     def summary(self, sessions):
+        """Omit the batch total because the PDF report gives separate status lines for converted sessions."""
         return []

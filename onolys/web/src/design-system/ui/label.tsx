@@ -3,6 +3,7 @@ import * as React from "react";
 import { cn } from "../lib/cn";
 import { Label as LabelPrimitive } from "radix-ui";
 
+/** Link field text to its control and reflect disabled states inherited from the field or its group. */
 function Label({
   className,
   ...props

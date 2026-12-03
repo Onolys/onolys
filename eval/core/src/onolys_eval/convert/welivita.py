@@ -27,6 +27,7 @@ def session_id_for(dialog_id: str) -> str:
 
 
 class WelivitaConverter(Converter):
+    """Prepare forum transcripts and partial MITI gold from human labels on individual helper sentences."""
     dataset_id = "welivita-mi"
     source_format = "welivita_csv"
 
@@ -44,6 +45,7 @@ class WelivitaConverter(Converter):
         return out
 
     def session_specs(self, source):
+        """Create one manifest entry per forum thread with its title and helper-sentence label totals."""
         specs = []
         for key, (dialog_id, rows) in source.items():
             turns = self._dialogue(rows)
@@ -64,6 +66,7 @@ class WelivitaConverter(Converter):
         return specs
 
     def turns(self, source, session):
+        """Keep each helper sentence's mapped label in dialogue order and warn about unknown labels."""
         turns = []
         for number, turn in enumerate(self._dialogue(source[session.session_id][1]), 1):
             codes = []

@@ -62,6 +62,7 @@ def active_cursor(data: dict) -> tuple[int, str] | None:
 
 
 def list_sessions_stuck(db: Db, state: str, before: datetime, limit: int) -> list[SessionDoc]:
+    """Find the oldest records in a given state before the cutoff, across owners."""
     return query_unowned(
         db,
         paths.collection(c.SESSIONS_COLLECTION),
@@ -111,6 +112,7 @@ def list_uids_with_active_runs(db: Db, limit: int) -> list[str]:
 
 
 def _cutoff(s: SessionDoc, now: datetime, settings: Settings) -> datetime:
+    """Determine when work becomes stale from its speech recognition or task retry budget."""
     if s.state == c.SESSION_TRANSCRIBING:
         rec = s.steps.get(TASK_TRANSCRIBE)
         limit = (rec.stt_limit_s if rec else None) or settings.stt_time_limit_s
@@ -170,15 +172,18 @@ def settle_if_stale(db: Db, s: SessionDoc, now: datetime, settings: Settings) ->
 
 @dataclass(frozen=True)
 class SweepResult:
+    """Counts state changes, completed deletions and recovered quota slots in one recovery pass."""
     settled: int = 0
     deleted: int = 0
     repaired: int = 0
 
     def as_dict(self) -> dict[str, int]:
+        """Expose recovery counters as structured log fields."""
         return asdict(self)
 
 
 def _settle_stale(db: Db, settings: Settings, now: datetime, batch: int) -> int:
+    """Check candidate sessions and count state changes up to the batch budget."""
     settled = 0
     for state in STALE_STATES:
         room = batch - settled
@@ -212,6 +217,7 @@ def _back_of_queue(db: Db, s, now: datetime) -> None:
 
 
 def _resume_deletes(db: Db, blobs: BlobStore, now: datetime, batch: int) -> int:
+    """Retry abandoned hard deletions and defer stalled records so later work can proceed."""
     deleted = 0
     cutoff = now - timedelta(seconds=DELETING_GRACE_S)
     for s in list_sessions_stuck(db, c.SESSION_DELETING, cutoff, batch):
@@ -229,6 +235,7 @@ def _resume_deletes(db: Db, blobs: BlobStore, now: datetime, batch: int) -> int:
 
 
 def _repair_slots(db: Db, batch: int) -> int:
+    """Reconcile a bounded page of users and count the quota slots recovered."""
     repaired = 0
     for uid in list_uids_with_active_runs(db, batch):
         try:
@@ -242,6 +249,7 @@ def _repair_slots(db: Db, batch: int) -> int:
 def run_sweep(
     db: Db, blobs: BlobStore, settings: Settings, now: datetime, batch: int = BATCH
 ) -> SweepResult:
+    """Recover stalled work, resume deletions and repair leaked quota slots in bounded batches."""
     result = SweepResult(
         settled=_settle_stale(db, settings, now, batch),
         deleted=_resume_deletes(db, blobs, now, batch),
@@ -261,6 +269,7 @@ def fail_stale_session(
     to: str = SESSION_FAILED,
     release_runs: bool = False,
 ) -> bool:
+    """Recheck age and state atomically before settling stuck work and optional run charges."""
     sref = db.client.document(paths.session(sid))
     stref = db.client.document(paths.document(c.SESSION_STATUS_COLLECTION, sid))
     user_ref = db.client.document(paths.document(c.USERS_COLLECTION, uid))
@@ -326,6 +335,7 @@ def fail_stale_session(
 
 
 def reconcile_active_runs(db: Db, uid: str) -> int:
+    """Clear leaked reservations and lower the owner's concurrent counter to match live jobs."""
     user_ref = db.client.document(paths.document(c.USERS_COLLECTION, uid))
 
     def txn_fn(txn) -> int:

@@ -85,6 +85,7 @@ def _unfence(text: str) -> str:
 
 
 def _get(obj: Any, name: str, default: Any = 0) -> Any:
+    """Read a field from either a dictionary or an SDK object, with a fallback for missing data."""
     if obj is None:
         return default
     if isinstance(obj, dict):
@@ -106,6 +107,7 @@ def _cost(resp: Any, model: str, usage: Usage) -> float | None:
 
 
 def _usage(resp: Any, model: str) -> Usage:
+    """Collect provider token counts and cost, accepting both cache-read field shapes."""
     u = _get(resp, "usage", None)
     details = _get(u, "prompt_tokens_details", None)
     cache_read = _get(u, "cache_read_input_tokens", 0) or _get(details, "cached_tokens", 0)
@@ -161,6 +163,7 @@ class LiteLLMClient:
         self._sems: dict[str, asyncio.Semaphore] = {}
 
     def _route(self, name: str) -> Route:
+        """Look up the configured model alias and report a configuration error when it is absent."""
         try:
             return self.routes[name]
         except KeyError:
@@ -175,6 +178,7 @@ class LiteLLMClient:
 
     @staticmethod
     def _response_format(route: Route, req: LLMRequest) -> dict[str, Any]:
+        """Ask the provider for either a JSON object or a strict schema, as the route allows."""
         if route.structured_output_mode == "json_object":
             return {"type": "json_object"}
         return {
@@ -214,6 +218,7 @@ class LiteLLMClient:
         return req.deadline - time.monotonic() >= delay + window + RETRY_MARGIN_S
 
     def _kwargs(self, req: LLMRequest, route: Route, timeout_s: float) -> dict[str, Any]:
+        """Set provider arguments from route limits, supported options and route overrides."""
         kwargs: dict[str, Any] = {
             "model": route.litellm_id,
             "messages": _provider_messages(route, req.messages),
@@ -231,6 +236,7 @@ class LiteLLMClient:
     async def decide(
         self, req: DecisionRequest, metrics: MetricsCollector | None = None
     ) -> DecisionResult:
+        """Resolve the route and validate the provider's answers against the requested choices."""
         route = self._route(req.model)
         return await complete_decision(
             req, route.litellm_id, metrics, lambda: self._decision_once(req, route)
@@ -239,6 +245,7 @@ class LiteLLMClient:
     async def _decision_once(
         self, req: DecisionRequest, route: Route
     ) -> tuple[dict[str, object], Usage]:
+        """Extract native choice answers and billable usage for validation and metrics."""
         resp = await self._decision_response(req, route)
         answers = {
             name: {
@@ -260,6 +267,8 @@ class LiteLLMClient:
         return answers, replace(usage, cost_usd=_cost(resp, route.litellm_id, usage))
 
     async def _decision_response(self, req: DecisionRequest, route: Route) -> Any:
+        """Call the native classifier within route limits and retry transient failures if time
+        permits."""
         import litellm
         from litellm.llms.base_llm.decisions.transformation import (
             DecisionsResponseValidationError,
@@ -316,6 +325,8 @@ class LiteLLMClient:
             retries += 1
 
     async def send(self, req: LLMRequest, metrics: MetricsCollector | None = None) -> LLMResult:
+        """Request a structured reply, retry eligible invalid output and account for every
+        attempt."""
         route = self._route(req.model)
         timeout_s = self._limits(route, req)[1]
         model = route.litellm_id
@@ -380,12 +391,14 @@ class LiteLLMClient:
 
     @staticmethod
     def _record(metrics, req, model, usage, latency_ms, attempts, ok, error_kind=None) -> None:
+        """Forward request measurements when the caller supplied a collector."""
         if metrics is not None:
             metrics.record(req, model, usage, latency_ms, attempts, ok, error_kind)
 
     async def _once(
         self, req: LLMRequest, route: Route, timeout_s: float, account: Callable[[Usage], None]
     ):
+        """Account for a received reply before parsing it and reject truncation without a retry."""
         import litellm
 
         quiet_litellm()

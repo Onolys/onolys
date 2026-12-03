@@ -46,5 +46,5 @@ export function codedSpanBody(start: string, end: string): CodedSpan | undefined
 }
 
 /** Field message for a 422 `invalid_coded_span`. The message is chosen locally; server text is never shown. */
-export const codedSpanIssueFromApi = (err: ApiError): string | undefined =>
+export const /** Put the server's invalid-range response next to the excerpt fields using local wording. */ codedSpanIssueFromApi = (err: ApiError): string | undefined =>
   err.code === "invalid_coded_span" ? "Check the coded span: the end must be after the start, within the session." : undefined;

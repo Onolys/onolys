@@ -4,6 +4,7 @@ import type { Snippet } from '../compareApi';
 
 export const changedTranscriptMessage = 'The saved transcript changed since this run; lines cannot be shown.';
 
+/** Give changed transcripts a specific message, show other request errors, and offer a retry. */
 export function ErrorNotice({ error, retry }: { error: unknown; retry: () => void }) {
  return <div role="alert">{error instanceof ApiError && error.code === 'transcript_changed' ? changedTranscriptMessage : error instanceof Error ? error.message : 'Could not load saved output.'}<Button onClick={retry}>Retry</Button></div>;
 }

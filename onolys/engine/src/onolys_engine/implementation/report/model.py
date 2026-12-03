@@ -26,6 +26,7 @@ Label = Literal["below_fair", "fair", "good"]
 
 
 class Protocol(ReportModel):
+    """Identifies the exact scoring pack used so readers can trace the rules."""
     id: str
     version: str
     pack_hash: str
@@ -33,6 +34,7 @@ class Protocol(ReportModel):
 
 
 class Header(ReportModel):
+    """Records the session scope and evaluation settings shown alongside the scores."""
     change_goal: str
     protocol: Protocol
     language: str
@@ -47,12 +49,14 @@ class Header(ReportModel):
 
 
 class LayoutEntry(ReportModel):
+    """Places a titled section in display order and can select its scoring items."""
     section: str
     title: str
     items: list[str] | None = None
 
 
 class RunStats(BaseModel):
+    """Shows how a rating or count varied across completed coding passes."""
     model_config = ReportModel.model_config
 
     mean: float | None
@@ -62,10 +66,12 @@ class RunStats(BaseModel):
 
 
 class OnolysScoreStats(RunStats):
+    """Pairs the displayed figure with its spread across coding passes."""
     value: float | None
 
 
 class ScorecardRow(ReportModel):
+    """One overview item for a session-wide rating or a behaviour count."""
     item_id: str
     kind: Literal["global", "count"]
     label: str
@@ -73,12 +79,14 @@ class ScorecardRow(ReportModel):
 
 
 class Explanation(ReportModel):
+    """Words and transcript excerpts that help the reader inspect a rating or count."""
     headline: str
     body: list[str]
     onolys_lines: list[Line]
 
 
 class OnolysGlobal(ReportModel):
+    """The representative pass's session-wide rating and evidence, including any cap."""
     score: int | None
     source: Literal["model", "capped"] | None
     reason: str | None = None
@@ -86,12 +94,14 @@ class OnolysGlobal(ReportModel):
 
 
 class GlobalEntry(ReportModel):
+    """Pairs a session-wide rating with the text and quotes that explain it."""
     item_id: str
     onolys: OnolysGlobal
     explanation: Explanation
 
 
 class BehaviourEntry(ReportModel):
+    """Combines a code's counts across passes with examples from the representative pass."""
     item_id: str
     onolys_count: RunStats
     instances: list[Instance]
@@ -100,16 +110,19 @@ class BehaviourEntry(ReportModel):
 
 
 class SummaryReference(ReportModel):
+    """The scoring pack's fair and good levels for a calculated measure."""
     fair: float
     good: float
 
 
 class SummaryValue(ReportModel):
+    """A calculated measure and its category when reference levels can be applied."""
     value: float | None
     label: Label | None
 
 
 class SummaryEntry(ReportModel):
+    """Shows a calculated measure beside the scoring pack's levels when available."""
     id: str
     label: str
     onolys: SummaryValue
@@ -118,16 +131,19 @@ class SummaryEntry(ReportModel):
 
 
 class Method(ReportModel):
+    """Reader-facing notes on how the session was coded and what the evidence can show."""
     statement: str
     limits: list[str]
 
 
 class ReportRunInfo(ReportModel):
+    """Records provenance for the overall evaluation and the MITI coding it contains."""
     evaluation: RunInfo
     miti: RunInfo
 
 
 class Report(ReportModel):
+    """The session's MITI scores, evidence and tips, with context for interpreting them."""
     schema_version: Literal[SCHEMA_VERSION]
     request_id: str | None = None
     created_at: str
@@ -145,6 +161,7 @@ class Report(ReportModel):
 
 
 def report_schema() -> dict[str, Any]:
+    """Build the draft 2020-12 contract used to validate published results."""
     schema = Report.model_json_schema(mode="validation")
     return {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -154,6 +171,7 @@ def report_schema() -> dict[str, Any]:
 
 
 def schema_text() -> str:
+    """Render the generated contract as indented JSON with a final newline."""
     return json.dumps(report_schema(), indent=2) + "\n"
 
 

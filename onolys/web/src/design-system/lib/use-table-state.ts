@@ -5,8 +5,9 @@ export type SortDir = "asc" | "desc";
 export type SortState = { key: string; dir: SortDir } | null;
 export type SortableColumn<T> = { key: string; sortable?: boolean; value: (row: T) => Cell };
 
-const text = (v: Cell) => (v == null ? "" : String(v));
+const /** Normalize missing cell values to an empty string for searching and comparing displayed values. */ text = (v: Cell) => (v == null ? "" : String(v));
 
+/** Sort pairs of numbers arithmetically and use case-insensitive locale ordering with numeric segments for other cells. */
 function compare(a: Cell, b: Cell): number {
   if (typeof a === "number" && typeof b === "number") return a - b;
   return text(a).localeCompare(text(b), undefined, { numeric: true, sensitivity: "base" });

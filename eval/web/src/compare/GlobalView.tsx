@@ -8,6 +8,7 @@ import { ALL_SESSIONS } from './compareUrl';
 import { comboLetterOf, itemLabel } from './report/helpers';
 import { sessionLabel, type SessionLabels } from './sessionLabel';
 
+/** Keep supported global IDs in display order and select all when the query contains no valid ID. */
 export function selectedGlobals(value: string | undefined) {
  const keys = value?.split(',');
  const selected = GLOBAL_RATING_IDS.filter(key => keys?.includes(key));
@@ -19,10 +20,12 @@ type GlobalRow = { session: GlobalSession; global: GlobalKey };
 type ScoreRun = { key: string; label: string };
 type ScoreTableProps = { sessions: GlobalSession[]; globals: readonly GlobalKey[]; runs: ScoreRun[] };
 
+/** Sort saved attempts by repeat number without mutating the session data. */
 function orderedRepeats(session: GlobalSession, run: string) {
  return [...(session.runs[run] ?? [])].sort((a, b) => a.repeat - b.repeat);
 }
 
+/** Join a run's ratings in repeat order, optionally adding the reason beside each missing score. */
 function scoreText({ session, global }: GlobalRow, run: string, withReason = false) {
  const repeats = orderedRepeats(session, run);
  if (!repeats.length) return withReason ? 'n/a · No saved output' : 'n/a';
@@ -33,6 +36,7 @@ function scoreText({ session, global }: GlobalRow, run: string, withReason = fal
  }).join(' / ');
 }
 
+/** Compare one session's human ratings with each run, placing each global on its own row. */
 function SessionScoreTable({ sessions, globals, runs }: ScoreTableProps) {
  const rows = sessions.flatMap(session => globals.map(global => ({ session, global })));
  const columns: Column<GlobalRow>[] = [
@@ -49,6 +53,7 @@ function SessionScoreTable({ sessions, globals, runs }: ScoreTableProps) {
   ariaLabel="Global scores" searchLabel="Search sessions" />;
 }
 
+/** Place one session per row and stack the human and run ratings under each global. */
 function GlobalScoreMatrix({ sessions, globals, runs, labels }: ScoreTableProps & { labels: SessionLabels }) {
  const columns: Column<GlobalSession>[] = [
   { key: 'session', header: 'Session', value: session => sessionLabel(labels, session.session_id) },
@@ -75,6 +80,7 @@ function GlobalScoreMatrix({ sessions, globals, runs, labels }: ScoreTableProps 
  </div>;
 }
 
+/** Present a ranked coaching tip with the transcript quote, alternative and rationale. */
 function TipDetails({ tip }: { tip: GlobalTip }) {
  return <article className="space-y-2">
   <h5 className="font-semibold">{tip.rank}. {tip.title || 'Tip'}</h5>
@@ -88,6 +94,7 @@ function TipDetails({ tip }: { tip: GlobalTip }) {
  </article>;
 }
 
+/** Show a combo's saved reasons for the selected globals alongside evidence and per-repeat tips. */
 function RunDetails({ repeats, globals, combo }: {
  repeats: GlobalRepeat[];
  globals: readonly GlobalKey[];
@@ -125,6 +132,7 @@ function RunDetails({ repeats, globals, combo }: {
  </section>;
 }
 
+/** Switch between the session matrix and detailed ratings as the session and global filters change. */
 export function GlobalView({ data, meta, state, navigate, legend, fallback }: {
  data?: CompareGlobals;
  fallback?: ReactNode;

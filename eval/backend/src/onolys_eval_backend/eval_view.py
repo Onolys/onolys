@@ -13,24 +13,29 @@ logger = logging.getLogger(__name__)
 
 
 def placeholder_unit_id(sid: str, cell: dict, attempt: int = 0) -> str:
+    """Give a planned cell a stable ID until a run record is assigned."""
     raw = f"{sid}|{cell['engine']}|{cell['combo_key']}|{cell['repeat']}|{attempt}"
     return "cell-" + hashlib.sha256(raw.encode()).hexdigest()[:24]
 
 
 def _ordered_sessions(doc):
+    """Keep session projections in the order saved when the eval run was created."""
     return sorted(doc["sessions"].items(), key=lambda item: item[1]["order"])
 
 
 def _gold_ref(services, sid, sessions):
+    """Read the pinned human-label reference from an optionally preloaded session."""
     session = services.repository.get_session(sid) if sessions is None else sessions[sid]
     return session.gold_ref.model_dump() if session and session.gold_ref else None
 
 
 def load_report(services, cell: dict) -> dict | None:
+    """Read a cell's saved report if the cell has an assigned run ID."""
     return services.repository.get_report(cell["run_id"]) if cell.get("run_id") else None
 
 
 def _cells(services, doc, *, sessions=None):
+    """Combine the plan and saved attempts so even unstarted repeats appear in the view."""
     native = {cell.cell_id: cell
               for cell in services.repository.list_cells(doc["eval_run_id"])}
     out = []
@@ -70,11 +75,13 @@ def _cells(services, doc, *, sessions=None):
 
 
 def list_cells(services, eval_run_id: str, doc: dict | None = None, *, sessions=None) -> list[dict]:
+    """Expose planned and saved attempts for comparison, with an empty list for a missing run."""
     doc = doc if doc is not None else services.repository.get_run(eval_run_id)
     return [item[0] for item in _cells(services, doc, sessions=sessions)] if doc else []
 
 
 def _scores(services, cell):
+    """Score the saved report and return a warning if scores are unavailable."""
     try:
         report = load_report(services, cell)
         if report is not None:
@@ -85,12 +92,14 @@ def _scores(services, cell):
 
 
 def live_counts(units):
+    """Count queued and running units among the final attempts shown for a run."""
     finals = [unit for unit in units if unit["final"]]
     return {"running_units": sum(unit["status"] == "running" for unit in finals),
             "queued_units": sum(unit["status"] == "queued" for unit in finals)}
 
 
 def build_units(services, doc):
+    """Build the progress view with stages for running cells and scores for finished cells."""
     triples = _cells(services, doc)
     units = []
     for sid, _ in _ordered_sessions(doc):
@@ -115,6 +124,7 @@ def build_units(services, doc):
 
 
 def output_for(services, doc, unit_id):
+    """Read a saved report only for a unit and session that belong to the requested run."""
     sessions = doc["sessions"]
     cell = services.repository.get_cell(unit_id)
     if cell is None or cell.eval_run_id != doc["eval_run_id"] or cell.sid not in sessions:

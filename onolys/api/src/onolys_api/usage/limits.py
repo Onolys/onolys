@@ -23,22 +23,27 @@ Window = Literal["day"]
 
 @dataclass(frozen=True)
 class LimitDefaults:
+    """Configured fallback quotas for evaluation and interview requests."""
     eval_day: int
     interview_day: int
 
     @classmethod
     def from_settings(cls, s: Settings) -> LimitDefaults:
+        """Read the two daily quotas from application configuration."""
         return cls(s.session_cap_day, s.ai_cap_day)
 
     def get(self, kind: Kind, period: Window) -> int:
+        """Select the fallback cap for the requested kind and period."""
         return getattr(self, f"{kind}_{period}")
 
 
 def _valid(v: Any) -> bool:
+    """Accept zero and positive integer overrides while rejecting booleans."""
     return isinstance(v, int) and not isinstance(v, bool) and v >= 0
 
 
 def _warn(kind: Kind, period: Window) -> None:
+    """Log the affected quota without including the malformed value."""
     log.emit("limit_override_ignored", logging.WARNING, step=f"{kind}.{period}", outcome="ignored")
 
 
@@ -89,6 +94,7 @@ def decide_reserve(
 
 
 def _at_active_limit(user: dict[str, Any], max_active: int) -> bool:
+    """Check whether occupied evaluation slots have reached the account's ceiling."""
     eff = user.get("max_active_runs")
     return user.get("active_runs", 0) >= (max_active if eff is None else eff)
 
@@ -110,6 +116,7 @@ def decide_start(
 
 
 class CancelCharge(NamedTuple):
+    """New units owed on cancellation and whether it consumed part of the allowance."""
     units: int  # 0 or 1, never `n_runs`
     counted: bool  # did the session consume a unit at its end state
 
@@ -134,22 +141,26 @@ def decide_cancel(
 
 @dataclass(frozen=True)
 class Reservation:
+    """Remembers which quota and UTC day to credit when a charge is released."""
     kind: Kind
     date: str  # UTC day key the reservation was counted on
 
 
 class DailyUsage(NamedTuple):
+    """Current consumption, applicable ceiling and reset time for one quota."""
     used: int
     cap: int
     resets_at: datetime
 
 
 class UsageSnapshot(NamedTuple):
+    """The evaluation and interview allowances reported to the account owner."""
     eval: DailyUsage
     interview: DailyUsage
 
 
 def utc_date(now: datetime | None = None) -> str:
+    """Format a time as YYYY-MM-DD in UTC for daily quota accounting."""
     return (now or datetime.now(UTC)).astimezone(UTC).strftime("%Y-%m-%d")
 
 
@@ -162,6 +173,7 @@ def resets_at(now: datetime | None = None) -> datetime:
 def reserve(
     db: Db, settings: Settings, uid: str, kind: Kind, now: datetime | None = None
 ) -> Reservation:
+    """Take one quota unit for the current day or raise the matching limit error."""
     date = utc_date(now)
     from onolys_api.usage import charge
 
@@ -173,6 +185,7 @@ def reserve(
 
 
 def refuse_cap(kind: Kind, outcome: str) -> NoReturn:
+    """Raise the 429 for the interview quota, concurrent evaluations or daily evaluation quota."""
     if kind == "interview":
         raise ApiError.of(429, "interview_cap_reached", c.INTERVIEW_DAILY_MESSAGE, period="day")
     if outcome == "concurrent":
@@ -181,6 +194,7 @@ def refuse_cap(kind: Kind, outcome: str) -> NoReturn:
 
 
 def release(db: Db, uid: str, reservation: Reservation, refund: bool) -> None:
+    """Settle a reservation on its original day and optionally refund the unit."""
     from onolys_api.usage import charge
 
     charge.release_usage(db, uid, reservation.kind, reservation.date, refund)

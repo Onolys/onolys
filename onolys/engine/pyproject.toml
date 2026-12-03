@@ -29,7 +29,7 @@ line-length = 100
 target-version = "py312"
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "UP", "B"]
+select = ["E", "F", "I", "UP", "B", "D101", "D102", "D103"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -43,4 +43,5 @@ markers = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
+"!src/**" = ["D101", "D102", "D103"]
 "tests/**" = ["E501"]

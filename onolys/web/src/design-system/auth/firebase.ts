@@ -58,7 +58,7 @@ export interface FirebaseServiceOptions {
   emulatorUrl?: string;
 }
 
-const toUser = (u: User | null): AuthUser | null =>
+const /** Copy the account fields used by the UI and preserve the signed-out null value. */ toUser = (u: User | null): AuthUser | null =>
   u ? { uid: u.uid, email: u.email, displayName: u.displayName, emailVerified: u.emailVerified } : null;
 
 const POPUP_FALLBACK = new Set([
@@ -67,8 +67,9 @@ const POPUP_FALLBACK = new Set([
   "auth/web-storage-unsupported",
 ]);
 
-const isMobile = () => /Android|iPhone|iPad|iPod/i.test(globalThis.navigator?.userAgent ?? "");
+const /** Recognize Android and iOS user agents so Google sign-in can go straight to a redirect. */ isMobile = () => /Android|iPhone|iPad|iPod/i.test(globalThis.navigator?.userAgent ?? "");
 
+/** Normalize network failures and non-2xx responses to the same email delivery error. */
 async function emailCall(run: () => Promise<number>): Promise<void> {
   let status: number;
   try {
@@ -79,6 +80,7 @@ async function emailCall(run: () => Promise<number>): Promise<void> {
   if (status < 200 || status >= 300) throw new AuthError("email/unavailable");
 }
 
+/** Connect the app’s account operations to Firebase, with optional Auth emulation and server-sent email. */
 export function createFirebaseAuthService(config: FirebaseWebConfig, options: FirebaseServiceOptions): AuthService {
   const { emailApi, emulatorUrl } = options;
   const app = initializeApp(config);

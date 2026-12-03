@@ -24,6 +24,7 @@ CLIENT_CODES = {"N", "N+", "N-", "R+", "R-", "AB+", "AB-", "AC+", "AC-", "O+", "
 
 
 class AutomiscConverter(Converter):
+    """Prepare transcript and partial gold files from the human-coded counseling and chatbot subsets."""
     dataset_id = "automisc-human"
     source_format = "automisc_zip"
 
@@ -45,9 +46,11 @@ class AutomiscConverter(Converter):
         return sessions
 
     def quality(self, source, session):
+        """Use the high or low label stored for counseling sessions, leaving chatbot sessions unlabeled."""
         return source[session.session_id]["quality"]
 
     def turns(self, source, session):
+        """Require consecutive utterance indexes and map the human labels according to speaker role."""
         ordered = sorted(source[session.session_id]["rows"], key=lambda r: int(r["conv_utt_idx"]))
         numbers = [int(r["conv_utt_idx"]) for r in ordered]
         if numbers != list(range(numbers[0], numbers[0] + len(numbers))):

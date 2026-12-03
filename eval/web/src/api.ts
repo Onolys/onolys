@@ -42,7 +42,7 @@ export type DuplicateRun = Schema['DuplicateRun'];
 export type EngineChangelog = Schema['ChangelogResponse'];
 export type EvalApi = ReturnType<typeof createEvalApi>;
 
-const text = (value: unknown) => typeof value === 'string' && value.trim() ? value : undefined;
+const /** Use nonblank strings from the error body as written. */ text = (value: unknown) => typeof value === 'string' && value.trim() ? value : undefined;
 /** Message from an error body: `{error:{message}}`, FastAPI `{detail: str}` or `{detail:{message}}`; a list `detail` (422) maps to a fixed text because it echoes request input. */
 export function errorText(body: unknown, status: number): string {
   const b = (body && typeof body === 'object' ? body : {}) as { error?: { message?: unknown }; detail?: unknown };
@@ -52,16 +52,19 @@ export function errorText(body: unknown, status: number): string {
   if (Array.isArray(detail)) return 'Some values were not accepted. Check the form and try again.';
   return `Request failed (${status}). Please try again.`;
 }
+/** Carry the HTTP status and optional backend code so callers can react to specific failures. */
 export class ApiError extends Error {
   readonly status: number;
   readonly code?: string;
   constructor(message: string, status: number, code?: string) { super(message); this.name = 'ApiError'; this.status = status; this.code = code; }
 }
+/** Carry the existing run matches so the launch form can offer to reuse them. */
 export class DuplicateRunsError extends ApiError {
   constructor(readonly matches: DuplicateRun[]) {
     super('Duplicate runs', 409, 'duplicate_runs');
   }
 }
+/** Build the eval client with structured HTTP errors and a separate transport for signed recording uploads. */
 export function createEvalApi(base: string, fetcher: typeof fetch, storageFetch: typeof fetch = (input, init) => fetch(input, init)) {
   const baseUrl = new URL(base || '/', globalThis.location?.href).href.replace(/\/$/, '');
   const client = createClient<paths>({ baseUrl, fetch: fetcher });

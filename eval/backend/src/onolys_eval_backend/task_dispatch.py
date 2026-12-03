@@ -10,6 +10,7 @@ from onolys_eval_backend.cell_worker import CellTask
 
 
 def bind_local_tasks(services):
+    """Route in-process tasks to the worker handlers with status codes for retry decisions."""
     from onolys_eval_backend.eval_delete import dispatch_delete
     from onolys_eval_backend.scheduler.tasks import dispatch_sweep, dispatch_tick
     from onolys_eval_backend.uploads.transcribe import dispatch_transcribe

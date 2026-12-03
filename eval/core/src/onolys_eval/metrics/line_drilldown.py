@@ -16,6 +16,7 @@ NO_RESULT = "no result"
 
 
 def _missing_reason(runs: Sequence[ParsedRun], engine: str) -> str | None:
+    """Distinguish an absent run from a run that cannot be scored by transcript turn."""
     if not runs:
         return NO_RESULT
     return NO_LINE_OUTPUT if no_line_output(runs, engine) else None
@@ -32,6 +33,7 @@ def instance_snippet(run: ParsedRun, instance: Instance, turn: TurnView | None) 
 
 def _repeat_reasons(run: ParsedRun, turns: Mapping[str, TurnView],
                     quote_only: bool) -> dict[str, list[dict[str, Any]]]:
+    """Group instance snippets by known turn and include rationales when the evaluation supports them."""
     by_turn: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for instance in run.instances:
         turn = turns.get(instance.turn_id)

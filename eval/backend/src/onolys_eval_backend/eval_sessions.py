@@ -29,11 +29,13 @@ class SessionImportError(ValueError):
 
 
 class BlobRef(BaseModel):
+    """Location and content digest for a pinned transcript or reference label object."""
     sha256: str
     path: str
 
 
 class EvalSession(Doc):
+    """Fixed transcript, labels, and coding inputs shared by all cells using the session."""
     sid: str
     input_sha256: str
     transcript_ref: BlobRef
@@ -80,6 +82,7 @@ def legacy_session_set_hash(sessions: list[EvalSession]) -> str:
 
 
 def matches_saved_set(sessions: list[EvalSession], canonical: str, saved: str) -> bool:
+    """Accept the current comparison hash or the older hash without per-session settings."""
     return saved == canonical or saved == legacy_session_set_hash(sessions)
 
 
@@ -91,6 +94,7 @@ def session_set_hash(sessions: list[EvalSession]) -> str:
 
 @dataclass(frozen=True)
 class SessionSource:
+    """Source paths and coding choices supplied before the session inputs are pinned."""
     dataset_id: str | None
     dataset_session_id: str
     source: str
@@ -104,6 +108,7 @@ class SessionSource:
 
 
 def _pin(blobs, prefix: str, payload: dict) -> BlobRef:
+    """Store canonical JSON under its digest and repair an object whose bytes differ."""
     digest = canonical_sha256(payload)
     ref = BlobRef(sha256=digest, path=f"{prefix}/{digest}.json")
     data = canonical_bytes(payload)
@@ -147,6 +152,7 @@ def resolve_gold(reader, source: SessionSource, transcript: Transcript, span) ->
 
 
 def ensure_session(services, source: SessionSource) -> str:
+    """Validate and pin the run inputs, then create or reuse their content-derived session ID."""
     reader = services.datasets if source.source == "dataset" else services.session_bucket
     try:
         transcript = validate_transcript_input(read_json(reader, source.transcript_path))
@@ -183,6 +189,7 @@ def ensure_session(services, source: SessionSource) -> str:
 
 
 def session_fingerprint(session: EvalSession) -> str:
+    """Hash coding inputs and source identity independently of the title and stored IDs."""
     return canonical_sha256(session.model_dump(exclude={"id", "sid", "title", "input_sha256"}))
 
 
@@ -190,6 +197,7 @@ class SessionOps:
     """Mixed into the repository; uses its `db` and `sessions`."""
 
     def create_session(self, session: EvalSession) -> None:
+        """Save inputs once and verify an existing ID has the same full fingerprint."""
         ref = self.sessions.document(session.sid)
 
         def create(txn):
@@ -203,12 +211,14 @@ class SessionOps:
         in_transaction(self.db, create)
 
     def get_session(self, sid: str) -> EvalSession | None:
+        """Load the pinned input record for one ID, or return None if it is missing."""
         try:
             return get_unowned_doc(self.db, self.sessions.document(sid).path, EvalSession)
         except NotFoundError:
             return None
 
     def get_sessions(self, sids: Iterable[str]) -> dict[str, EvalSession]:
+        """Fetch the requested input records in one batch and omit missing documents."""
         refs = [self.sessions.document(sid) for sid in sids]
         if not refs:
             return {}

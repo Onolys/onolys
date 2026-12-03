@@ -20,21 +20,25 @@ from onolys_eval_backend.constants import (
 
 
 class DatasetInput(TypedDict):
+    """A reference dataset and the sessions selected from its manifest."""
     dataset_id: str
     session_ids: list[str]
 
 
 class UploadInput(TypedDict):
+    """A saved upload used as the only session for a run."""
     upload_id: str
 
 
 class Combo(TypedDict):
+    """One model configuration combining a model, a tier and a reasoning effort."""
     model: str
     tier: str
     effort: str
 
 
 class Usage(TypedDict):
+    """Token counts for completed work, with call count and cost when available."""
     input_tokens: int
     output_tokens: int
     calls: NotRequired[int]
@@ -42,19 +46,23 @@ class Usage(TypedDict):
 
 
 class ErrorCode(TypedDict):
+    """A public error identifier that clients can look up in the error catalog."""
     code: str
 
 
 class UnitError(ErrorCode):
+    """A unit failure with an error code and optional client-facing detail."""
     message: NotRequired[str]
 
 
 class SavedRun(TypedDict):
+    """The identity and current state of a persisted evaluation run."""
     run_id: str
     status: RunStatus
 
 
 class RunSummary(SavedRun):
+    """The saved configuration and progress shown in run history."""
     launch_id: str
     created_at: str
     name: NotRequired[str | None]
@@ -89,6 +97,7 @@ class RunSummary(SavedRun):
 
 
 class RunUnit(TypedDict):
+    """The progress and available results for one planned session repeat."""
     unit_id: str
     session_id: str
     run_id: NotRequired[str | None]
@@ -111,37 +120,45 @@ class RunUnit(TypedDict):
 
 
 class RunDetail(RunSummary):
+    """A saved run with its per-unit progress and results summary."""
     units: list[RunUnit]
 
 
 class RunHistory(TypedDict):
+    """One page of visible runs with a cursor when more results are available."""
     runs: list[RunSummary]
     next_cursor: NotRequired[str | None]
 
 
 class CreatedRun(SavedRun):
+    """A newly saved run for one evaluation and model configuration."""
     engine: str
     combo_key: str
 
 
 class LaunchResult(TypedDict):
+    """The runs created together from one selection of evaluations and model configurations."""
     launch_id: str
     runs: list[CreatedRun]
 
 
 class RerunResult(CreatedRun):
+    """A fresh run and its launch ID, created from a saved configuration."""
     launch_id: str
 
 
 class CancelResult(SavedRun):
+    """The run state and recorded cancellation time after a cancellation request."""
     cancelled_at: NotRequired[str | None]
 
 
 class DeleteRequest(BaseModel):
+    """Confirm which saved run to delete by repeating its ID."""
     confirm_run_id: str
 
 
 class DuplicateRun(TypedDict):
+    """A visible active or completed run matching the requested execution settings."""
     run_id: str
     engine: str
     combo_key: str
@@ -151,11 +168,13 @@ class DuplicateRun(TypedDict):
 
 
 class DuplicateMatch(ErrorCode):
+    """A duplicate warning with the existing runs that match the launch."""
     code: Literal["duplicate_runs"]
     matches: list[DuplicateRun]
 
 
 class DuplicateRunsResponse(TypedDict):
+    """A conflict response listing the runs that already use the requested settings."""
     error: DuplicateMatch
 
 
@@ -164,6 +183,7 @@ Repeats = Annotated[Literal[1, 3], Field(description="Number of repetitions: 1 o
 
 
 class InputRef(BaseModel):
+    """The source of the transcripts for a run, either dataset sessions or a saved upload."""
     model_config = ConfigDict(extra="forbid")
     dataset_id: str | None = None
     session_ids: list[str] | None = None
@@ -171,6 +191,7 @@ class InputRef(BaseModel):
 
     @model_validator(mode="after")
     def one_source(self):
+        """Require a valid upload ID alone or a dataset ID with distinct session IDs."""
         if self.upload_id is not None:
             if (
                 not re.fullmatch(DOC_ID_PATTERN, self.upload_id)
@@ -189,6 +210,7 @@ class InputRef(BaseModel):
 
 
 class Selection(BaseModel):
+    """The models, tiers and reasoning efforts to expand into run configurations."""
     model_config = ConfigDict(extra="forbid")
     models: list[str] = Field(default_factory=list)
     tiers: list[str] = Field(default_factory=list)
@@ -196,17 +218,20 @@ class Selection(BaseModel):
 
     @model_validator(mode="after")
     def unique(self):
+        """Reject repeated choices within any of the three selection lists."""
         if any(len(set(v)) != len(v) for v in (self.models, self.tiers, self.efforts)):
             raise ValueError("Invalid run selection")
         return self
 
 
 class RunMetadata(BaseModel):
+    """Optional text shown alongside a saved run in history."""
     name: str | None = Field(default=None, max_length=MAX_RUN_NAME_CHARS)
     description: str | None = Field(default=None, max_length=MAX_DESCRIPTION_CHARS)
 
 
 class RunRequest(RunMetadata):
+    """Inputs and execution choices used to create a launch of evaluation runs."""
     model_config = ConfigDict(extra="forbid")
     input: InputRef
     engines: list[str] = Field(min_length=1)
@@ -221,12 +246,14 @@ class RunRequest(RunMetadata):
     @field_validator("repeats", mode="before")
     @classmethod
     def check_repeats(cls, value):
+        """Require a JSON integer before checking the allowed repeat counts."""
         if type(value) is not int:
             raise ValueError("Invalid repeat count")
         return value
 
     @model_validator(mode="after")
     def check_selection(self):
+        """Validate evaluation IDs and enforce the dataset rules for sharing and coded spans."""
         if (
             len(set(self.engines)) != len(self.engines)
             or not set(self.engines) <= set(Engine.evaluations())
@@ -240,6 +267,7 @@ class RunRequest(RunMetadata):
 
 
 class RerunRequest(BaseModel):
+    """Optionally replace the display name when creating a run from saved inputs."""
     model_config = ConfigDict(extra="forbid")
     name: str | None = Field(default=None, max_length=MAX_RUN_NAME_CHARS)
 

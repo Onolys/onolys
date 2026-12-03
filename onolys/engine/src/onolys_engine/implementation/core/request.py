@@ -25,6 +25,7 @@ ProgressCb = Callable[[Stage, StageStatus], None]
 
 
 class RunRequest(BaseModel):
+    """Session input and coding choices supplied by the caller for one evaluation."""
     transcript: Transcript
     speaker_map: dict[str, str] = Field(default_factory=dict)
     change_goal: str | None = Field(default=None, max_length=MAX_CHANGE_GOAL_CHARS)
@@ -46,6 +47,7 @@ class RunRequest(BaseModel):
 
 
 class RunOptions(BaseModel):
+    """Runtime controls and services supplied separately from the session input."""
     model_config = {"arbitrary_types_allowed": True}
 
     llm: Any = None  # LLMClient

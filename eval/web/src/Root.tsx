@@ -19,7 +19,8 @@ import { Shell } from './Shell';
 import { createAuthFetch } from './authFetch';
 import { Button, ErrorRecovery, SlowStartNotice } from '@ds';
 
-const browserFetch: typeof fetch = (input, init) => fetch(input, init);
+const /** Send requests through the browser by default, with a replaceable transport at the app entry point. */ browserFetch: typeof fetch = (input, init) => fetch(input, init);
+/** Set up query caching and route visitors according to their sign-in and verification state. */
 export function Root({ service, baseFetch = browserFetch }: { service: AuthService; baseFetch?: typeof fetch }) {
   const [queryClient] = useState(createEvalQueryClient);
   return <ErrorBoundary standalone><QueryClientProvider client={queryClient}><AuthProvider service={service}><BrowserRouter><Routes>
@@ -40,11 +41,13 @@ function EvalUnverified() {
     <Button type="button" onClick={() => void signOut()}>Sign out</Button>
   </div>;
 }
+/** Remount the protected app when the signed-in account changes so session state starts fresh. */
 function AllowedApp({ baseFetch }: { baseFetch: typeof fetch }) {
   const { user } = useAuth();
   return user ? <AuthenticatedApp key={user.uid} uid={user.uid} baseFetch={baseFetch} /> : null;
 }
 
+/** Check backend access before showing eval screens and stop requests from an inactive session. */
 function AuthenticatedApp({ baseFetch, uid }: { baseFetch: typeof fetch; uid: string }) {
   const { service } = useAuth();
   const sessionActive = useRef(false);

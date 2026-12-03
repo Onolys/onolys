@@ -2,6 +2,7 @@
   "components": {
     "schemas": {
       "AudioReadResponse": {
+        "description": "Temporary access to the original recording, with the time that access expires.",
         "properties": {
           "expires_at": {
             "format": "date-time",
@@ -22,6 +23,7 @@
       },
       "AudioUploadRequest": {
         "additionalProperties": false,
+        "description": "The browser's file details, used to choose a supported format and sign a PUT.",
         "properties": {
           "content_type": {
             "default": "",
@@ -51,6 +53,7 @@
         "type": "object"
       },
       "AudioUploadResponse": {
+        "description": "A signed PUT and the headers the client must send to stage the recording.",
         "properties": {
           "required_headers": {
             "additionalProperties": {
@@ -78,6 +81,7 @@
         "type": "object"
       },
       "CancelResult": {
+        "description": "Whether stopping processing consumed a unit of the caller's daily allowance.",
         "properties": {
           "counted": {
             "description": "Did the cancel use a unit of the daily limit",
@@ -246,6 +250,7 @@
       },
       "ConfirmRequest": {
         "additionalProperties": false,
+        "description": "The transcript label to treat as the clinician during coding.",
         "properties": {
           "clinician_speaker": {
             "maxLength": 200,
@@ -261,6 +266,7 @@
         "type": "object"
       },
       "ConfirmResponse": {
+        "description": "The selected clinician label and the processing state after confirmation.",
         "properties": {
           "clinician_speaker": {
             "title": "Clinician Speaker",
@@ -279,6 +285,7 @@
       },
       "CreateInterviewRequest": {
         "additionalProperties": false,
+        "description": "The practice client to call and an optional override of its default voice.",
         "properties": {
           "client": {
             "anyOf": [
@@ -319,6 +326,7 @@
       },
       "CreateSessionRequest": {
         "additionalProperties": false,
+        "description": "Settings for a new session built from a recording, transcript or practice interview.",
         "properties": {
           "client": {
             "anyOf": [
@@ -399,6 +407,7 @@
         "type": "object"
       },
       "CreateSessionResponse": {
+        "description": "Acknowledgement clients can use to continue uploading inputs or follow processing.",
         "properties": {
           "session": {
             "$ref": "#/components/schemas/SessionRef"
@@ -411,6 +420,7 @@
         "type": "object"
       },
       "DraftRating": {
+        "description": "A working copy that autosave can replace as the caller edits the card.",
         "properties": {
           "card": {
             "additionalProperties": true,
@@ -431,12 +441,14 @@
         "type": "object"
       },
       "Empty": {
+        "description": "The acknowledgement body shared by both accepted email requests.",
         "properties": {},
         "title": "Empty",
         "type": "object"
       },
       "EndInterviewRequest": {
         "additionalProperties": false,
+        "description": "The caller's choice to finish or discard a practice call, with optional recorder details.",
         "properties": {
           "client": {
             "anyOf": [
@@ -460,6 +472,7 @@
         "type": "object"
       },
       "ErrorDetailModel": {
+        "description": "One failure reason exposed to API clients, with a stable code and optional context.",
         "properties": {
           "code": {
             "enum": [
@@ -608,6 +621,7 @@
         "type": "object"
       },
       "FinalRating": {
+        "description": "The stored revision of the submitted card, which may record an explicit skip.",
         "properties": {
           "card": {
             "additionalProperties": true,
@@ -632,6 +646,7 @@
         "type": "object"
       },
       "Flags": {
+        "description": "Milestones showing which inputs are available for the coding pipeline.",
         "properties": {
           "has_rating": {
             "title": "Has Rating",
@@ -660,6 +675,7 @@
         "type": "object"
       },
       "Healthz": {
+        "description": "A liveness response that identifies the running build and service mode.",
         "properties": {
           "code_version": {
             "title": "Code Version",
@@ -683,6 +699,7 @@
         "type": "object"
       },
       "InterviewLimits": {
+        "description": "The elapsed-time thresholds for a warning and a forced stop.",
         "properties": {
           "max_s": {
             "title": "Max S",
@@ -701,6 +718,7 @@
         "type": "object"
       },
       "InterviewResponse": {
+        "description": "The practice call's state and the connection details clients need for audio.",
         "properties": {
           "duration_s": {
             "anyOf": [
@@ -757,6 +775,7 @@
         "type": "object"
       },
       "KindUsage": {
+        "description": "The daily quota snapshot for one metered activity.",
         "properties": {
           "day": {
             "$ref": "#/components/schemas/Period"
@@ -769,6 +788,7 @@
         "type": "object"
       },
       "OutputValidation": {
+        "description": "Attempt count and a bounded list of schema issues from the final failed check.",
         "properties": {
           "attempts": {
             "maximum": 2.0,
@@ -792,6 +812,7 @@
         "type": "object"
       },
       "OutputValidationIssue": {
+        "description": "One problem found when checking generated data against the report schema.",
         "properties": {
           "message": {
             "title": "Message",
@@ -810,6 +831,7 @@
         "type": "object"
       },
       "Period": {
+        "description": "An allowance window with its consumed amount and next reset time.",
         "properties": {
           "cap": {
             "title": "Cap",
@@ -835,6 +857,7 @@
       },
       "RatingRequest": {
         "additionalProperties": false,
+        "description": "A self-rating card for autosave or final submission, including an explicit skip.",
         "properties": {
           "card": {
             "additionalProperties": true,
@@ -862,6 +885,7 @@
         "type": "object"
       },
       "RatingSaved": {
+        "description": "Acknowledgement of a draft save or a revision the caller has finalized.",
         "properties": {
           "final": {
             "title": "Final",
@@ -914,6 +938,7 @@
         "type": "object"
       },
       "RatingView": {
+        "description": "The latest submitted card, if any. A draft can be included before the first submission\nor when it is newer than the latest submitted card.",
         "properties": {
           "draft": {
             "anyOf": [
@@ -924,7 +949,7 @@
                 "type": "null"
               }
             ],
-            "description": "Only when newer than the last final"
+            "description": "Included before the first submission or when newer than the latest submitted card"
           },
           "final": {
             "anyOf": [
@@ -941,6 +966,7 @@
         "type": "object"
       },
       "ReportList": {
+        "description": "The available result versions for a session in ascending version order.",
         "properties": {
           "items": {
             "items": {
@@ -957,6 +983,7 @@
         "type": "object"
       },
       "ReportListItem": {
+        "description": "Metadata for choosing a stored result and finding the coding job that produced it.",
         "properties": {
           "created_at": {
             "format": "date-time",
@@ -986,6 +1013,7 @@
         "type": "object"
       },
       "ReportView": {
+        "description": "A stored result with its version information and the original typed report body.",
         "properties": {
           "created_at": {
             "format": "date-time",
@@ -1028,6 +1056,7 @@
       },
       "ResetRequest": {
         "additionalProperties": false,
+        "description": "The address to look up before sending a password reset link.",
         "properties": {
           "email": {
             "maxLength": 254,
@@ -1043,6 +1072,7 @@
         "type": "object"
       },
       "RetryStarted": {
+        "description": "The resumed processing state and the new job ID when coding restarts.",
         "properties": {
           "run_id": {
             "anyOf": [
@@ -1067,6 +1097,7 @@
         "type": "object"
       },
       "RunList": {
+        "description": "The coding attempts available for one session, ordered from earliest to latest.",
         "properties": {
           "items": {
             "items": {
@@ -1084,6 +1115,7 @@
       },
       "RunRequest": {
         "additionalProperties": false,
+        "description": "Optional overrides for a coding job that reuses the session's transcript.",
         "properties": {
           "coded_span": {
             "anyOf": [
@@ -1128,6 +1160,7 @@
         "type": "object"
       },
       "RunStarted": {
+        "description": "Acknowledgement with the identifier clients can use to follow the queued job.",
         "properties": {
           "run_id": {
             "title": "Run Id",
@@ -1145,6 +1178,7 @@
         "type": "object"
       },
       "RunView": {
+        "description": "A coding job's progress, settings and any diagnostics recorded by the worker.",
         "properties": {
           "attempts": {
             "title": "Attempts",
@@ -1283,6 +1317,7 @@
         "type": "object"
       },
       "ScenarioList": {
+        "description": "The practice options and voices available to the caller.",
         "properties": {
           "scenarios": {
             "items": {
@@ -1308,6 +1343,7 @@
         "type": "object"
       },
       "ScenarioPublic": {
+        "description": "A practice client description for the picker, including its default voice.",
         "properties": {
           "difficulty": {
             "title": "Difficulty",
@@ -1372,6 +1408,7 @@
         "type": "object"
       },
       "SessionDetail": {
+        "description": "A progress snapshot with input milestones, recovery details and related URLs.",
         "properties": {
           "audio_s": {
             "anyOf": [
@@ -1642,6 +1679,7 @@
         "type": "object"
       },
       "SessionErrorInfo": {
+        "description": "A failure reason clients can use to choose an error message or recovery action.",
         "properties": {
           "code": {
             "title": "Code",
@@ -1655,6 +1693,7 @@
         "type": "object"
       },
       "SessionList": {
+        "description": "A page of history rows and the cursor to request older entries.",
         "properties": {
           "items": {
             "items": {
@@ -1682,6 +1721,7 @@
         "type": "object"
       },
       "SessionListItem": {
+        "description": "A history row with progress state and pointers to available results.",
         "properties": {
           "counted": {
             "anyOf": [
@@ -1776,6 +1816,7 @@
         "type": "object"
       },
       "SessionRef": {
+        "description": "The ID and state clients use to follow processing for the affected session.",
         "properties": {
           "id": {
             "title": "Id",
@@ -1807,6 +1848,7 @@
         "type": "object"
       },
       "SpeakerInfo": {
+        "description": "A label, turn count and sample lines to help identify who spoke.",
         "properties": {
           "samples": {
             "description": "Up to 3 of the speaker's first lines",
@@ -1834,6 +1876,7 @@
         "type": "object"
       },
       "SpeakersView": {
+        "description": "The transcript's speaker labels and any current clinician assignment.",
         "properties": {
           "clinician_speaker": {
             "anyOf": [
@@ -1861,6 +1904,7 @@
         "type": "object"
       },
       "SttInfo": {
+        "description": "Speech recognition configuration and optional details from the completed transcription.",
         "properties": {
           "language": {
             "default": "",
@@ -1892,6 +1936,7 @@
         "type": "object"
       },
       "SttRun": {
+        "description": "Records which provider and settings were used to transcribe the audio.",
         "properties": {
           "adapter_version": {
             "title": "Adapter Version",
@@ -2012,6 +2057,7 @@
       },
       "TranscriptView": {
         "additionalProperties": false,
+        "description": "The session's turns plus the clinician selection, when available.",
         "properties": {
           "clinician_speaker": {
             "anyOf": [
@@ -2062,6 +2108,7 @@
         "type": "object"
       },
       "UploadLimits": {
+        "description": "Accepted recording formats and size, duration, transcript and coding limits.",
         "properties": {
           "coded_max_duration_s": {
             "description": "Longest coded portion, seconds",
@@ -2133,6 +2180,7 @@
         "type": "object"
       },
       "Usage": {
+        "description": "The caller's separate daily allowances for coding and practice interviews.",
         "properties": {
           "eval": {
             "$ref": "#/components/schemas/KindUsage"
@@ -2150,6 +2198,7 @@
       },
       "VerificationRequest": {
         "additionalProperties": false,
+        "description": "An optional in-app destination to open after the signed-in user verifies.",
         "properties": {
           "next": {
             "anyOf": [
@@ -2453,6 +2502,7 @@
     },
     "/v1/interviews/{id}": {
       "get": {
+        "description": "Check the state of a practice call you own and its elapsed time when available.",
         "operationId": "getInterview",
         "parameters": [
           {
@@ -2667,6 +2717,7 @@
     },
     "/v1/runs/{run_id}": {
       "get": {
+        "description": "Read a coding job by ID, including its stage and any recorded diagnostics.",
         "operationId": "getRun",
         "parameters": [
           {
@@ -2765,6 +2816,7 @@
     },
     "/v1/scenarios": {
       "get": {
+        "description": "Browse practice client profiles and the available voices before starting a call.",
         "operationId": "listScenarios",
         "responses": {
           "200": {
@@ -3255,6 +3307,7 @@
     },
     "/v1/sessions/{id}/audio": {
       "get": {
+        "description": "Get a signed download URL for the original recording, along with its expiry time.",
         "operationId": "getAudio",
         "parameters": [
           {
@@ -3692,6 +3745,7 @@
     },
     "/v1/sessions/{id}/rating": {
       "get": {
+        "description": "Load the latest submitted card, if any, and include a draft before the first submission\nor when it is newer than the latest submitted card.",
         "operationId": "getRating",
         "parameters": [
           {
@@ -3782,7 +3836,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "The latest final revision and, if newer, the autosaved draft",
+        "summary": "Load the latest submitted card and any current draft",
         "tags": [
           "rating"
         ]
@@ -3897,6 +3951,7 @@
     },
     "/v1/sessions/{id}/reports": {
       "get": {
+        "description": "Find the available result versions and the coding job that produced each one.",
         "operationId": "listReports",
         "parameters": [
           {
@@ -4204,6 +4259,7 @@
     },
     "/v1/sessions/{id}/runs": {
       "get": {
+        "description": "Read the coding attempts for this session, ordered from earliest to latest.",
         "operationId": "listRuns",
         "parameters": [
           {
@@ -4885,6 +4941,7 @@
     },
     "/v1/upload-limits": {
       "get": {
+        "description": "Check accepted formats and limits before uploading audio or a transcript.",
         "operationId": "getUploadLimits",
         "responses": {
           "200": {
@@ -4951,6 +5008,7 @@
     },
     "/v1/usage": {
       "get": {
+        "description": "Check your daily allowance, amount used and reset time for each metered activity.",
         "operationId": "getUsage",
         "responses": {
           "200": {

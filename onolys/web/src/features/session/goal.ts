@@ -6,12 +6,12 @@ import type { ApiError } from "@/api/errors";
 import type { RatingCard } from "@/api/types";
 
 /** The goal stored in a draft or final card; empty when none. */
-export const goalFromCard = (card: RatingCard | undefined): string => card?.change_goal ?? "";
+export const /** Read the stored change goal so a form can restore it without handling absent cards itself. */ goalFromCard = (card: RatingCard | undefined): string => card?.change_goal ?? "";
 
-export const goalCard = (goal: string): RatingCard => ({ change_goal: goal });
+export const /** Wrap the change goal in the rating payload expected by the session API. */ goalCard = (goal: string): RatingCard => ({ change_goal: goal });
 
 /** Local blocker for the goal (blank), or undefined when fine. */
-export const goalIssue = (goal: string): string | undefined => (goal.trim() === "" ? "Change goal is required." : undefined);
+export const /** Block empty or whitespace-only change goals before sending the form. */ goalIssue = (goal: string): string | undefined => (goal.trim() === "" ? "Change goal is required." : undefined);
 
 /**
  * Field message from a 422 `rating_invalid` detail for `change_goal`. The message is chosen locally; server

@@ -76,6 +76,7 @@
   "$id": "transcript-view.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
+  "description": "The session's turns plus the clinician selection, when available.",
   "properties": {
     "clinician_speaker": {
       "anyOf": [

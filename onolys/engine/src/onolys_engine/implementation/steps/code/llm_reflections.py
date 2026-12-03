@@ -46,6 +46,7 @@ NO_MARKER_REASON = "No complex-reflection marker applies; simple by the manual's
 
 
 def _words(text: str, limit: int, *, last: bool) -> str:
+    """Trim context at either end and keep the original spacing if nothing is cut."""
     words = text.split()
     if len(words) <= limit:
         return text
@@ -74,6 +75,7 @@ def _items(state: State, reflections: list[Instance]) -> list[dict]:
 
 
 def _prefix(state: State, prompt: str, group: list[str], model: type[BaseModel]) -> str:
+    """Fill the judging instructions with the selected code definitions and reply format."""
     data = state.ctx.protocol.data
     return render(
         read_prompt(state.ctx, prompt),

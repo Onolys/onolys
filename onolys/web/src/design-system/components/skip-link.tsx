@@ -5,6 +5,7 @@ export type SkipLinkProps = Omit<ComponentProps<"a">, "href"> & {
   targetId?: string;
 };
 
+/** Move keyboard focus to the main content on activation while preserving modified link clicks. */
 export function SkipLink({
   targetId = "main", children = "Skip to main content", onClick, className, ...props
 }: SkipLinkProps) {

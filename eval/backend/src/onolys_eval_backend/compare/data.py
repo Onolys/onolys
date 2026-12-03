@@ -45,6 +45,7 @@ class CompareData:
 
     @property
     def dataset_notes(self):
+        """Show the manifest's notes, or an empty list if the manifest is unavailable."""
         return self.dataset_info["dataset_notes"]
 
     @cached_property

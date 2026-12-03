@@ -29,6 +29,7 @@ export interface ApiClientOptions {
 const IDEMPOTENCY_HEADER = "Idempotency-Key";
 const CLIENT_VERSION_HEADER = "X-Client-Version";
 
+/** Restrict idempotency keys to POST requests at the session collection under the configured API base. */
 function isCreateSession(request: Request, baseUrl: string): boolean {
   if (request.method !== "POST") return false;
   const path = new URL(request.url, "http://localhost").pathname.replace(/\/+$/, "");
@@ -36,6 +37,7 @@ function isCreateSession(request: Request, baseUrl: string): boolean {
   return path === `${base}/sessions`;
 }
 
+/** Build the typed client with bearer-token replay, a build header, and idempotency keys for session creation. */
 export function createApiClient(opts: ApiClientOptions) {
   const baseUrl = opts.baseUrl ?? DEFAULT_BASE_URL;
   const authedFetch = createAuthReplayFetch({

@@ -12,6 +12,8 @@ from .types import DecisionAnswer, DecisionRequest, DecisionResult, MetricsColle
 def _validate_answers(
     req: DecisionRequest, answers: Mapping[str, object]
 ) -> dict[str, DecisionAnswer]:
+    """Require each requested answer to use allowed labels and finite probabilities from zero to
+    one."""
     validated = {}
     for question in req.questions:
         answer = answers.get(question.name)
@@ -39,6 +41,7 @@ def _validate_answers(
 
 
 def _total_usage(responses: list[Usage]) -> Usage:
+    """Sum token counts across responses and report a cost only when every response gives one."""
     costs = [usage.cost_usd for usage in responses]
     return Usage(
         input_tokens=sum(usage.input_tokens for usage in responses),

@@ -36,6 +36,7 @@ class RatingDraftDoc(Doc):
 
 
 def latest_rating(db: Db, uid: str, sid: str) -> RatingDoc | None:
+    """Read the newest saved revision, omitting the autosave record."""
     page = query(
         db,
         paths.child_collection(sid, c.RATINGS_COLLECTION),
@@ -48,11 +49,13 @@ def latest_rating(db: Db, uid: str, sid: str) -> RatingDoc | None:
 
 
 def put_rating_draft(db: Db, uid: str, sid: str, draft: RatingDraftDoc) -> None:
+    """Replace the single autosave record after checking session ownership."""
     ref = child_ref(db, session_ref(db, uid, sid), c.RATINGS_COLLECTION, c.RATING_DRAFT_ID)
     create_child(db, uid, sid, ref, draft.to_store(), exclusive=False)
 
 
 def get_rating_draft(db: Db, uid: str, sid: str) -> RatingDraftDoc | None:
+    """Read the owner's autosave record, if one exists."""
     session_ref(db, uid, sid)
     return optional_doc(
         db, paths.child(sid, c.RATINGS_COLLECTION, c.RATING_DRAFT_ID), RatingDraftDoc, uid

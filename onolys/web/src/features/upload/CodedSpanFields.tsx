@@ -13,6 +13,7 @@ export interface CodedSpanFieldsProps {
   maxMinutes?: string;
 }
 
+/** Collect an optional start and exclusive end in minutes and seconds, with the configured duration limit. */
 export function CodedSpanFields({ start, end, onStart, onEnd, disabled, issue, maxMinutes }: CodedSpanFieldsProps) {
   return (
     <fieldset disabled={disabled} className="m-0 grid min-w-0 gap-2 border-0 p-0">

@@ -17,8 +17,9 @@ export interface SpeakerGateProps {
 }
 
 /** An opaque diarization id (`spk_0`) reads as "Speaker 1"; a label the transcript really carries (a name) is kept. Nothing is invented. */
-const speakerLabel = (speaker: string, index: number) => (/^spk_\d+$/.test(speaker) ? `Speaker ${index + 1}` : `Speaker ${speaker}`);
+const /** Replace generated diarization IDs with numbered choices and preserve other speaker labels. */ speakerLabel = (speaker: string, index: number) => (/^spk_\d+$/.test(speaker) ? `Speaker ${index + 1}` : `Speaker ${speaker}`);
 
+/** Load transcript speaker choices and let the user confirm who played the practitioner. */
 export function SpeakerGate({ sessionId }: SpeakerGateProps) {
   const client = useApiClient();
   const speakers = useQuery({

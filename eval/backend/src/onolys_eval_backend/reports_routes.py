@@ -43,6 +43,7 @@ SavedView = Annotated[tuple[CompareLoader, CompareProjection, list[str]], Depend
 
 
 def _line_matches(v):
+    """Count aligned human-coded turns per session, with null for changed transcripts."""
     return [{"session_id": sid, "matched_lines": None if s.transcript_changed else len(aligned(
         LineSession(sid, s.gold, s.turns, {}), frozenset(s.gold.counts)))}
         for sid, s in v.projection.sessions.items()]
@@ -63,6 +64,7 @@ def envelope(v):
 
 
 def _report_file(request, data):
+    """Select the shared report layout and reject comparisons across evaluation families."""
     families = [request.app.state.reports[combo["engine"]]
                 for combo in data.projection.group["combos"]]
     if len({family.id for family in families}) != 1:
@@ -71,6 +73,7 @@ def _report_file(request, data):
 
 
 def _codes():
+    """List protocol count code definitions and the categories for zero or multiple codes."""
     items = Engine.load(DEFAULT_EVALUATION).protocol().data["items"]
     return [{key: item[key] for key in ("id", "label", "definition")}
             for item in items if item["kind"] == "count"] + [
@@ -81,6 +84,7 @@ def _codes():
 
 @compare_router.get("/reports", response_model=Reports)
 def list_reports(request: Request, data: CompareView):
+    """List the report tabs and count code definitions for the selected comparison."""
     family = _report_file(request, data)
     return {"evaluation": family.id,
             "tabs": [{"id": tab.id, "title": tab.title} for tab in family.tabs],
@@ -89,6 +93,7 @@ def list_reports(request: Request, data: CompareView):
 
 @compare_router.get("/reports/{tab_id}", response_model=Report)
 def get_report(request: Request, tab_id: str, data: CompareView):
+    """Get the selected report tab with computed metrics, coverage, and cohort information."""
     family = _report_file(request, data)
     tab = next((tab for tab in family.tabs if tab.id == tab_id), None)
     if tab is None:
@@ -98,6 +103,7 @@ def get_report(request: Request, tab_id: str, data: CompareView):
 
 
 def _snippet(run, instance):
+    """Attach the session, combo, repeat, and turn to an instance's evidence."""
     turn = next((t for t in run.turns if t.id == instance.turn_id), None)
     return {"session_id": run.cell["sid"], "combo_key": run.cell["combo_key"],
             "repeat": run.cell["repeat"], "turn_id": instance.turn_id,
@@ -105,6 +111,7 @@ def _snippet(run, instance):
 
 
 def _cursor_decode(cursor, scope):
+    """Read a nonnegative page offset only if the cursor matches the current filters."""
     try:
         data = json.loads(base64.urlsafe_b64decode(cursor))
         if data["scope"] == scope and type(data["offset"]) is int and data["offset"] >= 0:
@@ -115,6 +122,7 @@ def _cursor_decode(cursor, scope):
 
 
 def _human_notes(v, code, session):
+    """Associate human coder notes with aligned count codes, skipping changed transcripts."""
     rows = []
     for sid, saved in v.projection.sessions.items():
         if saved.transcript_changed or session is not None and sid != session:
@@ -135,6 +143,7 @@ def _human_notes(v, code, session):
 def reasoning(v: CompareView, code: str | None = None, combo: str | None = None,
               session: str | None = None, kind: str | None = None,
               cursor: str | None = Query(None, max_length=2048)):
+    """Page through coding evidence and eligible human notes, grouped by code or rating."""
     if combo is not None and combo not in v.keys or code and code not in (*COUNT_IDS, *GLOBAL_IDS) \
             or kind not in (None, "global"):
         fail(422, "invalid_filter")
@@ -175,10 +184,12 @@ def reasoning(v: CompareView, code: str | None = None, combo: str | None = None,
 
 
 def _engines(v):
+    """Index the evaluation used by each model and configuration combination."""
     return {c["combo_key"]: c["engine"] for c in v.combos}
 
 
 def _checked_turns(read_turns, projection, sid):
+    """Load source turns, returning 409 for changes and 404 for missing sources."""
     try:
         return read_turns(projection, sid)
     except TranscriptChanged:
@@ -188,6 +199,7 @@ def _checked_turns(read_turns, projection, sid):
 
 
 def _session(v, sid):
+    """Pair one session's comparison results with its verified source turns."""
     turns = _checked_turns(v.loader.session_turns, v.projection, sid)
     s = next(s for s in v.sessions if s.session_id == sid)
     return s, turns
@@ -217,17 +229,20 @@ def _session_lines(v, sid):
 
 @compare_router.get("/line-matches", response_model=CompareLineMatches)
 def line_matches(v: CompareView):
+    """Get aligned human-coded turn counts per session, with null for changed transcripts."""
     return {"sessions": _line_matches(v)}
 
 
 @compare_router.get("/line-table", response_model=CompareLineTable)
 def get_line_table(request: Request, v: CompareView):
+    """Get the utterance-level comparison table for supported evaluations."""
     if _report_file(request, v).id != LINE_TABLE_EVALUATION:
         fail(422, "unsupported_evaluation")
     return line_table(v)
 
 
 def _all_sessions(projection, build):
+    """Collect session results while recording missing or changed sources separately."""
     sessions, unavailable = [], []
     for sid in projection.sessions:
         try:
@@ -242,6 +257,7 @@ def _all_sessions(projection, build):
 
 @compare_router.get("/lines", response_model=CompareLines | CompareAllLines)
 def lines(v: CompareView, session: str | None = None):
+    """Get transcript turns and coding disagreements for one session or all available sessions."""
     if session not in (None, "all"):
         return _session_lines(v, session)
     return _all_sessions(v.projection, lambda sid: _session_lines(v, sid))
@@ -250,6 +266,7 @@ def lines(v: CompareView, session: str | None = None):
 @compare_router.get("/globals", response_model=CompareGlobals)
 def globals_view(view: SavedView, session: str | None = None,
                  global_ids: str | None = Query(None, alias="globals")):
+    """Compare global ratings and evidence for selected sessions and rating IDs."""
     selected = global_ids.split(",") if global_ids else GLOBAL_IDS
     if any(key not in GLOBAL_IDS for key in selected):
         fail(422, "invalid_filter")
@@ -266,6 +283,7 @@ def globals_view(view: SavedView, session: str | None = None,
 
 @compare_router.get("/turn", response_model=CompareTurn)
 def turn_popup(v: CompareView, session: str, turn_id: str):
+    """Get one transcript turn with human codes and model coding evidence where available."""
     s, turns = _session(v, session)
     turn = next((t for t in turns if t.id == turn_id), None)
     if turn is None:

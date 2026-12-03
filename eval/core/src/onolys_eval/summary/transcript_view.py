@@ -19,6 +19,7 @@ class TranscriptChanged(Exception):
 
 @dataclass(frozen=True)
 class TurnView:
+    """Saved text and timing for an in-span turn, with its role in the coded session."""
     id: str
     speaker: str
     is_clinician: bool
@@ -27,12 +28,14 @@ class TurnView:
     end_ms: int | None
 
     def to_dict(self) -> dict[str, Any]:
+        """Serialize the line view's turn fields, preserving missing timestamps."""
         return {"id": self.id, "speaker": self.speaker, "is_clinician": self.is_clinician,
                 "text": self.text, "start_ms": self.start_ms, "end_ms": self.end_ms}
 
 
 def project_transcript(run_doc: Mapping[str, Any], transcript_doc: Mapping[str, Any]
                        ) -> tuple[TurnView, ...]:
+    """Check the pinned transcript hash and select its coded turns with clinician flags."""
     if transcript_doc.get("sha256") != run_doc.get("transcript_sha256"):
         raise TranscriptChanged(run_doc.get("transcript_sha256"))
     transcript = Transcript.model_validate(transcript_doc["transcript"])

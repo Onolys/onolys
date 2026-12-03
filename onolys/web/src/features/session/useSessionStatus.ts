@@ -29,6 +29,7 @@ export type StatusView =
 
 type Detail = components["schemas"]["SessionDetail"];
 
+/** Reshape a REST session response for the same status normalizer used by the live listener. */
 export function detailToDoc(d: Detail): SessionStatusDoc {
   return normalizeStatusDoc({
     ...d.flags,

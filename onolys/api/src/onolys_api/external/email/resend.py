@@ -12,7 +12,9 @@ class EmailSender(Protocol):
 
     def send(
         self, to: str, subject: str, html: str, text: str, idempotency_key: str | None = None
-    ) -> None: ...
+    ) -> None:
+        """Deliver both message formats and allow a retry to reuse the same delivery key."""
+        ...
 
 
 class RecordingSender:
@@ -24,6 +26,7 @@ class RecordingSender:
     def send(
         self, to: str, subject: str, html: str, text: str, idempotency_key: str | None = None
     ) -> None:
+        """Save the message and any retry key in memory for inspection."""
         message = {"to": to, "subject": subject, "html": html, "text": text}
         if idempotency_key:
             message["idempotency_key"] = idempotency_key
@@ -31,9 +34,11 @@ class RecordingSender:
 
 
 class UnconfiguredEmailSender:
+    """Fails delivery when the deployed app lacks mail credentials."""
     def send(
         self, to: str, subject: str, html: str, text: str, idempotency_key: str | None = None
     ) -> None:
+        """Report missing mail configuration through the adapter error."""
         raise AdapterError("email_unconfigured")
 
 
@@ -47,6 +52,7 @@ class ResendEmailSender:
     def send(
         self, to: str, subject: str, html: str, text: str, idempotency_key: str | None = None
     ) -> None:
+        """Post both message formats to Resend and accept keyed duplicates as delivered."""
         import requests
 
         headers = {"Authorization": f"Bearer {self._api_key}"}
@@ -82,6 +88,7 @@ class ResendEmailSender:
 
 
 def build_email_sender(settings: Settings) -> EmailSender:
+    """Use Resend with credentials or keep messages in memory in local environments."""
     if settings.resend_api_key:
         return ResendEmailSender(settings.resend_api_key, settings.email_from)
     if settings.env in LOCAL_ENVS:

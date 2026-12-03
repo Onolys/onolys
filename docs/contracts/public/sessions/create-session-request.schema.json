@@ -165,6 +165,7 @@
   "$id": "create-session-request.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
+  "description": "Settings for a new session built from a recording, transcript or practice interview.",
   "properties": {
     "client": {
       "anyOf": [

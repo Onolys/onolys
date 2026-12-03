@@ -50,6 +50,7 @@ def cap(state: State) -> State:
 
 @step("rules.apply", reads={"instances"}, writes={"instances"})
 def rules(state: State) -> State:
+    """Apply utterance rules before volley rules, keeping excluded codes as evidence."""
     state.instances = apply_protocol_rules(
         state.instances, state.ctx.protocol.data.get("rules", [])
     )
@@ -58,6 +59,7 @@ def rules(state: State) -> State:
 
 @step("score.count", reads={"instances"}, writes={"counts"})
 def count(state: State) -> State:
+    """Tally eligible instances by protocol code and include zeros for absent codes."""
     count_ids = [i["id"] for i in items_of(state.ctx.protocol.data, "count")]
     state.counts = count_instances(state.instances, count_ids)
     return state
@@ -65,6 +67,7 @@ def count(state: State) -> State:
 
 @step("score.formulas", reads={"counts", "scores"}, writes={"summaries"})
 def formulas(state: State) -> State:
+    """Compute summary values using the code totals and final global ratings."""
     final = {k: g.score for k, g in state.scores.items()}
     state.summaries = compute_summaries(
         state.ctx.protocol.data.get("summaries", []), state.counts, final

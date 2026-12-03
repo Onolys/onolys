@@ -17,8 +17,9 @@ import { UsageTiles } from './UsageTiles';
 import { useRerun } from './useRerun';
 import './run.css';
 
-const pollBackoff = (failures: number) => Math.min(POLL_MS * 2 ** failures, MAX_POLL_MS);
+const /** Double the retry interval after each failure up to the polling ceiling. */ pollBackoff = (failures: number) => Math.min(POLL_MS * 2 ** failures, MAX_POLL_MS);
 
+/** Refresh progress for active runs, stop retrying on a 404 and keep the last results visible during failures. */
 export function RunView({ api, runId, onOpen }: { api: EvalApi; runId: string; onOpen?: (id: string) => void }) {
   const evalNavigate = useEvalNavigate();
   const rerun = useRerun(api, onOpen ?? (id => evalNavigate({ view: 'run', run: id })));

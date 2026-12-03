@@ -52,6 +52,7 @@ class Mapping(Contract):
 
 
 def load_mapping(dataset_id: str, datasets_dir: Path = DATASETS_DIR) -> Mapping:
+    """Validate the dataset's mapping.yaml if present and use defaults when the file is absent."""
     path = datasets_dir / dataset_id / "mapping.yaml"
     if not path.exists():
         return Mapping()
@@ -67,6 +68,7 @@ def label_coverage(mapping: Mapping) -> LabelCoverage:
 
 
 class Converter:
+    """Own the shared conversion flow from cached source files through transcript and gold output."""
     dataset_id: ClassVar[str | None] = None   # None: the class serves several datasets
     source_format: ClassVar[str]
 
@@ -105,9 +107,11 @@ class Converter:
         return self.partial_counts(Counter(c for t in turns for c in t.get("codes", [])))
 
     def globals(self, source, session: SessionManifest) -> dict | None:
+        """Leave session-level MITI ratings unset by default."""
         return None
 
     def quality(self, source, session: SessionManifest) -> str | None:
+        """Leave the session's high or low label unset by default."""
         return None
 
     def source_name(self, source, session: SessionManifest) -> str:
@@ -124,13 +128,16 @@ class Converter:
 
     # --- helpers for subclasses ------------------------------------------------------
     def warn(self, message: str) -> None:
+        """Record a parse issue that can make the conversion exit with a failure status."""
         self.warnings.append(message)
 
     def note(self, message: str) -> None:
+        """Queue an informational line to print before the per-session report."""
         self.notes.append(message)
 
     def make_turn(self, number: int, speaker: str, text: str, *, role: str | None = None,
                   codes: list[str] | None = None) -> dict:
+        """Assign a numbered utterance ID and look up the speaker role unless one is supplied."""
         if role is None:
             if speaker not in self.mapping.roles:
                 raise ValueError(f"Unknown speaker: {speaker!r}")
@@ -145,10 +152,12 @@ class Converter:
 
     @staticmethod
     def parse_csv(text: str, *, delimiter: str = ",") -> list[dict]:
+        """Use the first row as field names and split records with the chosen delimiter."""
         return list(csv.DictReader(io.StringIO(text, newline=""), delimiter=delimiter))
 
     @classmethod
     def read_csv(cls, path: Path, *, delimiter: str = ",", encoding: str = "utf-8") -> list[dict]:
+        """Decode the file using the requested encoding before parsing its delimited records."""
         return cls.parse_csv(path.read_text(encoding=encoding), delimiter=delimiter)
 
     @staticmethod
@@ -159,6 +168,7 @@ class Converter:
 
     @staticmethod
     def read_html(path: Path) -> str:
+        """Load a cached page as UTF-8 for transcript extraction."""
         return path.read_text(encoding="utf-8")
 
     @staticmethod
@@ -168,6 +178,7 @@ class Converter:
 
     # --- owned by the base -----------------------------------------------------------
     def _open(self, manifest: DatasetManifest) -> None:
+        """Check the dataset ID, load its label mapping, and clear messages from the previous run."""
         if self.dataset_id is not None and manifest.dataset_id != self.dataset_id:
             raise ValueError(f"{type(self).__name__} converts {self.dataset_id}, "
                              f"not {manifest.dataset_id}")
@@ -176,12 +187,14 @@ class Converter:
         self.warnings, self.notes = [], []
 
     def _read_source(self, raw: Path):
+        """Invoke the format-specific parser and tell the caller to fetch again if a file is missing."""
         try:
             return self.read(raw)
         except FileNotFoundError as error:
             raise ValueError(f"Missing source file {error.filename}; run fetch first") from error
 
     def _with_sessions(self, manifest: DatasetManifest, source) -> DatasetManifest:
+        """Populate and validate session entries from raw data when the manifest requests discovery."""
         if not manifest.sessions_from_source:
             return manifest
         sessions = [SessionManifest.model_validate(s) for s in self.session_specs(source)]
@@ -197,6 +210,7 @@ class Converter:
 
     @staticmethod
     def span_bounds(session: SessionManifest, turn_count: int) -> tuple[int, int]:
+        """Use the whole transcript by default and validate any supplied turn index range."""
         span = session.coded_span
         if span is None:
             return 0, turn_count
@@ -208,6 +222,7 @@ class Converter:
 
     def make_gold(self, session: SessionManifest, source_record: dict, *, counts: dict,
                   utterance_codes, globals_, quality, label_source, coded_span) -> Gold:
+        """Validate reference labels and provenance with the mapping's label scheme and current warnings."""
         return Gold.model_validate({
             "schema": "gold.v1", "dataset_id": self.manifest.dataset_id,
             "session_id": session.session_id, "source": source_record, "coded_span": coded_span,

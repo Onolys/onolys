@@ -10,6 +10,7 @@ import { useApiClient } from "../../api/useApiClient";
 import { goalFromCard, goalIssue, goalIssueFromApi } from "./goal";
 import { saveGoal, SetupFields } from "./SetupFields";
 
+/** Recover an unsaved interview change goal by prefilling the last available card and letting the user submit it. */
 export function SetupFallback({ sessionId }: { sessionId: string }) {
   const client = useApiClient();
   const [goal, setGoal] = useState("");

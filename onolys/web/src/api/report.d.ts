@@ -145,6 +145,9 @@ export type End3 = number;
 export type Parts = ClassifierPart[];
 export type Label5 = string;
 
+/**
+ * The session's MITI scores, evidence and tips, with context for interpreting them.
+ */
 export interface Report {
   schema_version: SchemaVersion;
   request_id?: RequestId;
@@ -161,6 +164,9 @@ export interface Report {
   run_info: ReportRunInfo;
   classifier?: Classifier | null;
 }
+/**
+ * Records the session scope and evaluation settings shown alongside the scores.
+ */
 export interface Header {
   change_goal: ChangeGoal;
   protocol: Protocol;
@@ -177,6 +183,9 @@ export interface Header {
   code_version: CodeVersion;
   params: Params;
 }
+/**
+ * Identifies the exact scoring pack used so readers can trace the rules.
+ */
 export interface Protocol {
   id: Id;
   version: Version;
@@ -195,6 +204,9 @@ export interface CodedSpan2 {
 export interface Models {
   [k: string]: string;
 }
+/**
+ * Records which provider and settings were used to transcribe the audio.
+ */
 export interface SttRun {
   provider: Provider;
   model: Model;
@@ -206,17 +218,26 @@ export interface SttRun {
 export interface Params {
   [k: string]: unknown;
 }
+/**
+ * Places a titled section in display order and can select its scoring items.
+ */
 export interface LayoutEntry {
   section: Section;
   title: Title;
   items?: Items;
 }
+/**
+ * One overview item for a session-wide rating or a behaviour count.
+ */
 export interface ScorecardRow {
   item_id: ItemId;
   kind: Kind;
   label: Label1;
   onolys: OnolysScoreStats;
 }
+/**
+ * Pairs the displayed figure with its spread across coding passes.
+ */
 export interface OnolysScoreStats {
   mean: Mean;
   min: Min;
@@ -224,11 +245,17 @@ export interface OnolysScoreStats {
   values: Values;
   value: Value;
 }
+/**
+ * Pairs a session-wide rating with the text and quotes that explain it.
+ */
 export interface GlobalEntry {
   item_id: ItemId1;
   onolys: OnolysGlobal;
   explanation: Explanation;
 }
+/**
+ * The representative pass's session-wide rating and evidence, including any cap.
+ */
 export interface OnolysGlobal {
   score: Score;
   source: Source;
@@ -244,11 +271,17 @@ export interface Line {
   end: End;
   quote: Quote;
 }
+/**
+ * Words and transcript excerpts that help the reader inspect a rating or count.
+ */
 export interface Explanation {
   headline: Headline;
   body: Body;
   onolys_lines: OnolysLines;
 }
+/**
+ * Combines a code's counts across passes with examples from the representative pass.
+ */
 export interface BehaviourEntry {
   item_id: ItemId2;
   onolys_count: RunStats;
@@ -256,12 +289,18 @@ export interface BehaviourEntry {
   instances_total: InstancesTotal;
   explanation: Explanation;
 }
+/**
+ * Shows how a rating or count varied across completed coding passes.
+ */
 export interface RunStats {
   mean: Mean1;
   min: Min1;
   max: Max1;
   values: Values1;
 }
+/**
+ * A counted utterance from the representative run, with a quote and rationale.
+ */
 export interface Instance {
   turn_id: TurnId1;
   start: Start1;
@@ -270,6 +309,9 @@ export interface Instance {
   id: Id1;
   rationale: Rationale;
 }
+/**
+ * Shows a calculated measure beside the scoring pack's levels when available.
+ */
 export interface SummaryEntry {
   id: Id2;
   label: Label2;
@@ -277,14 +319,23 @@ export interface SummaryEntry {
   reference: SummaryReference | null;
   note: Note;
 }
+/**
+ * A calculated measure and its category when reference levels can be applied.
+ */
 export interface SummaryValue {
   value: Value1;
   label: Label3;
 }
+/**
+ * The scoring pack's fair and good levels for a calculated measure.
+ */
 export interface SummaryReference {
   fair: Fair;
   good: Good;
 }
+/**
+ * A ranked suggestion grounded in one excerpt, with alternative wording to try.
+ */
 export interface Tip {
   title?: Title1;
   rank: Rank;
@@ -294,21 +345,33 @@ export interface Tip {
   alternative: Alternative;
   why_it_matters: WhyItMatters;
 }
+/**
+ * The transcript excerpt that anchors a suggestion for the next session.
+ */
 export interface TipQuote {
   turn_id: TurnId2;
   start: Start2;
   end: End2;
   text: Text;
 }
+/**
+ * Reader-facing notes on how the session was coded and what the evidence can show.
+ */
 export interface Method {
   statement: Statement;
   limits: Limits;
 }
+/**
+ * Flags a coding or input issue the reader may need to consider.
+ */
 export interface Warning {
   code: Code;
   item_id?: ItemId4;
   affected_turn_count?: AffectedTurnCount;
 }
+/**
+ * Records provenance for the overall evaluation and the MITI coding it contains.
+ */
 export interface ReportRunInfo {
   evaluation: RunInfo;
   miti: RunInfo;
@@ -331,6 +394,9 @@ export interface RunInfo {
 export interface Routes {
   [k: string]: RouteFacts;
 }
+/**
+ * Records the provider model and effective settings used for an engine run.
+ */
 export interface RouteFacts {
   litellm_id: LitellmId;
   provider: Provider1;
@@ -338,6 +404,9 @@ export interface RouteFacts {
   temperature_effective: TemperatureEffective;
   params_hash: ParamsHash;
 }
+/**
+ * Identifies the exact protocol release and content used to score the session.
+ */
 export interface PackFacts {
   id: Id3;
   version: Version1;
@@ -346,6 +415,9 @@ export interface PackFacts {
 export interface PromptHashes {
   [k: string]: string;
 }
+/**
+ * Totals calls and tokens for a stage. Cost is absent if any call has no price.
+ */
 export interface RunUsage {
   calls?: Calls;
   input_tokens?: InputTokens;
@@ -365,6 +437,9 @@ export interface SpanInfo {
   end_turn?: EndTurn1;
   duration_s?: DurationS;
 }
+/**
+ * Classifier output for each transcript part and session-wide rating item.
+ */
 export interface Classifier {
   parts: Parts;
   globals: Globals1;
@@ -386,6 +461,9 @@ export interface Probabilities {
 export interface Globals1 {
   [k: string]: ClassifierDecision;
 }
+/**
+ * The chosen rating or code together with probabilities for candidate labels.
+ */
 export interface ClassifierDecision {
   label: Label5;
   probabilities: Probabilities1;

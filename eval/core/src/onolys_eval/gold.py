@@ -49,6 +49,7 @@ class Summaries(Contract):
 
 
 class GoldSource(Contract):
+    """Provenance for the reference labels, with optional source links and a coded-file hash."""
     # Optional for datasets without coded/uncoded PDFs (e.g. public annotated corpora).
     coded_url: HttpURL | None = None
     uncoded_url: HttpURL | None = None
@@ -59,6 +60,7 @@ class GoldSource(Contract):
     @field_validator("retrieved_at")
     @classmethod
     def timestamp_has_timezone(cls, value):
+        """Require an ISO retrieval time with an explicit UTC offset."""
         parsed = datetime.fromisoformat(value)
         if parsed.tzinfo is None:
             raise ValueError("retrieved_at must include a timezone")
@@ -66,17 +68,20 @@ class GoldSource(Contract):
 
 
 class UtteranceCodes(Contract):
+    """Human behavior labels attached to one transcript turn."""
     turn_id: Nonempty
     codes: list[CountId]
     note: str | None = None
 
 
 class ParseInfo(Contract):
+    """Record how reference labels were extracted and which warnings the parser raised."""
     method: Literal["auto", "auto+override"]
     warnings: list[str]
 
 
 class Gold(Contract):
+    """Reference labels for one session, which may cover only some measures or turns."""
     schema_version: Literal["gold.v1"] = Field(alias="schema")
     dataset_id: Identifier
     session_id: Identifier
@@ -93,6 +98,7 @@ class Gold(Contract):
 
     @model_validator(mode="after")
     def summaries_match_scores(self):
+        """Check supplied aggregates against labeled inputs and require unique turn references."""
         if self.summaries is not None:
             present_counts = {k: v for k, v in self.counts.items() if v is not None}
             present_globals = {k: v for k, v in (self.globals or {}).items() if v is not None}

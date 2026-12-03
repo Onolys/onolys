@@ -1,6 +1,7 @@
 {
   "$id": "audio-upload-response.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "A signed PUT and the headers the client must send to stage the recording.",
   "properties": {
     "required_headers": {
       "additionalProperties": {

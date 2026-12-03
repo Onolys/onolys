@@ -35,6 +35,7 @@ async def transition(services, uid, job, updates):
 
 
 async def ensure_audio_dispatch(services, upload_id, saved):
+    """Enqueue the first transcription task with a stable ID before marking it dispatched."""
     if saved.get("initial_task_enqueued"):
         return
     # A stable task id closes the enqueue/record window, including concurrent completes.

@@ -15,6 +15,7 @@ export interface FirestoreListenerConfig {
 type Firestore = import("firebase/firestore").Firestore;
 let dbPromise: Promise<Firestore> | null = null;
 
+/** Initialize Firestore on first use with an in-memory cache and an optional emulator connection. */
 function getDb(config: FirestoreListenerConfig): Promise<Firestore> {
   dbPromise ??= (async () => {
     const [{ getApp }, fs] = await Promise.all([import("firebase/app"), import("firebase/firestore")]);
@@ -31,6 +32,7 @@ function getDb(config: FirestoreListenerConfig): Promise<Firestore> {
   return dbPromise;
 }
 
+/** Watch the session status document and normalize each snapshot for the session page. */
 export function createFirestoreStatusListener(config: FirestoreListenerConfig = {}): StatusListener {
   return {
     subscribe(sessionId, onStatus, onError) {

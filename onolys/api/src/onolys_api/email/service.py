@@ -30,6 +30,7 @@ _MODES = {"verify": "verifyEmail", "reset": "resetPassword"}
 def build_action_link(
     settings: Settings, kind: EmailKind, code: str, *, next_path: str | None = None
 ) -> str:
+    """Wrap the Firebase code in a web URL and allow a local continuation for verification."""
     query = {"mode": _MODES[kind], "oobCode": code}
     if kind == "verify" and next_path and _NEXT.match(next_path):
         query["continueUrl"] = (
@@ -46,16 +47,19 @@ SUBJECTS: dict[EmailKind, str] = {
 
 @dataclass(frozen=True)
 class RenderedEmail:
+    """Delivery-ready subject and both body formats for an account message."""
     subject: str
     html: str
     text: str
 
 
 def _template(name: str) -> Template:
+    """Load a packaged message body as UTF-8 for link substitution."""
     return Template(files("onolys_api.email").joinpath("templates", name).read_text("utf-8"))
 
 
 def render_email(kind: EmailKind, link: str) -> RenderedEmail:
+    """Fill both body formats with the same URL, escaping it for HTML."""
     return RenderedEmail(
         subject=SUBJECTS[kind],
         html=_template(f"{kind}.html.tmpl").substitute(link=escape(link, quote=True)),
@@ -64,6 +68,7 @@ def render_email(kind: EmailKind, link: str) -> RenderedEmail:
 
 
 class AuthEmailService:
+    """Issues Firebase action codes and delivers account messages through the email provider."""
     def __init__(self, settings: Settings, links: AuthLinks, sender: EmailSender) -> None:
         self._settings = settings
         self._links = links
@@ -77,6 +82,7 @@ class AuthEmailService:
         next_path: str | None = None,
         idempotency_key: str | None = None,
     ) -> None:
+        """Render the message and pass any deduplication key to the delivery provider."""
         link = build_action_link(self._settings, kind, code, next_path=next_path)
         email = render_email(kind, link)
         if idempotency_key:
@@ -87,10 +93,12 @@ class AuthEmailService:
             self._sender.send(to, email.subject, email.html, email.text)
 
     def require_configured(self) -> None:
+        """Reject delivery when the public web URL needed for action links is missing."""
         if not self._settings.app_base_url:  # same path as a missing RESEND_API_KEY
             raise AdapterError("email_unconfigured")
 
     def get_account(self, uid: str) -> AuthAccount:
+        """Look up the trusted address and verification state in Firebase."""
         return self._links.get_user(uid)
 
     def send_verification(
@@ -123,6 +131,7 @@ def reset_payload(email: str, request_id: str | None) -> TaskPayload:
 
 
 def _failure_fields(exc: Exception) -> dict:
+    """Classify delivery errors for logs using only the outcome and provider status."""
     if not isinstance(exc, AdapterError):
         return {"outcome": "send_failed"}
     code = getattr(exc, "code", None)
@@ -133,6 +142,7 @@ def _failure_fields(exc: Exception) -> dict:
 
 
 def _verify_failed(exc: Exception, uid_hash: str):
+    """Log verification failure with a hashed user ID and raise a generic 503."""
     log.emit("auth_email", logging.ERROR, email_kind="verify", uid_hash=uid_hash,
               exc_class=log.exception_class(exc),
               **_failure_fields(exc))  # fmt: skip

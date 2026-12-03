@@ -13,23 +13,30 @@ Version = Annotated[int, BeforeValidator(int)]
 
 
 class ChangelogLine(BaseModel):
+    """One release note tagged as an engine or protocol change."""
+
     tag: Literal["Engine", "Protocol"]
     text: str
 
 
 class ChangelogEntry(BaseModel):
+    """A dated release and the changes it introduced."""
+
     version: int
     date: str
     lines: list[ChangelogLine]
 
 
 class ChangelogResponse(BaseModel):
+    """The installed engine version and the release notes in the requested range."""
+
     installed: int
     entries: list[ChangelogEntry]
 
 
 @router.get("/changelog")
 def engine_changelog(after: Version, upto: Version) -> ChangelogResponse:
+    """Get the installed version and release notes with `after` exclusive and `upto` inclusive."""
     if after >= upto:
         raise HTTPException(status_code=422, detail="after must be less than upto")
 

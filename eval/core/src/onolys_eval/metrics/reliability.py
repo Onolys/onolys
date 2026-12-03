@@ -28,16 +28,19 @@ def observed_range(values: Sequence[float]) -> dict[str, Any]:
 
 
 def baseline() -> dict[str, Any]:
+    """Mark human agreement as unavailable because the dataset has only one coder."""
     return {"value": None, "n": 0, "na": {
         "reason": "needs a second human coder, not in this dataset"}}
 
 
 def _share(values: Sequence[bool], reason: str) -> dict[str, Any]:
+    """Count agreements and their fraction, supplying the given reason for an empty sample."""
     return {"value": sum(values) / len(values) if values else None, "n": len(values),
             "agree": sum(values), "na": None if values else {"reason": reason}}
 
 
 def _ok(s, combo):
+    """Select the combo's repeats whose reports parsed successfully."""
     return [r for r in s.runs.get(combo, ()) if r.status == "ok"]
 
 
@@ -81,6 +84,7 @@ def length_series(grid: Sequence[Mapping[str, Any]], line_sessions: Sequence[Lin
 
 
 def _levels(sessions, combo):
+    """Average each session's repeat agreement with the human summary band when all values exist."""
     result = {}
     for metric, reference in SUMMARY_REFERENCES.items():
         shares, observed = [], []
@@ -100,6 +104,7 @@ def _levels(sessions, combo):
 
 
 def _repeat_agreement(sessions, line_sessions, combo):
+    """Measure unanimity on ratings and labeled clinician turns with at least two successful repeats."""
     globals_agree, lines_agree = [], []
     for s in sessions:
         runs = _ok(s, combo)

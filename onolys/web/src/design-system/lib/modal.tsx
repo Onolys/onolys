@@ -35,6 +35,7 @@ function lockBody(body: HTMLElement) {
   };
 }
 
+/** Support both caller-managed and internal open state and lock body scrolling only while an open dialog is modal. */
 export function useModalState({
   open,
   defaultOpen = false,

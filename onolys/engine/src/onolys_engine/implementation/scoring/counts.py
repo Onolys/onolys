@@ -36,16 +36,19 @@ def rule_kind(kind: str) -> Callable[[RuleFn], RuleFn]:
 
 
 def _down(inst: Instance, reason: str) -> None:
+    """Keep an instance as evidence and record why it no longer contributes to the tally."""
     inst.counted = False
     inst.uncounted_reason = reason
 
 
 def _live(instances: Iterable[Instance]) -> list[Instance]:
+    """Select coded instances still eligible to contribute to the tally."""
     return [i for i in instances if i.counted and i.code is not None]
 
 
 @rule_kind("one_code_per_utterance")
 def _one_code_per_utterance(instances: list[Instance], rule: Mapping[str, Any]) -> None:
+    """Keep the first counted code for each exact span and mark later ones uncounted."""
     seen: set[tuple[str, int, int]] = set()
     for i in _live(instances):
         key = (i.turn_id, i.start, i.end)
@@ -72,6 +75,7 @@ def _max_per_unit(instances: list[Instance], rule: Mapping[str, Any]) -> None:
 
 @rule_kind("exclusive_group")
 def _exclusive_group(instances: list[Instance], rule: Mapping[str, Any]) -> None:
+    """Use the first present priority code per volley, falling back to the first code in text."""
     group = list(rule["codes"])
     precedence = list(rule.get("precedence") or [])
     by_volley: dict[str, list[Instance]] = {}
@@ -103,6 +107,7 @@ def apply_rules(
 
 
 def _is_volley_rule(rule: Mapping[str, Any]) -> bool:
+    """Distinguish rules that merge codes across a volley from those that apply to one utterance."""
     return rule.get("unit") == VOLLEY_UNIT
 
 

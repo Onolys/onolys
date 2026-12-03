@@ -13,11 +13,13 @@ UPLOAD_WORKERS = 16
 
 @cache
 def evaluation_names() -> tuple[str, ...]:
+    """Cache the engine's list of supported evaluation IDs for the current process."""
     return tuple(Engine.evaluations())
 
 
 @cache
 def _line_comparisons() -> dict[str, str]:
+    """Cache the engine's per-utterance output mode for each supported evaluation."""
     return {name: Engine.load(name).line_comparison for name in evaluation_names()}
 
 

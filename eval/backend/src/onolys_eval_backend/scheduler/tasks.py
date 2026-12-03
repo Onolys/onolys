@@ -14,6 +14,7 @@ router = APIRouter()
 
 
 def dispatch_tick(services, body: dict):
+    """Validate the delivery and use the current run sequence for recovery tasks."""
     eval_run_id, n = body.get("eval_run_id"), body.get("n")
     if not isinstance(eval_run_id, str) or not eval_run_id or not isinstance(n, int) or n < 1:
         raise HTTPException(422, "An eval run id and tick number are required.")
@@ -30,6 +31,7 @@ def dispatch_tick(services, body: dict):
 
 
 def dispatch_sweep(services, body: dict):
+    """Validate the continuation cursor and report how many runs the recovery scan visited."""
     cursor = body.get("cursor")
     if cursor is not None and (not isinstance(cursor, str) or len(cursor) > 4096):
         raise HTTPException(422, "Invalid sweep cursor.")
@@ -38,9 +40,11 @@ def dispatch_sweep(services, body: dict):
 
 @router.post("/tasks/tick")
 def tick_task(request: Request, body: dict):
+    """Process an authenticated scheduling task for a run, including recovery deliveries."""
     return dispatch_tick(request.app.state.services, body)
 
 
 @router.post("/tasks/sweep")
 def sweep_task(request: Request, body: dict | None = None):
+    """Scan one page of runs for stalled scheduling or deletion work."""
     return dispatch_sweep(request.app.state.services, body or {})

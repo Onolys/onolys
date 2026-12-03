@@ -51,6 +51,7 @@ from onolys_api.utils.constants import (
 
 
 def _dumps(obj: Any) -> bytes:
+    """Encode artifact data as UTF-8 JSON, converting unsupported values to strings."""
     return json.dumps(obj, ensure_ascii=False, default=str).encode()
 
 
@@ -73,12 +74,14 @@ def make_run_handler(
 
 
 def _input_mismatch(sid: str, run_id: str) -> NoReturn:
+    """Record an unusable run snapshot by ID and fail the task permanently."""
     log.emit("run_input_invalid", logging.ERROR, reason="run_input_mismatch",
               session_id=sid, run_id=run_id)
     raise PermanentError(c.ERROR_INTERNAL) from None
 
 
 def _evaluate(ctx, evaluation, run_doc, settings=None) -> None:
+    """Verify the saved inputs, track progress under the task claim and publish the result."""
     claim = ctx.run_attempt
     db, uid, sid, run_id = claim.db, claim.uid, claim.sid, claim.run_id
     if any(not getattr(run_doc, field, None) for field in (

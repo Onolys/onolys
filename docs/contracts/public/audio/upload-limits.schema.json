@@ -1,6 +1,7 @@
 {
   "$id": "upload-limits.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Accepted recording formats and size, duration, transcript and coding limits.",
   "properties": {
     "coded_max_duration_s": {
       "description": "Longest coded portion, seconds",

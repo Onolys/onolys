@@ -3,6 +3,7 @@ import { LINK } from "@ds";
 import { useAuth } from "@ds/auth";
 import { ROUTES } from "../constants";
 
+/** Show the missing-page message and offer a link to the session list to verified users. */
 export function NotFound() {
   const { phase } = useAuth();
   return (

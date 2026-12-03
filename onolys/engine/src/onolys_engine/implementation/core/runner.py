@@ -33,6 +33,7 @@ _FAILURES = (StepFailed, LLMError)
 
 @dataclass(frozen=True)
 class Step:
+    """A registered callable and the state dependencies used to wire it into evaluations."""
     name: str
     fn: Callable[..., Any]
     reads: frozenset[str]
@@ -70,6 +71,7 @@ def step(name: str, reads: set[str] | frozenset[str] = frozenset(),
 
 @dataclass
 class StepCall:
+    """One invocation of a registered operation with its configured arguments."""
     step: Step
     with_: dict[str, Any] = field(default_factory=dict)
     stage: str | None = None
@@ -77,12 +79,14 @@ class StepCall:
 
 @dataclass
 class Parallel:
+    """Operations that run together on separate copies and merge their declared outputs."""
     branches: list[StepCall]
     stage: str | None = None
 
 
 @dataclass
 class Repeat:
+    """A sequence rerun on fresh per-pass data, with a policy for failed passes."""
     count: str  # name of the request field holding the number of runs
     body: list["Entry"]
     stage: str | None = None
@@ -113,11 +117,13 @@ class _Stages:
         self.cb, self.state, self.open_stage = cb, state, None
 
     def open(self, stage: str) -> None:
+        """Finish the previous stage before reporting that the next one has started."""
         self.close()
         self.open_stage = stage
         _emit(self.cb, stage, STATUS_STARTED, self.state.ctx.request_id)
 
     def close(self, failed: bool = False) -> None:
+        """Emit the final status for the current stage, including failures marked by its steps."""
         stage, self.open_stage = self.open_stage, None
         if stage is None:
             return
@@ -126,11 +132,13 @@ class _Stages:
 
 
 async def _call(call: StepCall, state: State) -> State:
+    """Invoke a registered operation and await its result when needed."""
     out = call.step.fn(state, **call.with_)
     return await out if inspect.isawaitable(out) else out
 
 
 async def _parallel(entry: Parallel, state: State) -> State:
+    """Wait for all branches, then merge their writes and warnings in declaration order."""
     branches = [replace(state, warnings=[]) for _ in entry.branches]
     pairs = zip(entry.branches, branches, strict=True)
     # Wait for every branch so none outlives the entry; then raise the first branch's error.
@@ -146,6 +154,7 @@ async def _parallel(entry: Parallel, state: State) -> State:
 
 
 async def _repeat(entry: Repeat, state: State, progress: ProgressCb | None) -> State:
+    """Start later passes after the first warms up and collect results in pass order."""
     n = getattr(state.request, entry.count)
     if not isinstance(n, int) or n < 1:
         raise InputError(f"{entry.count} must be at least 1")

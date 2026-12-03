@@ -54,6 +54,7 @@ class Superseded(RunAborted):
 
 
 class TaskError(Exception):
+    """Carries a public code for the delivery runner and is terminal by default."""
     retryable = False
 
     def __init__(self, code: str) -> None:
@@ -76,6 +77,7 @@ class RetryableError(TaskError):
 
 
 class Failure(NamedTuple):
+    """Pairs a safe error code with the category used to decide whether a retry may help."""
     code: str
     kind: FailureKind
 
@@ -135,10 +137,12 @@ _GOOGLE_TRANSIENT = (
 
 
 def _stt_transient(exc: BaseException) -> bool:
+    """Recognize the provider's transient marker and Google errors that can clear on retry."""
     return bool(getattr(exc, "transient", False)) or isinstance(exc, _GOOGLE_TRANSIENT)
 
 
 def _failure(code: str) -> Failure:
+    """Look up the failure category for a known public code and keep both together."""
     return Failure(code, KIND_BY_CODE[code])
 
 
@@ -150,6 +154,7 @@ def to_public(exc: BaseException, stage: TaskFailureStage = TASK_RUN) -> tuple[s
 
 
 def classify(exc: BaseException, stage: TaskFailureStage = TASK_RUN) -> Failure:
+    """Map a task exception to a stable code and failure category without exposing provider text."""
     # Provider failures use stable codes without carrying provider response text.
     from onolys_api.utils.errors import AdapterError
 
@@ -189,6 +194,7 @@ def classify(exc: BaseException, stage: TaskFailureStage = TASK_RUN) -> Failure:
 
 
 def _llm_cause(exc: BaseException) -> LLMError | None:
+    """Find the first model error in the exception chain, stopping when it loops or ends."""
     seen: set[int] = set()
     cur = exc.__cause__ or exc.__context__
     while cur is not None and id(cur) not in seen:
@@ -200,5 +206,6 @@ def _llm_cause(exc: BaseException) -> LLMError | None:
 
 
 def _classify_llm(exc: LLMError) -> Failure:
+    """Map transient model errors to upstream unavailability and all others to an internal error."""
     # status/type rules live in the engine `is_transient`; FixtureMiss/LLMBadOutput are permanent
     return _failure(ERROR_UPSTREAM_UNAVAILABLE if is_transient(exc) else ERROR_INTERNAL)

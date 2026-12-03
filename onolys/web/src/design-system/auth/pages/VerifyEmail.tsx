@@ -13,7 +13,7 @@ import { useFormError } from "./useFormError";
  * Survives in-app navigation and remounts, not a full reload.
  */
 const cooldownUntil = new Map<string, number>();
-const cooldownKey = (email: string | null | undefined) => email ?? "";
+const /** Use the email to find the resend timer, sharing an empty key when no address is available. */ cooldownKey = (email: string | null | undefined) => email ?? "";
 
 /** Seconds left on the resend cooldown for this account. */
 function remainingCooldown(email: string | null | undefined): number {
@@ -26,6 +26,7 @@ export function resetResendCooldowns(): void {
   cooldownUntil.clear();
 }
 
+/** Recheck the account on window focus and show when another verification email can be requested. */
 export function VerifyEmail() {
   const { service, user, signOut: authSignOut } = useAuth();
   const navigate = useNavigate();

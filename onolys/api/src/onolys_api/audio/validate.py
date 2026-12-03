@@ -62,6 +62,7 @@ from onolys_api.voice.docs import InterviewDoc
 
 
 def _r1(value: float | None) -> float | None:
+    """Round a log measurement to tenths while preserving missing values."""
     return None if value is None else round(value, 1)
 
 
@@ -112,6 +113,7 @@ def log_interview_audio_check(
 
 
 def _sha256(path: Path) -> str:
+    """Hash the file in chunks so large recordings need little memory."""
     h = hashlib.sha256()
     with path.open("rb") as f:
         for chunk in iter(lambda: f.read(AUDIO_HASH_CHUNK_BYTES), b""):

@@ -13,6 +13,7 @@ export interface AuthReplayOptions {
   prepare?: (request: Request) => void;
 }
 
+/** Build a request with the current Bearer token, dropping any inherited authorization header when signed out. */
 function withToken(request: Request, token: string | null): Request {
   const next = new Request(request);
   if (token) next.headers.set("Authorization", `Bearer ${token}`);
@@ -20,6 +21,7 @@ function withToken(request: Request, token: string | null): Request {
   return next;
 }
 
+/** Clone the request for one forced token refresh after a 401 and signal session expiry if the retry also gets a 401. */
 export function createAuthReplayFetch({ send, getToken, onSessionExpired, prepare }: AuthReplayOptions) {
   return async (input: Request): Promise<Response> => {
     prepare?.(input);

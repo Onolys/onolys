@@ -30,6 +30,7 @@ User = Annotated[AuthUser, Depends(current_user)]
 
 
 class CreateSessionRequest(BaseModel):
+    """Settings for a new session built from a recording, transcript or practice interview."""
     model_config = ConfigDict(extra="forbid")
 
     coded_span: CodedSpan | None = Field(
@@ -56,12 +57,14 @@ class CreateSessionRequest(BaseModel):
     @field_validator("language")
     @classmethod
     def _language(cls, v: str) -> str:
+        """Accept only the supported transcription language tags or automatic detection."""
         if not is_supported_language(v):
             raise ValueError("unsupported language")
         return v
 
 
 class SessionListItem(BaseModel):
+    """A history row with progress state and pointers to available results."""
     id: str
     title: str | None = None
     status: SessionState
@@ -75,11 +78,13 @@ class SessionListItem(BaseModel):
 
 
 class SessionList(BaseModel):
+    """A page of history rows and the cursor to request older entries."""
     items: list[SessionListItem]
     next_cursor: str | None = None
 
 
 class Flags(BaseModel):
+    """Milestones showing which inputs are available for the coding pipeline."""
     transcript_ready: bool
     speaker_confirmed: bool
     rating_submitted: bool
@@ -87,10 +92,12 @@ class Flags(BaseModel):
 
 
 class SessionErrorInfo(BaseModel):
+    """A failure reason clients can use to choose an error message or recovery action."""
     code: str
 
 
 class SessionDetail(BaseModel):
+    """A progress snapshot with input milestones, recovery details and related URLs."""
     id: str
     title: str | None = None
     status: SessionState
@@ -144,6 +151,7 @@ class SessionDetail(BaseModel):
 
 
 def _counted(s: SessionDoc) -> bool | None:
+    """Read whether cancellation or failure used a daily unit, if either occurred."""
     if s.cancel is not None:
         return s.cancel.counted
     return s.error.counted if s.error else None
@@ -181,6 +189,7 @@ def create_session(
         ),
     ] = None,
 ) -> CreateSessionResponse:
+    """Open a session for new inputs or link it to a completed practice interview."""
     result, replayed = session_creation.create_session(
         request.app.state.db, request.app.state.presets, request.app.state.scenarios,
         user.uid, client_info(request, body.client), datetime.now(UTC),
@@ -214,6 +223,7 @@ def list_sessions(
     limit: Annotated[int, Query(ge=1, le=50)] = 20,
     cursor: Annotated[str | None, Query(max_length=512)] = None,
 ) -> SessionList:
+    """Page through your sessions, including work in progress and failed attempts."""
     page = session_lifecycle.list_sessions(
         request.app.state.db, user.uid, request.app.state.settings,
         request.app.state.clock, limit, cursor,
@@ -245,6 +255,7 @@ def list_sessions(
     ),
 )
 def get_session(id: ResourceId, request: Request, user: User) -> SessionDetail:
+    """Check processing progress, recovery options and links to available artifacts."""
     s, st = session_lifecycle.get_session(
         request.app.state.db, user.uid, id, request.app.state.settings, request.app.state.clock,
     )
@@ -291,6 +302,7 @@ def get_session(id: ResourceId, request: Request, user: User) -> SessionDetail:
 
 
 class RetryStarted(BaseModel):
+    """The resumed processing state and the new job ID when coding restarts."""
     session: SessionRef
     run_id: str | None = Field(None, description="The new run, when the failed step was `run`")
 
@@ -312,6 +324,7 @@ class RetryStarted(BaseModel):
     ),
 )
 def retry_session(id: ResourceId, request: Request, user: User) -> RetryStarted:
+    """Resume processing from the failed step if the session can still be retried."""
     status, run_id = pipeline_start.retry_session(
         request.app.state.db, request.app.state.db.blobs, request.app.state.queue,
         request.app.state.settings, request.app.state.presets, user.uid, id,
@@ -321,6 +334,7 @@ def retry_session(id: ResourceId, request: Request, user: User) -> RetryStarted:
 
 
 class CancelResult(BaseModel):
+    """Whether stopping processing consumed a unit of the caller's daily allowance."""
     counted: bool = Field(description="Did the cancel use a unit of the daily limit")
 
 
@@ -339,6 +353,7 @@ class CancelResult(BaseModel):
     ),
 )
 def cancel_session(id: ResourceId, request: Request, user: User) -> CancelResult:
+    """Stop processing and find out whether it used a unit of the daily allowance."""
     counted = session_lifecycle.request_cancel(
         request.app.state.db, user.uid, id, request.app.state.settings, request.app.state.clock,
     )
@@ -359,6 +374,7 @@ def cancel_session(id: ResourceId, request: Request, user: User) -> CancelResult
     ),
 )
 def delete_session(id: ResourceId, request: Request, user: User) -> Response:
+    """Permanently remove the session and its artifacts while retaining usage counters."""
     request_delete(
         request.app.state.db, request.app.state.db.blobs, user.uid, id,
         request.app.state.queue, request.app.state.clock,

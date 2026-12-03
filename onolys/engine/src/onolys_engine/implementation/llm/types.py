@@ -60,6 +60,7 @@ class LLMRequest:
 
 @dataclass
 class Usage:
+    """Token counts and optional cost for the provider responses a request received."""
     input_tokens: int = 0
     output_tokens: int = 0
     cache_read_tokens: int = 0
@@ -69,6 +70,7 @@ class Usage:
 
 @dataclass
 class LLMResult:
+    """The parsed chat reply and call measurements, including retries and elapsed time."""
     parsed: Any
     usage: Usage = field(default_factory=Usage)
     latency_ms: float = 0.0
@@ -98,12 +100,14 @@ class DecisionRequest:
 
 @dataclass(frozen=True)
 class DecisionAnswer:
+    """One classifier choice and the probability estimates for the supplied labels."""
     choice: str
     probabilities: dict[str, float]
 
 
 @dataclass
 class DecisionResult:
+    """The classifier's answers by question, with usage and timing for the call."""
     answers: dict[str, DecisionAnswer]
     usage: Usage = field(default_factory=Usage)
     latency_ms: float = 0.0
@@ -127,6 +131,7 @@ class MetricsCollector:
         ok: bool,
         error_kind: str | None = None,
     ) -> None:
+        """Append a request's outcome and usage under its requested tier and actual model."""
         self.records.append(
             {
                 "tier": req.model,
@@ -145,6 +150,7 @@ class MetricsCollector:
         )
 
     def snapshot(self) -> dict[str, Any]:
+        """Summarize call outcomes, per-tier token usage and the overall cache-hit ratio."""
         by_tier: dict[str, dict[str, int]] = {}
         for r in self.records:
             t = by_tier.setdefault(
@@ -176,8 +182,12 @@ class LLMClient(Protocol):
 
     async def send(
         self, req: LLMRequest, metrics: MetricsCollector | None = None
-    ) -> LLMResult: ...
+    ) -> LLMResult:
+        """Get a parsed chat reply that conforms to the requested response shape."""
+        ...
 
     async def decide(
         self, req: DecisionRequest, metrics: MetricsCollector | None = None
-    ) -> DecisionResult: ...
+    ) -> DecisionResult:
+        """Ask the model to choose from supplied labels and report their probabilities."""
+        ...

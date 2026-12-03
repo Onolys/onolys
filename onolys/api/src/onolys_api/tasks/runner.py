@@ -71,6 +71,7 @@ def decide_claim(
 
 
 def claim_step(db: Db, uid: str, sid: str, step: str, now: datetime, lease_s: float) -> Claim:
+    """Take the session step's lease and increment its attempt count in the same write."""
     ref = db.client.document(paths.session(sid))
     owned(ref, uid)
 
@@ -98,6 +99,7 @@ def claim_step(db: Db, uid: str, sid: str, step: str, now: datetime, lease_s: fl
 
 
 def _owned_run(db: Db, uid: str, sid: str, run_id: str, txn: Transaction):
+    """Read both owned documents in the transaction, treating a deleting session as missing."""
     session = owned(db.client.document(paths.session(sid)), uid, transaction=txn)
     if session.get("state") == c.SESSION_DELETING:
         raise NotFoundError()
@@ -107,6 +109,7 @@ def _owned_run(db: Db, uid: str, sid: str, run_id: str, txn: Transaction):
 
 
 def claim_run(db: Db, uid: str, sid: str, run_id: str, now: datetime, lease_s: float) -> Claim:
+    """Take the run lease and count the attempt if the session still allows the run."""
     def txn_fn(txn) -> Claim:
         session, run = _owned_run(db, uid, sid, run_id, txn)
         d = run.to_dict() or {}
@@ -129,6 +132,7 @@ def claim_run(db: Db, uid: str, sid: str, run_id: str, now: datetime, lease_s: f
 
 
 def _require_active_run(session: DocumentSnapshot, run: DocumentSnapshot) -> None:
+    """Stop work after cancellation, when the session stops running or when the run is released."""
     state = session.get("state")
     if state == c.SESSION_CANCELLED:
         raise Cancelled()
@@ -138,6 +142,7 @@ def _require_active_run(session: DocumentSnapshot, run: DocumentSnapshot) -> Non
 
 @dataclass(frozen=True)
 class RunAttempt:
+    """Guards run writes with the numbered claim held by this delivery."""
     db: Db
     uid: str
     sid: str
@@ -151,6 +156,7 @@ class RunAttempt:
         return in_transaction(self.db, lambda txn: self._apply(txn, effect))
 
     def _apply(self, txn, effect):
+        """Apply the effect only while this numbered attempt still owns the active run."""
         session, run = _owned_run(self.db, self.uid, self.sid, self.run_id, txn)
         if run.get("attempts") != self.number:
             raise Superseded()
@@ -160,11 +166,13 @@ class RunAttempt:
         return effect(txn, session, run)
 
     def update(self, **fields) -> None:
+        """Patch the run record while this delivery's numbered claim is still current."""
         self.commit(lambda txn, _session, run: txn.update(run.reference, fields))
 
 
 @dataclass
 class TaskContext:
+    """Gives a feature handler access to its delivery, timing, storage and follow-up queue."""
     payload: TaskPayload
     db: Db
     queue: TaskQueue
@@ -174,27 +182,33 @@ class TaskContext:
 
     @property
     def uid(self) -> str:
+        """Read the owner from the queued delivery for document access."""
         return self.payload.uid
 
     @property
     def sid(self) -> str:
+        """Read the queued session ID, which identifies the interview for sweep tasks."""
         return self.payload.sid
 
     @property
     def request_id(self) -> str | None:
+        """Read the initiating request's trace ID when the queue payload carried one."""
         return self.payload.request_id
 
     @property
     def run_attempt(self) -> RunAttempt:
+        """Create a write guard for the run ID and numbered attempt on this delivery."""
         assert self.payload.run_id
         return RunAttempt(
             self.db, self.uid, self.sid, self.payload.run_id, self.attempt,
         )
 
     def remaining_s(self) -> float:
+        """Measure time left against the runner's clock, allowing negatives after expiry."""
         return (self.deadline - self.clock()).total_seconds()
 
     def check_deadline(self) -> None:
+        """Raise a retryable timeout once the handler's time budget is spent."""
         if self.remaining_s() <= 0:
             raise RetryableError(c.ERROR_DEADLINE_EXCEEDED)
 
@@ -207,6 +221,7 @@ class TaskContext:
 
 @dataclass(frozen=True)
 class TaskResult:
+    """Pairs the queue acknowledgement status with the delivery outcome."""
     status_code: int
     outcome: str
 
@@ -215,6 +230,7 @@ type FailRun = Callable[[RunAttempt, str, str, datetime, BaseException | None], 
 
 
 class TaskRunner:
+    """Executes queue deliveries under the configured claim, retry and failure policies."""
     def __init__(
         self,
         db: Db,
@@ -252,6 +268,7 @@ class TaskRunner:
             return self._handle(handler, payload, retry_count)
 
     def _handle(self, handler: TaskHandler | None, payload: TaskPayload, retry_count: int):
+        """Resolve leases and duplicate deliveries before starting the handler with a deadline."""
         if handler is None:
             log.emit(
                 "no_handler",
@@ -297,6 +314,7 @@ class TaskRunner:
             return TaskResult(200, "superseded")
 
     def _execute(self, handler: TaskHandler, ctx: TaskContext, last: bool) -> TaskResult:
+        """Call the handler, complete claims when required and classify failures."""
         spec = handler.spec
         try:
             handler.fn(ctx)
@@ -315,6 +333,7 @@ class TaskRunner:
         return TaskResult(200, "done")
 
     def _is_cancelled(self, p: TaskPayload) -> bool:
+        """Check for cancellation, falling back to false if the session is missing or unreadable."""
         try:
             return sessions_docs.get_session(self.db, p.uid, p.sid).state == c.SESSION_CANCELLED
         except NotFoundError:
@@ -326,12 +345,14 @@ class TaskRunner:
             return False
 
     def _cancelled(self, spec: HandlerSpec, p: TaskPayload) -> TaskResult:
+        """Log a stopped delivery and acknowledge it so the queue drops it."""
         log.emit("task_cancelled", step=spec.step or c.TASK_RUN)  # ids come from the log context
         return TaskResult(200, "cancelled")
 
     # ---- records ----
 
     def _claim(self, spec: HandlerSpec, p: TaskPayload, now: datetime, lease_s: float):
+        """Acquire the lease on either a run document or a step in the session record."""
         if spec.scope == "run":
             assert p.run_id
             return claim_run(self.db, p.uid, p.sid, p.run_id, now, lease_s)
@@ -339,6 +360,7 @@ class TaskRunner:
         return claim_step(self.db, p.uid, p.sid, spec.step, now, lease_s)
 
     def _record(self, spec: HandlerSpec, ctx: TaskContext, **fields) -> None:
+        """Write outcome fields through the active run guard or into the session's named step."""
         if spec.scope == "run":
             ctx.run_attempt.update(**fields)
         elif spec.step:
@@ -350,6 +372,7 @@ class TaskRunner:
         self, spec: HandlerSpec, ctx: TaskContext, e: TaskError, last: bool,
         cause: BaseException | None = None,
     ) -> TaskResult:  # fmt: skip
+        """Release any claim for a retry when attempts remain. Otherwise record terminal failure."""
         p = ctx.payload
         exc_class = type(cause or e.__context__ or e).__name__
         if e.retryable and not last:
@@ -371,6 +394,7 @@ class TaskRunner:
         self, spec: HandlerSpec, ctx: TaskContext, error: TaskError, exc_class: str,
         cause: BaseException | None,
     ) -> None:
+        """Record the final run or step failure, or just log an already-discarded upload."""
         p, code = ctx.payload, error.code
         label = spec.step or c.TASK_RUN
         if isinstance(error, UploadFailedError):

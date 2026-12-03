@@ -23,6 +23,7 @@ IDENTIFIER = re.compile(IDENTIFIER_PATTERN + r"\Z")
 
 
 class EngineOption(BaseModel):
+    """Evaluation available for a run, with its protocol version and required model kind."""
     id: str
     label: str
     engine: str
@@ -34,12 +35,14 @@ class EngineOption(BaseModel):
 
 
 class TierOption(BaseModel):
+    """Provider tier with selectable reasoning efforts and its default choice."""
     id: str
     efforts: list[str]
     default_effort: str
 
 
 class ModelOption(BaseModel):
+    """Configured model with token limits and the provider tiers available for runs."""
     id: str
     label: str
     kind: ModelKind
@@ -49,18 +52,21 @@ class ModelOption(BaseModel):
 
 
 class ComboSelection(BaseModel):
+    """Model, tier, and reasoning effort choices used to fill the run form."""
     models: list[str]
     tiers: list[str]
     efforts: list[str]
 
 
 class SelectionDefaults(BaseModel):
+    """Production evaluation and model selection used to prefill a new run."""
     engines: list[str]
     selection: ComboSelection
     label: str
 
 
 class OptionsResponse(BaseModel):
+    """Evaluation and model choices with the recommended starting selection."""
     engines: list[EngineOption]
     models: list[ModelOption]
     defaults: SelectionDefaults
@@ -85,24 +91,29 @@ PUBLISHED_ONLY_FIELDS = frozenset(
 
 
 class DatasetError(BaseModel):
+    """A dataset entry the catalog could not load, with a safe failure reason."""
     dataset_id: str
     reason: str
 
 
 class DatasetListResponse(BaseModel):
+    """Published datasets alongside individual entries that could not be loaded."""
     datasets: list[DatasetMetadata]
     errors: list[DatasetError] = []
 
 
 class DatasetSession(SessionManifest):
+    """Manifest entry with an indicator that reference labels are available."""
     has_gold: bool
 
 
 class DatasetDetail(DatasetManifest):
+    """Published manifest metadata with label availability for each session."""
     sessions: list[DatasetSession]
 
 
 def _upload(request: Request, upload_id: str) -> dict:
+    """Check upload ownership and distinguish a missing upload from a storage outage."""
     try:
         upload = owned_upload(
             request.app.state.services.repository, upload_id, request.state.user_uid
@@ -120,6 +131,7 @@ def _upload(request: Request, upload_id: str) -> dict:
 def options(
     request: Request, mode: Literal["dataset", "upload"] = "dataset", upload_id: str | None = None,
 ) -> OptionsResponse:
+    """List available evaluations, models, and reasoning settings with production defaults."""
     if mode == "upload" and upload_id is not None:
         _upload(request, upload_id)
     config = request.app.state.config
@@ -226,6 +238,7 @@ def dataset_gold_hashes(bucket: BlobStore, manifest: PublishedManifest) -> dict[
 
 @router.get("/datasets", response_model=DatasetListResponse)
 def datasets(request: Request) -> DatasetListResponse:
+    """List published datasets and identify catalog entries that could not be loaded."""
     try:
         bucket = request.app.state.services.datasets
         keys = sorted(bucket.list_keys(DATASETS_PREFIX))
@@ -253,6 +266,7 @@ def datasets(request: Request) -> DatasetListResponse:
 
 @router.get("/datasets/{dataset_id}", response_model=DatasetDetail)
 def dataset_detail(request: Request, dataset_id: str) -> DatasetDetail:
+    """Show the sessions in a published dataset and which have reference labels."""
     if not IDENTIFIER.fullmatch(dataset_id):
         raise HTTPException(404, "Dataset not found.")
     try:

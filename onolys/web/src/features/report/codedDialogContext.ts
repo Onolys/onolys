@@ -7,6 +7,7 @@ export interface CodedDialogApi {
 
 export const CodedDialogContext = createContext<CodedDialogApi | null>(null);
 
+/** Let evidence links open the shared transcript modal and fail early outside its provider. */
 export function useCodedDialog(): CodedDialogApi {
   const dialog = useContext(CodedDialogContext);
   if (!dialog) throw new Error("Coded transcript dialog is unavailable.");

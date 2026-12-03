@@ -1,6 +1,7 @@
 import { CONTACT_EMAIL } from "../../config";
 import { LegalPage } from "./LegalPage";
 
+/** Present the terms for use and explain the limits of MITI practice reports. */
 export function Terms() {
   return (
     <LegalPage title="Terms of Service">

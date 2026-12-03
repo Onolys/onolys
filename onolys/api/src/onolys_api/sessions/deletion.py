@@ -51,10 +51,12 @@ class DeleteIncomplete(Exception):
 
 
 def session_prefixes(uid: str, sid: str) -> tuple[str, str]:
+    """Locate permanent objects and staged uploads for the same owner's recording."""
     return paths.session_prefix(uid, sid), paths.upload_prefix(uid, sid)
 
 
 def _release_run_slots(db: Db, uid: str, sid: str) -> None:
+    """Release quota slots held by unfinished jobs and refund queued jobs that never started."""
     for run in run_docs.list_runs(db, uid, sid):
         if run.released or run.status not in ("pending", "running"):
             continue  # finished runs already gave their slot back
@@ -116,6 +118,7 @@ def discard_upload_data(db: Db, blobs: BlobStore, uid: str, sid: str, code: str)
 
 
 def discard_failed_upload(db: Db, uid: str, sid: str, code: str) -> None:
+    """Remove private records for a rejected file, leaving a short-lived failure status."""
     sref = db.client.document(paths.session(sid))
     stref = db.client.document(paths.document(c.SESSION_STATUS_COLLECTION, sid))
 

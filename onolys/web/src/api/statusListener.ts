@@ -34,7 +34,7 @@ export interface SessionStatusDoc {
   rating_submitted: boolean;
 }
 
-const isoOrNull = (v: unknown): string | null => {
+const /** Keep parseable timestamp strings or convert Firestore timestamps to ISO, leaving invalid values unset. */ isoOrNull = (v: unknown): string | null => {
   if (typeof v === "string") return Number.isFinite(Date.parse(v)) ? v : null;
   if (v && typeof (v as { toDate?: unknown }).toDate === "function") {
     const date = (v as { toDate(): Date }).toDate();
@@ -42,7 +42,7 @@ const isoOrNull = (v: unknown): string | null => {
   }
   return null;
 };
-const numOrNull = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
+const /** Accept finite status values so missing or invalid values can use downstream defaults. */ numOrNull = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
 
 /**
  * The one place a raw status doc (Firestore data with Timestamps, or the REST detail reshaped to the same keys)
@@ -96,10 +96,12 @@ export interface StatusListener {
 
 let active: StatusListener | null = null;
 
+/** Register the app-wide source of live session snapshots, or clear it for teardown. */
 export function setStatusListener(listener: StatusListener | null): void {
   active = listener;
 }
 
+/** Read the configured source of live snapshots and fail if app setup has yet to register it. */
 export function getStatusListener(): StatusListener {
   if (!active) throw new Error("No status listener registered (set one at app start).");
   return active;

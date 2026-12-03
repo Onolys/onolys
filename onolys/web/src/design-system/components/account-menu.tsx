@@ -12,7 +12,7 @@ import {
 export type AccountMenuLink = { href: string; label: string };
 
 /** Default link renderer: a plain anchor. Apps inject their router link through `renderLink`. */
-const plainLink = (link: AccountMenuLink) => <a href={link.href}>{link.label}</a>;
+const /** Use native navigation for account links when the caller supplies no router integration. */ plainLink = (link: AccountMenuLink) => <a href={link.href}>{link.label}</a>;
 
 /**
  * Avatar button at the far right of the header; opens the email, caller-supplied links and Sign out

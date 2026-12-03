@@ -29,6 +29,7 @@ class ResolvedAllowedPipeline:
 
 @dataclass
 class Pipeline:
+    """The validated sequence of runner entries and settings for one evaluation."""
     entries: list[Entry]
     protocol: str | None = None
     output_schema: str | None = None
@@ -40,6 +41,7 @@ class Pipeline:
 
 
 def _step_call(raw: dict) -> StepCall:
+    """Resolve a registered name and check its YAML arguments against the callable."""
     name = raw["use"]
     if name not in STEPS:
         raise ConfigError(f"unknown step {name!r}")
@@ -92,6 +94,7 @@ def coder_call(entries: list[Entry]) -> StepCall | None:
 
 
 def _producers(slot: str) -> str:
+    """List registered writers for a missing slot in dependency errors."""
     return " or ".join(sorted(s.name for s in STEPS.values() if slot in s.writes))
 
 
@@ -128,6 +131,7 @@ SEGMENT_SLOTS = {"volley": "volleys", "parts": "parts"}
 def _resolve_allowed_pipeline(
     entries: list[Entry], allowed_pipelines_dir: Path,
 ) -> ResolvedAllowedPipeline | None:
+    """Match the coder and segment mode to `allowed_pipelines.yaml` and check their wiring."""
     calls = calls_of(entries)
     coders = [c for c in calls if c.step.coder]
     if not coders:
@@ -169,6 +173,7 @@ def _resolve_allowed_pipeline(
 
 
 def _segment_steps() -> str:
+    """List registered segmenters for the error shown when a coder needs one."""
     return " or ".join(sorted(s.name for s in STEPS.values() if s.segment))
 
 

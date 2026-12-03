@@ -61,6 +61,7 @@ _FORM_FIELDS = {
     }}}},
 )
 async def upload(request: Request):
+    """Submit a JSON or plain-text transcript with optional reference labels and a coded span."""
     form = await bounded_form(request)
     try:
         if len(form) != len(form.multi_items()) or set(form) - _FORM_FIELDS.keys():

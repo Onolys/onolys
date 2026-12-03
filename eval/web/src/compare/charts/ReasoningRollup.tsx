@@ -9,6 +9,7 @@ import { SNIPPET_PAGE_SIZE } from '../../constants';
 
 export type HumanCount={value:number|null;n:number;na:{reason:string}|null};
 type Api=CompareTabProps<unknown>['api'];
+/** Page through saved notes or model rationales for one code, with a retry for failed requests. */
 function ReasoningPanel({code,combo,letter,count,api,runs,labels}:{labels:SessionLabels;code:string;combo?:string;letter:string;count:number|null|undefined;api:Api;runs:string[]}) {
  // Pages stay cached while a code is collapsed, and are keyed by the selected runs so a new selection starts fresh.
  const reasoning=useInfiniteQuery({

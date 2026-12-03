@@ -18,6 +18,7 @@ from onolys_api.utils import paths
 
 
 class UserDoc(Doc):
+    """Account-level quota overrides and the count of occupied evaluation slots."""
     created_at: datetime = Field(default_factory=utcnow)
     # Raw console values: any shape loads (never a 500); `effective_cap` validates.
     limits: Any = None  # {eval|interview: {day: int}}
@@ -26,6 +27,7 @@ class UserDoc(Doc):
 
 
 class UsageDoc(Doc):
+    """Per-owner UTC-day counters for coding, interviews and short-interview refunds."""
     uid: str = ""
     date: str = ""
     runs: int = 0  # eval count (the stored field name)
@@ -34,10 +36,12 @@ class UsageDoc(Doc):
 
 
 def get_user(db: Db, uid: str) -> UserDoc | None:
+    """Read quota settings and counters for an account, if initialized."""
     return optional_doc(db, paths.document(c.USERS_COLLECTION, uid), UserDoc, uid)
 
 
 def ensure_user(db: Db, uid: str) -> UserDoc:
+    """Initialize default quota settings once or read the record another request created."""
     doc = UserDoc(id=uid)
     try:
         create_doc(db, paths.document(c.USERS_COLLECTION, uid), doc.to_store(), uid)
@@ -47,4 +51,5 @@ def ensure_user(db: Db, uid: str) -> UserDoc:
 
 
 def get_usage(db: Db, uid: str, date: str) -> UsageDoc:
+    """Read the owner's counters for that UTC day, falling back to zero before the first charge."""
     return optional_doc(db, paths.usage(uid, date), UsageDoc, uid) or UsageDoc(uid=uid, date=date)

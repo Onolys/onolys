@@ -24,6 +24,7 @@ _ALLOWED_FIELDS = (LOG_FIELDS - {"provider_error", "failure"}) | {
 
 
 def configure_logging(code_version: str = "dev") -> None:
+    """Route eval, engine, and server logs through the structured privacy filter."""
     install_handler(
         make_structured_handler(
             PhiFilter(

@@ -32,6 +32,7 @@ export interface SetupFieldsProps {
   issue?: string;
 }
 
+/** Connect the required change-goal input to its validation message for assistive technology. */
 export function SetupFields({ goal, onGoal, disabled, issue }: SetupFieldsProps) {
   const id = useId();
   return (

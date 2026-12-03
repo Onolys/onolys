@@ -26,6 +26,7 @@ type Projection = Report | CompareLines | CompareAllLines | CompareGlobals;
 type Cohort = { overview: Report; reports: Reports };
 type Candidate = { legend: ComboLegendEntry; failure?: FailedCombo };
 
+/** Give missing runs and stale transcripts specific messages, with retry available for other failures. */
 function Failure({error,runId,retry}:{error:unknown;runId?:string;retry:()=>void}) {
  if(error instanceof ApiError && error.status===404)return <div role="alert"><p>Run not found</p><EvalLink state={{view:'history'}}>History</EvalLink></div>;
  if(error instanceof ApiError && error.status===409 && ['no_completed_runs','not_finished'].includes(error.code??''))return <div role="alert"><p>No completed runs to compare yet</p>{runId?<EvalLink state={{view:'run',run:runId}}>Back to run</EvalLink>:<EvalLink state={{view:'history'}}>History</EvalLink>}</div>;

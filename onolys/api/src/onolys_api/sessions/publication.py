@@ -28,6 +28,7 @@ def publish_report(
     attempt: RunAttempt, doc: ReportDoc, run_fields: dict[str, Any],
     plan_for: Callable[[int], SessionPlan], *, artifacts: dict[str, bytes] | None = None,
 ) -> ReportDoc:  # fmt: skip
+    """Publish a versioned result under the run claim and release the quota slot."""
     db, uid, sid, run_id = attempt.db, attempt.uid, attempt.sid, attempt.run_id
     stref = db.client.document(paths.document(c.SESSION_STATUS_COLLECTION, sid))
     rep_ref = db.client.document(paths.child(sid, c.REPORTS_COLLECTION, run_id))

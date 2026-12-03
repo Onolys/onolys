@@ -70,11 +70,13 @@ def coded_input_error(transcript: Transcript, span: CodedSpan | None) -> str | N
 
 
 def validate_coded_input(transcript: Transcript, span: CodedSpan | None) -> None:
+    """Raise a public 422 when the requested transcript selection cannot be scored."""
     if code := coded_input_error(transcript, span):
         raise ApiError.of(422, code, PUBLIC_MESSAGES[code])
 
 
 def _llm_from_preset(preset: str | None) -> Any:
+    """Build the engine's model client using the selected routing configuration."""
     return make_client(LLMConfig(preset=preset))
 
 
@@ -98,6 +100,7 @@ class RealEvaluation:
         params: dict[str, Any],
         progress_cb: ProgressCb | None = None,
     ) -> EvaluationOutput:
+        """Submit MITI inputs with a bounded deadline and expose the report and diagnostics."""
         n_runs = params.get("n_runs")
         if type(n_runs) is not int or n_runs < 1:
             raise ValueError("n_runs must be a positive integer")

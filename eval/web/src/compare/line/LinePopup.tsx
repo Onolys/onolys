@@ -7,7 +7,7 @@ import { laneLabel } from './LaneTable';
 import '../lineView.css';
 import { StatusChip } from '@ds';
 
-const codeSet = (codes: string[]) => [...new Set(codes)].sort().join('\u0000');
+const /** Build a stable comparison key by sorting and deduplicating codes before joining them. */ codeSet = (codes: string[]) => [...new Set(codes)].sort().join('\u0000');
 
 /** Line popup: line text, human code, each combo's codes + rationale, and "k of r repeats agree". Focus returns to the clicked line button. */
 export function LinePopup({ turnId, selected, letter, index, loaded, supportsReasons, unavailable, retry, onClose, returnFocus }: {

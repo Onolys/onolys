@@ -5,7 +5,7 @@ import type { ChartProps } from '../types';
 import { StatusChip, NOTE } from '@ds';
 
 type Claim = { metric: string; combo: string; n: number };
-const claims = (v: unknown) => (Array.isArray(v) ? (v as Claim[]) : []);
+const /** Read the sample sizes attached to a report sentence, with no badges when the list is absent. */ claims = (v: unknown) => (Array.isArray(v) ? (v as Claim[]) : []);
 
 /** Fixed sentences from the backend, each with the n it rests on. Failed combos are named as excluded. */
 function TextClauses({ rows, combos }: ChartProps) {

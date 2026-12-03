@@ -10,10 +10,12 @@ from onolys_eval_backend.constants import MAX_COMPARE_RUNS
 
 
 def fail(status, code):
+    """Raise an HTTP error with a stable response code and its readable message."""
     raise HTTPException(status, {"code": code, "message": code.replace("_", " ")})
 
 
 def _selection(request: Request, runs: str):
+    """Validate the run query and authorize every selection before reading any outputs."""
     if "combos" in request.query_params:
         fail(422, "invalid_combos")
     if len(request.query_params.getlist("runs")) > 1:
@@ -32,6 +34,7 @@ def _selection(request: Request, runs: str):
 
 
 def load_view(request: Request, runs: str = ""):
+    """Prepare metrics for the selected runs and surface input errors as HTTP responses."""
     loader, run_ids = _selection(request, runs)
     try:
         return load_compare_data(loader, loader.prices, run_ids)

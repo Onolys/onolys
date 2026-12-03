@@ -16,6 +16,7 @@ from ..utils.errors import InputError
 
 
 class PresetInfo(BaseModel):
+    """Resolved model names and settings for a catalog choice without provider secrets."""
     name: str
     prod: bool
     models: dict[str, str]

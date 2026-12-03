@@ -4,7 +4,7 @@ import type { UploadLimits } from "../../api/types";
 import { formatMinutes, formatUploadTypes } from "../../api/uploadLimits";
 import { TRANSCRIPT_FILE_EXTENSIONS } from "../../constants";
 
-const shortWarning = (l: UploadLimits) =>
+const /** Explain that short recordings can make global scores unreliable while still allowing upload. */ shortWarning = (l: UploadLimits) =>
   `This recording is under ${formatMinutes(l.short_warning_s)} minutes. Global scores can be unreliable on short sessions.`;
 
 export interface PrecheckResult {
@@ -18,6 +18,7 @@ export interface FileInfo {
   type: string;
 }
 
+/** Lowercase the suffix for allowlist checks and use an empty value for names without a dot. */
 export function fileExtension(name: string): string {
   const i = name.lastIndexOf(".");
   return i < 0 ? "" : name.slice(i + 1).toLowerCase();
@@ -83,6 +84,7 @@ export async function validateTranscriptFile(file: Blob & { name?: string }): Pr
   }
 }
 
+/** Reject unsupported transcript suffixes and check the file size when the server limits are available. */
 export function checkTranscript(file: FileInfo, limits?: UploadLimits): PrecheckResult {
   if (limits && file.size > limits.transcript_max_bytes) {
     return { blocked: messageForCode("transcript_too_large", { limits }), warning: null };

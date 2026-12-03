@@ -9,12 +9,14 @@ from typing import Any
 
 @dataclass(frozen=True)
 class ToneViolation:
+    """The blocked phrase or pattern that matched a coaching suggestion."""
     kind: str  # "phrase" | "pattern"
     rule: str
 
 
 @dataclass(frozen=True)
 class ToneRules:
+    """The configured phrase and pattern checks for coaching language."""
     phrases: tuple[str, ...]
     patterns: tuple[str, ...]
 

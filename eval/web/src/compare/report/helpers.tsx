@@ -9,26 +9,27 @@ export const METRIC_LABELS: Record<string, string> = {
   baseline: 'Inter-rater agreement', frontier: 'Cost per run', error_vs_length: 'Count error', interview_miss: 'Count error',
 };
 export const ITEM_LABELS: Record<string, string> = { reflection_question_ratio: 'R:Q', pct_cr: '%CR', technical: 'Technical', relational: 'Relational', cct: 'Cultivating change talk', sst: 'Softening sustain talk', partnership: 'Partnership', empathy: 'Empathy' };
-export const itemLabel = (item: string) => ITEM_LABELS[item] ?? item;
-export const metricLabel = (row: Pick<ReportRow, 'metric' | 'item'>) => `${METRIC_LABELS[row.metric] ?? row.metric}${row.item && row.metric !== 'item_miss' ? ` · ${itemLabel(row.item)}` : ''}`;
+export const /** Use the report's readable MITI terminology when available and fall back to the raw ID. */ itemLabel = (item: string) => ITEM_LABELS[item] ?? item;
+export const /** Append the item name to the metric heading except for item-miss rows. */ metricLabel = (row: Pick<ReportRow, 'metric' | 'item'>) => `${METRIC_LABELS[row.metric] ?? row.metric}${row.item && row.metric !== 'item_miss' ? ` · ${itemLabel(row.item)}` : ''}`;
 
-export const naText = (na: NA | undefined) => `n/a${na ? ` - ${na.reason}` : ''}`;
-export const round2 = (v: number) => Math.round(v * 100) / 100;
-export const pct = (v: number) => `${Math.round(v * 100)}%`;
-export const usd = (v: number) => `$${v.toFixed(3)}`;
-export const seconds = (v: number) => `${v.toFixed(1)} s`;
+export const /** Include the server's reason beside the unavailable-value label when provided. */ naText = (na: NA | undefined) => `n/a${na ? ` - ${na.reason}` : ''}`;
+export const /** Round chart values to hundredths without padding them with trailing zeroes. */ round2 = (v: number) => Math.round(v * 100) / 100;
+export const /** Convert an agreement fraction to a whole percentage for display. */ pct = (v: number) => `${Math.round(v * 100)}%`;
+export const /** Show a run's dollar cost with three decimal places. */ usd = (v: number) => `$${v.toFixed(3)}`;
+export const /** Show elapsed time in seconds with a single decimal place. */ seconds = (v: number) => `${v.toFixed(1)} s`;
 /** Signed bias as displayed ("+2", "-1"); null when it rounds to 0 so a zero bias is never shown as "+0". */
-export const signed = (v: number) => { const r = round2(v); return r === 0 ? null : r > 0 ? `+${r}` : String(r); };
+export const /** Suppress a heatmap bias annotation when it rounds to zero hundredths. */ signed = (v: number) => { const r = round2(v); return r === 0 ? null : r > 0 ? `+${r}` : String(r); };
 
+/** Use the combo's saved legend position for styling, with its array position or zero as a fallback. */
 export function comboIndex(combos: ComboLegendEntry[], key: string) {
  const index = combos.findIndex(entry => entry.combo.combo_key === key);
  return combos[index]?.index ?? Math.max(0, index);
 }
-export const comboLetterOf = (combos: ComboLegendEntry[], key: string) => combos.find(e => e.combo.combo_key === key)?.letter ?? key;
-export const comboLabelOf = (combos: ComboLegendEntry[], key: string) => combos.find(e => e.combo.combo_key === key)?.label ?? key;
-export const comboTag = (combos: ComboLegendEntry[], key: string): ReactNode => <ComboTag index={comboIndex(combos, key)} letter={comboLetterOf(combos, key)} />;
-export const num = (v: unknown): number | null => (typeof v === 'number' ? v : null);
-export const uniq = <T,>(values: Iterable<T>): T[] => [...new Set(values)];
+export const /** Use the assigned legend letter for compact display, falling back to the combo key. */ comboLetterOf = (combos: ComboLegendEntry[], key: string) => combos.find(e => e.combo.combo_key === key)?.letter ?? key;
+export const /** Use the descriptive legend text where available and fall back to the combo key. */ comboLabelOf = (combos: ComboLegendEntry[], key: string) => combos.find(e => e.combo.combo_key === key)?.label ?? key;
+export const /** Render a combo's label and visual style using its entry in the report legend. */ comboTag = (combos: ComboLegendEntry[], key: string): ReactNode => <ComboTag index={comboIndex(combos, key)} letter={comboLetterOf(combos, key)} />;
+export const /** Read numeric report metadata without coercing text or treating missing data as zero. */ num = (v: unknown): number | null => (typeof v === 'number' ? v : null);
+export const /** Deduplicate values while retaining their first appearance in the input. */ uniq = <T,>(values: Iterable<T>): T[] => [...new Set(values)];
 
 const PERCENT = new Set(['globals_exact', 'line_accuracy', 'level_agreement', 'repeat_agreement']);
 /** A row's value as the tables show it. */

@@ -39,14 +39,17 @@ def firebase_app(project: str) -> firebase_admin.App:
 
 
 def _unavailable() -> ApiError:
+    """Give callers a generic 503 when signing certificates cannot be fetched."""
     return ApiError.of(503, "upstream_unavailable", "Service temporarily unavailable.")
 
 
 class FirebaseVerifier:
+    """Checks app users' Firebase ID tokens against the configured Auth project."""
     def __init__(self, project: str) -> None:
         self._project = project
 
     def verify_claims(self, token: str, *, allow_unverified: bool = False) -> dict:
+        """Check the token and safe subject ID, and require verified email by default."""
         try:
             claims = auth.verify_id_token(
                 token, app=firebase_app(self._project), clock_skew_seconds=AUTH_CLOCK_SKEW_S
@@ -65,6 +68,7 @@ class FirebaseVerifier:
         return dict(claims)
 
     def verify(self, token: str, *, allow_unverified: bool = False) -> str:
+        """Extract the subject ID after Firebase accepts the token and email state."""
         return self.verify_claims(token, allow_unverified=allow_unverified)["sub"]
 
 
@@ -86,6 +90,7 @@ class GoogleInvokerVerifier:
         self._request = request or Request(session=CacheControl(requests.Session()))
 
     def verify(self, token: str) -> str:
+        """Accept only a Google token for the expected audience and verified service account."""
         try:
             claims = id_token.verify_oauth2_token(
                 token,

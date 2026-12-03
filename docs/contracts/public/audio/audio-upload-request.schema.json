@@ -2,6 +2,7 @@
   "$id": "audio-upload-request.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
+  "description": "The browser's file details, used to choose a supported format and sign a PUT.",
   "properties": {
     "content_type": {
       "default": "",

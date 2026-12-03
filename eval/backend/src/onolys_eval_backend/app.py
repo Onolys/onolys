@@ -42,15 +42,19 @@ from onolys_eval_backend.uploads.common import UploadOps
 
 
 class Ok(TypedDict):
+    """The success acknowledgment for health and identity probes."""
+
     status: Literal["ok"]
 
 
 def _body_limit_exempt(scope: Scope) -> bool:
+    """Let the multipart upload endpoint enforce its own streaming limit."""
     # The multipart endpoint bounds its own stream and closes the parser's spooled files.
     return scope["method"] == "POST" and scope["path"].rstrip("/") == "/v1/uploads"
 
 
 def _body_limit_response(_scope: Scope) -> JSONResponse:
+    """Send the standard 413 error for a request above the body limit."""
     return JSONResponse(
         {"error": {"code": "upload_too_large", "message": "Request body exceeds the size limit."}},
         status_code=413,
@@ -70,6 +74,8 @@ class FirestoreEvalRepository(UploadOps, RunOps, LeaseOps, CellOps, SessionOps):
 
 
 class EvalServices:
+    """Hold lazy service dependencies with overrides for local runs and tests."""
+
     def __init__(
         self, config: EvalConfig, *, queue=None, stt_factory=None, blobs: BlobStore | None = None,
         repository=None, datasets: BlobStore | None = None,
@@ -86,10 +92,12 @@ class EvalServices:
 
     @cached_property
     def prices(self):
+        """Cache the shared pricing catalog used to estimate evaluation costs."""
         return PriceBook.from_yaml()
 
     @cached_property
     def blobs(self) -> BlobStore:
+        """Open storage for uploaded media and run artifacts using the configured backend."""
         config = self.config
         return build_blobs(
             bucket=config.session_bucket, project=config.project,
@@ -99,39 +107,47 @@ class EvalServices:
 
     @cached_property
     def datasets(self) -> BlobStore:
+        """Open the dedicated bucket that stores benchmark datasets."""
         return build_blobs(
             bucket=self.config.datasets_bucket, project=self.config.project
         )
 
     @cached_property
     def session_bucket(self) -> BlobStore:
+        """Use the same storage adapter for session objects and other run artifacts."""
         return self.blobs
 
     @cached_property
     def repository(self):
+        """Connect to the project's Firestore and bind storage for eval records."""
         from google.cloud import firestore
 
         return FirestoreEvalRepository(firestore.Client(project=self.config.project), self.blobs)
 
     @cached_property
     def routes(self):
+        """Load the model routing configuration used to execute eval runs."""
         return load_registry(Path(self.config.routes_file))
 
     @cached_property
     def prod_routes(self):
+        """Load production defaults without environment overrides for the preset label."""
         # No env overrides: the label shows what prod's own routes file selects.
         return load_registry(Path(self.config.prod_routes_file), env={})
 
     @cached_property
     def models(self):
+        """Load the model catalog associated with the active route configuration."""
         return load_models(models_path(os.environ, self.config.routes_file))
 
     @cached_property
     def queue(self):
+        """Create the task dispatcher for the configured environment."""
         return TaskQueue(self.config)
 
     @property
     def worker(self):
+        """Initialize the cell processor once, even when requests arrive concurrently."""
         from onolys_eval_backend.cell_worker import CellWorker
 
         with self._worker_lock:
@@ -140,6 +156,7 @@ class EvalServices:
             return self._worker
 
     def stt_params(self, language):
+        """Resolve transcription settings from the preset and map Google English to en-US."""
         _, extra = resolve_preset(
             self.config.default_preset, self.routes, {"DEFAULT_PRESET": self.config.default_preset}
         )
@@ -153,13 +170,16 @@ class EvalServices:
 
     @cached_property
     def _fixture_stt(self):
+        """Cache the speech adapter that reads prerecorded transcript fixtures."""
         return FixtureStt()
 
     @cached_property
     def _real_stt(self):
+        """Cache the speech adapter that sends audio to transcription providers."""
         return RealStt()
 
     def stt_factory(self, provider):
+        """Select the cached fixture or provider-backed transcription adapter."""
         with self._worker_lock:
             return self._fixture_stt if provider == "fixture" else self._real_stt
 
@@ -171,6 +191,7 @@ def create_app(
     task_verifier: TokenVerifier | None = None,
     services: object | None = None,
 ) -> FastAPI:
+    """Assemble the eval API with lazy services and separate user and task authentication."""
     from onolys_eval_backend.catalog import router as catalog_router
     from onolys_eval_backend.cell_worker import router as worker_router
     from onolys_eval_backend.engine_changelog import router as engine_changelog_router

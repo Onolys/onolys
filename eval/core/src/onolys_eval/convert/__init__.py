@@ -12,10 +12,12 @@ from .pdf import PdfConverter
 
 
 def manifest_path_for(dataset: str) -> Path:
+    """Locate the dataset configuration checked into the repo under eval/datasets."""
     return DATASETS_DIR / dataset / "manifest.yaml"
 
 
 def converter_class(manifest: DatasetManifest) -> type[Converter]:
+    """Select the registered implementation for the manifest's source format, or reject an unknown format."""
     try:
         return CONVERTERS[manifest.source_format]
     except KeyError:

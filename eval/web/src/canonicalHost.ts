@@ -10,6 +10,7 @@ export function canonicalHostUrl(href: string): string | null {
   return url.href;
 }
 
+/** Replace the current history entry when the URL has a trailing dot on its hostname. */
 export function redirectToCanonicalHost(location: { href: string; replace(url: string): void }): boolean {
   const target = canonicalHostUrl(location.href);
   if (!target) return false;

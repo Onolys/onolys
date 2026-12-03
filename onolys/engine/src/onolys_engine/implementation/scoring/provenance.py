@@ -22,7 +22,9 @@ from onolys_engine.implementation.utils.constants import (
 )
 
 
-class SttRun(BaseModel):  # STT provenance carried in the report; the API's STT adapters fill it
+class SttRun(BaseModel):
+    """Records which provider and settings were used to transcribe the audio."""
+
     provider: str
     model: str
     location: str | None = None
@@ -32,10 +34,12 @@ class SttRun(BaseModel):  # STT provenance carried in the report; the API's STT 
 
 
 class _Model(BaseModel):
+    """Rejects unrecognized fields in the report's provenance records."""
     model_config = ConfigDict(extra="forbid")
 
 
 class RouteFacts(_Model):
+    """Records the provider model and effective settings used for an engine run."""
     litellm_id: str
     provider: str
     structured_output_mode: Literal[*STRUCTURED_OUTPUT_MODES]
@@ -44,12 +48,14 @@ class RouteFacts(_Model):
 
 
 class PackFacts(_Model):
+    """Identifies the exact protocol release and content used to score the session."""
     id: str
     version: str
     hash: str
 
 
 class RunUsage(_Model):
+    """Totals calls and tokens for a stage. Cost is absent if any call has no price."""
     calls: int = 0
     input_tokens: int = 0
     output_tokens: int = 0
@@ -71,6 +77,7 @@ class SpanInfo(_Model):
     @model_serializer(mode="wrap")
     def _serialize(self, handler):
         # Whole-session provenance has no range bounds; explicit ranges carry their form.
+        """Leave out unused time or turn bounds, including all bounds for a whole session."""
         return {key: value for key, value in handler(self).items()
                 if key not in {"start_ms", "end_ms", "start_turn", "end_turn"} or value is not None}
 
@@ -105,10 +112,12 @@ def hash_files(paths: Iterable[Path], length: int = HASH_LENGTH) -> str:
 
 
 def code_version() -> str:
+    """Read the deployed commit identifier, using 'unknown' when it was not recorded."""
     return os.environ.get(GIT_SHA_ENV) or "unknown"
 
 
 def provider_of(litellm_id: str) -> str:
+    """Take the prefix before the first slash in a LiteLLM ID, or use 'unknown'."""
     return litellm_id.split("/", 1)[0] if "/" in litellm_id else "unknown"
 
 

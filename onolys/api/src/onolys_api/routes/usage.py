@@ -15,22 +15,26 @@ User = Annotated[AuthUser, Depends(current_user)]
 
 
 class Period(BaseModel):
+    """An allowance window with its consumed amount and next reset time."""
     used: int
     cap: int
     resets_at: datetime
 
 
 class KindUsage(BaseModel):
+    """The daily quota snapshot for one metered activity."""
     day: Period
 
 
 class Usage(BaseModel):
+    """The caller's separate daily allowances for coding and practice interviews."""
     eval: KindUsage
     interview: KindUsage
 
 
 @router.get("", operation_id="getUsage", response_model=Usage, summary="Usage and caps (UTC day)")
 def get_usage(request: Request, user: User) -> Usage:
+    """Check your daily allowance, amount used and reset time for each metered activity."""
     usage = caps.usage_view(request.app.state.db, request.app.state.settings, user.uid)
     return Usage(
         eval=KindUsage(day=Period.model_validate(usage.eval, from_attributes=True)),

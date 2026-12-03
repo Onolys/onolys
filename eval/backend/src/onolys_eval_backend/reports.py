@@ -13,27 +13,36 @@ REPORTS_DIR = Path(__file__).parent / "reports"
 
 
 class _Model(BaseModel):
+    """Shared YAML validation policy that rejects unexpected keys."""
+
     model_config = ConfigDict(extra="forbid", populate_by_name=True)
 
 
 class MetricRef(_Model):
+    """A registered metric and its options for one report section."""
+
     use: str
     with_: dict[str, Any] = Field(default_factory=dict, alias="with")
 
     @field_validator("use")
     @classmethod
     def registered(cls, value: str) -> str:
+        """Reject unknown metric keys while loading the report specification."""
         if value not in METRICS:
             raise ValueError(f"unknown metric {value!r}")
         return value
 
 
 class Chart(_Model):
+    """The visualization and options used to render a section's results."""
+
     use: str
     with_: dict[str, Any] = Field(default_factory=dict, alias="with")
 
 
 class Section(_Model):
+    """A report panel that groups metric results under one visualization."""
+
     id: str
     title: str
     caption: str = ""
@@ -44,16 +53,21 @@ class Section(_Model):
     @field_validator("metrics", mode="before")
     @classmethod
     def bare_ids(cls, value: list) -> list:
+        """Expand shorthand metric keys into references with default options."""
         return [{"use": m} if isinstance(m, str) else m for m in value]
 
 
 class ReportTab(_Model):
+    """One navigable report page with ordered sections."""
+
     id: str
     title: str
     sections: list[Section]
 
 
 class ReportFile(_Model):
+    """The YAML layout shared by the supported MITI evaluations."""
+
     id: str
     title: str
     tabs: list[ReportTab] = Field(min_length=1)
@@ -61,10 +75,12 @@ class ReportFile(_Model):
     @computed_field
     @property
     def evaluations(self) -> list[str]:
+        """Use the installed engine's supported evaluations to index the shared layout."""
         return Engine.evaluations()
 
     @model_validator(mode="after")
     def unique_ids(self) -> "ReportFile":
+        """Require distinct tab IDs and distinct section IDs throughout the report."""
         tabs = [tab.id for tab in self.tabs]
         if len(tabs) != len(set(tabs)):
             raise ValueError("duplicate tab ids")

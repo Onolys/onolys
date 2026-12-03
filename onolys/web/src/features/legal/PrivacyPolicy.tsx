@@ -1,6 +1,7 @@
 import { CONTACT_EMAIL } from "../../config";
 import { LegalPage } from "./LegalPage";
 
+/** Explain what Onolys collects during MITI practice and how users can control their data. */
 export function PrivacyPolicy() {
   const mail = <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>;
   return (

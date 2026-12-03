@@ -106,6 +106,7 @@ def create_app(
     email_sender: EmailSender | None = None,
     auth_links: AuthLinks | None = None,
 ) -> FastAPI:
+    """Assemble the routes, middleware and dependencies for the selected service mode."""
     settings = settings or Settings.from_env()
     log.configure(settings)
     app = FastAPI(

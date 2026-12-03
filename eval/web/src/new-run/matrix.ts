@@ -4,12 +4,13 @@ import type { Combo, ModelOption, Options, Selection } from '../api';
 /** Client mirror of backend matrix.py (validate_selection / plan count). Server stays authoritative;
  * both are tested against fixtures/selection_cases.json. */
 export type ModelMap = Record<string, Record<string, string[]>>;
-export const tooLargeMessage = (count: number) => `Run has ${count} units; the maximum is ${MAX_UNITS}. Remove sessions, combos or repeats.`;
-export const comboKey = (c: Combo) => `${c.model}/${c.tier}/${c.effort}`;
-export const modelMap = (models: ModelOption[]): ModelMap => Object.fromEntries(models.map(m => [m.id, Object.fromEntries(m.tiers.map(t => [t.id, t.efforts]))]));
+export const /** Explain which selections can shrink a run that exceeds the unit limit. */ tooLargeMessage = (count: number) => `Run has ${count} units; the maximum is ${MAX_UNITS}. Remove sessions, combos or repeats.`;
+export const /** Join the model, tier and effort into a stable identity for a matrix entry. */ comboKey = (c: Combo) => `${c.model}/${c.tier}/${c.effort}`;
+export const /** Index available efforts by model and tier so the selection can be checked against the catalog. */ modelMap = (models: ModelOption[]): ModelMap => Object.fromEntries(models.map(m => [m.id, Object.fromEntries(m.tiers.map(t => [t.id, t.efforts]))]));
 
 export type Validation = { combos: Combo[]; dropped: Combo[]; error?: undefined } | { error: string };
 
+/** Check that the picks belong together and separate runnable combinations from unsupported tier and effort pairs. */
 export function validateSelection(models: ModelMap, selection: Selection): Validation {
   const { models: selModels, tiers: selTiers, efforts: selEfforts } = selection;
   const owner: Record<string, string> = {};
@@ -31,20 +32,22 @@ export function validateSelection(models: ModelMap, selection: Selection): Valid
 }
 
 export interface Plan { units: number; engines: number; combos: number; sessions: number; repeats: number }
+/** Multiply sessions, engines, valid combinations and repeats to count the units before launch. */
 export function planCount(sessions: number, engines: string[], combos: number, repeats: number): Plan {
   return { units: sessions * engines.length * combos * repeats, engines: engines.length, combos, sessions, repeats };
 }
-export const countText = (p: Plan) => `${p.units} units = ${p.sessions} sessions x ${p.engines} engines x ${p.combos} combos x ${p.repeats} repeats`;
-export const skippedText = (dropped: Combo[]) => dropped.map(c => `skipped: ${c.tier} has no ${c.effort}`);
+export const /** Spell out the factors behind the unit total in the launch preview. */ countText = (p: Plan) => `${p.units} units = ${p.sessions} sessions x ${p.engines} engines x ${p.combos} combos x ${p.repeats} repeats`;
+export const /** Explain which tiers lack the effort for each skipped combination. */ skippedText = (dropped: Combo[]) => dropped.map(c => `skipped: ${c.tier} has no ${c.effort}`);
 
 /** Tiers offered for the selected models, and the union of their efforts (in catalog order). */
-export const tiersFor = (models: ModelOption[], selected: string[]) => models.filter(m => selected.includes(m.id)).flatMap(m => m.tiers.map(t => ({ ...t, model: m.id })));
-export const effortsFor = (models: ModelOption[], tiers: string[]) => {
+export const /** Keep tiers belonging to the selected model IDs and carry their model IDs for display. */ tiersFor = (models: ModelOption[], selected: string[]) => models.filter(m => selected.includes(m.id)).flatMap(m => m.tiers.map(t => ({ ...t, model: m.id })));
+export const /** Collect distinct efforts from the chosen tiers in catalog order. */ effortsFor = (models: ModelOption[], tiers: string[]) => {
   const out: string[] = [];
   for (const t of models.flatMap(m => m.tiers)) if (tiers.includes(t.id)) for (const e of t.efforts) if (!out.includes(e)) out.push(e);
   return out;
 };
 
+/** Limit the model catalog to the selected engines' kind and offer no models for mixed kinds. */
 export function modelChoices(options: Pick<Options, 'engines' | 'models'> | undefined, engineIds: string[]) {
   const kinds = new Set(options?.engines.filter(engine => engineIds.includes(engine.id)).map(engine => engine.model_kind));
   const mixed = kinds.size > 1;
@@ -52,6 +55,7 @@ export function modelChoices(options: Pick<Options, 'engines' | 'models'> | unde
   return { mixed, models };
 }
 
+/** Keep only picks still offered by the model catalog, pruning tiers before checking efforts. */
 export function restrictSelection(allowedModels: ModelOption[], selection: Selection): Selection {
   const models = selection.models.filter(id => allowedModels.some(model => model.id === id));
   const availableTiers = tiersFor(allowedModels, models);

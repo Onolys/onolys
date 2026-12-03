@@ -12,6 +12,7 @@ def plan_cells(doc: dict) -> list[dict]:
 
 
 def cell_key(sid: str, cell: dict) -> str:
+    """Identify one planned session repeat so its scheduling errors can be tracked across ticks."""
     return f"{sid}|{cell['engine']}|{cell['combo_key']}|{cell['repeat']}"
 
 
@@ -27,6 +28,7 @@ def provider_of(doc: dict) -> str:
 
 
 def cell_refs(entry: dict, cell: dict) -> list[dict]:
+    """Select the recorded attempts for the same evaluation, configuration and repeat."""
     return [
         r for r in entry["runs"]
         if r["combo_key"] == cell["combo_key"] and r["repeat"] == cell["repeat"]

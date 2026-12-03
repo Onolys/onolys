@@ -29,12 +29,13 @@ export function isUploadState(state: SessionStatusDoc["state"]): boolean {
 }
 const HIDDEN_STATES = new Set<SessionStatusDoc["state"]>(["failed", "cancelled", "deleting", "upload_failed"]);
 
-const ms = (iso: string | null | undefined): number | null => {
+const /** Convert a status timestamp to epoch milliseconds and leave missing or invalid values unset. */ ms = (iso: string | null | undefined): number | null => {
   if (!iso) return null;
   const t = Date.parse(iso);
   return Number.isNaN(t) ? null : t;
 };
 
+/** Use the server's positive stage estimate when available and otherwise use the default. */
 function expectedSeconds(doc: SessionStatusDoc): number {
   if (doc.stage_expected_s != null && doc.stage_expected_s > 0) return doc.stage_expected_s;
   return DEFAULT_STAGE_EXPECTED_S;
@@ -46,6 +47,7 @@ function stageCeiling(doc: SessionStatusDoc): number {
   return Math.min(99, Math.max(doc.progress, next - 1));
 }
 
+/** Estimate progress from upload bytes or processing time and exclude user wait time from the elapsed display. */
 export function deriveProgress(doc: SessionStatusDoc, now: number, uploadFraction?: number | null): DerivedProgress {
   if (HIDDEN_STATES.has(doc.state)) return { pct: 0, elapsedMs: 0, frozen: true, hidden: true };
 

@@ -37,10 +37,12 @@ from onolys_api.utils.constants import (
 
 
 def uri_hash(uri: str) -> str:
+    """Use a stable SHA-256 digest as the lookup key for fixture recordings."""
     return hashlib.sha256(uri.encode("utf-8")).hexdigest()
 
 
 def _dialogue(hint: str) -> list[Word]:
+    """Make timed fixture words, with options to simulate no speech or a single speaker."""
     if hint == "no_speech":
         return []
     words = []
@@ -62,6 +64,7 @@ def _dialogue(hint: str) -> list[Word]:
 
 
 class FixtureStt(SttAdapter):
+    """Replays timed fixture words with configurable waits before results are ready."""
     def __init__(
         self, fixtures: dict[str, list[Word]] | None = None, *, polls_before_ready: int = 0
     ):
@@ -73,14 +76,17 @@ class FixtureStt(SttAdapter):
         self.started: list[tuple[AudioRef, SttParams]] = []
 
     async def start(self, audio: AudioRef, params: SttParams) -> str:
+        """Register a simulated job and emit the same submission event as a live provider."""
         handle = await self._submit(audio, params)
         log_submit(handle, audio, params)
         return handle
 
     async def poll(self, handle: str) -> SttCompletion | None:
+        """Convert a ready fixture into the usual transcript result, or report it pending."""
         return finish_poll(handle, await self._fetch(handle))
 
     async def _submit(self, audio: AudioRef, params: SttParams) -> str:
+        """Choose words by recording digest or scenario hint and save them under a new handle."""
         h = uri_hash(audio.uri)
         if self._fixtures is not None and h not in self._fixtures:
             raise InputError("no STT fixture for audio uri")
@@ -94,6 +100,7 @@ class FixtureStt(SttAdapter):
         return handle
 
     async def _fetch(self, handle: str) -> tuple[list[Word], SttRun] | None:
+        """Count pending checks before releasing a fresh copy of the scripted words or failing."""
         if handle not in self._jobs:
             raise InputError("unknown STT handle")
         words, lang, polls, hint = self._jobs[handle]
@@ -131,6 +138,7 @@ def select_stt(
     preset_stt_key: str | None, language: str | None = None, *, config: dict | None = None,
     routes_file: str | Path | None = None,
 ) -> SttParams:
+    """Prefer the preset's provider, then the requested language's, then the default."""
     cfg = config if config is not None else load_stt_config(routes_file=routes_file)
     lang = language or "auto"
     by_language = cfg.get("by_language") or {}
@@ -176,6 +184,7 @@ class RealStt:
         self._cache: dict[str, SttAdapter] = {}
 
     def _adapter(self, provider: str) -> SttAdapter:
+        """Instantiate a registered provider on first use and reuse it for later jobs."""
         if provider not in self._cache:
             factory = self._registry.get(provider)
             if factory is None:
@@ -184,10 +193,12 @@ class RealStt:
         return self._cache[provider]
 
     async def start(self, audio: AudioRef, params: SttParams) -> str:
+        """Pair the provider with its job handle so later checks reach the same adapter."""
         handle = await self._adapter(params.provider).start(audio, params)
         return json.dumps({"provider": params.provider, "handle": handle})
 
     async def poll(self, handle: str) -> SttCompletion | None:
+        """Route a status check to the provider recorded in the saved handle."""
         try:
             wrapped = json.loads(handle)
             provider, inner = wrapped["provider"], wrapped["handle"]

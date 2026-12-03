@@ -26,6 +26,7 @@ const badgeVariants = cva(
   },
 );
 
+/** Show a compact status marker and preserve the semantics of a supplied child such as a link. */
 function Badge({
   className,
   variant = "default",

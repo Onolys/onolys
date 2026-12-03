@@ -35,15 +35,18 @@ logger = logging.getLogger(__name__)
 
 
 class RouteSnapshot(BaseModel):
+    """Versioned copy of the provider route fixed when a cell is planned."""
     version: Literal[1] = 1
     route: Route
 
     @property
     def alias(self) -> str:
+        """A deployment key derived from the full route so identical snapshots share it."""
         return f"eval-{canonical_sha256(self.model_dump(mode='json'))}"
 
 
 class EvalCell(Doc):
+    """Fixed plan and execution record for one repeat of an evaluation."""
     cell_id: str
     eval_run_id: str
     sid: str
@@ -74,6 +77,7 @@ class EvalCell(Doc):
 
 
 def create_cell(db: Db, cell: EvalCell, *, owner: str) -> bool:
+    """Reuse an identical plan or admit a new cell while the scheduler holds a live run lease."""
     ref = db.client.collection(CELLS_COLLECTION).document(cell.cell_id)
 
     def create(txn):
@@ -106,6 +110,7 @@ def create_cell(db: Db, cell: EvalCell, *, owner: str) -> bool:
 
 
 def _cancelled_cell(now: datetime) -> dict:
+    """Record cancellation time and clear the worker lease in the same update."""
     return {"status": "cancelled", "ended": now, "lease_owner": None, "lease_until": None}
 
 
@@ -131,6 +136,7 @@ def cancel_pending_cell(db: Db, cell_id: str, now: datetime) -> EvalCell | None:
 
 
 def claim_cell(db: Db, cell_id: str, owner: str, now: datetime, until: datetime) -> str:
+    """Lease the next attempt when the run is active and the cell has an attempt left."""
     if not owner or until <= now:
         raise ValueError("A live worker lease is required")
     ref = db.client.collection(CELLS_COLLECTION).document(cell_id)
@@ -186,6 +192,7 @@ def merge_usage(prior: dict | None, new: dict | None) -> dict:
 
 
 def _cost(usage: dict, cell_id: str, model: str, prices: PriceBook | None) -> tuple[float, bool]:
+    """Estimate charges for an attempt and flag usage that could not be priced."""
     estimate = resolve_cost(usage, model, prices)
     if estimate is None:
         emit(logger, "cell_unpriced", logging.WARNING, model=model, cell=cell_id)
@@ -200,6 +207,7 @@ def _already_folded(parent: dict, sid: str, cell_id: str) -> bool:
 
 
 def _group_totals(parent: dict, usage: dict, cost: float, unpriced: bool) -> dict:
+    """Roll usage, estimated cost, and any new unpriced unit into the run totals."""
     prior = parent.get("usage", {**ZERO_USAGE, "cost_usd": 0.0})
     return {
         "usage": {key: value for key, value in merge_usage(prior, usage).items()
@@ -211,6 +219,7 @@ def _group_totals(parent: dict, usage: dict, cost: float, unpriced: bool) -> dic
 
 def _attempt_totals(cell: EvalCell, usage: dict, already_folded: bool,
                     prices: PriceBook | None) -> tuple[dict, float, bool]:
+    """Accumulate attempt charges and flag the first unpriced attempt for a cell."""
     model = cell.route_snapshot.route.litellm_id
     if cell.attempt_usage:
         prior_cost, prior_unpriced = cell.usage_cost_usd, cell.usage_unpriced
@@ -297,6 +306,7 @@ def finish_cell(
     db: Db, cell_id: str, owner: str, attempt: int, updates: dict,
     *, now: datetime | None = None, prices: PriceBook | None = None,
 ) -> bool:
+    """Validate the terminal result and publish it only while the worker lease is live."""
     stamp = now or datetime.now(UTC)
     allowed = {"status", "usage", "timing", "error", "report", "report_pointer", "run_info"}
     if set(updates) - allowed or updates.get("status") not in TERMINAL_CELL_STATES:
@@ -309,6 +319,7 @@ def finish_cell(
 
 def retry_cell(db: Db, cell_id: str, owner: str, attempt: int | None = None,
                usage: dict | None = None, *, prices: PriceBook | None = None) -> bool:
+    """Return the cell to pending and retain usage already incurred."""
     return _save_attempt(db, cell_id, owner, attempt, {
         "status": "pending", "lease_owner": None, "lease_until": None,
     }, usage, prices=prices)
@@ -318,41 +329,50 @@ class CellOps:
     """Mixed into the repository; uses its `db` and `cells`."""
 
     def admit_cell(self, eval_run_id: str, owner: str, cell: EvalCell) -> bool:
+        """Check the run matches the cell plan before admitting it under the scheduler lease."""
         if cell.eval_run_id != eval_run_id:
             raise ValueError("Cell belongs to another eval run")
         return create_cell(self.db, cell, owner=owner)
 
     def get_cell(self, cell_id: str) -> EvalCell | None:
+        """Load the stored attempt state and route plan, or return None for a missing cell."""
         try:
             return get_unowned_doc(self.db, self.cells.document(cell_id).path, EvalCell)
         except NotFoundError:
             return None
 
     def list_cells(self, eval_run_id: str) -> list[EvalCell]:
+        """Read every stored cell belonging to the specified evaluation run."""
         return query_unowned(
             self.db, self.cells.id, EvalCell, where=(("eval_run_id", "==", eval_run_id),)
         ).items
 
     def claim_cell(self, cell_id: str, owner: str, now: datetime, until: datetime) -> str:
+        """Try to lease the next attempt, reporting busy or terminal cells to the caller."""
         return claim_cell(self.db, cell_id, owner, now, until)
 
     def cancel_pending_cell(self, cell_id: str, now: datetime) -> EvalCell | None:
+        """Apply a run's cancellation request to a cell that is still pending."""
         return cancel_pending_cell(self.db, cell_id, now)
 
     def finish_cell(self, cell_id: str, owner: str, attempt: int, updates: dict, **kwargs) -> bool:
+        """Commit the worker's terminal result if its attempt still holds the lease."""
         return finish_cell(self.db, cell_id, owner, attempt, updates, **kwargs)
 
     def retry_cell(self, cell_id: str, owner: str, attempt: int | None = None,
                    usage: dict | None = None, **kwargs) -> bool:
+        """Release the current claim for another attempt and record any usage reported."""
         return retry_cell(self.db, cell_id, owner, attempt, usage, **kwargs)
 
     def get_report(self, cell_id: str) -> dict | None:
+        """Read the inline report or resolve its blob pointer when stored separately."""
         cell = self.get_cell(cell_id)
         if cell is None:
             return None
         return unpack(self.db.blobs, cell.report_pointer) if cell.report_pointer else cell.report
 
     def delete_cell(self, cell_id: str) -> None:
+        """Remove report objects for all attempts before deleting the cell document."""
         cell = self.get_cell(cell_id)
         if cell and cell.report_pointer:
             self.db.blobs.delete(cell.report_pointer.key)

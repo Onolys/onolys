@@ -14,6 +14,7 @@ export interface FilePick {
   ready: boolean;
 }
 
+/** Check the current selection and use only the latest file's duration when audio metadata arrives. */
 export function useFilePick(kind: "audio" | "transcript", limits?: UploadLimits): FilePick {
   const [file, setFile] = useState<File | null>(null);
   const [duration, setDuration] = useState<number | null>(null);

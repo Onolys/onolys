@@ -23,6 +23,7 @@ export function GoalSlot({ sessionId, doc }: SlotProps) {
   );
 }
 
+/** Ask for the practitioner speaker only while a transcript is ready and confirmation is pending. */
 export function SpeakerGateSlot({ sessionId, doc }: SlotProps) {
   if (!doc.transcript_ready || doc.speaker_confirmed || doc.state !== "awaiting_input") return null;
   return (

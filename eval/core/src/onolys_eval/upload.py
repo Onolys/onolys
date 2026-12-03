@@ -14,6 +14,7 @@ from .manifest import DatasetManifest, PublishedManifest
 
 
 def _require_env(name: str) -> str:
+    """Read and trim an upload setting from the environment, raising ValueError if missing or blank."""
     value = os.environ.get(name, "").strip()
     if not value:
         raise ValueError(f"{name} is not set")

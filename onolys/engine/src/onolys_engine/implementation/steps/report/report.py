@@ -50,6 +50,7 @@ from onolys_engine.implementation.utils.constants import (
 
 
 def _stats(s: Any) -> RunStats:
+    """Copy the mean, range and individual run values into the report's summary."""
     return RunStats(mean=s.mean, min=s.min, max=s.max, values=list(s.values))
 
 
@@ -175,6 +176,7 @@ def _route_facts(state: State) -> dict[str, RouteFacts]:
 
 @step("report.build", reads={"runs", "aggregate", "tips", "span"}, writes={"report", "artifacts"})
 def build(state: State, layout: str) -> State:
+    """Assemble the report with separate coding and coaching usage and audit records."""
     ctx, request = state.ctx, state.request
     folder, protocol = ctx.folder, ctx.protocol
     cfg = load_report_config(folder / layout)

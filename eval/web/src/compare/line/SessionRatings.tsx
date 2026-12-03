@@ -23,6 +23,7 @@ type RatingsProps = {
  supportsReasons: (key: string) => boolean;
 };
 
+/** Compare human global ratings with each selected combo's repeats and page through their saved reasons. */
 function Ratings({ data, api, selected, letter, index, supportsReasons }: RatingsProps) {
  const keys = JSON.stringify(selected);
  const reasons = useInfiniteQuery({

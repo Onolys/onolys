@@ -25,11 +25,13 @@ from onolys_engine.implementation.utils.errors import StepFailed
 
 
 def _speaker_line(speaker: str, text: str) -> str:
+    """Put a capitalized role before the text and join its lines with spaces."""
     return f"{speaker.capitalize()}: " + " ".join(text.splitlines())
 
 
 def _winning_label(question: DecisionQuestion, probabilities: dict[str, float]) -> str:
     # max keeps the first tied label, so iterate in the requested order.
+    """Pick the highest probability, breaking ties in the order choices were supplied."""
     return max(
         (label for label, _ in question.choices if label in probabilities),
         key=probabilities.__getitem__,
@@ -37,6 +39,8 @@ def _winning_label(question: DecisionQuestion, probabilities: dict[str, float]) 
 
 
 def _part_input(part: Part, window: list[RoleTurn], roles: dict[str, str]) -> str:
+    """Slice the target using its original offsets, then render the surrounding turns with
+    target brackets, role prefixes, and folded lines."""
     lines = []
     for rt in window:
         # Reserve ASCII brackets for the marker while keeping character offsets valid.

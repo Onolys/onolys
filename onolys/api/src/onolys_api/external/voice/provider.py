@@ -37,6 +37,7 @@ class VoiceProviderError(EngineError):
 
 
 class VoiceParams(BaseModel):
+    """Settings for connecting a voice session, including its private role and any resume token."""
     provider: str
     model: str
     voice: str
@@ -53,6 +54,7 @@ class VoiceParams(BaseModel):
 
 @dataclass(frozen=True)
 class AudioOut:
+    """A chunk of mono PCM16 at 24 kHz for the client's playback buffer."""
     pcm24k: bytes
 
 
@@ -63,11 +65,13 @@ class Interrupted:
 
 @dataclass(frozen=True)
 class TurnComplete:
+    """Marks the end of the simulated client's response for the listener."""
     pass
 
 
 @dataclass(frozen=True)
 class ResumptionHandle:
+    """Provider token to retain so an interrupted connection can be reopened."""
     h: str
 
 
@@ -80,6 +84,7 @@ class GoAway:
 
 @dataclass(frozen=True)
 class Closed:
+    """Final stream event with a short reason safe to send to the caller."""
     reason: str  # short, content-free (e.g. "closed", "dropped", an exception class name)
 
 
@@ -87,35 +92,54 @@ VoiceEvent = AudioOut | Interrupted | TurnComplete | ResumptionHandle | GoAway |
 
 
 class VoiceSession(Protocol):
-    async def send_audio(self, pcm16k: bytes) -> None: ...
+    """One connection that accepts microphone audio and yields playback and lifecycle events."""
+    async def send_audio(self, pcm16k: bytes) -> None:
+        """Forward a chunk of 16 kHz PCM16 microphone samples to the provider."""
+        ...
 
     def events(self) -> AsyncIterator[VoiceEvent]:
         """Yield events until a final `Closed`, then stop."""
         ...
 
-    async def close(self) -> None: ...
+    async def close(self) -> None:
+        """End the realtime connection and release resources owned by the session."""
+        ...
 
 
 class VoiceAdapter(Protocol):
-    async def open(self, params: VoiceParams) -> VoiceSession: ...
+    """Opens a provider connection from the requested voice, role, and resume settings."""
+    async def open(self, params: VoiceParams) -> VoiceSession:
+        """Connect to the configured provider, using a previous session token when supplied."""
+        ...
 
 
 class Clock(Protocol):
-    def monotonic(self) -> float: ...
+    """Time source for interview timers and delays, with an injectable implementation."""
+    def monotonic(self) -> float:
+        """Read a steady time value for measuring durations across clock adjustments."""
+        ...
 
-    def wall(self) -> datetime: ...
+    def wall(self) -> datetime:
+        """Read the current calendar time for timestamps and expiry checks."""
+        ...
 
-    async def sleep(self, seconds: float) -> None: ...
+    async def sleep(self, seconds: float) -> None:
+        """Pause asynchronously for a delay measured in seconds."""
+        ...
 
 
 class SystemClock:
+    """Supplies live UTC timestamps, monotonic durations, and event-loop delays."""
     def monotonic(self) -> float:
+        """Read the process's steady time source for interval calculations."""
         return time.monotonic()
 
     def wall(self) -> datetime:
+        """Read the operating system's current time as a UTC timestamp."""
         return datetime.now(UTC)
 
     async def sleep(self, seconds: float) -> None:
+        """Yield to the event loop until the requested delay passes."""
         await asyncio.sleep(seconds)
 
 
@@ -128,10 +152,12 @@ class ConnectedTimer:
         self._since = clock.monotonic()
 
     def elapsed(self) -> float:
+        """Add this connection's active seconds to the time carried from earlier connections."""
         return self._carried + (self._clock.monotonic() - self._since)
 
 
 def locate_config_file(name: str = VOICE_FILE_NAME) -> Path:
+    """Honor the voice file override before looking near the deployment routes file."""
     explicit = os.environ.get("VOICE_PROVIDERS_FILE")
     if explicit:
         return Path(explicit)
@@ -139,6 +165,7 @@ def locate_config_file(name: str = VOICE_FILE_NAME) -> Path:
 
 
 def validate_voice_config(data: dict) -> dict:
+    """Reject missing defaults, incomplete provider entries, and unlisted default voices."""
     providers = data.get("providers")
     if not isinstance(providers, dict) or not providers:
         raise ConfigError("voice providers file has no `providers`")
@@ -170,6 +197,7 @@ def load_voice_config(path: Path | None = None) -> dict:
 
 
 def allowed_voices(config: dict | None = None) -> list[str]:
+    """Copy the names callers can select from the supplied or deployed configuration."""
     return list((config if config is not None else load_voice_config())["voices"])
 
 
@@ -212,10 +240,12 @@ def tone_pcm24k(ms: int = 100, freq_hz: float = 440.0, amplitude: int = 8000) ->
 
 
 def silence_pcm24k(ms: int = 100) -> bytes:
+    """Make the requested duration of zero-valued 24 kHz PCM16 samples."""
     return b"\x00\x00" * (OUTPUT_SAMPLE_RATE * ms // 1000)
 
 
 def default_script() -> list[VoiceEvent]:
+    """Replay a tone and silence, then signal turn completion and provide a resume token."""
     return [
         AudioOut(tone_pcm24k(100)),
         AudioOut(silence_pcm24k(50)),
@@ -225,6 +255,7 @@ def default_script() -> list[VoiceEvent]:
 
 
 class FixtureVoiceSession:
+    """Replays scripted events and records input, with optional failures for local checks."""
     def __init__(
         self,
         script: list[VoiceEvent],
@@ -240,6 +271,7 @@ class FixtureVoiceSession:
         self.close_calls = 0
 
     async def send_audio(self, pcm16k: bytes) -> None:
+        """Record microphone samples unless closed or a configured failure point is reached."""
         if self._closed.is_set():
             raise VoiceProviderError("session closed")
         if self._fail_send_after is not None and len(self.sent) >= self._fail_send_after:
@@ -247,6 +279,7 @@ class FixtureVoiceSession:
         self.sent.append(pcm16k)
 
     async def events(self) -> AsyncIterator[VoiceEvent]:
+        """Replay scripted events and wait for close if the script ends without one."""
         for i, ev in enumerate(self._script):
             if self._closed.is_set():
                 break
@@ -262,6 +295,7 @@ class FixtureVoiceSession:
         yield Closed("closed")
 
     async def close(self) -> None:
+        """Count the call and wake any event reader waiting for the connection to close."""
         self.close_calls += 1
         self._closed.set()
 
@@ -285,6 +319,7 @@ class FixtureVoice:
         self.sessions: list[FixtureVoiceSession] = []
 
     async def open(self, params: VoiceParams) -> FixtureVoiceSession:
+        """Record the requested connection settings and start a scripted session unless set to fail."""
         if self._fail_open:
             raise VoiceProviderError("injected open failure")
         self.opened.append(params)
@@ -298,6 +333,7 @@ class FixtureVoice:
 
 
 def build_system_prompt(sc: dict[str, Any]) -> str:
+    """Turn the scenario's role, private background, and opening line into model instructions."""
     p = sc["persona"]
     rules = "\n".join(f"- {r}" for r in sc["response_rules"])
     return f"""You are role-playing a CLIENT in a practice Motivational Interviewing session. The person speaking to you is a clinician in training. You are the client, never the clinician.
@@ -331,6 +367,7 @@ INPUT_MIME = "audio/pcm;rate=16000"
 
 
 def _default_client(options: dict) -> Any:
+    """Create a Vertex client in the selected project and location using the optional SDK."""
     try:
         from google import genai
     except ImportError as e:  # pragma: no cover - extra not installed
@@ -343,6 +380,7 @@ def _default_client(options: dict) -> Any:
 
 
 def _seconds(value: Any) -> float | None:
+    """Read seconds from a duration, number, or numeric string with an optional s suffix."""
     if value is None:
         return None
     if isinstance(value, timedelta):
@@ -354,6 +392,7 @@ def _seconds(value: Any) -> float | None:
 
 
 def build_config(params: VoiceParams) -> Any:
+    """Set up Gemini audio output and resumption, with optional sliding-window compression."""
     from google.genai import types
 
     cfg = dict(
@@ -375,12 +414,14 @@ def build_config(params: VoiceParams) -> Any:
 
 
 class GeminiLiveSession:
+    """Relays one Gemini connection and translates responses into provider-neutral events."""
     def __init__(self, cm: Any, session: Any):
         self._cm = cm
         self._session = session
         self._closed = False
 
     async def send_audio(self, pcm16k: bytes) -> None:
+        """Send microphone frames as realtime PCM input, reporting failures without content."""
         from google.genai import types
 
         if self._closed:
@@ -393,6 +434,7 @@ class GeminiLiveSession:
             raise VoiceProviderError(f"send failed: {type(e).__name__}") from e
 
     def _map(self, msg: Any) -> list[VoiceEvent]:
+        """Extract audio, turn signals, resume updates, and shutdown notice from a provider message."""
         out: list[VoiceEvent] = []
         upd = getattr(msg, "session_resumption_update", None)
         if upd is not None and upd.new_handle and upd.resumable is not False:
@@ -413,6 +455,7 @@ class GeminiLiveSession:
         return out
 
     async def events(self) -> AsyncIterator[VoiceEvent]:
+        """Read provider messages until the connection ends, then emit a final closure reason."""
         reason = "closed"
         try:
             while not self._closed:
@@ -429,6 +472,7 @@ class GeminiLiveSession:
         yield Closed(reason)
 
     async def close(self) -> None:
+        """Exit the provider context at most once, suppressing teardown errors."""
         if self._closed:
             return
         self._closed = True
@@ -443,6 +487,7 @@ class GeminiLiveVertex:
         self.client_factory = client_factory or _default_client
 
     async def open(self, params: VoiceParams) -> GeminiLiveSession:
+        """Connect to the chosen Gemini model and record whether the session resumed."""
         config = build_config(params)
         cm = None
         try:
@@ -482,6 +527,7 @@ class RealVoice:
         self._cache: dict[str, VoiceAdapter] = {}
 
     async def open(self, params: VoiceParams) -> VoiceSession:
+        """Create a registered provider once and use it for each matching session request."""
         if params.provider not in self._cache:
             factory = self._registry.get(params.provider)
             if factory is None:

@@ -34,12 +34,14 @@ class EngineRunInfo(BaseModel):
 
 
 class EngineResult(BaseModel):
+    """The validated output and artifacts, with usage including any retried attempts."""
     output: dict
     artifacts: Any = None
     run_info: EngineRunInfo
 
 
 class Engine:
+    """A loaded evaluation that applies a configured sequence of steps to a transcript."""
     def __init__(
         self, folder: Path, pipeline: Pipeline, protocol: ProtocolInfo | None, *,
         part_fewshot: str | None = None,
@@ -69,6 +71,7 @@ class Engine:
 
     @staticmethod
     def evaluations() -> list[str]:
+        """List bundled evaluation folders that contain a pipeline in alphabetical order."""
         return sorted(p.name for p in EVALUATIONS_DIR.iterdir() if (p / PIPELINE_FILE).is_file())
 
     @property
@@ -94,11 +97,13 @@ class Engine:
         return json.loads((self.folder / self.pipeline.output_schema).read_text(encoding="utf-8"))
 
     def protocol(self) -> ProtocolInfo:
+        """Read the loaded scoring rules or raise if the evaluation has none."""
         if self._protocol is None:
             raise ConfigError("this evaluation has no protocol")
         return self._protocol
 
     def _state(self, request: RunRequest, options: RunOptions, metrics) -> State:
+        """Initialize a fresh attempt with all transcript turns marked as other."""
         ctx = RunCtx(
             llm=options.llm, metrics=metrics, request_id=options.request_id,
             deadline=options.deadline, feedback=options.feedback,
@@ -124,6 +129,7 @@ class Engine:
         return [rt.turn for rt in state.turns]
 
     async def run(self, request: RunRequest, options: RunOptions | None = None) -> EngineResult:
+        """Execute the evaluation within the caller's deadline when one is supplied."""
         options = options or RunOptions()
         if options.deadline is None:
             return await self._run(request, options)
@@ -132,6 +138,7 @@ class Engine:
             return await self._run(request, options)
 
     async def _run(self, request: RunRequest, options: RunOptions) -> EngineResult:
+        """Retry schema violations with sanitized feedback and total usage across attempts."""
         if self.pipeline.n_runs is not None:
             request = request.model_copy(update={"n_runs": self.pipeline.n_runs})
         metrics = options.metrics if options.metrics is not None else MetricsCollector()

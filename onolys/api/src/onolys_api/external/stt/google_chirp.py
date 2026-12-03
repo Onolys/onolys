@@ -77,19 +77,23 @@ def build_batch_request(audio: AudioRef, params: SttParams, project: str) -> dic
 
 
 class GoogleBackend(Protocol):
+    """The narrow Speech API interface for starting and looking up a batch operation."""
     def submit(self, request: dict, endpoint: str) -> str:
         """Start BatchRecognize; return the long-running operation name."""
 
     def get(self, name: str, endpoint: str) -> Any | None:
         """Return the BatchRecognizeResponse, or None while the operation runs. Raises on error."""
 
-    def project(self) -> str: ...
+    def project(self) -> str:
+        """Find the cloud project used when the caller supplies no override."""
+        ...
 
 
 class _SdkBackend:
     """Real client; imports google lazily."""
 
     def _client(self, endpoint: str):
+        """Load the optional Speech SDK and target the chosen regional or global endpoint."""
         try:
             from google.api_core.client_options import ClientOptions
             from google.cloud.speech_v2 import SpeechClient
@@ -100,6 +104,7 @@ class _SdkBackend:
         return SpeechClient(client_options=ClientOptions(api_endpoint=endpoint))
 
     def project(self) -> str:
+        """Take the project from application default credentials or require an override."""
         import google.auth
 
         _, project = google.auth.default()
@@ -108,9 +113,11 @@ class _SdkBackend:
         return project
 
     def submit(self, request: dict, endpoint: str) -> str:
+        """Call batch recognition and keep the operation name for later reads."""
         return self._client(endpoint).batch_recognize(request=request).operation.name
 
     def get(self, name: str, endpoint: str) -> Any | None:
+        """Read an operation's response when it finishes. Raise if it completed with an error."""
         from google.cloud.speech_v2 import BatchRecognizeResponse
 
         op = self._client(endpoint).get_operation({"name": name})
@@ -122,6 +129,7 @@ class _SdkBackend:
 
 
 def _ms(offset: Any) -> int:
+    """Convert an SDK offset to whole milliseconds from either supported duration format."""
     if isinstance(offset, timedelta):
         return offset // _MS
     return int(offset.seconds * 1000 + offset.nanos // 1_000_000)  # protobuf Duration
@@ -161,18 +169,22 @@ def _clamp_ends(words: list[Word]) -> None:
 
 
 class GoogleChirp3(SttAdapter):
+    """Turns Google batch recognition into the app's start-and-poll transcription flow."""
     def __init__(self, backend: GoogleBackend | None = None):
         self._backend = backend or _SdkBackend()
 
     async def start(self, audio: AudioRef, params: SttParams) -> str:
+        """Submit the recording and log the opaque operation handle for tracing."""
         handle = await self._submit(audio, params)
         log_submit(handle, audio, params)
         return handle
 
     async def poll(self, handle: str) -> SttCompletion | None:
+        """Normalize completed recognition into a transcript or yield None while Google works."""
         return finish_poll(handle, await self._fetch(handle))
 
     async def _submit(self, audio: AudioRef, params: SttParams) -> str:
+        """Start a batch and save its operation name, endpoint, and request metadata as JSON."""
         location, endpoint = resolve_location(params)
         project = params.options.get("project") or await asyncio.to_thread(self._backend.project)
         request = build_batch_request(audio, params, project)
@@ -188,6 +200,7 @@ class GoogleChirp3(SttAdapter):
         )
 
     async def _fetch(self, handle: str) -> tuple[list[Word], SttRun] | None:
+        """Read the operation and pair any recognized words with provider and language details."""
         try:
             h = json.loads(handle)
             name, endpoint = h["op"], h["endpoint"]

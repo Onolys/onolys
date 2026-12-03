@@ -31,6 +31,7 @@ def repair_text(text: str) -> str:
 
 
 def empathy_of(rating) -> int | None:
+    """Read the expert rating as an integer from 1 to 5, leaving a blank cell unset."""
     value = (rating.get("Empathy") or "").strip()
     if not value:
         return None
@@ -40,6 +41,7 @@ def empathy_of(rating) -> int | None:
 
 
 class AnnosumConverter(Converter):
+    """Prepare AnnoSUM-MI transcripts, question codes, and expert ratings from the human files."""
     dataset_id = "annosum-mi"
     source_format = "annosum_csv"
 
@@ -70,20 +72,25 @@ class AnnosumConverter(Converter):
 
     @staticmethod
     def _tid(session):
+        """Strip the transcript prefix so a session matches the ID in the source tables."""
         return session.session_id.removeprefix("transcript-")
 
     def source_name(self, source, session):
+        """Identify which of the training and test dialogue files supplied this transcript."""
         return source[0][self._tid(session)][0]
 
     def quality(self, source, session):
+        """Take the session rating from the first dialogue row after the rows have been checked for agreement."""
         return source[0][self._tid(session)][1][0]["mi_quality"]
 
     def globals(self, source, session):
+        """Include the expert empathy score when it was recorded for this transcript."""
         rating = source[1].get(self._tid(session))
         empathy = empathy_of(rating) if rating else None
         return {"empathy": empathy} if empathy is not None else None
 
     def turns(self, source, session):
+        """Repair and order utterance text, skip blanks, and mark therapist questions."""
         rows = sorted(source[0][self._tid(session)][1], key=lambda r: int(r["utterance_id"]))
         turns = []
         for row in rows:
