@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 import anyio
-from fastapi import APIRouter, WebSocket
+from fastapi import WebSocket
 from google.api_core.exceptions import GoogleAPIError
 from starlette.websockets import WebSocketDisconnect, WebSocketState
 
@@ -56,7 +56,6 @@ from onolys_api.voice import service
 from onolys_api.voice.docs import InterviewDoc
 from onolys_api.voice.service import settle_interview
 
-router = APIRouter()
 CLOSE_POLICY, CLOSE_TOO_BIG = 1008, 1009
 CLOSE_FORBIDDEN, CLOSE_NOT_FOUND, CLOSE_NOT_LIVE = 4403, 4404, 4409
 
@@ -496,9 +495,4 @@ class _Fatal(Exception):
         self.outcome = outcome
 
 
-@router.websocket("/v1/voice/{interview_id}")
-async def voice_ws(ws: WebSocket, interview_id: str) -> None:
-    await Relay(ws, interview_id).run()
-
-
-__all__ = ["Relay", "router"]
+__all__ = ["Relay"]

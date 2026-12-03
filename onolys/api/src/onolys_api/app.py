@@ -39,6 +39,7 @@ from onolys_api.routes import runs as run_routes
 from onolys_api.routes import sessions as session_routes
 from onolys_api.routes import transcript as transcript_routes
 from onolys_api.routes import usage as usage_routes
+from onolys_api.routes import voice as voice_routes
 from onolys_api.routes.health import make_health_router
 from onolys_api.routes.local_blob import make_local_blob_router
 from onolys_api.sessions.deletion import make_delete_handler
@@ -54,8 +55,6 @@ from onolys_api.utils.api_docs import DESCRIPTION, add_error_responses
 from onolys_api.utils.config import Settings
 from onolys_api.utils.constants import LOCAL_ENVS
 from onolys_api.utils.http import install_http
-from onolys_api.voice import relay as voice_relay
-from onolys_api.voice import service as voice_service
 from onolys_api.voice.service import load_scenarios, make_interview_sweep_handler
 
 
@@ -81,8 +80,8 @@ _PUBLIC_ROUTERS = (
     (run_routes.runs_router, False),
     (usage_routes.router, False),
     (audio_routes.limits_router, False),
-    (voice_service.router, False),
-    (voice_service.interviews_router, True),
+    (voice_routes.router, False),
+    (voice_routes.interviews_router, True),
 )
 SERVICE_MODES = {
     "api": ServiceMode(_PUBLIC_ROUTERS, load_presets=PresetResolver.public_names),
@@ -212,7 +211,7 @@ def create_app(
             router.include_router(feature_router, dependencies=by_id if bind_session else [])
     app.include_router(router)
     if enable_relay:
-        app.include_router(voice_relay.router, dependencies=by_id)
+        app.include_router(voice_routes.relay_router, dependencies=by_id)
     if mode.relay:  # the dedicated relay serves only its socket and a health check
         return app
     # The docs module is dev-only and absent from the wheel and image (pyproject.toml excludes it).

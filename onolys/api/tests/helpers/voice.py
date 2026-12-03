@@ -1,4 +1,4 @@
-"""Test helpers for the voice relay: a manual clock and a real in-process uvicorn server."""
+"""Voice test fixtures, a manual clock, and a real in-process uvicorn server."""
 
 import asyncio
 import contextlib
@@ -6,7 +6,13 @@ import heapq
 import itertools
 from datetime import UTC, datetime, timedelta
 
+import pytest
 import uvicorn
+
+from helpers.auth import emulator_token
+from onolys_api.external.gcs.local import LocalBlobStore
+from onolys_api.usage import charge
+from onolys_api.voice import service as voice_service
 
 
 class ManualClock:
@@ -59,3 +65,54 @@ async def serve(app):
     finally:
         server.should_exit = True
         await task
+
+
+def alice_headers():
+    return {"Authorization": "Bearer " + emulator_token("alice")}
+
+
+SCENARIO = "sample-drinking-ambivalent"
+NOW = datetime(2026, 11, 21, 12, 0, tzinfo=UTC)
+
+
+def record_interview_calls(monkeypatch, repo, calls):
+    reserve = charge.reserve_usage
+    release = charge.release_usage
+    create = voice_service.create_interview_reserved
+
+    def reserve_usage(db, uid, kind, date, defaults, max_active):
+        if db is repo:
+            calls.append(("reserve", uid, kind, date))
+        return reserve(db, uid, kind, date, defaults, max_active)
+
+    def release_usage(db, uid, kind, date, refund, units=1):
+        if db is repo:
+            calls.append(("release", uid, kind, date, refund))
+        return release(db, uid, kind, date, refund, units)
+
+    def create_interview_reserved(db, uid, iid, doc, defaults, max_active):
+        out = create(db, uid, iid, doc, defaults, max_active)
+        if db is repo and out == "ok":
+            calls.append(("create", uid))
+        return out
+
+    monkeypatch.setattr(charge, "reserve_usage", reserve_usage)
+    monkeypatch.setattr(charge, "release_usage", release_usage)
+    monkeypatch.setattr(voice_service, "create_interview_reserved", create_interview_reserved)
+
+
+@pytest.fixture
+def interview_calls():
+    return []
+
+
+@pytest.fixture
+def repo(tmp_path, monkeypatch, interview_calls, *, db_factory):
+    db = db_factory(LocalBlobStore(tmp_path / "b"))
+    record_interview_calls(monkeypatch, db, interview_calls)
+    return db
+
+
+@pytest.fixture
+def sample() -> dict:
+    return voice_service.load_scenarios()[SCENARIO]
