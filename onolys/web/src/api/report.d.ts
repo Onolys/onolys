@@ -331,6 +331,9 @@ export interface RunInfo {
 export interface Routes {
   [k: string]: RouteFacts;
 }
+/**
+ * Records the provider model and effective settings used for an engine run.
+ */
 export interface RouteFacts {
   litellm_id: LitellmId;
   provider: Provider1;
@@ -338,6 +341,9 @@ export interface RouteFacts {
   temperature_effective: TemperatureEffective;
   params_hash: ParamsHash;
 }
+/**
+ * Identifies the exact protocol release and content used to score the session.
+ */
 export interface PackFacts {
   id: Id3;
   version: Version1;
@@ -346,6 +352,9 @@ export interface PackFacts {
 export interface PromptHashes {
   [k: string]: string;
 }
+/**
+ * Totals calls and tokens for a stage. Cost is absent if any call has no price.
+ */
 export interface RunUsage {
   calls?: Calls;
   input_tokens?: InputTokens;
@@ -365,6 +374,9 @@ export interface SpanInfo {
   end_turn?: EndTurn1;
   duration_s?: DurationS;
 }
+/**
+ * Classifier output for each transcript part and session-wide rating item.
+ */
 export interface Classifier {
   parts: Parts;
   globals: Globals1;
@@ -386,6 +398,9 @@ export interface Probabilities {
 export interface Globals1 {
   [k: string]: ClassifierDecision;
 }
+/**
+ * The chosen rating or code together with probabilities for candidate labels.
+ */
 export interface ClassifierDecision {
   label: Label5;
   probabilities: Probabilities1;

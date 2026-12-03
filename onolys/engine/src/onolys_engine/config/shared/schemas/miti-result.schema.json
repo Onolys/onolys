@@ -4,6 +4,7 @@
   "$defs": {
     "Aggregate": {
       "additionalProperties": false,
+      "description": "Cross-run score statistics and the result selected as closest to the mean.",
       "properties": {
         "counts": {
           "additionalProperties": {
@@ -146,6 +147,7 @@
     },
     "Evidence": {
       "additionalProperties": false,
+      "description": "An excerpt located in a specific transcript turn to support a rating.",
       "properties": {
         "turn_id": {
           "title": "Turn Id",
@@ -177,6 +179,7 @@
     },
     "GlobalScore": {
       "additionalProperties": false,
+      "description": "A whole-session rating with its evidence and the original score before any cap.",
       "properties": {
         "score": {
           "title": "Score",
@@ -318,6 +321,7 @@
     },
     "PackFacts": {
       "additionalProperties": false,
+      "description": "Identifies the exact protocol release and content used to score the session.",
       "properties": {
         "id": {
           "title": "Id",
@@ -342,6 +346,7 @@
     },
     "ProtocolBlock": {
       "additionalProperties": false,
+      "description": "Identifies the exact scoring rules used to produce the result.",
       "properties": {
         "id": {
           "title": "Id",
@@ -371,6 +376,7 @@
     },
     "Reference": {
       "additionalProperties": false,
+      "description": "Thresholds used to classify a calculated summary as fair or good.",
       "properties": {
         "fair": {
           "title": "Fair",
@@ -390,6 +396,7 @@
     },
     "ResultWarning": {
       "additionalProperties": false,
+      "description": "Flags a scoring or input issue, optionally identifying the affected item or turns.",
       "properties": {
         "code": {
           "description": "Engine code (see WARNING_CODES) or a pack-defined code.",
@@ -462,6 +469,7 @@
     },
     "RouteFacts": {
       "additionalProperties": false,
+      "description": "Records the provider model and effective settings used for an engine run.",
       "properties": {
         "litellm_id": {
           "title": "Litellm Id",
@@ -604,6 +612,7 @@
     },
     "RunResult": {
       "additionalProperties": false,
+      "description": "The scores and transcript evidence from one independent coding pass.",
       "properties": {
         "run_index": {
           "minimum": 0,
@@ -660,6 +669,7 @@
     },
     "RunUsage": {
       "additionalProperties": false,
+      "description": "Totals calls and tokens for a stage. Cost is absent if any call has no price.",
       "properties": {
         "calls": {
           "default": 0,
@@ -783,6 +793,7 @@
     },
     "Stat": {
       "additionalProperties": false,
+      "description": "The spread of a count or rating across completed runs.",
       "properties": {
         "mean": {
           "title": "Mean",
@@ -867,6 +878,7 @@
     },
     "Summary": {
       "additionalProperties": false,
+      "description": "A calculated scoring measure with its reference rating when available.",
       "properties": {
         "value": {
           "anyOf": [
@@ -916,6 +928,7 @@
     },
     "SummaryStat": {
       "additionalProperties": false,
+      "description": "The spread of a summary measure across runs, allowing unavailable values.",
       "properties": {
         "mean": {
           "anyOf": [
@@ -1004,6 +1017,7 @@
     }
   },
   "additionalProperties": false,
+  "description": "The complete scoring output for the selected transcript span, including each run and its\nprovenance.",
   "properties": {
     "schema_version": {
       "const": "0.0.1",

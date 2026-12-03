@@ -59,6 +59,7 @@ class FixtureClient:
         ).hexdigest()
 
     async def send(self, req: LLMRequest, metrics: MetricsCollector | None = None) -> LLMResult:
+        """Replay a chat response and record start and end events even if the call fails."""
         index = len(self.received)
         self.received.append(req)
         self.events.append(("start", index))
@@ -71,6 +72,7 @@ class FixtureClient:
     async def decide(
         self, req: DecisionRequest, metrics: MetricsCollector | None = None
     ) -> DecisionResult:
+        """Run scripted choices through normal decision checks and track when the request ends."""
         index = len(self.received)
         self.received.append(req)
         self.events.append(("start", index))
@@ -82,6 +84,7 @@ class FixtureClient:
             self.events.append(("end", index))
 
     async def _decide_once(self, req: DecisionRequest) -> tuple[Mapping[str, object], Usage]:
+        """Read scripted answers by question name, raising a fixture miss when none are supplied."""
         await asyncio.sleep(0)
         if self._error is not None:
             raise self._error
@@ -95,6 +98,7 @@ class FixtureClient:
         return reply, Usage()
 
     async def _answer(self, req: LLMRequest, metrics: MetricsCollector | None) -> LLMResult:
+        """Use a scripted or saved reply and validate dictionaries against the requested model."""
         if self._error is not None:
             if metrics is not None:
                 metrics.record(req, FIXTURE_MODEL, Usage(), 0.0, 1, False)
@@ -111,6 +115,7 @@ class FixtureClient:
         return LLMResult(parsed=reply, model=FIXTURE_MODEL)
 
     def _from_files(self, req: LLMRequest) -> Any:
+        """Load the saved JSON reply keyed by the exact fixture request."""
         key = self.key_for(req)
         path = self._dir / f"{key}.json" if self._dir is not None else None
         if path is None or not path.is_file():

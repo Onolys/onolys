@@ -65,6 +65,7 @@ _FIELDS = {
 
 @dataclass(frozen=True)
 class Route:
+    """Provider connection and request limits for a model alias."""
     litellm_id: str
     api_key_env: str | None = None
     structured_output_mode: Literal[*STRUCTURED_OUTPUT_MODES] = "json_object"
@@ -81,16 +82,20 @@ class Route:
 
 @dataclass(frozen=True)
 class Preset:
+    """Overrides named model routes and carries other preset settings through unchanged."""
     routes: dict[str, dict]
     extra: dict[str, Any] = field(default_factory=dict)  # any other key (e.g. `stt`), passed on
 
 
 @dataclass(frozen=True)
 class RouteRegistry:
+    """Keeps raw model routes and selectable presets from the routing configuration."""
     raw_routes: dict[str, dict]
     presets: dict[str, Preset]
 
     def routes(self) -> dict[str, Route]:
+        """Validate configured entries and build the default mapping from aliases to provider
+        settings."""
         return _resolve_all(self.raw_routes)
 
 
@@ -166,6 +171,7 @@ def _apply_env(
 ) -> dict[str, dict]:
     # These values also cross the GitHub-output / Cloud Run env boundary. Exact tokens only;
     # trimming could hide newlines or whitespace that changes the deployed value.
+    """Apply validated model and effort overrides to a copy of the configured routes."""
     for key in (PROVIDER_ENV, MODEL_ENV, EFFORT_ENV):
         if value := env.get(key):
             if not re.fullmatch(r"[a-z0-9][a-z0-9._-]*", value):
@@ -247,6 +253,7 @@ def load_registry(path: Path | None = None, env: dict[str, str] | None = None) -
 
 
 def _overlay(base: dict[str, dict], overrides: dict[str, dict]) -> dict[str, dict]:
+    """Merge each preset entry over its named base route and reject unknown aliases."""
     out = {k: dict(v) for k, v in base.items()}
     for name, ov in overrides.items():
         if name not in out:
@@ -256,6 +263,7 @@ def _overlay(base: dict[str, dict], overrides: dict[str, dict]) -> dict[str, dic
 
 
 def _build(name: str, entry: dict) -> Route:
+    """Validate a model route's field names, provider ID and supported request modes."""
     unknown = set(entry) - _FIELDS
     if unknown:
         raise ConfigError(f"route {name!r}: unknown field(s) {sorted(unknown)}")
@@ -274,10 +282,12 @@ def _build(name: str, entry: dict) -> Route:
 
 
 def _resolve_all(raw: dict[str, dict]) -> dict[str, Route]:
+    """Build provider settings for each configured alias and reject invalid entries."""
     return {name: _build(name, entry) for name, entry in raw.items()}
 
 
 def default_preset_name(env: dict[str, str] | None = None) -> str:
+    """Use the environment's nonempty preset override or the built-in default."""
     env = os.environ if env is None else env
     return env.get(DEFAULT_PRESET_ENV) or DEFAULT_PRESET_NAME
 
@@ -340,6 +350,7 @@ def route_for_combo(base: Route, model: Model, tier: str, effort: str) -> Route:
 
 
 def allowed_presets(registry: RouteRegistry | None = None) -> list[str]:
+    """List configured preset names in sorted order, loading the registry if needed."""
     reg = registry or load_registry()
     return sorted(reg.presets)
 

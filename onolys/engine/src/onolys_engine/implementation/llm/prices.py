@@ -21,6 +21,7 @@ type PriceRate = Annotated[float, Field(ge=0, allow_inf_nan=False)]
 
 
 class ModelPrice(BaseModel):
+    """Token pricing metadata, with a snapshot date when a rate is known."""
     model_config = ConfigDict(extra="forbid", strict=True)
 
     input_usd_per_million: PriceRate | None = None
@@ -30,6 +31,7 @@ class ModelPrice(BaseModel):
 
     @model_validator(mode="after")
     def require_rate_snapshot(self) -> Self:
+        """Require a nonblank snapshot date as soon as either token rate is set."""
         has_rate = self.input_usd_per_million is not None or self.output_usd_per_million is not None
         if has_rate and (self.rate_as_of is None or not str(self.rate_as_of).strip()):
             raise ValueError("rate_as_of is required when a rate is set")
@@ -37,6 +39,7 @@ class ModelPrice(BaseModel):
 
 
 class PriceFile(BaseModel):
+    """The catalog of token rate records, including models with no quoted rate."""
     model_config = ConfigDict(extra="forbid")
 
     models: dict[str, ModelPrice | None]
@@ -44,6 +47,7 @@ class PriceFile(BaseModel):
 
 @dataclass(frozen=True)
 class CostEstimate:
+    """A call cost with its source and whether it was estimated from token counts."""
     cost_usd: float | None
     is_estimate: bool
     source: str | None = None
@@ -51,6 +55,7 @@ class CostEstimate:
 
 
 class PriceBook:
+    """Holds per-model token rates for estimating USD costs when the provider omits the cost."""
     def __init__(self, models: Mapping[str, dict | None]):
         self.models = dict(models)
 

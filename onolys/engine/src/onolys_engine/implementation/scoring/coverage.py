@@ -8,16 +8,19 @@ from onolys_engine.implementation.scoring.result import Instance
 
 
 class WordCoverage(TypedDict):
+    """Word totals showing how much clinician speech overlaps located evidence."""
     clinician_words: int
     covered_words: int
     residual_words: int
 
 
 class VolleyCoverage(WordCoverage):
+    """Word totals for one clinician volley, tied to its transcript group."""
     volley_id: str
 
 
 class Coverage(WordCoverage):
+    """Word totals for the coded span with a breakdown by clinician volley."""
     volleys: list[VolleyCoverage]
 
 

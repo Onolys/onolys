@@ -40,6 +40,7 @@
     },
     "Classifier": {
       "additionalProperties": false,
+      "description": "Classifier output for each transcript part and session-wide rating item.",
       "properties": {
         "parts": {
           "items": {
@@ -65,6 +66,7 @@
     },
     "ClassifierDecision": {
       "additionalProperties": false,
+      "description": "The chosen rating or code together with probabilities for candidate labels.",
       "properties": {
         "label": {
           "title": "Label",
@@ -630,6 +632,7 @@
     },
     "PackFacts": {
       "additionalProperties": false,
+      "description": "Identifies the exact protocol release and content used to score the session.",
       "properties": {
         "id": {
           "title": "Id",
@@ -700,6 +703,7 @@
     },
     "RouteFacts": {
       "additionalProperties": false,
+      "description": "Records the provider model and effective settings used for an engine run.",
       "properties": {
         "litellm_id": {
           "title": "Litellm Id",
@@ -895,6 +899,7 @@
     },
     "RunUsage": {
       "additionalProperties": false,
+      "description": "Totals calls and tokens for a stage. Cost is absent if any call has no price.",
       "properties": {
         "calls": {
           "default": 0,

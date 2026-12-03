@@ -20,6 +20,7 @@ from onolys_engine.implementation.utils.errors import ConfigError
 
 @dataclass(frozen=True)
 class Tier:
+    """A selectable model tier with its allowed reasoning efforts and default effort."""
     id: str
     efforts: tuple[str, ...]
     default_effort: str
@@ -27,6 +28,7 @@ class Tier:
 
 @dataclass(frozen=True)
 class Model:
+    """A provider model's capabilities used to resolve route overrides and eval choices."""
     id: str
     label: str
     provider: str
@@ -41,18 +43,21 @@ class Model:
 
 
 def _mapping(value: object, name: str) -> dict:
+    """Reject empty or non-dictionary configuration blocks with the field name."""
     if not isinstance(value, dict) or not value:
         raise ConfigError(f"{name} must be a non-empty mapping")
     return value
 
 
 def _text(value: object, name: str) -> str:
+    """Require a configuration string with visible content and preserve its original spacing."""
     if not isinstance(value, str) or not value.strip():
         raise ConfigError(f"{name} must be a non-empty string")
     return value
 
 
 def _positive_int(value: object, name: str) -> int:
+    """Require a configuration limit above zero and reject booleans."""
     if type(value) is not int or value <= 0:
         raise ConfigError(f"{name} must be a positive integer")
     return value
