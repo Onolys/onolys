@@ -2,7 +2,7 @@ import { AxisBottom, AxisLeft } from "@visx/axis";
 import type { AxisScale } from "@visx/axis";
 import { CHART_COLORS, CHART_GUTTER } from "./theme";
 
-const plain = (v: number) => String(Number(v.toFixed(2)));
+const /** Round default tick labels to hundredths and drop trailing zeroes. */ plain = (v: number) => String(Number(v.toFixed(2)));
 const TICK_LABEL = { fill: CHART_COLORS.muted, fontSize: 12, fontFamily: "inherit" } as const;
 
 /** Chart axis on a fixed gutter: the left axis sits at `left` (default CHART_GUTTER.left) so labels never clip. */

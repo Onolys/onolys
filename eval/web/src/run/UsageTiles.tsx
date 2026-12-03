@@ -5,8 +5,8 @@ import { StatTile } from '../ui/StatTile';
 import './run.css';
 import { NOTE, Disclosure, formatDate, formatElapsed } from '@ds';
 
-export const formatEstimatedCost = (cost: number | null) => cost == null ? '—' : `~$${cost.toFixed(4)}`;
-const number = (n: number) => n.toLocaleString('en-US');
+export const /** Show approximate dollars to four decimal places or a dash if no price is available. */ formatEstimatedCost = (cost: number | null) => cost == null ? '—' : `~$${cost.toFixed(4)}`;
+const /** Use US grouping separators for large token counts. */ number = (n: number) => n.toLocaleString('en-US');
 
 /** Input/output tokens, est. cost (unpriced detail in a popover) and started/elapsed, plus the muted STT caveat. */
 export function UsageTiles({ run, now: fixedNow }: { run: RunSummary; now?: number }) {

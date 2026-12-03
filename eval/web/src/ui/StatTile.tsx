@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import "./ui.css";
 
-export const isZero = (v: ReactNode) => v === 0 || v === "0";
+export const /** Mute the tile when the value is exactly numeric zero or the text "0". */ isZero = (v: ReactNode) => v === 0 || v === "0";
 
 /** Compact key/value tile: small caps label, bold value, optional muted sub. Zero values render muted. */
 export function StatTile({ label, value, sub }: { label: string; value: ReactNode; sub?: ReactNode }) {

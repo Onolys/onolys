@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import type { EvalApi, RunSummary } from '../api';
 import { errorMessage } from '../ui/errorMessage';
 
+/** Guard against repeat submissions, then open the newly created run or expose the error. */
 export function useRerun(api: EvalApi, onOpen: (id: string) => void) {
   const lock = useRef(false);
   const [pending, setPending] = useState(false);

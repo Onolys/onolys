@@ -2,8 +2,8 @@ import { NOTE } from '@ds';
 
 type Entry = { label: string; value: string };
 
-const obj = (value: unknown): Record<string, unknown> | null => value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null;
-const list = (value: unknown) => Array.isArray(value) ? value.map(obj).filter((item): item is Record<string, unknown> => item !== null) : [];
+const /** Read a saved report entry as keyed data only when it is a non-null, non-array object. */ obj = (value: unknown): Record<string, unknown> | null => value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null;
+const /** Keep only object entries in a report list and treat missing or malformed lists as empty. */ list = (value: unknown) => Array.isArray(value) ? value.map(obj).filter((item): item is Record<string, unknown> => item !== null) : [];
 
 /** Unit codes (count per behaviour) and globals (score per item) read from a saved report; empty when the output has neither. */
 export function unitOutputEntries(output: unknown): { codes: Entry[]; globals: Entry[] } {

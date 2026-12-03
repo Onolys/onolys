@@ -9,14 +9,12 @@ export const RAW_HTML_SELECTOR = "JSXAttribute[name.name='dangerouslySetInnerHTM
  * @param {object} options
  * @param {string} options.appRoot Absolute app directory; plugin packages are resolved from it.
  * @param {string[]} [options.ignores] Extra ignore globs (dist, coverage, node_modules are always ignored).
- * @param {string[]} [options.jsdocBaseline] Globs exempt from the JSDoc rule until their existing gaps are filled.
  * @param {Record<string, unknown>} [options.rules] App-specific rules added next to the shared ones.
  * @param {(ctx: { globals: any }) => object[]} [options.extra] Returns app-specific flat-config blocks appended after the base.
  */
 export async function baseEslintConfig({
   appRoot,
   ignores = [],
-  jsdocBaseline = [],
   rules = {},
   extra = () => [],
 }) {
@@ -47,7 +45,7 @@ export async function baseEslintConfig({
     },
     {
       files: ["src/**/*.{ts,tsx}"],
-      ignores: ["src/**/*.d.ts", "src/generated/**", ...jsdocBaseline],
+      ignores: ["src/**/*.d.ts", "src/generated/**"],
       plugins: { jsdoc },
       rules: {
         "jsdoc/require-jsdoc": ["error", {

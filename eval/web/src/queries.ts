@@ -1,7 +1,7 @@
 import { QueryClient } from '@tanstack/react-query';
 
 /** Shared defaults: callers opt in to retry, so a failed request surfaces once, and focus never refetches. */
-export const createEvalQueryClient = () => new QueryClient({ defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } } });
+export const /** Let each screen opt into polling and retries according to the operation it performs. */ createEvalQueryClient = () => new QueryClient({ defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } } });
 
 const ids = new WeakMap<object, number>();
 let nextId = 0;

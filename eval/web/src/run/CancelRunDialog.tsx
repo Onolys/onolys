@@ -3,16 +3,18 @@ import { Button, ConfirmDialog } from '@ds';
 import { isActiveStatus } from '../constants';
 import { ApiError, type EvalApi, type RunDetail, type RunSummary } from '../api';
 
-export const isActiveRun = (run: Pick<RunSummary, 'status'>) => isActiveStatus(run.status);
-export const canCancelRun = (run: RunSummary) => isActiveRun(run) && !run.cancel_requested;
+export const /** Check whether the run's backend status is still eligible for polling. */ isActiveRun = (run: Pick<RunSummary, 'status'>) => isActiveStatus(run.status);
+export const /** Offer the cancel action while work is active and no cancellation has been requested. */ canCancelRun = (run: RunSummary) => isActiveRun(run) && !run.cancel_requested;
 export const CANCELLATION_NOTE = 'Cancelled — runs already in progress will finish; no new runs start.';
 /** Preserve a successful request while an older status read catches up. */
 export function mergeRunStatus<T extends RunSummary>(previous: Pick<RunSummary, 'cancel_requested'>, fresh: T): T {
   return { ...fresh, cancel_requested: isActiveRun(fresh) && Boolean(previous.cancel_requested || fresh.cancel_requested) };
 }
+/** Explain what happens to in-progress work while a cancellation request is pending. */
 export function CancellationNote({ run }: { run: RunSummary }) {
   return run.cancel_requested && isActiveRun(run) ? <span className="block">{CANCELLATION_NOTE}</span> : null;
 }
+/** Confirm the stop request, then refresh status even if the run has already reached a conflicting state. */
 export function CancelRunDialog({ api, run, onClose, onUpdated, returnFocus }: {
   api: EvalApi; run: RunSummary | null; onClose: () => void;
   onUpdated: (run: RunDetail) => void; returnFocus: RefObject<HTMLElement | null>;

@@ -7,7 +7,7 @@ import { ACTIVE_RUN_STATES } from './generated/metadata';
 
 /** Comparable runs must also have a completed unit. */
 export const COMPARABLE_RUN_STATES: readonly string[] = ['done', 'partial', 'cancelled'];
-export const isActiveStatus = (status: string) => ACTIVE_RUN_STATES.some(value => value === status);
+export const /** Check the backend's active states to decide whether the run can still make progress. */ isActiveStatus = (status: string) => ACTIVE_RUN_STATES.some(value => value === status);
 
 /** Id of the human reference column. */
 export const HUMAN = 'human';

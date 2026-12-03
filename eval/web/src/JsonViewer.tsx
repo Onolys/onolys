@@ -4,7 +4,7 @@ import { AppDialog } from './ui/AppDialog';
 import { JsonBlock } from './ui/JsonBlock';
 
 /** Pretty-printed text for any JSON value (JSON.stringify returns undefined for functions and undefined). */
-export const prettyJson = (value: unknown) => JSON.stringify(value, null, 2) ?? '';
+export const /** Indent saved JSON by two spaces and use an empty string when serialization yields undefined. */ prettyJson = (value: unknown) => JSON.stringify(value, null, 2) ?? '';
 
 type JsonDialogProps = {
   open: boolean;

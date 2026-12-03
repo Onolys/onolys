@@ -10,6 +10,7 @@ import './run.css';
 
 const STATUS_TONE: Record<string, ChipTone> = { done: 'done', failed: 'failed', running: 'progress', queued: 'neutral', cancelled: 'muted' };
 
+/** Open saved output in a dialog and fetch it on demand if the unit row omits it. */
 function UnitOutput({ api, runId, unit }: { api: EvalApi; runId: string; unit: RunUnit }) {
   const [open, setOpen] = useState(false);
   const [output, setOutput] = useState<unknown>(unit.output);
@@ -31,6 +32,7 @@ function UnitOutput({ api, runId, unit }: { api: EvalApi; runId: string; unit: R
 }
 
 type Filters = { status: string; engine: string; model: string };
+/** Populate status, engine and model choices from actual rows and require a match on every selected field. */
 function UnitFilters({ units, modelOf, setFilter }: { units: readonly RunUnit[]; modelOf: (unit: RunUnit) => string; setFilter: (fn: ((unit: RunUnit) => boolean) | null) => void }) {
   const [values, setValues] = useState<Filters>({ status: '', engine: '', model: '' });
   const options = (get: (unit: RunUnit) => string) => [...new Set(units.map(get).filter(Boolean))].sort();

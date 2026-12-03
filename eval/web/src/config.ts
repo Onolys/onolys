@@ -5,6 +5,7 @@ const hostName = new RegExp(`^${dnsLabel}(?:\\.${dnsLabel})*$`, 'i');
 const projectId = /^[a-z][a-z0-9-]{4,28}[a-z0-9]$/;
 const cloudRunService = /^[a-z](?:[a-z0-9-]*[a-z0-9])?$/;
 
+/** Trim a build setting and report its variable name and expected format when validation fails. */
 function setting(env: BuildEnv, name: string, pattern: RegExp, expected: string): string {
   const raw = env[name];
   const value = typeof raw === 'string' ? raw.trim() : '';
@@ -12,6 +13,7 @@ function setting(env: BuildEnv, name: string, pattern: RegExp, expected: string)
   return value;
 }
 
+/** Accept an HTTPS origin, an HTTP loopback origin or the same-origin marker when enabled. */
 function apiOrigin(env: BuildEnv, allowSameOrigin: boolean): string {
   const name = 'VITE_EVAL_API_URL';
   if (allowSameOrigin && env[name] === '/') return '';
@@ -25,6 +27,7 @@ function apiOrigin(env: BuildEnv, allowSameOrigin: boolean): string {
   return url.origin;
 }
 
+/** Validate the API, Firebase and Cloud Logging settings together before the app starts. */
 export function parseConfig(env: BuildEnv, allowSameOrigin = false) {
   return {
     evalApiUrl: apiOrigin(env, allowSameOrigin),
@@ -41,6 +44,7 @@ export function parseConfig(env: BuildEnv, allowSameOrigin = false) {
   };
 }
 
+/** Read Vite's build settings and allow the same-origin API marker during development. */
 export function getConfig() {
   return parseConfig(import.meta.env, import.meta.env.DEV);
 }

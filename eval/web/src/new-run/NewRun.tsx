@@ -11,14 +11,15 @@ import { DEFAULT_SESSIONS, MAX_DESCRIPTION_CHARS, MAX_GOAL_CHARS, MAX_NAME_CHARS
 import { comboKey, countText, effortsFor, modelChoices, modelMap, planCount, restrictSelection, skippedText, tiersFor, tooLargeMessage, validateSelection } from './matrix';
 
 const emptySelection: Selection = { models: [], tiers: [], efforts: [] };
-const message = (error: unknown) => error instanceof Error ? error.message : 'Something went wrong. Please try again.';
-const toggle = (values: string[], value: string) => values.includes(value) ? values.filter(v => v !== value) : [...values, value];
+const /** Show the error's message or a generic retry prompt for other thrown values. */ message = (error: unknown) => error instanceof Error ? error.message : 'Something went wrong. Please try again.';
+const /** Remove a selected option or append a newly picked one after the existing selections. */ toggle = (values: string[], value: string) => values.includes(value) ? values.filter(v => v !== value) : [...values, value];
 
 /** Labelled design-system checkbox (as in prod forms). */
 function Check({ checked, disabled, onChange, children }: { checked: boolean; disabled?: boolean; onChange: (checked: boolean) => void; children: React.ReactNode }) {
   return <label><Checkbox className="size-5 min-h-5 min-w-5" checked={checked} disabled={disabled} onCheckedChange={value => onChange(value === true)} />{children}</label>;
 }
 
+/** Configure a dataset or upload, preview the workload and prompt for a decision when matching runs exist. */
 export function NewRun({ api, onLaunchCreated }: { api: EvalApi; onLaunchCreated: (ids: string[]) => void }) {
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');

@@ -6,16 +6,17 @@ const LOGS_DURATION = 'P14D';
 const MAX_LOGS_IDS = 40;
 
 const BASE = 'https://console.cloud.google.com/logs/query';
-const quote = (id: string) => `"${id.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
+const /** Wrap a filter value in double quotes and escape embedded quotes and backslashes. */ quote = (id: string) => `"${id.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
 /** encodeURIComponent leaves ( ) ' ! * ~ raw; the Cloud Console treats parentheses in the URL as its own state syntax and drops the query, so encode them too. */
-const enc = (s: string) => encodeURIComponent(s).replace(/[!'()*~]/g, c => '%' + c.charCodeAt(0).toString(16).toUpperCase());
+const /** Preserve the full worker filter when embedding it in a Logs Explorer link. */ enc = (s: string) => encodeURIComponent(s).replace(/[!'()*~]/g, c => '%' + c.charCodeAt(0).toString(16).toUpperCase());
+/** Scope the Logs Explorer query to the configured Cloud Run worker and the last 14 days. */
 function url(filter: string): string {
   const { project, workerService } = getConfig().logging;
   const query = `resource.type="cloud_run_revision" AND resource.labels.service_name=${quote(workerService)} AND ${filter}`;
   return `${BASE};query=${enc(query)};duration=${LOGS_DURATION}?project=${project}`;
 }
 
-export const isWorkerRunId = (id: string | null | undefined): id is string => !!id && !id.startsWith('cell-') && !id.startsWith('human-');
+export const /** Omit missing IDs, cell placeholders and human references when building worker log links. */ isWorkerRunId = (id: string | null | undefined): id is string => !!id && !id.startsWith('cell-') && !id.startsWith('human-');
 
 /** Logs link for one unit run id, or null when there is none. */
 export function unitLogsUrl(runId: string | null | undefined): string | null {
