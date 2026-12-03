@@ -4,7 +4,6 @@ from collections.abc import Callable
 from uuid import uuid4
 
 from onolys_engine import CodedSpan
-from pydantic import BaseModel, ConfigDict, Field
 
 from onolys_api.external.cloud_tasks.queue import TaskPayload, TaskQueue
 from onolys_api.external.firestore.store import Db, NotFoundError
@@ -15,7 +14,6 @@ from onolys_api.pipeline.presets import PresetResolver, UnknownPreset
 from onolys_api.runs import docs as run_docs
 from onolys_api.sessions import docs as sessions_docs
 from onolys_api.sessions import sweep as sessions_sweep
-from onolys_api.sessions.creation import SessionRef
 from onolys_api.sessions.models import SessionDoc, SessionError, retry_allowed
 from onolys_api.sessions.state import (
     advance,
@@ -42,21 +40,6 @@ from onolys_api.utils.constants import (
 )
 from onolys_api.utils.errors import ApiError
 from onolys_api.utils.paths import original_key, staging_key
-
-
-class RunRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    coded_span: CodedSpan | None = Field(
-        None, description="Half-open milliseconds or zero-based turn range; null codes all turns."
-    )
-    n_runs: int | None = Field(None, ge=1, le=5, description="Default: the session's")
-    preset: str | None = Field(None, max_length=64, description="Allowlisted; LLM routes only")
-
-
-class RunStarted(BaseModel):
-    run_id: str
-    session: SessionRef
 
 
 def maybe_start_first_run(
@@ -107,14 +90,16 @@ def maybe_start_first_run(
 
 def create_run(
     db: Db, queue: TaskQueue, settings: Settings, presets: PresetResolver,
-    uid: str, id: str, body: RunRequest, *, retry_max: int | None = None,
-    run_id: str | None = None, request_id: str | None = None,
-) -> RunStarted:  # fmt: skip
+    uid: str, id: str, *, n_runs: int | None = None, preset: str | None = None,
+    coded_span: CodedSpan | None = None, override_coded_span: bool = False,
+    retry_max: int | None = None, run_id: str | None = None, request_id: str | None = None,
+) -> str:  # fmt: skip
     """The one place runs are created: `POST /runs` (`retry_max=None`) or the run branch of
     `POST /sessions/{id}/retry` (`retry_max` = the cap). A retry re-runs the SAME submission (the
     failed run's preset, n_runs and span) as a new run id; it reserves a unit like a fresh start
     (429 at a cap), and the db transaction counts the retry only when the run starts.
-    Callers may supply a run id; otherwise a fresh one is generated.
+    A supplied span replaces the saved span only when override_coded_span is set, including
+    when the caller explicitly cleared the span. If no run id is given, generate a new one.
     """
     s = sessions_docs.get_session(db, uid, id)
     if s.state == SESSION_DELETING:
@@ -127,20 +112,21 @@ def create_run(
         s.transcript_ready and s.speaker_confirmed and s.clinician_speaker
     ):
         raise invalid_state()
-    preset, n_runs = s.preset, body.n_runs
+    requested_preset = preset
+    preset = s.preset
     span = s.coded_span
     if retry:
         prior = run_docs.list_runs(db, uid, id)
         if prior:
             preset, n_runs = prior[-1].preset, prior[-1].n_runs
             span = prior[-1].coded_span
-    elif body.preset is not None:
+    elif requested_preset is not None:
         try:
-            preset, _ = presets.resolve(body.preset, s.language)
+            preset, _ = presets.resolve(requested_preset, s.language)
         except UnknownPreset as e:
             raise ApiError.of(422, "invalid_parameters", f"preset: {e}") from None
-    if "coded_span" in body.model_fields_set:
-        span = body.coded_span
+    if override_coded_span:
+        span = coded_span
     transcript = sessions_docs.get_transcript(db, uid, id, c.TRANSCRIPT_ID).transcript
     if transcript is None:
         raise invalid_state()
@@ -189,7 +175,7 @@ def create_run(
             ),
         )  # fmt: skip
         raise ApiError.of(503, c.ERROR_UPSTREAM_UNAVAILABLE, "Could not start the run.") from None
-    return RunStarted(run_id=run_id, session=SessionRef(id=id, status=SESSION_RUNNING))
+    return run_id
 
 
 def _compensate(db, uid: str, sid: str, run_id: str, date: str) -> None:
@@ -221,9 +207,9 @@ def retry_session(
     ):
         raise invalid_state()
     if step == c.TASK_RUN:
-        started = create_run(db, queue, settings, presets, uid, id, RunRequest(),
-                             retry_max=cap, request_id=request_id)
-        return SESSION_RUNNING, started.run_id
+        run_id = create_run(db, queue, settings, presets, uid, id,
+                            retry_max=cap, request_id=request_id)
+        return SESSION_RUNNING, run_id
     to = c.RETRY_STEP_STATES[step]
     check_transition(s.state, to)
     if step == c.TASK_VALIDATE and not _upload_still_there(blobs, uid, id, s):

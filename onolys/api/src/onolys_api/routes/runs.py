@@ -13,22 +13,39 @@ from datetime import datetime
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Path, Request, Response
-from pydantic import BaseModel, Field
+from onolys_engine import CodedSpan
+from pydantic import BaseModel, ConfigDict, Field
 
 from onolys_api.auth.deps import AuthUser, current_user
-from onolys_api.pipeline.start import RunRequest, RunStarted, create_run
+from onolys_api.pipeline.start import create_run
 from onolys_api.reports import docs as report_docs
 from onolys_api.runs import docs as run_docs
 from onolys_api.runs.docs import OutputValidation, RunDoc
+from onolys_api.sessions.creation import SessionRef
 from onolys_api.sessions.lifecycle import owned_open
 from onolys_api.sessions.models import SessionDoc, SttInfo
-from onolys_api.utils.constants import MAX_REPORT_VERSION
+from onolys_api.utils.constants import MAX_REPORT_VERSION, SESSION_RUNNING
 from onolys_api.utils.errors import ERROR_RESPONSES
 from onolys_api.utils.ids import ResourceId
 
 router = APIRouter(prefix="/sessions/{id}", tags=["runs"], responses=ERROR_RESPONSES)
 runs_router = APIRouter(tags=["runs"], responses=ERROR_RESPONSES)
 User = Annotated[AuthUser, Depends(current_user)]
+
+
+class RunRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    coded_span: CodedSpan | None = Field(
+        None, description="Half-open milliseconds or zero-based turn range; null codes all turns."
+    )
+    n_runs: int | None = Field(None, ge=1, le=5, description="Default: the session's")
+    preset: str | None = Field(None, max_length=64, description="Allowlisted; LLM routes only")
+
+
+class RunStarted(BaseModel):
+    run_id: str
+    session: SessionRef
 
 
 class RunView(BaseModel):
@@ -51,8 +68,6 @@ class RunView(BaseModel):
 
 class RunList(BaseModel):
     items: list[RunView]
-
-
 
 
 class ReportListItem(BaseModel):
@@ -103,11 +118,15 @@ def _open_session(request: Request, user: AuthUser, id: str) -> SessionDoc:
 def start_run(
     id: ResourceId, request: Request, user: User, body: RunRequest | None = None
 ) -> RunStarted:
-    return create_run(
+    body = body or RunRequest()
+    run_id = create_run(
         request.app.state.db, request.app.state.queue,
-        request.app.state.settings, request.app.state.presets, user.uid, id, body or RunRequest(),
+        request.app.state.settings, request.app.state.presets, user.uid, id,
+        n_runs=body.n_runs, preset=body.preset, coded_span=body.coded_span,
+        override_coded_span="coded_span" in body.model_fields_set,
         request_id=getattr(request.state, "request_id", None),
     )
+    return RunStarted(run_id=run_id, session=SessionRef(id=id, status=SESSION_RUNNING))
 
 
 @router.get(

@@ -916,7 +916,7 @@ async def test_worker_uses_snapshot_across_session_edits_and_redelivery(env):
 
 
 async def test_run_views_keep_populated_input_snapshot_private(env):
-    from onolys_api.pipeline.routes import RunView, _view
+    from onolys_api.routes.runs import RunView, _view
 
     # Use the real start transaction, then inspect the persisted populated inputs
     # so an empty placeholder cannot make the privacy assertions pass vacuously.
