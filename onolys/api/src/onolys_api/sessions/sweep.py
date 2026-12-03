@@ -12,8 +12,6 @@ from typing import Any
 
 from google.api_core.exceptions import GoogleAPIError
 
-from onolys_api.data import docs as data_docs
-from onolys_api.data.models import SessionDoc, SessionError, UserDoc, error_status_fields
 from onolys_api.external.firestore.doc import utcnow
 from onolys_api.external.firestore.store import (
     ASCENDING,
@@ -25,9 +23,12 @@ from onolys_api.external.firestore.store import (
 )
 from onolys_api.external.firestore.store import uid_query as _uid_query
 from onolys_api.external.gcs.blobs import BlobStore
+from onolys_api.sessions import docs as sessions_docs
 from onolys_api.sessions.deletion import delete_session_data
+from onolys_api.sessions.models import SessionDoc, SessionError, error_status_fields
 from onolys_api.tasks.errors import kind_for_code
 from onolys_api.usage import charge as usage_charge
+from onolys_api.usage.docs import UserDoc
 from onolys_api.utils import constants as c
 from onolys_api.utils import log, paths
 from onolys_api.utils.config import Settings
@@ -142,7 +143,7 @@ def settle_if_stale(db: Db, s: SessionDoc, now: datetime, settings: Settings) ->
             fail_stale_session(db, s.uid, s.id, s.state, cutoff, None, to=SESSION_UPLOAD_INCOMPLETE)
         except NotFoundError:
             return s
-        return data_docs.get_session(db, s.uid, s.id)
+        return sessions_docs.get_session(db, s.uid, s.id)
     failure = FAILURES.get(s.state)
     if failure is None:
         return s
@@ -164,7 +165,7 @@ def settle_if_stale(db: Db, s: SessionDoc, now: datetime, settings: Settings) ->
     if failed:
         log.failed("session_stale", session_id=s.id, step=step, error_code=code,
                     exc_class="StaleSession")  # fmt: skip
-    return data_docs.get_session(db, s.uid, s.id)
+    return sessions_docs.get_session(db, s.uid, s.id)
 
 
 @dataclass(frozen=True)
@@ -200,7 +201,7 @@ def _back_of_queue(db: Db, s, now: datetime) -> None:
     """A session whose deletion keeps failing would stay first in the oldest-first batch and starve
     every later one: restart its grace period so the next sweeps reach the others first."""
     try:
-        data_docs.update_session(db, s.uid, s.id, {"stage_started_at": now})
+        sessions_docs.update_session(db, s.uid, s.id, {"stage_started_at": now})
     except NotFoundError:
         pass
     except GoogleAPIError as exc:

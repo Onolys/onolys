@@ -18,8 +18,6 @@ from onolys_engine import Transcript, TranscriptTurn
 from starlette.testclient import TestClient
 
 from onolys_api.app import create_app
-from onolys_api.data import docs as data_docs
-from onolys_api.data.models import SttInfo
 from onolys_api.external.cloud_tasks.queue import TaskPayload
 from onolys_api.external.gcs.local import LocalBlobStore
 from onolys_api.pipeline import reservations as pipeline_reservations
@@ -28,6 +26,8 @@ from onolys_api.pipeline.start import maybe_start_first_run
 from onolys_api.rating.cards import save_rating
 from onolys_api.reports import docs as report_docs
 from onolys_api.runs import docs as run_docs
+from onolys_api.sessions import docs as sessions_docs
+from onolys_api.sessions.models import SttInfo
 from onolys_api.sessions.state import advance
 from onolys_api.usage import docs as usage_docs
 from onolys_api.usage import limits as caps
@@ -78,19 +78,19 @@ def transcript(speakers=("S1", "S2"), turns_each=4) -> Transcript:
 
 def new_session(repo, uid, *, state="transcribing", ready=False, speakers=("S1", "S2"), **fields):
     """A session created through the app's own repo calls, put into `state`."""
-    from onolys_api.data.models import SessionDoc, SessionStatusDoc
+    from onolys_api.sessions.models import SessionDoc, SessionStatusDoc
 
     sid = uuid.uuid4().hex
     now = datetime.now(UTC)
-    data_docs.create_session(repo,
+    sessions_docs.create_session(repo,
         uid, sid,
         SessionDoc(uid=uid, n_runs=1, preset="p1", stt=SttInfo(provider="x", model="m", language="en"),
                    created_at=now, updated_at=now),
         SessionStatusDoc(uid=uid, updated_at=now),
     )  # fmt: skip
-    data_docs.put_transcript(repo, uid, sid, TID, transcript(speakers))
+    sessions_docs.put_transcript(repo, uid, sid, TID, transcript(speakers))
     flags = {"transcript_ready": True} if ready else {}
-    data_docs.update_session(repo,
+    sessions_docs.update_session(repo,
         uid, sid, {"state": state, **flags, **fields}, status={"state": state, **flags}
     )
     return sid
@@ -102,11 +102,11 @@ def rate(repo, uid, sid) -> str:
 
 
 def set_flags(repo, uid, sid, **flags):
-    data_docs.update_session(repo, uid, sid, dict(flags), status=dict(flags))
+    sessions_docs.update_session(repo, uid, sid, dict(flags), status=dict(flags))
 
 
 def user_counters(repo, uid, date):
-    u = data_docs.get_user(repo, uid)
+    u = usage_docs.get_user(repo, uid)
     return (u.active_runs if u else 0), usage_docs.get_usage(repo, uid, date).runs
 
 
@@ -135,9 +135,9 @@ def test_starts_run_when_all_three_inputs_present(repo):
     rid = rate(repo, uid, sid)
     set_flags(repo, uid, sid, speaker_confirmed=True, clinician_speaker="S1")
     maybe_start_first_run(repo, queue, uid, sid, s)
-    sess = data_docs.get_session(repo, uid, sid)
+    sess = sessions_docs.get_session(repo, uid, sid)
     assert sess.state == "running" and sess.first_run_id
-    st = data_docs.get_status(repo, uid, sid)
+    st = sessions_docs.get_status(repo, uid, sid)
     assert st.state == "running" and st.progress == 45 and st.error_code is None
     (run,) = run_docs.list_runs(repo, uid, sid)
     assert run.run_id == sess.first_run_id and run.status == "pending"
@@ -159,7 +159,7 @@ def test_nothing_starts_while_an_input_is_missing(repo, missing):
     flags[missing] = False
     set_flags(repo, uid, sid, **flags)
     maybe_start_first_run(repo, queue, uid, sid, mk_settings())
-    assert data_docs.get_session(repo, uid, sid).state == "awaiting_input"
+    assert sessions_docs.get_session(repo, uid, sid).state == "awaiting_input"
     assert run_docs.list_runs(repo, uid, sid) == [] and queue.calls == []
     assert user_counters(repo, uid, caps.utc_date()) == (0, 0)
 
@@ -192,17 +192,17 @@ def test_cap_hit_leaves_awaiting_input_with_error_code_and_leaks_nothing(repo, k
     sid = new_session(repo, uid, state="awaiting_input", ready=True)
     set_flags(repo, uid, sid, speaker_confirmed=True, clinician_speaker="S1", rating_submitted=True)
     maybe_start_first_run(repo, queue, uid, sid, mk_settings(**kw))
-    sess = data_docs.get_session(repo, uid, sid)
+    sess = sessions_docs.get_session(repo, uid, sid)
     assert sess.state == "awaiting_input" and sess.first_run_id is None
     assert sess.error is not None and sess.error.code == code
-    assert data_docs.get_status(repo, uid, sid).error_code == code
+    assert sessions_docs.get_status(repo, uid, sid).error_code == code
     assert run_docs.list_runs(repo, uid, sid) == [] and queue.calls == []
     assert user_counters(repo, uid, caps.utc_date()) == (0, 0)
     # the cap clears: the next trigger starts the run and clears the code
     maybe_start_first_run(repo, queue, uid, sid, mk_settings())
-    sess = data_docs.get_session(repo, uid, sid)
+    sess = sessions_docs.get_session(repo, uid, sid)
     assert sess.state == "running" and sess.error is None
-    assert data_docs.get_status(repo, uid, sid).error_code is None and len(queue.runs) == 1
+    assert sessions_docs.get_status(repo, uid, sid).error_code is None and len(queue.runs) == 1
 
 
 def _ready(repo, uid, **fields):
@@ -215,7 +215,7 @@ def test_linked_first_run_is_free_and_works_at_a_full_cap(repo):
     uid, queue = "ux" + uuid.uuid4().hex[:6], RecordingQueue()
     sid = _ready(repo, uid, interview_id="iv1")
     maybe_start_first_run(repo, queue, uid, sid, mk_settings(session_cap_day=0))
-    sess = data_docs.get_session(repo, uid, sid)
+    sess = sessions_docs.get_session(repo, uid, sid)
     assert sess.state == "running" and sess.first_run_id and sess.error is None
     (run,) = run_docs.list_runs(repo, uid, sid)
     assert run.counted is False and len(queue.runs) == 1
@@ -227,7 +227,7 @@ def test_linked_first_run_is_blocked_by_max_active_runs(repo):
     uid, queue = "uy" + uuid.uuid4().hex[:6], RecordingQueue()
     sid = _ready(repo, uid, interview_id="iv1")
     maybe_start_first_run(repo, queue, uid, sid, mk_settings(max_active_runs=0))
-    sess = data_docs.get_session(repo, uid, sid)
+    sess = sessions_docs.get_session(repo, uid, sid)
     assert sess.state == "awaiting_input" and sess.first_run_id is None
     assert sess.error is not None and sess.error.code == "concurrent_runs"
     assert run_docs.list_runs(repo, uid, sid) == [] and queue.calls == []
@@ -253,9 +253,9 @@ def test_auto_start_at_cap_holds_with_the_matching_error_code(repo, kw, code):
     uid, queue = "uw" + uuid.uuid4().hex[:6], RecordingQueue()
     sid = _ready(repo, uid)
     maybe_start_first_run(repo, queue, uid, sid, mk_settings(**kw))
-    sess = data_docs.get_session(repo, uid, sid)
+    sess = sessions_docs.get_session(repo, uid, sid)
     assert sess.state == "awaiting_input" and sess.error.code == code
-    assert data_docs.get_status(repo, uid, sid).error_code == code
+    assert sessions_docs.get_status(repo, uid, sid).error_code == code
     assert run_docs.list_runs(repo, uid, sid) == [] and queue.calls == []
     assert user_counters(repo, uid, caps.utc_date()) == (0, 0)
 
@@ -326,7 +326,7 @@ def test_later_post_runs_style_start_counts_one_after_a_free_first_run(repo):
     sid = _ready(repo, uid, interview_id="iv1")
     maybe_start_first_run(repo, queue, uid, sid, s)
     (first,) = run_docs.list_runs(repo, uid, sid)
-    data_docs.update_session(repo, uid, sid, {"state": "report_ready", "clinician_speaker": "S1"})
+    sessions_docs.update_session(repo, uid, sid, {"state": "report_ready", "clinician_speaker": "S1"})
     from onolys_api.usage.charge import release_once
 
     release_once(repo, uid, sid, first.run_id, False, caps.utc_date())
@@ -360,7 +360,7 @@ def test_cap_race_two_sessions_same_user_exactly_one_starts_no_leak(repo):
 
     with ThreadPoolExecutor(2) as ex:
         list(ex.map(go, sids))
-    states = sorted(data_docs.get_session(repo, uid, sid).state for sid in sids)
+    states = sorted(sessions_docs.get_session(repo, uid, sid).state for sid in sids)
     assert states == ["awaiting_input", "running"] and len(queue.runs) == 1
     assert user_counters(repo, uid, caps.utc_date()) == (1, 1)
 
@@ -370,7 +370,7 @@ def test_enqueue_failure_after_commit_fails_the_run_and_refunds(repo):
     sid = new_session(repo, uid, state="awaiting_input", ready=True)
     set_flags(repo, uid, sid, speaker_confirmed=True, clinician_speaker="S1", rating_submitted=True)
     maybe_start_first_run(repo, RecordingQueue(fail=True), uid, sid, mk_settings())
-    sess = data_docs.get_session(repo, uid, sid)
+    sess = sessions_docs.get_session(repo, uid, sid)
     assert sess.state == "failed" and sess.error is not None
     assert sess.error.code == "upstream_unavailable"
     (run,) = run_docs.list_runs(repo, uid, sid)
@@ -397,7 +397,7 @@ def _land(repo, queue, settings, uid, sid, which):
 
 
 def _assert_one_run(repo, queue, uid, sid):
-    sess = data_docs.get_session(repo, uid, sid)
+    sess = sessions_docs.get_session(repo, uid, sid)
     runs = run_docs.list_runs(repo, uid, sid)
     assert len(runs) == 1 and len(queue.runs) == 1
     assert sess.first_run_id == runs[0].run_id == queue.runs[0].run_id
@@ -504,9 +504,9 @@ async def test_confirm_sets_flag_speaker_and_status(env):
     r = await c.post(f"/v1/sessions/{sid}/speakers/confirm", json={"clinician_speaker": "S2"},
                      headers=h)  # fmt: skip
     assert r.status_code == 202 and r.json()["clinician_speaker"] == "S2"
-    s = data_docs.get_session(repo, uid, sid)
+    s = sessions_docs.get_session(repo, uid, sid)
     assert (s.clinician_speaker, s.speaker_confirmed, s.state) == ("S2", True, "awaiting_input")
-    assert data_docs.get_status(repo, uid, sid).speaker_confirmed is True
+    assert sessions_docs.get_status(repo, uid, sid).speaker_confirmed is True
     assert queue.calls == []  # rating still missing
     g = (await c.get(f"/v1/sessions/{sid}/speakers", headers=h)).json()
     assert g["clinician_speaker"] == "S2"
@@ -518,7 +518,7 @@ async def test_confirm_unknown_speaker_422_and_wrong_state_409(env):
     r = await c.post(f"/v1/sessions/{sid}/speakers/confirm", json={"clinician_speaker": "ZZ"},
                      headers=h)  # fmt: skip
     assert r.status_code == 422 and r.json()["details"][0]["code"] == "invalid_parameters"
-    assert data_docs.get_session(repo, uid, sid).speaker_confirmed is False
+    assert sessions_docs.get_session(repo, uid, sid).speaker_confirmed is False
     for state, ready in (("transcribing", False), ("running", True)):
         sid = new_session(repo, uid, state=state, ready=ready)
         r = await c.post(f"/v1/sessions/{sid}/speakers/confirm", json={"clinician_speaker": "S1"},
@@ -539,7 +539,7 @@ async def test_confirm_in_report_ready_is_refused_and_changes_nothing(env):
     r = await c.post(f"/v1/sessions/{sid}/speakers/confirm", json={"clinician_speaker": "S2"},
                      headers=h)  # fmt: skip
     assert r.status_code == 409 and r.json()["details"][0]["code"] == "invalid_state"
-    s = data_docs.get_session(repo, uid, sid)
+    s = sessions_docs.get_session(repo, uid, sid)
     assert (s.clinician_speaker, s.state, s.first_run_id) == ("S1", "report_ready", "run0")
     assert report_docs.get_report(repo, uid, sid, "run0") == before
     assert run_docs.list_runs(repo, uid, sid) == runs_before and queue.calls == []
@@ -551,11 +551,11 @@ async def test_confirm_terminal_state_refused_even_same_speaker(env, state, spea
     c, h, repo, uid, queue = env
     sid = new_session(repo, uid, state=state, ready=True, clinician_speaker="S1",
                       speaker_confirmed=True, first_run_id="run0")
-    before = data_docs.get_session(repo, uid, sid)
+    before = sessions_docs.get_session(repo, uid, sid)
     r = await c.post(f"/v1/sessions/{sid}/speakers/confirm",
                      json={"clinician_speaker": speaker}, headers=h)
     assert r.status_code == (404 if state == "deleting" else 409)
-    assert data_docs.get_session(repo, uid, sid) == before
+    assert sessions_docs.get_session(repo, uid, sid) == before
     assert queue.calls == []
 
 
@@ -566,22 +566,22 @@ async def test_confirm_same_speaker_no_write_and_attempts_start(env, monkeypatch
     c, h, repo, uid, _ = env
     sid = new_session(repo, uid, state=state, ready=True, clinician_speaker="S1",
                       speaker_confirmed=True)
-    before, status = data_docs.get_session(repo, uid, sid), data_docs.get_status(repo, uid, sid)
+    before, status = sessions_docs.get_session(repo, uid, sid), sessions_docs.get_status(repo, uid, sid)
     calls = []
     monkeypatch.setattr(inputs, "maybe_start_first_run", lambda *args: calls.append(args))
     r = await c.post(f"/v1/sessions/{sid}/speakers/confirm",
                      json={"clinician_speaker": "S1"}, headers=h)
     assert r.status_code == 202
     assert r.json()["session"]["status"] == state
-    assert data_docs.get_session(repo, uid, sid) == before
-    assert data_docs.get_status(repo, uid, sid) == status
+    assert sessions_docs.get_session(repo, uid, sid) == before
+    assert sessions_docs.get_status(repo, uid, sid) == status
     assert len(calls) == 1 and calls[0][2:4] == (uid, sid)
     for different in ("S2", "ZZ"):
         r = await c.post(f"/v1/sessions/{sid}/speakers/confirm",
                          json={"clinician_speaker": different}, headers=h)
         assert r.status_code == 409 and r.json()["details"][0]["code"] == "invalid_state"
     assert len(calls) == 1
-    assert data_docs.get_session(repo, uid, sid) == before
+    assert sessions_docs.get_session(repo, uid, sid) == before
 
 
 async def test_confirm_same_speaker_recovers_missed_first_start(env):

@@ -7,10 +7,10 @@ import pytest
 from helpers.transcription import SID, UID, Env, words
 from onolys_engine import ConfigError
 
-from onolys_api.data import docs as data_docs
 from onolys_api.external.stt.google_chirp import GoogleChirp3
 from onolys_api.external.stt.providers import DEFAULT_REGISTRY, FixtureStt, RealStt, uri_hash
 from onolys_api.external.stt.types import AudioRef, SttParams
+from onolys_api.sessions import docs as sessions_docs
 from onolys_api.tasks.errors import to_public
 from onolys_api.utils.constants import ERROR_INTERNAL
 from onolys_api.utils.paths import canonical_key
@@ -105,7 +105,7 @@ def test_start_called_once_across_retry_and_redelivery(blobs, db_factory):
     uri = blobs.uri(canonical_key(UID, SID))
     core = FixtureStt({uri_hash(uri): words({"A": 60, "B": 60})})
     env = Env(blobs, RealStt({"fixture": lambda: core}), db_factory=db_factory)
-    data_docs.update_session(env.db, UID, SID, {"stt.provider": "fixture"})
+    sessions_docs.update_session(env.db, UID, SID, {"stt.provider": "fixture"})
     env.start()
     env.start()  # redelivery
     env.start(retry=1)  # retry

@@ -5,17 +5,17 @@ import json
 import pytest
 from helpers.transcript_upload import document
 
-from onolys_api.data import docs as data_docs
-from onolys_api.data.models import SessionDoc, SessionStatusDoc
 from onolys_api.external.cloud_tasks.queue import InProcessQueue
 from onolys_api.external.firestore.doc import utcnow
 from onolys_api.external.firestore.store import NotFoundError
+from onolys_api.sessions import docs as sessions_docs
 from onolys_api.sessions.inputs import (
     confirm_speakers,
     persist_transcript,
     read_transcript,
     transcript_upload_session,
 )
+from onolys_api.sessions.models import SessionDoc, SessionStatusDoc
 from onolys_api.tasks.handlers import task_name
 from onolys_api.utils.transcript_input import decode_transcript
 
@@ -24,7 +24,7 @@ def test_uploaded_roles_are_hidden_until_confirmed(db_factory, blobs, settings):
     repo = db_factory(blobs)
     queue = InProcessQueue(task_name_fn=task_name)
     now = utcnow()
-    data_docs.create_session(repo,
+    sessions_docs.create_session(repo,
         "owner", "session", SessionDoc(uid="owner", created_at=now, updated_at=now),
         SessionStatusDoc(uid="owner", updated_at=now),
     )

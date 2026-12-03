@@ -34,10 +34,10 @@ from tasks import test_worker
 from tasks.test_worker import SID, UID, payload, runner_with
 
 from onolys_api.app import create_app
-from onolys_api.data import docs as data_docs
 from onolys_api.external.cloud_tasks.queue import TaskPayload
 from onolys_api.external.stt.providers import FixtureStt, uri_hash
 from onolys_api.external.stt.types import AudioRef, SttParams, Word
+from onolys_api.sessions import docs as sessions_docs
 from onolys_api.tasks.errors import PermanentError, RetryableError
 from onolys_api.utils import log
 from onolys_api.utils.config import Settings
@@ -463,7 +463,7 @@ def test_cancellation_check_logs_a_storage_failure(repo, cap, monkeypatch):  # n
     def read_failed(*args):
         raise ServiceUnavailable("Private cancellation context")
 
-    monkeypatch.setattr(data_docs, "get_session", read_failed)
+    monkeypatch.setattr(sessions_docs, "get_session", read_failed)
     assert not runner._is_cancelled(payload())
     (line,) = by_event(cap, "cancellation_check_failed")
     assert line["exc_class"] == "ServiceUnavailable"

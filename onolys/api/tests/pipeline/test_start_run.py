@@ -14,9 +14,9 @@ from helpers.auth import emulator_token
 from helpers.document_builders import create_running_run, publish_fixture_report
 from starlette.testclient import TestClient
 
-from onolys_api.data import docs as data_docs
 from onolys_api.pipeline.start import maybe_start_first_run
 from onolys_api.runs import docs as run_docs
+from onolys_api.sessions import docs as sessions_docs
 from onolys_api.usage import docs as usage_docs
 from onolys_api.usage import limits as caps
 from pipeline.test_first_run import (
@@ -42,7 +42,7 @@ def _post(app, h, sid, barrier, path="runs"):
 
 def _fail_run_step(repo_, uid, sid):
     """A transient failure of the run step: the only thing `POST /retry` re-enters as a run."""
-    data_docs.update_session(repo_, uid, sid, {"error": {"code": "upstream_unavailable", "step": "run", "kind": "transient"}})
+    sessions_docs.update_session(repo_, uid, sid, {"error": {"code": "upstream_unavailable", "step": "run", "kind": "transient"}})
 
 
 @pytest.mark.parametrize("state", ["awaiting_input", "failed"])
@@ -64,7 +64,7 @@ def test_two_concurrent_manual_starts_exactly_one_wins(repo, state):  # noqa: F8
     assert loser.json()["details"][0]["code"] == "invalid_state"
     assert len(run_docs.list_runs(repo, uid, sid)) == 1
     assert len(queue.runs) == 1
-    assert data_docs.get_session(repo, uid, sid).state == "running"
+    assert sessions_docs.get_session(repo, uid, sid).state == "running"
     assert user_counters(repo, uid, caps.utc_date()) == (1, 1)  # the loser holds no slot
 
 
@@ -92,7 +92,7 @@ def test_manual_start_vs_auto_first_run_exactly_one_run(repo):  # noqa: F811
         assert r.status_code in (202, 409)
         assert len(run_docs.list_runs(repo, uid, sid)) == 1
         assert len(queue.runs) == 1
-        sess = data_docs.get_session(repo, uid, sid)
+        sess = sessions_docs.get_session(repo, uid, sid)
         assert sess.first_run_id == run_docs.list_runs(repo, uid, sid)[0].run_id
         assert user_counters(repo, uid, caps.utc_date()) == (1, 1)
 
@@ -106,7 +106,7 @@ def test_manual_start_sets_first_run_id_when_unset(repo):  # noqa: F811
     with TestClient(app) as c:
         r = c.post(f"/v1/sessions/{sid}/runs", json={}, headers=h)
     assert r.status_code == 202
-    assert data_docs.get_session(repo, uid, sid).first_run_id == r.json()["run_id"]
+    assert sessions_docs.get_session(repo, uid, sid).first_run_id == r.json()["run_id"]
     # the first-run gate now finds it taken
     set_flags(repo, uid, sid, rating_submitted=True)
     maybe_start_first_run(repo, queue, uid, sid, mk_settings())
@@ -122,7 +122,7 @@ def test_refused_start_reserves_nothing(repo):  # noqa: F811
     with TestClient(app) as c:
         r = c.post(f"/v1/sessions/{sid}/runs", json={}, headers=h)
     assert r.status_code == 429 and r.json()["details"][0]["code"] == "daily_cap_reached"
-    assert data_docs.get_session(repo, uid, sid).state == "awaiting_input"
+    assert sessions_docs.get_session(repo, uid, sid).state == "awaiting_input"
     assert run_docs.list_runs(repo, uid, sid) == []
     assert user_counters(repo, uid, caps.utc_date()) == (0, 0)
 
@@ -154,11 +154,11 @@ def test_linked_first_run_held_by_active_limit_starts_free_via_post_runs(repo): 
     full = mk_settings(session_cap_day=0)
     held = mk_settings(session_cap_day=0, max_active_runs=0)
     maybe_start_first_run(repo, RecordingQueue(), uid, sid, held)  # held by MAX_ACTIVE_RUNS
-    assert data_docs.get_session(repo, uid, sid).first_run_id is None
+    assert sessions_docs.get_session(repo, uid, sid).first_run_id is None
     queue = RecordingQueue()
     r = _post_run(make_client(repo, full, queue), uid, sid)
     assert r.status_code == 202, r.text
-    sess = data_docs.get_session(repo, uid, sid)
+    sess = sessions_docs.get_session(repo, uid, sid)
     assert sess.state == "running" and sess.first_run_id == r.json()["run_id"]
     (run,) = run_docs.list_runs(repo, uid, sid)
     assert run.counted is False and len(queue.runs) == 1
@@ -190,7 +190,7 @@ def test_post_runs_after_a_successful_report_is_refused(repo, fields):  # noqa: 
     assert _post_run(app, uid, sid).status_code == 202
     (run,) = run_docs.list_runs(repo, uid, sid)
     release_once(repo, uid, sid, run.run_id, False, caps.utc_date())  # the run finished
-    data_docs.update_session(repo, uid, sid, {"state": "report_ready"})
+    sessions_docs.update_session(repo, uid, sid, {"state": "report_ready"})
     r = _post_run(app, uid, sid)
     assert r.status_code == 409 and r.json()["details"][0]["code"] == "rating_final", r.text
     assert len(run_docs.list_runs(repo, uid, sid)) == 1
@@ -201,7 +201,7 @@ def test_post_runs_on_a_failed_session_with_an_older_report_is_refused(repo):  #
     sid = _linked_ready(repo, uid)
     create_running_run(repo, uid, sid, "r1")
     assert publish_fixture_report(repo, uid, sid, "r1", {}) is not None
-    data_docs.update_session(
+    sessions_docs.update_session(
         repo, uid, sid, {"state": "failed", "error": {"code": "internal_error"}},
         status={"state": "failed", "error_code": "internal_error"},
     )
@@ -214,7 +214,7 @@ def test_try_again_after_a_system_failure_reuses_the_stored_rating(repo):  # noq
     sid = new_session(repo, uid, state="awaiting_input", ready=True)
     rid = rate(repo, uid, sid)
     set_flags(repo, uid, sid, **READY)
-    data_docs.update_session(
+    sessions_docs.update_session(
         repo, uid, sid, {
             "state": "failed",
             "error": {"code": "upstream_unavailable", "step": "run", "kind": "transient"},
@@ -229,7 +229,7 @@ def test_try_again_after_a_system_failure_reuses_the_stored_rating(repo):  # noq
 def test_post_runs_after_a_bad_file_failure_is_refused(repo, code):  # noqa: F811
     uid = f"u{uuid.uuid4().hex[:10]}"
     sid = _linked_ready(repo, uid)
-    data_docs.update_session(repo, uid, sid, {"state": "failed", "error": {"code": code}})
+    sessions_docs.update_session(repo, uid, sid, {"state": "failed", "error": {"code": code}})
     r = _post_run(make_client(repo, mk_settings(), RecordingQueue()), uid, sid)
     assert r.status_code == 409 and r.json()["details"][0]["code"] == "invalid_state", r.text
     assert run_docs.list_runs(repo, uid, sid) == []
@@ -309,7 +309,7 @@ def _fail_system(repo_, uid, sid, run_id):
 
     run_docs.update_run(repo_, uid, sid, run_id, {"status": "failed", "error": "upstream_unavailable"})
     release_once(repo_, uid, sid, run_id, True, caps.utc_date())  # refund: free run, nothing given
-    data_docs.update_session(repo_,
+    sessions_docs.update_session(repo_,
         uid, sid, {"state": "failed", "error": {"code": "upstream_unavailable", "step": "run", "kind": "transient"}}
     )
 
@@ -353,15 +353,15 @@ def test_auto_start_held_by_active_run_records_concurrent_runs(repo):  # noqa: F
     uid = f"u{uuid.uuid4().hex[:10]}"
     sid = _linked_ready(repo, uid)
     maybe_start_first_run(repo, RecordingQueue(), uid, sid, mk_settings(max_active_runs=0))
-    sess = data_docs.get_session(repo, uid, sid)
+    sess = sessions_docs.get_session(repo, uid, sid)
     assert sess.first_run_id is None and sess.state == "awaiting_input"
     assert sess.error is not None and sess.error.code == "concurrent_runs"
-    assert data_docs.get_status(repo, uid, sid).error_code == "concurrent_runs"
+    assert sessions_docs.get_status(repo, uid, sid).error_code == "concurrent_runs"
 
 
 def test_auto_start_held_by_day_cap_still_records_daily_cap_reached(repo):  # noqa: F811
     uid = f"u{uuid.uuid4().hex[:10]}"
     sid = _linked_ready(repo, uid)
     maybe_start_first_run(repo, RecordingQueue(), uid, sid, mk_settings(session_cap_day=0))
-    assert data_docs.get_session(repo, uid, sid).error.code == "daily_cap_reached"
-    assert data_docs.get_status(repo, uid, sid).error_code == "daily_cap_reached"
+    assert sessions_docs.get_session(repo, uid, sid).error.code == "daily_cap_reached"
+    assert sessions_docs.get_status(repo, uid, sid).error_code == "daily_cap_reached"

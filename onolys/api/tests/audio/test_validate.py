@@ -6,8 +6,8 @@ import pytest
 from helpers.audio import MAGIC, OK, DeletingTools, StubTools, alice_headers, run_validate, tiny_wav
 
 from onolys_api.audio.ffmpeg import ProbeResult
-from onolys_api.data import docs as data_docs
 from onolys_api.external.firestore.store import NotFoundError
+from onolys_api.sessions import docs as sessions_docs
 from onolys_api.utils.constants import MAX_UPLOAD_BYTES
 
 pytestmark = pytest.mark.unit
@@ -21,8 +21,8 @@ def repo(blobs, *, db_factory):
 def assert_failed(repo, blobs, sid, code):
     """A file-check failure is an upload failure: no session is left."""
     with pytest.raises(NotFoundError):
-        data_docs.get_session(repo, "alice", sid)
-    st = data_docs.get_status(repo, "alice", sid)
+        sessions_docs.get_session(repo, "alice", sid)
+    st = sessions_docs.get_status(repo, "alice", sid)
     assert st.state == "upload_failed" and st.error_code == code
     assert blobs.list_keys(f"uploads/alice/{sid}/") == []  # object removed
     assert blobs.list_keys(f"alice/{sid}/") == []
@@ -31,7 +31,7 @@ def assert_failed(repo, blobs, sid, code):
 async def test_success_layout_recording_and_next_step(settings, repo, blobs):
     tools = StubTools(probe=OK)
     app, sid = await run_validate(settings, repo, blobs, tiny_wav(), tools)
-    s = data_docs.get_session(repo, "alice", sid)
+    s = sessions_docs.get_session(repo, "alice", sid)
     assert s.state == "transcribing" and s.warnings == []
     assert s.steps["validate"].status == "done"
     assert blobs.list_keys(f"uploads/alice/{sid}/") == []  # staged object deleted
@@ -40,7 +40,7 @@ async def test_success_layout_recording_and_next_step(settings, repo, blobs):
         f"alice/{sid}/audio/original.wav",
     ]
     assert blobs.get_bytes(f"alice/{sid}/audio/original.wav") == tiny_wav()
-    (rec,) = data_docs.list_recordings(repo, "alice", sid)
+    (rec,) = sessions_docs.list_recordings(repo, "alice", sid)
     assert rec.gcs_uri == blobs.uri(f"alice/{sid}/audio/original.wav")
     assert (rec.format, rec.size, rec.duration_ms) == ("wav", len(tiny_wav()), 900_000)
     assert len(rec.sha256) == 64
@@ -52,7 +52,7 @@ async def test_success_layout_recording_and_next_step(settings, repo, blobs):
 async def test_each_allowed_format_is_kept_as_original_ext(settings, repo, blobs, fmt):
     _, sid = await run_validate(settings, repo, blobs, MAGIC[fmt], StubTools(probe=OK))
     assert blobs.exists(f"alice/{sid}/audio/original.{fmt}")
-    assert data_docs.get_session(repo, "alice", sid).state == "transcribing"
+    assert sessions_docs.get_session(repo, "alice", sid).state == "transcribing"
 
 
 async def test_too_large_by_object_size(settings, repo, blobs, monkeypatch):
@@ -94,7 +94,7 @@ async def test_duration_bounds(settings, repo, blobs, seconds, ok):
     tools = StubTools(probe=ProbeResult(duration_s=seconds, audio_streams=1))
     _, sid = await run_validate(settings, repo, blobs, MAGIC["wav"], tools)
     if ok:
-        assert data_docs.get_session(repo, "alice", sid).state == "transcribing"
+        assert sessions_docs.get_session(repo, "alice", sid).state == "transcribing"
     else:
         code = "audio_unreadable" if seconds < 1 else "audio_too_long"
         assert_failed(repo, blobs, sid, code)
@@ -103,14 +103,14 @@ async def test_duration_bounds(settings, repo, blobs, seconds, ok):
 async def test_short_recording_warning_only(settings, repo, blobs):
     tools = StubTools(probe=ProbeResult(duration_s=9 * 60.0, audio_streams=1))
     _, sid = await run_validate(settings, repo, blobs, MAGIC["wav"], tools)
-    s = data_docs.get_session(repo, "alice", sid)
+    s = sessions_docs.get_session(repo, "alice", sid)
     assert s.state == "transcribing" and s.warnings == ["short_recording"]
 
 
 async def test_ten_minutes_is_not_short(settings, repo, blobs):
     tools = StubTools(probe=ProbeResult(duration_s=600.0, audio_streams=1))
     _, sid = await run_validate(settings, repo, blobs, MAGIC["wav"], tools)
-    assert data_docs.get_session(repo, "alice", sid).warnings == []
+    assert sessions_docs.get_session(repo, "alice", sid).warnings == []
 
 
 async def test_transcode_failure_audio_unreadable_and_objects_removed(settings, repo, blobs):
@@ -127,10 +127,10 @@ async def test_unknown_duration_is_bounded_then_measured_on_the_flac(settings, r
         flac_probe=ProbeResult(duration_s=300.0, audio_streams=1),
     )
     _, sid = await run_validate(settings, repo, blobs, MAGIC["webm"], tools, ct="audio/webm")
-    s = data_docs.get_session(repo, "alice", sid)
+    s = sessions_docs.get_session(repo, "alice", sid)
     assert s.warnings == ["short_recording"] and s.state == "transcribing"
     assert tools.transcoded[0][1] is not None and tools.transcoded[0][1] > 20 * 60
-    assert data_docs.list_recordings(repo, "alice", sid)[0].duration_ms == 300_000
+    assert sessions_docs.list_recordings(repo, "alice", sid)[0].duration_ms == 300_000
 
 
 async def test_unknown_duration_too_long_after_cap(settings, repo, blobs):
@@ -146,7 +146,7 @@ async def test_redelivery_after_move_resumes_from_original(settings, repo, blobs
     """A retry finds the staged object gone but the original in place: no failure."""
     app, sid = await run_validate(settings, repo, blobs, MAGIC["wav"], StubTools(probe=OK))
     # simulate a crash before the step was marked done: reset step + state, drop the canonical
-    data_docs.update_session(repo, "alice", sid, {"steps.validate.status": "pending", "state": "validating"})
+    sessions_docs.update_session(repo, "alice", sid, {"steps.validate.status": "pending", "state": "validating"})
     blobs.delete(f"alice/{sid}/audio/canonical.flac")
     from onolys_api.external.cloud_tasks.queue import TaskPayload
 
@@ -160,14 +160,14 @@ async def test_late_put_after_validation_is_ignored_and_swept(settings, repo, bl
     """A PUT landing after the audio was validated (signed URL still live) must neither
     replace the validated original on a redelivery nor survive the step."""
     app, sid = await run_validate(settings, repo, blobs, MAGIC["wav"], StubTools(probe=OK))
-    upload_id = data_docs.get_session(repo, "alice", sid).upload.upload_id
+    upload_id = sessions_docs.get_session(repo, "alice", sid).upload.upload_id
     blobs.put_bytes(f"uploads/alice/{sid}/{upload_id}", b"not audio at all")  # late PUT
-    data_docs.update_session(repo, "alice", sid, {"steps.validate.status": "pending", "state": "validating"})
+    sessions_docs.update_session(repo, "alice", sid, {"steps.validate.status": "pending", "state": "validating"})
     from onolys_api.external.cloud_tasks.queue import TaskPayload
 
     res = app.state.runner.handle(TaskPayload(kind="validate", uid="alice", sid=sid))
     assert res.status_code == 200
-    assert data_docs.get_session(repo, "alice", sid).state != "failed"
+    assert sessions_docs.get_session(repo, "alice", sid).state != "failed"
     assert blobs.get_bytes(f"alice/{sid}/audio/original.wav") == MAGIC["wav"]
     assert blobs.list_keys(f"uploads/alice/{sid}/") == []
 
@@ -207,7 +207,7 @@ async def test_limit_comes_from_the_provider_config(settings, repo, blobs, tmp_p
     s2 = settings.model_copy(update={'routes_file': str(tmp_path / "env" / "routes.yaml")})
     tools = StubTools(probe=ProbeResult(duration_s=25 * 60.0, audio_streams=1))
     _, sid = await run_validate(s2, repo, blobs, MAGIC["wav"], tools)
-    assert data_docs.get_session(repo, "alice", sid).state == "transcribing"
+    assert sessions_docs.get_session(repo, "alice", sid).state == "transcribing"
 
 
 @pytest.mark.parametrize("gone", ["deleting", "removed"])

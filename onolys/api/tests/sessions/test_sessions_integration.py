@@ -10,10 +10,10 @@ import pytest
 from helpers.auth import emulator_token
 
 from onolys_api.app import create_app
-from onolys_api.data import docs as data_docs
-from onolys_api.data.models import SessionError
 from onolys_api.external.gcs.local import LocalBlobStore
+from onolys_api.sessions import docs as sessions_docs
 from onolys_api.sessions import state as m
+from onolys_api.sessions.models import SessionError
 from onolys_api.utils.config import Settings
 
 pytestmark = pytest.mark.integration
@@ -50,8 +50,8 @@ async def test_list_shows_inflight_failed_and_done(repo, tmp_path):
         m.advance(repo, uid, ids["done"], to="report_ready", latest_report_version=2)
 
         # status docs agree with what the list says
-        assert data_docs.get_status(repo, uid, ids["done"]).progress == 100
-        assert data_docs.get_status(repo, uid, ids["failed"]).error_code == "no_speech"
+        assert sessions_docs.get_status(repo, uid, ids["done"]).progress == 100
+        assert sessions_docs.get_status(repo, uid, ids["failed"]).error_code == "no_speech"
 
         items = (await c.get("/v1/sessions", headers=h)).json()["items"]
         by_id = {i["id"]: i for i in items}

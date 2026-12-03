@@ -9,8 +9,8 @@ from helpers.audio import StubTools, alice_headers
 from helpers.logging import render
 from onolys_api.app import create_app
 from onolys_api.audio.ffmpeg import ProbeResult
-from onolys_api.data import docs as data_docs
 from onolys_api.external.cloud_tasks.queue import TaskPayload
+from onolys_api.sessions import docs as sessions_docs
 
 
 class RecordingQueue:
@@ -50,10 +50,10 @@ def _lines(caplog):
 
 
 def _make_session(repo):
-    from onolys_api.data.models import SessionDoc, SessionStatusDoc
+    from onolys_api.sessions.models import SessionDoc, SessionStatusDoc
 
     sid = "a" * 32
-    data_docs.create_session(repo,
+    sessions_docs.create_session(repo,
         "alice",
         sid,
         SessionDoc(uid="alice", state="validating"),

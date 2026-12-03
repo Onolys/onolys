@@ -15,13 +15,13 @@ from starlette.testclient import TestClient
 from tasks.test_worker import SID, UID, runner_with
 from tasks.test_worker import repo as worker_repo  # noqa: F401  (fixture)
 
-from onolys_api.data import docs as data_docs
-from onolys_api.data.models import SessionError
 from onolys_api.external.cloud_tasks.queue import TaskPayload
 from onolys_api.pipeline.presets import PresetResolver
 from onolys_api.pipeline.start import retry_session
 from onolys_api.runs import docs as run_docs
 from onolys_api.runs.docs import RunDoc
+from onolys_api.sessions import docs as sessions_docs
+from onolys_api.sessions.models import SessionError
 from onolys_api.sessions.state import TRANSITIONS, advance
 from onolys_api.tasks.errors import RetryableError, kind_for_code
 from onolys_api.tasks.handlers import task_name
@@ -57,7 +57,7 @@ def failed(repo, uid, *, step="transcribe", code=TRANSIENT, retry_count=0, ready
     """A session that failed at `step` with `code`."""
     extra = dict(READY) if ready else {}
     sid = new_session(repo, uid, state="failed", ready=ready, **extra)
-    data_docs.update_session(repo,
+    sessions_docs.update_session(repo,
         uid, sid,
         {"error": {"code": code, "step": step, "kind": kind_for_code(code)}, "retry_count": retry_count,
          "step": step, **fields},
@@ -123,13 +123,13 @@ def test_three_retries_succeed_and_the_fourth_is_409(repo):  # noqa: F811
     for n in (1, 2, 3):
         r = retry(app, uid, sid)
         assert r.status_code == 202, r.text
-        assert data_docs.get_session(repo, uid, sid).retry_count == n
-        assert data_docs.get_session(repo, uid, sid).state == "transcribing"
+        assert sessions_docs.get_session(repo, uid, sid).retry_count == n
+        assert sessions_docs.get_session(repo, uid, sid).state == "transcribing"
         refail(repo, uid, sid)
     r = retry(app, uid, sid)
     assert r.status_code == 409 and code_of(r) == "invalid_state", r.text
-    assert data_docs.get_session(repo, uid, sid).retry_count == 3
-    assert data_docs.get_session(repo, uid, sid).state == "failed"
+    assert sessions_docs.get_session(repo, uid, sid).retry_count == 3
+    assert sessions_docs.get_session(repo, uid, sid).state == "failed"
     assert [c.retry for c in queue.calls] == [1, 2, 3]
 
 
@@ -139,7 +139,7 @@ def test_status_retries_left_follows_the_same_cap(repo):  # noqa: F811
     sid = failed(repo, uid)
     assert retry(app, uid, sid).status_code == 202
     refail(repo, uid, sid)
-    st = data_docs.get_status(repo, uid, sid)
+    st = sessions_docs.get_status(repo, uid, sid)
     assert (st.error_kind, st.retries_left) == ("transient", MAX_SESSION_RETRIES - 1)
 
 
@@ -150,9 +150,9 @@ def test_route_and_status_cannot_disagree_on_the_cap(repo, monkeypatch):  # noqa
     sid = failed(repo, uid)
     assert retry(app, uid, sid).status_code == 202
     refail(repo, uid, sid)
-    assert data_docs.get_status(repo, uid, sid).retries_left == 0
+    assert sessions_docs.get_status(repo, uid, sid).retries_left == 0
     assert retry(app, uid, sid).status_code == 409
-    assert data_docs.get_session(repo, uid, sid).retry_count == 1
+    assert sessions_docs.get_session(repo, uid, sid).retry_count == 1
 
 
 def test_two_concurrent_retries_at_count_2_one_winner(repo):  # noqa: F811
@@ -171,7 +171,7 @@ def test_two_concurrent_retries_at_count_2_one_winner(repo):  # noqa: F811
     with ThreadPoolExecutor(2) as ex:
         rs = [f.result() for f in [ex.submit(go) for _ in range(2)]]
     assert sorted(r.status_code for r in rs) == [202, 409], [r.text for r in rs]
-    assert data_docs.get_session(repo, uid, sid).retry_count == 3
+    assert sessions_docs.get_session(repo, uid, sid).retry_count == 3
     assert len(queue.calls) == 1
 
 
@@ -186,7 +186,7 @@ def test_non_transient_failure_is_409_and_counts_nothing(repo, code):  # noqa: F
     sid = failed(repo, uid, code=code)
     r = retry(mk(repo, queue), uid, sid)
     assert r.status_code == 409 and code_of(r) == "invalid_state", r.text
-    assert data_docs.get_session(repo, uid, sid).retry_count == 0 and not queue.calls
+    assert sessions_docs.get_session(repo, uid, sid).retry_count == 0 and not queue.calls
 
 
 @pytest.mark.parametrize("state", ["awaiting_input", "running", "transcribing", "created"])
@@ -195,7 +195,7 @@ def test_not_failed_is_409(repo, state):  # noqa: F811
     sid = new_session(repo, uid, state=state, ready=True, **READY)
     r = retry(mk(repo), uid, sid)
     assert r.status_code == 409 and code_of(r) == "invalid_state", r.text
-    assert data_docs.get_session(repo, uid, sid).retry_count == 0
+    assert sessions_docs.get_session(repo, uid, sid).retry_count == 0
 
 
 def test_finalized_rating_is_409(repo):  # noqa: F811
@@ -203,14 +203,14 @@ def test_finalized_rating_is_409(repo):  # noqa: F811
     sid = new_session(repo, uid, state="awaiting_input", ready=True, **READY)
     create_running_run(repo, uid, sid, "r1")
     assert publish_fixture_report(repo, uid, sid, "r1", {}) is not None
-    data_docs.update_session(
+    sessions_docs.update_session(
         repo, uid, sid,
         {"state": "failed", "error": {"code": TRANSIENT, "step": "run", "kind": "transient"}},
         status={"state": "failed", "error_code": TRANSIENT},
     )
     r = retry(mk(repo), uid, sid)
     assert r.status_code == 409 and code_of(r) == "invalid_state", r.text
-    assert data_docs.get_session(repo, uid, sid).retry_count == 0
+    assert sessions_docs.get_session(repo, uid, sid).retry_count == 0
 
 
 def test_unknown_step_is_409(repo):  # noqa: F811
@@ -238,8 +238,8 @@ def test_transcribe_resets_the_step_and_enqueues_transcribe(repo):  # noqa: F811
     r = retry(mk(repo, queue), uid, sid)
     assert r.status_code == 202, r.text
     assert r.json()["session"] == {"id": sid, "status": "transcribing"}
-    s = data_docs.get_session(repo, uid, sid)
-    st = data_docs.get_status(repo, uid, sid)
+    s = sessions_docs.get_session(repo, uid, sid)
+    st = sessions_docs.get_status(repo, uid, sid)
     assert (s.state, s.retry_count, s.error) == ("transcribing", 1, None)
     rec = s.steps["transcribe"]
     assert (rec.status, rec.attempts, rec.stt_operation, rec.error) == ("pending", 0, None, None)
@@ -264,7 +264,7 @@ def test_validate_re_enters_validating_and_enqueues_validate(repo):  # noqa: F81
     r = retry(mk(repo, queue), uid, sid)
     assert r.status_code == 202, r.text
     assert r.json()["session"]["status"] == "validating"
-    s = data_docs.get_session(repo, uid, sid)
+    s = sessions_docs.get_session(repo, uid, sid)
     assert (s.state, s.retry_count, s.error) == ("validating", 1, None)
     assert (s.steps["validate"].status, s.steps["validate"].attempts) == ("pending", 0)
     assert [(c.kind, c.retry) for c in queue.calls] == [("validate", 1)]
@@ -276,7 +276,7 @@ def test_validate_with_the_staged_copy_gone_is_409_and_counts_nothing(repo):  # 
     sid = _validate_session(repo, uid, staged=False)
     r = retry(mk(repo, queue), uid, sid)
     assert r.status_code == 409 and code_of(r) == "invalid_state", r.text
-    s = data_docs.get_session(repo, uid, sid)
+    s = sessions_docs.get_session(repo, uid, sid)
     assert (s.state, s.retry_count) == ("failed", 0) and not queue.calls
 
 
@@ -287,7 +287,7 @@ def test_run_re_enters_running_with_the_same_submission(repo):  # noqa: F811
     sid = failed(repo, uid, step="run")
     rid = rate(repo, uid, sid)
     prior = RunDoc(change_goal="", clinician_speaker="S1", language="en",
-                   transcript_sha256=data_docs.get_transcript(repo, uid, sid, "current").sha256,
+                   transcript_sha256=sessions_docs.get_transcript(repo, uid, sid, "current").sha256,
                    uid=uid, session_id=sid, run_id="old", preset="p-old", n_runs=2,
                    status="failed", coded_span={"start_ms": 1000, "end_ms": 5000},
                    rating_id=rid, counted=True, released=True)  # fmt: skip
@@ -299,11 +299,11 @@ def test_run_re_enters_running_with_the_same_submission(repo):  # noqa: F811
     run = run_docs.get_run(repo, uid, sid, new_id)
     assert (run.preset, run.n_runs, run.units, run.rating_id) == ("p-old", 2, 2, rid)
     assert run.coded_span is not None and run.coded_span.start_ms == 1000
-    s = data_docs.get_session(repo, uid, sid)
+    s = sessions_docs.get_session(repo, uid, sid)
     assert (s.state, s.retry_count, s.error) == ("running", 1, None)
     assert [(c.kind, c.run_id) for c in queue.calls] == [("run", new_id)]
     assert user_counters(repo, uid, caps.utc_date()) == (1, 2)  # reserved like a fresh start
-    st = data_docs.get_status(repo, uid, sid)
+    st = sessions_docs.get_status(repo, uid, sid)
     assert (st.state, st.error_code, st.error_kind, st.retries_left) == ("running", None, None, 0)
 
 
@@ -313,7 +313,7 @@ def test_run_retry_at_the_day_cap_shows_daily_cap_reached_and_counts_nothing(rep
     sid = failed(repo, uid, step="run")
     r = retry(mk(repo, queue, session_cap_day=0), uid, sid)
     assert r.status_code == 429 and code_of(r) == "daily_cap_reached", r.text
-    s = data_docs.get_session(repo, uid, sid)
+    s = sessions_docs.get_session(repo, uid, sid)
     assert (s.state, s.retry_count) == ("failed", 0)
     assert not queue.calls and run_docs.list_runs(repo, uid, sid) == []
 
@@ -323,7 +323,7 @@ def test_run_retry_enqueue_failure_gives_the_slot_back_and_fails_again(repo):  #
     sid = failed(repo, uid, step="run")
     r = retry(mk(repo, RecordingQueue(fail=True)), uid, sid)
     assert r.status_code == 503, r.text
-    assert data_docs.get_session(repo, uid, sid).state == "failed"
+    assert sessions_docs.get_session(repo, uid, sid).state == "failed"
     assert user_counters(repo, uid, caps.utc_date()) == (0, 0)
 
 
@@ -332,7 +332,7 @@ def test_transcribe_retry_enqueue_failure_fails_the_session_again(repo):  # noqa
     sid = failed(repo, uid)
     r = retry(mk(repo, RecordingQueue(fail=True)), uid, sid)
     assert r.status_code == 503, r.text
-    s = data_docs.get_session(repo, uid, sid)
+    s = sessions_docs.get_session(repo, uid, sid)
     assert (s.state, s.error.code, s.error.kind, s.retry_count) == (
         "failed", TRANSIENT, "transient", 1
     )
@@ -350,7 +350,7 @@ def test_post_runs_on_a_failed_session_is_409(repo, code):  # noqa: F811
         r = c.post(f"/v1/sessions/{sid}/runs", json={}, headers=_hdr(uid))
     assert r.status_code == 409 and code_of(r) == "invalid_state", r.text
     assert run_docs.list_runs(repo, uid, sid) == [] and not queue.calls
-    assert data_docs.get_session(repo, uid, sid).retry_count == 0
+    assert sessions_docs.get_session(repo, uid, sid).retry_count == 0
 
 
 # ---- the silent worker retry never touches the counter ----
@@ -363,7 +363,7 @@ def test_silent_worker_retry_does_not_touch_retry_count(worker_repo):  # noqa: F
     p = TaskPayload(kind="validate", uid=UID, sid=SID)
     runner_with(worker_repo, boom).handle(p, retry_count=0)
     runner_with(worker_repo, boom).handle(p, retry_count=1)
-    assert data_docs.get_session(worker_repo, UID, SID).retry_count == 0
+    assert sessions_docs.get_session(worker_repo, UID, SID).retry_count == 0
 
 
 @pytest.mark.parametrize("upload_metadata", [False, True])
@@ -371,12 +371,12 @@ def test_validate_retry_uses_existing_original_after_staging_is_gone(repo, uploa
     uid, queue, settings = _uid(), RecordingQueue(), mk_settings()
     sid = _validate_session(repo, uid, staged=False)
     if not upload_metadata:
-        data_docs.update_session(repo, uid, sid, {"upload": None})
+        sessions_docs.update_session(repo, uid, sid, {"upload": None})
     repo.blobs.put_bytes(original_key(uid, sid, "mp3"), b"original")
     assert retry_session(
         repo, repo.blobs, queue, settings, PresetResolver(settings), uid, sid, "direct-retry",
     ) == ("validating", None)
-    session = data_docs.get_session(repo, uid, sid)
+    session = sessions_docs.get_session(repo, uid, sid)
     assert session.state == "validating" and session.retry_count == 1
     assert [(task.kind, task.retry, task.request_id) for task in queue.calls] == [
         ("validate", 1, "direct-retry"),

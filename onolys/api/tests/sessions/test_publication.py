@@ -2,19 +2,19 @@
 
 import pytest
 
-from onolys_api.data import docs as data_docs
-from onolys_api.data.models import SessionDoc, SessionStatusDoc
 from onolys_api.external.firestore.store import NotFoundError
 from onolys_api.external.gcs.local import LocalBlobStore
 from onolys_api.reports import docs as report_docs
 from onolys_api.reports.docs import ReportDoc
 from onolys_api.runs import docs as run_docs
 from onolys_api.runs.docs import RunDoc
+from onolys_api.sessions import docs as sessions_docs
 from onolys_api.sessions import lifecycle as sessions_lifecycle
 from onolys_api.sessions import publication as sessions_publication
 from onolys_api.sessions import state as m
-from onolys_api.tasks.claims import RunAttempt
+from onolys_api.sessions.models import SessionDoc, SessionStatusDoc
 from onolys_api.tasks.errors import Cancelled, Superseded
+from onolys_api.tasks.runner import RunAttempt
 from onolys_api.usage import limits as caps
 from onolys_api.usage.limits import LimitDefaults
 
@@ -29,7 +29,7 @@ def repo(tmp_path, *, db_factory):
 
 
 def make(repo, state="running", sid=SID, **fields):
-    data_docs.create_session(repo,
+    sessions_docs.create_session(repo,
         UID, sid, SessionDoc(uid=UID, state=state, **fields),
         SessionStatusDoc(uid=UID, state=state, progress=45),
     )  # fmt: skip
@@ -71,7 +71,7 @@ def test_publish_is_one_unit_report_run_session_and_slot(repo):
     doc = publish(repo)
     assert doc is not None and doc.version == 1
     assert [r.version for r in report_docs.list_reports(repo, UID, SID)] == [1]
-    s, st = data_docs.get_session(repo, UID, SID), data_docs.get_status(repo, UID, SID)
+    s, st = sessions_docs.get_session(repo, UID, SID), sessions_docs.get_status(repo, UID, SID)
     assert (s.state, s.latest_report_version, st.progress) == ("report_ready", 1, 100)
     run = run_docs.get_run(repo, UID, SID, "r1")
     assert run.released and run.run_info == {"a": 1}
@@ -84,7 +84,7 @@ def test_publish_after_a_cancel_stores_nothing(repo):
     with pytest.raises(Cancelled):
         publish(repo)
     assert report_docs.list_reports(repo, UID, SID) == []
-    assert data_docs.get_session(repo, UID, SID).state == "cancelled"
+    assert sessions_docs.get_session(repo, UID, SID).state == "cancelled"
 
 
 def test_publish_on_a_deleting_session_stores_nothing_and_drops_the_blob(repo):

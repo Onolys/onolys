@@ -24,11 +24,11 @@ from google.cloud import firestore
 
 from onolys_api.audio.ffmpeg import FfmpegTools
 from onolys_api.audio.validate import make_validate_handler
-from onolys_api.data import docs as data_docs
-from onolys_api.data.models import SessionDoc, SessionStatusDoc, SttInfo, UploadInfo
 from onolys_api.external.cloud_tasks.queue import InProcessQueue, TaskPayload
 from onolys_api.external.firestore.store import Db
 from onolys_api.external.gcs.local import LocalBlobStore
+from onolys_api.sessions import docs as sessions_docs
+from onolys_api.sessions.models import SessionDoc, SessionStatusDoc, SttInfo, UploadInfo
 from onolys_api.sessions.state import advance
 from onolys_api.tasks.handlers import HANDLER_SPECS, task_name
 from onolys_api.tasks.runner import TaskRunner
@@ -63,10 +63,12 @@ def main() -> None:
                                              credentials=AnonymousCredentials()), blobs)
         uid, sid, up = "u", "s", "up1"
         stt = SttInfo(provider="p", model="m")
-        data_docs.create_session(repo, uid, sid, SessionDoc(uid=uid, state="validating", stt=stt),
-                            SessionStatusDoc(uid=uid, state="validating"))  # fmt: skip
-        data_docs.update_session(repo, uid, sid, {"upload": UploadInfo(upload_id=up, format="wav",
-                            content_type="audio/wav", size_bytes=size).model_dump()})  # fmt: skip
+        sessions_docs.create_session(
+            repo, uid, sid, SessionDoc(uid=uid, state="validating", stt=stt),
+            SessionStatusDoc(uid=uid, state="validating"),
+        )
+        upload = UploadInfo(upload_id=up, format="wav", content_type="audio/wav", size_bytes=size)
+        sessions_docs.update_session(repo, uid, sid, {"upload": upload.model_dump()})
         blobs.upload_from(staging_key(uid, sid, up), wav, "audio/wav")
 
         runner = TaskRunner(
@@ -85,7 +87,7 @@ def main() -> None:
         res = runner.handle(TaskPayload(kind="validate", uid=uid, sid=sid))
         dt = time.monotonic() - t0
         flac = blobs.root / uid / sid / "audio" / "canonical.flac"
-        state = data_docs.get_session(repo, uid, sid).state
+        state = sessions_docs.get_session(repo, uid, sid).state
         print(f"outcome={res.outcome} state={state} seconds={dt:.1f}")
         print(
             f"input_wav_mib={size / 2**20:.1f} canonical_flac_mib={flac.stat().st_size / 2**20:.1f}"

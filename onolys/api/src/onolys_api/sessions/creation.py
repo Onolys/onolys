@@ -9,8 +9,6 @@ from uuid import uuid4
 from onolys_engine import CodedSpan
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from onolys_api.data import docs as data_docs
-from onolys_api.data.models import IdempotencyDoc, SessionDoc, SessionStatusDoc
 from onolys_api.external.firestore.store import (
     ConflictError,
     Db,
@@ -20,6 +18,8 @@ from onolys_api.external.firestore.store import (
 )
 from onolys_api.pipeline.presets import PresetResolver, UnknownPreset
 from onolys_api.rating.docs import RatingDraftDoc
+from onolys_api.sessions import docs as sessions_docs
+from onolys_api.sessions.models import IdempotencyDoc, SessionDoc, SessionStatusDoc
 from onolys_api.utils import constants as c
 from onolys_api.utils import paths
 from onolys_api.utils.constants import (
@@ -87,7 +87,7 @@ def _replay_target_alive(db: Db, uid: str, doc: IdempotencyDoc) -> bool:
     """A replay must not hand back the id of a session that has since been deleted."""
     try:
         sid = doc.response["session"]["id"]
-        return data_docs.get_session(db, uid, sid).state != SESSION_DELETING
+        return sessions_docs.get_session(db, uid, sid).state != SESSION_DELETING
     except (NotFoundError, KeyError, TypeError):
         return False
 
@@ -141,7 +141,7 @@ def _create_for_interview(
 def _linked_session(db: Db, uid: str, iid: str) -> SessionRef | None:
     try:
         sid = interview_docs.get_interview(db, uid, iid).session_id
-        s = data_docs.get_session(db, uid, sid) if sid else None
+        s = sessions_docs.get_session(db, uid, sid) if sid else None
     except NotFoundError:
         return None
     if s is None or s.state not in UPLOAD_STATES:
@@ -158,14 +158,14 @@ def create_session(
     body_hash = _body_hash(body)
 
     if idempotency_key:
-        prior = data_docs.get_idempotency(db, uid, idempotency_key)
+        prior = sessions_docs.get_idempotency(db, uid, idempotency_key)
         if prior is not None and now - prior.created_at < IDEMPOTENCY_TTL:
             if _replay_target_alive(db, uid, prior):
                 return _replay(prior, body_hash)
             # Its session was deleted: start afresh.
-            data_docs.delete_idempotency(db, uid, idempotency_key)
+            sessions_docs.delete_idempotency(db, uid, idempotency_key)
         elif prior is not None:
-            data_docs.delete_idempotency(db, uid, idempotency_key)  # expired
+            sessions_docs.delete_idempotency(db, uid, idempotency_key)  # expired
 
     language = body.language
     if body.interview_id is not None:
@@ -193,7 +193,7 @@ def create_session(
     )
     status = SessionStatusDoc(uid=uid, updated_at=now)
     if body.interview_id is None:
-        data_docs.create_session(db, uid, sid, session, status)
+        sessions_docs.create_session(db, uid, sid, session, status)
     elif (existing := _create_for_interview(db, scenarios, body, uid, sid, session, status, now)):
         return CreateSessionResponse(session=existing), False  # nothing new was written
     result = CreateSessionResponse(session=SessionRef(id=sid, status=SESSION_CREATED))
@@ -202,12 +202,12 @@ def create_session(
         stored = IdempotencyDoc(
             body_hash=body_hash, response=result.model_dump(mode="json"), created_at=now
         )
-        if not data_docs.put_idempotency(db, uid, idempotency_key, stored):
+        if not sessions_docs.put_idempotency(db, uid, idempotency_key, stored):
             # lost a race with the same key: drop our session, answer with the winner's
-            data_docs.delete_session(db, uid, sid)
+            sessions_docs.delete_session(db, uid, sid)
             if body.interview_id is not None:  # give the interview back: this call linked nothing
                 interview_docs.update_interview(db, uid, body.interview_id, {"session_id": None})
-            winner = data_docs.get_idempotency(db, uid, idempotency_key)
+            winner = sessions_docs.get_idempotency(db, uid, idempotency_key)
             if winner is not None:
                 return _replay(winner, body_hash)
     return result, False

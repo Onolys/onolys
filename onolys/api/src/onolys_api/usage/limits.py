@@ -9,7 +9,6 @@ from typing import TYPE_CHECKING, Any, Literal, NamedTuple, NoReturn
 
 from pydantic import BaseModel
 
-from onolys_api.data import docs as data_docs
 from onolys_api.usage import docs as usage_docs
 from onolys_api.utils import constants as c
 from onolys_api.utils import log
@@ -195,7 +194,7 @@ def release(db: Db, uid: str, reservation: Reservation, refund: bool) -> None:
 
 def usage_view(db: Db, settings: Settings, uid: str, now: datetime | None = None) -> Usage:
     """Used / cap / resets_at per kind (UTC day), per-user overrides applied."""
-    user = data_docs.get_user(db, uid)
+    user = usage_docs.get_user(db, uid)
     user_d = user.model_dump() if user is not None else None
     defaults = LimitDefaults.from_settings(settings)
     day = usage_docs.get_usage(db, uid, utc_date(now))

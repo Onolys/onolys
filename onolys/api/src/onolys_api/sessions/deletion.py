@@ -22,8 +22,6 @@ import logging
 from collections.abc import Callable
 from datetime import datetime
 
-from onolys_api.data import docs as data_docs
-from onolys_api.data.models import upload_failed_stub
 from onolys_api.external.cloud_tasks.queue import TaskPayload, TaskQueue
 from onolys_api.external.firestore.doc import utcnow
 from onolys_api.external.firestore.store import (
@@ -35,6 +33,8 @@ from onolys_api.external.firestore.store import (
 )
 from onolys_api.external.gcs.blobs import BlobStore
 from onolys_api.runs import docs as run_docs
+from onolys_api.sessions import docs as sessions_docs
+from onolys_api.sessions.models import upload_failed_stub
 from onolys_api.sessions.state import advance
 from onolys_api.tasks.errors import RetryableError, TaskError
 from onolys_api.tasks.handlers import Handler
@@ -68,7 +68,7 @@ def delete_session_data(
 ) -> bool:
     """Delete everything of one session. True when this call removed the session document."""
     try:
-        session = data_docs.get_session(db, uid, sid)
+        session = sessions_docs.get_session(db, uid, sid)
     except NotFoundError:
         session = None  # an earlier attempt already removed it: only storage may be left
     if session is not None:
@@ -82,7 +82,7 @@ def delete_session_data(
     if any(blobs.list_keys(prefix) for prefix in prefixes):
         raise DeleteIncomplete()
 
-    removed = data_docs.delete_session(db, uid, sid)
+    removed = sessions_docs.delete_session(db, uid, sid)
     if removed:
         log.emit(
             "session_deleted", session_id=sid, uid_hash=log.uid_hash(uid), request_id=request_id
@@ -152,7 +152,7 @@ def request_delete(
     clock: Callable[[], datetime], request_id: str | None = None,
 ) -> None:
     """Delete now, scheduling another cleanup attempt if storage or documents fail."""
-    session = data_docs.get_session(db, uid, sid)
+    session = sessions_docs.get_session(db, uid, sid)
     if session.state != SESSION_DELETING:
         advance(db, uid, sid, to=SESSION_DELETING)
     try:

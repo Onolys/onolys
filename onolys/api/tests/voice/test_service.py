@@ -18,8 +18,6 @@ from helpers.settings import settings_from_env
 from onolys_engine import ConfigError
 
 from onolys_api.app import create_app
-from onolys_api.data import docs as data_docs
-from onolys_api.data.models import SessionDoc, SessionStatusDoc
 from onolys_api.external.cloud_tasks.queue import InProcessQueue
 from onolys_api.external.firestore.store import ConflictError, NotFoundError
 from onolys_api.external.gcs.local import LocalBlobStore
@@ -27,6 +25,8 @@ from onolys_api.external.voice.provider import build_system_prompt
 from onolys_api.rating import docs as rating_docs
 from onolys_api.rating.docs import RatingDraftDoc
 from onolys_api.sessions import creation as sessions_creation
+from onolys_api.sessions import docs as sessions_docs
+from onolys_api.sessions.models import SessionDoc, SessionStatusDoc
 from onolys_api.tasks.handlers import task_name
 from onolys_api.usage import charge
 from onolys_api.usage import docs as usage_docs
@@ -1066,14 +1066,14 @@ def test_create_session_for_interview_links_atomically_once(repo):
         link(bob, iid, sid)  # foreign interview
     assert link(alice, early, sid) == "not_ended"
     with pytest.raises(NotFoundError):
-        data_docs.get_session(repo, alice, sid)  # nothing was written
+        sessions_docs.get_session(repo, alice, sid)  # nothing was written
     assert link(alice, iid, sid) == "linked"
     assert interview_docs.get_interview(repo, alice, iid).session_id == sid
-    assert data_docs.get_session(repo, alice, sid).interview_id == iid
+    assert sessions_docs.get_session(repo, alice, sid).interview_id == iid
     assert rating_docs.get_rating_draft(repo, alice, sid).card == {"change_goal": "g"}
     assert link(alice, iid, sid2) == "already_linked"
     with pytest.raises(NotFoundError):
-        data_docs.get_session(repo, alice, sid2)
+        sessions_docs.get_session(repo, alice, sid2)
 
 
 def test_concurrent_interview_creates_reserve_exactly_once(repo):

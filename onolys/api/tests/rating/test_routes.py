@@ -11,13 +11,13 @@ from helpers.auth import emulator_token
 from helpers.firestore import session_paths
 
 from onolys_api.app import create_app
-from onolys_api.data import docs as data_docs
 from onolys_api.external.cloud_tasks.queue import InProcessQueue
 from onolys_api.external.gcs.local import LocalBlobStore
 from onolys_api.rating import cards
 from onolys_api.rating import docs as rating_docs
 from onolys_api.reports import docs as report_docs
 from onolys_api.runs import docs as run_docs
+from onolys_api.sessions import docs as sessions_docs
 from onolys_api.sessions import lifecycle
 from onolys_api.tasks.handlers import task_name
 from onolys_api.utils.config import Settings
@@ -67,12 +67,12 @@ async def test_draft_stored_never_submits_or_starts_run(env, hook_calls):
     c, h, repo, uid, sid = env
     r = await put(c, h, sid, {"final": False, "card": {"notes": "wip", "change_goal": ""}})
     assert r.status_code == 202
-    s = data_docs.get_session(repo, uid, sid)
+    s = sessions_docs.get_session(repo, uid, sid)
     assert (s.rating_submitted, s.has_rating, s.change_goal, s.first_run_id) == (
         False, False, None, None,
     )  # fmt: skip
     assert rating_docs.latest_rating(repo, uid, sid) is None and run_docs.list_runs(repo, uid, sid) == []
-    assert data_docs.get_status(repo, uid, sid).rating_submitted is False
+    assert sessions_docs.get_status(repo, uid, sid).rating_submitted is False
     assert hook_calls == []
     g = (await c.get(f"/v1/sessions/{sid}/rating", headers=h)).json()
     assert g["draft"]["card"]["notes"] == "wip" and g["final"] is None
@@ -174,7 +174,7 @@ async def test_final_invalid_422_nothing_written(env, bad, hook_calls):
     assert body["details"][0]["code"] == "rating_invalid"
     assert "x" * 50 not in r.text
     assert rating_docs.latest_rating(repo, uid, sid) is None
-    assert data_docs.get_session(repo, uid, sid).rating_submitted is False and hook_calls == []
+    assert sessions_docs.get_session(repo, uid, sid).rating_submitted is False and hook_calls == []
 
 
 async def test_final_requires_change_goal(env):
@@ -188,9 +188,9 @@ async def test_final_requires_change_goal(env):
 async def test_final_rating_preserves_the_session_span(env):
     c, h, repo, uid, sid = env
     span = {"start_turn": 0, "end_turn": 1}
-    data_docs.update_session(repo, uid, sid, {"coded_span": span})
+    sessions_docs.update_session(repo, uid, sid, {"coded_span": span})
     assert (await put(c, h, sid, {"final": True, "card": card()})).status_code == 202
-    assert data_docs.get_session(repo, uid, sid).coded_span.model_dump(exclude_none=True) == span
+    assert sessions_docs.get_session(repo, uid, sid).coded_span.model_dump(exclude_none=True) == span
 
 
 async def test_final_creates_revision_and_updates_session(env, hook_calls):
@@ -201,10 +201,10 @@ async def test_final_creates_revision_and_updates_session(env, hook_calls):
     doc, _ = cards.read_rating(repo, uid, sid)
     assert doc.id == rid
     assert doc.card["change_goal"] == "cut back on drinking" and doc.no_rating is False
-    s = data_docs.get_session(repo, uid, sid)
+    s = sessions_docs.get_session(repo, uid, sid)
     assert s.rating_submitted and s.has_rating
     assert s.change_goal == "cut back on drinking" and s.coded_span is None
-    st = data_docs.get_status(repo, uid, sid)
+    st = sessions_docs.get_status(repo, uid, sid)
     assert st.rating_submitted and st.has_rating
     assert len(hook_calls) == 1 and hook_calls[0][2:4] == (uid, sid)
 
@@ -215,7 +215,7 @@ async def test_a_submitted_rating_is_final_a_second_final_is_refused(env):
     r = await put(c, h, sid, {"final": True, "card": card(change_goal="two")})
     assert r.status_code == 409 and r.json()["details"][0]["code"] == "rating_final"
     assert rating_docs.latest_rating(repo, uid, sid).id == r1["rating_id"]
-    assert data_docs.get_session(repo, uid, sid).change_goal == "one"
+    assert sessions_docs.get_session(repo, uid, sid).change_goal == "one"
     g = (await c.get(f"/v1/sessions/{sid}/rating", headers=h)).json()
     assert g["final"]["rating_id"] == r1["rating_id"] and g["final"]["card"]["change_goal"] == "one"
     r = await put(c, h, sid, {"final": False, "card": {"notes": "still ok"}})  # drafts stay open
@@ -225,7 +225,7 @@ async def test_a_submitted_rating_is_final_a_second_final_is_refused(env):
 @pytest.mark.parametrize("state", ["running", "failed"])
 async def test_first_run_locks_final_rating_but_drafts_stay_open(env, state, hook_calls):
     c, h, repo, uid, sid = env
-    data_docs.update_session(repo,
+    sessions_docs.update_session(repo,
         uid, sid, {"state": state, "first_run_id": "run-first", "change_goal": "original"},
         status={"state": state},
     )
@@ -234,14 +234,14 @@ async def test_first_run_locks_final_rating_but_drafts_stay_open(env, state, hoo
         r = await put(c, h, sid, {"final": True, "card": card(change_goal=goal)})
         assert r.status_code == 409 and r.json()["details"][0]["code"] == "rating_final", r.text
     assert rating_docs.latest_rating(repo, uid, sid) is None
-    session = data_docs.get_session(repo, uid, sid)
+    session = sessions_docs.get_session(repo, uid, sid)
     assert session.change_goal == "original" and session.rating_submitted is False
-    assert data_docs.get_status(repo, uid, sid).rating_submitted is False
+    assert sessions_docs.get_status(repo, uid, sid).rating_submitted is False
     assert hook_calls == []
     draft = card(change_goal="draft goal")
     assert (await put(c, h, sid, {"final": False, "card": draft})).status_code == 202
     assert rating_docs.get_rating_draft(repo, uid, sid).card == draft
-    assert data_docs.get_session(repo, uid, sid).change_goal == "original"
+    assert sessions_docs.get_session(repo, uid, sid).change_goal == "original"
 
 
 async def test_get_empty(env):
@@ -266,7 +266,7 @@ async def test_draft_after_final_does_not_change_flags(env):
     c, h, repo, uid, sid = env
     await put(c, h, sid, {"final": True, "card": card()})
     await put(c, h, sid, {"final": False, "card": {"notes": "later"}})
-    s = data_docs.get_session(repo, uid, sid)
+    s = sessions_docs.get_session(repo, uid, sid)
     assert s.rating_submitted and s.has_rating and s.change_goal == "cut back on drinking"
 
 
@@ -277,9 +277,9 @@ async def test_no_rating_flag(env):
     doc, _ = cards.read_rating(repo, uid, sid)
     assert doc.id == r.json()["rating_id"]
     assert doc.no_rating is True and doc.has_rating is False
-    s = data_docs.get_session(repo, uid, sid)
+    s = sessions_docs.get_session(repo, uid, sid)
     assert s.rating_submitted is True and s.has_rating is False and s.change_goal == "g"
-    st = data_docs.get_status(repo, uid, sid)
+    st = sessions_docs.get_status(repo, uid, sid)
     assert st.rating_submitted is True and st.has_rating is False
     g = (await c.get(f"/v1/sessions/{sid}/rating", headers=h)).json()
     assert g["final"]["no_rating"] is True
@@ -297,17 +297,17 @@ async def test_empty_final_card_detected_as_no_rating(env):
     assert r.status_code == 202
     doc, _ = cards.read_rating(repo, uid, sid)
     assert doc.id == r.json()["rating_id"] and doc.no_rating is True
-    s = data_docs.get_session(repo, uid, sid)
+    s = sessions_docs.get_session(repo, uid, sid)
     assert s.rating_submitted is True and s.has_rating is False
     # a submitted rating is final, even a "no rating" one
     assert (await put(c, h, sid, {"final": True, "card": card()})).status_code == 409
-    assert data_docs.get_session(repo, uid, sid).has_rating is False
+    assert sessions_docs.get_session(repo, uid, sid).has_rating is False
 
 
 async def test_notes_alone_count_as_rating(env):
     c, h, repo, uid, sid = env
     await put(c, h, sid, {"final": True, "card": {"change_goal": "g", "notes": "some"}})
-    assert data_docs.get_session(repo, uid, sid).has_rating is True
+    assert sessions_docs.get_session(repo, uid, sid).has_rating is True
 
 
 @pytest.mark.parametrize(
@@ -316,12 +316,12 @@ async def test_notes_alone_count_as_rating(env):
 )  # fmt: skip
 async def test_allowed_in_every_state_but_deleting(env, state):
     c, h, repo, uid, sid = env
-    data_docs.update_session(repo, uid, sid, {"state": state}, status={"state": state})
+    sessions_docs.update_session(repo, uid, sid, {"state": state}, status={"state": state})
     for final in (False, True):
         body = {"final": final, "card": card()}
         assert (await put(c, h, sid, body)).status_code == 202
     assert (await c.get(f"/v1/sessions/{sid}/rating", headers=h)).status_code == 200
-    assert data_docs.get_session(repo, uid, sid).state == state  # the PUT never moves the state
+    assert sessions_docs.get_session(repo, uid, sid).state == state  # the PUT never moves the state
 
 
 async def test_final_rating_is_refused_once_the_report_is_ready(env):
@@ -329,7 +329,7 @@ async def test_final_rating_is_refused_once_the_report_is_ready(env):
     c, h, repo, uid, sid = env
     first = await put(c, h, sid, {"final": True, "card": card()})
     assert first.status_code == 202
-    data_docs.update_session(repo, uid, sid, {"state": "report_ready"}, status={"state": "report_ready"})
+    sessions_docs.update_session(repo, uid, sid, {"state": "report_ready"}, status={"state": "report_ready"})
     r = await put(c, h, sid, {"final": True, "card": card(notes="edited")})
     assert r.status_code == 409 and r.json()["details"][0]["code"] == "rating_final", r.text
     assert rating_docs.latest_rating(repo, uid, sid).id == first.json()["rating_id"]  # nothing new written
@@ -338,7 +338,7 @@ async def test_final_rating_is_refused_once_the_report_is_ready(env):
 
 async def test_rejected_in_deleting(env):
     c, h, repo, uid, sid = env
-    data_docs.update_session(repo, uid, sid, {"state": "deleting"}, status={"state": "deleting"})
+    sessions_docs.update_session(repo, uid, sid, {"state": "deleting"}, status={"state": "deleting"})
     for final in (False, True):
         r = await put(c, h, sid, {"final": final, "card": card()})
         assert r.status_code == 404
@@ -408,7 +408,7 @@ async def test_two_racing_final_ratings_the_second_conflicts_and_adds_no_revisio
 async def test_first_run_started_after_route_read_blocks_final_in_transaction(monkeypatch, env, hook_calls):
     """The run commits after the early session read, before the rating transaction."""
     c, h, repo, uid, sid = env
-    data_docs.update_session(repo, uid, sid, {"change_goal": "original"})
+    sessions_docs.update_session(repo, uid, sid, {"change_goal": "original"})
     orig_list = report_docs.list_reports
     fired = []
 
@@ -416,7 +416,7 @@ async def test_first_run_started_after_route_read_blocks_final_in_transaction(mo
         reports = orig_list(db, u, s)
         if not fired:
             fired.append(1)
-            data_docs.update_session(repo,
+            sessions_docs.update_session(repo,
                 u, s, {"state": "running", "first_run_id": "run-first"},
                 status={"state": "running"},
             )
@@ -426,8 +426,8 @@ async def test_first_run_started_after_route_read_blocks_final_in_transaction(mo
     r = await put(c, h, sid, {"final": True, "card": card(change_goal="replacement")})
     assert fired == [1]
     assert r.status_code == 409 and r.json()["details"][0]["code"] == "rating_final", r.text
-    session = data_docs.get_session(repo, uid, sid)
+    session = sessions_docs.get_session(repo, uid, sid)
     assert session.first_run_id == "run-first" and session.change_goal == "original"
     assert session.rating_submitted is False and session.has_rating is False
-    assert data_docs.get_status(repo, uid, sid).rating_submitted is False
+    assert sessions_docs.get_status(repo, uid, sid).rating_submitted is False
     assert rating_docs.latest_rating(repo, uid, sid) is None and hook_calls == []

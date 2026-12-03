@@ -8,7 +8,7 @@ from helpers.audio import alice_headers, tiny_wav
 from helpers.upload_requests import RecordingQueue, _staged_session  # noqa: F401
 
 from onolys_api.audio import uploads
-from onolys_api.data import docs as data_docs
+from onolys_api.sessions import docs as sessions_docs
 from onolys_api.sessions import lifecycle as sessions_lifecycle
 from onolys_api.utils.paths import staging_key
 
@@ -32,7 +32,7 @@ async def test_original_is_the_validated_bytes_even_if_staging_is_overwritten(se
     await c.aclose()
     app.state.runner.handlers.pop("transcribe")
     app.state.queue.drain()
-    (rec,) = data_docs.list_recordings(repo, "alice", sid)
+    (rec,) = sessions_docs.list_recordings(repo, "alice", sid)
     stored = blobs.get_bytes(f"alice/{sid}/audio/original.wav")
     assert stored == good and hashlib.sha256(stored).hexdigest() == rec.sha256
     assert rec.size == len(good)
@@ -47,7 +47,7 @@ async def test_complete_refuses_when_a_new_upload_replaced_the_checked_one(setti
     def exists_then_new_upload(k):
         ok = real_exists(k)
         if k.endswith(upload_id):  # request_upload committed right after complete's check
-            data_docs.update_session(repo,
+            sessions_docs.update_session(repo,
                 "alice",
                 sid,
                 {
@@ -66,7 +66,7 @@ async def test_complete_refuses_when_a_new_upload_replaced_the_checked_one(setti
     r = await c.post(f"/v1/sessions/{sid}/audio/complete", headers=alice_headers())
     await c.aclose()
     assert r.status_code == 409 and r.json()["details"][0]["code"] == "invalid_state"
-    assert data_docs.get_session(repo, "alice", sid).state == "uploading"  # not stuck in validating
+    assert sessions_docs.get_session(repo, "alice", sid).state == "uploading"  # not stuck in validating
     assert q.payloads == []  # no validate task for an upload that is gone
 
 
@@ -120,5 +120,5 @@ async def test_request_upload_sets_state_and_upload_in_one_write(settings, blobs
     _, c, sid, upload_id = await _staged_session(settings, repo, blobs, tiny_wav())
     await c.aclose()
     assert any(f.get("state") == "uploading" and "upload" in f for f in written), written
-    s = data_docs.get_session(repo, "alice", sid)
+    s = sessions_docs.get_session(repo, "alice", sid)
     assert s.state == "uploading" and s.upload.upload_id == upload_id

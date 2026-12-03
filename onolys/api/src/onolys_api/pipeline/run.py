@@ -20,21 +20,20 @@ from typing import Any, NoReturn
 from onolys_engine import OutputInvalid, RunOptions
 from pydantic import ValidationError
 
-from onolys_api.data import docs as data_docs
-from onolys_api.data.models import SessionDoc, SessionError, SessionStatusDoc, transcript_sha256
 from onolys_api.external.firestore.doc import utcnow
 from onolys_api.external.firestore.store import NotFoundError, load, owned
 from onolys_api.external.gcs.blobs import BlobNotFoundError
 from onolys_api.pipeline.engine import Evaluation
 from onolys_api.reports.docs import ReportDoc
 from onolys_api.runs import docs as run_docs
+from onolys_api.sessions import docs as sessions_docs
 from onolys_api.sessions import publication as sessions_publication
 from onolys_api.sessions.lifecycle import write_session_in_transaction
+from onolys_api.sessions.models import SessionDoc, SessionError, SessionStatusDoc, transcript_sha256
 from onolys_api.sessions.state import stage_fields, transition_plan
-from onolys_api.tasks.claims import RunAttempt
 from onolys_api.tasks.errors import Cancelled, PermanentError, Superseded, kind_for_code
 from onolys_api.tasks.handlers import Handler
-from onolys_api.tasks.runner import TaskContext
+from onolys_api.tasks.runner import RunAttempt, TaskContext
 from onolys_api.transcription.transcribe import run_sync
 from onolys_api.usage import charge as usage_charge
 from onolys_api.utils import constants as c
@@ -87,7 +86,7 @@ def _evaluate(ctx, evaluation, run_doc, settings=None) -> None:
     )) or not isinstance(getattr(run_doc, "change_goal", None), str):
         _input_mismatch(sid, run_id)
     try:
-        transcript = data_docs.get_transcript(db, uid, sid, TRANSCRIPT_ID).transcript
+        transcript = sessions_docs.get_transcript(db, uid, sid, TRANSCRIPT_ID).transcript
     except (NotFoundError, BlobNotFoundError):
         _input_mismatch(sid, run_id)
     if transcript is None or transcript_sha256(transcript) != run_doc.transcript_sha256:
@@ -106,7 +105,7 @@ def _evaluate(ctx, evaluation, run_doc, settings=None) -> None:
     if settings is not None and settings.adapters == "stub":
         from onolys_api.external.stt.providers import stub_hint
 
-        params[STUB_HINT_KEY] = stub_hint(data_docs.get_session(db, uid, sid).title)
+        params[STUB_HINT_KEY] = stub_hint(sessions_docs.get_session(db, uid, sid).title)
     done: set[str] = set()
     stref = db.client.document(paths.document(c.SESSION_STATUS_COLLECTION, sid))
 

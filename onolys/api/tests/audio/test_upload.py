@@ -4,7 +4,7 @@ import pytest
 from helpers.audio import MAGIC, StubTools, alice_headers, bob_headers
 
 from onolys_api.app import create_app
-from onolys_api.data import docs as data_docs
+from onolys_api.sessions import docs as sessions_docs
 from onolys_api.utils.constants import MAX_UPLOAD_BYTES
 from onolys_api.utils.paths import staging_key, upload_prefix
 
@@ -63,8 +63,8 @@ async def test_signed_url_targets_staging_prefix_and_state_is_uploading(client, 
     sid = await new_session(client)
     j = (await request_upload(client, sid, content_type="audio/mpeg")).json()
     assert f"uploads/alice/{sid}/{j['upload_id']}" in j["upload_url"]
-    assert data_docs.get_session(repo, "alice", sid).state == "uploading"
-    assert data_docs.get_status(repo, "alice", sid).state == "uploading"
+    assert sessions_docs.get_session(repo, "alice", sid).state == "uploading"
+    assert sessions_docs.get_status(repo, "alice", sid).state == "uploading"
 
 
 @pytest.mark.parametrize(
@@ -81,7 +81,7 @@ async def test_unsupported_audio_422(client, repo, body):
     r = await request_upload(client, sid, **body)
     assert r.status_code == 422
     assert r.json()["details"][0]["code"] == "unsupported_audio"
-    assert data_docs.get_session(repo, "alice", sid).state == "created"
+    assert sessions_docs.get_session(repo, "alice", sid).state == "created"
 
 
 async def test_audio_too_large_422(client):
@@ -169,7 +169,7 @@ async def test_complete_returns_202_enqueues_validate_and_sets_validating(client
     r = await client.post(f"/v1/sessions/{sid}/audio/complete", headers=alice_headers())
     assert r.status_code == 202
     assert r.json() == {"session": {"id": sid, "status": "validating"}}
-    assert data_docs.get_status(repo, "alice", sid).state == "validating"
+    assert sessions_docs.get_status(repo, "alice", sid).state == "validating"
     assert [(p.kind, p.sid) for p in app.state.queue.pending] == [("validate", sid)]
 
 
@@ -212,7 +212,7 @@ async def test_complete_without_uploaded_object_is_409(client, repo):
     await request_upload(client, sid, content_type="audio/wav")
     r = await client.post(f"/v1/sessions/{sid}/audio/complete", headers=alice_headers())
     assert r.status_code == 409 and r.json()["details"][0]["code"] == "invalid_state"
-    assert data_docs.get_session(repo, "alice", sid).state == "uploading"
+    assert sessions_docs.get_session(repo, "alice", sid).state == "uploading"
 
 
 # ---- GET audio ----
@@ -224,12 +224,12 @@ async def test_get_audio_before_validation_is_404(client):
 
 
 async def test_get_audio_returns_signed_read_of_the_original(client, app, blobs):
-    from onolys_api.data.models import RecordingDoc
+    from onolys_api.sessions.models import RecordingDoc
 
     sid = await new_session(client)
     key = f"alice/{sid}/audio/original.m4a"
     blobs.put_bytes(key, b"x")
-    data_docs.add_recording(app.state.db,
+    sessions_docs.add_recording(app.state.db,
         "alice", sid, "original", RecordingDoc(gcs_uri=blobs.uri(key), format="m4a")
     )
     r = await client.get(f"/v1/sessions/{sid}/audio", headers=alice_headers())

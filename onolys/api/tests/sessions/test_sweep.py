@@ -8,16 +8,17 @@ from helpers.auth import emulator_token
 from helpers.firestore import session_paths
 
 from onolys_api.app import create_app
-from onolys_api.data import docs as data_docs
-from onolys_api.data.models import SessionDoc, SessionStatusDoc, StepRecord
 from onolys_api.external.cloud_tasks.queue import TaskPayload
 from onolys_api.pipeline import start as pipeline_start
 from onolys_api.runs import docs as run_docs
 from onolys_api.runs.docs import RunDoc
+from onolys_api.sessions import docs as sessions_docs
 from onolys_api.sessions import sweep as sessions_sweep
+from onolys_api.sessions.models import SessionDoc, SessionStatusDoc, StepRecord
 from onolys_api.sessions.sweep import run_sweep, settle_if_stale
 from onolys_api.tasks.handlers import task_name
 from onolys_api.usage import charge as usage_charge
+from onolys_api.usage import docs as usage_docs
 from onolys_api.usage.limits import LimitDefaults
 from onolys_api.utils.constants import MAX_SESSION_RETRIES
 
@@ -43,7 +44,7 @@ def seed(repo, settings, n=1, state="running", run_status="running", at=T0, slot
     """A session in `state` since `at`; for `running` also a run holding the user's cap slot."""
     sid = sid_of(n)
     steps = {"transcribe": StepRecord(status="pending", stt_limit_s=60.0)}
-    data_docs.create_session(repo,
+    sessions_docs.create_session(repo,
         UID, sid,
         SessionDoc(uid=UID, state=state, step="transcribe", steps=steps, created_at=at,
                    updated_at=at, stage_started_at=at, **extra),
@@ -61,7 +62,7 @@ def seed(repo, settings, n=1, state="running", run_status="running", at=T0, slot
 
 
 def active(repo) -> int:
-    return data_docs.get_user(repo, UID).active_runs
+    return usage_docs.get_user(repo, UID).active_runs
 
 
 # ---- the stale fail releases the slot in the same transaction ----
@@ -76,8 +77,8 @@ def test_stale_fail_releases_the_slot_even_when_a_separate_release_would_raise(
         raise RuntimeError("firestore down")
 
     monkeypatch.setattr(usage_charge, "release_run_slot", boom)  # the old second step
-    settle_if_stale(repo, data_docs.get_session(repo, UID, sid), LATE, settings)
-    assert data_docs.get_session(repo, UID, sid).state == "failed"
+    settle_if_stale(repo, sessions_docs.get_session(repo, UID, sid), LATE, settings)
+    assert sessions_docs.get_session(repo, UID, sid).state == "failed"
     run = run_docs.get_run(repo, UID, sid, "run1")
     assert (run.status, run.released, run.error) == ("failed", True, "run_failed")
     assert active(repo) == 0
@@ -90,8 +91,8 @@ def test_stale_fail_releases_the_slot_even_when_a_separate_release_would_raise(
                                         ("running", "run")])  # fmt: skip
 def test_stale_failures_are_transient_and_retryable(repo, settings, state, step):
     sid = seed(repo, settings, state=state, run_status="running" if state == "running" else None)
-    settle_if_stale(repo, data_docs.get_session(repo, UID, sid), LATE, settings)
-    s, st = data_docs.get_session(repo, UID, sid), data_docs.get_status(repo, UID, sid)
+    settle_if_stale(repo, sessions_docs.get_session(repo, UID, sid), LATE, settings)
+    s, st = sessions_docs.get_session(repo, UID, sid), sessions_docs.get_status(repo, UID, sid)
     assert s.state == "failed" and s.error.step == step
     assert (s.error.code, s.error.kind) == ("deadline_exceeded", "transient")
     assert (st.error_kind, st.retries_left) == ("transient", MAX_SESSION_RETRIES)
@@ -155,15 +156,15 @@ def test_sweep_settles_stale_sessions_resumes_deletes_and_repairs_leaks(repo, se
 
     out = run_sweep(repo, blobs, settings, LATE)
 
-    assert data_docs.get_session(repo, UID, stale).state == "failed"
-    assert data_docs.get_session(repo, UID, fresh).state == "running"
+    assert sessions_docs.get_session(repo, UID, stale).state == "failed"
+    assert sessions_docs.get_session(repo, UID, fresh).state == "running"
     assert run_docs.get_run(repo, UID, sid_of(3), "run3").released is True
     assert run_docs.get_run(repo, UID, stale, "run1").released is True
     assert active(repo) == 1  # only the fresh run's slot is left
     with pytest.raises(Exception, match="not found"):
-        data_docs.get_session(repo, UID, gone)
+        sessions_docs.get_session(repo, UID, gone)
     assert not blobs.list_keys(f"{UID}/{gone}/")
-    assert data_docs.get_session(repo, UID, young).state == "deleting"  # inside the grace window
+    assert sessions_docs.get_session(repo, UID, young).state == "deleting"  # inside the grace window
     assert (out.settled, out.deleted) == (1, 1) and out.repaired >= 1
 
     again = run_sweep(repo, blobs, settings, LATE)  # idempotent
@@ -181,7 +182,7 @@ def test_sweep_batch_is_bounded(repo, settings, blobs):
 def test_sweep_leaves_a_failed_upload_tombstone_alone(repo, settings, blobs):
     sid = seed(repo, settings, state="deleting", run_status=None, discard_code="audio_unreadable")
     assert run_sweep(repo, blobs, settings, LATE).deleted == 0
-    assert data_docs.get_session(repo, UID, sid).state == "deleting"
+    assert sessions_docs.get_session(repo, UID, sid).state == "deleting"
 
 
 async def test_sweep_endpoint(settings, blobs, repo, client_for):

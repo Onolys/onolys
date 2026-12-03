@@ -35,11 +35,14 @@ The product task table in `tasks/handlers.py` defines each kind's delivery name,
 failure stage, and claim policy. Cloud Tasks and the local queue use the same
 names, including the retry suffix for a user retry and the poll or recovery key
 for transcription. The worker uses the table's failure stage to classify errors.
+The delivery runner owns step and run leases and checks the current claim before
+applying a run update. [Task runner](src/onolys_api/tasks/runner.py)
 
 ## Local run and image
 Install Java 21, uv, curl and ffmpeg/ffprobe. From the repository root, install the Firebase CLI with `npm install --global "firebase-tools@$(cat .github/firebase-tools-version)"`. [Firebase CLI pin](../../.github/firebase-tools-version)
 
-Run `onolys/api/scripts/dev.sh` from the repository root to start combined mode with local Firestore and Auth emulators and stub providers. The API serves on `$PORT`, which defaults to 8000.
+Run `onolys/api/scripts/dev.sh` from the repository root to start combined mode with local Firestore and Auth emulators and stub providers. The API serves on `$PORT`, which defaults to 8000. The local blob store
+serves signed uploads and reads at `/v1/_fake_blob/{key}`. [Local blob route](src/onolys_api/routes/local_blob.py)
 
 `FIREBASE_CONFIG` selects the emulator config, which defaults to `onolys/firebase/firebase.json`. Firestore and Auth use ports 8080 and 9099. The script starts both emulators if needed, sets `FIRESTORE_EMULATOR_HOST`, `FIREBASE_AUTH_EMULATOR_HOST` and `AUTH_PROJECT=demo-onolys`, and stops emulators it started on exit. Set `GCP_PROJECT` to override the local demo project. Web uses `VITE_API_BASE_URL=http://127.0.0.1:8000/v1` and Auth emulator `http://127.0.0.1:9099`.
 
@@ -60,8 +63,12 @@ The first selection needs no emulator. The second starts both official emulators
 Lint the API, tests and reusable-module boundaries from the repo root:
 
 ```sh
-uv run --no-sync --package onolys-api ruff check api
-(cd api && uv run --no-sync --package onolys-api lint-imports pyproject.toml)
+uv run --no-sync --package onolys-api ruff check onolys/api
+(cd onolys/api && uv run --no-sync --package onolys-api lint-imports pyproject.toml)
 ```
 
-Import-linter enforces the engine public surface and keeps `data`, `auth`, `tasks` and `transcription` independent of routes, sessions and pipeline. Ruff bans ownerless data imports/accesses; only the explicit sweep query import and the data-layer ownerless API tests are exempt.
+Import-linter enforces the engine public surface and keeps persistence, authentication,
+tasks and transcription independent of app wiring, the session lifecycle and the
+pipeline. Task and transcription workers can use session documents and models.
+Ruff bans ownerless Firestore imports and accesses, with exceptions for the
+explicit sweep query and the Firestore contract tests.

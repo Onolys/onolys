@@ -1,1 +1,1 @@
-"""Session transcription and transcript storage."""
+"""Speech-to-text for session recordings."""

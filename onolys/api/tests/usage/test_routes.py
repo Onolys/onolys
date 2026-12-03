@@ -7,8 +7,8 @@ import pytest
 from helpers.auth import emulator_token
 
 from onolys_api.app import create_app
-from onolys_api.data import docs as data_docs
 from onolys_api.external.gcs.local import LocalBlobStore
+from onolys_api.usage import docs as usage_docs
 from onolys_api.utils.config import Settings
 
 
@@ -112,4 +112,4 @@ async def test_malformed_user_limits_never_500_and_use_defaults(api, repo, raw):
     assert r.status_code == 200, r.text
     b = r.json()
     assert b["eval"]["day"]["cap"] == 20 and b["interview"]["day"]["cap"] == 4
-    assert data_docs.ensure_user(repo, "alice") is not None  # every route's ensure_user survives it
+    assert usage_docs.ensure_user(repo, "alice") is not None  # every route's ensure_user survives it

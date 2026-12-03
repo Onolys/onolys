@@ -19,9 +19,9 @@ from pipeline.test_first_run import (
     user_counters,
 )
 
-from onolys_api.data import docs as data_docs
 from onolys_api.pipeline import reservations as pipeline_reservations
 from onolys_api.runs import docs as run_docs
+from onolys_api.sessions import docs as sessions_docs
 from onolys_api.sessions import lifecycle as sessions_lifecycle
 from onolys_api.usage import limits as caps
 from onolys_api.usage.limits import LimitDefaults
@@ -50,7 +50,7 @@ def test_run_wins_then_cancel_reports_counted_and_releases(repo):  # noqa: F811
     assert user_counters(repo, uid, date) == (1, 1)
     assert sessions_lifecycle.cancel_session(repo, uid, sid, date, D) == ("cancelled", True)
     assert user_counters(repo, uid, date) == (0, 1)  # slot released, unit kept, no second charge
-    assert data_docs.get_session(repo, uid, sid).state == "cancelled"
+    assert sessions_docs.get_session(repo, uid, sid).state == "cancelled"
 
 
 def test_cancel_wins_then_run_start_is_not_ready(repo):  # noqa: F811
@@ -80,7 +80,7 @@ def test_concurrent_cancel_and_first_run_have_one_consistent_winner(repo, round_
         f_start, f_cancel = ex.submit(start), ex.submit(cancel)
         started, cancelled = f_start.result(), f_cancel.result()
 
-    s = data_docs.get_session(repo, uid, sid)
+    s = sessions_docs.get_session(repo, uid, sid)
     assert s.state == "cancelled"  # cancel always lands; nothing ends up running
     assert cancelled == ("cancelled", True)  # counted either way: the run's unit or the cancel's
     assert user_counters(repo, uid, date) == (0, 1)  # exactly one unit, no leaked slot

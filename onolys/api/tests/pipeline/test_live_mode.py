@@ -26,9 +26,9 @@ from helpers.transcription import words
 from jsonschema import Draft202012Validator
 
 from onolys_api.app import create_app
-from onolys_api.data import docs as data_docs
 from onolys_api.external.stt.providers import FixtureStt, uri_hash
 from onolys_api.factory import build_adapters
+from onolys_api.sessions import docs as sessions_docs
 from onolys_api.utils.constants import TRANSCRIPT_ID
 
 pytestmark = [pytest.mark.live, pytest.mark.integration]
@@ -99,7 +99,7 @@ async def test_real_mode_fixture_stt_real_llm_reaches_report_ready(settings, blo
         got = (await c.get(f"/v1/sessions/{sid}", headers=h)).json()
         assert got["status"] == "awaiting_input"
         # provider comes from the local stt_providers.yaml default
-        assert data_docs.get_session(repo, uid, sid).stt.provider == "fixture"
+        assert sessions_docs.get_session(repo, uid, sid).stt.provider == "fixture"
 
         await c.post(
             f"/v1/sessions/{sid}/speakers/confirm", json={"clinician_speaker": "S1"}, headers=h
@@ -111,8 +111,8 @@ async def test_real_mode_fixture_stt_real_llm_reaches_report_ready(settings, blo
         )
         assert r.status_code in (200, 202), r.text
         # the synthetic evaluation fixture transcript (with its speaker) replaces the STT one
-        data_docs.put_transcript(repo, uid, sid, TRANSCRIPT_ID, TRANSCRIPT)
-        data_docs.update_session(repo, uid, sid, {"clinician_speaker": "A"})
+        sessions_docs.put_transcript(repo, uid, sid, TRANSCRIPT_ID, TRANSCRIPT)
+        sessions_docs.update_session(repo, uid, sid, {"clinician_speaker": "A"})
         t0 = time.monotonic()
         app.state.queue.drain()
         duration = time.monotonic() - t0

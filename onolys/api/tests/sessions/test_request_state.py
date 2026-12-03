@@ -5,7 +5,7 @@ import pytest
 from helpers import session_requests
 from helpers.session_requests import UID, alice_headers, new_session, put_txt
 
-from onolys_api.data import docs as data_docs
+from onolys_api.sessions import docs as sessions_docs
 
 api = session_requests.api
 
@@ -18,13 +18,13 @@ pytestmark = pytest.mark.unit
 async def test_confirm_speakers_refused_in_report_ready(api, repo):
     sid = await new_session(api)
     assert (await put_txt(api, sid)).status_code == 202
-    data_docs.update_session(repo, UID, sid, {"state": "report_ready", "clinician_speaker": "Therapist"})
+    sessions_docs.update_session(repo, UID, sid, {"state": "report_ready", "clinician_speaker": "Therapist"})
     r = await api.post(
         f"/v1/sessions/{sid}/speakers/confirm", headers=alice_headers(),
         json={"clinician_speaker": "Client"},
     )
     assert r.status_code == 409 and r.json()["details"][0]["code"] == "invalid_state"
-    assert data_docs.get_session(repo, UID, sid).clinician_speaker == "Therapist"
+    assert sessions_docs.get_session(repo, UID, sid).clinician_speaker == "Therapist"
 
 
 async def test_idempotent_replay_ignores_volatile_client_info(api, repo):

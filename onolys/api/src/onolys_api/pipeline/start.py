@@ -6,8 +6,6 @@ from uuid import uuid4
 from onolys_engine import CodedSpan
 from pydantic import BaseModel, ConfigDict, Field
 
-from onolys_api.data import docs as data_docs
-from onolys_api.data.models import SessionDoc, SessionError, retry_allowed
 from onolys_api.external.cloud_tasks.queue import TaskPayload, TaskQueue
 from onolys_api.external.firestore.store import Db, NotFoundError
 from onolys_api.external.gcs.blobs import BlobStore
@@ -15,8 +13,10 @@ from onolys_api.pipeline import reservations as pipeline_reservations
 from onolys_api.pipeline.engine import validate_coded_input
 from onolys_api.pipeline.presets import PresetResolver, UnknownPreset
 from onolys_api.runs import docs as run_docs
+from onolys_api.sessions import docs as sessions_docs
 from onolys_api.sessions import sweep as sessions_sweep
 from onolys_api.sessions.creation import SessionRef
+from onolys_api.sessions.models import SessionDoc, SessionError, retry_allowed
 from onolys_api.sessions.state import (
     advance,
     check_transition,
@@ -116,7 +116,7 @@ def create_run(
     (429 at a cap), and the db transaction counts the retry only when the run starts.
     Callers may supply a run id; otherwise a fresh one is generated.
     """
-    s = data_docs.get_session(db, uid, id)
+    s = sessions_docs.get_session(db, uid, id)
     if s.state == SESSION_DELETING:
         raise NotFoundError()
     retry = retry_max is not None
@@ -141,7 +141,7 @@ def create_run(
             raise ApiError.of(422, "invalid_parameters", f"preset: {e}") from None
     if "coded_span" in body.model_fields_set:
         span = body.coded_span
-    transcript = data_docs.get_transcript(db, uid, id, c.TRANSCRIPT_ID).transcript
+    transcript = sessions_docs.get_transcript(db, uid, id, c.TRANSCRIPT_ID).transcript
     if transcript is None:
         raise invalid_state()
     validate_coded_input(transcript, span)
@@ -209,7 +209,7 @@ def retry_session(
     uid: str, id: str, request_id: str | None = None,
 ) -> tuple[SessionState, str | None]:
     """Retry the failed submission, counting the retry only once the state changes."""
-    s = data_docs.get_session(db, uid, id)
+    s = sessions_docs.get_session(db, uid, id)
     if s.state == SESSION_DELETING:
         raise NotFoundError()
     cap = c.MAX_SESSION_RETRIES  # the same constant `retries_left` reads
@@ -232,7 +232,7 @@ def retry_session(
         raise invalid_state()  # lost a race: another retry won, or the session moved on
     # the stored count (this retry's own increment), not the pre-read: a stale read would repeat
     # an earlier task name and Cloud Tasks would drop the retry
-    retries = max(s.retry_count + 1, data_docs.get_session(db, uid, id).retry_count)
+    retries = max(s.retry_count + 1, sessions_docs.get_session(db, uid, id).retry_count)
     try:
         queue.enqueue(TaskPayload(kind=step, uid=uid, sid=id, request_id=request_id, retry=retries))  # type: ignore[arg-type]
     except Exception as e:

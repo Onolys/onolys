@@ -12,8 +12,8 @@ from pathlib import Path
 
 from onolys_engine import ConfigError, PresetInfo, list_presets
 
-from onolys_api.data.models import SttInfo
 from onolys_api.external.stt.providers import load_stt_config, select_stt
+from onolys_api.sessions.models import SttInfo
 from onolys_api.utils import log
 from onolys_api.utils.config import Settings
 from onolys_api.utils.constants import ENV_PROD, LOCAL_ENVS, TEST_PRESET_PREFIX

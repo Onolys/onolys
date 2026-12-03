@@ -4,10 +4,10 @@ from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 from onolys_api.audio.rules import resolve_format
-from onolys_api.data import docs as data_docs
 from onolys_api.external.cloud_tasks.queue import TaskPayload, TaskQueue
 from onolys_api.external.firestore.store import Db, NotFoundError
 from onolys_api.external.gcs.blobs import BlobNotFoundError, BlobStore, SignedUpload
+from onolys_api.sessions import docs as sessions_docs
 from onolys_api.sessions import lifecycle as sessions_lifecycle
 from onolys_api.sessions.lifecycle import owned_open
 from onolys_api.sessions.state import invalid_state, transition_plan
@@ -112,7 +112,7 @@ def complete_upload(
 
 def get_audio(db: Db, blobs: BlobStore, uid: str, id: str) -> tuple[str, datetime]:
     owned_open(db, uid, id)
-    recording = next((r for r in data_docs.list_recordings(db, uid, id) if r.format), None)
+    recording = next((r for r in sessions_docs.list_recordings(db, uid, id) if r.format), None)
     if recording is None or recording.format not in CANONICAL_TYPES:
         raise NotFoundError()
     key = original_key(uid, id, recording.format)

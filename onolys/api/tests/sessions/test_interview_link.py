@@ -7,9 +7,9 @@ from helpers.audio import MAGIC, StubTools, alice_headers
 
 from onolys_api.app import create_app
 from onolys_api.audio.ffmpeg import ProbeResult
-from onolys_api.data import docs as data_docs
 from onolys_api.external.firestore.store import NotFoundError
 from onolys_api.sessions import creation as sessions_creation
+from onolys_api.sessions import docs as sessions_docs
 from onolys_api.usage import docs as usage_docs
 from onolys_api.usage import limits as caps
 from onolys_api.voice import docs as interview_docs
@@ -60,7 +60,7 @@ async def test_links_ended_interview_and_prefills_everything(api, repo):
     r = await link(api, iid)
     assert r.status_code == 202
     sid = r.json()["session"]["id"]
-    s = data_docs.get_session(repo, "alice", sid)
+    s = sessions_docs.get_session(repo, "alice", sid)
     assert (s.interview_id, s.language, s.title) == (
         iid,
         "en-US",
@@ -93,7 +93,7 @@ async def test_list_tags_interview_sessions(api, repo):
 async def test_explicit_title_wins_over_default(api, repo):
     iid = interview(repo)
     sid = (await link(api, iid, title="My own")).json()["session"]["id"]
-    assert data_docs.get_session(repo, "alice", sid).title == "My own"
+    assert sessions_docs.get_session(repo, "alice", sid).title == "My own"
 
 
 async def test_no_rating_run_still_allowed(api, repo):
@@ -105,7 +105,7 @@ async def test_no_rating_run_still_allowed(api, repo):
         json={"final": True, "no_rating": True, "card": {"change_goal": GOAL}},
     )
     assert r.status_code == 202 and r.json()["no_rating"] is True
-    assert data_docs.get_session(repo, "alice", sid).has_rating is False
+    assert sessions_docs.get_session(repo, "alice", sid).has_rating is False
 
 
 @pytest.mark.parametrize("state", ["created", "live", "abandoned", "uploaded"])
@@ -114,7 +114,7 @@ async def test_non_ended_interview_is_409_invalid_state(api, repo, state):
     r = await link(api, iid)
     assert r.status_code == 409 and r.json()["details"][0]["code"] == "invalid_state"
     assert interview_docs.get_interview(repo, "alice", iid).session_id is None
-    assert data_docs.list_sessions(repo, "alice").items == []
+    assert sessions_docs.list_sessions(repo, "alice").items == []
 
 
 async def test_foreign_or_unknown_interview_is_404_and_untouched(api, repo):
@@ -132,17 +132,17 @@ async def test_link_retry_returns_same_session_without_creating_a_duplicate(api,
     second = await link(api, iid)
     assert second.status_code == 202 and second.json() == first.json()
     assert interview_docs.get_interview(repo, "alice", iid).session_id == first.json()["session"]["id"]
-    assert len(data_docs.list_sessions(repo, "alice").items) == 1
+    assert len(sessions_docs.list_sessions(repo, "alice").items) == 1
 
 
 async def test_link_retry_after_upload_stage_is_409_conflict(api, repo):
     iid = interview(repo)
     sid = (await link(api, iid)).json()["session"]["id"]
-    data_docs.update_session(repo, "alice", sid, {"state": "validating"}, status={"state": "validating"})
+    sessions_docs.update_session(repo, "alice", sid, {"state": "validating"}, status={"state": "validating"})
     response = await link(api, iid)
     assert response.status_code == 409 and response.json()["details"][0]["code"] == "conflict"
     assert interview_docs.get_interview(repo, "alice", iid).session_id == sid
-    assert len(data_docs.list_sessions(repo, "alice").items) == 1
+    assert len(sessions_docs.list_sessions(repo, "alice").items) == 1
 
 
 async def test_same_idempotency_key_for_different_interview_is_409_conflict(api, repo):
@@ -154,15 +154,15 @@ async def test_same_idempotency_key_for_different_interview_is_409_conflict(api,
     assert first.status_code == 202
     assert response.status_code == 409 and response.json()["details"][0]["code"] == "conflict"
     assert interview_docs.get_interview(repo, "alice", second_iid).session_id is None
-    assert len(data_docs.list_sessions(repo, "alice").items) == 1
+    assert len(sessions_docs.list_sessions(repo, "alice").items) == 1
 
 
 async def test_link_is_atomic_under_a_race(repo):
     import threading
     from concurrent.futures import ThreadPoolExecutor
 
-    from onolys_api.data.models import SessionDoc, SessionStatusDoc
     from onolys_api.rating.docs import RatingDraftDoc
+    from onolys_api.sessions.models import SessionDoc, SessionStatusDoc
 
     iid = interview(repo)
     barrier = threading.Barrier(2)
@@ -177,7 +177,7 @@ async def test_link_is_atomic_under_a_race(repo):
     with ThreadPoolExecutor(2) as ex:
         out = list(ex.map(go, range(2)))
     assert sorted(out) == ["already_linked", "linked"]
-    (session,) = data_docs.list_sessions(repo, "alice").items
+    (session,) = sessions_docs.list_sessions(repo, "alice").items
     assert interview_docs.get_interview(repo, "alice", iid).session_id == session.id
 
 
@@ -191,7 +191,7 @@ async def test_idempotent_replay_returns_same_session(api, repo):
 
 async def test_plain_session_has_no_interview_and_no_draft(api, repo):
     sid = (await api.post("/v1/sessions", headers=alice_headers(), json={})).json()["session"]["id"]
-    assert data_docs.get_session(repo, "alice", sid).interview_id is None
+    assert sessions_docs.get_session(repo, "alice", sid).interview_id is None
     assert (await api.get(f"/v1/sessions/{sid}/rating", headers=alice_headers())).json()["draft"] is None
 
 
@@ -225,37 +225,37 @@ async def test_640s_interview_fails_interview_too_long(settings, repo, blobs):
     iid = interview(repo)
     sid = await upload(settings, repo, blobs, 640.0, iid)
     with pytest.raises(NotFoundError):  # an upload failure leaves no session
-        data_docs.get_session(repo, "alice", sid)
-    assert data_docs.get_status(repo, "alice", sid).error_code == "interview_too_long"
+        sessions_docs.get_session(repo, "alice", sid)
+    assert sessions_docs.get_status(repo, "alice", sid).error_code == "interview_too_long"
     assert blobs.list_keys(f"alice/{sid}/") == []
 
 
 async def test_630s_interview_passes_the_tolerance_edge(settings, repo, blobs):
     sid = await upload(settings, repo, blobs, 630.0, interview(repo))
-    s = data_docs.get_session(repo, "alice", sid)
+    s = sessions_docs.get_session(repo, "alice", sid)
     assert s.state == "transcribing" and s.warnings == []
 
 
 async def test_640s_plain_upload_is_unchanged(settings, repo, blobs):
     sid = await upload(settings, repo, blobs, 640.0)
-    s = data_docs.get_session(repo, "alice", sid)
+    s = sessions_docs.get_session(repo, "alice", sid)
     assert s.state == "transcribing" and s.warnings == []
 
 
 async def test_250s_interview_warns_short_interview_not_short_recording(settings, repo, blobs):
     sid = await upload(settings, repo, blobs, 250.0, interview(repo))
-    s = data_docs.get_session(repo, "alice", sid)
+    s = sessions_docs.get_session(repo, "alice", sid)
     assert s.state == "transcribing" and s.warnings == ["short_interview"]
 
 
 async def test_400s_interview_has_no_warning(settings, repo, blobs):
     sid = await upload(settings, repo, blobs, 400.0, interview(repo))
-    assert data_docs.get_session(repo, "alice", sid).warnings == []  # above AI_MIN, no short_recording
+    assert sessions_docs.get_session(repo, "alice", sid).warnings == []  # above AI_MIN, no short_recording
 
 
 async def test_250s_plain_upload_still_short_recording(settings, repo, blobs):
     sid = await upload(settings, repo, blobs, 250.0)
-    assert data_docs.get_session(repo, "alice", sid).warnings == ["short_recording"]
+    assert sessions_docs.get_session(repo, "alice", sid).warnings == ["short_recording"]
 
 
 async def test_audio_complete_marks_interview_uploaded(settings, repo, blobs):
@@ -285,7 +285,7 @@ async def test_linked_upload_within_the_threshold_proceeds(settings, repo, blobs
     settings = settings.model_copy(update={'ai_max_seconds': 700})
     iid = interview(repo, duration_s=relay_s)
     sid = await upload(settings, repo, blobs, upload_s, iid)
-    s = data_docs.get_session(repo, "alice", sid)
+    s = sessions_docs.get_session(repo, "alice", sid)
     assert s.state == "transcribing"
 
 
@@ -296,7 +296,7 @@ async def test_linked_upload_beyond_the_threshold_stops_as_our_error(
     settings = settings.model_copy(update={'ai_max_seconds': 700})
     iid = interview(repo, duration_s=relay_s)
     sid = await upload(settings, repo, blobs, upload_s, iid)
-    s, st = data_docs.get_session(repo, "alice", sid), data_docs.get_status(repo, "alice", sid)
+    s, st = sessions_docs.get_session(repo, "alice", sid), sessions_docs.get_status(repo, "alice", sid)
     assert s.state == "failed" and s.warnings == []
     assert (s.error.code, s.error.kind, s.error.counted) == ("internal_error", "permanent_internal", False)
     assert (st.error_code, st.error_kind, st.counted, st.retries_left) == (
@@ -304,4 +304,4 @@ async def test_linked_upload_beyond_the_threshold_stops_as_our_error(
     )  # fmt: skip
     assert blobs.list_keys(f"alice/{sid}/audio/")  # data kept (the audio passed validation)
     assert usage_docs.get_usage(repo, "alice", caps.utc_date()).runs == 0
-    assert (data_docs.get_user(repo, "alice") is None) or data_docs.get_user(repo, "alice").active_runs == 0
+    assert (usage_docs.get_user(repo, "alice") is None) or usage_docs.get_user(repo, "alice").active_runs == 0

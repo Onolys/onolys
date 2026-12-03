@@ -10,9 +10,9 @@ import pytest
 from helpers.audio import alice_headers
 
 from onolys_api.app import create_app
-from onolys_api.data import docs as data_docs
 from onolys_api.external.stt.providers import FixtureStt
 from onolys_api.external.stt.types import SttParams
+from onolys_api.sessions import docs as sessions_docs
 from onolys_api.transcription.transcribe import canonical_audio_ref
 
 pytestmark = [
@@ -58,7 +58,7 @@ async def test_real_ffmpeg_transcode_to_16k_mono_flac_and_stt_gets_audioref(
     app.state.runner.handlers.pop("transcribe")  # this test stops at the hand-off to transcribe
     app.state.queue.drain()
 
-    s = data_docs.get_session(repo, "alice", sid)
+    s = sessions_docs.get_session(repo, "alice", sid)
     assert s.state == "transcribing", s.error
     assert blobs.exists(f"alice/{sid}/audio/original.m4a")
     assert blobs.list_keys(f"uploads/alice/{sid}/") == []
@@ -74,7 +74,7 @@ async def test_real_ffmpeg_transcode_to_16k_mono_flac_and_stt_gets_audioref(
     assert (stream["codec_name"], stream["sample_rate"], stream["channels"]) == ("flac", "16000", 1)
     assert 1.5 < float(probe["format"]["duration"]) < 2.5
 
-    (rec,) = data_docs.list_recordings(repo, "alice", sid)
+    (rec,) = sessions_docs.list_recordings(repo, "alice", sid)
     ref = canonical_audio_ref(blobs, "alice", sid, rec)
     assert ref.uri == blobs.uri(f"alice/{sid}/audio/canonical.flac")
     assert ref.mime == "audio/flac" and ref.duration_ms == rec.duration_ms

@@ -16,12 +16,12 @@ from fastapi import APIRouter, Depends, Path, Request, Response
 from pydantic import BaseModel, Field
 
 from onolys_api.auth.deps import AuthUser, current_user
-from onolys_api.data.models import SessionDoc, SttInfo
 from onolys_api.pipeline.start import RunRequest, RunStarted, create_run
 from onolys_api.reports import docs as report_docs
 from onolys_api.runs import docs as run_docs
 from onolys_api.runs.docs import OutputValidation, RunDoc
 from onolys_api.sessions.lifecycle import owned_open
+from onolys_api.sessions.models import SessionDoc, SttInfo
 from onolys_api.utils.constants import MAX_REPORT_VERSION
 from onolys_api.utils.errors import ERROR_RESPONSES
 from onolys_api.utils.ids import ResourceId

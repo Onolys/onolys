@@ -6,9 +6,9 @@ import inspect
 import pytest
 from helpers.providers import RecordingEvaluation
 
-from onolys_api.data import docs as data_docs
 from onolys_api.pipeline.engine import Evaluation, RealEvaluation
 from onolys_api.reports import docs as report_docs
+from onolys_api.sessions import docs as sessions_docs
 from pipeline.test_run import env, swap_eval  # noqa: F401,F811
 
 pytestmark = pytest.mark.integration
@@ -24,7 +24,7 @@ async def test_absent_span_passes_whole_session(env):  # noqa: F811
     cap = Capture()
     swap_eval(env, cap)
     sid = await env.finished()
-    assert data_docs.get_session(env.db, env.uid, sid).coded_span is None  # card span is ignored
+    assert sessions_docs.get_session(env.db, env.uid, sid).coded_span is None  # card span is ignored
     assert cap.seen["params"]["coded_span"] is None
 
 

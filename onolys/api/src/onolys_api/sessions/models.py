@@ -1,4 +1,4 @@
-"""Typed Firestore documents, one per collection.
+"""Typed Firestore documents for sessions and their inputs.
 
 `id` is the document id: filled on read, never written. Datetimes are tz-aware UTC.
 """
@@ -25,14 +25,6 @@ from onolys_api.utils.constants import (
     TaskStatus,
 )
 from onolys_api.utils.http import ClientInfo
-
-
-class UserDoc(Doc):
-    created_at: datetime = Field(default_factory=utcnow)
-    # Raw console values: any shape loads (never a 500); `effective_cap` validates.
-    limits: Any = None  # {eval|interview: {day: int}}
-    max_active_runs: int | None = None  # per-user override of MAX_ACTIVE_RUNS
-    active_runs: int = 0  # runs reserved and not yet released (concurrent-run limit)
 
 
 class SttInfo(BaseModel):

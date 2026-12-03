@@ -29,8 +29,6 @@ from typing import Any
 
 from onolys_engine import CodedSpan, Transcript
 
-from onolys_api.data import docs as data_docs
-from onolys_api.data.models import RecordingDoc, StepRecord
 from onolys_api.external.cloud_tasks.queue import TaskPayload, TaskQueue
 from onolys_api.external.firestore.doc import utcnow
 from onolys_api.external.firestore.store import Db, in_transaction, owned
@@ -38,6 +36,8 @@ from onolys_api.external.gcs.blobs import BlobStore
 from onolys_api.external.stt.chain import SttEnqueueError, SttJob, SttPollChain
 from onolys_api.external.stt.providers import stub_hint
 from onolys_api.external.stt.types import AudioRef, SttAdapter, SttParams
+from onolys_api.sessions import docs as sessions_docs
+from onolys_api.sessions.models import RecordingDoc, StepRecord
 from onolys_api.tasks.errors import Cancelled, PermanentError, RetryableError
 from onolys_api.tasks.handlers import Handler
 from onolys_api.tasks.runner import TaskContext
@@ -182,7 +182,7 @@ def make_transcribe_handler(
     hooks and the first-run gate bound to its settings (cap, code version)."""
 
     def finish(ctx: TaskContext) -> None:
-        data_docs.update_session(ctx.db,
+        sessions_docs.update_session(ctx.db,
             ctx.uid, ctx.sid,
             {
                 f"steps.{TASK_TRANSCRIBE}.status": TASK_DONE,
@@ -193,7 +193,7 @@ def make_transcribe_handler(
 
     def transcribe(ctx: TaskContext) -> None:
         uid, sid = ctx.uid, ctx.sid
-        session = data_docs.get_session(ctx.db, uid, sid)
+        session = sessions_docs.get_session(ctx.db, uid, sid)
         if session.state == SESSION_CANCELLED:
             raise Cancelled()
         rec = session.steps.get(TASK_TRANSCRIBE) or StepRecord()
@@ -205,7 +205,7 @@ def make_transcribe_handler(
             return
         if session.state != SESSION_TRANSCRIBING:
             return
-        recs = data_docs.list_recordings(ctx.db, uid, sid)
+        recs = sessions_docs.list_recordings(ctx.db, uid, sid)
         if not recs or session.stt is None:
             raise PermanentError("internal_error")
         recording, info = recs[0], session.stt
@@ -283,14 +283,14 @@ def make_transcribe_handler(
             return
 
         transcript = completion.transcript
-        data_docs.update_session(ctx.db, uid, sid, {"stt.run": completion.run.model_dump()})
+        sessions_docs.update_session(ctx.db, uid, sid, {"stt.run": completion.run.model_dump()})
         code = check_transcript(transcript)
         if code is not None:
             raise PermanentError(code)
         ensure_active(ctx.db, blobs, uid, sid)  # cancelled meanwhile: discard the result
         if code := coded_input_error(transcript, session.coded_span):
             raise PermanentError(code)
-        data_docs.put_transcript(ctx.db, uid, sid, TRANSCRIPT_ID, transcript)
+        sessions_docs.put_transcript(ctx.db, uid, sid, TRANSCRIPT_ID, transcript)
         advance(ctx.db, uid, sid, to=SESSION_AWAITING_INPUT, step=None,
                 flags={"transcript_ready": True})  # fmt: skip
         finish(ctx)

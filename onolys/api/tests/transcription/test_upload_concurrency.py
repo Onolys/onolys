@@ -10,7 +10,7 @@ import pytest
 from helpers.audio import alice_headers
 
 from onolys_api.app import create_app
-from onolys_api.data import docs as data_docs
+from onolys_api.sessions import docs as sessions_docs
 
 pytestmark = pytest.mark.unit
 
@@ -20,7 +20,7 @@ async def test_transcript_upload_does_not_block_the_event_loop(settings, blobs, 
     gate = SimpleNamespace(
         armed=False, entered=threading.Event(), release=threading.Event(), timed_out=False
     )
-    get_session = data_docs.get_session
+    get_session = sessions_docs.get_session
 
     def gated_get_session(db, uid, sid):
         if db is repo and gate.armed:
@@ -30,7 +30,7 @@ async def test_transcript_upload_does_not_block_the_event_loop(settings, blobs, 
                 gate.timed_out = True
         return get_session(db, uid, sid)
 
-    monkeypatch.setattr(data_docs, "get_session", gated_get_session)
+    monkeypatch.setattr(sessions_docs, "get_session", gated_get_session)
     app = create_app(settings, db=repo, blobs=blobs)
     words = " ".join(["word"] * 30)
     body = json.dumps(

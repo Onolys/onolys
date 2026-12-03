@@ -5,14 +5,14 @@ import uuid
 from collections.abc import Callable
 from typing import Any
 
-from onolys_api.data.models import SessionDoc, SessionStatusDoc
 from onolys_api.external.firestore.doc import utcnow
 from onolys_api.external.firestore.store import Db, NotFoundError, load, owned
 from onolys_api.external.gcs import blobs as blob_data
 from onolys_api.reports.docs import ReportDoc
 from onolys_api.sessions.lifecycle import SessionPlan, write_session_in_transaction
-from onolys_api.tasks.claims import RunAttempt
+from onolys_api.sessions.models import SessionDoc, SessionStatusDoc
 from onolys_api.tasks.errors import Cancelled, Superseded
+from onolys_api.tasks.runner import RunAttempt
 from onolys_api.usage import charge as usage_charge
 from onolys_api.utils import constants as c
 from onolys_api.utils import log, paths

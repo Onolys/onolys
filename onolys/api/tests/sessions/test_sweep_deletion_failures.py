@@ -8,10 +8,10 @@ from google.api_core.exceptions import ServiceUnavailable
 from helpers import session_requests
 from helpers.session_requests import T0, UID
 
-from onolys_api.data import docs as data_docs
-from onolys_api.data.models import SessionDoc, SessionStatusDoc
 from onolys_api.reports.docs import ReportDoc
+from onolys_api.sessions import docs as sessions_docs
 from onolys_api.sessions import sweep as sessions_sweep
+from onolys_api.sessions.models import SessionDoc, SessionStatusDoc
 from onolys_api.sessions.sweep import _back_of_queue, run_sweep
 
 api = session_requests.api
@@ -27,7 +27,7 @@ async def test_sweep_does_not_starve_behind_a_session_that_keeps_failing_deletio
 ):
     old = T0 - timedelta(days=1)
     for n in range(3):
-        data_docs.create_session(repo,
+        sessions_docs.create_session(repo,
             UID, f"s{n}",
             SessionDoc(uid=UID, state="deleting", created_at=old, updated_at=old,
                        stage_started_at=old + timedelta(seconds=n)),
@@ -57,7 +57,7 @@ def test_deferring_a_delete_logs_transient_write_failure(monkeypatch, caplog):
     def fail(*_args):
         raise ServiceUnavailable("private storage error")
 
-    monkeypatch.setattr(data_docs, "update_session", fail)
+    monkeypatch.setattr(sessions_docs, "update_session", fail)
     _back_of_queue(None, SimpleNamespace(uid=UID, id="s1"), T0)
     assert any(
         getattr(record, "fields", {}).get("exc_class") == "ServiceUnavailable" for record in caplog.records

@@ -18,10 +18,10 @@ from pipeline.test_start_run import READY
 from tasks.test_worker import SID, UID, payload, runner_with
 from tasks.test_worker import repo as worker_repo  # noqa: F401  (fixture)
 
-from onolys_api.data import docs as data_docs
-from onolys_api.data.models import SessionError
+from onolys_api.sessions import docs as sessions_docs
 from onolys_api.sessions import state as m
 from onolys_api.sessions import sweep as sessions_sweep
+from onolys_api.sessions.models import SessionError
 from onolys_api.sessions.sweep import settle_if_stale
 from onolys_api.tasks.errors import (
     PermanentError,
@@ -61,7 +61,7 @@ def _fail_via_worker(data_repo, exc):
     runner = runner_with(data_repo, fn)
     runner.handle(payload(), retry_count=0)  # attempt 1 (a retryable error is retried)
     runner.handle(payload(), retry_count=1)  # attempt 2, the last
-    return data_docs.get_session(data_repo, UID, SID), data_docs.get_status(data_repo, UID, SID)
+    return sessions_docs.get_session(data_repo, UID, SID), sessions_docs.get_status(data_repo, UID, SID)
 
 
 @pytest.mark.parametrize(
@@ -86,44 +86,44 @@ def test_worker_fail_transient_has_retries_left(worker_repo):  # noqa: F811
 
     runner = runner_with(worker_repo, fn)
     runner.handle(payload(), retry_count=0)
-    s = runner.handle(payload(), retry_count=1) and data_docs.get_session(worker_repo, UID, SID)
+    s = runner.handle(payload(), retry_count=1) and sessions_docs.get_session(worker_repo, UID, SID)
     assert s.state == "failed", s.state
-    st = data_docs.get_status(worker_repo, UID, SID)
+    st = sessions_docs.get_status(worker_repo, UID, SID)
     assert (s.error.kind, st.error_kind) == ("transient", "transient")
     assert st.retries_left == MAX_SESSION_RETRIES == 3
 
 
 def test_retries_left_counts_down_with_retry_count(worker_repo):  # noqa: F811
-    data_docs.update_session(worker_repo, UID, SID, {"retry_count": 2})
+    sessions_docs.update_session(worker_repo, UID, SID, {"retry_count": 2})
     s, st = _fail_via_worker(worker_repo, RetryableError("upstream_unavailable"))
     assert s.retry_count == 2 and st.retries_left == 1
-    data_docs.update_session(worker_repo, UID, SID, {"state": "validating", "retry_count": 5})
+    sessions_docs.update_session(worker_repo, UID, SID, {"state": "validating", "retry_count": 5})
     m.advance(worker_repo, UID, SID, to="failed", step="validate",
               error=SessionError(code="upstream_unavailable", step="validate"))  # fmt: skip
-    assert data_docs.get_status(worker_repo, UID, SID).retries_left == 0  # never negative
+    assert sessions_docs.get_status(worker_repo, UID, SID).retries_left == 0  # never negative
 
 
 def test_stale_write_site_persists_kind(repo):  # noqa: F811
     uid, sid = seed_state(repo, "transcribing", T_OLD)
-    s = data_docs.get_session(repo, uid, sid)
+    s = sessions_docs.get_session(repo, uid, sid)
     done = settle_if_stale(repo, s, T_OLD + timedelta(days=1), mk_settings())
-    st = data_docs.get_status(repo, uid, sid)
+    st = sessions_docs.get_status(repo, uid, sid)
     assert done.state == "failed" and done.error.code == "deadline_exceeded"  # a lost task
     assert (done.error.kind, st.error_kind) == ("transient", "transient")
     assert st.retries_left == MAX_SESSION_RETRIES
     uid, sid = seed_state(repo, "validating", T_OLD, step="validate")
     done = settle_if_stale(
-        repo, data_docs.get_session(repo, uid, sid), T_OLD + timedelta(days=1), mk_settings()
+        repo, sessions_docs.get_session(repo, uid, sid), T_OLD + timedelta(days=1), mk_settings()
     )
     assert done.error.code == "deadline_exceeded"
-    assert done.error.kind == data_docs.get_status(repo, uid, sid).error_kind == "transient"
+    assert done.error.kind == sessions_docs.get_status(repo, uid, sid).error_kind == "transient"
 
 
 def test_fail_stale_session_mirrors_kind_to_status(repo):  # noqa: F811
     uid, sid = seed_state(repo, "transcribing", T_OLD)
     err = SessionError(code="upstream_unavailable", step="transcribe", kind="transient")
     assert sessions_sweep.fail_stale_session(repo, uid, sid, "transcribing", T_OLD + timedelta(minutes=30), err)
-    s, st = data_docs.get_session(repo, uid, sid), data_docs.get_status(repo, uid, sid)
+    s, st = sessions_docs.get_session(repo, uid, sid), sessions_docs.get_status(repo, uid, sid)
     assert s.error.kind == st.error_kind == "transient"
     assert st.retries_left == MAX_SESSION_RETRIES
 
@@ -140,26 +140,26 @@ async def test_compensate_write_site_persists_transient(repo):  # noqa: F811
             f"/v1/sessions/{sid}/runs", json={}, headers={"Authorization": "Bearer " + emulator_token(uid)}
         )
     assert r.status_code == 503
-    s, st = data_docs.get_session(repo, uid, sid), data_docs.get_status(repo, uid, sid)
+    s, st = sessions_docs.get_session(repo, uid, sid), sessions_docs.get_status(repo, uid, sid)
     assert (s.state, s.error.code, s.error.kind) == ("failed", "upstream_unavailable", "transient")
     assert (st.error_kind, st.retries_left) == ("transient", MAX_SESSION_RETRIES)
 
 
 def test_non_failed_status_has_no_error_kind(repo):  # noqa: F811
     uid, sid = seed_state(repo, "transcribing", T_OLD)
-    st = data_docs.get_status(repo, uid, sid)
+    st = sessions_docs.get_status(repo, uid, sid)
     assert (st.error_kind, st.retries_left, st.counted) == (None, 0, None)
-    assert data_docs.get_session(repo, uid, sid).retry_count == 0
+    assert sessions_docs.get_session(repo, uid, sid).retry_count == 0
 
 
 def test_advance_failed_then_clear_resets_status_error_fields(repo):  # noqa: F811
     uid, sid = seed_state(repo, "transcribing", T_OLD)
     m.advance(repo, uid, sid, to="failed", step="transcribe",
               error=SessionError(code="no_speech", step="transcribe", kind="user_file", counted=True))  # fmt: skip
-    st = data_docs.get_status(repo, uid, sid)
+    st = sessions_docs.get_status(repo, uid, sid)
     assert (st.error_kind, st.counted) == ("user_file", True)
     m.advance(repo, uid, sid, to="running", step=None)
-    st = data_docs.get_status(repo, uid, sid)
+    st = sessions_docs.get_status(repo, uid, sid)
     assert (st.error_code, st.error_kind, st.counted) == (None, None, None)
     assert st.retries_left == 0
 

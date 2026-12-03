@@ -4,13 +4,13 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from onolys_api.data import docs as data_docs
-from onolys_api.data.models import SessionDoc, SessionError, SessionStatusDoc
 from onolys_api.external.gcs.local import LocalBlobStore
 from onolys_api.pipeline import reservations as pipeline_reservations
+from onolys_api.sessions import docs as sessions_docs
 from onolys_api.sessions import lifecycle as sessions_lifecycle
 from onolys_api.sessions import state as m
 from onolys_api.sessions import state as p
+from onolys_api.sessions.models import SessionDoc, SessionError, SessionStatusDoc
 
 UID, SID = "u1", "s1"
 T0 = datetime(2026, 1, 1, tzinfo=UTC)
@@ -19,7 +19,7 @@ T0 = datetime(2026, 1, 1, tzinfo=UTC)
 @pytest.fixture
 def repo(tmp_path, *, db_factory):
     r = db_factory(LocalBlobStore(tmp_path / "b"))
-    data_docs.create_session(r, UID, SID, SessionDoc(uid=UID), SessionStatusDoc(uid=UID))
+    sessions_docs.create_session(r, UID, SID, SessionDoc(uid=UID), SessionStatusDoc(uid=UID))
     return r
 
 
@@ -37,7 +37,7 @@ def walk(repo, *states):
 
 
 def st(repo):
-    return data_docs.get_status(repo, UID, SID)
+    return sessions_docs.get_status(repo, UID, SID)
 
 
 # ---- expected duration ------------------------------------------------------------------------
@@ -108,7 +108,7 @@ def test_stage_done_moves_progress_next_to_the_next_stage(repo):
 
 def test_transcribing_expected_uses_audio_s(repo):
     walk(repo, "uploading", "validating")
-    data_docs.update_session(repo, UID, SID, {}, status={"audio_s": 400.0})
+    sessions_docs.update_session(repo, UID, SID, {}, status={"audio_s": 400.0})
     walk(repo, "transcribing")
     assert st(repo).stage_expected_s == 100  # 20 + 0.2 x 400
 
@@ -124,7 +124,7 @@ def test_started_at_is_the_first_upload_only(repo, clock):
     walk(repo, "uploading")  # a fresh signed URL
     s = st(repo)
     assert s.started_at == T0 and s.stage_started_at == T0 + timedelta(seconds=30)
-    assert data_docs.get_session(repo, UID, SID).stage_started_at == s.stage_started_at  # one value, mirrored
+    assert sessions_docs.get_session(repo, UID, SID).stage_started_at == s.stage_started_at  # one value, mirrored
 
 
 def test_rerun_restarts_started_at_and_waited_ms(repo, clock):
@@ -166,15 +166,15 @@ def test_repo_transaction_start_updates_the_same_fields(repo, clock):
     from onolys_api.usage.limits import LimitDefaults
 
     walk(repo, "uploading", "validating", "transcribing", "awaiting_input")
-    data_docs.update_session(repo,
+    sessions_docs.update_session(repo,
         UID, SID,
         {"transcript_ready": True, "speaker_confirmed": True, "rating_submitted": True},
     )  # fmt: skip
     from pipeline.test_first_run import transcript
 
-    data_docs.update_session(repo, UID, SID, {"clinician_speaker": "S1"})
-    data_docs.put_transcript(repo, UID, SID, "current", transcript())
-    wait_start = data_docs.get_session(repo, UID, SID).stage_started_at
+    sessions_docs.update_session(repo, UID, SID, {"clinician_speaker": "S1"})
+    sessions_docs.put_transcript(repo, UID, SID, "current", transcript())
+    wait_start = sessions_docs.get_session(repo, UID, SID).stage_started_at
     out = pipeline_reservations.start_run(repo,
         UID,
         SID,

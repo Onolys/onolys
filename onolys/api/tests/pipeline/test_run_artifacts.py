@@ -16,11 +16,11 @@ from helpers.auth import emulator_token
 from helpers.engine_fixtures import TRANSCRIPT, patch_engine
 
 from onolys_api.app import create_app
-from onolys_api.data import docs as data_docs
 from onolys_api.external.stt.providers import FixtureStt
 from onolys_api.factory import Adapters
 from onolys_api.pipeline.engine import RealEvaluation
 from onolys_api.runs import docs as run_docs
+from onolys_api.sessions import docs as sessions_docs
 from onolys_api.utils import paths
 from onolys_api.utils.constants import TRANSCRIPT_ID
 from pipeline.test_run import CARD, ROUTES, artifact_prefix
@@ -60,7 +60,7 @@ class Env:
         await self.c.post(f"/v1/sessions/{sid}/audio/complete", headers=self.h)
         self.app.state.queue.drain()
         # Install the fixture before acceptance freezes transcript and speaker inputs.
-        data_docs.put_transcript(self.db, self.uid, sid, TRANSCRIPT_ID, TRANSCRIPT)
+        sessions_docs.put_transcript(self.db, self.uid, sid, TRANSCRIPT_ID, TRANSCRIPT)
         await self.c.post(
             f"/v1/sessions/{sid}/speakers/confirm", json={"clinician_speaker": "A"}, headers=self.h
         )
@@ -70,7 +70,7 @@ class Env:
             )
             assert r.status_code in (200, 202), r.text
         else:  # awaiting input: start the run without a rating (the session still has a goal)
-            data_docs.update_session(self.db, self.uid, sid, {"change_goal": "Reduce evening drinking"})
+            sessions_docs.update_session(self.db, self.uid, sid, {"change_goal": "Reduce evening drinking"})
             r = await self.c.post(f"/v1/sessions/{sid}/runs", json={}, headers=self.h)
             assert r.status_code == 202, r.text
         self.app.state.queue.drain()
@@ -100,7 +100,7 @@ async def env(settings, blobs, tmp_path, *, db_factory):
 
 async def test_submitted_card_run_leaves_artifacts_run_info_and_header(env):
     sid = await env.run(CARD)
-    assert data_docs.get_session(env.db, env.uid, sid).state == "report_ready"
+    assert sessions_docs.get_session(env.db, env.uid, sid).state == "report_ready"
     (run,) = run_docs.list_runs(env.db, env.uid, sid)
     assert run.status == "done"
     prefix = artifact_prefix(env, run)
@@ -121,7 +121,7 @@ async def test_submitted_card_run_leaves_artifacts_run_info_and_header(env):
     assert r.status_code == 200
     header = r.json()["report"]["header"]
     assert header["code_version"] == "abc123" and header["preset"] == "default"
-    assert header["stt"] == data_docs.get_session(env.db, env.uid, sid).stt.run.model_dump()
+    assert header["stt"] == sessions_docs.get_session(env.db, env.uid, sid).stt.run.model_dump()
     assert r.json()["report"]["run_info"] == {k: ri[k] for k in ("evaluation", "miti")}
 
 

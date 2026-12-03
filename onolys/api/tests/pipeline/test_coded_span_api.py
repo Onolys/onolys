@@ -7,8 +7,8 @@ from helpers.cards import valid_card
 from helpers.transcript_upload import Queue, auth_headers, create, document, upload
 from onolys_engine import InvalidCodedSpan, SessionTooLong
 
-from onolys_api.data import docs as data_docs
 from onolys_api.runs import docs as run_docs
+from onolys_api.sessions import docs as sessions_docs
 from onolys_api.tasks.errors import to_public
 
 pytestmark = pytest.mark.unit
@@ -30,7 +30,7 @@ async def test_create_span_survives_rating_and_first_run(client, app, span):
     r = await client.put(f"/v1/sessions/{sid}/rating", headers=auth_headers(),
                          json={"final": True, "card": valid_card()})
     assert r.status_code == 202, r.text
-    session = data_docs.get_session(app.state.db, "upload-user", sid)
+    session = sessions_docs.get_session(app.state.db, "upload-user", sid)
     run = run_docs.get_run(app.state.db, "upload-user", sid, session.first_run_id)
     assert (run.coded_span.model_dump(exclude_none=True) if run.coded_span else None) == span
 
@@ -44,7 +44,7 @@ async def test_run_override_is_snapshotted_without_changing_session(client, app,
     assert r.status_code == 202, r.text
     run = run_docs.get_run(app.state.db, "upload-user", sid, r.json()["run_id"])
     assert (run.coded_span.model_dump(exclude_none=True) if run.coded_span else None) == span
-    assert data_docs.get_session(app.state.db, "upload-user", sid).coded_span.start_turn == 0
+    assert sessions_docs.get_session(app.state.db, "upload-user", sid).coded_span.start_turn == 0
 
 
 @pytest.mark.parametrize("span", SPANS + [None])
@@ -82,7 +82,7 @@ async def test_failed_run_retry_preserves_span(client, app, prior_span):
     run = run_docs.get_run(repo, "upload-user", sid, retry.json()["run_id"])
     assert (run.coded_span.model_dump(exclude_none=True) if run.coded_span else None) == prior_span
     assert run_docs.get_run(repo, "upload-user", sid, prior.run_id).model_dump() == snapshot
-    assert data_docs.get_session(repo, "upload-user", sid).coded_span.model_dump(exclude_none=True) == SPANS[0]
+    assert sessions_docs.get_session(repo, "upload-user", sid).coded_span.model_dump(exclude_none=True) == SPANS[0]
 
 
 @pytest.mark.parametrize("span", [{}, {"start_turn": 0}, {"start_turn": 0, "end_turn": 0},

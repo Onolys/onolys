@@ -1,4 +1,4 @@
-"""Named document operations using shared ownership, queries, and writes."""
+"""Session document operations for ownership, queries, and writes."""
 
 from typing import Any
 
@@ -7,14 +7,6 @@ from google.api_core.retry import Retry, if_exception_type
 from google.cloud import firestore
 from onolys_engine import Transcript
 
-from onolys_api.data.models import (
-    IdempotencyDoc,
-    RecordingDoc,
-    SessionDoc,
-    SessionStatusDoc,
-    TranscriptDoc,
-    UserDoc,
-)
 from onolys_api.external.firestore.doc import utcnow
 from onolys_api.external.firestore.store import (
     ConflictError,
@@ -24,7 +16,6 @@ from onolys_api.external.firestore.store import (
     child_ref,
     create_doc,
     get_doc,
-    optional_doc,
     query,
     set_doc,
     top_ref,
@@ -32,6 +23,13 @@ from onolys_api.external.firestore.store import (
 from onolys_api.external.firestore.store import load as _load
 from onolys_api.external.firestore.store import owned as _owned
 from onolys_api.external.gcs import blobs as blob_data
+from onolys_api.sessions.models import (
+    IdempotencyDoc,
+    RecordingDoc,
+    SessionDoc,
+    SessionStatusDoc,
+    TranscriptDoc,
+)
 from onolys_api.utils import constants as c
 from onolys_api.utils import paths
 from onolys_api.utils.constants import SESSION_DELETING
@@ -56,19 +54,6 @@ def create_child(
 ) -> None:
     operation = create_doc if exclusive else set_doc
     operation(db, ref.path, data, uid)
-
-
-def get_user(db: Db, uid: str) -> UserDoc | None:
-    return optional_doc(db, paths.document(c.USERS_COLLECTION, uid), UserDoc, uid)
-
-
-def ensure_user(db: Db, uid: str) -> UserDoc:
-    doc = UserDoc(id=uid)
-    try:
-        create_doc(db, paths.document(c.USERS_COLLECTION, uid), doc.to_store(), uid)
-        return doc
-    except ConflictError:
-        return get_doc(db, paths.document(c.USERS_COLLECTION, uid), UserDoc, uid)
 
 
 def create_session(

@@ -6,7 +6,6 @@ from typing import Any
 from google.cloud import firestore
 from pydantic import Field
 
-from onolys_api.data.docs import create_child, session_ref
 from onolys_api.external.firestore.doc import Doc, utcnow
 from onolys_api.external.firestore.store import (
     Db,
@@ -14,6 +13,7 @@ from onolys_api.external.firestore.store import (
     optional_doc,
     query,
 )
+from onolys_api.sessions.docs import create_child, session_ref
 from onolys_api.utils import constants as c
 from onolys_api.utils import paths
 

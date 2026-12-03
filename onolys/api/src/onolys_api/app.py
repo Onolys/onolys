@@ -14,7 +14,6 @@ from onolys_api.audio import routes as audio_routes
 from onolys_api.audio.ffmpeg import AudioTools, FfmpegTools
 from onolys_api.audio.validate import make_validate_handler
 from onolys_api.auth.deps import Authenticator
-from onolys_api.data.routes import make_local_blob_router
 from onolys_api.email import routes as auth_email_routes
 from onolys_api.email.service import AuthEmailService, make_reset_email_handler
 from onolys_api.external.cloud_tasks.queue import InProcessQueue, build_queue
@@ -38,6 +37,7 @@ from onolys_api.pipeline.run import fail_run_attempt, make_run_handler
 from onolys_api.pipeline.start import maybe_start_first_run
 from onolys_api.rating import routes as rating_routes
 from onolys_api.rating.validate import rating_schema
+from onolys_api.routes.local_blob import make_local_blob_router
 from onolys_api.sessions import input_routes
 from onolys_api.sessions import routes as session_routes
 from onolys_api.sessions.deletion import make_delete_handler

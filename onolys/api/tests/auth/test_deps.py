@@ -3,7 +3,7 @@
 import pytest
 from helpers.auth import emulator_token
 
-from onolys_api.data import docs as data_docs
+from onolys_api.usage import docs as usage_docs
 
 
 async def test_healthz_needs_no_auth(client):
@@ -12,8 +12,8 @@ async def test_healthz_needs_no_auth(client):
 
 async def test_known_user_is_ensured_once(client, app, monkeypatch):
     calls = []
-    real = data_docs.ensure_user
-    monkeypatch.setattr(data_docs, "ensure_user", lambda db, uid: (calls.append(uid), real(db, uid)))
+    real = usage_docs.ensure_user
+    monkeypatch.setattr(usage_docs, "ensure_user", lambda db, uid: (calls.append(uid), real(db, uid)))
     token = emulator_token("u1")
     for _ in range(3):
         app.state.auth.authenticate(token)

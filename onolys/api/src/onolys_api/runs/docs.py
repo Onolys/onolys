@@ -6,8 +6,6 @@ from typing import Any
 from onolys_engine import MAX_CHANGE_GOAL_CHARS, CodedSpan
 from pydantic import BaseModel, Field
 
-from onolys_api.data.docs import create_child, session_ref
-from onolys_api.data.models import SttInfo
 from onolys_api.external.firestore.doc import Doc, utcnow
 from onolys_api.external.firestore.store import (
     Db,
@@ -17,6 +15,8 @@ from onolys_api.external.firestore.store import (
     query,
     update_doc,
 )
+from onolys_api.sessions.docs import create_child, session_ref
+from onolys_api.sessions.models import SttInfo
 from onolys_api.utils import constants as c
 from onolys_api.utils import paths
 from onolys_api.utils.constants import (

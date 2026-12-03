@@ -5,8 +5,8 @@ from urllib.parse import parse_qs, urlencode, urlsplit, urlunsplit
 import httpx
 from fastapi import FastAPI
 
-from onolys_api.data.routes import make_local_blob_router
 from onolys_api.external.gcs.local import LocalBlobStore
+from onolys_api.routes.local_blob import make_local_blob_router
 
 
 async def test_local_create_only_upload_rejects_empty_and_duplicate_writes(tmp_path):

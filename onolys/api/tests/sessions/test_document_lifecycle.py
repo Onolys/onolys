@@ -20,14 +20,6 @@ from helpers.document_builders import (
 )
 from helpers.firestore import session_paths
 
-from onolys_api.data import docs as data_docs
-from onolys_api.data.models import (
-    IdempotencyDoc,
-    RecordingDoc,
-    StepRecord,
-    TranscriptDoc,
-    transcript_sha256,
-)
 from onolys_api.external.cloud_tasks.queue import InProcessQueue
 from onolys_api.external.firestore.store import ConflictError, NotFoundError
 from onolys_api.external.gcs.local import LocalBlobStore
@@ -37,8 +29,16 @@ from onolys_api.rating.docs import RatingDraftDoc
 from onolys_api.reports import docs as report_docs
 from onolys_api.runs import docs as run_docs
 from onolys_api.runs.docs import RunDoc
+from onolys_api.sessions import docs as sessions_docs
 from onolys_api.sessions import lifecycle
-from onolys_api.tasks import claims as tasks_claims
+from onolys_api.sessions.models import (
+    IdempotencyDoc,
+    RecordingDoc,
+    StepRecord,
+    TranscriptDoc,
+    transcript_sha256,
+)
+from onolys_api.tasks import runner as tasks_runner
 from onolys_api.tasks.handlers import task_name
 from onolys_api.utils import paths
 from onolys_api.utils.config import Settings
@@ -51,9 +51,9 @@ repo = document_builders.repo
 
 def test_session_roundtrip_and_status_created_with_session(repo):
     uid, sid = seed(repo, title="mine")
-    s = data_docs.get_session(repo, uid, sid)
+    s = sessions_docs.get_session(repo, uid, sid)
     assert s.id == sid and s.uid == uid and s.title == "mine" and s.state == "created"
-    st = data_docs.get_status(repo, uid, sid)
+    st = sessions_docs.get_status(repo, uid, sid)
     assert st.uid == uid and st.state == "created" and st.progress == 0
 
 
@@ -61,36 +61,36 @@ def test_create_session_twice_conflicts(repo):
     uid, sid = seed(repo)
     s, st = mk_session(uid)
     with pytest.raises(ConflictError):
-        data_docs.create_session(repo, uid, sid, s, st)
+        sessions_docs.create_session(repo, uid, sid, s, st)
 
 
 def test_create_session_rejects_foreign_uid_in_doc(repo):
     uid, sid = new_ids()
     s, st = mk_session("someone-else")
     with pytest.raises(ValueError):
-        data_docs.create_session(repo, uid, sid, s, st)
+        sessions_docs.create_session(repo, uid, sid, s, st)
 
 
 def test_update_session_mirrors_status_and_dotted_fields(repo):
     uid, sid = seed(repo)
     step = StepRecord(status="running", attempts=1).model_dump(mode="python")
-    data_docs.update_session(repo,
+    sessions_docs.update_session(repo,
         uid,
         sid,
         {"state": "validating", "steps.validate": step, "transcript_ready": True},
         status={"state": "validating", "progress": 10, "transcript_ready": True},
     )
-    s = data_docs.get_session(repo, uid, sid)
+    s = sessions_docs.get_session(repo, uid, sid)
     assert s.state == "validating" and s.transcript_ready is True
     assert s.steps["validate"].status == "running" and s.steps["validate"].attempts == 1
     assert s.updated_at is not None
-    st = data_docs.get_status(repo, uid, sid)
+    st = sessions_docs.get_status(repo, uid, sid)
     assert st.state == "validating" and st.progress == 10 and st.transcript_ready is True
 
 
 def test_status_doc_holds_no_phi_fields(repo):
     uid, sid = seed(repo, title="secret title")
-    keys = set(data_docs.get_status(repo, uid, sid).model_dump())
+    keys = set(sessions_docs.get_status(repo, uid, sid).model_dump())
     assert keys == {
         "id",
         "uid",
@@ -127,12 +127,12 @@ def test_list_sessions_newest_first_paged_and_uid_scoped(repo):
         seed(repo, uid=uid, sid=sid, title=f"t{i}", created_at=base + timedelta(seconds=i))
         sids.append(sid)
     seed(repo, uid=other_uid, title="other")
-    p1 = data_docs.list_sessions(repo, uid, limit=2)
+    p1 = sessions_docs.list_sessions(repo, uid, limit=2)
     assert [s.id for s in p1.items] == [sids[4], sids[3]]
     assert p1.next_cursor
-    p2 = data_docs.list_sessions(repo, uid, limit=2, cursor=p1.next_cursor)
+    p2 = sessions_docs.list_sessions(repo, uid, limit=2, cursor=p1.next_cursor)
     assert [s.id for s in p2.items] == [sids[2], sids[1]]
-    p3 = data_docs.list_sessions(repo, uid, limit=2, cursor=p2.next_cursor)
+    p3 = sessions_docs.list_sessions(repo, uid, limit=2, cursor=p2.next_cursor)
     assert [s.id for s in p3.items] == [sids[0]]
     assert p3.next_cursor is None
     assert all(s.uid == uid for s in p1.items + p2.items + p3.items)
@@ -149,38 +149,38 @@ def test_list_sessions_pages_stay_full_around_deleting_sessions(repo):
         seed(repo, uid=uid, sid=sid, created_at=base + timedelta(seconds=i))
         sids.append(sid)
     for i in (5, 4, 2):
-        data_docs.update_session(repo, uid, sids[i], {"state": "deleting"})
-    p1 = data_docs.list_sessions(repo, uid, limit=2)
+        sessions_docs.update_session(repo, uid, sids[i], {"state": "deleting"})
+    p1 = sessions_docs.list_sessions(repo, uid, limit=2)
     assert [s.id for s in p1.items] == [sids[3], sids[1]] and p1.next_cursor
-    data_docs.delete_session(repo, uid, sids[1])  # the cursor's own session disappears
-    p2 = data_docs.list_sessions(repo, uid, limit=2, cursor=p1.next_cursor)
+    sessions_docs.delete_session(repo, uid, sids[1])  # the cursor's own session disappears
+    p2 = sessions_docs.list_sessions(repo, uid, limit=2, cursor=p1.next_cursor)
     assert [s.id for s in p2.items] == [sids[0]] and p2.next_cursor is None
 
 
 def test_list_sessions_bad_cursor_is_not_found(repo):
     uid, _ = new_ids()
     with pytest.raises(NotFoundError):
-        data_docs.list_sessions(repo, uid, limit=2, cursor="bm9wZQ")  # "nope"
+        sessions_docs.list_sessions(repo, uid, limit=2, cursor="bm9wZQ")  # "nope"
 
 
 def test_recordings_roundtrip(repo):
     uid, sid = seed(repo)
-    data_docs.add_recording(repo,
+    sessions_docs.add_recording(repo,
         uid,
         sid,
         "r1",
         RecordingDoc(gcs_uri="gs://b/x", size=10, duration_ms=5, format="wav", sha256="ab"),
     )
-    recs = data_docs.list_recordings(repo, uid, sid)
+    recs = sessions_docs.list_recordings(repo, uid, sid)
     assert [r.id for r in recs] == ["r1"] and recs[0].format == "wav"
 
 
 def test_transcript_small_stays_inline(repo, blobs):
     uid, sid = seed(repo)
-    data_docs.put_transcript(repo, uid, sid, "tr1", transcript())
-    raw = data_docs.get_transcript(repo, uid, sid, "tr1", resolve=False)
+    sessions_docs.put_transcript(repo, uid, sid, "tr1", transcript())
+    raw = sessions_docs.get_transcript(repo, uid, sid, "tr1", resolve=False)
     assert raw.pointer is None and raw.transcript is not None
-    assert data_docs.get_transcript(repo, uid, sid, "tr1").transcript == transcript()
+    assert sessions_docs.get_transcript(repo, uid, sid, "tr1").transcript == transcript()
     assert blobs.list_keys("") == []
 
 
@@ -188,14 +188,14 @@ def test_transcript_over_500kb_goes_to_blob_with_pointer_roundtrip(repo, blobs):
     uid, sid = seed(repo)
     big = transcript(n=60, text="x" * 10_000)
     assert len(big.model_dump_json()) > MAX_INLINE_BYTES
-    data_docs.put_transcript(repo, uid, sid, "tr1", big)
-    raw = data_docs.get_transcript(repo, uid, sid, "tr1", resolve=False)
+    sessions_docs.put_transcript(repo, uid, sid, "tr1", big)
+    raw = sessions_docs.get_transcript(repo, uid, sid, "tr1", resolve=False)
     assert raw.transcript is None and raw.pointer is not None
     assert raw.pointer.key == f"{uid}/{sid}/transcript.json"
     assert raw.pointer.uri == f"gs://test-bucket/{uid}/{sid}/transcript.json"
     assert raw.pointer.size_bytes > MAX_INLINE_BYTES
     assert blobs.exists(raw.pointer.key)
-    assert data_docs.get_transcript(repo, uid, sid, "tr1").transcript == big
+    assert sessions_docs.get_transcript(repo, uid, sid, "tr1").transcript == big
 
 
 @pytest.mark.parametrize("large_body", [False, True])
@@ -207,21 +207,21 @@ def test_transcript_stored_inputs(
     repo, large_body, transcript_language, session_language, effective
 ):
     uid, sid = seed(repo)
-    data_docs.update_session(repo, uid, sid, {"language": session_language})
+    sessions_docs.update_session(repo, uid, sid, {"language": session_language})
     original = transcript(n=60, text="é" * 10_000) if large_body else transcript(text="échange")
     original.language = transcript_language
-    data_docs.put_transcript(repo, uid, sid, "tr1", original)
-    raw = data_docs.get_transcript(repo, uid, sid, "tr1", resolve=False)
+    sessions_docs.put_transcript(repo, uid, sid, "tr1", original)
+    raw = sessions_docs.get_transcript(repo, uid, sid, "tr1", resolve=False)
     assert (raw.pointer is not None) == large_body
     canonical = json.dumps(
         original.model_dump(mode="json"), sort_keys=True, separators=(",", ":"), ensure_ascii=False
     ).encode("utf-8")
     assert raw.sha256 == hashlib.sha256(canonical).hexdigest()
     assert raw.language == effective
-    resolved = data_docs.get_transcript(repo, uid, sid, "tr1")
+    resolved = sessions_docs.get_transcript(repo, uid, sid, "tr1")
     assert transcript_sha256(resolved.transcript) == raw.sha256
-    data_docs.put_transcript(repo, uid, sid, "tr2", original.model_copy(deep=True))
-    assert data_docs.get_transcript(repo, uid, sid, "tr2", resolve=False).sha256 == raw.sha256
+    sessions_docs.put_transcript(repo, uid, sid, "tr2", original.model_copy(deep=True))
+    assert sessions_docs.get_transcript(repo, uid, sid, "tr2", resolve=False).sha256 == raw.sha256
 
 
 def test_transcript_factory_hashes_content_and_resolves_language():
@@ -320,27 +320,27 @@ def test_reports_small_inline_big_pointer_and_by_version(repo, blobs):
 
 def test_delete_session_removes_doc_status_and_every_subcollection(repo):
     uid, sid = seed(repo)
-    data_docs.add_recording(repo, uid, sid, "r1", RecordingDoc(gcs_uri="gs://b/x"))
-    data_docs.put_transcript(repo, uid, sid, "tr1", transcript())
+    sessions_docs.add_recording(repo, uid, sid, "r1", RecordingDoc(gcs_uri="gs://b/x"))
+    sessions_docs.put_transcript(repo, uid, sid, "tr1", transcript())
     settings = Settings(env="test")
     save_rating(repo, InProcessQueue(task_name_fn=task_name), settings, uid, sid, {"change_goal": "g"}, final=True)
     save_rating(repo, InProcessQueue(task_name_fn=task_name), settings, uid, sid, {"notes": "draft"}, final=False)
     create_running_run(repo, uid, sid, "run1")
     assert publish_fixture_report(repo, uid, sid, "run1", {}) is not None
-    assert data_docs.delete_session(repo, uid, sid) is True
+    assert sessions_docs.delete_session(repo, uid, sid) is True
     with pytest.raises(NotFoundError):
-        data_docs.get_session(repo, uid, sid)
+        sessions_docs.get_session(repo, uid, sid)
     with pytest.raises(NotFoundError):
-        data_docs.get_status(repo, uid, sid)
+        sessions_docs.get_status(repo, uid, sid)
     assert session_paths(repo, sid) == []
-    assert data_docs.delete_session(repo, uid, sid) is False  # idempotent for retried cleanup
+    assert sessions_docs.delete_session(repo, uid, sid) is False  # idempotent for retried cleanup
 
 
 @pytest.mark.parametrize("name", CHILD_WRITES)
 def test_child_write_on_deleted_session_leaves_no_orphan(repo, name):
     uid, sid = seed(repo)
     writes = _child_writes(repo, uid, sid)
-    data_docs.delete_session(repo, uid, sid)
+    sessions_docs.delete_session(repo, uid, sid)
     with pytest.raises(NotFoundError):
         writes[name]()
     assert session_paths(repo, sid) == []
@@ -349,7 +349,7 @@ def test_child_write_on_deleted_session_leaves_no_orphan(repo, name):
 @pytest.mark.parametrize("name", CHILD_WRITES)
 def test_child_write_on_deleting_session_is_refused(repo, name):
     uid, sid = seed(repo)
-    data_docs.update_session(repo, uid, sid, {"state": "deleting"}, status={"state": "deleting"})
+    sessions_docs.update_session(repo, uid, sid, {"state": "deleting"}, status={"state": "deleting"})
     with pytest.raises(NotFoundError):
         _child_writes(repo, uid, sid)[name]()
     assert sorted(session_paths(repo, sid)) == sorted([f"sessions/{sid}", f"session_status/{sid}"])
@@ -369,7 +369,7 @@ def test_delete_racing_a_big_write_leaves_no_doc_and_no_blob(db_factory, tmp_pat
         if kind == "report":
             publish_fixture_report(repo, uid, sid, "r", {"x": "y" * (MAX_INLINE_BYTES + 10)})
         else:
-            data_docs.put_transcript(repo, uid, sid, "tr1", transcript(text="z" * (MAX_INLINE_BYTES + 10)))
+            sessions_docs.put_transcript(repo, uid, sid, "tr1", transcript(text="z" * (MAX_INLINE_BYTES + 10)))
     assert session_paths(repo, sid) == []
     assert [k for k in blobs.list_keys("") if f"{sid}/" in k] == []
 
@@ -390,38 +390,30 @@ def test_update_run_on_deleted_session_is_not_found_and_creates_nothing(repo):
             run_id="run1",
         ),
     )
-    data_docs.delete_session(repo, uid, sid)
+    sessions_docs.delete_session(repo, uid, sid)
     with pytest.raises(NotFoundError):
         run_docs.update_run(repo, uid, sid, "run1", {"released": True})
     assert session_paths(repo, sid) == []
-
-
-def test_users_ensure_is_idempotent(repo):
-    uid, _ = new_ids()
-    assert data_docs.get_user(repo, uid) is None
-    u1 = data_docs.ensure_user(repo, uid)
-    u2 = data_docs.ensure_user(repo, uid)
-    assert u1.created_at == u2.created_at
 
 
 def test_idempotency_set_if_absent(repo):
     uid, _ = new_ids()
     now = datetime.now(UTC)
     doc = IdempotencyDoc(body_hash="b", response={"id": "s1"}, created_at=now)
-    assert data_docs.get_idempotency(repo, uid, "k1") is None
-    assert data_docs.put_idempotency(repo, uid, "k1", doc) is True
-    assert data_docs.put_idempotency(repo, uid, "k1", doc.model_copy(update={"body_hash": "z"})) is False
-    got = data_docs.get_idempotency(repo, uid, "k1")
+    assert sessions_docs.get_idempotency(repo, uid, "k1") is None
+    assert sessions_docs.put_idempotency(repo, uid, "k1", doc) is True
+    assert sessions_docs.put_idempotency(repo, uid, "k1", doc.model_copy(update={"body_hash": "z"})) is False
+    got = sessions_docs.get_idempotency(repo, uid, "k1")
     assert got.body_hash == "b" and got.response == {"id": "s1"}
-    assert data_docs.get_idempotency(repo, new_ids()[0], "k1") is None
+    assert sessions_docs.get_idempotency(repo, new_ids()[0], "k1") is None
 
 
 def test_two_user_cross_uid_reads_and_writes_are_not_found(repo):
     a, sid = seed(repo, title="A's")
     b, _ = new_ids()
     now = datetime.now(UTC)
-    data_docs.add_recording(repo, a, sid, "r1", RecordingDoc(gcs_uri="gs://b/x"))
-    data_docs.put_transcript(repo, a, sid, "tr1", transcript())
+    sessions_docs.add_recording(repo, a, sid, "r1", RecordingDoc(gcs_uri="gs://b/x"))
+    sessions_docs.put_transcript(repo, a, sid, "tr1", transcript())
     settings = Settings(env="test")
     save_rating(repo, InProcessQueue(task_name_fn=task_name), settings, a, sid, {"change_goal": "g"}, final=True)
     save_rating(repo, InProcessQueue(task_name_fn=task_name), settings, a, sid, {"notes": "draft"}, final=False)
@@ -429,13 +421,13 @@ def test_two_user_cross_uid_reads_and_writes_are_not_found(repo):
     assert publish_fixture_report(repo, a, sid, "run1", {}) is not None
 
     calls = {
-        "get_session": lambda: data_docs.get_session(repo, b, sid),
-        "get_status": lambda: data_docs.get_status(repo, b, sid),
-        "update_session": lambda: data_docs.update_session(repo, b, sid, {"title": "pwn"}, status={}),
-        "list_recordings": lambda: data_docs.list_recordings(repo, b, sid),
-        "add_recording": lambda: data_docs.add_recording(repo, b, sid, "r9", RecordingDoc(gcs_uri="g")),
-        "get_transcript": lambda: data_docs.get_transcript(repo, b, sid, "tr1"),
-        "put_transcript": lambda: data_docs.put_transcript(repo, b, sid, "tr9", transcript()),
+        "get_session": lambda: sessions_docs.get_session(repo, b, sid),
+        "get_status": lambda: sessions_docs.get_status(repo, b, sid),
+        "update_session": lambda: sessions_docs.update_session(repo, b, sid, {"title": "pwn"}, status={}),
+        "list_recordings": lambda: sessions_docs.list_recordings(repo, b, sid),
+        "add_recording": lambda: sessions_docs.add_recording(repo, b, sid, "r9", RecordingDoc(gcs_uri="g")),
+        "get_transcript": lambda: sessions_docs.get_transcript(repo, b, sid, "tr1"),
+        "put_transcript": lambda: sessions_docs.put_transcript(repo, b, sid, "tr9", transcript()),
         "read_rating": lambda: read_rating(repo, b, sid),
         "latest_rating": lambda: rating_docs.latest_rating(repo, b, sid),
         "get_rating_draft": lambda: rating_docs.get_rating_draft(repo, b, sid),
@@ -453,20 +445,20 @@ def test_two_user_cross_uid_reads_and_writes_are_not_found(repo):
         "get_report_by_version": lambda: report_docs.get_report_by_version(repo, b, sid, 1),
         "list_reports": lambda: report_docs.list_reports(repo, b, sid),
         "publish_report": lambda: publish_fixture_report(repo, b, sid, "run1", {}),
-        "delete_session": lambda: data_docs.delete_session(repo, b, sid),
+        "delete_session": lambda: sessions_docs.delete_session(repo, b, sid),
     }
     for call in calls.values():
         with pytest.raises(NotFoundError):
             call()
         # and NotFoundError is a 404 ApiError (never 403)
     try:
-        data_docs.get_session(repo, b, sid)
+        sessions_docs.get_session(repo, b, sid)
     except NotFoundError as e:
         assert e.status == 404 and e.details[0]["code"] == "not_found"
 
-    assert data_docs.list_sessions(repo, b).items == []
+    assert sessions_docs.list_sessions(repo, b).items == []
     # owner still intact after the failed attacks
-    assert data_docs.get_session(repo, a, sid).title == "A's"
+    assert sessions_docs.get_session(repo, a, sid).title == "A's"
     assert rating_docs.get_rating_draft(repo, a, sid) is not None
     assert run_docs.get_run(repo, a, sid, "run1").status == "done"
 
@@ -475,9 +467,9 @@ def test_missing_session_and_foreign_session_look_identical(repo):
     a, sid = seed(repo)
     b, missing = new_ids()
     with pytest.raises(NotFoundError) as e1:
-        data_docs.get_session(repo, b, sid)
+        sessions_docs.get_session(repo, b, sid)
     with pytest.raises(NotFoundError) as e2:
-        data_docs.get_session(repo, b, missing)
+        sessions_docs.get_session(repo, b, missing)
     assert (e1.value.status, e1.value.message, e1.value.details) == (
         e2.value.status,
         e2.value.message,
@@ -488,28 +480,28 @@ def test_missing_session_and_foreign_session_look_identical(repo):
 def test_session_update_without_status_keeps_status_unchanged(tmp_path, *, db_factory):
     repo = db_factory(LocalBlobStore(tmp_path))
     uid, sid = seed(repo)
-    data_docs.update_session(repo,
+    sessions_docs.update_session(repo,
         uid, sid, {"state": "uploading"}, status={"state": "uploading", "progress": 5}
     )
     before = repo.client.document(f"session_status/{sid}").get()
-    data_docs.update_session(repo, uid, sid, {"title": "x"})
+    sessions_docs.update_session(repo, uid, sid, {"title": "x"})
     after = repo.client.document(f"session_status/{sid}").get()
     assert after.update_time == before.update_time
     assert (after.to_dict()["state"], after.to_dict()["progress"]) == ("uploading", 5)
-    assert data_docs.get_session(repo, uid, sid).title == "x"
+    assert sessions_docs.get_session(repo, uid, sid).title == "x"
 
 
 def test_idempotency_delete_is_scoped_and_repeatable(repo):
     uid, _ = new_ids()
     other, _ = new_ids()
     doc = IdempotencyDoc(body_hash="b", response={"id": "s1"}, created_at=datetime.now(UTC))
-    data_docs.put_idempotency(repo, uid, "k1", doc)
-    data_docs.delete_idempotency(repo, other, "k1")  # another uid's key: untouched
-    assert data_docs.get_idempotency(repo, uid, "k1") is not None
-    data_docs.delete_idempotency(repo, uid, "k1")
-    data_docs.delete_idempotency(repo, uid, "k1")  # repeatable
-    assert data_docs.get_idempotency(repo, uid, "k1") is None
-    assert data_docs.put_idempotency(repo, uid, "k1", doc) is True
+    sessions_docs.put_idempotency(repo, uid, "k1", doc)
+    sessions_docs.delete_idempotency(repo, other, "k1")  # another uid's key: untouched
+    assert sessions_docs.get_idempotency(repo, uid, "k1") is not None
+    sessions_docs.delete_idempotency(repo, uid, "k1")
+    sessions_docs.delete_idempotency(repo, uid, "k1")  # repeatable
+    assert sessions_docs.get_idempotency(repo, uid, "k1") is None
+    assert sessions_docs.put_idempotency(repo, uid, "k1", doc) is True
 
 
 @pytest.mark.parametrize("stored_uid", [None, "someone-else"])
@@ -522,9 +514,9 @@ def test_idempotency_read_and_delete_require_explicit_owner(repo, stored_uid):
     ref.create(record)
 
     with pytest.raises(NotFoundError):
-        data_docs.get_idempotency(repo, uid, "k1")
+        sessions_docs.get_idempotency(repo, uid, "k1")
     with pytest.raises(NotFoundError):
-        data_docs.delete_idempotency(repo, uid, "k1")
+        sessions_docs.delete_idempotency(repo, uid, "k1")
     assert ref.get().exists
 
 
@@ -535,10 +527,10 @@ def test_child_write_rechecks_parent_owner_inside_transaction(repo, monkeypatch,
     write = _child_writes(repo, uid, sid)[name]
     module, operation = {
         "rating": (lifecycle, "in_transaction"),
-        "report": (tasks_claims, "in_transaction"),
+        "report": (tasks_runner, "in_transaction"),
         "draft": (rating_docs, "create_child"),  # feature docs bind `create_child` by name
         "run": (run_docs, "create_child"),
-    }.get(name, (data_docs, "create_child"))
+    }.get(name, (sessions_docs, "create_child"))
     transact = getattr(module, operation)
 
     def change_owner_before_transaction(*args, **kwargs):

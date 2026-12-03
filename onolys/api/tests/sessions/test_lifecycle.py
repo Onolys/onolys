@@ -4,14 +4,14 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from onolys_api.data import docs as data_docs
-from onolys_api.data.models import SessionDoc, SessionStatusDoc
 from onolys_api.external.firestore.store import NotFoundError
 from onolys_api.reports.docs import ReportDoc
 from onolys_api.runs import docs as run_docs
 from onolys_api.runs.docs import RunDoc
 from onolys_api.sessions import deletion, lifecycle, publication, sweep
-from onolys_api.tasks.claims import RunAttempt
+from onolys_api.sessions import docs as sessions_docs
+from onolys_api.sessions.models import SessionDoc, SessionStatusDoc
+from onolys_api.tasks.runner import RunAttempt
 from onolys_api.usage.limits import LimitDefaults
 from onolys_api.utils import constants as c
 from onolys_api.utils import paths
@@ -23,7 +23,7 @@ def test_foreign_status_mirror_is_never_overwritten(db_factory, blobs, operation
     db, uid, sid = repo, "owner", "session"
     now = datetime.now(UTC)
     state = "awaiting_input" if operation == "speaker" else "running"
-    data_docs.create_session(repo,
+    sessions_docs.create_session(repo,
         uid, sid, SessionDoc(uid=uid, state=state, stage_started_at=now - timedelta(days=1)),
         SessionStatusDoc(uid=uid, state=state),
     )
@@ -49,5 +49,5 @@ def test_foreign_status_mirror_is_never_overwritten(db_factory, blobs, operation
     with pytest.raises(NotFoundError):
         calls[operation]()
     assert mirror.get().to_dict() == before
-    assert data_docs.get_session(repo, uid, sid).state == state
+    assert sessions_docs.get_session(repo, uid, sid).state == state
     assert blobs.list_keys(paths.session_prefix(uid, sid)) == []
