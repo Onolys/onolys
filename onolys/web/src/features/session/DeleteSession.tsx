@@ -7,7 +7,7 @@ import { describeError } from "../../api/errors";
 import { useApiClient } from "../../api/useApiClient";
 import { dropJob } from "../upload/uploader";
 import { DeleteDialog } from "./DeleteDialog";
-import { ErrorCard } from "@/shared/ErrorCard";
+import { ErrorCard } from "../../api/ErrorCard";
 import { ROUTES } from "../../constants";
 
 /**

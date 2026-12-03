@@ -8,7 +8,7 @@ import { useApiClient } from "../../api/useApiClient";
 import { useUploadLimits } from "../../api/useUploadLimits";
 import { audioAccept } from "../../api/uploadLimits";
 import type { UploadLimits } from "../../api/types";
-import { ErrorCard } from "@/shared/ErrorCard";
+import { ErrorCard } from "../../api/ErrorCard";
 import { FileNotices } from "./FileNotices";
 import { prepareUpload } from "./startUpload";
 import { getJob, subscribeRegistry, type UploadJob } from "./uploader";

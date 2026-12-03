@@ -4,7 +4,7 @@ import { useId } from "react";
 import { unwrap } from "@/api/client";
 import { ApiError } from "@/api/errors";
 import type { ApiClient } from "@/api/client";
-import { goalCard } from "@/shared/goal";
+import { goalCard } from "./goal";
 
 /**
  * Save the goal as the final no-rating card. 409 `rating_final` (already final) counts as done;

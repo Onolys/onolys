@@ -4,7 +4,7 @@ import { describeError } from "../../api/errors";
 import { CONTACT_EMAIL } from "../../config";
 import { UsageLeft } from "../usage/UsageLeft";
 import { useUsage } from "../usage/useUsage";
-import { ErrorCard } from "@/shared/ErrorCard";
+import { ErrorCard } from "../../api/ErrorCard";
 
 const H2 = "m-0 text-xl font-semibold";
 const SECTION = "grid gap-3";

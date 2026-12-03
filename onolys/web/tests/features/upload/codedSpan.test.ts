@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ApiError } from "@/api/errors";
-import { codedSpanBody, codedSpanIssue, codedSpanIssueFromApi, parseClock } from "@/shared/codedSpan";
+import { codedSpanBody, codedSpanIssue, codedSpanIssueFromApi, parseClock } from "@/features/upload/codedSpan";
 import { uploadLimits } from "tests/helpers/api";
 
 const limits = uploadLimits({ coded_max_duration_s: 25 * 60 });
