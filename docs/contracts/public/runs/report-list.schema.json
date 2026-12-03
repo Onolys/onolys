@@ -1,6 +1,7 @@
 {
   "$defs": {
     "ReportListItem": {
+      "description": "Metadata for choosing a stored result and finding the coding job that produced it.",
       "properties": {
         "created_at": {
           "format": "date-time",
@@ -32,6 +33,7 @@
   },
   "$id": "report-list.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "The available result versions for a session in ascending version order.",
   "properties": {
     "items": {
       "items": {

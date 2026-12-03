@@ -88,7 +88,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** An interview's state and elapsed time */
+        /**
+         * An interview's state and elapsed time
+         * @description Check the state of a practice call you own and its elapsed time when available.
+         */
         get: operations["getInterview"];
         put?: never;
         post?: never;
@@ -125,7 +128,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** One run: status, params, run_info */
+        /**
+         * One run: status, params, run_info
+         * @description Read a coding job by ID, including its stage and any recorded diagnostics.
+         */
         get: operations["getRun"];
         put?: never;
         post?: never;
@@ -142,7 +148,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Practice-client scenarios (public fields only) */
+        /**
+         * Practice-client scenarios (public fields only)
+         * @description Browse practice client profiles and the available voices before starting a call.
+         */
         get: operations["listScenarios"];
         put?: never;
         post?: never;
@@ -207,7 +216,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Short-lived signed read URL for the original upload */
+        /**
+         * Short-lived signed read URL for the original upload
+         * @description Get a signed download URL for the original recording, along with its expiry time.
+         */
         get: operations["getAudio"];
         put?: never;
         /**
@@ -268,7 +280,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The latest final revision and, if newer, the autosaved draft */
+        /**
+         * The latest final revision and, if newer, the autosaved draft
+         * @description Load the latest submitted card, if any, and any draft newer than the submission.
+         */
         get: operations["getRating"];
         /**
          * Save the rating card (draft autosave or final revision)
@@ -289,7 +304,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Report versions, oldest first */
+        /**
+         * Report versions, oldest first
+         * @description Find the available result versions and the coding job that produced each one.
+         */
         get: operations["listReports"];
         put?: never;
         post?: never;
@@ -346,7 +364,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The session's runs, oldest first */
+        /**
+         * The session's runs, oldest first
+         * @description Read the coding attempts for this session, ordered from earliest to latest.
+         */
         get: operations["listRuns"];
         put?: never;
         /**
@@ -431,7 +452,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Upload limits */
+        /**
+         * Upload limits
+         * @description Check accepted formats and limits before uploading audio or a transcript.
+         */
         get: operations["getUploadLimits"];
         put?: never;
         post?: never;
@@ -448,7 +472,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Usage and caps (UTC day) */
+        /**
+         * Usage and caps (UTC day)
+         * @description Check your daily allowance, amount used and reset time for each metered activity.
+         */
         get: operations["getUsage"];
         put?: never;
         post?: never;
@@ -462,7 +489,10 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        /** AudioReadResponse */
+        /**
+         * AudioReadResponse
+         * @description Temporary access to the original recording, with the time that access expires.
+         */
         AudioReadResponse: {
             /**
              * Expires At
@@ -472,7 +502,10 @@ export interface components {
             /** Url */
             url: string;
         };
-        /** AudioUploadRequest */
+        /**
+         * AudioUploadRequest
+         * @description The browser's file details, used to choose a supported format and sign a PUT.
+         */
         AudioUploadRequest: {
             /**
              * Content Type
@@ -492,7 +525,10 @@ export interface components {
              */
             size_bytes: number;
         };
-        /** AudioUploadResponse */
+        /**
+         * AudioUploadResponse
+         * @description A signed PUT and the headers the client must send to stage the recording.
+         */
         AudioUploadResponse: {
             /**
              * Required Headers
@@ -506,7 +542,10 @@ export interface components {
             /** Upload Url */
             upload_url: string;
         };
-        /** CancelResult */
+        /**
+         * CancelResult
+         * @description Whether stopping processing consumed a unit of the caller's daily allowance.
+         */
         CancelResult: {
             /**
              * Counted
@@ -566,18 +605,27 @@ export interface components {
             start_ms?: null;
             start_turn: number;
         });
-        /** ConfirmRequest */
+        /**
+         * ConfirmRequest
+         * @description The transcript label to treat as the clinician during coding.
+         */
         ConfirmRequest: {
             /** Clinician Speaker */
             clinician_speaker: string;
         };
-        /** ConfirmResponse */
+        /**
+         * ConfirmResponse
+         * @description The selected clinician label and the processing state after confirmation.
+         */
         ConfirmResponse: {
             /** Clinician Speaker */
             clinician_speaker: string;
             session: components["schemas"]["SessionRef"];
         };
-        /** CreateInterviewRequest */
+        /**
+         * CreateInterviewRequest
+         * @description The practice client to call and an optional override of its default voice.
+         */
         CreateInterviewRequest: {
             /** @description Optional: web build and recorder info */
             client?: components["schemas"]["ClientInfo"] | null;
@@ -589,7 +637,10 @@ export interface components {
              */
             voice?: string | null;
         };
-        /** CreateSessionRequest */
+        /**
+         * CreateSessionRequest
+         * @description Settings for a new session built from a recording, transcript or practice interview.
+         */
         CreateSessionRequest: {
             /** @description Optional: which web build, recorder and audio engine made the request */
             client?: components["schemas"]["ClientInfo"] | null;
@@ -623,7 +674,10 @@ export interface components {
         CreateSessionResponse: {
             session: components["schemas"]["SessionRef"];
         };
-        /** DraftRating */
+        /**
+         * DraftRating
+         * @description A working copy that autosave can replace as the caller edits the card.
+         */
         DraftRating: {
             /** Card */
             card: {
@@ -635,9 +689,15 @@ export interface components {
              */
             updated_at: string;
         };
-        /** Empty */
+        /**
+         * Empty
+         * @description The acknowledgement body shared by both accepted email requests.
+         */
         Empty: Record<string, never>;
-        /** EndInterviewRequest */
+        /**
+         * EndInterviewRequest
+         * @description The caller's choice to finish or discard a practice call, with optional recorder details.
+         */
         EndInterviewRequest: {
             /** @description Optional: recorder container and audio engine, added to the interview */
             client?: components["schemas"]["ClientInfo"] | null;
@@ -693,7 +753,10 @@ export interface components {
             /** Status */
             status: number;
         };
-        /** FinalRating */
+        /**
+         * FinalRating
+         * @description The stored revision of the submitted card, which may record an explicit skip.
+         */
         FinalRating: {
             /** Card */
             card: {
@@ -704,7 +767,10 @@ export interface components {
             /** Rating Id */
             rating_id: string;
         };
-        /** Flags */
+        /**
+         * Flags
+         * @description Milestones showing which inputs are available for the coding pipeline.
+         */
         Flags: {
             /** Has Rating */
             has_rating: boolean;
@@ -715,7 +781,10 @@ export interface components {
             /** Transcript Ready */
             transcript_ready: boolean;
         };
-        /** Healthz */
+        /**
+         * Healthz
+         * @description A liveness response that identifies the running build and service mode.
+         */
         Healthz: {
             /** Code Version */
             code_version: string;
@@ -727,14 +796,20 @@ export interface components {
              */
             status?: string;
         };
-        /** InterviewLimits */
+        /**
+         * InterviewLimits
+         * @description The elapsed-time thresholds for a warning and a forced stop.
+         */
         InterviewLimits: {
             /** Max S */
             max_s: number;
             /** Warn S */
             warn_s: number;
         };
-        /** InterviewResponse */
+        /**
+         * InterviewResponse
+         * @description The practice call's state and the connection details clients need for audio.
+         */
         InterviewResponse: {
             /**
              * Duration S
@@ -758,7 +833,10 @@ export interface components {
              */
             voice_url: string;
         };
-        /** KindUsage */
+        /**
+         * KindUsage
+         * @description The daily quota snapshot for one metered activity.
+         */
         KindUsage: {
             day: components["schemas"]["Period"];
         };
@@ -776,7 +854,10 @@ export interface components {
             /** Path */
             path: string;
         };
-        /** Period */
+        /**
+         * Period
+         * @description An allowance window with its consumed amount and next reset time.
+         */
         Period: {
             /** Cap */
             cap: number;
@@ -788,7 +869,10 @@ export interface components {
             /** Used */
             used: number;
         };
-        /** RatingRequest */
+        /**
+         * RatingRequest
+         * @description A self-rating card for autosave or final submission, including an explicit skip.
+         */
         RatingRequest: {
             /**
              * Card
@@ -809,7 +893,10 @@ export interface components {
              */
             no_rating?: boolean;
         };
-        /** RatingSaved */
+        /**
+         * RatingSaved
+         * @description Acknowledgement of a draft save or a revision the caller has finalized.
+         */
         RatingSaved: {
             /** Final */
             final: boolean;
@@ -825,18 +912,27 @@ export interface components {
              */
             updated_at: string;
         };
-        /** RatingView */
+        /**
+         * RatingView
+         * @description The latest submitted card and any draft newer than the submission.
+         */
         RatingView: {
             /** @description Only when newer than the last final */
             draft?: components["schemas"]["DraftRating"] | null;
             final?: components["schemas"]["FinalRating"] | null;
         };
-        /** ReportList */
+        /**
+         * ReportList
+         * @description The available result versions for a session in ascending version order.
+         */
         ReportList: {
             /** Items */
             items: components["schemas"]["ReportListItem"][];
         };
-        /** ReportListItem */
+        /**
+         * ReportListItem
+         * @description Metadata for choosing a stored result and finding the coding job that produced it.
+         */
         ReportListItem: {
             /**
              * Created At
@@ -850,7 +946,10 @@ export interface components {
             /** Version */
             version: number;
         };
-        /** ReportView */
+        /**
+         * ReportView
+         * @description A stored result with its version information and the original typed report body.
+         */
         ReportView: {
             /**
              * Created At
@@ -873,12 +972,18 @@ export interface components {
             /** Version */
             version: number;
         };
-        /** ResetRequest */
+        /**
+         * ResetRequest
+         * @description The address to look up before sending a password reset link.
+         */
         ResetRequest: {
             /** Email */
             email: string;
         };
-        /** RetryStarted */
+        /**
+         * RetryStarted
+         * @description The resumed processing state and the new job ID when coding restarts.
+         */
         RetryStarted: {
             /**
              * Run Id
@@ -887,12 +992,18 @@ export interface components {
             run_id?: string | null;
             session: components["schemas"]["SessionRef"];
         };
-        /** RunList */
+        /**
+         * RunList
+         * @description The coding attempts available for one session, ordered from earliest to latest.
+         */
         RunList: {
             /** Items */
             items: components["schemas"]["RunView"][];
         };
-        /** RunRequest */
+        /**
+         * RunRequest
+         * @description Optional overrides for a coding job that reuses the session's transcript.
+         */
         RunRequest: {
             /** @description Half-open milliseconds or zero-based turn range; null codes all turns. */
             coded_span?: components["schemas"]["CodedSpan"] | null;
@@ -907,13 +1018,19 @@ export interface components {
              */
             preset?: string | null;
         };
-        /** RunStarted */
+        /**
+         * RunStarted
+         * @description Acknowledgement with the identifier clients can use to follow the queued job.
+         */
         RunStarted: {
             /** Run Id */
             run_id: string;
             session: components["schemas"]["SessionRef"];
         };
-        /** RunView */
+        /**
+         * RunView
+         * @description A coding job's progress, settings and any diagnostics recorded by the worker.
+         */
         RunView: {
             /** Attempts */
             attempts: number;
@@ -946,7 +1063,10 @@ export interface components {
             stt?: components["schemas"]["SttInfo"] | null;
             validation?: components["schemas"]["OutputValidation"] | null;
         };
-        /** ScenarioList */
+        /**
+         * ScenarioList
+         * @description The practice options and voices available to the caller.
+         */
         ScenarioList: {
             /** Scenarios */
             scenarios: components["schemas"]["ScenarioPublic"][];
@@ -956,7 +1076,10 @@ export interface components {
              */
             voices: string[];
         };
-        /** ScenarioPublic */
+        /**
+         * ScenarioPublic
+         * @description A practice client description for the picker, including its default voice.
+         */
         ScenarioPublic: {
             /** Difficulty */
             difficulty: string;
@@ -989,7 +1112,10 @@ export interface components {
             /** Units */
             units: number;
         };
-        /** SessionDetail */
+        /**
+         * SessionDetail
+         * @description A progress snapshot with input milestones, recovery details and related URLs.
+         */
         SessionDetail: {
             /**
              * Audio S
@@ -1090,19 +1216,28 @@ export interface components {
             /** Warnings */
             warnings: string[];
         };
-        /** SessionErrorInfo */
+        /**
+         * SessionErrorInfo
+         * @description A failure reason clients can use to choose an error message or recovery action.
+         */
         SessionErrorInfo: {
             /** Code */
             code: string;
         };
-        /** SessionList */
+        /**
+         * SessionList
+         * @description A page of history rows and the cursor to request older entries.
+         */
         SessionList: {
             /** Items */
             items: components["schemas"]["SessionListItem"][];
             /** Next Cursor */
             next_cursor?: string | null;
         };
-        /** SessionListItem */
+        /**
+         * SessionListItem
+         * @description A history row with progress state and pointers to available results.
+         */
         SessionListItem: {
             /**
              * Counted
@@ -1143,7 +1278,10 @@ export interface components {
              */
             status: "created" | "uploading" | "validating" | "transcribing" | "awaiting_input" | "running" | "report_ready" | "failed" | "deleting" | "upload_incomplete" | "cancelled";
         };
-        /** SpeakerInfo */
+        /**
+         * SpeakerInfo
+         * @description A label, turn count and sample lines to help identify who spoke.
+         */
         SpeakerInfo: {
             /**
              * Samples
@@ -1155,7 +1293,10 @@ export interface components {
             /** Turn Count */
             turn_count: number;
         };
-        /** SpeakersView */
+        /**
+         * SpeakersView
+         * @description The transcript's speaker labels and any current clinician assignment.
+         */
         SpeakersView: {
             /** Clinician Speaker */
             clinician_speaker?: string | null;
@@ -1217,7 +1358,10 @@ export interface components {
             /** Text */
             text: string;
         };
-        /** TranscriptView */
+        /**
+         * TranscriptView
+         * @description The session's turns plus the clinician selection, when available.
+         */
         TranscriptView: {
             /** Clinician Speaker */
             clinician_speaker?: string | null;
@@ -1231,7 +1375,10 @@ export interface components {
             /** Turns */
             turns: components["schemas"]["TranscriptTurn"][];
         };
-        /** UploadLimits */
+        /**
+         * UploadLimits
+         * @description Accepted recording formats and size, duration, transcript and coding limits.
+         */
         UploadLimits: {
             /**
              * Coded Max Duration S
@@ -1262,12 +1409,18 @@ export interface components {
             /** Transcript Min Words */
             transcript_min_words: number;
         };
-        /** Usage */
+        /**
+         * Usage
+         * @description The caller's separate daily allowances for coding and practice interviews.
+         */
         Usage: {
             eval: components["schemas"]["KindUsage"];
             interview: components["schemas"]["KindUsage"];
         };
-        /** VerificationRequest */
+        /**
+         * VerificationRequest
+         * @description An optional in-app destination to open after the signed-in user verifies.
+         */
         VerificationRequest: {
             /**
              * Next

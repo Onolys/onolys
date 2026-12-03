@@ -1,6 +1,7 @@
 {
   "$defs": {
     "DraftRating": {
+      "description": "A working copy that autosave can replace as the caller edits the card.",
       "properties": {
         "card": {
           "additionalProperties": true,
@@ -21,6 +22,7 @@
       "type": "object"
     },
     "FinalRating": {
+      "description": "The stored revision of the submitted card, which may record an explicit skip.",
       "properties": {
         "card": {
           "additionalProperties": true,
@@ -47,6 +49,7 @@
   },
   "$id": "rating-view.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "The latest submitted card and any draft newer than the submission.",
   "properties": {
     "draft": {
       "anyOf": [

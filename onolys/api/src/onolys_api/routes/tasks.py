@@ -18,10 +18,12 @@ router = APIRouter(include_in_schema=False)
 
 
 def _unauthenticated() -> ApiError:
+    """Use the same 401 response for missing and rejected worker credentials."""
     return ApiError.of(401, "unauthenticated", "Authentication required.")
 
 
 def check_oidc(request: Request, authorization: str | None) -> None:
+    """Require a verified worker bearer token outside local and test environments."""
     if request.app.state.settings.env in LOCAL_ENVS:
         return
     scheme, _, token = (authorization or "").partition(" ")
@@ -51,6 +53,7 @@ def run_task(
     authorization: str | None = Header(default=None),
     x_cloudtasks_taskretrycount: str | None = Header(default=None),
 ) -> Response:
+    """Dispatch a verified queue request and reply with the worker's execution outcome."""
     check_oidc(request, authorization)
     if kind not in KINDS:
         raise ApiError.of(404, "not_found", "Resource not found.")

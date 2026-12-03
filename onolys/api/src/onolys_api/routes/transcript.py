@@ -26,6 +26,7 @@ User = Annotated[AuthUser, Depends(current_user)]
 
 
 def _public_error(error: TranscriptInputError) -> ApiError:
+    """Keep the input issue in the API response and use 413 for oversized input."""
     return ApiError(
         413 if error.code == "transcript_too_large" else 422,
         error.message,
@@ -62,6 +63,7 @@ async def upload_transcript(
     request: Request,
     user: User,
 ) -> CreateSessionResponse:
+    """Provide transcript text or JSON directly to a newly created session."""
     db= request.app.state.db
     # the db and blob store are synchronous clients: every call runs off the event loop
     session = await run_in_threadpool(transcript_upload_session, db, user.uid, id)
@@ -93,28 +95,33 @@ speakers_router = APIRouter(prefix="/sessions/{id}", tags=["speakers"], response
 
 
 class SpeakerInfo(BaseModel):
+    """A label, turn count and sample lines to help identify who spoke."""
     speaker: str
     turn_count: int
     samples: list[str] = Field(description="Up to 3 of the speaker's first lines")
 
 
 class SpeakersView(BaseModel):
+    """The transcript's speaker labels and any current clinician assignment."""
     speakers: list[SpeakerInfo]
     clinician_speaker: str | None = None
 
 
 class ConfirmRequest(BaseModel):
+    """The transcript label to treat as the clinician during coding."""
     model_config = ConfigDict(extra="forbid")
 
     clinician_speaker: str = Field(min_length=1, max_length=200)
 
 
 class ConfirmResponse(BaseModel):
+    """The selected clinician label and the processing state after confirmation."""
     session: SessionRef
     clinician_speaker: str
 
 
 class TranscriptView(Transcript):
+    """The session's turns plus the clinician selection, when available."""
     clinician_speaker: str | None = None
 
 
@@ -129,6 +136,7 @@ class TranscriptView(Transcript):
     ),
 )
 def get_speakers(id: ResourceId, request: Request, user: User) -> SpeakersView:
+    """Inspect speaker labels and example turns before choosing the clinician."""
     speakers, clinician = inputs.get_speakers(request.app.state.db, user.uid, id)
     return SpeakersView(speakers=speakers, clinician_speaker=clinician)
 
@@ -149,6 +157,7 @@ def get_speakers(id: ResourceId, request: Request, user: User) -> SpeakersView:
 def confirm_speakers(
     id: ResourceId, body: ConfirmRequest, request: Request, user: User
 ) -> ConfirmResponse:
+    """Select the clinician label so all other labels are treated as clients during coding."""
     status = inputs.confirm_speakers(
         request.app.state.db, request.app.state.queue,
         request.app.state.settings, user.uid, id, body.clinician_speaker,
@@ -172,6 +181,7 @@ def confirm_speakers(
 def get_transcript(
     id: ResourceId, request: Request, response: Response, user: User
 ) -> TranscriptView:
+    """Read the session's turns, including the clinician assignment if already confirmed."""
     transcript, clinician = inputs.read_transcript(request.app.state.db, user.uid, id)
     response.headers["Cache-Control"] = "private, no-store"
     return TranscriptView(**transcript.model_dump(), clinician_speaker=clinician)

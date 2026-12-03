@@ -34,6 +34,7 @@ User = Annotated[AuthUser, Depends(current_user)]
 
 
 class RunRequest(BaseModel):
+    """Optional overrides for a coding job that reuses the session's transcript."""
     model_config = ConfigDict(extra="forbid")
 
     coded_span: CodedSpan | None = Field(
@@ -44,11 +45,13 @@ class RunRequest(BaseModel):
 
 
 class RunStarted(BaseModel):
+    """Acknowledgement with the identifier clients can use to follow the queued job."""
     run_id: str
     session: SessionRef
 
 
 class RunView(BaseModel):
+    """A coding job's progress, settings and any diagnostics recorded by the worker."""
     run_id: str
     session_id: str
     status: str
@@ -67,10 +70,12 @@ class RunView(BaseModel):
 
 
 class RunList(BaseModel):
+    """The coding attempts available for one session, ordered from earliest to latest."""
     items: list[RunView]
 
 
 class ReportListItem(BaseModel):
+    """Metadata for choosing a stored result and finding the coding job that produced it."""
     version: int
     report_id: str
     run_id: str
@@ -78,15 +83,18 @@ class ReportListItem(BaseModel):
 
 
 class ReportList(BaseModel):
+    """The available result versions for a session in ascending version order."""
     items: list[ReportListItem]
 
 
 class ReportView(ReportListItem):
+    """A stored result with its version information and the original typed report body."""
     report_schema_version: str
     report: dict[str, Any] = Field(description="The typed report JSON, stored verbatim")
 
 
 def _view(r: RunDoc) -> RunView:
+    """Project the stored job onto the response fields exposed by both read routes."""
     return RunView(
         run_id=r.run_id, session_id=r.session_id, status=r.status, stage=r.stage,
         n_runs=r.n_runs, preset=r.preset, stt=r.stt, rating_id=r.rating_id,
@@ -96,6 +104,7 @@ def _view(r: RunDoc) -> RunView:
 
 
 def _open_session(request: Request, user: AuthUser, id: str) -> SessionDoc:
+    """Require that the caller owns the parent session and it is still accessible."""
     return owned_open(request.app.state.db, user.uid, id)
 
 
@@ -118,6 +127,7 @@ def _open_session(request: Request, user: AuthUser, id: str) -> SessionDoc:
 def start_run(
     id: ResourceId, request: Request, user: User, body: RunRequest | None = None
 ) -> RunStarted:
+    """Queue the first coding job once a transcript and confirmed clinician are available."""
     body = body or RunRequest()
     run_id = create_run(
         request.app.state.db, request.app.state.queue,
@@ -136,6 +146,7 @@ def start_run(
     summary="The session's runs, oldest first",
 )
 def list_runs(id: ResourceId, request: Request, user: User) -> RunList:
+    """Read the coding attempts for this session, ordered from earliest to latest."""
     _open_session(request, user, id)
     runs = run_docs.list_runs(request.app.state.db, user.uid, id)
     return RunList(items=[_view(r) for r in runs])
@@ -148,6 +159,7 @@ def list_runs(id: ResourceId, request: Request, user: User) -> RunList:
     summary="One run: status, params, run_info",
 )
 def get_run(run_id: ResourceId, request: Request, user: User) -> RunView:
+    """Read a coding job by ID, including its stage and any recorded diagnostics."""
     db= request.app.state.db
     run = run_docs.get_run_by_id(db, user.uid, run_id)
     _open_session(request, user, run.session_id)
@@ -161,6 +173,7 @@ def get_run(run_id: ResourceId, request: Request, user: User) -> RunView:
     summary="Report versions, oldest first",
 )
 def list_reports(id: ResourceId, request: Request, user: User) -> ReportList:
+    """Find the available result versions and the coding job that produced each one."""
     _open_session(request, user, id)
     docs = report_docs.list_reports(request.app.state.db, user.uid, id)
     return ReportList(
@@ -186,6 +199,7 @@ def get_report(
     response: Response,
     user: User,
 ):
+    """Read the stored report body for a specific version of this session's results."""
     _open_session(request, user, id)
     d = report_docs.get_report_by_version(request.app.state.db, user.uid, id, version)
     response.headers["Cache-Control"] = "private, no-store"

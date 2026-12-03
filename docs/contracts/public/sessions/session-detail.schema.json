@@ -1,6 +1,7 @@
 {
   "$defs": {
     "Flags": {
+      "description": "Milestones showing which inputs are available for the coding pipeline.",
       "properties": {
         "has_rating": {
           "title": "Has Rating",
@@ -54,6 +55,7 @@
       "type": "object"
     },
     "SessionErrorInfo": {
+      "description": "A failure reason clients can use to choose an error message or recovery action.",
       "properties": {
         "code": {
           "title": "Code",
@@ -69,6 +71,7 @@
   },
   "$id": "session-detail.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "A progress snapshot with input milestones, recovery details and related URLs.",
   "properties": {
     "audio_s": {
       "anyOf": [

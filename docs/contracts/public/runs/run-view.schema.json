@@ -128,6 +128,7 @@
   },
   "$id": "run-view.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "A coding job's progress, settings and any diagnostics recorded by the worker.",
   "properties": {
     "attempts": {
       "title": "Attempts",

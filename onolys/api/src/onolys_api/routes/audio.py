@@ -25,6 +25,7 @@ User = Annotated[AuthUser, Depends(current_user)]
 
 
 class AudioUploadRequest(BaseModel):
+    """The browser's file details, used to choose a supported format and sign a PUT."""
     model_config = ConfigDict(extra="forbid")
 
     content_type: str = Field("", max_length=100, description="Browser type; may be empty")
@@ -33,6 +34,7 @@ class AudioUploadRequest(BaseModel):
 
 
 class AudioUploadResponse(BaseModel):
+    """A signed PUT and the headers the client must send to stage the recording."""
     upload_url: str
     upload_id: str
     required_headers: dict[str, str] = Field(
@@ -41,6 +43,7 @@ class AudioUploadResponse(BaseModel):
 
 
 class AudioReadResponse(BaseModel):
+    """Temporary access to the original recording, with the time that access expires."""
     url: str
     expires_at: datetime
 
@@ -61,6 +64,7 @@ class AudioReadResponse(BaseModel):
 def request_upload(
     id: ResourceId, body: AudioUploadRequest, request: Request, user: User
 ) -> AudioUploadResponse:
+    """Request a signed PUT and the exact headers to send when uploading the recording."""
     signed, upload_id = uploads.request_upload(
         request.app.state.db, request.app.state.db.blobs, user.uid, id,
         body.content_type, body.filename_ext, body.size_bytes,
@@ -79,6 +83,7 @@ def request_upload(
     description="Returns 202 and enqueues `validate`; transcription starts after it passes.",
 )
 def complete_upload(id: ResourceId, request: Request, user: User) -> dict[str, SessionRef]:
+    """Notify the service that the signed PUT succeeded so validation can begin."""
     uploads.complete_upload(
         request.app.state.db, request.app.state.db.blobs,
         request.app.state.queue, user.uid, id,
@@ -94,6 +99,7 @@ def complete_upload(id: ResourceId, request: Request, user: User) -> dict[str, S
     summary="Short-lived signed read URL for the original upload",
 )
 def get_audio(id: ResourceId, request: Request, user: User) -> AudioReadResponse:
+    """Get a signed download URL for the original recording, along with its expiry time."""
     url, expires_at = uploads.get_audio(
         request.app.state.db, request.app.state.db.blobs, user.uid, id
     )
@@ -104,6 +110,7 @@ limits_router = APIRouter(prefix="/upload-limits", tags=["upload"], responses=ER
 
 
 class UploadLimits(BaseModel):
+    """Accepted recording formats and size, duration, transcript and coding limits."""
     max_bytes: int
     max_duration_s: float
     interview_max_duration_s: float
@@ -121,6 +128,7 @@ class UploadLimits(BaseModel):
     "", operation_id="getUploadLimits", response_model=UploadLimits, summary="Upload limits"
 )
 def get_upload_limits(request: Request, user: User) -> UploadLimits:
+    """Check accepted formats and limits before uploading audio or a transcript."""
     return UploadLimits(
         **upload_limits(request.app.state.settings, request.app.state.presets),
         transcript_max_bytes=MAX_TRANSCRIPT_BYTES,

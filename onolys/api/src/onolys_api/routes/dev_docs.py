@@ -31,6 +31,7 @@ Redoc.init("/v1/openapi.json", {hideDownloadButton: false, theme: {typography: {
 
 
 def make_docs_router() -> APIRouter:
+    """Serve local Redoc and its vendored script outside the public API schema."""
     router = APIRouter(prefix="/v1", include_in_schema=False)
 
     @router.get("/docs")

@@ -1,6 +1,7 @@
 {
   "$defs": {
     "SpeakerInfo": {
+      "description": "A label, turn count and sample lines to help identify who spoke.",
       "properties": {
         "samples": {
           "description": "Up to 3 of the speaker's first lines",
@@ -30,6 +31,7 @@
   },
   "$id": "speakers-view.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "The transcript's speaker labels and any current clinician assignment.",
   "properties": {
     "clinician_speaker": {
       "anyOf": [

@@ -24,6 +24,7 @@ User = Annotated[AuthUser, Depends(current_user)]
 
 
 class RatingRequest(BaseModel):
+    """A self-rating card for autosave or final submission, including an explicit skip."""
     model_config = ConfigDict(extra="forbid")
 
     final: bool = Field(description="`false` autosaves the draft; `true` submits a new revision")
@@ -32,6 +33,7 @@ class RatingRequest(BaseModel):
 
 
 class RatingSaved(BaseModel):
+    """Acknowledgement of a draft save or a revision the caller has finalized."""
     final: bool
     rating_id: str | None = None
     no_rating: bool | None = None
@@ -40,17 +42,20 @@ class RatingSaved(BaseModel):
 
 
 class FinalRating(BaseModel):
+    """The stored revision of the submitted card, which may record an explicit skip."""
     rating_id: str
     no_rating: bool
     card: dict[str, Any]
 
 
 class DraftRating(BaseModel):
+    """A working copy that autosave can replace as the caller edits the card."""
     card: dict[str, Any]
     updated_at: datetime
 
 
 class RatingView(BaseModel):
+    """The latest submitted card and any draft newer than the submission."""
     final: FinalRating | None = None
     draft: DraftRating | None = Field(None, description="Only when newer than the last final")
 
@@ -74,6 +79,7 @@ class RatingView(BaseModel):
     ),
 )
 def put_rating(id: ResourceId, body: RatingRequest, request: Request, user: User) -> RatingSaved:
+    """Autosave a working card or submit a final revision that may start the first run."""
     saved = cards.save_rating(
         request.app.state.db, request.app.state.queue,
         request.app.state.settings, user.uid, id, body.card,
@@ -90,6 +96,7 @@ def put_rating(id: ResourceId, body: RatingRequest, request: Request, user: User
     summary="The latest final revision and, if newer, the autosaved draft",
 )
 def get_rating(id: ResourceId, request: Request, user: User) -> RatingView:
+    """Load the latest submitted card, if any, and any draft newer than the submission."""
     final, draft = cards.read_rating(request.app.state.db, user.uid, id)
     view = RatingView()
     if final is not None:

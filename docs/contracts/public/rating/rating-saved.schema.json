@@ -1,6 +1,7 @@
 {
   "$id": "rating-saved.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Acknowledgement of a draft save or a revision the caller has finalized.",
   "properties": {
     "final": {
       "title": "Final",

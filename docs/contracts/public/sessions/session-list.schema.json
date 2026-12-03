@@ -1,6 +1,7 @@
 {
   "$defs": {
     "SessionListItem": {
+      "description": "A history row with progress state and pointers to available results.",
       "properties": {
         "counted": {
           "anyOf": [
@@ -102,6 +103,7 @@
   },
   "$id": "session-list.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "A page of history rows and the cursor to request older entries.",
   "properties": {
     "items": {
       "items": {

@@ -23,6 +23,7 @@ UnverifiedOkUser = Annotated[AuthUser, Depends(current_user_unverified_ok)]
 
 
 class VerificationRequest(BaseModel):
+    """An optional in-app destination to open after the signed-in user verifies."""
     model_config = ConfigDict(extra="forbid")
 
     next: str | None = Field(
@@ -31,12 +32,14 @@ class VerificationRequest(BaseModel):
 
 
 class ResetRequest(BaseModel):
+    """The address to look up before sending a password reset link."""
     model_config = ConfigDict(extra="forbid")
 
     email: str = Field(min_length=3, max_length=254)
 
 
 class Empty(BaseModel):
+    """The acknowledgement body shared by both accepted email requests."""
     pass
 
 
@@ -53,6 +56,7 @@ class Empty(BaseModel):
     ),
 )
 def send_verification(request: Request, body: VerificationRequest, user: UnverifiedOkUser) -> Empty:
+    """Send a verification link to the signed-in account if it still needs verification."""
     deliver_verification(request.app.state.auth_email(), user.uid, body.next)
     return Empty()
 
@@ -69,6 +73,7 @@ def send_verification(request: Request, body: VerificationRequest, user: Unverif
     ),
 )
 def send_password_reset(request: Request, body: ResetRequest, background: BackgroundTasks) -> Empty:
+    """Accept an email address and keep the response identical regardless of lookup or delivery."""
     service = request.app.state.auth_email()
     fallback_key = enqueue_password_reset(
         request.app.state.queue, body.email,

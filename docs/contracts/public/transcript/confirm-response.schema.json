@@ -34,6 +34,7 @@
   },
   "$id": "confirm-response.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "The selected clinician label and the processing state after confirmation.",
   "properties": {
     "clinician_speaker": {
       "title": "Clinician Speaker",

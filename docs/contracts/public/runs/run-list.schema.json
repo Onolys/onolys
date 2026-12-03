@@ -42,6 +42,7 @@
       "type": "object"
     },
     "RunView": {
+      "description": "A coding job's progress, settings and any diagnostics recorded by the worker.",
       "properties": {
         "attempts": {
           "title": "Attempts",
@@ -275,6 +276,7 @@
   },
   "$id": "run-list.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "The coding attempts available for one session, ordered from earliest to latest.",
   "properties": {
     "items": {
       "items": {

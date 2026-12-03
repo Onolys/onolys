@@ -1,6 +1,7 @@
 {
   "$id": "report-view.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "A stored result with its version information and the original typed report body.",
   "properties": {
     "created_at": {
       "format": "date-time",

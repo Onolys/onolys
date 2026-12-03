@@ -10,6 +10,7 @@ from onolys_api.utils.request_body import BodyTooLarge, read_bounded_body
 
 
 def make_local_blob_router(store: LocalBlobStore) -> APIRouter:
+    """Serve signed reads and writes against the local file store outside the public API."""
     router = APIRouter(prefix=LOCAL_BLOB_ROUTE, include_in_schema=False)
 
     def _check(method: str, key: str, m: str, exp: int, ct: str, max_: int, sig: str,
