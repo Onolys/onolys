@@ -10,18 +10,19 @@ A session starts with a recording, a transcript, or an AI practice interview. A 
 
 ```mermaid
 flowchart TD
-    Web["Product web app"] --> Api["Product API"]
-    Web -->|Live audio| Voice["Practice interview relay"]
-    Voice --> State["Interview state in Firestore"]
-    Api --> State
-    Api -->|Recording| Stt["Validate and transcribe"]
-    Api -->|Transcript upload| Gate["Transcript, speaker and goal ready"]
-    Stt --> Gate
-    Gate --> Worker["Queue and worker"]
-    Worker --> Engine["MITI engine"]
-    Engine --> Report["Saved report and evidence"]
-    Report --> Web
+    Recording["Upload recording"] --> Validate["Validate recording"]
+    Validate --> Transcribe["Transcribe recording"]
+    Transcribe --> Inputs["Confirm clinician and change goal"]
+    Transcript["Upload prepared transcript"] --> Inputs
+    Inputs --> Queue["Queue coding run"]
+    Queue --> Prepare["Prepare and segment transcript"]
+    Prepare --> Code["Code, rate and score"]
+    Code --> Assemble["Generate tips and build report"]
+    Assemble --> Ready["Report ready"]
 ```
+Source: [Audio upload and completion](../onolys/api/src/onolys_api/routes/audio.py), [transcript and speaker confirmation](../onolys/api/src/onolys_api/routes/transcript.py), [change goal submission](../onolys/api/src/onolys_api/routes/rating.py), [run queueing and report reads](../onolys/api/src/onolys_api/routes/runs.py), [worker dispatch](../onolys/api/src/onolys_api/routes/tasks.py), [MITI pipeline](../onolys/engine/src/onolys_engine/config/evaluations/miti/pipeline.yaml) and [report publication](../onolys/api/src/onolys_api/pipeline/run.py).
+
+The engine marks roles (`prepare.mark_roles`), selects the coded span (`prepare.select_span`), runs input checks and groups turns (`segment.volleys`). It proposes behavior codes and global ratings in parallel (`llm.code_batches` and `llm.rate_globals`), reviews and splits reflections (`llm.judge_reflections` and `segment.split_on_reflection`), then applies caps and coding rules (`globals.cap` and `rules.apply`) before `score.count` and `score.formulas`. After `aggregate.runs`, `llm.tips` proposes transcript-based tips and `report.build` assembles the report.
 
 | Component | Responsibility |
 | --- | --- |
@@ -50,6 +51,7 @@ flowchart TD
     Source -->|Human labels| Compare
     Compare --> Web
 ```
+Source: [Run creation](../eval/backend/src/onolys_eval_backend/runs/create.py), [scheduler](../eval/backend/src/onolys_eval_backend/scheduler/tick.py), [cell worker](../eval/backend/src/onolys_eval_backend/cell_worker.py) and [compare loader](../eval/backend/src/onolys_eval_backend/compare/loader.py).
 
 | Component | Responsibility |
 | --- | --- |

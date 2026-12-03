@@ -17,12 +17,18 @@ Read the [dataset coverage](datasets.md) before interpreting agreement. A source
 ## From input to comparison
 
 ```mermaid
-flowchart LR
-    Input["Reference session or private upload"] --> Pin["Pin transcript, settings and optional gold"]
-    Pin --> Run["Run one evaluation and model combo per saved run"]
-    Run --> Store["Save outputs, progress and usage"]
-    Store --> Compare["Compare finished runs and inspect evidence"]
+flowchart TD
+    Launch["Launch with sessions, evaluations, models and repeats"]
+    Launch --> Matrix["Check the evaluation, model, session and repeat matrix"]
+    Matrix --> Pin["Pin transcript, coding settings, model route and any human labels"]
+    Pin --> Runs["Save one run per evaluation and model combo"]
+    Runs --> Scheduler["Scheduler queues a cell for each session and repeat"]
+    Scheduler --> Worker["Cell worker loads pinned inputs"]
+    Worker --> Engine["Engine runs the selected evaluation"]
+    Engine --> Output["Save cell output, timing and usage"]
+    Output --> Compare["Compare finished runs and inspect evidence"]
 ```
+Source: [Launch and run creation](../../../eval/backend/src/onolys_eval_backend/runs/create.py), [matrix](../../../eval/backend/src/onolys_eval_backend/matrix.py), [input pinning](../../../eval/backend/src/onolys_eval_backend/eval_sessions.py), [scheduler](../../../eval/backend/src/onolys_eval_backend/scheduler/tick.py), [cell worker](../../../eval/backend/src/onolys_eval_backend/cell_worker.py) and [compare loader](../../../eval/backend/src/onolys_eval_backend/compare/loader.py).
 
 ## Who decides what
 
