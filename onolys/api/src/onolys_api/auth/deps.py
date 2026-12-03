@@ -26,15 +26,18 @@ _bearer = HTTPBearer(auto_error=False, description="Identity Platform ID token")
 
 
 def _unauthenticated() -> ApiError:
+    """Use the same 401 for missing and invalid bearer credentials."""
     return ApiError.of(401, "unauthenticated", "Authentication required.")
 
 
 @dataclass(frozen=True)
 class AuthUser:
+    """Identity from a verified bearer token, used to scope access to stored data."""
     uid: str
 
 
 class Authenticator:
+    """Verify Identity Platform tokens and ensure each signed-in user has a usage record."""
     def __init__(self, settings: Settings, db: Db) -> None:
         self._db = db
         project = settings.auth_project or settings.gcp_project
@@ -46,6 +49,7 @@ class Authenticator:
         self._lock = threading.Lock()
 
     def _ensure_user(self, uid: str) -> None:
+        """Create the usage record if needed, skipping users in the local TTL cache."""
         with self._lock:
             if uid in self._seen:
                 return
@@ -54,6 +58,7 @@ class Authenticator:
             self._seen[uid] = True
 
     def authenticate(self, bearer: str | None, *, allow_unverified: bool = False) -> AuthUser:
+        """Verify the bearer token and require a verified email unless the caller opts out."""
         if not bearer:
             raise _unauthenticated()
         try:

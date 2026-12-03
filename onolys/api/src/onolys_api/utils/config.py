@@ -31,6 +31,7 @@ def provider_config_path(name: str, routes_file: str | Path | None = None) -> Pa
 
 
 def _validate_app_base_url(value: str, env: str) -> None:
+    """Allow known HTTPS app origins and localhost HTTP for local or test use."""
     try:
         parts = urlsplit(value)
         port = parts.port  # malformed or out-of-range ports raise ValueError
@@ -57,6 +58,7 @@ def _validate_app_base_url(value: str, env: str) -> None:
 
 
 class Settings(BaseSettings):
+    """Read uppercase environment variables into immutable settings for API services."""
     model_config = SettingsConfigDict(
         frozen=True, alias_generator=str.upper, populate_by_name=True,
     )
@@ -116,6 +118,7 @@ class Settings(BaseSettings):
     @field_validator("cors_origins", "extra_presets", mode="before")
     @classmethod
     def comma_separated(cls, value):
+        """Strip whitespace and discard empty origins or preset names from env-var lists."""
         if isinstance(value, str):
             return tuple(item.strip() for item in value.split(",") if item.strip())
         return value
@@ -123,6 +126,7 @@ class Settings(BaseSettings):
     @field_validator("ai_mic_gate", mode="before")
     @classmethod
     def normalize_flag(cls, value):
+        """Treat a blank mic-gate setting as false before Pydantic parses the flag."""
         if isinstance(value, str):
             return value.strip() or False
         return value
@@ -153,6 +157,7 @@ class Settings(BaseSettings):
         return settings
 
     def check(self) -> None:
+        """Reject incompatible settings and missing deployment values for the selected service."""
         for name, value, allowed in (
             ("ENV", self.env, ENVS),
             ("SERVICE_MODE", self.service_mode, SERVICE_MODES),

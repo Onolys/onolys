@@ -471,6 +471,7 @@
         "type": "object"
       },
       "ErrorDetailModel": {
+        "description": "One failure reason exposed to API clients, with a stable code and optional context.",
         "properties": {
           "code": {
             "enum": [

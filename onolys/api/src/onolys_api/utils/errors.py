@@ -61,6 +61,7 @@ ErrorCode = Literal[ERROR_CODES]  # type: ignore[valid-type]
 
 
 class ErrorDetail(TypedDict):
+    """One structured failure reason, with optional information about what the caller can fix."""
     code: str
     message: str
     field: NotRequired[str]
@@ -69,6 +70,7 @@ class ErrorDetail(TypedDict):
 
 
 class ErrorDetailModel(BaseModel):
+    """One failure reason exposed to API clients, with a stable code and optional context."""
     code: ErrorCode
     message: str
     field: str | None = Field(
@@ -120,6 +122,7 @@ ERROR_RESPONSES = {"default": {"model": ErrorResponse, "description": "Error"}}
 
 
 class ApiError(Exception):
+    """A client-safe failure that carries an HTTP status and structured reasons."""
     def __init__(
         self, status: int, message: str, details: list[ErrorDetail], request_id: str | None = None
     ):
@@ -133,6 +136,7 @@ class ApiError(Exception):
     def of(
         cls, status: int, code: str, message: str, period: Literal["day"] | None = None
     ) -> "ApiError":
+        """Build a failure with one reason and an optional usage period."""
         detail: ErrorDetail = {"code": code, "message": message}
         if period is not None:
             detail["period"] = period
@@ -163,6 +167,7 @@ STATUS_TEXT = {
 def error_body(
     status: int, message: str, details: list[ErrorDetail], request_id: str | None = None
 ) -> dict:
+    """Build the versioned failure payload, including the request ID when available."""
     body: dict = {
         "schema_version": ERROR_SCHEMA_VERSION,
         "status": status,

@@ -86,6 +86,7 @@ def snapshot() -> dict[str, Any]:
 
 
 def make_handler(code_version: str = "dev") -> logging.Handler:
+    """Send structured records through the API field allowlist and add bound request IDs."""
     return make_structured_handler(
         PhiFilter(code_version, allowed_fields=ALLOWED_FIELDS, context=snapshot)
     )
@@ -157,6 +158,7 @@ _PROPAGATING = ("onolys_engine", "onolys_api.events", "httpx", *LITELLM_LOGGERS)
 
 
 def _blocked(name: str) -> bool:
+    """Identify field names likely to carry sensitive text while allowing byte counts."""
     # body_bytes is a size, not content
     return name != "body_bytes" and any(p in name for p in _BLOCKED_PARTS)
 
@@ -169,6 +171,7 @@ def clean_value(name: str, value):
 
 
 def _one_line(text: str) -> str:
+    """Collapse whitespace and cap the message length for structured logging."""
     return " ".join(str(text).split())[:MAX_MESSAGE_CHARS]
 
 
@@ -179,6 +182,7 @@ class FirstPartyInfoFilter(logging.Filter):
     """
 
     def filter(self, record: logging.LogRecord) -> bool:
+        """Admit all first-party records and require warnings or higher from libraries."""
         return record.levelno >= logging.WARNING or record.name.startswith(FIRST_PARTY_PREFIXES)
 
 
@@ -190,6 +194,7 @@ class NoExceptionDetail(logging.Filter):
     """
 
     def filter(self, record: logging.LogRecord) -> bool:
+        """Replace exception messages, arguments and traces with the exception class name."""
         exc = record.exc_info
         if exc or record.exc_text:
             name = exc[0].__name__ if exc and exc[0] else "Exception"
@@ -227,6 +232,7 @@ class PhiFilter(logging.Filter):
         self.event_loggers = event_loggers
 
     def filter(self, record: logging.LogRecord) -> bool:
+        """Reject mapping messages and attach sanitized fields for Cloud Logging."""
         if isinstance(record.msg, Mapping):  # a dict message would bypass the allowlist
             return False
         fields = getattr(record, "fields", None)
@@ -278,14 +284,17 @@ class _StderrHandler(StructuredLogHandler):
 
     @property
     def stream(self):
+        """Resolve the current stderr so output follows stream swaps."""
         return sys.stderr
 
     @stream.setter
     def stream(self, _value) -> None:
+        """Keep stderr dynamic when the base handler assigns a stream."""
         pass
 
 
 def make_structured_handler(privacy_filter: PhiFilter) -> logging.Handler:
+    """Install record sanitizers ahead of Cloud Logging's own filter."""
     h = _StderrHandler()
     # Sanitize records before StructuredLogHandler's CloudLoggingFilter reads their extras.
     h.filters[:0] = [FirstPartyInfoFilter(), NoExceptionDetail(), privacy_filter]

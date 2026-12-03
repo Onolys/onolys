@@ -37,6 +37,7 @@ class RequestIdMiddleware:
         self.app = app
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        """Bind the HTTP request ID and client version until the response finishes."""
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
@@ -71,10 +72,12 @@ class RequestIdMiddleware:
 
 
 def _request_id(scope: Scope) -> str | None:
+    """Read the identifier assigned by middleware from the ASGI scope."""
     return scope.get("state", {}).get("request_id")
 
 
 def _body_limit_exempt(scope: Scope) -> bool:
+    """Let signed blob PUTs and session transcript PUTs enforce their own size limits."""
     path = scope["path"]
     # Signed uploads and authenticated transcript uploads enforce their own limits.
     return scope["method"] == "PUT" and (
@@ -84,6 +87,7 @@ def _body_limit_exempt(scope: Scope) -> bool:
 
 
 def _body_limit_response(scope: Scope) -> JSONResponse:
+    """Reject oversized bodies with a 413 and include the middleware request ID."""
     message = "Request body is too large."
     body = error_body(
         413, message, [{"code": "body_too_large", "message": message}], _request_id(scope)
@@ -102,6 +106,7 @@ class RequestLogMiddleware:
         self.app = app
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        """Time HTTP requests and record the route and status even on failure."""
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
@@ -145,6 +150,7 @@ class NoStoreMiddleware:
         self.app = app
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        """Set private no-store on eligible responses without replacing a route's policy."""
         path = scope.get("path", "")
         if scope["type"] != "http" or not path.startswith("/v1/") or path in _NO_STORE_EXEMPT:
             await self.app(scope, receive, send)
@@ -167,6 +173,7 @@ class ContractCORSMiddleware(CORSMiddleware):
     """Disallowed preflights still return a contract error body."""
 
     def preflight_response(self, request_headers):
+        """Keep successful preflights and use the public error format for rejections."""
         resp = super().preflight_response(request_headers)
         if resp.status_code >= 400:
             return JSONResponse(
@@ -181,16 +188,19 @@ class ContractCORSMiddleware(CORSMiddleware):
 
 
 def _rid(request: Request) -> str | None:
+    """Read the identifier assigned by middleware if it reached the request state."""
     return getattr(request.state, "request_id", None)
 
 
 def _response(request: Request, status: int, message: str, details: list[ErrorDetail]):
+    """Render a failure as JSON with its HTTP status and the current request ID."""
     return JSONResponse(
         status_code=status, content=error_body(status, message, details, _rid(request))
     )
 
 
 def register_error_handlers(app: FastAPI) -> None:
+    """Install the exception handlers that enforce the public JSON error format."""
     @app.exception_handler(ApiError)
     async def _api_error(request: Request, exc: ApiError):
         return _response(request, exc.status, exc.message, exc.details)
@@ -261,6 +271,7 @@ class ClientInfo(BaseModel):
     @field_validator("web_version", "user_agent", "recorder_mime", "audio_engine", mode="before")
     @classmethod
     def _clean(cls, v: Any, info: Any) -> str | None:
+        """Strip controls and apply the field length cap, treating blank values as absent."""
         if not isinstance(v, str):
             return None
         out = v.translate(_CONTROL).strip()[: CLIENT_CAPS[info.field_name]]
@@ -268,6 +279,7 @@ class ClientInfo(BaseModel):
 
 
 def client_info(request: Request, reported: ClientInfo | None = None) -> ClientInfo:
+    """Use request headers for browser version and user agent when available."""
     body = reported or ClientInfo()
     bound = snapshot().get("client_version")  # validated and bound by RequestIdMiddleware
     return ClientInfo(

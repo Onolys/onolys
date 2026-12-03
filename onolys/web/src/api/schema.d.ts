@@ -708,7 +708,10 @@ export interface components {
              */
             discard?: boolean;
         };
-        /** ErrorDetailModel */
+        /**
+         * ErrorDetailModel
+         * @description One failure reason exposed to API clients, with a stable code and optional context.
+         */
         ErrorDetailModel: {
             /**
              * Code

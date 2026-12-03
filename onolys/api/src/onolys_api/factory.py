@@ -16,6 +16,7 @@ from onolys_api.utils.constants import LOCAL_ENVS
 
 @dataclass(frozen=True)
 class Adapters:
+    """Provider clients that task handlers share for transcription, evaluation and voice."""
     stt: SttAdapter
     evaluation: Evaluation
     voice: VoiceAdapter = field(default_factory=FixtureVoice)
