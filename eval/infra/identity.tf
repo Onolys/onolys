@@ -1,6 +1,6 @@
 # Eval signs in through its own project (manage_identity = true).
 # An external issuer is only referenced in AUTH_PROJECT and never changed by this root.
-# Google sign-in (OAuth client) cannot be created by API: owner console step, see docs/eval/implementation/isolated-environments.md.
+# Google sign-in (OAuth client) cannot be created by API: owner console step, see docs/eval/implementation/eval-infrastructure.md.
 locals {
   # Eval also serves its web app on the custom domain eval.onolys.com (see google_firebase_hosting_custom_domain.eval).
   authorized_domains = ["localhost", "${var.project}.firebaseapp.com", "${var.project}.web.app", "${var.hosting_site_id}.web.app", local.eval_custom_domain]

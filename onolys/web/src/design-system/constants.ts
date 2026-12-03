@@ -1,6 +1,6 @@
 /** All package constants live here (coding rule 10). Apps own their own routes, hosts and contact details. */
 
-/** localStorage key for the theme preference. `scripts/theme-init.template.js` is generated from this value. */
+/** localStorage key for the theme preference. Keep this key in sync with `onolys/web/src/design-system/theme-init.js`. */
 export const THEME_STORAGE_KEY = "onolys-theme";
 
 /** How long a request stays pending before the "server is waking up" note appears. */

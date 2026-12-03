@@ -5,7 +5,7 @@
 #     -e ROUTES_FILE=/app/config/staging/routes.yaml onolys-api
 # Cloud Run (onolys/infra/modules/environment/services.tf) sets PORT, SERVICE_MODE and the rest of the env.
 
-# Docker Official Image multi-platform index. See docs/implementation/container-images.md.
+# Docker Official Image multi-platform index. See docs/onolys/implementation/container-images.md.
 FROM docker.io/library/python:3.12.16-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64 AS base
 
 FROM base AS build
