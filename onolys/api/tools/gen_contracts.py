@@ -23,9 +23,9 @@ from onolys_api.pipeline.routes import (
     RunStarted,
     RunView,
 )
-from onolys_api.rating.routes import RatingRequest, RatingSaved, RatingView
 from onolys_api.rating.validate import rating_schema
 from onolys_api.routes.audio import AudioUploadRequest, AudioUploadResponse, UploadLimits
+from onolys_api.routes.rating import RatingRequest, RatingSaved, RatingView
 from onolys_api.routes.sessions import (
     CreateSessionRequest,
     CreateSessionResponse,

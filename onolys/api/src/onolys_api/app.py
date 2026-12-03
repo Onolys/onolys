@@ -33,9 +33,9 @@ from onolys_api.pipeline.engine import coded_input_error
 from onolys_api.pipeline.presets import PresetResolver
 from onolys_api.pipeline.run import fail_run_attempt, make_run_handler
 from onolys_api.pipeline.start import maybe_start_first_run
-from onolys_api.rating import routes as rating_routes
 from onolys_api.rating.validate import rating_schema
 from onolys_api.routes import audio as audio_routes
+from onolys_api.routes import rating as rating_routes
 from onolys_api.routes import sessions as session_routes
 from onolys_api.routes import transcript as transcript_routes
 from onolys_api.routes.health import make_health_router
