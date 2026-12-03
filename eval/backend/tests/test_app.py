@@ -87,7 +87,7 @@ def test_config_and_injected_services():
         "WORKER_URL",
         "TASKS_OIDC_AUDIENCE",
         "AUTH_PROJECT",
-        "AUDIO_BUCKET",
+        "SESSION_BUCKET",
         "UID_HMAC_KEY",
         "DEFAULT_PRESET",
         "ROUTES_FILE",
@@ -98,9 +98,9 @@ def test_missing_required_config_fails(field):
         create_app(EvalConfig(**{**ENV, field: " "}))
 
 
-def test_audio_bucket_fails_closed_without_falling_back_to_datasets():
-    with pytest.raises(ValidationError, match="AUDIO_BUCKET"):
-        EvalConfig(**{**ENV, "AUDIO_BUCKET": ""})
+def test_session_bucket_fails_closed_without_falling_back_to_datasets():
+    with pytest.raises(ValidationError, match="SESSION_BUCKET"):
+        EvalConfig(**{**ENV, "SESSION_BUCKET": ""})
 
 
 @pytest.mark.parametrize("bad", ["0", "x"])

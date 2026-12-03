@@ -9,7 +9,7 @@ An eval launch starts at the public Cloud Run backend, `onolys-eval-backend-eval
 | Cloud Run, queues, buckets, identities and secret references | Terraform provisions the service shells, access and runtime settings. The deployment workflow releases the image and preserves the reviewed runtime configuration. |
 | Firebase identity and Firestore | The web app uses the eval Firebase project. The server uses the default Firestore database. Firestore denies direct browser reads and writes. |
 | Reference datasets | Both services can read the dedicated dataset bucket. With an external source bucket, its owner grants those runtime identities read access. |
-| Upload and output blobs | The services write artifacts to `AUDIO_BUCKET`. |
+| Upload and output blobs | The services write artifacts to `SESSION_BUCKET`. |
 | Task identity | Cloud Tasks and the periodic Scheduler call the private worker using OIDC. The scheduler sweeps stale work. |
 | Routing and pricing | Both services execute with the configured eval routes. The image includes the product production route file for the catalog label and the bundled price book for cost estimates. |
 

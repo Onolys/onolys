@@ -33,12 +33,8 @@ run "eval_project_with_own_identity" {
     error_message = "Eval uses only the default Firestore database."
   }
   assert {
-    condition     = output.audio_bucket == "onolys-eval-audio" && output.datasets_bucket == "onolys-eval-datasets"
-    error_message = "Default eval buckets must be newly owned by the eval project."
-  }
-  assert {
-    condition     = output.session_bucket == "onolys-eval-sessions"
-    error_message = "Eval must expose its own session bucket."
+    condition     = output.session_bucket == "onolys-eval-sessions" && output.datasets_bucket == "onolys-eval-datasets"
+    error_message = "Eval must expose separate session and dataset buckets owned by the eval project."
   }
   assert {
     condition = google_iam_workload_identity_pool_provider.github.attribute_condition == join(" && ", [

@@ -28,7 +28,7 @@ class EvalConfig(BaseSettings):
     project: str = Field(min_length=1, validation_alias="GCP_PROJECT")
     region: str = Field(min_length=1, validation_alias="REGION")
     datasets_bucket: str = Field(min_length=1, validation_alias="DATASETS_BUCKET")
-    audio_bucket: str = Field(default="", validation_alias="AUDIO_BUCKET")
+    session_bucket: str = Field(default="", validation_alias="SESSION_BUCKET")
     uid_hmac_key: SecretStr = Field(min_length=1, validation_alias="UID_HMAC_KEY")
     tasks_queue: str = Field(min_length=1, validation_alias="TASKS_QUEUE")
     tasks_sa: str = Field(min_length=1, validation_alias="TASKS_SA")
@@ -48,9 +48,9 @@ class EvalConfig(BaseSettings):
     blob_signer_email: str = Field(default="", validation_alias="BLOB_SIGNER_EMAIL")
 
     @model_validator(mode="after")
-    def cloud_requires_audio_bucket(self):
-        if not self.is_local and not self.audio_bucket:
-            raise ValueError("AUDIO_BUCKET is required")
+    def cloud_requires_session_bucket(self):
+        if not self.is_local and not self.session_bucket:
+            raise ValueError("SESSION_BUCKET is required")
         return self
 
     @property

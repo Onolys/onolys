@@ -13,7 +13,7 @@ ENV = {
     "ALLOWED_EMAILS": "Alice@Example.com",
     "CORS_ORIGINS": "https://eval.example",
     "DATASETS_BUCKET": "datasets-test",
-    "AUDIO_BUCKET": "audio-eval-test",
+    "SESSION_BUCKET": "sessions-eval-test",
     "REGION": "europe-west1",
     "WORKER_URL": "https://worker.example",
     "TASKS_OIDC_AUDIENCE": "https://worker.example",

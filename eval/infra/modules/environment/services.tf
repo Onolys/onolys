@@ -20,7 +20,6 @@ locals {
     { name = "GCP_PROJECT", value = var.project },
     { name = "REGION", value = var.region },
     { name = "AUTH_PROJECT", value = var.auth_project },
-    { name = "AUDIO_BUCKET", value = module.core.bucket_name },
     { name = "SESSION_BUCKET", value = module.core.session_bucket_name },
     { name = "DATASETS_BUCKET", value = var.datasets_bucket },
     { name = "TASKS_QUEUE", value = module.core.queue_name },

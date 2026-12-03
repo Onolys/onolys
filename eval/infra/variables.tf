@@ -17,12 +17,6 @@ variable "hosting_site_id" {
   type        = string
 }
 
-variable "audio_bucket_name" {
-  description = "Globally unique bucket override; null uses PROJECT-audio."
-  type        = string
-  default     = null
-}
-
 variable "session_bucket_name" {
   description = "Globally unique session storage bucket name."
   type        = string

@@ -35,7 +35,7 @@ def test_audio_start_poll_complete_and_terminal_redelivery(services):
     assert task().status_code == 200
     saved = services.repository.get_upload(uid)
     assert saved["status"] == "awaiting_speakers" and saved["stt_run"]["provider"] == "fake"
-    actual = read_json(services.audio_bucket, saved["transcript_path"])
+    actual = read_json(services.session_bucket, saved["transcript_path"])
     assert "run" not in actual and "provider" not in actual
     assert actual["turns"][0]["text"] == transcript()["turns"][0]["text"]
     before = len(services.enqueued)
@@ -62,7 +62,7 @@ def test_direct_audio_upload_signed_url_then_complete_enqueues_transcription(ser
     path = f"eval-uploads/{uid}/input.wav"
     # Not uploaded yet.
     assert c.post(f"/v1/uploads/{uid}/complete", headers=AUTH).status_code == 409
-    services.audio_bucket.put_bytes(path, b"RIFF\x00\x00\x00\x00WAVEdata", content_type="audio/wav")
+    services.session_bucket.put_bytes(path, b"RIFF\x00\x00\x00\x00WAVEdata", content_type="audio/wav")
     reads = []
     original = services.blobs.read_range
 
@@ -84,7 +84,7 @@ def test_direct_audio_upload_signed_url_then_complete_enqueues_transcription(ser
 def test_direct_audio_upload_rejects_wrong_bytes_and_bad_requests(services):
     c = client(services=services)
     uid = start_direct(c).json()["upload_id"]
-    services.audio_bucket.put_bytes(
+    services.session_bucket.put_bytes(
         f"eval-uploads/{uid}/input.wav", b"not audio at all....", content_type="audio/wav"
     )
     assert c.post(f"/v1/uploads/{uid}/complete", headers=AUTH).status_code == 422
@@ -130,7 +130,7 @@ def test_upload_json_is_bounded_before_route_dispatch(path, services):
     assert response.headers["cache-control"] == "private, no-store"
     assert response.headers["access-control-allow-origin"] == ENV["CORS_ORIGINS"]
     assert {doc.id for doc in uploads.stream()} == before
-    assert services.audio_bucket.list_keys("") == []
+    assert services.session_bucket.list_keys("") == []
     assert services.enqueued == []
 
 
@@ -143,14 +143,14 @@ def test_slow_storage_does_not_block_other_requests(services):
     from onolys_eval_backend import create_app
 
     entered, release = threading.Event(), threading.Event()
-    original = services.audio_bucket.put_bytes
+    original = services.session_bucket.put_bytes
 
     def slow(*args, **kwargs):
         entered.set()
         assert release.wait(5)
         return original(*args, **kwargs)
 
-    services.audio_bucket.put_bytes = slow
+    services.session_bucket.put_bytes = slow
     app = create_app(EvalConfig(**ENV), services=services, task_verifier=Verifier(TASK_CLAIMS),
         verifier=Verifier({"sub": "alice", "email": "alice@example.com", "email_verified": True}),
     )
@@ -179,7 +179,7 @@ def test_slow_storage_does_not_block_other_requests(services):
 def test_direct_completion_retries_failed_enqueue_without_losing_work(services):
     c = client(services=services)
     uid = start_direct(c).json()["upload_id"]
-    services.audio_bucket.put_bytes(f"eval-uploads/{uid}/input.wav", b"RIFF1234WAVEdata", content_type="audio/wav")
+    services.session_bucket.put_bytes(f"eval-uploads/{uid}/input.wav", b"RIFF1234WAVEdata", content_type="audio/wav")
     enqueue = services.queue.enqueue
 
     def unavailable(*args, **kwargs):
@@ -196,7 +196,7 @@ def test_direct_completion_retries_failed_enqueue_without_losing_work(services):
 def test_direct_completion_recovers_after_accepted_task_record_failure(services):
     c = client(services=services)
     uid = start_direct(c).json()["upload_id"]
-    services.audio_bucket.put_bytes(f"eval-uploads/{uid}/input.wav", b"RIFF1234WAVEdata", content_type="audio/wav")
+    services.session_bucket.put_bytes(f"eval-uploads/{uid}/input.wav", b"RIFF1234WAVEdata", content_type="audio/wav")
     update = services.repository.update_upload
 
     def crash_record(upload_id, patch):
@@ -216,16 +216,16 @@ def test_direct_completion_recovers_after_accepted_task_record_failure(services)
 def test_delayed_second_completion_does_not_regress_finished_transcription(services):
     c = client(services=services)
     uid = start_direct(c).json()["upload_id"]
-    services.audio_bucket.put_bytes(f"eval-uploads/{uid}/input.wav", b"RIFF1234WAVEdata", content_type="audio/wav")
-    size = services.audio_bucket.size
+    services.session_bucket.put_bytes(f"eval-uploads/{uid}/input.wav", b"RIFF1234WAVEdata", content_type="audio/wav")
+    size = services.session_bucket.size
 
     def second_completes_first(path):
-        services.audio_bucket.size = size
+        services.session_bucket.size = size
         assert c.post(f"/v1/uploads/{uid}/complete", headers=AUTH).status_code == 200
         services.repository.update_upload(uid, {"status": "ready"})
         return size(path)
 
-    services.audio_bucket.size = second_completes_first
+    services.session_bucket.size = second_completes_first
     response = c.post(f"/v1/uploads/{uid}/complete", headers=AUTH)
     assert response.json()["status"] == "ready"
     assert services.repository.get_upload(uid)["status"] == "ready"

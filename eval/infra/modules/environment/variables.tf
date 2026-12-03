@@ -18,7 +18,7 @@ variable "delete_protection" {
 }
 
 variable "cors_origins" {
-  description = "Browser origins allowed to PUT to the audio bucket via signed URLs and to call the eval backend (CORS_ORIGINS)."
+  description = "Browser origins allowed to PUT to the session bucket via signed URLs and to call the eval backend (CORS_ORIGINS)."
   type        = list(string)
 }
 
@@ -69,11 +69,6 @@ variable "eval_max_per_provider" {
   description = "MAX_PER_PROVIDER on both eval services: max interviews in parallel per AI provider (enforced by the backend scheduler, not Terraform)."
   type        = number
   default     = 2
-}
-
-variable "audio_bucket_name" {
-  description = "Globally unique audio bucket name."
-  type        = string
 }
 
 variable "session_bucket_name" {

@@ -7,7 +7,7 @@ locals {
   worker_provider_secrets = merge(var.llm_secrets, var.stt_secrets)
 }
 
-# Firestore, audio bucket, queue, sweep job, runtime service accounts and their data-plane IAM.
+# Firestore, session bucket, queue, sweep job, runtime service accounts and their data-plane IAM.
 # Eval inputs: its own database id, the extra CORS header and a prefix-limited Speech agent grant.
 module "core" {
   source = "../../../../onolys/infra/modules/runtime-core"
@@ -17,7 +17,6 @@ module "core" {
   env                     = "eval"
   database_id             = var.database_id
   delete_protection       = var.delete_protection
-  audio_bucket_name       = var.audio_bucket_name
   session_bucket_name     = var.session_bucket_name
   cors_origins            = var.cors_origins
   cors_response_headers   = ["Content-Type", "x-goog-content-length-range", "x-goog-if-generation-match"]
@@ -39,11 +38,6 @@ resource "google_project_iam_member" "eval_backend_speech_client" {
 moved {
   from = google_firestore_database.db
   to   = module.core.google_firestore_database.db
-}
-
-moved {
-  from = google_storage_bucket.audio
-  to   = module.core.google_storage_bucket.audio
 }
 
 moved {
@@ -77,11 +71,6 @@ moved {
 }
 
 moved {
-  from = google_storage_bucket_iam_member.object_admin
-  to   = module.core.google_storage_bucket_iam_member.object_admin
-}
-
-moved {
   from = google_cloud_tasks_queue_iam_member.enqueuer
   to   = module.core.google_cloud_tasks_queue_iam_member.enqueuer
 }
@@ -104,11 +93,6 @@ moved {
 moved {
   from = google_project_service_identity.speech
   to   = module.core.google_project_service_identity.speech
-}
-
-moved {
-  from = google_storage_bucket_iam_member.stt_agent_viewer
-  to   = module.core.google_storage_bucket_iam_member.stt_agent_viewer
 }
 
 moved {

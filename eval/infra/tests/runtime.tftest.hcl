@@ -11,7 +11,6 @@ variables {
   region                = "us-central1"
   database_id           = "(default)"
   auth_project          = "onolys-eval"
-  audio_bucket_name     = "onolys-eval-audio"
   session_bucket_name   = "onolys-eval-sessions"
   datasets_bucket       = "onolys-eval-datasets"
   speech_object_prefix  = "eval-uploads/"

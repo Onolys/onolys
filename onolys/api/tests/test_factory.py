@@ -46,7 +46,7 @@ def test_cloud_blobs_are_gcs_with_signer_from_env(monkeypatch, adapters):
     client_cls = MagicMock()
     monkeypatch.setattr(storage, "Client", client_cls)
     monkeypatch.setenv("BLOB_SIGNER_EMAIL", "sig@p.iam.gserviceaccount.com")
-    b = factory.blobs_from_settings(Settings(env="staging", gcp_project="proj", audio_bucket="bkt", adapters=adapters))
+    b = factory.blobs_from_settings(Settings(env="staging", gcp_project="proj", session_bucket="bkt", adapters=adapters))
     assert isinstance(b, GcsBlobStore) and b.bucket == "bkt"
     client_cls.assert_called_once_with(project="proj")
     assert b._signer_email == "sig@p.iam.gserviceaccount.com"
@@ -57,7 +57,7 @@ def test_local_env_with_bucket_configured_uses_gcs_without_signer(monkeypatch):
 
     client_cls = MagicMock()
     monkeypatch.setattr(storage, "Client", client_cls)
-    b = factory.blobs_from_settings(Settings(env="local", audio_bucket="bkt"))
+    b = factory.blobs_from_settings(Settings(env="local", session_bucket="bkt"))
     assert isinstance(b, GcsBlobStore)
     client_cls.assert_called_once_with(project=None)  # empty project -> ADC default
     assert b._signer_email is None

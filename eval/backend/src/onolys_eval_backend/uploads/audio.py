@@ -124,7 +124,7 @@ async def start_audio_upload(request: Request):
         "stt_params": params.model_dump(mode="json"),
     }
     target = await asyncio.to_thread(
-        services.audio_bucket.signed_upload,
+        services.session_bucket.signed_upload,
         saved["input_path"],
         content_type,
         max_bytes=MAX_UPLOAD_BYTES,
@@ -135,7 +135,7 @@ async def start_audio_upload(request: Request):
     if gold:
         await asyncio.to_thread(
             write_json,
-            services.audio_bucket,
+            services.session_bucket,
             saved["gold_path"],
             gold.model_dump(mode="json", by_alias=True),
         )
@@ -157,13 +157,15 @@ async def complete_audio_upload(upload_id: str, request: Request):
             return response(upload_id, saved)
         error(409, "upload_not_ready", "This upload cannot be completed.")
     services = bundle(request)
-    size = await asyncio.to_thread(services.audio_bucket.size, saved["input_path"])
+    size = await asyncio.to_thread(services.session_bucket.size, saved["input_path"])
     if size is None:
         error(409, "upload_missing", "The recording has not been uploaded yet.")
     ext = Path(saved["input_path"]).suffix
     head = b""
     if 0 < size <= MAX_UPLOAD_BYTES:
-        head = await asyncio.to_thread(services.audio_bucket.read_range, saved["input_path"], 0, 16)
+        head = await asyncio.to_thread(
+            services.session_bucket.read_range, saved["input_path"], 0, 16,
+        )
     if not 0 < size <= MAX_UPLOAD_BYTES or sniff(head) != ext.lstrip("."):
         failed = {
             "status": "failed",

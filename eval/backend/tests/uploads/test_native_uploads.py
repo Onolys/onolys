@@ -39,7 +39,7 @@ def test_local_queue_drives_start_and_poll_with_one_cached_fixture_adapter(nativ
     saved = services.repository.get_upload(uid)
     assert saved["status"] in {"awaiting_speakers", "ready"}
     assert saved["stt_handle"] and saved["stt_run"]["provider"] == "fixture"
-    assert read_json(services.audio_bucket, saved["transcript_path"])["turns"]
+    assert read_json(services.session_bucket, saved["transcript_path"])["turns"]
     assert services.stt_factory("fixture").submits == 1
     asyncio.run(dispatch_transcribe(services, {"upload_id": uid}))
     assert services.stt_factory("fixture").submits == 1

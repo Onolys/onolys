@@ -8,7 +8,7 @@ from onolys_eval_backend.config import EvalConfig
 
 VALUES = {
     "ENV": "staging", "GCP_PROJECT": "onolys-test", "REGION": "europe-west1",
-    "AUTH_PROJECT": "onolys-test", "AUDIO_BUCKET": "audio-eval",
+    "AUTH_PROJECT": "onolys-test", "SESSION_BUCKET": "sessions-eval",
     "TASKS_QUEUE": "eval-runs",
     "TASKS_SA": "tasks@onolys-test.iam.gserviceaccount.com",
     "WORKER_URL": "https://worker.example", "TASKS_OIDC_AUDIENCE": "https://worker.example",
@@ -37,7 +37,7 @@ def test_native_settings_use_worker_audience_without_product_credentials():
 
 
 @pytest.mark.parametrize("name", [
-    "ENV", "REGION", "AUDIO_BUCKET", "WORKER_URL", "TASKS_QUEUE",
+    "ENV", "REGION", "SESSION_BUCKET", "WORKER_URL", "TASKS_QUEUE",
     "TASKS_SA", "DATASETS_BUCKET", "AUTH_PROJECT", "GCP_PROJECT", "TASKS_OIDC_AUDIENCE",
     "ROUTES_FILE", "DEFAULT_PRESET", "UID_HMAC_KEY", "ALLOWED_EMAILS",
 ])
@@ -91,7 +91,7 @@ def test_local_blob_directory_uses_supported_shared_factory(tmp_path):
     from onolys_eval_backend.app import EvalServices
 
     config = EvalConfig(**{
-        **VALUES, "ENV": "local", "AUDIO_BUCKET": "", "FAKE_BLOB_DIR": str(tmp_path),
+        **VALUES, "ENV": "local", "SESSION_BUCKET": "", "FAKE_BLOB_DIR": str(tmp_path),
     })
     services = EvalServices(config)
     assert isinstance(services.blobs, LocalBlobStore)

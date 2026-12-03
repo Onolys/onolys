@@ -28,7 +28,7 @@ def test_transcripts_persist_v1_and_infer_roles(services, name, mime, data):
     assert saved["created_by"] == "alice@example.com"
     assert saved["owner_uid"] == "alice"
     assert saved["change_goal"] == "test goal"
-    actual = read_json(services.audio_bucket, saved["transcript_path"])
+    actual = read_json(services.session_bucket, saved["transcript_path"])
     assert actual["turns"][0]["role"] == "clinician"
     assert services.enqueued == []
     assert c.get(f"/v1/uploads/{body['upload_id']}", headers=AUTH).json() == body
@@ -43,7 +43,7 @@ def test_unknown_speakers_need_observed_pick(services):
     assert c.post(path, headers=AUTH, json={"clinician_speaker": "invented"}).status_code == 422
     assert c.post(path, headers=AUTH, json={"clinician_speaker": "T"}).json()["status"] == "ready"
     saved = services.repository.get_upload(body["upload_id"])
-    assert read_json(services.audio_bucket, saved["transcript_path"])["turns"][1]["role"] == "client"
+    assert read_json(services.session_bucket, saved["transcript_path"])["turns"][1]["role"] == "client"
 
 
 def test_conflicting_speaker_roles_reject_transcript_upload_before_writes(services):
@@ -54,7 +54,7 @@ def test_conflicting_speaker_roles_reject_transcript_upload_before_writes(servic
     error = response.json()["error"]
     assert error["code"] == "upload_invalid"
     assert error["message"] == "A speaker cannot be both clinician and client."
-    assert services.audio_bucket.list_keys("") == [] and services.enqueued == []
+    assert services.session_bucket.list_keys("") == [] and services.enqueued == []
 
 
 @pytest.mark.parametrize(
@@ -69,7 +69,7 @@ def test_invalid_upload_has_no_writes(services, name, mime, data, extra, status)
     response = upload(client(services=services), name, data, mime, data=extra)
     assert response.status_code == status
     assert "secret" not in response.text
-    assert services.audio_bucket.list_keys("") == [] and services.enqueued == []
+    assert services.session_bucket.list_keys("") == [] and services.enqueued == []
 
 
 def test_bad_gold_before_any_write(services):
@@ -83,7 +83,7 @@ def test_bad_gold_before_any_write(services):
         },
     )
     assert response.status_code == 422 and "secret" not in response.text
-    assert services.audio_bucket.list_keys("") == [] and services.enqueued == []
+    assert services.session_bucket.list_keys("") == [] and services.enqueued == []
 
 
 def test_body_and_file_limits(services, monkeypatch):
@@ -92,11 +92,11 @@ def test_body_and_file_limits(services, monkeypatch):
     monkeypatch.setattr(validation, "MAX_BODY_BYTES", 100)
     response = upload(client(services=services))
     assert response.status_code == 413
-    assert services.audio_bucket.list_keys("") == []
+    assert services.session_bucket.list_keys("") == []
     monkeypatch.setattr(validation, "MAX_BODY_BYTES", 100000)
     monkeypatch.setattr(direct, "MAX_TRANSCRIPT_BYTES", 10)
     assert upload(client(services=services)).status_code == 413
-    assert services.audio_bucket.list_keys("") == []
+    assert services.session_bucket.list_keys("") == []
 
 
 @pytest.mark.parametrize("invalid", [None, "id", "span"])
@@ -116,12 +116,12 @@ def test_gold_validates_ids_and_span_before_writes(services, invalid):
     )
     if invalid:
         assert response.status_code == 422
-        assert services.audio_bucket.list_keys("") == []
+        assert services.session_bucket.list_keys("") == []
     else:
         assert response.status_code == 200
         assert response.json()["has_gold"] is True
         saved = services.repository.get_upload(response.json()["upload_id"])
-        assert read_json(services.audio_bucket, saved["gold_path"])["schema"] == "gold.v1"
+        assert read_json(services.session_bucket, saved["gold_path"])["schema"] == "gold.v1"
 
 
 def test_malformed_multipart_has_no_writes(services):
@@ -132,7 +132,7 @@ def test_malformed_multipart_has_no_writes(services):
     )
     assert response.status_code == 400
     assert response.json()["error"]["code"] == "multipart_invalid"
-    assert services.audio_bucket.list_keys("") == []
+    assert services.session_bucket.list_keys("") == []
 
 
 def test_oversized_gold_has_no_writes(services):
@@ -146,7 +146,7 @@ def test_oversized_gold_has_no_writes(services):
     )
     assert response.status_code == 413
     assert response.json()["error"]["message"] == "Gold file exceeds the size limit."
-    assert services.audio_bucket.list_keys("") == []
+    assert services.session_bucket.list_keys("") == []
 
 
 def test_streamed_body_limit_without_content_length(services):
@@ -163,7 +163,7 @@ def test_streamed_body_limit_without_content_length(services):
     )
     assert response.status_code == 413
     assert response.json()["error"]["message"] == "Upload exceeds the size limit."
-    assert services.audio_bucket.list_keys("") == []
+    assert services.session_bucket.list_keys("") == []
 
 
 def test_named_text_speakers_and_explicit_span(services):
@@ -207,4 +207,4 @@ def test_multipart_rejects_recordings_without_writes(services, name, mime, raw):
     assert response.status_code == 415
     assert response.json()["error"]["code"] == "unsupported_media_type"
     assert {doc.id for doc in services.repository.uploads.stream()} == before
-    assert services.audio_bucket.list_keys("") == [] and services.enqueued == []
+    assert services.session_bucket.list_keys("") == [] and services.enqueued == []

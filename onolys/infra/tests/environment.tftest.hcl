@@ -14,7 +14,6 @@ variables {
   project             = "onolys-staging"
   region              = "us-central1"
   hosting_site_id     = "onolys-staging-app"
-  audio_bucket_name   = "onolys-staging-audio"
   session_bucket_name = "onolys-staging-sessions"
   auth_project        = "onolys-staging"
   app_base_url        = "https://onolys-staging-app.web.app"
@@ -100,12 +99,8 @@ run "staging_project_isolation" {
     error_message = "Staging runtime and default identity must use the staging project."
   }
   assert {
-    condition     = output.audio_bucket == "onolys-staging-audio" && module.environment.firestore_db_resource == "projects/onolys-staging/databases/(default)"
-    error_message = "Staging must own its unique bucket and use its project's default database."
-  }
-  assert {
-    condition     = output.session_bucket == "onolys-staging-sessions"
-    error_message = "Staging must expose its own session bucket."
+    condition     = output.session_bucket == "onolys-staging-sessions" && module.environment.firestore_db_resource == "projects/onolys-staging/databases/(default)"
+    error_message = "Staging must own its session bucket and use its project's default database."
   }
   assert {
     condition     = output.api_service_name == "onolys-api-staging" && output.worker_service_name == "onolys-worker-staging" && output.voice_service_name == "onolys-voice-staging"
@@ -204,7 +199,6 @@ run "production_project_and_deployer_isolation" {
     project             = "onolys"
     region              = "us-central1"
     hosting_site_id     = "onolys-app"
-    audio_bucket_name   = "onolys-audio-prod"
     session_bucket_name = "onolys-prod-sessions"
     auth_project        = "onolys"
     app_base_url        = "https://app.onolys.com"
@@ -273,12 +267,8 @@ run "production_project_and_deployer_isolation" {
     values = { number = "1054076260967" }
   }
   assert {
-    condition     = output.project == "onolys" && output.auth_project == "onolys" && output.audio_bucket == "onolys-audio-prod" && module.environment.firestore_db_resource == "projects/onolys/databases/(default)"
-    error_message = "Production must use its own project, identity, audio bucket and default database."
-  }
-  assert {
-    condition     = output.session_bucket == "onolys-prod-sessions"
-    error_message = "Production must expose its own session bucket."
+    condition     = output.project == "onolys" && output.auth_project == "onolys" && output.session_bucket == "onolys-prod-sessions" && module.environment.firestore_db_resource == "projects/onolys/databases/(default)"
+    error_message = "Production must use its own project, identity, session bucket and default database."
   }
   assert {
     condition     = output.api_service_name == "onolys-api-prod" && output.worker_service_name == "onolys-worker-prod" && output.voice_service_name == "onolys-voice-prod"

@@ -1,4 +1,4 @@
-# Runtime data plane shared by the product and eval environments: Firestore database, audio bucket,
+# Runtime data plane shared by the product and eval environments: Firestore database, session bucket,
 # Cloud Tasks queue, server sweep, runtime service accounts and their data-plane IAM. Each caller passes
 # its own project, names and CORS settings, so every environment keeps its own state and resources.
 
@@ -15,41 +15,6 @@ resource "google_firestore_database" "db" {
   point_in_time_recovery_enablement = "POINT_IN_TIME_RECOVERY_DISABLED"
   delete_protection_state           = var.delete_protection ? "DELETE_PROTECTION_ENABLED" : "DELETE_PROTECTION_DISABLED"
   deletion_policy                   = var.delete_protection ? "ABANDON" : "DELETE"
-}
-
-# Keep the audio bucket and its grants until the session bucket cutover.
-resource "google_storage_bucket" "audio" {
-  project                     = var.project
-  name                        = var.audio_bucket_name
-  location                    = var.region
-  uniform_bucket_level_access = true
-  public_access_prevention    = "enforced"
-  force_destroy               = false
-
-  versioning {
-    enabled = false
-  }
-
-  soft_delete_policy {
-    retention_duration_seconds = 0
-  }
-
-  lifecycle_rule {
-    action {
-      type = "Delete"
-    }
-    condition {
-      age            = 1
-      matches_prefix = ["uploads/"]
-    }
-  }
-
-  cors {
-    origin          = var.cors_origins
-    method          = ["PUT", "HEAD"]
-    response_header = var.cors_response_headers
-    max_age_seconds = 3600
-  }
 }
 
 resource "google_storage_bucket" "sessions" {
@@ -181,13 +146,6 @@ resource "google_project_iam_member" "datastore_user" {
   }
 }
 
-resource "google_storage_bucket_iam_member" "object_admin" {
-  for_each = local.runtime_sas
-  bucket   = google_storage_bucket.audio.name
-  role     = "roles/storage.objectAdmin"
-  member   = "serviceAccount:${each.value}"
-}
-
 resource "google_storage_bucket_iam_member" "session_object_admin" {
   for_each = local.runtime_sas
   bucket   = google_storage_bucket.sessions.name
@@ -240,21 +198,6 @@ resource "google_project_service_identity" "speech" {
   provider = google-beta
   project  = var.project
   service  = "speech.googleapis.com"
-}
-
-resource "google_storage_bucket_iam_member" "stt_agent_viewer" {
-  bucket = google_storage_bucket.audio.name
-  role   = "roles/storage.objectViewer"
-  member = "serviceAccount:${google_project_service_identity.speech.email}"
-
-  dynamic "condition" {
-    for_each = var.speech_object_prefix == null ? [] : [var.speech_object_prefix]
-    content {
-      title       = "speech-audio-prefix"
-      description = "Speech reads only this environment's configured upload prefix"
-      expression  = "resource.name.startsWith('projects/_/buckets/${google_storage_bucket.audio.name}/objects/${condition.value}')"
-    }
-  }
 }
 
 resource "google_storage_bucket_iam_member" "session_stt_agent_viewer" {

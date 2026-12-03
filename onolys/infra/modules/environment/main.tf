@@ -7,7 +7,7 @@ locals {
   worker_provider_secrets = merge(var.llm_secrets, var.stt_secrets)
 }
 
-# Firestore, audio bucket, queue, sweep job, runtime service accounts and their data-plane IAM.
+# Firestore, session bucket, queue, sweep job, runtime service accounts and their data-plane IAM.
 module "core" {
   source = "../runtime-core"
 
@@ -15,7 +15,6 @@ module "core" {
   region                  = var.region
   env                     = var.env
   delete_protection       = var.delete_protection
-  audio_bucket_name       = var.audio_bucket_name
   session_bucket_name     = var.session_bucket_name
   cors_origins            = var.cors_origins
   worker_concurrency      = var.worker_concurrency
@@ -71,11 +70,6 @@ moved {
 }
 
 moved {
-  from = google_storage_bucket.audio
-  to   = module.core.google_storage_bucket.audio
-}
-
-moved {
   from = google_cloud_tasks_queue.steps
   to   = module.core.google_cloud_tasks_queue.steps
 }
@@ -106,11 +100,6 @@ moved {
 }
 
 moved {
-  from = google_storage_bucket_iam_member.object_admin
-  to   = module.core.google_storage_bucket_iam_member.object_admin
-}
-
-moved {
   from = google_cloud_tasks_queue_iam_member.enqueuer
   to   = module.core.google_cloud_tasks_queue_iam_member.enqueuer
 }
@@ -133,11 +122,6 @@ moved {
 moved {
   from = google_project_service_identity.speech
   to   = module.core.google_project_service_identity.speech
-}
-
-moved {
-  from = google_storage_bucket_iam_member.stt_agent_viewer
-  to   = module.core.google_storage_bucket_iam_member.stt_agent_viewer
 }
 
 moved {

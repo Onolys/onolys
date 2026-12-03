@@ -23,10 +23,6 @@ variable "hosting_site_id" {
   type = string
 }
 
-variable "audio_bucket_name" {
-  type = string
-}
-
 variable "session_bucket_name" {
   description = "Globally unique session storage bucket name."
   type        = string

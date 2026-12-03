@@ -39,7 +39,6 @@ module "environment" {
   region                   = var.region
   env                      = var.environment
   delete_protection        = true
-  audio_bucket_name        = var.audio_bucket_name
   session_bucket_name      = var.session_bucket_name
   auth_project             = var.auth_project
   default_preset           = var.default_preset

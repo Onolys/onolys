@@ -3,7 +3,7 @@
 `onolys/infra/` is the Terraform root for production (`onolys`) and staging
 (`onolys-staging`). Each environment directory contains its backend configuration,
 committed `terraform.tfvars`, and runtime routes/STT/voice YAML. Shared resources
-live in `modules/environment/`, built on the modules `runtime-core` (Firestore, audio bucket, queue,
+live in `modules/environment/`, built on the modules `runtime-core` (Firestore, session bucket, queue,
 sweep, service accounts, data IAM), `runtime-secrets` and `deployer-access`, which the eval root also
 calls with its own inputs. `models.yaml` is the shared model catalog.
 Firebase rules, indexes and emulator configuration live in [firebase/](../firebase/).

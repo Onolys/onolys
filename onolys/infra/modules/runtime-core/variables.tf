@@ -23,23 +23,18 @@ variable "delete_protection" {
   default     = false
 }
 
-variable "audio_bucket_name" {
-  description = "Globally unique audio bucket name."
-  type        = string
-}
-
 variable "session_bucket_name" {
   description = "Globally unique session storage bucket name."
   type        = string
 }
 
 variable "cors_origins" {
-  description = "Browser origins allowed to PUT to the audio bucket via signed URLs."
+  description = "Browser origins allowed to PUT to the session bucket via signed URLs."
   type        = list(string)
 }
 
 variable "cors_response_headers" {
-  description = "Response headers the audio bucket CORS rule exposes."
+  description = "Response headers the session bucket CORS rule exposes."
   type        = list(string)
   default     = ["Content-Type", "x-goog-content-length-range"]
 }

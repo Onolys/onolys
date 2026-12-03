@@ -117,7 +117,7 @@ async def test_local_route_absent_for_non_local_store(settings, *, db_factory):
 def _gcs():
     client = MagicMock()
     bucket = client.bucket.return_value
-    return GcsBlobStore(client, "onolys-audio-test"), client, bucket
+    return GcsBlobStore(client, "onolys-test-sessions"), client, bucket
 
 
 def test_gcs_signed_upload_is_v4_put_with_pinned_headers():
@@ -227,10 +227,10 @@ def test_gcs_put_get_exists_delete_list():
     b1.name, b2.name = "p/a", "p/b"
     client.list_blobs.return_value = [b1, b2]
     assert s.list_keys("p/") == ["p/a", "p/b"]
-    client.list_blobs.assert_called_with("onolys-audio-test", prefix="p/")
+    client.list_blobs.assert_called_with("onolys-test-sessions", prefix="p/")
     assert s.delete_prefix("p/") == 2
     b1.delete.assert_called_once()
-    assert s.uri("a/b") == "gs://onolys-audio-test/a/b"
+    assert s.uri("a/b") == "gs://onolys-test-sessions/a/b"
 
 
 # ---- file transfer helpers used by validate ----

@@ -43,12 +43,12 @@ async def _finish_transcription(services, uid, job, saved, complete: SttCompleti
     validate_span(transcript, UPLOAD_SPAN.validate_python(saved.get("coded_span")))
     if saved["has_gold"]:
         validate_gold(Gold.model_validate(await asyncio.to_thread(
-            read_json, services.audio_bucket, saved["gold_path"]
+            read_json, services.session_bucket, saved["gold_path"]
         )), transcript)
     metadata = transcript_metadata(transcript)
     await asyncio.to_thread(
         write_json,
-        services.audio_bucket,
+        services.session_bucket,
         path := f"{UPLOADS_PREFIX}/{uid}/transcripts/{uuid4().hex}.json",
         transcript.model_dump(mode="json"),
     )
@@ -57,7 +57,7 @@ async def _finish_transcription(services, uid, job, saved, complete: SttCompleti
         {**metadata, "transcript_path": path, "stt_run": complete.run.model_dump(mode="json")},
     )
     if not changed:
-        await discard_candidate(services.audio_bucket, path)
+        await discard_candidate(services.session_bucket, path)
 
 
 async def dispatch_transcribe(services, body: dict):

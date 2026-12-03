@@ -22,7 +22,7 @@ variable "delete_protection" {
 }
 
 variable "cors_origins" {
-  description = "Browser origins allowed to PUT to the audio bucket via signed URLs."
+  description = "Browser origins allowed to PUT to the session bucket via signed URLs."
   type        = list(string)
 }
 
@@ -168,11 +168,6 @@ variable "resend_secret_wired" {
   description = "Wire RESEND_API_KEY on the api and worker via secret_key_ref, plus worker email settings and IAM. Keep false until the owner has seeded a version of resend-api-key-<env> (a revision fails to start if the secret has no version)."
   type        = bool
   default     = false
-}
-
-variable "audio_bucket_name" {
-  description = "Globally unique audio bucket name."
-  type        = string
 }
 
 variable "session_bucket_name" {

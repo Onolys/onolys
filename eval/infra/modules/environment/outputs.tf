@@ -2,11 +2,6 @@ output "database_id" {
   value = module.core.database_id
 }
 
-# Temporary during the switch to the session bucket.
-output "bucket_name" {
-  value = module.core.bucket_name
-}
-
 output "session_bucket_name" {
   value = module.core.session_bucket_name
 }
