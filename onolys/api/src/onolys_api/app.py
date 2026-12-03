@@ -8,7 +8,6 @@ from functools import partial
 
 from fastapi import APIRouter, Depends, FastAPI
 from onolys_engine import ConfigError
-from pydantic import BaseModel
 
 from onolys_api.audio import routes as audio_routes
 from onolys_api.audio.ffmpeg import AudioTools, FfmpegTools
@@ -37,6 +36,7 @@ from onolys_api.pipeline.run import fail_run_attempt, make_run_handler
 from onolys_api.pipeline.start import maybe_start_first_run
 from onolys_api.rating import routes as rating_routes
 from onolys_api.rating.validate import rating_schema
+from onolys_api.routes.health import make_health_router
 from onolys_api.routes.local_blob import make_local_blob_router
 from onolys_api.sessions import input_routes
 from onolys_api.sessions import routes as session_routes
@@ -53,17 +53,10 @@ from onolys_api.utils import log
 from onolys_api.utils.api_docs import DESCRIPTION, add_error_responses
 from onolys_api.utils.config import Settings
 from onolys_api.utils.constants import LOCAL_ENVS
-from onolys_api.utils.errors import ERROR_RESPONSES
 from onolys_api.utils.http import install_http
 from onolys_api.voice import relay as voice_relay
 from onolys_api.voice import service as voice_service
 from onolys_api.voice.service import load_scenarios, make_interview_sweep_handler
-
-
-class Healthz(BaseModel):
-    status: str = "ok"
-    service_mode: str
-    code_version: str
 
 
 @dataclass(frozen=True)
@@ -198,16 +191,7 @@ def create_app(
     router = APIRouter(prefix="/v1")
     by_id = [Depends(log.bind_session)]  # sets session_id for lines logged during the request
 
-    @router.get(
-        "/healthz",
-        operation_id="getHealthz",
-        response_model=Healthz,
-        responses=ERROR_RESPONSES,
-        tags=["system"],
-        summary="Liveness (no auth)",
-    )
-    async def healthz() -> Healthz:
-        return Healthz(service_mode=settings.service_mode, code_version=settings.git_sha)
+    router.include_router(make_health_router(settings))
 
     if not mode.relay:
         cached: list = []
