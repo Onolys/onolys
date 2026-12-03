@@ -22,9 +22,9 @@ from onolys_engine.implementation.utils.constants import (
 )
 
 
-# A docstring here would change the public product API schema.
-# A record of the provider and settings used to transcribe audio.
-class SttRun(BaseModel):  # noqa: D101
+class SttRun(BaseModel):
+    """Records which provider and settings were used to transcribe the audio."""
+
     provider: str
     model: str
     location: str | None = None

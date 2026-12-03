@@ -1340,7 +1340,10 @@ export interface components {
             provider?: string;
             run?: components["schemas"]["SttRun"] | null;
         };
-        /** SttRun */
+        /**
+         * SttRun
+         * @description Records which provider and settings were used to transcribe the audio.
+         */
         SttRun: {
             /** Adapter Version */
             adapter_version: string;

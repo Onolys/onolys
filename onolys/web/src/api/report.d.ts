@@ -204,6 +204,9 @@ export interface CodedSpan2 {
 export interface Models {
   [k: string]: string;
 }
+/**
+ * Records which provider and settings were used to transcribe the audio.
+ */
 export interface SttRun {
   provider: Provider;
   model: Model;

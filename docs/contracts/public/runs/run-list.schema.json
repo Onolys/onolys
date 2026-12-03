@@ -225,6 +225,7 @@
       "type": "object"
     },
     "SttRun": {
+      "description": "Records which provider and settings were used to transcribe the audio.",
       "properties": {
         "adapter_version": {
           "title": "Adapter Version",

@@ -1067,6 +1067,7 @@
       "type": "object"
     },
     "SttRun": {
+      "description": "Records which provider and settings were used to transcribe the audio.",
       "properties": {
         "provider": {
           "title": "Provider",
