@@ -67,9 +67,7 @@ Enforcement: the reviewer reads these rules against the diff. Detected duplicate
 
 ## Docs and tests
 
-12. **Plain-words docstrings.** (Flag)
-    - Do: say what it does, and why if not obvious.
-    - Don't: reference spec or planning ids (`PRD R6`, `SP09`, `FX46`).
+12. **Plain-words comment on every named function and class.** (Flag) Every named function, method, class and React component in a package's `src/` has a 1-2 line comment: Python docstring, TS `/** ... */`. Say what it does, and why if not obvious. Don't restate the name, reference spec or planning ids (`PRD R6`, `SP09`, `FX46`), or describe types the signature already shows. Exempt: lambdas, inline callbacks, nested helpers, `__init__`/dunders, tests, `tools/`, `scripts/`, generated files. Lint enforces public Python functions, methods and classes and all top-level TS functions and classes.
 
 13. **One `architecture.md`, kept current, instead of ADRs.** (Flag)
     - Do: update it when the design changes.

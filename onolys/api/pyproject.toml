@@ -52,7 +52,7 @@ line-length = 100
 target-version = "py312"
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "UP", "B", "TID251"]
+select = ["E", "F", "I", "UP", "B", "TID251", "D101", "D102", "D103"]
 
 # Ownerless helpers are reserved for eval; product sweeps explicitly allow only their query.
 [tool.ruff.lint.flake8-tidy-imports.banned-api]
@@ -108,6 +108,36 @@ markers = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
+"!src/**" = ["D101", "D102", "D103"]
 "tests/**" = ["E501"]
 # The Firestore contract tests exercise the explicit ownerless API itself.
 "tests/external/firestore/test_documents.py" = ["TID251"]
+
+# Existing docstring gaps. Remove each batch's entries once it is documented.
+# A1
+"src/onolys_api/external/firestore/**" = ["D101", "D102", "D103"]
+"src/onolys_api/external/gcs/**" = ["D101", "D102", "D103"]
+# A2
+"src/onolys_api/external/cloud_tasks/**" = ["D101", "D102", "D103"]
+"src/onolys_api/external/email/**" = ["D101", "D102", "D103"]
+"src/onolys_api/external/firebase_auth/**" = ["D101", "D102", "D103"]
+"src/onolys_api/external/stt/**" = ["D101", "D102", "D103"]
+"src/onolys_api/external/voice/**" = ["D101", "D102", "D103"]
+# A3
+"src/onolys_api/routes/**" = ["D101", "D102", "D103"]
+# A4
+"src/onolys_api/auth/**" = ["D101", "D102", "D103"]
+"src/onolys_api/utils/**" = ["D101", "D102", "D103"]
+"src/onolys_api/{app,factory}.py" = ["D101", "D102", "D103"]
+# A5
+"src/onolys_api/tasks/**" = ["D101", "D102", "D103"]
+"src/onolys_api/voice/**" = ["D101", "D102", "D103"]
+# A6
+"src/onolys_api/audio/**" = ["D101", "D102", "D103"]
+"src/onolys_api/email/**" = ["D101", "D102", "D103"]
+"src/onolys_api/pipeline/**" = ["D101", "D102", "D103"]
+"src/onolys_api/rating/**" = ["D101", "D102", "D103"]
+"src/onolys_api/reports/**" = ["D101", "D102", "D103"]
+"src/onolys_api/runs/**" = ["D101", "D102", "D103"]
+"src/onolys_api/sessions/**" = ["D101", "D102", "D103"]
+"src/onolys_api/usage/**" = ["D101", "D102", "D103"]

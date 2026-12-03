@@ -3,6 +3,15 @@ import { baseEslintConfig } from "./config/eslint.base.js";
 export default await baseEslintConfig({
   appRoot: import.meta.dirname,
   ignores: ["src/api/schema.d.ts", "src/api/report.d.ts"],
+  jsdocBaseline: [
+    // W1
+    "src/design-system/**",
+    // W2
+    "src/api/**",
+    "src/app/**",
+    "src/features/**",
+    "src/{config,constants}.ts",
+  ],
   extra: ({ globals }) => [
     {
       // The design-system folder is shared with eval/web (no `@/` there): it imports only itself, by relative path.

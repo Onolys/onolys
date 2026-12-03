@@ -33,6 +33,18 @@ line-length = 100
 target-version = "py312"
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "UP", "B"]
+select = ["E", "F", "I", "UP", "B", "D101", "D102", "D103"]
 # Long lines are left to the formatter-free style used so far; the rest of the backend rules apply.
 ignore = ["E501"]
+
+[tool.ruff.lint.per-file-ignores]
+"!src/**" = ["D101", "D102", "D103"]
+
+# Existing docstring gaps. Remove each batch's entries once it is documented.
+# C1
+"src/onolys_eval/convert/**" = ["D101", "D102", "D103"]
+"src/onolys_eval/{canonical,cli,constants,contracts,fetch}.py" = ["D101", "D102", "D103"]
+# C2
+"src/onolys_eval/metrics/**" = ["D101", "D102", "D103"]
+"src/onolys_eval/summary/**" = ["D101", "D102", "D103"]
+"src/onolys_eval/{gold,manifest}.py" = ["D101", "D102", "D103"]

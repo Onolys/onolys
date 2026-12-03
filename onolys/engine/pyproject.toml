@@ -29,7 +29,7 @@ line-length = 100
 target-version = "py312"
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "UP", "B"]
+select = ["E", "F", "I", "UP", "B", "D101", "D102", "D103"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -43,4 +43,16 @@ markers = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
+"!src/**" = ["D101", "D102", "D103"]
 "tests/**" = ["E501"]
+
+# Existing docstring gaps. Remove each batch's entries once it is documented.
+# E1
+"src/onolys_engine/implementation/steps/**" = ["D101", "D102", "D103"]
+# E2
+"src/onolys_engine/implementation/llm/**" = ["D101", "D102", "D103"]
+"src/onolys_engine/implementation/scoring/**" = ["D101", "D102", "D103"]
+# E3
+"src/onolys_engine/implementation/core/**" = ["D101", "D102", "D103"]
+"src/onolys_engine/implementation/report/**" = ["D101", "D102", "D103"]
+"src/onolys_engine/implementation/utils/**" = ["D101", "D102", "D103"]
