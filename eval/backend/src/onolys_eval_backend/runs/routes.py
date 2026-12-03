@@ -35,6 +35,7 @@ logger = logging.getLogger(__name__)
     "/v1/runs", response_model=LaunchResult, responses={409: {"model": DuplicateRunsResponse}},
 )
 def post_run(request: Request, body: RunRequest):
+    """Start one run per evaluation and model configuration from the selected input."""
     try:
         launch_id, runs = create_run(
             request.app.state.services,

@@ -12,6 +12,7 @@ from onolys_eval_backend.eval_group import read_record
 
 
 def _respect_cancel(saved, updates):
+    """Keep a terminal update consistent with cancellation recorded during the tick."""
     if (saved.get("cancel_requested")
             and updates.get("status") in TERMINAL_RUN_STATES):
         status = "partial" if updates.get("done_units", 0) > 0 else "cancelled"
@@ -23,6 +24,7 @@ class LeaseOps:
     """Mixed into the repository; uses its `db`, `runs` and `slots`."""
 
     def claim_slot(self, provider, run_id, eval_run_id, cap, *, owner=None):
+        """Reserve provider capacity for a cell while checking any supplied tick owner."""
         ref = self.slots.document(provider)
 
         def claim(transaction):
@@ -46,6 +48,7 @@ class LeaseOps:
         return in_transaction(self.db, claim)
 
     def release_slot(self, provider, run_id, *, eval_run_id=None, owner=None):
+        """Free a cell's provider capacity if the caller still holds any required tick lease."""
         ref = self.slots.document(provider)
 
         def release(transaction):
@@ -60,9 +63,11 @@ class LeaseOps:
         in_transaction(self.db, release)
 
     def get_slots(self, provider):
+        """Read which cells hold provider capacity, treating a missing record as empty."""
         return read_record(self.db, self.slots.document(provider)) or {'holders': {}}
 
     def claim_tick(self, run_id, n, at, owner, until):
+        """Advance the tick sequence only if the run is active and the lease is free."""
         ref = self.runs.document(run_id)
 
         def claim(transaction):
@@ -80,6 +85,7 @@ class LeaseOps:
         return in_transaction(self.db, claim)
 
     def save_tick(self, run_id, owner, updates, folded_ids=(), prices=None):
+        """Persist progress and newly folded cell usage only while the same tick owns the run."""
         ref = self.runs.document(run_id)
 
         def save(transaction):
@@ -94,6 +100,7 @@ class LeaseOps:
         return in_transaction(self.db, save)
 
     def release_tick(self, run_id, owner):
+        """Clear the lease only if it still belongs to this tick."""
         ref = self.runs.document(run_id)
 
         def release(transaction):

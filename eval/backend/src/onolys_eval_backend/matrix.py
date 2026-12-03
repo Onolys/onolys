@@ -12,6 +12,7 @@ class SelectionError(ValueError):
 
 
 class RunTooLarge(ValueError):
+    """The planned work exceeds the cell limit for a single run or the whole launch."""
     def __init__(self, count: int):
         self.count = count
         super().__init__(
@@ -21,6 +22,7 @@ class RunTooLarge(ValueError):
 
 
 def combo_key(combo: dict) -> str:
+    """Use model/tier/effort as the stable identity for a model configuration."""
     return f"{combo['model']}/{combo['tier']}/{combo['effort']}"
 
 

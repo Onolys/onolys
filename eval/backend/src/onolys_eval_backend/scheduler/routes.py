@@ -6,6 +6,7 @@ from onolys_eval_backend.eval_cells import RouteSnapshot
 
 
 def route_snapshot(services, preset: str, combo: dict) -> RouteSnapshot:
+    """Resolve the selected tier and effort against the preset's middle route for replay."""
     model = services.models.get(combo["model"])
     if model is None:
         raise InputError("Unknown eval model.")

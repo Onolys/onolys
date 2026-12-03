@@ -22,10 +22,12 @@ from onolys_eval_backend.constants import ACTIVE_RUN_STATES, ZERO_USAGE, ModelKi
 
 
 class _Record(Doc):
+    """Firestore document model that retains fields beyond the shared document metadata."""
     model_config = ConfigDict(extra="allow")
 
 
 def _utc_iso():
+    """Current UTC time in ISO format for cancellation timestamps."""
     return datetime.now(UTC).isoformat()
 
 
@@ -38,6 +40,7 @@ def read_record(db: Db, ref):
 
 
 def update_record(db: Db, ref, updates):
+    """Apply a partial Firestore update and raise KeyError if the document is gone."""
     try:
         update_unowned_doc(db, ref.path, updates)
     except NotFoundError as exc:
@@ -45,6 +48,7 @@ def update_record(db: Db, ref, updates):
 
 
 def session_entry(dataset_session_id: str, order: int, transcript_sha256: str) -> dict:
+    """Pin the transcript hash for reruns and start the session at its first cell."""
     return {
         "dataset_session_id": dataset_session_id,
         "order": order,
@@ -125,6 +129,7 @@ class RunOps:
     """Mixed into the repository; uses its `db` and `runs`."""
 
     def create_group(self, run_id, data):
+        """Insert a run with a sortable creation timestamp and reject an existing ID."""
         from google.api_core.exceptions import AlreadyExists
 
         try:
@@ -136,12 +141,15 @@ class RunOps:
             raise ValueError('Run already exists') from exc
 
     def get_run(self, run_id):
+        """Read the saved fields as JSON-ready data, or None if the run is missing."""
         return read_record(self.db, self.runs.document(run_id))
 
     def delete_run(self, run_id):
+        """Remove the run's rollup document from Firestore."""
         self.runs.document(run_id).delete()
 
     def find_duplicate_runs(self, dedupe_key: str, uid: str) -> list[dict]:
+        """Find visible queued, running or completed runs with the same execution settings."""
         fields = ("combo_key", "engine", "status", "created_at", "engine_version")
         page = query_unowned(
             self.db, self.runs.id, _Record,
@@ -184,9 +192,11 @@ class RunOps:
         }, len(ordered) > limit)
 
     def update_run(self, run_id, updates):
+        """Patch the supplied fields on an existing run's rollup document."""
         update_record(self.db, self.runs.document(run_id), updates)
 
     def cancel_run(self, run_id, at=None):
+        """Request cancellation for an active run and preserve its first cancellation time."""
         ref = self.runs.document(run_id)
 
         def cancel(transaction):
@@ -202,6 +212,7 @@ class RunOps:
         return in_transaction(self.db, cancel)
 
     def list_active_runs(self, limit: int = 100, cursor: str | None = None):
+        """Page through active runs and deletions in document ID order for recovery."""
         return query_unowned(
             self.db, self.runs.id, _Record,
             where=(("status", "in", sorted({*ACTIVE_RUN_STATES, "deleting"})),),

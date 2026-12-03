@@ -23,6 +23,7 @@ def utc_now() -> datetime:
 
 
 def parse_stamp(stamp: str | None) -> datetime | None:
+    """Read an ISO lease timestamp, returning None if it is missing or malformed."""
     try:
         return datetime.fromisoformat(stamp) if stamp else None
     except ValueError:

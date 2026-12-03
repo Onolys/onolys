@@ -16,6 +16,7 @@ from onolys_eval_backend.runs.responses import SavedInputUnavailable
 
 
 def dataset_sources(services, body):
+    """Use manifest sessions in request order, with their saved coding spans and gold files."""
     ref = body.input
     manifest = read_dataset(services.datasets, ref.dataset_id)
     sessions = {s.session_id: s for s in manifest.sessions}
@@ -44,6 +45,7 @@ def dataset_sources(services, body):
 
 
 def upload_sources(services, body, owner_uid):
+    """Use an owned, ready upload and apply any request overrides to its saved settings."""
     ref = body.input
     upload = owned_upload(services.repository, ref.upload_id, owner_uid)
     if upload is None:

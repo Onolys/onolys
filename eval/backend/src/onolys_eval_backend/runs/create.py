@@ -39,15 +39,18 @@ _model_kind_adapter = TypeAdapter(ModelKind)
 
 
 def now():
+    """Current UTC time in ISO format for run creation and failure records."""
     return datetime.now(UTC).isoformat()
 
 
 def _provenance(git_sha: str | None) -> dict:
+    """Use the same monorepo revision for eval and engine provenance."""
     identity = engine_identity(git_sha)
     return {**identity, "eval_git_sha": identity["engine_git_sha"]}
 
 
 def _enqueue_tick(services, rid):
+    """Queue the first scheduling round and mark the saved run failed if enqueueing fails."""
     try:
         services.queue.enqueue(
             "tick", {"eval_run_id": rid, "n": 1}, task_id=f"{rid}-tick-1"
@@ -68,6 +71,7 @@ def _run_doc(
     sessions: list[EvalSession],
     session_set_hash,
 ):
+    """Build a queued run with pinned inputs and a fingerprint for detecting duplicate work."""
     ref = settings["input"]
     input_id = "dataset_id" if "dataset_id" in ref else "upload_id"
     execution = {
@@ -115,6 +119,7 @@ def _run_doc(
 
 
 def _session_entries(sessions: list[EvalSession]) -> dict:
+    """Index the ordered sessions by saved ID and pin their transcript hashes."""
     return {
         session.sid: session_entry(
             session.dataset_session_id, order, session.transcript_ref.sha256
@@ -124,6 +129,7 @@ def _session_entries(sessions: list[EvalSession]) -> dict:
 
 
 def _persist_run(services, doc):
+    """Store a new run, queue its first tick and report the resulting status."""
     rid = uuid4().hex
     services.repository.create_group(rid, {**doc, "eval_run_id": rid})
     _enqueue_tick(services, rid)
@@ -136,6 +142,7 @@ def _persist_run(services, doc):
 
 
 def _check_model_kind(engine_name: str, engine: Engine, model_id: str, kind: ModelKind) -> None:
+    """Reject provider model kinds that the selected evaluation pipeline cannot use."""
     allowed_pipeline = engine.allowed_pipeline
     if allowed_pipeline is None:
         raise ConfigError(f"Evaluation {engine_name!r} has no model kind.")

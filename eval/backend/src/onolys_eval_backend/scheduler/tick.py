@@ -45,6 +45,7 @@ logger = logging.getLogger(__name__)
 
 
 def _save(services, eval_run_id: str, doc: dict, folded_ids=()) -> None:
+    """Persist scheduler progress and usage under the lease, with empty rates if pricing fails."""
     updates = {k: doc[k] for k in STATE_KEYS if k in doc}
     if "finished_at" in doc:
         updates["finished_at"] = doc["finished_at"]
@@ -101,6 +102,7 @@ def run_tick(services, eval_run_id: str, n: int, *, continuation_key: str | None
 
 
 def _cancel_latest(services, eval_run_id, doc, cells):
+    """Recheck ownership and apply any cancellation recorded after the tick began."""
     latest = services.repository.get_run(eval_run_id) or {}
     if latest.get("tick_owner") != doc["_tick_owner"]:
         raise TickOwnershipLost()
@@ -113,6 +115,7 @@ def _cancel_latest(services, eval_run_id, doc, cells):
 
 
 def _run_owned_tick(services, eval_run_id, doc):
+    """Fold finished cells, reclaim capacity and admit new work while the run is active."""
     cells = plan_cells(doc)
     if doc["status"] == "queued":
         doc["status"] = "running"

@@ -52,6 +52,7 @@ def fold_session(services, doc: dict, sid: str, cells: list[dict], run=None) -> 
 
 
 def record_started(entry, cell, run_id, attempt):
+    """Store the attempt reference and mark it as the session's active work."""
     entry["runs"].append({
         "run_id": run_id, "combo_key": cell["combo_key"], "engine": cell["engine"],
         "repeat": cell["repeat"], "attempt": attempt, "status": "running",
@@ -61,6 +62,7 @@ def record_started(entry, cell, run_id, attempt):
 
 
 def rollup(doc: dict) -> None:
+    """Set the run's final status and finish time once every unit is accounted for."""
     if doc["completed_units"] + doc["cancelled_units"] < doc["total_units"]:
         return
     done = doc["done_units"]

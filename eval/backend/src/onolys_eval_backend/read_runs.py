@@ -67,6 +67,7 @@ def run_summary(rid, run, uid):
 
 
 def _decode_cursor(cursor):
+    """Recover the timezone-aware timestamp and run ID for paging, or reject an invalid token."""
     try:
         created_at, rid = json.loads(base64.urlsafe_b64decode(cursor.encode()))
         if isinstance(created_at, str) and isinstance(rid, str) and valid_record_id(rid):
@@ -79,6 +80,7 @@ def _decode_cursor(cursor):
 
 
 def _encode_cursor(created_at, rid):
+    """Pack the last row's timestamp and run ID into an opaque pagination token."""
     return base64.urlsafe_b64encode(json.dumps([created_at, rid]).encode()).decode()
 
 
@@ -102,6 +104,7 @@ def history(
 
 @router.get("/v1/runs/{run_id}", response_model=RunDetail)
 def run_detail(request: Request, run_id: str):
+    """Get a saved run with live unit statuses and progress counts."""
     services = request.app.state.services
     uid = request.state.user_uid
     run = require_run(services.repository, run_id, uid)
@@ -128,6 +131,7 @@ def run_detail(request: Request, run_id: str):
 
 @router.get("/v1/runs/{run_id}/units/{unit_id}/output", response_model=dict[str, object])
 def unit_output(request: Request, run_id: str, unit_id: str):
+    """Get the stored output for a unit belonging to the requested run."""
     services = request.app.state.services
     run = require_run(services.repository, run_id, request.state.user_uid)
     # Only units of this eval run resolve: a run id from another group, or any path, is a 404.
@@ -139,6 +143,7 @@ def unit_output(request: Request, run_id: str, unit_id: str):
 
 @router.post("/v1/runs/{run_id}/rerun", response_model=RerunResult)
 def rerun(request: Request, run_id: str, body: RerunRequest | None = None):
+    """Start a fresh run using the saved model route and original inputs."""
     services = request.app.state.services
     saved = require_run(services.repository, run_id, request.state.user_uid, write=True)
     try:

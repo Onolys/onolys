@@ -234,7 +234,10 @@ export type paths = {
          */
         get: operations["history_v1_runs_get"];
         put?: never;
-        /** Post Run */
+        /**
+         * Post Run
+         * @description Start one run per evaluation and model configuration from the selected input.
+         */
         post: operations["post_run_v1_runs_post"];
         delete?: never;
         options?: never;
@@ -249,7 +252,10 @@ export type paths = {
             path?: never;
             cookie?: never;
         };
-        /** Run Detail */
+        /**
+         * Run Detail
+         * @description Get a saved run with live unit statuses and progress counts.
+         */
         get: operations["run_detail_v1_runs__run_id__get"];
         put?: never;
         post?: never;
@@ -307,7 +313,10 @@ export type paths = {
         };
         get?: never;
         put?: never;
-        /** Rerun */
+        /**
+         * Rerun
+         * @description Start a fresh run using the saved model route and original inputs.
+         */
         post: operations["rerun_v1_runs__run_id__rerun_post"];
         delete?: never;
         options?: never;
@@ -322,7 +331,10 @@ export type paths = {
             path?: never;
             cookie?: never;
         };
-        /** Unit Output */
+        /**
+         * Unit Output
+         * @description Get the stored output for a unit belonging to the requested run.
+         */
         get: operations["unit_output_v1_runs__run_id__units__unit_id__output_get"];
         put?: never;
         post?: never;
@@ -451,7 +463,10 @@ export type components = {
             /** Upload Id */
             upload_id: string;
         };
-        /** CancelResult */
+        /**
+         * CancelResult
+         * @description The run state and recorded cancellation time after a cancellation request.
+         */
         CancelResult: {
             /** Cancelled At */
             cancelled_at?: string | null;
@@ -518,7 +533,10 @@ export type components = {
             start_ms?: null;
             start_turn: number;
         });
-        /** Combo */
+        /**
+         * Combo
+         * @description One model configuration combining a model, a tier and a reasoning effort.
+         */
         Combo: {
             /** Effort */
             effort: string;
@@ -721,7 +739,10 @@ export type components = {
             /** Turn Id */
             turn_id: string;
         };
-        /** CreatedRun */
+        /**
+         * CreatedRun
+         * @description A newly saved run for one evaluation and model configuration.
+         */
         CreatedRun: {
             /** Combo Key */
             combo_key: string;
@@ -779,7 +800,10 @@ export type components = {
             /** Reason */
             reason: string;
         };
-        /** DatasetInput */
+        /**
+         * DatasetInput
+         * @description A reference dataset and the sessions selected from its manifest.
+         */
         DatasetInput: {
             /** Dataset Id */
             dataset_id: string;
@@ -869,12 +893,18 @@ export type components = {
             /** Uncoded Url */
             uncoded_url?: string | null;
         };
-        /** DeleteRequest */
+        /**
+         * DeleteRequest
+         * @description Confirm which saved run to delete by repeating its ID.
+         */
         DeleteRequest: {
             /** Confirm Run Id */
             confirm_run_id: string;
         };
-        /** DuplicateMatch */
+        /**
+         * DuplicateMatch
+         * @description A duplicate warning with the existing runs that match the launch.
+         */
         DuplicateMatch: {
             /**
              * Code
@@ -884,7 +914,10 @@ export type components = {
             /** Matches */
             matches: components["schemas"]["DuplicateRun"][];
         };
-        /** DuplicateRun */
+        /**
+         * DuplicateRun
+         * @description A visible active or completed run matching the requested execution settings.
+         */
         DuplicateRun: {
             /** Combo Key */
             combo_key: string;
@@ -902,7 +935,10 @@ export type components = {
              */
             status: "done" | "queued" | "running";
         };
-        /** DuplicateRunsResponse */
+        /**
+         * DuplicateRunsResponse
+         * @description A conflict response listing the runs that already use the requested settings.
+         */
         DuplicateRunsResponse: {
             error: components["schemas"]["DuplicateMatch"];
         };
@@ -931,7 +967,10 @@ export type components = {
             /** Version */
             version?: string | null;
         };
-        /** ErrorCode */
+        /**
+         * ErrorCode
+         * @description A public error identifier that clients can look up in the error catalog.
+         */
         ErrorCode: {
             /** Code */
             code: string;
@@ -1038,7 +1077,10 @@ export type components = {
             /** Turn Id */
             turn_id: string;
         };
-        /** InputRef */
+        /**
+         * InputRef
+         * @description The source of the transcripts for a run, either dataset sessions or a saved upload.
+         */
         InputRef: {
             /** Dataset Id */
             dataset_id?: string | null;
@@ -1073,7 +1115,10 @@ export type components = {
             /** Withheld */
             withheld?: boolean;
         };
-        /** LaunchResult */
+        /**
+         * LaunchResult
+         * @description The runs created together from one selection of evaluations and model configurations.
+         */
         LaunchResult: {
             /** Launch Id */
             launch_id: string;
@@ -1434,12 +1479,18 @@ export type components = {
             /** Tabs */
             tabs: components["schemas"]["ReportSummary"][];
         };
-        /** RerunRequest */
+        /**
+         * RerunRequest
+         * @description Optionally replace the display name when creating a run from saved inputs.
+         */
         RerunRequest: {
             /** Name */
             name?: string | null;
         };
-        /** RerunResult */
+        /**
+         * RerunResult
+         * @description A fresh run and its launch ID, created from a saved configuration.
+         */
         RerunResult: {
             /** Combo Key */
             combo_key: string;
@@ -1455,7 +1506,10 @@ export type components = {
              */
             status: "queued" | "running" | "done" | "failed" | "cancelled" | "partial" | "deleting";
         };
-        /** RunDetail */
+        /**
+         * RunDetail
+         * @description A saved run with its per-unit progress and results summary.
+         */
         RunDetail: {
             /** Can Manage */
             can_manage: boolean;
@@ -1528,14 +1582,20 @@ export type components = {
             unpriced_units: number;
             usage: components["schemas"]["Usage"];
         };
-        /** RunHistory */
+        /**
+         * RunHistory
+         * @description One page of visible runs with a cursor when more results are available.
+         */
         RunHistory: {
             /** Next Cursor */
             next_cursor?: string | null;
             /** Runs */
             runs: components["schemas"]["RunSummary"][];
         };
-        /** RunRequest */
+        /**
+         * RunRequest
+         * @description Inputs and execution choices used to create a launch of evaluation runs.
+         */
         RunRequest: {
             /**
              * Allow Duplicates
@@ -1568,7 +1628,10 @@ export type components = {
              */
             share_reference?: boolean;
         };
-        /** RunSummary */
+        /**
+         * RunSummary
+         * @description The saved configuration and progress shown in run history.
+         */
         RunSummary: {
             /** Can Manage */
             can_manage: boolean;
@@ -1639,7 +1702,10 @@ export type components = {
             unpriced_units: number;
             usage: components["schemas"]["Usage"];
         };
-        /** RunUnit */
+        /**
+         * RunUnit
+         * @description The progress and available results for one planned session repeat.
+         */
         RunUnit: {
             /** Attempt */
             attempt?: number;
@@ -1682,7 +1748,10 @@ export type components = {
             /** Warnings */
             warnings?: string[];
         };
-        /** SavedRun */
+        /**
+         * SavedRun
+         * @description The identity and current state of a persisted evaluation run.
+         */
         SavedRun: {
             /** Run Id */
             run_id: string;
@@ -1706,7 +1775,10 @@ export type components = {
                 [key: string]: number;
             };
         };
-        /** Selection */
+        /**
+         * Selection
+         * @description The models, tiers and reasoning efforts to expand into run configurations.
+         */
         Selection: {
             /** Efforts */
             efforts?: string[];
@@ -1827,7 +1899,10 @@ export type components = {
             /** R */
             r: number;
         };
-        /** UnitError */
+        /**
+         * UnitError
+         * @description A unit failure with an error code and optional client-facing detail.
+         */
         UnitError: {
             /** Code */
             code: string;
@@ -1841,7 +1916,10 @@ export type components = {
             /** Message */
             message: string;
         };
-        /** UploadInput */
+        /**
+         * UploadInput
+         * @description A saved upload used as the only session for a run.
+         */
         UploadInput: {
             /** Upload Id */
             upload_id: string;
@@ -1879,7 +1957,10 @@ export type components = {
             /** Url */
             url: string;
         };
-        /** Usage */
+        /**
+         * Usage
+         * @description Token counts for completed work, with call count and cost when available.
+         */
         Usage: {
             /** Calls */
             calls?: number;
