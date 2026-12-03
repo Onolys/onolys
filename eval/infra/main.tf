@@ -84,7 +84,6 @@ module "environment" {
   worker_max_instances = 4
   llm_secrets          = var.llm_secrets
   stt_secrets          = var.stt_secrets
-  secret_versions      = var.secret_versions
   placeholder_image    = var.placeholder_image
   datasets_bucket      = local.datasets_bucket
 

@@ -31,20 +31,6 @@ variable "worker_max_instances" {
   type        = number
 }
 
-variable "secret_versions" {
-  description = "Secret Manager version numbers keyed by the Cloud Run environment variable name."
-  type        = map(string)
-  nullable    = false
-  validation {
-    condition     = alltrue([for version in values(var.secret_versions) : can(regex("^[1-9][0-9]*$", version))])
-    error_message = "Secret Manager versions must be positive integer version IDs."
-  }
-  validation {
-    condition     = length(setsubtract(local.required_secret_versions, keys(var.secret_versions))) == 0
-    error_message = "Provide a Secret Manager version for each wired secret. Missing: ${join(", ", sort(tolist(setsubtract(local.required_secret_versions, keys(var.secret_versions)))))}."
-  }
-}
-
 variable "llm_secrets" {
   description = "Env-var name to BASE secret id for LLM provider keys; the module creates `<base>-eval`."
   type        = map(string)

@@ -70,12 +70,6 @@ variables {
   }
   cloud_run_reader_members         = []
   artifact_registry_reader_members = []
-  secret_versions = {
-    UID_HMAC_KEY      = "11"
-    GEMINI_API_KEY    = "12"
-    ANTHROPIC_API_KEY = "13"
-    OPENAI_API_KEY    = "14"
-  }
   llm_secrets = {
     GEMINI_API_KEY    = "gemini-api-key"
     ANTHROPIC_API_KEY = "anthropic-api-key"
@@ -379,14 +373,6 @@ run "voice_computed_fixtures_staging" {
     auth_project        = "onolys-staging"
     resend_secret_wired = true
     stt_secrets         = { DEEPGRAM_API_KEY = "deepgram-api-key" }
-    secret_versions = {
-      UID_HMAC_KEY      = "21"
-      GEMINI_API_KEY    = "22"
-      ANTHROPIC_API_KEY = "23"
-      OPENAI_API_KEY    = "24"
-      RESEND_API_KEY    = "25"
-      DEEPGRAM_API_KEY  = "26"
-    }
   }
   override_resource {
     target = google_service_account.voice
@@ -421,14 +407,6 @@ run "voice_least_privilege_staging" {
     auth_project        = "onolys-staging"
     resend_secret_wired = true
     stt_secrets         = { DEEPGRAM_API_KEY = "deepgram-api-key" }
-    secret_versions = {
-      UID_HMAC_KEY      = "21"
-      GEMINI_API_KEY    = "22"
-      ANTHROPIC_API_KEY = "23"
-      OPENAI_API_KEY    = "24"
-      RESEND_API_KEY    = "25"
-      DEEPGRAM_API_KEY  = "26"
-    }
   }
   override_resource {
     target = google_service_account.voice
@@ -481,22 +459,22 @@ run "voice_least_privilege_staging" {
     condition = {
       for entry in google_cloud_run_v2_service.api.template[0].containers[0].env :
       entry.name => entry.value_source[0].secret_key_ref[0].version if length(entry.value_source) > 0
-    } == { UID_HMAC_KEY = "21", RESEND_API_KEY = "25" }
-    error_message = "The API must pin the HMAC and Resend versions."
+    } == { UID_HMAC_KEY = "latest", RESEND_API_KEY = "latest" }
+    error_message = "The API must use the latest HMAC and Resend versions."
   }
   assert {
     condition = {
       for entry in google_cloud_run_v2_service.worker.template[0].containers[0].env :
       entry.name => entry.value_source[0].secret_key_ref[0].version if length(entry.value_source) > 0
-    } == { UID_HMAC_KEY = "21", RESEND_API_KEY = "25", GEMINI_API_KEY = "22", ANTHROPIC_API_KEY = "23", OPENAI_API_KEY = "24", DEEPGRAM_API_KEY = "26" }
-    error_message = "The worker must share the API's pins and pin each enabled LLM and STT key."
+    } == { UID_HMAC_KEY = "latest", RESEND_API_KEY = "latest", GEMINI_API_KEY = "latest", ANTHROPIC_API_KEY = "latest", OPENAI_API_KEY = "latest", DEEPGRAM_API_KEY = "latest" }
+    error_message = "The worker must use the latest HMAC, Resend and enabled LLM and STT secret versions."
   }
   assert {
     condition = {
       for entry in google_cloud_run_v2_service.voice.template[0].containers[0].env :
       entry.name => entry.value_source[0].secret_key_ref[0].version if length(entry.value_source) > 0
-    } == { UID_HMAC_KEY = "21" }
-    error_message = "The voice relay must use the same HMAC version as the API and worker."
+    } == { UID_HMAC_KEY = "latest" }
+    error_message = "The voice relay must use the latest HMAC version."
   }
   # Terraform 1.9 has no reflection over every resource of a type: inspect all existing
   # grant collections in this module, including optional email and provider-secret grants.
@@ -540,14 +518,6 @@ run "voice_computed_fixtures_prod" {
     auth_project        = "onolys"
     resend_secret_wired = true
     stt_secrets         = { DEEPGRAM_API_KEY = "deepgram-api-key" }
-    secret_versions = {
-      UID_HMAC_KEY      = "21"
-      GEMINI_API_KEY    = "22"
-      ANTHROPIC_API_KEY = "23"
-      OPENAI_API_KEY    = "24"
-      RESEND_API_KEY    = "25"
-      DEEPGRAM_API_KEY  = "26"
-    }
   }
   override_resource {
     target = google_service_account.voice
@@ -582,14 +552,6 @@ run "voice_least_privilege_prod" {
     auth_project        = "onolys"
     resend_secret_wired = true
     stt_secrets         = { DEEPGRAM_API_KEY = "deepgram-api-key" }
-    secret_versions = {
-      UID_HMAC_KEY      = "21"
-      GEMINI_API_KEY    = "22"
-      ANTHROPIC_API_KEY = "23"
-      OPENAI_API_KEY    = "24"
-      RESEND_API_KEY    = "25"
-      DEEPGRAM_API_KEY  = "26"
-    }
   }
   override_resource {
     target = google_service_account.voice
@@ -620,32 +582,6 @@ run "voice_least_privilege_prod" {
     ) : grant.member != "serviceAccount:voice@example.invalid"]) && module.core.api_signed_url_member != "serviceAccount:voice@example.invalid"
     error_message = "Voice must not acquire API/worker, provider-key, Resend, storage, queue, impersonation or other service grants."
   }
-}
-
-run "product_rejects_missing_enabled_resend_pin" {
-  command = plan
-  module {
-    source = "./modules/environment"
-  }
-  variables {
-    project             = "onolys-staging"
-    env                 = "staging"
-    resend_secret_wired = true
-  }
-  expect_failures = [var.secret_versions]
-}
-
-run "product_rejects_unpinned_hmac" {
-  command = plan
-  module {
-    source = "./modules/environment"
-  }
-  variables {
-    env             = "staging"
-    llm_secrets     = {}
-    secret_versions = { UID_HMAC_KEY = "latest" }
-  }
-  expect_failures = [var.secret_versions]
 }
 
 run "staging_release_resolver_is_read_only" {

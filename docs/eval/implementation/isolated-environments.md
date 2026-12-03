@@ -13,7 +13,7 @@ An eval launch starts at the public Cloud Run backend, `onolys-eval-backend-eval
 | Task identity | Cloud Tasks and the periodic Scheduler call the private worker using OIDC. The scheduler sweeps stale work. |
 | Routing and pricing | Both services execute with the configured eval routes. The image includes the product production route file for the catalog label and the bundled price book for cost estimates. |
 
-See [service configuration](../../../eval/infra/modules/environment/services.tf), [Firestore rules](../../../eval/firebase/firestore.rules) and the [Terraform root](../../../eval/infra/README.md). The default in-flight capacity is two cells per provider. Both services use matching pinned versions for the email allowlist and UID HMAC key. The worker also needs the provider credentials for its configured routes.
+The default in-flight capacity is two cells per provider. Terraform points both services at `latest` for the email allowlist and UID HMAC key. It also points the worker at `latest` for its configured provider credentials. [Service configuration](../../../eval/infra/modules/environment/services.tf) · [Firestore rules](../../../eval/firebase/firestore.rules) · [Terraform root](../../../eval/infra/README.md)
 
 ## Releases and logs
 

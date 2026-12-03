@@ -86,7 +86,7 @@ resource "google_cloud_run_v2_service" "voice" {
         value_source {
           secret_key_ref {
             secret  = module.secrets.uid_hmac_secret_id
-            version = var.secret_versions["UID_HMAC_KEY"]
+            version = "latest"
           }
         }
       }

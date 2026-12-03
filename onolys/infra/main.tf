@@ -49,7 +49,6 @@ module "environment" {
   session_cap_day          = var.session_cap_day
   llm_secrets              = var.llm_secrets
   stt_secrets              = var.stt_secrets
-  secret_versions          = var.secret_versions
   placeholder_image        = var.placeholder_image
   app_base_url             = var.app_base_url
   resend_secret_wired      = var.resend_secret_wired

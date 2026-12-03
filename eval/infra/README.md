@@ -22,18 +22,11 @@ The [Terraform wrapper](../../onolys/infra/tf.sh) reads the state backend from
 `onolys-eval-tfstate` with prefix `environment`. The `eval-deploy` workflow
 manages the services' image, `GIT_SHA` and live environment variables.
 
-Set `TF_VAR_secret_versions` to an eval-only JSON object keyed by environment
-variable name. Supply the reviewed positive version IDs for `UID_HMAC_KEY`,
-`ALLOWED_EMAILS` and every configured `llm_secrets` or `stt_secrets` key.
-Both eval services use the same HMAC and allowlist versions. The worker also
-uses the provider pins.
-
-Apply and verify the numbered references on both eval services before enabling
-image releases. The image workflow inherits the Terraform-managed references.
-Use the shared [rollout and rollback procedure](../../docs/onolys/reference/infra.md#pinning-and-rotating-cloud-run-secrets)
-with eval's own version map and state. After an allowlist change, confirm both
-services run the intended version and check that removed accounts are denied.
-During rollback, verify that the chosen allowlist still enforces intended access.
+Terraform configures new eval services to use `latest` for the HMAC key and
+email allowlist. The worker also uses `latest` for its provider credentials.
+Update the corresponding secret in the eval project's Secret Manager and
+redeploy or restart the services that use `latest`. After an allowlist change,
+check that removed accounts are denied. [Secret rotation guide](../../docs/onolys/reference/infra.md#rotating-cloud-run-secrets)
 
 Run from the repository root.
 
