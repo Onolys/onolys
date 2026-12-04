@@ -3,6 +3,9 @@ import type { SessionStatusDoc } from "./api/statusListener";
 
 /** Fixed values with no environment dependence. Per-environment values live in `config.ts`. */
 
+/** Browser-local choice for optional Google Analytics. */
+export const ANALYTICS_CONSENT_KEY = "onolys-analytics-consent";
+
 /** Firestore collection holding the PHI-free live status doc of each session. */
 export const SESSION_STATUS_COLLECTION = "session_status";
 export const SESSION_STATUS_STATES = {
