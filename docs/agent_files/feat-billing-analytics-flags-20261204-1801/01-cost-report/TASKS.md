@@ -8,17 +8,17 @@ Source of truth: `docs/agent_files/feat-billing-analytics-flags-20261204-1801/01
 
 | # | Task | Depends on | Status |
 |---|---|---|---|
-| 1 | Scaffold, CLI args, UTC windows | none | todo |
-| 2 | CI wiring (path filter, case table, prod-guards step) | 1 | todo |
-| 3 | Config files and category mapping | 1 | todo |
-| 4 | Attribution and conservation | 3 | todo |
-| 5 | Layers 1-6, eval view, warnings | 3, 4 | todo |
-| 6 | Design estimate and scenario (layer 7) | 5 | todo |
-| 7 | Render: text tables and CSV | 5, 6 | todo |
-| 8 | Source adapters, credentials, `--doctor` | 1, 3 | todo |
-| 9 | End-to-end run, degradation paths, exit codes | 7, 8 | todo |
-| 10 | Static guards and config drift tests | 8, 9 | todo |
-| 11 | Docs and indexes | 9 | todo |
+| 1 | Scaffold, CLI args, UTC windows | none | done |
+| 2 | CI wiring (path filter, case table, prod-guards step) | 1 | done |
+| 3 | Config files and category mapping | 1 | done |
+| 4 | Attribution and conservation | 3 | done |
+| 5 | Layers 1-6, eval view, warnings | 3, 4 | done |
+| 6 | Design estimate and scenario (layer 7) | 5 | done |
+| 7 | Render: text tables and CSV | 5, 6 | done |
+| 8 | Source adapters, credentials, `--doctor` | 1, 3 | done |
+| 9 | End-to-end run, degradation paths, exit codes | 7, 8 | done |
+| 10 | Static guards and config drift tests | 8, 9 | done |
+| 11 | Docs and indexes | 9 | done |
 
 ## Task 1 — Scaffold, CLI args, UTC windows
 What it is / what it means: The skeleton of the standalone PEP 723 script (not a workspace member, imports nothing from `onolys/` or `eval/`) plus window logic. Covers PRD Architecture, CLI, Windows, Decisions 1, 3, 4.
@@ -77,7 +77,7 @@ Done when: the docs link check passes and every new doc is linked from its index
 
 ## Owner steps
 From PRD Manual steps (not tasks; owner handles later):
-1. Create the Anthropic Admin key (and OpenAI admin key if used); store as `anthropic-admin-api-key`, `openai-admin-api-key` in project `onolys`.
+1. Create the Anthropic Admin key (and OpenAI admin key if used); store as `anthropic-admin-api-key`, `openai-admin-api-key` in project `onolys`. [Anthropic done: version 1 enabled. OpenAI: secret exists but has no version yet (2026-12-04 check), add the key value.]
 2. Grant own account BigQuery Data Viewer + Job User on the three billing datasets' projects, Firestore viewer on all three, Secret Manager accessor on the two secrets.
 3. After export tables appear (about a day), run `--doctor`; copy workspace/project ids into `config.toml`.
 4. Confirm export type is Standard usage cost (table `gcp_billing_export_v1_<ID>`).
