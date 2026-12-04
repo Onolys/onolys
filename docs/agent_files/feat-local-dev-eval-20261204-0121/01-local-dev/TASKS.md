@@ -1,5 +1,5 @@
 ---
-status: draft
+status: done
 summary: Seven tasks to ship the local app+eval launcher, dev.sh overrides, [local] run prefix, skill, docs and CI wiring.
 date: 2026-12-04
 ---
@@ -10,13 +10,13 @@ Source of truth: [PRD.md](PRD.md). All [RESOLVED] items are binding. Tests run i
 
 | # | Task | Depends on | Status |
 |---|---|---|---|
-| 1 | dev.sh overrides and reload | none | todo |
-| 2 | `[local]` run-name prefix | none | todo |
-| 3 | Launcher: preflight and key sourcing | 1 | todo |
-| 4 | Launcher: process orchestration and dry-run | 1, 3 | todo |
-| 5 | Docs page and index | 4 | todo |
-| 6 | Skill | 4, 5 | todo |
-| 7 | Launcher and docs tests, CI wiring | 4, 5 | todo |
+| 1 | dev.sh overrides and reload | none | done |
+| 2 | `[local]` run-name prefix | none | done |
+| 3 | Launcher: preflight and key sourcing | 1 | done |
+| 4 | Launcher: process orchestration and dry-run | 1, 3 | done |
+| 5 | Docs page and index | 4 | done |
+| 6 | Skill | 4, 5 | done |
+| 7 | Launcher and docs tests, CI wiring | 4, 5 | done |
 
 ## Task 1 — dev.sh overrides and reload
 What it is: `onolys/api/scripts/dev.sh` is stub-only with no reload; the launcher needs to reuse it without duplicating emulator logic (PRD Decision 1).
