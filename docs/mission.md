@@ -23,7 +23,7 @@ The whole session is coded unless the caller supplies a `coded_span` in millisec
 
 ## The report
 
-The report shows the codes, globals and summary scores with the evidence lines, then the tips. Its Notes carry method and limits only, with no citation or not-official line. Nothing in it changes the recording or the transcript.
+The report shows the codes, globals and summary scores with the evidence lines, then the tips. Nothing in it changes the recording or the transcript.
 
 ## Principles
 
