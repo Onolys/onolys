@@ -69,6 +69,14 @@ class LayerTests(unittest.TestCase):
         self.assertAlmostEqual(n["category_totals"]["llm"], 0.8)
         self.assertAlmostEqual(n["headline"], 5.2)
 
+    def test_layer7_scenario_uses_measured_units(self):
+        r = layers.run(srcs(), {"env": "prod", "scenarios": ["users=50,sessions=20,interviews=10,margin=70"]}, WIN)
+        l7 = r["layers"]["7"]
+        self.assertEqual(len(l7["scenarios"]), 1)
+        self.assertEqual(l7["scenarios"][0]["sources"]["usd_per_run"], "measured")
+        self.assertAlmostEqual(l7["scenarios"][0]["worst_case"]["per_user_day_usd"], 10 * 20 * 0.2 + 5 * 0.25)
+        self.assertEqual(self.build()["layers"]["7"]["scenarios"], [])
+
     def test_layer3_unit_costs(self):
         l3 = self.build()["layers"]["3"]
         self.assertAlmostEqual(l3["usd_per_audio_min"], 0.2)
@@ -104,9 +112,9 @@ class LayerTests(unittest.TestCase):
         self.assertEqual([s["service"] for s in l6["services"]], ["Cloud Run", "Weird Thing"])
         self.assertEqual(l6["interviews"]["count"], 2)
 
-    def test_layer7_slot_and_privacy(self):
+    def test_layer7_privacy(self):
         r = self.build()
-        self.assertIsNone(r["layers"]["7"])
+        self.assertIn("design", r["layers"]["7"])
         text = json.dumps(r)
         for ident in ("sid-a", "sid-iv", "sid-c"):
             self.assertNotIn(ident, text)

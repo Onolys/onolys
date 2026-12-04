@@ -1,10 +1,11 @@
-"""Build report layers 1-6 and the eval view as plain data; layer 7 (scenario) is a slot.
+"""Build report layers 1-7 and the eval view as plain data.
 
 Pure stdlib: no google or httpx imports. Sources are injected callables, so tests feed fixtures.
 `run(sources, cfg, window)`:
 
     cfg:     {"env": "prod"|"staging"|"eval", "net": bool (headline basis = net of credits),
-              "rules": list[categories.Rule] (optional, default categories.toml)}
+              "rules": list[categories.Rule] (optional, default categories.toml),
+              "scenarios": list of --scenario strings or scenario.parse_scenario dicts (optional)}
     window:  anything with `.days` (windows.EffectiveWindow works)
     sources: mapping of callables, each called as `fn(env, window)`:
 
@@ -22,7 +23,7 @@ Pure stdlib: no google or httpx imports. Sources are injected callables, so test
            "input_tokens": int, "output_tokens": int, "transcripts": int (default 1)}
 
 Result keys: env, basis, layers {"1".."6", "7": None}, warnings, notes, billing_empty.
-Layer 7 is filled by scenario.py. Nothing returned carries a uid or session id (only counts and $).
+Layer 7 is scenario.build(layers, cfg['scenarios']) (shape in scenario.py; prod/staging only). Nothing returned carries a uid or session id (only counts and $).
 """
 
 from __future__ import annotations
@@ -31,6 +32,7 @@ from collections import defaultdict
 
 import attribution
 import categories
+import scenario
 
 MONTH_DAYS = 365.25 / 12
 OTHER_WARN_SHARE = 0.02
@@ -298,6 +300,7 @@ def run(sources, cfg: dict, window) -> dict:
     })
     est = sum(float(r.get("cost_usd") or 0) for r in usage.get("runs", []))
     provider_usd = None if providers is None else sum(float(p.get("cost") or 0) for p in providers)
+    result["layers"]["7"] = scenario.build(result["layers"], cfg.get("scenarios", []))
     result["warnings"] = _warnings(l1, l2, est, provider_usd, users, window.days)
     result["reconciliation"] = {"billed": attr["billed"], "attributed": attr["attributed"]}
     return result
