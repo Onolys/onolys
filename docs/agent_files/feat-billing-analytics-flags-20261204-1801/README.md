@@ -41,23 +41,11 @@ No hard dependencies. Order only reduces merge conflicts. Files shared between 0
 
 ## Consolidated Risks / Open Questions
 
-### [OPEN]
-- 01: [OPEN] Real service and SKU descriptions for Speech-to-Text, Vertex Gemini Live (audio tokens) and Gemini API unseen; fill `categories.toml` from first export rows; warn when `other` > 2% of cost.
-- 01: [OPEN] Verify at implementation: Anthropic `cost_report` / `usage_report/messages` shapes, amount units (cents vs USD), `group_by` workspace, daily-only buckets; OpenAI `organization/costs` `group_by` project. Guard: warn when provider $ and Firestore estimate differ by >10x.
-- 01: [OPEN] Whether Chirp 3 bills retried transcription twice; default weight is duration only (retry cost amortized).
-- 01: [OPEN] Eval Firestore database id (default assumed); verify in `eval/infra`.
-- 02: [OPEN] Do config-level `page_location`/`page_title` override auto events (`first_visit`, `session_start`)? Verify in DebugView; fallback pass explicitly on every `track` and `set`.
-- 02: [OPEN] Enhanced measurement left on emits history-change page views with raw URLs. Mitigation: owner manual step + DebugView check; cannot be disabled from code.
-- 02: [OPEN] Real GA hosts beyond locked list (e.g. `stats.g.doubleclick.net`, `www.google.com`) may be needed; CSP has no report-uri, check console post-deploy; stub e2e cannot catch this.
-- 02: [OPEN] Default-on consent may not satisfy EU law if EU users arrive (locked; switch is one condition in `consent.ts`).
-- 02: [OPEN] First-view `page_referrer` = referrer origin only (default) vs blank.
-- 02: [OPEN] Settings toggle inline (default; single boolean) vs modal per design-rule 2.
-- 02: [OPEN] Analytics e2e project (own build, dummy id, port 4174, stubbed gtag.js/collect) adds CI time vs 5-min rule; default full suite + nightly, not PR smoke.
-- 03: [OPEN] OpenAPI shape of `403 feature_disabled` enum addition: confirm `test_authenticated_operations_document_email_verification_failure` and `test_public_contract` need only regeneration; adjust if they assert the 403 description.
-- 03: [OPEN] Whether `require_flag` on `GET /scenarios` breaks `NewInterviewPage` mid-session when flag flipped off (user sees 403 card). Accepted; confirm `ErrorCard` message reads sensibly.
-- 03: [OPEN] API cache clock injection: `TTLCache(timer=...)` fed by `app.state.clock`, or real time with patched timer in tests. Pick during implementation.
+### Open
+- None remain (all owner-answered 2026-12-04; see Resolved and Deferred below).
 
 ### [DEFERRED]
+- 01: [DEFERRED] SKU/service mapping for `categories.toml`: fill from real export rows after the owner runs a few sessions and interviews; ship initial mapping and warn when uncategorized > 2%.
 - 01: [DEFERRED] Splitting semi-variable infra (storage, logging, Cloud Run request CPU) from truly fixed; v1 divides all non-LLM/STT/voice $ by active users, overstating per-user cost at low volume.
 - 01: [DEFERRED] No ruff/lint job covers `scripts/`.
 - 02: [DEFERRED] API payloads (`report.models`, `run_info.provider`, `litellm_id`) carry model ids visible in devtools; changing needs contract change shared with eval.
@@ -70,6 +58,9 @@ No hard dependencies. Order only reduces merge conflicts. Files shared between 0
 - 01 (owner, 2026-12-04): `--scenario` interviews are a separate input, counted inside sessions; `interviews <= sessions` enforced.
 - 02 (owner, 2026-12-04): query allowlist `utm_*` + `ref` on all page views; no AI or cloud vendor named (only Google Analytics); hashed user id OK per lawyer, no GA user-deletion step.
 - 03 (owner, 2026-12-04): map-key `.`/`@` question obsolete; storage is `users_on`/`users_off` arrays.
+- 01 (owner, 2026-12-04): verify Anthropic/OpenAI API shapes and units against docs during implementation, warn when provider $ and Firestore estimate differ > 10x; Chirp 3 retry billing is the implementer's call (default weight by audio duration); eval Firestore uses the default database (verify in `eval/infra`); failed runs counted in all totals and on their own line (re-confirmed).
+- 02 (owner, 2026-12-04): cleaned `page_location`/`page_title` passed explicitly on every event; enhanced measurement already turned off in GA admin (DebugView check after deploy); full documented GA4 host set added to CSP up front, post-deploy console check; tracking on by default (no EU customers, lawyer approved); first-view referrer = origin only; banner is the standard bottom-of-page cookie notice and Settings gets an inline on/off switch; analytics e2e runs nightly only.
+- 03 (owner, 2026-12-04): verified-email rule uses the `email_verified` claim in the verified Firebase ID token (no extra lookup or store); overrides apply only when true, unverified callers get global/default, web only hides UI from `/v1/me`, API enforces `require_flag`. OpenAPI `403 feature_disabled`: regenerate, fix tests only if they assert wording. `require_flag` on `GET /scenarios` accepted, `ErrorCard` message must read sensibly. Cache clock injection is the implementer's call.
 
 ## Owner tasks
 

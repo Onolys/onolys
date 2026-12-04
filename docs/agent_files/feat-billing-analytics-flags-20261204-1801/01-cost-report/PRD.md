@@ -36,6 +36,7 @@ The owner will price Onolys per user per month and has no measured cost. Firesto
 **Eval view** (from eval Firestore): $ per eval run, per model, average per transcript; raw totals first; Firestore estimate shown beside the billed total with a ratio (no scaling).
 **Privacy.** Firestore reads use field selection, so transcripts, titles, goals and report text are never fetched. uids are used in memory only (distinct counts) and never printed or exported. When active users < 5 print "n=N: averages are near-individual, do not share".
 **Read-only.** No write calls, no DML SQL; a static test enforces it.
+**Warnings.** Print a warning when uncategorized (`other`) $ exceeds 2% of cost; when provider $ and the Firestore estimate differ by more than 10x. Initial `categories.toml` mapping ships with the script and is refined later from real export rows (Manual step 5).
 **Degradation.** Missing admin key: that provider is skipped with a printed note (its $ absent from layers 2-7, flagged). Empty or missing billing table: print notice, still print layer 1, skip 2-7 for that env, exit code 3.
 
 ## Architecture
@@ -96,14 +97,15 @@ Each pool is scaled so attributed = billed (scale factor printed in layer 3). Fa
 2. Grant own account: BigQuery Data Viewer + Job User on the three billing datasets' projects, Firestore viewer on all three, Secret Manager accessor on the two secrets.
 3. After export tables appear (about a day), run `--doctor`; copy workspace/project ids into `config.toml`.
 4. Confirm export type is Standard usage cost (table `gcp_billing_export_v1_<ID>`).
+5. After running a few sessions and interviews, share real export rows (Speech-to-Text, Vertex Gemini Live, Gemini API SKUs) so `categories.toml` can be refined; until then the initial mapping ships and the script warns when uncategorized > 2%.
 
 ## Risks / Open Questions
 - [RESOLVED: verified 2026-12-04 — each project is on its own billing account (onolys 01C837-…, onolys-staging 011842-…, onolys-eval 01A20B-…), so each owner-created dataset receives its own export; keep table discovery per dataset + project.id filter + --billing-dataset override] One billing account has one standard export. If all three projects share an account, only one dataset fills, and rows carry every project. Plan: discover the table per dataset and always filter `project.id`; add `--billing-dataset` override. Confirm account layout when tables appear.
-- [OPEN] Real service and SKU descriptions for Speech-to-Text, Vertex Gemini Live (audio tokens) and Gemini API are unseen; fill `categories.toml` from the first export rows. Warn when `other` > 2% of cost.
-- [OPEN] Verify against docs at implementation: Anthropic `cost_report` / `usage_report/messages` shapes, amount units (cents vs USD), `group_by` workspace, daily-only buckets; OpenAI `organization/costs` `group_by` project. Guard: warn when provider $ and Firestore estimate differ by >10x.
-- [OPEN] Whether Chirp 3 bills retried transcription twice; default weight is duration only (retry cost amortized).
+- [DEFERRED: fill from real export rows after owner runs a few sessions and interviews; ship initial mapping + warn when uncategorized > 2%] Real service and SKU descriptions for Speech-to-Text, Vertex Gemini Live (audio tokens) and Gemini API are unseen; fill `categories.toml` from the first export rows. Warn when `other` > 2% of cost.
+- [RESOLVED: verify against docs during implementation; warn when provider $ and Firestore estimate differ > 10x (owner)] Verify against docs at implementation: Anthropic `cost_report` / `usage_report/messages` shapes, amount units (cents vs USD), `group_by` workspace, daily-only buckets; OpenAI `organization/costs` `group_by` project. Guard: warn when provider $ and Firestore estimate differ by >10x.
+- [RESOLVED: implementer decides from billing data and code; default weight by audio duration (owner)] Whether Chirp 3 bills retried transcription twice; default weight is duration only (retry cost amortized).
 - [RESOLVED: interviews are a separate `--scenario` input and counted inside sessions (an interview creates a session); `interviews <= sessions` enforced (owner)] `interviews` <= `sessions` in `--scenario`.
-- [OPEN] Eval Firestore database id (default assumed); verify in `eval/infra`.
+- [RESOLVED: default database; verify in eval/infra (owner)] Eval Firestore database id (default assumed); verify in `eval/infra`.
 - [RESOLVED: Gemini Live and STT are real billed $, split by duration, per brief] ; [RESOLVED: no per-user rows; averages only]
 - [DEFERRED] Splitting semi-variable infra (storage, logging, Cloud Run request CPU) from truly fixed; v1 divides all non-LLM/STT/voice $ by active users, overstating per-user cost at low volume.
 - Risk: windows under 28 days overstate monthly per-user cost (weekly actives are heavier users); print a caution. Billing starts at enable date, so the first month is partial (handled by clamp). Few prod sessions give noisy averages, hence design estimate alongside. `invoice` and console may differ at Pacific day boundaries (note printed).
