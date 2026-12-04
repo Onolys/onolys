@@ -1,5 +1,5 @@
 ---
-status: draft
+status: approved
 summary: Cost reporting script, prod-only GA4 with consent, and Firestore-backed feature flags for Onolys
 date: 2026-12-04
 ---
@@ -94,7 +94,7 @@ Current state (verified from repo):
 | Active user | uid with ≥1 session or interview created in the window |
 | Fixed cost split | All billed $ not attributed as variable ÷ active users |
 | Design estimate | Constants in the script: 20 min audio, ~40k input / ~4k output tokens per run, 10 min interview, daily caps from `onolys/api` config defaults (`SESSION_CAP_DAY`, `AI_CAP_DAY`); printed with source |
-| Envs | `--env prod|staging|eval|all`. Prod: full breakdown (layers 1-7). Eval: layers 1-3 plus eval Firestore — the eval backend already stores per-cell `usage` and `usage_cost_usd` (`eval/backend/src/onolys_eval_backend/eval_cells.py:67-71`), so show cost per eval run, per model, and average per transcript, raw totals before averages. Staging: layers 1-3 from billing + provider APIs only |
+| Envs | `--env prod|staging|eval|all`. Prod: full breakdown (layers 1-7). Eval: layers 1-3 plus eval Firestore — the eval backend already stores per-cell `usage` and `usage_cost_usd` (`eval/backend/src/onolys_eval_backend/eval_cells.py:67-71`), so show cost per eval run, per model, and average per transcript, raw totals before averages. Staging: full breakdown (layers 1-7) like prod, reading the staging project's own Firestore (separate database, same schema as prod) |
 | Admin keys | Not in Secret Manager today (only normal `anthropic-api-key-<env>` / `openai-api-key-<env>`). Owner stores org-level admin keys once in project `onolys` as secrets `anthropic-admin-api-key` and `openai-admin-api-key`; script reads them via owner gcloud creds (env var override `ANTHROPIC_ADMIN_API_KEY` / `OPENAI_ADMIN_API_KEY`). Per-env split: owner has one Anthropic workspace and one OpenAI project/workspace per env; script groups provider cost by workspace and maps workspace → env via a small config (workspace ids filled in once). |
 | GA CSP | Add `https://www.googletagmanager.com` to `script-src` and `connect-src`; `https://*.google-analytics.com https://*.analytics.google.com` to `connect-src` and `img-src`; no `unsafe-inline` (gtag loaded as external script, config via JS). Eval inherits the hosts: accepted, harmless (no id there) |
 | GA code location | `onolys/web/src/app/analytics/` (not `@ds`, so eval web is untouched) |
