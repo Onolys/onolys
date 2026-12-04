@@ -1,5 +1,5 @@
 # Cost report config: one source for env -> GCP project / billing dataset / provider ids.
-# Workspace and project id lists are empty until the owner runs `--doctor` and copies them in.
+# Anthropic workspace ids filled from `--doctor`. OpenAI project ids pending owner key (still empty).
 # GCP project ids verified against onolys/infra/{prod,staging}/terraform.tfvars and
 # eval/infra/eval/terraform.tfvars (a test checks drift).
 # Admin keys live in Secret Manager project `onolys` (secret ids below).
@@ -7,8 +7,8 @@
 [envs.prod]
 gcp_project = "onolys"
 billing_dataset = "onolys_prod_billing"
-anthropic_workspace_ids = []  # filled from --doctor
-openai_project_ids = []  # filled from --doctor
+anthropic_workspace_ids = ["wrkspc_01Qbh167Ge1eQ5TCijLCs5qP"]  # onolys-prod, from --doctor
+openai_project_ids = []  # pending owner OpenAI admin key
 anthropic_admin_key_secret = "anthropic-admin-api-key"
 openai_admin_key_secret = "openai-admin-api-key"
 secret_project = "onolys"
@@ -16,8 +16,8 @@ secret_project = "onolys"
 [envs.staging]
 gcp_project = "onolys-staging"
 billing_dataset = "onolys_staging_billing"
-anthropic_workspace_ids = []  # filled from --doctor
-openai_project_ids = []  # filled from --doctor
+anthropic_workspace_ids = ["wrkspc_01565dm6WiwmgDdhWNQDuSPM"]  # onolys-staging, from --doctor
+openai_project_ids = []  # pending owner OpenAI admin key
 anthropic_admin_key_secret = "anthropic-admin-api-key"
 openai_admin_key_secret = "openai-admin-api-key"
 secret_project = "onolys"
@@ -25,8 +25,8 @@ secret_project = "onolys"
 [envs.eval]
 gcp_project = "onolys-eval"
 billing_dataset = "onolys_eval_billing"
-anthropic_workspace_ids = []  # filled from --doctor
-openai_project_ids = []  # filled from --doctor
+anthropic_workspace_ids = ["wrkspc_01FThKjSVuuozCxHzEJDAfza"]  # onolys-eval, from --doctor
+openai_project_ids = []  # pending owner OpenAI admin key
 anthropic_admin_key_secret = "anthropic-admin-api-key"
 openai_admin_key_secret = "openai-admin-api-key"
 secret_project = "onolys"
