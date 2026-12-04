@@ -25,7 +25,8 @@ Owner edits prompts/metrics, runs an eval on that local code, reads scores, then
 | Decision | Alternative rejected | Why | Owner |
 | --- | --- | --- | --- |
 | Local eval uses real `onolys-eval` (Auth, Firestore, datasets bucket) | Eval emulators | Real datasets + allowlist; no seeding | human |
-| Tag local runs `GIT_SHA=local-<short commit>` | Default `dev` / none | Distinguishable in History | agent call |
+| Tag local runs by prefixing the run name with `[local] ` (ENV=local only); `GIT_SHA` left unset | `GIT_SHA=local-<sha>` (invalid: `runs/versions.py` requires 40-hex) | Distinguishable in History, no provenance break | human |
+| App STT is real Google STT via owner's gcloud ADC (staging project); clear error if perms missing | Fixture STT | Realistic app run | human |
 | Keys: repo-root `.env.local` if present, else Secret Manager (ADC) | Stub/fake models | Stub scores meaningless | human |
 | "Run with local key": skill prints `.env.local` template, waits, then runs | Silent prompt / fail | Explicit, no guessing | human |
 | One `.env.local` shared by app and eval | Per-package env files | One place for keys | human |
