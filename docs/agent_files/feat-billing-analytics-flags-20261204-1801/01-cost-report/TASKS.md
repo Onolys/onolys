@@ -77,8 +77,8 @@ Done when: the docs link check passes and every new doc is linked from its index
 
 ## Owner steps
 From PRD Manual steps (not tasks; owner handles later):
-1. Create the Anthropic Admin key (and OpenAI admin key if used); store as `anthropic-admin-api-key`, `openai-admin-api-key` in project `onolys`. [Anthropic done: version 1 enabled. OpenAI: secret exists but has no version yet (2026-12-04 check), add the key value.]
-2. Grant own account BigQuery Data Viewer + Job User on the three billing datasets' projects, Firestore viewer on all three, Secret Manager accessor on the two secrets.
-3. After export tables appear (about a day), run `--doctor`; copy workspace/project ids into `config.toml`.
-4. Confirm export type is Standard usage cost (table `gcp_billing_export_v1_<ID>`).
+1. Create the Anthropic Admin key (and OpenAI admin key if used); store as `anthropic-admin-api-key`, `openai-admin-api-key` in project `onolys`. [done 2026-12-04: both keys version 1 enabled; `--doctor` key ok for both]
+2. Grant own account BigQuery Data Viewer + Job User on the three billing datasets' projects, Firestore viewer on all three, Secret Manager accessor on the two secrets. [done in effect: live `--doctor` and prod run read all sources]
+3. After export tables appear (about a day), run `--doctor`; copy workspace/project ids into `config.toml`. [done: Anthropic workspaces and OpenAI projects filled; OpenAI "Default project" left unmapped ($176.44 in last 7d shows as `unassigned`)]
+4. Confirm export type is Standard usage cost (table `gcp_billing_export_v1_<ID>`). [done: owner confirmed 2026-12-04]
 5. After a few sessions and interviews, share real export rows (Speech-to-Text, Vertex Gemini Live, Gemini API SKUs) so `categories.toml` can be refined.
