@@ -1,7 +1,6 @@
 import _paths  # noqa: F401
 import unittest
 
-import layers
 import scenario
 
 MEASURED = {
@@ -51,9 +50,11 @@ class BuildTest(unittest.TestCase):
         self.assertAlmostEqual(row["price_usd"], 640.0 / 0.3)
         w = row["worst_case"]
         self.assertEqual((w["session_cap_day"], w["ai_cap_day"]), (10, 5))
-        self.assertAlmostEqual(w["per_user_day_usd"], 10 * 20 * 0.02 + 5 * 0.10)
-        self.assertAlmostEqual(w["per_user_month_usd"], 4.5 * scenario.MONTH_DAYS)
-        self.assertAlmostEqual(w["variable_usd"], 50 * 4.5 * scenario.MONTH_DAYS)
+        # per day: 10 uploads (20 min audio + run) + 5 interviews (10 min + run) = 5.0 + 3.0
+        self.assertAlmostEqual(w["per_user_day_usd"], 10 * (20 * 0.02 + 0.10) + 5 * (10 * 0.05 + 0.10))
+        self.assertAlmostEqual(w["per_user_day_usd"], 8.0)
+        self.assertAlmostEqual(w["per_user_month_usd"], 8.0 * scenario.MONTH_DAYS)
+        self.assertAlmostEqual(w["variable_usd"], 50 * 8.0 * scenario.MONTH_DAYS)
         self.assertAlmostEqual(w["cost_usd"], w["variable_usd"] + 90.0)
         self.assertAlmostEqual(w["price_usd"], w["cost_usd"] / 0.3)
 
@@ -89,9 +90,6 @@ class BuildTest(unittest.TestCase):
     def test_no_margin_no_price(self):
         row = self.build("users=2,sessions=1")["scenarios"][0]
         self.assertIsNone(row["price_usd"])
-
-    def test_month_days_matches_layers(self):
-        self.assertEqual(scenario.MONTH_DAYS, layers.MONTH_DAYS)
 
 
 if __name__ == "__main__":

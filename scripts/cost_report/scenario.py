@@ -111,7 +111,8 @@ def _row(inp: dict, design: dict, unit: dict, labels: dict, fixed: float | None)
     cost = variable + (fixed_usd or 0.0)
     margin = inp["margin"]
     caps = design["caps"]
-    day = caps["session_cap_day"] * audio * unit["usd_per_audio_min"] + caps["ai_cap_day"] * run
+    # daily caps: eval cap (upload sessions) and interview cap (its run is outside the eval cap)
+    day = caps["session_cap_day"] * up_usd + caps["ai_cap_day"] * iv_usd
     w_var = users * day * MONTH_DAYS
     w_cost = w_var + (fixed_usd or 0.0)
     return {
