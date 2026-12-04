@@ -18,6 +18,13 @@ FIXTURE = [
 ROWS = [{"service": s, "sku": k, "cost": c} for s, k, c, _ in FIXTURE]
 
 
+def totals_of(rows, rules):
+    totals = dict.fromkeys(categories.CATEGORIES, 0.0)
+    for row, cat in categories.categorize_rows(rows, rules):
+        totals[cat] += row["cost"]
+    return totals
+
+
 class CategoriesTest(unittest.TestCase):
     def setUp(self):
         self.rules = categories.load_rules()
@@ -30,21 +37,27 @@ class CategoriesTest(unittest.TestCase):
                 self.assertIn(got, categories.CATEGORIES)
 
     def test_totals_conserved(self):
-        totals = categories.totals_by_category(ROWS, self.rules)
+        totals = totals_of(ROWS, self.rules)
         self.assertAlmostEqual(sum(totals.values()), sum(r["cost"] for r in ROWS))
         self.assertEqual(set(totals), set(categories.CATEGORIES))
 
     def test_unmapped_goes_to_other(self):
         self.assertEqual(categories.categorize("Zzz", "Qqq", self.rules), "other")
         self.assertEqual(categories.categorize(None, None, self.rules), "other")
-        totals = categories.totals_by_category(ROWS, self.rules)
+        totals = totals_of(ROWS, self.rules)
         self.assertAlmostEqual(totals["other"], 1.25)
 
     def test_variable_fixed_split(self):
-        totals = categories.totals_by_category(ROWS, self.rules)
+        totals = totals_of(ROWS, self.rules)
         variable, fixed = categories.split_variable_fixed(totals)
         self.assertAlmostEqual(variable, 12.0)
         self.assertAlmostEqual(fixed, 7.5)
+
+    def test_non_usage_rows_have_no_category(self):
+        rows = [{"service": "Cloud Run", "sku": "x", "cost": 1.0, "cost_type": "tax"},
+                {"service": "Cloud Run", "sku": "x", "cost": 2.0}]
+        got = [(r["cost"], c) for r, c in categories.categorize_rows(rows, self.rules)]
+        self.assertEqual(got, [(1.0, None), (2.0, "compute")])
 
     def test_first_match_wins(self):
         rules = categories.load_rules()

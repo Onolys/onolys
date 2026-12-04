@@ -34,12 +34,10 @@ import attribution
 import categories
 import scenario
 
-MONTH_DAYS = 365.25 / 12
 OTHER_WARN_SHARE = 0.02
 RATIO_WARN = 10
 MIN_USERS = 5
 MIN_WINDOW_DAYS = 28
-NON_USAGE = ("tax", "adjustment", "rounding_error")
 PACIFIC_NOTE = (
     "Day boundaries are UTC; the GCP console and invoices use US Pacific, "
     "so daily figures can differ at the edges."
@@ -59,11 +57,10 @@ def _layer2(rows: list[dict], providers: list[dict] | None, rules, net: bool) ->
     """Raw bill by service with gross, credits, net; tax/adjustments apart; unmapped in `other`."""
     services: dict[tuple[str, str], dict] = {}
     apart: dict[str, float] = defaultdict(float)
-    for r in rows:
-        if r.get("cost_type", "usage") in NON_USAGE:
+    for r, cat in categories.categorize_rows(rows, rules):
+        if cat is None:
             apart[r["cost_type"]] += float(r.get("cost") or 0)
             continue
-        cat = categories.categorize(r.get("service"), r.get("sku"), rules)
         s = services.setdefault(
             (r.get("service") or "", cat),
             {"service": r.get("service") or "", "category": cat, "quantity": 0.0,
@@ -111,6 +108,7 @@ def _layer1(usage: dict, providers: list[dict] | None) -> dict:
         m["input_tokens"] += int(p.get("input_tokens") or 0)
         m["output_tokens"] += int(p.get("output_tokens") or 0)
         m["cost"] += float(p.get("cost") or 0)
+    counter_runs = usage.get("counter_runs")
     prov_tokens = sum(m["input_tokens"] + m["output_tokens"] for m in by_model.values())
     return {
         "users_total": usage.get("users_total"),
@@ -119,6 +117,8 @@ def _layer1(usage: dict, providers: list[dict] | None) -> dict:
         "sessions_completed": len(done),
         "sessions_failed": sum(1 for s in sessions if s["id"] not in done and s["id"] in failed_ids),
         "runs": len(runs),
+        "counter_runs": counter_runs,
+        "runs_missing": None if counter_runs is None else counter_runs - len(runs),
         "failed_runs": sum(1 for r in runs if r.get("status") == attribution.FAILED),
         "interviews": {"count": len(ivs), "linked": linked, "orphan": len(ivs) - linked},
         "audio_minutes": sum(int(x.get("duration_ms") or 0) for x in usage.get("recordings", []) if x.get("in_window", True)) / 60000,
@@ -169,7 +169,7 @@ def _layer4(attr: dict, fixed: float) -> dict:
 
 def _layer5(attr: dict, fixed: float, users: int | None, days: int) -> dict:
     """Per-active-user averages, window and monthly-normalized."""
-    norm = MONTH_DAYS / days if days else None
+    norm = scenario.MONTH_DAYS / days if days else None
     variable = attr["rows"]["all"]["variable"]
     iv = attr["interviews"]
 
@@ -261,8 +261,13 @@ def _run_eval(sources, cfg, window, l2, providers, billing_empty) -> dict:
     }
     provider_usd = None if providers is None else sum(float(p.get("cost") or 0) for p in providers)
     warnings = _warnings(l1, l2, est, provider_usd, None, window.days)
-    return {"env": env, "basis": "net" if cfg.get("net") else "gross", "layers": {"1": l1, "2": l2, "3": l3, "4": None, "5": None, "6": None, "7": None},
-            "eval_view": view, "warnings": warnings, "notes": [], "billing_empty": billing_empty}
+    result = {"env": env, "basis": "net" if cfg.get("net") else "gross", "layers": {"1": l1, "2": l2, "3": l3, "4": None, "5": None, "6": None, "7": None},
+              "eval_view": view, "warnings": warnings, "notes": [], "billing_empty": billing_empty}
+    if billing_empty:
+        result["layers"].update({"2": None, "3": None})
+        del result["eval_view"]
+        result["notes"].append("billing export empty: layers 2-7 skipped")
+    return result
 
 
 def run(sources, cfg: dict, window) -> dict:
@@ -272,8 +277,6 @@ def run(sources, cfg: dict, window) -> dict:
     rows = sources["billing"](env, window)
     providers = sources["providers"](env, window)
     notes = []
-    if providers is None:
-        notes.append("provider admin key missing: provider $ absent from layers 2-6")
     billing_empty = not rows
     l2 = _layer2(rows or [], providers, rules, net)
     if env == "eval":
@@ -289,7 +292,7 @@ def run(sources, cfg: dict, window) -> dict:
     totals = l2["category_totals"]
     billed = {p: totals[p] for p in categories.VARIABLE}
     attr = attribution.attribute(usage.get("sessions", []), usage.get("runs", []), usage.get("recordings", []), usage.get("interviews", []), billed)
-    variable, fixed = categories.split_variable_fixed(totals)
+    _, fixed = categories.split_variable_fixed(totals)
     users = usage.get("users_active")
     result["layers"].update({
         "2": l2,

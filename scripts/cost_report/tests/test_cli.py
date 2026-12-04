@@ -25,7 +25,7 @@ class CliTests(unittest.TestCase):
         self.assertFalse(a.doctor)
         self.assertIsNone(a.csv)
         self.assertIsNone(a.billing_dataset)
-        w = cost_report.run(a, NOW)
+        w = cost_report.resolve_window(NOW, a.since, a.day, a.month)
         self.assertEqual((w.start, w.end), (date(2026, 11, 4), date(2026, 12, 4)))
 
     def test_all_flags(self):

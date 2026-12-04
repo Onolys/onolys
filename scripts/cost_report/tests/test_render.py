@@ -73,6 +73,12 @@ class RenderTests(unittest.TestCase):
         self.assertEqual(text.count("n=3: averages are near-individual, do not share"), 1)
         self.assertNotIn("near-individual", render.render([prod()], LINES))
 
+    def test_counter_gap_rendered(self):
+        r = prod()
+        r["layers"]["1"].update({"counter_runs": 9, "runs_missing": 4})
+        text = render.render([r], LINES)
+        self.assertIn("runs_missing", text)
+
     def test_billing_empty(self):
         r = layers.run({**srcs(), "billing": lambda e, w: []}, {"env": "prod"}, WIN)
         text = render.render([r], LINES)

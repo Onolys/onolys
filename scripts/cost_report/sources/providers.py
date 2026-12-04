@@ -44,6 +44,11 @@ TIMEOUT_S = 30.0
 GetJson = Callable[[str, Mapping[str, str], Mapping[str, object]], dict]
 
 
+# (provider, env var, config.toml secret-name key): the one table cost_report and --doctor both walk.
+ADMIN_KEYS = (("anthropic", "ANTHROPIC_ADMIN_API_KEY", "anthropic_admin_key_secret"),
+              ("openai", "OPENAI_ADMIN_API_KEY", "openai_admin_key_secret"))
+
+
 def skipped(provider: str, reason: str = "no key") -> dict:
     """Marker returned instead of data when a provider cannot be queried."""
     return {"provider": provider, "status": "skipped", "reason": reason}
@@ -99,13 +104,6 @@ def lookup_admin_key(env_var: str, secret_id: str, project: str,
     except Exception as e:  # noqa: BLE001 - report the class, never the message
         return None, f"Secret Manager error: {type(e).__name__}"
     return (key, None) if key else (None, "no key")
-
-
-def get_admin_key(env_var: str, secret_id: str, project: str,
-                  environ: Mapping[str, str] | None = None,
-                  secret_reader: Callable[[str, str], str | None] = _secret_from_manager) -> str | None:
-    """Admin key from the environment variable, else Secret Manager; None when neither has it."""
-    return lookup_admin_key(env_var, secret_id, project, environ, secret_reader)[0]
 
 
 def _day(ts: str) -> str:

@@ -39,8 +39,6 @@ from windows import EffectiveWindow, Window, WindowError, clamp_window, describe
 ENVS = ("prod", "staging", "eval", "all")
 ALL_ENVS = ("prod", "staging", "eval")
 EXIT_BILLING_MISSING = 3
-PROVIDER_ENV_VARS = (("anthropic", "ANTHROPIC_ADMIN_API_KEY", "anthropic_admin_key_secret"),
-                     ("openai", "OPENAI_ADMIN_API_KEY", "openai_admin_key_secret"))
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -57,11 +55,6 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--doctor", action="store_true", help="check sources, compute nothing")
     p.add_argument("--billing-dataset", metavar="DATASET")
     return p
-
-
-def run(args: argparse.Namespace, now: datetime) -> Window:
-    """Resolve the requested window."""
-    return resolve_window(now, args.since, args.day, args.month)
 
 
 def default_fetchers() -> dict:
@@ -82,11 +75,14 @@ def fetch_provider_data(window: EffectiveWindow, envs: dict, f: dict) -> list[di
     """Both providers' org-wide data for the window; a missing or unreadable key becomes a skipped marker."""
     first = envs[ALL_ENVS[0]]
     out = []
-    for name, env_var, secret_key in PROVIDER_ENV_VARS:
+    for name, env_var, secret_key in providers.ADMIN_KEYS:
         key, reason = providers.lookup_admin_key(env_var, first[secret_key], first["secret_project"],
                                                  f.get("environ"), f["secret_reader"])
         if key:
-            out.append(f[name](key, window.start, window.end))
+            try:
+                out.append(f[name](key, window.start, window.end))
+            except Exception as e:  # noqa: BLE001 - class only: the message may carry a key or URL
+                out.append(providers.skipped(name, f"error: {type(e).__name__}"))
         else:
             out.append(providers.skipped(name, reason or "no key"))
     return out
@@ -111,17 +107,18 @@ def run_env(env: str, requested: Window, args: argparse.Namespace, envs: dict, f
     if fetched["status"] == "no_table":
         notes.append(f"billing export table not found in {cfg['gcp_project']}.{cfg['billing_dataset']} "
                      "(export not enabled yet?)")
-    elif fetched["status"] == "empty" or (fetched["status"] == "ok" and rows is None):
-        notes.append("billing export table has no rows in the window")
     if rows:
         sku_note = pipeline.unmapped_sku_note(pipeline.unmapped_skus(rows, rules))
         if sku_note:
             notes.append(sku_note)
 
     key = (eff.start, eff.end)
-    if key not in provider_cache:
-        provider_cache[key] = pipeline.provider_rows(fetch_provider_data(eff, envs, f), envs)
-    prov, prov_notes = provider_cache[key]
+    if eff.empty:  # nothing to fetch for an empty window
+        prov, prov_notes = None, []
+    else:
+        if key not in provider_cache:
+            provider_cache[key] = pipeline.provider_rows(fetch_provider_data(eff, envs, f), envs)
+        prov, prov_notes = provider_cache[key]
     notes += prov_notes
 
     srcs = {"billing": lambda e, w: rows,
@@ -131,10 +128,6 @@ def run_env(env: str, requested: Window, args: argparse.Namespace, envs: dict, f
             "eval_usage": lambda e, w: pipeline.eval_cells(f["eval_usage"](cfg["gcp_project"], _dt(eff.start), _dt(eff.end)))}
     result = layers.run(srcs, {"env": env, "net": args.net, "scenarios": args.scenario, "rules": rules}, eff)
     result["notes"] += notes
-    if env == "eval" and result["billing_empty"]:
-        result["layers"].update({"2": None, "3": None})
-        result.pop("eval_view", None)
-        result["notes"].append("billing export empty: layers 2-7 skipped")
     prefix = f"[{env}] " if len(envs) > 1 else ""
     return result, [prefix + ln for ln in describe(eff)]
 
@@ -150,7 +143,7 @@ def main(argv: list[str] | None = None, now: datetime | None = None, fetchers: d
         print("\n".join(run_doctor(envs, selected)))
         return 0
     try:
-        requested = run(args, now or datetime.now(timezone.utc))
+        requested = resolve_window(now or datetime.now(timezone.utc), args.since, args.day, args.month)
         for text in args.scenario:
             scenario.parse_scenario(text)
     except (WindowError, scenario.ScenarioError) as e:
@@ -165,12 +158,12 @@ def main(argv: list[str] | None = None, now: datetime | None = None, fetchers: d
             parser.error(str(e))
         except Exception as e:  # noqa: BLE001 - one env failing must not hide the others
             print(f"[{env}] failed: {type(e).__name__}", file=sys.stderr)
-            code = code or 1
+            code = 1
             continue
         results.append(result)
         window_lines += lines
-        if result["billing_empty"]:
-            code = EXIT_BILLING_MISSING if code in (0, EXIT_BILLING_MISSING) else code
+        if result["billing_empty"] and code == 0:
+            code = EXIT_BILLING_MISSING
     if results:
         print(render.render(results, window_lines), end="")
         if args.csv:

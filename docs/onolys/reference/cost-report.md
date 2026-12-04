@@ -39,7 +39,7 @@ The billing export has its own first and last full day. The script clamps the wi
 
 | Layer | Name | What it holds |
 | --- | --- | --- |
-| 1 | Usage | Users, sessions started, completed and failed, runs, interviews, audio and interview minutes, tokens by provider and model. |
+| 1 | Usage | Users, sessions started, completed and failed, runs, interviews, audio and interview minutes, tokens by provider and model. Also the run counters for the window (`counter_runs`) and how many of those runs no longer exist in Firestore (`runs_missing`, from deleted sessions). |
 | 2 | Raw bill | Billing rows by service with gross, credits and net, grouped into categories. Tax, adjustments and rounding errors are listed apart. |
 | 3 | Unit costs | Dollars per audio minute, interview minute, million tokens, run and interview. |
 | 4 | Per session | Averages per completed and per attempted session, variable cost alone and with a share of fixed cost. |
@@ -80,7 +80,7 @@ Layer 3 to 5 spread the billed variable dollars onto sessions so the attributed 
 | `audio_min` | Minutes per uploaded session. Default from `design.toml`. |
 | `interview_min` | Minutes per interview. Default from `design.toml`. |
 
-Numbers must be zero or more, and a key may appear once. A bad scenario is rejected before anything is fetched. Unit costs use the measured value when there is one, else the design estimate (LLM only), else count as 0 and are labelled `unpriced`. Each row also shows a worst case from the daily caps in [`design.toml`](../../../scripts/cost_report/design.toml), which must equal the API defaults. [Scenario code](../../../scripts/cost_report/scenario.py)
+Numbers must be zero or more, and a key may appear once. A bad scenario is rejected before anything is fetched. Unit costs use the measured value when there is one, else the design estimate (LLM only), else count as 0 and are labelled `unpriced`. Each row also shows a worst case: every day a user hits both daily caps, so `session_cap_day` uploads (audio minutes and a run each) plus `ai_cap_day` interviews (interview minutes and a run each). The caps come from [`design.toml`](../../../scripts/cost_report/design.toml), which must equal the API defaults. [Scenario code](../../../scripts/cost_report/scenario.py)
 
 ## Config
 
@@ -106,7 +106,7 @@ Source: [cost_report.py](../../../scripts/cost_report/cost_report.py), [billing 
 
 - **Billing.** The standard `gcp_billing_export_v1_*` table in the environment's dataset, filtered to the environment's project, days in UTC.
 - **Providers.** Anthropic `cost_report` and `usage_report/messages` and OpenAI `organization/costs`, daily buckets. Their cost is added to the `llm` category and mapped to environments by the workspace and project ids in `config.toml`.
-- **Firestore.** Prod and staging read sessions, runs, recordings, interviews and user counts with field lists. Eval reads `eval_cells` and `eval_runs`.
+- **Firestore.** Prod and staging read sessions, runs, recordings, interviews, daily usage counters and user counts with field lists. Eval reads `eval_cells`; the number of eval runs is the count of distinct run ids on those cells.
 
 ## Credentials
 
@@ -118,7 +118,7 @@ A missing source never stops the rest of the report. It adds a note or warning.
 
 | Case | Behavior |
 | --- | --- |
-| Admin key missing or unreadable | That provider is skipped, a note says why (the error class only), and its dollars are absent from layers 2 to 7. |
+| Admin key missing or unreadable | That provider is skipped, a note says why (the error class only; a failed provider call is handled the same way), and its dollars are absent from layers 2 to 7. |
 | Billing table missing, empty or fetch failed | Layers 2 to 7 are skipped for that environment, layer 1 still prints, and the report notes why. |
 | Report warnings | `other` over 2%, provider cost and Firestore estimate more than 10 times apart, fewer than 5 active users, window under 28 days. |
 

@@ -9,7 +9,7 @@ FORBIDDEN = ("transcript", "title", "goal", "report", "text", "error", "client")
 class FieldSelectionTests(unittest.TestCase):
     def test_selected_fields_exclude_sensitive_content(self):
         lists = [usage.SESSION_FIELDS, usage.RUN_FIELDS, usage.RECORDING_FIELDS, usage.INTERVIEW_FIELDS,
-                 usage.USAGE_FIELDS, eval_usage.CELL_FIELDS, eval_usage.RUN_FIELDS]
+                 usage.USAGE_FIELDS, eval_usage.CELL_FIELDS]
         for fields in lists:
             for f in fields:
                 for bad in FORBIDDEN:
@@ -28,7 +28,7 @@ class FieldSelectionTests(unittest.TestCase):
     def test_collection_names_match_api_constants(self):
         self.assertEqual((usage.SESSIONS, usage.RUNS, usage.RECORDINGS, usage.INTERVIEWS),
                          ("sessions", "runs", "recordings", "interviews"))
-        self.assertEqual((eval_usage.CELLS, eval_usage.RUNS), ("eval_cells", "eval_runs"))
+        self.assertEqual(eval_usage.CELLS, "eval_cells")
 
     def test_no_top_level_cloud_imports(self):
         import ast

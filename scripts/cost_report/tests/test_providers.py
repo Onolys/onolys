@@ -98,12 +98,6 @@ class MappingAndKeyTests(unittest.TestCase):
         out = providers.map_to_env(rows, "workspace_id", {"prod": ["w1"], "staging": ["w2"]})
         self.assertEqual([r["env"] for r in out], ["prod", "unassigned"])
 
-    def test_key_order_env_then_secret_then_none(self):
-        reader = lambda project, sid: f"secret:{project}:{sid}"  # noqa: E731
-        self.assertEqual(providers.get_admin_key("K", "s", "p", {"K": "envval"}, reader), "envval")
-        self.assertEqual(providers.get_admin_key("K", "s", "p", {}, reader), "secret:p:s")
-        self.assertIsNone(providers.get_admin_key("K", "s", "p", {}, lambda p, s: None))
-
     def test_lookup_distinguishes_no_key_from_secret_manager_error(self):
         self.assertEqual(providers.lookup_admin_key("K", "s", "p", {"K": "v"}, lambda p, s: None), ("v", None))
         self.assertEqual(providers.lookup_admin_key("K", "s", "p", {}, lambda p, s: "x"), ("x", None))

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import re
 import tomllib
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -17,6 +17,7 @@ VARIABLE = ("llm", "stt", "voice")
 FIXED = ("compute", "storage", "database", "logging", "other")
 CATEGORIES = VARIABLE + FIXED
 UNMAPPED = "other"
+NON_USAGE = ("tax", "adjustment", "rounding_error")
 
 
 @dataclass(frozen=True)
@@ -55,12 +56,13 @@ def categorize(service: str | None, sku: str | None, rules: list[Rule]) -> str:
     return UNMAPPED
 
 
-def totals_by_category(rows: Iterable[Mapping], rules: list[Rule]) -> dict[str, float]:
-    """Sum `cost` per category. Rows: mappings with service, sku, cost. Every category present."""
-    totals = dict.fromkeys(CATEGORIES, 0.0)
+def categorize_rows(rows: Iterable[Mapping], rules: list[Rule]) -> Iterator[tuple[Mapping, str | None]]:
+    """(row, category) per billing row; category is None for tax/adjustment/rounding rows."""
     for row in rows:
-        totals[categorize(row.get("service"), row.get("sku"), rules)] += float(row["cost"])
-    return totals
+        if row.get("cost_type", "usage") in NON_USAGE:
+            yield row, None
+        else:
+            yield row, categorize(row.get("service"), row.get("sku"), rules)
 
 
 def split_variable_fixed(totals: Mapping[str, float]) -> tuple[float, float]:

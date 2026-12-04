@@ -111,6 +111,13 @@ class UsageGlueTests(unittest.TestCase):
         self.assertEqual(u["interviews"], [{"session_id": "s2", "duration_s": 120},
                                            {"session_id": None, "duration_s": 30}])
 
+    def test_counter_runs_summed_for_days_in_window(self):
+        raw = {**self.raw(), "usage_counters": [{"date": "2026-11-02", "runs": 3, "interviews": 1},
+                                                {"date": "2026-11-05", "runs": 2, "interviews": None},
+                                                {"date": "2026-11-08", "runs": 7, "interviews": 0},
+                                                {"date": "2026-10-30", "runs": 9, "interviews": 0}]}
+        self.assertEqual(pipeline.usage_inputs(raw, START, END)["counter_runs"], 5)
+
     def test_no_uids_in_output(self):
         self.assertNotIn("uid", repr(pipeline.usage_inputs(self.raw(), START, END)))
 
@@ -118,7 +125,7 @@ class UsageGlueTests(unittest.TestCase):
 class EvalGlueTests(unittest.TestCase):
     def test_cells(self):
         raw = {"cells": [{"eval_run_id": "r1", "status": "ok", "ended": "x", "usage": {"input_tokens": 4, "output_tokens": 3},
-                          "usage_cost_usd": 0.2, "usage_unpriced": False, "model": "m"}], "runs": []}
+                          "usage_cost_usd": 0.2, "usage_unpriced": False, "model": "m"}]}
         self.assertEqual(pipeline.eval_cells(raw), [{"eval_run_id": "r1", "model": "m", "cost_usd": 0.2,
                                                     "input_tokens": 4, "output_tokens": 3, "transcripts": 1}])
 

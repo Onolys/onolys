@@ -13,7 +13,6 @@ from datetime import date, datetime, timezone
 import categories
 from sources import providers
 
-NON_USAGE = ("tax", "adjustment", "rounding_error")
 UNMAPPED_SKU_LISTED = 5
 
 
@@ -29,7 +28,7 @@ def billing_rows(fetched: Mapping, start: date, end: date) -> list[dict] | None:
             "day": r["day"], "service": r["service"], "sku": r["sku"], "unit": r["unit"],
             "quantity": float(r.get("quantity") or 0), "cost": float(r.get("cost") or 0),
             "credits": -abs(float(r.get("credits") or 0)),
-            "cost_type": r["cost_type"] if r.get("cost_type") in NON_USAGE else "usage",
+            "cost_type": r["cost_type"] if r.get("cost_type") in categories.NON_USAGE else "usage",
         })
     return rows or None
 
@@ -37,10 +36,8 @@ def billing_rows(fetched: Mapping, start: date, end: date) -> list[dict] | None:
 def unmapped_skus(rows: Iterable[Mapping], rules) -> list[tuple[str, str, float]]:
     """(service, sku, gross usd) for usage rows that fall in category `other`, largest first."""
     totals: dict[tuple[str, str], float] = defaultdict(float)
-    for r in rows:
-        if r.get("cost_type", "usage") in NON_USAGE:
-            continue
-        if categories.categorize(r.get("service"), r.get("sku"), rules) == "other":
+    for r, cat in categories.categorize_rows(rows, rules):
+        if cat == categories.UNMAPPED:
             totals[(r.get("service") or "", r.get("sku") or "")] += float(r.get("cost") or 0)
     return sorted(((s, k, v) for (s, k), v in totals.items()), key=lambda t: -t[2])
 
@@ -121,6 +118,8 @@ def usage_inputs(raw: Mapping, start: date, end: date) -> dict:
     Sessions are those created in [start, end); their runs and recordings follow them. Recordings are
     in_window when the transcribe step started in the window (or has no start time). Active users =
     distinct uids with a session or an interview created in the window (counted, never emitted).
+    `counter_runs` = sum of the `usage/{uid}_{date}` run counters for days in the window (None when
+    not fetched): layer 1 compares it with the runs still in Firestore (deleted sessions vanish).
     """
     sessions, runs, recs, uids = [], [], [], set()
     for s in raw.get("sessions", []):
@@ -145,8 +144,12 @@ def usage_inputs(raw: Mapping, start: date, end: date) -> dict:
         interviews.append({"session_id": i.get("session_id"), "duration_s": i.get("duration_s") or 0})
         if i.get("uid"):
             uids.add(i["uid"])
+    counters = raw.get("usage_counters")
+    counter_runs = None if counters is None else sum(
+        int(c.get("runs") or 0) for c in counters
+        if c.get("date") and start.isoformat() <= c["date"] < end.isoformat())
     return {"users_total": raw.get("users_total"), "users_active": len(uids), "sessions": sessions,
-            "runs": runs, "recordings": recs, "interviews": interviews}
+            "runs": runs, "recordings": recs, "interviews": interviews, "counter_runs": counter_runs}
 
 
 def eval_cells(raw: Mapping) -> list[dict]:

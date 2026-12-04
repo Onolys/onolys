@@ -74,8 +74,19 @@ class LayerTests(unittest.TestCase):
         l7 = r["layers"]["7"]
         self.assertEqual(len(l7["scenarios"]), 1)
         self.assertEqual(l7["scenarios"][0]["sources"]["usd_per_run"], "measured")
-        self.assertAlmostEqual(l7["scenarios"][0]["worst_case"]["per_user_day_usd"], 10 * 20 * 0.2 + 5 * 0.25)
+        l3 = r["layers"]["3"]
+        run, a, iv = l3["usd_per_run"], l3["usd_per_audio_min"], l3["usd_per_interview_min"] or 0.0
+        self.assertAlmostEqual(l7["scenarios"][0]["worst_case"]["per_user_day_usd"],
+                               10 * (20 * a + run) + 5 * (10 * iv + run))
         self.assertEqual(self.build()["layers"]["7"]["scenarios"], [])
+
+    def test_layer1_counter_gap_for_deleted_sessions(self):
+        u = {**usage(), "counter_runs": len(RUNS) + 4}
+        l1 = self.build(use=u)["layers"]["1"]
+        self.assertEqual((l1["counter_runs"], l1["runs_missing"]), (len(RUNS) + 4, 4))
+        l1 = self.build()["layers"]["1"]
+        self.assertIsNone(l1["counter_runs"])
+        self.assertIsNone(l1["runs_missing"])
 
     def test_layer3_unit_costs(self):
         l3 = self.build()["layers"]["3"]
@@ -129,9 +140,9 @@ class LayerTests(unittest.TestCase):
         self.assertIsNone(r["layers"]["2"])
         self.assertIsNotNone(r["layers"]["1"])
 
-    def test_missing_provider_key_noted(self):
-        r = self.build(prov=None)
-        self.assertTrue(any("admin key" in n for n in r["notes"]))
+    def test_missing_providers_add_no_note_here(self):
+        # pipeline.provider_rows owns the per-provider "skipped" notes
+        self.assertEqual(self.build(prov=None)["notes"], [])
 
     def warns(self, **kw):
         return " | ".join(self.build(**kw)["warnings"])

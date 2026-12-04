@@ -51,7 +51,7 @@ def fetchers(billing=None, keys=True, calls=None):
             "openai": lambda key, s, e: {"provider": "openai", "status": "skipped", "reason": "no key"},
             "usage": lambda project, s, e: (calls.append(("usage", project)), usage_raw())[1],
             "eval_usage": lambda project, s, e: {"cells": [{"eval_run_id": "r", "model": "m", "usage": {"input_tokens": 1, "output_tokens": 1},
-                                                            "usage_cost_usd": 0.5}], "runs": []},
+                                                            "usage_cost_usd": 0.5}]},
             "environ": {"ANTHROPIC_ADMIN_API_KEY": "k"} if keys else {},
             "secret_reader": lambda p, s: None}
 
@@ -85,8 +85,9 @@ class E2ETests(unittest.TestCase):
     def test_missing_key_noted_and_flagged(self):
         code, out, _ = run("--env", "prod", fetchers=fetchers(keys=False))
         self.assertEqual(code, 0)
-        self.assertIn("provider admin key missing", out)
         self.assertIn("anthropic skipped (no key)", out)
+        self.assertEqual(out.count("skipped (no key)"), 2)  # one note per provider, none from layers
+        self.assertNotIn("provider admin key missing", out)
 
     def test_secret_manager_error_distinguished(self):
         f = fetchers(keys=False)
@@ -105,6 +106,50 @@ class E2ETests(unittest.TestCase):
         self.assertIn("Layer 1", out)
         self.assertNotIn("Layer 2", out)
         self.assertIn("billing export", out)
+
+    def test_empty_billing_note_once(self):
+        empty = {"status": "empty", "table": "t", "rows": [], "coverage": {"first_full_day": None, "last_full_day": None}}
+        _, out, _ = run("--env", "prod", fetchers=fetchers(billing=empty))
+        self.assertEqual(out.count("billing export"), 1)
+        _, out, _ = run("--env", "eval", fetchers=fetchers(billing=empty))
+        self.assertEqual(out.count("billing export"), 1)
+        self.assertNotIn("Layer 2", out)
+
+    def test_provider_error_is_skipped_marker_and_layers_print(self):
+        f = fetchers()
+
+        def boom(key, start, end):
+            raise RuntimeError("https://x/?key=SECRETKEY")
+        f["anthropic"] = boom
+        code, out, _ = run("--env", "prod", fetchers=f)
+        self.assertEqual(code, 0, out)
+        self.assertIn("anthropic skipped (error: RuntimeError)", out)
+        self.assertNotIn("SECRETKEY", out)
+        self.assertIn("Layer 2", out)
+
+    def test_empty_window_does_not_call_providers(self):
+        calls = []
+        f = fetchers(billing=billing_ok(first="2026-01-01", last="2026-01-31"), calls=calls)
+        code, out, _ = run("--env", "prod", "--since", "30d", fetchers=f)
+        self.assertEqual(code, 3)
+        self.assertNotIn("anthropic", [c[0] for c in calls])
+        self.assertIn("Layer 1", out)
+
+    def test_failure_exit_1_beats_billing_missing_3_in_any_order(self):
+        empty = {"status": "empty", "table": "t", "rows": [], "coverage": {"first_full_day": None, "last_full_day": None}}
+        for bad_env, empty_env in (("onolys", "onolys-staging"), ("onolys-staging", "onolys")):
+            f = fetchers()
+            good = f["billing"]
+            f["billing"] = lambda p, d, s, e, good=good, empty_env=empty_env: empty if p == empty_env else good(p, d, s, e)
+            ok_usage = f["usage"]
+
+            def usage(p, s, e, bad_env=bad_env, ok_usage=ok_usage):
+                if p == bad_env:
+                    raise RuntimeError("x")
+                return ok_usage(p, s, e)
+            f["usage"] = usage
+            code, _, err = run("--env", "all", fetchers=f)
+            self.assertEqual(code, 1, (bad_env, err))
 
     def test_missing_table_exit_3_with_notice(self):
         none = {"status": "no_table", "table": None, "rows": [], "coverage": {"first_full_day": None, "last_full_day": None}}
