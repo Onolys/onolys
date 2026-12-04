@@ -33,6 +33,7 @@ prod:
   - 'onolys/**'
   - '.dockerignore'
   - '.github/workflows/prod-*'
+  - 'scripts/cost_report/**'
 
 eval:
   - *shared
