@@ -33,3 +33,7 @@ The engine resolves route data from `ROUTES_FILE`. The checked-in [staging route
 ## Web configuration
 
 The web build reads public Firebase identifiers and `VITE_API_BASE_URL`. Hosted builds use the same-origin `/v1` API route. Stack mode reads the loopback API, Auth and Firestore settings from [the stack environment](../../../onolys/web/.env.stack). Set `VITE_CONTACT_EMAIL` to the designated public support address when building for deployment. [Build configuration](../../../onolys/web/src/config.ts)
+
+### Web analytics
+
+`VITE_GA_MEASUREMENT_ID` is an optional public build setting for Google Analytics 4. A valid ID starts with `G-` followed by at least six uppercase letters or digits. An empty or invalid value disables collection and hides the consent controls. The production web build reads this setting from the optional GitHub repository variable `PROD_VITE_GA_MEASUREMENT_ID`. Staging and eval deploys leave analytics off. [Web configuration code](../../../onolys/web/src/config.ts) · [Production workflow](../../../.github/workflows/prod-deploy-prod.yml) · [Web analytics guide](../implementation/web-analytics.md)

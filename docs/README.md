@@ -67,6 +67,7 @@ The [product architecture diagram](architecture.md#product) shows the recording 
 - [Model client](onolys/implementation/llm-client.md) covers routing, presets, structured calls, retries, caching, and fixture replay.
 - [Logs and sensitive data](onolys/implementation/logging-and-phi.md) explains how logs correlate events and filter sensitive details.
 - [Release flow](onolys/implementation/release-flow.md) follows PR checks, staging deployments, production promotion, and eval releases.
+- [Web analytics](onolys/implementation/web-analytics.md) covers event tracking, consent, and page data sent by the product web app.
 
 #### Product reference
 

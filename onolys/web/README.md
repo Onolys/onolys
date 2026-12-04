@@ -13,7 +13,7 @@ tests/ mirrors src/ (app/ api/ features/<x>/); helpers/ (setup, renderApp, csp);
 ```
 
 - `constants.ts` holds fixed values (Firestore collection, trusted app hosts, retry/stale/poll numbers) and `ROUTES`, the only place a web URL path is written. `config.ts` alone reads `import.meta.env`.
-- Dependency rule — `features/*` import `api/`, `constants.ts`, `config.ts` and `@ds`. `app/` imports features. A feature never imports `app/` or another feature except through a named export of the owning feature.
+- Dependency rule — `features/*` import `api/`, `constants.ts`, `config.ts` and `@ds`. `app/` imports features. Product features use the `app/analytics` entry point to send events. Settings imports the consent store for its privacy control. A feature imports another feature through a named export of the owning feature.
 - Tests import source with the `@/` alias (`src`). `src/` keeps relative imports.
 
 ## Design system and sign-in (`src/design-system`, alias `@ds`)
@@ -50,6 +50,8 @@ npm --prefix onolys/web run dev:local -- --port 5173 --strictPort
 
 The default `npm run build` requires `VITE_CONTACT_EMAIL` for deployments. The `stack` and `test` modes configure a reserved `example.test` address for local development and CI.
 
+Google Analytics is optional. The production deployment takes its measurement ID from `PROD_VITE_GA_MEASUREMENT_ID` and passes it to the build as `VITE_GA_MEASUREMENT_ID`. Leave it blank for ordinary development. [Web analytics guide](../../docs/onolys/implementation/web-analytics.md)
+
 ## Tests
 
 `npm test` starts and stops the real Auth emulator on port 9099. It requires firebase-tools and Java 21 on PATH. Run checks from the repository root.
@@ -64,4 +66,4 @@ npm --prefix onolys/web run check:api
 
 Set `WEB_TEST_COVERAGE=1` for coverage. Unit tests use the real Firebase Auth service. `tests/helpers/server.ts` supplies one strict MSW node server with no default HTTP handlers. Each test declares typed API responses through `api.ts`, pushes status documents through `statusSource.ts` and uses MSW WebSocket interception through `socket.ts`. Unexpected network requests fail. Only the exact Auth-emulator origin bypasses interception.
 
-[Playwright instructions](tests/e2e/README.md) cover the full real-stack suite, PR smoke subset, CSP preview, screenshots and accessibility checks. Playwright starts and stops its own stack.
+Playwright starts and stops its own stack. The default configuration runs 104 cases and PR smoke selects 13. The nightly workflow also runs a separate two-case Chromium analytics project on port 4174 with a dummy measurement ID and stubbed Google endpoints. [Playwright instructions](tests/e2e/README.md) · [Nightly workflow](../../.github/workflows/prod-nightly.yml)
