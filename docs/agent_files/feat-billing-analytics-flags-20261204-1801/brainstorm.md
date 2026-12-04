@@ -57,7 +57,14 @@ Current state (verified from repo):
   - OpenAI Costs API (admin key) → actual $; skipped with a note when no key.
   - Firestore (per env project) → per session: run `usage` (tokens, `cost_usd`), audio minutes, interview seconds, uid.
 - Attribution: variable $ per session (LLM + STT + voice) from Firestore usage, scaled so provider totals match the real bill; remaining $ = fixed, spread over active users.
-- Output: totals by provider/service; $/session avg/p50/p90; $/user/month avg/max; fixed vs variable; measured vs design estimate; scenario table. Eval: totals by provider/service (no per-user).
+- Output (no per-specific-user rows anywhere; averages only), in this order, each layer shown before anything built on it:
+  1. Usage counts: users (total signed up, active in window), sessions, runs, interviews, audio minutes (STT), interview minutes (voice), LLM calls and tokens (input, output, cache read, cache write) by provider/model.
+  2. Raw bill by provider and service, straight from billing (GCP export rows, Anthropic, OpenAI), with usage quantity and $ (e.g. "Speech-to-Text: 412 min, $6.59").
+  3. Unit costs: $/audio minute, $/interview minute, effective $/1M tokens, $/run.
+  4. Per-session average: variable only, then variable + fixed.
+  5. Per-active-user average for the window and normalized to a month: variable only, then variable + fixed (platform/base infra).
+  6. Fixed/base infra listed on its own (what it is, $).
+  7. Design estimate next to measured; scenario table.
 - Credentials: owner's gcloud ADC; Anthropic/OpenAI admin keys from env vars or Secret Manager.
 
 ### 2. GA4 (prod web)
@@ -83,12 +90,12 @@ Current state (verified from repo):
 | Script home | `scripts/cost_report/cost_report.py` as a standalone uv script with PEP 723 inline deps (google-cloud-bigquery, google-cloud-firestore, httpx); not a workspace member; README in that folder |
 | STT cost per session | Real Speech-to-Text $ from billing export, split across sessions by recording duration (`sessions/{sid}/recordings/*` duration) |
 | Gemini Live cost per interview | Real Vertex AI $ from billing export, split by `interviews/{id}.duration_s`; interview linked to its session via `session_id` |
-| Billing export location | Script flag `--billing-table` defaulting to `onolys.billing_export.gcp_billing_export_v1_*`; owner creates dataset in project `onolys`; one export covers all projects on the billing account, filtered by `project.id` |
+| Billing export location | One dataset per env, owner-created: `onolys.onolys_prod_billing`, `onolys-staging.onolys_staging_billing`, `onolys-eval.onolys_eval_billing`. Script picks dataset by `--env` and also filters `project.id`. Tables may take up to a day to appear after enabling |
 | Active user | uid with ≥1 session or interview created in the window |
 | Fixed cost split | All billed $ not attributed as variable ÷ active users |
 | Design estimate | Constants in the script: 20 min audio, ~40k input / ~4k output tokens per run, 10 min interview, daily caps from `onolys/api` config defaults (`SESSION_CAP_DAY`, `AI_CAP_DAY`); printed with source |
-| Eval | Totals by provider/service from billing + provider APIs only; no Firestore read |
-| Admin keys | Env vars `ANTHROPIC_ADMIN_API_KEY`, `OPENAI_ADMIN_API_KEY`; missing key → that provider row says "no key" |
+| Envs | `--env prod|staging|eval|all`. Prod gets full breakdown; staging and eval get layers 1-3 from billing + provider APIs only (no Firestore read) |
+| Admin keys | Not in Secret Manager today (only normal `anthropic-api-key-<env>` / `openai-api-key-<env>`). Owner stores org-level admin keys once in project `onolys` as secrets `anthropic-admin-api-key` and `openai-admin-api-key`; script reads them via owner gcloud creds (env var override `ANTHROPIC_ADMIN_API_KEY` / `OPENAI_ADMIN_API_KEY`). Per-env split: each env has its own provider API key (owner); script maps key/workspace ids to env, verified in PRD against what the cost APIs can group by |
 | GA CSP | Add `https://www.googletagmanager.com` to `script-src` and `connect-src`; `https://*.google-analytics.com https://*.analytics.google.com` to `connect-src` and `img-src`; no `unsafe-inline` (gtag loaded as external script, config via JS). Eval inherits the hosts: accepted, harmless (no id there) |
 | GA code location | `onolys/web/src/app/analytics/` (not `@ds`, so eval web is untouched) |
 | Event list | Defined in the GA PRD from the main flows (auth, `/new` chooser, upload/session create, run, report sections, tips, interview, delete, settings) |
@@ -108,13 +115,13 @@ Current state (verified from repo):
 - Anti-goals: any PHI or free text in GA; a GA or flag-read failure breaking the app; vendor/model names visible to users; script that writes to prod.
 
 ## Open risks
-- Anthropic/OpenAI cost APIs split spend by workspace/API key, not by GCP project. If prod and eval share one key/workspace, `--env` cannot split LLM spend. Pending owner answer.
+- Provider cost APIs may group spend by workspace rather than API key. Envs use separate keys (owner confirmed); if cost can't group by key, use separate workspaces per env or price usage-by-key with list prices. PRD verifies first.
 - Billing export only starts from enable date; first month partial.
 - Firestore `cost_usd` uses LiteLLM price map; cache pricing may be off (`onolys/infra/prices.yaml` says "no cache surcharge"). Mitigated by scaling to real totals.
 - Few prod sessions → noisy averages; design estimate shown alongside.
 - GA cookie banner/consent may not satisfy EU law if EU users arrive.
 
 ## Owner tasks
-1. Enable GCP billing export (standard usage cost) → BigQuery dataset `billing_export`.
+1. ~~Enable billing export~~ done (datasets per env).
 2. Create Anthropic Admin API key (and OpenAI admin key if used).
-3. Create GA4 property, turn off enhanced measurement, provide measurement id (GitHub var `PROD_VITE_GA_MEASUREMENT_ID`).
+3. GA4: property "onolys" (id 564391435) already linked to Firebase prod; use stream for web app onolys-app, measurement id G-GNVQV01G8F; turn off enhanced measurement and Google signals.
