@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { appHosts, apiBaseUrlOverride, authEnvironment, firestoreConfig } from "@/config";
+import { appHosts, apiBaseUrlOverride, authEnvironment, firestoreConfig, gaMeasurementId } from "@/config";
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -37,5 +37,27 @@ describe("runtime environment", () => {
     expect(authEnvironment().VITE_FIREBASE_AUTH_EMULATOR_URL).toBe("http://127.0.0.1:9099");
     vi.stubEnv("VITE_FIRESTORE_EMULATOR", "");
     expect(firestoreConfig().emulator).toBe("");
+  });
+});
+
+describe("gaMeasurementId", () => {
+  it.each(["G-ABC123", "G-ABCDEF1234"])("accepts %s", (id) => {
+    vi.stubEnv("VITE_GA_MEASUREMENT_ID", id);
+    expect(gaMeasurementId()).toBe(id);
+  });
+
+  it.each(["UA-123456", "G-ABC12", "G-abc123", "G-ABC!23", "G-ABC123 ", "", undefined])(
+    "returns undefined for %s",
+    (id) => {
+      vi.stubEnv("VITE_GA_MEASUREMENT_ID", id);
+      expect(gaMeasurementId()).toBeUndefined();
+    },
+  );
+
+  it("re-reads the measurement id at each call", () => {
+    vi.stubEnv("VITE_GA_MEASUREMENT_ID", "G-ABC123");
+    expect(gaMeasurementId()).toBe("G-ABC123");
+    vi.stubEnv("VITE_GA_MEASUREMENT_ID", undefined);
+    expect(gaMeasurementId()).toBeUndefined();
   });
 });
