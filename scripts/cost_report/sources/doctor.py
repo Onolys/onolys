@@ -33,9 +33,10 @@ def run_doctor(envs: Mapping[str, Mapping], selected: list[str], *, environ: Map
             lines.append(f"[{env}] billing: ERROR {type(e).__name__}")
     first = envs[selected[0]]
     for name, env_var, secret_key, lister in KEYS:
-        key = providers.get_admin_key(env_var, first[secret_key], first["secret_project"], environ, secret_reader)
+        key, reason = providers.lookup_admin_key(env_var, first[secret_key], first["secret_project"], environ,
+                                                 secret_reader)
         if not key:
-            lines.append(f"[{name}] skipped: no key ({env_var} or secret {first[secret_key]})")
+            lines.append(f"[{name}] skipped: {reason} ({env_var} or secret {first[secret_key]})")
             continue
         try:
             items = lister(key, get)

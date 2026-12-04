@@ -32,6 +32,14 @@ class DoctorTests(unittest.TestCase):
         out = "\n".join(self.run_it({"ANTHROPIC_ADMIN_API_KEY": "a"}, [], boom))
         self.assertIn("[anthropic] ERROR RuntimeError", out)
 
+    def test_secret_manager_error_is_named_not_called_no_key(self):
+        def denied(p, s):
+            raise PermissionError("hidden")
+        out = "\n".join(run_doctor(load_config(), ["prod"], environ={}, secret_reader=denied,
+                                   list_tables=lambda p, d: [], get=lambda *a: {}))
+        self.assertIn("[anthropic] skipped: Secret Manager error: PermissionError", out)
+        self.assertNotIn("hidden", out)
+
     def test_config_has_real_billing_datasets(self):
         envs = load_config()
         self.assertEqual(envs["prod"]["billing_dataset"], "onolys_prod_billing")

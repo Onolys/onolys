@@ -104,6 +104,19 @@ class MappingAndKeyTests(unittest.TestCase):
         self.assertEqual(providers.get_admin_key("K", "s", "p", {}, reader), "secret:p:s")
         self.assertIsNone(providers.get_admin_key("K", "s", "p", {}, lambda p, s: None))
 
+    def test_lookup_distinguishes_no_key_from_secret_manager_error(self):
+        self.assertEqual(providers.lookup_admin_key("K", "s", "p", {"K": "v"}, lambda p, s: None), ("v", None))
+        self.assertEqual(providers.lookup_admin_key("K", "s", "p", {}, lambda p, s: "x"), ("x", None))
+        self.assertEqual(providers.lookup_admin_key("K", "s", "p", {}, lambda p, s: None), (None, "no key"))
+
+        def boom(p, s):
+            raise PermissionError("secret-value-must-not-leak")
+
+        key, reason = providers.lookup_admin_key("K", "s", "p", {}, boom)
+        self.assertIsNone(key)
+        self.assertEqual(reason, "Secret Manager error: PermissionError")
+        self.assertNotIn("leak", reason)
+
 
 if __name__ == "__main__":
     unittest.main()

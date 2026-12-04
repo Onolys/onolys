@@ -72,23 +72,40 @@ def paged_get(url: str, headers: Mapping[str, str], params: Mapping[str, object]
 
 
 def _secret_from_manager(project: str, secret_id: str) -> str | None:
-    """Read the latest version of a secret (ADC); None when absent or unreadable."""
-    try:
-        from google.cloud import secretmanager
+    """Read the latest version of a secret (ADC). None only when the secret or version is absent
+    (NotFound / FailedPrecondition); any other failure (no ADC, permission, library missing) raises."""
+    from google.api_core import exceptions
+    from google.cloud import secretmanager
 
-        name = f"projects/{project}/secrets/{secret_id}/versions/latest"
+    name = f"projects/{project}/secrets/{secret_id}/versions/latest"
+    try:
         client = secretmanager.SecretManagerServiceClient()
         return client.access_secret_version(name=name).payload.data.decode().strip()
-    except Exception:  # NotFound / PermissionDenied / no ADC / lib missing: treated as "no key"
+    except (exceptions.NotFound, exceptions.FailedPrecondition):
         return None
+
+
+def lookup_admin_key(env_var: str, secret_id: str, project: str,
+                     environ: Mapping[str, str] | None = None,
+                     secret_reader: Callable[[str, str], str | None] = _secret_from_manager,
+                     ) -> tuple[str | None, str | None]:
+    """(key, None) when found; else (None, reason): "no key", or "Secret Manager error: <class>"
+    (class name only: never the message or the key)."""
+    env = os.environ if environ is None else environ
+    if env.get(env_var):
+        return env[env_var], None
+    try:
+        key = secret_reader(project, secret_id)
+    except Exception as e:  # noqa: BLE001 - report the class, never the message
+        return None, f"Secret Manager error: {type(e).__name__}"
+    return (key, None) if key else (None, "no key")
 
 
 def get_admin_key(env_var: str, secret_id: str, project: str,
                   environ: Mapping[str, str] | None = None,
                   secret_reader: Callable[[str, str], str | None] = _secret_from_manager) -> str | None:
     """Admin key from the environment variable, else Secret Manager; None when neither has it."""
-    env = os.environ if environ is None else environ
-    return env.get(env_var) or secret_reader(project, secret_id) or None
+    return lookup_admin_key(env_var, secret_id, project, environ, secret_reader)[0]
 
 
 def _day(ts: str) -> str:
