@@ -1,6 +1,6 @@
 /**
  * Single-column report document: Header, At a glance, Feedback, Behaviour counts, coded
- * transcript section, Notes. Shared by real and sample reports; presentational, no fetching.
+ * transcript section. Shared by real and sample reports; presentational, no fetching.
  * ReportView owns the coded-transcript dialog: it builds the rows once and mounts the provider, so
  * every utterance link (`useCodedDialog().open(n)`) and the "Open" button reach the same dialog.
  */
@@ -11,7 +11,7 @@ import { buildCodedRows } from "./codedRows";
 import type { TurnsState } from "./codedRows";
 import { H1, formatDate } from "@ds";
 import { CodedTranscriptProvider } from "./CodedTranscriptDialog";
-import { Counts, Feedback, Glance, Notes, TranscriptSection } from "./ReportSections";
+import { Counts, Feedback, Glance, TranscriptSection } from "./ReportSections";
 import { ReportIdDetails } from "./ReportIdDetails";
 import { spanText } from "./reportText";
 
@@ -43,11 +43,11 @@ export function ReportView({
   notCoded,
 }: ReportViewProps) {
   const list = turns.status === "ready" ? turns.turns : null;
-  const { rows, unplaced } = useMemo(
+  const rows = useMemo(
     () =>
       turns.status === "ready"
         ? buildCodedRows(turns.turns, r, { notCoded })
-        : { rows: [], unplaced: 0 },
+        : [],
     [turns, r, notCoded],
   );
   const practitioner = useMemo(
@@ -98,7 +98,6 @@ export function ReportView({
           rows={rows}
           practitioner={practitioner}
         />
-        <Notes r={r} unplaced={unplaced} />
         {footerSlot}
       </div>
     </CodedTranscriptProvider>

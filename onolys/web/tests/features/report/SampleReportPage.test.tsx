@@ -22,19 +22,17 @@ describe("/sample", () => {
       "Feedback: ideas to try",
       "Behaviour counts",
       "Coded transcript",
-      "Notes",
     ]);
     expect(main.getByRole("button", { name: "Open coded transcript" })).toBeEnabled();
     await new Promise((r) => setTimeout(r, 50));
     expect(requests).toEqual([]);
   });
 
-  it("shows the fictional example line and warns about the short session", async () => {
+  it("shows the fictional example line", async () => {
     await renderApp("/sample");
     const main = within(screen.getByRole("main"));
     expect(await main.findByText("Example report from a made-up role-play conversation.")).toBeInTheDocument();
     expect(main.queryByText(/^Sample$/)).toBeNull();
-    expect(main.getAllByText("This session is shorter than 10 minutes, so global ratings may be harder to judge.")).toHaveLength(1);
     expect(main.queryByRole("alert")).toBeNull();
   });
 

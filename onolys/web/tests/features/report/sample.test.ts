@@ -26,8 +26,7 @@ function allLines(r: Report): Line[] {
 describe("public sample content", () => {
   const r = drinkingSampleReport;
   const turns = drinkingSampleTurns;
-  const { rows, unplaced } = buildCodedRows(turns, r, { notCoded: drinkingSampleNotCoded });
-  expect(unplaced).toBe(0);
+  const rows = buildCodedRows(turns, r, { notCoded: drinkingSampleNotCoded });
   const val = (id: string) => r.scorecard.find((s) => s.item_id === id)?.onolys.value;
 
   it("has 54 turns, 27 practitioner, ids t1..t54, P=spk_0 clinician, C=spk_1 client", () => {
