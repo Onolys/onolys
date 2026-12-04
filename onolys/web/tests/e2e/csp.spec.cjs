@@ -1,8 +1,10 @@
 const { test, expect } = require("@playwright/test");
+const { expectNoAnalytics, observeAnalytics } = require("./analytics-helpers.cjs");
 const { FIX, openUpload, signUpVerified, expectReportTableLayout } = require("./helpers.cjs");
 const { shotTo, watchCsp } = require("./csp-helpers.cjs");
 
 test("stack build: signup, real session and sample have zero CSP violations @smoke", async ({ page }) => {
+  const analytics = observeAnalytics(page);
   const csp = await watchCsp(page);
   await signUpVerified(page, "stack-csp@example.com");
   await openUpload(page);
@@ -21,6 +23,7 @@ test("stack build: signup, real session and sample have zero CSP violations @smo
   expect(await csp.all()).toEqual([]);
 
   await shotTo(page, "sample-report", csp);
+  await expectNoAnalytics(page, analytics);
 
   // A positive control proves browser enforcement and the violation collector are active.
   await page.evaluate(() => {
