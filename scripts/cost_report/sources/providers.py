@@ -44,11 +44,6 @@ TIMEOUT_S = 30.0
 GetJson = Callable[[str, Mapping[str, str], Mapping[str, object]], dict]
 
 
-# (provider, env var, config.toml secret-name key): the one table cost_report and --doctor both walk.
-ADMIN_KEYS = (("anthropic", "ANTHROPIC_ADMIN_API_KEY", "anthropic_admin_key_secret"),
-              ("openai", "OPENAI_ADMIN_API_KEY", "openai_admin_key_secret"))
-
-
 def skipped(provider: str, reason: str = "no key") -> dict:
     """Marker returned instead of data when a provider cannot be queried."""
     return {"provider": provider, "status": "skipped", "reason": reason}
@@ -214,3 +209,9 @@ def map_to_env(rows: list[dict], id_field: str, env_ids: Mapping[str, list[str]]
     """Tag each row with its env via config id lists; ids in no list become `unassigned`."""
     lookup = {i: env for env, ids in env_ids.items() for i in ids}
     return [{**r, "env": lookup.get(r[id_field], UNASSIGNED)} for r in rows]
+
+
+# (provider, env var, config.toml secret-name key, workspace/project lister): the one table cost_report and
+# --doctor both walk.
+ADMIN_KEYS = (("anthropic", "ANTHROPIC_ADMIN_API_KEY", "anthropic_admin_key_secret", list_anthropic_workspaces),
+              ("openai", "OPENAI_ADMIN_API_KEY", "openai_admin_key_secret", list_openai_projects))

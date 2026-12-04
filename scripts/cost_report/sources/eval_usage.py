@@ -20,8 +20,8 @@ CELL_FIELDS = ("eval_run_id", "status", "ended", "usage", "usage_cost_usd", "usa
 def fetch_eval_usage(project: str, start: datetime, end: datetime, client=None) -> dict:
     """Eval cells ended in [start, end).
 
-    Returns {"cells": [{eval_run_id, status, ended, usage, usage_cost_usd, usage_unpriced, model}],
-    "runs": [{id, status, created_at, usage}]} (single-field `ended` / `created_at` filters).
+    Returns {"cells": [{eval_run_id, status, ended, usage, usage_cost_usd, usage_unpriced, model}]}
+    (single-field `ended` filter; the window end is applied in memory).
     """
     from google.cloud import firestore
 

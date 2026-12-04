@@ -108,7 +108,7 @@ def _layer1(usage: dict, providers: list[dict] | None) -> dict:
         m["input_tokens"] += int(p.get("input_tokens") or 0)
         m["output_tokens"] += int(p.get("output_tokens") or 0)
         m["cost"] += float(p.get("cost") or 0)
-    counter_runs = usage.get("counter_runs")
+    counter_runs, counter_ivs = usage.get("counter_runs"), usage.get("counter_interviews")
     prov_tokens = sum(m["input_tokens"] + m["output_tokens"] for m in by_model.values())
     return {
         "users_total": usage.get("users_total"),
@@ -118,7 +118,11 @@ def _layer1(usage: dict, providers: list[dict] | None) -> dict:
         "sessions_failed": sum(1 for s in sessions if s["id"] not in done and s["id"] in failed_ids),
         "runs": len(runs),
         "counter_runs": counter_runs,
-        "runs_missing": None if counter_runs is None else counter_runs - len(runs),
+        "run_units": usage.get("run_units"),
+        "runs_missing": None if counter_runs is None else counter_runs - (usage.get("run_units") or 0),
+        "counter_interviews": counter_ivs,
+        "interview_units": usage.get("interview_units"),
+        "interviews_missing": None if counter_ivs is None else counter_ivs - (usage.get("interview_units") or 0),
         "failed_runs": sum(1 for r in runs if r.get("status") == attribution.FAILED),
         "interviews": {"count": len(ivs), "linked": linked, "orphan": len(ivs) - linked},
         "audio_minutes": sum(int(x.get("duration_ms") or 0) for x in usage.get("recordings", []) if x.get("in_window", True)) / 60000,

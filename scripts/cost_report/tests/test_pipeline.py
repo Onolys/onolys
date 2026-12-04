@@ -111,12 +111,34 @@ class UsageGlueTests(unittest.TestCase):
         self.assertEqual(u["interviews"], [{"session_id": "s2", "duration_s": 120},
                                            {"session_id": None, "duration_s": 30}])
 
-    def test_counter_runs_summed_for_days_in_window(self):
+    def test_counters_summed_for_days_in_window(self):
         raw = {**self.raw(), "usage_counters": [{"date": "2026-11-02", "runs": 3, "interviews": 1},
                                                 {"date": "2026-11-05", "runs": 2, "interviews": None},
                                                 {"date": "2026-11-08", "runs": 7, "interviews": 0},
                                                 {"date": "2026-10-30", "runs": 9, "interviews": 0}]}
-        self.assertEqual(pipeline.usage_inputs(raw, START, END)["counter_runs"], 5)
+        u = pipeline.usage_inputs(raw, START, END)
+        self.assertEqual((u["counter_runs"], u["counter_interviews"]), (5, 1))
+
+    def test_run_units_match_counter_semantics(self):
+        def run(**kw):
+            return {"status": "done", "usage": None, "counted": True, "units": 1, "unit_kept": None,
+                    "cap_date": "2026-11-02", **kw}
+        raw = self.raw()
+        raw["sessions"][0]["runs"] = [run(units=3), run(counted=False), run(unit_kept=False),
+                                      run(unit_kept=True, units=2), run(cap_date="2026-11-09"), run(cap_date=None)]
+        # older session (created before the window) with a run reserved inside it still counts
+        raw["sessions"][2]["runs"] = [run(cap_date="2026-11-04")]
+        self.assertEqual(pipeline.usage_inputs(raw, START, END)["run_units"], 3 + 2 + 1 + 1)  # cap_date None -> created day
+
+    def test_interview_units_skip_refunded_and_other_days(self):
+        raw = self.raw()
+        raw["interviews"] = [{"uid": "a", "created_at": "2026-11-03T10:00:00+00:00", "reservation_date": "2026-11-03",
+                              "refunded": False},
+                             {"uid": "b", "created_at": "2026-11-03T10:00:00+00:00", "reservation_date": "2026-11-03",
+                              "refunded": True},
+                             {"uid": "c", "created_at": "2026-11-09T10:00:00+00:00", "reservation_date": "2026-11-09",
+                              "refunded": False}]
+        self.assertEqual(pipeline.usage_inputs(raw, START, END)["interview_units"], 1)
 
     def test_no_uids_in_output(self):
         self.assertNotIn("uid", repr(pipeline.usage_inputs(self.raw(), START, END)))

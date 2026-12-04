@@ -75,7 +75,7 @@ def fetch_provider_data(window: EffectiveWindow, envs: dict, f: dict) -> list[di
     """Both providers' org-wide data for the window; a missing or unreadable key becomes a skipped marker."""
     first = envs[ALL_ENVS[0]]
     out = []
-    for name, env_var, secret_key in providers.ADMIN_KEYS:
+    for name, env_var, secret_key, _ in providers.ADMIN_KEYS:
         key, reason = providers.lookup_admin_key(env_var, first[secret_key], first["secret_project"],
                                                  f.get("environ"), f["secret_reader"])
         if key:

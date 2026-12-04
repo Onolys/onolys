@@ -7,8 +7,6 @@ from collections.abc import Callable, Mapping
 from sources import providers
 from sources.billing import pick_table
 
-LISTERS = {"anthropic": providers.list_anthropic_workspaces, "openai": providers.list_openai_projects}
-
 
 def _list_tables(project: str, dataset: str) -> list[str]:
     """Table ids of a BigQuery dataset."""
@@ -31,14 +29,14 @@ def run_doctor(envs: Mapping[str, Mapping], selected: list[str], *, environ: Map
         except Exception as e:  # noqa: BLE001 - doctor reports, never crashes
             lines.append(f"[{env}] billing: ERROR {type(e).__name__}")
     first = envs[selected[0]]
-    for name, env_var, secret_key in providers.ADMIN_KEYS:
+    for name, env_var, secret_key, lister in providers.ADMIN_KEYS:
         key, reason = providers.lookup_admin_key(env_var, first[secret_key], first["secret_project"], environ,
                                                  secret_reader)
         if not key:
             lines.append(f"[{name}] skipped: {reason} ({env_var} or secret {first[secret_key]})")
             continue
         try:
-            items = LISTERS[name](key, get)
+            items = lister(key, get)
             lines.append(f"[{name}] key ok; {len(items)} id(s) for config.toml:")
             lines.extend(f"    {i['id']}  {i['name']}" for i in items)
         except Exception as e:  # noqa: BLE001

@@ -21,9 +21,10 @@ USAGE = "usage"
 # Never listed: title, change_goal, transcript*, report*, error text, client info.
 SESSION_FIELDS = ("uid", "state", "created_at", "updated_at", "latest_report_version",
                   "interview_id", "steps.transcribe.started")
-RUN_FIELDS = ("status", "started", "ended", "run_info.usage")
+# counted/units/unit_kept/cap_date: the fields the day counter is built from (runs/docs.py).
+RUN_FIELDS = ("status", "started", "ended", "run_info.usage", "counted", "units", "unit_kept", "cap_date")
 RECORDING_FIELDS = ("duration_ms",)
-INTERVIEW_FIELDS = ("uid", "state", "created_at", "duration_s", "session_id", "refunded")
+INTERVIEW_FIELDS = ("uid", "state", "created_at", "duration_s", "session_id", "refunded", "reservation_date")
 USAGE_FIELDS = ("date", "runs", "interviews")
 
 
@@ -32,8 +33,8 @@ def fetch_usage(project: str, start: datetime, end: datetime, client=None) -> di
 
     Returns {"users_total": int, "sessions": [{id, uid, state, created_at, updated_at,
     latest_report_version, interview_id, transcribe_started, runs: [{status, started, ended,
-    usage}], recordings: [{duration_ms}]}], "interviews": [{uid, state, created_at, duration_s,
-    session_id, refunded}], "usage_counters": [{date, runs, interviews}]}. uid is kept only for
+    usage, counted, units, unit_kept, cap_date}], recordings: [{duration_ms}]}], "interviews": [{uid, state, created_at, duration_s,
+    session_id, refunded, reservation_date}], "usage_counters": [{date, runs, interviews}]}. uid is kept only for
     distinct counts in memory; callers must never print it.
     """
     from google.cloud import firestore
@@ -46,7 +47,8 @@ def fetch_usage(project: str, start: datetime, end: datetime, client=None) -> di
         d = snap.to_dict() or {}
         started = ((d.get("steps") or {}).get("transcribe") or {}).get("started")
         runs = [{"status": r.get("status"), "started": iso(r.get("started")), "ended": iso(r.get("ended")),
-                 "usage": (r.get("run_info") or {}).get("usage")}
+                 "usage": (r.get("run_info") or {}).get("usage"),
+                 **{k: r.get(k) for k in ("counted", "units", "unit_kept", "cap_date")}}
                 for r in (s.to_dict() or {} for s in snap.reference.collection(RUNS).select(RUN_FIELDS).stream())]
         recs = [{"duration_ms": (s.to_dict() or {}).get("duration_ms")}
                 for s in snap.reference.collection(RECORDINGS).select(RECORDING_FIELDS).stream()]
@@ -62,7 +64,7 @@ def fetch_usage(project: str, start: datetime, end: datetime, client=None) -> di
         d = snap.to_dict() or {}
         if d.get("created_at") is not None and d["created_at"] >= end:
             continue
-        interviews.append({**{k: d.get(k) for k in ("uid", "state", "duration_s", "session_id", "refunded")},
+        interviews.append({**{k: d.get(k) for k in ("uid", "state", "duration_s", "session_id", "refunded", "reservation_date")},
                            "created_at": iso(d.get("created_at"))})
     counters = [{k: (s.to_dict() or {}).get(k) for k in USAGE_FIELDS}
                 for s in db.collection(USAGE).where("date", ">=", start.date().isoformat())

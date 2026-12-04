@@ -55,7 +55,7 @@ def unmapped_sku_note(skus: list[tuple[str, str, float]]) -> str | None:
 def provider_rows(fetched: list[Mapping], cfgs: Mapping[str, Mapping]) -> tuple[dict | None, list[str]]:
     """Per-env layers provider rows `{env: [...], "unassigned": [...]}` plus notes.
 
-    Returns (None, notes) when every provider was skipped (layers flags the missing key itself).
+    Returns (None, notes) when every provider was skipped; the notes then say which provider and why.
     """
     notes: list[str] = []
     live = []
@@ -118,11 +118,24 @@ def usage_inputs(raw: Mapping, start: date, end: date) -> dict:
     Sessions are those created in [start, end); their runs and recordings follow them. Recordings are
     in_window when the transcribe step started in the window (or has no start time). Active users =
     distinct uids with a session or an interview created in the window (counted, never emitted).
-    `counter_runs` = sum of the `usage/{uid}_{date}` run counters for days in the window (None when
-    not fetched): layer 1 compares it with the runs still in Firestore (deleted sessions vanish).
+    Counter gap inputs (layer 1 compares counter vs units, same days, same unit): `counter_runs` /
+    `counter_interviews` = sum of the `usage/{uid}_{date}` `runs` / `interviews` fields for days in the window
+    (None when not fetched). `run_units` = units still held by runs reserved on those days (`cap_date`, else the
+    session's created day): `units` of runs with `counted` true and `unit_kept` not false. `interview_units` =
+    interviews reserved on those days (`reservation_date`) and not refunded. Runs are read from every fetched
+    session (updated in or after the window), not only sessions created in it, because a run reserved in the
+    window on an older session counts in the counter too; this assumes a reservation bumps the session's
+    `updated_at`. What the counter holds beyond these units is usage whose docs are gone (deleted sessions).
     """
     sessions, runs, recs, uids = [], [], [], set()
+    run_units = 0
     for s in raw.get("sessions", []):
+        for r in s.get("runs", []):
+            if r.get("counted") is not False and r.get("unit_kept") is not False:
+                created = _parse(s.get("created_at"))
+                day = r.get("cap_date") or (created.astimezone(timezone.utc).date().isoformat() if created else "")
+                if start.isoformat() <= day < end.isoformat():
+                    run_units += int(r.get("units") or 1)
         if not _in(s.get("created_at"), start, end):
             continue
         sessions.append({"id": s["id"], "completed": s.get("latest_report_version") is not None})
@@ -145,11 +158,18 @@ def usage_inputs(raw: Mapping, start: date, end: date) -> dict:
         if i.get("uid"):
             uids.add(i["uid"])
     counters = raw.get("usage_counters")
-    counter_runs = None if counters is None else sum(
-        int(c.get("runs") or 0) for c in counters
-        if c.get("date") and start.isoformat() <= c["date"] < end.isoformat())
+    days = [c for c in counters or [] if c.get("date") and start.isoformat() <= c["date"] < end.isoformat()]
+
+    def counter(field: str) -> int | None:
+        """Sum of one counter field over the window days (None when counters were not fetched)."""
+        return None if counters is None else sum(int(c.get(field) or 0) for c in days)
+
+    interview_units = sum(1 for i in raw.get("interviews", [])
+                          if not i.get("refunded") and start.isoformat() <= (i.get("reservation_date") or "") < end.isoformat())
     return {"users_total": raw.get("users_total"), "users_active": len(uids), "sessions": sessions,
-            "runs": runs, "recordings": recs, "interviews": interviews, "counter_runs": counter_runs}
+            "runs": runs, "recordings": recs, "interviews": interviews,
+            "counter_runs": counter("runs"), "run_units": run_units,
+            "counter_interviews": counter("interviews"), "interview_units": interview_units}
 
 
 def eval_cells(raw: Mapping) -> list[dict]:

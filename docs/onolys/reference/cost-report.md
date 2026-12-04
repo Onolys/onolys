@@ -39,7 +39,7 @@ The billing export has its own first and last full day. The script clamps the wi
 
 | Layer | Name | What it holds |
 | --- | --- | --- |
-| 1 | Usage | Users, sessions started, completed and failed, runs, interviews, audio and interview minutes, tokens by provider and model. Also the run counters for the window (`counter_runs`) and how many of those runs no longer exist in Firestore (`runs_missing`, from deleted sessions). |
+| 1 | Usage | Users, sessions started, completed and failed, runs, interviews, audio and interview minutes, tokens by provider and model. Also a counter check: `counter_runs` and `counter_interviews` (sum of the `runs` and `interviews` fields of the `usage/{uid}_{date}` day counters for the window days) against `run_units` and `interview_units` (the same quantity rebuilt from the docs still in Firestore). `runs_missing` and `interviews_missing` are the differences, usage whose docs are gone (mostly deleted sessions). See [Counter check](#counter-check). |
 | 2 | Raw bill | Billing rows by service with gross, credits and net, grouped into categories. Tax, adjustments and rounding errors are listed apart. |
 | 3 | Unit costs | Dollars per audio minute, interview minute, million tokens, run and interview. |
 | 4 | Per session | Averages per completed and per attempted session, variable cost alone and with a share of fixed cost. |
@@ -50,6 +50,16 @@ The billing export has its own first and last full day. The script clamps the wi
 The `eval` environment gets layers 1 to 3 and an eval view instead: Firestore's cost estimate for eval cells beside the billed LLM cost, per run, per model and per transcript. [Layer code](../../../scripts/cost_report/layers.py)
 
 Billing categories come from [`categories.toml`](../../../scripts/cost_report/categories.toml): ordered regex rules on the export's service and SKU names, first match wins, unmatched rows are `other`. Variable categories are `llm`, `stt` and `voice`. Fixed categories are `compute`, `storage`, `database`, `logging` and `other`. The report warns when `other` is more than 2% of cost and names the unmapped SKUs. [Category code](../../../scripts/cost_report/categories.py)
+
+## Counter check
+
+Layer 1 compares each day counter with what the Firestore docs still show, day by day over the window (UTC days), in the same unit.
+
+- Runs: `run_units` is the sum of `units` over runs with `counted` true and `unit_kept` not false, grouped by the run's `cap_date` (the UTC day its slot was reserved; the session's created day when absent). A run with `n_runs` 3 is 3 units. Exempt interview runs (`counted` false) and refunded runs add nothing, as in the counter. Runs are read from every fetched session (updated since the window start), not only sessions created in the window, because a run reserved in the window on an older session counts in the counter too.
+- Interviews: `interview_units` is the number of interviews with `reservation_date` in the window that are not `refunded`.
+- Gap: `runs_missing = counter_runs - run_units` and `interviews_missing = counter_interviews - interview_units`. A positive gap is usage whose docs are gone (deleted sessions or interviews). It is an approximation: it assumes a reservation updates the session's `updated_at`, and a day counter edited by hand shows up as a gap.
+
+[Code](../../../scripts/cost_report/pipeline.py)
 
 ## Attribution
 

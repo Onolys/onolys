@@ -80,13 +80,15 @@ class LayerTests(unittest.TestCase):
                                10 * (20 * a + run) + 5 * (10 * iv + run))
         self.assertEqual(self.build()["layers"]["7"]["scenarios"], [])
 
-    def test_layer1_counter_gap_for_deleted_sessions(self):
-        u = {**usage(), "counter_runs": len(RUNS) + 4}
+    def test_layer1_counter_gap_compares_units_not_run_docs(self):
+        # 10 counted units vs 6 kept units still in Firestore: the gap is 4, whatever len(runs) is
+        u = {**usage(), "counter_runs": 10, "run_units": 6, "counter_interviews": 5, "interview_units": 3}
         l1 = self.build(use=u)["layers"]["1"]
-        self.assertEqual((l1["counter_runs"], l1["runs_missing"]), (len(RUNS) + 4, 4))
+        self.assertEqual((l1["counter_runs"], l1["run_units"], l1["runs_missing"]), (10, 6, 4))
+        self.assertEqual((l1["counter_interviews"], l1["interview_units"], l1["interviews_missing"]), (5, 3, 2))
         l1 = self.build()["layers"]["1"]
-        self.assertIsNone(l1["counter_runs"])
-        self.assertIsNone(l1["runs_missing"])
+        for k in ("counter_runs", "runs_missing", "counter_interviews", "interviews_missing"):
+            self.assertIsNone(l1[k])
 
     def test_layer3_unit_costs(self):
         l3 = self.build()["layers"]["3"]
