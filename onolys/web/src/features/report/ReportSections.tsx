@@ -1,4 +1,4 @@
-/** The sections of a report document: At a glance, Feedback, Behaviour counts, coded transcript, Notes. */
+/** The sections of a report document: At a glance, Feedback, Behaviour counts, coded transcript. */
 import type { ReactNode } from "react";
 import { useId } from "react";
 import type { components } from "../../api/schema";
@@ -23,7 +23,7 @@ import { CodeChip } from "./CodeChip";
 import { useCodedDialog } from "./codedDialogContext";
 import { UtteranceLink } from "./UtteranceLink";
 import { GlobalComment } from "./GlobalComment";
-import { CELL, FORMULA, GLOBAL_LABEL, GROUPS, LABEL, STATUS, TBL, TH, warningNotes } from "./reportText";
+import { CELL, FORMULA, GLOBAL_LABEL, GROUPS, LABEL, STATUS, TBL, TH } from "./reportText";
 
 type Turn = components["schemas"]["TranscriptTurn"];
 
@@ -315,28 +315,6 @@ export function TranscriptSection({
             : "Open coded transcript"}
         </Button>
       </div>
-    </TitledSection>
-  );
-}
-
-/** Gather method limits, run warnings, and counts of evidence that could not be placed. */
-export function Notes({ r, unplaced }: { r: Report; unplaced: number }) {
-  const m = r.method;
-  const items = [
-    ...(m ? [m.statement, ...m.limits] : []),
-    ...warningNotes(r.warnings),
-    ...(unplaced > 0 ? [`${unplaced} coded ${unplaced === 1 ? "instance" : "instances"} could not be placed in the transcript.`] : []),
-  ];
-  if (items.length === 0) return null;
-  return (
-    <TitledSection id="notes" title="Notes">
-      <ul className="m-0 grid list-disc gap-2 pl-5">
-        {items.map((text) => (
-          <li key={text} className={NOTE}>
-            {text}
-          </li>
-        ))}
-      </ul>
     </TitledSection>
   );
 }

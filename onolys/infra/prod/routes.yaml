@@ -1,4 +1,11 @@
 # Loaded by onolys_engine.implementation.llm.routes:load_registry -> RouteRegistry
 # prod model routes; ROUTES_FILE points here in the deployed image.
-# Prod runs the shared routes and presets unchanged (Gemini; see ../routes-base.yaml).
+# Prod text routes use Claude Sonnet 5.5 (ANTHROPIC_API_KEY), laid over the shared routes and presets in ../routes-base.yaml.
+# The `default` preset is unchanged and picks up these overrides.
 extends: ../routes-base.yaml
+cheap: &claude_default
+  litellm_id: anthropic/claude-sonnet-5-5
+  api_key_env: ANTHROPIC_API_KEY
+  caching_mode: anthropic_ephemeral
+mid: *claude_default
+strong: *claude_default

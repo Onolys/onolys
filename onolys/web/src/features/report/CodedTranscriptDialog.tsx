@@ -119,7 +119,7 @@ export function CodedTranscriptProvider({
             opener.current?.focus?.();
             opener.current = null;
           }}
-          className="flex h-[88vh] max-h-none w-[min(1100px,calc(100vw-3rem))] max-w-none flex-col gap-0 overflow-hidden p-0 text-foreground max-[640px]:h-dvh max-[640px]:w-screen max-[640px]:max-w-none max-[640px]:rounded-none max-[640px]:border-0"
+          className="flex h-[88vh] max-h-none w-[80vw] max-w-none flex-col sm:max-w-none gap-0 overflow-hidden p-0 text-foreground max-[640px]:h-dvh max-[640px]:w-screen max-[640px]:max-w-none max-[640px]:rounded-none max-[640px]:border-0"
         >
         <div className="flex min-h-0 w-full flex-1 flex-col tabular-nums">
           <div className="flex flex-none items-start justify-between gap-4 border-b border-border bg-background px-5 py-3.5 max-[640px]:px-4 max-[640px]:py-3">

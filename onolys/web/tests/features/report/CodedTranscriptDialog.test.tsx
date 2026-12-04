@@ -45,6 +45,15 @@ describe("CodedTranscriptDialog", () => {
     ).toBeTruthy();
   });
 
+  it("is 80vw wide on desktop with the shared dialog's sm width cap defeated, full-screen on mobile", () => {
+    view();
+    fireEvent.click(screen.getByRole("button", { name: "Open coded transcript" }));
+    const d = dlg();
+    expect(d).toHaveClass("w-[80vw]", "sm:max-w-none");
+    expect(d).not.toHaveClass("sm:max-w-lg");
+    expect(d).toHaveClass("max-[640px]:h-dvh", "max-[640px]:w-screen", "max-[640px]:rounded-none", "max-[640px]:border-0");
+  });
+
   it("highlights a cited utterance for five seconds and clears it on close", () => {
     vi.useFakeTimers();
     view();

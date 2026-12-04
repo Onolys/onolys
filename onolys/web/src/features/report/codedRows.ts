@@ -37,16 +37,14 @@ export interface CodedRowsOpts {
 const /** Require whole-number boundaries for a nonempty range within the utterance's Unicode code points. */ validSpan = (text: string, start: number, end: number) =>
   Number.isInteger(start) && Number.isInteger(end) && start >= 0 && end > start && end <= codePointLength(text);
 
-/** Join report instances to transcript rows and count the ones that have no valid placement. */
+/** Join report instances to transcript rows; instances with no valid placement are skipped. */
 export function buildCodedRows(turns: readonly Turn[], report: Report, opts: CodedRowsOpts = {}) {
-  let unplaced = 0;
   const byTurn = new Map<string, { item_id: string; start: number; rationale: string }[]>();
   const textOf = new Map(turns.map((t) => [t.id, t.text]));
   for (const b of report.behaviours ?? []) {
     for (const i of b.instances ?? []) {
       const text = textOf.get(i.turn_id);
       if (text === undefined || !validSpan(text, i.start, i.end)) {
-        unplaced++;
         continue;
       }
       const e = byTurn.get(i.turn_id) ?? [];
@@ -73,7 +71,7 @@ export function buildCodedRows(turns: readonly Turn[], report: Report, opts: Cod
       notCoded: uncoded && !!opts.notCoded?.has(t.id),
     };
   });
-  return { rows, unplaced };
+  return rows;
 }
 
 /** Sorted unique 1-based utterance numbers for a global's evidence lines; unknown turn ids skipped. */

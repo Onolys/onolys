@@ -39,7 +39,6 @@ describe("ReportView", () => {
       "Feedback: ideas to try",
       "Behaviour counts",
       "Coded transcript",
-      "Notes",
     ]);
     expect(screen.getByText("Example report from a made-up role-play conversation.")).toBeTruthy();
   });
@@ -60,7 +59,6 @@ describe("ReportView", () => {
       `Coded span ${span}`,
       `Date ${formatDate("2026-11-20T09:30:00.000Z")}`,
     ]);
-    expect(within(document.getElementById("notes")!).queryByText(/Coded span/)).toBeNull();
   });
 
   it("shows full conversation before the transcript loads", () => {
@@ -189,7 +187,6 @@ describe("ReportView", () => {
     const none = { ...drinkingSampleReport, tips: [], warnings: [{ code: "tips_failed" }] };
     view({ report: none });
     expect(screen.queryByRole("heading", { name: /Feedback/ })).toBeNull();
-    expect(screen.getByRole("heading", { name: "Notes" })).toBeTruthy();
   });
 
   it("shows no warning text inside Feedback", () => {
@@ -283,63 +280,14 @@ describe("ReportView", () => {
     expect(retry).toHaveBeenCalled();
   });
 
-  it("renders Notes last with the engine statement, limits and the short_session warning once", () => {
-    view();
-    const heads = screen.getAllByRole("heading", { level: 2 });
-    expect(heads.at(-1)!.textContent).toBe("Notes");
-    const items = within(document.getElementById("notes")!).getAllByRole("listitem").map((li) => li.textContent);
-    const m = drinkingSampleReport.method!;
-    expect(items).toEqual([
-      m.statement,
-      ...m.limits,
-      "This session is shorter than 10 minutes, so global ratings may be harder to judge.",
-    ]);
-    expect(screen.queryByText(/Method\s*&\s*limits/)).toBeNull();
-    const notes = within(document.getElementById("notes")!);
-    expect(notes.queryByText(/Moyers|Manuel|Ernst|citation|not official|not an official/i)).toBeNull();
-    expect(notes.queryByRole("link", { name: /Coding Manual/ })).toBeNull();
-  });
-
-  it("discloses unplaced coded instances in Notes while preserving the behaviour count", () => {
+  it("renders no Notes section, even with warnings or unplaced instances", () => {
     const report = structuredClone(drinkingSampleReport);
-    const question = report.behaviours!.find((b) => b.item_id === "question")!;
-    question.instances![0].turn_id = "missing";
-    question.instances![1].end = 1_000_000;
+    report.warnings = [{ code: "short_session" }, { code: "unknown_speaker", affected_turn_count: 3 }];
+    report.behaviours!.find((b) => b.item_id === "question")!.instances![0].turn_id = "missing";
     view({ report });
-
-    const notes = within(document.getElementById("notes")!);
-    expect(notes.getByText("2 coded instances could not be placed in the transcript.")).toBeInTheDocument();
-    const counts = within(screen.getByRole("table", { name: "Behaviour counts" }));
-    expect(counts.getByRole("row", { name: /Question 7$/ })).toBeInTheDocument();
-  });
-
-  it.each([
-    ["unknown_speaker", "Some utterances had an unknown speaker and were treated as coming from someone other than the practitioner."],
-    ["language_not_validated", "This coding system has not been validated for the session's language. Interpret the results with care."],
-  ])("shows a specific caveat for %s once without exposing warning details", (code, note) => {
-    const warning = { code, detail: "Private warning detail", item_id: "Private identifier" };
-    view({ report: { ...drinkingSampleReport, warnings: [warning, { code }] } });
-    const notes = within(document.getElementById("notes")!);
-    expect(notes.getAllByText(note)).toHaveLength(1);
-    expect(notes.queryByText(/Private|processing note/)).toBeNull();
-  });
-
-  it("shows one affected-turn count for the unknown-speaker caveat", () => {
-    view({ report: { ...drinkingSampleReport, warnings: [
-      { code: "unknown_speaker" },
-      { code: "unknown_speaker", affected_turn_count: 3 },
-    ] } });
-    const notes = within(document.getElementById("notes")!);
-    expect(notes.getAllByText(/unknown speaker/)).toHaveLength(1);
-    expect(notes.getByText(/3 utterances affected/)).toBeInTheDocument();
-  });
-
-  it("dedupes warnings and shows unknown codes as one generic line", () => {
-    const r = { ...drinkingSampleReport, warnings: [{ code: "overlap" }, { code: "overlap" }, { code: "new_a" }, { code: "new_b" }] };
-    view({ report: r });
-    const items = within(document.getElementById("notes")!).getAllByRole("listitem").map((li) => li.textContent);
-    expect(items.filter((t) => t === "Some coded lines overlapped, so only one code was kept for them.")).toHaveLength(1);
-    expect(items.filter((t) => t === "Some parts of this report had a processing note.")).toHaveLength(1);
+    expect(screen.queryByRole("heading", { name: "Notes" })).toBeNull();
+    expect(document.getElementById("notes")).toBeNull();
+    expect(screen.queryByText(/could not be placed|shorter than 10 minutes|unknown speaker/)).toBeNull();
   });
 
   it("emits no inline style attribute", () => {

@@ -46,7 +46,8 @@ def test_validate_llm_config_checks_overrides_against_the_staging_routes(
     "provider,model,effort,valid",
     [
         ("", "", "", True),
-        ("", "", "max", False),
+        ("", "", "max", True),
+        ("", "", "none", False),
         ("", "", "low", True),
         ("openai", "gpt-6.1-sol", "medium", True),
         ("openai", "", "", False),

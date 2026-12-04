@@ -810,11 +810,11 @@ describe("session page: cancel", () => {
   };
   const confirmBtn = (dlg: HTMLElement) => within(dlg).getByRole("button", { name: "Cancel session" });
 
-  it("link is blue with red hover and shown only in the seven states", async () => {
+  it("link is red and shown only in the seven states", async () => {
     const sid = session();
     await open(sid);
     await ready();
-    expect(link()).toHaveClass("text-primary", "hover:text-destructive");
+    expect(link()).toHaveClass("text-destructive");
     for (const state of ["report_ready", "failed", "cancelled"] as const) {
       act(() => statusSource.emit(sid, { ...failedDoc(sid, "x"), state }));
       await waitFor(() => expect(screen.queryByRole("button", { name: "Cancel session" })).not.toBeInTheDocument());
@@ -1050,15 +1050,17 @@ describe("session page: processing screen", () => {
     expect(status).toHaveTextContent("Transcribing the recording.");
   });
 
-  it("renders the cancel slot (right-aligned, below the steps) for every cancellable state and no other", async () => {
+  it("renders the cancel slot (left-aligned, below the steps) for every cancellable state and no other", async () => {
     const sid = session();
     await open(sid);
     await ready();
     for (const state of CANCELLABLE) {
       emit(sid, { state });
       await waitFor(() => expect(slot()).not.toBeNull());
-      expect(slot()).toHaveClass("justify-end");
-      expect(within(slot() as HTMLElement).getByRole("button", { name: "Cancel session" })).toBeInTheDocument();
+      expect(slot()).toHaveClass("justify-start");
+      const link = within(slot() as HTMLElement).getByRole("button", { name: "Cancel session" });
+      expect(link).toHaveClass("text-destructive");
+      expect(link).not.toHaveClass("text-primary");
       expect(progress().compareDocumentPosition(slot()!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     }
     for (const state of ["report_ready", "failed"] as const) {
