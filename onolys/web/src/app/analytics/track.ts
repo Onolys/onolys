@@ -132,12 +132,13 @@ export function track<Name extends EventName>(name: Name, params: EventParams<No
 }
 
 /** Publish a router page view with the exact cleaned metadata also used to configure the tag. */
-export function trackPageView(pathname: string, search: string, referrer = ""): void {
-  if (!gaMeasurementId() || getConsent() === "declined") return;
+export function trackPageView(pathname: string, search: string, referrer = ""): boolean {
+  if (!gaMeasurementId() || getConsent() === "declined") return false;
   const page = navigablePage(pathname, search, referrer);
-  if (!page) return;
+  if (!page) return false;
   applyPageContext(page);
   enqueue(() => sendAnalyticsEvent("page_view", page));
+  return true;
 }
 
 /** Invalidate pending collection on decline and record only acceptance performed in this tab. */

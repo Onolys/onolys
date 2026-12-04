@@ -6,9 +6,11 @@ import { createFirestoreStatusListener } from "./api/firestoreListener";
 import { setStatusListener } from "./api/statusListener";
 import { createAuthService } from "./app/createAuthService";
 import { renderBootError } from "./app/bootError";
+import { initAnalytics } from "./app/analytics";
 import { firestoreConfig } from "./config";
 import "./app/index.css";
 
+initAnalytics();
 setStatusListener(createFirestoreStatusListener(firestoreConfig()));
 
 void createAuthService()

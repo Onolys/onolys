@@ -5,6 +5,7 @@ import type { SessionStatusDoc } from "./api/statusListener";
 
 /** Browser-local choice for optional Google Analytics. */
 export const ANALYTICS_CONSENT_KEY = "onolys-analytics-consent";
+export const ANALYTICS_PAGE_SETTLE_MS = 100;
 
 /** Firestore collection holding the PHI-free live status doc of each session. */
 export const SESSION_STATUS_COLLECTION = "session_status";
