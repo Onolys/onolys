@@ -1,0 +1,5 @@
+{"object":"page","data":[
+ {"object":"bucket","start_time":1793491200,"end_time":1793577600,"results":[
+  {"object":"organization.costs.result","amount":{"value":0.06,"currency":"usd"},"line_item":"gpt-x, input","project_id":"proj_prod"},
+  {"object":"organization.costs.result","amount":{"value":1.25,"currency":"usd"},"line_item":"gpt-x, output","project_id":"proj_other"}]}],
+ "has_more":true,"next_page":"next_1"}

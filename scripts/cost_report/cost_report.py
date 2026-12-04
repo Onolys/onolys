@@ -26,6 +26,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from config import load_config  # noqa: E402
+from sources.doctor import run_doctor  # noqa: E402
 from windows import Window, WindowError, resolve_window  # noqa: E402
 
 ENVS = ("prod", "staging", "eval", "all")
@@ -55,6 +57,13 @@ def run(args: argparse.Namespace, now: datetime) -> Window:
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
+    if args.doctor:
+        envs = load_config()
+        if args.billing_dataset:
+            envs = {e: {**c, "billing_dataset": args.billing_dataset} for e, c in envs.items()}
+        selected = [e for e in envs if args.env in ("all", e)]
+        print("\n".join(run_doctor(envs, selected)))
+        return 0
     try:
         window = run(args, datetime.now(timezone.utc))
     except WindowError as e:

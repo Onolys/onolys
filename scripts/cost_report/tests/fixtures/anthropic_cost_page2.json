@@ -1,0 +1,4 @@
+{"data":[
+ {"starting_at":"2026-11-03T00:00:00Z","ending_at":"2026-11-04T00:00:00Z","results":[
+  {"amount":"1000.5","currency":"USD","workspace_id":"wrkspc_unknown","description":"Claude Sonnet Usage - Input Tokens","model":"claude-sonnet","cost_type":"tokens","token_type":"uncached_input_tokens"}]}],
+ "has_more":false,"next_page":null}

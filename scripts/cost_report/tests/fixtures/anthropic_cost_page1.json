@@ -1,0 +1,6 @@
+{"data":[
+ {"starting_at":"2026-11-01T00:00:00Z","ending_at":"2026-11-02T00:00:00Z","results":[
+  {"amount":"123.45","currency":"USD","workspace_id":"wrkspc_prod","description":"Claude Sonnet Usage - Input Tokens","model":"claude-sonnet","cost_type":"tokens","token_type":"uncached_input_tokens"},
+  {"amount":"50","currency":"USD","workspace_id":null,"description":"Claude Sonnet Usage - Output Tokens","model":"claude-sonnet","cost_type":"tokens","token_type":"output_tokens"}]},
+ {"starting_at":"2026-11-02T00:00:00Z","ending_at":"2026-11-03T00:00:00Z","results":[]}],
+ "has_more":true,"next_page":"page_abc"}

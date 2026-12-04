@@ -6,7 +6,7 @@
 
 [envs.prod]
 gcp_project = "onolys"
-billing_dataset = "billing_export"
+billing_dataset = "onolys_prod_billing"
 anthropic_workspace_ids = []  # filled from --doctor
 openai_project_ids = []  # filled from --doctor
 anthropic_admin_key_secret = "anthropic-admin-api-key"
@@ -15,7 +15,7 @@ secret_project = "onolys"
 
 [envs.staging]
 gcp_project = "onolys-staging"
-billing_dataset = "billing_export"
+billing_dataset = "onolys_staging_billing"
 anthropic_workspace_ids = []  # filled from --doctor
 openai_project_ids = []  # filled from --doctor
 anthropic_admin_key_secret = "anthropic-admin-api-key"
@@ -24,7 +24,7 @@ secret_project = "onolys"
 
 [envs.eval]
 gcp_project = "onolys-eval"
-billing_dataset = "billing_export"
+billing_dataset = "onolys_eval_billing"
 anthropic_workspace_ids = []  # filled from --doctor
 openai_project_ids = []  # filled from --doctor
 anthropic_admin_key_secret = "anthropic-admin-api-key"
