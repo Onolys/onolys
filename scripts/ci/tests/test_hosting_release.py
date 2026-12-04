@@ -138,13 +138,25 @@ class HostingConfigTests(unittest.TestCase):
         product_csp = {header["key"]: header["value"] for header in shared["**"]}
         self.assertEqual({k: v for k, v in csp.items() if k != "Content-Security-Policy"},
                          {k: v for k, v in product_csp.items() if k != "Content-Security-Policy"})
+        eval_csp = csp["Content-Security-Policy"]
         self.assertEqual(
-            csp["Content-Security-Policy"],
-            "default-src 'self'; script-src 'self' https://apis.google.com; connect-src 'self' " + origin
-            + " https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://storage.googleapis.com;"
-            " frame-src 'self' https://accounts.google.com https://*.firebaseapp.com; img-src 'self' data:;"
+            eval_csp,
+            "default-src 'self'; script-src 'self' https://apis.google.com https://www.googletagmanager.com;"
+            f" connect-src 'self' {origin}"
+            " https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://storage.googleapis.com;"
+            " frame-src 'self' https://accounts.google.com https://*.firebaseapp.com;"
+            " img-src 'self' data: https://www.googletagmanager.com https://*.google-analytics.com"
+            " https://*.analytics.google.com https://stats.g.doubleclick.net;"
             " style-src 'self'; frame-ancestors 'none'",
         )
+        directives = dict(directive.split(" ", 1) for directive in eval_csp.split("; "))
+        self.assertFalse({
+            "https://www.googletagmanager.com",
+            "https://*.google-analytics.com",
+            "https://*.analytics.google.com",
+            "https://*.google.com",
+            "https://stats.g.doubleclick.net",
+        }.intersection(directives["connect-src"].split()))
 
     def test_eval_firebase_config_has_no_hosting_and_the_product_emulators(self):
         root = Path(__file__).resolve().parents[3]
