@@ -5,6 +5,7 @@ import { allowedQuery } from "./routeTemplate";
 import { handleAnalyticsConsent, trackClick } from "./track";
 
 export { identifyAnalyticsUser, setAnalyticsPage, track, trackPageView } from "./track";
+export { reasonForError } from "./reasonForError";
 
 let initialized = false;
 let homeEntryQuery = "";

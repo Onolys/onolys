@@ -1,8 +1,11 @@
 import { EMULATOR_URL, newTestEmail, TEST_PASSWORD, TEST_PROJECT_ID } from "@ds/auth/testing";
 import { http, HttpResponse } from "msw";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { server } from "tests/helpers/server";
+import { track } from "@/app/analytics";
 import { createAuthService } from "@/app/createAuthService";
+
+vi.mock("@/app/analytics", () => ({ identifyAnalyticsUser: vi.fn(), track: vi.fn() }));
 
 const ENV = {
   VITE_FIREBASE_API_KEY: "fake-api-key",
@@ -13,6 +16,7 @@ const ENV = {
 } as unknown as ImportMetaEnv;
 
 const made: { signOut(): Promise<void> }[] = [];
+beforeEach(() => vi.clearAllMocks());
 afterEach(async () => {
   await Promise.all(made.splice(0).map((s) => s.signOut()));
 });
@@ -34,6 +38,7 @@ describe("createAuthService email routes", () => {
     );
     const s = await service();
     await s.signUp(newTestEmail(), TEST_PASSWORD, "/sessions");
+    expect(track).toHaveBeenCalledExactlyOnceWith("sign_up", { method: "email" });
     expect(calls).toHaveLength(1);
     expect(calls[0].body).toEqual({ next: "/sessions" });
     const sentToken = (calls[0].auth ?? "").replace(/^Bearer /, "");
@@ -61,6 +66,7 @@ describe("createAuthService email routes", () => {
     const s = await service();
     await s.sendPasswordReset("a@clinic.org");
     expect(calls).toEqual([{ auth: null, body: { email: "a@clinic.org" } }]);
+    expect(track).toHaveBeenCalledExactlyOnceWith("password_reset_requested", {});
   });
 
   it.each([429, 503])("a %i from either route is an email/unavailable rejection", async (status) => {
@@ -72,5 +78,10 @@ describe("createAuthService email routes", () => {
     await expect(s.sendPasswordReset("a@clinic.org")).rejects.toMatchObject({ code: "email/unavailable" });
     await s.signUp(newTestEmail(), TEST_PASSWORD); // the account is made even when the email is not
     await expect(s.sendVerificationEmail()).rejects.toMatchObject({ code: "email/unavailable" });
+    expect(vi.mocked(track).mock.calls).toEqual([
+      ["auth_error", { step: "password_reset", reason: "upstream" }],
+      ["sign_up", { method: "email" }],
+      ["auth_error", { step: "verification_email", reason: "upstream" }],
+    ]);
   });
 });
