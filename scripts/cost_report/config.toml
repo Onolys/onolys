@@ -1,0 +1,32 @@
+# Cost report config: one source for env -> GCP project / billing dataset / provider ids.
+# Workspace and project id lists are empty until the owner runs `--doctor` and copies them in.
+# GCP project ids verified against onolys/infra/{prod,staging}/terraform.tfvars and
+# eval/infra/eval/terraform.tfvars (a test checks drift).
+# Admin keys live in Secret Manager project `onolys` (secret ids below).
+
+[envs.prod]
+gcp_project = "onolys"
+billing_dataset = "billing_export"
+anthropic_workspace_ids = []  # filled from --doctor
+openai_project_ids = []  # filled from --doctor
+anthropic_admin_key_secret = "anthropic-admin-api-key"
+openai_admin_key_secret = "openai-admin-api-key"
+secret_project = "onolys"
+
+[envs.staging]
+gcp_project = "onolys-staging"
+billing_dataset = "billing_export"
+anthropic_workspace_ids = []  # filled from --doctor
+openai_project_ids = []  # filled from --doctor
+anthropic_admin_key_secret = "anthropic-admin-api-key"
+openai_admin_key_secret = "openai-admin-api-key"
+secret_project = "onolys"
+
+[envs.eval]
+gcp_project = "onolys-eval"
+billing_dataset = "billing_export"
+anthropic_workspace_ids = []  # filled from --doctor
+openai_project_ids = []  # filled from --doctor
+anthropic_admin_key_secret = "anthropic-admin-api-key"
+openai_admin_key_secret = "openai-admin-api-key"
+secret_project = "onolys"
