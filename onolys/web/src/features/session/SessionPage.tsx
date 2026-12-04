@@ -227,7 +227,7 @@ function SessionView({ id }: { id: string }) {
           </ol>
 
           {isCancellable(doc.state) ? (
-            <div data-slot="cancel" className="flex justify-end">
+            <div data-slot="cancel" className="flex justify-start">
               <CancelLink
                 state={doc.state}
                 freeRun={Boolean(detail.data?.free_run)}

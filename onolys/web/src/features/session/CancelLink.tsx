@@ -1,4 +1,4 @@
-import { ConfirmDialog, Spinner, LINK } from "@ds";
+import { ConfirmDialog, Spinner } from "@ds";
 import { useRef, useState } from "react";
 
 const CANCELLABLE = new Set(["created", "uploading", "upload_incomplete", "validating", "transcribing", "awaiting_input", "running"]);
@@ -14,7 +14,7 @@ const COPY_A = "Processing stops. Your upload stays until you delete the session
 const COPY_B = "Processing stops. Transcription has started, so this counts toward your daily limit.";
 
 /**
- * Quiet blue link (red on hover) that opens the confirm dialog. After confirming the dialog closes and the
+ * Red link that opens the confirm dialog. After confirming the dialog closes and the
  * link reads `Cancelling…` with a spinner, `aria-busy` and disabled until the POST returns (`pending`).
  * Renders nothing outside the seven cancellable states. `freeRun` (interview-linked) always gets variant A.
  */
@@ -41,7 +41,7 @@ export function CancelLink({
       <button
         ref={link}
         type="button"
-        className={`${LINK} bg-transparent p-0 hover:text-destructive disabled:cursor-wait disabled:no-underline disabled:opacity-70`}
+        className="bg-transparent p-0 text-destructive underline underline-offset-4 disabled:cursor-wait disabled:no-underline disabled:opacity-70"
         disabled={pending}
         aria-busy={pending}
         onClick={() => {
