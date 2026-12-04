@@ -44,7 +44,7 @@ Current state (verified from repo):
 | Privacy policy: add analytics/cookies section; name no AI models or vendors ("frontier AI model providers… contracts prohibit training on your data"); scrub model names anywhere user-visible | Keep vendor names | Owner, per lawyer; owner confirmed no-training is true |
 | Flags in Firestore `feature_flags/{name}`: `enabled` (bool, global) + `users` map keyed by lowercased email → bool. User entry > global > default | Remote Config, uid keys | Owner (default); emails are typeable by hand |
 | Flags served by API `GET /v1/me` → `{flags}`; API caches ~60s; web hides UI and API returns 403 on gated routes | UI-only hiding | Owner chose (b) |
-| `ai_interview` flag created, wired into UI + API, set `enabled: true` globally, no user overrides — nothing hidden today | Hide now; or don't wire | Owner |
+| `ai_interview` flag created, wired into UI + API, set `enabled: true` globally, no user overrides — nothing hidden today | Hide now; or don't wire | Owner; wired via code default = on, so no seeding needed |
 | Monthly caps, budget alerts deferred | Build now | Owner |
 
 ## Design
@@ -76,13 +76,39 @@ Current state (verified from repo):
 - `ai_interview`: gate "Start AI Interview" on `/new`, `/interviews/*` routes, interview API endpoints. Seed `enabled: true`.
 - OpenAPI regen (`npm run gen:api`).
 
+## Builder-check resolutions (my calls unless noted)
+
+| Question | Resolution |
+|---|---|
+| Script home | `scripts/cost_report/cost_report.py` as a standalone uv script with PEP 723 inline deps (google-cloud-bigquery, google-cloud-firestore, httpx); not a workspace member; README in that folder |
+| STT cost per session | Real Speech-to-Text $ from billing export, split across sessions by recording duration (`sessions/{sid}/recordings/*` duration) |
+| Gemini Live cost per interview | Real Vertex AI $ from billing export, split by `interviews/{id}.duration_s`; interview linked to its session via `session_id` |
+| Billing export location | Script flag `--billing-table` defaulting to `onolys.billing_export.gcp_billing_export_v1_*`; owner creates dataset in project `onolys`; one export covers all projects on the billing account, filtered by `project.id` |
+| Active user | uid with ≥1 session or interview created in the window |
+| Fixed cost split | All billed $ not attributed as variable ÷ active users |
+| Design estimate | Constants in the script: 20 min audio, ~40k input / ~4k output tokens per run, 10 min interview, daily caps from `onolys/api` config defaults (`SESSION_CAP_DAY`, `AI_CAP_DAY`); printed with source |
+| Eval | Totals by provider/service from billing + provider APIs only; no Firestore read |
+| Admin keys | Env vars `ANTHROPIC_ADMIN_API_KEY`, `OPENAI_ADMIN_API_KEY`; missing key → that provider row says "no key" |
+| GA CSP | Add `https://www.googletagmanager.com` to `script-src` and `connect-src`; `https://*.google-analytics.com https://*.analytics.google.com` to `connect-src` and `img-src`; no `unsafe-inline` (gtag loaded as external script, config via JS). Eval inherits the hosts: accepted, harmless (no id there) |
+| GA code location | `onolys/web/src/app/analytics/` (not `@ds`, so eval web is untouched) |
+| Event list | Defined in the GA PRD from the main flows (auth, `/new` chooser, upload/session create, run, report sections, tips, interview, delete, settings) |
+| Consent | Banner shown on every page until answered; choice in localStorage; Settings page has an analytics toggle to change it; Decline/revoke sets consent denied and deletes `_ga*` cookies |
+| Scrub scope | Everything a user can see: web UI, legal pages, API error messages, engine-generated report text. Internal docs/infra untouched. Privacy "last updated" date bumped |
+| Flag email source | Verified `email` claim from the Firebase ID token (plumb into `AuthUser`), lowercased |
+| Flag defaults | Each flag has a code default; missing doc or read error → code default. `ai_interview` code default = on. No seeding needed; owner adds the doc only to change behaviour |
+| Interview gating | Gate `GET /scenarios` and `POST /interviews`; leave `GET /interviews/{id}`, `/end`, and the voice websocket open so in-progress interviews finish; past "AI interview" badges and their sessions/reports stay visible |
+| `/v1/me` auth | Works for unverified users too (`current_user_unverified_ok`) |
+| Web loading | `useFlags()` uses cached `/v1/me`; on error use code defaults; gated routes wait for flags before redirecting |
+| Docs | Update `docs/onolys/reference/data-model.md`, `public-api.md`, `configuration.md` per docs rules |
+| PR shape | One branch, three sub-projects in order billing → GA → flags |
+
 ## Goals, non-goals, anti-goals
 - Goals: owner can run one command and see real $ per session/user/month for prod and eval; prod GA shows screens, steps, clicks per (hashed) user; flags flip per user or globally without deploy.
 - Non-goals: orgs/teams, payments/Stripe, monthly caps, budget alerts, admin UI, Google Sheet/dashboards, GA in staging/eval, Jev billing.
 - Anti-goals: any PHI or free text in GA; a GA or flag-read failure breaking the app; vendor/model names visible to users; script that writes to prod.
 
 ## Open risks
-- Anthropic/OpenAI cost APIs report by workspace/key: if prod and eval share one key, env split is impossible. Cheapest test: check whether prod and eval use separate keys/workspaces; if not, create one per env.
+- Anthropic/OpenAI cost APIs split spend by workspace/API key, not by GCP project. If prod and eval share one key/workspace, `--env` cannot split LLM spend. Pending owner answer.
 - Billing export only starts from enable date; first month partial.
 - Firestore `cost_usd` uses LiteLLM price map; cache pricing may be off (`onolys/infra/prices.yaml` says "no cache surcharge"). Mitigated by scaling to real totals.
 - Few prod sessions → noisy averages; design estimate shown alongside.
