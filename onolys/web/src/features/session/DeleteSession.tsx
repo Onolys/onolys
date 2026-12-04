@@ -5,6 +5,7 @@ import { useNavigate } from "react-router";
 import { unwrap } from "../../api/client";
 import { describeError } from "../../api/errors";
 import { useApiClient } from "../../api/useApiClient";
+import { reasonForError, track } from "../../app/analytics";
 import { dropJob } from "../upload/uploader";
 import { DeleteDialog } from "./DeleteDialog";
 import { ErrorCard } from "../../api/ErrorCard";
@@ -24,8 +25,12 @@ export function DeleteSession({ id, onBusyChange }: { id: string; onBusyChange?:
   const remove = useMutation({
     mutationFn: async () => unwrap(await client.DELETE("/sessions/{id}", { params: { path: { id } } })),
     onMutate: () => onBusyChange?.(true),
-    onError: () => onBusyChange?.(false),
+    onError: (error) => {
+      track("session_delete", { outcome: "error", reason: reasonForError(error) });
+      onBusyChange?.(false);
+    },
     onSuccess: () => {
+      track("session_delete", { outcome: "success" });
       dropJob(id);
       void queryClient.invalidateQueries({ queryKey: ["sessions"] });
       void navigate(ROUTES.sessions);

@@ -9,6 +9,7 @@ import { useNavigate, useSearchParams } from "react-router";
 import { unwrap } from "../../api/client";
 import { ApiError, describeError } from "../../api/errors";
 import { useApiClient } from "../../api/useApiClient";
+import { reasonForError, track } from "../../app/analytics";
 import { goalIssue as goalBlocker, goalIssueFromApi } from "../session/goal";
 import { saveGoal, SetupFields } from "../session/SetupFields";
 import { CodedSpanFields } from "./CodedSpanFields";
@@ -73,12 +74,12 @@ export function NewSessionPage() {
   }, []);
 
   const submit = useMutation({
-    mutationFn: async (f: File) => {
+    mutationFn: async ({ file: f, kind }: { file: File; kind: "recording" | "transcript" }) => {
       const trimmed = title.trim();
       const codedSpan = codedSpanBody(spanStart, spanEnd);
       const body = { language, ...(trimmed ? { title: trimmed } : {}), ...(codedSpan ? { coded_span: codedSpan } : {}) };
       const bodyKey = JSON.stringify(body);
-      if (source === "transcript") await validateTranscriptFile(f); // before a session exists
+      if (kind === "transcript") await validateTranscriptFile(f); // before a session exists
       if (!created.current || created.current.body !== bodyKey) {
         const key = created.current ? globalThis.crypto.randomUUID() : formKey.current;
         const res = unwrap(
@@ -93,7 +94,7 @@ export function NewSessionPage() {
         setSavedId(id);
       }
       try {
-        if (source === "transcript") {
+        if (kind === "transcript") {
           unwrap(await client.PUT("/sessions/{id}/transcript", {
             params: { path: { id } },
             headers: { "Content-Type": fileExtension(f.name) === "json" ? "application/json" : "text/plain" },
@@ -120,11 +121,13 @@ export function NewSessionPage() {
       }
       return id;
     },
-    onSuccess: (id) => {
-      if (source === "audio") void getJob(id)?.start(); // the upload runs app-level even if the form is gone
+    onSuccess: (id, { kind }) => {
+      track("session_create", { kind, outcome: "success" });
+      if (kind === "recording") void getJob(id)?.start(); // the upload runs app-level even if the form is gone
       if (mounted.current) void navigate(sessionPath(id));
     },
-    onError: (e) => {
+    onError: (e, { kind }) => {
+      track("session_create", { kind, outcome: "error", reason: reasonForError(e) });
       submitting.current = false;
       if (e instanceof ApiError && e.code === "rating_invalid") {
         setGoalIssue(goalIssueFromApi(e) ?? "Check this field.");
@@ -155,7 +158,7 @@ export function NewSessionPage() {
           e.preventDefault();
           if (file && canSubmit && !submitting.current) {
             submitting.current = true;
-            submit.mutate(file);
+            submit.mutate({ file, kind: source === "audio" ? "recording" : "transcript" });
           }
         }}
       >

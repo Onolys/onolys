@@ -47,7 +47,7 @@ export function NewSessionChooser() {
                 </Button>
               ) : (
                 <Button asChild>
-                  <Link to={ROUTES.interviewNew}>Start AI Interview</Link>
+                  <Link to={ROUTES.interviewNew} data-track="start_interview">Start AI Interview</Link>
                 </Button>
               )}
               <UsageCount kind="interview" />
@@ -73,7 +73,7 @@ export function NewSessionChooser() {
             </CardContent>
             <CardFooter className="justify-between">
               <Button asChild>
-                <Link to={ROUTES.sessionNew}>New session</Link>
+                <Link to={ROUTES.sessionNew} data-track="new_session">New session</Link>
               </Button>
               <UsageCount kind="eval" />
             </CardFooter>

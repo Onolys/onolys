@@ -1,8 +1,10 @@
 /** The sections of a report document: At a glance, Feedback, Behaviour counts, coded transcript. */
 import type { ReactNode } from "react";
-import { useId } from "react";
+import { useCallback, useId, useRef } from "react";
 import type { components } from "../../api/schema";
 import type { Report } from "../../api/report";
+import { track } from "../../app/analytics";
+import type { EventParams } from "../../app/analytics/events";
 import type { CodedRow, TurnsState } from "./codedRows";
 import {
   Button,
@@ -38,10 +40,35 @@ function tableCellLabels<K extends string>(tableId: string, labels: Record<K, st
   });
 }
 
-/** Give each report section an anchor and a heading that labels it for assistive technology. */
-function TitledSection({ id, title, children }: { id: string; title: string; children: ReactNode }) {
+type ReportSection = EventParams<"report_section_view">["section"];
+
+/** Label each section for assistive technology and count its first appearance in the viewport. */
+function TitledSection({ id, title, children, visible = true }: {
+  id: ReportSection;
+  title: string;
+  children: ReactNode;
+  visible?: boolean;
+}) {
+  const counted = useRef(false);
+  const observeSection = useCallback((section: HTMLElement | null) => {
+    if (!section || counted.current || typeof IntersectionObserver === "undefined") return;
+    let observing = true;
+    const observer = new IntersectionObserver((entries) => {
+      if (!observing || counted.current || !entries.some((entry) => entry.isIntersecting)) return;
+      counted.current = true;
+      observer.unobserve(section);
+      track("report_section_view", { section: id });
+    });
+    observer.observe(section);
+    return () => {
+      observing = false;
+      observer.disconnect();
+    };
+  }, [id]);
+
+  if (!visible) return null;
   return (
-    <Section id={id} aria-labelledby={`${id}-h`} className="grid grid-cols-1 gap-4 space-y-0 border-t border-border pt-8">
+    <Section ref={observeSection} id={id} aria-labelledby={`${id}-h`} className="grid grid-cols-1 gap-4 space-y-0 border-t border-border pt-8">
       <h2 id={`${id}-h`} className="m-0 text-lg font-semibold leading-tight text-balance">
         {title}
       </h2>
@@ -164,10 +191,9 @@ export function Glance({ r, turns }: { r: Report; turns: readonly Turn[] | null 
 /** Present the suggestions in priority order with links to the utterances behind them. */
 export function Feedback({ r, turns }: { r: Report; turns: readonly Turn[] | null }) {
   const tips = [...(r.tips ?? [])].sort((a, b) => a.rank - b.rank);
-  if (tips.length === 0) return null;
   const index = new Map((turns ?? []).map((t, i) => [t.id, i + 1]));
   return (
-    <TitledSection id="feedback" title="Feedback: ideas to try">
+    <TitledSection id="feedback" title="Feedback: ideas to try" visible={tips.length > 0}>
       <p className={NOTE}>
         Listed in order of priority. Start with the first.
       </p>
@@ -307,6 +333,7 @@ export function TranscriptSection({
       <div>
         <Button
           type="button"
+          data-track="coded_transcript_open"
           disabled={turns.status === "loading"}
           onClick={() => open()}
         >

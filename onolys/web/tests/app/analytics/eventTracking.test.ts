@@ -118,6 +118,32 @@ describe("analytics event tracking", () => {
     expect(JSON.stringify(commands())).not.toMatch(/auth\/action|secret|hidden|private/i);
   });
 
+  it.each([
+    ["/sessions/private-id?ref=campaign&next=/private#notes", "render", "/sessions/:id", TITLE],
+    ["/AUTH/ACTION/?oobCode=secret&ref=private", "route", "/not-found", "Page not found · Onolys"],
+    ["/private/unknown?ref=private", "route", "/not-found", "Page not found · Onolys"],
+  ] as const)("sends a startup crash at %s with safe page context and no page view", async (url, kind, path, title) => {
+    history.replaceState(null, "", url);
+    analytics.initAnalytics();
+    analytics.track("app_error", { kind });
+
+    await nextTurn();
+    expect(events()).toEqual([["event", "app_error", {
+      kind, page_location: `https://app.onolys.com${path}`, page_title: title,
+    }]]);
+    expect(JSON.stringify(commands())).not.toMatch(/auth\/action|secret|private/i);
+  });
+
+  it("does not configure the tag or send a startup crash when consent is declined", async () => {
+    localStorage.setItem(ANALYTICS_CONSENT_KEY, "declined");
+    analytics.initAnalytics();
+    analytics.track("app_error", { kind: "render" });
+
+    await nextTurn();
+    expect(commands()).toEqual([]);
+    expect(document.querySelector(SCRIPT)).toBeNull();
+  });
+
   it("sets the known SHA-256 hash before events and clears it synchronously on sign-out", async () => {
     analytics.initAnalytics();
     analytics.identifyAnalyticsUser("account-42");

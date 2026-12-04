@@ -86,7 +86,10 @@ describe("footer", () => {
     expect(within(footer).getAllByRole("link")).toHaveLength(4);
     const copyright = within(footer).getByText(`© ${new Date().getFullYear()} Onolys`);
     expect(copyright.parentElement).toBe(within(footer).getByRole("navigation", { name: "Footer" }));
-    expect(within(footer).getByRole("button", { name: /Theme:/ })).toBeInTheDocument();
+    expect(links.map((link) => link.getAttribute("data-track"))).toEqual([
+      "footer_privacy", "footer_terms", "footer_contact", "footer_sample",
+    ]);
+    expect(within(footer).getByRole("button", { name: /Theme:/ }).closest("[data-track]")).toHaveAttribute("data-track", "theme_toggle");
     expect(within(footer).getByText("Not official MITI coding")).toBeInTheDocument();
     expect(within(footer).getByText("Use it to practice and prepare")).toBeInTheDocument();
     expect(within(footer).getByText("Role-play or de-identified transcripts only")).toBeInTheDocument();

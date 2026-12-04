@@ -126,7 +126,16 @@ export function track<Name extends EventName>(name: Name, params: EventParams<No
     return;
   }
   const { pathname, search } = window.location;
-  const page = navigablePage(pathname, search, "") ?? makePageContext("/not-found", "", "");
+  const page = navigablePage(pathname, name === "app_error" ? "" : search, "")
+    ?? makePageContext("/not-found", "", "");
+  // Startup recovery can replace Layout before it sets a page context.
+  if (name === "app_error" && resolvePageContext) {
+    try {
+      applyPageContext(page);
+    } catch {
+      return; // Analytics must never interrupt the recovery screen.
+    }
+  }
   const { page_location, page_title } = page;
   enqueue(() => sendAnalyticsEvent(name, { ...safe, page_location, page_title }));
 }

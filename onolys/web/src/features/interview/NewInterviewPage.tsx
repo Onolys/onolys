@@ -9,6 +9,7 @@ import { Link, useNavigate } from "react-router";
 import { unwrap } from "../../api/client";
 import { describeError, pageLoadError } from "../../api/errors";
 import { useApiClient } from "../../api/useApiClient";
+import { reasonForError, track } from "../../app/analytics";
 import { ErrorCard } from "../../api/ErrorCard";
 import { UsageBar } from "../usage/UsageBar";
 import { blockingPeriod } from "../usage/usage";
@@ -58,10 +59,14 @@ export function NewInterviewPage() {
         }),
       ),
     onSuccess: (interview) => {
+      track("interview_create", { outcome: "success" });
       void queryClient.invalidateQueries({ queryKey: USAGE_KEY });
       void navigate(interviewPath(interview.interview_id), { state: { interview } });
     },
-    onError: () => void queryClient.invalidateQueries({ queryKey: USAGE_KEY }),
+    onError: (error) => {
+      track("interview_create", { outcome: "error", reason: reasonForError(error) });
+      void queryClient.invalidateQueries({ queryKey: USAGE_KEY });
+    },
   });
 
   if (scenarios.isPending)

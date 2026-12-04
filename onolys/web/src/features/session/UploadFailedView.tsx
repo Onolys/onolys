@@ -14,7 +14,7 @@ export function UploadFailedView({ code, reference, limits }: { code: string | n
   return (
     <ErrorCard code={code ?? undefined} message={`Upload failed: ${reason}. Choose a different file.`} reference={reference}>
       <Button asChild>
-        <Link to={ROUTES.sessionNew}>Choose a different file</Link>
+        <Link to={ROUTES.sessionNew} data-track="upload_different">Choose a different file</Link>
       </Button>
     </ErrorCard>
   );

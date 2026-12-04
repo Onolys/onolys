@@ -13,6 +13,7 @@ import { cancelErrorMessage, describeError, failureView, isUploadLimitError } fr
 import type { SessionStatusDoc } from "../../api/statusListener";
 import { useApiClient } from "../../api/useApiClient";
 import { useUploadLimits } from "../../api/useUploadLimits";
+import { reasonForError, track } from "../../app/analytics";
 import { codePointLength, sliceCodePoints } from "../report/codepoints";
 import { blockingPeriod, formatBlockingReset } from "../usage/usage";
 import { USAGE_KEY, useUsage } from "../usage/useUsage";
@@ -91,18 +92,30 @@ function SessionView({ id }: { id: string }) {
   // Cancel: idempotent, so a failed POST is safe to retry.
   const cancel = useMutation({
     mutationFn: async () => unwrap(await client.POST("/sessions/{id}/cancel", { params: { path: { id } } })),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: USAGE_KEY }),
+    onSuccess: () => {
+      track("session_cancel", { outcome: "success" });
+      void queryClient.invalidateQueries({ queryKey: USAGE_KEY });
+    },
+    onError: (error) => track("session_cancel", { outcome: "error", reason: reasonForError(error) }),
   });
 
   const run = useMutation({
     mutationFn: async () => unwrap(await client.POST("/sessions/{id}/runs", { params: { path: { id } } })),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: USAGE_KEY }),
-    onError: () => void queryClient.invalidateQueries({ queryKey: USAGE_KEY }),
+    onSuccess: () => {
+      track("coding_start", { outcome: "success" });
+      void queryClient.invalidateQueries({ queryKey: USAGE_KEY });
+    },
+    onError: (error) => {
+      track("coding_start", { outcome: "error", reason: reasonForError(error) });
+      void queryClient.invalidateQueries({ queryKey: USAGE_KEY });
+    },
   });
 
   // Retry of a failed step.
   const retry = useMutation({
     mutationFn: async () => unwrap(await client.POST("/sessions/{id}/retry", { params: { path: { id } } })),
+    onSuccess: () => track("coding_retry", { outcome: "success" }),
+    onError: (error) => track("coding_retry", { outcome: "error", reason: reasonForError(error) }),
   });
 
   // A successful POST keeps the buttons locked until the status doc moves on (else a second POST races it).
@@ -258,7 +271,7 @@ function SessionView({ id }: { id: string }) {
                 <RetryButton pending={retry.isPending || retry.isSuccess} onRetry={() => retry.mutate()} />
               ) : failure.action === "upload_different" ? (
                 <Button asChild>
-                  <Link to={`${ROUTES.sessionNew}?from=${encodeURIComponent(id)}`}>Upload a different file</Link>
+                  <Link to={`${ROUTES.sessionNew}?from=${encodeURIComponent(id)}`} data-track="upload_different">Upload a different file</Link>
                 </Button>
               ) : (
                 <Button asChild>
