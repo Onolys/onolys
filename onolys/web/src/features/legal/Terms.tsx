@@ -4,7 +4,7 @@ import { LegalPage } from "./LegalPage";
 /** Present the terms for use and explain the limits of MITI practice reports. */
 export function Terms() {
   return (
-    <LegalPage title="Terms of Service">
+    <LegalPage title="Terms of Service" updated="2026-11-23">
       <p>By using Onolys you agree to these terms.</p>
 
       <h2>A practice tool</h2>
