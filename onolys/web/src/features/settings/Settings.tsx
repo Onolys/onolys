@@ -1,7 +1,7 @@
-/** Settings page: usage and account-removal contact. */
 import { Button, H1, LINK, NOTE, formatResetTime } from "@ds";
+import { setConsent, useConsent } from "../../app/analytics/consent";
 import { describeError } from "../../api/errors";
-import { CONTACT_EMAIL } from "../../config";
+import { CONTACT_EMAIL, gaMeasurementId } from "../../config";
 import { UsageLeft } from "../usage/UsageLeft";
 import { useUsage } from "../usage/useUsage";
 import { ErrorCard } from "../../api/ErrorCard";
@@ -9,9 +9,10 @@ import { ErrorCard } from "../../api/ErrorCard";
 const H2 = "m-0 text-xl font-semibold";
 const SECTION = "grid gap-3";
 
-/** Display current usage quotas and explain how to request account removal. */
+/** Display usage quotas, the analytics preference, and account-removal information. */
 export function Settings() {
   const usage = useUsage();
+  const analyticsOn = useConsent() !== "declined";
   const usageErr = usage.error ? describeError(usage.error) : null;
   const removal = <a className={LINK} href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>;
 
@@ -45,6 +46,28 @@ export function Settings() {
           <p className={NOTE}>Loading…</p>
         )}
       </section>
+
+      {gaMeasurementId() && (
+        <section aria-labelledby="privacy-h" className={SECTION}>
+          <h2 id="privacy-h" className={H2}>Privacy</h2>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <Button
+              type="button"
+              role="switch"
+              aria-checked={analyticsOn}
+              variant="ghost"
+              className="group"
+              onClick={() => setConsent(analyticsOn ? "declined" : "accepted", "settings")}
+            >
+              <span aria-hidden="true" className="flex h-6 w-11 shrink-0 items-center rounded-full border border-muted-foreground bg-muted p-0.5 group-aria-checked:border-primary group-aria-checked:bg-primary">
+                <span className="size-4 rounded-full bg-muted-foreground group-aria-checked:translate-x-5 group-aria-checked:bg-primary-foreground" />
+              </span>
+              Google Analytics
+            </Button>
+            <p className={NOTE} role="status">Analytics is {analyticsOn ? "on" : "off"}.</p>
+          </div>
+        </section>
+      )}
 
       <section aria-labelledby="account-h" className={SECTION}>
         <h2 id="account-h" className={H2}>

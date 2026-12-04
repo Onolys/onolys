@@ -1,11 +1,13 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { renderApp } from "tests/helpers/renderApp";
 import { server } from "tests/helpers/server";
 import { respond, usage } from "tests/helpers/api";
 import type { components } from "@/api/schema";
+import { initConsent, subscribeConsentChanges } from "@/app/analytics/consent";
+import { ANALYTICS_CONSENT_KEY } from "@/constants";
 
 const USER = { email: "rater@clinic.org", verified: true };
 const main = () => within(screen.getByRole("main"));
@@ -44,6 +46,62 @@ describe("settings", () => {
     expect(main().queryByRole("button", { name: "Sign out" })).toBeNull();
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("omits analytics preferences when analytics is unavailable", async () => {
+    vi.stubEnv("VITE_GA_MEASUREMENT_ID", undefined);
+    try {
+      server.use(respond.usage(usage()));
+      await renderApp("/settings", { user: USER });
+      await main().findByRole("heading", { name: "Settings" });
+      expect(main().queryByRole("region", { name: "Privacy" })).toBeNull();
+      expect(main().queryByRole("switch")).toBeNull();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("reflects the banner choice and changes the saved preference with the inline switch", async () => {
+    const user = userEvent.setup();
+    const id = "G-EXAMPLE1";
+    vi.stubEnv("VITE_GA_MEASUREMENT_ID", id);
+    const stop = initConsent();
+    const change = vi.fn();
+    const unsubscribe = subscribeConsentChanges(change);
+    try {
+      server.use(respond.usage(usage()));
+      await renderApp("/settings", { user: USER });
+      const privacy = within(await main().findByRole("region", { name: "Privacy" }));
+      const toggle = privacy.getByRole("switch", { name: "Google Analytics" });
+      expect(toggle).toBeChecked();
+      expect(privacy.getByRole("status")).toHaveTextContent("Analytics is on.");
+
+      await user.click(within(screen.getByRole("region", { name: "Analytics cookies" })).getByRole("button", { name: "Decline" }));
+      expect(toggle).not.toBeChecked();
+      expect(privacy.getByRole("status")).toHaveTextContent("Analytics is off.");
+
+      toggle.focus();
+      await user.keyboard("[Space]");
+      expect(toggle).toBeChecked();
+      expect(privacy.getByRole("status")).toHaveTextContent("Analytics is on.");
+      expect(localStorage.getItem(ANALYTICS_CONSENT_KEY)).toBe("accepted");
+      expect(change).toHaveBeenLastCalledWith({ previous: "declined", current: "accepted", source: "settings" });
+
+      await user.click(toggle);
+      expect(toggle).not.toBeChecked();
+      expect(localStorage.getItem(ANALYTICS_CONSENT_KEY)).toBe("declined");
+      expect(change).toHaveBeenLastCalledWith({ previous: "accepted", current: "declined", source: "settings" });
+      expect(screen.queryByRole("dialog")).toBeNull();
+    } finally {
+      unsubscribe();
+      localStorage.removeItem(ANALYTICS_CONSENT_KEY);
+      act(() => {
+        window.dispatchEvent(new StorageEvent("storage", { key: ANALYTICS_CONSENT_KEY, storageArea: localStorage }));
+      });
+      stop();
+      delete window[`ga-disable-${id}`];
+      vi.unstubAllEnvs();
+    }
   });
 
   it("keeps sign out in the avatar menu and clears the query cache", async () => {
