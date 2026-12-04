@@ -145,6 +145,8 @@ A secret holds a value that must not appear in the repository, such as an API ke
 | `typesafe-api-key-eval` | Key for the Typesafe Jev classifier ([model catalog](../../../onolys/infra/models.yaml)) | eval worker only |
 | `eval-allowed-emails-eval` | Comma-separated list of people allowed into eval | eval backend and worker |
 
+The cost report script reads two admin keys, `anthropic-admin-api-key` and `openai-admin-api-key`, in project `onolys`. An operator creates them by hand; Terraform does not manage them and Cloud Run services are not wired to them. Only the [cost report script](../../../scripts/cost_report/cost_report.py) reads them. [Cost report](cost-report.md#credentials)
+
 The Resend secret is created in the product `modules/environment`. The shared secrets (HMAC key and provider keys) come from `modules/runtime-secrets`, which the eval root also calls.
 
 ```mermaid
