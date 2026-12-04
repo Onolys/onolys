@@ -38,11 +38,11 @@ Current state (verified from repo):
 | Show measured and design-estimate per-session cost side by side | Measured only | Owner: prod data is thin |
 | Scenario calculator (users × sessions × interviews → cost, price at margin, worst case at daily caps) | None | Owner |
 | GA only when `VITE_GA_MEASUREMENT_ID` set (prod deploy only) | Runtime env check | Owner (default) |
-| Track: templated page views (no ids, no query, skip `/auth/action`), named step events, `data-track` clicks, enhanced measurement off | Autocapture | Owner (default); avoids leaking titles/goals/transcripts |
+| Track: templated page views (no ids; query stripped except allowlisted `utm_source`, `utm_medium`, `utm_campaign`, `utm_term`, `utm_content`, `utm_id` and `ref`, on all page views; skip `/auth/action`), named step events, `data-track` clicks, enhanced measurement off | Autocapture; stripping all query strings (superseded 2026-12-04) | Owner (default); avoids leaking titles/goals/transcripts; owner added the utm_*/ref allowlist to keep campaign attribution |
 | `user_id` = hash of uid; GA's own cookie keeps the browser id | Also store hashed uid locally pre-login | Owner chose (a) |
 | Cookie banner: tracking on by default, Accept/Decline, Decline remembered and stops GA | Opt-in (off until Accept) | Owner |
-| Privacy policy: add analytics/cookies section; name no AI models or vendors ("frontier AI model providers… contracts prohibit training on your data"); scrub model names anywhere user-visible | Keep vendor names | Owner, per lawyer; owner confirmed no-training is true |
-| Flags in Firestore `feature_flags/{name}`: `enabled` (bool, global) + `users` map keyed by lowercased email → bool. User entry > global > default | Remote Config, uid keys | Owner (default); emails are typeable by hand |
+| Privacy policy: add analytics/cookies section; name no AI models, AI vendors or cloud vendors ("third-party frontier AI model providers… contracts prohibit training on your data"; "cloud hosting provider"); only Google Analytics named; scrub model names anywhere user-visible | Keep vendor names (incl. Google Cloud and Firebase) | Owner, per lawyer; owner confirmed no-training is true; owner OK'd naming Google Analytics only (2026-12-04) |
+| Flags in Firestore `feature_flags/{name}`: `enabled` (bool, global) + `users_on` / `users_off` arrays of emails (lowercased compare). `users_off` > `users_on` (off wins if both) > global > default | Remote Config, uid keys; `users: {email: bool}` map (superseded 2026-12-04) | Owner (default); emails are typeable by hand; owner chose arrays 2026-12-04 |
 | Flags served by API `GET /v1/me` → `{flags}`; API caches ~60s; web hides UI and API returns 403 on gated routes | UI-only hiding | Owner chose (b) |
 | `ai_interview` flag created, wired into UI + API, set `enabled: true` globally, no user overrides — nothing hidden today | Hide now; or don't wire | Owner; wired via code default = on, so no seeding needed |
 | Monthly caps, budget alerts deferred | Build now | Owner |
@@ -77,7 +77,7 @@ Current state (verified from repo):
 - Privacy policy + user-visible model-name scrub.
 
 ### 3. Feature flags
-- Firestore `feature_flags/{name}` `{enabled: bool, users: {email: bool}}`; client rules stay deny.
+- Firestore `feature_flags/{name}` `{enabled: bool, users_on: [emails], users_off: [emails]}`; client rules stay deny.
 - API: flags service with ~60s in-memory cache; `GET /v1/me` returns `{flags: {name: bool}}` for the caller; `require_flag(name)` dependency → 403.
 - Web: `useFlags()` from `/v1/me`; gated UI hidden; gated routes redirect to `/new`.
 - `ai_interview`: gate "Start AI Interview" on `/new`, `/interviews/*` routes, interview API endpoints. Seed `enabled: true`.

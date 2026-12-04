@@ -31,8 +31,8 @@ No way to hide or disable a feature globally or for one clinician without a depl
 | Works in prod, staging, local emulator | Client-side Firestore access (rules stay deny) |
 
 ## Requirements
-**R1 Data.** `feature_flags/{name}` = `{enabled: bool, users: {<lowercased email>: bool}}`. All fields optional.
-**R2 Precedence.** `users[email]` (bool) > `enabled` (bool) > code default. Missing doc, read error, wrong-typed field: fall through to the next level. No email: skip the user level.
+**R1 Data.** `feature_flags/{name}` = `{enabled: bool, users_on: [<email>], users_off: [<email>]}`. All fields optional; emails compared lowercased (lowercased and stripped on read as well as on the claim).
+**R2 Precedence.** email in `users_off` -> off; else email in `users_on` -> on (in both: off wins); else `enabled` (bool); else code default. Missing doc, read error, wrong-typed field (non-list array field; non-string entries ignored): fall through to the next level. No email: skip the user level.
 **R3 Registry.** Flag names and code defaults are one constant in `utils/constants.py` (`FLAG_DEFAULTS = {"ai_interview": True}`); collection name `FEATURE_FLAGS_COLLECTION`. Unknown names cannot be evaluated (type error + runtime `KeyError` in tests).
 **R4 Email.** `AuthUser` gains `email: str | None`: the token's `email` claim, `strip().lower()`, set **only when `email_verified` is true** (otherwise `None`), so an unverified signup for someone else's address cannot claim their override. Never logged.
 **R5 Cache.** Per Cloud Run instance, one entry per flag doc (including "missing" and "read failed"), TTL 60 s, lock-guarded (`cachetools.TTLCache`, same pattern as `Authenticator._seen`). A read costs at most one Firestore get per flag per instance per minute. Failure logs a PHI-free `flag_read_failed` warning with the flag name only.
@@ -54,7 +54,7 @@ Bearer token ─> Authenticator ─> AuthUser{uid,email?} ─> FlagService.evalu
                                │
               web useFlags() ─> NewSessionChooser (hide) / RequireFlag (/interviews/new)
 ```
-- **Package** `onolys_api/flags/` (coding rule 1): `docs.py` (`FlagDoc(Doc)` tolerant model, raw-console pattern like `UserDoc.limits`), `service.py` (`FlagService(db, ttl, clock)`: `get(name)` cached read via `get_unowned_doc`-style helper, `evaluate(name, email)` pure precedence function, `resolve_all(email)`), `deps.py` (`require_flag`, `current_flags`). Built once in `create_app` as `app.state.flags` for non-relay modes only; the `voice` service mode (relay only) needs nothing and still authenticates via `Authenticator`.
+- **Package** `onolys_api/flags/` (coding rule 1): `docs.py` (`FlagDoc(Doc)` tolerant model with tolerant `users_on`/`users_off` list fields, raw-console pattern like `UserDoc.limits`), `service.py` (`FlagService(db, ttl, clock)`: `get(name)` cached read via `get_unowned_doc`-style helper, `evaluate(name, email)` pure precedence function, `resolve_all(email)`), `deps.py` (`require_flag`, `current_flags`). Built once in `create_app` as `app.state.flags` for non-relay modes only; the `voice` service mode (relay only) needs nothing and still authenticates via `Authenticator`.
 - **Auth plumbing:** `Authenticator.authenticate` switches from `verify` to `verify_claims` and builds `AuthUser(uid, email)`; relay and routes unaffected otherwise.
 - **Route registration:** `(me_routes.router, False)` in `_PUBLIC_ROUTERS`; `require_flag` added via `dependencies=[Depends(...)]` on the two interview-route decorators.
 - **Typing:** `MeFlags(BaseModel)` with one explicit `bool` field per flag; a unit test asserts `MeFlags.model_fields == FLAG_DEFAULTS.keys()` so the registry cannot drift. OpenAPI then exposes `MeFlags` and web derives `FlagName`.
@@ -69,31 +69,32 @@ Bearer token ─> Authenticator ─> AuthUser{uid,email?} ─> FlagService.evalu
 | 3 | Gating error code | New 403 `feature_disabled` | Reuse `forbidden` | Distinct, testable, friendly web message |
 | 4 | Flag typing | Explicit `MeFlags` model + drift test; web `FlagName` from schema | `dict[str,bool]` (untyped in TS); generate model dynamically (`create_model`) | Typed keys in web with one drift test; dynamic model risks odd OpenAPI |
 | 5 | Cache | Per-flag `TTLCache`, errors/missing cached too, 60 s | Cache whole collection; no cache; shorter error TTL | Bounded reads, simple; outage behaviour is code default anyway |
-| 6 | Key normalisation | Lowercase+strip doc keys on read as well as claim | Trust console input | Hand-typed `Dr@X.org` still works |
+| 6 | Email normalisation | Lowercase+strip array entries on read as well as claim | Trust console input | Hand-typed `Dr@X.org` still works |
 | 7 | Service location | `flags/` feature package, built in `create_app` | Module-level global | Matches repo structure (rules 1, 8); testable via `app.state` |
 | 8 | Test fakes | Firestore + Auth emulators, no in-memory fake | Fake flag store | Coding rules 9 and 17 |
 | 9 | Web defaults duplicated in `constants.ts` | `Record<FlagName, boolean>` (compile error if a flag is added without one) | Fetch defaults from API | Needed when `/me` itself fails; rule 19 trade-off accepted |
+| 10 | Per-user storage | Two arrays `users_on` / `users_off` of emails; off wins if an email is in both | `users: {email: bool}` map | Owner (2026-12-04): plain array values, no map-key `.`/`@` quirks; a both-lists conflict resolves to off |
 
 ## Manual steps
 Owner only; none required to ship (defaults are on).
 - To turn AI interview off globally: Firebase console, Firestore, create `feature_flags/ai_interview` with `enabled: false`.
-- Per user: add map `users` with key `someone@example.org` (lowercase) and value `true`/`false`.
+- Per user: add the email (lowercase string, e.g. `someone@example.org`) to array `users_on` (force on) or `users_off` (force off). If an email is in both, off wins.
 - Wait up to ~60 s per API instance. Same procedure in staging and prod projects.
 
 ## Risks / Open Questions
 - [RESOLVED: use verified email only; unverified users get global/default] Override spoofing by unverified signup.
 - [RESOLVED: cache errors/missing for 60 s] Read-cost amplification when Firestore is down.
 - [RESOLVED: email change takes effect on next ID-token refresh, up to ~1 h; claim is lowercased] Email changes. Users with no email claim only get global/default.
-- [OPEN] Firestore console behaviour for map keys containing `.` and `@` (e.g. `dr.lee@x.org`): confirm in the emulator (write dict, read back) and in the real console during QA. If the console splits keys on `.`, fall back to a documented alternative (`users` as `{email: bool}` entered via JSON import, or encode `.` as `,`).
+- [RESOLVED: obsolete; storage is `users_on`/`users_off` arrays, no map keys (owner)] Firestore console behaviour for map keys containing `.` and `@` (e.g. `dr.lee@x.org`).
 - [OPEN] OpenAPI shape of the `403 feature_disabled` enum addition: confirm `test_authenticated_operations_document_email_verification_failure` and `test_public_contract` need no changes beyond regeneration; adjust if they assert the 403 description.
 - [OPEN] Whether `require_flag` on `GET /scenarios` breaks `NewInterviewPage` mid-session when the owner flips the flag off (user sees 403 card). Accepted; confirm the `ErrorCard` message reads sensibly.
 - [OPEN] API cache clock injection: use `TTLCache(timer=...)` fed by `app.state.clock`, or accept real time and patch the timer in tests. Pick during implementation.
 - [DEFERRED] Cross-check that web `FLAG_DEFAULTS` equals API `FLAG_DEFAULTS` (needs a shared generated artifact).
-- [DEFERRED] Emulator test for the real Firestore console key quirk beyond the unit check; admin UI; shorter TTL knob (`FLAG_CACHE_TTL_S` env) if 60 s proves too slow.
+- [DEFERRED] Admin UI; shorter TTL knob (`FLAG_CACHE_TTL_S` env) if 60 s proves too slow.
 
 ## Acceptance Criteria
-- **Unit (API):** precedence table (user true/false beats enabled; enabled beats default; missing doc, missing fields, wrong types, no email, unknown email all resolve to the next level); key lowercasing; unverified email yields no override; cache hit does one read within 60 s and re-reads after TTL; read exception returns default and logs without email; `MeFlags` keys equal `FLAG_DEFAULTS` keys.
-- **Route (Firestore + Auth emulators, `api/tests/routes/test_me.py`, `test_voice.py`):** `/v1/me` returns defaults with no doc, reflects global off and a per-user on, works for an unverified emulator user, 401 without token. With `ai_interview` off: `GET /scenarios` and `POST /interviews` return 403 `feature_disabled`; `GET /interviews/{id}`, `POST .../end` and the websocket still work for an existing interview; with the user override `true` the routes succeed.
+- **Unit (API):** precedence table (email in `users_off` -> off; in `users_on` -> on; in both -> off; either list beats `enabled`; enabled beats default; missing doc, missing fields, wrong types, no email, unknown email all resolve to the next level); array-entry lowercasing/stripping (hand-typed `Dr@X.org`); unverified email yields no override; cache hit does one read within 60 s and re-reads after TTL; read exception returns default and logs without email; `MeFlags` keys equal `FLAG_DEFAULTS` keys.
+- **Route (Firestore + Auth emulators, `api/tests/routes/test_me.py`, `test_voice.py`):** `/v1/me` returns defaults with no doc, reflects global off, a `users_on` entry and a `users_off` entry, works for an unverified emulator user, 401 without token. With `ai_interview` off: `GET /scenarios` and `POST /interviews` return 403 `feature_disabled`; `GET /interviews/{id}`, `POST .../end` and the websocket still work for an existing interview; with the email in `users_on` the routes succeed.
 - **Rules:** client read/write of `feature_flags/ai_interview` denied.
 - **Web (vitest + msw):** `useFlags` returns code defaults on `/me` error; chooser hides the interview card when `ai_interview` false and shows it when true; `/interviews/new` waits, then redirects to `/new` when off and renders when on; `/interviews/:id` renders regardless; sessions list still shows the AI interview badge when off.
 - `check:api` and the OpenAPI `--check` pass; docs updated and link check passes; typecheck/lint clean locally, tests run in CI per infra rule 2.
