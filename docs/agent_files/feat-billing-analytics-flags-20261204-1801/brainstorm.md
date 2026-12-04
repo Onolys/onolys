@@ -32,7 +32,7 @@ Current state (verified from repo):
 | Cost output = script (terminal table + CSV), time windows `--since Nh/Nd`, `--day`, `--month` | Google Sheet, Looker dashboard | Owner chose script; Sheet dropped in cut pass |
 | Real totals from provider billing: GCP billing export (BigQuery), Anthropic Usage & Cost API (Admin key), OpenAI Costs API (admin key) | Firestore-only estimates | Owner wants real console numbers; Firestore only for per-user/session split |
 | Providers covered: Anthropic, OpenAI, Gemini (all GCP-billed Gemini incl. Vertex Gemini Live), plus all GCP services | Anthropic only | Owner: may turn on ChatGPT/Gemini later |
-| Environments covered: prod and eval (`--env prod|eval|all`) | Prod only | Owner |
+| Environments covered: prod, staging, eval (`--env`), eval includes its Firestore per-run costs | Prod only; eval totals only | Owner |
 | Assume billing export is enabled; no fallback mode | Firestore-only fallback until enabled | Owner will enable today |
 | Off-the-shelf tools (Langfuse, Helicone, Vantage) not used | Adopt one | Mine: prompts contain transcripts (privacy), extra service, totals-only for FinOps SaaS |
 | Show measured and design-estimate per-session cost side by side | Measured only | Owner: prod data is thin |
@@ -94,8 +94,8 @@ Current state (verified from repo):
 | Active user | uid with ≥1 session or interview created in the window |
 | Fixed cost split | All billed $ not attributed as variable ÷ active users |
 | Design estimate | Constants in the script: 20 min audio, ~40k input / ~4k output tokens per run, 10 min interview, daily caps from `onolys/api` config defaults (`SESSION_CAP_DAY`, `AI_CAP_DAY`); printed with source |
-| Envs | `--env prod|staging|eval|all`. Prod gets full breakdown; staging and eval get layers 1-3 from billing + provider APIs only (no Firestore read) |
-| Admin keys | Not in Secret Manager today (only normal `anthropic-api-key-<env>` / `openai-api-key-<env>`). Owner stores org-level admin keys once in project `onolys` as secrets `anthropic-admin-api-key` and `openai-admin-api-key`; script reads them via owner gcloud creds (env var override `ANTHROPIC_ADMIN_API_KEY` / `OPENAI_ADMIN_API_KEY`). Per-env split: each env has its own provider API key (owner); script maps key/workspace ids to env, verified in PRD against what the cost APIs can group by |
+| Envs | `--env prod|staging|eval|all`. Prod: full breakdown (layers 1-7). Eval: layers 1-3 plus eval Firestore — the eval backend already stores per-cell `usage` and `usage_cost_usd` (`eval/backend/src/onolys_eval_backend/eval_cells.py:67-71`), so show cost per eval run, per model, and average per transcript, raw totals before averages. Staging: layers 1-3 from billing + provider APIs only |
+| Admin keys | Not in Secret Manager today (only normal `anthropic-api-key-<env>` / `openai-api-key-<env>`). Owner stores org-level admin keys once in project `onolys` as secrets `anthropic-admin-api-key` and `openai-admin-api-key`; script reads them via owner gcloud creds (env var override `ANTHROPIC_ADMIN_API_KEY` / `OPENAI_ADMIN_API_KEY`). Per-env split: owner has one Anthropic workspace and one OpenAI project/workspace per env; script groups provider cost by workspace and maps workspace → env via a small config (workspace ids filled in once). |
 | GA CSP | Add `https://www.googletagmanager.com` to `script-src` and `connect-src`; `https://*.google-analytics.com https://*.analytics.google.com` to `connect-src` and `img-src`; no `unsafe-inline` (gtag loaded as external script, config via JS). Eval inherits the hosts: accepted, harmless (no id there) |
 | GA code location | `onolys/web/src/app/analytics/` (not `@ds`, so eval web is untouched) |
 | Event list | Defined in the GA PRD from the main flows (auth, `/new` chooser, upload/session create, run, report sections, tips, interview, delete, settings) |
@@ -115,7 +115,6 @@ Current state (verified from repo):
 - Anti-goals: any PHI or free text in GA; a GA or flag-read failure breaking the app; vendor/model names visible to users; script that writes to prod.
 
 ## Open risks
-- Provider cost APIs may group spend by workspace rather than API key. Envs use separate keys (owner confirmed); if cost can't group by key, use separate workspaces per env or price usage-by-key with list prices. PRD verifies first.
 - Billing export only starts from enable date; first month partial.
 - Firestore `cost_usd` uses LiteLLM price map; cache pricing may be off (`onolys/infra/prices.yaml` says "no cache surcharge"). Mitigated by scaling to real totals.
 - Few prod sessions → noisy averages; design estimate shown alongside.
