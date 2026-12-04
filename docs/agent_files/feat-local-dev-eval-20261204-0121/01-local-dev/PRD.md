@@ -1,5 +1,5 @@
 ---
-status: draft
+status: approved
 summary: One launcher, one skill and one doc page to run the app and the eval backend/web on local code with real keys, then measure before pushing.
 date: 2026-12-04
 ---
@@ -90,7 +90,7 @@ Run-name prefix: applied in the run-creation path (`create_run` and `rerun_saved
 
 ## Manual steps (owner)
 
-- Confirm Speech-to-Text API/permissions and quota project on the ADC identity (see [OPEN] 1).
+- Confirm Speech-to-Text API/permissions and quota project on the ADC identity (see Risks 1).
 - Run `gcloud auth application-default login` if ADC is stale.
 - First live run: sign in to eval web with an allowlisted account.
 
@@ -108,10 +108,10 @@ Run-name prefix: applied in the run-creation path (`create_run` and `rerun_saved
 
 ## Open Questions
 
-- [OPEN] 1. Real STT needs `gs://` audio (`google_chirp.py` rejects other URIs) but local mode uses a fake blob store whose `gs://` URIs Google cannot read. Real STT therefore requires a real `SESSION_BUCKET` (cloud writes from the app). Recommended default: `SESSION_BUCKET` = the staging session bucket (name from `onolys/infra` output), preflight checks write access, clear error otherwise. Alternative: documented limitation that real STT needs `--stt-bucket`.
-- [OPEN] 2. Which GCP project does STT bill/use? `RealStt` takes it from ADC (or quota project). Default: preflight reads the ADC quota project; require `onolys-staging`, hint `gcloud auth application-default set-quota-project onolys-staging`.
-- [OPEN] 3. `ALLOWED_EMAILS` or `UID_HMAC_KEY` absent in both sources. Default: eval refuses to start with a named error (a made-up HMAC would change owner UIDs in shared data); app side uses none locally.
-- [OPEN] 4. App LLM key env names vs eval names (`ANTHROPIC_API_KEY` etc.). Default: same four names for both; verify against engine routes during implementation.
+- [RESOLVED: real STT uses the staging session bucket as SESSION_BUCKET; preflight checks write access with a clear error] 1. Real STT needs `gs://` audio (`google_chirp.py` rejects other URIs) but local mode uses a fake blob store whose `gs://` URIs Google cannot read. Real STT therefore requires a real `SESSION_BUCKET` (cloud writes from the app). Recommended default: `SESSION_BUCKET` = the staging session bucket (name from `onolys/infra` output), preflight checks write access, clear error otherwise. Alternative: documented limitation that real STT needs `--stt-bucket`.
+- [RESOLVED: ADC quota project must be onolys-staging; launcher preflight hints `gcloud auth application-default set-quota-project onolys-staging`] 2. Which GCP project does STT bill/use? `RealStt` takes it from ADC (or quota project). Default: preflight reads the ADC quota project; require `onolys-staging`, hint `gcloud auth application-default set-quota-project onolys-staging`.
+- [RESOLVED: eval refuses to start, naming whichever of ALLOWED_EMAILS / UID_HMAC_KEY is missing from both .env.local and Secret Manager; the .env.local template lists them as optional overrides] 3. `ALLOWED_EMAILS` or `UID_HMAC_KEY` absent in both sources. Default: eval refuses to start with a named error (a made-up HMAC would change owner UIDs in shared data); app side uses none locally.
+- [RESOLVED: same four key names for app and eval — ANTHROPIC_API_KEY, GEMINI_API_KEY, OPENAI_API_KEY, TYPESAFE_API_KEY per onolys/infra/models.yaml] 4. App LLM key env names vs eval names (`ANTHROPIC_API_KEY` etc.). Default: same four names for both; verify against engine routes during implementation.
 - [DEFERRED] Dirty-tree marker (`-dirty` in run name). Revisit if History gets confusing.
 - [RESOLVED: owner] Localhost authorized Firebase domain; ADC reads Firestore, secrets, bucket.
 
