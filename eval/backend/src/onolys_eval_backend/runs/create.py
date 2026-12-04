@@ -7,7 +7,7 @@ from uuid import uuid4
 from onolys_engine import ConfigError, Engine, InputError
 from pydantic import TypeAdapter
 
-from onolys_eval_backend.constants import ModelKind
+from onolys_eval_backend.constants import LOCAL_RUN_NAME_PREFIX, MAX_RUN_NAME_CHARS, ModelKind
 from onolys_eval_backend.eval_cells import RouteSnapshot
 from onolys_eval_backend.eval_group import build_run_doc, session_entry
 from onolys_eval_backend.eval_sessions import (
@@ -41,6 +41,21 @@ _model_kind_adapter = TypeAdapter(ModelKind)
 def now():
     """Current UTC time in ISO format for run creation and failure records."""
     return datetime.now(UTC).isoformat()
+
+
+def run_name_for_environment(name: str | None, environment: str) -> str | None:
+    """Prefix runs from a local backend with `[local]`; other environments keep the name.
+
+    A name that already carries the marker (a rerun of a local run) is not marked twice. The result
+    is cut to the schema's name limit.
+    """
+    if environment != "local":
+        return name
+    if not name:
+        return LOCAL_RUN_NAME_PREFIX
+    if name == LOCAL_RUN_NAME_PREFIX or name.startswith(f"{LOCAL_RUN_NAME_PREFIX} "):
+        return name[:MAX_RUN_NAME_CHARS]
+    return f"{LOCAL_RUN_NAME_PREFIX} {name}"[:MAX_RUN_NAME_CHARS]
 
 
 def _provenance(git_sha: str | None) -> dict:
@@ -191,6 +206,7 @@ def create_run(services, config, body, created_by, owner_uid):
     provenance = _provenance(config.git_sha)
     settings = body.model_dump()
     settings["input"] = ref.model_dump(exclude_none=True)
+    settings["name"] = run_name_for_environment(settings["name"], config.environment)
     docs = []
     for name, engine in loaded_engines.items():
         protocol_version = str(engine.protocol().version)
@@ -239,6 +255,7 @@ def rerun_saved(services, config, saved, body, created_by, owner_uid):
     settings = {**saved, "share_reference": False}
     if body is not None:
         settings.update(body.model_dump(exclude_unset=True))
+    settings["name"] = run_name_for_environment(settings["name"], config.environment)
     launch_id = uuid4().hex
     doc = _run_doc(
         settings, engine=name, combo=combo, model_kind=model_kind, snapshot=snapshot,

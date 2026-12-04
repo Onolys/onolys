@@ -52,6 +52,8 @@ MAX_BODY_BYTES = MAX_TRANSCRIPT_BYTES + MAX_GOLD_BYTES + 65536
 MAX_UPLOAD_LANGUAGE_CHARS = 64
 MAX_DESCRIPTION_CHARS = 4000
 MAX_RUN_NAME_CHARS = 200
+# Marks runs created by a local dev backend so they stand out in History.
+LOCAL_RUN_NAME_PREFIX = "[local]"
 SIGNED_URL_TTL_S = 900
 TRANSCRIBE_DEADLINE_S = 2 * 3600
 ZERO_USAGE = {"input_tokens": 0, "output_tokens": 0, "calls": 0}
