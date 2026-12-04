@@ -63,6 +63,7 @@ UID_HMAC_KEY=
 | `no valid ADC` | `gcloud auth application-default login` (the user does this) |
 | `ADC quota project is '...', need onolys-staging` | `gcloud auth application-default set-quota-project onolys-staging` |
 | `no write access to session bucket gs://onolys-staging-sessions` | get object-create access, or set `SESSION_BUCKET` to a bucket the user can write |
+| `cannot sign as service account ...` | get `roles/iam.serviceAccountTokenCreator` on that service account, or set `BLOB_SIGNER_EMAIL` to one the user can sign as (app modes only) |
 | `no read access to datasets bucket gs://onolys-eval-datasets` | get read access, or set `DATASETS_BUCKET` (checked only when Secret Manager is used) |
 | `no access to Secret Manager secret ...` | get access, or use Branch C |
 | `no key source for ... missing from .env.local` | add every one of the four LLM keys to `.env.local` |

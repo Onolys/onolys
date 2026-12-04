@@ -74,7 +74,7 @@ Model and evaluation kinds must agree. Jev uses `typesafe/jev-1.14.0/none` and r
 
 | Setting | Purpose |
 |---|---|
-| `ENV`, `GCP_PROJECT`, `REGION` | Service mode, cloud project and region. `local` and `test` select local storage and queues. |
+| `ENV`, `GCP_PROJECT`, `REGION` | Service mode, cloud project and region. `local` and `test` select local storage and queues. `local` also prefixes run names with `[local]`, cut to the 200-character name limit; see [Run the app and eval on local code](../../local-run.md). |
 | `AUTH_PROJECT`, `ALLOWED_EMAILS`, `UID_HMAC_KEY` | Token issuer, verified-email allowlist and key for deriving user identifiers. |
 | `DATASETS_BUCKET`, `SESSION_BUCKET` | Reference inputs and upload/output artifacts. Cloud Run requires both. |
 | `TASKS_QUEUE`, `TASKS_SA`, `WORKER_URL`, `TASKS_OIDC_AUDIENCE` | Queue, task identity, worker address and expected token audience. |

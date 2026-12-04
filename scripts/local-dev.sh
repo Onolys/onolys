@@ -9,7 +9,7 @@
 # Keys: repo-root .env.local if it defines the LLM keys, else Secret Manager (project onolys-eval) into the process env
 #   only. ALLOWED_EMAILS and UID_HMAC_KEY (eval only): .env.local if set, else Secret Manager. Values are never printed.
 # Env overrides: API_PORT (8000), WEB_PORT (5173), EVAL_PORT (8001), EVAL_WEB_PORT (5174), SESSION_BUCKET,
-#   DATASETS_BUCKET, ENV_LOCAL_FILE, ADC_FILE.
+#   DATASETS_BUCKET, BLOB_SIGNER_EMAIL, ENV_LOCAL_FILE, ADC_FILE.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -20,6 +20,9 @@ EVAL_WEB_PORT="${EVAL_WEB_PORT:-5174}"
 EVAL_PROJECT=onolys-eval
 QUOTA_PROJECT=onolys-staging
 SESSION_BUCKET="${SESSION_BUCKET:-onolys-staging-sessions}"
+# The staging API runtime service account (api-${env} in onolys/infra/modules/runtime-core/main.tf, project onolys-staging):
+# GcsBlobStore signs upload URLs through IAM signBlob as this account, because user ADC cannot sign.
+BLOB_SIGNER_EMAIL="${BLOB_SIGNER_EMAIL:-api-staging@onolys-staging.iam.gserviceaccount.com}"
 DATASETS_BUCKET="${DATASETS_BUCKET:-onolys-eval-datasets}"
 ENV_LOCAL_FILE="${ENV_LOCAL_FILE:-$ROOT/.env.local}"
 ADC_FILE="${ADC_FILE:-${CLOUDSDK_CONFIG:-$HOME/.config/gcloud}/application_default_credentials.json}"
@@ -148,17 +151,31 @@ check_adc() {
   fi
 }
 
-# adc_get URL: GET with the ADC token; the token goes to curl on stdin, never argv.
-adc_get() {
+# adc_curl [CURL_ARG...] URL: request with the ADC token; the token goes to curl on stdin, never argv.
+adc_curl() {
   printf 'header = "Authorization: Bearer %s"\nheader = "x-goog-user-project: %s"\n' "$ADC_TOKEN" "$QUOTA_PROJECT" |
-    curl -sf --max-time 20 -K - "$1"
+    curl -sf --max-time 20 -K - "$@"
 }
 
 # bucket_allows BUCKET PERMISSION: Cloud Storage testIamPermissions with the ADC token (writes nothing).
 bucket_allows() {
   local response
-  response="$(adc_get "https://storage.googleapis.com/storage/v1/b/$1/iam/testPermissions?permissions=$2")" || return 1
+  response="$(adc_curl "https://storage.googleapis.com/storage/v1/b/$1/iam/testPermissions?permissions=$2")" || return 1
   [[ "$response" == *"\"$2\""* ]]
+}
+
+# signer_allows PERMISSION: IAM testIamPermissions on $BLOB_SIGNER_EMAIL with the ADC token (signs nothing).
+signer_allows() {
+  local response
+  response="$(adc_curl -X POST -H 'Content-Type: application/json' -d "{\"permissions\": [\"$1\"]}" \
+    "https://iam.googleapis.com/v1/projects/-/serviceAccounts/$BLOB_SIGNER_EMAIL:testIamPermissions")" || return 1
+  [[ "$response" == *"\"$1\""* ]]
+}
+
+check_signer() {
+  if [ "$RUN_APP" = 1 ] && ! signer_allows iam.serviceAccounts.signBlob; then
+    fail "cannot sign as service account $BLOB_SIGNER_EMAIL (the app API signs audio upload URLs as it; grant roles/iam.serviceAccountTokenCreator on that service account to your user, or set BLOB_SIGNER_EMAIL to one you can sign as)"
+  fi
 }
 
 check_buckets() {
@@ -176,7 +193,7 @@ preflight() {
   if [ "$RUN_EVAL" = 1 ]; then check_port EVAL_PORT; check_port EVAL_WEB_PORT; fi
   check_adc
   resolve_keys
-  if [ "$ADC_OK" = 1 ]; then check_buckets; fi
+  if [ "$ADC_OK" = 1 ]; then check_buckets; check_signer; fi
   [ "$FAILED" = 0 ]
 }
 
@@ -196,7 +213,7 @@ define_piece() {
   case "$1" in
     app-api)
       P_DIR="$ROOT" P_KEYS=("${LLM_KEYS[@]}") P_UNSET=("${EVAL_KEYS[@]}")
-      P_SET=(ADAPTERS=real RELOAD=1 "SESSION_BUCKET=$SESSION_BUCKET" "PORT=$API_PORT" "APP_BASE_URL=http://localhost:$WEB_PORT")
+      P_SET=(ADAPTERS=real RELOAD=1 "SESSION_BUCKET=$SESSION_BUCKET" "BLOB_SIGNER_EMAIL=$BLOB_SIGNER_EMAIL" "PORT=$API_PORT" "APP_BASE_URL=http://localhost:$WEB_PORT")
       P_CMD=(onolys/api/scripts/dev.sh)
       P_NOTE="Firebase emulators start inside dev.sh; uvicorn reloads on api, engine and infra changes" ;;
     app-web)
@@ -264,7 +281,7 @@ json_field() { sed -n "s/.*\"$1\"[[:space:]]*:[[:space:]]*\"\\([^\"]*\\)\".*/\\1
 # passed only to eval web (the app web must keep its own .env.stack values); never written to disk.
 fetch_firebase_config() {
   local base="https://firebase.googleapis.com/v1beta1/projects/$EVAL_PROJECT/webApps" app_id config pair value
-  if ! app_id="$(adc_get "$base" | json_field appId)" || [ -z "$app_id" ] || ! config="$(adc_get "$base/$app_id/config")"; then
+  if ! app_id="$(adc_curl "$base" | json_field appId)" || [ -z "$app_id" ] || ! config="$(adc_curl "$base/$app_id/config")"; then
     echo "local-dev: cannot read the Firebase web app config of $EVAL_PROJECT (Firebase Management API, ADC quota project $QUOTA_PROJECT)" >&2
     return 1
   fi
@@ -285,12 +302,18 @@ prefix_logs() {
 
 PIDS=() PIECE_LABELS=()
 
+# unset_args NAME...: sets UNSET_ARGS to the `env` arguments that remove each NAME.
+unset_args() {
+  local name
+  UNSET_ARGS=()
+  for name in "$@"; do UNSET_ARGS+=(-u "$name"); done
+}
+
 # start_piece LABEL: its own session and process group (pgid == pid) so one group kill reaches vite, uvicorn, firebase and java.
 start_piece() {
   define_piece "$1"
-  local unset_args=() name
-  for name in "${P_UNSET[@]}"; do unset_args+=(-u "$name"); done
-  (cd "$P_DIR" && exec setsid env "${unset_args[@]}" "${P_SET[@]}" "${P_CMD[@]}") </dev/null > >(prefix_logs "$1") 2>&1 &
+  unset_args "${P_UNSET[@]}"
+  (cd "$P_DIR" && exec setsid env "${UNSET_ARGS[@]}" "${P_SET[@]}" "${P_CMD[@]}") </dev/null > >(prefix_logs "$1") 2>&1 &
   PIDS+=("$!") PIECE_LABELS+=("$1")
 }
 
@@ -312,11 +335,13 @@ stop_all() {
   if [ -n "$BLOB_DIR" ]; then rm -rf "$BLOB_DIR"; fi
 }
 
-# Install web dependencies once when node_modules is missing (a fresh worktree).
+# Install web dependencies once when node_modules is missing (a fresh worktree). Install scripts of dependencies run
+# with the same secrets removed as the web pieces.
 ensure_web_deps() {
   local dir
+  unset_args "${SECRET_KEYS[@]}"
   for dir in "$@"; do
-    if [ ! -d "$dir/node_modules" ]; then (cd "$dir" && npm ci); fi
+    if [ ! -d "$dir/node_modules" ]; then (cd "$dir" && env "${UNSET_ARGS[@]}" npm ci); fi
   done
 }
 

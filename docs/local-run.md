@@ -43,6 +43,7 @@ It checks these:
 - **Application Default Credentials (ADC).** Sign in with `gcloud auth application-default login`.
 - **Quota project.** It must be `onolys-staging`: `gcloud auth application-default set-quota-project onolys-staging`.
 - **Session bucket write access.** Real speech-to-text reads audio from `gs://`, so the app API uploads recordings to `gs://onolys-staging-sessions`. This is the only place the local app writes to the cloud. Your identity needs object create access there. Point `SESSION_BUCKET` at another bucket you can write to if needed.
+- **Signing as the staging API service account.** The app API signs the upload URL for each recording through IAM as `api-staging@onolys-staging.iam.gserviceaccount.com` (`BLOB_SIGNER_EMAIL`), because a user login cannot sign by itself. Your identity needs `roles/iam.serviceAccountTokenCreator` on that service account (the `iam.serviceAccounts.signBlob` permission). Point `BLOB_SIGNER_EMAIL` at another service account you can sign as if needed. The launcher checks this for the app pieces only.
 - **Datasets bucket read access.** Eval reads `gs://onolys-eval-datasets`. Point `DATASETS_BUCKET` at another bucket if needed. The launcher checks this only when it fetches a key from Secret Manager.
 - **Speech-to-Text.** The ADC identity needs permission to call it.
 - **Keys.** See the next section.
@@ -84,12 +85,12 @@ Each piece starts with its own environment, so a key or emulator setting from yo
 
 | Piece | Sets | Removes | Inherits |
 | --- | --- | --- | --- |
-| App API | `ADAPTERS=real`, `RELOAD=1`, `SESSION_BUCKET`, `PORT`, `APP_BASE_URL` | `ALLOWED_EMAILS`, `UID_HMAC_KEY` | the four model keys |
+| App API | `ADAPTERS=real`, `RELOAD=1`, `SESSION_BUCKET`, `BLOB_SIGNER_EMAIL`, `PORT`, `APP_BASE_URL` | `ALLOWED_EMAILS`, `UID_HMAC_KEY` | the four model keys |
 | App web | `VITE_API_BASE_URL` | the four model keys, `ALLOWED_EMAILS`, `UID_HMAC_KEY`, `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`, `VITE_FIREBASE_APP_ID` | nothing secret |
 | Eval backend | `ENV`, `GCP_PROJECT`, `AUTH_PROJECT`, `REGION`, `DATASETS_BUCKET`, `MAX_PER_PROVIDER`, `DEFAULT_PRESET`, `ROUTES_FILE`, `PROD_ROUTES_FILE`, `PRICES_FILE`, `TASKS_QUEUE`, `TASKS_SA`, `WORKER_URL`, `TASKS_OIDC_AUDIENCE`, `FAKE_BLOB_DIR`, `FAKE_BLOB_BASE_URL`, `LITELLM_LOCAL_MODEL_COST_MAP`, `CORS_ORIGINS` | `FIRESTORE_EMULATOR_HOST`, `FIREBASE_AUTH_EMULATOR_HOST`, `SESSION_BUCKET`, `GIT_SHA` | the four model keys, `ALLOWED_EMAILS`, `UID_HMAC_KEY` |
 | Eval web | `VITE_EVAL_API_URL`, `VITE_EVAL_LOG_PROJECT`, `VITE_EVAL_WORKER_SERVICE`, `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`, `VITE_FIREBASE_APP_ID` | the four model keys, `ALLOWED_EMAILS`, `UID_HMAC_KEY` | nothing secret |
 
-Why removals matter: the app web keeps its own Firebase settings from [`onolys/web/.env.stack`](../onolys/web/.env.stack), so the eval Firebase values must not reach it. The eval backend must talk to real Firestore, so emulator settings and the app session bucket are removed. Web pieces never need a secret.
+Why removals matter: the app web keeps its own Firebase settings from [`onolys/web/.env.stack`](../onolys/web/.env.stack), so the eval Firebase values must not reach it. The eval backend must talk to real Firestore, so emulator settings and the app session bucket are removed. Web pieces never need a secret, so the launcher also removes the secrets from `npm ci` when it installs their dependencies.
 
 Eval web gets its four Firebase values at start from the Firebase Management API, using your ADC. They are public web config, held in shell variables and never written to disk. Vite lets a process variable beat `eval/web/.env.local`, so they win over that file.
 
@@ -100,7 +101,8 @@ Use this when you do not want the launcher. Run each block from the repository r
 **App API** (also starts the Firebase Auth and Firestore emulators):
 
 ```sh
-ADAPTERS=real RELOAD=1 SESSION_BUCKET=onolys-staging-sessions PORT=8000 \
+ADAPTERS=real RELOAD=1 SESSION_BUCKET=onolys-staging-sessions \
+  BLOB_SIGNER_EMAIL=api-staging@onolys-staging.iam.gserviceaccount.com PORT=8000 \
   APP_BASE_URL=http://localhost:5173 \
   env -u ALLOWED_EMAILS -u UID_HMAC_KEY onolys/api/scripts/dev.sh
 ```

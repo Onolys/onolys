@@ -51,13 +51,20 @@ esac
 """
 
 # curl gets the bearer token on stdin (-K -) and the URL as the last argument; answer the Cloud Storage
-# testIamPermissions call as granted unless the bucket is listed in STUB_BUCKET_DENY.
+# testIamPermissions call as granted unless the bucket is listed in STUB_BUCKET_DENY, and the IAM
+# testIamPermissions call on the signer service account as granted unless STUB_SIGN_DENY is set (IAM answers `{}`
+# when nothing is granted).
 CURL_STUB = """#!/bin/bash
 cat >/dev/null
 url="${@: -1}"
 if [[ "$url" =~ /b/([^/]+)/iam/testPermissions\\?permissions=(.+)$ ]]; then
   case " ${STUB_BUCKET_DENY:-} " in *" ${BASH_REMATCH[1]} "*) exit 22 ;; esac
   echo "{\\"permissions\\": [\\"${BASH_REMATCH[2]}\\"]}"
+  exit 0
+fi
+if [[ "$url" =~ /serviceAccounts/([^/:]+):testIamPermissions$ ]]; then
+  [ -z "${STUB_SIGN_DENY:-}" ] || { echo "{}"; exit 0; }
+  echo "{\\"permissions\\": [\\"iam.serviceAccounts.signBlob\\"]}"
   exit 0
 fi
 echo "unexpected curl call: $url" >&2
@@ -216,6 +223,23 @@ class CheckTests(LauncherCase):
             STUB_BUCKET_DENY="my-sessions", SESSION_BUCKET="my-sessions",
         )
 
+    def test_no_signblob_permission(self):
+        result = self.assert_check_fails(
+            "cannot sign as service account api-staging@onolys-staging.iam.gserviceaccount.com", "app-only",
+            STUB_SIGN_DENY="1",
+        )
+        self.assertIn("roles/iam.serviceAccountTokenCreator", result.stderr)
+
+    def test_signer_override_is_checked(self):
+        self.assert_check_fails(
+            "cannot sign as service account other@example.iam.gserviceaccount.com", "app-only",
+            STUB_SIGN_DENY="1", BLOB_SIGNER_EMAIL="other@example.iam.gserviceaccount.com",
+        )
+
+    def test_signblob_is_not_needed_for_eval_only(self):
+        result = self.run_launcher("--check", "eval-only", STUB_SIGN_DENY="1")
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_no_datasets_bucket_access_when_secrets_come_from_secret_manager(self):
         self.assert_check_fails(
             "no read access to datasets bucket gs://onolys-eval-datasets", "eval-only",
@@ -280,6 +304,7 @@ class DryRunTests(LauncherCase):
     def test_app_api_runs_real_adapters(self):
         lines = dry_run_pieces(self.dry_run().stdout)["app-api"]
         self.assertIn("set: ADAPTERS=real", lines)
+        self.assertIn("set: BLOB_SIGNER_EMAIL=api-staging@onolys-staging.iam.gserviceaccount.com", lines)
         self.assertIn("unset: ALLOWED_EMAILS UID_HMAC_KEY", lines)
 
     def test_eval_backend_runs_local_without_emulators(self):
@@ -302,6 +327,25 @@ class DryRunTests(LauncherCase):
         result = self.run_launcher("--dry-run", STUB_ADC="fail")
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(result.stdout, "")
+
+
+class EnsureWebDepsTests(LauncherCase):
+    def test_npm_ci_runs_without_any_secret(self):
+        env_dump = self.tmp / "npm-env.txt"
+        write_executable(self.bin / "npm", f'#!/bin/bash\n[ "$1" = ci ] || exit 1\nenv > "{env_dump}"\n')
+        web = self.tmp / "web"
+        web.mkdir()
+        secrets = {name: f"CANARY-ENV-VALUE-{name}" for name in LLM_KEYS + EVAL_KEYS}
+        result = subprocess.run(
+            [str(self.bin / "bash"), "-c", 'source "$1"; ensure_web_deps "$2"', "_", str(LAUNCHER), str(web)],
+            env={**self.env, **secrets, "KEEP_ME": "1"}, capture_output=True, text=True, timeout=60,
+            stdin=subprocess.DEVNULL,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        recorded = env_dump.read_text()
+        self.assertIn("KEEP_ME=1", recorded)
+        for name in secrets:
+            self.assertNotIn(f"{name}=", recorded)
 
 
 # Names in docs/local-run.md: UPPER_SNAKE tokens inside code (inline spans and fenced blocks). Prose like
