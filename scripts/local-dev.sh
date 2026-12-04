@@ -1,0 +1,221 @@
+#!/usr/bin/env bash
+# Run the app and the eval site on local code with real keys (see docs/local-run.md).
+# Usage: scripts/local-dev.sh [all|app-only|eval-only] [--check] [--dry-run]
+#   all (default)  app API + app web + eval backend + eval web
+#   app-only       app API (Firebase emulators, reload) + app web
+#   eval-only      eval backend + eval web; no Java, no emulators
+#   --check        preflight only (tools, ports, ADC, quota project, keys, buckets), then exit
+#   --dry-run      preflight, then print key names and sources with redacted values
+# Keys: repo-root .env.local if it defines the LLM keys, else Secret Manager (project onolys-eval) into the process env
+#   only. ALLOWED_EMAILS and UID_HMAC_KEY (eval only): .env.local if set, else Secret Manager. Values are never printed.
+# Env overrides: API_PORT (8000), WEB_PORT (5173), EVAL_PORT (8001), EVAL_WEB_PORT (5174), SESSION_BUCKET,
+#   DATASETS_BUCKET, ENV_LOCAL_FILE, ADC_FILE.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+API_PORT="${API_PORT:-8000}"
+WEB_PORT="${WEB_PORT:-5173}"
+EVAL_PORT="${EVAL_PORT:-8001}"
+EVAL_WEB_PORT="${EVAL_WEB_PORT:-5174}"
+EVAL_PROJECT=onolys-eval
+QUOTA_PROJECT=onolys-staging
+SESSION_BUCKET="${SESSION_BUCKET:-onolys-staging-sessions}"
+DATASETS_BUCKET="${DATASETS_BUCKET:-onolys-eval-datasets}"
+ENV_LOCAL_FILE="${ENV_LOCAL_FILE:-$ROOT/.env.local}"
+ADC_FILE="${ADC_FILE:-${CLOUDSDK_CONFIG:-$HOME/.config/gcloud}/application_default_credentials.json}"
+LLM_KEYS=(ANTHROPIC_API_KEY GEMINI_API_KEY OPENAI_API_KEY TYPESAFE_API_KEY)
+EVAL_KEYS=(ALLOWED_EMAILS UID_HMAC_KEY)
+
+MODE=all CHECK_ONLY=0 DRY_RUN=0 RUN_APP=1 RUN_EVAL=1
+FAILED=0 ADC_OK=0 ADC_TOKEN="" SM_USED=0
+declare -A ENV_LOCAL=() KEY_SOURCE=()
+
+fail() { echo "preflight: $*" >&2; FAILED=1; }
+
+# Secret Manager secret ids in $EVAL_PROJECT: `<base>-eval` from eval/infra/variables.tf (llm_secrets),
+# uid-hmac-key-eval from onolys/infra/modules/runtime-secrets, eval-allowed-emails-eval from eval/infra/modules/environment/secrets.tf.
+secret_id() {
+  case "$1" in
+    ALLOWED_EMAILS) echo eval-allowed-emails-eval ;;
+    UID_HMAC_KEY) echo uid-hmac-key-eval ;;
+    *) local id="${1,,}"; echo "${id//_/-}-eval" ;;
+  esac
+}
+
+# Parse KEY=VALUE lines of .env.local into ENV_LOCAL; the file is data, never sourced.
+load_env_local() {
+  [ -f "$ENV_LOCAL_FILE" ] || return 0
+  local line name value line_re='^(export[[:space:]]+)?([A-Za-z_][A-Za-z0-9_]*)[[:space:]]*=(.*)$'
+  local dq_re='^"(.*)"$' sq_re="^'(.*)'\$"
+  while IFS= read -r line || [ -n "$line" ]; do
+    line="${line%$'\r'}"
+    [[ "${line#"${line%%[![:space:]]*}"}" =~ $line_re ]] || continue
+    name="${BASH_REMATCH[2]}" value="${BASH_REMATCH[3]}"
+    if [[ "$value" =~ $dq_re || "$value" =~ $sq_re ]]; then value="${BASH_REMATCH[1]}"; fi
+    ENV_LOCAL[$name]="$value"
+  done <"$ENV_LOCAL_FILE"
+}
+
+# Fetch one secret into the process env (never to disk); records why on failure.
+fetch_secret() {
+  local name="$1" id value
+  id="$(secret_id "$name")"
+  SM_USED=1
+  if ! value="$(gcloud secrets versions access latest --secret="$id" --project="$EVAL_PROJECT" 2>/dev/null)"; then
+    fail "no access to Secret Manager secret $id in $EVAL_PROJECT (for $name)"
+    return 0
+  fi
+  if [ -z "$value" ]; then
+    fail "no key source for $name: not in $ENV_LOCAL_FILE and secret $id is empty"
+    return 0
+  fi
+  export "$name=$value"
+  KEY_SOURCE[$name]=secret-manager
+}
+
+# Take NAME from .env.local when set there, else from Secret Manager (only when ADC works).
+resolve_one() {
+  local name="$1"
+  if [ -n "${ENV_LOCAL[$name]:-}" ]; then
+    export "$name=${ENV_LOCAL[$name]}"
+    KEY_SOURCE[$name]=.env.local
+  elif [ "$ADC_OK" = 1 ]; then
+    fetch_secret "$name"
+  fi
+}
+
+# LLM keys come from one source: .env.local when it defines any of them (a partial set is an error, not merged), else Secret Manager.
+resolve_llm_keys() {
+  local name missing=() defined=0
+  for name in "${LLM_KEYS[@]}"; do [ -z "${ENV_LOCAL[$name]:-}" ] || defined=1; done
+  for name in "${LLM_KEYS[@]}"; do
+    if [ "$defined" = 0 ]; then
+      resolve_one "$name"
+    elif [ -z "${ENV_LOCAL[$name]:-}" ]; then
+      missing+=("$name")
+    else
+      resolve_one "$name"
+    fi
+  done
+  if [ "${#missing[@]}" -gt 0 ]; then
+    fail "no key source for ${missing[*]}: missing from $ENV_LOCAL_FILE (a partial set is not merged with Secret Manager)"
+  fi
+}
+
+resolve_keys() {
+  local name
+  load_env_local
+  resolve_llm_keys
+  if [ "$RUN_EVAL" = 1 ]; then
+    for name in "${EVAL_KEYS[@]}"; do resolve_one "$name"; done
+  fi
+}
+
+port_busy() { command -v ss >/dev/null 2>&1 && [ -n "$(ss -ltnH "sport = :$1" 2>/dev/null)" ]; }
+
+# $1 is the name of the override variable, so the error can name it.
+check_port() {
+  if port_busy "${!1}"; then fail "port ${!1} is in use (set $1=<free port>)"; fi
+}
+
+check_tools() {
+  local tool
+  for tool in uv node npm gcloud curl; do
+    command -v "$tool" >/dev/null 2>&1 || fail "'$tool' not found on PATH"
+  done
+}
+
+# java, firebase, the Firebase config and the API port: reuse the app's own preflight (its messages go to stderr).
+check_app() {
+  check_port API_PORT
+  check_port WEB_PORT
+  if ! port_busy "$API_PORT"; then
+    PORT="$API_PORT" "$ROOT/onolys/api/scripts/dev.sh" --check >/dev/null || FAILED=1
+  fi
+}
+
+check_adc() {
+  local quota
+  command -v gcloud >/dev/null 2>&1 || return 0
+  if ! ADC_TOKEN="$(gcloud auth application-default print-access-token 2>/dev/null)" || [ -z "$ADC_TOKEN" ]; then
+    fail "no valid ADC (run: gcloud auth application-default login)"
+    return 0
+  fi
+  ADC_OK=1
+  quota="$(sed -n 's/.*"quota_project_id"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$ADC_FILE" 2>/dev/null | head -n1)"
+  if [ "$quota" != "$QUOTA_PROJECT" ]; then
+    fail "ADC quota project is '${quota:-unset}', need $QUOTA_PROJECT (run: gcloud auth application-default set-quota-project $QUOTA_PROJECT)"
+  fi
+}
+
+# bucket_allows BUCKET PERMISSION: Cloud Storage testIamPermissions with the ADC token (writes nothing).
+bucket_allows() {
+  local response
+  response="$(printf 'header = "Authorization: Bearer %s"\nheader = "x-goog-user-project: %s"\n' "$ADC_TOKEN" "$QUOTA_PROJECT" |
+    curl -sf --max-time 20 -K - "https://storage.googleapis.com/storage/v1/b/$1/iam/testPermissions?permissions=$2")" || return 1
+  [[ "$response" == *"\"$2\""* ]]
+}
+
+check_buckets() {
+  if [ "$RUN_APP" = 1 ] && ! bucket_allows "$SESSION_BUCKET" storage.objects.create; then
+    fail "no write access to session bucket gs://$SESSION_BUCKET (real STT needs it; set SESSION_BUCKET to a bucket you can write)"
+  fi
+  if [ "$RUN_EVAL" = 1 ] && [ "$SM_USED" = 1 ] && ! bucket_allows "$DATASETS_BUCKET" storage.objects.get; then
+    fail "no read access to datasets bucket gs://$DATASETS_BUCKET (set DATASETS_BUCKET to a bucket you can read)"
+  fi
+}
+
+preflight() {
+  check_tools
+  if [ "$RUN_APP" = 1 ]; then check_app; fi
+  if [ "$RUN_EVAL" = 1 ]; then check_port EVAL_PORT; check_port EVAL_WEB_PORT; fi
+  check_adc
+  resolve_keys
+  if [ "$ADC_OK" = 1 ]; then check_buckets; fi
+  [ "$FAILED" = 0 ]
+}
+
+# redact NAME: shows whether NAME is set, never its value.
+redact() { if [ -n "${!1:-}" ]; then echo "$1=<redacted>"; else echo "$1=<unset>"; fi; }
+
+# Key names, sources and redacted values. Per-process commands and env are added with the process orchestration.
+print_dry_run() {
+  local name
+  echo "mode: $MODE"
+  echo "ports: API_PORT=$API_PORT WEB_PORT=$WEB_PORT EVAL_PORT=$EVAL_PORT EVAL_WEB_PORT=$EVAL_WEB_PORT"
+  for name in "${LLM_KEYS[@]}"; do echo "$(redact "$name") (${KEY_SOURCE[$name]:-none})"; done
+  if [ "$RUN_EVAL" = 1 ]; then
+    for name in "${EVAL_KEYS[@]}"; do echo "$(redact "$name") (${KEY_SOURCE[$name]:-none})"; done
+  fi
+}
+
+# Process orchestration (setsid per piece, labeled logs, trap) is not implemented yet.
+start_all() {
+  echo "local-dev: start not implemented" >&2
+  return 1
+}
+
+parse_args() {
+  local arg
+  for arg in "$@"; do
+    case "$arg" in
+      all|app-only|eval-only) MODE="$arg" ;;
+      --check) CHECK_ONLY=1 ;;
+      --dry-run) DRY_RUN=1 ;;
+      -h|--help) sed -n '2,12p' "${BASH_SOURCE[0]}"; exit 0 ;;
+      *) echo "unknown argument: $arg (use all|app-only|eval-only, --check, --dry-run)" >&2; exit 2 ;;
+    esac
+  done
+  [ "$MODE" != app-only ] || RUN_EVAL=0
+  [ "$MODE" != eval-only ] || RUN_APP=0
+}
+
+main() {
+  parse_args "$@"
+  preflight || exit 1
+  if [ "$CHECK_ONLY" = 1 ]; then echo "preflight ok ($MODE)"; exit 0; fi
+  if [ "$DRY_RUN" = 1 ]; then print_dry_run; exit 0; fi
+  start_all
+}
+
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then main "$@"; fi
