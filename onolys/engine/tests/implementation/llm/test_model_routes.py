@@ -56,3 +56,11 @@ def test_resolved_routes_and_presets_match_the_recorded_snapshot(environment):
         "presets": presets,
     }
     assert actual == json.loads(SNAPSHOT.read_text())[environment]
+
+
+def test_prod_text_routes_default_to_claude_sonnet():
+    """Prod's cheap/mid/strong routes resolve to Claude Sonnet 5.5 with the Anthropic key."""
+    routes = load_registry(CONFIG_ROOT / "prod" / "routes.yaml", env={}).routes()
+    for name in ("cheap", "mid", "strong"):
+        assert routes[name].litellm_id == "anthropic/claude-sonnet-5-5"
+        assert routes[name].api_key_env == "ANTHROPIC_API_KEY"
