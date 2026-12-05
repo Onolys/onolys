@@ -126,4 +126,5 @@ The [product architecture diagram](architecture.md#product) shows the recording 
 - [Core rules](rules/core-rules.md) govern changes to the engine, protocol, and datasets.
 - [Frontend design rules](rules/design-rules.md) govern the product and eval interfaces.
 - [Docs rules](rules/docs-rules.md) govern documentation placement, verification, and maintenance.
+- [Analytics rules](rules/analytics-rules.md) govern the analytics a product web feature must add and the privacy limits on them.
 - [Infra rules](rules/infra-rules.md) govern CI, workflows, infrastructure, and test execution.

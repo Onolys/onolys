@@ -114,3 +114,7 @@ Enforcement: the reviewer reads these rules against the diff. Detected duplicate
 21. **Separate shipped engine configuration from internal code.** (Block)
     - Keep the engine package's YAML, Markdown and JSON configuration in `onolys_engine/config/`, and its internal Python code in `onolys_engine/implementation/`. Keep `__init__.py`, `public.py`, `support.py` and `CHANGELOG.md` at the package root.
     - Document the connection between each configuration file and its loader. See [core rule 4](core-rules.md).
+
+22. **Product web features carry their analytics.** (Block)
+    - Do: when adding or changing a product feature in `onolys/web/`, read [`analytics-rules.md`](analytics-rules.md) and apply it in the same diff.
+    - Don't: treat a feature diff that lacks the analytics those rules require as complete.

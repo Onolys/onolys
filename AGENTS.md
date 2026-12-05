@@ -34,6 +34,8 @@ All agents must read and follow `docs/rules/coding-rules.md` every time, before 
 
 Agents working on UI (`onolys/web/`, `eval/web/`, any UI) must also read and follow `docs/rules/design-rules.md`.
 
+Agents adding or changing product features in `onolys/web/` must also read and follow `docs/rules/analytics-rules.md`.
+
 Agents changing CI, workflows, or infra, or running tests, must also read and follow `docs/rules/infra-rules.md`.
 
 All agents must also read and follow `docs/rules/core-rules.md` every time, before changing engine code, protocol, or dataset items.
