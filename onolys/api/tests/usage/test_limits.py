@@ -41,6 +41,9 @@ def test_malformed_leaf_falls_back_without_logging_value(bad, caplog):
     assert effective_cap(u, "eval", "day", D) == 10
     assert any(r.levelno == logging.WARNING for r in caplog.records)
     for r in caplog.records:
+        if not r.name.startswith("onolys_api"):
+            # The Cloud Logging handler's one-time diagnostic record is not ours.
+            continue
         # The revision and source line may legitimately contain "12".
         payload = json.loads(render(r))
         payload.pop("code_version", None)
