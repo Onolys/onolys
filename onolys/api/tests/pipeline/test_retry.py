@@ -433,7 +433,7 @@ def test_run_retry_of_a_refunded_five_unit_run_charges_five(repo):  # noqa: F811
     assert user_counters(repo, uid) == (1, 5)
 
 
-# ---- a busy run retry queues (never 429 concurrent_runs) ----
+# ---- a busy run retry queues (never a 429) ----
 
 
 def _busy_run_retry(repo, uid, queue, **kw):  # noqa: F811
