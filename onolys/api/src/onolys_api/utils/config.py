@@ -76,6 +76,8 @@ class Settings(BaseSettings):
     cors_origins: Annotated[tuple[str, ...], NoDecode] = ()
     session_cap_day: int = Field(10, ge=0)
     ai_cap_day: int = Field(5, ge=0)
+    session_cap_month: int = Field(10, ge=0)
+    ai_cap_month: int = Field(5, ge=0)
     max_active_runs: int = Field(1, ge=0)
     tasks_queue: str = ""
     tasks_sa: str = ""

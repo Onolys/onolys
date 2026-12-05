@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, Literal, NamedTuple, NoReturn
 
 from onolys_api.usage import docs as usage_docs
@@ -18,7 +18,7 @@ if TYPE_CHECKING:
     from onolys_api.external.firestore.store import Db
 
 Kind = Literal["eval", "interview"]
-Window = Literal["day"]
+Window = Literal["day", "month"]
 
 
 @dataclass(frozen=True)
@@ -26,11 +26,13 @@ class LimitDefaults:
     """Configured fallback quotas for evaluation and interview requests."""
     eval_day: int
     interview_day: int
+    eval_month: int = 10
+    interview_month: int = 5
 
     @classmethod
     def from_settings(cls, s: Settings) -> LimitDefaults:
-        """Read the two daily quotas from application configuration."""
-        return cls(s.session_cap_day, s.ai_cap_day)
+        """Read the daily and monthly quotas from application configuration."""
+        return cls(s.session_cap_day, s.ai_cap_day, s.session_cap_month, s.ai_cap_month)
 
     def get(self, kind: Kind, period: Window) -> int:
         """Select the fallback cap for the requested kind and period."""
@@ -71,6 +73,19 @@ def effective_cap(user: dict[str, Any] | None, kind: Kind, period: Window, d: Li
 
 
 ReserveUsageOutcome = Literal["ok", "day_cap", "concurrent"]
+ChargeOutcome = Literal["ok", "month_cap"]
+
+
+def decide_charge(
+    user: dict[str, Any] | None,
+    month: dict[str, Any] | None,
+    kind: Kind,
+    d: LimitDefaults,
+    units: int = 1,
+) -> ChargeOutcome:
+    """Monthly cap rule: refused unless all `units` fit the month cap (override|default)."""
+    used = (month or {}).get(c.KIND_FIELD[kind], 0)
+    return "ok" if used + units <= effective_cap(user, kind, "month", d) else "month_cap"
 
 
 def decide_reserve(
@@ -146,7 +161,7 @@ class Reservation:
     date: str  # UTC day key the reservation was counted on
 
 
-class DailyUsage(NamedTuple):
+class PeriodUsage(NamedTuple):
     """Current consumption, applicable ceiling and reset time for one quota."""
     used: int
     cap: int
@@ -155,8 +170,8 @@ class DailyUsage(NamedTuple):
 
 class UsageSnapshot(NamedTuple):
     """The evaluation and interview allowances reported to the account owner."""
-    eval: DailyUsage
-    interview: DailyUsage
+    eval: PeriodUsage
+    interview: PeriodUsage
 
 
 def utc_date(now: datetime | None = None) -> str:
@@ -164,10 +179,16 @@ def utc_date(now: datetime | None = None) -> str:
     return (now or datetime.now(UTC)).astimezone(UTC).strftime("%Y-%m-%d")
 
 
+def utc_month(now: datetime | None = None) -> str:
+    """Format a time as YYYY-MM in UTC for monthly quota accounting."""
+    return (now or datetime.now(UTC)).astimezone(UTC).strftime("%Y-%m")
+
+
 def resets_at(now: datetime | None = None) -> datetime:
-    """Next UTC midnight."""
+    """First of next month, 00:00 UTC."""
     d = (now or datetime.now(UTC)).astimezone(UTC)
-    return datetime(d.year, d.month, d.day, tzinfo=UTC) + timedelta(days=1)
+    year, month = (d.year + 1, 1) if d.month == 12 else (d.year, d.month + 1)
+    return datetime(year, month, 1, tzinfo=UTC)
 
 
 def reserve(
@@ -201,17 +222,17 @@ def release(db: Db, uid: str, reservation: Reservation, refund: bool) -> None:
 
 
 def usage_view(db: Db, settings: Settings, uid: str, now: datetime | None = None) -> UsageSnapshot:
-    """Used / cap / resets_at per kind (UTC day), per-user overrides applied."""
+    """Used / cap / resets_at per kind (UTC month), per-user overrides applied."""
     user = usage_docs.get_user(db, uid)
     user_d = user.model_dump() if user is not None else None
     defaults = LimitDefaults.from_settings(settings)
-    day = usage_docs.get_usage(db, uid, utc_date(now))
+    month = usage_docs.get_usage_month(db, uid, utc_month(now))
     reset = resets_at(now)
 
-    def kind_usage(kind: Kind, used: int) -> DailyUsage:
-        cap = effective_cap(user_d, kind, "day", defaults)
-        return DailyUsage(used=used, cap=cap, resets_at=reset)
+    def kind_usage(kind: Kind, used: int) -> PeriodUsage:
+        cap = effective_cap(user_d, kind, "month", defaults)
+        return PeriodUsage(used=used, cap=cap, resets_at=reset)
 
     return UsageSnapshot(
-        eval=kind_usage("eval", day.runs), interview=kind_usage("interview", day.interviews)
+        eval=kind_usage("eval", month.runs), interview=kind_usage("interview", month.interviews)
     )

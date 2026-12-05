@@ -119,3 +119,62 @@ def test_effective_cap_override_branches():
     assert effective_cap({"limits": "x"}, "eval", "day", d) == 10
     assert effective_cap({"limits": {"eval": 5}}, "eval", "day", d) == 10
     assert effective_cap({"limits": {"eval": {"day": True}}}, "eval", "day", d) == 10
+
+
+# ---- monthly window (SP04) --------------------------------------------------------
+
+M = LimitDefaults(eval_day=10, interview_day=5, eval_month=10, interview_month=5)
+
+
+def test_month_defaults_from_settings():
+    s = Settings()
+    assert (s.session_cap_month, s.ai_cap_month) == (10, 5)
+    assert (LimitDefaults.from_settings(s).eval_month, LimitDefaults.from_settings(s).interview_month) == (10, 5)
+
+
+def test_decide_charge_11th_upload_and_6th_interview_refused():
+    from onolys_api.usage.limits import decide_charge
+
+    assert decide_charge(None, {"runs": 9}, "eval", M) == "ok"
+    assert decide_charge(None, {"runs": 10}, "eval", M) == "month_cap"
+    assert decide_charge(None, {"runs": 8}, "eval", M, units=3) == "month_cap"
+    assert decide_charge(None, {"interviews": 4}, "interview", M) == "ok"
+    assert decide_charge(None, {"interviews": 5}, "interview", M) == "month_cap"
+    assert decide_charge(None, None, "eval", M) == "ok"
+
+
+def test_month_override_honoured():
+    from onolys_api.usage.limits import decide_charge
+
+    u = {"limits": {"eval": {"month": 25}, "interview": {"month": 0}}}
+    assert effective_cap(u, "eval", "month", M) == 25
+    assert decide_charge(u, {"runs": 10}, "eval", M) == "ok"
+    assert decide_charge(u, {"interviews": 0}, "interview", M) == "month_cap"
+
+
+@pytest.mark.parametrize("bad", ["12", -1, 1.5, True, [], {}])
+def test_malformed_month_override_ignored_with_warning(bad, caplog):
+    caplog.set_level(logging.DEBUG)
+    assert effective_cap({"limits": {"eval": {"month": bad}}}, "eval", "month", M) == 10
+    assert any(r.levelno == logging.WARNING for r in caplog.records)
+
+
+def test_utc_month_and_resets_at():
+    from datetime import UTC, datetime
+
+    from onolys_api.usage.limits import resets_at, utc_month
+
+    now = datetime(2026, 11, 20, 13, 5, tzinfo=UTC)
+    assert utc_month(now) == "2026-11"
+    assert resets_at(now) == datetime(2026, 12, 1, tzinfo=UTC)
+
+
+def test_december_rolls_to_january():
+    from datetime import UTC, datetime
+
+    from onolys_api.usage.limits import resets_at, utc_month
+
+    now = datetime(2026, 12, 31, 23, 59, 59, tzinfo=UTC)
+    assert utc_month(now) == "2026-12"
+    assert resets_at(now) == datetime(2027, 1, 1, tzinfo=UTC)
+    assert utc_month(resets_at(now)) == "2027-01"

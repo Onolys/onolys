@@ -1,4 +1,4 @@
-"""GET /v1/usage: eval + interview x UTC day, used/cap/resets_at."""
+"""GET /v1/usage: eval + interview x UTC month, used/cap/resets_at."""
 
 from datetime import UTC, datetime
 
@@ -27,8 +27,8 @@ async def api(tmp_path, repo):
         Settings(
             env="test",
             service_mode="combined",
-            session_cap_day=20,
-            ai_cap_day=4,
+            session_cap_month=20,
+            ai_cap_month=4,
         ),
         db=repo,
         blobs=LocalBlobStore(tmp_path / "b2"),
@@ -41,11 +41,11 @@ async def api(tmp_path, repo):
 
 def seed(repo, uid, key, **fields):
     d = repo.client.document(f"usage/{uid}_{key}").get().to_dict() or {}
-    repo.client.document(f"usage/{uid}_{key}").set({**d, "uid": uid, "date": key, **fields})
+    repo.client.document(f"usage/{uid}_{key}").set({**d, "uid": uid, "month": key, **fields})
 
 
 def today():
-    return datetime.now(UTC).strftime("%Y-%m-%d")
+    return datetime.now(UTC).strftime("%Y-%m")
 
 
 def ts(s):
@@ -62,45 +62,45 @@ async def test_shape_defaults_and_resets(api):
     b = r.json()
     assert set(b) == {"eval", "interview"}
     for kind in b.values():
-        assert set(kind) == {"day"}  # no monthly period
+        assert set(kind) == {"month"}  # no day period
         for p in kind.values():
             assert set(p) == {"used", "cap", "resets_at"} and p["used"] == 0
-    assert b["eval"]["day"]["cap"] == 20 and b["interview"]["day"]["cap"] == 4
+    assert b["eval"]["month"]["cap"] == 20 and b["interview"]["month"]["cap"] == 4
     now = datetime.now(UTC)
     for kind in b.values():
-        d = ts(kind["day"]["resets_at"])
-        assert now < d and (d.hour, d.minute, d.second) == (0, 0, 0)
+        d = ts(kind["month"]["resets_at"])
+        assert now < d and (d.day, d.hour, d.minute, d.second) == (1, 0, 0, 0)
 
 
 async def test_used_counts_both_kinds(api, repo):
     seed(repo, "alice", today(), runs=3, interviews=2)
     b = (await api.get("/v1/usage", headers=alice_headers())).json()
-    assert (b["eval"]["day"]["used"], b["interview"]["day"]["used"]) == (3, 2)
+    assert (b["eval"]["month"]["used"], b["interview"]["month"]["used"]) == (3, 2)
 
 
 async def test_overrides_reflected(api, repo):
     repo.client.document("users/alice").set(
-        {"limits": {"eval": {"day": 9}, "interview": {"month": 12}}},
+        {"limits": {"eval": {"month": 9}, "interview": {"day": 12}}},
     )
     b = (await api.get("/v1/usage", headers=alice_headers())).json()
-    assert b["eval"]["day"]["cap"] == 9
-    assert b["interview"]["day"]["cap"] == 4  # a stale `month` override is ignored
+    assert b["eval"]["month"]["cap"] == 9
+    assert b["interview"]["month"]["cap"] == 4  # a stale `day` override is ignored
 
 
 async def test_used_above_cap_after_lowered_override(api, repo):
     seed(repo, "alice", today(), runs=8, interviews=3)
-    repo.client.document("users/alice").set({"limits": {"eval": {"day": 2}, "interview": {"day": 1}}})
+    repo.client.document("users/alice").set({"limits": {"eval": {"month": 2}, "interview": {"month": 1}}})
     b = (await api.get("/v1/usage", headers=alice_headers())).json()
-    assert b["eval"]["day"]["used"] == 8 > b["eval"]["day"]["cap"] == 2
-    assert b["interview"]["day"]["used"] == 3 > b["interview"]["day"]["cap"] == 1
+    assert b["eval"]["month"]["used"] == 8 > b["eval"]["month"]["cap"] == 2
+    assert b["interview"]["month"]["used"] == 3 > b["interview"]["month"]["cap"] == 1
 
 
 async def test_per_user_isolation(api, repo):
     seed(repo, "bob", today(), runs=4, interviews=2)
-    repo.client.document("users/bob").set({"limits": {"eval": {"day": 1}}})
+    repo.client.document("users/bob").set({"limits": {"eval": {"month": 1}}})
     b = (await api.get("/v1/usage", headers=alice_headers())).json()
-    assert b["eval"]["day"] == {**b["eval"]["day"], "used": 0, "cap": 20}
-    assert b["interview"]["day"]["used"] == 0
+    assert b["eval"]["month"] == {**b["eval"]["month"], "used": 0, "cap": 20}
+    assert b["interview"]["month"]["used"] == 0
 
 
 @pytest.mark.parametrize(
@@ -111,5 +111,11 @@ async def test_malformed_user_limits_never_500_and_use_defaults(api, repo, raw):
     r = await api.get("/v1/usage", headers=alice_headers())
     assert r.status_code == 200, r.text
     b = r.json()
-    assert b["eval"]["day"]["cap"] == 20 and b["interview"]["day"]["cap"] == 4
+    assert b["eval"]["month"]["cap"] == 20 and b["interview"]["month"]["cap"] == 4
     assert usage_docs.ensure_user(repo, "alice") is not None  # every route's ensure_user survives it
+
+
+async def test_old_day_docs_never_read(api, repo):
+    seed(repo, "alice", datetime.now(UTC).strftime("%Y-%m-%d"), runs=7, interviews=3)
+    b = (await api.get("/v1/usage", headers=alice_headers())).json()
+    assert (b["eval"]["month"]["used"], b["interview"]["month"]["used"]) == (0, 0)

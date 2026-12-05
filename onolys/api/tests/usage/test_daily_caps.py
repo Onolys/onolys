@@ -55,10 +55,12 @@ def test_daily_cap_is_the_only_limit(repo, kind):
     assert d["code"] == ("daily_cap_reached" if kind == "eval" else "interview_cap_reached")
 
 
-def test_settings_have_no_monthly_caps_():
-    s = settings_from_env({"APP_BASE_URL": "https://app.onolys.com", "ENV": "local"})
-    assert not hasattr(s, "eval_cap_month") and not hasattr(s, "ai_cap_month")
-    assert settings_from_env({"APP_BASE_URL": "https://app.onolys.com", "ENV": "local", "EVAL_CAP_MONTH": "1", "AI_CAP_MONTH": "1"}) == s  # ignored
+def test_settings_have_monthly_caps_from_env():
+    env = {"APP_BASE_URL": "https://app.onolys.com", "ENV": "local"}
+    s = settings_from_env(env)
+    assert (s.session_cap_month, s.ai_cap_month) == (10, 5)
+    s = settings_from_env({**env, "SESSION_CAP_MONTH": "3", "AI_CAP_MONTH": "2"})
+    assert (s.session_cap_month, s.ai_cap_month) == (3, 2)
 
 
 def test_one_active_run_per_user_by_default():

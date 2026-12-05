@@ -167,17 +167,6 @@ def test_per_user_active_limit_override(repo):
         caps.reserve(repo, s, u, "eval", NOON)
 
 
-def test_usage_view_and_reset_time(repo):
-    u, s = uid(), settings(session_cap_day=20)
-    v = caps.usage_view(repo, s, u, NOON)
-    assert (v.eval.used, v.eval.cap) == (0, 20)
-    assert v.eval.resets_at == datetime(2026, 11, 21, tzinfo=UTC)
-    caps.reserve(repo, s, u, "eval", NOON)
-    set_user_fields(repo, u, limits={"eval": {"day": 7}})
-    v = caps.usage_view(repo, s, u, NOON)
-    assert (v.eval.used, v.eval.cap) == (1, 7)
-
-
 # ---- reserve/release/usage_view (kinds) ----
 
 
@@ -265,14 +254,6 @@ def test_user_limits_override_applies_per_kind_period(repo):
     set_user_fields(repo, u, limits={"interview": {"day": 1}})
     caps.reserve(repo, s, u, "interview", NOON)
     assert period_of(refused(repo, s, u, "interview")) == "day"
-
-
-def test_usage_view_interview_fields(repo):
-    u, s = uid(), settings()
-    caps.reserve(repo, s, u, "interview", NOON)
-    v = caps.usage_view(repo, s, u, NOON)
-    assert (v.interview.used, v.interview.cap) == (1, 5)
-    assert (v.eval.used, v.eval.cap) == (0, 10)
 
 
 def _parallel(repo, s, u, kinds, now=NOON):
