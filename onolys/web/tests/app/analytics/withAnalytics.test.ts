@@ -61,20 +61,8 @@ describe("auth analytics", () => {
       args: [next], event: ["verification_email_sent", {}], step: "verification_email",
     },
     {
-      method: "refreshUser", call: (s: AuthService) => s.refreshUser(),
-      args: [], event: undefined, step: "verification_email", result: user,
-    },
-    {
       method: "applyEmailVerification", call: (s: AuthService) => s.applyEmailVerification(actionCode),
       args: [actionCode], event: undefined, step: "verification_email",
-    },
-    {
-      method: "checkEmailVerificationCode", call: (s: AuthService) => s.checkEmailVerificationCode(actionCode),
-      args: [actionCode], event: undefined, step: "verification_email", result: email,
-    },
-    {
-      method: "verifyPasswordResetCode", call: (s: AuthService) => s.verifyPasswordResetCode(actionCode),
-      args: [actionCode], event: undefined, step: "password_reset", result: email,
     },
     {
       method: "confirmPasswordReset", call: (s: AuthService) => s.confirmPasswordReset(actionCode, password),
@@ -131,6 +119,22 @@ describe("auth analytics", () => {
     service.consumeRedirectError.mockRejectedValue(error);
     await expect(withAnalytics(service).consumeRedirectError()).rejects.toBe(error);
     expect(track).toHaveBeenCalledExactlyOnceWith("auth_error", { step: "google", reason: "popup_closed" });
+  });
+
+  it.each([
+    { method: "refreshUser", call: (s: AuthService) => s.refreshUser(), args: [], result: user },
+    { method: "checkEmailVerificationCode", call: (s: AuthService) => s.checkEmailVerificationCode(actionCode), args: [actionCode], result: email },
+    { method: "verifyPasswordResetCode", call: (s: AuthService) => s.verifyPasswordResetCode(actionCode), args: [actionCode], result: email },
+  ] as const)("passes the silent $method call through without events on success or failure", async ({ method, call, args, result }) => {
+    const service = makeService();
+    const decorated = withAnalytics(service);
+    await expect(call(decorated)).resolves.toBe(result);
+    expect(service[method].mock.calls).toEqual([args]);
+    expect(service[method].mock.contexts[0]).toBe(service);
+    const error = new AuthError("auth/network-request-failed");
+    service[method].mockRejectedValue(error);
+    await expect(call(decorated)).rejects.toBe(error);
+    expect(track).not.toHaveBeenCalled();
   });
 
   it("forwards observer, token and email change methods with their original results", async () => {
