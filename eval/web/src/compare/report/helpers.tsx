@@ -7,6 +7,7 @@ export const METRIC_LABELS: Record<string, string> = {
   count_error: 'Count error', globals_exact: 'Globals exact match', line_accuracy: 'Line match accuracy', macro_f1: 'Line match macro F1',
   ops_cost: 'Cost', ops_time: 'Time', ops_failures: 'Fails', level_agreement: 'Same MITI level', repeat_agreement: 'Repeat agreement',
   baseline: 'Inter-rater agreement', frontier: 'Cost per run', error_vs_length: 'Count error', interview_miss: 'Count error',
+  clinician_detection_accuracy: 'Detection accuracy', detection_cost: 'Cost', detection_item: 'Detection',
 };
 export const ITEM_LABELS: Record<string, string> = { reflection_question_ratio: 'R:Q', pct_cr: '%CR', technical: 'Technical', relational: 'Relational', cct: 'Cultivating change talk', sst: 'Softening sustain talk', partnership: 'Partnership', empathy: 'Empathy' };
 export const /** Use the report's readable MITI terminology when available and fall back to the raw ID. */ itemLabel = (item: string) => ITEM_LABELS[item] ?? item;
@@ -31,12 +32,12 @@ export const /** Render a combo's label and visual style using its entry in the 
 export const /** Read numeric report metadata without coercing text or treating missing data as zero. */ num = (v: unknown): number | null => (typeof v === 'number' ? v : null);
 export const /** Deduplicate values while retaining their first appearance in the input. */ uniq = <T,>(values: Iterable<T>): T[] => [...new Set(values)];
 
-const PERCENT = new Set(['globals_exact', 'line_accuracy', 'level_agreement', 'repeat_agreement']);
+const PERCENT = new Set(['clinician_detection_accuracy', 'globals_exact', 'line_accuracy', 'level_agreement', 'repeat_agreement']);
 /** A row's value as the tables show it. */
 export function fmtRow(row: ReportRow): string {
   if (row.value === null) return 'n/a';
   if (PERCENT.has(row.metric)) return pct(row.value);
-  if (row.metric === 'ops_cost') return usd(row.value);
+  if (row.metric === 'ops_cost' || row.metric === 'detection_cost') return usd(row.value);
   if (row.metric === 'ops_time') return seconds(row.value);
   return String(round2(row.value));
 }

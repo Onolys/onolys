@@ -19,7 +19,7 @@ type Human = { values?: { session_id: string; value: number }[] };
 
 /** Show metric or session errors by combo, with links into the deep dive or line view. */
 function Grid({ rows, options, combos }: ChartProps<Options>) {
-  const { failed, state, labels } = useReportContext();
+  const { failed, state, labels, linked } = useReportContext();
   const by = options.rows === 'session' ? 'session' : 'item';
   const ids = uniq(rows.map(r => r[by]).filter((v): v is string => Boolean(v)));
   const cols = combos.filter(c => rows.some(r => r.combo === c.combo.combo_key));
@@ -35,10 +35,10 @@ function Grid({ rows, options, combos }: ChartProps<Options>) {
     : [{ title: '', ids }];
   const label = (id: string) => (by === 'session' ? labels[id] : itemLabel(id));
   return <div className="chart-grid-wrap">
-    <Table className="chart-grid" aria-label={by === 'session' ? 'Count error by interview' : 'Metric heatmap'}>
+    <Table className="chart-grid" aria-label={by === 'session' ? (linked ? 'Count error by interview' : 'Detection by session') : 'Metric heatmap'}>
       <TableHeader><TableRow><TableHead className="chart-row-label" scope="col">{by === 'session' ? 'Session' : 'Metric'}</TableHead>{showHuman && <TableHead scope="col">Human</TableHead>}
         {cols.map(c => { const key = c.combo.combo_key, fail = failed.get(key);
-          return <TableHead scope="col" key={key} className={fail ? 'is-failed' : undefined}>{fail || by === 'session' ? c.letter : <EvalLink state={drill(key)}>{c.letter}</EvalLink>}
+          return <TableHead scope="col" key={key} className={fail ? 'is-failed' : undefined}>{fail || by === 'session' || !linked ? c.letter : <EvalLink state={drill(key)}>{c.letter}</EvalLink>}
             {fail && <small>failed</small>}</TableHead>; })}</TableRow></TableHeader>
       <TableBody>{groups.map(g => [
         g.title ? <TableRow key={`g-${g.title}`} className="chart-group"><TableHead scope="rowgroup" colSpan={cols.length + 1 + (showHuman ? 1 : 0)}>{g.title}</TableHead></TableRow> : null,
@@ -53,10 +53,9 @@ function Grid({ rows, options, combos }: ChartProps<Options>) {
               const best = r.best && !bad && !r.na, within = r.extra.within_tolerance === true && kindOf(id) !== 'ratio' && !r.na && !bad;
               const bias = !bad && !r.na && num(r.extra.bias) !== null ? signed(num(r.extra.bias)!) : null;
               const next = open(key, id);
+              const shown = bad ? <strong title="n/a: all runs failed">—</strong> : r.na || r.value === null ? <><strong>n/a</strong><small>{r.na?.reason}</small></> : <><strong>{String(round2(r.value))}</strong>{bias !== null && <span className="chart-bias"> ({bias})</span>}{by === 'session' && <small>n={r.n} · {r.repeats} repeats</small>}</>;
               return <TableCell key={key} title={best ? 'Best in row' : r.of ? `paired ${r.n} of ${r.of} · ${r.repeats} repeats` : undefined} className={`chart-cell${within ? ' within-tolerance' : ''}${best ? ' is-best' : ''}${bad ? ' is-failed' : ''}`}>
-                <EvalLink state={next} aria-label={`${label(id)}, ${c.letter}: open ${by === 'session' ? 'Line view' : 'Deep dive'}`}>
-                  {bad ? <strong title="n/a: all runs failed">—</strong> : r.na || r.value === null ? <><strong>n/a</strong><small>{r.na?.reason}</small></> : <><strong>{String(round2(r.value))}</strong>{bias !== null && <span className="chart-bias"> ({bias})</span>}{by === 'session' && <small>n={r.n} · {r.repeats} repeats</small>}</>}
-                </EvalLink>{best && <span className="ui-sr">best in row</span>}</TableCell>;
+                {linked ? <EvalLink state={next} aria-label={`${label(id)}, ${c.letter}: open ${by === 'session' ? 'Line view' : 'Deep dive'}`}>{shown}</EvalLink> : <span>{shown}</span>}{best && <span className="ui-sr">best in row</span>}</TableCell>;
             })}
           </TableRow>;
         })])}</TableBody>
