@@ -179,7 +179,7 @@ describe("known-code guards", () => {
   });
 
   it("new internal codes read as the generic message", () => {
-    for (const c of ["output_invalid", "deadline_exceeded", "run_failed"]) {
+    for (const c of ["output_invalid", "deadline_exceeded", "run_failed", "provider_credits_exhausted"]) {
       expect(messageForCode(c)).toBe(GENERIC_MESSAGE);
     }
   });

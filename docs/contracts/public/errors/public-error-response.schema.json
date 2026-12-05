@@ -78,7 +78,8 @@
               "conflict",
               "interview_too_long",
               "email_unavailable",
-              "feature_disabled"
+              "feature_disabled",
+              "provider_credits_exhausted"
             ]
           },
           "message": {
