@@ -16,6 +16,12 @@ export function appHosts(env: Record<string, string | undefined> = import.meta.e
 /** Re-read the API override at each call, including settings changed with `vi.stubEnv`. */
 export const /** Read the optional API endpoint from the current Vite environment. */ apiBaseUrlOverride = (): string | undefined => import.meta.env.VITE_API_BASE_URL;
 
+/** Read the current Google Analytics measurement ID when it matches the GA4 format. */
+export function gaMeasurementId(): string | undefined {
+  const id = import.meta.env.VITE_GA_MEASUREMENT_ID;
+  return typeof id === "string" && /^G-[A-Z0-9]{6,}$/.test(id) ? id : undefined;
+}
+
 /** Optional Firestore settings for the current environment. */
 export function firestoreConfig(): { emulator: string | undefined } {
   return {

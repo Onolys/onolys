@@ -1,8 +1,9 @@
-import { useEffect } from "react";
+import { StrictMode, useEffect } from "react";
 import { act, render, screen, fireEvent } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { http, HttpResponse } from "msw";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { track } from "@/app/analytics";
 import { ApiError, recoveryDetails } from "@/api/errors";
 import { ErrorBoundary } from "@/app/ErrorBoundary";
 import { ErrorRecovery } from "@ds";
@@ -12,6 +13,9 @@ import { server } from "tests/helpers/server";
 import type { components } from "@/api/schema";
 import { statusSource } from "tests/helpers/statusSource";
 import { renderApp } from "../helpers/renderApp";
+
+vi.mock(import("@/app/analytics"), async (load) => ({ ...await load(), track: vi.fn() }));
+beforeEach(() => vi.mocked(track).mockClear());
 
 const USER = { email: "rater@clinic.org", verified: true };
 const UNAVAILABLE = {
@@ -41,7 +45,8 @@ describe("page recovery", () => {
   it("recovers a failure outside the router, including the auth provider", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     function Crash(): never { throw new Error("private startup details"); }
-    render(<ErrorBoundary><Crash /></ErrorBoundary>);
+    render(<StrictMode><ErrorBoundary><Crash /></ErrorBoundary></StrictMode>);
+    expect(track).toHaveBeenCalledExactlyOnceWith("app_error", { kind: "render" });
     expect(screen.getByRole("main")).toHaveTextContent("Something went wrong");
     expect(screen.queryByText(/private startup/)).toBeNull();
   });
@@ -70,10 +75,11 @@ describe("page recovery", () => {
       path: "/", element: <div>page</div>, errorElement: <RouteError />,
       loader: () => { throw new Response("private response details", { status }); },
     }]);
-    render(<RouterProvider router={router} />);
+    render(<StrictMode><RouterProvider router={router} /></StrictMode>);
     expect(await screen.findByRole("heading", { name: status === 404 ? "Page not found" : "Something went wrong" })).toBeInTheDocument();
     expect(screen.getByText(`Error ${status}`)).toBeInTheDocument();
     expect(screen.queryByText(/private response/)).toBeNull();
+    expect(track).toHaveBeenCalledExactlyOnceWith("app_error", { kind: "route" });
   });
 
   it.each([503, "network"] as const)("recovers an initial sessions %s failure", async (status) => {

@@ -1,9 +1,13 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { drinkingSampleNotCoded, drinkingSampleReport, drinkingSampleTurns } from "@/features/report/sample";
 import { formatDate } from "@ds";
 import { ReportView } from "@/features/report/ReportView";
+import { track } from "@/app/analytics";
+
+vi.mock(import("@/app/analytics"), async (load) => ({ ...await load(), track: vi.fn() }));
+afterEach(() => vi.unstubAllGlobals());
 
 const ready = { status: "ready" as const, turns: drinkingSampleTurns };
 
@@ -13,7 +17,7 @@ beforeEach(() => {
   Element.prototype.scrollIntoView = scroll as unknown as typeof Element.prototype.scrollIntoView;
 });
 
-function view(props: Partial<React.ComponentProps<typeof ReportView>> = {}) {
+function view(props: Partial<React.ComponentProps<typeof ReportView>> = {}, strict = false) {
   return render(
     <ReportView
       report={drinkingSampleReport}
@@ -23,6 +27,7 @@ function view(props: Partial<React.ComponentProps<typeof ReportView>> = {}) {
       notCoded={drinkingSampleNotCoded}
       {...props}
     />,
+    { reactStrictMode: strict },
   );
 }
 
@@ -31,6 +36,58 @@ const dlg = () => screen.getByRole("dialog");
 const rowOf = (name: string) => screen.getByRole("row", { name: new RegExp(`^${name}\\b`) });
 
 describe("ReportView", () => {
+  it("counts each visible section once and disconnects observers on cleanup", () => {
+    const targets = new Map<Element, (intersecting: boolean) => void>();
+    const unobserve = vi.fn();
+    vi.mocked(track).mockClear();
+    vi.stubGlobal("IntersectionObserver", class {
+      private target?: Element;
+      constructor(private readonly callback: IntersectionObserverCallback) {}
+      observe(target: Element) {
+        this.target = target;
+        targets.set(target, (isIntersecting) => this.callback(
+          [{ target, isIntersecting } as IntersectionObserverEntry],
+          this as unknown as IntersectionObserver,
+        ));
+      }
+      unobserve(target: Element) {
+        unobserve(target);
+        targets.delete(target);
+      }
+      disconnect() {
+        if (this.target) targets.delete(this.target);
+      }
+    });
+    const first = view({}, true);
+    expect([...targets.keys()].map((section) => section.id)).toEqual([
+      "glance", "feedback", "counts", "transcript",
+    ]);
+    const visible = targets.get(screen.getByRole("region", { name: "At a glance" }))!;
+    visible(false);
+    expect(track).not.toHaveBeenCalled();
+    visible(true);
+    visible(false);
+    visible(true);
+    expect(track).toHaveBeenCalledExactlyOnceWith("report_section_view", { section: "glance" });
+    expect(unobserve).toHaveBeenCalledOnce();
+    first.unmount();
+    expect(targets.size).toBe(0);
+    visible(true);
+    expect(track).toHaveBeenCalledOnce();
+
+    view({}, true);
+    for (const [section, cross] of targets) {
+      cross(true);
+      expect(track).toHaveBeenLastCalledWith("report_section_view", { section: section.id });
+    }
+    expect(track).toHaveBeenCalledTimes(5);
+  });
+
+  it("marks the coded transcript button for click tracking", () => {
+    view();
+    expect(screen.getByRole("button", { name: "Open coded transcript" })).toHaveAttribute("data-track", "coded_transcript_open");
+  });
+
   it("renders the sections in fixed order", () => {
     view();
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Sample report");

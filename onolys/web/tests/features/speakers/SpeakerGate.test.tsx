@@ -1,7 +1,8 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { track } from "@/app/analytics";
 import { apiBaseUrl } from "@/api/client";
 import type { components } from "@/api/schema";
 import type { SessionStatusDoc } from "@/api/statusListener";
@@ -10,6 +11,9 @@ import { server } from "tests/helpers/server";
 import { respond, reportView, sessionDetail, uploadLimits, usage } from "tests/helpers/api";
 import { statusDoc, statusSource } from "tests/helpers/statusSource";
 import { renderApp, uidForEmail } from "tests/helpers/renderApp";
+
+vi.mock(import("@/app/analytics"), async (load) => ({ ...await load(), track: vi.fn() }));
+beforeEach(() => vi.mocked(track).mockClear());
 
 const UID = uidForEmail("rater@clinic.org");
 const USER = { email: "rater@clinic.org", verified: true };
@@ -92,6 +96,7 @@ describe("speaker gate", () => {
     await user.click(within(list[1]).getByRole("button", { name: "This is the clinician" }));
     await waitFor(() => expect(requests).toEqual([{ path: `/v1/sessions/${SID}/speakers/confirm`, body: { clinician_speaker: "spk_1" } }]));
     expect(screen.getByRole("list", { name: "Speakers" })).toBeInTheDocument();
+    await waitFor(() => expect(track).toHaveBeenCalledExactlyOnceWith("speaker_confirm", { outcome: "success" }));
     await act(async () => statusSource.emit(SID, awaitingDoc({ speaker_confirmed: true })));
     await waitFor(() => expect(screen.queryByRole("list", { name: "Speakers" })).not.toBeInTheDocument());
   });
@@ -167,6 +172,7 @@ describe("speaker gate", () => {
     expect(await screen.findByRole("alert")).toBeInTheDocument();
     expect(screen.getByRole("list", { name: "Speakers" })).toBeInTheDocument();
     expect(screen.getByRole("alert")).toHaveTextContent("That isn't possible at this stage of the session.");
+    expect(track).toHaveBeenCalledExactlyOnceWith("speaker_confirm", { outcome: "error", reason: "invalid_state" });
     for (const button of screen.getAllByRole("button", { name: "This is the clinician" })) expect(button).toBeEnabled();
   });
 });

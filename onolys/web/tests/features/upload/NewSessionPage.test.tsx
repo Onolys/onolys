@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { act } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { track } from "@/app/analytics";
 import { apiBaseUrl } from "@/api/client";
 import type { components, operations } from "@/api/schema";
 import { server } from "tests/helpers/server";
@@ -11,6 +12,9 @@ import { statusDoc, statusSource } from "tests/helpers/statusSource";
 import { here, renderApp, uidForEmail } from "tests/helpers/renderApp";
 
 import { clearJobs, getJob } from "@/features/upload/uploader";
+
+vi.mock(import("@/app/analytics"), async (load) => ({ ...await load(), track: vi.fn() }));
+beforeEach(() => vi.mocked(track).mockClear());
 
 const USER = { email: "rater@clinic.org", verified: true };
 const mp3 = () => new File([new Uint8Array(100)], "visit.mp3", { type: "audio/mpeg" });
@@ -197,6 +201,7 @@ describe("New session form", () => {
     await goal();
     await userEvent.click(screen.getByRole("button", { name: /start/i }));
     await waitFor(() => expect(here(router)).toBe(`/sessions/${SID}`));
+    expect(track).toHaveBeenCalledExactlyOnceWith("session_create", { kind: "recording", outcome: "success" });
     const id = here(router).split("/")[2]!;
     const job = getJob(id);
     expect(job).toBeDefined();
@@ -628,6 +633,10 @@ describe("New session form: prepare failures (M-8, C10, C19)", () => {
     await arrived(router, next);
     expect(creates()).toHaveLength(2);
     expect(here(router)).not.toContain(orphan!);
+    expect(vi.mocked(track).mock.calls).toEqual([
+      ["session_create", { kind: "transcript", outcome: "error", reason: "invalid_file" }],
+      ["session_create", { kind: "transcript", outcome: "success" }],
+    ]);
   });
 
   it("M-8: resubmitting the same body after cleanup creates a fresh session (new idempotency key)", async () => {

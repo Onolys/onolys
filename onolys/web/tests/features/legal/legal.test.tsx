@@ -6,12 +6,12 @@ const h1 = (name: string) => screen.findByRole("heading", { level: 1, name });
 
 describe("legal pages", () => {
   it.each([
-    ["/privacy", "Privacy Policy"],
-    ["/terms", "Terms of Service"],
-  ])("%s renders signed out with an updated date", async (path, heading) => {
+    ["/privacy", "Privacy Policy", "2026-12-04"],
+    ["/terms", "Terms of Service", "2026-11-23"],
+  ])("%s renders signed out with its own updated date", async (path, heading, updated) => {
     await renderApp(path);
     await h1(heading);
-    expect(screen.getByText(/Last updated: 2026-11-23/)).toBeInTheDocument();
+    expect(screen.getByText(`Last updated: ${updated}`)).toBeInTheDocument();
   });
 
   it.each([
@@ -47,8 +47,24 @@ describe("privacy accuracy", () => {
     await renderApp("/privacy");
     await h1("Privacy Policy");
     const main = within(screen.getByRole("main"));
-    expect(main.getByText(/practice-interview audio/i)).toBeInTheDocument();
+    expect(main.getByText(/streamed to a third-party AI provider/i)).toBeInTheDocument();
     expect(main.getByText(/are kept\. To remove/i)).toBeInTheDocument();
+    expect(main.getByText(/our cloud hosting provider: sign-in, database, file storage and speech-to-text/i)).toBeInTheDocument();
+    expect(main.getByText(/third-party frontier AI model providers.*prohibit using your data to train/i)).toBeInTheDocument();
+  });
+
+  it("discloses analytics data, cookies and consent controls", async () => {
+    await renderApp("/privacy");
+    await h1("Privacy Policy");
+    const main = within(screen.getByRole("main"));
+    expect(main.getByRole("heading", { level: 2, name: "Analytics and cookies" })).toBeInTheDocument();
+    expect(main.getByText(/Google Analytics/)).toHaveTextContent(/named pages.*steps.*click.*device.*browser.*approximate location.*one-way hashed account ID/i);
+    expect(main.getByText(/does not receive/i)).toHaveTextContent(/email addresses, names, session titles or IDs, change goals, file names, transcripts or raw account IDs/i);
+    expect(main.getByText("_ga")).toBeInTheDocument();
+    expect(main.getByText("_ga_*")).toBeInTheDocument();
+    expect(main.getByText(/on by default/i)).toHaveTextContent(/Accept.*Decline.*Settings.*stops collection and deletes/i);
+    expect(main.getByText(/advertising/i)).toHaveTextContent(/do not use analytics for advertising or enable Google signals/i);
+    expect(main.getByText(/local storage/i)).toHaveTextContent(/keep you signed in.*theme.*analytics choice/i);
   });
 });
 
@@ -70,7 +86,10 @@ describe("footer", () => {
     expect(within(footer).getAllByRole("link")).toHaveLength(4);
     const copyright = within(footer).getByText(`© ${new Date().getFullYear()} Onolys`);
     expect(copyright.parentElement).toBe(within(footer).getByRole("navigation", { name: "Footer" }));
-    expect(within(footer).getByRole("button", { name: /Theme:/ })).toBeInTheDocument();
+    expect(links.map((link) => link.getAttribute("data-track"))).toEqual([
+      "footer_privacy", "footer_terms", "footer_contact", "footer_sample",
+    ]);
+    expect(within(footer).getByRole("button", { name: /Theme:/ }).closest("[data-track]")).toHaveAttribute("data-track", "theme_toggle");
     expect(within(footer).getByText("Not official MITI coding")).toBeInTheDocument();
     expect(within(footer).getByText("Use it to practice and prepare")).toBeInTheDocument();
     expect(within(footer).getByText("Role-play or de-identified transcripts only")).toBeInTheDocument();

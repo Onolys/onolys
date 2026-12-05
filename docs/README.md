@@ -68,6 +68,7 @@ The [product architecture diagram](architecture.md#product) shows the recording 
 - [Model client](onolys/implementation/llm-client.md) covers routing, presets, structured calls, retries, caching, and fixture replay.
 - [Logs and sensitive data](onolys/implementation/logging-and-phi.md) explains how logs correlate events and filter sensitive details.
 - [Release flow](onolys/implementation/release-flow.md) follows PR checks, staging deployments, production promotion, and eval releases.
+- [Web analytics](onolys/implementation/web-analytics.md) covers event tracking, consent, and page data sent by the product web app.
 
 #### Product reference
 
@@ -125,4 +126,5 @@ The [product architecture diagram](architecture.md#product) shows the recording 
 - [Core rules](rules/core-rules.md) govern changes to the engine, protocol, and datasets.
 - [Frontend design rules](rules/design-rules.md) govern the product and eval interfaces.
 - [Docs rules](rules/docs-rules.md) govern documentation placement, verification, and maintenance.
+- [Analytics rules](rules/analytics-rules.md) govern the analytics a product web feature must add and the privacy limits on them.
 - [Infra rules](rules/infra-rules.md) govern CI, workflows, infrastructure, and test execution.

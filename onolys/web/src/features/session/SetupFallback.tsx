@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import { unwrap } from "../../api/client";
 import { ApiError, describeError } from "../../api/errors";
 import { useApiClient } from "../../api/useApiClient";
+import { reasonForError, track } from "../../app/analytics";
 import { goalFromCard, goalIssue, goalIssueFromApi } from "./goal";
 import { saveGoal, SetupFields } from "./SetupFields";
 
@@ -51,7 +52,9 @@ export function SetupFallback({ sessionId }: { sessionId: string }) {
     setBusy(true);
     try {
       await saveGoal(client, sessionId, goal);
+      track("goal_save", { outcome: "success" });
     } catch (err) {
+      track("goal_save", { outcome: "error", reason: reasonForError(err) });
       if (err instanceof ApiError && err.code === "rating_invalid") setIssue(goalIssueFromApi(err) ?? "Check this field.");
       else setError(describeError(err).message);
     } finally {

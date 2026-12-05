@@ -2,6 +2,7 @@ import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { track } from "@/app/analytics";
 import { getStatusListener, setStatusListener, type SessionStatusDoc } from "@/api/statusListener";
 import { apiBaseUrl } from "@/api/client";
 import type { components } from "@/api/schema";
@@ -11,6 +12,9 @@ import { server } from "tests/helpers/server";
 import { createMemoryStatusEmitter, statusDoc, statusSource } from "tests/helpers/statusSource";
 import { getJob } from "@/features/upload/uploader";
 import { here, renderApp, uidForEmail } from "tests/helpers/renderApp";
+
+vi.mock(import("@/app/analytics"), async (load) => ({ ...await load(), track: vi.fn() }));
+beforeEach(() => vi.mocked(track).mockClear());
 
 const EMAIL = "rater@clinic.org";
 const UID = uidForEmail("rater@clinic.org");
@@ -379,6 +383,7 @@ describe("session page: change goal recovery", () => {
     expect(document.querySelector('[data-slot="rating-fallback"]')).not.toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Continue" }));
     await waitFor(() => expect(puts).toEqual([{ final: true, no_rating: true, card: { change_goal: "Draft goal" } }]));
+    await waitFor(() => expect(track).toHaveBeenCalledExactlyOnceWith("goal_save", { outcome: "success" }));
     emit(snapshot({ rating_submitted: true }));
     await waitFor(() => expect(screen.queryByLabelText("Change goal")).not.toBeInTheDocument());
   });
@@ -393,6 +398,20 @@ describe("session page: change goal recovery", () => {
     await userEvent.click(screen.getByRole("button", { name: "Continue" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(/required/i);
     expect(mutations).toEqual([]);
+    expect(vi.mocked(track).mock.calls.filter(([name]) => name === "goal_save")).toEqual([]);
+  });
+
+  it("tracks a rejected change goal save with its reason", async () => {
+    const sid = session({ rating: { draft: { card: { change_goal: "Draft goal" }, updated_at: now() } } });
+    server.use(http.put(endpoint("/rating"), () => HttpResponse.json(
+      { schema_version: "0.0.1", status: 422, message: "x", details: [{ code: "rating_invalid", message: "x" }], request_id: "req_1" } satisfies Schemas["ErrorResponse"],
+      { status: 422 },
+    )));
+    await open(sid);
+    const field = await screen.findByLabelText("Change goal");
+    await waitFor(() => expect(field).toHaveValue("Draft goal"));
+    await userEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await waitFor(() => expect(track).toHaveBeenCalledExactlyOnceWith("goal_save", { outcome: "error", reason: "invalid_input" }));
   });
 
   it("reports a draft read failure and keeps the change goal field available", async () => {
@@ -505,6 +524,9 @@ describe("session page: failure cards", () => {
     await userEvent.click(screen.getByRole("button", { name: "Delete permanently" }));
     await waitFor(() => expect(here(router)).toBe("/sessions"));
     expect(deletes).toEqual(["DELETE"]);
+    expect(vi.mocked(track).mock.calls.filter(([name]) => name === "session_delete")).toEqual([
+      ["session_delete", { outcome: "success" }],
+    ]);
   });
 
   it("a permanently failed session also offers Delete", async () => {
@@ -549,6 +571,7 @@ describe("session page: failure cards", () => {
       const btn = within(card).getByRole("button", { name: "Retry" });
       await act(async () => btn.click());
       await waitFor(() => expect(posts).toBe(1));
+      await waitFor(() => expect(track).toHaveBeenCalledExactlyOnceWith("coding_retry", { outcome: "success" }));
     } finally {
       vi.useRealTimers();
     }
@@ -609,7 +632,9 @@ describe("session page: failure cards", () => {
     const { sid, card } = await show({ error_kind: "user_file", retries_left: 0, counted: false }, code);
     expect(card).toHaveTextContent(message);
     expect(card).toHaveTextContent(`Reference: ${sid}`);
-    expect(within(card).getByRole("link", { name: "Upload a different file" })).toHaveAttribute(
+    const uploadDifferent = within(card).getByRole("link", { name: "Upload a different file" });
+    expect(uploadDifferent).toHaveAttribute("data-track", "upload_different");
+    expect(uploadDifferent).toHaveAttribute(
       "href",
       `/sessions/new?from=${sid}`,
     );
@@ -649,6 +674,7 @@ describe("session page: failure cards", () => {
         expect(text).toMatch(/isn't possible at this stage/i);
         expect(text).toContain("Reference: req_abc123");
       });
+      expect(track).toHaveBeenCalledExactlyOnceWith("coding_retry", { outcome: "error", reason: "invalid_state" });
     } finally {
       vi.useRealTimers();
     }
@@ -671,6 +697,21 @@ describe("session page: interview-linked first run (free, works at a full eval c
     const start = await screen.findByRole("button", { name: "Start" });
     await waitFor(() => expect(getCalls.length).toBeGreaterThan(0)); // the detail (interview_id) loads
     await waitFor(() => expect(start).toBeEnabled());
+  });
+
+  it.each(["success", "error"] as const)("tracks the coding start %s", async (outcome) => {
+    const sid = heldAtCap(true);
+    server.use(http.post(endpoint("/runs"), () => outcome === "success"
+      ? HttpResponse.json({ session: { id: sid, status: "running" }, run_id: "private-run" } satisfies Schemas["RunStarted"], { status: 202 })
+      : new HttpResponse(null, { status: 500 })));
+    await open(sid);
+    await ready();
+    const start = await screen.findByRole("button", { name: "Start" });
+    await waitFor(() => expect(start).toBeEnabled());
+    await userEvent.click(start);
+    await waitFor(() => expect(track).toHaveBeenCalledExactlyOnceWith(
+      "coding_start", outcome === "success" ? { outcome } : { outcome, reason: "other" },
+    ));
   });
 
   it("still disables Start at a full eval cap for a normal session", async () => {
@@ -772,7 +813,9 @@ describe("session page: upload failed", () => {
     const card = await screen.findByRole("alert");
     expect(card).toHaveTextContent("Upload failed: This recording is too long to upload. Upload a shorter recording. Choose a different file.");
     expect(card).toHaveTextContent(`Reference: ${sid}`);
-    expect(screen.getByRole("link", { name: /choose a different file/i })).toHaveAttribute("href", "/sessions/new");
+    const chooseFile = screen.getByRole("link", { name: /choose a different file/i });
+    expect(chooseFile).toHaveAttribute("href", "/sessions/new");
+    expect(chooseFile).toHaveAttribute("data-track", "upload_different");
     expect(screen.queryByRole("button", { name: /delete session/i })).not.toBeInTheDocument();
   });
 
@@ -854,6 +897,7 @@ describe("session page: cancel", () => {
     act(() => release());
     expect(await screen.findByRole("heading", { name: "Cancelled" })).toBeInTheDocument();
     expect(screen.getByText("Session cancelled. This did not count toward your limit.")).toBeInTheDocument();
+    expect(track).toHaveBeenCalledExactlyOnceWith("session_cancel", { outcome: "success" });
   });
 
   it("a counted cancel says so, and a reload shows the persisted message", async () => {
@@ -900,6 +944,17 @@ describe("session page: cancel", () => {
     expect(deletes).toEqual(["DELETE"]);
   });
 
+  it("tracks a failed session deletion without its identifier", async () => {
+    const sid = session({ doc: snapshot({ state: "cancelled", counted: null }) });
+    server.use(http.delete(endpoint(), () => new HttpResponse(null, { status: 500 })));
+    await open(sid);
+    await userEvent.click(await screen.findByRole("button", { name: "Delete session" }));
+    const dialog = screen.getByRole("alertdialog", { name: "Delete this session?" });
+    await userEvent.click(within(dialog).getByRole("button", { name: "Delete permanently" }));
+    await within(dialog).findByRole("alert");
+    expect(track).toHaveBeenCalledExactlyOnceWith("session_delete", { outcome: "error", reason: "other" });
+  });
+
   it("an omitted counted shows no sentence", async () => {
     const sid = session();
     await open(sid);
@@ -920,6 +975,7 @@ describe("session page: cancel", () => {
     await userEvent.click(confirmBtn(await confirm()));
     const card = await screen.findByRole("alert");
     expect(card).toHaveTextContent("We couldn't cancel this session. Try again.");
+    expect(track).toHaveBeenCalledExactlyOnceWith("session_cancel", { outcome: "error", reason: "other" });
     expect(card).toHaveTextContent(`Reference: ${sid}`);
     expect(link()).toBeEnabled();
     expect(screen.queryByRole("heading", { name: "Cancelled" })).not.toBeInTheDocument();

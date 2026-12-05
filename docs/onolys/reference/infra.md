@@ -206,3 +206,15 @@ The staging target `app-staging` is written in CI by [`scripts/ci/release_target
 | Cons | Hosting cuts rewritten requests at 60 s and cannot carry WebSockets ([Hosting with Cloud Run](https://firebase.google.com/docs/hosting/cloud-run)). | Needs CORS and the backend address in the CSP. |
 
 Because of the rewrite limits, the practice-interview WebSocket skips Hosting: the browser connects straight to the voice service over `wss`, as the CSP `connect-src` in [`firebase.json`](../../../onolys/web/firebase.json) shows.
+
+### Google Analytics in the Hosting policy
+
+Production Hosting allows the following Google Analytics sources in its Content Security Policy (CSP). [Product Hosting policy](../../../onolys/web/firebase.json)
+
+| Directive | Google Analytics sources |
+| --- | --- |
+| `script-src` | `https://www.googletagmanager.com` |
+| `connect-src` | `https://www.googletagmanager.com`, `https://*.google-analytics.com`, `https://*.analytics.google.com`, `https://*.google.com`, `https://stats.g.doubleclick.net` |
+| `img-src` | `https://www.googletagmanager.com`, `https://*.google-analytics.com`, `https://*.analytics.google.com`, `https://stats.g.doubleclick.net` |
+
+Staging inherits all three sets of sources when the release script substitutes the staging voice origin. Eval inherits the script and image sources and replaces `connect-src` with its own list, which permits its backend, Firebase Auth and signed storage uploads. The web app requires a measurement ID to load the tag. [Staging derivation](../../../scripts/ci/release_target.py) · [Eval derivation](../../../scripts/ci/hosting_release.py) · [Web analytics configuration](configuration.md#web-analytics)

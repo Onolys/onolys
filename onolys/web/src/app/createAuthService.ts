@@ -2,6 +2,7 @@ import { authEnvironment } from "../config";
 import type { AuthService } from "@ds/auth";
 import type { EmailApi } from "@ds/auth/firebase";
 import { apiBaseUrl, createApiClient } from "../api/client";
+import { withAnalytics } from "./analytics/withAnalytics";
 
 /** The server-sent email routes through the typed API client; each answers the HTTP status (the service maps non-2xx). */
 export function createEmailApi(baseUrl: string = apiBaseUrl()): EmailApi {
@@ -23,7 +24,7 @@ export function createEmailApi(baseUrl: string = apiBaseUrl()): EmailApi {
  */
 export async function createAuthService(env: ImportMetaEnv = authEnvironment()): Promise<AuthService> {
   const { createFirebaseAuthService } = await import("@ds/auth/firebase");
-  return createFirebaseAuthService(
+  const service = createFirebaseAuthService(
     {
       apiKey: env.VITE_FIREBASE_API_KEY,
       authDomain: env.VITE_FIREBASE_AUTH_DOMAIN,
@@ -32,4 +33,5 @@ export async function createAuthService(env: ImportMetaEnv = authEnvironment()):
     },
     { emailApi: createEmailApi(), emulatorUrl: env.VITE_FIREBASE_AUTH_EMULATOR_URL || undefined },
   );
+  return withAnalytics(service);
 }

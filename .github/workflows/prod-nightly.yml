@@ -18,6 +18,21 @@ jobs:
       pull-requests: read
     uses: ./.github/workflows/prod-ci.yml
 
+  web-analytics:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-ffmpeg
+        timeout-minutes: 2
+      - uses: ./.github/actions/setup-web-e2e
+      - uses: ./.github/actions/setup-playwright
+        timeout-minutes: 3
+      - name: Analytics and CSP with stubbed Google endpoints
+        run: npm --prefix onolys/web run e2e -- --config tests/e2e/playwright.analytics.config.cjs
+
   api-emulator-matrix:
     strategy:
       fail-fast: false

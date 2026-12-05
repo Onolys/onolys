@@ -8,18 +8,18 @@ Source of truth: `PRD.md` in this folder (all `[RESOLVED]` items binding, no `[O
 
 | # | Task | Depends on | Status |
 |---|---|---|---|
-| 1 | Config id reader, env docs, prod deploy var | none | todo |
-| 2 | CSP hosts in single source | none | todo |
-| 3 | Event catalogue and route templating | none | todo |
-| 4 | Consent store and gtag loader | 1, 3 | todo |
-| 5 | `track` pipeline, hashed user id, click listener | 3, 4 | todo |
-| 6 | Page views, init and Layout mounting | 3, 4, 5 | todo |
-| 7 | Auth analytics decorator | 5 | todo |
-| 8 | Consent banner and Settings switch | 4 | todo |
-| 9 | Event wiring and `data-track` attributes | 5, 6 | todo |
-| 10 | Privacy policy rewrite and vendor scrub guard | none | todo |
-| 11 | Analytics e2e project (nightly only) | 6, 8, 9, 2 | todo |
-| 12 | Docs and READMEs | 1-11 | todo |
+| 1 | Config id reader, env docs, prod deploy var | none | done |
+| 2 | CSP hosts in single source | none | done |
+| 3 | Event catalogue and route templating | none | done |
+| 4 | Consent store and gtag loader | 1, 3 | done |
+| 5 | `track` pipeline, hashed user id, click listener | 3, 4 | done |
+| 6 | Page views, init and Layout mounting | 3, 4, 5 | done |
+| 7 | Auth analytics decorator | 5 | done |
+| 8 | Consent banner and Settings switch | 4 | done |
+| 9 | Event wiring and `data-track` attributes | 5, 6 | done |
+| 10 | Privacy policy rewrite and vendor scrub guard | none | done |
+| 11 | Analytics e2e project (nightly only) | 6, 8, 9, 2 | done |
+| 12 | Docs and READMEs | 1-11 | done |
 
 ## Task 1 — Config id reader, env docs, prod deploy var
 What it is / what it means: the single switch that turns analytics on. A valid `G-…` id means analytics exists; anything else means it does not exist at all (R1).

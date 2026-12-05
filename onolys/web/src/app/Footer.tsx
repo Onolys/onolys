@@ -10,7 +10,7 @@ export function Footer() {
   return (
     <UiFooter
       compact
-      themeToggle={<ThemeToggle />}
+      themeToggle={<span data-track="theme_toggle"><ThemeToggle /></span>}
       notices={
         <ul className="m-0 flex w-full list-none flex-wrap justify-center gap-x-2 p-0">
           {NOTICES.map((n) => (
@@ -22,10 +22,10 @@ export function Footer() {
       }
       links={
         <>
-          <Link to={ROUTES.privacy}>Privacy</Link>
-          <Link to={ROUTES.terms}>Terms</Link>
-          <a href={`mailto:${CONTACT_EMAIL}`}>Contact</a>
-          <Link to={ROUTES.sample} target="_blank" rel="noopener noreferrer">
+          <Link to={ROUTES.privacy} data-track="footer_privacy">Privacy</Link>
+          <Link to={ROUTES.terms} data-track="footer_terms">Terms</Link>
+          <a href={`mailto:${CONTACT_EMAIL}`} data-track="footer_contact">Contact</a>
+          <Link to={ROUTES.sample} data-track="footer_sample" target="_blank" rel="noopener noreferrer">
             Sample report
           </Link>
           <span className="whitespace-nowrap text-footer-muted">© {new Date().getFullYear()} Onolys</span>

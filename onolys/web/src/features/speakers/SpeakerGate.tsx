@@ -10,6 +10,7 @@ import { useState } from "react";
 import { unwrap } from "../../api/client";
 import { describeError } from "../../api/errors";
 import { useApiClient } from "../../api/useApiClient";
+import { reasonForError, track } from "../../app/analytics";
 import { ErrorCard } from "../../api/ErrorCard";
 
 export interface SpeakerGateProps {
@@ -55,8 +56,10 @@ export function SpeakerGate({ sessionId }: SpeakerGateProps) {
           body: { clinician_speaker: speaker },
         }),
       );
+      track("speaker_confirm", { outcome: "success" });
       // Stay locked: the status doc moving on (speaker_confirmed / running) removes the gate.
     } catch (e) {
+      track("speaker_confirm", { outcome: "error", reason: reasonForError(e) });
       setError(e);
       setBusy(false);
     }

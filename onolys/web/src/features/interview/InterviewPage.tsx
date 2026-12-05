@@ -30,6 +30,7 @@ import { ApiError, describeError, isUploadLimitError, pageLoadError } from "../.
 import type { Schemas } from "../../api/types";
 import { useAuth } from "@ds/auth";
 import { useApiClient } from "../../api/useApiClient";
+import { reasonForError, track } from "../../app/analytics";
 import { useUploadLimits } from "../../api/useUploadLimits";
 import { goalFromCard } from "../session/goal";
 import { saveGoal } from "../session/SetupFields";
@@ -200,6 +201,7 @@ function InterviewView({ id }: { id: string }) {
       return sessionId.current;
     },
     onSuccess: (sid) => {
+      track("interview_finish", { action: "evaluate", outcome: "success" });
       leaving.current = true;
       void queryClient.invalidateQueries({ queryKey: USAGE_KEY });
       void queryClient.invalidateQueries({ queryKey: ["sessions"] });
@@ -207,7 +209,8 @@ function InterviewView({ id }: { id: string }) {
       if (blocker.state === "blocked") blocker.reset();
       void navigate(sessionPath(sid));
     },
-    onError: () => {
+    onError: (error) => {
+      track("interview_finish", { action: "evaluate", outcome: "error", reason: reasonForError(error) });
       finishing.current = false;
     },
   });
@@ -218,7 +221,9 @@ function InterviewView({ id }: { id: string }) {
       ctlRef.current?.dispose();
       engineRef.current?.close();
     },
+    onError: (error) => track("interview_finish", { action: "discard", outcome: "error", reason: reasonForError(error) }),
     onSuccess: () => {
+      track("interview_finish", { action: "discard", outcome: "success" });
       leaving.current = true;
       void queryClient.invalidateQueries({ queryKey: USAGE_KEY });
       if (blocker.state === "blocked") blocker.proceed();
@@ -318,7 +323,7 @@ function InterviewView({ id }: { id: string }) {
             <ErrorNote role="alert">We couldn't use your microphone. Allow it in your browser's site settings and try again.</ErrorNote>
           ) : null}
           <div className={ACTIONS}>
-            <Button type="button" disabled={startingUi} onClick={() => void begin()}>
+            <Button type="button" data-track="interview_begin" disabled={startingUi} onClick={() => void begin()}>
               Start talking
             </Button>
             <Link to={ROUTES.new} className={LINK}>

@@ -4,6 +4,8 @@ import { AccountMenu, AppHeader, NAV_LINK, SkipLink } from "@ds";
 import { useAuth, useSignOut } from "@ds/auth";
 import { Footer } from "./Footer";
 import { RouteTitle } from "./routeTitle";
+import { AnalyticsEffects } from "./analytics/AnalyticsEffects";
+import { ConsentBanner } from "./analytics/ConsentBanner";
 import { ROUTES, REPORT_PATH_RE } from "../constants";
 
 /** Plain text nav link (not a button); the shared NAV_LINK classes mute it and mark the current page. */
@@ -51,8 +53,10 @@ export function Layout() {
   }
 
   return (
-    <div className="flex min-h-screen flex-col">
+    // Reserve room to scroll the footer above the banner while it's visible.
+    <div className="flex min-h-screen flex-col [--consent-banner-height:min(50dvh,11rem)] has-[#analytics-consent-banner]:pb-(--consent-banner-height) sm:[--consent-banner-height:min(50dvh,6rem)]">
       <RouteTitle />
+      <AnalyticsEffects />
       <SkipLink />
       <AppHeader
         // verified: page nav sits at the true centre of the bar (brand left, account menu right); signed-out nav stays right via the brand's mr-auto
@@ -84,6 +88,7 @@ export function Layout() {
         <Outlet />
       </main>
       <Footer />
+      <ConsentBanner />
     </div>
   );
 }

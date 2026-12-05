@@ -5,7 +5,7 @@ import { LegalPage } from "./LegalPage";
 export function PrivacyPolicy() {
   const mail = <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>;
   return (
-    <LegalPage title="Privacy Policy">
+    <LegalPage title="Privacy Policy" updated="2026-12-04">
       <p>This policy explains what Onolys collects when you practice MITI coding, why, and the control you keep.</p>
 
       <h2>Your data is yours</h2>
@@ -21,19 +21,18 @@ export function PrivacyPolicy() {
 
       <h2>What we collect</h2>
       <ul>
-        <li>Your account email address and sign-in details (managed by Firebase Authentication).</li>
+        <li>Your account email address and sign-in details.</li>
         <li>Session audio you upload, and the transcripts made from it.</li>
         <li>
-          Practice-interview audio: if you run an AI practice interview, your voice is streamed to Google Gemini Live (on Google
-          Cloud Vertex AI) and the recording becomes a session. We also keep interview records: the scenario, the voice, the
-          duration and the interview state.
+          In an AI practice interview, your voice is streamed to a third-party AI provider and the recording becomes a session.
+          We also keep the interview scenario, voice, duration and state.
         </li>
         <li>Ratings you submit, and the coding reports we generate for your sessions.</li>
         <li>Basic usage counters (for example, how many sessions you ran in a day) to apply fair-use limits.</li>
       </ul>
 
       <h2>Why we collect it</h2>
-      <p>Only to provide the service: transcribe your session, code it, and show you the report. We do not sell your data.</p>
+      <p>We use your session data to transcribe your session, code it and show you the report. We do not sell your data.</p>
 
       <h2>Please upload only role-play or de-identified sessions</h2>
       <p>Onolys is a practice tool. Do not upload recordings or transcripts that identify real patients.</p>
@@ -46,11 +45,31 @@ export function PrivacyPolicy() {
       </p>
 
       <h2>Service providers</h2>
-      <p>We use these providers to run Onolys, only for that purpose:</p>
+      <p>These providers help us run Onolys.</p>
       <ul>
-        <li>Google Cloud and Firebase: sign-in, database and file storage, and speech-to-text.</li>
-        <li>Google Gemini and Anthropic Claude: AI models that read your transcript to produce coding and tips.</li>
+        <li>Our cloud hosting provider: sign-in, database, file storage and speech-to-text.</li>
+        <li>
+          Third-party frontier AI model providers read your transcript to produce coding and tips. Our contracts with them
+          prohibit using your data to train their models.
+        </li>
       </ul>
+
+      <h2>Analytics and cookies</h2>
+      <p>
+        We use Google Analytics to understand how people use Onolys. It records which named pages you visit, which steps you
+        take and which tracked buttons or links you click. It also receives device and browser information, approximate location,
+        campaign and referral tags when present, and a one-way hashed account ID when you are signed in.
+      </p>
+      <p>
+        Analytics does not receive email addresses, names, session titles or IDs, change goals, file names, transcripts or raw
+        account IDs. We do not use analytics for advertising or enable Google signals.
+      </p>
+      <p>
+        Analytics is on by default where enabled and uses the <code>_ga</code> and <code>_ga_*</code> cookies. Choose Accept or
+        Decline in the cookie notice and change your choice at any time in Settings. Declining stops collection and deletes
+        these cookies.
+      </p>
+      <p>Your browser can use local storage to keep you signed in and to remember your theme and analytics choice.</p>
 
       <h2>Security</h2>
       <p>

@@ -6,6 +6,7 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { track } from "@/app/analytics";
 import { apiBaseUrl } from "@/api/client";
 import type { components, operations } from "@/api/schema";
 import { server } from "tests/helpers/server";
@@ -14,6 +15,9 @@ import { socket } from "tests/helpers/socket";
 import { statusDoc, statusSource } from "tests/helpers/statusSource";
 import { clearJobs, getJob } from "@/features/upload/uploader";
 import { here, renderApp, uidForEmail } from "tests/helpers/renderApp";
+
+vi.mock(import("@/app/analytics"), async (load) => ({ ...await load(), track: vi.fn() }));
+beforeEach(() => vi.mocked(track).mockClear());
 
 const engines: FakeEngine[] = [];
 class FakeEngine {
@@ -224,7 +228,9 @@ async function startLive(u: ReturnType<typeof userEvent.setup>, router: Paramete
   await u.click(await main().findByRole("radio", { name: /Reluctant patient/ }));
   await u.click(main().getByRole("button", { name: "Start interview" }));
   await waitFor(() => expect(here(router)).toMatch(/^\/interviews\/iv_/));
-  await u.click(await main().findByRole("button", { name: "Start talking" }));
+  const begin = await main().findByRole("button", { name: "Start talking" });
+  expect(begin).toHaveAttribute("data-track", "interview_begin");
+  await u.click(begin);
   await waitFor(() => expect(relayClients).toHaveLength(1));
   await waitFor(() => expect(main().getByText("Listening")).toBeInTheDocument());
   return here(router).split("/")[2]!;
@@ -240,7 +246,10 @@ describe("landing cards", () => {
     const rate = within(main().getByRole("region", { name: "Code a recording" }));
     expect(rate.getByRole("group", { name: "20 of 20 left today" })).toHaveTextContent("20/20");
     expect(rate.getByRole("link", { name: "New session" })).toHaveAttribute("href", "/sessions/new");
-    await u.click(interviewCard.getByRole("link", { name: "Start AI Interview" }));
+    expect(rate.getByRole("link", { name: "New session" })).toHaveAttribute("data-track", "new_session");
+    const startInterview = interviewCard.getByRole("link", { name: "Start AI Interview" });
+    expect(startInterview).toHaveAttribute("data-track", "start_interview");
+    await u.click(startInterview);
     expect(here(router)).toBe("/interviews/new");
   });
 
@@ -325,7 +334,18 @@ describe("picker", () => {
     expect(apiCalls).toContainEqual({ method: "POST", path: "/interviews", body: { scenario_id: "sc_first", voice: "Puck" } });
     await waitFor(() => expect(activeRender!.queryClient.isFetching()).toBe(0));
     expect(here(router)).toBe(`/interviews/${IID}`);
+    expect(track).toHaveBeenCalledExactlyOnceWith("interview_create", { outcome: "success" });
     expect(activeRender!.queryClient.getQueryData<Schemas["Usage"]>(["usage"])?.interview.day.used).toBe(1);
+  });
+
+  it("tracks a failed interview start with the approved reason", async () => {
+    const u = userEvent.setup();
+    await open("/interviews/new");
+    server.use(http.post(`${BASE}/interviews`, () => errorResponse(503, "upstream_unavailable")));
+    await u.click(await main().findByRole("radio", { name: /Reluctant patient/ }));
+    await u.click(main().getByRole("button", { name: "Start interview" }));
+    await main().findByRole("alert");
+    expect(track).toHaveBeenCalledExactlyOnceWith("interview_create", { outcome: "error", reason: "upstream" });
   });
 
   it("is blocked at the interview cap", async () => {
@@ -493,12 +513,25 @@ describe("discard and leave prompt", () => {
     const u = userEvent.setup();
     const { router } = await open();
     const iid = await startLive(u, router);
+    vi.mocked(track).mockClear();
     await u.click(main().getByRole("button", { name: "Discard" }));
     await waitFor(() => expect(here(router)).toBe("/sessions"));
     expect(apiCalls).toContainEqual({ method: "POST", path: `/interviews/${iid}/end`, body: { discard: true } });
     expect(apiCalls.filter((call) => call.path === "/sessions")).toHaveLength(0);
+    expect(track).toHaveBeenCalledExactlyOnceWith("interview_finish", { action: "discard", outcome: "success" });
     expect(engines[0]!.stopped).toBe(0);
     expect(engines[0]!.closed).toBe(true);
+  });
+
+  it("tracks a failed discard without exposing the interview or error", async () => {
+    const u = userEvent.setup();
+    const { router } = await open();
+    const iid = await startLive(u, router);
+    vi.mocked(track).mockClear();
+    server.use(http.post(`${BASE}/interviews/${iid}/end`, () => errorResponse(500, "internal_error")));
+    await u.click(main().getByRole("button", { name: "Discard" }));
+    await waitFor(() => expect(track).toHaveBeenCalledExactlyOnceWith("interview_finish", { action: "discard", outcome: "error", reason: "upstream" }));
+    expect(here(router)).toBe(`/interviews/${iid}`);
   });
 
   it("leaving mid-interview asks first: Keep talking stays, Discard leaves without a session", async () => {
@@ -705,6 +738,10 @@ describe("leaving ends the interview", () => {
     await arrived(router);
     expect(endCalls()).toHaveLength(2);
     expect(engines[0]!.stopped).toBe(1); // cached recording blob reused
+    expect(vi.mocked(track).mock.calls.filter(([name]) => name === "interview_finish")).toEqual([
+      ["interview_finish", { action: "evaluate", outcome: "error", reason: "upstream" }],
+      ["interview_finish", { action: "evaluate", outcome: "success" }],
+    ]);
   });
 
   it("navigating away while the mic starts closes the engine and never starts the controller", async () => {

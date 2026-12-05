@@ -27,7 +27,7 @@
           "headers": [
             {
               "key": "Content-Security-Policy",
-              "value": "default-src 'self'; script-src 'self' https://apis.google.com; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com https://storage.googleapis.com wss://onolys-voice-prod-1054076260967.us-central1.run.app; frame-src 'self' https://accounts.google.com https://*.firebaseapp.com; img-src 'self' data:; media-src 'self' blob:; style-src 'self'; frame-ancestors 'none'"
+              "value": "default-src 'self'; script-src 'self' https://apis.google.com https://www.googletagmanager.com; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com https://storage.googleapis.com wss://onolys-voice-prod-1054076260967.us-central1.run.app https://www.googletagmanager.com https://*.google-analytics.com https://*.analytics.google.com https://*.google.com https://stats.g.doubleclick.net; frame-src 'self' https://accounts.google.com https://*.firebaseapp.com; img-src 'self' data: https://www.googletagmanager.com https://*.google-analytics.com https://*.analytics.google.com https://stats.g.doubleclick.net; media-src 'self' blob:; style-src 'self'; frame-ancestors 'none'"
             },
             {
               "key": "Referrer-Policy",

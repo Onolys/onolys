@@ -9,3 +9,4 @@
 | [Logs and sensitive data](logging-and-phi.md) | Correlation fields and privacy filtering. |
 | [Container images](container-images.md) | Shared image pins, runtime contents, and candidate checks. |
 | [Release flow](release-flow.md) | PR checks, staging deployments, production promotion, and eval releases. |
+| [Web analytics](web-analytics.md) | Google Analytics events, consent, and page data sent by the product web app. |
