@@ -355,3 +355,22 @@ it('loads the Global view independently of reports and Line view with the shared
  await screen.findByText('No sessions available');
  expect(client.compareGlobals).toHaveBeenLastCalledWith(runs, 'all', 'cct,sst,partnership,empathy', expect.any(AbortSignal));
 });
+
+it('detection compare shows only the leaderboard and per-session grid, with no coding tabs',async()=>{
+ const report=overview();
+ const row=(over:object)=>({best:false,extra:{},item:null,n:2,na:null,of:2,repeats:3,session:null,...over}) as never;
+ report.title='Clinician detection';
+ report.sections=[
+  {id:'leaderboard',title:'Leaderboard',caption:'',chart:{use:'table.ranked',with:{sort:'clinician_detection_accuracy',order:'desc'}},cohort:null,collapsed:false,notes:[],rows:[row({metric:'clinician_detection_accuracy',combo:'eval-lines',value:.75}),row({metric:'clinician_detection_accuracy',combo:'eval-lines-1',value:.5})]},
+  {id:'sessions',title:'Per session',caption:'',chart:{use:'heatmap.grid',with:{rows:'session',cols:'combo'}},cohort:null,collapsed:false,notes:[],rows:[row({metric:'detection_item',combo:'eval-lines',session:'item:syn-01',value:1}),row({metric:'detection_item',combo:'eval-lines-1',session:'item:syn-01',value:0})]},
+ ] as Report['sections'];
+ const client={...api(),compareReports:vi.fn().mockResolvedValue({evaluation:'detection',tabs:[{id:'clinician-detection',title:'Clinician detection'}],codes:[]}),compareReport:vi.fn().mockResolvedValue(report)};
+ render(<CompareApp api={client} state={state('clinician-detection')} navigate={vi.fn()}/>);
+ await screen.findByRole('table',{name:'Ranked combos'});
+ expect(screen.getAllByRole('tab').map(t=>t.textContent)).toEqual(['Clinician detection']);
+ expect(screen.getByRole('heading',{name:'Leaderboard'})).toBeTruthy();expect(screen.getByRole('heading',{name:'Per session'})).toBeTruthy();
+ expect(screen.getByText('75%')).toBeTruthy();
+ expect(client.compareReport).toHaveBeenCalledWith(runs,'clinician-detection',expect.any(AbortSignal));
+ expect(client.compareReport).not.toHaveBeenCalledWith(expect.anything(),'overview',expect.anything());
+ expect(screen.queryByRole('tab',{name:'Line view'})).toBeNull();expect(screen.queryByRole('tab',{name:'Global view'})).toBeNull();
+});
