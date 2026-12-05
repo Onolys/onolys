@@ -257,7 +257,7 @@ def test_worst_case_group_doc_is_under_one_mib():
     doc = build_run_doc(
         name="n" * 200, description="d" * 4000, input={"dataset_id": "d", "session_ids": ["s"]},
         created_by="a@example.com", created_at="2026-11-25T00:00:00+00:00", launch_id="L",
-        engine="miti", combo={"model": "claude", "tier": "t", "effort": "low"},
+        task="coding", engine="miti", combo={"model": "claude", "tier": "t", "effort": "low"},
         combo_key="claude/t/low", model_kind="chat", route_snapshot={"litellm_id": "x" * 40},
         repeats=3,
         eval_git_sha="a" * 40, protocol_version="1", engine_version=1, engine_git_sha="a" * 40,

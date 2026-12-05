@@ -31,12 +31,12 @@ export function validateSelection(models: ModelMap, selection: Selection): Valid
   return { combos, dropped };
 }
 
-export interface Plan { units: number; engines: number; combos: number; sessions: number; repeats: number }
-/** Multiply sessions, engines, valid combinations and repeats to count the units before launch. */
-export function planCount(sessions: number, engines: string[], combos: number, repeats: number): Plan {
-  return { units: sessions * engines.length * combos * repeats, engines: engines.length, combos, sessions, repeats };
+export interface Plan { units: number; engines: number | null; combos: number; sessions: number; repeats: number }
+/** Multiply sessions, engines (none for detection), valid combinations and repeats to count the units before launch. */
+export function planCount(sessions: number, engines: string[] | null, combos: number, repeats: number): Plan {
+  return { units: sessions * (engines?.length ?? 1) * combos * repeats, engines: engines?.length ?? null, combos, sessions, repeats };
 }
-export const /** Spell out the factors behind the unit total in the launch preview. */ countText = (p: Plan) => `${p.units} units = ${p.sessions} sessions x ${p.engines} engines x ${p.combos} combos x ${p.repeats} repeats`;
+export const /** Spell out the factors behind the unit total in the launch preview. */ countText = (p: Plan) => `${p.units} units = ${p.sessions} sessions x ${p.engines === null ? '' : `${p.engines} engines x `}${p.combos} combos x ${p.repeats} repeats`;
 export const /** Explain which tiers lack the effort for each skipped combination. */ skippedText = (dropped: Combo[]) => dropped.map(c => `skipped: ${c.tier} has no ${c.effort}`);
 
 /** Tiers offered for the selected models, and the union of their efforts (in catalog order). */
@@ -54,6 +54,11 @@ export function modelChoices(options: Pick<Options, 'engines' | 'models'> | unde
   const models = (options?.models ?? []).filter(model => kinds.size === 0 || (!mixed && kinds.has(model.kind)));
   return { mixed, models };
 }
+
+export const /** Models whose kind the task accepts; detection lists every kind it takes, so no engine mix check applies. */ taskModels = (options: Pick<Options, 'models' | 'tasks'> | undefined, task: string) => {
+  const kinds = options?.tasks.find(t => t.id === task)?.model_kinds ?? [];
+  return (options?.models ?? []).filter(model => kinds.includes(model.kind));
+};
 
 /** Keep only picks still offered by the model catalog, pruning tiers before checking efforts. */
 export function restrictSelection(allowedModels: ModelOption[], selection: Selection): Selection {

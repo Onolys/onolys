@@ -12,6 +12,7 @@ import { formatEstimatedCost } from '../run/UsageTiles';
 import { COMPARABLE_RUN_STATES, MAX_COMPARE_COMBOS, POLL_MS, TERMINAL_RUN_STATES, isActiveStatus } from '../constants';
 import { errorMessage } from '../ui/errorMessage';
 import { useRerun } from '../run/useRerun';
+import { TASK_LABELS } from '../tasks';
 import type { EvalApi, RunSummary } from '../api';
 
 const /** Allow deletion only for statuses the backend marks as terminal. */ deletable = (status: string) => TERMINAL_RUN_STATES.some(value => value === status);
@@ -63,7 +64,7 @@ const historyColumns: Column<RunSummary>[] = [
   { key: 'date', header: 'Date', width: '11%', value: run => run.created_at, render: run => <time dateTime={run.created_at}>{formatDate(run.created_at, { time: true })}</time> },
   { key: 'dataset', header: 'Dataset', width: '9%', priority: 'low', value: inputName },
   { key: 'sessions', header: 'Sessions', width: '6%', value: run => run.session_count },
-  { key: 'engine', header: 'Evaluation type', width: '11%', value: run => run.engine },
+  { key: 'engine', header: 'Evaluation type', width: '11%', value: run => `${TASK_LABELS[run.task]} ${run.engine}`, render: run => <><Badge variant={run.task === 'coding' ? 'outline' : 'secondary'}>{TASK_LABELS[run.task]}</Badge><span className="block">{run.engine}</span></> },
   { key: 'model', header: 'Model / tier', width: '11%', value: run => `${run.combo.model} / ${run.combo.tier}` },
   { key: 'settings', header: 'Settings', width: '9%', priority: 'low', value: run => `${run.combo.effort} · ${run.repeats} ${run.repeats === 1 ? 'repeat' : 'repeats'}` },
   { key: 'version', header: 'Engine version', width: '9%', priority: 'low', value: run => run.engine_version, render: run => <Tooltip>

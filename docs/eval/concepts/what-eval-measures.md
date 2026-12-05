@@ -14,6 +14,8 @@ Eval is an internal, allowlisted comparison of how closely Onolys MITI 4.2.1 cod
 
 Read the [dataset coverage](datasets.md) before interpreting agreement. A source marked high or low quality supplies a session label rather than a set of MITI scores. The available labels support comparison against that reference. Official MITI validation and clinical judgment are outside the [Onolys mission](../../mission.md).
 
+Eval also runs **clinician detection**: a separate task that measures whether a model can tell which speaker is the clinician from the first turns alone. It needs no MITI labels, only the confirmed clinician speaker of each session. See [clinician detection metrics](metrics.md#clinician-detection).
+
 ## From input to comparison
 
 ```mermaid

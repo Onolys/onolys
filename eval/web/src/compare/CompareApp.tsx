@@ -5,7 +5,7 @@ import { ApiError, type EvalApi } from '../api';
 import { errorMessage } from '../ui/errorMessage';
 import { apiKey } from '../queries';
 import type { CompareAllLines, CompareGlobals, CompareLines, Reports } from './compareApi';
-import { LINE_TABLE_EVALUATION } from '../constants';
+import { DETECTION_EVALUATION, LINE_TABLE_EVALUATION } from '../constants';
 import type { Report } from './report/types';
 import { EvalLink, type CompareNavigate } from './CompareLink';
 import type { ComboLegendEntry } from './compareTypes';
@@ -46,7 +46,9 @@ export function CompareApp({api,state,navigate}:{api:EvalApi;state:CompareUrlSta
  const cohortQuery=useQuery({
   queryKey:['compare-cohort',scope,runsKey],
   queryFn:async({signal})=>{
-   const [overview,reports]=await Promise.all([api.compareReport(selected,'overview',signal),api.compareReports(selected,signal)]);
+   // Detection runs have one tab and no overview; every other cohort opens on the overview.
+   const reports=await api.compareReports(selected,signal);
+   const overview=await api.compareReport(selected,reports.evaluation===DETECTION_EVALUATION?reports.tabs[0].id:'overview',signal);
    return {overview,reports} as Cohort;
   },
   staleTime:Infinity,retryOnMount:false,
@@ -67,9 +69,11 @@ export function CompareApp({api,state,navigate}:{api:EvalApi;state:CompareUrlSta
  // Supplemental run details do not block comparison.
  const runQuery=useQuery({queryKey:['compare-run',scope,runId],queryFn:({signal})=>api.run(runId!,signal),enabled:Boolean(runId),staleTime:Infinity});
  const run=runQuery.data;
- const tabs=[...(reports?.tabs.map(report=>({id:report.id,label:report.title}))??[]),{id:'lines',label:'Line view'},{id:'global',label:'Global view'}];
- const requestedTab=state.tab??'overview';
- const tab=data&&!tabs.some(item=>item.id===requestedTab)?'overview':requestedTab;
+ const detection=reports?.evaluation===DETECTION_EVALUATION;
+ const home=detection?reports.tabs[0].id:'overview';
+ const tabs=[...(reports?.tabs.map(report=>({id:report.id,label:report.title}))??[]),...(detection?[]:[{id:'lines',label:'Line view'},{id:'global',label:'Global view'}])];
+ const requestedTab=state.tab??home;
+ const tab=data&&!tabs.some(item=>item.id===requestedTab)?home:requestedTab;
  const sessions=data?.meta.header.line_sessions??[];
  const defaultSession=[...sessions].sort((a,b)=>(b.matched_lines??-1)-(a.matched_lines??-1))[0]?.session_id;
  const staleSession=Boolean(data&&state.session&&state.session!==ALL_SESSIONS&&!sessions.some(item=>item.session_id===state.session));
@@ -86,7 +90,7 @@ export function CompareApp({api,state,navigate}:{api:EvalApi;state:CompareUrlSta
    if(tab==='global')return api.compareGlobals(selected,session??ALL_SESSIONS,globals!,signal);
    return api.compareReport(selected,tab,signal);
   },
-  enabled:tab!=='overview'&&Boolean(data)&&!(tab==='lines'&&!session),
+  enabled:tab!==home&&Boolean(data)&&!(tab==='lines'&&!session),
   staleTime:Infinity,retryOnMount:false,
  });
  const entry=tabQuery.data;
@@ -109,7 +113,7 @@ export function CompareApp({api,state,navigate}:{api:EvalApi;state:CompareUrlSta
   return {...legend,label:legend.label.replace(/ · Run \d+$/,'')};
  });
  const pick=candidateLegend.length>0&&<ComboSelector legend={candidateLegend} failed={candidates.flatMap(item=>item.failure?[item.failure]:[])} selected={runs} onChange={changeRuns}/>;
- const active=tab==='overview'?data:entry;
+ const active=tab===home?data:entry;
  const legend=candidateLegend.filter(item=>runs.includes(item.combo.combo_key));
  const props={state:tab==='lines'||tab==='global'?{...activeState,session}:activeState,navigate,legend,api};
  const coverage=tab==='deep-dive'&&active&&'meta' in active?active.meta.cohorts:data?.meta.cohorts;
@@ -133,5 +137,5 @@ export function CompareApp({api,state,navigate}:{api:EvalApi;state:CompareUrlSta
   event.preventDefault();tabRefs.current[next]?.focus();navigate({...activeState,tab:tabs[next].id});
  }}>{item.label}</Button>)}</div>
  <CodeLegend codes={reports?.codes??[]}/>
- <div role="tabpanel" id="compare-panel" aria-labelledby={`compare-tab-${tab}`} tabIndex={0}>{lineView||globalView||tabFailure||(!active?loadingTab:tab==='deep-dive'?<DeepDive {...props} meta={data.meta} codes={reports?.codes??[]} data={active as Report}/>:<ReportView key={tab} report={active as Report} legend={legend} state={activeState} navigate={navigate}/>)}</div></>:cohortQuery.error?<Failure error={cohortQuery.error} runId={runId} retry={()=>void cohortQuery.refetch()}/>:<p role="status">Loading Compare…</p>}</section>;
+ <div role="tabpanel" id="compare-panel" aria-labelledby={`compare-tab-${tab}`} tabIndex={0}>{lineView||globalView||tabFailure||(!active?loadingTab:tab==='deep-dive'?<DeepDive {...props} meta={data.meta} codes={reports?.codes??[]} data={active as Report}/>:<ReportView key={tab} report={active as Report} legend={legend} linked={!detection} state={activeState} navigate={navigate}/>)}</div></>:cohortQuery.error?<Failure error={cohortQuery.error} runId={runId} retry={()=>void cohortQuery.refetch()}/>:<p role="status">Loading Compare…</p>}</section>;
 }

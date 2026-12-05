@@ -10,6 +10,7 @@ from fastapi import APIRouter, HTTPException, Query, Request
 
 from onolys_eval_backend import eval_view
 from onolys_eval_backend.access import owned_by, require_run, valid_record_id
+from onolys_eval_backend.constants import task_of_engine
 from onolys_eval_backend.logs import emit, log_unavailable
 from onolys_eval_backend.runs.create import rerun_saved
 from onolys_eval_backend.runs.responses import (
@@ -59,6 +60,7 @@ SUMMARY_FIELDS = (
 def run_summary(rid, run, uid):
     """Allowlist the public saved fields so storage paths never become API fields."""
     out = {"run_id": rid, **{key: run.get(key) for key in SUMMARY_FIELDS}}
+    out["task"] = task_of_engine(run["engine"])  # engine is the single source of the run kind
     out["can_manage"] = owned_by(run, uid)
     error = run.get("error")
     code = error.get("code") if isinstance(error, dict) else None

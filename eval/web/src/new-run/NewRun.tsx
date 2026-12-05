@@ -8,7 +8,8 @@ import { AppDialog } from '../ui/AppDialog';
 import { DatasetErrorBanner } from '../DatasetErrorBanner';
 import { buildCompareUrl } from '../compare/compareUrl';
 import { DEFAULT_SESSIONS, MAX_DESCRIPTION_CHARS, MAX_GOAL_CHARS, MAX_NAME_CHARS, MAX_POLL_MS, MAX_UNITS, MAX_UPLOAD_MIB, POLL_MS, UPLOAD_ACCEPT } from '../constants';
-import { comboKey, countText, effortsFor, modelChoices, modelMap, planCount, restrictSelection, skippedText, tiersFor, tooLargeMessage, validateSelection } from './matrix';
+import { TASK_LABELS, isDetection, type Task } from '../tasks';
+import { comboKey, countText, effortsFor, modelChoices, modelMap, planCount, restrictSelection, skippedText, taskModels, tiersFor, tooLargeMessage, validateSelection } from './matrix';
 
 const emptySelection: Selection = { models: [], tiers: [], efforts: [] };
 const /** Show the error's message or a generic retry prompt for other thrown values. */ message = (error: unknown) => error instanceof Error ? error.message : 'Something went wrong. Please try again.';
@@ -23,6 +24,7 @@ function Check({ checked, disabled, onChange, children }: { checked: boolean; di
 export function NewRun({ api, onLaunchCreated }: { api: EvalApi; onLaunchCreated: (ids: string[]) => void }) {
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
+  const [task, setTask] = useState<Task>('coding');
   const [mode, setMode] = useState<Mode>('dataset');
   const [shareReference, setShareReference] = useState(false);
   const [options, setOptions] = useState<Options>();
@@ -122,18 +124,25 @@ export function NewRun({ api, onLaunchCreated }: { api: EvalApi; onLaunchCreated
   const spanValid = !overrideSpan || (spanStart !== '' && spanEnd !== '' && Number.isInteger(startNumber) && Number.isInteger(endNumber) && startNumber >= 0 && endNumber > startNumber);
   const codedSpan: CodedSpan | undefined = !overrideSpan || !spanValid ? undefined : spanUnit === 'turns' ? { start_turn: startNumber, end_turn: endNumber } : { start_ms: startNumber, end_ms: endNumber };
   const sessionCount = mode === 'dataset' ? sessionIds.length : 1;
+  const detection = isDetection(task);
   const models = options?.models ?? [];
-  const choices = modelChoices(options, engines);
+  const choices = detection ? { mixed: false, models: taskModels(options, task) } : modelChoices(options, engines);
   const validation = choices.mixed
     ? { error: 'A chat evaluation and a classifier evaluation cannot use the same model. Start them as separate runs.' }
     : validateSelection(modelMap(models), selection);
   const combos = validation.error === undefined ? validation.combos : [];
   const dropped = validation.error === undefined ? validation.dropped : [];
-  const plan = planCount(sessionCount, engines, combos.length, repeats);
+  const plan = planCount(sessionCount, detection ? null : engines, combos.length, repeats);
   const unitCount = plan.units;
   const tooLarge = unitCount > MAX_UNITS;
   const tiers = tiersFor(models, selection.models);
   const efforts = effortsFor(models, selection.tiers);
+  const changeTask = (next: Task) => {
+    if (task === next) return;
+    const nextChoices = isDetection(next) ? taskModels(options, next) : modelChoices(options, engines).models;
+    setTask(next);
+    setSelection(cur => restrictSelection(nextChoices, cur));
+  };
   const toggleEngine = (id: string) => {
     const next = toggle(engines, id);
     const nextChoices = modelChoices(options, next);
@@ -178,7 +187,7 @@ export function NewRun({ api, onLaunchCreated }: { api: EvalApi; onLaunchCreated
     if (!canStart) return;
     const input: RunInput = {
       input: mode === 'dataset' ? { dataset_id: datasetId, session_ids: sessionIds } : { upload_id: upload!.upload_id },
-      engines, selection, repeats, ...runDetails,
+      ...(detection ? { task, engines: [] } : { engines }), selection, repeats, ...runDetails,
       ...(mode === 'dataset' && shareReference ? { share_reference: true } : {}),
       ...(mode === 'upload' ? { change_goal: goal.trim(), language: language.trim(), ...(codedSpan ? { coded_span: codedSpan } : {}) } : {}),
     };
@@ -189,10 +198,13 @@ export function NewRun({ api, onLaunchCreated }: { api: EvalApi; onLaunchCreated
   return <section className="new-run">
     <DatasetErrorBanner errors={datasetErrors} />
     <h1>New run</h1>
-    <p>Compare MITI 4.2.1 coding across engines and human scores.</p>
+    <p>{detection ? 'Compare how well models detect which speaker is the clinician.' : 'Compare MITI 4.2.1 coding across engines and human scores.'}</p>
     {error && <div role="alert"><p>{error}</p>{errorKind === 'action' ? <Button type="button" disabled={busy} onClick={() => { const action = lastAction.current; if (action) void mutate(action); else setError(''); }}>Retry</Button> : <Button type="button" disabled={busy} onClick={() => { setError(''); setOptionsLoading(true); setLoadAttempt(n => n + 1); }}>Reload choices</Button>}</div>}
     <form aria-busy={busy} onSubmit={event => { event.preventDefault(); startRun(); }}>
       {busy && <p role="status">Working…</p>}
+      <fieldset disabled={busy || optionsLoading}><legend>Task</legend>
+        <RadioGroup className="choice-row" aria-label="Task" value={task} onValueChange={value => changeTask(value as Task)}>{(['coding', 'clinician_detection'] as const).map(value => <label key={value}><RadioGroupItem value={value} />{TASK_LABELS[value]}</label>)}</RadioGroup>
+      </fieldset>
       <fieldset disabled={busy}><legend>Run details</legend>
         <label>Name (optional)<Input value={name} maxLength={MAX_NAME_CHARS} onChange={event => setName(event.target.value)} /></label>
         <label>Description (optional)<Textarea value={description} maxLength={MAX_DESCRIPTION_CHARS} rows={3} onChange={event => setDescription(event.target.value)} /></label>
@@ -230,7 +242,7 @@ export function NewRun({ api, onLaunchCreated }: { api: EvalApi; onLaunchCreated
         </>}
       </fieldset>
       <div className="configuration-row">
-      <fieldset disabled={busy || optionsLoading}><legend>Engines</legend>{optionsLoading && <p role="status">Loading choices…</p>}<SlowStartNotice pending={optionsLoading && !error} />{options?.engines.map(e => <Check key={e.id} checked={engines.includes(e.id)} onChange={() => toggleEngine(e.id)}>{e.label}</Check>)}</fieldset>
+      {!detection && <fieldset disabled={busy || optionsLoading}><legend>Engines</legend>{optionsLoading && <p role="status">Loading choices…</p>}<SlowStartNotice pending={optionsLoading && !error} />{options?.engines.map(e => <Check key={e.id} checked={engines.includes(e.id)} onChange={() => toggleEngine(e.id)}>{e.label}</Check>)}</fieldset>}
       <fieldset disabled={busy || optionsLoading}><legend>Models</legend>{models.map(m => <Check key={m.id} checked={selection.models.includes(m.id)} disabled={!choices.models.includes(m)} onChange={() => toggleModel(m.id)}>{m.label}</Check>)}</fieldset>
       <fieldset disabled={busy || optionsLoading || choices.mixed}><legend>Tiers</legend>{tiers.map(t => <Check key={t.id} checked={selection.tiers.includes(t.id)} onChange={() => toggleTier(t.id)}>{t.id}</Check>)}</fieldset>
       <fieldset disabled={busy || optionsLoading || choices.mixed}><legend>Efforts</legend>{efforts.map(e => <Check key={e} checked={selection.efforts.includes(e)} onChange={() => toggleEffort(e)}>{e}</Check>)}</fieldset>

@@ -127,3 +127,10 @@ def test_detail_defers_compare_to_dedicated_routes(services):
     c = client(services=services)
     rid, _ = make_run(c)
     assert "compare" not in detail(c, rid)
+
+
+def test_run_summary_derives_task_from_engine_without_a_stored_task():
+    from onolys_eval_backend.read_runs import run_summary
+
+    assert run_summary("r1", {"engine": "miti"}, "u")["task"] == "coding"
+    assert run_summary("r2", {"engine": "clinician-detect"}, "u")["task"] == "clinician_detection"

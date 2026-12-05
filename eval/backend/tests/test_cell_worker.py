@@ -4,15 +4,18 @@ import asyncio
 import json
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
+from uuid import uuid4
 
 import pytest
 from google.api_core.exceptions import ServiceUnavailable
-from helpers.native import create_cell
-from onolys_engine import Engine, fixture_client
+from helpers.native import create_cell, source
+from onolys_engine import Engine, fixture_client, fixture_transcript
 
 from onolys_eval_backend.cell_worker import CellWorker
-from onolys_eval_backend.constants import REPORT_PREFIX
+from onolys_eval_backend.constants import DETECT_ENGINE, REPORT_PREFIX
 from onolys_eval_backend.eval_cells import RouteSnapshot
+from onolys_eval_backend.eval_sessions import ensure_session
+from onolys_eval_backend.uploads.common import write_json
 
 pytestmark = pytest.mark.emulator
 
@@ -286,3 +289,56 @@ def test_uncertain_finish_commit_replay_retains_the_report_and_charges_once(
     assert saved.status == "done"
     assert saved.attempt_usage == {"1": saved.usage}
     assert repo.db.blobs.exists(saved.report_pointer.key)
+
+
+def _detect_cell(services, **overrides):
+    return create_cell(
+        services, task="clinician_detection", engine=DETECT_ENGINE, combo_key="detect", **overrides,
+    )
+
+
+def _detect_worker(services, hint="ok"):
+    client = fixture_client("miti", hint)
+    return client, CellWorker(services.repository, llm_factory=lambda cell: client)
+
+
+@pytest.mark.parametrize("hint", ["ok", "client"])
+def test_detection_cell_scores_prediction_against_clinician_speaker(native_services, hint):
+    services = native_services
+    first = fixture_transcript("miti").turns[0].speaker  # the fixture answers about this one
+    other = "B" if first == "A" else "A"
+    predicted = first if hint == "ok" else other
+    correct = predicted == "A"  # the session's clinician is speaker A
+    cell = _detect_cell(services)
+    client, executor = _detect_worker(services, hint)
+    assert asyncio.run(executor.execute(cell.cell_id)) == "done"
+    saved = services.repository.get_cell(cell.cell_id)
+    report = services.repository.get_report(cell.cell_id)
+    assert saved.status == "done" and saved.usage["calls"] == 1
+    assert report == {
+        "schema": "detection.v1", "predicted": predicted, "expected": "A", "correct": correct,
+        "first_speaker_is": "client" if hint == "client" else "clinician",
+        "probabilities": report["probabilities"], "model": report["model"],
+    }
+    assert set(report["probabilities"]) == {"clinician", "client"}
+    (request,) = client.received  # one classifier call, no coding run
+    sent = json.dumps([request.input, [q.instructions for q in request.questions]])
+    assert "clinician_labels" not in sent and '"role"' not in sent
+    assert request.model == cell.route_snapshot.alias
+
+
+def test_detection_cell_with_one_speaker_is_failed_not_scored(native_services):
+    services = native_services
+    data = fixture_transcript("miti").model_dump(mode="json")
+    for turn in data["turns"]:  # the client's speaker is unknown: one real speaker remains
+        turn["role"] = "clinician" if turn["speaker"] == "A" else "client"
+        turn["speaker"] = "A" if turn["role"] == "clinician" else "unknown"
+    path = f"datasets/{uuid4().hex}/transcript.json"
+    write_json(services.datasets, path, data)
+    sid = ensure_session(services, source(services, transcript_path=path))
+    cell = _detect_cell(services, sid=sid)
+    _, executor = _detect_worker(services)
+    assert asyncio.run(executor.execute(cell.cell_id)) == "failed"
+    saved = services.repository.get_cell(cell.cell_id)
+    assert saved.status == "failed" and saved.report is None and saved.report_pointer is None
+    assert set(saved.error) == {"code"}

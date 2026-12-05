@@ -15,7 +15,8 @@ from onolys_eval_backend.runs.responses import RunRequest
 from onolys_eval_backend.scheduler.tick import run_tick
 
 
-def group(services, engine=DEFAULT_EVALUATION, *, sessions=1, repeats=1, model_id=None, coded_end_turn=None):
+def group(services, engine=DEFAULT_EVALUATION, *, sessions=1, repeats=1, model_id=None, coded_end_turn=None,
+          task="coding"):
     dataset_id = f"synthetic-{uuid4().hex}"
     transcript = fixture_transcript("miti").model_dump(mode="json")
     for turn in transcript["turns"]:
@@ -31,7 +32,8 @@ def group(services, engine=DEFAULT_EVALUATION, *, sessions=1, repeats=1, model_i
     tier = next(iter(model.tiers.values()))
     body = RunRequest(
         input={"dataset_id": dataset_id, "session_ids": [s["dataset_session_id"] for s in specs]},
-        name="Synthetic", engines=[engine], repeats=repeats,
+        name="Synthetic", task=task, engines=[engine] if task == "coding" else [],
+        repeats=repeats,
         selection={"models": [model.id], "tiers": [tier.id], "efforts": [tier.default_effort]},
     )
     config = services.config.model_copy(update={"default_preset": "default"})

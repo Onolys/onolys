@@ -9,7 +9,7 @@ afterEach(cleanup);
 const run = (over: Partial<RunSummary> = {}): RunSummary => ({
   can_manage: true, run_id: 'run_7f3a', status: 'done', created_at: '2026-11-26T09:00:00Z', name: 'Pilot 4',
   input: { dataset_id: 'annomi-sample', session_ids: ['gi', 'persuade'] },
-  launch_id: 'launch', engine: 'miti', combo: { model: 'claude-sonnet-4.5', tier: 'standard', effort: 'medium' },
+  launch_id: 'launch', task: 'coding', engine: 'miti', combo: { model: 'claude-sonnet-4.5', tier: 'standard', effort: 'medium' },
   combo_key: 'claude-sonnet-4.5/standard/medium', session_count: 2, session_set_hash: 'hash', repeats: 3, change_goal: 'reduce alcohol use', language: 'en',
   total_units: 4, completed_units: 4, done_units: 4, failed_units: 0, cancelled_units: 0, usage: { input_tokens: 1, output_tokens: 1 }, cost_usd_est: null, unpriced_units: 0,
   engine_version: 5, engine_git_sha: 'abc123', eval_git_sha: 'eval-sha', ...over,
