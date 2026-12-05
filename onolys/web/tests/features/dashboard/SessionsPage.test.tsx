@@ -7,6 +7,7 @@ import type { components } from "@/api/schema";
 import { server } from "tests/helpers/server";
 import { here } from "tests/helpers/renderApp";
 import { renderPage } from "tests/helpers/renderPage";
+import { me, respond } from "tests/helpers/api";
 import { DASHBOARD_POLL_MS } from "@/constants";
 import { sessionsRefetchInterval } from "@/features/dashboard/chips";
 import { SessionsPage } from "@/features/dashboard/SessionsPage";
@@ -36,6 +37,16 @@ const item = (id: string, status: Schemas["SessionListItem"]["status"], extra: P
 });
 
 describe("sessions page: list", () => {
+  it("still shows the AI interview badge on past interviews when ai_interview is off", async () => {
+    server.use(
+      respond.me(me({ ai_interview: false })),
+      http.get(listUrl, () => listResponse({ items: [item("iv1", "report_ready", { latest_report_version: 1, interview_id: "i1" }), item("up1", "running")] })),
+    );
+    await render({ user: USER });
+    expect(within(await waitFor(() => rowOf("Session iv1"))).getByText("AI interview")).toBeInTheDocument();
+    expect(within(rowOf("Session up1")).queryByText("AI interview")).toBeNull();
+  });
+
   it("shows a status chip for every state, each row linking to the session", async () => {
     const cases: [Schemas["SessionListItem"]["status"], string][] = [
       ["created", "Uploading"],

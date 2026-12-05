@@ -6,6 +6,7 @@ import { NewSessionChooser } from "../features/dashboard/NewSessionChooser";
 import { SessionsPage } from "../features/dashboard/SessionsPage";
 import { SampleReportPage } from "../features/report/SampleReportPage";
 import { ReportPage } from "../features/report/ReportPage";
+import { RequireFlag } from "../features/flags/RequireFlag";
 import { InterviewPage } from "../features/interview/InterviewPage";
 import { NewInterviewPage } from "../features/interview/NewInterviewPage";
 import { NewSessionPage } from "../features/upload/NewSessionPage";
@@ -41,7 +42,14 @@ export const routes: RouteObject[] = [
             { path: ROUTES.new, element: <NewSessionChooser /> },
             { path: ROUTES.sessions, element: <SessionsPage /> },
             { path: ROUTES.sessionNew, element: <NewSessionPage /> },
-            { path: ROUTES.interviewNew, element: <NewInterviewPage /> },
+            {
+              path: ROUTES.interviewNew,
+              element: (
+                <RequireFlag flag="ai_interview">
+                  <NewInterviewPage />
+                </RequireFlag>
+              ),
+            },
             { path: ROUTES.interview, element: <InterviewPage /> },
             { path: ROUTES.session, element: <SessionPage /> },
             { path: ROUTES.report, element: <ReportPage /> },
