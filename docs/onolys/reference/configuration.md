@@ -40,10 +40,12 @@ The web build reads public Firebase identifiers and `VITE_API_BASE_URL`. Hosted 
 
 ## Feature flags
 
-Feature flags are not environment variables. They live in Firestore, in the `feature_flags` collection, so the owner can change them without a deploy. The [data model](data-model.md#feature-flags) describes the document and the precedence rules. The code default for `ai_interview` is on, so with no document everything works.
+Feature flags are not environment variables. They live in Firestore, in the `feature_flags` collection, so the owner can change them without a deploy. The [data model](data-model.md#feature-flags) describes the document and the rules. The registered flags are `app_access` (can sign in), `coding_miti` (can start coding sessions and runs) and `ai_interview` (practice interview). The default is closed: with no document, a flag is off. A new environment needs `app_access` on before anyone can use it, so the dev launcher (`onolys/api/scripts/dev.sh`) seeds all three flags on in the Firestore emulator.
 
-To turn `ai_interview` off for everyone, open the staging or production Firebase console, go to Firestore Database, and create the document `feature_flags/ai_interview` with a boolean field `enabled` set to `false`. Delete the document, or set `enabled` to `true`, to turn it back on.
+Open the staging or production Firebase console, go to Firestore Database, and create or edit the document `feature_flags/<flag>`:
 
-For single users, add lowercase emails to a list field: `users_on` to switch the flag on for them, `users_off` to switch it off. Off wins if an email is in both.
+- **On for everyone:** a boolean field `enabled` set to `true`, and no `memberOf` field (or an empty list).
+- **On for a list:** `enabled` set to `true` and a list field `memberOf` of lowercase emails. Only those users get the flag.
+- **Off:** set `enabled` to `false`, or delete the document. `memberOf` is ignored while the flag is off.
 
 Changes are not instant. Each API instance caches a flag for about 60 seconds, and the web app refetches `/v1/me` with a 60 second stale time, so allow a couple of minutes. [Cache settings](../../../onolys/api/src/onolys_api/utils/constants.py) · [Web refetch](../../../onolys/web/src/features/flags/useFlags.ts)
