@@ -57,7 +57,14 @@ export const routes: RouteObject[] = [
                 children: [
                   { path: ROUTES.new, element: <NewSessionChooser /> },
                   { path: ROUTES.sessions, element: <SessionsPage /> },
-                  { path: ROUTES.sessionNew, element: <NewSessionPage /> },
+                  {
+                    path: ROUTES.sessionNew,
+                    element: (
+                      <RequireFlag flag="coding_miti">
+                        <NewSessionPage />
+                      </RequireFlag>
+                    ),
+                  },
                   {
                     path: ROUTES.interviewNew,
                     element: (
