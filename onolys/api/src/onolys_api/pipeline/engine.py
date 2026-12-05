@@ -29,6 +29,7 @@ from onolys_engine import (
 )
 from pydantic import BaseModel, Field
 
+from onolys_api.external.stt.providers import stub_hint
 from onolys_api.tasks.errors import PermanentError
 from onolys_api.utils.config import Settings
 from onolys_api.utils.constants import (
@@ -127,6 +128,14 @@ async def detect_clinician(
 def _llm_from_preset(preset: str | None) -> Any:
     """Build the engine's model client using the selected routing configuration."""
     return make_client(LLMConfig(preset=preset))
+
+
+def detection_llm(settings: Settings, preset: str | None, title: str | None) -> Any:
+    """The model client for clinician detection: the offline fixture in stub mode (steered by the
+    session title, like STT), else the session preset's routing."""
+    if settings.adapters == "stub":
+        return fixture_client(MITI_EVALUATION, stub_hint(title))
+    return _llm_from_preset(preset)
 
 
 class RealEvaluation:
