@@ -79,7 +79,7 @@ function audioSuccess(id = SID, { rating = true, uploadGate }: { rating?: boolea
 function transcriptSuccess(id = SID) {
   const accepted: Schemas["CreateSessionResponse"] = { session: { id, status: "awaiting_input" } };
   server.use(http.put(`${BASE}/sessions/${id}/transcript`, () => HttpResponse.json(accepted, { status: 202 }), { once: true }));
-  destination(id, statusDoc({ uid: uidForEmail(USER.email), state: "running", step: "coding", transcript_ready: true, speaker_confirmed: true, rating_submitted: true }));
+  destination(id, statusDoc({ uid: uidForEmail(USER.email), state: "running", step: "coding", transcript_ready: true, rating_submitted: true }));
 }
 
 function deleteSession(id = SID) {
@@ -500,7 +500,7 @@ describe("Transcript upload", () => {
   });
   it.each([['visit.txt', 'text/plain', 'Alex: Hello\nSam: Hi'], ['visit.json', 'application/json', '{"turns":[]}']])("PUTs raw %s with auth and no audio steps", async (name, contentType, content) => {
     acceptSession();
-    destination(SID, statusDoc({ uid: uidForEmail(USER.email), state: "running", step: "coding", transcript_ready: true, speaker_confirmed: true, rating_submitted: true }));
+    destination(SID, statusDoc({ uid: uidForEmail(USER.email), state: "running", step: "coding", transcript_ready: true, rating_submitted: true }));
     const received: unknown[] = [];
     const audio = vi.fn();
     const accepted: Schemas["CreateSessionResponse"] = { session: { id: SID, status: "awaiting_input" } };
@@ -542,15 +542,10 @@ describe("Transcript upload", () => {
 });
 
 describe("Transcript upload with the mock API", () => {
-  it.each([['Alex', 'Sam', true], ['T', 'C', false]])("%s/%s labels use the speaker gate appropriately", async (a, b, gate) => {
+  it.each([['Alex', 'Sam'], ['T', 'C']])("%s/%s labels go straight to scoring with no speaker step", async (a, b) => {
     acceptSession();
     transcriptSuccess();
-    const doc = statusDoc({ uid: uidForEmail(USER.email), state: gate ? "awaiting_input" : "running", step: gate ? null : "coding", transcript_ready: true, speaker_confirmed: !gate, rating_submitted: true });
-    destination(SID, doc);
-    if (gate) {
-      const speakers: Schemas["SpeakersView"] = { clinician_speaker: null, speakers: [a, b].map((speaker) => ({ speaker, turn_count: 1, samples: ["A synthetic example about walking outside."] })) };
-      server.use(http.get(`${BASE}/sessions/${SID}/speakers`, () => HttpResponse.json(speakers)));
-    }
+    destination(SID, statusDoc({ uid: uidForEmail(USER.email), state: "running", step: "coding", transcript_ready: true, rating_submitted: true }));
     const content = `${a}: ${'A synthetic example about walking outside. '.repeat(5)}\n${b}: ${'Another synthetic example about walking outside. '.repeat(5)}`;
     await open();
     await userEvent.click(screen.getByRole('radio', { name: 'Transcript' }));
@@ -559,11 +554,8 @@ describe("Transcript upload with the mock API", () => {
     await userEvent.click(screen.getByRole('button', { name: 'Start' }));
     await arrived(activeRender!.router);
     await screen.findByRole('list', { name: 'Progress' });
-    if (gate) expect(await screen.findByRole('heading', { name: 'Speaker Alex' })).toBeInTheDocument();
-    else {
-      await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Coding the session'));
-      expect(screen.queryByRole('heading', { name: 'Who is the clinician?' })).toBeNull();
-    }
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Coding the session'));
+    expect(screen.queryByText(/speaker|who is the clinician/i)).toBeNull();
   });
 });
 

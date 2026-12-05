@@ -39,7 +39,7 @@ bash onolys/api/scripts/dev.sh
 npm --prefix onolys/web run dev:local -- --port 5173 --strictPort
 ```
 
-`dev:local` reads the committed `.env.stack` with public dummy Firebase identifiers and loopback endpoints. The real API runs combined mode with local storage, an in-process queue and stub providers. Browser journeys exercise upload, speaker confirmation, `report_ready`, report dialogs, sample reports and voice interviews. Transient visual states use Playwright request interception to hold one response.
+`dev:local` reads the committed `.env.stack` with public dummy Firebase identifiers and loopback endpoints. The real API runs combined mode with local storage, an in-process queue and stub providers. Browser journeys exercise upload, `report_ready`, report dialogs, sample reports and voice interviews. Transient visual states use Playwright request interception to hold one response.
 
 ## Projects and evidence
 
