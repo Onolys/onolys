@@ -15,5 +15,5 @@ steps:
       - use: score.count
       - use: score.formulas
   - use: aggregate.runs
-  - {use: tips.validate, stage: tips, with: {keep: 5, report: ../../shared/report.yaml}}
+  - {use: tips.validate, stage: tips, with: {keep: 7, show: 3, report: ../../shared/report.yaml}}
   - {use: report.build, stage: assemble, with: {layout: ../../shared/report.yaml}}

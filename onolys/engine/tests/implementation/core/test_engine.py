@@ -75,6 +75,17 @@ def test_shipped_line_comparison_modes(evaluation_name, line_comparison):
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("evaluation_name", ["miti", "miti-parts", "oneshot-single", "oneshot-split"])
+def test_shipped_tips_pipelines_keep_seven_show_three(evaluation_name):
+    assert Engine.load(evaluation_name).tips_show == 3
+
+
+@pytest.mark.unit
+def test_tips_show_is_none_without_a_tips_step(tmp_path):
+    assert Engine.load(evaluation(tmp_path, [1])).tips_show is None
+
+
+@pytest.mark.unit
 def test_line_comparison_defaults_to_none(tmp_path):
     assert Engine.load(evaluation(tmp_path, [1])).line_comparison == "none"
 
