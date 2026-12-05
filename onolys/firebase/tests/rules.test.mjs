@@ -150,6 +150,27 @@ describe("every other collection is denied", () => {
   });
 });
 
+describe("feature_flags is server-only", () => {
+  const FLAG = ["feature_flags", "ai_interview"];
+
+  it("authenticated and unauthenticated clients are denied read and write", async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), ...FLAG), { enabled: true });
+    });
+    const clients = [
+      env.authenticatedContext("alice").firestore(),
+      env.unauthenticatedContext().firestore(),
+    ];
+    for (const db of clients) {
+      await assertFails(getDoc(doc(db, ...FLAG)));
+      await assertFails(getDocs(collection(db, FLAG[0])));
+      await assertFails(setDoc(doc(db, ...FLAG), { enabled: false }));
+      await assertFails(updateDoc(doc(db, ...FLAG), { enabled: false }));
+      await assertFails(deleteDoc(doc(db, ...FLAG)));
+    }
+  });
+});
+
 describe("listener cases", () => {
   it("owner subscribes right after create and succeeds", async () => {
     await createStatusDoc();
