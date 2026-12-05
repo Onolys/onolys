@@ -163,7 +163,7 @@ def defaults_from_source(src: str) -> dict[str, int]:
 
 def cap_drift(design: dict, defaults: dict[str, int]) -> list[str]:
     errs = []
-    for key in ("session_cap_day", "ai_cap_day"):
+    for key in ("session_cap_month", "ai_cap_month"):
         want = defaults.get(key)
         got = design["caps"][key]["value"]
         if want is None:
@@ -192,11 +192,11 @@ class ConfigDrift(unittest.TestCase):
     def test_cap_drift_detected(self):
         design = tomllib.loads((PKG / "design.toml").read_text(encoding="utf-8"))
         real = _defaults_from_api_config()
-        self.assertEqual(real["session_cap_day"], 10)
-        self.assertEqual(real["ai_cap_day"], 5)
-        design["caps"]["session_cap_day"]["value"] = 11
+        self.assertEqual(real["session_cap_month"], 10)
+        self.assertEqual(real["ai_cap_month"], 5)
+        design["caps"]["session_cap_month"]["value"] = 11
         self.assertEqual(len(cap_drift(design, real)), 1)
-        fake_src = "class S:\n    session_cap_day: int = Field(99, ge=0)\n    ai_cap_day: int = Field(5, ge=0)\n"
+        fake_src = "class S:\n    session_cap_month: int = Field(99, ge=0)\n    ai_cap_month: int = Field(5, ge=0)\n"
         design2 = tomllib.loads((PKG / "design.toml").read_text(encoding="utf-8"))
         self.assertEqual(len(cap_drift(design2, defaults_from_source(fake_src))), 1)
 

@@ -6,6 +6,7 @@ import categories
 import pipeline
 
 START, END = date(2026, 11, 1), date(2026, 11, 8)
+MSTART, MEND = date(2026, 11, 1), date(2026, 12, 1)
 
 
 class BillingGlueTests(unittest.TestCase):
@@ -111,34 +112,45 @@ class UsageGlueTests(unittest.TestCase):
         self.assertEqual(u["interviews"], [{"session_id": "s2", "duration_s": 120},
                                            {"session_id": None, "duration_s": 30}])
 
-    def test_counters_summed_for_days_in_window(self):
-        raw = {**self.raw(), "usage_counters": [{"date": "2026-11-02", "runs": 3, "interviews": 1},
-                                                {"date": "2026-11-05", "runs": 2, "interviews": None},
-                                                {"date": "2026-11-08", "runs": 7, "interviews": 0},
-                                                {"date": "2026-10-30", "runs": 9, "interviews": 0}]}
-        u = pipeline.usage_inputs(raw, START, END)
+    def test_counters_summed_for_whole_month_window(self):
+        raw = {**self.raw(), "usage_counters": [{"month": "2026-11", "runs": 3, "interviews": 1},
+                                                {"month": "2026-11", "runs": 2, "interviews": None},
+                                                {"month": "2026-10", "runs": 9, "interviews": 0},
+                                                {"month": "2026-12", "runs": 9, "interviews": 0}]}
+        u = pipeline.usage_inputs(raw, MSTART, MEND)
         self.assertEqual((u["counter_runs"], u["counter_interviews"]), (5, 1))
 
-    def test_run_units_match_counter_semantics(self):
-        def run(**kw):
-            return {"status": "done", "usage": None, "counted": True, "units": 1, "unit_kept": None,
-                    "cap_date": "2026-11-02", **kw}
-        raw = self.raw()
-        raw["sessions"][0]["runs"] = [run(units=3), run(counted=False), run(unit_kept=False),
-                                      run(unit_kept=True, units=2), run(cap_date="2026-11-09"), run(cap_date=None)]
-        # older session (created before the window) with a run reserved inside it still counts
-        raw["sessions"][2]["runs"] = [run(cap_date="2026-11-04")]
-        self.assertEqual(pipeline.usage_inputs(raw, START, END)["run_units"], 3 + 2 + 1 + 1)  # cap_date None -> created day
+    def test_partial_window_has_no_counter_check(self):
+        raw = {**self.raw(), "usage_counters": [{"month": "2026-11", "runs": 3, "interviews": 1}]}
+        for start, end in ((START, END), (date(2026, 11, 1), date(2026, 11, 20)), (date(2026, 10, 2), MEND)):
+            u = pipeline.usage_inputs(raw, start, end)
+            self.assertEqual([u[k] for k in ("counter_runs", "run_units", "counter_interviews", "interview_units")],
+                             [None] * 4)
 
-    def test_interview_units_skip_refunded_and_other_days(self):
+    def test_run_units_are_held_charges_of_window_months(self):
+        def sess(sid, charge, created="2026-11-02T10:00:00+00:00"):
+            return {"id": sid, "uid": None, "created_at": created, "latest_report_version": None,
+                    "transcribe_started": None, "runs": [], "recordings": [], "charge": charge}
         raw = self.raw()
-        raw["interviews"] = [{"uid": "a", "created_at": "2026-11-03T10:00:00+00:00", "reservation_date": "2026-11-03",
+        raw["sessions"] = [
+            sess("a", {"state": "held", "month": "2026-11", "units": 3}),
+            sess("b", {"state": "refunded", "month": "2026-11", "units": 1}),
+            sess("c", {"state": "held", "month": "2026-10", "units": 1}),
+            sess("d", None),
+            sess("e", {"state": "held", "month": "2026-11"}),  # units missing -> 1
+            # older session charged inside the month still counts
+            sess("old", {"state": "held", "month": "2026-11", "units": 2}, created="2026-10-01T10:00:00+00:00")]
+        self.assertEqual(pipeline.usage_inputs(raw, MSTART, MEND)["run_units"], 3 + 1 + 2)
+
+    def test_interview_units_skip_refunded_and_other_months(self):
+        raw = self.raw()
+        raw["interviews"] = [{"uid": "a", "created_at": "2026-11-03T10:00:00+00:00", "reservation_month": "2026-11",
                               "refunded": False},
-                             {"uid": "b", "created_at": "2026-11-03T10:00:00+00:00", "reservation_date": "2026-11-03",
+                             {"uid": "b", "created_at": "2026-11-03T10:00:00+00:00", "reservation_month": "2026-11",
                               "refunded": True},
-                             {"uid": "c", "created_at": "2026-11-09T10:00:00+00:00", "reservation_date": "2026-11-09",
+                             {"uid": "c", "created_at": "2026-11-09T10:00:00+00:00", "reservation_month": "2026-12",
                               "refunded": False}]
-        self.assertEqual(pipeline.usage_inputs(raw, START, END)["interview_units"], 1)
+        self.assertEqual(pipeline.usage_inputs(raw, MSTART, MEND)["interview_units"], 1)
 
     def test_no_uids_in_output(self):
         self.assertNotIn("uid", repr(pipeline.usage_inputs(self.raw(), START, END)))
