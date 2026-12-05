@@ -32,7 +32,7 @@ from onolys_api.utils.constants import (
 from onolys_api.utils.errors import ApiError
 from onolys_api.utils.http import ClientInfo
 from onolys_api.voice import docs as interview_docs
-from onolys_api.voice.docs import InterviewDoc, interview_refundable
+from onolys_api.voice.docs import InterviewDoc, backfill_reservation_month, interview_refundable
 
 
 def settle_interview(
@@ -218,7 +218,7 @@ def transition_interview(
     owned(ref, uid)
 
     def txn_fn(txn) -> dict | None:
-        data = ref.get(transaction=txn).to_dict() or {}
+        data = backfill_reservation_month(ref.get(transaction=txn).to_dict() or {})
         if data.get("uid") != uid:
             raise NotFoundError()
         if data.get("state") not in from_states:
@@ -234,7 +234,9 @@ def transition_interview(
                 field = c.KIND_FIELD["interview"]
                 usage_ref = db.client.document(paths.usage_month(uid, data["reservation_month"]))
                 used = (usage_ref.get(transaction=txn).to_dict() or {}).get(field, 0)
-                txn.set(usage_ref, {field: max(0, used - 1)}, merge=True)
+                month = data["reservation_month"]  # uid/month: the usage doc may not exist yet
+                new = {"uid": uid, "month": month, field: max(0, used - 1)}
+                txn.set(usage_ref, new, merge=True)
         txn.set(ref, data)
         return data
 

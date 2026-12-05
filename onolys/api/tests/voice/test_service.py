@@ -814,3 +814,47 @@ def test_short_interview_refunds_have_no_cap(repo):
             repo, alice, iid, ("created", "live"), "abandoned", None, (NOW, 30.0)
         )
         assert done.refunded
+
+
+def _old_interview(repo, uid, iid="i1", **extra):
+    """An interview doc as written before SP04 Task 7: `reservation_date`, no `reservation_month`."""
+    repo.client.document(f"interviews/{iid}").set(
+        {"uid": uid, "scenario_id": "s1", "voice": "Kore", "state": "created",
+         "reservation_date": "2026-11-28", **extra}
+    )  # fmt: skip
+
+
+def test_old_interview_doc_is_backfilled_on_read(repo):
+    uid = f"a-{uuid.uuid4().hex[:8]}"
+    _old_interview(repo, uid)
+    assert interview_docs.get_interview(repo, uid, "i1").reservation_month == "2026-11"
+    stored = repo.client.document("interviews/i1").get().to_dict()
+    assert stored["reservation_month"] == "2026-11"
+    assert "reservation_date" not in stored
+
+
+def test_old_interview_doc_is_backfilled_in_open_list(repo):
+    uid = f"a-{uuid.uuid4().hex[:8]}"
+    _old_interview(repo, uid)
+    assert [d.reservation_month for d in interview_docs.list_open_interviews(repo, uid)] == ["2026-11"]
+    assert repo.client.document("interviews/i1").get().to_dict()["reservation_month"] == "2026-11"
+
+
+def test_settling_an_old_interview_never_goes_negative(repo):
+    uid = f"a-{uuid.uuid4().hex[:8]}"
+    _old_interview(repo, uid)  # no usage doc for the month at all
+    got = settle_interview(repo, Settings(env="test"), uid, "i1", "abandoned", NOW)
+    assert got.refunded and got.reservation_month == "2026-11"
+    assert usage_docs.get_usage_month(repo, uid, "2026-11").interviews == 0
+    stored = repo.client.document("interviews/i1").get().to_dict()
+    assert stored["reservation_month"] == "2026-11"
+    assert "reservation_date" not in stored
+
+
+def test_interview_doc_with_neither_field_still_fails(repo):
+    uid = f"a-{uuid.uuid4().hex[:8]}"
+    repo.client.document("interviews/i1").set(
+        {"uid": uid, "scenario_id": "s1", "voice": "Kore", "state": "created"}
+    )
+    with pytest.raises(ValueError):
+        interview_docs.get_interview(repo, uid, "i1")
