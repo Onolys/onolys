@@ -66,6 +66,23 @@ For Compare, `runs` takes up to four comma-separated IDs. The backend checks the
 - A launch returns `launch_id` and `runs`. A matching active or done run returns `409 duplicate_runs` unless the caller sets `allow_duplicates`. The execution grid accepts one or three repeats and up to 499 units.
 - For a labeled run, the gold and selected transcript span must match.
 
+## Run task
+
+`POST /v1/runs` takes `task`: `coding` (the default) or `clinician_detection`. Coding requires `engines`. Detection requires `engines` to be empty. The backend stores the reserved engine value `clinician-detect`, which is not an evaluation. A detection launch creates one run per model combo, with a unit for each session and repeat, within the same 499-unit limit. It accepts chat and classifier models. `GET /v1/options` lists the tasks with their model kinds, and run summaries carry `task`.
+
+The cell worker gives the model only the first turns of the two main speakers as A and B, then compares the mapped answer with the session's clinician speaker. It saves a `detection.v1` output:
+
+| Field | Meaning |
+|---|---|
+| `schema` | `detection.v1`. |
+| `predicted`, `expected` | The detected speaker and the session's confirmed clinician speaker. |
+| `correct` | Whether they match. |
+| `first_speaker_is` | Whether the model judged the first speaker to be the clinician. |
+| `probabilities` | The model's answer probabilities. |
+| `model` | The model that answered. |
+
+A session with fewer than two speakers fails its units. The Compare report endpoints serve a detection report for detection runs. Selecting detection and coding runs together returns `422 runs_not_comparable`. The line, globals, reasoning and turn views reject detection runs with `422 unsupported_evaluation`.
+
 ## Evaluation and model kinds
 
 Model and evaluation kinds must agree. Jev uses `typesafe/jev-1.14.0/none` and returns saved classifier labels and probabilities for parts and globals. The other evaluations use chat models. Launch and rerun reject an incompatible kind with `422 model_kind_mismatch`.
