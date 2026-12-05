@@ -54,6 +54,18 @@ A **line** is an aligned clinician turn with a human label row in the coded port
 
 Line and slot scores average repeats within sessions and weight sessions equally. See [line calculations](../../../eval/core/src/onolys_eval/metrics/lines.py), [slot calculations](../../../eval/core/src/onolys_eval/metrics/slots.py) and [report metrics](../../../eval/core/src/onolys_eval/metrics/report_metrics.py).
 
+## Clinician detection
+
+A **clinician detection** run asks one question per session and repeat: which speaker is the clinician? The model sees only the first turns of the two speakers with the most words, labeled A and B in order of first appearance. Real speaker labels and roles stay hidden. Code maps the answer back to a speaker and compares it with the session's confirmed clinician. A session with fewer than two speakers fails and shows n/a. Detection compares only against other detection runs.
+
+| Metric | Computation |
+|---|---|
+| Clinician detection accuracy | Per session, the share of scored repeats that picked the right speaker. Then average over sessions with equal weight. A failed or unfinished repeat is n/a and never counts as wrong. |
+| Per-session detection | Correct repeats out of scored repeats for each session and run. This fills the per-session grid. |
+| Detection cost | Estimated USD per session and in total, from saved usage of done and failed repeats. One unpriced repeat leaves that cell unavailable. |
+
+See [detection calculations](../../../eval/core/src/onolys_eval/metrics/detection.py) and the [detection report layout](../../../eval/backend/src/onolys_eval_backend/reports/detection.yaml).
+
 ## Reliability and operations
 
 | Metric | Computation |

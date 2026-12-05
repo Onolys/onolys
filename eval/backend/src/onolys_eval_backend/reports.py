@@ -104,7 +104,7 @@ class ReportFile(_Model):
 
 
 def load_reports(directory: Path = REPORTS_DIR) -> dict[str, ReportFile]:
-    """Load one YAML per run kind and index each by the engine values it covers."""
+    """Load `miti.yaml` and `detection.yaml`, indexed by the engine values each covers."""
     kinds = report_kinds()
     expected = {directory / f"{stem}.yaml" for stem in kinds}
     unexpected = sorted(file.name for file in directory.glob("*.yaml") if file not in expected)
