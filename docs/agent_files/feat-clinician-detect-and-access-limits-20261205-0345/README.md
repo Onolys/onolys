@@ -12,7 +12,7 @@ Brief: [brainstorm.md](brainstorm.md) (approved, 31 locked decisions).
 |---|---|---|---|---|---|---|
 | 01 | Tips | Engine `keep` 5 to 7, new `show: 3`; product `getReport` trims at serve time, eval untouched | none | 1 (Phase 1) | approved | [PRD](01-tips/PRD.md) |
 | 02 | Report text | Delete "N utterances, M from the practitioner..." line (section + dialog) and its dead code | none | 2 (Phase 1) | approved | [PRD](02-report-text/PRD.md) |
-| 03 | Access flags | All flag code defaults OFF (API + web, incl. `ai_interview`); `app_access` email allowlist gate in `Authenticator`, `coding_miti` flag, web no-access view | none | 3 (Phase 1) | approved | [PRD](03-access-flags/PRD.md) |
+| 03 | Access flags | Flag model `{enabled, memberOf}` per doc, all flags OFF by default (no code defaults); `app_access` email allowlist gate in `Authenticator`, `coding_miti` flag, web no-access view | none | 3 (Phase 1) | approved | [PRD](03-access-flags/PRD.md) |
 | 04 | Monthly caps | UTC month caps (upload 10, interview 5), charge at submit, one refund hook, day-cap code deleted | none; must merge before 05 | 4 (Phase 2) | approved | [PRD](04-monthly-caps/PRD.md) |
 | 05 | Run queue | New `queued` ("Waiting") state, auto-start on every run release, sweep backup, delete `POST /sessions/{id}/runs` + Start button | 04 | 5 (Phase 2) | approved | [PRD](05-run-queue/PRD.md) |
 | 06 | Credits alert | `provider_credits_exhausted` permanent code (no retry, refunded) + prod alert policy with one-line code list (owns the list) | none (refund via 04) | 6 (Phase 1, own small PR) | approved | [PRD](06-credits-alert/PRD.md) |
@@ -70,7 +70,7 @@ Owner decisions:
 - [RESOLVED: upload file-check failures (`audio_unreadable`, `unsupported_audio`, `audio_too_large`, `audio_too_long`) are refunded in the discard transaction; docstring/docs fixed (owner)] SP04.
 - [RESOLVED: `clinician_detection_failed` added to the immediate-alert list in `alerts.tf`; SP07 adds the one line, SP06 owns the list (owner)] Cross-cutting (SP06, SP07).
 - [RESOLVED: one LLM call (~1-3 s) on `PUT /transcript` accepted, 30 s deadline (owner)] SP07.
-- [RESOLVED: every flag's code default is OFF in API and web, incl. `ai_interview`; owner enables via Firestore; dev/emulator/e2e seeds turn all three on; `/me` failure shows no-access state, accepted risk (owner)] SP03.
+- [RESOLVED: flag model is one doc per flag `{enabled, memberOf}` (old override fields removed); every flag OFF unless `enabled: true`, no code defaults (API `FLAG_DEFAULTS` -> name-only registry, web deleted); owner creates docs after deploy, product closed until then (owner); dev/emulator/e2e seeds turn all three on; `/me` failure shows no-access state, accepted risk (owner)] SP03.
 - [RESOLVED: Anthropic credit-balance fixture is a temporary placeholder (SDK exception class + remembered text); real body will be reported by the owner when hit (owner)] SP06. [DEFERRED] replace with the real body.
 Defaults taken:
 - [RESOLVED: default - signature param plus load-time check for `show`] SP01.
@@ -94,8 +94,8 @@ Defaults taken:
 - [RESOLVED: default - correct iff equals the pinned speaker] SP08.
 
 ## Manual steps (owner-only)
-- SP03 (BEFORE PR 3 deploys; every flag code default is off, so a missing doc turns the feature off): in prod Firestore create `feature_flags/app_access` (`enabled: true` for allow-all, or `enabled: false` with lowercase emails in `users_on`, incl. owner), `feature_flags/coding_miti` (`enabled: true`) and `feature_flags/ai_interview` (`enabled: true`). Without the last two, upload and AI-interview features vanish.
-- SP03: staging gets the same three docs before staging deploys.
-- SP03: tick the PR-description checklist; verify a listed account loads `/new` with both cards and an unlisted one sees the no-access view. Later: add email to `users_on` (~1-2 min lag); switch a feature off via its doc `enabled: false`.
+- SP03 (AFTER PR 3 deploys; every flag is off until its doc says `enabled: true`, so the product is closed for everyone until then, accepted): in prod Firestore create `feature_flags/app_access` (`enabled: true`; add lowercase emails in `memberOf` incl. owner only to restrict to a list), `feature_flags/coding_miti` (`enabled: true`) and `feature_flags/ai_interview` (`enabled: true`).
+- SP03: staging gets the same three docs after its deploy.
+- SP03: tick the PR-description checklist; verify a listed account loads `/new` with both cards and an unlisted one sees the no-access view. Later: add email to `app_access.memberOf` (~1-2 min lag); switch a feature off via its doc `enabled: false`.
 - SP04: if any environment sets a `session_cap_day` Terraform override, rename to `session_cap_month` before apply (none found in repo).
 - SP06: no manual capture step (placeholder fixture; owner reports the real Anthropic body when hit).
