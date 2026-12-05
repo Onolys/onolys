@@ -24,6 +24,7 @@ from onolys_api.utils import paths
 from onolys_api.utils.config import Settings
 from onolys_api.utils.constants import (
     DETECTION_DEADLINE_S,
+    ERROR_CREDITS_EXHAUSTED,
     ERROR_DEADLINE_EXCEEDED,
     ERROR_UPSTREAM_UNAVAILABLE,
     SAMPLE_MAX_CHARS,
@@ -114,6 +115,10 @@ def _detect_before_charge(
         if classify(exc).code in (ERROR_UPSTREAM_UNAVAILABLE, ERROR_DEADLINE_EXCEEDED):
             raise ApiError.of(
                 503, "upstream_unavailable", "Service temporarily unavailable."
+            ) from None
+        if classify(exc).code == ERROR_CREDITS_EXHAUSTED:  # SP06 code passes through unchanged
+            raise ApiError.of(
+                502, ERROR_CREDITS_EXHAUSTED, "Something went wrong on our side. Try again later."
             ) from None
         raise ApiError.of(
             502, "clinician_detection_failed", "The clinician could not be identified."

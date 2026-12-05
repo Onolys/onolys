@@ -324,9 +324,12 @@ def make_transcribe_handler(
             advance(ctx.db, uid, sid, to=SESSION_AWAITING_INPUT, step=None,
                     flags={"transcript_ready": True, "speaker_confirmed": True},
                     only_from=(SESSION_TRANSCRIBING,), extra_fields=stored)  # fmt: skip
-        except ApiError:  # cancelled between the check and the write: leave it cancelled
-            ensure_active(ctx.db, blobs, uid, sid)
-            raise
+        except ApiError:
+            ensure_active(ctx.db, blobs, uid, sid)  # cancelled between check and write: stays so
+            if sessions_docs.get_session(ctx.db, uid, sid).state not in AFTER_TRANSCRIBE:
+                raise
+            # a concurrent delivery of the same job (an earlier poll still running when a later
+            # one was queued) committed the write first: finish like a redelivery
         finish(ctx)
         first_run_hook(ctx.db, ctx.queue, uid, sid)
 

@@ -7,7 +7,7 @@ from helpers.cards import valid_card
 from helpers.transcript_upload import WORDS, auth_headers, create, document, upload
 from helpers.transcript_upload import queue as queue
 from helpers.transcription import CountingLLM
-from onolys_engine import LLMBadOutput, LLMUnavailable
+from onolys_engine import LLMBadOutput, LLMCreditsExhausted, LLMUnavailable
 
 from onolys_api.sessions import docs as sessions_docs
 from onolys_api.sessions import inputs
@@ -70,6 +70,7 @@ async def test_busy_user_queues_the_run(client, app, queue, llm):
     [
         (LLMUnavailable("down"), 503, "upstream_unavailable"),
         (LLMBadOutput("bad"), 502, "clinician_detection_failed"),
+        (LLMCreditsExhausted("402"), 502, "provider_credits_exhausted"),
     ],
 )
 async def test_detection_failure_writes_and_charges_nothing(
