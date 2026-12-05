@@ -659,7 +659,7 @@ describe("session page: failure cards", () => {
         expect(text).toMatch(/isn't possible at this stage/i);
         expect(text).toContain("Reference: req_abc123");
       });
-      expect(track).toHaveBeenCalledExactlyOnceWith("coding_retry", { outcome: "error", reason: "other" });
+      expect(track).toHaveBeenCalledExactlyOnceWith("coding_retry", { outcome: "error", reason: "invalid_state" });
     } finally {
       vi.useRealTimers();
     }

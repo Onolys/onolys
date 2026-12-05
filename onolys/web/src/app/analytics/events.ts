@@ -20,6 +20,10 @@ export const REASONS = [
   "upstream",
   "cap_reached",
   "invalid_file",
+  "invalid_input",
+  "invalid_state",
+  "not_allowed",
+  "browser_blocked",
   "other",
 ] as const;
 
