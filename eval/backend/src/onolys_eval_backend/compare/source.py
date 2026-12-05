@@ -12,7 +12,12 @@ from onolys_eval_backend import eval_view
 from onolys_eval_backend.access import can_read_run
 from onolys_eval_backend.catalog import read_dataset
 from onolys_eval_backend.compare.errors import CompareError, GoldHashMismatch, ReadLimitExceeded
-from onolys_eval_backend.constants import GOLD_PREFIX, MAX_COMPARE_ATTEMPTS, MAX_UNITS
+from onolys_eval_backend.constants import (
+    GOLD_PREFIX,
+    MAX_COMPARE_ATTEMPTS,
+    MAX_UNITS,
+    task_of_engine,
+)
 from onolys_eval_backend.eval_sessions import (
     EvalSession,
     canonical_sha256,
@@ -36,10 +41,11 @@ class ServiceEvalRunSource:
         self._cells: dict[str, list[dict]] = {}
         self._sessions: dict[str, EvalSession] = {}
 
-    def authorize_runs(self, run_ids: Sequence[str]) -> None:
-        """Check every run before the first projected cell or blob read."""
+    def authorize_runs(self, run_ids: Sequence[str]) -> set[str]:
+        """Check every run before the first projected cell or blob read; return the run kinds."""
         self._authorized = {rid: self._read_authorized(rid) for rid in run_ids}
         self._sessions.clear()
+        return {task_of_engine(doc["engine"]) for doc in self._authorized.values()}
 
     def _read_authorized(self, run_id: str) -> dict:
         """Read a run while giving missing and inaccessible runs the same result."""

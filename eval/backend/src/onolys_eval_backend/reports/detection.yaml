@@ -1,0 +1,16 @@
+# Loaded by onolys_eval_backend.reports:load_reports -> ReportFile
+title: Clinician detection
+tabs:
+  - id: clinician-detection
+    title: Clinician detection
+    sections:
+      - id: leaderboard
+        title: Leaderboard
+        caption: Sessions have equal weight; repeats are averaged within each session.
+        metrics: [clinician_detection_accuracy, detection_cost, ops_failures]
+        chart: {use: table.ranked, with: {sort: clinician_detection_accuracy, order: desc}}
+      - id: sessions
+        title: Per session
+        caption: Correct repeats out of scored repeats, for each session and run.
+        metrics: [detection_item]
+        chart: {use: heatmap.grid, with: {rows: session, cols: combo}}

@@ -10,7 +10,8 @@ from helpers.snapshots import CompactJSONSnapshotExtension, ignore_elapsed_s, ro
 from onolys_engine import Engine
 from onolys_eval.gold import COUNT_IDS
 
-from onolys_eval_backend.reports import load_reports
+from onolys_eval_backend.constants import DETECT_ENGINE
+from onolys_eval_backend.reports import REPORTS_DIR, load_reports
 
 
 @pytest.fixture
@@ -51,7 +52,16 @@ tabs:
 
 def test_shipped_reports_load():
     reports = load_reports()
-    assert list(reports) == Engine.evaluations()
+    assert list(reports) == [*Engine.evaluations(), DETECT_ENGINE]
+    assert reports[DETECT_ENGINE].id == "detection"
+    assert reports[DETECT_ENGINE].model_dump()["evaluations"] == [DETECT_ENGINE]
+    detection = reports[DETECT_ENGINE]
+    assert [t.id for t in detection.tabs] == ["clinician-detection"]
+    assert [s.id for s in detection.tabs[0].sections] == ["leaderboard", "sessions"]
+    assert [m.use for m in detection.tabs[0].sections[0].metrics] == [
+        "clinician_detection_accuracy", "detection_cost", "ops_failures"]
+    assert detection.tabs[0].sections[1].chart.model_dump(by_alias=True) == {
+        "use": "heatmap.grid", "with": {"rows": "session", "cols": "combo"}}
     assert reports["miti"].id == "miti"
     assert reports["miti-parts"] is reports["miti"]
     assert reports["miti-jev"] is reports["miti"]
@@ -105,6 +115,12 @@ def test_missing_miti_report_is_a_load_error(tmp_path):
         load_reports(tmp_path)
 
 
+def test_missing_detection_report_is_a_load_error(tmp_path):
+    write(tmp_path, "miti", MINIMAL.format(metrics="count_error"))
+    with pytest.raises(ValueError, match="Missing report file: detection.yaml"):
+        load_reports(tmp_path)
+
+
 def test_unknown_key_is_a_load_error(tmp_path):
     write(tmp_path, "miti", MINIMAL.format(metrics="count_error") + "extra: 1\n")
     with pytest.raises(ValueError):
@@ -114,6 +130,7 @@ def test_unknown_key_is_a_load_error(tmp_path):
 def test_new_report_is_one_yaml_with_no_code(tmp_path, served, monkeypatch):
     from onolys_eval_backend import app
     write(tmp_path, "miti", MINIMAL.format(metrics="count_error, ops_cost"))
+    (tmp_path / "detection.yaml").write_text((REPORTS_DIR / "detection.yaml").read_text())
     monkeypatch.setattr(app, "load_reports", lambda: load_reports(tmp_path))
     get, _, _, seeded = served("counts_golden")
     assert get().json()["evaluation"] == "miti"

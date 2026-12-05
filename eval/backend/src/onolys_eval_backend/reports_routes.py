@@ -22,9 +22,10 @@ from onolys_eval.summary.source import SourceNotFound
 from onolys_eval.summary.transcript_view import TranscriptChanged
 
 from onolys_eval_backend.compare.data import CompareData
+from onolys_eval_backend.compare.detection import DetectionData
 from onolys_eval_backend.compare.global_view import session_globals, verified_evidence
 from onolys_eval_backend.compare.loader import CompareLoader, CompareProjection
-from onolys_eval_backend.compare.request import load_saved_view, load_view
+from onolys_eval_backend.compare.request import load_report_view, load_saved_view, load_view
 from onolys_eval_backend.compare.responses import (
     CompareAllLines,
     CompareGlobals,
@@ -42,6 +43,7 @@ from onolys_eval_backend.reports import evaluate
 
 compare_router = APIRouter(prefix="/v1/compare")
 CompareView = Annotated[CompareData, Depends(load_view)]
+ReportView = Annotated[CompareData | DetectionData, Depends(load_report_view)]
 SavedView = Annotated[tuple[CompareLoader, CompareProjection, list[str]], Depends(load_saved_view)]
 
 
@@ -89,16 +91,16 @@ def _codes():
 
 
 @compare_router.get("/reports", response_model=Reports)
-def list_reports(request: Request, data: CompareView):
+def list_reports(request: Request, data: ReportView):
     """List the report tabs and count code definitions for the selected comparison."""
     family = _report_file(request, data)
     return {"evaluation": family.id,
             "tabs": [{"id": tab.id, "title": tab.title} for tab in family.tabs],
-            "codes": _codes()}
+            "codes": [] if isinstance(data, DetectionData) else _codes()}
 
 
 @compare_router.get("/reports/{tab_id}", response_model=Report)
-def get_report(request: Request, tab_id: str, data: CompareView):
+def get_report(request: Request, tab_id: str, data: ReportView):
     """Get the selected report tab with computed metrics, coverage, and cohort information."""
     family = _report_file(request, data)
     tab = next((tab for tab in family.tabs if tab.id == tab_id), None)
@@ -107,6 +109,8 @@ def get_report(request: Request, tab_id: str, data: CompareView):
             ErrorCode.NOT_FOUND,
             detail=f"tab_id did not match any of the {len(family.tabs)} tabs in report {family.id}",
         )
+    if isinstance(data, DetectionData):
+        return {**evaluate(tab, data, data.keys), "meta": {**data.envelope(), "cohorts": {}}}
     return {**evaluate(tab, data, data.keys),
             "meta": {**envelope(data), "cohorts": data.metrics.cohorts}}
 

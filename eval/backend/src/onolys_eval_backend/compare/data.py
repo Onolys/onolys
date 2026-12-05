@@ -74,10 +74,10 @@ class CompareData:
         return None if ok else NO_LINE_LABELS if need == "human_lines" else NOT_LABELED
 
 
-def load_projection(loader: CompareLoader, run_ids: Sequence[str]) -> CompareProjection:
-    """Load saved runs and check that the selection is ready for comparison."""
+def read_selected(run_ids: Sequence[str], read):
+    """Call `read` for the selected runs; a missing, changed or oversized input is a `CompareError`."""
     try:
-        projection = loader.load(run_ids)
+        return read()
     except SourceNotFound as exc:
         raise CompareError(
             ErrorCode.NOT_FOUND,
@@ -92,11 +92,21 @@ def load_projection(loader: CompareLoader, run_ids: Sequence[str]) -> ComparePro
             ErrorCode.INVALID_PARAMETERS,
             f"at least one of the {len(run_ids)} selected runs exceeds the compare read limit",
         ) from exc
-    blocked = gate(projection.group, projection.attempts)
+
+
+def require_ready(run_ids: Sequence[str], group: dict, attempts: list[dict]) -> None:
+    """Raise unless every selected run has ended and can be compared."""
+    blocked = gate(group, attempts)
     if blocked:
         raise CompareError(
             ErrorCode.INVALID_STATE, f"runs {sorted(run_ids)} cannot be compared yet: {blocked}"
         )
+
+
+def load_projection(loader: CompareLoader, run_ids: Sequence[str]) -> CompareProjection:
+    """Load saved runs and check that the selection is ready for comparison."""
+    projection = read_selected(run_ids, lambda: loader.load(run_ids))
+    require_ready(run_ids, projection.group, projection.attempts)
     return projection
 
 
