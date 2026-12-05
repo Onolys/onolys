@@ -9,6 +9,7 @@ import { useUploadLimits } from "../../api/useUploadLimits";
 import { audioAccept } from "../../api/uploadLimits";
 import type { UploadLimits } from "../../api/types";
 import { ErrorCard } from "../../api/ErrorCard";
+import { reasonForError, track } from "../../app/analytics";
 import { FileNotices } from "./FileNotices";
 import { prepareUpload } from "./startUpload";
 import { getJob, subscribeRegistry, type UploadJob } from "./uploader";
@@ -22,6 +23,14 @@ function useJob(sessionId: string): UploadJob | undefined {
   return useSyncExternalStore(subscribeRegistry, () => getJob(sessionId));
 }
 
+/** Record a user-started upload retry once its run ends; a cancelled or replaced run has no outcome. */
+async function trackRetry(run: Promise<void> | undefined, job: UploadJob | undefined): Promise<void> {
+  await run;
+  const state = job?.getState();
+  if (state?.phase === "done") track("upload_retry", { outcome: "success" });
+  else if (state?.phase === "failed") track("upload_retry", { outcome: "error", reason: reasonForError(state.error?.code) });
+}
+
 /** Never-uploaded session: pick the file again, get a fresh URL, upload, complete. */
 function ResumeUpload({ sessionId, limits }: { sessionId: string; limits?: UploadLimits }) {
   const client = useApiClient();
@@ -30,9 +39,11 @@ function ResumeUpload({ sessionId, limits }: { sessionId: string; limits?: Uploa
   const resume = useMutation({
     mutationFn: async (f: File) => {
       await prepareUpload(client, sessionId, f);
-      void getJob(sessionId)?.start();
+      const job = getJob(sessionId);
+      void trackRetry(job?.start(), job);
     },
-    onError: () => {
+    onError: (error) => {
+      track("upload_retry", { outcome: "error", reason: reasonForError(error) });
       busy.current = false;
     },
   });
@@ -123,7 +134,15 @@ export function UploadSlot({
           </p>
           {state.attempt > 0 ? <p className={NOTE}>Trying again…</p> : null}
           {state.phase === "uploading" ? (
-            <Button type="button" variant="outline" className="justify-self-start" onClick={() => job.cancel()}>
+            <Button
+              type="button"
+              variant="outline"
+              className="justify-self-start"
+              onClick={() => {
+                job.cancel();
+                track("upload_cancel", { outcome: "success" });
+              }}
+            >
               Cancel upload
             </Button>
           ) : null}
@@ -133,7 +152,7 @@ export function UploadSlot({
       {state.phase === "failed" || state.phase === "cancelled" ? (
         <>
           <ErrorNote role="alert">{state.phase === "cancelled" ? "Upload cancelled." : failureMessage}</ErrorNote>
-          <Button type="button" className="justify-self-start" onClick={() => void job.retry()}>
+          <Button type="button" className="justify-self-start" onClick={() => void trackRetry(job.retry(), job)}>
             Retry upload
           </Button>
         </>

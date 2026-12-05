@@ -50,6 +50,8 @@ export const EVENTS = {
   coding_retry: { outcome: OUTCOMES, reason: REASONS },
   session_cancel: { outcome: OUTCOMES, reason: REASONS },
   session_delete: { outcome: OUTCOMES, reason: REASONS },
+  upload_retry: { outcome: OUTCOMES, reason: REASONS },
+  upload_cancel: { outcome: OUTCOMES },
   speaker_confirm: { outcome: OUTCOMES, reason: REASONS },
   report_section_view: { section: ["glance", "feedback", "counts", "transcript"] },
   interview_create: { outcome: OUTCOMES, reason: REASONS },
