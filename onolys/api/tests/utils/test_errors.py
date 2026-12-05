@@ -24,6 +24,7 @@ def test_schema_enum_matches_codes_and_has_public_codes(schema):
         "transcription_failed",
         "rating_invalid",
         "daily_cap_reached",
+        "monthly_cap_reached",
         "interview_cap_reached",
         "concurrent_runs",
         "email_unverified",
@@ -32,7 +33,6 @@ def test_schema_enum_matches_codes_and_has_public_codes(schema):
         "feature_disabled",
     ):
         assert new in enum
-    assert "monthly_cap_reached" not in enum
     assert schema["properties"]["schema_version"] == {"const": "0.0.1"}
 
 
@@ -57,7 +57,7 @@ def test_period_omitted_by_default(schema):
     assert "period" not in ApiError.of(429, "daily_cap_reached", "x").details[0]
 
 
-@pytest.mark.parametrize("bad", ["week", "month", "", None, 1])
+@pytest.mark.parametrize("bad", ["week", "year", "", None, 1])
 def test_schema_rejects_bad_period(schema, bad):
     body = error_body(429, "m", [{"code": "daily_cap_reached", "message": "m", "period": bad}])
     with pytest.raises(jsonschema.ValidationError):

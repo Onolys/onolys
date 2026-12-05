@@ -131,6 +131,7 @@ HELD_ERROR_CODE = {
     "concurrent": "concurrent_runs",
 }
 DAILY_MESSAGE = "Daily run limit reached."
+MONTHLY_MESSAGE = "Monthly run limit reached."
 CONCURRENT_MESSAGE = "Too many runs in progress."
 INTERVIEW_DAILY_MESSAGE = "Daily AI interview limit reached."
 

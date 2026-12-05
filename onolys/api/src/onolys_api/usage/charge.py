@@ -11,14 +11,17 @@ from pydantic import ValidationError
 
 from onolys_api.external.firestore.store import Db, NotFoundError, in_transaction, owned
 from onolys_api.runs import docs as run_docs
+from onolys_api.tasks.errors import kind_for_code
 from onolys_api.usage.limits import (
     Kind,
     LimitDefaults,
     ReserveUsageOutcome,
+    decide_charge,
     decide_reserve,
 )
 from onolys_api.utils import constants as c
 from onolys_api.utils import paths
+from onolys_api.utils.errors import ApiError
 
 
 def invalid_run_snapshot(exc: ValidationError) -> bool:
@@ -155,3 +158,58 @@ def release_run_slot(
         return in_transaction(db, txn_fn)
     except GoogleNotFound:  # the run's session was deleted under it
         raise NotFoundError() from None
+
+
+# --- Monthly charge on the session doc (`session.charge = {month, units, state}`) ---
+
+
+def refund_applies(failure) -> bool:
+    """The refund rule over a stored failure (anything with `.code` and `.kind`): a system
+    failure (`transient`, `permanent_internal`, unknown codes included) refunds, and so does
+    `speakers_not_separated`; every other `user_file` failure keeps the unit."""
+    kind = failure.kind or kind_for_code(failure.code)
+    return kind != c.FAILURE_USER_FILE or failure.code == "speakers_not_separated"
+
+
+def read_charge_usage(db: Db, txn, uid: str, month: str | None):
+    """Read the usage doc of `month` (a charge's month, never the current one). Call before any
+    write in the transaction. Returns `(ref, data)`; `(None, {})` when there is no month."""
+    if not month:
+        return None, {}
+    ref = db.client.document(paths.usage_month(uid, month))
+    return ref, ref.get(transaction=txn).to_dict() or {}
+
+
+def charge_in_transaction(
+    txn, session_ref, session: dict, usage_ref, usage: dict, user: dict, uid: str, month: str,
+    units: int, defaults: LimitDefaults,
+) -> bool:
+    """Take `units` of the month's upload allowance and mark the session charge `held`, in the
+    caller's transaction (all reads, incl. `read_charge_usage`, already done). Returns False
+    with nothing written when the session is already `held` (repeat submit) or linked to an
+    interview (never charged); raises 429 `monthly_cap_reached` when the units do not fit."""
+    if session.get("interview_id") or (session.get("charge") or {}).get("state") == "held":
+        return False
+    if decide_charge(user, usage, "eval", defaults, units) != "ok":
+        raise ApiError.of(429, "monthly_cap_reached", c.MONTHLY_MESSAGE, period="month")
+    field = c.KIND_FIELD["eval"]
+    txn.set(
+        usage_ref, {"uid": uid, "month": month, field: usage.get(field, 0) + units}, merge=True
+    )
+    txn.set(
+        session_ref, {"charge": {"month": month, "units": units, "state": "held"}}, merge=True
+    )
+    return True
+
+
+def refund_in_transaction(txn, session_ref, session: dict, usage_ref, usage: dict) -> bool:
+    """Give a `held` charge back to the usage doc of `charge.month` and mark it `refunded`, in
+    the caller's transaction (reads done; the caller applied `refund_applies`). `charge.state`
+    is the idempotency key: any other state returns False and writes nothing."""
+    charge = session.get("charge") or {}
+    if charge.get("state") != "held" or usage_ref is None:
+        return False
+    field = c.KIND_FIELD["eval"]
+    txn.set(usage_ref, {field: max(0, usage.get(field, 0) - charge.get("units", 1))}, merge=True)
+    txn.set(session_ref, {"charge": {"state": "refunded"}}, merge=True)
+    return True

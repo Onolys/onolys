@@ -299,7 +299,7 @@ KIND_CASES = [
     ("too_long", lambda: SessionTooLong(SECRET), "session_too_long", U),
     ("no_speech", lambda: AdapterError("no_speech"), "no_speech", U),
     ("not_separated", lambda: AdapterError("speakers_not_separated"), "speakers_not_separated", U),
-    ("adapter_transcription", lambda: AdapterError(TRANSCRIBE), TRANSCRIBE, U),
+    ("adapter_transcription", lambda: AdapterError(TRANSCRIBE), TRANSCRIBE, P),
 ]  # fmt: skip
 
 
@@ -325,8 +325,8 @@ def test_classify_never_reads_provider_error_text(stage):
 
 
 def test_stt_stage_kinds():
-    assert classify(SttProviderError(SECRET), "stt") == ("transcription_failed", U)
-    assert classify(InvalidArgument(SECRET), "stt") == ("transcription_failed", U)
+    assert classify(SttProviderError(SECRET), "stt") == ("transcription_failed", P)
+    assert classify(InvalidArgument(SECRET), "stt") == ("transcription_failed", P)
     assert classify(ServiceUnavailable(SECRET), "stt") == (UPSTREAM, T)
     assert classify(_transient_provider_error(), "stt") == (UPSTREAM, T)
 
@@ -336,7 +336,7 @@ def test_repeated_transient_stt_stays_upstream_unavailable():
     assert to_public(ServiceUnavailable(SECRET), "stt") == (UPSTREAM, True)
     assert classify(ServiceUnavailable(SECRET), "stt") == (UPSTREAM, T)
     assert classify(_transient_provider_error(), "stt") == (UPSTREAM, T)
-    assert classify(SttProviderError(SECRET), "stt") == ("transcription_failed", U)
+    assert classify(SttProviderError(SECRET), "stt") == ("transcription_failed", P)
 
 
 def test_kind_by_code_covers_every_public_message_code():

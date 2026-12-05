@@ -73,6 +73,7 @@
               "transcription_failed",
               "rating_invalid",
               "daily_cap_reached",
+              "monthly_cap_reached",
               "interview_cap_reached",
               "concurrent_runs",
               "email_unverified",
@@ -106,9 +107,10 @@
           },
           "period": {
             "enum": [
-              "day"
+              "day",
+              "month"
             ],
-            "description": "Which usage period was exhausted. Set on `daily_cap_reached` and `interview_cap_reached`."
+            "description": "Which usage period was exhausted. Set on `daily_cap_reached`, `monthly_cap_reached` and `interview_cap_reached`."
           }
         }
       }
