@@ -432,7 +432,7 @@ export interface paths {
         get: operations["getTranscript"];
         /**
          * Upload a transcript.v1 JSON or label-prefixed UTF-8 text file
-         * @description Created sessions only. Maximum 1 MiB. Needs at least two speakers (422 `speakers_not_separated`). A transcript without full roles has its clinician detected before anything is charged or stored: 503 `upstream_unavailable` (retry) or 502 `clinician_detection_failed` cost nothing. May start the first run.
+         * @description Created sessions only. Maximum 1 MiB. Needs at least two speakers (422 `speakers_not_separated`). A transcript without full roles has its clinician detected before anything is charged or stored: 503 `upstream_unavailable` (retry), 503 `provider_credits_exhausted` or 502 `clinician_detection_failed` cost nothing. May start the first run.
          */
         put: operations["uploadTranscript"];
         post?: never;

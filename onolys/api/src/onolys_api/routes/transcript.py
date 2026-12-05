@@ -40,8 +40,9 @@ def _public_error(error: TranscriptInputError) -> ApiError:
     description=(
         "Created sessions only. Maximum 1 MiB. Needs at least two speakers (422 "
         "`speakers_not_separated`). A transcript without full roles has its clinician detected "
-        "before anything is charged or stored: 503 `upstream_unavailable` (retry) or 502 "
-        "`clinician_detection_failed` cost nothing. May start the first run."
+        "before anything is charged or stored: 503 `upstream_unavailable` (retry), 503 "
+        "`provider_credits_exhausted` or 502 `clinician_detection_failed` cost nothing. May start "
+        "the first run."
     ),
     openapi_extra={
         "requestBody": {

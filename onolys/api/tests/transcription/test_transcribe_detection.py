@@ -153,3 +153,20 @@ def test_cancel_during_detection_stays_cancelled(make_env):
     assert env.hook_calls == []
     with pytest.raises(Exception):  # noqa: B017 - no transcript was stored
         sessions_docs.get_transcript(env.db, UID, SID, TRANSCRIPT_ID)
+
+
+def test_concurrent_delivery_that_loses_the_write_finishes_like_a_redelivery(make_env):
+    """Two polls of one job both reach the write: the loser finds `awaiting_input` (409) and
+    must finish and start the run, not fail the step with internal_error."""
+
+    def lose_race(*a, **kw):
+        advance(*a, **kw)  # the other delivery commits first
+        return advance(*a, **kw)  # this one is rejected by only_from
+
+    env = make_env(advance_hook=lose_race)
+    env.start()
+    env.run_polls()
+    s = env.session
+    assert s.state == "awaiting_input" and s.error is None
+    assert s.steps["transcribe"].status == "done"
+    assert env.hook_calls == [(UID, SID)]

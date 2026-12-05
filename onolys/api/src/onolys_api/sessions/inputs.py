@@ -108,8 +108,11 @@ def _detect_before_charge(
     except PermanentError:
         raise ApiError(ErrorCode.CLINICIAN_DETECTION_FAILED) from None
     except Exception as exc:  # noqa: BLE001 - mapped to a stable public code
-        if classify(exc).code in (ErrorCode.UPSTREAM_UNAVAILABLE, ErrorCode.DEADLINE_EXCEEDED):
+        code = classify(exc).code
+        if code in (ErrorCode.UPSTREAM_UNAVAILABLE, ErrorCode.DEADLINE_EXCEEDED):
             raise ApiError(ErrorCode.UPSTREAM_UNAVAILABLE) from None
+        if code is ErrorCode.PROVIDER_CREDITS_EXHAUSTED:  # passes through unchanged
+            raise ApiError(code) from None
         raise ApiError(ErrorCode.CLINICIAN_DETECTION_FAILED) from None
     return detection.speaker, {
         "speaker": detection.speaker, "model": detection.model, "metrics": metrics.snapshot(),
