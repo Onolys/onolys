@@ -40,9 +40,8 @@ describe("CodedTranscriptDialog", () => {
     );
     expect(isOpen()).toBe(true);
     const d = dlg();
-    expect(
-      within(d).getByText(/54 utterances, 27 from the practitioner/),
-    ).toBeTruthy();
+    expect(within(d).getByRole("heading", { name: "Coded transcript" })).toBeTruthy();
+    expect(within(d).queryByText(/from the practitioner/)).toBeNull();
   });
 
   it("is 80vw wide on desktop with the shared dialog's sm width cap defeated, full-screen on mobile", () => {
