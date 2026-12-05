@@ -8,7 +8,11 @@ from datetime import datetime
 from cachetools import TTLCache
 
 from onolys_api.external.firestore.doc import utcnow
-from onolys_api.external.firestore.store import Db, NotFoundError, get_unowned_doc
+from onolys_api.external.firestore.store import (
+    Db,
+    NotFoundError,
+    get_unowned_doc,  # noqa: TID251 — flag docs are global config with no owner.
+)
 from onolys_api.flags.docs import FlagDoc
 from onolys_api.utils import log, paths
 from onolys_api.utils.constants import (
@@ -37,8 +41,10 @@ class FlagService:
         if name not in FLAG_DEFAULTS:
             raise KeyError(name)
         with self._lock:
-            if name in self._cache:
-                return self._cache[name]
+            try:
+                return self._cache[name]  # one lookup: a check then a read can straddle expiry
+            except KeyError:
+                pass
         doc = self._read(name)
         with self._lock:
             self._cache[name] = doc

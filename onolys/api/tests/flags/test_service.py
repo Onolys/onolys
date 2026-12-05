@@ -21,9 +21,20 @@ class Clock:
 
     def __init__(self) -> None:
         self.now = datetime(2026, 12, 5, 12, 0, tzinfo=UTC)
+        self._jump: tuple[int, float] | None = None
 
     def __call__(self) -> datetime:
-        return self.now
+        now = self.now
+        if self._jump is not None:
+            calls, seconds = self._jump
+            self._jump = None if calls == 1 else (calls - 1, seconds)
+            if calls == 1:
+                self.advance(seconds)  # later readings see the jump, this one does not
+        return now
+
+    def jump_after_calls(self, calls: int, seconds: float) -> None:
+        """Advance the clock by `seconds` right after the `calls`-th reading from now."""
+        self._jump = (calls, seconds)
 
     def advance(self, seconds: float) -> None:
         self.now += timedelta(seconds=seconds)
@@ -135,6 +146,15 @@ def test_one_read_within_the_ttl_and_one_more_after(flags, db, clock, monkeypatc
     clock.advance(2)
     assert flags.evaluate(FLAG, EMAIL) is True
     assert len(reads) == 2
+
+
+def test_entry_expiring_between_cache_checks_does_not_raise(flags, db, clock):
+    put(db, {"enabled": False})
+    assert flags.evaluate(FLAG, EMAIL) is False
+    # The TTL cache reads the clock once per check; expire the entry after the first reading.
+    clock.jump_after_calls(1, c.FLAG_CACHE_TTL_S + 1)
+    put(db, {"enabled": True})
+    assert flags.evaluate(FLAG, EMAIL) in (True, False)  # no KeyError, so no 500
 
 
 def test_a_missing_doc_is_cached_too(flags, db, clock, monkeypatch):

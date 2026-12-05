@@ -111,7 +111,5 @@ markers = [
 [tool.ruff.lint.per-file-ignores]
 "!src/**" = ["D101", "D102", "D103"]
 "tests/**" = ["E501"]
-# Flag docs are global config with no owner, read through the ownerless helper.
-"src/onolys_api/flags/service.py" = ["TID251"]
 # The Firestore contract tests exercise the explicit ownerless API itself.
 "tests/external/firestore/test_documents.py" = ["TID251"]
