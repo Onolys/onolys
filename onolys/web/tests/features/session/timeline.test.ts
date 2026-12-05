@@ -11,6 +11,7 @@ const STATES: SessionState[] = [
   "validating",
   "transcribing",
   "awaiting_input",
+  "queued",
   "running",
   "report_ready",
   "failed",
@@ -159,6 +160,7 @@ describe("deriveTimeline: hint", () => {
     ["validating", null],
     ["transcribing", null],
     ["running", null],
+    ["queued", "You can leave this page."],
     ["awaiting_input", WAITING],
     ["report_ready", null],
     ["failed", null],
@@ -219,14 +221,13 @@ describe("deriveTimeline: extras", () => {
     expect(t.steps.filter((s) => s.subLabel)).toHaveLength(1);
   });
 
-  it("a start held by an active run offers Start with the concurrent message", () => {
-    const t = deriveTimeline({ ...base, state: "awaiting_input", error_code: "concurrent_runs" });
-    expect(t.capReached).toBe(true);
-    expect(t.lines).toEqual(["You already have a coding run in progress. Wait for it to finish."]);
-    expect(t.lines.join(" ")).not.toMatch(/limit/i);
-  });
-
-  it("does not offer Start for a concurrent_runs code outside awaiting_input", () => {
-    expect(deriveTimeline({ ...base, state: "failed", error_code: "concurrent_runs" }).capReached).toBe(false);
+  it("queued: run step pending with Waiting, the two plain lines, and the leave hint", () => {
+    const t = deriveTimeline({ ...base, state: "queued", error_code: null, step: null, transcript_ready: true, speaker_confirmed: true, rating_submitted: true });
+    const run = t.steps.find((s) => s.key === "run")!;
+    expect(run.status).toBe("pending");
+    expect(run.subLabel).toBe("Waiting");
+    expect(t.lines).toEqual(["Waiting for your other session to finish. It starts by itself."]);
+    expect(t.hint).toBe("You can leave this page.");
+    expect("capReached" in t).toBe(false);
   });
 });

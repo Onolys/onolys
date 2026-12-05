@@ -1,9 +1,9 @@
 import { ConfirmDialog, Spinner } from "@ds";
 import { useRef, useState } from "react";
 
-const CANCELLABLE = new Set(["created", "uploading", "upload_incomplete", "validating", "transcribing", "awaiting_input", "running"]);
+const CANCELLABLE = new Set(["created", "uploading", "upload_incomplete", "validating", "transcribing", "awaiting_input", "queued", "running"]);
 
-/** The seven in-progress states a session can be cancelled from. */
+/** The eight in-progress states a session can be cancelled from. */
 export function isCancellable(state: string | null | undefined): boolean {
   return state != null && CANCELLABLE.has(state);
 }
@@ -16,7 +16,7 @@ const COPY_B = "Processing stops. This counts toward this month's limit.";
 /**
  * Red link that opens the confirm dialog. After confirming the dialog closes and the
  * link reads `Cancelling…` with a spinner, `aria-busy` and disabled until the POST returns (`pending`).
- * Renders nothing outside the seven cancellable states. `freeRun` (interview-linked) always gets variant A.
+ * Renders nothing outside the eight cancellable states. `freeRun` (interview-linked) always gets variant A.
  */
 export function CancelLink({
   state,

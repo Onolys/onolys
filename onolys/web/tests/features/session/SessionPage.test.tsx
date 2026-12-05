@@ -706,72 +706,40 @@ describe("session page: failure cards", () => {
   });
 });
 
-describe("session page: starting a run", () => {
-  const held = () => {
-    const sid = session({ doc: awaiting(), speakers: speakerView });
-    return sid;
-  };
-  const emitHeld = (sid: string) =>
-    act(() => statusSource.emit(sid, { ...failedDoc(sid, "concurrent_runs"), state: "awaiting_input", progress: 20 }));
-
-  it.each(["success", "error"] as const)("tracks the coding start %s", async (outcome) => {
-    const sid = held();
-    server.use(respond.usage(usage()));
-    server.use(http.post(endpoint("/runs"), () => outcome === "success"
-      ? HttpResponse.json({ session: { id: sid, status: "running" }, run_id: "private-run" } satisfies Schemas["RunStarted"], { status: 202 })
-      : new HttpResponse(null, { status: 500 })));
-    await open(sid);
-    await ready();
-    emitHeld(sid);
-    const start = await screen.findByRole("button", { name: "Start" });
-    await waitFor(() => expect(start).toBeEnabled());
-    await userEvent.click(start);
-    await waitFor(() => expect(track).toHaveBeenCalledExactlyOnceWith(
-      "coding_start", outcome === "success" ? { outcome } : { outcome, reason: "other" },
-    ));
-  });
-
-  it("a 429 monthly cap at submit shows the error with the reset date and leaves the session state unchanged", async () => {
-    const sid = held();
-    server.use(
-      http.post(endpoint("/runs"), () =>
-        HttpResponse.json(
-          { schema_version: "0.0.1", status: 429, message: "x", details: [{ code: "monthly_cap_reached", message: "x", period: "month" }], request_id: "req_1" },
-          { status: 429 },
-        ),
-      ),
-      respond.usage(usage({ eval: { month: { used: 20, cap: 20, resets_at: "2026-12-01T00:00:00.000Z" } } })),
-    );
-    await open(sid);
-    await ready();
-    emitHeld(sid);
-    await userEvent.click(await screen.findByRole("button", { name: "Start" }));
-    const card = await screen.findByRole("alert");
-    await waitFor(() => expect(card).toHaveTextContent(/this month's limit\. It resets on .+2026/));
-    expect(screen.getByRole("status")).toHaveTextContent("You already have a coding run in progress.");
-    expect(screen.queryByRole("heading", { name: "Cancelled" })).toBeNull();
-  });
-});
-
-describe("session page: start held by an active run", () => {
-  it("shows the concurrent message with Start enabled, not a limit or reset date", async () => {
+describe("session page: queued run", () => {
+  it("shows Waiting with no Start button, and a Cancel link", async () => {
     const sid = session({ doc: awaiting(), speakers: speakerView });
     await open(sid);
     await ready();
-    act(() =>
-      statusSource.emit(sid, {
-        ...failedDoc(sid, "concurrent_runs"),
-        state: "awaiting_input",
-        progress: 20,
-      }),
-    );
+    act(() => statusSource.emit(sid, { ...failedDoc(sid, "x"), state: "queued", error_code: null, progress: 60, transcript_ready: true, speaker_confirmed: true, rating_submitted: true }));
     await waitFor(() =>
-      expect(screen.getByRole("status")).toHaveTextContent(
-        "You already have a coding run in progress. Wait for it to finish.",
-      ),
+      expect(screen.getByRole("status")).toHaveTextContent("Waiting for your other session to finish. It starts by itself."),
     );
-    expect(screen.getByRole("status")).not.toHaveTextContent(/limit|resets on/i);
-    expect(await screen.findByRole("button", { name: "Start" })).toBeEnabled();
+    expect(screen.getByText("You can leave this page.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Start" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Cancel session" })).toBeInTheDocument();
+  });
+
+  it("a Retry answered with status queued and no run id keeps the page on the session", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      server.use(
+        http.post(endpoint("/retry"), () =>
+          HttpResponse.json({ session: { id: SID, status: "queued" }, run_id: null } satisfies Schemas["RetryStarted"], { status: 202 }),
+        ),
+      );
+      const sid = session();
+      await open(sid);
+      await ready();
+      act(() => statusSource.emit(sid, { ...failedDoc(sid, "upstream_unavailable"), error_kind: "transient", retries_left: 1 }));
+      const card = await screen.findByRole("alert");
+      await act(async () => void vi.advanceTimersByTime(5000));
+      await act(async () => within(card).getByRole("button", { name: "Retry" }).click());
+      await waitFor(() => expect(track).toHaveBeenCalledExactlyOnceWith("coding_retry", { outcome: "success" }));
+      expect(screen.getByRole("heading", { name: /^Session/ })).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

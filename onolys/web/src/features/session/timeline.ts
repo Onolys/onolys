@@ -2,7 +2,6 @@
  * Session timeline derived from `state` + flags. There is no per-gate
  * state: the speaker and the change goal are flags, and `awaiting_input` is the one wait state.
  */
-import { messageForCode } from "../../api/errors";
 import type { SessionStatusDoc } from "../../api/statusListener";
 
 export type StepKey = "upload" | "transcribe" | "speaker" | "run" | "report";
@@ -21,8 +20,6 @@ export interface Timeline {
   lines: string[];
   /** One-line leave/stay hint for the phase; null in terminal states. */
   hint: string | null;
-  /** `awaiting_input` held by another running rating: offer Start. */
-  capReached: boolean;
 }
 
 export type TimelineInput = Pick<
@@ -45,6 +42,7 @@ const RUN_SUBLABELS: Record<string, string> = {
   assemble: "Building the report",
 };
 const DEFAULT_SUBLABEL = RUN_SUBLABELS.code;
+const QUEUED_SUBLABEL = "Waiting";
 
 const TRANSCRIBE_CODES = new Set(["no_speech", "speakers_not_separated", "transcription_failed"]);
 
@@ -56,6 +54,7 @@ function failedAt(code: string | null, transcriptReady: boolean): StepKey {
 
 const HINT_UPLOAD = "Keep this tab open until upload finishes";
 const HINT_WAITING = "We'll wait here for your choice";
+const HINT_QUEUED = "You can leave this page.";
 
 /** The one-line leave/stay hint per phase; null for terminal states. */
 function hintFor(state: TimelineInput["state"]): string | null {
@@ -66,6 +65,8 @@ function hintFor(state: TimelineInput["state"]): string | null {
       return HINT_UPLOAD;
     case "awaiting_input":
       return HINT_WAITING;
+    case "queued":
+      return HINT_QUEUED;
     default:
       return null;
   }
@@ -124,8 +125,8 @@ export function deriveTimeline(doc: TimelineInput): Timeline {
   const runStep = steps.find((s) => s.key === "run")!;
   const runLabel = state === "running" ? (RUN_SUBLABELS[doc.step ?? ""] ?? DEFAULT_SUBLABEL) : undefined;
   if (runLabel) runStep.subLabel = runLabel;
+  if (state === "queued") runStep.subLabel = QUEUED_SUBLABEL;
 
-  let capReached = false;
   let lines: string[];
   switch (state) {
     case "created":
@@ -144,12 +145,6 @@ export function deriveTimeline(doc: TimelineInput): Timeline {
       lines = ["Transcribing the recording."];
       break;
     case "awaiting_input": {
-      if (doc.error_code === "concurrent_runs") {
-        // held by another running rating: Start is offered, and no reset time applies
-        capReached = true;
-        lines = [messageForCode(doc.error_code)];
-        break;
-      }
       lines = [];
       if (!sp) lines.push("Confirm who the clinician is");
       if (!rt) lines.push("Waiting for your change goal");
@@ -157,7 +152,7 @@ export function deriveTimeline(doc: TimelineInput): Timeline {
       break;
     }
     case "queued":
-      lines = ["Waiting for a free run slot."];
+      lines = ["Waiting for your other session to finish. It starts by itself."];
       break;
     case "running":
       lines = [runLabel!];
@@ -182,5 +177,5 @@ export function deriveTimeline(doc: TimelineInput): Timeline {
     }
   }
 
-  return { steps, lines, hint: hintFor(state), capReached };
+  return { steps, lines, hint: hintFor(state) };
 }

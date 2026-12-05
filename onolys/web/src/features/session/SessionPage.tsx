@@ -84,36 +84,23 @@ function SessionView({ id }: { id: string }) {
     onError: (error) => track("session_cancel", { outcome: "error", reason: reasonForError(error) }),
   });
 
-  const run = useMutation({
-    mutationFn: async () => unwrap(await client.POST("/sessions/{id}/runs", { params: { path: { id } } })),
-    onSuccess: () => {
-      track("coding_start", { outcome: "success" });
-      void queryClient.invalidateQueries({ queryKey: USAGE_KEY });
-    },
-    onError: (error) => {
-      track("coding_start", { outcome: "error", reason: reasonForError(error) });
-      void queryClient.invalidateQueries({ queryKey: USAGE_KEY });
-    },
-  });
   // Retry of a failed step.
   const retry = useMutation({
     mutationFn: async () => unwrap(await client.POST("/sessions/{id}/retry", { params: { path: { id } } })),
     onSuccess: () => track("coding_retry", { outcome: "success" }),
     onError: (error) => track("coding_retry", { outcome: "error", reason: reasonForError(error) }),
   });
-  // Only a refused start or retry needs the reset date, for the cap error copy.
-  const usage = useUsage({ enabled: run.isError || retry.isError });
+  // Only a refused retry needs the reset date, for the cap error copy.
+  const usage = useUsage({ enabled: retry.isError });
 
-  // A successful POST keeps the buttons locked until the status doc moves on (else a second POST races it).
-  const { reset: resetRun } = run;
+  // A successful POST keeps the button locked until the status doc moves on (else a second POST races it).
   const docState = doc?.state;
   // A merged failed -> failed snapshot keeps the state but changes retries_left: also a move-on.
   const retriesLeft = doc?.retries_left;
   const { reset: resetRetry } = retry;
   useEffect(() => {
-    resetRun();
     resetRetry();
-  }, [docState, retriesLeft, resetRun, resetRetry]);
+  }, [docState, retriesLeft, resetRetry]);
 
   const reportVersion = doc?.latest_report_version ?? detail.data?.latest_report_version;
   if (reportVersion != null) return <Navigate to={reportPath(id, reportVersion)} replace />;
@@ -156,7 +143,6 @@ function SessionView({ id }: { id: string }) {
   const failure = doc?.state === "failed" ? failureView(doc, { limits }) : null;
   // A 429 at submit leaves the session as it was and shows the cap error with its reset date.
   const resetsAt = formatResetDate(usage.data?.eval.month.resets_at);
-  const runError = run.error ? describeError(run.error, { resetsAt }) : null;
   const retryError = retry.error ? describeError(retry.error, { resetsAt }) : null;
 
   return (
@@ -241,18 +227,6 @@ function SessionView({ id }: { id: string }) {
             </div>
           ) : null}
 
-          {timeline.capReached ? (
-            <div>
-              <Button
-                type="button"
-                disabled={run.isPending || run.isSuccess}
-                onClick={() => run.mutate()}
-              >
-                Start
-              </Button>
-            </div>
-          ) : null}
-
           {failure ? (
             <ErrorCard code={doc.error_code ?? undefined} message={failure.message} note={failure.note} reference={id}>
               {failure.action === "retry" ? (
@@ -271,7 +245,6 @@ function SessionView({ id }: { id: string }) {
           {failure ? <DeleteSession id={id} onBusyChange={(busy) => { quiet.current = busy; }} /> : null}
 
           {retryError ? <ErrorCard code={retryError.code} reference={retryError.requestId} resetsAt={resetsAt} /> : null}
-          {runError ? <ErrorCard code={runError.code} reference={runError.requestId} resetsAt={resetsAt} /> : null}
 
           {doc.state === "created" || doc.state === "uploading" || doc.state === "upload_incomplete" ? <UploadSlot sessionId={id} doc={doc} onFraction={setUploadFraction} /> : null}
           <GoalSlot sessionId={id} doc={doc} />

@@ -59,7 +59,7 @@ export function deriveProgress(doc: SessionStatusDoc, now: number, uploadFractio
   if (doc.state === "report_ready") {
     return { pct: 100, elapsedMs: elapsedAt(ms(doc.updated_at) ?? now), frozen: true, hidden: false };
   }
-  if (doc.state === "awaiting_input") {
+  if (doc.state === "awaiting_input" || doc.state === "queued") {
     // The current wait is not processing time: Elapsed stops at the moment the wait began.
     return { pct: Math.min(99, doc.progress), elapsedMs: elapsedAt(stageStart), frozen: true, hidden: false };
   }

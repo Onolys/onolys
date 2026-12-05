@@ -86,12 +86,6 @@ describe("messageForCode", () => {
     expect(messageForCode("interview_cap_reached")).toBe("You've reached this month's AI interview limit.");
   });
 
-  it("concurrent_runs: tells the user to wait for the running rating", () => {
-    expect(messageForCode("concurrent_runs")).toBe(
-      "You already have a coding run in progress. Wait for it to finish.",
-    );
-  });
-
   it("email_unverified: points the user at email verification", () => {
     expect(messageForCode("email_unverified")).toBe(
       "Verify your email address to continue. Open Verify email from the menu.",
@@ -214,7 +208,7 @@ describe("enum parity with the public schema", () => {
   const item = schema.properties.details.items.properties;
 
   it("includes the cap codes", () => {
-    for (const code of ["monthly_cap_reached", "interview_cap_reached", "concurrent_runs", "email_unverified"]) {
+    for (const code of ["monthly_cap_reached", "interview_cap_reached", "email_unverified"]) {
       expect(item.code.enum).toContain(code);
     }
   });

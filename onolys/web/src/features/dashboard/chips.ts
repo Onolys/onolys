@@ -30,5 +30,5 @@ export const /** Map a session state to its badge label and tone, with a fallbac
 
 /** Dashboard auto-refresh: poll while any listed session is still moving. */
 export function sessionsRefetchInterval(items: { status: State }[] | undefined): number | false {
-  return items?.some((s) => chipFor(s.status).tone === "progress") ? DASHBOARD_POLL_MS : false;
+  return items?.some((s) => s.status === "queued" || chipFor(s.status).tone === "progress") ? DASHBOARD_POLL_MS : false;
 }
