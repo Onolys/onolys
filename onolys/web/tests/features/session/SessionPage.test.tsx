@@ -383,6 +383,7 @@ describe("session page: change goal recovery", () => {
     expect(document.querySelector('[data-slot="rating-fallback"]')).not.toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Continue" }));
     await waitFor(() => expect(puts).toEqual([{ final: true, no_rating: true, card: { change_goal: "Draft goal" } }]));
+    await waitFor(() => expect(track).toHaveBeenCalledExactlyOnceWith("goal_save", { outcome: "success" }));
     emit(snapshot({ rating_submitted: true }));
     await waitFor(() => expect(screen.queryByLabelText("Change goal")).not.toBeInTheDocument());
   });
@@ -397,6 +398,20 @@ describe("session page: change goal recovery", () => {
     await userEvent.click(screen.getByRole("button", { name: "Continue" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(/required/i);
     expect(mutations).toEqual([]);
+    expect(vi.mocked(track).mock.calls.filter(([name]) => name === "goal_save")).toEqual([]);
+  });
+
+  it("tracks a rejected change goal save with its reason", async () => {
+    const sid = session({ rating: { draft: { card: { change_goal: "Draft goal" }, updated_at: now() } } });
+    server.use(http.put(endpoint("/rating"), () => HttpResponse.json(
+      { schema_version: "0.0.1", status: 422, message: "x", details: [{ code: "rating_invalid", message: "x" }], request_id: "req_1" } satisfies Schemas["ErrorResponse"],
+      { status: 422 },
+    )));
+    await open(sid);
+    const field = await screen.findByLabelText("Change goal");
+    await waitFor(() => expect(field).toHaveValue("Draft goal"));
+    await userEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await waitFor(() => expect(track).toHaveBeenCalledExactlyOnceWith("goal_save", { outcome: "error", reason: "invalid_input" }));
   });
 
   it("reports a draft read failure and keeps the change goal field available", async () => {
