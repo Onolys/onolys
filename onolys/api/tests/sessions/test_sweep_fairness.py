@@ -4,6 +4,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from helpers.document_builders import take_slot
+from helpers.sweeping import run_sweep
 from pipeline.test_first_run import RecordingQueue
 
 from onolys_api.runs import docs as run_docs
@@ -11,7 +12,6 @@ from onolys_api.runs.docs import RunDoc
 from onolys_api.sessions import docs as sessions_docs
 from onolys_api.sessions import sweep as sessions_sweep
 from onolys_api.sessions.models import SessionDoc, SessionStatusDoc
-from onolys_api.sessions.sweep import run_sweep
 from onolys_api.usage import docs as usage_docs
 
 NOW = datetime(2026, 1, 3, tzinfo=UTC)

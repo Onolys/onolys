@@ -5,6 +5,7 @@ from typing import Any
 from google.api_core.exceptions import Aborted, AlreadyExists
 from google.api_core.retry import Retry, if_exception_type
 from google.cloud import firestore
+from google.cloud.firestore_v1 import FieldFilter
 from onolys_engine import Transcript
 
 from onolys_api.external.firestore.doc import utcnow
@@ -45,6 +46,24 @@ def _owned_status(db: Db, uid: str, sid: str, missing_ok: bool = False):
     """Pair the client-readable mirror reference with its owner-checked snapshot when present."""
     ref = top_ref(db, c.SESSION_STATUS_COLLECTION, sid)
     return ref, _owned(ref, uid, missing_ok)
+
+
+def oldest_queued_query(db: Db, uid: str):
+    """The user's longest-waiting `queued` session (FIFO by `stage_started_at`): the one query the
+    start transaction and the hand-off both read."""
+    return (
+        db.client.collection(c.SESSIONS_COLLECTION)
+        .where(filter=FieldFilter("uid", "==", uid))
+        .where(filter=FieldFilter("state", "==", c.SESSION_QUEUED))
+        .order_by("stage_started_at")
+        .limit(1)
+    )
+
+
+def oldest_queued(db: Db, uid: str) -> str | None:
+    """The id of the user's longest-waiting `queued` session, if any."""
+    docs = list(oldest_queued_query(db, uid).stream())
+    return docs[0].id if docs else None
 
 
 def session_ref(db: Db, uid: str, sid: str):

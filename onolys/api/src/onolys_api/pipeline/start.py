@@ -4,8 +4,6 @@ import logging
 from collections.abc import Callable
 from uuid import uuid4
 
-from google.cloud.firestore_v1 import FieldFilter
-
 from onolys_api.external.cloud_tasks.queue import TaskPayload, TaskQueue
 from onolys_api.external.firestore.store import Db, NotFoundError
 from onolys_api.external.gcs.blobs import BlobStore
@@ -55,6 +53,7 @@ def maybe_start_first_run(
             uid, sid, run_id, settings.max_active_runs, settings.git_sha, RUN_START_PROGRESS,
             pipeline_reservations.FIRST_RUN,
         ),
+        on_freed=lambda: start_next_queued(db, queue, settings, uid, request_id),
     )  # fmt: skip
     if outcome != "started":
         if outcome == "queued":
@@ -91,19 +90,6 @@ def _enqueue_run(
     return True
 
 
-def oldest_queued(db: Db, uid: str) -> str | None:
-    """The id of the user's longest-waiting `queued` session (FIFO by `stage_started_at`)."""
-    docs = list(
-        db.client.collection(c.SESSIONS_COLLECTION)
-        .where(filter=FieldFilter("uid", "==", uid))
-        .where(filter=FieldFilter("state", "==", SESSION_QUEUED))
-        .order_by("stage_started_at")
-        .limit(1)
-        .stream()
-    )
-    return docs[0].id if docs else None
-
-
 def start_next_queued(
     db: Db, queue: TaskQueue, settings: Settings, uid: str, request_id: str | None = None
 ) -> None:
@@ -113,7 +99,7 @@ def start_next_queued(
     enqueue failure fails that session (refund path) and the loop carries on. Never raises: the
     sweep is the backup."""
     try:
-        while (sid := oldest_queued(db, uid)) is not None:
+        while (sid := sessions_docs.oldest_queued(db, uid)) is not None:
             run_id = uuid4().hex
             outcome = start_with_repair(
                 db, uid,
@@ -125,13 +111,13 @@ def start_next_queued(
             )  # fmt: skip
             if outcome == "started":
                 _enqueue_run(db, queue, uid, sid, run_id, request_id)
-            elif outcome != "not_ready" or oldest_queued(db, uid) == sid:
+            elif outcome != "not_ready" or sessions_docs.oldest_queued(db, uid) == sid:
                 return  # slot busy, or the oldest cannot start: leave it to the sweep
     except Exception as e:  # noqa: BLE001 - a failed hand-off must not fail the release
         log.emit("start_next_queued_failed", logging.WARNING, exc_class=type(e).__name__)
 
 
-def create_run(
+def start_retry_run(
     db: Db, queue: TaskQueue, settings: Settings, uid: str, id: str, *, retry_max: int,
     run_id: str | None = None, request_id: str | None = None,
 ) -> str | None:  # fmt: skip
@@ -172,6 +158,7 @@ def create_run(
                 charge=LimitDefaults.from_settings(settings),
             ),
         ),
+        on_freed=lambda: start_next_queued(db, queue, settings, uid, request_id),
     )  # fmt: skip
     if outcome == "not_ready":
         raise invalid_state()
@@ -215,7 +202,7 @@ def retry_session(
     ):
         raise invalid_state()
     if step == c.TASK_RUN:
-        run_id = create_run(db, queue, settings, uid, id, retry_max=cap, request_id=request_id)
+        run_id = start_retry_run(db, queue, settings, uid, id, retry_max=cap, request_id=request_id)
         return (SESSION_RUNNING if run_id else SESSION_QUEUED), run_id
     to = c.RETRY_STEP_STATES[step]
     check_transition(s.state, to)
@@ -254,11 +241,17 @@ def _upload_still_there(blobs, uid: str, sid: str, s: SessionDoc) -> bool:
     return s.upload is not None and blobs.exists(staging_key(uid, sid, s.upload.upload_id))
 
 
-def start_with_repair(db: Db, uid: str, start: Callable[[], str]) -> str:
-    """Run a start transaction; when it queues for lack of a free slot, first reconcile
-    the user's `active_runs` against the runs that really hold a slot (a leaked slot would
-    otherwise queue the user forever) and try once more if that freed any."""
+def start_with_repair(
+    db: Db, uid: str, start: Callable[[], str], on_freed: Callable[[], None] | None = None
+) -> str:
+    """Run a start transaction; when it queues for lack of a free slot, first reconcile the
+    user's `active_runs` against the runs that really hold a slot (a leaked slot would otherwise
+    queue the user forever). If that freed any: with `on_freed` (a first run or retry, which is now
+    `queued` and no longer startable by its original policy) call it and report "queued"; without
+    it (a queued start) try `start` once more."""
     outcome = start()
     if outcome == "queued" and sessions_sweep.reconcile_active_runs(db, uid) > 0:
-        outcome = start()
+        if on_freed is None:
+            return start()
+        on_freed()
     return outcome

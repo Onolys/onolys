@@ -7,7 +7,7 @@ from uuid import uuid4
 
 import pytest
 
-from onolys_api.pipeline.start import create_run
+from onolys_api.pipeline.start import start_retry_run
 from onolys_api.runs import docs as run_docs
 from onolys_api.sessions import docs as sessions_docs
 from onolys_api.utils import constants as c
@@ -49,12 +49,12 @@ def setup(repo, state="failed", **kw):
 def test_only_a_failed_session_is_retried_as_a_run(repo):
     app, q, sid = setup(repo, "report_ready")
     with pytest.raises(ApiError):
-        create_run(repo, q, app.state.settings, UID, sid, retry_max=3)
+        start_retry_run(repo, q, app.state.settings, UID, sid, retry_max=3)
     app, q, sid = setup(repo, "awaiting_input")
     with pytest.raises(ApiError):
-        create_run(repo, q, app.state.settings, UID, sid, retry_max=3)
+        start_retry_run(repo, q, app.state.settings, UID, sid, retry_max=3)
     app, q, sid = setup(repo)
-    run_id = create_run(repo, q, app.state.settings, UID, sid, retry_max=3)
+    run_id = start_retry_run(repo, q, app.state.settings, UID, sid, retry_max=3)
     assert run_docs.get_run(repo, UID, sid, run_id).status == "pending"
 
 
@@ -62,7 +62,7 @@ def test_caller_run_id_and_deps_outside_a_request(repo):
     settings, q = mk_settings(), RecordingQueue()
     sid = new_session(repo, UID, state="failed", ready=True, **READY)
     _fail_run_step(repo, sid)
-    run_id = create_run(
+    run_id = start_retry_run(
         repo, q, settings, UID, sid, retry_max=3, run_id="det1", request_id="direct-request",
     )
     assert run_id == "det1" and run_docs.get_run(repo, UID, sid, "det1").run_id == "det1"

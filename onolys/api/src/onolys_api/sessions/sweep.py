@@ -6,13 +6,13 @@ users share a persisted checkpoint across worker instances.
 """
 
 import logging
+from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta
 from typing import Any
 
 from google.api_core.exceptions import GoogleAPIError
 
-from onolys_api.external.cloud_tasks.queue import TaskQueue
 from onolys_api.external.firestore.doc import utcnow
 from onolys_api.external.firestore.store import (
     ASCENDING,
@@ -248,39 +248,71 @@ def _repair_slots(db: Db, uids: list[str]) -> int:
     return repaired
 
 
+HELD_BEFORE_QUEUE = "concurrent_runs"  # the error code the pre-queue code parked a session with
+
+
+def list_held_sessions(db: Db, limit: int) -> list[SessionDoc]:
+    """The oldest sessions held under the old code: `awaiting_input` with a `concurrent_runs`
+    error and no first run (the Start button that released them no longer exists)."""
+    held = query_unowned(
+        db,
+        paths.collection(c.SESSIONS_COLLECTION),
+        SessionDoc,
+        where=(("state", "==", c.SESSION_AWAITING_INPUT), ("error.code", "==", HELD_BEFORE_QUEUE)),
+        order=(("stage_started_at", ASCENDING),),
+        limit=limit,
+    ).items
+    return [s for s in held if not s.first_run_id]
+
+
+def _start_held(db: Db, start_first_run: Callable[[str, str], None], batch: int) -> int:
+    """Start (or queue) sessions held before the run queue existed. A deploy leaves such sessions
+    `awaiting_input` with nothing to re-trigger them, so the sweep runs them through the normal
+    first-run start, which clears the error. Counts those that are now `running`."""
+    started = 0
+    for s in list_held_sessions(db, batch):
+        try:
+            start_first_run(s.uid, s.id)
+            started += sessions_docs.get_session(db, s.uid, s.id).state == SESSION_RUNNING
+        except Exception as e:  # noqa: BLE001 - one bad session must not stop the pass
+            log.emit("sweep_item_failed", logging.WARNING, session_id=s.id, step="start_held",
+                      exc_class=type(e).__name__)  # fmt: skip
+    return started
+
+
 def _start_queued(
-    db: Db, queue: TaskQueue, settings: Settings, now: datetime, batch: int, active: list[str]
+    db: Db, start_next: Callable[[str], None], now: datetime, batch: int, active: list[str]
 ) -> int:
     """Backup for a crash or a stale settle that freed a slot without starting the queue: the
     users from the active-runs scan plus the owners of the oldest queued sessions each get
-    `start_next_queued`. Counts the queued sessions that left `queued` (it never raises)."""
-    from onolys_api.pipeline.start import oldest_queued, start_next_queued  # noqa: PLC0415 - start imports sweep
-
+    `start_next`. Counts the queued sessions that left `queued` (it never raises)."""
     waiting = [s.uid for s in list_sessions_stuck(db, c.SESSION_QUEUED, now, batch)]
     started = 0
     for uid in dict.fromkeys([*active, *waiting]):
-        head = oldest_queued(db, uid)
+        head = sessions_docs.oldest_queued(db, uid)
         if head is None:
             continue
-        start_next_queued(db, queue, settings, uid)
+        start_next(uid)
         started += sessions_docs.get_session(db, uid, head).state == SESSION_RUNNING
     return started
 
 
 def run_sweep(
-    db: Db, blobs: BlobStore, queue: TaskQueue, settings: Settings, now: datetime,
+    db: Db, blobs: BlobStore, start_next: Callable[[str], None],
+    start_first_run: Callable[[str, str], None], settings: Settings, now: datetime,
     batch: int = BATCH,
 ) -> SweepResult:
-    """Recover stalled work, resume deletions, repair leaked quota slots and start queued
-    sessions a missed release left waiting, in bounded batches."""
+    """Recover stalled work, resume deletions, repair leaked quota slots and start queued (and
+    old held) sessions a missed release left waiting, in bounded batches. `start_next(uid)` and
+    `start_first_run(uid, sid)` are the pipeline's start hand-offs, injected so the sweep never
+    imports the pipeline."""
     settled = _settle_stale(db, settings, now, batch)
     deleted = _resume_deletes(db, blobs, now, batch)
     active = list_uids_with_active_runs(db, batch)
     repaired = _repair_slots(db, active)
-    result = SweepResult(
-        settled=settled, deleted=deleted, repaired=repaired,
-        started=_start_queued(db, queue, settings, now, batch, active),
-    )
+    started = _start_held(db, start_first_run, batch)
+    started += _start_queued(db, start_next, now, batch, active)
+    result = SweepResult(settled=settled, deleted=deleted, repaired=repaired, started=started)
     log.emit("sweep_done", **result.as_dict())
     return result
 

@@ -7,6 +7,7 @@ import pytest
 from helpers.auth import emulator_token
 from helpers.document_builders import take_slot
 from helpers.firestore import session_paths
+from helpers.sweeping import run_sweep
 from pipeline.test_first_run import RecordingQueue
 
 from onolys_api.app import create_app
@@ -17,7 +18,7 @@ from onolys_api.runs.docs import RunDoc
 from onolys_api.sessions import docs as sessions_docs
 from onolys_api.sessions import sweep as sessions_sweep
 from onolys_api.sessions.models import SessionDoc, SessionStatusDoc, StepRecord
-from onolys_api.sessions.sweep import run_sweep, settle_if_stale
+from onolys_api.sessions.sweep import settle_if_stale
 from onolys_api.tasks.handlers import task_name
 from onolys_api.usage import charge as usage_charge
 from onolys_api.usage import docs as usage_docs

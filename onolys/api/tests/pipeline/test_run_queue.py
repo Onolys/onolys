@@ -33,6 +33,7 @@ from pipeline.test_first_run import (
     charge_session,
     make_client,
     mk_settings,
+    rate,
     repo,  # noqa: F401  (fixture)
     user_counters,
 )
@@ -316,3 +317,39 @@ def test_enqueue_failure_fails_that_session_refunds_and_continues(repo):  # noqa
     assert _states(repo, uid, [good]) == ["running"]
     assert [p.sid for p in queue.runs] == [good]
     assert user_counters(repo, uid) == (1, 0)
+
+
+# ---------------------------------------------------------------- leaked slot repaired after a queue write
+
+
+def test_first_run_with_a_leaked_slot_starts_at_once(repo):  # noqa: F811
+    from helpers.document_builders import take_slot
+
+    uid, queue = _uid(), RecordingQueue()
+    take_slot(repo, uid)  # a slot held by no live run
+    sid = _ready(repo, uid)
+    maybe_start_first_run(repo, queue, uid, sid, mk_settings(max_active_runs=1))
+    assert _states(repo, uid, [sid]) == ["running"]
+    assert [p.sid for p in queue.runs] == [sid]
+    assert user_counters(repo, uid) == (1, 0)
+
+
+def test_retry_with_a_leaked_slot_is_not_a_409_and_is_charged_and_counted_once(repo):  # noqa: F811
+    from helpers.document_builders import take_slot
+
+    from onolys_api.pipeline.start import retry_session
+    from pipeline.test_retry import failed
+
+    uid, queue = _uid(), RecordingQueue()
+    sid = failed(repo, uid, step="run")
+    rate(repo, uid, sid)
+    charge_session(repo, uid, sid)
+    take_slot(repo, uid)
+    state, _ = retry_session(
+        repo, repo.blobs, queue, mk_settings(max_active_runs=1), uid, sid
+    )
+    assert state in ("queued", "running")
+    s = sessions_docs.get_session(repo, uid, sid)
+    assert (s.state, s.retry_count) == ("running", 1)
+    assert [p.sid for p in queue.runs] == [sid]
+    assert user_counters(repo, uid) == (1, 1)

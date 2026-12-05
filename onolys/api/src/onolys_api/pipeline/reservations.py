@@ -3,11 +3,10 @@
 from dataclasses import dataclass
 from typing import Literal
 
-from google.cloud.firestore_v1 import FieldFilter
-
 from onolys_api.external.firestore.doc import utcnow
 from onolys_api.external.firestore.store import Db, NotFoundError, in_transaction, owned
 from onolys_api.runs.docs import RunDoc
+from onolys_api.sessions import docs as sessions_docs
 from onolys_api.sessions.models import StepRecord, error_status_fields, retry_allowed
 from onolys_api.sessions.state import entry_fields
 from onolys_api.usage import charge as usage_charge
@@ -61,13 +60,7 @@ def start_run(
     ratings = db.client.collection(paths.child_collection(sid, c.RATINGS_COLLECTION))
     newest = ratings.order_by("created_at", direction="DESCENDING").limit(1)
     required = (*_READY_FIELDS, "rating_submitted") if policy.first_run else _READY_FIELDS
-    oldest = (
-        db.client.collection(c.SESSIONS_COLLECTION)
-        .where(filter=FieldFilter("uid", "==", uid))
-        .where(filter=FieldFilter("state", "==", SESSION_QUEUED))
-        .order_by("stage_started_at")
-        .limit(1)
-    )
+    oldest = sessions_docs.oldest_queued_query(db, uid)
     month = utc_month()
 
     def txn_fn(txn) -> StartOutcome:
