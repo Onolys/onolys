@@ -118,6 +118,20 @@ class Usage:
             eval=kind_usage("eval", month.runs), interview=kind_usage("interview", month.interviews)
         )
 
+    @staticmethod
+    def precheck_cap(db: Db, settings: Settings, uid: str, units: int = 1) -> None:
+        """Read-only twin of `charge`'s cap rule (same `decide_charge`), for paid work done before
+        the charge: raises 429 `monthly_cap_reached` when `units` do not fit this month. Never
+        writes; the in-transaction check in `charge` stays authoritative."""
+        user = usage_docs.get_user(db, uid)
+        month = usage_docs.get_usage_month(db, uid, utc_month())
+        outcome = decide_charge(
+            user.model_dump() if user is not None else None,
+            {"runs": month.runs}, "eval", LimitDefaults.from_settings(settings), units,
+        )
+        if outcome is not ChargeOutcome.OK:
+            raise ApiError(ErrorCode.MONTHLY_CAP_REACHED, period="month")
+
     def __init__(self, kind: Kind, db: Db, txn, uid: str, ref, doc: dict[str, Any]) -> None:
         self._kind: Kind = kind
         self._db = db
