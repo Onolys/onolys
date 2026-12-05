@@ -5,6 +5,7 @@ import logging
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from google.cloud.firestore_v1.document import DocumentReference
 from helpers.logging import Capture
 
 from onolys_api.flags.models import MeFlags
@@ -68,8 +69,9 @@ def cap():
 
 
 def put(db, data, name=FLAG):
-    # Not `client.document`, which the read spies below watch.
-    db.client.collection(c.FEATURE_FLAGS_COLLECTION).document(name).set(data)
+    # Build the ref directly: `collection(...).document(...)` calls `client.document`, which the
+    # read spies below watch, so a write made mid-test would be counted as a read.
+    DocumentReference(c.FEATURE_FLAGS_COLLECTION, name, client=db.client).set(data)
 
 
 def count_reads(db, monkeypatch):
