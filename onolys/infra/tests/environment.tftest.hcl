@@ -190,6 +190,10 @@ run "staging_has_no_custom_domain" {
     condition     = length(google_firebase_hosting_custom_domain.app) == 0 && length(google_monitoring_notification_channel.owner_email) == 0 && length(google_firebase_project.this) == 1
     error_message = "Staging must initialize its Firebase project without prod's domain or notifications."
   }
+  assert {
+    condition     = length(module.environment.immediate_alert_policies) == 0
+    error_message = "Staging (alerts disabled) must not create the immediate alert policy."
+  }
 }
 
 run "production_project_and_deployer_isolation" {
@@ -295,6 +299,10 @@ run "production_project_and_deployer_isolation" {
   assert {
     condition     = length(google_service_account.release_resolver) == 0 && length(google_iam_workload_identity_pool_provider.github_resolver) == 0 && length(google_firebase_project.this) == 0 && length(google_firebase_hosting_custom_domain.app) == 1 && google_firebase_hosting_custom_domain.app[0].custom_domain == "app.onolys.com" && length(google_monitoring_notification_channel.owner_email) == 1 && length(google_identity_platform_config.this.client) == 1
     error_message = "Production preserves its existing Firebase, domain, notification and identity gates."
+  }
+  assert {
+    condition     = length(module.environment.immediate_alert_policies) == 1 && strcontains(module.environment.immediate_alert_policies[0].filter, "provider_credits_exhausted") && strcontains(module.environment.immediate_alert_policies[0].filter, "jsonPayload.status=\"failed\"") && length(module.environment.immediate_alert_policies[0].notification_channels) == 1
+    error_message = "Prod must have the immediate alert on provider_credits_exhausted, emailing the owner channel."
   }
   # Real 403 regression: Firebase project-get and rules deployment must be unconditional project grants.
   # Root role.name / SA email references are unknown in a fresh Terraform 1.9 plan.
