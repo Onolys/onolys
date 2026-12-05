@@ -18,7 +18,7 @@ from onolys_api.external.firestore.store import (
 from pydantic import ConfigDict
 
 from onolys_eval_backend.access import can_read_run
-from onolys_eval_backend.constants import ACTIVE_RUN_STATES, ZERO_USAGE, ModelKind
+from onolys_eval_backend.constants import ACTIVE_RUN_STATES, ZERO_USAGE, ModelKind, RunTask
 
 
 class _Record(Doc):
@@ -68,6 +68,7 @@ def build_run_doc(
     created_by,
     created_at,
     launch_id,
+    task: RunTask,
     engine,
     combo,
     combo_key,
@@ -84,7 +85,7 @@ def build_run_doc(
     sessions: dict,
     total_units: int,
 ) -> dict:
-    """One run = one engine x one combo. All units start `pending`."""
+    """One run = one engine (or the detection task) x one combo. All units start `pending`."""
     doc = {
         "name": name,
         "description": description,
@@ -95,6 +96,7 @@ def build_run_doc(
         "cancel_requested": False,
         "cancelled_at": None,
         "launch_id": launch_id,
+        "task": task,
         "engine": engine,
         "combo": combo,
         "combo_key": combo_key,

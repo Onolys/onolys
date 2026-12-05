@@ -5,6 +5,17 @@ from typing import Literal
 from onolys_engine import MODEL_KINDS
 
 ModelKind = Literal[*MODEL_KINDS]
+RunTask = Literal["coding", "clinician_detection"]
+# Reserved engine value of detection runs: not an evaluation folder, so outside
+# `Engine.evaluations()`. A run's task derives from it.
+DETECT_ENGINE = "clinician-detect"
+CODING_TASK: RunTask = "coding"
+DETECTION_TASK: RunTask = "clinician_detection"
+
+
+def task_of_engine(engine: str) -> RunTask:
+    """The run kind an engine value belongs to."""
+    return DETECTION_TASK if engine == DETECT_ENGINE else CODING_TASK
 
 UPLOADS_COLLECTION = "eval_uploads"
 RUNS_COLLECTION = "eval_runs"

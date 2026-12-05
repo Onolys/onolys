@@ -266,7 +266,7 @@ def seed_scale(services, scenario):
         assert (outcome["status"], outcome["repeat"], outcome["attempt"]) == ("done", 0, 0)
         cell_id = run_id_for(run_id, sid, plan, 0)
         cell = EvalCell(
-            cell_id=cell_id, eval_run_id=run_id, sid=sid, git_sha=run["engine_git_sha"],
+            cell_id=cell_id, eval_run_id=run_id, task="coding", sid=sid, git_sha=run["engine_git_sha"],
             route_snapshot=route, status="done", attempt=1,
             started=when(outcome["started"]), ended=when(outcome["ended"]),
             usage=outcome["usage"], report=outcome["report"], **plan,
