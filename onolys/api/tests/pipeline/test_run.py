@@ -383,7 +383,7 @@ async def test_retry_within_the_task_refunds_once_never_twice(env):
     s = sessions_docs.get_session(env.db, env.uid, sid)
     assert s.state == "failed" and s.error.code == "internal_error"
     (run,) = run_docs.list_runs(env.db, env.uid, sid)
-    assert run.llm_started is True and run.released is True
+    assert run.released is True
     assert env.counters() == (0, 0)  # refunded once (a double refund would clamp or go negative)
     for _ in range(2):  # a redelivered release is a no-op
         usage_charge.release_run_slot(env.db, env.uid, sid, run.run_id)
@@ -734,25 +734,6 @@ async def test_reclaimed_attempt_cannot_update_evaluation_state(env, late_effect
     assert "run_failed" not in caplog.text
 
 
-async def test_reclaimed_attempt_cannot_mark_llm_started(env, monkeypatch):
-    sid = await env.start()
-    payload = env.q.pending.pop()
-    read_run = run_docs.get_run
-
-    def reclaim_after_inputs_are_loaded(db, uid, sid, run_id):
-        run = read_run(db, uid, sid, run_id)
-        claim = tasks_runner.claim_run(db, uid, sid, run_id, run.started + timedelta(hours=1), 540)
-        assert claim.attempts == 2
-        return run
-
-    monkeypatch.setattr(run_docs, "get_run", reclaim_after_inputs_are_loaded)
-    result = env.app.state.runner.handle(payload)
-    assert (result.status_code, result.outcome) == (200, "superseded")
-    run = read_run(env.db, env.uid, sid, payload.run_id)
-    assert run.attempts == 2 and run.llm_started is False and env.evaluation.calls == 0
-    assert env.counters() == (1, 1)
-
-
 async def test_failed_run_persists_completed_call_metrics(env):
     from helpers.engine_fixtures import call_record
     from onolys_engine import InputError, MetricsCollector
@@ -822,7 +803,6 @@ async def test_worker_rejects_corrupt_pinned_inputs(env, fault, caplog):
     stored = []
     raw_doc(env, f"sessions/{sid}/runs/{run.run_id}", lambda d: stored.append(d) or d)
     assert stored[0]["status"] == "failed" and stored[0]["released"] is True
-    assert stored[0]["llm_started"] is False
 
 
 async def test_worker_uses_snapshot_across_session_edits_and_redelivery(env):

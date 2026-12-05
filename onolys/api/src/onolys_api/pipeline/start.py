@@ -137,7 +137,7 @@ def create_run(
                 allowed_states=allowed, n_runs=n_runs, preset=preset,
                 coded_span=span.model_dump(exclude_none=True) if span else None,
                 retry_max=retry_max,
-                charge=LimitDefaults.from_settings(settings) if retry else None,
+                charge=LimitDefaults.from_settings(settings),
             ),
         ),
     )  # fmt: skip

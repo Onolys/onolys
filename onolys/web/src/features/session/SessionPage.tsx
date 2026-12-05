@@ -95,15 +95,14 @@ function SessionView({ id }: { id: string }) {
       void queryClient.invalidateQueries({ queryKey: USAGE_KEY });
     },
   });
-  // Only a failed start needs the reset date, for the cap error copy.
-  const usage = useUsage({ enabled: run.isError });
-
   // Retry of a failed step.
   const retry = useMutation({
     mutationFn: async () => unwrap(await client.POST("/sessions/{id}/retry", { params: { path: { id } } })),
     onSuccess: () => track("coding_retry", { outcome: "success" }),
     onError: (error) => track("coding_retry", { outcome: "error", reason: reasonForError(error) }),
   });
+  // Only a refused start or retry needs the reset date, for the cap error copy.
+  const usage = useUsage({ enabled: run.isError || retry.isError });
 
   // A successful POST keeps the buttons locked until the status doc moves on (else a second POST races it).
   const { reset: resetRun } = run;
@@ -158,7 +157,7 @@ function SessionView({ id }: { id: string }) {
   // A 429 at submit leaves the session as it was and shows the cap error with its reset date.
   const resetsAt = formatResetDate(usage.data?.eval.month.resets_at);
   const runError = run.error ? describeError(run.error, { resetsAt }) : null;
-  const retryError = retry.error ? describeError(retry.error) : null;
+  const retryError = retry.error ? describeError(retry.error, { resetsAt }) : null;
 
   return (
     <div className={PAGE}>
@@ -271,7 +270,7 @@ function SessionView({ id }: { id: string }) {
           ) : null}
           {failure ? <DeleteSession id={id} onBusyChange={(busy) => { quiet.current = busy; }} /> : null}
 
-          {retryError ? <ErrorCard code={retryError.code} reference={retryError.requestId} /> : null}
+          {retryError ? <ErrorCard code={retryError.code} reference={retryError.requestId} resetsAt={resetsAt} /> : null}
           {runError ? <ErrorCard code={runError.code} reference={runError.requestId} resetsAt={resetsAt} /> : null}
 
           {doc.state === "created" || doc.state === "uploading" || doc.state === "upload_incomplete" ? <UploadSlot sessionId={id} doc={doc} onFraction={setUploadFraction} /> : null}

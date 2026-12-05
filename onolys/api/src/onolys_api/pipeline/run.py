@@ -149,8 +149,6 @@ def _evaluate(ctx, evaluation, run_doc, settings=None) -> None:
         llm=None, metrics=None, request_id=ctx.request_id or "",
         deadline=time.monotonic() + max(0.0, ctx.remaining_s()),
     )  # fmt: skip
-    # Survives retries: a unit is spent.
-    claim.update(llm_started=True)
     # Preserve call accounting before the worker maps the original engine exception.
     try:
         out = run_sync(

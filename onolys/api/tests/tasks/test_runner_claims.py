@@ -99,15 +99,15 @@ def test_a_released_run_cannot_write_to_a_running_session(repo):
     create_running_run(repo, uid, sid, "current")
 
     with pytest.raises(Superseded):
-        tasks_runner.RunAttempt(repo, uid, sid, "old", 1).update(llm_started=True)
+        tasks_runner.RunAttempt(repo, uid, sid, "old", 1).update(run_info={"k": 1})
     with pytest.raises(Superseded):
         tasks_runner.claim_run(repo, uid, sid, "old", datetime.now(UTC), LEASE)
-    assert run_docs.get_run(repo, uid, sid, "old").llm_started is False
+    assert run_docs.get_run(repo, uid, sid, "old").run_info is None
 
     # A free run still owns a slot until it is settled.
-    tasks_runner.RunAttempt(repo, uid, sid, "current", 1).update(llm_started=True)
+    tasks_runner.RunAttempt(repo, uid, sid, "current", 1).update(run_info={"k": 1})
     current = run_docs.get_run(repo, uid, sid, "current")
-    assert current.llm_started and not current.released
+    assert current.run_info == {"k": 1} and not current.released
 
 
 def test_claim_is_uid_scoped(repo):

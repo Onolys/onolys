@@ -11,7 +11,7 @@ from onolys_api.usage.limits import LimitDefaults, effective_cap
 from onolys_api.utils import constants as c
 from onolys_api.utils.config import Settings
 
-D = LimitDefaults()
+D = LimitDefaults.from_settings(Settings())
 
 
 def test_defaults_from_settings():
@@ -64,7 +64,7 @@ def test_models():
 def _d():
     from onolys_api.usage.limits import LimitDefaults
 
-    return LimitDefaults()
+    return LimitDefaults.from_settings(Settings())
 
 
 def test_decide_start_obeys_only_the_active_limit():

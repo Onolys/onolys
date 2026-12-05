@@ -21,8 +21,8 @@ Kind = Literal["eval", "interview"]
 @dataclass(frozen=True)
 class LimitDefaults:
     """Configured fallback monthly quotas for evaluation and interview requests."""
-    eval_month: int = 10
-    interview_month: int = 5
+    eval_month: int
+    interview_month: int
 
     @classmethod
     def from_settings(cls, s: Settings) -> LimitDefaults:

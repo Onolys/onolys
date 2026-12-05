@@ -29,7 +29,7 @@ from onolys_api.usage.charge import release_run_slot
 from onolys_api.usage.limits import LimitDefaults
 
 pytestmark = pytest.mark.unit
-D = LimitDefaults()
+D = LimitDefaults(eval_month=10, interview_month=5)
 READY = {"transcript_ready": True, "speaker_confirmed": True, "clinician_speaker": "S1"}
 SEVEN = ("created", "uploading", "upload_incomplete", "validating", "transcribing",
          "awaiting_input", "running")  # fmt: skip

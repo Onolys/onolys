@@ -62,7 +62,6 @@ class RunDoc(Doc):
     validation: OutputValidation | None = None
     artifacts_prefix: str | None = None
     released: bool = False  # the run slot was handed back: guards double release
-    llm_started: bool = False  # the evaluation was called on some attempt: a unit is spent
 
 
 def create_run(db: Db, uid: str, sid: str, run_id: str, run: RunDoc) -> None:

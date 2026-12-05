@@ -144,7 +144,7 @@ async def test_worker_crash_refunds_the_unit(client, repo, clock, monkeypatch):
     """Owner decision: a system failure (worker crash) refunds, even after the LLM started."""
     seed(repo, state="running")
     run_docs.create_run(repo, "alice", S1, "r1", RunDoc(change_goal="", clinician_speaker="S1", language="en", transcript_sha256="test-hash", uid="alice", session_id=S1, run_id="r1",
-                                                status="running", llm_started=True))  # fmt: skip
+                                                status="running"))  # fmt: skip
     sessions_docs.update_session(repo, "alice", S1, {"charge": {"month": "2026-01", "units": 1, "state": "held"}})
     repo.client.document(paths.usage_month("alice", "2026-01")).set({"uid": "alice", "month": "2026-01", "runs": 1})
     clock.now = T0 + timedelta(hours=1)

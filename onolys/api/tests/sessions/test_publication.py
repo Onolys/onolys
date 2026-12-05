@@ -19,7 +19,7 @@ from onolys_api.usage.limits import LimitDefaults
 
 pytestmark = pytest.mark.unit
 UID, SID = "u1", "s1"
-D = LimitDefaults()
+D = LimitDefaults(eval_month=10, interview_month=5)
 
 
 @pytest.fixture

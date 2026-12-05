@@ -654,10 +654,35 @@ describe("session page: failure cards", () => {
     expect(within(card).queryByRole("button", { name: /Retry/ })).not.toBeInTheDocument();
   });
 
+  it("a Retry refused at the monthly cap shows the reset date", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      server.use(
+        http.post(endpoint("/retry"), () =>
+          HttpResponse.json(
+            { schema_version: "0.0.1", status: 429, message: "x", details: [{ code: "monthly_cap_reached", message: "x", period: "month" }], request_id: "req_cap" } satisfies Schemas["ErrorResponse"],
+            { status: 429 },
+          ),
+        ),
+        respond.usage(usage({ eval: { month: { used: 20, cap: 20, resets_at: "2026-12-01T00:00:00.000Z" } } })),
+      );
+      const { card } = await show({ error_kind: "transient", retries_left: 1 });
+      await act(async () => void vi.advanceTimersByTime(5000));
+      await act(async () => within(card).getByRole("button", { name: "Retry" }).click());
+      await waitFor(() => {
+        const text = screen.getAllByRole("alert").map((a) => a.textContent).join(" ");
+        expect(text).toMatch(/this month's limit\. It resets on .+2026/);
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("shows the API's message when Retry itself fails", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
       server.use(
+        respond.usage(usage()),
         http.post(endpoint("/retry"), async ({ request }) => {
           expect(await request.text()).toBe("");
           return HttpResponse.json(

@@ -31,7 +31,7 @@ from onolys_api.usage.limits import LimitDefaults
 from onolys_api.utils.config import Settings
 
 pytestmark = pytest.mark.integration
-D = LimitDefaults()
+D = LimitDefaults(eval_month=10, interview_month=5)
 SID = "s1"
 
 

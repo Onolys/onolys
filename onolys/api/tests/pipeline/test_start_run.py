@@ -17,9 +17,14 @@ from starlette.testclient import TestClient
 from onolys_api.pipeline.start import maybe_start_first_run
 from onolys_api.runs import docs as run_docs
 from onolys_api.sessions import docs as sessions_docs
+from onolys_api.sessions.models import SessionError
+from onolys_api.sessions.state import advance
 from onolys_api.usage.charge import release_run_slot
+from onolys_api.usage.limits import utc_month
+from onolys_api.utils import paths
 from pipeline.test_first_run import (
     RecordingQueue,
+    charge_session,
     make_client,
     mk_settings,
     new_session,
@@ -253,18 +258,65 @@ def test_session_detail_exposes_interview_id(repo):  # noqa: F811
 # ---- a run costs n_runs units ---------------------------------------------------
 
 
-def test_n_runs_start_takes_one_slot_and_no_usage(repo):  # noqa: F811
+def _charged_ready(repo, uid, units=1, **fields):  # noqa: F811
+    """A submitted session (held charge of `units`) ready for a manual run."""
+    sid = _linked_ready(repo, uid, n_runs=units, **fields)
+    charge_session(repo, uid, sid, units)
+    return sid
 
+
+def test_n_runs_start_takes_one_slot_and_no_extra_usage_when_already_charged(repo):  # noqa: F811
     uid = f"u{uuid.uuid4().hex[:10]}"
-    sid = _linked_ready(repo, uid)
-    app = make_client(repo, mk_settings(), RecordingQueue())
-    with TestClient(app) as c:
+    sid = _charged_ready(repo, uid, units=3)
+    with TestClient(make_client(repo, mk_settings(), RecordingQueue())) as c:
         r = c.post(f"/v1/sessions/{sid}/runs", json={"n_runs": 3},
                    headers={"Authorization": "Bearer " + emulator_token(uid)})  # fmt: skip
     assert r.status_code == 202, r.text
-    assert user_counters(repo, uid) == (1, 0)  # one slot; the units are charged at submit
+    assert user_counters(repo, uid) == (1, 3)  # one slot; same units, nothing more charged
     release_run_slot(repo, uid, sid, r.json()["run_id"])
-    assert user_counters(repo, uid) == (0, 0)
+    assert user_counters(repo, uid) == (0, 3)
+
+
+def test_bigger_n_runs_charges_the_difference_and_refund_returns_all(repo):  # noqa: F811
+    uid = f"u{uuid.uuid4().hex[:10]}"
+    sid = _charged_ready(repo, uid, units=1)
+    r = _post_run_n(make_client(repo, mk_settings(), RecordingQueue()), uid, sid, 5)
+    assert r.status_code == 202, r.text
+    assert user_counters(repo, uid) == (1, 5)
+    assert sessions_docs.get_session(repo, uid, sid).charge.model_dump() == {
+        "month": utc_month(), "units": 5, "state": "held"}  # fmt: skip
+    run_id = r.json()["run_id"]
+    release_run_slot(repo, uid, sid, run_id)
+    sessions_docs.update_session(repo, uid, sid, {"state": "running"})
+    advance(  # the failure hook refunds the held charge
+        repo, uid, sid, to="failed", step="run",
+        error=SessionError(code="upstream_unavailable", step="run", kind="transient"),
+    )  # fmt: skip
+    assert sessions_docs.get_session(repo, uid, sid).charge.state == "refunded"
+    assert user_counters(repo, uid)[1] == 0
+
+
+def test_bigger_n_runs_at_the_cap_is_429_and_writes_nothing(repo):  # noqa: F811
+    uid = f"u{uuid.uuid4().hex[:10]}"
+    sid = _charged_ready(repo, uid, units=1)
+    repo.client.document(paths.usage_month(uid, utc_month())).set(
+        {"uid": uid, "month": utc_month(), "runs": 9}
+    )  # 1 left of 10: a 5-run needs 4 more
+    r = _post_run_n(make_client(repo, mk_settings(), RecordingQueue()), uid, sid, 5)
+    assert r.status_code == 429 and r.json()["details"][0]["code"] == "monthly_cap_reached"
+    s = sessions_docs.get_session(repo, uid, sid)
+    assert s.state == "awaiting_input" and s.charge.units == 1 and s.charge.state == "held"
+    assert run_docs.list_runs(repo, uid, sid) == []
+    assert user_counters(repo, uid) == (0, 9)
+
+
+def test_interview_linked_bigger_n_runs_is_never_charged(repo):  # noqa: F811
+    uid = f"u{uuid.uuid4().hex[:10]}"
+    sid = _linked_ready(repo, uid, interview_id="iv1")
+    r = _post_run_n(make_client(repo, mk_settings(), RecordingQueue()), uid, sid, 5)
+    assert r.status_code == 202, r.text
+    assert user_counters(repo, uid) == (1, 0)
+    assert sessions_docs.get_session(repo, uid, sid).charge is None
 
 
 def _post_run_n(app, uid, sid, n):

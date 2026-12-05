@@ -32,7 +32,7 @@ class StartPolicy:
     preset: str | None = None  # None: the session's
     coded_span: dict | None = None  # a first run always takes the session's
     retry_max: int | None = None  # set: this run is a retry (counted against the retry cap)
-    charge: LimitDefaults | None = None  # set: re-charge the month in this transaction (a retry)
+    charge: LimitDefaults | None = None  # set: charge the run's units in this transaction
 
 
 FIRST_RUN = StartPolicy(first_run=True)
@@ -45,8 +45,9 @@ def start_run(
     code_version: str, start_progress: int, policy: StartPolicy,
 ) -> StartOutcome:  # fmt: skip
     """The one transaction that reserves a run: checks, `active_runs` slot, run doc, `running`
-    transition. The upload unit is charged at submit; a retry (`policy.charge`) re-charges it
-    here when a refund released it (429 `monthly_cap_reached` writes nothing)."""
+    transition. The run's units are charged at submit; here a retry re-charges them when a refund
+    released them, and a run bigger than the held charge pays the difference (429
+    `monthly_cap_reached` writes nothing)."""
     sref = db.client.document(paths.session(sid))
     owned(sref, uid)
     stref = db.client.document(paths.document(c.SESSION_STATUS_COLLECTION, sid))
@@ -101,8 +102,13 @@ def start_run(
             return "not_ready"
         units = policy.n_runs or sess.get("n_runs", 1)
         now = utcnow()
+        # a retry re-charges a refunded run; a manual run only tops up a held charge
+        charged = policy.charge and (
+            policy.retry_max is not None or usage_charge.charge_counted(sess.get("charge"))
+        )
         usage_ref, usage = (
-            usage_charge.read_charge_usage(db, txn, uid, month) if policy.charge else (None, {})
+            usage_charge.read_charge_usage(db, txn, uid, usage_charge.charge_month(sess, month))
+            if charged else (None, {})
         )
         if decide_start(user, max_active) != "ok":
             if policy.first_run:  # feedback for the session the user is looking at
@@ -110,10 +116,9 @@ def start_run(
                 txn.update(sref, {"error": {"code": code, "step": None}, "updated_at": now})
                 txn.set(stref, {"error_code": code, "uid": uid, "updated_at": now}, merge=True)
             return "concurrent"
-        if policy.charge:
+        if charged:
             usage_charge.charge_in_transaction(
-                txn, sref, sess, usage_ref, usage, user, uid, month, sess.get("n_runs", 1),
-                policy.charge,
+                txn, sref, sess, usage_ref, usage, user, uid, month, units, policy.charge
             )
         run = RunDoc(
             uid=uid, session_id=sid, run_id=run_id, n_runs=units,
@@ -180,7 +185,9 @@ def retry_step(
         status = status_snap.to_dict() if status_snap else {}
         if charge:
             user = user_ref.get(transaction=txn).to_dict() or {}
-            usage_ref, usage = usage_charge.read_charge_usage(db, txn, uid, month)
+            usage_ref, usage = usage_charge.read_charge_usage(
+                db, txn, uid, usage_charge.charge_month(sess, month)
+            )
             usage_charge.charge_in_transaction(
                 txn, sref, sess, usage_ref, usage, user, uid, month, sess.get("n_runs", 1), charge
             )
