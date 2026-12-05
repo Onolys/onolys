@@ -3,10 +3,11 @@ from fastapi import HTTPException, Request
 from onolys_eval.summary.source import SourceNotFound
 
 from onolys_eval_backend.compare.data import load_compare_data, load_projection
+from onolys_eval_backend.compare.detection import load_detection_data
 from onolys_eval_backend.compare.errors import CompareError
 from onolys_eval_backend.compare.loader import CompareLoader, validate_run_ids
 from onolys_eval_backend.compare.source import ServiceEvalRunSource
-from onolys_eval_backend.constants import MAX_COMPARE_RUNS
+from onolys_eval_backend.constants import DETECTION_TASK, MAX_COMPARE_RUNS
 
 
 def fail(status, code):
@@ -25,17 +26,39 @@ def _selection(request: Request, runs: str):
     source = ServiceEvalRunSource(services, request.state.user_uid)
     try:
         validate_run_ids(run_ids)
-        source.authorize_runs(run_ids)
+        tasks = source.authorize_runs(run_ids)
     except CompareError as error:
         fail(error.status, error.code)
     except SourceNotFound:
         fail(404, "not_found")
-    return CompareLoader(source, services.prices, request.app.state.compare_cache), run_ids
+    if len(tasks) != 1:  # detection and coding runs never share a comparison
+        fail(422, "runs_not_comparable")
+    loader = CompareLoader(source, services.prices, request.app.state.compare_cache)
+    return loader, run_ids, tasks.pop()
+
+
+def _coding_selection(request: Request, runs: str):
+    """Select coding runs for views that only exist for them (lines, globals, reasoning)."""
+    loader, run_ids, task = _selection(request, runs)
+    if task == DETECTION_TASK:
+        fail(422, "unsupported_evaluation")
+    return loader, run_ids
+
+
+def load_report_view(request: Request, runs: str = ""):
+    """Prepare the report data of either run kind; errors become HTTP responses."""
+    loader, run_ids, task = _selection(request, runs)
+    try:
+        if task == DETECTION_TASK:
+            return load_detection_data(loader, run_ids)
+        return load_compare_data(loader, loader.prices, run_ids)
+    except CompareError as e:
+        fail(e.status, e.code)
 
 
 def load_view(request: Request, runs: str = ""):
-    """Prepare metrics for the selected runs and surface input errors as HTTP responses."""
-    loader, run_ids = _selection(request, runs)
+    """Prepare coding metrics for the selected runs; detection runs have no such views."""
+    loader, run_ids = _coding_selection(request, runs)
     try:
         return load_compare_data(loader, loader.prices, run_ids)
     except CompareError as e:
@@ -44,7 +67,7 @@ def load_view(request: Request, runs: str = ""):
 
 def load_saved_view(request: Request, runs: str = ""):
     """Load saved repeat projections, including reports without computable metrics."""
-    loader, run_ids = _selection(request, runs)
+    loader, run_ids = _coding_selection(request, runs)
     try:
         return loader, load_projection(loader, run_ids), run_ids
     except CompareError as e:

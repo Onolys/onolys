@@ -15,6 +15,8 @@ from onolys_eval.metrics import (  # noqa: F401  (register)
 from onolys_eval.metrics.registry import METRICS, MetricResult, run_metric
 from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator, model_validator
 
+from onolys_eval_backend.constants import DETECT_ENGINE
+
 REPORTS_DIR = Path(__file__).parent / "reports"
 
 
@@ -71,8 +73,13 @@ class ReportTab(_Model):
     sections: list[Section]
 
 
+def report_kinds() -> dict[str, list[str]]:
+    """One report file per run kind: file stem -> the engine values its runs carry."""
+    return {"miti": Engine.evaluations(), "detection": [DETECT_ENGINE]}
+
+
 class ReportFile(_Model):
-    """The YAML layout shared by the supported MITI evaluations."""
+    """The YAML layout of one run kind: the MITI evaluations or clinician detection."""
 
     id: str
     title: str
@@ -81,8 +88,8 @@ class ReportFile(_Model):
     @computed_field
     @property
     def evaluations(self) -> list[str]:
-        """Use the installed engine's supported evaluations to index the shared layout."""
-        return Engine.evaluations()
+        """The engine values (installed MITI evaluations, or the detection engine) it covers."""
+        return report_kinds()[self.id]
 
     @model_validator(mode="after")
     def unique_ids(self) -> "ReportFile":
@@ -97,19 +104,24 @@ class ReportFile(_Model):
 
 
 def load_reports(directory: Path = REPORTS_DIR) -> dict[str, ReportFile]:
-    """Load `miti.yaml` and index it by the evaluations it covers."""
-    path = directory / "miti.yaml"
-    unexpected = sorted(file.name for file in directory.glob("*.yaml") if file != path)
+    """Load one YAML per run kind and index each by the engine values it covers."""
+    kinds = report_kinds()
+    expected = {directory / f"{stem}.yaml" for stem in kinds}
+    unexpected = sorted(file.name for file in directory.glob("*.yaml") if file not in expected)
     if unexpected:
-        raise ValueError(f"Unexpected report files: {', '.join(unexpected)}. Use miti.yaml.")
-    if not path.is_file():
-        raise ValueError(f"Missing report file: {path.name}.")
-    try:
-        document = yaml.safe_load(path.read_text())
-        report = ReportFile.model_validate({**document, "id": path.stem})
-    except (ValueError, TypeError) as exc:
-        raise ValueError(f"{path.name}: {exc}") from exc
-    return dict.fromkeys(report.evaluations, report)
+        names = ", ".join(path.name for path in sorted(expected))
+        raise ValueError(f"Unexpected report files: {', '.join(unexpected)}. Use {names}.")
+    indexed: dict[str, ReportFile] = {}
+    for stem in kinds:
+        path = directory / f"{stem}.yaml"
+        if not path.is_file():
+            raise ValueError(f"Missing report file: {path.name}.")
+        try:
+            report = ReportFile.model_validate({**yaml.safe_load(path.read_text()), "id": stem})
+        except (ValueError, TypeError) as exc:
+            raise ValueError(f"{path.name}: {exc}") from exc
+        indexed.update(dict.fromkeys(report.evaluations, report))
+    return indexed
 
 
 def evaluate(report: ReportTab, data, combos: list[str]) -> dict[str, Any]:
