@@ -2,6 +2,8 @@
 
 ## engine-v26 — 2026-12-05
 - [Engine] Provider credit or quota exhaustion (HTTP 402, OpenAI `insufficient_quota`, Anthropic low credit balance) raises the new `LLMCreditsExhausted` and is never retried. The client now owns transport retries for chat instead of LiteLLM, so it can skip permanent failures.
+- [Engine] `Engine.detect_clinician` picks the clinician of two speakers with one cheap classifier call on the first 10 turns of the two speakers with the most words (unknown speakers dropped), shown to the model as speakers A and B and mapped back by code. It returns the speaker, the answer about the first speaker and the probabilities, and raises `InputError` for fewer than two speakers. The stub client answers it too.
+- [Protocol] New `instructions/detect_clinician.md` prompt for clinician detection.
 
 ## engine-v25 — 2026-12-02
 - [Engine] Group shipped configuration under `config/` and internal code under `implementation/`. Expose the allowed pipeline as `Engine.allowed_pipeline` and validate protocol and price files at load time.
