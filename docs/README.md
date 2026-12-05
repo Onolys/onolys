@@ -32,7 +32,7 @@ The [product architecture diagram](architecture.md#product) shows the recording 
 ## I want to…
 
 - **Use Onolys.** Follow a session from the recording to the evidence and tips in [How a session is coded](onolys/concepts/how-a-session-is-coded.md).
-- **Contribute.** Set up the [local product environment](onolys/testing/local-setup.md), read the [contributor rules](rules/README.md), and find the [branch planning and review artifacts](agent_files/).
+- **Contribute.** Set up the [local product environment](onolys/testing/local-setup.md) or [run the app and eval on local code](local-run.md), read the [contributor rules](rules/README.md), and find the [branch planning and review artifacts](agent_files/).
 - **Operate.** Read the [release flow](onolys/implementation/release-flow.md), then find common fixes in [Troubleshooting](troubleshooting.md).
 - **Evaluate.** Start with [What eval measures](eval/concepts/what-eval-measures.md) and follow the [evaluation site guide](eval/reference/eval-site.md) to launch and compare runs.
 
@@ -43,6 +43,7 @@ The [product architecture diagram](architecture.md#product) shows the recording 
 - [Architecture](architecture.md) shows how the product and eval site use the same engine.
 - [Future work](futures.md) records ideas for deployment access and feature flags.
 - [Glossary](glossary.md) defines product, MITI, engine, eval, and operations terms.
+- [Local run](local-run.md) runs the app and eval site on local code with real keys, by launcher or by hand.
 - [Mission and scope](mission.md) defines what Onolys codes and describes the report's limits.
 - [Troubleshooting](troubleshooting.md) covers local setup, stuck or failed sessions, CI and deploys, and eval.
 

@@ -5,6 +5,8 @@
 #   (none)        serve on $PORT (default 8000) until Ctrl-C
 #   --check       preflight only (tools and free port), then exit
 # Sign in through the Auth emulator to obtain a bearer token.
+# Env overrides: ADAPTERS (default stub), SESSION_BUCKET (default unset),
+#   RELOAD=1 (restart uvicorn on api, engine and infra source changes).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
@@ -15,7 +17,7 @@ MODE=serve
 for arg in "$@"; do
   case "$arg" in
     --check) MODE=check ;;
-    -h|--help) sed -n '2,7p' "${BASH_SOURCE[0]}"; exit 0 ;;
+    -h|--help) sed -n '2,9p' "${BASH_SOURCE[0]}"; exit 0 ;;
     *) echo "unknown flag: $arg (use --check)" >&2; exit 2 ;;
   esac
 done
@@ -44,7 +46,8 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
-export ENV=local SERVICE_MODE=combined ADAPTERS=stub GIT_SHA="${GIT_SHA:-dev}"
+export ENV=local SERVICE_MODE=combined ADAPTERS="${ADAPTERS:-stub}" GIT_SHA="${GIT_SHA:-dev}"
+[ -z "${SESSION_BUCKET:-}" ] || export SESSION_BUCKET
 export ROUTES_FILE="${ROUTES_FILE:-$ROOT/onolys/infra/staging/routes.yaml}"
 export APP_BASE_URL="${APP_BASE_URL:-http://localhost:5173}"
 export CORS_ORIGINS="${CORS_ORIGINS-$APP_BASE_URL}"
@@ -71,5 +74,9 @@ fi
 cd "$ROOT"
 echo "onolys-api combined mode on http://127.0.0.1:$PORT/v1 (docs: /v1/docs)"
 echo "Auth emulator: http://$FIREBASE_AUTH_EMULATOR_HOST"
-uv run --package onolys-api uvicorn --factory onolys_api.app:create_app \
-  --host 127.0.0.1 --port "$PORT"
+serve=(uv run --package onolys-api uvicorn --factory onolys_api.app:create_app --host 127.0.0.1 --port "$PORT")
+if [ "${RELOAD:-}" = 1 ]; then
+  serve+=(--reload --reload-dir "$ROOT/onolys/api/src" --reload-dir "$ROOT/onolys/engine/src" --reload-dir "$ROOT/onolys/infra"
+    --reload-include '*.yaml' --reload-include '*.md')
+fi
+"${serve[@]}"

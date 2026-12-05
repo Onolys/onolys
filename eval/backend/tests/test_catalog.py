@@ -68,11 +68,11 @@ def test_options_exact_ids_and_miti_default(services):
     assert oneshot["version"]
     assert data["defaults"] == {
         "engines": ["miti"], "selection": SELECTION,
-        "label": "Gemini / gemini-4-neon / low (prod)",
+        "label": "Claude / claude-sonnet-5-5 / low (prod)",
     }
 
 
-SELECTION = {"models": ["gemini"], "tiers": ["gemini-4-neon"], "efforts": ["low"]}
+SELECTION = {"models": ["claude"], "tiers": ["claude-sonnet-5-5"], "efforts": ["low"]}
 
 
 def test_options_models_match_models_yaml(services):
@@ -98,13 +98,19 @@ def test_default_selection_equals_resolved_mid_route_of_prod_config(services):
     tier = mid.litellm_id.split("/", 1)[1]
     effort = mid.extra_params["reasoning_effort"]
     sel = data["defaults"]["selection"]
-    assert sel == {"models": ["gemini"], "tiers": [tier], "efforts": [effort]}
+    assert sel == {"models": ["claude"], "tiers": [tier], "efforts": [effort]}
     assert data["defaults"]["label"].endswith(f"{tier} / {effort} (prod)")
 
 
-def test_prod_label_ignores_staging_routes_that_execution_uses(services):
+def test_prod_label_ignores_staging_routes_that_execution_uses(services, tmp_path):
     staging_mid = resolve_preset("default", load_registry(ROUTES_YAML, env={}), {})[0]["mid"]
     assert staging_mid.litellm_id.startswith("anthropic/")
+    prod = tmp_path / "synthetic-prod.yaml"   # prod and staging share Claude now; a Gemini prod tells them apart
+    prod.write_text(
+        "mid:\n  litellm_id: gemini/gemini-4-neon\n  extra_params: {reasoning_effort: low}\n"
+        "presets:\n  configured-prod: {}\n"
+    )
+    services.prod_routes = load_registry(prod, env={})
     data = client(services).get("/v1/options", headers=AUTH).json()
     assert data["defaults"]["selection"]["models"] == ["gemini"]
     assert "claude" not in data["defaults"]["label"].lower()
