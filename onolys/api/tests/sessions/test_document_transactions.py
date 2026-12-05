@@ -61,41 +61,6 @@ def test_fail_stale_session_skips_fresh_moved_on_and_foreign(repo):
     assert sessions_docs.get_session(repo, uid, sid).state == "transcribing"
 
 
-def test_confirm_speaker_write_once_and_idempotent(repo):
-    uid, sid = seed(repo)
-    allowed = ("awaiting_input",)
-    assert sessions_lifecycle.confirm_speaker(repo, uid, sid, "A", allowed) == "conflict"
-    sessions_docs.update_session(repo, uid, sid, {"state": "awaiting_input"})
-    assert sessions_lifecycle.confirm_speaker(repo, uid, sid, "A", allowed) == "written"
-    assert sessions_docs.get_status(repo, uid, sid).speaker_confirmed
-    for state in ("awaiting_input", "running", "report_ready"):
-        sessions_docs.update_session(repo, uid, sid, {"state": state})
-        before, status = sessions_docs.get_session(repo, uid, sid), sessions_docs.get_status(repo, uid, sid)
-        assert sessions_lifecycle.confirm_speaker(repo, uid, sid, "A", allowed) == "same"
-        assert sessions_lifecycle.confirm_speaker(repo, uid, sid, "B", allowed) == "conflict"
-        assert sessions_docs.get_session(repo, uid, sid) == before
-        assert sessions_docs.get_status(repo, uid, sid) == status
-
-
-@pytest.mark.parametrize("state", ["failed", "cancelled", "deleting"])
-@pytest.mark.parametrize("confirmed", [False, True])
-def test_confirm_speaker_terminal_states_precede_idempotency(repo, state, confirmed):
-    uid, sid = seed(repo)
-    sessions_docs.update_session(repo,
-        uid,
-        sid,
-        {
-            "state": state,
-            "speaker_confirmed": confirmed,
-            "clinician_speaker": "A",
-        },
-    )
-    before = sessions_docs.get_session(repo, uid, sid)
-    for speaker in ("A", "B"):
-        assert sessions_lifecycle.confirm_speaker(repo, uid, sid, speaker, ("awaiting_input",)) == "conflict"
-    assert sessions_docs.get_session(repo, uid, sid) == before
-
-
 def test_discard_failed_upload_leaves_only_a_data_free_stub(repo):
     uid, sid = seed(repo)
     now = datetime.now(UTC)

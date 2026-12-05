@@ -116,9 +116,6 @@ class Env:
         sid = await self.new_session(title, **body)
         if not rate:
             sessions_docs.update_session(self.db, self.uid, sid, {"change_goal": CARD["change_goal"]})
-        await self.c.post(
-            f"/v1/sessions/{sid}/speakers/confirm", json={"clinician_speaker": "S1"}, headers=self.h
-        )
         if rate:
             await self.c.put(
                 f"/v1/sessions/{sid}/rating", json={"final": True, "card": CARD}, headers=self.h
@@ -558,7 +555,7 @@ async def test_no_report_text_in_session_status(env):
     st = sessions_docs.get_status(env.db, env.uid, sid).model_dump(mode="json")
     assert set(st) <= {
         "id", "uid", "state", "step", "progress", "error_code", "error_kind", "retries_left",
-        "counted", "latest_report_version", "updated_at", "expire_at", "transcript_ready", "speaker_confirmed", "rating_submitted", "has_rating",
+        "counted", "latest_report_version", "updated_at", "expire_at", "transcript_ready", "rating_submitted", "has_rating",
         "started_at", "stage_started_at", "waited_ms", "audio_s", "progress_next", "stage_expected_s",
     }  # fmt: skip
     for k in ("started_at", "stage_started_at", "waited_ms", "audio_s", "progress_next", "stage_expected_s"):  # numbers and timestamps only: no text
@@ -826,10 +823,6 @@ async def test_run_views_keep_populated_input_snapshot_private(env):
         f"/v1/sessions/{sid}/rating", json={"final": True, "card": CARD}, headers=env.h,
     )
     assert rating.status_code == 202
-    confirmed = await env.c.post(
-        f"/v1/sessions/{sid}/speakers/confirm", json={"clinician_speaker": "S1"}, headers=env.h,
-    )
-    assert confirmed.status_code == 202
     (run,) = run_docs.list_runs(env.db, env.uid, sid)
     private = {"change_goal", "clinician_speaker", "language", "transcript_sha256"}
     assert private <= run.model_dump().keys()

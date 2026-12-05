@@ -86,7 +86,6 @@ class SessionList(BaseModel):
 class Flags(BaseModel):
     """Milestones showing which inputs are available for the coding pipeline."""
     transcript_ready: bool
-    speaker_confirmed: bool
     rating_submitted: bool
     has_rating: bool
 
@@ -273,7 +272,6 @@ def get_session(id: ResourceId, request: Request, user: User) -> SessionDetail:
         progress=st.progress,
         flags=Flags(
             transcript_ready=s.transcript_ready,
-            speaker_confirmed=s.speaker_confirmed,
             rating_submitted=s.rating_submitted,
             has_rating=s.has_rating,
         ),

@@ -34,7 +34,6 @@ async def test_upload_gate_and_normalized_storage(client, app, queue, kind):
     assert r.json()["session"]["status"] == "awaiting_input"
     s = sessions_docs.get_session(app.state.db, "upload-user", sid)
     assert s.transcript_ready
-    assert s.speaker_confirmed  # interim flag: SP05 start readiness (Task 5 removes it)
     if kind in ("json", "tc"):
         assert s.clinician_speaker == {"json": "Therapist", "tc": "T"}[kind]
     else:  # detected inline before the charge

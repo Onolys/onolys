@@ -26,7 +26,7 @@ from onolys_api.sessions import docs as sessions_docs
 from onolys_api.sessions import lifecycle as sessions_lifecycle
 
 pytestmark = pytest.mark.unit
-READY = {"transcript_ready": True, "speaker_confirmed": True, "clinician_speaker": "S1"}
+READY = {"transcript_ready": True, "clinician_speaker": "S1"}
 
 
 def _ready(repo, uid):  # noqa: F811

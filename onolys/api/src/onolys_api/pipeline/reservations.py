@@ -39,7 +39,7 @@ class StartPolicy:
 
 FIRST_RUN = StartPolicy(first_run=True)
 
-_READY_FIELDS = ("transcript_ready", "speaker_confirmed", "clinician_speaker")
+_READY_FIELDS = ("transcript_ready", "clinician_speaker")
 
 
 def start_run(

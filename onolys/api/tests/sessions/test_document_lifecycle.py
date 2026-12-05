@@ -105,7 +105,6 @@ def test_status_doc_holds_no_phi_fields(repo):
         "updated_at",
         "expire_at",
         "transcript_ready",
-        "speaker_confirmed",
         "rating_submitted",
         "has_rating",
         "started_at",

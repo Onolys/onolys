@@ -24,7 +24,7 @@ from onolys_api.runs import docs as run_docs
 from onolys_api.usage.charge import release_run_slot
 
 pytestmark = pytest.mark.unit
-READY = {"transcript_ready": True, "speaker_confirmed": True, "clinician_speaker": "S1"}
+READY = {"transcript_ready": True, "clinician_speaker": "S1"}
 
 
 def _start(repo, uid, **fields):  # noqa: F811

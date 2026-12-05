@@ -101,9 +101,6 @@ async def test_real_mode_fixture_stt_real_llm_reaches_report_ready(settings, blo
         # provider comes from the local stt_providers.yaml default
         assert sessions_docs.get_session(repo, uid, sid).stt.provider == "fixture"
 
-        await c.post(
-            f"/v1/sessions/{sid}/speakers/confirm", json={"clinician_speaker": "S1"}, headers=h
-        )
         r = await c.put(
             f"/v1/sessions/{sid}/rating",
             json={"final": True, "no_rating": True, "card": CARD},

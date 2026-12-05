@@ -278,7 +278,7 @@ assert set(TRANSITIONS) == set(STATES) and all(
     SESSION_DELETING in TRANSITIONS[s] for s in _NOT_DELETING
 )
 
-FLAGS = ("transcript_ready", "speaker_confirmed", "rating_submitted", "has_rating")
+FLAGS = ("transcript_ready", "rating_submitted", "has_rating")
 
 # progress table
 STATE_PROGRESS: dict[str, int] = {
@@ -375,9 +375,6 @@ SCENARIO_SCHEMA_NAME = "scenario.schema.json"
 
 # Direct transcript upload and speaker selection.
 MAX_TRANSCRIPT_BYTES = 1024 * 1024
-SAMPLES_PER_SPEAKER = 3
-SAMPLE_MAX_CHARS = 300
-SPEAKER_CONFIRM_STATES = (SESSION_AWAITING_INPUT,)
 
 # Voice relay handshake and frame limits.
 RELAY_SUBPROTOCOL = "onolys-voice"

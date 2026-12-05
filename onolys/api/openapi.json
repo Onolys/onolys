@@ -248,41 +248,6 @@
         "title": "CodedSpan",
         "type": "object"
       },
-      "ConfirmRequest": {
-        "additionalProperties": false,
-        "description": "The transcript label to treat as the clinician during coding.",
-        "properties": {
-          "clinician_speaker": {
-            "maxLength": 200,
-            "minLength": 1,
-            "title": "Clinician Speaker",
-            "type": "string"
-          }
-        },
-        "required": [
-          "clinician_speaker"
-        ],
-        "title": "ConfirmRequest",
-        "type": "object"
-      },
-      "ConfirmResponse": {
-        "description": "The selected clinician label and the processing state after confirmation.",
-        "properties": {
-          "clinician_speaker": {
-            "title": "Clinician Speaker",
-            "type": "string"
-          },
-          "session": {
-            "$ref": "#/components/schemas/SessionRef"
-          }
-        },
-        "required": [
-          "session",
-          "clinician_speaker"
-        ],
-        "title": "ConfirmResponse",
-        "type": "object"
-      },
       "CreateInterviewRequest": {
         "additionalProperties": false,
         "description": "The practice client to call and an optional override of its default voice.",
@@ -658,10 +623,6 @@
             "title": "Rating Submitted",
             "type": "boolean"
           },
-          "speaker_confirmed": {
-            "title": "Speaker Confirmed",
-            "type": "boolean"
-          },
           "transcript_ready": {
             "title": "Transcript Ready",
             "type": "boolean"
@@ -669,7 +630,6 @@
         },
         "required": [
           "transcript_ready",
-          "speaker_confirmed",
           "rating_submitted",
           "has_rating"
         ],
@@ -1813,62 +1773,6 @@
           "status"
         ],
         "title": "SessionRef",
-        "type": "object"
-      },
-      "SpeakerInfo": {
-        "description": "A label, turn count and sample lines to help identify who spoke.",
-        "properties": {
-          "samples": {
-            "description": "Up to 3 of the speaker's first lines",
-            "items": {
-              "type": "string"
-            },
-            "title": "Samples",
-            "type": "array"
-          },
-          "speaker": {
-            "title": "Speaker",
-            "type": "string"
-          },
-          "turn_count": {
-            "title": "Turn Count",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "speaker",
-          "turn_count",
-          "samples"
-        ],
-        "title": "SpeakerInfo",
-        "type": "object"
-      },
-      "SpeakersView": {
-        "description": "The transcript's speaker labels and any current clinician assignment.",
-        "properties": {
-          "clinician_speaker": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Clinician Speaker"
-          },
-          "speakers": {
-            "items": {
-              "$ref": "#/components/schemas/SpeakerInfo"
-            },
-            "title": "Speakers",
-            "type": "array"
-          }
-        },
-        "required": [
-          "speakers"
-        ],
-        "title": "SpeakersView",
         "type": "object"
       },
       "SttInfo": {
@@ -4391,234 +4295,6 @@
         ]
       }
     },
-    "/v1/sessions/{id}/speakers": {
-      "get": {
-        "description": "Every speaker in first-appearance order, each with up to 3 sample lines. 409 `invalid_state` until the transcript is ready.",
-        "operationId": "getSpeakers",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "pattern": "^[0-9a-f]{32}$",
-              "title": "Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SpeakersView"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "`unauthenticated`: missing, invalid or revoked credentials"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "`email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "`not_found`: no such resource for this user (never 403, so ids cannot be probed)"
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "`invalid_state` or `conflict`: not allowed in the session's current state; `rating_final`: the report is ready, so the rating can no longer be changed or re-run"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "`invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or `speakers_not_separated` (an uploaded transcript with under two speakers)"
-          },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "`monthly_cap_reached` (monthly cap) or `rate_limited`"
-          },
-          "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "`internal_error`"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Speakers with sample lines, for picking the clinician",
-        "tags": [
-          "speakers"
-        ]
-      }
-    },
-    "/v1/sessions/{id}/speakers/confirm": {
-      "post": {
-        "description": "First selection is allowed in `awaiting_input` once the transcript is ready. An identical confirmed selection returns 202 without writing and may start the first run, including after a run starts. A different selection or a failed/cancelled session is 409 `invalid_state`; deleting sessions are 404.",
-        "operationId": "confirmSpeakers",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "pattern": "^[0-9a-f]{32}$",
-              "title": "Id",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ConfirmRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "202": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ConfirmResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "`unauthenticated`: missing, invalid or revoked credentials"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "`email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "`not_found`: no such resource for this user (never 403, so ids cannot be probed)"
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "`invalid_state` or `conflict`: not allowed in the session's current state; `rating_final`: the report is ready, so the rating can no longer be changed or re-run"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "`invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or `speakers_not_separated` (an uploaded transcript with under two speakers)"
-          },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "`monthly_cap_reached` (monthly cap) or `rate_limited`"
-          },
-          "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "`internal_error`"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Pick the clinician speaker (every other speaker is the client)",
-        "tags": [
-          "speakers"
-        ]
-      }
-    },
     "/v1/sessions/{id}/transcript": {
       "get": {
         "description": "Owner-scoped; `Cache-Control: private, no-store`. Report offsets are code points into `turn.text`. 409 `invalid_state` before transcription finishes.",
@@ -4724,7 +4400,7 @@
         ],
         "summary": "The transcript, with roles once the clinician is confirmed",
         "tags": [
-          "speakers"
+          "transcript"
         ]
       },
       "put": {

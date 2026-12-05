@@ -178,7 +178,7 @@ def test_repo_transaction_start_updates_the_same_fields(repo, clock):
     walk(repo, "uploading", "validating", "transcribing", "awaiting_input")
     sessions_docs.update_session(repo,
         UID, SID,
-        {"transcript_ready": True, "speaker_confirmed": True, "rating_submitted": True},
+        {"transcript_ready": True, "rating_submitted": True},
     )  # fmt: skip
     from pipeline.test_first_run import transcript
 

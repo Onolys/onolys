@@ -1,10 +1,9 @@
-"""Transcript upload and speaker selection routes of a session."""
+"""Transcript upload and read routes of a session."""
 
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request, Response
 from onolys_engine import Transcript
-from pydantic import BaseModel, ConfigDict, Field
 from starlette.concurrency import run_in_threadpool
 
 from onolys_api.auth.deps import AuthUser, current_user
@@ -97,84 +96,12 @@ async def upload_transcript(
     return CreateSessionResponse(session=SessionRef(id=id, status=status))
 
 
-speakers_router = APIRouter(prefix="/sessions/{id}", tags=["speakers"], responses=ERROR_RESPONSES)
-
-
-class SpeakerInfo(BaseModel):
-    """A label, turn count and sample lines to help identify who spoke."""
-    speaker: str
-    turn_count: int
-    samples: list[str] = Field(description="Up to 3 of the speaker's first lines")
-
-
-class SpeakersView(BaseModel):
-    """The transcript's speaker labels and any current clinician assignment."""
-    speakers: list[SpeakerInfo]
-    clinician_speaker: str | None = None
-
-
-class ConfirmRequest(BaseModel):
-    """The transcript label to treat as the clinician during coding."""
-    model_config = ConfigDict(extra="forbid")
-
-    clinician_speaker: str = Field(min_length=1, max_length=200)
-
-
-class ConfirmResponse(BaseModel):
-    """The selected clinician label and the processing state after confirmation."""
-    session: SessionRef
-    clinician_speaker: str
-
-
 class TranscriptView(Transcript):
     """The session's turns plus the clinician selection, when available."""
     clinician_speaker: str | None = None
 
 
-@speakers_router.get(
-    "/speakers",
-    operation_id="getSpeakers",
-    response_model=SpeakersView,
-    summary="Speakers with sample lines, for picking the clinician",
-    description=(
-        "Every speaker in first-appearance order, each with up to 3 sample lines. 409 "
-        "`invalid_state` until the transcript is ready."
-    ),
-)
-def get_speakers(id: ResourceId, request: Request, user: User) -> SpeakersView:
-    """Inspect speaker labels and example turns before choosing the clinician."""
-    speakers, clinician = inputs.get_speakers(request.app.state.db, user.uid, id)
-    return SpeakersView(speakers=speakers, clinician_speaker=clinician)
-
-
-@speakers_router.post(
-    "/speakers/confirm",
-    operation_id="confirmSpeakers",
-    status_code=202,
-    response_model=ConfirmResponse,
-    summary="Pick the clinician speaker (every other speaker is the client)",
-    description=(
-        "First selection is allowed in `awaiting_input` once the transcript is ready. "
-        "An identical confirmed selection returns 202 without writing and may start the first "
-        "run, including after a run starts. A different selection or a failed/cancelled session "
-        "is 409 `invalid_state`; deleting sessions are 404."
-    ),
-)
-def confirm_speakers(
-    id: ResourceId, body: ConfirmRequest, request: Request, user: User
-) -> ConfirmResponse:
-    """Select the clinician label so all other labels are treated as clients during coding."""
-    status = inputs.confirm_speakers(
-        request.app.state.db, request.app.state.queue,
-        request.app.state.settings, user.uid, id, body.clinician_speaker,
-        getattr(request.state, "request_id", None),
-    )
-    return ConfirmResponse(
-        session=SessionRef(id=id, status=status), clinician_speaker=body.clinician_speaker
-    )
-
-
-@speakers_router.get(
+@router.get(
     "/transcript",
     operation_id="getTranscript",
     response_model=TranscriptView,

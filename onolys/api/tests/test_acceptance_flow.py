@@ -57,12 +57,6 @@ class Flow:
         done = await self.c.post(f"/v1/sessions/{sid}/audio/complete", headers=self.h)
         assert done.status_code == 202
 
-    async def confirm(self, sid: str) -> None:
-        r = await self.c.post(
-            f"/v1/sessions/{sid}/speakers/confirm", json={"clinician_speaker": "S1"}, headers=self.h
-        )
-        assert r.status_code == 202, r.text
-
     async def rate(self, sid: str) -> None:
         r = await self.c.put(
             f"/v1/sessions/{sid}/rating", json={"final": True, "card": CARD}, headers=self.h
@@ -125,7 +119,6 @@ async def test_list_shows_done_failed_and_inflight(flow):
     done = await flow.create("done")
     await flow.upload(done)
     flow.drain()
-    await flow.confirm(done)
     await flow.rate(done)
     flow.drain()
 
@@ -190,7 +183,6 @@ async def test_combined_local_auto_runs_stub_flow_to_report(blobs, tmp_path, mon
         await f.upload(sid)
         await until(sid, "awaiting_input")
         await f.rate(sid)
-        await f.confirm(sid)
         await until(sid, "report_ready")
 
     assert len(engine_runs) == 1

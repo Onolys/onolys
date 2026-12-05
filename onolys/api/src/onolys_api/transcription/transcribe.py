@@ -322,7 +322,7 @@ def make_transcribe_handler(
         sessions_docs.put_transcript(ctx.db, uid, sid, TRANSCRIPT_ID, transcript)
         try:  # the one write: roles, detection and `awaiting_input` commit together
             advance(ctx.db, uid, sid, to=SESSION_AWAITING_INPUT, step=None,
-                    flags={"transcript_ready": True, "speaker_confirmed": True},
+                    flags={"transcript_ready": True},
                     only_from=(SESSION_TRANSCRIBING,), extra_fields=stored)  # fmt: skip
         except ApiError:
             ensure_active(ctx.db, blobs, uid, sid)  # cancelled between check and write: stays so

@@ -27,19 +27,14 @@ from onolys_api.utils.constants import (
     ERROR_CREDITS_EXHAUSTED,
     ERROR_DEADLINE_EXCEEDED,
     ERROR_UPSTREAM_UNAVAILABLE,
-    SAMPLE_MAX_CHARS,
-    SAMPLES_PER_SPEAKER,
     SESSION_AWAITING_INPUT,
-    SESSION_CANCELLED,
     SESSION_CREATED,
-    SESSION_FAILED,
-    SPEAKER_CONFIRM_STATES,
     TRANSCRIPT_ID,
     TRANSCRIPTS_COLLECTION,
     SessionState,
 )
 from onolys_api.utils.errors import ApiError
-from onolys_api.utils.transcript_input import session_language, speaker_samples
+from onolys_api.utils.transcript_input import session_language
 
 
 def transcript_upload_session(db: Db, uid: str, sid: str) -> SessionDoc:
@@ -70,8 +65,7 @@ def store_transcript(
             uid, sid,
             transition_plan(
                 to=SESSION_AWAITING_INPUT, step=None, only_from=(SESSION_CREATED,),
-                # interim: SP05 start readiness still requires `speaker_confirmed` (Task 5 drops it)
-                flags={"transcript_ready": True, "speaker_confirmed": True},
+                flags={"transcript_ready": True},
                 extra_fields={
                     "clinician_speaker": clinician, "stt": None,
                     "language": language,
@@ -164,42 +158,6 @@ def _transcript(db: Db, uid: str, sid: str) -> Transcript:
     tdoc = sessions_docs.get_transcript(db, uid, sid, TRANSCRIPT_ID)
     assert tdoc.transcript is not None
     return tdoc.transcript
-
-
-def _speakers(transcript: Transcript) -> list[dict]:
-    """Gather short excerpts for known labels so the caller can identify the clinician."""
-    return speaker_samples(
-        transcript, skip_unknown=True, max_chars=SAMPLE_MAX_CHARS, per_speaker=SAMPLES_PER_SPEAKER
-    )
-
-
-def get_speakers(db: Db, uid: str, sid: str) -> tuple[list[dict], str | None]:
-    """Read speaker samples and the clinician label already saved on the session, if any."""
-    session = _ready_session(db, uid, sid)
-    return _speakers(_transcript(db, uid, sid)), session.clinician_speaker
-
-
-def confirm_speakers(
-    db: Db, queue: TaskQueue, settings: Settings, uid: str, sid: str,
-    clinician: str, request_id: str | None = None,
-) -> SessionState:
-    """Accept one clinician selection, including identical retries after work starts."""
-    session = _ready_session(db, uid, sid)
-    if session.state in (SESSION_FAILED, SESSION_CANCELLED):
-        raise invalid_state()
-    if session.speaker_confirmed:
-        if session.clinician_speaker != clinician:
-            raise invalid_state()
-    else:
-        if session.state not in SPEAKER_CONFIRM_STATES:
-            raise invalid_state()
-        if clinician not in {i["speaker"] for i in _speakers(_transcript(db, uid, sid))}:
-            raise ApiError.of(422, "invalid_parameters", "clinician_speaker: unknown speaker")
-    outcome = sessions_lifecycle.confirm_speaker(db, uid, sid, clinician, SPEAKER_CONFIRM_STATES)
-    if outcome == "conflict":
-        raise invalid_state()
-    maybe_start_first_run(db, queue, uid, sid, settings, request_id)
-    return sessions_docs.get_session(db, uid, sid).state
 
 
 def read_transcript(db: Db, uid: str, sid: str) -> tuple[Transcript, str | None]:

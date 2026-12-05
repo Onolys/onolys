@@ -18,7 +18,7 @@ def ready(repo, operation):
     uid = "reservation-owner"
     sid = new_session(
         repo, uid, state="failed" if operation == "retry" else "awaiting_input", ready=True,
-        speaker_confirmed=True, clinician_speaker="S1", rating_submitted=True,
+        clinician_speaker="S1", rating_submitted=True,
     )
     if operation == "retry":
         sessions_docs.update_session(repo, uid, sid, {
