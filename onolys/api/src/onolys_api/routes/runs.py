@@ -17,6 +17,7 @@ from onolys_engine import CodedSpan
 from pydantic import BaseModel, ConfigDict, Field
 
 from onolys_api.auth.deps import AuthUser, current_user
+from onolys_api.pipeline.engine import miti_engine
 from onolys_api.pipeline.start import create_run
 from onolys_api.reports import docs as report_docs
 from onolys_api.runs import docs as run_docs
@@ -90,7 +91,9 @@ class ReportList(BaseModel):
 class ReportView(ReportListItem):
     """A stored result with its version information and the original typed report body."""
     report_schema_version: str
-    report: dict[str, Any] = Field(description="The typed report JSON, stored verbatim")
+    report: dict[str, Any] = Field(description=(
+        "The typed report JSON. `tips` is trimmed to the first `show` tips set in the pipeline "
+        "config; the rest is stored but not served"))
 
 
 def _view(r: RunDoc) -> RunView:
@@ -204,7 +207,9 @@ def get_report(
     d = report_docs.get_report_by_version(request.app.state.db, user.uid, id, version)
     response.headers["Cache-Control"] = "private, no-store"
     assert d.report is not None
+    # The stored report keeps every tip; the product shows the first `show` (None: all).
+    report = {**d.report, "tips": d.report["tips"][: miti_engine().tips_show]}
     return ReportView(
         version=d.version, report_id=d.id, run_id=d.run_id, created_at=d.created_at,
-        report_schema_version=d.report_schema_version, report=d.report,
+        report_schema_version=d.report_schema_version, report=report,
     )  # fmt: skip

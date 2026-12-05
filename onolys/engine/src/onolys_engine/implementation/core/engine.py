@@ -90,6 +90,12 @@ class Engine:
         """Whether a run without a change goal is rejected (a step of the pipeline requires it)."""
         return any(call.step.requires_change_goal for call in calls_of(self.pipeline.entries))
 
+    @property
+    def tips_show(self) -> int | None:
+        """How many tips the product displays (the tips step's `show`), None without a tips step."""
+        calls = calls_of(self.pipeline.entries)
+        return next((c.with_["show"] for c in calls if "show" in c.with_), None)
+
     def output_schema(self) -> dict | None:
         """Load the pipeline's output schema, typically `report.schema.json`."""
         if self.pipeline.output_schema is None:
